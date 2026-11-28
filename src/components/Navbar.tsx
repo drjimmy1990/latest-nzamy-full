@@ -1,6 +1,6 @@
 "use client";
 
-import type { Dispatch, ElementType, MouseEvent as ReactMouseEvent, ReactNode, SetStateAction } from "react";
+import type { Dispatch, MouseEvent as ReactMouseEvent, ReactNode, SetStateAction } from "react";
 import { useState, useRef, useEffect, useId, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence, useMotionValue } from "framer-motion";
@@ -9,7 +9,6 @@ import {
   ChartBar, Layout, SignOut, GearSix, Bell,
   Buildings,
 } from "@phosphor-icons/react";
-import * as PhosphorIcons from "@phosphor-icons/react";
 import Image from "next/image";
 import { useTheme } from "./ThemeProvider";
 import { useUser, logout } from "@/hooks/useUser";
@@ -20,6 +19,7 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { isNavbarTransparent, isPastSolidThreshold } from "./navbarChrome";
 import { useAdminView } from "@/hooks/useAdminView";
 import { resolveNavbarUserType } from "@/lib/nav/shellContext";
+import { navIcon } from "./navIcons";
 
 // ─── Scroll position as an external store (for the see-through home bar) ─────
 function subscribeToScroll(onChange: () => void) {
@@ -28,14 +28,10 @@ function subscribeToScroll(onChange: () => void) {
 }
 const subscribeToNothing = () => () => {};
 
-// ─── Icon resolver (phosphor icon names → components) ─────────────────────────
-const ICON_MAP = PhosphorIcons as unknown as Record<string, ElementType>;
-
-
+// ─── Icon resolver (nav icon names → components, explicit map: ./navIcons) ───
 function NavIcon({ name, size = 18 }: { name?: string; size?: number }) {
   if (!name) return null;
-  const Icon = ICON_MAP[name];
-  if (!Icon) return null;
+  const Icon = navIcon(name);
   return <Icon size={size} weight="duotone" />;
 }
 
@@ -517,7 +513,9 @@ export default function Navbar() {
 
   return (
     <motion.nav
-      initial={{ y: -100 }}
+      // In place from the first paint: no slide-in that the server HTML
+      // would print as off-screen until the scripts run.
+      initial={false}
       animate={{ y: 0 }}
       transition={{ type: "spring", stiffness: 80, damping: 20 }}
       className="fixed top-0 right-0 left-0 z-50 safe-top"
@@ -546,6 +544,8 @@ export default function Navbar() {
               >
                 <Image
                   src="/logo.png" alt="نظامي" width={40} height={40}
+                  // The header logo is in the first viewport of every page.
+                  loading="eager"
                   className="h-10 w-10 object-contain"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).style.display = "none";

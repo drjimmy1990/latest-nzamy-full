@@ -1,6 +1,6 @@
-import * as PhosphorIcons from "@phosphor-icons/react";
-import { BookOpen } from "@phosphor-icons/react";
+import { BookOpen, Books, Gavel, Mosque, Scroll } from "@phosphor-icons/react";
 import { LEGAL_TAXONOMY } from "@/constants/taxonomies";
+import { taxonomyIcon } from "@/lib/icons/taxonomyIcons";
 // Types only: no demo record is bundled from here (N05-L13). The category
 // counts that used to be summed from the DEMO_* arrays (and one fake
 // FULL_LAWS_SYSTEMS law) had no reader left; /laws counts its own rows.
@@ -73,11 +73,11 @@ export const ORDER_DOC_TYPES: { id: OrderDocType; label: string; labelEn: string
 
 // ─── Content-type selector ──────────────────────────────────────────────────────
 export const CONTENT_TYPES: { id: ContentType; label: string; labelEn: string; icon: typeof BookOpen }[] = [
-  { id: "all",        label: "الكل",                  labelEn: "All",                    icon: PhosphorIcons.Books },
+  { id: "all",        label: "الكل",                  labelEn: "All",                    icon: Books },
   { id: "laws",       label: "أنظمة ولوائح",          labelEn: "Laws & Regulations",     icon: BookOpen },
-  { id: "orders",     label: "أوامر وتعاميم",         labelEn: "Orders & Circulars",     icon: PhosphorIcons.Scroll },
-  { id: "precedents", label: "مبادئ وسوابق قضائية",  labelEn: "Principles & Precedents", icon: PhosphorIcons.Gavel },
-  { id: "feqh",       label: "فقه ومراجع",           labelEn: "Fiqh & References",       icon: PhosphorIcons.Mosque },
+  { id: "orders",     label: "أوامر وتعاميم",         labelEn: "Orders & Circulars",     icon: Scroll },
+  { id: "precedents", label: "مبادئ وسوابق قضائية",  labelEn: "Principles & Precedents", icon: Gavel },
+  { id: "feqh",       label: "فقه ومراجع",           labelEn: "Fiqh & References",       icon: Mosque },
 ];
 
 // ─── Fiqh sub-types ──────────────────────────────────────────────────────────────────
@@ -167,9 +167,9 @@ export const PLACEHOLDERS_EN: Record<ContentType, string[]> = {
 };
 
 export const PREC_MODES: { id: PrecMode; label: string; labelEn: string; icon: typeof BookOpen }[] = [
-  { id: "all", label: "الكل", labelEn: "All", icon: PhosphorIcons.Books },
-  { id: "principles", label: "مبادئ قضائية", labelEn: "Principles", icon: PhosphorIcons.Gavel },
-  { id: "precedents", label: "سوابق قضائية", labelEn: "Precedents", icon: PhosphorIcons.Gavel },
+  { id: "all", label: "الكل", labelEn: "All", icon: Books },
+  { id: "principles", label: "مبادئ قضائية", labelEn: "Principles", icon: Gavel },
+  { id: "precedents", label: "سوابق قضائية", labelEn: "Precedents", icon: Gavel },
 ];
 
 export const PRINCIPLE_SUBJECT_LABELS_EN: Record<PrincipleSubject, string> = {
@@ -220,11 +220,11 @@ export const MAIN_CATEGORIES = [
   { id: "all" as Cat,   label: "الكل",      labelEn: "All",   icon: BookOpen },
   ...LEGAL_TAXONOMY.slice(0, 5).map(cat => ({
     id: cat.id as Cat, label: cat.label, labelEn: cat.labelEn,
-    icon: (PhosphorIcons as Record<string, unknown>)[cat.iconName || "BookOpen"] as typeof BookOpen || BookOpen,
+    icon: taxonomyIcon(cat.iconName),
   })),
 ];
 
 export const OTHER_CATEGORIES = LEGAL_TAXONOMY.slice(5).map(cat => ({
   id: cat.id as Cat, label: cat.label, labelEn: cat.labelEn,
-  icon: (PhosphorIcons as Record<string, unknown>)[cat.iconName || "BookOpen"] as typeof BookOpen || BookOpen,
+  icon: taxonomyIcon(cat.iconName),
 }));

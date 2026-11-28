@@ -61,18 +61,20 @@ export function PricingHero({
           style={{ background: "radial-gradient(ellipse, rgba(11,61,46,0.6) 0%, transparent 70%)" }} />
       </div>
       <div className="relative mx-auto max-w-[1400px] px-4 text-center">
-        <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
+        {/* initial={false} on the badge, heading and text: the server HTML
+            draws them as they finally look, so the first paint shows them. */}
+        <motion.div initial={false} animate={{ opacity: 1, y: 0 }}>
           <span className="inline-flex items-center gap-2 rounded-full border border-gold/20 bg-gold/5 px-4 py-2 text-xs font-medium text-gold-dark">
             <Crown size={14} weight="fill" />
             {isAr ? "اشتراكات شفافة — بدون رسوم خفية" : "Transparent pricing — no hidden fees"}
           </span>
         </motion.div>
-        <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+        <motion.h1 initial={false} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
           className="font-brand mx-auto mt-5 max-w-[16ch] text-4xl font-extrabold tracking-tight text-royal dark:text-white md:text-5xl lg:text-6xl"
         >
           {isAr ? "باقات تناسب كل احتياج" : "Plans for Every Need"}
         </motion.h1>
-        <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
+        <motion.p initial={false} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
           className="mx-auto mt-5 max-w-[52ch] text-base text-ink-muted dark:text-gray-400 md:text-lg"
         >
           {isAr ? "ابدأ مجاناً وترقَّ حسب نمو احتياجاتك — دون التزام طويل الأمد" : "Start free and upgrade as your needs grow — no long-term commitment"}
