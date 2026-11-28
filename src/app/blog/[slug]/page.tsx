@@ -251,6 +251,14 @@ async function getRelated(article: BlogRow): Promise<PlatformBlogArticle[]> {
   }
 }
 
+// Rendered once per slug on its first visit and kept for 5 minutes (ISR), like
+// the list pages: no slug is built ahead of time. A failed read throws (below),
+// so the last good copy is kept rather than an error page.
+export const revalidate = 300;
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [];
+}
+
 export async function generateMetadata({
   params,
 }: {

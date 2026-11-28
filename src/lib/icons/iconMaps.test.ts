@@ -64,13 +64,6 @@ test("unknown or missing names get the fallback icon", () => {
   assert.equal(taxonomyIcon("Mosque"), TAXONOMY_ICONS.Mosque);
 });
 
-// The library builder's files (batch seo1 plan: library replaces these).
-const LIBRARY_OWNED = new Set([
-  "app/laws/(index)/page.tsx",
-  "app/laws/components/LibraryHero.tsx",
-  "app/laws/components/ListItems.tsx",
-]);
-
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     if (name === "node_modules" || name.startsWith(".")) continue;
@@ -89,7 +82,6 @@ test("next.config.ts rewrites named icon imports to per-icon modules", () => {
 test("no file imports the icon package as a namespace", () => {
   const offenders = walk(SRC)
     .map((f) => path.relative(SRC, f).split(path.sep).join("/"))
-    .filter((rel) => !LIBRARY_OWNED.has(rel))
     .filter((rel) => /import\s+\*\s+as\s+\w+\s+from\s+["']@phosphor-icons\/react[^"']*["']/.test(read(rel)));
   assert.deepEqual(offenders, []);
 });
