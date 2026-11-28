@@ -15,15 +15,18 @@ import { densityInitSnippet } from "@/lib/density";
 // Self-hosted via next/font (no runtime request to fonts.googleapis.com).
 // Weights match the previous Google Fonts CSS2 <link> exactly so rendering
 // is identical; variables are consumed by the --font-* tokens in globals.css.
+// `subsets` names only what is PRELOADED (next/font still declares and serves
+// every subset by unicode-range): the Arabic files of the two Arabic families
+// are fetched up front, Latin ones when a page first uses them.
 const cairo = Cairo({
-  subsets: ["arabic", "latin"],
+  subsets: ["arabic"],
   weight: ["400", "500", "600", "700", "800", "900"],
   display: "swap",
   variable: "--font-cairo",
 });
 
 const ibmPlexSansArabic = IBM_Plex_Sans_Arabic({
-  subsets: ["arabic", "latin"],
+  subsets: ["arabic"],
   weight: ["300", "400", "500", "600", "700"],
   display: "swap",
   variable: "--font-ibm-plex-sans-arabic",
@@ -32,12 +35,13 @@ const ibmPlexSansArabic = IBM_Plex_Sans_Arabic({
 // JetBrains Mono ships from the repo (latin subset, variable 400–700, OFL):
 // on 2026-11-14 Google Fonts began answering the production server with
 // /l/font?kit= URLs that Turbopack's next/font/google cannot resolve, which
-// failed every deploy build.
+// failed every deploy build. Not preloaded: it only sets code snippets.
 const jetbrainsMono = localFont({
   src: "./fonts/JetBrainsMono-latin-var.woff2",
   weight: "400 700",
   style: "normal",
   display: "swap",
+  preload: false,
   variable: "--font-jetbrains-mono",
 });
 

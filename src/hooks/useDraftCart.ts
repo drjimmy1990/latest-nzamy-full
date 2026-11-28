@@ -3,6 +3,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { CartEntry } from "@/components/laws/DraftDrawer";
 import { isSupabaseMode } from "@/lib/services/api";
 import { createDraftCartStore, entryToItem, type DraftCartStore } from "@/hooks/draftCartStore";
+import { hasSupabaseSessionCookie } from "@/app/laws/components/sessionCookie";
 
 export { DRAFT_CART_SAVE_ERROR } from "@/hooks/draftCartStore";
 
@@ -29,6 +30,8 @@ function draftCartStore(): DraftCartStore {
   if (!store) {
     store = createDraftCartStore({
       supabaseMode: isSupabaseMode,
+      // No sb-…-auth-token cookie: a visitor, so no GET (it could only say so).
+      mayHaveSession: () => hasSupabaseSessionCookie(typeof document === "undefined" ? "" : document.cookie),
       fetchCart: async () => {
         const res = await fetch("/api/v1/drafts/cart");
         const json = res.ok ? ((await res.json()) as unknown) : null;
