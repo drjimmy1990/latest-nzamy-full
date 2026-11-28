@@ -110,6 +110,15 @@ const readClosed = (host: string): Promise<boolean> =>
     tags: ["library-hub"],
   })();
 
+/** The library switch as the hubs read it (cached a minute): their <head> goes noindex while closed. */
+export async function hubLibraryClosed(): Promise<boolean> {
+  try {
+    return await readClosed(supabaseHost());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * One hub page: "closed" while the library is closed, else the page (whose
  * pageCount may be below `page`: the route answers 404). Throws on a failed

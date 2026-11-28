@@ -14,7 +14,7 @@ import {
   parseHubPage,
   type HubPage,
 } from "@/lib/library/libraryHubs";
-import { loadHubPage } from "@/lib/library/libraryHubsServer";
+import { hubLibraryClosed, loadHubPage } from "@/lib/library/libraryHubsServer";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
@@ -178,13 +178,17 @@ export async function LawsIndexHub() {
   }
 }
 
-/** generateMetadata for a hub page: its own title, description and self canonical. */
-export function libraryHubMetadata(kind: LibraryDocKind, rawPage?: string): Metadata {
+/**
+ * generateMetadata for a hub page: its own title, description and self
+ * canonical; noindex while the library is closed (the page then lists nothing).
+ */
+export async function libraryHubMetadata(kind: LibraryDocKind, rawPage?: string): Promise<Metadata> {
   const page = rawPage === undefined ? 1 : parseHubPage(rawPage) ?? 1;
   const titleAr = page > 1 ? `${HUB_TITLE[kind]} — الصفحة ${page}` : `${HUB_TITLE[kind]} في مكتبة نظامي`;
   return buildMetadata({
     titleAr,
     descriptionAr: page > 1 ? `${HUB_INTRO[kind]} الصفحة ${page}.` : HUB_INTRO[kind],
     path: hubPagePath(kind, page),
+    noIndex: await hubLibraryClosed(),
   });
 }

@@ -4,7 +4,9 @@ import { LibraryHubPage, libraryHubMetadata } from "@/components/library/Library
 /** Batch seo1: the book hub, page 1 (libraryHubs.ts). Rendered on request; the list read is cached. */
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = libraryHubMetadata("book");
+export async function generateMetadata(): Promise<Metadata> {
+  return libraryHubMetadata("book");
+}
 
 export default async function Page() {
   return <LibraryHubPage kind="book" />;

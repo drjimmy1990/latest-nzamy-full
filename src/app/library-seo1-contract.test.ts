@@ -60,6 +60,8 @@ test("a hub page: 404 for a bad or past-the-end number, /page/1 → the hub, not
   assert.match(page, /if \(rawPage !== undefined && page === 1\) permanentRedirect\(hubRootPath\(kind\)\);/);
   assert.match(page, /if \(load\.status === "ok" && page > load\.hub\.pageCount\) notFound\(\);/);
   assert.match(page, /load\.status === "closed" \? <ClosedHub kind=\{kind\} \/>/);
+  // Closed → the hub's <head> is noindex too.
+  assert.match(src, /noIndex: await hubLibraryClosed\(\),/);
   assert.doesNotMatch(page, /catch/, "a failed read is an error page, not an empty hub");
   // Under /laws, a failed read leaves the list out of that one render only.
   const index = src.slice(src.indexOf("export async function LawsIndexHub"));
@@ -119,6 +121,18 @@ test("the guard lets exactly the hub paths through; readers and every other libr
   const guard = code("../components/library/LibraryGuard.tsx");
   assert.match(guard, /if \(lawReaderGuardsItself && isLawsHubPath\(pathname\)\) return <>\{children\}<\/>;/);
   assert.match(guard, /if \(collectionReaderGuardsItself && isPrecedentsHubPath\(pathname\)\) return <>\{children\}<\/>;/);
+});
+
+test("a hub page is not a document read: no read-quota spend, no library API bucket", async () => {
+  const { libraryQuotaTarget } = await import("../lib/library/readQuota.ts");
+  const { libraryBudgetBuckets } = await import("../lib/rateLimitRoutes.ts");
+  for (const p of ["/laws", "/laws/page/2", "/laws/orders", "/laws/orders/page/2", "/laws/books", "/laws/books/page/2", "/precedents", "/precedents/page/2"]) {
+    assert.equal(libraryQuotaTarget("GET", p), null, p);
+    assert.deepEqual(libraryBudgetBuckets("GET", p), [], p);
+  }
+  // The control: a document's API read is both.
+  assert.notEqual(libraryQuotaTarget("GET", "/api/library/laws/labor-law"), null);
+  assert.ok(libraryBudgetBuckets("GET", "/api/library/laws/labor-law").includes("library-doc"));
 });
 
 /** Every .ts / .tsx file under a folder. */
