@@ -82,7 +82,7 @@ export function FAQItem({ q, a, index }: { q: string; a: string; index: number }
       className="overflow-hidden rounded-2xl border border-slate-200/50 bg-white dark:border-white/10 dark:bg-dark-card"
     >
       <button
-        onClick={() => setOpen(!open)}
+        onClick={() => setOpen(!open)} aria-expanded={open}
         className="flex w-full items-center justify-between gap-4 px-6 py-5 text-start"
       >
         <span className="text-sm font-semibold text-ink">{q}</span>
@@ -91,9 +91,10 @@ export function FAQItem({ q, a, index }: { q: string; a: string; index: number }
         </motion.span>
       </button>
       <AnimatePresence>
-        {open && (
+        {/* seo1: the answer is always in the HTML (hidden while closed), not added on click. */}
+        <div hidden={!open}>
           <motion.div
-            initial={{ height: 0 }}
+            initial={false}
             animate={{ height: "auto" }}
             exit={{ height: 0 }}
             className="overflow-hidden"
@@ -102,7 +103,7 @@ export function FAQItem({ q, a, index }: { q: string; a: string; index: number }
               {a}
             </p>
           </motion.div>
-        )}
+        </div>
       </AnimatePresence>
     </motion.div>
   );

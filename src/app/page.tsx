@@ -10,7 +10,8 @@ import SocialProof from "@/components/SocialProof";
 import CommunityHighlights from "@/components/CommunityHighlights";
 import FAQ from "@/components/FAQ";
 import Footer from "@/components/Footer";
-import { buildOrganizationJsonLd, serializeJsonLd } from "@/lib/publicSeo/structuredData";
+import { buildOrganizationRegistryJsonLd } from "@/lib/publicSeo/siteSchema";
+import JsonLd from "@/components/seo/JsonLd";
 import { loadPlatformRegistry } from "@/lib/publicSeo/platformRegistryServer";
 
 const HOME_DESCRIPTION =
@@ -49,13 +50,13 @@ import HomeRedirectGuard from "@/components/HomeRedirectGuard";
 
 export default async function Home() {
   const registry = await loadPlatformRegistry();
-  const organizationJsonLd = buildOrganizationJsonLd(registry);
+  // seo1: the Organization itself is printed on every page by the root
+  // layout (SiteJsonLd); this page adds only the admin-set registry fields
+  // (legal name, CR, licence) under the same @id — nothing when none is set.
+  const organizationRegistryJsonLd = buildOrganizationRegistryJsonLd(registry);
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(organizationJsonLd) }}
-      />
+      <JsonLd data={organizationRegistryJsonLd} />
       {/* S79: redirect مستخدم مسجّل لداشبورده تلقائياً */}
       <HomeRedirectGuard />
       <Navbar />

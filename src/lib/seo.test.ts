@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildLibraryFallbackMetadata, buildLibraryMetadata, buildMetadata } from "./seo.ts";
+import { buildLibraryFallbackMetadata, buildLibraryMetadata, buildMetadata, pageTitle } from "./seo.ts";
 
 const FORBIDDEN = [/م\s*\/\s*[0-9٠-٩]/u, /١٤٤٢|1442/u, /رمضان/u, /gov\.sa/i, /www\./i, /boe/i];
 
@@ -71,7 +71,60 @@ test("the fallback never inherits the section's canonical (/laws, /precedents)",
   assert.deepEqual(buildLibraryFallbackMetadata("law", { noIndex: true }).alternates, { canonical: null });
 });
 
-test("buildMetadata (every other page) is unchanged", () => {
-  const meta = buildMetadata({ titleAr: "عن نظامي", descriptionAr: "وصف", path: "/about" });
-  assert.equal(meta.title, "عن نظامي - نظامي | Nezamy");
+/* ── buildMetadata: every other page (batch seo1, audit content M5) ─────── */
+// Negative control: on the old buildMetadata (titles «عربي | English - نظامي |
+// Nezamy», descriptions «عربي | English», og image 1200×630) every test below
+// fails.
+
+const og = (m: ReturnType<typeof buildMetadata>) => m.openGraph as { title?: string; url?: string; siteName?: string; images?: Array<{ width: number; height: number }> };
+const tw = (m: ReturnType<typeof buildMetadata>) => m.twitter as { title?: string };
+
+test("seo1: «<Arabic title> | نظامي», the English half and «Nezamy» dropped", () => {
+  // A static page (contact/layout.tsx passes both halves).
+  const contact = buildMetadata({
+    titleAr: "تواصل معنا",
+    titleEn: "Contact Us",
+    descriptionAr: "تواصل مع فريق نظامي",
+    descriptionEn: "Contact the Nezamy team",
+    path: "/contact",
+  });
+  assert.equal(contact.title, "تواصل معنا | نظامي");
+  assert.equal(contact.description, "تواصل مع فريق نظامي");
+  assert.doesNotMatch(JSON.stringify([contact.title, contact.description, og(contact).title, tw(contact).title]), /Nezamy|Contact/);
+  // A service page (servicePages.ts, Arabic only already).
+  const labor = buildMetadata({ titleAr: "القضايا والحقوق العمالية", descriptionAr: "حقوق العامل.", path: "/services/labor" });
+  assert.equal(labor.title, "القضايا والحقوق العمالية | نظامي");
+  // A blog category (blog/category/[slug]/page.tsx) and a post (row.title / row.title_en).
+  const cat = buildMetadata({ titleAr: "العمل — المدونة القانونية", titleEn: "Legal Blog", descriptionAr: "مقالات.", path: "/blog/category/labor" });
+  assert.equal(cat.title, "العمل — المدونة القانونية | نظامي");
+  const post = buildMetadata({ titleAr: "تعديلات نظام العمل 2026", titleEn: "Labor law amendments 2026", descriptionAr: "ملخص.", path: "/blog/x" });
+  assert.equal(post.title, "تعديلات نظام العمل 2026 | نظامي");
+});
+
+test("seo1: og and twitter titles are the page title; og:url is the page's own; site name «نظامي»", () => {
+  const m = buildMetadata({ titleAr: "الأسعار والباقات", titleEn: "Pricing & Plans", descriptionAr: "اختر الباقة.", path: "/pricing" });
+  assert.equal(og(m).title, m.title);
+  assert.equal(tw(m).title, m.title);
+  assert.equal(og(m).url, "https://nezamy.sa/pricing");
+  assert.equal(og(m).siteName, "نظامي");
+  assert.deepEqual((m.alternates as { canonical?: string }).canonical, "https://nezamy.sa/pricing");
+});
+
+test("seo1: the og image keeps its real size (1024×1024), as the library and root heads say", () => {
+  const m = buildMetadata({ titleAr: "من نحن", descriptionAr: "وصف", path: "/about" });
+  assert.equal(og(m).images?.[0]?.width, 1024);
+  assert.equal(og(m).images?.[0]?.height, 1024);
+});
+
+test("seo1: the brand is not added twice; a title naming نظامي inside keeps it", () => {
+  assert.equal(pageTitle("المساعد | نظامي"), "المساعد | نظامي");
+  assert.equal(pageTitle("المساعد - نظامي"), "المساعد - نظامي");
+  assert.equal(pageTitle("مجتمع نظامي القانوني"), "مجتمع نظامي القانوني | نظامي");
+  assert.equal(pageTitle("  عن نظامي  "), "عن نظامي | نظامي");
+});
+
+test("seo1: noIndex still closes the page", () => {
+  const m = buildMetadata({ titleAr: "المفرّغ الذكي — قريباً", descriptionAr: "غير متاح.", path: "/ai/transcriber", noIndex: true });
+  assert.deepEqual(m.robots, { index: false, follow: false });
+  assert.equal(m.title, "المفرّغ الذكي — قريباً | نظامي");
 });

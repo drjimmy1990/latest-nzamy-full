@@ -9,6 +9,7 @@ import {
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useTheme } from "@/components/ThemeProvider";
+import ServiceJsonLd from "@/components/seo/ServiceJsonLd";
 import { services, industries, ServiceCard, AssessmentModal } from "./_components";
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -23,6 +24,8 @@ export default function BusinessPage() {
 
   return (
     <>
+      {/* seo1: Service + BreadcrumbList JSON-LD (its layout also wraps the sub-pages). */}
+      <ServiceJsonLd path="/services/business" />
       <Navbar />
       <div className="bg-surface dark:bg-dark-bg transition-colors duration-300">
 

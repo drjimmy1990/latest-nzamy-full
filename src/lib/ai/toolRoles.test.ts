@@ -258,7 +258,9 @@ test("/ai/analyze-strength: tool-status before the form, inside the consultant l
 test("Q443: the links lead to tools the role may run", () => {
   // Owner ٤٤٣ (8 Nov 2026): «حلل قضيتي» opens the consultation request, not a lawyer tool.
   const labor = src("app/services/labor/page.tsx");
-  assert.match(labor, /href="\/dashboard\/client\/consultation\/new"[\s\S]{0,400}حلل قضيتي/);
+  // seo1: for a signed-in account; a visitor (and the first HTML) gets the public request.
+  assert.match(labor, /const consultationHref = signedIn \? "\/dashboard\/client\/consultation\/new" : PUBLIC_CONSULTATION_REQUEST;/);
+  assert.match(labor, /href=\{consultationHref\}[\s\S]{0,400}حلل قضيتي/);
   assert.doesNotMatch(labor, /href="\/ai\/analyze-strength"/);
   assert.doesNotMatch(labor, /استشارة مجانية — بدون التزام|أجب على ٤ أسئلة فقط/, "no free consultation is promised");
   const banner = src("components/OnboardingBanner.tsx");
@@ -353,7 +355,7 @@ test("the validators ask «صفتك أو صفة موكّلك» (wording kept fro
 });
 
 test("/ai hub: no free queries, no «مجاني» badge on a paid tool, no «للمحامي … مجاناً»", () => {
-  const hub = src("app/ai/page.tsx");
+  const hub = src("app/ai/_hub/AiHub.tsx");
   assert.doesNotMatch(hub, /٥ استفسارات مجانية|5 free queries/);
   assert.doesNotMatch(hub, /badge: "مجاني"/);
   assert.doesNotMatch(hub, /للمحامي في البيتا، متاحة مجاناً/);

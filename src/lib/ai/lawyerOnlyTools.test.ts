@@ -92,7 +92,7 @@ test("the /ai layout draws the notice, not the tool, for a signed-in account out
 });
 
 test("the /ai hub and the quick answer's follow-ups do not offer a lawyer tool to another account", () => {
-  const hub = src("app/ai/page.tsx");
+  const hub = src("app/ai/_hub/AiHub.tsx");
   assert.ok(hub.includes("if (isLawyerOnlyAiHref(t.href) && !canSeeLawyerTools(user.userType)) return false;"));
   const qa = src("app/ai/quick-answer/page.tsx");
   assert.ok(qa.includes('.filter((f) => lawyerTools || !(isLawyerOnlyAiHref(f.href) || f.href === "/ai/analyze"));'));

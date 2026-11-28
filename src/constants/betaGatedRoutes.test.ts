@@ -171,7 +171,7 @@ test("the /ai hub: every catalog tool on a gated route is «قريباً», and 
     assert.equal(tool.comingSoon, true, `${tool.permission} (${tool.href}) is not comingSoon`);
     assert.equal(getLawyerAiBadge(tool, "ar"), COMING_SOON_BADGE_AR, tool.permission);
   }
-  const hub = read("app/ai/page.tsx");
+  const hub = read("app/ai/_hub/AiHub.tsx");
   for (const id of ["ai:consult", "ai:analyze"]) {
     const line = hub.split("\n").find((l) => l.includes(`{ id: "${id}"`));
     assert.ok(line, id);

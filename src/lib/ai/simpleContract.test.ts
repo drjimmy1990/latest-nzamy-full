@@ -265,7 +265,7 @@ test("rename (owner ١٢٣): the lawyer's short draft no longer calls itself «�
 test("entry links (l12 integration): hub card and sidebars for individuals and businesses only, «قيد التفعيل» until live; the catalogue card opens the tool", async () => {
   const { readFileSync: read } = await import("node:fs");
   const src = (rel: string) => read(new URL(`../../${rel}`, import.meta.url), "utf8");
-  const hub = src("app/ai/page.tsx");
+  const hub = src("app/ai/_hub/AiHub.tsx");
   assert.match(hub, /const SIMPLE_CONTRACT_AUDIENCE: ReadonlySet<string> = new Set\(\["individual", "corporate", "admin"\]\);/);
   assert.match(hub, /if \(t\.href === SIMPLE_CONTRACT_HREF\) return SIMPLE_CONTRACT_AUDIENCE\.has\(user\.userType \?\? ""\);/);
   assert.match(hub, /t\.href === SIMPLE_CONTRACT_HREF && !simpleContractLive \? \{ \.\.\.t, badgeAr: "قيد التفعيل", badgeEn: "Activating soon" \} : t/);

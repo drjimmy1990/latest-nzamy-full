@@ -3,7 +3,7 @@
 import { useRef } from 'react';
 import { motion, useInView } from 'framer-motion';
 import Link from 'next/link';
-import { COMING_SOON_BADGE_AR } from '@/constants/betaGatedRoutes';
+import { useUser } from '@/hooks/useUser';
 import {
   Briefcase,
   Money,
@@ -41,6 +41,9 @@ const rights = [
   { icon: Briefcase, title: 'الأنظمة الوزارية', desc: 'تتبع مستحقاتك وفق آخر تعديلات نظام العمل السعودي ١٤٤٦' },
 ];
 
+/** The public consultation request (/book redirects here). */
+const PUBLIC_CONSULTATION_REQUEST = '/book/consultation';
+
 const stats = [
   { value: '٩٣٪', label: 'نسبة القضايا لصالح العمال' },
   { value: '١٨ يوماً', label: 'متوسط وقت التسوية' },
@@ -48,6 +51,12 @@ const stats = [
 ];
 
 export default function LaborServicePage() {
+  // seo1: a visitor (and the first HTML, rendered as a loading guest) gets the
+  // public consultation request; a signed-in account keeps owner ٤٤٣'s
+  // «طلب استشارة» in its dashboard.
+  const { isLoggedIn, loading } = useUser();
+  const signedIn = !loading && isLoggedIn;
+  const consultationHref = signedIn ? "/dashboard/client/consultation/new" : PUBLIC_CONSULTATION_REQUEST;
   return (
     <div className="min-h-[100dvh] bg-surface pt-24 pb-20" dir="rtl" lang="ar">
 
@@ -73,20 +82,16 @@ export default function LaborServicePage() {
           </FadeUp>
           <FadeUp delay={0.18}>
             <div className="flex flex-wrap gap-3 pt-2">
+              {/* /book answers with a redirect to the request itself. */}
               <Link
-                href="/book"
+                href={PUBLIC_CONSULTATION_REQUEST}
                 className="inline-flex items-center gap-2 px-6 py-3 bg-royal text-white rounded-xl text-sm font-semibold transition-all duration-300 hover:-translate-y-[2px] hover:bg-royal-light active:scale-[0.98]"
               >
                 قيّم قضيتي مجاناً
                 <CalendarCheck size={18} weight="bold" />
               </Link>
-              <Link
-                href="/ai/consult"
-                className="inline-flex items-center gap-2 px-6 py-3 border border-slate-200 text-ink rounded-xl text-sm font-semibold transition-all duration-300 hover:border-royal/30 hover:bg-royal/5 active:scale-[0.98]"
-              >
-                استشر AI قانوني
-                <span className="rounded-full border border-current px-1.5 py-0.5 text-[10px] font-bold opacity-80">{COMING_SOON_BADGE_AR}</span>
-              </Link>
+              {/* seo1: «استشر AI قانوني — قريباً» is gone: it led to a sign-in
+                  page for a tool that is not available (/ai/consult). */}
             </div>
           </FadeUp>
         </div>
@@ -169,14 +174,18 @@ export default function LaborServicePage() {
                     request («طلب استشارة»), not the strength analyzer — a lawyer
                     and firm tool (owner ٤١٧). */}
                 <Link
-                  href="/dashboard/client/consultation/new"
+                  href={consultationHref}
                   className="inline-flex items-center gap-2 px-7 py-3.5 bg-gold text-royal font-semibold rounded-xl text-sm transition-all hover:-translate-y-[2px] hover:bg-gold-light active:scale-[0.98]"
                 >
                   حلل قضيتي
                   <ArrowLeft size={18} weight="bold" />
                 </Link>
+                {/* seo1: it pointed at /services/lawyers (software for lawyers).
+                    The lawyer directory is closed during the single-firm beta,
+                    so it opens the consultation request, where the visitor
+                    picks the labour specialty. */}
                 <Link
-                  href="/services/lawyers"
+                  href={PUBLIC_CONSULTATION_REQUEST}
                   className="inline-flex items-center gap-2 px-7 py-3.5 border border-white/20 text-white rounded-xl text-sm font-medium hover:bg-white/10 transition-colors"
                 >
                   تصفح محامين عماليين

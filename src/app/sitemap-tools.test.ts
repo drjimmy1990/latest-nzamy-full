@@ -29,9 +29,17 @@ test("task 6 review M1: no gate-only or «قريباً» tool route is advertise
 });
 
 test("the guest tools with a working path stay listed", () => {
-  for (const route of ["/ai/collector", "/ai/procedures"]) {
+  for (const route of ["/ai/monitor", "/ai/procedures"]) {
     assert.ok(urls.includes(route), route);
   }
+});
+
+test("seo1: /ai/collector (the visitor's own saved results, noindex head) is not listed", () => {
+  // Its layout sets noindex (src/app/ai/collector/layout.tsx); a sitemap must
+  // not advertise a page that says noindex.
+  assert.ok(!urls.includes("/ai/collector"));
+  const layout = readFileSync(new URL("./ai/collector/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /noIndex: true/);
 });
 
 test("owner package 25-Nov (GSC-01): no redirect and no «قريباً» page is listed", () => {

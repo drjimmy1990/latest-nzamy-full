@@ -405,7 +405,7 @@ export default function ContractsPage() {
                 }`}
               >
                 <button
-                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
+                  onClick={() => setOpenFaq(openFaq === i ? null : i)} aria-expanded={openFaq === i}
                   className="w-full flex items-center justify-between p-5 text-start"
                 >
                   <span className={`font-semibold text-sm ${isDark ? "text-white" : "text-gray-900"}`}>{faq.q}</span>
@@ -414,9 +414,10 @@ export default function ContractsPage() {
                   </motion.div>
                 </button>
                 <AnimatePresence initial={false}>
-                  {openFaq === i && (
+                  {/* seo1: the answer is always in the HTML (hidden while closed), not added on click. */}
+                  <div hidden={openFaq !== i}>
                     <motion.div
-                      initial={{ height: 0, opacity: 0 }}
+                      initial={false}
                       animate={{ height: "auto", opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       transition={{ duration: 0.25, ease: "easeInOut" }}
@@ -424,7 +425,7 @@ export default function ContractsPage() {
                     >
                       <p className={`px-5 pb-5 text-sm leading-relaxed ${isDark ? "text-gray-400" : "text-gray-600"}`}>{faq.a}</p>
                     </motion.div>
-                  )}
+                  </div>
                 </AnimatePresence>
               </motion.div>
             ))}
