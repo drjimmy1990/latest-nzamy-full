@@ -7,7 +7,7 @@
 // nothing about the company. /ai/corp/compliance-monitor is a separate page
 // and is unaffected; /ai/corp/privacy redirects here (proxy.ts).
 //
-// The hub card in src/app/ai/page.tsx carries «قريباً».
+// The hub card in src/app/ai/_hub/AiHub.tsx carries «قريباً».
 
 import DashboardComingSoon from "@/components/ui/DashboardComingSoon";
 

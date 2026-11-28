@@ -383,7 +383,7 @@ test("a client sees the working analyzer card on the hub, not the lawyer tool's 
   // accounts; everyone else gets SmartAnalyzer. The hub uses the same split.
   const lawyerSide = 'user.userType === "lawyer" || user.userType === "firm" || user.userType === "admin"';
   assert.ok(code("app/ai/analyze/page.tsx").includes(lawyerSide), "analyze/page.tsx changed its split — update the hub to match");
-  const hub = code("app/ai/page.tsx");
+  const hub = code("app/ai/_hub/AiHub.tsx");
   assert.match(hub, /const CLIENT_ANALYZE_CARD\b/);
   assert.ok(hub.includes(lawyerSide), "the hub does not use the analyzer page's lawyer/firm split");
   assert.match(hub, /t\.id === "ai:analyze" \? CLIENT_ANALYZE_CARD : t/);
@@ -450,7 +450,7 @@ test("quick answer and case brief read tool-status before any price or form: no 
 });
 
 test("the hub's corporate compliance card says «قريباً», and no hub card for a gated page is «جديد»", () => {
-  const hub = code("app/ai/page.tsx");
+  const hub = code("app/ai/_hub/AiHub.tsx");
   const card = (id: string) => hub.split("\n").find((l) => l.includes(`id: "${id}"`)) ?? "";
   assert.match(card("ai:corp:compliance"), /badgeAr: "قريباً"/);
   // /ai/tracker redirects to the gated CorpMind page.

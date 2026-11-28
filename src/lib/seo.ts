@@ -8,38 +8,55 @@ import {
 } from "./library/libraryMetadata.ts";
 
 export const BASE_URL = "https://nezamy.sa";
-const SITE_NAME = "نظامي | Nezamy";
+/** The brand in a page title and og:site_name: the Arabic name (owner Q128: «نظامي» in Arabic, «Nezamy» in English). */
+const SITE_NAME = "نظامي";
 const DEFAULT_OG = `${BASE_URL}/og-image.png`;
 /** public/og-image.png is 1024×1024 (the root layout's own declaration). */
 const DEFAULT_OG_SIZE = { width: 1024, height: 1024 } as const;
 
 interface SeoOptions {
   titleAr: string;
+  /** Kept for the callers that still pass it; not printed (the pages are Arabic, lang="ar"). */
   titleEn?: string;
   descriptionAr: string;
+  /** Kept for the callers that still pass it; not printed. */
   descriptionEn?: string;
   path: string;
   keywords?: string[];
   noIndex?: boolean;
 }
 
+/**
+ * «<titleAr> | نظامي» — the one title format of the site (the library pages'
+ * libraryPageTitle and the home page already read so). Built here, not by a
+ * root `title.template`: a template would wrap every child title a second
+ * time, the library's «… | نظامي» included. The brand is not added twice when
+ * the Arabic title already ends with it.
+ */
+export function pageTitle(titleAr: string): string {
+  const t = titleAr.trim();
+  return /[|–—-]\s*نظامي$/u.test(t) ? t : `${t} | ${SITE_NAME}`;
+}
+
+/**
+ * The <head> of a public page: Arabic title and description only. The English
+ * halves the callers pass (titleEn / descriptionEn) used to be joined with «|»
+ * — «عربي | English - نظامي | Nezamy» — and results cut the Arabic half short;
+ * there is no English version of any page to describe.
+ */
 export function buildMetadata({
   titleAr,
-  titleEn,
   descriptionAr,
-  descriptionEn,
   path,
   keywords = [],
   noIndex = false,
 }: SeoOptions): Metadata {
-  const title = titleEn ? `${titleAr} | ${titleEn}` : titleAr;
-  const description = descriptionEn
-    ? `${descriptionAr} | ${descriptionEn}`
-    : descriptionAr;
+  const title = pageTitle(titleAr);
+  const description = descriptionAr.trim();
   const url = `${BASE_URL}${path}`;
 
   return {
-    title: `${title} - ${SITE_NAME}`,
+    title,
     description,
     keywords: [
       "محامي سعودي",
@@ -53,17 +70,17 @@ export function buildMetadata({
       ? { index: false, follow: false }
       : { index: true, follow: true },
     openGraph: {
-      title: `${title} - ${SITE_NAME}`,
+      title,
       description,
       url,
       siteName: SITE_NAME,
       locale: "ar_SA",
       type: "website",
-      images: [{ url: DEFAULT_OG, width: 1200, height: 630, alt: titleAr }],
+      images: [{ url: DEFAULT_OG, ...DEFAULT_OG_SIZE, alt: titleAr }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${title} - ${SITE_NAME}`,
+      title,
       description,
       images: [DEFAULT_OG],
     },
