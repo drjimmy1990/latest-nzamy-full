@@ -114,3 +114,37 @@ test("home services tabs: each tab has an id, and only the selected one points a
   assert.doesNotMatch(src, /aria-controls="services-/, "no static reference to a panel that is not drawn");
   assert.match(src, /role="tabpanel"\s+id=\{`services-\$\{activeTab\}-panel`\}\s+aria-labelledby=\{`services-\$\{activeTab\}-tab`\}/);
 });
+
+/* ── seo1 review: /about hero, /pricing first row ── */
+// Negative controls: on bd9a84f5 the about hero's badge, h1, p and figures
+// had `initial={{ opacity: 0, … }}`, and the pricing card, its features, its
+// bonus pill and the price's AnimatePresence had no first-row exception —
+// both tests below fail there (and the built about.html / pricing.html had
+// opacity:0 on the h1 and the first card).
+
+test("/about hero: badge, h1, text and the figure cards are drawn by the server", () => {
+  const src = strip(read("../app/about/page.tsx"));
+  const hero = between(src, '<div className="mb-16 text-center">', "<section className={`py-24");
+  assert.doesNotMatch(hero, /initial=\{\{/, "nothing in the hero starts hidden");
+  assert.equal((hero.match(/initial=\{false\}/g) ?? []).length, 4, "badge, h1, p, figure card");
+  // Below the hero the sections still enter on scroll.
+  assert.match(src.slice(src.indexOf("<section className={`py-24")), /initial=\{\{ opacity: 0/);
+});
+
+test("/pricing: the first row of cards, their features, bonus pill and first price are drawn by the server", () => {
+  const src = strip(read("./pricing/PricingCards.tsx"));
+  const card = between(src, "function SpotlightCard(", "function LawyerCreditsLayout(");
+  assert.match(card, /initial=\{firstRow \? false : \{ opacity: 0, y: 40 \}\}/, "the card");
+  assert.match(card, /initial=\{firstRow \? false : \{ opacity: 0, scale: 0\.85 \}\}/, "the bonus pill");
+  assert.match(card, /initial=\{firstRow \? false : \{ opacity: 0, x: -6 \}\}/, "each feature");
+  // The only other entrance is the keyed price, under AnimatePresence initial={false}.
+  assert.deepEqual(card.match(/initial=\{\{ opacity: 0[^}]*\}\}/g), ["initial={{ opacity: 0, y: -8 }}"], "nothing else in a card starts hidden");
+  assert.match(card, /<AnimatePresence mode="wait" initial=\{false\}>/, "the first price is drawn as is");
+  assert.match(src, /const FIRST_ROW_CARDS = 4;/);
+  assert.match(src, /index=\{i\} isLawyer=\{false\} isAr=\{isAr\} firstRow=\{i < FIRST_ROW_CARDS\}/, "the main grid's first row");
+  assert.match(src, /index=\{i\} isLawyer isAr=\{isAr\} firstRow=\{i === 0\}/, "the lawyer subscription card");
+  // The compact top-up cards below keep their entrance.
+  for (const m of src.matchAll(/<SpotlightCard [^>]*compact[^>]*\/>/g)) assert.doesNotMatch(m[0], /firstRow/);
+  const hero = strip(read("./pricing/PricingHero.tsx"));
+  assert.match(hero, /initial=\{hydrated \? \{ opacity: 0, y: 10 \} : false\}/, "the audience note under the heading");
+});

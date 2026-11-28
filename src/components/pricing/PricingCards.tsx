@@ -58,11 +58,20 @@ function isSubscribeCta(href: string): boolean {
   return href.includes("/register") || href.includes("subscribe") || href.includes("/pricing");
 }
 
+/** The most cards one row of the main grid holds (lg:grid-cols-4). */
+const FIRST_ROW_CARDS = 4;
+
 /* ─── Spotlight Card — border lights up under cursor ─────────────────────── */
 function SpotlightCard({
-  plan, billing, index, isLawyer, isAr, compact = false, onSubscribe,
+  plan, billing, index, isLawyer, isAr, compact = false, firstRow = false, onSubscribe,
 }: {
   plan: Plan; billing: Billing; index: number; isLawyer: boolean; isAr: boolean; compact?: boolean;
+  /**
+   * A card of the first row (seo1): drawn by the server HTML as it finally
+   * looks — no fade-in from opacity 0 for the card, its bonus pill or its
+   * features — so the first screen shows the plans before the scripts run.
+   */
+  firstRow?: boolean;
   /** Called for logged-in users on a subscribe CTA; returns true if handled (default nav suppressed). */
   onSubscribe?: (plan: Plan) => boolean;
 }) {
@@ -130,7 +139,7 @@ function SpotlightCard({
       ref={ref}
       onMouseMove={onMouseMove}
       onMouseLeave={onMouseLeave}
-      initial={{ opacity: 0, y: 40 }}
+      initial={firstRow ? false : { opacity: 0, y: 40 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ delay: index * 0.08, type: "spring", stiffness: 90, damping: 20 }}
@@ -251,7 +260,9 @@ function SpotlightCard({
             </div>
           )}
           <div className="flex items-end gap-2">
-            <AnimatePresence mode="wait">
+            {/* initial={false}: the first price is drawn as is; a later change of
+                cycle still animates (a new key). */}
+            <AnimatePresence mode="wait" initial={false}>
               <motion.span
                 key={price}
                 initial={{ opacity: 0, y: -8 }}
@@ -277,7 +288,7 @@ function SpotlightCard({
           {/* Bonus pill — prominent gold/emerald */}
           {bonusLabel && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.85 }}
+              initial={firstRow ? false : { opacity: 0, scale: 0.85 }}
               whileInView={{ opacity: 1, scale: 1 }}
               viewport={{ once: true }}
               transition={{ type: "spring", stiffness: 260, damping: 18, delay: 0.1 }}
@@ -298,7 +309,7 @@ function SpotlightCard({
           {allFeatures.map((f, j) => (
             <motion.li
               key={j}
-              initial={{ opacity: 0, x: -6 }}
+              initial={firstRow ? false : { opacity: 0, x: -6 }}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
               transition={{ delay: index * 0.08 + j * 0.04 }}
@@ -406,7 +417,7 @@ function LawyerCreditsLayout({ planList, billing, isAr, onSubscribe }: { planLis
     <div className="space-y-6 lg:space-y-8">
       <div className="mx-auto grid max-w-md gap-3">
         {subscription.map((plan, i) => (
-          <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i} isLawyer isAr={isAr} onSubscribe={onSubscribe} />
+          <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i} isLawyer isAr={isAr} firstRow={i === 0} onSubscribe={onSubscribe} />
         ))}
       </div>
 
@@ -576,7 +587,7 @@ function DefaultLayout({ planList, billing, isAr, onSubscribe }: { planList: Pla
       {plans.length > 0 && (
         <div className={`grid gap-4 ${cols} lg:gap-5`}>
           {plans.map((plan, i) => (
-            <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i} isLawyer={false} isAr={isAr} onSubscribe={onSubscribe} />
+            <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i} isLawyer={false} isAr={isAr} firstRow={i < FIRST_ROW_CARDS} onSubscribe={onSubscribe} />
           ))}
         </div>
       )}

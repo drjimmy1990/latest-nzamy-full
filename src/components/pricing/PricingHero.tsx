@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Crown, Buildings, Briefcase, ShieldCheck, BookOpen } from "@phosphor-icons/react";
 import type { AudienceTab, Billing, CompanySize } from "@/constants/pricingData";
@@ -53,6 +54,10 @@ export function PricingHero({
   const note = billingNotes[audience];
   const showBillingToggle = cycles.length >= 2;
   const ownTab = audienceTabs === "own" ? findAudienceTab(audience) : null;
+  // False in the server HTML and the first browser render (they match), true
+  // once hydrated: a note mounted later (another audience) fades in.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
 
   return (
     <section className="relative overflow-hidden pb-16 pt-32 md:pt-40">
@@ -115,7 +120,9 @@ export function PricingHero({
         {note && !libraryMode && (
           <motion.div
             key={audience}
-            initial={{ opacity: 0, y: 10 }}
+            // Drawn as is in the server HTML (first screen); a later change of
+            // audience (a new key, after hydration) still fades in.
+            initial={hydrated ? { opacity: 0, y: 10 } : false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.22 }}
             className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-emerald-200/50 bg-emerald-50/80 px-5 py-2.5 text-sm font-medium text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300 mx-auto max-w-fit"
