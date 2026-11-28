@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Gavel, Scroll, CheckCircle, BookOpen, MagnifyingGlass, ArrowsClockwise, Copy, Hash
 } from "@phosphor-icons/react";
-import { taxonomyIcon } from "./taxonomyIcons";
+import { taxonomyIcon } from "@/lib/icons/taxonomyIcons";
 import { type DemoPrinciple, type DemoPrecedent, type DemoOrder } from "../demo-data-access";
 import { LEGAL_TAXONOMY } from "@/constants/taxonomies";
 import { SECTION_30 } from "../lawsIndexFacets";

@@ -36,7 +36,6 @@ import {
   Tag as PhTag,
 } from "@phosphor-icons/react";
 import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import InvitationBanner from "@/components/InvitationBanner";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
@@ -2487,7 +2486,7 @@ export default function LegalLibraryPage() {
         </div>
       </section>
 
-      <Footer />
+      {/* The site footer is printed once by ./layout.tsx, after the laws list. */}
             <PaywallModal isOpen={showPaywall} onClose={() => setShowPaywall(false)} isRTL={isRTL} isDark={isDark} />
       {/* Owner note ٠٤: one folder modal for every result card's «حفظ في مجلد». */}
       {saveDoc && (

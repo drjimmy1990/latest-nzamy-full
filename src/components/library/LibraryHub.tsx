@@ -142,15 +142,16 @@ function ClosedHub({ kind }: { kind: LibraryDocKind }) {
 
 /**
  * A hub's own page (page 1 at the hub's path, page n at /…/page/<n>): 404 past
- * the last page or for a malformed number, /…/page/1 → the hub's path. A
- * failed read throws (an error page, never an empty list kept as the hub).
+ * the last page (from the cached count, before the page is read) or for a
+ * malformed number, /…/page/1 → the hub's path. A failed read throws (an
+ * error page, never an empty list kept as the hub).
  */
 export async function LibraryHubPage({ kind, rawPage }: { kind: LibraryDocKind; rawPage?: string }) {
   const page = rawPage === undefined ? 1 : parseHubPage(rawPage);
   if (page === null) notFound();
   if (rawPage !== undefined && page === 1) permanentRedirect(hubRootPath(kind));
   const load = await loadHubPage(kind, page);
-  if (load.status === "ok" && page > load.hub.pageCount) notFound();
+  if (load.status === "past-end") notFound();
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
@@ -170,7 +171,7 @@ export async function LibraryHubPage({ kind, rawPage }: { kind: LibraryDocKind; 
 export async function LawsIndexHub() {
   try {
     const load = await loadHubPage("law", 1);
-    if (load.status === "closed") return null;
+    if (load.status !== "ok") return null;
     return <LibraryHubList hub={load.hub} headingLevel="h2" />;
   } catch (err) {
     console.error("[library-hub] /laws list failed:", err);

@@ -14,7 +14,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { isLawReaderPath, isLawsHubPath, isOrderReaderPath, isCollectionReaderPath, isPrecedentsHubPath } from "../components/library/libraryGuardPaths.ts";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -50,6 +50,11 @@ test("every hub route renders on request through LibraryHubPage, with its own me
   assert.match(index, /export const dynamic = "force-dynamic";/);
   assert.ok(index.indexOf("<LibraryGuard>{children}</LibraryGuard>") > 0);
   assert.ok(index.indexOf("<LawsIndexHub />") > index.indexOf("</LibraryGuard>"), "the list sits outside the guard");
+  // seo1 review: ONE site footer, printed after the list (negative control:
+  // bd9a84f5 had the catalogue's own <Footer /> above the list, none here).
+  assert.equal((index.match(/<Footer \/>/g) ?? []).length, 1);
+  assert.ok(index.indexOf("<Footer />") > index.indexOf("<LawsIndexHub />"), "the footer follows the list");
+  assert.doesNotMatch(code("./laws/(index)/page.tsx"), /<Footer|import Footer/, "the catalogue prints no footer of its own");
   assert.match(index, /<div className="min-h-screen">\s*<LibraryGuard>/);
 });
 
@@ -58,14 +63,14 @@ test("a hub page: 404 for a bad or past-the-end number, /page/1 → the hub, not
   const page = src.slice(src.indexOf("export async function LibraryHubPage"), src.indexOf("export async function LawsIndexHub"));
   assert.match(page, /const page = rawPage === undefined \? 1 : parseHubPage\(rawPage\);\s*if \(page === null\) notFound\(\);/);
   assert.match(page, /if \(rawPage !== undefined && page === 1\) permanentRedirect\(hubRootPath\(kind\)\);/);
-  assert.match(page, /if \(load\.status === "ok" && page > load\.hub\.pageCount\) notFound\(\);/);
+  assert.match(page, /if \(load\.status === "past-end"\) notFound\(\);/);
   assert.match(page, /load\.status === "closed" \? <ClosedHub kind=\{kind\} \/>/);
   // Closed → the hub's <head> is noindex too.
   assert.match(src, /noIndex: await hubLibraryClosed\(\),/);
   assert.doesNotMatch(page, /catch/, "a failed read is an error page, not an empty hub");
   // Under /laws, a failed read leaves the list out of that one render only.
   const index = src.slice(src.indexOf("export async function LawsIndexHub"));
-  assert.match(index, /if \(load\.status === "closed"\) return null;/);
+  assert.match(index, /if \(load\.status !== "ok"\) return null;/);
   assert.match(index, /catch \(err\) \{[\s\S]*?return null;/);
   // Names and links only — no موجز, no description, no article text.
   const list = src.slice(src.indexOf("export function LibraryHubList"), src.indexOf("function ClosedHub"));
@@ -73,21 +78,26 @@ test("a hub page: 404 for a bad or past-the-end number, /page/1 → the hub, not
   assert.match(list, /<Link href=\{it\.href\}[^>]*>\s*\{it\.name\}\s*<\/Link>/);
 });
 
-test("the hub read: cached per (kind, page), named columns, throws on failure, the switch first", () => {
+test("the hub read: cached count per kind, cached page per (kind, page, switch), named columns, the switch first", () => {
   const src = code("../lib/library/libraryHubsServer.ts");
+  const read = code("../lib/library/libraryHubRead.ts");
   assert.match(src, /unstable_cache\(/);
-  assert.match(src, /\["library-hub-v1", host, kind, String\(page\)\]/);
+  // The count's key has no page number; the page's key carries the Q96 switch (seo1 review S2).
+  assert.match(src, /\["library-hub-total-v1", host, kind\]/);
+  assert.match(src, /\["library-hub-v2", host, kind, String\(page\), reviewedOnly \? "r" : "a"\]/);
   assert.match(src, /revalidate: HUB_REVALIDATE_SECONDS/);
-  assert.match(src, /if \(res\.error\) throw new HubReadError/);
-  assert.match(src, /if \(typeof res\.count !== "number"\) throw new HubReadError/);
-  assert.doesNotMatch(src, /return \[\]|return \{ rows: \[\]/, "never an empty list for a failed read");
+  // The switch is read outside the cached functions (its own 30-second memo).
+  assert.match(src, /reviewedOnly: readSummariesReviewedOnly,/);
+  assert.doesNotMatch(src.slice(src.indexOf("const readHubPage"), src.indexOf("const readClosed")), /readSummariesReviewedOnly/);
+  assert.match(read, /if \(res\.error\) throw new HubReadError/);
+  assert.match(read, /if \(typeof count !== "number"\) throw new HubReadError/);
   for (const sel of ['"slug, title, type"', '"id, title, type, summary_brief, summary_status"', '"id, title, type"', '"id, title"']) {
-    assert.ok(src.includes(sel), sel);
+    assert.ok(read.includes(sel), sel);
   }
-  assert.doesNotMatch(src, /select\("\*"\)|preamble|articles|principles|official_url|\bref\b|\bdate\b/);
-  assert.match(src, /\.range\(from, to\)/);
+  assert.doesNotMatch(src + read, /select\("\*"\)|preamble|articles|principles|official_url|\bref\b|\bdate\b/);
+  assert.match(read, /\.range\(from, to\)/);
   const load = src.slice(src.indexOf("export async function loadHubPage"));
-  assert.ok(load.indexOf("readClosed(host)") < load.indexOf("readHubPage(host, kind, page)"), "closed → nothing read");
+  assert.match(load, /closed: \(\) => readClosed\(host\)/);
   // A decree's موجز names it only when it may be shown (Q96).
   assert.match(src, /summaryShown\(row\.summary_status, reviewedOnly\)/);
   assert.match(src, /publicDocumentTitle\(kind, \{ title: str\(row\.title\), type: str\(row\.type\), summary \}\)/);
@@ -156,19 +166,15 @@ test("no file under src/app/laws imports the whole Phosphor namespace or looks a
   }
 });
 
-test("every section iconName has an icon in the explicit map; an unknown one falls back", () => {
-  const icons = read("./laws/components/taxonomyIcons.ts");
-  const mapBody = icons.slice(icons.indexOf("TAXONOMY_ICONS: Readonly<Record<string, Icon>> = {"), icons.indexOf("};", icons.indexOf("TAXONOMY_ICONS")));
-  const entries = [...mapBody.matchAll(/^\s+([A-Z][A-Za-z]+)(?::\s*([A-Z][A-Za-z]+))?,$/gm)].map((m) => [m[1], m[2] ?? m[1]] as const);
-  const keys = new Set(entries.map(([k]) => k));
-  assert.ok(keys.size >= 30, String(keys.size));
-  const names = [...read("../constants/taxonomies.ts").matchAll(/iconName: "([A-Za-z]+)"/g)].map((m) => m[1]);
-  assert.ok(names.length >= 30, "the taxonomy was read");
-  for (const n of names) assert.ok(keys.has(n), `iconName "${n}" is not in TAXONOMY_ICONS`);
-  // Each icon is imported by name (tsc checks the name exists in the package).
-  const imports = icons.slice(icons.indexOf("import {"), icons.indexOf('} from "@phosphor-icons/react"'));
-  for (const [, icon] of entries) assert.match(imports, new RegExp(`\\b${icon},`), icon);
-  assert.match(icons, /export const DEFAULT_TAXONOMY_ICON: Icon = BookOpen;/);
-  assert.match(icons, /hasOwnProperty\.call\(TAXONOMY_ICONS, name\) \? TAXONOMY_ICONS\[name\] : DEFAULT_TAXONOMY_ICON/);
-  assert.match(read("./laws/components/ListItems.tsx"), /const CatIcon = catInfo \? taxonomyIcon\(catInfo\.iconName\) : BookOpen;/);
+// seo1 review: ONE section icon map (src/lib/icons/taxonomyIcons.ts, whose
+// coverage and fallback src/lib/icons/iconMaps.test.ts holds); the laws
+// catalogue's own copy is gone, so the two can never drift apart.
+// Negative control: with the second copy back (bd9a84f5) the first assert fails.
+test("the laws catalogue draws section icons from the one shared map; an unknown one falls back", () => {
+  assert.equal(existsSync(new URL("./laws/components/taxonomyIcons.ts", import.meta.url)), false, "no second copy");
+  const list = read("./laws/components/ListItems.tsx");
+  assert.match(list, /import \{ taxonomyIcon \} from "@\/lib\/icons\/taxonomyIcons";/);
+  assert.match(list, /const CatIcon = catInfo \? taxonomyIcon\(catInfo\.iconName\) : BookOpen;/);
+  const shared = read("../lib/icons/taxonomyIcons.ts");
+  assert.match(shared, /export const TAXONOMY_ICON_FALLBACK: Icon = BookOpen;/);
 });
