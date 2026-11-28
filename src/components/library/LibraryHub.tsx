@@ -169,14 +169,16 @@ export async function LibraryHubPage({ kind, rawPage }: { kind: LibraryDocKind; 
  * kept empty list: the read is not cached on a throw.
  */
 export async function LawsIndexHub() {
+  let hub: HubPage;
   try {
     const load = await loadHubPage("law", 1);
     if (load.status !== "ok") return null;
-    return <LibraryHubList hub={load.hub} headingLevel="h2" />;
+    hub = load.hub;
   } catch (err) {
     console.error("[library-hub] /laws list failed:", err);
     return null;
   }
+  return <LibraryHubList hub={hub} headingLevel="h2" />;
 }
 
 /**

@@ -186,6 +186,14 @@ test("a PGRST103 page is past-end; page 1 with no rows is an empty hub, not a 40
   if (got.status === "ok") assert.deepEqual(got.hub.items, []);
 });
 
+test("a stale count: a page after the first with no rows is past-end, not an empty 200 hub", async () => {
+  const stale = deps({ items: async () => [] });
+  assert.deepEqual(await loadHubPageWith(stale.d, "law", 2), { status: "past-end" });
+  const first = deps({ items: async () => [] });
+  const got = await loadHubPageWith(first.d, "law", 1);
+  assert.equal(got.status, "ok");
+});
+
 test("a failed count or page read throws through (an error page, never an empty hub)", async () => {
   await assert.rejects(loadHubPageWith(deps({ total: async () => { throw new HubReadError("law", "x"); } }).d, "law", 1), HubReadError);
   await assert.rejects(loadHubPageWith(deps({ items: async () => { throw new HubReadError("law", "x"); } }).d, "law", 1), HubReadError);

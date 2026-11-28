@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import { Crown, Buildings, Briefcase, ShieldCheck, BookOpen } from "@phosphor-icons/react";
 import type { AudienceTab, Billing, CompanySize } from "@/constants/pricingData";
@@ -42,6 +42,8 @@ const companySizePills: { id: CompanySize; labelAr: string; labelEn: string; ico
   { id: "large",  labelAr: "مؤسسة كبيرة (٢٥٠+)",    labelEn: "Large (250+)",    icon: ShieldCheck },
 ];
 
+const noSubscribe = () => () => {};
+
 function findAudienceTab(audience: AudienceTab) {
   return audienceTabsList.find(tab => tab.id === audience) ?? null;
 }
@@ -54,10 +56,9 @@ export function PricingHero({
   const note = billingNotes[audience];
   const showBillingToggle = cycles.length >= 2;
   const ownTab = audienceTabs === "own" ? findAudienceTab(audience) : null;
-  // False in the server HTML and the first browser render (they match), true
-  // once hydrated: a note mounted later (another audience) fades in.
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
+  // False in the server HTML and while hydrating (they match), true after:
+  // a note mounted later (another audience) fades in.
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
 
   return (
     <section className="relative overflow-hidden pb-16 pt-32 md:pt-40">

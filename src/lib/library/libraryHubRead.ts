@@ -106,7 +106,11 @@ export async function loadHubPageWith(deps: HubLoadDeps, kind: LibraryDocKind, p
   if (!Number.isInteger(page) || page < 1 || page > pageCount) return { status: "past-end" };
   const reviewedOnly = kind === "order" ? await deps.reviewedOnly() : false;
   const items = await deps.items(kind, page, reviewedOnly);
-  // Page 1 is the hub itself: with no rows it is an empty hub, not a 404.
-  if (items === "past-end") return page === 1 ? { status: "ok", hub: { kind, page, pageCount, total, items: [] } } : { status: "past-end" };
+  // A page after the first with no rows is past the end too (a count a
+  // little older than the rows: a plain range read past the last row comes
+  // back empty). Page 1 is the hub itself: with no rows it is an empty hub.
+  if (items === "past-end" || (page > 1 && items.length === 0)) {
+    return page === 1 ? { status: "ok", hub: { kind, page, pageCount, total, items: [] } } : { status: "past-end" };
+  }
   return { status: "ok", hub: { kind, page, pageCount, total, items } };
 }
