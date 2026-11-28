@@ -4,9 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Gavel, Scroll, CheckCircle, BookOpen, MagnifyingGlass, ArrowsClockwise
+  Gavel, Scroll, CheckCircle, BookOpen, MagnifyingGlass, ArrowsClockwise, Copy, Hash
 } from "@phosphor-icons/react";
-import * as PhosphorIcons from "@phosphor-icons/react";
+import { taxonomyIcon } from "./taxonomyIcons";
 import { type DemoPrinciple, type DemoPrecedent, type DemoOrder } from "../demo-data-access";
 import { LEGAL_TAXONOMY } from "@/constants/taxonomies";
 import { SECTION_30 } from "../lawsIndexFacets";
@@ -219,7 +219,7 @@ export function PrincipleRow({ p, isDark, idx, isRTL = true, q = "" }: { p: Cata
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigator.clipboard.writeText(`${p.ref}\n\n"${p.text}"`); setCopied(true); setTimeout(() => setCopied(false), 1600); }}
               className={`pointer-events-auto p-1.5 rounded-lg transition flex-shrink-0 ${isDark ? "hover:bg-white/[0.06] text-gray-600" : "hover:bg-slate-100 text-slate-400"}`}
             >
-              {copied ? <CheckCircle size={13} className="text-emerald-500" /> : <PhosphorIcons.Copy size={13} />}
+              {copied ? <CheckCircle size={13} className="text-emerald-500" /> : <Copy size={13} />}
             </button>
           </div>
 
@@ -376,7 +376,7 @@ export function PrecedentRow({ pr, isDark, idx, isRTL = true, onClick, onHashtag
                 isDark ? "hover:bg-white/[0.06] text-gray-500" : "hover:bg-slate-100 text-slate-400"
               }`}
             >
-              {copied ? <CheckCircle size={14} className="text-emerald-500" /> : <PhosphorIcons.Copy size={14} />}
+              {copied ? <CheckCircle size={14} className="text-emerald-500" /> : <Copy size={14} />}
             </button>
           </div>
           <h4 className={`text-[13px] font-black mb-1 leading-snug ${isDark ? "text-white" : "text-gray-900"}`}>
@@ -409,7 +409,7 @@ export function PrecedentRow({ pr, isDark, idx, isRTL = true, onClick, onHashtag
 
         {/* Middle: Reference ID */}
         <div className={`text-[10px] font-mono mb-2.5 flex items-center gap-1 ${isDark ? "text-gray-600" : "text-slate-400"}`}>
-          <PhosphorIcons.Hash size={11} />
+          <Hash size={11} />
           <span>{isRTL ? "الرقم المرجعي" : "Ref ID"}: {metadata.refId}</span>
         </div>
 
@@ -466,7 +466,7 @@ export function PrecedentRow({ pr, isDark, idx, isRTL = true, onClick, onHashtag
             disabled={getTooltipData('studies').length === 0}
             title={getTooltipTitle('studies')}
           >
-            <PhosphorIcons.Scroll size={13} weight="duotone" />
+            <Scroll size={13} weight="duotone" />
             <span>{isRTL ? "مقارن" : "Studies"} ({getTooltipData('studies').length})</span>
           </button>
 
@@ -555,7 +555,7 @@ export function EmptyState({ type, catId, isDark, isRTL, hasSearch }: {
   // SA-30 is not in LEGAL_TAXONOMY; resolve it the way the /laws chips do.
   const catInfo: { label: string; labelEn: string; iconName?: string } | undefined =
     LEGAL_TAXONOMY.find(c => c.id === catId) ?? (catId === SECTION_30.id ? SECTION_30 : undefined);
-  const CatIcon = catInfo ? ((PhosphorIcons as Record<string, unknown>)[catInfo.iconName || "BookOpen"] as typeof BookOpen || BookOpen) : BookOpen;
+  const CatIcon = catInfo ? taxonomyIcon(catInfo.iconName) : BookOpen;
 
   // "coming-soon" is kept as a type for its callers, but it no longer promises
   // content: a section that holds nothing says so, with its count of 0.
@@ -638,7 +638,7 @@ export function PrincipleCard({ p, isDark, idx, isRTL = true, q = "" }: { p: Cat
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigator.clipboard.writeText(`${p.ref}\n\n"${p.text}"`); setCopied(true); setTimeout(() => setCopied(false), 1600); }}
             className={`pointer-events-auto p-1.5 rounded-lg transition flex-shrink-0 ${isDark ? "hover:bg-white/[0.06] text-gray-600" : "hover:bg-slate-100 text-slate-400"}`}
           >
-            {copied ? <CheckCircle size={13} className="text-emerald-500" /> : <PhosphorIcons.Copy size={13} />}
+            {copied ? <CheckCircle size={13} className="text-emerald-500" /> : <Copy size={13} />}
           </button>
         </div>
         
@@ -685,7 +685,7 @@ export function PrecedentCard({ pr, isDark, idx, isRTL = true, onClick, onHashta
             onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${pr.court} - ${pr.caseNum} - ${pr.year}\n${pr.summary}`); setCopied(true); setTimeout(() => setCopied(false), 1600); }}
             className={`p-1.5 rounded-lg transition flex-shrink-0 ${isDark ? "hover:bg-white/[0.06] text-gray-600" : "hover:bg-slate-100 text-slate-400"}`}
           >
-            {copied ? <CheckCircle size={13} className="text-emerald-500" /> : <PhosphorIcons.Copy size={13} />}
+            {copied ? <CheckCircle size={13} className="text-emerald-500" /> : <Copy size={13} />}
           </button>
         </div>
         

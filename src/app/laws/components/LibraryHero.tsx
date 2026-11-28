@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import * as PhosphorIcons from "@phosphor-icons/react";
+import { Crown } from "@phosphor-icons/react";
 
 interface LibraryHeroProps {
   isDark: boolean;
@@ -28,7 +28,7 @@ export function LibraryHero({ isDark, isRTL, muted }: LibraryHeroProps) {
           initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
           className="mb-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#C8A762]/10 border border-[#C8A762]/20 text-[#C8A762] text-xs font-bold"
         >
-          <PhosphorIcons.Crown size={14} weight="fill" />
+          <Crown size={14} weight="fill" />
           {isRTL ? "المكتبة القانونية الشاملة" : "Comprehensive Legal Library"}
         </motion.div>
 
