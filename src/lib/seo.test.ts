@@ -116,11 +116,27 @@ test("seo1: the og image keeps its real size (1024×1024), as the library and ro
   assert.equal(og(m).images?.[0]?.height, 1024);
 });
 
-test("seo1: the brand is not added twice; a title naming نظامي inside keeps it", () => {
+// Negative control: on the ends-with-only rule (bd9a84f5) the brand-word
+// titles below came out «… نظامي … | نظامي» and this test failed.
+test("seo1: the brand is not added when the title already names نظامي as a word", () => {
   assert.equal(pageTitle("المساعد | نظامي"), "المساعد | نظامي");
   assert.equal(pageTitle("المساعد - نظامي"), "المساعد - نظامي");
-  assert.equal(pageTitle("مجتمع نظامي القانوني"), "مجتمع نظامي القانوني | نظامي");
-  assert.equal(pageTitle("  عن نظامي  "), "عن نظامي | نظامي");
+  assert.equal(pageTitle("شركاء نظامي"), "شركاء نظامي");
+  assert.equal(pageTitle("مجتمع نظامي القانوني"), "مجتمع نظامي القانوني");
+  assert.equal(pageTitle("نظامي ERP لمكاتب المحاماة والإدارات القانونية"), "نظامي ERP لمكاتب المحاماة والإدارات القانونية");
+  assert.equal(pageTitle("نظامي Pro للمحامين ومزودي الخدمة"), "نظامي Pro للمحامين ومزودي الخدمة");
+  assert.equal(pageTitle("ذكاء نظامي — أدوات الذكاء الاصطناعي القانونية"), "ذكاء نظامي — أدوات الذكاء الاصطناعي القانونية");
+  assert.equal(pageTitle("الأنظمة واللوائح في مكتبة نظامي"), "الأنظمة واللوائح في مكتبة نظامي");
+  assert.equal(pageTitle("(نظامي) دليل"), "(نظامي) دليل");
+  assert.equal(pageTitle("  عن نظامي  "), "عن نظامي");
+  assert.equal(buildMetadata({ titleAr: "شركاء نظامي", descriptionAr: "د", path: "/partners" }).title, "شركاء نظامي");
+});
+
+test("seo1: a word that only contains نظامي still gets the brand", () => {
+  assert.equal(pageTitle("القضاء النظامي"), "القضاء النظامي | نظامي");
+  assert.equal(pageTitle("ابدأ بنظامي"), "ابدأ بنظامي | نظامي");
+  assert.equal(pageTitle("لوائح نظامية"), "لوائح نظامية | نظامي");
+  assert.equal(pageTitle("تواصل معنا"), "تواصل معنا | نظامي");
 });
 
 test("seo1: noIndex still closes the page", () => {

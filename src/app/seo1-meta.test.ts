@@ -76,7 +76,8 @@ test("seo1: /ai, its public tools, /pro, /academy/quiz and /ai-disclaimer have t
     assert.equal((m.openGraph as { url?: string }).url, `https://nezamy.sa${path}`, file);
     assert.deepEqual(m.robots, { index: true, follow: true }, file);
     assert.notEqual(m.title, ROOT_TITLE, file);
-    assert.match(String(m.title), / \| نظامي$/, file);
+    // «… | نظامي», or a title that already names the brand as a word (seo1 review: pageTitle).
+    assert.match(String(m.title), / \| نظامي$|(?<![\p{L}\p{M}\p{N}])نظامي(?![\p{L}\p{M}\p{N}])/u, file);
     assert.ok(String(m.description).length >= 50, `${file}: description too short`);
     titles.add(String(m.title));
   }

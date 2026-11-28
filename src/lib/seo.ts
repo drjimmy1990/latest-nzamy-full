@@ -9,10 +9,10 @@ import {
 
 export const BASE_URL = "https://nezamy.sa";
 /** The brand in a page title and og:site_name: the Arabic name (owner Q128: «نظامي» in Arabic, «Nezamy» in English). */
-const SITE_NAME = "نظامي";
-const DEFAULT_OG = `${BASE_URL}/og-image.png`;
+export const SITE_NAME = "نظامي";
+export const DEFAULT_OG = `${BASE_URL}/og-image.png`;
 /** public/og-image.png is 1024×1024 (the root layout's own declaration). */
-const DEFAULT_OG_SIZE = { width: 1024, height: 1024 } as const;
+export const DEFAULT_OG_SIZE = { width: 1024, height: 1024 } as const;
 
 interface SeoOptions {
   titleAr: string;
@@ -30,12 +30,16 @@ interface SeoOptions {
  * «<titleAr> | نظامي» — the one title format of the site (the library pages'
  * libraryPageTitle and the home page already read so). Built here, not by a
  * root `title.template`: a template would wrap every child title a second
- * time, the library's «… | نظامي» included. The brand is not added twice when
- * the Arabic title already ends with it.
+ * time, the library's «… | نظامي» included. The brand is not added when the
+ * Arabic title already names it as a word of its own («شركاء نظامي»,
+ * «نظامي ERP …», «… في مكتبة نظامي», «… | نظامي»); a word that only
+ * contains it («النظامي», «بنظامي») still gets it.
  */
+const BRAND_WORD = /(?<![\p{L}\p{M}\p{N}])نظامي(?![\p{L}\p{M}\p{N}])/u;
+
 export function pageTitle(titleAr: string): string {
   const t = titleAr.trim();
-  return /[|–—-]\s*نظامي$/u.test(t) ? t : `${t} | ${SITE_NAME}`;
+  return BRAND_WORD.test(t) ? t : `${t} | ${SITE_NAME}`;
 }
 
 /**

@@ -95,7 +95,7 @@ export function buildServicePageJsonLd({ path, offers = [] }: ServicePageSchemaI
       serviceType: entry.titleAr,
       description: entry.descriptionAr,
       url,
-      areaServed: { "@type": "Country", name: "SA" },
+      areaServed: { "@type": "Country", name: "المملكة العربية السعودية" },
       [party]: { "@id": ORGANIZATION_ID },
       ...(priced.length ? { offers: priced } : {}),
     },
