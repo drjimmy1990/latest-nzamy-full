@@ -147,6 +147,8 @@ export interface BlogListPage {
   path: string;
   /** Set on a category page: its label (the crumb after «المدونة القانونية»). */
   categoryLabel?: string;
+  /** The category page's own path, when `path` is one of its numbered pages. */
+  categoryPath?: string;
 }
 
 /**
@@ -162,7 +164,9 @@ export function buildBlogListJsonLd(page: BlogListPage): Record<string, unknown>
     { name: "الرئيسية", item: `${SITE_URL}/` },
     { name: "المدونة القانونية", item: `${SITE_URL}/blog` },
   ];
-  if (page.categoryLabel) crumbs.push({ name: page.categoryLabel, item: url });
+  if (page.categoryLabel) {
+    crumbs.push({ name: page.categoryLabel, item: page.categoryPath ? `${SITE_URL}${page.categoryPath}` : url });
+  }
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -184,6 +188,94 @@ export function buildBlogListJsonLd(page: BlogListPage): Record<string, unknown>
       },
     ],
   };
+}
+
+/* ── /blog/<slug>: BlogPosting (+ one FAQPage) + BreadcrumbList ──────── */
+
+export interface BlogPostingInput {
+  /** The article's canonical address (src/app/blog/_articleUrl.ts). */
+  url: string;
+  title: string;
+  description?: string | null;
+  cover?: string | null;
+  published_at?: string | null;
+  date_modified?: string | null;
+  /** The byline as the page prints it (the platform's own when the row has none). */
+  authorName: string;
+  /** The row's own author_credentials, printed as is (or nothing). */
+  authorCredentials?: string | null;
+  aeo_pairs?: readonly FaqPair[] | null;
+  /** The category's label — never a `sec_*` code. */
+  categoryLabel?: string | null;
+  /** Its page, /blog/category/<slug>, when it has one. */
+  categorySlug?: string | null;
+}
+
+/**
+ * The JSON-LD blocks of one article (batch seo1; audit SCH-H1/H2/H3, S-12):
+ *  - always a BlogPosting, whatever the row's `schema_type` says (the corpus
+ *    stores FAQPage, HowTo, LegalArticle, LegalService, Legislation… there,
+ *    and a FAQPage main entity is no article at all);
+ *  - at most one FAQPage, from the row's own question/answer pairs;
+ *  - the breadcrumb الرئيسية › المدونة القانونية › the category (only when
+ *    it has a page, so every crumb but the last has an address) › the article.
+ * The author is a name and the row's own credentials text: no address,
+ * since the site has no author pages.
+ */
+export function buildBlogPostingJsonLd(a: BlogPostingInput): Record<string, unknown>[] {
+  const url = a.url;
+  const categoryLabel = (a.categoryLabel ?? "").trim();
+  const categorySlug = (a.categorySlug ?? "").trim();
+  const credentials = (a.authorCredentials ?? "").trim();
+  const posting: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "@id": `${url}#article`,
+    url,
+    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    headline: a.title,
+    ...(a.description ? { description: a.description } : {}),
+    ...(a.cover ? { image: [a.cover] } : {}),
+    ...(a.published_at ? { datePublished: a.published_at } : {}),
+    ...(a.date_modified || a.published_at ? { dateModified: a.date_modified || a.published_at } : {}),
+    inLanguage: "ar",
+    ...(categoryLabel ? { articleSection: categoryLabel } : {}),
+    isPartOf: { "@type": "Blog", "@id": `${SITE_URL}/blog#blog`, name: "المدونة القانونية — نظامي", url: `${SITE_URL}/blog` },
+    author: {
+      "@type": "Person",
+      name: a.authorName,
+      ...(credentials ? { description: credentials } : {}),
+    },
+    publisher: {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: "نظامي",
+      url: SITE_URL,
+      logo: { "@type": "ImageObject", url: `${SITE_URL}/logo.png` },
+    },
+  };
+
+  const blocks: Record<string, unknown>[] = [posting];
+
+  const pairs = Array.isArray(a.aeo_pairs) ? a.aeo_pairs.filter((p) => p && typeof p === "object") : [];
+  const faq = buildFaqPageJsonLd(pairs, url);
+  if (faq) blocks.push(faq);
+
+  const crumbs: Array<{ name: string; item: string }> = [
+    { name: "الرئيسية", item: `${SITE_URL}/` },
+    { name: "المدونة القانونية", item: `${SITE_URL}/blog` },
+  ];
+  if (categoryLabel && categorySlug) {
+    crumbs.push({ name: categoryLabel, item: `${SITE_URL}/blog/category/${categorySlug}` });
+  }
+  crumbs.push({ name: a.title, item: url });
+  blocks.push({
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
+  });
+
+  return blocks;
 }
 
 /* ── /founder: Product + Offer ───────────────────────────────────────────── */

@@ -66,6 +66,9 @@ function loadingAbove(routeDir: string): string[] {
 test("no loading boundary sits above a blog article or a blog category page", () => {
   assert.deepEqual(loadingAbove("blog/[slug]"), []);
   assert.deepEqual(loadingAbove("blog/category/[slug]"), []);
+  // batch seo1: the numbered list pages 404 past the last page
+  assert.deepEqual(loadingAbove("blog/page/[page]"), []);
+  assert.deepEqual(loadingAbove("blog/category/[slug]/page/[page]"), []);
   // the list keeps its shimmer, inside the (list) route group (URL unchanged: /blog)
   assert.ok(existsSync(path.join(APP_DIR, "blog", "(list)", "loading.tsx")));
   assert.ok(existsSync(path.join(APP_DIR, "blog", "(list)", "page.tsx")));
@@ -74,7 +77,9 @@ test("no loading boundary sits above a blog article or a blog category page", ()
 
 test("a missing blog article is a real 404 from the metadata; a failed read is not a 404", () => {
   const page = readApp("blog/[slug]/page.tsx");
-  assert.match(page, /if \(!data\) return \{ status: "not_found" \};/);
+  // (batch seo1: an older address stored as an article's canonical_url is
+  // sent on to it first; anything else is still the real 404)
+  assert.match(page, /if \(!data\) \{\n\s*const moved = await findMovedSlug\(slug\);\n\s*return moved \? \{ status: "moved", slug: moved \} : \{ status: "not_found" \};/);
   assert.match(page, /if \(error\) \{[^}]*return \{ status: "error" \}; \}/);
   // the metadata: noindex, no canonical; the page body: the real 404 (a definite miss only)
   assert.match(page, /if \(load\.status === "not_found"\) \{\n\s*return \{ title: [^\n]*robots: \{ index: false, follow: false \}, alternates: \{ canonical: null \} \};/);

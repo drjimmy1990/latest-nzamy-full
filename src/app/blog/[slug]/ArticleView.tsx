@@ -15,6 +15,7 @@ import Image from "next/image";
 import { markdownBoldToSafeHtml } from "@/utils/sanitize";
 import type { PlatformBlogArticle } from "@/constants/platformContent";
 import { classifyBlockquote, CALLOUT_CLASSES, type CalloutKind } from "./_callouts";
+import { blogCategorySlug } from "../_categories";
 import { altAnchor, findToc, listItemSpacing, nextActiveTocId, proseRunEnd, slugify, type Toc, type TocItem } from "./_article-md";
 
 // ─── Markdown renderer (lightweight + callouts) ──────────────────────────────
@@ -167,12 +168,13 @@ const RenderContent = memo(function RenderContent({ md, isDark, toc }: { md: str
     // Horizontal rule
     if (/^-{3,}$/.test(line.trim())) { out.push(<hr key={key++} className={`my-6 border-t ${isDark ? "border-white/10" : "border-gray-200"}`} />); i++; continue; }
 
-    // Headings (h1, h2, h3) — with id for anchor navigation
+    // Headings — with id for anchor navigation. The body's own «# » title is
+    // an <h2>: the page has one <h1>, the article's title in the header card.
     if (line.startsWith("# ") && !line.startsWith("## ")) {
       const text = line.slice(2);
       const id = slugify(text);
       pushAltAnchor(text, id);
-      out.push(<h1 key={key++} id={id} className={`text-xl font-bold mt-10 mb-4 scroll-mt-24 ${isDark ? "text-white" : "text-gray-900"}`} dangerouslySetInnerHTML={{ __html: markdownBoldToSafeHtml(text) }} />);
+      out.push(<h2 key={key++} id={id} className={`text-xl font-bold mt-10 mb-4 scroll-mt-24 ${isDark ? "text-white" : "text-gray-900"}`} dangerouslySetInnerHTML={{ __html: markdownBoldToSafeHtml(text) }} />);
       i++; continue;
     }
     if (line.startsWith("## ")) {
@@ -315,6 +317,8 @@ export default function ArticleView({
   const muted = isDark ? "text-gray-400" : "text-gray-500";
   const card = `rounded-2xl border p-6 ${isDark ? "bg-[#161b22] border-[#2d3748]" : "bg-white border-gray-200"}`;
   const authorName = isRTL ? article.author.name : article.author.nameEn;
+  // The breadcrumb's category links to its page, when it has one.
+  const categorySlug = blogCategorySlug(article.category);
   // The author's own title from the row (author_credentials), or nothing —
   // never a made-up «محامٍ متخصص في …» for a consultant.
   const authorTitle = (article.author.credentials || "").trim();
@@ -344,7 +348,11 @@ export default function ArticleView({
         <div className={`flex items-center gap-2 text-xs mb-6 ${muted}`}>
           <Link href="/blog" className="hover:text-[#0B3D2E] dark:hover:text-[#C8A762] transition">{isRTL ? "المدونة" : "Blog"}</Link>
           <ArrowRight size={10} className={isRTL ? "rotate-180" : ""} />
-          <span>{isRTL ? article.tag : article.tagEn}</span>
+          {categorySlug ? (
+            <Link href={`/blog/category/${categorySlug}`} className="hover:text-[#0B3D2E] dark:hover:text-[#C8A762] transition">{isRTL ? article.tag : article.tagEn}</Link>
+          ) : (
+            <span>{isRTL ? article.tag : article.tagEn}</span>
+          )}
           <ArrowRight size={10} className={isRTL ? "rotate-180" : ""} />
           <span className="truncate">{isRTL ? article.title.slice(0, 30) : article.titleEn.slice(0, 30)}...</span>
         </div>

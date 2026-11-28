@@ -91,7 +91,8 @@ test("the pills link to the category pages, «الكل» to /blog", () => {
   assert.doesNotMatch(code, /setCategory\(/);
   // /blog keeps its route, rendering the same list.
   const page = read("./(list)/page.tsx");
-  assert.match(page, /<BlogList \/>/);
+  // (batch seo1: with the server's first page as its seed)
+  assert.match(page, /<BlogList seed=\{seed\} pageBase="\/blog" \/>/);
 });
 
 test("the sitemap source lists /blog/category/", () => {
