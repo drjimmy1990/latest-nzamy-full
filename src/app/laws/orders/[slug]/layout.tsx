@@ -4,6 +4,7 @@ import LibraryGuard from "@/components/library/LibraryGuard";
 import LibraryDocumentShell from "@/components/library/LibraryDocumentShell";
 import LibraryJsonLd from "@/components/library/LibraryJsonLd";
 import { isMissingLibraryDoc, libraryDocMetadata, loadLibraryDocSeo } from "@/lib/library/libraryDocumentSeo";
+import { libraryDocHeading } from "@/lib/library/libraryMetadata";
 
 /**
  * /laws/orders/[slug]: a royal decree, cabinet decision or circular, as schema.org Legislation (never GovernmentService / HowTo) — the document's own <head> and JSON-LD (owner note ١٤, phase 1).
@@ -16,7 +17,7 @@ import { isMissingLibraryDoc, libraryDocMetadata, loadLibraryDocSeo } from "@/li
  *
  * Owner 18 Nov, item 4.1 (the P1-10 pattern of /laws/[slug]): this layout
  * guards the reader itself, and the JSON-LD and the public block (the name as
- * the page's H1 and the public description — nothing else) sit OUTSIDE that
+ * an H2 and the public description — nothing else) sit OUTSIDE that
  * guard, so they are in the first HTML: the guard SSRs only a spinner. The
  * section guard (src/app/laws/layout.tsx) lets this path through. Nothing is
  * printed while the library is closed (the load answers "closed").
@@ -36,7 +37,8 @@ export default async function Layout({ children, params }: Params & { children: 
   return (
     <>
       {load.status === "ok" && <LibraryJsonLd doc={load.doc} />}
-      <LibraryGuard>{children}</LibraryGuard>
+      {/* Batch seo1: the page's <h1> and the way back, at the top of the first HTML. */}
+      <LibraryGuard ssrHeading={load.status === "ok" ? libraryDocHeading(load.doc) : undefined}>{children}</LibraryGuard>
       {load.status === "ok" && <LibraryDocumentShell doc={load.doc} />}
     </>
   );

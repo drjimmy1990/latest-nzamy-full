@@ -1,5 +1,7 @@
-import type { LibraryDocSeo } from "@/lib/library/libraryMetadata";
+import Link from "next/link";
+import { libraryDocCrumbs, type LibraryDocSeo } from "@/lib/library/libraryMetadata";
 import type { LibraryDocShell } from "@/lib/library/libraryDocumentSeo";
+import LibraryExcerpt from "./LibraryExcerpt";
 
 /**
  * «عن هذا الكتاب» / «عن هذا النظام» — the server-rendered block under a fiqh
@@ -20,10 +22,11 @@ import type { LibraryDocShell } from "@/lib/library/libraryDocumentSeo";
  * collection reader's own rule).
  * The layout renders it only while the library is open.
  *
- * The document's name is the page's <h1> here for a law, a decree and a
- * collection — the client reader shows its title as an <h2>, so the page has
- * one H1 in the server HTML and after hydration. A book keeps <h2>: its
- * reader's title stays the <h1>.
+ * Batch seo1: the page's one <h1> is at the TOP — the reader layout's
+ * heading (LibraryGuard `ssrHeading`) in the first HTML, then the reader's
+ * own title once it has mounted. Here the name is an <h2>, with the way back
+ * to the library as real links (libraryDocCrumbs). The excerpt is drawn by
+ * LibraryExcerpt (its Markdown read, never printed raw).
  */
 const HEADING: Record<LibraryDocSeo["kind"], string> = {
   book: "عن هذا الكتاب",
@@ -34,11 +37,22 @@ const HEADING: Record<LibraryDocSeo["kind"], string> = {
 
 export default function LibraryDocumentShell({ doc, shell }: { doc: LibraryDocSeo; shell?: LibraryDocShell }) {
   const heading = HEADING[doc.kind] ?? "عن هذا المستند";
-  const TitleTag = doc.kind === "book" ? "h2" : "h1";
   return (
     <section dir="rtl" aria-label={heading} className="mx-auto w-full max-w-5xl px-4 pb-10">
       {/* The name stays outside the closed <details>: visible, and in the accessibility tree. */}
-      <TitleTag className="mb-2 text-base font-black text-zinc-900 dark:text-white">{doc.name}</TitleTag>
+      <nav aria-label="العودة إلى المكتبة" className="mb-2 text-[12px] text-zinc-600 dark:text-zinc-400">
+        <ol className="flex flex-wrap items-center gap-1.5">
+          {libraryDocCrumbs(doc.kind).map((c, i) => (
+            <li key={c.href} className="flex items-center gap-1.5">
+              {i > 0 && <span aria-hidden="true">‹</span>}
+              <Link href={c.href} className="hover:underline">
+                {c.name}
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <h2 className="mb-2 text-base font-black text-zinc-900 dark:text-white">{doc.name}</h2>
       <details className="rounded-xl border border-zinc-300/60 dark:border-white/10 px-4 py-3">
         <summary className="cursor-pointer select-none text-sm font-bold text-zinc-700 dark:text-zinc-300">
           {heading}
@@ -48,8 +62,8 @@ export default function LibraryDocumentShell({ doc, shell }: { doc: LibraryDocSe
           {doc.description && <p>{doc.description}</p>}
           {shell?.excerpt && (
             <>
-              <h2 className="font-bold text-zinc-900 dark:text-white">من نص النظام</h2>
-              <blockquote className="whitespace-pre-line border-r-2 border-[#C8A762] pr-3">{shell.excerpt}</blockquote>
+              <h3 className="font-bold text-zinc-900 dark:text-white">من نص النظام</h3>
+              <LibraryExcerpt excerpt={shell.excerpt} />
               <p className="text-zinc-600 dark:text-zinc-400">تابع قراءة النظام في القارئ أعلاه.</p>
             </>
           )}

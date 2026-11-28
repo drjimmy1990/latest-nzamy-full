@@ -4,6 +4,7 @@ import LibraryGuard from "@/components/library/LibraryGuard";
 import LibraryDocumentShell from "@/components/library/LibraryDocumentShell";
 import LibraryJsonLd from "@/components/library/LibraryJsonLd";
 import { isMissingLibraryDoc, libraryDocMetadata, loadLibraryDocSeo } from "@/lib/library/libraryDocumentSeo";
+import { libraryDocHeading } from "@/lib/library/libraryMetadata";
 
 /**
  * Guards the feqh book reader (/book/[slug]) with the global library switch.
@@ -34,7 +35,8 @@ export default async function Layout({ children, params }: Params & { children: 
   return (
     <>
       {load.status === "ok" && <LibraryJsonLd doc={load.doc} />}
-      <LibraryGuard>{children}</LibraryGuard>
+      {/* Batch seo1: the page's <h1> and the way back, at the top of the first HTML. */}
+      <LibraryGuard ssrHeading={load.status === "ok" ? libraryDocHeading(load.doc) : undefined}>{children}</LibraryGuard>
       {load.status === "ok" && load.shell && <LibraryDocumentShell doc={load.doc} shell={load.shell} />}
     </>
   );

@@ -12,8 +12,9 @@
  *     characters. A text that still leaks after that falls back to a generic
  *     line: shorter, never leaked;
  *   - the only date is the visitor's «آخر تحديث تشريعي»
- *     (latestLegislativeEvent(...).iso) — as JSON-LD `dateModified` and as a
- *     law's sitemap lastModified. Never datePublished, legislationDate,
+ *     (latestLegislativeEvent(...).iso) — as JSON-LD `dateModified` (a
+ *     sitemap's lastModified is the row's updated_at since batch seo1: the
+ *     page's date, not a legal one). Never datePublished, legislationDate,
  *     legislationIdentifier or legislationPassedBy: those are exactly the
  *     locked decree and date fields;
  *   - no sameAs, no official URL, no FAQPage (owner note ١٤ §٣: FAQPage is
@@ -133,6 +134,37 @@ export function guestPlainText(raw: string | null | undefined): string {
     .trim();
 }
 
+/** A boundary after a word: a space, punctuation or the end. */
+const AFTER = String.raw`(?=[\s،؛:,;.\-–—)»]|$)`;
+const GLUED_DATE_WORD = new RegExp(String.raw`(?<=\p{L})[وب]تاريخ` + AFTER, "gu");
+const DATE_WORD_ANYWHERE = new RegExp(String.raw`(?:^|\s)(?:و|ب)?(?:تاريخ|بتاريخ)` + AFTER, "gu");
+const DATE_WORD_BEFORE_STOP = new RegExp(String.raw`\s(?:و|ب)?(?:تاريخ|بتاريخ)(?=\s*(?:[،؛:,;.\-–—)»]|$))`, "gu");
+const ORPHAN_NUMBER_WORD = new RegExp(String.raw`(?:^|\s)(?:و|ب)?رقم(?!\s*[0-9٠-٩۰-۹(])` + AFTER, "gu");
+/** A lone «و» before a stop, a dash, the end or a preposition — never «٧ و ٨» or «حقوق و واجبات». */
+const LONE_AND = new RegExp(String.raw`(?:^|\s)و(?=\s*(?:[،؛:,;.\-–—)»]|$)|\s+(?:من|في|على|إلى|الى|عن)(?=[\s،؛:,;.\-–—)»]|$))`, "gu");
+
+/**
+ * Batch seo1: the words a removed number or date leaves behind, in text the
+ * ٣١٩ / Q101 stripper already cleaned — «قرار مجلس الوزراء وتاريخ — …»,
+ * «أمر ملكيوتاريخ …», «القاعدة رقم ورقم من …», «القاعدتين و من …»,
+ * «… وتعديلاتها و». It only REMOVES words: nothing it returns is a number or
+ * a date the input did not already hold. In `titleMode` (a title the
+ * stripper changed) a bare «وتاريخ» goes wherever it stands; elsewhere only
+ * before a stop or a dash, so «منذ تاريخ صدوره» in a موجز is untouched.
+ */
+export function tidyStrippedText(text: string, titleMode: boolean): string {
+  let s = String(text ?? "").replace(GLUED_DATE_WORD, "");
+  s = titleMode ? s.replace(DATE_WORD_ANYWHERE, " ") : s.replace(DATE_WORD_BEFORE_STOP, "");
+  s = s.replace(ORPHAN_NUMBER_WORD, " ").replace(LONE_AND, " ");
+  return s
+    .replace(/\s+([،؛:,;.)»])/g, "$1")
+    .replace(/([—–])(?:\s*[—–])+/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s،؛:,;.\-–—]+/u, "")
+    .replace(/[\s،؛:,;\-–—]+$/u, "")
+    .trim();
+}
+
 const GENERIC_DESCRIPTION: Record<LibraryDocKind, string> = {
   law: "نص النظام في مكتبة نظامي: الأبواب والمواد وآخر تحديث تشريعي.",
   order: "نص الأمر أو القرار أو التعميم في مكتبة نظامي.",
@@ -147,10 +179,74 @@ const GENERIC_DESCRIPTION: Record<LibraryDocKind, string> = {
  */
 export function publicDescription(kind: LibraryDocKind, ...candidates: Array<string | null | undefined>): string {
   for (const raw of candidates) {
-    const text = cutAtWord(guestPlainText(raw));
+    const text = cutAtWord(tidyStrippedText(guestPlainText(raw), false));
     if (text.length >= 12 && !publicTextLeaks(text)) return text;
   }
   return GENERIC_DESCRIPTION[kind];
+}
+
+/** library.laws.status → the label a visitor reads on the law's page (src/app/laws/law-status.ts). */
+export const LAW_STATUS_LABEL: Record<string, string> = {
+  active: "ساري",
+  partially_active: "ساري جزئياً",
+  deferred_effective: "مؤجّل النفاذ",
+  suspended: "موقوف السريان",
+  repealed: "ملغى",
+};
+
+/** library.laws.status → schema.org legislationLegalForce, only where the status says it plainly. */
+export const LAW_LEGAL_FORCE: Record<string, string> = {
+  active: "https://schema.org/InForce",
+  partially_active: "https://schema.org/PartiallyInForce",
+  repealed: "https://schema.org/NotInForce",
+};
+
+/** «مادة واحدة», «مادتان», «٣ مواد», «٢٤٥ مادة». */
+export function articleCountPhrase(count: number): string {
+  if (!Number.isInteger(count) || count <= 0) return "";
+  if (count === 1) return "مادة واحدة";
+  if (count === 2) return "مادتان";
+  const tens = count % 100;
+  return tens >= 3 && tens <= 10 ? `${count} مواد` : `${count} مادة`;
+}
+
+export interface PublicFields {
+  /** publicDocumentTitle(...) — already clean. */
+  name: string;
+  /** A law's library.laws.status. */
+  status?: string | null;
+  /** A law's article count (the reader's own count). */
+  articleCount?: number | null;
+  /** A decree's type label (ORDER_TYPE_LABEL). */
+  typeLabel?: string | null;
+  /** A decree's issuing body, as its reader shows it to everyone. */
+  issuer?: string | null;
+}
+
+/**
+ * Batch seo1: a document's own description from the public fields its page
+ * already shows every visitor — the name, a law's status and article count,
+ * a decree's issuing body — for when no reviewed موجز may be shown. Never a
+ * number or date of the instrument (publicDescription still checks).
+ */
+export function publicFieldsDescription(kind: LibraryDocKind, f: PublicFields): string {
+  const name = String(f.name ?? "").trim();
+  if (!name) return "";
+  if (kind === "law") {
+    const tail: string[] = [];
+    const count = articleCountPhrase(Number(f.articleCount ?? 0));
+    if (count) tail.push(count);
+    const status = LAW_STATUS_LABEL[String(f.status ?? "")];
+    if (status) tail.push(`الحالة: ${status}`);
+    tail.push("مع آخر تحديث تشريعي");
+    return `نص ${name} في مكتبة نظامي: ${tail.join("، ")}.`;
+  }
+  if (kind === "order") {
+    const issuer = plainText(removeLinks(String(f.issuer ?? "")));
+    const lead = f.typeLabel && !name.startsWith(f.typeLabel) ? `${name} (${f.typeLabel})` : name;
+    return issuer && !publicTextLeaks(issuer) ? `${lead}، صادر عن ${issuer}. نصّه في مكتبة نظامي.` : `${lead}: نصّه في مكتبة نظامي.`;
+  }
+  return "";
 }
 
 /** decrees_circulars.type → the instrument as a visitor reads it. */
@@ -190,13 +286,16 @@ export function publicDocumentTitle(kind: LibraryDocKind, input: PublicTitleInpu
   if (kind === "collection" || kind === "book") {
     return base || KIND_FALLBACK_TITLE[kind];
   }
-  let title = stripBrandSuffix(plainText(stripOfficialRefsFromSummary(base)))
+  const stripped = stripBrandSuffix(plainText(stripOfficialRefsFromSummary(base)));
+  // Batch seo1: what a removed number or date leaves behind goes too — only in
+  // a title the stripper changed («قرار مجلس الوزراء وتاريخ —», «القاعدة رقم ورقم»).
+  let title = (stripped !== base ? tidyStrippedText(stripped, true) : stripped)
     .replace(/(?:\s+(?:رقم|بالرقم|وتاريخ|بتاريخ|تاريخ|الصادر|الصادرة))+\s*$/u, "")
     .replace(/[\s،؛:,;\-–—]+$/u, "")
     .trim();
   const typeLabel = kind === "order" ? ORDER_TYPE_LABEL[String(input.type ?? "")] ?? "" : "";
   if (kind === "order" && (title !== base || !title)) {
-    const subject = cutAtWord(guestPlainText(input.summary), 70);
+    const subject = cutAtWord(tidyStrippedText(guestPlainText(input.summary), false), 70);
     const head = title || typeLabel || KIND_FALLBACK_TITLE.order;
     if (subject && !publicTextLeaks(subject) && subject !== head) title = `${head} — ${subject}`;
     else title = head;
@@ -231,14 +330,39 @@ export interface LibraryDocSeo {
   author?: string | null;
   /** A collection's ruling count. */
   collectionSize?: number | null;
+  /** A law's library.laws.status (shown on its page to everyone) → legislationLegalForce. */
+  status?: string | null;
 }
 
-const SECTION_CRUMB: Record<LibraryDocKind, { name: string; path: string }> = {
-  law: { name: "مكتبة الأنظمة", path: "/laws" },
-  order: { name: "مكتبة الأنظمة", path: "/laws" },
-  collection: { name: "السوابق القضائية", path: "/precedents" },
-  book: { name: "مكتبة الأنظمة", path: "/laws" },
+/**
+ * The crumbs between «الرئيسية» and the document (batch seo1: through its
+ * kind's hub — /laws/orders, /laws/books — see libraryHubs.ts).
+ */
+export const SECTION_CRUMBS: Record<LibraryDocKind, Array<{ name: string; path: string }>> = {
+  law: [{ name: "مكتبة الأنظمة", path: "/laws" }],
+  order: [
+    { name: "مكتبة الأنظمة", path: "/laws" },
+    { name: "الأوامر والقرارات والتعاميم", path: "/laws/orders" },
+  ],
+  collection: [{ name: "السوابق القضائية", path: "/precedents" }],
+  book: [
+    { name: "مكتبة الأنظمة", path: "/laws" },
+    { name: "الكتب الفقهية", path: "/laws/books" },
+  ],
 };
+
+/**
+ * The way back to the library from a document, as links: «الرئيسية», then its
+ * kind's crumbs (SECTION_CRUMBS) — what the page prints and its BreadcrumbList.
+ */
+export function libraryDocCrumbs(kind: LibraryDocKind): Array<{ name: string; href: string }> {
+  return [{ name: "الرئيسية", href: "/" }, ...SECTION_CRUMBS[kind].map((c) => ({ name: c.name, href: c.path }))];
+}
+
+/** A reader layout's heading for its first HTML (LibraryGuard `ssrHeading`): the public name and the crumbs. */
+export function libraryDocHeading(doc: Pick<LibraryDocSeo, "kind" | "name">): { title: string; crumbs: Array<{ name: string; href: string }> } {
+  return { title: doc.name, crumbs: libraryDocCrumbs(doc.kind) };
+}
 
 /** The ISO day of a law's latest legislative event (٣١٧ / ٣١٨), or null. */
 export function lawDateModified(row: { latest_update?: unknown; issue_date_hijri?: unknown }): string | null {
@@ -266,23 +390,30 @@ export function buildLibraryJsonLd(doc: LibraryDocSeo): Record<string, unknown> 
     if (doc.kind === "law" && doc.dateModified && /^\d{4}-\d{2}-\d{2}$/.test(doc.dateModified)) {
       main.dateModified = doc.dateModified;
     }
+    // Batch seo1: the status every visitor reads on the page (٣٢٠).
+    const force = doc.kind === "law" ? LAW_LEGAL_FORCE[String(doc.status ?? "")] : undefined;
+    if (force) main.legislationLegalForce = force;
+    main.isPartOf = { "@type": "CollectionPage", "@id": `${SITE_URL}${doc.kind === "order" ? "/laws/orders" : "/laws"}` };
   } else if (doc.kind === "collection") {
     main["@type"] = "Collection";
     if (typeof doc.collectionSize === "number" && doc.collectionSize > 0) main.collectionSize = doc.collectionSize;
+    main.isPartOf = { "@type": "CollectionPage", "@id": `${SITE_URL}/precedents` };
   } else {
     main["@type"] = "Book";
+    main.bookFormat = "https://schema.org/EBook";
     const author = plainText(removeLinks(String(doc.author ?? "")));
     if (author && !LINK_OR_DOMAIN.test(author)) main.author = { "@type": "Person", name: author };
+    main.isPartOf = { "@type": "CollectionPage", "@id": `${SITE_URL}/laws/books` };
   }
 
-  const section = SECTION_CRUMB[doc.kind];
+  const crumbs = [
+    { name: "الرئيسية", item: `${SITE_URL}/` },
+    ...SECTION_CRUMBS[doc.kind].map((c) => ({ name: c.name, item: `${SITE_URL}${c.path}` })),
+    { name, item: url },
+  ];
   const breadcrumb = {
     "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "الرئيسية", item: `${SITE_URL}/` },
-      { "@type": "ListItem", position: 2, name: section.name, item: `${SITE_URL}${section.path}` },
-      { "@type": "ListItem", position: 3, name, item: url },
-    ],
+    itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
   };
   return { "@context": "https://schema.org", "@graph": [main, breadcrumb] };
 }
@@ -322,20 +453,33 @@ export function librarySitemapUrls(): string[] {
   return LIBRARY_SITEMAP_IDS.map((id) => `${SITE_URL}/library-sitemaps/sitemap/${id}.xml`);
 }
 
+/**
+ * One sitemap row (batch seo1): the URL and, when known, the day the PAGE
+ * last changed — the row's updated_at — never a law's legal date and never
+ * "now". No changeFrequency / priority: search engines ignore both.
+ */
 export interface LibrarySitemapEntry {
   url: string;
   lastModified?: string;
-  changeFrequency: "monthly";
-  priority: number;
 }
 
-const SITEMAP_PRIORITY: Record<LibraryDocKind, number> = { law: 0.7, order: 0.6, collection: 0.6, book: 0.5 };
+/**
+ * The ISO day (YYYY-MM-DD) of a row's updated_at (a timestamptz string such
+ * as «2026-10-15T09:12:44.12+00:00»), or null when it does not read.
+ */
+export function rowUpdatedDay(updatedAt: unknown): string | null {
+  if (typeof updatedAt !== "string") return null;
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ]|$)/.exec(updatedAt.trim());
+  if (!m) return null;
+  const t = Date.parse(`${m[1]}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === m[1] ? m[1] : null;
+}
 
 /** One sitemap row: the URL encoded once, lastModified only from a real ISO day. */
 export function librarySitemapEntry(kind: LibraryDocKind, id: string, lastModified?: string | null): LibrarySitemapEntry | null {
   const clean = String(id ?? "").trim();
   if (!clean) return null;
-  const entry: LibrarySitemapEntry = { url: libraryDocUrl(kind, clean), changeFrequency: "monthly", priority: SITEMAP_PRIORITY[kind] };
+  const entry: LibrarySitemapEntry = { url: libraryDocUrl(kind, clean) };
   if (lastModified && /^\d{4}-\d{2}-\d{2}$/.test(lastModified)) entry.lastModified = lastModified;
   return entry;
 }

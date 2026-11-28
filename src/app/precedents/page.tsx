@@ -1,7 +1,11 @@
-import { redirect } from 'next/navigation';
+import type { Metadata } from "next";
+import { LibraryHubPage, libraryHubMetadata } from "@/components/library/LibraryHub";
 
-// /precedents redirects to the legal library (laws page)
-// which already has a full precedents & judicial principles section
-export default function PrecedentsRedirect() {
-  redirect('/laws?tab=precedents');
+/** Batch seo1: the collection hub, page 1 (libraryHubs.ts). Rendered on request; the list read is cached. */
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = libraryHubMetadata("collection");
+
+export default async function Page() {
+  return <LibraryHubPage kind="collection" />;
 }

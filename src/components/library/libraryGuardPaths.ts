@@ -12,11 +12,13 @@
  * no page (components) only means a law with that slug is guarded twice.
  */
 export const LAWS_STATIC_SEGMENTS: ReadonlySet<string> = new Set([
+  "books",
   "civil-procedure",
   "components",
   "feqh-preview",
   "my",
   "orders",
+  "page",
   "research",
   "subscribe",
 ]);
@@ -46,7 +48,7 @@ export function isOrderReaderPath(pathname: string | null | undefined): boolean 
 }
 
 /** Static folders under src/app/precedents (they win over [slug]); each stays under the section guard. */
-export const PRECEDENTS_STATIC_SEGMENTS: ReadonlySet<string> = new Set(["judgment"]);
+export const PRECEDENTS_STATIC_SEGMENTS: ReadonlySet<string> = new Set(["judgment", "page"]);
 
 /** True for /precedents/<slug> (one segment) that is not a static sibling. */
 export function isCollectionReaderPath(pathname: string | null | undefined): boolean {
@@ -59,4 +61,19 @@ export function isCollectionReaderPath(pathname: string | null | undefined): boo
     // A malformed escape is not one of the static names either.
   }
   return !PRECEDENTS_STATIC_SEGMENTS.has(segment);
+}
+
+/**
+ * Batch seo1: the library hubs (src/lib/library/libraryHubs.ts) — /laws,
+ * /laws/page/<n>, /laws/orders(/page/<n>), /laws/books(/page/<n>) and
+ * /precedents(/page/<n>). Each is a server page of titles and links that
+ * reads the library switch itself, so the section guards let exactly these
+ * paths through (/laws's catalogue is guarded by src/app/laws/(index)/layout.tsx).
+ */
+export function isLawsHubPath(pathname: string | null | undefined): boolean {
+  return /^\/laws(?:\/(?:orders|books))?(?:\/page\/[1-9][0-9]{0,3})?\/?$/.test(String(pathname ?? ""));
+}
+
+export function isPrecedentsHubPath(pathname: string | null | undefined): boolean {
+  return /^\/precedents(?:\/page\/[1-9][0-9]{0,3})?\/?$/.test(String(pathname ?? ""));
 }
