@@ -25,23 +25,13 @@ test("published-only filter still applies to the paged query", () => {
   assert.match(sitemapSource, /\.eq\("status", "published"\)/);
 });
 
-test("no per-law URL list was added — only the one resolved civil-procedure law (law pages are client-rendered shells — a documented follow-up)", () => {
-  // Exactly one `/laws/${…}` template: the civil-procedure law, whose slug is
-  // looked up in the DB because it differs between cloud and self-hosted.
-  const lawTemplates = sitemapSource.match(/\/laws\/\$\{/g) ?? [];
-  assert.equal(lawTemplates.length, 1);
-  assert.match(sitemapSource, /url: `\$\{BASE_URL\}\/laws\/\$\{slug\}`/);
+test("seo1 (audit sitemap L6): no law URL in sitemap.ts — every law is listed once, in laws.xml", () => {
+  // The companies law and the civil-procedure law used to sit here too, with
+  // a date that disagreed with laws.xml's.
+  assert.equal((sitemapSource.match(/\/laws\/\$\{/g) ?? []).length, 0);
+  assert.doesNotMatch(sitemapSource, /url: "\/laws\/[^"]+"/);
+  assert.doesNotMatch(sitemapSource, /CIVIL_PROCEDURE_LAW_SLUGS|getCivilProcedureLawEntry/);
   assert.doesNotMatch(sitemapSource, /\/precedents\/\$\{/);
-});
-
-test("the /laws/civil-procedure 308 alias is not listed; the law is resolved per database, fail-empty", () => {
-  assert.doesNotMatch(sitemapSource, /url: "\/laws\/civil-procedure"/);
-  // Self-hosted slug first, cloud slug second (both verified 2026-09-25).
-  assert.match(
-    sitemapSource,
-    /CIVIL_PROCEDURE_LAW_SLUGS = \[\s*"sharia-pleading-law-qadha-edition",\s*"ndham-almrafaat-alshrayh-jmayh-qda",\s*\]/,
-  );
-  assert.match(sitemapSource, /\.from\("laws"\)\s*\.select\("slug"\)\s*\.in\("slug"/);
-  // A failed lookup lists nothing rather than a URL that may 404.
-  assert.match(sitemapSource, /civil-procedure law lookup failed:", error\.message\);\s*return \[\];/);
+  // /laws itself (the library's front page) stays.
+  assert.match(sitemapSource, /\{ url: "\/laws" \}/);
 });
