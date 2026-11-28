@@ -7,10 +7,11 @@
 // stream a 200 before notFound() runs, and a page past the last one, or a
 // number that is not a page, must be a real 404 (batch l9, owner file 20 §2).
 //
-// Built on first request and kept BLOG_LIST_REVALIDATE seconds (ISR: no
-// pages at build time, every one on demand). A read that fails keeps the
-// last good copy; with none yet, the request fails rather than store an
-// empty list.
+// Rendered on request (no ISR: a page number comes from the URL, so a cached
+// copy per number would let any address add a cache entry). The reads are
+// the cached ones of _blogData.ts, and a number past the last page is a 404
+// decided from the cached tally before any page read. A read that fails is
+// an error answer, never a stored empty list.
 
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -21,14 +22,6 @@ import { loadBlogHub } from "../../_blogData";
 import { arabicDigits, blogPagePath, parseBlogPageParam } from "../../_listItems";
 
 type Props = { params: Promise<{ page: string }> };
-
-// Literal, as Next requires: BLOG_LIST_REVALIDATE (../../_listItems.ts).
-export const revalidate = 300;
-export const dynamicParams = true;
-
-export function generateStaticParams(): { page: string }[] {
-  return [];
-}
 
 const NOT_A_PAGE: Metadata = { robots: { index: false, follow: false }, alternates: { canonical: null } };
 

@@ -58,15 +58,27 @@ export function isNonAsciiSlug(slug: string): boolean {
   return /[^\x00-\x7f]/.test(slug);
 }
 
+/** The longest older address looked up (characters, decoded). */
+export const MOVED_SLUG_MAX = 200;
+
+/**
+ * Characters an older article address never holds: a double quote, a comma,
+ * a bracket, a slash, a backslash or a control character. Such a value is a
+ * plain 404 without a lookup.
+ */
+const NOT_IN_MOVED_SLUG = /[",()\\/\p{Cc}]/u;
+
 /**
  * The stored `canonical_url` spellings that name /blog/<slug>: decoded and
  * percent-encoded, with and without a closing slash. Only for a non-ASCII
  * slug — every live article's own slug is ASCII, so an Arabic slug with no
- * article of its own can only be such an older address. `null` otherwise.
+ * article of its own can only be such an older address — with none of the
+ * characters above and at most MOVED_SLUG_MAX characters. `null` otherwise
+ * (a plain 404, no read).
  */
 export function movedSlugCandidates(slug: string): string[] | null {
   const decoded = safeDecode(slug).trim();
-  if (!decoded || !isNonAsciiSlug(decoded) || decoded.includes("/")) return null;
+  if (!decoded || decoded.length > MOVED_SLUG_MAX || !isNonAsciiSlug(decoded) || NOT_IN_MOVED_SLUG.test(decoded)) return null;
   const encoded = encodeURIComponent(decoded);
   const out = new Set<string>();
   for (const host of SITE_HOSTS) {
@@ -76,4 +88,31 @@ export function movedSlugCandidates(slug: string): string[] | null {
     }
   }
   return [...out];
+}
+
+/** A published post with the stored canonical_url its route may keep. */
+export interface CanonicalCandidate {
+  slug: string;
+  canonical_url?: string | null;
+}
+
+/**
+ * True when the post's canonical is ANOTHER published post (`published`:
+ * the published slugs), as its route decides (./[slug]/page.tsx
+ * resolveCanonical) — such a post is not listed in the sitemap or llms.txt.
+ */
+export function isCanonicalElsewhere(row: CanonicalCandidate, published: ReadonlySet<string>): boolean {
+  const target = canonicalTargetSlug(row.slug, row.canonical_url);
+  return target !== null && published.has(target);
+}
+
+/**
+ * The posts that are their own canonical. `published` defaults to the rows'
+ * own slugs (a full list of published posts, as the sitemap reads).
+ */
+export function canonicalPostsOnly<T extends CanonicalCandidate>(
+  rows: readonly T[],
+  published: ReadonlySet<string> = new Set(rows.map((r) => r.slug)),
+): T[] {
+  return rows.filter((row) => !isCanonicalElsewhere(row, published));
 }

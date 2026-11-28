@@ -13,16 +13,21 @@ import "server-only";
  * card's columns (BLOG_LIST_COLUMNS — never the body).
  *
  * CACHE. Each read is held BLOG_LIST_REVALIDATE seconds (unstable_cache,
- * keyed on the Supabase host, the filter and the offset), and the pages are
- * rebuilt on the same window (ISR). So one list page costs the database at
- * most one read per window, however often it is asked for; the category
- * tally (and with it the page count) is one read shared by every list page.
- * A page past the last one is a 404 decided from that tally, before any
- * rows are read.
+ * keyed on the Supabase host, the filter and the offset). So one list page
+ * costs the database at most one read per window, however often it is asked
+ * for; the category tally (and with it the page count) is one read shared by
+ * every list page. A page past the last one is a 404 decided from that tally
+ * (blogFilterUpperBound), before any page read is keyed, so the cached page
+ * reads never outnumber the real pages. /blog and the category pages are
+ * rebuilt on the same window (ISR); the numbered pages are rendered on
+ * request from these cached reads.
  *
  * FAILURE. A failed read throws, and unstable_cache does not store a throw.
- * At run time the page then keeps its last good copy (ISR). During the build
- * it is the client list instead (blogListReadFailure, ./_listItems.ts).
+ * At run time /blog and the category pages then keep their last good copy
+ * (ISR); a numbered page answers an error. A range past the last row
+ * (PGRST103: a tally a few minutes old) is an empty page, so a 404. During
+ * the build it is the client list instead (blogListReadFailure,
+ * ./_listItems.ts).
  *
  * ORDER. Newest first, then `id`: many articles share one published_at, and
  * without a unique second key two reads of the same page can disagree.
@@ -36,8 +41,11 @@ import {
   BLOG_LIST_COLUMNS,
   BLOG_LIST_REVALIDATE,
   BLOG_PAGE_SIZE,
+  blogFilterUpperBound,
   blogListReadFailure,
   blogPageCount,
+  blogPagePastEnd,
+  isRangePastEndError,
   rowToListItem,
   type BlogListRow,
   type BlogListSeed,
@@ -110,11 +118,13 @@ const readPage = (host: string, values: string[], offset: number): Promise<{ row
       if (values.length === 1) query = query.eq("category", values[0]);
       else if (values.length > 1) query = query.in("category", values);
       const { data, count, error } = await query;
+      // Past the last row (the tally was a few minutes old): no rows, a 404.
+      if (isRangePastEndError(error)) return { rows: [], total: 0 };
       if (error) throw new Error(`[blog list] page read: ${error.message}`);
       const rows = (data ?? []) as unknown as BlogListRow[];
       return { rows, total: typeof count === "number" ? count : rows.length };
     },
-    ["blog-list-page-v1", host, values.join("\u0001"), String(offset)],
+    ["blog-list-page-v2", host, values.join("\u0001"), String(offset)],
     { revalidate: BLOG_LIST_REVALIDATE, tags: ["blog-list"] },
   )();
 
@@ -136,14 +146,9 @@ export async function loadBlogHub({ categorySlug, page }: { categorySlug?: strin
     const fromTally = groupCategoryPills(tally.categories).find((p) => p.id === label)?.values ?? [];
     const values = blogCategoryValues(label, fromTally);
 
-    // A page past the end is a 404 without reading its rows. The tally's sum
-    // is never below the filtered count, so this never refuses a real page.
-    if (page > 1 && !tally.degraded) {
-      const upper = values.length
-        ? tally.categories.filter((c) => values.includes(c.category)).reduce((s, c) => s + c.count, 0)
-        : tally.allTotal;
-      if (page > blogPageCount(upper)) return { kind: "past-end" };
-    }
+    // A page past the end is a 404 without reading its rows. The bound is
+    // never below the filtered count, so this never refuses a real page.
+    if (blogPagePastEnd(page, blogFilterUpperBound(tally, values))) return { kind: "past-end" };
 
     const offset = (page - 1) * BLOG_PAGE_SIZE;
     const { rows, total } = await readPage(host, values, offset);

@@ -200,8 +200,11 @@ export interface BlogPostingInput {
   cover?: string | null;
   published_at?: string | null;
   date_modified?: string | null;
-  /** The byline as the page prints it (the platform's own when the row has none). */
-  authorName: string;
+  /**
+   * The row's own author_name. Empty / missing: the platform wrote it, so the
+   * author is the site's Organization (never a Person named after the team).
+   */
+  authorName?: string | null;
   /** The row's own author_credentials, printed as is (or nothing). */
   authorCredentials?: string | null;
   aeo_pairs?: readonly FaqPair[] | null;
@@ -227,6 +230,7 @@ export function buildBlogPostingJsonLd(a: BlogPostingInput): Record<string, unkn
   const categoryLabel = (a.categoryLabel ?? "").trim();
   const categorySlug = (a.categorySlug ?? "").trim();
   const credentials = (a.authorCredentials ?? "").trim();
+  const authorName = (a.authorName ?? "").trim();
   const posting: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
@@ -241,11 +245,13 @@ export function buildBlogPostingJsonLd(a: BlogPostingInput): Record<string, unkn
     inLanguage: "ar",
     ...(categoryLabel ? { articleSection: categoryLabel } : {}),
     isPartOf: { "@type": "Blog", "@id": `${SITE_URL}/blog#blog`, name: "المدونة القانونية — نظامي", url: `${SITE_URL}/blog` },
-    author: {
-      "@type": "Person",
-      name: a.authorName,
-      ...(credentials ? { description: credentials } : {}),
-    },
+    author: authorName
+      ? {
+          "@type": "Person",
+          name: authorName,
+          ...(credentials ? { description: credentials } : {}),
+        }
+      : { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: "نظامي", url: SITE_URL },
     publisher: {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,

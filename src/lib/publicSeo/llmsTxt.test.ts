@@ -89,8 +89,10 @@ test("seo1: at most LLMS_TOP_POSTS, no unsafe slug, and no section when the read
 
 test("seo1: the route reads slug and title only — no article text — from published posts", () => {
   const src = readFileSync(new URL("../../app/llms.txt/route.ts", import.meta.url), "utf8");
-  assert.match(src, /\.select\("slug, title"\)/);
+  // canonical_url too (seo1 review): a post whose canonical is another post is left out.
+  assert.match(src, /\.select\("slug, title, canonical_url"\)/);
   assert.match(src, /\.eq\("status", "published"\)/);
-  assert.match(src, /\.limit\(LLMS_TOP_POSTS\)/);
-  assert.doesNotMatch(src, /canonical_url|"body|content|excerpt/);
+  assert.match(src, /\.limit\(LLMS_TOP_POSTS \* 2\)/);
+  assert.match(src, /\.map\(\(\{ slug, title \}\) => \(\{ slug, title \}\)\)/, "only slug and title leave the route");
+  assert.doesNotMatch(src, /"body|content|excerpt/);
 });

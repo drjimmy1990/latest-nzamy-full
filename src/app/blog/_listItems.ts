@@ -150,6 +150,33 @@ export function blogPageWindow(page: number, pageCount: number): Array<number | 
   return out;
 }
 
+/**
+ * The most articles a list page's filter can hold, from the category tally:
+ * the sum of its categories' counts — or, when the tally is degraded (it
+ * read only part of the rows), the exact count of every published article,
+ * which no filter exceeds. `values` [] = every article.
+ */
+export function blogFilterUpperBound(
+  tally: { categories: readonly { category: string; count: number }[]; degraded: boolean; allTotal: number },
+  values: readonly string[],
+): number {
+  if (!values.length || tally.degraded) return tally.allTotal;
+  return tally.categories.filter((c) => values.includes(c.category)).reduce((s, c) => s + c.count, 0);
+}
+
+/** True when page `page` is past the last page of a list holding at most `upper` articles. */
+export function blogPagePastEnd(page: number, upper: number): boolean {
+  return page > 1 && page > blogPageCount(upper);
+}
+
+/**
+ * PostgREST's answer to a range that starts past the last row (HTTP 416,
+ * PGRST103): the page is past the end, not a failed read.
+ */
+export function isRangePastEndError(error: { code?: string | null } | null | undefined): boolean {
+  return error?.code === "PGRST103";
+}
+
 /** Arabic-Indic digits for a page number in Arabic copy. */
 export function arabicDigits(n: number): string {
   return String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);

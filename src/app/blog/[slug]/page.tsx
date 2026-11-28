@@ -18,7 +18,9 @@ import { BLOG_FALLBACK_AUTHOR } from "@/constants/platformContent";
 import type { PlatformBlogArticle } from "@/constants/platformContent";
 import { BLOG_CATEGORY_FALLBACK, blogCategoryLabel, blogCategorySlug } from "../_categories";
 import { articleUrl, canonicalTargetSlug, movedSlugCandidates, safeDecode } from "../_articleUrl";
-const SITE_NAME = "نظامي | Nezamy";
+// The site's one head format (src/lib/seo.ts): «<title> | نظامي», site name
+// «نظامي», and the default og image at its real size.
+import { DEFAULT_OG, DEFAULT_OG_SIZE, SITE_NAME, pageTitle } from "@/lib/seo";
 
 /** Format an ISO date string for display. */
 function formatDate(iso?: string | null, en = false): string {
@@ -251,14 +253,6 @@ async function getRelated(article: BlogRow): Promise<PlatformBlogArticle[]> {
   }
 }
 
-// Rendered once per slug on its first visit and kept for 5 minutes (ISR), like
-// the list pages: no slug is built ahead of time. A failed read throws (below),
-// so the last good copy is kept rather than an error page.
-export const revalidate = 300;
-export async function generateStaticParams(): Promise<{ slug: string }[]> {
-  return [];
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -270,43 +264,45 @@ export async function generateMetadata({
   // real 404 (a notFound() thrown from metadata streamed into a 200 page in a
   // production build, so the status comes from the body).
   if (load.status === "not_found") {
-    return { title: "الصفحة غير موجودة | " + SITE_NAME, robots: { index: false, follow: false }, alternates: { canonical: null } };
+    return { title: pageTitle("الصفحة غير موجودة"), robots: { index: false, follow: false }, alternates: { canonical: null } };
   }
   // An older address: the page body sends it on to the article.
   if (load.status === "moved") {
     return { robots: { index: false, follow: false }, alternates: { canonical: articleUrl(load.slug) } };
   }
   // A failed read keeps the article's OWN canonical, never /blog's.
-  if (load.status === "error") return { title: SITE_NAME, alternates: { canonical: articleUrl(safeDecode(slug)) } };
+  if (load.status === "error") return { title: pageTitle("المدونة القانونية"), alternates: { canonical: articleUrl(safeDecode(slug)) } };
   const row = load.row;
   const title = row.title;
   const description = row.excerpt || "";
   // The route's own address — or another published article's, checked
   // (../_articleUrl.ts); never a stored address unchecked.
   const url = load.canonical;
-  const cover = row.cover || "https://nezamy.sa/og-image.png";
+  // A real cover's size is unknown, so none is declared; the default image is 1024×1024.
+  const image = row.cover ? { url: row.cover, alt: title } : { url: DEFAULT_OG, ...DEFAULT_OG_SIZE, alt: title };
+  const headTitle = pageTitle(title);
   return {
-    title: `${title} - ${SITE_NAME}`,
+    title: headTitle,
     description,
     alternates: { canonical: url },
     robots: { index: true, follow: true },
     openGraph: {
-      title: `${title} - ${SITE_NAME}`,
+      title: headTitle,
       description,
       url,
       siteName: SITE_NAME,
       locale: "ar_SA",
       type: "article",
-      images: [{ url: cover, width: 1200, height: 630, alt: title }],
+      images: [image],
       publishedTime: row.published_at || undefined,
       modifiedTime: row.date_modified || undefined,
       authors: [row.author_name || BLOG_FALLBACK_AUTHOR],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${title} - ${SITE_NAME}`,
+      title: headTitle,
       description,
-      images: [cover],
+      images: [image.url],
     },
   };
 }

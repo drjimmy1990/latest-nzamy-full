@@ -4,6 +4,7 @@ import { FOUNDER_TERMS_PUBLISHED } from "@/lib/founder/founderTerms";
 import { createServiceClient } from "@/lib/supabase/server";
 import { selectAllPages } from "@/lib/supabase/selectAllPages";
 import { blogCategorySlug } from "./blog/_categories";
+import { canonicalPostsOnly } from "./blog/_articleUrl.ts";
 import { isPrivatePath } from "../lib/publicSeo/privatePages.ts";
 import { sitemapReadFailed } from "../lib/publicSeo/sitemapRead.ts";
 
@@ -30,7 +31,8 @@ type SitemapRoute = {
 export const revalidate = 3600;
 
 // Owner package 25-Nov (annex 09 GSC-01, gap A-74): only final, real pages.
-// Out: /precedents (a redirect to /laws?tab=precedents), /community/public (a
+// Out: /precedents (the judicial collections hub since seo1 — listed once, in
+// /library-sitemaps/sitemap/collections.xml), /community/public (a
 // redirect to /community), /lawyers (always a redirect: /services/lawyers or
 // /lawyers/browse), and the «قريباً» pages /academy, /media and
 // /ai/legal-translate. /marketplace and /lawyers/browse redirect during the
@@ -122,6 +124,7 @@ interface PublishedArticleRow {
   updated_at: string | null;
   published_at: string | null;
   date_modified: string | null;
+  canonical_url: string | null;
 }
 
 /**
@@ -152,6 +155,11 @@ interface PublishedArticleRow {
  * 99) — each one that holds at least one published article, so no empty
  * page is advertised. Its lastModified is its newest article's. On a failed
  * read they go with the articles, for the same reason.
+ *
+ * seo1: a post whose stored canonical_url names ANOTHER published post (its
+ * page's canonical is that post — blog/[slug]/page.tsx resolveCanonical) is
+ * not listed: only the canonical address is (canonicalPostsOnly,
+ * blog/_articleUrl.ts). The category dates still count every post.
  */
 async function getBlogSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   let data: PublishedArticleRow[] | null = null;
@@ -160,7 +168,7 @@ async function getBlogSitemapEntries(): Promise<MetadataRoute.Sitemap> {
     const read = await selectAllPages<PublishedArticleRow>((from, to) =>
       supabase
         .from("articles")
-        .select("id, slug, category, updated_at, published_at, date_modified")
+        .select("id, slug, category, updated_at, published_at, date_modified, canonical_url")
         .eq("status", "published")
         .order("slug")
         .order("id")
@@ -174,7 +182,7 @@ async function getBlogSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   if (!data) return sitemapReadFailed("blog", "no data");
 
   const rows = data.filter((row) => Boolean(row.slug));
-  const articleEntries: MetadataRoute.Sitemap = rows.map((row) => ({
+  const articleEntries: MetadataRoute.Sitemap = canonicalPostsOnly(rows).map((row) => ({
     url: `${BASE_URL}/blog/${row.slug}`,
     lastModified: row.date_modified || row.updated_at || row.published_at || undefined,
   }));

@@ -113,7 +113,7 @@ test("the list read: cookie-less service client, cached per window, newest first
   assert.match(data, /\.order\("published_at", \{ ascending: false, nullsFirst: false \}\)\s*\.order\("id", \{ ascending: false \}\)/);
   assert.match(data, /\.range\(offset, offset \+ BLOG_PAGE_SIZE - 1\)/);
   // Past the last page: a 404 from the shared tally, before rows are read.
-  assert.match(data, /if \(page > blogPageCount\(upper\)\) return \{ kind: "past-end" \};/);
+  assert.match(data, /if \(blogPagePastEnd\(page, blogFilterUpperBound\(tally, values\)\)\) return \{ kind: "past-end" \};/);
   // The browser list's API pages the same way (it used to overlap and skip).
   const api = strip(readFileSync(new URL("../api/v1/blog/route.ts", import.meta.url), "utf8"));
   assert.match(api, /\.order\("published_at", \{ ascending: false, nullsFirst: false \}\)\s*\.order\("id", \{ ascending: false \}\)/);
@@ -126,12 +126,22 @@ const LIST_ROUTES = {
   "/blog/category/<slug>/page/<n>": "./category/[slug]/page/[page]/page.tsx",
 };
 
-test("every list route is rebuilt on the list's window (ISR) and reads its page on the server", () => {
+// seo1 review: ISR only where the addresses are a fixed list (/blog, the 30
+// category pages with dynamicParams = false); a numbered page's number comes
+// from the URL, so it is rendered on request from the cached reads.
+// Negative control: bd9a84f5 had `revalidate = 300` on both numbered routes.
+const ISR_ROUTES = new Set(["/blog", "/blog/category/<slug>"]);
+
+test("/blog and the category pages are rebuilt on the list's window (ISR); numbered pages are per request; all read on the server", () => {
   for (const [route, file] of Object.entries(LIST_ROUTES)) {
     assert.ok(existsSync(new URL(file, import.meta.url)), `${route}: ${file}`);
     const code = read(file);
     assert.doesNotMatch(code, /^\s*["']use client["']/m, `${route} is a server component`);
-    assert.match(code, new RegExp(`export const revalidate = ${BLOG_LIST_REVALIDATE};`), `${route} revalidate`);
+    if (ISR_ROUTES.has(route)) {
+      assert.match(code, new RegExp(`export const revalidate = ${BLOG_LIST_REVALIDATE};`), `${route} revalidate`);
+    } else {
+      assert.doesNotMatch(code, /export const (revalidate|dynamicParams)\b|generateStaticParams/, `${route} is per request`);
+    }
     assert.match(code, /await loadBlogHub\(\{/, `${route} reads its page`);
     assert.doesNotMatch(code, /searchParams/, `${route} reads no search params (that would make it dynamic)`);
   }
@@ -140,8 +150,6 @@ test("every list route is rebuilt on the list's window (ISR) and reads its page 
 test("numbered pages: on demand, page 1 sent to the list, not-a-page and past-the-end are 404s, outside (list)", () => {
   for (const file of [LIST_ROUTES["/blog/page/<n>"], LIST_ROUTES["/blog/category/<slug>/page/<n>"]]) {
     const code = read(file);
-    assert.match(code, /export const dynamicParams = true;/);
-    assert.match(code, /export function generateStaticParams\(\)[^\n]*\{\s*return \[\];\s*\}/);
     assert.match(code, /if \(page === "1"\) permanentRedirect\(/);
     assert.match(code, /const n = parseBlogPageParam\(page\);\s*if \(!n\) notFound\(\);/);
     assert.match(code, /if \(hub\.kind === "past-end"\) notFound\(\);/);

@@ -5,7 +5,6 @@
 // structuredData.ts — pure, tested there); the row's `schema_type` no longer
 // picks the main type (batch seo1).
 
-import { BLOG_FALLBACK_AUTHOR } from "@/constants/platformContent";
 import { buildBlogPostingJsonLd, type FaqPair } from "@/lib/publicSeo/structuredData";
 // Escapes <, >, & and U+2028/9 so no staff-written field can end the script
 // element early (audit X-2); the same helper the library pages use.
@@ -36,7 +35,8 @@ export function ArticleJsonLd({ article }: { article: ArticleLdData }) {
     cover: article.cover,
     published_at: article.published_at,
     date_modified: article.date_modified,
-    authorName: (article.author_name || "").trim() || BLOG_FALLBACK_AUTHOR,
+    // The row's own byline; none → the Organization (the builder decides).
+    authorName: article.author_name,
     authorCredentials: article.author_credentials,
     aeo_pairs: article.aeo_pairs,
     categoryLabel: article.category,

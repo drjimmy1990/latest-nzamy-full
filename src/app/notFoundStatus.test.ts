@@ -90,7 +90,9 @@ test("a missing blog article is a real 404 from the metadata; a failed read is n
   assert.match(page, /if \(load\.status === "error"\) throw new Error/);
   assert.doesNotMatch(page, /المقال غير موجود/, "no 200 «not found» page with an inherited canonical");
   const category = readApp("blog/category/[slug]/page.tsx");
-  assert.match(category, /if \(!category\) notFound\(\);\n  return buildMetadata/);
+  // The miss is a 404 before any read (seo1 review: the empty-category read follows it).
+  assert.match(category, /if \(!category\) notFound\(\);\n[^]*?return buildMetadata/);
+  assert.ok(category.indexOf("if (!category) notFound();") < category.indexOf("await loadBlogHub("));
 });
 
 test("library readers: a document that does not exist is a real 404 from the metadata (never on closed / error / legacy slugs)", () => {

@@ -40,11 +40,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // No database read: an unknown slug is a definite miss, so a real 404
   // (dynamicParams = false answers it first; this is the belt).
   if (!category) notFound();
+  // A category with no published article is kept out of the index (the
+  // page's own cached read, shared with the body). Only a read that
+  // answered: a build without a database never bakes a noindex in.
+  const hub = await loadBlogHub({ categorySlug: category.slug, page: 1 });
   return buildMetadata({
     titleAr: `${category.label} — المدونة القانونية`,
     descriptionAr: `مقالات المدونة القانونية في ${category.label}.`,
     path: `/blog/category/${category.slug}`,
     keywords: ["مقالات قانونية", category.label],
+    noIndex: hub.kind === "ok" && hub.seed.total === 0,
   });
 }
 
