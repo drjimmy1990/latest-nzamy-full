@@ -59,9 +59,13 @@ export const metadata = buildMetadata({
 });
 
 const JOIN_ID = "join";
-/** V16 promo (owner package 17 Nov 2026, 08_المواد_التسويقية/video): 1280×720, 122.7 s, 7.5 MB. */
-const PROMO_VIDEO_SRC = "/media/founder/promo-whatsapp-720p.mp4";
-const PROMO_POSTER_SRC = "/media/founder/video-poster.jpg";
+/**
+ * Founder campaign master video (vertical 9:16, 28 Nov 2026): 720×1280, 207.8 s, ~12.7 MB
+ * (re-encoded from the 139 MB 1080×1920 master). The old 16:9 V16 file stays in
+ * public/media/founder/ so links already sent keep working.
+ */
+const PROMO_VIDEO_SRC = "/media/founder/founder-promo-9x16-720p.mp4";
+const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-9x16.jpg";
 const PRICE = founderLandingPrice();
 
 const wrap = "mx-auto max-w-[1180px] px-4 sm:px-6";
@@ -190,17 +194,17 @@ export default function FounderPage() {
             )}
           </div>
 
-          {/* ── V16 promo video: inside the hero's dark band (dark in both themes) ── */}
-          <figure className={`${wrap} mt-11`}>
+          {/* ── Founder promo video (vertical 9:16): inside the hero's dark band (dark in both themes) ── */}
+          <figure className={`${wrap} mt-11 flex flex-col items-center`}>
             <video
               controls
               preload="none"
               playsInline
               poster={PROMO_POSTER_SRC}
-              width={1280}
-              height={720}
+              width={720}
+              height={1280}
               aria-label="الفيديو التعريفي لباقة المحامي المؤسس"
-              className="block aspect-video h-auto w-full rounded-[22px] border border-white/15 bg-black"
+              className="block aspect-[9/16] h-auto w-full max-w-[400px] rounded-[22px] border border-white/15 bg-black"
             >
               <source src={PROMO_VIDEO_SRC} type="video/mp4" />
               متصفحك لا يدعم تشغيل الفيديو.{" "}
@@ -209,7 +213,7 @@ export default function FounderPage() {
               </a>
             </video>
             <figcaption className="mt-3 text-sm text-[#BFD3C9]">
-              باقة المحامي المؤسس في دقيقتين — اضغط للتشغيل
+              باقة المحامي المؤسس في ثلاث دقائق ونصف — اضغط للتشغيل
             </figcaption>
           </figure>
         </section>
