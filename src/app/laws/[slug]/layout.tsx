@@ -4,6 +4,7 @@ import LibraryGuard from "@/components/library/LibraryGuard";
 import LibraryDocumentShell from "@/components/library/LibraryDocumentShell";
 import LibraryJsonLd from "@/components/library/LibraryJsonLd";
 import { isMissingLibraryDoc, libraryDocMetadata, loadLibraryDocSeo } from "@/lib/library/libraryDocumentSeo";
+import { libraryDocHeading } from "@/lib/library/libraryMetadata";
 
 /**
  * /laws/[slug]: a law, as schema.org Legislation — the document's own <head> and JSON-LD (owner note ١٤, phase 1).
@@ -22,7 +23,9 @@ import { isMissingLibraryDoc, libraryDocMetadata, loadLibraryDocSeo } from "@/li
  * the library is closed (the load answers "closed"); the ديباجة (a
  * subscriber's, T28-22) is never printed, and of the articles only the first
  * one, when a guest's reader shows it too, cut short (owner 18 Nov, item 4.1:
- * src/lib/library/lawPublicExcerpt.ts). The block's name is the page's H1.
+ * src/lib/library/lawPublicExcerpt.ts). Batch seo1: the page's H1 is at the
+ * top — the guard's server heading (ssrHeading), then the reader's title; the
+ * block's name is an H2.
  */
 type Params = { params: Promise<{ slug: string }> };
 
@@ -39,7 +42,8 @@ export default async function Layout({ children, params }: Params & { children: 
   return (
     <>
       {load.status === "ok" && <LibraryJsonLd doc={load.doc} />}
-      <LibraryGuard>{children}</LibraryGuard>
+      {/* Batch seo1: the page's <h1> and the way back, at the top of the first HTML. */}
+      <LibraryGuard ssrHeading={load.status === "ok" ? libraryDocHeading(load.doc) : undefined}>{children}</LibraryGuard>
       {load.status === "ok" && <LibraryDocumentShell doc={load.doc} shell={load.shell} />}
     </>
   );

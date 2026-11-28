@@ -1,15 +1,17 @@
 import type { MetadataRoute } from "next";
+import { unstable_cache } from "next/cache";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getLibraryStatus } from "@/lib/access-control";
 import { selectAllPages } from "@/lib/supabase/selectAllPages";
 import {
   LIBRARY_SITEMAP_IDS,
   SITEMAP_KIND,
-  lawDateModified,
   librarySitemapEntry,
+  rowUpdatedDay,
   type LibrarySitemapEntry,
   type LibrarySitemapId,
 } from "@/lib/library/libraryMetadata";
+import { hubPageUrl } from "@/lib/library/libraryHubs";
 
 /**
  * The library's segmented sitemaps (owner note ١٤ §٢ item ١٠ / §٣): one per
@@ -19,16 +21,21 @@ import {
  * law's page) and never /precedents/judgment (a noindex «قريباً» screen).
  * The root /sitemap.xml keeps the static routes and the blog.
  *
- * Every list is walked with selectAllPages, ordered by the table's primary
- * key (laws.slug, the other three .id), as the service role. A law's
- * lastModified is its «آخر تحديث تشريعي» — the one public date (٣١٧ / ٣١٨);
- * the other types carry none rather than the date of the last reseed.
+ * Batch seo1: each file also lists its kind's hub (libraryHubs.ts) — except
+ * /laws, which the root sitemap lists. A row's lastModified is the day its
+ * row last changed (updated_at): the page's own date, not the law's legal
+ * date; a row without one carries none. No changeFrequency / priority.
  *
- * Fails empty: a failed read or a closed library yields an empty sitemap,
- * never a half list or a 500.
+ * Every list is walked with selectAllPages, ordered by the table's primary
+ * key (laws.slug, the other three .id), as the service role, through
+ * unstable_cache (SITEMAP_REVALIDATE_SECONDS per file). Rendered on request,
+ * never at build: a failed read THROWS (a 500 the crawler retries) — it is
+ * never cached as an empty list. A closed library yields an empty sitemap.
  */
 
-export const revalidate = 21600;
+export const dynamic = "force-dynamic";
+
+const SITEMAP_REVALIDATE_SECONDS = 21600;
 
 export async function generateSitemaps() {
   return LIBRARY_SITEMAP_IDS.map((id) => ({ id }));
@@ -37,63 +44,45 @@ export async function generateSitemaps() {
 type Row = Record<string, unknown>;
 type Paged = Promise<{ data: Row[] | null; error: { message: string } | null }>;
 
-async function readEntries(id: LibrarySitemapId): Promise<LibrarySitemapEntry[]> {
+const TABLE: Record<LibrarySitemapId, { table: string; key: string }> = {
+  laws: { table: "laws", key: "slug" },
+  orders: { table: "decrees_circulars", key: "id" },
+  collections: { table: "judicial_collections", key: "id" },
+  books: { table: "feqh_books", key: "id" },
+};
+
+export async function readEntries(id: LibrarySitemapId): Promise<LibrarySitemapEntry[]> {
   const supabase = await createServiceClient();
   const kind = SITEMAP_KIND[id];
-  const walk = (page: (from: number, to: number) => Paged) => selectAllPages<Row>(page);
-  const { data, error } =
-    id === "laws"
-      ? await walk((from, to) =>
-          supabase
-            .schema("library")
-            .from("laws")
-            .select("slug, latest_update, issue_date_hijri")
-            .order("slug", { ascending: true })
-            .range(from, to) as unknown as Paged)
-      : id === "orders"
-        ? await walk((from, to) =>
-            supabase
-              .schema("library")
-              .from("decrees_circulars")
-              .select("id")
-              .order("id", { ascending: true })
-              .range(from, to) as unknown as Paged)
-        : id === "collections"
-          ? await walk((from, to) =>
-              supabase
-                .schema("library")
-                .from("judicial_collections")
-                .select("id")
-                .order("id", { ascending: true })
-                .range(from, to) as unknown as Paged)
-          : await walk((from, to) =>
-              supabase
-                .schema("library")
-                .from("feqh_books")
-                .select("id")
-                .order("id", { ascending: true })
-                .range(from, to) as unknown as Paged);
-  if (error) {
-    console.error(`[library-sitemap] ${id} read failed:`, error.message);
-    return [];
-  }
+  const { table, key } = TABLE[id];
+  const { data, error } = await selectAllPages<Row>((from, to) =>
+    supabase
+      .schema("library")
+      .from(table)
+      .select(`${key}, updated_at`)
+      .order(key, { ascending: true })
+      .range(from, to) as unknown as Paged);
+  if (error) throw new Error(`[library-sitemap] ${id} read failed: ${error.message}`);
   const out: LibrarySitemapEntry[] = [];
+  // The hub first (the laws hub, /laws, is in the root sitemap).
+  if (kind !== "law") out.push({ url: hubPageUrl(kind, 1) });
   for (const row of data) {
-    const key = id === "laws" ? row.slug : row.id;
-    const entry = librarySitemapEntry(kind, typeof key === "string" ? key : "", id === "laws" ? lawDateModified(row) : null);
+    const value = row[key];
+    const entry = librarySitemapEntry(kind, typeof value === "string" ? value : "", rowUpdatedDay(row.updated_at));
     if (entry) out.push(entry);
   }
   return out;
 }
 
+const cachedEntries = (id: LibrarySitemapId) =>
+  unstable_cache(() => readEntries(id), ["library-sitemap-v2", id], {
+    revalidate: SITEMAP_REVALIDATE_SECONDS,
+    tags: ["library-sitemap"],
+  })();
+
 export default async function sitemap(props: { id: Promise<string> }): Promise<MetadataRoute.Sitemap> {
-  try {
-    const id = await props.id;
-    if (!(LIBRARY_SITEMAP_IDS as readonly string[]).includes(id)) return [];
-    if ((await getLibraryStatus()).closed) return [];
-    return await readEntries(id as LibrarySitemapId);
-  } catch (err) {
-    console.error("[library-sitemap] failed:", err);
-    return [];
-  }
+  const id = await props.id;
+  if (!(LIBRARY_SITEMAP_IDS as readonly string[]).includes(id)) return [];
+  if ((await getLibraryStatus()).closed) return [];
+  return cachedEntries(id as LibrarySitemapId);
 }

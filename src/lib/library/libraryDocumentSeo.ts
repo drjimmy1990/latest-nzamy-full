@@ -26,6 +26,7 @@ import {
   ORDER_TYPE_LABEL,
   publicDescription,
   publicDocumentTitle,
+  publicFieldsDescription,
   type LibraryDocKind,
   type LibraryDocSeo,
 } from "./libraryMetadata.ts";
@@ -83,7 +84,7 @@ async function readLaw(slug: string): Promise<LibraryDocLoad> {
   let { data, error } = await supabase
     .schema("library")
     .from("laws")
-    .select("slug, title, type, summary_brief, latest_update, issue_date_hijri")
+    .select("slug, title, type, status, summary_brief, latest_update, issue_date_hijri")
     .eq("slug", slug)
     .maybeSingle();
   // summary_brief comes with 20261025_20 (as in /api/library/init): before
@@ -93,7 +94,7 @@ async function readLaw(slug: string): Promise<LibraryDocLoad> {
     ({ data, error } = await supabase
       .schema("library")
       .from("laws")
-      .select("slug, title, type, latest_update, issue_date_hijri")
+      .select("slug, title, type, status, latest_update, issue_date_hijri")
       .eq("slug", slug)
       .maybeSingle());
   }
@@ -105,17 +106,23 @@ async function readLaw(slug: string): Promise<LibraryDocLoad> {
   const type = str(data.type);
   const lawSlug = str(data.slug) || slug;
   const showSummary = await summaryAllowed("laws", "slug", lawSlug);
+  const name = publicDocumentTitle("law", { title: str(data.title), type });
+  const status = str((data as Record<string, unknown>).status) || null;
+  const { excerpt, articleCount } = await readLawExcerpt(supabase, lawSlug);
   return {
     status: "ok",
     doc: {
       kind: "law",
       id: lawSlug,
-      name: publicDocumentTitle("law", { title: str(data.title), type }),
-      description: publicDescription("law", showSummary ? str((data as Record<string, unknown>).summary_brief) : ""),
+      name,
+      // Batch seo1: no reviewed موجز → the law's own line from its public
+      // fields (name, article count, status), not one line shared by all.
+      description: publicDescription("law", showSummary ? str((data as Record<string, unknown>).summary_brief) : "", publicFieldsDescription("law", { name, status, articleCount })),
       dateModified: lawDateModified(data),
       legislationType: type || null,
+      status,
     },
-    shell: { author: "", toc: [], tocTruncated: false, excerpt: await readLawExcerpt(supabase, lawSlug) },
+    shell: { author: "", toc: [], tocTruncated: false, excerpt },
   };
 }
 
@@ -130,7 +137,7 @@ async function readLaw(slug: string): Promise<LibraryDocLoad> {
 async function readLawExcerpt(
   supabase: Awaited<ReturnType<typeof createServiceClient>>,
   slug: string,
-): Promise<string | null> {
+): Promise<{ excerpt: string | null; articleCount: number | null }> {
   try {
     const [{ count, error: countError }, { data: rows, error: rowError }, access] = await Promise.all([
       supabase.schema("library").from("articles").select("id", { count: "exact", head: true }).eq("law_slug", slug),
@@ -144,11 +151,12 @@ async function readLawExcerpt(
         .limit(1),
       checkLibraryAccess(null, slug, 0),
     ]);
-    if (countError || rowError || typeof count !== "number" || count <= 0) return null;
-    return lawPublicExcerpt((rows ?? [])[0], effectiveFreeLimit(access, count));
+    const articleCount = !countError && typeof count === "number" && count > 0 ? count : null;
+    if (rowError || articleCount === null) return { excerpt: null, articleCount };
+    return { excerpt: lawPublicExcerpt((rows ?? [])[0], effectiveFreeLimit(access, articleCount)), articleCount };
   } catch (err) {
     console.warn(`[library-seo] law excerpt read failed for "${slug}":`, err);
-    return null;
+    return { excerpt: null, articleCount: null };
   }
 }
 
@@ -158,7 +166,7 @@ async function readOrder(id: string): Promise<LibraryDocLoad> {
   const { data, error } = await supabase
     .schema("library")
     .from("decrees_circulars")
-    .select("id, title, type, summary_brief, summary")
+    .select("id, title, type, issuer, summary_brief, summary")
     .eq("id", id)
     .maybeSingle();
   if (error) {
@@ -171,13 +179,17 @@ async function readOrder(id: string): Promise<LibraryDocLoad> {
   const brief = showSummary ? str(data.summary_brief) : "";
   const full = showSummary ? str(data.summary) : "";
   const summary = brief || full;
+  const name = publicDocumentTitle("order", { title: str(data.title), type: str(data.type), summary });
+  const typeLabel = ORDER_TYPE_LABEL[str(data.type)] ?? null;
   return {
     status: "ok",
     doc: {
       kind: "order",
       id: str(data.id) || id,
-      name: publicDocumentTitle("order", { title: str(data.title), type: str(data.type), summary }),
-      description: publicDescription("order", brief, full),
+      name,
+      // Batch seo1: no reviewed موجز → its own line from the name, the
+      // instrument and the issuing body (all shown on the decree's page).
+      description: publicDescription("order", brief, full, publicFieldsDescription("order", { name, typeLabel, issuer: str(data.issuer) })),
       // A decree's own date is its issue date — a subscriber's (٣١٨). No
       // visitor-visible legislative-event date exists for decrees yet.
       dateModified: null,
