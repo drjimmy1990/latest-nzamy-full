@@ -155,7 +155,7 @@ export default function PartnersPage() {
         <div className="mx-auto max-w-7xl px-5 py-20 md:py-28 lg:grid lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:items-center">
           <motion.div
             variants={container}
-            initial="hidden"
+            initial={false}
             animate="visible"
             className="relative z-10"
           >
