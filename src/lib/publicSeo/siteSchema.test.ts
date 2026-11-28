@@ -21,6 +21,7 @@ import {
   PRICING_GUEST_BOOK_CARDS,
   buildOrganizationRegistryJsonLd,
   buildPricingJsonLd,
+  bookOffers,
   buildSiteGraphJsonLd,
   catalogOffer,
 } from "./siteSchema.ts";
@@ -28,7 +29,8 @@ import { buildServicePageJsonLd, serviceCrumbs } from "./serviceSchema.ts";
 import { buildOrganizationJsonLd, ORGANIZATION_REGISTRY } from "./structuredData.ts";
 import { SERVICE_PAGES } from "./servicePages.ts";
 import { CLIENT_SERVICE_CATALOG, type ClientServiceCatalogItem } from "../../constants/clientServiceCatalog.ts";
-import { bookEntry, isOnSale } from "../pricing/priceBook.ts";
+import { bookEntry, isOnSale, offeredSar } from "../pricing/priceBook.ts";
+import { INDIVIDUALS_PYRAMID_PLANS } from "../pricing/plans.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 type G = { "@graph": Array<Record<string, any>> };
@@ -256,4 +258,21 @@ test("the /pricing layout prints it", () => {
   const layout = read("../../app/pricing/layout.tsx");
   assert.match(layout, /const PRICING_JSON_LD = buildPricingJsonLd\(\);/);
   assert.match(layout, /<JsonLd data=\{PRICING_JSON_LD\} \/>/);
+});
+
+test("/services/individuals marks up each plan card in exactly the cycles the page prices (pyramidPrice = offeredSar)", () => {
+  const layout = read("../../app/services/individuals/layout.tsx");
+  assert.match(layout, /Object\.values\(INDIVIDUALS_PYRAMID_PLANS\)\.flatMap\(\(plan\) =>\n\s*bookOffers\(plan\.id, "https:\/\/nezamy\.sa\/services\/individuals", \["monthly", "yearly"\]\),/);
+  const page = read("../../app/services/individuals/page.tsx");
+  assert.match(page, /const PYRAMID_CYCLES: readonly PyramidCycle\[\] = \["monthly", "yearly"\];/);
+  assert.match(page, /return entry \? offeredSar\(entry, cycle\) : null;/);
+  for (const plan of Object.values(INDIVIDUALS_PYRAMID_PLANS)) {
+    const offers = bookOffers(plan.id, "u", ["monthly", "yearly"]);
+    const entry = bookEntry(plan.id);
+    for (const cycle of ["monthly", "yearly"] as const) {
+      const sar = entry ? offeredSar(entry, cycle) : null;
+      const offer = offers.find((o) => (o.priceSpecification as { billingDuration?: string })?.billingDuration === (cycle === "monthly" ? "P1M" : "P1Y"));
+      assert.equal(offer?.price, sar === null ? undefined : String(sar), `${plan.id} ${cycle}`);
+    }
+  }
 });

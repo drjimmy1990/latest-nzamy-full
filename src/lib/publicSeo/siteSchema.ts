@@ -137,44 +137,51 @@ const BILLING_NAME_AR: Readonly<Record<Billing, string>> = {
 };
 
 /**
- * One Service per sold card, with an Offer per billing the book sells today
- * (the listed price before any launch discount — the price the page's first
+ * The Offers of one price-book entry: one per billing the book sells today
+ * (the listed price before any launch discount — the price a page's first
  * HTML prints; a launch price is read per request and shown beside it).
- * Nothing for an entry that is retired or coming soon.
+ * [] for an entry that is unknown, retired or coming soon.
  */
+export function bookOffers(id: string, url: string, billings?: readonly Billing[]): OfferNode[] {
+  const entry = bookEntry(id);
+  if (!entry || !isOnSale(entry)) return [];
+  const offers: OfferNode[] = [];
+  for (const billing of offeredBillings(entry)) {
+    if (billings && !billings.includes(billing)) continue;
+    const sar = offeredSar(entry, billing);
+    if (sar === null || !(sar > 0)) continue;
+    offers.push({
+      "@type": "Offer",
+      name: `${entry.labelAr} — ${BILLING_NAME_AR[billing]}`,
+      price: String(sar),
+      priceCurrency: "SAR",
+      url,
+      ...(billing === "once"
+        ? {}
+        : {
+            priceSpecification: {
+              "@type": "UnitPriceSpecification",
+              price: sar,
+              priceCurrency: "SAR",
+              billingDuration: BILLING_DURATION[billing],
+            },
+          }),
+    });
+  }
+  return offers;
+}
+
+/** One Service per sold card, with bookOffers; nothing for a card the book does not sell. */
 export function buildPricingJsonLd(ids: readonly string[] = PRICING_GUEST_BOOK_CARDS): Node {
   const url = `${SITE_URL}/pricing`;
   const graph: Node[] = [];
   for (const id of ids) {
-    const entry = bookEntry(id);
-    if (!entry || !isOnSale(entry)) continue;
-    const offers: Node[] = [];
-    for (const billing of offeredBillings(entry)) {
-      const sar = offeredSar(entry, billing);
-      if (sar === null || !(sar > 0)) continue;
-      offers.push({
-        "@type": "Offer",
-        name: `${entry.labelAr} — ${BILLING_NAME_AR[billing]}`,
-        price: String(sar),
-        priceCurrency: "SAR",
-        url,
-        ...(billing === "once"
-          ? {}
-          : {
-              priceSpecification: {
-                "@type": "UnitPriceSpecification",
-                price: sar,
-                priceCurrency: "SAR",
-                billingDuration: BILLING_DURATION[billing],
-              },
-            }),
-      });
-    }
+    const offers = bookOffers(id, url);
     if (!offers.length) continue;
     graph.push({
       "@type": "Service",
       "@id": `${url}#${id}`,
-      name: entry.labelAr,
+      name: bookEntry(id)!.labelAr,
       url,
       provider: { "@id": ORGANIZATION_ID },
       offers,
