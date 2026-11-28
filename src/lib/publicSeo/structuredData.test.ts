@@ -118,9 +118,11 @@ test("the home page prints the Organization from the builder (escaped)", () => {
   const home = read("../../app/page.tsx");
   // Batch l9: from the admin settings (platformRegistryServer), not constants.
   assert.match(home, /const registry = await loadPlatformRegistry\(\);/);
-  assert.match(home, /const organizationJsonLd = buildOrganizationJsonLd\(registry\);/);
+  // seo1: the Organization node is site-wide (root layout, SiteJsonLd); the home
+  // page prints the registry half under the same @id (siteSchema.ts).
+  assert.match(home, /const organizationRegistryJsonLd = buildOrganizationRegistryJsonLd\(registry\);/);
   assert.match(home, /<Hero licence=\{registry\.licence\} licenceIssuer=\{registry\.licenceIssuer\} \/>/);
-  assert.match(home, /__html: serializeJsonLd\(organizationJsonLd\)/);
+  assert.match(home, /<JsonLd data=\{organizationRegistryJsonLd\} \/>/);
 });
 
 /* ── /founder ── */

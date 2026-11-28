@@ -10,6 +10,7 @@ import LibraryChallengeHost from "@/components/library/LibraryChallengeHost";
 import SessionIdleGuard from "@/components/auth/SessionIdleGuard";
 import LatinDigitsEverywhere from "@/components/forms/LatinDigitsEverywhere";
 import PhoneGateRedirect from "@/components/auth/PhoneGateRedirect";
+import SiteJsonLd from "@/components/seo/SiteJsonLd";
 import { densityInitSnippet } from "@/lib/density";
 
 // Self-hosted via next/font (no runtime request to fonts.googleapis.com).
@@ -70,7 +71,8 @@ export const metadata: Metadata = {
     title: "نظامي - المنصة القانونية الذكية في السعودية",
     description:
       "استشارات قانونية فورية، صياغة عقود بالذكاء الاصطناعي، وتمثيل قضائي في منصة واحدة.",
-    url: "https://nezamy.sa",
+    // No `url` here: a page without its own openGraph would inherit the home
+    // page's address as its og:url. Each page states its own (buildMetadata).
     siteName: "نظامي",
     locale: "ar_SA",
     type: "website",
@@ -155,6 +157,7 @@ export default function RootLayout({
         <a href="#main-content" className="skip-to-content">
           تخطَّ إلى المحتوى الرئيسي
         </a>
+        <SiteJsonLd />{/* seo1: the site's Organization + WebSite JSON-LD, static (src/lib/publicSeo/siteSchema.ts) */}
         <ThemeProvider>
           <main id="main-content">{children}</main>
           <FloatingButtons />
