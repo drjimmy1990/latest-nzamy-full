@@ -169,7 +169,7 @@ export default function AiDisclaimerPage() {
           <div className="relative mx-auto max-w-[860px] px-4 text-center">
             {/* Breadcrumb */}
             <motion.div
-              initial={{ opacity: 0, y: -10 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               className="mb-6 flex items-center justify-center gap-2 text-xs text-ink-faint dark:text-gray-500"
             >
@@ -178,7 +178,7 @@ export default function AiDisclaimerPage() {
               <span className="text-ink-muted dark:text-gray-400">{isAr ? "إخلاء مسؤولية AI" : "AI Disclaimer"}</span>
             </motion.div>
 
-            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}>
+            <motion.div initial={false} animate={{ opacity: 1, scale: 1 }}>
               <span className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400">
                 <Warning size={14} weight="fill" />
                 {isAr ? "إخلاء مسؤولية قانونية — يُرجى القراءة بعناية" : "Legal Disclaimer — Please Read Carefully"}
@@ -186,7 +186,7 @@ export default function AiDisclaimerPage() {
             </motion.div>
 
             <motion.h1
-              initial={{ opacity: 0, y: 20 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
               className="font-brand mx-auto mt-5 text-4xl font-extrabold tracking-tight text-royal dark:text-white md:text-5xl"
@@ -195,7 +195,7 @@ export default function AiDisclaimerPage() {
             </motion.h1>
 
             <motion.p
-              initial={{ opacity: 0, y: 20 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.15 }}
               className="mx-auto mt-5 max-w-[54ch] text-base leading-relaxed text-ink-muted dark:text-gray-400 md:text-lg"
@@ -207,7 +207,7 @@ export default function AiDisclaimerPage() {
 
             {/* Warning banner */}
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
               className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-start dark:border-amber-500/20 dark:bg-amber-500/10"

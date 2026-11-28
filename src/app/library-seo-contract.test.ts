@@ -11,6 +11,9 @@ import { readFileSync } from "node:fs";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
+/** A reader layout's own guard (batch seo1: it carries the page's <h1> heading for the first HTML). */
+const GUARD = '<LibraryGuard ssrHeading={load.status === "ok" ? libraryDocHeading(load.doc) : undefined}>{children}</LibraryGuard>';
+
 const READERS: Array<[string, string]> = [
   ["./laws/[slug]/layout.tsx", "law"],
   ["./laws/orders/[slug]/layout.tsx", "order"],
@@ -44,7 +47,7 @@ test("/precedents/judgment/[slug] (a «قريباً» screen) is noindex", () =>
 
 test("the book shell and JSON-LD sit OUTSIDE LibraryGuard (the guard SSRs only a spinner)", () => {
   const src = read("./book/[slug]/layout.tsx");
-  const guard = src.indexOf("<LibraryGuard>{children}</LibraryGuard>");
+  const guard = src.indexOf(GUARD);
   assert.ok(guard > 0);
   assert.ok(src.indexOf("<LibraryJsonLd") < guard);
   assert.ok(src.indexOf("<LibraryDocumentShell") > guard);
@@ -52,7 +55,7 @@ test("the book shell and JSON-LD sit OUTSIDE LibraryGuard (the guard SSRs only a
 
 test("P1-10: the law's shell and JSON-LD sit OUTSIDE its own LibraryGuard, and the section guard lets the reader through", () => {
   const src = read("./laws/[slug]/layout.tsx");
-  const guard = src.indexOf("<LibraryGuard>{children}</LibraryGuard>");
+  const guard = src.indexOf(GUARD);
   assert.ok(guard > 0, "the law layout guards the reader itself");
   assert.ok(src.indexOf("<LibraryJsonLd") < guard);
   assert.ok(src.indexOf("<LibraryDocumentShell doc={load.doc} shell={load.shell} />") > guard);
@@ -76,7 +79,7 @@ test("owner 18 Nov, item 4.1: a decree's and a collection's public block and JSO
     ["./precedents/[slug]/layout.tsx", "./precedents/layout.tsx", "collectionReaderGuardsItself"],
   ]) {
     const src = read(file);
-    const guard = src.indexOf("<LibraryGuard>{children}</LibraryGuard>");
+    const guard = src.indexOf(GUARD);
     assert.ok(guard > 0, `${file} guards its reader itself`);
     assert.ok(src.indexOf("<LibraryJsonLd") < guard, file);
     assert.ok(src.indexOf('{load.status === "ok" && <LibraryDocumentShell doc={load.doc} />}') > guard, file);
@@ -87,13 +90,34 @@ test("owner 18 Nov, item 4.1: a decree's and a collection's public block and JSO
   assert.match(guardSrc, /if \(collectionReaderGuardsItself && isCollectionReaderPath\(pathname\)\) return <>\{children\}<\/>;/);
 });
 
-test("owner 18 Nov, item 4.1: one H1 — the server block's; the client readers' titles are <h2>", () => {
-  const shell = read("../components/library/LibraryDocumentShell.tsx");
-  assert.match(shell, /const TitleTag = doc\.kind === "book" \? "h2" : "h1";/);
-  assert.match(shell, /<TitleTag className=[^>]*>\{doc\.name\}<\/TitleTag>/);
-  assert.match(read("./laws/[slug]/page.tsx"), /<h2 className=\{`text-xl font-black mb-0\.5 [^`]*`\}>\{lawTitle\}<\/h2>/);
-  assert.match(read("./laws/orders/[slug]/page.tsx"), /<h2 className=\{`text-xl font-black mb-0\.5 [^`]*`\}><Hl text=\{order\.title\} \/><\/h2>/);
-  assert.match(read("./precedents/[slug]/page.tsx"), /<h2 className="text-2xl font-black">\{collection\.title\}<\/h2>/);
+test("batch seo1: one H1, at the TOP — the guard's server heading, then the reader's own title; the block below is an <h2>", () => {
+  const shell = read("../components/library/LibraryDocumentShell.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.doesNotMatch(shell, /<h1|TitleTag/, "the bottom block holds no H1");
+  assert.match(shell, /<h2 className=[^>]*>\{doc\.name\}<\/h2>/);
+  assert.match(read("./laws/[slug]/page.tsx"), /<h1 className=\{`text-xl font-black mb-0\.5 [^`]*`\}>\{lawTitle\}<\/h1>/);
+  assert.match(read("./laws/orders/[slug]/page.tsx"), /<h1 className=\{`text-xl font-black mb-0\.5 [^`]*`\}><Hl text=\{order\.title\} \/><\/h1>/);
+  assert.match(read("./precedents/[slug]/page.tsx"), /<h1 className="text-2xl font-black">\{collection\.title\}<\/h1>/);
+  const book = read("./book/[slug]/page.tsx");
+  assert.match(book, /<h1 className="text-2xl font-black">\{book\.title\}<\/h1>/);
+  // The guard prints the heading only while the status is unknown (the server render).
+  const guard = read("../components/library/LibraryGuard.tsx").replace(/\r\n/g, "\n");
+  const fallback = guard.slice(guard.indexOf("if (lib.loading && ssrHeading)"), guard.indexOf("if (lib.loading) {"));
+  assert.ok(fallback.length > 100, "the reader fallback exists");
+  assert.match(fallback, /<h1 className="[^"]*">\{ssrHeading\.title\}<\/h1>/);
+  assert.match(fallback, /<div className="min-h-screen" dir="rtl">/, "a full screen is reserved");
+  assert.match(fallback, /<Link href=\{c\.href\}/, "the way back is real links");
+  // Every reader layout hands its public name to the guard (nothing when the load is not ok).
+  for (const [file] of READERS) assert.ok(read(file).includes(GUARD), file);
+});
+
+test("batch seo1: the law reader's loading screen has no footer (it sat in the first screen and jumped)", () => {
+  const src = read("./laws/[slug]/page.tsx").replace(/\r\n/g, "\n");
+  const loading = src.slice(src.indexOf("  if (loading) {"), src.indexOf("if (!law && !loadError) return null;"));
+  assert.ok(loading.length > 100);
+  assert.doesNotMatch(loading, /<Footer \/>/);
+  assert.match(loading, /min-h-screen/);
+  // The article text's default size (was 13 px).
+  assert.match(src, /const fontClass = \{ normal: "text-\[16px\]", large: "text-\[18px\]", xlarge: "text-\[20px\]" \}\[fontSize\];/);
 });
 
 test("owner 18 Nov, item 4.1: the law excerpt follows the GUEST paywall — one row, the reader's order, the guest's free limit", () => {
@@ -102,9 +126,9 @@ test("owner 18 Nov, item 4.1: the law excerpt follows the GUEST paywall — one 
   assert.ok(fn.length > 100);
   assert.match(fn, /\.select\("id, text, status"\)\s*\.eq\("law_slug", slug\)\s*\.order\("order_index", \{ ascending: true \}\)\s*\.order\("id", \{ ascending: true \}\)\s*\.limit\(1\)/);
   assert.match(fn, /checkLibraryAccess\(null, slug, 0\)/, "a guest's access, whoever asked");
-  assert.match(fn, /lawPublicExcerpt\(\(rows \?\? \[\]\)\[0\], effectiveFreeLimit\(access, count\)\)/);
+  assert.match(fn, /lawPublicExcerpt\(\(rows \?\? \[\]\)\[0\], effectiveFreeLimit\(access, articleCount\)\)/);
   assert.doesNotMatch(fn.replace(/\/\*[\s\S]*?\*\//g, ""), /original_text|article_regulations|preamble/);
-  assert.match(fn, /catch \(err\) \{[\s\S]*?return null;/, "a failed read is no excerpt, not a failed page");
+  assert.match(fn, /catch \(err\) \{[\s\S]*?return \{ excerpt: null, articleCount: null \};/, "a failed read is no excerpt, not a failed page");
 });
 
 test("the loader reads as the service role, checks the library switch, and never uses the cookie client", () => {
@@ -118,7 +142,7 @@ test("the loader reads as the service role, checks the library switch, and never
   assert.ok(load.indexOf("isClosed()") < load.indexOf("READERS[kind](id)"));
   // summary_brief (20261025_20) degrades to the read without it, as /api/library/init does.
   assert.match(src, /if \(isMissingColumnError\(error, "summary_brief"\)\)/);
-  assert.match(src, /\.select\("slug, title, type, latest_update, issue_date_hijri"\)/);
+  assert.match(src, /\.select\("slug, title, type, status, latest_update, issue_date_hijri"\)/);
   // A failed read keeps the document's own canonical; closed / not found are noindex.
   assert.match(src, /noIndex: load\.status !== "error", id: id \|\| undefined/);
   // No official link column is ever read.
@@ -143,11 +167,13 @@ test("the library sitemaps: documents only, paged, by primary key, empty when cl
   const src = read("./library-sitemaps/sitemap.ts");
   assert.match(src, /export async function generateSitemaps/);
   assert.match(src, /LIBRARY_SITEMAP_IDS\.map\(\(id\) => \(\{ id \}\)\)/);
-  assert.match(src, /\.from\("laws"\)\s*\.select\("slug, latest_update, issue_date_hijri"\)\s*\.order\("slug", \{ ascending: true \}\)\s*\.range\(from, to\)/);
-  for (const t of ["decrees_circulars", "judicial_collections", "feqh_books"]) {
-    assert.match(src, new RegExp(`\\.from\\("${t}"\\)\\s*\\.select\\("id"\\)\\s*\\.order\\("id", \\{ ascending: true \\}\\)\\s*\\.range\\(from, to\\)`), t);
-  }
-  assert.doesNotMatch(src, /\.from\("articles"\)|\.from\("principles"\)/, "no article / principle rows");
+  // Batch seo1: each table by its primary key, with the row's updated_at (the page's own date).
+  assert.match(src, /laws: \{ table: "laws", key: "slug" \}/);
+  assert.match(src, /orders: \{ table: "decrees_circulars", key: "id" \}/);
+  assert.match(src, /collections: \{ table: "judicial_collections", key: "id" \}/);
+  assert.match(src, /books: \{ table: "feqh_books", key: "id" \}/);
+  assert.match(src, /\.from\(table\)\s*\.select\(`\$\{key\}, updated_at`\)\s*\.order\(key, \{ ascending: true \}\)\s*\.range\(from, to\)/);
+  assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ""), /articles|principles/, "no article / principle rows");
   assert.match(src, /if \(\(await getLibraryStatus\(\)\)\.closed\) return \[\];/);
   assert.match(src, /const supabase = await createServiceClient\(\);/);
   // The root /sitemap.xml stays where it is (no generateSitemaps there).

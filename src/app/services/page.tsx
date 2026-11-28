@@ -203,16 +203,18 @@ export default function ServicesMarketplacePage() {
           </svg>
         </div>
         <div className="mx-auto max-w-[1200px] px-4 text-center relative z-10">
-          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
+          {/* initial={false} on the badge, heading and text: the server HTML
+              draws them as they finally look, so the first paint shows them. */}
+          <motion.div initial={false} animate={{ opacity: 1, y: 0 }}
             className="mb-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#C8A762]/10 border border-[#C8A762]/20 text-[#C8A762] text-xs font-bold">
             <Scales size={14} weight="fill" />
             {isRTL ? "المنصة القانونية للخدمات" : "Legal Services Platform"}
           </motion.div>
-          <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+          <motion.h1 initial={false} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
             className={`text-4xl md:text-5xl font-black tracking-tight mb-4 ${heading}`}>
             {isRTL ? "خدمات قانونية متخصصة — موثوقة وسرية" : "Specialized Legal Services — Trusted & Confidential"}
           </motion.h1>
-          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.15 }}
+          <motion.p initial={false} animate={{ opacity: 1 }} transition={{ delay: 0.15 }}
             className={`max-w-2xl mx-auto text-sm md:text-base leading-relaxed mb-10 ${muted}`}>
             {isRTL
               ? "منصة راقية تربط أصحاب الحاجة بنخبة المحامين المرخصين — من الأفراد إلى الشركات وزملاء المهنة."
@@ -221,8 +223,11 @@ export default function ServicesMarketplacePage() {
         </div>
       </section>
 
-      {/* ── Role Selector ── */}
-      <section className="pb-10 px-4">
+      {/* ── Role Selector ──
+          With no role chosen this is the last block before the footer, whose
+          banner overlaps upwards (-mt-16 … -mt-32): pb-24 keeps the cards
+          clear of it. */}
+      <section className={`${role ? "pb-10" : "pb-24"} px-4`}>
         <div className="mx-auto max-w-[900px]">
           <p className={`text-center text-sm font-bold mb-6 ${muted}`}>
             {isRTL ? "أخبرنا بطبيعة احتياجك للمتابعة" : "Let us know your role to continue"}

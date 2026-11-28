@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { motion, useInView } from 'framer-motion';
 import Link from 'next/link';
 import { COMING_SOON_BADGE_AR } from '@/constants/betaGatedRoutes';
+import ServiceJsonLd from '@/components/seo/ServiceJsonLd';
 import {
   Buildings,
   FileText,
@@ -101,6 +102,8 @@ const plans = [
 export default function CorporateServicePage() {
   return (
     <div className="min-h-[100dvh] bg-surface pt-24 pb-20" dir="rtl" lang="ar">
+      {/* seo1: Service + BreadcrumbList JSON-LD (its layout also wraps the sub-pages). */}
+      <ServiceJsonLd path="/services/corporate" />
 
       {/* ── Hero ── */}
       <section className="max-w-[1400px] mx-auto px-6 md:px-10 grid grid-cols-1 lg:grid-cols-[60%_40%] gap-12 items-center min-h-[56vh]">

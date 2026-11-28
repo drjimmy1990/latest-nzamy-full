@@ -928,7 +928,7 @@ export default function ConsultationsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {([
             { href: "/laws", label: "المكتبة القانونية", sub: "الأنظمة واللوائح النافذة", icon: BookOpen },
-            { href: "/precedents", label: "السوابق والمبادئ القضائية", sub: "قسم المبادئ داخل المكتبة", icon: Scales },
+            { href: "/laws?tab=precedents", label: "السوابق والمبادئ القضائية", sub: "قسم المبادئ داخل المكتبة", icon: Scales },
             { href: "/ai/collector", label: "المجمّع البحثي", sub: "اجمع نصوصك ومسوداتك في مكان واحد", icon: Tray },
             { href: "/ai/legal-opinion", label: "المستشار AI", sub: "أداة منفصلة لصياغة رأي قانوني", icon: Sparkle },
           ] as const).map(tool => {

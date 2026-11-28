@@ -200,14 +200,17 @@ export default function Hero({ licence = "", licenceIssuer = "" }: { licence?: s
       <div className="relative z-10 mx-auto max-w-[1400px] px-4">
         <div className="grid items-center gap-12 md:grid-cols-2 md:gap-8">
           {/* Content - Right side (RTL) */}
+          {/* initial={false}: the heading, text and buttons are drawn in the
+              server HTML as they finally look, so the first paint shows
+              them instead of waiting for the scripts to fade them in. */}
           <motion.div
-            initial={{ opacity: 0, x: 40 }}
+            initial={false}
             animate={{ opacity: 1, x: 0 }}
             transition={{ type: "spring", stiffness: 60, damping: 20 }}
           >
             {/* Badge */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
+              initial={false}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: 0.2 }}
               className="mb-6 inline-flex items-center gap-2 rounded-full border border-gold/20 bg-gold/5 px-4 py-2"
@@ -223,8 +226,10 @@ export default function Hero({ licence = "", licenceIssuer = "" }: { licence?: s
             </motion.div>
 
             <h1 className="font-brand text-4xl font-extrabold leading-tight tracking-normal text-royal dark:text-white md:text-6xl md:tracking-tight lg:text-7xl">
-              <span className="block">{isAr ? "شريكك" : "Your Smart"}</span>
-              <span className="block">{isAr ? "القانوني" : "Legal"}</span>
+              {/* {" "}: block spans show on their own lines either way; the
+                  spaces keep the heading's text three words when read as text. */}
+              <span className="block">{isAr ? "شريكك" : "Your Smart"}</span>{" "}
+              <span className="block">{isAr ? "القانوني" : "Legal"}</span>{" "}
               <span className="relative inline-block">
                 <span className="relative z-10">{isAr ? "الذكي" : "Partner"}</span>
                 <motion.span
@@ -302,7 +307,7 @@ export default function Hero({ licence = "", licenceIssuer = "" }: { licence?: s
 
           {/* Visual - Left side (RTL) */}
           <motion.div
-            initial={{ opacity: 0, x: -40 }}
+            initial={false}
             animate={{ opacity: 1, x: 0 }}
             transition={{ type: "spring", stiffness: 60, damping: 20, delay: 0.3 }}
             style={{ rotateX, rotateY, perspective: 1000 }}

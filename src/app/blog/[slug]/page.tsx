@@ -1,20 +1,26 @@
 // Server component for /blog/[slug] — fetches the article server-side, emits
-// per-article metadata + JSON-LD (Article/FAQPage/Breadcrumb), and renders the
+// per-article metadata + JSON-LD (BlogPosting/FAQPage/Breadcrumb), and renders the
 // interactive <ArticleView> client child. Converted from a "use client" page so
 // generateMetadata + structured data land in the initial HTML.
+//
+// Batch seo1: the canonical, og:url, JSON-LD @id/url and share links are the
+// route's own address unless the stored canonical_url names another
+// published article (../_articleUrl.ts); an older Arabic address kept in
+// canonical_url is sent on (308) to the article that stored it.
 
 import { cache } from "react";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { ArticleJsonLd } from "@/components/ArticleJsonLd";
 import ArticleView from "./ArticleView";
 import { BLOG_FALLBACK_AUTHOR } from "@/constants/platformContent";
 import type { PlatformBlogArticle } from "@/constants/platformContent";
-import { BLOG_CATEGORY_FALLBACK, blogCategoryLabel } from "../_categories";
-
-const BASE_URL = "https://nezamy.sa";
-const SITE_NAME = "نظامي | Nezamy";
+import { BLOG_CATEGORY_FALLBACK, blogCategoryLabel, blogCategorySlug } from "../_categories";
+import { articleUrl, canonicalTargetSlug, movedSlugCandidates, safeDecode } from "../_articleUrl";
+// The site's one head format (src/lib/seo.ts): «<title> | نظامي», site name
+// «نظامي», and the default og image at its real size.
+import { DEFAULT_OG, DEFAULT_OG_SIZE, SITE_NAME, pageTitle } from "@/lib/seo";
 
 /** Format an ISO date string for display. */
 function formatDate(iso?: string | null, en = false): string {
@@ -64,7 +70,8 @@ function formatReadTime(value: string | null | undefined, en: boolean): string {
   return en ? `${raw} min` : `${raw} دقائق`;
 }
 
-function rowToDetail(row: BlogRow): PlatformBlogArticle {
+/** `canonical` is the article's own address (../_articleUrl.ts), never the stored value unchecked. */
+function rowToDetail(row: BlogRow, canonical: string = articleUrl(row.slug)): PlatformBlogArticle {
   const authorName = row.author_name || BLOG_FALLBACK_AUTHOR;
   // Raw `sec_*` section codes are never printed — see ../_categories.ts.
   const tag = blogCategoryLabel(row.category) ?? BLOG_CATEGORY_FALLBACK;
@@ -116,7 +123,7 @@ function rowToDetail(row: BlogRow): PlatformBlogArticle {
     date_modified: row.date_modified || null,
     aeo_pairs: row.aeo_pairs || null,
     related_articles: row.related_articles || null,
-    canonical_url: row.canonical_url || null,
+    canonical_url: canonical,
     category_code: row.category_code || null,
   };
 }
@@ -131,7 +138,58 @@ async function getBlogClient() {
   return createClient();
 }
 
-type ArticleLoad = { status: "ok"; row: BlogRow } | { status: "not_found" } | { status: "error" };
+type ArticleLoad =
+  | { status: "ok"; row: BlogRow; canonical: string }
+  /** An older address of the live article `slug` (its stored canonical_url). */
+  | { status: "moved"; slug: string }
+  | { status: "not_found" }
+  | { status: "error" };
+
+/**
+ * The article's canonical address: its own, unless the stored canonical_url
+ * names another article of this blog that is published (../_articleUrl.ts).
+ * A failed check keeps the article's own address.
+ */
+async function resolveCanonical(row: BlogRow): Promise<string> {
+  const own = articleUrl(row.slug);
+  const target = canonicalTargetSlug(row.slug, row.canonical_url);
+  if (!target) return own;
+  try {
+    const supabase = await getBlogClient();
+    const { data, error } = await supabase
+      .from("articles")
+      .select("slug")
+      .eq("slug", target)
+      .eq("status", "published")
+      .maybeSingle();
+    if (error || !data) return own;
+    return articleUrl(target);
+  } catch {
+    return own;
+  }
+}
+
+/**
+ * For an address with no article of its own: the live article whose stored
+ * canonical_url is this address (an Arabic one, kept by older links), or
+ * null. A failed read throws (the page then fails, never a false 404).
+ */
+async function findMovedSlug(slug: string): Promise<string | null> {
+  const candidates = movedSlugCandidates(slug);
+  if (!candidates) return null;
+  const supabase = await getBlogClient();
+  const { data, error } = await supabase
+    .from("articles")
+    .select("slug")
+    .in("canonical_url", candidates)
+    .eq("status", "published")
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .order("id", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(error.message);
+  const found = (data as { slug: string }[] | null)?.[0]?.slug;
+  return found && found !== slug ? found : null;
+}
 
 /**
  * One read per request (React cache: generateMetadata and the page share it).
@@ -142,7 +200,9 @@ type ArticleLoad = { status: "ok"; row: BlogRow } | { status: "not_found" } | { 
  * read failed" are kept apart: only a definite miss is a 404; a read error
  * throws (500), so a passing outage never 404s — or de-indexes — a live article.
  */
-const loadArticle = cache(async (slug: string): Promise<ArticleLoad> => {
+const loadArticle = cache(async (rawSlug: string): Promise<ArticleLoad> => {
+  // The route may hand the slug over percent-encoded or decoded.
+  const slug = safeDecode(rawSlug);
   try {
     const supabase = await getBlogClient();
     const { data, error } = await supabase
@@ -152,8 +212,12 @@ const loadArticle = cache(async (slug: string): Promise<ArticleLoad> => {
       .eq("status", "published")
       .maybeSingle();
     if (error) { console.error("[blog] getArticle error:", error.message); return { status: "error" }; }
-    if (!data) return { status: "not_found" };
-    return { status: "ok", row: data as BlogRow };
+    if (!data) {
+      const moved = await findMovedSlug(slug);
+      return moved ? { status: "moved", slug: moved } : { status: "not_found" };
+    }
+    const row = data as BlogRow;
+    return { status: "ok", row, canonical: await resolveCanonical(row) };
   } catch (err) {
     console.error("[blog] getArticle crash:", err);
     return { status: "error" };
@@ -171,7 +235,7 @@ async function getRelated(article: BlogRow): Promise<PlatformBlogArticle[]> {
         .in("slug", slugs)
         .eq("status", "published")
         .limit(3);
-      if (data && data.length) return (data as BlogRow[]).map(rowToDetail);
+      if (data && data.length) return (data as BlogRow[]).map((r) => rowToDetail(r));
     }
     // Fallback: same category, exclude self.
     const { data } = await supabase
@@ -182,7 +246,7 @@ async function getRelated(article: BlogRow): Promise<PlatformBlogArticle[]> {
       .neq("slug", article.slug)
       .order("published_at", { ascending: false, nullsFirst: false })
       .limit(3);
-    return ((data as BlogRow[] | null) || []).map(rowToDetail);
+    return ((data as BlogRow[] | null) || []).map((r) => rowToDetail(r));
   } catch (err) {
     console.error("[blog] getRelated crash:", err);
     return [];
@@ -200,37 +264,45 @@ export async function generateMetadata({
   // real 404 (a notFound() thrown from metadata streamed into a 200 page in a
   // production build, so the status comes from the body).
   if (load.status === "not_found") {
-    return { title: "الصفحة غير موجودة | " + SITE_NAME, robots: { index: false, follow: false }, alternates: { canonical: null } };
+    return { title: pageTitle("الصفحة غير موجودة"), robots: { index: false, follow: false }, alternates: { canonical: null } };
+  }
+  // An older address: the page body sends it on to the article.
+  if (load.status === "moved") {
+    return { robots: { index: false, follow: false }, alternates: { canonical: articleUrl(load.slug) } };
   }
   // A failed read keeps the article's OWN canonical, never /blog's.
-  if (load.status === "error") return { title: SITE_NAME, alternates: { canonical: `${BASE_URL}/blog/${slug}` } };
+  if (load.status === "error") return { title: pageTitle("المدونة القانونية"), alternates: { canonical: articleUrl(safeDecode(slug)) } };
   const row = load.row;
   const title = row.title;
   const description = row.excerpt || "";
-  const url = row.canonical_url || `${BASE_URL}/blog/${slug}`;
-  const cover = row.cover || `${BASE_URL}/og-image.png`;
+  // The route's own address — or another published article's, checked
+  // (../_articleUrl.ts); never a stored address unchecked.
+  const url = load.canonical;
+  // A real cover's size is unknown, so none is declared; the default image is 1024×1024.
+  const image = row.cover ? { url: row.cover, alt: title } : { url: DEFAULT_OG, ...DEFAULT_OG_SIZE, alt: title };
+  const headTitle = pageTitle(title);
   return {
-    title: `${title} - ${SITE_NAME}`,
+    title: headTitle,
     description,
     alternates: { canonical: url },
     robots: { index: true, follow: true },
     openGraph: {
-      title: `${title} - ${SITE_NAME}`,
+      title: headTitle,
       description,
       url,
       siteName: SITE_NAME,
       locale: "ar_SA",
       type: "article",
-      images: [{ url: cover, width: 1200, height: 630, alt: title }],
+      images: [image],
       publishedTime: row.published_at || undefined,
       modifiedTime: row.date_modified || undefined,
       authors: [row.author_name || BLOG_FALLBACK_AUTHOR],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${title} - ${SITE_NAME}`,
+      title: headTitle,
       description,
-      images: [cover],
+      images: [image.url],
     },
   };
 }
@@ -243,29 +315,31 @@ export default async function BlogArticlePage({
   const { slug } = await params;
   const load = await loadArticle(slug);
   if (load.status === "not_found") notFound();
+  // Permanent: the article lives at its own slug (a 308).
+  if (load.status === "moved") permanentRedirect(`/blog/${load.slug}`);
   if (load.status === "error") throw new Error("[blog] the article could not be read");
   const row = load.row;
   const related = await getRelated(row);
-  const article = rowToDetail(row);
+  const article = rowToDetail(row, load.canonical);
 
   return (
     <>
       <ArticleJsonLd
         article={{
-          slug: row.slug,
+          url: load.canonical,
           title: row.title,
           description: row.excerpt,
           cover: row.cover,
           published_at: row.published_at,
           date_modified: row.date_modified,
           author_name: row.author_name,
-          author_url: row.author_url,
+          // No author address: the site has no author pages (batch seo1).
           author_credentials: row.author_credentials,
-          schema_type: row.schema_type,
           aeo_pairs: row.aeo_pairs,
-          // The breadcrumb's section name: the label, never a `sec_*` code.
+          // The breadcrumb's section name: the label, never a `sec_*` code;
+          // and its page, when it has one.
           category: blogCategoryLabel(row.category),
-          canonical_url: row.canonical_url,
+          category_slug: blogCategorySlug(row.category),
         }}
       />
       <ArticleView article={article} related={related} />

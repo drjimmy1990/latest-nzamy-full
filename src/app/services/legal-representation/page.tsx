@@ -265,18 +265,19 @@ export default function LegalRepresentationPage() {
           <div className="space-y-3">
             {faqs.map((faq, i) => (
               <div key={i} className={`overflow-hidden rounded-xl border ${isDark ? "border-white/10 bg-dark-card" : "border-slate-200 bg-slate-50"}`}>
-                <button onClick={() => setOpenFaq(openFaq === i ? null : i)} className="flex w-full items-center justify-between px-6 py-4 text-start">
+                <button onClick={() => setOpenFaq(openFaq === i ? null : i)} aria-expanded={openFaq === i} className="flex w-full items-center justify-between px-6 py-4 text-start">
                   <span className={`font-medium ${isDark ? "text-white" : "text-slate-900"}`}>{isRTL ? faq.q.ar : faq.q.en}</span>
                   <CaretDown size={16} className={`shrink-0 transition-transform ${openFaq === i ? "rotate-180" : ""} ${isDark ? "text-gray-400" : "text-slate-400"}`} />
                 </button>
                 <AnimatePresence>
-                  {openFaq === i && (
-                    <motion.div initial={{ height: 0 }} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden">
+                  {/* seo1: the answer is always in the HTML (hidden while closed), not added on click. */}
+                  <div hidden={openFaq !== i}>
+                    <motion.div initial={false} animate={{ height: "auto" }} exit={{ height: 0 }} className="overflow-hidden">
                       <div className={`border-t px-6 pb-4 pt-3 text-sm leading-relaxed ${isDark ? "border-white/10 text-gray-400" : "border-slate-200 text-slate-600"}`}>
                         {isRTL ? faq.a.ar : faq.a.en}
                       </div>
                     </motion.div>
-                  )}
+                  </div>
                 </AnimatePresence>
               </div>
             ))}

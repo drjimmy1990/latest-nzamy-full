@@ -13,6 +13,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useTheme } from "@/components/ThemeProvider";
 import FounderCampaignLink from "@/components/seo/FounderCampaignLink";
+import ServiceJsonLd from "@/components/seo/ServiceJsonLd";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -335,6 +336,8 @@ export default function LawyersPage() {
 
   return (
     <>
+      {/* seo1: Service + BreadcrumbList JSON-LD (its layout also wraps the sub-pages). */}
+      <ServiceJsonLd path="/services/lawyers" />
       <Navbar />
       <div className="bg-surface dark:bg-dark-bg transition-colors duration-300">
 

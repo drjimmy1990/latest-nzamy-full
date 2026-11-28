@@ -244,19 +244,20 @@ export default function CompanyFormationPage() {
           <div className="max-w-2xl mx-auto space-y-3">
             {t.faqs.map((faq, i) => (
               <div key={i} className={`rounded-xl border overflow-hidden ${isDark ? "border-white/[0.06] bg-zinc-900/60" : "border-zinc-100 bg-white shadow-sm"}`}>
-                <button onClick={() => setOpenFaq(openFaq === i ? null : i)}
+                <button onClick={() => setOpenFaq(openFaq === i ? null : i)} aria-expanded={openFaq === i}
                   className={`w-full flex items-center justify-between px-5 py-4 text-start text-[14px] font-semibold ${isDark ? "text-zinc-200 hover:bg-white/[0.02]" : "text-zinc-800 hover:bg-zinc-50"}`}>
                   {faq.q}
                   <motion.span animate={{ rotate: openFaq === i ? 180 : 0 }} className="shrink-0">
                     <CaretDown size={14} />
                   </motion.span>
                 </button>
-                {openFaq === i && (
-                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
+                {/* seo1: the answer is always in the HTML (hidden while closed), not added on click. */}
+                <div hidden={openFaq !== i}>
+                  <motion.div initial={false} animate={{ height: "auto", opacity: 1 }}
                     className={`px-5 pb-4 text-[13px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-500"}`}>
                     {faq.a}
                   </motion.div>
-                )}
+                </div>
               </div>
             ))}
           </div>

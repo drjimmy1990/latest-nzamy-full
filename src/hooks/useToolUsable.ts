@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { readToolUsable } from "@/lib/ai/toolStatusClient";
 import { useAdminToolsView } from "@/hooks/useAdminToolsView";
+import { isSupabaseMode } from "@/lib/services/api";
+import { hasSupabaseSessionCookie } from "@/app/laws/components/sessionCookie";
 
 /**
  * useToolUsable — may the signed-in user run this tool now? null until the server
@@ -22,6 +24,16 @@ export function useToolUsable(tool: string): boolean | null {
   useEffect(() => {
     if (admin) return;
     let live = true;
+    // Batch seo1: no session cookie → a visitor, whom tool-status refuses
+    // (401 → not usable); the answer is the same without the request.
+    if (isSupabaseMode && !hasSupabaseSessionCookie(document.cookie)) {
+      void Promise.resolve().then(() => {
+        if (live) setUsable(false);
+      });
+      return () => {
+        live = false;
+      };
+    }
     void readToolUsable(tool).then((answer) => {
       if (live) setUsable(answer);
     });

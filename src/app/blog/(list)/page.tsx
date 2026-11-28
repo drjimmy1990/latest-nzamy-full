@@ -12,6 +12,14 @@
 // file 15 row 42; batch l9): a loading boundary above /blog/[slug] streamed a
 // 200 before the article's notFound() could run (a soft 404). The group
 // changes no URL: this is still /blog.
+//
+// Batch seo1: the first HTML lists the first page of articles (title, link,
+// excerpt, date) and the category pills, read on the server (../_blogData.ts)
+// and handed to the list as `seed`; it ends in links to /blog/page/<n>
+// (../page/[page]/page.tsx, outside this group: a page past the last one is a
+// real 404). Rebuilt every BLOG_LIST_REVALIDATE seconds (ISR). A read that
+// fails during the build leaves the list to the browser, as before; one that
+// fails at run time keeps the last good copy.
 
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -19,6 +27,10 @@ import { buildMetadata, BASE_URL } from "@/lib/seo";
 import { buildBlogListJsonLd, serializeJsonLd } from "@/lib/publicSeo/structuredData";
 import BlogList from "../BlogList";
 import BlogListFromUrl from "../BlogListFromUrl";
+import { loadBlogHub } from "../_blogData";
+
+// Literal, as Next requires: BLOG_LIST_REVALIDATE (../_listItems.ts).
+export const revalidate = 300;
 
 const base = buildMetadata({
   titleAr: "المدونة القانونية",
@@ -44,12 +56,14 @@ const jsonLd = buildBlogListJsonLd({
   path: "/blog",
 });
 
-export default function BlogPage() {
+export default async function BlogPage() {
+  const hub = await loadBlogHub({ page: 1 });
+  const seed = hub.kind === "ok" ? hub.seed : undefined;
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
-      <Suspense fallback={<BlogList />}>
-        <BlogListFromUrl />
+      <Suspense fallback={<BlogList seed={seed} pageBase="/blog" />}>
+        <BlogListFromUrl seed={seed} pageBase="/blog" />
       </Suspense>
     </>
   );

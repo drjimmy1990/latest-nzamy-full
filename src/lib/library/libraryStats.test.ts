@@ -173,7 +173,7 @@ test("no public component still hardcodes a library figure", () => {
     "../../components/CommunityHighlights.tsx",
     "../../components/LegalLibraryBanner.tsx",
     "../../app/about/page.tsx",
-    "../../app/ai/page.tsx",
+    "../../app/ai/_hub/AiHub.tsx",
     "../../app/login/page.tsx",
   ];
   const figure = /["'`][^"'`\n]*(٣٨٦|١٣٬٠٠٠|١٧٬٠٠٠|٥٬٩٠٠|١١٠٬٠٠٠|١٨٬٩٠٠|٣٬٣٠٠|\b386\b|13,000\+|17,000\+|5,900\+|110,000\+)/;

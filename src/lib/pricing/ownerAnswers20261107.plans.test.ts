@@ -111,7 +111,7 @@ test("٤٣١: the about page's line, and no page claims a model trained on Saudi
   assert.ok(about.includes('descAr: "بناء أدوات ذكية تعتمد الأنظمة السعودية مصدراً."'));
   assert.ok(about.includes('descEn: "Building smart tools that take Saudi law as their source."'));
   for (const rel of [
-    "app/about/page.tsx", "app/ai/page.tsx", "app/ai/contract-drafter/layout.tsx", "app/ai/analyze/layout.tsx",
+    "app/about/page.tsx", "app/ai/_hub/AiHub.tsx", "app/ai/contract-drafter/layout.tsx", "app/ai/analyze/layout.tsx",
     "components/ServicesBento.tsx", "app/services/individuals/page.tsx", "app/services/lawyers/page.tsx",
     "components/consultation/constants.ts", "components/AIShowcase.tsx", "app/pro/page.tsx",
     "app/ai/disclaimer/page.tsx", "app/ai-disclaimer/page.tsx", "constants/servicesData.ts", "app/laws/components/AiTabContent.tsx",

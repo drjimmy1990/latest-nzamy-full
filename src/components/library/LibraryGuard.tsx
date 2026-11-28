@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLibraryStatus } from "@/hooks/useLibraryStatus";
 import { useTheme } from "@/components/ThemeProvider";
@@ -11,7 +12,7 @@ import LibrarySecurityLockNotice, {
   LibraryWeeklyLimitBanner,
 } from "./LibrarySecurityLockNotice";
 import LibraryPointsLockBanner from "./LibraryPointsLockBanner";
-import { isCollectionReaderPath, isLawReaderPath, isOrderReaderPath } from "./libraryGuardPaths";
+import { isCollectionReaderPath, isLawReaderPath, isLawsHubPath, isOrderReaderPath, isPrecedentsHubPath } from "./libraryGuardPaths";
 
 /**
  * LibraryGuard — renders library content only while the library is open.
@@ -48,24 +49,55 @@ const ALWAYS_OPEN_PATHS = ["/laws/subscribe"];
  * without reading the status; every other /laws page is guarded here as before
  * (libraryGuardPaths.ts lists the static siblings).
  */
+/**
+ * Batch seo1: a reader layout's document heading for the first HTML — the
+ * page's one <h1> (its public name, libraryMetadata.ts) and the way back to
+ * the library as real links — printed by the guard while the library status
+ * is still unknown (which is all the server ever renders). The reader shows
+ * its own title as the <h1> once it has mounted, so there is one H1 at the
+ * top in every state.
+ */
+export interface LibraryGuardHeading {
+  title: string;
+  crumbs: ReadonlyArray<{ name: string; href: string }>;
+}
+
 export default function LibraryGuard({
   children,
   lawReaderGuardsItself = false,
   collectionReaderGuardsItself = false,
+  ssrHeading,
 }: {
   children: React.ReactNode;
   lawReaderGuardsItself?: boolean;
   /** Only src/app/precedents/layout.tsx: /precedents/[slug] guards itself (owner 18 Nov, item 4.1). */
   collectionReaderGuardsItself?: boolean;
+  /** Only a reader layout (src/app/{laws,laws/orders,precedents,book}/[slug]/layout.tsx). */
+  ssrHeading?: LibraryGuardHeading;
 }) {
   const pathname = usePathname();
   // A decree's reader (/laws/orders/[slug]) guards itself as a law's does (owner 18 Nov, item 4.1).
   if (lawReaderGuardsItself && (isLawReaderPath(pathname) || isOrderReaderPath(pathname))) return <>{children}</>;
   if (collectionReaderGuardsItself && isCollectionReaderPath(pathname)) return <>{children}</>;
-  return <GuardedContent pathname={pathname}>{children}</GuardedContent>;
+  // Batch seo1: the hubs (titles and links, server pages that read the switch themselves).
+  if (lawReaderGuardsItself && isLawsHubPath(pathname)) return <>{children}</>;
+  if (collectionReaderGuardsItself && isPrecedentsHubPath(pathname)) return <>{children}</>;
+  return (
+    <GuardedContent pathname={pathname} ssrHeading={ssrHeading}>
+      {children}
+    </GuardedContent>
+  );
 }
 
-function GuardedContent({ children, pathname }: { children: React.ReactNode; pathname: string | null }) {
+function GuardedContent({
+  children,
+  pathname,
+  ssrHeading,
+}: {
+  children: React.ReactNode;
+  pathname: string | null;
+  ssrHeading?: LibraryGuardHeading;
+}) {
   const lib = useLibraryStatus();
   const { isDark } = useTheme();
   const alwaysOpen = !!pathname && ALWAYS_OPEN_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -74,6 +106,41 @@ function GuardedContent({ children, pathname }: { children: React.ReactNode; pat
   // first would flash real statutory text to visitors while the library is
   // supposed to be closed — and, on /laws/subscribe, prices to an account whose
   // library is locked (owner item 9), so that page waits for the status too.
+  if (lib.loading && ssrHeading) {
+    // A reader: the heading at the top, under the fixed navbar's place (pt-32,
+    // as the readers), and a full viewport reserved, so the public block and
+    // footer below never sit in the first screen and nothing jumps when the
+    // reader arrives.
+    return (
+      <div className="min-h-screen" dir="rtl">
+        <div className="mx-auto w-full max-w-[1280px] px-4 pt-32">
+          <nav aria-label="مسار التنقل" className="mb-2 text-[12px] text-zinc-600 dark:text-zinc-400">
+            <ol className="flex flex-wrap items-center gap-1.5">
+              {ssrHeading.crumbs.map((c) => (
+                <li key={c.href} className="flex items-center gap-1.5">
+                  <Link href={c.href} className="hover:underline">
+                    {c.name}
+                  </Link>
+                  <span aria-hidden="true">‹</span>
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <h1 className="text-xl font-black text-zinc-900 dark:text-white">{ssrHeading.title}</h1>
+        </div>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <div
+            className={`h-8 w-8 animate-spin rounded-full border-2 border-t-transparent ${
+              isDark ? "border-white/30" : "border-zinc-300"
+            }`}
+            role="status"
+            aria-label="جارِ التحميل"
+          />
+        </div>
+      </div>
+    );
+  }
+
   if (lib.loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center" dir="rtl">

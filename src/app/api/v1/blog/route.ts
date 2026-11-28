@@ -49,6 +49,9 @@ export async function GET(request: NextRequest) {
       .select("*", { count: "exact" })
       .eq("status", "published")
       .order("published_at", { ascending: false, nullsFirst: false })
+      // A unique second key: many articles share one published_at, and
+      // without it two pages of the same list could overlap or skip rows.
+      .order("id", { ascending: false })
       .range(offset, offset + limit - 1);
 
     if (q) query = query.ilike("title", `%${q}%`);

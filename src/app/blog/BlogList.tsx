@@ -24,114 +24,32 @@ import Link from "next/link";
 import Image from "next/image";
 import { BLOG_FALLBACK_AUTHOR } from "@/constants/platformContent";
 import {
-  BLOG_CATEGORY_FALLBACK, blogCategoryBySlug, blogCategoryLabel, blogCategorySlug, blogCategoryValues,
+  blogCategoryBySlug, blogCategorySlug, blogCategoryValues,
   groupCategoryPills, type CategoryPill,
 } from "./_categories";
 import { allPillCount } from "./blogCounts";
+import {
+  BLOG_PAGE_SIZE, arabicDigits, blogPagePath, blogPageWindow, rowToListItem,
+  type BlogListItem, type BlogListRow, type BlogListSeed,
+} from "./_listItems";
 
 // No static catalog. A hardcoded ARTICLES list (six articles by three named
 // lawyers who never wrote them, with view counts) rendered whenever the read
 // failed or came back empty — a blog nobody wrote, shown as this one. A failed
 // read now says so, and an empty blog is empty.
 
-const PAGE_SIZE = 24;
-
-// ─── DB row → card item mapping ──────────────────────────────────────────────
-interface Article {
-  id: number | string;
-  slug: string;
-  category: string;
-  tag: string;
-  tagEn: string;
-  title: string;
-  titleEn: string;
-  excerpt: string;
-  excerptEn: string;
-  cover?: string | null;
-  author: string;
-  authorSlug: string;
-  authorEn: string;
-  date: string;
-  dateEn: string;
-  readTime: string;
-  readTimeEn: string;
-  views: number;
-  featured: boolean;
-}
-
-interface BlogRow {
-  id?: string;
-  slug: string;
-  title: string;
-  title_en?: string | null;
-  excerpt?: string | null;
-  excerpt_en?: string | null;
-  category?: string | null;
-  author_name?: string | null;
-  cover?: string | null;
-  read_time?: string | null;
-  views?: number | null;
-  featured?: boolean | null;
-  published_at?: string | null;
-}
-
-function formatPublished(iso?: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  try {
-    return d.toLocaleDateString("ar-SA", { year: "numeric", month: "short" });
-  } catch {
-    return "";
-  }
-}
-
-/**
- * `read_time` is a text column, but the seeded corpus stores the frontmatter's
- * numeric `reading_time` (minutes) in it — a bare "6" rendered as "6 قراءة".
- * Give a bare number its unit; pass any already-worded value through unchanged.
- */
-function formatReadTime(value: string | null | undefined, en: boolean): string {
-  const raw = (value ?? "").trim();
-  if (!raw) return en ? "5 min" : "٥ دقائق";
-  if (!/^\d+$/.test(raw)) return raw;
-  return en ? `${raw} min` : `${raw} دقائق`;
-}
+// The card, its row and its page numbers live in ./_listItems.ts, shared with
+// the server read (./_blogData.ts) that fills the first HTML.
+const PAGE_SIZE = BLOG_PAGE_SIZE;
+type Article = BlogListItem;
 
 /** First letter of a name, past an «أ.»/«د.»/«م.» title. */
 function initialOf(name: string): string {
   return name.replace(/^(?:أ\.|د\.|م\.)\s*/, "").trim().charAt(0) || "ن";
 }
 
-function rowToArticle(row: BlogRow, index: number): Article {
-  // An article with no author_name is the platform's own — never a made-up
-  // lawyer (this alternated «أ. أحمد الغامدي» / «أ. سارة العتيبي» by row index).
-  const author = (row.author_name || "").trim() || BLOG_FALLBACK_AUTHOR;
-  const cat = (row.category || "").trim();
-  // Raw `sec_*` section codes are never printed — see ./_categories.ts.
-  const tag = blogCategoryLabel(cat) ?? BLOG_CATEGORY_FALLBACK;
-  const dateStr = formatPublished(row.published_at);
-  return {
-    id: (index + 1) as Article["id"],
-    slug: row.slug,
-    category: cat,
-    tag,
-    tagEn: tag,
-    title: row.title,
-    titleEn: row.title_en || row.title,
-    excerpt: row.excerpt || "",
-    excerptEn: row.excerpt_en || row.excerpt || "",
-    cover: row.cover || null,
-    author,
-    authorSlug: "",
-    authorEn: author,
-    date: dateStr,
-    dateEn: dateStr,
-    readTime: formatReadTime(row.read_time, false),
-    readTimeEn: formatReadTime(row.read_time, true),
-    views: row.views ?? 0,
-    featured: Boolean(row.featured),
-  };
+function rowToArticle(row: BlogListRow, index: number): Article {
+  return rowToListItem(row, index, BLOG_FALLBACK_AUTHOR);
 }
 
 // ─── Component ─────────────────────────────────────────────────────────────
@@ -139,36 +57,57 @@ function rowToArticle(row: BlogRow, index: number): Article {
  * `categorySlug` is a category page's slug (the route has already checked
  * it). Without one this is /blog, filtered by `urlCategory` (the URL's
  * `?category=<label>`, read by ./BlogListFromUrl.tsx) or not at all.
+ *
+ * `seed` is the server's read of this page (./_blogData.ts): its cards, the
+ * category tally and the totals, so the first HTML already lists the
+ * articles and the pills, and the browser does not read them again. It is
+ * used only for the list it was read for — unfiltered /blog or this
+ * category page — never under a `?category=` filter. `pageBase` is the
+ * list's own address ("/blog" or "/blog/category/<slug>"): with it, the
+ * list ends in links to its numbered pages (/…/page/<n>).
  */
-export default function BlogList({ categorySlug, urlCategory }: { categorySlug?: string; urlCategory?: string | null }) {
+export default function BlogList({
+  categorySlug, urlCategory, seed, pageBase,
+}: { categorySlug?: string; urlCategory?: string | null; seed?: BlogListSeed; pageBase?: string }) {
   const { isRTL, isDark } = useTheme();
   const fixed = categorySlug ? blogCategoryBySlug(categorySlug) : null;
   // A pill's id is its label; "all" is no filter.
   const category = fixed ? fixed.label : (urlCategory?.trim() || "all");
+  // The server's read, when it is this list's (decided once, at mount).
+  const [start] = useState<BlogListSeed | null>(() => (seed && (fixed || category === "all") ? seed : null));
   const [search, setSearch] = useState("");
-  const [items, setItems] = useState<Article[]>([]);
-  const [total, setTotal] = useState(0);
+  const [items, setItems] = useState<Article[]>(() => start?.items ?? []);
+  const [total, setTotal] = useState(() => start?.total ?? 0);
   // Every published article — the `total` of one unfiltered read. Not
   // `total`, which is the count of whatever is filtered or searched now.
-  const [allTotal, setAllTotal] = useState<number | null>(null);
-  const [allTotalSettled, setAllTotalSettled] = useState(false);
-  const [hasMore, setHasMore] = useState(false);
+  const [allTotal, setAllTotal] = useState<number | null>(() => start?.allTotal ?? null);
+  const [allTotalSettled, setAllTotalSettled] = useState(() => Boolean(start));
+  const [hasMore, setHasMore] = useState(() => (start ? start.page < start.pageCount : false));
   const [loadingMore, setLoadingMore] = useState(false);
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(() => !start);
   // True when the last list request did not come back. Not the same as an
   // empty blog, and never answered with a stand-in catalog.
   const [loadFailed, setLoadFailed] = useState(false);
   // The pills: an exact tally only.
-  const [dbCategories, setDbCategories] = useState<{ category: string; count: number }[]>([]);
+  const [dbCategories, setDbCategories] = useState<{ category: string; count: number }[]>(
+    () => (start && !start.categoriesDegraded ? start.categories : []),
+  );
   // The filter values: the category NAMES, which are right even when the
   // tally is capped (only its counts are not).
-  const [categoryRows, setCategoryRows] = useState<{ category: string; count: number }[]>([]);
-  const offsetRef = useRef(0);
+  const [categoryRows, setCategoryRows] = useState<{ category: string; count: number }[]>(() => start?.categories ?? []);
+  // While the list on screen is still the server's page: it ends in page
+  // links, and its cards are not animated in (they are already in the HTML).
+  const [serverPage, setServerPage] = useState<BlogListSeed | null>(start);
+  const offsetRef = useRef(start ? (start.page - 1) * PAGE_SIZE + start.items.length : 0);
   const requestSeqRef = useRef(0);
+  // The filter the server's page was read with; the mount read is skipped
+  // while the list asks for exactly that (see the effect below).
+  const seededKeyRef = useRef<string | null>(start ? start.values.join("\u0001") : null);
 
   // Distinct categories (with counts) drive the pills — real taxonomy, not a
-  // hardcoded list.
+  // hardcoded list. Already in the server's read when there is one.
   useEffect(() => {
+    if (start) return;
     (async () => {
       try {
         const res = await fetch("/api/v1/blog/categories", { cache: "no-store" });
@@ -183,11 +122,12 @@ export default function BlogList({ categorySlug, urlCategory }: { categorySlug?:
         /* only «الكل» */
       }
     })();
-  }, []);
+  }, [start]);
 
   // «الكل» counts every published article (owner ٢١٥): the exact total of one
   // unfiltered read, whatever this page itself is filtered by.
   useEffect(() => {
+    if (start) return;
     (async () => {
       try {
         const res = await fetch("/api/v1/blog?limit=1", { cache: "no-store" });
@@ -200,7 +140,7 @@ export default function BlogList({ categorySlug, urlCategory }: { categorySlug?:
         setAllTotalSettled(true);
       }
     })();
-  }, []);
+  }, [start]);
 
   // Fetch one page. reset=true replaces the list (mount / new search or category);
   // reset=false appends (load more). Search + category are server-side.
@@ -218,12 +158,15 @@ export default function BlogList({ categorySlug, urlCategory }: { categorySlug?:
       const res = await fetch(`/api/v1/blog?${params.toString()}`, { cache: "no-store" });
       if (!isLatest()) return;
       if (!res.ok) { setLoadFailed(true); return; }
-      const json = (await res.json()) as { data?: BlogRow[]; total?: number; hasMore?: boolean };
+      const json = (await res.json()) as { data?: BlogListRow[]; total?: number; hasMore?: boolean };
       if (!isLatest()) return;
       const rows = Array.isArray(json.data) ? json.data : [];
       const mapped = rows.map((row, i) => rowToArticle(row, base + i));
       offsetRef.current = base + mapped.length;
       setItems((prev) => (reset ? mapped : [...prev, ...mapped]));
+      // The list is the browser's now: it ends in «تحميل المزيد», and its
+      // cards animate in.
+      setServerPage(null);
       setTotal(json.total ?? mapped.length);
       setHasMore(Boolean(json.hasMore));
       setLoadFailed(false);
@@ -250,7 +193,11 @@ export default function BlogList({ categorySlug, urlCategory }: { categorySlug?:
   const categoryKey = categoryValues.join("\u0001");
 
   // Initial load, and a refetch when search (debounced) or category changes.
+  // Not while the list is still the server's page and asks for that same
+  // filter with no search: those cards are already on screen.
   useEffect(() => {
+    if (seededKeyRef.current !== null && search === "" && categoryKey === seededKeyRef.current) return;
+    seededKeyRef.current = null;
     const values = categoryKey ? categoryKey.split("\u0001") : [];
     const t = setTimeout(() => { void fetchPage(true, search, values); }, search ? 300 : 0);
     return () => clearTimeout(t);
@@ -263,7 +210,7 @@ export default function BlogList({ categorySlug, urlCategory }: { categorySlug?:
   const featured = source.filter(a => a.featured);
   // The featured strip only shows on the unfiltered first view; anywhere else a
   // featured article belongs in the grid (a search used to hide it entirely).
-  const showFeatured = category === "all" && search === "" && featured.length > 0;
+  const showFeatured = category === "all" && search === "" && featured.length > 0 && (!serverPage || serverPage.page === 1);
   // Search + category are both server-side now; only the featured/grid split is client.
   const filtered = source.filter(a => !showFeatured || !a.featured);
 
@@ -324,7 +271,7 @@ export default function BlogList({ categorySlug, urlCategory }: { categorySlug?:
           </div>
           <div className={`flex items-center gap-2 text-xs ${muted}`}>
             <span className="flex items-center gap-1"><Clock size={11} />{isRTL ? article.readTime : article.readTimeEn}</span>
-            <span className="flex items-center gap-1"><Eye size={11} />{article.views.toLocaleString()}</span>
+            <span className="flex items-center gap-1"><Eye size={11} />{article.views.toLocaleString(isRTL ? "ar-SA" : "en-US")}</span>
           </div>
         </div>
       </div>
@@ -363,7 +310,7 @@ export default function BlogList({ categorySlug, urlCategory }: { categorySlug?:
 
         {/* Featured */}
         {showFeatured && (
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
+          <motion.div initial={serverPage ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
             <div className="flex items-center gap-2 mb-4">
               <span className="w-8 h-1 bg-[#C8A762] rounded-full inline-block" />
               <span className={`text-[11px] uppercase tracking-widest font-black ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}>{isRTL ? "مقالات مميزة" : "Featured Articles"}</span>
@@ -436,15 +383,53 @@ export default function BlogList({ categorySlug, urlCategory }: { categorySlug?:
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filtered.map((a, i) => (
-              <motion.div key={a.slug} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: (i % PAGE_SIZE) * 0.05 }}>
+              <motion.div key={a.slug} initial={serverPage ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: (i % PAGE_SIZE) * 0.05 }}>
                 <ArticleCard article={a} />
               </motion.div>
             ))}
           </div>
         )}
 
-        {/* Load more */}
-        {hasMore && (
+        {/* The server's page ends in links to the list's numbered pages
+            (/…/page/<n>): plain links a reader — or a crawler — can follow. */}
+        {serverPage && pageBase && serverPage.pageCount > 1 && (
+          <nav aria-label={isRTL ? "صفحات المقالات" : "Article pages"} className="flex flex-col items-center gap-3 mt-10">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {serverPage.page > 1 && (
+                <Link href={blogPagePath(pageBase, serverPage.page - 1)} className={`px-4 py-2 rounded-xl text-sm font-bold border ${isDark ? "border-white/10 text-zinc-200 hover:bg-white/5" : "border-slate-200 text-slate-700 hover:bg-white"}`}>
+                  {isRTL ? "الصفحة السابقة" : "Previous page"}
+                </Link>
+              )}
+              {blogPageWindow(serverPage.page, serverPage.pageCount).map((n, i) =>
+                n === null ? (
+                  <span key={`gap-${i}`} className={`px-1 text-sm ${muted}`}>…</span>
+                ) : n === serverPage.page ? (
+                  <span key={n} aria-current="page" className="min-w-9 px-3 py-2 rounded-xl text-sm font-bold text-center bg-[#0B3D2E] text-white">
+                    {isRTL ? arabicDigits(n) : n}
+                  </span>
+                ) : (
+                  <Link key={n} href={blogPagePath(pageBase, n)} className={`min-w-9 px-3 py-2 rounded-xl text-sm font-bold text-center border ${isDark ? "border-white/10 text-zinc-200 hover:bg-white/5" : "border-slate-200 text-slate-700 hover:bg-white"}`}>
+                    {isRTL ? arabicDigits(n) : n}
+                  </Link>
+                ),
+              )}
+              {serverPage.page < serverPage.pageCount && (
+                <Link href={blogPagePath(pageBase, serverPage.page + 1)} className={`px-4 py-2 rounded-xl text-sm font-bold border ${isDark ? "border-white/10 text-zinc-200 hover:bg-white/5" : "border-slate-200 text-slate-700 hover:bg-white"}`}>
+                  {isRTL ? "الصفحة التالية" : "Next page"}
+                </Link>
+              )}
+            </div>
+            <span className={`text-xs ${muted}`}>
+              {isRTL
+                ? `الصفحة ${arabicDigits(serverPage.page)} من ${arabicDigits(serverPage.pageCount)}`
+                : `Page ${serverPage.page} of ${serverPage.pageCount}`}
+            </span>
+          </nav>
+        )}
+
+        {/* Load more — once the list is the browser's (a search, or no
+            server page). */}
+        {!(serverPage && pageBase) && hasMore && (
           <div className="flex flex-col items-center gap-2 mt-8">
             {loadFailed && (
               <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">

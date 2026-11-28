@@ -22,9 +22,20 @@ import { subNameFormOf, type SubNameForm } from "../catalogueCardLabels";
 import {
   MagnifyingGlass, CaretDown, Check,
 } from "@phosphor-icons/react";
-import * as PhosphorIcons from "@phosphor-icons/react";
+// Named imports only (batch seo1): the whole namespace ships every icon.
+import {
+  ArrowDown as PhArrowDown,
+  Books as PhBooks,
+  List as PhList,
+  Lock as PhLock,
+  MagnifyingGlass as PhMagnifyingGlass,
+  SidebarSimple as PhSidebarSimple,
+  Sparkle as PhSparkle,
+  SquaresFour as PhSquaresFour,
+  Stamp as PhStamp,
+  Tag as PhTag,
+} from "@phosphor-icons/react";
 import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import InvitationBanner from "@/components/InvitationBanner";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
@@ -865,7 +876,6 @@ export default function LegalLibraryPage() {
     // In supabase mode the API autocomplete above is authoritative — no mock.
     if (isSupabaseMode) return [];
     const results: InstantItem[] = [];
-    PhosphorIcons; // reference to prevent unused warning if any
 
     DEMO_PRINCIPLES.forEach(p => {
       if (catalogueMatches(q, [p.text, p.source]) && (activeType === "all" || activeType === "precedents")) {
@@ -1420,7 +1430,7 @@ export default function LegalLibraryPage() {
     !lawFacets || (lawFacets.sections[catId]?.total ?? 0) > 0 || activeCat === catId;
   const lawOtherCategories = [
     ...OTHER_CATEGORIES,
-    { ...SECTION_30, icon: PhosphorIcons.Stamp },
+    { ...SECTION_30, icon: PhStamp },
   ].filter(cat => lawSectionExists(cat.id));
   const isLawOtherActive = lawOtherCategories.some(c => c.id === activeCat);
 
@@ -1530,7 +1540,7 @@ export default function LegalLibraryPage() {
                   : isDark ? "text-zinc-300 hover:text-white" : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <PhosphorIcons.Books size={16} weight={libraryMode === "library" ? "fill" : "regular"} />
+              <PhBooks size={16} weight={libraryMode === "library" ? "fill" : "regular"} />
               {isRTL ? "المكتبة القانونية" : "Legal Library"}
             </button>
             <button
@@ -1542,7 +1552,7 @@ export default function LegalLibraryPage() {
               }`}
               style={libraryMode === "ai" ? { background: "linear-gradient(135deg, #0B3D2E, #1a6b50)" } : undefined}
             >
-              <PhosphorIcons.Sparkle size={16} weight={libraryMode === "ai" ? "fill" : "regular"} />
+              <PhSparkle size={16} weight={libraryMode === "ai" ? "fill" : "regular"} />
               {isRTL ? "باحث المكتبة الذكي" : "Smart Library Search"}
               {libraryMode !== "ai" && (
                 <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-[#C8A762]/20 text-[#C8A762]">
@@ -1691,7 +1701,7 @@ export default function LegalLibraryPage() {
                                 className="truncate text-[13px] font-bold"
                                 dangerouslySetInnerHTML={{ __html: highlightText(s.core || s.label, search) }}
                               />
-                              {s.locked && <PhosphorIcons.Lock size={11} weight="fill" className="shrink-0 text-[#C8A762]" aria-label="للمشتركين" />}
+                              {s.locked && <PhLock size={11} weight="fill" className="shrink-0 text-[#C8A762]" aria-label="للمشتركين" />}
                             </span>
                             {s.core && s.core !== s.label && (
                               <span className={`block truncate text-[11px] ${isDark ? "text-gray-400" : "text-gray-500"}`}>{s.label}</span>
@@ -1749,7 +1759,7 @@ export default function LegalLibraryPage() {
                   }`}
                   title={isRTL ? "عرض شبكة" : "Grid View"}
                 >
-                  <PhosphorIcons.SquaresFour size={20} weight={layoutMode === "grid" ? "fill" : "regular"} />
+                  <PhSquaresFour size={20} weight={layoutMode === "grid" ? "fill" : "regular"} />
                 </button>
                 <button
                   type="button"
@@ -1761,7 +1771,7 @@ export default function LegalLibraryPage() {
                   }`}
                   title={isRTL ? "عرض قائمة" : "List View"}
                 >
-                  <PhosphorIcons.List size={20} weight={layoutMode === "list" ? "fill" : "regular"} />
+                  <PhList size={20} weight={layoutMode === "list" ? "fill" : "regular"} />
                 </button>
               </div>
 
@@ -1777,7 +1787,7 @@ export default function LegalLibraryPage() {
                 }`}
                 title={isRTL ? (showSidebars ? "إخفاء الأدوات جانباً (وضع التركيز)" : "إظهار الأدوات جانباً") : (showSidebars ? "Hide Sidebars (Focus Mode)" : "Show Sidebars")}
               >
-                <PhosphorIcons.SidebarSimple size={20} weight={!showSidebars ? "fill" : "regular"} />
+                <PhSidebarSimple size={20} weight={!showSidebars ? "fill" : "regular"} />
                 <span className="hidden md:inline">
                   {isRTL ? (showSidebars ? "إخفاء الأدوات" : "إظهار الأدوات") : (showSidebars ? "Hide Tools" : "Show Tools")}
                 </span>
@@ -1946,7 +1956,7 @@ export default function LegalLibraryPage() {
                 : "bg-purple-50 border-purple-200 text-purple-800"
             }`}>
               <div className="flex items-center gap-2">
-                <PhosphorIcons.Tag size={16} weight="fill" />
+                <PhTag size={16} weight="fill" />
                 <span className="text-xs font-bold">
                   {isRTL ? "مصفى بالوسم النشط:" : "Filtered by active tag:"}
                 </span>
@@ -2029,7 +2039,7 @@ export default function LegalLibraryPage() {
                         isDark ? "bg-[#0B3D2E]/10 border-[#0B3D2E]/30 text-[#C8A762]" : "bg-[#0B3D2E]/5 border-[#0B3D2E]/20 text-[#0B3D2E]"
                       }`}>
                         <div className="flex items-center gap-2 font-bold">
-                          <PhosphorIcons.MagnifyingGlass size={16} weight="bold" />
+                          <PhMagnifyingGlass size={16} weight="bold" />
                           {isRTL
                             ? (searchTotal.atLeast && searchTotal.value === 0
                                 // Only failed sections could have matched: no «أكثر من ٠».
@@ -2210,7 +2220,7 @@ export default function LegalLibraryPage() {
                               {pagination.principles.loadingMore ? (
                                 <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-current"></div>
                               ) : (
-                                <PhosphorIcons.ArrowDown size={16} weight="bold" />
+                                <PhArrowDown size={16} weight="bold" />
                               )}
                               {isRTL
                                 ? `تحميل المزيد (${dbPrinciples.length} من ${pagination.principles.total})`
@@ -2256,7 +2266,7 @@ export default function LegalLibraryPage() {
                               {pagination.decrees.loadingMore ? (
                                 <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-current"></div>
                               ) : (
-                                <PhosphorIcons.ArrowDown size={16} weight="bold" />
+                                <PhArrowDown size={16} weight="bold" />
                               )}
                               {isRTL
                                 ? `تحميل المزيد (${dbDecrees.length} من ${pagination.decrees.total})`
@@ -2337,7 +2347,7 @@ export default function LegalLibraryPage() {
                               {pagination.laws.loadingMore ? (
                                 <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-current"></div>
                               ) : (
-                                <PhosphorIcons.ArrowDown size={16} weight="bold" />
+                                <PhArrowDown size={16} weight="bold" />
                               )}
                               {isRTL
                                 ? `تحميل المزيد (${dbLaws.length} من ${pagination.laws.total})`
@@ -2385,7 +2395,7 @@ export default function LegalLibraryPage() {
                               {pagination.books.loadingMore ? (
                                 <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-current"></div>
                               ) : (
-                                <PhosphorIcons.ArrowDown size={16} weight="bold" />
+                                <PhArrowDown size={16} weight="bold" />
                               )}
                               {isRTL
                                 ? `تحميل المزيد (${dbBooks.length} من ${pagination.books.total})`
@@ -2429,7 +2439,7 @@ export default function LegalLibraryPage() {
                             {searchPaging.loadingMore ? (
                               <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-current"></div>
                             ) : (
-                              <PhosphorIcons.ArrowDown size={16} weight="bold" />
+                              <PhArrowDown size={16} weight="bold" />
                             )}
                             {searchLoadMoreLabel}
                           </button>
@@ -2476,7 +2486,7 @@ export default function LegalLibraryPage() {
         </div>
       </section>
 
-      <Footer />
+      {/* The site footer is printed once by ./layout.tsx, after the laws list. */}
             <PaywallModal isOpen={showPaywall} onClose={() => setShowPaywall(false)} isRTL={isRTL} isDark={isDark} />
       {/* Owner note ٠٤: one folder modal for every result card's «حفظ في مجلد». */}
       {saveDoc && (

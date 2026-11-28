@@ -7,7 +7,7 @@ import {
   VideoCamera,
   User,
 } from "@phosphor-icons/react";
-import * as PhosphorIcons from "@phosphor-icons/react";
+import { taxonomyIcon } from "@/lib/icons/taxonomyIcons";
 import { LEGAL_TAXONOMY } from "@/constants/taxonomies";
 import { buildConsultationDays } from "./consultationCalendar";
 import { CLIENT_SERVICE_CATALOG } from "@/constants/clientServiceCatalog";
@@ -37,7 +37,7 @@ export const specialties: Record<"ar" | "en", SpecialtyDef[]> = {
   ar: [
     ...LEGAL_TAXONOMY.map(t => ({
       id: t.id,
-      icon: (PhosphorIcons as any)[t.iconName || "BookOpen"] || PhosphorIcons.BookOpen,
+      icon: taxonomyIcon(t.iconName),
       label: t.label,
     })),
     { id: "ai-general", icon: Brain, label: "استشارة AI عامة" },
@@ -45,7 +45,7 @@ export const specialties: Record<"ar" | "en", SpecialtyDef[]> = {
   en: [
     ...LEGAL_TAXONOMY.map(t => ({
       id: t.id,
-      icon: (PhosphorIcons as any)[t.iconName || "BookOpen"] || PhosphorIcons.BookOpen,
+      icon: taxonomyIcon(t.iconName),
       label: t.labelEn,
     })),
     { id: "ai-general", icon: Brain, label: "General AI Consultation" },

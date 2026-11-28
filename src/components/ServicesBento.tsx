@@ -206,10 +206,13 @@ export default function ServicesBento() {
             role="tablist"
             aria-label={isAr ? "اختر نوع المستخدم" : "Select user type"}
           >
+            {/* Only the selected tab names the panel: the grid below is the
+                one panel, showing the selected tab's services. */}
             <button
               role="tab"
+              id="services-individual-tab"
               aria-selected={activeTab === "individual"}
-              aria-controls="services-individual-panel"
+              aria-controls={activeTab === "individual" ? "services-individual-panel" : undefined}
               onClick={() => setActiveTab("individual")}
               className={`flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] sm:px-5 text-sm font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal dark:focus-visible:ring-gold ${
                 activeTab === "individual"
@@ -222,8 +225,9 @@ export default function ServicesBento() {
             </button>
             <button
               role="tab"
+              id="services-business-tab"
               aria-selected={activeTab === "business"}
-              aria-controls="services-business-panel"
+              aria-controls={activeTab === "business" ? "services-business-panel" : undefined}
               onClick={() => setActiveTab("business")}
               className={`flex items-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] sm:px-5 text-sm font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal dark:focus-visible:ring-gold ${
                 activeTab === "business"
@@ -238,7 +242,12 @@ export default function ServicesBento() {
         </div>
 
         {/* Bento Grid: Row 1 = 3 cols, Row 2 = 2 cols (70/30) per taste-skill */}
-        <div className="grid gap-4 md:grid-cols-3 lg:gap-6">
+        <div
+          role="tabpanel"
+          id={`services-${activeTab}-panel`}
+          aria-labelledby={`services-${activeTab}-tab`}
+          className="grid gap-4 md:grid-cols-3 lg:gap-6"
+        >
           {/* Large card: AI Showcase — clickable → /ai */}
           <motion.div
             initial={{ opacity: 0, y: 30 }}

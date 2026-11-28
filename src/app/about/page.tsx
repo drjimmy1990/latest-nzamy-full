@@ -137,9 +137,12 @@ export default function AboutPage() {
         </div>
 
         <div className="relative mx-auto max-w-[1200px] px-4">
+          {/* initial={false} on the hero (badge, heading, text, figures): the
+              server HTML draws them as they finally look, so the first paint
+              shows them; the sections below still enter on scroll. */}
           <div className="mb-16 text-center">
             <motion.span
-              initial={{ opacity: 0, y: 12 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#C8A762]/30 bg-[#C8A762]/10 px-4 py-1.5 text-xs font-semibold text-[#C8A762]"
             >
@@ -148,7 +151,7 @@ export default function AboutPage() {
             </motion.span>
 
             <motion.h1
-              initial={{ opacity: 0, y: 24 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
               className={`font-brand mb-4 text-4xl font-bold leading-tight md:text-6xl ${isDark ? "text-white" : "text-[#0B3D2E]"}`}
@@ -157,7 +160,7 @@ export default function AboutPage() {
             </motion.h1>
 
             <motion.p
-              initial={{ opacity: 0, y: 16 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
               className={`mx-auto max-w-[50ch] text-lg ${isDark ? "text-gray-400" : "text-slate-500"}`}
@@ -173,7 +176,7 @@ export default function AboutPage() {
             {counterStats.map((stat, i) => (
               <motion.div
                 key={i}
-                initial={{ opacity: 0, y: 24 }}
+                initial={false}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.3 + i * 0.1 }}
                 className={`rounded-2xl border p-6 text-center ${

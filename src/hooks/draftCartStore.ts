@@ -51,6 +51,12 @@ export interface DraftCartDeps {
   readLocal: () => CartEntry[];
   writeLocal: (items: CartEntry[]) => void;
   removeLocal: () => void;
+  /**
+   * Batch seo1: false when this browser holds no session cookie at all, so
+   * the GET could only answer "no user" — it is then not sent, and the cart
+   * is the localStorage one, exactly as after that answer. Omitted: always ask.
+   */
+  mayHaveSession?: () => boolean;
 }
 
 /** Reconstruct a CartEntry from a law_draft_carts row (prefer the jsonb payload). */
@@ -111,10 +117,14 @@ export function createDraftCartStore(deps: DraftCartDeps) {
     if (savesInFlight > 0) return; // what we hold is newer than the server's copy
     if (deps.supabaseMode) {
       let res: { ok: boolean; json: unknown } | null = null;
-      try {
-        res = await deps.fetchCart();
-      } catch {
-        res = null; // offline / network failure
+      if (deps.mayHaveSession && !deps.mayHaveSession()) {
+        res = { ok: true, json: null }; // no session cookie: the anonymous answer, unasked
+      } else {
+        try {
+          res = await deps.fetchCart();
+        } catch {
+          res = null; // offline / network failure
+        }
       }
       const userId = res?.ok ? extractCartUserId(res.json) : null;
       if (res?.ok && userId) {

@@ -223,6 +223,15 @@ const nextConfig: NextConfig = {
   // the same <head>. The cost is the metadata read before the first byte; the
   // library readers' layouts await the same cached read anyway.
   htmlLimitedBots: /.*/,
+  // ── Icon imports (batch seo1) ───────────────────────────────────────────────
+  // `import { Gavel } from "@phosphor-icons/react"` is rewritten to that one
+  // icon's module, so a page bundles the icons it names and not the package's
+  // whole barrel. The package is not on Next's built-in list. A namespace
+  // import (`import * as`) defeats this; src/lib/icons/iconMaps.test.ts keeps
+  // them out of src/.
+  experimental: {
+    optimizePackageImports: ["@phosphor-icons/react"],
+  },
   // ── Build folder ────────────────────────────────────────────────────────────
   // deploy.sh alternates two build folders, `.next-a` and `.next-b`: it builds
   // into the one that is not live, then points the server at it through

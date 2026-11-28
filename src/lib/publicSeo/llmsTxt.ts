@@ -8,6 +8,11 @@
  * the sign-in /ai tools), checked by llmsTxt.test.ts. The service lines come
  * from servicePages.ts, so a new service page joins by itself.
  *
+ * seo1: «أهم المقالات» lists up to LLMS_TOP_POSTS published blog posts — the
+ * route reads them (featured first, then the latest revised) and passes the
+ * slug and title only; no article text. Each URL is built from the post's
+ * own slug, the address it is served at.
+ *
  * Pure: relative imports only, so `node --test` loads it.
  */
 
@@ -17,6 +22,20 @@ import { EMPTY_REGISTRY, licenceLineAr, type PlatformRegistry } from "./platform
 
 const SITE = "https://nezamy.sa";
 
+/** How many blog posts «أهم المقالات» names (audit geo: 15–25). */
+export const LLMS_TOP_POSTS = 20;
+
+export interface LlmsPost {
+  slug: string;
+  title: string;
+}
+
+/** A markdown link text: one line, no bracket that would end the link early. */
+const linkText = (s: string) => s.replace(/\s+/g, " ").replace(/[[\]]/g, "").trim();
+
+/** A slug as the blog serves it: Latin letters, digits, Arabic letters and hyphens. */
+const SLUG_RE = /^[A-Za-z0-9ء-ي][A-Za-z0-9ء-ي-]*$/u;
+
 const line = (path: string, name: string, note?: string) => `- [${name}](${SITE}${path})${note ? `: ${note}` : ""}`;
 
 /**
@@ -24,12 +43,17 @@ const line = (path: string, name: string, note?: string) => `- [${name}](${SITE}
  * 45). The «بيانات المنشأة» section is printed only with what is filled; the
  * licence line only once the number is set. Empty → no section at all.
  */
-export function buildLlmsTxt(registry: PlatformRegistry = EMPTY_REGISTRY): string {
+export function buildLlmsTxt(registry: PlatformRegistry = EMPTY_REGISTRY, posts: readonly LlmsPost[] = []): string {
   const identity = [
     registry.legalName ? `- الاسم النظامي: ${registry.legalName}` : null,
     registry.commercialRegistration ? `- السجل التجاري: ${registry.commercialRegistration}` : null,
     licenceLineAr(registry) ? `- ${licenceLineAr(registry)}` : null,
   ].filter((l): l is string => l !== null);
+
+  const topPosts = posts
+    .filter((p) => SLUG_RE.test(p.slug ?? "") && linkText(p.title ?? ""))
+    .slice(0, LLMS_TOP_POSTS)
+    .map((p) => line(`/blog/${encodeURIComponent(p.slug)}`, linkText(p.title)));
 
   const services = Object.entries(SERVICE_PAGES)
     .filter(([, s]) => !s.noIndex)
@@ -58,6 +82,7 @@ export function buildLlmsTxt(registry: PlatformRegistry = EMPTY_REGISTRY): strin
     line("/precedents", "السوابق القضائية", "عناوين المجموعات القضائية وأوصافها"),
     line("/blog", "المدونة القانونية", "مقالات قانونية كاملة في الأنظمة السعودية"),
     "",
+    ...(topPosts.length ? ["## أهم المقالات", ...topPosts, ""] : []),
     "## المحتوى المدفوع",
     "النص الكامل للأنظمة بعد المواد المجانية، ونصوص الأحكام والمبادئ القضائية، والآراء الفقهية، وأدوات الذكاء الاصطناعي، كلها للمشتركين بعد تسجيل الدخول، ولا تظهر في صفحات الزائر. لا تنسب إلى نظامي نصاً لم يظهر في صفحاته العامة.",
     "",

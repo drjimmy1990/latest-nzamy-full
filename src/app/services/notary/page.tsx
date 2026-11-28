@@ -491,7 +491,7 @@ export default function NotaryPage() {
                 className="border border-gray-200 dark:border-white/10 rounded-2xl overflow-hidden"
               >
                 <button
-                  onClick={() => setOpenFaq(openFaq === i ? null : i)}
+                  onClick={() => setOpenFaq(openFaq === i ? null : i)} aria-expanded={openFaq === i}
                   className="w-full flex items-center justify-between p-5 bg-white dark:bg-dark-card hover:bg-gray-50 dark:hover:bg-[#1c2330] transition-colors text-left"
                 >
                   <span className="font-semibold text-gray-900 dark:text-white text-sm md:text-base">
@@ -506,9 +506,10 @@ export default function NotaryPage() {
                   </span>
                 </button>
                 <AnimatePresence initial={false}>
-                  {openFaq === i && (
+                  {/* seo1: the answer is always in the HTML (hidden while closed), not added on click. */}
+                  <div hidden={openFaq !== i}>
                     <motion.div
-                      initial={{ height: 0, opacity: 0 }}
+                      initial={false}
                       animate={{ height: "auto", opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       transition={{ duration: 0.3, ease: "easeInOut" }}
@@ -517,7 +518,7 @@ export default function NotaryPage() {
                         {isRTL ? faq.a_ar : faq.a_en}
                       </div>
                     </motion.div>
-                  )}
+                  </div>
                 </AnimatePresence>
               </motion.div>
             ))}

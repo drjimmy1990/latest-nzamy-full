@@ -839,7 +839,8 @@ function LawSystemPageContent() {
   const border = isDark ? "border-white/[0.07]" : "border-slate-200";
   const card   = `rounded-2xl border ${isDark ? "bg-zinc-900" : "bg-white shadow-sm"}`;
   const lawTitle = (isRTL ? law?.title : law?.titleEn) ?? "";
-  const fontClass = { normal: "text-[13px]", large: "text-[15px]", xlarge: "text-[17px]" }[fontSize];
+  // Batch seo1: Arabic legal text reads at 16 px by default (was 13 px).
+  const fontClass = { normal: "text-[16px]", large: "text-[18px]", xlarge: "text-[20px]" }[fontSize];
 
   // Batch l6-reader (N02-14/15): citation chips resolve against this law's own
   // articles, in the page — no request. Off for a page-numbered document (its
@@ -950,7 +951,7 @@ function LawSystemPageContent() {
             </p>
           </div>
         </div>
-        <Footer />
+        {/* Batch seo1: no footer while loading — it would sit in the first screen and jump down when the law arrives. */}
       </div>
     );
   }
@@ -1057,8 +1058,8 @@ function LawSystemPageContent() {
           </div>
           <div className="flex flex-wrap items-start gap-3 justify-between">
             <div>
-              {/* An <h2>: the page's H1 is the server-rendered «عن هذا النظام» block (owner 18 Nov, item 4.1). */}
-              <h2 className={`text-xl font-black mb-0.5 ${isDark ? "text-white" : "text-zinc-900"}`}>{lawTitle}</h2>
+              {/* Batch seo1: the page's one <h1>, at the top (the layout's server heading stands in for it until the reader mounts). */}
+              <h1 className={`text-xl font-black mb-0.5 ${isDark ? "text-white" : "text-zinc-900"}`}>{lawTitle}</h1>
               {/* T28-22: withheld for a non-subscriber → one locked row; simply
                   empty → nothing (this used to render an empty line). */}
               {officialMeta.locked ? (

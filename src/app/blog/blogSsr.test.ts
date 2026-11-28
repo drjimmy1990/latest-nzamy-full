@@ -26,18 +26,22 @@ test("BlogList renders on the server: no mounted gate, no useSearchParams of its
 
 test("/blog: the Suspense fallback is the list itself, and the JSON-LD is printed outside it", () => {
   const page = strip(read("./(list)/page.tsx"));
-  assert.match(page, /<Suspense fallback=\{<BlogList \/>\}>/);
-  assert.match(page, /<BlogListFromUrl \/>/);
+  // Batch seo1: the fallback (the first HTML) carries the server's first page.
+  assert.match(page, /<Suspense fallback=\{<BlogList seed=\{seed\} pageBase="\/blog" \/>\}>/);
+  assert.match(page, /<BlogListFromUrl seed=\{seed\} pageBase="\/blog" \/>/);
   assert.match(page, /type="application\/ld\+json" dangerouslySetInnerHTML=\{\{ __html: serializeJsonLd\(jsonLd\) \}\}/);
   const wrapper = strip(read("./BlogListFromUrl.tsx"));
   assert.match(wrapper, /useSearchParams\(\)/);
-  assert.match(wrapper, /<BlogList urlCategory=\{searchParams\.get\("category"\)\} \/>/);
+  assert.match(wrapper, /const urlCategory = searchParams\.get\("category"\);/);
+  // Under a ?category= filter the server's (unfiltered) page is not used.
+  assert.match(wrapper, /\? <BlogList urlCategory=\{urlCategory\} \/>/);
+  assert.match(wrapper, /: <BlogList seed=\{seed\} pageBase=\{pageBase\} \/>/);
 });
 
 test("a category page needs no Suspense: the list reads no search params", () => {
   const page = strip(read("./category/[slug]/page.tsx"));
   assert.doesNotMatch(page, /Suspense/);
-  assert.match(page, /<BlogList key=\{category\.slug\} categorySlug=\{category\.slug\} \/>/);
+  assert.match(page, /<BlogList key=\{category\.slug\} categorySlug=\{category\.slug\} seed=\{seed\} pageBase=\{`\/blog\/category\/\$\{category\.slug\}`\} \/>/);
   assert.match(page, /serializeJsonLd\(jsonLd\)/);
 });
 

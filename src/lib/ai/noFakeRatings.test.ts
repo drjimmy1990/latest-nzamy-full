@@ -71,7 +71,7 @@ test("GatedToolScreen: the canned page renders in a demo build only; elsewhere �
 });
 
 test("the /ai hub's guest example no longer claims to be a real conversation", () => {
-  const hub = code("app/ai/page.tsx");
+  const hub = code("app/ai/_hub/AiHub.tsx");
   assert.ok(!hub.includes("محادثة حقيقية"));
   assert.match(hub, /مثال توضيحي/);
 });
