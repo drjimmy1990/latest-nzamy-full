@@ -1,11 +1,25 @@
 -- l15_phone_otp.test.sql — proves 20261205_10 (batch l15, WhatsApp sign-up code).
 --
 -- CHAIN (run.sh, postgres:16; stubs.sql loads first by itself). 20261205_10
--- runs TWICE. From the repo root, in Git Bash:
+-- runs TWICE, then the l17 reset tables and 20261215_40 (l20: a fully
+-- migrated database — see the l20 fixer note below). From the repo root, in Git Bash:
 --   R=supabase/tests/rls; M=supabase/migrations; bash $R/run.sh \
 --     $R/prelude_l15_phone_otp.sql \
 --     $M/20261205_10_phone_otp.sql $M/20261205_10_phone_otp.sql \
+--     $R/prelude_l17_pwreset.sql $M/20261207_10_password_reset_whatsapp.sql \
+--     $M/20261215_40_l20_whatsapp_otp_limits.sql \
 --     $R/l15_phone_otp.test.sql
+--
+-- l20 fixer (review F11): 20261215_40 (batch l20, L20-01 §3) deliberately
+-- made failed deliveries count toward the per-number DAILY ATTEMPTS cap (10
+-- a day), while they still skip the cooldown and the 5-sent cap. P4's
+-- «failed deliveries do not count toward the per-number cap» (10 failed →
+-- ok) was the l15 rule; it now reads: 9 failed → still ok (the 5-sent cap
+-- ignores them), and 10 failed → target_limit (the attempts cap counts them).
+-- The same file moved the per-number lock into the 5-argument issue under the
+-- key the reset codes share ('whatsapp_otp_target:'); the lock check reads
+-- that body (and that the 4-argument form delegates to it).
+-- Every other assertion is unchanged.
 --   Expect from each migration run: «20261205_10 phone_otp verify: OK …».
 -- NEGATIVE CONTROL (must FAIL): add $R/sabotage_l15_phone_otp_no_guard.sql
 --   after the two migration lines → «P7 … and the trigger refuses it even after an
@@ -116,20 +130,34 @@ reset role;
 insert into public.phone_otp_challenges (user_id, target_hash, code_hash, delivery, created_at)
 select '00000000-0000-0000-0000-0000000015a1', pg_temp.h('+966500000999'), pg_temp.h('x' || g), 'sent', now() - interval '2 hours'
   from generate_series(1, 10) g;
+-- l20 (20261215_40): 9 failed attempts — over the 5-sent cap, under the 10-attempts cap
 insert into public.phone_otp_challenges (user_id, target_hash, code_hash, delivery, consumed_at, created_at)
 select '00000000-0000-0000-0000-0000000015a1', pg_temp.h('+966500000888'), pg_temp.h('y' || g), 'failed', now(), now() - interval '2 hours'
+  from generate_series(1, 9) g;
+-- l20 (20261215_40): 10 failed attempts — the attempts cap counts failed deliveries
+insert into public.phone_otp_challenges (user_id, target_hash, code_hash, delivery, consumed_at, created_at)
+select '00000000-0000-0000-0000-0000000015a1', pg_temp.h('+966500000777'), pg_temp.h('w' || g), 'failed', now(), now() - interval '2 hours'
   from generate_series(1, 10) g;
 set role service_role;
 select pg_temp.expect('P4 per-number cap across accounts',
   (select public.phone_otp_issue('00000000-0000-0000-0000-0000000015b2',
      pg_temp.h('+966500000999'), '…99', pg_temp.h('code-444444')) ->> 'reason'), 'target_limit');
-select pg_temp.expect('P4 failed deliveries do not count toward the per-number cap',
+-- (the refusal first: a refused issue writes no row, so it starts no account cooldown)
+select pg_temp.expect('P4 failed deliveries count toward the per-number 10-attempts cap (l20, 20261215_40)',
+  (select public.phone_otp_issue('00000000-0000-0000-0000-0000000015b2',
+     pg_temp.h('+966500000777'), '…77', pg_temp.h('code-666666')) ->> 'reason'), 'target_limit');
+select pg_temp.expect('P4 failed deliveries do not count toward the per-number 5-sent cap (l20)',
   (select public.phone_otp_issue('00000000-0000-0000-0000-0000000015b2',
      pg_temp.h('+966500000888'), '…88', pg_temp.h('code-555555')) ->> 'ok'), 'true');
 reset role;
-select pg_temp.expect('P4 the per-number cap is taken under the number''s own lock',
+-- l20 (20261215_40): the number's lock moved into the 5-argument issue, under the key the
+-- reset codes share ('whatsapp_otp_target:'); the 4-argument form only delegates to it
+select pg_temp.expect('P4 the per-number cap is taken under the number''s own lock (shared with the reset codes, l20)',
+  (pg_catalog.strpos(pg_catalog.pg_get_functiondef('public.phone_otp_issue(uuid,text,text,text,text)'::regprocedure),
+                     'whatsapp_otp_target:'' || p_target_hash') > 0)::text, 'true');
+select pg_temp.expect('P4 the 4-argument issue delegates to the locked 5-argument one (l20)',
   (pg_catalog.strpos(pg_catalog.pg_get_functiondef('public.phone_otp_issue(uuid,text,text,text)'::regprocedure),
-                     'phone_otp_target:') > 0)::text, 'true');
+                     'public.phone_otp_issue(p_user, p_target_hash, p_target_hint, p_code_hash, null::text)') > 0)::text, 'true');
 
 -- P5 verifying
 set role service_role;
