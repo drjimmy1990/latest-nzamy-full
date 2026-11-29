@@ -6,6 +6,7 @@ import { readGiftValidDays } from "@/lib/points/pointsSettings";
 import { REDEEM_UNAVAILABLE_AR, redeemCouponWith } from "@/lib/payments/couponRedeemCore";
 import { readLicenceFacts } from "@/lib/payments/licenceGate";
 import { readLibraryAccountAccess } from "@/lib/library/accountAccessServer";
+import { recordNotification } from "@/lib/notify";
 
 /**
  * POST /api/v1/coupons/redeem — «تفعيل كود» (batch l16, A-08 / A-59 / E-12;
@@ -68,6 +69,8 @@ export async function POST(request: NextRequest) {
         libraryAccountAllowed: async (userId) => (await readLibraryAccountAccess(userId)).allowed,
         licenceFacts: (userId, userType) => readLicenceFacts(admin, userId, userType),
         gatewayMode,
+        // l20 (L20-09): «إشعار فوري» when a code grants points, library days or a plan
+        notify: (n) => recordNotification(n),
       },
       { userId: user.id, code },
     );

@@ -600,7 +600,9 @@ test("nothing outside adminAudit.ts inserts into admin_audit_events (one row per
   // shared by the code box and the 0 SAR checkout activation (ق٢٦-١١).
   // passwordReset/whatsappResetServer.ts (batch l17) records a USER's own
   // password reset by a WhatsApp code (actor_type "user", password_reset_whatsapp).
-  const ALLOWED = new Set(["lib/auth/adminAudit.ts", "app/api/v1/onboarding/account-type/route.ts", "lib/payments/refundCore.ts", "lib/payments/minTopup.ts", "lib/payments/freeActivationCore.ts", "lib/passwordReset/whatsappResetServer.ts"]);
+  // l20 (L20-09): payments/couponRedeemCore.ts again records a USER's own library-days /
+  // bundle code redemption (actor_type "user", coupon_redeemed — auditAccountRedemption).
+  const ALLOWED = new Set(["lib/auth/adminAudit.ts", "app/api/v1/onboarding/account-type/route.ts", "lib/payments/refundCore.ts", "lib/payments/minTopup.ts", "lib/payments/freeActivationCore.ts", "lib/passwordReset/whatsappResetServer.ts", "lib/payments/couponRedeemCore.ts"]);
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {

@@ -9,6 +9,7 @@
  */
 import { formatHalalas, orderLabelAr } from "./catalog.ts";
 import { BILLING_LABEL_AR, type Billing } from "../pricing/priceBook.ts";
+import { accountRedemptionItemAr } from "./accountCouponView.ts";
 
 export interface FreeActivationRow {
   id: string;
@@ -17,6 +18,8 @@ export interface FreeActivationRow {
   item_id: string | null;
   billing: string | null;
   points: number | null;
+  /** l20 (20261215_30): the days a library-days / bundle redemption added. */
+  library_days?: number | null;
   list_net_halalas: number;
   discount_halalas: number;
   net_halalas: number;
@@ -34,8 +37,11 @@ const ARABIC = "٠١٢٣٤٥٦٧٨٩";
 const digits = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "٬").replace(/[0-9]/g, (d) => ARABIC[Number(d)]);
 
 /** «إدارة المكتب — سنوي» / «٥٠٠ نقطة». */
-export function freeActivationItemAr(row: Pick<FreeActivationRow, "kind" | "item_id" | "billing" | "points">): string {
+export function freeActivationItemAr(row: Pick<FreeActivationRow, "kind" | "item_id" | "billing" | "points" | "library_days">): string {
   if (row.kind === "points") return `${digits(row.points ?? 0)} نقطة`;
+  // l20 (L20-09): library days, or days + points
+  const account = accountRedemptionItemAr(row);
+  if (account) return account;
   const label = (row.item_id && orderLabelAr(row.item_id)) || "باقة";
   const billing = row.billing && Object.hasOwn(BILLING_LABEL_AR, row.billing) ? BILLING_LABEL_AR[row.billing as Billing] : null;
   return billing ? `${label} — ${billing}` : label;
@@ -72,4 +78,4 @@ export function redeemDoneAr(body: { kind: string; points?: number; labelAr?: st
 
 /** The coupon_redemptions columns a user may read (20261206_30's column grants). */
 export const FREE_ACTIVATION_COLUMNS =
-  "id, coupon_code, kind, item_id, billing, points, list_net_halalas, discount_halalas, net_halalas, vat_halalas, status, receipt_number, created_at, granted_at";
+  "id, coupon_code, kind, item_id, billing, points, library_days, list_net_halalas, discount_halalas, net_halalas, vat_halalas, status, receipt_number, created_at, granted_at";

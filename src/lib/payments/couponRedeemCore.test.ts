@@ -69,6 +69,8 @@ const deps = (client: ReturnType<typeof db>["client"], extra: object = {}) => ({
   ranks: RANKS,
   giftValidDays: async () => 90,
   attempts: createCouponAttemptBudget(),
+  // l20: the box's failure budget (5 / 15 min) has its own tests (accountCoupons.test.ts); a wide one here
+  failures: createCouponAttemptBudget({ max: 1_000 }),
   now: () => NOW,
   ...extra,
 });
@@ -115,7 +117,8 @@ test("a discount code is recognised only when this buyer could use it, never red
   const budget = createCouponAttemptBudget({ max: 3 });
   const { client, log } = db({ coupon: DISCOUNT_COUPON });
   const r = await redeemCouponWith(deps(client, { attempts: budget }), { userId: USER, code: "nzamy50" });
-  assert.deepEqual(r, { status: 200, body: { kind: "discount", code: "NZAMY50", note: DISCOUNT_CODE_NOTE_AR } });
+  // l20 (L20-09 ج): the owner's sentence and a link to /pricing — never consumed
+  assert.deepEqual(r, { status: 200, body: { kind: "discount", code: "NZAMY50", note: DISCOUNT_CODE_NOTE_AR, href: "/pricing", hrefLabel: "اذهب إلى الباقات" } });
   assert.equal(log.filter((q) => q.op === "rpc").length, 0);
   await redeemCouponWith(deps(client, { attempts: budget }), { userId: USER, code: "nzamy50" });
   await redeemCouponWith(deps(client, { attempts: budget }), { userId: USER, code: "nzamy50" });

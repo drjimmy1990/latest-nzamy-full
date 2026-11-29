@@ -26,17 +26,73 @@
 import { PAYABLE_ITEMS, type Billing, type PayableItem } from "./catalog.ts";
 import { OWNER_MAX_DISCOUNT_PCT, COUPON_HARD_MAX_PCT, couponPurpose } from "./couponAdminRules.ts";
 
-/** The database discount types that grant instead of discounting. */
-export const GRANT_COUPON_TYPES: readonly string[] = Object.freeze(["plan_upgrade", "points_grant"]);
+/**
+ * The database discount types that grant instead of discounting. Batch l20
+ * (L20-09, 20261215_30): extra library days ('library_days') and days +
+ * points ('bundle_grant') too — redeemed in the account box by
+ * redeem_account_coupon, and management codes like the other grants.
+ */
+export const GRANT_COUPON_TYPES: readonly string[] = Object.freeze(["plan_upgrade", "points_grant", "library_days", "bundle_grant"]);
 export const isGrantCouponType = (dbType: unknown): boolean => typeof dbType === "string" && GRANT_COUPON_TYPES.includes(dbType);
+
+/** l20 (L20-09): the kinds that add library days (redeem_account_coupon, 20261215_30). */
+export const LIBRARY_DAYS_COUPON_TYPES: readonly string[] = Object.freeze(["library_days", "bundle_grant"]);
+export const isLibraryDaysCouponType = (dbType: unknown): boolean =>
+  typeof dbType === "string" && LIBRARY_DAYS_COUPON_TYPES.includes(dbType);
 
 /** The most points one code may grant (1 point = 1 SAR). */
 export const MAX_COUPON_POINTS = 100_000;
 
-export const HIGH_NEEDS_SUPER_ADMIN_AR = "أكواد الخصم فوق ٢٥٪ وأكواد الباقة المجانية والنقاط للمشرف الأعلى وحده.";
-export const HIGH_NEEDS_PURPOSE_AR = "كود الإدارة (فوق ٢٥٪ أو باقة مجانية أو نقاط) يحتاج الغرض منه.";
-export const HIGH_NEEDS_EXPIRY_AR = "كود الإدارة (فوق ٢٥٪ أو باقة مجانية أو نقاط) يحتاج تاريخ انتهاء.";
-export const HIGH_NEEDS_LIMIT_AR = "كود الإدارة (فوق ٢٥٪ أو باقة مجانية أو نقاط) يحتاج حدّاً لعدد مرات الاستخدام.";
+/** l20: the bounds of a library-days code (library_grant_access takes 1..3660 days). */
+export const MAX_COUPON_LIBRARY_DAYS = 3660;
+/** l20: the days the admin page offers in one click (owner: «مثل 7 / 15 / 30 / 60 يوماً»); any 1..3660 may be typed. */
+export const LIBRARY_DAYS_PRESETS: readonly number[] = Object.freeze([7, 15, 30, 60]);
+/** l20: the bounds of a code's own points validity (coupons_gift_points_valid_days_check). */
+export const MAX_GIFT_POINTS_VALID_DAYS = 3650;
+
+export const LIBRARY_DAYS_INVALID_AR = `أيام المكتبة الممنوحة عدد صحيح من ١ إلى ${MAX_COUPON_LIBRARY_DAYS.toLocaleString("ar-SA")}.`;
+export const GIFT_DAYS_INVALID_AR = `مدة صلاحية النقاط عدد صحيح من ١ إلى ${MAX_GIFT_POINTS_VALID_DAYS.toLocaleString("ar-SA")} يوماً، أو اتركها فارغة لتأخذ المدة العامة.`;
+
+/** A library-days code's days: an integer 1..3660, else null. */
+export function couponLibraryDays(raw: unknown): number | null {
+  const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : Number.NaN;
+  return Number.isSafeInteger(n) && n >= 1 && n <= MAX_COUPON_LIBRARY_DAYS ? n : null;
+}
+
+/**
+ * A code's own points validity: absent / null / "" / 0 → null (the platform's
+ * gift_valid_days); an integer 1..3650 → it; anything else → undefined (refused).
+ */
+export function couponGiftValidDays(raw: unknown): number | null | undefined {
+  if (raw === undefined || raw === null || raw === "" || raw === 0) return null;
+  const n = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
+  return Number.isSafeInteger(n) && n >= 1 && n <= MAX_GIFT_POINTS_VALID_DAYS ? n : undefined;
+}
+
+/**
+ * l20 (L20-09): the listed value of `days` library days, in halalas — what
+ * the free-activation receipt shows as «السعر الكامل». Never invented: the
+ * shortest library pass on sale in the price book, pro rata by day (once
+ * the campaign's 30-day pass is on sale, 30 days are its exact price), at
+ * least 1 halala. Null when no library pass is on sale.
+ */
+export function libraryDaysListNet(days: number, catalog: Readonly<Record<string, PayableItem>> = PAYABLE_ITEMS): number | null {
+  if (!Number.isSafeInteger(days) || days < 1) return null;
+  let best: { net: number; days: number } | null = null;
+  for (const it of Object.values(catalog)) {
+    if (!it.onSale || it.kind !== "library" || !it.libraryDays || it.libraryDays < 1) continue;
+    const net = Object.hasOwn(it.prices, "once") ? it.prices.once : undefined;
+    if (typeof net !== "number" || net <= 0) continue;
+    if (!best || it.libraryDays < best.days) best = { net, days: it.libraryDays };
+  }
+  if (!best) return null;
+  return Math.max(1, Math.round((best.net * days) / best.days));
+}
+
+export const HIGH_NEEDS_SUPER_ADMIN_AR = "أكواد الخصم فوق ٢٥٪ وأكواد الباقة المجانية والنقاط وأيام المكتبة للمشرف الأعلى وحده.";
+export const HIGH_NEEDS_PURPOSE_AR = "كود الإدارة (فوق ٢٥٪ أو باقة مجانية أو نقاط أو أيام مكتبة) يحتاج الغرض منه.";
+export const HIGH_NEEDS_EXPIRY_AR = "كود الإدارة (فوق ٢٥٪ أو باقة مجانية أو نقاط أو أيام مكتبة) يحتاج تاريخ انتهاء.";
+export const HIGH_NEEDS_LIMIT_AR = "كود الإدارة (فوق ٢٥٪ أو باقة مجانية أو نقاط أو أيام مكتبة) يحتاج حدّاً لعدد مرات الاستخدام.";
 export const PLAN_GRANT_INVALID_AR = "اختر الباقة الممنوحة ومدتها من الباقات المعروضة للبيع.";
 export const POINTS_GRANT_INVALID_AR = `النقاط الممنوحة عدد صحيح من ١ إلى ${MAX_COUPON_POINTS.toLocaleString("ar-SA")}.`;
 

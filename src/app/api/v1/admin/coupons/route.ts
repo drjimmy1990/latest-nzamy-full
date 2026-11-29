@@ -23,6 +23,14 @@ import {
   highCouponIssue,
   withPlatformOnlyKinds,
 } from "@/lib/payments/couponGrantRules";
+import {
+  NEW_KINDS_MIGRATION_AR,
+  accountAudienceRules,
+  accountCouponDbType,
+  accountGrantCreateFields,
+  isPreMigrationKindError,
+  withCreateScope,
+} from "@/lib/payments/accountCouponAdmin";
 
 /**
  * Coupons admin API — backs src/app/dashboard/admin/subscriptions/coupons/page.tsx
@@ -116,6 +124,16 @@ export async function GET() {
  * Review M6/M7: a body that is not a JSON object, or a startsAt / expiresAt
  * that is not a date, is a 400 (it was a 500). A date-only value is that day in
  * Riyadh: startsAt from 00:00, expiresAt until 23:59:59 (couponDateIso).
+ *
+ * Batch l20 (L20-09, 20261215_30; accountCouponAdmin.ts): couponType
+ * "library_days" (libraryDays 1–3660) and "bundle" (libraryDays + pointsGranted)
+ * — management codes like every grant; giftPointsValidDays (empty = the
+ * platform's gift_valid_days) on a points or bundle code; the roles
+ * "advocate" / "consultant" limit an account-box code to that practice kind
+ * (metadata.lawyer_scope; refused on a discount / free-plan code, which
+ * checkout would not honour); maxUsesPerUser other than 1 is refused (one use
+ * per account is what the database keys allow). Before 20261215_30 a new kind
+ * answers 503 NEW_KINDS_MIGRATION_AR.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -147,7 +165,11 @@ export async function POST(request: NextRequest) {
 
     // Map the page's couponType/discountType onto the DB discount_type enum.
     let dbDiscountType: string;
-    if (couponType === "points") {
+    // l20 (L20-09, 20261215_30): extra library days, or days + points
+    const accountType = accountCouponDbType(couponType);
+    if (accountType) {
+      dbDiscountType = accountType;
+    } else if (couponType === "points") {
       dbDiscountType = "points_grant";
     } else if (couponType === "free_plan") {
       dbDiscountType = "plan_upgrade";
@@ -164,6 +186,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: audience.error }, { status: 400 });
     }
     const eligibleUserTypes = audience.userTypes;
+    // l20: «محامٍ مرخّص» / «مستشار» (metadata.lawyer_scope, account-box kinds only) and once per account
+    const audienceRules = accountAudienceRules(dbDiscountType, { ...body, eligibleRoles: body.eligibleRoles ?? [] });
+    if (!audienceRules.ok) {
+      return NextResponse.json({ error: audienceRules.error }, { status: 400 });
+    }
+    const grantFields = accountGrantCreateFields(dbDiscountType, body);
+    if (!grantFields.ok) {
+      return NextResponse.json({ error: grantFields.error }, { status: 400 });
+    }
 
     const startsAt = couponDateIso(body.startsAt, "start");
     const expiresAt = couponDateIso(body.expiresAt, "end");
@@ -225,8 +256,10 @@ export async function POST(request: NextRequest) {
       active,
       created_by: gate.userId,
       purpose,
-      metadata: { ...(flags.metadata ?? baseMetadata), ...grantMeta },
+      metadata: withCreateScope({ ...(flags.metadata ?? baseMetadata), ...grantMeta }, audienceRules.scope),
       ...discount.fields,
+      // l20: library_days_granted / points_granted (bundle) / gift_points_valid_days
+      ...grantFields.fields,
     };
 
     // l16 (س٢١٣ أ): a management code — super admin, purpose, end date, use limit
@@ -242,6 +275,9 @@ export async function POST(request: NextRequest) {
     if (error) {
       if (isMissingFeatureColumn(error, "purpose")) {
         return NextResponse.json({ error: PURPOSE_MIGRATION_AR }, { status: 503 });
+      }
+      if (isPreMigrationKindError(error, dbDiscountType)) {
+        return NextResponse.json({ error: NEW_KINDS_MIGRATION_AR }, { status: 503 });
       }
       console.error("[admin/coupons POST] Supabase error:", error.message, error.details, error.hint, error.code);
       return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });

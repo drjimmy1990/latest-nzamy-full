@@ -46,6 +46,31 @@
  * pass or the bundle) and the licence (deps.licenceFacts, ٢٣٩ — a free code
  * activates a professional plan only for a verified licence), so a code is
  * never a way around them.
+ * Batch l20 (owner package of 28 Nov, L20-09 — «هل لديك كود هدية أو عرض؟»):
+ *   - a LIBRARY-DAYS code (library_days) and a BUNDLE code (bundle_grant:
+ *     days + points) are redeemed by redeem_account_coupon (20261215_30) in
+ *     one transaction under the coupon's row lock — once per account, uses
+ *     left, the account type and the lawyer's practice kind
+ *     (metadata.lawyer_scope); the days through library_grant_access,
+ *     stacked AFTER the end of what he holds. The same gates as a library
+ *     pass code first: the library lock for the account type and the test
+ *     account rule. The receipt's listed value is the price book's
+ *     (couponGrantRules.libraryDaysListNet + 1 SAR per point);
+ *   - a points code's lot lasts the code's own gift_points_valid_days, else
+ *     the platform's gift_valid_days;
+ *   - a code that is not in public.coupons is offered to the campaign's
+ *     trial function by its name (redeem_verified_lawyer_trial_coupon, spec
+ *     v3.4 §٤ — the free library month): granted → 200 {kind:
+ *     "library_trial"}; not a practising advocate → 403 with the Article 18
+ *     sentence and a link to /pricing; licence not verified → 403; used → 409;
+ *     closed / unknown, or the function not there yet → the one «invalid»
+ *     sentence;
+ *   - a discount code answers the owner's sentence («استخدمه في صفحة الدفع»)
+ *     with a link to /pricing, never consumed;
+ *   - every granted code leaves an in-app notice (deps.notify);
+ *   - besides the shared try budget, at most REDEEM_FAILURE_MAX refused
+ *     answers (400 / 403 / 409) per REDEEM_FAILURE_WINDOW_MS per account
+ *     (owner: «5 محاولات فاشلة / 15 دقيقة»), then 429 before any read.
  * Missing objects (the migration not run) → 503 «تفعيل الأكواد غير متاح
  * حالياً», nothing written. Never a 500.
  *
@@ -56,8 +81,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buyerAllowed, resolveItem, PAYABLE_ITEMS, type Billing, type PayableItem } from "./catalog.ts";
 import { COUPON_INVALID_AR, isFirstOrderCoupon, normalizeCouponCode } from "./couponRules.ts";
 import { alreadyUsed, hasEarlierPaidOrder } from "./couponServer.ts";
-import { COUPON_ATTEMPTS, RATE_LIMITED_AR, type CouponAttemptBudget } from "./couponAttempts.ts";
-import { grantablePlan, isGrantCouponType } from "./couponGrantRules.ts";
+import { COUPON_ATTEMPTS, RATE_LIMITED_AR, createCouponAttemptBudget, type CouponAttemptBudget } from "./couponAttempts.ts";
+import { grantablePlan, isGrantCouponType, isLibraryDaysCouponType, libraryDaysListNet } from "./couponGrantRules.ts";
 import { otherPaidPlanRunning, readHeldPlans } from "./upgradeProration.ts";
 import { readConsultantStanding } from "../auth/consultantScopeServer.ts";
 import { CONSULTANT_REFUSED_PLAN_ID_LIST } from "../pricing/audienceForUserType.ts";
@@ -67,6 +92,19 @@ import { auditRedemption, finishRedemption as finish, grantRedeemedItem, testAcc
 import { licenceFreeCodeDecision, licenceGatedPurchase } from "./licenceGate.ts";
 import type { LicenceFacts } from "./licenceGate.ts";
 import { LIBRARY_ACCOUNT_LOCKED_AR } from "../library/accountAccess.ts";
+import { isMissingColumnError } from "../library/optionalColumn.ts";
+import {
+  ARTICLE_18_AR,
+  ARTICLE_18_LINK_AR,
+  DISCOUNT_CODE_USE_AT_CHECKOUT_AR,
+  PRICING_HREF,
+  PRICING_LINK_AR,
+  TRIAL_ALREADY_AR,
+  TRIAL_LICENCE_PENDING_AR,
+  accountRedeemDoneAr,
+  giftCodeNotice,
+} from "./accountCouponView.ts";
+import { redeemDoneAr } from "./freeActivationView.ts";
 
 export const REDEEM_UNAVAILABLE_AR = "تفعيل الأكواد غير متاح حالياً، حاول مرة أخرى بعد قليل";
 export const REDEEM_AUDIENCE_AR = "هذا الكود لباقة غير متاحة لنوع حسابك";
@@ -75,8 +113,17 @@ export const REDEEM_CHECK_FAILED_AR = "تعذّر التحقق من صلاحية
 export const REDEEM_PAID_PLAN_RUNNING_AR =
   "لديك باقة مدفوعة سارية لم تنتهِ أيامها، وتفعيل الكود الآن يلغي ما تبقى منها. فعّله بعد انتهائها، أو تواصل مع الدعم.";
 export const REDEEM_HIGHER_PLAN_AR = "لديك باقة أعلى سارية، فلا يُضاف إليها هذا الكود.";
-export const DISCOUNT_CODE_NOTE_AR =
-  "هذا كود خصم صالح للشراء: يُطبَّق في صفحة الدفع عند شراء الباقة. وما دام الدفع الإلكتروني متوقفاً يُرفق تلقائياً بطلب التفعيل الذي ترسله من بطاقة الباقة في هذه الصفحة.";
+/** l20 (L20-09 ج): the owner's sentence — a purchase discount is used at checkout, never consumed in the box. */
+export const DISCOUNT_CODE_NOTE_AR = DISCOUNT_CODE_USE_AT_CHECKOUT_AR;
+
+/** l20 (owner: «5 محاولات فاشلة / 15 دقيقة»): refused answers per account before a 429. */
+export const REDEEM_FAILURE_MAX = 5;
+export const REDEEM_FAILURE_WINDOW_MS = 15 * 60 * 1000;
+/** The one failure budget of the box in this process (the shared try budget stays in front of it). */
+export const REDEEM_FAILURES: CouponAttemptBudget = createCouponAttemptBudget({ max: REDEEM_FAILURE_MAX, windowMs: REDEEM_FAILURE_WINDOW_MS });
+
+/** The campaign's trial function (spec v3.4 §٤), called by its name only. */
+export const TRIAL_REDEEM_FN = "redeem_verified_lawyer_trial_coupon";
 
 export interface RedeemDeps {
   admin: SupabaseClient;
@@ -96,16 +143,25 @@ export interface RedeemDeps {
    * mode (testAccountActivationRefusal). Absent (undefined) → not asked.
    */
   gatewayMode?: "test" | "live" | null;
+  /** l20: refused answers per account (REDEEM_FAILURES when absent). */
+  failures?: CouponAttemptBudget;
+  /** l20: the in-app notice of a granted code (recordNotification); best effort, absent → none. */
+  notify?: (n: { userId: string; title: string; body: string; href: string }) => Promise<void>;
 }
+
+export type RedeemFail = { error: string; href?: string; hrefLabel?: string };
 
 export type RedeemReply =
   | { status: 200; body: RedeemOk }
-  | { status: 400 | 403 | 409 | 429 | 503; body: { error: string } };
+  | { status: 400 | 403 | 409 | 429 | 503; body: RedeemFail };
 
 export type RedeemOk =
-  | { kind: "discount"; code: string; note: string }
+  | { kind: "discount"; code: string; note: string; href: string; hrefLabel: string }
   | { kind: "points"; code: string; points: number; receiptNumber: string; redemptionId: string }
-  | { kind: "plan"; code: string; itemId: string; labelAr: string; billing: Billing; receiptNumber: string; redemptionId: string };
+  | { kind: "plan"; code: string; itemId: string; labelAr: string; billing: Billing; receiptNumber: string; redemptionId: string }
+  | { kind: "library_days"; code: string; days: number; startsAt: string; endsAt: string; receiptNumber: string; redemptionId: string }
+  | { kind: "bundle"; code: string; days: number; points: number; startsAt: string; endsAt: string; receiptNumber: string; redemptionId: string }
+  | { kind: "library_trial"; code: string; days: number; endsAt: string };
 
 interface CouponRedeemRow {
   id: string;
@@ -118,9 +174,29 @@ interface CouponRedeemRow {
   valid_until: string | null;
   eligible_user_types: readonly string[] | null;
   metadata: Record<string, unknown> | null;
+  /** l20 (20261215_30): absent before that file ran. */
+  library_days_granted?: number | null;
+  gift_points_valid_days?: number | null;
 }
 
-const fail = (status: 400 | 403 | 409 | 429 | 503, error: string): RedeemReply => ({ status, body: { error } });
+const fail = (status: 400 | 403 | 409 | 429 | 503, error: string, link?: { href: string; hrefLabel: string }): RedeemReply => ({
+  status,
+  body: link ? { error, ...link } : { error },
+});
+
+const COUPON_BASE_COLUMNS = "id, code, discount_type, plan_granted, points_granted, active, valid_from, valid_until, eligible_user_types, metadata";
+/** l20 (20261215_30): read when there; the read runs again without them before that file ran. */
+const COUPON_L20_COLUMNS = ["library_days_granted", "gift_points_valid_days"] as const;
+
+async function readCoupon(admin: SupabaseClient, code: string) {
+  const first = await admin.from("coupons").select(`${COUPON_BASE_COLUMNS}, ${COUPON_L20_COLUMNS.join(", ")}`).eq("code", code).maybeSingle();
+  if (first.error && COUPON_L20_COLUMNS.some((c) => isMissingColumnError(first.error, c))) {
+    return admin.from("coupons").select(COUPON_BASE_COLUMNS).eq("code", code).maybeSingle();
+  }
+  return first;
+}
+
+const MISSING_FUNCTION: ReadonlySet<string> = new Set(["PGRST202", "42883"]);
 
 function insideDates(row: CouponRedeemRow, now: Date): boolean {
   const t = now.getTime();
@@ -130,14 +206,85 @@ function insideDates(row: CouponRedeemRow, now: Date): boolean {
 }
 
 export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string; code: unknown }): Promise<RedeemReply> {
-  const { admin } = deps;
   const attempts = deps.attempts ?? COUPON_ATTEMPTS;
+  const failures = deps.failures ?? REDEEM_FAILURES;
+  // 0. the try budget — every call spends a try, as the preview does (the answer is an oracle);
+  // l20: and the failure budget — 5 refused answers in 15 minutes stop the box before any read
+  if (!attempts.check(input.userId).ok || !failures.check(input.userId).ok) return fail(429, RATE_LIMITED_AR);
+  attempts.spend(input.userId);
+  const reply = await redeemOnce(deps, input);
+  if (reply.status === 400 || reply.status === 403 || reply.status === 409) failures.spend(input.userId);
+  return reply;
+}
+
+async function notifyGranted(deps: RedeemDeps, userId: string, message: string): Promise<void> {
+  if (!deps.notify || !message) return;
+  try {
+    await deps.notify({ userId, ...giftCodeNotice(message) });
+  } catch {
+    console.error("[coupons/redeem] the notice failed (the grant stands)");
+  }
+}
+
+/** One admin audit row for a library-days / bundle redemption (actor_type 'user'); best effort. */
+async function auditAccountRedemption(
+  admin: SupabaseClient,
+  input: { userId: string; couponId: string; code: string; redemptionId: string; receiptNumber: string; kind: string; days: number; points: number | null },
+): Promise<void> {
+  try {
+    const { error } = await admin.from("admin_audit_events").insert({
+      actor_id: input.userId,
+      actor_type: "user",
+      action: "coupon_redeemed",
+      target_type: "coupon",
+      target_id: input.couponId,
+      before_state: null,
+      after_state: null,
+      metadata: {
+        code: input.code,
+        redemption_id: input.redemptionId,
+        receipt_number: input.receiptNumber,
+        kind: input.kind,
+        library_days: input.days,
+        points: input.points,
+        via: "code_box",
+      },
+    });
+    if (error) console.error("[coupons/redeem] the audit row failed:", error.code);
+  } catch {
+    console.error("[coupons/redeem] the audit row threw");
+  }
+}
+
+/** A code that is not in public.coupons: the campaign's free library month, by its function's name (spec v3.4 §٤). */
+async function redeemCampaignTrial(deps: RedeemDeps, userId: string, code: string): Promise<RedeemReply> {
+  const { data, error } = await deps.admin.rpc(TRIAL_REDEEM_FN, { p_user_id: userId, p_coupon: code });
+  if (error) {
+    // the campaign's file not run yet: the code is simply not known here
+    if (MISSING_FUNCTION.has(String(error.code ?? ""))) return fail(400, COUPON_INVALID_AR);
+    console.error("[coupons/redeem] the trial function failed:", error.code);
+    return fail(503, REDEEM_UNAVAILABLE_AR);
+  }
+  const answer = (data ?? {}) as { ok?: unknown; error?: unknown; trial_days?: unknown; ends_at?: unknown };
+  if (answer.ok === true) {
+    const days = Number(answer.trial_days);
+    const endsAt = typeof answer.ends_at === "string" ? answer.ends_at : "";
+    const body = { kind: "library_trial" as const, code, days: Number.isSafeInteger(days) && days > 0 ? days : 0, endsAt };
+    await notifyGranted(deps, userId, accountRedeemDoneAr(body) ?? "");
+    return { status: 200, body };
+  }
+  const reason = typeof answer.error === "string" ? answer.error : "";
+  if (reason === "not_advocate_lawyer") return fail(403, ARTICLE_18_AR, { href: PRICING_HREF, hrefLabel: ARTICLE_18_LINK_AR });
+  if (reason === "license_verification_required") return fail(403, TRIAL_LICENCE_PENDING_AR);
+  if (reason === "already_redeemed") return fail(409, TRIAL_ALREADY_AR);
+  if (reason && reason !== "campaign_closed_or_invalid_coupon") console.error("[coupons/redeem] the trial function answered:", reason.slice(0, 40));
+  return fail(400, COUPON_INVALID_AR);
+}
+
+async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unknown }): Promise<RedeemReply> {
+  const { admin } = deps;
   const catalog = deps.catalog ?? PAYABLE_ITEMS;
   const now = deps.now?.() ?? new Date();
-
-  // 0. the try budget — every call spends a try, as the preview does (the answer is an oracle)
-  if (!attempts.check(input.userId).ok) return fail(429, RATE_LIMITED_AR);
-  attempts.spend(input.userId);
   const code = normalizeCouponCode(input.code);
   if (!code) return fail(400, COUPON_INVALID_AR);
 
@@ -148,17 +295,15 @@ export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string
   const userType = typeof rawType === "string" ? rawType : null;
 
   // 2. the coupon
-  const { data, error } = await admin
-    .from("coupons")
-    .select("id, code, discount_type, plan_granted, points_granted, active, valid_from, valid_until, eligible_user_types, metadata")
-    .eq("code", code)
-    .maybeSingle();
+  const { data, error } = await readCoupon(admin, code);
   if (error) {
     if (!isMissingPaymentsObject(error.code)) console.error("[coupons/redeem] reading the coupon failed:", error.code);
     return fail(503, REDEEM_UNAVAILABLE_AR);
   }
   const row = data as CouponRedeemRow | null;
-  if (!row || row.active !== true || !insideDates(row, now)) return fail(400, COUPON_INVALID_AR);
+  // l20: not a row of public.coupons — the campaign's trial code, or nothing
+  if (!row) return redeemCampaignTrial(deps, input.userId, code);
+  if (row.active !== true || !insideDates(row, now)) return fail(400, COUPON_INVALID_AR);
   const audience = Array.isArray(row.eligible_user_types) ? row.eligible_user_types : [];
   if (audience.length > 0 && !(userType !== null && audience.includes(userType))) return fail(400, COUPON_INVALID_AR);
 
@@ -174,8 +319,11 @@ export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string
       if (earlier === null) return fail(503, REDEEM_UNAVAILABLE_AR);
       if (earlier) return fail(400, COUPON_INVALID_AR);
     }
-    return { status: 200, body: { kind: "discount", code: row.code, note: DISCOUNT_CODE_NOTE_AR } };
+    return { status: 200, body: { kind: "discount", code: row.code, note: DISCOUNT_CODE_NOTE_AR, href: PRICING_HREF, hrefLabel: PRICING_LINK_AR } };
   }
+
+  // l20 (L20-09): extra library days, or days + points — one transaction in the database
+  if (isLibraryDaysCouponType(row.discount_type)) return redeemLibraryDays(deps, input.userId, row, now, catalog);
 
   // 4. a free-plan code: the plan, then checkout's gates for it
   let plan: { item: PayableItem; billing: Billing; listNet: number } | null = null;
@@ -241,7 +389,9 @@ export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string
   // 5. the redemption, under the coupon's row lock
   let pointsExpires: string | null = null;
   if (row.discount_type === "points_grant") {
-    const days = await deps.giftValidDays();
+    // l20: the code's own validity, else the platform's gift_valid_days
+    const own = row.gift_points_valid_days;
+    const days = typeof own === "number" && Number.isSafeInteger(own) && own > 0 ? own : await deps.giftValidDays();
     pointsExpires = new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
   }
   const { data: opened, error: openErr } = await admin.rpc("coupon_redeem_open", {
@@ -265,6 +415,7 @@ export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string
   if (status === "granted" && row.discount_type === "points_grant" && id && receiptNumber) {
     const points = Number(answer.points);
     await auditRedemption(admin, { userId: input.userId, couponId: row.id, code: row.code, redemptionId: id, receiptNumber, kind: "points", itemId: null, points });
+    await notifyGranted(deps, input.userId, redeemDoneAr({ kind: "points", points, receiptNumber }));
     return { status: 200, body: { kind: "points", code: row.code, points, receiptNumber, redemptionId: id } };
   }
   if ((status === "opened" || status === "resume") && plan && id && receiptNumber) {
@@ -282,6 +433,7 @@ export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string
     const closed = await finish(admin, id, true, subscriptionId);
     if (closed !== "granted") console.error("[coupons/redeem] the plan is granted but the redemption did not close:", id, closed);
     await auditRedemption(admin, { userId: input.userId, couponId: row.id, code: row.code, redemptionId: id, receiptNumber, kind: "plan", itemId: plan.item.id, points: null });
+    await notifyGranted(deps, input.userId, redeemDoneAr({ kind: "plan", labelAr: plan.item.labelAr, billing: plan.billing, receiptNumber }));
     return {
       status: 200,
       body: { kind: "plan", code: row.code, itemId: plan.item.id, labelAr: plan.item.labelAr, billing: plan.billing, receiptNumber, redemptionId: id },
@@ -289,4 +441,83 @@ export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string
   }
   console.error("[coupons/redeem] coupon_redeem_open gave an unexpected answer:", String(status).slice(0, 40));
   return fail(503, REDEEM_UNAVAILABLE_AR);
+}
+
+/**
+ * l20 (L20-09): a library-days or bundle code — the gates of a library pass
+ * code (the library lock for the account type, the test account rule), the
+ * listed value from the price book, then redeem_account_coupon (20261215_30):
+ * once per account, under the coupon's row lock, the days stacked after the
+ * running grant and the bundle's points, in one transaction.
+ */
+async function redeemLibraryDays(
+  deps: RedeemDeps,
+  userId: string,
+  row: CouponRedeemRow,
+  now: Date,
+  catalog: Readonly<Record<string, PayableItem>>,
+): Promise<RedeemReply> {
+  const { admin } = deps;
+  const days = Number(row.library_days_granted);
+  if (!Number.isSafeInteger(days) || days < 1) {
+    console.error("[coupons/redeem] a library-days code carries no days:", row.id);
+    return fail(400, COUPON_INVALID_AR);
+  }
+  if (deps.libraryAccountAllowed) {
+    let open = false;
+    try {
+      open = (await deps.libraryAccountAllowed(userId)) === true;
+    } catch {
+      open = false;
+    }
+    if (!open) return fail(403, LIBRARY_ACCOUNT_LOCKED_AR);
+  }
+  if (deps.gatewayMode !== undefined) {
+    const refused = await testAccountActivationRefusal(admin, userId, deps.gatewayMode);
+    if (refused) return fail(refused.status, refused.error);
+  }
+  const daysNet = libraryDaysListNet(days, catalog);
+  if (daysNet === null) {
+    console.error("[coupons/redeem] no library pass on sale to value the days by");
+    return fail(503, REDEEM_UNAVAILABLE_AR);
+  }
+  const bundlePoints = row.discount_type === "bundle_grant" ? Number(row.points_granted) : 0;
+  // 1 point = 1 SAR before VAT (owner Q87), as a points code's receipt
+  const listNet = daysNet + (Number.isSafeInteger(bundlePoints) && bundlePoints > 0 ? bundlePoints * 100 : 0);
+  const { data, error } = await admin.rpc("redeem_account_coupon", {
+    p_user_id: userId,
+    p_code: row.code,
+    p_list_net: listNet,
+    p_default_gift_days: row.discount_type === "bundle_grant" ? await deps.giftValidDays() : null,
+    p_now: now.toISOString(),
+  });
+  if (error) {
+    if (!isMissingPaymentsObject(error.code) && !MISSING_FUNCTION.has(String(error.code ?? ""))) {
+      console.error("[coupons/redeem] redeem_account_coupon failed:", error.code);
+    }
+    return fail(503, REDEEM_UNAVAILABLE_AR);
+  }
+  const answer = (data ?? {}) as Record<string, unknown>;
+  const status = typeof answer.status === "string" ? answer.status : "";
+  if (status === "invalid" || status === "already_used" || status === "exhausted" || status === "discount" || status === "other_grant") {
+    return fail(400, COUPON_INVALID_AR);
+  }
+  const id = typeof answer.id === "string" ? answer.id : "";
+  const receiptNumber = typeof answer.receipt_number === "string" ? answer.receipt_number : "";
+  const kind = answer.kind === "bundle" ? "bundle" : answer.kind === "library_days" ? "library_days" : "";
+  if (status !== "granted" || !id || !receiptNumber || !kind) {
+    console.error("[coupons/redeem] redeem_account_coupon gave an unexpected answer:", status.slice(0, 40));
+    return fail(503, REDEEM_UNAVAILABLE_AR);
+  }
+  const grantedDays = Number(answer.library_days);
+  const startsAt = typeof answer.starts_at === "string" ? answer.starts_at : "";
+  const endsAt = typeof answer.ends_at === "string" ? answer.ends_at : "";
+  const points = kind === "bundle" ? Number(answer.points) : null;
+  await auditAccountRedemption(admin, { userId, couponId: row.id, code: row.code, redemptionId: id, receiptNumber, kind, days: grantedDays, points });
+  const body: RedeemOk =
+    kind === "bundle"
+      ? { kind, code: row.code, days: grantedDays, points: points ?? 0, startsAt, endsAt, receiptNumber, redemptionId: id }
+      : { kind, code: row.code, days: grantedDays, startsAt, endsAt, receiptNumber, redemptionId: id };
+  await notifyGranted(deps, userId, accountRedeemDoneAr(body) ?? "");
+  return { status: 200, body };
 }

@@ -9308,3 +9308,44 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
                         and tg.tgrelid in (to_regclass('public.time_entries'), to_regclass('public.lawyer_expenses'),
                                            to_regclass('public.client_trust_ledger'), to_regclass('public.contracts'))), false) as ok;
 -- <<< verify:l19_office_insert_guard
+-- >>> verify:l20_coupons — supabase/tests/rls/l20_account_coupons.test.sql
+-- Batch l20 (owner package of 28 Nov, L20-09): library-days and bundle codes in the account box.
+-- 20261215_30 runs BEFORE the deploy; before it runs the checks below answer ok = false («run 20261215_30»).
+select 'l20 coupons: coupons.discount_type takes library_days / bundle_grant (one CHECK), with library_days_granted, gift_points_valid_days and the shape CHECK (run 20261215_30)' as check,
+       coalesce((select position('library_days' in pg_catalog.pg_get_constraintdef(k.oid)) > 0
+                        and position('bundle_grant' in pg_catalog.pg_get_constraintdef(k.oid)) > 0
+                        and position('plan_upgrade' in pg_catalog.pg_get_constraintdef(k.oid)) > 0
+                   from pg_catalog.pg_constraint k
+                  where k.conrelid = to_regclass('public.coupons') and k.conname = 'coupons_discount_type_check'), false)
+       and coalesce((select count(*) = 1 from pg_catalog.pg_constraint k
+                      where k.conrelid = to_regclass('public.coupons') and k.contype = 'c'
+                        and pg_catalog.pg_get_constraintdef(k.oid) like '%plan_upgrade%'), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_constraint k
+                             where k.conrelid = to_regclass('public.coupons') and k.conname = 'coupons_account_grant_shape_check'), false)
+       and coalesce((select count(*) = 2 from pg_catalog.pg_attribute a
+                      where a.attrelid = to_regclass('public.coupons') and not a.attisdropped
+                        and a.attname in ('library_days_granted', 'gift_points_valid_days')), false) as ok;
+select 'l20 coupons: coupon_redemptions takes library_days / bundle, keeps its full-discount CHECK, and a signed-in user reads library_days of his own rows only (never library_grant_id) (run 20261215_30)' as check,
+       coalesce((select position('bundle' in pg_catalog.pg_get_constraintdef(k.oid)) > 0
+                   from pg_catalog.pg_constraint k
+                  where k.conrelid = to_regclass('public.coupon_redemptions') and k.conname = 'coupon_redemptions_kind_check'), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_constraint k
+                             where k.conrelid = to_regclass('public.coupon_redemptions') and k.conname = 'coupon_redemptions_full_discount_check'), false)
+       and coalesce((select has_column_privilege('authenticated', a.attrelid, a.attname, 'SELECT')
+                             and not has_column_privilege('anon', a.attrelid, a.attname, 'SELECT')
+                        from pg_catalog.pg_attribute a
+                       where a.attrelid = to_regclass('public.coupon_redemptions') and a.attname = 'library_days' and not a.attisdropped), false)
+       and coalesce((select not has_column_privilege('authenticated', a.attrelid, a.attname, 'SELECT')
+                        from pg_catalog.pg_attribute a
+                       where a.attrelid = to_regclass('public.coupon_redemptions') and a.attname = 'library_grant_id' and not a.attisdropped), false) as ok;
+select 'l20 coupons: redeem_account_coupon is SECURITY DEFINER with an empty search_path, service_role only, locks the coupon row and grants the days through library_grant_access (run 20261215_30)' as check,
+       coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                        and position('for update' in lower(pg_catalog.pg_get_functiondef(p.oid))) > 0
+                        and position('library_grant_access' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.redeem_account_coupon(uuid,text,integer,integer,timestamptz)')), false) as ok;
+-- <<< verify:l20_coupons

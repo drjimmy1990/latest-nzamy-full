@@ -1,0 +1,77 @@
+/**
+ * accountCouponView.ts — the words of the account box «هل لديك كود هدية أو
+ * عرض؟» for the kinds batch l20 adds (owner package of 28 Nov, L20-09):
+ * extra library days, a bundle of days + points, and the campaign's free
+ * library month typed in the box. The free-plan / points answers stay in
+ * freeActivationView.redeemDoneAr.
+ *
+ * Pure: relative imports only, so `node --test` loads it.
+ */
+
+const ARABIC = "٠١٢٣٤٥٦٧٨٩";
+export const arabicNumber = (n: number): string =>
+  String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "٬").replace(/[0-9]/g, (d) => ARABIC[Number(d)]);
+
+/** «٣٠ يوماً» / «يوم واحد» / «يومان» / «٧ أيام». */
+export function daysAr(n: number): string {
+  if (n === 1) return "يوم واحد";
+  if (n === 2) return "يومان";
+  if (n >= 3 && n <= 10) return `${arabicNumber(n)} أيام`;
+  return `${arabicNumber(n)} يوماً`;
+}
+
+/** «٢٩ ديسمبر ٢٠٢٦» in Riyadh time, or "" for a missing / unreadable date. */
+export function riyadhDateAr(value: string | null | undefined): string {
+  if (!value || !Number.isFinite(Date.parse(value))) return "";
+  return new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { dateStyle: "long", timeZone: "Asia/Riyadh" }).format(new Date(value));
+}
+
+/** The owner's sentence for a purchase-discount code typed in the account box (L20-09 ج). */
+export const DISCOUNT_CODE_USE_AT_CHECKOUT_AR = "هذا كود خصم شراء — استخدمه في صفحة الدفع عند الاشتراك.";
+export const PRICING_HREF = "/pricing";
+export const PRICING_LINK_AR = "اذهب إلى الباقات";
+
+/** The campaign trial's refusals (spec v3.4 §٤ — the Article 18 sentence is the owner's). */
+export const ARTICLE_18_AR = "هذا العرض مخصّص حصراً للمحامين المرخّصين الممارسين التزاماً بالمادة ١٨ من نظام المحاماة السعودي.";
+export const ARTICLE_18_LINK_AR = "اطّلع على الباقات المتاحة لحسابك";
+export const TRIAL_LICENCE_PENDING_AR = "يُفعَّل هذا العرض بعد اعتماد توثيق رخصتك. أكمل التوثيق ثم أدخل الكود مرة أخرى.";
+export const TRIAL_ALREADY_AR = "سبق تفعيل هذا العرض في حسابك، ويُفعَّل مرة واحدة لكل محامٍ.";
+
+export interface AccountRedeemBody {
+  kind: string;
+  days?: number;
+  points?: number;
+  endsAt?: string;
+  receiptNumber?: string;
+}
+
+/** The box's confirmation for a library-days, bundle or trial redemption; null for any other kind. */
+export function accountRedeemDoneAr(body: AccountRedeemBody): string | null {
+  const ref = body.receiptNumber ? ` — رقم الإيصال ${body.receiptNumber}` : "";
+  const until = riyadhDateAr(body.endsAt);
+  const untilAr = until ? `، ويسري اشتراكك فيها حتى ${until}` : "";
+  const days = typeof body.days === "number" && body.days > 0 ? body.days : 0;
+  if (body.kind === "library_days") {
+    return `أُضيف ${daysAr(days)} إلى اشتراكك في المكتبة القانونية بعد نهاية اشتراكك الحالي${untilAr}${ref}.`;
+  }
+  if (body.kind === "bundle") {
+    return `أُضيف ${daysAr(days)} إلى اشتراكك في المكتبة القانونية${untilAr}، و${arabicNumber(body.points ?? 0)} نقطة إلى رصيدك${ref}.`;
+  }
+  if (body.kind === "library_trial") {
+    return `فُتحت لك المكتبة القانونية ${daysAr(days)} مجاناً${until ? ` حتى ${until}` : ""}، بلا بطاقة وبلا تجديد تلقائي.`;
+  }
+  return null;
+}
+
+/** The receipt's item line for the two new redemption kinds (coupon_redemptions.kind); null for any other kind. */
+export function accountRedemptionItemAr(row: { kind: string; points: number | null; library_days?: number | null }): string | null {
+  const days = typeof row.library_days === "number" && row.library_days > 0 ? row.library_days : 0;
+  if (row.kind === "library_days") return `${daysAr(days)} إضافية في المكتبة القانونية`;
+  if (row.kind === "bundle") return `${daysAr(days)} في المكتبة القانونية + ${arabicNumber(row.points ?? 0)} نقطة`;
+  return null;
+}
+
+/** The in-app notice of a granted gift code. */
+export function giftCodeNotice(message: string): { title: string; body: string; href: string } {
+  return { title: "فُعّل كود الهدية في حسابك", body: message, href: "/dashboard/billing" };
+}

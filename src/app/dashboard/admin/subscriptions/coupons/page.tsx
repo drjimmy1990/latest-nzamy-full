@@ -20,12 +20,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
 import { listFailed, listFromApi, listOk, listViewState, itemsOf, type ListRead } from "@/lib/services/listRead";
 import type { AdminCoupon, AdminCouponStatus, AdminDiscountType, AdminEligibleRole, AdminCouponType } from "@/types/adminBackendReady";
-import { COUPON_USER_TYPE_TO_ROLE, couponDateInput } from "@/lib/payments/couponAdminRules";
+import { COUPON_USER_TYPE_TO_ROLE, PER_ACCOUNT_LIMIT_AR, couponDateInput, storedLawyerScope } from "@/lib/payments/couponAdminRules";
 import { couponPatchRequest, otherFirstOrderCodes } from "@/lib/payments/couponAdminDiff";
 import { excludedItemsOf } from "@/lib/payments/couponRules";
 import { BILLING_LABEL_AR, isOnSale, PRICE_BOOK } from "@/lib/pricing/priceBook";
 import { COUPON_USAGE_LIMIT, couponUsageDateAr, type CouponUsageView } from "@/lib/payments/couponUsageView";
-import { grantablePlans, newCouponDates, NEW_COUPON_MIN_ORDER_SAR } from "@/lib/payments/couponGrantRules";
+import { grantablePlans, LIBRARY_DAYS_PRESETS, MAX_COUPON_LIBRARY_DAYS, MAX_GIFT_POINTS_VALID_DAYS, newCouponDates, NEW_COUPON_MIN_ORDER_SAR } from "@/lib/payments/couponGrantRules";
 
 /** l16 (A-07): the plans a free-plan code may grant (on sale, no library part). */
 const GRANTABLE_PLANS = grantablePlans();
@@ -81,6 +81,11 @@ function mapRowToCoupon(row: Record<string, unknown>): AdminCoupon {
   let discountType: AdminDiscountType = "percentage";
   if (dbType === "points_grant") {
     couponType = "points";
+  } else if (dbType === "library_days") {
+    // l20 (L20-09, 20261215_30)
+    couponType = "library_days";
+  } else if (dbType === "bundle_grant") {
+    couponType = "bundle";
   } else if (dbType === "plan_upgrade") {
     couponType = "free_plan";
   } else {
@@ -89,14 +94,17 @@ function mapRowToCoupon(row: Record<string, unknown>): AdminCoupon {
   }
 
   const userTypes = Array.isArray(row.eligible_user_types) ? (row.eligible_user_types as unknown[]) : [];
+  const metadata = (row.metadata as Record<string, unknown> | null) ?? null;
+  // l20: a lawyer audience limited to one practice kind shows as «المحامون المرخّصون» / «المستشارون»
+  const scope = storedLawyerScope(metadata);
   const eligibleRoles = [
     ...new Set(
       userTypes
         .map((t) => (Object.hasOwn(USER_TYPE_TO_ROLE, String(t)) ? USER_TYPE_TO_ROLE[String(t)] : undefined))
+        .map((r) => (r === "lawyer" && scope ? scope : r))
         .filter((r): r is AdminEligibleRole => Boolean(r)),
     ),
   ];
-  const metadata = (row.metadata as Record<string, unknown> | null) ?? null;
   const pct = Number(row.max_discount_pct);
 
   return {
@@ -108,6 +116,9 @@ function mapRowToCoupon(row: Record<string, unknown>): AdminCoupon {
     pointsGranted: Number(row.points_granted ?? 0),
     planGranted: typeof row.plan_granted === "string" ? row.plan_granted : undefined,
     planBilling: typeof metadata?.grant_billing === "string" ? metadata.grant_billing : undefined,
+    // l20: undefined before 20261215_30 (no column) — the diff then never sends it
+    libraryDays: row.library_days_granted === undefined ? undefined : Number(row.library_days_granted ?? 0),
+    giftPointsValidDays: row.gift_points_valid_days === undefined ? undefined : Number(row.gift_points_valid_days ?? 0),
     usedCount: Number(row.used_count ?? 0),
     usageLimit: Number(row.max_uses ?? 0) || 0,
     startsAt: toDateInput(row.valid_from),
@@ -137,6 +148,9 @@ const ROLE_LABEL: Record<AdminEligibleRole, string> = {
   provider: "مقدمو الخدمات",
   government: "الجهات الحكومية",
   ngo: "الجمعيات",
+  // l20 (L20-09): for points / library-days / bundle codes only (the server refuses them on a discount code)
+  advocate: "المحامون المرخّصون الممارسون",
+  consultant: "المستشارون القانونيون",
 };
 
 const STATUS_LABEL: Record<AdminCouponStatus, string> = {
@@ -177,6 +191,9 @@ const EMPTY_COUPON: AdminCoupon = {
   value: 10,
   minOrderAmount: NEW_COUPON_MIN_ORDER_SAR,
   pointsGranted: 0,
+  // l20: a library-days / bundle code starts at 30 days; 0 = the platform's points validity
+  libraryDays: 30,
+  giftPointsValidDays: 0,
   usedCount: 0,
   usageLimit: 100,
   startsAt: "",
@@ -502,12 +519,39 @@ export default function AdminCouponsPage() {
                   <option value="discount">خصم خدمة/باقة</option>
                   <option value="points">منح نقاط</option>
                   <option value="free_plan">ترقية باقة مجانية</option>
+                  {/* l20 (L20-09, 20261215_30) */}
+                  <option value="library_days">أيام مكتبة إضافية</option>
+                  <option value="bundle">حزمة مركّبة (أيام مكتبة + نقاط)</option>
                 </select>
               </Field>
-              {draft.couponType === "points" ? (
-                <Field label="النقاط الممنوحة">
-                  <NumberBox value={draft.pointsGranted} min={1} onValue={(n) => setDraft({ ...draft, pointsGranted: n })} isDark={isDark} />
-                </Field>
+              {draft.couponType === "points" || draft.couponType === "library_days" || draft.couponType === "bundle" ? (
+                <>
+                  {draft.couponType !== "points" && (
+                    <Field label="أيام المكتبة الممنوحة (تُضاف بعد نهاية اشتراكه الحالي)">
+                      <div className="flex gap-2">
+                        <select
+                          value={LIBRARY_DAYS_PRESETS.includes(draft.libraryDays ?? 0) ? String(draft.libraryDays) : ""}
+                          onChange={(event) => event.target.value && setDraft({ ...draft, libraryDays: Number(event.target.value) })}
+                          className={inputClass(isDark)}
+                        >
+                          <option value="">مدة أخرى</option>
+                          {LIBRARY_DAYS_PRESETS.map((d) => <option key={d} value={d}>{d} يوماً</option>)}
+                        </select>
+                        <NumberBox value={draft.libraryDays ?? 0} min={1} max={MAX_COUPON_LIBRARY_DAYS} onValue={(n) => setDraft({ ...draft, libraryDays: n })} isDark={isDark} />
+                      </div>
+                    </Field>
+                  )}
+                  {draft.couponType !== "library_days" && (
+                    <>
+                      <Field label="النقاط الممنوحة">
+                        <NumberBox value={draft.pointsGranted} min={1} onValue={(n) => setDraft({ ...draft, pointsGranted: n })} isDark={isDark} />
+                      </Field>
+                      <Field label="صلاحية النقاط بالأيام — اتركها صفراً لتأخذ المدة العامة لنقاط الهدايا">
+                        <NumberBox value={draft.giftPointsValidDays ?? 0} min={0} max={MAX_GIFT_POINTS_VALID_DAYS} onValue={(n) => setDraft({ ...draft, giftPointsValidDays: n })} isDark={isDark} />
+                      </Field>
+                    </>
+                  )}
+                </>
               ) : draft.couponType === "discount" ? (
                 <>
                   <Field label="نوع الخصم">
@@ -602,6 +646,13 @@ export default function AdminCouponsPage() {
                 كود الباقة المجانية أو النقاط كود إدارة: يحفظه المشرف الأعلى وحده، مع الغرض وتاريخ انتهاء وحدّ لعدد مرات الاستخدام. ويُفعّله صاحب الحساب من خانة الكود في صفحة الدفع أو من «تفعيل كود» في صفحة الاشتراك، ويصدر له إيصال تفعيل مجاني بثلاثة أسطر: السعر الكامل، ثم خصم ١٠٠٪، ثم الصافي صفر.
               </p>
             )}
+            {(draft.couponType === "library_days" || draft.couponType === "bundle") && (
+              <p className={`flex items-start gap-1.5 text-xs font-bold leading-6 ${isDark ? "text-amber-400" : "text-amber-700"}`}>
+                <Warning size={14} weight="fill" className="mt-1 shrink-0" />
+                كود أيام المكتبة أو الحزمة كود إدارة: يحفظه المشرف الأعلى وحده، مع الغرض وتاريخ انتهاء وحدّ لعدد مرات الاستخدام. يُفعّله صاحب الحساب من «هل لديك كود هدية أو عرض؟» في صفحة الفوترة أو الاشتراك، فتُضاف الأيام بعد نهاية اشتراكه الحالي في المكتبة دون أن يضيع منها يوم، وتُضاف نقاط الحزمة إلى رصيده، ويصدر له إيصال تفعيل مجاني. ولا يُفعَّل لحساب لا تُتاح له المكتبة.
+              </p>
+            )}
+            <p className={`text-xs ${muted}`}>{PER_ACCOUNT_LIMIT_AR}</p>
             <div>
               <p className={`text-xs font-bold mb-2 ${muted}`}>الأدوار المستهدفة</p>
               <div className="flex flex-wrap gap-2">
@@ -712,7 +763,9 @@ export default function AdminCouponsPage() {
                 <span className={`col-span-2 font-mono text-sm font-black ${isDark ? "text-[#C8A762]" : "text-amber-600"}`}>{coupon.code}</span>
                 
                 <span className={`col-span-2 text-sm font-bold ${isDark ? "text-white" : "text-gray-900"}`}>
-                  {coupon.couponType === "points" ? `+${coupon.pointsGranted} نقطة` : 
+                  {coupon.couponType === "points" ? `+${coupon.pointsGranted} نقطة` :
+                   coupon.couponType === "library_days" ? `+${coupon.libraryDays ?? 0} يوماً مكتبة` :
+                   coupon.couponType === "bundle" ? `+${coupon.libraryDays ?? 0} يوماً + ${coupon.pointsGranted} نقطة` :
                    coupon.couponType === "free_plan" ? "ترقية باقة" :
                    `${coupon.value}${coupon.discountType === "percentage" ? "%" : " ر.س"}`}
                 </span>
