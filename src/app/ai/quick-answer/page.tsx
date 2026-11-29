@@ -53,6 +53,9 @@ import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
  * registry price here (a lawyer's 10 are on the library assistant).
  * Q181 (batch l13): only while the admin setting names quick-answer; by
  * default an individual's 5 are in «مساعد نظامي», the floating window.
+ * Owner ٢٥١ (batch l20): every individual may ask here for points (not only
+ * the smart plan's subscriber, whose 5 a month go first); the price and the
+ * points available show before he asks, with «اشحن رصيدك» to his wallet.
  *
  * The page reads tool-status first (src/hooks/useToolUsable.ts): the tool's mode is
  * "off" by default, and a run would answer 423, so no price and no form until the
@@ -219,7 +222,8 @@ function QuickAnswerTool() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className={`text-[11px] ${muted}`}>
             {question.length.toLocaleString("ar-SA")} / {QUICK_ANSWER_QUESTION_MAX.toLocaleString("ar-SA")} · {`${aiToolPriceText("quick-answer", "ar")} للسؤال`}
-            <ToolPointsAvailable tool="quick-answer" price={aiToolPointRange("quick-answer")[0]} leading=" · " />
+            {/* ٢٥١ (l20): an individual pays here in points; his packs are in the wallet. */}
+            <ToolPointsAvailable tool="quick-answer" price={aiToolPointRange("quick-answer")[0]} leading=" · " topupHref={user.userType === "individual" ? PLAN_ALLOWANCE_TOPUP_HREF : undefined} />
             {free && <> · <span className={`font-bold ${isDark ? "text-emerald-400" : "text-emerald-700"}`}>{FREE_QUESTION_COPY.left(free.left, free.total)}</span></>}
             {floatingFree && (
               <>

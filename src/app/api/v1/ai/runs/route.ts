@@ -12,7 +12,7 @@ import { aiTextFilesConfig, pastedFileUrlFrom } from "@/lib/ai/textFilesConfig";
 import { startRunWith, type RouteReply, type RunActor } from "@/lib/ai/runCore";
 import { readConsultantStanding } from "@/lib/auth/consultantScopeServer";
 import { freeQuestionStatusWith, freeQuestionToolOf, previewOnlySources } from "@/lib/ai/freeQuestion";
-import { indAiPlanActiveWith, planAllowanceKindFor, planAllowanceStateWith } from "@/lib/ai/planAllowance";
+import { planAllowanceStateWith, quickAnswerOpensFor } from "@/lib/ai/planAllowance";
 import { progressSink } from "@/lib/ai/progressEvents";
 import { runForViewer, viewerIsAdmin } from "@/lib/ai/runVisibility";
 import { libraryGate } from "@/lib/library-gate";
@@ -211,13 +211,12 @@ export async function POST(request: NextRequest) {
         // ai_start_free_question starts a plain run and spends none of the
         // allowance, so the opener would never close.
         libraryAccess: libraryAccessFor(user.id, async (toolId) => {
-          // Owner ق٢٦-٦ (batch l19): an individual's ind-ai plan opens the
-          // quick answer for its whole term — its 30 questions a month first
-          // (planAllowance below), then points. A failed read: no (the Pro
-          // rule stands, as before this batch).
-          if (userType === "individual" && planAllowanceKindFor(toolId) === "question" && (await indAiPlanActiveWith(admin, user.id)) === true) {
-            return true;
-          }
+          // Owner ٢٥١ (batch l20, 28 Nov 2026): the quick answer is open to
+          // EVERY individual for points (it was the ind-ai subscriber only,
+          // ق٢٦-٦). A subscriber's 5 questions a month go first (planAllowance
+          // below), then points; a balance that does not cover the price gets
+          // the start's 402 and the in-place top-up, never the tier refusal.
+          if (quickAnswerOpensFor(userType, toolId)) return true;
           if (toolId !== freeTool) return false;
           if (!user.email_confirmed_at) return false;
           try {
@@ -241,7 +240,7 @@ export async function POST(request: NextRequest) {
         freeQuestions: async (userId) =>
           Boolean(user.email_confirmed_at) && (await freeQuestionStatusWith(admin, userId)).available,
         // Owner ق٢٦-٦ (batch l19, 20261209_70): the ind-ai fair use of this
-        // Riyadh month (30 questions + 2 works); a counter that cannot answer
+        // Riyadh month (5 questions + 2 works, L20-04); a counter that cannot answer
         // fails open for a subscriber read directly (planAllowance.ts).
         planAllowance: (userId, kind) => planAllowanceStateWith(admin, userId, kind),
         // GraphRAG only behind NZAMY_GRAPH_RAG=on (graphRagSwitch): off, the

@@ -1,7 +1,7 @@
 /**
  * planAllowance.test.ts — owner ق٢٦-٦ (batch l19, builder «plans»): the
- * ind-ai fair use (30 questions + 2 works a Riyadh calendar month, counted by
- * SQL 20261209_70) — the pure rules, the reads (counter → direct subscription
+ * ind-ai fair use (5 questions since L20-04 — 30 in l19 — + 2 works a Riyadh
+ * calendar month, counted by SQL 20261209_70 / 20261215_50) — the pure rules, the reads (counter → direct subscription
  * read → fail open), the run pipeline's use of them (runCore.startRunWith),
  * the route wiring, the screen line, the cards and the wallet's top-up.
  *
@@ -44,7 +44,8 @@ const input = { type: "rent", fields: [{ label: "اسم المؤجر", value: "�
 
 test("the owner's numbers and the tool → bucket map (the SQL's ai_plan_allowance_kind)", () => {
   assert.equal(IND_AI_PLAN_ID, "ind-ai");
-  assert.equal(IND_AI_QUESTIONS_PER_MONTH, 30);
+  // L20-04 (28 Nov 2026): 30 → 5 questions (l20IndAiFairUse.test.ts pins the new SQL)
+  assert.equal(IND_AI_QUESTIONS_PER_MONTH, 5);
   assert.equal(IND_AI_WORKS_PER_MONTH, 2);
   assert.equal(planAllowanceKindFor("quick-answer"), "question");
   assert.equal(planAllowanceKindFor("simple-contract"), "work");
@@ -294,13 +295,10 @@ test("a free individual refused on the quick answer is pointed to the smart plan
   assert.match(read("../../app/ai/quick-answer/page.tsx"), /libraryToolRefusal\(run\.code, "سؤال قانوني سريع", user\.userType, true\)/);
 });
 
-test("the runs route passes the counter and opens the quick answer for an ind-ai subscriber", () => {
+test("the runs route passes the counter and opens the quick answer for every individual (٢٥١, l20)", () => {
   const route = read("../../app/api/v1/ai/runs/route.ts");
   assert.match(route, /planAllowance: \(userId, kind\) => planAllowanceStateWith\(admin, userId, kind\),/);
-  assert.match(
-    route,
-    /if \(userType === "individual" && planAllowanceKindFor\(toolId\) === "question" && \(await indAiPlanActiveWith\(admin, user\.id\)\) === true\) \{\s*return true;\s*\}\s*if \(toolId !== freeTool\) return false;/,
-  );
+  assert.match(route, /if \(quickAnswerOpensFor\(userType, toolId\)\) return true;\s*if \(toolId !== freeTool\) return false;/);
   const standing = read("../../app/api/v1/ai/points-standing/route.ts");
   assert.match(standing, /planAllowanceStateWith\(admin, auth\.user\.id, kind\)/);
   assert.match(standing, /profile\?\.user_type === "individual"/);
@@ -328,10 +326,10 @@ test("the screen line: «بقي لك X من Y» while some is left, the used not
 test("both ind-ai card copies state the limit and no carry-over; the old unbacked lines are gone", () => {
   for (const rel of ["../../constants/pricing/pricing.individuals.ts", "../pricing/plans.ts"]) {
     const text = read(rel);
-    assert.match(text, /"المجيب القانوني السريع: ٣٠ سؤالاً شهرياً"/, rel);
+    assert.match(text, /"المجيب القانوني السريع: ٥ أسئلة شهرياً"/, rel); // L20-04 (was ٣٠)
     assert.match(text, /"صائغ العقود المبسّط: عقدان مبسّطان شهرياً \(قيد التفعيل\)"/, rel);
     assert.match(text, /لا يُرحَّل غير المستخدم إلى الشهر التالي/, rel);
-    assert.match(text, /"Quick legal answer: 30 questions a month"/, rel);
+    assert.match(text, /"Quick legal answer: 5 questions a month"/, rel);
     assert.doesNotMatch(text, /مساعد (قانوني ذكي|ذكاء اصطناعي قانوني) ذاتي طوال الاشتراك|توليد ومراجعة مسودات/, rel);
     // l19 review (pay S3): the two contracts carry «(قيد التفعيل)» everywhere they appear
     for (const m of text.matchAll(/عقدان مبسّطان[^"]*/g)) assert.match(m[0], /\(قيد التفعيل\)/, `${rel}: «${m[0]}»`);
@@ -362,10 +360,12 @@ test("the wallet's top-up: topup-100 and topup-250, individuals only, checkout w
   assert.match(page, /<IndividualTopupCard isDark=\{isDark\} \/>/);
   assert.doesNotMatch(page, /بوابة الدفع في المنصة غير مفعَّلة حالياً|ولم تُفعَّل بوابة الدفع/);
   assert.match(read("../../components/payments/IndividualTopupCard.tsx"), /id="topup"/);
-  // l19 review (pay S2): an ind-ai subscriber only, and the honest line (what the points buy, + VAT)
+  // l19 review (pay S2) + ٢٥١ (l20): an ind-ai subscriber, or any individual while the quick
+  // answer is usable for him (topupCardShown), and the honest line (what the points buy, + VAT)
   const card = read("../../components/payments/IndividualTopupCard.tsx");
   assert.match(card, /\.eq\("plan_id", "ind-ai"\)/);
-  assert.match(card, /if \(!individual \|\| !userId \|\| indAi\?\.userId !== userId \|\| !indAi\.active\) return null;/);
+  assert.match(card, /const quickAnswerUsable = useToolUsable\("quick-answer"\);/);
+  assert.match(card, /if \(!individual \|\| !userId \|\| indAi\?\.userId !== userId \|\| !topupCardShown\(indAi\.active, quickAnswerUsable\)\) return null;/);
   assert.match(card, /\{INDIVIDUAL_TOPUP_LINE_AR\}/);
   assert.match(INDIVIDUAL_TOPUP_LINE_AR, /\+ ضريبة القيمة المضافة/);
   assert.match(INDIVIDUAL_TOPUP_LINE_AR, /\(قيد التفعيل\)/);

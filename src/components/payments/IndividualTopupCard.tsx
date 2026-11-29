@@ -12,7 +12,9 @@ import {
   indAiActiveFrom,
   individualTopupButtons,
   individualTopupFor,
+  topupCardShown,
 } from "@/lib/payments/individualTopup";
+import { useToolUsable } from "@/hooks/useToolUsable";
 import { SALE_PAUSED_LINE_AR, saleGatewayPaused } from "@/lib/payments/checkoutView";
 
 /**
@@ -22,13 +24,16 @@ import { SALE_PAUSED_LINE_AR, saleGatewayPaused } from "@/lib/payments/checkoutV
  * AI screens' «اشحن رصيدك» link). Shown to an individual only (the packs'
  * buyers); every other account renders nothing.
  *
- * l19 review (pay S2): and only to an ind-ai subscriber (his own
- * `subscriptions` rows, read through RLS — indAiActiveFrom). A free
- * individual has nothing to spend the points on today, so he sees no card.
+ * l19 review (pay S2) + owner ٢٥١ (l20): to an ind-ai subscriber (his own
+ * `subscriptions` rows, read through RLS — indAiActiveFrom), or to any
+ * individual while the quick answer is usable for him (it is open to every
+ * individual for points since ٢٥١). Neither → no card: it never sells
+ * points he cannot spend (topupCardShown).
  */
 export default function IndividualTopupCard({ isDark }: { isDark: boolean }) {
   const user = useUser();
   const payments = usePaymentsStatus();
+  const quickAnswerUsable = useToolUsable("quick-answer");
   const individual = !user.loading && user.isLoggedIn && individualTopupFor(user.userType);
   const userId = user.userId ?? null;
   const [indAi, setIndAi] = useState<{ userId: string; active: boolean } | null>(null);
@@ -53,7 +58,7 @@ export default function IndividualTopupCard({ isDark }: { isDark: boolean }) {
       live = false;
     };
   }, [individual, userId]);
-  if (!individual || !userId || indAi?.userId !== userId || !indAi.active) return null;
+  if (!individual || !userId || indAi?.userId !== userId || !topupCardShown(indAi.active, quickAnswerUsable)) return null;
   const buttons = individualTopupButtons(payments, true);
   if (buttons.length === 0) return null;
   const paused = !payments.loading && saleGatewayPaused(payments);

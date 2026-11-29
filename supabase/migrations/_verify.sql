@@ -9308,3 +9308,22 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
                         and tg.tgrelid in (to_regclass('public.time_entries'), to_regclass('public.lawyer_expenses'),
                                            to_regclass('public.client_trust_ledger'), to_regclass('public.contracts'))), false) as ok;
 -- <<< verify:l19_office_insert_guard
+-- >>> verify:l20_ind_ai_fair_use_5 — supabase/tests/rls/l20_ind_ai_fair_use_5.test.sql
+-- Batch l20 «ai» (L20-04, owner 28 Nov 2026): the ind-ai fair use is 5 questions + 2 works a Riyadh month.
+-- 20261215_50 runs AFTER the deploy. Before it runs, the first two checks answer ok = false («run …»).
+select 'l20 ai: ai_plan_allowance_status defaults to 5 questions and keeps the Riyadh month, the failed-run rule and the clamp (run 20261215_50)' as check,
+       coalesce(position('v_q      int := 5;' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('Asia/Riyadh' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('r.status <> ''failed''' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('least(1000, greatest(0,' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0, false) as ok;
+select 'l20 ai: the ind_ai_fair_use setting is 5 questions + 2 works (run 20261215_50; another number means someone set it by hand)' as check,
+       coalesce((select value -> 'questions_per_month' = '5'::jsonb and value -> 'works_per_month' = '2'::jsonb
+                   from public.platform_settings where key = 'ind_ai_fair_use'), false) as ok;
+select 'l20 ai: ai_plan_allowance_status stays SECURITY DEFINER, empty search_path, service_role only' as check,
+       coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.ai_plan_allowance_status(uuid)')), false) as ok;
+-- <<< verify:l20_ind_ai_fair_use_5
