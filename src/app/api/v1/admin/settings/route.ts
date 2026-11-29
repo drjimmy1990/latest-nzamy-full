@@ -35,6 +35,7 @@ import { libraryReaderDisplayIssue } from "@/lib/library/readerDisplaySettings";
 import { loginLockoutSettingIssue } from "@/lib/auth/loginLockout";
 import { licenceSettingIssue } from "@/lib/publicSeo/platformRegistry";
 import { OFFICIAL_PROFILES_KEY, officialProfilesSettingIssue } from "@/lib/publicSeo/officialProfiles";
+import { revalidateOfficialProfiles } from "@/lib/publicSeo/officialProfilesServer";
 // Batch l11-misc (O22): server-side feature flags.
 import { FEATURE_FLAGS_SETTING, featureFlagsIssue } from "@/lib/featureFlags/featureFlags";
 import { clearFeatureFlagsCache } from "@/lib/featureFlags/featureFlagsServer";
@@ -498,6 +499,8 @@ export async function PATCH(request: NextRequest) {
 
     // Batch l11-misc (O22): this process reads the new flags at once.
     if (key === FEATURE_FLAGS_SETTING) clearFeatureFlagsCache();
+    // Batch seo3 (owner ٢٥٨): the home page and /contact show the saved accounts at once.
+    if (key === OFFICIAL_PROFILES_KEY) revalidateOfficialProfiles();
 
     await logAdminAction({
       actorId: gate.userId,

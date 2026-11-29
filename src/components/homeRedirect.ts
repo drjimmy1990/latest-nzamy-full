@@ -14,6 +14,13 @@
  * runs twice — while the session loads, then when it resolves — so it keeps
  * the answer of the first read (a ref), never reads again.
  *
+ * Only a plain left click marks (`isPlainPrimaryClick`): Ctrl/Cmd/Shift/Alt
+ * or a middle click opens another tab or window and leaves this one where it
+ * is, so it sets nothing. Once taken, the mark is also written into this
+ * history entry (`withPublicHomeState`, read by `historyAsksPublicHome`), so a
+ * reload or Back/Forward to the same entry keeps the home page — as the old
+ * `?noredirect=true` address did. A new visit to `/` is a new entry, without it.
+ *
  * Pure apart from the Storage it is handed, so `node --test` loads it.
  */
 
@@ -50,6 +57,34 @@ export function takePublicHomeMark(storage: MarkStorage | null | undefined): boo
   } catch {
     return false;
   }
+}
+
+/** The click fields that tell a plain left click from a new-tab/window one. */
+export interface ClickLike {
+  button: number;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}
+
+/** A plain left click: the link opens in this tab (the only click that marks). */
+export function isPlainPrimaryClick(e: ClickLike): boolean {
+  return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+}
+
+/** The key this module adds to `history.state` (the router keeps its own keys there). */
+export const PUBLIC_HOME_HISTORY_KEY = "nzPublicHome";
+
+/** Did this history entry already ask for the home page (a reload, Back/Forward)? */
+export function historyAsksPublicHome(state: unknown): boolean {
+  return typeof state === "object" && state !== null && (state as Record<string, unknown>)[PUBLIC_HOME_HISTORY_KEY] === 1;
+}
+
+/** `history.state` with the home-page answer added; every existing key is kept. */
+export function withPublicHomeState(state: unknown): Record<string, unknown> {
+  const base = typeof state === "object" && state !== null && !Array.isArray(state) ? (state as Record<string, unknown>) : {};
+  return { ...base, [PUBLIC_HOME_HISTORY_KEY]: 1 };
 }
 
 /** The old addresses that ask for the public home page. */

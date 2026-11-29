@@ -220,7 +220,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   // The city pages of verified lawyers (owner ٢٦١): only those that pass the
-  // thin-page guard (src/lib/lawyers/cityPages.ts citySitemapPaths).
+  // thin-page guard, and none while the beta keeps the lawyer directory closed
+  // (src/lib/lawyers/cityPages.ts citySitemapPathsFor).
   const cityEntries: MetadataRoute.Sitemap = (await lawyerCitySitemapPaths()).map((path) => ({ url: `${BASE_URL}${path}` }));
 
   return [...staticEntries, ...cityEntries, ...(await getBlogSitemapEntries())];

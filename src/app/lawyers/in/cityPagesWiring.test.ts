@@ -11,7 +11,10 @@
  * On this batch: dropping `.neq("lawyer_profiles.practice_kind", …)` from the
  * read, adding `license_number` to its projection, or replacing
  * `noIndex: !cityIsIndexable(load, city)` by `noIndex: false` each failed
- * its test.
+ * its test. Review fixes: with `CITY_DIRECTORY_CLOSED = false`, with the
+ * pages' noIndex back on the content guard alone, with the sitemap's early
+ * `return []` removed, or with no revalidateLawyerCityPages() call in one
+ * write route, the matching test below failed.
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/app/lawyers/in/cityPagesWiring.test.ts
  */
@@ -88,9 +91,9 @@ test("the head: own title/description/canonical; noindex from the one guard", ()
   assert.match(cityPage, /titleAr: cityPageTitle\(city\)/);
   assert.match(cityPage, /descriptionAr: cityPageDescription\(city\)/);
   assert.match(cityPage, /path: cityPagePath\(city\)/);
-  assert.match(cityPage, /noIndex: !cityIsIndexable\(load, city\)/);
+  assert.match(cityPage, /noIndex: cityPageNoIndex\(load, city, CITY_DIRECTORY_CLOSED\)/);
   assert.match(hubPage, /path: CITY_PAGES_BASE/);
-  assert.match(hubPage, /noIndex: !cityHubIsIndexable\(load\)/);
+  assert.match(hubPage, /noIndex: cityHubNoIndex\(load, CITY_DIRECTORY_CLOSED\)/);
 });
 
 test("the body: JSON-LD, the fair order, the charter above the list, honest empty and failed states", () => {
@@ -111,6 +114,42 @@ test("the sitemap lists only the guard's city pages, through lawyerCitySitemapPa
   assert.match(sitemap, /\(await lawyerCitySitemapPaths\(\)\)\.map\(\(path\) => \(\{ url: `\$\{BASE_URL\}\$\{path\}` \}\)\)/);
   assert.match(sitemap, /\.\.\.cityEntries/);
   assert.doesNotMatch(sitemap, /\{ url: "\/lawyers\/in/, "no hard-coded city entry");
+});
+
+test("the beta gate is the flag that keeps /lawyers/browse closed, applied to both heads and the sitemap", () => {
+  const browseLayout = strip(read("../browse/layout.tsx"));
+  assert.match(browseLayout, /if \(BETA_MONOPOLY_MODE\) redirect\(/, "the directory's own check");
+  assert.match(data, /import \{ BETA_MONOPOLY_MODE \} from "@\/lib\/betaConfig";/);
+  assert.match(data, /export const CITY_DIRECTORY_CLOSED: boolean = BETA_MONOPOLY_MODE;/);
+  for (const [name, page] of [["city", cityPage], ["hub", hubPage]] as const) {
+    assert.match(page, /import \{ CITY_DIRECTORY_CLOSED, loadCityDirectory \} from "\.\.?\/_cityData";/, name);
+    assert.doesNotMatch(page, /noIndex: !city(Hub)?IsIndexable/, `${name}: noindex is never the content guard alone`);
+  }
+  // The sitemap: nothing is read or listed while the directory is closed.
+  assert.match(data, /lawyerCitySitemapPaths\(\): Promise<string\[\]> \{\s*if \(CITY_DIRECTORY_CLOSED\) return \[\];/);
+  assert.match(data, /return citySitemapPathsFor\(load, CITY_DIRECTORY_CLOSED\);/);
+});
+
+test("every write that can change who is listed clears the city pages' cache at once", () => {
+  assert.match(data, /tags: \[LAWYER_CITIES_CACHE_TAG\]/);
+  const helper = strip(read("../../../lib/lawyers/cityPagesCache.ts"));
+  assert.match(helper, /^import "server-only";/m);
+  assert.match(helper, /revalidateTag\(LAWYER_CITIES_CACHE_TAG, \{ expire: 0 \}\)/, "immediate expiry, not stale-while-revalidate");
+  assert.match(helper, /try \{[\s\S]*?\} catch/, "a failed clear never fails the write");
+  for (const rel of [
+    "../../api/v1/profile/route.ts",
+    "../../api/v1/admin/verifications/[id]/route.ts",
+    "../../api/v1/admin/users/[id]/route.ts",
+    "../../api/v1/onboarding/account-type/route.ts",
+    "../../api/v1/onboarding/practice-kind/route.ts",
+    "../../api/v1/lawyer/signup-verification/route.ts",
+    "../../api/v1/lawyer/signup-verification/licence/route.ts",
+    "../../api/v1/lawyer/signup-verification/email/verify/route.ts",
+  ]) {
+    const src = strip(read(rel));
+    assert.match(src, /import \{ revalidateLawyerCityPages \} from "@\/lib\/lawyers\/cityPagesCache";/, rel);
+    assert.match(src, /revalidateLawyerCityPages\(\);/, rel);
+  }
 });
 
 test("/lawyers/browse links the cities page", () => {

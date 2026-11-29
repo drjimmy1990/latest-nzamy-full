@@ -2,7 +2,8 @@
 // ٢٦١, batch seo3): the entry to every /lawyers/in/<city>. Server component,
 // the same cached read as the city pages (./_cityData.ts), rebuilt every
 // CITY_PAGES_REVALIDATE seconds (ISR). It links only the cities that pass the
-// thin-page guard and is itself noindex while none does (cityHubIsIndexable).
+// thin-page guard and is itself noindex while none does, and always while the
+// lawyer directory is closed for the beta (cityHubNoIndex).
 
 import type { Metadata } from "next";
 import { buildMetadata } from "@/lib/seo";
@@ -12,10 +13,10 @@ import {
   CITY_HUB_TITLE_AR,
   CITY_PAGES_BASE,
   buildCityHubJsonLd,
-  cityHubIsIndexable,
+  cityHubNoIndex,
   indexableCities,
 } from "@/lib/lawyers/cityPages";
-import { loadCityDirectory } from "./_cityData";
+import { CITY_DIRECTORY_CLOSED, loadCityDirectory } from "./_cityData";
 import { CityHubView } from "./_CityViews";
 
 // Literal, as Next requires: CITY_PAGES_REVALIDATE (src/lib/lawyers/cityPages.ts).
@@ -28,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
     descriptionAr: CITY_HUB_DESCRIPTION_AR,
     path: CITY_PAGES_BASE,
     keywords: ["محامي", "محامون موثّقون", "محامي حسب المدينة"],
-    noIndex: !cityHubIsIndexable(load),
+    noIndex: cityHubNoIndex(load, CITY_DIRECTORY_CLOSED),
   });
 }
 

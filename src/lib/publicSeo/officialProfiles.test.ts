@@ -204,7 +204,8 @@ test("the home page reads the setting through the cached loader and passes the a
   assert.match(home, /^export const revalidate = 300;$/m, "still a 5-minute page");
   const server = read("./officialProfilesServer.ts");
   assert.match(server, /^import "server-only";$/m);
-  assert.match(server, /next: \{ revalidate: OFFICIAL_PROFILES_REVALIDATE_SECONDS, tags: \["official-profiles"\] \}/);
+  assert.match(server, /export const OFFICIAL_PROFILES_CACHE_TAG = "official-profiles";/);
+  assert.match(server, /next: \{ revalidate: OFFICIAL_PROFILES_REVALIDATE_SECONDS, tags: \[OFFICIAL_PROFILES_CACHE_TAG\] \}/);
   assert.doesNotMatch(server, /cache: "no-store"/);
   assert.match(server, /if \(!url \|\| !key\) return \[\];/, "no env (the dummy build): nothing");
   assert.match(server, /catch \{\n\s*return \[\];/, "any error: nothing");
@@ -218,6 +219,12 @@ test("the settings route allows the key and validates it", () => {
   const route = read("../../app/api/v1/admin/settings/route.ts");
   assert.match(route, /\n  OFFICIAL_PROFILES_KEY,\n\] as const;/);
   assert.match(route, /\[OFFICIAL_PROFILES_KEY\]: officialProfilesSettingIssue,/);
+  // Review fix (N6): a save is shown at once. Negative control: without this
+  // line in the route the next assertion fails.
+  assert.match(route, /import \{ revalidateOfficialProfiles \} from "@\/lib\/publicSeo\/officialProfilesServer";/);
+  assert.match(route, /if \(key === OFFICIAL_PROFILES_KEY\) revalidateOfficialProfiles\(\);/);
+  const server = read("../../lib/publicSeo/officialProfilesServer.ts");
+  assert.match(server, /revalidateTag\(OFFICIAL_PROFILES_CACHE_TAG, \{ expire: 0 \}\)/);
 });
 
 test("the public route answers only the active list, cached for 5 minutes", () => {
@@ -255,4 +262,23 @@ test("the admin card writes the one key, checks before saving, and starts with e
   assert.match(card, /active: active === true/);
   assert.doesNotMatch(card, /text-gray-(?:100|200)\b/, "dark-mode gray trap");
   assert.match(read("../../app/dashboard/admin/settings/page.tsx"), /<OfficialProfilesCard \/>/);
+});
+
+test("the admin card saves only after a successful load; a failed load shows an error and a retry, never an empty form", () => {
+  // Review fix (S3). Negative control: the previous card (a failed load set
+  // `loaded = true` and showed the empty form) fails every assertion below.
+  const card = read("../../app/dashboard/admin/settings/_components/OfficialProfilesCard.tsx");
+  assert.match(card, /type LoadState = "loading" \| "ok" \| "failed";/);
+  assert.doesNotMatch(card, /setLoaded\(true\)/);
+  // ok only from a 200 whose `data` is an object; anything else is "failed".
+  assert.match(card, /if \(!res\.ok\) throw new Error/);
+  assert.match(card, /if \(typeof data !== "object" \|\| data === null \|\| Array\.isArray\(data\)\) throw new Error/);
+  assert.match(card, /setLoadState\("ok"\);/);
+  assert.match(card, /\.catch\(\(\) => \{\s*if \(aliveRef\.current\) setLoadState\("failed"\);/);
+  // Save: disabled and refused unless the load succeeded.
+  assert.match(card, /disabled=\{loadState !== "ok" \|\| saving\}/);
+  assert.match(card, /async function save\(\) \{\s*if \(loadState !== "ok" \|\| saving\) return;/);
+  // The failed state: an honest message + retry, and no editable inputs.
+  assert.match(card, /LOAD_FAILED_AR = "تعذّر تحميل الإعداد/);
+  assert.match(card, /loadState === "failed" \? \([\s\S]*?LOAD_FAILED_AR[\s\S]*?onClick=\{load\}[\s\S]*?\) : loadState === "loading" \? \(/);
 });

@@ -8,7 +8,8 @@
 //
 // Thin-page guard (the owner's condition): a city with no listed lawyer, or a
 // list that could not be read, is noindex — the same predicate the sitemap
-// uses (cityIsIndexable).
+// uses (cityIsIndexable). While the lawyer directory is closed for the beta
+// (BETA_MONOPOLY_MODE) every city page is noindex (cityPageNoIndex).
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -17,7 +18,7 @@ import JsonLd from "@/components/seo/JsonLd";
 import {
   LAWYER_CITIES,
   buildCityPageJsonLd,
-  cityIsIndexable,
+  cityPageNoIndex,
   cityLawyers,
   cityPageDescription,
   cityPagePath,
@@ -26,7 +27,7 @@ import {
   lawyerCityBySlug,
   riyadhDayIndex,
 } from "@/lib/lawyers/cityPages";
-import { loadCityDirectory } from "../_cityData";
+import { CITY_DIRECTORY_CLOSED, loadCityDirectory } from "../_cityData";
 import { CityPageView } from "../_CityViews";
 
 type Props = { params: Promise<{ city: string }> };
@@ -51,7 +52,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     descriptionAr: cityPageDescription(city),
     path: cityPagePath(city),
     keywords: [`محامي في ${city.label}`, `محامي ${city.label}`, "محامون موثّقون"],
-    noIndex: !cityIsIndexable(load, city),
+    noIndex: cityPageNoIndex(load, city, CITY_DIRECTORY_CLOSED),
   });
 }
 

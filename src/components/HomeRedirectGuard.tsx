@@ -6,14 +6,21 @@
  * إذا لا → تُعرض الـ Landing Page الاعتيادية.
  *
  * A click on the navbar's logo or «الرئيسية» asks for the home page itself:
- * it marks the tab and the page stays (homeRedirect.ts). The old
+ * it marks the tab and the page stays (homeRedirect.ts). The mark is copied
+ * into this history entry, so a reload or Back/Forward stays too. The old
  * `?noredirect=true` / `?public=true` addresses still do the same.
  */
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useUser } from "@/hooks/useUser";
-import { searchAsksPublicHome, shouldRedirectHome, takePublicHomeMark } from "./homeRedirect";
+import {
+  historyAsksPublicHome,
+  searchAsksPublicHome,
+  shouldRedirectHome,
+  takePublicHomeMark,
+  withPublicHomeState,
+} from "./homeRedirect";
 
 const DASHBOARD_MAP: Record<string, string> = {
   lawyer:     "/dashboard/lawyer",
@@ -40,7 +47,13 @@ export default function HomeRedirectGuard() {
       let storage: Storage | null = null;
       try { storage = window.sessionStorage; } catch { storage = null; }
       const marked = takePublicHomeMark(storage);
-      askedPublic.current = marked || searchAsksPublicHome(window.location.search);
+      let fromHistory = false;
+      try { fromHistory = historyAsksPublicHome(window.history.state); } catch { fromHistory = false; }
+      if (marked && !fromHistory) {
+        // Same entry, same address: only the state changes (no navigation).
+        try { window.history.replaceState(withPublicHomeState(window.history.state), ""); } catch { /* ignore */ }
+      }
+      askedPublic.current = marked || fromHistory || searchAsksPublicHome(window.location.search);
     }
     if (shouldRedirectHome({ isLoggedIn: user.isLoggedIn, userType: user.userType, askedPublic: askedPublic.current })) {
       const dest = DASHBOARD_MAP[user.userType as string] ?? "/dashboard/lawyer";

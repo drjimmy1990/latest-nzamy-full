@@ -25,12 +25,15 @@ import {
   buildCityHubJsonLd,
   buildCityPageJsonLd,
   cityHubIsIndexable,
+  cityHubNoIndex,
   cityIsIndexable,
+  cityPageNoIndex,
   cityLawyers,
   cityPageDescription,
   cityPagePath,
   cityPageTitle,
   citySitemapPaths,
+  citySitemapPathsFor,
   cityValueOfProfile,
   fairOrder,
   groupLawyersByCity,
@@ -180,6 +183,37 @@ test("THE thin-page guard: 0 lawyers → noindex + out of the sitemap; 1 → ind
   assert.equal(cityHubIsIndexable(none), false);
   assert.deepEqual(citySitemapPaths(none), []);
   assert.equal(cityLawyers(none, riyadh), null, "no read is not «no lawyer»");
+});
+
+test("THE beta gate: while the directory is closed every city page and the cities page are noindex and out of the sitemap, whatever the list holds", () => {
+  // Negative control: with cityPageNoIndex = !cityIsIndexable (the gate
+  // ignored) the "closed" assertions below fail.
+  const empty: CityDirectoryLoad = { kind: "ok", byCity: {} };
+  const one: CityDirectoryLoad = { kind: "ok", byCity: groupLawyersByCity([row()]) };
+  const none: CityDirectoryLoad = { kind: "unavailable" };
+
+  // Closed (BETA_MONOPOLY_MODE on): noindex and no sitemap path, even with a listed lawyer.
+  for (const load of [empty, one, none]) {
+    assert.equal(cityPageNoIndex(load, riyadh, true), true);
+    assert.equal(cityPageNoIndex(load, jeddah, true), true);
+    assert.equal(cityHubNoIndex(load, true), true);
+    assert.deepEqual(citySitemapPathsFor(load, true), []);
+  }
+  // The page still renders its list as it is (the gate is the head + sitemap only).
+  assert.equal(cityLawyers(one, riyadh)?.length, 1);
+  assert.deepEqual(indexableCities(one), [riyadh]);
+
+  // Open (beta over): the thin-page guard alone — indexed only with at least one listed lawyer.
+  assert.equal(cityPageNoIndex(one, riyadh, false), false);
+  assert.equal(cityPageNoIndex(one, jeddah, false), true);
+  assert.equal(cityHubNoIndex(one, false), false);
+  assert.deepEqual(citySitemapPathsFor(one, false), ["/lawyers/in", "/lawyers/in/riyadh"]);
+  assert.equal(cityPageNoIndex(empty, riyadh, false), true);
+  assert.equal(cityHubNoIndex(empty, false), true);
+  assert.deepEqual(citySitemapPathsFor(empty, false), []);
+  assert.equal(cityPageNoIndex(none, riyadh, false), true);
+  assert.equal(cityHubNoIndex(none, false), true);
+  assert.deepEqual(citySitemapPathsFor(none, false), []);
 });
 
 test("the fair order: a fixed base by id, rotated one place a day, so each lawyer heads the list in turn", () => {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { evaluate, verifyOtp } from "@/lib/lawyerSignup/service";
 import { NO_STORE, readJson, signupFailure, signupGate } from "@/lib/lawyerSignup/routeGate";
 import { cleanOtpInput } from "@/lib/lawyerSignup/otpCode";
+import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 
 /**
  * POST /api/v1/lawyer/signup-verification/email/verify — Body: { code }.
@@ -21,7 +22,10 @@ export async function POST(request: NextRequest) {
   try {
     const out = await verifyOtp(gate.svc, gate.user, "email", code);
     if (!out.ok) return NextResponse.json(out, { status: out.reason === "unavailable" ? 503 : 400, headers: NO_STORE });
-    return NextResponse.json({ ok: true, state: await evaluate(gate.svc, gate.user) }, { headers: NO_STORE });
+    const state = await evaluate(gate.svc, gate.user);
+    // An instant approval is a change to the city pages' read (/lawyers/in).
+    if (state.status === "approved") revalidateLawyerCityPages();
+    return NextResponse.json({ ok: true, state }, { headers: NO_STORE });
   } catch (err) {
     return signupFailure("email/verify", err);
   }

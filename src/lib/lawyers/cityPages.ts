@@ -218,6 +218,33 @@ export function citySitemapPaths(load: CityDirectoryLoad): string[] {
   return [CITY_PAGES_BASE, ...cities.map(cityPagePath)];
 }
 
+/*
+ * THE BETA GATE (batch seo3 review, decision 1). While the lawyer directory
+ * is closed (`directoryClosed` = BETA_MONOPOLY_MODE, the same flag that keeps
+ * /lawyers/browse closed), every city page and the cities page are `noindex`
+ * and no city path is in the sitemap, whatever the list holds. The pages
+ * still render their list as it is. Once the directory opens, the thin-page
+ * guard above decides alone. The flag is an argument so both modes are tested.
+ */
+
+/** Is this city page `noindex`? Always while the directory is closed. */
+export function cityPageNoIndex(load: CityDirectoryLoad, city: LawyerCity, directoryClosed: boolean): boolean {
+  return directoryClosed || !cityIsIndexable(load, city);
+}
+
+/** Is the cities page `noindex`? Always while the directory is closed. */
+export function cityHubNoIndex(load: CityDirectoryLoad, directoryClosed: boolean): boolean {
+  return directoryClosed || !cityHubIsIndexable(load);
+}
+
+/** The sitemap's city paths: none while the directory is closed. */
+export function citySitemapPathsFor(load: CityDirectoryLoad, directoryClosed: boolean): string[] {
+  return directoryClosed ? [] : citySitemapPaths(load);
+}
+
+/** The cache tag of the city pages' one read; a write that changes who is listed clears it. */
+export const LAWYER_CITIES_CACHE_TAG = "lawyer-cities";
+
 /* ── The order: fixed base, rotated one place a day ────────────────────── */
 
 const DAY_MS = 86_400_000;

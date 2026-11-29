@@ -36,6 +36,7 @@ import { profilePhoneDecision } from "./_phone";
 import { isVerifiedPhoneDbError, VERIFIED_PHONE_PROFILE_REFUSAL_AR } from "@/lib/lawyerSignup/verifiedPhone";
 import { confirmedPhoneTakenElsewhere, PHONE_TAKEN_AR, PHONE_TAKEN_CODE, PROFILE_PHONE_CHANGE_LIMIT } from "@/lib/phoneOtp/confirmedPhone";
 import { rateLimit } from "@/lib/rateLimit";
+import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 import { licenceFormatIssue, normaliseLicence } from "@/lib/lawyerSignup/licenceFormat";
 import {
   resolveBusinessProfileScope,
@@ -916,6 +917,8 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: AR.saveFailed }, { status: 500 });
     }
     profile = data;
+    // A lawyer's name or city is on the city pages (/lawyers/in).
+    if (baseProfile.user_type === "lawyer") revalidateLawyerCityPages();
   }
 
   let roleProfile = null;
@@ -942,6 +945,8 @@ export async function PATCH(request: Request) {
       console.error("[api/v1/profile] lawyer_profiles update failed:", error.message);
       return NextResponse.json({ error: AR.saveFailed }, { status: 500 });
     }
+    // «الظهور في الدليل», specialties, years and the link are on the city pages.
+    revalidateLawyerCityPages();
     // The write succeeded, so a failed read-back is logged, not a 500.
     const { data: saved, error: readBackError } = await readOwnLawyerRow(user.id);
     if (readBackError) {

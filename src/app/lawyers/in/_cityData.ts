@@ -31,10 +31,12 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { isBuildPhase, sitemapReadFailed } from "@/lib/publicSeo/sitemapRead";
+import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
 import {
   CITY_LAWYERS_READ_CAP,
   CITY_PAGES_REVALIDATE,
-  citySitemapPaths,
+  LAWYER_CITIES_CACHE_TAG,
+  citySitemapPathsFor,
   groupLawyersByCity,
   type CityDirectoryLoad,
 } from "@/lib/lawyers/cityPages";
@@ -74,7 +76,7 @@ const readListedLawyers = (host: string): Promise<unknown[]> =>
       return (data ?? []) as unknown[];
     },
     ["lawyer-cities-v1", host],
-    { revalidate: CITY_PAGES_REVALIDATE, tags: ["lawyer-cities"] },
+    { revalidate: CITY_PAGES_REVALIDATE, tags: [LAWYER_CITIES_CACHE_TAG] },
   )();
 
 /** The listed lawyers per city — see the header for the failure policy. */
@@ -95,11 +97,19 @@ export async function loadCityDirectory(): Promise<CityDirectoryLoad> {
 }
 
 /**
+ * The beta gate (src/lib/lawyers/cityPages.ts cityPageNoIndex): the same flag
+ * that keeps /lawyers/browse closed (src/app/lawyers/browse/layout.tsx).
+ */
+export const CITY_DIRECTORY_CLOSED: boolean = BETA_MONOPOLY_MODE;
+
+/**
  * The sitemap's city entries (paths): only pages that pass the thin-page
- * guard (citySitemapPaths). A failed read is sitemapReadFailed's: nothing
+ * guard and the beta gate (citySitemapPathsFor). While the directory is
+ * closed nothing is read. A failed read is sitemapReadFailed's: nothing
  * during the build, a throw at run time (the previous sitemap stays served).
  */
 export async function lawyerCitySitemapPaths(): Promise<string[]> {
+  if (CITY_DIRECTORY_CLOSED) return [];
   let load: CityDirectoryLoad;
   try {
     load = await loadCityDirectory();
@@ -107,5 +117,5 @@ export async function lawyerCitySitemapPaths(): Promise<string[]> {
     return sitemapReadFailed<string>("lawyer cities", err instanceof Error ? err.message : String(err));
   }
   if (load.kind !== "ok") return sitemapReadFailed<string>("lawyer cities", "unavailable");
-  return citySitemapPaths(load);
+  return citySitemapPathsFor(load, CITY_DIRECTORY_CLOSED);
 }

@@ -8,10 +8,14 @@
  * page's search-engine data (Organization sameAs) and the «تابعنا على» icons
  * of /contact, within about five minutes. Nothing is on until the admin
  * switches it on.
+ *
+ * The form is editable and «حفظ» works only after the stored value was read:
+ * the save replaces the whole setting, so a failed read shows an error and a
+ * retry button, never an empty form.
  */
 
-import { useEffect, useState } from "react";
-import { FloppyDisk, ShareNetwork, SpinnerGap } from "@phosphor-icons/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowClockwise, FloppyDisk, ShareNetwork, SpinnerGap } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import {
   OFFICIAL_PROFILE_PLATFORMS,
@@ -23,6 +27,9 @@ import {
 type Entry = { url: string; active: boolean };
 type Form = Record<OfficialProfilePlatform, Entry>;
 type Status = { ok: boolean; text: string } | null;
+type LoadState = "loading" | "ok" | "failed";
+
+const LOAD_FAILED_AR = "تعذّر تحميل الإعداد، فلا يمكن الحفظ الآن حتى لا تُمسح الحسابات المحفوظة. أعد المحاولة.";
 
 function emptyForm(): Form {
   const out = {} as Form;
@@ -45,24 +52,38 @@ function formFromStored(value: unknown): Form {
 export function OfficialProfilesCard() {
   const { isDark } = useTheme();
   const [form, setForm] = useState<Form>(emptyForm);
-  const [loaded, setLoaded] = useState(false);
+  const [loadState, setLoadState] = useState<LoadState>("loading");
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<Status>(null);
+  const aliveRef = useRef(true);
+
+  // Only a 200 whose `data` is an object counts as read (a missing key in it
+  // is a setting never saved: the empty form is then the truth).
+  const load = useCallback(() => {
+    setLoadState("loading");
+    setStatus(null);
+    fetch("/api/v1/admin/settings")
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        const body = (await res.json()) as { data?: unknown } | null;
+        const data = body?.data;
+        if (typeof data !== "object" || data === null || Array.isArray(data)) throw new Error("no data");
+        if (!aliveRef.current) return;
+        setForm(formFromStored((data as Record<string, unknown>)[OFFICIAL_PROFILES_KEY]));
+        setLoadState("ok");
+      })
+      .catch(() => {
+        if (aliveRef.current) setLoadState("failed");
+      });
+  }, []);
 
   useEffect(() => {
-    let alive = true;
-    fetch("/api/v1/admin/settings")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { data?: Record<string, unknown> } | null) => {
-        if (!alive) return;
-        setForm(formFromStored(body?.data?.[OFFICIAL_PROFILES_KEY]));
-        setLoaded(true);
-      })
-      .catch(() => alive && setLoaded(true));
+    aliveRef.current = true;
+    load();
     return () => {
-      alive = false;
+      aliveRef.current = false;
     };
-  }, []);
+  }, [load]);
 
   function update(id: OfficialProfilePlatform, patch: Partial<Entry>) {
     setForm((f) => ({ ...f, [id]: { ...f[id], ...patch } }));
@@ -70,6 +91,7 @@ export function OfficialProfilesCard() {
   }
 
   async function save() {
+    if (loadState !== "ok" || saving) return;
     const value: Form = emptyForm();
     for (const p of OFFICIAL_PROFILE_PLATFORMS) value[p.id] = { url: form[p.id].url.trim(), active: form[p.id].active };
     const issue = officialProfilesSettingIssue(value);
@@ -116,13 +138,32 @@ export function OfficialProfilesCard() {
         </div>
         <button
           onClick={save}
-          disabled={!loaded || saving}
+          disabled={loadState !== "ok" || saving}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-[#0B3D2E] text-white hover:bg-[#0a3328] disabled:opacity-50 transition-colors"
         >
           {saving ? <SpinnerGap size={16} className="animate-spin" /> : <FloppyDisk size={16} />}
           حفظ
         </button>
       </div>
+      {loadState === "failed" ? (
+        <div className={`rounded-xl border p-4 text-sm ${isDark ? "border-red-400/30 text-red-300" : "border-red-200 text-red-700"}`} role="alert">
+          <p className="font-bold">{LOAD_FAILED_AR}</p>
+          <button
+            type="button"
+            onClick={load}
+            className={`mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+              isDark ? "border-white/15 text-zinc-100 hover:bg-white/5" : "border-slate-300 text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <ArrowClockwise size={14} />
+            إعادة المحاولة
+          </button>
+        </div>
+      ) : loadState === "loading" ? (
+        <p className={`text-xs ${muted}`} aria-live="polite">
+          <SpinnerGap size={14} className="inline animate-spin" /> جارٍ تحميل الإعداد…
+        </p>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {OFFICIAL_PROFILE_PLATFORMS.map((p) => (
           <div key={p.id}>
@@ -153,6 +194,7 @@ export function OfficialProfilesCard() {
           </div>
         ))}
       </div>
+      )}
       {status && (
         <p className={`text-xs mt-3 font-bold ${status.ok ? "text-emerald-500" : isDark ? "text-red-400" : "text-red-600"}`}>{status.text}</p>
       )}

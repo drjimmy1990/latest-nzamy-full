@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { readAdminBalance } from "@/lib/payments/pointsAdmin";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
+import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 import { STAFF_CHECK_UNAVAILABLE_AR, STAFF_ONLY_AR, usersPatchActions } from "@/lib/auth/staffDecision";
 import type { StaffAction } from "@/lib/auth/staffRoles";
 import { isAssignableUserType } from "@/lib/auth/userTypes";
@@ -327,6 +328,9 @@ export async function PATCH(
     if (updateError) {
       return dbErrorJson("admin/users/[id] PATCH", updateError);
     }
+
+    // A type change can add or remove a lawyer from the city pages (/lawyers/in).
+    if (body.user_type !== undefined) revalidateLawyerCityPages();
 
     // ── The audit row's profile half (owner ٢١٠): the profile write is done ──
     const prior = (existing ?? {}) as Record<string, unknown>;
@@ -723,6 +727,9 @@ export async function DELETE(
         return NextResponse.json({ error }, { status: run.outcome === "blocked" ? 409 : 500 });
       }
     }
+
+    // A deleted lawyer leaves the city pages (/lawyers/in) at once.
+    revalidateLawyerCityPages();
 
     await logAdminAction({
       actorId: gate.userId,

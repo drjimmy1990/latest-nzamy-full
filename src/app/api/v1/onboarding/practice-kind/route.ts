@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { isAuthUnavailable, authUnavailableResponse, frozenAccountResponse } from "@/lib/auth/apiAuth";
 import { isPracticeKind } from "@/lib/auth/claimKinds";
+import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 
 /**
  * /api/v1/onboarding/practice-kind — R9 (owner TODO 17 Nov 2026), migration
@@ -96,6 +97,8 @@ export async function POST(request: NextRequest) {
         { status: 409 },
       );
     }
+    // An independent consultant is not on the city pages (/lawyers/in).
+    revalidateLawyerCityPages();
     // The trace is the row itself: practice_kind_confirmed_at is the moment he
     // answered (admin_audit_events is written by adminAudit.ts and the claim only).
     return NextResponse.json({ ok: true, practiceKind });

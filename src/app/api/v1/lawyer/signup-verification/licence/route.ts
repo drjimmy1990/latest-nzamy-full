@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { evaluate, storeLicenceImage } from "@/lib/lawyerSignup/service";
 import { MULTIPART_ALLOWANCE, NO_STORE, signupFailure, signupGate } from "@/lib/lawyerSignup/routeGate";
 import { LICENCE_ERRORS, LICENCE_MAX_BYTES } from "@/lib/services/licenceUpload";
+import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 
 /**
  * POST /api/v1/lawyer/signup-verification/licence — the licence photo
@@ -44,7 +45,10 @@ export async function POST(request: NextRequest) {
     // registry — a name that does not match only holds the account.
     const stored = await storeLicenceImage(gate.svc, gate.user, file, "signup", fullName);
     if (!stored.ok) return NextResponse.json({ error: stored.error }, { status: stored.status, headers: NO_STORE });
-    return NextResponse.json(await evaluate(gate.svc, gate.user, { fullName }), { headers: NO_STORE });
+    const state = await evaluate(gate.svc, gate.user, { fullName });
+    // An instant approval is a change to the city pages' read (/lawyers/in).
+    if (state.status === "approved") revalidateLawyerCityPages();
+    return NextResponse.json(state, { headers: NO_STORE });
   } catch (err) {
     return signupFailure("licence POST", err);
   }
