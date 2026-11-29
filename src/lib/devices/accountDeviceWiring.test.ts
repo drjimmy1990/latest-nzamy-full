@@ -40,7 +40,9 @@ test("/device-limit is public (not PROTECTED: no loop), private to search engine
   assert.match(page, /href="\/contact"/);
   // Signing out here ends THIS session only, never the two registered devices'.
   assert.match(page, /signOut\(\{ scope: "local" \}\)/);
+  // l20 (٢٥٣): no removal FROM the refused device — only where to do it.
   assert.doesNotMatch(page, /LibraryDeviceList|\/revoke/);
+  assert.match(page, /\{ACCOUNT_DEVICE_SELF_SWAP_HINT_AR\}/);
   assert.match(read("app/device-limit/layout.tsx"), /robots: PRIVATE_ROBOTS/);
   assert.match(read("lib/publicSeo/privatePages.ts"), /"\/device-limit"/);
 });
@@ -66,19 +68,23 @@ test("the library routes use the account gate, never check or hand a cookie to a
   assert.doesNotMatch(src, /request\.json\(/);
 });
 
-test("while the account limit is on, signing out frees no place and a user cannot remove his own devices", () => {
+test("while the account limit is on, signing out frees no place; a removal goes through the bounded self-swap (l20 ٢٥٣)", () => {
   const signOut = read("app/api/v1/library/devices/sign-out/route.ts");
-  const on = signOut.indexOf("if (await accountDeviceLimitOn()) return NextResponse.json({ released: 0 }, { headers: NO_STORE });");
+  const on = signOut.indexOf("if (await accountDeviceLimitOn(user.id)) return NextResponse.json({ released: 0 }, { headers: NO_STORE });");
   assert.ok(on > 0);
   assert.ok(on < signOut.indexOf("revokeLibraryDevice(user.id"), "decided before any revoke");
   const revoke = read("app/api/v1/library/devices/[id]/revoke/route.ts");
-  const gate = revoke.indexOf("if (await accountDeviceLimitOn()) {");
+  const gate = revoke.indexOf("if (await accountDeviceLimitOn(user.id)) {");
   assert.ok(gate > 0);
-  assert.match(revoke.slice(gate, gate + 260), /ACCOUNT_DEVICE_SWITCH_AR, code: "device_switch_admin_only"[\s\S]*status: 403/);
-  assert.ok(gate < revoke.indexOf("revokeLibraryDevice(user.id"), "decided before any revoke");
-  // The lists the user sees are read-only then.
-  assert.match(read("app/settings/components/tabs/LibraryDevicesPanel.tsx"), /readOnly=\{data\.enabled\}/);
-  assert.match(read("app/laws/my/_DevicesBlock.tsx"), /readOnly=\{data\.enabled\}/);
+  const block = revoke.slice(gate, revoke.indexOf("// disabled (the switch changed since it was read)", gate));
+  assert.match(block, /await selfRemoveAccountDevice\(user\.id, id, await currentDeviceHash\(\)\)/);
+  // before 20261215_60 runs: the l19 refusal, unchanged
+  assert.match(block, /if \(swap\.missing\) \{[\s\S]*ACCOUNT_DEVICE_SWITCH_AR, code: "device_switch_admin_only"[\s\S]*status: 403/);
+  assert.match(block, /if \(answer !== "fallback"\) return NextResponse\.json\(answer\.body, \{ status: answer\.status, headers: NO_STORE \}\);/);
+  assert.ok(gate < revoke.indexOf("revokeLibraryDevice(user.id"), "decided before the free revoke");
+  // The lists: read-only only while the self-swap is unknown (the migration not run).
+  assert.match(read("app/settings/components/tabs/LibraryDevicesPanel.tsx"), /readOnly=\{data\.enabled && !data\.selfSwap\}/);
+  assert.match(read("app/laws/my/_DevicesBlock.tsx"), /readOnly=\{data\.enabled && !data\.selfSwap\}/);
   assert.match(read("components/library/LibraryDeviceList.tsx"), /\{!readOnly && \(/);
 });
 

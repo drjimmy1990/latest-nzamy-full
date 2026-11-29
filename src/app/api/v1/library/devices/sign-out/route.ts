@@ -31,7 +31,7 @@ export async function POST() {
     // D6: a frozen account (a pending deletion) writes nothing — its sign-out
     // still goes on (this answer never fails it).
     if (frozenAccountResponse(user)) return NextResponse.json({ released: 0 }, { headers: NO_STORE });
-    if (await accountDeviceLimitOn()) return NextResponse.json({ released: 0 }, { headers: NO_STORE });
+    if (await accountDeviceLimitOn(user.id)) return NextResponse.json({ released: 0 }, { headers: NO_STORE });
     const result = await revokeLibraryDevice(user.id, { deviceHash: hash }, "sign_out", user.id);
     return NextResponse.json({ released: result.ok ? result.count : 0 }, { headers: NO_STORE });
   } catch (err) {

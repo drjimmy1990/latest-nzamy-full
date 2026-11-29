@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { marketCaseExemption } from "@/lib/auth/officePages";
 import {
   OFFICE_PLAN_UNAVAILABLE_AR,
   officeGateDecision,
@@ -60,5 +61,38 @@ export async function officePlanRefusal(
     });
   }
   console.error("[officePlan] check failed:", read.error?.code ?? "no-data");
+  return NextResponse.json({ error: OFFICE_PLAN_UNAVAILABLE_AR }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+}
+
+/**
+ * L20-06 (owner ٢٤٩): the market-case exemption on top of officePlanRefusal.
+ *
+ *   const locked = await officeRefusalUnlessMarketCase(
+ *     await officePlanRefusal(supabase, "cases", auth.userType), supabase, user.id, [caseId]);
+ *   if (locked) return locked;
+ *
+ * Not locked → null (nothing read). A 503 (the check failed) stays a 503. A
+ * 403 refusal is lifted only when every case id is a market case assigned to
+ * this user (marketCasesExempt), read with the SESSION client (RLS: he sees
+ * the case because it is his) — an unreadable or missing case, an empty id, or
+ * no id keeps the refusal; a failed read answers 503 (fail closed).
+ */
+export async function officeRefusalUnlessMarketCase(
+  locked: NextResponse | null,
+  supabase: SupabaseClient,
+  userId: string,
+  caseIds: ReadonlyArray<string | null | undefined>,
+): Promise<NextResponse | null> {
+  if (!locked) return null;
+  const decision = await marketCaseExemption(locked.status, caseIds, userId, async (ids) => {
+    const { data, error } = await supabase
+      .from("service_requests")
+      .select("id, assigned_to, requester_user_id")
+      .in("id", ids);
+    if (error) console.error("[officePlan] market case read failed:", error.code ?? "no-code");
+    return { rows: (data ?? null) as Array<Record<string, unknown>> | null, failed: !!error };
+  });
+  if (decision === "go") return null;
+  if (decision === "keep") return locked;
   return NextResponse.json({ error: OFFICE_PLAN_UNAVAILABLE_AR }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
 }

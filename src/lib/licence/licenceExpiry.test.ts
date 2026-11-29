@@ -21,7 +21,9 @@ import {
   licenceLogKey,
   licenceNoticeKey,
   licenceNoticeMuted,
+  LICENCE_EXPIRED_ALERT_DAYS,
   pageLicenceNotices,
+  planLicenceAlertNotices,
   planLicenceExpiryNotices,
   riyadhToday,
 } from "./licenceExpiry.ts";
@@ -189,4 +191,34 @@ test("l19 review N2 + N3: the route pages with the log, and a failed suspension 
   assert.match(src, /\.from\("email_reminder_log"\)[\s\S]{0,200}\.eq\("status", "sent"\)/);
   assert.doesNotMatch(src, /\.slice\(0, MAX_NOTICES\)/, "no unordered head slice");
   assert.match(src, /if \(!banned \|\| banned\.error \|\| !Array\.isArray\(banned\.data\)\) \{[\s\S]{0,200}continue;/, "fail closed on the suspension read");
+});
+
+test("٢٤٧ (l20): the cron sends to licences expired within the last 90 days or expiring in 30 / 7 / 0 days; the banner keeps older ones", () => {
+  // NOW = 28 Nov 2026 in Riyadh
+  const row = (id: string, expiry: string) => ({ user_id: id, holder: "lawyer", subject_id: id, expiry });
+  const rows = [
+    row("in30", "2026-12-28"),  // +30 → 30d
+    row("in7", "2026-12-05"),   // +7 → 7d
+    row("today", "2026-11-28"), // 0 → 0d
+    row("m90", "2026-08-30"),   // −90 → still told (0d)
+    row("m91", "2026-08-29"),   // −91 → no longer told
+    row("old", "2025-01-01"),   // long past → no longer told
+    row("in31", "2026-12-29"),  // +31 → not yet
+  ];
+  assert.equal(LICENCE_EXPIRED_ALERT_DAYS, 90);
+  const days = (id: string) => licenceDaysLeft(rows.find((r) => r.user_id === id)?.expiry, NOW);
+  assert.equal(days("m90"), -90);
+  assert.equal(days("m91"), -91);
+  assert.deepEqual(planLicenceAlertNotices(rows, NOW).map((p) => [p.row.user_id, p.stage]), [
+    ["in30", "30d"], ["in7", "7d"], ["today", "0d"], ["m90", "0d"],
+  ]);
+  // negative control: the unfiltered plan (the banner's) still has the −91 and the long-past licences
+  const all = planLicenceExpiryNotices(rows, NOW).map((p) => p.row.user_id);
+  assert.ok(all.includes("m91") && all.includes("old"));
+  assert.equal(bannerLicence([row("old", "2025-01-01")], NOW)?.row.user_id, "old", "the holder's own banner is not cut at 90 days");
+  // the cron plans with the 90-day rule, before the cap
+  const src = read("src", "app", "api", "v1", "cron", "licence-expiry", "route.ts");
+  assert.match(src, /const all = planLicenceAlertNotices\(/);
+  assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\//g, ""), /planLicenceExpiryNotices\(/);
+  assert.ok(src.indexOf("planLicenceAlertNotices(") < src.indexOf("pageLicenceNotices(all"), "filtered before the cap");
 });

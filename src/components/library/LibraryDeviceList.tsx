@@ -4,6 +4,12 @@ import { useState } from "react";
 import { DeviceMobile, Desktop, SignOut, SpinnerGap } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { deviceLastSeenAr } from "@/lib/library/readerRefusal";
+import {
+  ACCOUNT_DEVICE_SELF_SWAP_CONFIRM_AR,
+  ACCOUNT_DEVICE_SELF_SWAP_RULE_AR,
+  deviceSwapWindowAr,
+  type SelfSwapState,
+} from "@/lib/devices/accountDevice";
 
 export interface LibraryDeviceRow {
   id: string;
@@ -12,6 +18,8 @@ export interface LibraryDeviceRow {
   current?: boolean;
   /** Owner ٢٣٣ (20261209_40): the slot the device holds. */
   kind?: "mobile" | "desktop" | null;
+  /** l20 (owner ٢٥٣): unseen for 60 days — its place is free, removing it is not counted. */
+  idle?: boolean;
 }
 
 /**
@@ -25,11 +33,19 @@ export default function LibraryDeviceList({
   onRevoked,
   revokeLabel = "تسجيل خروج هذا الجهاز",
   readOnly = false,
+  selfSwap = null,
 }: {
   devices: LibraryDeviceRow[];
   onRevoked: (id: string) => void;
   /** Batch l19 (owner ٢٣٣): while the account limit is on, no removal button (switching goes through the administration). */
   readOnly?: boolean;
+  /**
+   * l20 (owner ٢٥٣): the account limit is on and the self-service removal
+   * exists — «إزالة الجهاز» with a confirmation (it is counted: once per 30
+   * days, at most twice per 90 days), disabled while the allowance is used
+   * (an idle device can always be removed, uncounted).
+   */
+  selfSwap?: SelfSwapState | null;
   /** The button's wording; «مكتبتي» (/laws/my) says «إنهاء الجلسة». */
   revokeLabel?: string;
 }) {
@@ -38,7 +54,8 @@ export default function LibraryDeviceList({
   const [error, setError] = useState<string | null>(null);
   const now = Date.now();
 
-  async function revoke(id: string) {
+  async function revoke(id: string, counted: boolean) {
+    if (counted && typeof window !== "undefined" && !window.confirm(ACCOUNT_DEVICE_SELF_SWAP_CONFIRM_AR)) return;
     setBusy(id);
     setError(null);
     try {
@@ -49,7 +66,7 @@ export default function LibraryDeviceList({
       if (!res.ok) {
         const body: unknown = await res.json().catch(() => null);
         const msg = body && typeof body === "object" ? (body as { error?: unknown }).error : null;
-        setError(typeof msg === "string" ? msg : "تعذّر تسجيل خروج الجهاز.");
+        setError(typeof msg === "string" ? msg : selfSwap ? "تعذّر إزالة الجهاز." : "تعذّر تسجيل خروج الجهاز.");
         return;
       }
       onRevoked(id);
@@ -59,6 +76,8 @@ export default function LibraryDeviceList({
       setBusy(null);
     }
   }
+
+  const swapUsed = selfSwap !== null && !selfSwap.allowed;
 
   if (devices.length === 0) {
     return <p className={`text-xs ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>لا توجد أجهزة مصرّحة حالياً.</p>;
@@ -70,6 +89,9 @@ export default function LibraryDeviceList({
         const phone = d.kind ? d.kind === "mobile" : d.label.startsWith("جوال") || d.label.startsWith("جهاز لوحي");
         const Icon = phone ? DeviceMobile : Desktop;
         const seen = deviceLastSeenAr(d.lastSeen, now);
+        // l20 (owner ٢٥٣): a counted removal is held while the allowance is used; an idle device never is.
+        const counted = selfSwap !== null && d.idle !== true;
+        const held = counted && swapUsed;
         return (
           <div
             key={d.id}
@@ -89,15 +111,18 @@ export default function LibraryDeviceList({
                   )}
                 </p>
                 {seen && (
-                  <p className={`text-[11px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>آخر استخدام: {seen}</p>
+                  <p className={`text-[11px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                    آخر استخدام: {seen}
+                    {d.idle && " — غير مستخدم منذ ٦٠ يوماً، ومكانه متاح لجهاز جديد"}
+                  </p>
                 )}
               </div>
             </div>
             {!readOnly && (
             <button
               type="button"
-              onClick={() => revoke(d.id)}
-              disabled={busy !== null}
+              onClick={() => revoke(d.id, counted)}
+              disabled={busy !== null || held}
               className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
                 isDark
                   ? "border-red-500/25 bg-red-500/10 text-red-300 hover:bg-red-500/20"
@@ -105,12 +130,17 @@ export default function LibraryDeviceList({
               }`}
             >
               {busy === d.id ? <SpinnerGap size={13} className="animate-spin" /> : <SignOut size={13} />}
-              {revokeLabel}
+              {selfSwap ? "إزالة الجهاز" : revokeLabel}
             </button>
             )}
           </div>
         );
       })}
+      {selfSwap && (
+        <p className={`text-[11px] leading-5 ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+          {swapUsed ? deviceSwapWindowAr(selfSwap.nextAllowedAt) : ACCOUNT_DEVICE_SELF_SWAP_RULE_AR}
+        </p>
+      )}
       {error && <p className={`text-xs ${isDark ? "text-red-300" : "text-red-600"}`}>{error}</p>}
     </div>
   );

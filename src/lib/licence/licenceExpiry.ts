@@ -130,6 +130,23 @@ export function planLicenceExpiryNotices(rows: readonly LicenceExpiryRow[], now:
   return out;
 }
 
+/**
+ * Owner ٢٤٧ (28 Nov 2026): «يُرسل لمن انتهت رخصته خلال آخر 90 يوماً أو تنتهي
+ * خلال 30 / 7 / 0 يوماً». A licence that expired longer ago than this is not
+ * sent a notice by the cron any more.
+ */
+export const LICENCE_EXPIRED_ALERT_DAYS = 90;
+
+/**
+ * The notices the daily cron SENDS: the planned ones (30 / 7 / 0 bands)
+ * without the licences that expired more than 90 days ago (owner ٢٤٧). Only
+ * the cron: the dashboard banner (bannerLicence) keeps telling the holder
+ * himself about an older expiry.
+ */
+export function planLicenceAlertNotices(rows: readonly LicenceExpiryRow[], now: Date): PlannedLicenceNotice[] {
+  return planLicenceExpiryNotices(rows, now).filter((p) => p.daysLeft >= -LICENCE_EXPIRED_ALERT_DAYS);
+}
+
 /** The once-only key of a planned notice — the columns of public.email_reminder_log, joined. */
 export function licenceNoticeKey(p: PlannedLicenceNotice): string {
   return [licenceExpiryKind(p.stage), p.row.subject_id, p.row.user_id, String(p.row.expiry).slice(0, 10)].join("|");

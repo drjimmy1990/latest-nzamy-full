@@ -104,6 +104,10 @@ export function officeLockContinue(href: string): { href: string; label: string 
   if (href === "/dashboard/lawyer/vault") {
     return { href: "/dashboard/lawyer/vault?tab=branding", label: "الورق المروّس" };
   }
+  // L20-06 (owner ٢٤٩): a market case's hearings are free — on that case's page.
+  if (href === "/dashboard/lawyer/hearings") {
+    return { href: "/dashboard/lawyer/cases", label: "جلسات قضايا السوق (من صفحة كل قضية)" };
+  }
   return null;
 }
 

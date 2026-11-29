@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
@@ -60,7 +60,10 @@ export async function PUT(request: NextRequest, context: Ctx) {
     const o = await open(context);
     if ("response" in o) return o.response;
     // Owner ق٢٦-٤ / ق٢٦-٥: «cases» is «إدارة المكتب» — refused on the free side.
-    const officeLocked = await officePlanRefusal(o.auth.supabase, "cases", o.auth.userType);
+    // L20-06 (owner ٢٤٩): free for a market case assigned to him.
+    const officeLocked = await officeRefusalUnlessMarketCase(
+      await officePlanRefusal(o.auth.supabase, "cases", o.auth.userType),
+      o.auth.supabase, o.auth.user.id, [o.caseId]);
     if (officeLocked) return officeLocked;
     const { user, supabase } = o.auth;
     const body = (await request.json().catch(() => null)) as { nodes?: unknown; edges?: unknown; viewport?: unknown; baseUpdatedAt?: unknown } | null;
@@ -102,7 +105,10 @@ export async function PATCH(request: NextRequest, context: Ctx) {
     const o = await open(context);
     if ("response" in o) return o.response;
     // Owner ق٢٦-٤ / ق٢٦-٥: «cases» is «إدارة المكتب» — refused on the free side.
-    const officeLocked = await officePlanRefusal(o.auth.supabase, "cases", o.auth.userType);
+    // L20-06 (owner ٢٤٩): free for a market case assigned to him.
+    const officeLocked = await officeRefusalUnlessMarketCase(
+      await officePlanRefusal(o.auth.supabase, "cases", o.auth.userType),
+      o.auth.supabase, o.auth.user.id, [o.caseId]);
     if (officeLocked) return officeLocked;
     const body = (await request.json().catch(() => null)) as { name?: unknown } | null;
     const checked = checkBoardName(body?.name);
