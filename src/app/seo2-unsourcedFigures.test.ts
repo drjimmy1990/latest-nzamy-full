@@ -116,3 +116,28 @@ test("٢٥٩: no «thousands of lawyers / clients»-type claim or rank badge on 
   assert.doesNotMatch(market, /الأعلى تقييماً|Top Rated/, "no rating exists to rank by");
   assert.doesNotMatch(market, /40\+|١٥\+|15\+/, "no counted feature figure");
 });
+
+/**
+ * Batch seo3 (polish, item 3; owner ٢٥٩ «وأي أرقام غير موثّقة مشابهة»): the
+ * illustrative figures left on public pages after seo2 — the home hero's
+ * «تقدم القضية ٦٨%», the /services/corporate 78/45/91٪ bars, /services/tracking's
+ * «أكثر من ٢٠ جهة» / «+ ١٢ جهة أخرى» (eight are listed) and its sample card's
+ * typed ٥٠٪, and /about's unconfirmed years (٢٠٢٠ / ٢٠٢٢ / ٢٠٢٤, «خمس سنوات»;
+ * the rule of owner ١٠٧: no date unless it is confirmed).
+ * Negative control: on eea5914a every assertion below fails.
+ */
+test("٢٥٩ (seo3): no sample percentage, coverage count or unconfirmed year on the home hero, corporate, tracking and about pages", () => {
+  const hero = code("../components/Hero.tsx");
+  assert.doesNotMatch(hero, /٦٨|68%|تقدم القضية|Case Progress/, "Hero.tsx");
+  const corporate = code("./services/corporate/page.tsx");
+  assert.doesNotMatch(corporate, /78, 45, 91|\[78|٪<\/span>/, "services/corporate");
+  for (const rel of ["./services/tracking/page.tsx", "../components/tracking/constants.ts"]) {
+    assert.doesNotMatch(code(rel), /٢٠ جهة|١٢ جهة|than 20|12 more/, rel);
+  }
+  const mock = code("../components/tracking/TrackingMockCard.tsx");
+  assert.doesNotMatch(mock, /٥٠٪|"50%"/, "the sample card's bar comes from its own steps");
+  assert.match(mock, /trackingSteps\.filter\(\(s\) => s\.status === "done"\)\.length/);
+  const about = code("./about/page.tsx");
+  assert.doesNotMatch(about, /٢٠٢٠|٢٠٢٢|٢٠٢٤|2020|2022|2024|خمس سنوات|five years/i, "about");
+  assert.match(about, /year: "المرحلة الأولى"/);
+});

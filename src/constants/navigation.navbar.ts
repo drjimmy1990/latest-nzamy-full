@@ -20,7 +20,9 @@ import type { NavItem } from "./navigation.types";
 // a recorded decision; the ones left out, and why, are LEFT_OUT in
 // navigation.navbar.test.ts. Re-vet a page there before adding it here.
 export const PUBLIC_NAV: NavItem[] = [
-  { label: "الرئيسية",          labelEn: "Home",           href: "/?noredirect=true" },
+  // Plain "/": a click marks the tab so a signed-in visitor stays on the home
+  // page (src/components/homeRedirect.ts) — no second address for it.
+  { label: "الرئيسية",          labelEn: "Home",           href: "/" },
   {
     label: "الخدمات", labelEn: "Services", href: "#services",
     children: [

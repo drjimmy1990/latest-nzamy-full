@@ -5,6 +5,9 @@ import { motion, useInView } from 'framer-motion';
 import Link from 'next/link';
 import { COMING_SOON_BADGE_AR } from '@/constants/betaGatedRoutes';
 import ServiceJsonLd from '@/components/seo/ServiceJsonLd';
+import { servicePriceOffers } from '@/lib/publicSeo/servicePriceOffers';
+// The plan prices: one module, also read by the Offer JSON-LD above.
+import { CORPORATE_PLAN_PRICES, groupThousandsAr } from '@/constants/servicePagePrices';
 import {
   Buildings,
   FileText,
@@ -17,13 +20,15 @@ import {
   Gavel,
 } from '@phosphor-icons/react';
 
-const FadeUp = ({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) => {
+// `first`: a block of the first viewport, drawn by the server HTML as it
+// finally looks (no opacity:0 before the scripts run).
+const FadeUp = ({ children, delay = 0, first = false }: { children: React.ReactNode; delay?: number; first?: boolean }) => {
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, margin: '-60px' });
   return (
     <motion.div
       ref={ref}
-      initial={{ opacity: 0, y: 28 }}
+      initial={first ? false : { opacity: 0, y: 28 }}
       animate={inView ? { opacity: 1, y: 0 } : {}}
       transition={{ duration: 0.52, delay, ease: [0.16, 1, 0.3, 1] }}
     >
@@ -73,8 +78,8 @@ const solutions = [
 
 const plans = [
   {
-    name: 'الأساسية',
-    price: '٢,٤٩٩',
+    name: CORPORATE_PLAN_PRICES.basic.nameAr,
+    price: groupThousandsAr(CORPORATE_PLAN_PRICES.basic.sar),
     period: 'شهرياً',
     perks: [
       'مراجعة ٣ عقود شهرياً',
@@ -85,8 +90,8 @@ const plans = [
     highlight: false,
   },
   {
-    name: 'المؤسسية',
-    price: '٥,٩٩٩',
+    name: CORPORATE_PLAN_PRICES.enterprise.nameAr,
+    price: groupThousandsAr(CORPORATE_PLAN_PRICES.enterprise.sar),
     period: 'شهرياً',
     perks: [
       'عقود غير محدودة',
@@ -102,30 +107,31 @@ const plans = [
 export default function CorporateServicePage() {
   return (
     <div className="min-h-[100dvh] bg-surface pt-24 pb-20" dir="rtl" lang="ar">
-      {/* seo1: Service + BreadcrumbList JSON-LD (its layout also wraps the sub-pages). */}
-      <ServiceJsonLd path="/services/corporate" />
+      {/* Service + Offer + BreadcrumbList JSON-LD, printed here because its layout also
+          wraps the sub-pages; the offers are the plan prices below (servicePagePrices.ts). */}
+      <ServiceJsonLd path="/services/corporate" offers={servicePriceOffers("/services/corporate")} />
 
       {/* ── Hero ── */}
       <section className="max-w-[1400px] mx-auto px-6 md:px-10 grid grid-cols-1 lg:grid-cols-[60%_40%] gap-12 items-center min-h-[56vh]">
         <div className="space-y-7">
-          <FadeUp>
+          <FadeUp first>
             <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-gold px-3 py-1 rounded-full border border-gold/30 bg-gold/5">
               خدمات الشركات B2B
             </span>
           </FadeUp>
-          <FadeUp delay={0.07}>
+          <FadeUp first delay={0.07}>
             <h1 className="text-[clamp(2rem,5vw,3.5rem)] font-bold tracking-tight leading-[1.1] text-ink" style={{ fontFamily: 'var(--font-brand)' }}>
               حماية قانونية
               <br />
               <span className="text-royal">تتناسب مع حجم مؤسستك.</span>
             </h1>
           </FadeUp>
-          <FadeUp delay={0.12}>
+          <FadeUp first delay={0.12}>
             <p className="text-ink-muted text-lg leading-relaxed max-w-[50ch]">
               من العقود والعمالة حتى الامتثال التنظيمي — تغطية قانونية مؤسسية شاملة دون تكلفة توظيف مستشار متفرّغ.
             </p>
           </FadeUp>
-          <FadeUp delay={0.18}>
+          <FadeUp first delay={0.18}>
             <div className="flex flex-wrap gap-3 pt-2">
               <Link
                 href="/book"
@@ -138,7 +144,7 @@ export default function CorporateServicePage() {
           </FadeUp>
         </div>
 
-        <FadeUp delay={0.2}>
+        <FadeUp first delay={0.2}>
           <div className="p-8 rounded-3xl border border-slate-200 bg-white dark:bg-dark-card shadow-[0_20px_60px_-15px_rgba(11,61,46,0.08)]">
             <div className="flex items-center gap-3 mb-6">
               <div className="w-10 h-10 rounded-xl bg-royal/10 flex items-center justify-center">
@@ -147,20 +153,12 @@ export default function CorporateServicePage() {
               <h3 className="font-semibold text-ink">تقييم مؤسستك</h3>
             </div>
             <div className="space-y-3">
-              {['الامتثال للأنظمة', 'مخاطر العقود', 'حقوق الملكية الفكرية'].map((item, i) => (
+              {/* What the assessment looks at — a list, not a score (owner ٢٥٩: the
+                  78/45/91٪ bars were sample figures with no source). */}
+              {['الامتثال للأنظمة', 'مخاطر العقود', 'حقوق الملكية الفكرية'].map((item) => (
                 <div key={item} className="flex items-center justify-between py-2.5 border-b border-slate-100 last:border-0">
                   <span className="text-sm text-ink-muted">{item}</span>
-                  <div className="flex items-center gap-2">
-                    <div className="h-1.5 w-24 rounded-full bg-slate-100 overflow-hidden">
-                      <motion.div
-                        className="h-full rounded-full bg-royal"
-                        initial={{ width: 0 }}
-                        animate={{ width: `${[78, 45, 91][i]}%` }}
-                        transition={{ delay: 0.8 + i * 0.2, duration: 0.8, ease: 'easeOut' }}
-                      />
-                    </div>
-                    <span className="text-xs font-mono text-royal font-semibold">{[78, 45, 91][i]}٪</span>
-                  </div>
+                  <span className="text-xs text-royal font-semibold">ضمن التقييم</span>
                 </div>
               ))}
             </div>

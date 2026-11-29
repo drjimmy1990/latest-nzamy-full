@@ -33,8 +33,10 @@ import { CLIENT_SERVICE_CATEGORIES } from "./clientServiceCatalog.ts";
 import { categoryFromSearch } from "../app/dashboard/client/services/_category-param.ts";
 
 // Every destination the visitor navbar linked on 18 Oct, before item 129.
+// The home link was "/?noredirect=true" then; it is "/" since batch seo3 (the
+// same page — homeRedirect.ts keeps a signed-in visitor on it after a click).
 const HREFS_BEFORE_ITEM_129 = [
-  "/?noredirect=true",
+  "/",
   "/services/individuals",
   "/services/business",
   "/services/lawyers",

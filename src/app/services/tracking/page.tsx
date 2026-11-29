@@ -212,8 +212,8 @@ export default function TrackingPage() {
             </h2>
             <p className="text-gray-500 dark:text-gray-400 max-w-xl mx-auto">
               {isRTL
-                ? "تغطية شاملة لأكثر من ٢٠ جهة حكومية رئيسية في المملكة العربية السعودية"
-                : "Comprehensive coverage of more than 20 major government entities in Saudi Arabia"}
+                ? "من الجهات الحكومية الرئيسية التي نتابع لديها المعاملات في المملكة العربية السعودية"
+                : "Among the main government entities we follow up with in Saudi Arabia"}
             </p>
           </motion.div>
 
@@ -248,7 +248,7 @@ export default function TrackingPage() {
               className="flex items-center gap-2 bg-[#0B3D2E]/5 dark:bg-[#0B3D2E]/20 border border-[#0B3D2E]/20 dark:border-[#C8A762]/20 rounded-2xl px-5 py-3.5"
             >
               <span className="text-sm font-semibold text-[#0B3D2E] dark:text-[#C8A762]">
-                {isRTL ? "+ ١٢ جهة أخرى" : "+ 12 more entities"}
+                {isRTL ? "وجهات حكومية أخرى" : "And other government entities"}
               </span>
             </motion.div>
           </div>

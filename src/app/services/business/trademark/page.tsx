@@ -9,6 +9,8 @@ import {
   CurrencyDollar, CaretDown, Lightning, Warning, Globe,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+// The card prices: one module, also read by this page's Offer JSON-LD.
+import { TRADEMARK_PRICES as TM, groupThousands } from "@/constants/servicePagePrices";
 
 const txt = {
   ar: {
@@ -16,17 +18,17 @@ const txt = {
     badge: "الملكية الفكرية",
     title: "تسجيل العلامات التجارية في المملكة",
     subtitle: "نحمي علامتك التجارية قانونياً عبر التسجيل في الهيئة السعودية للملكية الفكرية (SAIP) — بحث مسبق، تقديم الطلب، ومتابعة حتى الحصول على الشهادة.",
-    price: "يبدأ من 2,499 ر.س",
+    price: `يبدأ من ${groupThousands(TM.heroFrom)} ر.س`,
     duration: "30 — 90 يوم عمل",
     ctaMain: "احجز استشارة تسجيل",
     ctaWa: "تواصل عبر واتساب",
     servicesTitle: "خدماتنا في العلامات التجارية",
     services: [
-      { name: "بحث مسبق عن العلامة", desc: "فحص شامل في قاعدة بيانات SAIP للتأكد من عدم وجود علامة مشابهة قبل التقديم.", icon: MagnifyingGlass, price: "499 ر.س" },
-      { name: "تسجيل علامة تجارية جديدة", desc: "تقديم طلب التسجيل الكامل مع متابعة الإجراءات حتى صدور شهادة التسجيل.", icon: Stamp, price: "2,499 ر.س" },
-      { name: "تجديد علامة تجارية", desc: "تجديد تسجيل العلامة قبل انتهاء مدة الحماية (10 سنوات).", icon: ShieldCheck, price: "1,499 ر.س" },
-      { name: "حماية دولية (بروتوكول مدريد)", desc: "تسجيل علامتك في عدة دول عبر النظام الدولي لتسجيل العلامات.", icon: Globe, price: "يبدأ من 4,999 ر.س" },
-      { name: "الاعتراض والدفاع", desc: "تقديم اعتراض على علامات مشابهة أو الدفاع عن علامتك ضد الاعتراضات.", icon: Warning, price: "3,999 ر.س" },
+      { name: TM.services.search.nameAr, desc: "فحص شامل في قاعدة بيانات SAIP للتأكد من عدم وجود علامة مشابهة قبل التقديم.", icon: MagnifyingGlass, price: `${groupThousands(TM.services.search.sar)} ر.س` },
+      { name: TM.services.registration.nameAr, desc: "تقديم طلب التسجيل الكامل مع متابعة الإجراءات حتى صدور شهادة التسجيل.", icon: Stamp, price: `${groupThousands(TM.services.registration.sar)} ر.س` },
+      { name: TM.services.renewal.nameAr, desc: "تجديد تسجيل العلامة قبل انتهاء مدة الحماية (10 سنوات).", icon: ShieldCheck, price: `${groupThousands(TM.services.renewal.sar)} ر.س` },
+      { name: TM.services.madrid.nameAr, desc: "تسجيل علامتك في عدة دول عبر النظام الدولي لتسجيل العلامات.", icon: Globe, price: `يبدأ من ${groupThousands(TM.services.madrid.sar)} ر.س` },
+      { name: TM.services.opposition.nameAr, desc: "تقديم اعتراض على علامات مشابهة أو الدفاع عن علامتك ضد الاعتراضات.", icon: Warning, price: `${groupThousands(TM.services.opposition.sar)} ر.س` },
     ],
     stepsTitle: "خطوات التسجيل",
     steps: [
@@ -57,17 +59,17 @@ const txt = {
     badge: "Intellectual Property",
     title: "Trademark Registration in Saudi Arabia",
     subtitle: "We legally protect your brand through registration with the Saudi Authority for Intellectual Property (SAIP) — prior search, application filing, and follow-up until certification.",
-    price: "Starting from SAR 2,499",
+    price: `Starting from SAR ${groupThousands(TM.heroFrom)}`,
     duration: "30 — 90 business days",
     ctaMain: "Book Registration Consultation",
     ctaWa: "Contact via WhatsApp",
     servicesTitle: "Our Trademark Services",
     services: [
-      { name: "Prior Trademark Search", desc: "Comprehensive search in SAIP database to ensure no similar marks exist.", icon: MagnifyingGlass, price: "SAR 499" },
-      { name: "New Trademark Registration", desc: "Complete application filing with follow-up until certificate issuance.", icon: Stamp, price: "SAR 2,499" },
-      { name: "Trademark Renewal", desc: "Renew your trademark registration before protection period expires (10 years).", icon: ShieldCheck, price: "SAR 1,499" },
-      { name: "International Protection (Madrid)", desc: "Register your mark in multiple countries via Madrid Protocol.", icon: Globe, price: "From SAR 4,999" },
-      { name: "Opposition & Defense", desc: "File opposition against similar marks or defend yours against objections.", icon: Warning, price: "SAR 3,999" },
+      { name: "Prior Trademark Search", desc: "Comprehensive search in SAIP database to ensure no similar marks exist.", icon: MagnifyingGlass, price: `SAR ${groupThousands(TM.services.search.sar)}` },
+      { name: "New Trademark Registration", desc: "Complete application filing with follow-up until certificate issuance.", icon: Stamp, price: `SAR ${groupThousands(TM.services.registration.sar)}` },
+      { name: "Trademark Renewal", desc: "Renew your trademark registration before protection period expires (10 years).", icon: ShieldCheck, price: `SAR ${groupThousands(TM.services.renewal.sar)}` },
+      { name: "International Protection (Madrid)", desc: "Register your mark in multiple countries via Madrid Protocol.", icon: Globe, price: `From SAR ${groupThousands(TM.services.madrid.sar)}` },
+      { name: "Opposition & Defense", desc: "File opposition against similar marks or defend yours against objections.", icon: Warning, price: `SAR ${groupThousands(TM.services.opposition.sar)}` },
     ],
     stepsTitle: "Registration Steps",
     steps: [
@@ -118,7 +120,7 @@ export default function TrademarkPage() {
         </Link>
 
         {/* ── Hero ──────────────────────────────────────────────────── */}
-        <motion.section variants={fadeUp} initial="hidden" animate="show" custom={0}>
+        <motion.section variants={fadeUp} initial={false} animate="show" custom={0}>
           <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold mb-4 ${isDark ? "bg-amber-500/15 text-amber-400 border border-amber-500/20" : "bg-amber-100 text-amber-700"}`}>
             <Stamp size={12} weight="fill" /> {t.badge}
           </span>
