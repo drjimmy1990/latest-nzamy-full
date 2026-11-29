@@ -1,10 +1,12 @@
 /**
  * robots.txt — owner note ١٤ §٢ item ١٠ (the build's static files open, the
- * API and the other /_next/ paths closed, the library sitemaps listed, the
- * noindex judgment page left crawlable for search) and batch l9 (owner
- * register 57 / 58 / 60): his legal notice and TDM reservation, and three
- * crawler tiers — search open, training crawlers kept off library full text,
- * bulk collectors off the whole site.
+ * API and the other /_next/ paths closed, the library sitemaps listed) and
+ * batch l9 (owner register 57 / 58 / 60): his legal notice and TDM
+ * reservation. Owner decision ٢٥٦ option (a), batch seo2: the training
+ * crawlers are closed to the whole site; the search and answer crawlers keep
+ * the public pages (library documents and hubs included) with /api/,
+ * /dashboard/, the other private paths and /precedents/judgment/ closed; the
+ * /library/ line (no such page) is gone; bulk collectors stay closed.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -56,10 +58,11 @@ function allowed(agent: string, path: string): boolean {
   return best(g.allow) >= best(g.disallow);
 }
 
-const EVERY_GROUP = ["Googlebot", "GPTBot", "*", "SomeNewBot"];
+/** The groups that may crawl at all (search and answers, and everyone else). */
+const EVERY_GROUP = ["Googlebot", "*", "SomeNewBot"];
 
-test("every group: /_next/static/ and /_next/image open, the rest of /_next/ and /api/ closed (a named group does not inherit *)", () => {
-  for (const agent of ["Googlebot", "Bingbot", "GPTBot", "ClaudeBot", "SomeNewBot"]) {
+test("every group that may crawl: /_next/static/ and /_next/image open, the rest of /_next/ and /api/ closed (a named group does not inherit *)", () => {
+  for (const agent of ["Googlebot", "Bingbot", "OAI-SearchBot", "Claude-SearchBot", "SomeNewBot"]) {
     assert.ok(allowed(agent, "/_next/static/chunks/app/laws/page.js"), agent);
     assert.ok(allowed(agent, "/_next/static/css/app.css"), agent);
     assert.ok(allowed(agent, "/_next/image?url=%2Fog-image.png&w=640&q=75"), agent);
@@ -80,23 +83,50 @@ test("the private disallows are kept in every group that may crawl", () => {
   }
 });
 
-test("tier 1 (search and answers) and everyone else: library pages crawlable — the judgment page too (its noindex must be readable)", () => {
-  for (const agent of ["Googlebot", "Bingbot", "OAI-SearchBot", "PerplexityBot", "Amazonbot", "SomeNewBot"]) {
-    for (const p of ["/laws/x", "/laws/orders/x", "/precedents/x", "/precedents/judgment/x", "/book/x", "/blog/x", "/"]) {
+test("٢٥٦: the owner's crawler lists, exactly", () => {
+  assert.deepEqual([...SEARCH_AGENTS].sort(), [
+    "Amazonbot", "Applebot", "Bingbot", "ChatGPT-User", "Claude-SearchBot", "Claude-User",
+    "Googlebot", "OAI-SearchBot", "Perplexity-User", "PerplexityBot",
+  ]);
+  assert.deepEqual([...TRAINING_AGENTS].sort(), ["Applebot-Extended", "ClaudeBot", "GPTBot", "Google-Extended"]);
+});
+
+test("٢٥٦ tier 1 (search and answers) and everyone else: public pages, library documents and hubs crawlable; the judgment page closed", () => {
+  for (const agent of [...SEARCH_AGENTS, "SomeNewBot"]) {
+    for (const p of ["/", "/laws", "/laws/x", "/laws/orders", "/laws/orders/x", "/laws/books", "/precedents", "/precedents/x", "/book/x", "/blog", "/blog/x", "/services/labor", "/about"]) {
       assert.ok(allowed(agent, p), `${agent} ${p}`);
     }
+    assert.ok(!allowed(agent, "/precedents/judgment/x"), `${agent} /precedents/judgment/x`);
+    assert.ok(!allowed(agent, "/api/library/laws/x"), `${agent} /api/`);
+    assert.ok(!allowed(agent, "/dashboard/lawyer"), `${agent} /dashboard/`);
   }
   for (const a of SEARCH_AGENTS) assert.equal(groupOf(a), groupOf("Googlebot"), a);
 });
 
-test("tier 2 (training crawlers): public pages yes, a ruling's full-text page and /library/ no", () => {
+test("٢٥٦ tier 2 (training crawlers): the whole site is closed", () => {
   for (const agent of TRAINING_AGENTS) {
-    assert.ok(allowed(agent, "/laws/x"), agent);
-    assert.ok(allowed(agent, "/blog/x"), agent);
-    assert.ok(!allowed(agent, "/precedents/judgment/x"), agent);
-    assert.ok(!allowed(agent, "/library/x"), agent);
-    assert.ok(!allowed(agent, "/api/library/laws/x"), agent);
+    const g = groupOf(agent);
+    assert.notEqual(g, groupOf("Googlebot"), agent);
+    assert.deepEqual(g.allow, [], `${agent}: no Allow line`);
+    assert.deepEqual(g.disallow, ["/"], `${agent}: Disallow: / only`);
+    for (const p of ["/", "/laws/x", "/laws", "/blog/x", "/precedents/x", "/_next/static/x.js"]) {
+      assert.ok(!allowed(agent, p), `${agent} ${p}`);
+    }
   }
+});
+
+test("٢٥٦: no /library/ rule is left in any group (the site has no such page)", () => {
+  for (const g of all) {
+    for (const p of [...g.allow, ...g.disallow]) assert.ok(!p.startsWith("/library"), `${g.agents.join(",")}: ${p}`);
+  }
+  assert.doesNotMatch(txt.split("\n").filter((l) => !l.startsWith("#")).join("\n"), /\/library\//);
+});
+
+test("٢٥٦: the legal notice is published unchanged", () => {
+  // Anchors from the start, the middle and the end of his notice.
+  assert.match(txt, /# أي محاولة التفاف على القيود التقنية ممنوعة منعاً باتاً\./);
+  assert.match(txt, /# {2}3\) بناء قواعد بيانات أو مجموعات بيانات، أو تدريب النماذج أو تحسينها أو/);
+  assert.match(txt, /# human verification, device limit and logging\./);
 });
 
 test("tier 3 (bulk collection): the whole site is closed", () => {

@@ -41,6 +41,8 @@ export interface PlatformBlogArticle {
     reviewCount?: number;
     url?: string | null;
     credentials?: string | null;
+    /** The same title in English, when the writer's profile has one. */
+    credentialsEn?: string | null;
   };
   date: string;
   dateEn: string;

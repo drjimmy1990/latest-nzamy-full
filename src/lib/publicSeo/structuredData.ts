@@ -12,7 +12,12 @@
 
 import { quote } from "../payments/catalog.ts";
 import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
-import { LEGAL_IDENTITY_AR } from "../../constants/legalIdentity.ts";
+import {
+  COMMERCIAL_REGISTRATION_NUMBER,
+  LEGAL_IDENTITY_AR,
+  LEGAL_NAME_AR,
+  VAT_NUMBER,
+} from "../../constants/legalIdentity.ts";
 
 export { serializeJsonLd } from "../library/libraryMetadata.ts";
 
@@ -50,24 +55,19 @@ export function buildFaqPageJsonLd(pairs: readonly FaqPair[], pageUrl: string): 
 /* ── Organization ────────────────────────────────────────────────────────── */
 
 /**
- * The registry fields the owner sends (audit ع5, owner item 4.5): «بيانات
- * السجل التجاري ورقم الترخيص تأتي من المالك، فاجعلوا الحقل جاهزاً».
- * EMPTY until he sends them — an empty field is left out of the JSON-LD,
- * never printed as "". Fill the strings below (Latin digits) and deploy:
- *   legalName              the name on the commercial registration
- *   commercialRegistration the CR number (السجل التجاري)
- *   licence                the licence number the owner names, and its issuer
- * Not «شركة نظامي للمحاماة»: owner decision Q27 (src/constants/legalIdentity.ts)
- * — نظامي is a LegalTech provider, not a law firm.
+ * The licence fields (audit ع5, owner item 4.5; admin settings since batch l9,
+ * platformRegistry.ts). EMPTY until the licence number is set — an empty field
+ * is left out of the JSON-LD, never printed as "".
+ *
+ * The legal name, commercial registration and VAT number are fixed by owner
+ * decision ٢٥٧ and printed always, from ONE source:
+ * src/constants/legalIdentity.ts («شركة نيزامي للمحاماة والاستشارات
+ * القانونية» — the registered spelling, not «نظامي للمحاماة»).
  */
 export const ORGANIZATION_REGISTRY: Readonly<{
-  legalName: string;
-  commercialRegistration: string;
   licence: string;
   licenceIssuer: string;
 }> = Object.freeze({
-  legalName: "",
-  commercialRegistration: "",
   licence: "",
   licenceIssuer: "",
 });
@@ -91,15 +91,14 @@ export function buildOrganizationJsonLd(
   registry: typeof ORGANIZATION_REGISTRY = ORGANIZATION_REGISTRY,
 ): Record<string, unknown> {
   const clean = (v: string) => String(v ?? "").trim();
-  const identifier: Array<Record<string, unknown>> = [];
-  if (clean(registry.commercialRegistration)) {
-    identifier.push({
+  const identifier: Array<Record<string, unknown>> = [
+    {
       "@type": "PropertyValue",
       propertyID: "السجل التجاري",
       name: "Commercial Registration",
-      value: clean(registry.commercialRegistration),
-    });
-  }
+      value: COMMERCIAL_REGISTRATION_NUMBER,
+    },
+  ];
   if (clean(registry.licence)) {
     identifier.push({
       "@type": "PropertyValue",
@@ -110,12 +109,15 @@ export function buildOrganizationJsonLd(
   }
   return {
     "@context": "https://schema.org",
-    // Owner decision Q27: an Organization, not a schema.org LegalService.
+    // An Organization (the type kept since Q27; ٢٥٧ asks for the legal name,
+    // not for a change of type).
     "@type": "Organization",
     "@id": `${SITE_URL}/#organization`,
     name: "نظامي",
     alternateName: "Nezamy",
-    ...(clean(registry.legalName) ? { legalName: clean(registry.legalName) } : {}),
+    legalName: LEGAL_NAME_AR,
+    // The VAT registration number (not the taxpayer number): vatID only.
+    vatID: VAT_NUMBER,
     url: SITE_URL,
     logo: `${SITE_URL}/logo.png`,
     description: LEGAL_IDENTITY_AR,
@@ -133,7 +135,7 @@ export function buildOrganizationJsonLd(
       areaServed: "SA",
     },
     sameAs: [...ORGANIZATION_CONTACT.sameAs],
-    ...(identifier.length ? { identifier } : {}),
+    identifier,
   };
 }
 
@@ -207,6 +209,14 @@ export interface BlogPostingInput {
   authorName?: string | null;
   /** The row's own author_credentials, printed as is (or nothing). */
   authorCredentials?: string | null;
+  /**
+   * The writer's profile on this site (src/constants/authors.ts, owner ٢٦٠):
+   * his page, the Person node's @id, his English name and his own site.
+   * Only for a writer who has a profile; never a stored address.
+   */
+  authorProfile?: { id: string; url: string; alternateName?: string; sameAs?: readonly string[] } | null;
+  /** A reviewer's name (reviewerDisplayName — a person, never the team's label), or nothing. */
+  reviewerName?: string | null;
   aeo_pairs?: readonly FaqPair[] | null;
   /** The category's label — never a `sec_*` code. */
   categoryLabel?: string | null;
@@ -222,8 +232,10 @@ export interface BlogPostingInput {
  *  - at most one FAQPage, from the row's own question/answer pairs;
  *  - the breadcrumb الرئيسية › المدونة القانونية › the category (only when
  *    it has a page, so every crumb but the last has an address) › the article.
- * The author is a name and the row's own credentials text: no address,
- * since the site has no author pages.
+ * The author is a name and the credentials text; a writer with a profile on
+ * the site (owner ٢٦٠) also gets its @id, page and sameAs — no other
+ * writer gets an address. A named reviewer goes on the WebPage as
+ * `reviewedBy` (a WebPage property in schema.org, not an article one).
  */
 export function buildBlogPostingJsonLd(a: BlogPostingInput): Record<string, unknown>[] {
   const url = a.url;
@@ -231,12 +243,18 @@ export function buildBlogPostingJsonLd(a: BlogPostingInput): Record<string, unkn
   const categorySlug = (a.categorySlug ?? "").trim();
   const credentials = (a.authorCredentials ?? "").trim();
   const authorName = (a.authorName ?? "").trim();
+  const profile = authorName ? a.authorProfile ?? null : null;
+  const reviewerName = (a.reviewerName ?? "").trim();
   const posting: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
     "@id": `${url}#article`,
     url,
-    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": url,
+      ...(reviewerName ? { reviewedBy: { "@type": "Person", name: reviewerName } } : {}),
+    },
     headline: a.title,
     ...(a.description ? { description: a.description } : {}),
     ...(a.cover ? { image: [a.cover] } : {}),
@@ -248,8 +266,12 @@ export function buildBlogPostingJsonLd(a: BlogPostingInput): Record<string, unkn
     author: authorName
       ? {
           "@type": "Person",
+          ...(profile ? { "@id": profile.id } : {}),
           name: authorName,
+          ...(profile?.alternateName ? { alternateName: profile.alternateName } : {}),
           ...(credentials ? { description: credentials } : {}),
+          ...(profile ? { url: profile.url } : {}),
+          ...(profile?.sameAs?.length ? { sameAs: [...profile.sameAs] } : {}),
         }
       : { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: "نظامي", url: SITE_URL },
     publisher: {

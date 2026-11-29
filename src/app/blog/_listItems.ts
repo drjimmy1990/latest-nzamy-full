@@ -6,6 +6,7 @@
  */
 
 import { BLOG_CATEGORY_FALLBACK, blogCategoryLabel } from "./_categories.ts";
+import { resolveBlogAuthor } from "../../constants/authors.ts";
 
 /** Articles per list page — the server's pages and the client's "load more". */
 export const BLOG_PAGE_SIZE = 24;
@@ -86,7 +87,8 @@ export function formatReadTime(value: string | null | undefined, en: boolean): s
  * article with no author_name is the platform's — never a made-up lawyer.
  */
 export function rowToListItem(row: BlogListRow, index: number, fallbackAuthor: string): BlogListItem {
-  const author = (row.author_name || "").trim() || fallbackAuthor;
+  // His stored spellings print the one profile name (owner ٢٦٠).
+  const author = resolveBlogAuthor(row, fallbackAuthor);
   const cat = (row.category || "").trim();
   // Raw `sec_*` section codes are never printed — see ./_categories.ts.
   const tag = blogCategoryLabel(cat) ?? BLOG_CATEGORY_FALLBACK;
@@ -102,9 +104,9 @@ export function rowToListItem(row: BlogListRow, index: number, fallbackAuthor: s
     excerpt: row.excerpt || "",
     excerptEn: row.excerpt_en || row.excerpt || "",
     cover: row.cover || null,
-    author,
-    authorSlug: "",
-    authorEn: author,
+    author: author.name,
+    authorSlug: author.profile?.slug ?? "",
+    authorEn: author.nameEn,
     date: dateStr,
     dateEn: dateStr,
     readTime: formatReadTime(row.read_time, false),

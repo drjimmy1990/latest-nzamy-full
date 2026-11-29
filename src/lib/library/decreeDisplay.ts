@@ -77,13 +77,16 @@ export function decreeCategoryLabel(code: unknown, isRTL = true): string | null 
 }
 
 /**
- * Owner Q101 (batch l12): a decree's title carries its number and date
- * («مرسوم ملكي رقم م/115 وتاريخ 1439/12/05هـ»), which are a subscriber's
- * (owner ٤٢٤ / ٣٨٠). A subscriber reads the title as stored; anyone else the
- * public name the page's <title> and JSON-LD already use (publicDocumentTitle:
- * the number and date gone, the subject from the موجز when only the
- * instrument is left, the type's label when nothing safe is left). Never empty.
- * `summary` must be the viewer's copy (summaryForViewer), never the raw one.
+ * A decree's title for the viewer. A subscriber reads the title as stored;
+ * anyone else the public name the page's <title>, hub and JSON-LD use
+ * (publicDocumentTitle). Owner ٢٥٥ (batch seo2) reversed Q101's title mask:
+ * that name keeps the number and date («مرسوم ملكي رقم م/115 وتاريخ
+ * 1439/12/05هـ») and loses only a link, a tag or markdown; a title that is
+ * only the instrument, number and date takes its subject from the موجز; the
+ * type's label when nothing safe is left. Never empty. The decree's separate
+ * ref / date / official link stay a subscriber's (owner ٤٢٤,
+ * maskDecreeOfficialFields). `summary` must be the viewer's copy
+ * (summaryForViewer), never the raw one.
  */
 export function decreeTitleForViewer(
   row: { title?: unknown; type?: unknown; summary?: unknown },

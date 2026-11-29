@@ -312,7 +312,7 @@ export default function BetaReviewGate({
           {/* Disclaimer */}
           <p className={`text-[10px] leading-relaxed ${isDark ? "text-gray-600" : "text-gray-400"}`}>
             هذا المخرج مسودة أولية وُلّدت بأدوات الذكاء الاصطناعي، وتخضع لمراجعة فريق نظامي
-            المتخصص قبل التسليم. نظامي منصة أدوات قانونية ولا تُقدّم استشارات قانونية مباشرة.
+            المتخصص قبل التسليم، ومخرجات الذكاء الاصطناعي وحدها ليست استشارة قانونية.
           </p>
         </motion.div>
       </AnimatePresence>

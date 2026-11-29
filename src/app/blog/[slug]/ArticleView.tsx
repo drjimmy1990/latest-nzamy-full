@@ -321,7 +321,21 @@ export default function ArticleView({
   const categorySlug = blogCategorySlug(article.category);
   // The author's own title from the row (author_credentials), or nothing —
   // never a made-up «محامٍ متخصص في …» for a consultant.
-  const authorTitle = (article.author.credentials || "").trim();
+  const authorTitle = ((isRTL ? article.author.credentials : article.author.credentialsEn || article.author.credentials) || "").trim();
+  // Owner ٢٦٠: a writer with a profile on this site (author.slug) links to
+  // it — an address of this site, same tab; never the row's stored address
+  // or an outside site. His profile is not a Saudi practising licence, so
+  // the seal (kept for a row's own credentials) is not printed beside it.
+  const profileHref = article.author.slug ? `/team/${article.author.slug}` : null;
+  const showSeal = Boolean(authorTitle) && !profileHref;
+  // «راجعه»: only a reviewer's own name (the page filtered out the team's
+  // label and markup — src/constants/authors.ts reviewerDisplayName).
+  const reviewerName = (article.reviewer || "").trim();
+  const authorNameNode = profileHref ? (
+    <Link href={profileHref} className="hover:underline underline-offset-4">{authorName}</Link>
+  ) : (
+    authorName
+  );
 
   // Booking stays on the platform. This went to the author's external URL
   // (target=_blank) or to /contact; /book/consultation is the booking flow.
@@ -392,9 +406,12 @@ export default function ArticleView({
                 <div className="w-10 h-10 rounded-xl bg-[#0B3D2E] flex items-center justify-center text-white text-base font-bold">{initialOf(authorName)}</div>
                 <div>
                   <p className={`text-sm font-bold flex items-center gap-1.5 ${isDark ? "text-zinc-200" : "text-gray-800"}`}>
-                    {authorName} {authorTitle ? <SealCheck size={14} color="#C8A762" weight="fill" /> : null}
+                    {authorNameNode} {showSeal ? <SealCheck size={14} color="#C8A762" weight="fill" /> : null}
                   </p>
                   {authorTitle && <p className={`text-xs ${muted}`}>{authorTitle}</p>}
+                  {reviewerName && (
+                    <p className={`text-xs mt-0.5 ${muted}`}>{isRTL ? "راجعه:" : "Reviewed by:"} {reviewerName}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -455,7 +472,7 @@ export default function ArticleView({
                 {/* The seal only beside an author whose row carries credentials —
                     it was printed for every byline, the team fallback included. */}
                 <p className={`font-bold mb-1 flex items-center gap-1.5 ${isDark ? "text-white" : "text-gray-900"}`}>
-                  {authorName} {authorTitle ? <SealCheck size={15} color="#C8A762" weight="fill" /> : null}
+                  {authorNameNode} {showSeal ? <SealCheck size={15} color="#C8A762" weight="fill" /> : null}
                 </p>
                 {authorTitle && <p className={`text-sm mb-3 ${muted}`}>{authorTitle}</p>}
                 <div className={authorTitle ? "" : "mt-2"}>

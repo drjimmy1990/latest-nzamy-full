@@ -485,7 +485,9 @@ test("Q132: the law's own node ('@law') answers like an article — links on the
   assert.match(route, /p_node_key: centerKeyOf\(id, slug\),/);
 });
 
-test("Q101 (l12 integration): a non-subscriber's links never carry a decree's number in its title", async () => {
+// Batch seo2: owner ٢٥٥ reversed Q101's title mask — the public name keeps
+// the decree's number and date (it lost them before); a link still goes.
+test("owner ٢٥٥ (was Q101): a non-subscriber's links name a decree by its public title, number and date kept", async () => {
   const { maskDecreeTitlesForViewer } = await import("./_decree-titles.ts");
   const answer = {
     items: [
@@ -496,9 +498,10 @@ test("Q101 (l12 integration): a non-subscriber's links never carry a decree's nu
   };
   const masked = maskDecreeTitlesForViewer(answer, false);
   for (const t of [masked.items[0].title, masked.articles.a1.legislation.items[0].title]) {
-    assert.doesNotMatch(t, /115|1439/);
-    assert.ok(t.trim().length > 0, "never empty");
+    assert.equal(t, "مرسوم ملكي رقم م/115 وتاريخ 1439/12/05هـ");
   }
+  const linked = maskDecreeTitlesForViewer({ items: [{ docKind: "order", title: "مرسوم ملكي رقم م/115 — www.boe.gov.sa" }] }, false);
+  assert.equal(linked.items[0].title, "مرسوم ملكي رقم م/115");
   assert.equal(masked.items[1].title, "نظام العمل", "a law keeps its title");
   assert.equal(maskDecreeTitlesForViewer(answer, true), answer, "a subscriber reads the stored title");
   const route = readFileSync(new URL("./route.ts", import.meta.url), "utf8");

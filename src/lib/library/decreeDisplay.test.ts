@@ -87,17 +87,20 @@ test("New 5 lib07: «تصنيف الملف» is the section's name; an unknown c
   assert.equal(decreeCategoryLabel(null), null);
 });
 
-test("Q101: a non-subscriber never reads a decree's number or date in its title", async () => {
+// Batch seo2: owner ٢٥٥ reversed Q101's title mask — a non-subscriber now
+// reads the decree's number and date in its title (it lost them before).
+test("owner ٢٥٥: a non-subscriber reads a decree's number and date in its title; a link never", async () => {
   const { decreeTitleForViewer } = await import("./decreeDisplay.ts");
   const row = { title: "مرسوم ملكي رقم م/115 وتاريخ 1439/12/05ه", type: "royal_decree", summary: "الموضوع: تعديل نظام المرور" };
   const guest = decreeTitleForViewer(row, false);
-  assert.ok(guest.trim() !== "", "never empty");
-  assert.doesNotMatch(guest, /115|1439|م\/|[٠-٩]{3}/, guest);
-  assert.match(guest, /مرسوم ملكي/);
+  assert.ok(guest.startsWith("مرسوم ملكي رقم م/115 وتاريخ 1439/12/05ه"), guest);
   assert.equal(decreeTitleForViewer(row, true), row.title);
-  // nothing safe left → the type label or the generic name, never ''
-  const bare = decreeTitleForViewer({ title: "رقم 4567 وتاريخ 1440/1/1هـ", type: "unknown" }, false);
-  assert.ok(bare.trim() !== "" && !/4567|1440/.test(bare), bare);
+  // a link in a stored title never reaches a non-subscriber
+  const linked = decreeTitleForViewer({ title: "أمر ملكي رقم أ/12 وتاريخ 1440/1/1هـ بشأن تنظيم الهيئة — https://laws.boe.gov.sa/x", type: "royal" }, false);
+  assert.equal(linked, "أمر ملكي رقم أ/12 وتاريخ 1440/1/1هـ بشأن تنظيم الهيئة");
+  // an empty title → the type label or the generic name, never ''
+  assert.equal(decreeTitleForViewer({ title: "", type: "cabinet" }, false), "قرار مجلس الوزراء");
+  assert.equal(decreeTitleForViewer({ title: "  ", type: "unknown" }, false), "أمر أو قرار");
   // a title with no number passes as it is
   assert.equal(decreeTitleForViewer({ title: "تعميم بشأن الإجراءات", type: "circular" }, false), "تعميم بشأن الإجراءات");
 });

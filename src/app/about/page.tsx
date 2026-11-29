@@ -18,6 +18,9 @@ import Footer from "@/components/Footer";
 import { useTheme } from "@/components/ThemeProvider";
 import { LIBRARY_STAT_LABELS, formatLibraryCount } from "@/lib/library/libraryStats";
 import { useLibraryStats } from "@/lib/library/useLibraryStats";
+import Link from "next/link";
+import { ASHRAF_WEEH } from "@/constants/authors";
+import { LEGAL_NAME_AR, LEGAL_NAME_EN } from "@/constants/legalIdentity";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -62,9 +65,11 @@ const values = [
   },
 ];
 
-const team = [
+// Owner ٢٦٠: his name and description are the one profile
+// (src/constants/authors.ts), with a link to his page.
+const team: { nameAr: string; nameEn: string; titleAr: string; titleEn: string; initials: string; href?: string }[] = [
   { nameAr: "م. رامي باقادر", nameEn: "Eng. Rami Baqader", titleAr: "المؤسس والرئيس التنفيذي", titleEn: "Founder & CEO", initials: "رب" },
-  { nameAr: "أ. أشرف ويح", nameEn: "Ashraf Wih", titleAr: "المدير التقني والتشغيلي", titleEn: "CTO & COO", initials: "أو" },
+  { nameAr: ASHRAF_WEEH.nameAr, nameEn: ASHRAF_WEEH.nameEn, titleAr: ASHRAF_WEEH.descriptionAr, titleEn: ASHRAF_WEEH.descriptionEn, initials: "أو", href: ASHRAF_WEEH.path },
 ];
 
 const timeline = [
@@ -165,9 +170,10 @@ export default function AboutPage() {
               transition={{ delay: 0.2 }}
               className={`mx-auto max-w-[50ch] text-lg ${isDark ? "text-gray-400" : "text-slate-500"}`}
             >
+              {/* Owner ٢٥٧: who operates the platform and who gives the services. */}
               {isRTL
-                ? "منصة تقنية قانونية سعودية تربط الأفراد والشركات بمحامين موثّقين وذكاء اصطناعي قانوني متخصص."
-                : "A Saudi legal tech platform connecting individuals and companies with verified lawyers and specialized legal AI."}
+                ? `نظامي منصة قانونية تشغّلها ${LEGAL_NAME_AR}، وتقدّم الاستشارات والخدمات القانونية بنفسها أو بواسطة المحامين المرخّصين المنضمين إليها، مع مكتبة قانونية وأدوات ذكاء اصطناعي قانوني متخصصة.`
+                : `Nezamy is a legal platform operated by ${LEGAL_NAME_EN}. It provides legal consultations and services itself or through the licensed lawyers who have joined it, with a legal library and specialized legal AI tools.`}
             </motion.p>
           </div>
 
@@ -339,6 +345,14 @@ export default function AboutPage() {
                 <p className={`text-xs ${isDark ? "text-gray-400" : "text-slate-500"}`}>
                   {isRTL ? member.titleAr : member.titleEn}
                 </p>
+                {member.href && (
+                  <Link
+                    href={member.href}
+                    className={`mt-3 inline-block text-xs font-bold underline-offset-4 hover:underline ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}
+                  >
+                    {isRTL ? "صفحته التعريفية" : "His profile"}
+                  </Link>
+                )}
               </motion.div>
             ))}
           </div>

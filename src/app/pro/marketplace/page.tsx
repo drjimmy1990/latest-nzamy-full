@@ -49,10 +49,10 @@ const PRODUCTS = [
     vendor:  { ar: "ذكاء نظامي", en: "Nezamy AI" },
     desc:    { ar: "توليد مسودات قانونية متكاملة بالذكاء الاصطناعي — عقود، مذكرات، ردود، في ثوانٍ", en: "Generate complete legal drafts with AI — contracts, memos, responses, in seconds" },
     price:   SOON,
-    rating: 4.9, reviews: 312, verified: true,
+    verified: true,
     // No «الأكثر مبيعاً» badge (owner, Q164): there are no sales to rank.
     badge:   null, badgeColor: "",
-    features: { ar: ["عقود لا محدودة", "دعم 40+ نوع مستند", "مراجعة ذاتية AI"], en: ["Unlimited contracts", "40+ document types", "AI self-review"] },
+    features: { ar: ["عقود لا محدودة", "أنواع متعددة من المستندات", "مراجعة ذاتية AI"], en: ["Unlimited contracts", "Many document types", "AI self-review"] },
     icon: Brain,
   },
   {
@@ -61,7 +61,7 @@ const PRODUCTS = [
     vendor:  { ar: "ذكاء نظامي", en: "Nezamy AI" },
     desc:    { ar: "متابعة التغييرات التنظيمية تلقائياً وإشعارك عند صدور لوائح أو أحكام تؤثر على ملفاتك", en: "Auto-track regulatory changes and alert you when rules or rulings affect your files" },
     price:   SOON,
-    rating: 4.8, reviews: 187, verified: true,
+    verified: true,
     badge:   { ar: "محدّث باستمرار", en: "Always Updated" }, badgeColor: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
     features: { ar: ["تنبيهات فورية", "تغطية كاملة للأنظمة السعودية", "تقارير أسبوعية"], en: ["Real-time alerts", "Full Saudi regulations coverage", "Weekly reports"] },
     icon: ShieldCheck,
@@ -72,7 +72,7 @@ const PRODUCTS = [
     vendor:  { ar: "ذكاء نظامي", en: "Nezamy AI" },
     desc:    { ar: "تنظيم وتتبع وتجديد عقودك تلقائياً مع تنبيهات انتهاء الصلاحية ومراجعة AI للبنود الخطرة", en: "Automatically organize, track, and renew your contracts with expiry alerts and AI risk clause review" },
     price:   SOON,
-    rating: 4.7, reviews: 243, verified: true,
+    verified: true,
     badge:   null, badgeColor: "",
     features: { ar: ["تنبيهات الانتهاء", "تحليل بنود الخطر", "توقيع إلكتروني"], en: ["Expiry alerts", "Risk clause analysis", "e-Signature"] },
     icon: FileText,
@@ -83,9 +83,9 @@ const PRODUCTS = [
     vendor:  { ar: "نظامي Analytics", en: "Nezamy Analytics" },
     desc:    { ar: "تقارير مفصّلة عن أداء مكتبك: الإيرادات، مراحل القضايا ومهلها، إنتاجية الفريق، ورضا الموكلين", en: "Detailed reports on your firm's performance: revenue, case win rate, team productivity, and client satisfaction" },
     price:   SOON,
-    rating: 4.6, reviews: 156, verified: true,
+    verified: true,
     badge:   null, badgeColor: "",
-    features: { ar: ["١٥+ تقرير تلقائي", "تصدير Excel/PDF", "مقارنة شهرية"], en: ["15+ auto reports", "Excel/PDF export", "Monthly comparison"] },
+    features: { ar: ["تقارير تلقائية", "تصدير Excel/PDF", "مقارنة شهرية"], en: ["Automatic reports", "Excel/PDF export", "Monthly comparison"] },
     icon: ChartBar,
   },
   {
@@ -94,7 +94,7 @@ const PRODUCTS = [
     vendor:  { ar: "ذكاء نظامي", en: "Nezamy AI" },
     desc:    { ar: "AI يحاكي حجج الطرف الآخر في قضيتك ويساعدك في بناء دفاع صلب قبل الجلسة", en: "AI simulates opposing party arguments and helps you build a solid defense before the hearing" },
     price:   SOON,
-    rating: 4.8, reviews: 98, verified: true,
+    verified: true,
     badge:   { ar: "جديد", en: "New" }, badgeColor: "bg-royal/10 text-royal dark:text-emerald-400",
     features: { ar: ["محاكاة 3 سيناريوهات", "تحليل نقاط الضعف", "مقترحات دفاع AI"], en: ["3-scenario simulation", "Weakness analysis", "AI defense suggestions"] },
     icon: Robot,
@@ -105,8 +105,9 @@ const PRODUCTS = [
     vendor:  { ar: "شبكة محامي نظامي", en: "Nezamy Lawyer Network" },
     desc:    { ar: "مراجعة عقودك ومستنداتك من محامٍ متخصص خلال ٢٤ ساعة مع تقرير تفصيلي", en: "Get your contracts and documents reviewed by a specialist lawyer within 24 hours with a detailed report" },
     price:   SOON,
-    rating: 5.0, reviews: 421, verified: true,
-    badge:   { ar: "الأعلى تقييماً", en: "Top Rated" }, badgeColor: "bg-gold/15 text-gold-dark dark:text-gold",
+    verified: true,
+    // No «الأعلى تقييماً» badge (owner ٢٥٩, batch seo2): no rating exists.
+    badge:   null, badgeColor: "",
     features: { ar: ["رد خلال ٢٤ ساعة", "محامٍ متخصص", "تقرير تفصيلي + توصيات"], en: ["24h turnaround", "Specialist lawyer", "Detailed report + recommendations"] },
     icon: Handshake,
   },
@@ -178,14 +179,9 @@ function ProductCard({ p, isAr, isDark, index }: { p: typeof PRODUCTS[0]; isAr: 
 
       {/* Footer */}
       <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-white/[0.06]">
-        {/* Rating + Price */}
+        {/* Price. No stars or review count (owner ٢٥٩, batch seo2): no product
+            here has a review. */}
         <div>
-          <div className="flex items-center gap-1 mb-0.5">
-            {[...Array(5)].map((_, i) => (
-              <Star key={i} size={11} weight={i < Math.floor(p.rating) ? "fill" : "regular"} className="text-gold" />
-            ))}
-            <span className={`text-[11px] ${isDark ? "text-gray-500" : "text-slate-400"}`}>({p.reviews})</span>
-          </div>
           <p className={`text-[13px] font-bold ${isDark ? "text-white" : "text-slate-900"}`}>
             {isAr ? p.price.ar : p.price.en}
           </p>
@@ -360,8 +356,8 @@ export default function ProMarketplacePage() {
           </h2>
           <p className="mx-auto mt-3 max-w-md text-white/60">
             {isAr
-              ? "شارك أداتك القانونية مع آلاف المحامين في منصة نظامي Pro"
-              : "Share your legal tool with thousands of Pro lawyers on the Nezamy platform"}
+              ? "شارك أداتك القانونية مع المحامين في منصة نظامي Pro"
+              : "Share your legal tool with the Pro lawyers on the Nezamy platform"}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link href="/contact" className="inline-flex items-center gap-2 rounded-xl bg-gold px-6 py-3 font-semibold text-royal transition hover:bg-gold/90">

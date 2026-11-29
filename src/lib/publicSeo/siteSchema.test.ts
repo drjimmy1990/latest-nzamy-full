@@ -37,7 +37,7 @@ type G = { "@graph": Array<Record<string, any>> };
 
 /* ── site-wide ── */
 
-test("the site graph: one Organization (the home page's facts, no registry field) and one WebSite", () => {
+test("the site graph: one Organization (the legal name and numbers of ٢٥٧, no licence field) and one WebSite", () => {
   const g = buildSiteGraphJsonLd() as G & Record<string, unknown>;
   assert.equal(g["@context"], "https://schema.org");
   const [org, site] = g["@graph"];
@@ -45,8 +45,10 @@ test("the site graph: one Organization (the home page's facts, no registry field
   assert.deepEqual(org, expected);
   assert.equal(org["@id"], ORGANIZATION_ID);
   assert.equal(org["@type"], "Organization");
-  assert.equal(org.legalName, undefined, "the legal name stays the admin's, on the home page");
-  assert.equal(org.identifier, undefined);
+  // Owner ٢٥٧: one source (src/constants/legalIdentity.ts), printed on every page.
+  assert.equal(org.legalName, "شركة نيزامي للمحاماة والاستشارات القانونية");
+  assert.equal(org.vatID, "312890255700003");
+  assert.deepEqual((org.identifier as Array<Record<string, string>>).map((i) => i.value), ["7049168854"]);
   assert.equal(site["@type"], "WebSite");
   assert.equal(site["@id"], WEBSITE_ID);
   assert.equal(site.name, "نظامي");
@@ -70,18 +72,18 @@ test("the root layout gives no og:url (a page without its own head would inherit
   assert.doesNotMatch(og, /^ {4}url:/m);
 });
 
-test("the home page adds only the registry fields, under the same @id", () => {
-  assert.equal(buildOrganizationRegistryJsonLd({ legalName: "", commercialRegistration: "", licence: "", licenceIssuer: "" }), null);
-  const registry = { legalName: "شركة مثال", commercialRegistration: "4031000000", licence: "123", licenceIssuer: "وزارة العدل" };
+test("the home page adds only the licence (admin settings), under the same @id — never a second legal name", () => {
+  assert.equal(buildOrganizationRegistryJsonLd({ licence: "", licenceIssuer: "" }), null);
+  const registry = { licence: "123", licenceIssuer: "وزارة العدل" };
   const full = buildOrganizationJsonLd(registry);
   const extra = buildOrganizationRegistryJsonLd(registry) as Record<string, unknown>;
   assert.deepEqual(extra, {
     "@context": "https://schema.org",
     "@type": "Organization",
     "@id": ORGANIZATION_ID,
-    legalName: full.legalName,
     identifier: full.identifier,
   });
+  assert.equal((extra as Record<string, unknown>).legalName, undefined);
   const home = read("../../app/page.tsx");
   assert.match(home, /<JsonLd data=\{organizationRegistryJsonLd\} \/>/);
   assert.doesNotMatch(home, /buildOrganizationJsonLd\(/, "the whole node is not printed twice");
@@ -121,22 +123,20 @@ test("an admin price in the merged catalogue is the one marked up", () => {
 
 /* ── service pages ── */
 
-test("a lawyer's service names نظامي its broker, never its provider (Q27); the lawyers' software, its provider", () => {
+test("٢٥٧: نظامي is the provider of every service page (it gives the services itself or through its licensed lawyers); no broker", () => {
   const labor = buildServicePageJsonLd({ path: "/services/labor" }) as G;
   const service = labor["@graph"][0];
   assert.equal(service["@type"], "Service");
   assert.equal(service.name, SERVICE_PAGES["/services/labor"].titleAr);
   assert.equal(service.description, SERVICE_PAGES["/services/labor"].descriptionAr);
-  assert.deepEqual(service.broker, { "@id": ORGANIZATION_ID });
-  assert.equal(service.provider, undefined);
+  assert.deepEqual(service.provider, { "@id": ORGANIZATION_ID });
+  assert.equal(service.broker, undefined);
   assert.equal(service.offers, undefined, "no Offer without a shared price");
-  const lawyers = (buildServicePageJsonLd({ path: "/services/lawyers" }) as G)["@graph"][0];
-  assert.deepEqual(lawyers.provider, { "@id": ORGANIZATION_ID });
-  assert.equal(lawyers.broker, undefined);
   for (const path of Object.keys(SERVICE_PAGES)) {
     const g = buildServicePageJsonLd({ path }) as G | null;
     if (!g) continue;
-    if (path !== "/services/lawyers") assert.equal(g["@graph"][0].provider, undefined, path);
+    assert.deepEqual(g["@graph"][0].provider, { "@id": ORGANIZATION_ID }, path);
+    assert.equal(g["@graph"][0].broker, undefined, path);
   }
 });
 

@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import {
-  GraduationCap, MagnifyingGlass, Play, Clock, Users,
-  Star, SealCheck, BookOpen, Lightning, Crown, Certificate,
+  GraduationCap, MagnifyingGlass, Play, Clock,
+  SealCheck, Lightning, Crown, Certificate,
   ArrowLeft, Sparkle, Trophy
 } from '@phosphor-icons/react';
 import { useTheme } from '@/components/ThemeProvider';
@@ -27,8 +27,6 @@ interface Course {
   level: CourseLevel;
   duration: string;    // "٦ ساعات"
   lessons: number;
-  students: number;
-  rating: number;
   price: number;       // 0 = مجاني
   featured?: boolean;
   isNew?: boolean;
@@ -48,8 +46,6 @@ const COURSES: Course[] = [
     level: 'مبتدئ',
     duration: '٨ ساعات',
     lessons: 24,
-    students: 3420,
-    rating: 4.8,
     price: 0,
     featured: true,
     certificate: true,
@@ -64,8 +60,6 @@ const COURSES: Course[] = [
     level: 'متوسط',
     duration: '١٢ ساعة',
     lessons: 36,
-    students: 2180,
-    rating: 4.9,
     price: 299,
     featured: true,
     isNew: true,
@@ -81,8 +75,6 @@ const COURSES: Course[] = [
     level: 'متوسط',
     duration: '١٠ ساعات',
     lessons: 28,
-    students: 1890,
-    rating: 4.7,
     price: 249,
     certificate: true,
     color: 'from-[#4a1a6c] to-[#7a2aac]',
@@ -96,8 +88,6 @@ const COURSES: Course[] = [
     level: 'متقدم',
     duration: '١٤ ساعة',
     lessons: 42,
-    students: 940,
-    rating: 4.9,
     price: 399,
     isNew: true,
     certificate: true,
@@ -112,8 +102,6 @@ const COURSES: Course[] = [
     level: 'مبتدئ',
     duration: '٦ ساعات',
     lessons: 18,
-    students: 2650,
-    rating: 4.6,
     price: 0,
     certificate: false,
     color: 'from-[#1a4a3c] to-[#2a7a5c]',
@@ -127,8 +115,6 @@ const COURSES: Course[] = [
     level: 'متوسط',
     duration: '٨ ساعات',
     lessons: 22,
-    students: 1340,
-    rating: 4.8,
     price: 199,
     certificate: true,
     color: 'from-[#4c1a1a] to-[#7c2a2a]',
@@ -148,12 +134,6 @@ const LEVEL_COLORS: Record<CourseLevel, string> = {
   'متقدم':  'text-red-500     bg-red-500/10     border-red-500/20',
 };
 
-const STATS = [
-  { icon: BookOpen,    label: 'دورة تدريبية',  value: '٤٠+' },
-  { icon: Users,       label: 'متدرب',          value: '١٢,٠٠٠+' },
-  { icon: Certificate, label: 'شهادة رقمية',    value: '٨,٥٠٠+' },
-  { icon: Star,        label: 'متوسط التقييم',  value: '٤.٨' },
-];
 
 // ─── Course Card ──────────────────────────────────────────────────────────────
 
@@ -219,11 +199,8 @@ function CourseCard({ course, isDark }: { course: Course; isDark: boolean }) {
 
           {/* Footer */}
           <div className={`flex items-center justify-between pt-3 border-t ${isDark ? 'border-white/[0.06]' : 'border-slate-100'}`}>
-            <div className="flex items-center gap-1">
-              <Star size={11} weight="fill" className="text-amber-400" />
-              <span className={`text-[11px] font-bold ${isDark ? 'text-zinc-300' : 'text-slate-700'}`}>{course.rating}</span>
-              <span className={`text-[10px] ${isDark ? 'text-zinc-600' : 'text-slate-400'}`}>({course.students.toLocaleString('ar-SA')})</span>
-            </div>
+            {/* Owner ٢٥٩: no enrolment count or rating (no academy data exists). */}
+            <span />
             <p className={`text-sm font-black ${course.price === 0 ? 'text-emerald-500' : isDark ? 'text-white' : 'text-slate-900'}`}>
               {course.price === 0 ? 'مجاناً' : `${course.price} ر.س`}
             </p>
@@ -296,26 +273,7 @@ function AcademyPageDemo() {
         </div>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
-        {STATS.map((s, i) => {
-          const Icon = s.icon;
-          return (
-            <motion.div key={i}
-              initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05, duration: 0.35 }}
-              className={`rounded-2xl border ${card} p-4 flex items-center gap-3`}>
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${isDark ? 'bg-[#0B3D2E]/30' : 'bg-[#0B3D2E]/10'}`}>
-                <Icon size={18} weight="fill" className="text-[#0B3D2E] dark:text-emerald-400" />
-              </div>
-              <div>
-                <p className={`text-xl font-black tabular-nums ${textPri}`}>{s.value}</p>
-                <p className={`text-[11px] ${textMuted}`}>{s.label}</p>
-              </div>
-            </motion.div>
-          );
-        })}
-      </div>
+      {/* Owner ٢٥٩: the four headline counters that stood here are gone (no academy data exists). */}
 
       {/* Gamification Banner */}
       <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}

@@ -36,11 +36,12 @@ test("/precedents/judgment/[slug] (a «قريباً» screen) is noindex", () =>
   const src = read("./precedents/judgment/[slug]/layout.tsx");
   assert.match(src, /robots: \{ index: false, follow: false/);
   assert.match(src, /alternates: \{ canonical: null \}/, "not the section's /precedents canonical");
-  // Batch l9: only the training crawlers' group (tier 2) closes it — they do
-  // not index; search crawlers and * must read the noindex tag.
+  // Owner decision ٢٥٦ (a), batch seo2: robots.txt closes it to every group
+  // (training crawlers are closed to the whole site anyway); the noindex tag
+  // stays on the page for a crawler that reaches it from a link.
   const robots = read("../lib/publicSeo/robotsTxt.ts");
-  assert.doesNotMatch(robots, /PRIVATE_DISALLOW = \[[^\]]*precedents\/judgment/, "robots.txt must not hide the noindex tag from search");
-  assert.match(robots, /FULL_TEXT_DISALLOW = \["\/precedents\/judgment\/", "\/library\/"\]/);
+  assert.match(robots, /PRIVATE_DISALLOW = \[[^\]]*"\/precedents\/judgment\/"/, "closed in every group that may crawl");
+  assert.doesNotMatch(robots, /"\/library\/"/, "no /library/ rule (the site has no such page)");
   // Not a sitemap kind: no route base points at it.
   assert.doesNotMatch(read("../lib/library/libraryMetadata.ts"), /:\s*"\/precedents\/judgment/);
 });

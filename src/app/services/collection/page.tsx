@@ -70,7 +70,7 @@ export default function CollectionServicePage() {
     <div className="min-h-[100dvh] bg-surface pt-24 pb-20" dir="rtl" lang="ar">
 
       {/* ── Hero ── */}
-      <section className="max-w-[1400px] mx-auto px-6 md:px-10 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center min-h-[55vh]">
+      <section className="max-w-[1400px] mx-auto px-6 md:px-10 grid grid-cols-1 gap-12 items-center min-h-[55vh]">
         <div className="space-y-7">
           <FadeUp>
             <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-gold px-3 py-1 rounded-full border border-gold/30 bg-gold/5">
@@ -106,27 +106,8 @@ export default function CollectionServicePage() {
           </FadeUp>
         </div>
 
-        {/* Metric column */}
-        <FadeUp delay={0.2}>
-          <div className="space-y-4">
-            <div className="p-7 rounded-2xl bg-royal text-white relative overflow-hidden">
-              <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 80% 10%, #C8A762, transparent 60%)' }} />
-              <p className="text-white/60 text-sm mb-1">نسبة التحصيل الناجح</p>
-              <p className="text-6xl font-bold tracking-tight" style={{ fontFamily: 'var(--font-mono)' }}>٨٧٪</p>
-              <p className="text-white/60 text-xs mt-2">من إجمالي الملفات المسلّمة في آخر ١٢ شهراً</p>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-5 rounded-2xl border border-slate-200 bg-white dark:bg-dark-card">
-                <p className="text-2xl font-bold text-ink tracking-tight" style={{ fontFamily: 'var(--font-mono)' }}>٢٣ يوماً</p>
-                <p className="text-ink-muted text-xs mt-1">متوسط وقت التسوية الودية</p>
-              </div>
-              <div className="p-5 rounded-2xl border border-slate-200 bg-white dark:bg-dark-card">
-                <p className="text-2xl font-bold text-ink tracking-tight" style={{ fontFamily: 'var(--font-mono)' }}>+١,٢٠٠</p>
-                <p className="text-ink-muted text-xs mt-1">ملف دين تم إغلاقه</p>
-              </div>
-            </div>
-          </div>
-        </FadeUp>
+        {/* Owner ٢٥٩ (batch seo2): the three figures that stood here had no
+            source; the column went with them. */}
       </section>
 
       {/* ── Approach ── */}

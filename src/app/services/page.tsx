@@ -217,8 +217,8 @@ export default function ServicesMarketplacePage() {
           <motion.p initial={false} animate={{ opacity: 1 }} transition={{ delay: 0.15 }}
             className={`max-w-2xl mx-auto text-sm md:text-base leading-relaxed mb-10 ${muted}`}>
             {isRTL
-              ? "منصة راقية تربط أصحاب الحاجة بنخبة المحامين المرخصين — من الأفراد إلى الشركات وزملاء المهنة."
-              : "A premium platform connecting legal seekers with top licensed lawyers — individuals, businesses, and fellow counsel."}
+              ? "تقدّم نظامي الخدمات القانونية بنفسها أو بواسطة المحامين المرخّصين المنضمين إليها — للأفراد والشركات وزملاء المهنة."
+              : "Nezamy provides legal services itself or through the licensed lawyers who have joined it — for individuals, businesses and fellow counsel."}
           </motion.p>
         </div>
       </section>

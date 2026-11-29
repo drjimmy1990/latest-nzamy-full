@@ -249,7 +249,7 @@ export async function GET(request: Request) {
       };
     });
     const orderMatches: TopMatch[] = ((topOrders.data ?? []) as Record<string, unknown>[]).map((o) => ({
-      // Owner Q101 (batch l12): a non-subscriber's title is masked (decreeTitleForViewer).
+      // Owner ٢٥٥: a non-subscriber reads the public name (decreeTitleForViewer).
       title: decreeTitleForViewer({ title: o.title, type: o.type }, hasFullAccess),
       section: 'orders',
       slug: o.id as string,

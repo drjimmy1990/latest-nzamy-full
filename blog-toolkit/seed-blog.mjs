@@ -28,6 +28,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { authorFields } from "./authorProfile.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, ".."); // project root — for .env loading
@@ -281,9 +282,8 @@ function toRow(file, rejects) {
       body,
       category,
       category_code: folder,
-      author_name: fm.author || null,
-      author_credentials: fm.author_credentials || null,
-      author_url: fm.author_url || null,
+      // Owner ٢٦٠: his files always get the unified name, description and page.
+      ...authorFields(fm.author, fm.author_credentials, fm.author_url),
       reviewer: fm.reviewer || null,
       cover: storagePublicUrl(slug),
       read_time: fm.reading_time || null,

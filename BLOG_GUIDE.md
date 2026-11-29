@@ -151,7 +151,7 @@ npm run dev
 Then in a **fresh incognito window** (bypass any cached old build):
 - `/blog` → cards show real WebP covers, real author names, dates, and category pills with counts.
 - Click an article → page `<title>` and meta description are per-article; the cover shows in the header; **view-source** contains `application/ld+json` blocks: `@type:"Article"` with a `Person` author, `FAQPage` (when the article has `aeo_pairs`), and `BreadcrumbList`.
-- The author CTA links to the real `author_url` (e.g. `nezamy.sa/team/ashraf-abdelrazek`).
+- The author CTA links to the writer's page. For أ.د. أشرف ويح every place prints one profile (owner ٢٦٠): name «أ.د. أشرف ويح», description «محامٍ مصري بدرجة نقض وأستاذ جامعي», page `https://nezamy.sa/team/ashraf-weeh` — whatever the file's `author_credentials` / `author_url` say (`blog-toolkit/authorProfile.mjs`).
 
 ---
 

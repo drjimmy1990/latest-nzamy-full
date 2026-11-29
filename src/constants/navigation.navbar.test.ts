@@ -81,13 +81,14 @@ const GROUPS = [
 // it; a test cannot tell when a page has become honest.
 const LEFT_OUT: Record<string, string> = {
   "/services": "demand badges «🔥 طلب مرتفع» with no booking data behind them (owner Q164), and a hard-coded «لوحة الطلبات الواردة» (req-1…req-4, «منذ ٣ ساعات») for the lawyer-provider role",
-  "/services/cases": "invented figure «+٤٢٠ قضية مُغلقة في آخر ٦ أشهر»",
-  "/services/labor": "invented figures «٩٣٪ نسبة القضايا لصالح العمال»، «١٨ يوماً»، «+٦٨٠ قضية عمالية مُحلّة»",
-  "/services/collection": "invented figures «٨٧٪ نسبة التحصيل الناجح»، «٢٣ يوماً»، «+١,٢٠٠ ملف دين»",
+  // seo2 (owner ٢٥٩) removed the figures of these four pages; the rest of each page is not re-vetted yet.
+  "/services/cases": "left out for an invented figure (removed in seo2); not re-vetted since",
+  "/services/labor": "left out for three invented figures (removed in seo2); not re-vetted since",
+  "/services/collection": "left out for three invented figures (removed in seo2); not re-vetted since",
   "/services/corporate": "monthly plans «٢,٤٩٩ / ٥,٩٩٩ شهرياً» that /pricing does not offer, and a hard-coded «تقييم مؤسستك» score widget (78/45/91٪)",
   "/services/corporate/seconded-counsel": "invented named testimonials («م. خالد الدوسري»، «أ. نورة السبيعي» — «وفّر علينا … ٣٠٠,٠٠٠ ريال»)",
   "/services/corporate/governance": "«قيد التطوير — لم تُطلق بعد»: the automatic escalation, WhatsApp alerts and digital seal it describes are not built",
-  "/services/arbitration": "invented figures «أقل تكلفة بـ٤٠٪» and «+١٦٠ دولة»",
+  "/services/arbitration": "left out for invented figures (two removed in seo2; «+١٦٠ دولة» kept with its source, the New York Convention); not re-vetted since",
   "/services/tracking": "a «لوحة تتبع مباشرة تُحدَّث في الوقت الفعلي» and a tracking number that do not exist, «أكثر من ٢٠ جهة» / «+ ١٢ جهة أخرى» invented, and a mock card «آخر تحديث: منذ ٥ دقائق»",
   "/services/creators": "promises «استشارة قانونية مجانية مع محامٍ متخصص في حقوق المبدعين»; consultations are paid (/services/consultations), no free one exists",
   "/services/lawyers/vault": "«قريباً — غير متاحة حالياً»",

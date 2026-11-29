@@ -109,8 +109,8 @@ export interface LibraryMetadataInput {
  * GUEST sees the document (owner answers ٣١٨ / ٣١٩), whoever asked.
  *   - title «<name> | نظامي»: the brand once — no «- نظامي | Nezamy» from
  *     buildMetadata, no brand the source title already carried (the owner's
- *     «| نظامي - نظامي»); a law's or decree's name loses its decree number
- *     and date (publicDocumentTitle);
+ *     «| نظامي - نظامي»); a law's or decree's name keeps its number and
+ *     date (owner ٢٥٥, publicDocumentTitle);
  *   - description: the public موجز stripped of decree numbers and issue dates
  *     (summaryForViewer(…, false)), of every link and bare domain, cut to
  *     ~160 characters — or a generic line when nothing safe is left;

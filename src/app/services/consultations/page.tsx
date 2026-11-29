@@ -541,8 +541,8 @@ export default function ConsultationsPage() {
             </h2>
             <p className="text-white/70 mb-8 text-base max-w-xl mx-auto">
               {isRTL
-                ? "انضم لآلاف العملاء الذين حصلوا على إجاباتهم القانونية عبر نظامي"
-                : "Join thousands of clients who got their legal answers through Nezamy"}
+                ? "اعرض مسألتك القانونية على محامٍ مرخّص عبر نظامي"
+                : "Put your legal question to a licensed lawyer through Nezamy"}
             </p>
             <motion.a
               href="/register/client"

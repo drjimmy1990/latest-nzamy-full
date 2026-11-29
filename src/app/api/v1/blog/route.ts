@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
+import { withUnifiedAuthor } from "@/constants/authors";
 
 /**
  * GET /api/v1/blog — Paginated list of published blog articles (public).
@@ -68,7 +69,8 @@ export async function GET(request: NextRequest) {
     const rows = data ?? [];
     const total = count ?? rows.length;
     return NextResponse.json({
-      data: rows,
+      // Owner ٢٦٠: his rows carry the unified byline, as the pages print it.
+      data: rows.map(withUnifiedAuthor),
       total,
       hasMore: offset + rows.length < total,
     });

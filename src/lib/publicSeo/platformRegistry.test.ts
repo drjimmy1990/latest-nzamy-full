@@ -1,7 +1,10 @@
 /**
  * Batch l9 public — owner file 20 row 4, file 15 rows 11 / 45: the licence
- * number / issuer and the CR as admin settings; an empty number hides the
- * whole licence line everywhere; the «[[…]]» placeholder never reaches a page.
+ * number / issuer as admin settings; an empty number hides the whole licence
+ * line everywhere; the «[[…]]» placeholder never reaches a page. Owner ٢٥٧
+ * (batch seo2): the legal name, commercial registration and VAT number are
+ * the shared constants (src/constants/legalIdentity.ts) — the receipt
+ * issuer's billing_company is not read for the public pages.
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/publicSeo/platformRegistry.test.ts
  */
@@ -28,10 +31,8 @@ const filled = registryFromRows([
   { key: "billing_company", value: { legal_name_ar: "شركة اختبار", cr_number: "4031000000", vat_number: "3000", address_ar: "مكة" } },
 ]);
 
-test("rows → registry: licence from its two settings, CR and legal name from billing_company", () => {
+test("rows → registry: the licence from its two settings; billing_company is not read (٢٥٧: one source)", () => {
   assert.deepEqual(filled, {
-    legalName: "شركة اختبار",
-    commercialRegistration: "4031000000",
     licence: "1234/ت",
     licenceIssuer: "الجهة المانحة للاختبار",
   });
@@ -105,17 +106,20 @@ test("/faq: no year «٢٠٢٥»; «مرخّصة» and the licence line join ans
   assert.ok(faqData.every((i) => !/\[\[/.test(i.answerAr)));
 });
 
-test("Organization JSON-LD and llms.txt carry the fields only once they are filled", () => {
-  const empty = buildOrganizationJsonLd(EMPTY_REGISTRY) as Record<string, unknown>;
-  assert.equal("identifier" in empty, false);
-  assert.equal("legalName" in empty, false);
+test("Organization JSON-LD and llms.txt: the legal name and numbers always, the licence only once it is set", () => {
+  const empty = buildOrganizationJsonLd(EMPTY_REGISTRY) as { identifier: Array<{ value: string }>; legalName: string };
+  assert.equal(empty.legalName, "شركة نيزامي للمحاماة والاستشارات القانونية");
+  assert.deepEqual(empty.identifier.map((i) => i.value), ["7049168854"]);
   const ld = buildOrganizationJsonLd(filled) as { identifier: Array<{ propertyID: string; value: string }>; legalName: string };
-  assert.equal(ld.legalName, "شركة اختبار");
-  assert.deepEqual(ld.identifier.map((i) => i.value), ["4031000000", "1234/ت"]);
+  assert.equal(ld.legalName, "شركة نيزامي للمحاماة والاستشارات القانونية");
+  assert.deepEqual(ld.identifier.map((i) => i.value), ["7049168854", "1234/ت"]);
 
-  assert.doesNotMatch(buildLlmsTxt(), /بيانات المنشأة|رقم الترخيص|السجل التجاري/);
+  const plain = buildLlmsTxt();
+  assert.match(plain, /## بيانات المنشأة\n- الاسم النظامي: شركة نيزامي للمحاماة والاستشارات القانونية\n- السجل التجاري: 7049168854\n- الرقم الضريبي: 312890255700003\n\n/);
+  assert.doesNotMatch(plain, /رقم الترخيص/);
   const txt = buildLlmsTxt(filled);
-  assert.match(txt, /## بيانات المنشأة\n- الاسم النظامي: شركة اختبار\n- السجل التجاري: 4031000000\n- رقم الترخيص: 1234\/ت، الجهة المانحة: الجهة المانحة للاختبار\./);
+  assert.match(txt, /- الرقم الضريبي: 312890255700003\n- رقم الترخيص: 1234\/ت، الجهة المانحة: الجهة المانحة للاختبار\./);
+  assert.doesNotMatch(txt, /شركة اختبار|4031000000/, "billing_company never reaches llms.txt");
 });
 
 test("the server reader is cached (not no-store) and fails to empty; the footer reads the public route", () => {

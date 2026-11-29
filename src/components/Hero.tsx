@@ -221,7 +221,7 @@ export default function Hero({ licence = "", licenceIssuer = "" }: { licence?: s
                 className="h-2 w-2 rounded-full bg-gold"
               />
               <span className="text-xs font-medium text-[#7A5B20] dark:text-gold">
-                {isAr ? "المنصة القانونية الأولى في المملكة" : "The First Legal Platform in Saudi Arabia"}
+                {isAr ? "المكتبة القانونية السعودية الأشمل" : "The most comprehensive Saudi legal library"}
               </span>
             </motion.div>
 

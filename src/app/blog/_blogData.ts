@@ -47,6 +47,7 @@ import {
   blogPagePastEnd,
   isRangePastEndError,
   rowToListItem,
+  type BlogListItem,
   type BlogListRow,
   type BlogListSeed,
 } from "./_listItems";
@@ -170,6 +171,64 @@ export async function loadBlogHub({ categorySlug, page }: { categorySlug?: strin
   } catch (err) {
     if (blogListReadFailure(process.env.NEXT_PHASE) === "client-list") {
       console.error("[blog list] read failed during the build; the page lists in the browser:", err);
+      return { kind: "unavailable" };
+    }
+    throw err;
+  }
+}
+
+/* ── An author's page (/team/<slug>, owner ٢٦٠) ────────────────────────── */
+
+export type AuthorArticlesLoad =
+  | { kind: "ok"; items: BlogListItem[]; total: number }
+  /** No read was possible (the build without a database): the page shows no list. */
+  | { kind: "unavailable" };
+
+/** The newest BLOG_PAGE_SIZE articles stored under one of `names`, and their count. */
+const readAuthorPage = (host: string, names: readonly string[]): Promise<{ rows: BlogListRow[]; total: number }> =>
+  unstable_cache(
+    async () => {
+      const { data, count, error } = await serviceClient()
+        .from("articles")
+        .select(BLOG_LIST_COLUMNS, { count: "exact" })
+        .eq("status", "published")
+        .in("author_name", [...names])
+        .order("published_at", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: false })
+        .range(0, BLOG_PAGE_SIZE - 1);
+      if (error) throw new Error(`[author page] article read: ${error.message}`);
+      const rows = (data ?? []) as unknown as BlogListRow[];
+      return { rows, total: typeof count === "number" ? count : rows.length };
+    },
+    ["author-articles-v1", host, names.join("\u0001")],
+    { revalidate: BLOG_LIST_REVALIDATE, tags: ["blog-list"] },
+  )();
+
+/**
+ * One writer's newest articles for his page: a single cached read (one per
+ * BLOG_LIST_REVALIDATE window, whoever asks), at most BLOG_PAGE_SIZE cards —
+ * the rest are in /blog. Only rows whose byline is his (isAuthor) are kept.
+ * A failed read throws at run time (the page keeps its last good copy); during
+ * the build the page is built without the list (blogListReadFailure).
+ */
+export async function loadAuthorArticles(
+  names: readonly string[],
+  isAuthor: (name: string | null | undefined) => boolean,
+): Promise<AuthorArticlesLoad> {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return { kind: "unavailable" };
+  }
+  try {
+    const { rows, total } = await readAuthorPage(supabaseHost(), names);
+    const mine = rows.filter((row) => isAuthor(row.author_name));
+    return {
+      kind: "ok",
+      items: mine.map((row, i) => rowToListItem(row, i, BLOG_FALLBACK_AUTHOR)),
+      total,
+    };
+  } catch (err) {
+    if (blogListReadFailure(process.env.NEXT_PHASE) === "client-list") {
+      console.error("[author page] read failed during the build; the page is built without the list:", err);
       return { kind: "unavailable" };
     }
     throw err;

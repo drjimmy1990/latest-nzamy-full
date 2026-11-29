@@ -19,7 +19,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle,
-  CurrencyCircleDollar,
+  Books,
 } from "@phosphor-icons/react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -33,8 +33,6 @@ const providerTypes = [
     en: "Lawyer",
     descAr: "تقديم استشارات قانونية وتمثيل قضائي",
     descEn: "Legal consultations and court representation",
-    earningAr: "١٢,٠٠٠ – ٢٥,٠٠٠ ر.س / شهر",
-    earningEn: "SAR 12,000 – 25,000 / month",
   },
   {
     icon: Buildings,
@@ -42,8 +40,6 @@ const providerTypes = [
     en: "Law Firm",
     descAr: "تعاملات مؤسسية وخدمات متكاملة",
     descEn: "Corporate dealings and full-service legal",
-    earningAr: "٤٠,٠٠٠ – ١٢٠,٠٠٠ ر.س / شهر",
-    earningEn: "SAR 40,000 – 120,000 / month",
   },
   {
     icon: Stamp,
@@ -51,8 +47,6 @@ const providerTypes = [
     en: "Notary",
     descAr: "توثيق العقود والوثائق الرسمية",
     descEn: "Contracts and official document notarization",
-    earningAr: "٨,٠٠٠ – ١٨,٠٠٠ ر.س / شهر",
-    earningEn: "SAR 8,000 – 18,000 / month",
   },
   {
     icon: UserCheck,
@@ -60,8 +54,6 @@ const providerTypes = [
     en: "Legal Runner",
     descAr: "إنجاز المعاملات الحكومية والرسمية",
     descEn: "Government and official transactions",
-    earningAr: "٦,٠٠٠ – ١٤,٠٠٠ ر.س / شهر",
-    earningEn: "SAR 6,000 – 14,000 / month",
   },
   {
     icon: Scales,
@@ -69,18 +61,16 @@ const providerTypes = [
     en: "Arbitrator",
     descAr: "فض النزاعات والتحكيم التجاري",
     descEn: "Dispute resolution and commercial arbitration",
-    earningAr: "١٥,٠٠٠ – ٣٥,٠٠٠ ر.س / شهر",
-    earningEn: "SAR 15,000 – 35,000 / month",
   },
 ];
 
 const benefits = [
   {
     icon: Users,
-    ar: "عملاء مستمرون",
-    en: "Steady Clients",
-    descAr: "تدفق منتظم من الطلبات عبر منصتنا المتنامية",
-    descEn: "Regular flow of requests through our growing platform",
+    ar: "الطلبات عبر المنصة",
+    en: "Requests Through the Platform",
+    descAr: "تصلك الطلبات عبر المنصة وتتابعها من لوحتك",
+    descEn: "Requests reach you through the platform and you follow them from your dashboard",
   },
   {
     icon: Lock,
@@ -239,8 +229,8 @@ export default function JoinPage() {
             </h1>
             <p className="text-white/70 text-lg mb-8 leading-relaxed">
               {isRTL
-                ? "انضم إلى آلاف المحترفين القانونيين الذين يحققون دخلاً ثابتاً عبر منصة نظامي"
-                : "Join thousands of legal professionals earning steady income through the Nezamy platform"}
+                ? "انضم إلى المحامين المرخّصين في نظامي، واستقبل الطلبات عبر المنصة"
+                : "Join the licensed lawyers on Nezamy and receive requests through the platform"}
             </p>
             <Link href="/register/provider">
               <motion.button
@@ -254,7 +244,8 @@ export default function JoinPage() {
             </Link>
           </motion.div>
 
-          {/* Earnings Card */}
+          {/* Owner ٢٥٩ (batch seo2): no income figure, footnote or percentage —
+              none had a source. What the platform has today, in the owner's words. */}
           <motion.div
             initial={{ opacity: 0, x: isRTL ? -40 : 40 }}
             animate={{ opacity: 1, x: 0 }}
@@ -264,43 +255,31 @@ export default function JoinPage() {
             <div className="bg-white/10 backdrop-blur-sm border border-white/20 rounded-2xl p-8 w-full max-w-sm shadow-2xl">
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-10 h-10 rounded-full bg-gold/20 flex items-center justify-center">
-                  <CurrencyCircleDollar size={24} className="text-gold" />
+                  <Books size={24} className="text-gold" />
                 </div>
                 <span className="text-white/70 text-sm">
-                  {isRTL ? "متوسط الدخل الشهري" : "Average Monthly Income"}
+                  {isRTL ? "ما تجده في نظامي" : "What You Get on Nezamy"}
                 </span>
               </div>
-              <div className="text-4xl font-bold text-gold mb-2">
-                {isRTL ? "١٥,٠٠٠" : "15,000"}
-                <span className="text-xl text-white/60 ms-2">
-                  {isRTL ? "ر.س" : "SAR"}
-                </span>
-              </div>
-              <p className="text-white/50 text-xs mt-3">
-                {isRTL
-                  ? "* بناءً على بيانات مزودي الخدمة النشطين خلال ٢٠٢٤"
-                  : "* Based on active provider data during 2024"}
-              </p>
-              <div className="mt-6 space-y-3">
-                {[
-                  { label: isRTL ? "المحامون" : "Lawyers", pct: 78 },
-                  { label: isRTL ? "الموثّقون" : "Notaries", pct: 62 },
-                  { label: isRTL ? "المحكّمون" : "Arbitrators", pct: 85 },
-                ].map((item) => (
-                  <div key={item.label}>
-                    <div className="flex justify-between text-xs text-white/60 mb-1">
-                      <span>{item.label}</span>
-                      <span>{item.pct}%</span>
-                    </div>
-                    <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-gold rounded-full"
-                        style={{ width: `${item.pct}%` }}
-                      />
-                    </div>
-                  </div>
+              <ul className="space-y-4">
+                {(isRTL
+                  ? [
+                      "المكتبة القانونية السعودية الأشمل والمنقّحة، مع الإحالات الحيّة وتتبّع التعديلات",
+                      "أدوات الذكاء الاصطناعي القانوني المتخصصة للممارس السعودي",
+                      "الطلبات تصلك عبر المنصة، وتتابع أتعابك من لوحتك",
+                    ]
+                  : [
+                      "The most comprehensive revised Saudi legal library, with live cross-references and amendment tracking",
+                      "Legal AI tools made for the Saudi practitioner",
+                      "Requests reach you through the platform, and you follow your fees from your dashboard",
+                    ]
+                ).map((line) => (
+                  <li key={line} className="flex items-start gap-3 text-sm text-white/80 leading-relaxed">
+                    <CheckCircle size={18} weight="fill" className="text-gold shrink-0 mt-0.5" />
+                    <span>{line}</span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           </motion.div>
         </div>
@@ -343,12 +322,9 @@ export default function JoinPage() {
                 <h3 className={`font-bold text-lg mb-1 ${isDark ? "text-white" : "text-gray-900"}`}>
                   {isRTL ? p.ar : p.en}
                 </h3>
-                <p className={`text-sm mb-4 ${isDark ? "text-gray-400" : "text-gray-500"}`}>
+                <p className={`text-sm ${isDark ? "text-gray-400" : "text-gray-500"}`}>
                   {isRTL ? p.descAr : p.descEn}
                 </p>
-                <div className="bg-gold/10 text-gold text-xs font-semibold px-3 py-1.5 rounded-lg">
-                  {isRTL ? p.earningAr : p.earningEn}
-                </div>
               </motion.div>
             ))}
           </div>

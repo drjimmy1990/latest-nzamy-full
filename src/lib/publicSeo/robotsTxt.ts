@@ -4,20 +4,21 @@
  *
  * His legal notice and TDM reservation travel as comments (a robots.txt is a
  * notice, not enforcement: the view caps, rate limits, Turnstile and device
- * limit enforce). Three crawler tiers, by his decision 60:
- *   1. search and answer crawlers — the public pages, as every visitor;
- *   2. answer providers' TRAINING crawlers — the public pages too, but never
- *      the full text of a library document (owner default, register 57);
+ * limit enforce). Three crawler tiers — owner decision ٢٥٦, option (a), batch
+ * seo2 (29 Nov), which replaces the tier-2 rule of his decision 60:
+ *   1. search and answer crawlers — the public pages, as every visitor
+ *      (library documents and their title hubs included);
+ *   2. answer providers' TRAINING crawlers — nothing at all (`Disallow: /`);
  *   3. bulk collectors — nothing at all.
- * Everyone else (`*`) gets the rules of tier 1 plus his /library/ line.
+ * Everyone else (`*`) gets the rules of tier 1.
  *
  * His paths are fixed to this site (his draft says the programmer matches
  * them): there is no `/laws/<slug>/full`, `/account` or `/admin` here — a
  * document's full text reaches the browser only through `/api/` (closed to
  * every crawler), the admin is `/dashboard/admin` (under `/dashboard/`), and
  * the one HTML page that can carry a ruling's full text is
- * `/precedents/judgment/` (noindex; closed to tier 2, left open to tiers 1 and
- * `*` so they can read its noindex). `/library/` has no page; his line is kept.
+ * `/precedents/judgment/` (noindex, and closed to every crawler by ٢٥٦).
+ * `/library/` has no page on this site, so ٢٥٦ dropped its line.
  *
  * A named group does NOT inherit the `*` group, so EVERY group repeats the
  * private paths and the /_next/ rule (owner note ١٤ §٢ item ١٠: /_next/static
@@ -44,7 +45,7 @@ export const SEARCH_AGENTS = [
   "Amazonbot",
 ] as const;
 
-/** Answer providers' training crawlers (his tier 2). */
+/** Answer providers' training crawlers (his tier 2): the whole site is closed (٢٥٦). */
 export const TRAINING_AGENTS = ["GPTBot", "ClaudeBot", "Google-Extended", "Applebot-Extended"] as const;
 
 /** Bulk collection / dataset building (his tier 3): the whole site is closed. */
@@ -65,6 +66,8 @@ export const NEXT_ALLOW = ["/", "/_next/static/", "/_next/image"] as const;
 export const PRIVATE_DISALLOW = [
   "/dashboard/",
   "/api/",
+  // A ruling's full-text page (noindex): closed to every group (owner ٢٥٦).
+  "/precedents/judgment/",
   "/ai/settings",
   "/ai/vault",
   "/ai/share-history",
@@ -85,9 +88,6 @@ export const PRIVATE_DISALLOW = [
   // they carry noindex (privatePages.ts), which a crawler must be allowed to
   // read, or a linked URL can still be listed without its content.
 ] as const;
-
-/** Tier 2 also never reads a library document's full text in HTML. */
-export const FULL_TEXT_DISALLOW = ["/precedents/judgment/", "/library/"] as const;
 
 const NOTICE = `# =====================================================================
 # robots.txt — نظامي (nezamy.sa)
@@ -188,14 +188,11 @@ export function buildRobotsTxt(): string {
     "",
     group("1) Search and answers: public pages only", SEARCH_AGENTS, NEXT_ALLOW, PRIVATE_DISALLOW),
     "",
-    group("2) Answer providers' training: public pages only, no library full text, no API", TRAINING_AGENTS, NEXT_ALLOW, [
-      ...PRIVATE_DISALLOW,
-      ...FULL_TEXT_DISALLOW,
-    ]),
+    group("2) Answer providers' training: the whole site is closed", TRAINING_AGENTS, [], ["/"]),
     "",
     group("3) Bulk collection and dataset building: the whole site is closed", BULK_AGENTS, [], ["/"]),
     "",
-    group("4) Everyone else", ["*"], NEXT_ALLOW, [...PRIVATE_DISALLOW, "/library/"]),
+    group("4) Everyone else", ["*"], NEXT_ALLOW, PRIVATE_DISALLOW),
     "",
     `Host: ${SITE}`,
     // The site map, then the library's per-type document maps (Next emits no
