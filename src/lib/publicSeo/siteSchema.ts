@@ -7,9 +7,9 @@
  *     read, so no page changes how it is cached. It carries the legal name,
  *     commercial registration and VAT number of owner decision ٢٥٧ (the
  *     shared constants, src/constants/legalIdentity.ts).
- *   - buildOrganizationRegistryJsonLd: the admin-set licence (platform
- *     settings) for the home page only, under the same @id — the home page
- *     reads those settings already.
+ *   - buildOrganizationRegistryJsonLd: the admin-set licence and official
+ *     accounts (`sameAs`, owner ٢٥٨) for the home page only, under the same
+ *     @id — the home page reads those settings already.
  *   - catalogOffer: an Offer from the client-service catalogue, read as the
  *     price cards read it (Service + breadcrumb: serviceSchema.ts).
  *   - buildPricingJsonLd: the plans /pricing shows a guest first, from the
@@ -56,18 +56,30 @@ export function buildSiteGraphJsonLd(): Node {
 }
 
 /**
- * The licence half of the home page's Organization: the identifier list as
- * buildOrganizationJsonLd(registry) prints it (the commercial registration
- * the site-wide node already has, then the licence), under the shared @id.
- * null while no licence is set. Never a second legalName: there is one.
+ * The admin-set half of the home page's Organization, under the shared @id:
+ *   - the identifier list as buildOrganizationJsonLd(registry) prints it (the
+ *     commercial registration the site-wide node already has, then the
+ *     licence) — only once a licence is set;
+ *   - `sameAs`: the official accounts the admin has switched on (owner ٢٥٨,
+ *     officialProfiles.ts sameAsUrls) — only when there is at least one.
+ * null while neither is set. Never a second legalName: there is one.
  */
 export function buildOrganizationRegistryJsonLd(
   registry: Parameters<typeof buildOrganizationJsonLd>[0],
+  sameAs: readonly string[] = [],
 ): Node | null {
   const full = buildOrganizationJsonLd(registry);
   const site = buildOrganizationJsonLd(ORGANIZATION_REGISTRY);
-  if (JSON.stringify(full.identifier) === JSON.stringify(site.identifier)) return null;
-  return { "@context": "https://schema.org", "@type": "Organization", "@id": ORGANIZATION_ID, identifier: full.identifier };
+  const hasLicence = JSON.stringify(full.identifier) !== JSON.stringify(site.identifier);
+  const links = [...new Set(sameAs.filter((u) => typeof u === "string" && u.startsWith("https://")))];
+  if (!hasLicence && links.length === 0) return null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": ORGANIZATION_ID,
+    ...(hasLicence ? { identifier: full.identifier } : {}),
+    ...(links.length ? { sameAs: links } : {}),
+  };
 }
 
 /* ── Offers ─────────────────────────────────────────────────────────────── */

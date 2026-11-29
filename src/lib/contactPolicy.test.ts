@@ -42,15 +42,16 @@ test("platform contact policy rejects retired numbers and telephone CTAs", async
   assert.deepEqual(violations, [], `contact policy violations:\n${violations.join("\n")}`);
 });
 
-test("Q33: no social-profile icon links except the platform's X account", async () => {
-  // Owner decision Q33 (2026-10-06): X and LinkedIn only, once their links are
-  // confirmed; every other platform's icon goes. linkedin.com/company/nezamy
-  // answered 404, so that address is out too (a confirmed LinkedIn page may
-  // come back; only the dead one is refused). Share intents
-  // (facebook.com/sharer, x.com/intent) and the YouTube embed on the home page
-  // are not profile links.
+test("Q33 / ٢٥٨: no social-profile address is typed in the source — they come from the admin setting", async () => {
+  // Owner decision Q33 (2026-10-06): an account icon only once its link is
+  // confirmed. Owner ٢٥٨ (29 Nov, batch seo3): the official accounts
+  // (NEZAMY.SA) are published only once the admin switches each one on
+  // (platform setting official_profiles, src/lib/publicSeo/officialProfiles.ts),
+  // so no profile address of any platform — X included — is written in code.
+  // Share intents (facebook.com/sharer, x.com/intent, twitter.com/intent) and
+  // the YouTube embed on the home page are not profile links.
   const PROFILE_LINK =
-    /https:\/\/(?:www\.)?(?:instagram\.com\/|youtube\.com\/(?:@|c\/|channel\/|user\/)|tiktok\.com\/@|snapchat\.com\/add|facebook\.com\/(?!sharer)|linkedin\.com\/company\/nezamy\b|whatsapp\.com\/channel)/i;
+    /https:\/\/(?:www\.)?(?:instagram\.com\/|youtube\.com\/(?:@|c\/|channel\/|user\/)|tiktok\.com\/@|snapchat\.com\/(?:add|@)|facebook\.com\/(?!sharer)|linkedin\.com\/(?:company|showcase)\/|whatsapp\.com\/channel|(?:x|twitter)\.com\/(?!intent\/|share\b)[A-Za-z0-9_]{1,15}(?![A-Za-z0-9_/]))/i;
   const files = await sourceFiles(SRC);
   const violations: string[] = [];
   for (const file of files) {

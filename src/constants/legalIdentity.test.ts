@@ -130,7 +130,7 @@ test("the home page's structured data stays an Organization; its legal name and 
   // Built in src/lib/publicSeo/structuredData.ts since 18 Nov (owner item 4.5).
   // seo1: the Organization is printed site-wide (SiteJsonLd, siteSchema.ts, built on
   // buildOrganizationJsonLd); the home page adds the licence under its @id.
-  assert.match(src("app/page.tsx"), /buildOrganizationRegistryJsonLd\(registry\)/);
+  assert.match(src("app/page.tsx"), /buildOrganizationRegistryJsonLd\(registry, sameAsUrls\(officialProfiles\)\)/);
   assert.match(src("lib/publicSeo/siteSchema.ts"), /buildOrganizationJsonLd\(ORGANIZATION_REGISTRY\)/);
   const text = src("lib/publicSeo/structuredData.ts");
   assert.doesNotMatch(text, /"@type":\s*"LegalService"/);

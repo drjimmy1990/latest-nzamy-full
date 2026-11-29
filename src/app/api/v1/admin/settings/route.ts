@@ -34,6 +34,7 @@ import { listenVoiceSettingIssue } from "@/lib/ai/listenVoice";
 import { libraryReaderDisplayIssue } from "@/lib/library/readerDisplaySettings";
 import { loginLockoutSettingIssue } from "@/lib/auth/loginLockout";
 import { licenceSettingIssue } from "@/lib/publicSeo/platformRegistry";
+import { OFFICIAL_PROFILES_KEY, officialProfilesSettingIssue } from "@/lib/publicSeo/officialProfiles";
 // Batch l11-misc (O22): server-side feature flags.
 import { FEATURE_FLAGS_SETTING, featureFlagsIssue } from "@/lib/featureFlags/featureFlags";
 import { clearFeatureFlagsCache } from "@/lib/featureFlags/featureFlagsServer";
@@ -173,6 +174,10 @@ const ALLOWED_SETTINGS_KEYS = [
   SIGNUP_PHONE_OTP_KEY,
   "license_number",
   "license_issuer",
+  // Batch seo3 (owner ٢٥٨; src/lib/publicSeo/officialProfiles.ts):
+  // {"<platform>": {"url", "active"}} — the official accounts; only the active
+  // ones reach the home page's Organization sameAs and the /contact icons.
+  OFFICIAL_PROFILES_KEY,
 ] as const;
 
 /**
@@ -271,6 +276,8 @@ const SETTINGS_VALUE_VALIDATORS: Record<string, SettingValidator> = {
   // Batch l9 public: pure, covered by src/lib/publicSeo/platformRegistry.test.ts.
   license_number: (value) => licenceSettingIssue("license_number", value),
   license_issuer: (value) => licenceSettingIssue("license_issuer", value),
+  // Batch seo3: pure, covered by src/lib/publicSeo/officialProfiles.test.ts.
+  [OFFICIAL_PROFILES_KEY]: officialProfilesSettingIssue,
   // Batch l11-misc (O22): pure, covered by src/lib/featureFlags/featureFlags.test.ts.
   feature_flags: featureFlagsIssue,
   // Batch l12 rules: pure, covered by summaryReview.test.ts / freeQuestionTool.test.ts.

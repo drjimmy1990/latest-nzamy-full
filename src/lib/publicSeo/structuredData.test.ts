@@ -79,7 +79,7 @@ test("serializeJsonLd: no text can close the <script>", () => {
 
 /* ── Organization ── */
 
-test("Organization: owner ٢٥٧ legal name, numbers and identity, contact, address, the verified sameAs", () => {
+test("Organization: owner ٢٥٧ legal name, numbers and identity, contact, address — no typed sameAs (٢٥٨: admin setting)", () => {
   const ld = buildOrganizationJsonLd() as Record<string, any>;
   assert.equal(ld["@type"], "Organization");
   assert.equal(ld.name, "نظامي");
@@ -92,7 +92,9 @@ test("Organization: owner ٢٥٧ legal name, numbers and identity, contact, addr
   assert.equal(ld.address.addressCountry, "SA");
   assert.equal(ld.address.postalCode, "24362");
   assert.equal(ld.telephone, "+966560655552");
-  assert.deepEqual(ld.sameAs, ["https://x.com/nezamy"]);
+  // Owner ٢٥٨ (seo3): no account address is typed into the site-wide node;
+  // the admin-switched-on accounts are added by the home page (siteSchema.ts).
+  assert.equal(ld.sameAs, undefined);
   assert.doesNotMatch(JSON.stringify(ld), /نظامي للمحاماة|LegalService|LegalTech/);
 });
 
@@ -121,7 +123,7 @@ test("the home page prints the Organization from the builder (escaped)", () => {
   assert.match(home, /const registry = await loadPlatformRegistry\(\);/);
   // seo1: the Organization node is site-wide (root layout, SiteJsonLd); the home
   // page prints the registry half under the same @id (siteSchema.ts).
-  assert.match(home, /const organizationRegistryJsonLd = buildOrganizationRegistryJsonLd\(registry\);/);
+  assert.match(home, /const organizationRegistryJsonLd = buildOrganizationRegistryJsonLd\(registry, sameAsUrls\(officialProfiles\)\);/);
   assert.match(home, /<Hero licence=\{registry\.licence\} licenceIssuer=\{registry\.licenceIssuer\} \/>/);
   assert.match(home, /<JsonLd data=\{organizationRegistryJsonLd\} \/>/);
 });

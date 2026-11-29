@@ -13,6 +13,8 @@ import Footer from "@/components/Footer";
 import { buildOrganizationRegistryJsonLd } from "@/lib/publicSeo/siteSchema";
 import JsonLd from "@/components/seo/JsonLd";
 import { loadPlatformRegistry } from "@/lib/publicSeo/platformRegistryServer";
+import { loadOfficialProfiles } from "@/lib/publicSeo/officialProfilesServer";
+import { sameAsUrls } from "@/lib/publicSeo/officialProfiles";
 
 // Owner ٢٥٩ (batch seo2): what the platform has today, with no rank claim or figure.
 const HOME_DESCRIPTION =
@@ -22,7 +24,7 @@ const HOME_DESCRIPTION =
 // the initial HTML. An Organization (the type kept since Q27; ٢٥٧ changed the
 // legal name, not the type). Built in
 // src/lib/publicSeo/structuredData.ts (owner 18 Nov, item 4.5): contact,
-// address, sameAs, the legal name, commercial registration and VAT number
+// address, the legal name, commercial registration and VAT number
 // (owner ٢٥٧, src/constants/legalIdentity.ts), and the licence fields, which
 // stay out of the JSON-LD until they are filled. Batch l9 (file 15 row 45):
 // the licence is an admin setting — license_number / license_issuer — read
@@ -52,10 +54,13 @@ import HomeRedirectGuard from "@/components/HomeRedirectGuard";
 
 export default async function Home() {
   const registry = await loadPlatformRegistry();
+  // Owner ٢٥٨ (seo3): the official accounts the admin has switched on.
+  const officialProfiles = await loadOfficialProfiles();
   // seo1: the Organization itself is printed on every page by the root
-  // layout (SiteJsonLd); this page adds only the admin-set registry fields
-  // (the licence) under the same @id — nothing while it is not set.
-  const organizationRegistryJsonLd = buildOrganizationRegistryJsonLd(registry);
+  // layout (SiteJsonLd); this page adds only the admin-set fields (the
+  // licence, the active official accounts as sameAs) under the same @id —
+  // nothing while neither is set.
+  const organizationRegistryJsonLd = buildOrganizationRegistryJsonLd(registry, sameAsUrls(officialProfiles));
   return (
     <>
       <JsonLd data={organizationRegistryJsonLd} />

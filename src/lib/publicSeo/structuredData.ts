@@ -83,8 +83,9 @@ const ORGANIZATION_CONTACT = Object.freeze({
     postalCode: "24362",
     addressCountry: "SA",
   },
-  /** Verified accounts only (contact/page.tsx: LinkedIn answered 404 when checked). */
-  sameAs: ["https://x.com/nezamy"],
+  // No sameAs here (owner ٢٥٨, batch seo3): the official accounts are an
+  // admin setting (officialProfiles.ts), printed by the home page under this
+  // @id only once the admin switches an account on.
 });
 
 export function buildOrganizationJsonLd(
@@ -134,7 +135,6 @@ export function buildOrganizationJsonLd(
       availableLanguage: ["ar", "en"],
       areaServed: "SA",
     },
-    sameAs: [...ORGANIZATION_CONTACT.sameAs],
     identifier,
   };
 }
