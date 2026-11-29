@@ -135,8 +135,9 @@ export default function CasesServicePage() {
                   <Scales size={20} className="text-gold" />
                 </div>
                 <div>
-                  <p className="text-white font-semibold text-sm">+٤٢٠ قضية مُغلقة</p>
-                  <p className="text-white/60 text-xs">في آخر ٦ أشهر</p>
+                  {/* Owner ٢٥٩: no figure without a source here. */}
+                  <p className="text-white font-semibold text-sm">تمثيل قضائي بمحامٍ مرخّص</p>
+                  <p className="text-white/60 text-xs">أمام المحاكم السعودية</p>
                 </div>
               </div>
             </div>

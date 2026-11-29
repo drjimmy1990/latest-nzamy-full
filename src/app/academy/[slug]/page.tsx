@@ -4,7 +4,7 @@ import { useParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import {
-  ArrowLeft, Play, Clock, Users, Star, Certificate,
+  ArrowLeft, Play, Clock, Certificate,
   CheckCircle, Lock, SealCheck, Lightning,
 } from '@phosphor-icons/react';
 import { useTheme } from '@/components/ThemeProvider';
@@ -15,16 +15,16 @@ import AcademyComingSoon from '../_AcademyComingSoon';
 const COURSES_MAP: Record<string, {
   title: string; subtitle: string; instructor: string; instructorTitle: string;
   category: string; level: string; duration: string; lessons: number;
-  students: number; rating: number; price: number; certificate: boolean;
+  price: number; certificate: boolean;
   color: string; description: string; whatYouLearn: string[];
   curriculum: { section: string; items: { title: string; duration: string; free?: boolean }[] }[];
 }> = {
   'corporate-law-fundamentals': {
     title: 'أساسيات القانون التجاري السعودي',
     subtitle: 'نظام الشركات ونظام التجارة — دليل شامل',
-    instructor: 'أ. محمد العتيبي', instructorTitle: 'محامٍ تجاري — ١٥ عاماً خبرة',
+    instructor: 'أ. محمد العتيبي', instructorTitle: 'محامٍ تجاري',
     category: 'القانون التجاري', level: 'مبتدئ',
-    duration: '٨ ساعات', lessons: 24, students: 3420, rating: 4.8, price: 0,
+    duration: '٨ ساعات', lessons: 24, price: 0,
     certificate: true, color: 'from-[#0B3D2E] to-[#1a6645]',
     description: 'دورة شاملة تغطي نظام الشركات السعودي من التأسيس حتى التصفية، مع تطبيقات عملية ونماذج حقيقية.',
     whatYouLearn: ['أنواع الشركات وخصائصها', 'إجراءات التأسيس الرسمية', 'التزامات الشركات القانونية', 'حقوق المساهمين', 'تعديل عقد التأسيس', 'إجراءات التصفية'],
@@ -49,9 +49,9 @@ const COURSES_MAP: Record<string, {
   'contract-drafting-masterclass': {
     title: 'إتقان صياغة العقود القانونية',
     subtitle: 'من النظرية إلى التطبيق',
-    instructor: 'أ. سارة الحربي', instructorTitle: 'مستشارة عقود — ١٠ سنوات',
+    instructor: 'أ. سارة الحربي', instructorTitle: 'مستشارة عقود',
     category: 'العقود', level: 'متوسط',
-    duration: '١٢ ساعة', lessons: 36, students: 2180, rating: 4.9, price: 299,
+    duration: '١٢ ساعة', lessons: 36, price: 299,
     certificate: true, color: 'from-[#1a3a5c] to-[#2a5a9c]',
     description: 'دورة متخصصة تأخذك من مبادئ كتابة العقود إلى إتقان صياغة العقود التجارية المعقدة.',
     whatYouLearn: ['مبادئ العقود الصحيحة', 'الصياغة القانونية المتقنة', 'أنواع العقود التجارية', 'بنود الحماية', 'مراجعة العقود', 'النماذج المعيارية'],
@@ -105,8 +105,6 @@ function CourseDetailPageDemo() {
             <div className="p-5">
               <p className={`text-sm leading-relaxed mb-4 ${textMuted}`}>{course.description}</p>
               <div className="flex items-center gap-4 flex-wrap text-sm">
-                <span className="flex items-center gap-1 text-amber-400 font-medium"><Star size={14} weight="fill" />{course.rating}</span>
-                <span className={`flex items-center gap-1 ${textMuted}`}><Users size={14} />{course.students.toLocaleString('ar-SA')} متدرب</span>
                 <span className={`flex items-center gap-1 ${textMuted}`}><Play size={14} />{course.lessons} درس</span>
                 <span className={`flex items-center gap-1 ${textMuted}`}><Clock size={14} />{course.duration}</span>
               </div>

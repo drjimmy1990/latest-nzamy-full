@@ -284,10 +284,10 @@ export default function ArbitrationPage() {
               custom={0.3}
               className="flex flex-wrap justify-center gap-6"
             >
+              {/* Owner ٢٥٩: «أسرع بـ٣ مرات» and «أقل تكلفة بـ٤٠٪» had no source and
+                  are gone; the New York Convention figure is public, with its source. */}
               {[
-                { ar: "أسرع بـ٣ مرات", en: "3× Faster", sub_ar: "من المحاكم", sub_en: "than courts" },
-                { ar: "أقل تكلفة بـ٤٠٪", en: "40% Lower Cost", sub_ar: "في المتوسط", sub_en: "on average" },
-                { ar: "+١٦٠ دولة", en: "160+ Countries", sub_ar: "قابل للتنفيذ", sub_en: "enforceable" },
+                { ar: "+١٦٠ دولة", en: "160+ Countries", sub_ar: "وفق اتفاقية نيويورك", sub_en: "under the New York Convention" },
               ].map((stat, i) => (
                 <div key={i} className="bg-white/10 border border-white/15 rounded-2xl px-8 py-5 text-center">
                   <div className="text-2xl font-black text-[#C8A762]">{isRTL ? stat.ar : stat.en}</div>

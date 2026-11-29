@@ -14,18 +14,20 @@ import { buildOrganizationRegistryJsonLd } from "@/lib/publicSeo/siteSchema";
 import JsonLd from "@/components/seo/JsonLd";
 import { loadPlatformRegistry } from "@/lib/publicSeo/platformRegistryServer";
 
+// Owner ٢٥٩ (batch seo2): what the platform has today, with no rank claim or figure.
 const HOME_DESCRIPTION =
-  "نظامي — المنصة القانونية الأولى في المملكة العربية السعودية: استشارات فورية، صياغة عقود بالذكاء الاصطناعي، تمثيل قضائي، وإدارة مكاتب المحاماة في منصة واحدة.";
+  "نظامي: المكتبة القانونية السعودية الأشمل والمنقّحة بإحالات حيّة وتتبّع للتعديلات، وأدوات ذكاء اصطناعي قانوني متخصصة للممارس السعودي، واستشارات وعقود وتمثيل قضائي.";
 
 // Organization structured data (schema.org) — server-rendered, so it lands in
-// the initial HTML. Owner decision Q27: an Organization, not a schema.org
-// LegalService (the type for law firms). Built in
+// the initial HTML. An Organization (the type kept since Q27; ٢٥٧ changed the
+// legal name, not the type). Built in
 // src/lib/publicSeo/structuredData.ts (owner 18 Nov, item 4.5): contact,
-// address, sameAs, and the commercial-registration / licence fields, which
+// address, sameAs, the legal name, commercial registration and VAT number
+// (owner ٢٥٧, src/constants/legalIdentity.ts), and the licence fields, which
 // stay out of the JSON-LD until they are filled. Batch l9 (file 15 row 45):
-// they are admin settings now — license_number / license_issuer, and the CR
-// and legal name of billing_company — read through Next's cache, so the page
-// revalidates every 5 minutes instead of being built once.
+// the licence is an admin setting — license_number / license_issuer — read
+// through Next's cache, so the page revalidates every 5 minutes instead of
+// being built once.
 export const revalidate = 300;
 
 export const metadata: Metadata = {
@@ -52,7 +54,7 @@ export default async function Home() {
   const registry = await loadPlatformRegistry();
   // seo1: the Organization itself is printed on every page by the root
   // layout (SiteJsonLd); this page adds only the admin-set registry fields
-  // (legal name, CR, licence) under the same @id — nothing when none is set.
+  // (the licence) under the same @id — nothing while it is not set.
   const organizationRegistryJsonLd = buildOrganizationRegistryJsonLd(registry);
   return (
     <>
