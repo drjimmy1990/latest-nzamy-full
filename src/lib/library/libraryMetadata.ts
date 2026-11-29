@@ -11,6 +11,12 @@
  *     subscribers' — never in <head>, JSON-LD or SSR), then cut to ~160
  *     characters. A text that still leaks after that falls back to a generic
  *     line: shorter, never leaked;
+ *   - the document's NAME (owner ٢٥٥, batch seo2): a law's or a decree's
+ *     title as stored — its number and date included — in <title>, the
+ *     visible H1, hub lists and JSON-LD `name`, for every viewer
+ *     (publicDocumentTitle, checked by publicTitleLeaks: links, domains and
+ *     tags only). Nothing else opens: the description, موجز and excerpt keep
+ *     the ٣١٩ check (publicTextLeaks) and lose numbers and dates as before;
  *   - the only date is the visitor's «آخر تحديث تشريعي»
  *     (latestLegislativeEvent(...).iso) — as JSON-LD `dateModified` (a
  *     sitemap's lastModified is the row's updated_at since batch seo1: the
@@ -120,6 +126,17 @@ export function publicTextLeaks(text: string): boolean {
   return summaryLeaksOfficialRefs(text) || LINK_OR_DOMAIN.test(text.replace(BIDI, ""));
 }
 
+/**
+ * Owner ٢٥٥ (batch seo2): the check for a document's NAME only — a link, a
+ * bare domain or a tag. A name may carry its instrument's number and date
+ * («قرار مجلس الوزراء رقم (433) وتاريخ 24/05/1398ه — …»); every other public
+ * text still goes through publicTextLeaks, unchanged.
+ */
+export function publicTitleLeaks(text: string): boolean {
+  const s = String(text ?? "").replace(BIDI, "");
+  return LINK_OR_DOMAIN.test(s) || /<\/?[a-z][^>]*>/i.test(s);
+}
+
 /** The موجز as a guest may read it (٣١٩ + ٣١٨), one plain line, uncut. */
 export function guestPlainText(raw: string | null | undefined): string {
   // Links first: a URL's digits must not be read as a date by the stripper.
@@ -211,7 +228,7 @@ export function articleCountPhrase(count: number): string {
 }
 
 export interface PublicFields {
-  /** publicDocumentTitle(...) — already clean. */
+  /** descriptionDocumentName(...) — the name without the number and date. */
   name: string;
   /** A law's library.laws.status. */
   status?: string | null;
@@ -267,22 +284,74 @@ export interface PublicTitleInput {
   title: string | null | undefined;
   /** A law's library.laws.type / a decree's decrees_circulars.type. */
   type?: string | null;
-  /** An order's موجز, for the subject when the title was only its number and date. */
+  /** An order's موجز (the viewer's copy), for the subject when the title is only the instrument, its number and date. */
   summary?: string | null;
 }
 
+/** The title without a link, a tag, markdown or a trailing brand. */
+function cleanTitleBase(title: string | null | undefined): string {
+  // The brand goes before plainText, which turns a table's «|» into a space.
+  return stripBrandSuffix(plainText(removeLinks(stripBrandSuffix(String(title ?? "")))));
+}
+
+/** The words of an instrument's heading: its kind, its issuer's office, «رقم» and «وتاريخ». */
+const INSTRUMENT_WORDS = new Set([
+  "مرسوم", "المرسوم", "أمر", "الأمر", "امر", "الامر", "قرار", "القرار", "تعميم", "التعميم", "برقية", "البرقية",
+  "ملكي", "الملكي", "سام", "سامٍ", "سامي", "السامي", "مجلس", "الوزراء", "وزاري", "الوزاري", "وزير", "الوزير",
+  "رقم", "برقم", "بالرقم", "ورقم", "تاريخ", "وتاريخ", "بتاريخ", "التاريخ", "الصادر", "الصادرة", "و", "هـ", "ه", "م",
+]);
+
 /**
- * The document's name as it may appear in <title>, JSON-LD `name` and the
- * shell: no link, no trailing brand; for a law or an order also no decree
- * number or date (٣١٩) — a decree's title is often only «المرسوم الملكي رقم
- * م/44 وتاريخ 1446/02/08هـ», so what is left («المرسوم الملكي») takes its
- * subject from the موجز: «المرسوم الملكي — إنشاء الهيئة العليا لأندية الفروسية».
- * A collection's or a book's title keeps its year («… لعام ١٤٤٣هـ» is the
- * volume's identity, not a decree date).
+ * True when a title names only its instrument, number and date
+ * («المرسوم الملكي رقم م/44 وتاريخ 1446/02/08هـ») — no subject of its own.
+ */
+export function isBareInstrumentTitle(title: string): boolean {
+  const words = String(title ?? "").split(/[\s،؛:,;.\-–—()«»[\]"']+/u).filter(Boolean);
+  return words.every((w) => /[0-9٠-٩۰-۹]/.test(w) || INSTRUMENT_WORDS.has(w));
+}
+
+/** The generic name when nothing safe is left: the instrument's label, a law's own kind, the section's word. */
+function fallbackTitle(kind: LibraryDocKind, type: string | null | undefined, typeLabel: string, leaks: (s: string) => boolean): string {
+  return typeLabel || (kind === "law" && type && !leaks(String(type)) ? String(type) : KIND_FALLBACK_TITLE[kind]);
+}
+
+/**
+ * The document's name as it may appear in <title>, the visible H1, hub lists
+ * and JSON-LD `name` — for every viewer (owner ٢٥٥, batch seo2): the title as
+ * stored, its instrument number and date included, without a link, a tag,
+ * markdown or a trailing brand. A decree whose title is only its instrument,
+ * number and date takes its subject from the viewer's موجز:
+ * «المرسوم الملكي رقم م/44 وتاريخ 1446/02/08هـ — إنشاء الهيئة العليا لأندية
+ * الفروسية» (the subject still goes through the ٣١٩ check). A collection's
+ * or a book's title is its title. Idempotent: src/lib/seo.ts runs it again.
  */
 export function publicDocumentTitle(kind: LibraryDocKind, input: PublicTitleInput): string {
-  // The brand goes before plainText, which turns a table's «|» into a space.
-  const base = stripBrandSuffix(plainText(removeLinks(stripBrandSuffix(String(input.title ?? "")))));
+  const base = cleanTitleBase(input.title);
+  if (kind === "collection" || kind === "book") {
+    return base || KIND_FALLBACK_TITLE[kind];
+  }
+  const typeLabel = kind === "order" ? ORDER_TYPE_LABEL[String(input.type ?? "")] ?? "" : "";
+  // A removed link can leave a dash or a comma at the end.
+  let title = base.replace(/[\s،؛:,;\-–—]+$/u, "").trim();
+  if (kind === "order" && isBareInstrumentTitle(title)) {
+    const subject = cutAtWord(tidyStrippedText(guestPlainText(input.summary), false), 70);
+    const head = title || typeLabel || KIND_FALLBACK_TITLE.order;
+    title = subject && !publicTextLeaks(subject) && subject !== head ? `${head} — ${subject}` : head;
+  }
+  if (!title || publicTitleLeaks(title)) return fallbackTitle(kind, input.type, typeLabel, publicTitleLeaks);
+  return title;
+}
+
+/**
+ * The name WITHOUT the instrument's number and date (٣١٩), for text that is
+ * not the title — the meta description's own line (publicFieldsDescription),
+ * which publicDescription checks with publicTextLeaks. A decree's title that
+ * is only its number and date («المرسوم الملكي رقم م/44 وتاريخ …») becomes
+ * the instrument and its subject from the موجز: «المرسوم الملكي — إنشاء …».
+ * This is batch seo1's title builder, kept as it was for the description.
+ */
+export function descriptionDocumentName(kind: LibraryDocKind, input: PublicTitleInput): string {
+  const base = cleanTitleBase(input.title);
   if (kind === "collection" || kind === "book") {
     return base || KIND_FALLBACK_TITLE[kind];
   }
@@ -300,9 +369,7 @@ export function publicDocumentTitle(kind: LibraryDocKind, input: PublicTitleInpu
     if (subject && !publicTextLeaks(subject) && subject !== head) title = `${head} — ${subject}`;
     else title = head;
   }
-  if (!title || publicTextLeaks(title)) {
-    return typeLabel || (kind === "law" && input.type && !publicTextLeaks(String(input.type)) ? String(input.type) : KIND_FALLBACK_TITLE[kind]);
-  }
+  if (!title || publicTextLeaks(title)) return fallbackTitle(kind, input.type, typeLabel, publicTextLeaks);
   return title;
 }
 
@@ -376,7 +443,9 @@ export function lawDateModified(row: { latest_update?: unknown; issue_date_hijri
  */
 export function buildLibraryJsonLd(doc: LibraryDocSeo): Record<string, unknown> {
   const url = libraryDocUrl(doc.kind, doc.id);
-  const name = publicTextLeaks(doc.name) && (doc.kind === "law" || doc.kind === "order") ? KIND_FALLBACK_TITLE[doc.kind] : doc.name;
+  // Owner ٢٥٥: the name may carry the instrument's number and date (publicTitleLeaks);
+  // the description keeps the ٣١٩ check (publicTextLeaks).
+  const name = publicTitleLeaks(doc.name) && (doc.kind === "law" || doc.kind === "order") ? KIND_FALLBACK_TITLE[doc.kind] : doc.name;
   const description = doc.description && !publicTextLeaks(doc.description) ? doc.description : "";
   const main: Record<string, unknown> = { "@id": `${url}#document`, name, url, inLanguage: "ar" };
   if (description) main.description = description;

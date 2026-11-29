@@ -4,7 +4,7 @@
  * documents the audit named.
  *
  * Negative controls (each run against the base commit's code, 4c8b2df5):
- *   - the four title cases below returned «قرار مجلس الوزراء وتاريخ — …»,
+ *   - (seo1) the four title cases below returned «قرار مجلس الوزراء وتاريخ — …»,
  *     «… وتعديلاتها و», «… القاعدة رقم ورقم من …» / «القاعدتين و من» and
  *     «أمر ملكيوتاريخ …» (tidyStrippedText did not exist);
  *   - librarySitemapEntry carried changeFrequency "monthly" and a priority;
@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import {
   articleCountPhrase,
   buildLibraryJsonLd,
+  descriptionDocumentName,
   libraryDocCrumbs,
   libraryDocHeading,
   librarySitemapEntry,
@@ -48,54 +49,67 @@ const assertClean = (s: string, label: string) => {
   for (const re of FORBIDDEN) assert.doesNotMatch(s, re, `${label}: ${s}`);
 };
 
-/* ── Titles: the number and date stay out (٣١٨ / ٣١٩ / Q101); their leftovers go too ── */
+/* ── Batch seo2 (owner ٢٥٥): the NAME keeps the number and date; the
+ *    description's name (descriptionDocumentName) still loses them, and
+ *    seo1's leftover tidy now pins that path. Before seo2 these four title
+ *    cases asserted the stripped names on publicDocumentTitle. ── */
 
-test("a cabinet decision's title: no dangling «وتاريخ» before the dash", () => {
-  const t = publicDocumentTitle("law", {
+test("owner ٢٥٥: a cabinet decision's title keeps its number and date; its description name does not", () => {
+  const input = {
     title: "قرار مجلس الوزراء رقم (433) وتاريخ 24/05/1398ه — ضوابط وقواعد إنشاء الطرق الزراعية بالمملكة",
     type: "قرار مجلس الوزراء",
-  });
-  assert.equal(t, "قرار مجلس الوزراء — ضوابط وقواعد إنشاء الطرق الزراعية بالمملكة");
-  assertClean(t, "cabinet");
+  };
+  assert.equal(publicDocumentTitle("law", input), input.title);
+  const d = descriptionDocumentName("law", input);
+  assert.equal(d, "قرار مجلس الوزراء — ضوابط وقواعد إنشاء الطرق الزراعية بالمملكة");
+  assertClean(d, "cabinet description name");
 });
 
-test("a convention's regulation: no trailing «و» once its years are gone", () => {
-  const t = publicDocumentTitle("law", {
+test("owner ٢٥٥: a convention's regulation keeps its years (Gregorian «م»); the description name drops them cleanly", () => {
+  const input = {
     title: "اللائحة التنفيذية للاتفاقية الدولية لمنع التلوث من السفن لعام 1973م وتعديلاتها لعام 1978م و 1997م",
     type: "لائحة تنفيذية",
-  });
-  assert.equal(t, "اللائحة التنفيذية للاتفاقية الدولية لمنع التلوث من السفن وتعديلاتها");
+  };
+  assert.equal(publicDocumentTitle("law", input), input.title);
+  assert.equal(descriptionDocumentName("law", input), "اللائحة التنفيذية للاتفاقية الدولية لمنع التلوث من السفن وتعديلاتها");
 });
 
-test("a circular whose rule numbers read as dates: no «رقم ورقم», no «القاعدتين و من»", () => {
-  const t = publicDocumentTitle("order", {
+test("owner ٢٥٥: a circular keeps its rule numbers (4.2.1); no subject is appended to a title with its own", () => {
+  const input = {
     title: "تعميم بشأن تعديل متطلبات القاعدة رقم 4.2.1 ورقم 4.2.3 من قواعد الحسابات البنكية",
     type: "circular",
     summary: "يعدّل التعميم القاعدتين 4.2.1 و 4.2.3 من قواعد الحسابات البنكية لإيضاح متطلبات فتح حسابات المؤسسات",
-  });
-  assert.doesNotMatch(t, /رقم|(?:^|\s)و(?:\s|$)/u, t);
-  assert.match(t, /^تعميم بشأن تعديل متطلبات القاعدة من قواعد الحسابات البنكية — يعدّل التعميم القاعدتين من قواعد/);
-  assertClean(t, "circular");
-  const d = publicDescription("order", "يعدّل التعميم القاعدتين 4.2.1 و 4.2.3 من قواعد الحسابات البنكية لإيضاح متطلبات فتح حسابات المؤسسات");
-  assert.match(d, /^يعدّل التعميم القاعدتين من قواعد الحسابات البنكية/);
+  };
+  assert.equal(publicDocumentTitle("order", input), input.title);
+  const d = descriptionDocumentName("order", input);
+  assert.doesNotMatch(d, /رقم|(?:^|\s)و(?:\s|$)/u, d);
+  assert.match(d, /^تعميم بشأن تعديل متطلبات القاعدة من قواعد الحسابات البنكية — يعدّل التعميم القاعدتين من قواعد/);
+  assertClean(d, "circular description name");
+  const desc = publicDescription("order", input.summary);
+  assert.match(desc, /^يعدّل التعميم القاعدتين من قواعد الحسابات البنكية/);
 });
 
-test("a royal order: no «ملكيوتاريخ» glued once the number is gone", () => {
-  const t = publicDocumentTitle("order", { title: "أمر ملكي رقم أ/12 وتاريخ 1440/1/1هـ بشأن تنظيم الهيئة", type: "royal" });
-  assert.equal(t, "أمر ملكي بشأن تنظيم الهيئة");
-  assertClean(t, "royal");
+test("owner ٢٥٥: a royal order keeps «رقم أ/12 وتاريخ 1440/1/1هـ»; the description name has no «ملكيوتاريخ»", () => {
+  const input = { title: "أمر ملكي رقم أ/12 وتاريخ 1440/1/1هـ بشأن تنظيم الهيئة", type: "royal" };
+  assert.equal(publicDocumentTitle("order", input), input.title);
+  assert.equal(descriptionDocumentName("order", input), "أمر ملكي بشأن تنظيم الهيئة");
+  assertClean(descriptionDocumentName("order", input), "royal description name");
 });
 
 test("the tidy only removes leftovers: real words, other numbers and «٧ و ٨» stay", () => {
   assert.equal(publicDocumentTitle("law", { title: "نظام الرقم الموحد للمنشآت" }), "نظام الرقم الموحد للمنشآت");
   assert.equal(publicDocumentTitle("law", { title: "نظام التاريخ الوطني" }), "نظام التاريخ الوطني");
   assert.equal(publicDocumentTitle("order", { title: "تعميم بشأن المادتين 7 و 8", type: "circular" }), "تعميم بشأن المادتين 7 و 8");
+  assert.equal(descriptionDocumentName("law", { title: "نظام الرقم الموحد للمنشآت" }), "نظام الرقم الموحد للمنشآت");
+  assert.equal(descriptionDocumentName("order", { title: "تعميم بشأن المادتين 7 و 8", type: "circular" }), "تعميم بشأن المادتين 7 و 8");
   assert.equal(tidyStrippedText("تعديل المادتين ٧ و ٨ من النظام", false), "تعديل المادتين ٧ و ٨ من النظام");
   assert.equal(tidyStrippedText("حقوق و واجبات العامل", false), "حقوق و واجبات العامل");
   assert.equal(tidyStrippedText("يسري منذ تاريخ صدوره", false), "يسري منذ تاريخ صدوره", "outside a title, «تاريخ» before a word stays");
   // Idempotent: the head builder runs it again on the clean name (src/lib/seo.ts).
   const once = publicDocumentTitle("law", { title: "قرار مجلس الوزراء رقم (433) وتاريخ 24/05/1398ه — ضوابط" });
   assert.equal(publicDocumentTitle("law", { title: once }), once);
+  const d = descriptionDocumentName("law", { title: "قرار مجلس الوزراء رقم (433) وتاريخ 24/05/1398ه — ضوابط" });
+  assert.equal(descriptionDocumentName("law", { title: d }), d);
 });
 
 /* ── Descriptions from the public fields ── */

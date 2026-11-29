@@ -22,6 +22,7 @@ import { summaryShown } from "@/lib/library/summaryReview";
 import { readSummariesReviewedOnly } from "@/lib/library/summaryReviewServer";
 import {
   decodeRouteSlug,
+  descriptionDocumentName,
   lawDateModified,
   ORDER_TYPE_LABEL,
   publicDescription,
@@ -117,7 +118,9 @@ async function readLaw(slug: string): Promise<LibraryDocLoad> {
       name,
       // Batch seo1: no reviewed موجز → the law's own line from its public
       // fields (name, article count, status), not one line shared by all.
-      description: publicDescription("law", showSummary ? str((data as Record<string, unknown>).summary_brief) : "", publicFieldsDescription("law", { name, status, articleCount })),
+      // Owner ٢٥٥ opens the number and date in the NAME only: the description
+      // is built from the name without them (descriptionDocumentName).
+      description: publicDescription("law", showSummary ? str((data as Record<string, unknown>).summary_brief) : "", publicFieldsDescription("law", { name: descriptionDocumentName("law", { title: str(data.title), type }), status, articleCount })),
       dateModified: lawDateModified(data),
       legislationType: type || null,
       status,
@@ -189,7 +192,7 @@ async function readOrder(id: string): Promise<LibraryDocLoad> {
       name,
       // Batch seo1: no reviewed موجز → its own line from the name, the
       // instrument and the issuing body (all shown on the decree's page).
-      description: publicDescription("order", brief, full, publicFieldsDescription("order", { name, typeLabel, issuer: str(data.issuer) })),
+      description: publicDescription("order", brief, full, publicFieldsDescription("order", { name: descriptionDocumentName("order", { title: str(data.title), type: str(data.type), summary }), typeLabel, issuer: str(data.issuer) })),
       // A decree's own date is its issue date — a subscriber's (٣١٨). No
       // visitor-visible legislative-event date exists for decrees yet.
       dateModified: null,

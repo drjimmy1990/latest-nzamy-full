@@ -50,9 +50,9 @@ const DECREE_COLUMNS = 'id, title, type, issuer, ref, date, summary, summary_bri
  * for the three and `officialMetaLocked: true` (maskDecreeOfficialFields).
  * The two free scanned pages stay as they are (owner ٤٤٩ pending).
  *
- * Owner Q101 (batch l12): the decree's title loses its number and date for a
- * non-subscriber too (decreeTitleForViewer — the public name the page's
- * <title> already uses), and the free pages are the admin setting
+ * Owner ٢٥٥ (batch seo2): the decree's title keeps its number and date for
+ * every viewer (decreeTitleForViewer — the public name the page's <title>
+ * uses; Q101's title mask is reversed), and the free pages are the admin setting
  * library_reader_display.decree_free_pages, 0 by default (was 2): a
  * non-subscriber reads the header, the موجز and no page text. The free-item
  * whitelist and an admin per-item override still open pages.
@@ -174,7 +174,7 @@ export async function GET(
     const viewerBrief = !showSummaries ? null : typeof decree.summary_brief === 'string' ? summaryForViewer(decree.summary_brief, isSubscriber) : decree.summary_brief;
     const response = {
       id: decree.id,
-      // Owner Q101: no number or date in a non-subscriber's title.
+      // Owner ٢٥٥: the title (with its number and date) is the same for every viewer.
       title: decreeTitleForViewer({ title: decree.title, type: decree.type, summary: viewerBrief || viewerSummary }, isSubscriber),
       type: decree.type,
       issuer: decree.issuer,

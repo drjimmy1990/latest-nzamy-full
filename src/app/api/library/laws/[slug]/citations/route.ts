@@ -116,10 +116,10 @@ function json(body: unknown, status = 200) {
 /**
  * Owner ٢٣٦ (batch l18): who is reading the links, once per request — the
  * decree mask (Q101) and the locked-article strip both need it.
- *   isSubscriber  full library access — owner Q101 (batch l12): the links
- *                 answers name decrees, whose titles carry the number and date
- *                 a non-subscriber may not read, so they are masked per viewer
- *                 (maskDecreeTitlesForViewer) after the cache;
+ *   isSubscriber  full library access — the links answers name decrees,
+ *                 whose titles a non-subscriber reads as the public name
+ *                 (maskDecreeTitlesForViewer, after the cache; owner ٢٥٥:
+ *                 the number and date kept);
  *   openIds       null = every article of this law is open to the viewer
  *                 (a subscriber, a whitelisted / unlimited law); otherwise the
  *                 ids inside the free preview window — the law route's own

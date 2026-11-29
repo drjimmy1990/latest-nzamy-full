@@ -855,7 +855,7 @@ export async function POST(request: Request) {
         // De-duplication runs after PostgREST counted: when this page is the
         // whole match set, the count is what it lists («الحسابات البنكية» 27).
         const deduped = dedupeResults(results);
-        // Owner Q101 (batch l12): no number or date in a non-subscriber's title.
+        // Owner ٢٥٥: a non-subscriber reads the public name, number and date kept.
         const viewerTitles = new Map(orderResults.map((r: Record<string, unknown>) => [r.id, decreeTitleForViewer({
           title: r.title, type: r.type, summary: summaryForViewer(r.summary_brief as string || '', hasFullAccess),
         }, hasFullAccess)]));

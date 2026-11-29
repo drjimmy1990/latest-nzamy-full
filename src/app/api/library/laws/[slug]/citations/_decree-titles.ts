@@ -7,11 +7,11 @@
 import { decreeTitleForViewer } from "../../../../../../lib/library/decreeDisplay.ts";
 
 /**
- * Owner Q101 (batch l12, lib-a's rule on lib-links' answers): a decree's
- * title carries its number and date, which are a subscriber's. Every item
- * that names a decree (docKind "order": a cited decree, an amending
- * instrument, a law-level link) is renamed with decreeTitleForViewer for
- * anyone else — the public name the decree page already uses. Deep: the
+ * Every item that names a decree (docKind "order": a cited decree, an
+ * amending instrument, a law-level link) is renamed with decreeTitleForViewer
+ * for a non-subscriber — the public name the decree page uses. Owner ٢٥٥
+ * (batch seo2) reversed Q101's title mask: that name keeps the decree's
+ * number and date and only loses a link, a tag or markdown. Deep: the
  * bulk answer's items, the per-article sections and the '@law' box alike.
  * The answer is then tier-shaped (the route sends it private, no-store).
  */
