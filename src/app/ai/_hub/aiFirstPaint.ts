@@ -6,7 +6,10 @@
  * (a logo and «جارٍ التحميل...») and nothing else: no heading, no text.
  *
  * Now, on /ai exactly, the first HTML carries the public hub (its heading,
- * its intro and its list of capabilities) AND the wait, hidden:
+ * its intro and its list of capabilities) AND the wait, hidden. The style and
+ * the script are drawn by the /ai layout BEFORE the page and the wait (the
+ * page itself streams in later in the same HTML), so both apply from the
+ * first byte that could be painted:
  *
  *   - a visitor (and a search engine) sees the hub at once;
  *   - a browser that holds a session cookie runs the small script below
@@ -37,8 +40,15 @@ export const AI_FIRST_PAINT_SCRIPT =
   `(function(){try{if(${AI_SESSION_COOKIE_RE.toString()}.test(document.cookie))` +
   `document.documentElement.setAttribute(${JSON.stringify(AI_WAIT_ATTR)},"")}catch(e){}})();`;
 
-/** The wait is hidden unless <html> carries the mark; the hub is hidden while it does. */
+/**
+ * The wait is hidden unless <html> carries the mark; the hub is hidden while
+ * it does. The page streams in after the route's own loading fallback
+ * (src/app/ai/loading.tsx, a Suspense boundary that React marks with a
+ * `<template id="B:…">` until the page replaces it): while that fallback is on
+ * screen the wait stays hidden, so there is one spinner, never two.
+ */
 export const AI_FIRST_PAINT_CSS =
   `[${AI_WAIT_SLOT_ATTR}]{display:none}` +
   `html[${AI_WAIT_ATTR}] [${AI_WAIT_SLOT_ATTR}]{display:block}` +
+  `html[${AI_WAIT_ATTR}] template[id^="B:"]~[${AI_WAIT_SLOT_ATTR}]{display:none}` +
   `html[${AI_WAIT_ATTR}] [${AI_GUEST_ATTR}]{display:none}`;

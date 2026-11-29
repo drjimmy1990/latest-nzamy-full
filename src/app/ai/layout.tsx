@@ -3,7 +3,7 @@
 import { useLayoutEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/hooks/useUser";
-import { AI_WAIT_ATTR } from "./_hub/aiFirstPaint";
+import { AI_FIRST_PAINT_CSS, AI_FIRST_PAINT_SCRIPT, AI_WAIT_ATTR } from "./_hub/aiFirstPaint";
 import { useAdminView } from "@/hooks/useAdminView";
 import { resolveAiShell } from "@/lib/nav/shellContext";
 import AILoading from "./loading";
@@ -127,6 +127,10 @@ function AIShell({ children: page }: { children: React.ReactNode }) {
   if (pathname === "/ai" && (shell === "loading" || shell === "none")) {
     return (
       <>
+        {/* Before the page (which streams in later in the same HTML) and the
+            wait, so the mark and the rules apply before either is painted. */}
+        <style dangerouslySetInnerHTML={{ __html: AI_FIRST_PAINT_CSS }} />
+        <script dangerouslySetInnerHTML={{ __html: AI_FIRST_PAINT_SCRIPT }} />
         {children}
         {shell === "loading" && (
           <div data-ai-wait="">

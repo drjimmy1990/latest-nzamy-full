@@ -71,23 +71,22 @@ test("the CSS: the wait is hidden by default; with the mark the hub is hidden an
   assert.ok(AI_FIRST_PAINT_CSS.includes("[data-ai-wait]{display:none}"));
   assert.ok(AI_FIRST_PAINT_CSS.includes(`html[${AI_WAIT_ATTR}] [data-ai-wait]{display:block}`));
   assert.ok(AI_FIRST_PAINT_CSS.includes(`html[${AI_WAIT_ATTR}] [data-ai-guest]{display:none}`));
+  // While the route's loading fallback (a Suspense boundary, marked by React's
+  // <template id="B:…">) is on screen, the wait stays hidden: one spinner.
+  assert.ok(AI_FIRST_PAINT_CSS.includes(`html[${AI_WAIT_ATTR}] template[id^="B:"]~[data-ai-wait]{display:none}`));
 });
 
-test("/ai page: the style and the script come before the hub, which sits in the guest wrapper", () => {
+test("/ai page: the hub sits in the guest wrapper; its own head is kept", () => {
   const page = strip(read("../page.tsx"));
-  const style = page.indexOf("<style dangerouslySetInnerHTML={{ __html: AI_FIRST_PAINT_CSS }} />");
-  const script = page.indexOf("<script dangerouslySetInnerHTML={{ __html: AI_FIRST_PAINT_SCRIPT }} />");
-  const wrapper = page.indexOf('<div data-ai-guest="">');
-  const hub = page.indexOf("<AiHub />");
-  assert.ok(style > 0 && script > style && wrapper > script && hub > wrapper, "order: style, script, wrapper, hub");
-  assert.match(page, /export const metadata = buildMetadata\(\{[\s\S]*path: "\/ai"/, "its own head is kept");
+  assert.match(page, /<div data-ai-guest="">\s*<AiHub \/>\s*<\/div>/);
+  assert.match(page, /export const metadata = buildMetadata\(\{[\s\S]*path: "\/ai"/);
 });
 
-test("/ai layout: only the hub path draws the page while loading; every other path keeps the plain wait", () => {
+test("/ai layout: only the hub path draws the page while loading (style and script first); every other path keeps the plain wait", () => {
   const layout = strip(read("../layout.tsx"));
   assert.match(
     layout,
-    /if \(pathname === "\/ai" && \(shell === "loading" \|\| shell === "none"\)\) \{\s*return \(\s*<>\s*\{children\}\s*\{shell === "loading" && \(\s*<div data-ai-wait="">\s*<AILoading \/>\s*<\/div>\s*\)\}\s*<\/>/,
+    /if \(pathname === "\/ai" && \(shell === "loading" \|\| shell === "none"\)\) \{\s*return \(\s*<>\s*<style dangerouslySetInnerHTML=\{\{ __html: AI_FIRST_PAINT_CSS \}\} \/>\s*<script dangerouslySetInnerHTML=\{\{ __html: AI_FIRST_PAINT_SCRIPT \}\} \/>\s*\{children\}\s*\{shell === "loading" && \(\s*<div data-ai-wait="">\s*<AILoading \/>\s*<\/div>\s*\)\}\s*<\/>/,
   );
   assert.match(layout, /case "loading":\s*return <AILoading \/>;/, "the other paths");
   assert.match(layout, /useLayoutEffect\(\(\) => \{\s*if \(!user\.loading\) document\.documentElement\.removeAttribute\(AI_WAIT_ATTR\);\s*\}, \[user\.loading\]\);/);
