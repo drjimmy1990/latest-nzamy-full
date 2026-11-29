@@ -19,6 +19,7 @@ import {
   serializeJsonLd,
 } from "./structuredData.ts";
 import { faqData } from "../../app/faq/faqData.ts";
+import { LEGAL_IDENTITY_AR } from "../../constants/legalIdentity.ts";
 import { FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE } from "../founder/landingCopy.ts";
 import { FOUNDER_CAMPAIGN_LINK } from "./internalLinks.ts";
 
@@ -78,39 +79,39 @@ test("serializeJsonLd: no text can close the <script>", () => {
 
 /* ── Organization ── */
 
-test("Organization: owner Q27 type and identity, contact, address, the verified sameAs", () => {
+test("Organization: owner ٢٥٧ legal name, numbers and identity, contact, address, the verified sameAs", () => {
   const ld = buildOrganizationJsonLd() as Record<string, any>;
   assert.equal(ld["@type"], "Organization");
   assert.equal(ld.name, "نظامي");
   assert.equal(ld.alternateName, "Nezamy");
+  assert.equal(ld.legalName, "شركة نيزامي للمحاماة والاستشارات القانونية");
+  assert.equal(ld.vatID, "312890255700003");
+  assert.equal(ld.taxID, undefined, "the VAT number is not the taxpayer number: vatID only");
   assert.equal(ld.url, "https://nezamy.sa");
-  assert.match(ld.description, /LegalTech Provider/);
+  assert.equal(ld.description, LEGAL_IDENTITY_AR);
   assert.equal(ld.address.addressCountry, "SA");
   assert.equal(ld.address.postalCode, "24362");
   assert.equal(ld.telephone, "+966560655552");
   assert.deepEqual(ld.sameAs, ["https://x.com/nezamy"]);
-  assert.doesNotMatch(JSON.stringify(ld), /للمحاماة|LegalService/);
+  assert.doesNotMatch(JSON.stringify(ld), /نظامي للمحاماة|LegalService|LegalTech/);
 });
 
-test("Organization: the registry fields are ready but EMPTY until the owner sends them — and then absent", () => {
-  assert.deepEqual({ ...ORGANIZATION_REGISTRY }, { legalName: "", commercialRegistration: "", licence: "", licenceIssuer: "" });
-  const ld = buildOrganizationJsonLd() as Record<string, unknown>;
-  assert.ok(!("identifier" in ld), "no empty identifier");
-  assert.ok(!("legalName" in ld), "no empty legalName");
+test("Organization: the commercial registration always; the licence ready but EMPTY until it is set — and then absent", () => {
+  assert.deepEqual({ ...ORGANIZATION_REGISTRY }, { licence: "", licenceIssuer: "" });
+  const ld = buildOrganizationJsonLd() as Record<string, any>;
+  assert.deepEqual(
+    ld.identifier.map((i: Record<string, string>) => [i.propertyID, i.value]),
+    [["السجل التجاري", "7049168854"]],
+  );
   assert.doesNotMatch(serializeJsonLd(ld), /""/, "no empty string anywhere");
 });
 
-test("Organization: once filled, legalName and the two identifiers appear", () => {
-  const ld = buildOrganizationJsonLd({
-    legalName: "شركة اختبار",
-    commercialRegistration: "4031000000",
-    licence: "123",
-    licenceIssuer: "وزارة العدل",
-  }) as Record<string, any>;
-  assert.equal(ld.legalName, "شركة اختبار");
+test("Organization: once the licence is set, it follows the commercial registration", () => {
+  const ld = buildOrganizationJsonLd({ licence: "123", licenceIssuer: "وزارة العدل" }) as Record<string, any>;
+  assert.equal(ld.legalName, "شركة نيزامي للمحاماة والاستشارات القانونية");
   assert.deepEqual(
     ld.identifier.map((i: Record<string, string>) => [i.propertyID, i.value]),
-    [["السجل التجاري", "4031000000"], ["ترخيص وزارة العدل", "123"]],
+    [["السجل التجاري", "7049168854"], ["ترخيص وزارة العدل", "123"]],
   );
 });
 

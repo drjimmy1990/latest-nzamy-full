@@ -23,8 +23,8 @@ import Link from "next/link";
 import {
   LEGAL_IDENTITY_AR,
   LEGAL_IDENTITY_EN,
-  NO_DIRECT_CONSULTATION_AR,
-  NO_DIRECT_CONSULTATION_EN,
+  CONSULTATION_PROVISION_AR,
+  CONSULTATION_PROVISION_EN,
 } from "@/constants/legalIdentity";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -374,8 +374,8 @@ export default function ContactPage() {
                   </p>
                   <p className={`max-w-[60ch] text-xs leading-relaxed ${isDark ? "text-gray-400" : "text-slate-500"}`}>
                     {isRTL
-                      ? `${LEGAL_IDENTITY_AR} ${NO_DIRECT_CONSULTATION_AR}`
-                      : `${LEGAL_IDENTITY_EN} ${NO_DIRECT_CONSULTATION_EN}`}
+                      ? `${LEGAL_IDENTITY_AR} ${CONSULTATION_PROVISION_AR}`
+                      : `${LEGAL_IDENTITY_EN} ${CONSULTATION_PROVISION_EN}`}
                   </p>
                   <p className={`text-xs ${isDark ? "text-gray-400" : "text-slate-500"}`}>
                     {isRTL ? "بطحاء قريش، 4173، 7603، مكة المكرمة 24362" : "Batha Quraish, 4173, 7603, Makkah 24362"}

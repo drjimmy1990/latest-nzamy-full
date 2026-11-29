@@ -38,8 +38,10 @@ test("every public service page is listed; the vault is not", () => {
 
 test("it says what is for subscribers and is not shown to visitors", () => {
   assert.match(txt, /## المحتوى المدفوع\n.*للمشتركين/);
-  assert.match(txt, /LegalTech Provider/);
-  assert.doesNotMatch(txt, /للمحاماة/);
+  // Owner ٢٥٧: the registered name and the consultation sentence, not the old LegalTech wording.
+  assert.match(txt, /^> نظامي منصة قانونية تشغّلها شركة نيزامي للمحاماة والاستشارات القانونية/m);
+  assert.match(txt, /تقدّم المنصة الاستشارات والخدمات القانونية بنفسها \(بصفتها شركة محاماة مهنية مرخّصة\) أو بواسطة المحامين المرخّصين المنضمين إليها\./);
+  assert.doesNotMatch(txt, /LegalTech|نظامي للمحاماة|استشارات قانونية مباشرة/);
 });
 
 test("the route serves it as text/plain UTF-8, statically", () => {

@@ -4,21 +4,19 @@
  *
  *   - buildSiteGraphJsonLd: one Organization + one WebSite, printed on every
  *     page by the root layout (SiteJsonLd). Static on purpose: no settings
- *     read, so no page changes how it is cached. The Organization facts are
- *     the home page's (buildOrganizationJsonLd with no registry fields).
- *   - buildOrganizationRegistryJsonLd: the admin-set legal name, commercial
- *     registration and licence (platform settings) for the home page only,
- *     under the same @id — the home page reads those settings already. The
- *     legal name is whatever the admin saved; nothing here changes it.
+ *     read, so no page changes how it is cached. It carries the legal name,
+ *     commercial registration and VAT number of owner decision ٢٥٧ (the
+ *     shared constants, src/constants/legalIdentity.ts).
+ *   - buildOrganizationRegistryJsonLd: the admin-set licence (platform
+ *     settings) for the home page only, under the same @id — the home page
+ *     reads those settings already.
  *   - catalogOffer: an Offer from the client-service catalogue, read as the
  *     price cards read it (Service + breadcrumb: serviceSchema.ts).
  *   - buildPricingJsonLd: the plans /pricing shows a guest first, from the
  *     price book the cards read.
  *
- * Who delivers: a lawyer's service is arranged by نظامي — `broker`, never
- * `provider` (owner Q27: نظامي is not a law firm; NO_DIRECT_CONSULTATION_AR).
- * Only نظامي's own software (tools for lawyers, the AI plan) names it
- * `provider`.
+ * Who delivers: نظامي is the `provider` of every service and plan (owner
+ * ٢٥٧: it gives the services itself or through its licensed lawyers).
  *
  * Pure: relative imports only, so `node --test` loads it.
  */
@@ -58,20 +56,18 @@ export function buildSiteGraphJsonLd(): Node {
 }
 
 /**
- * The registry half of the home page's Organization: legalName and identifier
- * exactly as buildOrganizationJsonLd(registry) prints them, under the shared
- * @id, so the facts the site-wide node already carries are not repeated.
- * null when no registry field is set.
+ * The licence half of the home page's Organization: the identifier list as
+ * buildOrganizationJsonLd(registry) prints it (the commercial registration
+ * the site-wide node already has, then the licence), under the shared @id.
+ * null while no licence is set. Never a second legalName: there is one.
  */
 export function buildOrganizationRegistryJsonLd(
   registry: Parameters<typeof buildOrganizationJsonLd>[0],
 ): Node | null {
   const full = buildOrganizationJsonLd(registry);
-  const extra: Node = {};
-  if (full.legalName !== undefined) extra.legalName = full.legalName;
-  if (full.identifier !== undefined) extra.identifier = full.identifier;
-  if (Object.keys(extra).length === 0) return null;
-  return { "@context": "https://schema.org", "@type": "Organization", "@id": ORGANIZATION_ID, ...extra };
+  const site = buildOrganizationJsonLd(ORGANIZATION_REGISTRY);
+  if (JSON.stringify(full.identifier) === JSON.stringify(site.identifier)) return null;
+  return { "@context": "https://schema.org", "@type": "Organization", "@id": ORGANIZATION_ID, identifier: full.identifier };
 }
 
 /* ── Offers ─────────────────────────────────────────────────────────────── */

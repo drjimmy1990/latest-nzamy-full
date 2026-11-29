@@ -11,8 +11,8 @@
 import {
   LEGAL_IDENTITY_AR,
   LEGAL_IDENTITY_EN,
-  NO_DIRECT_CONSULTATION_AR,
-  NO_DIRECT_CONSULTATION_EN,
+  CONSULTATION_PROVISION_AR,
+  CONSULTATION_PROVISION_EN,
 } from "../../constants/legalIdentity.ts";
 
 type Category = "all" | "clients" | "providers" | "payment" | "tech";
@@ -202,9 +202,9 @@ export const faqData: readonly FAQItem[] = [
     questionAr: "ما الأنظمة التي تلتزم بها المنصة؟",
     questionEn: "Which regulations does the platform comply with?",
     answerAr:
-      `${LEGAL_IDENTITY_AR} ${NO_DIRECT_CONSULTATION_AR} ونلتزم بنظام حماية البيانات الشخصية السعودي (PDPL). ولا تُستقبل أي مدفوعات إلكترونية عبر المنصة حالياً.`,
+      `${LEGAL_IDENTITY_AR} ${CONSULTATION_PROVISION_AR} ونلتزم بنظام حماية البيانات الشخصية السعودي (PDPL). ولا تُستقبل أي مدفوعات إلكترونية عبر المنصة حالياً.`,
     answerEn:
-      `${LEGAL_IDENTITY_EN} ${NO_DIRECT_CONSULTATION_EN} We comply with the Saudi Personal Data Protection Law (PDPL). No electronic payments are received through the platform at this time.`,
+      `${LEGAL_IDENTITY_EN} ${CONSULTATION_PROVISION_EN} We comply with the Saudi Personal Data Protection Law (PDPL). No electronic payments are received through the platform at this time.`,
   },
 ];
 
