@@ -226,6 +226,8 @@ test("T-LIB30-02 / 05: the SQL answer → the reply (ok, already, licence, Artic
     [{ ok: false, error: "license_verification_required", verification_status: "pending" }, 403, LIBRARY_TRIAL_VERIFY_PENDING_AR],
     [{ ok: false, error: "not_advocate_lawyer", user_type: "lawyer", practice_kind: "consultant" }, 403, LIBRARY_TRIAL_ARTICLE18_AR],
     [{ ok: false, error: "library_active" }, 409, LIBRARY_TRIAL_ACTIVE_AR],
+    [{ ok: false, error: "campaign_closed_or_invalid_coupon", reason: "closed" }, 409, LIBRARY_TRIAL_CLOSED_AR],
+    [{ ok: false, error: "campaign_closed_or_invalid_coupon", reason: "invalid" }, 400, COUPON_INVALID_AR],
     [{ ok: false, error: "campaign_closed" }, 409, LIBRARY_TRIAL_CLOSED_AR],
     [{ ok: false, error: "invalid_coupon" }, 400, COUPON_INVALID_AR],
     [{ ok: false, error: "something_new" }, 503, LIBRARY_TRIAL_UNAVAILABLE_AR],
@@ -407,7 +409,7 @@ test("T-LIB30-16: day 0 / 8 / 23 / 28 — the most advanced due step once; nothi
 // ── source contracts ─────────────────────────────────────────────────────────
 
 test("no coupon code is written in code (the campaign row holds it); the SQL seeds it", () => {
-  for (const rel of ["lib/library/libraryTrialCore.ts", "lib/payments/checkoutCore.ts", "app/api/v1/coupons/validate/route.ts", "app/api/v1/campaigns/library-trial/route.ts", "app/api/v1/library/trial/route.ts"]) {
+  for (const rel of ["lib/library/libraryTrialCore.ts", "lib/payments/checkoutCore.ts", "app/api/v1/coupons/validate/route.ts", "app/api/v1/library/trial/route.ts"]) {
     assert.doesNotMatch(read(rel), /["'`][^"'`\n]*LAWYER30[^"'`\n]*["'`]/i, rel);
   }
   const sql = readFileSync(join(ROOT, "..", "supabase", "migrations", "20261215_10_verified_library_trial.sql"), "utf8");

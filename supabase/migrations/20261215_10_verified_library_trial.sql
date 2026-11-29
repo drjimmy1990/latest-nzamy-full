@@ -40,8 +40,10 @@
 --      p_utm_source, p_utm_campaign, p_ctwa_clid) → jsonb. SECURITY DEFINER,
 --      search_path '', service role only (it takes a user id). Under a
 --      per-user advisory lock and the campaign row's lock:
---        invalid_coupon          no campaign has this code;
---        campaign_closed         inactive, not started or past ends_at;
+--        campaign_closed_or_invalid_coupon  (spec §4's name; the coupons
+--                                builder's code box reads it) with reason
+--                                'invalid' (no campaign has this code) or
+--                                'closed' (inactive, not started, past ends_at);
 --        not_advocate_lawyer     not a `lawyer` account, or a lawyer whose
 --                                practice_kind is not 'advocate' (Article 18
 --                                of the Law of Practice) — answers user_type
@@ -301,7 +303,7 @@ begin
     raise exception 'redeem_verified_lawyer_trial_coupon: p_user_id is required' using errcode = '22023';
   end if;
   if v_code !~ '^[A-Z0-9_-]{2,32}$' then
-    return jsonb_build_object('ok', false, 'error', 'invalid_coupon');
+    return jsonb_build_object('ok', false, 'error', 'campaign_closed_or_invalid_coupon', 'reason', 'invalid');
   end if;
 
   -- one redemption at a time per user (two tabs), then the campaign row
@@ -312,10 +314,10 @@ begin
    where c.coupon_code = v_code
      for update;
   if not found then
-    return jsonb_build_object('ok', false, 'error', 'invalid_coupon');
+    return jsonb_build_object('ok', false, 'error', 'campaign_closed_or_invalid_coupon', 'reason', 'invalid');
   end if;
   if not v_camp.is_active or now() < v_camp.starts_at or now() >= v_camp.ends_at then
-    return jsonb_build_object('ok', false, 'error', 'campaign_closed', 'ends_at', v_camp.ends_at);
+    return jsonb_build_object('ok', false, 'error', 'campaign_closed_or_invalid_coupon', 'reason', 'closed', 'ends_at', v_camp.ends_at);
   end if;
 
   -- Article 18: a practising (advocate) lawyer only — never a consultant,

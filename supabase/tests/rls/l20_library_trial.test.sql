@@ -93,14 +93,14 @@ do $$
 declare r jsonb;
 begin
   r := public.redeem_verified_lawyer_trial_coupon('00000000-0000-0000-0000-0000000e0001', 'LAWYER30');
-  if r ->> 'error' <> 'campaign_closed' then raise exception 'T1 FAIL: closed campaign answered %', r; end if;
+  if (r ->> 'error') || '/' || (r ->> 'reason') <> 'campaign_closed_or_invalid_coupon/closed' then raise exception 'T1 FAIL: closed campaign answered %', r; end if;
   update public.verified_library_trial_campaign
      set is_active = true, starts_at = now() - interval '1 minute', ends_at = now() + interval '20 days'
    where slug = 'library_30d_launch_v3';
   r := public.redeem_verified_lawyer_trial_coupon('00000000-0000-0000-0000-0000000e0001', 'NOSUCH30');
-  if r ->> 'error' <> 'invalid_coupon' then raise exception 'T1 FAIL: unknown code answered %', r; end if;
+  if (r ->> 'error') || '/' || (r ->> 'reason') <> 'campaign_closed_or_invalid_coupon/invalid' then raise exception 'T1 FAIL: unknown code answered %', r; end if;
   r := public.redeem_verified_lawyer_trial_coupon('00000000-0000-0000-0000-0000000e0001', 'bad code!');
-  if r ->> 'error' <> 'invalid_coupon' then raise exception 'T1 FAIL: malformed code answered %', r; end if;
+  if (r ->> 'error') || '/' || (r ->> 'reason') <> 'campaign_closed_or_invalid_coupon/invalid' then raise exception 'T1 FAIL: malformed code answered %', r; end if;
   if exists (select 1 from public.library_trial_coupon_redemptions) or exists (select 1 from public.library_access_grants) then
     raise exception 'T1 FAIL: a refusal wrote a row';
   end if;
@@ -199,7 +199,7 @@ begin
   update public.verified_library_trial_campaign set max_redemptions = null, ends_at = now() - interval '1 second', starts_at = now() - interval '1 day'
    where slug = 'library_30d_launch_v3';
   r := public.redeem_verified_lawyer_trial_coupon('00000000-0000-0000-0000-0000000e0008', 'LAWYER30');
-  if r ->> 'error' <> 'campaign_closed' then raise exception 'T7 FAIL: past the end answered %', r; end if;
+  if (r ->> 'error') || '/' || (r ->> 'reason') <> 'campaign_closed_or_invalid_coupon/closed' then raise exception 'T7 FAIL: past the end answered %', r; end if;
   update public.verified_library_trial_campaign set ends_at = now() + interval '20 days' where slug = 'library_30d_launch_v3';
   raise notice 'T6/T7 PASS: a subscriber, the cap and the end are refused';
 end $$;

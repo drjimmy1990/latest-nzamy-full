@@ -145,9 +145,11 @@ export function pickShownCampaign(rows: readonly LibraryTrialCampaignRow[], now:
 }
 
 /**
- * GET /api/v1/campaigns/active — what a visitor may know about the running
- * campaign (the countdown reads the SERVER's clock, spec §2.6): the code (it
- * is advertised), its end, the plan and the server's now. Nothing per user.
+ * The running campaign as a view (used by GET /api/v1/library/trial; the
+ * public countdown route GET /api/v1/campaigns/library-trial is campaignui's):
+ * what a visitor may know about the running campaign (the SERVER's clock,
+ * spec §2.6) — the code (it is advertised), its end, the plan and the
+ * server's now. Nothing per user.
  */
 export interface ActiveLibraryTrialView {
   active: true;
@@ -281,6 +283,9 @@ export function libraryTrialReplyFromAnswer(
     };
   }
   switch (a.error) {
+    // spec v3.4 §4's name (the coupons builder's code box reads it): reason closed | invalid
+    case "campaign_closed_or_invalid_coupon":
+      return a.reason === "closed" ? fail(409, LIBRARY_TRIAL_CLOSED_AR, { code: "trial_closed" }) : fail(400, COUPON_INVALID_AR);
     case "invalid_coupon":
       return fail(400, COUPON_INVALID_AR);
     case "campaign_closed":
