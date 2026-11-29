@@ -38,6 +38,7 @@ import {
   accountRedeemDoneAr,
   accountRedemptionItemAr,
   daysAr,
+  extraDaysAr,
 } from "./accountCouponView.ts";
 import {
   GRANT_COUPON_TYPES,
@@ -424,7 +425,10 @@ test("the box's words for days, a bundle and the trial; the receipt's item line"
   assert.match(accountRedeemDoneAr({ kind: "bundle", days: 15, points: 50 }) ?? "", /١٥ يوماً.*٥٠ نقطة/);
   assert.match(accountRedeemDoneAr({ kind: "library_trial", days: 30 }) ?? "", /مجاناً، بلا بطاقة وبلا تجديد تلقائي/);
   assert.equal(accountRedeemDoneAr({ kind: "points" }), null);
-  assert.equal(accountRedemptionItemAr({ kind: "library_days", points: null, library_days: 30 }), "٣٠ يوماً إضافية في المكتبة القانونية");
+  assert.equal(extraDaysAr(1), "يوم واحد إضافي");
+  assert.equal(extraDaysAr(7), "٧ أيام إضافية");
+  assert.equal(extraDaysAr(15), "١٥ يوماً إضافياً");
+  assert.equal(accountRedemptionItemAr({ kind: "library_days", points: null, library_days: 30 }), "٣٠ يوماً إضافياً في المكتبة القانونية");
   assert.equal(freeActivationItemAr({ kind: "bundle", item_id: null, billing: null, points: 50, library_days: 15 }), "١٥ يوماً في المكتبة القانونية + ٥٠ نقطة");
   assert.match(FREE_ACTIVATION_COLUMNS, /library_days/);
   const view = freeActivationView({
@@ -433,7 +437,7 @@ test("the box's words for days, a bundle and the trial; the receipt's item line"
     created_at: NOW.toISOString(), granted_at: NOW.toISOString(),
   });
   assert.ok(view);
-  assert.equal(view.item, "٣٠ يوماً إضافية في المكتبة القانونية");
+  assert.equal(view.item, "٣٠ يوماً إضافياً في المكتبة القانونية");
 });
 
 // ─── source contracts ───────────────────────────────────────────────────────

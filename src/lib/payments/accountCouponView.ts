@@ -63,10 +63,18 @@ export function accountRedeemDoneAr(body: AccountRedeemBody): string | null {
   return null;
 }
 
+/** «يوم واحد إضافي» / «يومان إضافيان» / «٧ أيام إضافية» / «٣٠ يوماً إضافياً» (the adjective agrees with the counted noun). */
+export function extraDaysAr(n: number): string {
+  if (n === 1) return "يوم واحد إضافي";
+  if (n === 2) return "يومان إضافيان";
+  if (n >= 3 && n <= 10) return `${arabicNumber(n)} أيام إضافية`;
+  return `${arabicNumber(n)} يوماً إضافياً`;
+}
+
 /** The receipt's item line for the two new redemption kinds (coupon_redemptions.kind); null for any other kind. */
 export function accountRedemptionItemAr(row: { kind: string; points: number | null; library_days?: number | null }): string | null {
   const days = typeof row.library_days === "number" && row.library_days > 0 ? row.library_days : 0;
-  if (row.kind === "library_days") return `${daysAr(days)} إضافية في المكتبة القانونية`;
+  if (row.kind === "library_days") return `${extraDaysAr(days)} في المكتبة القانونية`;
   if (row.kind === "bundle") return `${daysAr(days)} في المكتبة القانونية + ${arabicNumber(row.points ?? 0)} نقطة`;
   return null;
 }
