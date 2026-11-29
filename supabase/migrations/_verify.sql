@@ -9308,3 +9308,24 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
                         and tg.tgrelid in (to_regclass('public.time_entries'), to_regclass('public.lawyer_expenses'),
                                            to_regclass('public.client_trust_ledger'), to_regclass('public.contracts'))), false) as ok;
 -- <<< verify:l19_office_insert_guard
+-- >>> verify:l20_paylinks — supabase/tests/rls/l20_admin_payment_links.test.sql
+-- l20 (L20-08): admin payment links on Moyasar invoices — service role only, the paid apply under a row lock, receipt once.
+-- 20261215_20 runs before or after the deploy; before it runs the check answers ok = false.
+select 'l20 payment links: admin_payment_links has RLS on, no policy and no anon/authenticated privilege; admin_payment_link_apply and next_payment_link_reference are SECURITY DEFINER with an empty search_path, row-locked, service role only (run 20261215_20)' as check,
+       coalesce((select c.relrowsecurity
+                        and not exists (select 1 from pg_catalog.pg_policy p where p.polrelid = c.oid)
+                        and not has_table_privilege('authenticated', c.oid, 'SELECT')
+                        and not has_table_privilege('anon', c.oid, 'SELECT')
+                        and not has_table_privilege('authenticated', c.oid, 'UPDATE')
+                   from pg_catalog.pg_class c where c.oid = to_regclass('public.admin_payment_links')), false)
+       and coalesce((select p.prosecdef
+                            and p.proconfig @> array['search_path=""']
+                            and position('for update' in lower(pg_catalog.pg_get_functiondef(p.oid))) > 0
+                            and position('public.next_receipt_number()' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                            and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                            and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                       from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.admin_payment_link_apply(uuid, text, text, timestamp with time zone, integer, text, text, uuid)')), false)
+       and coalesce((select p.prosecdef and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.next_payment_link_reference()')), false) as ok;
+-- <<< verify:l20_paylinks

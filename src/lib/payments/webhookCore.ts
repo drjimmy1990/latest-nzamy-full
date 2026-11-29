@@ -23,6 +23,10 @@
  *      body is only a trigger and its `live` is passed as liveFlag.
  *      payment_refunded / payment_voided: recorded only (B1 refunds are
  *      admin-initiated, Task 9). Anything else: ignored.
+ *      L20-08: before either, a settle / record event whose payment carries
+ *      an invoice_id that is one of our admin payment links goes to the link
+ *      (deps.paymentLink → re-fetch the invoice, apply its status); fulfil is
+ *      never called for it. Any other event takes the path above unchanged.
  *   5. The outcome is written to the event row after fulfilment. 'pending'
  *      answers 503 so Moyasar delivers again (6 attempts over about 3.5
  *      hours); every other outcome answers 200.
@@ -44,6 +48,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FulfillOrderInput, FulfillResult } from "./fulfillCore.ts";
 import { isMissingPaymentsObject } from "./fulfillDecision.ts";
+import type { InvoiceEventResult } from "./paymentLinksCore.ts";
 import {
   checkWebhook,
   isFinalWebhookOutcome,
@@ -63,6 +68,12 @@ export interface WebhookDeps {
   webhookSecret: string | undefined;
   /** MOYASAR_SECRET_KEY — read for its sk_test_/sk_live_ prefix only. */
   secretKey: string | undefined;
+  /**
+   * L20-08: handleInvoiceEventWith (paymentLinksCore.ts) bound to the real
+   * clients — called only after the secret check, the event row and the mode
+   * check, and only for an event whose payment carries an invoice_id.
+   */
+  paymentLink?: (admin: SupabaseClient, invoiceId: string) => Promise<InvoiceEventResult>;
 }
 
 export interface WebhookReply {
@@ -93,6 +104,14 @@ async function handleEvent(
   }
 
   const action = webhookAction(check.type);
+  // L20-08: a payment that settles one of our admin payment links (its
+  // invoice_id is a link's moyasar_invoice_id). The link re-fetches the
+  // invoice with the secret key; fulfil is never called for it. Not one of
+  // ours (or 20261215_20 not applied) → the order path below, unchanged.
+  if (action !== "ignore" && check.invoiceId && deps.paymentLink) {
+    const link = await deps.paymentLink(admin, check.invoiceId);
+    if (link.handled) return { label: link.label, status: link.status };
+  }
   if (action === "record") {
     return { label: "recorded", status: 200 };
   }

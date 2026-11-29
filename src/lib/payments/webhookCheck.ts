@@ -32,6 +32,12 @@ export type WebhookCheck =
       /** `data.metadata.order_id`, when the browser set one (Task 7). */
       orderId?: string;
       /**
+       * `data.invoice_id` — set when the payment settles a Moyasar invoice
+       * (an admin payment link, L20-08). Moyasar has no invoice event: a paid
+       * link arrives as this same secret-checked `payment_paid`.
+       */
+      invoiceId?: string;
+      /**
        * False when `live` disagrees with the mode of the configured secret key:
        * a test-mode event reaching a live server (or the reverse). The route
        * records it and answers 200 — the key cannot fetch that payment, so a
@@ -95,6 +101,7 @@ export function checkWebhook(body: unknown, secret: string, mode: WebhookMode | 
   };
   const orderId = isPlainObject(data.metadata) ? data.metadata.order_id : undefined;
   if (isId(orderId)) result.orderId = orderId;
+  if (isId(data.invoice_id)) result.invoiceId = data.invoice_id;
   return result;
 }
 
