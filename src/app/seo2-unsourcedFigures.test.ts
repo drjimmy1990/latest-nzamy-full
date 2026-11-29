@@ -77,3 +77,42 @@ test("٢٥٩: the public service and page descriptions (Service JSON-LD, llms.tx
   const pages = read("../lib/publicSeo/servicePages.ts");
   assert.doesNotMatch(pages, /[0-9٠-٩]+ ?[٪%]|\+ ?[0-9٠-٩]{2,}|[0-9٠-٩]{2,} ?\+/);
 });
+
+/**
+ * Review fix B2 (owner ٢٥٩): /join prints no income figure, no «2024 data»
+ * footnote and no percentage bars — none of them has a source.
+ * Negative control: on efe3d704 every assertion here fails (the per-role
+ * «… ر.س / شهر» ranges, «متوسط الدخل الشهري ١٥,٠٠٠», «خلال ٢٠٢٤», pct: 78).
+ */
+test("٢٥٩: /join prints no income figure, footnote or percentage", () => {
+  const join = code("./join/page.tsx");
+  for (const re of [/ر\.س \/ شهر|SAR [0-9,]+ ?– ?[0-9,]+ \/ month/, /متوسط الدخل|Average Monthly Income/, /خلال ٢٠٢٤|during 2024/, /pct: ?\d/, /earningAr|earningEn/, /١٥,٠٠٠|15,000/]) {
+    assert.doesNotMatch(join, re, `./join/page.tsx: ${re}`);
+  }
+  // In their place: the owner's ٢٥٩ value line (the library and the legal AI tools).
+  assert.match(join, /المكتبة القانونية السعودية الأشمل/);
+  assert.match(join, /الذكاء الاصطناعي القانوني المتخصصة للممارس السعودي/);
+});
+
+/**
+ * Review fix S1 (owner ٢٥٩): no word-form count («آلاف المحامين»,
+ * «مئات القوالب», "thousands of clients") and no unsupported rank badge on the
+ * recruiting, sign-up, consultation and Pro pages, nor the home AI showcase.
+ * Negative control: on efe3d704 this fails on every file listed.
+ */
+test("٢٥٩: no «thousands of lawyers / clients»-type claim or rank badge on the public pages", () => {
+  const COUNT_WORDS = /آلاف (المحامين|العملاء|المحترفين)|لآلاف|مئات الآلاف|مئات القوالب|thousands of|hundreds of/i;
+  for (const rel of [
+    "./join/page.tsx",
+    "./register/provider/page.tsx",
+    "./services/consultations/page.tsx",
+    "./pro/marketplace/page.tsx",
+    "./pro/page.tsx",
+    "../components/AIShowcase.tsx",
+  ]) {
+    assert.doesNotMatch(code(rel), COUNT_WORDS, rel);
+  }
+  const market = code("./pro/marketplace/page.tsx");
+  assert.doesNotMatch(market, /الأعلى تقييماً|Top Rated/, "no rating exists to rank by");
+  assert.doesNotMatch(market, /40\+|١٥\+|15\+/, "no counted feature figure");
+});

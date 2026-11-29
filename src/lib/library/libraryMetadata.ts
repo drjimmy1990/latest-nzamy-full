@@ -40,6 +40,13 @@ export const LIBRARY_TITLE_BRAND = "نظامي";
 /** The cut for a meta description, in characters. */
 export const DESCRIPTION_MAX = 160;
 
+/**
+ * The longest public name of a law or an order (seo2 review, owner ٢٥٥): the
+ * stored title shows as stored, number and date included, up to this length;
+ * a longer one is cut on a word with «…» (publicDocumentTitle).
+ */
+export const PUBLIC_TITLE_MAX = 200;
+
 export type LibraryDocKind = "law" | "order" | "collection" | "book";
 
 /** The reader route of each kind (the path segment before the id). */
@@ -323,7 +330,9 @@ function fallbackTitle(kind: LibraryDocKind, type: string | null | undefined, ty
  * number and date takes its subject from the viewer's موجز:
  * «المرسوم الملكي رقم م/44 وتاريخ 1446/02/08هـ — إنشاء الهيئة العليا لأندية
  * الفروسية» (the subject still goes through the ٣١٩ check). A collection's
- * or a book's title is its title. Idempotent: src/lib/seo.ts runs it again.
+ * or a book's title is its title. A law's or an order's name longer than
+ * PUBLIC_TITLE_MAX is cut on a word with «…» (for every viewer: the same name
+ * serves the H1). Idempotent: src/lib/seo.ts runs it again.
  */
 export function publicDocumentTitle(kind: LibraryDocKind, input: PublicTitleInput): string {
   const base = cleanTitleBase(input.title);
@@ -338,6 +347,8 @@ export function publicDocumentTitle(kind: LibraryDocKind, input: PublicTitleInpu
     const head = title || typeLabel || KIND_FALLBACK_TITLE.order;
     title = subject && !publicTextLeaks(subject) && subject !== head ? `${head} — ${subject}` : head;
   }
+  // A name, not a paragraph: at most PUBLIC_TITLE_MAX characters, cut on a word.
+  title = cutAtWord(title, PUBLIC_TITLE_MAX);
   if (!title || publicTitleLeaks(title)) return fallbackTitle(kind, input.type, typeLabel, publicTitleLeaks);
   return title;
 }

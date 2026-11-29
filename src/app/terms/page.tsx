@@ -101,7 +101,9 @@ const sections = {
         "تُحصَّل أتعاب الخدمات التي تبيعها المنصة نفسها عبر قنوات الدفع المعتمدة فيها عند تأكيد الطلب.",
         // l12 (owner N9, market): payment through the platform stays off (P3), so
         // no line may say fees are collected here or a commission deducted before payout.
-        "في سوق الطلبات: المنصة وسيط لا ضامن ولا أمين على الأتعاب، ولا تُحصَّل الأتعاب عبر المنصة حالياً.",
+        // seo2 review (owner ٢٥٧): the market's work is done by the licensed lawyer
+        // who accepted the request; the clause's limits are unchanged.
+        "في سوق الطلبات: يتولّى الطلبَ المحامي المرخّص المنضم إلى المنصة الذي قبله، والمنصة لا ضامن ولا أمين على الأتعاب، ولا تُحصَّل الأتعاب عبر المنصة حالياً.",
         "**حق العدول**: لطالب الخدمة الحق في العدول عن الطلب واسترداد ما دفعه وفق المدد والحالات المقررة في نظام التجارة الإلكترونية ولائحته التنفيذية، ما لم يكن تنفيذ الخدمة قد بدأ بموافقته الصريحة أو كان المخرج مُعدّاً خصيصاً له.",
         "سياسة الاسترداد التفصيلية — بما فيها مدد المعالجة وحالات الاستثناء — مبيّنة في **سياسة الاسترداد** وتُعدّ جزءاً لا يتجزأ من هذه الشروط.",
         "يخضع نظام الفوترة لمتطلبات الفاتورة الإلكترونية لهيئة الزكاة والضريبة والجمارك (ZATCA المرحلة الثانية).",
@@ -256,7 +258,7 @@ const sections = {
         "Fees are displayed in full and inclusive of tax before an order is confirmed; no amount not shown to the service seeker before payment becomes due.",
         "**Points**: one point equals one Saudi riyal before VAT. The smallest top-up is 100 points for individuals and 500 points for every other account type, and each pack's validity is stated at purchase.",
         "Fees for the services the platform itself sells are collected through its approved payment channels upon order confirmation.",
-        "In the requests market, the platform is an intermediary — neither a guarantor nor a trustee of fees — and fees are not collected through the platform at present.",
+        "In the requests market, the request is handled by the licensed lawyer who joined the platform and accepted it; the platform is neither a guarantor nor a trustee of fees, and fees are not collected through the platform at present.",
         "**Right of withdrawal**: Service seekers may withdraw from an order and recover what they paid within the periods and cases set out in the Saudi E-Commerce Law and its Implementing Regulations, unless performance has begun with their express consent or the deliverable was prepared specifically for them.",
         "The detailed refund terms — including processing times and exclusions — are set out in the **Refund Policy**, which forms an integral part of these terms.",
         "The billing system complies with ZATCA e-invoicing requirements (Phase 2).",

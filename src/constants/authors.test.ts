@@ -236,3 +236,57 @@ test("no wording presents him as licensed in the Kingdom or as a legal consultan
     assert.doesNotMatch(text, /مرخص|مرخّص|مستشار|licensed|consultant|المملكة|سعودي/u, f);
   }
 });
+
+/**
+ * seo2 review S4: the public blog API and the repo's article seeder carry the
+ * unified byline for his rows, whatever a row or a file stores.
+ * Negative control: on efe3d704 withUnifiedAuthor and
+ * blog-toolkit/authorProfile.mjs did not exist (import fails), and both API
+ * routes returned the row's author fields as stored.
+ */
+test("S4: withUnifiedAuthor gives his rows the profile and leaves every other row alone", async () => {
+  const { withUnifiedAuthor } = await import("./authors.ts");
+  const his = {
+    slug: "x",
+    author_name: "أ.د/ أشرف عبدالرازق إبراهيم ويح",
+    author_credentials: "أستاذ دكتور بكلية الحقوق، محامٍ مرخص ومستشار قانوني لما يفوق 20 سنة",
+    author_url: "https://nezamy.sa/team/ashraf-abdelrazek",
+    reviewer: "فريق نظامي",
+  };
+  const out = withUnifiedAuthor(his);
+  assert.equal(out.author_name, ASHRAF_WEEH.nameAr);
+  assert.equal(out.author_credentials, "محامٍ مصري بدرجة نقض وأستاذ جامعي");
+  assert.equal(out.author_url, "https://nezamy.sa/team/ashraf-weeh");
+  assert.equal(out.slug, "x");
+  assert.equal(out.reviewer, "فريق نظامي");
+  assert.equal(withUnifiedAuthor(out).author_name, ASHRAF_WEEH.nameAr, "idempotent");
+  const other = { author_name: "د. سارة", author_credentials: "محامية", author_url: "https://nezamy.sa/team/sara" };
+  assert.deepEqual(withUnifiedAuthor(other), other);
+  assert.equal(withUnifiedAuthor(null), null);
+  const list = readFileSync(new URL("../app/api/v1/blog/route.ts", import.meta.url), "utf8");
+  const one = readFileSync(new URL("../app/api/v1/blog/[slug]/route.ts", import.meta.url), "utf8");
+  assert.match(list, /data: rows\.map\(withUnifiedAuthor\)/);
+  assert.match(one, /NextResponse\.json\(\{ data: withUnifiedAuthor\(data\) \}\)/);
+});
+
+test("S4: blog-toolkit/authorProfile.mjs is the same profile and pattern as authors.ts, and seed-blog.mjs writes through it", async () => {
+  const mod = await import("../../blog-toolkit/authorProfile.mjs");
+  assert.deepEqual({ ...mod.UNIFIED_AUTHOR }, {
+    author_name: ASHRAF_WEEH.nameAr,
+    author_credentials: ASHRAF_WEEH.descriptionAr,
+    author_url: ASHRAF_WEEH.url,
+  });
+  assert.equal(mod.AUTHOR_NAME_PATTERN.source, ASHRAF_WEEH_NAME_PATTERN.source);
+  assert.equal(mod.AUTHOR_NAME_PATTERN.flags, ASHRAF_WEEH_NAME_PATTERN.flags);
+  const names = [...ASHRAF_WEEH_STORED_NAMES, "Dr. Ashraf Weeh", "Ashraf Wih", "د. سارة", "أشرف محمود", "محمد ويحيى", "", null];
+  for (const n of names) assert.equal(mod.isUnifiedAuthorName(n), isAshrafWeehName(n), String(n));
+  assert.deepEqual(
+    mod.authorFields("أ.د/ أشرف عبدالرازق إبراهيم ويدح", "محامٍ مرخص ومستشار قانوني", "https://nezamy.sa/team/ashraf-abdelrazek"),
+    { ...mod.UNIFIED_AUTHOR },
+  );
+  assert.deepEqual(mod.authorFields("د. سارة", "محامية", ""), { author_name: "د. سارة", author_credentials: "محامية", author_url: null });
+  const seeder = readFileSync(new URL("../../blog-toolkit/seed-blog.mjs", import.meta.url), "utf8");
+  assert.match(seeder, /import \{ authorFields \} from "\.\/authorProfile\.mjs";/);
+  assert.match(seeder, /\.\.\.authorFields\(fm\.author, fm\.author_credentials, fm\.author_url\),/);
+  assert.doesNotMatch(seeder, /author_credentials: fm\.author_credentials/);
+});

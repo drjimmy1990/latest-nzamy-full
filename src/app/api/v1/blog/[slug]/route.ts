@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
+import { withUnifiedAuthor } from "@/constants/authors";
 
 /**
  * GET /api/v1/blog/[slug] — Fetch a single published blog article by slug.
@@ -58,7 +59,8 @@ export async function GET(
       console.error("[blog/[slug] GET] views increment failed:", viewErr);
     }
 
-    return NextResponse.json({ data });
+    // Owner ٢٦٠: his row carries the unified byline, as the page prints it.
+    return NextResponse.json({ data: withUnifiedAuthor(data) });
   } catch (err) {
     console.error("[blog/[slug] GET] Unexpected error:", err);
     return NextResponse.json({ error: "المقال غير موجود" }, { status: 404 });

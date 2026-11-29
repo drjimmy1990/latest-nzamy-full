@@ -398,8 +398,8 @@ export default function RegisterProviderPage() {
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-white/60">
               {isAr
-                ? "انضم لآلاف المحامين والمتخصصين القانونيين الذين يثقون بنظامي لإدارة مكاتبهم وتطوير أعمالهم."
-                : "Join thousands of lawyers and legal professionals who trust Nezamy to manage their offices and grow their practice."}
+                ? "انضم إلى المحامين المرخّصين في نظامي، وأدِر مكتبك بالمكتبة القانونية السعودية الأشمل وأدوات الذكاء الاصطناعي القانوني المتخصصة."
+                : "Join the licensed lawyers on Nezamy and run your office with the most comprehensive Saudi legal library and specialized legal AI tools."}
             </p>
 
             {/* Benefits */}
@@ -407,7 +407,7 @@ export default function RegisterProviderPage() {
               {[
                 { icon: Brain, labelAr: "AI قانوني متقدم لمكتبك", labelEn: "Advanced legal AI for your firm" },
                 { icon: CurrencyDollar, labelAr: "طلباتك وموكلوك في مكان واحد", labelEn: "Your requests and clients in one place" },
-                { icon: Star, labelAr: "وصول لآلاف العملاء المحتملين", labelEn: "Access thousands of potential clients" },
+                { icon: Star, labelAr: "طلبات العملاء تصلك عبر المنصة", labelEn: "Client requests reach you through the platform" },
               ].map((item, i) => {
                 const Icon = item.icon;
                 return (

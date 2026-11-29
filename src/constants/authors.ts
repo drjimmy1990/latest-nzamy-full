@@ -127,6 +127,19 @@ export function resolveBlogAuthor(
 }
 
 /**
+ * An articles row as the public blog API returns it (seo2 review S4): his
+ * rows carry the unified name, the owner's description and his page, whatever
+ * the row stores; any other row is returned as it is. Pure, never throws.
+ */
+export function withUnifiedAuthor<T>(row: T): T {
+  if (!row || typeof row !== "object") return row;
+  const stored = (row as { author_name?: unknown }).author_name;
+  const profile = authorProfileFor(typeof stored === "string" ? stored : null);
+  if (!profile) return row;
+  return { ...row, author_name: profile.nameAr, author_credentials: profile.descriptionAr, author_url: profile.url };
+}
+
+/**
  * The «راجعه» line: a reviewer's name, or null. Shown only for a value that
  * is a person's name as typed by the staff — never the team's label («فريق
  * نظامي القانوني», often stored as a markdown link), never markup, an

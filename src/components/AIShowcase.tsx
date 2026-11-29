@@ -82,7 +82,7 @@ export default function AIShowcase() {
     { 
       icon: Books, 
       title: isAr ? "استخراج السوابق القضائية" : "Extract Precedents",
-      desc: isAr ? "بحث فائق السرعة في مئات الآلاف من الأحكام المشابهة." : "Ultra-fast search across hundreds of thousands of rulings."
+      desc: isAr ? "بحث سريع في المبادئ والسوابق القضائية المشابهة في المكتبة." : "Fast search across similar judicial principles and precedents in the library."
     },
     { 
       icon: PenNib, 

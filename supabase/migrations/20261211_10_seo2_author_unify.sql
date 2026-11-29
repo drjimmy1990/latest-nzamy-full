@@ -22,10 +22,15 @@
 --   Expect: NOTICE  20261211_10: N article(s) brought to the unified byline (0 on a re-run)
 --           NOTICE  seo2_author_unify verify: OK …   and a row with `t`.
 --
--- RUN ORDER: before or after the deploy. The pages already print the unified
--- byline for every stored spelling (src/constants/authors.ts), so the order
--- changes nothing a visitor sees. Requires 20260706_content_and_ops and
--- 20260716_blog_seo_aeo_geo (both on prod). Safe to re-run.
+-- RUN ORDER: right after the deploy, in the same window. The new pages print
+-- the unified byline for every stored spelling (src/constants/authors.ts), but
+-- the address it stores, /team/ashraf-weeh, exists only from the deploy on —
+-- run before it, the pages still live would link to a missing page. Until it
+-- runs, the stored author fields are mapped to the profile by the blog API
+-- (withUnifiedAuthor). Re-run it after any bulk article import (the seeder
+-- blog-toolkit/seed-blog.mjs already writes the unified byline). Requires
+-- 20260706_content_and_ops and 20260716_blog_seo_aeo_geo (both on prod).
+-- Safe to re-run.
 --
 -- ROLLBACK: none kept — the old spellings were a slip and a mismatch.
 -- =============================================================================

@@ -9,6 +9,8 @@
  * `node --test` loads it.
  */
 import {
+  LEGAL_NAME_AR,
+  LEGAL_NAME_EN,
   LEGAL_IDENTITY_AR,
   LEGAL_IDENTITY_EN,
   CONSULTATION_PROVISION_AR,
@@ -35,10 +37,11 @@ export const faqData: readonly FAQItem[] = [
     category: "all",
     questionAr: "ما هو نظامي؟",
     questionEn: "What is Nezamy?",
+    // Owner ٢٥٧: who operates the platform and who gives the services.
     answerAr:
-      "نظامي هي منصة قانونية رقمية سعودية تربط الأفراد والشركات بمحترفين قانونيين معتمدين. تتيح المنصة الحصول على استشارات قانونية، توثيق العقود، ومتابعة القضايا بشكل آمن وسهل.",
+      `نظامي منصة قانونية سعودية تشغّلها ${LEGAL_NAME_AR}، وتقدّم الاستشارات والخدمات القانونية بنفسها أو بواسطة المحامين المرخّصين المنضمين إليها. تتيح المنصة الحصول على استشارات قانونية، توثيق العقود، ومتابعة القضايا بشكل آمن وسهل.`,
     answerEn:
-      "Nezamy is a Saudi digital legal platform that connects individuals and companies with accredited legal professionals. The platform enables legal consultations, contract notarization, and case tracking in a secure and easy manner.",
+      `Nezamy is a Saudi legal platform operated by ${LEGAL_NAME_EN}. It provides legal consultations and services itself or through the licensed lawyers who have joined it. The platform enables legal consultations, contract notarization, and case tracking in a secure and easy manner.`,
   },
   {
     id: 2,

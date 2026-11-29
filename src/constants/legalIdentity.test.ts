@@ -40,6 +40,8 @@ const IDENTITY_SOURCES = [
   "constants/legalIdentity.ts",
   "components/BetaReviewGate.tsx",
   "app/about/layout.tsx",
+  "app/about/page.tsx",
+  "app/services/page.tsx",
   "lib/publicSeo/llmsTxt.ts",
   "lib/publicSeo/structuredData.ts",
   "lib/publicSeo/siteSchema.ts",
@@ -77,6 +79,9 @@ test("٢٥٧: nothing still says the platform gives no consultations itself, or 
     /بصفتها شخصية اعتبارية/,
     /شركة تقنية قانونية/,
     /LegalTech/,
+    /legal ?tech/i,
+    /تقنية قانونية/,
+    /منصة تقنية/,
     /not a law firm/i,
     /does not give legal consultations/i,
     /NO_DIRECT_CONSULTATION/,
@@ -133,4 +138,86 @@ test("the home page's structured data stays an Organization; its legal name and 
   assert.match(text, /description:\s*LEGAL_IDENTITY_AR/);
   assert.match(text, /legalName:\s*LEGAL_NAME_AR/);
   assert.match(text, /vatID:\s*VAT_NUMBER/);
+});
+
+/**
+ * Review fix B1 (owner ٢٥٧): no public page source frames نظامي as a
+ * technology platform that only connects people to lawyers. Every .ts/.tsx
+ * under src/app (outside api/ and dashboard/) and src/components (outside
+ * admin/ and dashboard/), comments removed, tests skipped.
+ * Negative control: on efe3d704 this fails on app/about/page.tsx (the hero),
+ * app/faq/faqData.ts (FAQ #1) and app/services/page.tsx (the hero line).
+ */
+test("٢٥٧: no public page calls نظامي a tech platform that connects people to lawyers", async () => {
+  const { readdirSync, statSync } = await import("node:fs");
+  const { join, relative } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const SKIP = [/^app[\/]api[\/]/, /^app[\/]dashboard[\/]/, /^components[\/](admin|dashboard)[\/]/, /\.test\.tsx?$/];
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      const rel = relative(root, full);
+      if (SKIP.some((re) => re.test(rel))) continue;
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.tsx?$/.test(name)) files.push(rel);
+    }
+  };
+  walk(join(root, "app"));
+  walk(join(root, "components"));
+  assert.ok(files.length > 200, `scanned ${files.length} files`);
+  const REVERSED = [
+    /منصة تقنية/,
+    /تقنية قانونية/,
+    /legal ?tech/i,
+    /تربط (الأفراد|أصحاب الحاجة)/,
+    /منصة[^."\n]{0,40}تربط/,
+    /connect(s|ing) (individuals|legal seekers)/i,
+  ];
+  const strip = (t: string) =>
+    t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/^\s*\/\/.*$/gm, "");
+  for (const rel of files) {
+    const text = strip(readFileSync(join(root, rel), "utf8"));
+    for (const re of REVERSED) assert.doesNotMatch(text, re, `${rel}: ${re}`);
+  }
+});
+
+test("٢٥٧: the /about hero says who operates the platform and who gives the services, from the shared constant", () => {
+  const about = src("app/about/page.tsx");
+  assert.match(about, /from "@\/constants\/legalIdentity"/);
+  assert.match(about, /\$\{LEGAL_NAME_AR\}، وتقدّم الاستشارات والخدمات القانونية بنفسها أو بواسطة المحامين المرخّصين المنضمين إليها/);
+  assert.match(about, /\$\{LEGAL_NAME_EN\}/);
+  const faq = src("app/faq/faqData.ts");
+  assert.match(faq, /نظامي منصة قانونية سعودية تشغّلها \$\{LEGAL_NAME_AR\}، وتقدّم الاستشارات والخدمات القانونية بنفسها أو بواسطة المحامين المرخّصين المنضمين إليها/);
+});
+
+/**
+ * Review fix S6 (owner ٢٥٧): /terms no longer calls the platform «وسيط» in
+ * the requests market; the same clause keeps «لا ضامن ولا أمين على الأتعاب»
+ * and «لا تُحصَّل الأتعاب عبر المنصة حالياً» (no obligation changes).
+ * Negative control: on efe3d704 the first two assertions fail.
+ */
+test("٢٥٧: /terms does not call the platform an intermediary; the market clause keeps its limits", () => {
+  const terms = src("app/terms/page.tsx");
+  assert.doesNotMatch(terms, /المنصة وسيط/);
+  assert.doesNotMatch(terms, /platform is an intermediary/i);
+  assert.match(terms, /لا ضامن ولا أمين على الأتعاب/);
+  assert.match(terms, /ولا تُحصَّل الأتعاب عبر المنصة حالياً/);
+  assert.match(terms, /neither a guarantor nor a trustee of fees/);
+  assert.match(terms, /fees are not collected through the platform at present/);
+});
+
+/**
+ * Review fix S3 (owner ٢٥٧): the admin licence card says the public pages'
+ * legal name, CR and VAT number are fixed, and «بيانات المنشأة» is the
+ * receipts' record. Negative control: on efe3d704 both assertions fail.
+ */
+test("٢٥٧: the admin licence card does not say the public legal name comes from «بيانات المنشأة»", () => {
+  const card = src("app/dashboard/admin/settings/_components/PlatformLicenceCard.tsx");
+  assert.doesNotMatch(card, /يُؤخذان من «بيانات المنشأة»/);
+  assert.match(card, /في الصفحات العامة فثابتة في المنصة \(قرار المالك ٢٥٧\)/);
+  assert.match(card, /«بيانات المنشأة» تُطبع في الإيصالات/);
+  // The public identity reads the constants, never the receipts' record.
+  assert.doesNotMatch(src("lib/publicSeo/platformRegistry.ts"), /["'`]billing_company["'`]/);
 });

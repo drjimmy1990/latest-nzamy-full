@@ -20,6 +20,7 @@ import { LIBRARY_STAT_LABELS, formatLibraryCount } from "@/lib/library/librarySt
 import { useLibraryStats } from "@/lib/library/useLibraryStats";
 import Link from "next/link";
 import { ASHRAF_WEEH } from "@/constants/authors";
+import { LEGAL_NAME_AR, LEGAL_NAME_EN } from "@/constants/legalIdentity";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -169,9 +170,10 @@ export default function AboutPage() {
               transition={{ delay: 0.2 }}
               className={`mx-auto max-w-[50ch] text-lg ${isDark ? "text-gray-400" : "text-slate-500"}`}
             >
+              {/* Owner ٢٥٧: who operates the platform and who gives the services. */}
               {isRTL
-                ? "منصة تقنية قانونية سعودية تربط الأفراد والشركات بمحامين موثّقين وذكاء اصطناعي قانوني متخصص."
-                : "A Saudi legal tech platform connecting individuals and companies with verified lawyers and specialized legal AI."}
+                ? `نظامي منصة قانونية تشغّلها ${LEGAL_NAME_AR}، وتقدّم الاستشارات والخدمات القانونية بنفسها أو بواسطة المحامين المرخّصين المنضمين إليها، مع مكتبة قانونية وأدوات ذكاء اصطناعي قانوني متخصصة.`
+                : `Nezamy is a legal platform operated by ${LEGAL_NAME_EN}. It provides legal consultations and services itself or through the licensed lawyers who have joined it, with a legal library and specialized legal AI tools.`}
             </motion.p>
           </div>
 
