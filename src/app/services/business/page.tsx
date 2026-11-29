@@ -132,7 +132,7 @@ export default function BusinessPage() {
                     </motion.div>
                   ))}
                   {/* No «أتعابك لا تُصرف إلا بعد الإنجاز» strip (owner Q3/Q28):
-                      fees are paid outside the platform, which holds nothing. */}
+                      no hold-until-delivery is built (fees: ٢٣٤, feeCollection.ts). */}
                 </div>
               </motion.div>
             </div>

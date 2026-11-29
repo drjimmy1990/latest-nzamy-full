@@ -10,6 +10,11 @@ import { COMMISSION_PCT, commissionPctText } from "@/lib/pricing/commission";
 // 7% any subscriber (pro, elite, the consultant), 5% only founders and
 // firm-enterprise — so pro and elite now pay the same rate and differ in
 // visibility. The marketplace is parked (BETA_MONOPOLY_MODE): display only.
+// Owner ٢٦٨ (29 Nov, batch seo4, «اعمل الصح»): no plan buys a place in search
+// results (the fairness charter, src/lib/lawyers/cityPages.ts) — the elite
+// plan's «Top Listing» and the comparison's search-ranking row are gone. No
+// listing orders providers by plan (the directory sorts by experience or rate,
+// the city pages rotate), so nothing else changed. Prices unchanged.
 const FREE_PCT = COMMISSION_PCT.free;
 const SUB_PCT = COMMISSION_PCT.subscriber;
 const pctAr = (n: number) => commissionPctText(n, "ar");
@@ -45,7 +50,7 @@ export const plansProviders: { ar: Plan[]; en: Plan[] } = {
     {
       id: "provider-elite", name: "نخبة", badge: "~٤٩٩ ر.س / شهر",
       priceMonthly: "٥,٩٨٨", priceYearly: "٥,٩٨٨", periodMonthly: "ر.س / سنة", periodYearly: "ر.س / سنة",
-      desc: `عمولة المشتركين (${pctAr(SUB_PCT)}) + تصدر نتائج البحث + إحالات مباشرة.`,
+      desc: `عمولة المشتركين (${pctAr(SUB_PCT)}) + إحالات مباشرة.`,
       target: "الخبراء المعتمدون", cta: "انضم للنخبة",
       ctaHref: "/register/provider?type=service&plan=elite", highlighted: false, color: "border-gold/30",
       commissionPct: SUB_PCT,
@@ -53,7 +58,7 @@ export const plansProviders: { ar: Plan[]; en: Plan[] } = {
         // No «السكرتير الذكي + تنبيهات» (owner ١١٥): the secretary is «قريباً»,
         // so no plan sells it.
         ai: ["استخدام AI مفتوح لدورك", "المكتبة القانونية باشتراك", null],
-        platform: ["Top Listing: تصدر نتائج البحث ✅", "badge \"خبير موثوق\" ✅", "إحالات تلقائية وحصرية", null],
+        platform: ["badge \"خبير موثوق\" ✅", "إحالات تلقائية وحصرية", null, null],
         support: [`عمولة المنصة: ${pctAr(SUB_PCT)}`, "واتساب VIP أولوية قصوى"],
       },
     },
@@ -105,13 +110,13 @@ export const plansProviders: { ar: Plan[]; en: Plan[] } = {
     {
       id: "provider-elite", name: "Elite", badge: "~499 SAR/mo",
       priceMonthly: "5,988", priceYearly: "5,988", periodMonthly: "SAR / year", periodYearly: "SAR / year",
-      desc: `Subscriber commission (${pctEn(SUB_PCT)}) + top search ranking + direct referrals.`,
+      desc: `Subscriber commission (${pctEn(SUB_PCT)}) + direct referrals.`,
       target: "Certified Experts", cta: "Join the Elite",
       ctaHref: "/register/provider?type=service&plan=elite", highlighted: false, color: "border-gold/30",
       commissionPct: SUB_PCT,
       features: {
         ai: ["Unlimited AI for your role", "Legal library by subscription", null],
-        platform: ["Top Listing: 1st in search ✅", "\"Trusted Expert\" badge ✅", "Exclusive direct referrals", null],
+        platform: ["\"Trusted Expert\" badge ✅", "Exclusive direct referrals", null, null],
         support: [`Platform commission: ${pctEn(SUB_PCT)}`, "Priority VIP WhatsApp"],
       },
     },
@@ -147,7 +152,6 @@ export const comparisonProviders: { ar: ComparisonCategory[]; en: ComparisonCate
     ]},
     { category: "الظهور والسوق", icon: Star, rows: [
       { feature: "توزيع الطلبات", "provider-free": "عادي", "provider-pro": "أولوية", "provider-elite": "أولوية + إحالات حصرية" },
-      { feature: "ترتيب في البحث (السوق)", "provider-free": "عادي", "provider-pro": "متقدم", "provider-elite": "Top Listing (الأول) ✅" },
       { feature: "علامة الثقة (Badge)", "provider-free": "❌", "provider-pro": "محترف", "provider-elite": "خبير موثوق" },
     ]},
   ],
@@ -163,7 +167,6 @@ export const comparisonProviders: { ar: ComparisonCategory[]; en: ComparisonCate
     ]},
     { category: "Visibility & Market", icon: Star, rows: [
       { feature: "Request distribution", "provider-free": "Normal", "provider-pro": "Priority", "provider-elite": "Priority + Referrals" },
-      { feature: "Search ranking", "provider-free": "Normal", "provider-pro": "Advanced", "provider-elite": "Top Listing (1st) ✅" },
       { feature: "Trust Badge", "provider-free": "❌", "provider-pro": "Professional", "provider-elite": "Trusted Expert" },
     ]},
   ],

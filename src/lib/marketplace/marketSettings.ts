@@ -7,26 +7,32 @@
  *         30 دقيقة ثم تنبيه بلا قبول تلقائي».
  *   Q151  still open: «فوري» may replace the window — so the way a lawyer's
  *         ask is accepted is a setting (admin_approval by default, instant).
- *   N9    «المنصة وسيط لا ضامن ولا أمين على الأتعاب» on the market terms and
- *         on every offer (RAW[38], F02 §1 #34).
+ *   N9    a notice on the market terms and on every offer (RAW[38], F02 §1
+ *         #34). Owner ٢٦٥ (29 Nov, batch seo4, «اعمل الصح») rewrote it to
+ *         match ٢٥٧ and ٢٣٤ and what the market does: no «وسيط»; the request
+ *         goes to the licensed lawyers who joined the platform, the agreement
+ *         on the case is between the client and the lawyer / office who takes
+ *         it, the fees are collected through the platform (٢٣٤), and the
+ *         platform does not guarantee the outcome.
  *
  * The database half is supabase/migrations/20261202_70_market_open.sql
  * (platform_settings.marketplace_market, marketplace_acceptances and the
- * marketplace_* functions). Payment through the platform stays OFF: nothing
- * here collects, holds or moves money.
+ * marketplace_* functions). Nothing in this file collects, holds or moves
+ * money.
  *
- * No imports — `node --test` loads this file directly.
+ * One relative import (a pure constants file) — `node --test` loads this file directly.
  */
+import { FEES_VIA_PLATFORM_AR } from "../../constants/feeCollection.ts";
 
 export const MARKET_SETTING_KEY = "marketplace_market";
 export const COMMISSION_SETTING_KEY = "marketplace_commission_pct";
 
-/** N9, the owner's words (RAW[38]) — shown on the market terms and on every request card. */
-export const INTERMEDIARY_NOTICE_AR = "المنصة وسيط لا ضامن ولا أمين على الأتعاب.";
+/** N9 as owner ٢٦٥ set it — shown on the market terms, on every request card and in the assignment notices. */
+export const INTERMEDIARY_NOTICE_AR =
+  "تُعرض طلبات السوق على المحامين المرخّصين المنضمين إلى المنصة، ويكون الاتفاق على القضية بين العميل والمحامي أو المكتب الذي يتولّاها، ولا تضمن المنصة نتيجة القضية.";
 
-/** The line that goes with it while payment through the platform is off (P3). */
-export const NO_PLATFORM_PAYMENT_AR =
-  "لا تُحصَّل الأتعاب عبر المنصة حالياً، ويُتّفق عليها بين المحامي والعميل مباشرة.";
+/** How the fees of a market request are paid (owner ٢٣٤, src/constants/feeCollection.ts). */
+export const NO_PLATFORM_PAYMENT_AR = FEES_VIA_PLATFORM_AR;
 
 export type AcceptMode = "admin_approval" | "instant";
 

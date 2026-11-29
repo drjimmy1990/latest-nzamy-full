@@ -21,8 +21,10 @@
  */
 
 export interface ServicePrice {
-  /** The card's Arabic name — also the Offer's name. */
+  /** The card's Arabic name — also the Offer's name, unless `offerNameAr` is set. */
   nameAr: string;
+  /** The Offer's name when it says the service rather than the card's label (owner ٢٦٦). */
+  offerNameAr?: string;
   sar: number | null;
   /** «يبدأ من» / "From": the amount is a floor. */
   from?: boolean;
@@ -48,16 +50,31 @@ export function groupThousandsAr(n: number): string {
 
 /* ── /services/business/company-formation ───────────────────────────────── */
 
+// Owner ٢٦٦ (29 Nov, batch seo4): forming a company and registering a sole
+// establishment are two services. The hero names both prices
+// (companyFormationHero*), and each Offer says which service it is.
 export const COMPANY_FORMATION_PRICES = {
-  /** The hero's «يبدأ من» line (its own figure, as the page printed it). */
+  /** The companies' «يبدأ من» floor in the hero (its own figure, as the page printed it). */
   heroFrom: 1999,
   entities: {
-    llc: { nameAr: "شركة ذات مسؤولية محدودة (LLC)", sar: 1999 },
-    closedJsc: { nameAr: "شركة مساهمة مقفلة", sar: 4999 },
-    foreignBranch: { nameAr: "فرع شركة أجنبية", sar: 7999 },
-    soleProprietorship: { nameAr: "مؤسسة فردية", sar: 999 },
+    llc: { nameAr: "شركة ذات مسؤولية محدودة (LLC)", offerNameAr: "تأسيس شركة ذات مسؤولية محدودة (LLC)", sar: 1999 },
+    closedJsc: { nameAr: "شركة مساهمة مقفلة", offerNameAr: "تأسيس شركة مساهمة مقفلة", sar: 4999 },
+    foreignBranch: { nameAr: "فرع شركة أجنبية", offerNameAr: "تسجيل فرع شركة أجنبية", sar: 7999 },
+    soleProprietorship: { nameAr: "مؤسسة فردية", offerNameAr: "تسجيل مؤسسة فردية", sar: 999 },
   },
 } as const satisfies { heroFrom: number; entities: Record<string, ServicePrice> };
+
+/** The hero's price line: «تأسيس الشركات يبدأ من 1,999 ر.س — وتسجيل المؤسسة الفردية 999 ر.س». */
+export function companyFormationHeroAr(): string {
+  const cf = COMPANY_FORMATION_PRICES;
+  return `تأسيس الشركات يبدأ من ${groupThousands(cf.heroFrom)} ر.س — وتسجيل المؤسسة الفردية ${groupThousands(cf.entities.soleProprietorship.sar)} ر.س`;
+}
+
+/** The same line in English. */
+export function companyFormationHeroEn(): string {
+  const cf = COMPANY_FORMATION_PRICES;
+  return `Company formation from SAR ${groupThousands(cf.heroFrom)} — sole establishment registration SAR ${groupThousands(cf.entities.soleProprietorship.sar)}`;
+}
 
 /* ── /services/business/trademark ───────────────────────────────────────── */
 

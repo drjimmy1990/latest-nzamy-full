@@ -194,18 +194,19 @@ test("٢٥٧: the /about hero says who operates the platform and who gives the s
 
 /**
  * Review fix S6 (owner ٢٥٧): /terms no longer calls the platform «وسيط» in
- * the requests market; the same clause keeps «لا ضامن ولا أمين على الأتعاب»
- * and «لا تُحصَّل الأتعاب عبر المنصة حالياً» (no obligation changes).
- * Negative control: on efe3d704 the first two assertions fail.
+ * the requests market. Batch seo4 (owner ٢٦٥ with ٢٣٤): the clause says who
+ * the agreement is with, that the fees are collected through the platform,
+ * and keeps the one true limit — the outcome is not guaranteed.
+ * Negative control: on 2ace6d79 every assertion after the first two fails.
  */
-test("٢٥٧: /terms does not call the platform an intermediary; the market clause keeps its limits", () => {
+test("٢٥٧ + ٢٦٥: /terms does not call the platform an intermediary; the market clause says how it works", () => {
   const terms = src("app/terms/page.tsx");
   assert.doesNotMatch(terms, /المنصة وسيط/);
   assert.doesNotMatch(terms, /platform is an intermediary/i);
-  assert.match(terms, /لا ضامن ولا أمين على الأتعاب/);
-  assert.match(terms, /ولا تُحصَّل الأتعاب عبر المنصة حالياً/);
-  assert.match(terms, /neither a guarantor nor a trustee of fees/);
-  assert.match(terms, /fees are not collected through the platform at present/);
+  assert.doesNotMatch(terms, /أمين على الأتعاب|trustee of fees/);
+  assert.doesNotMatch(terms, /ولا تُحصَّل الأتعاب عبر المنصة حالياً|fees are not collected through the platform at present/);
+  assert.match(terms, /ويكون الاتفاق على القضية بين طالب الخدمة وذلك المحامي أو مكتبه، وتُحصَّل الأتعاب عبر منصة نظامي \(للمنصة أولاً ثم تُحوَّل للمحامي\) ولا يُدفع أي مبلغ مباشرة خارج منصة نظامي، ولا تضمن المنصة نتيجة القضية\./);
+  assert.match(terms, /the platform does not guarantee the outcome of the case/);
 });
 
 /**

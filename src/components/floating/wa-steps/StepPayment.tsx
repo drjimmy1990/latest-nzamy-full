@@ -6,6 +6,8 @@ import { staggerListVariants, staggerItemVariants } from "./WaShared";
 import type { WaStep } from "../types";
 import { PRICE_PENDING_AR, useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
 import { WA_VAT_NOTICE_AR, waPrice, waServiceId } from "../waChatPrices";
+// Owner ٢٥٤ + ٢٣٤ (batch seo4): the team arranges the fees, collected through the platform.
+import { SERVICE_FEE_COLLECTION_AR } from "@/constants/feeCollection";
 
 interface Props {
   step: WaStep;
@@ -111,7 +113,7 @@ export default function StepPayment({ step, isDark, history, selections, onNavig
   if (step === "payment-method") {
     return (
       <motion.div variants={staggerListVariants} initial="hidden" animate="show" className="flex flex-col gap-3 relative">
-        <motion.p variants={staggerItemVariants} className={`text-xs font-medium text-center ${isDark ? "text-gray-400" : "text-gray-500"}`}>لن يتم تحصيل أي مبلغ الآن — الدفع الإلكتروني غير مفعّل، ويرتّب الفريق الدفع معك مباشرة</motion.p>
+        <motion.p variants={staggerItemVariants} className={`text-xs font-medium text-center ${isDark ? "text-gray-400" : "text-gray-500"}`}>لن يتم تحصيل أي مبلغ الآن. {SERVICE_FEE_COLLECTION_AR}</motion.p>
         {PAYMENT_METHODS.map(({ label, sub, icon: PaymentIcon, val, border, badge, badgeLabel }) => (
           <motion.button
             variants={staggerItemVariants}

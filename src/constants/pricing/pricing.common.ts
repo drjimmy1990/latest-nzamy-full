@@ -1,6 +1,8 @@
 import { User, Buildings, Storefront, Scales, Briefcase, Users, Gavel, Handshake } from "@phosphor-icons/react";
 import { AudienceTab, FaqItem, Plan, ComparisonCategory, BillingNote, CompanySize } from "./pricing.types";
 import { bookCardOnSale, bookPriceText } from "../../lib/pricing/priceBook";
+// Owner ٢٥٤ + ٢٣٤ (batch seo4): how a service's fees are collected.
+import { SERVICE_FEE_COLLECTION_AR, SERVICE_FEE_COLLECTION_EN } from "../feeCollection";
 
 const libAr = (id: string) => bookPriceText(id, "once", "ar");
 const libEn = (id: string) => bookPriceText(id, "once", "en");
@@ -51,7 +53,7 @@ export const faqs: { ar: FaqItem[]; en: FaqItem[] } = {
     { q: "ماذا يحدث عند نفاد نقاطي؟", a: `النقاط لا تأتي مع الاشتراك ولا تتجدد كل شهر: تشتري حزمة شحن، والنقطة الواحدة = ١ ر.س قبل الضريبة: تبدأ للأفراد من ${bookPriceText("topup-100", "once", "ar")} ر.س (${bookPriceText("topup-100", "once", "ar")} نقطة)، ولبقية الحسابات من ${bookPriceText("topup-500", "once", "ar")} ر.س (${bookPriceText("topup-500", "once", "ar")} نقطة)، ولكل حزمة مدة صلاحية معلنة. وتكلفة كل أداة بالنقاط معلنة في جدول الأسعار.` },
     { q: "هل يمكنني الترقية أو التغيير بين الباقات؟", a: "يمكنك طلب الترقية أو التغيير في أي وقت؛ يراجع الفريق الطلب ويفعّله يدوياً." },
     { q: "هل الترافع يعني حضور المحامي أمام المحكمة فعلياً؟", a: "نعم، الترافع في باقات الشركات يعني حضور محامٍ مرخّص من مكتب نظامي أو من مكتب شريك معتمد أمام المحكمة فعلياً." },
-    { q: "كيف تعمل خدمة 'الدفع بالعمل القانوني'؟", a: "لا تحتاج اشتراكاً. تختار الخدمة، وتدفع أتعابها لمكتب المحاماة المرخّص مباشرة عبر بوابة دفع مرخّصة من البنك المركزي. ولا تحتفظ المنصة بأي أموال." },
+    { q: "كيف تعمل خدمة 'الدفع بالعمل القانوني'؟", a: `لا تحتاج اشتراكاً: تختار الخدمة وترسل طلبك. ${SERVICE_FEE_COLLECTION_AR}` },
     { q: "ما هي المكتبة القانونية وكيف أشترك فيها؟", a: `المكتبة القانونية تضم الأنظمة واللوائح والمبادئ القضائية. الاشتراك: ${libAr("lib-q1")} ر.س لثلاثة أشهر، أو ${libAr("lib-q2")} ر.س لستة أشهر، أو ${libAr("lib-annual")} ر.س للسنة.` },
     { q: "هل المرشد القضائي متاح لغير المحامين؟", a: "لا، المرشد القضائي أداة متخصصة حصرية للمحامين المسجلين فقط." },
   ],
@@ -61,7 +63,7 @@ export const faqs: { ar: FaqItem[]; en: FaqItem[] } = {
     { q: "What happens when my points run out?", a: `Points do not come with the subscription and do not renew each month: buy a top-up, where one point equals one Saudi riyal before VAT — from SAR ${bookPriceText("topup-100", "once", "en")} (${bookPriceText("topup-100", "once", "en")} points) for individuals and from SAR ${bookPriceText("topup-500", "once", "en")} (${bookPriceText("topup-500", "once", "en")} points) for every other account; each top-up has a stated validity. Each tool's cost in points is listed in the price table.` },
     { q: "Can I upgrade or change my plan?", a: "You can request an upgrade or a change at any time; the team reviews the request and activates it manually." },
     { q: "Does litigation mean actual court presence?", a: "Yes, litigation in company plans means a certified Nezamy network lawyer physically attends court, managed via the Professional Marketplace." },
-    { q: "How does the Pay-Per-Use service work?", a: "No subscription needed. Choose the service and pay the fee directly to the licensed law office through a SAMA-licensed payment gateway. The platform holds no funds." },
+    { q: "How does the Pay-Per-Use service work?", a: `No subscription needed: choose the service and send your request. ${SERVICE_FEE_COLLECTION_EN}` },
     { q: "What is the Legal Library and how do I subscribe?", a: `The Legal Library contains laws, regulations, and judicial principles. Subscriptions are SAR ${libEn("lib-q1")} per quarter, SAR ${libEn("lib-q2")} per half-year or SAR ${libEn("lib-annual")} per year.` },
     { q: "Is the Judicial Guide available for non-lawyers?", a: "No, the Judicial Guide is an exclusive tool available only to registered lawyers." },
   ],

@@ -30,8 +30,8 @@ const SITE_URL = "https://nezamy.sa";
 
 const INDICATIVE_AR = "سعر استرشادي للفحص الأولي؛ السعر النهائي ونطاق العمل يُثبَّتان في عرض سعر مكتوب.";
 
-/** One card's Offer, or null when the card names no amount. */
-export function priceOffer(p: ServicePrice, url: string, name: string = p.nameAr): OfferNode | null {
+/** One card's Offer, or null when the card names no amount. Named `offerNameAr` when the card sets one (owner ٢٦٦). */
+export function priceOffer(p: ServicePrice, url: string, name: string = p.offerNameAr ?? p.nameAr): OfferNode | null {
   if (p.sar === null || !(p.sar > 0)) return null;
   const base = { "@type": "Offer" as const, name, priceCurrency: "SAR" as const, url };
   const description = p.indicative ? { description: INDICATIVE_AR } : {};

@@ -507,8 +507,8 @@ export function buildWhatsAppRequestContent(input: {
       // August: the client submits free and the team quotes afterwards.
       ["السعر التقديري (غير مُلزِم)", intake.estimatedPrice],
       // A preference, not a transaction. StepPayment says so on its own screen
-      // («الدفع الإلكتروني غير مفعّل، ويرتّب الفريق الدفع معك مباشرة»,
-      // StepPayment.tsx:98) and the office must not read this row as paid.
+      // («لن يتم تحصيل أي مبلغ الآن» + SERVICE_FEE_COLLECTION_AR, owner ٢٣٤)
+      // and the office must not read this row as paid.
       [
         "طريقة الدفع المفضّلة (لم يُحصَّل أي مبلغ)",
         pick(WA_PAYMENT_METHOD_AR, answers.paymentMethod === "not_required" ? "" : answers.paymentMethod),

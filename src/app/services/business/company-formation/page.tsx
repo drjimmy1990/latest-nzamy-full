@@ -10,7 +10,13 @@ import {
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 // The card prices: one module, also read by this page's Offer JSON-LD.
-import { COMPANY_FORMATION_PRICES as CF, groupThousands } from "@/constants/servicePagePrices";
+// Owner ٢٦٦: the hero names both services' prices (company / sole establishment).
+import {
+  COMPANY_FORMATION_PRICES as CF,
+  companyFormationHeroAr,
+  companyFormationHeroEn,
+  groupThousands,
+} from "@/constants/servicePagePrices";
 
 // ─── Bilingual ──────────────────────────────────────────────────────────────
 
@@ -20,7 +26,7 @@ const txt = {
     badge: "تأسيس وهيكلة قانونية",
     title: "تأسيس الشركات في المملكة العربية السعودية",
     subtitle: "نؤسس كيانك القانوني بشكل صحيح من اليوم الأول — شركات ذات مسؤولية محدودة، مساهمة، وفروع الشركات الأجنبية.",
-    price: `يبدأ من ${groupThousands(CF.heroFrom)} ر.س`,
+    price: companyFormationHeroAr(),
     duration: "3 — 10 أيام عمل",
     ctaMain: "احجز استشارة تأسيس",
     ctaWa: "تواصل عبر واتساب",
@@ -59,7 +65,7 @@ const txt = {
     badge: "Legal Entity Formation",
     title: "Company Formation in Saudi Arabia",
     subtitle: "We establish your legal entity correctly from day one — LLCs, joint stock companies, and foreign company branches.",
-    price: `Starting from SAR ${groupThousands(CF.heroFrom)}`,
+    price: companyFormationHeroEn(),
     duration: "3 — 10 business days",
     ctaMain: "Book Formation Consultation",
     ctaWa: "Contact via WhatsApp",
