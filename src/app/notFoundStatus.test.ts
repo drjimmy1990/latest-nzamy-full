@@ -79,7 +79,8 @@ test("a missing blog article is a real 404 from the metadata; a failed read is n
   const page = readApp("blog/[slug]/page.tsx");
   // (batch seo1: an older address stored as an article's canonical_url is
   // sent on to it first; anything else is still the real 404)
-  assert.match(page, /if \(!data\) \{\n\s*const moved = await findMovedSlug\(slug\);\n\s*return moved \? \{ status: "moved", slug: moved \} : \{ status: "not_found" \};/);
+  // (batch l20: then an archived merged-away article's address, ../_mergedArticles.ts)
+  assert.match(page, /if \(!data\) \{\n(?:\s*\/\/[^\n]*\n)*\s*const moved = \(await findMovedSlug\(slug\)\) \?\? mergedArticleTarget\(slug\);\n\s*return moved \? \{ status: "moved", slug: moved \} : \{ status: "not_found" \};/);
   assert.match(page, /if \(error\) \{[^}]*return \{ status: "error" \}; \}/);
   // the metadata: noindex, no canonical; the page body: the real 404 (a definite miss only)
   assert.match(page, /if \(load\.status === "not_found"\) \{\n\s*return \{ title: [^\n]*robots: \{ index: false, follow: false \}, alternates: \{ canonical: null \} \};/);
