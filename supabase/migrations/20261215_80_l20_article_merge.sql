@@ -4,7 +4,7 @@
 -- PURPOSE (batch l20, owner ٢٦٢ — approved 2026-11-29, with his 8 rulings)
 --
 --   The seo3 merge of near-duplicate blog articles: 58 kept articles get their
---   merged title / excerpt / body (D:\nzwt\reports\seo3-merge\merged-final),
+--   merged title / excerpt / body (the merged-final package delivered with the l20 merge report),
 --   and the 62 merged-away articles are set to status = 'archived' (never
 --   deleted — they stay in the admin archive and leave the sitemap and the
 --   lists). The addresses of the merged-away articles (and 14 older aliases)
@@ -10412,7 +10412,7 @@ begin
       n_merged := n_merged + 1;
     else
       n_skipped := n_skipped + 1;
-      raise notice '20261215_80: SKIPPED % — its body changed since 2026-11-29 (md5 %); merge it by hand from merged-final', r.slug, md5(coalesce(a.body, ''));
+      raise notice '20261215_80: SKIPPED % — its body changed since 2026-11-29 (md5 %); merge it by hand from the l20 merged-final package', r.slug, md5(coalesce(a.body, ''));
     end if;
   end loop;
   raise notice '20261215_80: kept articles — % merged, % already merged, % skipped', n_merged, n_already, n_skipped;

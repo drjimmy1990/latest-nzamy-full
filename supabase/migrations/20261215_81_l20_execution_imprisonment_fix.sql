@@ -105,8 +105,6 @@ declare
 
 لم يجعل النظام الحبس الوسيلة الأولى لحماية الدائن؛ بل عزز أدوات محكمة التنفيذ لتمكين الدائنين من سحب مستحقاتهم إلكترونياً وبسرعة فائقة.
 
-وقد استقر قضاء المحكمة العليا السعودية في مبادئه على أن ضوابط الحبس التنفيذي تأتي في سياق حماية الحرية الشخصية وتوجيه جهود قضاة التنفيذ نحو تتبع الأموال وتسييل الأصول إلكترونياً، مقررةً عدم جواز إصدار قرارات التوقيف إلا في أضيق الحدود المرتبطة بالتهرب الاحتيالي المثبت بوقائع مادية ملموسة أو النفقات الأسرية الواجبة السداد.
-
 وتشمل التدابير البديلة المعتمدة لعام 2026 ما يلي:
 *   **الإفصاح اللحظي الموحد:** تتبع آلي فوري لكافة الأرصدة المصرفية، المحافظ الاستثمارية، والأسهم عبر الربط المباشر مع البنك المركزي السعودي وهيئة السوق المالية.
 *   **الحجز التلقائي والتسييل:** سحب المبالغ المحجوزة في حسابات المدين وتحويلها مباشرة لحساب المحكمة تمهيداً لصرفها للدائن.
@@ -212,7 +210,7 @@ declare
   v_aeo  text;
 begin
   select body, aeo_pairs::text into v_body, v_aeo from public.articles where slug = 'cancellation-execution-imprisonment-saudi-2026';
-  if v_body is not null and md5(v_body) = '97f5c0f1d472af7f5ec0e0a752c8b28c' then
+  if v_body is not null and md5(v_body) = '1dba6ed3ba2ebae88c3e53d6e824f77e' then
     if position('نعم، اعتمد النظام الجديد' in coalesce(v_aeo, '')) > 0 then
       raise exception 'l20_execution_imprisonment_fix verify: the body is corrected but the structured-data FAQ still says the imprisonment was abolished';
     end if;

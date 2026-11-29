@@ -9308,7 +9308,7 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
                         and tg.tgrelid in (to_regclass('public.time_entries'), to_regclass('public.lawyer_expenses'),
                                            to_regclass('public.client_trust_ledger'), to_regclass('public.contracts'))), false) as ok;
 -- <<< verify:l19_office_insert_guard
--- >>> verify:l20_article_merge — Docker: D:\nzwt\reports\seo3-merge\_work\l20\docker (fixture built from the 2026-11-29 refetch)
+-- >>> verify:l20_article_merge — Docker-tested with a fixture built from the 2026-11-29 refetch (generated outside the repo; see the l20 merge report)
 -- l20 (owner ٢٦٢): the 58 kept articles hold the merged body and no merged-away article is still published
 -- next to its merged article. 20261215_80 runs right after the deploy; before it runs the check answers ok = false.
 -- A kept article SKIPPED by the run (edited since 2026-11-29) also answers false here — merge it by hand.
@@ -9442,11 +9442,11 @@ select 'l20 article merge: all 58 kept articles hold the merged body, the 62 mer
                 else not has_table_privilege('anon', 'public.article_merge_backup_l20', 'SELECT')
                      and not has_table_privilege('authenticated', 'public.article_merge_backup_l20', 'SELECT') end as ok;
 -- <<< verify:l20_article_merge
--- >>> verify:l20_execution_imprisonment_fix — Docker: D:\nzwt\reports\seo3-merge\_work\l20\docker
+-- >>> verify:l20_execution_imprisonment_fix — Docker-tested with the same fixture (see the l20 merge report)
 -- l20 (owner ruling 5): the execution-imprisonment article no longer says the imprisonment was abolished,
 -- in its body or its structured-data FAQ. 20261215_81 runs after 20261215_80; before it runs ok = false.
 select 'l20 execution imprisonment: cancellation-execution-imprisonment-saudi-2026 holds the corrected body and FAQ (run 20261215_81)' as check,
-       coalesce((select md5(coalesce(a.body, '')) = '97f5c0f1d472af7f5ec0e0a752c8b28c'
+       coalesce((select md5(coalesce(a.body, '')) = '1dba6ed3ba2ebae88c3e53d6e824f77e'
                         and position('نعم، اعتمد النظام الجديد' in coalesce(a.aeo_pairs::text, '')) = 0
                    from public.articles a where a.slug = 'cancellation-execution-imprisonment-saudi-2026'), false) as ok;
 -- <<< verify:l20_execution_imprisonment_fix
