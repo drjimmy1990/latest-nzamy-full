@@ -9311,11 +9311,13 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
 -- >>> verify:live29_delete_test_accounts — supabase/tests/rls/live29_delete_test_accounts.test.sql
 -- LIVE-29-04 (batch l20, owner 29 Nov): the six frozen test accounts are gone and admin@nezamy.sa is not.
 -- 20261215_70 is run by hand (dry run, then apply with the typed confirm) after its pg_dump backup;
--- before the apply the check answers ok = false.
+-- before the apply the check answers ok = false. The six addresses are matched by md5 (they are written
+-- out only in 20261215_70 itself).
 select 'live29 delete: none of the six test accounts remains, admin@nezamy.sa is still there (run 20261215_70 with -v confirm)' as check,
        coalesce(not exists (select 1 from auth.users u
-                             where pg_catalog.lower(u.email) in ('lawyer1@nezamy.sa', 'lawyer3@nezamy.sa', 'lawyer5@nezamy.sa',
-                                                                 'lawyer6@nezamy.sa', 'lawyer-solo@nezamy.sa', 'firm-owner@nezamy.sa')), false)
+                             where pg_catalog.md5(pg_catalog.lower(u.email)) in (
+                               'ba31cdfe82b10d987c383141484a2b57', 'ab93e0b5de34f69c45bfcc70ed2acff8', '11175832cff2ccbd78e14659b67926bf',
+                               'fbb212c070017a004ed6e443c7b0ab5b', '0ab823ee74eae513b4b75fea5fbba386', '01ba7e73e56f0b46757eaed9579bf79b')), false)
        and coalesce(exists (select 1 from auth.users u where pg_catalog.lower(u.email) = 'admin@nezamy.sa'), false) as ok;
 -- <<< verify:live29_delete_test_accounts
 -- >>> verify:live29_account_facts — supabase/tests/rls/live29_admin_account_facts.test.sql

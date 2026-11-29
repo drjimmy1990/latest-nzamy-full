@@ -287,6 +287,22 @@ begin
       pg_temp.l29_name(p.rel), pg_temp.l29_list('d', p.cols), pg_temp.l29_list('pp', p.pcols), p.parent_q);
   end loop;
 
+  -- 2b. the entities the six own (every other member is one of the six —
+  -- checked above) go first, as the cascade would take them with their
+  -- owner: their member rows cascade and their records' firm reference is
+  -- cleared (ON DELETE SET NULL; the walk listed those children). Without
+  -- this, the keep-rules trigger moves a member's firm rows to the owner
+  -- inside this transaction, and the owner's own delete then trips over the
+  -- firm reference of those freshly moved rows (found by the Docker run on
+  -- the real 20261026_70 trigger).
+  for r in
+    select * from (values ('firm_profiles'), ('business_profiles'), ('government_profiles'), ('ngo_profiles')) s(ent)
+  loop
+    if to_regclass('public.' || r.ent) is not null then
+      execute pg_catalog.format('delete from public.%I e where e.owner_user_id in (select u.user_id from _l29_users u where u.user_id is not null)', r.ent);
+    end if;
+  end loop;
+
   -- 3. the accounts: members before owners (the entity-owner rule)
   for u in select * from _l29_users where user_id is not null order by owns_entity, email loop
     delete from auth.users where id = u.user_id;
