@@ -9546,3 +9546,45 @@ select 'l20 execution imprisonment: cancellation-execution-imprisonment-saudi-20
                         and position('نعم، اعتمد النظام الجديد' in coalesce(a.aeo_pairs::text, '')) = 0
                    from public.articles a where a.slug = 'cancellation-execution-imprisonment-saudi-2026'), false) as ok;
 -- <<< verify:l20_execution_imprisonment_fix
+-- >>> verify:l20_whatsapp_otp_limits — supabase/tests/rls/l20_whatsapp_otp_limits.test.sql
+-- l20 (L20-01): WhatsApp code limits shared by the sign-up and reset codes (per number, per visitor hash).
+-- 20261215_40 runs BEFORE the deploy; before it runs the checks answer ok = false.
+select 'l20 whatsapp otp limits: the 5-argument phone_otp_issue / pw_reset_issue and whatsapp_otp_shared_limits are SECURITY DEFINER with an empty search_path, service_role only, and apply the shared limits (run 20261215_40)' as check,
+       coalesce((select count(*) = 3
+                        and bool_and(p.prosecdef
+                                     and p.proconfig @> array['search_path=""']
+                                     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                     and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                     and has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.phone_otp_issue(uuid,text,text,text,text)'),
+                                  to_regprocedure('public.pw_reset_issue(uuid,text,text,text,text)'),
+                                  to_regprocedure('public.whatsapp_otp_shared_limits(text,text)'))), false)
+       and coalesce(position('whatsapp_otp_shared_limits' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_otp_issue(uuid,text,text,text,text)'))) > 0
+                and position('whatsapp_otp_shared_limits' in pg_catalog.pg_get_functiondef(to_regprocedure('public.pw_reset_issue(uuid,text,text,text,text)'))) > 0, false) as ok;
+select 'l20 whatsapp otp limits: the 4-argument issue functions forward to their 5-argument twins (run 20261215_40)' as check,
+       coalesce(position('null::text' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_otp_issue(uuid,text,text,text)'))) > 0
+                and position('null::text' in pg_catalog.pg_get_functiondef(to_regprocedure('public.pw_reset_issue(uuid,text,text,text)'))) > 0, false) as ok;
+select 'l20 whatsapp otp limits: both code tables carry ip_hash (run 20261215_40)' as check,
+       coalesce((select count(*) = 2 from information_schema.columns
+                  where table_schema = 'public' and column_name = 'ip_hash'
+                    and table_name in ('phone_otp_challenges', 'password_reset_challenges')), false) as ok;
+-- <<< verify:l20_whatsapp_otp_limits
+-- >>> verify:l20_signup_phone_guard — supabase/tests/rls/l20_signup_phone_guard.test.sql
+-- l20 (LIVE-29-01 part 1): no NEW account with a mobile confirmed on another account or reserved by a live code.
+-- 20261215_41 runs before or after the deploy; before it runs the check answers ok = false.
+select 'l20 signup phone guard: signup_phone_unavailable (service_role only) and trg_signup_phone_guard (BEFORE INSERT on profiles) are in place, SECURITY DEFINER with an empty search_path (run 20261215_41)' as check,
+       coalesce((select count(*) = 2
+                        and bool_and(p.prosecdef
+                                     and p.proconfig @> array['search_path=""']
+                                     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                     and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.signup_phone_unavailable(uuid,text)'),
+                                  to_regprocedure('public.signup_phone_guard()'))), false)
+       and coalesce(has_function_privilege('service_role', 'public.signup_phone_unavailable(uuid,text)', 'EXECUTE'), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_trigger tg
+                             where tg.tgrelid = 'public.profiles'::regclass and tg.tgname = 'trg_signup_phone_guard'
+                               and tg.tgenabled <> 'D' and not tg.tgisinternal
+                               and tg.tgfoid = to_regprocedure('public.signup_phone_guard()')), false) as ok;
+-- <<< verify:l20_signup_phone_guard

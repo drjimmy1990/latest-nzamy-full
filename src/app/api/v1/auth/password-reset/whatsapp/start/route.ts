@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { clientIpFrom } from "@/lib/rateLimit";
+import { libraryReadClientKey } from "@/lib/rateLimitRoutes";
 import { turnstilePolicy, verifyTurnstileToken } from "@/lib/auth/turnstileServer";
 import { startWhatsAppReset } from "@/lib/passwordReset/whatsappReset";
 import { serverResetDeps } from "@/lib/passwordReset/whatsappResetServer";
@@ -59,7 +60,9 @@ export async function POST(request: Request) {
     return passed ? "ok" : "failed";
   };
 
-  const answer = await startWhatsAppReset(serverResetDeps(svc, captcha), { email: body.email, phone: body.phone });
+  // L20-01: the Cloudflare-aware visitor key; only its keyed hash is stored.
+  const visitor = libraryReadClientKey((name) => request.headers.get(name), ip);
+  const answer = await startWhatsAppReset(serverResetDeps(svc, captcha), { email: body.email, phone: body.phone, visitor });
   if (answer.background) after(answer.background);
   return NextResponse.json(answer.body, { status: answer.status, headers: NO_STORE });
 }
