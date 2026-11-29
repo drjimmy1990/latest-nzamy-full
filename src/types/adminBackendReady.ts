@@ -2,7 +2,8 @@ export type AdminReadinessStatus = "working" | "no_save" | "no_ui" | "risk";
 
 export type AdminDiscountType = "percentage" | "fixed";
 export type AdminCouponStatus = "active" | "scheduled" | "expired" | "disabled";
-export type AdminCouponType = "discount" | "points" | "free_plan";
+/** l20 (L20-09): + «أيام مكتبة إضافية» (library_days) and «حزمة مركّبة» (bundle_grant: days + points). */
+export type AdminCouponType = "discount" | "points" | "free_plan" | "library_days" | "bundle";
 export type AdminEligibleRole =
   | "client"
   | "business"
@@ -11,7 +12,10 @@ export type AdminEligibleRole =
   | "firm"
   | "provider"
   | "government"
-  | "ngo";
+  | "ngo"
+  // l20: a lawyer account limited by practice kind (metadata.lawyer_scope)
+  | "advocate"
+  | "consultant";
 
 /** سجل استخدام واحد لكوبون — Backend-ready */
 export interface CouponUsageRecord {
@@ -53,6 +57,10 @@ export interface AdminCoupon {
   planGranted?: string;
   /** l16 (A-07): the granted plan's billing (coupons.metadata.grant_billing) */
   planBilling?: string;
+  /** l20 (20261215_30): the library days a library-days / bundle code adds (coupons.library_days_granted) */
+  libraryDays?: number;
+  /** l20: how long this code's points last, in days (coupons.gift_points_valid_days; 0 = the platform's gift_valid_days) */
+  giftPointsValidDays?: number;
   createdAt?: string;
   createdByAdmin?: string;
   createdFromDevice?: string;

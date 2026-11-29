@@ -3,7 +3,9 @@
  * the fair use of the individual's smart plan `ind-ai` (249 SAR a year).
  *
  * Every CALENDAR MONTH by Riyadh time, with no carry-over, the plan includes:
- *   * 30 questions — «المجيب القانوني السريع» (registry tool quick-answer);
+ *   * 5 questions  — «المجيب القانوني السريع» (registry tool quick-answer;
+ *                    30 in l19 — owner L20-04, 28 Nov 2026: «5 أسئلة شهرياً
+ *                    و2 عقد مبسّط»);
  *   * 2 works      — «صائغ العقود المبسّط» (simple-contract), the only AI
  *     drafting tool an individual has («صائغ الخطابات» builds letters from a
  *     template and calls no model, so it has nothing to count).
@@ -16,7 +18,11 @@
  * reads it, public.ai_start_plan_allowance_run starts a run from it under
  * ai_start_run's lock (one use per run — the run id is the key — and a failed,
  * refunded run gives its use back). The limits are platform_settings
- * 'ind_ai_fair_use' (default 30 / 2).
+ * 'ind_ai_fair_use' (default 5 / 2 since SQL 20261215_50).
+ *
+ * Owner ٢٥١ (28 Nov 2026): the quick answer is open to EVERY individual for
+ * points, not only to the subscriber (quickAnswerOpensFor below, used by the
+ * run route's tier opener); a subscriber's 5 a month are spent first.
  *
  * FAIL-OPEN (the owner's rule: a paying subscriber is never refused because
  * the counter broke): when the counter cannot answer — the SQL not run yet, a
@@ -32,8 +38,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const IND_AI_PLAN_ID = "ind-ai";
 export const IND_AI_FAIR_USE_SETTING = "ind_ai_fair_use";
-/** The owner's numbers (ق٢٦-٦): the defaults when the setting is missing or malformed. */
-export const IND_AI_QUESTIONS_PER_MONTH = 30;
+/** The owner's numbers (L20-04, 28 Nov 2026): the defaults when the setting is missing or malformed. */
+export const IND_AI_QUESTIONS_PER_MONTH = 5;
 export const IND_AI_WORKS_PER_MONTH = 2;
 
 export type PlanAllowanceKind = "question" | "work";
@@ -43,6 +49,19 @@ export function planAllowanceKindFor(toolId: unknown): PlanAllowanceKind | null 
   if (toolId === "quick-answer") return "question";
   if (toolId === "simple-contract") return "work";
   return null;
+}
+
+/**
+ * Owner ٢٥١ (28 Nov 2026): «يُفتح المجيب القانوني السريع بالنقاط لأي فرد».
+ * True when the library AI's tier rule (Pro or higher) is lifted for this
+ * run: an INDIVIDUAL on the quick answer, with or without the smart plan.
+ * The run is still charged (the subscriber's month first, then points); a
+ * balance that does not cover it gets the start's 402 and the top-up, never
+ * the tier refusal. The library's closed switch and every other tool keep
+ * their gate.
+ */
+export function quickAnswerOpensFor(userType: unknown, toolId: unknown): boolean {
+  return userType === "individual" && planAllowanceKindFor(toolId) === "question";
 }
 
 export type PlanAllowanceState =
@@ -71,7 +90,8 @@ export function planAllowanceStateFrom(data: unknown, kind: PlanAllowanceKind): 
 /**
  * Is `userId` an active, unexpired ind-ai subscriber? Read straight from
  * subscriptions (the same rule as public.ind_ai_plan_active), for the
- * fail-open path and the quick-answer tier opener. null = could not read.
+ * fail-open path (since ٢٥١ the quick answer's tier opener needs no plan:
+ * quickAnswerOpensFor). null = could not read.
  */
 export async function indAiPlanActiveWith(admin: SupabaseClient, userId: string, now: Date = new Date()): Promise<boolean | null> {
   try {

@@ -226,9 +226,10 @@ test("l8 (owner 18 Nov, 1.2 / ج8): ONE founder refund text — /founder-terms i
   const text = visible(PAGE);
   assert.ok(!text.includes("رصيد وحدات الاستخدام"));
   assert.ok(!text.includes("usage units"));
-  // l12: the date is the terms version's own (termsVersion.ts), so the two never drift
-  assert.ok(PAGE.includes("آخر تحديث: ${TERMS_LAST_UPDATED_AR}"), "the last-update date is the current terms version's");
-  assert.equal(TERMS_LAST_UPDATED_AR, "٢٢ نوفمبر ٢٠٢٦");
+  // l12: the date comes from termsVersion.ts (one place for /terms and this page).
+  // Batch l20 (owner ٢٦٤): the text's date moved on, the terms version did not.
+  assert.ok(PAGE.includes("آخر تحديث: ${TERMS_LAST_UPDATED_AR}"), "the last-update date is termsVersion.ts's");
+  assert.equal(TERMS_LAST_UPDATED_AR, "٣٠ نوفمبر ٢٠٢٦");
 });
 
 test("l9 (register 16 / 44): the 5-full-text rule on the founder and library-including lines; ind-ai says «no refund in practice»; the page shows all three", () => {

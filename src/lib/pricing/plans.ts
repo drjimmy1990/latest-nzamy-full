@@ -60,6 +60,35 @@ export interface PricingPlan {
 // ─── 1. Standalone Legal Library Plans ────────────────────────────────────────
 
 export const STANDALONE_LIBRARY_PLANS: Record<string, PricingPlan> = {
+  "lib-m1": {
+    id: "lib-m1",
+    nameAr: "المكتبة القانونية — شهري",
+    nameEn: "Legal Library — Monthly",
+    priceMonthly: bookSar("lib-m1", "once"),
+    priceYearly: bookSar("lib-m1", "once"),
+    periodMonthlyAr: "ر.س / شهر",
+    periodYearlyAr: "ر.س / شهر",
+    periodMonthlyEn: "SAR / month",
+    periodYearlyEn: "SAR / month",
+    badgeAr: null,
+    badgeEn: null,
+    descAr: "وصول كامل للأنظمة واللوائح والمبادئ القضائية لمدة شهر (٣٠ يوماً)، دفعة واحدة بلا تجديد تلقائي",
+    descEn: "Full access to Saudi laws, regulations and judicial principles for one month (30 days), one payment, no auto-renewal",
+    featuresAr: [
+      "وصول كامل للأنظمة واللوائح والمبادئ القضائية",
+      "بحث متقدّم في المكتبة القانونية",
+      "قراءة هادئة ووضع التركيز وحفظ المفضلة",
+    ],
+    featuresEn: [
+      "Full access to laws, regulations & judicial principles",
+      "Advanced search in the legal library",
+      "Focus reader mode, favorites & bookmarks",
+    ],
+    highlighted: false,
+    ctaTextAr: "اشترك الآن",
+    ctaTextEn: "Subscribe Now",
+    ctaHref: "/laws/subscribe?plan=lib-m1",
+  },
   "lib-q1": {
     id: "lib-q1",
     nameAr: "المكتبة القانونية — ربع سنوي",
@@ -176,13 +205,13 @@ export const INDIVIDUALS_PYRAMID_PLANS: Record<string, PricingPlan> = {
     periodYearlyEn: "SAR / year",
     badgeAr: "ما يعادل ٢٠٫٧٥ ر.س شهرياً تُدفع سنوياً",
     badgeEn: "≈ SAR 20.75/month, billed yearly",
-    descAr: "مستشارك القانوني الذكي — ٣٠ سؤالاً شهرياً وعقدان مبسّطان (قيد التفعيل) وفق سياسة الاستخدام العادل",
-    descEn: "Your AI legal assistant — 30 questions a month and 2 simplified contracts (coming soon) under the fair-use policy",
+    descAr: "مستشارك القانوني الذكي — ٥ أسئلة شهرياً وعقدان مبسّطان (قيد التفعيل) وفق سياسة الاستخدام العادل",
+    descEn: "Your AI legal assistant — 5 questions a month and 2 simplified contracts (coming soon) under the fair-use policy",
     featuresAr: [
       // LIVE-F11 (owner package 30 Oct 2026): no «غير محدود» claim.
       // Owner ق٢٦-٦ (batch l19): the fair use counted on the server
       // (20261209_70) — the same lines as pricing.individuals.ts.
-      "المجيب القانوني السريع: ٣٠ سؤالاً شهرياً",
+      "المجيب القانوني السريع: ٥ أسئلة شهرياً",
       "صائغ العقود المبسّط: عقدان مبسّطان شهرياً (قيد التفعيل)",
       "لا يُرحَّل غير المستخدم إلى الشهر التالي، وما زاد يُدفع بالنقاط (شحن ١٠٠ أو ٢٥٠)",
       "استشهادات دقيقة بمواد الأنظمة واللوائح السعودية",
@@ -190,7 +219,7 @@ export const INDIVIDUALS_PYRAMID_PLANS: Record<string, PricingPlan> = {
       "دعم فني عبر المنصة والبريد",
     ],
     featuresEn: [
-      "Quick legal answer: 30 questions a month",
+      "Quick legal answer: 5 questions a month",
       "Simplified contract drafter: 2 simplified contracts a month (coming soon)",
       "Unused questions do not carry over; beyond them you pay in points (top-up 100 or 250)",
       "Direct citations from Saudi statutory laws",

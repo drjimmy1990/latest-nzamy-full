@@ -56,9 +56,10 @@ export function libraryToolRefusal(
   toolNameAr: string,
   userType: string | null | undefined,
   /**
-   * Owner ق٢٦-٦ (batch l19): the individual's smart plan (ind-ai) opens this
-   * tool (the quick answer only — runs/route.ts). An individual is then
-   * pointed to that plan, not told the tool is closed to his account type.
+   * Owner ق٢٦-٦ (batch l19) + ٢٥١ (l20): the quick answer is open to every
+   * individual for points, the smart plan's month first (runs/route.ts
+   * quickAnswerOpensFor). An individual is never told it is closed to his
+   * account type.
    */
   opensWithSmartPlan = false,
 ): LibraryToolRefusal | null {
@@ -66,7 +67,10 @@ export function libraryToolRefusal(
     if (userType === "admin") return null; // an admin passes the gate; never told to subscribe
     if (opensWithSmartPlan && userType === "individual") {
       return {
-        text: `«${toolNameAr}» متاح لمشتركي «الباقة الذكية» للأفراد ضمن الاستخدام العادل (أسئلة شهرية محددة، ثم بالنقاط). لم تُخصم نقاطك.`,
+        // ٢٥١ (l20): the run route now opens the quick answer to every
+        // individual for points, so this is a fallback only; it no longer
+        // says the tool is for subscribers alone.
+        text: `«${toolNameAr}» متاح لكل فرد بالنقاط، ولمشتركي «الباقة الذكية» ضمن حصتهم الشهرية أولاً. لم تُخصم نقاطك.`,
         action: { label: "عرض الباقة الذكية", href: SMART_PLAN_HREF },
       };
     }

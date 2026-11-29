@@ -16,6 +16,14 @@
  *
  * FAILURE. Any other failed read THROWS (HubReadError).
  *
+ * ORDER OF THE LAWS (LIVE-29-03, batch l20). The laws are read from the view
+ * library.laws_hub_order (20261215_72) ordered by (hub_group, hub_title,
+ * slug): Arabic titles first, the English checklists and annexes last, a
+ * leading file index («05 ») ignored, and the slug (the primary key) breaking
+ * every tie — one total order, the same on every page. Until that SQL runs
+ * (the view missing: 42P01 / PGRST205 / PGRST106) the read falls back to the
+ * old (title, slug) order. The other kinds keep (title, key).
+ *
  * Pure: relative imports only.
  */
 
@@ -59,6 +67,20 @@ export const HUB_TABLE: Record<LibraryDocKind, { table: string; key: string; col
   book: { table: "feqh_books", key: "id", columns: "id, title" },
 };
 
+/**
+ * The kinds read from an ordering view (LIVE-29-03): the view, its columns
+ * (the same names as the table's), and its total order — the last column the
+ * kind's unique key.
+ */
+export const HUB_ORDER_VIEW: Partial<Record<LibraryDocKind, { view: string; orders: readonly string[] }>> = {
+  law: { view: "laws_hub_order", orders: ["hub_group", "hub_title", "slug"] },
+};
+
+/** The view is not there yet (the SQL has not run): Postgres 42P01, PostgREST's schema-cache misses. */
+export function isMissingRelationError(error: PgErrorLike | null | undefined): boolean {
+  return error?.code === "42P01" || error?.code === "PGRST205" || error?.code === "PGRST106";
+}
+
 /** PostgREST's answer to a range past the last row. */
 export function isHubRangePastEnd(error: PgErrorLike | null | undefined): boolean {
   return error?.code === "PGRST103";
@@ -79,6 +101,17 @@ export async function readHubRows(lib: HubSchema, kind: LibraryDocKind, page: nu
   const { table, key, columns, withoutReview } = HUB_TABLE[kind];
   const run = (cols: string) =>
     lib.from(table).select(cols).order("title", { ascending: true }).order(key, { ascending: true }).range(from, to);
+  const ordered = HUB_ORDER_VIEW[kind];
+  if (ordered) {
+    let q = lib.from(ordered.view).select(columns);
+    for (const col of ordered.orders) q = q.order(col, { ascending: true });
+    const viewRes = await q.range(from, to);
+    if (!isMissingRelationError(viewRes.error)) {
+      if (isHubRangePastEnd(viewRes.error)) return "past-end";
+      if (viewRes.error) throw new HubReadError(kind, `${viewRes.error.code ?? "no-code"} ${viewRes.error.message ?? ""}`);
+      return (viewRes.data ?? []) as HubRow[];
+    }
+  }
   let res = await run(columns);
   if (withoutReview && isMissingColumnError(res.error, "summary_status")) res = await run(withoutReview);
   if (isHubRangePastEnd(res.error)) return "past-end";

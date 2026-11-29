@@ -255,6 +255,10 @@ const WRITE_MARKERS = [
   "sendAdminTestCode(",
   // l19: the admin's test e-mail (an outside send, audited)
   "sendEmailDetailed(",
+  // l20 (L20-08): a payment link — the row and the Moyasar invoice (paymentLinksCore.ts)
+  "createPaymentLinkWith(",
+  "syncPaymentLinkWith(",
+  "cancelPaymentLinkWith(",
 ];
 
 function firstWriteAt(body: string): number {
@@ -381,6 +385,10 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l16 (owner س٢١٦): break-glass steps run as the admin's own session; the
   // database functions write the audit rows themselves (20261206_12)
   { file: "restricted-cases/access/route.ts", method: "POST", action: "staff.manage", logs: 0 },
+  // l20 (L20-08): payment links — super admin only (payments.refund + superAdminOnlyRefusal)
+  { file: "payment-links/route.ts", method: "POST", action: "payments.refund", logs: 1 },
+  { file: "payment-links/[id]/sync/route.ts", method: "POST", action: "payments.refund", logs: 1 },
+  { file: "payment-links/[id]/cancel/route.ts", method: "POST", action: "payments.refund", logs: 1 },
 ];
 
 for (const { file, method, action, logs } of GATES) {
@@ -600,7 +608,9 @@ test("nothing outside adminAudit.ts inserts into admin_audit_events (one row per
   // shared by the code box and the 0 SAR checkout activation (ق٢٦-١١).
   // passwordReset/whatsappResetServer.ts (batch l17) records a USER's own
   // password reset by a WhatsApp code (actor_type "user", password_reset_whatsapp).
-  const ALLOWED = new Set(["lib/auth/adminAudit.ts", "app/api/v1/onboarding/account-type/route.ts", "lib/payments/refundCore.ts", "lib/payments/minTopup.ts", "lib/payments/freeActivationCore.ts", "lib/passwordReset/whatsappResetServer.ts"]);
+  // l20 (L20-09): payments/couponRedeemCore.ts again records a USER's own library-days /
+  // bundle code redemption (actor_type "user", coupon_redeemed — auditAccountRedemption).
+  const ALLOWED = new Set(["lib/auth/adminAudit.ts", "app/api/v1/onboarding/account-type/route.ts", "lib/payments/refundCore.ts", "lib/payments/minTopup.ts", "lib/payments/freeActivationCore.ts", "lib/passwordReset/whatsappResetServer.ts", "lib/payments/couponRedeemCore.ts"]);
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {

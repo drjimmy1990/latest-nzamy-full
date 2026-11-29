@@ -999,7 +999,11 @@ export default function AdminServiceOrdersPage() {
 
   return (
     <div className="p-5 md:p-7 space-y-4" dir="rtl">
-      <h1 className={`text-xl font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>طلبات الخدمات</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className={`text-xl font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>طلبات الخدمات</h1>
+        {/* l20 (L20-08): a payment link for a request is made on its own screen (super admin) */}
+        <a href="/dashboard/admin/payment-links" className="rounded-lg border border-[#C8A762]/50 px-3 py-1.5 text-[12px] font-bold text-[#C8A762] hover:bg-[#C8A762]/10">روابط السداد المباشرة</a>
+      </div>
 
       <div className="flex gap-2 flex-wrap">
         {STATUSES.map((s) => (

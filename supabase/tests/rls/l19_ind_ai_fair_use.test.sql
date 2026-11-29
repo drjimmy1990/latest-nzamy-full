@@ -1,8 +1,16 @@
 -- l19_ind_ai_fair_use.test.sql — proves 20261209_70 (batch l19, builder «plans», owner ق٢٦-٦):
---   * an active ind-ai subscriber gets 30 questions (quick-answer) + 2 works
---     (simple-contract) a Riyadh calendar month at price 0; the 31st question
+--   * an active ind-ai subscriber gets 5 questions (quick-answer) + 2 works
+--     (simple-contract) a Riyadh calendar month at price 0; the 6th question
 --     and the 3rd work are refused (plan_allowance_used); the two buckets are
 --     separate;
+--
+-- l20 fixer (review F11): updated to the l20 rule. 20261215_50 (batch l20,
+-- L20-04, owner of 28 Nov: «5 أسئلة شهرياً و2 عقد مبسّط») deliberately moved
+-- the default and the stored l19 setting from 30 to 5 questions, so the chain
+-- now ends with 20261215_50 (a fully migrated database) and every count below
+-- that was 30 is 5 (the 31st → the 6th, 29 → 4, 31 rows → 6). Nothing else
+-- changed: the works, the Riyadh month, the failed-run give-back, the
+-- eligibility, the clamp and the grants are asserted exactly as before.
 --   * one use per run: a retried request (same key) adds nothing; a FAILED
 --     run gives its use back;
 --   * no plan / an expired / a cancelled subscription / another plan of the
@@ -15,7 +23,8 @@
 --   * grants: every function service_role only, the table closed to sessions.
 --
 -- CHAIN (run.sh, postgres:16; stubs.sql loads first by itself). 20261209_70
--- runs TWICE (re-run safety), then its _verify.sql block, then this file.
+-- runs TWICE (re-run safety), then 20261215_50 (l20: 30 → 5), then the l19
+-- _verify.sql block (it must still answer t after the re-create), then this file.
 -- From the repo root, in Git Bash:
 --   R=supabase/tests/rls; M=supabase/migrations; B=$(mktemp -d)/verify_l19_plans.sql
 --   sed -n "/^-- >>> verify:l19_ind_ai_fair_use/,/^-- <<< verify:l19_ind_ai_fair_use/p" $M/_verify.sql > "$B"
@@ -25,6 +34,7 @@
 --     $R/prelude_points_lots_fixture.sql $M/20261022_20_points_lots.sql \
 --     $M/20261027_10_ai_runs.sql $M/20261108_41_drafter_daily_limit_excludes_sections.sql \
 --     $M/20261209_70_ind_ai_fair_use.sql $M/20261209_70_ind_ai_fair_use.sql \
+--     $M/20261215_50_ind_ai_fair_use_5_questions.sql \
 --     "$B" $R/l19_ind_ai_fair_use.test.sql
 --   (l19 review: 20261019_10, the points-lots fixture and 20261022_20 added —
 --   20261022_10 and 20261108_41 need them.)
@@ -32,7 +42,8 @@
 -- fails at T0; (2) with a copy of 20261209_70 whose month is UTC instead of
 -- Asia/Riyadh, T7 fails; (3) with a copy that matches the tier ('ai') instead
 -- of the plan id, T6 fails; (4) l19 review N6: with a copy whose two
--- «least(1000, » clamps are removed, T9d fails (integer out of range).
+-- «least(1000, » clamps are removed, T9d fails (integer out of range);
+-- (5) l20 fixer: the chain WITHOUT 20261215_50 (the old 30) fails at T1a.
 --
 -- Every assertion RAISES.
 
@@ -111,10 +122,10 @@ declare s record;
 begin
   perform pg_temp.expect('T1a setting row',
     (select value::text from public.platform_settings where key = 'ind_ai_fair_use'),
-    '{"works_per_month": 2, "questions_per_month": 30}');
+    '{"works_per_month": 2, "questions_per_month": 5}');
   select * into s from public.ai_plan_allowance_status('00000000-0000-0000-0000-00000000f001');
   perform pg_temp.expect('T1b subscriber active', s.plan_active::text, 'true');
-  perform pg_temp.expect('T1c limits', s.questions_limit || '/' || s.works_limit, '30/2');
+  perform pg_temp.expect('T1c limits', s.questions_limit || '/' || s.works_limit, '5/2');
   perform pg_temp.expect('T1d nothing used', s.questions_used || '/' || s.works_used, '0/0');
   perform pg_temp.expect('T1e month start is Riyadh''s',
     s.month_start::text, (date_trunc('month', now() at time zone 'Asia/Riyadh'))::date::text);
@@ -123,24 +134,24 @@ begin
   raise notice 'T1 PASS: status and setting';
 end $$;
 
--- T2 thirty questions free, the thirty-first refused
+-- T2 five questions free, the sixth refused (l20: was 30 / the 31st)
 do $$
 declare r record; i int;
 begin
-  for i in 1..30 loop
+  for i in 1..5 loop
     select * into r from pg_temp.go('00000000-0000-0000-0000-00000000f001', 'quick-answer', 'l19-s-q-' || lpad(i::text, 3, '0'));
     if not coalesce(r.created, false) or coalesce(r.charged, true) then
       raise exception 'T2a FAIL: question % was not a free start: %', i, r;
     end if;
   end loop;
-  perform pg_temp.expect('T2b thirty use rows', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '30');
+  perform pg_temp.expect('T2b five use rows', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '5');
   perform pg_temp.expect('T2c every run at price 0',
-    (select count(*)::text from public.ai_runs where user_id = '00000000-0000-0000-0000-00000000f001' and price_points = 0 and not charged), '30');
-  perform pg_temp.expect('T2d the 31st refused',
+    (select count(*)::text from public.ai_runs where user_id = '00000000-0000-0000-0000-00000000f001' and price_points = 0 and not charged), '5');
+  perform pg_temp.expect('T2d the 6th refused',
     pg_temp.refusal('00000000-0000-0000-0000-00000000f001', 'quick-answer', 'l19-s-q-031'), 'plan_allowance_used');
   perform pg_temp.expect('T2e the refusal wrote no run',
-    (select count(*)::text from public.ai_runs where user_id = '00000000-0000-0000-0000-00000000f001'), '30');
-  raise notice 'T2 PASS: 30 questions, the 31st refused';
+    (select count(*)::text from public.ai_runs where user_id = '00000000-0000-0000-0000-00000000f001'), '5');
+  raise notice 'T2 PASS: 5 questions, the 6th refused';
 end $$;
 
 -- T3 a retried request (same key) is the duplicate, nothing added
@@ -149,7 +160,7 @@ declare r record;
 begin
   select * into r from pg_temp.go('00000000-0000-0000-0000-00000000f001', 'quick-answer', 'l19-s-q-001');
   perform pg_temp.expect('T3a duplicate not created', r.created::text, 'false');
-  perform pg_temp.expect('T3b still thirty', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '30');
+  perform pg_temp.expect('T3b still five', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '5');
   raise notice 'T3 PASS: one use per run';
 end $$;
 
@@ -158,9 +169,9 @@ do $$
 declare r record;
 begin
   update public.ai_runs set status = 'failed'
-   where user_id = '00000000-0000-0000-0000-00000000f001' and idempotency_key = 'l19-s-q-007';
-  perform pg_temp.expect('T4a used drops to 29',
-    (select questions_used::text from public.ai_plan_allowance_status('00000000-0000-0000-0000-00000000f001')), '29');
+   where user_id = '00000000-0000-0000-0000-00000000f001' and idempotency_key = 'l19-s-q-003';
+  perform pg_temp.expect('T4a used drops to 4',
+    (select questions_used::text from public.ai_plan_allowance_status('00000000-0000-0000-0000-00000000f001')), '4');
   select * into r from pg_temp.go('00000000-0000-0000-0000-00000000f001', 'quick-answer', 'l19-s-q-032');
   perform pg_temp.expect('T4b the freed question starts free', (r.created and not r.charged)::text, 'true');
   perform pg_temp.expect('T4c and then none is left',
@@ -179,7 +190,7 @@ begin
   perform pg_temp.expect('T5c work 3 refused',
     pg_temp.refusal('00000000-0000-0000-0000-00000000f001', 'simple-contract', 'l19-s-w-003'), 'plan_allowance_used');
   perform pg_temp.expect('T5d two work rows', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'work'), '2');
-  perform pg_temp.expect('T5e questions unchanged', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '31');
+  perform pg_temp.expect('T5e questions unchanged', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '6');
   raise notice 'T5 PASS: 2 works, separate from the questions';
 end $$;
 
@@ -243,11 +254,11 @@ begin
   perform pg_temp.expect('T8a off: started', r.created::text, 'true');
   select * into r from pg_temp.go('00000000-0000-0000-0000-00000000f002', 'quick-answer', 'l19-n-q-off-1');
   perform pg_temp.expect('T8b off: a non-subscriber starts a plain run too', r.created::text, 'true');
-  perform pg_temp.expect('T8c off: nothing counted', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '31');
+  perform pg_temp.expect('T8c off: nothing counted', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '6');
   update public.platform_settings set value = 'true'::jsonb where key = 'points_enforcement';
   select * into r from pg_temp.go('00000000-0000-0000-0000-00000000f001', 'quick-answer', 'l19-s-q-ex-1', true);
   perform pg_temp.expect('T8d exempt: started', r.created::text, 'true');
-  perform pg_temp.expect('T8e exempt: nothing counted', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '31');
+  perform pg_temp.expect('T8e exempt: nothing counted', pg_temp.uses('00000000-0000-0000-0000-00000000f001', 'question'), '6');
   raise notice 'T8 PASS: off / exempt spend no allowance';
 end $$;
 
@@ -256,7 +267,7 @@ do $$
 begin
   update public.platform_settings set value = '{"questions_per_month": "lots", "works_per_month": null}'::jsonb where key = 'ind_ai_fair_use';
   perform pg_temp.expect('T9a malformed keeps the default',
-    (select questions_limit || '/' || works_limit from public.ai_plan_allowance_status('00000000-0000-0000-0000-00000000f002')), '30/2');
+    (select questions_limit || '/' || works_limit from public.ai_plan_allowance_status('00000000-0000-0000-0000-00000000f002')), '5/2');
   update public.platform_settings set value = '{"questions_per_month": 40, "works_per_month": 3}'::jsonb where key = 'ind_ai_fair_use';
   perform pg_temp.expect('T9b a set number is used',
     (select questions_limit || '/' || works_limit from public.ai_plan_allowance_status('00000000-0000-0000-0000-00000000f002')), '40/3');
@@ -266,7 +277,7 @@ begin
   update public.platform_settings set value = '{"questions_per_month": 1e12, "works_per_month": -5}'::jsonb where key = 'ind_ai_fair_use';
   perform pg_temp.expect('T9d a huge / negative number is clamped',
     (select questions_limit || '/' || works_limit from public.ai_plan_allowance_status('00000000-0000-0000-0000-00000000f002')), '1000/0');
-  update public.platform_settings set value = '{"questions_per_month": 30, "works_per_month": 2}'::jsonb where key = 'ind_ai_fair_use';
+  update public.platform_settings set value = '{"questions_per_month": 5, "works_per_month": 2}'::jsonb where key = 'ind_ai_fair_use';
   raise notice 'T9 PASS: the setting';
 end $$;
 

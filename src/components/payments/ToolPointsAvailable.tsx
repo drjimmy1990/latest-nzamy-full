@@ -18,13 +18,19 @@ import { PLAN_ALLOWANCE_TOPUP_HREF } from "@/lib/ai/planAllowance";
  * inside an existing price sentence). `recheck` asks again when it changes
  * (e.g. the run's phase, so the figure follows a charge or a refund).
  */
-export default function ToolPointsAvailable({ tool, price, leading = "", recheck = null, className = "" }: {
+export default function ToolPointsAvailable({ tool, price, leading = "", recheck = null, className = "", topupHref }: {
   tool: PointsAvailableTool;
   /** The price the screen shows beside it; null when the screen does not know it. */
   price: number | null;
   leading?: string;
   recheck?: unknown;
   className?: string;
+  /**
+   * ٢٥١ (l20): where «اشحن رصيدك» goes when the points are short and no
+   * plan allowance names it — an individual's own packs (100 / 250) are in
+   * his wallet, not on the default /pricing tab.
+   */
+  topupHref?: string;
 }) {
   const answer = useToolPointsAnswer(tool, recheck);
   const view = toolPointsView(answer, price);
@@ -43,7 +49,7 @@ export default function ToolPointsAvailable({ tool, price, leading = "", recheck
         <>
           {" "}
           {/* ق٢٦-٦ (l19): an ind-ai subscriber tops up from his wallet (the 100 / 250 packs). */}
-          <Link href={answer?.planAllowance ? PLAN_ALLOWANCE_TOPUP_HREF : "/pricing"} className="font-bold text-[#0B3D2E] underline dark:text-[#C8A762]">
+          <Link href={answer?.planAllowance ? PLAN_ALLOWANCE_TOPUP_HREF : (topupHref ?? "/pricing")} className="font-bold text-[#0B3D2E] underline dark:text-[#C8A762]">
             اشحن رصيدك
           </Link>
         </>

@@ -24,11 +24,21 @@
  * Pure: no imports, so `node --test` loads it.
  */
 
-/** 1 — what is paid online. */
+/** 1 — what is paid online. The gateway is named (owner ٢٥٤ «عبر ميسّر», batch l20). */
 export const ONLINE_PAYMENT_AR =
-  "تُدفع الباقات وحزم النقاط واشتراكات المكتبة القانونية إلكترونياً داخل المنصة عبر بوابة دفع مرخّصة، ببطاقات مدى وفيزا وماستركارد.";
+  "تُدفع الباقات وحزم النقاط واشتراكات المكتبة القانونية إلكترونياً داخل المنصة عبر بوابة دفع مرخّصة هي «ميسّر»، ببطاقات مدى وفيزا وماستركارد.";
 export const ONLINE_PAYMENT_EN =
-  "Plans, point top-ups and Legal Library subscriptions are paid online inside the platform through a licensed payment gateway, by mada, Visa or Mastercard card.";
+  "Plans, point top-ups and Legal Library subscriptions are paid online inside the platform through a licensed payment gateway, Moyasar, by mada, Visa or Mastercard card.";
+
+/**
+ * 1 — the gateway's licence, for the refund policy's fees clause (owner ٢٦٣,
+ * decisions file of 29 Nov 2026: «وتبقى … ذكر بوابة الدفع المرخّصة من البنك
+ * المركزي (SAMA)»).
+ */
+export const SAMA_GATEWAY_AR =
+  "ويكون الدفع الإلكتروني عبر بوابة الدفع «ميسّر» المرخّصة من البنك المركزي السعودي (SAMA).";
+export const SAMA_GATEWAY_EN =
+  "Online payment goes through the Moyasar payment gateway, licensed by the Saudi Central Bank (SAMA).";
 
 /** 1 — the card data. */
 export const CARD_DATA_AR =

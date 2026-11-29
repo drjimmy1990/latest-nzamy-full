@@ -27,9 +27,12 @@ import {
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const sql = readFileSync(join(ROOT, "supabase", "migrations", "20261127_40_points_wallets.sql"), "utf8");
+const sql20 = readFileSync(join(ROOT, "supabase", "migrations", "20261215_10_verified_library_trial.sql"), "utf8");
 
 test("the code defaults are what the migration seeds", () => {
-  assert.deepEqual(DEFAULT_LIBRARY_PLAN_POINTS, { "lib-q1": 50, "lib-q2": 120, "lib-annual": 300 });
+  // l20: lib-m1 25 (LAWYER30 v3.4 §2.1), added to the stored setting by 20261215_10
+  assert.deepEqual(DEFAULT_LIBRARY_PLAN_POINTS, { "lib-m1": 25, "lib-q1": 50, "lib-q2": 120, "lib-annual": 300 });
+  assert.match(sql20, /value \|\| '\{"lib-m1": 25\}'::jsonb/);
   assert.match(sql, /'library_plan_points', '\{"lib-q1": 50, "lib-q2": 120, "lib-annual": 300\}'::jsonb/);
   assert.equal(DEFAULT_GIFT_VALID_DAYS, 90);
   assert.match(sql, /'gift_valid_days', '90'::jsonb/);
@@ -63,7 +66,7 @@ test("validators refuse what would silently misprice", () => {
 });
 
 test("readers fall back to the defaults on a missing or malformed value", async () => {
-  assert.deepEqual(parseLibraryPlanPoints({ "lib-annual": 400 }), { "lib-q1": 50, "lib-q2": 120, "lib-annual": 400 });
+  assert.deepEqual(parseLibraryPlanPoints({ "lib-annual": 400 }), { "lib-m1": 25, "lib-q1": 50, "lib-q2": 120, "lib-annual": 400 });
   assert.deepEqual(parseLibraryPlanPoints("x"), { ...DEFAULT_LIBRARY_PLAN_POINTS });
   assert.equal(parseGiftValidDays(undefined), 90);
   assert.equal(parseGiftValidDays(30), 30);

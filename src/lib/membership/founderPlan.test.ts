@@ -45,7 +45,7 @@ test("the plan id is the price book's membership entry (one source, no import ed
 
 test("what activation grants mirrors 20261101_10: 12 months, 6 works + 1 output, 365 library days", () => {
   assert.equal(FOUNDER_MEMBERSHIP_MONTHS, 12);
-  assert.deepEqual({ ...FOUNDER_CREDITS }, { drafting_work: 6, independent_output: 1 });
+  assert.deepEqual({ ...FOUNDER_CREDITS }, { drafting_work: 6, independent_output: 0 }); // l20: no independent output on a new activation
   assert.equal(FOUNDER_LIBRARY_DAYS, 365);
   assert.ok(Object.isFrozen(FOUNDER_CREDITS));
 });

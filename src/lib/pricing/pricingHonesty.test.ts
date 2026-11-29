@@ -183,13 +183,14 @@ test("١٨٠ → ٢٦٣: the refund policy's professional-fees clause (his subsc
   // rule and the 5 % belongs to top-ups only — refundPolicy.test.ts pins the new lines.
   assert.ok(!refund.includes("بشرط عدم استهلاك أكثر من ٥٪ من رصيد وحدات الاستخدام"), "the 5 % subscription clause is gone");
   assert.ok(refund.includes("SUBSCRIPTION_REFUND_LINE_AR") && refund.includes("TOPUP_REFUND_LINE_AR"));
-  // Batch seo4: owner ٢٦٣ replaced the clause's "who contracts with whom" (the
-  // platform itself, or the law office directly) and ٢٥٤ + ٢٣٤ its payment
-  // sentence; the 24-hour cancellation rule is word for word. Negative
-  // control: on 2ace6d79 the first assertion fails.
+  // Owner ٢٦٣ (decisions file of 29 Nov, batch l20, over seo4): the platform
+  // or its joined licensed lawyers give the service, the fees go through the
+  // platform (٢٥٤ + ٢٣٤), the SAMA-licensed gateway stays; the 24-hour
+  // cancellation rule is word for word. Negative control: on ba7869f6 the
+  // first assertion fails.
   assert.ok(
     refund.includes(
-      "`**أتعاب الاستشارات والخدمات المهنية**: ${CONTRACT_PARTIES_AR} ${FEES_VIA_PLATFORM_AR} وتخضع لسياسة الإلغاء الكامل قبل ٢٤ ساعة من موعد الجلسة الاستشارية.`",
+      "`**أتعاب الاستشارات والخدمات المهنية**: ${CONSULTATION_PROVISION_AR} ${FEES_VIA_PLATFORM_AR} ${SAMA_GATEWAY_AR} وتخضع لسياسة الإلغاء الكامل قبل ٢٤ ساعة من موعد الجلسة الاستشارية.`",
     ),
     "the professional-fees clause is missing from /refund-policy",
   );
@@ -409,6 +410,11 @@ const UNSUPPORTED_CLAIMS: [RegExp, string][] = [
   // Nothing watches for new legislation: the library is loaded by hand.
   [/تحديثات (يومية|فورية)|تحديثات تشريعية لحظية|لحظة الصدور|فور (صدور|الصدور)|تتبع التحديثات فوراً|daily updates|updated in real-time|instant (legislative|amendment) alerts/i, "real-time / daily legislative updates"],
   [/واتساب أولوية|أولوية عبر واتساب|priority whatsapp/i, "priority WhatsApp support"],
+  // l20 fixer (review F9): the provider plans' perks no code delivers (no provider plan is sold)
+  [/واتساب VIP|VIP WhatsApp|دعم واتساب بأولوية|priority whatsapp support/i, "VIP / priority WhatsApp support"],
+  [/شارة «محترف»|badge "محترف"|"Professional" badge|Professional badge/i, "a plan badge on the profile"],
+  [/إحصائيات أداء|Basic analytics/i, "provider performance analytics"],
+  [/استخدامات?\/أسبوع|استخداماً\/أسبوع|uses\/week|AI مفتوح لدورك|Unlimited AI for your role/i, "a weekly / unlimited AI allowance"],
   // Points replaced the 2,500 SAR/year AI add-on (gap analysis 2026-10-16 §2).
   [/إضافة باحث|مساعد باحث الذكاء|AI (Legal )?Researcher Add-on|AI Add-on/i, "the withdrawn AI add-on"],
   [/معتمدون رسمياً|معتمدون لدى الجهات الرسمية|officially certified|accredited with official/i, "official accreditation"],
@@ -419,7 +425,9 @@ const UNSUPPORTED_CLAIMS: [RegExp, string][] = [
 
 test("P1 item 2: no surface makes a claim the product cannot support", () => {
   for (const path of CLAIM_SURFACES) {
-    const c = code(path);
+    // Batch l20 (owner ٢٦٨): a line marked «(قيد التفعيل)» / "(coming soon)"
+    // is not sold as live — the elite plan's market alerts are shown that way.
+    const c = code(path).replace(/"[^"\n]*\((?:قيد التفعيل|coming soon)\)"/g, '""');
     for (const [re, what] of UNSUPPORTED_CLAIMS) assert.doesNotMatch(c, re, `${path}: ${what}`);
   }
 });
@@ -512,9 +520,9 @@ test("١٩٩: no library plan mentions AI or «smart» search; each card says «
   const library = code("constants/pricing/pricing.library.ts");
   assert.doesNotMatch(library, /\bAI\b/, "pricing.library.ts: «AI»");
   assert.doesNotMatch(library, /ذكي|الذكاء|[Ss]mart/, "pricing.library.ts: smart / AI search");
-  // Three individual plans and four firm plans, in each language.
-  assert.equal(library.split(`"${ADVANCED_SEARCH_AR}"`).length - 1, 7);
-  assert.equal(library.split(`"${ADVANCED_SEARCH_EN}"`).length - 1, 7);
+  // Four individual plans (l20: + lib-m1) and four firm plans, in each language.
+  assert.equal(library.split(`"${ADVANCED_SEARCH_AR}"`).length - 1, 8);
+  assert.equal(library.split(`"${ADVANCED_SEARCH_EN}"`).length - 1, 8);
 
   // The same plans as plans.ts and the /laws paywall describe them.
   const plans = code("lib/pricing/plans.ts");
@@ -819,5 +827,33 @@ test("Q89 (l12): no non-library plan card advertises the library as included (la
   assert.deepEqual(nonLibraryPlanLibraryClaims(consultant), [], "consultant-independent");
   for (const path of ["app/api/library/laws/[slug]/route.ts", "app/book/[slug]/_stream-block.tsx", "app/laws/orders/[slug]/page.tsx"]) {
     assert.doesNotMatch(code(path), /المكتبة القانونية أو الباقة الاحترافية|library or professional plan/, `${path}: a lock note that says Pro opens the text`);
+  }
+});
+
+test("l20 fixer (review F9): the provider plans' undelivered perks are shown «قيد التفعيل», never as live", () => {
+  const providers = code("constants/pricing/pricing.providers.ts");
+  for (const line of [
+    '"دعم واتساب بأولوية (قيد التفعيل)"',
+    '"Priority WhatsApp support (coming soon)"',
+    '"شارة «محترف» على ملفك (قيد التفعيل)"',
+    '"Professional badge (coming soon)"',
+    '"إحصائيات أداء أساسية (قيد التفعيل)"',
+    '"Basic analytics (coming soon)"',
+    '"أدوات AI أساسية: ٥ استخدامات/أسبوع (قيد التفعيل)"',
+    '"أدوات AI: ٣٠ استخداماً/أسبوع (قيد التفعيل)"',
+    '"استخدام AI مفتوح لدورك (قيد التفعيل)"',
+    '"Unlimited AI for your role (coming soon)"',
+    '"provider-pro": "محترف (قيد التفعيل)"',
+    '"provider-pro": "Professional (coming soon)"',
+  ]) {
+    assert.ok(providers.includes(line), line);
+  }
+  assert.match(providers, /"provider-free": SOON_AR\("٥\/أسبوع"\), "provider-pro": SOON_AR\("٣٠\/أسبوع"\), "provider-elite": SOON_AR\("مفتوح"\)/);
+  assert.doesNotMatch(providers, /VIP/, "the VIP line is gone");
+  // negative control: the same lines without the marker are refused by the claims list above
+  const unmarked = providers.replace(/ \((?:قيد التفعيل|coming soon)\)"/g, '"');
+  const hits = UNSUPPORTED_CLAIMS.filter(([re]) => re.test(unmarked)).map(([, what]) => what);
+  for (const what of ["VIP / priority WhatsApp support", "a plan badge on the profile", "provider performance analytics", "a weekly / unlimited AI allowance"]) {
+    assert.ok(hits.includes(what), what);
   }
 });

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
+import LibrarySubscriptionTimelineCard from "@/components/library/LibrarySubscriptionTimelineCard";
 import { useRouter } from "next/navigation";
 import {
   BookOpen, Check, ArrowLeft, ArrowRight, MagnifyingGlass,
@@ -25,7 +26,6 @@ import { LibraryGrantStatusCard, useMyLibraryGrant } from "@/components/library/
 import { VAT_NOTICE } from "@/lib/pricing/vatNotice";
 import { bookPriceText } from "@/lib/pricing/priceBook";
 import { libraryPlanPointsLine } from "@/lib/points/pointsSettings";
-import { LIBRARY_MIN_POINTS_DEFAULT } from "@/lib/library/pointsGate";
 
 // ─── Plan features (N05-L10, batch l11) ─────────────────────────────────────
 // The free card says what a visitor is actually served; the paid cards share
@@ -50,13 +50,13 @@ const PAID_PLAN_FEATURES = {
   ar: [
     "نصوص الأنظمة واللوائح والأحكام والمبادئ القضائية والفقه كاملة",
     "الإصدارات السابقة للمواد المعدّلة مع إظهار الفروق",
-    // Register 14 item 48 (the 50-point browse rule): the number is pointsGate.ts's default.
-    `مفتوحة طوال مدة الاشتراك بشرط ألا ينزل رصيدك عن ${LIBRARY_MIN_POINTS_DEFAULT} نقطة`,
+    // L20-02 (owner ٢٤٥): the 50-point browse rule is removed — open for the whole plan.
+    "مفتوحة طوال مدة الاشتراك دون أي شرط على رصيد النقاط",
   ],
   en: [
     "Full texts of laws, regulations, rulings, principles and fiqh",
     "Previous versions of amended articles, with the changes shown",
-    `Open for the whole plan as long as your balance stays at ${LIBRARY_MIN_POINTS_DEFAULT} points or more`,
+    "Open for the whole plan, with no condition on your points balance",
   ],
 } as const;
 
@@ -98,6 +98,21 @@ const txt = {
         // quota exists: the old «5 عمليات/يوم» promised one.
         features: [...FREE_PLAN_FEATURES.ar],
         cta: "ابدأ مجاناً",
+        featured: false,
+      },
+      {
+        id: "lib-m1",
+        name: "شهري (٣٠ يوماً)",
+        price: `${bookPriceText("lib-m1", "once", "ar")} ر.س / شهر`,
+        desc: "المكتبة كاملة لمدة شهر، دفعة واحدة بلا تجديد تلقائي",
+        icon: MagnifyingGlass,
+        color: "from-[#0B3D2E] to-emerald-600",
+        features: [
+          // l20 (LAWYER30 v3.4 §2.1): 25 points with the monthly pass
+          libraryPlanPointsLine("lib-m1", "ar"),
+          ...PAID_PLAN_FEATURES.ar,
+        ],
+        cta: "اشترك الآن",
         featured: false,
       },
       {
@@ -183,6 +198,21 @@ const txt = {
         color: "from-zinc-600 to-zinc-500",
         features: [...FREE_PLAN_FEATURES.en],
         cta: "Start Free",
+        featured: false,
+      },
+      {
+        id: "lib-m1",
+        name: "Monthly (30 days)",
+        price: `SAR ${bookPriceText("lib-m1", "once", "en")} / Month`,
+        desc: "The full library for one month, one payment, no auto-renewal",
+        icon: MagnifyingGlass,
+        color: "from-[#0B3D2E] to-emerald-600",
+        features: [
+          // l20 (LAWYER30 v3.4 §2.1): 25 points with the monthly pass
+          libraryPlanPointsLine("lib-m1", "en"),
+          ...PAID_PLAN_FEATURES.en,
+        ],
+        cta: "Subscribe Now",
         featured: false,
       },
       {
@@ -378,6 +408,9 @@ export default function LawsSubscribePage() {
           <Arrow size={14} className={isAr ? "" : "rotate-180"} />
           {t.backToLibrary}
         </Link>
+
+        {/* l20 (LAWYER30 v3.4 §4): the stacked periods of a signed-in subscriber (nothing otherwise) */}
+        {isAr ? <LibrarySubscriptionTimelineCard className="max-w-2xl" /> : null}
 
         {/* ── Hero ────────────────────────────────────────────────────── */}
         <motion.section variants={fadeUp} initial="hidden" animate="show" custom={0}>

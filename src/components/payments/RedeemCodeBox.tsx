@@ -4,11 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { Ticket } from "@phosphor-icons/react";
 import { redeemDoneAr } from "@/lib/payments/freeActivationView";
+import { accountRedeemDoneAr } from "@/lib/payments/accountCouponView";
 import { saveRequestCoupon } from "@/lib/payments/manualRequest";
 
 /**
- * RedeemCodeBox — «هل لديك كود خصم أو قسيمة؟» (batch l16, A-59; owner 25 Nov
- * §7.7.3), on the subscription tab and on /dashboard/billing.
+ * RedeemCodeBox — «هل لديك كود هدية أو عرض؟» (batch l16, A-59; owner 25 Nov
+ * §7.7.3; l20 L20-09: the owner's title, library-days / bundle codes, the
+ * campaign's free library month, and a link to /pricing for a discount
+ * code or a refusal that names one), on the subscription tab and on
+ * /dashboard/billing.
  *   - a free-plan or points code is activated at once (POST
  *     /api/v1/coupons/redeem) and links to its free-activation receipt;
  *   - a discount code is recognised: it applies at checkout, and while
@@ -17,7 +21,12 @@ import { saveRequestCoupon } from "@/lib/payments/manualRequest";
  *   - every refusal shows the server's sentence as it is.
  * Nothing here is charged.
  */
-type Result = { ok: boolean; msg: string; receiptHref?: string };
+type Result = { ok: boolean; msg: string; receiptHref?: string; href?: string; hrefLabel?: string };
+
+/** l20: a link the server sends (/pricing only — an internal path, never an outside address). */
+function safeHref(href: unknown): string | undefined {
+  return typeof href === "string" && /^\/[a-z0-9/?=&_-]*$/i.test(href) && !href.startsWith("//") ? href : undefined;
+}
 
 function sessionStore(): Storage | null {
   try {
@@ -53,16 +62,23 @@ export function RedeemCodeBox({ className = "" }: { className?: string }) {
         billing?: string;
         receiptNumber?: string;
         redemptionId?: string;
+        days?: number;
+        endsAt?: string;
+        href?: string;
+        hrefLabel?: string;
       };
+      const link = { href: safeHref(body.href), hrefLabel: typeof body.hrefLabel === "string" ? body.hrefLabel : undefined };
       if (!res.ok) {
-        setResult({ ok: false, msg: body.error ?? "تعذّر تفعيل الكود، حاول مرة أخرى بعد قليل" });
+        setResult({ ok: false, msg: body.error ?? "تعذّر تفعيل الكود، حاول مرة أخرى بعد قليل", ...link });
       } else if (body.kind === "discount") {
         saveRequestCoupon(sessionStore(), body.code);
-        setResult({ ok: true, msg: body.note ?? "كود خصم صالح للشراء." });
+        setResult({ ok: true, msg: body.note ?? "هذا كود خصم شراء — استخدمه في صفحة الدفع عند الاشتراك.", ...link });
       } else {
+        const kind = body.kind ?? "";
+        const account = accountRedeemDoneAr({ kind, days: body.days, points: body.points, endsAt: body.endsAt, receiptNumber: body.receiptNumber });
         setResult({
           ok: true,
-          msg: redeemDoneAr({ kind: body.kind ?? "", points: body.points, labelAr: body.labelAr, billing: body.billing, receiptNumber: body.receiptNumber }),
+          msg: account ?? redeemDoneAr({ kind, points: body.points, labelAr: body.labelAr, billing: body.billing, receiptNumber: body.receiptNumber }),
           receiptHref: body.redemptionId ? `/dashboard/billing/activation/${body.redemptionId}` : undefined,
         });
         setCode("");
@@ -83,10 +99,10 @@ export function RedeemCodeBox({ className = "" }: { className?: string }) {
         <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0B3D2E]/10 text-[#0B3D2E] dark:bg-[#C8A762]/10 dark:text-[#C8A762]">
           <Ticket size={20} weight="fill" />
         </div>
-        <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">هل لديك كود خصم أو قسيمة؟</h3>
+        <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">هل لديك كود هدية أو عرض؟</h3>
       </div>
       <p className="mt-2 text-xs leading-6 text-zinc-600 dark:text-zinc-400">
-        قسيمة الباقة المجانية أو النقاط تُفعَّل هنا فوراً ويصدر لها إيصال تفعيل مجاني. وكود الخصم يُطبَّق عند الدفع.
+        كود الهدية (نقاط، أو أيام إضافية في المكتبة القانونية، أو باقة مجانية) يُفعَّل هنا فوراً، وتُضاف أيام المكتبة بعد نهاية اشتراكك الحالي. وكود خصم الشراء يُستخدم في صفحة الدفع.
       </p>
       <form onSubmit={submit} className="mt-4 flex flex-wrap gap-2">
         <label htmlFor="redeem-code" className="sr-only">
@@ -121,6 +137,14 @@ export function RedeemCodeBox({ className = "" }: { className?: string }) {
               {" "}
               <Link href={result.receiptHref} className="underline">
                 عرض الإيصال
+              </Link>
+            </>
+          ) : null}
+          {result.href ? (
+            <>
+              {" "}
+              <Link href={result.href} className="underline">
+                {result.hrefLabel ?? "اذهب إلى الباقات"}
               </Link>
             </>
           ) : null}

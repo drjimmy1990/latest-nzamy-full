@@ -176,6 +176,59 @@ export function isMarketClaimedCase(
   return assignee === userId && requester !== "" && requester !== userId;
 }
 
+/**
+ * L20-06 (owner ٢٤٩, 28 Nov 2026): an unsubscribed lawyer runs the tools of a
+ * market case assigned to him — its stages, hearings, notes, board and map,
+ * and the delivery to the client — without «إدارة المكتب»; everything outside
+ * the market stays locked. True only when EVERY id the write touches is such a
+ * case (`isMarketClaimedCase`: he is the assignee, someone else filed it) and
+ * the server read it: an id it could not read (RLS, gone), an empty id, or no
+ * id at all (a hearing linked to no case) keeps the lock.
+ */
+export function marketCasesExempt(
+  rows: ReadonlyArray<{ id?: unknown; assigned_to?: unknown; requester_user_id?: unknown }> | null | undefined,
+  caseIds: ReadonlyArray<string | null | undefined>,
+  userId: string | null | undefined,
+): boolean {
+  if (!Array.isArray(rows) || caseIds.length === 0) return false;
+  for (const id of caseIds) {
+    if (typeof id !== "string" || id.trim() === "") return false;
+    const row = rows.find((r) => r && r.id === id);
+    if (!row || !isMarketClaimedCase(row, userId)) return false;
+  }
+  return true;
+}
+
+type MarketCaseRows = ReadonlyArray<{ id?: unknown; assigned_to?: unknown; requester_user_id?: unknown }>;
+
+/**
+ * The whole L20-06 decision, I/O injected (assertOfficePlan.ts
+ * officeRefusalUnlessMarketCase passes the session read):
+ *   "go"          no refusal to lift (status null), or every case is his market case
+ *   "keep"        keep the refusal (also: a 503, an empty / missing id, a case he cannot read)
+ *   "unavailable" the read failed — answer 503 (fail closed)
+ * The read runs only when a 403 is to be lifted.
+ */
+export async function marketCaseExemption(
+  refusalStatus: number | null,
+  caseIds: ReadonlyArray<string | null | undefined>,
+  userId: string | null | undefined,
+  readCases: (ids: string[]) => Promise<{ rows: MarketCaseRows | null; failed: boolean }>,
+): Promise<"go" | "keep" | "unavailable"> {
+  if (refusalStatus === null) return "go";
+  if (refusalStatus !== 403) return "keep";
+  const valid = caseIds.filter((id): id is string => typeof id === "string" && id.trim() !== "");
+  if (valid.length === 0 || valid.length !== caseIds.length) return "keep";
+  let read: { rows: MarketCaseRows | null; failed: boolean };
+  try {
+    read = await readCases(Array.from(new Set(valid)));
+  } catch {
+    return "unavailable";
+  }
+  if (read.failed) return "unavailable";
+  return marketCasesExempt(read.rows, valid, userId) ? "go" : "keep";
+}
+
 // ─── the words ───────────────────────────────────────────────────────────────
 
 /** The teaser's title and lines. */
@@ -185,6 +238,10 @@ export const OFFICE_TEASER_KEEP_AR =
 /** The case list's note on the free side (only the market's cases are shown). */
 export const OFFICE_MARKET_CASES_NOTE_AR =
   "تظهر هنا القضايا التي وصلتك من سوق الطلبات فقط، وهي متاحة لك مجاناً. أما إضافة قضاياك الخاصة وإدارتها فمن أدوات إدارة المكتب.";
+/** L20-06 (٢٤٩): the case page of a market case on the free side — what is open, what stays locked. */
+export const OFFICE_MARKET_CASE_TOOLS_NOTE_AR =
+  "هذه قضية وصلتك من سوق الطلبات: درجات التقاضي والجلسات والملاحظات واللوحة وخريطة القضية وتسليم العميل متاحة لك فيها دون اشتراك. " +
+  "أما المهل اليدوية والمهام وفريق القضية والحسابات فمن أدوات إدارة المكتب.";
 
 // ─── tasks: free, without cases ─────────────────────────────────────────────
 

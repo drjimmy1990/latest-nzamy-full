@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { createServiceClient } from "@/lib/supabase/server";
 import { readAdminBalance } from "@/lib/payments/pointsAdmin";
+import { readAccountFacts } from "@/lib/admin/accountFactsServer";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
@@ -109,6 +110,8 @@ export async function GET(
 
     // A failed balance read shows «—» (null); it never fails the page.
     const pointsBalance = await readAdminBalance(adminClient, userId);
+    // LIVE-29-01/02 (batch l20): the same facts as the list (20261215_71); null → «—».
+    const factsMap = await readAccountFacts(adminClient, [userId]);
     // Owner ١٠٨ (l12): «عرض كمستخدم» is offered for a test account only (same predicate as the view-as route).
     const viewAsAllowed = await isTestAccountForViewAs(adminClient, userId);
     // ── Separate active subscription from history ──────────────────────────
@@ -143,6 +146,7 @@ export async function GET(
         lawyer_profile: lawyerProfile ?? null,
         credit_transactions: creditTransactions ?? [],
         credit_balance: pointsBalance,
+        facts: factsMap ? factsMap.get(userId) ?? null : null,
         view_as_allowed: viewAsAllowed,
         last_sign_in_at: lastSignInAt,
         suspension: {

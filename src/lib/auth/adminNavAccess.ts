@@ -102,6 +102,8 @@ export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.f
   "/dashboard/admin/library-access": "settings.write",
   "/dashboard/admin/broadcasts": "broadcasts.send",
   "/dashboard/admin/payouts": "subscriptions.write",
+  // l20 (L20-08): «روابط السداد المباشرة» — every route is payments.refund + role super_admin.
+  "/dashboard/admin/payment-links": "payments.refund",
 });
 
 /** The action an unclassified admin page falls back to: super admins only. */

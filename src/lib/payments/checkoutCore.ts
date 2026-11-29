@@ -150,9 +150,17 @@ import {
   staleOrderClosable,
   type OpenCouponOrderRow,
 } from "./couponServer.ts";
-import { applyDiscount, COUPON_INVALID_AR, COUPONS_UNAVAILABLE_AR } from "./couponRules.ts";
+import { applyDiscount, COUPON_INVALID_AR, COUPON_NOT_FOR_ITEM_AR, COUPONS_UNAVAILABLE_AR } from "./couponRules.ts";
 import { isFullDiscount } from "./fullDiscount.ts";
-import { activateFullDiscountWith, type FreeActivationResponse } from "./freeActivationCore.ts";
+import { activateFullDiscountWith, testAccountActivationRefusal, type FreeActivationResponse } from "./freeActivationCore.ts";
+import {
+  findLibraryTrialCampaign,
+  LIBRARY_TRIAL_BILLING,
+  LIBRARY_TRIAL_UNAVAILABLE_AR,
+  libraryTrialArticle18Reply,
+  redeemLibraryTrialWith,
+  type LibraryTrialActivation,
+} from "../library/libraryTrialCore.ts";
 import {
   isProrationOrderConflict,
   netAfterCredit,
@@ -327,7 +335,9 @@ export type CheckoutReply =
   | { status: 200; body: CheckoutResponse }
   // l18 (ق٢٦-١١): a code that covers the whole price — activated at 0 SAR, no intent
   | { status: 201; body: FreeActivationResponse }
-  | { status: 400 | 403 | 409 | 410 | 429 | 503; body: { error: string; code?: string; verifyHref?: string | null } };
+  // l20 (LAWYER30 v3.4): the free library month — activated at 0 SAR, no intent (libraryTrialCore.ts)
+  | { status: 201; body: { trialActivation: LibraryTrialActivation } }
+  | { status: 400 | 403 | 409 | 410 | 429 | 503; body: { error: string; code?: string; verifyHref?: string | null; pricingHref?: string } };
 
 const OPEN = ["created", "initiated"];
 
@@ -534,6 +544,58 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // 2. the audience, before any price
   const known = resolveItem(input.itemId, catalog);
   if (!known) return fail(400, UNKNOWN_ITEM_AR);
+  // 2t (batch l20, LAWYER30 spec v3.4 — libraryTrialCore.ts). A code that is
+  // a free-month campaign's (read from verified_library_trial_campaign, never
+  // from code) is answered here and never reaches the ordinary coupons
+  // (couponRules / max_discount_pct stay as they are): only on the campaign's
+  // plan billed once (else «لا ينطبق على هذا المنتج», T-LIB30-04); Article 18
+  // for anything but a lawyer account (T-LIB30-03); the account-type library
+  // lock as 2b; then the SQL redeems it (window, practising + verified, once,
+  // no running library) → 201 {trialActivation} at 0 SAR: no order, no
+  // Moyasar, no card — and only then any open order of the item is closed
+  // (as 3f; l20 fixer, review L-2: a refused trial closes nothing).
+  // A missing campaign table (20261215_10 not run) → the ordinary path.
+  if (input.couponCode) {
+    const trial = await findLibraryTrialCampaign(admin, input.couponCode);
+    if (trial.failed) return fail(503, LIBRARY_TRIAL_UNAVAILABLE_AR);
+    if (trial.row) {
+      if (known.id !== trial.row.plan_ref || input.billing !== LIBRARY_TRIAL_BILLING) return fail(400, COUPON_NOT_FOR_ITEM_AR);
+      if (userType !== "lawyer") return libraryTrialArticle18Reply(userType);
+      if (deps.libraryAccountAllowed) {
+        let open = false;
+        try {
+          open = (await deps.libraryAccountAllowed(user.id)) === true;
+        } catch {
+          open = false;
+        }
+        if (!open) return { status: 403, body: { error: LIBRARY_ACCOUNT_LOCKED_AR, code: LIBRARY_ACCOUNT_LOCKED_CODE } };
+      }
+      // the listed net it is worth (no launch price exists on a library pass; nothing is charged)
+      if (!known.onSale) return fail(410, NOT_FOR_SALE_AR);
+      const trialListNet = Object.hasOwn(known.prices, input.billing) ? known.prices[input.billing] : undefined;
+      if (typeof trialListNet !== "number" || trialListNet <= 0) return fail(400, BILLING_NOT_OFFERED_AR);
+      const trialReply = await redeemLibraryTrialWith(
+        { admin, testAccountRefusal: (id) => testAccountActivationRefusal(admin, id, input.gatewayMode) },
+        {
+          userId: user.id,
+          userType,
+          code: input.couponCode,
+          campaign: trial.row,
+          labelAr: known.labelAr,
+          listNet: trialListNet,
+          attribution: { utmSource: input.attribution?.utm_source ?? null, utmCampaign: input.attribution?.utm_campaign ?? null },
+        },
+      );
+      // l20 fixer (review L-2): his open orders of the item are closed only
+      // once the free month is granted — a refused trial leaves them as they were
+      if (trialReply.status === 201) {
+        const supersededTrial = await supersedeEarlierOrders(deps, user.id, known.id);
+        if (supersededTrial.code) console.warn("[payments/checkout] reading earlier open orders failed:", supersededTrial.code);
+      }
+      return trialReply;
+    }
+  }
+
   // 2a (l7 decision 5). a top-up below the account type's minimum (setting
   // min_topup_by_account_type, on the BASE price) — before the audience check,
   // so a lawyer sent to a 100 pack is told the limit; audited (minTopup.ts)

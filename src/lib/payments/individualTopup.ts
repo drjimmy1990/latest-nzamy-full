@@ -33,16 +33,17 @@ export function individualTopupFor(userType: unknown): boolean {
 }
 
 /**
- * l19 review (pay S2): the wallet's top-up card is shown to an ind-ai
- * («الباقة الذكية») subscriber only — the one individual whose points have
- * something to buy today (the quick answer beyond the month's 30 questions).
- * A free individual's tools are the free floating assistant, the quick answer
- * (refused without the smart plan or a library plan) and the simplified
- * contract drafter (off by default), so a card would sell points he cannot
- * spend. The same rule as public.ind_ai_plan_active (20261209_70): an active
- * row of plan id ind-ai whose period has not ended (none = open-ended).
+ * l19 review (pay S2): the wallet's top-up card was shown to an ind-ai
+ * («الباقة الذكية») subscriber only, because a free individual had nothing
+ * to spend points on. Owner ٢٥١ (batch l20, 28 Nov 2026) opens the quick
+ * answer to every individual for points, so the card now shows to a
+ * subscriber OR to any individual for whom the quick answer is usable
+ * (topupCardShown below) — never while that tool is switched off for him,
+ * so it still never sells points he cannot spend. indAiActiveFrom is the
+ * same rule as public.ind_ai_plan_active (20261209_70): an active row of
+ * plan id ind-ai whose period has not ended (none = open-ended).
  * Rows are the user's own `subscriptions` rows (plan_id, status,
- * current_period_end). A failed read → false (no card).
+ * current_period_end). A failed read → false.
  */
 export function indAiActiveFrom(rows: unknown, nowMs: number): boolean {
   if (!Array.isArray(rows)) return false;
@@ -55,10 +56,24 @@ export function indAiActiveFrom(rows: unknown, nowMs: number): boolean {
   });
 }
 
-/** The card's line: what the points buy beyond the smart plan's month, and the price before VAT. */
+/**
+ * ٢٥١ (l20): is the wallet's top-up card shown? To an ind-ai subscriber
+ * (his month's overflow), or to any individual while the quick answer is
+ * usable for him (useToolUsable — null while unknown counts as no). A
+ * failed read of either is no: the card never sells unusable points.
+ */
+export function topupCardShown(indAiActive: boolean, quickAnswerUsable: boolean | null): boolean {
+  return indAiActive === true || quickAnswerUsable === true;
+}
+
+/**
+ * The card's line: what the points buy (owner ٢٥١: the quick answer for any
+ * individual; L20-04: beyond the smart plan's 5 questions / 2 contracts), and
+ * the price before VAT.
+ */
 export const INDIVIDUAL_TOPUP_LINE_AR =
-  "تُستخدم النقاط فيما زاد على حصة باقتك الذكية الشهرية: أسئلة «المجيب القانوني السريع» بعد الثلاثين، " +
-  "والعقود المبسّطة بعد العقدين حين يُفعَّل صائغ العقود المبسّط (قيد التفعيل). " +
+  "تُستخدم النقاط في أسئلة «المجيب القانوني السريع» لأي فرد، ولمشترك الباقة الذكية فيما زاد على حصته الشهرية: " +
+  "بعد ٥ أسئلة، وبعد عقدين مبسّطين حين يُفعَّل صائغ العقود المبسّط (قيد التفعيل). " +
   "النقطة بريال واحد + ضريبة القيمة المضافة.";
 
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";

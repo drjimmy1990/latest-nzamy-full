@@ -18,7 +18,7 @@
  * (checkoutView.test.ts).
  */
 
-import { resolveItem, sellableItem, type Billing, type PayableItem, type VatMode } from "./catalog.ts";
+import { formatHalalas, resolveItem, sellableItem, type Billing, type PayableItem, type VatMode } from "./catalog.ts";
 import type { CheckoutResponse } from "./checkoutRules.ts";
 import { VAT_NOTICE, VAT_UNREGISTERED_NOTICE } from "../pricing/vatNotice.ts";
 import { BILLING_LABEL_AR, isBilling } from "../pricing/priceBook.ts";
@@ -568,6 +568,12 @@ export interface CouponPreview {
    * card and no payment form (the figures: listNet → 100 % → 0).
    */
   freeActivation?: true;
+  /**
+   * l20 (LAWYER30 v3.4): the code is a free library month campaign's
+   * (libraryTrialCore.ts) — the same 0 SAR figures, its own note, and the
+   * checkout answers {trialActivation} (parseTrialActivation).
+   */
+  trial?: true;
 }
 
 /** l11 O8: the line under the figures when the founder discount beats the coupon. */
@@ -589,8 +595,62 @@ export function parseCouponPreview(body: unknown): CouponPreview | null {
   if (b.freeActivation === true) {
     if (q.total !== 0 || q.net !== 0 || q.vat !== 0 || q.discount !== q.listNet || preview.founderWins) return null;
     preview.freeActivation = true;
+    if (b.trial === true) preview.trial = true;
   }
   return preview;
+}
+
+// ── the free library month (l20, LAWYER30 v3.4 — libraryTrialCore.ts) ───────
+
+/** What POST /api/v1/payments/checkout answers for the free month's code. */
+export interface TrialActivationDone {
+  redemptionId: string;
+  labelAr: string;
+  couponCode: string;
+  trialDays: number;
+  endsAt: string;
+  listNet: number;
+  freeQuestionsLeft: number;
+  fallbackPoints: number;
+}
+
+/** The free-month answer, checked; null for anything else. */
+export function parseTrialActivation(body: unknown): TrialActivationDone | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  const t = (body as Record<string, unknown>).trialActivation as Record<string, unknown> | null | undefined;
+  if (typeof t !== "object" || t === null) return null;
+  if (!isText(t.redemptionId) || !/^[0-9a-f-]{36}$/i.test(t.redemptionId)) return null;
+  if (!isText(t.labelAr) || !isText(t.endsAt) || !Number.isFinite(Date.parse(t.endsAt))) return null;
+  if (!isInt(t.trialDays) || t.trialDays <= 0 || !isInt(t.listNet) || t.listNet <= 0) return null;
+  const free = isInt(t.freeQuestionsLeft) && t.freeQuestionsLeft >= 0 ? t.freeQuestionsLeft : 0;
+  const points = isInt(t.fallbackPoints) && t.fallbackPoints >= 0 ? t.fallbackPoints : 0;
+  return {
+    redemptionId: t.redemptionId,
+    labelAr: t.labelAr,
+    couponCode: isText(t.couponCode) ? t.couponCode : "",
+    trialDays: t.trialDays,
+    endsAt: t.endsAt,
+    listNet: t.listNet,
+    freeQuestionsLeft: free,
+    fallbackPoints: points,
+  };
+}
+
+/** «تم تفعيل الشهر المجاني…» — the end date (Riyadh), what was saved, and what the assistant has. */
+export function trialActivationDoneAr(done: TrialActivationDone): string[] {
+  const end = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-arab", { timeZone: "Asia/Riyadh", day: "numeric", month: "long", year: "numeric" })
+    .format(new Date(done.endsAt));
+  const lines = [
+    `تم تفعيل «${done.labelAr}» مجاناً لمدة ${daysAr(done.trialDays)}، حتى ${end}، دون بطاقة ودون أي تجديد تلقائي.`,
+    `وفّرت ${formatHalalas(done.listNet)} قبل الضريبة.`,
+  ];
+  if (done.fallbackPoints > 0) lines.push(`وأُضيف إلى رصيدك ${arabicNumber(done.fallbackPoints)} نقطة لمساعد المكتبة الذكي تنتهي بانتهاء الشهر المجاني.`);
+  else if (done.freeQuestionsLeft > 0) {
+    const q = done.freeQuestionsLeft;
+    const word = q === 1 ? "سؤال ترحيبي مجاني واحد" : q === 2 ? "سؤالان ترحيبيان مجانيان" : q <= 10 ? `${arabicNumber(q)} أسئلة ترحيبية مجانية` : `${arabicNumber(q)} سؤالاً ترحيبياً مجانياً`;
+    lines.push(`ولديك ${word} لمساعد المكتبة الذكي.`);
+  }
+  return lines;
 }
 
 // ── the 0 SAR activation (l18, owner ق٢٦-١١) ────────────────────────────────

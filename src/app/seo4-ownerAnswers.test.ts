@@ -5,12 +5,13 @@
  *        online through a licensed gateway; consultation / service fees
  *        collected through the platform, first by it, then paid to the lawyer
  *        (٢٣٤) — never «paid directly outside the platform».
- *   ٢٦٣  /refund-policy: services the platform gives itself, and services
- *        contracted directly with the law office; rules and numbers unchanged.
+ *   ٢٦٣  /refund-policy: fees collected through the platform; the platform
+ *        gives the service itself or through its joined licensed lawyers
+ *        (batch l20, the 29-Nov decisions file); rules and numbers unchanged.
  *   ٢٦٤  the terms text is updated, the terms version is not.
- *   ٢٦٥  the market notice: no «وسيط»; how a request works; no guaranteed outcome.
- *   ٢٦٦  company formation: the hero names both prices; the Offers name the service.
- *   ٢٦٧  founded in 2026: /about and the Organization's foundingDate.
+ *   ٢٦٥  the market notice: no «وسيط»; the owner's exact sentence (batch l20).
+ *   ٢٦٦  company formation: «يبدأ من 999 ر.س» (batch l20); the Offers name the service.
+ *   ٢٦٧  founded in 2025 (batch l20): /about and the Organization's foundingDate.
  *   ٢٦٨  no «Top Listing» / search-ranking promise on the provider plans.
  *
  * Source-level where the file is .tsx (house style). Negative control: the
@@ -32,11 +33,11 @@ import {
   SERVICE_FEE_COLLECTION_EN,
   FEES_VIA_PLATFORM_AR,
 } from "../constants/feeCollection.ts";
-import { CONTRACT_PARTIES_AR, CONTRACT_PARTIES_EN, FOUNDING_YEAR, LEGAL_NAME_AR } from "../constants/legalIdentity.ts";
+import { FOUNDING_YEAR } from "../constants/legalIdentity.ts";
 import { PRICE_BOOK, isOnSale } from "../lib/pricing/priceBook.ts";
 import { paidServiceRequestAllowed } from "../lib/payments/serviceRequestPaymentGate.ts";
 import { CURRENT_TERMS_VERSION } from "../lib/legal/termsVersion.ts";
-import { COMPANY_FORMATION_PRICES, companyFormationHeroAr, companyFormationHeroEn } from "../constants/servicePagePrices.ts";
+import { COMPANY_FORMATION_FEES_NOTE_AR, COMPANY_FORMATION_PRICES, companyFormationHeroAr, companyFormationHeroEn } from "../constants/servicePagePrices.ts";
 import { servicePriceOffers } from "../lib/publicSeo/servicePriceOffers.ts";
 import { buildOrganizationJsonLd } from "../lib/publicSeo/structuredData.ts";
 
@@ -123,15 +124,13 @@ test("٢٥٤: the legal-representation page — fees collected through the platf
 
 /* ── ٢٦٣ ─────────────────────────────────────────────────────────────────── */
 
-test("٢٦٣: the refund policy names both kinds of service and who each is contracted with; its rules stay", () => {
-  assert.ok(CONTRACT_PARTIES_AR.includes(LEGAL_NAME_AR));
-  assert.match(CONTRACT_PARTIES_AR, /خدمات تقدّمها المنصة بنفسها بصفتها شركة محاماة مهنية مرخّصة/);
-  assert.match(CONTRACT_PARTIES_AR, /يتعاقد عليها العميل مباشرة مع مكتب المحاماة المستقل أو المحامي المرخّص المنضم إلى المنصة/);
-  assert.match(CONTRACT_PARTIES_EN, /contracts for directly with the independent law office or the licensed lawyer/);
+test("٢٦٣: the refund policy — fees through the platform, the platform or its joined lawyers give the service, the SAMA gateway; its rules stay", () => {
+  // Batch l20 (owner ٢٦٣, decisions file of 29 Nov — over seo4's two-kinds
+  // sentence). Negative control: on ba7869f6 the first three assertions fail.
   const refund = code("./refund-policy/page.tsx");
-  assert.match(refund, /\$\{CONTRACT_PARTIES_AR\} \$\{FEES_VIA_PLATFORM_AR\} وتخضع لسياسة الإلغاء الكامل قبل ٢٤ ساعة من موعد الجلسة الاستشارية\./);
-  assert.match(refund, /\$\{CONTRACT_PARTIES_EN\} \$\{FEES_VIA_PLATFORM_EN\} They follow a full-cancellation policy up to 24 hours before the consultation session\./);
-  assert.match(refund, /لاتفاق العميل مع الجهة التي تعاقد معها \(المنصة أو مكتب المحاماة\)/);
+  assert.match(refund, /\$\{CONSULTATION_PROVISION_AR\} \$\{FEES_VIA_PLATFORM_AR\} \$\{SAMA_GATEWAY_AR\} وتخضع لسياسة الإلغاء الكامل قبل ٢٤ ساعة من موعد الجلسة الاستشارية\./);
+  assert.match(refund, /\$\{CONSULTATION_PROVISION_EN\} \$\{FEES_VIA_PLATFORM_EN\} \$\{SAMA_GATEWAY_EN\} They follow a full-cancellation policy up to 24 hours before the consultation session\./);
+  assert.doesNotMatch(refund, /المستقل|حساب وسيط|independent|intermediary account|direct contract/);
   assert.doesNotMatch(refund, /علاقة تعاقدية مباشرة بين العميل ومكتب المحاماة المستقل المرخص/);
   // The rules and numbers around it, unchanged.
   for (const kept of [
@@ -161,19 +160,23 @@ test("٢٦٥: no «وسيط» on the market screens, the market notices or the r
     "../components/legal/TermsReacceptGate.tsx",
     "./terms/page.tsx",
   ]) {
-    assert.doesNotMatch(code(rel), /وسيط|أمين على الأتعاب|an intermediary|trustee of fees/, rel);
+    // Batch l20: the owner's ٢٦٥ sentence says «ولا تُعدّ أميناً على أتعاب تُدفع خارجها» — allowed.
+    assert.doesNotMatch(code(rel), /وسيط|أمين على الأتعاب|an intermediary|trustee of fees\./, rel);
   }
 });
 
 /* ── ٢٦٦ ─────────────────────────────────────────────────────────────────── */
 
-test("٢٦٦: company formation — the hero names both services' prices from the one module; the Offers name the service", () => {
-  assert.equal(companyFormationHeroAr(), "تأسيس الشركات يبدأ من 1,999 ر.س — وتسجيل المؤسسة الفردية 999 ر.س");
-  assert.equal(companyFormationHeroEn(), "Company formation from SAR 1,999 — sole establishment registration SAR 999");
-  // No price changed.
+test("٢٦٦: company formation — «يبدأ من 999 ر.س» from the one module, with the fees note; the Offers name the service", () => {
+  // Batch l20 (owner ٢٦٦, decisions file of 29 Nov). Negative control: on ba7869f6 the first four assertions fail.
+  assert.equal(companyFormationHeroAr(), "يبدأ من 999 ر.س");
+  assert.equal(companyFormationHeroEn(), "Starting from SAR 999");
+  assert.equal(COMPANY_FORMATION_FEES_NOTE_AR, "الأسعار أتعاب الخدمة المهنية ولا تشمل الرسوم الحكومية.");
+  assert.equal((code("./services/business/company-formation/page.tsx").match(/\{t\.feesNote\}/g) ?? []).length, 2, "under the hero price and under the cards");
+  // No card price changed; the floor is the cheapest card.
   assert.deepEqual(
     [COMPANY_FORMATION_PRICES.heroFrom, ...Object.values(COMPANY_FORMATION_PRICES.entities).map((e) => e.sar)],
-    [1999, 1999, 4999, 7999, 999],
+    [999, 1999, 4999, 7999, 999],
   );
   const page = code("./services/business/company-formation/page.tsx");
   assert.match(page, /price: companyFormationHeroAr\(\),/);
@@ -190,9 +193,10 @@ test("٢٦٦: company formation — the hero names both services' prices from th
 
 /* ── ٢٦٧ ─────────────────────────────────────────────────────────────────── */
 
-test("٢٦٧: founded in 2026 — the Organization's foundingDate and /about, and no stage is dated", () => {
-  assert.equal(FOUNDING_YEAR, 2026);
-  assert.equal((buildOrganizationJsonLd() as Record<string, unknown>).foundingDate, "2026");
+test("٢٦٧: founded in 2025 — the Organization's foundingDate and /about, and no stage is dated", () => {
+  // Batch l20 (owner ٢٦٧, decisions file of 29 Nov: the CR's year). Negative control: on ba7869f6 both fail.
+  assert.equal(FOUNDING_YEAR, 2025);
+  assert.equal((buildOrganizationJsonLd() as Record<string, unknown>).foundingDate, "2025");
   const about = code("./about/page.tsx");
   assert.match(about, /تأسست نظامي عام \$\{String\(FOUNDING_YEAR\)/);
   assert.match(about, /Nezamy was founded in \$\{FOUNDING_YEAR\}\./);

@@ -8,6 +8,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import type { ReaderRefusal } from "@/lib/library/readerRefusal";
 import LibraryDeviceList from "./LibraryDeviceList";
+import { ACCOUNT_DEVICE_SELF_SWAP_HINT_AR } from "@/lib/devices/accountDevice";
 
 type DeviceRefusal = Extract<ReaderRefusal, { kind: "device" }>;
 
@@ -69,7 +70,8 @@ export function LibraryDeviceLimitNotice({ refusal }: { refusal: DeviceRefusal }
 /**
  * Owner ٢٣٣: «تم الوصول إلى الحد الأقصى للأجهزة المسموحة لهذا الحساب (جوال
  * واحد وحاسوب واحد)…» with a direct contact button. No device list and no
- * removal: switching devices goes through the administration.
+ * removal here (l20 ٢٥٣: the holder removes a device from the settings of one
+ * of his two registered devices; otherwise the administration).
  */
 export function AccountDeviceLimitCard({ messageAr }: { messageAr: string }) {
   const { isDark } = useTheme();
@@ -85,7 +87,9 @@ export function AccountDeviceLimitCard({ messageAr }: { messageAr: string }) {
       >
         <Devices size={40} className={`mx-auto mb-3 ${isDark ? "text-amber-300" : "text-amber-700"}`} />
         <h2 id="account-device-limit-title" className="mb-2 text-base font-bold">هذا الجهاز غير مسجّل لحسابك</h2>
-        <p className={`mb-5 text-sm leading-relaxed ${isDark ? "text-zinc-300" : "text-zinc-600"}`}>{messageAr}</p>
+        <p className={`mb-3 text-sm leading-relaxed ${isDark ? "text-zinc-300" : "text-zinc-600"}`}>{messageAr}</p>
+        {/* l20 (owner ٢٥٣): the self-service removal, from one of the two registered devices. */}
+        <p className={`mb-5 text-xs leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{ACCOUNT_DEVICE_SELF_SWAP_HINT_AR}</p>
         <div className="flex flex-wrap justify-center gap-2">
           <Link href="/contact" className="rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white transition hover:opacity-90">
             تواصل مع الإدارة

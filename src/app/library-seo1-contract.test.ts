@@ -84,7 +84,7 @@ test("the hub read: cached count per kind, cached page per (kind, page, switch),
   assert.match(src, /unstable_cache\(/);
   // The count's key has no page number; the page's key carries the Q96 switch (seo1 review S2).
   assert.match(src, /\["library-hub-total-v1", host, kind\]/);
-  assert.match(src, /\["library-hub-v3", host, kind, String\(page\), reviewedOnly \? "r" : "a"\]/);
+  assert.match(src, /\["library-hub-v4", host, kind, String\(page\), reviewedOnly \? "r" : "a"\]/);
   assert.match(src, /revalidate: HUB_REVALIDATE_SECONDS/);
   // The switch is read outside the cached functions (its own 30-second memo).
   assert.match(src, /reviewedOnly: readSummariesReviewedOnly,/);

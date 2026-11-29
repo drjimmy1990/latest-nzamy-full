@@ -29,6 +29,8 @@ import { apiErrorText } from "@/lib/services/apiErrorText";
 import { ADMIN_PURGE_CONFIRM_AR } from "@/lib/auth/accountFreeze";
 import { adminToast } from "@/components/admin/adminToast";
 import SuspendAccountDialog from "./SuspendAccountDialog";
+import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
+import type { AccountFacts } from "@/lib/admin/accountFacts";
 
 // ─── Types & Data ─────────────────────────────────────────────────────────────
 
@@ -97,6 +99,8 @@ interface PlatformUser {
   suspended?: boolean | null;
   /** Owner س٢١٥: an appeal against the suspension is waiting. */
   appeal_pending?: boolean;
+  /** LIVE-29-01 (batch l20): admin_account_facts (20261215_71); null when unknown. */
+  facts?: AccountFacts | null;
 }
 
 interface UsersApiResponse {
@@ -460,6 +464,9 @@ function UserRow({
           <span>الجوال: </span>
           <span dir="ltr" className="font-mono">{user.phone || "—"}</span>
         </p>
+        {/* LIVE-29-01 (batch l20): confirmed mobile, created / last sign-in,
+            the library subscription, and a warning on a shared number. */}
+        <AccountFactsPanel phone={user.phone} facts={user.facts} />
         <div className={`flex items-center gap-3 mt-1 text-[10px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
           <span><Robot size={9} className="inline me-1" />{user.credit_balance == null ? "—" : toArabicDigits(user.credit_balance.toLocaleString())} طلب AI</span>
           <span>انضم: {formatArabicDate(user.created_at)}</span>

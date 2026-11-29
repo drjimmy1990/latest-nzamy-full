@@ -45,6 +45,10 @@ const BANNED: Array<[RegExp, string]> = [
   [/توضيحي|توضيحية/, "a prototype «illustrative» label"],
   [/className="dev"|class="dev"/, "the prototype's preview bar"],
   [/25\s*يناير|٢٥\s*يناير|2027-01/, "the superseded end date"],
+  // l20 (LAWYER30 spec v3.4 §7.2 item ٢): only «شارة المحامي المؤسس وأولوية التحديثات»
+  [/غرفة خاصة|غرفة نقاش/, "a «private room»"],
+  // l20 (§7.2 item ١): the «independent output» / «tool of your choice» is gone from the offer
+  [/مخرج مستقل|المخرج المستقل|أداة متخصصة باختيارك|الأداة المتخصصة/, "the independent output"],
 ];
 
 test("campaign files exist", () => {
@@ -68,21 +72,32 @@ test("the landing page keeps the owner's required lines", () => {
   assert.doesNotMatch(page, /<Navbar|<Footer/, "the site-wide navbar/footer name removed products");
 });
 
-test("owner 17 Nov (١٢، ١٥، ١٧، ١٨) + l9 (register 14 items 16 / 48 / 62 / 63): the library year while the balance is 50+, the 100 founding points, the 14-day refund, «ساعات لا أيام»", () => {
+test("owner 17 Nov (١٢، ١٥، ١٧، ١٨) + l9 (register 14 items 16 / 48 / 62 / 63) + l20 (L20-02 / ٢٤٥, spec v3.4 §7): the library year with no points condition, the 100 founding points, the 14-day refund, «ساعات لا أيام»", () => {
   const page = code(join(SRC, "app", "founder", "page.tsx"));
   for (const s of [
-    // R63: his h2, word for word
-    "مكتبة قانونية ضخمة مفتوحة لسنة كاملة بشرط ألا ينزل رصيدك عن 50 نقطة، تغذّي الصائغ بالنص ولائحته",
+    // R63's h2, with L20-02's rule (no points condition on reading)
+    "مكتبة قانونية ضخمة مفتوحة لسنة كاملة دون شرط رصيد نقاط، تغذّي الصائغ بالنص ولائحته",
     "<li>١٠٠ نقطة تأسيسية لمساعد المكتبة الذكي.</li>",
     "والشحن لا يجدّد السنة",
-    "مفتوحة لك طوال سنة العضوية بشرط ألا ينزل رصيدك عن ٥٠ نقطة",
+    "مفتوحة لك طوال سنة العضوية دون أي شرط على رصيد النقاط",
     "والسؤال الواحد عليه يخصم ٥ نقاط، ويقف المساعد إذا قلّ رصيدك عن كلفة السؤال",
+    // spec v3.4 §7.2 item ٣: the owner's line, and the stand-alone prices from the book
+    "خصم ١٥٪ مدى الحياة ما دامت باقتك سارية (أو الخصم الأكبر)",
+    "founderSavings()",
+    "founderStandaloneGroups()",
+    // spec v3.4 §7.1 (kept video, new caption)
+    "باقة المحامي المؤسس في ٣ دقائق — اضغط للتشغيل",
     "نعم، خلال ١٤ يوماً من الشراء إن لم تستخدم أي ميزة ذكاء اصطناعي في الباقة ولم تقرأ أكثر من ٥ ملفات نصاً كاملاً في المكتبة، ولا يمنع الاسترداد تصفح المكتبة في هذه الحدود، ويُردّ المبلغ كاملاً شاملاً الضريبة، وفق",
-    "خصم المؤسس ١٥٪ على شحنات النقاط وعلى أي باقة تشتريها من نظامي",
+    "خصم المؤسس ١٥٪ على شحنات النقاط وعلى أي باقة",
     "في ساعات لا في أيام",
   ]) {
     assert.ok(page.includes(s), s);
   }
+  // l20 (L20-02): the 50-point gate on reading is gone from every line of the page.
+  // Negative control: the base page fails here (h2, FAQ and join card all said it).
+  assert.doesNotMatch(page, /ألا ينزل رصيدك عن|بلوغ رصيدك ٥٠|50 نقطة/);
+  // the saving is computed, never typed: no hand-written 75 / 85 percent
+  assert.doesNotMatch(page, /٧٥٪|٨٥٪/);
   // l9: the old «always open» and «top-ups only» lines are gone; R62: no «other tool» output on the page
   assert.doesNotMatch(page, /وتبقى المكتبة مفتوحة طوال السنة|شحنات النقاط وحدها|مخرج مستقل|ToolsShowcase/);
   assert.doesNotMatch(page, /٣٦٥ يوماً/, "the library is a year from activation, not a fixed 365 days");

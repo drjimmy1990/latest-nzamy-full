@@ -9308,3 +9308,383 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
                         and tg.tgrelid in (to_regclass('public.time_entries'), to_regclass('public.lawyer_expenses'),
                                            to_regclass('public.client_trust_ledger'), to_regclass('public.contracts'))), false) as ok;
 -- <<< verify:l19_office_insert_guard
+-- >>> verify:l20_ind_ai_fair_use_5 — supabase/tests/rls/l20_ind_ai_fair_use_5.test.sql
+-- Batch l20 «ai» (L20-04, owner 28 Nov 2026): the ind-ai fair use is 5 questions + 2 works a Riyadh month.
+-- 20261215_50 runs AFTER the deploy. Before it runs, the first two checks answer ok = false («run …»).
+select 'l20 ai: ai_plan_allowance_status defaults to 5 questions and keeps the Riyadh month, the failed-run rule and the clamp (run 20261215_50)' as check,
+       coalesce(position('v_q      int := 5;' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('Asia/Riyadh' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('r.status <> ''failed''' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('least(1000, greatest(0,' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0, false) as ok;
+select 'l20 ai: the ind_ai_fair_use setting is 5 questions + 2 works (run 20261215_50; another number means someone set it by hand)' as check,
+       coalesce((select value -> 'questions_per_month' = '5'::jsonb and value -> 'works_per_month' = '2'::jsonb
+                   from public.platform_settings where key = 'ind_ai_fair_use'), false) as ok;
+select 'l20 ai: ai_plan_allowance_status stays SECURITY DEFINER, empty search_path, service_role only' as check,
+       coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.ai_plan_allowance_status(uuid)')), false) as ok;
+-- <<< verify:l20_ind_ai_fair_use_5
+-- >>> verify:l20_coupons — supabase/tests/rls/l20_account_coupons.test.sql
+-- Batch l20 (owner package of 28 Nov, L20-09): library-days and bundle codes in the account box.
+-- 20261215_30 runs BEFORE the deploy; before it runs the checks below answer ok = false («run 20261215_30»).
+select 'l20 coupons: coupons.discount_type takes library_days / bundle_grant (one CHECK), with library_days_granted, gift_points_valid_days and the shape CHECK (run 20261215_30)' as check,
+       coalesce((select position('library_days' in pg_catalog.pg_get_constraintdef(k.oid)) > 0
+                        and position('bundle_grant' in pg_catalog.pg_get_constraintdef(k.oid)) > 0
+                        and position('plan_upgrade' in pg_catalog.pg_get_constraintdef(k.oid)) > 0
+                   from pg_catalog.pg_constraint k
+                  where k.conrelid = to_regclass('public.coupons') and k.conname = 'coupons_discount_type_check'), false)
+       and coalesce((select count(*) = 1 from pg_catalog.pg_constraint k
+                      where k.conrelid = to_regclass('public.coupons') and k.contype = 'c'
+                        and pg_catalog.pg_get_constraintdef(k.oid) like '%plan_upgrade%'), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_constraint k
+                             where k.conrelid = to_regclass('public.coupons') and k.conname = 'coupons_account_grant_shape_check'), false)
+       and coalesce((select count(*) = 2 from pg_catalog.pg_attribute a
+                      where a.attrelid = to_regclass('public.coupons') and not a.attisdropped
+                        and a.attname in ('library_days_granted', 'gift_points_valid_days')), false) as ok;
+select 'l20 coupons: coupon_redemptions takes library_days / bundle, keeps its full-discount CHECK, and a signed-in user reads library_days of his own rows only (never library_grant_id) (run 20261215_30)' as check,
+       coalesce((select position('bundle' in pg_catalog.pg_get_constraintdef(k.oid)) > 0
+                   from pg_catalog.pg_constraint k
+                  where k.conrelid = to_regclass('public.coupon_redemptions') and k.conname = 'coupon_redemptions_kind_check'), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_constraint k
+                             where k.conrelid = to_regclass('public.coupon_redemptions') and k.conname = 'coupon_redemptions_full_discount_check'), false)
+       and coalesce((select has_column_privilege('authenticated', a.attrelid, a.attname, 'SELECT')
+                             and not has_column_privilege('anon', a.attrelid, a.attname, 'SELECT')
+                        from pg_catalog.pg_attribute a
+                       where a.attrelid = to_regclass('public.coupon_redemptions') and a.attname = 'library_days' and not a.attisdropped), false)
+       and coalesce((select not has_column_privilege('authenticated', a.attrelid, a.attname, 'SELECT')
+                        from pg_catalog.pg_attribute a
+                       where a.attrelid = to_regclass('public.coupon_redemptions') and a.attname = 'library_grant_id' and not a.attisdropped), false) as ok;
+select 'l20 coupons: redeem_account_coupon is SECURITY DEFINER with an empty search_path, service_role only, locks the coupon row and grants the days through library_grant_access (run 20261215_30)' as check,
+       coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                        and position('for update' in lower(pg_catalog.pg_get_functiondef(p.oid))) > 0
+                        and position('library_grant_access' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.redeem_account_coupon(uuid,text,integer,integer,timestamptz)')), false) as ok;
+-- <<< verify:l20_coupons
+-- >>> verify:l20_devices — supabase/tests/rls/l20_device_self_swap.test.sql
+-- Batch l20 (L20-05 / owner ٢٥٣): self-service device removal (1 per 30 days, 2 per 90), idle release at 60 days,
+-- test accounts first (the public switch untouched). 20261215_60 runs BEFORE the deploy; before it runs each
+-- check answers ok = false («run 20261215_60»).
+select 'l20 devices: account_device_self_remove(uuid,uuid,text) and account_device_swap_window(uuid) are SECURITY DEFINER with an empty search_path, service role only; the removal checks the caller''s own device, the window and writes the ledger (run 20261215_60)' as check,
+       coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and position('caller_unregistered' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('account_device_swap_window(p_user)' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('insert into public.account_device_self_swaps' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_device_self_remove(uuid,uuid,text)')), false)
+       and coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and position('interval ''30 days''' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('interval ''90 days''' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_device_swap_window(uuid)')), false) as ok;
+select 'l20 devices: account_device_gate releases idle devices (60 days) and reads the test accounts, keeping the l19 rules (run 20261215_60)' as check,
+       coalesce((select position('''idle_release''' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('interval ''60 days''' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('account_device_limit_test_users' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('d.kind = v_kind' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('v_recent >= 5' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('platform_staff' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_device_gate(uuid,text,text,text)')), false) as ok;
+select 'l20 devices: account_device_self_swaps has RLS on and no anon / authenticated access; library_monitor_settings.account_device_limit_test_users exists; revoke_reason allows idle_release (run 20261215_60)' as check,
+       coalesce((select c.relrowsecurity
+                        and not has_table_privilege('anon', c.oid, 'SELECT')
+                        and not has_table_privilege('authenticated', c.oid, 'SELECT')
+                        and not has_table_privilege('authenticated', c.oid, 'INSERT')
+                   from pg_catalog.pg_class c where c.oid = to_regclass('public.account_device_self_swaps')), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_attribute
+                             where attrelid = to_regclass('public.library_monitor_settings')
+                               and attname = 'account_device_limit_test_users' and not attisdropped), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_constraint con
+                             where con.conrelid = to_regclass('public.user_devices') and con.contype = 'c'
+                               and pg_catalog.pg_get_constraintdef(con.oid) ~ 'idle_release'), false) as ok;
+-- <<< verify:l20_devices
+-- >>> verify:l20_article_merge — Docker-tested with a fixture built from the 2026-11-29 refetch (generated outside the repo; see the l20 merge report)
+-- l20 (owner ٢٦٢): the 58 kept articles hold the merged body and no merged-away article is still published
+-- next to its merged article. 20261215_80 runs right after the deploy; before it runs the check answers ok = false.
+-- A kept article SKIPPED by the run (edited since 2026-11-29) also answers false here — merge it by hand.
+select 'l20 article merge: all 58 kept articles hold the merged body, the 62 merged-away ones are not published, the backup table is service-only (run 20261215_80)' as check,
+       coalesce((select count(*) = 58 from (values
+    ('abuse-of-rights-malicious-lawsuits-saudi-arabia', '86e880ad562058493fe2c317fd0d2cdb'),
+    ('anti-harassment-crimes-saudi-law', '680f13989ae4301d91d84055e7d6cb95'),
+    ('assignment-of-right-debt-transfer-saudi-2026', 'c97d7dc709619915e35a1bc8cf963631'),
+    ('bad-check-penalty-saudi-execution-steps', 'f829a7a0055d7fbe7cbd524a38d1aa2a'),
+    ('combating-begging-penalties-deportation-saudi', 'd224d0af167315128ebd8df19aecc14b'),
+    ('commercial-concealment-types-penalties-saudi', 'a15166cae4da6c5ea8c23dbe3a6f192d'),
+    ('commercial-contracts-drafting-liquidated-damages-force-majeure', 'b9e8fdb35ae8dad857ff497fe0eca08c'),
+    ('commercial-franchise-contract-disclosure-termination', 'd7f670a9a21c9b5304d9261097da5e9d'),
+    ('commercial-fraud-penalties-saudi', '39418d0f2b0914d25102da5cf09ebc0d'),
+    ('company-incorporation-saudi-arabia', 'c3e475dd08b3702208cbd19913949417'),
+    ('completion-certificate-building-electricity-connection-saudi', '3129c5bc1f0650b2f80852893ddb99df'),
+    ('corporate-trade-secrets-protection-saudi', '46e67343defaedaa967fa02e9a77d6c2'),
+    ('custody-conditions-repeal-saudi-2026', '4f41b50c6524496d402a9a5d59f74121'),
+    ('cyber-defamation-penalty-saudi-arabia', '41cfe1c9b0c91cd10a7fa739e73461bb'),
+    ('decennial-liability-construction-contracts-saudi', '33639adb44c8f92436b7b18011f1dc0f'),
+    ('domestic-takhbeeb-spouses-saudi', 'a5a959efce87c352656e77a9d7dbb005'),
+    ('domestic-violence-and-child-protection-saudi', 'e1ad2083e863ad2d823b84c1b68c6980'),
+    ('drug-crimes-and-penalties-saudi-arabia', '3c6a87d901a9c72c1d3e616b37499abe'),
+    ('e-commerce-saudi-regulations-conditions-2026', '756badb056a26560c885f250a970fb32'),
+    ('expropriation-property-compensation-saudi-arabia-2026', 'f35657730b210a07bbf0a149741bc409'),
+    ('flexible-remote-work-saudi-labor-law', '09343c1e55139fe840caf32c8d8e2f5f'),
+    ('foreign-companies-establishment-saudi-misa', '4f1dccff4096eb2d0311bfdc20218a66'),
+    ('foreign-investment-saudi-misa-license', 'c94d5bbb5ace1842191eacd72034f82b'),
+    ('freelance-document-terms-effect-saned-social-security', '982d251eba287bc290e2aeca9209aabb'),
+    ('guardianship-minor-saudi-2026', 'e302e449b4d82b7ffa73052dfe72c615'),
+    ('incorporating-professional-companies-lawyers-engineers', '646402259f1e322f07f4cea2bbda8877'),
+    ('inheritance-settlement-saudi-2026', '16a2c241633a47177c343ef8e77b2e51'),
+    ('judicial-custody-requirements-and-procedures-saudi', '5bd89ae0bbcb0ecf98b1065a4945ebf2'),
+    ('juvenile-law-and-penalties-in-saudi-arabia-2026', 'a608a37d436f739d24266714d23b53b9'),
+    ('labor-courts-settlement-wage-claims-saudi', 'd96f108b79ca1c3ca8bc0f68e0d9da93'),
+    ('marriage-permit-non-saudi-wife-2026', 'cf3e59e819fd12508ec6207ba80c8f95'),
+    ('military-retirement-disability-injuries', 'fea9a47baf7f761c3d37f984498a8e94'),
+    ('military-trials-rights-personnel-saudi', '73e345c99bfd7b487b9d0ef2b8df397f'),
+    ('new-foreign-investment-system-saudi', 'edfbb2f7319d75d0e61fde1839c7804c'),
+    ('non-saudi-real-estate-ownership-regulations-2026', 'd30d5c8f591c372e16cba84430b3dcc4'),
+    ('off-plan-sales-wafi-guarantees-saudi', '145b423f647fc0dbec5df3abd935267f'),
+    ('parents-disobedience-elderly-rights-law-saudi-arabia', 'ea1d2065b09008ca1980649a43a67af0'),
+    ('perjury-and-false-oath-saudi-penalties', 'ce5c706d23289f514615e59c4751b36a'),
+    ('pollution-waste-dumping-penalties-saudi-2026', '805e45f0bc78d9628e1ce0551c37afc8'),
+    ('power-influence-abuse-saudi-law', '1be65a5b65eca572a305e441fd6482f1'),
+    ('professional-players-contracts-saudi-arabia', '41656b75f56096e40e9d3c2dff0fe82f'),
+    ('protecting-software-applications-saudi-arabia', 'c3a7e85c1af13f93c53ec532e297dd17'),
+    ('real-estate-contributions-rules-saudi', '227a73cc875f1534306a264010659458'),
+    ('real-estate-finance-contract-risks', 'a1671dfe519509ffbc9d850655d153e0'),
+    ('register-trademark-saudi-arabia-saip', '03d1cc13d6d73345c2bcfe832165dac3'),
+    ('revocable-irrevocable-divorce-saudi-2026', 'e91c1c013aaea18889b27b5b720a1437'),
+    ('safe-agreement-early-funding-equivalent-saudi', '12f4894d1ef4e0168e2b9b9370f325c9'),
+    ('sama-banking-disputes-committee-guide', '2a78fbb00e161ec7d6235cbd52084c22'),
+    ('saudi-execution-court-suspension-of-judgments', 'a1dc8487f29d5efc50d52dd09789640e'),
+    ('saudi-labor-law-amendments-2026', '8621d0a70152d60e95a98925ddae03c1'),
+    ('saudi-personal-data-protection-law-pdpl-2026', '59000796023d0d004c0de06f2e2aa092'),
+    ('simulated-contracts-sham-sales-saudi-2026', '726518943bcb12939af349a1ad738807'),
+    ('suspending-government-services-regulations-saudi-arabia-2026', 'f0d318dee84340180a0a84eaa2933bc6'),
+    ('traffic-violation-appeal-saudi-arabia', '6ba014d318d72fc32dfac8d17481146b'),
+    ('unauthorized-photography-penalty-saudi-arabia', '745c2b441d6ede1dcc8184796fb284b9'),
+    ('unlicensed-wells-groundwater-penalties-saudi-2026', '47bf2fb5ba6d54be7e1e30948940b76b'),
+    ('white-lands-fees-saudi-arabia-2026', 'e7970d199920ebaf190e184f7700e100'),
+    ('wills-endowments-saudi-2026', '24fc46667b01f7f9d12251b51fc164eb')
+       ) v(slug, new_md5) join public.articles a on a.slug = v.slug and md5(coalesce(a.body, '')) = v.new_md5 and a.status = 'published'), false)
+       and coalesce((select count(*) = 0 from (values
+    ('abuse-office-corruption-disciplinary-system-saudi-2026', 'power-influence-abuse-saudi-law'),
+    ('anti-begging-law-saudi', 'combating-begging-penalties-deportation-saudi'),
+    ('anti-harassment-punishments-saudi', 'anti-harassment-crimes-saudi-law'),
+    ('banking-disputes-committees-saudi-rules', 'sama-banking-disputes-committee-guide'),
+    ('check-without-balance-crimes-penalties-saudi', 'bad-check-penalty-saudi-execution-steps'),
+    ('child-custody-priority-saudi-2026', 'custody-conditions-repeal-saudi-2026'),
+    ('civil-assignment-rights-debts', 'assignment-of-right-debt-transfer-saudi-2026'),
+    ('commercial-concealment-penalties-saudi', 'commercial-concealment-types-penalties-saudi'),
+    ('commercial-franchise-rights-obligations-saudi', 'commercial-franchise-contract-disclosure-termination'),
+    ('commercial-fraud-violations-reputation-businesses', 'commercial-fraud-penalties-saudi'),
+    ('company-incorporation-saudi-arabia-2026', 'company-incorporation-saudi-arabia'),
+    ('construction-contract-decennial-liability-saudi-2026', 'decennial-liability-construction-contracts-saudi'),
+    ('counter-letter-sham-sales-saudi-2026', 'simulated-contracts-sham-sales-saudi-2026'),
+    ('court-inheritance-division-saudi-2026', 'inheritance-settlement-saudi-2026'),
+    ('defamation-slander-twitter-cybercrime-saudi', 'cyber-defamation-penalty-saudi-arabia'),
+    ('domestic-violence-penalties-saudi-law', 'domestic-violence-and-child-protection-saudi'),
+    ('drafting-commercial-contracts-conditions-nullity-saudi', 'commercial-contracts-drafting-liquidated-damages-force-majeure'),
+    ('drug-possession-saudi-2026-use-trafficking', 'drug-crimes-and-penalties-saudi-arabia'),
+    ('e-commerce-store-obligations-consumer-rights', 'e-commerce-saudi-regulations-conditions-2026'),
+    ('ecommerce-law-saudi-consumer-rights-2026', 'e-commerce-saudi-regulations-conditions-2026'),
+    ('foreign-investment-misa-licenses-saudi', 'foreign-investment-saudi-misa-license'),
+    ('freelance-document-vs-commercial-registration-saudi', 'freelance-document-terms-effect-saned-social-security'),
+    ('insufficient-funds-check-crime-saudi-law', 'bad-check-penalty-saudi-execution-steps'),
+    ('judicial-receivership-partner-dismissal-saudi', 'judicial-custody-requirements-and-procedures-saudi'),
+    ('juvenile-criminal-rights-saudi-law', 'juvenile-law-and-penalties-in-saudi-arabia-2026'),
+    ('labor-courts-jurisdictions-lawsuit-steps-saudi', 'labor-courts-settlement-wage-claims-saudi'),
+    ('legal-equivalent-safe-agreement-saudi-system', 'safe-agreement-early-funding-equivalent-saudi'),
+    ('malicious-lawsuits-penalties-saudi-arabia', 'abuse-of-rights-malicious-lawsuits-saudi-arabia'),
+    ('marriage-saudi-man-foreign-woman', 'marriage-permit-non-saudi-wife-2026'),
+    ('military-court-martial-disciplinary-procedures-saudi', 'military-trials-rights-personnel-saudi'),
+    ('non-saudi-real-estate-investment-2026', 'non-saudi-real-estate-ownership-regulations-2026'),
+    ('off-plan-buying-wafi-platform-saudi', 'off-plan-sales-wafi-guarantees-saudi'),
+    ('officers-individuals-military-retirement-system-saudi', 'military-retirement-disability-injuries'),
+    ('parental-abuse-penalties-saudi-2026', 'parents-disobedience-elderly-rights-law-saudi-arabia'),
+    ('perjury-saudi-system-penalties-procedures-2026', 'perjury-and-false-oath-saudi-penalties'),
+    ('photography-public-places-privacy-saudi', 'unauthorized-photography-penalty-saudi-arabia'),
+    ('player-transfer-disputes-professional-contracts-saudi-arabia', 'professional-players-contracts-saudi-arabia'),
+    ('professional-companies-saudi-conditions-procedures', 'incorporating-professional-companies-lawyers-engineers'),
+    ('prohibiting-non-saudis-flexible-work-rules', 'flexible-remote-work-saudi-labor-law'),
+    ('property-expropriation-public-benefit-compensation-saudi', 'expropriation-property-compensation-saudi-arabia-2026'),
+    ('protecting-smart-apps-ip-startups', 'protecting-software-applications-saudi-arabia'),
+    ('protection-of-trade-secrets-saudi-arabia', 'corporate-trade-secrets-protection-saudi'),
+    ('real-estate-contributions-licensing-saudi', 'real-estate-contributions-rules-saudi'),
+    ('real-estate-finance-problems-saudi', 'real-estate-finance-contract-risks'),
+    ('registering-foreign-company-saudi', 'foreign-companies-establishment-saudi-misa'),
+    ('revocable-divorce-najiz-saudi-2026', 'revocable-irrevocable-divorce-saudi-2026'),
+    ('sama-banking-finance-committees-jurisdiction', 'sama-banking-disputes-committee-guide'),
+    ('saudi-building-completion-certificate-rules-2026', 'completion-certificate-building-electricity-connection-saudi'),
+    ('saudi-data-protection-compliance-pdpl-2026', 'saudi-personal-data-protection-law-pdpl-2026'),
+    ('saudi-labor-law-new-amendments-2026', 'saudi-labor-law-amendments-2026'),
+    ('saudi-real-estate-expropriation-public-benefit-2026', 'expropriation-property-compensation-saudi-arabia-2026'),
+    ('saudi-real-estate-white-lands-fees-rules-2026', 'white-lands-fees-saudi-arabia-2026'),
+    ('suspension-of-execution-in-saudi-law', 'saudi-execution-court-suspension-of-judgments'),
+    ('takhbeeb-spousal-alienation-crime-saudi', 'domestic-takhbeeb-spouses-saudi'),
+    ('trademark-protection-saudi-arabia', 'register-trademark-saudi-arabia-saip'),
+    ('traffic-violation-appeal-saher-system', 'traffic-violation-appeal-saudi-arabia'),
+    ('travel-ban-and-service-suspension-lifting-rules', 'suspending-government-services-regulations-saudi-arabia-2026'),
+    ('trusteeship-minor-saudi-2026', 'guardianship-minor-saudi-2026'),
+    ('updated-foreign-investment-system-saudi', 'new-foreign-investment-system-saudi'),
+    ('waste-management-saudi-mowan-2026', 'pollution-waste-dumping-penalties-saudi-2026'),
+    ('well-drilling-licenses-groundwater-saudi-2026', 'unlicensed-wells-groundwater-penalties-saudi-2026'),
+    ('wills-endowments-establishment-saudi-2026', 'wills-endowments-saudi-2026')
+       ) w(slug, kept_slug) join public.articles a on a.slug = w.slug and a.status = 'published'), false)
+       and coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.article_merge_backup_l20')), false)
+       and case when to_regclass('public.article_merge_backup_l20') is null then false
+                else not has_table_privilege('anon', 'public.article_merge_backup_l20', 'SELECT')
+                     and not has_table_privilege('authenticated', 'public.article_merge_backup_l20', 'SELECT') end as ok;
+-- <<< verify:l20_article_merge
+-- >>> verify:l20_execution_imprisonment_fix — Docker-tested with the same fixture (see the l20 merge report)
+-- l20 (owner ruling 5): the execution-imprisonment article no longer says the imprisonment was abolished,
+-- in its body or its structured-data FAQ. 20261215_81 runs after 20261215_80; before it runs ok = false.
+select 'l20 execution imprisonment: cancellation-execution-imprisonment-saudi-2026 holds the corrected body and FAQ (run 20261215_81)' as check,
+       coalesce((select md5(coalesce(a.body, '')) = '1dba6ed3ba2ebae88c3e53d6e824f77e'
+                        and position('نعم، اعتمد النظام الجديد' in coalesce(a.aeo_pairs::text, '')) = 0
+                   from public.articles a where a.slug = 'cancellation-execution-imprisonment-saudi-2026'), false) as ok;
+-- <<< verify:l20_execution_imprisonment_fix
+-- >>> verify:l20_whatsapp_otp_limits — supabase/tests/rls/l20_whatsapp_otp_limits.test.sql
+-- l20 (L20-01): WhatsApp code limits shared by the sign-up and reset codes (per number, per visitor hash).
+-- 20261215_40 runs BEFORE the deploy; before it runs the checks answer ok = false.
+select 'l20 whatsapp otp limits: the 5-argument phone_otp_issue / pw_reset_issue and whatsapp_otp_shared_limits are SECURITY DEFINER with an empty search_path, service_role only, and apply the shared limits (run 20261215_40)' as check,
+       coalesce((select count(*) = 3
+                        and bool_and(p.prosecdef
+                                     and p.proconfig @> array['search_path=""']
+                                     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                     and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                     and has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.phone_otp_issue(uuid,text,text,text,text)'),
+                                  to_regprocedure('public.pw_reset_issue(uuid,text,text,text,text)'),
+                                  to_regprocedure('public.whatsapp_otp_shared_limits(text,text)'))), false)
+       and coalesce(position('whatsapp_otp_shared_limits' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_otp_issue(uuid,text,text,text,text)'))) > 0
+                and position('whatsapp_otp_shared_limits' in pg_catalog.pg_get_functiondef(to_regprocedure('public.pw_reset_issue(uuid,text,text,text,text)'))) > 0, false) as ok;
+select 'l20 whatsapp otp limits: the 4-argument issue functions forward to their 5-argument twins (run 20261215_40)' as check,
+       coalesce(position('null::text' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_otp_issue(uuid,text,text,text)'))) > 0
+                and position('null::text' in pg_catalog.pg_get_functiondef(to_regprocedure('public.pw_reset_issue(uuid,text,text,text)'))) > 0, false) as ok;
+select 'l20 whatsapp otp limits: both code tables carry ip_hash (run 20261215_40)' as check,
+       coalesce((select count(*) = 2 from information_schema.columns
+                  where table_schema = 'public' and column_name = 'ip_hash'
+                    and table_name in ('phone_otp_challenges', 'password_reset_challenges')), false) as ok;
+-- <<< verify:l20_whatsapp_otp_limits
+-- >>> verify:l20_signup_phone_guard — supabase/tests/rls/l20_signup_phone_guard.test.sql
+-- l20 (LIVE-29-01 part 1): no NEW account with a mobile confirmed on another account or reserved by a live code.
+-- 20261215_41 runs before or after the deploy; before it runs the check answers ok = false.
+select 'l20 signup phone guard: signup_phone_unavailable (service_role only) and trg_signup_phone_guard (BEFORE INSERT on profiles) are in place, SECURITY DEFINER with an empty search_path (run 20261215_41)' as check,
+       coalesce((select count(*) = 2
+                        and bool_and(p.prosecdef
+                                     and p.proconfig @> array['search_path=""']
+                                     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                     and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.signup_phone_unavailable(uuid,text)'),
+                                  to_regprocedure('public.signup_phone_guard()'))), false)
+       and coalesce(has_function_privilege('service_role', 'public.signup_phone_unavailable(uuid,text)', 'EXECUTE'), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_trigger tg
+                             where tg.tgrelid = 'public.profiles'::regclass and tg.tgname = 'trg_signup_phone_guard'
+                               and tg.tgenabled <> 'D' and not tg.tgisinternal
+                               and tg.tgfoid = to_regprocedure('public.signup_phone_guard()')), false) as ok;
+-- <<< verify:l20_signup_phone_guard
+-- >>> verify:l20_paylinks — supabase/tests/rls/l20_admin_payment_links.test.sql
+-- l20 (L20-08): admin payment links on Moyasar invoices — service role only, the paid apply under a row lock, receipt once.
+-- 20261215_20 runs before or after the deploy; before it runs the check answers ok = false.
+select 'l20 payment links: admin_payment_links has RLS on, no policy and no anon/authenticated privilege; admin_payment_link_apply and next_payment_link_reference are SECURITY DEFINER with an empty search_path, row-locked, service role only (run 20261215_20)' as check,
+       coalesce((select c.relrowsecurity
+                        and not exists (select 1 from pg_catalog.pg_policy p where p.polrelid = c.oid)
+                        and not has_table_privilege('authenticated', c.oid, 'SELECT')
+                        and not has_table_privilege('anon', c.oid, 'SELECT')
+                        and not has_table_privilege('authenticated', c.oid, 'UPDATE')
+                   from pg_catalog.pg_class c where c.oid = to_regclass('public.admin_payment_links')), false)
+       and coalesce((select p.prosecdef
+                            and p.proconfig @> array['search_path=""']
+                            and position('for update' in lower(pg_catalog.pg_get_functiondef(p.oid))) > 0
+                            and position('public.next_receipt_number()' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                            and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                            and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                       from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.admin_payment_link_apply(uuid, text, text, timestamp with time zone, integer, text, text, uuid)')), false)
+       and coalesce((select p.prosecdef and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.next_payment_link_reference()')), false) as ok;
+-- <<< verify:l20_paylinks
+-- >>> verify:live29_delete_test_accounts — supabase/tests/rls/live29_delete_test_accounts.test.sql
+-- LIVE-29-04 (batch l20, owner 29 Nov): the six frozen test accounts are gone and admin@nezamy.sa is not.
+-- 20261215_70 is run by hand (dry run, then apply with the typed confirm) after its pg_dump backup;
+-- before the apply the check answers ok = false. The six addresses are matched by md5 (they are written
+-- out only in 20261215_70 itself).
+select 'live29 delete: none of the six test accounts remains, admin@nezamy.sa is still there (run 20261215_70 with -v confirm)' as check,
+       coalesce(not exists (select 1 from auth.users u
+                             where pg_catalog.md5(pg_catalog.lower(u.email)) in (
+                               'ba31cdfe82b10d987c383141484a2b57', 'ab93e0b5de34f69c45bfcc70ed2acff8', '11175832cff2ccbd78e14659b67926bf',
+                               'fbb212c070017a004ed6e443c7b0ab5b', '0ab823ee74eae513b4b75fea5fbba386', '01ba7e73e56f0b46757eaed9579bf79b')), false)
+       and coalesce(exists (select 1 from auth.users u where pg_catalog.lower(u.email) = 'admin@nezamy.sa'), false) as ok;
+-- <<< verify:live29_delete_test_accounts
+-- >>> verify:live29_account_facts — supabase/tests/rls/live29_admin_account_facts.test.sql
+-- LIVE-29-01/02 (batch l20): the admin screens' facts (confirmed mobile, last sign-in, library, shared number, balance).
+-- 20261215_71 runs before or after the deploy; before it runs the check answers ok = false.
+select 'live29 account facts: admin_account_facts(uuid[]) and its credits helper, SECURITY DEFINER with an empty search_path, no anon / authenticated execute (run 20261215_71)' as check,
+       coalesce((select pg_catalog.bool_and(p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.admin_account_facts(uuid[])'),
+                                  to_regprocedure('public.admin_account_library_credits(uuid)'))), false)
+       and to_regprocedure('public.admin_account_facts(uuid[])') is not null
+       and to_regprocedure('public.admin_account_library_credits(uuid)') is not null as ok;
+-- <<< verify:live29_account_facts
+-- >>> verify:live29_laws_hub_order — supabase/tests/rls/live29_laws_hub_order.test.sql
+-- LIVE-29-03 (batch l20): the /laws hub order — Arabic first, a leading file index ignored, the slug breaking ties.
+-- 20261215_72 runs before the deploy (or after: the hub falls back to the old order); before it runs ok = false.
+select 'live29 laws hub order: view library.laws_hub_order (hub_group, hub_title), not readable by anon / authenticated (run 20261215_72)' as check,
+       coalesce(to_regclass('library.laws_hub_order') is not null
+                and not has_table_privilege('anon', to_regclass('library.laws_hub_order'), 'SELECT')
+                and not has_table_privilege('authenticated', to_regclass('library.laws_hub_order'), 'SELECT')
+                and exists (select 1 from pg_catalog.pg_attribute a
+                             where a.attrelid = to_regclass('library.laws_hub_order') and a.attname = 'hub_group' and not a.attisdropped)
+                and exists (select 1 from pg_catalog.pg_attribute a
+                             where a.attrelid = to_regclass('library.laws_hub_order') and a.attname = 'hub_title' and not a.attisdropped), false) as ok;
+-- <<< verify:live29_laws_hub_order
+-- >>> verify:l20_library_trial
+-- Batch l20 campaign (LAWYER30 v3.4 + lib-m1 + L20-02): run 20261215_10 BEFORE the deploy, 20261215_11 before or after.
+select 'l20 campaign: library_access_grants accepts lib-m1 and campaign_trial (run 20261215_10)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''lib-m1''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = 'public.library_access_grants'::regclass and c.conname = 'library_access_grants_plan_ref_check'), false)
+       and coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''campaign_trial''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = 'public.library_access_grants'::regclass and c.conname = 'library_access_grants_source_check'), false) as ok;
+select 'l20 campaign (L20-02 / ٢٤٥): library_min_points_to_browse is 0 — reading the library needs no points (run 20261215_10)' as check,
+       coalesce((select (ps.value -> 'points') = '0'::jsonb from public.platform_settings ps where ps.key = 'library_min_points_to_browse'), false) as ok;
+select 'l20 campaign: library_plan_points names lib-m1 (25 by the owner) or no row exists (code default 25) (run 20261215_10)' as check,
+       coalesce((select ps.value ? 'lib-m1' from public.platform_settings ps where ps.key = 'library_plan_points'), true) as ok;
+select 'l20 campaign: LAWYER30 tables server-only, redeem_verified_lawyer_trial_coupon definer + service role only (run 20261215_10)' as check,
+       to_regclass('public.verified_library_trial_campaign') is not null
+       and to_regclass('public.library_trial_coupon_redemptions') is not null
+       and to_regclass('public.library_engagement_events') is not null
+       and to_regclass('public.library_trial_followups') is not null
+       and coalesce((select bool_and(c.relrowsecurity) from pg_catalog.pg_class c
+                      where c.oid in (to_regclass('public.verified_library_trial_campaign'), to_regclass('public.library_trial_coupon_redemptions'),
+                                      to_regclass('public.library_engagement_events'), to_regclass('public.library_trial_followups'))), false)
+       and not coalesce(has_table_privilege('authenticated', 'public.library_trial_coupon_redemptions', 'SELECT'), true)
+       and not coalesce(has_table_privilege('anon', 'public.verified_library_trial_campaign', 'SELECT'), true)
+       and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)')), false)
+       and not coalesce(has_function_privilege('authenticated', 'public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)', 'EXECUTE'), true)
+       and not coalesce(has_function_privilege('anon', 'public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)', 'EXECUTE'), true) as ok;
+select 'l20 campaign: the library_30d_launch_v3 campaign row exists (opened by the operator with the owner''s closing date)' as check,
+       coalesce((select count(*) = 1 from public.verified_library_trial_campaign where slug = 'library_30d_launch_v3'), false) as ok;
+select 'l20 campaign (v3.4 §7.2): founder_activate writes no independent_output, keeps drafting_work 6 + library_question 20 (run 20261215_11)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'independent_output') = 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''library_question'', 20, 20') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''drafting_work'', 6, 6') > 0
+                        and p.proconfig @> array['search_path=""']
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.founder_activate(uuid)')), false) as ok;
+-- <<< verify:l20_library_trial

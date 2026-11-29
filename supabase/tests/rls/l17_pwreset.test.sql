@@ -2,12 +2,22 @@
 -- WhatsApp code to the account's confirmed mobile).
 --
 -- CHAIN (run.sh, postgres:16; stubs.sql loads first by itself). 20261207_10
--- runs TWICE. From the repo root, in Git Bash:
+-- runs TWICE, then 20261215_40 (l20: a fully migrated database — see the l20
+-- fixer note below). From the repo root, in Git Bash:
 --   R=supabase/tests/rls; M=supabase/migrations; bash $R/run.sh \
 --     $R/prelude_l15_phone_otp.sql $M/20261205_10_phone_otp.sql \
 --     $R/prelude_l17_pwreset.sql \
 --     $M/20261207_10_password_reset_whatsapp.sql $M/20261207_10_password_reset_whatsapp.sql \
+--     $M/20261215_40_l20_whatsapp_otp_limits.sql \
 --     $R/l17_pwreset.test.sql
+--
+-- l20 fixer (review F11): 20261215_40 (batch l20, L20-01 §2) deliberately
+-- shares the per-number 60 s cooldown between the sign-up and the reset
+-- codes. Q2's «a reset code issued» right after a sign-up code to the same
+-- number was the l17 rule; it now answers `cooldown`, and the reset code is
+-- issued once the sign-up code is older than 60 s. Every other assertion
+-- (separate tables, the reset-to-reset cooldown, the 10-a-day cap, Q3…) is
+-- unchanged.
 --   Expect from each run of 20261207_10: «l17_pwreset verify: OK …».
 -- NEGATIVE CONTROL (must FAIL): add $R/sabotage_l17_pwreset_shared_codes.sql
 --   after the two 20261207_10 lines → «Q3 a sign-up code cannot reset a
@@ -80,7 +90,14 @@ select pg_temp.expect('Q1 an expired ban does not block', (select public.pw_rese
 select pg_temp.expect('Q2 a sign-up code (20261205_10) issued',
   (select public.phone_otp_issue('00000000-0000-0000-0000-0000000017a1',
      pg_temp.h('+966500001701'), '…01', pg_temp.h('signup-111111')) ->> 'ok'), 'true');
-select pg_temp.expect('Q2 a reset code issued',
+select pg_temp.expect('Q2 a reset code right after a sign-up code to the same number waits (l20, shared 60 s cooldown)',
+  (select public.pw_reset_issue('00000000-0000-0000-0000-0000000017a1',
+     pg_temp.h('+966500001701'), '…01', pg_temp.h('reset-111110')) ->> 'reason'), 'cooldown');
+reset role;
+update public.phone_otp_challenges set created_at = now() - interval '2 minutes'
+ where code_hash = pg_temp.h('signup-111111');
+set role service_role;
+select pg_temp.expect('Q2 a reset code issued once the sign-up code is older than 60 s',
   (select public.pw_reset_issue('00000000-0000-0000-0000-0000000017a1',
      pg_temp.h('+966500001701'), '…01', pg_temp.h('reset-222222')) ->> 'ok'), 'true');
 select pg_temp.expect('Q2 60 s cooldown between two reset codes',

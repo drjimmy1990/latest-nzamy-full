@@ -45,7 +45,8 @@ export const HUB_TITLE: Record<LibraryDocKind, string> = {
 
 /** One line under the heading. */
 export const HUB_INTRO: Record<LibraryDocKind, string> = {
-  law: "قائمة الأنظمة واللوائح السعودية في مكتبة نظامي مرتبة أبجدياً. افتح أي نظام لقراءته في القارئ.",
+  // LIVE-29-03 (batch l20): the Arabic titles first, the English checklists and annexes after them.
+  law: "قائمة الأنظمة واللوائح السعودية في مكتبة نظامي مرتبة أبجدياً، والقوائم والملاحق الإنجليزية في آخرها. افتح أي نظام لقراءته في القارئ.",
   order: "قائمة المراسيم والأوامر الملكية وقرارات مجلس الوزراء والتعاميم في مكتبة نظامي مرتبة أبجدياً.",
   collection: "مجموعات الأحكام والمبادئ القضائية السعودية في مكتبة نظامي مرتبة أبجدياً.",
   book: "كتب الفقه الإسلامي في مكتبة نظامي مرتبة أبجدياً.",

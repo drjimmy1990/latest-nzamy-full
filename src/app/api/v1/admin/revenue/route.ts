@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
 import { buildMonthlyBuckets, type LedgerRow } from "@/lib/services/revenueMath";
-import { isTestAccountId, readTestAccountIds } from "@/lib/testAccounts/testAccountIds";
+import { isTestAccountId, isTestAccountLink, readTestAccountIds } from "@/lib/testAccounts/testAccountIds";
 
 /**
  * GET /api/v1/admin/revenue — owner item ١٨٣.
@@ -124,7 +124,23 @@ export async function GET() {
       return NextResponse.json({ error: "تعذّرت قراءة طلبات الدفع." }, { status: 500 });
     }
 
+    // l20 (L20-08): money received through an admin payment link — LIVE mode
+    // only, status paid (a refunded / voided link is no longer revenue), on
+    // paid_at. Before 20261215_20 runs the table is missing: nothing is added.
+    // l20 fixer (review L-3): a test account's link (buyer or creator) is not revenue, as orders.
+    const linksRes = await admin
+      .from("admin_payment_links")
+      .select("total_halalas, paid_at, user_id, created_by")
+      .eq("mode", "live")
+      .eq("status", "paid")
+      .gte("paid_at", windowStart);
+    if (linksRes.error && !["42P01", "PGRST205"].includes(linksRes.error.code ?? "")) {
+      console.error("[admin/revenue] admin_payment_links read failed:", linksRes.error.code);
+      return NextResponse.json({ error: "تعذّرت قراءة روابط السداد." }, { status: 500 });
+    }
+
     const ledgerRows: LedgerRow[] = [
+      ...(linksRes.error ? [] : linksRes.data ?? []).filter((r) => !isTestAccountLink(testAccounts.ids, r)).map((r) => ({ amount: Number(r.total_halalas) / 100, occurredAt: r.paid_at as string })),
       ...(ordersRes.data ?? []).filter((r) => !isTestAccountId(testAccounts.ids, r.user_id)).map((r) => ({ amount: Number(r.total_halalas) / 100, occurredAt: r.paid_at as string })),
       ...(paymentsRes.data ?? []).map((r) => ({ amount: Number(r.amount), occurredAt: r.created_at as string })),
       ...(receiptsRes.data ?? []).map((r) => ({ amount: Number(r.amount), occurredAt: r.issued_at as string })),

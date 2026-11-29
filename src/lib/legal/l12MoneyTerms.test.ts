@@ -18,7 +18,8 @@ const POINT = "النقطة = ريال سعودي واحد قبل ضريبة ا�
 test("one version for /terms and /founder-terms, later than l9's 2026-11-21", () => {
   assert.equal(CURRENT_TERMS_VERSION, "2026-11-22");
   assert.equal(FOUNDER_TERMS_VERSION, CURRENT_TERMS_VERSION);
-  assert.equal(TERMS_LAST_UPDATED_AR, "٢٢ نوفمبر ٢٠٢٦");
+  // Batch l20 (owner ٢٦٤): «آخر تحديث» moved to the batch's date; the version stays.
+  assert.equal(TERMS_LAST_UPDATED_AR, "٣٠ نوفمبر ٢٠٢٦");
 });
 
 test("/terms §٦ states the point's value and the minimum top-up (individual 100, others 500), in both languages", () => {
@@ -39,16 +40,17 @@ test("l12 N9 (market) rides on the same version: /terms §٦ — no commission d
   const terms = read("app/terms/page.tsx");
   // seo2 review (owner ٢٥٧): «وسيط» left the clause. seo4 (owner ٢٦٥ + ٢٣٤,
   // ٢٦٤: same terms version): the agreement, the fees through the platform,
-  // no guaranteed outcome. Negative control: on 2ace6d79 the next two fail.
-  assert.ok(terms.includes("في سوق الطلبات: يتولّى الطلبَ المحامي المرخّص المنضم إلى المنصة الذي قبله، ويكون الاتفاق على القضية بين طالب الخدمة وذلك المحامي أو مكتبه، وتُحصَّل الأتعاب عبر منصة نظامي (للمنصة أولاً ثم تُحوَّل للمحامي) ولا يُدفع أي مبلغ مباشرة خارج منصة نظامي، ولا تضمن المنصة نتيجة القضية."));
-  assert.ok(terms.includes("the platform does not guarantee the outcome of the case"));
+  // no guaranteed outcome; batch l20: the owner's exact ٢٦٥ sentence ends it.
+  // Negative control: on ba7869f6 (seo4) the next two fail.
+  assert.ok(terms.includes("في سوق الطلبات: يتولّى الطلبَ المحامي المرخّص المنضم إلى المنصة الذي قبله، ويكون الاتفاق على القضية بين طالب الخدمة وذلك المحامي أو مكتبه، وتُحصَّل الأتعاب عبر منصة نظامي (للمنصة أولاً ثم تُحوَّل للمحامي) ولا يُدفع أي مبلغ مباشرة خارج منصة نظامي، ولا تضمن المنصة نتيجة الطلب، ولا تُعدّ أميناً على أتعاب تُدفع خارجها."));
+  assert.ok(terms.includes("the platform does not guarantee the outcome of the request, and is not a trustee of fees paid outside it"));
   assert.ok(!terms.includes("تُقتطع عمولة الخدمة"), "no commission deducted before payout while payment is off");
   assert.ok(!terms.includes("is deducted directly from fees"));
   assert.ok(!terms.includes("عبر قنوات الدفع المعتمدة في المنصة وحدها"));
   assert.ok(!terms.includes("ويُصرف المستحق لمقدم الخدمة"));
   const gate = read("components/legal/TermsReacceptGate.tsx");
   assert.ok(!gate.includes("وسيط"), "seo4 (٢٦٥): no «وسيط» in the re-accept summary");
-  assert.ok(gate.includes("وفي سوق الطلبات يكون الاتفاق على القضية بين العميل والمحامي أو المكتب الذي يتولّاها، وتُحصَّل الأتعاب عبر منصة نظامي، ولا تضمن المنصة نتيجة القضية."));
+  assert.ok(gate.includes("وفي سوق الطلبات يكون الاتفاق على القضية بين العميل والمحامي أو المكتب الذي يتولّاها، وتُحصَّل الأتعاب عبر منصة نظامي، ولا تضمن المنصة نتيجة الطلب، ولا تُعدّ أميناً على أتعاب تُدفع خارجها."));
   assert.ok(!/an intermediary, not a guarantor/.test(gate));
 });
 

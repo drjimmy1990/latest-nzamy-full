@@ -6,8 +6,7 @@ import { logAdminAction } from "@/lib/auth/adminAudit";
 import { grantEntitlement, type GrantAction } from "@/lib/entitlements";
 import { libraryEndsAtAr, resolveLibraryRequestGrant } from "@/lib/libraryAccess";
 import { grantLibraryAccess } from "@/lib/libraryAccessServer";
-import { grantPointsTopupAudit, grantPointsTopupNoticeAr } from "@/lib/library/grantPointsTopup";
-import { topUpLibraryGrantPoints } from "@/lib/library/grantPointsTopupServer";
+import { LIBRARY_GRANT_TOPUP_OFF, grantPointsTopupAudit, grantPointsTopupNoticeAr } from "@/lib/library/grantPointsTopup";
 import { libraryPurchaseEligibility } from "@/lib/library/libraryPurchaseEligibility";
 import { libraryRequestApprovalDecision, requestGrantApprovalDecision } from "@/lib/library/libraryRequestApproval";
 import type { StaffRole } from "@/lib/auth/staffRoles";
@@ -334,10 +333,9 @@ async function approveLibraryRequest(input: {
     );
   }
 
-  // LIVE-10 (owner 27 Nov, batch l19): top the requester up to the library's
-  // 50-point minimum, once per grant (library_grant_points_topup, 20261209_50).
-  // Never fails the approval: the outcome is audited and answered.
-  const topup = await topUpLibraryGrantPoints(grant.grantId);
+  // L20-02 (owner ٢٤٥, batch l20): no 50-point top-up any more — reading the
+  // library needs no points (was LIVE-10's library_grant_points_topup call).
+  const topup = LIBRARY_GRANT_TOPUP_OFF;
 
   await logAdminAction({
     actorId: adminId,

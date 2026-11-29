@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 import { PromotionalCampaignBanner } from "@/components/pricing/PromotionalCampaignBanner";
+import GuestOfferPopup from "@/components/marketing/GuestOfferPopup";
 import Hero from "@/components/Hero";
 import UserTypeSelector from "@/components/UserTypeSelector";
 import ServicesBento from "@/components/ServicesBento";
@@ -80,6 +81,8 @@ export default async function Home() {
         <FAQ />
       </div>
       <Footer />
+      {/* l20 (LAWYER30 spec v3.4 §2 item ٣): the visitor's library-month popup, / and /laws only. */}
+      <GuestOfferPopup />
     </>
   );
 }

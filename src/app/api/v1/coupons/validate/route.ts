@@ -5,7 +5,8 @@ import { getMoyasarConfig, TIER_RANK } from "@/lib/access-control";
 import { parseCheckoutBody } from "@/lib/payments/checkoutRules";
 import { validateCouponWith } from "@/lib/payments/couponServer";
 import { readVatRegistered } from "@/lib/payments/vatStatus";
-import { vatPercentFor } from "@/lib/payments/catalog";
+import { quote, vatPercentFor } from "@/lib/payments/catalog";
+import { findLibraryTrialCampaign, libraryTrialPreview } from "@/lib/library/libraryTrialCore";
 import { COUPON_INVALID_AR, COUPONS_UNAVAILABLE_AR, normalizeCouponCode } from "@/lib/payments/couponRules";
 
 /**
@@ -78,6 +79,28 @@ export async function POST(request: NextRequest) {
   // l16 (A-01): the VAT rate checkout would use (live always; else the saved VAT number)
   const vatRegistered = gatewayMode === "live" ? true : await readVatRegistered(admin);
   if (vatRegistered === null) return reply({ error: COUPONS_UNAVAILABLE_AR }, 503);
+
+  // l20 (LAWYER30 v3.4): a free-month campaign code is previewed by its own
+  // rule (libraryTrialCore.libraryTrialPreview) — the same item / Article 18 /
+  // window checks checkout's step 2t makes; the licence and once-only rules
+  // are the redemption's (the SQL) to answer.
+  const trial = await findLibraryTrialCampaign(admin, code);
+  if (trial.failed) return reply({ error: COUPONS_UNAVAILABLE_AR }, 503);
+  if (trial.row) {
+    const { data: profile, error: profileErr } = await admin.from("profiles").select("user_type").eq("id", user.id).maybeSingle();
+    if (profileErr) return reply({ error: COUPONS_UNAVAILABLE_AR }, 503);
+    const now = new Date();
+    const q = quote(parsed.itemId, parsed.billing, undefined, now, vatPercentFor(vatRegistered));
+    const userType = (profile as { user_type?: unknown } | null)?.user_type;
+    const preview = libraryTrialPreview(trial.row, {
+      itemId: parsed.itemId,
+      billing: parsed.billing,
+      userType: typeof userType === "string" ? userType : null,
+      listNet: q.ok ? q.netHalalas : null,
+      now,
+    });
+    return reply(preview.body, preview.status);
+  }
 
   try {
     const result = await validateCouponWith(

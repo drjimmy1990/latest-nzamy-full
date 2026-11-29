@@ -42,6 +42,7 @@ const EXPECTED_IDS = [
   "ind-ai",
   "ind-preventive",
   "ind-litigation",
+  "lib-m1",
   "lib-q1",
   "lib-q2",
   "lib-annual",
@@ -231,6 +232,7 @@ test("prices and grants as the owner set them (net halalas)", () => {
     "ind-ai":                 { prices: { yearly: 24900 }, tier: "ai", retiredMonthly: 2900, retired: { quarterly: 7900, semiannual: 14900 } },
     "ind-preventive":         { prices: {},   tier: "pro", retiredMonthly: 14900, retired: { yearly: 149000 } },
     "ind-litigation":         { prices: {},   tier: "max", retiredMonthly: 39900, retired: { yearly: 399000 } },
+    "lib-m1":                 { prices: { once: 119900 } },
     "lib-q1":                 { prices: { once: 199000 } },
     "lib-q2":                 { prices: { once: 379000 } },
     "lib-annual":             { prices: { once: 699000 } },
@@ -279,7 +281,7 @@ test("derivation: every catalog item IS its price-book entry, in halalas — no 
 });
 
 test("library items grant days of access and point to their library plan", () => {
-  const days: Record<string, number> = { "lib-q1": 90, "lib-q2": 180, "lib-annual": 365 };
+  const days: Record<string, number> = { "lib-m1": 30, "lib-q1": 90, "lib-q2": 180, "lib-annual": 365 };
   for (const [id, n] of Object.entries(days)) {
     const item = PAYABLE_ITEMS[id];
     assert.equal(item.kind, "library");
@@ -328,6 +330,7 @@ test("each item's buyers: plans to their own audience, the library to profession
     "ind-ai": ["individual"],
     "ind-preventive": ["individual"],
     "ind-litigation": ["individual"],
+    "lib-m1": LIB,
     "lib-q1": LIB,
     "lib-q2": LIB,
     "lib-annual": LIB,
@@ -500,7 +503,7 @@ test("every catalog price equals the numeric price in src/lib/pricing/plans.ts w
     if (item.prices.yearly !== undefined) assert.equal(plan.priceYearly * 100, item.prices.yearly, item.id);
   }
   // ind-preventive / ind-litigation left plans.ts with q329 (retired, no page shows them).
-  assert.equal(checked, 5, "lib-q1/q2/annual, ind-ai and consultant-independent");
+  assert.equal(checked, 6, "lib-m1/q1/q2/annual, ind-ai and consultant-independent");
 });
 
 // ─── formatHalalas ───────────────────────────────────────────────────────────

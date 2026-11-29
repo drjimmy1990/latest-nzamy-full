@@ -22,7 +22,7 @@ import { GovernmentRolesInfo } from "@/components/pricing/GovernmentRolesInfo";
 import { audienceTabsView, extraPlanIdsFor, withExtraPlans, withoutConsultantRefusedPlans } from "@/lib/pricing/audienceForUserType";
 import { isIndependentConsultantSession } from "@/lib/auth/consultantScope";
 import { displayCycle, offeredCycles } from "@/lib/pricing/cardPrice";
-import { audienceFromParam } from "@/lib/pricing/founderCard";
+import { founderSurfaceOnPricing, pricingAudienceFromParams } from "@/lib/pricing/pricingFounderSurface";
 import FounderCampaignLink from "@/components/seo/FounderCampaignLink";
 import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
 
@@ -39,14 +39,16 @@ interface PricingUrl {
 
 /**
  * The URL's `?audience=` and `?campaign=` (the owner's founder campaign links
- * to /pricing?audience=lawyers&campaign=founder-2026#founder-plan). It renders
+ * to /pricing?audience=lawyers&campaign=founder-2026#founder-plan). l20: also
+ * `?tab=` (the LAWYER30 Article 18 refusal links to /pricing?tab=<role>), and
+ * either may name a tab or an account type (pricingAudienceFromParams). It renders
  * nothing and reports the two values up. It sits alone inside <Suspense>
  * (Next 16 asks for a boundary around useSearchParams on a prerendered
  * route), so the rest of the page still renders on the server.
  */
 function PricingUrlReader({ onRead }: { onRead: (url: PricingUrl) => void }) {
   const params = useSearchParams();
-  const audience = audienceFromParam(params.get("audience"));
+  const audience = pricingAudienceFromParams(params.get("audience"), params.get("tab"));
   const campaign = params.get("campaign");
   useEffect(() => {
     onRead({ audience, campaign });
@@ -141,12 +143,13 @@ export default function PricingPage() {
           <PricingUrlReader onRead={setUrl} />
         </Suspense>
 
-        {/* A dated campaign only (owner ١٧٩); renders nothing today. */}
-        <PromotionalCampaignBanner />
-
-        {/* Owner 18 Nov, item 4.6: an internal link to /founder in the server HTML,
-            whatever the tab (the founder card below shows on the lawyers tab only). */}
-        <FounderCampaignLink />
+        {/* l20 (LAWYER30 spec v3.4 §2 item ٢, T-LIB30-07): ONE founder surface,
+            on the lawyers and firms tabs only — the dated campaign banner
+            (owner ١٧٩) while it is live, else the small /founder link (owner
+            18 Nov, item 4.6), never both and never on «أفراد» or another tab. */}
+        {founderSurfaceOnPricing(audience) && (
+          <PromotionalCampaignBanner fallback={<FounderCampaignLink />} />
+        )}
 
         {/* The lawyer founder membership (P3): the card while on sale; the
             «انتهت…» line for a campaign-link visitor after it closes. */}

@@ -43,12 +43,20 @@ import {
   isValidDeviceId,
   libraryDeviceCookieOptions,
 } from "./deviceLimit";
-import { accountDeviceRefusalBody } from "@/lib/devices/accountDevice";
+import {
+  accountDeviceRefusalBody,
+  accountLimitAppliesTo,
+  accountSwitchStateFrom,
+  parseSelfRemoveRow,
+  selfSwapStateFrom,
+  type SelfRemoveRow,
+  type SelfSwapState,
+} from "@/lib/devices/accountDevice";
 import {
   accountDeviceOutcome,
   forgetAccountDevices,
   forgetAccountDeviceSwitch,
-  loadAccountDeviceSwitch,
+  loadAccountDeviceSwitchFor,
 } from "@/lib/devices/accountDeviceGate";
 
 /** True when this server can issue the e-mail code of a new device (owner ٤٠; retired by ٢٣٣, kept for the old routes). */
@@ -81,15 +89,56 @@ export function forgetLibraryDeviceSetting(): void {
 }
 
 /**
- * Owner ٢٣٣: is the account device limit on? (30 s per process; unknown =
- * off.) While it is on, signing out and removing a device free no place —
- * switching devices goes through the administration.
+ * Owner ٢٣٣: is the account device limit on for this user? (30 s per process;
+ * unknown = off.) The public switch, or (l20, owner ٢٥٣ item 3) he is one of
+ * the listed test accounts. While it is on, signing out frees no place, and a
+ * removal from the settings goes through account_device_self_remove (owner
+ * ٢٥٣: one per 30 days, at most two per 90 days).
  */
-export async function accountDeviceLimitOn(): Promise<boolean> {
+export async function accountDeviceLimitOn(userId: string): Promise<boolean> {
   try {
-    return await loadAccountDeviceSwitch();
+    return await loadAccountDeviceSwitchFor(userId);
   } catch {
     return false;
+  }
+}
+
+export type SelfRemoveResult = { ok: true; row: SelfRemoveRow } | { ok: false; missing: boolean };
+
+/**
+ * l20 (owner ٢٥٣): public.account_device_self_remove as the service role —
+ * the user removes one of his confirmed devices from one of his own
+ * confirmed devices (`callerHash`, this request's device cookie), within the
+ * 1-per-30-days / 2-per-90-days allowance. Never throws. `missing` = the
+ * function is not there yet (20261215_60 not run).
+ */
+export async function selfRemoveAccountDevice(
+  userId: string,
+  deviceId: string,
+  callerHash: string | null,
+): Promise<SelfRemoveResult> {
+  try {
+    const service = await createServiceClient();
+    const { data, error } = await service.rpc("account_device_self_remove", {
+      p_user: userId,
+      p_device_id: deviceId,
+      p_caller_hash: callerHash,
+    });
+    if (error) {
+      const missing = isMissingDeviceSchema(error.code);
+      if (!missing) console.error("[library-device] self remove failed:", error.code ?? "no-code");
+      return { ok: false, missing };
+    }
+    const row = parseSelfRemoveRow(data);
+    if (!row) {
+      console.error("[library-device] self remove: unparsable answer");
+      return { ok: false, missing: false };
+    }
+    if (row.status === "removed" || row.status === "released_idle") forgetLibraryDevices(userId);
+    return { ok: true, row };
+  } catch (err) {
+    console.error("[library-device] self remove threw:", err instanceof Error ? err.name : "error");
+    return { ok: false, missing: false };
   }
 }
 
@@ -178,6 +227,12 @@ export async function revokeLibraryDevice(
 export interface DeviceSettings {
   enabled: boolean;
   limit: number;
+  /**
+   * l20 (owner ٢٥٣): the self-service removal allowance while the limit is on
+   * for this user; null when the limit is off, or before 20261215_60 runs (the
+   * screens then keep the l19 «تواصل مع إدارة نظامي»).
+   */
+  selfSwap: SelfSwapState | null;
 }
 
 export type DeviceRowsRead =
@@ -209,7 +264,18 @@ export async function readLibraryDevices(userId: string): Promise<DeviceRowsRead
     }
     // Owner ٢٣٣ (20261209_40): `enabled` is the ACCOUNT switch now (one
     // mobile + one computer, limit 2); the old library switch is retired.
-    const s = (settingsRes.data ?? {}) as { account_device_limit_enabled?: unknown };
+    // l20 (owner ٢٥٣ item 3): on for this user also when he is a test account.
+    const state = accountSwitchStateFrom(settingsRes.data ?? {});
+    const enabled = accountLimitAppliesTo({ enabled: state.enabled === true, testUsers: state.testUsers }, userId);
+    let selfSwap: SelfSwapState | null = null;
+    if (enabled) {
+      const { data: w, error: wErr } = await service.rpc("account_device_swap_window", { p_user: userId });
+      if (wErr) {
+        if (!isMissingDeviceSchema(wErr.code)) console.error("[library-device] swap window failed:", wErr.code ?? "no-code");
+      } else {
+        selfSwap = selfSwapStateFrom(w);
+      }
+    }
     return {
       ok: true,
       rows: ((rowsRes.data ?? []) as Record<string, unknown>[])
@@ -222,7 +288,7 @@ export async function readLibraryDevices(userId: string): Promise<DeviceRowsRead
           device_hash: r.device_hash,
           kind: r.kind === "mobile" || r.kind === "desktop" ? r.kind : null,
         })),
-      settings: { enabled: s.account_device_limit_enabled === true, limit: 2 },
+      settings: { enabled, limit: 2, selfSwap },
     };
   } catch (err) {
     console.error("[library-device] read threw:", err instanceof Error ? err.name : "error");

@@ -36,6 +36,7 @@ import {
   otpPepper,
 } from "../lawyerSignup/otpCode.ts";
 import { maskSaudiMobile } from "../phoneOtp/phoneOtpRules.ts";
+import { otpVisitorHash } from "../phoneOtp/sendGuard.ts";
 import { normalizeSaudiMobile } from "../services/saudiMobile.ts";
 import { isSuspendedUser } from "../auth/accountSuspension.ts";
 import { freezeStateFromUser } from "../auth/accountFreeze.ts";
@@ -74,7 +75,11 @@ export type ResetDeps = {
   lookup: (email: string) => Promise<ResetTarget | null>;
   /** The same, found by a confirmed Saudi mobile (E.164): null unless exactly one account has it confirmed and may reset. */
   lookupByPhone: (e164: string) => Promise<ResetTarget | null>;
-  issue: (args: { userId: string; targetHash: string; hint: string | null; codeHash: string }) => Promise<{ id: string } | null>;
+  /**
+   * pw_reset_issue (5 arguments, 20261215_40): ipHash is the keyed hash of the
+   * visitor key (never the address); null only when the caller gave no visitor.
+   */
+  issue: (args: { userId: string; targetHash: string; hint: string | null; codeHash: string; ipHash: string | null }) => Promise<{ id: string } | null>;
   send: (e164: string, code: string) => Promise<"sent" | "unavailable" | "failed">;
   markDelivery: (id: string, sent: boolean) => Promise<void>;
   /** pw_reset_verify: true only on a hit (the database consumes the codes). */
@@ -156,7 +161,10 @@ function errorName(err: unknown): string {
   return err instanceof Error ? err.name || "Error" : typeof err;
 }
 
-export async function startWhatsAppReset(deps: ResetDeps, input: { email?: unknown; phone?: unknown }): Promise<StartAnswer> {
+export async function startWhatsAppReset(
+  deps: ResetDeps,
+  input: { email?: unknown; phone?: unknown; visitor?: string | null },
+): Promise<StartAnswer> {
   const parsed = resetIdentifierFrom(input);
   if (!parsed.ok) return { ...parsed.answer, background: null };
   const id = parsed.id;
@@ -185,6 +193,8 @@ export async function startWhatsAppReset(deps: ResetDeps, input: { email?: unkno
         targetHash: hashOtpTarget(pepper, target.phone),
         hint: maskSaudiMobile(target.phone),
         codeHash: hashOtpCode(pepper, target.userId, "password_reset", code),
+        // L20-01: the visitor counts too (shared with the sign-up codes)
+        ipHash: input.visitor === undefined ? null : otpVisitorHash(pepper, input.visitor),
       });
       if (!issued) return;
       const sent = await deps.send(target.phone, code);

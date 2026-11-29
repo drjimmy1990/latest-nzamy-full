@@ -14,6 +14,9 @@ import {
   couponDateIso,
   couponExpectedUpdatedAt,
   isCouponId,
+  CAMPAIGN_CODE_CHECK_FAILED_AR,
+  CAMPAIGN_CODE_TAKEN_EDIT_AR,
+  campaignCodeClash,
 } from "@/lib/payments/couponAdminRules";
 import {
   POINTS_GRANT_INVALID_AR,
@@ -23,6 +26,7 @@ import {
   highCouponIssue,
   withPlatformOnlyKinds,
 } from "@/lib/payments/couponGrantRules";
+import { accountAudienceRules, accountGrantPatchFields, patchScopeFlag } from "@/lib/payments/accountCouponAdmin";
 
 /**
  * PATCH /api/v1/admin/coupons/[id] — Update a coupon (e.g. enable/disable).
@@ -44,6 +48,11 @@ import {
  *   excludedKinds?: string[]  — excluded_kinds (topup always in)           (S6-T11)
  *   firstPaidOrderOnly?: bool — metadata.first_paid_order_only (٣٠٥)      (S6-T11)
  *   excludedItems?: string[]  — metadata.excluded_items (price-book ids)   (S6-T11)
+ *   libraryDays?: number      — library_days_granted (1–3660; library-days / bundle code)   (l20)
+ *   giftPointsValidDays?: number — gift_points_valid_days (empty = gift_valid_days)        (l20)
+ *   maxUsesPerUser?: number   — only 1 (one use per account)                             (l20)
+ *   eligibleRoles may name "advocate" / "consultant" (metadata.lawyer_scope) on an
+ *   account-box code only (accountCouponAdmin.accountAudienceRules)                      (l20)
  *
  * P7 review (finding 2): a discount coupon never gets a minimum of 0 nor a
  * percentage above 25, and is never switched ON while its minimum is 0 (the
@@ -162,7 +171,19 @@ export async function PATCH(
     if (body.value !== undefined) {
       updateData.discount_value = Number(body.value) || 0;
     }
-    if (body.pointsGranted !== undefined) {
+    // l20 (L20-09): library days / a bundle's points / the points validity; the practice kind and the per-account limit
+    const priorType = typeof prior.discount_type === "string" ? prior.discount_type : "";
+    const grantFields = accountGrantPatchFields(priorType, body);
+    if (!grantFields.ok) {
+      return NextResponse.json({ error: grantFields.error }, { status: 400 });
+    }
+    const audienceRules = accountAudienceRules(priorType, body);
+    if (!audienceRules.ok) {
+      return NextResponse.json({ error: audienceRules.error }, { status: 400 });
+    }
+    Object.assign(updateData, grantFields.fields);
+    // a bundle's points are checked by accountGrantPatchFields
+    if (body.pointsGranted !== undefined && priorType !== "bundle_grant") {
       if (prior.discount_type === "points_grant") {
         const points = couponPoints(body.pointsGranted);
         if (points === null) return NextResponse.json({ error: POINTS_GRANT_INVALID_AR }, { status: 400 });
@@ -211,7 +232,10 @@ export async function PATCH(
     }
     const nextStatus =
       typeof body.status === "string" ? body.status : nextActive === undefined ? null : nextActive ? "active" : "disabled";
-    const grantFlags = grantBilling !== undefined ? { ...(flags.metadata ?? prevMeta), grant_billing: grantBilling } : flags.metadata;
+    const billingFlags = grantBilling !== undefined ? { ...(flags.metadata ?? prevMeta), grant_billing: grantBilling } : flags.metadata;
+    // l20: metadata.lawyer_scope follows the audience (null clears it)
+    const scopeFlag = patchScopeFlag(prevMeta, audienceRules.scope);
+    const grantFlags = scopeFlag ? { ...(billingFlags ?? prevMeta), ...scopeFlag } : billingFlags;
     const metadata = buildCouponPatchMetadata(prevMeta, grantFlags, nextStatus);
     if (metadata) {
       updateData.metadata = metadata;
@@ -233,6 +257,14 @@ export async function PATCH(
     // l16 (س٢١٣ أ): the row this save leaves, if it is an active management code
     const high = highCouponIssue({ ...prior, ...updateData }, gate.role);
     if (high) return NextResponse.json({ error: high }, { status: 400 });
+
+    // l20 fixer (reviews L-4 / F5): a coupon that carries a free-month campaign's
+    // code may only be stopped (or deleted) — never left active by a save
+    if (({ ...prior, ...updateData } as { active?: unknown }).active === true) {
+      const clash = await campaignCodeClash(adminClient, prior.code);
+      if (clash === "failed") return NextResponse.json({ error: CAMPAIGN_CODE_CHECK_FAILED_AR }, { status: 503 });
+      if (clash === "clash") return NextResponse.json({ error: CAMPAIGN_CODE_TAKEN_EDIT_AR }, { status: 409 });
+    }
 
     const changed = Object.keys(updateData);
     if (changed.length === 0) {

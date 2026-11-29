@@ -32,6 +32,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { readZernioConfig, sendWhatsAppCode } from "./zernioWhatsApp";
 import { isFormSignup, maskSaudiMobile, PHONE_SEND_FAILED_AR } from "./phoneOtpRules";
 import { confirmedPhoneTakenElsewhere, isConfirmedPhoneDbError, PHONE_TAKEN_AR } from "./confirmedPhone";
+import { isOtpLimitReason, otpVisitorHash } from "./sendGuard";
 
 type Svc = Awaited<ReturnType<typeof createServiceClient>>;
 
@@ -146,7 +147,8 @@ export type StartOutcome =
         | "cooldown"
         | "user_limit"
         | "daily_limit"
-        | "target_limit";
+        | "target_limit"
+        | "ip_limit";
       error: string;
       retryAfterSec?: number;
     };
@@ -158,7 +160,11 @@ const LIMIT_AR = "طلبت رموزًا كثيرة. انتظر قليلًا ثم
  * `newPhone` (the «تغيير الرقم» on the verify screen; the database clears any
  * earlier confirmation with it).
  */
-export async function startPhoneOtp(svc: Svc, user: User, opts: { newPhone?: string | null } = {}): Promise<StartOutcome> {
+export async function startPhoneOtp(
+  svc: Svc,
+  user: User,
+  opts: { newPhone?: string | null; visitor?: string | null } = {},
+): Promise<StartOutcome> {
   const { pepper, ready } = channelReady();
   let profile = await readProfile(svc, user.id);
 
@@ -204,11 +210,15 @@ export async function startPhoneOtp(svc: Svc, user: User, opts: { newPhone?: str
   if (!perTarget.ok) return { ok: false, reason: "target_limit", error: LIMIT_AR, retryAfterSec: perTarget.retryAfterSec };
 
   const code = generateOtpCode();
+  // L20-01 (20261215_40): the 5-argument issue — per account, per number
+  // (across sign-up and reset codes) and per visitor (a keyed hash, never the
+  // address). Before that file runs the call fails → «unavailable», nothing sent.
   const { data, error } = await svc.rpc("phone_otp_issue", {
     p_user: user.id,
     p_target_hash: targetHash,
     p_target_hint: maskSaudiMobile(phone.e164),
     p_code_hash: hashOtpCode(pepper, user.id, "phone", code),
+    p_ip_hash: otpVisitorHash(pepper, opts.visitor),
   });
   if (error) {
     if (MISSING.has(error.code ?? "")) throw new PhoneOtpUnavailable("schema");
@@ -217,10 +227,7 @@ export async function startPhoneOtp(svc: Svc, user: User, opts: { newPhone?: str
   }
   const j = (data ?? {}) as { ok?: boolean; id?: string; reason?: string; retry_after?: number };
   if (!j.ok || !j.id) {
-    const reason =
-      j.reason === "cooldown" || j.reason === "user_limit" || j.reason === "daily_limit" || j.reason === "target_limit"
-        ? j.reason
-        : "failed";
+    const reason = isOtpLimitReason(j.reason) ? j.reason : "failed";
     const retryAfterSec = typeof j.retry_after === "number" ? j.retry_after : undefined;
     if (reason === "cooldown") {
       return { ok: false, reason, error: "أُرسل رمز قبل لحظات. انتظر قليلًا قبل طلب رمز جديد.", retryAfterSec };

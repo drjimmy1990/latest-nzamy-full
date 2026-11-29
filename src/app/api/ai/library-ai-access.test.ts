@@ -229,17 +229,18 @@ test("the gate's own error bodies are Arabic", async () => {
   }
 });
 
-test("N05-L11/12: the 403s name the real plans, the assistant's price and the 50-point rule, from the registry", async () => {
+test("N05-L11/12 + l20 (L20-02): the 403s name the real plans and the assistant's price, from the registry; reading needs no points", async () => {
   const { LIBRARY_ASSISTANT_REFUSAL_AR: assistant, LIBRARY_TOOL_REFUSAL_AR: other } = await import("./libraryAiRefusalText.ts");
   for (const plan of ["باقة المكتبة القانونية", "الأعضاء المؤسسين", "الباقة الاحترافية"]) assert.ok(assistant.includes(plan), plan);
   assert.ok(assistant.includes("والسؤال الواحد عليه ٥ نقاط من رصيدك"), assistant);
-  assert.ok(assistant.includes("ما دام رصيده لا يقل عن ٥٠ نقطة"), assistant);
+  // l20 (L20-02 / owner ٢٤٥): the 50-point rule is gone
+  assert.ok(assistant.includes("وقراءة نصوص المكتبة مفتوحة للمشترك طوال مدة اشتراكه دون شرط على الرصيد"), assistant);
+  assert.doesNotMatch(assistant, /لا يقل عن/);
   assert.ok(other.includes("الباقة الاحترافية"));
   assert.ok(!other.includes("باقة المكتبة القانونية"), "a library subscription does not open the other library tools");
   // No number typed in the text module: the price and the minimum are read.
   const raw = readFileSync(new URL("./libraryAiRefusalText.ts", import.meta.url), "utf8");
   assert.match(raw, /aiToolPriceText\("library-assistant", "ar"\)/);
-  assert.match(raw, /toArabicDigits\(LIBRARY_MIN_POINTS_DEFAULT\)/);
   assert.doesNotMatch(raw.replace(/\/\*[\s\S]*?\*\//g, ""), /[0-9٠-٩]\s?(?:نقطة|نقاط)/);
 });
 

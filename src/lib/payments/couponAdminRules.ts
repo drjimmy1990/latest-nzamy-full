@@ -48,6 +48,7 @@
  * Pure: relative `.ts` imports only (the price book), so `node --test` loads it.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { PRICE_BOOK } from "../pricing/priceBook.ts";
 
 /** The default cap of a new code (owner ١٥٥: 25 %, top-ups never). */
@@ -123,17 +124,78 @@ export const COUPON_ROLES: readonly string[] = Object.freeze([
   "provider",
   "government",
   "ngo",
+  // l20 (L20-09): «محامٍ مرخّص ممارس» / «مستشار قانوني» — both user_type 'lawyer', told apart by metadata.lawyer_scope
+  "advocate",
+  "consultant",
 ]);
 
 /**
  * A page role → the profiles.user_type a coupon row stores. Bug fixed in
  * S6-T11: «الشركات» used to be stored as 'business', which no profile has, so
  * a company never matched. 'business' maps to 'corporate' and nothing else.
+ * l20: «محامٍ مرخّص» and «مستشار» are lawyer accounts (their practice kind
+ * goes to metadata.lawyer_scope — couponLawyerScope).
  */
 export function couponRoleToUserType(role: string): string {
   if (role === "client") return "individual";
   if (role === "business") return "corporate";
+  if (role === "advocate" || role === "consultant") return "lawyer";
   return role;
+}
+
+// ─── l20 (L20-09): the lawyer's practice kind ────────────────────────────────
+
+export type LawyerScope = "advocate" | "consultant";
+export const LAWYER_SCOPE_KEY = "lawyer_scope";
+export const LAWYER_SCOPE_DISCOUNT_AR =
+  "تخصيص الكود للمحامي المرخّص أو للمستشار وحده متاح لأكواد النقاط وأيام المكتبة والحزمة. لكود الخصم أو الباقة المجانية اختر «المحامون».";
+
+/**
+ * The practice kind a code is limited to, from the page's roles: «محامٍ
+ * مرخّص» alone → 'advocate', «مستشار» alone → 'consultant'; «المحامون», both
+ * of them, or neither → null (every lawyer). Checked by redeem_account_coupon
+ * against lawyer_profiles.practice_kind.
+ */
+export function couponLawyerScope(roles: readonly string[]): LawyerScope | null {
+  if (roles.includes("lawyer")) return null;
+  const advocate = roles.includes("advocate");
+  const consultant = roles.includes("consultant");
+  if (advocate === consultant) return null;
+  return advocate ? "advocate" : "consultant";
+}
+
+/** A stored row's practice-kind limit (metadata.lawyer_scope), or null. */
+export function storedLawyerScope(metadata: Record<string, unknown> | null | undefined): LawyerScope | null {
+  const v = metadata?.[LAWYER_SCOPE_KEY];
+  return v === "advocate" || v === "consultant" ? v : null;
+}
+
+/**
+ * The account-box kinds honour a practice-kind limit (redeem_account_coupon);
+ * checkout and the free-plan path do not read it, so a discount / free-plan
+ * code that names one is refused rather than silently widened.
+ */
+export function lawyerScopeIssue(dbType: string, scope: LawyerScope | null): string | null {
+  if (scope === null) return null;
+  return dbType === "library_days" || dbType === "bundle_grant" ? null : LAWYER_SCOPE_DISCOUNT_AR;
+}
+
+/** The metadata with lawyer_scope set (a scope) or removed (null). The input is not mutated. */
+export function withLawyerScope(metadata: Record<string, unknown> | null | undefined, scope: LawyerScope | null): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(metadata ?? {}) };
+  if (scope) next[LAWYER_SCOPE_KEY] = scope;
+  else delete next[LAWYER_SCOPE_KEY];
+  return next;
+}
+
+/** l20: once per account (coupon_usage_coupon_user_key + coupon_redemptions_once_key) — the only per-account limit there is. */
+export const PER_ACCOUNT_LIMIT = 1;
+export const PER_ACCOUNT_LIMIT_AR = "يُستخدم كل كود مرة واحدة لكل حساب، ولا يمكن رفع هذا الحد.";
+
+/** body.maxUsesPerUser: absent / 1 → ok; anything else is refused (the database keys allow one use per account). */
+export function perAccountLimitIssue(raw: unknown): string | null {
+  if (raw === undefined || raw === null || raw === "") return null;
+  return Number(raw) === PER_ACCOUNT_LIMIT ? null : PER_ACCOUNT_LIMIT_AR;
 }
 
 /**
@@ -449,4 +511,40 @@ export function couponExpectedUpdatedAt(
     return { ok: false, error: EXPECTED_UPDATED_AT_AR };
   }
   return { ok: true, value: raw };
+}
+
+// ── l20 fixer (reviews L-4 / F5): a campaign's code is never an ordinary coupon ──
+
+/** Create: the typed code is a free-month campaign's code (verified_library_trial_campaign.coupon_code). */
+export const CAMPAIGN_CODE_TAKEN_AR =
+  "هذا الكود محجوز لعرض الشهر المجاني للمحامين، فلا يصلح لكوبون آخر. اختر كوداً غيره.";
+/** Edit: an existing coupon carries a campaign's code — it may only be stopped or deleted. */
+export const CAMPAIGN_CODE_TAKEN_EDIT_AR =
+  "كود هذا الكوبون محجوز لعرض الشهر المجاني للمحامين، فلا يُفعَّل ولا يُعدَّل. يمكنك إيقافه أو حذفه فقط.";
+export const CAMPAIGN_CODE_CHECK_FAILED_AR = "تعذّر التحقق من الكود الآن، ولم يُحفظ شيء. حاول مرة أخرى بعد قليل.";
+
+/** Both sides compared as checkout compares them: trimmed, upper-case. */
+export function sameCouponCode(a: unknown, b: unknown): boolean {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const x = a.trim().toUpperCase();
+  return x !== "" && x === b.trim().toUpperCase();
+}
+
+const CAMPAIGN_TABLE_MISSING: ReadonlySet<string> = new Set(["42P01", "PGRST205"]);
+
+/**
+ * Is `code` a campaign's code? Reads every campaign row's code (a handful)
+ * and compares them case-insensitively. "free" also when the campaign table
+ * is not there yet (20261215_10 not run); "failed" on any other read error —
+ * the caller refuses the save (fail closed).
+ */
+export async function campaignCodeClash(admin: SupabaseClient, code: unknown): Promise<"clash" | "free" | "failed"> {
+  try {
+    const { data, error } = await admin.from("verified_library_trial_campaign").select("coupon_code").limit(500);
+    if (error) return CAMPAIGN_TABLE_MISSING.has(String(error.code ?? "")) ? "free" : "failed";
+    const rows = Array.isArray(data) ? (data as Array<{ coupon_code?: unknown }>) : [];
+    return rows.some((r) => sameCouponCode(r.coupon_code, code)) ? "clash" : "free";
+  } catch {
+    return "failed";
+  }
 }

@@ -10,8 +10,11 @@ import {
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 // The card prices: one module, also read by this page's Offer JSON-LD.
-// Owner ٢٦٦: the hero names both services' prices (company / sole establishment).
+// Owner ٢٦٦ (decisions file of 29 Nov, batch l20): «يبدأ من 999 ر.س» — the
+// cheapest card — with the note that the prices are the service fees only.
 import {
+  COMPANY_FORMATION_FEES_NOTE_AR,
+  COMPANY_FORMATION_FEES_NOTE_EN,
   COMPANY_FORMATION_PRICES as CF,
   companyFormationHeroAr,
   companyFormationHeroEn,
@@ -27,6 +30,7 @@ const txt = {
     title: "تأسيس الشركات في المملكة العربية السعودية",
     subtitle: "نؤسس كيانك القانوني بشكل صحيح من اليوم الأول — شركات ذات مسؤولية محدودة، مساهمة، وفروع الشركات الأجنبية.",
     price: companyFormationHeroAr(),
+    feesNote: COMPANY_FORMATION_FEES_NOTE_AR,
     duration: "3 — 10 أيام عمل",
     ctaMain: "احجز استشارة تأسيس",
     ctaWa: "تواصل عبر واتساب",
@@ -66,6 +70,7 @@ const txt = {
     title: "Company Formation in Saudi Arabia",
     subtitle: "We establish your legal entity correctly from day one — LLCs, joint stock companies, and foreign company branches.",
     price: companyFormationHeroEn(),
+    feesNote: COMPANY_FORMATION_FEES_NOTE_EN,
     duration: "3 — 10 business days",
     ctaMain: "Book Formation Consultation",
     ctaWa: "Contact via WhatsApp",
@@ -149,6 +154,7 @@ export default function CompanyFormationPage() {
                   <Clock size={14} /> {t.duration}
                 </span>
               </div>
+              <p className={`-mt-4 mb-6 text-xs ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{t.feesNote}</p>
 
               <div className="flex flex-wrap gap-3">
                 <Link href="/services/consultations">
@@ -183,7 +189,8 @@ export default function CompanyFormationPage() {
 
         {/* ── Entity Types ────────────────────────────────────────── */}
         <section>
-          <h2 className={`text-xl font-bold mb-6 ${isDark ? "text-white" : "text-zinc-900"}`}>{t.typesTitle}</h2>
+          <h2 className={`text-xl font-bold mb-2 ${isDark ? "text-white" : "text-zinc-900"}`}>{t.typesTitle}</h2>
+          <p className={`mb-6 text-xs ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{t.feesNote}</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {t.types.map((type, i) => {
               const Icon = type.icon;
