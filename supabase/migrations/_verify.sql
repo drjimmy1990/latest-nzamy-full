@@ -9308,3 +9308,39 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
                         and tg.tgrelid in (to_regclass('public.time_entries'), to_regclass('public.lawyer_expenses'),
                                            to_regclass('public.client_trust_ledger'), to_regclass('public.contracts'))), false) as ok;
 -- <<< verify:l19_office_insert_guard
+-- >>> verify:live29_delete_test_accounts — supabase/tests/rls/live29_delete_test_accounts.test.sql
+-- LIVE-29-04 (batch l20, owner 29 Nov): the six frozen test accounts are gone and admin@nezamy.sa is not.
+-- 20261215_70 is run by hand (dry run, then apply with the typed confirm) after its pg_dump backup;
+-- before the apply the check answers ok = false.
+select 'live29 delete: none of the six test accounts remains, admin@nezamy.sa is still there (run 20261215_70 with -v confirm)' as check,
+       coalesce(not exists (select 1 from auth.users u
+                             where pg_catalog.lower(u.email) in ('lawyer1@nezamy.sa', 'lawyer3@nezamy.sa', 'lawyer5@nezamy.sa',
+                                                                 'lawyer6@nezamy.sa', 'lawyer-solo@nezamy.sa', 'firm-owner@nezamy.sa')), false)
+       and coalesce(exists (select 1 from auth.users u where pg_catalog.lower(u.email) = 'admin@nezamy.sa'), false) as ok;
+-- <<< verify:live29_delete_test_accounts
+-- >>> verify:live29_account_facts — supabase/tests/rls/live29_admin_account_facts.test.sql
+-- LIVE-29-01/02 (batch l20): the admin screens' facts (confirmed mobile, last sign-in, library, shared number, balance).
+-- 20261215_71 runs before or after the deploy; before it runs the check answers ok = false.
+select 'live29 account facts: admin_account_facts(uuid[]) and its credits helper, SECURITY DEFINER with an empty search_path, no anon / authenticated execute (run 20261215_71)' as check,
+       coalesce((select pg_catalog.bool_and(p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.admin_account_facts(uuid[])'),
+                                  to_regprocedure('public.admin_account_library_credits(uuid)'))), false)
+       and to_regprocedure('public.admin_account_facts(uuid[])') is not null
+       and to_regprocedure('public.admin_account_library_credits(uuid)') is not null as ok;
+-- <<< verify:live29_account_facts
+-- >>> verify:live29_laws_hub_order — supabase/tests/rls/live29_laws_hub_order.test.sql
+-- LIVE-29-03 (batch l20): the /laws hub order — Arabic first, a leading file index ignored, the slug breaking ties.
+-- 20261215_72 runs before the deploy (or after: the hub falls back to the old order); before it runs ok = false.
+select 'live29 laws hub order: view library.laws_hub_order (hub_group, hub_title), not readable by anon / authenticated (run 20261215_72)' as check,
+       coalesce(to_regclass('library.laws_hub_order') is not null
+                and not has_table_privilege('anon', to_regclass('library.laws_hub_order'), 'SELECT')
+                and not has_table_privilege('authenticated', to_regclass('library.laws_hub_order'), 'SELECT')
+                and exists (select 1 from pg_catalog.pg_attribute a
+                             where a.attrelid = to_regclass('library.laws_hub_order') and a.attname = 'hub_group' and not a.attisdropped)
+                and exists (select 1 from pg_catalog.pg_attribute a
+                             where a.attrelid = to_regclass('library.laws_hub_order') and a.attname = 'hub_title' and not a.attisdropped), false) as ok;
+-- <<< verify:live29_laws_hub_order

@@ -96,12 +96,23 @@ function Pagination({ hub }: { hub: HubPage }) {
   );
 }
 
-/** The list itself: heading, the other hubs, the titles, the page links, its JSON-LD. */
+/**
+ * The list itself: heading, the other hubs, the titles, the page links, its JSON-LD.
+ * Under the /laws catalogue (the h2 variant) the section starts with room and
+ * a rule above it, and an anchor jump stops below the fixed navbar
+ * (LIVE-29-03, batch l20: «الأنظمة واللوائح» was cut under the navbar).
+ */
 export function LibraryHubList({ hub, headingLevel }: { hub: HubPage; headingLevel: "h1" | "h2" }) {
   const Heading = headingLevel;
   const title = hubPageName(hub.kind, hub.page);
+  const underCatalogue = headingLevel === "h2";
   return (
-    <section dir="rtl" aria-label={HUB_TITLE[hub.kind]} className="mx-auto w-full max-w-5xl px-4 pb-12">
+    <section
+      dir="rtl"
+      id={underCatalogue ? "laws-index" : undefined}
+      aria-label={HUB_TITLE[hub.kind]}
+      className={`mx-auto w-full max-w-5xl px-4 pb-12 ${underCatalogue ? "mt-8 scroll-mt-28 border-t border-zinc-200 pt-12 dark:border-white/10" : ""}`}
+    >
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(buildHubJsonLd(hub)) }} />
       <Heading className="mb-2 text-xl font-black text-zinc-900 dark:text-white">{title}</Heading>
       <p className="mb-4 text-sm leading-7 text-zinc-600 dark:text-zinc-400">

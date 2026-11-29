@@ -32,8 +32,8 @@ import {
   WITHDRAWAL_DAYS,
 } from "@/lib/payments/refundPolicy";
 import { TERMS_LAST_UPDATED_AR, TERMS_LAST_UPDATED_EN } from "@/lib/legal/termsVersion";
-import { CONTRACT_PARTIES_AR, CONTRACT_PARTIES_EN } from "@/constants/legalIdentity";
-import { FEES_VIA_PLATFORM_AR, FEES_VIA_PLATFORM_EN } from "@/constants/feeCollection";
+import { CONSULTATION_PROVISION_AR, CONSULTATION_PROVISION_EN } from "@/constants/legalIdentity";
+import { FEES_VIA_PLATFORM_AR, FEES_VIA_PLATFORM_EN, SAMA_GATEWAY_AR, SAMA_GATEWAY_EN } from "@/constants/feeCollection";
 
 // The policy's numbers live in src/lib/payments/refundPolicy.ts. The new
 // sentences (P7: the 90-minute instant cancel, the top-up points validity)
@@ -66,13 +66,16 @@ const AR = {
 const sections = {
   // Owner answer ١٨٠ (2026-10-16) gave section ٢ its professional-fees
   // clause (section ٣'s subscription clause was replaced by the per-product
-  // rules of 18 Nov, ٦٤ — batch l8). Batch seo4: owner ٢٦٣ replaced its
-  // "who contracts with whom" sentence — some services the platform gives
-  // itself as the law firm, others are a direct contract with the law office
-  // (CONTRACT_PARTIES_*, src/constants/legalIdentity.ts) — and ٢٥٤ + ٢٣٤ its
-  // payment sentence: the fees are collected through the platform, first by
-  // the platform and then paid to the lawyer (src/constants/feeCollection.ts).
-  // The cancellation rule and every number are unchanged. Owner ٢٨٩: no
+  // rules of 18 Nov, ٦٤ — batch l8). Owner ٢٦٣ (decisions file of 29 Nov,
+  // batch l20 — over seo4's wording): the fees are collected through the
+  // platform; the platform gives the service itself as the licensed law firm
+  // or through the licensed lawyers who joined it (CONSULTATION_PROVISION_*,
+  // the ٢٥٧ sentence); the "independent office" and "direct contract"
+  // wording and the "no funds in an intermediary account" sentence are gone;
+  // the 24-hour
+  // cancellation and the SAMA-licensed gateway stay (SAMA_GATEWAY_*). The
+  // collection line is ٢٣٤'s (src/constants/feeCollection.ts). Every number
+  // is unchanged. Owner ٢٨٩: no
   // «Escrow / حساب الضمان» wording and no hold-until-completion promise.
   // P7 (owner answers of 25–26 Oct, pricing doc §13ج): section ٣ adds the
   // 90-minute instant cancel, the points validity and the renewal reminders.
@@ -90,7 +93,7 @@ const sections = {
       id: "collection",
       title: "٢. أتعاب الاستشارات والخدمات المهنية",
       content: [
-        `**أتعاب الاستشارات والخدمات المهنية**: ${CONTRACT_PARTIES_AR} ${FEES_VIA_PLATFORM_AR} وتخضع لسياسة الإلغاء الكامل قبل ٢٤ ساعة من موعد الجلسة الاستشارية.`,
+        `**أتعاب الاستشارات والخدمات المهنية**: ${CONSULTATION_PROVISION_AR} ${FEES_VIA_PLATFORM_AR} ${SAMA_GATEWAY_AR} وتخضع لسياسة الإلغاء الكامل قبل ٢٤ ساعة من موعد الجلسة الاستشارية.`,
       ],
     },
     {
@@ -124,9 +127,9 @@ const sections = {
       id: "individual-services",
       title: "٤. استرداد أتعاب الخدمات الفردية",
       content: [
-        "يكون التعاقد على الخدمة المهنية مع المنصة أو مع مكتب المحاماة بحسب نوعها، وتُحصَّل أتعابها عبر منصة نظامي (القسم ٢).",
+        "تُحصَّل أتعاب الخدمات المهنية عبر منصة نظامي، وتقدّم المنصة الخدمة بنفسها أو بواسطة المحامين المرخّصين المنضمين إليها (القسم ٢).",
         "**الإلغاء قبل ٢٤ ساعة** من موعد الجلسة الاستشارية: إلغاء كامل.",
-        "وما عدا ذلك يخضع لاتفاق العميل مع الجهة التي تعاقد معها (المنصة أو مكتب المحاماة)، ويحق للعميل تقديم شكوى جودة تُحال إلى فريق نظامي للمراجعة.",
+        "وما عدا ذلك يخضع لما اتُّفق عليه في طلب الخدمة، ويحق للعميل تقديم شكوى جودة تُحال إلى فريق نظامي للمراجعة.",
       ],
     },
     {
@@ -189,7 +192,7 @@ const sections = {
       id: "collection",
       title: "2. Consultation and Professional Service Fees",
       content: [
-        `**Consultation and professional service fees**: ${CONTRACT_PARTIES_EN} ${FEES_VIA_PLATFORM_EN} They follow a full-cancellation policy up to 24 hours before the consultation session.`,
+        `**Consultation and professional service fees**: ${CONSULTATION_PROVISION_EN} ${FEES_VIA_PLATFORM_EN} ${SAMA_GATEWAY_EN} They follow a full-cancellation policy up to 24 hours before the consultation session.`,
       ],
     },
     {
@@ -213,9 +216,9 @@ const sections = {
       id: "individual-services",
       title: "4. Refunds for Individual Services",
       content: [
-        "A professional service is contracted with the platform or with the law office, depending on its kind, and its fees are collected through the Nezamy platform (Section 2).",
+        "Professional service fees are collected through the Nezamy platform; the platform provides the service itself or through the licensed lawyers who have joined it (Section 2).",
         "**Cancelling up to 24 hours** before the consultation session: full cancellation.",
-        "Anything else follows the client's agreement with the party they contracted with (the platform or the law office); the client may file a quality complaint for the Nezamy team to review.",
+        "Anything else follows what was agreed in the service request; the client may file a quality complaint for the Nezamy team to review.",
       ],
     },
     {

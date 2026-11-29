@@ -104,8 +104,9 @@ const sections = {
         // who accepted the request. Batch seo4 (owner ٢٦٥ with ٢٣٤, «اعمل الصح»;
         // ٢٦٤: the text is updated, the terms version is not): the agreement on
         // the case is with that lawyer or his office, the fees are collected
-        // through the platform, and the platform does not guarantee the outcome.
-        "في سوق الطلبات: يتولّى الطلبَ المحامي المرخّص المنضم إلى المنصة الذي قبله، ويكون الاتفاق على القضية بين طالب الخدمة وذلك المحامي أو مكتبه، وتُحصَّل الأتعاب عبر منصة نظامي (للمنصة أولاً ثم تُحوَّل للمحامي) ولا يُدفع أي مبلغ مباشرة خارج منصة نظامي، ولا تضمن المنصة نتيجة القضية.",
+        // through the platform. Batch l20 (owner ٢٦٥, decisions file of 29
+        // Nov): the clause ends with his exact sentence (INTERMEDIARY_NOTICE_AR).
+        "في سوق الطلبات: يتولّى الطلبَ المحامي المرخّص المنضم إلى المنصة الذي قبله، ويكون الاتفاق على القضية بين طالب الخدمة وذلك المحامي أو مكتبه، وتُحصَّل الأتعاب عبر منصة نظامي (للمنصة أولاً ثم تُحوَّل للمحامي) ولا يُدفع أي مبلغ مباشرة خارج منصة نظامي، ولا تضمن المنصة نتيجة الطلب، ولا تُعدّ أميناً على أتعاب تُدفع خارجها.",
         "**حق العدول**: لطالب الخدمة الحق في العدول عن الطلب واسترداد ما دفعه وفق المدد والحالات المقررة في نظام التجارة الإلكترونية ولائحته التنفيذية، ما لم يكن تنفيذ الخدمة قد بدأ بموافقته الصريحة أو كان المخرج مُعدّاً خصيصاً له.",
         "سياسة الاسترداد التفصيلية — بما فيها مدد المعالجة وحالات الاستثناء — مبيّنة في **سياسة الاسترداد** وتُعدّ جزءاً لا يتجزأ من هذه الشروط.",
         "يخضع نظام الفوترة لمتطلبات الفاتورة الإلكترونية لهيئة الزكاة والضريبة والجمارك (ZATCA المرحلة الثانية).",
@@ -143,7 +144,9 @@ const sections = {
       id: "liability",
       title: "٩. تحديد المسؤولية",
       content: [
-        "لا تتحمل المنصة المسؤولية عن جودة الخدمة القانونية المقدمة من مقدمي الخدمة المستقلين.",
+        // Batch l20 (owner check T-POST-SEO-03: no «المستقل» on /terms): the
+        // same providers, named as the platform names them since ٢٥٧.
+        "لا تتحمل المنصة المسؤولية عن جودة الخدمة القانونية المقدمة من مقدمي الخدمة المنضمين إلى المنصة.",
         "الحد الأقصى لمسؤولية المنصة في جميع الأحوال لا يتجاوز قيمة الأتعاب المدفوعة فعلياً عن الخدمة محل النزاع، ولا يخلّ هذا الحد بأي حق مقرر لطالب الخدمة بموجب نظام التجارة الإلكترونية أو نظام حماية المستهلك.",
         "لا تتحمل المنصة المسؤولية عن أي خسائر غير مباشرة أو عرضية أو تبعية تنشأ عن استخدام المنصة.",
       ],
@@ -260,7 +263,7 @@ const sections = {
         "Fees are displayed in full and inclusive of tax before an order is confirmed; no amount not shown to the service seeker before payment becomes due.",
         "**Points**: one point equals one Saudi riyal before VAT. The smallest top-up is 100 points for individuals and 500 points for every other account type, and each pack's validity is stated at purchase.",
         "Fees for the services the platform itself sells are collected through its approved payment channels upon order confirmation.",
-        "In the requests market, the request is handled by the licensed lawyer who joined the platform and accepted it; the agreement on the case is between the service seeker and that lawyer or their office; fees are collected through the Nezamy platform (by the platform first, then paid to the lawyer) and nothing is paid directly outside the Nezamy platform; and the platform does not guarantee the outcome of the case.",
+        "In the requests market, the request is handled by the licensed lawyer who joined the platform and accepted it; the agreement on the case is between the service seeker and that lawyer or their office; fees are collected through the Nezamy platform (by the platform first, then paid to the lawyer) and nothing is paid directly outside the Nezamy platform; the platform does not guarantee the outcome of the request, and is not a trustee of fees paid outside it.",
         "**Right of withdrawal**: Service seekers may withdraw from an order and recover what they paid within the periods and cases set out in the Saudi E-Commerce Law and its Implementing Regulations, unless performance has begun with their express consent or the deliverable was prepared specifically for them.",
         "The detailed refund terms — including processing times and exclusions — are set out in the **Refund Policy**, which forms an integral part of these terms.",
         "The billing system complies with ZATCA e-invoicing requirements (Phase 2).",
@@ -296,7 +299,7 @@ const sections = {
       id: "liability",
       title: "9. Limitation of Liability",
       content: [
-        "The platform bears no responsibility for the quality of legal services provided by independent service providers.",
+        "The platform bears no responsibility for the quality of legal services provided by the service providers who have joined the platform.",
         "The platform's maximum liability in all cases shall not exceed the fees actually paid for the disputed service. This cap does not limit any right afforded to the service seeker under the Saudi E-Commerce Law or the Consumer Protection Law.",
         "The platform bears no responsibility for any indirect, incidental, or consequential losses arising from use of the platform.",
       ],

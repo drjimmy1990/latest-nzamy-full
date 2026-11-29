@@ -15,6 +15,17 @@ import { COMMISSION_PCT, commissionPctText } from "@/lib/pricing/commission";
 // plan's «Top Listing» and the comparison's search-ranking row are gone. No
 // listing orders providers by plan (the directory sorts by experience or rate,
 // the city pages rotate), so nothing else changed. Prices unchanged.
+// Batch l20 (owner ٢٦٨, decisions file of 29 Nov): its replacement — «إشعارات
+// فورية بطلبات السوق المطابقة لتخصصك ومدينتك + شارة موثّق معتمد وملف مهني
+// موسّع» — is shown marked «قيد التفعيل», both parts: nothing notifies a
+// lawyer of a new market request today (20261206_40: «broadcast» is the
+// request appearing in the list), and the verified seal and the profile are
+// every verified lawyer's, not tied to this plan — so neither is sold as live.
+// The comparison's «سكرتير ذكي» went too (owner ١١٥: the secretary is «قريباً»).
+const ELITE_MARKET_ALERTS_AR = "إشعارات فورية بطلبات السوق المطابقة لتخصصك ومدينتك (قيد التفعيل)";
+const ELITE_BADGE_PROFILE_AR = "شارة موثّق معتمد وملف مهني موسّع (قيد التفعيل)";
+const ELITE_MARKET_ALERTS_EN = "Instant alerts for market requests matching your specialty and city (coming soon)";
+const ELITE_BADGE_PROFILE_EN = "Certified verified badge and an extended professional profile (coming soon)";
 const FREE_PCT = COMMISSION_PCT.free;
 const SUB_PCT = COMMISSION_PCT.subscriber;
 const pctAr = (n: number) => commissionPctText(n, "ar");
@@ -58,7 +69,7 @@ export const plansProviders: { ar: Plan[]; en: Plan[] } = {
         // No «السكرتير الذكي + تنبيهات» (owner ١١٥): the secretary is «قريباً»,
         // so no plan sells it.
         ai: ["استخدام AI مفتوح لدورك", "المكتبة القانونية باشتراك", null],
-        platform: ["badge \"خبير موثوق\" ✅", null, null, null],
+        platform: [ELITE_MARKET_ALERTS_AR, ELITE_BADGE_PROFILE_AR, null, null],
         support: [`عمولة المنصة: ${pctAr(SUB_PCT)}`, "واتساب VIP أولوية قصوى"],
       },
     },
@@ -116,7 +127,7 @@ export const plansProviders: { ar: Plan[]; en: Plan[] } = {
       commissionPct: SUB_PCT,
       features: {
         ai: ["Unlimited AI for your role", "Legal library by subscription", null],
-        platform: ["\"Trusted Expert\" badge ✅", null, null, null],
+        platform: [ELITE_MARKET_ALERTS_EN, ELITE_BADGE_PROFILE_EN, null, null],
         support: [`Platform commission: ${pctEn(SUB_PCT)}`, "Priority VIP WhatsApp"],
       },
     },
@@ -148,10 +159,10 @@ export const comparisonProviders: { ar: ComparisonCategory[]; en: ComparisonCate
     { category: "أدوات الذكاء الاصطناعي", icon: Brain, rows: [
       { feature: "استخدام أدوات AI", "provider-free": "٥/أسبوع", "provider-pro": "٣٠/أسبوع", "provider-elite": "مفتوح" },
       { feature: "المكتبة القانونية", "provider-free": "❌", "provider-pro": "باشتراك", "provider-elite": "باشتراك" },
-      { feature: "قوالب العمل", "provider-free": "أساسية", "provider-pro": "متقدمة", "provider-elite": "متقدمة + سكرتير ذكي" },
+      { feature: "قوالب العمل", "provider-free": "أساسية", "provider-pro": "متقدمة", "provider-elite": "متقدمة" },
     ]},
     { category: "الظهور والسوق", icon: Star, rows: [
-      { feature: "علامة الثقة (Badge)", "provider-free": "❌", "provider-pro": "محترف", "provider-elite": "خبير موثوق" },
+      { feature: "علامة الثقة (Badge)", "provider-free": "❌", "provider-pro": "محترف", "provider-elite": "موثّق معتمد (قيد التفعيل)" },
     ]},
   ],
   en: [
@@ -162,10 +173,10 @@ export const comparisonProviders: { ar: ComparisonCategory[]; en: ComparisonCate
     { category: "AI Tools", icon: Brain, rows: [
       { feature: "AI tool usage", "provider-free": "5/week", "provider-pro": "30/week", "provider-elite": "Unlimited" },
       { feature: "Legal Library", "provider-free": "❌", "provider-pro": "By subscription", "provider-elite": "By subscription" },
-      { feature: "Work templates", "provider-free": "Basic", "provider-pro": "Advanced", "provider-elite": "Advanced + Smart Sec" },
+      { feature: "Work templates", "provider-free": "Basic", "provider-pro": "Advanced", "provider-elite": "Advanced" },
     ]},
     { category: "Visibility & Market", icon: Star, rows: [
-      { feature: "Trust Badge", "provider-free": "❌", "provider-pro": "Professional", "provider-elite": "Trusted Expert" },
+      { feature: "Trust Badge", "provider-free": "❌", "provider-pro": "Professional", "provider-elite": "Certified verified (coming soon)" },
     ]},
   ],
 };

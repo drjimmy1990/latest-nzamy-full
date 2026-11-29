@@ -17,15 +17,13 @@ import {
 
 const src = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
-// Owner ٢٦٥ (batch seo4, «اعمل الصح») replaced N9's «المنصة وسيط لا ضامن ولا
-// أمين على الأتعاب» with how the market works, and ٢٣٤ the fee line.
-// Negative control: on 2ace6d79 both equalities fail.
-test("N9 as owner ٢٦٥ set it: no «وسيط»; who takes the request, who the agreement is with, no guaranteed outcome", () => {
-  assert.equal(
-    INTERMEDIARY_NOTICE_AR,
-    "تُعرض طلبات السوق على المحامين المرخّصين المنضمين إلى المنصة، ويكون الاتفاق على القضية بين العميل والمحامي أو المكتب الذي يتولّاها، ولا تضمن المنصة نتيجة القضية.",
-  );
-  assert.doesNotMatch(INTERMEDIARY_NOTICE_AR, /وسيط|أمين على الأتعاب/);
+// Owner ٢٦٥ (decisions file of 29 Nov 2026, batch l20 — over seo4's wording)
+// replaced N9's «المنصة وسيط لا ضامن ولا أمين على الأتعاب» with his exact
+// sentence; ٢٣٤ gave the fee line. Negative control: on ba7869f6 (seo4) the
+// first equality fails.
+test("N9 as owner ٢٦٥ set it: no «وسيط»; his exact sentence", () => {
+  assert.equal(INTERMEDIARY_NOTICE_AR, "لا تضمن المنصة نتيجة الطلب، ولا تُعدّ أميناً على أتعاب تُدفع خارجها.");
+  assert.doesNotMatch(INTERMEDIARY_NOTICE_AR, /وسيط/);
   assert.equal(
     NO_PLATFORM_PAYMENT_AR,
     "تُحصَّل الأتعاب عبر منصة نظامي: للمنصة أولاً ثم تُحوَّل للمحامي، ولا يُدفع أي مبلغ مباشرة خارج منصة نظامي.",

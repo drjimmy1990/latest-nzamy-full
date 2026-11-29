@@ -164,6 +164,6 @@ test("the reader's server read feeds the name to the title and the number-free n
 test("the hub lists the same name (cache key bumped so no old list is served)", () => {
   const src = readFileSync(new URL("./libraryHubsServer.ts", import.meta.url), "utf8");
   assert.match(src, /const name = publicDocumentTitle\(kind, \{ title: str\(row\.title\), type: str\(row\.type\), summary \}\);/);
-  assert.match(src, /"library-hub-v3"/);
+  assert.match(src, /"library-hub-v4"/);
   assert.doesNotMatch(src, /"library-hub-v2"/);
 });

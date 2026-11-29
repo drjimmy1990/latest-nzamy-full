@@ -301,6 +301,20 @@ function cleanTitleBase(title: string | null | undefined): string {
   return stripBrandSuffix(plainText(removeLinks(stripBrandSuffix(String(title ?? "")))));
 }
 
+/**
+ * A law title's leading FILE INDEX (LIVE-29-03, batch l20): one to three
+ * digits («5», «05», «011») and spaces, only when an Arabic letter follows —
+ * «05 نظام مزاولة المهن الهندسية» → «نظام مزاولة المهن الهندسية». Never an
+ * instrument number or a date («1446/02/08 …», «م/56»), never a year
+ * («2030 رؤية»: four digits), never a Latin title. The same pattern as the
+ * view library.laws_hub_order (20261215_72) that orders the hub. Idempotent.
+ */
+const LAW_FILE_INDEX = /^\s*0?[0-9]{1,2}\s+(?=[\u0621-\u064A\u0671-\u06D3])/u;
+
+export function stripLawFileIndex(title: string): string {
+  return String(title ?? "").replace(LAW_FILE_INDEX, "");
+}
+
 /** The words of an instrument's heading: its kind, its issuer's office, «رقم» and «وتاريخ». */
 const INSTRUMENT_WORDS = new Set([
   "مرسوم", "المرسوم", "أمر", "الأمر", "امر", "الامر", "قرار", "القرار", "تعميم", "التعميم", "برقية", "البرقية",
@@ -342,6 +356,8 @@ export function publicDocumentTitle(kind: LibraryDocKind, input: PublicTitleInpu
   const typeLabel = kind === "order" ? ORDER_TYPE_LABEL[String(input.type ?? "")] ?? "" : "";
   // A removed link can leave a dash or a comma at the end.
   let title = base.replace(/[\s،؛:,;\-–—]+$/u, "").trim();
+  // LIVE-29-03 (batch l20): a law's file index («05 ») is not part of its name.
+  if (kind === "law") title = stripLawFileIndex(title);
   if (kind === "order" && isBareInstrumentTitle(title)) {
     const subject = cutAtWord(tidyStrippedText(guestPlainText(input.summary), false), 70);
     const head = title || typeLabel || KIND_FALLBACK_TITLE.order;
@@ -366,7 +382,7 @@ export function descriptionDocumentName(kind: LibraryDocKind, input: PublicTitle
   if (kind === "collection" || kind === "book") {
     return base || KIND_FALLBACK_TITLE[kind];
   }
-  const stripped = stripBrandSuffix(plainText(stripOfficialRefsFromSummary(base)));
+  const stripped = stripBrandSuffix(plainText(stripOfficialRefsFromSummary(kind === "law" ? stripLawFileIndex(base) : base)));
   // Batch seo1: what a removed number or date leaves behind goes too — only in
   // a title the stripper changed («قرار مجلس الوزراء وتاريخ —», «القاعدة رقم ورقم»).
   let title = (stripped !== base ? tidyStrippedText(stripped, true) : stripped)

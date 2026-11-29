@@ -50,12 +50,15 @@ export function groupThousandsAr(n: number): string {
 
 /* ── /services/business/company-formation ───────────────────────────────── */
 
-// Owner ٢٦٦ (29 Nov, batch seo4): forming a company and registering a sole
-// establishment are two services. The hero names both prices
-// (companyFormationHero*), and each Offer says which service it is.
+// Owner ٢٦٦ (29 Nov, batch seo4): each Offer says which service it is.
+// Batch l20 (owner ٢٦٦, decisions file of 29 Nov: «توحيد قيمة heroFrom («يبدأ
+// من») … إلى 999 ر.س لتطابق أرخص بطاقة معروضة، مع توضيح أن الأسعار أتعاب
+// الخدمة المهنية ولا تشمل الرسوم الحكومية»): the hero and the hub card say
+// «يبدأ من 999 ر.س» — the cheapest card (the sole establishment) — with the
+// fees note (COMPANY_FORMATION_FEES_NOTE_*). No card price changed.
 export const COMPANY_FORMATION_PRICES = {
-  /** The companies' «يبدأ من» floor in the hero (its own figure, as the page printed it). */
-  heroFrom: 1999,
+  /** The «يبدأ من» floor in the hero and the hub card: the cheapest card's price. */
+  heroFrom: 999,
   entities: {
     llc: { nameAr: "شركة ذات مسؤولية محدودة (LLC)", offerNameAr: "تأسيس شركة ذات مسؤولية محدودة (LLC)", sar: 1999 },
     closedJsc: { nameAr: "شركة مساهمة مقفلة", offerNameAr: "تأسيس شركة مساهمة مقفلة", sar: 4999 },
@@ -64,17 +67,19 @@ export const COMPANY_FORMATION_PRICES = {
   },
 } as const satisfies { heroFrom: number; entities: Record<string, ServicePrice> };
 
-/** The hero's price line: «تأسيس الشركات يبدأ من 1,999 ر.س — وتسجيل المؤسسة الفردية 999 ر.س». */
+/** The hero's price line: «يبدأ من 999 ر.س». */
 export function companyFormationHeroAr(): string {
-  const cf = COMPANY_FORMATION_PRICES;
-  return `تأسيس الشركات يبدأ من ${groupThousands(cf.heroFrom)} ر.س — وتسجيل المؤسسة الفردية ${groupThousands(cf.entities.soleProprietorship.sar)} ر.س`;
+  return `يبدأ من ${groupThousands(COMPANY_FORMATION_PRICES.heroFrom)} ر.س`;
 }
 
 /** The same line in English. */
 export function companyFormationHeroEn(): string {
-  const cf = COMPANY_FORMATION_PRICES;
-  return `Company formation from SAR ${groupThousands(cf.heroFrom)} — sole establishment registration SAR ${groupThousands(cf.entities.soleProprietorship.sar)}`;
+  return `Starting from SAR ${groupThousands(COMPANY_FORMATION_PRICES.heroFrom)}`;
 }
+
+/** The note under the price (owner ٢٦٦): the prices are the service fees, government fees excluded. */
+export const COMPANY_FORMATION_FEES_NOTE_AR = "الأسعار أتعاب الخدمة المهنية ولا تشمل الرسوم الحكومية.";
+export const COMPANY_FORMATION_FEES_NOTE_EN = "Prices are professional service fees and do not include government fees.";
 
 /* ── /services/business/trademark ───────────────────────────────────────── */
 

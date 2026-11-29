@@ -50,7 +50,9 @@ test("formatting reproduces what the pages printed", () => {
 
 test("the module holds the figures the pages printed before it (no price changed)", () => {
   const cf = COMPANY_FORMATION_PRICES;
-  assert.equal(cf.heroFrom, 1999);
+  // Batch l20 (owner ٢٦٦): the hero's «يبدأ من» is the cheapest card's price.
+  assert.equal(cf.heroFrom, 999);
+  assert.equal(cf.heroFrom, Math.min(...Object.values(cf.entities).map((e) => e.sar)));
   assert.deepEqual(Object.values(cf.entities).map((e) => e.sar), [1999, 4999, 7999, 999]);
   const tm = TRADEMARK_PRICES;
   assert.equal(tm.heroFrom, 2499);

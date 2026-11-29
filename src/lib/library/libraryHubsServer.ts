@@ -78,7 +78,8 @@ const readHubPage = (host: string, kind: LibraryDocKind, page: number, reviewedO
       return rows.map((r) => hubItem(kind, r, reviewedOnly)).filter((x): x is HubItem => x !== null);
     },
     // v3 (batch seo2, owner ٢٥٥): names keep the number and date — no old list served after deploy.
-    ["library-hub-v3", host, kind, String(page), reviewedOnly ? "r" : "a"],
+    // v4 (batch l20, LIVE-29-03): the laws in the hub order, file index dropped from the names.
+    ["library-hub-v4", host, kind, String(page), reviewedOnly ? "r" : "a"],
     { revalidate: HUB_REVALIDATE_SECONDS, tags: ["library-hub"] },
   )();
 

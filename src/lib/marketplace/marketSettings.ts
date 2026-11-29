@@ -27,9 +27,14 @@ import { FEES_VIA_PLATFORM_AR } from "../../constants/feeCollection.ts";
 export const MARKET_SETTING_KEY = "marketplace_market";
 export const COMMISSION_SETTING_KEY = "marketplace_commission_pct";
 
-/** N9 as owner ٢٦٥ set it — shown on the market terms, on every request card and in the assignment notices. */
+/**
+ * N9 — owner ٢٦٥, his exact sentence (decisions file of 29 Nov 2026, batch
+ * l20: «يُعدَّل بحذف كلمة «وسيط» فقط … وتثبيت الصياغة»). Shown on the market
+ * terms, on every request card and in the assignment notices; /terms §٦ and
+ * the re-accept summary (TermsReacceptGate) end their market clause with it.
+ */
 export const INTERMEDIARY_NOTICE_AR =
-  "تُعرض طلبات السوق على المحامين المرخّصين المنضمين إلى المنصة، ويكون الاتفاق على القضية بين العميل والمحامي أو المكتب الذي يتولّاها، ولا تضمن المنصة نتيجة القضية.";
+  "لا تضمن المنصة نتيجة الطلب، ولا تُعدّ أميناً على أتعاب تُدفع خارجها.";
 
 /** How the fees of a market request are paid (owner ٢٣٤, src/constants/feeCollection.ts). */
 export const NO_PLATFORM_PAYMENT_AR = FEES_VIA_PLATFORM_AR;

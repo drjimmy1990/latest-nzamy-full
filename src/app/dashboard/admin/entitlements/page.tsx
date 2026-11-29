@@ -11,7 +11,8 @@ import {
   ADMIN_GRANTABLE_PLANS, LIBRARY_PLAN_LABEL_AR,
 } from "@/lib/libraryAccessAdmin";
 import { GRANT_MAX_DAYS } from "@/lib/libraryAccess";
-import { grantPointsTopupAdminAr } from "@/lib/library/grantPointsTopup";
+import { libraryGrantPointsLineAr, type AccountFacts } from "@/lib/admin/accountFacts";
+import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
 
 /**
  * Admin → Entitlements editor.
@@ -22,6 +23,12 @@ import { grantPointsTopupAdminAr } from "@/lib/library/grantPointsTopup";
  * (1–3660), a MANDATORY reason, optional notes → action "library" →
  * public.library_grant_access (20261030_65). Every grant is listed, revoked
  * or re-dated on /dashboard/admin/library-subscriptions.
+ * LIVE-29-01/02 (batch l20): every result and the member card show the
+ * confirmed-mobile badge, created / last sign-in, the library subscription,
+ * a warning when the mobile is on other accounts, and ONE balance formula
+ * (wallet + library-question credits × 5 = what the library gate counts);
+ * the card is re-read after EVERY grant (the library one included), and the
+ * banner names the real reason no points were added.
  */
 
 interface AdminUserRow {
@@ -34,6 +41,8 @@ interface AdminUserRow {
   subscription: { tier: string; status: string; current_period_end: string | null } | null;
   /** null when the balance read failed — shown as «—». */
   credit_balance: number | null;
+  /** admin_account_facts (20261215_71); null when unknown — shown as «—». */
+  facts?: AccountFacts | null;
 }
 
 const TIERS = ["free", "shield", "ai", "pro", "max", "corp", "enterprise"] as const;
@@ -78,13 +87,22 @@ export default function AdminEntitlementsPage() {
    * found him once), not by his e-mail: a member found by his mobile, or one
    * with no e-mail, was never re-found by an e-mail search.
    */
-  async function refreshSelected(id: string) {
+  async function refreshSelected(id: string): Promise<AdminUserRow | null> {
     const term = lastSearch.current.trim();
-    if (!term) return;
-    const res = await fetch(`/api/v1/admin/users?search=${encodeURIComponent(term)}&limit=100`);
-    const json = (await res.json()) as { data?: AdminUserRow[] };
-    const found = (json.data ?? []).find((u) => u.id === id);
-    if (found) setSelected(found);
+    if (!term) return null;
+    try {
+      const res = await fetch(`/api/v1/admin/users?search=${encodeURIComponent(term)}&limit=100`);
+      const json = (await res.json()) as { data?: AdminUserRow[] };
+      const found = (json.data ?? []).find((u) => u.id === id) ?? null;
+      if (found) {
+        setSelected(found);
+        // The result list shows the same row: keep it in step with the card.
+        setResults((rows) => rows.map((r) => (r.id === found.id ? found : r)));
+      }
+      return found;
+    } catch {
+      return null;
+    }
   }
 
   async function grant(action: "plan" | "credits" | "wallet" | "library") {
@@ -130,8 +148,11 @@ export default function AdminEntitlementsPage() {
       }
       if (action === "library") {
         const ends = json.data?.grant?.endsAt;
-        // LIVE-10 (batch l19): what the grant did to the member's points.
-        const pointsLine = grantPointsTopupAdminAr(json.data?.pointsTopup);
+        // LIVE-29-02 (batch l20): re-read the member first (the card shows
+        // the new grant and balance at once), then say what the grant did to
+        // the points with the real reason — the gate's own sum, or the gate off.
+        const fresh = await refreshSelected(selected.id);
+        const pointsLine = libraryGrantPointsLineAr(json.data?.pointsTopup, fresh?.facts?.libraryMinPoints ?? null);
         const grantedLine = ends
           ? `تم منح المكتبة حتى ${new Date(ends).toLocaleDateString("ar-SA", { calendar: "gregory", timeZone: "Asia/Riyadh", day: "numeric", month: "long", year: "numeric" })}`
           : "تم منح المكتبة";
@@ -212,6 +233,7 @@ export default function AdminEntitlementsPage() {
                   <p className="text-[13px] font-bold text-white truncate">{u.display_name ?? "—"}</p>
                   <p className="text-[11px] text-zinc-500 truncate">{u.email ?? u.id}</p>
                   <p className="text-[11px] text-zinc-500 truncate">الجوال: <span dir="ltr" className="font-mono">{u.phone || "—"}</span></p>
+                  <AccountFactsPanel phone={u.phone} facts={u.facts} />
                 </div>
                 <span className="text-[10px] font-bold text-[#C8A762] uppercase">
                   {u.subscription?.tier ?? "free"}
@@ -239,8 +261,11 @@ export default function AdminEntitlementsPage() {
                 <p className="text-[11px] text-zinc-500">الجوال: <span dir="ltr" className="font-mono">{selected.phone || "—"}</span></p>
                 <div className="mt-3 flex gap-4 text-[12px]">
                   <span className="text-zinc-400">الباقة: <b className="text-[#C8A762]">{selected.subscription?.tier ?? "free"}</b></span>
-                  <span className="text-zinc-400">النقاط: <b className="text-emerald-300">{selected.credit_balance ?? "—"}</b></span>
+                  {/* LIVE-29-02: «نقاط المحفظة», never a bare «النقاط» — the
+                      breakdown below adds the library credits and the gate. */}
+                  <span className="text-zinc-400">نقاط المحفظة: <b className="text-emerald-300">{selected.credit_balance ?? "—"}</b></span>
                 </div>
+                <AccountFactsPanel phone={selected.phone} facts={selected.facts} variant="card" />
               </div>
 
               {/* Plan grant */}
