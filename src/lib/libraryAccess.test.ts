@@ -14,11 +14,12 @@ import {
   stackedGrantWindow,
 } from "./libraryAccess.ts";
 
-test("libraryPlanDays: the three paid library plans and their lengths", () => {
+test("libraryPlanDays: the four paid library plans and their lengths (l20: + lib-m1 30)", () => {
+  assert.equal(libraryPlanDays("lib-m1"), 30);
   assert.equal(libraryPlanDays("lib-q1"), 90);
   assert.equal(libraryPlanDays("lib-q2"), 180);
   assert.equal(libraryPlanDays("lib-annual"), 365);
-  assert.deepEqual({ ...LIBRARY_PLAN_DAYS }, { "lib-q1": 90, "lib-q2": 180, "lib-annual": 365 });
+  assert.deepEqual({ ...LIBRARY_PLAN_DAYS }, { "lib-m1": 30, "lib-q1": 90, "lib-q2": 180, "lib-annual": 365 });
 });
 
 test("libraryPlanDays: anything else is null", () => {

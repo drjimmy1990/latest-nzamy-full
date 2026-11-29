@@ -143,7 +143,8 @@ test("derivation: no card of a price-book id carries a price string in src/const
   // ind-preventive / ind-litigation have no card since q329 (retired in the book)
   // l12 (owner Q87): topup-50 is retired and has no card on any tab
   // l14: + lawyer-bundle on the lawyers' tab
-  assert.equal(cards, 32, "16 book items once in Arabic and once in English");
+  // l20: + lib-m1 on the library tab
+  assert.equal(cards, 34, "17 book items once in Arabic and once in English");
 });
 
 test("derivation: the price tables read the book too (firms, individuals comparison rows)", () => {

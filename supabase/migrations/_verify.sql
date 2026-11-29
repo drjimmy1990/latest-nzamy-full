@@ -9308,3 +9308,39 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
                         and tg.tgrelid in (to_regclass('public.time_entries'), to_regclass('public.lawyer_expenses'),
                                            to_regclass('public.client_trust_ledger'), to_regclass('public.contracts'))), false) as ok;
 -- <<< verify:l19_office_insert_guard
+-- >>> verify:l20_library_trial
+-- Batch l20 campaign (LAWYER30 v3.4 + lib-m1 + L20-02): run 20261215_10 BEFORE the deploy, 20261215_11 before or after.
+select 'l20 campaign: library_access_grants accepts lib-m1 and campaign_trial (run 20261215_10)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''lib-m1''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = 'public.library_access_grants'::regclass and c.conname = 'library_access_grants_plan_ref_check'), false)
+       and coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''campaign_trial''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = 'public.library_access_grants'::regclass and c.conname = 'library_access_grants_source_check'), false) as ok;
+select 'l20 campaign (L20-02 / ٢٤٥): library_min_points_to_browse is 0 — reading the library needs no points (run 20261215_10)' as check,
+       coalesce((select (ps.value -> 'points') = '0'::jsonb from public.platform_settings ps where ps.key = 'library_min_points_to_browse'), false) as ok;
+select 'l20 campaign: library_plan_points names lib-m1 (25 by the owner) or no row exists (code default 25) (run 20261215_10)' as check,
+       coalesce((select ps.value ? 'lib-m1' from public.platform_settings ps where ps.key = 'library_plan_points'), true) as ok;
+select 'l20 campaign: LAWYER30 tables server-only, redeem_verified_lawyer_trial_coupon definer + service role only (run 20261215_10)' as check,
+       to_regclass('public.verified_library_trial_campaign') is not null
+       and to_regclass('public.library_trial_coupon_redemptions') is not null
+       and to_regclass('public.library_engagement_events') is not null
+       and to_regclass('public.library_trial_followups') is not null
+       and coalesce((select bool_and(c.relrowsecurity) from pg_catalog.pg_class c
+                      where c.oid in (to_regclass('public.verified_library_trial_campaign'), to_regclass('public.library_trial_coupon_redemptions'),
+                                      to_regclass('public.library_engagement_events'), to_regclass('public.library_trial_followups'))), false)
+       and not coalesce(has_table_privilege('authenticated', 'public.library_trial_coupon_redemptions', 'SELECT'), true)
+       and not coalesce(has_table_privilege('anon', 'public.verified_library_trial_campaign', 'SELECT'), true)
+       and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)')), false)
+       and not coalesce(has_function_privilege('authenticated', 'public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)', 'EXECUTE'), true)
+       and not coalesce(has_function_privilege('anon', 'public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)', 'EXECUTE'), true) as ok;
+select 'l20 campaign: the library_30d_launch_v3 campaign row exists (opened by the operator with the owner''s closing date)' as check,
+       coalesce((select count(*) = 1 from public.verified_library_trial_campaign where slug = 'library_30d_launch_v3'), false) as ok;
+select 'l20 campaign (v3.4 §7.2): founder_activate writes no independent_output, keeps drafting_work 6 + library_question 20 (run 20261215_11)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'independent_output') = 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''library_question'', 20, 20') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''drafting_work'', 6, 6') > 0
+                        and p.proconfig @> array['search_path=""']
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.founder_activate(uuid)')), false) as ok;
+-- <<< verify:l20_library_trial

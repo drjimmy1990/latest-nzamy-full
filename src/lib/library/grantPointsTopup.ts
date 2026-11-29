@@ -59,6 +59,16 @@ export function parseGrantPointsTopup(data: unknown): GrantPointsTopup {
   return { status, points: status === "credited" || status === "already" ? points : 0, minPoints: int(row.min_points) };
 }
 
+/**
+ * L20-02 (owner ٢٤٥ + LAWYER30 v3.4, batch l20): an admin grant and an
+ * approved library request no longer top the grantee up to 50 points — the
+ * read gate is removed, so there is no minimum to reach. The two entitlement
+ * routes answer this (status gate_off, 0 points) instead of calling
+ * library_grant_points_topup; the notice says nothing about points and the
+ * audit row records gate_off. Paid passes keep their own points.
+ */
+export const LIBRARY_GRANT_TOPUP_OFF: GrantPointsTopup = Object.freeze({ status: "gate_off", points: 0, minPoints: 0 });
+
 /** PGRST202 / 42883: the function is not there yet. */
 export function grantTopupFunctionMissing(code: string | null | undefined): boolean {
   return code === "PGRST202" || code === "42883";

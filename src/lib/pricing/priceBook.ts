@@ -93,7 +93,7 @@ export type BookItemKind = "plan" | "library" | "topup" | "membership";
 /** The paid tiers a plan grants — a subset of ServerTier in src/lib/access-control.ts. */
 export type ServerTierLiteral = "ai" | "pro" | "max" | "corp" | "enterprise";
 
-export type LibraryPlanRef = "lib-q1" | "lib-q2" | "lib-annual";
+export type LibraryPlanRef = "lib-m1" | "lib-q1" | "lib-q2" | "lib-annual";
 
 /** One listed price: whole SAR, before VAT. `retired` = no longer sold in this cycle. */
 export interface BookPrice {
@@ -435,6 +435,10 @@ export const PRICE_BOOK: Readonly<Record<string, BookEntry>> = Object.freeze({
   ),
   // Batch l9 (owner register 14 items 1 / 28, 19 Nov 2026): 1,990 / 3,790 /
   // 6,990 before VAT (was 1,050 / 1,920 / 3,490).
+  // Batch l20 (LAWYER30 spec v3.4 §2.1, owner 28 Nov 2026): the monthly pass,
+  // 1,199 before VAT for 30 days, billed once — the real price the LAWYER30
+  // free month is anchored on (25 library-assistant points when bought).
+  "lib-m1": library("lib-m1", "المكتبة القانونية — شهري", 1199, 30),
   "lib-q1": library("lib-q1", "المكتبة القانونية — ربع سنوي", 1990, 90),
   "lib-q2": library("lib-q2", "المكتبة القانونية — نصف سنوي", 3790, 180),
   "lib-annual": library("lib-annual", "المكتبة القانونية — سنوي", 6990, 365),

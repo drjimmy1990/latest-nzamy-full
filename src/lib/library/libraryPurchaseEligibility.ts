@@ -39,7 +39,7 @@ export const LIBRARY_ELIGIBLE_USER_TYPES: readonly string[] = Object.freeze([
 ]);
 
 /** The paid library plans (the ones sold online and requestable). */
-export const PAID_LIBRARY_PLAN_REFS: readonly string[] = Object.freeze(['lib-q1', 'lib-q2', 'lib-annual']);
+export const PAID_LIBRARY_PLAN_REFS: readonly string[] = Object.freeze(['lib-m1', 'lib-q1', 'lib-q2', 'lib-annual']);
 
 export type LibraryPurchaseRefusal = 'individual' | 'not_professional' | 'unknown';
 

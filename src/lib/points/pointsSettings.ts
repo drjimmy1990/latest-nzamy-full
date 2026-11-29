@@ -27,7 +27,12 @@ export const GIFT_VALID_DAYS_KEY = "gift_valid_days";
 export const MIN_TOPUP_KEY = "min_topup_by_account_type";
 export const FREE_QUESTIONS_KEY = "free_questions_by_account_type";
 
+/**
+ * Batch l20 (LAWYER30 spec v3.4 §2.1): lib-m1 (the monthly pass) 25 = 5
+ * questions, below the quarterly 50. 20261215_10 adds it to the stored setting.
+ */
 export const DEFAULT_LIBRARY_PLAN_POINTS: Readonly<Record<string, number>> = Object.freeze({
+  "lib-m1": 25,
   "lib-q1": 50,
   "lib-q2": 120,
   "lib-annual": 300,

@@ -16,6 +16,7 @@
 
 /** The plan_ref values the table's CHECK constraint allows. */
 export type LibraryPlanRef =
+  | 'lib-m1'
   | 'lib-q1'
   | 'lib-q2'
   | 'lib-annual'
@@ -31,13 +32,15 @@ export type LibraryGrantSource =
   | 'colleague_invite'
   | 'founder_campaign'
   | 'admin'
-  | 'purchase';
+  | 'purchase'
+  /** Batch l20 (20261215_10): the LAWYER30 free month (redeem_verified_lawyer_trial_coupon). */
+  | 'campaign_trial';
 
 /**
  * The paid library plans with a fixed length, in days. The other plan refs
  * (invite, trial, founder, admin) take their length from the caller.
  */
-export const LIBRARY_PLAN_DAYS = { 'lib-q1': 90, 'lib-q2': 180, 'lib-annual': 365 } as const;
+export const LIBRARY_PLAN_DAYS = { 'lib-m1': 30, 'lib-q1': 90, 'lib-q2': 180, 'lib-annual': 365 } as const;
 
 /** The length of a paid library plan, or null for anything that is not one. */
 export function libraryPlanDays(ref: unknown): number | null {

@@ -464,7 +464,7 @@ test("٢١٦: the price list does not say points are deducted on every use (enfo
 
 test("library subscription buttons point to live routes", () => {
   assert.doesNotMatch(library, /ctaHref: "\/subscribe\?plan=lib-/);
-  assert.equal((library.match(/\/laws\/subscribe\?plan=lib-/g) ?? []).length, 6);
+  assert.equal((library.match(/\/laws\/subscribe\?plan=lib-/g) ?? []).length, 8); // l20: + lib-m1
   assert.equal((library.match(/\/contact\?type=firm-library/g) ?? []).length, 6);
 });
 
