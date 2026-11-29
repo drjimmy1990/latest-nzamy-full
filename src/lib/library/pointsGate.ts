@@ -41,6 +41,24 @@ import { toArabicDigits } from "../services/arabicCount.ts";
 
 export const LIBRARY_MIN_POINTS_SETTING = "library_min_points_to_browse";
 export const LIBRARY_MIN_POINTS_DEFAULT = 50;
+
+/**
+ * L20-02 (owner ٢٤٥ + LAWYER30 spec v3.4 §2.5, 28 Nov 2026 — reverses ٩٣):
+ * «تُفتح قراءة نصوص المكتبة والإحالات والبحث طوال مدة الاشتراك بلا أي اشتراط
+ * لرصيد نقاط». The 50-point gate is REMOVED everywhere: the minimum the
+ * server applies is this constant, never the stored setting (a failed read,
+ * a missing row or an admin's old value can no longer lock a subscriber).
+ * Every rule below is kept as it is and answers "open" / no line at 0. The
+ * library assistant keeps its own stop below its 5-point price.
+ * 20261215_10 also stores {"points": 0}, which switches off the l19
+ * admin-grant top-up (library_grant_points_topup → gate_off).
+ */
+export const LIBRARY_READ_MIN_POINTS = 0;
+
+/** The minimum the server applies to reading the library: always LIBRARY_READ_MIN_POINTS (L20-02). */
+export function effectiveLibraryMinPoints(): number {
+  return LIBRARY_READ_MIN_POINTS;
+}
 export const LIBRARY_MIN_POINTS_MAX = 100_000;
 
 /**

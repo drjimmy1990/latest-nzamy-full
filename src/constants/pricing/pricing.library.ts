@@ -9,6 +9,7 @@ import { libraryPlanPointsLine } from "../../lib/points/pointsSettings";
  *
  * Pricing: the price book (src/lib/pricing/priceBook.ts) is the source of
  * truth — the cards carry no typed price for the individual plans:
+ *   lib-m1:     1,199 SAR / month (batch l20: LAWYER30 spec v3.4, 28 Nov 2026)
  *   lib-q1:     1,990 SAR / 3 months
  *   lib-q2:     3,790 SAR / 6 months
  *   lib-annual: 6,990 SAR / year (batch l9: owner register 14 item 1, 19 Nov 2026)
@@ -31,6 +32,33 @@ import { libraryPlanPointsLine } from "../../lib/points/pointsSettings";
 
 export const plansLibrary: { ar: Plan[]; en: Plan[] } = {
   ar: [
+    {
+      id: "lib-m1",
+      name: "شهري",
+      badge: null,
+      periodMonthly: "ر.س / شهر",
+      periodYearly:  "ر.س / شهر",
+      desc: "وصول كامل للمكتبة القانونية لمدة شهر (٣٠ يوماً)، دفعة واحدة بلا تجديد تلقائي",
+      target: "للتجربة",
+      pricingFormulaLabel: "حساب لمستخدم واحد (١ مقعد)",
+      cta: "اشترك الآن",
+      ctaHref: "/laws/subscribe?plan=lib-m1",
+      highlighted: false,
+      color: "border-blue-200/60 dark:border-blue-500/20",
+      features: {
+        ai: [
+          // l20 (LAWYER30 v3.4 §2.1): 25 points (5 questions), below the quarterly 50
+          libraryPlanPointsLine("lib-m1", "ar"),
+          "وصول كامل للأنظمة واللوائح والمبادئ القضائية",
+          "بحث متقدّم في المكتبة القانونية",
+        ],
+        platform: [
+          "قراءة هادئة — وضع التركيز",
+          "حفظ المفضلة والملاحظات",
+        ],
+        support: ["دعم بريد إلكتروني"],
+      },
+    },
     {
       id: "lib-q1",
       name: "ربع سنوي",
@@ -120,6 +148,33 @@ export const plansLibrary: { ar: Plan[]; en: Plan[] } = {
     },
   ],
   en: [
+    {
+      id: "lib-m1",
+      name: "Monthly",
+      badge: null,
+      periodMonthly: "SAR / month",
+      periodYearly:  "SAR / month",
+      desc: "Full library access for one month (30 days), one payment, no auto-renewal",
+      target: "Trial",
+      pricingFormulaLabel: "1 user account (1 seat)",
+      cta: "Subscribe Now",
+      ctaHref: "/laws/subscribe?plan=lib-m1",
+      highlighted: false,
+      color: "border-blue-200/60 dark:border-blue-500/20",
+      features: {
+        ai: [
+          // l20 (LAWYER30 v3.4 §2.1): 25 points (5 questions), below the quarterly 50
+          libraryPlanPointsLine("lib-m1", "en"),
+          "Full access to laws, regulations & principles",
+          "Advanced search in the legal library",
+        ],
+        platform: [
+          "Focus reading mode",
+          "Favorites & notes",
+        ],
+        support: ["Email support"],
+      },
+    },
     {
       id: "lib-q1",
       name: "Quarterly",

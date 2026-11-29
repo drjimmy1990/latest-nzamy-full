@@ -3,6 +3,11 @@
  * register 14 item 48; the rule is ./pointsGate.ts). Service client; every
  * caller passes the id of the user it has already authenticated.
  *
+ * L20-02 (owner ٢٤٥, batch l20): the gate is removed — readLibraryMinPoints()
+ * answers effectiveLibraryMinPoints() (0) without reading the setting, so
+ * every caller (access-control, /checkout, the points-expiry cron) sees the
+ * gate off. The balance read stays for the screens that show it.
+ *
  *   - readLibraryMinPoints(): platform_settings 'library_min_points_to_browse'
  *     ({"points": 50}). Read on every call (never memoised): an admin's change
  *     applies to the next request (G39). A missing row or a failed read → 50.
@@ -17,31 +22,14 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
 import {
-  LIBRARY_MIN_POINTS_DEFAULT,
-  LIBRARY_MIN_POINTS_SETTING,
+  effectiveLibraryMinPoints,
   libraryCreditPoints,
-  parseLibraryMinPoints,
 } from "./pointsGate";
 
 const MISSING = new Set(["42P01", "PGRST205", "42883", "PGRST202"]);
 
 export async function readLibraryMinPoints(): Promise<number> {
-  try {
-    const service = await createServiceClient();
-    const { data, error } = await service
-      .from("platform_settings")
-      .select("value")
-      .eq("key", LIBRARY_MIN_POINTS_SETTING)
-      .maybeSingle();
-    if (error) {
-      console.error("[library-points-gate] setting read failed:", error.code);
-      return LIBRARY_MIN_POINTS_DEFAULT;
-    }
-    return parseLibraryMinPoints((data as { value?: unknown } | null)?.value);
-  } catch (err) {
-    console.error("[library-points-gate] setting read threw:", err instanceof Error ? err.name : "error");
-    return LIBRARY_MIN_POINTS_DEFAULT;
-  }
+  return effectiveLibraryMinPoints();
 }
 
 export async function readLibraryPointsBalance(userId: string): Promise<number | null> {

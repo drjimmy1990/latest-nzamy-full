@@ -31,6 +31,7 @@ export const ADMIN_GRANTABLE_PLANS: readonly LibraryPlanRef[] = Object.freeze([
 ] as LibraryPlanRef[]);
 
 export const LIBRARY_PLAN_LABEL_AR: Readonly<Record<string, string>> = Object.freeze({
+  'lib-m1': 'شهري',
   'lib-q1': 'ربع سنوي',
   'lib-q2': 'نصف سنوي',
   'lib-annual': 'سنوي',
@@ -48,6 +49,7 @@ export const LIBRARY_SOURCE_LABEL_AR: Readonly<Record<string, string>> = Object.
   colleague_invite: 'زميل',
   admin: 'أدمن',
   founder_campaign: 'حملة المؤسسين',
+  campaign_trial: 'الشهر المجاني',
 });
 
 export type GrantStatus = 'active' | 'expiring' | 'upcoming' | 'expired' | 'revoked';

@@ -54,7 +54,7 @@ export const faqs: { ar: FaqItem[]; en: FaqItem[] } = {
     { q: "هل يمكنني الترقية أو التغيير بين الباقات؟", a: "يمكنك طلب الترقية أو التغيير في أي وقت؛ يراجع الفريق الطلب ويفعّله يدوياً." },
     { q: "هل الترافع يعني حضور المحامي أمام المحكمة فعلياً؟", a: "نعم، الترافع في باقات الشركات يعني حضور محامٍ مرخّص من مكتب نظامي أو من مكتب شريك معتمد أمام المحكمة فعلياً." },
     { q: "كيف تعمل خدمة 'الدفع بالعمل القانوني'؟", a: `لا تحتاج اشتراكاً: تختار الخدمة وترسل طلبك. ${SERVICE_FEE_COLLECTION_AR}` },
-    { q: "ما هي المكتبة القانونية وكيف أشترك فيها؟", a: `المكتبة القانونية تضم الأنظمة واللوائح والمبادئ القضائية. الاشتراك: ${libAr("lib-q1")} ر.س لثلاثة أشهر، أو ${libAr("lib-q2")} ر.س لستة أشهر، أو ${libAr("lib-annual")} ر.س للسنة.` },
+    { q: "ما هي المكتبة القانونية وكيف أشترك فيها؟", a: `المكتبة القانونية تضم الأنظمة واللوائح والمبادئ القضائية. الاشتراك: ${libAr("lib-m1")} ر.س لشهر، أو ${libAr("lib-q1")} ر.س لثلاثة أشهر، أو ${libAr("lib-q2")} ر.س لستة أشهر، أو ${libAr("lib-annual")} ر.س للسنة.` },
     { q: "هل المرشد القضائي متاح لغير المحامين؟", a: "لا، المرشد القضائي أداة متخصصة حصرية للمحامين المسجلين فقط." },
   ],
   en: [
@@ -64,7 +64,7 @@ export const faqs: { ar: FaqItem[]; en: FaqItem[] } = {
     { q: "Can I upgrade or change my plan?", a: "You can request an upgrade or a change at any time; the team reviews the request and activates it manually." },
     { q: "Does litigation mean actual court presence?", a: "Yes, litigation in company plans means a certified Nezamy network lawyer physically attends court, managed via the Professional Marketplace." },
     { q: "How does the Pay-Per-Use service work?", a: `No subscription needed: choose the service and send your request. ${SERVICE_FEE_COLLECTION_EN}` },
-    { q: "What is the Legal Library and how do I subscribe?", a: `The Legal Library contains laws, regulations, and judicial principles. Subscriptions are SAR ${libEn("lib-q1")} per quarter, SAR ${libEn("lib-q2")} per half-year or SAR ${libEn("lib-annual")} per year.` },
+    { q: "What is the Legal Library and how do I subscribe?", a: `The Legal Library contains laws, regulations, and judicial principles. Subscriptions are SAR ${libEn("lib-m1")} per month, SAR ${libEn("lib-q1")} per quarter, SAR ${libEn("lib-q2")} per half-year or SAR ${libEn("lib-annual")} per year.` },
     { q: "Is the Judicial Guide available for non-lawyers?", a: "No, the Judicial Guide is an exclusive tool available only to registered lawyers." },
   ],
 };

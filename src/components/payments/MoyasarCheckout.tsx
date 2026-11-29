@@ -14,6 +14,7 @@ import { attachLatinDigitsCapture, toLatinDigits } from "@/lib/forms/latinDigits
 import { checkoutRefusalNoticeAr, failureReason } from "@/lib/payments/gatewayErrorAr";
 import { GRANT_CODE_AT_CHECKOUT_CODE } from "@/lib/payments/couponRules";
 import { redeemDoneAr } from "@/lib/payments/freeActivationView";
+import { LIBRARY_TRIAL_NOTE_AR } from "@/lib/library/libraryTrialCore";
 import { useTheme } from "@/components/ThemeProvider";
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
@@ -24,7 +25,10 @@ import {
   FREE_ACTIVATION_NOTE_AR,
   freeActivationReceiptHref,
   parseFreeActivation,
+  parseTrialActivation,
+  trialActivationDoneAr,
   type FreeActivationDone,
+  type TrialActivationDone,
   FOUNDER_BEATS_COUPON_AR,
   intentNeedsRefresh,
   moyasarInitConfig,
@@ -96,14 +100,17 @@ type Phase =
   | { kind: "ready"; resp: CheckoutResponse }
   // l18 (ق٢٦-١١): a code that covers the whole price was activated at 0 SAR
   | { kind: "activated"; done: FreeActivationDone }
-  | { kind: "error"; message: string; audience: boolean; verifyHref?: string | null };
+  // l20 (LAWYER30 v3.4): the free library month was activated at 0 SAR
+  | { kind: "trial"; done: TrialActivationDone }
+  | { kind: "error"; message: string; audience: boolean; verifyHref?: string | null; pricingHref?: string | null };
 
 // `audience`: a final refusal — 403 (account type) or 410 (no longer sold).
 // `verifyHref` (l18, ق٢٦-٩): the licence is not verified yet — where to finish it.
 type StartResult =
   | { ok: true; resp: CheckoutResponse }
   | { ok: true; free: FreeActivationDone }
-  | { ok: false; message: string; audience: boolean; verifyHref?: string | null };
+  | { ok: true; trial: TrialActivationDone }
+  | { ok: false; message: string; audience: boolean; verifyHref?: string | null; pricingHref?: string | null };
 
 type MoyasarApi = { init: (config: object) => void; setAmount?: (amount: number) => void };
 
@@ -144,6 +151,8 @@ async function startCheckout(
     // l18 (ق٢٦-١١): a code that covers the whole price answers the activation, not an intent
     const free = parseFreeActivation(body);
     if (free) return { ok: true, free };
+    const trial = parseTrialActivation(body);
+    if (trial) return { ok: true, trial };
     const resp = parseCheckoutResponse(body);
     return resp ? { ok: true, resp } : { ok: false, message: START_FAILED_AR, audience: false };
   }
@@ -155,11 +164,14 @@ async function startCheckout(
   }
   if (res.status === 410) return { ok: false, message: serverCopy ?? NOT_FOR_SALE_AR, audience: true };
   const verifyHref = (body as { verifyHref?: unknown } | null)?.verifyHref;
+  // l20 (Article 18): the refused account's own /pricing tab
+  const pricingHref = (body as { pricingHref?: unknown } | null)?.pricingHref;
   return {
     ok: false,
     message: serverCopy ?? START_FAILED_AR,
     audience: res.status === 403,
     ...(typeof verifyHref === "string" && verifyHref.startsWith("/") ? { verifyHref } : {}),
+    ...(typeof pricingHref === "string" && pricingHref.startsWith("/pricing") ? { pricingHref } : {}),
   };
 }
 
@@ -170,7 +182,7 @@ function loginHref(): string {
 
 const COUPON_CHECK_FAILED_AR = "تعذّر التحقق من كود الخصم، حاول مرة أخرى بعد قليل";
 
-type CouponCheck = { ok: true; preview: CouponPreview } | { ok: false; message: string; grantCode?: true } | "signed-out";
+type CouponCheck = { ok: true; preview: CouponPreview } | { ok: false; message: string; grantCode?: true; pricingHref?: string } | "signed-out";
 
 async function checkCoupon(code: string, itemId: string, billing: Billing): Promise<CouponCheck> {
   let res: Response;
@@ -199,6 +211,9 @@ async function checkCoupon(code: string, itemId: string, billing: Billing): Prom
   const message = typeof error === "string" && error ? error : COUPON_CHECK_FAILED_AR;
   // l18 (LIVE-13): a free-plan / points code — activated here through the code box
   if (res.status === 409 && (body as { code?: unknown } | null)?.code === GRANT_CODE_AT_CHECKOUT_CODE) return { ok: false, message, grantCode: true };
+  // l20 (Article 18): the free month refused for this account — its own /pricing tab
+  const pricingHref = (body as { pricingHref?: unknown } | null)?.pricingHref;
+  if (typeof pricingHref === "string" && pricingHref.startsWith("/pricing")) return { ok: false, message, pricingHref };
   return { ok: false, message };
 }
 
@@ -246,9 +261,12 @@ export default function MoyasarCheckout({
   itemId,
   billing,
   couponsEnabled = false,
+  initialCoupon = null,
   founderTermsVersion = null,
   captchaRequired = false,
 }: {
+  /** l20: a code from the page's `&coupon=` (the free month's one-click link), applied once on arrival. */
+  initialCoupon?: string | null;
   itemId: string;
   billing: Billing;
   /** Show the coupon field (the page: 20261026_20 has run, not a top-up). */
@@ -276,6 +294,17 @@ export default function MoyasarCheckout({
   const [couponChecking, setCouponChecking] = useState(false);
   /** l18 (LIVE-13): the typed code is a free-plan / points code — offered «تفعيل الكود». */
   const [grantCode, setGrantCode] = useState<string | null>(null);
+  /** l20 (Article 18): where a refused free-month code sends the account. */
+  const [couponPricingHref, setCouponPricingHref] = useState<string | null>(null);
+  /** l20: the page's `&coupon=` (the free month's one-click link) is applied once, on arrival. */
+  const initialApplied = useRef(false);
+  useEffect(() => {
+    if (initialApplied.current || !couponsEnabled || !initialCoupon) return;
+    initialApplied.current = true;
+    setCouponInput(initialCoupon);
+    void onApplyCoupon(initialCoupon);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, [couponsEnabled, initialCoupon]);
   const [redeemed, setRedeemed] = useState<{ message: string; receiptHref: string | null } | null>(null);
   /** The applied code, read by the intent refresh (it must send the same one). */
   const couponCode = useRef<string | null>(null);
@@ -314,12 +343,18 @@ export default function MoyasarCheckout({
         return;
       }
       if (!result.ok) {
-        setPhase({ kind: "error", message: result.message, audience: result.audience, verifyHref: result.verifyHref ?? null });
+        setPhase({ kind: "error", message: result.message, audience: result.audience, verifyHref: result.verifyHref ?? null, pricingHref: result.pricingHref ?? null });
         return;
       }
       if ("free" in result) {
         // l18 (ق٢٦-١١): activated at 0 SAR — no form, no card
         setPhase({ kind: "activated", done: result.free });
+        router.refresh();
+        return;
+      }
+      if ("trial" in result) {
+        // l20 (LAWYER30 v3.4): the free library month — no form, no card
+        setPhase({ kind: "trial", done: result.trial });
         router.refresh();
         return;
       }
@@ -348,8 +383,8 @@ export default function MoyasarCheckout({
     setNotice(COUPON_CHANGED_AR);
   }
 
-  async function onApplyCoupon() {
-    const code = couponInput.trim().toUpperCase();
+  async function onApplyCoupon(typed?: string) {
+    const code = (typed ?? couponInput).trim().toUpperCase();
     if (!code || couponChecking || (phase.kind !== "idle" && phase.kind !== "ready")) return;
     setCouponChecking(true);
     setCouponMessage(null);
@@ -364,9 +399,11 @@ export default function MoyasarCheckout({
         couponCode.current = null;
         setCouponMessage(checked.message);
         setGrantCode(checked.grantCode ? code : null);
+        setCouponPricingHref(checked.pricingHref ?? null);
         return;
       }
       setGrantCode(null);
+      setCouponPricingHref(null);
       setCoupon(checked.preview);
       // l11 O8: when the founder discount wins, the code is not sent — the
       // charge is the founder discount's, exactly the figures shown
@@ -565,7 +602,7 @@ export default function MoyasarCheckout({
           />
           <button
             type="button"
-            onClick={onApplyCoupon}
+            onClick={() => onApplyCoupon()}
             disabled={(phase.kind !== "idle" && phase.kind !== "ready") || couponChecking || couponInput.trim() === ""}
             className="shrink-0 rounded-xl border border-[#0B3D2E] px-4 py-2 font-bold text-[#0B3D2E] disabled:opacity-50 dark:border-[#C8A762] dark:text-[#C8A762]"
           >
@@ -574,7 +611,12 @@ export default function MoyasarCheckout({
         </div>
       )}
       {coupon?.freeActivation && phase.kind !== "ready" ? (
-        <p className="mt-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">{FREE_ACTIVATION_NOTE_AR}</p>
+        <p className="mt-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">{coupon.trial ? LIBRARY_TRIAL_NOTE_AR : FREE_ACTIVATION_NOTE_AR}</p>
+      ) : null}
+      {couponPricingHref ? (
+        <Link href={couponPricingHref} className="mt-2 inline-block text-xs font-bold text-[#0B3D2E] underline underline-offset-2 dark:text-[#C8A762]">
+          الباقات المناسبة لحسابك
+        </Link>
       ) : null}
       {couponMessage ? (
         <p
@@ -633,11 +675,45 @@ export default function MoyasarCheckout({
     );
   }
 
+  if (phase.kind === "trial") {
+    const lines = trialActivationDoneAr(phase.done);
+    return (
+      <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">
+        <p className="font-bold leading-7">{lines[0]}</p>
+        {lines.slice(1).map((line) => (
+          <p key={line} className="mt-1 text-sm">{line}</p>
+        ))}
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            href="/laws"
+            className="inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0E4D3A]"
+          >
+            ادخل المكتبة الآن
+          </Link>
+          <Link
+            href="/dashboard/billing"
+            className="inline-flex items-center justify-center rounded-xl border border-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-[#0B3D2E] dark:border-[#C8A762] dark:text-[#C8A762]"
+          >
+            صفحة الاشتراك والفوترة
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (phase.kind === "error") {
     return (
       <div className="rounded-2xl border border-red-300 bg-red-50 p-5 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200" role="alert">
         <p className="font-bold leading-7">{phase.message}</p>
         <div className="mt-4 flex flex-wrap gap-3">
+          {phase.pricingHref ? (
+            <Link
+              href={phase.pricingHref}
+              className="inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0E4D3A]"
+            >
+              الباقات المناسبة لحسابك
+            </Link>
+          ) : null}
           {phase.verifyHref ? (
             <Link
               href={phase.verifyHref}

@@ -41,7 +41,8 @@ test('a refusal is read with its message; anything malformed is nothing (never a
 test('my-grant never sends the admin reason, notes, granted_by or the order', () => {
   const route = read('app/api/v1/library/my-grant/route.ts');
   const select = route.slice(route.indexOf('.from("library_access_grants")'), route.indexOf('.limit(50)'));
-  assert.ok(select.includes('.select("id, plan_ref, source, starts_at, ends_at")'));
+  // l20: revoked_at is read so a revoked grant is never shown (libraryCoverage / librarySegments drop it)
+  assert.ok(select.includes('.select("id, plan_ref, source, starts_at, ends_at, revoked_at")'));
   assert.ok(!/reason|notes|granted_by|order_id/.test(select));
   assert.ok(!route.includes('library_access_grant_admin'));
   assert.ok(route.includes('.eq("user_id", user.id)'), 'the id comes from the session');

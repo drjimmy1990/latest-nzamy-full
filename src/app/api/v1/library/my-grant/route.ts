@@ -10,6 +10,7 @@ import {
 } from "@/lib/libraryAccess";
 import { LIBRARY_PLAN_LABEL_AR } from "@/lib/libraryAccessAdmin";
 import { libraryPurchaseEligibility } from "@/lib/library/libraryPurchaseEligibility";
+import { librarySegments, librarySegmentsTotalDays, type LibrarySegment, type LibrarySegmentRow } from "@/lib/library/librarySegments";
 
 /**
  * GET /api/v1/library/my-grant — the signed-in user's library-only
@@ -20,7 +21,12 @@ import { libraryPurchaseEligibility } from "@/lib/library/libraryPurchaseEligibi
  *   { signedIn: true,
  *     grant: null | { status: 'active' | 'upcoming', startsAt, endsAt,
  *                     endsAtAr, daysLeft, planRef, planLabel, nextStartsAt },
- *     purchase: { eligible: true } | { eligible: false, reason, messageAr } }
+ *     purchase: { eligible: true } | { eligible: false, reason, messageAr },
+ *     segments: [{ kind, planRef, labelAr, startsAt, endsAt, days, daysLeft, status }],
+ *     segmentsTotalDays }
+ *   l20 (LAWYER30 v3.4 §4): `segments` lists the contiguous stacked periods
+ *   from now (librarySegments.ts) — e.g. the free month, then the founder
+ *   year that starts after it — for <LibrarySubscriptionTimelineCard />.
  *
  * `endsAt` is the end of the CONTIGUOUS chain of stacked grants
  * (libraryCoverage): a user who renewed early is shown his real last day.
@@ -53,7 +59,7 @@ export async function GET() {
     const [grantsRead, profileRead] = await Promise.all([
       admin
         .from("library_access_grants")
-        .select("id, plan_ref, source, starts_at, ends_at")
+        .select("id, plan_ref, source, starts_at, ends_at, revoked_at")
         .eq("user_id", user.id)
         .gt("ends_at", now.toISOString())
         .order("starts_at", { ascending: true })
@@ -62,12 +68,15 @@ export async function GET() {
     ]);
 
     let grant = null;
+    // l20 (LAWYER30 v3.4 §4): the stacked periods (free month → founder year), in order
+    let segments: LibrarySegment[] = [];
     if (grantsRead.error) {
       if (!isMissingLibraryGrantsTable(grantsRead.error.code)) {
         console.error("[library/my-grant] grants read failed:", grantsRead.error.code);
       }
     } else {
       const c = libraryCoverage((grantsRead.data ?? []) as LibraryGrantRow[], now);
+      segments = librarySegments((grantsRead.data ?? []) as LibrarySegmentRow[], now);
       if (c.status !== "none") {
         grant = {
           status: c.status,
@@ -87,7 +96,10 @@ export async function GET() {
       profileRead.error ? null : (profileRead.data as { user_type?: unknown } | null)?.user_type,
     );
 
-    return NextResponse.json({ signedIn: true, grant, purchase }, { headers: NO_STORE });
+    return NextResponse.json(
+      { signedIn: true, grant, purchase, segments, segmentsTotalDays: librarySegmentsTotalDays(segments) },
+      { headers: NO_STORE },
+    );
   } catch (err) {
     console.error("[library/my-grant] failed:", err instanceof Error ? err.message : err);
     return NextResponse.json({ signedIn: true, grant: null, purchase: null }, { headers: NO_STORE });

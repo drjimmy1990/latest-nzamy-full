@@ -70,6 +70,8 @@ test("owner package 30 Oct 2026 (٢٩٩–٣٠٢): the book holds the revised do
     "ind-preventive": { monthly: 149, yearly: 1490 },
     "ind-litigation": { monthly: 399, yearly: 3990 },
     // l9 (owner register 14 item 1): 1,990 / 3,790 / 6,990 before VAT
+    // l20 (LAWYER30 v3.4 §2.1): the monthly pass
+    "lib-m1": { once: 1199 },
     "lib-q1": { once: 1990 },
     "lib-q2": { once: 3790 },
     "lib-annual": { once: 6990 },

@@ -43,6 +43,24 @@ export const FREE_LIMIT = 5;
 // `id` is the catalogue id /laws/subscribe and /pricing key on
 // (src/constants/pricing/pricing.library.ts); the CTA below sends it as ?plan=.
 export const PLANS = [
+  // l20 (LAWYER30 v3.4 §2.1): the monthly pass (1,199 before VAT, 30 days, billed once).
+  {
+    id: "lib-m1",
+    name: "المكتبة القانونية — شهري", nameEn: "Legal Library — Monthly",
+    price: bookPriceText("lib-m1", "once", "ar"), priceEn: bookPriceText("lib-m1", "once", "en"), period: "شهر", periodEn: "/ month",
+    desc: "وصول كامل للأنظمة واللوائح والمبادئ القضائية لمدة شهر (٣٠ يوماً)", descEn: "Full access to laws, regulations and judicial principles for one month (30 days)",
+    features: [
+      "الوصول الكامل لمواد الأنظمة واللوائح",
+      "بحث متقدّم في المكتبة القانونية",
+      "وضع التركيز للقراءة وحفظ المفضلة",
+    ],
+    featuresEn: [
+      "Full access to all law articles & regulations",
+      "Advanced search in the legal library",
+      "Focus reading mode & bookmarks",
+    ],
+    highlight: false,
+  },
   {
     id: "lib-q1",
     name: "المكتبة القانونية — ربع سنوي", nameEn: "Legal Library — Quarterly",
@@ -188,7 +206,7 @@ function PaywallDialog({ onClose, isRTL, isDark, freeLimit }: {
             </div>
           ) : null}
           {pointsLock ? null : (
-          <div className="p-6 grid grid-cols-1 sm:grid-cols-3 gap-4" dir={isRTL ? "rtl" : "ltr"}>
+          <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" dir={isRTL ? "rtl" : "ltr"}>
             {PLANS.map(plan => (
               <div key={plan.id} className={`rounded-2xl border p-5 relative ${plan.highlight ? "border-[#C8A762] bg-[#C8A762]/5" : isDark ? "border-[#2d3748]" : "border-gray-200"}`}>
                 {/* No «الأكثر قيمة» pill (owner, Q164, 2026-10-03: no

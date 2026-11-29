@@ -30,6 +30,7 @@ import { readConsultantStanding } from "@/lib/auth/consultantScopeServer";
 import { buyerAllowed, formatHalalas, quote, sellableItem, vatPercentFor } from "@/lib/payments/catalog";
 import { readVatRegistered } from "@/lib/payments/vatStatus";
 import { couponsAvailable } from "@/lib/payments/couponServer";
+import { normalizeCouponCode } from "@/lib/payments/couponRules";
 import { readUpgrade, upgradeCreditLineAr } from "@/lib/payments/upgradeProration";
 import {
   founderDiscountApplies,
@@ -129,7 +130,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   if (!parsed.ok) return <Notice title={parsed.notForSale ? NOT_FOR_SALE_AR : UNKNOWN_ITEM_AR} />;
 
   const item = sellableItem(parsed.itemId)!; // parseCheckoutQuery accepted only an item on sale
-  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}`;
+  // l20 (LAWYER30 v3.4): `&coupon=` pre-fills the code box and applies it once
+  // (the one-click link of the free month, libraryTrialCheckoutHref); kept
+  // through the sign-in redirect. Only a well-formed code is read.
+  const initialCoupon = normalizeCouponCode(typeof sp.coupon === "string" ? sp.coupon : null);
+  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}`;
 
   const supabase = await createClient();
   const {
@@ -338,6 +343,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             itemId={parsed.itemId}
             billing={parsed.billing}
             couponsEnabled={couponFieldShown(item, couponsReady)}
+            initialCoupon={couponFieldShown(item, couponsReady) ? initialCoupon : null}
             founderTermsVersion={item.kind === "membership" ? FOUNDER_TERMS_VERSION : null}
             captchaRequired={item.kind === "membership"}
           />

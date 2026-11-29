@@ -38,8 +38,10 @@ test("the free card and FAQ promise no search quota and describe the real free r
 test("no plan-only feature: every paid card lists the same features, no «(diff)» and no PDF export", () => {
   assert.doesNotMatch(code, /\(diff\)|Amendment diff|PDF|كل مزايا|All (?:Quarterly|Semi-Annual) features|واتساب|WhatsApp support/);
   const shared = code.match(/\.\.\.PAID_PLAN_FEATURES\.(ar|en)/g) ?? [];
-  assert.equal(shared.length, 6, "three paid cards in each language");
-  assert.ok(code.includes("مفتوحة طوال مدة الاشتراك بشرط ألا ينزل رصيدك عن ${LIBRARY_MIN_POINTS_DEFAULT} نقطة"), "register 14 item 48, its number from pointsGate.ts");
+  assert.equal(shared.length, 8, "four paid cards in each language (l20: + lib-m1)");
+  // l20 (L20-02 / owner ٢٤٥): the 50-point browse rule is removed
+  assert.ok(code.includes('"مفتوحة طوال مدة الاشتراك دون أي شرط على رصيد النقاط"'));
+  assert.ok(!code.includes("ألا ينزل رصيدك"));
 });
 
 test("the paid prices come from the price book, which holds 1,990 / 3,790 / 6,990", async () => {

@@ -60,6 +60,35 @@ export interface PricingPlan {
 // ─── 1. Standalone Legal Library Plans ────────────────────────────────────────
 
 export const STANDALONE_LIBRARY_PLANS: Record<string, PricingPlan> = {
+  "lib-m1": {
+    id: "lib-m1",
+    nameAr: "المكتبة القانونية — شهري",
+    nameEn: "Legal Library — Monthly",
+    priceMonthly: bookSar("lib-m1", "once"),
+    priceYearly: bookSar("lib-m1", "once"),
+    periodMonthlyAr: "ر.س / شهر",
+    periodYearlyAr: "ر.س / شهر",
+    periodMonthlyEn: "SAR / month",
+    periodYearlyEn: "SAR / month",
+    badgeAr: null,
+    badgeEn: null,
+    descAr: "وصول كامل للأنظمة واللوائح والمبادئ القضائية لمدة شهر (٣٠ يوماً)، دفعة واحدة بلا تجديد تلقائي",
+    descEn: "Full access to Saudi laws, regulations and judicial principles for one month (30 days), one payment, no auto-renewal",
+    featuresAr: [
+      "وصول كامل للأنظمة واللوائح والمبادئ القضائية",
+      "بحث متقدّم في المكتبة القانونية",
+      "قراءة هادئة ووضع التركيز وحفظ المفضلة",
+    ],
+    featuresEn: [
+      "Full access to laws, regulations & judicial principles",
+      "Advanced search in the legal library",
+      "Focus reader mode, favorites & bookmarks",
+    ],
+    highlighted: false,
+    ctaTextAr: "اشترك الآن",
+    ctaTextEn: "Subscribe Now",
+    ctaHref: "/laws/subscribe?plan=lib-m1",
+  },
   "lib-q1": {
     id: "lib-q1",
     nameAr: "المكتبة القانونية — ربع سنوي",

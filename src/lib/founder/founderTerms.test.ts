@@ -46,7 +46,9 @@ test("l9 (register 29 / 32 / 55) + l12 (Q87 / ١٥٢): the lawyer's smallest top
   const t = founderTermsText();
   assert.doesNotMatch(t, /أي قيمة|أي مبلغ|مدى الحياة|دائم/);
   assert.doesNotMatch(t, /بحد أدنى 50 نقطة/, "Q87: 50 is not a top-up minimum");
-  assert.ok(t.includes("ويعود التصفح والمساعد بعد **شحن النقاط** فور بلوغ رصيدك 50 نقطة، وأقل شحنة للمحامي **500 نقطة**"));
+  // l20 (L20-02 / ٢٤٥): no 50-point browse rule any more — the assistant comes back after a top-up
+  assert.ok(t.includes("ويعود بعد **شحن النقاط**، وأقل شحنة للمحامي **500 نقطة**"));
+  assert.doesNotMatch(t, /رصيدك 50 نقطة|عن 50 نقطة|مشروط ببقاء رصيدك/, "L20-02: the 50-point library gate is removed");
   assert.ok(t.includes("**النقطة = ريال سعودي واحد قبل ضريبة القيمة المضافة**"));
   assert.doesNotMatch(t, /البونص/, "Q88a: the campaign bonus wording is gone");
   const discount = FOUNDER_TERMS_ITEMS.flatMap((i) => i.bullets ?? []).find((b) => b.includes("15%"));
@@ -64,9 +66,9 @@ test("l9 (register 29 / 32 / 55) + l12 (Q87 / ١٥٢): the lawyer's smallest top
   assert.match(FOUNDER_TERMS_ITEMS.find((i) => i.title.startsWith("٤."))?.paragraphs?.[0] ?? "", /يُعلن قبل نهاية السنة بـ60 يوماً/);
 });
 
-test("l9: item ٥ — the library is open for the year while the balance is 50 or more; the assistant stops below one question's cost (register 6), not at 50", () => {
+test("l20 (L20-02 / ٢٤٥): item ٥ — the library is open for the year with no points condition; the assistant stops below one question's cost (register 6)", () => {
   const t = founderTermsText();
-  for (const s of ["مفتوحة طوال سنة العضوية **بشرط ألا ينزل رصيدك عن 50 نقطة**", "الشحن لا يجدّد السنة", "فتح المستند نفسه لا يخصم نقاطاً", "100 نقطة تأسيسية", "والسؤال الواحد عليه يخصم **5 نقاط** من أول سؤال", "ويقف المساعد إذا قلّ رصيدك عن كلفة السؤال"]) {
+  for (const s of ["مفتوحة طوال سنة العضوية **دون أي شرط على رصيد النقاط**", "الشحن لا يجدّد السنة", "فتح المستند نفسه لا يخصم نقاطاً", "100 نقطة تأسيسية", "والسؤال الواحد عليه يخصم **5 نقاط** من أول سؤال", "ويقف المساعد إذا قلّ رصيدك عن كلفة السؤال"]) {
     assert.ok(t.includes(s), s);
   }
   assert.doesNotMatch(t, /أُقفل التصفح والمساعد/, "register 6 beats the draft: the assistant is not locked at 50");
@@ -94,7 +96,6 @@ test("l9: clauses ١٠–١٥ and ١٤-أ are the draft's text", () => {
     "**50 فتحاً في اليوم** أو **150 فتحاً في أسبوع** (أي 7 أيام متحركة) بتوقيت الرياض",
     "يُسمح بجهازين لاستخدام المكتبة",
     "**ثلاثة أشهر** للشحنات الأقل من 500 وللشحنة 500، و**6 أشهر** لشحنة 1,000، و**12 شهراً** لشحنة 2,500 فأكثر",
-    "فانتهاء صلاحية شحنة قد يُقفل التصفح حتى تشحن من جديد",
     "(مثل Claude وCodex وChatGPT وAntigravity وGemini وغيرها)",
     "(6) أي التفاف على القيود التقنية.",
     "وعند الشك يُفسَّر النص لصالح المنع.",

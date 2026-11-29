@@ -30,7 +30,7 @@ export const ASSISTANT_PLAN_IDS = Object.freeze({
   firms: Object.freeze(["firm-basic", "firm-enterprise"]),
 } as const);
 
-export const ASSISTANT_LIBRARY_IDS = Object.freeze(["lib-q1", "lib-q2", "lib-annual"] as const);
+export const ASSISTANT_LIBRARY_IDS = Object.freeze(["lib-m1", "lib-q1", "lib-q2", "lib-annual"] as const);
 export const FOUNDER_PLAN_BOOK_ID = "lawyer-founder-2026";
 
 export interface PriceLine {

@@ -5,8 +5,7 @@ import { grantEntitlement, type GrantAction } from "@/lib/entitlements";
 import { libraryEndsAtAr } from "@/lib/libraryAccess";
 import { parseLibraryGrantBody } from "@/lib/libraryAccessAdmin";
 import { grantLibraryAccess } from "@/lib/libraryAccessServer";
-import { grantPointsTopupAudit, grantPointsTopupNoticeAr } from "@/lib/library/grantPointsTopup";
-import { topUpLibraryGrantPoints } from "@/lib/library/grantPointsTopupServer";
+import { LIBRARY_GRANT_TOPUP_OFF, grantPointsTopupAudit, grantPointsTopupNoticeAr } from "@/lib/library/grantPointsTopup";
 import { recordNotification } from "@/lib/notify";
 
 /**
@@ -140,8 +139,9 @@ async function grantLibrary(body: Record<string, unknown>, adminId: string) {
     return NextResponse.json({ error }, { status: needsSql ? 503 : 400 });
   }
 
-  // LIVE-10: top the member up to the 50-point minimum (never fails the grant).
-  const topup = await topUpLibraryGrantPoints(grant.grantId);
+  // L20-02 (owner ٢٤٥, batch l20): no 50-point top-up any more — reading the
+  // library needs no points (was LIVE-10's library_grant_points_topup call).
+  const topup = LIBRARY_GRANT_TOPUP_OFF;
 
   await logAdminAction({
     actorId: adminId,

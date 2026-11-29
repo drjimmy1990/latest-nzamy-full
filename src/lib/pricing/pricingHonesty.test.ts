@@ -515,9 +515,9 @@ test("١٩٩: no library plan mentions AI or «smart» search; each card says «
   const library = code("constants/pricing/pricing.library.ts");
   assert.doesNotMatch(library, /\bAI\b/, "pricing.library.ts: «AI»");
   assert.doesNotMatch(library, /ذكي|الذكاء|[Ss]mart/, "pricing.library.ts: smart / AI search");
-  // Three individual plans and four firm plans, in each language.
-  assert.equal(library.split(`"${ADVANCED_SEARCH_AR}"`).length - 1, 7);
-  assert.equal(library.split(`"${ADVANCED_SEARCH_EN}"`).length - 1, 7);
+  // Four individual plans (l20: + lib-m1) and four firm plans, in each language.
+  assert.equal(library.split(`"${ADVANCED_SEARCH_AR}"`).length - 1, 8);
+  assert.equal(library.split(`"${ADVANCED_SEARCH_EN}"`).length - 1, 8);
 
   // The same plans as plans.ts and the /laws paywall describe them.
   const plans = code("lib/pricing/plans.ts");

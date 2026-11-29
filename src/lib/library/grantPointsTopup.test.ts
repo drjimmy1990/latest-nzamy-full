@@ -103,12 +103,16 @@ for (const [name, src, fnName] of [
   ["direct grant", grantRoute, "async function grantLibrary("],
   ["request approval", requestRoute, "async function approveLibraryRequest("],
 ] as const) {
-  test(`${name}: the top-up runs after a successful grant, keyed on its id, before the audit and the notice`, () => {
+  // l20 (L20-02 / owner ٢٤٥): the 50-point top-up is no longer called — the
+  // grant answers LIBRARY_GRANT_TOPUP_OFF (gate_off, 0 points). Negative
+  // control: put `await topUpLibraryGrantPoints(grant.grantId)` back → fails.
+  test(`${name}: no 50-point top-up after the grant (L20-02); the audit and the notice still carry the (off) outcome`, () => {
     const fnAt = src.indexOf(fnName);
     assert.ok(fnAt > -1);
     const fn = src.slice(fnAt);
+    assert.ok(!src.includes("topUpLibraryGrantPoints"), "L20-02: the admin grant must not credit points to reach a read minimum");
     const failAt = fn.indexOf("if (!grant.ok)");
-    const topupAt = fn.indexOf("await topUpLibraryGrantPoints(grant.grantId)");
+    const topupAt = fn.indexOf("const topup = LIBRARY_GRANT_TOPUP_OFF;");
     const auditAt = fn.indexOf("await logAdminAction(", topupAt);
     const noticeAt = fn.indexOf("await recordNotification(", topupAt);
     assert.ok(failAt > -1 && topupAt > failAt, "only after the grant succeeded");

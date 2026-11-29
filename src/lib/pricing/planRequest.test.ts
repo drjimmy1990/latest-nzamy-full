@@ -120,7 +120,7 @@ test("the paywall and every library CTA send the id /laws/subscribe knows", () =
   const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
   const subscribe = read("../../app/laws/subscribe/page.tsx");
   const subscribeIds = new Set([...subscribe.matchAll(/id: "(lib-[\w-]+)"/g)].map((m) => m[1]));
-  assert.deepEqual([...subscribeIds].sort(), ["lib-annual", "lib-q1", "lib-q2"]);
+  assert.deepEqual([...subscribeIds].sort(), ["lib-annual", "lib-m1", "lib-q1", "lib-q2"]);
 
   const paywall = read("../../app/laws/components/PaywallModal.tsx");
   const paywallIds = [...paywall.matchAll(/id: "(lib-[\w-]+)"/g)].map((m) => m[1]);
