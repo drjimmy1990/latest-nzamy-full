@@ -8,7 +8,9 @@ import {
   HUB_KINDS,
   HUB_TITLE,
   buildHubJsonLd,
+  hubPageLabel,
   hubPageLinks,
+  hubPageName,
   hubPagePath,
   hubRootPath,
   parseHubPage,
@@ -77,7 +79,7 @@ function Pagination({ hub }: { hub: HubPage }) {
                   p === page ? "border-[#0B3D2E] bg-[#0B3D2E] text-white" : "border-zinc-300 dark:border-white/15"
                 }`}
               >
-                {p}
+                {hubPageLabel(p)}
               </Link>
             </li>
           ),
@@ -97,7 +99,7 @@ function Pagination({ hub }: { hub: HubPage }) {
 /** The list itself: heading, the other hubs, the titles, the page links, its JSON-LD. */
 export function LibraryHubList({ hub, headingLevel }: { hub: HubPage; headingLevel: "h1" | "h2" }) {
   const Heading = headingLevel;
-  const title = hub.page > 1 ? `${HUB_TITLE[hub.kind]} — الصفحة ${hub.page}` : HUB_TITLE[hub.kind];
+  const title = hubPageName(hub.kind, hub.page);
   return (
     <section dir="rtl" aria-label={HUB_TITLE[hub.kind]} className="mx-auto w-full max-w-5xl px-4 pb-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(buildHubJsonLd(hub)) }} />
@@ -187,10 +189,10 @@ export async function LawsIndexHub() {
  */
 export async function libraryHubMetadata(kind: LibraryDocKind, rawPage?: string): Promise<Metadata> {
   const page = rawPage === undefined ? 1 : parseHubPage(rawPage) ?? 1;
-  const titleAr = page > 1 ? `${HUB_TITLE[kind]} — الصفحة ${page}` : `${HUB_TITLE[kind]} في مكتبة نظامي`;
+  const titleAr = page > 1 ? hubPageName(kind, page) : `${HUB_TITLE[kind]} في مكتبة نظامي`;
   return buildMetadata({
     titleAr,
-    descriptionAr: page > 1 ? `${HUB_INTRO[kind]} الصفحة ${page}.` : HUB_INTRO[kind],
+    descriptionAr: page > 1 ? `${HUB_INTRO[kind]} الصفحة ${hubPageLabel(page)}.` : HUB_INTRO[kind],
     path: hubPagePath(kind, page),
     noIndex: await hubLibraryClosed(),
   });

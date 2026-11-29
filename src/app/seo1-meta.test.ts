@@ -105,7 +105,8 @@ test("seo1: /ai/disclaimer repeats /ai-disclaimer and points its canonical there
 test("seo1: the /ai hub is a server wrapper; the hub itself (a client component) moved to _hub/AiHub.tsx", () => {
   const page = read("./ai/page.tsx");
   assert.match(page, /import AiHub from "\.\/_hub\/AiHub";/);
-  assert.match(page, /return <AiHub \/>;/);
+  // seo3: the hub sits in the first-paint wrapper (aiFirstPaint.test.ts).
+  assert.match(page, /<div data-ai-guest="">\s*<AiHub \/>\s*<\/div>/);
   assert.match(read("./ai/_hub/AiHub.tsx"), /^"use client";/);
   // The /ai layout stays a client component with no head of its own (a head
   // there would hand /ai's canonical to every tool under it).

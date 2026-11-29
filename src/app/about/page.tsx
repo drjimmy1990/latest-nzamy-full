@@ -72,10 +72,13 @@ const team: { nameAr: string; nameEn: string; titleAr: string; titleEn: string; 
   { nameAr: ASHRAF_WEEH.nameAr, nameEn: ASHRAF_WEEH.nameEn, titleAr: ASHRAF_WEEH.descriptionAr, titleEn: ASHRAF_WEEH.descriptionEn, initials: "أو", href: ASHRAF_WEEH.path },
 ];
 
+// Owner ٢٥٩ («وأي أرقام غير موثّقة مشابهة») with the rule of ١٠٧ («تُحذف
+// الجملة، إلا إن كان التاريخ صحيحاً»): no year here was ever confirmed, so the
+// steps are named in order, and the story says no year or length of time.
 const timeline = [
   {
-    year: "٢٠٢٠",
-    yearEn: "2020",
+    year: "المرحلة الأولى",
+    yearEn: "Stage one",
     titleAr: "بذرة الفكرة والبحث",
     titleEn: "The Idea & Research",
     descAr: "رصد الفجوة في السوق القانوني وبدء التخطيط لإنشاء منصة رقمية متكاملة.",
@@ -83,8 +86,8 @@ const timeline = [
     icon: Lightbulb,
   },
   {
-    year: "٢٠٢٢",
-    yearEn: "2022",
+    year: "المرحلة الثانية",
+    yearEn: "Stage two",
     titleAr: "البنية التحتية والذكاء الاصطناعي",
     titleEn: "Infrastructure & AI",
     descAr: "بناء أدوات ذكية تعتمد الأنظمة السعودية مصدراً.",
@@ -92,8 +95,8 @@ const timeline = [
     icon: Rocket,
   },
   {
-    year: "٢٠٢٤",
-    yearEn: "2024",
+    year: "المرحلة الثالثة",
+    yearEn: "Stage three",
     titleAr: "تكوين التحالفات الاستراتيجية",
     titleEn: "Strategic Alliances",
     descAr: "استقطاب نخبة من المحامين والمستشارين المرخصين لضمان جودة استثنائية.",
@@ -221,13 +224,13 @@ export default function AboutPage() {
               <div className={`space-y-4 text-base leading-relaxed ${isDark ? "text-gray-300" : "text-slate-600"}`}>
                 <p>
                   {isRTL
-                    ? "بدأت رحلتنا في عام ٢٠٢٠ كفكرة طموحة لسد الفجوة الرقمية في القطاع القانوني السعودي. أدركنا أن الكثيرين يجدون صعوبة في الوصول إلى خدمات قانونية موثوقة بأسعار شفافة ومناسبة."
-                    : "Our journey began in 2020 as an ambitious idea to bridge the digital gap in the Saudi legal sector. We realized how challenging it was to access reliable legal services with transparent pricing."}
+                    ? "بدأت رحلتنا فكرةً طموحة لسد الفجوة الرقمية في القطاع القانوني السعودي. أدركنا أن الكثيرين يجدون صعوبة في الوصول إلى خدمات قانونية موثوقة بأسعار شفافة ومناسبة."
+                    : "Our journey began as an ambitious idea to bridge the digital gap in the Saudi legal sector. We realized how challenging it was to access reliable legal services with transparent pricing."}
                 </p>
                 <p>
                   {isRTL
-                    ? "على مدار خمس سنوات من البحث والتطوير، وبناء بنية تحتية تقنية متينة تعتمد على أحدث نماذج الذكاء الاصطناعي، تبلورت الرؤية وتأسست الشراكات الاستراتيجية مع نخبة المحامين والمستشارين."
-                    : "Over five years of R&D, building a robust tech infrastructure powered by the latest AI models, our vision crystallized and strategic partnerships were formed with elite lawyers."}
+                    ? "ومع البحث والتطوير، وبناء بنية تحتية تقنية متينة تعتمد على أحدث نماذج الذكاء الاصطناعي، تبلورت الرؤية وتأسست الشراكات الاستراتيجية مع نخبة المحامين والمستشارين."
+                    : "Through research and development, building a robust tech infrastructure powered by the latest AI models, our vision crystallized and strategic partnerships were formed with elite lawyers."}
                 </p>
               </div>
             </motion.div>

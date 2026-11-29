@@ -1,7 +1,9 @@
 "use client";
 
+import { useLayoutEffect } from "react";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/hooks/useUser";
+import { AI_FIRST_PAINT_CSS, AI_FIRST_PAINT_SCRIPT, AI_WAIT_ATTR } from "./_hub/aiFirstPaint";
 import { useAdminView } from "@/hooks/useAdminView";
 import { resolveAiShell } from "@/lib/nav/shellContext";
 import AILoading from "./loading";
@@ -30,7 +32,9 @@ import TopUpModalHost from "@/components/payments/TopUpModalHost";
  * to a layout.
  *
  * PRIORITY ORDER (unchanged for every non-admin session):
- *   0. Session gate — hold on AILoading while the session resolves (FIX ٨٣)
+ *   0. Session gate — hold on AILoading while the session resolves (FIX ٨٣);
+ *      on /ai itself the public hub is drawn too, and the page's first-paint
+ *      script decides which of the two shows (seo3, ./_hub/aiFirstPaint.ts)
  *   1. Session-based (user.userType — prevents sidebar bleeding). An admin
  *      gets the shell of the «عرض كـ» view stored for this tab (S6-T14: any
  *      role dashboard; the LAWYER shell when none is stored or the view is the
@@ -106,6 +110,36 @@ function AIShell({ children: page }: { children: React.ReactNode }) {
   );
   // N2 (batch l12): one line for the admin, who sees every tool open (display only).
   const children = <><AdminToolsNotice /><LicenceRequiredBanner userType={user.userType} />{tool}</>;
+
+  // Batch seo3: the session is known — drop the first-paint mark the /ai page
+  // set for a browser holding a session cookie (./_hub/aiFirstPaint.ts).
+  // Before paint, so the chosen shell is never drawn with its page hidden.
+  useLayoutEffect(() => {
+    if (!user.loading) document.documentElement.removeAttribute(AI_WAIT_ATTR);
+  }, [user.loading]);
+
+  // The hub itself (/ai, nothing under it), while the session loads and for a
+  // visitor: the page is drawn — the server HTML carries the public hub — and
+  // the wait beside it is shown instead of it only where the page's script
+  // found a session cookie. Same element tree in both cases, so a visitor's
+  // hub is not drawn twice when the session resolves. Every other /ai/* path
+  // keeps the plain wait below.
+  if (pathname === "/ai" && (shell === "loading" || shell === "none")) {
+    return (
+      <>
+        {/* Before the page (which streams in later in the same HTML) and the
+            wait, so the mark and the rules apply before either is painted. */}
+        <style dangerouslySetInnerHTML={{ __html: AI_FIRST_PAINT_CSS }} />
+        <script dangerouslySetInnerHTML={{ __html: AI_FIRST_PAINT_SCRIPT }} />
+        {children}
+        {shell === "loading" && (
+          <div data-ai-wait="">
+            <AILoading />
+          </div>
+        )}
+      </>
+    );
+  }
 
   switch (shell) {
     case "loading":    return <AILoading />;

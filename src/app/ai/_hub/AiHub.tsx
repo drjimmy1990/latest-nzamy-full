@@ -168,9 +168,11 @@ function AiLandingPage() {
           />
         </div>
 
+        {/* The first viewport is drawn by the server HTML as it finally looks
+            (initial={false}): no opacity:0 heading before the scripts run. */}
         <div className="relative mx-auto max-w-[1200px] px-4 text-center">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
             className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#C8A762]/30 bg-[#C8A762]/10 px-4 py-2"
@@ -180,7 +182,7 @@ function AiLandingPage() {
           </motion.div>
 
           <motion.h1
-            initial={{ opacity: 0, y: 24 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.1 }}
             className="font-brand mb-6 text-4xl font-bold leading-tight text-white md:text-6xl"
@@ -193,7 +195,7 @@ function AiLandingPage() {
           </motion.h1>
 
           <motion.p
-            initial={{ opacity: 0, y: 16 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.2 }}
             className="mx-auto mb-12 max-w-[55ch] text-lg text-white/70"
@@ -205,7 +207,7 @@ function AiLandingPage() {
 
           {/* Typing demo box */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
+            initial={false}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.6, delay: 0.35 }}
             className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl"
@@ -234,7 +236,7 @@ function AiLandingPage() {
 
           <motion.a
             href="/register"
-            initial={{ opacity: 0, y: 12 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.55 }}
             whileHover={{ scale: 1.03 }}

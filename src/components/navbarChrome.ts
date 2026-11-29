@@ -6,7 +6,7 @@
  * shows through it. It turns solid once the page has scrolled more than
  * NAV_SOLID_AFTER_PX, while the phone menu is open (the drawer needs a surface
  * to sit on), and on every other page, all the time. "Home" is the path "/"
- * exactly (`usePathname()` drops the `?noredirect=true` query).
+ * exactly (`usePathname()` drops any query, e.g. an old `?noredirect=true`).
  *
  * Pure, so `designTokens.test.ts` can run it under `node --test`.
  */

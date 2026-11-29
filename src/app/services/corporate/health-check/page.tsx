@@ -10,6 +10,7 @@ import {
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useTheme } from "@/components/ThemeProvider";
+import { HEALTH_CHECK_TIERS, groupThousandsAr } from "@/constants/servicePagePrices";
 // The free legal-needs assessment, imported whole from the page that already
 // owns it. It POSTs to /api/v1/leads/business-assessment — a public endpoint
 // that writes a real `service_requests` row on `receiver: "ai_workspace"`, the
@@ -96,12 +97,15 @@ const STEPS = [
 
 // Indicative pricing by document volume. Kept as the office wrote it; what
 // changed is that the button under it now leads somewhere.
-const TIERS = [
-  { docs: "حتى ٥٠ وثيقة", standalone: "٤,٩٩٩", subscriber: "٢,٩٩٩", tag: "شركات صغيرة" },
-  { docs: "٥١ — ٢٠٠ وثيقة", standalone: "٩,٩٩٩", subscriber: "٥,٩٩٩", tag: "شركات متوسطة" },
-  { docs: "٢٠١ — ١,٠٠٠ وثيقة", standalone: "١٩,٩٩٩", subscriber: "١١,٩٩٩", tag: "شركات كبرى" },
-  { docs: "١,٠٠١+ وثيقة", standalone: "تواصل معنا", subscriber: "تواصل معنا", tag: "مؤسسات" },
-];
+// The figures live in src/constants/servicePagePrices.ts (also read by the
+// Offer JSON-LD); a tier with no amount says «تواصل معنا».
+const tierPrice = (n: number | null) => (n === null ? "تواصل معنا" : groupThousandsAr(n));
+const TIERS = HEALTH_CHECK_TIERS.map((t) => ({
+  docs: t.docsAr,
+  standalone: tierPrice(t.standalone),
+  subscriber: tierPrice(t.subscriber),
+  tag: t.tagAr,
+}));
 
 export default function HealthCheckPage() {
   const { isDark, lang } = useTheme();
@@ -129,19 +133,19 @@ export default function HealthCheckPage() {
           <div className="relative max-w-[1200px] mx-auto px-6 text-center">
             {/* Was «خدمة حصرية — لا يوجد مثيل لها في السوق السعودي». Replaced by
                 the one thing about the service that is checkable. */}
-            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
+            <motion.div initial={false} animate={{ opacity: 1, scale: 1 }}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#C8A762]/30 bg-[#C8A762]/5 mb-6">
               <MagnifyingGlass size={14} className="text-[#C8A762]" weight="duotone" />
               <span className="text-[12px] font-semibold text-[#C8A762]">مراجعة يقوم بها فريق نظامي القانوني</span>
             </motion.div>
 
-            <motion.h1 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
+            <motion.h1 initial={false} animate={{ opacity: 1, y: 0 }}
               className={`text-4xl md:text-5xl font-extrabold tracking-tight mb-5 ${tp}`}>
               الفحص القانوني الشامل
               <span className="block text-royal mt-2">٣٦٠°</span>
             </motion.h1>
 
-            <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+            <motion.p initial={false} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
               className={`text-lg leading-relaxed max-w-2xl mx-auto mb-8 ${ts}`}>
               مراجعة قانونية لملف شركتك: عقودها، تراخيصها، ملفات عامليها والتزاماتها النظامية.
               يتفق معك الفريق على نطاق المراجعة ومقابلها في عرض سعر مكتوب قبل أن تلتزم بشيء.
