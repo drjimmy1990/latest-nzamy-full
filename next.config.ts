@@ -421,6 +421,17 @@ const nextConfig: NextConfig = {
       // never built; the service is ordered from the client services list,
       // the same target as the navbar's entry (navigation.navbar.ts).
       { source: "/services/individuals/case-study", destination: "/dashboard/client/services?cat=case-study", permanent: false },
+      // ── Owner ٢٦٢ (batch l20) — merged blog articles ─────────────────────
+      // Every other old address of a merged article is answered by
+      // /blog/[slug] itself, and only once 20261215_80 has archived it
+      // (src/app/blog/_mergedArticles.ts). These two older aliases never reach
+      // that route — a root address and a two-segment one — so they live here
+      // (MERGED_ARTICLE_CONFIG_REDIRECTS; mergedArticles.test.ts keeps the two
+      // lists alike). No page lives at either path. The Arabic one is listed
+      // decoded and percent-encoded: browsers send it encoded.
+      { source: "/registering-foreign-company-saudi", destination: "/blog/foreign-companies-establishment-saudi-misa", permanent: true },
+      { source: "/blog/sec_04_civil/الحوالة-المدنية-حوالة-الحق-والدين", destination: "/blog/assignment-of-right-debt-transfer-saudi-2026", permanent: true },
+      { source: "/blog/sec_04_civil/%D8%A7%D9%84%D8%AD%D9%88%D8%A7%D9%84%D8%A9-%D8%A7%D9%84%D9%85%D8%AF%D9%86%D9%8A%D8%A9-%D8%AD%D9%88%D8%A7%D9%84%D8%A9-%D8%A7%D9%84%D8%AD%D9%82-%D9%88%D8%A7%D9%84%D8%AF%D9%8A%D9%86", destination: "/blog/assignment-of-right-debt-transfer-saudi-2026", permanent: true },
     ];
   },
 };

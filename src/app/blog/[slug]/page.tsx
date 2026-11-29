@@ -7,6 +7,8 @@
 // route's own address unless the stored canonical_url names another
 // published article (../_articleUrl.ts); an older Arabic address kept in
 // canonical_url is sent on (308) to the article that stored it.
+// Batch l20 (owner ٢٦٢): an archived merged-away article's address is sent on
+// (308) to the article it was merged into (../_mergedArticles.ts).
 
 import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -19,6 +21,7 @@ import { resolveBlogAuthor, reviewerDisplayName } from "@/constants/authors";
 import type { PlatformBlogArticle } from "@/constants/platformContent";
 import { BLOG_CATEGORY_FALLBACK, blogCategoryLabel, blogCategorySlug } from "../_categories";
 import { articleUrl, canonicalTargetSlug, movedSlugCandidates, safeDecode } from "../_articleUrl";
+import { mergedArticleTarget } from "../_mergedArticles";
 // The site's one head format (src/lib/seo.ts): «<title> | نظامي», site name
 // «نظامي», and the default og image at its real size.
 import { DEFAULT_OG, DEFAULT_OG_SIZE, SITE_NAME, pageTitle } from "@/lib/seo";
@@ -220,7 +223,9 @@ const loadArticle = cache(async (rawSlug: string): Promise<ArticleLoad> => {
       .maybeSingle();
     if (error) { console.error("[blog] getArticle error:", error.message); return { status: "error" }; }
     if (!data) {
-      const moved = await findMovedSlug(slug);
+      // Owner ٢٦٢ (l20): an article merged into another one, once archived,
+      // answers a permanent redirect to the article that holds its content.
+      const moved = (await findMovedSlug(slug)) ?? mergedArticleTarget(slug);
       return moved ? { status: "moved", slug: moved } : { status: "not_found" };
     }
     const row = data as BlogRow;
