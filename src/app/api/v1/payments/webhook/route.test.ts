@@ -26,7 +26,8 @@ function codeOnly(source: string): string {
 const code = codeOnly(routeSource);
 
 test("the route hands the real dependencies to handleWebhookWith", () => {
-  assert.match(code, /handleWebhookWith\(\s*\{\s*admin: createServiceClient,\s*fulfill: fulfillOrder,\s*webhookSecret: process\.env\.MOYASAR_WEBHOOK_SECRET,\s*secretKey: process\.env\.MOYASAR_SECRET_KEY,\s*\},\s*body,\s*\)/);
+  // l20 (L20-08): the payment-link branch gets the service client handleWebhookWith built after the secret check
+  assert.match(code, /handleWebhookWith\(\s*\{\s*admin: createServiceClient,\s*fulfill: fulfillOrder,\s*webhookSecret: process\.env\.MOYASAR_WEBHOOK_SECRET,\s*secretKey: process\.env\.MOYASAR_SECRET_KEY,\s*paymentLink: \(admin, invoiceId\) => handleInvoiceEventWith\(paymentLinkDeps\(admin\), invoiceId\),\s*\},\s*body,\s*\)/);
   // the service client is passed, not built, so the handler builds it only after the secret check
   assert.doesNotMatch(code, /createServiceClient\(\)/);
   assert.doesNotMatch(code, /getMoyasarConfig\(/);

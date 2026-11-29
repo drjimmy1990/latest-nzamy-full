@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { fulfillOrder } from "@/lib/payments/fulfillOrder";
 import { handleWebhookWith } from "@/lib/payments/webhookCore";
+import { handleInvoiceEventWith } from "@/lib/payments/paymentLinksCore";
+import { paymentLinkDeps } from "@/lib/payments/paymentLinksServer";
 
 /**
  * POST /api/v1/payments/webhook — Moyasar's event deliveries (payments B1,
@@ -32,6 +34,9 @@ export async function POST(request: NextRequest) {
       fulfill: fulfillOrder,
       webhookSecret: process.env.MOYASAR_WEBHOOK_SECRET,
       secretKey: process.env.MOYASAR_SECRET_KEY,
+      // L20-08: a payment of an admin payment link (its invoice_id) — reached
+      // only after the secret check inside handleWebhookWith.
+      paymentLink: (admin, invoiceId) => handleInvoiceEventWith(paymentLinkDeps(admin), invoiceId),
     },
     body,
   ).catch(() => {

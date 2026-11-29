@@ -197,6 +197,8 @@ export default function AdminPaymentsPage() {
             <div><h1 className={`text-lg font-black ${isDark ? "text-white" : "text-gray-900"}`}>سجل المدفوعات</h1><p className={`text-xs ${muted}`}>{countLabel}</p></div>
           </div>
           <div className="flex items-center gap-2">
+            {/* l20 (L20-08): the admin payment links (super admin) */}
+            <a href="/dashboard/admin/payment-links" className="rounded-xl border border-[#C8A762]/50 px-3 py-2 text-xs font-bold text-[#C8A762] hover:bg-[#C8A762]/10">روابط السداد المباشرة</a>
             <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border ${isDark ? "border-[#2d3748] bg-[#161b22]" : "border-gray-200 bg-white"}`}>
               <MagnifyingGlass size={13} className={muted} />
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="بحث..." className={`bg-transparent outline-none text-sm w-28 ${isDark ? "text-gray-200 placeholder:text-gray-600" : "text-gray-800 placeholder:text-gray-400"}`} />

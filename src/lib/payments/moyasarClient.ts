@@ -14,7 +14,21 @@
  *   POST   /v1/payments/{id}/void
  *   GET    /v1/tokens/{id}
  *   DELETE /v1/tokens/{id}                  → 204
+ *   POST   /v1/invoices                     {amount >= 100, currency, description,
+ *                                            success_url?, back_url?, callback_url?, expired_at?}
+ *   GET    /v1/invoices/{id}
+ *   PUT    /v1/invoices/{id}                {metadata} (string → string)
+ *   PUT    /v1/invoices/{id}/cancel         no body → the invoice, status "canceled"
  *   errors {type, message, errors?}
+ *
+ * Invoices (batch l20, L20-08 — checked against Moyasar's public Invoices
+ * API pages on 2026-11-29): the create call documents no `metadata` field, so
+ * createInvoice never sends one; setInvoiceMetadata adds it afterwards
+ * through the documented update call, best-effort. An invoice's status is one
+ * of initiated, paid, failed, refunded, canceled, on_hold, expired, voided
+ * («canceled» with one L, Moyasar's spelling). A paid invoice reaches the
+ * account webhook as an ordinary `payment_paid` whose payment carries
+ * `invoice_id` — there is no invoice event type.
  *
  * Every call times out after 15 s and never throws: it resolves to
  * `{ ok: true, data }` or `{ ok: false, status, type, message }`, where
@@ -111,6 +125,54 @@ export interface MoyasarClientOptions {
   timeoutMs?: number;
 }
 
+export type MoyasarInvoiceStatus =
+  | "initiated"
+  | "paid"
+  | "failed"
+  | "refunded"
+  | "canceled"
+  | "on_hold"
+  | "expired"
+  | "voided";
+
+export const INVOICE_STATUSES: ReadonlySet<string> = new Set<MoyasarInvoiceStatus>([
+  "initiated", "paid", "failed", "refunded", "canceled", "on_hold", "expired", "voided",
+]);
+
+export interface MoyasarInvoice {
+  id: string;
+  status: MoyasarInvoiceStatus;
+  /** Halalas. */
+  amount: number;
+  currency: string;
+  /** The hosted page the payer opens (https://…moyasar.com/…/invoices/…). */
+  url: string;
+  description: string | null;
+  expiredAt: string | null;
+  metadata: Record<string, unknown>;
+  /** The payment attempts; a malformed entry is dropped. */
+  payments: MoyasarPayment[];
+  createdAt: string | null;
+}
+
+export interface CreateInvoiceInput {
+  /** Halalas; Moyasar's minimum is 100 (1 SAR). */
+  amountHalalas: number;
+  description: string;
+  /** Where the payer lands after paying. */
+  successUrl: string;
+  /** Where «رجوع» on the hosted page goes. */
+  backUrl?: string;
+  /** ISO-8601; payment is refused after it. */
+  expiresAt?: string | null;
+}
+
+/** Moyasar metadata limits (docs, "Metadata"): 30 keys, 40-char keys, 500-char values. */
+export const INVOICE_METADATA_LIMITS = { keys: 30, keyLength: 40, valueLength: 500 } as const;
+
+/** Moyasar's invoice minimum (Create Invoice: amount minimum 100). */
+export const MOYASAR_MIN_INVOICE_HALALAS = 100;
+
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -164,6 +226,55 @@ function mapPayment(body: unknown): MoyasarPayment | null {
   return payment;
 }
 
+function isAbsoluteHttpUrl(v: unknown): v is string {
+  if (typeof v !== "string") return false;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function mapInvoice(body: unknown): MoyasarInvoice | null {
+  if (!isPlainObject(body)) return null;
+  const { id, status, amount, currency, url } = body;
+  if (typeof id !== "string" || !id) return null;
+  if (typeof status !== "string" || !INVOICE_STATUSES.has(status)) return null;
+  if (!isNonNegInt(amount)) return null;
+  if (typeof currency !== "string" || !currency) return null;
+  if (!isAbsoluteHttpUrl(url) || !url.startsWith("https:")) return null;
+  const payments = Array.isArray(body.payments)
+    ? body.payments.map(mapPayment).filter((p): p is MoyasarPayment => p !== null)
+    : [];
+  return {
+    id,
+    status: status as MoyasarInvoiceStatus,
+    amount,
+    currency,
+    url,
+    description: str(body.description),
+    expiredAt: str(body.expired_at),
+    metadata: isPlainObject(body.metadata) ? body.metadata : {},
+    payments,
+    createdAt: str(body.created_at),
+  };
+}
+
+/** Metadata as Moyasar takes it: strings only, within its documented limits; anything else is dropped. */
+export function invoiceMetadata(input: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(input)) {
+    if (Object.keys(out).length >= INVOICE_METADATA_LIMITS.keys) break;
+    if (!key || key.length > INVOICE_METADATA_LIMITS.keyLength) continue;
+    if (raw === null || raw === undefined) continue;
+    const value = typeof raw === "string" ? raw : typeof raw === "number" && Number.isFinite(raw) ? String(raw) : null;
+    if (value === null || value === "") continue;
+    out[key] = value.slice(0, INVOICE_METADATA_LIMITS.valueLength);
+  }
+  return out;
+}
+
 function mapToken(body: unknown): MoyasarToken | null {
   if (!isPlainObject(body) || typeof body.id !== "string" || !body.id) return null;
   return {
@@ -215,7 +326,7 @@ export function createMoyasarClient(
   });
 
   async function call(
-    method: "GET" | "POST" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     body?: Record<string, unknown>,
   ): Promise<{ ok: true; status: number; body: unknown } | MoyasarError> {
@@ -378,6 +489,78 @@ export function createMoyasarClient(
       if (!path) return invalidRequest("invalid token id");
       const r = await call("DELETE", path);
       return r.ok ? { ok: true, data: null } : r;
+    },
+
+    /**
+     * POST /v1/invoices — a hosted payment link (L20-08). Sends only the
+     * documented fields: amount, currency SAR, description, success_url,
+     * back_url, expired_at. No callback_url: Moyasar posts the bare invoice
+     * there with no secret_token, so a paid link is learnt from the
+     * secret-checked account webhook (payment_paid + invoice_id) and the
+     * server-side re-fetch instead. No metadata (see setInvoiceMetadata).
+     */
+    async createInvoice(input: CreateInvoiceInput): Promise<MoyasarResult<MoyasarInvoice>> {
+      if (!isPosInt(input.amountHalalas) || input.amountHalalas < MOYASAR_MIN_INVOICE_HALALAS) {
+        return invalidRequest(`amountHalalas must be an integer >= ${MOYASAR_MIN_INVOICE_HALALAS}`);
+      }
+      if (typeof input.description !== "string" || !input.description.trim()) {
+        return invalidRequest("description is required");
+      }
+      if (!isAbsoluteHttpUrl(input.successUrl)) return invalidRequest("successUrl must be an absolute http(s) URL");
+      if (input.backUrl !== undefined && !isAbsoluteHttpUrl(input.backUrl)) {
+        return invalidRequest("backUrl must be an absolute http(s) URL");
+      }
+      const body: Record<string, unknown> = {
+        amount: input.amountHalalas,
+        currency: "SAR",
+        description: input.description.trim(),
+        success_url: input.successUrl,
+      };
+      if (input.backUrl) body.back_url = input.backUrl;
+      if (input.expiresAt) {
+        const at = new Date(input.expiresAt);
+        if (Number.isNaN(at.getTime())) return invalidRequest("expiresAt must be an ISO-8601 date-time");
+        body.expired_at = at.toISOString();
+      }
+      const r = await call("POST", "/v1/invoices", body);
+      if (!r.ok) return r;
+      const invoice = mapInvoice(r.body);
+      return invoice ? { ok: true, data: invoice } : invalidResponse(r.status);
+    },
+
+    /** GET /v1/invoices/{id}. */
+    async fetchInvoice(id: string): Promise<MoyasarResult<MoyasarInvoice>> {
+      const path = idPath("/v1/invoices", id);
+      if (!path) return invalidRequest("invalid invoice id");
+      const r = await call("GET", path);
+      if (!r.ok) return r;
+      const invoice = mapInvoice(r.body);
+      return invoice ? { ok: true, data: invoice } : invalidResponse(r.status);
+    },
+
+    /** PUT /v1/invoices/{id}/cancel — no body; answers the invoice (status "canceled"). */
+    async cancelInvoice(id: string): Promise<MoyasarResult<MoyasarInvoice>> {
+      const path = idPath("/v1/invoices", id, "/cancel");
+      if (!path) return invalidRequest("invalid invoice id");
+      const r = await call("PUT", path);
+      if (!r.ok) return r;
+      const invoice = mapInvoice(r.body);
+      return invoice ? { ok: true, data: invoice } : invalidResponse(r.status);
+    },
+
+    /**
+     * PUT /v1/invoices/{id} {metadata} — the documented way to put metadata on
+     * an invoice. Callers treat a failure as harmless: nothing matches on it.
+     */
+    async setInvoiceMetadata(id: string, metadata: Record<string, unknown>): Promise<MoyasarResult<MoyasarInvoice>> {
+      const path = idPath("/v1/invoices", id);
+      if (!path) return invalidRequest("invalid invoice id");
+      const clean = invoiceMetadata(metadata);
+      if (Object.keys(clean).length === 0) return invalidRequest("metadata is empty");
+      const r = await call("PUT", path, { metadata: clean });
+      if (!r.ok) return r;
+      const invoice = mapInvoice(r.body);
+      return invoice ? { ok: true, data: invoice } : invalidResponse(r.status);
     },
   };
 }

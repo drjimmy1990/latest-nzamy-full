@@ -255,6 +255,10 @@ const WRITE_MARKERS = [
   "sendAdminTestCode(",
   // l19: the admin's test e-mail (an outside send, audited)
   "sendEmailDetailed(",
+  // l20 (L20-08): a payment link — the row and the Moyasar invoice (paymentLinksCore.ts)
+  "createPaymentLinkWith(",
+  "syncPaymentLinkWith(",
+  "cancelPaymentLinkWith(",
 ];
 
 function firstWriteAt(body: string): number {
@@ -381,6 +385,10 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l16 (owner س٢١٦): break-glass steps run as the admin's own session; the
   // database functions write the audit rows themselves (20261206_12)
   { file: "restricted-cases/access/route.ts", method: "POST", action: "staff.manage", logs: 0 },
+  // l20 (L20-08): payment links — super admin only (payments.refund + superAdminOnlyRefusal)
+  { file: "payment-links/route.ts", method: "POST", action: "payments.refund", logs: 1 },
+  { file: "payment-links/[id]/sync/route.ts", method: "POST", action: "payments.refund", logs: 1 },
+  { file: "payment-links/[id]/cancel/route.ts", method: "POST", action: "payments.refund", logs: 1 },
 ];
 
 for (const { file, method, action, logs } of GATES) {
