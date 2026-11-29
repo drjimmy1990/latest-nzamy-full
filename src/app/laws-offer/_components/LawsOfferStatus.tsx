@@ -114,7 +114,9 @@ export function LawsOfferStatus() {
           <Link href={LICENCE_VERIFY_HREF} className={goldBtn}>
             ارفع صورة الرخصة الآن ←
           </Link>
-          <p className="text-sm text-white/75">تراجع الإدارة صورة الرخصة، وبعد اعتمادها يظهر لك زر التفعيل هنا.</p>
+          <p className="text-sm text-white/75">
+            إن كنت أرسلت صورة الرخصة فهي قيد مراجعة الإدارة، وتظهر لك حالتها في صفحة التوثيق. وبعد اعتمادها يظهر لك زر التفعيل هنا.
+          </p>
         </div>
       )}
 
