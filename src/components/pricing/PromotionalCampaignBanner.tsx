@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Crown, ArrowLeft, X } from "@phosphor-icons/react";
 import { activeCampaign, campaignFromApi, type Campaign } from "@/lib/pricing/campaigns";
 import { useUser } from "@/hooks/useUser";
@@ -18,9 +18,18 @@ const DISMISSED_PREFIX = "nzamy_dismissed_campaign_";
  * mount, never during render, so a cached page cannot show a campaign on the
  * wrong day (the SSR cached-date trap) — and the route's campaign is
  * re-checked against today here, because the route answer is cached for 1 minute.
+ *
+ * l20 (LAWYER30 spec v3.4 §2 item ٢, T-LIB30-07): `fallback` renders instead
+ * once the read has settled with NO campaign to show — /pricing passes its
+ * small /founder link, so the page never shows the banner and that link
+ * together. Nothing renders while loading, after a close in this visit, or
+ * for a viewer the founder offer is not for (the هـ7 rule above).
  */
-export function PromotionalCampaignBanner() {
+export function PromotionalCampaignBanner({ fallback = null }: { fallback?: ReactNode } = {}) {
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  // The read finished (a campaign or none); `closed` = closed in this visit.
+  const [settled, setSettled] = useState(false);
+  const [closed, setClosed] = useState(false);
   // l8 (owner item 5, protocol هـ7 / هـ8): the founder campaign is the founder
   // OFFER — a signed-in consultant, individual, firm or company never sees it.
   // Guests keep the banner (the campaign's public face); loading shows nothing.
@@ -40,7 +49,9 @@ export function PromotionalCampaignBanner() {
       }
       const now = new Date();
       const live = (fromRoute && activeCampaign(now, [fromRoute])) ?? activeCampaign(now);
-      if (cancelled || !live) return;
+      if (cancelled) return;
+      setSettled(true);
+      if (!live) return;
       let dismissed = false;
       try {
         dismissed = window.localStorage.getItem(DISMISSED_PREFIX + live.id) === "1";
@@ -56,7 +67,8 @@ export function PromotionalCampaignBanner() {
     };
   }, []);
 
-  if (!campaign || !audienceOk) return null;
+  if (!audienceOk) return null;
+  if (!campaign) return settled && !closed ? <>{fallback}</> : null;
 
   function dismiss() {
     if (!campaign) return;
@@ -65,6 +77,7 @@ export function PromotionalCampaignBanner() {
     } catch {
       // Ignore: it stays closed until the page is reloaded.
     }
+    setClosed(true);
     setCampaign(null);
   }
 

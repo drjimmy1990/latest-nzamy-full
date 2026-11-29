@@ -91,14 +91,19 @@ function memberCard(reply: Record<string, unknown>, practiceKind: string | null)
   const until = libraryEndsAtAr(reply.endsAt);
   if (!until || !isObject(reply.credits)) return NONE;
   const works = credit(reply.credits, "drafting_work");
-  const output = credit(reply.credits, "independent_output");
-  if (!works || !output) return NONE;
+  if (!works) return NONE;
 
   const lines = [
     `عضو مؤسس حتى ${until}`,
     `أعمال الصائغ: متبقٍ ${toArabicDigits(works.remaining)} من ${toArabicDigits(works.total)}`,
-    `المخرج المستقل: ${toArabicDigits(output.remaining)} من ${toArabicDigits(output.total)}`,
   ];
+  // l20 (LAWYER30 spec v3.4 §7.2 item ١): a new activation no longer writes
+  // the independent output, so its line shows only on a seat that holds one
+  // (activated before l20 — what he bought stays his until he spends it).
+  const output = credit(reply.credits, "independent_output");
+  if (output && output.total > 0) {
+    lines.push(`المخرج المستقل: ${toArabicDigits(output.remaining)} من ${toArabicDigits(output.total)}`);
+  }
   // Owner ٨ / ١٥ / ١٨: the library assistant's founder points (questions × 5,
   // from the server). Hidden while the seat has none (before 20261124_10).
   const points = isObject(reply.libraryPoints) ? reply.libraryPoints : null;

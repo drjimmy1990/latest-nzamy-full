@@ -1,6 +1,7 @@
 import LibraryGuard from "@/components/library/LibraryGuard";
 import { LawsIndexHub } from "@/components/library/LibraryHub";
 import Footer from "@/components/Footer";
+import GuestOfferPopup from "@/components/marketing/GuestOfferPopup";
 
 /**
  * /laws only (the route group): the catalogue (a client page) under its own
@@ -25,6 +26,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       </div>
       <LawsIndexHub />
       <Footer />
+      {/* l20 (LAWYER30 spec v3.4 §2 item ٣): the visitor's library-month popup — /laws only, never a law's reader. */}
+      <GuestOfferPopup />
     </>
   );
 }
