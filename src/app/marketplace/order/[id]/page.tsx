@@ -10,6 +10,8 @@ import {
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import Link from "next/link";
+// Owner ٢٣٤ (batch seo4): the fees are collected through the platform.
+import { FEES_VIA_PLATFORM_AR } from "@/constants/feeCollection";
 
 // ─── Types & Mock Data ──────────────────────────────────────────────────────
 
@@ -116,7 +118,7 @@ export default function OrderChatPage({ params }: { params: Promise<{ id: string
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {/* Order value — owner ٢٨٩: the platform holds no money, so nothing is «محجوز». */}
+          {/* Order value — owner ٢٨٩: no hold-until-delivery is built, so nothing is «محجوز». */}
           <div className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border ${isDark ? "border-[#C8A762]/30 bg-[#C8A762]/8 text-[#C8A762]" : "border-amber-200 bg-amber-50 text-amber-700"}`}>
             <Money size={12} /> قيمة الطلب {order.budget.toLocaleString("ar-SA")} ر.س
           </div>
@@ -312,7 +314,7 @@ export default function OrderChatPage({ params }: { params: Promise<{ id: string
                 </div>
                 <h3 className={`text-lg font-bold ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>اعتماد اكتمال الخدمة</h3>
                 <p className={`text-[12px] mt-1 ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-                  باعتمادك تُسجَّل الخدمة مكتملة لدى {order.providerName}. لا تحتفظ المنصة بمبلغ الطلب ولا تحوّله؛ يُدفع عبر بوابة دفع مرخّصة.
+                  باعتمادك تُسجَّل الخدمة مكتملة لدى {order.providerName}. {FEES_VIA_PLATFORM_AR}
                 </p>
               </div>
               <div className={`flex items-start gap-2 p-3 rounded-xl mb-4 ${isDark ? "bg-amber-500/8 border border-amber-500/20" : "bg-amber-50 border border-amber-200"}`}>

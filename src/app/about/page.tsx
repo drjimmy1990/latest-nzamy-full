@@ -20,7 +20,7 @@ import { LIBRARY_STAT_LABELS, formatLibraryCount } from "@/lib/library/librarySt
 import { useLibraryStats } from "@/lib/library/useLibraryStats";
 import Link from "next/link";
 import { ASHRAF_WEEH } from "@/constants/authors";
-import { LEGAL_NAME_AR, LEGAL_NAME_EN } from "@/constants/legalIdentity";
+import { FOUNDING_YEAR, LEGAL_NAME_AR, LEGAL_NAME_EN } from "@/constants/legalIdentity";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -73,8 +73,10 @@ const team: { nameAr: string; nameEn: string; titleAr: string; titleEn: string; 
 ];
 
 // Owner ٢٥٩ («وأي أرقام غير موثّقة مشابهة») with the rule of ١٠٧ («تُحذف
-// الجملة، إلا إن كان التاريخ صحيحاً»): no year here was ever confirmed, so the
-// steps are named in order, and the story says no year or length of time.
+// الجملة، إلا إن كان التاريخ صحيحاً»): the steps are named in order, and the
+// story says no year or length of time. Owner ٢٦٧ (batch seo4) confirmed ONE
+// date, the founding year (FOUNDING_YEAR): the timeline says it once, under
+// its heading, and dates no stage.
 const timeline = [
   {
     year: "المرحلة الأولى",
@@ -374,6 +376,11 @@ export default function AboutPage() {
             <h2 className={`font-brand mb-3 text-3xl font-bold md:text-4xl ${isDark ? "text-white" : "text-[#0B3D2E]"}`}>
               {isRTL ? "رحلتنا عبر الزمن" : "Our Journey"}
             </h2>
+            <p className={`text-base ${isDark ? "text-gray-400" : "text-slate-500"}`}>
+              {isRTL
+                ? `تأسست نظامي عام ${String(FOUNDING_YEAR).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)])}.`
+                : `Nezamy was founded in ${FOUNDING_YEAR}.`}
+            </p>
           </motion.div>
 
           <div className="relative">

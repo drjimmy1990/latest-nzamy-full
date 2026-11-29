@@ -26,6 +26,8 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { commissionRatesLine } from "@/lib/pricing/commission";
 import { INTERMEDIARY_NOTICE_AR } from "@/lib/marketplace/marketSettings";
+// Owner ٢٣٤ (batch seo4): the fees are collected through the platform.
+import { FEE_VIA_PLATFORM_AR } from "@/constants/feeCollection";
 
 // ─── Mock Single Request ──────────────────────────────────────────────────────
 
@@ -474,7 +476,7 @@ export default function MarketplaceDetailPage() {
               <ul className={`text-xs space-y-2 ${muted}`}>
                 <li className="flex items-start gap-1.5">
                   <CheckCircle size={11} className="text-emerald-500 mt-0.5 flex-shrink-0" weight="fill" />
-                  يُدفع المبلغ عبر بوابة دفع مرخّصة، ولا تحتفظ به المنصة
+                  {`الأتعاب ${FEE_VIA_PLATFORM_AR}`}
                 </li>
                 <li className="flex items-start gap-1.5">
                   <CheckCircle size={11} className="text-emerald-500 mt-0.5 flex-shrink-0" weight="fill" />

@@ -84,7 +84,13 @@ test("the five pages type no price: they read the module", () => {
 test("Offers: fixed price, «يبدأ من» floor, monthly plans, indicative tiers, none without an amount", () => {
   const cf = servicePriceOffers("/services/business/company-formation") as Offer[];
   assert.deepEqual(cf.map((o) => o.price), ["1999", "4999", "7999", "999"]);
-  assert.equal(cf[0].name, "شركة ذات مسؤولية محدودة (LLC)");
+  // Owner ٢٦٦ (seo4): each Offer names its service — a company is formed, a sole establishment registered.
+  assert.deepEqual(cf.map((o) => o.name), [
+    "تأسيس شركة ذات مسؤولية محدودة (LLC)",
+    "تأسيس شركة مساهمة مقفلة",
+    "تسجيل فرع شركة أجنبية",
+    "تسجيل مؤسسة فردية",
+  ]);
   assert.equal(cf[0].url, "https://nezamy.sa/services/business/company-formation");
 
   const tm = servicePriceOffers("/services/business/trademark") as Offer[];

@@ -37,7 +37,7 @@ const features = {
     { icon: Users, title: "إدارة الموكلين", desc: "قاعدة بيانات ذكية لجميع موكليك مع سجل كامل للتواصل والمستندات والاتفاقيات.", color: "from-blue-500 to-cyan-600" },
     { icon: FileText, title: "مكتبة قوالب ذكية", desc: "قوالب قانونية جاهزة يمكن تخصيصها بالذكاء الاصطناعي.", color: "from-amber-500 to-orange-600" },
     { icon: CalendarBlank, title: "إدارة المواعيد", desc: "تقويم ذكي مدمج مع محكمة.جوف وإشعارات تلقائية للجلسات والمواعيد النهائية.", color: "from-pink-500 to-rose-600" },
-    { icon: CurrencyDollar, title: "نظام الأتعاب والفواتير", desc: "إصدار فواتير احترافية وتتبع المدفوعات — تُسدَّد الأتعاب لك مباشرةً من العميل خارج المنصة.", color: "from-teal-500 to-green-600" },
+    { icon: CurrencyDollar, title: "نظام الأتعاب والفواتير", desc: "إصدار فواتير احترافية وتتبع المدفوعات — يسدّد موكّلو مكتبك أتعابهم لك بالطريقة التي تعتمدها، وتسجّلها في النظام.", color: "from-teal-500 to-green-600" },
   ],
   en: [
     { icon: Brain, title: "Specialized AI Assistant", desc: "AI that takes Saudi laws and regulations as its source to help you draft, research, and analyze.", color: "from-violet-500 to-purple-600" },
@@ -45,7 +45,7 @@ const features = {
     { icon: Users, title: "Client Management", desc: "Smart database for all your clients with full communication history, docs, and agreements.", color: "from-blue-500 to-cyan-600" },
     { icon: FileText, title: "Smart Template Library", desc: "Ready-made legal templates you can tailor with AI.", color: "from-amber-500 to-orange-600" },
     { icon: CalendarBlank, title: "Appointment Management", desc: "Smart calendar integrated with court portals with auto-notifications.", color: "from-pink-500 to-rose-600" },
-    { icon: CurrencyDollar, title: "Fees & Invoicing", desc: "Issue professional invoices and track payments — clients pay you directly, outside the platform.", color: "from-teal-500 to-green-600" },
+    { icon: CurrencyDollar, title: "Fees & Invoicing", desc: "Issue professional invoices and track payments — your office's own clients pay you the way you choose, and you record it in the system.", color: "from-teal-500 to-green-600" },
   ],
 };
 

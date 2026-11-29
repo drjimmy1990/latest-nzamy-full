@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
   INTERMEDIARY_NOTICE_AR,
+  NO_PLATFORM_PAYMENT_AR,
   MARKET_DEFAULTS,
   acceptResultReply,
   acceptanceStatusAr,
@@ -16,8 +17,19 @@ import {
 
 const src = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
-test("N9: the owner's sentence, word for word (RAW[38])", () => {
-  assert.equal(INTERMEDIARY_NOTICE_AR, "المنصة وسيط لا ضامن ولا أمين على الأتعاب.");
+// Owner ٢٦٥ (batch seo4, «اعمل الصح») replaced N9's «المنصة وسيط لا ضامن ولا
+// أمين على الأتعاب» with how the market works, and ٢٣٤ the fee line.
+// Negative control: on 2ace6d79 both equalities fail.
+test("N9 as owner ٢٦٥ set it: no «وسيط»; who takes the request, who the agreement is with, no guaranteed outcome", () => {
+  assert.equal(
+    INTERMEDIARY_NOTICE_AR,
+    "تُعرض طلبات السوق على المحامين المرخّصين المنضمين إلى المنصة، ويكون الاتفاق على القضية بين العميل والمحامي أو المكتب الذي يتولّاها، ولا تضمن المنصة نتيجة القضية.",
+  );
+  assert.doesNotMatch(INTERMEDIARY_NOTICE_AR, /وسيط|أمين على الأتعاب/);
+  assert.equal(
+    NO_PLATFORM_PAYMENT_AR,
+    "تُحصَّل الأتعاب عبر منصة نظامي: للمنصة أولاً ثم تُحوَّل للمحامي، ولا يُدفع أي مبلغ مباشرة خارج منصة نظامي.",
+  );
 });
 
 test("Q130a / RAW[66] / Q151: defaults are open, admin approval, 30 minutes", () => {

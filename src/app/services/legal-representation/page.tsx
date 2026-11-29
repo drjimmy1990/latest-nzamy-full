@@ -27,6 +27,14 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useTheme } from "@/components/ThemeProvider";
 import Link from "next/link";
+// Owner ٢٥٤ + ٢٣٤ (batch seo4): fees are collected through the Nezamy
+// platform, first by the platform and then paid to the lawyer.
+import {
+  FEES_VIA_PLATFORM_AR,
+  FEES_VIA_PLATFORM_EN,
+  FEE_VIA_PLATFORM_AR,
+  FEE_VIA_PLATFORM_EN,
+} from "@/constants/feeCollection";
 
 // ─── Data ────────────────────────────────────────────────────────────────────
 
@@ -58,21 +66,21 @@ const steps = {
     { num: "١", icon: FileText, title: "تقييم القضية", desc: "تقديم تفاصيل قضيتك، يراجعها محامٍ متخصص ويُقدم تقييماً أولياً مجانياً." },
     { num: "٢", icon: UserCircle, title: "إسناد المحامي", desc: "يُراجع فريق نظامي طلبك ويُسنده إلى محامٍ مختص بنوع قضيتك." },
     { num: "٣", icon: Handshake, title: "توقيع التوكيل", desc: "وكالة رسمية إلكترونية موثقة وتحديد الأتعاب بشفافية تامة." },
-    { num: "٤", icon: Lock, title: "سداد الأتعاب", desc: "تُسدَّد الأتعاب للمحامي مباشرةً خارج المنصة، وفق المراحل المتفق عليها كتابةً." },
+    { num: "٤", icon: Lock, title: "سداد الأتعاب", desc: `تُتفق الأتعاب ومراحل سدادها كتابةً. ${FEES_VIA_PLATFORM_AR}` },
     { num: "٥", icon: Gavel, title: "الترافع والمتابعة", desc: "يترافع محاميك أمام المحكمة مع تحديثات دورية وتقارير مفصّلة بعد كل جلسة." },
   ],
   en: [
     { num: "1", icon: FileText, title: "Case Evaluation", desc: "Submit your case details, reviewed by a specialized lawyer who provides a free preliminary assessment." },
     { num: "2", icon: UserCircle, title: "Lawyer Assignment", desc: "Nezamy's team reviews your request and assigns a specialist lawyer for your type of case." },
     { num: "3", icon: Handshake, title: "Power of Attorney", desc: "Official electronic notarized POA and transparent fee determination." },
-    { num: "4", icon: Lock, title: "Fee Payment", desc: "Fees are paid directly to the lawyer, outside the platform, per the stages agreed in writing." },
+    { num: "4", icon: Lock, title: "Fee Payment", desc: `Fees and their payment stages are agreed in writing. ${FEES_VIA_PLATFORM_EN}` },
     { num: "5", icon: Gavel, title: "Litigation & Follow-up", desc: "Your lawyer pleads in court with periodic updates and detailed reports after each hearing." },
   ],
 };
 
 const faqs = [
   { q: { ar: "من يتولّى قضيتي؟", en: "Who handles my case?" }, a: { ar: "يُراجع فريق نظامي طلبك ويُسنده إلى محامٍ مختص بنوع قضيتك.", en: "Nezamy's team reviews your request and assigns a specialist lawyer for your type of case." } },
-  { q: { ar: "كيف تُحفظ حقوقي المالية؟", en: "How are my payments protected?" }, a: { ar: "تُتفق الأتعاب ومراحل سدادها كتابةً مع المحامي قبل البدء، وتُسدَّد له مباشرةً خارج المنصة؛ فالمنصة لا تحتجز أي مبالغ.", en: "Fees and their payment stages are agreed in writing with the lawyer before work starts, and are paid to the lawyer directly, outside the platform; the platform holds no money." } },
+  { q: { ar: "كيف تُحفظ حقوقي المالية؟", en: "How are my payments protected?" }, a: { ar: `تُتفق الأتعاب ومراحل سدادها كتابةً قبل البدء. ${FEES_VIA_PLATFORM_AR}`, en: `Fees and their payment stages are agreed in writing before work starts. ${FEES_VIA_PLATFORM_EN}` } },
   { q: { ar: "هل يمكنني تغيير المحامي أثناء سير القضية؟", en: "Can I change the lawyer during the case?" }, a: { ar: "نعم، إذا لم تكن راضياً يمكن تغيير المحامي، وتُسوّى الأتعاب عن المراحل التي لم تُنجَز وفق الاتفاق المكتوب معه.", en: "Yes, if unsatisfied you can change lawyers; fees for stages not delivered are settled under your written agreement with the lawyer." } },
   { q: { ar: "ما درجات التقاضي التي يغطيها نظامي؟", en: "Which court levels does Nezamy cover?" }, a: { ar: "جميع الدرجات: المحاكم الابتدائية، محاكم الاستئناف، المحكمة العليا، المحاكم الإدارية، والمحاكم التجارية.", en: "All levels: Primary courts, Courts of Appeal, Supreme Court, Administrative Courts, and Commercial Courts." } },
   { q: { ar: "هل المحامون مرخصون من وزارة العدل؟", en: "Are the lawyers licensed by the Ministry of Justice?" }, a: { ar: "نعم، جميع المحامين المسجلين في نظامي يمرون بعملية تحقق صارمة من رخصة المحاماة الصادرة من وزارة العدل وهيئة المحامين.", en: "Yes, all lawyers registered on Nezamy go through strict verification of their license issued by the Ministry of Justice and Bar Association." } },
@@ -141,7 +149,7 @@ export default function LegalRepresentationPage() {
                   {
                     icon: CurrencyDollar,
                     label: isRTL ? "أتعاب مرحلية" : "Staged Fees",
-                    sub: isRTL ? "تُتفق كتابةً وتُسدَّد للمحامي مباشرةً" : "Agreed in writing, paid to the lawyer directly",
+                    sub: isRTL ? `تُتفق كتابةً و${FEE_VIA_PLATFORM_AR}` : `Agreed in writing. ${FEE_VIA_PLATFORM_EN}`,
                   },
                   {
                     icon: FileText,
@@ -238,7 +246,7 @@ export default function LegalRepresentationPage() {
         <div className="mx-auto max-w-5xl px-4">
           <div className="grid gap-5 sm:grid-cols-3">
             {[
-              { icon: Lock, title: isRTL ? "أتعاب واضحة" : "Clear Fees", desc: isRTL ? "تُتفق مع المحامي كتابةً لكل مرحلة وتُسدَّد له مباشرةً — لا تحتجز المنصة أي مبالغ." : "Agreed with the lawyer in writing for each stage and paid to them directly — the platform holds no money." },
+              { icon: Lock, title: isRTL ? "أتعاب واضحة" : "Clear Fees", desc: isRTL ? `تُتفق كتابةً لكل مرحلة. ${FEES_VIA_PLATFORM_AR}` : `Agreed in writing for each stage. ${FEES_VIA_PLATFORM_EN}` },
               { icon: ShieldCheck, title: isRTL ? "محامون معتمدون" : "Licensed Lawyers", desc: isRTL ? "جميع المحامين محققون من هيئة المحامين ووزارة العدل." : "All lawyers verified by the Bar Association and Ministry of Justice." },
               { icon: ChartBar, title: isRTL ? "تقارير مفصّلة" : "Detailed Reports", desc: isRTL ? "تقرير كامل بعد كل جلسة يشمل ما دار وما هو متوقع." : "Full report after each hearing covering what happened and what's next." },
             ].map((badge, i) => (

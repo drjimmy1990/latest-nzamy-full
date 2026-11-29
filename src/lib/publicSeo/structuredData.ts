@@ -14,6 +14,7 @@ import { quote } from "../payments/catalog.ts";
 import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
 import {
   COMMERCIAL_REGISTRATION_NUMBER,
+  FOUNDING_YEAR,
   LEGAL_IDENTITY_AR,
   LEGAL_NAME_AR,
   VAT_NUMBER,
@@ -119,6 +120,8 @@ export function buildOrganizationJsonLd(
     legalName: LEGAL_NAME_AR,
     // The VAT registration number (not the taxpayer number): vatID only.
     vatID: VAT_NUMBER,
+    // Owner ٢٦٧: founded in 2026 (src/constants/legalIdentity.ts).
+    foundingDate: String(FOUNDING_YEAR),
     url: SITE_URL,
     logo: `${SITE_URL}/logo.png`,
     description: LEGAL_IDENTITY_AR,

@@ -13,7 +13,7 @@
  *      it is NEVER accepted automatically.
  *   3. The requests lawyers see now — assign one to a verified lawyer
  *      (RAW[22]: the administration has priority), or hide it from the market.
- * N9: «المنصة وسيط لا ضامن ولا أمين على الأتعاب».
+ * N9: the market notice (owner ٢٦٥, INTERMEDIARY_NOTICE_AR).
  */
 
 import { useCallback, useEffect, useState } from "react";

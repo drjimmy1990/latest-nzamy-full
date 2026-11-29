@@ -28,6 +28,8 @@ import { INDIVIDUALS_PYRAMID_PLANS } from "@/lib/pricing/plans";
 import { bookEntry, offeredSar } from "@/lib/pricing/priceBook";
 import { VAT_NOTICE } from "@/lib/pricing/vatNotice";
 import { UsersThree, Sparkle } from "@phosphor-icons/react";
+// Owner ٢٥٤ + ٢٣٤ (batch seo4): fees are collected through the platform.
+import { FEE_VIA_PLATFORM_AR, FEE_VIA_PLATFORM_EN } from "@/constants/feeCollection";
 
 type PyramidCycle = "monthly" | "yearly";
 const PYRAMID_CYCLES: readonly PyramidCycle[] = ["monthly", "yearly"];
@@ -146,7 +148,7 @@ export default function IndividualsPage() {
                   {[
                     { titleAr: "سعر معروف مسبقاً", titleEn: "Price Up Front", subAr: "تعرف التكلفة قبل الطلب", subEn: "Know the cost before you order" },
                     { titleAr: "متابعة داخل المنصة", titleEn: "Tracked In-Platform", subAr: "حالة طلبك ومستنداتك في مكان واحد", subEn: "Your request and files in one place" },
-                    { titleAr: "اتفاق واضح على الأتعاب", titleEn: "Clear Fee Agreement", subAr: "تُسدَّد مباشرةً لمقدم الخدمة", subEn: "Paid directly to the provider" },
+                    { titleAr: "اتفاق واضح على الأتعاب", titleEn: "Clear Fee Agreement", subAr: FEE_VIA_PLATFORM_AR, subEn: FEE_VIA_PLATFORM_EN },
                   ].map((stat, i) => (
                     <motion.div
                       key={i}
@@ -194,8 +196,8 @@ export default function IndividualsPage() {
                 className="grid grid-cols-2 gap-4"
               >
                 {/* No «ضمان مالي كامل — لا تُصرف الأتعاب قبل الإنجاز» badge
-                    (owner Q3/Q28): fees are paid outside the platform, which
-                    holds nothing — there is no release to guarantee.
+                    (owner Q3/Q28): no hold-until-delivery is built, so there
+                    is no release to guarantee (fees: ٢٣٤, feeCollection.ts).
                     No «معتمدون من وزارة العدل»: the platform's verification is
                     its own check on the account, not a ministry accreditation
                     (as on /lawyers/browse). No «استجابة فورية — خلال ١٥ دقيقة

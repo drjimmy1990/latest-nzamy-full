@@ -14,7 +14,7 @@
  *   RAW[66] / Q151 the ask waits for the administration's approval within the
  *         window set in the admin console (default 30 minutes; never accepted
  *         automatically), or — when the admin switches it — is instant.
- *   N9    «المنصة وسيط لا ضامن ولا أمين على الأتعاب» on every card.
+ *   N9    the market notice (owner ٢٦٥, INTERMEDIARY_NOTICE_AR) on every card.
  * Below the list: «طلباتي في السوق» (his asks and their outcome) and
  * «طلبات أُسندت إليّ» — only there, after assignment, the full text and the
  * client's name (GET /api/v1/lawyer/market-requests). Payment through the

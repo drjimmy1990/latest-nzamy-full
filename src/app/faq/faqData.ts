@@ -5,8 +5,10 @@
  * HTML (page.tsx keeps a closed answer in the DOM, hidden) and the same words
  * in the FAQPage JSON-LD (layout.tsx, src/lib/publicSeo/structuredData.ts).
  *
- * The text is unchanged from page.tsx. Pure (relative imports only), so
- * `node --test` loads it.
+ * The text is unchanged from page.tsx, except the payment answers (ids 12,
+ * 14, 17, 20), which owner ٢٥٤ (29 Nov, batch seo4) set to how payment works
+ * today — one source, src/constants/feeCollection.ts. Pure (relative imports
+ * only), so `node --test` loads it.
  */
 import {
   LEGAL_NAME_AR,
@@ -16,6 +18,14 @@ import {
   CONSULTATION_PROVISION_AR,
   CONSULTATION_PROVISION_EN,
 } from "../../constants/legalIdentity.ts";
+import {
+  ONLINE_PAYMENT_AR,
+  ONLINE_PAYMENT_EN,
+  CARD_DATA_AR,
+  CARD_DATA_EN,
+  SERVICE_FEE_COLLECTION_AR,
+  SERVICE_FEE_COLLECTION_EN,
+} from "../../constants/feeCollection.ts";
 
 type Category = "all" | "clients" | "providers" | "payment" | "tech";
 
@@ -152,10 +162,11 @@ export const faqData: readonly FAQItem[] = [
     category: "providers",
     questionAr: "متى يتم تحويل المدفوعات إليّ؟",
     questionEn: "When are payments transferred to me?",
+    // Owner ٢٥٤ + ٢٣٤: collected by the platform first, then paid to the lawyer.
     answerAr:
-      "لا يوجد تحويل مدفوعات عبر المنصة حالياً، إذ لم تُفعَّل بوابة الدفع الإلكتروني بعد. يتم الاتفاق على الأتعاب وترتيب تحصيلها مباشرة مع فريق نظامي.",
+      "تُحصَّل أتعاب الاستشارات والخدمات التي تصلك عبر المنصة للمنصة أولاً ثم تُحوَّل إليك، ولا يُدفع أي مبلغ مباشرة خارج منصة نظامي، ويرتّب فريق نظامي تحويل مستحقاتك.",
     answerEn:
-      "There are no payment transfers through the platform at the moment, as the electronic payment gateway is not enabled yet. Fees are agreed upon and collected directly in coordination with the Nezamy team.",
+      "Fees for the consultations and services that reach you through the platform are collected by the platform first and then paid to you; nothing is paid directly outside the Nezamy platform, and the Nezamy team arranges the transfer of what is due to you.",
   },
   // Payment
   {
@@ -163,20 +174,18 @@ export const faqData: readonly FAQItem[] = [
     category: "payment",
     questionAr: "ما طرق الدفع المتاحة؟",
     questionEn: "What payment methods are available?",
-    answerAr:
-      "لم يُفعَّل الدفع الإلكتروني على المنصة حتى الآن، ولا نستقبل أي مدفوعات عبر الموقع. بعد تأكيد طلبك يتواصل معك فريق نظامي لترتيب الدفع مباشرة.",
-    answerEn:
-      "Electronic payment is not enabled on the platform yet, and we do not accept any payments through the site. After your request is confirmed, the Nezamy team contacts you to arrange payment directly.",
+    // Owner ٢٥٤: what is paid online, and how service fees are collected (٢٣٤).
+    answerAr: `${ONLINE_PAYMENT_AR} ${SERVICE_FEE_COLLECTION_AR}`,
+    answerEn: `${ONLINE_PAYMENT_EN} ${SERVICE_FEE_COLLECTION_EN}`,
   },
   {
     id: 17,
     category: "payment",
     questionAr: "هل تطلب المنصة بيانات بطاقتي؟",
     questionEn: "Does the platform ask for my card details?",
-    answerAr:
-      "لا. لا يتوفر الدفع الإلكتروني على المنصة حالياً، لذا لا نطلب بيانات بطاقتك ولا نخزّنها. تصفّحك للموقع يتم عبر اتصال مشفّر (HTTPS)، وترتيب الأتعاب يتم مباشرةً مع فريق نظامي.",
-    answerEn:
-      "No. Electronic payment is not available on the platform at the moment, so we neither ask for nor store your card details. The site is served over an encrypted connection (HTTPS), and fees are arranged directly with the Nezamy team.",
+    // Owner ٢٥٤: the card goes into the licensed gateway's own form.
+    answerAr: `${CARD_DATA_AR} وتصفّحك للموقع يتم عبر اتصال مشفّر (HTTPS).`,
+    answerEn: `${CARD_DATA_EN} The site is served over an encrypted connection (HTTPS).`,
   },
   // Tech / Security
   {
@@ -205,9 +214,9 @@ export const faqData: readonly FAQItem[] = [
     questionAr: "ما الأنظمة التي تلتزم بها المنصة؟",
     questionEn: "Which regulations does the platform comply with?",
     answerAr:
-      `${LEGAL_IDENTITY_AR} ${CONSULTATION_PROVISION_AR} ونلتزم بنظام حماية البيانات الشخصية السعودي (PDPL). ولا تُستقبل أي مدفوعات إلكترونية عبر المنصة حالياً.`,
+      `${LEGAL_IDENTITY_AR} ${CONSULTATION_PROVISION_AR} ونلتزم بنظام حماية البيانات الشخصية السعودي (PDPL).`,
     answerEn:
-      `${LEGAL_IDENTITY_EN} ${CONSULTATION_PROVISION_EN} We comply with the Saudi Personal Data Protection Law (PDPL). No electronic payments are received through the platform at this time.`,
+      `${LEGAL_IDENTITY_EN} ${CONSULTATION_PROVISION_EN} We comply with the Saudi Personal Data Protection Law (PDPL).`,
   },
 ];
 
