@@ -15,6 +15,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { ArticleJsonLd } from "@/components/ArticleJsonLd";
 import ArticleView from "./ArticleView";
 import { BLOG_FALLBACK_AUTHOR } from "@/constants/platformContent";
+import { resolveBlogAuthor, reviewerDisplayName } from "@/constants/authors";
 import type { PlatformBlogArticle } from "@/constants/platformContent";
 import { BLOG_CATEGORY_FALLBACK, blogCategoryLabel, blogCategorySlug } from "../_categories";
 import { articleUrl, canonicalTargetSlug, movedSlugCandidates, safeDecode } from "../_articleUrl";
@@ -72,7 +73,9 @@ function formatReadTime(value: string | null | undefined, en: boolean): string {
 
 /** `canonical` is the article's own address (../_articleUrl.ts), never the stored value unchecked. */
 function rowToDetail(row: BlogRow, canonical: string = articleUrl(row.slug)): PlatformBlogArticle {
-  const authorName = row.author_name || BLOG_FALLBACK_AUTHOR;
+  // His rows print the one profile (owner ٢٦٠, src/constants/authors.ts),
+  // whatever spelling, title or address the row stores.
+  const author = resolveBlogAuthor(row, BLOG_FALLBACK_AUTHOR);
   // Raw `sec_*` section codes are never printed — see ../_categories.ts.
   const tag = blogCategoryLabel(row.category) ?? BLOG_CATEGORY_FALLBACK;
   return {
@@ -87,9 +90,10 @@ function rowToDetail(row: BlogRow, canonical: string = articleUrl(row.slug)): Pl
     excerptEn: row.excerpt_en || row.excerpt || "",
     cover: row.cover || null,
     author: {
-      name: authorName,
-      nameEn: authorName,
-      slug: "",
+      name: author.name,
+      nameEn: author.nameEn,
+      // The writer's page on this site (/team/<slug>) when he has a profile.
+      slug: author.profile?.slug ?? "",
       // No invented specialty. «قانوني» here became «محامٍ متخصص في قانوني»
       // in the author box, for authors who are consultants. The box prints
       // `credentials` (the row's own author_credentials) or nothing.
@@ -100,8 +104,9 @@ function rowToDetail(row: BlogRow, canonical: string = articleUrl(row.slug)): Pl
       // «★ 5 (0)»: a perfect score from zero reviews, on the public blog,
       // for an author the platform has never rated. There is no author
       // review system, so the card now shows nothing rather than a five.
-      url: row.author_url || null,
-      credentials: row.author_credentials || null,
+      url: author.profile?.url ?? null,
+      credentials: author.credentials,
+      credentialsEn: author.credentialsEn,
     },
     date: formatDate(row.published_at),
     dateEn: formatDate(row.published_at, true),
@@ -117,9 +122,11 @@ function rowToDetail(row: BlogRow, canonical: string = articleUrl(row.slug)): Pl
     source: "backend-ready",
     content: row.body || "",
     schema_type: row.schema_type || null,
-    author_credentials: row.author_credentials || null,
-    author_url: row.author_url || null,
-    reviewer: row.reviewer || null,
+    author_credentials: author.credentials,
+    // Never the stored address (it named a page that does not exist): his page, or none.
+    author_url: author.profile?.url ?? null,
+    // A reviewer's name only — the team's label and markup are no «راجعه» line.
+    reviewer: reviewerDisplayName(row.reviewer, author.name),
     date_modified: row.date_modified || null,
     aeo_pairs: row.aeo_pairs || null,
     related_articles: row.related_articles || null,
@@ -296,7 +303,7 @@ export async function generateMetadata({
       images: [image],
       publishedTime: row.published_at || undefined,
       modifiedTime: row.date_modified || undefined,
-      authors: [row.author_name || BLOG_FALLBACK_AUTHOR],
+      authors: [resolveBlogAuthor(row, BLOG_FALLBACK_AUTHOR).name],
     },
     twitter: {
       card: "summary_large_image",
@@ -321,6 +328,9 @@ export default async function BlogArticlePage({
   const row = load.row;
   const related = await getRelated(row);
   const article = rowToDetail(row, load.canonical);
+  const author = resolveBlogAuthor(row, BLOG_FALLBACK_AUTHOR);
+  // No byline on the row → the builder makes the Organization the author.
+  const ldAuthorName = (row.author_name ?? "").trim() ? author.name : null;
 
   return (
     <>
@@ -332,9 +342,15 @@ export default async function BlogArticlePage({
           cover: row.cover,
           published_at: row.published_at,
           date_modified: row.date_modified,
-          author_name: row.author_name,
-          // No author address: the site has no author pages (batch seo1).
-          author_credentials: row.author_credentials,
+          author_name: ldAuthorName,
+          // The credentials are the profile's for him (never the row's), the
+          // row's own for another writer; only a writer with a profile gets
+          // an address — his page on this site (owner ٢٦٠).
+          author_credentials: ldAuthorName ? author.credentials : null,
+          author_profile: author.profile
+            ? { id: author.profile.personId, url: author.profile.url, alternateName: author.profile.nameEn, sameAs: author.profile.sameAs }
+            : null,
+          reviewer_name: article.reviewer,
           aeo_pairs: row.aeo_pairs,
           // The breadcrumb's section name: the label, never a `sec_*` code;
           // and its page, when it has one.

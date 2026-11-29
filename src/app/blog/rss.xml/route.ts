@@ -1,6 +1,7 @@
 import { createServiceClient } from "@/lib/supabase/server";
 import { BASE_URL } from "@/lib/seo";
 import { BLOG_FALLBACK_AUTHOR } from "@/constants/platformContent";
+import { resolveBlogAuthor } from "@/constants/authors";
 import { blogCategoryLabel } from "../_categories";
 import { RSS_MAX_ITEMS, buildRssXml } from "../_rss";
 
@@ -49,7 +50,8 @@ export async function GET() {
         excerpt: row.excerpt,
         // Raw sec_* codes are never printed (../_categories.ts); unknown → omitted.
         category: blogCategoryLabel(row.category),
-        author: row.author_name || BLOG_FALLBACK_AUTHOR,
+        // His stored spellings print the one profile name (owner ٢٦٠).
+        author: resolveBlogAuthor(row, BLOG_FALLBACK_AUTHOR).name,
         published_at: row.published_at,
       })),
     );

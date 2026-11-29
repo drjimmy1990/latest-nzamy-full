@@ -5,7 +5,7 @@
 // structuredData.ts — pure, tested there); the row's `schema_type` no longer
 // picks the main type (batch seo1).
 
-import { buildBlogPostingJsonLd, type FaqPair } from "@/lib/publicSeo/structuredData";
+import { buildBlogPostingJsonLd, type BlogPostingInput, type FaqPair } from "@/lib/publicSeo/structuredData";
 // Escapes <, >, & and U+2028/9 so no staff-written field can end the script
 // element early (audit X-2); the same helper the library pages use.
 import { serializeJsonLd } from "@/lib/library/libraryMetadata";
@@ -20,6 +20,10 @@ export interface ArticleLdData {
   date_modified?: string | null;
   author_name?: string | null;
   author_credentials?: string | null;
+  /** The writer's profile (src/constants/authors.ts), when he has one. */
+  author_profile?: BlogPostingInput["authorProfile"];
+  /** A named reviewer (reviewerDisplayName), or nothing. */
+  reviewer_name?: string | null;
   aeo_pairs?: FaqPair[] | null;
   /** The category's label — never a `sec_*` code. */
   category?: string | null;
@@ -38,6 +42,8 @@ export function ArticleJsonLd({ article }: { article: ArticleLdData }) {
     // The row's own byline; none → the Organization (the builder decides).
     authorName: article.author_name,
     authorCredentials: article.author_credentials,
+    authorProfile: article.author_profile,
+    reviewerName: article.reviewer_name,
     aeo_pairs: article.aeo_pairs,
     categoryLabel: article.category,
     categorySlug: article.category_slug,
