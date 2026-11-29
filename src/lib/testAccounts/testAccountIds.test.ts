@@ -8,7 +8,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { fakeDb } from "../payments/fakeDb.test-helper.ts";
-import { isTestAccountId, readTestAccountIds, testAccountIdSet } from "./testAccountIds.ts";
+import { readFileSync } from "node:fs";
+import { isTestAccountId, isTestAccountLink, readTestAccountIds, testAccountIdSet } from "./testAccountIds.ts";
 
 test("testAccountIdSet: demo ∪ listed, a listed admin is never a test account, a demo flag always is", () => {
   const set = testAccountIdSet({ demoIds: ["d1", "a2"], listedIds: ["l1", "a1", "a2", ""], adminIds: ["a1", "a2"] });
@@ -58,4 +59,17 @@ test("readTestAccountIds: any other error → incomplete, and a listed account w
   } finally {
     console.error = original;
   }
+});
+
+test("l20 fixer (review L-3): a paid admin payment link of a test account (buyer or creator) is not revenue — the orders' rule", () => {
+  const set = new Set(["t1"]);
+  assert.equal(isTestAccountLink(set, { user_id: "t1", created_by: "admin" }), true);
+  assert.equal(isTestAccountLink(set, { user_id: null, created_by: "t1" }), true);
+  // negative controls: a real buyer, or a link with no account, still counts
+  assert.equal(isTestAccountLink(set, { user_id: "real", created_by: "admin" }), false);
+  assert.equal(isTestAccountLink(set, { user_id: null, created_by: null }), false);
+  assert.equal(isTestAccountLink(new Set(), { user_id: "t1" }), false);
+  const route = readFileSync(new URL("../../app/api/v1/admin/revenue/route.ts", import.meta.url), "utf8").split(String.fromCharCode(13)).join("");
+  assert.match(route, /\.select\("total_halalas, paid_at, user_id, created_by"\)/);
+  assert.match(route, /\(linksRes\.error \? \[\] : linksRes\.data \?\? \[\]\)\.filter\(\(r\) => !isTestAccountLink\(testAccounts\.ids, r\)\)/);
 });

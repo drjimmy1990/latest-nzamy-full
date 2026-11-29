@@ -199,6 +199,43 @@ test("sync: a mismatch is a 409 for review; Moyasar's error a 502; a link never 
   }
 });
 
+test("l20 fixer (review L-5): a failed ask of Moyasar stamps last_synced_at, so the result page waits 15 s before asking again", async () => {
+  const NOW = new Date("2026-11-29T10:00:00Z");
+  for (const fetchInvoice of [
+    async () => ({ ok: false as const, status: 0, type: "timeout", message: "x" }),
+    async () => ({ ok: false as const, status: 500, type: "api_error", message: "x" }),
+    async () => ok(inv({ id: "inv_other" })),
+  ]) {
+    const { g } = gateway({ fetchInvoice });
+    const { d, log } = deps(() => ({ data: row({ mode: "test" }) }), g);
+    const r = await syncPaymentLinkWith(d, LINK_ID, null);
+    assert.equal(r.status, 502);
+    const stamps = log.filter((q) => q.table === "admin_payment_links" && q.op === "update");
+    assert.equal(stamps.length, 1, "one stamp");
+    assert.deepEqual(stamps[0].payload, { last_synced_at: NOW.toISOString() }, "only the sync time, nothing else");
+    assert.deepEqual(stamps[0].filters, [["eq", "id", LINK_ID]]);
+    assert.equal(rpcs(log).length, 0, "nothing applied");
+    // the page's limiter now holds for 15 s after the failed ask
+    const stamped = row({ last_synced_at: NOW.toISOString() });
+    assert.equal(resultPageShouldSync(stamped, new Date(NOW.getTime() + 5_000)), false);
+    assert.equal(resultPageShouldSync(stamped, new Date(NOW.getTime() + 15_000)), true);
+  }
+  // a failed stamp never changes the reply
+  {
+    const { g } = gateway({ fetchInvoice: async () => ({ ok: false as const, status: 0, type: "timeout", message: "x" }) });
+    const { d } = deps((q) => (q.op === "update" ? { error: { code: "08006" } } : { data: row() }), g);
+    assert.equal((await syncPaymentLinkWith(d, LINK_ID, null)).status, 502);
+  }
+  // negative control: a successful ask writes no stamp of its own (admin_payment_link_apply stamps it)
+  {
+    const { g } = gateway();
+    const { d, log } = deps((q) => (q.op === "rpc" ? { data: { result: "unchanged", newly_paid: false } } : { data: row() }), g);
+    assert.equal((await syncPaymentLinkWith(d, LINK_ID, null)).status, 200);
+    assert.equal(log.filter((q) => q.table === "admin_payment_links" && q.op === "update").length, 0);
+    assert.equal(rpcs(log).length, 1);
+  }
+});
+
 test("(٤) a link of the other mode is never fetched with this mode's key", async () => {
   const { g, calls } = gateway({}, "live");
   const { d } = deps(() => ({ data: row({ mode: "test" }) }), g);

@@ -43,6 +43,15 @@ export function isTestAccountId(set: ReadonlySet<string>, id: unknown): boolean 
   return typeof id === "string" && set.has(id);
 }
 
+/**
+ * l20 fixer (review L-3): an admin payment link of a test account — its buyer
+ * (user_id) or, should one ever be, its creator (created_by) — is not revenue,
+ * the same rule paid orders follow. A link with neither account set counts.
+ */
+export function isTestAccountLink(set: ReadonlySet<string>, row: { user_id?: unknown; created_by?: unknown }): boolean {
+  return isTestAccountId(set, row.user_id) || isTestAccountId(set, row.created_by);
+}
+
 const MISSING = new Set(["42P01", "PGRST205", "42703", "PGRST204"]);
 
 type Res = { data: unknown; error: { code?: string; message?: string } | null };

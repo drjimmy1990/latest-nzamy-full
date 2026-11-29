@@ -285,6 +285,21 @@ export async function createPaymentLinkWith(deps: CoreDeps, input: CreateInput):
 
 // ─── sync ────────────────────────────────────────────────────────────────────
 
+/**
+ * l20 fixer (review L-5): stamp last_synced_at after an ask that did not reach
+ * admin_payment_link_apply (which stamps it itself). Only that column; best
+ * effort — a failed stamp is logged and never changes the reply.
+ */
+async function stampSyncAttempt(deps: CoreDeps, linkId: string): Promise<void> {
+  try {
+    const at = (deps.now?.() ?? new Date()).toISOString();
+    const { error } = await deps.admin.from("admin_payment_links").update({ last_synced_at: at }).eq("id", linkId);
+    if (error) console.warn("[payment-links] stamping the failed sync failed:", linkId, error.code);
+  } catch {
+    console.warn("[payment-links] stamping the failed sync threw:", linkId);
+  }
+}
+
 export async function syncPaymentLinkWith(deps: CoreDeps, linkId: string, actorId: string | null): Promise<CoreReply & { changed?: boolean }> {
   const read = await readLink(deps.admin, linkId);
   if (!read.ok) return { status: 503, body: { error: LINKS_UNAVAILABLE_AR } };
@@ -296,8 +311,17 @@ export async function syncPaymentLinkWith(deps: CoreDeps, linkId: string, actorI
   if (gateway.mode !== link.mode) return { status: 409, body: { error: modeMismatchAr(link.mode, gateway.mode), link } };
 
   const fetched = await gateway.fetchInvoice(link.moyasar_invoice_id);
-  if (!fetched.ok) return { status: 502, body: gatewayErrorBody(fetched) };
-  if (fetched.data.id !== link.moyasar_invoice_id) return { status: 502, body: { error: GATEWAY_REFUSED_AR } };
+  // l20 fixer (review L-5): a failed ask counts toward the result page's 15 s
+  // limit too (resultPageShouldSync reads last_synced_at), so reloads while
+  // Moyasar errors or times out cannot hammer it
+  if (!fetched.ok) {
+    await stampSyncAttempt(deps, link.id);
+    return { status: 502, body: gatewayErrorBody(fetched) };
+  }
+  if (fetched.data.id !== link.moyasar_invoice_id) {
+    await stampSyncAttempt(deps, link.id);
+    return { status: 502, body: { error: GATEWAY_REFUSED_AR } };
+  }
   const applied = await apply(deps, link, fetched.data, gateway.mode, actorId);
   if (!applied.ok) return { status: 503, body: { error: LINKS_UNAVAILABLE_AR } };
   const result = applied.answer.result ?? "";
