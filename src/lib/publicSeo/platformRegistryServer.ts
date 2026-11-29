@@ -1,6 +1,6 @@
 /**
- * platformRegistryServer.ts — reads the licence / commercial-registration
- * settings (./platformRegistry.ts) for the public server pages: /faq, the
+ * platformRegistryServer.ts — reads the licence settings
+ * (./platformRegistry.ts) for the public server pages: /faq, the
  * home page's badge and Organization JSON-LD, /llms.txt and the footer's
  * /api/v1/public/platform-licence.
  *

@@ -9,8 +9,8 @@ import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
 import {
   LEGAL_IDENTITY_AR,
   LEGAL_IDENTITY_EN,
-  NO_DIRECT_CONSULTATION_AR,
-  NO_DIRECT_CONSULTATION_EN,
+  CONSULTATION_PROVISION_AR,
+  CONSULTATION_PROVISION_EN,
 } from "@/constants/legalIdentity";
 
 const footerLinksAr = {
@@ -198,13 +198,13 @@ export default function Footer() {
           </p>
         </div>
 
-        {/* Owner decision Q27: the operator is a LegalTech provider, not a
-            law firm, and consultations come from the licensed lawyers who
-            join it — shown on every page that carries this footer. */}
+        {/* Owner decision ٢٥٧: the operator's registered name and numbers,
+            and who gives the consultations (the platform itself or the
+            licensed lawyers who join it) — on every page with this footer. */}
         <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-faint dark:text-zinc-400 md:text-start">
           {isAr
-            ? `${LEGAL_IDENTITY_AR} ${NO_DIRECT_CONSULTATION_AR}`
-            : `${LEGAL_IDENTITY_EN} ${NO_DIRECT_CONSULTATION_EN}`}
+            ? `${LEGAL_IDENTITY_AR} ${CONSULTATION_PROVISION_AR}`
+            : `${LEGAL_IDENTITY_EN} ${CONSULTATION_PROVISION_EN}`}
           {licenceLine ? ` ${licenceLine}` : null}
         </p>
       </div>

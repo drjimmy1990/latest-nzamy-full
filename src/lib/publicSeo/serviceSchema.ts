@@ -4,9 +4,9 @@
  * description are the page's own <head> (servicePages.ts); offers come from
  * the price data the page's cards read (built in siteSchema.ts / the page).
  *
- * Who delivers: a lawyer's service is arranged by نظامي — `broker`, never
- * `provider` (owner Q27: نظامي is not a law firm; NO_DIRECT_CONSULTATION_AR).
- * Only نظامي's own software (tools for lawyers) names it `provider`.
+ * Who delivers: نظامي is the `provider` of every service page — owner
+ * decision ٢٥٧: it gives the consultations and services itself or through
+ * the licensed lawyers who join it (CONSULTATION_PROVISION_AR).
  *
  * Light on purpose — it imports servicePages.ts only — because the three
  * service pages that have sub-pages (/services/business, /corporate,
@@ -67,9 +67,6 @@ export function serviceCrumbs(path: string): Crumb[] {
 
 /* ── A /services page ───────────────────────────────────────────────────── */
 
-/** نظامي's own software: the only services it `provide`s itself. */
-const PLATFORM_SERVICES: readonly string[] = ["/services/lawyers"];
-
 export interface ServicePageSchemaInput {
   path: string;
   offers?: ReadonlyArray<OfferNode | null>;
@@ -86,7 +83,6 @@ export function buildServicePageJsonLd({ path, offers = [] }: ServicePageSchemaI
   if (!entry || entry.noIndex) return null;
   const url = `${SITE_URL}${path}`;
   const priced = offers.filter((o): o is OfferNode => o !== null);
-  const party = PLATFORM_SERVICES.includes(path) ? "provider" : "broker";
   const graph: Node[] = [
     {
       "@type": "Service",
@@ -96,7 +92,7 @@ export function buildServicePageJsonLd({ path, offers = [] }: ServicePageSchemaI
       description: entry.descriptionAr,
       url,
       areaServed: { "@type": "Country", name: "المملكة العربية السعودية" },
-      [party]: { "@id": ORGANIZATION_ID },
+      provider: { "@id": ORGANIZATION_ID },
       ...(priced.length ? { offers: priced } : {}),
     },
     buildBreadcrumbNode(serviceCrumbs(path), url),

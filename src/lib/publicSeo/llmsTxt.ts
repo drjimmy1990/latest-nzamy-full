@@ -16,7 +16,13 @@
  * Pure: relative imports only, so `node --test` loads it.
  */
 
-import { LEGAL_IDENTITY_AR, NO_DIRECT_CONSULTATION_AR } from "../../constants/legalIdentity.ts";
+import {
+  COMMERCIAL_REGISTRATION_NUMBER,
+  CONSULTATION_PROVISION_AR,
+  LEGAL_IDENTITY_AR,
+  LEGAL_NAME_AR,
+  VAT_NUMBER,
+} from "../../constants/legalIdentity.ts";
 import { SERVICE_PAGES } from "./servicePages.ts";
 import { EMPTY_REGISTRY, licenceLineAr, type PlatformRegistry } from "./platformRegistry.ts";
 
@@ -39,14 +45,15 @@ const SLUG_RE = /^[A-Za-z0-9ء-ي][A-Za-z0-9ء-ي-]*$/u;
 const line = (path: string, name: string, note?: string) => `- [${name}](${SITE}${path})${note ? `: ${note}` : ""}`;
 
 /**
- * `registry`: the admin settings (platformRegistry.ts, batch l9 — file 15 row
- * 45). The «بيانات المنشأة» section is printed only with what is filled; the
- * licence line only once the number is set. Empty → no section at all.
+ * «بيانات المنشأة»: the registered name and numbers (owner ٢٥٧, the shared
+ * constants), then the licence line from the admin settings (`registry`,
+ * platformRegistry.ts, batch l9 — file 15 row 45) only once its number is set.
  */
 export function buildLlmsTxt(registry: PlatformRegistry = EMPTY_REGISTRY, posts: readonly LlmsPost[] = []): string {
   const identity = [
-    registry.legalName ? `- الاسم النظامي: ${registry.legalName}` : null,
-    registry.commercialRegistration ? `- السجل التجاري: ${registry.commercialRegistration}` : null,
+    `- الاسم النظامي: ${LEGAL_NAME_AR}`,
+    `- السجل التجاري: ${COMMERCIAL_REGISTRATION_NUMBER}`,
+    `- الرقم الضريبي: ${VAT_NUMBER}`,
     licenceLineAr(registry) ? `- ${licenceLineAr(registry)}` : null,
   ].filter((l): l is string => l !== null);
 
@@ -62,7 +69,7 @@ export function buildLlmsTxt(registry: PlatformRegistry = EMPTY_REGISTRY, posts:
   return [
     "# نظامي (Nezamy)",
     "",
-    `> ${LEGAL_IDENTITY_AR} ${NO_DIRECT_CONSULTATION_AR}`,
+    `> ${LEGAL_IDENTITY_AR} ${CONSULTATION_PROVISION_AR}`,
     "",
     "منصة سعودية باللغة العربية: خدمات قانونية للأفراد والشركات عبر محامين مرخّصين، وأدوات عمل للمحامين ومكاتب المحاماة، ومكتبة قانونية للأنظمة السعودية والأحكام القضائية، ومدونة قانونية.",
     "",

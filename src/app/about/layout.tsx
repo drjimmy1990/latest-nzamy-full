@@ -4,7 +4,8 @@ import { buildMetadata } from "@/lib/seo";
 // no canonical and og:url = the home page.
 export const metadata = buildMetadata({
   titleAr: "من نحن",
-  descriptionAr: "تعرّف على نظامي: شركة تقنية قانونية سعودية تقدّم حلول البرمجيات السحابية وإدارة وتنسيق الخدمات القانونية عبر محامين مرخّصين.",
+  // Owner ٢٥٧: the registered name, and who gives the services.
+  descriptionAr: "تعرّف على نظامي، المنصة القانونية التي تشغّلها شركة نيزامي للمحاماة والاستشارات القانونية، وتقدّم الاستشارات والخدمات القانونية بنفسها أو بواسطة المحامين المرخّصين المنضمين إليها.",
   path: "/about",
   keywords: ["من نحن", "عن نظامي"],
 });

@@ -29,7 +29,7 @@ import { LIBRARY_ACCOUNT_KEYS, type LibraryAccountKey } from "../library/account
 import { BILLING_LABEL_AR, formatSarAmount } from "../pricing/priceBook.ts";
 import { VAT_NOTICE } from "../pricing/vatNotice.ts";
 import { SALE_PAUSED_LINE_AR } from "../payments/checkoutView.ts";
-import { LEGAL_IDENTITY_AR, NO_DIRECT_CONSULTATION_AR } from "../../constants/legalIdentity.ts";
+import { LEGAL_IDENTITY_AR, CONSULTATION_PROVISION_AR } from "../../constants/legalIdentity.ts";
 
 export const ASSISTANT_NAME_AR = "مساعد نظامي";
 export const ASSISTANT_MAX_MESSAGE = 400;
@@ -416,7 +416,7 @@ function lawyerServiceAnswer(): Built {
   return {
     lines: [
       "يمكنك طلب خدمة قانونية (استشارة أو صياغة أو متابعة) عبر المنصة، ويتولاها محامون مرخّصون.",
-      NO_DIRECT_CONSULTATION_AR,
+      CONSULTATION_PROVISION_AR,
     ],
     links: [L.services, L.contact],
   };
@@ -424,7 +424,7 @@ function lawyerServiceAnswer(): Built {
 
 function aboutAnswer(): Built {
   return {
-    lines: [LEGAL_IDENTITY_AR, NO_DIRECT_CONSULTATION_AR, "تجد في نظامي المكتبة القانونية، وأدوات الذكاء الاصطناعي المساعدة، وإدارة القضايا والعقود للمحامين والمكاتب، وطلب الخدمات القانونية."],
+    lines: [LEGAL_IDENTITY_AR, CONSULTATION_PROVISION_AR, "تجد في نظامي المكتبة القانونية، وأدوات الذكاء الاصطناعي المساعدة، وإدارة القضايا والعقود للمحامين والمكاتب، وطلب الخدمات القانونية."],
     links: [L.pricing, L.laws, L.faq],
   };
 }

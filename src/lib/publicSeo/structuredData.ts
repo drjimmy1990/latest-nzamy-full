@@ -12,7 +12,12 @@
 
 import { quote } from "../payments/catalog.ts";
 import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
-import { LEGAL_IDENTITY_AR } from "../../constants/legalIdentity.ts";
+import {
+  COMMERCIAL_REGISTRATION_NUMBER,
+  LEGAL_IDENTITY_AR,
+  LEGAL_NAME_AR,
+  VAT_NUMBER,
+} from "../../constants/legalIdentity.ts";
 
 export { serializeJsonLd } from "../library/libraryMetadata.ts";
 
@@ -50,24 +55,19 @@ export function buildFaqPageJsonLd(pairs: readonly FaqPair[], pageUrl: string): 
 /* ── Organization ────────────────────────────────────────────────────────── */
 
 /**
- * The registry fields the owner sends (audit ع5, owner item 4.5): «بيانات
- * السجل التجاري ورقم الترخيص تأتي من المالك، فاجعلوا الحقل جاهزاً».
- * EMPTY until he sends them — an empty field is left out of the JSON-LD,
- * never printed as "". Fill the strings below (Latin digits) and deploy:
- *   legalName              the name on the commercial registration
- *   commercialRegistration the CR number (السجل التجاري)
- *   licence                the licence number the owner names, and its issuer
- * Not «شركة نظامي للمحاماة»: owner decision Q27 (src/constants/legalIdentity.ts)
- * — نظامي is a LegalTech provider, not a law firm.
+ * The licence fields (audit ع5, owner item 4.5; admin settings since batch l9,
+ * platformRegistry.ts). EMPTY until the licence number is set — an empty field
+ * is left out of the JSON-LD, never printed as "".
+ *
+ * The legal name, commercial registration and VAT number are fixed by owner
+ * decision ٢٥٧ and printed always, from ONE source:
+ * src/constants/legalIdentity.ts («شركة نيزامي للمحاماة والاستشارات
+ * القانونية» — the registered spelling, not «نظامي للمحاماة»).
  */
 export const ORGANIZATION_REGISTRY: Readonly<{
-  legalName: string;
-  commercialRegistration: string;
   licence: string;
   licenceIssuer: string;
 }> = Object.freeze({
-  legalName: "",
-  commercialRegistration: "",
   licence: "",
   licenceIssuer: "",
 });
@@ -91,15 +91,14 @@ export function buildOrganizationJsonLd(
   registry: typeof ORGANIZATION_REGISTRY = ORGANIZATION_REGISTRY,
 ): Record<string, unknown> {
   const clean = (v: string) => String(v ?? "").trim();
-  const identifier: Array<Record<string, unknown>> = [];
-  if (clean(registry.commercialRegistration)) {
-    identifier.push({
+  const identifier: Array<Record<string, unknown>> = [
+    {
       "@type": "PropertyValue",
       propertyID: "السجل التجاري",
       name: "Commercial Registration",
-      value: clean(registry.commercialRegistration),
-    });
-  }
+      value: COMMERCIAL_REGISTRATION_NUMBER,
+    },
+  ];
   if (clean(registry.licence)) {
     identifier.push({
       "@type": "PropertyValue",
@@ -110,12 +109,15 @@ export function buildOrganizationJsonLd(
   }
   return {
     "@context": "https://schema.org",
-    // Owner decision Q27: an Organization, not a schema.org LegalService.
+    // An Organization (the type kept since Q27; ٢٥٧ asks for the legal name,
+    // not for a change of type).
     "@type": "Organization",
     "@id": `${SITE_URL}/#organization`,
     name: "نظامي",
     alternateName: "Nezamy",
-    ...(clean(registry.legalName) ? { legalName: clean(registry.legalName) } : {}),
+    legalName: LEGAL_NAME_AR,
+    // The VAT registration number (not the taxpayer number): vatID only.
+    vatID: VAT_NUMBER,
     url: SITE_URL,
     logo: `${SITE_URL}/logo.png`,
     description: LEGAL_IDENTITY_AR,
@@ -133,7 +135,7 @@ export function buildOrganizationJsonLd(
       areaServed: "SA",
     },
     sameAs: [...ORGANIZATION_CONTACT.sameAs],
-    ...(identifier.length ? { identifier } : {}),
+    identifier,
   };
 }
 

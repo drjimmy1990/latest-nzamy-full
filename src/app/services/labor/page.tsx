@@ -44,12 +44,6 @@ const rights = [
 /** The public consultation request (/book redirects here). */
 const PUBLIC_CONSULTATION_REQUEST = '/book/consultation';
 
-const stats = [
-  { value: '٩٣٪', label: 'نسبة القضايا لصالح العمال' },
-  { value: '١٨ يوماً', label: 'متوسط وقت التسوية' },
-  { value: '+٦٨٠', label: 'قضية عمالية مُحلّة' },
-];
-
 export default function LaborServicePage() {
   // seo1: a visitor (and the first HTML, rendered as a loading guest) gets the
   // public consultation request; a signed-in account keeps owner ٤٤٣'s
@@ -61,7 +55,7 @@ export default function LaborServicePage() {
     <div className="min-h-[100dvh] bg-surface pt-24 pb-20" dir="rtl" lang="ar">
 
       {/* ── Hero ── */}
-      <section className="max-w-[1400px] mx-auto px-6 md:px-10 grid grid-cols-1 lg:grid-cols-[55%_45%] gap-12 items-center min-h-[58vh]">
+      <section className="max-w-[1400px] mx-auto px-6 md:px-10 grid grid-cols-1 gap-12 items-center min-h-[58vh]">
         <div className="space-y-7">
           <FadeUp>
             <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-gold px-3 py-1 rounded-full border border-gold/30 bg-gold/5">
@@ -96,22 +90,8 @@ export default function LaborServicePage() {
           </FadeUp>
         </div>
 
-        {/* Stats column */}
-        <FadeUp delay={0.22}>
-          <div className="grid grid-cols-1 gap-4">
-            {stats.map((s, i) => (
-              <div
-                key={s.label}
-                className="flex items-center gap-5 p-5 rounded-2xl border border-slate-200/80 bg-white dark:bg-dark-card hover:border-royal/20 transition-colors"
-              >
-                <span className="text-4xl font-bold text-royal tracking-tight" style={{ fontFamily: 'var(--font-mono)' }}>
-                  {s.value}
-                </span>
-                <span className="text-ink-muted text-sm leading-snug">{s.label}</span>
-              </div>
-            ))}
-          </div>
-        </FadeUp>
+        {/* Owner ٢٥٩ (batch seo2): the three figures that stood here had no
+            source; the column went with them. */}
       </section>
 
       {/* ── Warning Banner ── */}

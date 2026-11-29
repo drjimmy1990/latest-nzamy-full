@@ -1,14 +1,16 @@
 /**
- * platformRegistry.ts — the platform's licence and commercial registration as
- * ADMIN SETTINGS (owner file 20 row 4, file 15 rows 11 and 45; batch l9).
+ * platformRegistry.ts — the platform's licence as ADMIN SETTINGS (owner file
+ * 20 row 4, file 15 rows 11 and 45; batch l9).
  *
  * The owner: «نظامي منصة مرخّصة» stays, and is published with the licence
  * number once he sends it. Two platform_settings rows hold it, edited on the
  * admin settings page and validated + audited by PATCH /api/v1/admin/settings:
  *   license_number   the licence number   (string; "" or no row = not given)
  *   license_issuer   the issuing body     (string; "" or no row = not given)
- * The commercial registration and the legal name are NOT a second copy: they
- * come from billing_company (cr_number, legal_name_ar), the receipt's issuer.
+ * The legal name, commercial registration and VAT number are NOT read here:
+ * owner decision ٢٥٧ (batch seo2) fixed them, and the public pages take them
+ * from ONE source, src/constants/legalIdentity.ts (billing_company stays the
+ * receipt issuer's record, for receipts only).
  *
  * While license_number is empty the licence line is hidden WHOLE — on /faq,
  * in the footer, in the Organization JSON-LD and in /llms.txt — and the raw
@@ -24,22 +26,17 @@
 
 export const LICENSE_NUMBER_KEY = "license_number";
 export const LICENSE_ISSUER_KEY = "license_issuer";
-export const BILLING_COMPANY_KEY = "billing_company";
 
 /** The keys the server reader asks for, in one request. */
-export const PLATFORM_REGISTRY_KEYS = [LICENSE_NUMBER_KEY, LICENSE_ISSUER_KEY, BILLING_COMPANY_KEY] as const;
+export const PLATFORM_REGISTRY_KEYS = [LICENSE_NUMBER_KEY, LICENSE_ISSUER_KEY] as const;
 
 /** Same shape as structuredData.ORGANIZATION_REGISTRY ("" = not given). */
 export interface PlatformRegistry {
-  legalName: string;
-  commercialRegistration: string;
   licence: string;
   licenceIssuer: string;
 }
 
 export const EMPTY_REGISTRY: PlatformRegistry = Object.freeze({
-  legalName: "",
-  commercialRegistration: "",
   licence: "",
   licenceIssuer: "",
 });
@@ -83,11 +80,7 @@ export function registryFromRows(rows: unknown): PlatformRegistry {
       byKey.set((r as { key: string }).key, (r as { value?: unknown }).value);
     }
   }
-  const billing = byKey.get(BILLING_COMPANY_KEY);
-  const b = billing && typeof billing === "object" && !Array.isArray(billing) ? (billing as Record<string, unknown>) : {};
   return {
-    legalName: clean(b.legal_name_ar),
-    commercialRegistration: clean(b.cr_number, 30),
     licence: clean(byKey.get(LICENSE_NUMBER_KEY), MAX_LEN[LICENSE_NUMBER_KEY]),
     licenceIssuer: clean(byKey.get(LICENSE_ISSUER_KEY), MAX_LEN[LICENSE_ISSUER_KEY]),
   };
