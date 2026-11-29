@@ -219,7 +219,8 @@ test("C6 both sign-up forms check the mobile on its own step, with their own wid
     const src = read(file);
     assert.match(src, /useSignupPhoneCheck\(\{ isAr, theme, enabled: BACKEND_MODE === "supabase" \}\)/, file);
     assert.match(src, new RegExp(`if \\(step === ${step} && !\\(await phoneCheck\\.check\\(formData\\.phone \\?\\? ""\\)\\)\\) return;`), file);
-    assert.match(src, new RegExp(`\\{step === ${step} && <SignupPhoneCheckBox control=\\{phoneCheck\\}`), file);
+    // l20 fixer (review F3): the box also shows on the final step while a recheck after a database refusal runs
+    assert.match(src, new RegExp(`\\{\\(step === ${step} \\|\\| \\(step === ${step + 1} && phoneCheck\\.recheckShown\\)\\) && <SignupPhoneCheckBox control=\\{phoneCheck\\}`), file);
     assert.match(src, /disabled=\{!canNext\(\) \|\| authLoading \|\| phoneCheck\.checking\}/, file);
   }
   const box = read("../../components/auth/SignupPhoneCheck.tsx");

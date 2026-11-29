@@ -85,3 +85,32 @@ export function signupPhoneVerdict(status: number, body: unknown): SignupPhoneVe
   if (status === 400) return "invalid";
   return "skip";
 }
+
+// ── l20 fixer (review F3): the database's refusal at sign-up ──────────────────
+
+/**
+ * GoTrue's answer when a trigger refused the new account — the 20261215_41
+ * phone guard among them («Database error saving new user», HTTP 500). It
+ * cannot say which trigger, so the form asks the check route once more
+ * (with a fresh Turnstile token) before it says anything.
+ */
+export function isDatabaseSignupError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const message = (err as { message?: unknown }).message;
+  return typeof message === "string" && /database error/i.test(message);
+}
+
+/** After a sign-up the database refused: ask the number again, or show the error as it is. */
+export function signupFailureNext(err: unknown, phoneCheckEnabled: boolean, phone: string | null | undefined): "recheck_phone" | "show_error" {
+  if (!phoneCheckEnabled || !isDatabaseSignupError(err)) return "show_error";
+  return typeof phone === "string" && normalizeSaudiMobile(phone).ok ? "recheck_phone" : "show_error";
+}
+
+/**
+ * What the form shows once the number was asked again: "taken" → the owner's
+ * ٢٣٥ sentence and its three links (PhoneTakenNotice); anything else (free,
+ * unanswered, network, a refused check) → the server error, as before.
+ */
+export function signupRecheckOutcome(verdict: SignupPhoneVerdict | "network"): "taken" | "server" {
+  return verdict === "taken" ? "taken" : "server";
+}

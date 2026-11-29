@@ -45,6 +45,7 @@ import { translateAuthError } from "@/lib/auth/translateAuthError";
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { SignupPhoneCheckBox, useSignupPhoneCheck } from "@/components/auth/SignupPhoneCheck";
+import { signupFailureNext } from "@/lib/phoneOtp/signupPhoneCheck";
 import TermsConsentCheckbox from "@/components/legal/TermsConsentCheckbox";
 import { CURRENT_TERMS_VERSION } from "@/lib/legal/termsVersion";
 import { recordTermsAcceptance } from "@/lib/legal/termsAcceptanceClient";
@@ -288,7 +289,7 @@ export default function RegisterClientPage() {
               </AnimatePresence>
 
               {/* LIVE-29-01: the mobile check of step 2 (its own Turnstile). */}
-              {step === 2 && <SignupPhoneCheckBox control={phoneCheck} isAr={isAr} phone={formData.phone ?? ""} />}
+              {(step === 2 || (step === 3 && phoneCheck.recheckShown)) && <SignupPhoneCheckBox control={phoneCheck} isAr={isAr} phone={formData.phone ?? ""} />}
 
               {/* R7 consent — on the step that creates the account. */}
               {step === 3 && (
@@ -456,6 +457,16 @@ export default function RegisterClientPage() {
                             // attempt gets a fresh challenge.
                             captcha.spend();
 
+                            // l20 fixer (review F3): the database refused the account — the
+                            // 20261215_41 phone guard among the causes. Ask the number once
+                            // more (fresh token): taken → the owner's ٢٣٥ notice, else the
+                            // server error as before (SignupPhoneCheckBox on this step).
+                            if (error && signupFailureNext(error, phoneCheck.enabled, phoneE164) === "recheck_phone") {
+                              phoneCheck.recheck(phoneE164);
+                              setAuthError(null);
+                              setAuthLoading(false);
+                              return;
+                            }
                             if (error) {
                               // BUG-09: every GoTrue failure in the screen's
                               // language (captcha included), never the raw text.
