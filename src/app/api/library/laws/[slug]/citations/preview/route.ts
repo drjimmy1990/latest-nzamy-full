@@ -275,7 +275,7 @@ export async function GET(request: Request) {
       const { data: decree, error } = await lib.from('decrees_circulars').select('id, title, type').eq('id', key.id).maybeSingle();
       if (error) throw error;
       if (!decree) return json({ found: false, kind: 'decree' });
-      // Owner Q101 (batch l12): no number or date in a non-subscriber's title.
+      // Owner ٢٥٥: a non-subscriber reads the public name, number and date kept.
       const decreeName = capTitle(decreeTitleForViewer({ title: decree.title, type: decree.type }, isSubscriber));
       return json({
         found: true,

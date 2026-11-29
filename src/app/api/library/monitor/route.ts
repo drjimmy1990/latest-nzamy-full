@@ -117,8 +117,8 @@ export async function GET() {
 
     const effectiveRows = (effectiveRes.data ?? []) as MonitorLawRow[];
     const latestLawRows = (latestLawsRes.data ?? []) as MonitorLawRow[];
-    // Owner Q101 (batch l12): a decree's title carries its number and date —
-    // a non-subscriber reads the masked name (decreeTitleForViewer).
+    // Owner ٢٥٥: a non-subscriber reads the public name (decreeTitleForViewer),
+    // its number and date kept.
     const orderRows = ordersRes.error ? [] : ((ordersRes.data ?? []) as MonitorOrderRow[]).map((row) => ({
       ...row,
       title: decreeTitleForViewer({ title: row.title }, isSubscriber),

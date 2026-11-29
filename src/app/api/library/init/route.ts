@@ -568,7 +568,7 @@ export async function GET(request: Request) {
       for (const key of ["summary_brief", "summary"]) {
         if (typeof shaped[key] === "string") shaped[key] = summaryForViewer(shaped[key] as string, hasFullAccess);
       }
-      // Owner Q101 (batch l12): ...and the title loses them too (decreeTitleForViewer).
+      // Owner ٢٥٥: the title keeps them — the public name for every viewer (decreeTitleForViewer).
       shaped.title = decreeTitleForViewer({ title: row.title, type: row.type, summary: shaped.summary_brief || shaped.summary }, hasFullAccess);
       return { ...maskDecreeOfficialFields(shaped, hasFullAccess), free: isFree, locked: !isFree };
     }) as any;

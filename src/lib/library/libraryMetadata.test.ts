@@ -94,23 +94,24 @@ test("brand: appended once, never «| نظامي - نظامي»", () => {
   }
 });
 
-test("a decree whose title is only its number and date gets its subject from the موجز", () => {
+// Batch seo2 (owner ٢٥٥): the NAME keeps the instrument's number and date for
+// every viewer; before, it lost them (٣١٩ / Q101). The موجز subject still
+// loses its date (the summary check is unchanged).
+test("owner ٢٥٥: a decree whose title is only its number and date keeps them and gets its subject from the موجز", () => {
   const t = publicDocumentTitle("order", {
     title: "المرسوم الملكي رقم م/44 وتاريخ 1446/02/08هـ",
     type: "royal",
     summary: "إنشاء الهيئة العليا لأندية الفروسية بتاريخ 1446/02/08هـ",
   });
-  assertClean(t, "order title");
-  assert.equal(t, "المرسوم الملكي — إنشاء الهيئة العليا لأندية الفروسية");
+  assert.equal(t, "المرسوم الملكي رقم م/44 وتاريخ 1446/02/08هـ — إنشاء الهيئة العليا لأندية الفروسية");
   const cabinet = publicDocumentTitle("order", { title: "قرار مجلس الوزراء رقم (135) وتاريخ 1442/2/26هـ", type: "cabinet" });
-  assertClean(cabinet, "cabinet title");
-  assert.equal(cabinet, "قرار مجلس الوزراء");
+  assert.equal(cabinet, "قرار مجلس الوزراء رقم (135) وتاريخ 1442/2/26هـ");
   // A plain title is kept as it is.
   assert.equal(publicDocumentTitle("order", { title: "تعميم بشأن ضوابط الإعلانات العقارية", type: "circular" }), "تعميم بشأن ضوابط الإعلانات العقارية");
 });
 
-test("a law title loses a decree date; a collection keeps its year (its identity)", () => {
-  assertClean(publicDocumentTitle("law", { title: "نظام العمل الصادر بالمرسوم م/51 وتاريخ 1426/08/23هـ" }), "law title");
+test("owner ٢٥٥: a law title keeps its decree number and date; a collection keeps its year (its identity)", () => {
+  assert.equal(publicDocumentTitle("law", { title: "نظام العمل الصادر بالمرسوم م/51 وتاريخ 1426/08/23هـ" }), "نظام العمل الصادر بالمرسوم م/51 وتاريخ 1426/08/23هـ");
   assert.equal(publicDocumentTitle("law", { title: "نظام العمل" }), "نظام العمل");
   assert.equal(publicDocumentTitle("collection", { title: "مبادئ المحكمة الإدارية العليا لعام ١٤٤٣هـ" }), "مبادئ المحكمة الإدارية العليا لعام ١٤٤٣هـ");
   assert.equal(publicDocumentTitle("law", { title: "" , type: "نظام" }), "نظام");
@@ -156,12 +157,17 @@ test("the @type comes from the kind: order → Legislation (no date), collection
   assert.equal(book["@graph"][0].url, `https://nezamy.sa/book/${encodeURIComponent("المغني - الجزء 01")}`);
 });
 
-test("a leaky name or description never reaches the JSON-LD", () => {
+// Batch seo2 (owner ٢٥٥): a name with its decree number is no longer «leaky»
+// (it fell back to «نظام» before); a link in the name or the description is.
+test("a leaky name or description never reaches the JSON-LD; a number in the NAME is allowed (owner ٢٥٥)", () => {
   const json = serializeJsonLd(buildLibraryJsonLd({ ...LAW, name: "مرسوم م/14", description: "انظر https://www.boe.gov.sa" }));
-  // Only our own URLs (and the schema.org context) remain.
-  const own = json.replace(/https:\/\/(?:nezamy\.sa|schema\.org)[^"]*/g, "");
-  assertClean(own, "json-ld");
+  assert.equal(JSON.parse(json)["@graph"][0].name, "مرسوم م/14");
   assert.ok(!json.includes("boe"));
+  const linked = serializeJsonLd(buildLibraryJsonLd({ ...LAW, name: "مرسوم www.boe.gov.sa", description: "صدر بالمرسوم الملكي رقم (م/14) وتاريخ ١٤٤٢/٩/٢٢هـ" }));
+  // Only our own URLs (and the schema.org context) remain.
+  const own = linked.replace(/https:\/\/(?:nezamy\.sa|schema\.org)[^"]*/g, "");
+  assertClean(own, "json-ld");
+  assert.ok(!linked.includes("boe"));
 });
 
 test("serializeJsonLd escapes < > & and U+2028 — a title cannot close the script", () => {

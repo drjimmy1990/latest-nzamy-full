@@ -77,7 +77,8 @@ const readHubPage = (host: string, kind: LibraryDocKind, page: number, reviewedO
       if (rows === "past-end") return rows;
       return rows.map((r) => hubItem(kind, r, reviewedOnly)).filter((x): x is HubItem => x !== null);
     },
-    ["library-hub-v2", host, kind, String(page), reviewedOnly ? "r" : "a"],
+    // v3 (batch seo2, owner ٢٥٥): names keep the number and date — no old list served after deploy.
+    ["library-hub-v3", host, kind, String(page), reviewedOnly ? "r" : "a"],
     { revalidate: HUB_REVALIDATE_SECONDS, tags: ["library-hub"] },
   )();
 

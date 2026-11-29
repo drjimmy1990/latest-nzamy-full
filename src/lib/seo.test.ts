@@ -23,10 +23,17 @@ const LEAKY = {
     "يهدف إلى تنظيم علاقات العمل. المصدر: [هيئة الخبراء](https://www.boe.gov.sa/ar/Laws/1) و www.boe.gov.sa",
 };
 
-test("no decree number, date or link reaches <head>, whatever the source carried", () => {
+// Batch seo2 (owner ٢٥٥): the TITLE keeps the decree's number and date (it
+// lost them before); the description and every link stay out as before.
+test("owner ٢٥٥: the title keeps the number and date; no number, date or link reaches the description", () => {
   const meta = buildLibraryMetadata(LEAKY);
-  const all = texts(meta);
-  for (const re of FORBIDDEN) assert.doesNotMatch(all, re, String(re));
+  const title = "نظام العمل الصادر بالمرسوم الملكي رقم (م/51) وتاريخ ١٤٤٢/٩/٢٢هـ | نظامي";
+  assert.equal(meta.title, title);
+  assert.equal((meta.openGraph as { title?: string }).title, title);
+  assert.equal((meta.twitter as { title?: string }).title, title);
+  const descriptions = texts([meta.description, (meta.openGraph as { description?: string }).description, (meta.twitter as { description?: string }).description]);
+  for (const re of FORBIDDEN) assert.doesNotMatch(descriptions, re, String(re));
+  for (const re of [/gov\.sa/i, /www\./i, /boe/i]) assert.doesNotMatch(texts(meta), re, String(re));
   assert.match(String(meta.description), /تنظيم علاقات العمل/);
 });
 
