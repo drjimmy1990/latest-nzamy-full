@@ -84,6 +84,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buyerAllowed, resolveItem, PAYABLE_ITEMS, type Billing, type PayableItem } from "./catalog.ts";
 import { COUPON_INVALID_AR, isFirstOrderCoupon, normalizeCouponCode } from "./couponRules.ts";
+import { NOT_FOR_SALE_AR } from "./checkoutRules.ts";
 import { alreadyUsed, hasEarlierPaidOrder } from "./couponServer.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, createCouponAttemptBudget, type CouponAttemptBudget } from "./couponAttempts.ts";
 import { grantablePlan, isGrantCouponType, isLibraryDaysCouponType, libraryDaysListNet } from "./couponGrantRules.ts";
@@ -116,6 +117,8 @@ import {
   type LibraryTrialReply,
 } from "../library/libraryTrialCore.ts";
 
+/** l20 re-review N1: checkout's BILLING_NOT_OFFERED_AR, same words (checkoutCore is not imported here). */
+export const TRIAL_BILLING_NOT_OFFERED_AR = "مدة الاشتراك هذه غير متاحة لهذا المنتج";
 export const REDEEM_UNAVAILABLE_AR = "تفعيل الأكواد غير متاح حالياً، حاول مرة أخرى بعد قليل";
 export const REDEEM_AUDIENCE_AR = "هذا الكود لباقة غير متاحة لنوع حسابك";
 export const REDEEM_CONSULTANT_AR = "هذا الكود لباقة «إدارة المكتب»، وحساب المستشار القانوني المستقل للمكتبة وحدها.";
@@ -163,7 +166,7 @@ export type RedeemFail = { error: string; href?: string; hrefLabel?: string };
 
 export type RedeemReply =
   | { status: 200; body: RedeemOk }
-  | { status: 400 | 403 | 409 | 429 | 503; body: RedeemFail };
+  | { status: 400 | 403 | 409 | 410 | 429 | 503; body: RedeemFail };
 
 export type RedeemOk =
   | { kind: "discount"; code: string; note: string; href: string; hrefLabel: string }
@@ -189,7 +192,7 @@ interface CouponRedeemRow {
   gift_points_valid_days?: number | null;
 }
 
-const fail = (status: 400 | 403 | 409 | 429 | 503, error: string, link?: { href: string; hrefLabel: string }): RedeemReply => ({
+const fail = (status: 400 | 403 | 409 | 410 | 429 | 503, error: string, link?: { href: string; hrefLabel: string }): RedeemReply => ({
   status,
   body: link ? { error, ...link } : { error },
 });
@@ -305,7 +308,12 @@ async function redeemCampaignTrial(
     if (!open) return fail(403, LIBRARY_ACCOUNT_LOCKED_AR);
   }
   const item = resolveItem(input.campaign.plan_ref, input.catalog);
-  const listNet = item && Object.hasOwn(item.prices, LIBRARY_TRIAL_BILLING) ? item.prices[LIBRARY_TRIAL_BILLING as Billing] : undefined;
+  // l20 re-review N1: checkout's step 2t refuses a campaign plan that is off
+  // sale (410) or carries no price for its billing (400) — the box does too,
+  // so taking lib-m1 off sale stops the free month on both paths
+  if (!item || !item.onSale) return fail(410, NOT_FOR_SALE_AR);
+  const listNet = Object.hasOwn(item.prices, LIBRARY_TRIAL_BILLING) ? item.prices[LIBRARY_TRIAL_BILLING as Billing] : undefined;
+  if (typeof listNet !== "number" || listNet <= 0) return fail(400, TRIAL_BILLING_NOT_OFFERED_AR);
   const trial = await redeemLibraryTrialWith(
     {
       admin,

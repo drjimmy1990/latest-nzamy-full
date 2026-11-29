@@ -68,6 +68,7 @@ import {
   withCreateScope,
 } from "./accountCouponAdmin.ts";
 import { PAYABLE_ITEMS, type PayableItem } from "./catalog.ts";
+import { NOT_FOR_SALE_AR } from "./checkoutRules.ts";
 import { freeActivationItemAr, freeActivationView, FREE_ACTIVATION_COLUMNS } from "./freeActivationView.ts";
 import { LIBRARY_ACCOUNT_LOCKED_AR } from "../library/accountAccess.ts";
 import {
@@ -392,6 +393,23 @@ test("l20 fixer (review L-1): the box applies checkout's gates to the free month
   const real = await runTrial({ testAccount: false, trial: { data: TRIAL_OK } }, { gatewayMode: "live" });
   assert.equal(real.r.status, 200);
   assert.equal(rpcs(real.log, "is_test_account").length, 1);
+});
+
+test("l20 re-review N1: the campaign's plan off sale (or not in the book) → the box refuses the free month as checkout does (410), no SQL", async () => {
+  const m1 = PAYABLE_ITEMS["lib-m1"];
+  assert.ok(m1?.onSale, "lib-m1 is on sale in the book");
+  const offSale = { ...PAYABLE_ITEMS, "lib-m1": Object.freeze({ ...m1, onSale: false }) as PayableItem };
+  const off = await runTrial({ trial: { data: TRIAL_OK } }, { catalog: offSale });
+  assert.deepEqual(off.r, { status: 410, body: { error: NOT_FOR_SALE_AR } });
+  assert.equal(rpcs(off.log, TRIAL_REDEEM_FN).length, 0);
+  const gone = Object.fromEntries(Object.entries(PAYABLE_ITEMS).filter(([id]) => id !== "lib-m1"));
+  const none = await runTrial({ trial: { data: TRIAL_OK } }, { catalog: gone });
+  assert.equal(none.r.status, 410);
+  assert.equal(rpcs(none.log, TRIAL_REDEEM_FN).length, 0);
+  // negative control (before the fix this path answered 200 and called the SQL): on sale → granted
+  const on = await runTrial({ trial: { data: TRIAL_OK } }, { catalog: PAYABLE_ITEMS });
+  assert.equal(on.r.status, 200);
+  assert.equal(rpcs(on.log, TRIAL_REDEEM_FN).length, 1);
 });
 
 test("l20 fixer (reviews L-4 / F5): a coupons row with a campaign's code — the box answers the campaign, as checkout does", async () => {

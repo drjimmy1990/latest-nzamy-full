@@ -327,6 +327,17 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
+      {
+        // l20 re-review N2: /laws-offer reads the campaign state and the
+        // viewer on the server (closed / open / already redeemed) — a copy
+        // kept by nginx or Cloudflare would show one viewer's state to all,
+        // or a closed offer as open. Noindex: an ad landing page.
+        source: "/laws-offer",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+        ],
+      },
     ];
   },
 

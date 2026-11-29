@@ -156,3 +156,12 @@ test("l20 fixer (review F4): /laws-offer reads the campaign on the server and pr
   const livePart = page.slice(page.indexOf("export default async function LawsOfferPage()"), start);
   assert.ok(livePart.includes("<LawsOfferStatus />") && livePart.includes("{LIBRARY_TRIAL_COUPON}"));
 });
+test("l20 re-review N2: /laws-offer carries private, no-store (and noindex) in next.config, so no cache in front of Next keeps one viewer's state", () => {
+  const cfg = read("../next.config.ts");
+  const at = cfg.indexOf('source: "/laws-offer"');
+  // negative control: before the fix the source was absent (at === -1)
+  assert.ok(at > 0, "a header rule for /laws-offer");
+  const rule = cfg.slice(at, at + 400);
+  assert.match(rule, /Cache-Control", value: "private, no-store, max-age=0"/);
+  assert.match(rule, /X-Robots-Tag", value: "noindex/);
+});

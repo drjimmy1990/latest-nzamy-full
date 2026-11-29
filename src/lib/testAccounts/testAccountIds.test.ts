@@ -61,10 +61,12 @@ test("readTestAccountIds: any other error → incomplete, and a listed account w
   }
 });
 
-test("l20 fixer (review L-3): a paid admin payment link of a test account (buyer or creator) is not revenue — the orders' rule", () => {
+test("l20 fixer (review L-3): a paid admin payment link bought by a test account is not revenue — the orders' rule; the creator is not asked (re-review N3)", () => {
   const set = new Set(["t1"]);
   assert.equal(isTestAccountLink(set, { user_id: "t1", created_by: "admin" }), true);
-  assert.equal(isTestAccountLink(set, { user_id: null, created_by: "t1" }), true);
+  // re-review N3: a real customer's link made by a demo-flagged creator still counts (the old rule hid it)
+  assert.equal(isTestAccountLink(set, { user_id: null, created_by: "t1" }), false);
+  assert.equal(isTestAccountLink(set, { user_id: "real", created_by: "t1" }), false);
   // negative controls: a real buyer, or a link with no account, still counts
   assert.equal(isTestAccountLink(set, { user_id: "real", created_by: "admin" }), false);
   assert.equal(isTestAccountLink(set, { user_id: null, created_by: null }), false);
