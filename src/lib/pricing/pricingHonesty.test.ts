@@ -410,6 +410,11 @@ const UNSUPPORTED_CLAIMS: [RegExp, string][] = [
   // Nothing watches for new legislation: the library is loaded by hand.
   [/تحديثات (يومية|فورية)|تحديثات تشريعية لحظية|لحظة الصدور|فور (صدور|الصدور)|تتبع التحديثات فوراً|daily updates|updated in real-time|instant (legislative|amendment) alerts/i, "real-time / daily legislative updates"],
   [/واتساب أولوية|أولوية عبر واتساب|priority whatsapp/i, "priority WhatsApp support"],
+  // l20 fixer (review F9): the provider plans' perks no code delivers (no provider plan is sold)
+  [/واتساب VIP|VIP WhatsApp|دعم واتساب بأولوية|priority whatsapp support/i, "VIP / priority WhatsApp support"],
+  [/شارة «محترف»|badge "محترف"|"Professional" badge|Professional badge/i, "a plan badge on the profile"],
+  [/إحصائيات أداء|Basic analytics/i, "provider performance analytics"],
+  [/استخدامات?\/أسبوع|استخداماً\/أسبوع|uses\/week|AI مفتوح لدورك|Unlimited AI for your role/i, "a weekly / unlimited AI allowance"],
   // Points replaced the 2,500 SAR/year AI add-on (gap analysis 2026-10-16 §2).
   [/إضافة باحث|مساعد باحث الذكاء|AI (Legal )?Researcher Add-on|AI Add-on/i, "the withdrawn AI add-on"],
   [/معتمدون رسمياً|معتمدون لدى الجهات الرسمية|officially certified|accredited with official/i, "official accreditation"],
@@ -822,5 +827,33 @@ test("Q89 (l12): no non-library plan card advertises the library as included (la
   assert.deepEqual(nonLibraryPlanLibraryClaims(consultant), [], "consultant-independent");
   for (const path of ["app/api/library/laws/[slug]/route.ts", "app/book/[slug]/_stream-block.tsx", "app/laws/orders/[slug]/page.tsx"]) {
     assert.doesNotMatch(code(path), /المكتبة القانونية أو الباقة الاحترافية|library or professional plan/, `${path}: a lock note that says Pro opens the text`);
+  }
+});
+
+test("l20 fixer (review F9): the provider plans' undelivered perks are shown «قيد التفعيل», never as live", () => {
+  const providers = code("constants/pricing/pricing.providers.ts");
+  for (const line of [
+    '"دعم واتساب بأولوية (قيد التفعيل)"',
+    '"Priority WhatsApp support (coming soon)"',
+    '"شارة «محترف» على ملفك (قيد التفعيل)"',
+    '"Professional badge (coming soon)"',
+    '"إحصائيات أداء أساسية (قيد التفعيل)"',
+    '"Basic analytics (coming soon)"',
+    '"أدوات AI أساسية: ٥ استخدامات/أسبوع (قيد التفعيل)"',
+    '"أدوات AI: ٣٠ استخداماً/أسبوع (قيد التفعيل)"',
+    '"استخدام AI مفتوح لدورك (قيد التفعيل)"',
+    '"Unlimited AI for your role (coming soon)"',
+    '"provider-pro": "محترف (قيد التفعيل)"',
+    '"provider-pro": "Professional (coming soon)"',
+  ]) {
+    assert.ok(providers.includes(line), line);
+  }
+  assert.match(providers, /"provider-free": SOON_AR\("٥\/أسبوع"\), "provider-pro": SOON_AR\("٣٠\/أسبوع"\), "provider-elite": SOON_AR\("مفتوح"\)/);
+  assert.doesNotMatch(providers, /VIP/, "the VIP line is gone");
+  // negative control: the same lines without the marker are refused by the claims list above
+  const unmarked = providers.replace(/ \((?:قيد التفعيل|coming soon)\)"/g, '"');
+  const hits = UNSUPPORTED_CLAIMS.filter(([re]) => re.test(unmarked)).map(([, what]) => what);
+  for (const what of ["VIP / priority WhatsApp support", "a plan badge on the profile", "provider performance analytics", "a weekly / unlimited AI allowance"]) {
+    assert.ok(hits.includes(what), what);
   }
 });
