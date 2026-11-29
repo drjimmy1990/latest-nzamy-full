@@ -77,11 +77,15 @@ export function couponGiftValidDays(raw: unknown): number | null | undefined {
  * day, pro rata (90 days = the quarterly pass, not three 30-day passes);
  * when none fits (fewer days than the shortest pass), the shortest pass pro
  * rata. At least 1 halala. Null when no library pass is on sale.
+ * l20 fixer (review F2b): and never above the full price of the cheapest pass
+ * on sale that covers at least `days` — 60 days are worth at most the
+ * quarterly pass (1,990), not two months of lib-m1 (2,398).
  */
 export function libraryDaysListNet(days: number, catalog: Readonly<Record<string, PayableItem>> = PAYABLE_ITEMS): number | null {
   if (!Number.isSafeInteger(days) || days < 1) return null;
   let shortest: { net: number; days: number } | null = null;
   let cheapestFit: { net: number; days: number } | null = null;
+  let cheapestCover: number | null = null;
   for (const it of Object.values(catalog)) {
     if (!it.onSale || it.kind !== "library" || !it.libraryDays || it.libraryDays < 1) continue;
     const net = Object.hasOwn(it.prices, "once") ? it.prices.once : undefined;
@@ -89,10 +93,12 @@ export function libraryDaysListNet(days: number, catalog: Readonly<Record<string
     const pass = { net, days: it.libraryDays };
     if (!shortest || pass.days < shortest.days) shortest = pass;
     if (pass.days <= days && (!cheapestFit || pass.net * cheapestFit.days < cheapestFit.net * pass.days)) cheapestFit = pass;
+    if (pass.days >= days && (cheapestCover === null || pass.net < cheapestCover)) cheapestCover = pass.net;
   }
   const basis = cheapestFit ?? shortest;
   if (!basis) return null;
-  return Math.max(1, Math.round((basis.net * days) / basis.days));
+  const proRata = Math.max(1, Math.round((basis.net * days) / basis.days));
+  return cheapestCover === null ? proRata : Math.min(proRata, cheapestCover);
 }
 
 export const HIGH_NEEDS_SUPER_ADMIN_AR = "أكواد الخصم فوق ٢٥٪ وأكواد الباقة المجانية والنقاط وأيام المكتبة للمشرف الأعلى وحده.";

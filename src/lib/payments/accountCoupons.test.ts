@@ -488,6 +488,19 @@ test("the listed value of N days: the cheapest pass per day that fits, pro rata 
   const withM1 = { ...PAYABLE_ITEMS, "lib-m1": m1 };
   assert.equal(libraryDaysListNet(30, withM1), 119_900);
   assert.equal(libraryDaysListNet(7, withM1), Math.round((119_900 * 7) / 30));
+  // l20 fixer (review F2b): N days never above the cheapest pass on sale that covers N days —
+  // 60 days ≤ the quarterly 1,990 (negative control: without the cap, 2 × 1,199 = 2,398)
+  if (m1Live?.onSale) {
+    assert.equal(libraryDaysListNet(60), q1.prices.once, "60 days ≤ the quarterly pass");
+    assert.ok((libraryDaysListNet(60) as number) <= 199_000);
+    assert.ok(Math.round(((m1Live.prices.once as number) * 60) / 30) > 199_000, "the pro-rata value alone would exceed the quarterly pass");
+    for (const n of [50, 61, 75, 89]) assert.ok((libraryDaysListNet(n) as number) <= (q1.prices.once as number), `${n} days`);
+    assert.equal(libraryDaysListNet(31), Math.min(Math.round(((m1Live.prices.once as number) * 31) / 30), q1.prices.once as number));
+  }
+  assert.equal(libraryDaysListNet(60, withM1), q1.prices.once);
+  assert.equal(libraryDaysListNet(7), m1Live?.onSale ? Math.round(((m1Live.prices.once as number) * 7) / 30) : libraryDaysListNet(7));
+  // beyond the longest pass there is no pass to cap by: pro rata of the cheapest per day
+  assert.equal(libraryDaysListNet(730), Math.round(((annual.prices.once as number) * 730) / (annual.libraryDays as number)));
   // nothing on sale → null (the box answers 503, never a made-up value)
   assert.equal(libraryDaysListNet(30, {}), null);
   assert.equal(libraryDaysListNet(0), null);
