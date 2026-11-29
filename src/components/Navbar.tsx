@@ -20,6 +20,17 @@ import { isNavbarTransparent, isPastSolidThreshold } from "./navbarChrome";
 import { useAdminView } from "@/hooks/useAdminView";
 import { resolveNavbarUserType } from "@/lib/nav/shellContext";
 import { navIcon } from "./navIcons";
+import { isHomeHref, isPlainPrimaryClick, markPublicHomeVisit, type ClickLike } from "./homeRedirect";
+
+/**
+ * A plain click on a home link asks for the home page itself
+ * (HomeRedirectGuard). A modified click opens another tab or window and
+ * leaves this one, so it marks nothing.
+ */
+function onHomeLinkClick(href: string, e: ClickLike): void {
+  if (!isHomeHref(href) || !isPlainPrimaryClick(e)) return;
+  try { markPublicHomeVisit(window.sessionStorage); } catch { /* storage blocked */ }
+}
 
 // ─── Scroll position as an external store (for the see-through home bar) ─────
 function subscribeToScroll(onChange: () => void) {
@@ -535,7 +546,7 @@ export default function Navbar() {
           <div className="flex items-center justify-between">
 
             {/* ── Logo ── */}
-            <motion.a href="/?noredirect=true" className="flex items-center gap-3 cursor-pointer" whileHover={{ scale: 1.02 }}>
+            <motion.a href="/" onClick={(e) => onHomeLinkClick("/", e)} className="flex items-center gap-3 cursor-pointer" whileHover={{ scale: 1.02 }}>
               <motion.div
                 animate={{ rotateY: [0, 360] }}
                 transition={{ duration: 6, repeat: Infinity, ease: "linear", repeatDelay: 2 }}
@@ -596,7 +607,9 @@ export default function Navbar() {
                       if (link.children && link.href.startsWith("#")) {
                         e.preventDefault();
                         setActiveDropdown(link.label);
+                        return;
                       }
+                      onHomeLinkClick(link.href, e);
                     }}
                     aria-haspopup={link.children ? "menu" : undefined}
                     aria-expanded={link.children ? activeDropdown === link.label : undefined}
@@ -776,6 +789,7 @@ export default function Navbar() {
                         <a
                           key={link.label}
                           href={link.href}
+                          onClick={(e) => onHomeLinkClick(link.href, e)}
                           className="block rounded-xl px-4 py-3 text-sm font-medium text-ink-muted transition-colors hover:bg-royal/5 hover:text-royal dark:text-zinc-300 dark:hover:text-white cursor-pointer"
                         >
                           {isAr ? link.label : link.labelEn}

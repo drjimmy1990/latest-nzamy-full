@@ -4,6 +4,7 @@ import { dispatchVerificationToN8n } from "@/lib/n8n/dispatch";
 import { recordNotification } from "@/lib/notify";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
+import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 import { settleFounderSeatAfterDecision } from "@/lib/membership/founderVerificationServer";
 import { settleFirmMembersHeldPlansAfterApproval, settleHeldPlansAfterDecision } from "@/lib/payments/heldPlanActivationServer";
 import { isFakeTestLicence, isFakeLicenceDbError, FAKE_LICENCE_REFUSAL_AR } from "@/lib/lawyerSignup/fakeLicence";
@@ -133,6 +134,8 @@ export async function PATCH(
   if (!lawyerErr && lawyerUpdate) {
     updated = true;
     updatedType = "lawyer";
+    // A verified, listed lawyer is on the city pages (/lawyers/in).
+    revalidateLawyerCityPages();
     // Get display name
     const { data: p } = await adminClient
       .from("profiles")

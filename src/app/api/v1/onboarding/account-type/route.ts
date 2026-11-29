@@ -9,6 +9,7 @@ import {
   type AccountTypeGrant,
 } from "@/lib/auth/accountTypeClaim";
 import { CLAIM_KIND_REFUSAL_AR, resolveClaimKinds } from "@/lib/auth/claimKinds";
+import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 
 /**
  * POST /api/v1/onboarding/account-type — the one-time account-type claim.
@@ -419,6 +420,9 @@ export async function POST(request: NextRequest) {
       );
       return NextResponse.json({ error: AR_REFUSAL.type_already_set }, { status: 403 });
     }
+
+    // A new lawyer row (kind + type) is a change to the city pages' read (/lawyers/in).
+    if (decision.userType === "lawyer") revalidateLawyerCityPages();
 
     // ── Audit ────────────────────────────────────────────────────────────────
     // `admin_audit_events` is this codebase's structured audit surface: the

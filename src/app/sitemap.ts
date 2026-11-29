@@ -7,6 +7,7 @@ import { blogCategorySlug } from "./blog/_categories";
 import { canonicalPostsOnly } from "./blog/_articleUrl.ts";
 import { isPrivatePath } from "../lib/publicSeo/privatePages.ts";
 import { sitemapReadFailed } from "../lib/publicSeo/sitemapRead.ts";
+import { lawyerCitySitemapPaths } from "./lawyers/in/_cityData";
 
 const BASE_URL = "https://nezamy.sa";
 
@@ -218,5 +219,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: `${BASE_URL}${url}`,
   }));
 
-  return [...staticEntries, ...(await getBlogSitemapEntries())];
+  // The city pages of verified lawyers (owner ٢٦١): only those that pass the
+  // thin-page guard, and none while the beta keeps the lawyer directory closed
+  // (src/lib/lawyers/cityPages.ts citySitemapPathsFor).
+  const cityEntries: MetadataRoute.Sitemap = (await lawyerCitySitemapPaths()).map((path) => ({ url: `${BASE_URL}${path}` }));
+
+  return [...staticEntries, ...cityEntries, ...(await getBlogSitemapEntries())];
 }

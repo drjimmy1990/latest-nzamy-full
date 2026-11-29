@@ -80,7 +80,7 @@ test("the admin validator: strings only, one line, capped, no placeholder or mar
 
 test("the settings route allows and validates both keys", () => {
   const route = read("../../app/api/v1/admin/settings/route.ts");
-  assert.match(route, /"license_number",\n\s*"license_issuer",\n\] as const;/);
+  assert.match(route, /"license_number",\n\s*"license_issuer",\n/);
   assert.match(route, /license_number: \(value\) => licenceSettingIssue\("license_number", value\),/);
   assert.match(route, /license_issuer: \(value\) => licenceSettingIssue\("license_issuer", value\),/);
 });

@@ -18,6 +18,7 @@
  */
 
 import { SITE_URL, type LibraryDocKind } from "./libraryMetadata.ts";
+import { toArabicDigits } from "../services/arabicCount.ts";
 
 /** Documents per hub page. Fixed: a visitor cannot ask for more. */
 export const HUB_PAGE_SIZE = 100;
@@ -49,6 +50,21 @@ export const HUB_INTRO: Record<LibraryDocKind, string> = {
   collection: "مجموعات الأحكام والمبادئ القضائية السعودية في مكتبة نظامي مرتبة أبجدياً.",
   book: "كتب الفقه الإسلامي في مكتبة نظامي مرتبة أبجدياً.",
 };
+
+/**
+ * The visible name of a hub page: «… — الصفحة ٢» from page 2 on (Arabic-Indic
+ * digits in Arabic copy, as the blog prints its page numbers; the URL keeps
+ * Latin digits). The heading, the <title>, the description and the JSON-LD
+ * name all read it.
+ */
+export function hubPageName(kind: LibraryDocKind, page: number): string {
+  return page > 1 ? `${HUB_TITLE[kind]} — الصفحة ${toArabicDigits(page)}` : HUB_TITLE[kind];
+}
+
+/** A page number as the hub prints it (pagination labels). */
+export function hubPageLabel(page: number): string {
+  return toArabicDigits(page);
+}
 
 export function hubRootPath(kind: LibraryDocKind): string {
   return HUB_ROOT[kind];
@@ -125,7 +141,7 @@ export interface HubPage {
  */
 export function buildHubJsonLd(hub: HubPage): Record<string, unknown> {
   const url = hubPageUrl(hub.kind, hub.page);
-  const name = hub.page > 1 ? `${HUB_TITLE[hub.kind]} — الصفحة ${hub.page}` : HUB_TITLE[hub.kind];
+  const name = hubPageName(hub.kind, hub.page);
   const crumbs: Array<{ name: string; item: string }> = [{ name: "الرئيسية", item: `${SITE_URL}/` }];
   if (hub.kind === "collection") {
     crumbs.push({ name: HUB_TITLE.collection, item: `${SITE_URL}${HUB_ROOT.collection}` });

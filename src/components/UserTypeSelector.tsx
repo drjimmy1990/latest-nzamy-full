@@ -54,9 +54,11 @@ export default function UserTypeSelector() {
   return (
     <section id="user-type" className="relative py-24 md:py-32">
       <div className="mx-auto max-w-[1400px] px-4">
-        {/* Section header */}
+        {/* Section header. It and the cards sit right under the hero, in the
+            first viewport on a desktop: drawn by the server HTML as they finally
+            look (initial={false}), no opacity:0 before the scripts run. */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={false}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ type: "spring", stiffness: 100, damping: 20 }}
@@ -77,7 +79,7 @@ export default function UserTypeSelector() {
             <motion.a
               key={isAr ? type.labelAr : type.labelEn}
               href={type.href}
-              initial={{ opacity: 0, y: 30 }}
+              initial={false}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{

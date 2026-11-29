@@ -395,20 +395,14 @@ export default function Hero({ licence = "", licenceIssuer = "" }: { licence?: s
                   </motion.div>
                 </div>
 
-                {/* Progress bar */}
-                <div className="space-y-2">
-                  <div className="flex justify-between text-xs">
-                    <span className={isDark ? "text-gray-400" : "text-ink-muted"}>{isAr ? "تقدم القضية" : "Case Progress"}</span>
-                    <span className={`font-medium ${isDark ? "text-emerald-400" : "text-royal"}`}>٦٨%</span>
-                  </div>
-                  <div className={`h-2 overflow-hidden rounded-full ${isDark ? "bg-white/10" : "bg-slate-100"}`}>
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: "68%" }}
-                      transition={{ delay: 1.8, duration: 1, ease: [0.16, 1, 0.3, 1] }}
-                      className="h-full rounded-full bg-gradient-to-l from-royal to-gold dark:from-emerald-500 dark:to-emerald-300"
-                    />
-                  </div>
+                {/* Request status — a word, not a figure (owner ٢٥٩: the «تقدم
+                    القضية ٦٨%» bar was an invented number). */}
+                <div className="flex items-center justify-between text-xs">
+                  <span className={isDark ? "text-gray-400" : "text-ink-muted"}>{isAr ? "حالة الطلب" : "Request status"}</span>
+                  <span className={`inline-flex items-center gap-1.5 font-medium ${isDark ? "text-emerald-400" : "text-royal"}`}>
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+                    {isAr ? "قيد المراجعة لدى المحامي" : "Under review by the lawyer"}
+                  </span>
                 </div>
               </div>
             </div>

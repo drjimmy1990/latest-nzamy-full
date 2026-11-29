@@ -1025,6 +1025,13 @@ export default function BrowseLawyersPage() {
                   ? "دليل المحامين الموثّقين على منصة نظامي — قارن التخصصات والخبرة وتصفّح الملفات."
                   : "The directory of verified lawyers on Nezamy — compare specialties and experience, and browse profiles."}
             </p>
+            {/* The city pages, «محامي في <المدينة>» (owner ٢٦١): src/app/lawyers/in. */}
+            <Link
+              href="/lawyers/in"
+              className={`mt-3 inline-block text-sm font-bold underline-offset-4 hover:underline ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}
+            >
+              {isRTL ? "المحامون الموثّقون حسب المدينة" : "Verified lawyers by city"}
+            </Link>
           </div>
         </div>
       </div>

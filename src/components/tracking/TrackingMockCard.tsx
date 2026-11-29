@@ -8,6 +8,10 @@ interface TrackingMockCardProps {
 }
 
 export function TrackingMockCard({ isRTL, trackingSteps }: TrackingMockCardProps) {
+  // The sample's own steps decide the bar and the label: no typed figure (owner ٢٥٩).
+  const done = trackingSteps.filter((s) => s.status === "done").length;
+  const width = trackingSteps.length ? `${Math.round((done / trackingSteps.length) * 100)}%` : "0%";
+  const current = trackingSteps.find((s) => s.status === "active");
   return (
     <div className="bg-white dark:bg-dark-card border border-gray-200 dark:border-white/10 rounded-3xl overflow-hidden shadow-2xl shadow-black/10">
       {/* Card Header */}
@@ -45,17 +49,17 @@ export function TrackingMockCard({ isRTL, trackingSteps }: TrackingMockCardProps
       <div className="px-6 py-5 border-b border-gray-100 dark:border-white/5">
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs text-gray-500 dark:text-gray-400">
-            {isRTL ? "نسبة الإنجاز" : "Completion"}
+            {isRTL ? "المرحلة الحالية" : "Current step"}
           </span>
           <span className="text-xs font-bold text-[#0B3D2E] dark:text-[#C8A762]">
-            ٥٠٪
+            {current ? (isRTL ? current.ar : current.en) : ""}
           </span>
         </div>
         <div className="h-2.5 bg-gray-100 dark:bg-white/10 rounded-full overflow-hidden">
           <motion.div
             className="h-full bg-gradient-to-r from-[#0B3D2E] to-[#C8A762] rounded-full"
             initial={{ width: "0%" }}
-            whileInView={{ width: "50%" }}
+            whileInView={{ width }}
             viewport={{ once: true }}
             transition={{ duration: 1.4, ease: "easeOut", delay: 0.3 }}
           />

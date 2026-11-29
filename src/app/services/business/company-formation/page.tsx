@@ -9,6 +9,8 @@ import {
   Clock, CurrencyDollar, MapPin, Lightning, CaretDown,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+// The card prices: one module, also read by this page's Offer JSON-LD.
+import { COMPANY_FORMATION_PRICES as CF, groupThousands } from "@/constants/servicePagePrices";
 
 // ─── Bilingual ──────────────────────────────────────────────────────────────
 
@@ -18,16 +20,16 @@ const txt = {
     badge: "تأسيس وهيكلة قانونية",
     title: "تأسيس الشركات في المملكة العربية السعودية",
     subtitle: "نؤسس كيانك القانوني بشكل صحيح من اليوم الأول — شركات ذات مسؤولية محدودة، مساهمة، وفروع الشركات الأجنبية.",
-    price: "يبدأ من 1,999 ر.س",
+    price: `يبدأ من ${groupThousands(CF.heroFrom)} ر.س`,
     duration: "3 — 10 أيام عمل",
     ctaMain: "احجز استشارة تأسيس",
     ctaWa: "تواصل عبر واتساب",
     typesTitle: "أنواع الكيانات القانونية",
     types: [
-      { name: "شركة ذات مسؤولية محدودة (LLC)", desc: "الأكثر شيوعاً للمنشآت المتوسطة والصغيرة. مسؤولية الشركاء محدودة بحصصهم.", icon: ShieldCheck, price: "1,999 ر.س", duration: "3-5 أيام" },
-      { name: "شركة مساهمة مقفلة", desc: "للشركات الكبيرة التي تحتاج هيكلاً مؤسسياً. رأس مال مقسم إلى أسهم.", icon: Buildings, price: "4,999 ر.س", duration: "7-10 أيام" },
-      { name: "فرع شركة أجنبية", desc: "للشركات الدولية الراغبة في التواجد بالمملكة عبر فرع مسجّل.", icon: Globe, price: "7,999 ر.س", duration: "10-15 يوم" },
-      { name: "مؤسسة فردية", desc: "لأصحاب الأعمال الفردية. إجراءات مبسطة وتكاليف أقل.", icon: Users, price: "999 ر.س", duration: "1-3 أيام" },
+      { name: CF.entities.llc.nameAr, desc: "الأكثر شيوعاً للمنشآت المتوسطة والصغيرة. مسؤولية الشركاء محدودة بحصصهم.", icon: ShieldCheck, price: `${groupThousands(CF.entities.llc.sar)} ر.س`, duration: "3-5 أيام" },
+      { name: CF.entities.closedJsc.nameAr, desc: "للشركات الكبيرة التي تحتاج هيكلاً مؤسسياً. رأس مال مقسم إلى أسهم.", icon: Buildings, price: `${groupThousands(CF.entities.closedJsc.sar)} ر.س`, duration: "7-10 أيام" },
+      { name: CF.entities.foreignBranch.nameAr, desc: "للشركات الدولية الراغبة في التواجد بالمملكة عبر فرع مسجّل.", icon: Globe, price: `${groupThousands(CF.entities.foreignBranch.sar)} ر.س`, duration: "10-15 يوم" },
+      { name: CF.entities.soleProprietorship.nameAr, desc: "لأصحاب الأعمال الفردية. إجراءات مبسطة وتكاليف أقل.", icon: Users, price: `${groupThousands(CF.entities.soleProprietorship.sar)} ر.س`, duration: "1-3 أيام" },
     ],
     stepsTitle: "خطوات التأسيس",
     steps: [
@@ -57,16 +59,16 @@ const txt = {
     badge: "Legal Entity Formation",
     title: "Company Formation in Saudi Arabia",
     subtitle: "We establish your legal entity correctly from day one — LLCs, joint stock companies, and foreign company branches.",
-    price: "Starting from SAR 1,999",
+    price: `Starting from SAR ${groupThousands(CF.heroFrom)}`,
     duration: "3 — 10 business days",
     ctaMain: "Book Formation Consultation",
     ctaWa: "Contact via WhatsApp",
     typesTitle: "Legal Entity Types",
     types: [
-      { name: "Limited Liability Company (LLC)", desc: "Most common for SMEs. Partners' liability limited to their shares.", icon: ShieldCheck, price: "SAR 1,999", duration: "3-5 days" },
-      { name: "Closed Joint Stock Company", desc: "For larger companies needing corporate structure. Capital divided into shares.", icon: Buildings, price: "SAR 4,999", duration: "7-10 days" },
-      { name: "Foreign Company Branch", desc: "For international companies wanting presence in Saudi Arabia.", icon: Globe, price: "SAR 7,999", duration: "10-15 days" },
-      { name: "Sole Proprietorship", desc: "For individual business owners. Simplified procedures and lower costs.", icon: Users, price: "SAR 999", duration: "1-3 days" },
+      { name: "Limited Liability Company (LLC)", desc: "Most common for SMEs. Partners' liability limited to their shares.", icon: ShieldCheck, price: `SAR ${groupThousands(CF.entities.llc.sar)}`, duration: "3-5 days" },
+      { name: "Closed Joint Stock Company", desc: "For larger companies needing corporate structure. Capital divided into shares.", icon: Buildings, price: `SAR ${groupThousands(CF.entities.closedJsc.sar)}`, duration: "7-10 days" },
+      { name: "Foreign Company Branch", desc: "For international companies wanting presence in Saudi Arabia.", icon: Globe, price: `SAR ${groupThousands(CF.entities.foreignBranch.sar)}`, duration: "10-15 days" },
+      { name: "Sole Proprietorship", desc: "For individual business owners. Simplified procedures and lower costs.", icon: Users, price: `SAR ${groupThousands(CF.entities.soleProprietorship.sar)}`, duration: "1-3 days" },
     ],
     stepsTitle: "Formation Steps",
     steps: [
@@ -124,7 +126,7 @@ export default function CompanyFormationPage() {
         </Link>
 
         {/* ── Hero ──────────────────────────────────────────────────── */}
-        <motion.section variants={fadeUp} initial="hidden" animate="show" custom={0}>
+        <motion.section variants={fadeUp} initial={false} animate="show" custom={0}>
           <div className="flex flex-col lg:flex-row gap-8">
             <div className="flex-1">
               <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold mb-4 ${isDark ? "bg-purple-500/15 text-purple-400 border border-purple-500/20" : "bg-purple-100 text-purple-700"}`}>

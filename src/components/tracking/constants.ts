@@ -206,9 +206,9 @@ export const faqs: FAQ[] = [
     q_ar: "هل تتعاملون مع جميع الجهات الحكومية؟",
     q_en: "Do you work with all government entities?",
     a_ar:
-      "نغطي أكثر من ٢٠ جهة حكومية رئيسية في المملكة، من وزارات ومصالح حكومية وبلديات.",
+      "نتعامل مع الجهات الحكومية الرئيسية في المملكة، من وزارات ومصالح حكومية وبلديات.",
     a_en:
-      "We cover more than 20 major government entities in the Kingdom, including ministries, agencies, and municipalities.",
+      "We work with the main government entities in the Kingdom, including ministries, agencies, and municipalities.",
   },
   {
     q_ar: "ماذا يحدث إن تأخرت المعاملة عن الموعد المتوقع؟",

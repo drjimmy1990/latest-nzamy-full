@@ -11,16 +11,18 @@ import {
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useTheme } from "@/components/ThemeProvider";
+// The plan prices: one module, also read by this page's Offer JSON-LD.
+import { SECONDED_COUNSEL_PRICES as SC, groupThousandsAr } from "@/constants/servicePagePrices";
 
 // ─── Data ──────────────────────────────────────────────────────────────────────
 
 const PLANS = [
   {
     id: "lite",
-    name: "لايت",
+    name: SC.lite.nameAr,
     nameEn: "Lite",
     hours: "٤ ساعات / شهر",
-    price: "٣,٩٩٩",
+    price: groupThousandsAr(SC.lite.sar),
     priceSub: "ر.س / شهرياً",
     desc: "مثالي للشركات الصغيرة التي تحتاج استشارات دورية.",
     highlight: false,
@@ -34,10 +36,10 @@ const PLANS = [
   },
   {
     id: "standard",
-    name: "ستاندرد",
+    name: SC.standard.nameAr,
     nameEn: "Standard",
     hours: "يوم عمل أسبوعياً",
-    price: "٧,٩٩٩",
+    price: groupThousandsAr(SC.standard.sar),
     priceSub: "ر.س / شهرياً",
     desc: "للمنشآت المتوسطة التي تحتاج حضوراً قانونياً أسبوعياً.",
     highlight: true,
@@ -52,10 +54,10 @@ const PLANS = [
   },
   {
     id: "premium",
-    name: "بريميوم",
+    name: SC.premium.nameAr,
     nameEn: "Premium",
     hours: "٣ أيام / أسبوع",
-    price: "١٤,٩٩٩",
+    price: groupThousandsAr(SC.premium.sar),
     priceSub: "ر.س / شهرياً",
     desc: "للشركات الكبرى التي تحتاج فريقاً قانونياً شبه متفرغ.",
     highlight: false,
@@ -70,7 +72,7 @@ const PLANS = [
   },
   {
     id: "fulltime",
-    name: "معار متفرغ",
+    name: SC.fulltime.nameAr,
     nameEn: "Seconded Full-Time",
     hours: "دوام كامل",
     price: "حسب الاتفاق",
@@ -124,8 +126,8 @@ export default function SecondedCounselPage() {
           </div>
 
           <div className="relative max-w-[1200px] mx-auto px-6">
-            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center max-w-3xl mx-auto">
-              <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
+            <motion.div initial={false} animate={{ opacity: 1, y: 0 }} className="text-center max-w-3xl mx-auto">
+              <motion.div initial={false} animate={{ opacity: 1, scale: 1 }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#C8A762]/30 bg-[#C8A762]/5 mb-6">
                 <Briefcase size={14} className="text-[#C8A762]" weight="duotone" />
                 <span className="text-[12px] font-semibold text-[#C8A762]">خدمة حصرية للشركات والمؤسسات</span>
