@@ -209,6 +209,14 @@ export interface BlogPostingInput {
   authorName?: string | null;
   /** The row's own author_credentials, printed as is (or nothing). */
   authorCredentials?: string | null;
+  /**
+   * The writer's profile on this site (src/constants/authors.ts, owner ٢٦٠):
+   * his page, the Person node's @id, his English name and his own site.
+   * Only for a writer who has a profile; never a stored address.
+   */
+  authorProfile?: { id: string; url: string; alternateName?: string; sameAs?: readonly string[] } | null;
+  /** A reviewer's name (reviewerDisplayName — a person, never the team's label), or nothing. */
+  reviewerName?: string | null;
   aeo_pairs?: readonly FaqPair[] | null;
   /** The category's label — never a `sec_*` code. */
   categoryLabel?: string | null;
@@ -224,8 +232,10 @@ export interface BlogPostingInput {
  *  - at most one FAQPage, from the row's own question/answer pairs;
  *  - the breadcrumb الرئيسية › المدونة القانونية › the category (only when
  *    it has a page, so every crumb but the last has an address) › the article.
- * The author is a name and the row's own credentials text: no address,
- * since the site has no author pages.
+ * The author is a name and the credentials text; a writer with a profile on
+ * the site (owner ٢٦٠) also gets its @id, page and sameAs — no other
+ * writer gets an address. A named reviewer goes on the WebPage as
+ * `reviewedBy` (a WebPage property in schema.org, not an article one).
  */
 export function buildBlogPostingJsonLd(a: BlogPostingInput): Record<string, unknown>[] {
   const url = a.url;
@@ -233,12 +243,18 @@ export function buildBlogPostingJsonLd(a: BlogPostingInput): Record<string, unkn
   const categorySlug = (a.categorySlug ?? "").trim();
   const credentials = (a.authorCredentials ?? "").trim();
   const authorName = (a.authorName ?? "").trim();
+  const profile = authorName ? a.authorProfile ?? null : null;
+  const reviewerName = (a.reviewerName ?? "").trim();
   const posting: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "BlogPosting",
     "@id": `${url}#article`,
     url,
-    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": url,
+      ...(reviewerName ? { reviewedBy: { "@type": "Person", name: reviewerName } } : {}),
+    },
     headline: a.title,
     ...(a.description ? { description: a.description } : {}),
     ...(a.cover ? { image: [a.cover] } : {}),
@@ -250,8 +266,12 @@ export function buildBlogPostingJsonLd(a: BlogPostingInput): Record<string, unkn
     author: authorName
       ? {
           "@type": "Person",
+          ...(profile ? { "@id": profile.id } : {}),
           name: authorName,
+          ...(profile?.alternateName ? { alternateName: profile.alternateName } : {}),
           ...(credentials ? { description: credentials } : {}),
+          ...(profile ? { url: profile.url } : {}),
+          ...(profile?.sameAs?.length ? { sameAs: [...profile.sameAs] } : {}),
         }
       : { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: "نظامي", url: SITE_URL },
     publisher: {

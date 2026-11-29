@@ -91,6 +91,8 @@ const publicRoutes: SitemapRoute[] = [
   { url: "/services/legal-representation" },
   { url: "/services/notary" },
   { url: "/services/tracking" },
+  // The blog writer's page (owner ٢٦٠, batch seo2).
+  { url: "/team/ashraf-weeh" },
   { url: "/terms" },
   // seo1 (audit sitemap L9): linked from the home page and the footer.
   { url: "/ai-disclaimer" },

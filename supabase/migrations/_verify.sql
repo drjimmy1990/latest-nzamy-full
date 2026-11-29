@@ -9279,6 +9279,18 @@ select 'l19 grant top-up follows: trigger library_grant_topup_lot_follow on libr
                              where tg.tgrelid = to_regclass('public.library_access_grants')
                                and tg.tgname = 'library_grant_topup_lot_follow' and tg.tgenabled <> 'D'), false) as ok;
 -- <<< verify:l19_grant_topup_follow
+-- >>> verify:seo2_author_unify — supabase/tests/rls/seo2_author_unify.test.sql
+-- Batch seo2 (owner ٢٦٠): every article of his carries «أ.د. أشرف ويح», the owner's description and his page.
+-- 20261211_10 runs before or after the deploy; before it runs the check answers ok = false.
+select 'seo2 author: no article keeps an old spelling of his byline, his title or a stored address other than /team/ashraf-weeh (run 20261211_10)' as check,
+       not exists (select 1 from public.articles a
+                    where btrim(regexp_replace(regexp_replace(a.author_name, '[ـًٌٍَُِّْ]', '', 'g'), '\s+', ' ', 'g'))
+                            ~ '^((الأستاذ\s+الدكتور|أ\s*\.?\s*د|د|أ)\s*[./]?\s*/?\s*)?[أا]شرف(\s+عبد\s*الرازق)?(\s+إبراهيم)?\s+ويد?ح$'
+                      and (a.author_name is distinct from 'أ.د. أشرف ويح'
+                        or a.author_credentials is distinct from 'محامٍ مصري بدرجة نقض وأستاذ جامعي'
+                        or a.author_url is distinct from 'https://nezamy.sa/team/ashraf-weeh'))
+       and exists (select 1 from public.articles a where a.author_name = 'أ.د. أشرف ويح') as ok;
+-- <<< verify:seo2_author_unify
 -- >>> verify:l19_office_insert_guard — supabase/tests/rls/l19_office_insert_guard.test.sql
 -- l19 review (access S5): a free-side session cannot insert «إدارة المكتب» rows straight through PostgREST.
 -- 20261209_91 runs before or after the deploy; before it runs the check answers ok = false.

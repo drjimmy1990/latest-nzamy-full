@@ -18,6 +18,8 @@ import Footer from "@/components/Footer";
 import { useTheme } from "@/components/ThemeProvider";
 import { LIBRARY_STAT_LABELS, formatLibraryCount } from "@/lib/library/libraryStats";
 import { useLibraryStats } from "@/lib/library/useLibraryStats";
+import Link from "next/link";
+import { ASHRAF_WEEH } from "@/constants/authors";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
@@ -62,9 +64,11 @@ const values = [
   },
 ];
 
-const team = [
+// Owner ٢٦٠: his name and description are the one profile
+// (src/constants/authors.ts), with a link to his page.
+const team: { nameAr: string; nameEn: string; titleAr: string; titleEn: string; initials: string; href?: string }[] = [
   { nameAr: "م. رامي باقادر", nameEn: "Eng. Rami Baqader", titleAr: "المؤسس والرئيس التنفيذي", titleEn: "Founder & CEO", initials: "رب" },
-  { nameAr: "أ. أشرف ويح", nameEn: "Ashraf Wih", titleAr: "المدير التقني والتشغيلي", titleEn: "CTO & COO", initials: "أو" },
+  { nameAr: ASHRAF_WEEH.nameAr, nameEn: ASHRAF_WEEH.nameEn, titleAr: ASHRAF_WEEH.descriptionAr, titleEn: ASHRAF_WEEH.descriptionEn, initials: "أو", href: ASHRAF_WEEH.path },
 ];
 
 const timeline = [
@@ -339,6 +343,14 @@ export default function AboutPage() {
                 <p className={`text-xs ${isDark ? "text-gray-400" : "text-slate-500"}`}>
                   {isRTL ? member.titleAr : member.titleEn}
                 </p>
+                {member.href && (
+                  <Link
+                    href={member.href}
+                    className={`mt-3 inline-block text-xs font-bold underline-offset-4 hover:underline ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}
+                  >
+                    {isRTL ? "صفحته التعريفية" : "His profile"}
+                  </Link>
+                )}
               </motion.div>
             ))}
           </div>
