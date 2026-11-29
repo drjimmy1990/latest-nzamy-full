@@ -63,9 +63,9 @@ test("S1 the reset route: Turnstile before anything; the visitor key reaches the
 });
 
 test("S2 every client caller of a send route renders the widget and sends the token", () => {
-  // /verify-phone, the lawyer's inline step on /register/provider and the
-  // settings phone change (which sends nothing itself; the gate sends the
-  // account to /verify-phone) all go through PhoneOtpPanel.
+  // /verify-phone and the lawyer's inline step on /register/provider go
+  // through PhoneOtpPanel; the settings phone change sends no code at all
+  // (PATCH /api/v1/profile only moves the number).
   const panel = read("../../components/auth/PhoneOtpPanel.tsx");
   assert.match(panel, /const needsCaptcha = !!status;/, "every send (negative control: restore sentBefore → fails)");
   assert.doesNotMatch(panel, /needsCaptcha = [^;]*sentBefore/);

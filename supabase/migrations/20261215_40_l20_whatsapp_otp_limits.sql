@@ -12,7 +12,9 @@
 --
 --   1. ip_hash on both code tables — a keyed HMAC of the visitor's address
 --      (computed by the app with the code pepper; never the address itself),
---      cleared after 48 hours (retention), with an index for the count.
+--      with an index for the count. Retention: hashes older than 48 hours are
+--      cleared at the next code request that carries a visitor hash (on a
+--      quiet day that can be later than 48 h; nothing runs on a schedule).
 --   2. public.whatsapp_otp_shared_limits(target hash, ip hash) — the limits
 --      that count BOTH tables (sign-up and reset codes alike), so an attacker
 --      cannot alternate the two paths:
@@ -45,7 +47,8 @@
 -- HOW TO RUN (on the server, from the project folder):
 --   docker exec -i supabase-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261215_40_l20_whatsapp_otp_limits.sql
 --   Expect: NOTICE  l20_whatsapp_otp_limits verify: OK …   and a final row with `t`.
--- SAFE TO RE-RUN: yes (if not exists / create or replace).
+-- SAFE TO RE-RUN: yes (if not exists / create or replace). Ends with
+--   notify pgrst, 'reload schema' (PostgREST must see the new signatures).
 -- ROLLBACK: re-run section 3a of 20261205_10 and section 2b of 20261207_10
 --   (the 4-argument bodies), then
 --   drop function if exists public.phone_otp_issue(uuid, text, text, text, text);
@@ -98,9 +101,9 @@ create index if not exists password_reset_challenges_ip_idx
   on public.password_reset_challenges (ip_hash, created_at desc) where ip_hash is not null;
 
 comment on column public.phone_otp_challenges.ip_hash is
-  '20261215_40 (L20-01): keyed HMAC of the visitor address that asked for this code (never the address); cleared after 48 h.';
+  '20261215_40 (L20-01): keyed HMAC of the visitor address that asked for this code (never the address); hashes older than 48 h are cleared at the next code request.';
 comment on column public.password_reset_challenges.ip_hash is
-  '20261215_40 (L20-01): keyed HMAC of the visitor address that asked for this code (never the address); cleared after 48 h.';
+  '20261215_40 (L20-01): keyed HMAC of the visitor address that asked for this code (never the address); hashes older than 48 h are cleared at the next code request.';
 
 -- ── 2. the limits shared by the sign-up and the reset codes ─────────────────
 -- Called by the two issue functions AFTER they hold the number's and the
@@ -163,7 +166,7 @@ begin
     return null;
   end if;
 
-  -- retention: a visitor hash is kept 48 h, then forgotten
+  -- retention: visitor hashes older than 48 h are forgotten now (at the next request, not on a schedule)
   update public.phone_otp_challenges set ip_hash = null
    where ip_hash is not null and created_at < pg_catalog.now() - interval '48 hours';
   update public.password_reset_challenges set ip_hash = null
@@ -447,5 +450,8 @@ end
 $verify$;
 
 commit;
+
+-- PostgREST reads the new 5-argument functions only after a schema reload.
+notify pgrst, 'reload schema';
 
 select 'l20_whatsapp_otp_limits: shared per-number + per-visitor WhatsApp code limits' as migration, true as ok;

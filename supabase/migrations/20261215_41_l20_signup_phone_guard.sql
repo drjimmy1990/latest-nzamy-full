@@ -194,4 +194,6 @@ $verify$;
 
 commit;
 
+notify pgrst, 'reload schema';
+
 select 'l20_signup_phone_guard: no new account with a confirmed or reserved mobile' as migration, true as ok;

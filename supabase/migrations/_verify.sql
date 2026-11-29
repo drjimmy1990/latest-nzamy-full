@@ -9327,14 +9327,10 @@ select 'l20 whatsapp otp limits: the 5-argument phone_otp_issue / pw_reset_issue
 select 'l20 whatsapp otp limits: the 4-argument issue functions forward to their 5-argument twins (run 20261215_40)' as check,
        coalesce(position('null::text' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_otp_issue(uuid,text,text,text)'))) > 0
                 and position('null::text' in pg_catalog.pg_get_functiondef(to_regprocedure('public.pw_reset_issue(uuid,text,text,text)'))) > 0, false) as ok;
-select 'l20 whatsapp otp limits: both code tables carry ip_hash, and no visitor hash is kept beyond 72 h (run 20261215_40)' as check,
+select 'l20 whatsapp otp limits: both code tables carry ip_hash (run 20261215_40)' as check,
        coalesce((select count(*) = 2 from information_schema.columns
                   where table_schema = 'public' and column_name = 'ip_hash'
-                    and table_name in ('phone_otp_challenges', 'password_reset_challenges')), false)
-       and coalesce(not exists (select 1 from public.phone_otp_challenges c
-                                 where (to_jsonb(c) ->> 'ip_hash') is not null and c.created_at < now() - interval '72 hours'), false)
-       and coalesce(not exists (select 1 from public.password_reset_challenges c
-                                 where (to_jsonb(c) ->> 'ip_hash') is not null and c.created_at < now() - interval '72 hours'), false) as ok;
+                    and table_name in ('phone_otp_challenges', 'password_reset_challenges')), false) as ok;
 -- <<< verify:l20_whatsapp_otp_limits
 -- >>> verify:l20_signup_phone_guard — supabase/tests/rls/l20_signup_phone_guard.test.sql
 -- l20 (LIVE-29-01 part 1): no NEW account with a mobile confirmed on another account or reserved by a live code.
