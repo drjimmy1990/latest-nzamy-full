@@ -10,18 +10,20 @@
  *   ineligible   → the owner's Article 18 refusal + his own /pricing family
  *   closed       → «انتهت موجة الشهر المجاني»
  *   not_running  → no campaign is running now (never a guessed countdown)
- * Everything is read after mount (the page itself is static): the account
- * (useUser), the licence state (GET /api/v1/profile) and the library access
- * (GET /api/v1/library/access) only for a signed-in advocate lawyer, and the
- * campaign row (GET /api/v1/campaigns/library-trial). The server stays the
- * authority: the checkout and the redeem function refuse whatever this page
- * might show by mistake.
+ *   redeemed     → he used this campaign's free month before: no offer again
+ * Read after mount: the account (useUser), the campaign row (GET
+ * /api/v1/campaigns/library-trial, the countdown) and — for a signed-in
+ * viewer — the campaign builder's own per-viewer answer, GET
+ * /api/v1/library/trial (l20 fixer, review F6: licence, Article 18, a running
+ * library, and whether he already took the month, all decided on the
+ * server). The page renders this part only while the campaign is live (it
+ * reads the campaign itself, review F4). The server stays the authority: the
+ * checkout and the redeem function refuse whatever this page might show by
+ * mistake.
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useUser } from "@/hooks/useUser";
-import { founderVerificationFromProfile, type FounderVerification } from "@/lib/pricing/founderCard";
-import { LIBRARY_ACCESS_ENDPOINT, parseLibraryAccessResponse } from "@/lib/library/libraryFullAccess";
 import { pricingHrefForAccount } from "@/lib/pricing/pricingFounderSurface";
 import {
   ARTICLE_18_REFUSAL_AR,
@@ -29,9 +31,13 @@ import {
   LIBRARY_TRIAL_ACTIVATE_HREF,
   LIBRARY_TRIAL_COUPON,
   LIBRARY_TRIAL_REGISTER_HREF,
+  LIBRARY_TRIAL_REDEEMED_AR,
+  LIBRARY_TRIAL_VIEWER_ENDPOINT,
   LICENCE_VERIFY_HREF,
-  lawsOfferAudience,
   lawsOfferView,
+  lawsOfferViewForViewer,
+  parseLibraryTrialViewer,
+  type LibraryTrialViewerState,
 } from "@/lib/campaigns/libraryTrialOffer";
 import { CampaignCountdown } from "@/components/marketing/CampaignCountdown";
 import { useLibraryTrial } from "@/components/marketing/useLibraryTrial";
@@ -43,49 +49,37 @@ const ghostBtn =
 
 export function LawsOfferStatus() {
   const { loading: userLoading, isLoggedIn, userType, practiceKind } = useUser();
-  const advocate = !userLoading && isLoggedIn && userType === "lawyer" && practiceKind !== "consultant";
-  const [verification, setVerification] = useState<FounderVerification>("loading");
-  const [libraryOpen, setLibraryOpen] = useState<boolean | null>(null);
+  const signedIn = !userLoading && isLoggedIn;
+  const [viewer, setViewer] = useState<LibraryTrialViewerState | "loading" | "unknown">("loading");
   const trial = useLibraryTrial(true);
   const [endedNow, setEndedNow] = useState(false);
   const onEnd = useCallback(() => setEndedNow(true), []);
 
   useEffect(() => {
-    if (!advocate) return;
+    if (!signedIn) return;
     let alive = true;
-    fetch("/api/v1/profile", { cache: "no-store" })
-      .then(async (r) => founderVerificationFromProfile(await r.json().catch(() => null)))
+    fetch(LIBRARY_TRIAL_VIEWER_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store" })
+      .then(async (res) => parseLibraryTrialViewer(res.ok, await res.json().catch(() => null)))
       .catch(() => "unknown" as const)
       .then((v) => {
-        if (alive) setVerification(v);
+        if (alive) setViewer(v);
       });
     return () => {
       alive = false;
     };
-  }, [advocate]);
+  }, [signedIn]);
 
-  useEffect(() => {
-    if (verification !== "verified") return;
-    let alive = true;
-    fetch(LIBRARY_ACCESS_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store" })
-      .then(async (res) => parseLibraryAccessResponse(res.ok, await res.json().catch(() => null)))
-      .catch(() => false)
-      .then((open) => {
-        if (alive) setLibraryOpen(open);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [verification]);
-
-  const audience = lawsOfferAudience({ userLoading, isLoggedIn, userType, practiceKind, verification });
   const campaignState = trial.campaign === "loading" ? "loading" : endedNow ? "ended" : trial.campaign?.state ?? null;
-  const view = lawsOfferView({ audience, campaign: campaignState, libraryOpen });
+  const view = userLoading
+    ? "loading"
+    : signedIn
+      ? lawsOfferViewForViewer(viewer, campaignState)
+      : lawsOfferView({ audience: "guest", campaign: campaignState, libraryOpen: null });
   const live = trial.campaign !== "loading" && trial.campaign?.state === "live" && !endedNow ? trial.campaign : null;
 
   return (
     <div id="activate" className="scroll-mt-24 space-y-5" aria-live="polite">
-      {live && view !== "ineligible" && view !== "active" && (
+      {live && view !== "ineligible" && view !== "active" && view !== "redeemed" && (
         <CampaignCountdown endsAt={live.endsAt} offsetMs={trial.offsetMs} onEnd={onEnd} />
       )}
 
@@ -154,6 +148,20 @@ export function LawsOfferStatus() {
           <Link href={pricingHrefForAccount(userType, practiceKind)} className={goldBtn}>
             استعراض باقات فئتكم في صفحة التسعير ←
           </Link>
+        </div>
+      )}
+
+      {view === "redeemed" && (
+        <div className="space-y-3 rounded-2xl border border-[#E6CD8E]/40 bg-white/5 p-4">
+          <p className="leading-7 text-white/90">{LIBRARY_TRIAL_REDEEMED_AR}</p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/pricing?audience=lawyers" className={goldBtn}>
+              باقات المكتبة والمحامين ←
+            </Link>
+            <Link href="/founder" className={ghostBtn}>
+              باقة المحامي المؤسس
+            </Link>
+          </div>
         </div>
       )}
 

@@ -25,15 +25,20 @@ import {
   guestPopupAllowedOnPath,
   guestPopupCopy,
   guestPopupDue,
+  LIBRARY_TRIAL_REDEEMED_AR,
+  LIBRARY_TRIAL_VIEWER_ENDPOINT,
   lawsOfferAudience,
   lawsOfferView,
+  lawsOfferViewForViewer,
   libraryPlanPrices,
+  parseLibraryTrialViewer,
   libraryTrialFromApi,
   libraryTrialFromRow,
   scrollRatioOf,
   trialPlanPrice,
   twoDigitsAr,
 } from "./libraryTrialOffer.ts";
+import { LIBRARY_TRIAL_ALREADY_AR } from "../library/libraryTrialCore.ts";
 
 const ROW = {
   slug: "library_30d_launch_v3",
@@ -178,4 +183,43 @@ test("prices come from the book: lib-m1 shows only once it is sold (1,199 + VAT 
   const withM1 = { ...PAYABLE_ITEMS, "lib-m1": m1 };
   assert.deepEqual(trialPlanPrice(withM1), { id: "lib-m1", label: "شهري (٣٠ يوماً)", net: "١٬١٩٩", total: "١٬٣٧٨٫٨٥" });
   assert.equal(libraryPlanPrices(withM1)[0].id, "lib-m1", "the monthly plan first");
+});
+
+// ── l20 fixer (review F6): the signed-in viewer's state is the server's ─────
+
+test("l20 fixer (F6): GET /api/v1/library/trial's states → the page's views — a used or running month is never offered again", () => {
+  // shown whatever the campaign: an open library, a used month, Article 18
+  for (const campaign of ["live", "ended", "pre", null, "loading"] as const) {
+    assert.equal(lawsOfferViewForViewer("trial_active", campaign), "active", String(campaign));
+    assert.equal(lawsOfferViewForViewer("library_active", campaign), "active", String(campaign));
+    assert.equal(lawsOfferViewForViewer("redeemed", campaign), "redeemed", String(campaign));
+    assert.equal(lawsOfferViewForViewer("ineligible", campaign), "ineligible", String(campaign));
+  }
+  // the offer itself only while live
+  assert.equal(lawsOfferViewForViewer("eligible", "live"), "eligible");
+  assert.equal(lawsOfferViewForViewer("verify", "live"), "pending");
+  assert.equal(lawsOfferViewForViewer("guest", "live"), "guest");
+  assert.equal(lawsOfferViewForViewer("eligible", "ended"), "closed");
+  assert.equal(lawsOfferViewForViewer("eligible", "pre"), "not_running");
+  assert.equal(lawsOfferViewForViewer("eligible", null), "not_running");
+  assert.equal(lawsOfferViewForViewer("eligible", "loading"), "loading");
+  assert.equal(lawsOfferViewForViewer("closed", "live"), "not_running", "the server's closed wins over a stale countdown");
+  assert.equal(lawsOfferViewForViewer("loading", "live"), "loading");
+  assert.equal(lawsOfferViewForViewer("unknown", "live"), "unknown");
+  // negative control: the old client-side derivation offered the month again to a lawyer
+  // whose free month had ended (verified, no library open, campaign live → eligible)
+  assert.equal(lawsOfferView({ audience: "verified", campaign: "live", libraryOpen: false }), "eligible");
+  assert.notEqual(lawsOfferViewForViewer("redeemed", "live"), "eligible");
+});
+
+test("l20 fixer (F6): the route's body is read defensively; the «already used» sentence is the campaign's", () => {
+  assert.equal(LIBRARY_TRIAL_VIEWER_ENDPOINT, "/api/v1/library/trial");
+  for (const s of ["closed", "guest", "ineligible", "verify", "eligible", "trial_active", "redeemed", "library_active"]) {
+    assert.equal(parseLibraryTrialViewer(true, { state: s, campaign: {} }), s);
+  }
+  assert.equal(parseLibraryTrialViewer(false, { state: "eligible" }), "unknown", "a 503 is never read as eligible");
+  assert.equal(parseLibraryTrialViewer(true, { state: "free_for_all" }), "unknown");
+  assert.equal(parseLibraryTrialViewer(true, null), "unknown");
+  assert.equal(parseLibraryTrialViewer(true, [{ state: "eligible" }]), "unknown");
+  assert.equal(LIBRARY_TRIAL_REDEEMED_AR, LIBRARY_TRIAL_ALREADY_AR);
 });

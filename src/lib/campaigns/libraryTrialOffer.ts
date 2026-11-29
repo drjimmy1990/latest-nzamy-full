@@ -267,7 +267,9 @@ export type LawsOfferView =
   | "active"
   | "closed"
   | "not_running"
-  | "unknown";
+  | "unknown"
+  /** l20 fixer (review F6): he took this campaign's free month before (it ended) */
+  | "redeemed";
 
 /**
  * The page's state. The Article 18 refusal and an open library show whatever
@@ -294,6 +296,60 @@ export function lawsOfferView(input: {
   if (campaign !== "live") return "not_running";
   if (audience === "guest") return "guest";
   if (audience === "pending") return "pending";
+  return "eligible";
+}
+
+// ── l20 fixer (review F6): the signed-in viewer, as GET /api/v1/library/trial answers ──
+
+/** The campaign builder's per-viewer state (libraryTrialCore.libraryTrialState). */
+export const LIBRARY_TRIAL_VIEWER_ENDPOINT = "/api/v1/library/trial";
+
+export type LibraryTrialViewerState =
+  | "closed"
+  | "guest"
+  | "ineligible"
+  | "verify"
+  | "eligible"
+  | "trial_active"
+  | "redeemed"
+  | "library_active";
+
+const VIEWER_STATES: ReadonlySet<string> = new Set(["closed", "guest", "ineligible", "verify", "eligible", "trial_active", "redeemed", "library_active"]);
+
+/**
+ * The same words as the campaign's refusal at checkout
+ * (libraryTrialCore.LIBRARY_TRIAL_ALREADY_AR; literal here, this module is
+ * loaded by the browser — l20Campaign / l20-fixer tests pin them equal).
+ */
+export const LIBRARY_TRIAL_REDEEMED_AR = "سبق أن فعّلت الشهر المجاني للمكتبة على حسابك؛ العرض مرة واحدة لكل محامٍ.";
+
+/** The route's answer → its state, or "unknown" (a failed read, an unexpected body — never a guess). */
+export function parseLibraryTrialViewer(ok: boolean, body: unknown): LibraryTrialViewerState | "unknown" {
+  if (!ok || !isObject(body)) return "unknown";
+  const s = body.state;
+  return typeof s === "string" && VIEWER_STATES.has(s) ? (s as LibraryTrialViewerState) : "unknown";
+}
+
+/**
+ * /laws-offer's state for a SIGNED-IN viewer, from the server's own answer:
+ * an open library (his free month running, or any pass) and a used free month
+ * show whatever the campaign; Article 18 likewise; the rest needs the
+ * campaign live, as lawsOfferView.
+ */
+export function lawsOfferViewForViewer(
+  viewer: LibraryTrialViewerState | "loading" | "unknown",
+  campaign: LibraryTrialState | null | "loading",
+): LawsOfferView {
+  if (viewer === "loading") return "loading";
+  if (viewer === "unknown") return "unknown";
+  if (viewer === "trial_active" || viewer === "library_active") return "active";
+  if (viewer === "redeemed") return "redeemed";
+  if (viewer === "ineligible") return "ineligible";
+  if (campaign === "loading") return "loading";
+  if (campaign === "ended") return "closed";
+  if (campaign !== "live" || viewer === "closed") return "not_running";
+  if (viewer === "guest") return "guest";
+  if (viewer === "verify") return "pending";
   return "eligible";
 }
 

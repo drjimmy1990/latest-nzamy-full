@@ -1,3 +1,4 @@
+import { cache } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
@@ -11,6 +12,7 @@ import {
   libraryPlanPrices,
   trialPlanPrice,
 } from "@/lib/campaigns/libraryTrialOffer";
+import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignServer";
 import { LawsOfferStatus } from "./_components/LawsOfferStatus";
 
 /**
@@ -36,16 +38,43 @@ import { LawsOfferStatus } from "./_components/LawsOfferStatus";
  * read after mount (LawsOfferStatus): nothing time-dependent is in the HTML.
  * The screenshots are the owner's real captures (public/media/laws-offer/),
  * each captioned with what it shows.
+ *
+ * l20 fixer (review F4): the page reads the campaign row itself, on the
+ * server, per request (readLibraryTrialCampaign — the countdown route's
+ * reader). While the campaign is not live (seeded closed, not started yet,
+ * ended, or unreadable) it presents NO offer: «العرض غير متاح حالياً» with a
+ * link to /pricing, the library's screenshots and its plans. It is an ad
+ * landing page: noindex, and not in the sitemap. `force-dynamic` (no ISR; the
+ * route has no URL params): the state is never baked in at build time.
  */
 
-export const metadata = buildMetadata({
-  titleAr: "عرض المكتبة القانونية للمحامين — شهر مجاناً",
-  titleEn: "Legal Library offer for licensed lawyers — one month free",
-  descriptionAr:
-    "للمحامين المرخّصين الممارسين: شهر كامل في المكتبة القانونية السعودية المنقّحة بكوبون LAWYER30، مع الإحالات الحيّة بجانب كل مادة وأسئلة ترحيبية لباحث المكتبة الذكي، بلا بطاقة بنكية ولا تجديد تلقائي.",
-  path: "/laws-offer",
-  keywords: ["المكتبة القانونية", "عرض المحامين", "LAWYER30", "الأنظمة السعودية"],
-});
+export const dynamic = "force-dynamic";
+
+/** One read per request, shared by the metadata and the page. */
+const loadCampaign = cache(() => readLibraryTrialCampaign(new Date()));
+
+export async function generateMetadata() {
+  const live = (await loadCampaign())?.state === "live";
+  return buildMetadata(
+    live
+      ? {
+          titleAr: "عرض المكتبة القانونية للمحامين — شهر مجاناً",
+          titleEn: "Legal Library offer for licensed lawyers — one month free",
+          descriptionAr:
+            "للمحامين المرخّصين الممارسين: شهر كامل في المكتبة القانونية السعودية المنقّحة بكوبون LAWYER30، مع الإحالات الحيّة بجانب كل مادة وأسئلة ترحيبية لباحث المكتبة الذكي، بلا بطاقة بنكية ولا تجديد تلقائي.",
+          path: "/laws-offer",
+          keywords: ["المكتبة القانونية", "عرض المحامين", "LAWYER30", "الأنظمة السعودية"],
+          noIndex: true,
+        }
+      : {
+          titleAr: "عرض المكتبة القانونية للمحامين — غير متاح حالياً",
+          titleEn: "Legal Library offer for lawyers — not available now",
+          descriptionAr: "عرض المكتبة القانونية للمحامين غير متاح حالياً. اطّلع على باقات المكتبة القانونية وباقات المحامين في صفحة التسعير.",
+          path: "/laws-offer",
+          noIndex: true,
+        },
+  );
+}
 
 const PLANS = libraryPlanPrices();
 const TRIAL = trialPlanPrice();
@@ -138,7 +167,9 @@ const FAQ: Array<{ q: string; a: string }> = [
   },
 ];
 
-export default function LawsOfferPage() {
+export default async function LawsOfferPage() {
+  const live = (await loadCampaign())?.state === "live";
+  if (!live) return <OfferUnavailable />;
   return (
     <>
       <Navbar />
@@ -312,6 +343,63 @@ export default function LawsOfferPage() {
             </p>
           </div>
         </section>
+      </main>
+      <Footer />
+    </>
+  );
+}
+
+/** l20 fixer (review F4): the campaign is not open — no offer, no coupon, no countdown. */
+function OfferUnavailable() {
+  return (
+    <>
+      <Navbar />
+      <main dir="rtl" className="font-body text-[17px] leading-[1.85]">
+        <section
+          aria-labelledby="laws-offer-h1"
+          className="bg-[#06201A] bg-[radial-gradient(1200px_600px_at_85%_-10%,#146047_0%,transparent_60%)] pb-14 pt-24 text-white md:pt-28"
+        >
+          <div className={wrap}>
+            <h1 id="laws-offer-h1" className="font-brand text-[28px] font-extrabold leading-snug md:text-[42px]">
+              العرض غير متاح حالياً
+            </h1>
+            <p className="mt-5 max-w-[36em] text-[#CFE0D7]">
+              عرض المكتبة القانونية للمحامين غير متاح للتفعيل الآن. يمكنك الاطلاع على باقات المكتبة القانونية وباقات المحامين في صفحة التسعير.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href="/pricing"
+                className="inline-flex min-h-[46px] items-center justify-center rounded-full bg-gradient-to-l from-[#E6CD8E] to-[#C8A762] px-6 py-3 font-bold text-[#2A1F07]"
+              >
+                صفحة التسعير ←
+              </Link>
+              <Link href="/laws" className="inline-flex min-h-[46px] items-center justify-center rounded-full border-[1.5px] border-white/40 px-6 py-3 font-bold text-white hover:bg-white/10">
+                تصفّح المكتبة القانونية
+              </Link>
+            </div>
+          </div>
+        </section>
+        {PLANS.length > 0 && (
+          <section aria-labelledby="laws-offer-h2p" className={light}>
+            <div className={wrap}>
+              <h2 id="laws-offer-h2p" className={h2}>
+                باقات المكتبة القانونية
+              </h2>
+              <p className={sub}>الأسعار قبل الضريبة، ويظهر المبلغ شاملاً الضريبة تحت كل باقة.</p>
+              <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {PLANS.map((p) => (
+                  <div key={p.id} className={card}>
+                    <h3 className="font-bold">{p.label}</h3>
+                    <p className="mt-1 font-brand text-3xl font-extrabold text-[#0B3D2E] dark:text-[#E6CD8E]">
+                      {p.net} <small className="text-base font-medium">ر.س</small>
+                    </p>
+                    <p className="text-sm text-[#4B6158] dark:text-zinc-400">{p.total} ر.س شاملة الضريبة</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
       </main>
       <Footer />
     </>

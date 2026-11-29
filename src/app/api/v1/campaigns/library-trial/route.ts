@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
-import { LIBRARY_TRIAL_CAMPAIGN_SLUG, libraryTrialFromRow, type LibraryTrialCampaign } from "@/lib/campaigns/libraryTrialOffer";
+import { type LibraryTrialCampaign } from "@/lib/campaigns/libraryTrialOffer";
+import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignServer";
 
 /**
  * GET /api/v1/campaigns/library-trial → { campaign, serverNow } — public.
@@ -29,36 +29,13 @@ import { LIBRARY_TRIAL_CAMPAIGN_SLUG, libraryTrialFromRow, type LibraryTrialCamp
 export const dynamic = "force-dynamic";
 
 const HEADERS = { "Cache-Control": "public, max-age=10" };
-const COLUMNS = "slug, coupon_code, trial_days, starts_at, ends_at, is_active";
-
-let readFailureLogged = false;
 
 function answer(campaign: LibraryTrialCampaign | null, now: Date) {
   return NextResponse.json({ campaign, serverNow: now.toISOString() }, { status: 200, headers: HEADERS });
 }
 
+// l20 fixer (review F4): the read itself is readLibraryTrialCampaign (shared with /laws-offer)
 export async function GET() {
   const now = new Date();
-  try {
-    const supabase = await createServiceClient();
-    const { data, error } = await supabase
-      .from("verified_library_trial_campaign")
-      .select(COLUMNS)
-      .eq("slug", LIBRARY_TRIAL_CAMPAIGN_SLUG)
-      .maybeSingle();
-    if (error) {
-      if (error.code !== "42P01" && error.code !== "PGRST205" && !readFailureLogged) {
-        readFailureLogged = true;
-        console.error("[campaigns/library-trial GET] read failed:", error.code, error.message);
-      }
-      return answer(null, now);
-    }
-    return answer(libraryTrialFromRow(data, now.getTime()), now);
-  } catch (err) {
-    if (!readFailureLogged) {
-      readFailureLogged = true;
-      console.error("[campaigns/library-trial GET] unexpected error:", err);
-    }
-    return answer(null, now);
-  }
+  return answer(await readLibraryTrialCampaign(now), now);
 }

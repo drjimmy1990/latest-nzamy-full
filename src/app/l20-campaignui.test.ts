@@ -9,7 +9,9 @@
  *     «mounted on / and /laws only» test fails;
  *   - the offline preview's «https://nezamy.sa/register/…» link or a typed
  *     «١٬١٩٩» pasted into /laws-offer → the «nothing copied» test fails;
- *   - `/laws-offer` removed from sitemap.ts → the sitemap test fails.
+ *   - `/laws-offer` removed from sitemap.ts → the sitemap test fails
+ *     (l20 fixer, review F4: the rule is now the opposite — an ad landing
+ *     page, noindex, never in the sitemap; putting it back fails the test).
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/app/l20-campaignui.test.ts
  */
@@ -78,7 +80,12 @@ test("/laws-offer: the refusal, the activation link and the states come from lib
     "href={LICENCE_VERIFY_HREF}",
     "href={LIBRARY_TRIAL_REGISTER_HREF}",
     "pricingHrefForAccount(userType, practiceKind)",
-    "lawsOfferView({ audience, campaign: campaignState, libraryOpen })",
+    // l20 fixer (review F6): a signed-in viewer's state is the server's (GET /api/v1/library/trial)
+    "lawsOfferViewForViewer(viewer, campaignState)",
+    "fetch(LIBRARY_TRIAL_VIEWER_ENDPOINT,",
+    "parseLibraryTrialViewer(res.ok,",
+    "{LIBRARY_TRIAL_REDEEMED_AR}",
+    'lawsOfferView({ audience: "guest", campaign: campaignState, libraryOpen: null })',
     "{CAMPAIGN_ENDED_AR}",
   ]) {
     assert.ok(status.includes(s), s);
@@ -112,16 +119,40 @@ test("the countdown route: public, per request, never an error status, the campa
   const route = code("app/api/v1/campaigns/library-trial/route.ts");
   assert.match(route, /export const dynamic = "force-dynamic";/);
   assert.match(route, /"Cache-Control": "public, max-age=10"/);
-  assert.ok(route.includes('.from("verified_library_trial_campaign")'));
-  assert.ok(route.includes(".eq(\"slug\", LIBRARY_TRIAL_CAMPAIGN_SLUG)"));
-  assert.ok(route.includes("libraryTrialFromRow(data, now.getTime())"));
+  // l20 fixer (review F4): the read moved to the shared reader (also /laws-offer's)
+  assert.ok(route.includes("answer(await readLibraryTrialCampaign(now), now)"));
+  const reader = code("lib/campaigns/libraryTrialCampaignServer.ts");
+  assert.ok(reader.includes('.from("verified_library_trial_campaign")'));
+  assert.ok(reader.includes(".eq(\"slug\", LIBRARY_TRIAL_CAMPAIGN_SLUG)"));
+  assert.ok(reader.includes("libraryTrialFromRow(data, now.getTime())"));
+  assert.ok(reader.includes('import "server-only";'));
   assert.doesNotMatch(route, /status: 5\d\d|status: 4\d\d/, "a banner is never worth an error");
   assert.doesNotMatch(route, /requireApiUser|auth\.getUser/, "public: it reads no session");
 });
 
-test("conflict map: /founder never mentions the free month; /laws-offer is in the sitemap", () => {
+test("conflict map: /founder never mentions the free month; /laws-offer is an ad landing page — noindex, not in the sitemap (l20 fixer, F4)", () => {
   const founder = code("app/founder/page.tsx");
   assert.doesNotMatch(founder, /LAWYER30|الشهر المجاني|شهر مجاناً|GuestOfferPopup/);
-  const sitemap = read("app/sitemap.ts");
-  assert.ok(sitemap.includes('{ url: "/laws-offer" },'));
+  const sitemap = code("app/sitemap.ts");
+  assert.equal(sitemap.includes('"/laws-offer"'), false, "never in the sitemap");
+  const page = code("app/laws-offer/page.tsx");
+  assert.equal((page.match(/noIndex: true/g) ?? []).length, 2, "noindex in both states");
+});
+
+test("l20 fixer (review F4): /laws-offer reads the campaign on the server and presents no offer unless it is live", () => {
+  const page = code("app/laws-offer/page.tsx");
+  assert.match(page, /export const dynamic = "force-dynamic";/);
+  assert.doesNotMatch(page, /export const revalidate|dynamicParams|generateStaticParams/, "no ISR");
+  assert.ok(page.includes("const loadCampaign = cache(() => readLibraryTrialCampaign(new Date()));"));
+  assert.match(page, /const live = \(await loadCampaign\(\)\)\?\.state === "live";\s+if \(!live\) return <OfferUnavailable \/>;/);
+  // the unavailable state: the honest sentence, a link to /pricing, and nothing of the offer
+  const start = page.indexOf("function OfferUnavailable()");
+  assert.ok(start > 0);
+  const closed = page.slice(start);
+  assert.ok(closed.includes("العرض غير متاح حالياً"));
+  assert.ok(closed.includes('href="/pricing"'));
+  assert.doesNotMatch(closed, /LIBRARY_TRIAL_COUPON|LawsOfferStatus|\bTRIAL\b|مجاناً|كوبون|CampaignCountdown/);
+  // negative control: the live page still carries the offer
+  const livePart = page.slice(page.indexOf("export default async function LawsOfferPage()"), start);
+  assert.ok(livePart.includes("<LawsOfferStatus />") && livePart.includes("{LIBRARY_TRIAL_COUPON}"));
 });
