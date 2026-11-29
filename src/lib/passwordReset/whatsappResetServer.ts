@@ -102,12 +102,15 @@ export function serverResetDeps(svc: Svc, captcha: ResetDeps["captcha"]): ResetD
     captcha,
     lookup: (email) => lookup(svc, email),
     lookupByPhone: (e164) => lookupByPhone(svc, e164),
-    issue: async ({ userId, targetHash, hint, codeHash }) => {
+    issue: async ({ userId, targetHash, hint, codeHash, ipHash }) => {
+      // L20-01 (20261215_40): the 5-argument issue; before that file runs the
+      // call fails and nothing is sent (start keeps its uniform answer).
       const { data, error } = await svc.rpc("pw_reset_issue", {
         p_user: userId,
         p_target_hash: targetHash,
         p_target_hint: hint,
         p_code_hash: codeHash,
+        p_ip_hash: ipHash,
       });
       if (error) throw new Error(`pw_reset_issue failed: ${error.code ?? "error"}`);
       const j = (data ?? {}) as { ok?: unknown; id?: unknown };

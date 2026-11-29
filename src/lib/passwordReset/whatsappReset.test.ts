@@ -549,7 +549,7 @@ test("l18 verify by mobile: the code sent to the number resets the password; unk
 
 test("l18 routes and server: { phone } reaches the core; the server asks pw_reset_target_by_phone", () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
-  assert.match(read("../../app/api/v1/auth/password-reset/whatsapp/start/route.ts"), /\{ email: body\.email, phone: body\.phone \}/);
+  assert.match(read("../../app/api/v1/auth/password-reset/whatsapp/start/route.ts"), /\{ email: body\.email, phone: body\.phone, visitor \}/); // l20: + the visitor key (L20-01)
   assert.match(read("../../app/api/v1/auth/password-reset/whatsapp/verify/route.ts"), /email: body\.email,\s*phone: body\.phone,/);
   const server = read("./whatsappResetServer.ts");
   assert.match(server, /svc\.rpc\("pw_reset_target_by_phone", \{ p_phone: e164 \}\)/);

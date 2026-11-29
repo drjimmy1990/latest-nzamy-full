@@ -44,6 +44,7 @@ import {
 import { translateAuthError } from "@/lib/auth/translateAuthError";
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
+import { SignupPhoneCheckBox, useSignupPhoneCheck } from "@/components/auth/SignupPhoneCheck";
 import TermsConsentCheckbox from "@/components/legal/TermsConsentCheckbox";
 import { CURRENT_TERMS_VERSION } from "@/lib/legal/termsVersion";
 import { recordTermsAcceptance } from "@/lib/legal/termsAcceptanceClient";
@@ -77,6 +78,9 @@ export default function RegisterClientPage() {
   // OWNER-SEC-01: GoTrue's captcha check covers /signup too, so signUp sends
   // a Turnstile token (src/lib/auth/captcha.ts). One token per attempt.
   const captcha = useTurnstile({ isAr, theme, action: "signup" });
+  // LIVE-29-01: the mobile is checked on «التالي» from step 2, with its own
+  // security check, before any account exists (src/components/auth/SignupPhoneCheck.tsx).
+  const phoneCheck = useSignupPhoneCheck({ isAr, theme, enabled: BACKEND_MODE === "supabase" });
   // `?plan=<Plan.id>` from a /pricing subscribe CTA. It used to be dropped
   // here, so a guest who clicked «اشترك» ended up with an account and no
   // request. It is resolved against the plan list of the account type being
@@ -282,6 +286,9 @@ export default function RegisterClientPage() {
                   />
                 )}
               </AnimatePresence>
+
+              {/* LIVE-29-01: the mobile check of step 2 (its own Turnstile). */}
+              {step === 2 && <SignupPhoneCheckBox control={phoneCheck} isAr={isAr} phone={formData.phone ?? ""} />}
 
               {/* R7 consent — on the step that creates the account. */}
               {step === 3 && (
@@ -504,10 +511,12 @@ export default function RegisterClientPage() {
                         setDemoSession(session);
                         setStep(4);
                       } else {
+                        // LIVE-29-01: a number taken by another account stops here.
+                        if (step === 2 && !(await phoneCheck.check(formData.phone ?? ""))) return;
                         setStep((s) => (s + 1) as Step);
                       }
                     }}
-                    disabled={!canNext() || authLoading}
+                    disabled={!canNext() || authLoading || phoneCheck.checking}
                     className="flex-1 rounded-xl bg-royal py-3.5 text-sm font-semibold text-white shadow-[0_4px_16px_-4px_rgba(11,61,46,0.4)] transition-all disabled:opacity-40 hover:bg-royal-light hover:shadow-[0_8px_24px_-4px_rgba(11,61,46,0.5)]"
                   >
                     {authLoading

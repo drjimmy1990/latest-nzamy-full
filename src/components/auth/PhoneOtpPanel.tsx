@@ -9,8 +9,9 @@
  * panel uploads the same file.
  *
  * State from GET /api/v1/auth/phone-otp/status; «أرسل الرمز عبر واتساب» →
- * POST …/start (the security check before the first code and on a change of
- * number); the code → POST …/verify. If WhatsApp cannot send, it says so
+ * POST …/start (the security check before EVERY code — L20-01, 28 Nov: the
+ * first, a resend and a change of number alike; the widget renders a fresh
+ * challenge after each send); the code → POST …/verify. If WhatsApp cannot send, it says so
  * («تعذّر إرسال الرمز الآن، حاول بعد قليل») and offers to try again — never a
  * fake success. Every one of these routes is on the phone gate's open list
  * (phoneOtpRules.ts), so the panel works while the account is held.
@@ -22,7 +23,7 @@ import { CheckCircle, SignOut, SpinnerGap, WarningCircle, WhatsappLogo } from "@
 import { useTheme } from "@/components/ThemeProvider";
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
-import { canSubmitWithCaptcha, captchaSubmitError } from "@/lib/auth/captcha";
+import { canSubmitWithCaptcha, captchaMessage, captchaSubmitError } from "@/lib/auth/captcha";
 import { createClient } from "@/lib/supabase/client";
 import { PHONE_SEND_FAILED_AR } from "@/lib/phoneOtp/phoneOtpRules";
 import { PHONE_TAKEN_CODE } from "@/lib/phoneOtp/confirmedPhone";
@@ -118,7 +119,8 @@ export function PhoneOtpPanel({
   const status = load.kind === "ready" ? load.status : null;
   // Typing a number: «تغيير الرقم», or an account with no valid mobile yet (a Google sign-up).
   const typing = !!status && (changing || !status.hasPhone);
-  const needsCaptcha = !!status && (!status.sentBefore || typing);
+  // L20-01: every send carries a fresh security check (the server refuses one without).
+  const needsCaptcha = !!status;
   const waitSec = Math.max(0, Math.ceil((resendAt - now) / 1000));
 
   async function send() {
@@ -153,6 +155,10 @@ export function PhoneOtpPanel({
         return;
       }
       if (res.status === 409 && (body?.reason === "already" || body?.code === "phone_otp_not_required")) return void (await refresh());
+      if (res.status === 403 && body?.code === "captcha") {
+        setMessage({ ok: false, text: captchaMessage("captchaRejected", isAr) });
+        return;
+      }
       if (body?.retryAfterSec) {
         setResendAt(Date.now() + body.retryAfterSec * 1000);
         setNow(Date.now());
