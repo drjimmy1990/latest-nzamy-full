@@ -25,7 +25,7 @@ export type ProviderSubRole = 'notary' | 'arbitrator' | 'bailiff';
 
 export type CreditTransactionKind = 'purchase' | 'usage' | 'expiry' | 'refund' | 'promo' | 'admin_adjustment';
 
-export type CouponDiscountType = 'percentage' | 'fixed' | 'points_grant' | 'plan_upgrade';
+export type CouponDiscountType = 'percentage' | 'fixed' | 'points_grant' | 'plan_upgrade' | 'library_days' | 'bundle_grant';
 
 export type EscrowStatus = 'held' | 'released' | 'disputed' | 'refunded' | 'cancelled';
 
@@ -361,6 +361,10 @@ export interface Coupon {
   eligible_plan_tiers: string[];
   max_uses: number | null;
   max_uses_per_user: number;
+  /** l20 (20261215_30): the days a library_days / bundle_grant code adds. */
+  library_days_granted?: number | null;
+  /** l20 (20261215_30): this code's points validity in days (null = gift_valid_days). */
+  gift_points_valid_days?: number | null;
   used_count: number;
   valid_from: string;
   valid_until: string | null;

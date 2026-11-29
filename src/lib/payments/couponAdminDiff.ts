@@ -35,6 +35,9 @@ export const COUPON_PATCH_KEYS = [
   "excludedItems",
   // l14 (20261204_60): «الغرض» — set or changed, never cleared (the route refuses "")
   "purpose",
+  // l20 (20261215_30): a library-days / bundle code's days, and a points / bundle code's points validity
+  "libraryDays",
+  "giftPointsValidDays",
 ] as const satisfies readonly (keyof AdminCoupon)[];
 
 function sameSet(a: readonly unknown[], b: readonly unknown[]): boolean {
