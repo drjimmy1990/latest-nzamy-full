@@ -31,6 +31,8 @@ import UserLibraryDevicesCard from "./UserLibraryDevicesCard";
 import AccountTypeConverterCard from "./AccountTypeConverterCard";
 import { adminToast } from "@/components/admin/adminToast";
 import SuspendAccountDialog from "../SuspendAccountDialog";
+import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
+import type { AccountFacts } from "@/lib/admin/accountFacts";
 import { APPEAL_STATUS_AR, formatSuspensionEndAr, templateLabelAr, type AppealStatus } from "@/lib/auth/suspensionTerms";
 
 /* ── Types ─────────────────────────────────────────────────────────────────── */
@@ -107,6 +109,8 @@ interface UserData {
   credit_transactions: CreditTransaction[];
   /** null when the balance read failed — shown as «—». */
   credit_balance: number | null;
+  /** LIVE-29-01/02 (batch l20): admin_account_facts (20261215_71); null when unknown. */
+  facts?: AccountFacts | null;
   /** S3 (20261125_50): absent before the migration runs. */
   is_demo?: boolean;
   /** Owner ١٠٨ (l12): the server says this is a test account (public.is_test_account). */
@@ -1228,6 +1232,14 @@ export default function UserProfilePage() {
           )}
         </div>
       )}
+
+      {/* LIVE-29-01/02 (batch l20): confirmed mobile, created / last sign-in,
+          the library subscription, a shared-number warning, and the one
+          balance formula (wallet + library-question credits × 5). */}
+      <div className={`rounded-2xl border p-4 ${isDark ? "border-white/[0.06] bg-white/[0.02]" : "border-slate-100 bg-white"}`}>
+        <p className={`text-[12px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>الجوال والدخول والمكتبة والرصيد</p>
+        <AccountFactsPanel phone={U.phone} facts={U.facts} variant="card" />
+      </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

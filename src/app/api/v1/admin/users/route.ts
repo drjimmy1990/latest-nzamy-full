@@ -6,6 +6,7 @@ import { requireStaff } from "@/lib/access-control";
 import { readAdminBalances } from "@/lib/payments/pointsAdmin";
 import { readPendingAppealIds, readSuspendedIds } from "@/lib/accountSuspension/suspensionServer";
 import { adminUserSearchClause } from "@/lib/admin/userSearch";
+import { readAccountFacts } from "@/lib/admin/accountFactsServer";
 
 /**
  * The search box's `or=` clause (name, English name, e-mail, and — owner
@@ -188,6 +189,10 @@ export async function GET(request: NextRequest) {
     const suspendedIds = await readSuspendedIds(adminClient, (data ?? []).map(row => row.id as string));
     // Owner س٢١٥: which rows have an appeal waiting (empty when unreadable).
     const appealIds = await readPendingAppealIds(adminClient, (data ?? []).map(row => row.id as string));
+    // LIVE-29-01/02 (batch l20): confirmed mobile, last sign-in, the library
+    // grant, other accounts on the same number, the balance breakdown —
+    // admin_account_facts (20261215_71). null (not run yet, a failed read) → «—».
+    const factsByUser = await readAccountFacts(adminClient, (data ?? []).map(row => row.id as string));
     // ── Transform results ────────────────────────────────────────────────────
     const users = (data ?? []).map((row: Record<string, unknown>) => {
       // Pick the active subscription (first match) or null
@@ -218,6 +223,7 @@ export async function GET(request: NextRequest) {
         credit_balance: byUser ? byUser.get(row.id as string) ?? 0 : null,
         suspended: suspendedIds ? suspendedIds.has(row.id as string) : null,
         appeal_pending: appealIds.has(row.id as string),
+        facts: factsByUser ? factsByUser.get(row.id as string) ?? null : null,
       };
     });
 

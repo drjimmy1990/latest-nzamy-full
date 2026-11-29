@@ -23,6 +23,7 @@ import {
   loadHubPageWith,
   readHubRows,
   readHubTotal,
+  HUB_ORDER_VIEW,
   type HubLoadDeps,
   type HubQuery,
   type HubReadResult,
@@ -87,12 +88,51 @@ test("the count: a failed read or no count throws (never a cached zero)", async 
 
 test("a page: named columns, title then key order, the page's range, no count", async () => {
   const { schema, calls } = fakeSchema(() => ({ data: rows(3), error: null }));
-  const got = await readHubRows(schema, "law", 3);
+  const got = await readHubRows(schema, "book", 3);
   assert.ok(Array.isArray(got) && got.length === 3);
-  assert.equal(calls[0].columns, HUB_TABLE.law.columns);
-  assert.deepEqual(calls[0].orders, ["title", "slug"]);
+  assert.equal(calls[0].table, "feqh_books");
+  assert.equal(calls[0].columns, HUB_TABLE.book.columns);
+  assert.deepEqual(calls[0].orders, ["title", "id"]);
   assert.deepEqual(calls[0].range, [2 * HUB_PAGE_SIZE, 3 * HUB_PAGE_SIZE - 1]);
   assert.equal(calls[0].options, undefined);
+});
+
+// LIVE-29-03 (batch l20). Negative control: with HUB_ORDER_VIEW.law removed
+// (the old read) the first test fails — the read goes to "laws" by title.
+test("the laws: the ordering view, Arabic group then the stripped title then the slug, one read, the page's range", async () => {
+  const { schema, calls } = fakeSchema(() => ({ data: rows(3), error: null }));
+  const got = await readHubRows(schema, "law", 3);
+  assert.ok(Array.isArray(got) && got.length === 3);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].table, HUB_ORDER_VIEW.law!.view);
+  assert.equal(calls[0].table, "laws_hub_order");
+  assert.equal(calls[0].columns, HUB_TABLE.law.columns);
+  // The same total order on every page: the slug (the primary key) breaks every tie.
+  assert.deepEqual(calls[0].orders, ["hub_group", "hub_title", "slug"]);
+  assert.deepEqual(calls[0].range, [2 * HUB_PAGE_SIZE, 3 * HUB_PAGE_SIZE - 1]);
+  // Page 1 and page 2 ask for adjacent, non-overlapping ranges in that same order.
+  const p = fakeSchema(() => ({ data: rows(1), error: null }));
+  await readHubRows(p.schema, "law", 1);
+  await readHubRows(p.schema, "law", 2);
+  assert.deepEqual(p.calls.map((c) => c.orders), [["hub_group", "hub_title", "slug"], ["hub_group", "hub_title", "slug"]]);
+  assert.equal(p.calls[0].range![1] + 1, p.calls[1].range![0]);
+});
+
+test("the laws: before 20261215_72 runs (the view missing) the old order, never an error", async () => {
+  for (const code of ["42P01", "PGRST205", "PGRST106"]) {
+    const { schema, calls } = fakeSchema((c) =>
+      c.table === "laws_hub_order" ? { data: null, error: { code, message: "relation does not exist" } } : { data: rows(2), error: null },
+    );
+    const got = await readHubRows(schema, "law", 1);
+    assert.ok(Array.isArray(got) && got.length === 2, code);
+    assert.deepEqual(calls.map((c) => c.table), ["laws_hub_order", "laws"]);
+    assert.deepEqual(calls[1].orders, ["title", "slug"]);
+  }
+});
+
+test("the laws: past the end on the view is past-end; any other view failure throws", async () => {
+  assert.equal(await readHubRows(fakeSchema(() => ({ data: null, error: { code: "PGRST103", message: "range" } })).schema, "law", 9), "past-end");
+  await assert.rejects(readHubRows(fakeSchema(() => ({ data: null, error: { code: "57014", message: "timeout" } })).schema, "law", 1), HubReadError);
 });
 
 test("PGRST103 (a range past the last row) is past-end, not a failed read", async () => {

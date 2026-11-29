@@ -183,13 +183,14 @@ test("١٨٠ → ٢٦٣: the refund policy's professional-fees clause (his subsc
   // rule and the 5 % belongs to top-ups only — refundPolicy.test.ts pins the new lines.
   assert.ok(!refund.includes("بشرط عدم استهلاك أكثر من ٥٪ من رصيد وحدات الاستخدام"), "the 5 % subscription clause is gone");
   assert.ok(refund.includes("SUBSCRIPTION_REFUND_LINE_AR") && refund.includes("TOPUP_REFUND_LINE_AR"));
-  // Batch seo4: owner ٢٦٣ replaced the clause's "who contracts with whom" (the
-  // platform itself, or the law office directly) and ٢٥٤ + ٢٣٤ its payment
-  // sentence; the 24-hour cancellation rule is word for word. Negative
-  // control: on 2ace6d79 the first assertion fails.
+  // Owner ٢٦٣ (decisions file of 29 Nov, batch l20, over seo4): the platform
+  // or its joined licensed lawyers give the service, the fees go through the
+  // platform (٢٥٤ + ٢٣٤), the SAMA-licensed gateway stays; the 24-hour
+  // cancellation rule is word for word. Negative control: on ba7869f6 the
+  // first assertion fails.
   assert.ok(
     refund.includes(
-      "`**أتعاب الاستشارات والخدمات المهنية**: ${CONTRACT_PARTIES_AR} ${FEES_VIA_PLATFORM_AR} وتخضع لسياسة الإلغاء الكامل قبل ٢٤ ساعة من موعد الجلسة الاستشارية.`",
+      "`**أتعاب الاستشارات والخدمات المهنية**: ${CONSULTATION_PROVISION_AR} ${FEES_VIA_PLATFORM_AR} ${SAMA_GATEWAY_AR} وتخضع لسياسة الإلغاء الكامل قبل ٢٤ ساعة من موعد الجلسة الاستشارية.`",
     ),
     "the professional-fees clause is missing from /refund-policy",
   );
@@ -419,7 +420,9 @@ const UNSUPPORTED_CLAIMS: [RegExp, string][] = [
 
 test("P1 item 2: no surface makes a claim the product cannot support", () => {
   for (const path of CLAIM_SURFACES) {
-    const c = code(path);
+    // Batch l20 (owner ٢٦٨): a line marked «(قيد التفعيل)» / "(coming soon)"
+    // is not sold as live — the elite plan's market alerts are shown that way.
+    const c = code(path).replace(/"[^"\n]*\((?:قيد التفعيل|coming soon)\)"/g, '""');
     for (const [re, what] of UNSUPPORTED_CLAIMS) assert.doesNotMatch(c, re, `${path}: ${what}`);
   }
 });

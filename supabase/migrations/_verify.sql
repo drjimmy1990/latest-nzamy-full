@@ -9609,3 +9609,41 @@ select 'l20 payment links: admin_payment_links has RLS on, no policy and no anon
        and coalesce((select p.prosecdef and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
                        from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.next_payment_link_reference()')), false) as ok;
 -- <<< verify:l20_paylinks
+-- >>> verify:live29_delete_test_accounts — supabase/tests/rls/live29_delete_test_accounts.test.sql
+-- LIVE-29-04 (batch l20, owner 29 Nov): the six frozen test accounts are gone and admin@nezamy.sa is not.
+-- 20261215_70 is run by hand (dry run, then apply with the typed confirm) after its pg_dump backup;
+-- before the apply the check answers ok = false. The six addresses are matched by md5 (they are written
+-- out only in 20261215_70 itself).
+select 'live29 delete: none of the six test accounts remains, admin@nezamy.sa is still there (run 20261215_70 with -v confirm)' as check,
+       coalesce(not exists (select 1 from auth.users u
+                             where pg_catalog.md5(pg_catalog.lower(u.email)) in (
+                               'ba31cdfe82b10d987c383141484a2b57', 'ab93e0b5de34f69c45bfcc70ed2acff8', '11175832cff2ccbd78e14659b67926bf',
+                               'fbb212c070017a004ed6e443c7b0ab5b', '0ab823ee74eae513b4b75fea5fbba386', '01ba7e73e56f0b46757eaed9579bf79b')), false)
+       and coalesce(exists (select 1 from auth.users u where pg_catalog.lower(u.email) = 'admin@nezamy.sa'), false) as ok;
+-- <<< verify:live29_delete_test_accounts
+-- >>> verify:live29_account_facts — supabase/tests/rls/live29_admin_account_facts.test.sql
+-- LIVE-29-01/02 (batch l20): the admin screens' facts (confirmed mobile, last sign-in, library, shared number, balance).
+-- 20261215_71 runs before or after the deploy; before it runs the check answers ok = false.
+select 'live29 account facts: admin_account_facts(uuid[]) and its credits helper, SECURITY DEFINER with an empty search_path, no anon / authenticated execute (run 20261215_71)' as check,
+       coalesce((select pg_catalog.bool_and(p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.admin_account_facts(uuid[])'),
+                                  to_regprocedure('public.admin_account_library_credits(uuid)'))), false)
+       and to_regprocedure('public.admin_account_facts(uuid[])') is not null
+       and to_regprocedure('public.admin_account_library_credits(uuid)') is not null as ok;
+-- <<< verify:live29_account_facts
+-- >>> verify:live29_laws_hub_order — supabase/tests/rls/live29_laws_hub_order.test.sql
+-- LIVE-29-03 (batch l20): the /laws hub order — Arabic first, a leading file index ignored, the slug breaking ties.
+-- 20261215_72 runs before the deploy (or after: the hub falls back to the old order); before it runs ok = false.
+select 'live29 laws hub order: view library.laws_hub_order (hub_group, hub_title), not readable by anon / authenticated (run 20261215_72)' as check,
+       coalesce(to_regclass('library.laws_hub_order') is not null
+                and not has_table_privilege('anon', to_regclass('library.laws_hub_order'), 'SELECT')
+                and not has_table_privilege('authenticated', to_regclass('library.laws_hub_order'), 'SELECT')
+                and exists (select 1 from pg_catalog.pg_attribute a
+                             where a.attrelid = to_regclass('library.laws_hub_order') and a.attname = 'hub_group' and not a.attisdropped)
+                and exists (select 1 from pg_catalog.pg_attribute a
+                             where a.attrelid = to_regclass('library.laws_hub_order') and a.attname = 'hub_title' and not a.attisdropped), false) as ok;
+-- <<< verify:live29_laws_hub_order
