@@ -4,18 +4,23 @@ import { useState } from "react";
 import Link from "next/link";
 import { Devices, SignOut, ChatCircleText } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
-import { ACCOUNT_DEVICE_LIMIT_AR } from "@/lib/devices/accountDevice";
+import { ACCOUNT_DEVICE_LIMIT_AR, ACCOUNT_DEVICE_SELF_SWAP_HINT_AR } from "@/lib/devices/accountDevice";
 
 /**
  * /device-limit — batch l19, owner ٢٣٣ (LIVE-17). src/proxy.ts sends a
  * PROTECTED page here when the account already has its one phone and its one
  * computer and this device is neither (src/lib/devices/accountDeviceProxy.ts).
  * The owner's sentence, a direct contact button and «تسجيل الخروج» — no device
- * list and no removal: switching devices goes through the administration (the
+ * list and no removal from THIS device: switching goes through the administration (the
  * reset on the user's admin page). The other two devices are never signed out.
  *
  * Signing out here ends THIS browser's session only (scope "local"), never the
  * sessions of the account's two registered devices.
+ *
+ * Batch l20 (owner ٢٥٣): the holder may now remove a device himself — from
+ * the settings of one of his two registered devices, never from this refused
+ * one (account_device_self_remove refuses a caller that is not a confirmed
+ * device of the account). This page says where; it still lists nothing.
  *
  * Not a PROTECTED prefix, so the proxy never redirects it (no loop).
  */
@@ -43,6 +48,7 @@ export default function DeviceLimitPage() {
         <p className="text-[13px] text-slate-600 dark:text-zinc-400">
           جهازاك المسجّلان يعملان كالمعتاد، ولم يُسجَّل خروجك منهما. وبعد أن تعيد الإدارة ضبط أجهزتك يُسجَّل أول جوال وأول حاسوب تدخل منهما تلقائياً.
         </p>
+        <p className="text-[13px] text-slate-600 dark:text-zinc-400">{ACCOUNT_DEVICE_SELF_SWAP_HINT_AR}</p>
         <div className="flex flex-wrap gap-2">
           <Link
             href="/contact"

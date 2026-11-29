@@ -9308,3 +9308,44 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
                         and tg.tgrelid in (to_regclass('public.time_entries'), to_regclass('public.lawyer_expenses'),
                                            to_regclass('public.client_trust_ledger'), to_regclass('public.contracts'))), false) as ok;
 -- <<< verify:l19_office_insert_guard
+-- >>> verify:l20_devices — supabase/tests/rls/l20_device_self_swap.test.sql
+-- Batch l20 (L20-05 / owner ٢٥٣): self-service device removal (1 per 30 days, 2 per 90), idle release at 60 days,
+-- test accounts first (the public switch untouched). 20261215_60 runs BEFORE the deploy; before it runs each
+-- check answers ok = false («run 20261215_60»).
+select 'l20 devices: account_device_self_remove(uuid,uuid,text) and account_device_swap_window(uuid) are SECURITY DEFINER with an empty search_path, service role only; the removal checks the caller''s own device, the window and writes the ledger (run 20261215_60)' as check,
+       coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and position('caller_unregistered' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('account_device_swap_window(p_user)' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('insert into public.account_device_self_swaps' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_device_self_remove(uuid,uuid,text)')), false)
+       and coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and position('interval ''30 days''' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('interval ''90 days''' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_device_swap_window(uuid)')), false) as ok;
+select 'l20 devices: account_device_gate releases idle devices (60 days) and reads the test accounts, keeping the l19 rules (run 20261215_60)' as check,
+       coalesce((select position('''idle_release''' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('interval ''60 days''' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('account_device_limit_test_users' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('d.kind = v_kind' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('v_recent >= 5' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and position('platform_staff' in pg_catalog.pg_get_functiondef(p.oid)) > 0
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_device_gate(uuid,text,text,text)')), false) as ok;
+select 'l20 devices: account_device_self_swaps has RLS on and no anon / authenticated access; library_monitor_settings.account_device_limit_test_users exists; revoke_reason allows idle_release (run 20261215_60)' as check,
+       coalesce((select c.relrowsecurity
+                        and not has_table_privilege('anon', c.oid, 'SELECT')
+                        and not has_table_privilege('authenticated', c.oid, 'SELECT')
+                        and not has_table_privilege('authenticated', c.oid, 'INSERT')
+                   from pg_catalog.pg_class c where c.oid = to_regclass('public.account_device_self_swaps')), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_attribute
+                             where attrelid = to_regclass('public.library_monitor_settings')
+                               and attname = 'account_device_limit_test_users' and not attisdropped), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_constraint con
+                             where con.conrelid = to_regclass('public.user_devices') and con.contype = 'c'
+                               and pg_catalog.pg_get_constraintdef(con.oid) ~ 'idle_release'), false) as ok;
+-- <<< verify:l20_devices

@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
@@ -54,8 +54,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
     // Owner ق٢٦-٤ / ق٢٦-٥: «hearings» is «إدارة المكتب» — refused on the free side.
-    const officeLocked = await officePlanRefusal(auth.supabase, "hearings", auth.userType);
-    if (officeLocked) return officeLocked;
+    // L20-06 (owner ٢٤٩): … except a hearing of a market case assigned to him —
+    // decided below, once the row is read and before anything is written.
+    const planLocked = await officePlanRefusal(auth.supabase, "hearings", auth.userType);
     const { user, supabase } = auth;
     // Art. 18: a legal consultant does not manage hearings.
     const refused = await assertCourtPractice(supabase, user.id);
@@ -89,6 +90,17 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const planned = planHearingChange(body, current, riyadhToday());
     if (!planned.ok) return NextResponse.json({ error: planned.error }, { status: planned.status ?? 400 });
     const { change } = planned;
+
+    // L20-06 (owner ٢٤٩): on the free side only a hearing that stays on a market
+    // case assigned to him — the case it is on, and the case it is moved to
+    // (unlinking keeps the lock) — and never handed to a colleague (the team is paid).
+    if (planLocked) {
+      if (typeof assigneeField === "string" && assigneeField !== "" && assigneeField !== user.id) return planLocked;
+      const caseIds: Array<string | null> = [current.case_request_id ?? null];
+      if (change.caseRequestId !== undefined) caseIds.push(change.caseRequestId);
+      const officeLocked = await officeRefusalUnlessMarketCase(planLocked, supabase, user.id, caseIds);
+      if (officeLocked) return officeLocked;
+    }
 
     // N01-18: re-assigning is part of the owner's edit, bounded by the row's own firm.
     let assigneeUpdate: { assignee_user_id: string | null } | null = null;

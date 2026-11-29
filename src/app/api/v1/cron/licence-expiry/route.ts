@@ -9,7 +9,7 @@ import {
   licenceLogKey,
   licenceNoticeMuted,
   pageLicenceNotices,
-  planLicenceExpiryNotices,
+  planLicenceAlertNotices,
   type LicenceExpiryRow,
   type LicenceNoticeSettings,
 } from "@/lib/licence/licenceExpiry";
@@ -23,6 +23,9 @@ import {
  *      date is within 30 days or already past;
  *   2. per licence, the band it is in (30 days / 7 days / the last day or
  *      past — src/lib/licence/licenceExpiry.ts), only the most urgent;
+ *      owner ٢٤٧ (batch l20): a licence that expired MORE than 90 days ago is
+ *      left out (planLicenceAlertNotices) — before the cap, so old expiries
+ *      never use up a run;
  *   3. IN-APP: one notice per (stage, licence, recipient, licence date) —
  *      claim → insert → record in public.email_reminder_log
  *      (notifyReminderOnce, kinds licence_expiry_30d/7d/0d_app). A renewed
@@ -100,7 +103,7 @@ export async function POST(request: NextRequest) {
     console.error("[cron/licence-expiry] licences:", error.code, error.message);
     return NextResponse.json({ ok: false, error: "licences_failed" }, { status: 500 });
   }
-  const all = planLicenceExpiryNotices((Array.isArray(data) ? data : []) as LicenceExpiryRow[], now);
+  const all = planLicenceAlertNotices((Array.isArray(data) ? data : []) as LicenceExpiryRow[], now);
   const sentKeys = all.length > MAX_NOTICES ? await sentLicenceKeys(admin, Array.from(new Set(all.map((p) => p.row.subject_id)))) : new Set<string>();
   const { batch: planned, alreadySent, deferred } = pageLicenceNotices(all, sentKeys, MAX_NOTICES);
 

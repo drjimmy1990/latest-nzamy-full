@@ -40,7 +40,9 @@
  * SWITCH OFF = NOTHING CHANGES. The switch
  * (library_monitor_settings.account_device_limit_enabled) is read at most
  * every 30 s per process; while it is off no cookie is minted, nothing is
- * read or written, nobody is refused.
+ * read or written, nobody is refused — except (l20, owner ٢٥٣ item 3) the
+ * test accounts listed in account_device_limit_test_users (20261215_60), for
+ * whom the limit is on while the public switch stays off.
  *
  * MEMO (per process). Allowed (user, device) 60 s; an exempt user (admin /
  * staff) 5 min. A refusal is never remembered, so an admin reset applies on
@@ -54,7 +56,8 @@ import {
   accountDeviceHash,
   accountDeviceLabel,
   accountGateDecision,
-  accountSwitchFrom,
+  accountLimitAppliesTo,
+  accountSwitchStateFrom,
   deviceKindFrom,
   isAccountDeviceId,
   isMissingAccountDeviceSchema,
@@ -88,8 +91,12 @@ export type AccountDeviceOutcome =
 
 type Fetch = typeof fetch;
 
-let switchCache: { value: boolean; expiresAt: number } | null = null;
-let switchInflight: Promise<boolean> | null = null;
+/** l20 (owner ٢٥٣ item 3): the public switch and the test accounts it is on for. */
+type SwitchState = { enabled: boolean; testUsers: string[] };
+const SWITCH_OFF: SwitchState = { enabled: false, testUsers: [] };
+
+let switchCache: { value: SwitchState; expiresAt: number } | null = null;
+let switchInflight: Promise<SwitchState> | null = null;
 let missingUntil = 0;
 let missingLogged = false;
 let lastAlertAt = 0;
@@ -180,34 +187,36 @@ function alertAdmins(reason: string, fetchImpl: Fetch): void {
   }
 }
 
-async function fetchSwitch(fetchImpl: Fetch): Promise<boolean | null> {
+async function fetchSwitch(fetchImpl: Fetch): Promise<SwitchState | null> {
   const r = rest();
   if (!r) return null;
   try {
+    // "*": account_device_limit_test_users exists only after 20261215_60.
     const res = await fetchImpl(
-      `${r.url}/rest/v1/library_monitor_settings?select=account_device_limit_enabled&id=eq.true`,
+      `${r.url}/rest/v1/library_monitor_settings?select=*&id=eq.true`,
       { headers: headersFor(r.key), signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" },
     );
     if (!res.ok) {
       if (isMissingAccountDeviceSchema(await errorCodeOf(res))) {
         noteMissing();
-        return false;
+        return SWITCH_OFF;
       }
       return null;
     }
-    return accountSwitchFrom(await res.json());
+    const state = accountSwitchStateFrom(await res.json());
+    return state.enabled === null ? null : { enabled: state.enabled, testUsers: state.testUsers };
   } catch {
     return null;
   }
 }
 
 /**
- * The account switch now (30 s per process). Never throws. A failed read
- * keeps the last answer; with no answer ever read it is OFF (fail open).
+ * The switch state now (30 s per process). Never throws. A failed read keeps
+ * the last answer; with no answer ever read it is OFF for everyone (fail open).
  */
-export async function loadAccountDeviceSwitch(fetchImpl: Fetch = fetch): Promise<boolean> {
+async function loadSwitchState(fetchImpl: Fetch): Promise<SwitchState> {
   const now = Date.now();
-  if (now < missingUntil) return false;
+  if (now < missingUntil) return SWITCH_OFF;
   if (switchCache && switchCache.expiresAt > now) return switchCache.value;
   if (switchInflight) return switchInflight;
   switchInflight = fetchSwitch(fetchImpl)
@@ -216,16 +225,33 @@ export async function loadAccountDeviceSwitch(fetchImpl: Fetch = fetch): Promise
         switchCache = { value: read, expiresAt: Date.now() + SWITCH_TTL_MS };
         return read;
       }
-      const kept = switchCache?.value ?? false;
+      const kept = switchCache?.value ?? SWITCH_OFF;
       alertAdmins("switch_read_failed", fetchImpl);
       switchCache = { value: kept, expiresAt: Date.now() + SWITCH_RETRY_MS };
       return kept;
     })
-    .catch(() => switchCache?.value ?? false)
+    .catch(() => switchCache?.value ?? SWITCH_OFF)
     .finally(() => {
       switchInflight = null;
     });
   return switchInflight;
+}
+
+/**
+ * The PUBLIC account switch now (30 s per process). Never throws. A failed
+ * read keeps the last answer; with no answer ever read it is OFF (fail open).
+ */
+export async function loadAccountDeviceSwitch(fetchImpl: Fetch = fetch): Promise<boolean> {
+  return (await loadSwitchState(fetchImpl)).enabled;
+}
+
+/**
+ * l20 (owner ٢٥٣ item 3): is the limit on for THIS user — the public switch,
+ * or he is one of the test accounts (account_device_limit_test_users)?
+ * Same cache, same fail-open rule.
+ */
+export async function loadAccountDeviceSwitchFor(userId: string | null | undefined, fetchImpl: Fetch = fetch): Promise<boolean> {
+  return accountLimitAppliesTo(await loadSwitchState(fetchImpl), userId);
 }
 
 /** public.account_device_gate → the parsed row, or a failure class. */
@@ -275,7 +301,7 @@ export async function accountDeviceOutcome(
 ): Promise<AccountDeviceOutcome> {
   try {
     if (!facts.userId) return { kind: "pass", setDeviceId: null };
-    if (!(await loadAccountDeviceSwitch(fetchImpl))) return { kind: "pass", setDeviceId: null };
+    if (!(await loadAccountDeviceSwitchFor(facts.userId, fetchImpl))) return { kind: "pass", setDeviceId: null };
     const now = Date.now();
     if (memoHas(userKey(facts.userId), now)) return { kind: "pass", setDeviceId: null };
 
@@ -295,7 +321,10 @@ export async function accountDeviceOutcome(
     if (decision.action === "refuse") return { kind: "refuse" };
     const after = Date.now();
     if (decision.remember === "switch_off") {
-      switchCache = { value: false, expiresAt: after + SWITCH_TTL_MS };
+      // The database says the limit is off for this user: the public switch is
+      // off and he is not (any more) a test account.
+      const testUsers = (switchCache?.value.testUsers ?? []).filter((u) => u !== facts.userId.toLowerCase());
+      switchCache = { value: { enabled: false, testUsers }, expiresAt: after + SWITCH_TTL_MS };
       return { kind: "pass", setDeviceId: null };
     }
     if (decision.remember === "user") {

@@ -25,7 +25,8 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { OfficePlanTeaser, useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
-import { isMarketClaimedCase } from "@/lib/auth/officePages";
+import { OFFICE_MARKET_CASE_TOOLS_NOTE_AR, isMarketClaimedCase } from "@/lib/auth/officePages";
+import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
 import { countPhraseAr, type ArabicCountForms } from "@/lib/services/arabicCount";
 import { getLawyerHearings, type HearingDto } from "@/lib/services/lawyerHearingsService";
 import { getCaseStages, autoDeadlineChanged, type CaseStage } from "@/lib/services/caseStagesService";
@@ -1255,6 +1256,16 @@ export default function CaseDetailPage() {
 
   return (
     <div className="max-w-[1100px] mx-auto space-y-5" dir="rtl">
+
+      {/* L20-06 (owner ٢٤٩): a market case on the free side — what is open here, what stays locked. */}
+      {officeGate.locked && (
+        <div role="note" className={`flex flex-col sm:flex-row sm:items-center gap-2 rounded-2xl border px-4 py-3 text-[13px] leading-6 ${
+          isDark ? "border-[#C8A762]/25 bg-[#C8A762]/10 text-zinc-200" : "border-[#C8A762]/40 bg-[#C8A762]/10 text-slate-700"
+        }`}>
+          <p className="flex-1">{OFFICE_MARKET_CASE_TOOLS_NOTE_AR}</p>
+          <Link href={OFFICE_PLAN_PRICING_HREF} className="text-[13px] font-bold text-[#C8A762] underline">{OFFICE_PLAN_LINK_AR}</Link>
+        </div>
+      )}
 
       {/* Breadcrumb */}
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>

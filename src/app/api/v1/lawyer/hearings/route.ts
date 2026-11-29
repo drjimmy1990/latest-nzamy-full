@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
@@ -142,8 +142,7 @@ export async function POST(request: NextRequest) {
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
     // Owner س٢١٢: hearings are «إدارة المكتب» — refused on the free side.
-    const locked = await officePlanRefusal(supabase, "hearings", auth.userType);
-    if (locked) return locked;
+    const planLocked = await officePlanRefusal(supabase, "hearings", auth.userType);
 
     const body = await request.json();
     const {
@@ -154,6 +153,16 @@ export async function POST(request: NextRequest) {
       caseRequestId?: string; urgency?: string; location?: string; notes?: string; title?: string;
       durationMinutes?: unknown; confirmOverlap?: unknown; assigneeUserId?: unknown;
     };
+    // L20-06 (owner ٢٤٩): on the free side, only a hearing of a market case
+    // assigned to him, kept to himself (no colleague: the team is paid). A
+    // hearing linked to no case stays «إدارة المكتب».
+    if (planLocked) {
+      const toHimself = assigneeUserId === undefined || assigneeUserId === null || assigneeUserId === "" || assigneeUserId === user.id;
+      const locked = toHimself
+        ? await officeRefusalUnlessMarketCase(planLocked, supabase, user.id, [typeof caseRequestId === "string" ? caseRequestId.trim() : null])
+        : planLocked;
+      if (locked) return locked;
+    }
 
     if (!type || !(VALID_TYPES as Set<string>).has(type)) {
       return NextResponse.json({ error: `type must be one of: ${[...VALID_TYPES].join(", ")}` }, { status: 400 });

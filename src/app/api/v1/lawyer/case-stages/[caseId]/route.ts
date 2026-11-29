@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -203,7 +203,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
     // Owner ق٢٦-٤ / ق٢٦-٥: «cases» is «إدارة المكتب» — refused on the free side.
-    const officeLocked = await officePlanRefusal(auth.supabase, "cases", auth.userType);
+    // L20-06 (owner ٢٤٩): free for a market case assigned to him.
+    const officeLocked = await officeRefusalUnlessMarketCase(
+      await officePlanRefusal(auth.supabase, "cases", auth.userType),
+      auth.supabase, auth.user.id, [(await context.params).caseId]);
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
     // Art. 18: a legal consultant does not plead, so he records no court degree.
@@ -629,7 +632,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
     // Owner ق٢٦-٤ / ق٢٦-٥: «cases» is «إدارة المكتب» — refused on the free side.
-    const officeLocked = await officePlanRefusal(auth.supabase, "cases", auth.userType);
+    // L20-06 (owner ٢٤٩): free for a market case assigned to him.
+    const officeLocked = await officeRefusalUnlessMarketCase(
+      await officePlanRefusal(auth.supabase, "cases", auth.userType),
+      auth.supabase, auth.user.id, [(await context.params).caseId]);
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
     // Art. 18: a legal consultant does not plead, so he records no judgment
