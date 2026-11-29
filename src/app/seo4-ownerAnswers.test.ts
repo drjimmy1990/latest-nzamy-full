@@ -212,3 +212,15 @@ test("٢٦٨: no plan promises a top place in search results; no listing orders 
   const lawyers = code("./api/v1/lawyers/route.ts");
   assert.doesNotMatch(lawyers, /\.order\("(?:plan|tier|subscription|featured|priority|boost)/);
 });
+
+test("٢٦٨ + fairness: provider plans promise no request priority or exclusive referrals", () => {
+  const src = readFileSync(new URL("../constants/pricing/pricing.providers.ts", import.meta.url), "utf8");
+  for (const s of ["أولوية في توزيع الطلبات", "أولوية في تلقي الطلبات", "إحالات حصرية", "إحالات تلقائية وحصرية", "إحالات مباشرة", "Priority in new requests", "priority requests", "Exclusive direct referrals", "direct referrals", "Request distribution"]) {
+    assert.ok(!src.includes(s), s);
+  }
+});
+
+test("٢٥٤: the consultations FAQ does not say consultations are paid online right away", () => {
+  const src = readFileSync(new URL("./services/consultations/page.tsx", import.meta.url), "utf8");
+  assert.ok(!src.includes("بعد الدفع مباشرةً"));
+});
