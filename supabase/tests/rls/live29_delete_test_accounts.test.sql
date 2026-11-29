@@ -18,12 +18,13 @@ create or replace function pg_temp.l29_census() returns text language sql as $$
       || (select count(*) from public.l29_case_notes)::text || '/' || (select count(*) from public.l29_note_tags)::text || '/'
       || (select count(*) from public.l29_shared_docs)::text || '/' || (select count(*) from public.payment_orders)::text || '/'
       || (select count(*) from public.receipts)::text || '/' || (select count(*) from public.firm_members)::text || '/'
-      || (select count(*) from library.smart_folders)::text || '/' || (select count(*) from public.notifications)::text
+      || (select count(*) from library.smart_folders)::text || '/' || (select count(*) from public.notifications)::text || '/'
+      || (select count(*) from public.l29_threads)::text || '/' || (select count(*) from public.l29_reviews_nn)::text
 $$;
 
 -- 0. the dry run that run.sh made changed nothing
 do $$ begin
-  if pg_temp.l29_census() <> '11/11/3/3/2/2/2/2/1/2' then
+  if pg_temp.l29_census() <> '11/11/3/3/2/2/2/2/1/2/4/0' then
     raise exception 'FAIL 0: the dry run changed something: %', pg_temp.l29_census();
   end if;
   raise notice 'PASS 0: the dry run (no variables) changed nothing';
@@ -81,6 +82,21 @@ do $$ begin
 end $$;
 insert into public.test_accounts (user_id) values ('00000000-0000-4000-8000-000000000003');
 
+-- N7 (review M-1): a CASCADE row that also points at a kept account and whose
+-- reference is NOT NULL — the cascade would delete the kept account's row → ABORT
+\set ON_ERROR_STOP off
+insert into public.l29_reviews_nn (author_id, subject_id)
+  values ('00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-0000000000c1');
+\i /tmp/mig2.sql
+\set ON_ERROR_STOP on
+do $$ begin
+  if (select count(*) from auth.users) <> 11 or (select count(*) from public.l29_reviews_nn) <> 1 then
+    raise exception 'FAIL N7: a NOT NULL cascade row shared with a kept account did not stop the delete';
+  end if;
+  raise notice 'PASS N7: a cascade row shared with a kept account (NOT NULL) → ABORT, nothing changed';
+end $$;
+delete from public.l29_reviews_nn;
+
 -- N5: the confirm text is not exact
 \set ON_ERROR_STOP off
 \set confirm delete-6-test-accounts-live29
@@ -136,6 +152,14 @@ do $$ begin
      or (select count(*) from public.firm_profiles) <> 0 or (select count(*) from public.notifications) <> 1 then
     raise exception 'FAIL P6: cascades';
   end if;
+  -- cascades with a kept account (review M-1): thread 1 (lawyer1 ↔ kept c1) and thread 4
+  -- (kept c2 ↔ lawyer3) stay, detached from the deleted side; threads 2 and 3 cascade away
+  if (select array_agg(id order by id) from public.l29_threads) is distinct from array[1, 4]
+     or not exists (select 1 from public.l29_threads where id = 1 and lawyer_id is null and client_id = '00000000-0000-4000-8000-0000000000c1')
+     or not exists (select 1 from public.l29_threads where id = 4 and lawyer_id = '00000000-0000-4000-8000-0000000000c2' and client_id is null) then
+    raise exception 'FAIL P7: a cascade took a row shared with a kept account: %', (select array_agg(id order by id) from public.l29_threads);
+  end if;
+  raise notice 'PASS P7: cascade rows shared with a kept account are kept and detached; test-only rows cascade';
   raise notice 'PASS P: the six deleted; admin@, lawyer10@, the look-alike and the two kept accounts untouched; money rows kept and detached; blocking test rows deleted';
 end $$;
 select set_config('test.census', pg_temp.l29_census(), false);

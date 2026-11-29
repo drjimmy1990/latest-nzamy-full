@@ -40,7 +40,9 @@
 -- token and points accounting, not records) and storage.*. A protected row
 -- in the way is DETACHED (its reference set to NULL); when that column is
 -- NOT NULL the run ABORTS and says which table. A row that also points at a
--- kept account is detached, never deleted (or the run aborts). Every
+-- kept account is detached, never deleted (or the run aborts) — for NO
+-- ACTION / RESTRICT and for ON DELETE CASCADE references alike (l20 fixer,
+-- review M-1: a cascade never takes a row shared with a kept account). Every
 -- protected table is counted before and after, inside the transaction: if
 -- any count dropped, everything rolls back. A removal outside the backup of
 -- step 1 (schemas auth, public, academy, library.smart_folders /
@@ -114,7 +116,8 @@ create temp table _l29_plan (
   parent_q text,          -- the parent rows (SQL)
   q        text,          -- these rows (SQL)
   n        bigint,
-  note     text
+  note     text,
+  filt     text           -- detach only: extra predicate on alias u (rows shared with a kept account)
 ) on commit drop;
 
 create temp table _l29_counts (rel regclass primary key, before_n bigint, after_n bigint) on commit drop;
@@ -164,6 +167,7 @@ declare
   v_action text;
   v_note   text;
   v_shared bigint;
+  v_spred  text;          -- "also points at a kept account", as a predicate on alias %1$s
   o        record;
   a        text := 'c' || p_depth;
   b        text := 'p' || p_depth;
@@ -194,6 +198,7 @@ begin
 
     -- rows that ALSO point at an account that is not one of the six
     v_shared := 0;
+    v_spred := null;
     for o in
       select con2.conkey
         from pg_catalog.pg_constraint con2
@@ -205,6 +210,10 @@ begin
                                 v_q, (pg_temp.l29_cols(c.child, o.conkey))[1], (pg_temp.l29_cols(c.child, o.conkey))[1])
         into v_n;
       v_shared := v_shared + v_n;
+      -- the same test as a predicate on alias %1$s (the cascade branch uses it)
+      v_spred := coalesce(v_spred || ' or ', '')
+        || pg_catalog.format('(%%1$s.%1$I is not null and %%1$s.%1$I <> all (select u.user_id from _l29_users u where u.user_id is not null))',
+                             (pg_temp.l29_cols(c.child, o.conkey))[1]);
     end loop;
     execute pg_catalog.format('select count(*) from (%s) z', v_q) into v_n;
 
@@ -220,8 +229,28 @@ begin
         v_note := 'protected: kept, its reference set to NULL';
       end if;
     elsif c.confdeltype = 'c' then
+      -- l20 fixer (review M-1): a row that also points at a kept account is
+      -- never taken by the cascade. Nullable reference → those rows are
+      -- detached first (kept, the reference set to NULL) and only the rest
+      -- cascade; NOT NULL → the run aborts, as the no-action branch does.
       v_action := 'cascade';
-      if v_shared > 0 then v_note := pg_catalog.format('%s of these rows also point at a kept account (the database cascades them, as an admin delete would)', v_shared); end if;
+      if v_shared > 0 then
+        if v_nn then
+          v_action := 'ABORT';
+          v_note := pg_catalog.format('%s rows also point at a kept account and the reference is NOT NULL — the cascade would delete them', v_shared);
+        else
+          insert into _l29_plan (depth, action, rel, con, cols, pcols, parent_q, q, n, note, filt)
+            values (p_depth, 'detach', c.child, c.conname, v_cols, v_pcols, p_q,
+                    v_q || ' and (' || pg_catalog.format(v_spred, a) || ')', v_shared,
+                    pg_catalog.format('%s rows also point at a kept account: kept, the reference set to NULL (not cascaded)', v_shared),
+                    pg_catalog.format(v_spred, 'u'));
+          v_q := v_q || ' and not (' || pg_catalog.format(v_spred, a) || ')';
+          execute pg_catalog.format('select count(*) from (%s) z', v_q) into v_n;
+          if v_n = 0 then
+            continue;
+          end if;
+        end if;
+      end if;
     else -- 'a' no action / 'r' restrict
       if v_shared > 0 then
         if v_nn then
@@ -275,10 +304,11 @@ begin
 
   -- 1. detach (protected / shared rows stay)
   for p in select * from _l29_plan where action = 'detach' order by ord loop
-    execute pg_catalog.format('update %s u set %s where (%s) in (select %s from (%s) pp)',
+    execute pg_catalog.format('update %s u set %s where (%s) in (select %s from (%s) pp)%s',
       pg_temp.l29_name(p.rel),
       (select pg_catalog.string_agg(pg_catalog.format('%I = null', x), ', ') from pg_catalog.unnest(p.cols) x),
-      pg_temp.l29_list('u', p.cols), pg_temp.l29_list('pp', p.pcols), p.parent_q);
+      pg_temp.l29_list('u', p.cols), pg_temp.l29_list('pp', p.pcols), p.parent_q,
+      coalesce(' and (' || p.filt || ')', ''));
   end loop;
 
   -- 2. the blocking test rows, deepest first

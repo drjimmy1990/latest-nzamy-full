@@ -8,6 +8,8 @@
 --   payment_orders      SET NULL (protected) → kept, reference cleared by the FK
 --   receipts            NO ACTION, nullable (protected) → detached, kept
 --   wallet_transactions CASCADE, NOT NULL (protected) → only in a negative control: ABORT
+--   l29_threads         CASCADE, nullable, some rows ALSO pointing at a kept account → those detached, kept; the rest cascade (review M-1)
+--   l29_reviews_nn      CASCADE, NOT NULL, ALSO pointing at a kept account → only in a negative control: ABORT (review M-1)
 alter table auth.users add column email text;
 alter table auth.users add column is_super_admin boolean;
 alter table public.profiles add column is_demo boolean not null default false;
@@ -46,6 +48,16 @@ create table public.wallet_transactions (
   amount int not null
 );
 
+create table public.l29_threads (
+  id serial primary key,
+  lawyer_id uuid references auth.users(id) on delete cascade,
+  client_id uuid references auth.users(id) on delete cascade
+);
+create table public.l29_reviews_nn (
+  id serial primary key,
+  author_id uuid not null references auth.users(id) on delete cascade,
+  subject_id uuid references auth.users(id) on delete cascade
+);
 -- the accounts: the six, admin@, a kept test account, a look-alike, the two kept non-admin accounts
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-000000000001', 'lawyer1@nezamy.sa'),
@@ -107,3 +119,10 @@ insert into public.receipts (issued_to, amount) values ('00000000-0000-4000-8000
 -- cascaded test rows
 insert into library.smart_folders (user_id, name) values ('00000000-0000-4000-8000-000000000001', 'folder');
 insert into public.notifications (user_id, title, body) values ('00000000-0000-4000-8000-0000000000f1', 't', 'b'), ('00000000-0000-4000-8000-0000000000c1', 'kept', 'b');
+-- cascading threads (review M-1): a thread with a kept account stays, detached from the
+-- deleted one; threads only between the six (or with nobody else) cascade away
+insert into public.l29_threads (id, lawyer_id, client_id) values
+  (1, '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000c1'),
+  (2, '00000000-0000-4000-8000-000000000003', null),
+  (3, '00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000006'),
+  (4, '00000000-0000-4000-8000-0000000000c2', '00000000-0000-4000-8000-000000000003');
