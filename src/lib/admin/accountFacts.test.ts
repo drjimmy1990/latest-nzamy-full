@@ -58,6 +58,11 @@ test("the RPC rows parse by user id; junk is skipped, bad numbers read 0", () =>
   assert.equal(m.get("u2")!.walletPoints, 0);
   assert.equal(m.get("u2")!.libraryCredits, 0);
   assert.equal(parseAccountFactsRows(null).size, 0);
+  // l20 fixer (review F7): the card shows the gate the server applies (0 since L20-02), not the
+  // stored setting the RPC returns — negative control: reading library_min_points gave 50 here
+  assert.equal(m.get("u1")!.libraryMinPoints, 0);
+  assert.equal(balanceBreakdown(m.get("u1")!).gateOff, true);
+  assert.match(gateLineAr(balanceBreakdown(m.get("u1")!)), /^بوابة نقاط المكتبة مطفأة/);
   assert.ok(accountFactsMissing("PGRST202") && accountFactsMissing("42883") && !accountFactsMissing("57014"));
 });
 

@@ -14,8 +14,14 @@
  * use). The card shows all three, so «النقاط: 0» never sits beside a banner
  * that says the minimum was reached.
  *
- * Pure: no imports, so `node --test` loads it.
+ * l20 fixer (review F7): the gate's minimum shown is the one the server
+ * APPLIES (pointsGate.effectiveLibraryMinPoints — fixed at 0 since L20-02),
+ * never the stored setting the RPC still returns: a value saved through the
+ * generic settings route cannot make the card claim a gate that is not there.
+ *
+ * Pure: relative imports only, so `node --test` loads it.
  */
+import { effectiveLibraryMinPoints } from "../library/pointsGate.ts";
 
 /** Each founder library-question credit counts this many points at the gate (pointsGate.ts LIBRARY_CREDIT_POINTS). */
 export const LIBRARY_CREDIT_POINTS_AT_GATE = 5;
@@ -35,7 +41,7 @@ export interface AccountFacts {
   libraryEndsAt: string | null;
   walletPoints: number;
   libraryCredits: number;
-  /** library_min_points_to_browse as the gate reads it; 0 = the gate is off. */
+  /** The minimum the gate applies (effectiveLibraryMinPoints, 0 since L20-02); 0 = the gate is off. */
   libraryMinPoints: number;
 }
 
@@ -65,7 +71,8 @@ export function parseAccountFactsRows(data: unknown): Map<string, AccountFacts> 
       libraryEndsAt: str(r.library_ends_at),
       walletPoints: nat(r.wallet_points),
       libraryCredits: nat(r.library_credits),
-      libraryMinPoints: nat(r.library_min_points),
+      // the applied gate, not r.library_min_points (the stored setting) — review F7
+      libraryMinPoints: effectiveLibraryMinPoints(),
     });
   }
   return out;
