@@ -30,6 +30,7 @@ import { isBillingCompanyComplete } from "@/lib/payments/moyasarConfig";
 import type { GatewayDiagnostic, KeyMode } from "@/lib/payments/gatewayDiagnostic";
 import { PaymentRulesCard } from "./_components/PaymentRulesCard";
 import { PlatformLicenceCard } from "./_components/PlatformLicenceCard";
+import { OfficialProfilesCard } from "./_components/OfficialProfilesCard";
 import { FirmRulesCard } from "./_components/FirmRulesCard";
 import { SimpleContractPriceCard } from "./_components/SimpleContractPriceCard";
 import { DrafterRevisionsCard } from "./_components/DrafterRevisionsCard";
@@ -978,6 +979,8 @@ export default function AdminSettingsPage() {
 
       {/* ── l9 public: the platform licence number + issuer (owner file 20 row 4) ── */}
       <PlatformLicenceCard />
+      {/* ── seo3: the official accounts (owner ٢٥٨) — only switched-on ones are published ── */}
+      <OfficialProfilesCard />
 
       {/* ── l12 firm: firm roles that see only assigned cases (Q112), founder storage fair use (N21) ── */}
       <FirmRulesCard />

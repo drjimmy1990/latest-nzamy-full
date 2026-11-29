@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   WhatsappLogo,
   Envelope,
@@ -9,7 +9,6 @@ import {
   Clock,
   ArrowLeft,
   ArrowRight,
-  TwitterLogo,
   Check,
   Warning,
   CaretRight,
@@ -26,6 +25,8 @@ import {
   CONSULTATION_PROVISION_AR,
   CONSULTATION_PROVISION_EN,
 } from "@/constants/legalIdentity";
+import { socialProfileLinks, type OfficialProfile } from "@/lib/publicSeo/officialProfiles";
+import { officialProfileIcon } from "@/components/seo/officialProfileIcons";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -37,6 +38,29 @@ type FormState = {
   message: string;
 };
 
+/**
+ * Owner ٢٥٨ (batch seo3): the «تابعنا على» icons are the official accounts the
+ * admin has switched on (GET /api/v1/public/official-profiles). Nothing until
+ * it answers, and no box at all while none is on — no address is typed here.
+ */
+function useOfficialSocialLinks() {
+  const [links, setLinks] = useState<ReturnType<typeof socialProfileLinks>>([]);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/v1/public/official-profiles")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { profiles?: unknown } | null) => {
+        if (!alive || !body || !Array.isArray(body.profiles)) return;
+        setLinks(socialProfileLinks(body.profiles as OfficialProfile[]));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return links;
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ContactPage() {
@@ -46,6 +70,7 @@ export default function ContactPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const Arrow = isRTL ? ArrowLeft : ArrowRight;
+  const socialLinks = useOfficialSocialLinks();
   // UAT-CONTACT-001 — mirrors the server check in
   // src/app/api/v1/contact/_validate.ts, so an unusable number is caught
   // here instead of coming back as a 400 banner. The field is required on
@@ -190,27 +215,24 @@ export default function ContactPage() {
                 </motion.div>
               ))}
 
-              {/* Social links */}
-              <div className={`rounded-2xl border p-5 ${isDark ? "border-white/10 bg-dark-card" : "border-slate-200 bg-slate-50"}`}>
-                <p className={`mb-3 text-sm font-medium ${isDark ? "text-gray-400" : "text-slate-600"}`}>
-                  {isRTL ? "تابعنا على" : "Follow us on"}
-                </p>
-                <div className="flex gap-3">
-                  {[
-                    // Owner decision Q33 (2026-10-06): only the official X and LinkedIn
-                    // icons, and only after their links are confirmed; every other
-                    // platform's icon is removed (Instagram, YouTube). LinkedIn is out
-                    // as well: linkedin.com/company/nezamy answered 404 when it was
-                    // checked on 2026-08-27. x.com/nezamy blocks automated checks, so
-                    // the owner still has to confirm it is the platform's account.
-                    { icon: TwitterLogo, href: "https://x.com/nezamy", label: "حساب نظامي على منصة إكس", color: "hover:text-sky-400" },
-                  ].map((s, i) => (
-                    <a key={i} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={s.label} className={`rounded-xl border p-3 transition ${isDark ? "border-white/10 text-gray-400" : "border-slate-200 text-slate-500"} ${s.color}`}>
-                      <s.icon size={20} weight="bold" />
-                    </a>
-                  ))}
+              {/* Social links — owner ٢٥٨: only the official accounts the admin has switched on */}
+              {socialLinks.length > 0 && (
+                <div className={`rounded-2xl border p-5 ${isDark ? "border-white/10 bg-dark-card" : "border-slate-200 bg-slate-50"}`}>
+                  <p className={`mb-3 text-sm font-medium ${isDark ? "text-gray-400" : "text-slate-600"}`}>
+                    {isRTL ? "تابعنا على" : "Follow us on"}
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    {socialLinks.map((s) => {
+                      const SocialIcon = officialProfileIcon(s.platform);
+                      return (
+                        <a key={s.platform} href={s.url} target="_blank" rel="noopener noreferrer" aria-label={isRTL ? `حساب نظامي على ${s.labelAr}` : `Nezamy on ${s.labelEn}`} className={`rounded-xl border p-3 transition hover:text-royal dark:hover:text-gold ${isDark ? "border-white/10 text-gray-400" : "border-slate-200 text-slate-500"}`}>
+                          <SocialIcon size={20} weight="bold" />
+                        </a>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* ─ Contact form ─ */}
