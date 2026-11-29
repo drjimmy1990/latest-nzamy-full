@@ -5,7 +5,10 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import {
   BAD_BODY_AR,
+  CAMPAIGN_CODE_CHECK_FAILED_AR,
+  CAMPAIGN_CODE_TAKEN_AR,
   adminCouponMetadataPatch,
+  campaignCodeClash,
   adminDiscountFields,
   couponAudience,
   couponBodyObject,
@@ -212,6 +215,10 @@ export async function POST(request: NextRequest) {
     }
 
     const adminClient = await createServiceClient();
+    // l20 fixer (reviews L-4 / F5): a free-month campaign's code is never an ordinary coupon
+    const clash = await campaignCodeClash(adminClient, code);
+    if (clash === "failed") return NextResponse.json({ error: CAMPAIGN_CODE_CHECK_FAILED_AR }, { status: 503 });
+    if (clash === "clash") return NextResponse.json({ error: CAMPAIGN_CODE_TAKEN_AR }, { status: 409 });
     // l18 (ق٢٦-١١): the writer's role — the super admin's code is not held to the staff's 25 % cap
     const discount = adminDiscountFields(dbDiscountType, body, {
       withNewColumns: await couponsAvailable(adminClient),

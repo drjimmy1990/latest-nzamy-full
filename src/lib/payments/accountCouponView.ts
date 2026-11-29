@@ -31,11 +31,16 @@ export const DISCOUNT_CODE_USE_AT_CHECKOUT_AR = "هذا كود خصم شراء �
 export const PRICING_HREF = "/pricing";
 export const PRICING_LINK_AR = "اذهب إلى الباقات";
 
-/** The campaign trial's refusals (spec v3.4 §٤ — the Article 18 sentence is the owner's). */
+/**
+ * The campaign trial's links in the box (spec v3.4 §٤). Its sentences are the
+ * campaign's own (libraryTrialCore.libraryTrialReplyFromAnswer — l20 fixer,
+ * review L-1: the box no longer keeps copies); the Article 18 sentence is the owner's.
+ */
+// the same words as libraryTrialCore.LIBRARY_TRIAL_ARTICLE18_AR (kept literal: RedeemCodeBox is a client
+// component and must not pull the campaign module; accountCoupons.test.ts pins the two equal)
 export const ARTICLE_18_AR = "هذا العرض مخصّص حصراً للمحامين المرخّصين الممارسين التزاماً بالمادة ١٨ من نظام المحاماة السعودي.";
 export const ARTICLE_18_LINK_AR = "اطّلع على الباقات المتاحة لحسابك";
-export const TRIAL_LICENCE_PENDING_AR = "يُفعَّل هذا العرض بعد اعتماد توثيق رخصتك. أكمل التوثيق ثم أدخل الكود مرة أخرى.";
-export const TRIAL_ALREADY_AR = "سبق تفعيل هذا العرض في حسابك، ويُفعَّل مرة واحدة لكل محامٍ.";
+export const TRIAL_VERIFY_LINK_AR = "اذهب إلى توثيق الرخصة";
 
 export interface AccountRedeemBody {
   kind: string;

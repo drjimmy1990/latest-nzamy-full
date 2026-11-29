@@ -350,6 +350,41 @@ test("checkout: the account-type library lock still applies to the free month", 
   assert.equal(rpcs(log, "redeem_verified_lawyer_trial_coupon").length, 0);
 });
 
+test("l20 fixer (review L-2): his open lib-m1 order is closed only after the free month is granted — a refused trial leaves it as it was", async () => {
+  const OPEN_ORDER = { id: "00000000-0000-0000-0000-0000000020o1", item_id: "lib-m1", status: "initiated", moyasar_intent_id: "pi_open", moyasar_payment_id: null };
+  const run = async (answer?: unknown) => {
+    const { client, log } = db(answer === undefined ? {} : { answer }, (q) =>
+      q.table === "payment_orders" && q.op === "select" ? { data: [OPEN_ORDER] } : undefined,
+    );
+    const cancelled: string[] = [];
+    const m = moyasar();
+    (m.client as unknown as { cancelIntent: (id: string) => Promise<unknown> }).cancelIntent = async (id: string) => {
+      cancelled.push(id);
+      return { ok: true as const, data: { id, status: "canceled" } };
+    };
+    const r = await startCheckoutWith(deps(client, m), input());
+    const closes = log.filter((q) => q.table === "payment_orders" && q.op === "update");
+    return { r, cancelled, closes };
+  };
+  for (const refusal of [
+    { ok: false, error: "already_redeemed" },
+    { ok: false, error: "license_verification_required", verification_status: "pending" },
+    { ok: false, error: "library_active" },
+    { ok: false, error: "campaign_closed" },
+  ]) {
+    const no = await run(refusal);
+    assert.notEqual(no.r.status, 201, refusal.error);
+    assert.deepEqual(no.cancelled, [], `${refusal.error}: his open intent is not cancelled`);
+    assert.equal(no.closes.length, 0, `${refusal.error}: his open order is not closed`);
+  }
+  // negative control: granted → the open order of the item is closed (intent cancelled first), as before
+  const yes = await run();
+  assert.equal(yes.r.status, 201);
+  assert.deepEqual(yes.cancelled, ["pi_open"]);
+  assert.equal(yes.closes.length, 1);
+  assert.deepEqual(yes.closes[0].payload, { status: "cancelled" });
+});
+
 test("checkout: no campaign has this code → the ordinary coupon path (unchanged)", async () => {
   const { client, log } = db({ campaign: null });
   const r = await startCheckoutWith(deps(client), input({ couponCode: "OTHER10" }));

@@ -550,9 +550,10 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // (couponRules / max_discount_pct stay as they are): only on the campaign's
   // plan billed once (else «لا ينطبق على هذا المنتج», T-LIB30-04); Article 18
   // for anything but a lawyer account (T-LIB30-03); the account-type library
-  // lock as 2b; then any open order of the item is closed (as 3f) and the
-  // SQL redeems it (window, practising + verified, once, no running library)
-  // → 201 {trialActivation} at 0 SAR: no order, no Moyasar, no card.
+  // lock as 2b; then the SQL redeems it (window, practising + verified, once,
+  // no running library) → 201 {trialActivation} at 0 SAR: no order, no
+  // Moyasar, no card — and only then any open order of the item is closed
+  // (as 3f; l20 fixer, review L-2: a refused trial closes nothing).
   // A missing campaign table (20261215_10 not run) → the ordinary path.
   if (input.couponCode) {
     const trial = await findLibraryTrialCampaign(admin, input.couponCode);
@@ -573,9 +574,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
       if (!known.onSale) return fail(410, NOT_FOR_SALE_AR);
       const trialListNet = Object.hasOwn(known.prices, input.billing) ? known.prices[input.billing] : undefined;
       if (typeof trialListNet !== "number" || trialListNet <= 0) return fail(400, BILLING_NOT_OFFERED_AR);
-      const supersededTrial = await supersedeEarlierOrders(deps, user.id, known.id);
-      if (supersededTrial.code) console.warn("[payments/checkout] reading earlier open orders failed:", supersededTrial.code);
-      return await redeemLibraryTrialWith(
+      const trialReply = await redeemLibraryTrialWith(
         { admin, testAccountRefusal: (id) => testAccountActivationRefusal(admin, id, input.gatewayMode) },
         {
           userId: user.id,
@@ -587,6 +586,13 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
           attribution: { utmSource: input.attribution?.utm_source ?? null, utmCampaign: input.attribution?.utm_campaign ?? null },
         },
       );
+      // l20 fixer (review L-2): his open orders of the item are closed only
+      // once the free month is granted — a refused trial leaves them as they were
+      if (trialReply.status === 201) {
+        const supersededTrial = await supersedeEarlierOrders(deps, user.id, known.id);
+        if (supersededTrial.code) console.warn("[payments/checkout] reading earlier open orders failed:", supersededTrial.code);
+      }
+      return trialReply;
     }
   }
 

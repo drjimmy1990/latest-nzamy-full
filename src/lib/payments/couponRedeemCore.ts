@@ -58,13 +58,17 @@
  *     (couponGrantRules.libraryDaysListNet + 1 SAR per point);
  *   - a points code's lot lasts the code's own gift_points_valid_days, else
  *     the platform's gift_valid_days;
- *   - a code that is not in public.coupons is offered to the campaign's
- *     trial function by its name (redeem_verified_lawyer_trial_coupon, spec
- *     v3.4 §٤ — the free library month): granted → 200 {kind:
- *     "library_trial"}; not a practising advocate → 403 with the Article 18
- *     sentence and a link to /pricing; licence not verified → 403; used → 409;
- *     closed / unknown, or the function not there yet → the one «invalid»
- *     sentence;
+ *   - a free-month campaign's code (verified_library_trial_campaign, looked
+ *     up FIRST, as checkout's step 2t) is the campaign's free library month
+ *     (spec v3.4 §٤), with checkout's gates (l20 fixer, review L-1): Article
+ *     18, the library lock for the account type, the test-account rule, then
+ *     redeem_verified_lawyer_trial_coupon through the campaign's own
+ *     redeemLibraryTrialWith — granted → 200 {kind: "library_trial"}; every
+ *     refusal (closed, full, library active, already redeemed, licence, not
+ *     an advocate) with the campaign's own status and sentence
+ *     (libraryTrialReplyFromAnswer), its /pricing tab or licence page as the
+ *     box's link. A code that is neither a campaign's nor in public.coupons →
+ *     the one «invalid» sentence;
  *   - a discount code answers the owner's sentence («استخدمه في صفحة الدفع»)
  *     with a link to /pricing, never consumed;
  *   - every granted code leaves an in-app notice (deps.notify);
@@ -94,17 +98,23 @@ import type { LicenceFacts } from "./licenceGate.ts";
 import { LIBRARY_ACCOUNT_LOCKED_AR } from "../library/accountAccess.ts";
 import { isMissingColumnError } from "../library/optionalColumn.ts";
 import {
-  ARTICLE_18_AR,
   ARTICLE_18_LINK_AR,
   DISCOUNT_CODE_USE_AT_CHECKOUT_AR,
   PRICING_HREF,
   PRICING_LINK_AR,
-  TRIAL_ALREADY_AR,
-  TRIAL_LICENCE_PENDING_AR,
+  TRIAL_VERIFY_LINK_AR,
   accountRedeemDoneAr,
   giftCodeNotice,
 } from "./accountCouponView.ts";
 import { redeemDoneAr } from "./freeActivationView.ts";
+import {
+  LIBRARY_TRIAL_BILLING,
+  findLibraryTrialCampaign,
+  libraryTrialArticle18Reply,
+  redeemLibraryTrialWith,
+  type LibraryTrialCampaignRow,
+  type LibraryTrialReply,
+} from "../library/libraryTrialCore.ts";
 
 export const REDEEM_UNAVAILABLE_AR = "تفعيل الأكواد غير متاح حالياً، حاول مرة أخرى بعد قليل";
 export const REDEEM_AUDIENCE_AR = "هذا الكود لباقة غير متاحة لنوع حسابك";
@@ -256,29 +266,63 @@ async function auditAccountRedemption(
   }
 }
 
-/** A code that is not in public.coupons: the campaign's free library month, by its function's name (spec v3.4 §٤). */
-async function redeemCampaignTrial(deps: RedeemDeps, userId: string, code: string): Promise<RedeemReply> {
-  const { data, error } = await deps.admin.rpc(TRIAL_REDEEM_FN, { p_user_id: userId, p_coupon: code });
-  if (error) {
-    // the campaign's file not run yet: the code is simply not known here
-    if (MISSING_FUNCTION.has(String(error.code ?? ""))) return fail(400, COUPON_INVALID_AR);
-    console.error("[coupons/redeem] the trial function failed:", error.code);
-    return fail(503, REDEEM_UNAVAILABLE_AR);
+/**
+ * The campaign's reply (libraryTrialCore.LibraryTrialReply) in the box's
+ * shape: the same status and the same sentence; a /pricing tab or the licence
+ * page becomes the box's link.
+ */
+export function boxReplyFromTrialReply(reply: LibraryTrialReply, code: string): RedeemReply {
+  if (reply.status === 201) {
+    const a = reply.body.trialActivation;
+    return { status: 200, body: { kind: "library_trial", code, days: a.trialDays, endsAt: a.endsAt } };
   }
-  const answer = (data ?? {}) as { ok?: unknown; error?: unknown; trial_days?: unknown; ends_at?: unknown };
-  if (answer.ok === true) {
-    const days = Number(answer.trial_days);
-    const endsAt = typeof answer.ends_at === "string" ? answer.ends_at : "";
-    const body = { kind: "library_trial" as const, code, days: Number.isSafeInteger(days) && days > 0 ? days : 0, endsAt };
-    await notifyGranted(deps, userId, accountRedeemDoneAr(body) ?? "");
-    return { status: 200, body };
+  const { error, pricingHref, verifyHref } = reply.body;
+  if (pricingHref) return fail(reply.status, error, { href: pricingHref, hrefLabel: ARTICLE_18_LINK_AR });
+  if (verifyHref) return fail(reply.status, error, { href: verifyHref, hrefLabel: TRIAL_VERIFY_LINK_AR });
+  return fail(reply.status, error);
+}
+
+/**
+ * The campaign's free library month (spec v3.4 §٤), entered in the box. The
+ * same gates as checkout's step 2t (l20 fixer, review L-1): Article 18 first,
+ * the library lock for the account type, then the campaign's own redemption
+ * (redeemLibraryTrialWith: the test-account rule, then the SQL), whose every
+ * refusal is mapped by libraryTrialReplyFromAnswer — never a copy here.
+ */
+async function redeemCampaignTrial(
+  deps: RedeemDeps,
+  input: { userId: string; userType: string | null; code: string; campaign: LibraryTrialCampaignRow; catalog: Readonly<Record<string, PayableItem>> },
+): Promise<RedeemReply> {
+  const { admin } = deps;
+  if (input.userType !== "lawyer") return boxReplyFromTrialReply(libraryTrialArticle18Reply(input.userType), input.code);
+  if (deps.libraryAccountAllowed) {
+    let open = false;
+    try {
+      open = (await deps.libraryAccountAllowed(input.userId)) === true;
+    } catch {
+      open = false;
+    }
+    if (!open) return fail(403, LIBRARY_ACCOUNT_LOCKED_AR);
   }
-  const reason = typeof answer.error === "string" ? answer.error : "";
-  if (reason === "not_advocate_lawyer") return fail(403, ARTICLE_18_AR, { href: PRICING_HREF, hrefLabel: ARTICLE_18_LINK_AR });
-  if (reason === "license_verification_required") return fail(403, TRIAL_LICENCE_PENDING_AR);
-  if (reason === "already_redeemed") return fail(409, TRIAL_ALREADY_AR);
-  if (reason && reason !== "campaign_closed_or_invalid_coupon") console.error("[coupons/redeem] the trial function answered:", reason.slice(0, 40));
-  return fail(400, COUPON_INVALID_AR);
+  const item = resolveItem(input.campaign.plan_ref, input.catalog);
+  const listNet = item && Object.hasOwn(item.prices, LIBRARY_TRIAL_BILLING) ? item.prices[LIBRARY_TRIAL_BILLING as Billing] : undefined;
+  const trial = await redeemLibraryTrialWith(
+    {
+      admin,
+      ...(deps.gatewayMode !== undefined ? { testAccountRefusal: (id: string) => testAccountActivationRefusal(admin, id, deps.gatewayMode) } : {}),
+    },
+    {
+      userId: input.userId,
+      userType: input.userType,
+      code: input.code,
+      campaign: input.campaign,
+      labelAr: item?.labelAr ?? "",
+      listNet: typeof listNet === "number" ? listNet : 0,
+    },
+  );
+  const reply = boxReplyFromTrialReply(trial, input.code);
+  if (reply.status === 200) await notifyGranted(deps, input.userId, accountRedeemDoneAr(reply.body) ?? "");
+  return reply;
 }
 
 async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unknown }): Promise<RedeemReply> {
@@ -294,6 +338,14 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
   const rawType = (profile as { user_type?: unknown }).user_type;
   const userType = typeof rawType === "string" ? rawType : null;
 
+  // 1t. l20 fixer (review L-4 / F5): a campaign's code is the free month here
+  // too, looked up FIRST as checkout's step 2t does — so a coupons row with
+  // the same code (the admin route now refuses one) never answers otherwise.
+  // A missing campaign table (20261215_10 not run) → the ordinary coupons.
+  const campaign = await findLibraryTrialCampaign(admin, code);
+  if (campaign.failed) return fail(503, REDEEM_UNAVAILABLE_AR);
+  if (campaign.row) return redeemCampaignTrial(deps, { userId: input.userId, userType, code, campaign: campaign.row, catalog });
+
   // 2. the coupon
   const { data, error } = await readCoupon(admin, code);
   if (error) {
@@ -301,8 +353,8 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
     return fail(503, REDEEM_UNAVAILABLE_AR);
   }
   const row = data as CouponRedeemRow | null;
-  // l20: not a row of public.coupons — the campaign's trial code, or nothing
-  if (!row) return redeemCampaignTrial(deps, input.userId, code);
+  // not a campaign's code and not a row of public.coupons: unknown
+  if (!row) return fail(400, COUPON_INVALID_AR);
   if (row.active !== true || !insideDates(row, now)) return fail(400, COUPON_INVALID_AR);
   const audience = Array.isArray(row.eligible_user_types) ? row.eligible_user_types : [];
   if (audience.length > 0 && !(userType !== null && audience.includes(userType))) return fail(400, COUPON_INVALID_AR);

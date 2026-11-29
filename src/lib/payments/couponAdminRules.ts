@@ -48,6 +48,7 @@
  * Pure: relative `.ts` imports only (the price book), so `node --test` loads it.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { PRICE_BOOK } from "../pricing/priceBook.ts";
 
 /** The default cap of a new code (owner ١٥٥: 25 %, top-ups never). */
@@ -510,4 +511,40 @@ export function couponExpectedUpdatedAt(
     return { ok: false, error: EXPECTED_UPDATED_AT_AR };
   }
   return { ok: true, value: raw };
+}
+
+// ── l20 fixer (reviews L-4 / F5): a campaign's code is never an ordinary coupon ──
+
+/** Create: the typed code is a free-month campaign's code (verified_library_trial_campaign.coupon_code). */
+export const CAMPAIGN_CODE_TAKEN_AR =
+  "هذا الكود محجوز لعرض الشهر المجاني للمحامين، فلا يصلح لكوبون آخر. اختر كوداً غيره.";
+/** Edit: an existing coupon carries a campaign's code — it may only be stopped or deleted. */
+export const CAMPAIGN_CODE_TAKEN_EDIT_AR =
+  "كود هذا الكوبون محجوز لعرض الشهر المجاني للمحامين، فلا يُفعَّل ولا يُعدَّل. يمكنك إيقافه أو حذفه فقط.";
+export const CAMPAIGN_CODE_CHECK_FAILED_AR = "تعذّر التحقق من الكود الآن، ولم يُحفظ شيء. حاول مرة أخرى بعد قليل.";
+
+/** Both sides compared as checkout compares them: trimmed, upper-case. */
+export function sameCouponCode(a: unknown, b: unknown): boolean {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const x = a.trim().toUpperCase();
+  return x !== "" && x === b.trim().toUpperCase();
+}
+
+const CAMPAIGN_TABLE_MISSING: ReadonlySet<string> = new Set(["42P01", "PGRST205"]);
+
+/**
+ * Is `code` a campaign's code? Reads every campaign row's code (a handful)
+ * and compares them case-insensitively. "free" also when the campaign table
+ * is not there yet (20261215_10 not run); "failed" on any other read error —
+ * the caller refuses the save (fail closed).
+ */
+export async function campaignCodeClash(admin: SupabaseClient, code: unknown): Promise<"clash" | "free" | "failed"> {
+  try {
+    const { data, error } = await admin.from("verified_library_trial_campaign").select("coupon_code").limit(500);
+    if (error) return CAMPAIGN_TABLE_MISSING.has(String(error.code ?? "")) ? "free" : "failed";
+    const rows = Array.isArray(data) ? (data as Array<{ coupon_code?: unknown }>) : [];
+    return rows.some((r) => sameCouponCode(r.coupon_code, code)) ? "clash" : "free";
+  } catch {
+    return "failed";
+  }
 }

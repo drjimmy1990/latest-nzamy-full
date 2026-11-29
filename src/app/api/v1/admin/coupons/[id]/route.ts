@@ -14,6 +14,9 @@ import {
   couponDateIso,
   couponExpectedUpdatedAt,
   isCouponId,
+  CAMPAIGN_CODE_CHECK_FAILED_AR,
+  CAMPAIGN_CODE_TAKEN_EDIT_AR,
+  campaignCodeClash,
 } from "@/lib/payments/couponAdminRules";
 import {
   POINTS_GRANT_INVALID_AR,
@@ -254,6 +257,14 @@ export async function PATCH(
     // l16 (س٢١٣ أ): the row this save leaves, if it is an active management code
     const high = highCouponIssue({ ...prior, ...updateData }, gate.role);
     if (high) return NextResponse.json({ error: high }, { status: 400 });
+
+    // l20 fixer (reviews L-4 / F5): a coupon that carries a free-month campaign's
+    // code may only be stopped (or deleted) — never left active by a save
+    if (({ ...prior, ...updateData } as { active?: unknown }).active === true) {
+      const clash = await campaignCodeClash(adminClient, prior.code);
+      if (clash === "failed") return NextResponse.json({ error: CAMPAIGN_CODE_CHECK_FAILED_AR }, { status: 503 });
+      if (clash === "clash") return NextResponse.json({ error: CAMPAIGN_CODE_TAKEN_EDIT_AR }, { status: 409 });
+    }
 
     const changed = Object.keys(updateData);
     if (changed.length === 0) {

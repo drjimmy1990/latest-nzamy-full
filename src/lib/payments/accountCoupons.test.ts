@@ -28,13 +28,13 @@ import {
   REDEEM_FAILURE_WINDOW_MS,
   REDEEM_UNAVAILABLE_AR,
   TRIAL_REDEEM_FN,
+  boxReplyFromTrialReply,
   redeemCouponWith,
 } from "./couponRedeemCore.ts";
 import {
   ARTICLE_18_AR,
   DISCOUNT_CODE_USE_AT_CHECKOUT_AR,
-  TRIAL_ALREADY_AR,
-  TRIAL_LICENCE_PENDING_AR,
+  TRIAL_VERIFY_LINK_AR,
   accountRedeemDoneAr,
   accountRedemptionItemAr,
   daysAr,
@@ -70,6 +70,27 @@ import {
 import { PAYABLE_ITEMS, type PayableItem } from "./catalog.ts";
 import { freeActivationItemAr, freeActivationView, FREE_ACTIVATION_COLUMNS } from "./freeActivationView.ts";
 import { LIBRARY_ACCOUNT_LOCKED_AR } from "../library/accountAccess.ts";
+import {
+  LIBRARY_TRIAL_ACTIVE_AR,
+  LIBRARY_TRIAL_ALREADY_AR,
+  LIBRARY_TRIAL_ARTICLE18_AR,
+  LIBRARY_TRIAL_CLOSED_AR,
+  LIBRARY_TRIAL_FULL_AR,
+  LIBRARY_TRIAL_UNAVAILABLE_AR,
+  LIBRARY_TRIAL_VERIFY_AR,
+  LIBRARY_TRIAL_VERIFY_HREF,
+  LIBRARY_TRIAL_VERIFY_PENDING_AR,
+  libraryTrialReplyFromAnswer,
+  type LibraryTrialCampaignRow,
+} from "../library/libraryTrialCore.ts";
+import { DEMO_LIVE_PAYMENT_AR } from "../api/dbErrorCore.ts";
+import {
+  CAMPAIGN_CODE_CHECK_FAILED_AR,
+  CAMPAIGN_CODE_TAKEN_AR,
+  CAMPAIGN_CODE_TAKEN_EDIT_AR,
+  campaignCodeClash,
+  sameCouponCode,
+} from "./couponAdminRules.ts";
 
 const USER = "00000000-0000-0000-0000-0000000020a1";
 const RED = "00000000-0000-0000-0000-0000000020c1";
@@ -102,6 +123,10 @@ interface Opts {
   account?: object;
   trial?: { data?: unknown; error?: { code: string; message?: string } };
   missingL20Columns?: boolean;
+  /** l20 fixer: the campaign row with this code (absent → none). */
+  campaign?: object | null;
+  campaignRead?: { error: { code: string } };
+  testAccount?: boolean;
 }
 
 function db(o: Opts = {}, over?: FakeHandler) {
@@ -109,6 +134,7 @@ function db(o: Opts = {}, over?: FakeHandler) {
     const r = over?.(q);
     if (r) return r;
     if (q.table === "profiles") return { data: { user_type: o.userType ?? "lawyer" } };
+    if (q.table === "verified_library_trial_campaign") return o.campaignRead ?? { data: o.campaign ? [o.campaign] : [] };
     if (q.table === "coupons") {
       if (o.missingL20Columns && String(q.columns ?? "").includes("library_days_granted")) {
         return { error: { code: "42703", message: "column coupons.library_days_granted does not exist" } };
@@ -120,7 +146,7 @@ function db(o: Opts = {}, over?: FakeHandler) {
       return { data: { status: "granted", id: RED, kind: "points", points: 100, receipt_number: "NZ-2026-000301" } };
     }
     if (q.op === "rpc" && q.table === TRIAL_REDEEM_FN) return o.trial ?? { data: { ok: false, error: "campaign_closed_or_invalid_coupon" } };
-    if (q.op === "rpc" && q.table === "is_test_account") return { data: false };
+    if (q.op === "rpc" && q.table === "is_test_account") return { data: o.testAccount === true };
     return { data: null };
   });
 }
@@ -266,26 +292,146 @@ test("before 20261215_30 the coupon is read again without the new columns (a poi
 
 // ─── the campaign's trial code ─────────────────────────────────────────────
 
-test("a code not in public.coupons goes to the campaign's trial function by its name; its answers map to the box's", async () => {
-  const run = async (trial: Opts["trial"]) => {
-    const { client, log } = db({ coupon: null, trial });
-    const { d, notices } = deps(client);
-    const r = await redeemCouponWith(d, { userId: USER, code: "campaigncode" });
-    return { r, log, notices };
-  };
-  const ok = await run({ data: { ok: true, trial_days: 30, ends_at: "2026-12-31T10:00:00Z", payable_sar: 0 } });
-  assert.deepEqual(ok.r, { status: 200, body: { kind: "library_trial", code: "CAMPAIGNCODE", days: 30, endsAt: "2026-12-31T10:00:00Z" } });
-  assert.deepEqual(rpcs(ok.log, TRIAL_REDEEM_FN)[0].payload, { p_user_id: USER, p_coupon: "CAMPAIGNCODE" });
+/** The campaign row as an operator opens it (the code is test data, never a literal of the app). */
+const CAMPAIGN_ROW: LibraryTrialCampaignRow = {
+  id: "00000000-0000-0000-0000-0000000020ca",
+  slug: "library_30d_launch_v3",
+  coupon_code: "CAMPAIGNCODE",
+  plan_ref: "lib-m1",
+  trial_days: 30,
+  fallback_ai_points: 25,
+  starts_at: "2026-11-01T00:00:00.000Z",
+  ends_at: "2027-01-31T20:59:59.000Z",
+  max_redemptions: null,
+  is_active: true,
+};
+const TRIAL_OK = {
+  ok: true, redemption_id: "00000000-0000-0000-0000-0000000020d1", campaign: CAMPAIGN_ROW.slug, coupon_code: "CAMPAIGNCODE",
+  plan_ref: "lib-m1", trial_days: 30, starts_at: NOW.toISOString(), ends_at: "2026-12-31T10:00:00.000Z", free_questions_left: 10, fallback_points: 0,
+};
+
+async function runTrial(o: Opts, extra: object = {}) {
+  const { client, log } = db({ coupon: null, campaign: CAMPAIGN_ROW, ...o });
+  const { d, notices } = deps(client, extra);
+  const r = await redeemCouponWith(d, { userId: USER, code: "campaigncode" });
+  return { r, log, notices };
+}
+
+test("a campaign's code in the box → the campaign's own redemption (redeemLibraryTrialWith) by the function's name; granted → library_trial + a notice", async () => {
+  const ok = await runTrial({ trial: { data: TRIAL_OK } });
+  assert.deepEqual(ok.r, { status: 200, body: { kind: "library_trial", code: "CAMPAIGNCODE", days: 30, endsAt: "2026-12-31T10:00:00.000Z" } });
+  assert.deepEqual(rpcs(ok.log, TRIAL_REDEEM_FN)[0].payload, { p_user_id: USER, p_coupon: "CAMPAIGNCODE", p_utm_source: null, p_utm_campaign: null, p_ctwa_clid: null });
   assert.equal(ok.notices.length, 1);
-  const art18 = await run({ data: { ok: false, error: "not_advocate_lawyer", message_ar: "x" } });
-  assert.deepEqual(art18.r, { status: 403, body: { error: ARTICLE_18_AR, href: "/pricing", hrefLabel: "اطّلع على الباقات المتاحة لحسابك" } });
-  assert.deepEqual((await run({ data: { ok: false, error: "license_verification_required" } })).r, { status: 403, body: { error: TRIAL_LICENCE_PENDING_AR } });
-  assert.deepEqual((await run({ data: { ok: false, error: "already_redeemed" } })).r, { status: 409, body: { error: TRIAL_ALREADY_AR } });
-  assert.deepEqual((await run({ data: { ok: false, error: "campaign_closed_or_invalid_coupon" } })).r, { status: 400, body: { error: COUPON_INVALID_AR } });
-  // the campaign's file not run yet: simply an unknown code (never a link, never a 503)
-  assert.deepEqual((await run({ error: { code: "PGRST202" } })).r, { status: 400, body: { error: COUPON_INVALID_AR } });
-  assert.deepEqual((await run({ error: { code: "42883" } })).r, { status: 400, body: { error: COUPON_INVALID_AR } });
-  assert.equal((await run({ error: { code: "08006" } })).r.status, 503);
+  assert.equal(ok.log.filter((q) => q.table === "coupons").length, 0, "a campaign's code never reaches the ordinary coupons");
+  // a code that is neither a campaign's nor a coupon: the one «invalid» sentence, no trial call
+  const none = await runTrial({ campaign: null });
+  assert.deepEqual(none.r, { status: 400, body: { error: COUPON_INVALID_AR } });
+  assert.equal(rpcs(none.log, TRIAL_REDEEM_FN).length, 0);
+  // the campaign table not there yet (20261215_10 not run) → the ordinary coupons; unreadable → 503
+  const missing = await runTrial({ campaignRead: { error: { code: "42P01" } } });
+  assert.deepEqual(missing.r, { status: 400, body: { error: COUPON_INVALID_AR } });
+  assert.equal(missing.log.filter((q) => q.table === "coupons").length, 1);
+  assert.deepEqual((await runTrial({ campaignRead: { error: { code: "08006" } } })).r, { status: 503, body: { error: REDEEM_UNAVAILABLE_AR } });
+  // the trial function failing → the campaign's own «unavailable» sentence (503), nothing granted
+  assert.deepEqual((await runTrial({ trial: { error: { code: "08006" } } })).r, { status: 503, body: { error: LIBRARY_TRIAL_UNAVAILABLE_AR } });
+});
+
+test("l20 fixer (review L-1): every refusal of the trial function answers in the box exactly as at checkout (libraryTrialReplyFromAnswer) — closed, full, library active, already redeemed, licence, not an advocate", async () => {
+  const cases: Array<[Record<string, unknown>, number, string, { href: string; hrefLabel: string } | null]> = [
+    [{ ok: false, error: "campaign_closed_or_invalid_coupon", reason: "closed" }, 409, LIBRARY_TRIAL_CLOSED_AR, null],
+    [{ ok: false, error: "campaign_closed" }, 409, LIBRARY_TRIAL_CLOSED_AR, null],
+    [{ ok: false, error: "campaign_closed_or_invalid_coupon", reason: "invalid" }, 400, COUPON_INVALID_AR, null],
+    [{ ok: false, error: "campaign_full" }, 409, LIBRARY_TRIAL_FULL_AR, null],
+    [{ ok: false, error: "library_active" }, 409, LIBRARY_TRIAL_ACTIVE_AR, null],
+    [{ ok: false, error: "already_redeemed" }, 409, LIBRARY_TRIAL_ALREADY_AR, null],
+    [{ ok: false, error: "license_verification_required", verification_status: "pending" }, 403, LIBRARY_TRIAL_VERIFY_PENDING_AR, null],
+    [{ ok: false, error: "license_verification_required", verification_status: "none" }, 403, LIBRARY_TRIAL_VERIFY_AR, { href: LIBRARY_TRIAL_VERIFY_HREF, hrefLabel: TRIAL_VERIFY_LINK_AR }],
+    [{ ok: false, error: "not_advocate_lawyer", user_type: "lawyer" }, 403, LIBRARY_TRIAL_ARTICLE18_AR, { href: "/pricing?audience=lawyers", hrefLabel: "اطّلع على الباقات المتاحة لحسابك" }],
+    [{ ok: false, error: "something_new" }, 503, LIBRARY_TRIAL_UNAVAILABLE_AR, null],
+  ];
+  for (const [answer, status, error, link] of cases) {
+    const { r, notices } = await runTrial({ trial: { data: answer } });
+    assert.deepEqual(r, { status, body: link ? { error, ...link } : { error } }, JSON.stringify(answer));
+    // the same as the campaign's own mapping — one source, no copy
+    const viaCampaign = boxReplyFromTrialReply(libraryTrialReplyFromAnswer(answer, { userType: "lawyer", labelAr: "", listNet: 0 }), "CAMPAIGNCODE");
+    assert.deepEqual(r, viaCampaign, JSON.stringify(answer));
+    assert.equal(notices.length, 0);
+  }
+  // negative control (run before the fix): the old box answered «invalid» (400) for closed / full / library active
+  assert.notEqual(LIBRARY_TRIAL_FULL_AR, COUPON_INVALID_AR);
+  // the box's Article 18 words are the campaign's (kept literal for the client box)
+  assert.equal(ARTICLE_18_AR, LIBRARY_TRIAL_ARTICLE18_AR);
+});
+
+test("l20 fixer (review L-1): the box applies checkout's gates to the free month — Article 18, the library lock for the account type, the test-account rule — before the trial function", async () => {
+  // Article 18: an individual → the owner's sentence + his own /pricing tab, no read of the lock, no SQL
+  let lockAsked = 0;
+  const art = await runTrial({ userType: "individual", trial: { data: TRIAL_OK } }, { libraryAccountAllowed: async () => { lockAsked++; return true; } });
+  assert.equal(art.r.status, 403);
+  assert.equal((art.r.body as { error: string }).error, LIBRARY_TRIAL_ARTICLE18_AR);
+  assert.match(String((art.r.body as { href?: string }).href), /^\/pricing\?audience=/);
+  assert.equal(rpcs(art.log, TRIAL_REDEEM_FN).length, 0);
+  assert.equal(lockAsked, 0);
+  // the library lock: closed for his account type → 403, no SQL; a throw is a refusal too
+  for (const allowed of [async () => false, async () => { throw new Error("down"); }]) {
+    const locked = await runTrial({ trial: { data: TRIAL_OK } }, { libraryAccountAllowed: allowed });
+    assert.deepEqual(locked.r, { status: 403, body: { error: LIBRARY_ACCOUNT_LOCKED_AR } });
+    assert.equal(rpcs(locked.log, TRIAL_REDEEM_FN).length, 0);
+  }
+  // negative control: the lock open → the trial function runs
+  const open = await runTrial({ trial: { data: TRIAL_OK } }, { libraryAccountAllowed: async () => true });
+  assert.equal(open.r.status, 200);
+  assert.equal(rpcs(open.log, TRIAL_REDEEM_FN).length, 1);
+  // the test-account rule: a test account in live mode → refused, no SQL
+  const demo = await runTrial({ testAccount: true, trial: { data: TRIAL_OK } }, { gatewayMode: "live" });
+  assert.deepEqual(demo.r, { status: 403, body: { error: DEMO_LIVE_PAYMENT_AR } });
+  assert.equal(rpcs(demo.log, TRIAL_REDEEM_FN).length, 0);
+  // negative controls: the same account in test mode, or a real account in live mode → granted
+  const testMode = await runTrial({ testAccount: true, trial: { data: TRIAL_OK } }, { gatewayMode: "test" });
+  assert.equal(testMode.r.status, 200);
+  const real = await runTrial({ testAccount: false, trial: { data: TRIAL_OK } }, { gatewayMode: "live" });
+  assert.equal(real.r.status, 200);
+  assert.equal(rpcs(real.log, "is_test_account").length, 1);
+});
+
+test("l20 fixer (reviews L-4 / F5): a coupons row with a campaign's code — the box answers the campaign, as checkout does", async () => {
+  const clash = { ...DISCOUNT_COUPON, code: "CAMPAIGNCODE" };
+  const r = await runTrial({ coupon: clash, trial: { data: TRIAL_OK } });
+  assert.equal(r.r.status, 200);
+  assert.equal((r.r.body as { kind: string }).kind, "library_trial");
+  assert.equal(r.log.filter((q) => q.table === "coupons").length, 0);
+  // negative control: without the campaign row the same code is the ordinary discount code
+  const plain = await runTrial({ coupon: clash, campaign: null });
+  assert.equal((plain.r.body as { kind?: string }).kind, "discount");
+});
+
+test("l20 fixer (reviews L-4 / F5): the admin coupons routes refuse a campaign's code (case-insensitive), fail closed on a failed read", async () => {
+  assert.equal(sameCouponCode(" campaignCode ", "CAMPAIGNCODE"), true);
+  assert.equal(sameCouponCode("CAMPAIGNCODE2", "CAMPAIGNCODE"), false);
+  assert.equal(sameCouponCode("", ""), false);
+  const clashDb = (r: { data?: unknown; error?: { code: string } }) =>
+    fakeDb((q) => (q.table === "verified_library_trial_campaign" ? r : { data: null })).client;
+  assert.equal(await campaignCodeClash(clashDb({ data: [{ coupon_code: "CampaignCode" }] }), " campaigncode "), "clash");
+  // negative controls: another code, no campaign, the table not there yet → free; any other error → failed
+  assert.equal(await campaignCodeClash(clashDb({ data: [{ coupon_code: "CAMPAIGNCODE" }] }), "SAVE10"), "free");
+  assert.equal(await campaignCodeClash(clashDb({ data: [] }), "CAMPAIGNCODE"), "free");
+  assert.equal(await campaignCodeClash(clashDb({ error: { code: "42P01" } }), "CAMPAIGNCODE"), "free");
+  assert.equal(await campaignCodeClash(clashDb({ error: { code: "08006" } }), "CAMPAIGNCODE"), "failed");
+  assert.match(CAMPAIGN_CODE_TAKEN_AR, /محجوز لعرض الشهر المجاني/);
+  assert.match(CAMPAIGN_CODE_TAKEN_EDIT_AR, /إيقافه أو حذفه/);
+  assert.ok(CAMPAIGN_CODE_CHECK_FAILED_AR.length > 0);
+  // the routes: POST before the insert, PATCH before the update when the row stays active
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const post = read("../../app/api/v1/admin/coupons/route.ts");
+  const postCheck = post.indexOf("await campaignCodeClash(adminClient, code)");
+  assert.ok(postCheck > 0 && postCheck < post.indexOf(".insert(insertRow)"));
+  assert.match(post, /clash === "clash"\) return NextResponse\.json\(\{ error: CAMPAIGN_CODE_TAKEN_AR \}, \{ status: 409 \}\)/);
+  assert.match(post, /clash === "failed"\) return NextResponse\.json\(\{ error: CAMPAIGN_CODE_CHECK_FAILED_AR \}, \{ status: 503 \}\)/);
+  const patch = read("../../app/api/v1/admin/coupons/[id]/route.ts");
+  const patchCheck = patch.indexOf("await campaignCodeClash(adminClient, prior.code)");
+  assert.ok(patchCheck > 0 && patchCheck < patch.indexOf(".update({ ...updateData"));
+  assert.match(patch, /\(\{ \.\.\.prior, \.\.\.updateData \} as \{ active\?: unknown \}\)\.active === true/);
+  assert.match(patch, /CAMPAIGN_CODE_TAKEN_EDIT_AR \}, \{ status: 409 \}/);
 });
 
 // ─── the failure budget ─────────────────────────────────────────────────────
@@ -315,9 +461,11 @@ test("T-L20-09 (5): 5 refused answers in 15 minutes stop the box (429 before any
   for (let i = 0; i < 7; i++) await redeemCouponWith(deps(good.client, { failures: f2 }).d, { userId: USER, code: "LIB30" });
   assert.equal(f2.check(USER).ok, true);
   // negative control: a wide budget lets the 6th refusal reach the database
+  // (l20 fixer: an unknown code no longer calls the trial function — the coupons read is the database touch counted)
   const wide = createCouponAttemptBudget({ max: 1_000 });
-  for (let i = 0; i < 6; i++) await redeemCouponWith(deps(bad.client, { failures: wide }).d, { userId: "nc", code: `GUESS${i}` });
-  assert.equal(rpcs(bad.log, TRIAL_REDEEM_FN).filter((q) => (q.payload as { p_user_id: string }).p_user_id === "nc").length, 6);
+  const nc = db({ coupon: null });
+  for (let i = 0; i < 6; i++) await redeemCouponWith(deps(nc.client, { failures: wide }).d, { userId: "nc", code: `GUESS${i}` });
+  assert.equal(nc.log.filter((q) => q.table === "coupons").length, 6);
 });
 
 // ─── the price-book value, the bounds ───────────────────────────────────────
