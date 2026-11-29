@@ -40,7 +40,8 @@ test("no founder price (or no yearly library) → no figure at all", () => {
 test("the table: library, office, bundle, drafter points, founder points — from the book", () => {
   const groups = founderStandaloneGroups();
   const flat = Object.fromEntries(groups.map((g) => [g.title, g.rows.map((r) => `${r.label}=${r.amount}`)]));
-  assert.deepEqual(flat["المكتبة القانونية"], ["ربع سنوي=١٬٩٩٠ ر.س", "نصف سنوي=٣٬٧٩٠ ر.س", "سنوي=٦٬٩٩٠ ر.س"]);
+  // l20: the campaign's lib-m1 (1,199 SAR, 30 days) is on sale, so it leads the library row
+  assert.deepEqual(flat["المكتبة القانونية"], ["شهري=١٬١٩٩ ر.س", "ربع سنوي=١٬٩٩٠ ر.س", "نصف سنوي=٣٬٧٩٠ ر.س", "سنوي=٦٬٩٩٠ ر.س"]);
   assert.deepEqual(flat["إدارة المكتب"], ["ربع سنوي=١٬٢٠٠ ر.س", "نصف سنوي=٢٬١٩٠ ر.س", "سنوي=٣٬٩٩٠ ر.س"]);
   assert.deepEqual(flat["إدارة المكتب مع المكتبة القانونية"], ["سنوي=٩٬٣٣٣ ر.س"]);
   assert.deepEqual(

@@ -322,11 +322,19 @@ test("T-L20-09 (5): 5 refused answers in 15 minutes stop the box (429 before any
 
 // ─── the price-book value, the bounds ───────────────────────────────────────
 
-test("the listed value of N days: the shortest library pass on sale, pro rata — never invented", () => {
+test("the listed value of N days: the cheapest pass per day that fits, pro rata — never invented, never above the book", () => {
   const q1 = PAYABLE_ITEMS["lib-q1"];
   assert.ok(q1 && q1.libraryDays === 90);
+  // l20 integration: with lib-m1 (30 days, 1,199) on sale, 90 days stay the quarterly price —
+  // negative control: the old «shortest pass» rule answered 3 × 1,199 = 3,597 here
   assert.equal(libraryDaysListNet(90), q1.prices.once, "90 days = the quarterly pass");
-  assert.equal(libraryDaysListNet(30), Math.round(((q1.prices.once as number) * 30) / 90));
+  const m1Live = PAYABLE_ITEMS["lib-m1"];
+  if (m1Live?.onSale) assert.equal(libraryDaysListNet(30), m1Live.prices.once, "30 days = the 30-day pass");
+  const noM1 = Object.fromEntries(Object.entries(PAYABLE_ITEMS).filter(([id]) => id !== "lib-m1"));
+  assert.equal(libraryDaysListNet(30, noM1), Math.round(((q1.prices.once as number) * 30) / 90));
+  const annual = PAYABLE_ITEMS["lib-annual"];
+  assert.ok(annual?.libraryDays);
+  assert.equal(libraryDaysListNet(annual.libraryDays), annual.prices.once, "a year = the yearly pass");
   // once a 30-day pass is on sale (the campaign's lib-m1), 30 days are its exact price
   const m1: PayableItem = Object.freeze({ ...q1, id: "lib-m1", libraryDays: 30, prices: { once: 119_900 }, listedPrices: { once: 119_900 } }) as PayableItem;
   const withM1 = { ...PAYABLE_ITEMS, "lib-m1": m1 };

@@ -71,22 +71,28 @@ export function couponGiftValidDays(raw: unknown): number | null | undefined {
 
 /**
  * l20 (L20-09): the listed value of `days` library days, in halalas — what
- * the free-activation receipt shows as «السعر الكامل». Never invented: the
- * shortest library pass on sale in the price book, pro rata by day (once
- * the campaign's 30-day pass is on sale, 30 days are its exact price), at
- * least 1 halala. Null when no library pass is on sale.
+ * the free-activation receipt shows as «السعر الكامل». Never invented and
+ * never above what the book sells the same days for: among the library
+ * passes on sale that fit inside `days`, the one with the lowest price per
+ * day, pro rata (90 days = the quarterly pass, not three 30-day passes);
+ * when none fits (fewer days than the shortest pass), the shortest pass pro
+ * rata. At least 1 halala. Null when no library pass is on sale.
  */
 export function libraryDaysListNet(days: number, catalog: Readonly<Record<string, PayableItem>> = PAYABLE_ITEMS): number | null {
   if (!Number.isSafeInteger(days) || days < 1) return null;
-  let best: { net: number; days: number } | null = null;
+  let shortest: { net: number; days: number } | null = null;
+  let cheapestFit: { net: number; days: number } | null = null;
   for (const it of Object.values(catalog)) {
     if (!it.onSale || it.kind !== "library" || !it.libraryDays || it.libraryDays < 1) continue;
     const net = Object.hasOwn(it.prices, "once") ? it.prices.once : undefined;
     if (typeof net !== "number" || net <= 0) continue;
-    if (!best || it.libraryDays < best.days) best = { net, days: it.libraryDays };
+    const pass = { net, days: it.libraryDays };
+    if (!shortest || pass.days < shortest.days) shortest = pass;
+    if (pass.days <= days && (!cheapestFit || pass.net * cheapestFit.days < cheapestFit.net * pass.days)) cheapestFit = pass;
   }
-  if (!best) return null;
-  return Math.max(1, Math.round((best.net * days) / best.days));
+  const basis = cheapestFit ?? shortest;
+  if (!basis) return null;
+  return Math.max(1, Math.round((basis.net * days) / basis.days));
 }
 
 export const HIGH_NEEDS_SUPER_ADMIN_AR = "أكواد الخصم فوق ٢٥٪ وأكواد الباقة المجانية والنقاط وأيام المكتبة للمشرف الأعلى وحده.";

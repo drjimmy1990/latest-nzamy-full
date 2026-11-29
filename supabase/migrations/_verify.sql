@@ -9320,6 +9320,13 @@ select 'l20 ai: the ind_ai_fair_use setting is 5 questions + 2 works (run 202612
        coalesce((select value -> 'questions_per_month' = '5'::jsonb and value -> 'works_per_month' = '2'::jsonb
                    from public.platform_settings where key = 'ind_ai_fair_use'), false) as ok;
 select 'l20 ai: ai_plan_allowance_status stays SECURITY DEFINER, empty search_path, service_role only' as check,
+       coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.ai_plan_allowance_status(uuid)')), false) as ok;
+-- <<< verify:l20_ind_ai_fair_use_5
 -- >>> verify:l20_coupons — supabase/tests/rls/l20_account_coupons.test.sql
 -- Batch l20 (owner package of 28 Nov, L20-09): library-days and bundle codes in the account box.
 -- 20261215_30 runs BEFORE the deploy; before it runs the checks below answer ok = false («run 20261215_30»).
@@ -9356,8 +9363,6 @@ select 'l20 coupons: redeem_account_coupon is SECURITY DEFINER with an empty sea
                         and not has_function_privilege('anon', p.oid, 'EXECUTE')
                         and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
                         and has_function_privilege('service_role', p.oid, 'EXECUTE')
-                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.ai_plan_allowance_status(uuid)')), false) as ok;
--- <<< verify:l20_ind_ai_fair_use_5
                         and position('for update' in lower(pg_catalog.pg_get_functiondef(p.oid))) > 0
                         and position('library_grant_access' in pg_catalog.pg_get_functiondef(p.oid)) > 0
                    from pg_catalog.pg_proc p
