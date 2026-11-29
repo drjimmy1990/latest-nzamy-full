@@ -61,6 +61,8 @@ const publicRoutes: SitemapRoute[] = [
   { url: "/join" },
   { url: "/lawyers/browse" },
   { url: "/laws" },
+  // l20 (LAWYER30 spec v3.4): the free library month's landing page.
+  { url: "/laws-offer" },
   // No single law here (seo1, audit sitemap L6): every law page, the
   // companies law and the civil-procedure law included, is listed once, in
   // /library-sitemaps/sitemap/laws.xml with its own date. /laws/civil-procedure

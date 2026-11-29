@@ -1,0 +1,172 @@
+"use client";
+
+/**
+ * /laws-offer's live part (batch l20, LAWYER30 spec v3.4 §3 row «/laws-offer»):
+ * the countdown and the one action that fits the viewer —
+ *   guest        → register as a lawyer (the offer is for licensed advocates)
+ *   pending      → finish the licence verification
+ *   eligible     → «فعّل الشهر المجاني» (lib-m1 once + LAWYER30 at checkout)
+ *   active       → his library is already open: open it (and the founder page)
+ *   ineligible   → the owner's Article 18 refusal + his own /pricing family
+ *   closed       → «انتهت موجة الشهر المجاني»
+ *   not_running  → no campaign is running now (never a guessed countdown)
+ * Everything is read after mount (the page itself is static): the account
+ * (useUser), the licence state (GET /api/v1/profile) and the library access
+ * (GET /api/v1/library/access) only for a signed-in advocate lawyer, and the
+ * campaign row (GET /api/v1/campaigns/library-trial). The server stays the
+ * authority: the checkout and the redeem function refuse whatever this page
+ * might show by mistake.
+ */
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useUser } from "@/hooks/useUser";
+import { founderVerificationFromProfile, type FounderVerification } from "@/lib/pricing/founderCard";
+import { LIBRARY_ACCESS_ENDPOINT, parseLibraryAccessResponse } from "@/lib/library/libraryFullAccess";
+import { pricingHrefForAccount } from "@/lib/pricing/pricingFounderSurface";
+import {
+  ARTICLE_18_REFUSAL_AR,
+  CAMPAIGN_ENDED_AR,
+  LIBRARY_TRIAL_ACTIVATE_HREF,
+  LIBRARY_TRIAL_COUPON,
+  LIBRARY_TRIAL_REGISTER_HREF,
+  LICENCE_VERIFY_HREF,
+  lawsOfferAudience,
+  lawsOfferView,
+} from "@/lib/campaigns/libraryTrialOffer";
+import { CampaignCountdown } from "@/components/marketing/CampaignCountdown";
+import { useLibraryTrial } from "@/components/marketing/useLibraryTrial";
+
+const goldBtn =
+  "inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-l from-[#E6CD8E] to-[#C8A762] px-6 py-3 font-bold text-[#2A1F07] shadow-[0_8px_24px_rgba(200,167,98,.35)] hover:brightness-105";
+const ghostBtn =
+  "inline-flex min-h-[46px] items-center justify-center rounded-full border-[1.5px] border-white/40 px-6 py-3 font-bold text-white hover:bg-white/10";
+
+export function LawsOfferStatus() {
+  const { loading: userLoading, isLoggedIn, userType, practiceKind } = useUser();
+  const advocate = !userLoading && isLoggedIn && userType === "lawyer" && practiceKind !== "consultant";
+  const [verification, setVerification] = useState<FounderVerification>("loading");
+  const [libraryOpen, setLibraryOpen] = useState<boolean | null>(null);
+  const trial = useLibraryTrial(true);
+  const [endedNow, setEndedNow] = useState(false);
+  const onEnd = useCallback(() => setEndedNow(true), []);
+
+  useEffect(() => {
+    if (!advocate) return;
+    let alive = true;
+    fetch("/api/v1/profile", { cache: "no-store" })
+      .then(async (r) => founderVerificationFromProfile(await r.json().catch(() => null)))
+      .catch(() => "unknown" as const)
+      .then((v) => {
+        if (alive) setVerification(v);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [advocate]);
+
+  useEffect(() => {
+    if (verification !== "verified") return;
+    let alive = true;
+    fetch(LIBRARY_ACCESS_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store" })
+      .then(async (res) => parseLibraryAccessResponse(res.ok, await res.json().catch(() => null)))
+      .catch(() => false)
+      .then((open) => {
+        if (alive) setLibraryOpen(open);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [verification]);
+
+  const audience = lawsOfferAudience({ userLoading, isLoggedIn, userType, practiceKind, verification });
+  const campaignState = trial.campaign === "loading" ? "loading" : endedNow ? "ended" : trial.campaign?.state ?? null;
+  const view = lawsOfferView({ audience, campaign: campaignState, libraryOpen });
+  const live = trial.campaign !== "loading" && trial.campaign?.state === "live" && !endedNow ? trial.campaign : null;
+
+  return (
+    <div id="activate" className="scroll-mt-24 space-y-5" aria-live="polite">
+      {live && view !== "ineligible" && view !== "active" && (
+        <CampaignCountdown endsAt={live.endsAt} offsetMs={trial.offsetMs} onEnd={onEnd} />
+      )}
+
+      {view === "loading" && <p className="text-white/70">جارٍ التحقق من حالة العرض…</p>}
+
+      {view === "guest" && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-3">
+            <Link href={LIBRARY_TRIAL_REGISTER_HREF} className={goldBtn}>
+              سجّل كمحامٍ مرخّص وابدأ ←
+            </Link>
+            <Link href={`/login?next=${encodeURIComponent("/laws-offer")}`} className={ghostBtn}>
+              لديّ حساب — تسجيل الدخول
+            </Link>
+          </div>
+          <p className="text-sm text-white/75">
+            بعد توثيق رخصتك تعود إلى هذه الصفحة وتفعّل الشهر بكوبون{" "}
+            <b dir="ltr" className="font-mono text-[#E6CD8E]">{LIBRARY_TRIAL_COUPON}</b>.
+          </p>
+        </div>
+      )}
+
+      {view === "pending" && (
+        <div className="space-y-3">
+          <p className="font-bold text-[#E6CD8E]">خطوة واحدة متبقية: وثّق رخصة المحاماة ليُفتح لك العرض.</p>
+          <Link href={LICENCE_VERIFY_HREF} className={goldBtn}>
+            ارفع صورة الرخصة الآن ←
+          </Link>
+          <p className="text-sm text-white/75">تراجع الإدارة صورة الرخصة، وبعد اعتمادها يظهر لك زر التفعيل هنا.</p>
+        </div>
+      )}
+
+      {view === "eligible" && (
+        <div className="space-y-3">
+          <Link href={LIBRARY_TRIAL_ACTIVATE_HREF} className={goldBtn}>
+            فعّل الشهر المجاني الآن ←
+          </Link>
+          <p className="text-sm text-white/75">
+            تظهر لك فاتورة الباقة الشهرية ويُطبَّق كوبون{" "}
+            <b dir="ltr" className="font-mono text-[#E6CD8E]">{LIBRARY_TRIAL_COUPON}</b> فيصبح المبلغ المستحق صفراً — بلا
+            بطاقة بنكية وبلا تجديد تلقائي.
+          </p>
+        </div>
+      )}
+
+      {view === "active" && (
+        <div className="space-y-3">
+          <p className="font-bold text-[#E6CD8E]">مكتبتك القانونية مفتوحة الآن في حسابك.</p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/laws" className={goldBtn}>
+              افتح المكتبة ←
+            </Link>
+            <Link href="/founder" className={ghostBtn}>
+              باقة المحامي المؤسس
+            </Link>
+          </div>
+          <p className="text-sm text-white/75">تفاصيل اشتراكك وأيامك المتبقية في لوحة حسابك.</p>
+        </div>
+      )}
+
+      {view === "ineligible" && (
+        <div className="space-y-3 rounded-2xl border border-[#E6CD8E]/40 bg-white/5 p-4">
+          <p className="leading-7 text-white/90">{ARTICLE_18_REFUSAL_AR}</p>
+          <Link href={pricingHrefForAccount(userType, practiceKind)} className={goldBtn}>
+            استعراض باقات فئتكم في صفحة التسعير ←
+          </Link>
+        </div>
+      )}
+
+      {view === "closed" && (
+        <div className="space-y-3">
+          <p className="font-brand text-xl font-bold text-[#E6CD8E]">{CAMPAIGN_ENDED_AR}</p>
+          <p className="text-white/80">انتهت مدة التفعيل في هذه الموجة. يمكنك الاطلاع على باقات المكتبة القانونية أدناه.</p>
+        </div>
+      )}
+
+      {view === "not_running" && (
+        <p className="text-white/85">عرض الشهر المجاني غير متاح للتفعيل الآن. تابعنا لموعد الموجة القادمة، أو اطّلع على باقات المكتبة أدناه.</p>
+      )}
+
+      {view === "unknown" && <p className="text-white/85">تعذّر قراءة حالة حسابك الآن. حدّث الصفحة بعد قليل.</p>}
+    </div>
+  );
+}

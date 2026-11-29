@@ -163,16 +163,32 @@ test("/founder prints that Product + Offer on the server", () => {
 
 /* ── internal links to /founder ── */
 
-test("/pricing and /services/lawyers render the /founder link unconditionally", () => {
+test("/services/lawyers renders the /founder link unconditionally", () => {
   assert.equal(FOUNDER_CAMPAIGN_LINK.href, "/founder");
   const link = read("../../components/seo/FounderCampaignLink.tsx");
   assert.doesNotMatch(link, /^\s*["']use client["']/m);
   assert.doesNotMatch(link, /\buse[A-Z]\w*\(/, "no hook: nothing can hide it on the server");
   assert.match(link, /href=\{FOUNDER_CAMPAIGN_LINK\.href\}/);
-  for (const file of ["../../app/pricing/page.tsx", "../../app/services/lawyers/page.tsx"]) {
-    const src = read(file);
-    assert.match(src, /import FounderCampaignLink from "@\/components\/seo\/FounderCampaignLink";/, file);
-    // At the top level of the page's JSX — not inside a `cond && (` or a ternary.
-    assert.match(src, /\n {8}<FounderCampaignLink \/>\n/, file);
-  }
+  const src = read("../../app/services/lawyers/page.tsx");
+  assert.match(src, /import FounderCampaignLink from "@\/components\/seo\/FounderCampaignLink";/);
+  // At the top level of the page's JSX — not inside a `cond && (` or a ternary.
+  assert.match(src, /\n {8}<FounderCampaignLink \/>\n/);
+});
+
+// l20 (LAWYER30 spec v3.4 §2 item ٢, T-LIB30-07 / -08): /pricing showed the
+// campaign banner AND the beige /founder box under it, on every tab. Now ONE
+// surface, on the lawyers and firms tabs only: the banner while the campaign
+// is live, the link as its fallback otherwise. Negative control: the base
+// page (an unconditional `<FounderCampaignLink />` beside
+// `<PromotionalCampaignBanner />`) fails the first two asserts.
+test("/pricing: one founder surface — the banner, else its /founder link — on the lawyers and firms tabs only", () => {
+  const src = read("../../app/pricing/page.tsx");
+  assert.match(
+    src,
+    /\{founderSurfaceOnPricing\(audience\) && \(\s*<PromotionalCampaignBanner fallback=\{<FounderCampaignLink \/>\} \/>\s*\)\}/,
+  );
+  assert.equal(src.match(/<FounderCampaignLink \/>/g)?.length, 1, "the link only as the banner's fallback");
+  assert.equal(src.match(/<PromotionalCampaignBanner\b/g)?.length, 1, "one banner");
+  const banner = read("../../components/pricing/PromotionalCampaignBanner.tsx");
+  assert.ok(banner.includes("if (!campaign) return settled && !closed ? <>{fallback}</> : null;"), "the fallback only when no banner shows");
 });

@@ -371,7 +371,9 @@ test("the wiring: popup in the dashboard layout, «العروض» in every dashb
 test("protocol هـ7 / هـ8: no founder surface for a signed-in consultant, individual, firm or company", () => {
   const banner = read("components", "pricing", "PromotionalCampaignBanner.tsx");
   assert.ok(banner.includes('(!isLoggedIn || (userType === "lawyer" && practiceKind !== "consultant"))'));
-  assert.ok(banner.includes("if (!campaign || !audienceOk) return null;"));
+  assert.ok(banner.includes("if (!audienceOk) return null;"));
+  // l20: /pricing's fallback /founder link follows the same rule — it renders only after the audience check.
+  assert.ok(banner.indexOf("if (!audienceOk) return null;") < banner.indexOf("return settled && !closed ? <>{fallback}</> : null;"));
   const pricing = read("app", "pricing", "page.tsx");
   assert.ok(pricing.includes('!(isLoggedIn && userType === "lawyer" && practiceKind === "consultant") && ('));
   const server = read("lib", "offers", "offersServer.ts");

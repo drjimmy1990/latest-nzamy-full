@@ -10,6 +10,7 @@ import {
   founderLandingPrice,
 } from "@/lib/founder/landingCopy";
 import { FOUNDER_PENDING_NOTE } from "@/lib/pricing/founderCard";
+import { founderSavings, founderStandaloneGroups } from "@/lib/founder/founderSavings";
 import { buildFounderOfferJsonLd, serializeJsonLd } from "@/lib/publicSeo/structuredData";
 import { FounderWindowProvider } from "./_components/FounderWindowProvider";
 import { HeroMeter } from "./_components/HeroMeter";
@@ -67,6 +68,9 @@ const JOIN_ID = "join";
 const PROMO_VIDEO_SRC = "/media/founder/founder-promo-9x16-720p.mp4";
 const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-9x16.jpg";
 const PRICE = founderLandingPrice();
+// l20 (LAWYER30 spec v3.4 §7.2 item ٣): the stand-alone prices and the saving, from the price book.
+const SAVINGS = founderSavings();
+const STANDALONE = founderStandaloneGroups();
 
 const wrap = "mx-auto max-w-[1180px] px-4 sm:px-6";
 const goldBtn =
@@ -99,8 +103,8 @@ const FAQ: Array<{ q: string; a: React.ReactNode }> = [
   { q: "هل التنقيح يخصم عملاً آخر؟", a: "لا. جولة التنقيح الثانية داخل الجلسة نفسها لا تخصم من رصيد أعمالك." },
   {
     q: "ماذا يشمل السعر؟",
-    // l9 (register 14 items 6 / 48 / 63; /founder-terms item ٥): open for the year while the balance is 50 or more
-    a: "يشمل ٦ أعمال قانونية. والمكتبة القانونية مفتوحة لك طوال سنة العضوية بشرط ألا ينزل رصيدك عن ٥٠ نقطة، فإذا نزل عنها أُقفل التصفح حتى تشحن، والشحن لا يجدّد السنة. ويصلك ١٠٠ نقطة تأسيسية فتعمل المكتبة من اليوم الأول، وتُستعمل أيضاً في مساعد المكتبة الذكي، والسؤال الواحد عليه يخصم ٥ نقاط، ويقف المساعد إذا قلّ رصيدك عن كلفة السؤال، ويعود التصفح والمساعد بعد الشحن فور بلوغ رصيدك ٥٠ نقطة. وأقل شحنة للمحامي ٥٠٠ نقطة، والنقطة = ريال واحد قبل الضريبة.",
+    // l20 (owner L20-02 / ٢٤٥, 28 Nov 2026): reading the library needs no points balance any more; points pay the assistant only
+    a: "يشمل ٦ أعمال قانونية. والمكتبة القانونية مفتوحة لك طوال سنة العضوية دون أي شرط على رصيد النقاط، والشحن لا يجدّد السنة. ويصلك ١٠٠ نقطة تأسيسية لمساعد المكتبة الذكي، والسؤال الواحد عليه يخصم ٥ نقاط، ويقف المساعد إذا قلّ رصيدك عن كلفة السؤال حتى تشحن. وأقل شحنة للمحامي ٥٠٠ نقطة، والنقطة = ريال واحد قبل الضريبة.",
   },
   { q: "هل السعر هو سعر كل مذكرة؟", a: "لا. ٢٬٩٩٦ ر.س قيمة الباقة كلها، وليست سعراً لعمل منفرد." },
   { q: "متى تبدأ مدة العضوية؟", a: "من لحظة تفعيل العضوية بعد توثيق الرخصة وإتمام السداد." },
@@ -213,7 +217,7 @@ export default function FounderPage() {
               </a>
             </video>
             <figcaption className="mt-3 text-sm text-[#BFD3C9]">
-              باقة المحامي المؤسس في ثلاث دقائق ونصف — اضغط للتشغيل
+              باقة المحامي المؤسس في ٣ دقائق — اضغط للتشغيل
             </figcaption>
           </figure>
         </section>
@@ -268,7 +272,7 @@ export default function FounderPage() {
         <section aria-labelledby="founder-h2c" className={lightSection}>
           <div className={wrap}>
             <h2 id="founder-h2c" className={h2Light}>
-              مكتبة قانونية ضخمة مفتوحة لسنة كاملة بشرط ألا ينزل رصيدك عن 50 نقطة، تغذّي الصائغ بالنص ولائحته
+              مكتبة قانونية ضخمة مفتوحة لسنة كاملة دون شرط رصيد نقاط، تغذّي الصائغ بالنص ولائحته
             </h2>
             <p className={subLight}>ابحث، ثم افتح المادة، وستجد لائحتها التنفيذية تحتها مباشرة مع حالة السريان.</p>
             <LibraryGifs />
@@ -319,6 +323,46 @@ export default function FounderPage() {
           </div>
         </section>
 
+        {/* ── l20 (LAWYER30 spec v3.4 §7.2 item ٣): the stand-alone prices and the saving ── */}
+        {SAVINGS && STANDALONE.length > 0 && (
+          <section id="standalone" aria-labelledby="founder-h2p" className={`${lightBase} pb-16 md:pb-20`}>
+            <div className={wrap}>
+              <h2 id="founder-h2p" className={h2Light}>
+                توفّر من {SAVINGS.minPctAr} إلى {SAVINGS.maxPctAr} في سنة العضوية
+              </h2>
+              <p className={subLight}>
+                مقارنةً بشراء ما تشمله الباقة منفرداً لسنة كاملة: المكتبة القانونية السنوية ({SAVINGS.libraryYearAr} ر.س) وإدارة
+                المكتب السنوية ({SAVINGS.officeYearAr} ر.س) و{SAVINGS.worksCountAr} أعمال بالصائغ القانوني بنقاطها (من{" "}
+                {SAVINGS.worksMinAr} إلى {SAVINGS.worksMaxAr} نقطة للعمل الواحد بحسب نوعه) و{SAVINGS.pointsAr} نقطة لمساعد
+                المكتبة الذكي. تختلف النسبة بحسب أنواع الأعمال التي تختارها. الأسعار قبل الضريبة، والنقطة = ريال واحد.
+              </p>
+              <p className="mt-4 rounded-xl border border-[#E8CF8A] bg-[#FFF3D6] px-4 py-2.5 text-[15px] font-bold text-[#5C4200]">
+                خصم ١٥٪ مدى الحياة ما دامت باقتك سارية (أو الخصم الأكبر)
+              </p>
+              <div className="mt-6 grid gap-4 md:grid-cols-2">
+                {STANDALONE.map((group) => (
+                  <div
+                    key={group.title}
+                    className="rounded-[20px] border border-[#D9E1DB] bg-white p-5 dark:border-white/10 dark:bg-[#161b22]"
+                  >
+                    <h3 className="mb-2 font-brand text-lg font-bold text-[#0B3D2E] dark:text-[#E6CD8E]">{group.title}</h3>
+                    <table className="w-full border-collapse text-[15px]" aria-label={group.title}>
+                      <tbody>
+                        {group.rows.map((row) => (
+                          <tr key={row.label} className="border-b border-dashed border-[#D9E1DB] last:border-0 dark:border-white/10">
+                            <td className="py-2 text-[#4B6158] dark:text-zinc-400">{row.label}</td>
+                            <td className="whitespace-nowrap py-2 text-left font-bold text-[#14261F] dark:text-zinc-200">{row.amount}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* ── join ── */}
         <section id={JOIN_ID} aria-labelledby="founder-h2e" className={`${darkSection} scroll-mt-16`}>
           <div className={`${wrap} grid items-start gap-8 lg:grid-cols-[1.1fr_.9fr]`}>
@@ -341,8 +385,9 @@ export default function FounderPage() {
                 <p className="mb-2.5 mt-1.5 text-sm font-bold text-[#7A5C16]">{FOUNDER_ONCE_LINE}</p>
                 <ul className="mb-3 list-disc space-y-1 ps-5 text-sm leading-relaxed">
                   <li>
-                    خصم المؤسس ١٥٪ على شحنات النقاط وعلى أي باقة تشتريها من نظامي، بما فيها تجديد اشتراكك السنوي، ما دام
-                    اشتراكك السنوي سارياً، ويُفقد نهائياً إن انقطع. ويُطبَّق الأعلى خصم واحد فقط دون جمعه مع كوبون أو عرض آخر أو نقاط إضافية.
+                    خصم ١٥٪ مدى الحياة ما دامت باقتك سارية (أو الخصم الأكبر): خصم المؤسس ١٥٪ على شحنات النقاط وعلى أي باقة
+                    تشتريها من نظامي، بما فيها تجديد اشتراكك السنوي، ويُفقد نهائياً إن انقطع اشتراكك. وإذا وُجد عرض عام بخصم أكبر
+                    طُبِّق الأكبر، فيُطبَّق خصم واحد فقط دون جمعه مع كوبون أو عرض آخر أو نقاط إضافية.
                   </li>
                   <li>١٠٠ نقطة تأسيسية لمساعد المكتبة الذكي.</li>
                   <li>٣ دعوات تتجدد شهرياً لمحامين مرخصين جدد لم يسبق لهم التسجيل، يحصل كل مدعو منهم على تجربة للمكتبة القانونية مع نقاط صالحة مدة التجربة (تعمل الدعوات بعد تفعيل الدفع الإلكتروني).</li>
@@ -366,9 +411,9 @@ export default function FounderPage() {
                   </table>
                 )}
                 <p className="text-sm leading-relaxed text-[#4B6158]">
-                  يشمل السعر ٦ أعمال قانونية. المكتبة مفتوحة طوال سنة العضوية بشرط ألا ينزل رصيدك عن ٥٠ نقطة، والشحن
-                  لا يجدّد السنة. ويصلك ١٠٠ نقطة تأسيسية تُستعمل في المكتبة ومساعدها الذكي، والسؤال عليه بـ٥ نقاط، ويعود
-                  التصفح والمساعد بعد الشحن فور بلوغ رصيدك ٥٠ نقطة (أقل شحنة ٥٠٠ نقطة، والنقطة = ريال قبل الضريبة). دفعة سنوية واحدة، بلا تجديد تلقائي وبلا سحب لاحق من بطاقتك. يتم التفعيل بعد
+                  يشمل السعر ٦ أعمال قانونية. المكتبة مفتوحة طوال سنة العضوية دون شرط رصيد نقاط، والشحن لا يجدّد السنة.
+                  ويصلك ١٠٠ نقطة تأسيسية لمساعد المكتبة الذكي، والسؤال عليه بـ٥ نقاط، ويقف المساعد إذا قلّ رصيدك عن كلفة
+                  السؤال حتى تشحن (أقل شحنة ٥٠٠ نقطة، والنقطة = ريال قبل الضريبة). دفعة سنوية واحدة، بلا تجديد تلقائي وبلا سحب لاحق من بطاقتك. يتم التفعيل بعد
                   توثيق الرخصة وإتمام السداد وحجز مقعدك، ويمكنك السداد وحجز مقعدك قبل اعتماد التوثيق: {FOUNDER_PENDING_NOTE}
                 </p>
                 <p className="mt-3.5 rounded-xl border border-[#E8CF8A] bg-[#FFF3D6] px-3.5 py-2.5 text-[15px] font-bold text-[#5C4200]">

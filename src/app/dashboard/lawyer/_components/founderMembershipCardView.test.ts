@@ -127,13 +127,31 @@ test("a malformed member reply renders nothing, never a broken card", () => {
     { ...MEMBER, endsAt: null },
     { ...MEMBER, endsAt: "not a date" },
     { ...MEMBER, credits: null },
-    { ...MEMBER, credits: { drafting_work: { total: 6, remaining: 4 } } },
     { ...MEMBER, credits: { ...MEMBER.credits, drafting_work: { total: 6, remaining: -1 } } },
-    { ...MEMBER, credits: { ...MEMBER.credits, independent_output: { total: "1", remaining: 1 } } },
+    { ...MEMBER, credits: { independent_output: { total: 1, remaining: 1 } } },
     { ...MEMBER, member: "true" },
   ];
   for (const membership of broken) {
     assert.deepEqual(founderDashboardCardView(base({ membership })), { kind: "none" }, JSON.stringify(membership));
+  }
+});
+
+// l20 (LAWYER30 spec v3.4 §7.2 item ١): a seat activated after l20 has no
+// independent output (total 0, or no row at all) — the card still shows,
+// without that line. Negative control: the base view (`if (!works || !output)
+// return NONE` and an unconditional line) renders «المخرج المستقل: ٠ من ٠»
+// for the first case and nothing at all for the second.
+test("l20: a new founder seat (no independent output) keeps its card, without the output line", () => {
+  for (const credits of [
+    { drafting_work: { total: 6, remaining: 6 }, independent_output: { total: 0, remaining: 0 } },
+    { drafting_work: { total: 6, remaining: 6 } },
+    { drafting_work: { total: 6, remaining: 6 }, independent_output: { total: "1", remaining: 1 } },
+  ]) {
+    const v = founderDashboardCardView(base({ membership: { ...MEMBER, credits } }));
+    assert.ok(v.kind === "member", JSON.stringify(credits));
+    if (v.kind !== "member") return;
+    assert.equal(v.lines[1], "أعمال الصائغ: متبقٍ ٦ من ٦");
+    assert.ok(!v.lines.some((l) => l.includes("المخرج المستقل")), JSON.stringify(v.lines));
   }
 });
 

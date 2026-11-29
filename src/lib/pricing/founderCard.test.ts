@@ -49,7 +49,7 @@ test("the card copy is the brief's, verbatim", () => {
   assert.equal(FOUNDER_PAUSED_TEXT, "البيع متوقف مؤقتاً — تابعنا لموعد الاستئناف");
   assert.equal(FOUNDER_CONSULTANT_NOTE, "حساب المستشار: لا يشمل الصائغ القانوني والمحاكي الشامل");
   // l11 (O10, register 62): the one independent output stays internal — never on the card.
-  assert.equal(FOUNDER_CREDITS.independent_output, 1);
+  assert.equal(FOUNDER_CREDITS.independent_output, 0); // l20 (spec v3.4 §7.2 item ١)
   assert.ok(!FOUNDER_BENEFITS.some((line) => line.includes("مخرج مستقل")));
 });
 

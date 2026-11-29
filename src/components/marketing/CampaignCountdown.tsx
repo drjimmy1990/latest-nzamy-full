@@ -1,0 +1,88 @@
+"use client";
+
+/**
+ * <CampaignCountdown /> — the LAWYER30 campaign's live countdown (batch l20,
+ * spec v3.4 §2 item ٦, T-LIB30-06): days : hours : minutes : seconds until
+ * the campaign's `endsAt`, counted on the SERVER's clock (`offsetMs` from
+ * useLibraryTrial), Riyadh time named. Nothing renders on the server — the
+ * numbers appear after mount, so a cached page never shows a stale count (the
+ * SSR cached-date trap). At zero it calls `onEnd` once and shows the closed
+ * line; the activation itself is refused by the redeem function then too.
+ */
+import { useEffect, useRef, useState } from "react";
+import { libraryEndsAtAr } from "@/lib/libraryAccess";
+import { CAMPAIGN_ENDED_AR, countdownParts, twoDigitsAr, type CountdownParts } from "@/lib/campaigns/libraryTrialOffer";
+import { toArabicDigits } from "@/lib/services/arabicCount";
+
+const UNITS: Array<[keyof Omit<CountdownParts, "done">, string]> = [
+  ["days", "يوم"],
+  ["hours", "ساعة"],
+  ["minutes", "دقيقة"],
+  ["seconds", "ثانية"],
+];
+
+export function CampaignCountdown({
+  endsAt,
+  offsetMs,
+  onEnd,
+  compact = false,
+  tone = "dark",
+}: {
+  endsAt: string;
+  offsetMs: number;
+  onEnd?: () => void;
+  compact?: boolean;
+  /** "dark": on a dark band (light text); "light": on a light card. */
+  tone?: "dark" | "light";
+}) {
+  const [parts, setParts] = useState<CountdownParts | null>(null);
+  const ended = useRef(false);
+  const onEndRef = useRef(onEnd);
+  useEffect(() => {
+    onEndRef.current = onEnd;
+  }, [onEnd]);
+
+  useEffect(() => {
+    const tick = () => {
+      const p = countdownParts(endsAt, Date.now(), offsetMs);
+      setParts(p);
+      if (p.done && !ended.current) {
+        ended.current = true;
+        onEndRef.current?.();
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [endsAt, offsetMs]);
+
+  if (!parts) return null;
+  const text = tone === "dark" ? "text-white" : "text-[#0B3D2E] dark:text-[#E6CD8E]";
+  const muted = tone === "dark" ? "text-white/75" : "text-[#4B6158] dark:text-zinc-400";
+  if (parts.done) {
+    return <p className={`font-bold ${text}`} role="status">{CAMPAIGN_ENDED_AR}</p>;
+  }
+  const until = libraryEndsAtAr(endsAt);
+  return (
+    <div dir="rtl" className={compact ? "space-y-1" : "space-y-2"}>
+      <p className={`text-sm ${muted}`}>
+        ⏳ ينتهي العرض بتوقيت الرياض{until ? ` (${until})` : ""} خلال:
+      </p>
+      <div className="flex flex-wrap gap-2" aria-live="off" role="timer">
+        {UNITS.map(([key, label]) => (
+          <div
+            key={key}
+            className={`flex min-w-[58px] flex-col items-center rounded-xl border px-2 py-1.5 ${
+              tone === "dark" ? "border-white/20 bg-white/10" : "border-[#D9E1DB] bg-[#F2F5F1] dark:border-white/10 dark:bg-white/5"
+            }`}
+          >
+            <b className={`font-brand ${compact ? "text-lg" : "text-2xl"} tabular-nums ${text}`}>
+              {key === "days" ? toArabicDigits(parts.days) : twoDigitsAr(parts[key])}
+            </b>
+            <small className={`text-[11px] ${muted}`}>{label}</small>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

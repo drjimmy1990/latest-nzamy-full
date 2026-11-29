@@ -3,8 +3,8 @@
  * activation grants, and which AI run may spend which founder credit.
  *
  * The SQL is the truth (supabase/migrations/20261101_10_founder_membership.sql:
- * founder_activate writes a 12-month seat, drafting_work 6 + independent_output
- * 1 credits with the same end, and a 365-day lib-founder library grant); the
+ * founder_activate writes a 12-month seat, drafting_work 6 credits (before
+ * l20 also independent_output 1) with the same end, and a 365-day lib-founder library grant); the
  * constants here mirror it for checkout copy, the AI run route and the UI.
  *
  * The price lives in the one price book (src/lib/pricing/priceBook.ts, entry
@@ -30,10 +30,20 @@ export const FOUNDER_LIBRARY_DAYS = 365;
 
 export type FounderCreditKind = "drafting_work" | "independent_output";
 
-/** Credits one activation writes (founder_credits rows). */
+/**
+ * Credits one activation writes (founder_credits rows).
+ *
+ * l20 (LAWYER30 spec v3.4 §7.2 item ١, owner package 28 Nov 2026): the
+ * «independent output» is no longer part of the offer — a NEW activation
+ * writes none (0; the founder_activate SQL change is listed in the l20
+ * campaign builder's migration range). The kind stays in FounderCreditKind:
+ * a seat activated before l20 keeps its one credit and may still spend it
+ * (founderCreditChoiceView hides the choice once nothing is left, so a new
+ * member never sees it).
+ */
 export const FOUNDER_CREDITS: Readonly<Record<FounderCreditKind, number>> = Object.freeze({
   drafting_work: 6,
-  independent_output: 1,
+  independent_output: 0,
 });
 
 // ── the founder's library points (owner ٨ / ١٥ / ١٨, 17 Nov 2026) ───────────
