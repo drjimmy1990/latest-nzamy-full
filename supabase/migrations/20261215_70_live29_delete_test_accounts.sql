@@ -54,12 +54,23 @@
 -- ── RUN (server; container supabase-db) ────────────────────────────────────
 -- STEP 1 — BACKUP FIRST (data only, every table this script can remove rows
 --   from; keep it on the server, never in git):
+--   TWO dumps: pg_dump IGNORES every --schema when any --table is given (one
+--   combined command saves only the two library tables, ~2 KB - seen on prod
+--   2026-11-30). The main dump must be several MB.
 --     docker exec supabase-db pg_dump -U supabase_admin -d postgres --data-only -Fc \
---       --schema=auth --schema=public --schema=academy --schema=storage \
+--       --schema=auth --schema=public --schema=storage -f /tmp/live29-main.dump
+--     docker exec supabase-db pg_dump -U supabase_admin -d postgres --data-only -Fc \
 --       --table=library.smart_folders --table=library.smart_folder_items \
---       -f /tmp/live29-before-delete.dump
---     docker cp supabase-db:/tmp/live29-before-delete.dump /root/backups/
---   (check `df -h` first; the dump is compressed.)
+--       -f /tmp/live29-library.dump
+--     docker cp supabase-db:/tmp/live29-main.dump /root/backups/
+--     docker cp supabase-db:/tmp/live29-library.dump /root/backups/
+--   (check `df -h` first; the dumps are compressed. A restore of a data-only
+--   dump needs --disable-triggers.)
+--   If the dry run says «WOULD FAIL — demo_account:open_request»: a test
+--   account's request still pending and assigned to one of the six would
+--   become an open request when its assignee is removed (20261127_80 forbids
+--   it). Cancel those test requests first (status 'cancelled', only rows whose
+--   requester is_test_account), then dry-run again - done on prod 2026-11-30.
 -- STEP 2 — DRY RUN (changes nothing; prints the six with their ids, every
 --   table that would lose / change rows with its count, and a full rehearsal
 --   — the whole delete run and rolled back — saying OK or the exact error):
