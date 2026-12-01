@@ -104,9 +104,28 @@ export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.f
   "/dashboard/admin/library-access": "settings.write",
   "/dashboard/admin/broadcasts": "broadcasts.send",
   "/dashboard/admin/payouts": "subscriptions.write",
-  // l20 (L20-08): «روابط السداد المباشرة» — every route is payments.refund + role super_admin.
-  "/dashboard/admin/payment-links": "payments.refund",
+  // l20 (L20-08) «روابط السداد المباشرة»; l21 (owner file 01 §2): every route is
+  // payment_links.write + role super_admin or partner_ops.
+  "/dashboard/admin/payment-links": "payment_links.write",
 });
+
+/**
+ * l21 (owner file 01 §1): the library administration pages. Each needs
+ * library.admin ON TOP of its own action (partner_ops never sees them), as
+ * every /api/v1/admin/library* and graph-* handler does on the server.
+ * `/dashboard/admin/library` and every page whose first segment starts with
+ * "library", plus the graph explorer, the laws content editor and the
+ * security page (its tabs are library locks and monitoring).
+ */
+export function isLibraryAdminPath(pathname: string): boolean {
+  const path = pathname.replace(/\/+$/, "");
+  const m = /^\/dashboard\/admin\/([^/]+)/.exec(path);
+  if (!m) return false;
+  const first = m[1];
+  if (first.startsWith("library") || first.startsWith("graph-")) return true;
+  if (first === "security") return true;
+  return path === "/dashboard/admin/content/laws" || path.startsWith("/dashboard/admin/content/laws/");
+}
 
 /** The action an unclassified admin page falls back to: super admins only. */
 const UNCLASSIFIED: StaffAction = "staff.manage";
@@ -144,12 +163,14 @@ export function adminPageAction(pathname: string): StaffAction {
 
 /** May this role open this admin page? A null role (unreadable) may — the server decides. */
 export function adminPageAllowed(pathname: string, role: StaffRole | null | undefined): boolean {
+  if (isLibraryAdminPath(pathname) && !staffMaySee(role, "library.admin")) return false;
   return staffMaySee(role, adminPageAction(pathname));
 }
 
 /** Is this nav href shown to this role? */
 export function adminHrefVisible(href: string, role: StaffRole | null | undefined): boolean {
   if (href !== "/dashboard/admin" && !href.startsWith("/dashboard/admin/")) return true;
+  if (isLibraryAdminPath(href) && !staffMaySee(role, "library.admin")) return false;
   const action = Object.hasOwn(ADMIN_PAGE_ACTION, href) ? ADMIN_PAGE_ACTION[href] : UNCLASSIFIED;
   return staffMaySee(role, action);
 }

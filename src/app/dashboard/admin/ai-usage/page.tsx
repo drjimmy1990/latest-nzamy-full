@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Robot, ArrowClockwise, CheckCircle, XCircle, Play, Graph, Lightning } from "@phosphor-icons/react";
 import { useAiRun } from "@/hooks/useAiRun";
+import { useUser } from "@/hooks/useUser";
+import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import type { AdminGraphRagStatusPayload } from "@/lib/ai/adminGraphRagCore";
 import { sarText, type CostWindow } from "@/lib/ai/aiCost";
 
@@ -90,13 +92,17 @@ export default function AdminAIUsagePage() {
   const [aiModel, setAiModel] = useState<ModelChoices | null>(null);
   const [modelChoice, setModelChoice] = useState("");
   const run = useAiRun();
+  // l21 (owner file 01 §1): the legal graph controls are the library administration —
+  // asked for only once the role is known and holds library.admin (never for partner_ops).
+  const { staffRole, loading: userLoading } = useUser();
+  const libraryArea = !userLoading && staffMaySee(staffRole, "library.admin");
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [res, graphRes, costRes] = await Promise.all([
         fetch("/api/v1/admin/ai-runs", { cache: "no-store" }),
-        fetch("/api/v1/admin/graph-rag", { cache: "no-store" }).catch(() => null),
+        libraryArea ? fetch("/api/v1/admin/graph-rag", { cache: "no-store" }).catch(() => null) : Promise.resolve(null),
         fetch("/api/v1/admin/ai-cost", { cache: "no-store" }).catch(() => null),
       ]);
       if (costRes && costRes.ok) {
@@ -126,7 +132,7 @@ export default function AdminAIUsagePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [libraryArea]);
 
   async function runGraphAction(
     payload:

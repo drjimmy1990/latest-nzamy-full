@@ -75,7 +75,7 @@ function missing(migration: string = EXPLORER_MIGRATION) {
 }
 
 export async function GET(request: NextRequest) {
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("read", { area: "library" });
   if (!gate.ok) return gate.response;
 
   const parsed = parseExplorerRequest(request.nextUrl.searchParams);

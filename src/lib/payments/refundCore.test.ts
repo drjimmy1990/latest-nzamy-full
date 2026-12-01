@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { refundOrderWith, REFUND_NOT_HERE_AR, REFUND_NOTICE_AR } from "./refundCore.ts";
+import { refundOrderWith, REFUND_NOT_HERE_AR, REFUND_NOTICE_AR, MONITORED_REASON_REQUIRED_AR, OVERRIDE_SUPER_ADMIN_ONLY_AR } from "./refundCore.ts";
 import { fakeDb } from "./fakeDb.test-helper.ts";
 import type { MoyasarPayment, MoyasarClient } from "./moyasarClient.ts";
 const order = { id: "o", user_id: "u", merchant: "platform", kind: "topup", status: "paid", total_halalas: 11500, paid_at: "2026-10-22T10:00:00Z", fulfilled_at: "2026-10-22T10:00:01Z", moyasar_payment_id: "p", live: false, metadata: {} };
@@ -305,4 +305,76 @@ test("l7 × 20261127_40: a failed ledger read of the order lot leaves the verdic
   const { deps } = setup();
   const r = await refundOrderWith({ ...deps, admin: db.client }, "o", "admin", false);
   assert.equal((r.body as { eligibility: { state: string } }).eligibility.state, "unverified");
+});
+
+// ── l21 (owner package v4.5, file 01 §2–§3, TC-18): a partner_ops refund is monitored ──
+const PARTNER = { role: "partner_ops" };
+function setupFailingAudit() {
+  const events: string[] = [];
+  const db = fakeDb(q => {
+    events.push(q.table);
+    if (q.table === "admin_audit_events") return { error: { code: "42501", message: "x" } };
+    if (q.table === "payment_orders") return { data: { ...order } };
+    if (q.table === "points_lots") return { data: [{ id: "lot", points_total: 100, points_left: 80 }] };
+    if (q.table === "points_ledger") return { data: [{ delta: -20, reason: "usage" }] };
+    if (q.table === "claim_payment_refund") return { data: job };
+    if (q.table === "finish_payment_refund") return { data: { done: true, tier: "free" } };
+    return {};
+  });
+  const base = setup();
+  return { deps: { ...base.deps, admin: db.client }, events: events.concat(), live: events };
+}
+test("l21: the partner's review asks for a reason and writes nothing", async () => {
+  const { deps, events } = setup();
+  const r = await refundOrderWith(deps, "o", "partner", false, { monitored: { ...PARTNER, reason: undefined } });
+  assert.equal(r.status, 200);
+  assert.equal((r.body as { reasonRequired?: unknown }).reasonRequired, true);
+  for (const e of ["admin_audit_events", "claim_payment_refund", "gateway-refund"]) assert.ok(!events.includes(e), e);
+  // a super admin's review is unchanged (no reasonRequired)
+  const sa = setup();
+  const plain = await refundOrderWith(sa.deps, "o", "admin", false);
+  assert.equal("reasonRequired" in plain.body, false);
+});
+test("l21: a partner's refund without a written reason is a 400 — no audit, no claim, no money", async () => {
+  for (const reason of [undefined, "", "قصير", 42]) {
+    const { deps, events } = setup();
+    const r = await refundOrderWith(deps, "o", "partner", true, { monitored: { ...PARTNER, reason } });
+    assert.equal(r.status, 400, String(reason));
+    assert.equal((r.body as { error?: string }).error, MONITORED_REASON_REQUIRED_AR);
+    for (const e of ["admin_audit_events", "claim_payment_refund", "gateway-refund"]) assert.ok(!events.includes(e), `${String(reason)}: ${e}`);
+  }
+});
+test("l21: with a reason the partner's refund is audited BEFORE the claim (who, reason, role), then runs", async () => {
+  const { deps, events, log } = setup();
+  const r = await refundOrderWith(deps, "o", "partner", true, { monitored: { ...PARTNER, reason: "  طلب العميل بعد خطأ تقني موثّق  " } });
+  assert.equal(r.status, 200);
+  assert.ok(events.indexOf("admin_audit_events") > -1 && events.indexOf("admin_audit_events") < events.indexOf("claim_payment_refund"));
+  assert.ok(events.indexOf("claim_payment_refund") < events.indexOf("gateway-refund"));
+  const row = log.find(q => q.table === "admin_audit_events")?.payload as { actor_id: string; action: string; target_id: string; metadata: { reason: string; staff_role: string } };
+  assert.equal(row.actor_id, "partner");
+  assert.equal(row.action, "payment_refund_requested");
+  assert.equal(row.target_id, "o");
+  assert.equal(row.metadata.reason, "طلب العميل بعد خطأ تقني موثّق");
+  assert.equal(row.metadata.staff_role, "partner_ops");
+});
+test("l21: a failed audit write moves no money (fail closed)", async () => {
+  const { deps, live } = setupFailingAudit();
+  const r = await refundOrderWith(deps, "o", "partner", true, { monitored: { ...PARTNER, reason: "سبب كافٍ للاسترداد هنا" } });
+  assert.equal(r.status, 503);
+  assert.ok(!live.includes("claim_payment_refund") && !live.includes("gateway-refund"));
+});
+test("l21: an ineligible refund stays the super admin's — the partner gets 403 even with a reason", async () => {
+  const { deps, events } = setupUsed();
+  const r = await refundOrderWith(deps, "o", "partner", true, {
+    enforceEligibility: true,
+    overrideReason: "سبب كافٍ للاستثناء هنا",
+    monitored: { ...PARTNER, reason: "سبب كافٍ للاستثناء هنا" },
+  });
+  assert.equal(r.status, 403);
+  assert.equal((r.body as { error?: string }).error, OVERRIDE_SUPER_ADMIN_ONLY_AR);
+  assert.equal((r.body as { code?: string }).code, "forbidden_for_role");
+  for (const e of ["admin_audit_events", "claim_payment_refund", "gateway-refund"]) assert.ok(!events.includes(e), e);
+  // the super admin may still override it with a reason (unchanged)
+  const sa = setupUsed();
+  assert.equal((await refundOrderWith(sa.deps, "o", "admin", true, { enforceEligibility: true, overrideReason: "سبب كافٍ للاستثناء هنا" })).status, 200);
 });

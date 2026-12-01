@@ -362,7 +362,12 @@ test("C34/C35: no admin GET is gated on the bare user_type, assertRole([\"admin\
     const get = src.slice(src.indexOf("export async function GET("));
     const body = get.slice(0, get.indexOf("export async function", 10) > 0 ? get.indexOf("export async function", 10) : undefined);
     // Least privilege: coupon codes (100 % ones included) are read only by the role that manages them.
-    const expected = rel.startsWith("coupons") ? /requireStaff\("settings\.write"\)/ : /requireStaff\("(read|payments\.read)"\)/;
+    // l21: a library administration route also passes { area: "library" } (partner_ops is refused there).
+    const expected = rel.startsWith("coupons")
+      ? /requireStaff\("settings\.write"\)/
+      : rel.startsWith("library")
+        ? /requireStaff\("read", \{ area: "library" \}\)/
+        : /requireStaff\("(read|payments\.read)"\)/;
     assert.ok(expected.test(body), `${rel}: GET uses requireStaff with its least-privilege action`);
     assert.equal(/requireAdmin\(|assertRole\(\s*\[\s*"admin"|user_type !== "admin"/.test(body), false, rel);
   }

@@ -25,7 +25,7 @@ import { grantRpcError, isUuid, parseGrantChangeBody } from "@/lib/libraryAccess
  * the write succeeded; the holder gets an in-app notice.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const gate = await requireStaff("entitlements.grant");
+  const gate = await requireStaff("entitlements.grant", { area: "library" });
   if (!gate.ok) return gate.response;
 
   const { id } = await params;

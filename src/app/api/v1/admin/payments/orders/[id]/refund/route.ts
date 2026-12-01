@@ -5,6 +5,8 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { createMoyasarClient } from "@/lib/payments/moyasarClient";
 import { REFUND_NOTICE_AR, refundOrderWith } from "@/lib/payments/refundCore";
 import { recordNotification } from "@/lib/notify";
+import { notifySuperAdminsOfPartnerAction } from "@/lib/auth/partnerOpsNotice";
+import { notifiesSuperAdmins } from "@/lib/auth/partnerOpsNoticeText";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const gate = await requireStaff("payments.refund");
@@ -23,7 +25,22 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       // l7 decision 10: an ineligible founder refund needs a typed, audited reason.
       enforceEligibility: true,
       overrideReason: (body as { overrideReason?: unknown }).overrideReason,
+      // l21 (owner file 01 §2–§3): partner_ops refunds are monitored — a typed
+      // reason, audited before money moves; the super admins are notified.
+      ...(notifiesSuperAdmins(gate.role)
+        ? { monitored: { role: gate.role, reason: (body as { reason?: unknown; overrideReason?: unknown }).reason ?? (body as { overrideReason?: unknown }).overrideReason } }
+        : {}),
     });
+    const done = result.body as { refunded?: unknown };
+    if (result.status === 200 && done.refunded === true && notifiesSuperAdmins(gate.role)) {
+      const raw = (body as { reason?: unknown; overrideReason?: unknown }).reason ?? (body as { overrideReason?: unknown }).overrideReason;
+      await notifySuperAdminsOfPartnerAction(gate.role, {
+        kind: "refund",
+        orderId: id,
+        totalHalalas: null,
+        reason: typeof raw === "string" ? raw : "",
+      });
+    }
     // finish_payment_refund records the audit in the same transaction as
     // reversal; no best-effort audit can be lost after money has moved.
     return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "no-store" } });

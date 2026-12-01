@@ -96,7 +96,7 @@ test("wiring: init and search filter their items through the cap after the answe
 
 test("wiring: the admin route — ON only with the evidence confirmation, audited under its own action", () => {
   const route = read("../../app/api/v1/admin/library-monitor/list-cap/route.ts");
-  assert.match(route, /const gate = await requireStaff\("settings\.write"\);/);
+  assert.match(route, /const gate = await requireStaff\("settings\.write", \{ area: "library" \}\);/);
   assert.match(route, /parseListCapPatch\(b\.list, current, b\.confirmEvidence === true\)/);
   assert.match(route, /action: switchedOn \? "library_public_list_cap_enabled" : "library_list_cap_settings_updated"/);
   assert.match(read("../../app/dashboard/admin/security/LibraryProtectionPanel.tsx"), /<LibraryListCapPanel isDark=\{isDark\} card=\{card\} \/>/);

@@ -61,7 +61,7 @@ test("the page is in the admin list, a read page (any staff role), and its route
   assert.ok(ADMIN_NAV_SECTIONS.some((s) => s.items.some((i) => i.href === href)));
   assert.equal(ADMIN_PAGE_ACTION[href], "read");
   const route = readFileSync(new URL("../../app/api/v1/admin/library-links-coverage/route.ts", import.meta.url), "utf8");
-  assert.match(route, /const gate = await requireStaff\("read"\);/);
+  assert.match(route, /const gate = await requireStaff\("read", \{ area: "library" \}\);/);
   assert.match(route, /admin\.rpc\("graph_rag_link_coverage", \{ p_types: readerLinkTypes\(true\), p_anomaly_min: 6, p_sample: 50 \}\)/);
   assert.match(route, /schemaMissing: true, migration: "20261204_40_library_link_coverage\.sql"/);
   const page = readFileSync(new URL("../../app/dashboard/admin/library-links-coverage/page.tsx", import.meta.url), "utf8");

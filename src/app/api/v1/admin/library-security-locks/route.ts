@@ -53,7 +53,7 @@ async function peopleFor(ids: string[]): Promise<Map<string, PersonRef>> {
 
 export async function GET(request: NextRequest) {
   try {
-    const gate = await requireStaff("read");
+    const gate = await requireStaff("read", { area: "library" });
     if (!gate.ok) return gate.response;
 
     const state = new URL(request.url).searchParams.get("state") === "all" ? "all" : "open";
@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const gate = await requireStaff("settings.write");
+    const gate = await requireStaff("settings.write", { area: "library" });
     if (!gate.ok) return gate.response;
 
     let body: unknown;

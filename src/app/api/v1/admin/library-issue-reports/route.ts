@@ -15,7 +15,7 @@ import { LIBRARY_ISSUE_REPORT_SELECT, toLibraryIssueReportDto, type LibraryIssue
 export async function GET(request: NextRequest) {
   try {
     // l16 (C35): the staff-role gate (every role may read), not admin-only.
-    const auth = await requireStaff("read");
+    const auth = await requireStaff("read", { area: "library" });
     if (!auth.ok) return auth.response;
     const supabase = await createClient();
 

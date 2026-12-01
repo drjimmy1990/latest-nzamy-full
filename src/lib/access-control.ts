@@ -30,7 +30,13 @@ import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/l
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, libraryPointsGateDecision, libraryPointsLock, type LibraryPointsLock } from "@/lib/library/pointsGate";
 import { readLibraryMinPoints, readLibraryPointsBalance } from "@/lib/library/pointsGateServer";
 import type { StaffAction, StaffRole } from "@/lib/auth/staffRoles";
-import { isMissingStaffTable, staffDecision } from "@/lib/auth/staffDecision";
+import {
+  FORBIDDEN_FOR_ROLE_CODE,
+  isMissingStaffTable,
+  staffDecision,
+  type StaffGateOptions,
+} from "@/lib/auth/staffDecision";
+import { logAdminAction } from "@/lib/auth/adminAudit";
 import { currentAccessToken, recordStaffLogin, staffMfaGate } from "@/lib/auth/staffMfaServer";
 
 export type { PaymentGatewayState, PaymentGatewayStatus } from "@/lib/paymentGatewayPolicy";
@@ -219,7 +225,12 @@ export type StaffCheckResult =
 
 let staffTableMissingLogged = false;
 
-export async function requireStaff(action: StaffAction): Promise<StaffCheckResult> {
+// l21 (owner file 01 §3): `opts.area` adds the area's own action — every
+// library administration handler passes { area: "library" }, so a role
+// without library.admin (partner_ops) is refused there whatever the route's
+// own action is. A role refusal (403) carries code "forbidden_for_role" and
+// is logged; a partner_ops refusal is also written to the audit log.
+export async function requireStaff(action: StaffAction, opts: StaffGateOptions = {}): Promise<StaffCheckResult> {
   const adminCheck = await requireAdmin();
   if (!adminCheck.isAdmin || !adminCheck.userId) {
     // requireAdmin's 503 / 401 / 403, unchanged.
@@ -234,10 +245,27 @@ export async function requireStaff(action: StaffAction): Promise<StaffCheckResul
 
   const userId = adminCheck.userId;
   const { role, tableMissing, readFailed } = await readStaffRole(userId);
-  const decision = staffDecision({ isAdmin: true, role, tableMissing, readFailed }, action);
+  const decision = staffDecision({ isAdmin: true, role, tableMissing, readFailed }, action, opts);
   if (!decision.allowed) {
-    // 403 STAFF_ONLY_AR when the role may not; 503 when it could not be read.
-    return { ok: false, response: NextResponse.json({ error: decision.error }, { status: decision.status }) };
+    // 503 when the role could not be read (never a permission answer).
+    if (decision.status !== 403) {
+      return { ok: false, response: NextResponse.json({ error: decision.error }, { status: decision.status }) };
+    }
+    // 403 STAFF_ONLY_AR + forbidden_for_role when the role may not.
+    console.warn("[access-control] requireStaff refused:", userId, decision.role, action, opts.area ?? "");
+    if (decision.role === "partner_ops") {
+      await logAdminAction({
+        actorId: userId,
+        action: "staff_action_refused",
+        targetType: "staff_action",
+        targetId: action,
+        metadata: { role: decision.role, area: opts.area ?? null },
+      });
+    }
+    return {
+      ok: false,
+      response: NextResponse.json({ error: decision.error, code: FORBIDDEN_FOR_ROLE_CODE }, { status: 403 }),
+    };
   }
   return { ok: true, userId, role: decision.role };
 }

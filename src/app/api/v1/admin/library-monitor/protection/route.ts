@@ -62,7 +62,7 @@ function auditView(s: PublicViewSettings, keys: string[]): Record<string, unknow
 
 export async function GET() {
   try {
-    const gate = await requireStaff("read");
+    const gate = await requireStaff("read", { area: "library" });
     if (!gate.ok) return gate.response;
     const service = await createServiceClient();
     const { data, error } = await readRow(service);
@@ -97,7 +97,7 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   try {
-    const gate = await requireStaff("settings.write");
+    const gate = await requireStaff("settings.write", { area: "library" });
     if (!gate.ok) return gate.response;
     let body: unknown;
     try {

@@ -36,6 +36,7 @@ import { SimpleContractPriceCard } from "./_components/SimpleContractPriceCard";
 import { DrafterRevisionsCard } from "./_components/DrafterRevisionsCard";
 import { SignupPhoneOtpCard } from "./_components/SignupPhoneOtpCard";
 import { EmailTestCard } from "./_components/EmailTestCard";
+import { IntegrationStatusCard } from "./_components/IntegrationStatusCard";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -992,6 +993,8 @@ export default function AdminSettingsPage() {
       <SignupPhoneOtpCard />
       {/* ── l19 (LIVE-18): the app's e-mail — diagnostic + test send to the admin's own address ── */}
       <EmailTestCard />
+      {/* ── l21 (owner file 02 §3): «حالة الربط» — green / red per link, names only, no secret ── */}
+      <IntegrationStatusCard />
 
       {/* ═══════════════════════════════════════════════════════════════════════ */}
       {/* ── Section 4: Legal Library Open/Close ── */}
