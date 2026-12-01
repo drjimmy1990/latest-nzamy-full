@@ -120,6 +120,12 @@ export interface HistoryResult {
    * a courtesy translation, not a second original.
    */
   englishText?: string;
+  /**
+   * Delivery 30-Nov §2.1 bug 2: recovered prior texts that are only a heading
+   * line (isLabelOnlyText). Never expected after the dangling-label pairing;
+   * parse-laws.ts refuses the run when one is left («أوقف البناء»).
+   */
+  labelOnlyTexts: string[];
 }
 
 /**
@@ -223,6 +229,8 @@ export const REFERENCE_LABELS = [
  */
 const TASHKEEL = /[ً-ْٰ]/g;
 const stripTashkeel = (s: string): string => s.replace(TASHKEEL, "");
+/** stripTashkeel plus the hamza forms of alef («أُضيفت» = «اضيفت»), for matching only. */
+const foldHamza = (s: string): string => stripTashkeel(s).replace(/[أإآ]/g, "ا");
 
 /** Strip emoji/symbols and collapse whitespace so labels compare reliably. */
 function normalizeLabel(s: string): string {
@@ -251,7 +259,37 @@ export const UNBOLDED_BEFORE_RE =
  * rather than quoting the prior wording. Diacritic-folded before testing.
  */
 export const REFERENCE_NOTICE_VERBS = ["اضيفت", "عدلت", "الغيت", "حذفت", "اضيف", "عدل", "الغي", "استبدلت", "نقلت"] as const;
-const REFERENCE_NOTICE_RE = new RegExp(`^(${REFERENCE_NOTICE_VERBS.join("|")})\\b`);
+/**
+ * Library delivery 30-Nov §2.1 bug 3 (residency law, art. 61 مكرر): until
+ * 2026-12-01 this test never matched an Arabic word. `\b` is ASCII-only in
+ * JavaScript, so `^(اضيفت)\b` is false for «اضيفت هذه …»; and «أُضيفت» keeps
+ * its hamza after stripTashkeel, and «✨ أُضيفت …» opens with an emoji. The
+ * notice therefore fell through to the summary fallback (4) and was stored
+ * as the article's PRIOR TEXT. Now: hamza folded, leading emoji / bold /
+ * quote markers skipped, and the reader's own boundary (_details-block.ts
+ * NOTICE_LINE_RE): a space, «:», «،», «.», a bold mark («**عُدّلت**») or the end.
+ */
+const REFERENCE_NOTICE_RE = new RegExp(`^(?:${REFERENCE_NOTICE_VERBS.join("|")})(?=[\\s:،.*_]|$)`);
+/** Decorative lead of a notice line: quote markers, bold / italic marks, emoji. */
+const NOTICE_LEAD_RE = /^(?:[\s>*_]|[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{2B00}-\u{2BFF}\u{200D}])+/u;
+/**
+ * True when `plain` is ONE paragraph that opens with a change notice
+ * («✨ أُضيفت هذه المادة بموجب …», «عُدّلت بموجب …»). Deliberately narrow:
+ * a block of two or more paragraphs may hold unlabelled prior wording after
+ * its notice, and that wording keeps reaching the summary fallback as before.
+ */
+export function isSingleNoticeParagraph(plain: string): boolean {
+  const t = plain.trim();
+  if (!t || /\n\s*\n/.test(t)) return false;
+  const folded = foldHamza(t.replace(NOTICE_LEAD_RE, ""));
+  // «عُدّلت هذه المادة بموجب … **النص قبل التعديل:** …» on one line still
+  // quotes the prior wording: never a bare notice (10-03 corpus: تنظيم الهيئة
+  // العامة للطيران المدني م2، م12; الضوابط المنظمة للإجراءات الجمركية).
+  if (PRIOR_WORDING_HINT_RE.test(folded)) return false;
+  return REFERENCE_NOTICE_RE.test(folded);
+}
+/** Wording that introduces quoted prior text inside a notice paragraph (hamza-folded). */
+const PRIOR_WORDING_HINT_RE = /قبل\s+(?:هذا\s+|اخر\s+)?(?:ال)?(?:تعديل|الغاء)|النص\s+(?:السابق|الاصلي)|(?:^|\s)و?(?:نصها|نصه|كان\s+نص)(?=\s|[:：])|بالنص\s/;
 
 /**
  * Summary wording that marks the block as holding a previous/historic version.
@@ -538,7 +576,7 @@ function readSegment(
   //     Understood, but contains no prior wording: nothing to quarantine. In
   //     an anchor's stretch it is that card's description; in an older block
   //     it made no card before 2026-11-20 and makes none now.
-  if (REFERENCE_NOTICE_RE.test(stripTashkeel(plain))) {
+  if (isSingleNoticeParagraph(plain)) {
     const notice = plain.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
     return { items: [], trailingNotes: anchored ? [...notes, notice] : notes };
   }
@@ -601,6 +639,44 @@ function readSegment(
   // Nothing matched — preserve verbatim for human review, and count it.
   sinks.unparsed.push(whole.trim());
   return { items: [], trailingNotes: notes };
+}
+
+/**
+ * A «prior text» that is only a heading line — «المادة الحادية والعشرون»,
+ * «نص المادة:» — carries no prior wording: a card built from it says nothing
+ * (delivery 30-Nov §2.1 bug 2, «لا بطاقة تعديل فارغة المعنى»). One line, at
+ * most 60 characters, opening with an article / paragraph noun, nothing after
+ * a colon. Display text is never changed by this test.
+ */
+export function isLabelOnlyText(text: string): boolean {
+  const t = text.replace(/<!--[\s\S]*?-->/g, "").replace(/[*_`]/g, "").trim();
+  if (!t) return true;
+  if (t.includes("\n") || t.length > 60) return false;
+  const head = foldHamza(t.replace(NOTICE_LEAD_RE, ""));
+  if (!/^(?:الماده|المادة|الفقره|الفقرة|البند|نص الماده|نص المادة)(?=\s|[:：(]|$)/.test(head)) return false;
+  return !/[:：]\s*\S/.test(head);
+}
+
+/**
+ * Offset in `lead` (a `<details>` block's text before its first AMENDMENT
+ * anchor, `<summary>` blanked) of a before-label whose text — up to the
+ * anchor — is empty or only a heading line, or -1. Only the LAST recognised
+ * label of the lead is considered, and only a before-label: an older card
+ * with real text in front of the anchor stays an older card.
+ */
+export function danglingBeforeLabelStart(lead: string): number {
+  const labels: Array<{ raw: string; start: number; end: number }> = [];
+  LABEL_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = LABEL_RE.exec(lead)) !== null) labels.push({ raw: m[1], start: m.index, end: m.index + m[0].length });
+  for (let i = labels.length - 1; i >= 0; i--) {
+    const kind = classifyLabel(labels[i].raw);
+    if (kind === "other") continue;
+    if (kind !== "before") return -1;
+    const tail = unquote(lead.slice(labels[i].end).replace(/<!--[\s\S]*?-->/g, ""));
+    return isLabelOnlyText(tail) ? labels[i].start : -1;
+  }
+  return -1;
 }
 
 /**
@@ -669,15 +745,27 @@ export function extractArticleHistory(articleBody: string, articleStatus?: strin
       continue;
     }
 
-    // The part before the first anchor: read as an older block.
-    const lead = inner.slice(0, inside[0].offset - innerStart);
+    // The part before the first anchor: read as an older block — except a
+    // before-label left dangling right in front of the anchor (delivery 30-Nov
+    // §2.1 bug 2): «**النص قبل التعديل:**» then the AMENDMENT anchor then the
+    // quote. Read as an older block, that label made a card whose «prior text»
+    // was the label line alone (حقوق المؤلف م21: 23 characters instead of
+    // 1,585), and the quote went to the anchor's card under the summary. Both
+    // orders now give one card: the label moves into the anchor's stretch.
+    let lead = inner.slice(0, inside[0].offset - innerStart);
+    let carried = "";
+    const dangling = danglingBeforeLabelStart(lead.replace(SUMMARY_RE, (m) => " ".repeat(m.length)));
+    if (dangling !== -1) {
+      carried = lead.slice(dangling);
+      lead = lead.slice(0, dangling);
+    }
     pushLegacy(readSegment(lead.replace(SUMMARY_RE, ""), summary, lead, articleStatus, sinks), d.index);
 
     for (let k = 0; k < inside.length; k++) {
       const a = inside[k];
       pairedAnchors.add(a);
       const stop = k + 1 < inside.length ? inside[k + 1].offset - innerStart : inner.length;
-      const span = inner.slice(a.end - innerStart, stop);
+      const span = (k === 0 ? carried.replace(/<!--[\s\S]*?-->/g, "") + "\n" : "") + inner.slice(a.end - innerStart, stop);
       const seg = readSegment(span.replace(SUMMARY_RE, ""), summary, span, articleStatus, sinks, true);
       const texts = seg.items.map((item) => item.entry);
       entries.push(...texts);
@@ -709,7 +797,8 @@ export function extractArticleHistory(articleBody: string, articleStatus?: strin
     for (const b of sinks.englishBlocks) unparsed.push(b.whole);
   }
 
-  return { entries, records, unparsed, regulationBlocks, liveAnnexes: sinks.liveAnnexes, englishText };
+  const labelOnlyTexts = entries.filter((e) => isLabelOnlyText(e.original_text)).map((e) => e.original_text);
+  return { entries, records, unparsed, regulationBlocks, liveAnnexes: sinks.liveAnnexes, englishText, labelOnlyTexts };
 }
 
 /**

@@ -263,6 +263,9 @@ test("hub paths: page 1 is the hub itself; pages are /…/page/<n>", () => {
   assert.equal(hubPagePath("order", 1), "/laws/orders");
   assert.equal(hubPagePath("order", 3), "/laws/orders/page/3");
   assert.equal(hubPageUrl("law", 2), "https://nezamy.sa/laws/page/2");
+  // l21 (library delivery 30-Nov §2.2ن): the laws hub's page 1 is its own index page.
+  assert.equal(hubPagePath("law", 1), "/laws/page/1");
+  assert.equal(hubPageUrl("law", 1), "https://nezamy.sa/laws/page/1");
 });
 
 test("hub page numbers: plain positive integers only, capped; counts and ranges", () => {

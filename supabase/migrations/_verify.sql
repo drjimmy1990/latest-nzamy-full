@@ -9815,3 +9815,53 @@ select '20261220_30: no is_admin() session policy on library_issue_reports / jou
                     and coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), '') like '%is_admin()%'
                     and pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), ''), 'partner_ops') = 0), false);
 -- <<< verify:l21_partner_ops_role
+-- >>> verify:l21_owner_refers_to_article — supabase/tests/rls/library_refers_to_article_l21.test.sql
+-- Batch l21 library (delivery 30-Nov §2.2): run 20261220_70 AFTER 20261202_30, before or after the deploy, BEFORE the importer --apply.
+select 'l21 library: the owner links resolver places refers_to_article as CITES_ARTICLE (source: article or inline regulation item), keeps the l12 document fallback, service_role only (run 20261220_70)' as check,
+       coalesce(case when to_regprocedure('public.graph_rag_resolve_owner_edges()') is null or to_regclass('library_graph.owner_edges') is null then false else
+       pg_catalog.pg_get_functiondef(to_regprocedure('public.graph_rag_resolve_owner_edges()')) like '%type = ''refers_to_article''%'
+       and pg_catalog.pg_get_functiondef(to_regprocedure('public.graph_rag_resolve_owner_edges()')) like '%library.article_regulations%'
+       and pg_catalog.pg_get_functiondef(to_regprocedure('public.graph_rag_resolve_owner_edges()')) like '%resolved_doc%'
+       and exists (select 1 from pg_catalog.pg_constraint
+                    where conrelid = to_regclass('library_graph.owner_edges') and conname = 'owner_edges_resolve_status_check'
+                      and pg_catalog.pg_get_constraintdef(oid) like '%source_article_not_found%')
+       and not has_function_privilege('anon', 'public.graph_rag_resolve_owner_edges()', 'EXECUTE')
+       and not has_function_privilege('authenticated', 'public.graph_rag_resolve_owner_edges()', 'EXECUTE')
+       end, false) as ok;
+-- <<< verify:l21_owner_refers_to_article
+-- >>> verify:l21_basis_alerts — supabase/tests/rls/library_basis_alerts_l21.test.sql
+-- Batch l21 library (delivery 30-Nov §2.2 «تغيّر السند»): run 20261220_71 after 20261130_40, before or after the deploy; then the alerts importer.
+select 'l21 library: basis-changed alerts — library_graph.basis_alerts server-only (RLS forced, no anon/authenticated privilege); load / retire / resolve / the reader''s read are security definer, service_role only (run 20261220_71)' as check,
+       coalesce(case when to_regclass('library_graph.basis_alerts') is null
+                   or to_regprocedure('public.library_basis_alerts_load(jsonb, text)') is null
+                   or to_regprocedure('public.library_basis_alerts_retire(text)') is null
+                   or to_regprocedure('public.library_basis_alerts_resolve()') is null
+                   or to_regprocedure('public.library_principle_basis_alerts(text[])') is null then false else
+       (select c.relrowsecurity and c.relforcerowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('library_graph.basis_alerts'))
+       and not has_table_privilege('anon', 'library_graph.basis_alerts', 'SELECT')
+       and not has_table_privilege('authenticated', 'library_graph.basis_alerts', 'SELECT')
+       and (select pg_catalog.bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                       and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                       and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                       and has_function_privilege('service_role', p.oid, 'EXECUTE'))
+              from pg_catalog.pg_proc p
+             where p.oid in (to_regprocedure('public.library_basis_alerts_load(jsonb, text)'),
+                             to_regprocedure('public.library_basis_alerts_retire(text)'),
+                             to_regprocedure('public.library_basis_alerts_resolve()'),
+                             to_regprocedure('public.library_principle_basis_alerts(text[])')))
+       end, false) as ok;
+-- <<< verify:l21_basis_alerts
+-- >>> verify:l21_execution_article_m237 — Docker inputs in the l21 library report (p07_*)
+-- Batch l21 (owner v4.5 P-07): run 20261220_73 after 20261215_80 (and _81 if it ran); before or after the deploy. Replaces the l20 md5 check above, which reads false after it.
+select 'l21 P-07: cancellation-execution-imprisonment-saudi-2026 is written on نظام التنفيذ 1447هـ (م/237) — no م/53, no abolition claim in the body or the FAQ (run 20261220_73)' as check,
+       coalesce((select position('م/237' in coalesce(a.body, '')) > 0
+                        and position('م/53' in coalesce(a.body, '')) = 0
+                        and position('نعم، اعتمد النظام الجديد' in coalesce(a.aeo_pairs::text, '')) = 0
+                   from public.articles a where a.slug = 'cancellation-execution-imprisonment-saudi-2026'), false) as ok;
+-- <<< verify:l21_execution_article_m237
+-- >>> verify:l21_orphan_test_note — Docker inputs in the l21 library report (note_*)
+-- Batch l21 library (delivery 30-Nov §2.6): 20261220_72 is a dry run without -v confirm; with it, it deletes the one orphan empty test note.
+select 'l21 library: the orphan empty test note 9ad963d0 is gone (run 20261220_72 with -v confirm=DELETE-ORPHAN-NOTE-9ad963d0)' as check,
+       coalesce(to_regclass('public.law_article_notes') is not null
+                and not exists (select 1 from public.law_article_notes where id = '9ad963d0-7997-46bd-9aeb-f7d3419a49f3'), false) as ok;
+-- <<< verify:l21_orphan_test_note

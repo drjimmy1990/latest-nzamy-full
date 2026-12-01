@@ -9,6 +9,8 @@ import { HighlightScope, Hl, useTextHasHighlight } from "@/components/search/Mul
 import { useNearViewport } from "@/hooks/useNearViewport";
 import { principleLabel } from "./_principle-label";
 import { LibraryLockedNote } from "@/components/library/LibrarySubscribeCard";
+import { BasisAlertNote } from "./_basis-alert";
+import type { BasisAlertLink } from "@/lib/library/basisAlertsImport";
 
 /**
  * Principle text as paragraphs: no raw Markdown marks, and a ruling split on
@@ -39,7 +41,7 @@ const Paragraphs = memo(function Paragraphs({ text, className, number }: { text:
 });
 
 /** The API marks an item past the free first N as locked: no text, no paragraphs, no details (register 14 item 13). */
-type MaybeLocked = JudicialPrincipleItem & { locked?: boolean; lockedMessage?: string };
+type MaybeLocked = JudicialPrincipleItem & { locked?: boolean; lockedMessage?: string; basisAlerts?: BasisAlertLink[] };
 
 const DEFAULT_LOCKED_MESSAGE = "نص هذا الحكم أو المبدأ لمشتركي المكتبة القانونية؛ اشترك لقراءته كاملاً.";
 
@@ -209,6 +211,9 @@ export default function PrincipleBlock({
       {isLocked && (
         <LibraryLockedNote className="mt-4" message={lock.lockedMessage?.trim() || DEFAULT_LOCKED_MESSAGE} />
       )}
+
+      {/* l21 (delivery 30-Nov §2.2): «تغيّر السند النظامي بعد صدور الحكم» + the instrument. Unlocked items only. */}
+      {!isLocked && <BasisAlertNote alerts={lock.basisAlerts} />}
 
       {/* Reference Citation Footer */}
       {(() => {

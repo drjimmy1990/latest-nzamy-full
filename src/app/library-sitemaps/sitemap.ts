@@ -64,8 +64,9 @@ export async function readEntries(id: LibrarySitemapId): Promise<LibrarySitemapE
       .range(from, to) as unknown as Paged);
   if (error) throw new Error(`[library-sitemap] ${id} read failed: ${error.message}`);
   const out: LibrarySitemapEntry[] = [];
-  // The hub first (the laws hub, /laws, is in the root sitemap).
-  if (kind !== "law") out.push({ url: hubPageUrl(kind, 1) });
+  // The hub first. The laws hub's page 1 is /laws/page/1 since l21 (§2.2ن);
+  // /laws itself stays in the root sitemap.
+  out.push({ url: hubPageUrl(kind, 1) });
   for (const row of data) {
     const value = row[key];
     const entry = librarySitemapEntry(kind, typeof value === "string" ? value : "", rowUpdatedDay(row.updated_at));
