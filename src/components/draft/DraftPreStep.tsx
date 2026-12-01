@@ -97,7 +97,7 @@ export function DraftPreStep({ onStartDraft, initialMode = "" }: DraftPreStepPro
 
             {/* Features */}
             <div className="relative flex flex-wrap gap-2 mt-5">
-              {["تحديد نوع المذكرة", "رفع المستندات", "صياغة يدوية من الفريق", "استلام الملف النهائي"].map(f => (
+              {["تحديد نوع المذكرة", "رفع المستندات", "صياغة محكّمة وفق منهجية الصائغ القانوني", "استلام الملف النهائي"].map(f => (
                 <span key={f} className={`text-[10px] font-semibold px-2.5 py-1 rounded-full border ${
                   isDark
                     ? "border-emerald-700/30 text-emerald-400 bg-emerald-900/20"
@@ -144,7 +144,7 @@ export function DraftPreStep({ onStartDraft, initialMode = "" }: DraftPreStepPro
 
             {/* Features */}
             <div className="relative flex flex-wrap gap-2 mt-5">
-              {["رفع المذكرة", "تحديد صفة الموكل", "تقرير بالثغرات أو تنقيح كامل", "مراجعة يدوية من الفريق"].map(f => (
+              {["رفع المذكرة", "تحديد صفة الموكل", "تقرير بالثغرات أو تنقيح كامل", "مراجعة محكّمة من فريق نظامي"].map(f => (
                 <span key={f} className={`text-[10px] font-semibold px-2.5 py-1 rounded-full border ${
                   isDark
                     ? "border-amber-700/30 text-amber-400 bg-amber-900/20"

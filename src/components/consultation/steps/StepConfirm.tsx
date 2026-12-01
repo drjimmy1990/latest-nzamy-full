@@ -206,7 +206,7 @@ export function StepConfirm({
         <ShieldCheck size={20} weight="duotone" className="shrink-0 text-gold-dark" />
         <p className="text-xs leading-relaxed text-ink-muted dark:text-gray-400">
           {isAr
-            ? "إرسال الطلب مجاني ولا يترتب عليه أي دفع. يراجعه فريق نظامي يدوياً ويرسل لك عرض السعر النهائي قبل أي التزام منك."
+            ? "إرسال الطلب مجاني ولا يترتب عليه أي دفع. يراجعه فريق نظامي ويرسل لك عرض السعر النهائي قبل أي التزام منك."
             : "Sending this request is free and commits you to nothing. The Nezamy team reviews it manually and sends you a final quote before anything is owed."}
         </p>
       </div>
