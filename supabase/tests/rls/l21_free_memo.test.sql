@@ -73,12 +73,10 @@
 -- section 7b (the trg_01 lock: from «-- ── 7b.» up to «-- ── 8.») and without
 -- the in-file verify's trg_01 check → "T10 FAIL: the session hop loop ran …
 -- a second free memo answered {"ok": true …}" (the loop succeeds without the
--- trigger). Make the copy with:
---   sed -e '/^-- ── 7b\. /,/^-- ── 8\. /{/^-- ── 8\. /!d;}' \
---       -e '/^  if not exists (select 1 from pg_catalog.pg_trigger$/,/is missing, disabled or SECURITY DEFINER;/d' \
---       $M/20261220_20_lawyer30_free_memo.sql > "$NEG"
--- and run the chain with "$NEG" twice in place of the two 20261220_20 runs,
--- without the _verify block.
+-- trigger). The copy removes exactly section 7b («-- ── 7b.» up to «-- ── 8.»)
+-- and the in-file verify's six-line trg_01 check (the l21 fixer's
+-- make_negs.py does exactly this); run it twice in place of the two
+-- 20261220_20 runs, without the _verify block.
 -- Every assertion RAISES.
 
 \set ON_ERROR_STOP on
