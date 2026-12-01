@@ -15,6 +15,8 @@ import TeamTab        from "./tabs/TeamTab";
 import CorporateTab   from "./tabs/CorporateTab";
 import Link           from "next/link";
 import AdminMfaOffBanner from "@/components/admin/AdminMfaOffBanner";
+import { useUser } from "@/hooks/useUser";
+import { staffMaySee } from "@/lib/auth/adminNavAccess";
 
 // ─── Shortcuts ────────────────────────────────────────────────────────────────
 // The overview, «المستخدمون», «الإيرادات» and «مدير AI» tabs were literals
@@ -42,6 +44,9 @@ type ActiveTab = "overview"|"system"|"library"|"community"|"marketplace"|"erp"|"
 export default function AdminDashboard() {
   const card = "relative overflow-hidden bg-[#111418]/80 backdrop-blur-2xl border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] rounded-[2rem]";
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
+  // l21 (owner file 01 §1): the library tab is the library administration — not for partner_ops.
+  const { staffRole } = useUser();
+  const libraryArea = staffMaySee(staffRole, "library.admin");
 
   const TABS: {id:ActiveTab;label:string;icon:React.ElementType}[] = [
     {id:"overview",    label:"نظرة عامة",     icon:ChartBar},
@@ -52,7 +57,7 @@ export default function AdminDashboard() {
     {id:"corporates",  label:"إدارة الشركات",    icon:Buildings},
     {id:"team",        label:"فريق نظامي",     icon:UsersThree},
     {id:"system",      label:"صحة النظام",     icon:ShieldCheck},
-  ];
+  ].filter(t => t.id !== "library" || libraryArea);
 
   return (
     <div className="p-5 md:p-7 space-y-5 min-h-screen text-zinc-100" dir="rtl">
@@ -247,7 +252,7 @@ export default function AdminDashboard() {
         </div>
       </motion.div>}
 
-      {activeTab==="library"     && <LibraryTab/>}
+      {activeTab==="library" && libraryArea && <LibraryTab/>}
       {activeTab==="community"   && <CommunityTab/>}
       {activeTab==="marketplace" && <MarketplaceTab/>}
       {activeTab==="erp"         && <ERPTab/>}
