@@ -384,6 +384,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "journal/entries/route.ts", method: "POST", action: "content.delete", logs: 1 },
   { file: "journal/entries/[id]/route.ts", method: "PATCH", action: "content.delete", logs: 1 },
   { file: "journal/entries/[id]/route.ts", method: "DELETE", action: "content.delete", logs: 1 },
+  // l22: the owner's «اعتماد / حذف كل المسودات» — the single approve's action; approve arm + delete arm
+  { file: "journal/entries/bulk/route.ts", method: "POST", action: "content.delete", logs: 2 },
   { file: "journal/issues/route.ts", method: "POST", action: "broadcasts.send", logs: 1 },
   // send arm + approve / unapprove arm
   { file: "journal/issues/[id]/route.ts", method: "PATCH", action: "broadcasts.send", logs: 2 },
@@ -885,6 +887,7 @@ test("l21 fixer (money L2): the journal admin GETs and the library-devices GET c
   for (const [file, method] of [
     ["journal/entries/route.ts", "GET"],
     ["journal/issues/route.ts", "GET"],
+    ["journal/entries/bulk/route.ts", "GET"],
     ["users/[id]/library-devices/route.ts", "GET"],
   ] as const) {
     assert.ok(handler(file, method).includes('await requireStaff("read", { area: "library" })'), `${file} ${method}`);
