@@ -22,7 +22,7 @@ import { isJournalSchemaMissing } from "@/lib/journal/journalServer";
  */
 export const dynamic = "force-dynamic";
 
-const SCHEMA_MISSING_BODY = { error: "جداول المجلة غير موجودة بعد — يلزم تشغيل ملف قاعدة البيانات 20261203_70", code: "schema_missing" };
+const SCHEMA_MISSING_BODY = { error: "جداول المجلة غير موجودة بعد — يلزم تشغيل ملفَي قاعدة البيانات 20261203_70 و20261220_60", code: "schema_missing" };
 
 export async function GET() {
   const gate = await requireStaff("read");

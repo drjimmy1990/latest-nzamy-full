@@ -58,10 +58,11 @@ test("the switch is the closed-list flag legislative_journal_enabled, default OF
 
 // ── Q190 ب: who sees what ───────────────────────────────────────────────────
 
-test("a visitor gets the title and the date ONLY — the other keys are absent, not empty", () => {
+test("a visitor gets the title, the date and the picture ONLY — the other keys are absent, not empty", () => {
+  // l21 (owner 11-29): the picture joins the visitor's view; nothing else does.
   const v = shapeEntryForViewer(row(), "visitor");
-  assert.deepEqual(v, { id: row().id, title: "تعديل نظام العمل", publishedOn: "2026-11-10" });
-  for (const k of ["badge", "effectiveOn", "impactLines", "issuingBody", "sourceUrl"]) {
+  assert.deepEqual(v, { id: row().id, title: "تعديل نظام العمل", publishedOn: "2026-11-10", imagePath: null });
+  for (const k of ["badge", "effectiveOn", "impactLines", "issuingBody", "sourceUrl", "sectionCode", "libraryLinks"]) {
     assert.equal(Object.hasOwn(v!, k), false, k);
   }
   assert.equal(JSON.stringify(v).includes("يرفع مدة الإشعار"), false);
@@ -109,6 +110,10 @@ test("parseEntryInput: a full entry is cleaned (spaces, empty lines, empty optio
     impact_lines: ["سطر أول", "سطر ثانٍ"],
     badge: null,
     effective_on: null,
+    // l21: a new entry without picture, section or links stores null / null / []
+    section_code: null,
+    image_path: null,
+    library_links: [],
   });
 });
 
@@ -203,7 +208,8 @@ test("the visitor's issue page carries titles and dates only; the subscriber's t
     entries: entries.map((r) => shapeEntryForViewer(r, "visitor")!),
   });
   assert.ok(visitor.includes("تعديل نظام العمل"));
-  for (const hidden of ["يرفع مدة الإشعار", "مجلس الوزراء", "example.org", "معدّل", "تاريخ النفاذ"]) {
+  // l21: the visitor note names what is kept («… وتاريخ النفاذ …»); the LABEL «تاريخ النفاذ:» must not appear.
+  for (const hidden of ["يرفع مدة الإشعار", "مجلس الوزراء", "example.org", "معدّل", "تاريخ النفاذ:"]) {
     assert.equal(visitor.includes(hidden), false, hidden);
   }
   const sub = renderIssueHtml({
@@ -332,7 +338,10 @@ test("the issue page and the PDF are per viewer and never cached", () => {
   assert.ok(pdf.includes("if (!pdfConfigured()) return NextResponse.redirect(pageUrl, 303);"), "honest fallback to the print page");
   const pub = read("app/journal/page.tsx");
   assert.ok(pub.includes('export const dynamic = "force-dynamic"'));
-  assert.ok(pub.indexOf("journalEnabled()") < pub.indexOf("loadPublicJournal("), "switch off → nothing read");
+  // l21: switch off → nothing read, except for a platform admin's preview.
+  const gateAt = pub.indexOf("if (!enabled && !admin)");
+  assert.ok(pub.indexOf("journalPageAccess(userId)") > -1 && pub.indexOf("journalPageAccess(userId)") < gateAt);
+  assert.ok(gateAt > -1 && gateAt < pub.indexOf("loadPublicJournal("), "switch off → nothing read");
 });
 
 test("the PDF: puppeteer-core loaded only when needed, JavaScript off, every network request refused", () => {
@@ -349,7 +358,8 @@ test("the public data is shaped on the server through shapeEntryForViewer, never
   const src = read("lib/journal/journalServer.ts");
   const fn = src.slice(src.indexOf("export async function loadPublicJournal("), src.indexOf("export interface IssueWithEntries"));
   assert.ok(fn.includes('.eq("status", "approved")'));
-  assert.ok(fn.includes("shapeEntryForViewer(r, viewer)"));
+  assert.ok(fn.includes("shapeEntryForViewer(r, v)"));
+  assert.ok(fn.includes("viewerForIssue(viewer, signedIn, carrier ? issueById.get(carrier.issueId) : null, now)"), "l21: the open window, the same rule as the issue page");
   const view = read("app/journal/JournalView.tsx");
   assert.equal(view.includes("createServiceClient"), false);
 });

@@ -55,6 +55,7 @@ import SmartFolders from "../components/SmartFolders";
 import { MyNotesSection } from "../components/MyNotesSection";
 import { GamificationCard } from "../components/GamificationCard";
 import EnactmentCountdownWidget from "../components/EnactmentCountdownWidget";
+import JournalNewIssueCard from "@/components/journal/JournalNewIssueCard";
 import LegislativeUpdates from "../components/LegislativeUpdates";
 
 import {
@@ -2469,6 +2470,8 @@ export default function LegalLibraryPage() {
                     the results with the other tools, and «إخفاء الأدوات»
                     hides it with them. */}
                 <EnactmentCountdownWidget isDark={isDark} isRTL={isRTL} />
+                {/* l21-journal (delivery 30 Nov §1.5): «العدد الجديد» — renders nothing unless the journal is on and an issue is out. */}
+                <JournalNewIssueCard isDark={isDark} />
                 {/* «أحدث التحديثات التشريعية» (owner TODO P1-12): real laws only —
                     title, link and the «آخر تحديث تشريعي» date alone, from
                     /api/library/legislative-updates. It used to render a

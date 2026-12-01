@@ -3,6 +3,7 @@
 import { Bell } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import LegislativeMonitorFeed from "@/app/ai/monitor/_components/LegislativeMonitorFeed";
+import JournalTabs from "@/components/journal/JournalTabs";
 
 // The corporate view of «راصد التشريعات». It used to carry its own
 // MOCK_UPDATES — four invented announcements (a PDPL deadline, a Nitaqat
@@ -15,6 +16,9 @@ export default function CorpMonitorPage() {
 
   return (
     <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
+
+      {/* l21-journal: «العدد الشهري» | «الراصد المباشر» while the journal is on. */}
+      <JournalTabs active="live" />
 
       {/* Header */}
       <div className="flex items-start justify-between">

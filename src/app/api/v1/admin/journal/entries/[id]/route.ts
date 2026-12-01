@@ -15,7 +15,8 @@ import { isJournalSchemaMissing } from "@/lib/journal/journalServer";
  *   {action: "approve"}    draft → approved (who / when stamped)
  *   {action: "unapprove"}  approved → draft
  *   {title?, published_on?, issuing_body?, source_url?, impact_lines?,
- *    badge?, effective_on?}  edit; an APPROVED entry goes back to draft, so
+ *    badge?, effective_on?, section_code?, image_path?, library_links?}
+ *                          edit (l21: picture, section, library links); an APPROVED entry goes back to draft, so
  *                           an edited text is never published unapproved.
  * Leaving the approved state also takes the entry out of a draft issue.
  * An entry inside an issue that is approved or sent is locked (409).

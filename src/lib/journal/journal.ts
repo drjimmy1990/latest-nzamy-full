@@ -23,6 +23,15 @@
  *           shapes itself for whoever opens it.
  */
 import { describeDateAr, toArabicDigits } from "../services/hijri.ts";
+import { SECTION_LABELS } from "../ai/graphRouting.ts";
+
+// ── l21 (library/journal delivery of 30 Nov §1.1–1.6) ───────────────────────
+//   * every news item may carry a PICTURE (shown to every viewer — owner
+//     11-29), a library SECTION (00–29, the library's thirty sections) and
+//     LINKS into the library (the law and its articles — subscriber only);
+//   * an issue carries its cover, web banner and share card, and a date until
+//     which every REGISTERED account reads it in full (owner 11-29: the first
+//     issue, one month from its sending — openWindowOnSend()).
 
 // ── switch ───────────────────────────────────────────────────────────────────
 
@@ -46,7 +55,19 @@ export const ENTRY_LIMITS = Object.freeze({
   urlMax: 1000,
   impactLinesMax: 10,
   impactLineMax: 500,
+  /** 20261220_60: ≤ 30 links of ≤ 300-character labels (one delivered label is 216). */
+  linksMax: 30,
+  linkLabelMax: 300,
+  linkPathMax: 506,
 });
+
+/** One link from a news item into the library (stored as a site path /laws/…). */
+export interface JournalLibraryLink {
+  label: string;
+  url: string;
+  /** A link to one article of the law (shown as a chip). */
+  article?: boolean;
+}
 
 /** A row of public.journal_entries as the server reads it. */
 export interface JournalEntryRow {
@@ -61,11 +82,16 @@ export interface JournalEntryRow {
   status: JournalEntryStatus;
   approved_at?: string | null;
   created_at?: string | null;
+  /** 20261220_60 */
+  source_key?: string | null;
+  section_code?: string | null;
+  image_path?: string | null;
+  library_links?: unknown;
 }
 
-/** The columns every entry read selects. */
+/** The columns every entry read selects (20261220_60 columns included: run it before the deploy). */
 export const ENTRY_COLUMNS =
-  "id, title, published_on, issuing_body, source_url, impact_lines, badge, effective_on, status, approved_at, approved_by, created_at, updated_at";
+  "id, title, published_on, issuing_body, source_url, impact_lines, badge, effective_on, status, approved_at, approved_by, created_at, updated_at, source_key, section_code, image_path, library_links";
 
 /** The fields an admin may set (create / edit). */
 export interface JournalEntryInput {
@@ -76,6 +102,113 @@ export interface JournalEntryInput {
   impact_lines: string[];
   badge: JournalBadge | null;
   effective_on: string | null;
+  section_code: string | null;
+  image_path: string | null;
+  library_links: JournalLibraryLink[];
+}
+
+// ── sections, pictures, library links (20261220_60) ─────────────────────────
+
+/** The library's thirty sections (00–29), the same names as the library and the graph. */
+export const JOURNAL_SECTIONS: Readonly<Record<string, string>> = Object.freeze(
+  Object.fromEntries(Object.entries(SECTION_LABELS).filter(([k]) => /^(0[0-9]|1[0-9]|2[0-9])$/.test(k))),
+);
+
+export function isSectionCode(v: unknown): v is string {
+  return typeof v === "string" && Object.hasOwn(JOURNAL_SECTIONS, v);
+}
+
+/** The section's name, or "". */
+export function sectionLabel(code: string | null | undefined): string {
+  return code && isSectionCode(code) ? JOURNAL_SECTIONS[code] : "";
+}
+
+/** Same rule as the database check: a file the site hosts under /journal/<YYYY-MM>/. */
+export const JOURNAL_MEDIA_PATH = /^\/journal\/[0-9]{4}-[0-9]{2}\/[a-z0-9_]{1,80}\.(webp|png|jpg)$/;
+
+/** A hosted picture path, or null (remote addresses and anything else refused). */
+export function cleanMediaPath(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  return JOURNAL_MEDIA_PATH.test(s) ? s : null;
+}
+
+const SITE_HOSTS = new Set(["nezamy.sa", "www.nezamy.sa"]);
+
+/**
+ * A library link → the site path "/laws/…", or null. Accepts the path itself
+ * or the full https://nezamy.sa/laws/… address (the delivery's form); refuses
+ * every other host, scheme, space or "..".
+ */
+export function cleanLibraryPath(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  let s = v.trim();
+  if (!s || /\s/.test(s)) return null;
+  if (/^https?:\/\//i.test(s)) {
+    let u: URL;
+    try {
+      u = new URL(s);
+    } catch {
+      return null;
+    }
+    if (!SITE_HOSTS.has(u.hostname.toLowerCase()) || u.username || u.password || u.port) return null;
+    s = `${u.pathname}${u.search}${u.hash}`;
+  }
+  if (!s.startsWith("/laws/") || s.length <= "/laws/".length || s.length > ENTRY_LIMITS.linkPathMax) return null;
+  if (s.includes("..") || s.includes("//") || s.includes("\\")) return null;
+  return s;
+}
+
+/**
+ * Library links from the API (an array of {label,url,article?}) or from the
+ * admin form's textarea (one link per line: «التسمية | الرابط»; a link with
+ * a #fragment is an article link). Problems are reported, never dropped.
+ */
+export function libraryLinksFrom(v: unknown): ParseResult<JournalLibraryLink[]> {
+  let raw: Array<{ label: unknown; url: unknown; article?: unknown }>;
+  if (v === null || v === undefined || v === "") return { ok: true, value: [] };
+  if (typeof v === "string") {
+    raw = [];
+    for (const line of v.split(/\r?\n/)) {
+      const t = line.trim();
+      if (!t) continue;
+      const cut = t.lastIndexOf("|");
+      if (cut <= 0) return { ok: false, error: "اكتب كل رابط في سطر: التسمية | الرابط" };
+      const url = t.slice(cut + 1).trim();
+      raw.push({ label: t.slice(0, cut), url, article: url.includes("#") });
+    }
+  } else if (Array.isArray(v)) {
+    raw = v.map((x) => (x && typeof x === "object" ? (x as { label: unknown; url: unknown; article?: unknown }) : { label: null, url: null }));
+  } else {
+    return { ok: false, error: "روابط المكتبة غير صالحة" };
+  }
+  if (raw.length > ENTRY_LIMITS.linksMax) return { ok: false, error: `روابط المكتبة ${ENTRY_LIMITS.linksMax} على الأكثر` };
+  const out: JournalLibraryLink[] = [];
+  for (const r of raw) {
+    const label = typeof r.label === "string" ? r.label.replace(/\s+/g, " ").trim() : "";
+    if (!label) return { ok: false, error: "لكل رابط تسمية" };
+    if (label.length > ENTRY_LIMITS.linkLabelMax) return { ok: false, error: `تسمية الرابط ${ENTRY_LIMITS.linkLabelMax} حرف على الأكثر` };
+    const url = cleanLibraryPath(r.url);
+    if (!url) return { ok: false, error: "روابط المكتبة تبدأ بـ /laws/ أو https://nezamy.sa/laws/ وبلا مسافات" };
+    out.push(r.article === true ? { label, url, article: true } : { label, url });
+  }
+  return { ok: true, value: out };
+}
+
+/** Stored links as the viewer gets them: only well-formed /laws/ paths survive. */
+export function storedLibraryLinks(v: unknown): JournalLibraryLink[] {
+  if (!Array.isArray(v)) return [];
+  const out: JournalLibraryLink[] = [];
+  for (const x of v.slice(0, ENTRY_LIMITS.linksMax)) {
+    const one = libraryLinksFrom([x]);
+    if (one.ok && one.value.length === 1) out.push(one.value[0]);
+  }
+  return out;
+}
+
+/** The admin textarea form of stored links. */
+export function libraryLinksToText(v: unknown): string {
+  return storedLibraryLinks(v).map((l) => `${l.label} | ${l.url}`).join("\n");
 }
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -166,6 +299,25 @@ export function parseEntryInput(body: unknown, partial = false): ParseResult<Par
     else if (isIsoDay(b.effective_on)) out.effective_on = b.effective_on;
     else return { ok: false, error: "تاريخ النفاذ غير صالح" };
   }
+  if (!partial || has("section_code")) {
+    if (b.section_code === null || b.section_code === undefined || b.section_code === "") out.section_code = null;
+    else if (isSectionCode(b.section_code)) out.section_code = b.section_code;
+    else return { ok: false, error: "القسم غير معروف" };
+  }
+  if (!partial || has("image_path")) {
+    const raw = typeof b.image_path === "string" ? b.image_path.trim() : "";
+    if (!raw) out.image_path = null;
+    else {
+      const path = cleanMediaPath(raw);
+      if (!path) return { ok: false, error: "مسار الصورة مثل /journal/2026-11/news_x.webp (ملف مرفوع مع الموقع)" };
+      out.image_path = path;
+    }
+  }
+  if (!partial || has("library_links")) {
+    const links = libraryLinksFrom(b.library_links);
+    if (!links.ok) return links;
+    out.library_links = links.value;
+  }
   return { ok: true, value: out };
 }
 
@@ -177,23 +329,31 @@ export interface PublicJournalEntry {
   id: string;
   title: string;
   publishedOn: string;
+  /** Every viewer (owner 11-29): the news picture, a hosted path or null. */
+  imagePath: string | null;
   /** Subscriber only. */
   badge?: JournalBadge | null;
   effectiveOn?: string | null;
   impactLines?: string[];
   issuingBody?: string | null;
   sourceUrl?: string | null;
+  sectionCode?: string | null;
+  libraryLinks?: JournalLibraryLink[];
 }
 
+/** Exactly the keys a visitor's entry carries (pinned by journal.test.ts). */
+export const VISITOR_ENTRY_KEYS = Object.freeze(["id", "title", "publishedOn", "imagePath"] as const);
+
 /**
- * THE rule: a visitor gets the title and the date and NOTHING else (the keys
- * are absent, not empty); a subscriber gets the rest too. Unapproved rows are
- * never shaped — the caller must only pass approved ones, and a draft passed
- * by mistake returns null.
+ * THE rule: a visitor gets the title, the date and the picture and NOTHING
+ * else (the keys are absent, not empty — no impact, no effective date, no
+ * badge, no section, no link reaches his browser); a subscriber gets the rest
+ * too. Unapproved rows are never shaped — the caller must only pass approved
+ * ones, and a draft passed by mistake returns null.
  */
 export function shapeEntryForViewer(row: JournalEntryRow, viewer: JournalViewer): PublicJournalEntry | null {
   if (!row || row.status !== "approved") return null;
-  const base: PublicJournalEntry = { id: row.id, title: row.title, publishedOn: row.published_on };
+  const base: PublicJournalEntry = { id: row.id, title: row.title, publishedOn: row.published_on, imagePath: cleanMediaPath(row.image_path) };
   if (viewer !== "subscriber") return base;
   return {
     ...base,
@@ -202,8 +362,21 @@ export function shapeEntryForViewer(row: JournalEntryRow, viewer: JournalViewer)
     impactLines: Array.isArray(row.impact_lines) ? row.impact_lines.filter((l) => typeof l === "string" && l.trim() !== "") : [],
     issuingBody: row.issuing_body ?? null,
     sourceUrl: cleanSourceUrl(row.source_url),
+    sectionCode: isSectionCode(row.section_code) ? row.section_code : null,
+    libraryLinks: storedLibraryLinks(row.library_links),
   };
 }
+
+/** What a visitor is told is kept for subscribers (page, PDF, /journal). */
+export const VISITOR_LOCK_NOTE_AR = "الأثر وتاريخ النفاذ والشارة وروابط المكتبة لمشتركي مكتبة نظامي.";
+
+/** A count in Arabic digits. */
+export function toArabicCount(n: number): string {
+  return toArabicDigits(n);
+}
+
+/** How many news items the page shows large («أبرز العدد», as in the approved mock-up). */
+export const FEATURED_COUNT = 3;
 
 /** «الأربعاء ١٠ نوفمبر ٢٠٢٦ م · ٢٠ جمادى الأولى ١٤٤٨ هـ», or the raw value. */
 export function dateAr(iso: string | null | undefined): string {
@@ -250,6 +423,20 @@ export function periodFromMonthInput(v: unknown): string | null {
   return isIsoDay(iso) ? iso : null;
 }
 
+/** The date stamp of a news card: «١٣» · «نوفمبر» · «٢٠٢٦» (deterministic: no Intl, same on server and browser). */
+export function dayStampAr(iso: string): { day: string; month: string; year: string } | null {
+  if (!isIsoDay(iso)) return null;
+  return { day: toArabicDigits(Number(iso.slice(8, 10))), month: AR_MONTHS[Number(iso.slice(5, 7)) - 1], year: toArabicDigits(iso.slice(0, 4)) };
+}
+
+/** «بعد ٢٧ يوماً» / «اليوم» / «حلّ تاريخه» from `today` (Riyadh YYYY-MM-DD) to `iso`; "" when either is unknown. */
+export function daysLeftAr(iso: string | null | undefined, today: string): string {
+  if (!iso || !isIsoDay(iso) || !isIsoDay(today)) return "";
+  const n = Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  if (n > 0) return `بعد ${toArabicDigits(n)} يوماً`;
+  return n === 0 ? "اليوم" : "حلّ تاريخه";
+}
+
 /** «نوفمبر ٢٠٢٦ م» */
 export function periodLabelAr(periodMonth: string): string {
   const y = Number(periodMonth.slice(0, 4));
@@ -279,13 +466,80 @@ export interface JournalIssueRow {
   built_at?: string | null;
   approved_at?: string | null;
   sent_at?: string | null;
+  send_started_at?: string | null;
+  /** 20261220_60 */
+  cover_path?: string | null;
+  banner_path?: string | null;
+  social_path?: string | null;
+  open_to_registered_until?: string | null;
 }
 
-export const ISSUE_COLUMNS = "id, period_month, title, status, built_at, approved_at, approved_by, send_started_at, sent_at, created_at";
+export const ISSUE_COLUMNS =
+  "id, period_month, title, status, built_at, approved_at, approved_by, send_started_at, sent_at, created_at, cover_path, banner_path, social_path, open_to_registered_until";
 
 /** Issues a visitor may open: an admin approved them. */
 export function issueIsPublic(issue: Pick<JournalIssueRow, "status"> | null | undefined): boolean {
   return !!issue && (issue.status === "approved" || issue.status === "sending" || issue.status === "sent");
+}
+
+/**
+ * Owner 11-29: an issue whose open_to_registered_until is still ahead is read
+ * in full by every REGISTERED account (a visitor stays a visitor).
+ */
+export function issueOpenToRegistered(
+  issue: Pick<JournalIssueRow, "open_to_registered_until"> | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  const until = issue?.open_to_registered_until;
+  if (!until) return false;
+  const t = Date.parse(until);
+  return Number.isFinite(t) && t > now.getTime();
+}
+
+/**
+ * THE viewer of one issue (page, PDF, and the /journal items it carries): a
+ * subscriber (or admin) stays one; a signed-in account inside the issue's
+ * open window reads it as a subscriber; everyone else is a visitor.
+ */
+export function viewerForIssue(
+  base: JournalViewer,
+  signedIn: boolean,
+  issue: Pick<JournalIssueRow, "open_to_registered_until"> | null | undefined,
+  now: Date = new Date(),
+): JournalViewer {
+  if (base === "subscriber") return "subscriber";
+  return signedIn && issueOpenToRegistered(issue, now) ? "subscriber" : "visitor";
+}
+
+/** The same instant one calendar month later (31 Jan → 28/29 Feb, never into March). */
+export function plusOneMonth(now: Date): Date {
+  const y = now.getUTCFullYear();
+  const m = now.getUTCMonth() + 1;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(now.getUTCDate(), lastDay), now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds()));
+}
+
+/**
+ * Owner 11-29 («العدد الأول … مدة شهر من تاريخ إرساله»): when an issue starts
+ * sending, the FIRST issue ever sent (no other issue sending or sent) without
+ * a window yet is opened to every registered account for one calendar month.
+ * Any other case → null (nothing to stamp; an admin may still set the date).
+ */
+export function openWindowOnSend(
+  issue: Pick<JournalIssueRow, "open_to_registered_until">,
+  otherIssuesSentBefore: number,
+  now: Date = new Date(),
+): string | null {
+  if (issue.open_to_registered_until) return null;
+  if (otherIssuesSentBefore !== 0) return null;
+  return plusOneMonth(now).toISOString();
+}
+
+/** The admin's date picker (YYYY-MM-DD) → the end of that Riyadh day as ISO, "" → null, else undefined (invalid). */
+export function openUntilFromInput(v: unknown): string | null | undefined {
+  if (v === null || v === "") return null;
+  if (!isIsoDay(v)) return undefined;
+  return new Date(`${v}T23:59:59+03:00`).toISOString();
 }
 
 /**

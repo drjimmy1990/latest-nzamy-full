@@ -24,6 +24,8 @@ import { useLiveTools } from "@/hooks/useLiveTools";
 import { useOfficePlanLevel } from "@/hooks/useOfficePlanLevel";
 import { officeLockAudience, withOfficeLevelLocks } from "@/constants/navigation.officeLock";
 import { withAdminAiGroup } from "@/lib/ai/adminAiTools";
+import { withJournalMenuRow } from "@/constants/navigation.journal";
+import { useJournalStatus } from "@/lib/journal/useJournalStatus";
 import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
 import { withoutLibraryItems } from "@/lib/library/accountAccess";
 import { isSupabaseMode } from "@/lib/services/api";
@@ -166,7 +168,13 @@ export default function SharedSidebar() {
   );
   // N2 (batch l12): a real admin in a working view gets every AI tool, the drafter
   // and محترف العقود first, untagged (display only: src/lib/ai/adminAiTools.ts).
-  const groups = withAdminAiGroup(lockedGroups, isRealAdmin && adminBypassesUiGates(sessionUserType, adminSim), userType);
+  const aiGroups = withAdminAiGroup(lockedGroups, isRealAdmin && adminBypassesUiGates(sessionUserType, adminSim), userType);
+  // l21-journal (delivery 30 Nov §1.5): while the journal switch is on, the
+  // lawyer's «راصد التشريعات» row becomes «المجلة التشريعية» (/journal, whose
+  // second tab is the live monitor) and the business menu gains it. Off,
+  // loading or a failed read → the menu as written.
+  const journalStatus = useJournalStatus(isSupabaseMode);
+  const groups = withJournalMenuRow(aiGroups, journalStatus.enabled, userType);
   
   const showCredits = false; // user requested to remove any mention of credits
 

@@ -13,6 +13,8 @@ import Image from "next/image";
 import { useTheme } from "./ThemeProvider";
 import { useUser, logout } from "@/hooks/useUser";
 import { getNavForSession, getDashboardRoute, getRoleLabel, isMegaMenu, type NavItem } from "@/constants/navigation";
+import { withJournalNavLink } from "@/constants/navigation.journal";
+import { useJournalStatus } from "@/lib/journal/useJournalStatus";
 import { isIndependentConsultantSession } from "@/lib/auth/consultantScope";
 import Link from "next/link";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -499,7 +501,9 @@ export default function Navbar() {
   // l16 (A-14): the independent consultant's own top bar — his real session
   // only (an admin's view of the lawyer side keeps the lawyer links)
   const independentConsultant = isLoggedIn && userType === "lawyer" && isIndependentConsultantSession(userType, practiceKind, !!firmMembership);
-  const ACTIVE_NAV = getNavForSession(isLoggedIn ? navUserType : null, independentConsultant);
+  // l21-journal: «المجلة التشريعية» joins the drop-down that lists the library while its switch is on.
+  const journalStatus = useJournalStatus();
+  const ACTIVE_NAV = withJournalNavLink(getNavForSession(isLoggedIn ? navUserType : null, independentConsultant), journalStatus.enabled);
   const dashboardHref = getDashboardRoute(navUserType);
 
   // ── Keyboard + click-away handlers ──

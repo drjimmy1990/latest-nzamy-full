@@ -4,6 +4,7 @@ import { renderIssueHtml } from "@/lib/journal/journalRender";
 import { createHash } from "node:crypto";
 import { siteLink } from "@/lib/email/sendEmail";
 import { renderIssuePdfCached } from "@/lib/journal/journalPdf";
+import { journalMediaDataUri } from "@/lib/journal/journalMedia";
 import { currentUserId, issueViewFor } from "@/lib/journal/journalServer";
 
 /**
@@ -37,6 +38,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     viewer: view.viewer,
     forPdf: true,
     preview: view.preview,
+    // l21: the cover and the news pictures inlined (the PDF browser fetches nothing),
+    // the library links absolute so they open from the file.
+    coverPath: view.issue.cover_path ?? null,
+    mediaSrc: (path) => journalMediaDataUri(path),
+    siteHref: (path) => siteLink(path) ?? new URL(path, request.url).toString(),
   });
   // Busy (another render running), failed or timed out → the print page.
   const key = `${view.issue.id}:${view.viewer}:${createHash("sha256").update(html).digest("hex").slice(0, 16)}`;

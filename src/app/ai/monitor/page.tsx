@@ -3,6 +3,7 @@
 import { AppWindow } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import LegislativeMonitorFeed from "./_components/LegislativeMonitorFeed";
+import JournalTabs from "@/components/journal/JournalTabs";
 
 // ─── راصد التشريعات ───────────────────────────────────────────────────────────
 //
@@ -20,6 +21,9 @@ export default function AIMonitorPage() {
 
   return (
     <div className={`p-5 md:p-7 max-w-4xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
+
+      {/* l21-journal: «العدد الشهري» | «الراصد المباشر» while the journal is on (lawyer / business). */}
+      <JournalTabs active="live" />
 
       {/* Header */}
       <div>
