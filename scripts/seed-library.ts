@@ -43,6 +43,7 @@ import {
   summarizeSeedValueReport,
   type SeedValueReport,
 } from "../src/lib/library/seedValues";
+import { linkBasisOf, REGULATION_SECTIONS_FLAG } from "../src/lib/library/regulationSections";
 
 // ══════════════════════════════════════════════════════════════════════════════
 // Types — Imported from parser output shapes
@@ -670,9 +671,26 @@ export async function seedLaws(
   errors: string[],
   clean: boolean,
   drySeedExporter?: DrySeedJsonlExporter,
+  /**
+   * Delivery 30-Nov §2.3 (`--regulation-sections`), default off. Off: the
+   * rows are exactly what they were before §2.3. On: the laws.json must come
+   * from `parse-laws --regulation-sections` (its `regulation_sections`
+   * marker), every article_regulations row carries link_basis and
+   * implements_article, and the law's «لائحة عامة» items become rows with
+   * article_id NULL — which needs migration 20261220_75 first.
+   */
+  options: { regulationSections?: boolean } = {},
 ): Promise<SeedStats[]> {
   const allStats: SeedStats[] = [];
   const laws = (data.laws || []) as any[];
+  const regulationSections = options.regulationSections === true;
+  if (regulationSections !== ((data as Record<string, unknown>).regulation_sections === true)) {
+    throw new Error(
+      regulationSections
+        ? `${REGULATION_SECTIONS_FLAG}: this laws.json was not parsed with ${REGULATION_SECTIONS_FLAG} — re-parse it with the flag; refusing to build rows.`
+        : `this laws.json was parsed with ${REGULATION_SECTIONS_FLAG}: seed it with the same flag (and migration 20261220_75 applied); without it its «لائحة عامة» items would be dropped. Refusing to build rows.`,
+    );
+  }
 
   // Direct callers cannot bypass the file-bound preflight and publish a
   // source whose type review is still open, even under a permissive overlay.
@@ -981,8 +999,46 @@ export async function seedLaws(
             // "active" (the detail API maps it to no badge).
             status: cap("article_regulations", "status", `${artId}#reg-${ri}`, r.status || "status_undeclared", 30),
             is_secondary_display: r.isSecondaryDisplay === true,
+            // §2.3 — only under --regulation-sections (columns of 20261220_75):
+            // without the flag the row has no such key, as before.
+            ...(regulationSections
+              ? {
+                  link_basis: linkBasisOf(r.link_basis),
+                  implements_article: typeof r.implements_article === "string" && r.implements_article.trim()
+                    ? cap("article_regulations", "implements_article", `${artId}#reg-${ri}`, r.implements_article.trim(), 100)
+                    : null,
+                }
+              : {}),
           });
         }
+      }
+    }
+
+    // §2.3: the law's «لائحة عامة» — items of its REGULATION_SECTION spans,
+    // attached to no article (article_id NULL, system_article_number NULL).
+    // Ids from the law and the item's place: the library team warned that item
+    // rows are renumbered between deliveries, so nothing may rely on them.
+    if (regulationSections) {
+      const docRegs = (Array.isArray(law.document_regulations) ? law.document_regulations : []) as any[];
+      for (let di = 0; di < docRegs.length; di++) {
+        const r = docRegs[di];
+        const key = `${lawId}#docreg-${di}`;
+        regulationRows.push({
+          id: toUuid(`${lawId}__docreg-${di}`),
+          article_id: null,
+          law_slug: cap("article_regulations", "law_slug", key, lawId, 200),
+          system_article_number: null,
+          ref: cap("article_regulations", "ref", key, String(r.ref || ""), 300),
+          reg_num: r.regNum != null ? cap("article_regulations", "reg_num", key, String(r.regNum), 50) : null,
+          sort_key: cap("article_regulations", "sort_key", key, String(r.sortKey || "99999"), 50),
+          text: r.text || "",
+          status: cap("article_regulations", "status", key, r.status || "status_undeclared", 30),
+          is_secondary_display: r.isSecondaryDisplay === true,
+          link_basis: linkBasisOf(r.link_basis),
+          implements_article: typeof r.implements_article === "string" && r.implements_article.trim()
+            ? cap("article_regulations", "implements_article", key, r.implements_article.trim(), 100)
+            : null,
+        });
       }
     }
   }
@@ -1712,6 +1768,8 @@ export async function seedLibrary(options: {
   confirmSchema?: string;
   /** l10 (gap 1.5): hold flagged law / decree files back from the rows (opt-in; default = build them and list them). */
   holdReviewFlagged?: boolean;
+  /** Delivery 30-Nov §2.3: `--regulation-sections` (default off — see seedLaws). */
+  regulationSections?: boolean;
 }): Promise<SeedResult> {
   // A parser preflight cannot make destructive deletion safe. Keep this guard
   // here too, so direct programmatic callers cannot bypass the CLI refusal.
@@ -1820,7 +1878,7 @@ export async function seedLibrary(options: {
 
     switch (type) {
       case "laws":
-        stats = await seedLaws(client, gated("laws", "laws", (o) => String(o.slug || o.id || "")), options.dryRun, errors, options.clean ?? false, drySeedExporter);
+        stats = await seedLaws(client, gated("laws", "laws", (o) => String(o.slug || o.id || "")), options.dryRun, errors, options.clean ?? false, drySeedExporter, { regulationSections: options.regulationSections === true });
         break;
       case "decrees":
         stats = await seedDecrees(client, gated("decrees", "decrees_circulars", (o) => String(o.id || "")), options.dryRun, errors, options.clean ?? false, drySeedExporter);
@@ -2013,6 +2071,7 @@ if (require.main === module) {
     "  Law / decree files with needs_human_review: true are built and listed (needs-human-review-report.json).",
     "  Add --hold-review-flagged to hold them back (no rows). --allow-review-flagged is accepted and means the default.",
     "  Live --clean and --allow-clean are disabled in this test package.",
+    "  --regulation-sections (delivery 30-Nov §2.3, the full reload only): seed a laws.json parsed with the same flag; needs migration 20261220_75.",
     "  --help only prints this message; no mode is selected implicitly.",
   ].join("\n");
   if (args.includes("--help") || args.includes("-h")) {
@@ -2032,6 +2091,8 @@ if (require.main === module) {
   const clean = args.includes("--clean");
   const allowClean = args.includes("--allow-clean");
   const holdReviewFlagged = args.includes("--hold-review-flagged");
+  // Delivery 30-Nov §2.3: opt-in until the full library reload (INERT otherwise).
+  const regulationSections = args.includes(REGULATION_SECTIONS_FLAG);
   const valueAt = (index: number) => index >= 0 && args[index + 1] && !args[index + 1].startsWith("-")
     ? args[index + 1] : null;
   const dir = valueAt(dirIdx);
@@ -2041,6 +2102,7 @@ if (require.main === module) {
   const approvedManifest = valueAt(approvedManifestIdx);
 
   const allowedFlags = new Set(["--dir", "--type", "--dry-run", "--apply-live", "--clean", "--allow-clean", "--confirm-host", "--confirm-schema", "--dry-seed-jsonl-dir", "--approved-manifest", "--preflight-only", "--hold-review-flagged", "--allow-review-flagged"]);
+  allowedFlags.add(REGULATION_SECTIONS_FLAG);
   const valueFlags = new Set(["--dir", "--type", "--confirm-host", "--confirm-schema", "--dry-seed-jsonl-dir", "--approved-manifest"]);
   for (let i = 0; i < args.length; i++) {
     if (!allowedFlags.has(args[i])) {
@@ -2129,7 +2191,7 @@ if (require.main === module) {
 
   seedLibrary({ dir: path.resolve(dir), dryRun, types, clean, drySeedJsonlDir: drySeedJsonlDir ?? undefined,
     approvedManifestPath: approvedManifest ?? undefined, confirmHost: confirmHost ?? undefined,
-    confirmSchema: confirmSchema ?? undefined, holdReviewFlagged })
+    confirmSchema: confirmSchema ?? undefined, regulationSections, holdReviewFlagged })
     .then((result) => {
       const logDir = result.dry_seed_jsonl_dir ?? path.resolve(dir);
       fs.mkdirSync(logDir, { recursive: true });

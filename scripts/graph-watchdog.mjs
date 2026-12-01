@@ -120,6 +120,14 @@ const LAW_OWNER_COLS = ", owner_links";
 const DECREE_COLS = "id, title, type, issuer, summary, summary_brief, preamble";
 const DECREE_OWNER_COLS = ", owner_links";
 let ownerLinkColumns = true;
+/**
+ * l21 regs (library delivery 30-Nov §2.3, migration 20261220_75 — run at the
+ * full library reload only): article_regulations.link_basis is read when the
+ * column exists; before it the pass reads the old columns and goes on, as
+ * ownerLinkColumns above. Probed again at the start of every pass.
+ */
+let regulationLinkBasisColumn = true;
+const REGULATION_COLS = "id, article_id, text, status, sort_key, ref, reg_num";
 /** A select naming a column the database does not have (PostgREST passes Postgres 42703 through). */
 const isMissingColumn = (error) => error?.code === "42703" || /column .* does not exist/i.test(error?.message ?? "");
 
@@ -168,6 +176,27 @@ function createSupabaseWatchdogBackend() {
 
     async *streamLawBundles() {
       ownerLinkColumns = true;
+      regulationLinkBasisColumn = true;
+      const readRegulations = (slug) =>
+        fetchAllPages(() =>
+          admin
+            .schema("library")
+            .from("article_regulations")
+            .select(regulationLinkBasisColumn ? REGULATION_COLS + ", link_basis" : REGULATION_COLS)
+            .eq("law_slug", slug)
+            .order("sort_key", { ascending: true })
+            .order("id", { ascending: true }),
+        );
+      const readLawRegulations = async (slug) => {
+        try {
+          return await readRegulations(slug);
+        } catch (e) {
+          if (!regulationLinkBasisColumn || !/link_basis/i.test(String(e?.message ?? ""))) throw e;
+          regulationLinkBasisColumn = false;
+          console.warn("[graph-watchdog] library.article_regulations has no link_basis yet (20261220_75 runs at the library reload): regulation links stay by position this pass.");
+          return await readRegulations(slug);
+        }
+      };
       const lawsPageSize = 20;
       let lawOffset = 0;
       for (;;) {
@@ -207,15 +236,7 @@ function createSupabaseWatchdogBackend() {
                 .order("order_index", { ascending: true })
                 .order("id", { ascending: true }),
             ),
-            fetchAllPages(() =>
-              admin
-                .schema("library")
-                .from("article_regulations")
-                .select("id, article_id, text, status, sort_key, ref, reg_num")
-                .eq("law_slug", law.slug)
-                .order("sort_key", { ascending: true })
-                .order("id", { ascending: true }),
-            ),
+            readLawRegulations(law.slug),
           ]);
 
           const chaptersById = new Map(chapters.map((c) => [String(c.id), String(c.title || "")]));
@@ -254,6 +275,9 @@ function createSupabaseWatchdogBackend() {
             articles,
             regulationsByArticleId,
             amendmentsByArticleId,
+            // l21 regs (§2.3): the law was loaded with --regulation-sections
+            // («لائحة عامة» rows, or a stated link_basis) — false until the reload.
+            regulationSections: regs.some((r) => r.article_id === null || (r.link_basis ?? null) !== null),
           };
         }
 

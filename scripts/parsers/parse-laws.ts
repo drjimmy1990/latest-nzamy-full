@@ -60,6 +60,16 @@ import { writeParseReport, printCapped, bindParseReportToOutput } from "./lib/re
 import { describeOwnerLinkCut, extractOwnerLinks, type OwnerLink } from "../../src/lib/library/ownerLinks";
 import { tallyOwnerLinks } from "./lib/owner-links-tally";
 import {
+  applyImplementsArticle,
+  cutRegulationSections,
+  implementsArticleNumbers,
+  linkBasisOf,
+  mergedInstrumentLinksOf,
+  positionalOverloads,
+  textBeforeFirstItem,
+  type MergedInstrumentLinks,
+} from "../../src/lib/library/regulationSections";
+import {
   anchorShortfall,
   bodyLineOffset,
   formatAnchorJoins,
@@ -110,6 +120,23 @@ const totalArticlesMismatches: string[] = [];
 const ownerLinkCuts: string[] = [];
 /** Latent-recovered articles suppressed by parseArticlesInBlock (merged into a regulation on purpose), per file. */
 let latentArticlesSuppressed = 0;
+/**
+ * Delivery 30-Nov §2.3 (library plan «خطة ربط اللوائح» §4), opt-in with
+ * parseLaws(…, { regulationSections: true }) / `--regulation-sections`.
+ * false: the parser runs exactly as before §2.3 and none of the lists below
+ * is ever filled.
+ */
+let regulationSectionsMode = false;
+/** §2.3: a REGULATION_SECTION that is unbalanced, nested or holds a structural anchor. GATES the exit code (flag only). */
+const regulationSectionProblems: string[] = [];
+/** §2.3, plan §4 step 3: an article with more than 5 items and no link_basis. GATES the exit code (flag only). */
+const positionalRegulationOverloads: string[] = [];
+/** §2.3: implements_article naming no article (or a shared number), and link_basis outside the three values. Informational. */
+const implementsArticleProblems: string[] = [];
+/** §2.3: text written inside a section before its first item (a heading) — not shown. Informational. */
+const regulationSectionLostText: string[] = [];
+/** §2.3: per file, sections cut and items moved. Informational. */
+const regulationSectionSummary: string[] = [];
 /** AMENDMENT anchors that became an amendment record (readable or not), per file. */
 let amendmentAnchorsRead = 0;
 
@@ -602,6 +629,42 @@ export interface MergedRegulationDetail {
   status?: string;
   total_articles?: number;
   issuing_instrument?: string;
+  /** §2.3, under --regulation-sections only (regulationSections.ts mergedInstrumentLinksOf). */
+  enabling_article?: string;
+  /** §2.3, under --regulation-sections only: other laws (instrument_id) the instrument also serves. */
+  linked_laws?: string[];
+}
+
+/** §2.3: the merged details with their enabling_article / linked_laws added by name. */
+function withInstrumentLinks(
+  details: MergedRegulationDetail[] | null,
+  links: MergedInstrumentLinks[] | null,
+): MergedRegulationDetail[] | null {
+  if (!details || !links) return details;
+  const byName = new Map(links.map((l) => [l.name, l]));
+  return details.map((d) => {
+    const l = byName.get(d.name);
+    if (!l) return d;
+    return {
+      ...d,
+      ...(l.enabling_article ? { enabling_article: l.enabling_article } : {}),
+      ...(l.linked_laws?.length ? { linked_laws: l.linked_laws } : {}),
+    };
+  });
+}
+
+/** §2.3: implements_article / link_basis of one REGULATION block (keys only when stated). */
+function regulationLinkFieldsOf(meta: Record<string, unknown> | null, label: string): { implements_article?: string; link_basis?: string } {
+  const out: { implements_article?: string; link_basis?: string } = {};
+  const numbers = implementsArticleNumbers(meta?.implements_article);
+  if (numbers.length) out.implements_article = numbers.join(",");
+  const rawBasis = meta?.link_basis;
+  if (rawBasis !== undefined && rawBasis !== null && rawBasis !== "") {
+    const basis = linkBasisOf(rawBasis);
+    if (basis) out.link_basis = basis;
+    else implementsArticleProblems.push(`${label} — link_basis ${JSON.stringify(rawBasis)} is not explicit_text / explicit_numbering / parallel_documented; stored as none`);
+  }
+  return out;
 }
 
 /**
@@ -655,6 +718,15 @@ export interface ExecutiveRegulation {
   regNum?: string;
   sortKey?: string;
   isSecondaryDisplay?: boolean;
+  /**
+   * §2.3, under --regulation-sections only: the article number(s) of the law
+   * this item implements, as the block states them («17» or «17,18», digits
+   * Latin); the parser has already moved the item there when every number
+   * names exactly one article of the law.
+   */
+  implements_article?: string;
+  /** §2.3, under --regulation-sections only: explicit_text | explicit_numbering | parallel_documented. */
+  link_basis?: string;
 }
 
 export interface ParsedArticle {
@@ -813,6 +885,12 @@ export interface ParsedLaw {
    */
   merged_regulations: MergedRegulationDetail[] | null;
   /**
+   * §2.3, under --regulation-sections only: the items of the law's
+   * REGULATION_SECTION spans — «لائحة عامة», attached to no article. The
+   * seeder writes them with article_id NULL (migration 20261220_75).
+   */
+  document_regulations?: ExecutiveRegulation[];
+  /**
    * The owner's own links in the frontmatter (superseded_by, repealed_by,
    * supersedes, repeals, affected_laws, related_laws), normalised by
    * src/lib/library/ownerLinks.ts; a file path is resolved against this run's
@@ -889,6 +967,11 @@ export interface LawsParserOutput {
   total_articles: number;
   laws: ParsedLaw[];
   corpus_scope_decisions: CorpusScopeDecision[];
+  /**
+   * §2.3: present (true) only for a run with --regulation-sections. The seeder
+   * refuses a laws.json whose marker disagrees with its own flag, both ways.
+   */
+  regulation_sections?: true;
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -1252,9 +1335,34 @@ function parseSingleLaw(filePath: string): ParsedLaw | null {
   // spans lines, or holds «-->» inside a value, goes on one line first, so
   // every regex below sees it. Any other byte of the body is unchanged.
   const anchors = prepareAnchors(writtenBody, LAW_ANCHOR_KINDS);
-  const body = anchors.body;
+  // §2.3 (flag only): every REGULATION_SECTION span is cut out of the body
+  // before chapters and articles are read, so its items hang on no article.
+  const sectionCut = regulationSectionsMode ? cutRegulationSections(anchors.body) : null;
+  const body = sectionCut ? sectionCut.body : anchors.body;
   latentArticlesSuppressed = 0;
   amendmentAnchorsRead = 0;
+  // §2.3: the «لائحة عامة» items, read with the same code as an article's.
+  const documentRegulations: ExecutiveRegulation[] = [];
+  let regulationSecondaryCopies = 0;
+  if (sectionCut) {
+    const where = path.basename(filePath);
+    for (const problem of sectionCut.problems) regulationSectionProblems.push(`${where} :: ${problem}`);
+    for (const inner of sectionCut.sections) {
+      const lost = textBeforeFirstItem(inner);
+      if (lost) {
+        regulationSectionLostText.push(`${where} :: «${lost.slice(0, 60)}» — text inside a REGULATION_SECTION before its first item is not shown`);
+      }
+      // An item's own «📜 الإصدارات السابقة» stays in its text (as in an article).
+      const items = extractRegulationItems(maskAnchorsInDetails(inner), where);
+      amendmentAnchorsRead += countAmendmentAnchors(inner);
+      for (const item of items) {
+        if (!item.text.trim()) {
+          emptyRegulationBlocks.push(`${where} :: «لائحة عامة» — REGULATION ${JSON.stringify(item.ref || item.regNum || "")} has no text`);
+        }
+      }
+      documentRegulations.push(...items);
+    }
+  }
   let syntheticArticleUsed = false;
   let chapterAnchorsRead = 0;
 
@@ -1404,6 +1512,22 @@ function parseSingleLaw(filePath: string): ParsedLaw | null {
     }
   }
 
+  // §2.3 (flag only): an item naming its article in implements_article goes
+  // there, whatever its position (plan §4 step 2); then the plan's gate.
+  if (regulationSectionsMode) {
+    const where = path.basename(filePath);
+    const own = chapters.flatMap((ch) => ch.articles);
+    const plan = applyImplementsArticle(own, documentRegulations, `${where} :: `);
+    implementsArticleProblems.push(...plan.problems);
+    regulationSecondaryCopies = plan.secondaryCopies;
+    positionalRegulationOverloads.push(...positionalOverloads(own, `${where} :: `));
+    if ((sectionCut?.sections.length ?? 0) > 0 || plan.moved > 0) {
+      regulationSectionSummary.push(
+        `${where} :: ${sectionCut?.sections.length ?? 0} section(s), ${documentRegulations.length} «لائحة عامة» item(s), ${plan.moved} item(s) moved to the article they name (${plan.secondaryCopies} extra display row(s))`,
+      );
+    }
+  }
+
   const totalArticles = chapters.reduce((sum, ch) => sum + ch.articles.length, 0);
 
   // ── The anchor gate: what the body opens vs what was parsed ─────────────
@@ -1427,7 +1551,9 @@ function parseSingleLaw(filePath: string): ParsedLaw | null {
         where,
         "REGULATION",
         anchors.counts.REGULATION.openers,
-        chapters.reduce((n, ch) => n + ch.articles.reduce((m, a) => m + a.regulations.length, 0), 0),
+        chapters.reduce((n, ch) => n + ch.articles.reduce((m, a) => m + a.regulations.length, 0), 0) +
+          // §2.3: the «لائحة عامة» items are read too; a display copy is no anchor.
+          documentRegulations.length - regulationSecondaryCopies,
       ),
     ]) if (line) anchorProblems.push(line);
     const headerLine = totalArticlesMismatch(where, meta.total_articles, articleOpeners, totalArticles);
@@ -1598,7 +1724,10 @@ function parseSingleLaw(filePath: string): ParsedLaw | null {
     boe_source_url,
     official_source_url,
     has_merged_regulation,
-    merged_regulations: mergedRegulationDetailsOf(meta.merged_regulation_details),
+    merged_regulations: regulationSectionsMode
+      ? withInstrumentLinks(mergedRegulationDetailsOf(meta.merged_regulation_details), mergedInstrumentLinksOf(meta.merged_regulation_details))
+      : mergedRegulationDetailsOf(meta.merged_regulation_details),
+    ...(regulationSectionsMode ? { document_regulations: documentRegulations } : {}),
     article_status_summary,
     latest_update,
     law_guid,
@@ -1754,6 +1883,58 @@ function stripIdentityCardBoilerplate(text: string): string {
 }
 
 /**
+ * Every `<!-- REGULATION {…} -->` item of `text`, in source order: its text
+ * runs to the next structural anchor this parser recognizes (ب-142), its
+ * other comments and quote marks stripped. Lifted unchanged out of
+ * parseArticlesInBlock (l21 §2.3), so a «لائحة عامة» section reads its items
+ * with the same code.
+ */
+function extractRegulationItems(text: string, sourceLabel: string): ExecutiveRegulation[] {
+  const regAnchorRe =
+    /<!--\s*REGULATION\s+(.*?)\s*-->([\s\S]*?)(?=<!--\s*(?:REGULATION_PREAMBLE(?:_END)?|REGULATION|ARTICLE_START|ARTICLE_END|CHAPTER_START|CHAPTER_END|AMENDMENT)\b|$)/g;
+  const found: ExecutiveRegulation[] = [];
+  regAnchorRe.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = regAnchorRe.exec(text)) !== null) {
+    const regMeta = safeJsonParse(m[1], "regulation");
+    const regText = m[2]
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/^>\s*/gm, "")
+      .trim();
+    const regNum = regMeta?.regNum != null ? String(regMeta.regNum) : undefined;
+    const ref = String(regMeta?.ref || "");
+    const status = regulationStatusOf(regMeta?.status);
+    if (status === null) {
+      unknownRegulationStatuses.push(
+        `${sourceLabel} :: REGULATION ${JSON.stringify(ref || regNum || "")} — status ${JSON.stringify(String(regMeta?.status))} is not an article status token; stored as undeclared`,
+      );
+    }
+    found.push({
+      instrument: String(regMeta?.instrument || "لائحة تنفيذية"),
+      ref,
+      text: regText,
+      ...(status ? { status } : {}),
+      regNum,
+      // ب-132 (2026-08-22, council review: Codex): toSortKey(regNum) alone
+      // collides whenever two DIFFERENT merged regulations attached to the
+      // same law-article gap each restart their own numbering at 1 — real
+      // case, نظام الطيران المدني attaches 3 separate regulations to one
+      // article. regNum itself must stay untouched (it's the regulation's
+      // own true article number, shown to readers), so the ref-derived
+      // prefix goes only into sortKey, which exists purely for ordering.
+      sortKey: `${refSortPrefix(ref)}-${toSortKey(regNum)}`,
+      isSecondaryDisplay: regMeta?.is_secondary_display === true,
+      // Delivery 30-Nov §2.3: only under --regulation-sections, so the
+      // output without the flag carries no new key at all.
+      ...(regulationSectionsMode
+        ? regulationLinkFieldsOf(regMeta, `${sourceLabel} :: REGULATION ${JSON.stringify(ref || regNum || "")}`)
+        : {}),
+    });
+  }
+  return found;
+}
+
+/**
  * Rejects near-empty stubs (an index page, a bare redirect, a metadata-only
  * card) from the whole-document fallback above — a minimum length alone
  * would accept a page that is mostly table borders/punctuation, so this also
@@ -1817,44 +1998,8 @@ function parseArticlesInBlock(
   // Terminator set = the anchors this parser actually recognizes (Codex review,
   // narrow question 5): REGULATION_PREAMBLE/_END must be listed explicitly —
   // `REGULATION\b` cannot match them because `_` is a word character.
-  const regAnchorRe =
-    /<!--\s*REGULATION\s+(.*?)\s*-->([\s\S]*?)(?=<!--\s*(?:REGULATION_PREAMBLE(?:_END)?|REGULATION|ARTICLE_START|ARTICLE_END|CHAPTER_START|CHAPTER_END|AMENDMENT)\b|$)/g;
   function extractRegulationsFrom(text: string): ExecutiveRegulation[] {
-    const found: ExecutiveRegulation[] = [];
-    regAnchorRe.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = regAnchorRe.exec(text)) !== null) {
-      const regMeta = safeJsonParse(m[1], "regulation");
-      const regText = m[2]
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/^>\s*/gm, "")
-        .trim();
-      const regNum = regMeta?.regNum != null ? String(regMeta.regNum) : undefined;
-      const ref = String(regMeta?.ref || "");
-      const status = regulationStatusOf(regMeta?.status);
-      if (status === null) {
-        unknownRegulationStatuses.push(
-          `${sourceLabel} :: REGULATION ${JSON.stringify(ref || regNum || "")} — status ${JSON.stringify(String(regMeta?.status))} is not an article status token; stored as undeclared`,
-        );
-      }
-      found.push({
-        instrument: String(regMeta?.instrument || "لائحة تنفيذية"),
-        ref,
-        text: regText,
-        ...(status ? { status } : {}),
-        regNum,
-        // ب-132 (2026-08-22, council review: Codex): toSortKey(regNum) alone
-        // collides whenever two DIFFERENT merged regulations attached to the
-        // same law-article gap each restart their own numbering at 1 — real
-        // case, نظام الطيران المدني attaches 3 separate regulations to one
-        // article. regNum itself must stay untouched (it's the regulation's
-        // own true article number, shown to readers), so the ref-derived
-        // prefix goes only into sortKey, which exists purely for ordering.
-        sortKey: `${refSortPrefix(ref)}-${toSortKey(regNum)}`,
-        isSecondaryDisplay: regMeta?.is_secondary_display === true,
-      });
-    }
-    return found;
+    return extractRegulationItems(text, sourceLabel);
   }
 
   {
@@ -2124,7 +2269,17 @@ function parseArticlesInBlock(
 // Public API
 // ══════════════════════════════════════════════════════════════════════════════
 
-export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutput {
+export function parseLaws(
+  inputPath: string,
+  reportDir?: string,
+  /** §2.3: regulationSections — REGULATION_SECTION, implements_article, link_basis (default off: the old parse). */
+  options: { regulationSections?: boolean } = {},
+): LawsParserOutput {
+  regulationSectionsMode = options.regulationSections === true;
+  for (const bucket of [
+    regulationSectionProblems, positionalRegulationOverloads, implementsArticleProblems,
+    regulationSectionLostText, regulationSectionSummary,
+  ]) bucket.length = 0;
   // Load and validate the seed contract ONCE, before any file is touched and
   // OUTSIDE the per-file try/catch below. Previously getManifest() threw lazily
   // inside the loop, the catch swallowed it per file, and the run printed
@@ -2639,6 +2794,13 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
     "ℹ️  total_articles in the frontmatter ≠ the parsed count — the site shows the parsed count (item 4.3)",
     totalArticlesMismatches,
   );
+  if (regulationSectionsMode) {
+    printCapped("ℹ️  regulation sections (--regulation-sections, delivery 30-Nov §2.3)", regulationSectionSummary);
+    printCapped("🛑 REGULATION_SECTION problem(s) — unbalanced, nested, or holding an article/chapter anchor (§2.3)", regulationSectionProblems);
+    printCapped("🛑 article(s) with more than 5 regulation items and no link_basis (plan §4 step 3)", positionalRegulationOverloads);
+    printCapped("⚠️  implements_article / link_basis problem(s) — item kept in its place, or basis stored as none (§2.3)", implementsArticleProblems);
+    printCapped("⚠️  text inside a REGULATION_SECTION before its first item — not shown (§2.3)", regulationSectionLostText);
+  }
 
   // The owner's own links (20261118_10). Read after every drop, so a path
   // resolves to a law that is really in this output, by its final slug.
@@ -2738,6 +2900,17 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
         ownerLinksResolved: ownerTally.resolved,
         ownerLinksUnresolved: ownerTally.unresolved.length,
       },
+      ...(regulationSectionsMode
+        ? {
+            regulationSections: {
+              sections: regulationSectionSummary,
+              problems: regulationSectionProblems,
+              positionalOverloads: positionalRegulationOverloads,
+              implementsArticleProblems,
+              lostText: regulationSectionLostText,
+            },
+          }
+        : {}),
       excluded: excludedList,
       frontmatterWarnings,
       rejectedEnumValues: rejectedEnumSummary,
@@ -2791,6 +2964,8 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
     malformedAnchorFiles.length > 0 ||
     anchorProblems.length > 0 ||
     labelOnlyHistoryTexts.length > 0 ||
+    regulationSectionProblems.length > 0 ||
+    positionalRegulationOverloads.length > 0 ||
     unverifiedSupersededTags.length > 0 ||
     unverifiedEntityCollisions.length > 0
   ) {
@@ -2804,7 +2979,11 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
         `${anchorProblems.length} anchor problem(s), ` +
         `${labelOnlyHistoryTexts.length} heading-only prior text(s), ` +
         `${unverifiedSupersededTags.length} unverified superseded_duplicate tag(s), ` +
-        `${unverifiedEntityCollisions.length} unverified entity collision(s)). ` +
+        `${unverifiedEntityCollisions.length} unverified entity collision(s)` +
+        (regulationSectionsMode
+          ? `, ${regulationSectionProblems.length} regulation-section problem(s), ${positionalRegulationOverloads.length} article(s) over the 5-item gate`
+          : "") +
+        `). ` +
         `Refusing to report success.`,
     );
     process.exitCode = 1;
@@ -2831,6 +3010,7 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
     total_articles: totalArticles,
     laws: cleanedLaws as ParsedLaw[],
     corpus_scope_decisions: corpusScopeDecisions.slice(),
+    ...(regulationSectionsMode ? { regulation_sections: true as const } : {}),
   };
 }
 
@@ -2853,7 +3033,10 @@ if (require.main === module) {
 
   let result: LawsParserOutput | undefined;
   try {
-    result = parseLaws(path.resolve(inputPath), outputDir);
+    result = parseLaws(path.resolve(inputPath), outputDir, {
+      // §2.3: opt-in until the full library reload (INERT otherwise).
+      regulationSections: args.includes("--regulation-sections"),
+    });
   } catch (error) {
     console.error(`🛑 ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

@@ -133,6 +133,31 @@ export interface PreflightProblem {
  * means the column's presence is unknown, and loading would risk the silent
  * loss note ١١ forbids. A probe that throws is a problem too.
  */
+/**
+ * Delivery 30-Nov §2.3 (migration 20261220_75): rows seeded with
+ * `--regulation-sections` carry link_basis / implements_article, and the
+ * law's «لائحة عامة» rows carry article_id null. Rows without them (every
+ * export before the reload) need nothing new, so the columns are required
+ * only when the rows carry them — then a load before _75 stops at the
+ * preflight, before the laws and articles land, instead of failing every
+ * article_regulations batch half way.
+ */
+export const REGULATION_SECTION_COLUMNS = ["link_basis", "implements_article"] as const;
+
+/** True when article_regulations.jsonl text holds a §2.3 row. */
+export function rowsCarryRegulationSections(jsonlText: string): boolean {
+  return /"(?:link_basis|implements_article)"\s*:|"article_id"\s*:\s*null/.test(jsonlText);
+}
+
+/** The tables with REGULATION_SECTION_COLUMNS added to article_regulations' required columns when `carries`. */
+export function withRegulationSectionColumns(tables: readonly OwnerLoaderTable[], carries: boolean): OwnerLoaderTable[] {
+  return tables.map((t) =>
+    carries && t.name === "article_regulations"
+      ? { ...t, requiredColumns: [...(t.requiredColumns ?? []), ...REGULATION_SECTION_COLUMNS] }
+      : t,
+  );
+}
+
 export async function preflightRequiredColumns(
   tables: readonly OwnerLoaderTable[],
   probe: (table: string, column: string) => PromiseLike<ProbeResult>,

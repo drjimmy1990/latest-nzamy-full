@@ -9952,3 +9952,31 @@ select 'l21 P-07 (second article): execution-imprisonment-conditions-saudi-2026 
                         and position('المادة 83' in coalesce(a.aeo_pairs::text, '')) = 0
                    from public.articles a where a.slug = 'execution-imprisonment-conditions-saudi-2026'), false) as ok;
 -- <<< verify:l21_execution_article_conditions_m237
+-- >>> verify:l21_regulation_sections (l21 regs, library delivery 30-Nov §2.3)
+-- 20261220_75 runs at the NEXT FULL LIBRARY RELOAD only (not in the l21 deploy): before it this reads t
+-- (nothing applied); after it t (all applied, every row valid). f = half applied, or a bad row.
+select 'l21 regs: article_regulations §2.3 is all-or-nothing — article_id NOT NULL with no link_basis/implements_article (before the reload), or nullable with both columns, the 3 checks and the general index (20261220_75)' as check,
+       case when to_regclass('library.article_regulations') is null then false else
+         coalesce((
+           select case
+                    when a.attnotnull then
+                      not exists (select 1 from pg_catalog.pg_attribute x
+                                   where x.attrelid = 'library.article_regulations'::regclass and not x.attisdropped
+                                     and x.attname in ('link_basis', 'implements_article'))
+                    else
+                      (select count(*) = 2 from pg_catalog.pg_attribute x
+                        where x.attrelid = 'library.article_regulations'::regclass and not x.attisdropped
+                          and x.attname in ('link_basis', 'implements_article'))
+                      and (select count(*) = 3 from pg_catalog.pg_constraint c
+                            where c.conrelid = 'library.article_regulations'::regclass and c.convalidated
+                              and c.conname in ('article_regulations_link_basis_check',
+                                                'article_regulations_implements_article_len_check',
+                                                'article_regulations_general_no_article_number_check'))
+                      and to_regclass('library.idx_article_regulations_general') is not null
+                  end
+             from pg_catalog.pg_attribute a
+            where a.attrelid = 'library.article_regulations'::regclass and a.attname = 'article_id'), false)
+         and not coalesce(has_any_column_privilege('anon', 'library.article_regulations', 'SELECT'), true)
+         and not coalesce(has_any_column_privilege('authenticated', 'library.article_regulations', 'SELECT'), true)
+       end as ok;
+-- <<< verify:l21_regulation_sections

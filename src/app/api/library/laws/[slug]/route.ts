@@ -22,6 +22,7 @@ import { liftRegulationHeading, regulationRefForViewer } from './_regulation-hea
 import { isPreambleEmpty } from '@/app/laws/[slug]/_preamble';
 import { withoutRepealNotice } from '@/app/laws/[slug]/_repealed-article';
 import { buildRegulationIndex, compareRegulationSortKey, type RegulationIndexRow } from './_regulation-index';
+import { lawGeneralRegulations } from './_general-regulations';
 import { LAW_REVIEWED_SUMMARY_COLUMNS, readerSummaryFields } from './_reviewed-summary';
 import { readSummariesReviewedOnly } from '@/lib/library/summaryReviewServer';
 import { LAW_CHILDREN_MAX, lawChildKey, lawChildrenForViewer } from './_children';
@@ -452,6 +453,19 @@ export async function GET(
       regulationRefForViewer(ref, officialMeta.officialMetaLocked),
     );
 
+    // l21 regs (library delivery 30-Nov §2.3): the law's «لائحة عامة» (rows
+    // with no article) and «آليات مرتبطة» (a mechanism of another law that
+    // lists this one). Both are absent until the full library reload loads
+    // such rows — the response then has neither key (_general-regulations.ts).
+    // Locked like the regulation text of a locked article: names and counts only.
+    const { generalRegulations, relatedMechanisms } = await lawGeneralRegulations(serverOnly as never, law, {
+      locked: !hasFullAccess,
+      labelOf: (ref) => regulationRefForViewer(ref, officialMeta.officialMetaLocked),
+      textOf: regulationRowText,
+      compareSortKey: compareRegulationSortKey,
+      statusOf: (status) => articleStatusForDetail(status),
+    });
+
     // Owner note ١١: a document whose rows never name an article or item
     // (a guide split by topical headings) gets no invented «المادة N».
     const unnumbered = documentIsUnnumbered(articles ?? []);
@@ -544,6 +558,9 @@ export async function GET(
       // regulationInstruments at all, so this is the only signal the page has.
       regulationInstrumentsLocked,
       regulationIndex,
+      // l21 regs (§2.3): only when the law has such rows / links (see above).
+      ...(generalRegulations ? { generalRegulations } : {}),
+      ...(relatedMechanisms.length ? { relatedMechanisms } : {}),
       // Paywall metadata for frontend
       paywall: {
         isWhitelisted,
