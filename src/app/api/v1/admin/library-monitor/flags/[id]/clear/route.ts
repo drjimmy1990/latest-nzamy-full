@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const gate = await requireStaff("settings.write");
+    const gate = await requireStaff("settings.write", { area: "library" });
     if (!gate.ok) return gate.response;
 
     const { id } = await params;

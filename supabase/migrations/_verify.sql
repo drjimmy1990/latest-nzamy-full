@@ -9547,7 +9547,9 @@ select 'l20 article merge: all 58 kept articles hold the merged body, the 62 mer
 -- l20 (owner ruling 5): the execution-imprisonment article no longer says the imprisonment was abolished,
 -- in its body or its structured-data FAQ. 20261215_81 runs after 20261215_80; before it runs ok = false.
 select 'l20 execution imprisonment: cancellation-execution-imprisonment-saudi-2026 holds the corrected body and FAQ (run 20261215_81)' as check,
-       coalesce((select md5(coalesce(a.body, '')) = '1dba6ed3ba2ebae88c3e53d6e824f77e'
+       coalesce((select (md5(coalesce(a.body, '')) = '1dba6ed3ba2ebae88c3e53d6e824f77e'
+                         -- l21 P-07 (20261220_73) rewrites it on م/237: that state passes too
+                         or (position('م/237' in coalesce(a.body, '')) > 0 and position('م/53' in coalesce(a.body, '')) = 0))
                         and position('نعم، اعتمد النظام الجديد' in coalesce(a.aeo_pairs::text, '')) = 0
                    from public.articles a where a.slug = 'cancellation-execution-imprisonment-saudi-2026'), false) as ok;
 -- <<< verify:l20_execution_imprisonment_fix
@@ -9688,3 +9690,265 @@ select 'l20 campaign (v3.4 §7.2): founder_activate writes no independent_output
                         and p.proconfig @> array['search_path=""']
                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.founder_activate(uuid)')), false) as ok;
 -- <<< verify:l20_library_trial
+-- >>> verify:l21_journal_media_load
+-- Batch l21-journal (delivery 30 Nov §1.1–1.2): run 20261220_60 BEFORE the deploy, 20261220_61 after it (pictures ship with the deploy).
+select 'l21 journal: entries carry source_key / section_code / image_path / library_links / is_featured with their named checks (run 20261220_60)' as check,
+       coalesce((select count(*) = 5 from pg_catalog.pg_attribute
+                  where attrelid = to_regclass('public.journal_entries')
+                    and attname in ('source_key', 'section_code', 'image_path', 'library_links', 'is_featured') and not attisdropped), false)
+       and coalesce((select count(*) = 4 from pg_catalog.pg_constraint
+                  where conrelid = to_regclass('public.journal_entries')
+                    and conname in ('journal_entries_source_key_check', 'journal_entries_section_code_check',
+                                    'journal_entries_image_path_check', 'journal_entries_library_links_check')), false)
+       and coalesce((select i.indisunique and i.indpred is null from pg_catalog.pg_index i
+                  where i.indexrelid = to_regclass('public.journal_entries_source_key_uq')), false) as ok;
+select 'l21 journal: issues carry cover / banner / social paths + open_to_registered_until, anon still holds nothing (run 20261220_60)' as check,
+       case when to_regclass('public.journal_entries') is null or to_regclass('public.journal_issues') is null then false else
+       coalesce((select count(*) = 4 from pg_catalog.pg_attribute
+                  where attrelid = to_regclass('public.journal_issues')
+                    and attname in ('cover_path', 'banner_path', 'social_path', 'open_to_registered_until') and not attisdropped), false)
+       and coalesce((select count(*) = 1 from pg_catalog.pg_constraint
+                  where conrelid = to_regclass('public.journal_issues') and conname = 'journal_issues_media_paths_check'), false)
+       and not coalesce(has_table_privilege('anon', 'public.journal_entries', 'SELECT'), true)
+       and not coalesce(has_table_privilege('anon', 'public.journal_issues', 'SELECT'), true)
+       end as ok;
+select 'l21 journal: the November 2026 issue is loaded — 12 news items keyed 2026-11/… and the 2026-11 issue row (run 20261220_61 after the deploy)' as check,
+       -- query_to_xml: the column is named only inside text, so this parses before 20261220_60 runs
+       case when to_regclass('public.journal_entries') is null or to_regclass('public.journal_entries_source_key_uq') is null then false else
+       coalesce((xpath('/row/n/text()', query_to_xml(
+         'select count(*) as n from public.journal_entries where source_key like ''2026-11/%'' ', false, true, '')))[1]::text::int >= 12, false)
+       and coalesce((xpath('/row/n/text()', query_to_xml(
+         'select count(*) as n from public.journal_issues where period_month = date ''2026-11-01'' ', false, true, '')))[1]::text::int = 1, false)
+       end as ok;
+-- <<< verify:l21_journal_media_load
+-- >>> verify:l21_points_enforcement — batch l21 «points» (owner P-01); supabase/tests/rls/l21_points.test.sql
+select 'l21 points (P-01): platform_settings.points_enforcement is the JSON boolean true — AI runs debit non-admin accounts (run 20261220_10 after the deploy)' as check,
+       coalesce((select ps.value = 'true'::jsonb from public.platform_settings ps where ps.key = 'points_enforcement'), false) as ok;
+-- <<< verify:l21_points_enforcement
+-- >>> verify:l21_lawyer30_open — batch l21 «points» (owner P-02): LAWYER30 1–31 Dec 2026
+-- (strict state is checked once by 20261220_11's own verify; here the invariant, so an
+-- owner closing the campaign early does not turn _verify red: open only on his window)
+select 'l21 points (P-02): LAWYER30 library_30d_launch_v3 exists, and when active it carries the owner''s window 2026-12-01 00:00+03 → 2026-12-31 23:59:59+03 on lib-m1 (run 20261220_11 after the deploy)' as check,
+       coalesce((select not c.is_active
+                        or (c.starts_at = '2026-12-01 00:00:00+03'::timestamptz
+                            and c.ends_at = '2026-12-31 23:59:59+03'::timestamptz
+                            and c.plan_ref = 'lib-m1')
+                   from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
+-- <<< verify:l21_lawyer30_open
+-- >>> verify:l21_quick_answer_live — batch l21 «points» (owner P-01 / ٢٥١): quick-answer open, never with charging off
+-- (20261220_12's own verify checks «live» once; here the invariant: an admin may switch the
+-- tool to staff / off from the panel, but it is never live while charging is off)
+select 'l21 points (P-01 / ٢٥١): quick-answer is never live while points_enforcement is off (run 20261220_12 after 20261220_10)' as check,
+       coalesce((select ps.value -> 'quick-answer' ->> 'mode' from public.platform_settings ps where ps.key = 'ai_tools'), 'off') is distinct from 'live'
+       or coalesce((select ps.value = 'true'::jsonb from public.platform_settings ps where ps.key = 'points_enforcement'), false) as ok;
+-- <<< verify:l21_quick_answer_live
+-- >>> verify:l21_free_memo
+-- Batch l21 memo (LAWYER30 v4 free memo, owner v4.5 file 03 §2–§5): run 20261220_20 BEFORE the deploy and before 20261220_11.
+select 'l21 memo: membership_credits takes the seat-less LAWYER30 credit, once per lawyer (run 20261220_20)' as check,
+       coalesce((select not a.attnotnull from pg_catalog.pg_attribute a
+                  where a.attrelid = 'public.membership_credits'::regclass and a.attname = 'seat_id' and not a.attisdropped), false)
+       and coalesce(to_regclass('public.membership_credits_lawyer30_once') is not null, false)
+       and coalesce((select count(*) = 2 from pg_catalog.pg_constraint c
+                       where c.conrelid = 'public.membership_credits'::regclass
+                         and c.conname in ('membership_credits_source_check', 'membership_credits_seat_or_source')), false) as ok;
+select 'l21 memo: service_requests_status_check accepts pending_manual_fulfillment and keeps the older statuses (run 20261220_20)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''pending_manual_fulfillment''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''pending_assignment''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''cancelled''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = 'public.service_requests'::regclass and c.conname = 'service_requests_status_check'), false) as ok;
+select 'l21 memo: free_memo_uses / free_memo_nudges exist, RLS on, closed to sessions (run 20261220_20)' as check,
+       coalesce((select bool_and(c.relrowsecurity
+                                 and not has_table_privilege('authenticated', c.oid, 'SELECT')
+                                 and not has_table_privilege('anon', c.oid, 'SELECT'))
+                        and count(*) = 2
+                   from pg_catalog.pg_class c
+                  where c.oid in (to_regclass('public.free_memo_uses'), to_regclass('public.free_memo_nudges'))), false) as ok;
+select 'l21 memo: platform_settings.sayegh_v2_enabled exists (false = the team writes the free memo) (run 20261220_20)' as check,
+       coalesce((select jsonb_typeof(ps.value) = 'boolean' from public.platform_settings ps where ps.key = 'sayegh_v2_enabled'), false) as ok;
+select 'l21 memo: the redemption creates the free memo credit (not for a founder seat) and keeps the l20 rules (run 20261220_20)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''lawyer30_offer_v4''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''pending_verification''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'library_grant_access') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'v_left < 5') > 0
+                        and p.prosecdef and p.proconfig @> array['search_path=""']
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)')), false) as ok;
+select 'l21 memo: free_memo_request_create / admin_free_memo_usage are definer, service role only (run 20261220_20)' as check,
+       coalesce((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                 and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                 and not has_function_privilege('anon', p.oid, 'EXECUTE'))
+                        and count(*) = 2
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb)'),
+                                  to_regprocedure('public.admin_free_memo_usage(integer)'))), false) as ok;
+select 'l21 memo: a cancelled free memo request gives its credit back once (trg_90, run 20261220_20)' as check,
+       coalesce((select count(*) = 1 from pg_catalog.pg_trigger t
+                  where t.tgrelid = 'public.service_requests'::regclass
+                    and t.tgname = 'trg_90_service_requests_free_memo_restore' and not t.tgisinternal), false) as ok;
+select 'l21 memo (fixer H1): trg_01 locks a free memo request''s status to the team — never the market, never out of cancelled — and is SECURITY INVOKER (run 20261220_20)' as check,
+       coalesce((select count(*) = 1 from pg_catalog.pg_trigger t
+                  where t.tgrelid = 'public.service_requests'::regclass
+                    and t.tgname = 'trg_01_service_requests_free_memo_lock' and not t.tgisinternal and t.tgenabled <> 'D'), false)
+       and coalesce((select not p.prosecdef from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.guard_free_memo_request_status()')), false) as ok;
+select 'l21 memo (fixer M3 / L5 / kinds): free_memo_request_create takes the owner''s seven kinds, re-checks the licence, and goes automatic only with the stage D credit run (run 20261220_20)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, '''rejoinder''') = 0
+                        and pg_catalog.strpos(p.prosrc, 'licence_not_verified') > 0
+                        and pg_catalog.strpos(p.prosrc, 'ai_start_run_with_credit') > 0
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb)')), false) as ok;
+-- <<< verify:l21_free_memo
+-- >>> verify:l21_partner_ops_role
+-- l21 partner builder — 20261220_30_partner_ops_role.sql (owner package v4.5, file 01, partner_ops).
+-- Read-only, safe to repeat. Each row must be ok = true after 20261220_30 runs.
+select '20261220_30: platform_staff_role_check lists super_admin / operations / auditor / partner_ops (run 20261220_30)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''partner_ops''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''super_admin''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''operations''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''auditor''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = to_regclass('public.platform_staff') and c.conname = 'platform_staff_role_check'), false) as ok
+union all
+select '20261220_30: claim_payment_refund admits super_admin and partner_ops admins, definer, search_path '''', no session EXECUTE (run 20261220_30 again after any re-run of 20261022_32)',
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''partner_ops''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''super_admin''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'user_type = ''admin''') > 0
+                        and p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.claim_payment_refund(uuid,uuid,text)')), false)
+union all
+select '20261220_30: no is_admin() session policy on library_issue_reports / journal_* lets partner_ops in (run 20261220_30 again after any re-run of 20261203_70)',
+       coalesce((select count(*) = 0
+                   from pg_catalog.pg_policy p
+                   join pg_catalog.pg_class c on c.oid = p.polrelid
+                   join pg_catalog.pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+                  where c.relname in ('library_issue_reports', 'journal_entries', 'journal_issues', 'journal_issue_entries', 'journal_issue_sends')
+                    and coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), '') like '%is_admin()%'
+                    and pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), ''), 'partner_ops') = 0), false)
+union all
+select '20261220_30 (l21 fixer, money L1): invitations_admin_all / broadcasts_admin_all / entitlement_requests_admin_update keep is_admin() and leave partner_ops out (run 20261220_30 again after any re-run of 20261016_09 / 20260716_security_hardening)',
+       coalesce((select count(*) = 3
+                        and bool_and(pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), ''), 'partner_ops') > 0
+                                     and pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), ''), 'is_admin()') > 0)
+                   from pg_catalog.pg_policy p
+                   join pg_catalog.pg_class c on c.oid = p.polrelid
+                   join pg_catalog.pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+                  where (c.relname, p.polname) in (('invitations', 'invitations_admin_all'), ('broadcasts', 'broadcasts_admin_all'),
+                                                   ('entitlement_requests', 'entitlement_requests_admin_update'))), false);
+-- <<< verify:l21_partner_ops_role
+-- >>> verify:l21_owner_refers_to_article — supabase/tests/rls/library_refers_to_article_l21.test.sql
+-- Batch l21 library (delivery 30-Nov §2.2): run 20261220_70 AFTER 20261202_30, before or after the deploy, BEFORE the importer --apply.
+select 'l21 library: the owner links resolver places refers_to_article as CITES_ARTICLE (source: article or inline regulation item), keeps the l12 document fallback, service_role only (run 20261220_70)' as check,
+       coalesce(case when to_regprocedure('public.graph_rag_resolve_owner_edges()') is null or to_regclass('library_graph.owner_edges') is null then false else
+       pg_catalog.pg_get_functiondef(to_regprocedure('public.graph_rag_resolve_owner_edges()')) like '%type = ''refers_to_article''%'
+       and pg_catalog.pg_get_functiondef(to_regprocedure('public.graph_rag_resolve_owner_edges()')) like '%library.article_regulations%'
+       and pg_catalog.pg_get_functiondef(to_regprocedure('public.graph_rag_resolve_owner_edges()')) like '%resolved_doc%'
+       and exists (select 1 from pg_catalog.pg_constraint
+                    where conrelid = to_regclass('library_graph.owner_edges') and conname = 'owner_edges_resolve_status_check'
+                      and pg_catalog.pg_get_constraintdef(oid) like '%source_article_not_found%')
+       and not has_function_privilege('anon', 'public.graph_rag_resolve_owner_edges()', 'EXECUTE')
+       and not has_function_privilege('authenticated', 'public.graph_rag_resolve_owner_edges()', 'EXECUTE')
+       end, false) as ok;
+-- <<< verify:l21_owner_refers_to_article
+-- >>> verify:l21_basis_alerts — supabase/tests/rls/library_basis_alerts_l21.test.sql
+-- Batch l21 library (delivery 30-Nov §2.2 «تغيّر السند»): run 20261220_71 after 20261130_40, before or after the deploy; then the alerts importer.
+select 'l21 library: basis-changed alerts — library_graph.basis_alerts server-only (RLS forced, no anon/authenticated privilege); load / retire / resolve / the reader''s read are security definer, service_role only (run 20261220_71)' as check,
+       coalesce(case when to_regclass('library_graph.basis_alerts') is null
+                   or to_regprocedure('public.library_basis_alerts_load(jsonb, text)') is null
+                   or to_regprocedure('public.library_basis_alerts_retire(text)') is null
+                   or to_regprocedure('public.library_basis_alerts_resolve()') is null
+                   or to_regprocedure('public.library_principle_basis_alerts(text[])') is null then false else
+       (select c.relrowsecurity and c.relforcerowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('library_graph.basis_alerts'))
+       and not has_table_privilege('anon', 'library_graph.basis_alerts', 'SELECT')
+       and not has_table_privilege('authenticated', 'library_graph.basis_alerts', 'SELECT')
+       and (select pg_catalog.bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                       and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                       and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                       and has_function_privilege('service_role', p.oid, 'EXECUTE'))
+              from pg_catalog.pg_proc p
+             where p.oid in (to_regprocedure('public.library_basis_alerts_load(jsonb, text)'),
+                             to_regprocedure('public.library_basis_alerts_retire(text)'),
+                             to_regprocedure('public.library_basis_alerts_resolve()'),
+                             to_regprocedure('public.library_principle_basis_alerts(text[])')))
+       end, false) as ok;
+-- <<< verify:l21_basis_alerts
+-- >>> verify:l21_execution_article_m237 — Docker inputs in the l21 library report (p07_*)
+-- Batch l21 (owner v4.5 P-07): run 20261220_73 after 20261215_80 (and _81 if it ran); before or after the deploy. Replaces the l20 md5 check above, which reads false after it.
+select 'l21 P-07: cancellation-execution-imprisonment-saudi-2026 is written on نظام التنفيذ 1447هـ (م/237) — no م/53, no abolition claim in the body or the FAQ (run 20261220_73)' as check,
+       coalesce((select position('م/237' in coalesce(a.body, '')) > 0
+                        and position('م/53' in coalesce(a.body, '')) = 0
+                        and position('نعم، اعتمد النظام الجديد' in coalesce(a.aeo_pairs::text, '')) = 0
+                   from public.articles a where a.slug = 'cancellation-execution-imprisonment-saudi-2026'), false) as ok;
+-- <<< verify:l21_execution_article_m237
+-- >>> verify:l21_orphan_test_note — Docker inputs in the l21 library report (note_*)
+-- Batch l21 library (delivery 30-Nov §2.6): 20261220_72 is a dry run without -v confirm; with it, it deletes the one orphan empty test note.
+select 'l21 library: the orphan empty test note 9ad963d0 is gone (run 20261220_72 with -v confirm=DELETE-ORPHAN-NOTE-9ad963d0)' as check,
+       coalesce(to_regclass('public.law_article_notes') is not null
+                and not exists (select 1 from public.law_article_notes where id = '9ad963d0-7997-46bd-9aeb-f7d3419a49f3'), false) as ok;
+-- <<< verify:l21_orphan_test_note
+-- >>> verify:l21_library_counter
+-- Batch l21 counter (owner file 04 §1, TC-19): run 20261220_40 BEFORE the deploy.
+select 'l21 counter: library_counter_state / library_counter_steps exist, RLS on, closed to anon / authenticated (run 20261220_40)' as check,
+       -- l21 fixer (correctness L8): CASE guards — a text name is never resolved before the tables exist
+       case when to_regclass('public.library_counter_state') is null or to_regclass('public.library_counter_steps') is null then false else
+         coalesce((select bool_and(c.relrowsecurity) from pg_catalog.pg_class c
+                    where c.oid in (to_regclass('public.library_counter_state'), to_regclass('public.library_counter_steps'))), false)
+         and not coalesce(has_table_privilege('authenticated', 'public.library_counter_state', 'SELECT'), true)
+         and not coalesce(has_table_privilege('anon', 'public.library_counter_steps', 'SELECT'), true)
+       end as ok;
+select 'l21 counter: library_counter_public / _tick / _real / _settings / _admin are definer, search_path '''', service role only (run 20261220_40)' as check,
+       case when to_regprocedure('public.library_counter_public()') is null or to_regprocedure('public.library_counter_tick(text)') is null then false else
+         coalesce((select count(*) = 5 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+                     from pg_catalog.pg_proc p
+                    where p.oid in (to_regprocedure('public.library_counter_public()'), to_regprocedure('public.library_counter_tick(text)'),
+                                    to_regprocedure('public.library_counter_real(text)'), to_regprocedure('public.library_counter_settings(text)'),
+                                    to_regprocedure('public.library_counter_admin()'))), false)
+         and not coalesce(has_function_privilege('anon', 'public.library_counter_public()', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.library_counter_tick(text)', 'EXECUTE'), true)
+       end as ok;
+select 'l21 counter: the tick keeps the never-down rule, the lock and the stored steps (run 20261220_40)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'greatest(v_shown, v_last)') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'pg_advisory_xact_lock') > 0
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.library_counter_tick(text)')), false) as ok;
+select 'l21 counter: platform_settings library_counter and founder_counter exist with base_offset / crossover_threshold (run 20261220_40)' as check,
+       coalesce((select count(*) = 2 and bool_and((s.value ? 'base_offset') and (s.value ? 'crossover_threshold'))
+                   from public.platform_settings s where s.key in ('library_counter', 'founder_counter')), false) as ok;
+-- <<< verify:l21_library_counter
+-- >>> verify:l21_platform_reviews
+-- Batch l21 counter (owner file 04 §2, TC-21): run 20261220_41 BEFORE the deploy.
+select 'l21 reviews: platform_reviews exists, RLS on, own-row read only, no anon read, no authenticated write (run 20261220_41)' as check,
+       -- l21 fixer (correctness L8): CASE guards — a text name is never resolved before the table exists
+       case when to_regclass('public.platform_reviews') is null then false else
+         coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.platform_reviews')), false)
+         and not coalesce(has_table_privilege('anon', 'public.platform_reviews', 'SELECT'), true)
+         and not coalesce(has_table_privilege('authenticated', 'public.platform_reviews', 'INSERT'), true)
+         and not coalesce(has_table_privilege('authenticated', 'public.platform_reviews', 'UPDATE'), true)
+         and not exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'platform_reviews' and cmd <> 'SELECT')
+       end as ok;
+select 'l21 reviews: platform_review_submit / _moderate (bound to the text seen) / platform_reviews_published are definer, service role only (run 20261220_41)' as check,
+       case when to_regprocedure('public.platform_review_submit(uuid, integer, text, text)') is null
+              or to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)') is null
+              or to_regprocedure('public.platform_reviews_published(integer)') is null then false else
+         coalesce((select count(*) = 3 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+                     from pg_catalog.pg_proc p
+                    where p.oid in (to_regprocedure('public.platform_review_submit(uuid, integer, text, text)'),
+                                    to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)'),
+                                    to_regprocedure('public.platform_reviews_published(integer)'))), false)
+         and not coalesce(has_function_privilege('anon', 'public.platform_reviews_published(integer)', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.platform_review_submit(uuid, integer, text, text)', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.platform_review_moderate(uuid, uuid, text, text, timestamptz)', 'EXECUTE'), true)
+         and to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text)') is null
+       end as ok;
+-- <<< verify:l21_platform_reviews
+-- >>> verify:l21_execution_article_conditions_m237 — l21 fixer (review correctness H1); Docker inputs in the l21 fixer report
+-- Batch l21 (owner v4.5 P-07, the second article): run 20261220_74 after 20261215_80; before or after the deploy.
+select 'l21 P-07 (second article): execution-imprisonment-conditions-saudi-2026 is written on نظام التنفيذ 1447هـ (م/237) — no م/53, no abolition heading, no arts. 83/84 in the FAQ (run 20261220_74)' as check,
+       coalesce((select position('م/237' in coalesce(a.body, '')) > 0
+                        and position('م/53' in coalesce(a.body, '')) = 0
+                        and position('إلغاء الحبس التنفيذي في نظام التنفيذ الجديد' in coalesce(a.body, '')) = 0
+                        and position('المادة 83' in coalesce(a.aeo_pairs::text, '')) = 0
+                   from public.articles a where a.slug = 'execution-imprisonment-conditions-saudi-2026'), false) as ok;
+-- <<< verify:l21_execution_article_conditions_m237

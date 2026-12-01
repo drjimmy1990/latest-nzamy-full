@@ -43,7 +43,12 @@ const OFFER_FILES = ["app/laws-offer/page.tsx", "app/laws-offer/_components/Laws
 
 test("/laws-offer: nothing copied from the offline preview — no script, handler string, external link or typed price", () => {
   for (const rel of OFFER_FILES) {
-    const src = code(rel);
+    // l21 (owner v4.5, 07 §1 item ٦): the one allowed script is the page's own
+    // Product + Offer JSON-LD, printed through serializeJsonLd as /founder does;
+    // and the one allowed .mp4 is the owner's hero video (P-06), now delivered.
+    const src = code(rel)
+      .replace('<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />', "")
+      .replace('const HERO_VIDEO_SRC = "/media/laws-offer/library-researcher-16x9-720p.mp4";', "");
     assert.doesNotMatch(src, /<script|dangerouslySetInnerHTML/, `${rel}: no script`);
     assert.doesNotMatch(src, /\son[a-z]+="/, `${rel}: no inline HTML handler`);
     assert.doesNotMatch(src, /https?:\/\/|wa\.me|target="_blank"|fonts\.googleapis/, `${rel}: no external link`);
@@ -144,7 +149,8 @@ test("l20 fixer (review F4): /laws-offer reads the campaign on the server and pr
   assert.match(page, /export const dynamic = "force-dynamic";/);
   assert.doesNotMatch(page, /export const revalidate|dynamicParams|generateStaticParams/, "no ISR");
   assert.ok(page.includes("const loadCampaign = cache(() => readLibraryTrialCampaign(new Date()));"));
-  assert.match(page, /const live = \(await loadCampaign\(\)\)\?\.state === "live";\s+if \(!live\) return <OfferUnavailable \/>;/);
+  // l21: the live campaign is kept (its end feeds the JSON-LD); same gate
+  assert.match(page, /const campaign = await loadCampaign\(\);\s+if \(campaign\?\.state !== "live"\) return <OfferUnavailable \/>;/);
   // the unavailable state: the honest sentence, a link to /pricing, and nothing of the offer
   const start = page.indexOf("function OfferUnavailable()");
   assert.ok(start > 0);

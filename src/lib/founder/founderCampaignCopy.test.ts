@@ -115,12 +115,13 @@ test("V16: the promo sits right after the hero, with a poster, controls, no auto
   assert.ok(page.indexOf("<video") > page.indexOf('id="founder-h1"') && page.indexOf("<video") < page.indexOf('id="samples"'), "after the hero, before the samples");
   for (const s of ["controls", 'preload="none"', "playsInline", "poster={PROMO_POSTER_SRC}"]) assert.ok(video.includes(s), s);
   assert.doesNotMatch(video, /autoPlay|autoplay/);
-  assert.match(page, /const PROMO_VIDEO_SRC = "\/media\/founder\/founder-promo-9x16-720p\.mp4";/);
-  assert.match(page, /const PROMO_POSTER_SRC = "\/media\/founder\/founder-video-poster-9x16\.jpg";/);
-  // The master is vertical: the frame is 9:16, not the old 16:9 box.
-  assert.ok(video.includes("aspect-[9/16]") && video.includes("width={720}") && video.includes("height={1280}"), "a 9:16 frame");
+  // l21 (user decision 1 Dec 2026): the owner's NEW 16:9 V5 file and its poster replace the l20 9:16 cut
+  // (which stays in public/, unused, for links already sent).
+  assert.match(page, /const PROMO_VIDEO_SRC = "\/media\/founder\/founder-promo-v5-16x9-720p\.mp4";/);
+  assert.match(page, /const PROMO_POSTER_SRC = "\/media\/founder\/founder-video-poster-v5-16x9\.jpg";/);
+  assert.ok(video.includes("aspect-video") && video.includes("width={1280}") && video.includes("height={720}"), "a 16:9 frame");
   assert.match(page, /<figcaption/);
-  for (const f of ["founder-promo-9x16-720p.mp4", "founder-video-poster-9x16.jpg"]) {
+  for (const f of ["founder-promo-v5-16x9-720p.mp4", "founder-video-poster-v5-16x9.jpg", "founder-promo-9x16-720p.mp4", "founder-video-poster-9x16.jpg"]) {
     const size = statSync(join(SRC, "..", "public", "media", "founder", f)).size;
     // A web copy, never the 139 MB master: a 3.5-minute 720p file fits under 15 MB.
     assert.ok(size > 10_000 && size < 15_000_000, `${f}: ${size} bytes`);

@@ -11,6 +11,7 @@ import "server-only";
 import type { createServiceClient } from "@/lib/supabase/server";
 import { recordNotification } from "@/lib/notify";
 import { readStaffRolesOf } from "@/lib/auth/platformStaffServer";
+import { staffCan } from "@/lib/auth/staffRoles";
 import {
   COMMISSION_SETTING_KEY,
   MARKET_SETTING_KEY,
@@ -54,8 +55,9 @@ export async function readMarketSettings(admin: ServiceClient): Promise<MarketSe
 
 /**
  * The staff who handle the market's asks: admins whose staff role may manage
- * orders (super_admin, operations). Before platform_staff exists every admin
- * is alerted; an auditor never is. At most 50.
+ * orders (staffCan orders.manage: super_admin, operations and, since l21,
+ * partner_ops). Before platform_staff exists every admin is alerted; an
+ * auditor never is. At most 50.
  */
 export async function marketStaffRecipients(admin: ServiceClient): Promise<string[]> {
   try {
@@ -65,8 +67,7 @@ export async function marketStaffRecipients(admin: ServiceClient): Promise<strin
     const roles = await readStaffRolesOf(admin, ids);
     if (roles.status !== "ok") return roles.status === "table_missing" ? ids : [];
     return ids.filter((id) => {
-      const role = roles.roles.get(id);
-      return role === "super_admin" || role === "operations";
+      return staffCan(roles.roles.get(id), "orders.manage");
     });
   } catch {
     return [];

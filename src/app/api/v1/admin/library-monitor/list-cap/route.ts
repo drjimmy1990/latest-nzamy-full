@@ -55,7 +55,7 @@ async function readStats(service: ServiceClient): Promise<unknown> {
 
 export async function GET() {
   try {
-    const gate = await requireStaff("read");
+    const gate = await requireStaff("read", { area: "library" });
     if (!gate.ok) return gate.response;
     const service = await createServiceClient();
     const { data, error } = await readRow(service);
@@ -89,7 +89,7 @@ function auditView(s: ListCapSettings): Record<string, unknown> {
 
 export async function PUT(request: NextRequest) {
   try {
-    const gate = await requireStaff("settings.write");
+    const gate = await requireStaff("settings.write", { area: "library" });
     if (!gate.ok) return gate.response;
     let body: unknown;
     try {

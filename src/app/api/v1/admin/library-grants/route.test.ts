@@ -14,7 +14,7 @@ const list = readFileSync(join(import.meta.dirname, "route.ts"), "utf8");
 const change = readFileSync(join(import.meta.dirname, "[id]", "route.ts"), "utf8");
 
 test("the list (and its CSV) is gated by entitlements.grant before any read", () => {
-  const gateAt = list.indexOf('await requireStaff("entitlements.grant")');
+  const gateAt = list.indexOf('await requireStaff("entitlements.grant", { area: "library" })');
   const readAt = list.indexOf("createServiceClient()");
   assert.ok(gateAt > -1 && gateAt < readAt);
 });
@@ -39,7 +39,7 @@ test("the holder search is bounded (.in() breaks past ~396 ids)", () => {
 });
 
 test("revoke / end change: gate → body (reason mandatory) → one rpc → audit → notice", () => {
-  const gateAt = change.indexOf('await requireStaff("entitlements.grant")');
+  const gateAt = change.indexOf('await requireStaff("entitlements.grant", { area: "library" })');
   const parseAt = change.indexOf("parseGrantChangeBody(");
   const refuseAt = change.indexOf("if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });");
   const rpcAt = change.indexOf('admin.rpc("library_grant_revoke"');

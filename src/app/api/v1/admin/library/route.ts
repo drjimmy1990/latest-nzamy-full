@@ -34,7 +34,7 @@ const TABLES: Record<LibraryTableKey, { from: string; key: string; columns: stri
 export async function GET(request: NextRequest) {
   // 1. Auth check
   // l16 (C35): the staff-role gate (least privilege, staffRoles.ts), not admin-only.
-  const adminCheck = await requireStaff("read");
+  const adminCheck = await requireStaff("read", { area: "library" });
   if (!adminCheck.ok) return adminCheck.response;
 
   // 2. Parse query parameters
@@ -285,7 +285,7 @@ export async function GET(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   // 1. Staff gate (owner ٢١٠)
-  const gate = await requireStaff("library.delete");
+  const gate = await requireStaff("library.delete", { area: "library" });
   if (!gate.ok) return gate.response;
 
   try {
@@ -367,7 +367,7 @@ export async function DELETE(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   // 1. Staff gate (owner ٢١٠)
-  const gate = await requireStaff("settings.write");
+  const gate = await requireStaff("settings.write", { area: "library" });
   if (!gate.ok) return gate.response;
 
   try {

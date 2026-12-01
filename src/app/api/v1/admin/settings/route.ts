@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
+import { adminSettingVisible } from "@/lib/marketing/libraryCounter";
 import { readLiveGatewayActor } from "@/lib/payments/liveGatewayActorServer";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import {
@@ -349,6 +350,8 @@ export async function GET() {
     // Transform array of { key, value } into flat object
     const settings: Record<string, unknown> = {};
     for (const row of data ?? []) {
+      // l21 fixer (correctness L4): the counter's settings are the super admin's only
+      if (!adminSettingVisible(row.key as string, gate.role)) continue;
       settings[row.key as string] = row.value;
     }
 

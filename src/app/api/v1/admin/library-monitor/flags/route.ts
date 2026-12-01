@@ -17,7 +17,7 @@ const MAX_ROWS = 200;
 
 export async function GET(request: NextRequest) {
   try {
-    const gate = await requireStaff("read");
+    const gate = await requireStaff("read", { area: "library" });
     if (!gate.ok) return gate.response;
 
     const state = new URL(request.url).searchParams.get("state") === "all" ? "all" : "open";

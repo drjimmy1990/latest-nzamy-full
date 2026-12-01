@@ -209,7 +209,7 @@ export function StepScheduling({
                         <Lightning size={28} weight="duotone" className="text-royal dark:text-gold" />
                         <p className="text-sm text-ink-muted dark:text-gray-400">
                           {isAr
-                            ? "يُراجع فريق نظامي الطلبات يدوياً ويتواصل معك لتأكيد الموعد والسعر."
+                            ? "يُراجع فريق نظامي الطلبات ويتواصل معك لتأكيد الموعد والسعر."
                             : "The Nezamy team reviews requests manually and contacts you to confirm the time and price."}
                         </p>
                         <motion.button

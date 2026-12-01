@@ -1,19 +1,20 @@
 /**
  * route.test.ts — the admin payment link routes, the page, the webhook wiring,
  * the revenue edit and the public result page (batch l20, L20-08, T-L20-08 ٤:
- * 401/403 for anyone but a super admin; test mode is never revenue). The
+ * 401/403 for anyone but a super admin — and, since l21 (owner file 01 §2),
+ * the executive partner partner_ops; test mode is never revenue). The
  * routes import next/server and the Supabase server client, so their gates
  * are pinned on the source (comments stripped); the gate itself is executed.
  *
- * NEGATIVE CONTROL: delete the superAdminOnlyRefusal line from
- * [id]/cancel/route.ts → "every handler: payments.refund, then the role must
- * be super_admin, before anything else" fails.
+ * NEGATIVE CONTROL: delete the paymentLinksRoleRefusal line from
+ * [id]/cancel/route.ts → "every handler: payment_links.write, then the role
+ * must be super_admin or partner_ops, before anything else" fails.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { superAdminOnlyRefusal } from "../../../../../lib/payments/paymentLinksGate.ts";
+import { paymentLinksRoleRefusal } from "../../../../../lib/payments/paymentLinksGate.ts";
 import { staffCan } from "../../../../../lib/auth/staffRoles.ts";
 import { ADMIN_PAGE_ACTION, adminPageAllowed } from "../../../../../lib/auth/adminNavAccess.ts";
 
@@ -32,19 +33,21 @@ function handler(code: string, method: string): string {
   return code.slice(start, next === -1 ? code.length : next);
 }
 
-test("the gate: only super_admin passes; operations, auditor, no role and junk are 403", () => {
-  assert.equal(superAdminOnlyRefusal("super_admin"), null);
-  for (const role of ["operations", "auditor", null, undefined, "Super_Admin", "admin"]) {
-    const r = superAdminOnlyRefusal(role);
-    assert.ok(r && r.status === 403, String(role));
+test("the gate: super_admin and partner_ops pass; operations, auditor, no role and junk are 403", () => {
+  assert.equal(paymentLinksRoleRefusal("super_admin"), null);
+  assert.equal(paymentLinksRoleRefusal("partner_ops"), null);
+  for (const role of ["operations", "auditor", null, undefined, "Super_Admin", "Partner_Ops", "admin", ["partner_ops"]]) {
+    const r = paymentLinksRoleRefusal(role);
+    assert.ok(r && r.status === 403 && r.body.code === "forbidden_for_role", String(role));
   }
-  // payments.refund is a super-admin-only action in the matrix as well
-  assert.equal(staffCan("super_admin", "payments.refund"), true);
-  assert.equal(staffCan("operations", "payments.refund"), false);
-  assert.equal(staffCan("auditor", "payments.refund"), false);
+  // payment_links.write is held by the same two roles in the matrix
+  assert.equal(staffCan("super_admin", "payment_links.write"), true);
+  assert.equal(staffCan("partner_ops", "payment_links.write"), true);
+  assert.equal(staffCan("operations", "payment_links.write"), false);
+  assert.equal(staffCan("auditor", "payment_links.write"), false);
 });
 
-test("every handler: payments.refund, then the role must be super_admin, before anything else", () => {
+test("every handler: payment_links.write, then the role must be super_admin or partner_ops, before anything else", () => {
   const files: Array<[string, string]> = [
     [join(HERE, "route.ts"), "GET"],
     [join(HERE, "route.ts"), "POST"],
@@ -53,8 +56,8 @@ test("every handler: payments.refund, then the role must be super_admin, before 
   ];
   for (const [file, method] of files) {
     const body = handler(read(file), method);
-    const gateAt = body.indexOf('await requireStaff("payments.refund")');
-    const roleAt = body.indexOf("superAdminOnlyRefusal(gate.role)");
+    const gateAt = body.indexOf('await requireStaff("payment_links.write")');
+    const roleAt = body.indexOf("paymentLinksRoleRefusal(gate.role)");
     const firstWork = Math.min(...["createServiceClient(", "request.json(", "context.params"].map((m) => body.indexOf(m)).filter((i) => i > -1));
     assert.ok(gateAt > -1 && roleAt > gateAt && roleAt < firstWork, `${file} ${method}`);
     assert.ok(body.includes("if (!gate.ok) return gate.response;"), `${file} ${method}: 401/403 from requireStaff`);
@@ -62,8 +65,9 @@ test("every handler: payments.refund, then the role must be super_admin, before 
   }
 });
 
-test("the page is the super admin's (nav + guard) and is listed in the console nav", () => {
-  assert.equal(ADMIN_PAGE_ACTION["/dashboard/admin/payment-links"], "payments.refund");
+test("the page is the super admin's and the partner's (nav + guard) and is listed in the console nav", () => {
+  assert.equal(ADMIN_PAGE_ACTION["/dashboard/admin/payment-links"], "payment_links.write");
+  assert.equal(adminPageAllowed("/dashboard/admin/payment-links", "partner_ops"), true);
   assert.equal(adminPageAllowed("/dashboard/admin/payment-links", "operations"), false);
   assert.equal(adminPageAllowed("/dashboard/admin/payment-links", "auditor"), false);
   assert.equal(adminPageAllowed("/dashboard/admin/payment-links", "super_admin"), true);

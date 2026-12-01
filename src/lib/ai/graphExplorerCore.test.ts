@@ -245,7 +245,7 @@ test("GET /api/v1/admin/graph-explorer is staff-read gated, private, read-only, 
   const path = join(ROOT, "src", "app", "api", "v1", "admin", "graph-explorer", "route.ts");
   assert.ok(existsSync(path));
   const src = readFileSync(path, "utf8");
-  assert.ok(src.includes('await requireStaff("read")'));
+  assert.ok(src.includes('await requireStaff("read", { area: "library" })'));
   assert.ok(src.includes('"Cache-Control": "private, no-store"'));
   assert.ok(src.includes("parseExplorerRequest("));
   for (const rpc of ["graph_rag_explore_overview", "graph_rag_explore_search", "graph_rag_explore_neighborhood", "graph_rag_explore_node", "graph_rag_retrieve"]) {

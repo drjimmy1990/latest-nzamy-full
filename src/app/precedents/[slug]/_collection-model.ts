@@ -16,13 +16,16 @@
  * `start` (a window offset), not necessarily at 0. The run helpers grow it
  * forward (appendRun/runNextOffset) and backward (prependRun/runPrevWindow).
  *
- * Type-only import, so node:test can load this file without the `@/` alias.
+ * Type-only `@/` import (plus one relative .ts import), so node:test can load this file without the `@/` alias.
  */
 import type { JudicialPrincipleItem, PrincipleDetail } from "@/app/laws/data";
+import { readBasisAlertLinks, type BasisAlertLink } from "../../../lib/library/basisAlertsImport.ts";
 
 export type CollectionPrinciple = JudicialPrincipleItem & {
   locked?: boolean;
   lockedMessage?: string;
+  /** Batch l21: «تغيّر السند النظامي بعد صدور الحكم» — the changing instrument(s). */
+  basisAlerts?: BasisAlertLink[];
 };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
@@ -54,6 +57,7 @@ export function normalizePrinciple(raw: Record<string, unknown>): CollectionPrin
     details,
     locked: raw.locked === true,
     lockedMessage: typeof raw.lockedMessage === "string" ? raw.lockedMessage : undefined,
+    basisAlerts: readBasisAlertLinks(raw.basisAlerts),
   };
 }
 

@@ -18,8 +18,12 @@
  * والإحلال (59) معها»): `cites_article`, plus his amendment links (amended_by,
  * amends) and his repeal / replacement links (repealed_by, superseded_by,
  * repeals, supersedes, replaces); the resolver (20261202_30) turns them into
- * AMENDS_ARTICLE / SUPERSEDES_LAW in the graph's own direction. The other known
- * types are counted and skipped. Q132: a link whose article is not given (or
+ * AMENDS_ARTICLE / SUPERSEDES_LAW in the graph's own direction.
+ * Batch l21 (library delivery 30-Nov §2.2): `refers_to_article` (a regulation
+ * item → the article it names, ~1,400 links) merges too, as CITES_ARTICLE;
+ * its source is resolved from (from.doc, from.regulation_ref, from.article)
+ * by 20261220_70. The other known types are counted and skipped — the
+ * decision for each is SKIPPED_TYPE_DECISIONS below. Q132: a link whose article is not given (or
  * cannot be pinned later) is kept — it links to the target document. Nothing
  * here touches a database or the network: `node --test` loads it directly.
  */
@@ -36,6 +40,25 @@ export const MERGED_OWNER_TYPES: Readonly<Record<string, string>> = {
   repeals: "SUPERSEDES_LAW",
   supersedes: "SUPERSEDES_LAW",
   replaces: "SUPERSEDES_LAW",
+  // l21 (delivery 30-Nov §2.2): article → article («يحيل إلى مادة»).
+  refers_to_article: "CITES_ARTICLE",
+};
+
+/**
+ * l21 (delivery 30-Nov §2.2, «قرّروا»): why each known type that is NOT merged
+ * stays out. Printed by the dry run; pinned by the unit test.
+ */
+export const SKIPPED_TYPE_DECISIONS: Readonly<Record<string, string>> = {
+  related_to:
+    "law-level «أداة ذات صلة» from related_instruments — not a legal link between two articles; the reader already shows the law's own related instruments, so it stays out (no «يحيل إلى» on the whole law)",
+  regulation_of:
+    "the same fact as the law's parent_law_id, which the graph already draws as PARENT_LAW (graphBuilder) — merging would duplicate it",
+  regulated_by: "the reverse of regulation_of: covered by parent_law_id / PARENT_LAW",
+  contains_merged_regulation:
+    "the law's own merged_regulation_details: the merged regulation's articles live inside the law (regulation_ref), there is no second document to link",
+  scheduled_repeal_by:
+    "a repeal that is not in force yet: never drawn as SUPERSEDES_LAW before its date (the reader's deferred-effect notice covers it)",
+  cites_precedent: "principle → principle: no graph type for it yet; kept for a later batch",
 };
 
 /** The article end of a merged type: the target's (to.article) or, for amended_by, the source's (from.article). */
@@ -425,6 +448,9 @@ export function formatReport(r: ImportReport, sha256: string, rowsToLoad: number
   for (const [t, v] of Object.entries(r.byType).sort()) out.push(`${t}\t${v.total}\t${v.merged}`);
   if (Object.keys(r.skippedTypes).length) {
     out.push("", `skipped — known types not merged (merged: ${Object.keys(MERGED_OWNER_TYPES).join(", ")}): ${JSON.stringify(r.skippedTypes)}`);
+  }
+  for (const t of Object.keys(r.skippedTypes).sort()) {
+    if (SKIPPED_TYPE_DECISIONS[t]) out.push(`  ${t}: ${SKIPPED_TYPE_DECISIONS[t]}`);
   }
   out.push("", `rows to load into library_graph.owner_edges: ${rowsToLoad}`);
   out.push(`quality: ok ${r.quality.ok}, flagged ${r.quality.flagged} (flagged rows are ordinary links since 20261202_30 — Q132; the quality stays for staff)`);

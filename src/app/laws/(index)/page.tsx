@@ -37,6 +37,8 @@ import {
 } from "@phosphor-icons/react";
 import Navbar from "@/components/Navbar";
 import InvitationBanner from "@/components/InvitationBanner";
+import LibraryCounter from "@/components/marketing/LibraryCounter"; // l21 counter (owner file 04 §1)
+import VerifiedReviewsSection from "@/components/reviews/VerifiedReviewsSection"; // l21 counter (owner file 04 §2)
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { PaywallModal, AdvancedSearchModal } from "../components/PaywallModal";
@@ -55,6 +57,7 @@ import SmartFolders from "../components/SmartFolders";
 import { MyNotesSection } from "../components/MyNotesSection";
 import { GamificationCard } from "../components/GamificationCard";
 import EnactmentCountdownWidget from "../components/EnactmentCountdownWidget";
+import JournalNewIssueCard from "@/components/journal/JournalNewIssueCard";
 import LegislativeUpdates from "../components/LegislativeUpdates";
 
 import {
@@ -1520,6 +1523,7 @@ export default function LegalLibraryPage() {
           /laws/[slug], /laws/orders/[slug] and /laws/civil-procedure pages. */}
       <div className="max-w-6xl mx-auto px-4 pt-32">
         <InvitationBanner />
+        <LibraryCounter variant="laws" className="mb-4" />
       </div>
 
       {/* ── Library Hero + Mode Switcher ── */}
@@ -2469,6 +2473,8 @@ export default function LegalLibraryPage() {
                     the results with the other tools, and «إخفاء الأدوات»
                     hides it with them. */}
                 <EnactmentCountdownWidget isDark={isDark} isRTL={isRTL} />
+                {/* l21-journal (delivery 30 Nov §1.5): «العدد الجديد» — renders nothing unless the journal is on and an issue is out. */}
+                <JournalNewIssueCard isDark={isDark} />
                 {/* «أحدث التحديثات التشريعية» (owner TODO P1-12): real laws only —
                     title, link and the «آخر تحديث تشريعي» date alone, from
                     /api/library/legislative-updates. It used to render a
@@ -2486,6 +2492,7 @@ export default function LegalLibraryPage() {
         </div>
       </section>
 
+      <VerifiedReviewsSection hideForSubscribers className="mx-auto max-w-6xl px-4 pb-12" />
       {/* The site footer is printed once by ./layout.tsx, after the laws list. */}
             <PaywallModal isOpen={showPaywall} onClose={() => setShowPaywall(false)} isRTL={isRTL} isDark={isDark} />
       {/* Owner note ٠٤: one folder modal for every result card's «حفظ في مجلد». */}

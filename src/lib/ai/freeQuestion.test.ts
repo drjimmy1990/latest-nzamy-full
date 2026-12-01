@@ -116,7 +116,7 @@ test("the registry: the library assistant (lawyer's 10), quick-answer and the fl
   assert.equal(parseFreeQuestionTool("floating"), "floating");
   assert.equal(parseFreeQuestionTool("contract-review"), null);
   assert.equal(AI_TOOLS["library-assistant"].price({}, { pages: null }), 5);
-  assert.equal(AI_TOOLS["quick-answer"].price({}, { pages: null }), 10);
+  assert.equal(AI_TOOLS["quick-answer"].price({}, { pages: null }), 5);
 });
 
 test("start: questions left → ai_start_free_question, no opt-in, before the founder credit", async () => {

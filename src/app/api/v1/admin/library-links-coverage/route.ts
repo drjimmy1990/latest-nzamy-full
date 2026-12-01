@@ -23,7 +23,7 @@ const KEEP_MS = 5 * 60 * 1000;
 let kept: { at: number; data: LinkCoverage } | null = null;
 
 export async function GET(request: Request) {
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("read", { area: "library" });
   if (!gate.ok) return gate.response;
   const fresh = new URL(request.url).searchParams.get("fresh") === "1";
   if (!fresh && kept && Date.now() - kept.at < KEEP_MS) {

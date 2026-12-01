@@ -8,7 +8,9 @@ import { forgetLibraryDevices, readLibraryDevices } from "@/lib/library/deviceLi
 /**
  * A user's library devices on the admin user page (owner ٤٢٧).
  *
- * GET  — any admin (requireStaff("read")): { enabled, limit, devices, available }.
+ * GET  — any admin but partner_ops (requireStaff("read", { area: "library" }) —
+ *        the library monitor is library administration; l21 fixer):
+ *        { enabled, limit, devices, available }.
  * POST — «إعادة تعيين الأجهزة»: revokes every active device of the user
  *        (the rows are kept, with who and when), so his next devices register
  *        afresh. requireStaff("library.lock_lift") — the same library-ops
@@ -20,7 +22,7 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const gate = await requireStaff("read");
+    const gate = await requireStaff("read", { area: "library" });
     if (!gate.ok) return gate.response;
     const { id } = await context.params;
     if (!isUuidString(id)) return NextResponse.json({ error: "معرّف المستخدم غير صالح." }, { status: 400 });

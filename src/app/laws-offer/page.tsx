@@ -13,7 +13,25 @@ import {
   trialPlanPrice,
 } from "@/lib/campaigns/libraryTrialOffer";
 import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignServer";
+import {
+  FREE_MEMO_HREF,
+  FREE_MEMO_METHOD_AR,
+  LAWS_OFFER_BANNER_AR,
+  LAWS_OFFER_TERMS_PATH,
+  SAMPLES_NOTE_AR,
+  freeMemoKinds,
+  lawsOfferPulseCopy,
+  lawsOfferSaving,
+  licenceStepCopy,
+} from "@/lib/campaigns/lawsOfferV4";
+import { readSignupProviderConfig } from "@/lib/lawyerSignup/providerConfig";
+import { buildLibraryOfferJsonLd, serializeJsonLd } from "@/lib/publicSeo/structuredData";
+import { PulseCard } from "@/components/marketing/PulseCard";
+import { LibraryGifs } from "@/app/founder/_components/LibraryGifs";
+import { SampleMemos } from "@/app/founder/_components/SampleMemos";
 import { LawsOfferStatus } from "./_components/LawsOfferStatus";
+import LibraryCounter from "@/components/marketing/LibraryCounter";
+import VerifiedReviewsSection from "@/components/reviews/VerifiedReviewsSection";
 
 /**
  * /laws-offer — the landing page of the LAWYER30 «شهر مجاناً» library
@@ -22,13 +40,25 @@ import { LawsOfferStatus } from "./_components/LawsOfferStatus";
  * the owner's offline preview. What was deliberately NOT ported from that
  * HTML: its five-state switcher bar, the coupon «simulator», every script,
  * inline handler, external link (wa.me, absolute nezamy.sa links, Google
- * Fonts), both QR images, the logo file, the hero video (its file is not in
- * the package), the made-up names and dates of the state previews, the
- * «automatic instant licence check» and «e-mail OTP» lines (the real flow:
- * the licence photo is reviewed by the admin), the day-23/28 alert promise,
- * the VAT-recovery line, and the «+٥٬١٠٠ عدد» / «+٣٠ قسماً» / «أم القرى
- * ١٣٤٣هـ» figures (owner decision ٢٥٩ of 29 Nov: no figure without a
- * source on a public page).
+ * Fonts), both QR images, the logo file, the made-up names and dates of the
+ * state previews, the day-23/28 alert promise, the VAT-recovery line, and the
+ * «+٥٬١٠٠ عدد» / «+٣٠ قسماً» / «أم القرى ١٣٤٣هـ» figures (owner decision ٢٥٩
+ * of 29 Nov: no figure without a source on a public page).
+ *
+ * l21 (owner package v4.5 of 1 Dec 2026, «03_…LAWYER30_v4…» §1 / §6,
+ * «07_استقاء…» §1, P-06): the offer is now a month of the library + ONE free
+ * memo of any of the seven kinds — the banner «للمحامي المرخّص فقط · ولفترة
+ * محدودة قبل اكتمال العدد», «وفّر حتى …» from the books (lawsOfferV4.ts), the
+ * free-memo section linking to /ai/draft?use=free-memo (the memo builder's
+ * flow), the founder page's two complete blacked-out samples (imported, not
+ * copied — owner §12.3), its two live recordings, the shared pulse card, the
+ * owner's 16:9 hero video (preload="none" + poster), /laws-offer-terms and
+ * the Product + Offer JSON-LD. Everything new sits in the LIVE branch only.
+ * The licence step says «التحقق الآلي من الرخصة» only while the operator has
+ * the AI check and the instant approval switched on (providerConfig.ts,
+ * read per request); otherwise the team reviews the photo and the page says
+ * so — the code exists (geminiLicence.ts / service.ts), its switch is an
+ * operator step.
  *
  * Numbers: every price from the price book (libraryPlanPrices / quote()); the
  * monthly plan lib-m1 and its «وفّر …» headline show once the book sells it
@@ -58,10 +88,10 @@ export async function generateMetadata() {
   return buildMetadata(
     live
       ? {
-          titleAr: "عرض المكتبة القانونية للمحامين — شهر مجاناً",
+          titleAr: "عرض المكتبة القانونية للمحامين — شهر مجاناً ومذكرة مجانية",
           titleEn: "Legal Library offer for licensed lawyers — one month free",
           descriptionAr:
-            "للمحامين المرخّصين الممارسين: شهر كامل في المكتبة القانونية السعودية المنقّحة بكوبون LAWYER30، مع الإحالات الحيّة بجانب كل مادة وأسئلة ترحيبية لباحث المكتبة الذكي، بلا بطاقة بنكية ولا تجديد تلقائي.",
+            "للمحامين المرخّصين الممارسين: شهر كامل في المكتبة القانونية السعودية المنقّحة وصياغة مذكرة قانونية مجانية لأي نوع بكوبون LAWYER30، مع الإحالات الحيّة بجانب كل مادة وأسئلة ترحيبية لباحث المكتبة الذكي، بلا بطاقة بنكية ولا تجديد تلقائي.",
           path: "/laws-offer",
           keywords: ["المكتبة القانونية", "عرض المحامين", "LAWYER30", "الأنظمة السعودية"],
           noIndex: true,
@@ -78,6 +108,15 @@ export async function generateMetadata() {
 
 const PLANS = libraryPlanPrices();
 const TRIAL = trialPlanPrice();
+/** l21: «وفّر حتى ٢٬٦٩٩» = lib-m1 + the dearest memo kind, from the books (lawsOfferV4.ts). */
+const SAVING = lawsOfferSaving();
+const MEMO_KINDS = freeMemoKinds();
+const PULSE = lawsOfferPulseCopy(SAVING);
+/** l21 (P-06): the owner's 16:9 library + researcher video (1280×720, 100.5 s, 6.1 MB) and a frame of its title card. */
+const HERO_VIDEO_SRC = "/media/laws-offer/library-researcher-16x9-720p.mp4";
+const HERO_POSTER_SRC = "/media/laws-offer/library-researcher-poster-16x9.jpg";
+const OFFER_DESCRIPTION =
+  "للمحامين المرخّصين الممارسين: شهر في المكتبة القانونية السعودية المنقّحة وصياغة مذكرة قانونية مجانية لأي نوع بكوبون LAWYER30، بلا بطاقة بنكية ولا تجديد تلقائي.";
 const WQ = toArabicDigits(WELCOME_QUESTIONS);
 const WQP = toArabicDigits(WELCOME_QUESTIONS_POINTS);
 
@@ -86,6 +125,10 @@ const h2 = "font-brand text-[26px] font-extrabold leading-snug text-[#0B3D2E] da
 const sub = "mt-3 max-w-[46em] text-[#4B6158] dark:text-zinc-400";
 const light = "bg-[#F2F5F1] py-14 text-[#14261F] dark:bg-[#0c0f12] dark:text-zinc-200 md:py-20";
 const card = "rounded-[20px] border border-[#D9E1DB] bg-white p-6 dark:border-white/10 dark:bg-[#161b22]";
+const chip =
+  "rounded-full border border-[#D9E1DB] bg-[#FAFBF9] px-[18px] py-2 font-brand text-[14.5px] text-[#0B3D2E] dark:border-white/10 dark:bg-white/5 dark:text-[#E6CD8E]";
+const goldBtn =
+  "inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-l from-[#E6CD8E] to-[#C8A762] px-6 py-3 font-bold text-[#2A1F07] shadow-[0_8px_24px_rgba(200,167,98,.35)] hover:brightness-105";
 
 const HIGHLIGHTS: string[] = [
   "الأنظمة واللوائح مدمجة في مكان واحد",
@@ -141,8 +184,8 @@ const FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "كم قيمة ما أوفّره بهذا العرض؟",
-    a: TRIAL
-      ? `قيمة الاشتراك الشهري للمكتبة ${TRIAL.net} ر.س قبل الضريبة (${TRIAL.total} ر.س شاملة الضريبة)، وتحصل عليه بالعرض لمدة ٣٠ يوماً دون مقابل. ويكتفي المحامي الجديد بأسئلته الترحيبية (${WQ} أسئلة بقيمة ${WQP} نقطة)، ومن سبق أن استهلك رصيده الترحيبي يُمنح ٢٥ نقطة (٥ أسئلة).`
+    a: SAVING
+      ? `حتى ${SAVING.totalAr} ر.س: قيمة الاشتراك الشهري للمكتبة ${SAVING.libraryAr} ر.س قبل الضريبة (${SAVING.libraryTotalAr} ر.س شاملة الضريبة) تحصل عليه لمدة ٣٠ يوماً دون مقابل، ومذكرة قانونية مجانية واحدة قيمتها من ${SAVING.memoMinAr} إلى ${SAVING.memoMaxAr} ر.س بحسب النوع الذي تختاره. ويكتفي المحامي الجديد بأسئلته الترحيبية (${WQ} أسئلة بقيمة ${WQP} نقطة)، ومن سبق أن استهلك رصيده الترحيبي يُمنح ٢٥ نقطة (٥ أسئلة).`
       : `تحصل على اشتراك المكتبة الشهري لمدة ٣٠ يوماً دون مقابل. ويكتفي المحامي الجديد بأسئلته الترحيبية (${WQ} أسئلة بقيمة ${WQP} نقطة)، ومن سبق أن استهلك رصيده الترحيبي يُمنح ٢٥ نقطة (٥ أسئلة).`,
   },
   {
@@ -162,16 +205,32 @@ const FAQ: Array<{ q: string; a: string }> = [
     a: "تبقى محفوظة في حسابك، وتعود متاحة للتصفح الكامل عند تفعيل أي اشتراك لاحق.",
   },
   {
-    q: "هل يشمل العرض الصائغ القانوني وإدارة المكتب؟",
-    a: "لا. العرض للمكتبة القانونية وباحثها الذكي. أما أعمال الصائغ القانوني وإدارة المكتب فضمن باقة المحامي المؤسس وباقات المحامين في صفحة التسعير.",
+    q: "ما المذكرة المجانية، وكيف أستخدمها؟",
+    a: `مذكرة قانونية واحدة لأي نوع من الأنواع السبعة (${MEMO_KINDS.map((k) => k.label).join("، ")})، مرة واحدة لكل محامٍ، ومعها مراجعة ثانية مجانية. تبدأها من زر «ابدأ مذكرتك المجانية» بعد تفعيل العرض، وتُعدّ ${FREE_MEMO_METHOD_AR}، ويراجعها المحامي ويعتمدها قبل تقديمها.`,
+  },
+  {
+    q: "كم مدة العرض؟",
+    a: "مدتان منفصلتان: الحملة نفسها لفترة محدودة يظهر عدّادها في أعلى الصفحة، أما أنت فتحصل على ٣٠ يوماً كاملة من لحظة تفعيلك لا من بداية الحملة.",
+  },
+  {
+    q: "هل يشمل العرض إدارة المكتب وبقية أعمال الصائغ القانوني؟",
+    a: "يشمل العرض المكتبة القانونية وباحثها الذكي ومذكرة قانونية مجانية واحدة. أما بقية أعمال الصائغ القانوني وإدارة المكتب فضمن باقة المحامي المؤسس وباقات المحامين في صفحة التسعير.",
   },
 ];
 
 export default async function LawsOfferPage() {
-  const live = (await loadCampaign())?.state === "live";
-  if (!live) return <OfferUnavailable />;
+  const campaign = await loadCampaign();
+  if (campaign?.state !== "live") return <OfferUnavailable />;
+  const signup = readSignupProviderConfig(process.env);
+  const licence = licenceStepCopy(signup.ai && signup.instantApproval);
+  const jsonLd = buildLibraryOfferJsonLd({
+    description: OFFER_DESCRIPTION,
+    couponCode: LIBRARY_TRIAL_COUPON,
+    endsAt: campaign.endsAt,
+  });
   return (
     <>
+      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />}
       <Navbar />
       <main dir="rtl" className="font-body text-[17px] leading-[1.85]">
         {/* ── hero ── */}
@@ -181,29 +240,57 @@ export default async function LawsOfferPage() {
         >
           <div className={`${wrap} grid items-start gap-10 lg:grid-cols-[1.1fr_.9fr]`}>
             <div>
-              <span className="mb-5 inline-block rounded-full border border-[#E6CD8E]/50 px-4 py-1.5 text-sm text-[#E6CD8E]">
-                حصرياً للمحامين المرخّصين الممارسين (المادة ١٨ من نظام المحاماة)
-              </span>
+              {/* l21: the owner's exclusivity banner (03 §1 item ٢), bold */}
+              <p className="mb-5 inline-block rounded-2xl border border-[#E6CD8E]/60 bg-[#E6CD8E]/10 px-4 py-2 text-[15px] font-extrabold text-[#E6CD8E]">
+                {LAWS_OFFER_BANNER_AR}
+                <span className="ms-1.5 text-xs font-medium text-[#E6CD8E]/80">(المادة ١٨ من نظام المحاماة)</span>
+              </p>
               <h1 id="laws-offer-h1" className="font-brand text-[28px] font-extrabold leading-snug md:text-[42px]">
-                {TRIAL ? `وفّر ${TRIAL.net} ر.س — ` : ""}واحصل على شهر كامل (٣٠ يوماً) في المكتبة القانونية مجاناً
+                {SAVING ? `وفّر حتى ${SAVING.totalAr} ر.س — ` : ""}شهر كامل (٣٠ يوماً) في المكتبة القانونية + صياغة مذكرة قانونية مجانية لأي نوع
               </h1>
               <p className="mt-5 max-w-[36em] text-[#CFE0D7]">
-                {TRIAL
-                  ? `قيمة الباقة الشهرية ${TRIAL.net} ر.س قبل الضريبة (${TRIAL.total} ر.س شاملة الضريبة) — لك بـ ٠٫٠٠ ر.س عبر كوبون ${LIBRARY_TRIAL_COUPON}، `
-                  : `اشتراك المكتبة الشهري لك بـ ٠٫٠٠ ر.س عبر كوبون ${LIBRARY_TRIAL_COUPON}، `}
+                {SAVING
+                  ? `قيمة الباقة الشهرية ${SAVING.libraryAr} ر.س قبل الضريبة (${SAVING.libraryTotalAr} ر.س شاملة الضريبة) + مذكرة قانونية واحدة لأي نوع من الأنواع السبعة (قيمتها ${SAVING.memoMinAr}–${SAVING.memoMaxAr} ر.س) — لك بـ ٠٫٠٠ ر.س عبر كوبون ${LIBRARY_TRIAL_COUPON}، `
+                  : `اشتراك المكتبة الشهري ومذكرة قانونية واحدة لأي نوع لك بـ ٠٫٠٠ ر.س عبر كوبون ${LIBRARY_TRIAL_COUPON}، `}
                 ومعه {WQ} أسئلة ترحيبية مجانية في باحث المكتبة الذكي للمحامي الجديد ({WQP} نقطة) — بدون بطاقة بنكية وبدون تجديد تلقائي.
               </p>
               <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#E4EEE8]">
-                <li>✓ بدون بطاقة بنكية</li>
-                <li>✓ بدون تجديد تلقائي</li>
-                <li>✓ يُفعَّل بعد توثيق رخصتك</li>
+                <li>✓ مذكرة مجانية لأي نوع{SAVING ? ` (${SAVING.memoMinAr}–${SAVING.memoMaxAr} ر.س)` : ""}</li>
+                <li>✓ بدون بطاقة بنكية ولا تجديد تلقائي</li>
+                <li>✓ {licence.badge}</li>
+                <li>✓ ٣٠ يوماً كاملة من لحظة تفعيلك</li>
                 <li>✓ قراءة المكتبة دون شرط رصيد نقاط</li>
               </ul>
+              <p className="mt-4 text-sm text-white/75">
+                <Link href={LAWS_OFFER_TERMS_PATH} className="font-bold text-[#E6CD8E] underline">
+                  شروط العرض
+                </Link>
+              </p>
+              {/* l21 integration (counter builder's mount): the library counter in the hero */}
+              <LibraryCounter variant="laws-offer" tone="onDark" className="mt-5" />
             </div>
             <div className="rounded-3xl border border-white/15 bg-white/[0.06] p-6 md:p-8">
               <LawsOfferStatus />
             </div>
           </div>
+
+          {/* l21 (P-06): the owner's 16:9 video — controls, no autoplay; only the poster loads before play */}
+          <figure className={`${wrap} mt-11 flex flex-col items-center`}>
+            <video
+              controls
+              preload="none"
+              playsInline
+              poster={HERO_POSTER_SRC}
+              width={1280}
+              height={720}
+              aria-label="فيديو المكتبة القانونية والباحث الذكي"
+              className="block aspect-video h-auto w-full max-w-[880px] rounded-[22px] border border-white/15 bg-black"
+            >
+              <source src={HERO_VIDEO_SRC} type="video/mp4" />
+              متصفحك لا يدعم تشغيل الفيديو.
+            </video>
+            <figcaption className="mt-3 text-sm text-[#BFD3C9]">شاهد المكتبة والباحث الذكي في نحو دقيقة وأربعين ثانية — اضغط للتشغيل</figcaption>
+          </figure>
         </section>
 
         {/* ── highlights (no unsourced figure — owner ٢٥٩) ── */}
@@ -215,6 +302,67 @@ export default async function LawsOfferPage() {
               </li>
             ))}
           </ul>
+        </section>
+
+        {/* ── l21: the free memo (03 §1 item ٣, 07 §1 item ١) ── */}
+        <section id="free-memo" aria-labelledby="laws-offer-h2m" className="scroll-mt-20 bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
+          <div className={wrap}>
+            <h2 id="laws-offer-h2m" className={h2}>
+              صياغة مذكرة قانونية مجانية لأي نوع من الأنواع السبعة
+            </h2>
+            <p className={sub}>
+              مع العرض تحصل على مذكرة قانونية واحدة مجانية، تختار نوعها بنفسك من الأنواع السبعة دون فرق في السعر عليك، ومعها مراجعة ثانية
+              مجانية: {FREE_MEMO_METHOD_AR}. ويبقى رصيد المذكرة صالحاً طوال مدة عرضك.
+            </p>
+            <ul aria-label="الأنواع السبعة المشمولة بالمذكرة المجانية" className="mt-6 flex flex-wrap gap-2.5">
+              {MEMO_KINDS.map((k) => (
+                <li key={k.label} className={chip}>
+                  {k.label} <s className="text-[#9A3B2E] dark:text-[#F3B4A8]">{k.priceAr} ر.س</s> ← <b>مجاناً</b>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Link href={FREE_MEMO_HREF} className={goldBtn}>
+                ابدأ مذكرتك المجانية ←
+              </Link>
+              <a href="#samples" className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
+                شاهد نموذجين كاملين
+              </a>
+            </div>
+            <p className="mt-3 text-sm text-[#4B6158] dark:text-zinc-400">
+              تُستخدم المذكرة المجانية بعد تفعيل العرض بكوبون <span dir="ltr" className="font-mono">{LIBRARY_TRIAL_COUPON}</span>، مرة واحدة لكل محامٍ.
+            </p>
+          </div>
+        </section>
+
+        {/* ── l21: the two complete blacked-out samples (owner §12.3: never shortened) ── */}
+        <section id="samples" aria-labelledby="laws-offer-h2x" className={`${light} scroll-mt-20`}>
+          <div className={wrap}>
+            <h2 id="laws-offer-h2x" className={h2}>
+              هكذا تبدو المذكرة المؤصَّلة التي تحصل عليها مجاناً
+            </h2>
+            <p className={sub}>
+              عينتان من مذكرات سابقة، طُمست فيهما كل البيانات التي قد يُستدل بها: الأسماء والهويات والأرقام والتواريخ والمبالغ ووقائع
+              القضية. وهما بكامل بنيتهما وتأصيلهما وأسبابهما ونصوصهما النظامية.
+            </p>
+            <div className="mt-9 rounded-3xl border border-[#D9E1DB] bg-white p-4 shadow-[0_18px_50px_rgba(11,61,46,.07)] dark:border-white/10 dark:bg-[#161b22] sm:p-7">
+              <SampleMemos />
+              <p className="mt-4 text-sm text-[#4B6158] dark:text-zinc-400">
+                <b className="text-[#0B3D2E] dark:text-[#E6CD8E]">ملاحظة:</b> {SAMPLES_NOTE_AR}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* ── l21: the two live recordings (07 §1 item ٢) ── */}
+        <section aria-labelledby="laws-offer-h2g" className="bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
+          <div className={wrap}>
+            <h2 id="laws-offer-h2g" className={h2}>
+              تسجيلات حيّة من داخل المكتبة
+            </h2>
+            <p className={sub}>ابحث، ثم افتح المادة ولائحتها، واسأل الباحث الذكي فيجيبك بأرقام المواد.</p>
+            <LibraryGifs />
+          </div>
         </section>
 
         {/* ── features, real screenshots ── */}
@@ -254,7 +402,7 @@ export default async function LawsOfferPage() {
         <section aria-labelledby="laws-offer-h2s" className="bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
           <div className={wrap}>
             <h2 id="laws-offer-h2s" className={h2}>
-              ثلاث خطوات ويُفتح لك الشهر
+              ثلاث خطوات ويُفتح لك الشهر والمذكرة
             </h2>
             <ol className="mt-8 grid gap-4 md:grid-cols-3">
               <li className={card}>
@@ -264,8 +412,8 @@ export default async function LawsOfferPage() {
               </li>
               <li className={card}>
                 <b className="font-brand text-2xl text-[#C8A762]">٠٢</b>
-                <h3 className="mt-1 font-bold">ارفع صورة رخصة المحاماة</h3>
-                <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">تراجع الإدارة الرخصة، ويظهر لك زر التفعيل بعد اعتمادها.</p>
+                <h3 className="mt-1 font-bold">{licence.title}</h3>
+                <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">{licence.text}</p>
               </li>
               <li className={card}>
                 <b className="font-brand text-2xl text-[#C8A762]">٠٣</b>
@@ -273,7 +421,7 @@ export default async function LawsOfferPage() {
                   فعّل بكوبون <span dir="ltr" className="font-mono">{LIBRARY_TRIAL_COUPON}</span>
                 </h3>
                 <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">
-                  تظهر فاتورة الباقة الشهرية ويخصمها الكوبون كاملة، فيبدأ شهرك دون بطاقة.
+                  تظهر فاتورة الباقة الشهرية ويخصمها الكوبون كاملة، فيبدأ شهرك دون بطاقة، ويُضاف لحسابك رصيد مذكرة قانونية مجانية واحدة.
                 </p>
               </li>
             </ol>
@@ -284,6 +432,7 @@ export default async function LawsOfferPage() {
         {PLANS.length > 0 && (
           <section id="pricing" aria-labelledby="laws-offer-h2p" className={light}>
             <div className={wrap}>
+              <LibraryCounter variant="laws-offer" className="mb-6" />
               <h2 id="laws-offer-h2p" className={h2}>
                 بعد انتهاء الشهر: لا خصم تلقائي، والاستمرار باختيارك
               </h2>
@@ -322,6 +471,9 @@ export default async function LawsOfferPage() {
           </section>
         )}
 
+        {/* l21 integration: verified reviews (hidden while none is approved) */}
+        <VerifiedReviewsSection className="mx-auto max-w-6xl px-4 py-12" />
+
         {/* ── FAQ ── */}
         <section id="faq" aria-labelledby="laws-offer-h2q" className="bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
           <div className={`${wrap} max-w-[900px]`}>
@@ -336,15 +488,19 @@ export default async function LawsOfferPage() {
                 </details>
               ))}
             </div>
-            <p className="mt-8 text-center">
+            <p className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-center">
               <a href="#activate" className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
                 العودة إلى التفعيل ↑
               </a>
+              <Link href={LAWS_OFFER_TERMS_PATH} className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
+                شروط العرض
+              </Link>
             </p>
           </div>
         </section>
       </main>
       <Footer />
+      <PulseCard targetId="activate" offerActive title={PULSE.title} text={PULSE.text} cta={PULSE.cta} />
     </>
   );
 }

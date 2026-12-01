@@ -20,13 +20,15 @@ import {
   isMissingLinksObject,
 } from "@/lib/payments/paymentLinksCore";
 import { paymentLinkDeps, paymentLinkGateway } from "@/lib/payments/paymentLinksServer";
-import { superAdminOnlyRefusal } from "@/lib/payments/paymentLinksGate";
+import { paymentLinksRoleRefusal } from "@/lib/payments/paymentLinksGate";
+import { notifySuperAdminsOfPartnerAction } from "@/lib/auth/partnerOpsNotice";
 
 /**
  * /api/v1/admin/payment-links — «روابط السداد المباشرة» (batch l20, L20-08).
- * SUPER ADMIN ONLY, fail-closed: requireStaff("payments.refund") (a
- * super_admin-only action in staffRoles.ts) AND the role itself must be
- * super_admin (superAdminOnlyRefusal) — the list carries customers' phones.
+ * Fail-closed: requireStaff("payment_links.write") (super_admin and, since
+ * l21, partner_ops in staffRoles.ts) AND the role itself must be one of the
+ * two (paymentLinksRoleRefusal) — the list carries customers' phones. A link
+ * partner_ops creates notifies the super admins (owner file 01 §2, TC-18).
  *
  *   GET  ?status=&purpose=&mode=&q=  the latest 200 links + the totals
  *        (test-mode links never count as collected or pending revenue).
@@ -38,9 +40,9 @@ import { superAdminOnlyRefusal } from "@/lib/payments/paymentLinksGate";
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request) {
-  const gate = await requireStaff("payments.refund");
+  const gate = await requireStaff("payment_links.write");
   if (!gate.ok) return gate.response;
-  const refused = superAdminOnlyRefusal(gate.role);
+  const refused = paymentLinksRoleRefusal(gate.role);
   if (refused) return NextResponse.json(refused.body, { status: refused.status });
 
   const params = new URL(request.url).searchParams;
@@ -84,9 +86,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const gate = await requireStaff("payments.refund");
+  const gate = await requireStaff("payment_links.write");
   if (!gate.ok) return gate.response;
-  const refused = superAdminOnlyRefusal(gate.role);
+  const refused = paymentLinksRoleRefusal(gate.role);
   if (refused) return NextResponse.json(refused.body, { status: refused.status });
 
   let body: unknown;
@@ -124,8 +126,18 @@ export async function POST(request: Request) {
         targetType: "admin_payment_link",
         targetId: id,
         after: link,
-        metadata: { purpose: checked.value.purpose, vat_mode: checked.value.vatMode, mode: gateway.mode },
+        metadata: { purpose: checked.value.purpose, vat_mode: checked.value.vatMode, mode: gateway.mode, staff_role: gate.role },
       });
+      if (result.status === 201) {
+        const created = link as { reference_code?: string; total_halalas?: number; mode?: string } | null;
+        await notifySuperAdminsOfPartnerAction(gate.role, {
+          kind: "payment_link_created",
+          referenceCode: created?.reference_code ?? null,
+          customerName: checked.value.customerName,
+          totalHalalas: typeof created?.total_halalas === "number" ? created.total_halalas : null,
+          testMode: gateway.mode === "test",
+        });
+      }
     }
     return NextResponse.json(result.body, { status: result.status, headers: NO_STORE });
   } catch {

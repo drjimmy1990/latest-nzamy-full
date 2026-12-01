@@ -26,7 +26,7 @@ test("B-50: warn while a kind with summaries has none reviewed (switching on wou
 
 test("B-50: the route is staff-only, read-only, counts by status on both tables; the card shows it under the switch", () => {
   const route = readFileSync(new URL("../../app/api/v1/admin/library-summary-status/route.ts", import.meta.url), "utf8");
-  assert.match(route, /const gate = await requireStaff\("read"\);\n?\r?\n?\s*if \(!gate\.ok\) return gate\.response;/);
+  assert.match(route, /const gate = await requireStaff\("read", \{ area: "library" \}\);\n?\r?\n?\s*if \(!gate\.ok\) return gate\.response;/);
   assert.doesNotMatch(route, /export async function (POST|PATCH|PUT|DELETE)/);
   assert.match(route, /select\("summary_status", \{ count: "exact", head: true \}\)/);
   assert.match(route, /\.eq\("summary_status", "reviewed"\)/);

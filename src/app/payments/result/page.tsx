@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import TopUpReturnLink from "@/components/payments/TopUpReturnLink";
 import Footer from "@/components/Footer";
+import JournalNewsletterButton from "@/components/journal/JournalNewsletterButton";
 import ResultAutoRefresh from "@/components/payments/ResultAutoRefresh";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { fulfillOrder } from "@/lib/payments/fulfillOrder";
@@ -210,13 +211,29 @@ function FounderWelcomeCard({ welcome }: { welcome: FounderWelcome }) {
   );
 }
 
-function Shell({ view, refreshHref, welcome = null }: { view: ResultView; refreshHref: string; welcome?: FounderWelcome | null }) {
+function Shell({
+  view,
+  refreshHref,
+  welcome = null,
+  journalOffer = false,
+}: {
+  view: ResultView;
+  refreshHref: string;
+  welcome?: FounderWelcome | null;
+  /** l21-journal (delivery 30 Nov §1.7): a paid library subscription may ask for the monthly issue — never switched on by itself. */
+  journalOffer?: boolean;
+}) {
   return (
     <>
       <Navbar />
       <main dir="rtl" className="min-h-[70dvh] bg-zinc-50 px-4 pb-20 pt-32 dark:bg-[#0A0A0A]">
         <div className="mx-auto max-w-xl">
           {welcome ? <FounderWelcomeCard welcome={welcome} /> : <ResultCard view={view} refreshHref={refreshHref} />}
+          {journalOffer ? (
+            <div className="mt-4">
+              <JournalNewsletterButton variant="offer" />
+            </div>
+          ) : null}
         </div>
       </main>
       <Footer />
@@ -305,5 +322,12 @@ export default async function PaymentResultPage({ searchParams }: { searchParams
 
   // F16: a successful founder membership gets the gold welcome; every other
   // outcome and order keeps the ordinary card.
-  return <Shell view={view} refreshHref={selfHref} welcome={founderWelcomeFor(view, order)} />;
+  return (
+    <Shell
+      view={view}
+      refreshHref={selfHref}
+      welcome={founderWelcomeFor(view, order)}
+      journalOffer={view.tone === "success" && order.kind === "library"}
+    />
+  );
 }

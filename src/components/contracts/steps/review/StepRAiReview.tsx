@@ -162,7 +162,7 @@ function UsableReview({
             <StepSubmit
               isDark={isDark}
               heading="إرسال طلب لفريق نظامي"
-              description="يراجع فريق نظامي العقد المرفوع يدوياً ويرسل لك تقرير المراجعة، وسيصلك إشعار عند جهوزيته."
+              description="يراجع فريق نظامي العقد المرفوع ويرسل لك تقرير المراجعة، وسيصلك إشعار عند جهوزيته."
               rows={[]}
               attachments={attachments}
               consentText={HUMAN_ORDER.consentText}

@@ -47,7 +47,7 @@ export function SubmitStep({
         <div>
           <h2 className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{heading ?? "مراجعة الطلب وإرساله"}</h2>
           <p className={`text-[12px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-            سيراجع فريق نظامي بيانات {title} يدوياً ويُعدّ لك المستند المطلوب، وسيصلك إشعار عند جهوزيته.
+            سيراجع فريق نظامي بيانات {title} ويُعدّ لك المستند المطلوب، وسيصلك إشعار عند جهوزيته.
           </p>
         </div>
 

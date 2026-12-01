@@ -8,9 +8,13 @@ import { toArabicDigits } from "../services/hijri.ts";
 import { escapeHtml, renderEmailAr, type EmailTemplateInput } from "../email/sendEmail.ts";
 import {
   JOURNAL_BADGES,
+  VISITOR_LOCK_NOTE_AR,
+  cleanMediaPath,
   cleanSourceUrl,
   dateAr,
   periodLabelAr,
+  sectionLabel,
+  storedLibraryLinks,
   type JournalViewer,
   type PublicJournalEntry,
 } from "./journal.ts";
@@ -28,30 +32,57 @@ export interface IssueHtmlInput {
   forPdf?: boolean;
   /** An admin preview of an issue not yet approved. */
   preview?: boolean;
+  /** l21: the issue's cover (a hosted /journal/… path), printed first. */
+  coverPath?: string | null;
+  /**
+   * l21: a hosted picture path → the address to print. The page uses the
+   * path itself (same origin); the PDF passes data: URIs (journalMedia.ts),
+   * because its browser refuses every network request. null → no picture.
+   */
+  mediaSrc?: (path: string) => string | null;
+  /** l21: a /laws/… path → the link to print (absolute in the PDF). */
+  siteHref?: (path: string) => string;
 }
 
 /**
- * A standalone RTL page (A4 print CSS, system fonts, no script, no remote
- * resource): every value is escaped, a link is printed only when it is
- * http(s). The visitor version carries titles and dates only, because it is
- * built from shapeEntryForViewer() output.
+ * A standalone RTL page (A4 print CSS, system fonts, no script): every value
+ * is escaped, a link is printed only when it is http(s) or a /laws/ site
+ * path, a picture only when it is a hosted /journal/… file. The visitor
+ * version carries titles, dates and pictures only, because it is built from
+ * shapeEntryForViewer() output.
  */
 export function renderIssueHtml(input: IssueHtmlInput): string {
   const e = escapeHtml;
+  const src = (path: string | null | undefined): string | null => {
+    const clean = cleanMediaPath(path);
+    if (!clean) return null;
+    return input.mediaSrc ? input.mediaSrc(clean) : clean;
+  };
+  const href = (path: string) => (input.siteHref ? input.siteHref(path) : path);
   const items = input.entries
     .map((it) => {
       const lines: string[] = [];
+      const pic = src(it.imagePath);
+      if (pic) lines.push(`<img class="pic" src="${e(pic)}" alt="">`);
       lines.push(`<h2>${e(it.title)}</h2>`);
       lines.push(`<p class="meta">تاريخ الخبر: ${e(dateAr(it.publishedOn))}</p>`);
       if (input.viewer === "subscriber") {
+        const section = sectionLabel(it.sectionCode);
+        if (section) lines.push(`<p class="meta">القسم: ${e(section)}</p>`);
         if (it.badge && JOURNAL_BADGES[it.badge]) lines.push(`<p class="badge">${e(JOURNAL_BADGES[it.badge])}</p>`);
         if (it.issuingBody) lines.push(`<p class="meta">الجهة المصدرة: ${e(it.issuingBody)}</p>`);
         if (it.effectiveOn) lines.push(`<p class="meta">تاريخ النفاذ: ${e(dateAr(it.effectiveOn))}</p>`);
         if (it.impactLines && it.impactLines.length) {
           lines.push(`<p class="meta"><strong>الأثر:</strong></p><ul>${it.impactLines.map((l) => `<li>${e(l)}</li>`).join("")}</ul>`);
         }
+        const links = storedLibraryLinks(it.libraryLinks);
+        if (links.length) {
+          const laws = links.filter((l) => !l.article).map((l) => `<a href="${e(href(l.url))}">على نظامي: ${e(l.label)}</a>`);
+          const arts = links.filter((l) => l.article).map((l) => `<a class="chip" href="${e(href(l.url))}">${e(l.label)}</a>`);
+          lines.push(`<p class="meta links">${[...laws, ...arts].join(" ")}</p>`);
+        }
         const url = cleanSourceUrl(it.sourceUrl);
-        if (url) lines.push(`<p class="meta">المصدر: <a href="${e(url)}">${e(url)}</a></p>`);
+        if (url) lines.push(`<p class="meta">المصدر الرسمي: <a href="${e(url)}">${e(url)}</a></p>`);
       }
       return `<article>${lines.join("")}</article>`;
     })
@@ -60,7 +91,7 @@ export function renderIssueHtml(input: IssueHtmlInput): string {
   const notes: string[] = [];
   if (input.preview) notes.push(`<p class="note">معاينة للمسؤول: هذا العدد لم يُعتمد بعد ولا يراه غيرك.</p>`);
   if (input.viewer === "visitor") {
-    notes.push(`<p class="note">يرى المشتركون في مكتبة نظامي مع كل خبر شارته وتاريخ نفاذه وأثره.</p>`);
+    notes.push(`<p class="note">${e(VISITOR_LOCK_NOTE_AR)}</p>`);
   }
   if (!input.forPdf) {
     notes.push(
@@ -70,6 +101,7 @@ export function renderIssueHtml(input: IssueHtmlInput): string {
     );
   }
 
+  const cover = src(input.coverPath);
   const body = input.entries.length ? items : `<p>لا توجد أخبار في هذا العدد.</p>`;
   return (
     `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">` +
@@ -79,18 +111,23 @@ export function renderIssueHtml(input: IssueHtmlInput): string {
     `@page{size:A4;margin:18mm 16mm}` +
     `body{font-family:Tahoma,"Segoe UI","Noto Naskh Arabic","Noto Sans Arabic",Arial,sans-serif;color:#111;background:#fff;margin:0;padding:24px;line-height:1.8}` +
     `main{max-width:760px;margin:0 auto}` +
-    `header{border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:18px}` +
-    `h1{font-size:24px;margin:0 0 4px}` +
+    `.cover{display:block;width:100%;max-width:520px;margin:0 auto 18px;border:1px solid #ccc;break-after:page}` +
+    `header{border-bottom:2px solid #0B3D2E;padding-bottom:10px;margin-bottom:18px}` +
+    `h1{font-size:24px;margin:0 0 4px;color:#0B3D2E}` +
     `.period{color:#333;margin:0}` +
     `article{border-bottom:1px solid #ccc;padding:12px 0;break-inside:avoid}` +
+    `.pic{display:block;width:100%;max-height:300px;object-fit:cover;border-radius:6px;margin:0 0 8px}` +
     `h2{font-size:18px;margin:0 0 4px}` +
     `.meta{margin:2px 0;color:#222;font-size:14px}` +
-    `.badge{display:inline-block;border:1px solid #111;border-radius:4px;padding:0 8px;margin:4px 0;font-size:13px}` +
+    `.links a{margin-inline-end:10px}` +
+    `.chip{display:inline-block;border:1px solid #C8A762;border-radius:999px;padding:0 8px;text-decoration:none}` +
+    `.badge{display:inline-block;border:1px solid #C8A762;background:#0B3D2E;color:#f0dcab;border-radius:4px;padding:0 8px;margin:4px 0;font-size:13px}` +
     `ul{margin:4px 0 4px 0;padding-right:20px}` +
     `.note{font-size:13px;color:#333}` +
-    `a{color:#111}` +
+    `a{color:#7D5F1C}` +
     `@media print{body{padding:0}.screen-only{display:none}}` +
     `</style></head><body><main>` +
+    (cover ? `<img class="cover" src="${e(cover)}" alt="غلاف العدد">` : "") +
     `<header><h1>${e(input.title)}</h1><p class="period">العدد الشهري — ${e(periodLabelAr(input.periodMonth))}</p></header>` +
     notes.join("") +
     body +

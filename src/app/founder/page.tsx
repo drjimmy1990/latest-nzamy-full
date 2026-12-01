@@ -2,7 +2,6 @@ import Link from "next/link";
 import { buildMetadata } from "@/lib/seo";
 import {
   FOUNDER_ADVOCATE_ONLY_LINE,
-  FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE,
   FOUNDER_ONCE_LINE,
   FOUNDER_TERMS_PATH,
   FOUNDER_TERMS_REFUND_PATH,
@@ -12,8 +11,12 @@ import {
 import { FOUNDER_PENDING_NOTE } from "@/lib/pricing/founderCard";
 import { founderSavings, founderStandaloneGroups } from "@/lib/founder/founderSavings";
 import { buildFounderOfferJsonLd, serializeJsonLd } from "@/lib/publicSeo/structuredData";
+import { FOUNDER_BANNER_AR, SAMPLES_NOTE_AR } from "@/lib/campaigns/lawsOfferV4";
+import { FounderMemoBridge } from "./_components/FounderMemoBridge";
 import { FounderWindowProvider } from "./_components/FounderWindowProvider";
 import { HeroMeter } from "./_components/HeroMeter";
+import LibraryCounter from "@/components/marketing/LibraryCounter";
+import VerifiedReviewsSection from "@/components/reviews/VerifiedReviewsSection";
 import { JoinButton } from "./_components/JoinButton";
 import { LibraryGifs } from "./_components/LibraryGifs";
 import { PulsePopup } from "./_components/PulsePopup";
@@ -45,10 +48,12 @@ const FOUNDER_DESCRIPTION =
   "عضوية تأسيسية محدودة للمحامي المرخص فقط: ستة أعمال قضائية بالصائغ القانوني، والمكتبة القانونية، لمدة اثني عشر شهراً من التفعيل.";
 
 // Owner 18 Nov, item 4.6: schema.org Product + Offer (price 2,996 SAR before
-// VAT from quote(), valid to the manifest's last day) — src/lib/publicSeo/structuredData.ts.
+// VAT from quote()) — src/lib/publicSeo/structuredData.ts. l21 fixer (review
+// L6): no priceValidUntil — the founder window lives in the DB and this page
+// renders nothing time-dependent on the server; never the stale fallback date.
 const FOUNDER_OFFER_JSON_LD = buildFounderOfferJsonLd({
   description: FOUNDER_DESCRIPTION,
-  endsAtExclusive: FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE,
+  endsAtExclusive: null,
 });
 
 export const metadata = buildMetadata({
@@ -61,12 +66,14 @@ export const metadata = buildMetadata({
 
 const JOIN_ID = "join";
 /**
- * Founder campaign master video (vertical 9:16, 28 Nov 2026): 720×1280, 207.8 s, ~12.7 MB
- * (re-encoded from the 139 MB 1080×1920 master). The old 16:9 V16 file stays in
- * public/media/founder/ so links already sent keep working.
+ * l21 (user decision 1 Dec 2026, owner v4.5 «07_استقاء…» §2 item ٢): the
+ * owner's NEW founder video V5 (16:9, 1280×720, 203.8 s, 11.3 MB) and its
+ * poster; its closing cards carry no date («لفترة محدودة وحتى اكتمال ١٬٠٩٦
+ * مقعداً»). The older files (the 9:16 cut and the V16 WhatsApp cut) stay in
+ * public/media/founder/, unused, so links already sent keep working.
  */
-const PROMO_VIDEO_SRC = "/media/founder/founder-promo-9x16-720p.mp4";
-const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-9x16.jpg";
+const PROMO_VIDEO_SRC = "/media/founder/founder-promo-v5-16x9-720p.mp4";
+const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-v5-16x9.jpg";
 const PRICE = founderLandingPrice();
 // l20 (LAWYER30 spec v3.4 §7.2 item ٣): the stand-alone prices and the saving, from the price book.
 const SAVINGS = founderSavings();
@@ -154,9 +161,10 @@ export default function FounderPage() {
         >
           <div className={`${wrap} grid items-center gap-12 lg:grid-cols-[1.05fr_1fr]`}>
             <div>
-              <span className="mb-5 inline-block rounded-full border border-[#E6CD8E]/50 px-4 py-1.5 text-sm text-[#E6CD8E]">
-                عضوية تأسيسية محدودة للمحامي المرخص
-              </span>
+              {/* l21 (owner v4.5, 00 §2 / 03 §1 item ٢): the exclusivity banner, bold, the owner's sentence word for word, no date */}
+              <p className="mb-5 inline-block rounded-2xl border border-[#E6CD8E]/60 bg-[#E6CD8E]/10 px-4 py-2 text-[15px] font-extrabold text-[#E6CD8E]">
+                {FOUNDER_BANNER_AR}
+              </p>
               <h1 id="founder-h1" className="font-brand text-[30px] font-extrabold leading-snug md:text-[46px]">
                 مذكرتك المؤصَّلة بنصوص مكتبتك، في ساعات لا في أيام
               </h1>
@@ -198,17 +206,17 @@ export default function FounderPage() {
             )}
           </div>
 
-          {/* ── Founder promo video (vertical 9:16): inside the hero's dark band (dark in both themes) ── */}
+          {/* ── Founder promo video V5 (16:9): inside the hero's dark band (dark in both themes) ── */}
           <figure className={`${wrap} mt-11 flex flex-col items-center`}>
             <video
               controls
               preload="none"
               playsInline
               poster={PROMO_POSTER_SRC}
-              width={720}
-              height={1280}
+              width={1280}
+              height={720}
               aria-label="الفيديو التعريفي لباقة المحامي المؤسس"
-              className="block aspect-[9/16] h-auto w-full max-w-[400px] rounded-[22px] border border-white/15 bg-black"
+              className="block aspect-video h-auto w-full max-w-[880px] rounded-[22px] border border-white/15 bg-black"
             >
               <source src={PROMO_VIDEO_SRC} type="video/mp4" />
               متصفحك لا يدعم تشغيل الفيديو.{" "}
@@ -221,6 +229,15 @@ export default function FounderPage() {
             </figcaption>
           </figure>
         </section>
+
+        {/* ── l21 fixer (review M2): the founder counter band, BELOW the hero —
+            never beside the real «المتبقي من المقاعد» of HeroMeter; the joined
+            count only (no «من ١٬٠٩٦»). ── */}
+        <div className={`${lightBase} pt-8`}>
+          <div className={wrap}>
+            <LibraryCounter variant="founder" />
+          </div>
+        </div>
 
         {/* ── samples ── */}
         <section id="samples" aria-labelledby="founder-h2s" className={`${lightBase} scroll-mt-20 pb-5 pt-16 md:pt-20`}>
@@ -236,8 +253,7 @@ export default function FounderPage() {
             <div className="mt-9 rounded-3xl border border-[#D9E1DB] bg-white p-4 shadow-[0_18px_50px_rgba(11,61,46,.07)] dark:border-white/10 dark:bg-[#161b22] sm:p-7">
               <SampleMemos />
               <p className="mt-4 text-sm text-[#4B6158] dark:text-zinc-400">
-                <b className="text-[#0B3D2E] dark:text-[#E6CD8E]">ملاحظة:</b> المقصود بالعرض مستوى البناء والتأصيل.
-                يراجع المحامي كل مذكرة ويعتمدها قبل تقديمها.
+                <b className="text-[#0B3D2E] dark:text-[#E6CD8E]">ملاحظة:</b> {SAMPLES_NOTE_AR}
               </p>
             </div>
           </div>
@@ -262,6 +278,7 @@ export default function FounderPage() {
                 </li>
               ))}
             </ul>
+            <FounderMemoBridge />
           </div>
         </section>
 
@@ -445,6 +462,9 @@ export default function FounderPage() {
             </div>
           </div>
         </section>
+
+        {/* l21 integration: verified reviews (hidden while none is approved) */}
+        <VerifiedReviewsSection className="mx-auto max-w-6xl px-4 py-12" />
 
         {/* ── footer ── */}
         <footer className="bg-[#06201A] py-8 text-sm text-[#9FB8AC]">

@@ -1,7 +1,10 @@
 /**
  * What each internal staff role may do in the admin console (owner answer
- * ٢١٠, option a). There are three roles: super_admin may do everything,
- * operations runs the day-to-day queues, and auditor only reads.
+ * ٢١٠, option a). There are four roles: super_admin may do everything,
+ * operations runs the day-to-day queues, auditor only reads, and partner_ops
+ * (owner package v4.5, file 01, batch l21) runs operations and monitored
+ * money work but never the library administration, coupons, free grants,
+ * points, staff, settings, deletion, account-type changes or broadcasts.
  *
  * Pure, with no imports, so `node --test` can load it through a relative `.ts`
  * import and every route gate and the admin nav share one matrix.
@@ -13,7 +16,7 @@
  * cross from a Server Component to a Client Component as a prop, so a client
  * file should import this module rather than receive rows.
  */
-export type StaffRole = "super_admin" | "operations" | "auditor";
+export type StaffRole = "super_admin" | "operations" | "auditor" | "partner_ops";
 
 export type StaffAction =
   | "users.delete"
@@ -38,6 +41,17 @@ export type StaffAction =
   | "community.moderate"
   | "tickets.manage"
   | "broadcasts.send"
+  /**
+   * l21 (owner file 01 §1): the library administration area. Every
+   * /api/v1/admin/library* and graph-* handler and every library admin page
+   * needs it ON TOP of its own action (requireStaff's `area: "library"`).
+   * Held by every role that had the area before; never by partner_ops.
+   */
+  | "library.admin"
+  /** l21 (owner file 01 §2): list, create, sync and cancel a direct payment link. */
+  | "payment_links.write"
+  /** l21 (owner file 01 §2): approve or hide a verified review before it shows. */
+  | "reviews.moderate"
   | "read";
 
 /** A Record over the union, so tsc rejects a missing or an extra action. */
@@ -63,6 +77,9 @@ const EVERY_ACTION: Readonly<Record<StaffAction, true>> = {
   "community.moderate": true,
   "tickets.manage": true,
   "broadcasts.send": true,
+  "library.admin": true,
+  "payment_links.write": true,
+  "reviews.moderate": true,
   read: true,
 };
 
@@ -157,8 +174,30 @@ export const STAFF_MATRIX: Readonly<Record<StaffRole, ReadonlySet<StaffAction>>>
       "library.lock_lift",
       "read",
       "payments.read",
+      "library.admin",
     ]),
-    auditor: new FrozenSet<StaffAction>(["read", "payments.read"]),
+    auditor: new FrozenSet<StaffAction>(["read", "payments.read", "library.admin"]),
+    // l21 (owner package v4.5, file 01 §2, his list). His users.read,
+    // subscriptions.read and entitlements.read are the existing `read`; his
+    // coupons.write is settings.write. Everything else is refused (403),
+    // including library.admin (the whole library administration),
+    // library.lock_lift and entitlements.decide (operations holds those two;
+    // the owner did not list them), entitlements.grant, credits.adjust,
+    // coupons.delete, subscriptions.write, staff.manage, settings.write,
+    // users.delete, users.change_type, users.view_as, content.delete and
+    // broadcasts.send.
+    partner_ops: new FrozenSet<StaffAction>([
+      "verifications.decide",
+      "orders.manage",
+      "tickets.manage",
+      "community.moderate",
+      "reviews.moderate",
+      "read",
+      "payments.read",
+      "payment_links.write",
+      "payments.refund",
+      "users.suspend",
+    ]),
   });
 
 /**
@@ -166,7 +205,17 @@ export const STAFF_MATRIX: Readonly<Record<StaffRole, ReadonlySet<StaffAction>>>
  * 'constructor', and anything that is not a string all give null.
  */
 export function toStaffRole(v: unknown): StaffRole | null {
-  return v === "super_admin" || v === "operations" || v === "auditor" ? v : null;
+  return v === "super_admin" || v === "operations" || v === "auditor" || v === "partner_ops" ? v : null;
+}
+
+/**
+ * What a staff member keeps when their role could not be read (a failed
+ * platform_staff read): only what EVERY role below super_admin may do, so an
+ * outage never lends one role another's reach. l21: the auditor's
+ * library.admin is not lent to a partner_ops whose row failed to read.
+ */
+export function leastStaffCan(action: StaffAction): boolean {
+  return (["operations", "auditor", "partner_ops"] as const).every((r) => STAFF_MATRIX[r].has(action));
 }
 
 /**

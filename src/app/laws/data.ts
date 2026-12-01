@@ -113,6 +113,8 @@ export interface LawArticle {
   originalText?: string;
   /** Historic executive-regulation text found in the article's history block. */
   historicRegulationText?: string;
+  /** l21 (delivery 30-Nov §2.2م): official «حواشٍ» kept apart from the text (unlocked only). */
+  footnotes?: Array<{ title: string; text: string }>;
   /**
    * Owner 2026-11-07: the line that introduced the regulation at the end of
    * `text` («اللائحة التنفيذية لنظام المرور (…)»), lifted out by the law API

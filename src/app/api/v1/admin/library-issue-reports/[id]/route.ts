@@ -21,7 +21,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
-    const gate = await requireStaff("tickets.manage");
+    const gate = await requireStaff("tickets.manage", { area: "library" });
     if (!gate.ok) return gate.response;
     const supabase = await createClient();
     const { id } = await context.params;

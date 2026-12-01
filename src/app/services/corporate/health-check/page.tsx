@@ -184,7 +184,7 @@ export default function HealthCheckPage() {
               <div className="flex items-start gap-3">
                 <Warning size={18} weight="fill" className="mt-0.5 shrink-0 text-amber-500" />
                 <p className="text-[13px] leading-relaxed text-amber-700 dark:text-amber-300">
-                  هذه خدمة يؤدّيها الفريق يدوياً. لا يوجد داخل المنصة اليوم رفع تلقائي لوثائق الفحص،
+                  هذه خدمة يؤدّيها فريق نظامي. لا يوجد داخل المنصة اليوم رفع تلقائي لوثائق الفحص،
                   ولا تصنيف آلي، ولا لوحة تحكم حية لنتائج الفحص، ولا تنبيهات تلقائية لانتهاء العقود أو الرخص.
                   تبدأ الخدمة بتقييم مجاني يصل إلى الفريق، وينتهي الاتفاق بعرض سعر مكتوب.
                 </p>

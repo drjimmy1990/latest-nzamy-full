@@ -34,7 +34,23 @@ export const REFUND_NOTICE_AR = {
  * callers (none today) keep the old behaviour; a system refund (e.g. a
  * rejected licence) passes its own reason the same way.
  */
-export interface RefundOptions { enforceEligibility?: boolean; overrideReason?: unknown }
+export interface RefundOptions {
+  enforceEligibility?: boolean;
+  overrideReason?: unknown;
+  /**
+   * l21 (owner package v4.5, file 01 §2–§3): the actor is the executive
+   * partner (partner_ops). A typed reason is required on the confirming call
+   * and written to admin_audit_events BEFORE the claim (a failed write moves
+   * no money), and an ineligible refund — the policy exception — stays the
+   * super admin's (403). The review call answers `reasonRequired: true`.
+   */
+  monitored?: { role: string; reason: unknown };
+}
+
+/** l21: the partner's refund needs a written reason. */
+export const MONITORED_REASON_REQUIRED_AR = "اكتب سبب الاسترداد (10 أحرف على الأقل)؛ يُسجَّل في سجل التدقيق ويُبلَّغ به المشرف الرئيسي.";
+/** l21: an ineligible refund (the policy exception) is the super admin's alone. */
+export const OVERRIDE_SUPER_ADMIN_ONLY_AR = "هذه العملية غير مؤهلة للاسترداد وفق السياسة؛ الاستثناء منها للمشرف الرئيسي وحده.";
 
 /** An uncertain gateway outcome leaves the claim in place: never resend blindly. */
 export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId: string, confirm: boolean, opts: RefundOptions = {}) {
@@ -77,7 +93,22 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     const fresh = !pending || pending.state === "retryable";
     const now = deps.now?.() ?? new Date();
     const verdict = !confirm || fresh ? refundEligibility(order, now, await readRefundEvidence(deps.admin, order, { total, used, readFailed: lotsReadFailed })) : null;
-    if (!confirm) return { status: 200, body: { review: true, method: decision.method, warnings: decision.warnings, totalHalalas: order.total_halalas, eligibility: verdict } };
+    if (!confirm) return { status: 200, body: { review: true, method: decision.method, warnings: decision.warnings, totalHalalas: order.total_halalas, eligibility: verdict, ...(opts.monitored ? { reasonRequired: true } : {}) } };
+    if (opts.monitored) {
+      const reason = cleanOverrideReason(opts.monitored.reason);
+      if (!reason) return { status: 400, body: { error: MONITORED_REASON_REQUIRED_AR, reasonRequired: true } };
+      if (fresh && opts.enforceEligibility && verdict && needsOverride(verdict)) {
+        return { status: 403, body: { error: OVERRIDE_SUPER_ADMIN_ONLY_AR, code: "forbidden_for_role", eligibility: verdict } };
+      }
+      if (fresh) {
+        const audit = await deps.admin.from("admin_audit_events").insert(buildAdminAuditRow({
+          actorId, action: "payment_refund_requested", targetType: "payment_order", targetId: order.id,
+          before: { status: order.status },
+          metadata: { reason, staff_role: opts.monitored.role, kind: order.kind, total_halalas: order.total_halalas, method: decision.method },
+        }, null));
+        if (audit.error) return unavailable();
+      }
+    }
     if (fresh && opts.enforceEligibility && verdict && needsOverride(verdict)) {
       const reason = cleanOverrideReason(opts.overrideReason);
       if (!reason) return { status: 409, body: { error: OVERRIDE_REQUIRED_AR, eligibility: verdict } };

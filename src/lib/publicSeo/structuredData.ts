@@ -336,13 +336,18 @@ export function lastDayBefore(exclusiveEndIso: string): string | null {
  */
 export function buildFounderOfferJsonLd(input: {
   description: string;
-  endsAtExclusive: string;
+  /**
+   * The founder window's end read from the DB, or null. l21 fixer (review
+   * L6): never a literal in code — /founder renders nothing time-dependent on
+   * the server, so it passes null and the offer carries no priceValidUntil.
+   */
+  endsAtExclusive: string | null;
 }): Record<string, unknown> | null {
   const q = quote(FOUNDER_PLAN_ID, "once");
   if (!q.ok) return null;
   const url = `${SITE_URL}/founder`;
   const price = sarFromHalalas(q.netHalalas);
-  const validUntil = lastDayBefore(input.endsAtExclusive);
+  const validUntil = input.endsAtExclusive ? lastDayBefore(input.endsAtExclusive) : null;
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -362,6 +367,60 @@ export function buildFounderOfferJsonLd(input: {
         priceCurrency: "SAR",
         valueAddedTaxIncluded: false,
       },
+      seller: { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: "نظامي" },
+    },
+  };
+}
+
+/** The Riyadh calendar day (UTC+3, no DST) of an instant, «YYYY-MM-DD»; null for a bad input. */
+export function riyadhDay(iso: string): string | null {
+  const ms = Date.parse(String(iso ?? ""));
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms + 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * l21 (owner v4.5, «07_استقاء…» §1 item ٦): the LAWYER30 library offer on
+ * /laws-offer as schema.org Product + Offer — the monthly library plan
+ * (lib-m1) at 0.00 SAR with the coupon, its list price from the same price
+ * book checkout charges, valid to the campaign's last Riyadh day (the
+ * campaign row's ends_at). null when the book does not sell lib-m1 or the
+ * end is unreadable. No `availability`, as the founder offer.
+ */
+export function buildLibraryOfferJsonLd(input: {
+  description: string;
+  couponCode: string;
+  endsAt: string;
+}): Record<string, unknown> | null {
+  const q = quote("lib-m1", "once");
+  if (!q.ok) return null;
+  const validUntil = riyadhDay(input.endsAt);
+  if (!validUntil) return null;
+  const url = `${SITE_URL}/laws-offer`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: "المكتبة القانونية — شهر للمحامي المرخّص",
+    description: input.description,
+    url,
+    brand: { "@type": "Brand", name: "نظامي" },
+    offers: {
+      "@type": "Offer",
+      url,
+      price: "0.00",
+      priceCurrency: "SAR",
+      priceValidUntil: validUntil,
+      description: `بكوبون ${input.couponCode} للمحامي المرخّص بعد توثيق رخصته`,
+      priceSpecification: [
+        { "@type": "UnitPriceSpecification", price: "0.00", priceCurrency: "SAR", valueAddedTaxIncluded: false },
+        {
+          "@type": "UnitPriceSpecification",
+          priceType: "https://schema.org/ListPrice",
+          price: sarFromHalalas(q.netHalalas),
+          priceCurrency: "SAR",
+          valueAddedTaxIncluded: false,
+        },
+      ],
       seller: { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: "نظامي" },
     },
   };

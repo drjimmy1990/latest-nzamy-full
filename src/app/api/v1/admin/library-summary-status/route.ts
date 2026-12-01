@@ -35,7 +35,7 @@ async function countFor(admin: Admin, table: "laws" | "decrees_circulars"): Prom
 }
 
 export async function GET() {
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("read", { area: "library" });
   if (!gate.ok) return gate.response;
   try {
     const admin = await createServiceClient();

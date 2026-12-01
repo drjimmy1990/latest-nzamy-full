@@ -24,7 +24,7 @@ const TOP = 50;
 
 export async function GET(request: NextRequest) {
   try {
-    const gate = await requireStaff("read");
+    const gate = await requireStaff("read", { area: "library" });
     if (!gate.ok) return gate.response;
 
     const { range, since } = activitySince(new URL(request.url).searchParams.get("range"), Date.now());

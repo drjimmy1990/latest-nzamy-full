@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { isJournalSchemaMissing, loadIssue, sendIssueBatch } from "@/lib/journal/journalServer";
+import { cleanMediaPath, openUntilAllowed, openUntilFromInput } from "@/lib/journal/journal";
 
 /**
  * PATCH /api/v1/admin/journal/issues/[id] — approve, return to draft, or
@@ -20,6 +21,16 @@ import { isJournalSchemaMissing, loadIssue, sendIssueBatch } from "@/lib/journal
  *                          again (or let the cron run) for the next batch.
  *                          Refused while the journal switch is off or e-mail
  *                          is not set up — said plainly, nothing is sent.
+ *   {action: "update", cover_path?, banner_path?, social_path?,
+ *    open_to_registered_until?}  (l21) the issue's pictures (hosted
+ *                          /journal/… files; a draft only) and the date
+ *                          until which every registered account reads it in
+ *                          full ("YYYY-MM-DD" = to the end of that Riyadh
+ *                          day, "" = closed; never later than one month
+ *                          after the sending began — or after today, before
+ *                          it sends; any status — the first issue
+ *                          gets one month automatically when it starts
+ *                          sending, owner 11-29).
  */
 export const dynamic = "force-dynamic";
 
@@ -42,7 +53,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!UUID.test(id)) return NextResponse.json({ error: "معرّف غير صالح" }, { status: 400 });
   const body = (await request.json().catch(() => null)) as { action?: unknown } | null;
   const action = body?.action;
-  if (action !== "approve" && action !== "unapprove" && action !== "send") {
+  if (action !== "approve" && action !== "unapprove" && action !== "send" && action !== "update") {
     return NextResponse.json({ error: "إجراء غير معروف" }, { status: 400 });
   }
 
@@ -73,6 +84,54 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!loaded) return NextResponse.json({ error: "العدد غير موجود" }, { status: 404 });
     const { issue, rows } = loaded;
     const nowIso = new Date().toISOString();
+
+    if (action === "update") {
+      const b = body as Record<string, unknown>;
+      const patch: Record<string, unknown> = {};
+      for (const k of ["cover_path", "banner_path", "social_path"] as const) {
+        if (!Object.hasOwn(b, k)) continue;
+        if (issue.status !== "draft") return NextResponse.json({ error: "صور العدد تُعدَّل ما دام مسودة" }, { status: 409 });
+        const raw = typeof b[k] === "string" ? (b[k] as string).trim() : "";
+        const path = raw ? cleanMediaPath(raw) : null;
+        if (raw && !path) return NextResponse.json({ error: "مسار الصورة مثل /journal/2026-11/cover_a4.webp (ملف مرفوع مع الموقع)" }, { status: 400 });
+        patch[k] = path;
+      }
+      if (Object.hasOwn(b, "open_to_registered_until")) {
+        const until = openUntilFromInput(b.open_to_registered_until);
+        if (until === undefined) return NextResponse.json({ error: "تاريخ الفتح للمسجلين غير صالح" }, { status: 400 });
+        // The owner's word: one month from the sending, never longer (an access gate, not a display setting).
+        // l21 (money L7 + re-review N1): the month is counted from the sending, or from the approval
+        // for an approved issue not sent yet — never from "today" — so it can't be pushed forward
+        // day after day; re-saving the date shown (or any date inside that month) is fine.
+        if (!openUntilAllowed(until, issue.send_started_at ?? null, new Date(), issue.approved_at ?? null)) {
+          return NextResponse.json({ error: "أقصى مدة لفتح العدد للحسابات المسجّلة شهر واحد من بدء إرساله" }, { status: 400 });
+        }
+        patch.open_to_registered_until = until;
+      }
+      if (Object.keys(patch).length === 0) return NextResponse.json({ error: "لا توجد حقول للتحديث" }, { status: 400 });
+      const { data, error } = await db.from("journal_issues").update(patch).eq("id", id).eq("status", issue.status)
+        .select("id, status, cover_path, banner_path, social_path, open_to_registered_until").maybeSingle();
+      if (error) {
+        if (isJournalSchemaMissing(error)) return NextResponse.json({ error: SKIP_AR.schema_missing }, { status: 503 });
+        console.error("[admin/journal/issues/[id] PATCH update]", error.code ?? "no-code");
+        return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
+      }
+      if (!data) return NextResponse.json({ error: "تغيّر العدد للتو — أعد تحميل الصفحة" }, { status: 409 });
+      await logAdminAction({
+        actorId: gate.userId,
+        action: "journal_issue_update",
+        targetType: "journal_issue",
+        targetId: id,
+        before: {
+          cover_path: issue.cover_path ?? null,
+          banner_path: issue.banner_path ?? null,
+          social_path: issue.social_path ?? null,
+          open_to_registered_until: issue.open_to_registered_until ?? null,
+        },
+        after: data,
+      });
+      return NextResponse.json({ data });
+    }
 
     let update: Record<string, unknown>;
     let from: string;

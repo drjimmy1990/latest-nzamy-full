@@ -2,17 +2,24 @@ import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import JournalView from "./JournalView";
-import { currentUserId, journalEnabled, journalViewerFor, loadPublicJournal } from "@/lib/journal/journalServer";
+import { currentUserId, journalPageAccess, journalViewerFor, loadPublicJournal } from "@/lib/journal/journalServer";
+import type { JournalViewer } from "@/lib/journal/journal";
 
 /**
- * /journal — «المجلة التشريعية», phase 1 (owner Q190–Q195, batch l13).
+ * /journal — «المجلة التشريعية» (owner Q190–Q195, batch l13; the approved
+ * look and the November issue of the library/journal delivery, batch l21).
  *
  * Behind the switch legislative_journal_enabled (default OFF): off → the
- * honest «قيد التفعيل», nothing read. On → the approved entries and the
- * approved monthly issues, shaped on the SERVER for the viewer (Q190 ب): a
- * visitor gets titles and dates only (the other fields never reach his
- * browser); a library subscriber (or an admin) the badge, the effective
- * date, the impact lines, the issuing body and the link too.
+ * honest «قيد التفعيل», nothing read — except for a platform admin, who
+ * previews the page as it will open (with a banner saying so), and may add
+ * ?view=visitor to see exactly what a visitor gets. On → the approved
+ * entries and the approved monthly issues, shaped on the SERVER for the
+ * viewer (Q190 ب + owner 11-29): a visitor gets titles, dates and pictures
+ * only (the other fields never reach his browser); a library subscriber (or
+ * an admin) the badge, the effective date, the impact lines, the section and
+ * the library links too; a signed-in account reads in full the items of an
+ * issue inside its open window (open_to_registered_until — the first issue,
+ * one month from its sending).
  *
  * Per-viewer content: dynamic, never statically cached.
  */
@@ -23,9 +30,12 @@ export const metadata: Metadata = {
   description: "أحدث الأخبار التشريعية في المملكة العربية السعودية، والعدد الشهري لمجلة نظامي التشريعية.",
 };
 
-export default async function JournalPage() {
-  const enabled = await journalEnabled();
-  if (!enabled) {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function JournalPage({ searchParams }: { searchParams: SearchParams }) {
+  const userId = await currentUserId();
+  const { enabled, admin } = await journalPageAccess(userId);
+  if (!enabled && !admin) {
     return (
       <>
         <Navbar />
@@ -34,9 +44,10 @@ export default async function JournalPage() {
       </>
     );
   }
-  const userId = await currentUserId();
-  const viewer = await journalViewerFor(userId);
-  const data = await loadPublicJournal(viewer);
+  const sp = await searchParams;
+  const asVisitor = admin && sp.view === "visitor";
+  const viewer: JournalViewer = asVisitor ? "visitor" : await journalViewerFor(userId);
+  const data = await loadPublicJournal(viewer, { signedIn: asVisitor ? false : !!userId });
   return (
     <>
       <Navbar />
@@ -45,7 +56,10 @@ export default async function JournalPage() {
         viewer={viewer}
         entries={data.entries}
         issues={data.issues}
-        signedIn={!!userId}
+        latest={data.latest}
+        featuredIds={data.featuredIds}
+        signedIn={asVisitor ? false : !!userId}
+        preview={asVisitor ? "as_visitor" : !enabled ? "off" : null}
       />
       <Footer />
     </>

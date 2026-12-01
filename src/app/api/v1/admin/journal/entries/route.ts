@@ -11,7 +11,9 @@ import { isJournalSchemaMissing } from "@/lib/journal/journalServer";
  * manual entry first; batch l13).
  *
  * GET  — every entry (drafts and approved), newest first, with the issue
- *        each one is in. Any staff role may look (requireStaff("read")).
+ *        each one is in. Any staff role may look, except partner_ops — the
+ *        journal is library administration (20261220_30 shuts him out of
+ *        the journal tables too): requireStaff("read", { area: "library" }).
  * POST — a new entry, always a DRAFT (approval is its own step, PATCH
  *        [id] {action:"approve"}). Staff role content.delete — the same
  *        action as the blog's articles (super admin today; Q194 «محامي
@@ -22,10 +24,11 @@ import { isJournalSchemaMissing } from "@/lib/journal/journalServer";
  */
 export const dynamic = "force-dynamic";
 
-const SCHEMA_MISSING_BODY = { error: "جداول المجلة غير موجودة بعد — يلزم تشغيل ملف قاعدة البيانات 20261203_70", code: "schema_missing" };
+const SCHEMA_MISSING_BODY = { error: "جداول المجلة غير موجودة بعد — يلزم تشغيل ملفَي قاعدة البيانات 20261203_70 و20261220_60", code: "schema_missing" };
 
 export async function GET() {
-  const gate = await requireStaff("read");
+  // l21 fixer (review money L2): the journal is library administration — not for partner_ops
+  const gate = await requireStaff("read", { area: "library" });
   if (!gate.ok) return gate.response;
   try {
     const db = await createServiceClient();

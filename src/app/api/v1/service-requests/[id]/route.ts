@@ -8,6 +8,7 @@ import { recordNotification } from "@/lib/notify";
 import { stripInternalNotes } from "@/lib/services/internalNotes";
 import { openLogRpcOutcome, shouldLogRestrictedOpen } from "@/lib/firm/restrictedCaseOpenLog";
 import { canRequesterCancel } from "@/lib/services/orderTransitions";
+import { FREE_MEMO_CANCEL_BY_TEAM_AR, isFreeMemoRequest } from "@/lib/membership/freeMemo";
 import { isAuthUnavailable, authUnavailableResponse, frozenAccountResponse } from "@/lib/auth/apiAuth";
 import { staffMfaGate } from "@/lib/auth/staffMfaServer";
 import {
@@ -999,6 +1000,17 @@ export async function PATCH(
       // refused by canRequesterCancel. /ai/contract-drafter's `completed` rows
       // carry no `deliverable` at all (page.tsx:103-113) and are likewise
       // unaffected, being refused by the status check as before.
+      //
+      // l21 fixer (review H1): a LAWYER30 free memo's status belongs to the
+      // team — the database refuses every session status write on it
+      // (trg_01_service_requests_free_memo_lock), so the lawyer cannot cancel
+      // it, get the credit back and ask again. Say so here, before the write.
+      if (isFreeMemoRequest(existing.metadata)) {
+        return NextResponse.json(
+          { error: FREE_MEMO_CANCEL_BY_TEAM_AR, reason: "free_memo" },
+          { status: 409 },
+        );
+      }
       permitted =
         isRequester &&
         targetStatus === "cancelled" &&
@@ -1063,6 +1075,13 @@ export async function PATCH(
     // pre-check would have produced, rather than a raw 500. This should
     // never actually fire for a caller the `permitted` check above already
     // approved; it exists for the case where it disagrees with the trigger.
+    // l21 fixer (H1): the free-memo lock's own refusal (a race past the check above)
+    if (error.message === "free_memo_status_locked") {
+      return NextResponse.json(
+        { error: FREE_MEMO_CANCEL_BY_TEAM_AR, reason: "free_memo" },
+        { status: 409 },
+      );
+    }
     if (error.message === "conflict") {
       return NextResponse.json(
         { error: "لا يمكن إلغاء هذا الطلب في وضعه الحالي.", reason: "conflict" },

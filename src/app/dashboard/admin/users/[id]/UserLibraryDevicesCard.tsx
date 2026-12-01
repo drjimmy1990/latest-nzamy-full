@@ -41,11 +41,17 @@ export default function UserLibraryDevicesCard({ userId, isDark, card }: { userI
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // l21 fixer: a role the library monitor is closed to (partner_ops → 403) sees no card
+  const [hidden, setHidden] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/admin/users/${encodeURIComponent(userId)}/library-devices`, { cache: "no-store" });
+      if (res.status === 403) {
+        setHidden(true);
+        return;
+      }
       const body = await res.json().catch(() => null);
       if (!res.ok || !body) {
         setMsg({ ok: false, text: (body && typeof body.error === "string" && body.error) || "تعذّر تحميل الأجهزة." });
@@ -89,6 +95,7 @@ export default function UserLibraryDevicesCard({ userId, isDark, card }: { userI
   const ts = isDark ? "text-zinc-500" : "text-slate-400";
   const tv = isDark ? "text-zinc-300" : "text-slate-600";
 
+  if (hidden) return null;
   return (
     <div className={`${card} p-5`}>
       <p className={`text-[13px] font-bold mb-1 ${tp}`}>أجهزة الحساب (جوال واحد + حاسوب واحد)</p>

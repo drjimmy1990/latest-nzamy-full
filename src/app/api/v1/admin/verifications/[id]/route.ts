@@ -7,6 +7,8 @@ import { logAdminAction } from "@/lib/auth/adminAudit";
 import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 import { settleFounderSeatAfterDecision } from "@/lib/membership/founderVerificationServer";
 import { settleFirmMembersHeldPlansAfterApproval, settleHeldPlansAfterDecision } from "@/lib/payments/heldPlanActivationServer";
+import { notifySuperAdminsOfPartnerAction } from "@/lib/auth/partnerOpsNotice";
+import { licenceDecisionRefundMonitor } from "@/lib/auth/partnerOpsNoticeText";
 import { isFakeTestLicence, isFakeLicenceDbError, FAKE_LICENCE_REFUSAL_AR } from "@/lib/lawyerSignup/fakeLicence";
 import {
   isVerifiedPhoneDbError,
@@ -232,18 +234,25 @@ export async function PATCH(
     status: newStatus as "verified" | "rejected",
   });
 
+  // ── l21 fixer (review M1): partner_ops never refunds silently ─────────────
+  // A refund this decision triggers runs on the monitored path: the reason
+  // («رفض توثيق الرخصة» + his typed reason) is recorded and audited before
+  // money moves, and the super admins are notified for each refunded order.
+  // null for every other role — unchanged.
+  const refundMonitor = licenceDecisionRefundMonitor(gate.role, action === "approve" ? "approve" : "reject", reason);
+
   // ── l7 (decision 1): a founder seat paid while the licence was pending ─────
   // approve → activated; reject → the full refund. Never fails the decision.
   const founder =
     updatedType === "lawyer"
-      ? await settleFounderSeatAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject")
+      ? await settleFounderSeatAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", refundMonitor)
       : null;
   // ── l18 (owner ٢٣٩): professional plans paid while the licence was pending ─
   // approve → activated from today; reject → the full refund. Lawyer AND firm.
   // Never fails the decision.
   const heldPlans =
     updatedType === "lawyer" || updatedType === "firm"
-      ? await settleHeldPlansAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject")
+      ? await settleHeldPlansAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", true, "own", refundMonitor)
       : null;
   // ── l19 (owner ٢٤٢): approving a FIRM also releases the held professional ──
   // plans of its active member lawyers (each keyed on that member); a member
@@ -252,8 +261,20 @@ export async function PATCH(
   // own licence). Never fails the decision.
   const memberHeldPlans =
     updatedType === "firm" && action === "approve" && updatedFirmId
-      ? await settleFirmMembersHeldPlansAfterApproval(adminClient, gate.userId, updatedFirmId, userId)
+      ? await settleFirmMembersHeldPlansAfterApproval(adminClient, gate.userId, updatedFirmId, userId, refundMonitor)
       : null;
+
+  // l21 fixer (M1): one notice to the super admins per order the partner's decision refunded
+  if (refundMonitor) {
+    const refundedOrders = [
+      ...(founder?.outcome === "refunded" && founder.orderId ? [founder.orderId] : []),
+      ...(heldPlans?.refunded ?? []),
+      ...(memberHeldPlans?.members.flatMap((m) => m.result.refunded) ?? []),
+    ];
+    for (const orderId of refundedOrders) {
+      await notifySuperAdminsOfPartnerAction(gate.role, { kind: "refund", orderId, totalHalalas: null, reason: refundMonitor.reason });
+    }
+  }
 
   // ── Response ───────────────────────────────────────────────────────────────
   const actionLabel = action === "approve" ? "اعتماد" : "رفض";

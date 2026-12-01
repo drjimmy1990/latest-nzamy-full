@@ -35,7 +35,7 @@ function enabledOf(row: Record<string, unknown> | null): boolean {
 
 export async function GET() {
   try {
-    const gate = await requireStaff("read");
+    const gate = await requireStaff("read", { area: "library" });
     if (!gate.ok) return gate.response;
     const service = await createServiceClient();
     const { data, error } = await service.from("library_monitor_settings").select(COLUMNS).eq("id", true).maybeSingle();
@@ -56,7 +56,7 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   try {
-    const gate = await requireStaff("settings.write");
+    const gate = await requireStaff("settings.write", { area: "library" });
     if (!gate.ok) return gate.response;
     let body: unknown;
     try {

@@ -1,0 +1,164 @@
+/**
+ * libraryCounter.ts — the public counter of /laws-offer, /laws and /founder
+ * (owner package v4.5, 1 Dec 2026, file 04 §1 and file 00 §4; batch l21).
+ *
+ * The number itself is the server's: GET /api/v1/public/library-counter →
+ * `{ library: { count }, founder: { count, cap } }`, computed in SQL by
+ * public.library_counter_public() (20261220_40). This module only reads that
+ * answer defensively and writes the sentence; a missing or malformed number
+ * hides the band — it is never replaced by a number typed here.
+ *
+ * The admin settings (super admin only, settings.write) are validated here
+ * too: libraryCounterSettingsIssue().
+ *
+ * Pure: relative imports only, so `node --test` loads it.
+ */
+
+import { countPhraseAr, toArabicDigits } from "../services/arabicCount.ts";
+
+export const LIBRARY_COUNTER_ENDPOINT = "/api/v1/public/library-counter";
+
+export interface LibraryCounterReply {
+  library: { count: number } | null;
+  founder: { count: number; cap: number } | null;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function wholeCount(v: unknown): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 10_000_000 ? v : null;
+}
+
+/** The route's body (or the SQL's jsonb) read defensively: anything off → null for that counter. */
+export function parseLibraryCounter(body: unknown): LibraryCounterReply {
+  if (!isRecord(body)) return { library: null, founder: null };
+  const lib = isRecord(body.library) ? wholeCount(body.library.count) : null;
+  let founder: LibraryCounterReply["founder"] = null;
+  if (isRecord(body.founder)) {
+    const count = wholeCount(body.founder.count);
+    const cap = wholeCount(body.founder.cap);
+    if (count !== null && cap !== null && count <= cap) founder = { count, cap };
+  }
+  return { library: lib === null ? null : { count: lib }, founder };
+}
+
+/** ١٢٣٤ → ١٬٢٣٤ (the Arabic thousands separator), digits already Arabic-Indic. */
+function groupArabic(s: string): string {
+  return s.replace(/[٠-٩]{4,}/g, (run) => run.replace(/\B(?=([٠-٩]{3})+(?![٠-٩]))/g, "٬"));
+}
+
+/** The number written for a heading: Arabic-Indic, grouped. */
+export function counterNumberAr(n: number): string {
+  return groupArabic(toArabicDigits(Math.max(0, Math.floor(n))));
+}
+
+/**
+ * «انضم إلى {N} محامٍ ومكتبٍ في مكتبة نظامي القانونية» — the owner's sentence
+ * (file 04 §1 ج1), with the counted noun in the form Arabic needs for N
+ * (٧٦ محامياً ومكتباً, ١٠٠ محامٍ ومكتبٍ, ١٠٥ محامين ومكاتب). null below 1.
+ */
+export function libraryCounterSentenceAr(count: number): string | null {
+  if (!Number.isFinite(count) || count < 1) return null;
+  const phrase = countPhraseAr(count, {
+    zero: null,
+    one: "محامٍ واحد",
+    two: "محاميَين",
+    few: "محامين ومكاتب",
+    many: "محامياً ومكتباً",
+    hundreds: "محامٍ ومكتبٍ",
+  });
+  if (!phrase) return null;
+  return `انضم إلى ${groupArabic(phrase)} في مكتبة نظامي القانونية`;
+}
+
+/**
+ * /founder (file 04 §1 ب4 / ج3): the founder count. The joined count ONLY —
+ * never «من أصل ١٬٠٩٦» (l21 fixer, review M2): the seats left and the cap
+ * stay the hero meter's (the real founder_seat_summary), and this band is
+ * mounted away from it, so the page never shows a second, competing fraction
+ * next to the real remaining seats. `cap` still bounds a valid count.
+ */
+export function founderCounterSentenceAr(count: number, cap: number): string | null {
+  if (!Number.isFinite(count) || !Number.isFinite(cap) || count < 1 || cap < 1 || count > cap) return null;
+  return `عدد المحامين المؤسسين المنضمين حتى الآن: ${counterNumberAr(count)}`;
+}
+
+/**
+ * /laws (file 04 §1 ج2): the call to act under the sentence — the LAWYER30
+ * month only while it is live, and only to a visitor or a lawyer (the coupon
+ * is the licensed lawyer's, Art. 18; l21 fixer, review L9). Any other
+ * account type, or a viewer not known yet, gets the plans link.
+ */
+export function lawsCounterCta(
+  lawyer30Live: boolean,
+  couponCode: string | null,
+  viewer: { signedIn: boolean; userType: string | null } | null = null,
+): { text: string; href: string } {
+  const lawyerAudience = viewer !== null && (!viewer.signedIn || viewer.userType === "lawyer");
+  if (lawyer30Live && couponCode && lawyerAudience) {
+    return { text: `فعّل شهرك المجاني بكوبون ${couponCode}`, href: "/laws-offer" };
+  }
+  return { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" };
+}
+
+// ── the super admin's settings (platform_settings library_counter / founder_counter) ──
+
+export const LIBRARY_COUNTER_SETTING_KEYS = { library: "library_counter", founder: "founder_counter" } as const;
+
+/**
+ * l21 fixer (correctness L4; owner file 04 §1 ب: «حكرٌ على super_admin فقط،
+ * ممنوع على partner_ops»): the counter's settings rows never leave
+ * GET /api/v1/admin/settings for any role but super_admin (the counter card
+ * reads them through /api/v1/admin/library-counter, settings.write).
+ */
+export function adminSettingVisible(key: string, role: unknown): boolean {
+  if (key === LIBRARY_COUNTER_SETTING_KEYS.library || key === LIBRARY_COUNTER_SETTING_KEYS.founder) return role === "super_admin";
+  return true;
+}
+export type LibraryCounterName = keyof typeof LIBRARY_COUNTER_SETTING_KEYS;
+
+export interface LibraryCounterSettings {
+  base_offset: number;
+  step_days: number;
+  step_min: number;
+  step_max: number;
+  crossover_threshold: number;
+  launch_at: string;
+}
+
+const INT_FIELDS: ReadonlyArray<[keyof LibraryCounterSettings, number, number, string]> = [
+  ["base_offset", 0, 999_999, "رقم البداية"],
+  ["step_days", 1, 365, "طول الدورة بالأيام"],
+  ["step_min", 0, 100, "أقل زيادة"],
+  ["step_max", 0, 100, "أعلى زيادة"],
+  ["crossover_threshold", 0, 9_999_999, "عتبة الانتقال إلى العدد الحقيقي"],
+];
+
+/**
+ * null when `value` is a complete, valid settings object; else the Arabic
+ * reason. Every field is required (the card always sends all six), integers
+ * only, step_min <= step_max, launch_at an ISO instant with its offset.
+ */
+export function libraryCounterSettingsIssue(value: unknown): string | null {
+  if (!isRecord(value)) return "الإعدادات غير صالحة.";
+  const allowed = new Set<string>([...INT_FIELDS.map(([k]) => k), "launch_at"]);
+  for (const k of Object.keys(value)) if (!allowed.has(k)) return `حقل غير معروف: ${k}`;
+  for (const [key, min, max, label] of INT_FIELDS) {
+    const v = value[key];
+    if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) {
+      return `${label} يجب أن يكون عدداً صحيحاً بين ${min} و ${max}.`;
+    }
+  }
+  if ((value.step_min as number) > (value.step_max as number)) return "أقل زيادة يجب ألا تتجاوز أعلى زيادة.";
+  const launch = value.launch_at;
+  if (
+    typeof launch !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(launch) ||
+    !Number.isFinite(Date.parse(launch))
+  ) {
+    return "تاريخ البداية يجب أن يكون وقتاً كاملاً بمنطقته الزمنية (مثل 2026-12-01T00:00:00+03:00).";
+  }
+  return null;
+}

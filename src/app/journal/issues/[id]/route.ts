@@ -8,8 +8,10 @@ import { currentUserId, issueViewFor } from "@/lib/journal/journalServer";
  * Q193; batch l13). The link the issue e-mail carries when the server cannot
  * make a PDF, and the PDF's source.
  *
- * Shaped for WHOEVER opens it (Q190 ب): a visitor reads titles and dates, a
- * library subscriber the badge, the effective date and the impact too — so
+ * Shaped for WHOEVER opens it (Q190 ب): a visitor reads titles, dates and
+ * pictures, a library subscriber (or, inside the issue's open window, any
+ * signed-in account — owner 11-29) the badge, the effective date, the impact
+ * and the library links too — so
  * the answer is private and never cached (a subscriber's copy must not be
  * served to a visitor by any cache in between). A draft issue exists only
  * for an admin (preview); the switch off → «قيد التفعيل».
@@ -43,6 +45,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     viewer: view.viewer,
     pdfHref: pdfConfigured() ? issuePaths(view.issue.id).pdf : null,
     preview: view.preview,
+    coverPath: view.issue.cover_path ?? null,
   });
   return new NextResponse(html, { status: 200, headers: HEADERS });
 }

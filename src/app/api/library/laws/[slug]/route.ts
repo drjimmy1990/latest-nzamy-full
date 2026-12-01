@@ -26,6 +26,7 @@ import { LAW_REVIEWED_SUMMARY_COLUMNS, readerSummaryFields } from './_reviewed-s
 import { readSummariesReviewedOnly } from '@/lib/library/summaryReviewServer';
 import { LAW_CHILDREN_MAX, lawChildKey, lawChildrenForViewer } from './_children';
 import { selectAllPages } from '@/lib/supabase/selectAllPages';
+import { footnotesFromUnparsed } from '@/lib/library/articleFootnotes';
 
 /**
  * Rows per articles window. Below the 1000-row max-rows on purpose: an
@@ -255,6 +256,7 @@ export async function GET(
           status,
           instrument,
           historic_regulation_text,
+          unparsed_details,
           executive_reg_text,
           executive_reg_ref,
           article_amendments (*),
@@ -724,9 +726,14 @@ function formatArticleWithPaywall(
     if (originalText) result.originalText = originalText;
   }
 
-  // NOTE: `unparsed_details` is deliberately never emitted. It is quarantined
-  // source content of unknown kind (see the column comment in
-  // 20260729_article_history_columns.sql) and must not reach a reader.
+  // `unparsed_details` (source blocks the parser could not classify) reaches
+  // the reader since batch l21 (library delivery 30-Nov §2.2م) ONLY as the
+  // «حواشٍ» section of an UNLOCKED article, through footnotesFromUnparsed —
+  // fail-safe: a block with any mark of an internal note is dropped whole.
+  if (!isLocked) {
+    const footnotes = footnotesFromUnparsed(article.unparsed_details);
+    if (footnotes.length > 0) result.footnotes = footnotes;
+  }
 
   // Historic executive-regulation text — supplementary, so unlocked only.
   const historicRegulationText = isLocked ? '' : stripArticleAuditNotes(article.historic_regulation_text);

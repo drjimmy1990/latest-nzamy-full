@@ -138,7 +138,10 @@ test("helpers: Latin-digit SAR and the last day of an exclusive end", () => {
   assert.equal(lastDayBefore("nonsense"), null);
 });
 
-test("/founder: Product + Offer at 2,996 SAR before VAT, valid to 17 Dec, no availability claim", () => {
+test("/founder: Product + Offer at 2,996 SAR before VAT, no availability claim; priceValidUntil only from a given window end", () => {
+  // l21 fixer (review L6): the page passes no end (no stale literal) → no priceValidUntil
+  const bare = buildFounderOfferJsonLd({ description: "وصف", endsAtExclusive: null }) as Record<string, any>;
+  assert.ok(!("priceValidUntil" in bare.offers), "no window end, no priceValidUntil");
   const ld = buildFounderOfferJsonLd({ description: "وصف", endsAtExclusive: FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE }) as Record<string, any>;
   assert.ok(ld, "the founder item is on sale in the catalog");
   assert.equal(ld["@type"], "Product");
@@ -157,7 +160,9 @@ test("/founder: Product + Offer at 2,996 SAR before VAT, valid to 17 Dec, no ava
 test("/founder prints that Product + Offer on the server", () => {
   const page = read("../../app/founder/page.tsx");
   assert.doesNotMatch(page, /^\s*["']use client["']/m);
-  assert.match(page, /buildFounderOfferJsonLd\(\{\s*description: FOUNDER_DESCRIPTION,\s*endsAtExclusive: FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE,\s*\}\)/);
+  // l21 fixer (review L6): never the stale fallback literal — the window end is the DB's, and the page reads none on the server
+  assert.match(page, /buildFounderOfferJsonLd\(\{\s*description: FOUNDER_DESCRIPTION,\s*endsAtExclusive: null,\s*\}\)/);
+  assert.doesNotMatch(page, /FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE/);
   assert.match(page, /type="application\/ld\+json" dangerouslySetInnerHTML=\{\{ __html: serializeJsonLd\(FOUNDER_OFFER_JSON_LD\) \}\}/);
 });
 

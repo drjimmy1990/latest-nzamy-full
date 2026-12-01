@@ -58,6 +58,7 @@
 import { useState } from "react";
 import type { ServiceOrder } from "@/lib/services/serviceOrders";
 import { OPEN_ORDER_STATUSES } from "./openOrderStatuses";
+import { isFreeMemoRequest } from "@/lib/membership/freeMemo";
 
 const CANCELLABLE_STATUSES = OPEN_ORDER_STATUSES;
 
@@ -124,7 +125,9 @@ export function OrderActions({
   // server's predicate exactly — /ai/contract-drafter's `completed` rows have
   // no deliverable at all, and are excluded by the status check regardless.
   const wasDelivered = Boolean(order.metadata?.deliverable?.deliveredAt);
-  if (!CANCELLABLE_STATUSES.has(order.status) || wasDelivered) return null;
+  // l21 fixer (review H1): a LAWYER30 free memo is cancelled by the team only
+  // (the PATCH route and the database refuse the requester's cancel).
+  if (!CANCELLABLE_STATUSES.has(order.status) || wasDelivered || isFreeMemoRequest(order.metadata)) return null;
 
   async function doCancel() {
     setBusy(true);

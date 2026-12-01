@@ -144,7 +144,7 @@ Set in n8n credentials/environment, and (for Option A) in the Next.js `.env.loca
 | `N8N_WEBHOOK_BASE_URL` | Next.js `.env.local` | Base URL of the n8n webhook receiver, e.g. `http://your-n8n:5678/webhook` |
 | `N8N_API_KEY` | Next.js `.env.local` | Optional auth header for n8n webhook (if n8n webhook requires it) |
 | `SUPABASE_URL` | n8n env | Supabase project URL |
-| `SUPABASE_SERVICE_KEY` | n8n env | Supabase service_role key (used by Postgres node or HTTP) |
+| — | n8n env | **Never** put the database's full-access key in n8n (owner package v4.5, file 02 — a red line). n8n reads and writes only through the platform's protected endpoints (`/api/v1/ai/callback` with `NZAMY_AI_CALLBACK_KEY`). `src/lib/ai/n8nNoServiceKey.test.ts` fails if such a key name appears under `n8n/`. |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | n8n env | SMTP (Resend: `smtp.resend.com` / `587` / `apikey` / `re_xxx`) |
 | `EMAIL_FROM` | n8n env | Sender address, e.g. `noreply@nezamy.sa` |
 | `EMAIL_FROM_NAME` | n8n env | Sender display name, e.g. `نظامي` |

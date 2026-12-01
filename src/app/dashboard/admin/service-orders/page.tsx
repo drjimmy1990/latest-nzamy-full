@@ -107,6 +107,8 @@ const STATUSES = [
   { key: "draft", label: "مسودة" },
   { key: "pending_payment", label: "بانتظار السداد" },
   { key: "pending_assignment", label: "جديدة" },
+  // l21 (owner v4.5 file 03 §2): the LAWYER30 free memo, written by the team (20261220_20)
+  { key: "pending_manual_fulfillment", label: "مذكرة LAWYER30 المجانية" },
   { key: "in_review", label: "قيد التنفيذ" },
   { key: "completed", label: "مُسلّمة" },
   { key: "cancelled", label: "ملغاة" },
@@ -1148,6 +1150,12 @@ export default function AdminServiceOrdersPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className={`text-[13px] font-semibold ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>{o.title}</p>
                   {isTestMetadata(o.metadata) && <TestAccountBadge />}
+                  {/* l21: a LAWYER30 free memo (no points; the credit comes back on cancel) */}
+                  {o.metadata?.free_memo === true && (
+                    <span className="rounded-full bg-[#C8A762]/15 px-2 py-0.5 text-[10px] font-bold text-[#8a6d2f] shrink-0 dark:text-[#C8A762]">
+                      مذكرة مجانية · LAWYER30
+                    </span>
+                  )}
                   {/* Task 5 — account-type and service badges. `provider` now
                       has its own badge (owner س٦); `admin` is the one
                       user_type still left unmapped, and an unmapped user_type
@@ -1482,7 +1490,7 @@ export default function AdminServiceOrdersPage() {
                   </div>
                 )}
 
-                {o.status === "pending_assignment" && (
+                {(o.status === "pending_assignment" || o.status === "pending_manual_fulfillment") && (
                   <button disabled={busy} onClick={() => act(o.id, { action: "claim" }, { keepOpen: true })}
                     className="rounded-xl bg-[#0B3D2E] px-4 py-2 text-[12px] font-bold text-white disabled:opacity-40">
                     استلام

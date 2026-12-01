@@ -15,7 +15,9 @@
  * publishes nothing. Each address must be an https link on that platform's
  * own host (an exact host match), with no query, fragment, port or user part.
  * The Wikidata entry takes the item address (/wiki/Q…) once the owner has
- * created the item, so it reaches `sameAs` with no code change.
+ * created the item, so it reaches `sameAs` with no code change. l21 (owner
+ * P-08): the bare item id («Q123…») is accepted too and published as
+ * https://www.wikidata.org/wiki/Q123….
  *
  * Published in: the home page's Organization JSON-LD (same @id as the
  * site-wide node) and the «تابعنا على» icons of /contact — the active
@@ -112,7 +114,7 @@ export const OFFICIAL_PROFILE_PLATFORMS: readonly OfficialProfilePlatformInfo[] 
     id: "wikidata",
     labelAr: "ويكي بيانات",
     labelEn: "Wikidata",
-    hintAr: "رابط عنصر المنصة بعد إنشائه، مثل: www.wikidata.org/wiki/Q…",
+    hintAr: "رابط عنصر المنصة بعد إنشائه، مثل: www.wikidata.org/wiki/Q…، أو معرّفه وحده مثل Q…",
     social: false,
     hosts: ["www.wikidata.org"],
     path: /^\/wiki\/Q[1-9][0-9]{0,11}$/,
@@ -130,11 +132,15 @@ export interface OfficialProfile {
   url: string;
 }
 
+/** l21 (owner P-08): a bare Wikidata item id, «Q» and 1–12 digits, no leading zero. */
+const WIKIDATA_QID = /^Q[1-9][0-9]{0,11}$/;
+
 /** The address as published: origin + path, no trailing slash. null when it is not this platform's account page. */
 export function normalizeProfileUrl(platform: string, raw: unknown): string | null {
   const info = BY_ID.get(platform);
   if (!info || typeof raw !== "string") return null;
-  const value = raw.trim();
+  const trimmed = raw.trim();
+  const value = info.id === "wikidata" && WIKIDATA_QID.test(trimmed) ? `https://www.wikidata.org/wiki/${trimmed}` : trimmed;
   if (!value || value.length > MAX_URL || CONTROL.test(value)) return null;
   let u: URL;
   try {

@@ -32,7 +32,7 @@ const GRANT_DAYS_MIGRATION_MISSING_AR = "شغّل ملف الترحيل 20261103
  */
 export async function GET() {
   // l16 (C35): the staff-role gate (every role may read), not admin-only.
-  const auth = await requireStaff("read");
+  const auth = await requireStaff("read", { area: "library" });
   if (!auth.ok) return auth.response;
 
   const admin = await createServiceClient();
@@ -74,7 +74,7 @@ const MAX_GENERATE_ATTEMPTS = 5;
  * with entitlements.grant, and each one is audited.
  */
 export async function POST(request: NextRequest) {
-  const gate = await requireStaff("entitlements.grant");
+  const gate = await requireStaff("entitlements.grant", { area: "library" });
   if (!gate.ok) return gate.response;
   // Owner ٩٣ (batch l12): no new library invitation code. GET still lists the old ones.
   if (LIBRARY_INVITES_CLOSED) {

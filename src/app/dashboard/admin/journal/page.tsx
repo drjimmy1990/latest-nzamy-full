@@ -13,7 +13,10 @@
  * Says plainly what is not ready: the journal switch (مفاتيح الميزات), e-mail
  * on the server, and the PDF component (CHROMIUM_PATH) — without it the
  * e-mail carries the issue page link instead of a PDF.
- * Plain design: the owner's design file has not arrived (Q196).
+ * l21 (delivery 30 Nov §1.1): each news item takes a picture (a file shipped
+ * with the site under /journal/<YYYY-MM>/), a library section (00–29) and
+ * links into the library; each issue its cover / banner / share card and the
+ * date until which every registered account reads it in full.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -23,8 +26,13 @@ import {
   ENTRY_LIMITS,
   ISSUE_STATUS_AR,
   JOURNAL_BADGES,
+  JOURNAL_SECTIONS,
+  cleanMediaPath,
   dateAr,
+  libraryLinksToText,
   periodLabelAr,
+  sectionLabel,
+  storedLibraryLinks,
   type JournalBadge,
   type JournalIssueStatus,
 } from "@/lib/journal/journal";
@@ -40,6 +48,11 @@ interface EntryRow {
   effective_on: string | null;
   status: "draft" | "approved";
   issue_id: string | null;
+  source_key?: string | null;
+  section_code?: string | null;
+  image_path?: string | null;
+  library_links?: unknown;
+  is_featured?: boolean | null;
 }
 
 interface IssueRow {
@@ -50,6 +63,17 @@ interface IssueRow {
   entries: number;
   sends: { sent: number; sunk: number; failed: number; sending: number };
   paths: { page: string; pdf: string };
+  cover_path?: string | null;
+  banner_path?: string | null;
+  social_path?: string | null;
+  open_to_registered_until?: string | null;
+}
+
+/** The Riyadh day of a stored timestamp, for the date picker. */
+function riyadhDayOf(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t + 3 * 3600_000).toISOString().slice(0, 10) : "";
 }
 
 interface Status {
@@ -68,6 +92,10 @@ const EMPTY_FORM = {
   impact_lines: "",
   badge: "" as "" | JournalBadge,
   effective_on: "",
+  section_code: "",
+  image_path: "",
+  library_links: "",
+  is_featured: false,
 };
 
 type Notice = { ok: boolean; text: string } | null;
@@ -129,6 +157,10 @@ export default function AdminJournalPage() {
       impact_lines: (row.impact_lines ?? []).join("\n"),
       badge: row.badge ?? "",
       effective_on: row.effective_on ?? "",
+      section_code: row.section_code ?? "",
+      image_path: row.image_path ?? "",
+      library_links: libraryLinksToText(row.library_links),
+      is_featured: row.is_featured === true,
     });
     setNotice(null);
   }
@@ -143,7 +175,7 @@ export default function AdminJournalPage() {
     if (busy) return;
     setBusy(true);
     setNotice(null);
-    const payload = { ...form, badge: form.badge || null, effective_on: form.effective_on || null };
+    const payload = { ...form, badge: form.badge || null, effective_on: form.effective_on || null, section_code: form.section_code || null };
     const r = editing
       ? await call(`/api/v1/admin/journal/entries/${editing}`, { method: "PATCH", body: JSON.stringify(payload) })
       : await call("/api/v1/admin/journal/entries", { method: "POST", body: JSON.stringify(payload) });
@@ -190,6 +222,16 @@ export default function AdminJournalPage() {
     }
     const d = r.body?.data as { entries?: number; rebuilt?: boolean } | undefined;
     setNotice({ ok: true, text: `${d?.rebuilt ? "أُعيد بناء" : "بُني"} العدد وفيه ${d?.entries ?? 0} من الأخبار. راجعه ثم اعتمده.` });
+    await load();
+  }
+
+  async function saveIssue(id: string, patch: Record<string, string>) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    const r = await call(`/api/v1/admin/journal/issues/${id}`, { method: "PATCH", body: JSON.stringify({ action: "update", ...patch }) });
+    setBusy(false);
+    setNotice(r.ok ? { ok: true, text: "حُفظت بيانات العدد." } : { ok: false, text: errText(r, "لم تُحفظ بيانات العدد — حاول مجدداً.") });
     await load();
   }
 
@@ -323,8 +365,41 @@ export default function AdminJournalPage() {
             <span className={`text-sm font-bold ${strong}`}>تاريخ النفاذ</span>
             <input type="date" className={input} value={form.effective_on} onChange={(e) => setForm({ ...form, effective_on: e.target.value })} />
           </label>
+          <label className="space-y-1">
+            <span className={`text-sm font-bold ${strong}`}>قسم المكتبة</span>
+            <select className={input} value={form.section_code} onChange={(e) => setForm({ ...form, section_code: e.target.value })}>
+              <option value="">بلا قسم</option>
+              {Object.entries(JOURNAL_SECTIONS).map(([code, name]) => (
+                <option key={code} value={code}>{code} · {name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className={`text-sm font-bold ${strong}`}>صورة الخبر (ملف مرفوع مع الموقع)</span>
+            <input dir="ltr" className={input} placeholder="/journal/2026-11/news_x.webp" value={form.image_path} onChange={(e) => setForm({ ...form, image_path: e.target.value })} />
+          </label>
+          {cleanMediaPath(form.image_path) && (
+            // eslint-disable-next-line @next/next/no-img-element -- preview of a hosted /journal/ picture
+            <img src={cleanMediaPath(form.image_path)!} alt="" className="md:col-span-2 max-h-40 rounded-xl border object-cover" />
+          )}
+          <label className="md:col-span-2 space-y-1">
+            <span className={`text-sm font-bold ${strong}`}>
+              روابط المكتبة (سطر لكل رابط: التسمية | الرابط — {ENTRY_LIMITS.linksMax} على الأكثر؛ الرابط الذي فيه # رابطُ مادة)
+            </span>
+            <textarea
+              dir="auto"
+              className={`${input} min-h-[96px]`}
+              placeholder={"نظام المعاملات التجارية | /laws/commercial-transactions-law-1448h\nالمادة 37 | /laws/commercial-transactions-law-1448h#commercial-transactions-law-1448h__art-37"}
+              value={form.library_links}
+              onChange={(e) => setForm({ ...form, library_links: e.target.value })}
+            />
+          </label>
+          <label className="md:col-span-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.is_featured} onChange={(e) => setForm({ ...form, is_featured: e.target.checked })} />
+            <span className={strong}>من «أبرز العدد» (تُعرض الثلاثة الأولى المؤشَّرة كبيرةً في صفحة المجلة)</span>
+          </label>
           <p className={`md:col-span-2 text-xs ${muted}`}>
-            الزائر يرى العنوان والتاريخ فقط؛ ويرى المشترك في المكتبة الشارة وتاريخ النفاذ والأثر والجهة والرابط.
+            الزائر يرى العنوان والتاريخ والصورة فقط؛ ويرى المشترك في المكتبة الشارة وتاريخ النفاذ والأثر والجهة والقسم وروابط المكتبة والمصدر.
           </p>
           <div className="md:col-span-2 flex gap-3">
             <button type="submit" disabled={busy} className={btnMain}>{editing ? "حفظ التعديل" : "إضافة الخبر"}</button>
@@ -352,6 +427,10 @@ export default function AdminJournalPage() {
                     {dateAr(row.published_on)}
                     {row.badge ? ` · ${JOURNAL_BADGES[row.badge]}` : ""}
                     {row.effective_on ? ` · النفاذ: ${dateAr(row.effective_on)}` : ""}
+                    {row.section_code ? ` · ${sectionLabel(row.section_code)}` : ""}
+                    {` · ${row.image_path ? "بصورة" : "بلا صورة"} · ${storedLibraryLinks(row.library_links).length} رابطاً`}
+                    {row.source_key ? ` · حُمِّل (${row.source_key})` : ""}
+                    {row.is_featured ? " · من أبرز العدد" : ""}
                   </p>
                 </div>
                 <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${row.status === "approved" ? "border-emerald-500/40 text-emerald-500" : isDark ? "border-white/15 text-gray-300" : "border-slate-300 text-slate-600"}`}>
@@ -404,6 +483,7 @@ export default function AdminJournalPage() {
                 </p>
               </div>
             </div>
+            <IssueFields iss={iss} busy={busy} input={input} btnSoft={btnSoft} muted={muted} onSave={(patch) => void saveIssue(iss.id, patch)} />
             <div className="flex flex-wrap gap-2">
               <a href={iss.paths.page} target="_blank" rel="noopener noreferrer" className={btnSoft}>معاينة العدد</a>
               {status?.pdfReady && (
@@ -433,6 +513,49 @@ export default function AdminJournalPage() {
           </article>
         ))}
       </section>
+    </div>
+  );
+}
+
+/** l21: an issue's pictures (while a draft) and its open-to-registered date. */
+function IssueFields({
+  iss, busy, input, btnSoft, muted, onSave,
+}: {
+  iss: IssueRow;
+  busy: boolean;
+  input: string;
+  btnSoft: string;
+  muted: string;
+  onSave: (patch: Record<string, string>) => void;
+}) {
+  const [cover, setCover] = useState(iss.cover_path ?? "");
+  const [banner, setBanner] = useState(iss.banner_path ?? "");
+  const [social, setSocial] = useState(iss.social_path ?? "");
+  const [until, setUntil] = useState(riyadhDayOf(iss.open_to_registered_until));
+  const draft = iss.status === "draft";
+  return (
+    <div className="grid gap-2 md:grid-cols-4 text-sm">
+      {draft ? (
+        <>
+          <input dir="ltr" className={input} aria-label="غلاف العدد" placeholder="/journal/2026-11/cover_a4.webp" value={cover} onChange={(e) => setCover(e.target.value)} />
+          <input dir="ltr" className={input} aria-label="بنر العدد" placeholder="/journal/2026-11/banner_16x9.webp" value={banner} onChange={(e) => setBanner(e.target.value)} />
+          <input dir="ltr" className={input} aria-label="بطاقة المشاركة" placeholder="/journal/2026-11/social_card_4x5.png" value={social} onChange={(e) => setSocial(e.target.value)} />
+          <button type="button" disabled={busy} className={btnSoft} onClick={() => onSave({ cover_path: cover, banner_path: banner, social_path: social })}>
+            حفظ صور العدد
+          </button>
+        </>
+      ) : (
+        <p className={`md:col-span-4 text-xs ${muted}`}>
+          {iss.cover_path ? "بغلاف" : "بلا غلاف"} · {iss.banner_path ? "ببنر" : "بلا بنر"} · {iss.social_path ? "ببطاقة مشاركة" : "بلا بطاقة مشاركة"}
+        </p>
+      )}
+      <label className="md:col-span-3 flex flex-wrap items-center gap-2">
+        <span className={`text-xs ${muted}`}>مفتوح كاملاً لكل حساب مسجّل حتى (فارغ = للمشتركين فقط؛ العدد الأول يُفتح شهراً تلقائياً عند بدء إرساله):</span>
+        <input type="date" className={`${input} max-w-[180px]`} value={until} onChange={(e) => setUntil(e.target.value)} />
+      </label>
+      <button type="button" disabled={busy} className={btnSoft} onClick={() => onSave({ open_to_registered_until: until })}>
+        حفظ تاريخ الفتح
+      </button>
     </div>
   );
 }

@@ -2,8 +2,8 @@
  * Staff role management (owner answer ٢١٠, Task 3.4): the pure rules shared by
  * the teams route, the users routes and the team page.
  *
- * A super admin gives each staff member one of three roles (platform_staff,
- * 20261019_30). Two rules keep the console reachable:
+ * A super admin gives each staff member one of four roles (platform_staff,
+ * 20261019_30; partner_ops since 20261220_30, batch l21). Two rules keep the console reachable:
  *   - nobody changes their own role (a super admin cannot lock themselves out
  *     by mistake, and nobody can promote themselves);
  *   - the last super admin cannot be removed — not demoted, not turned into
@@ -16,9 +16,10 @@
  */
 import { toStaffRole, type StaffRole } from "./staffRoles.ts";
 
-/** The three roles in the order the team page lists them. */
+/** The four roles in the order the team page lists them. */
 export const STAFF_ROLES_IN_ORDER: readonly StaffRole[] = Object.freeze([
   "super_admin",
+  "partner_ops",
   "operations",
   "auditor",
 ] as const);
@@ -28,6 +29,8 @@ export const STAFF_ROLE_LABELS_AR: Readonly<Record<StaffRole, string>> = Object.
   super_admin: "مشرف رئيسي",
   operations: "عمليات",
   auditor: "مراجع",
+  // l21 (owner file 01): «شريك تنفيذي — عمليات ومتابعة»
+  partner_ops: "شريك تنفيذي",
 });
 
 /**
@@ -38,6 +41,8 @@ export const STAFF_ROLE_SUMMARY_AR: Readonly<Record<StaffRole, string>> = Object
   super_admin: "كل إجراءات لوحة الإدارة، ومنها إدارة الفريق والإعدادات والأسعار وحذف المستخدمين.",
   operations: "العمل اليومي: طلبات الخدمات، التحقق من المزودين، الإشراف على المجتمع، تذاكر الدعم، البتّ في طلبات الترقية، ورفع إيقاف قراءة المكتبة.",
   auditor: "الاطلاع فقط، دون أي تعديل.",
+  partner_ops:
+    "عمليات ومتابعة: التحقق من الرخص، الطلبات والمذكرات، التذاكر، المجتمع والتقييمات، الاطلاع على المستخدمين والاشتراكات والمدفوعات، روابط الدفع والاسترداد (يُسجَّلان ويُبلَّغ بهما المشرف الرئيسي)، والإيقاف المؤقت للحسابات. لا يدير المكتبة ولا الكوبونات ولا المنح ولا النقاط ولا الفريق ولا الإعدادات، ولا يحذف الحسابات ولا يغيّر أنواعها ولا يرسل البث.",
 });
 
 /** The role an invite gives when the body names none (controller ruling 1). */
@@ -47,7 +52,7 @@ export const DEFAULT_INVITE_ROLE: StaffRole = "operations";
 export const LAST_SUPER_ADMIN_AR = "لا يمكن إزالة آخر مشرف رئيسي";
 /** 400: an admin tried to change their own role. */
 export const OWN_ROLE_AR = "لا يمكنك تغيير دورك";
-/** 400: a staffRole outside the three. */
+/** 400: a staffRole outside the four. */
 export const INVALID_STAFF_ROLE_AR = "الدور غير صالح";
 /** 400: a role was set on an account that is not an admin. */
 export const NOT_STAFF_AR = "الأدوار تُمنح لأعضاء فريق نظامي فقط";
@@ -92,7 +97,7 @@ export function effectiveRemovedRole({
 
 /**
  * The role an invite gives: absent (undefined, null or "") is operations;
- * anything else must be one of the three exactly, or it is null (a 400).
+ * anything else must be one of the four exactly, or it is null (a 400).
  */
 export function inviteStaffRole(v: unknown): StaffRole | null {
   if (v === undefined || v === null || v === "") return DEFAULT_INVITE_ROLE;

@@ -15,7 +15,7 @@ import { isUuid, lockDbError, parseLiftLockBody, toLockDto, type LockRow } from 
  */
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
-    const gate = await requireStaff("library.lock_lift");
+    const gate = await requireStaff("library.lock_lift", { area: "library" });
     if (!gate.ok) return gate.response;
 
     const { id } = await context.params;

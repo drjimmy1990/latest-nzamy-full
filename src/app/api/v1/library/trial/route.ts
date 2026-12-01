@@ -17,7 +17,10 @@ import {
  * GET /api/v1/library/trial — where the viewer stands with the LAWYER30 free
  * month (the five states of /laws-offer, spec v3.4 §3):
  *
- *   { state, campaign, trialEndsAt?, pricingHref?, verifyHref?, messageAr? }
+ *   { state, campaign, trialEndsAt?, pricingHref?, verifyHref?, messageAr?, founderSeat? }
+ *   founderSeat: true when the viewer holds a founder seat (reserved /
+ *   pending_verification / active) — he gets no LAWYER30 free memo credit
+ *   (20261220_20), so /laws-offer shows him the founder line instead (l21 fixer).
  *   state: closed | guest | ineligible | verify | eligible | trial_active
  *          | redeemed | library_active   (libraryTrialCore.libraryTrialState)
  *
@@ -63,13 +66,14 @@ export async function GET() {
       return NextResponse.json({ state, campaign: view }, { headers: NO_STORE });
     }
 
-    const [profile, lawyer, redemption, grants] = await Promise.all([
+    const [profile, lawyer, redemption, grants, seat] = await Promise.all([
       admin.from("profiles").select("user_type").eq("id", user.id).maybeSingle(),
       admin.from("lawyer_profiles").select("practice_kind, verification_status").eq("user_id", user.id).maybeSingle(),
       campaign
         ? admin.from("library_trial_coupon_redemptions").select("granted_ends_at").eq("user_id", user.id).eq("campaign_id", campaign.id).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       admin.from("library_access_grants").select("id").eq("user_id", user.id).gt("ends_at", now.toISOString()).is("revoked_at", null).limit(1),
+      admin.from("founder_seats").select("id").eq("user_id", user.id).in("status", ["reserved", "pending_verification", "active"]).limit(1),
     ]);
     if (profile.error || lawyer.error || redemption.error || grants.error) {
       return NextResponse.json({ error: "تعذّر قراءة حالة العرض الآن" }, { status: 503, headers: NO_STORE });
@@ -92,6 +96,8 @@ export async function GET() {
         ...(endsAt ? { trialEndsAt: endsAt } : {}),
         ...(state === "ineligible" ? { messageAr: LIBRARY_TRIAL_ARTICLE18_AR, pricingHref: libraryTrialPricingHref(userType) } : {}),
         ...(state === "verify" ? { verifyHref: LIBRARY_TRIAL_VERIFY_HREF } : {}),
+        // a failed seat read says nothing (the page then shows the general line)
+        ...(!seat.error && Array.isArray(seat.data) && seat.data.length > 0 ? { founderSeat: true } : {}),
       },
       { headers: NO_STORE },
     );

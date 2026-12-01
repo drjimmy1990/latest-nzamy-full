@@ -323,6 +323,20 @@ const VIEWER_STATES: ReadonlySet<string> = new Set(["closed", "guest", "ineligib
  */
 export const LIBRARY_TRIAL_REDEEMED_AR = "سبق أن فعّلت الشهر المجاني للمكتبة على حسابك؛ العرض مرة واحدة لكل محامٍ.";
 
+/**
+ * l21 fixer (review L5 of correctness): the viewer holds a founder seat
+ * (reserved / pending verification / active). Such a lawyer gets no LAWYER30
+ * free memo credit (20261220_20: his seat brings six works), so /laws-offer
+ * must not promise it to him. Anything but an explicit true → false.
+ */
+export function libraryTrialViewerFounderSeat(ok: boolean, body: unknown): boolean {
+  return ok && isObject(body) && body.founderSeat === true;
+}
+
+/** The founder-seat holder's line on /laws-offer instead of the free memo credit. */
+export const LAWS_OFFER_FOUNDER_MEMO_AR =
+  "ولأن لك مقعداً في باقة المحامي المؤسس، فمذكراتك القانونية ضمن أعمال باقتك الستة، ولا يُضاف معها رصيد المذكرة المجانية.";
+
 /** The route's answer → its state, or "unknown" (a failed read, an unexpected body — never a guess). */
 export function parseLibraryTrialViewer(ok: boolean, body: unknown): LibraryTrialViewerState | "unknown" {
   if (!ok || !isObject(body)) return "unknown";

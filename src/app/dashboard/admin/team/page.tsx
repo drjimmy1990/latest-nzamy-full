@@ -131,11 +131,11 @@ export default function AdminTeamPage() {
         </p>
       </div>
 
-      {/* The three roles, as src/lib/auth/staffRoles.ts grants them */}
+      {/* The staff roles, as src/lib/auth/staffRoles.ts grants them */}
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`${card} p-5 md:p-6 space-y-3`}>
         <div className="flex items-center gap-2">
           <ShieldCheck size={18} weight="duotone" className={isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"} />
-          <h2 className={`font-black text-sm ${strong}`}>الأدوار الثلاثة</h2>
+          <h2 className={`font-black text-sm ${strong}`}>أدوار الفريق</h2>
         </div>
         <ul className="space-y-2">
           {STAFF_ROLES_IN_ORDER.map((role) => (

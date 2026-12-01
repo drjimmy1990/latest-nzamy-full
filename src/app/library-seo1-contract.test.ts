@@ -49,29 +49,31 @@ test("every hub route renders on request through LibraryHubPage, with its own me
   const index = code("./laws/(index)/layout.tsx");
   assert.match(index, /export const dynamic = "force-dynamic";/);
   assert.ok(index.indexOf("<LibraryGuard>{children}</LibraryGuard>") > 0);
-  assert.ok(index.indexOf("<LawsIndexHub />") > index.indexOf("</LibraryGuard>"), "the list sits outside the guard");
+  // l21 (§2.2ن): a small link to /laws/page/1 replaces the list, still outside the guard.
+  assert.ok(index.indexOf("<LawsIndexLink />") > index.indexOf("</LibraryGuard>"), "the index link sits outside the guard");
+  assert.doesNotMatch(index, /<LawsIndexHub/, "the list of titles is not under the catalogue any more");
   // seo1 review: ONE site footer, printed after the list (negative control:
   // bd9a84f5 had the catalogue's own <Footer /> above the list, none here).
   assert.equal((index.match(/<Footer \/>/g) ?? []).length, 1);
-  assert.ok(index.indexOf("<Footer />") > index.indexOf("<LawsIndexHub />"), "the footer follows the list");
+  assert.ok(index.indexOf("<Footer />") > index.indexOf("<LawsIndexLink />"), "the footer follows the link");
   assert.doesNotMatch(code("./laws/(index)/page.tsx"), /<Footer|import Footer/, "the catalogue prints no footer of its own");
   assert.match(index, /<div className="min-h-screen">\s*<LibraryGuard>/);
 });
 
 test("a hub page: 404 for a bad or past-the-end number, /page/1 → the hub, nothing listed while closed", () => {
   const src = code("../components/library/LibraryHub.tsx");
-  const page = src.slice(src.indexOf("export async function LibraryHubPage"), src.indexOf("export async function LawsIndexHub"));
+  const page = src.slice(src.indexOf("export async function LibraryHubPage"), src.indexOf("export function LawsIndexLink"));
   assert.match(page, /const page = rawPage === undefined \? 1 : parseHubPage\(rawPage\);\s*if \(page === null\) notFound\(\);/);
-  assert.match(page, /if \(rawPage !== undefined && page === 1\) permanentRedirect\(hubRootPath\(kind\)\);/);
+  assert.match(page, /if \(rawPage !== undefined && page === 1 && kind !== "law"\) permanentRedirect\(hubRootPath\(kind\)\);/);
   assert.match(page, /if \(load\.status === "past-end"\) notFound\(\);/);
   assert.match(page, /load\.status === "closed" \? <ClosedHub kind=\{kind\} \/>/);
   // Closed → the hub's <head> is noindex too.
   assert.match(src, /noIndex: await hubLibraryClosed\(\),/);
   assert.doesNotMatch(page, /catch/, "a failed read is an error page, not an empty hub");
-  // Under /laws, a failed read leaves the list out of that one render only.
-  const index = src.slice(src.indexOf("export async function LawsIndexHub"));
-  assert.match(index, /if \(load\.status !== "ok"\) return null;/);
-  assert.match(index, /catch \(err\) \{[\s\S]*?return null;/);
+  // Under /laws (l21 §2.2ن): a plain link to the index, no read at all.
+  const index = src.slice(src.indexOf("export function LawsIndexLink"), src.indexOf("export async function libraryHubMetadata"));
+  assert.match(index, /<Link href=\{hubPagePath\("law", 1\)\}/);
+  assert.doesNotMatch(index, /loadHubPage/);
   // Names and links only — no موجز, no description, no article text.
   const list = src.slice(src.indexOf("export function LibraryHubList"), src.indexOf("function ClosedHub"));
   assert.doesNotMatch(list, /description|summary|excerpt|\.text\b/);
@@ -110,7 +112,7 @@ test("the library sitemaps: rendered on request, cached data, a failed read thro
   assert.match(src, /if \(error\) throw new Error/);
   assert.doesNotMatch(src, /catch|changeFrequency|priority|lawDateModified/);
   assert.match(src, /rowUpdatedDay\(row\.updated_at\)/);
-  assert.match(src, /if \(kind !== "law"\) out\.push\(\{ url: hubPageUrl\(kind, 1\) \}\);/);
+  assert.match(src, /\n  out\.push\(\{ url: hubPageUrl\(kind, 1\) \}\);/, "every hub's page 1, /laws/page/1 included (l21 §2.2ن)");
   const meta = code("../lib/library/libraryMetadata.ts");
   assert.doesNotMatch(meta, /changeFrequency|SITEMAP_PRIORITY/);
 });

@@ -578,7 +578,7 @@ test("P15: the subscribe and /pricing FAQs promise no prorated upgrade or billin
   for (const path of ["app/laws/subscribe/page.tsx", "constants/pricing/pricing.common.ts"]) {
     const faq = code(path);
     assert.doesNotMatch(faq, /تناسبياً|دورة الفوترة|الترقية فورية|prorat|billing cycle|instant and free/i, path);
-    assert.ok(faq.includes("يمكنك طلب الترقية أو التغيير في أي وقت؛ يراجع الفريق الطلب ويفعّله يدوياً."), `${path}: AR answer`);
+    assert.ok(faq.includes("يمكنك طلب الترقية أو التغيير في أي وقت؛ يراجع فريق نظامي الطلب ويفعّله لك."), `${path}: AR answer`);
     assert.ok(
       faq.includes("You can request an upgrade or a change at any time; the team reviews the request and activates it manually."),
       `${path}: EN answer`,

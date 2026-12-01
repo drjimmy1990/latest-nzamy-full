@@ -33,7 +33,9 @@ const SRC = join(import.meta.dirname, "..", "..");
 const ADMIN_API = join(SRC, "app", "api", "v1", "admin");
 
 const ALL_ACTIONS = [...STAFF_MATRIX.super_admin] as StaffAction[];
-const WRITE_ACTIONS = ALL_ACTIONS.filter((a) => a !== "read" && a !== "payments.read");
+// l21: library.admin is the library administration AREA (a read of its
+// screens for the auditor), not a write — the auditor holds it.
+const WRITE_ACTIONS = ALL_ACTIONS.filter((a) => a !== "read" && a !== "payments.read" && a !== "library.admin");
 
 // ─── 1. The pure role decision ────────────────────────────────────────────────
 
@@ -73,7 +75,7 @@ test("a failed staff read is fail-closed to auditor, and a refusal is a 503, not
 test("a non-admin is refused every action, even with the table missing or a super_admin row", () => {
   for (const action of ALL_ACTIONS) {
     for (const tableMissing of [true, false]) {
-      for (const role of ["super_admin", "operations", "auditor", null]) {
+      for (const role of ["super_admin", "operations", "auditor", "partner_ops", null]) {
         const d = staffDecision({ isAdmin: false, role, tableMissing }, action);
         assert.equal(d.allowed, false, `${action} / tableMissing=${tableMissing} / role=${role}`);
       }
@@ -109,7 +111,7 @@ test("before 20261019_30 runs (table missing) every admin keeps today's access",
 });
 
 test("a row's role decides exactly by the matrix", () => {
-  for (const role of ["super_admin", "operations", "auditor"] as StaffRole[]) {
+  for (const role of ["super_admin", "operations", "auditor", "partner_ops"] as StaffRole[]) {
     for (const action of ALL_ACTIONS) {
       const d = staffDecision({ isAdmin: true, role, tableMissing: false }, action);
       assert.equal(d.allowed, STAFF_MATRIX[role].has(action), `${role} → ${action}`);
@@ -313,6 +315,11 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l16 س٢٣: the Nezamy priority window (minutes + working hours).
   { file: "marketplace/priority/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   { file: "community/reports/[id]/route.ts", method: "PATCH", action: "community.moderate", logs: 1 },
+  // l21 (owner file 04 §2): publish / refuse a verified platform review — reviews.moderate (super_admin and
+  // partner_ops only; l21 fixer, review money L4)
+  { file: "platform-reviews/[id]/route.ts", method: "PATCH", action: "reviews.moderate", logs: 1 },
+  // l21 counter (owner file 04 §1 ب): the counter settings, super admin only
+  { file: "library-counter/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   { file: "broadcasts/route.ts", method: "POST", action: "broadcasts.send", logs: 1 },
   { file: "broadcasts/[id]/route.ts", method: "PATCH", action: "broadcasts.send", logs: 1 },
   // Controller ruling on concern 3: the auditor is read-only, so every other
@@ -386,9 +393,10 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // database functions write the audit rows themselves (20261206_12)
   { file: "restricted-cases/access/route.ts", method: "POST", action: "staff.manage", logs: 0 },
   // l20 (L20-08): payment links — super admin only (payments.refund + superAdminOnlyRefusal)
-  { file: "payment-links/route.ts", method: "POST", action: "payments.refund", logs: 1 },
-  { file: "payment-links/[id]/sync/route.ts", method: "POST", action: "payments.refund", logs: 1 },
-  { file: "payment-links/[id]/cancel/route.ts", method: "POST", action: "payments.refund", logs: 1 },
+  // l21 (owner file 01 §2): payment_links.write + role super_admin or partner_ops
+  { file: "payment-links/route.ts", method: "POST", action: "payment_links.write", logs: 1 },
+  { file: "payment-links/[id]/sync/route.ts", method: "POST", action: "payment_links.write", logs: 1 },
+  { file: "payment-links/[id]/cancel/route.ts", method: "POST", action: "payment_links.write", logs: 1 },
 ];
 
 for (const { file, method, action, logs } of GATES) {
@@ -397,7 +405,12 @@ for (const { file, method, action, logs } of GATES) {
     const writeAt = firstWriteAt(body);
     assert.ok(writeAt > -1, "no write found — the pin table is stale");
 
-    const gateNeedle = action === "per-field" ? "await requireStaff(" : `await requireStaff("${action}")`;
+    // l21: a library administration handler adds the library area to its gate.
+    const gateNeedle = action === "per-field"
+      ? "await requireStaff("
+      : isLibraryAdminFile(file)
+        ? `await requireStaff("${action}", { area: "library" })`
+        : `await requireStaff("${action}")`;
     const gateAt = body.indexOf(gateNeedle);
     assert.ok(gateAt > -1, `${gateNeedle} is missing`);
     assert.ok(gateAt < writeAt, "the staff gate must run before the first write");
@@ -644,8 +657,8 @@ test("nothing outside adminAudit.ts inserts into admin_audit_events (one row per
 
 test("requireStaff: requireAdmin first, the role from platform_staff with the service client, fail-closed", () => {
   const src = codeOnly(readFileSync(join(SRC, "lib/access-control.ts"), "utf8"));
-  const start = src.indexOf("export async function requireStaff(action: StaffAction)");
-  assert.ok(start > -1, "requireStaff(action: StaffAction) is missing");
+  const start = src.indexOf("export async function requireStaff(action: StaffAction, opts: StaffGateOptions = {})");
+  assert.ok(start > -1, "requireStaff(action: StaffAction, opts: StaffGateOptions = {}) is missing");
   const end = src.indexOf("\nexport ", start + 1);
   const fn = src.slice(start, end === -1 ? src.length : end);
   assert.ok(fn.indexOf("await requireAdmin()") > -1, "requireStaff must call requireAdmin()");
@@ -654,6 +667,13 @@ test("requireStaff: requireAdmin first, the role from platform_staff with the se
     "requireAdmin's 503/401/403 pass through unchanged",
   );
   assert.ok(fn.includes("staffDecision("), "the decision is the pure staffDecision()");
+  assert.ok(fn.includes("action, opts)"), "the area option reaches the decision");
+  assert.ok(
+    fn.includes("{ error: decision.error, code: FORBIDDEN_FOR_ROLE_CODE }, { status: 403 }"),
+    "l21: a role refusal (403) carries code forbidden_for_role",
+  );
+  assert.ok(fn.includes('decision.role === "partner_ops"') && fn.includes('action: "staff_action_refused"'),
+    "l21: a partner_ops refusal is written to the audit log");
   assert.ok(
     fn.includes("{ error: decision.error }, { status: decision.status }"),
     "a refusal answers the decision's 403 (role) or 503 (read failed)",
@@ -718,4 +738,176 @@ test("users.delete is a super_admin action only (the freeze and the purge both n
   for (const role of Object.keys(STAFF_MATRIX) as StaffRole[]) {
     assert.equal(STAFF_MATRIX[role].has("users.delete"), role === "super_admin", role);
   }
+});
+
+// ─── 3. l21: partner_ops (owner package v4.5, file 01; TC-16 / TC-17) ───────────
+
+/** A route of the library administration: its first segment starts with library or graph-. */
+function isLibraryAdminFile(file: string): boolean {
+  const first = file.split("/")[0];
+  return first.startsWith("library") || first.startsWith("graph-");
+}
+
+/** Every exported handler under /api/v1/admin, GET included, as "file METHOD" → its code. */
+function allAdminHandlers(): Map<string, string> {
+  const found = new Map<string, string>();
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (name === "route.ts") {
+        const rel = relative(ADMIN_API, p).split(sep).join("/");
+        const code = codeOnly(readFileSync(p, "utf8"));
+        for (const m of code.matchAll(/export (?:async function|const) (GET|POST|PUT|PATCH|DELETE)\b/g)) {
+          found.set(`${rel} ${m[1]}`, handler(rel, m[1]));
+        }
+      }
+    }
+  };
+  walk(ADMIN_API);
+  return found;
+}
+
+test("l21: every library administration handler, GET included, gates with the library area", () => {
+  const library = [...allAdminHandlers()].filter(([key]) => isLibraryAdminFile(key.split(" ")[0]));
+  assert.ok(library.length >= 30, `only ${library.length} library handlers found — the walk is stale`);
+  const bad: string[] = [];
+  for (const [key, code] of library) {
+    const calls = code.match(/await requireStaff\([^)]*\)/g) ?? [];
+    if (calls.length === 0) bad.push(`${key}: no requireStaff`);
+    for (const call of calls) if (!call.includes('{ area: "library" }')) bad.push(`${key}: ${call}`);
+    if (code.includes("requireAdmin(")) bad.push(`${key}: requireAdmin`);
+  }
+  assert.deepEqual(bad, [], "a library administration handler without the library area lets partner_ops in");
+});
+
+const asPartner = (action: StaffAction, library: boolean) =>
+  staffDecision({ isAdmin: true, role: "partner_ops", tableMissing: false }, action, library ? { area: "library" } : {});
+
+test("l21: the library area — partner_ops refused whatever the route's action; the others as before", () => {
+  // tickets.manage alone: partner_ops yes; with the library area: no (library issue reports)
+  assert.equal(asPartner("tickets.manage", false).allowed, true);
+  assert.deepEqual(asPartner("tickets.manage", true), { allowed: false, role: "partner_ops", status: 403, error: STAFF_ONLY_AR });
+  assert.equal(asPartner("read", true).allowed, false);
+  for (const role of ["super_admin", "operations"] as StaffRole[]) {
+    assert.equal(staffDecision({ isAdmin: true, role, tableMissing: false }, "tickets.manage", { area: "library" }).allowed, true, role);
+  }
+  assert.equal(staffDecision({ isAdmin: true, role: "auditor", tableMissing: false }, "read", { area: "library" }).allowed, true);
+  assert.equal(staffDecision({ isAdmin: true, role: "auditor", tableMissing: false }, "tickets.manage", { area: "library" }).allowed, false);
+  // no row (auditor): the library screens read as before
+  assert.equal(staffDecision({ isAdmin: true, role: null, tableMissing: false }, "read", { area: "library" }).allowed, true);
+  // a failed role read never lends the library area (it could be a partner's)
+  assert.deepEqual(
+    staffDecision({ isAdmin: true, role: null, tableMissing: false, readFailed: true }, "read", { area: "library" }),
+    { allowed: false, role: null, status: 503, error: STAFF_CHECK_UNAVAILABLE_AR },
+  );
+  assert.equal(staffDecision({ isAdmin: true, role: null, tableMissing: false, readFailed: true }, "read").allowed, true);
+  // before 20261019_30: today's rule (everything)
+  assert.equal(staffDecision({ isAdmin: true, role: null, tableMissing: true }, "read", { area: "library" }).allowed, true);
+  // a non-admin: never
+  assert.equal(staffDecision({ isAdmin: false, role: "super_admin", tableMissing: false }, "read", { area: "library" }).allowed, false);
+});
+
+/** The pinned gate of a write handler, as the route holds it (GATES). */
+function pinnedAction(file: string, method: string): StaffAction {
+  const g = GATES.find((x) => x.file === file && x.method === method);
+  assert.ok(g && g.action !== "per-field", `${file} ${method} is not pinned with one action`);
+  return g.action as StaffAction;
+}
+
+test("l21 TC-17: partner_ops is refused (403) on every route the owner forbids", () => {
+  const forbidden: Array<[string, string]> = [
+    ["coupons/route.ts", "POST"], ["coupons/[id]/route.ts", "PATCH"], ["coupons/[id]/route.ts", "DELETE"],
+    ["entitlements/grant/route.ts", "POST"], ["library-invitations/route.ts", "POST"], ["library-grants/[id]/route.ts", "PATCH"],
+    ["credits/route.ts", "POST"],
+    ["teams/route.ts", "POST"], ["teams/route.ts", "PATCH"],
+    ["settings/route.ts", "PATCH"], ["pricing-catalog/[serviceId]/route.ts", "PATCH"], ["offers/route.ts", "POST"],
+    ["users/[id]/route.ts", "DELETE"], ["users/[id]/account-type/route.ts", "POST"], ["users/[id]/demo/route.ts", "PATCH"],
+    ["broadcasts/route.ts", "POST"], ["broadcasts/[id]/route.ts", "PATCH"], ["journal/issues/route.ts", "POST"],
+    ["library/route.ts", "DELETE"], ["library/route.ts", "PATCH"], ["library-access/route.ts", "PUT"],
+    ["library-issue-reports/[id]/route.ts", "PATCH"], ["library-security-locks/[id]/lift/route.ts", "POST"],
+    ["library-monitor/settings/route.ts", "PUT"], ["graph-rag/route.ts", "POST"],
+    ["users/[id]/library-devices/route.ts", "POST"], ["subscriptions/route.ts", "POST"],
+    ["test-batches/purge/route.ts", "POST"], ["restricted-cases/access/route.ts", "POST"],
+  ];
+  for (const [file, method] of forbidden) {
+    const d = asPartner(pinnedAction(file, method), isLibraryAdminFile(file));
+    assert.equal(d.allowed, false, `${file} ${method}`);
+    assert.equal(!d.allowed && d.status, 403, `${file} ${method}`);
+  }
+  // users PATCH: changing the account type or the record is refused
+  for (const body of [{ user_type: "lawyer" }, { metadata: {} }]) {
+    assert.ok(usersPatchActions(body).some((a) => !asPartner(a, false).allowed), JSON.stringify(body));
+  }
+  // every library administration GET (a read of its screens) is refused too
+  const libraryGets = [...allAdminHandlers().keys()].filter((k) => k.endsWith(" GET") && isLibraryAdminFile(k.split(" ")[0]));
+  assert.ok(libraryGets.length >= 15, `only ${libraryGets.length} library GETs`);
+  for (const key of libraryGets) assert.equal(asPartner("read", true).allowed, false, key);
+});
+
+test("l21 TC-16 / TC-18: partner_ops passes the operational and the monitored money routes", () => {
+  const allowed: Array<[string, string]> = [
+    ["verifications/[id]/route.ts", "PATCH"], ["service-orders/[id]/route.ts", "PATCH"],
+    ["marketplace/requests/[id]/route.ts", "PATCH"], ["marketplace/acceptances/[id]/route.ts", "PATCH"],
+    ["receipts/route.ts", "POST"], ["documents/[id]/hold/route.ts", "PATCH"],
+    ["tickets/route.ts", "POST"], ["tickets/[id]/route.ts", "PATCH"], ["tickets/[id]/reply/route.ts", "POST"],
+    ["feature-requests/[id]/route.ts", "PATCH"],
+    ["community/moderation/[id]/route.ts", "PATCH"], ["community/reports/[id]/route.ts", "PATCH"],
+    ["users/[id]/suspension-appeal/route.ts", "PATCH"],
+    ["payments/orders/[id]/refund/route.ts", "POST"], ["payments/orders/[id]/credit-note/route.ts", "POST"],
+    ["payment-links/route.ts", "POST"], ["payment-links/[id]/sync/route.ts", "POST"], ["payment-links/[id]/cancel/route.ts", "POST"],
+  ];
+  for (const [file, method] of allowed) {
+    assert.equal(asPartner(pinnedAction(file, method), false).allowed, true, `${file} ${method}`);
+  }
+  for (const body of [{ status: "suspended" }, { status: "active" }, { verified: true }]) {
+    for (const a of usersPatchActions(body)) assert.equal(asPartner(a, false).allowed, true, JSON.stringify(body));
+  }
+  // the read screens outside the library: users, subscriptions, payments, entitlements
+  assert.equal(asPartner("read", false).allowed, true);
+  assert.equal(asPartner("payments.read", false).allowed, true);
+});
+
+test("l21 TC-18: the payment-link and refund handlers notify the super admins of a partner's action", () => {
+  for (const [file, method] of [["payment-links/route.ts", "POST"], ["payment-links/[id]/cancel/route.ts", "POST"], ["payments/orders/[id]/refund/route.ts", "POST"]]) {
+    const body = handler(file, method);
+    assert.ok(body.includes("notifySuperAdminsOfPartnerAction(gate.role"), `${file} ${method}`);
+  }
+  const refund = handler("payments/orders/[id]/refund/route.ts", "POST");
+  assert.ok(refund.includes("monitored: { role: gate.role"), "a partner's refund is a monitored refund (reason + audit before the claim)");
+});
+
+// ── l21 fixer ───────────────────────────────────────────────────────────────
+// NEGATIVE CONTROLS (run, FAILED as expected): the journal entries GET back to
+// requireStaff("read") → "money L2" fails; the moderation PATCH without
+// `p_seen_at: seenAt` → "money L3 / L4" fails.
+test("l21 fixer (money L2): the journal admin GETs and the library-devices GET carry the library area — partner_ops refused", () => {
+  for (const [file, method] of [
+    ["journal/entries/route.ts", "GET"],
+    ["journal/issues/route.ts", "GET"],
+    ["users/[id]/library-devices/route.ts", "GET"],
+  ] as const) {
+    assert.ok(handler(file, method).includes('await requireStaff("read", { area: "library" })'), `${file} ${method}`);
+  }
+  assert.equal(staffDecision({ isAdmin: true, role: "partner_ops", tableMissing: false }, "read", { area: "library" }).allowed, false);
+  for (const role of ["super_admin", "operations", "auditor"] as const) {
+    assert.equal(staffDecision({ isAdmin: true, role, tableMissing: false }, "read", { area: "library" }).allowed, true, role);
+  }
+});
+
+test("l21 fixer (money L3 / L4): review moderation is reviews.moderate (super_admin, partner_ops) and binds to the text seen", () => {
+  const patch = handler("platform-reviews/[id]/route.ts", "PATCH");
+  assert.ok(patch.includes('await requireStaff("reviews.moderate")'));
+  assert.ok(patch.includes("p_seen_at: seenAt"), "the decision carries the updated_at the moderator saw");
+  assert.ok(patch.includes('if (data === "changed")') && /code: "review_changed" \}, \{ status: 409 \}/.test(patch));
+  assert.ok(handler("platform-reviews/route.ts", "GET").includes('await requireStaff("reviews.moderate")'));
+  for (const role of ["super_admin", "partner_ops"] as const) {
+    assert.equal(staffDecision({ isAdmin: true, role, tableMissing: false }, "reviews.moderate").allowed, true, role);
+  }
+  for (const role of ["operations", "auditor"] as const) {
+    assert.equal(staffDecision({ isAdmin: true, role, tableMissing: false }, "reviews.moderate").allowed, false, role);
+  }
+  const sql = readFileSync(join(ADMIN_API, "..", "..", "..", "..", "..", "supabase", "migrations", "20261220_41_platform_reviews.sql"), "utf8");
+  assert.ok(sql.includes("where id = p_id and updated_at = p_seen_at;"));
+  assert.ok(sql.includes("drop function if exists public.platform_review_moderate(uuid, uuid, text, text);"));
 });

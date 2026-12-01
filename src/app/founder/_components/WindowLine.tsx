@@ -1,22 +1,18 @@
 "use client";
 
-import { windowLineAr } from "@/lib/founder/founderWindow";
-import { FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE, FOUNDER_FALLBACK_STARTS_AT } from "@/lib/founder/landingCopy";
+import { FOUNDER_WINDOW_LINE_AR } from "@/lib/campaigns/lawsOfferV4";
 import { useFounderWindow } from "./FounderWindowProvider";
 
-/** «النافذة: من … حتى … (شهر واحد فقط) أو اكتمال المقاعد.» — the server's dates when it sent them. */
+/**
+ * Under the join button. l21 (owner v4.5, «07_استقاء…» §2 item ١ and «03_…»
+ * §1 item ٢): no dates on /founder any more («17 ديسمبر» / «31 مارس 2027»
+ * removed) — the line ties the offer to the seat cap instead. The live
+ * countdown above (HeroMeter) still counts to the server's real end, so the
+ * page never hides when the sale closes.
+ */
 export function WindowLine({ className }: { className?: string }) {
   const { read } = useFounderWindow();
-  // No campaign configured: no dates to promise (the button says so).
+  // No campaign configured: no window to describe (the button says so).
   if (read?.kind === "unconfigured") return null;
-  const line =
-    read?.kind === "window"
-      ? windowLineAr(read.startsAtMs, read.endsAtMs)
-      : windowLineAr(Date.parse(FOUNDER_FALLBACK_STARTS_AT), Date.parse(FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE));
-  // Intl output may differ by a bidi mark between the server and the browser.
-  return (
-    <p className={className} suppressHydrationWarning>
-      {line}
-    </p>
-  );
+  return <p className={className}>{FOUNDER_WINDOW_LINE_AR}</p>;
 }

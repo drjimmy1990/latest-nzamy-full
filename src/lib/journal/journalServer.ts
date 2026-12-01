@@ -19,12 +19,17 @@ import {
   ENTRY_COLUMNS,
   ISSUE_COLUMNS,
   JOURNAL_FLAG,
+  cleanMediaPath,
   entriesForIssue,
   issueIsPublic,
+  issueOpenToRegistered,
   issuePaths,
   issueTitleAr,
+  openWindowOnSend,
   pdfConfigured,
+  pickFeatured,
   shapeEntryForViewer,
+  viewerForIssue,
   type JournalEntryRow,
   type JournalIssueRow,
   type JournalViewer,
@@ -58,37 +63,142 @@ export async function journalViewerFor(userId: string | null): Promise<JournalVi
 
 type Db = SupabaseClient;
 
+/** An approved issue as the public pages get it (no draft, no admin field). */
+export interface PublicJournalIssue {
+  id: string;
+  period_month: string;
+  title: string;
+  coverPath: string | null;
+  bannerPath: string | null;
+  socialPath: string | null;
+  /** Every registered account reads it in full right now (owner 11-29). */
+  openToRegistered: boolean;
+}
+
 export interface PublicJournal {
   state: "ok" | "schema_missing" | "error";
   entries: PublicJournalEntry[];
-  issues: Array<Pick<JournalIssueRow, "id" | "period_month" | "title">>;
+  issues: PublicJournalIssue[];
+  /** The newest approved issue (the page's banner and «أبرز العدد»), or null. */
+  latest: PublicJournalIssue | null;
+  /** «أبرز العدد»: the newest issue's items marked is_featured (else its first ones), at most FEATURED_COUNT (pickFeatured). */
+  featuredIds: string[];
 }
 
-/** The approved entries (newest first) and the approved issues, shaped for the viewer. */
-export async function loadPublicJournal(viewer: JournalViewer, limit = 100): Promise<PublicJournal> {
+function publicIssue(r: JournalIssueRow, now: Date): PublicJournalIssue {
+  return {
+    id: r.id,
+    period_month: r.period_month,
+    title: r.title,
+    coverPath: cleanMediaPath(r.cover_path),
+    bannerPath: cleanMediaPath(r.banner_path),
+    socialPath: cleanMediaPath(r.social_path),
+    openToRegistered: issueOpenToRegistered(r, now),
+  };
+}
+
+/**
+ * The approved entries (newest first) and the approved issues, shaped on the
+ * server for the viewer. `viewer` is the account's own standing (library
+ * subscriber / admin, or not); an item carried by an issue inside its open
+ * window is shaped in full for any SIGNED-IN account (viewerForIssue) — the
+ * same answer the issue page and its PDF give.
+ */
+export async function loadPublicJournal(
+  viewer: JournalViewer,
+  opts: { signedIn?: boolean; now?: Date } = {},
+  limit = 100,
+): Promise<PublicJournal> {
+  const empty = { entries: [], issues: [], latest: null, featuredIds: [] };
+  const now = opts.now ?? new Date();
   try {
     const db = await createServiceClient();
     const [entries, issues] = await Promise.all([
       db.from("journal_entries").select(ENTRY_COLUMNS).eq("status", "approved")
         .order("published_on", { ascending: false }).order("id", { ascending: true }).limit(limit),
-      db.from("journal_issues").select("id, period_month, title, status").in("status", ["approved", "sending", "sent"])
+      db.from("journal_issues").select(ISSUE_COLUMNS).in("status", ["approved", "sending", "sent"])
         .order("period_month", { ascending: false }).limit(36),
     ]);
     const err = entries.error ?? issues.error;
     if (err) {
-      if (isJournalSchemaMissing(err)) return { state: "schema_missing", entries: [], issues: [] };
+      if (isJournalSchemaMissing(err)) return { state: "schema_missing", ...empty };
       console.error("[journal] public read failed:", err.code ?? "no-code");
-      return { state: "error", entries: [], issues: [] };
+      return { state: "error", ...empty };
     }
+    const issueRows = (issues.data ?? []) as unknown as JournalIssueRow[];
+    const issueById = new Map(issueRows.map((r) => [r.id, r]));
+    // Which approved issue carries each entry (and where in it).
+    const issueOf = new Map<string, { issueId: string; position: number }>();
+    if (issueRows.length) {
+      const { data: links, error: lErr } = await db
+        .from("journal_issue_entries").select("entry_id, issue_id, position").in("issue_id", issueRows.map((r) => r.id)).limit(5000);
+      if (lErr) {
+        console.error("[journal] public issue links read failed:", lErr.code ?? "no-code");
+        return { state: "error", ...empty };
+      }
+      for (const l of (links ?? []) as Array<{ entry_id: string; issue_id: string; position: number }>) {
+        issueOf.set(l.entry_id, { issueId: l.issue_id, position: l.position });
+      }
+    }
+    const signedIn = !!opts.signedIn;
     const shaped = ((entries.data ?? []) as unknown as JournalEntryRow[])
-      .map((r) => shapeEntryForViewer(r, viewer))
+      .map((r) => {
+        const carrier = issueOf.get(r.id);
+        const v = viewerForIssue(viewer, signedIn, carrier ? issueById.get(carrier.issueId) : null, now);
+        return shapeEntryForViewer(r, v);
+      })
       .filter((x): x is PublicJournalEntry => x !== null);
-    const iss = ((issues.data ?? []) as unknown as JournalIssueRow[]).map(({ id, period_month, title }) => ({ id, period_month, title }));
-    return { state: "ok", entries: shaped, issues: iss };
+    const publicIssues = issueRows.map((r) => publicIssue(r, now));
+    const latest = publicIssues[0] ?? null;
+    const shownIds = new Set(shaped.map((e) => e.id));
+    const featuredRow = new Set(
+      ((entries.data ?? []) as unknown as JournalEntryRow[]).filter((r) => r.is_featured === true).map((r) => r.id),
+    );
+    const featuredIds = latest
+      ? pickFeatured(
+          [...issueOf.entries()]
+            .filter(([id, c]) => c.issueId === latest.id && shownIds.has(id))
+            .sort((a, b) => a[1].position - b[1].position)
+            .map(([id]) => ({ id, featured: featuredRow.has(id) })),
+        )
+      : pickFeatured(shaped.map((e) => ({ id: e.id, featured: featuredRow.has(e.id) })));
+    return { state: "ok", entries: shaped, issues: publicIssues, latest, featuredIds };
   } catch (err) {
     console.error("[journal] public read threw:", err instanceof Error ? err.name : "error");
-    return { state: "error", entries: [], issues: [] };
+    return { state: "error", ...empty };
   }
+}
+
+/**
+ * What the public pages need to know without a session (navbar link, the
+ * dashboard menu row, the /laws «العدد الجديد» card): the switch, and the
+ * newest approved issue — nothing personal, nothing a visitor may not see.
+ */
+export interface JournalStatus {
+  enabled: boolean;
+  latest: { id: string; title: string; periodMonth: string; coverPath: string | null } | null;
+}
+
+export async function loadJournalStatus(): Promise<JournalStatus> {
+  if (!(await journalEnabled())) return { enabled: false, latest: null };
+  try {
+    const db = await createServiceClient();
+    const { data, error } = await db
+      .from("journal_issues").select("id, title, period_month, cover_path")
+      .in("status", ["approved", "sending", "sent"])
+      .order("period_month", { ascending: false }).limit(1).maybeSingle();
+    if (error || !data) return { enabled: true, latest: null };
+    const r = data as { id: string; title: string; period_month: string; cover_path: string | null };
+    return { enabled: true, latest: { id: r.id, title: r.title, periodMonth: r.period_month, coverPath: cleanMediaPath(r.cover_path) } };
+  } catch {
+    return { enabled: true, latest: null };
+  }
+}
+
+/** The /journal page's gate: the switch, and whether this account is a platform admin (an admin previews it while off). */
+export async function journalPageAccess(userId: string | null): Promise<{ enabled: boolean; admin: boolean }> {
+  const [enabled, admin] = await Promise.all([journalEnabled(), userId ? isPlatformAdmin(userId) : Promise.resolve(false)]);
+  return { enabled, admin };
 }
 
 export interface IssueWithEntries {
@@ -214,8 +324,15 @@ export async function sendIssueBatch(db: Db, issueId: string, limit = SEND_BATCH
   if (issue.status !== "approved" && issue.status !== "sending") return { ok: true, skipped: "not_approved", ...empty };
 
   if (issue.status === "approved") {
+    // Owner 11-29: the first issue ever sent opens to every registered account
+    // for one month from now. A failed count stamps nothing (stays closed).
+    const { count: sentBefore, error: sbErr } = await db
+      .from("journal_issues").select("id", { count: "exact", head: true })
+      .in("status", ["sending", "sent"]).neq("id", issueId);
+    const window = sbErr ? null : openWindowOnSend(issue, sentBefore ?? 0);
+    const startedAt = new Date().toISOString();
     await db.from("journal_issues")
-      .update({ status: "sending", send_started_at: new Date().toISOString() })
+      .update(window ? { status: "sending", send_started_at: startedAt, open_to_registered_until: window } : { status: "sending", send_started_at: startedAt })
       .eq("id", issueId).eq("status", "approved");
   }
 
@@ -358,7 +475,8 @@ export async function currentUserId(): Promise<string | null> {
 /**
  * One issue as `userId` may see it: switch off → "disabled" (an admin still
  * previews); a draft → "not_found" for everyone but an admin; the entries
- * shaped for the viewer (visitor: title + date).
+ * shaped for the viewer (visitor: title + date + picture; a signed-in
+ * account inside the issue's open window: in full).
  */
 export async function issueViewFor(issueId: string, userId: string | null): Promise<IssueView> {
   try {
@@ -370,7 +488,8 @@ export async function issueViewFor(issueId: string, userId: string | null): Prom
     if (!loaded) return { kind: "not_found" };
     const isPublic = issueIsPublic(loaded.issue);
     if (!isPublic && !admin) return { kind: "not_found" };
-    const viewer: JournalViewer = admin ? "subscriber" : await journalViewerFor(userId);
+    // Owner 11-29: inside the issue's open window a signed-in account reads it in full.
+    const viewer: JournalViewer = admin ? "subscriber" : viewerForIssue(await journalViewerFor(userId), !!userId, loaded.issue);
     const entries = loaded.rows
       .map((r) => shapeEntryForViewer(r, viewer))
       .filter((x): x is PublicJournalEntry => x !== null);

@@ -34,8 +34,10 @@ import {
   LIBRARY_TRIAL_REDEEMED_AR,
   LIBRARY_TRIAL_VIEWER_ENDPOINT,
   LICENCE_VERIFY_HREF,
+  LAWS_OFFER_FOUNDER_MEMO_AR,
   lawsOfferView,
   lawsOfferViewForViewer,
+  libraryTrialViewerFounderSeat,
   parseLibraryTrialViewer,
   type LibraryTrialViewerState,
 } from "@/lib/campaigns/libraryTrialOffer";
@@ -51,6 +53,7 @@ export function LawsOfferStatus() {
   const { loading: userLoading, isLoggedIn, userType, practiceKind } = useUser();
   const signedIn = !userLoading && isLoggedIn;
   const [viewer, setViewer] = useState<LibraryTrialViewerState | "loading" | "unknown">("loading");
+  const [founderSeat, setFounderSeat] = useState(false);
   const trial = useLibraryTrial(true);
   const [endedNow, setEndedNow] = useState(false);
   const onEnd = useCallback(() => setEndedNow(true), []);
@@ -59,10 +62,15 @@ export function LawsOfferStatus() {
     if (!signedIn) return;
     let alive = true;
     fetch(LIBRARY_TRIAL_VIEWER_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store" })
-      .then(async (res) => parseLibraryTrialViewer(res.ok, await res.json().catch(() => null)))
-      .catch(() => "unknown" as const)
-      .then((v) => {
-        if (alive) setViewer(v);
+      .then(async (res) => {
+        const body = await res.json().catch(() => null);
+        return { v: parseLibraryTrialViewer(res.ok, body), seat: libraryTrialViewerFounderSeat(res.ok, body) };
+      })
+      .catch(() => ({ v: "unknown" as const, seat: false }))
+      .then(({ v, seat }) => {
+        if (!alive) return;
+        setViewer(v);
+        setFounderSeat(seat);
       });
     return () => {
       alive = false;
@@ -117,12 +125,14 @@ export function LawsOfferStatus() {
       {view === "eligible" && (
         <div className="space-y-3">
           <Link href={LIBRARY_TRIAL_ACTIVATE_HREF} className={goldBtn}>
-            فعّل الشهر المجاني الآن ←
+            {founderSeat ? "فعّل الشهر مجاناً الآن ←" : "فعّل الشهر والمذكرة مجاناً الآن ←"}
           </Link>
           <p className="text-sm text-white/75">
             تظهر لك فاتورة الباقة الشهرية ويُطبَّق كوبون{" "}
             <b dir="ltr" className="font-mono text-[#E6CD8E]">{LIBRARY_TRIAL_COUPON}</b> فيصبح المبلغ المستحق صفراً — بلا
-            بطاقة بنكية وبلا تجديد تلقائي.
+            بطاقة بنكية وبلا تجديد تلقائي
+            {/* l21 fixer: a founder-seat holder gets no free memo credit (20261220_20) — never promise it to him */}
+            {founderSeat ? <>. {LAWS_OFFER_FOUNDER_MEMO_AR}</> : "، ويُضاف لحسابك رصيد مذكرة قانونية مجانية واحدة."}
           </p>
         </div>
       )}
