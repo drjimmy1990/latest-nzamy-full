@@ -83,11 +83,11 @@ test("the free memo: the owner's seven kinds, priced from draftKinds.ts", () => 
     kinds.map((k) => [k.label, k.price]),
     [
       ["صحيفة دعوى", 200],
-      ["مذكرة رد ودفاع", 500],
+      ["مذكرة جوابية/رد", 500],
       ["مذكرة تكميلية", 500],
       ["مذكرة ختامية", 500],
-      ["لائحة استئناف", 800],
-      ["صحيفة طعن بالنقض", 1500],
+      ["استئناف", 800],
+      ["نقض", 1500],
       ["التماس إعادة نظر", 1500],
     ],
   );
@@ -96,7 +96,8 @@ test("the free memo: the owner's seven kinds, priced from draftKinds.ts", () => 
 
 test("the owner's banners, word for word; /founder's with the manifest cap and no date", () => {
   assert.equal(LAWS_OFFER_BANNER_AR, "⚖️ للمحامي المرخّص فقط · ولفترة محدودة قبل اكتمال العدد");
-  assert.equal(FOUNDER_BANNER_AR, "⚖️ للمحامي المرخّص فقط · ولفترة محدودة وحتى اكتمال ١٬٠٩٦ مقعداً");
+  // l21 fixer (review L6): /founder carries the owner's sentence word for word, the same as /laws-offer
+  assert.equal(FOUNDER_BANNER_AR, "⚖️ للمحامي المرخّص فقط · ولفترة محدودة قبل اكتمال العدد");
   assert.equal(SAMPLES_NOTE_AR, "المقصود بالعرض مستوى البناء والتأصيل. يراجع المحامي كل مذكرة ويعتمدها قبل تقديمها.");
   for (const line of [FOUNDER_WINDOW_LINE_AR, founderPulseText("مقعدان", false), founderPulseText(null, true), founderPulseText(null, false)]) {
     assert.ok(line.includes("١٬٠٩٦"), line);

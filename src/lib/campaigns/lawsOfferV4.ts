@@ -22,13 +22,14 @@
  */
 import { quote, PAYABLE_ITEMS, type PayableItem } from "../payments/catalog.ts";
 import { DRAFT_KINDS, type DraftKindId } from "../ai/draftKinds.ts";
+import { FREE_MEMO_KINDS as MEMO_KIND_IDS, freeMemoKindLabel } from "../membership/freeMemo.ts";
 import { amountAr, FOUNDER_MANIFEST_CAPACITY } from "../founder/landingCopy.ts";
 import { toArabicDigits } from "../services/arabicCount.ts";
 
 export const LAWS_OFFER_TERMS_PATH = "/laws-offer-terms";
 
-/** The free-memo entry point (the memo builder owns what happens there). */
-export const FREE_MEMO_HREF = "/ai/draft?use=free-memo";
+/** The free-memo entry point and the method's wording: one source, freeMemo.ts (l21 fixer). */
+export { FREE_MEMO_HREF, FREE_MEMO_METHOD_AR } from "../membership/freeMemo.ts";
 
 /** The owner's banner on /laws-offer (03 §1 item ٢), word for word. */
 export const LAWS_OFFER_BANNER_AR = "⚖️ للمحامي المرخّص فقط · ولفترة محدودة قبل اكتمال العدد";
@@ -36,32 +37,25 @@ export const LAWS_OFFER_BANNER_AR = "⚖️ للمحامي المرخّص فقط
 /** «١٬٠٩٦» — the manifest's founder capacity. */
 export const FOUNDER_CAP_AR = amountAr(FOUNDER_MANIFEST_CAPACITY * 100);
 
-/** The owner's banner on /founder (07 §2 item ١ / §3 item ٢), with the manifest's cap. */
-export const FOUNDER_BANNER_AR = `⚖️ للمحامي المرخّص فقط · ولفترة محدودة وحتى اكتمال ${FOUNDER_CAP_AR} مقعداً`;
+/**
+ * The owner's banner on /founder, word for word (00 §2 / 03 §1 item ٢; l21
+ * fixer, review L6): the same sentence as /laws-offer. The seat cap is shown
+ * by the page's own seats meter, never inside the banner.
+ */
+export const FOUNDER_BANNER_AR = "⚖️ للمحامي المرخّص فقط · ولفترة محدودة قبل اكتمال العدد";
 
 /** The samples' note (07 §3 item ١), word for word. */
 export const SAMPLES_NOTE_AR = "المقصود بالعرض مستوى البناء والتأصيل. يراجع المحامي كل مذكرة ويعتمدها قبل تقديمها.";
 
 /**
- * How the memo is prepared, in the owner's customer wording (03 §6): never
- * «يدوياً» / «المراجعة التشغيلية».
- */
-export const FREE_MEMO_METHOD_AR = "صياغة ومراجعة محكّمة وفق منهجية الصائغ القانوني وباعتماد المحامي";
-
-/**
  * The seven kinds the free memo covers, in the owner's order and with his
- * names (the founder page's FOUNDER_WORK_KINDS), each tied to the drafter
- * kind whose price it shows.
+ * names («الأنواع السبعة», file 03 §2) — read from freeMemo.ts, the one list
+ * the memo flow, the popup and the admin screen also read (l21 fixer). Each
+ * is tied to the drafter kind whose price it shows.
  */
-export const FREE_MEMO_KINDS: ReadonlyArray<{ label: string; kind: DraftKindId }> = Object.freeze([
-  { label: "صحيفة دعوى", kind: "claim" },
-  { label: "مذكرة رد ودفاع", kind: "reply" },
-  { label: "مذكرة تكميلية", kind: "supplementary" },
-  { label: "مذكرة ختامية", kind: "closing" },
-  { label: "لائحة استئناف", kind: "appeal" },
-  { label: "صحيفة طعن بالنقض", kind: "cassation" },
-  { label: "التماس إعادة نظر", kind: "petition" },
-] as const);
+export const FREE_MEMO_KINDS: ReadonlyArray<{ label: string; kind: DraftKindId }> = Object.freeze(
+  MEMO_KIND_IDS.map((kind) => Object.freeze({ label: freeMemoKindLabel(kind), kind })),
+);
 
 export interface FreeMemoKindView {
   label: string;

@@ -9786,6 +9786,18 @@ select 'l21 memo: a cancelled free memo request gives its credit back once (trg_
        coalesce((select count(*) = 1 from pg_catalog.pg_trigger t
                   where t.tgrelid = 'public.service_requests'::regclass
                     and t.tgname = 'trg_90_service_requests_free_memo_restore' and not t.tgisinternal), false) as ok;
+select 'l21 memo (fixer H1): trg_01 locks a free memo request''s status to the team — never the market, never out of cancelled — and is SECURITY INVOKER (run 20261220_20)' as check,
+       coalesce((select count(*) = 1 from pg_catalog.pg_trigger t
+                  where t.tgrelid = 'public.service_requests'::regclass
+                    and t.tgname = 'trg_01_service_requests_free_memo_lock' and not t.tgisinternal and t.tgenabled <> 'D'), false)
+       and coalesce((select not p.prosecdef from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.guard_free_memo_request_status()')), false) as ok;
+select 'l21 memo (fixer M3 / L5 / kinds): free_memo_request_create takes the owner''s seven kinds, re-checks the licence, and goes automatic only with the stage D credit run (run 20261220_20)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, '''rejoinder''') = 0
+                        and pg_catalog.strpos(p.prosrc, 'licence_not_verified') > 0
+                        and pg_catalog.strpos(p.prosrc, 'ai_start_run_with_credit') > 0
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb)')), false) as ok;
 -- <<< verify:l21_free_memo
 -- >>> verify:l21_partner_ops_role
 -- l21 partner builder — 20261220_30_partner_ops_role.sql (owner package v4.5, file 01, partner_ops).

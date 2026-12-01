@@ -6,20 +6,25 @@
  * hours old (day 3) and less than 14 days old, never nudged before, whose
  * lawyer said «لا تذكرني» to nobody (popup_never_at null), who OPTED IN to
  * WhatsApp (user_settings.whatsapp_notifications = true — a missing row is
- * NOT an opt-in, the column's default is false) and has a Saudi mobile.
+ * NOT an opt-in, the column's default is false), who did not stop the
+ * LAWYER30 offers («إيقاف العروض»: the redemption's followups_stopped_at —
+ * l21 fixer) and has a Saudi mobile.
  *
  * How: like dispatchVerificationToN8n (src/lib/n8n/dispatch.ts) — inert until
  * N8N_WEBHOOK_BASE_URL is set, X-Webhook-Secret when N8N_WEBHOOK_SECRET is
- * set, never throws, 5 s timeout. It POSTs to `${base}/lib30-day3-free-memo`
- * the template name, the mobile, the first name and the CTA link; the n8n
- * workflow (operator step — no n8n write from here) sends the approved
- * template nezamy_lib30_day3_free_memo_v1 through the existing Zernio path.
+ * set, never throws, 5 s timeout. It POSTs to
+ * `${base}/nzamy-ops/lawyer30-day3-reminder` — the owner's contract (file 02,
+ * row ٣٠; docs/security/n8n-keys-and-contracts.md; l21 fixer, review M1):
+ * `user_id`, `name_two_part`, `phone`, `days_left`, `cta_url` (+ `template`,
+ * the approved template's name). The n8n workflow (operator step — no n8n
+ * write from here) sends nezamy_lib30_day3_free_memo_v1 through the existing
+ * Zernio path.
  *
  * Pure except dispatchFreeMemoDay3 (fetch is injected for tests).
  */
 import { FREE_MEMO_DAY3_TEMPLATE, FREE_MEMO_HREF } from "../membership/freeMemo.ts";
 
-export const FREE_MEMO_DAY3_PATH = "lib30-day3-free-memo";
+export const FREE_MEMO_DAY3_PATH = "nzamy-ops/lawyer30-day3-reminder";
 const DAY_MS = 86_400_000;
 
 export interface Day3Candidate {
@@ -31,6 +36,8 @@ export interface Day3Candidate {
   whatsappDay3At: string | null;
   popupNeverAt: string | null;
   optedIn: boolean;
+  /** «إيقاف العروض» on his LAWYER30 redemption (followups_stopped_at set). */
+  offersStopped?: boolean;
   phone: string | null;
   name: string | null;
 }
@@ -50,27 +57,34 @@ export function day3Due(c: Day3Candidate, now: Date): boolean {
   if (c.remaining < 1 || ends <= t) return false;
   const age = t - created;
   if (age < 2 * DAY_MS || age >= 14 * DAY_MS) return false;
-  if (c.whatsappDay3At || c.popupNeverAt) return false;
+  if (c.whatsappDay3At || c.popupNeverAt || c.offersStopped === true) return false;
   return c.optedIn && saudiMobile(c.phone) !== null;
 }
 
+/** The owner's contract (file 02 row ٣٠): snake_case keys, plus the template's name. */
 export interface Day3Payload {
   template: string;
+  user_id: string;
+  name_two_part: string;
   phone: string;
-  firstName: string;
-  ctaUrl: string;
+  days_left: number;
+  cta_url: string;
 }
 
-export function day3Payload(c: Day3Candidate, siteUrl: string): Day3Payload | null {
+export function day3Payload(c: Day3Candidate, siteUrl: string, now: Date = new Date()): Day3Payload | null {
   const phone = saudiMobile(c.phone);
   if (!phone) return null;
   const site = siteUrl.trim().replace(/\/+$/, "");
-  const first = (c.name ?? "").trim().split(/\s+/)[0] ?? "";
+  const twoPart = (c.name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).join(" ");
+  const ends = Date.parse(c.endsAt);
+  const daysLeft = Number.isFinite(ends) ? Math.max(0, Math.ceil((ends - now.getTime()) / DAY_MS)) : 0;
   return {
     template: FREE_MEMO_DAY3_TEMPLATE,
+    user_id: c.userId,
+    name_two_part: twoPart.slice(0, 60),
     phone,
-    firstName: first.slice(0, 40),
-    ctaUrl: /^https:\/\//.test(site) ? `${site}${FREE_MEMO_HREF}` : FREE_MEMO_HREF,
+    days_left: daysLeft,
+    cta_url: /^https:\/\//.test(site) ? `${site}${FREE_MEMO_HREF}` : FREE_MEMO_HREF,
   };
 }
 

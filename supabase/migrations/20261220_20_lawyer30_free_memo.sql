@@ -49,10 +49,14 @@
 --      p_description, p_requester, p_metadata) → jsonb. SECURITY DEFINER,
 --      service role only. Under a per-user advisory lock and the credit row's
 --      lock: a replay of the same request id answers the first result; the
---      switch on → auto_mode; Article 18 (an advocate lawyer) →
---      not_advocate_lawyer; the kind must be one of the eight kinds
---      ai_start_run_with_credit accepts for drafting_work (rejoinder
---      included, owner ٤١٠) → invalid_kind; no open credit → no_credit
+--      switch on AND the sayegh stage D credit run present (a body of
+--      ai_start_run_with_credit that names 'lawyer30_offer_v4') → auto_mode,
+--      the switch alone changes nothing (l21 fixer, review M3); Article 18 (an
+--      advocate lawyer) → not_advocate_lawyer; the licence still verified →
+--      else licence_not_verified (l21 fixer, review L5); the kind must be one
+--      of the owner's SEVEN kinds (claim, reply, supplementary, closing,
+--      appeal, cassation, petition — «الأنواع السبعة»; the rejoinder is a
+--      founder kind only) → invalid_kind; no open credit → no_credit
 --      (reason none | used | expired). Then ONE transaction: the
 --      service_requests row (type ai_draft, receiver ai_workspace, status
 --      pending_manual_fulfillment, metadata.campaign_code 'LAWYER30',
@@ -64,6 +68,13 @@
 --      order back to in_review, it still counts as delivered) gives
 --      its credit back ONCE — trigger trg_90_service_requests_free_memo_restore
 --      (the same rule as ai_fail_run for a failed credit run).
+--
+--   7b. (l21 fixer, review H1) trg_01_service_requests_free_memo_lock: only
+--      the team (postgres / service_role / supabase_admin) changes a free-memo
+--      row's status; no role moves it into a market status or out of
+--      cancelled; a session never inserts a free_memo / pending_manual_
+--      fulfillment row. So the credit comes back only after the team's cancel,
+--      and the row never reaches the public market.
 --
 --   8. public.admin_free_memo_usage(p_limit) — the admin memo-usage screen's
 --      rows: every LAWYER30 / founder drafting credit, every manual and auto
@@ -88,6 +99,8 @@
 --
 -- ROLLBACK (only with the owner's yes; a credit already used stays used):
 --   drop trigger if exists trg_90_service_requests_free_memo_restore on public.service_requests;
+--   drop trigger if exists trg_01_service_requests_free_memo_lock on public.service_requests;
+--   drop function if exists public.guard_free_memo_request_status();
 --   drop function if exists public.free_memo_restore_on_cancel();
 --   drop function if exists public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb);
 --   drop function if exists public.admin_free_memo_usage(integer);
@@ -418,10 +431,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_kinds   constant text[] := array['claim', 'reply', 'rejoinder', 'supplementary', 'closing', 'appeal', 'cassation', 'petition'];
+  -- the owner's seven kinds (file 03 §2, «الأنواع السبعة»; l21 fixer) — the
+  -- rejoinder (التعقيب) stays a founder drafting kind (٤١٠), not a free memo
+  v_kinds   constant text[] := array['claim', 'reply', 'supplementary', 'closing', 'appeal', 'cassation', 'petition'];
   v_auto    boolean;
   v_type    text;
   v_pk      text;
+  v_vs      text;
   v_use     public.free_memo_uses%rowtype;
   v_credit  public.membership_credits%rowtype;
   v_prices  jsonb;
@@ -445,16 +461,30 @@ begin
                               'estimated_points', v_use.estimated_points);
   end if;
 
+  -- l21 fixer (review M3): the automatic path only when the switch is on AND
+  -- the credit run can spend this seat-less credit (the sayegh stage D body of
+  -- ai_start_run_with_credit names 'lawyer30_offer_v4'). Without stage D the
+  -- switch changes nothing: the team writes the memo, no points are charged.
   select coalesce((select ps.value = 'true'::jsonb from public.platform_settings ps
-                    where ps.key = 'sayegh_v2_enabled'), false) into v_auto;
+                    where ps.key = 'sayegh_v2_enabled'), false)
+     and exists (select 1 from pg_catalog.pg_proc p
+                   join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname = 'ai_start_run_with_credit'
+                    and pg_catalog.strpos(p.prosrc, 'lawyer30_offer_v4') > 0)
+    into v_auto;
   if v_auto then
     return jsonb_build_object('ok', false, 'error', 'auto_mode');
   end if;
 
   select pr.user_type into v_type from public.profiles pr where pr.id = p_user;
-  select lp.practice_kind into v_pk from public.lawyer_profiles lp where lp.user_id = p_user;
+  select lp.practice_kind, lp.verification_status into v_pk, v_vs from public.lawyer_profiles lp where lp.user_id = p_user;
   if v_type is distinct from 'lawyer' or coalesce(v_pk, 'advocate') <> 'advocate' then
     return jsonb_build_object('ok', false, 'error', 'not_advocate_lawyer');
+  end if;
+  -- l21 fixer (review L5): the licence must still be verified when the memo is
+  -- asked for (a verification revoked after the redemption stops it)
+  if v_vs is distinct from 'verified' then
+    return jsonb_build_object('ok', false, 'error', 'licence_not_verified');
   end if;
   if p_kind is null or not (p_kind = any (v_kinds)) then
     return jsonb_build_object('ok', false, 'error', 'invalid_kind');
@@ -518,7 +548,7 @@ end;
 $$;
 
 comment on function public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb) is
-  'LAWYER30 v4 (20261220_20, owner file 03 §2.2): reserves the lawyer''s free memo credit and opens the team request in ONE transaction — service_requests (ai_draft, ai_workspace, pending_manual_fulfillment, metadata.campaign_code LAWYER30 / free_memo / memo_kind / estimated_points), free_memo_uses, remaining - 1. Per-user advisory lock + the credit row lock; a replay of p_request_id answers the first result. Errors: auto_mode (sayegh_v2_enabled), not_advocate_lawyer, invalid_kind, invalid_title, no_credit (none | used | expired), request_id_taken. Service role only.';
+  'LAWYER30 v4 (20261220_20, owner file 03 §2.2): reserves the lawyer''s free memo credit and opens the team request in ONE transaction — service_requests (ai_draft, ai_workspace, pending_manual_fulfillment, metadata.campaign_code LAWYER30 / free_memo / memo_kind / estimated_points), free_memo_uses, remaining - 1. Per-user advisory lock + the credit row lock; a replay of p_request_id answers the first result. Errors: auto_mode (sayegh_v2_enabled + the stage D credit run), not_advocate_lawyer, licence_not_verified, invalid_kind (the owner's seven kinds), invalid_title, no_credit (none | used | expired), request_id_taken. Service role only.';
 
 revoke all on function public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb) to service_role;
@@ -561,6 +591,74 @@ create trigger trg_90_service_requests_free_memo_restore
   for each row
   when (new.status = 'cancelled' and old.status is distinct from 'cancelled' and old.status is distinct from 'completed')
   execute function public.free_memo_restore_on_cancel();
+
+-- ── 7b. the free-memo request's status belongs to the team (l21 fixer, H1) ──
+-- A session (the lawyer's own JWT through PostgREST) could hop his free-memo
+-- row's status — pending_assignment → cancelled (credit back) →
+-- pending_manual_fulfillment (back in the team queue) — and ask again, without
+-- limit; at pending_assignment the row also matched the public market. So:
+--   * a role other than postgres / service_role / supabase_admin never changes
+--     the status of a free-memo row (metadata.free_memo = true) — the team's
+--     routes use the service role; the lawyer's own cancel is refused (the
+--     route says so before the database); a session can neither insert a row
+--     flagged free_memo nor one at pending_manual_fulfillment (only
+--     free_memo_request_create writes them);
+--   * no role moves a free-memo row into draft / pending / pending_payment /
+--     pending_assignment (never the market), and a cancelled free-memo row
+--     never leaves cancelled (its credit came back; the admin route already
+--     refuses to reopen a cancelled order).
+-- So the credit comes back only after a cancel made by the team (trg_90).
+-- SECURITY INVOKER: current_user must be the caller. No table read (a session
+-- would see nothing). Named trg_01 to fire right after trg_00 (20261018_04's
+-- verify requires the session guard to fire first).
+create or replace function public.guard_free_memo_request_status()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_trusted boolean := current_user in ('postgres', 'service_role', 'supabase_admin');
+  v_flagged boolean;
+begin
+  if tg_op = 'INSERT' then
+    if not v_trusted
+       and (coalesce(new.metadata ->> 'free_memo', '') = 'true' or new.status = 'pending_manual_fulfillment') then
+      raise exception using errcode = '42501', message = 'free_memo_status_locked',
+        detail = 'service_requests: only free_memo_request_create opens a free memo request';
+    end if;
+    return new;
+  end if;
+
+  v_flagged := coalesce(old.metadata ->> 'free_memo', '') = 'true' or coalesce(new.metadata ->> 'free_memo', '') = 'true';
+  if not v_flagged or new.status is not distinct from old.status then
+    return new;
+  end if;
+  if not v_trusted then
+    raise exception using errcode = '42501', message = 'free_memo_status_locked',
+      detail = 'service_requests: the status of a free memo request is changed by the team only';
+  end if;
+  if old.status = 'cancelled' then
+    raise exception using errcode = '42501', message = 'free_memo_status_locked',
+      detail = 'service_requests: a cancelled free memo request stays cancelled';
+  end if;
+  if new.status in ('draft', 'pending', 'pending_payment', 'pending_assignment') then
+    raise exception using errcode = '42501', message = 'free_memo_status_locked',
+      detail = 'service_requests: a free memo request never enters the open market statuses';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function public.guard_free_memo_request_status() is
+  'LAWYER30 v4 (20261220_20, l21 fixer H1): a free-memo service request (metadata.free_memo = true) changes status only under postgres / service_role / supabase_admin, never into draft / pending / pending_payment / pending_assignment, never out of cancelled; a session never inserts a free_memo or pending_manual_fulfillment row. SECURITY INVOKER (current_user is the caller). Trigger function only.';
+
+revoke all on function public.guard_free_memo_request_status() from public, anon, authenticated;
+
+drop trigger if exists trg_01_service_requests_free_memo_lock on public.service_requests;
+create trigger trg_01_service_requests_free_memo_lock
+  before insert or update on public.service_requests
+  for each row execute function public.guard_free_memo_request_status();
 
 -- ── 8. the admin memo-usage rows ─────────────────────────────────────────────
 -- row_type: credit (one per LAWYER30 / founder drafting credit — total,
@@ -787,10 +885,23 @@ begin
                     and tgname = 'trg_90_service_requests_free_memo_restore' and not tgisinternal) then
     missing := missing || ' trg_90_service_requests_free_memo_restore is missing;';
   end if;
+  if not exists (select 1 from pg_catalog.pg_trigger
+                  where tgrelid = 'public.service_requests'::regclass
+                    and tgname = 'trg_01_service_requests_free_memo_lock' and not tgisinternal and tgenabled <> 'D')
+     or coalesce((select prosecdef from pg_catalog.pg_proc where oid = to_regprocedure('public.guard_free_memo_request_status()')), true) then
+    missing := missing || ' trg_01_service_requests_free_memo_lock is missing, disabled or SECURITY DEFINER;';
+  end if;
+  if to_regprocedure('public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb)') is not null then
+    def := pg_catalog.pg_get_functiondef(to_regprocedure('public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb)'));
+    if pg_catalog.strpos(def, '''rejoinder''') > 0 or pg_catalog.strpos(def, 'licence_not_verified') = 0
+       or pg_catalog.strpos(def, 'ai_start_run_with_credit') = 0 then
+      missing := missing || ' free_memo_request_create lost the seven kinds, the licence re-check or the stage-D capability test;';
+    end if;
+  end if;
   if missing <> '' then
     raise exception 'l21_free_memo verify:%', missing;
   end if;
-  raise notice 'l21_free_memo verify: OK — seat-less LAWYER30 credit (once per lawyer), status pending_manual_fulfillment, free_memo_uses / free_memo_nudges server only, sayegh_v2_enabled set, redeem + free_memo_request_create + admin_free_memo_usage definer and service role only, cancel restores once';
+  raise notice 'l21_free_memo verify: OK — seat-less LAWYER30 credit (once per lawyer), status pending_manual_fulfillment (team-only status, never the market), free_memo_uses / free_memo_nudges server only, sayegh_v2_enabled set, redeem + free_memo_request_create + admin_free_memo_usage definer and service role only, cancel restores once';
 end
 $verify$;
 

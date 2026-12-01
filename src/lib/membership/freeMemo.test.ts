@@ -7,6 +7,12 @@
  *   - freeMemoPopupDue: the snooze 48 h → 24 h                 → "TC-12 popup" fails;
  *   - day3Due: `c.optedIn &&` removed                          → "TC-23 day-3 WhatsApp" fails;
  *   - ORDER_STATUS_AR.pending_manual_fulfillment «يدوي»        → "TC-29 no internal terms" fails.
+ * l21 fixer (each run and FAILED as expected before the fix was kept):
+ *   - FREE_MEMO_AUTO_PATH_BUILT = true                          → "M3: the switch alone never charges" fails;
+ *   - the free-memo early 409 removed from the PATCH route      → "H1: the requester cannot cancel" fails;
+ *   - `|| c.offersStopped === true` removed from day3Due        → "opt-out: «إيقاف العروض»" fails;
+ *   - FREE_MEMO_DAY3_PATH back to "lib30-day3-free-memo"        → "M1 contract" fails;
+ *   - «rejoinder» put back into FREE_MEMO_KIND_LABELS_AR         → "the owner's seven kinds" fails.
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/membership/freeMemo.test.ts
  */
@@ -68,17 +74,64 @@ test("TC-10/11 reply: each refusal has its own code and Arabic sentence", () => 
   assert.equal(code({ ok: false, error: "no_credit", reason: "expired" }), "free_memo_expired");
   assert.equal(code({ ok: false, error: "invalid_kind" }), "free_memo_kind");
   assert.equal(code({ ok: false, error: "not_advocate_lawyer" }), "free_memo_article18");
-  assert.equal(code({ ok: false, error: "auto_mode" }), "free_memo_auto_mode");
-  assert.equal(freeMemoReplyFromAnswer({ ok: false, error: "auto_mode" }).status, 409);
+  assert.equal(code({ ok: false, error: "licence_not_verified" }), "free_memo_licence");
+  assert.equal(freeMemoReplyFromAnswer({ ok: false, error: "licence_not_verified" }).status, 403);
 });
 
-test("TC-10: every kind the drafter writes takes the free memo — the owner's seven plus the rejoinder (owner ٤١٠)", () => {
-  assert.deepEqual([...FREE_MEMO_KINDS].sort(), ["appeal", "cassation", "claim", "closing", "petition", "rejoinder", "reply", "supplementary"]);
-  // the SQL lists the same eight
+test("M3: the switch alone never charges — this build has no automatic path, so the free memo stays the team's request", () => {
+  assert.equal(FM.FREE_MEMO_AUTO_PATH_BUILT, false);
+  // an auto_mode answer (only the sayegh stage D SQL gives it) never sends the page to a paid run
+  const r = freeMemoReplyFromAnswer({ ok: false, error: "auto_mode" });
+  assert.equal(r.status, 503);
+  assert.notEqual((r.body as { code: string }).code, "free_memo_auto_mode");
+  // the GET's view is «manual» even with sayegh_v2_enabled on
+  const c1 = { id: "c1", total: 1, remaining: 1, ends_at: "2099-01-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z" };
+  assert.equal(freeMemoView({ credit: c1, uses: [], nudge: null, autoMode: true, now: new Date("2026-12-05T00:00:00Z") }).mode, "manual");
+  // the page keeps the team path: freeMemoActive does not depend on the switch while the path is not built
+  const page = strip(read("app/ai/draft/page.tsx"));
+  assert.match(page, /const freeMemoActive = freeMemoParam && freeMemo\?\.state === "available"\s*&& \(!FREE_MEMO_AUTO_PATH_BUILT \|\| /);
+  assert.ok(page.includes('if (FREE_MEMO_AUTO_PATH_BUILT && code === "free_memo_auto_mode") setFreeMemoAuto(true);'));
+  // the SQL goes automatic only with the stage D credit run (a body that names the seat-less credit)
   const sql = read("../supabase/migrations/20261220_20_lawyer30_free_memo.sql");
-  for (const k of FREE_MEMO_KINDS) assert.ok(sql.includes(`'${k}'`), k);
-  assert.equal(freeMemoTitle("appeal", "تجاري"), "لائحة اعتراض بالاستئناف — تجاري");
-  assert.equal(freeMemoTitle("claim", "  "), "لائحة دعوى — عام");
+  assert.match(sql, /p\.proname = 'ai_start_run_with_credit'\s+and pg_catalog\.strpos\(p\.prosrc, 'lawyer30_offer_v4'\) > 0/);
+});
+
+test("the owner's seven kinds («الأنواع السبعة», file 03 §2) — one list for the memo flow, the landing, the popup and the admin screen", () => {
+  assert.deepEqual([...FREE_MEMO_KINDS], ["claim", "reply", "supplementary", "closing", "appeal", "cassation", "petition"]);
+  assert.deepEqual(Object.values(FM.FREE_MEMO_KIND_LABELS_AR),
+    ["صحيفة دعوى", "مذكرة جوابية/رد", "مذكرة تكميلية", "مذكرة ختامية", "استئناف", "نقض", "التماس إعادة نظر"]);
+  assert.equal(FM.isFreeMemoKind("rejoinder"), false, "التعقيب is not a free-memo kind");
+  // the SQL lists the same seven, and not the rejoinder
+  const sql = read("../supabase/migrations/20261220_20_lawyer30_free_memo.sql");
+  const kindsLine = sql.split("\n").find((l) => l.includes("v_kinds   constant text[]")) ?? "";
+  for (const k of FREE_MEMO_KINDS) assert.ok(kindsLine.includes(`'${k}'`), k);
+  assert.ok(!kindsLine.includes("'rejoinder'"));
+  assert.equal(freeMemoTitle("appeal", "تجاري"), "استئناف — تجاري");
+  assert.equal(freeMemoTitle("claim", "  "), "صحيفة دعوى — عام");
+  assert.equal(FM.memoKindLabel("reply"), "مذكرة جوابية/رد");
+  assert.ok(FM.FREE_MEMO_KIND_AR.includes("الأنواع السبعة") && !FM.FREE_MEMO_KIND_AR.includes("تعقيب"));
+  // the landing pages read this list (no second copy)
+  const offer = read("lib/campaigns/lawsOfferV4.ts");
+  assert.ok(offer.includes('from "../membership/freeMemo.ts"'));
+  assert.ok(!/label: "صحيفة دعوى"/.test(offer), "the landing has no list of its own");
+});
+
+test("H1: the requester cannot cancel a free memo — the route refuses before the database, the button is hidden, the lock's error maps to 409", () => {
+  assert.equal(FM.isFreeMemoRequest({ free_memo: true }), true);
+  assert.equal(FM.isFreeMemoRequest({ free_memo: "true" }), false);
+  assert.equal(FM.isFreeMemoRequest(null), false);
+  const route = strip(read("app/api/v1/service-requests/[id]/route.ts"));
+  const branch = route.indexOf('if (receiver === "ai_workspace") {');
+  const early = route.indexOf("if (isFreeMemoRequest(existing.metadata)) {");
+  const permitted = route.indexOf("permitted =", branch);
+  assert.ok(branch > 0 && early > branch && early < permitted, "refused inside the ai_workspace branch, before `permitted`");
+  assert.ok(route.includes('if (error.message === "free_memo_status_locked") {'));
+  const actions = strip(read("app/ai/orders/[id]/_components/OrderActions.tsx"));
+  assert.ok(actions.includes("|| isFreeMemoRequest(order.metadata)) return null;"));
+  // the database lock itself (Docker T10)
+  const sql = read("../supabase/migrations/20261220_20_lawyer30_free_memo.sql");
+  assert.match(sql, /create trigger trg_01_service_requests_free_memo_lock\s+before insert or update on public\.service_requests/);
+  assert.match(sql, /create or replace function public\.guard_free_memo_request_status\(\)\s+returns trigger\s+language plpgsql\s+security invoker/);
 });
 
 // ── the lawyer's standing ───────────────────────────────────────────────────
@@ -97,7 +150,7 @@ test("view: available / requested / used / expired / none", () => {
   assert.equal(used.requestHref, `/ai/orders/${ID}`);
   assert.equal(v(credit({ remaining: 0 }), [{ request_id: ID, kind: "claim", used_at: ago(2), restored_at: ago(1) }]).state, "used");
   assert.equal(v(credit({ ends_at: ago(1) })).state, "expired");
-  assert.equal(freeMemoView({ credit: credit(), uses: [], nudge: null, autoMode: true, now: NOW }).mode, "auto");
+  assert.equal(freeMemoView({ credit: credit(), uses: [], nudge: null, autoMode: true, now: NOW }).mode, "manual", "no automatic path in this build");
   assert.deepEqual(parseFreeMemoView({ state: "available", mode: "x", endsAt: 3, requestHref: "https://evil", popupDue: true }),
     { state: "available", mode: "manual", endsAt: null, requestHref: null, popupDue: true });
   assert.equal(parseFreeMemoView({ state: "bogus" }), null);
@@ -120,8 +173,12 @@ test("TC-12 popup: days 3–14, unused, no request; 48 h after «لاحقاً»;
   assert.equal(due({}, { popup_dismissed_at: ago(2), popup_never_at: null }), true, "48 h after «لاحقاً»");
   assert.equal(due({}, { popup_dismissed_at: null, popup_never_at: ago(5) }), false, "«لا تذكرني»");
   assert.equal(freeMemoPopupDue({ credit: null, openRequest: false, nudge: null, now: NOW }), false);
-  assert.ok(FM.freeMemoPopupCopy(ahead(3), NOW).body.includes("٥٠٠–١٬٥٠٠"));
+  // l21 fixer: the seven kinds' own range (claim 200 … petition 1,500), as the landing says
+  assert.equal(FM.freeMemoRangeAr(), "٢٠٠–١٬٥٠٠");
+  assert.ok(FM.freeMemoPopupCopy(ahead(3), NOW).body.includes("بقيمة ٢٠٠–١٬٥٠٠ ر.س"));
 });
+
+
 
 test("TC-12 popup: mounted in the lawyer app, links to the free-memo CTA, records both buttons", () => {
   const layout = strip(read("app/dashboard/lawyer/layout.tsx"));
@@ -148,19 +205,29 @@ test("TC-23 day-3 WhatsApp: opt-in only, once, day 3–14, unused, a Saudi mobil
   assert.equal(day3Due(cand({ popupNeverAt: ago(1) }), NOW), false, "«لا تذكرني»");
   assert.equal(day3Due(cand({ phone: "0501234567" }), NOW), false, "not E.164");
   assert.equal(saudiMobile("+966 50 123 4567"), "+966501234567");
-  const p = day3Payload(cand(), "https://nezamy.sa/");
-  assert.deepEqual(p, { template: "nezamy_lib30_day3_free_memo_v1", phone: "+966501234567", firstName: "محمد", ctaUrl: "https://nezamy.sa/ai/draft?use=free-memo" });
+  // M1 (l21 fixer): the owner's file 02 contract — user_id, name_two_part, phone, days_left, cta_url
+  const p = day3Payload(cand({ name: "محمد أحمد العتيبي" }), "https://nezamy.sa/", NOW);
+  assert.deepEqual(p, {
+    template: "nezamy_lib30_day3_free_memo_v1",
+    user_id: "u1",
+    name_two_part: "محمد أحمد",
+    phone: "+966501234567",
+    days_left: 20,
+    cta_url: "https://nezamy.sa/ai/draft?use=free-memo",
+  });
 });
 
 test("TC-23 day-3 WhatsApp: inert without N8N_WEBHOOK_BASE_URL; the secret header when set; never throws", async () => {
   let called = 0;
   const fakeFetch = (async (url: string, init: RequestInit) => {
     called += 1;
-    assert.equal(url, "https://n8n.example/webhook/lib30-day3-free-memo");
+    assert.equal(url, "https://n8n.example/webhook/nzamy-ops/lawyer30-day3-reminder", "M1 contract: the owner's path");
     assert.equal((init.headers as Record<string, string>)["X-Webhook-Secret"], "s3");
     return new Response("{}", { status: 200 });
   }) as unknown as typeof fetch;
-  const payload = day3Payload(cand(), "https://nezamy.sa")!;
+  const payload = day3Payload(cand(), "https://nezamy.sa", NOW)!;
+  const doc = read("../docs/security/n8n-keys-and-contracts.md");
+  assert.ok(doc.includes("`nzamy-ops/lawyer30-day3-reminder`") && doc.includes("`user_id`, `name_two_part`, `phone`, `days_left`, `cta_url`"));
   assert.deepEqual(await dispatchFreeMemoDay3(payload, {}, fakeFetch), { delivered: false, configured: false });
   assert.equal(called, 0);
   assert.deepEqual(await dispatchFreeMemoDay3(payload, { N8N_WEBHOOK_BASE_URL: "https://n8n.example/webhook/", N8N_WEBHOOK_SECRET: "s3" }, fakeFetch),
@@ -281,4 +348,16 @@ test("LAWYER30 activation: free_memo → «وأُضيفت إلى حسابك مذ
   assert.ok(trialActivationDoneAr(done).includes(TRIAL_FREE_MEMO_LINE_AR));
   const founder = libraryTrialReplyFromAnswer({ ...answer, free_memo: false, free_memo_reason: "founder" }, { userType: "lawyer", labelAr: "شهر المكتبة", listNet: 119900 });
   assert.equal(trialActivationDoneAr(parseTrialActivation(founder.body)!).includes(TRIAL_FREE_MEMO_LINE_AR), false);
+});
+
+test("opt-out: «إيقاف العروض» (the LAWYER30 redemption's followups_stopped_at) stops the popup and the day-3 WhatsApp", () => {
+  assert.equal(freeMemoPopupDue({ credit: credit(), openRequest: false, nudge: null, now: NOW, offersStopped: true }), false);
+  assert.equal(freeMemoView({ credit: credit(), uses: [], nudge: null, autoMode: false, now: NOW, offersStopped: true }).popupDue, false);
+  assert.equal(freeMemoView({ credit: credit(), uses: [], nudge: null, autoMode: false, now: NOW }).popupDue, true);
+  assert.equal(day3Due(cand({ offersStopped: true }), NOW), false);
+  const get = strip(read("app/api/v1/ai/free-memo/route.ts"));
+  assert.ok(get.includes('.from("library_trial_coupon_redemptions").select("id").eq("user_id", user.id).not("followups_stopped_at", "is", null)'));
+  assert.ok(get.includes("const offersStopped = stopped.error ? true"), "an unreadable opt-out shows no popup");
+  const cron = strip(read("app/api/v1/cron/free-memo-day3/route.ts"));
+  assert.ok(cron.includes('.not("followups_stopped_at", "is", null)') && cron.includes("offersStopped: stopped.has(r.user_id)"));
 });

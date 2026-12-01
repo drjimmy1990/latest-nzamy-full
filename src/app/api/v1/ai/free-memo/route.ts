@@ -41,8 +41,12 @@ import {
  *         the in-app notice and the n8n «new request» dispatch — the same side
  *         effects as POST /api/v1/service-requests.
  *         201 { data: { id, kind, href } } · 200 on a replay of requestId.
- *         409 free_memo_auto_mode when sayegh_v2_enabled is on (the page then
- *         uses الصائغ القانوني itself).
+ *         409 free_memo_auto_mode only in a build that has the automatic
+ *         path (FREE_MEMO_AUTO_PATH_BUILT) AND the SQL's stage D credit run;
+ *         this build never has it, so the free memo is always the team's
+ *         request (l21 fixer, review M3). A frozen account is refused by
+ *         requireApiUser (no allowFrozen); a licence no longer verified →
+ *         403 free_memo_licence (SQL, review L5).
  *
  * Reads and writes with the service role, keyed on the session's own id.
  */
@@ -80,15 +84,19 @@ export async function GET() {
     if (!row) {
       return NextResponse.json(freeMemoView({ credit: null, uses: [], nudge: null, autoMode: false, now }), { headers: NO_STORE });
     }
-    const [uses, nudge, setting] = await Promise.all([
+    const [uses, nudge, setting, stopped] = await Promise.all([
       admin.from("free_memo_uses").select("request_id, kind, used_at, restored_at").eq("credit_id", row.id),
       admin.from("free_memo_nudges").select("popup_dismissed_at, popup_never_at").eq("credit_id", row.id).maybeSingle(),
       admin.from("platform_settings").select("value").eq("key", "sayegh_v2_enabled").maybeSingle(),
+      // l21 fixer (review L7 opt-out): «إيقاف العروض» on his LAWYER30 redemption stops the popup
+      admin.from("library_trial_coupon_redemptions").select("id").eq("user_id", user.id).not("followups_stopped_at", "is", null).limit(1),
     ]);
     if (uses.error || nudge.error) {
       console.error("[ai/free-memo] uses / nudge read failed:", uses.error?.code ?? nudge.error?.code);
       return NextResponse.json({ error: FREE_MEMO_UNAVAILABLE_AR }, { status: 503, headers: NO_STORE });
     }
+    // an unreadable opt-out fails closed: no popup on a guess
+    const offersStopped = stopped.error ? true : Array.isArray(stopped.data) && stopped.data.length > 0;
     const autoMode = !setting.error && (setting.data as { value?: unknown } | null)?.value === true;
     const view = freeMemoView({
       credit: row,
@@ -96,6 +104,7 @@ export async function GET() {
       nudge: nudge.data as FreeMemoNudgeRow | null,
       autoMode,
       now,
+      offersStopped,
     });
     return NextResponse.json(view, { headers: NO_STORE });
   } catch {

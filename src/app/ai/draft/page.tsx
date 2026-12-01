@@ -33,7 +33,7 @@ import {
   LIBRARY_FROM_PARAM, consumeLibraryHandoff, discardLibraryHandoff, notesWithLibraryText,
 } from "@/lib/ai/libraryDrafterHandoff";
 import {
-  FREE_MEMO_AUTO_AR, FREE_MEMO_BANNER_AR, FREE_MEMO_ENDPOINT, FREE_MEMO_HREF, FREE_MEMO_EXPIRED_AR, FREE_MEMO_KIND_AR,
+  FREE_MEMO_AUTO_AR, FREE_MEMO_AUTO_PATH_BUILT, FREE_MEMO_BANNER_AR, FREE_MEMO_ENDPOINT, FREE_MEMO_HREF, FREE_MEMO_EXPIRED_AR, FREE_MEMO_KIND_AR,
   FREE_MEMO_METHOD_AR, FREE_MEMO_NONE_AR, FREE_MEMO_SUBMIT_AR, FREE_MEMO_TITLE_AR, FREE_MEMO_USE_PARAM,
   FREE_MEMO_USED_AR, parseFreeMemoView, type FreeMemoView,
 } from "@/lib/membership/freeMemo";
@@ -73,7 +73,11 @@ export default function AIDraftPage() {
   // came from the offer or the WhatsApp link without a session lands here
   // without ?use=free-memo: his state is read too and a link brings him back.
   const isLawyer = user.userType === "lawyer";
-  const freeMemoActive = freeMemoParam && freeMemo?.state === "available" && freeMemo.mode === "manual" && !freeMemoAuto;
+  // l21 fixer (M3): without the automatic path in this code the free memo is
+  // ALWAYS the team's request — the AI path (which charges points) never
+  // replaces it, whatever the switch says.
+  const freeMemoActive = freeMemoParam && freeMemo?.state === "available"
+    && (!FREE_MEMO_AUTO_PATH_BUILT || (freeMemo.mode === "manual" && !freeMemoAuto));
 
   // L14 (owner LIVE-F02, NOTE-22): a pleading is written by the AI by
   // default; the team's review is a separate, optional order. The specialist
@@ -199,7 +203,7 @@ export default function AIDraftPage() {
     : "bg-white border border-zinc-200/70 rounded-2xl";
 
   // l21: the free memo waits and the page was opened without ?use=free-memo
-  const freeMemoReminder = !freeMemoParam && freeMemo?.state === "available" && freeMemo.mode === "manual" ? (
+  const freeMemoReminder = !freeMemoParam && freeMemo?.state === "available" && (!FREE_MEMO_AUTO_PATH_BUILT || freeMemo.mode === "manual") ? (
     <p role="status" className={`rounded-2xl border px-4 py-3 text-[12px] font-semibold ${isDark ? "border-[#C8A762]/25 bg-[#C8A762]/5 text-zinc-300" : "border-[#C8A762]/40 bg-[#C8A762]/[0.08] text-zinc-700"}`}>
       لديك مذكرة قانونية مجانية واحدة لأي نوع من عرض المكتبة.{" "}
       <a href={FREE_MEMO_HREF} className="underline underline-offset-2">استخدمها الآن</a>
@@ -250,7 +254,7 @@ export default function AIDraftPage() {
           <p className="font-bold">{FREE_MEMO_TITLE_AR}</p>
           <p>
             {freeMemoActive ? FREE_MEMO_BANNER_AR
-              : freeMemo.state === "available" ? FREE_MEMO_AUTO_AR
+              : freeMemo.state === "available" && FREE_MEMO_AUTO_PATH_BUILT ? FREE_MEMO_AUTO_AR
               : freeMemo.state === "requested" ? "سبق أن أرسلت طلب مذكرتك المجانية؛ تابعه من صفحة الطلب."
               : freeMemo.state === "used" ? FREE_MEMO_USED_AR
               : freeMemo.state === "expired" ? FREE_MEMO_EXPIRED_AR
@@ -415,7 +419,7 @@ export default function AIDraftPage() {
                 disabled={s.submitting}
                 onClick={async () => {
                   const code = await s.submitFreeMemo();
-                  if (code === "free_memo_auto_mode") setFreeMemoAuto(true);
+                  if (FREE_MEMO_AUTO_PATH_BUILT && code === "free_memo_auto_mode") setFreeMemoAuto(true);
                 }}
                 className="w-full rounded-xl bg-[#0B3D2E] px-4 py-3 text-[13px] font-bold text-white disabled:opacity-40"
               >

@@ -13,10 +13,21 @@
 --       pending_manual_fulfillment, metadata campaign_code LAWYER30 +
 --       memo_kind + estimated_points (admin price), free_memo_uses row,
 --       remaining 0; a replay of the same id writes nothing more; a new id →
---       no_credit used; all 8 kinds accepted (rejoinder included);
+--       no_credit used; the owner's 7 kinds accepted, the rejoinder refused
+--       (l21 fixer: «الأنواع السبعة»);
+--   T10 (l21 fixer, review H1 — runs right after T5) the lawyer's own session
+--       cannot hop his free-memo row's status (pending_assignment → cancelled
+--       → pending_manual_fulfillment) to get his credit back and ask again,
+--       cannot cancel it, cannot forge a free-memo row; the team's cancel
+--       gives the credit back once; nobody revives a cancelled free memo or
+--       moves one into a market status;
+--   T11 (l21 fixer, review L5) a licence no longer verified → licence_not_verified;
 --   T6  a cancel gives the credit back ONCE; a delivered request never does,
 --       also when a revision request put it back to in_review;
---   T7  an expired credit → no_credit expired; the switch on → auto_mode;
+--   T7  an expired credit → no_credit expired; the switch on WITHOUT the
+--       sayegh stage D credit run → still the manual request (l21 fixer,
+--       review M3); the switch on WITH a stage D body (a stub overload of
+--       ai_start_run_with_credit naming 'lawyer30_offer_v4') → auto_mode;
 --   T8  ai_start_run_with_credit (unchanged) never spends the seat-less
 --       credit: with points_enforcement on it answers no_credit — the auto
 --       path waits for the sayegh builder's stage D;
@@ -58,6 +69,16 @@
 -- «deliveredAt» early return in free_memo_restore_on_cancel (the verify's
 -- deliveredAt check removed with it) → "T6 FAIL: a delivered memo in revision
 -- gave its credit back on cancel".
+-- NEGATIVE CONTROL 4 (l21 fixer, must FAIL): a copy of 20261220_20 without
+-- section 7b (the trg_01 lock: from «-- ── 7b.» up to «-- ── 8.») and without
+-- the in-file verify's trg_01 check → "T10 FAIL: the session hop loop ran …
+-- a second free memo answered {"ok": true …}" (the loop succeeds without the
+-- trigger). Make the copy with:
+--   sed -e '/^-- ── 7b\. /,/^-- ── 8\. /{/^-- ── 8\. /!d;}' \
+--       -e '/^  if not exists (select 1 from pg_catalog.pg_trigger$/,/is missing, disabled or SECURITY DEFINER;/d' \
+--       $M/20261220_20_lawyer30_free_memo.sql > "$NEG"
+-- and run the chain with "$NEG" twice in place of the two 20261220_20 runs,
+-- without the _verify block.
 -- Every assertion RAISES.
 
 \set ON_ERROR_STOP on
@@ -92,17 +113,19 @@ end $$;
 
 -- actors (…f0NN): 1 new advocate, 2 founder (pending_verification) advocate,
 -- 3 consultant, 4 individual, 5 advocate who already had a credit,
--- 6 advocate for the expiry / switch, 7 advocate with all 8 kinds
+-- 6 advocate for the expiry / switch, 7 advocate with the 7 kinds,
+-- 8 advocate for the session loop (T10), 9 advocate whose licence is
+-- revoked (T11), 10 advocate for the switch without stage D (T7)
 insert into auth.users (id)
-  select ('00000000-0000-0000-0000-0000000f00' || lpad(n::text, 2, '0'))::uuid from generate_series(1, 7) n;
+  select ('00000000-0000-0000-0000-0000000f00' || lpad(n::text, 2, '0'))::uuid from generate_series(1, 10) n;
 insert into public.profiles (id, user_type, display_name)
   select ('00000000-0000-0000-0000-0000000f00' || lpad(n::text, 2, '0'))::uuid,
          case n when 4 then 'individual' else 'lawyer' end, 'F' || n
-    from generate_series(1, 7) n;
+    from generate_series(1, 10) n;
 insert into public.lawyer_profiles (user_id, verification_status, practice_kind)
   select ('00000000-0000-0000-0000-0000000f00' || lpad(n::text, 2, '0'))::uuid, 'verified',
          case n when 3 then 'consultant' else 'advocate' end
-    from generate_series(1, 7) n where n <> 4;
+    from generate_series(1, 10) n where n <> 4;
 update public.verified_library_trial_campaign
    set is_active = true, starts_at = now() - interval '1 minute', ends_at = now() + interval '20 days'
  where slug = 'library_30d_launch_v3';
@@ -229,14 +252,125 @@ end $$;
 do $$
 declare k text; r jsonb;
 begin
-  foreach k in array array['claim', 'reply', 'rejoinder', 'supplementary', 'closing', 'appeal', 'cassation', 'petition'] loop
+  foreach k in array array['claim', 'reply', 'supplementary', 'closing', 'appeal', 'cassation', 'petition'] loop
     delete from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000f0007';
     insert into public.membership_credits (seat_id, user_id, kind, total, remaining, ends_at, source)
     values (null, '00000000-0000-0000-0000-0000000f0007', 'drafting_work', 1, 1, now() + interval '5 days', 'lawyer30_offer_v4');
     r := public.free_memo_request_create('00000000-0000-0000-0000-0000000f0007', gen_random_uuid()::text, k, 'مذكرة ' || k, '', null, null);
     if (r ->> 'ok')::boolean is not true then raise exception 'T5 FAIL: kind % answered %', k, r; end if;
   end loop;
-  raise notice 'T5 PASS: all eight drafter kinds (rejoinder included) take the free memo';
+  delete from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000f0007';
+  insert into public.membership_credits (seat_id, user_id, kind, total, remaining, ends_at, source)
+  values (null, '00000000-0000-0000-0000-0000000f0007', 'drafting_work', 1, 1, now() + interval '5 days', 'lawyer30_offer_v4');
+  r := public.free_memo_request_create('00000000-0000-0000-0000-0000000f0007', gen_random_uuid()::text, 'rejoinder', 'مذكرة تعقيب', '', null, null);
+  if r ->> 'error' is distinct from 'invalid_kind' then raise exception 'T5 FAIL: the rejoinder (not one of the seven) answered %', r; end if;
+  raise notice 'T5 PASS: the owner''s seven kinds take the free memo; the rejoinder is refused';
+end $$;
+
+-- T10 (l21 fixer, review H1) the session loop is closed — run right after T5
+do $$
+declare r jsonb;
+begin
+  insert into public.membership_credits (seat_id, user_id, kind, total, remaining, ends_at, source)
+  values (null, '00000000-0000-0000-0000-0000000f0008', 'drafting_work', 1, 1, now() + interval '20 days', 'lawyer30_offer_v4');
+  r := public.free_memo_request_create('00000000-0000-0000-0000-0000000f0008', '88888888-8888-4888-8888-888888888888', 'claim', 'دعوى', '', null, null);
+  if (r ->> 'ok')::boolean is not true then raise exception 'T10 FAIL: setup answered %', r; end if;
+  perform set_config('t10.hops', '0', false);
+  perform set_config('t10.forged', '0', false);
+end $$;
+
+set role app_user;
+do $$
+declare v_id text := '88888888-8888-4888-8888-888888888888'; hops int := 0; forged int := 0;
+begin
+  perform set_config('test.uid', '00000000-0000-0000-0000-0000000f0008', true);
+  -- the loop of review H1, step by step, as the lawyer's own session
+  begin
+    update public.service_requests set status = 'pending_assignment', updated_at = now() where id = v_id;
+    if found then hops := hops + 1; end if;
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.service_requests set status = 'cancelled', updated_at = now() where id = v_id;
+    if found then hops := hops + 1; end if;
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.service_requests set status = 'pending_manual_fulfillment', updated_at = now() where id = v_id;
+    if found then hops := hops + 1; end if;
+  exception when insufficient_privilege then null;
+  end;
+  -- a forged free-memo row (no credit spent) in the team queue
+  begin
+    insert into public.service_requests (id, requester_user_id, type, title, receiver, status, payment, metadata)
+    values ('t10-forged-1', auth.uid(), 'ai_draft', 'مزوّر', 'ai_workspace', 'pending_assignment',
+            '{"amount": 0, "status": "not_required"}'::jsonb, '{"free_memo": true, "campaign_code": "LAWYER30"}'::jsonb);
+    forged := forged + 1;
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.service_requests (id, requester_user_id, type, title, receiver, status)
+    values ('t10-forged-2', auth.uid(), 'ai_draft', 'مزوّر', 'ai_workspace', 'pending_manual_fulfillment');
+    forged := forged + 1;
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('t10.hops', hops::text, false);
+  perform set_config('t10.forged', forged::text, false);
+end $$;
+reset role;
+
+do $$
+declare v_id text := '88888888-8888-4888-8888-888888888888'; r jsonb; hops int := current_setting('t10.hops')::int;
+        refused boolean;
+begin
+  -- the loop's pay-off: a second free memo while the first is live
+  r := public.free_memo_request_create('00000000-0000-0000-0000-0000000f0008', gen_random_uuid()::text, 'claim', 'دعوى ثانية', '', null, null);
+  if hops > 0 or (r ->> 'ok')::boolean is true then
+    raise exception 'T10 FAIL: the session hop loop ran (% hop(s)); a second free memo answered %', hops, r;
+  end if;
+  if current_setting('t10.forged')::int > 0 then
+    raise exception 'T10 FAIL: a session inserted a free-memo row (% row(s))', current_setting('t10.forged');
+  end if;
+  if (select status from public.service_requests where id = v_id) <> 'pending_manual_fulfillment' then
+    raise exception 'T10 FAIL: the free memo request moved to %', (select status from public.service_requests where id = v_id);
+  end if;
+  -- the team (trusted role) never puts a free memo into a market status
+  refused := false;
+  begin
+    update public.service_requests set status = 'pending_assignment' where id = v_id;
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'T10 FAIL: a free memo entered pending_assignment (the market)'; end if;
+  -- the team claims and cancels it: the credit comes back once
+  update public.service_requests set status = 'in_review' where id = v_id;
+  update public.service_requests set status = 'cancelled' where id = v_id;
+  if (select remaining from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000f0008') <> 1 then
+    raise exception 'T10 FAIL: the team''s cancel did not give the credit back';
+  end if;
+  -- nobody revives a cancelled free memo (its credit came back)
+  refused := false;
+  begin
+    update public.service_requests set status = 'pending_manual_fulfillment' where id = v_id;
+  exception when insufficient_privilege then refused := true;
+  end;
+  if not refused then raise exception 'T10 FAIL: a cancelled free memo was revived'; end if;
+  raise notice 'T10 PASS: a session cannot hop, cancel or forge a free memo; no market status; the team''s cancel restores once; no revival';
+end $$;
+
+-- T11 (l21 fixer, review L5) a licence no longer verified
+do $$
+declare r jsonb; n0 int := (select count(*) from public.service_requests);
+begin
+  insert into public.membership_credits (seat_id, user_id, kind, total, remaining, ends_at, source)
+  values (null, '00000000-0000-0000-0000-0000000f0009', 'drafting_work', 1, 1, now() + interval '20 days', 'lawyer30_offer_v4');
+  update public.lawyer_profiles set verification_status = 'pending' where user_id = '00000000-0000-0000-0000-0000000f0009';
+  r := public.free_memo_request_create('00000000-0000-0000-0000-0000000f0009', gen_random_uuid()::text, 'claim', 'دعوى', '', null, null);
+  if r ->> 'error' is distinct from 'licence_not_verified' then raise exception 'T11 FAIL: a revoked licence answered %', r; end if;
+  if (select count(*) from public.service_requests) <> n0
+     or (select remaining from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000f0009') <> 1 then
+    raise exception 'T11 FAIL: the refusal wrote a row or spent the credit';
+  end if;
+  raise notice 'T11 PASS: a licence no longer verified cannot use the free memo';
 end $$;
 
 -- T6 cancel gives the credit back once; a delivered request never does
@@ -250,8 +384,13 @@ begin
     raise exception 'T6 FAIL: a cancelled request did not give its credit back';
   end if;
   update public.service_requests set status = 'cancelled', updated_at = now() where id = id1;
-  update public.service_requests set status = 'pending_manual_fulfillment' where id = id1;
-  update public.service_requests set status = 'cancelled' where id = id1;
+  -- l21 fixer (H1): a cancelled free memo never leaves cancelled (it used to be
+  -- revived here to prove the restore runs once)
+  begin
+    update public.service_requests set status = 'pending_manual_fulfillment' where id = id1;
+    raise exception 'T6 FAIL: a cancelled free memo was revived';
+  exception when insufficient_privilege then null;
+  end;
   if (select remaining from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000f0001') <> 1 then
     raise exception 'T6 FAIL: the credit came back twice';
   end if;
@@ -263,7 +402,12 @@ begin
   if (select remaining from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000f0001') <> 0 then
     raise exception 'T6 FAIL: a delivered request gave its credit back';
   end if;
+  -- put the delivered row back for T9 (fixture only: since the l21 fixer's
+  -- trg_01 a cancelled free memo never leaves cancelled, so the lock is set
+  -- aside for this one write)
+  alter table public.service_requests disable trigger trg_01_service_requests_free_memo_lock;
   update public.service_requests set status = 'completed' where id = id2;
+  alter table public.service_requests enable trigger trg_01_service_requests_free_memo_lock;
   -- a delivered memo put back to in_review by a revision request, then cancelled → no credit back
   insert into public.membership_credits (seat_id, user_id, kind, total, remaining, ends_at, source)
   values (null, '00000000-0000-0000-0000-0000000f0004', 'drafting_work', 1, 1, now() + interval '5 days', 'lawyer30_offer_v4');
@@ -294,13 +438,25 @@ begin
   if r ->> 'error' || '/' || (r ->> 'reason') <> 'no_credit/expired' then raise exception 'T7 FAIL: expired answered %', r; end if;
   update public.membership_credits set ends_at = now() + interval '3 days' where user_id = '00000000-0000-0000-0000-0000000f0006';
   update public.platform_settings set value = 'true'::jsonb where key = 'sayegh_v2_enabled';
+  -- l21 fixer (M3): the switch alone (no stage D credit run) → still the team's request, no auto path
+  insert into public.membership_credits (seat_id, user_id, kind, total, remaining, ends_at, source)
+  values (null, '00000000-0000-0000-0000-0000000f0010', 'drafting_work', 1, 1, now() + interval '3 days', 'lawyer30_offer_v4');
+  r := public.free_memo_request_create('00000000-0000-0000-0000-0000000f0010', gen_random_uuid()::text, 'claim', 'دعوى', '', null, null);
+  if (r ->> 'ok')::boolean is not true
+     or (select status from public.service_requests where id = r ->> 'request_id') <> 'pending_manual_fulfillment' then
+    raise exception 'T7 FAIL: the switch without stage D answered % (must stay manual)', r;
+  end if;
+  -- a stage D body (a stub overload naming the seat-less credit) → auto_mode, nothing spent
+  create function public.ai_start_run_with_credit(p_l21_stage_d_stub text) returns text
+    language sql as $stub$ select 'lawyer30_offer_v4'::text $stub$;
   r := public.free_memo_request_create('00000000-0000-0000-0000-0000000f0006', gen_random_uuid()::text, 'claim', 'دعوى', '', null, null);
-  if r ->> 'error' <> 'auto_mode' then raise exception 'T7 FAIL: the switch on answered %', r; end if;
+  drop function public.ai_start_run_with_credit(text);
+  if r ->> 'error' is distinct from 'auto_mode' then raise exception 'T7 FAIL: the switch with stage D answered %', r; end if;
   if (select remaining from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000f0006') <> 1 then
     raise exception 'T7 FAIL: auto_mode spent the credit';
   end if;
   update public.platform_settings set value = 'false'::jsonb where key = 'sayegh_v2_enabled';
-  raise notice 'T7 PASS: expired → no_credit expired; switch on → auto_mode, nothing spent';
+  raise notice 'T7 PASS: expired → no_credit expired; switch alone → still manual; switch + stage D → auto_mode, nothing spent';
 end $$;
 
 -- T8 the auto path's function is unchanged: it never spends a seat-less credit

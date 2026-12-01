@@ -7,18 +7,25 @@
  *     the founder package's table (membership_credits: drafting_work, total
  *     1, 30 days, source 'lawyer30_offer_v4') — SQL 20261220_20, inside
  *     redeem_verified_lawyer_trial_coupon;
- *   - the credit pays for ANY of the drafter's pleading kinds (the eight
- *     kinds ai_start_run_with_credit accepts for drafting_work: the owner's
- *     seven + the rejoinder, owner ٤١٠), with no price difference to him; the
- *     estimate (200 / 500 / 800 / 1,500 points) is kept for the CFO;
- *   - today the team writes it: /ai/draft?use=free-memo → POST
+ *   - the credit pays for ANY of the owner's SEVEN kinds (file 03 §2:
+ *     «الأنواع السبعة» — صحيفة دعوى، مذكرة جوابية/رد، مذكرة تكميلية، مذكرة
+ *     ختامية، استئناف، نقض، التماس إعادة نظر; l21 fixer: the rejoinder is a
+ *     founder kind only, not a free memo), with no price difference to him;
+ *     the estimate (200 / 500 / 800 / 1,500 points) is kept for the CFO;
+ *   - the team writes it: /ai/draft?use=free-memo → POST
  *     /api/v1/ai/free-memo → free_memo_request_create (status
- *     pending_manual_fulfillment, campaign_code LAWYER30). When
- *     platform_settings.sayegh_v2_enabled is true the SQL answers auto_mode
- *     and the page uses الصائغ القانوني itself (the sayegh builder's stage D);
- *   - a request cancelled before delivery gives the credit back once;
+ *     pending_manual_fulfillment, campaign_code LAWYER30). The automatic path
+ *     (الصائغ القانوني spends the credit) is NOT built in this code
+ *     (FREE_MEMO_AUTO_PATH_BUILT = false, l21 fixer review M3): whatever
+ *     platform_settings.sayegh_v2_enabled says, the page stays manual and no
+ *     points are ever charged for the free memo. The sayegh branch's stage D
+ *     turns it on (code + SQL together);
+ *   - the request's status belongs to the team (SQL trg_01): the lawyer does
+ *     not cancel it himself; a request the TEAM cancels before delivery
+ *     gives the credit back once;
  *   - the day-3 popup: days 3..14 after the credit, unused, no request, at
- *     most every 48 h after «لاحقاً», never after «لا تذكرني».
+ *     most every 48 h after «لاحقاً», never after «لا تذكرني», never after
+ *     the LAWYER30 «إيقاف العروض» (the redemption's followups_stopped_at).
  *
  * Customer text never names the internal path (owner file 03 §6): no
  * «يدوي», «المراجعة التشغيلية», «الصائغ v2», lib-m1 or n8n — the request is
@@ -40,10 +47,49 @@ export const FREE_MEMO_NUDGE_ENDPOINT = "/api/v1/ai/free-memo/nudge";
 /** The WhatsApp template the day-3 nudge asks n8n to send (owner file 03 §4). */
 export const FREE_MEMO_DAY3_TEMPLATE = "nezamy_lib30_day3_free_memo_v1";
 
-/** The kinds the free memo pays for — the same eight as the founder's drafting work. */
-export const FREE_MEMO_KINDS: readonly DraftKindId[] = Object.freeze([
-  "claim", "reply", "rejoinder", "supplementary", "closing", "appeal", "cassation", "petition",
-] as DraftKindId[]);
+/**
+ * The owner's seven kinds (file 03 §2, «الأنواع السبعة»), in his order and
+ * with his names — the ONE list the memo flow, the landing pages, the popup
+ * and the admin screen read (l21 fixer). The rejoinder (تعقيب) is not one.
+ */
+export const FREE_MEMO_KIND_LABELS_AR: Readonly<Partial<Record<DraftKindId, string>>> = Object.freeze({
+  claim: "صحيفة دعوى",
+  reply: "مذكرة جوابية/رد",
+  supplementary: "مذكرة تكميلية",
+  closing: "مذكرة ختامية",
+  appeal: "استئناف",
+  cassation: "نقض",
+  petition: "التماس إعادة نظر",
+});
+
+/** The kinds the free memo pays for — the owner's seven, in his order. */
+export const FREE_MEMO_KINDS: readonly DraftKindId[] = Object.freeze(
+  Object.keys(FREE_MEMO_KIND_LABELS_AR) as DraftKindId[],
+);
+
+/** The owner's name of a free-memo kind; the drafter's label for anything else. */
+export function freeMemoKindLabel(kind: DraftKindId): string {
+  return FREE_MEMO_KIND_LABELS_AR[kind] ?? DRAFT_KINDS[kind].label;
+}
+
+/** «٢٠٠» — grouped Arabic digits. */
+function groupedAr(n: number): string {
+  return toArabicDigits(String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "٬"));
+}
+
+/** The seven kinds' price range from the drafter's code prices: «٢٠٠–١٬٥٠٠». */
+export function freeMemoRangeAr(): string {
+  const prices = FREE_MEMO_KINDS.map((k) => DRAFT_KINDS[k].price);
+  return `${groupedAr(Math.min(...prices))}–${groupedAr(Math.max(...prices))}`;
+}
+
+/**
+ * The automatic path (الصائغ القانوني spends the free memo credit) is not in
+ * this code: false keeps /ai/draft?use=free-memo on the team's request even
+ * when sayegh_v2_enabled is true, so the switch can never charge a lawyer for
+ * his free memo. The sayegh branch's stage D sets it with its credit run.
+ */
+export const FREE_MEMO_AUTO_PATH_BUILT = false;
 
 export function isFreeMemoKind(v: unknown): v is DraftKindId {
   return isDraftKind(v) && (FREE_MEMO_KINDS as readonly string[]).includes(v);
@@ -61,10 +107,21 @@ export const FREE_MEMO_NONE_AR =
   "لا يوجد في حسابك رصيد مذكرة مجانية. يُمنح مع تفعيل عرض المكتبة للمحامي المرخّص، مرة واحدة لكل محامٍ.";
 export const FREE_MEMO_USED_AR = "استخدمت مذكرتك المجانية من قبل؛ يمكنك متابعة طلبك من صفحة طلباتك.";
 export const FREE_MEMO_EXPIRED_AR = "انتهت مدة مذكرتك المجانية (٣٠ يوماً من تفعيل العرض).";
-export const FREE_MEMO_KIND_AR = "اختر نوع المذكرة: دعوى أو رد أو تعقيب أو مذكرة إلحاقية أو ختامية أو استئناف أو نقض أو التماس.";
+export const FREE_MEMO_KIND_AR =
+  "اختر نوع المذكرة من الأنواع السبعة: صحيفة دعوى، أو مذكرة جوابية/رد، أو مذكرة تكميلية، أو مذكرة ختامية، أو استئناف، أو نقض، أو التماس إعادة نظر.";
 export const FREE_MEMO_ARTICLE18_AR =
   "المذكرة المجانية للمحامي المرخّص الممارس فقط التزاماً بالمادة ١٨ من نظام المحاماة السعودي.";
 export const FREE_MEMO_UNAVAILABLE_AR = "تعذّر إرسال طلب المذكرة المجانية الآن، حاول مرة أخرى بعد قليل.";
+/** The licence is no longer verified (l21 fixer, review L5). */
+export const FREE_MEMO_LICENCE_AR = "تُستخدم المذكرة المجانية بعد توثيق رخصة المحاماة؛ رخصتك غير موثّقة حالياً.";
+/** The requester asked to cancel his free memo request (l21 fixer, review H1). */
+export const FREE_MEMO_CANCEL_BY_TEAM_AR = "طلب المذكرة المجانية يتابعه فريق نظامي؛ لإلغائه تواصل معنا عبر الدعم.";
+
+/** A service request opened by free_memo_request_create (metadata.free_memo = true). */
+export function isFreeMemoRequest(metadata: unknown): boolean {
+  return !!metadata && typeof metadata === "object" && !Array.isArray(metadata)
+    && (metadata as Record<string, unknown>).free_memo === true;
+}
 /** The switch is on: the drafter itself writes the memo with the credit. */
 export const FREE_MEMO_AUTO_AR = "مذكرتك المجانية تُكتب الآن مباشرة عبر الصائغ القانوني في الخطوة التالية.";
 
@@ -106,8 +163,14 @@ export function freeMemoReplyFromAnswer(data: unknown): FreeMemoReply {
       return fail(400, FREE_MEMO_KIND_AR, "free_memo_kind");
     case "not_advocate_lawyer":
       return fail(403, FREE_MEMO_ARTICLE18_AR, "free_memo_article18");
+    case "licence_not_verified":
+      return fail(403, FREE_MEMO_LICENCE_AR, "free_memo_licence");
     case "auto_mode":
-      return fail(409, FREE_MEMO_AUTO_AR, "free_memo_auto_mode");
+      // Only the sayegh stage D answers it (SQL). Without the code's automatic
+      // path this build never sends the page to a run that could charge.
+      return FREE_MEMO_AUTO_PATH_BUILT
+        ? fail(409, FREE_MEMO_AUTO_AR, "free_memo_auto_mode")
+        : fail(503, FREE_MEMO_UNAVAILABLE_AR, "free_memo_unavailable");
     case "request_id_taken":
       return fail(409, FREE_MEMO_UNAVAILABLE_AR, "free_memo_request_id");
     default:
@@ -118,7 +181,7 @@ export function freeMemoReplyFromAnswer(data: unknown): FreeMemoReply {
 /** The request's title, built by the server from the kind (never the client's text). */
 export function freeMemoTitle(kind: DraftKindId, legalBranch: unknown): string {
   const branch = typeof legalBranch === "string" && legalBranch.trim() ? legalBranch.trim().slice(0, 80) : "عام";
-  return `${DRAFT_KINDS[kind].label} — ${branch}`;
+  return `${freeMemoKindLabel(kind)} — ${branch}`;
 }
 
 // ── the lawyer's standing (GET /api/v1/ai/free-memo) ───────────────────────
@@ -178,9 +241,11 @@ export function freeMemoPopupDue(input: {
   openRequest: boolean;
   nudge: FreeMemoNudgeRow | null;
   now: Date;
+  /** The lawyer stopped the LAWYER30 offers («إيقاف العروض»: followups_stopped_at set). */
+  offersStopped?: boolean;
 }): boolean {
   const { credit, nudge, now } = input;
-  if (!credit || input.openRequest || credit.remaining < 1) return false;
+  if (!credit || input.openRequest || credit.remaining < 1 || input.offersStopped === true) return false;
   const t = now.getTime();
   const created = ms(credit.created_at);
   const ends = ms(credit.ends_at);
@@ -200,9 +265,12 @@ export function freeMemoView(input: {
   nudge: FreeMemoNudgeRow | null;
   autoMode: boolean;
   now: Date;
+  /** «إيقاف العروض» on his LAWYER30 redemption: no popup. */
+  offersStopped?: boolean;
 }): FreeMemoView {
   const { credit, now } = input;
-  const mode = input.autoMode ? "auto" : "manual";
+  // l21 fixer (M3): «auto» only when this code has the automatic path
+  const mode = input.autoMode && FREE_MEMO_AUTO_PATH_BUILT ? "auto" : "manual";
   const open = input.uses.find((u) => !u.restored_at) ?? null;
   const requestHref = open && isRequestUuid(open.request_id) ? `/ai/orders/${open.request_id}` : null;
   if (!credit) return { state: "none", mode, endsAt: null, requestHref: null, popupDue: false };
@@ -217,7 +285,7 @@ export function freeMemoView(input: {
     mode,
     endsAt: credit.ends_at,
     requestHref,
-    popupDue: state === "available" && freeMemoPopupDue({ credit, openRequest: false, nudge: input.nudge, now }),
+    popupDue: state === "available" && freeMemoPopupDue({ credit, openRequest: false, nudge: input.nudge, now, offersStopped: input.offersStopped }),
   };
 }
 
@@ -236,14 +304,18 @@ export function parseFreeMemoView(body: unknown): FreeMemoView | null {
   };
 }
 
-/** The popup's copy (owner file 03 §4: «بقيمة ٥٠٠–١٬٥٠٠ ر.س»). */
+/**
+ * The popup's copy (owner file 03 §4). The range is the seven kinds' own
+ * prices (claim 200 … petition 1,500): «بقيمة ٢٠٠–١٬٥٠٠ ر.س», the same as the
+ * landing page (l21 fixer; the file's «٥٠٠–١٬٥٠٠» left out the claim).
+ */
 export function freeMemoPopupCopy(endsAt: string | null, now: Date): { title: string; body: string; cta: string } {
   const end = ms(endsAt);
   const daysLeft = end === null ? null : Math.max(0, Math.ceil((end - now.getTime()) / DAY_MS));
   const left = daysLeft === null ? "" : ` يتبقى ${toArabicDigits(daysLeft)} ${daysLeft === 1 ? "يوم" : daysLeft === 2 ? "يومان" : daysLeft <= 10 ? "أيام" : "يوماً"} على انتهائها.`;
   return {
     title: "مذكرتك القانونية المجانية بانتظارك",
-    body: `ما زالت لديك مذكرة قانونية مجانية واحدة لأي نوع (بقيمة ٥٠٠–١٬٥٠٠ ر.س): ${FREE_MEMO_METHOD_AR}.${left}`,
+    body: `ما زالت لديك مذكرة قانونية مجانية واحدة لأي نوع من الأنواع السبعة (بقيمة ${freeMemoRangeAr()} ر.س): ${FREE_MEMO_METHOD_AR}.${left}`,
     cta: "ابدأ مذكرتك المجانية الآن",
   };
 }
@@ -310,8 +382,8 @@ export const MEMO_STATUS_AR: Readonly<Record<string, string>> = Object.freeze({
 });
 
 export function memoKindLabel(kind: string | null): string {
-  if (kind && isDraftKind(kind)) return DRAFT_KINDS[kind].label;
-  if (kind === "case") return DRAFT_KINDS.claim.label;
+  if (kind && isDraftKind(kind)) return freeMemoKindLabel(kind);
+  if (kind === "case") return freeMemoKindLabel("claim");
   return kind ? kind : "—";
 }
 

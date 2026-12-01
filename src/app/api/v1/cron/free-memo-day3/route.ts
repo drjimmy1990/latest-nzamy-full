@@ -18,8 +18,11 @@ import { day3Due, day3Payload, dispatchFreeMemoDay3, type Day3Candidate } from "
  * AUTH — fails CLOSED: header `x-cron-secret` must equal CRON_SECRET.
  * SCHEDULE (operator): once a day in the Riyadh morning — n8n Schedule
  * Trigger → HTTP POST https://nezamy.sa/api/v1/cron/free-memo-day3 with
- * x-cron-secret; and an n8n webhook `lib30-day3-free-memo` that sends the
- * template nezamy_lib30_day3_free_memo_v1 through the Zernio path.
+ * x-cron-secret; and an n8n webhook `nzamy-ops/lawyer30-day3-reminder` (the
+ * owner's file 02 contract: user_id, name_two_part, phone, days_left,
+ * cta_url) that sends the template nezamy_lib30_day3_free_memo_v1 through the
+ * Zernio path. A lawyer who stopped the LAWYER30 offers («إيقاف العروض») gets
+ * nothing (l21 fixer).
  */
 
 export const dynamic = "force-dynamic";
@@ -59,6 +62,7 @@ export async function POST(request: NextRequest) {
 
   const nudges = new Map<string, { whatsapp_day3_at: string | null; popup_never_at: string | null }>();
   const settings = new Map<string, boolean>();
+  const stopped = new Set<string>();
   const people = new Map<string, { phone: string | null; name: string | null }>();
   const creditIds = rows.map((r) => r.id);
   const userIds = [...new Set(rows.map((r) => r.user_id))];
@@ -77,15 +81,18 @@ export async function POST(request: NextRequest) {
   }
   for (let i = 0; i < userIds.length; i += CHUNK) {
     const slice = userIds.slice(i, i + CHUNK);
-    const [s, p] = await Promise.all([
+    const [s, p, o] = await Promise.all([
       admin.from("user_settings").select("user_id, whatsapp_notifications").in("user_id", slice),
       admin.from("profiles").select("id, phone, display_name").in("id", slice),
+      // «إيقاف العروض» (l20 follow-ups' opt-out) covers this nudge too
+      admin.from("library_trial_coupon_redemptions").select("user_id").in("user_id", slice).not("followups_stopped_at", "is", null),
     ]);
-    if (s.error || p.error) {
+    if (s.error || p.error || o.error) {
       // fail closed: nobody is messaged on a guess about his consent
-      console.error("[cron/free-memo-day3] settings / profiles:", s.error?.code ?? p.error?.code);
+      console.error("[cron/free-memo-day3] settings / profiles / opt-out:", s.error?.code ?? p.error?.code ?? o.error?.code);
       return NextResponse.json({ ok: false, error: "consent_failed" }, { status: 500 });
     }
+    for (const r of (o.data ?? []) as Array<{ user_id: string }>) stopped.add(r.user_id);
     for (const r of (s.data ?? []) as Array<{ user_id: string; whatsapp_notifications: boolean | null }>) {
       settings.set(r.user_id, r.whatsapp_notifications === true);
     }
@@ -107,11 +114,12 @@ export async function POST(request: NextRequest) {
       whatsappDay3At: nudges.get(r.id)?.whatsapp_day3_at ?? null,
       popupNeverAt: nudges.get(r.id)?.popup_never_at ?? null,
       optedIn: settings.get(r.user_id) === true,
+      offersStopped: stopped.has(r.user_id),
       phone: people.get(r.user_id)?.phone ?? null,
       name: people.get(r.user_id)?.name ?? null,
     };
     if (!day3Due(c, now)) continue;
-    const payload = day3Payload(c, site);
+    const payload = day3Payload(c, site, now);
     if (!payload) continue;
     due += 1;
 
