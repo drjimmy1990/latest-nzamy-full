@@ -249,6 +249,13 @@ begin
 end
 $priv$;
 
+-- The check below reads policy expressions as text (pg_policies.qual). Postgres
+-- prints a function without its schema when that schema is on the search_path,
+-- and the server's supabase_admin path includes auth: there the policy reads
+-- `(user_id = uid())` and the check failed (prod run 2026-12-01). An empty path
+-- for the rest of this transaction prints `auth.uid()` everywhere.
+set local search_path = '';
+
 do $verify$
 declare
   missing text := '';
