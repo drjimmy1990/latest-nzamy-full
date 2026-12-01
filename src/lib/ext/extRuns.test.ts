@@ -73,7 +73,7 @@ test("run response: whitelisted fields only; running hides output; failed is Ara
     input: { facts: "secret" }, n8n_execution_id: "9", callback_url: "https://x", source_ids: { a: 1 },
   } as never;
   const out = toExtRunResponse(row, RID);
-  assert.deepEqual(Object.keys(out).sort(), ["charged_points", "citations", "conversation_id", "error_code", "error_message", "output", "progress", "refunded", "request_id", "run_id", "status", "tool"]);
+  assert.deepEqual(Object.keys(out).sort(), ["charged_points", "citations", "conversation_id", "error_code", "error_message", "export_refusal_ar", "output", "progress", "refunded", "request_id", "run_id", "status", "tool"]);
   assert.equal((out.output as { najiz: unknown }).najiz !== undefined, true);
   assert.deepEqual(out.citations, [{ title: "المادة ١", status: "in_force", sid: "S1", library_id: "a-1", url: "/laws/x#a-1" }]);
   const running = toExtRunResponse({ ...(row as object), status: "running" } as never, RID);
@@ -92,4 +92,14 @@ test("citations: unknown status stays unknown, absolute urls and non-library ids
   const c = toExtCitations([{ title: "x", status: "نشط", url: "https://evil.example/x", kind: "fiqh", id: "f1" }]);
   assert.deepEqual(c, [{ title: "x", status: "unknown" }]);
   assert.deepEqual(toExtCitations("nope"), []);
+});
+
+test("l21 T09: a succeeded v2 memo with blanks carries the Arabic export refusal; a clean one, an L14 one or a running one carry null", () => {
+  const base = { id: "r3", tool: "sayegh-v2", status: "succeeded", charged_points: 800, refunded_at: null, created_at: "2026-12-01T10:00:00Z" };
+  const blocked = toExtRunResponse({ ...base, output: { title: "t", court_ready: false, blanks: [{ where: "request:1", marker: "blank" }] } } as never, RID);
+  assert.match(String(blocked.export_refusal_ar), /غير جاهزة للتقديم/);
+  assert.equal(toExtRunResponse({ ...base, output: { title: "t", court_ready: true, blanks: [] } } as never, RID).export_refusal_ar, null);
+  assert.equal(toExtRunResponse({ ...base, tool: "legal-drafter", output: { title: "t" } } as never, RID).export_refusal_ar, null);
+  assert.equal(toExtRunResponse({ ...base, status: "running", output: { court_ready: false } } as never, RID).export_refusal_ar, null);
+  // NEGATIVE CONTROL: without the export_refusal_ar line the first assert reads undefined.
 });

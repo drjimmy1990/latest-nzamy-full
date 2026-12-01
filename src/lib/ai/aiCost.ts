@@ -14,7 +14,7 @@
  *
  * Pure: `node --test` runs it; the route (api/v1/admin/ai-cost) feeds it.
  */
-import { SAR_PER_USD, hasTokens, modelPriceOf, usageCostUsd, type TokenUsage } from "./modelPrices.ts";
+import { SAR_PER_USD, hasTokens, runCostUsd, type TokenUsage } from "./modelPrices.ts";
 
 export interface CostRunRow {
   tool: string;
@@ -100,12 +100,12 @@ export function costWindow(rows: readonly CostRunRow[], adminIds: ReadonlySet<st
     t.inputTokens += num(u.input_tokens);
     t.outputTokens += num(u.output_tokens);
     t.cachedTokens += num(u.cache_read_tokens);
-    const price = modelPriceOf(model);
-    if (!price) {
+    // l21 T12: a multi-model run (Sayegh v2's stages) is priced stage by stage.
+    const usd = runCostUsd(u as TokenUsage & { stages?: unknown }, model);
+    if (usd === null) {
       t.unpricedRuns += 1;
       continue;
     }
-    const usd = usageCostUsd(u, price);
     t.pricedRuns += 1;
     t.costUsd += usd;
     if (admin) t.adminCostSar += usd * SAR_PER_USD;

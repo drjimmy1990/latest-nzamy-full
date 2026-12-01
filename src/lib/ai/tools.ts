@@ -18,6 +18,7 @@ import { measurePaste } from "./pageCount.ts";
 import type { RetrievalLimits } from "./retrieval.ts";
 import type { FileRules } from "./aiFiles.ts";
 import { stripCitationMarkers } from "./citationMarkers.ts";
+import { courtReadiness } from "./memoBlanks.ts";
 import {
   SIMPLE_CONTRACT_DEFAULT_PRICE,
   SIMPLE_CONTRACT_NOTICE_AR,
@@ -1792,15 +1793,35 @@ function sectionFromDraft(
   };
 }
 
-const LAWYER_NOTES_KEYS = ["extraction", "adversary", "refine", "skipped", "engine"] as const;
+// l21 (T04, zero tech leak): `engine` is not kept — it names the models and the
+// prompts' source; the run's usage carries the models (T12). `intake` is the
+// optional first stage's brief.
+const LAWYER_NOTES_KEYS = ["intake", "extraction", "adversary", "refine", "skipped"] as const;
 const LAWYER_NOTES_MAX_JSON = 100_000;
+/** The v2 stage names a «skipped» note may name (n8n/ai/legalDrafterV2.mjs V2_STAGES). */
+const V2_SKIPPABLE_STAGES: ReadonlySet<string> = new Set(["extraction", "adversary", "refine", "najiz"]);
+
+/** A skipped stage as the lawyer may read it: the stage and whether time ran out — never the workflow's English reason. */
+function skippedOf(raw: unknown): Array<{ stage: string; reason: "deadline" | "error" }> | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw
+    .filter((x): x is Record<string, unknown> => isPlainObject(x) && typeof x.stage === "string" && V2_SKIPPABLE_STAGES.has(x.stage))
+    .slice(0, 8)
+    .map((x) => ({ stage: x.stage as string, reason: x.reason === "deadline" ? "deadline" : "error" }));
+}
 
 /** The lawyer's internal notes of the v2 pipeline: known keys only, bounded in size. */
 function lawyerNotesOf(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw)) return null;
   const out: Record<string, unknown> = {};
   for (const key of LAWYER_NOTES_KEYS) {
-    if (raw[key] !== undefined) out[key] = raw[key];
+    if (raw[key] === undefined) continue;
+    if (key === "skipped") {
+      const skipped = skippedOf(raw.skipped);
+      if (skipped && skipped.length) out.skipped = skipped;
+      continue;
+    }
+    out[key] = raw[key];
   }
   if (!Object.keys(out).length) return null;
   try {
@@ -1939,24 +1960,23 @@ function sayeghV2Input(raw: unknown): InputCheck {
   };
 }
 
-/** The v2 output: the memo exactly as legal-drafter's draft, plus the lawyer's report and the najiz copy, kept apart. */
+/**
+ * The v2 output: the memo exactly as legal-drafter's draft, plus the lawyer's
+ * report and the najiz copy, kept apart. l21: the report and the copy go through
+ * the same filters as legal-drafter's (lawyerNotesOf, najizOf) — known keys only —
+ * and T09 (owner س٢٢٥): `court_ready` and `blanks` are computed here from the
+ * memo and its Najiz copy; the workflow's own `court_ready: false` only makes it
+ * stricter. An export is refused while court_ready is false (memoBlanks.ts).
+ */
 function sayeghV2Output(raw: unknown): Record<string, unknown> | null {
   const memo = legalDrafterOutput(raw, { phase: "draft" });
   if (!memo || !isPlainObject(raw)) return null;
   const out: Record<string, unknown> = { ...memo, pipeline: "v2" };
-  if (isPlainObject(raw.lawyer_notes) && JSON.stringify(raw.lawyer_notes).length <= 100_000) out.lawyer_notes = raw.lawyer_notes;
-  if (isPlainObject(raw.najiz)) {
-    const text = boundedText(raw.najiz.text, 20000);
-    if (text) {
-      out.najiz = {
-        text,
-        ...(typeof raw.najiz.chars === "number" ? { chars: raw.najiz.chars } : {}),
-        ...(typeof raw.najiz.over_limit === "boolean" ? { over_limit: raw.najiz.over_limit } : {}),
-      };
-    }
-  }
   const preamble = boundedText(raw.preamble, 4000);
   if (preamble) out.preamble = preamble;
+  const { court_ready, blanks } = courtReadiness(out, raw.court_ready);
+  out.court_ready = court_ready;
+  out.blanks = blanks;
   return out;
 }
 
@@ -2382,8 +2402,10 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     tier: "deep",
     roles: LAWYER_FIRM_ROLES,
     consultantBlocked: true,
+    licenceRequired: true, // owner س٢١٤ (l16): a drafting tool waits for the verified licence, as legal-drafter
     // One run, one price by pleading kind (the same as legal-drafter's work), refunded whole if a stage fails.
-    price: (input) => draftKindPrice(input.kind),
+    // l21 T14: the admin's prices (ai_draft_prices, read by runCore) as legal-drafter's; the code defaults otherwise.
+    price: (input, ctx) => draftKindPrice(input.kind, ctx.draftPrices),
     dailyLimit: 10,
     // Staff only until the owner opens it: admins run it on production first.
     defaultMode: "staff",

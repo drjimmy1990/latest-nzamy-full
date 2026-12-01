@@ -7,6 +7,7 @@ import { asCitations, CitedText, SourceList, stripCitationMarkers } from "@/comp
 import { AI_TOOL_PAGES, aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { runPageView, runStatusLabelAr } from "@/lib/ai/runPageView";
 import SaveToCaseButton from "@/components/ai/SaveToCaseButton";
+import { memoExportRefusal } from "@/lib/ai/memoBlanks";
 
 /**
  * /ai/runs/<id> — one AI run of the signed-in user, in plain reading: the tool,
@@ -105,6 +106,8 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   const cites = view.kind === "output" || view.kind === "held" ? asCitations(run.citations) : [];
   const charged = typeof run.charged_points === "number" ? run.charged_points : 0;
   const created = run.created_at ? new Date(run.created_at) : null;
+  // l21 T09 (owner س٢٢٥): a memo that still carries [....] / [يحتاج تحقق] is not court-ready.
+  const notCourtReady = view.kind === "output" ? memoExportRefusal(run.output) : null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
@@ -143,6 +146,12 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
             <button type="button" onClick={refresh} className={button}>تحديث</button>
           )}
         </div>
+      )}
+
+      {notCourtReady && (
+        <p role="alert" className={`${card} text-[13px] font-bold leading-relaxed ${isDark ? "text-amber-300" : "text-amber-800"}`}>
+          {notCourtReady}
+        </p>
       )}
 
       {view.blocks.length > 0 && (

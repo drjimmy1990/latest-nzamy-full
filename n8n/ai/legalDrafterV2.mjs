@@ -179,7 +179,9 @@ const stage = st.stages[st.idx];
 const modelOf = (s) => {
   const raw = b.models && typeof b.models === 'object' ? (b.models[s] ?? (s === 'write' ? b.models.draft : undefined)) : undefined;
   const tm = b.tier_models && typeof b.tier_models === 'object' && typeof b.model_tier === 'string' ? b.tier_models[b.model_tier] : undefined;
-  const m = typeof raw === 'string' && raw.trim() ? raw.trim() : (typeof tm === 'string' ? tm.trim() : '');
+  // l21 T11: the admin's model (the app's «model», setting ai_model) before the built-in default.
+  const sent = typeof b.model === 'string' && b.model.length <= 80 && /^models\/gemini-[0-9a-z.-]+$/.test(b.model) ? b.model : '';
+  const m = typeof raw === 'string' && raw.trim() ? raw.trim() : (typeof tm === 'string' && tm.trim() ? tm.trim() : sent);
   return /^(models\/)?[A-Za-z0-9][A-Za-z0-9._-]{1,60}$/.test(m) ? (m.startsWith('models/') ? m : 'models/' + m) : DEFAULT_MODEL;
 };
 const SYSTEM = 'أنت محامٍ سعودي خبير. اتبع التعليمات في رسالة المستخدم بدقة، وأعد كائن JSON واحداً فقط.';
@@ -209,11 +211,19 @@ if (!stage) {
     engine: { stages: st.stages, prompts: st.source, models: st.models, tier: typeof b.model_tier === 'string' ? b.model_tier.slice(0, 40) : null },
   };
   if (st.out.najiz) output.najiz = st.out.najiz;
+  // l21 T09 (owner س٢٢٥): a blank left in the memo or its Najiz copy means not court-ready.
+  // The app computes it again from the memo; this can only make it stricter.
+  const BLANK = /\[\s*(?:\.{2,}|…)[\s.…]*\]|\[\s*يحتاج\s+(?:إلى\s+)?تحقق\s*\]/;
+  output.court_ready = !BLANK.test(JSON.stringify({ m: [output.title, output.sections, output.requests], z: output.najiz ? output.najiz.text : '' }));
   const leak = Object.values(prompts).filter((p) => typeof p === 'string' && p.trim().length >= 80).map((p) => p.trim().slice(0, 80));
   const blob = JSON.stringify(output);
   if (leak.some((p) => blob.includes(p))) return fin('prompt_leak', 'the result repeats a stage prompt');
   const cited = [...new Set([...JSON.stringify(m).matchAll(/\[(S\d{1,3})\]/g)].map((x) => x[1]))];
-  return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: cited, usage: { model: used(), input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 }, error: null } }];
+  // l21 T12: each stage's model and tokens (Absorb), summed for the run; the app prices each stage at its own model.
+  const stagesUsage = (Array.isArray(st.usage) ? st.usage : []).slice(0, 12);
+  const sum = (k) => stagesUsage.reduce((a, u) => a + (typeof u[k] === 'number' ? u[k] : 0), 0);
+  const usage = { model: used(), input_tokens: sum('input_tokens'), output_tokens: sum('output_tokens'), cache_read_tokens: sum('cache_read_tokens'), stages: stagesUsage };
+  return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: cited, usage, error: null } }];
 }
 let content = '';
 let step = 'drafting';
@@ -262,6 +272,12 @@ const cur = $('Next stage').last().json;
 const stage = cur.stage;
 const st = JSON.parse(JSON.stringify(cur.state));
 st.idx += 1;
+// l21 T12: this stage's tokens, whatever came of its reply (a refused reply was still billed).
+// The Agent path reports none (0); the Read path keeps Gemini's usageMetadata.
+const um = $json && $json.usageMetadata && typeof $json.usageMetadata === 'object' ? $json.usageMetadata : {};
+const nn = (v) => (typeof v === 'number' && v > 0 ? Math.round(v) : 0);
+st.usage = Array.isArray(st.usage) ? st.usage : [];
+st.usage.push({ stage, model: String(cur.model || '').slice(0, 80), input_tokens: nn(um.promptTokenCount) + nn(um.toolUsePromptTokenCount), output_tokens: nn(um.candidatesTokenCount) + nn(um.thoughtsTokenCount), cache_read_tokens: nn(um.cachedContentTokenCount) });
 const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: null, error: { code, message: stage + ': ' + message } } }];
 const soft = (code, message) => {
   if (stage === 'write' || stage === 'intake' || st.policy !== 'skip') return fail(code, message);

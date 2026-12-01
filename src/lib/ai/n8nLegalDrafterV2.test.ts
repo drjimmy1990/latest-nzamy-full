@@ -44,7 +44,13 @@ const wf = toLegalDrafterV2Workflow() as { name: string; nodes: Node[]; connecti
 const codeOf = (name: string) => wf.nodes.find((n) => n.name === name)!.parameters.jsCode as string;
 
 /** Drives the loop. `reply(stage, content)` is the fake model; null = the model fails. */
-function run(body: Record<string, any>, reply: Reply, first: Record<string, any> = { body }, binary?: Record<string, unknown>) {
+function run(
+  body: Record<string, any>,
+  reply: Reply,
+  first: Record<string, any> = { body },
+  binary?: Record<string, unknown>,
+  meta?: (stage: string) => Record<string, unknown> | undefined,
+) {
   let lastNext: Item | null = null;
   const log: { stage: string; content: string; model: string; step: string; done: any }[] = [];
   const $ = (name: string) => {
@@ -60,7 +66,7 @@ function run(body: Record<string, any>, reply: Reply, first: Record<string, any>
     lastNext = n;
     log.push({ stage: n.json.stage, content: n.json.content, model: n.json.model, step: n.json.step, done: n.json.done });
     const text = reply(n.json.stage, n.json.content);
-    const absorbIn = text === null ? { error: "Service unavailable" } : { output: text };
+    const absorbIn = text === null ? { error: "Service unavailable" } : { output: text, ...(meta?.(n.json.stage) ?? {}) };
     if (text === null) return { final: runCode(CODE.modelError, body, absorbIn, $)[0].json, log, next: n };
     item = runCode(ABSORB_CODE, body, absorbIn, $)[0];
     if (item.json.status) return { final: item.json, log, next: n };
@@ -363,4 +369,51 @@ test("model_tier + tier_models: a tier sets the default model for every stage; m
   assert.equal(r.final.output.lawyer_notes.engine.tier, "deep");
   const none = run(pkg(DRAFT_INPUT, { tier_models: { fast: "gemini-fast-1" } }), good);
   assert.ok(none.log.every((l) => l.model === MODEL.modelName));
+});
+
+// ── l21 (batch l21, staging/sayegh-v2) ───────────────────────────────────────
+
+test("l21 T11: the admin's model (the app's «model») is every stage's default; models[stage] and tier_models still win; a bad one is ignored", () => {
+  const PRO = "models/gemini-3.5-pro";
+  const admin = run(pkg(DRAFT_INPUT, { model: PRO }), good);
+  assert.deepEqual(admin.log.map((l) => l.model), [PRO, PRO, PRO, PRO, PRO]);
+  const staged = run(pkg(DRAFT_INPUT, { model: PRO, models: { najiz: "gemini-3.1-flash-lite" } }), good);
+  assert.equal(staged.log[4].model, "models/gemini-3.1-flash-lite", "models[stage] beats the admin's model");
+  const tier = run(pkg(DRAFT_INPUT, { model: PRO, model_tier: "deep", tier_models: { deep: "gemini-3.1-flash-lite" } }), good);
+  assert.equal(tier.log[0].model, "models/gemini-3.1-flash-lite", "tier_models beats the admin's model");
+  for (const bad of ["x; drop table", "models/claude-x", "gemini-3.5-pro", 7]) {
+    const r = run(pkg(DRAFT_INPUT, { model: bad }), good);
+    assert.equal(r.log[0].model, MODEL.modelName, String(bad));
+  }
+  // NEGATIVE CONTROL: without l21's «sent» fallback the first assert reads MODEL.modelName.
+});
+
+test("l21 T12: each stage's model and tokens ride usage.stages, and the totals are their sum", () => {
+  const um = (stage: string) => ({ usageMetadata: { promptTokenCount: stage === "write" ? 1000 : 100, candidatesTokenCount: 10, thoughtsTokenCount: 5, cachedContentTokenCount: stage === "refine" ? 40 : 0 } });
+  const out = run(pkg(DRAFT_INPUT, { models: { refine: "gemini-3.5-pro" } }), good, undefined, undefined, um);
+  const u = out.final.usage;
+  assert.deepEqual(u.stages.map((s: any) => s.stage), ["write", "extraction", "adversary", "refine", "najiz"]);
+  assert.equal(u.stages[3].model, "models/gemini-3.5-pro");
+  assert.equal(u.stages[0].input_tokens, 1000);
+  assert.equal(u.stages[0].output_tokens, 15, "thinking tokens are billed as output");
+  assert.equal(u.input_tokens, 1000 + 4 * 100);
+  assert.equal(u.output_tokens, 5 * 15);
+  assert.equal(u.cache_read_tokens, 40);
+  // the Agent path reports no usageMetadata: the stages are listed with 0, honestly
+  const bare = run(pkg(DRAFT_INPUT), good);
+  assert.equal(bare.final.usage.input_tokens, 0);
+  assert.equal(bare.final.usage.stages.length, 5);
+});
+
+test("l21 T09: the workflow marks a memo with [....] or [يحتاج تحقق] not court-ready; citations are not blanks", () => {
+  const clean = run(pkg(DRAFT_INPUT), good);
+  assert.equal(clean.final.output.court_ready, true);
+  const blank: Reply = (stage, content) =>
+    stage === "refine" ? j({ ...MEMO, requests: ["إلزامه بمبلغ [....]"], changes: [] }) : good(stage, content);
+  assert.equal(run(pkg(DRAFT_INPUT), blank).final.output.court_ready, false);
+  const najizCheck: Reply = (stage, content) => (stage === "najiz" ? j({ text: "نسخة [يحتاج تحقق]" }) : good(stage, content));
+  assert.equal(run(pkg(DRAFT_INPUT), najizCheck).final.output.court_ready, false);
+  // a [....] inside the lawyer's internal notes does not block the memo
+  const notes: Reply = (stage, content) => (stage === "adversary" ? j({ verdict: "انظر [....]", findings: [] }) : good(stage, content));
+  assert.equal(run(pkg(DRAFT_INPUT), notes).final.output.court_ready, true);
 });

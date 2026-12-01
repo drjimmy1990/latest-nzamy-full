@@ -11,6 +11,7 @@
  */
 import { createHash } from "node:crypto";
 import { runFailureMessage } from "../ai/runErrors.ts";
+import { memoExportRefusal } from "../ai/memoBlanks.ts";
 
 /**
  * Tools this door starts today. `brief-check` needs files (v1.1), so it answers 422 here, never
@@ -194,5 +195,8 @@ export function toExtRunResponse(row: ExtRunRow, requestId: string): Record<stri
     error_message: status === "failed" ? runFailureMessage(row.error_code ?? null, refunded, row.credit_used === true) : null,
     charged_points: typeof row.charged_points === "number" ? Math.max(0, Math.trunc(row.charged_points)) : 0,
     refunded,
+    // l21 T09 (owner س٢٢٥): a memo with blanks is not court-ready; the add-in and MCP
+    // must not insert / file it, and this says why in Arabic. Null when export may go ahead.
+    export_refusal_ar: status === "succeeded" ? memoExportRefusal(row.output) : null,
   };
 }
