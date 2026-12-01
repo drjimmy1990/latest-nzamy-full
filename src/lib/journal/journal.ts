@@ -553,24 +553,21 @@ export function openWindowOnSend(
  * close the window, never stretch it past one calendar month after the issue
  * started sending. null (closed) is always allowed.
  *
- * l21 fixer (review money L7): once a window is set it can only be SHORTENED
- * (a later date than the current one is refused), and an issue not yet sent
- * counts its month from its approval (approved_at), not from today — so the
- * window can never be pushed forward day after day, nor by closing and
- * reopening it. Only a draft (never approved) counts from `now`.
+ * l21 (review money L7, re-review N1): an issue not yet sent counts its month
+ * from its approval (approved_at), not from today — so the window can never be
+ * pushed forward day after day, nor by closing and reopening it. Only a draft
+ * (never approved) counts from `now`. Any date inside that month may be saved
+ * again (the admin card re-saves the day it shows).
  */
 export function openUntilAllowed(
   untilIso: string | null,
   sendStartedAt: string | null | undefined,
   now: Date = new Date(),
-  current: string | null | undefined = null,
   approvedAt: string | null | undefined = null,
 ): boolean {
   if (untilIso === null) return true;
   const until = Date.parse(untilIso);
   if (!Number.isFinite(until)) return false;
-  const currentMs = current ? Date.parse(current) : NaN;
-  if (Number.isFinite(currentMs) && until > currentMs) return false;
   const startMs = sendStartedAt ? Date.parse(sendStartedAt) : NaN;
   const approvedMs = approvedAt ? Date.parse(approvedAt) : NaN;
   const base = Number.isFinite(startMs) ? new Date(startMs) : Number.isFinite(approvedMs) ? new Date(approvedMs) : now;

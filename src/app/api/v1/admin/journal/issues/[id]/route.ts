@@ -100,12 +100,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         const until = openUntilFromInput(b.open_to_registered_until);
         if (until === undefined) return NextResponse.json({ error: "تاريخ الفتح للمسجلين غير صالح" }, { status: 400 });
         // The owner's word: one month from the sending, never longer (an access gate, not a display setting).
-        // l21 fixer (money L7): once set, only shortened; an unsent issue counts from its approval.
-        const current = issue.open_to_registered_until ?? null;
-        if (until !== null && current && Date.parse(until) > Date.parse(current)) {
-          return NextResponse.json({ error: "يمكن تقصير مدة فتح العدد للحسابات المسجّلة أو إغلاقها، لا تمديدها بعد تحديدها" }, { status: 400 });
-        }
-        if (!openUntilAllowed(until, issue.send_started_at ?? null, new Date(), current, issue.approved_at ?? null)) {
+        // l21 (money L7 + re-review N1): the month is counted from the sending, or from the approval
+        // for an approved issue not sent yet — never from "today" — so it can't be pushed forward
+        // day after day; re-saving the date shown (or any date inside that month) is fine.
+        if (!openUntilAllowed(until, issue.send_started_at ?? null, new Date(), issue.approved_at ?? null)) {
           return NextResponse.json({ error: "أقصى مدة لفتح العدد للحسابات المسجّلة شهر واحد من بدء إرساله" }, { status: 400 });
         }
         patch.open_to_registered_until = until;

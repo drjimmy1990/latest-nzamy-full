@@ -128,7 +128,7 @@ test("the admin may shorten or close the open window, never stretch it past one 
   assert.equal(openUntilAllowed("2027-06-01T20:59:59Z", null, now), false, "before sending: one month from today at most");
   assert.equal(openUntilAllowed("not a date", null, now), false);
   const route = read("app/api/v1/admin/journal/issues/[id]/route.ts");
-  assert.ok(route.indexOf("openUntilAllowed(until, issue.send_started_at ?? null, new Date(), current, issue.approved_at ?? null)") > route.indexOf("openUntilFromInput(b.open_to_registered_until)"));
+  assert.ok(route.indexOf("openUntilAllowed(until, issue.send_started_at ?? null, new Date(), issue.approved_at ?? null)") > route.indexOf("openUntilFromInput(b.open_to_registered_until)"));
 });
 
 // ── the admin form (20261220_60 rules) ──────────────────────────────────────
@@ -361,23 +361,21 @@ test("/journal: an admin previews it while the switch is off; ?view=visitor shap
   assert.equal(/text-gray-(100|200)\b/.test(view), false, "dark-mode gray trap");
 });
 
-// l21 fixer (review money L7). NEGATIVE CONTROL (run, FAILED as expected):
-// the `until > currentMs` refusal removed from openUntilAllowed → this fails.
-test("L7: the open window, once set, can only be shortened; an unsent issue counts its month from its approval", () => {
+// l21 (review money L7 + re-review N1). NEGATIVE CONTROL (run by hand, FAILED as expected):
+// counting an approved-unsent issue from `now` instead of approved_at → the «past one month
+// after the approval» line fails.
+test("L7/N1: the open window is counted from the sending or the approval, never pushed forward; re-saving inside the month is fine", () => {
   const now = new Date("2026-12-20T09:00:00Z");
-  const current = "2026-12-25T20:59:59Z";
-  // shorten or close: yes
-  assert.equal(openUntilAllowed("2026-12-22T20:59:59Z", null, now, current, "2026-12-01T09:00:00Z"), true);
-  assert.equal(openUntilAllowed(current, null, now, current, "2026-12-01T09:00:00Z"), true, "the same date");
-  assert.equal(openUntilAllowed(null, null, now, current, "2026-12-01T09:00:00Z"), true, "closing");
-  // a later date than the one set: never, even inside the month
-  assert.equal(openUntilAllowed("2026-12-26T20:59:59Z", null, now, current, "2026-12-01T09:00:00Z"), false);
-  assert.equal(openUntilAllowed("2026-12-26T20:59:59Z", "2026-12-10T09:00:00Z", now, current, "2026-12-01T09:00:00Z"), false);
-  // approved, not sent, window closed: the month counts from the approval, not from today
-  assert.equal(openUntilAllowed("2027-01-01T20:59:59Z", null, now, null, "2026-12-01T09:00:00Z"), true);
-  assert.equal(openUntilAllowed("2027-01-15T20:59:59Z", null, now, null, "2026-12-01T09:00:00Z"), false, "past one month after the approval");
+  // sent 2026-12-01: any date up to one month after the sending saves, including the day shown again
+  assert.equal(openUntilAllowed("2026-12-22T20:59:59Z", "2026-12-01T09:00:00Z", now), true);
+  assert.equal(openUntilAllowed("2027-01-01T20:59:59Z", "2026-12-01T09:00:00Z", now), true, "re-saving the end-of-month day");
+  assert.equal(openUntilAllowed("2027-01-10T20:59:59Z", "2026-12-01T09:00:00Z", now), false, "past one month after the sending");
+  assert.equal(openUntilAllowed(null, "2026-12-01T09:00:00Z", now), true, "closing");
+  // approved, not sent: the month counts from the approval, not from today
+  assert.equal(openUntilAllowed("2027-01-01T20:59:59Z", null, now, "2026-12-01T09:00:00Z"), true);
+  assert.equal(openUntilAllowed("2027-01-15T20:59:59Z", null, now, "2026-12-01T09:00:00Z"), false, "past one month after the approval");
   // a draft (no approval) still counts from today
-  assert.equal(openUntilAllowed("2027-01-15T20:59:59Z", null, now, null, null), true);
+  assert.equal(openUntilAllowed("2027-01-15T20:59:59Z", null, now, null), true);
   const route = readFileSync(new URL("../../app/api/v1/admin/journal/issues/[id]/route.ts", import.meta.url), "utf8");
-  assert.ok(route.includes("if (until !== null && current && Date.parse(until) > Date.parse(current)) {"));
+  assert.ok(!route.includes("Date.parse(until) > Date.parse(current)"), "no shorten-only refusal (re-review N1)");
 });
