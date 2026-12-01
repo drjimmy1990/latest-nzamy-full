@@ -42,6 +42,7 @@ import FolderSelectionModal from "@/components/laws/FolderSelectionModal";
 import SidebarPanel from "./_sidebar";
 import { LawSummaryBox } from "./_summary-box";
 import { SubLegislationOptions } from "./_sub-legislation";
+import { GeneralRegulationsSection, hasGeneralRegulationsBlock } from "./_general-regulations";
 import { regulationOptions, showRegulationOptions } from "./_regulation-options";
 import { buildChapterTree } from "./_chapter-tree";
 import { READER_SCROLL_MARGIN_TOP, buildRegulationAnchors, jumpToReaderAnchor, regulationCardId } from "./_reader-anchors";
@@ -272,10 +273,13 @@ function LawSystemPageContent() {
   // Owner spec 06 (l14): the documents linked by parent_law_id count too — the
   // permanent «التشريعات الفرعية (N)» box is gone, so the tab is their way in.
   const hasLinkedSubLegislation = (law?.subLegislation?.children?.length ?? 0) > 0;
+  // l21 regs (library §2.3): «لائحة عامة» / «آليات مرتبطة» — false until the full reload sends them.
+  const hasGeneralRegulations = hasGeneralRegulationsBlock(law);
   const hasViewModeChoices = !!law && (
     law.chapters.some(ch => ch.articles.some(a => a.regulations && a.regulations.length > 0)) ||
     (law.regulationInstrumentsLocked ?? 0) > 0 ||
     hasLinkedSubLegislation ||
+    hasGeneralRegulations ||
     (law.appendices?.length ?? 0) > 0
   );
   useEffect(() => {
@@ -437,6 +441,11 @@ function LawSystemPageContent() {
           subLegislation: data.subLegislation && Array.isArray(data.subLegislation.children)
             ? { count: data.subLegislation.children.length, children: data.subLegislation.children }
             : null,
+          // l21 regs (library §2.3): sent only after the full reload; this mapping is a whitelist.
+          generalRegulations: data.generalRegulations && Array.isArray(data.generalRegulations.groups)
+            ? data.generalRegulations
+            : null,
+          relatedMechanisms: Array.isArray(data.relatedMechanisms) ? data.relatedMechanisms : [],
         } as LawSystem);
       } catch (err) {
         if (cancelled) return;
@@ -1305,7 +1314,8 @@ function LawSystemPageContent() {
                     The withheld count keeps the entry point (and the upgrade
                     affordance behind it) reachable. Owner spec 06 (l14): so do
                     the documents linked by parent_law_id. */}
-                {(law.chapters.some(ch => ch.articles.some(a => a.regulations && a.regulations.length > 0)) ||
+                {/* l21 regs (§2.3): «لائحة عامة» / «آليات مرتبطة» open it too (false until the reload). */}
+                {(hasGeneralRegulations || law.chapters.some(ch => ch.articles.some(a => a.regulations && a.regulations.length > 0)) ||
                   (law.regulationInstrumentsLocked ?? 0) > 0 ||
                   hasLinkedSubLegislation) && (
                   <button
@@ -1766,6 +1776,19 @@ function LawSystemPageContent() {
                   );
                 });
               })()
+            )}
+            {/* l21 regs (library §2.3): «لائحة عامة» + «آليات مرتبطة» after the law's
+                articles and in the sub-legislation tab; renders nothing until the
+                full library reload sends the data (_general-regulations.tsx). */}
+            {(viewMode === "all" || viewMode === "regulation") && hasGeneralRegulations && (
+              <GeneralRegulationsSection
+                general={law.generalRegulations}
+                related={law.relatedMechanisms}
+                onLocked={() => setShowPaywall(true)}
+                isDark={isDark}
+                isRTL={isRTL}
+                fontClass={fontClass}
+              />
             )}
             </div>
             </HighlightProvider>

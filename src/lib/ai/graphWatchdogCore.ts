@@ -205,6 +205,8 @@ export interface GraphWatchdogBackend {
     articles: readonly RawArticleRow[];
     regulationsByArticleId: ReadonlyMap<string, readonly RawRegulationRow[]>;
     amendmentsByArticleId: ReadonlyMap<string, readonly RawAmendmentRow[]>;
+    /** l21 regs (§2.3): the law was loaded with --regulation-sections (false / absent before the reload). */
+    regulationSections?: boolean;
   }>;
   streamPrincipleBundles(): AsyncIterable<{
     collection: RawCollectionRow;
@@ -531,6 +533,9 @@ export async function runGraphSyncPass(
       const repealCoresByLaw = new Map<string, string[]>();
       // The library's own article → regulation references (title + number), resolved in Pass 6.
       const regulationLinks: RegulationLinkCandidate[] = [];
+      // l21 regs (§2.3): any law loaded with --regulation-sections switches the
+      // regulation links to link_basis only (plan §4 step 10). False until the reload.
+      let regulationSectionsLoaded = false;
       // The owner's own links (laws.owner_links, 20261118_10): small lists, resolved once every law is known.
       const ownerLinksByLaw = new Map<string, unknown>();
       const deferredOwnerEdges: GraphEdgePayload[] = [];
@@ -539,6 +544,7 @@ export async function runGraphSyncPass(
 
       log(`[graph-watchdog] Streaming laws & articles...`);
       for await (const bundle of backend.streamLawBundles()) {
+        if (bundle.regulationSections === true) regulationSectionsLoaded = true;
         const built = buildArticleGraphNodes(bundle);
         const artKeyByNumber = new Map<number, string>();
         for (const n of built) {
@@ -592,6 +598,7 @@ export async function runGraphSyncPass(
               ref: r.ref,
               reg_num: r.reg_num,
               status: r.status ?? null,
+              link_basis: r.link_basis ?? null,
             });
           }
           const refs = scanArticleRefs(n.display_text);
@@ -736,7 +743,9 @@ export async function runGraphSyncPass(
       edgeBuffer.push(...extractConceptEdges(lawMap));
       edgeBuffer.push(...termGraph.edges);
       // System article → the executive-regulation article the library says implements it.
-      edgeBuffer.push(...resolveRegulationEdges(regulationLinks, lawMap, buildNormalizedTitleIndex(lawMap)));
+      edgeBuffer.push(...resolveRegulationEdges(regulationLinks, lawMap, buildNormalizedTitleIndex(lawMap), {
+        requireLinkBasis: regulationSectionsLoaded,
+      }));
       regulationLinks.length = 0;
       // Law → the law it replaced: `supersedes_law_slug` and «يلغي هذا النظام …».
       const coreIndex = buildTitleCoreIndex(lawMap);
