@@ -16,6 +16,8 @@ import { FOUNDER_BANNER_AR, SAMPLES_NOTE_AR } from "@/lib/campaigns/lawsOfferV4"
 import { FounderMemoBridge } from "./_components/FounderMemoBridge";
 import { FounderWindowProvider } from "./_components/FounderWindowProvider";
 import { HeroMeter } from "./_components/HeroMeter";
+import LibraryCounter from "@/components/marketing/LibraryCounter";
+import VerifiedReviewsSection from "@/components/reviews/VerifiedReviewsSection";
 import { JoinButton } from "./_components/JoinButton";
 import { LibraryGifs } from "./_components/LibraryGifs";
 import { PulsePopup } from "./_components/PulsePopup";
@@ -178,6 +180,8 @@ export default function FounderPage() {
                 </a>
               </div>
               <HeroMeter />
+              {/* l21 integration (counter builder's mount) */}
+              <LibraryCounter variant="founder" tone="onDark" className="mt-4" />
             </div>
 
             {PRICE && (
@@ -450,6 +454,9 @@ export default function FounderPage() {
             </div>
           </div>
         </section>
+
+        {/* l21 integration: verified reviews (hidden while none is approved) */}
+        <VerifiedReviewsSection className="mx-auto max-w-6xl px-4 py-12" />
 
         {/* ── footer ── */}
         <footer className="bg-[#06201A] py-8 text-sm text-[#9FB8AC]">

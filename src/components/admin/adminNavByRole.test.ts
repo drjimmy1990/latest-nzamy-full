@@ -46,7 +46,7 @@ const SUPER_ONLY = [
 
 // ─── The console's own sidebar (AdminSidebar.tsx) ─────────────────────────────
 
-test("super_admin sees all 40 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد; l21: + استهلاك المذكرات)", () => {
+test("super_admin sees all 41 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد; l21: + استهلاك المذكرات, التقييمات الموثّقة)", () => {
   const all = hrefsOf(NAV);
   // l9 row 54: one list for both navs — 37, plus إضافة مستخدم, الأدوار والصلاحيات,
   // سجل المدفوعات and إدارة الأسعار from the old ADMIN_SIDEBAR, minus the
@@ -54,8 +54,9 @@ test("super_admin sees all 40 items of the console sidebar (l16: − the four in
   // + المجلة التشريعية (l13); + تغطية الإحالات (l14 links); − إضافة مستخدم (l14: the page created nothing, now «قيد التفعيل»)
   // = 42; − التقييمات, شركات المحاماة, بروفيلات القطاعات, أكواد دعوة المكتبة (l16 C01–C03, C18) = 38;
   // + روابط السداد المباشرة (l20 L20-08, super admin only) = 39.
-  // + استهلاك المذكرات (l21 memo, orders.manage) = 40.
-  assert.equal(all.length, 40, "the console sidebar has 40 items");
+  // + استهلاك المذكرات (l21 memo, orders.manage) = 40;
+  // + التقييمات الموثّقة (l21 counter: real platform reviews, owner file 04 §2) = 41.
+  assert.equal(all.length, 41, "the console sidebar has 41 items");
   assert.equal(new Set(all).size, all.length, "no href is listed twice");
   assert.deepEqual(adminNavForRole("super_admin"), NAV);
 });
@@ -200,8 +201,8 @@ test("l16 C01–C03/C18: the invented and closed pages are offered in no admin n
   const navs = [hrefsOf(NAV), hrefsOf(ADMIN_SIDEBAR)];
   for (const role of ROLES) navs.push(hrefsOf(adminNavForRole(role)), hrefsOf(adminSidebarForRole(role)));
   for (const nav of navs) {
+    // l21 counter: /dashboard/admin/reviews moderates the real verified reviews now (owner file 04 §2)
     for (const gone of [
-      "/dashboard/admin/reviews",
       "/dashboard/admin/provider-verification/firms",
       "/dashboard/admin/sector-profiles",
       "/dashboard/admin/library-invitations",
@@ -212,7 +213,8 @@ test("l16 C01–C03/C18: the invented and closed pages are offered in no admin n
 });
 
 test("l16 C01–C03: the three invented pages say «قيد التفعيل» and keep no invented rows", () => {
-  for (const rel of ["reviews/page.tsx", "provider-verification/firms/page.tsx", "sector-profiles/page.tsx"]) {
+  // l21 counter: reviews/page.tsx left this list — it moderates real platform reviews now.
+  for (const rel of ["provider-verification/firms/page.tsx", "sector-profiles/page.tsx"]) {
     const page = readFileSync(new URL(`../../app/dashboard/admin/${rel}`, import.meta.url), "utf8");
     assert.match(page, /<DashboardComingSoon/, rel);
     const code = page.replace(/\/\/.*$/gm, "");
@@ -272,9 +274,9 @@ test("filterNavGroupsByRole keeps the group's own fields", () => {
 
 // ─── ADMIN_SIDEBAR (SharedSidebar / GlobalSearch) ─────────────────────────────
 
-// l9 row 54: ADMIN_SIDEBAR is the console list (40 since l21) plus the personal /settings.
-test("ADMIN_SIDEBAR: super_admin and a null role see all 41 items", () => {
-  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 41, "ADMIN_SIDEBAR has 41 items");
+// l9 row 54: ADMIN_SIDEBAR is the console list (41 since l21) plus the personal /settings.
+test("ADMIN_SIDEBAR: super_admin and a null role see all 42 items", () => {
+  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 42, "ADMIN_SIDEBAR has 42 items");
   assert.deepEqual(adminSidebarForRole("super_admin"), ADMIN_SIDEBAR);
   assert.deepEqual(adminSidebarForRole(null), ADMIN_SIDEBAR);
 });

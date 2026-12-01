@@ -30,6 +30,8 @@ import { PulseCard } from "@/components/marketing/PulseCard";
 import { LibraryGifs } from "@/app/founder/_components/LibraryGifs";
 import { SampleMemos } from "@/app/founder/_components/SampleMemos";
 import { LawsOfferStatus } from "./_components/LawsOfferStatus";
+import LibraryCounter from "@/components/marketing/LibraryCounter";
+import VerifiedReviewsSection from "@/components/reviews/VerifiedReviewsSection";
 
 /**
  * /laws-offer — the landing page of the LAWYER30 «شهر مجاناً» library
@@ -264,6 +266,8 @@ export default async function LawsOfferPage() {
                   شروط العرض
                 </Link>
               </p>
+              {/* l21 integration (counter builder's mount): the library counter in the hero */}
+              <LibraryCounter variant="laws-offer" tone="onDark" className="mt-5" />
             </div>
             <div className="rounded-3xl border border-white/15 bg-white/[0.06] p-6 md:p-8">
               <LawsOfferStatus />
@@ -428,6 +432,7 @@ export default async function LawsOfferPage() {
         {PLANS.length > 0 && (
           <section id="pricing" aria-labelledby="laws-offer-h2p" className={light}>
             <div className={wrap}>
+              <LibraryCounter variant="laws-offer" className="mb-6" />
               <h2 id="laws-offer-h2p" className={h2}>
                 بعد انتهاء الشهر: لا خصم تلقائي، والاستمرار باختيارك
               </h2>
@@ -465,6 +470,9 @@ export default async function LawsOfferPage() {
             </div>
           </section>
         )}
+
+        {/* l21 integration: verified reviews (hidden while none is approved) */}
+        <VerifiedReviewsSection className="mx-auto max-w-6xl px-4 py-12" />
 
         {/* ── FAQ ── */}
         <section id="faq" aria-labelledby="laws-offer-h2q" className="bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
