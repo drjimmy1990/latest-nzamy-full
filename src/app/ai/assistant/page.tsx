@@ -20,6 +20,7 @@ import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import ToolUsableGate from "@/components/ai/ToolUsableGate";
 import { useUser } from "@/hooks/useUser";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import { INSUFFICIENT_POINTS_CODE, INSUFFICIENT_POINTS_EVENT } from "@/lib/payments/topUpDraft";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 type Role = "user" | "assistant";
@@ -309,6 +310,15 @@ function AssistantPage() {
     if (answer.ok) {
       setAnswered(n => n + 1);
       if (answer.chargedPoints) setCharged(c => c + (answer.chargedPoints ?? 0));
+    } else if (answer.code === INSUFFICIENT_POINTS_CODE) {
+      // l21 P-01 (points_enforcement on): this page's own client is not useAiRun,
+      // so it opens the /ai layout's top-up modal itself and gives the message back.
+      setInput(prev => prev || content);
+      try {
+        window.dispatchEvent(new CustomEvent(INSUFFICIENT_POINTS_EVENT, { detail: { tool: "assistant" } }));
+      } catch {
+        // no window: the reply line still says it
+      }
     }
     const aiMsg: Message = {
       id: (Date.now() + 1).toString(),

@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle, CircleNotch, Crosshair, Info, LinkSimple, ArrowsOutSimple, Lock, LockOpen, Rows, Export, NotePencil, Warning, FrameCorners, TrashSimple, Palette, ArrowCounterClockwise, ArrowClockwise, Graph, DownloadSimple, Lightning, BookOpen } from "@phosphor-icons/react";
 import {
@@ -21,7 +22,7 @@ import { hasCardMarkdown } from "./_graph-markdown";
 import CaseImportDrawer from "./CaseImportDrawer";
 import { normalizeLoadedBoard } from "./_graph-sanitize";
 import { candidatesToNodes, type ImportCandidate } from "./_graph-import";
-import { askCanvasCard, suggestionsToNodes } from "./_graph-ai-card";
+import { askCanvasCard, suggestionsToNodes, CANVAS_CARD_TOPUP_HREF } from "./_graph-ai-card";
 import { getCaseGraph, saveCaseGraph } from "@/lib/services/caseGraphService";
 import { GraphAutosave, canonicalJson, type AutosaveStatus } from "@/lib/services/caseGraphAutosave";
 import { useUser } from "@/hooks/useUser";
@@ -139,7 +140,7 @@ export default function CaseGraphView({
   // «اقترح سنداً نظامياً» (plan §5 L6, owner ٢٩١): the selected cards → up to
   // three law cards, each built from a library text the server sent. 10 points;
   // manual cards stay free. Only on the case files that can import (lawyer, firm).
-  const [aiCard, setAiCard] = useState<{ busy: boolean; note: string | null }>({ busy: false, note: null });
+  const [aiCard, setAiCard] = useState<{ busy: boolean; note: string | null; topup?: boolean }>({ busy: false, note: null });
   async function suggestLawCards() {
     const chosen = nodes.filter((n) => selectedNodeIds.has(n.id));
     if (aiCard.busy) return;
@@ -152,7 +153,7 @@ export default function CaseGraphView({
     setAiCard({ busy: true, note: null });
     const answer = await askCanvasCard(chosen.slice(0, 8), fetch, userType);
     if (!answer.ok) {
-      setAiCard({ busy: false, note: answer.error ?? null });
+      setAiCard({ busy: false, note: answer.error ?? null, topup: answer.topup === true });
       return;
     }
     const stamp = Date.now();
@@ -545,6 +546,12 @@ export default function CaseGraphView({
               <span role="status" className={aiCard.note ? `max-w-[260px] truncate text-[11px] ${isDark ? "text-zinc-400" : "text-zinc-500"}` : "sr-only"} title={aiCard.note ?? undefined}>
                 {aiCard.note}
               </span>
+              {/* l21 P-01: points short → the top-up (the /ai top-up modal is not mounted here). */}
+              {aiCard.topup && (
+                <Link href={CANVAS_CARD_TOPUP_HREF} className={`text-[11px] font-bold underline ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}>
+                  اشحن رصيدك
+                </Link>
+              )}
               <div className={`w-px mx-1 my-1 self-stretch ${isDark ? "bg-white/10" : "bg-zinc-200"}`} />
               {/* Multi-select indicator + Group */}
               {selectedNodeIds.size > 0 && (() => {
