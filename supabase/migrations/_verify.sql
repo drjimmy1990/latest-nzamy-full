@@ -9688,3 +9688,27 @@ select 'l20 campaign (v3.4 §7.2): founder_activate writes no independent_output
                         and p.proconfig @> array['search_path=""']
                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.founder_activate(uuid)')), false) as ok;
 -- <<< verify:l20_library_trial
+-- >>> verify:l21_journal_media_load
+-- Batch l21-journal (delivery 30 Nov §1.1–1.2): run 20261220_60 BEFORE the deploy, 20261220_61 after it (pictures ship with the deploy).
+select 'l21 journal: entries carry source_key / section_code / image_path / library_links with their named checks (run 20261220_60)' as check,
+       coalesce((select count(*) = 4 from pg_catalog.pg_attribute
+                  where attrelid = to_regclass('public.journal_entries')
+                    and attname in ('source_key', 'section_code', 'image_path', 'library_links') and not attisdropped), false)
+       and coalesce((select count(*) = 4 from pg_catalog.pg_constraint
+                  where conrelid = to_regclass('public.journal_entries')
+                    and conname in ('journal_entries_source_key_check', 'journal_entries_section_code_check',
+                                    'journal_entries_image_path_check', 'journal_entries_library_links_check')), false)
+       and coalesce((select i.indisunique and i.indpred is null from pg_catalog.pg_index i
+                  where i.indexrelid = to_regclass('public.journal_entries_source_key_uq')), false) as ok;
+select 'l21 journal: issues carry cover / banner / social paths + open_to_registered_until, anon still holds nothing (run 20261220_60)' as check,
+       coalesce((select count(*) = 4 from pg_catalog.pg_attribute
+                  where attrelid = to_regclass('public.journal_issues')
+                    and attname in ('cover_path', 'banner_path', 'social_path', 'open_to_registered_until') and not attisdropped), false)
+       and coalesce((select count(*) = 1 from pg_catalog.pg_constraint
+                  where conrelid = to_regclass('public.journal_issues') and conname = 'journal_issues_media_paths_check'), false)
+       and not coalesce(has_table_privilege('anon', 'public.journal_entries', 'SELECT'), true)
+       and not coalesce(has_table_privilege('anon', 'public.journal_issues', 'SELECT'), true) as ok;
+select 'l21 journal: the November 2026 issue is loaded — 12 news items keyed 2026-11/… and the 2026-11 issue row (run 20261220_61 after the deploy)' as check,
+       coalesce((select count(*) >= 12 from public.journal_entries where source_key like '2026-11/%'), false)
+       and coalesce((select count(*) = 1 from public.journal_issues where period_month = date '2026-11-01'), false) as ok;
+-- <<< verify:l21_journal_media_load
