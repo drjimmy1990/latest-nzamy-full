@@ -94,6 +94,10 @@ test("an address must be https on that platform's own host — exact match, no l
   assert.equal(normalizeProfileUrl("linkedin", "https://evil-linkedin.com/company/x"), null);
   assert.equal(normalizeProfileUrl("instagram", GOOD.x), null, "another platform's address");
   assert.equal(normalizeProfileUrl("wikidata", "https://www.wikidata.org/wiki/Q0"), null);
+  // l21 (owner P-08): the bare item id is accepted and published as the item address
+  assert.equal(normalizeProfileUrl("wikidata", " Q123456789 "), "https://www.wikidata.org/wiki/Q123456789");
+  for (const bad of ["Q0", "q123", "Q", "Q1234567890123", "Q12 34", "P31"]) assert.equal(normalizeProfileUrl("wikidata", bad), null, bad);
+  assert.equal(normalizeProfileUrl("linkedin", "Q123"), null, "a bare id is Wikidata's only");
   assert.equal(normalizeProfileUrl("wikidata", "https://www.wikidata.org/wiki/Special:Search"), null);
   assert.equal(normalizeProfileUrl("wikidata", "https://wikidata.org.evil.example/wiki/Q1"), null);
   assert.equal(normalizeProfileUrl("facebook", "https://www.facebook.com/x"), null, "an unknown platform");
