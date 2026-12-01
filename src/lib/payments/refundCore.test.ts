@@ -378,3 +378,15 @@ test("l21: an ineligible refund stays the super admin's — the partner gets 403
   const sa = setupUsed();
   assert.equal((await refundOrderWith(sa.deps, "o", "admin", true, { enforceEligibility: true, overrideReason: "سبب كافٍ للاستثناء هنا" })).status, 200);
 });
+
+// l21 fixer (review M1): a licence rejection by partner_ops refunds on the
+// monitored path with the automatic reason — audited before the claim.
+test("l21 fixer M1: the automatic «رفض توثيق الرخصة» reason passes the monitored path and is audited before the claim", async () => {
+  const { deps, events, log } = setup();
+  const r = await refundOrderWith(deps, "o", "partner", true, { monitored: { ...PARTNER, reason: "رفض توثيق الرخصة" } });
+  assert.equal(r.status, 200);
+  assert.ok(events.indexOf("admin_audit_events") > -1 && events.indexOf("admin_audit_events") < events.indexOf("claim_payment_refund"));
+  const row = log.find(q => q.table === "admin_audit_events")?.payload as { metadata: { reason: string; staff_role: string } };
+  assert.equal(row.metadata.reason, "رفض توثيق الرخصة");
+  assert.equal(row.metadata.staff_role, "partner_ops");
+});

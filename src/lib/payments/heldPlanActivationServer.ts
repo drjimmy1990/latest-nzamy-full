@@ -45,6 +45,8 @@ export async function settleHeldPlansAfterDecision(
   decision: "approve" | "reject",
   autoRefund = true,
   via: HeldPlanRelease = "own",
+  /** l21 fixer (M1): partner_ops — the refund records this reason and is audited before money moves. */
+  monitored: { role: string; reason: string } | null = null,
 ): Promise<HeldPlanResult> {
   return settleHeldPlansOnVerification(
     {
@@ -73,6 +75,7 @@ export async function settleHeldPlansAfterDecision(
           orderId,
           actorId,
           true,
+          monitored ? { monitored } : {},
         );
       },
     },
@@ -94,8 +97,9 @@ export async function settleFirmMembersHeldPlansAfterApproval(
   actorId: string,
   firmId: string,
   ownerUserId: string,
+  monitored: { role: string; reason: string } | null = null,
 ): Promise<FirmMembersRelease> {
   return settleHeldPlansOfFirmMembers({ admin, notifyAdmins: notifyAdminsWith(admin) }, firmId, ownerUserId, (memberId) =>
-    settleHeldPlansAfterDecision(admin, actorId, memberId, "approve", true, "firm"),
+    settleHeldPlansAfterDecision(admin, actorId, memberId, "approve", true, "firm", monitored),
   );
 }

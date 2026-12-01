@@ -24,6 +24,28 @@ export function notifiesSuperAdmins(role: unknown): boolean {
   return role === "partner_ops";
 }
 
+/** The reason recorded automatically when a licence decision refunds an order. */
+export const LICENCE_REJECT_REFUND_REASON_AR = "رفض توثيق الرخصة";
+export const LICENCE_APPROVE_REFUND_REASON_AR = "اعتماد توثيق الرخصة مع باقة محجوزة لا تُفعَّل";
+
+/**
+ * l21 fixer (review M1): a licence decision by partner_ops that refunds a
+ * paid order (a founder seat or a held plan on rejection; a lower held plan
+ * on approval) goes through the monitored refund path — the reason recorded
+ * automatically and audited before money moves (refundCore `monitored`), and
+ * the super admins notified after. null for every other role (unchanged).
+ */
+export function licenceDecisionRefundMonitor(
+  role: unknown,
+  decision: "approve" | "reject",
+  typedReason: unknown,
+): { role: string; reason: string } | null {
+  if (!notifiesSuperAdmins(role)) return null;
+  const base = decision === "reject" ? LICENCE_REJECT_REFUND_REASON_AR : LICENCE_APPROVE_REFUND_REASON_AR;
+  const typed = typeof typedReason === "string" ? typedReason.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+  return { role: "partner_ops", reason: typed ? `${base}: ${typed}` : base };
+}
+
 function amount(h: number | null): string {
   return typeof h === "number" && Number.isSafeInteger(h) && h >= 0 ? halalasAr(h) : "—";
 }

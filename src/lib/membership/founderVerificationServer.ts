@@ -26,6 +26,8 @@ export async function settleFounderSeatAfterDecision(
   actorId: string,
   userId: string,
   decision: "approve" | "reject",
+  /** l21 fixer (M1): partner_ops — the refund records this reason and is audited before money moves. */
+  monitored: { role: string; reason: string } | null = null,
 ): Promise<FounderVerificationResult> {
   return settleFounderSeatOnVerification(
     {
@@ -47,6 +49,7 @@ export async function settleFounderSeatAfterDecision(
           orderId,
           actorId,
           true,
+          monitored ? { monitored } : {},
         ),
       notify: (n) => recordNotification(n),
       notifyAdmins: async (n) => {

@@ -16,7 +16,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ADMIN_NAV_SECTIONS } from "../../constants/adminNavItems.ts";
 import { ADMIN_PAGE_ACTION, adminHrefVisible, adminPageAllowed, filterNavGroupsByRole, isLibraryAdminPath } from "./adminNavAccess.ts";
-import { notifiesSuperAdmins, partnerMoneyNotice, PARTNER_ROLE_AR } from "./partnerOpsNoticeText.ts";
+import {
+  licenceDecisionRefundMonitor,
+  LICENCE_REJECT_REFUND_REASON_AR,
+  notifiesSuperAdmins,
+  partnerMoneyNotice,
+  PARTNER_ROLE_AR,
+} from "./partnerOpsNoticeText.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { MIN_OVERRIDE_REASON_CHARS } from "../payments/refundEligibility.ts";
 import { paymentLinksRoleRefusal } from "../payments/paymentLinksGate.ts";
 import { STAFF_ROLE_LABELS_AR, STAFF_ROLE_SUMMARY_AR, STAFF_ROLES_IN_ORDER } from "./staffManagement.ts";
 
@@ -127,4 +136,35 @@ test("the team pages list four roles; the partner's label and summary are Arabic
   assert.equal(STAFF_ROLE_LABELS_AR.partner_ops, "شريك تنفيذي");
   assert.match(STAFF_ROLE_SUMMARY_AR.partner_ops, /لا يدير المكتبة/);
   assert.equal(/partner_ops/.test(STAFF_ROLE_SUMMARY_AR.partner_ops), false);
+});
+
+// ── l21 fixer (review M1): a licence decision by partner_ops never refunds silently ──
+// NEGATIVE CONTROL (run, FAILED as expected): the route's founder call without
+// `, refundMonitor)` → "the verifications route sends every refund it triggers
+// down the monitored path" fails.
+test("M1: a partner's licence decision that refunds records the reason automatically; other roles unchanged", () => {
+  assert.deepEqual(licenceDecisionRefundMonitor("partner_ops", "reject", null), { role: "partner_ops", reason: "رفض توثيق الرخصة" });
+  assert.deepEqual(licenceDecisionRefundMonitor("partner_ops", "reject", "  صورة   غير واضحة "),
+    { role: "partner_ops", reason: "رفض توثيق الرخصة: صورة غير واضحة" });
+  assert.equal(licenceDecisionRefundMonitor("partner_ops", "approve", "")?.reason.startsWith("اعتماد توثيق الرخصة"), true);
+  for (const role of ["super_admin", "operations", "auditor", null, undefined]) {
+    assert.equal(licenceDecisionRefundMonitor(role, "reject", "x"), null, String(role));
+  }
+  // the automatic reason passes the monitored path's own length rule (else the refund would 400 and wait)
+  assert.ok(LICENCE_REJECT_REFUND_REASON_AR.length >= MIN_OVERRIDE_REASON_CHARS);
+});
+
+test("M1: the verifications route sends every refund it triggers down the monitored path, then tells the super admins", () => {
+  const src = (rel: string) => readFileSync(join(import.meta.dirname, "..", "..", rel), "utf8");
+  const route = src("app/api/v1/admin/verifications/[id]/route.ts");
+  assert.ok(route.includes('const refundMonitor = licenceDecisionRefundMonitor(gate.role, action === "approve" ? "approve" : "reject", reason);'));
+  assert.ok(route.includes('settleFounderSeatAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", refundMonitor)'));
+  assert.ok(route.includes('settleHeldPlansAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", true, "own", refundMonitor)'));
+  assert.ok(route.includes("settleFirmMembersHeldPlansAfterApproval(adminClient, gate.userId, updatedFirmId, userId, refundMonitor)"));
+  assert.ok(route.includes('await notifySuperAdminsOfPartnerAction(gate.role, { kind: "refund", orderId, totalHalalas: null, reason: refundMonitor.reason });'));
+  for (const rel of ["lib/membership/founderVerificationServer.ts", "lib/payments/heldPlanActivationServer.ts"]) {
+    assert.ok(src(rel).includes("monitored ? { monitored } : {},"), rel);
+  }
+  // the firm members' release passes it through as well
+  assert.ok(src("lib/payments/heldPlanActivationServer.ts").includes('settleHeldPlansAfterDecision(admin, actorId, memberId, "approve", true, "firm", monitored)'));
 });

@@ -35,7 +35,7 @@ import {
 import {
   FREE_MEMO_AUTO_AR, FREE_MEMO_AUTO_PATH_BUILT, FREE_MEMO_BANNER_AR, FREE_MEMO_ENDPOINT, FREE_MEMO_HREF, FREE_MEMO_EXPIRED_AR, FREE_MEMO_KIND_AR,
   FREE_MEMO_METHOD_AR, FREE_MEMO_NONE_AR, FREE_MEMO_SUBMIT_AR, FREE_MEMO_TITLE_AR, FREE_MEMO_USE_PARAM,
-  FREE_MEMO_USED_AR, parseFreeMemoView, type FreeMemoView,
+  FREE_MEMO_USED_AR, isFreeMemoKind, parseFreeMemoView, type FreeMemoView,
 } from "@/lib/membership/freeMemo";
 
 // Labels shown as badge in wizard header when ?mode= param is present
@@ -396,7 +396,8 @@ export default function AIDraftPage() {
       {s.step === "submit" && !consultantBlocked && freeMemoActive && (
         <div className={`${card} space-y-3 p-5`}>
           <h2 className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{FREE_MEMO_TITLE_AR}</h2>
-          {kind === null ? (
+          {kind === null || !isFreeMemoKind(kind) ? (
+            // l21 fixer: the owner's seven kinds only (a rejoinder is not one)
             <p role="alert" className="text-[12px] font-semibold text-amber-600">{FREE_MEMO_KIND_AR}</p>
           ) : (
             <>

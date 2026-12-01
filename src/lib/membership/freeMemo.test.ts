@@ -11,7 +11,7 @@
  *   - FREE_MEMO_AUTO_PATH_BUILT = true                          → "M3: the switch alone never charges" fails;
  *   - the free-memo early 409 removed from the PATCH route      → "H1: the requester cannot cancel" fails;
  *   - `|| c.offersStopped === true` removed from day3Due        → "opt-out: «إيقاف العروض»" fails;
- *   - FREE_MEMO_DAY3_PATH back to "lib30-day3-free-memo"        → "M1 contract" fails;
+ *   - FREE_MEMO_DAY3_PATH back to "lib30-day3-free-memo"        → "TC-23 day-3 WhatsApp: inert…" fails (M1 contract);
  *   - «rejoinder» put back into FREE_MEMO_KIND_LABELS_AR         → "the owner's seven kinds" fails.
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/membership/freeMemo.test.ts
