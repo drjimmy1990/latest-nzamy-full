@@ -102,14 +102,15 @@ test("the pre-fix export (no from.principle anywhere) is refused for --apply", (
   assert.ok(report.refusals.some((r) => /before his four fixes/.test(r)));
 });
 
-test("unknown types are rejected and refuse --apply; refers_to_article is known (owner decision 19 Nov) but not merged", () => {
+test("unknown types are rejected and refuse --apply; refers_to_article is known and, since l21, merged", () => {
   const { report, rejected } = buildOwnerEdgeRows(
     file([cite("00000000000000a1"), { type: "contradicts", edge_id: "00000000000000c1", from: { doc: "A" }, to: { doc: "B" } },
       { type: "refers_to_article", edge_id: "00000000000000c2", from: { doc: "A", article: "1" }, to: { doc: "B", article: "2" } }]),
   );
   assert.deepEqual(report.unknownTypes, { contradicts: 1 });
   assert.equal(rejected[0].reason, "unknown_type");
-  assert.deepEqual(report.skippedTypes, { refers_to_article: 1 });
+  assert.deepEqual(report.skippedTypes, {}, "l21 (delivery 30-Nov §2.2): refers_to_article is merged");
+  assert.equal(report.byType.refers_to_article.merged, 1);
   assert.ok(report.refusals.some((r) => /unknown type/.test(r)));
 });
 
@@ -226,4 +227,47 @@ test("#43: the 50-link sample of his links — half flagged, the same for the sa
   assert.equal(lines.slice(1).filter((l) => l.split("\t")[8] === "flagged").length, 25);
   assert.equal(ownerSample50([...rows].reverse()), tsv, "order of the file does not matter");
   assert.equal(ownerSample50([]).trim().split("\n").length, 1);
+});
+
+// ── Batch l21 (library delivery 30-Nov §2.2) ─────────────────────────────────
+
+test("l21: refers_to_article (a regulation item → an article) is merged with its source item; the other types keep a written decision", () => {
+  const { rows, report } = buildOwnerEdgeRows(
+    file([
+      cite("00000000000000a1"),
+      {
+        type: "refers_to_article", edge_id: "08eb39e2e00e4173", quality: "ok", source_file: "reg_item_refs_20261127",
+        from: { doc: "LAW-96-5059", regulation_ref: "اللائحة التنفيذية لنظام مهنة المحاسبة والمراجعة لعام 1442هـ", article: "5", unit_kind: "regulation_item" },
+        to: { doc: "LAW-96-5059", article: "3" },
+        evidence: { quote: "مع مراعاة الشروط المنصوص عليها في الفقرة (1) من المادة (الثالثة) من النظام", locator: "article_regulations:0a7f1a0e-0790-56b4-b755-1d8231f46de5", text: "مع مراعاة الشروط المنصوص عليها في الفقرة (1) من المادة (الثالثة) من النظام" },
+      },
+      { type: "refers_to_article", edge_id: "00000000000000e2", quality: "ok", from: { doc: "LAW-00-0001", article: "٧" }, to: { doc: "LAW-00-0002", article: "2" } },
+      { type: "regulation_of", edge_id: "00000000000000e3", from: { doc: "LAW-00-1110" }, to: { doc: "LAW-03-0132" }, quality: "ok" },
+      { type: "contains_merged_regulation", edge_id: "00000000000000e4", from: { doc: "LAW-00-1182" }, to: { doc: "LAW-00-1182", instrument_title: "لائحة" }, quality: "ok" },
+    ]),
+  );
+  const refs = rows.filter((r) => r.type === "refers_to_article");
+  assert.equal(refs.length, 2);
+  assert.equal(refs[0].from_doc, "LAW-96-5059");
+  assert.equal(refs[0].from_regulation_ref, "اللائحة التنفيذية لنظام مهنة المحاسبة والمراجعة لعام 1442هـ");
+  assert.equal(refs[0].from_article, "5");
+  assert.equal(refs[0].to_article, "3");
+  assert.equal(refs[0].to_regulation_ref, null);
+  assert.equal(refs[0].from_principle, null, "fix 1 is about principles only");
+  assert.match(refs[0].evidence ?? "", /^مع مراعاة الشروط/);
+  assert.equal(refs[1].from_article, "7", "Eastern digits normalised");
+  assert.equal(refs[1].from_regulation_ref, null, "an article of the law itself (no regulation_ref)");
+  assert.deepEqual(report.skippedTypes, { regulation_of: 1, contains_merged_regulation: 1 });
+  const text = formatReport(report, "b".repeat(64), rows.length);
+  assert.match(text, /regulation_of: the same fact as the law's parent_law_id/);
+  assert.match(text, /contains_merged_regulation: the law's own merged_regulation_details/);
+  assert.deepEqual(report.refusals, []);
+});
+
+test("l21: every known type is either merged or carries a written skip decision", async () => {
+  const { MERGED_OWNER_TYPES, SKIPPED_TYPE_DECISIONS, KNOWN_OWNER_TYPES } = await import("./ownerEdgesImport.ts");
+  for (const t of KNOWN_OWNER_TYPES) {
+    assert.ok(Boolean(MERGED_OWNER_TYPES[t]) !== Boolean(SKIPPED_TYPE_DECISIONS[t]), `${t}: merged xor decided`);
+  }
+  assert.equal(MERGED_OWNER_TYPES.refers_to_article, "CITES_ARTICLE");
 });

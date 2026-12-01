@@ -9688,3 +9688,39 @@ select 'l20 campaign (v3.4 §7.2): founder_activate writes no independent_output
                         and p.proconfig @> array['search_path=""']
                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.founder_activate(uuid)')), false) as ok;
 -- <<< verify:l20_library_trial
+-- >>> verify:l21_owner_refers_to_article — supabase/tests/rls/library_refers_to_article_l21.test.sql
+-- Batch l21 library (delivery 30-Nov §2.2): run 20261220_70 AFTER 20261202_30, before or after the deploy, BEFORE the importer --apply.
+select 'l21 library: the owner links resolver places refers_to_article as CITES_ARTICLE (source: article or inline regulation item), keeps the l12 document fallback, service_role only (run 20261220_70)' as check,
+       coalesce(case when to_regprocedure('public.graph_rag_resolve_owner_edges()') is null or to_regclass('library_graph.owner_edges') is null then false else
+       pg_catalog.pg_get_functiondef(to_regprocedure('public.graph_rag_resolve_owner_edges()')) like '%type = ''refers_to_article''%'
+       and pg_catalog.pg_get_functiondef(to_regprocedure('public.graph_rag_resolve_owner_edges()')) like '%library.article_regulations%'
+       and pg_catalog.pg_get_functiondef(to_regprocedure('public.graph_rag_resolve_owner_edges()')) like '%resolved_doc%'
+       and exists (select 1 from pg_catalog.pg_constraint
+                    where conrelid = to_regclass('library_graph.owner_edges') and conname = 'owner_edges_resolve_status_check'
+                      and pg_catalog.pg_get_constraintdef(oid) like '%source_article_not_found%')
+       and not has_function_privilege('anon', 'public.graph_rag_resolve_owner_edges()', 'EXECUTE')
+       and not has_function_privilege('authenticated', 'public.graph_rag_resolve_owner_edges()', 'EXECUTE')
+       end, false) as ok;
+-- <<< verify:l21_owner_refers_to_article
+-- >>> verify:l21_basis_alerts — supabase/tests/rls/library_basis_alerts_l21.test.sql
+-- Batch l21 library (delivery 30-Nov §2.2 «تغيّر السند»): run 20261220_71 after 20261130_40, before or after the deploy; then the alerts importer.
+select 'l21 library: basis-changed alerts — library_graph.basis_alerts server-only (RLS forced, no anon/authenticated privilege); load / retire / resolve / the reader''s read are security definer, service_role only (run 20261220_71)' as check,
+       coalesce(case when to_regclass('library_graph.basis_alerts') is null
+                   or to_regprocedure('public.library_basis_alerts_load(jsonb, text)') is null
+                   or to_regprocedure('public.library_basis_alerts_retire(text)') is null
+                   or to_regprocedure('public.library_basis_alerts_resolve()') is null
+                   or to_regprocedure('public.library_principle_basis_alerts(text[])') is null then false else
+       (select c.relrowsecurity and c.relforcerowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('library_graph.basis_alerts'))
+       and not has_table_privilege('anon', 'library_graph.basis_alerts', 'SELECT')
+       and not has_table_privilege('authenticated', 'library_graph.basis_alerts', 'SELECT')
+       and (select pg_catalog.bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                       and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                       and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                       and has_function_privilege('service_role', p.oid, 'EXECUTE'))
+              from pg_catalog.pg_proc p
+             where p.oid in (to_regprocedure('public.library_basis_alerts_load(jsonb, text)'),
+                             to_regprocedure('public.library_basis_alerts_retire(text)'),
+                             to_regprocedure('public.library_basis_alerts_resolve()'),
+                             to_regprocedure('public.library_principle_basis_alerts(text[])')))
+       end, false) as ok;
+-- <<< verify:l21_basis_alerts

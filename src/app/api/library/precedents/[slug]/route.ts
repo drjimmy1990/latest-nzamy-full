@@ -15,6 +15,7 @@ import { withCleanCardRows } from '@/lib/library/lawSummaryVisibility';
 // public reads N full items per collection, the rest are titles — no excerpt.
 import { collectionFreeCount, isBeyondPublicDepth, libraryDepthMessageAr } from '@/lib/library/publicGuard';
 import { loadLibraryGuardSettings } from '@/lib/library/publicGuardServer';
+import { groupBasisAlerts, type BasisAlertLink } from '@/lib/library/basisAlertsImport';
 
 type ServiceClient = Awaited<ReturnType<typeof createServiceClient>>;
 
@@ -236,6 +237,40 @@ export async function GET(
     // server-rendered page (precedents/[slug]/layout.tsx) prints the same N.
     const freeLimit = collectionFreeCount(probe, totalCount, publicRulings);
 
+    // The lock of each principle of the window, once (the alerts below and the
+    // payload use the same answer).
+    const lockedFlags = (principles || []).map((p: Record<string, unknown>, idx: number) =>
+      isPrincipleLocked(
+        isFreeLibraryItem({
+          contentType: 'principles',
+          itemId: p.id as string,
+          hasFullAccess,
+          freeItemsByType,
+          whitelistedLawSlugs: whitelistedSlugs,
+        }),
+        freeLimit,
+        offset + idx,
+      ));
+    // Batch l21 (library delivery 30-Nov §2.2): «تغيّر السند النظامي بعد صدور
+    // الحكم» — for UNLOCKED principles only (an alert follows the lock), on the
+    // service client (library_graph is server-only; 20261220_71). A missing
+    // function or a failed read only hides the alerts.
+    let alertsByPrinciple = new Map<string, BasisAlertLink[]>();
+    const unlockedIds = (principles || [])
+      .filter((_p: Record<string, unknown>, idx: number) => !lockedFlags[idx])
+      .map((p: Record<string, unknown>) => String(p.id ?? ''))
+      .filter(Boolean);
+    if (unlockedIds.length > 0) {
+      const alerts = await serverOnly.rpc('library_principle_basis_alerts', { p_principle_ids: unlockedIds });
+      if (alerts.error) {
+        if (alerts.error.code !== 'PGRST202' && alerts.error.code !== '42883') {
+          console.warn('[Precedents API] basis alerts read failed:', alerts.error.message);
+        }
+      } else if (Array.isArray(alerts.data)) {
+        alertsByPrinciple = groupBasisAlerts(alerts.data as Record<string, unknown>[]);
+      }
+    }
+
     // Format response matching frontend interface
     const response = {
       id: collection.id,
@@ -270,15 +305,8 @@ export async function GET(
         hasMore: offset + (principles?.length ?? 0) < totalCount,
       },
       principles: (principles || []).map((p: Record<string, unknown>, idx: number) => {
-        const isFree = isFreeLibraryItem({
-          contentType: 'principles',
-          itemId: p.id as string,
-          hasFullAccess,
-          freeItemsByType,
-          whitelistedLawSlugs: whitelistedSlugs,
-        });
-        // The GLOBAL position in the collection, not the index in this window.
-        const isLocked = isPrincipleLocked(isFree, freeLimit, offset + idx);
+        // The GLOBAL position in the collection, not the index in this window (lockedFlags).
+        const isLocked = lockedFlags[idx] === true;
         const paragraphs = p.principle_paragraphs as Record<string, unknown>[];
         return {
           id: p.id,
@@ -317,6 +345,8 @@ export async function GET(
             reasons: p.reasons,
             ruling: p.ruling,
           },
+          // l21: the changing instrument(s) — title and link only, no date.
+          basisAlerts: isLocked ? [] : alertsByPrinciple.get(String(p.id ?? '')) ?? [],
         };
       }),
       hasAccess: hasFullAccess, // legacy field kept for existing client checks
