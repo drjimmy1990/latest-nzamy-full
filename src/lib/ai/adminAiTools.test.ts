@@ -27,7 +27,7 @@ test("owner ١٥٦ (أ): the admin runs every tool, «off» included, exempt fro
   // l21 (staging/sayegh-v2): the one exception is a sayegh-v2 credit run while sayegh_v2_enabled
   // (staffCreditRun, pinned in runCoreSayeghV2.test.ts); every other non-admin is still refused here.
   assert.match(src("lib/ai/runCore.ts"), /if \(toolAvailability\(runtime\.mode, isAdmin\) === "tool_off" && !staffCreditRun\) \{\n?\r?\n?\s*return \{ status: 423/);
-  assert.match(src("lib/ai/runCore.ts"), /const staffCreditRun =\s*spec\.id === SAYEGH_V2_TOOL && runtime\.mode === "staff" && !isAdmin && req\.useCredit === true && \(await readSayeghV2Enabled\(admin\)\);/);
+  assert.match(src("lib/ai/runCore.ts"), /const staffCreditRun =\s*spec\.id === SAYEGH_V2_TOOL && runtime\.mode === "staff" && !isAdmin && req\.useCredit === true && \(await readSayeghV2Enabled\(admin\)\) &&/);
   // The admin is never debited: ai_start_run gets p_exempt for him.
   assert.match(src("lib/ai/runCore.ts"), /p_exempt: isAdmin,/);
 });

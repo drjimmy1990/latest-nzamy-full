@@ -33,6 +33,13 @@ const PROMPT_ROWS = [
   { stage: "draft", version: 2, body: LONG_PROMPT, model: "gemini-3.5-pro" },
   { stage: "refine", version: 1, body: "منقح قصير", model: null },
 ];
+/** Every stage a free memo needs (draft + the four later ones). */
+const READY_ROWS = [
+  ...PROMPT_ROWS,
+  { stage: "extraction", version: 1, body: "استخراج", model: null },
+  { stage: "adversary", version: 1, body: "فاحص", model: null },
+  { stage: "najiz", version: 1, body: "ناجز", model: null },
+];
 const FOUND: Retrieved = {
   sources: [{ sid: "S1", kind: "article", title: "نظام المرافعات — الأولى", text: "…" }],
   map: { S1: { kind: "article", id: "mur__art-1", title: "نظام المرافعات — الأولى", url: "/laws/mur#mur__art-1" } },
@@ -134,7 +141,7 @@ test("T13: the admin runs it on production, exempt, on the v2 workflow — the s
 // ── stage D: the credit run while staff-only ────────────────────────────────
 
 test("stage D: flag on + useCredit → a lawyer's drafting work pays a sayegh-v2 run (ai_start_run_with_credit only)", async () => {
-  const { client, log } = sayeghDb({ flag: true });
+  const { client, log } = sayeghDb({ flag: true, prompts: READY_ROWS });
   const r = await startRunWith(client as never, sayeghDeps(), LAWYER, body({ useCredit: true }));
   assert.equal(r.status, 202);
   assert.deepEqual(rpcs(log), ["ai_start_run_with_credit"], "never ai_start_run: no points fallback");
@@ -145,13 +152,15 @@ test("stage D: flag on + useCredit → a lawyer's drafting work pays a sayegh-v2
   // NEGATIVE CONTROL: without the staffCreditRun clause this run is 423.
 });
 
-test("stage D: the staff gate opens for a credit run only — flag off, no useCredit, a turned-off tool or no credit stay closed", async () => {
+test("stage D: the staff gate opens for a credit run only — flag off, no useCredit, a turned-off tool, texts not loaded or no credit stay closed", async () => {
   const cases: Array<[string, DbOpts, Record<string, unknown>, number, string]> = [
-    ["flag off (the default)", {}, { useCredit: true }, 423, "tool_off"],
-    ["flag false", { flag: false }, { useCredit: true }, 423, "tool_off"],
-    ["flag on, points asked", { flag: true }, {}, 423, "tool_off"],
-    ["flag on, tool turned off by the admin", { flag: true, tools: { "sayegh-v2": { mode: "off" } } }, { useCredit: true }, 423, "tool_off"],
-    ["flag on, no credit left", { flag: true, credit: { error: { code: "P0001", message: "no_credit" } } }, { useCredit: true }, 402, "no_credit"],
+    ["flag off (the default)", { prompts: READY_ROWS }, { useCredit: true }, 423, "tool_off"],
+    ["flag false", { flag: false, prompts: READY_ROWS }, { useCredit: true }, 423, "tool_off"],
+    ["flag on, points asked", { flag: true, prompts: READY_ROWS }, {}, 423, "tool_off"],
+    ["flag on, tool turned off by the admin", { flag: true, prompts: READY_ROWS, tools: { "sayegh-v2": { mode: "off" } } }, { useCredit: true }, 423, "tool_off"],
+    ["flag on, the owner's texts not all loaded (never the placeholders)", { flag: true }, { useCredit: true }, 423, "tool_off"],
+    ["flag on, texts unreadable", { flag: true, prompts: "error" }, { useCredit: true }, 423, "tool_off"],
+    ["flag on, no credit left", { flag: true, prompts: READY_ROWS, credit: { error: { code: "P0001", message: "no_credit" } } }, { useCredit: true }, 402, "no_credit"],
   ];
   for (const [name, opts, over, status, code] of cases) {
     const { client, log } = sayeghDb(opts);

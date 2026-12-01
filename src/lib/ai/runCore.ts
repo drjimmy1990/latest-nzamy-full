@@ -89,6 +89,7 @@ import { textPages } from "./textExtract.ts";
 import { readDraftPrices } from "./draftKinds.ts";
 import {
   SAYEGH_V2_TOOL,
+  freeMemoMode,
   promptLeakIn,
   promptsPackage,
   readActivePrompts,
@@ -773,8 +774,11 @@ export async function startRunWith(
   // credit (founder / LAWYER30's free memo) may still run it once the admin flag
   // sayegh_v2_enabled is on — and only as a credit run (checked again below, and
   // ai_start_run_with_credit 20261220_51 requires a real credit for this tool).
+  // The owner's stage texts must be loaded too (freeMemoMode): a lawyer's memo never
+  // runs on the workflow's placeholder texts.
   const staffCreditRun =
-    spec.id === SAYEGH_V2_TOOL && runtime.mode === "staff" && !isAdmin && req.useCredit === true && (await readSayeghV2Enabled(admin));
+    spec.id === SAYEGH_V2_TOOL && runtime.mode === "staff" && !isAdmin && req.useCredit === true && (await readSayeghV2Enabled(admin)) &&
+    freeMemoMode(true, promptsPackage(await readActivePrompts(admin, SAYEGH_V2_TOOL))) === "auto";
   if (toolAvailability(runtime.mode, isAdmin) === "tool_off" && !staffCreditRun) {
     return { status: 423, body: { error: AI_COPY.off, code: "tool_off" } };
   }
