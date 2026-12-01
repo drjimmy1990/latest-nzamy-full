@@ -9980,3 +9980,14 @@ select 'l21 regs: article_regulations §2.3 is all-or-nothing — article_id NOT
          and not coalesce(has_any_column_privilege('authenticated', 'library.article_regulations', 'SELECT'), true)
        end as ok;
 -- <<< verify:l21_regulation_sections
+-- >>> verify:l22_journal_agent (batch l22: the owner's agent uploads the journal's news as drafts)
+-- Run 20261222_10 before (or with) the deploy. Before it: f. After it: t.
+select 'l22 journal agent: private Storage bucket journal-media, 2 MB, exactly image/webp + image/png + image/jpeg (run 20261222_10)' as check,
+       case when to_regclass('storage.buckets') is null then false else
+         coalesce((select b.public = false
+                          and b.file_size_limit = 2097152
+                          and b.allowed_mime_types @> array['image/webp', 'image/png', 'image/jpeg']::text[]
+                          and array['image/webp', 'image/png', 'image/jpeg']::text[] @> b.allowed_mime_types
+                     from storage.buckets b where b.id = 'journal-media'), false)
+       end as ok;
+-- <<< verify:l22_journal_agent
