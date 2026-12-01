@@ -98,6 +98,8 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavSection[] = [
       { href: "/dashboard/admin/library-issue-reports", label: "بلاغات المكتبة", labelEn: "Library Reports", icon: "Flag" },
       { href: "/dashboard/admin/feature-requests", label: "طلبات الميزات", labelEn: "Feature Requests", icon: "Lightbulb" },
       { href: "/dashboard/admin/broadcasts", label: "البث والإشعارات", labelEn: "Broadcasts", icon: "Megaphone" },
+      // l21 counter (owner file 04 §2): the verified platform reviews — moderation of real reviews (was «قيد التفعيل», l16 C01)
+      { href: "/dashboard/admin/reviews", label: "التقييمات الموثّقة", labelEn: "Verified Reviews", icon: "Star" },
     ],
   },
   {

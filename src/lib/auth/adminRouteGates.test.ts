@@ -313,6 +313,10 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l16 س٢٣: the Nezamy priority window (minutes + working hours).
   { file: "marketplace/priority/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   { file: "community/reports/[id]/route.ts", method: "PATCH", action: "community.moderate", logs: 1 },
+  // l21 counter (owner file 04 §2): publish / refuse a verified platform review (no reviews.moderate on base: the moderation action)
+  { file: "platform-reviews/[id]/route.ts", method: "PATCH", action: "community.moderate", logs: 1 },
+  // l21 counter (owner file 04 §1 ب): the counter settings, super admin only
+  { file: "library-counter/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   { file: "broadcasts/route.ts", method: "POST", action: "broadcasts.send", logs: 1 },
   { file: "broadcasts/[id]/route.ts", method: "PATCH", action: "broadcasts.send", logs: 1 },
   // Controller ruling on concern 3: the auditor is read-only, so every other

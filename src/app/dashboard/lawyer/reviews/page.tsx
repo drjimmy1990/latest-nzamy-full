@@ -13,6 +13,8 @@
 
 import { useTheme } from "@/components/ThemeProvider";
 import ReviewsPanel from "../_components/profile/ReviewsPanel";
+// l21 (owner file 04 §2): the lawyer's own verified review of the platform.
+import PlatformReviewForm from "@/components/reviews/PlatformReviewForm";
 
 export default function LawyerReviewsPage() {
   const { isDark } = useTheme();
@@ -25,6 +27,7 @@ export default function LawyerReviewsPage() {
         </p>
       </div>
       <ReviewsPanel isDark={isDark} />
+      <PlatformReviewForm isDark={isDark} />
     </div>
   );
 }
