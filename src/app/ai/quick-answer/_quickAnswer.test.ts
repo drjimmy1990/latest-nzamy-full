@@ -1,7 +1,7 @@
 /**
  * _quickAnswer.test.ts — the quick answer's pure copy and its sidebar rows (S3-06).
  *
- * Owner ٤١٢ (7 Nov 2026): 10 points; the roles stay as they are. Owner ٤١٣
+ * Owner P-12 (1 Dec 2026, l21): 5 points (was 10, ٤١٢); the roles stay as they are. Owner ٤١٣
  * option A: an answer with no library text is shown under a label, charged.
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/app/ai/quick-answer/_quickAnswer.test.ts
@@ -63,9 +63,9 @@ test("the lawyer sidebar has one quick-answer row and keeps its one assistant ro
   assert.equal(rows(FIRM_SIDEBAR).filter((r) => r.href === "/ai/quick-answer").length, 1);
 });
 
-test("٤١٢: 10 points, every registered role (٤١٧); an individual's free questions are here (register 4 / 36, l9), shown only from the server's count", () => {
+test("P-12: 5 points, every registered role (٤١٧); an individual's free questions are here (register 4 / 36, l9), shown only from the server's count", () => {
   const tool = AI_TOOLS["quick-answer"];
-  assert.equal(tool.price({}, {} as never), 10);
+  assert.equal(tool.price({}, {} as never), 5);
   assert.deepEqual([...tool.roles], ["individual", "lawyer", "firm", "corporate", "micro", "provider", "government", "ngo"]);
   assert.ok(tool.retrieval, "the ungrounded rule stands on retrieval");
   assert.equal(tool.freeQuestions, true, "the individual's free questions (register 4 / 36)");

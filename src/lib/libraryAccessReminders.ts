@@ -34,9 +34,21 @@ export interface PlannedLibraryReminder {
 }
 
 /**
+ * Owner P-02 (v4.5, 1 Dec 2026): the LAWYER30 free month (source
+ * 'campaign_trial', 20261215_10) has its own day-23 «7 days left» and day-28
+ * «the last 48 hours» follow-ups (cron library-trial-followups), so the
+ * general 7- / 3-day reminder skips a chain whose LAST grant is that month.
+ * Keyed on the chain end, not on «ever redeemed»: a lawyer whose founder year
+ * or paid lib-m1 is lined up after the free month is still reminded before
+ * THAT end.
+ */
+export const LIBRARY_REMINDER_SKIPPED_SOURCES: readonly string[] = ['campaign_trial'];
+
+/**
  * Which reminders are due at `now`, one per user at most. `rows` are the
  * candidate users' live grants (any order, any mix of users). A user whose
- * access has not started yet ('upcoming') is not reminded.
+ * access has not started yet ('upcoming') is not reminded, nor one whose
+ * chain ends with a LAWYER30 free month (P-02, above).
  */
 export function planLibraryReminders(rows: readonly LibraryGrantRowWithUser[], now: Date): PlannedLibraryReminder[] {
   const byUser = new Map<string, LibraryGrantRowWithUser[]>();
@@ -52,6 +64,8 @@ export function planLibraryReminders(rows: readonly LibraryGrantRowWithUser[], n
     if (c.status !== 'active') continue;
     const offset = libraryReminderOffset(c.endsAt, now);
     if (offset === null) continue;
+    const last = list.find((g) => g.id === c.lastGrantId);
+    if (last && LIBRARY_REMINDER_SKIPPED_SOURCES.includes(last.source)) continue;
     out.push({ userId, grantId: c.lastGrantId, offset, endsAt: c.endsAt });
   }
   return out.sort((a, b) => a.endsAt.localeCompare(b.endsAt) || a.userId.localeCompare(b.userId));

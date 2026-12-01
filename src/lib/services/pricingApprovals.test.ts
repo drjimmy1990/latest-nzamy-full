@@ -113,7 +113,7 @@ const nounAr = (n: number): string => (n >= 3 && n <= 10 ? "نقاط" : "نقط�
  * Today's server prices, [lowest, highest] per run. A repricing edits this on
  * purpose. Owner ٤٠٩–٤١٢ / ٤١٦ (7 Nov 2026): simulator 75/150
  * (R1), strength 75, consultation 100, letter 50, assistant 30 per 15
- * messages, quick answer 10, Najiz condense 15. Owner ٩ (17 Nov 2026): the
+ * messages, quick answer 10 (5 since owner P-12, 1 Dec 2026), Najiz condense 15. Owner ٩ (17 Nov 2026): the
  * drafter's claim 200 (owner N6), the first-instance memos 500, appeal 800, cassation
  * and petition 1,500.
  */
@@ -126,7 +126,7 @@ const TODAY: Record<string, [number, number]> = {
   "legal-opinion-consult": [100, 100],
   "legal-opinion-letter": [50, 50],
   assistant: [30, 30],
-  "quick-answer": [10, 10],
+  "quick-answer": [5, 5],
   "najiz-optimizer": [15, 15],
   communicate: [5, 5],
   "library-assistant": [5, 5],
@@ -170,7 +170,7 @@ test("task 4: the registry charges today's prices, and the display helper reads 
   assert.equal(display.aiToolPriceText("najiz-optimizer", "ar"), "١٥ نقطة");
   assert.equal(display.aiToolPriceText("wargaming", "ar"), "من ٧٥ إلى ١٥٠ نقطة");
   assert.equal(display.aiToolPriceText("analyze-strength", "ar"), "٧٥ نقطة");
-  assert.equal(display.aiToolPriceText("quick-answer", "ar"), "١٠ نقاط");
+  assert.equal(display.aiToolPriceText("quick-answer", "ar"), "٥ نقاط");
   assert.equal(display.aiToolPointsLabel(["legal-opinion-consult", "legal-opinion-letter"], "ar"), "٥٠–١٠٠");
 });
 
@@ -351,12 +351,12 @@ function shown(rel: string): string {
     .replace(/(^|[^:"'\\])\/\/.*$/gm, "$1");
 }
 
-test("٤١٢: the quick-answer page prints only the registry's price (10), never a typed one", () => {
+test("٤١٢ / P-12: the quick-answer page prints only the registry's price (5), never a typed one", () => {
   const page = shown("app/ai/quick-answer/page.tsx");
   assert.ok(page.includes('aiToolPriceText("quick-answer", "ar")'));
   assert.equal((page.match(/aiToolPriceText\("quick-answer"/g) ?? []).length, 1);
   assert.ok(!/[٠-٩0-9]+\s?(نقطة|نقاط)/.test(page), "the price is read, not typed");
-  assert.deepEqual(serverCharges("quick-answer"), [10]);
+  assert.deepEqual(serverCharges("quick-answer"), [5]);
 });
 
 test("task 4: the tool pages print the constant the registry charges", () => {

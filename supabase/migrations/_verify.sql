@@ -9719,3 +9719,24 @@ select 'l21 journal: the November 2026 issue is loaded — 12 news items keyed 2
          'select count(*) as n from public.journal_issues where period_month = date ''2026-11-01'' ', false, true, '')))[1]::text::int = 1, false)
        end as ok;
 -- <<< verify:l21_journal_media_load
+-- >>> verify:l21_points_enforcement — batch l21 «points» (owner P-01); supabase/tests/rls/l21_points.test.sql
+select 'l21 points (P-01): platform_settings.points_enforcement is the JSON boolean true — AI runs debit non-admin accounts (run 20261220_10 after the deploy)' as check,
+       coalesce((select ps.value = 'true'::jsonb from public.platform_settings ps where ps.key = 'points_enforcement'), false) as ok;
+-- <<< verify:l21_points_enforcement
+-- >>> verify:l21_lawyer30_open — batch l21 «points» (owner P-02): LAWYER30 1–31 Dec 2026
+-- (strict state is checked once by 20261220_11's own verify; here the invariant, so an
+-- owner closing the campaign early does not turn _verify red: open only on his window)
+select 'l21 points (P-02): LAWYER30 library_30d_launch_v3 exists, and when active it carries the owner''s window 2026-12-01 00:00+03 → 2026-12-31 23:59:59+03 on lib-m1 (run 20261220_11 after the deploy)' as check,
+       coalesce((select not c.is_active
+                        or (c.starts_at = '2026-12-01 00:00:00+03'::timestamptz
+                            and c.ends_at = '2026-12-31 23:59:59+03'::timestamptz
+                            and c.plan_ref = 'lib-m1')
+                   from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
+-- <<< verify:l21_lawyer30_open
+-- >>> verify:l21_quick_answer_live — batch l21 «points» (owner P-01 / ٢٥١): quick-answer open, never with charging off
+-- (20261220_12's own verify checks «live» once; here the invariant: an admin may switch the
+-- tool to staff / off from the panel, but it is never live while charging is off)
+select 'l21 points (P-01 / ٢٥١): quick-answer is never live while points_enforcement is off (run 20261220_12 after 20261220_10)' as check,
+       coalesce((select ps.value -> 'quick-answer' ->> 'mode' from public.platform_settings ps where ps.key = 'ai_tools'), 'off') is distinct from 'live'
+       or coalesce((select ps.value = 'true'::jsonb from public.platform_settings ps where ps.key = 'points_enforcement'), false) as ok;
+-- <<< verify:l21_quick_answer_live

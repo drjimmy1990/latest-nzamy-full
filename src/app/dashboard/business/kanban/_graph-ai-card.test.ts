@@ -64,3 +64,18 @@ test("askCanvasCard sends the cards' type, title and text, and passes a refusal 
   const none = await askCanvasCard([{ type: "event", title: "x", desc: "" }], reply(422, { error: "لم أجد في مكتبة الأنظمة…", code: "no_sources" }));
   assert.deepEqual(none, { ok: false, suggestions: [], error: "لم أجد في مكتبة الأنظمة…" });
 });
+
+test("l21 P-01: a 402 insufficient_points answers with the top-up flag; any other refusal does not", async () => {
+  const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+  const short = await askCanvasCard([{ type: "event", title: "x", desc: "" }], reply(402, { error: "رصيدك من النقاط لا يكفي لهذه الأداة", code: "insufficient_points", price: 10 }));
+  assert.deepEqual(short, { ok: false, suggestions: [], error: "رصيدك من النقاط لا يكفي لهذه الأداة", topup: true });
+  // the server's sentence missing → the same sentence here
+  const bare = await askCanvasCard([{ type: "event", title: "x", desc: "" }], reply(402, { code: "insufficient_points" }));
+  assert.equal(bare.error, "رصيدك من النقاط لا يكفي لهذه الأداة");
+  assert.equal(bare.topup, true);
+  // negative controls: a daily limit (429) and a 402 of another kind carry no top-up
+  const daily = await askCanvasCard([{ type: "event", title: "x", desc: "" }], reply(429, { error: "بلغت الحد اليومي", code: "daily_limit" }));
+  assert.equal(daily.topup, undefined);
+  const credit = await askCanvasCard([{ type: "event", title: "x", desc: "" }], reply(402, { error: "لا يتبقى لك رصيد من باقة المؤسس", code: "founder_credit_empty" }));
+  assert.equal(credit.topup, undefined);
+});

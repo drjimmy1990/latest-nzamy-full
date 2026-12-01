@@ -29,8 +29,17 @@ export interface CanvasCardAnswer {
   suggestions: CardSuggestion[];
   /** The server's message on a refusal. */
   error?: string;
+  /**
+   * l21 P-01 (points_enforcement on): the refusal was «رصيدك من النقاط لا
+   * يكفي» (402 insufficient_points) — the board shows «اشحن رصيدك» beside it.
+   * The /ai layout's top-up modal is not mounted on the case board.
+   */
+  topup?: true;
   chargedPoints?: number;
 }
+
+/** Where the board's «اشحن رصيدك» goes (the lawyer / firm packs, as the library assistant's top-up). */
+export const CANVAS_CARD_TOPUP_HREF = "/pricing";
 
 const FALLBACK = "تعذّر الاتصال بالخادم — حاول مرة أخرى";
 
@@ -82,6 +91,11 @@ export async function askCanvasCard(
   const suggestions = res.ok ? joinSuggestions(json.output, json.citations) : [];
   if (res.ok && suggestions.length > 0) {
     return { ok: true, suggestions, chargedPoints: typeof json.chargedPoints === "number" ? json.chargedPoints : 0 };
+  }
+  // l21 P-01: not enough points → the server's sentence and the top-up link.
+  if (res.status === 402 && json.code === "insufficient_points") {
+    const text = typeof json.error === "string" && json.error ? json.error : "رصيدك من النقاط لا يكفي لهذه الأداة";
+    return { ok: false, suggestions: [], error: text, topup: true };
   }
   // The library gate's refusal in this button's name, not «المساعد الذكي للمكتبة».
   const library = libraryToolRefusal(typeof json.code === "string" ? json.code : null, "اقترح سنداً نظامياً", userType);
