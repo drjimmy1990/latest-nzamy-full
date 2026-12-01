@@ -13,7 +13,7 @@ test("runOutputBlocks: summary, findings and an unknown key", () => {
     runOutputBlocks({ summary: "س", findings: [{ severity: "high", issue: "ع", fix: "ح" }], zzz: "ب" }),
     [
       { heading: "الخلاصة", paragraphs: ["س"], items: [] },
-      { heading: "الملاحظات", paragraphs: [], items: ["high — ع — ح"] },
+      { heading: "الملاحظات", paragraphs: [], items: ["عالية — ع — ح"] }, // l21: the severity in Arabic
       { heading: null, paragraphs: ["ب"], items: [] },
     ],
   );
@@ -58,4 +58,28 @@ test("runOutputBlocks: at most 200 blocks", () => {
 
 test("runOutputBlocks: an inherited key is not taken for a heading", () => {
   assert.deepEqual(runOutputBlocks({ constructor: "س" }), [{ heading: null, paragraphs: ["س"], items: [] }]);
+});
+
+test("l21 TC-29: a Sayegh v2 output on /ai/runs/<id> shows no internal word (v2, stage ids, blank markers, English severity)", async () => {
+  const { AI_TOOLS } = await import("./tools.ts");
+  const stored = AI_TOOLS["sayegh-v2"].validateOutput!({
+    title: "لائحة اعتراض",
+    sections: [{ heading: "الوقائع", body: "في [....]" }, { heading: "الأسانيد", body: "نص [S1]" }],
+    requests: ["إلغاء الحكم"],
+    cited: [],
+    lawyer_notes: {
+      extraction: { items: [{ sid: "S1", law: "نظام المرافعات", article: 1, verbatim: "نص", supports: "الوقائع", verified: true }], gaps: [], conflicts: [], dropped: 0 },
+      adversary: { verdict: "متوسط", findings: [{ severity: "high", where: "الأسانيد", issue: "ثغرة", suggestion: "عالجها" }] },
+      skipped: [{ stage: "refine", reason: "deadline" }],
+      engine: { models: ["models/gemini-3.5-flash-lite"] },
+    },
+    najiz: { text: "نسخة ناجز", chars: 9, over_limit: false, markers_kept: true },
+  }, {})!;
+  assert.equal(stored.court_ready, false, "the stored data keeps the flag");
+  const shown = JSON.stringify(runOutputBlocks({ ...stored, citation_check: [] }));
+  for (const word of ["v2", "pipeline", "court_ready", "request:", "\"blank\"", "needs_check", "refine", "deadline", "high", "gemini", "draft", "S1 —"]) {
+    assert.ok(!shown.includes(word), `«${word}» shown`);
+  }
+  assert.ok(shown.includes("لائحة اعتراض") && shown.includes("نسخة ناجز") && shown.includes("متوسط"), "the content is still there");
+  // NEGATIVE CONTROL: with INTERNAL_KEYS empty, «v2», «draft» and «request:» are shown.
 });

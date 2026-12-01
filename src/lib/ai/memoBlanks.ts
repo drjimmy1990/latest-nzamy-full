@@ -92,5 +92,7 @@ export function memoExportRefusal(output: unknown): string | null {
   if (!isObject(output) || output.court_ready !== false) return null;
   const listed = Array.isArray(output.blanks) ? output.blanks.length : 0;
   const count = listed > 0 ? `فيها ${blanksCountAr(listed)} ` : "فيها مواضع ";
-  return `المذكرة غير جاهزة للتقديم: ${count}بين قوسين ([....] أو [يحتاج تحقق]) تحتاج إلى استكمال. أكمِلها ثم صدّر المذكرة.`;
+  // l21: no fill screen exists yet, so the message promises none — it says what is
+  // missing and that the lawyer completes it himself before filing.
+  return `المذكرة غير جاهزة للتقديم بعد: ${count}بين قوسين ([....] أو [يحتاج تحقق]) مكان معلومة لم تُذكر أو لم يُتحقق منها. راجِع هذه المواضع وأكمِلها بنفسك قبل تقديم المذكرة.`;
 }
