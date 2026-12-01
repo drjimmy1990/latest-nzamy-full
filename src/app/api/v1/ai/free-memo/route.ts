@@ -45,7 +45,7 @@ import {
  *         path (FREE_MEMO_AUTO_PATH_BUILT) AND the SQL's stage D credit run;
  *         this build never has it, so the free memo is always the team's
  *         request (l21 fixer, review M3). A frozen account is refused by
- *         requireApiUser (no allowFrozen); a licence no longer verified →
+ *         requireApiUser (its default refuses it); a licence no longer verified →
  *         403 free_memo_licence (SQL, review L5).
  *
  * Reads and writes with the service role, keyed on the session's own id.

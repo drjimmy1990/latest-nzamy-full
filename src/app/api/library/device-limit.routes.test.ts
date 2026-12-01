@@ -101,7 +101,8 @@ test("the user's routes take the user from the session; the admin's are staff-ga
   }
   const admin = read("app/api/v1/admin/users/[id]/library-devices/route.ts");
   assert.match(admin, /requireStaff\("library\.lock_lift"\)/);
-  assert.match(admin, /requireStaff\("read"\)/);
+  // l21 fixer (money L2): the library monitor's GET carries the library area (partner_ops refused)
+  assert.match(admin, /requireStaff\("read", \{ area: "library" \}\)/);
   assert.match(admin, /logAdminAction\(/);
   assert.match(admin, /"admin_reset"/);
   const settings = read("app/api/v1/admin/library-monitor/devices/route.ts");

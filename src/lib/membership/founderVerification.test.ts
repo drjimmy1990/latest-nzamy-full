@@ -130,5 +130,6 @@ test("the wiring: the admin route settles the seat for a lawyer only; the instan
   const approve = readFileSync(join(import.meta.dirname, "../lawyerSignup/approve.ts"), "utf8");
   assert.match(approve, /settleFounderSeatAfterDecision\(svc, userId, userId, "approve"\)/);
   const server = readFileSync(join(import.meta.dirname, "founderVerificationServer.ts"), "utf8");
-  assert.match(server, /refundOrderWith\([\s\S]*orderId,\s*actorId,\s*true,?\s*\)/, "the full refund, confirmed, as the deciding admin");
+  // l21 fixer (money M1): + the monitor option — a partner_ops decision refunds on the monitored path
+  assert.match(server, /refundOrderWith\([\s\S]*orderId,\s*actorId,\s*true,\s*monitored \? \{ monitored \} : \{\},?\s*\)/, "the full refund, confirmed, as the deciding admin");
 });

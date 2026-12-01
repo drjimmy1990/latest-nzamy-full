@@ -364,7 +364,8 @@ test("source contract: fulfilment wires the hold; the admin decision (lawyer AND
   const wrapper = readFileSync(join(ROOT, "src", "lib", "payments", "fulfillOrder.ts"), "utf8");
   assert.match(wrapper, /licenceHold: \(userId, item\) => licenceHoldFor\(admin, userId, item\),/);
   const route = readFileSync(join(ROOT, "src", "app", "api", "v1", "admin", "verifications", "[id]", "route.ts"), "utf8");
-  assert.match(route, /updatedType === "lawyer" \|\| updatedType === "firm"\s*\? await settleHeldPlansAfterDecision\(adminClient, gate\.userId, userId, action === "approve" \? "approve" : "reject"\)/);
+  // l21 fixer (money M1): + autoRefund, via and the partner_ops refund monitor
+  assert.match(route, /updatedType === "lawyer" \|\| updatedType === "firm"\s*\? await settleHeldPlansAfterDecision\(adminClient, gate\.userId, userId, action === "approve" \? "approve" : "reject", true, "own", refundMonitor\)/);
   const approve = readFileSync(join(ROOT, "src", "lib", "lawyerSignup", "approve.ts"), "utf8");
   assert.match(approve, /await settleHeldPlansAfterDecision\(svc, userId, userId, "approve", false\);/);
   // l18 review: fulfilment's late release has no admin either — no refund under the buyer's id
@@ -374,6 +375,6 @@ test("source contract: fulfilment wires the hold; the admin decision (lawyer AND
   const billing = readFileSync(join(ROOT, "src", "app", "dashboard", "billing", "page.tsx"), "utf8");
   assert.match(billing, /supabase\.rpc\("my_licence_held_orders"\)/);
   // l19 (٢٤٢): a firm APPROVAL also settles its members (never a rejection), keyed on the firm row just updated
-  assert.match(route, /updatedType === "firm" && action === "approve" && updatedFirmId\s*\? await settleFirmMembersHeldPlansAfterApproval\(adminClient, gate\.userId, updatedFirmId, userId\)/);
-  assert.match(server, /settleHeldPlansAfterDecision\(admin, actorId, memberId, "approve", true, "firm"\)/);
+  assert.match(route, /updatedType === "firm" && action === "approve" && updatedFirmId\s*\? await settleFirmMembersHeldPlansAfterApproval\(adminClient, gate\.userId, updatedFirmId, userId, refundMonitor\)/);
+  assert.match(server, /settleHeldPlansAfterDecision\(admin, actorId, memberId, "approve", true, "firm", monitored\)/);
 });
