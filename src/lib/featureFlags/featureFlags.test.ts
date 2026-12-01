@@ -15,7 +15,7 @@ import {
 /** O22 (batch l11-misc): server-side feature flags in platform_settings.feature_flags. */
 
 test("the list is closed and every flag has an Arabic name and description", () => {
-  assert.deepEqual([...FEATURE_FLAG_KEYS], ["site_assistant", "library_similar_links", "legislative_journal_enabled"]);
+  assert.deepEqual([...FEATURE_FLAG_KEYS], ["site_assistant", "library_similar_links", "legislative_journal_enabled", "journal_agent_ingest"]);
   for (const k of FEATURE_FLAG_KEYS) {
     assert.ok(FEATURE_FLAGS[k].nameAr.length > 3);
     assert.ok(FEATURE_FLAGS[k].descriptionAr.length > 10);
