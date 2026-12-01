@@ -207,6 +207,24 @@ export interface LawSystem {
    * regulationInstruments, null when the text is locked.
    */
   regulationIndex?: Array<{ name: string; entries: Array<{ label: string; locked: boolean; card: [number, number] | null }> }>;
+  /**
+   * l21 regs (library delivery 30-Nov §2.3): the law's «لائحة عامة» — items
+   * of an instrument that name no article (article_id NULL). Absent until the
+   * full library reload loads such rows; `locked`: names and counts only.
+   */
+  generalRegulations?: {
+    locked: boolean;
+    groups: Array<{
+      ref: string;
+      label: string;
+      isMechanism: boolean;
+      enablingArticle?: string;
+      count: number;
+      articles: Array<{ regNum: string | null; text: string; status: string }>;
+    }>;
+  } | null;
+  /** l21 regs (§2.3): «آليات مرتبطة» — a mechanism merged into another law that names this one (LAW-00-1095). */
+  relatedMechanisms?: Array<{ label: string; hostSlug: string; hostTitle: string }>;
   appendices?: LawAppendix[];    // جداول/ملاحق مستوى الوثيقة (اختياري — أنظمة قليلة فقط)
   /** Registry identity of the parent instrument, not a BOE law_guid. */
   parentLawId?: string;

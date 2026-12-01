@@ -76,6 +76,7 @@ const { liveWriteDecision, parseSeedOwnerArgs, SEED_OWNER_USAGE } = await import
 const { fetchWithTimeout } = await import("../src/lib/library/fetchWithTimeout.ts");
 const {
   COLUMN_WIDTHS_RPC, createLongestValueTracker, OWNER_LOADER_TABLES, preflightColumnWidths, preflightRequiredColumns, rpcBatchStored,
+  rowsCarryRegulationSections, withRegulationSectionColumns,
 } = await import("../src/lib/library/ownerLoaderTables.ts");
 
 // Leave from the top level without a synchronous process.exit right after the
@@ -428,6 +429,16 @@ async function main() {
     process.exit(1);
   }
 
+  // Delivery 30-Nov §2.3: rows seeded with --regulation-sections also need
+  // the columns of 20261220_75 (link_basis, implements_article, a nullable
+  // article_id) — required only when these rows carry them. requiredColumns
+  // is read by the live preflight below only.
+  const regulationRowsFile = path.join(ROWS_DIR, "article_regulations.jsonl");
+  const carriesSections = !isDry && tablesToSeed.some((t) => t.name === "article_regulations")
+    && fs.existsSync(regulationRowsFile)
+    && rowsCarryRegulationSections(fs.readFileSync(regulationRowsFile, "utf8"));
+  tablesToSeed = withRegulationSectionColumns(tablesToSeed, carriesSections);
+
   // Pre-flight schema guard (note ١١): every required column must answer a
   // probe before the first write. Any error — missing, permission, timeout —
   // stops the run here, with nothing written.
@@ -436,7 +447,7 @@ async function main() {
     if (problems.length) {
       console.error("❌ Pre-flight check failed — nothing was written:");
       for (const p of problems) console.error(`   - library.${p.table}.${p.column}: ${p.reason}`);
-      console.error("   Run the pending SQL (e.g. supabase/migrations/20261026_51_feqh_books_series.sql), then load again.");
+      console.error("   Run the pending SQL (e.g. supabase/migrations/20261026_51_feqh_books_series.sql; for link_basis / implements_article: 20261220_75_l21_regulation_sections.sql), then load again.");
       process.exit(1);
     }
     // Column widths (l10, 20261130_10): no column narrower than the seeder's

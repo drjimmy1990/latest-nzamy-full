@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { stripArticleAuditNotes, stripAuditNotes } from "../library/lawPreambleBlocks.ts";
 import { libraryDocPath } from "../library/libraryMetadata.ts";
 import { isPageLocator, isPageNumberedDocument } from "../library/pageLocator.ts";
+import { linkBasisOf } from "../library/regulationSections.ts";
 import { markdownToPlain } from "../text/markdownToPlain.ts";
 import { classifyTrack, normalizeSectionCode } from "./graphRouting.ts";
 import {
@@ -189,6 +190,8 @@ export interface RawRegulationRow {
   ref?: string | null;
   /** The regulation article's number in that document («12», or «12/3» for a paragraph). */
   reg_num?: string | number | null;
+  /** l21 regs (§2.3, 20261220_75): why the item sits under its article; absent before the library reload. */
+  link_basis?: string | null;
 }
 
 export interface RawAmendmentRow {
@@ -1768,6 +1771,8 @@ export interface RegulationLinkCandidate {
   ref?: string | null;
   reg_num?: string | number | null;
   status?: string | null;
+  /** l21 regs (§2.3): the row's link_basis (absent before the library reload). */
+  link_basis?: string | null;
 }
 
 /** normalised title → the laws that carry it (for `resolveRegulationEdges`). */
@@ -1808,15 +1813,24 @@ export function wholeRegulationNumber(raw: string | number | null | undefined): 
  * a title that names exactly one in-force library document, never the
  * article's own law, and an
  * article with that number in the regulation.
+ *
+ * l21 regs (library delivery 30-Nov §2.3, plan §4 step 10): once the library
+ * is loaded with `--regulation-sections` (`requireLinkBasis`, set by the
+ * watchdog when any law carries such rows), an item placed by position only
+ * (no valid link_basis) makes no link — «تنفّذها» stays off the wrong
+ * article. The «لائحة عامة» rows (article_id NULL) never reach here. Before
+ * the reload `requireLinkBasis` is false and nothing changes.
  */
 export function resolveRegulationEdges(
   candidates: readonly RegulationLinkCandidate[],
   lawMap: LawIndexMap,
   titleIndex: ReadonlyMap<string, readonly LawIndexEntry[]>,
+  options: { requireLinkBasis?: boolean } = {},
 ): GraphEdgePayload[] {
   const out = new Map<string, GraphEdgePayload>();
   for (const c of candidates) {
     if ((c.status ?? "active").toLowerCase() === "repealed") continue;
+    if (options.requireLinkBasis === true && linkBasisOf(c.link_basis) === null) continue;
     const num = wholeRegulationNumber(c.reg_num);
     const refKey = normalizeArabicKey(c.ref ?? "");
     if (num === null || !refKey || !lawMap.has(c.law_slug)) continue;
