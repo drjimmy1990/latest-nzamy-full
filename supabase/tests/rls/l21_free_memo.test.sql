@@ -279,23 +279,26 @@ end $$;
 
 set role app_user;
 do $$
-declare v_id text := '88888888-8888-4888-8888-888888888888'; hops int := 0; forged int := 0;
+declare v_id text := '88888888-8888-4888-8888-888888888888'; hops int := 0; forged int := 0; v_before text;
 begin
   perform set_config('test.uid', '00000000-0000-0000-0000-0000000f0008', true);
+  -- a hop is a status that really moved: re-writing the status the row already
+  -- has is a no-op the lock lets through on purpose, so it is not counted
+  v_before := (select status from public.service_requests where id = v_id);
   -- the loop of review H1, step by step, as the lawyer's own session
   begin
     update public.service_requests set status = 'pending_assignment', updated_at = now() where id = v_id;
-    if found then hops := hops + 1; end if;
+    if found and v_before is distinct from 'pending_assignment' then hops := hops + 1; v_before := 'pending_assignment'; end if;
   exception when insufficient_privilege then null;
   end;
   begin
     update public.service_requests set status = 'cancelled', updated_at = now() where id = v_id;
-    if found then hops := hops + 1; end if;
+    if found and v_before is distinct from 'cancelled' then hops := hops + 1; v_before := 'cancelled'; end if;
   exception when insufficient_privilege then null;
   end;
   begin
     update public.service_requests set status = 'pending_manual_fulfillment', updated_at = now() where id = v_id;
-    if found then hops := hops + 1; end if;
+    if found and v_before is distinct from 'pending_manual_fulfillment' then hops := hops + 1; v_before := 'pending_manual_fulfillment'; end if;
   exception when insufficient_privilege then null;
   end;
   -- a forged free-memo row (no credit spent) in the team queue

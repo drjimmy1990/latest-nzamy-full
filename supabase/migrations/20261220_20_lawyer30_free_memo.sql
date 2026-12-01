@@ -548,7 +548,7 @@ end;
 $$;
 
 comment on function public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb) is
-  'LAWYER30 v4 (20261220_20, owner file 03 §2.2): reserves the lawyer''s free memo credit and opens the team request in ONE transaction — service_requests (ai_draft, ai_workspace, pending_manual_fulfillment, metadata.campaign_code LAWYER30 / free_memo / memo_kind / estimated_points), free_memo_uses, remaining - 1. Per-user advisory lock + the credit row lock; a replay of p_request_id answers the first result. Errors: auto_mode (sayegh_v2_enabled + the stage D credit run), not_advocate_lawyer, licence_not_verified, invalid_kind (the owner's seven kinds), invalid_title, no_credit (none | used | expired), request_id_taken. Service role only.';
+  'LAWYER30 v4 (20261220_20, owner file 03 §2.2): reserves the lawyer''s free memo credit and opens the team request in ONE transaction — service_requests (ai_draft, ai_workspace, pending_manual_fulfillment, metadata.campaign_code LAWYER30 / free_memo / memo_kind / estimated_points), free_memo_uses, remaining - 1. Per-user advisory lock + the credit row lock; a replay of p_request_id answers the first result. Errors: auto_mode (sayegh_v2_enabled + the stage D credit run), not_advocate_lawyer, licence_not_verified, invalid_kind (the owner''s seven kinds), invalid_title, no_credit (none | used | expired), request_id_taken. Service role only.';
 
 revoke all on function public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb) to service_role;
