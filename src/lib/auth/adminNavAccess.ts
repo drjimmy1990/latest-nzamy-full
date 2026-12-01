@@ -67,6 +67,8 @@ export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.f
   "/dashboard/admin/provider-verification/firms": "verifications.decide",
   "/dashboard/admin/entitlements/requests": "entitlements.decide",
   "/dashboard/admin/service-orders": "orders.manage",
+  // l21 memo (owner v4.5 file 03 §5): «استهلاك المذكرات» shows phones / e-mails — orders.manage
+  "/dashboard/admin/memo-usage": "orders.manage",
   "/dashboard/admin/marketplace/orders": "orders.manage",
   "/dashboard/admin/disputes": "orders.manage",
   "/dashboard/admin/tickets": "tickets.manage",

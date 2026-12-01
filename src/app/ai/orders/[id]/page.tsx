@@ -261,6 +261,13 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         <div className={`${card} p-5`}>
           <p className="text-[12px] text-red-500">تم إلغاء الطلب.</p>
         </div>
+      ) : order.status === "pending_manual_fulfillment" ? (
+        // l21 (owner v4.5 file 03 §2 / §6): the LAWYER30 free memo, in the customer's words
+        <div className={`${card} p-5`}>
+          <p className={`text-[12px] ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+            مذكرتك المجانية قيد الإعداد: صياغة ومراجعة محكّمة وفق منهجية الصائغ القانوني وباعتماد المحامي. سيصلك إشعار فور جهوزيتها.
+          </p>
+        </div>
       ) : order.status === "pending_assignment" || order.status === "assigned" || order.status === "in_review" ? (
         <div className={`${card} p-5`}>
           <p className={`text-[12px] ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
