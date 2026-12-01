@@ -612,7 +612,13 @@ export interface TrialActivationDone {
   listNet: number;
   freeQuestionsLeft: number;
   fallbackPoints: number;
+  /** l21: the LAWYER30 free memo was added with the month (absent = false). */
+  freeMemo?: boolean;
 }
+
+/** l21 (owner v4.5 file 03 §2): the line under the free month when the free memo came with it. */
+export const TRIAL_FREE_MEMO_LINE_AR =
+  "وأُضيفت إلى حسابك مذكرة قانونية مجانية واحدة لأي نوع من المذكرات، استخدمها خلال ٣٠ يوماً من «الصائغ القانوني».";
 
 /** The free-month answer, checked; null for anything else. */
 export function parseTrialActivation(body: unknown): TrialActivationDone | null {
@@ -633,6 +639,7 @@ export function parseTrialActivation(body: unknown): TrialActivationDone | null 
     listNet: t.listNet,
     freeQuestionsLeft: free,
     fallbackPoints: points,
+    ...(t.freeMemo === true ? { freeMemo: true } : {}),
   };
 }
 
@@ -650,6 +657,7 @@ export function trialActivationDoneAr(done: TrialActivationDone): string[] {
     const word = q === 1 ? "سؤال ترحيبي مجاني واحد" : q === 2 ? "سؤالان ترحيبيان مجانيان" : q <= 10 ? `${arabicNumber(q)} أسئلة ترحيبية مجانية` : `${arabicNumber(q)} سؤالاً ترحيبياً مجانياً`;
     lines.push(`ولديك ${word} لمساعد المكتبة الذكي.`);
   }
+  if (done.freeMemo === true) lines.push(TRIAL_FREE_MEMO_LINE_AR);
   return lines;
 }
 

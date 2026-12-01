@@ -8,6 +8,7 @@ import { createClient as createBrowserClient } from "@/lib/supabase/client";
 import { useOrderAttachments } from "@/hooks/useOrderAttachments";
 import { valueLabelAr } from "@/lib/services/intakeValues";
 import { useSessionState } from "@/hooks/useSessionState";
+import { FREE_MEMO_ENDPOINT, FREE_MEMO_UNAVAILABLE_AR } from "@/lib/membership/freeMemo";
 
 /** P2-3 (batch l12): the drafter keeps its step and typed fields for this tab (toolStepState.ts). */
 const DRAFT_STEP_TOOL = "legal-drafter";
@@ -189,6 +190,55 @@ export function useDraftState(initialMode = "", prefill?: DraftPrefill | null) {
     }
   }
 
+  // l21 (owner v4.5 file 03 §2): the LAWYER30 free memo — the same intake,
+  // sent to POST /api/v1/ai/free-memo (the credit and the team request in one
+  // SQL call). A stable id per page so a retry after a lost answer is a replay.
+  // Answers the refusal code (e.g. free_memo_auto_mode) so the page can
+  // switch to the drafter itself; null when it navigated or showed an error.
+  const freeMemoRequestId = useRef<string | null>(null);
+  async function submitFreeMemo(): Promise<string | null> {
+    setSubmitErrors([]);
+    const intake = buildIntake();
+    const check = validateDraftIntake(intake);
+    if (!check.ok) { setSubmitErrors(check.errors); return null; }
+    freeMemoRequestId.current ??= crypto.randomUUID();
+    setSubmitting(true);
+    try {
+      const supabase = createBrowserClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      const { data: profile } = user
+        ? await supabase.from("profiles").select("display_name, phone, email").eq("id", user.id).single()
+        : { data: null };
+      const res = await fetch(FREE_MEMO_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: freeMemoRequestId.current,
+          intake: check.value,
+          attachments: uploadedAttachments,
+          requester: {
+            name: profile?.display_name ?? undefined,
+            phone: profile?.phone ?? undefined,
+            email: profile?.email ?? undefined,
+          },
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as { data?: { href?: string }; error?: string; code?: string } | null;
+      if (res.ok && typeof json?.data?.href === "string" && json.data.href.startsWith("/ai/orders/")) {
+        window.location.href = json.data.href;
+        return null;
+      }
+      if (json?.code === "free_memo_auto_mode") return json.code;
+      setSubmitErrors([typeof json?.error === "string" && json.error ? json.error : FREE_MEMO_UNAVAILABLE_AR]);
+      return json?.code ?? null;
+    } catch (err) {
+      setSubmitErrors([submitErrorMessageAr(err)]);
+      return null;
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   // Refs
   const caseFileRef = useRef<HTMLInputElement>(null);
   const attachRefs  = useRef<(HTMLInputElement | null)[]>([]);
@@ -296,7 +346,7 @@ export function useDraftState(initialMode = "", prefill?: DraftPrefill | null) {
     // submit step
     submitNotes, setSubmitNotes, submitting, setSubmitting, submitErrors,
     uploadedAttachments, uploading, attachError,
-    buildSummary, submitOrder, attachFile, attachFiles, removeAttachment,
+    buildSummary, submitOrder, submitFreeMemo, attachFile, attachFiles, removeAttachment,
     // judgment data
     judgmentNumber, setJudgmentNumber, judgmentCourt, setJudgmentCourt,
     judgmentDate, setJudgmentDate, judgmentText, setJudgmentText,

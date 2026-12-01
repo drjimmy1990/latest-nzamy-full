@@ -115,6 +115,8 @@ export interface ClientDocumentRow {
  */
 const STATUS_AR: Record<ServiceOrder["status"], { label: string; tone: CaseTone }> = {
   pending_assignment: { label: "بانتظار الاستلام", tone: "amber" },
+  // l21: the LAWYER30 free memo the team writes (ORDER_STATUS_AR, word for word)
+  pending_manual_fulfillment: { label: "قيد الإعداد", tone: "amber" },
   assigned:           { label: "قيد التنفيذ",      tone: "blue"  },
   in_review:          { label: "قيد التنفيذ",      tone: "blue"  },
   completed:          { label: "جاهز",             tone: "green" },

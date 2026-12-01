@@ -223,8 +223,10 @@ begin
   if exists (select 1 from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000e0010' and kind = 'independent_output') then
     raise exception 'T8 FAIL: founder_activate still writes independent_output';
   end if;
+  -- the founder SEAT's credits (since 20261220_20 the LAWYER30 redemption
+  -- above also left its seat-less free memo credit: 6 + 1, owner v4.5 §2)
   if (select string_agg(kind || ':' || total, ',' order by kind) from public.membership_credits
-       where user_id = '00000000-0000-0000-0000-0000000e0010') <> 'drafting_work:6,library_question:20' then
+       where user_id = '00000000-0000-0000-0000-0000000e0010' and seat_id is not null) <> 'drafting_work:6,library_question:20' then
     raise exception 'T8 FAIL: founder credits are %', (select string_agg(kind || ':' || total, ',') from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000e0010');
   end if;
   raise notice 'T8 PASS: the founder year starts after the free month (395 days), credits drafting_work 6 + library_question 20 only';

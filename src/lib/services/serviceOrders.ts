@@ -36,7 +36,8 @@ export interface ServiceOrder {
   type: string;
   title: string;
   description: string;
-  status: "pending_assignment" | "assigned" | "in_review" | "completed" | "cancelled";
+  /** l21: pending_manual_fulfillment — a LAWYER30 free memo the team writes (20261220_20). */
+  status: "pending_assignment" | "pending_manual_fulfillment" | "assigned" | "in_review" | "completed" | "cancelled";
   created_at: string;
   updated_at: string;
   /**
@@ -187,6 +188,8 @@ export async function getServiceOrder(id: string): Promise<ServiceOrder> {
 
 export const ORDER_STATUS_AR: Record<ServiceOrder["status"], { label: string; tone: string }> = {
   pending_assignment: { label: "بانتظار الاستلام", tone: "amber" },
+  // l21: the customer never reads «يدوي» (owner v4.5 file 03 §6)
+  pending_manual_fulfillment: { label: "قيد الإعداد", tone: "amber" },
   assigned:           { label: "قيد التنفيذ",      tone: "blue"  },
   in_review:          { label: "قيد التنفيذ",      tone: "blue"  },
   completed:          { label: "جاهز",             tone: "emerald" },

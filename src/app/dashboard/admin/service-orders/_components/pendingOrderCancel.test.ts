@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { cancelBoxShown, orderLooksPaid } from "./pendingOrderCancel.ts";
 
 test("the cancel box shows on every waiting status, never on in_review (own button) or a final one", () => {
-  for (const s of ["draft", "pending_payment", "pending_assignment", "pending", "assigned"]) assert.equal(cancelBoxShown(s), true, s);
+  for (const s of ["draft", "pending_payment", "pending_assignment", "pending", "assigned", "pending_manual_fulfillment"]) assert.equal(cancelBoxShown(s), true, s);
   for (const s of ["in_review", "completed", "cancelled", "", "weird", null, undefined, 3]) assert.equal(cancelBoxShown(s), false, String(s));
 });
 

@@ -9740,3 +9740,48 @@ select 'l21 points (P-01 / ٢٥١): quick-answer is never live while points_enfo
        coalesce((select ps.value -> 'quick-answer' ->> 'mode' from public.platform_settings ps where ps.key = 'ai_tools'), 'off') is distinct from 'live'
        or coalesce((select ps.value = 'true'::jsonb from public.platform_settings ps where ps.key = 'points_enforcement'), false) as ok;
 -- <<< verify:l21_quick_answer_live
+-- >>> verify:l21_free_memo
+-- Batch l21 memo (LAWYER30 v4 free memo, owner v4.5 file 03 §2–§5): run 20261220_20 BEFORE the deploy and before 20261220_11.
+select 'l21 memo: membership_credits takes the seat-less LAWYER30 credit, once per lawyer (run 20261220_20)' as check,
+       coalesce((select not a.attnotnull from pg_catalog.pg_attribute a
+                  where a.attrelid = 'public.membership_credits'::regclass and a.attname = 'seat_id' and not a.attisdropped), false)
+       and coalesce(to_regclass('public.membership_credits_lawyer30_once') is not null, false)
+       and coalesce((select count(*) = 2 from pg_catalog.pg_constraint c
+                       where c.conrelid = 'public.membership_credits'::regclass
+                         and c.conname in ('membership_credits_source_check', 'membership_credits_seat_or_source')), false) as ok;
+select 'l21 memo: service_requests_status_check accepts pending_manual_fulfillment and keeps the older statuses (run 20261220_20)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''pending_manual_fulfillment''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''pending_assignment''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''cancelled''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = 'public.service_requests'::regclass and c.conname = 'service_requests_status_check'), false) as ok;
+select 'l21 memo: free_memo_uses / free_memo_nudges exist, RLS on, closed to sessions (run 20261220_20)' as check,
+       coalesce((select bool_and(c.relrowsecurity
+                                 and not has_table_privilege('authenticated', c.oid, 'SELECT')
+                                 and not has_table_privilege('anon', c.oid, 'SELECT'))
+                        and count(*) = 2
+                   from pg_catalog.pg_class c
+                  where c.oid in (to_regclass('public.free_memo_uses'), to_regclass('public.free_memo_nudges'))), false) as ok;
+select 'l21 memo: platform_settings.sayegh_v2_enabled exists (false = the team writes the free memo) (run 20261220_20)' as check,
+       coalesce((select jsonb_typeof(ps.value) = 'boolean' from public.platform_settings ps where ps.key = 'sayegh_v2_enabled'), false) as ok;
+select 'l21 memo: the redemption creates the free memo credit (not for a founder seat) and keeps the l20 rules (run 20261220_20)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''lawyer30_offer_v4''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''pending_verification''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'library_grant_access') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'v_left < 5') > 0
+                        and p.prosecdef and p.proconfig @> array['search_path=""']
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)')), false) as ok;
+select 'l21 memo: free_memo_request_create / admin_free_memo_usage are definer, service role only (run 20261220_20)' as check,
+       coalesce((select bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                 and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                 and not has_function_privilege('anon', p.oid, 'EXECUTE'))
+                        and count(*) = 2
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.free_memo_request_create(uuid, text, text, text, text, jsonb, jsonb)'),
+                                  to_regprocedure('public.admin_free_memo_usage(integer)'))), false) as ok;
+select 'l21 memo: a cancelled free memo request gives its credit back once (trg_90, run 20261220_20)' as check,
+       coalesce((select count(*) = 1 from pg_catalog.pg_trigger t
+                  where t.tgrelid = 'public.service_requests'::regclass
+                    and t.tgname = 'trg_90_service_requests_free_memo_restore' and not t.tgisinternal), false) as ok;
+-- <<< verify:l21_free_memo

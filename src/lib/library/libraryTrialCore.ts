@@ -232,6 +232,11 @@ export interface LibraryTrialActivation {
   freeQuestionsLeft: number;
   /** Library-assistant points this redemption added (0 or 25). */
   fallbackPoints: number;
+  /**
+   * l21 (owner v4.5 file 03 §2, SQL 20261220_20): the redemption also gave
+   * the lawyer ONE free memo of any kind (not to a founder, never twice).
+   */
+  freeMemo: boolean;
 }
 
 export type LibraryTrialReply =
@@ -278,6 +283,7 @@ export function libraryTrialReplyFromAnswer(
           listNet: ctx.listNet,
           freeQuestionsLeft: int(a.free_questions_left) ?? 0,
           fallbackPoints: int(a.fallback_points) ?? 0,
+          freeMemo: a.free_memo === true,
         },
       },
     };

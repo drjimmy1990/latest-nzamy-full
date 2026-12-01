@@ -7,6 +7,7 @@ import { QuickAddProvider } from "@/components/dashboard/quickAdd/QuickAdd";
 import PracticeKindGate from "@/components/dashboard/PracticeKindGate";
 import LicenceExpiryBanner from "@/components/dashboard/LicenceExpiryBanner";
 import OfficePlanGuard from "@/components/dashboard/OfficePlanGuard";
+import Day3FreeMemoPopup from "@/components/membership/Day3FreeMemoPopup";
 
 /**
  * Lawyer Dashboard Layout
@@ -48,6 +49,8 @@ export default function LawyerDashboardLayout({
           <div className="p-4 md:p-6">
             {/* l19 (owner ٢٤١): nothing unless the verified licence is within 30 days or past */}
             <LicenceExpiryBanner />
+            {/* l21 (owner v4.5 file 03 §4): the LAWYER30 free memo reminder, days 3–14, nothing otherwise */}
+            <Day3FreeMemoPopup />
             {/* ق٢٦-٤ / ق٢٦-٥: a paid office page shows the lock teaser to the free side (src/lib/auth/officePages.ts) */}
             <OfficePlanGuard scope="lawyer">{children}</OfficePlanGuard>
           </div>

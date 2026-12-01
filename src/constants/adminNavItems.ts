@@ -93,6 +93,8 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavSection[] = [
     sectionEn: "Operations, Support & Market",
     items: [
       { href: "/dashboard/admin/service-orders", label: "طلبات الخدمات", labelEn: "Service Orders", icon: "Files" },
+      // l21 memo (owner v4.5 file 03 §5): every memo credit and use per lawyer
+      { href: "/dashboard/admin/memo-usage", label: "استهلاك المذكرات", labelEn: "Memo Usage", icon: "Files" },
       { href: "/dashboard/admin/marketplace/orders", label: "طلبات السوق", labelEn: "Marketplace Orders", icon: "Storefront" },
       { href: "/dashboard/admin/tickets", label: "تذاكر الدعم", labelEn: "Support Tickets", icon: "Ticket" },
       { href: "/dashboard/admin/library-issue-reports", label: "بلاغات المكتبة", labelEn: "Library Reports", icon: "Flag" },

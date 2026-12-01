@@ -46,7 +46,7 @@ const SUPER_ONLY = [
 
 // ─── The console's own sidebar (AdminSidebar.tsx) ─────────────────────────────
 
-test("super_admin sees all 39 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد)", () => {
+test("super_admin sees all 40 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد; l21: + استهلاك المذكرات)", () => {
   const all = hrefsOf(NAV);
   // l9 row 54: one list for both navs — 37, plus إضافة مستخدم, الأدوار والصلاحيات,
   // سجل المدفوعات and إدارة الأسعار from the old ADMIN_SIDEBAR, minus the
@@ -54,7 +54,8 @@ test("super_admin sees all 39 items of the console sidebar (l16: − the four in
   // + المجلة التشريعية (l13); + تغطية الإحالات (l14 links); − إضافة مستخدم (l14: the page created nothing, now «قيد التفعيل»)
   // = 42; − التقييمات, شركات المحاماة, بروفيلات القطاعات, أكواد دعوة المكتبة (l16 C01–C03, C18) = 38;
   // + روابط السداد المباشرة (l20 L20-08, super admin only) = 39.
-  assert.equal(all.length, 39, "the console sidebar has 39 items");
+  // + استهلاك المذكرات (l21 memo, orders.manage) = 40.
+  assert.equal(all.length, 40, "the console sidebar has 40 items");
   assert.equal(new Set(all).size, all.length, "no href is listed twice");
   assert.deepEqual(adminNavForRole("super_admin"), NAV);
 });
@@ -271,9 +272,9 @@ test("filterNavGroupsByRole keeps the group's own fields", () => {
 
 // ─── ADMIN_SIDEBAR (SharedSidebar / GlobalSearch) ─────────────────────────────
 
-// l9 row 54: ADMIN_SIDEBAR is the console list (39 since l20) plus the personal /settings.
-test("ADMIN_SIDEBAR: super_admin and a null role see all 40 items", () => {
-  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 40, "ADMIN_SIDEBAR has 40 items");
+// l9 row 54: ADMIN_SIDEBAR is the console list (40 since l21) plus the personal /settings.
+test("ADMIN_SIDEBAR: super_admin and a null role see all 41 items", () => {
+  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 41, "ADMIN_SIDEBAR has 41 items");
   assert.deepEqual(adminSidebarForRole("super_admin"), ADMIN_SIDEBAR);
   assert.deepEqual(adminSidebarForRole(null), ADMIN_SIDEBAR);
 });

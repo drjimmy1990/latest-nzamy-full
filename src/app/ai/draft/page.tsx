@@ -32,6 +32,11 @@ import { najizDraftSeed } from "@/lib/murshid/najizDraftLink";
 import {
   LIBRARY_FROM_PARAM, consumeLibraryHandoff, discardLibraryHandoff, notesWithLibraryText,
 } from "@/lib/ai/libraryDrafterHandoff";
+import {
+  FREE_MEMO_AUTO_AR, FREE_MEMO_BANNER_AR, FREE_MEMO_ENDPOINT, FREE_MEMO_HREF, FREE_MEMO_EXPIRED_AR, FREE_MEMO_KIND_AR,
+  FREE_MEMO_METHOD_AR, FREE_MEMO_NONE_AR, FREE_MEMO_SUBMIT_AR, FREE_MEMO_TITLE_AR, FREE_MEMO_USE_PARAM,
+  FREE_MEMO_USED_AR, parseFreeMemoView, type FreeMemoView,
+} from "@/lib/membership/freeMemo";
 
 // Labels shown as badge in wizard header when ?mode= param is present
 const MODE_BADGE_LABELS: Record<string, string> = {
@@ -56,6 +61,20 @@ export default function AIDraftPage() {
   const s = useDraftState(modeParam, najizSeed);
   const user = useUser();
 
+  // l21 (owner v4.5 file 03 §2): ?use=free-memo — the LAWYER30 free memo.
+  // The wizard is the same; while the lawyer holds an unused credit (and the
+  // switch sayegh_v2_enabled is off) the last step sends the work to the team
+  // at no points instead of the AI path or a paid order. Any other state
+  // (none, used, expired, requested) says so and the page works as usual.
+  const freeMemoParam = searchParams.get("use") === FREE_MEMO_USE_PARAM;
+  const [freeMemo, setFreeMemo] = useState<FreeMemoView | null>(null);
+  const [freeMemoAuto, setFreeMemoAuto] = useState(false);
+  // A sign-in redirect keeps only the path (proxy.ts ?from=), so a lawyer who
+  // came from the offer or the WhatsApp link without a session lands here
+  // without ?use=free-memo: his state is read too and a link brings him back.
+  const isLawyer = user.userType === "lawyer";
+  const freeMemoActive = freeMemoParam && freeMemo?.state === "available" && freeMemo.mode === "manual" && !freeMemoAuto;
+
   // L14 (owner LIVE-F02, NOTE-22): a pleading is written by the AI by
   // default; the team's review is a separate, optional order. The specialist
   // modes (arbitration, notary, report, minutes) have no kind and stay a team
@@ -79,13 +98,13 @@ export default function AIDraftPage() {
   const [aiOffReason, setAiOffReason] = useState<"tool_off" | "library_tier" | null>(null);
   const markAiOff = useCallback((code: "tool_off" | "library_tier") => { setAiOff(true); setAiOffReason(code); }, []);
   const libraryNote = aiOffReason === "library_tier" ? libraryToolRefusal("library_tier", "الصائغ القانوني", user.userType) : null;
-  const aiPath = aiOpen && !aiOff && !consultantBlocked && kind !== null;
+  const aiPath = aiOpen && !aiOff && !consultantBlocked && kind !== null && !freeMemoActive;
   // "pre" = show chooser, "draft" = show the wizard
   // If a mode param is provided skip the chooser and go straight to draft
   // P2-3 (batch l12): kept for this tab, unless the page was opened with its own seed.
-  const [preMode, setPreMode] = useSessionState<"pre" | "draft">("legal-drafter", "preMode", modeParam || najizSeed ? "draft" : "pre", {
+  const [preMode, setPreMode] = useSessionState<"pre" | "draft">("legal-drafter", "preMode", modeParam || najizSeed || freeMemoParam ? "draft" : "pre", {
     allowed: ["pre", "draft"],
-    enabled: !modeParam && !najizSeed,
+    enabled: !modeParam && !najizSeed && !freeMemoParam,
   });
 
   // l11 (T8-Q511a): back from a top-up, the wizard's fields on the AI step
@@ -164,14 +183,34 @@ export default function AIDraftPage() {
     setLibraryNotice({ sourceLabel: handoff.sourceLabel, truncated: handoff.truncated });
   }, [fromLibrary, setNotesText]);
 
+  // l21: the free memo's state (read for ?use=free-memo, and for any lawyer — see above)
+  useEffect(() => {
+    if (!freeMemoParam && !isLawyer) return;
+    const ctrl = new AbortController();
+    fetch(FREE_MEMO_ENDPOINT, { cache: "no-store", signal: ctrl.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: unknown) => { if (!ctrl.signal.aborted) setFreeMemo(parseFreeMemoView(json)); })
+      .catch(() => { /* no banner: the page works as usual */ });
+    return () => ctrl.abort();
+  }, [freeMemoParam, isLawyer]);
+
   const card = isDark
     ? "bg-zinc-900 border border-white/[0.06] rounded-2xl"
     : "bg-white border border-zinc-200/70 rounded-2xl";
+
+  // l21: the free memo waits and the page was opened without ?use=free-memo
+  const freeMemoReminder = !freeMemoParam && freeMemo?.state === "available" && freeMemo.mode === "manual" ? (
+    <p role="status" className={`rounded-2xl border px-4 py-3 text-[12px] font-semibold ${isDark ? "border-[#C8A762]/25 bg-[#C8A762]/5 text-zinc-300" : "border-[#C8A762]/40 bg-[#C8A762]/[0.08] text-zinc-700"}`}>
+      لديك مذكرة قانونية مجانية واحدة لأي نوع من عرض المكتبة.{" "}
+      <a href={FREE_MEMO_HREF} className="underline underline-offset-2">استخدمها الآن</a>
+    </p>
+  ) : null;
 
   // ── Pre-step: route chooser ────────────────────────────────────────────────
   if (preMode === "pre") {
     return (
       <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>
+        {freeMemoReminder}
         <DraftPreStep onStartDraft={() => setPreMode("draft")} initialMode={modeParam} />
       </div>
     );
@@ -203,6 +242,25 @@ export default function AIDraftPage() {
           <p className={`text-[13px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>صياغة جديدة — ٣ خطوات</p>
         </div>
       </div>
+
+      {freeMemoReminder}
+
+      {freeMemoParam && freeMemo && (
+        <div role="status" className={`rounded-2xl border px-4 py-3 text-[12px] leading-relaxed ${isDark ? "border-[#C8A762]/25 bg-[#C8A762]/5 text-zinc-300" : "border-[#C8A762]/40 bg-[#C8A762]/[0.08] text-zinc-700"}`}>
+          <p className="font-bold">{FREE_MEMO_TITLE_AR}</p>
+          <p>
+            {freeMemoActive ? FREE_MEMO_BANNER_AR
+              : freeMemo.state === "available" ? FREE_MEMO_AUTO_AR
+              : freeMemo.state === "requested" ? "سبق أن أرسلت طلب مذكرتك المجانية؛ تابعه من صفحة الطلب."
+              : freeMemo.state === "used" ? FREE_MEMO_USED_AR
+              : freeMemo.state === "expired" ? FREE_MEMO_EXPIRED_AR
+              : FREE_MEMO_NONE_AR}
+            {freeMemo.requestHref && (
+              <> <a href={freeMemo.requestHref} className="font-semibold underline underline-offset-2">عرض الطلب</a></>
+            )}
+          </p>
+        </div>
+      )}
 
       {najizSeed && s.step === "identify" && (
         <p role="status" className={`rounded-xl border px-4 py-3 text-[12px] leading-relaxed ${isDark ? "border-emerald-500/20 bg-emerald-500/5 text-zinc-300" : "border-[#0B3D2E]/15 bg-[#0B3D2E]/5 text-zinc-700"}`}>
@@ -331,13 +389,49 @@ export default function AIDraftPage() {
           )}
         </div>
       )}
-      {s.step === "submit" && !consultantBlocked && !aiPath && libraryNote && (
+      {s.step === "submit" && !consultantBlocked && freeMemoActive && (
+        <div className={`${card} space-y-3 p-5`}>
+          <h2 className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{FREE_MEMO_TITLE_AR}</h2>
+          {kind === null ? (
+            <p role="alert" className="text-[12px] font-semibold text-amber-600">{FREE_MEMO_KIND_AR}</p>
+          ) : (
+            <>
+              <ul className={`space-y-1 text-[12px] ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
+                {s.buildSummary().filter((row) => row.value).map((row) => (
+                  <li key={row.label}><span className="font-semibold">{row.label}:</span> {row.value}</li>
+                ))}
+                <li><span className="font-semibold">المرفقات:</span> {s.uploadedAttachments.length}</li>
+              </ul>
+              <p className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                {FREE_MEMO_METHOD_AR}. لن تُخصم أي نقاط، ويراجع المحامي المذكرة ويعتمدها قبل تقديمها.
+              </p>
+              {s.submitErrors.length > 0 && (
+                <ul role="alert" className="space-y-1 text-[12px] font-semibold text-red-600">
+                  {s.submitErrors.map((e) => <li key={e}>{e}</li>)}
+                </ul>
+              )}
+              <button
+                type="button"
+                disabled={s.submitting}
+                onClick={async () => {
+                  const code = await s.submitFreeMemo();
+                  if (code === "free_memo_auto_mode") setFreeMemoAuto(true);
+                }}
+                className="w-full rounded-xl bg-[#0B3D2E] px-4 py-3 text-[13px] font-bold text-white disabled:opacity-40"
+              >
+                {s.submitting ? "جارٍ الإرسال..." : FREE_MEMO_SUBMIT_AR}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {s.step === "submit" && !consultantBlocked && !freeMemoActive && !aiPath && libraryNote && (
         <div className="space-y-2">
           <LibraryToolRefusalNote refusal={libraryNote} isDark={isDark} />
           <p className={`text-[12px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>يمكنك إرسال الطلب لفريق نظامي ليصوغه لك أدناه.</p>
         </div>
       )}
-      {s.step === "submit" && !consultantBlocked && !aiPath && (
+      {s.step === "submit" && !consultantBlocked && !aiPath && !freeMemoActive && (
         <StepSubmit
           isDark={isDark}
           variant="order"
