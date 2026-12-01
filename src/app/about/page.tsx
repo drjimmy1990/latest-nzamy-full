@@ -216,7 +216,7 @@ export default function AboutPage() {
           <div className="grid grid-cols-1 items-center gap-12 md:grid-cols-2">
             {/* Text */}
             <motion.div
-              initial={{ opacity: 0, x: isRTL ? 30 : -30 }}
+              initial={false}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
             >
@@ -239,7 +239,7 @@ export default function AboutPage() {
 
             {/* Image placeholder */}
             <motion.div
-              initial={{ opacity: 0, x: isRTL ? -30 : 30 }}
+              initial={false}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
               className="relative"
@@ -270,7 +270,7 @@ export default function AboutPage() {
       <section className={`py-20 ${isDark ? "bg-dark-bg" : "bg-slate-50"}`}>
         <div className="mx-auto max-w-[1200px] px-4">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="mb-12 text-center"
@@ -285,7 +285,7 @@ export default function AboutPage() {
               return (
                 <motion.div
                   key={i}
-                  initial={{ opacity: 0, y: 24 }}
+                  initial={false}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   transition={{ delay: i * 0.1 }}
@@ -452,7 +452,7 @@ export default function AboutPage() {
       <section className={`py-20 ${isDark ? "bg-dark-card" : "bg-white"}`}>
         <div className="mx-auto max-w-[1200px] px-4">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="mb-10 text-center"
@@ -466,7 +466,7 @@ export default function AboutPage() {
             {Array.from({ length: 8 }).map((_, i) => (
               <motion.div
                 key={i}
-                initial={{ opacity: 0, scale: 0.9 }}
+                initial={false}
                 whileInView={{ opacity: 1, scale: 1 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.06 }}
@@ -486,7 +486,7 @@ export default function AboutPage() {
       <section className={`py-24 ${isDark ? "bg-dark-bg" : "bg-slate-50"}`}>
         <div className="mx-auto max-w-[700px] px-4 text-center">
           <motion.div
-            initial={{ opacity: 0, y: 24 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
           >

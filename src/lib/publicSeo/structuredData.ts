@@ -336,13 +336,18 @@ export function lastDayBefore(exclusiveEndIso: string): string | null {
  */
 export function buildFounderOfferJsonLd(input: {
   description: string;
-  endsAtExclusive: string;
+  /**
+   * The founder window's end read from the DB, or null. l21 fixer (review
+   * L6): never a literal in code — /founder renders nothing time-dependent on
+   * the server, so it passes null and the offer carries no priceValidUntil.
+   */
+  endsAtExclusive: string | null;
 }): Record<string, unknown> | null {
   const q = quote(FOUNDER_PLAN_ID, "once");
   if (!q.ok) return null;
   const url = `${SITE_URL}/founder`;
   const price = sarFromHalalas(q.netHalalas);
-  const validUntil = lastDayBefore(input.endsAtExclusive);
+  const validUntil = input.endsAtExclusive ? lastDayBefore(input.endsAtExclusive) : null;
   return {
     "@context": "https://schema.org",
     "@type": "Product",

@@ -74,18 +74,30 @@ export function libraryCounterSentenceAr(count: number): string | null {
 }
 
 /**
- * /founder (file 04 §1 ب4 / ج3): the founder count against the seat capacity.
- * Count and capacity only — the seats left stay the hero meter's (the real
- * founder_seat_summary), so the page never shows two different «remaining».
+ * /founder (file 04 §1 ب4 / ج3): the founder count. The joined count ONLY —
+ * never «من أصل ١٬٠٩٦» (l21 fixer, review M2): the seats left and the cap
+ * stay the hero meter's (the real founder_seat_summary), and this band is
+ * mounted away from it, so the page never shows a second, competing fraction
+ * next to the real remaining seats. `cap` still bounds a valid count.
  */
 export function founderCounterSentenceAr(count: number, cap: number): string | null {
   if (!Number.isFinite(count) || !Number.isFinite(cap) || count < 1 || cap < 1 || count > cap) return null;
-  return `عدد المحامين المؤسسين حتى الآن: ${counterNumberAr(count)} من أصل ${counterNumberAr(cap)} مقعداً`;
+  return `عدد المحامين المؤسسين المنضمين حتى الآن: ${counterNumberAr(count)}`;
 }
 
-/** /laws (file 04 §1 ج2): the call to act under the sentence — the LAWYER30 month only while it is live. */
-export function lawsCounterCta(lawyer30Live: boolean, couponCode: string | null): { text: string; href: string } {
-  if (lawyer30Live && couponCode) {
+/**
+ * /laws (file 04 §1 ج2): the call to act under the sentence — the LAWYER30
+ * month only while it is live, and only to a visitor or a lawyer (the coupon
+ * is the licensed lawyer's, Art. 18; l21 fixer, review L9). Any other
+ * account type, or a viewer not known yet, gets the plans link.
+ */
+export function lawsCounterCta(
+  lawyer30Live: boolean,
+  couponCode: string | null,
+  viewer: { signedIn: boolean; userType: string | null } | null = null,
+): { text: string; href: string } {
+  const lawyerAudience = viewer !== null && (!viewer.signedIn || viewer.userType === "lawyer");
+  if (lawyer30Live && couponCode && lawyerAudience) {
     return { text: `فعّل شهرك المجاني بكوبون ${couponCode}`, href: "/laws-offer" };
   }
   return { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" };

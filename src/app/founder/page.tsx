@@ -2,7 +2,6 @@ import Link from "next/link";
 import { buildMetadata } from "@/lib/seo";
 import {
   FOUNDER_ADVOCATE_ONLY_LINE,
-  FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE,
   FOUNDER_ONCE_LINE,
   FOUNDER_TERMS_PATH,
   FOUNDER_TERMS_REFUND_PATH,
@@ -49,10 +48,12 @@ const FOUNDER_DESCRIPTION =
   "عضوية تأسيسية محدودة للمحامي المرخص فقط: ستة أعمال قضائية بالصائغ القانوني، والمكتبة القانونية، لمدة اثني عشر شهراً من التفعيل.";
 
 // Owner 18 Nov, item 4.6: schema.org Product + Offer (price 2,996 SAR before
-// VAT from quote(), valid to the manifest's last day) — src/lib/publicSeo/structuredData.ts.
+// VAT from quote()) — src/lib/publicSeo/structuredData.ts. l21 fixer (review
+// L6): no priceValidUntil — the founder window lives in the DB and this page
+// renders nothing time-dependent on the server; never the stale fallback date.
 const FOUNDER_OFFER_JSON_LD = buildFounderOfferJsonLd({
   description: FOUNDER_DESCRIPTION,
-  endsAtExclusive: FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE,
+  endsAtExclusive: null,
 });
 
 export const metadata = buildMetadata({
@@ -160,7 +161,7 @@ export default function FounderPage() {
         >
           <div className={`${wrap} grid items-center gap-12 lg:grid-cols-[1.05fr_1fr]`}>
             <div>
-              {/* l21 (owner v4.5, 03 §1 item ٢ / 07 §2 item ١): the exclusivity banner, bold, with the seat cap and no date */}
+              {/* l21 (owner v4.5, 00 §2 / 03 §1 item ٢): the exclusivity banner, bold, the owner's sentence word for word, no date */}
               <p className="mb-5 inline-block rounded-2xl border border-[#E6CD8E]/60 bg-[#E6CD8E]/10 px-4 py-2 text-[15px] font-extrabold text-[#E6CD8E]">
                 {FOUNDER_BANNER_AR}
               </p>
@@ -180,8 +181,6 @@ export default function FounderPage() {
                 </a>
               </div>
               <HeroMeter />
-              {/* l21 integration (counter builder's mount) */}
-              <LibraryCounter variant="founder" tone="onDark" className="mt-4" />
             </div>
 
             {PRICE && (
@@ -230,6 +229,15 @@ export default function FounderPage() {
             </figcaption>
           </figure>
         </section>
+
+        {/* ── l21 fixer (review M2): the founder counter band, BELOW the hero —
+            never beside the real «المتبقي من المقاعد» of HeroMeter; the joined
+            count only (no «من ١٬٠٩٦»). ── */}
+        <div className={`${lightBase} pt-8`}>
+          <div className={wrap}>
+            <LibraryCounter variant="founder" />
+          </div>
+        </div>
 
         {/* ── samples ── */}
         <section id="samples" aria-labelledby="founder-h2s" className={`${lightBase} scroll-mt-20 pb-5 pt-16 md:pt-20`}>

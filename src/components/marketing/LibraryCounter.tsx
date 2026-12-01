@@ -33,6 +33,7 @@ import {
   type LibraryCounterReply,
 } from "@/lib/marketing/libraryCounter";
 import { useLibraryFullAccess } from "@/lib/library/useLibraryFullAccess";
+import { useUser } from "@/hooks/useUser";
 import { LIBRARY_TRIAL_ENDPOINT, libraryTrialFromApi } from "@/lib/campaigns/libraryTrialOffer";
 
 export type LibraryCounterVariant = "laws-offer" | "laws" | "founder";
@@ -101,10 +102,12 @@ function LawsBand({ reply, tone, className }: { reply: LibraryCounterReply | nul
   const access = useLibraryFullAccess();
   const show = !access.loading && !access.hasFullAccess;
   const lawyer30 = useLawyer30Live(show);
+  const user = useUser();
   if (!show || !reply?.library) return null;
   const sentence = libraryCounterSentenceAr(reply.library.count);
   if (!sentence) return null;
-  const cta = lawsCounterCta(lawyer30.live, lawyer30.code);
+  // l21 fixer (review L9): the LAWYER30 call to a visitor or a lawyer only
+  const cta = lawsCounterCta(lawyer30.live, lawyer30.code, user.loading ? null : { signedIn: user.isLoggedIn, userType: user.userType ?? null });
   return (
     <Band tone={tone} className={className}>
       <span className="font-semibold">{sentence}</span>

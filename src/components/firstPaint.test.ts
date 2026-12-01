@@ -127,8 +127,9 @@ test("/about hero: badge, h1, text and the figure cards are drawn by the server"
   const hero = between(src, '<div className="mb-16 text-center">', "<section className={`py-24");
   assert.doesNotMatch(hero, /initial=\{\{/, "nothing in the hero starts hidden");
   assert.equal((hero.match(/initial=\{false\}/g) ?? []).length, 4, "badge, h1, p, figure card");
-  // Below the hero the sections still enter on scroll.
-  assert.match(src.slice(src.indexOf("<section className={`py-24")), /initial=\{\{ opacity: 0/);
+  // l21 fixer (correctness L10): no section of /about starts hidden any more —
+  // a crawler or a no-JS visitor reads every block.
+  assert.doesNotMatch(src, /initial=\{\{\s*opacity:\s*0/);
 });
 
 test("/pricing: the first row of cards, their features, bonus pill and first price are drawn by the server", () => {

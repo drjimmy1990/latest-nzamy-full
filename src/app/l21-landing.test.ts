@@ -36,7 +36,7 @@ import {
   licenceStepCopy,
 } from "../lib/campaigns/lawsOfferV4.ts";
 import { lawsOfferTermsItems } from "../lib/campaigns/lawsOfferTerms.ts";
-import { guestPopupAllowedOnPath } from "../lib/campaigns/libraryTrialOffer.ts";
+import { guestPopupAllowedOnPath, libraryTrialViewerFounderSeat, LAWS_OFFER_FOUNDER_MEMO_AR } from "../lib/campaigns/libraryTrialOffer.ts";
 import { PULSE_FIRST_DELAY_MS, PULSE_IDLE_MS, pulseDecision } from "../lib/founder/pulseRules.ts";
 import { buildLibraryOfferJsonLd, riyadhDay } from "../lib/publicSeo/structuredData.ts";
 import { PAYABLE_ITEMS } from "../lib/payments/catalog.ts";
@@ -285,6 +285,9 @@ test("P-09 /about: the team and the timeline are drawn by the server (no initial
     assert.doesNotMatch(block, /initial=\{\{\s*opacity:\s*0/, name);
     assert.match(block, /initial=\{false\}/, name);
   }
+  // l21 fixer (correctness L10): mission, vision, values, partners and the CTA too — nothing starts hidden
+  assert.doesNotMatch(src, /initial=\{\{\s*opacity:\s*0/);
+  assert.doesNotMatch(src, /opacity:\s*0[,\s}]/);
 });
 
 // ── TC-29: zero internal tech leaks ─────────────────────────────────────────
@@ -373,4 +376,23 @@ test("TC-29: «يدوياً» is gone from the campaign pages and the memo path,
   // negative control
   assert.ok(TEAM_MANUAL.test("سيراجع فريق نظامي بيانات الخطاب يدوياً"));
   assert.equal(TEAM_MANUAL.test("تعذّر النسخ تلقائياً — انسخ الرابط يدوياً."), false, "the user's own action is not a leak");
+});
+
+// l21 fixer (correctness L5). NEGATIVE CONTROL (run, FAILED as expected): the
+// eligible paragraph back to the unconditional «ويُضاف لحسابك رصيد مذكرة…» → fails.
+test("/laws-offer: a founder-seat holder is never promised the free memo credit — he gets the founder line", () => {
+  assert.equal(libraryTrialViewerFounderSeat(true, { state: "eligible", founderSeat: true }), true);
+  assert.equal(libraryTrialViewerFounderSeat(true, { state: "eligible" }), false);
+  assert.equal(libraryTrialViewerFounderSeat(false, { founderSeat: true }), false);
+  assert.equal(libraryTrialViewerFounderSeat(true, { founderSeat: "true" }), false);
+  assert.ok(LAWS_OFFER_FOUNDER_MEMO_AR.includes("باقة المحامي المؤسس"));
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const status = readFileSync(join(root, "app", "laws-offer", "_components", "LawsOfferStatus.tsx"), "utf8");
+  assert.ok(status.includes('{founderSeat ? <>. {LAWS_OFFER_FOUNDER_MEMO_AR}</> : "، ويُضاف لحسابك رصيد مذكرة قانونية مجانية واحدة."}'));
+  assert.ok(status.includes('{founderSeat ? "فعّل الشهر مجاناً الآن ←" : "فعّل الشهر والمذكرة مجاناً الآن ←"}'));
+  const route = readFileSync(join(root, "app", "api", "v1", "library", "trial", "route.ts"), "utf8");
+  assert.ok(route.includes('admin.from("founder_seats").select("id").eq("user_id", user.id).in("status", ["reserved", "pending_verification", "active"]).limit(1)'));
+  // the same three statuses 20261220_20 refuses the credit for
+  const sql = readFileSync(join(root, "..", "supabase", "migrations", "20261220_20_lawyer30_free_memo.sql"), "utf8");
+  assert.ok(sql.includes("fs.status in ('reserved', 'pending_verification', 'active')"));
 });

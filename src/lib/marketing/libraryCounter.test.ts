@@ -55,19 +55,30 @@ test("the owner's sentence, with the counted noun Arabic needs", () => {
   assert.equal(libraryCounterSentenceAr(Number.NaN), null);
 });
 
-test("founder: count and capacity only, never LAWYER30, never a «remaining» of its own", () => {
+test("founder: the joined count only — no «من أصل ١٬٠٩٦», never LAWYER30, never a «remaining» of its own", () => {
   const s = founderCounterSentenceAr(37, 1096);
-  assert.equal(s, "عدد المحامين المؤسسين حتى الآن: ٣٧ من أصل ١٬٠٩٦ مقعداً");
-  assert.doesNotMatch(s!, /LAWYER30|المتبقي|متبقية/);
+  // l21 fixer (review M2): no competing fraction beside the hero meter's real seats
+  assert.equal(s, "عدد المحامين المؤسسين المنضمين حتى الآن: ٣٧");
+  assert.doesNotMatch(s!, /LAWYER30|المتبقي|متبقية|من أصل|١٬٠٩٦/);
   assert.equal(founderCounterSentenceAr(0, 1096), null);
   assert.equal(founderCounterSentenceAr(1100, 1096), null);
   assert.equal(counterNumberAr(1096), "١٬٠٩٦");
 });
 
 test("/laws: the LAWYER30 call only while that campaign is live", () => {
-  assert.deepEqual(lawsCounterCta(true, "LAWYER30"), { text: "فعّل شهرك المجاني بكوبون LAWYER30", href: "/laws-offer" });
-  assert.deepEqual(lawsCounterCta(false, "LAWYER30"), { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" });
-  assert.deepEqual(lawsCounterCta(true, null), { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" });
+  const guest = { signedIn: false, userType: null };
+  const lawyer = { signedIn: true, userType: "lawyer" };
+  assert.deepEqual(lawsCounterCta(true, "LAWYER30", guest), { text: "فعّل شهرك المجاني بكوبون LAWYER30", href: "/laws-offer" });
+  assert.deepEqual(lawsCounterCta(true, "LAWYER30", lawyer), { text: "فعّل شهرك المجاني بكوبون LAWYER30", href: "/laws-offer" });
+  assert.deepEqual(lawsCounterCta(false, "LAWYER30", lawyer), { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" });
+  assert.deepEqual(lawsCounterCta(true, null, lawyer), { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" });
+  // l21 fixer (review L9): never to another account type, nor before the viewer is known
+  for (const userType of ["individual", "company", "firm", "admin", "government"]) {
+    assert.deepEqual(lawsCounterCta(true, "LAWYER30", { signedIn: true, userType }), { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" }, userType);
+  }
+  assert.deepEqual(lawsCounterCta(true, "LAWYER30", null), { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" });
+  const band = codeOnly(read("components/marketing/LibraryCounter.tsx"));
+  assert.ok(band.includes("lawsCounterCta(lawyer30.live, lawyer30.code, user.loading ? null : { signedIn: user.isLoggedIn, userType: user.userType ?? null })"));
 });
 
 test("settings: all six fields, whole numbers in range, step_min <= step_max, launch_at with its offset", () => {
@@ -112,4 +123,17 @@ test("/laws mounts the counter band and the reviews (non-subscribers only)", () 
   const page = read("app/laws/(index)/page.tsx");
   assert.ok(page.includes('<LibraryCounter variant="laws"'));
   assert.ok(/<VerifiedReviewsSection hideForSubscribers\b/.test(page));
+});
+
+// l21 fixer (review M2). NEGATIVE CONTROL (run, FAILED as expected): the band
+// put back right under <HeroMeter /> inside the hero → this test fails.
+test("M2: /founder mounts the founder band below the hero, never beside the real seats meter", () => {
+  const page = read("app/founder/page.tsx");
+  const hero = page.indexOf("<HeroMeter />");
+  const heroEnd = page.indexOf("</section>", hero);
+  const band = page.indexOf('<LibraryCounter variant="founder"');
+  assert.ok(hero > 0 && heroEnd > hero, "the hero meter stays in the hero");
+  assert.ok(band > heroEnd, "the founder band sits after the hero section closes");
+  assert.equal(page.split('<LibraryCounter variant="founder"').length, 2, "mounted once");
+  assert.ok(!page.slice(band, band + 80).includes('tone="onDark"'), "on the light band, not the dark hero");
 });
