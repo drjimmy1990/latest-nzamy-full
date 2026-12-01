@@ -261,7 +261,7 @@ const body = { tool: "quick-answer", input: { question: QUESTION }, idempotencyK
 
 test("TC-01 / TC-30: quick-answer sends price 5; a short individual or lawyer gets 402 insufficient_points; an admin is exempt", async () => {
   for (const userType of ["individual", "lawyer"]) {
-    const actor: RunActor = { userId: "u-1", userType, practiceKind: userType === "lawyer" ? "advocate" : null, displayName: null };
+    const actor: RunActor = { userId: "u-1", userType, practiceKind: "advocate", displayName: null };
     const { client, log } = db(true);
     const r = await startRunWith(client as never, deps(), actor, body);
     assert.equal(r.status, 402, userType);
@@ -273,7 +273,7 @@ test("TC-01 / TC-30: quick-answer sends price 5; a short individual or lawyer ge
     assert.equal(p.p_exempt, false);
   }
   const { client, log } = db(true);
-  const admin: RunActor = { userId: "u-9", userType: "admin", practiceKind: null, displayName: null };
+  const admin: RunActor = { userId: "u-9", userType: "admin", practiceKind: "advocate", displayName: null };
   const r = await startRunWith(client as never, deps(), admin, body);
   assert.notEqual(r.status, 402, "an admin is never refused for points");
   const p = log.find((q) => q.table === "ai_start_run")!.payload as Record<string, unknown>;
