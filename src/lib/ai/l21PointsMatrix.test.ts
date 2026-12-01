@@ -180,6 +180,17 @@ test("P-01: every place that starts a priced tool answers a short balance with Â
   }
 });
 
+test("P-01: an ind-ai subscriber whose month is used and whose points are short (402 plan_allowance_used) gets the wallet top-up link", () => {
+  // useAiRun opens the modal only on insufficient_points; the two plan-allowance tools answer this code on the page.
+  assert.match(read("lib/ai/runCore.ts"), /code: "plan_allowance_used",\s*price,\s*topupHref: PLAN_ALLOWANCE_TOPUP_HREF/);
+  for (const page of ["app/ai/quick-answer/page.tsx", "app/ai/simple-contract/_components/SimpleContractTool.tsx"]) {
+    const src = read(page);
+    assert.match(src, /plan_allowance_used[\s\S]{0,400}?PLAN_ALLOWANCE_COPY\.topupLink/, page);
+  }
+  assert.equal(planAllowanceKindFor("quick-answer"), "question");
+  assert.equal(planAllowanceKindFor("simple-contract"), "work");
+});
+
 test("P-01 negative controls: the case board without its 402 branch, the assistant without its dispatch", () => {
   const board = "app/dashboard/business/kanban/_graph-ai-card.ts";
   const cut = read(board).replace(/\/\/ l21 P-01: not enough points[\s\S]*?\n  \}\r?\n/, "");
