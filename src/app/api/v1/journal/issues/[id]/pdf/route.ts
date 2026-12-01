@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { siteLink } from "@/lib/email/sendEmail";
 import { renderIssuePdfCached } from "@/lib/journal/journalPdf";
 import { journalMediaDataUri } from "@/lib/journal/journalMedia";
+import { storedMediaDataUris } from "@/lib/journal/journalAgentServer";
 import { currentUserId, issueViewFor } from "@/lib/journal/journalServer";
 
 /**
@@ -31,6 +32,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const pageUrl = siteLink(pagePath) ?? new URL(pagePath, request.url).toString();
   if (!pdfConfigured()) return NextResponse.redirect(pageUrl, 303);
 
+  // l22: a picture the owner's agent uploaded lives in Storage, not on disk —
+  // fetched into data: URIs BEFORE the render (disk stays the first source).
+  const stored = await storedMediaDataUris(
+    [view.issue.cover_path, view.issue.banner_path, view.issue.social_path, ...view.entries.map((e) => e.imagePath)],
+    (path) => journalMediaDataUri(path),
+  );
   const html = renderIssueHtml({
     title: view.issue.title,
     periodMonth: view.issue.period_month,
@@ -41,7 +48,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // l21: the cover and the news pictures inlined (the PDF browser fetches nothing),
     // the library links absolute so they open from the file.
     coverPath: view.issue.cover_path ?? null,
-    mediaSrc: (path) => journalMediaDataUri(path),
+    mediaSrc: (path) => journalMediaDataUri(path) ?? stored.get(path) ?? null,
     siteHref: (path) => siteLink(path) ?? new URL(path, request.url).toString(),
   });
   // Busy (another render running), failed or timed out → the print page.
