@@ -316,7 +316,7 @@ update public.platform_settings set value = value || '{"sale_paused": true}'::js
 update public.platform_settings
    set value = value || jsonb_build_object('launch_at', (now() - interval '7 days')::text)
  where key = 'founder_counter';
-do $
+do $$
 declare
   before_v int := (select last_displayed from public.library_counter_state where counter = 'founder');
   v int;
@@ -336,7 +336,7 @@ begin
   end if;
   raise notice 'C7b ok: paused sale, 3 zero steps, founder %', v;
 end
-$;
+$$;
 update public.platform_settings set value = value || '{"sale_paused": false}'::jsonb where key = 'founder_campaign';
 
 -- ── C8 an authenticated session ─────────────────────────────────────────────
