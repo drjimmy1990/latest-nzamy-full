@@ -9688,3 +9688,46 @@ select 'l20 campaign (v3.4 §7.2): founder_activate writes no independent_output
                         and p.proconfig @> array['search_path=""']
                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.founder_activate(uuid)')), false) as ok;
 -- <<< verify:l20_library_trial
+-- >>> verify:l21_library_counter
+-- Batch l21 counter (owner file 04 §1, TC-19): run 20261220_40 BEFORE the deploy.
+select 'l21 counter: library_counter_state / library_counter_steps exist, RLS on, closed to anon / authenticated (run 20261220_40)' as check,
+       to_regclass('public.library_counter_state') is not null
+       and to_regclass('public.library_counter_steps') is not null
+       and coalesce((select bool_and(c.relrowsecurity) from pg_catalog.pg_class c
+                      where c.oid in (to_regclass('public.library_counter_state'), to_regclass('public.library_counter_steps'))), false)
+       and not coalesce(has_table_privilege('authenticated', 'public.library_counter_state', 'SELECT'), true)
+       and not coalesce(has_table_privilege('anon', 'public.library_counter_steps', 'SELECT'), true) as ok;
+select 'l21 counter: library_counter_public / _tick / _real / _settings / _admin are definer, search_path '''', service role only (run 20261220_40)' as check,
+       coalesce((select count(*) = 5 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.library_counter_public()'), to_regprocedure('public.library_counter_tick(text)'),
+                                  to_regprocedure('public.library_counter_real(text)'), to_regprocedure('public.library_counter_settings(text)'),
+                                  to_regprocedure('public.library_counter_admin()'))), false)
+       and not coalesce(has_function_privilege('anon', 'public.library_counter_public()', 'EXECUTE'), true)
+       and not coalesce(has_function_privilege('authenticated', 'public.library_counter_tick(text)', 'EXECUTE'), true) as ok;
+select 'l21 counter: the tick keeps the never-down rule, the lock and the stored steps (run 20261220_40)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'greatest(v_shown, v_last)') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'pg_advisory_xact_lock') > 0
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.library_counter_tick(text)')), false) as ok;
+select 'l21 counter: platform_settings library_counter and founder_counter exist with base_offset / crossover_threshold (run 20261220_40)' as check,
+       coalesce((select count(*) = 2 and bool_and((s.value ? 'base_offset') and (s.value ? 'crossover_threshold'))
+                   from public.platform_settings s where s.key in ('library_counter', 'founder_counter')), false) as ok;
+-- <<< verify:l21_library_counter
+-- >>> verify:l21_platform_reviews
+-- Batch l21 counter (owner file 04 §2, TC-21): run 20261220_41 BEFORE the deploy.
+select 'l21 reviews: platform_reviews exists, RLS on, own-row read only, no anon read, no authenticated write (run 20261220_41)' as check,
+       to_regclass('public.platform_reviews') is not null
+       and coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.platform_reviews')), false)
+       and not coalesce(has_table_privilege('anon', 'public.platform_reviews', 'SELECT'), true)
+       and not coalesce(has_table_privilege('authenticated', 'public.platform_reviews', 'INSERT'), true)
+       and not coalesce(has_table_privilege('authenticated', 'public.platform_reviews', 'UPDATE'), true)
+       and not exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'platform_reviews' and cmd <> 'SELECT') as ok;
+select 'l21 reviews: platform_review_submit / _moderate / platform_reviews_published are definer, service role only (run 20261220_41)' as check,
+       coalesce((select count(*) = 3 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.platform_review_submit(uuid, integer, text, text)'),
+                                  to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text)'),
+                                  to_regprocedure('public.platform_reviews_published(integer)'))), false)
+       and not coalesce(has_function_privilege('anon', 'public.platform_reviews_published(integer)', 'EXECUTE'), true)
+       and not coalesce(has_function_privilege('authenticated', 'public.platform_review_submit(uuid, integer, text, text)', 'EXECUTE'), true) as ok;
+-- <<< verify:l21_platform_reviews
