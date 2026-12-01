@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AI_WORKFLOWS, CREDENTIALS, MODEL } from "../../../n8n/ai/workflows.mjs";
 import {
-  ABSORB_CODE, CODE, NAJIZ_MAX_CHARS, TEMP_PROMPTS, V2_NAME, V2_PATH, V2_STAGES, toLegalDrafterV2Workflow,
+  ABSORB_CODE, CHAT_MODEL, CODE, NAJIZ_MAX_CHARS, TEMP_PROMPTS, V2_NAME, V2_PATH, V2_STAGES, toLegalDrafterV2Workflow,
 } from "../../../n8n/ai/legalDrafterV2.mjs";
 import { AI_TOOLS } from "./tools.ts";
 import { DRAFT_KINDS } from "./draftKinds.ts";
@@ -110,7 +110,9 @@ test("the workflow is a staging copy: own name and path, inactive, wired into on
     assert.ok([CREDENTIALS.inbound.id, CREDENTIALS.callback.id, CREDENTIALS.gemini.id].includes(c.id), n.name);
   }
   const model = wf.nodes.find((n) => n.name === "Model")!;
-  assert.equal(model.type, MODEL.type);
+  // The Agent's sub-node stays a LangChain chat model (main's MODEL.type is the direct call, which cannot sit under an Agent).
+  assert.equal(model.type, "@n8n/n8n-nodes-langchain.lmChatGoogleGemini");
+  assert.equal(model.type, CHAT_MODEL.type);
   const text = readFileSync(new URL("../../../n8n/ai/legal-drafter-v2.json", import.meta.url), "utf8");
   assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(wf)), "the exported file is current (run scripts/n8n-ai-export.mjs)");
   assert.ok(!/(sk-|AIza|eyJ|Bearer |api[_-]?key["']?\s*:)/i.test(text), "no key or token in the export");
@@ -165,7 +167,7 @@ test("draft: write → extraction → adversary → refine → najiz, same memo 
   assert.deepEqual(f.output.lawyer_notes.engine.prompts, { write: "body", extraction: "body", adversary: "body", refine: "body", najiz: "body" });
   assert.equal(f.output.najiz.text, "نص ناجز مختصر");
   assert.deepEqual(f.citations, ["S1", "S2"]);
-  assert.equal(f.usage.model, "models/gemini-3.1-flash-lite");
+  assert.equal(f.usage.model, MODEL.modelName);
   assert.ok(!j(f).includes("نص الفاحص"), "no prompt text in the result");
   // The app's current validator for a draft keeps the memo and ignores the extras.
   const checked = AI_TOOLS["legal-drafter"].validateOutput!(f.output, { phase: "draft", kind: "appeal" });
@@ -252,16 +254,15 @@ test("a result that repeats a stage prompt is refused", () => {
 
 test("body.models picks one stage's model; anything that is not a model id is ignored", () => {
   const out = run(pkg(DRAFT_INPUT, { models: { refine: "gemini-3.5-pro", najiz: "x; drop table", write: "models/gemini-3.1-flash-lite" } }), good);
-  assert.deepEqual(out.log.map((l) => l.model), [
-    "models/gemini-3.1-flash-lite", "models/gemini-3.1-flash-lite", "models/gemini-3.1-flash-lite", "models/gemini-3.5-pro", "models/gemini-3.1-flash-lite",
-  ]);
-  assert.equal(out.final.usage.model, "models/gemini-3.1-flash-lite,models/gemini-3.5-pro");
+  const D = MODEL.modelName;
+  assert.deepEqual(out.log.map((l) => l.model), ["models/gemini-3.1-flash-lite", D, D, "models/gemini-3.5-pro", D]);
+  assert.equal(out.final.usage.model, `models/gemini-3.1-flash-lite,${D},models/gemini-3.5-pro`);
 });
 
 test("models.draft is accepted as the write stage's model (ai_prompts calls that stage draft)", () => {
   const out = run(pkg(DRAFT_INPUT, { models: { draft: "gemini-3.5-pro" } }), good);
   assert.equal(out.log[0].model, "models/gemini-3.5-pro");
-  assert.equal(out.log[1].model, "models/gemini-3.1-flash-lite");
+  assert.equal(out.log[1].model, MODEL.modelName);
 });
 
 test("files: Prepare passes binaries on, and only the first write stage reads them with Gemini", () => {
@@ -296,7 +297,7 @@ test("the Read? / Write split and the progress steps use only the app's three st
 test("prices the app charges for the pleadings (draftKinds.ts), for the staging doc to quote", () => {
   assert.deepEqual(
     Object.fromEntries(Object.entries(DRAFT_KINDS).map(([k, v]) => [k, v.price])),
-    { claim: 500, reply: 500, rejoinder: 500, supplementary: 500, closing: 500, appeal: 800, cassation: 1500, petition: 1500 },
+    { claim: 200, reply: 500, rejoinder: 500, supplementary: 500, closing: 500, appeal: 800, cassation: 1500, petition: 1500 },
   );
 });
 

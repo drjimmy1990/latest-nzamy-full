@@ -27,6 +27,14 @@
  */
 import { CREDENTIALS, MODEL } from "./workflows.mjs";
 
+/**
+ * The «Model» node is the Agent's chat-model sub-node (ai_languageModel), so it
+ * keeps the LangChain chat type even though workflows.mjs MODEL moved the L-tools to
+ * the direct googleGemini call (l13, owner ١٥٦): that node type cannot be wired
+ * under an Agent. Only the model NAME follows MODEL.
+ */
+export const CHAT_MODEL = { type: "@n8n/n8n-nodes-langchain.lmChatGoogleGemini", typeVersion: 1 };
+
 export const V2_PATH = "nzamy-ai/legal-drafter-v2";
 export const V2_NAME = "NZAMY · AI · legal-drafter-v2 (staging)";
 export const V2_WEBHOOK_ID = "5b0e2f0a-6c1d-4c58-9a57-3d1f8c7a9e42";
@@ -408,7 +416,7 @@ export function toLegalDrafterV2Workflow() {
       parameters: { promptType: "define", text: "={{ $json.content }}", options: { systemMessage: "={{ $json.system }}" } },
     },
     {
-      id: "v14", name: "Model", type: MODEL.type, typeVersion: MODEL.typeVersion, position: [2200, 1040],
+      id: "v14", name: "Model", type: CHAT_MODEL.type, typeVersion: CHAT_MODEL.typeVersion, position: [2200, 1040],
       parameters: { modelName: "={{ $('Next stage').last().json.model }}", options: { maxOutputTokens: 16000, temperature: 0.2 } },
       credentials: { [MODEL.credentialKey]: MODEL.credential },
     },
