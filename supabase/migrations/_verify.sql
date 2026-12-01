@@ -9688,3 +9688,30 @@ select 'l20 campaign (v3.4 §7.2): founder_activate writes no independent_output
                         and p.proconfig @> array['search_path=""']
                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.founder_activate(uuid)')), false) as ok;
 -- <<< verify:l20_library_trial
+-- >>> verify:l21_sayegh_v2_staging
+-- l21 Sayegh v2 STAGING ONLY (branch staging/sayegh-v2) — 20261220_50 + 20261220_51.
+-- Read-only, safe to repeat. Every row must say ok = true once both files ran;
+-- before they run the rows say false (the truth), never an error.
+select 'l21 sayegh-v2: ai_prompts and ai_run_stages exist, RLS on, no anon / authenticated privilege (run 20261220_50)' as check,
+       coalesce((select bool_and(case when to_regclass(t) is null then false
+                                      else (select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass(t))
+                                           and not has_table_privilege('anon', t, 'SELECT')
+                                           and not has_table_privilege('authenticated', t, 'SELECT')
+                                           and not has_table_privilege('authenticated', t, 'INSERT') end)
+                   from unnest(array['public.ai_prompts', 'public.ai_run_stages']) as t), false) as ok;
+select 'l21 sayegh-v2: one active text per (tool, stage) (run 20261220_50)' as check,
+       coalesce(to_regclass('public.ai_prompts_one_active_idx') is not null, false) as ok;
+select 'l21 sayegh-v2: platform_settings.sayegh_v2_enabled exists (false until the owner switches the free memo to v2)' as check,
+       coalesce((select pg_catalog.jsonb_typeof(value) = 'boolean' from public.platform_settings where key = 'sayegh_v2_enabled'), false) as ok;
+select 'l21 sayegh-v2: ai_start_run_with_credit pays sayegh-v2 (founder or lawyer30_offer_v4) only while the flag is on, keeps rejoinder / library_question, definer search_path '''' (run 20261220_51)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''sayegh-v2''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'sayegh_v2_enabled') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''lawyer30_offer_v4''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''rejoinder''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''library-assistant''') > 0
+                        and p.prosecdef and p.proconfig @> array['search_path=""']
+                   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname = 'ai_start_run_with_credit' limit 1), false)
+       and coalesce((select pg_catalog.count(*) = 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                      where n.nspname = 'public' and p.proname = 'ai_start_run_with_credit'), false) as ok;
+-- <<< verify:l21_sayegh_v2_staging
