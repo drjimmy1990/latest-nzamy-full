@@ -9,7 +9,8 @@
  * Negative controls (run by hand, each made the named test fail, then restored):
  *   - applyImplementsArticle without the `found.length !== 1` check → «a shared number …» fails;
  *   - cutRegulationSections cutting a span that holds ARTICLE_START → «a structural anchor …» fails;
- *   - resolveRegulationEdges without the requireLinkBasis line → «IMPLEMENTED_BY: by position …» fails.
+ *   - resolveRegulationEdges without the requireLinkBasis line → «IMPLEMENTED_BY: by position …» fails;
+ *   - the linked_laws filter passed as an array again → «no rows (today) …» fails.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -214,8 +215,8 @@ function fakeClient(answers: { general?: unknown; generalError?: boolean; merged
                     },
                   };
                 },
-                contains() {
-                  calls.push(`${table}:contains`);
+                contains(column: string, value: unknown) {
+                  calls.push(`${table}:contains:${column}:${typeof value === "string" ? value : "NOT-A-STRING"}`);
                   return { limit: () => result(answers.hosts ?? []) };
                 },
               };
@@ -239,7 +240,8 @@ test("lawGeneralRegulations: no rows (today) → no section, no link, and merged
   const calls: string[] = [];
   const out = await lawGeneralRegulations(fakeClient({}, calls) as never, { slug: "s", instrument_id: "LAW-1" }, helperOptions(false));
   assert.deepEqual(out, { generalRegulations: null, relatedMechanisms: [] });
-  assert.deepEqual(calls, ["article_regulations:general", "laws:contains"]);
+  // The jsonb filter goes as JSON text (an array would become `cs.{[object Object]}` and fail on every page).
+  assert.deepEqual(calls, ["article_regulations:general", 'laws:contains:merged_regulations:[{"linked_laws":["LAW-1"]}]']);
 });
 
 test("lawGeneralRegulations: a read error is no section — never a failure", async () => {

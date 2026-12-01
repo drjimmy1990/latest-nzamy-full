@@ -1,6 +1,6 @@
 -- l21 regs — 20261220_75 (library delivery 30-Nov §2.3).
 -- Inputs: the library chain, prelude_l21_regulation_sections_fixture.sql, then 20261220_75 TWICE.
--- Negative control: run without 20261220_75 → T2 fails (article_id NOT NULL).
+-- Negative control: run without 20261220_75 → fails at T1 (column link_basis does not exist).
 \set ON_ERROR_STOP on
 
 do $t1$

@@ -76,7 +76,7 @@ interface ReadClient {
           is(column: string, value: null): { order(column: string, o: { ascending: boolean }): { limit(n: number): QueryResult } };
           limit(n: number): QueryResult;
         };
-        contains(column: string, value: unknown): { limit(n: number): QueryResult };
+        contains(column: string, value: string): { limit(n: number): QueryResult };
       };
     };
   };
@@ -161,7 +161,9 @@ export async function lawGeneralRegulations(
       const { data, error } = await library
         .from("laws")
         .select("slug, title, merged_regulations")
-        .contains("merged_regulations", [{ linked_laws: [key] }])
+        // A STRING: postgrest-js turns an array value into a Postgres array
+        // literal (`cs.{…}`), which jsonb refuses; the JSON text gives jsonb @>.
+        .contains("merged_regulations", JSON.stringify([{ linked_laws: [key] }]))
         .limit(RELATED_MECHANISM_HOSTS_MAX);
       if (error) logSoft("related mechanisms read", law.slug, error);
       else {
