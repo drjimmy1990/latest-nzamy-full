@@ -9922,3 +9922,12 @@ select 'l21 reviews: platform_review_submit / _moderate / platform_reviews_publi
        and not coalesce(has_function_privilege('anon', 'public.platform_reviews_published(integer)', 'EXECUTE'), true)
        and not coalesce(has_function_privilege('authenticated', 'public.platform_review_submit(uuid, integer, text, text)', 'EXECUTE'), true) as ok;
 -- <<< verify:l21_platform_reviews
+-- >>> verify:l21_execution_article_conditions_m237 — l21 fixer (review correctness H1); Docker inputs in the l21 fixer report
+-- Batch l21 (owner v4.5 P-07, the second article): run 20261220_74 after 20261215_80; before or after the deploy.
+select 'l21 P-07 (second article): execution-imprisonment-conditions-saudi-2026 is written on نظام التنفيذ 1447هـ (م/237) — no م/53, no abolition heading, no arts. 83/84 in the FAQ (run 20261220_74)' as check,
+       coalesce((select position('م/237' in coalesce(a.body, '')) > 0
+                        and position('م/53' in coalesce(a.body, '')) = 0
+                        and position('إلغاء الحبس التنفيذي في نظام التنفيذ الجديد' in coalesce(a.body, '')) = 0
+                        and position('المادة 83' in coalesce(a.aeo_pairs::text, '')) = 0
+                   from public.articles a where a.slug = 'execution-imprisonment-conditions-saudi-2026'), false) as ok;
+-- <<< verify:l21_execution_article_conditions_m237
