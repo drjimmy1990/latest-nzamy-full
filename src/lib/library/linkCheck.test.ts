@@ -54,7 +54,7 @@ test("routes: the cron fails closed on its secret, tolerates the missing schema,
   assert.match(cron, /if \(shouldAlertLinkCheck\(broken, previous\)\)/);
   assert.match(cron, /library_monitor_notify_admins/);
   const admin = read("../../app/api/v1/admin/library-link-check/route.ts");
-  assert.match(admin, /const gate = await requireStaff\("read"\);\s*if \(!gate\.ok\) return gate\.response;/);
+  assert.match(admin, /const gate = await requireStaff\("read", \{ area: "library" \}\);\s*if \(!gate\.ok\) return gate\.response;/);
   assert.match(admin, /graph_rag_link_check_history/);
   const sidebar = read("../../components/admin/graphExplorer/ExplorerSidebar.tsx");
   assert.match(sidebar, /<LivePanel \/>\s*<LinkCheckPanel \/>/, "the list sits in the explorer's status tab");

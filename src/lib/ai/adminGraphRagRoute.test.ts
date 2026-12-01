@@ -115,8 +115,8 @@ test("enrichGraphRagStatusPayload marks provider credential readiness without le
 test("admin/graph-rag route enforces requireStaff, private no-store headers, and logAdminAction on all 3 arms", () => {
   assert.equal(existsSync(ROUTE_PATH), true, "src/app/api/v1/admin/graph-rag/route.ts must exist");
   const src = readFileSync(ROUTE_PATH, "utf8");
-  assert.ok(src.includes('await requireStaff("read")'));
-  assert.ok(src.includes('await requireStaff("settings.write")'));
+  assert.ok(src.includes('await requireStaff("read", { area: "library" })'));
+  assert.ok(src.includes('await requireStaff("settings.write", { area: "library" })'));
   assert.ok(src.includes('"Cache-Control": "private, no-store"'));
   assert.ok(src.includes('admin.rpc("graph_rag_status")'));
   assert.ok(src.includes('admin.rpc("graph_rag_set_default_model"'));
