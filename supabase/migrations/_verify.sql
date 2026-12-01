@@ -9547,7 +9547,9 @@ select 'l20 article merge: all 58 kept articles hold the merged body, the 62 mer
 -- l20 (owner ruling 5): the execution-imprisonment article no longer says the imprisonment was abolished,
 -- in its body or its structured-data FAQ. 20261215_81 runs after 20261215_80; before it runs ok = false.
 select 'l20 execution imprisonment: cancellation-execution-imprisonment-saudi-2026 holds the corrected body and FAQ (run 20261215_81)' as check,
-       coalesce((select md5(coalesce(a.body, '')) = '1dba6ed3ba2ebae88c3e53d6e824f77e'
+       coalesce((select (md5(coalesce(a.body, '')) = '1dba6ed3ba2ebae88c3e53d6e824f77e'
+                         -- l21 P-07 (20261220_73) rewrites it on م/237: that state passes too
+                         or (position('م/237' in coalesce(a.body, '')) > 0 and position('م/53' in coalesce(a.body, '')) = 0))
                         and position('نعم، اعتمد النظام الجديد' in coalesce(a.aeo_pairs::text, '')) = 0
                    from public.articles a where a.slug = 'cancellation-execution-imprisonment-saudi-2026'), false) as ok;
 -- <<< verify:l20_execution_imprisonment_fix
