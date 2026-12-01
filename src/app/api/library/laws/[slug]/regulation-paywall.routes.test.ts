@@ -201,7 +201,8 @@ test("LIB-04: chapters and articles are paged past PostgREST's 1000-row max-rows
   for (const [name, table] of [["chapters", "chapters"], ["articles", "articles"]] as const) {
     const start = routeSource.indexOf(`const { data: ${name}, error: `);
     assert.ok(start > -1, `the ${name} query must exist`);
-    const call = routeSource.slice(start, start + 900);
+    // l21: 1200 (the articles select also reads unparsed_details for «حواشٍ»).
+    const call = routeSource.slice(start, start + 1200);
     assert.match(
       call,
       /= await selectAllPages</,

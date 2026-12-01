@@ -239,18 +239,18 @@ export async function GET(
 
     // The lock of each principle of the window, once (the alerts below and the
     // payload use the same answer).
-    const lockedFlags = (principles || []).map((p: Record<string, unknown>, idx: number) =>
-      isPrincipleLocked(
-        isFreeLibraryItem({
-          contentType: 'principles',
-          itemId: p.id as string,
-          hasFullAccess,
-          freeItemsByType,
-          whitelistedLawSlugs: whitelistedSlugs,
-        }),
-        freeLimit,
-        offset + idx,
-      ));
+    const lockedFlags = (principles || []).map((p: Record<string, unknown>, idx: number) => {
+      const isFree = isFreeLibraryItem({
+        contentType: 'principles',
+        itemId: p.id as string,
+        hasFullAccess,
+        freeItemsByType,
+        whitelistedLawSlugs: whitelistedSlugs,
+      });
+      // The GLOBAL position in the collection, not the index in this window.
+      const isLocked = isPrincipleLocked(isFree, freeLimit, offset + idx);
+      return isLocked;
+    });
     // Batch l21 (library delivery 30-Nov §2.2): «تغيّر السند النظامي بعد صدور
     // الحكم» — for UNLOCKED principles only (an alert follows the lock), on the
     // service client (library_graph is server-only; 20261220_71). A missing
