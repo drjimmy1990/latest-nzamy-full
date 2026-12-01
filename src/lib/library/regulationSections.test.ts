@@ -348,5 +348,6 @@ test("migration 20261220_75: additive, idempotent, reload-only, with its _verify
   assert.doesNotMatch(sql, /\b(drop table|drop column|delete from|update library\.)/i);
   assert.doesNotMatch(sql, /^s*(grant|revoke)s/im);
   const verify = read("supabase/migrations/_verify.sql");
-  assert.match(verify, /-- >>> verify:l21_regulation_sections[\s\S]*-- <<< verify:l21_regulation_sections\s*$/);
+  // l22: later batches append their own blocks after this one (the block is whole, not necessarily last).
+  assert.match(verify, /-- >>> verify:l21_regulation_sections[\s\S]*-- <<< verify:l21_regulation_sections\r?\n/);
 });

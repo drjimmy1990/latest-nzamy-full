@@ -64,6 +64,15 @@ export const FEATURE_FLAGS = Object.freeze({
       "صفحة المجلة التشريعية للزوار والمشتركين، والعدد الشهري وإرساله بالبريد لمن فعّل «النشرة الإخبارية». وهي مطفأة حتى تُفتح المجلة. إيقافها يخفي الصفحة ويوقف الإرسال خلال دقيقة، ويبقى إدخال الأخبار واعتمادها متاحاً للإدارة.",
     defaultOn: false,
   }),
+  // Batch l22 (owner 2026-12-01): read by /api/v1/integrations/journal/* — the owner's
+  // agent uploads the month's news and pictures as drafts. Default ON: nothing is
+  // accepted until the server key JOURNAL_AGENT_KEY is set; off → every upload refused.
+  journal_agent_ingest: Object.freeze({
+    nameAr: "رفع أخبار «المجلة التشريعية» من وكيل المالك",
+    descriptionAr:
+      "يسمح لوكيل المالك الآلي برفع أخبار الشهر وصورها إلى المجلة مسوداتٍ لا تظهر لأحد حتى تُعتمد من صفحة المجلة. إيقافه يرفض كل رفع جديد خلال دقيقة، ولا يمسّ الأخبار الموجودة.",
+    defaultOn: true,
+  }),
 } satisfies Record<string, FeatureFlagDef>);
 
 export type FeatureFlagKey = keyof typeof FEATURE_FLAGS;

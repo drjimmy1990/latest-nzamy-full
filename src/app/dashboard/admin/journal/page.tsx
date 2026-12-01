@@ -82,6 +82,16 @@ interface Status {
   pdfReady: boolean;
   optedIn: number | null;
   nextPeriod: string;
+  /** l22: the owner's agent upload (whether the server key is set — never the key — and the switch). */
+  agentUpload?: { configured: boolean; enabled: boolean };
+}
+
+/** l22: a month's drafts as the server counts them (entries/bulk GET). */
+interface BulkCounts {
+  month: string;
+  drafts: number;
+  approvable: number;
+  deletable: number;
 }
 
 const EMPTY_FORM = {
@@ -124,6 +134,7 @@ export default function AdminJournalPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [month, setMonth] = useState("");
+  const [bulk, setBulk] = useState<BulkCounts | null>(null);
 
   const issueStatusById = useMemo(() => new Map((issues ?? []).map((i) => [i.id, i.status])), [issues]);
 
@@ -146,6 +157,49 @@ export default function AdminJournalPage() {
   useEffect(() => {
     if (status && !month) setMonth(status.nextPeriod.slice(0, 7));
   }, [status, month]);
+
+  // l22: the chosen month's drafts, counted on the server (refreshed with the list).
+  const loadBulk = useCallback(async (forMonth: string) => {
+    if (!/^\d{4}-\d{2}$/.test(forMonth)) {
+      setBulk(null);
+      return;
+    }
+    const r = await call(`/api/v1/admin/journal/entries/bulk?month=${forMonth}`);
+    setBulk(r.ok ? ((r.body?.data as BulkCounts) ?? null) : null);
+  }, []);
+
+  useEffect(() => {
+    if (month) void loadBulk(month);
+  }, [month, entries, loadBulk]);
+
+  async function bulkAction(action: "approve_drafts" | "delete_drafts") {
+    if (busy || !bulk || bulk.month !== month) return;
+    const n = action === "approve_drafts" ? bulk.approvable : bulk.deletable;
+    if (n === 0) return;
+    const label = periodLabelAr(`${month}-01`);
+    const question =
+      action === "approve_drafts"
+        ? `اعتماد ${n} من مسودات أخبار ${label} دفعة واحدة؟ تدخل الأخبار المعتمدة العدد عند بنائه، ولا تظهر للقراء قبل اعتماد العدد.`
+        : `حذف ${n} من مسودات أخبار ${label} نهائياً؟ لا يمكن التراجع عن الحذف.`;
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    setNotice(null);
+    const r = await call("/api/v1/admin/journal/entries/bulk", { method: "POST", body: JSON.stringify({ action, month }) });
+    setBusy(false);
+    if (!r.ok) {
+      setNotice({ ok: false, text: errText(r, "لم يتم الإجراء — حاول مجدداً.") });
+    } else {
+      const d = r.body?.data as { done?: number; skipped?: number } | undefined;
+      const skipped = d?.skipped ? ` وتُرك ${d.skipped} لأنه داخل عدد أو تغيّر للتو.` : "";
+      setNotice({
+        ok: true,
+        text: action === "approve_drafts"
+          ? `اعتُمد ${d?.done ?? 0} من الأخبار.${skipped} ابنِ عدد الشهر ثم اعتمده لينشر.`
+          : `حُذف ${d?.done ?? 0} من المسودات.${skipped}`,
+      });
+    }
+    await load();
+  }
 
   function startEdit(row: EntryRow) {
     setEditing(row.id);
@@ -301,6 +355,20 @@ export default function AdminJournalPage() {
               ? "ملف PDF للعدد يُولَّد على الخادم."
               : "مكوّن توليد ملف PDF غير مثبّت على الخادم: ترسل الرسالة رابط صفحة العدد، ويستطيع القارئ حفظها PDF من متصفحه."}
           </StatusLine>
+          {status.agentUpload && (
+            <StatusLine ok={status.agentUpload.configured && status.agentUpload.enabled} isDark={isDark}>
+              {!status.agentUpload.configured ? (
+                "رفع الوكيل: غير مُعدّ على الخادم بعد، فلا يُقبل أي رفع."
+              ) : status.agentUpload.enabled ? (
+                "رفع الوكيل: مفعّل — يرفع وكيلك أخبار الشهر وصورها مسوداتٍ تعتمدها هنا دفعة واحدة."
+              ) : (
+                <>
+                  رفع الوكيل: موقوف. يُشغَّل من{" "}
+                  <Link href="/dashboard/admin/features" className="underline font-bold">مفاتيح الميزات</Link>.
+                </>
+              )}
+            </StatusLine>
+          )}
           <p className={muted}>
             الحسابات المشتركة في النشرة الآن: {status.optedIn === null ? "تعذّر العدّ" : status.optedIn}
           </p>
@@ -413,6 +481,31 @@ export default function AdminJournalPage() {
       {/* ── entries ── */}
       <section className="space-y-3" aria-label="الأخبار">
         <h2 className={`text-lg font-black ${strong}`}>الأخبار</h2>
+        <div className={`${card} p-4 flex flex-wrap items-end gap-3`} aria-label="اعتماد مسودات الشهر أو حذفها">
+          <label className="space-y-1">
+            <span className={`text-sm font-bold ${strong}`}>الشهر</span>
+            <input type="month" className={input} value={month} onChange={(e) => setMonth(e.target.value)} />
+          </label>
+          <button
+            type="button"
+            disabled={busy || !bulk || bulk.month !== month || bulk.approvable === 0}
+            onClick={() => void bulkAction("approve_drafts")}
+            className={btnMain}
+          >
+            اعتماد كل المسودات ({bulk && bulk.month === month ? bulk.approvable : "…"})
+          </button>
+          <button
+            type="button"
+            disabled={busy || !bulk || bulk.month !== month || bulk.deletable === 0}
+            onClick={() => void bulkAction("delete_drafts")}
+            className={btnSoft}
+          >
+            حذف كل المسودات ({bulk && bulk.month === month ? bulk.deletable : "…"})
+          </button>
+          <p className={`text-xs ${muted} basis-full`}>
+            يعمل على مسودات الشهر المختار كلها (بحسب تاريخ الخبر). لا يمسّ الأخبار المعتمدة، ولا يحذف مسودة داخل عدد.
+          </p>
+        </div>
         {entries === null && !loadError && <p className={`text-sm ${muted}`}>جارٍ التحميل…</p>}
         {entries && entries.length === 0 && <p className={`text-sm ${muted}`}>لا توجد أخبار بعد.</p>}
         {entries?.map((row) => {

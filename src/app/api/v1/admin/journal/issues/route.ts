@@ -12,6 +12,8 @@ import {
   optedInCount,
   sendCounts,
 } from "@/lib/journal/journalServer";
+import { JOURNAL_AGENT_FLAG, agentKeyConfigured } from "@/lib/journal/journalAgent";
+import { isFeatureOn } from "@/lib/featureFlags/featureFlagsServer";
 
 /**
  * /api/v1/admin/journal/issues — the monthly issues (owner Q192/Q193, batch l13).
@@ -20,7 +22,8 @@ import {
  *        counts, plus what the page must say honestly: the journal switch,
  *        whether e-mail is set up, whether the server can make a PDF
  *        (CHROMIUM_PATH), how many accounts turned «النشرة» on, and the
- *        month the next issue covers. Any staff role (read).
+ *        month the next issue covers; l22: whether the agent upload is set
+ *        up and switched on (agentUpload — never the key). Any staff role (read).
  * POST — build (or, while still a draft, rebuild) the issue of a month,
  *        body {month?: "YYYY-MM"} (default: the previous Gregorian month,
  *        Riyadh date — what the cron builds on the 1st). Staff role
@@ -34,11 +37,12 @@ export async function GET() {
   if (!gate.ok) return gate.response;
   try {
     const db = await createServiceClient();
-    const [issues, links, enabled, optedIn] = await Promise.all([
+    const [issues, links, enabled, optedIn, agentOn] = await Promise.all([
       db.from("journal_issues").select(ISSUE_COLUMNS).order("period_month", { ascending: false }).limit(60),
       db.from("journal_issue_entries").select("issue_id").limit(20000),
       journalEnabled(),
       optedInCount(db),
+      isFeatureOn(JOURNAL_AGENT_FLAG),
     ]);
     const err = issues.error ?? links.error;
     const status = {
@@ -47,6 +51,8 @@ export async function GET() {
       pdfReady: pdfConfigured(),
       optedIn,
       nextPeriod: issuePeriodFor(),
+      // l22: the owner's agent upload — whether the server key is set (never the key) and the switch.
+      agentUpload: { configured: agentKeyConfigured(process.env), enabled: agentOn },
     };
     if (err) {
       if (isJournalSchemaMissing(err)) {

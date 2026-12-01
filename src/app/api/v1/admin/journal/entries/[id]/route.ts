@@ -5,6 +5,7 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { ENTRY_COLUMNS, parseEntryInput } from "@/lib/journal/journal";
 import { isJournalSchemaMissing } from "@/lib/journal/journalServer";
+import { approveUpdate } from "@/lib/journal/journalAgent";
 
 /**
  * /api/v1/admin/journal/entries/[id] — edit, approve, return to draft, or
@@ -77,7 +78,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     let action: string;
     if (body.action === "approve") {
       if (entry.status === "approved") return NextResponse.json({ data: { ...entry, issue_id: issueId } });
-      update = { status: "approved", approved_by: gate.userId, approved_at: nowIso };
+      // l22: the same write as the bulk «اعتماد كل المسودات» (entries/bulk).
+      update = approveUpdate(gate.userId, nowIso);
       action = "journal_entry_approve";
     } else if (body.action === "unapprove") {
       if (entry.status === "draft") return NextResponse.json({ data: { ...entry, issue_id: issueId } });
