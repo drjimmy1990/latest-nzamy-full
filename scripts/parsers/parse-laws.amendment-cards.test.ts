@@ -224,10 +224,14 @@ test("an amendment block inside a regulation: the cards pair, the regulation kee
   const parsed = parseLaws(writeFixture("", [article("1", "الأولى", body)]));
   const art = parsed.laws[0].chapters[0].articles[0];
   assert.equal(art.text, "نص المادة الأولى من النظام.", "no note, prior text or regulation text left in the live text");
-  assert.equal(art.amendments.length, 1);
-  assert.equal(art.amendments[0].original_text, "النص القديم للفقرة الخامسة.");
+  // l21 (delivery 30-Nov §2.1 bug 1, الإجراءات الجزائية م101 / لائحة م71): the
+  // regulation item's prior text is the ITEM's, never a card of the system
+  // article. Until 2026-12-01 this test asserted the opposite (1 card).
+  assert.equal(art.amendments.length, 0, "the regulation's amendment is not the article's");
+  assert.equal(art.original_text, undefined, "the article has no prior text of its own");
   assert.equal(art.regulations.length, 1);
   const reg = art.regulations[0].text;
   assert.ok(reg.includes("<details>") && reg.includes("</details>"), "the regulation's own history block stays whole");
+  assert.ok(reg.includes("النص القديم للفقرة الخامسة."), "the item's prior text stays with the item");
   assert.ok(reg.includes("نص مادة لائحية تالية بلا مرساة خاصة بها."), "the text after the block stays with the regulation");
 });

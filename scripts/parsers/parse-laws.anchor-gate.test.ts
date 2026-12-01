@@ -53,8 +53,10 @@ test("a two-line ARTICLE_START, CHAPTER_START, AMENDMENT and REGULATION are read
     ONE_LINE("1", "نص المادة الأولى.") +
     `<!-- ARTICLE_START {"number": "2",\n "number_text": "المادة 2", "status": "active"} -->\n` +
     `نص المادة الثانية.\n` +
-    `<!-- REGULATION {"ref": "اللائحة",\n "regNum": "2/1"} -->\nنص لائحي.\n` +
+    // l21 (delivery 30-Nov §2.1 bug 1): the article's own history sits before
+    // its regulation; a <details> after a REGULATION anchor is the regulation's.
     `<details><summary>📜 الإصدارات السابقة</summary>\n\n<!-- AMENDMENT {"decree": "م/113",\n "date": "1445/03/01هـ"} -->\nالنص السابق.\n\n</details>\n` +
+    `<!-- REGULATION {"ref": "اللائحة",\n "regNum": "2/1"} -->\nنص لائحي.\n` +
     `<!-- ARTICLE_END -->\n` +
     ONE_LINE("3", "نص المادة الثالثة.") +
     `<!-- CHAPTER_END -->\n`;

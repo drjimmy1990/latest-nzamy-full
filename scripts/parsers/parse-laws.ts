@@ -88,6 +88,12 @@ const anchorJoins: string[] = [];
  */
 const anchorProblems: string[] = [];
 /**
+ * Delivery 30-Nov §2.1 bug 2 («أوقف البناء إذا كان النص السابق عنواناً فقط»):
+ * an article whose recovered prior text is only a heading line. GATES the
+ * exit code: a card that says nothing must not reach the site.
+ */
+const labelOnlyHistoryTexts: string[] = [];
+/**
  * Item 4.3: frontmatter `total_articles` ≠ the parsed article count.
  * Informational — the site stores and shows the parsed count.
  */
@@ -391,6 +397,34 @@ export function maskAnchorsInDetails(text: string): string {
   return text.replace(/<details[^>]*>[\s\S]*?<\/details>/g, (block) =>
     block.replace(/<!--(\s*)AMENDMENT(\s)/g, "<!--$1AMENDMENT_IN_DETAILS$2"),
   );
+}
+
+/**
+ * An article body with its regulation blocks cut out — the REGULATION_PREAMBLE
+ * pairs and every `<!-- REGULATION {…} -->` block, with the same terminators
+ * the live-text cleaning uses — and every other byte as written (the masked
+ * AMENDMENT anchors of the article's own `<details>` are restored).
+ * Delivery 30-Nov §2.1 bug 1: the article's history is read from this.
+ */
+export function withoutRegulationBlocks(articleBody: string): string {
+  return maskAnchorsInDetails(
+    articleBody.replace(/<!--\s*REGULATION_PREAMBLE\s*-->[\s\S]*?<!--\s*REGULATION_PREAMBLE_END\s*-->/g, ""),
+  )
+    .replace(
+      /<!--\s*REGULATION\s[\s\S]*?(?=<!--\s*(?:REGULATION_PREAMBLE(?:_END)?|REGULATION|ARTICLE_START|ARTICLE_END|CHAPTER_START|CHAPTER_END|AMENDMENT)\b|$)/g,
+      // A `<details>` written OUTSIDE the regulation's quote («<details>» at a
+      // line start, not «> <details>») after the regulation is the system
+      // article's own history: المرافعات الشرعية م65 keeps its م/78 card
+      // (10-03 corpus: 170 articles carry this layout). Only the quoted
+      // blocks are the regulation item's.
+      (span) => (span.match(/^[ \t]*<details[^>]*>[\s\S]*?<\/details>/gm) ?? []).join("\n"),
+    )
+    .replace(/<!--(\s*)AMENDMENT_IN_DETAILS(\s)/g, "<!--$1AMENDMENT$2");
+}
+
+/** `<!-- AMENDMENT … -->` anchors in a text (the masked form included). */
+export function countAmendmentAnchors(text: string): number {
+  return (text.match(/<!--\s*AMENDMENT(?:_IN_DETAILS)?\s/g) ?? []).length;
 }
 
 /** «23 مكرر», «23مكرر», «9 مكرر 2», «9 مكرر (2)», «23 مكررا» — digits already Latin. */
@@ -1874,8 +1908,20 @@ function parseArticlesInBlock(
     // The superseded wording lives inside <details>. It must be pulled out
     // first, then removed from the live text — previously it was never read and
     // never stripped, so it ended up concatenated into `text`.
-    const history = extractArticleHistory(articleBody, status);
+    //
+    // Delivery 30-Nov §2.1 bug 1 (الإجراءات الجزائية م101 showed the prior
+    // text of regulation م71): a regulation block keeps its own «📜 الإصدارات
+    // السابقة» inside its text (the reader folds it there), so the article's
+    // history is read from the body WITHOUT the regulation blocks — cut exactly
+    // as the live text cuts them below. Their AMENDMENT anchors stay with the
+    // regulation and are counted as read for the anchor gate.
+    const historyBody = withoutRegulationBlocks(articleBody);
+    const history = extractArticleHistory(historyBody, status);
     amendmentAnchorsRead += history.records.filter((r) => r.anchor || r.anchorUnreadable).length;
+    amendmentAnchorsRead += countAmendmentAnchors(articleBody) - countAmendmentAnchors(historyBody);
+    for (const t of history.labelOnlyTexts) {
+      labelOnlyHistoryTexts.push(`${sourceLabel} :: article ${numberText || number} — prior text is only «${t.slice(0, 60)}»`);
+    }
     // ── One amendment = one card (owner file 18, item 3; «خامساً» 1) ───────
     // Each AMENDMENT anchor comes paired with the text after it; a before-text
     // with no anchor (the older files) is a card of its own, as before.
@@ -2084,6 +2130,7 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
     chapterLevelDiagnostics, regulationRefProblems, unpublishedTextNotices,
     mukarrarNumberProblems, amendmentTextUnavailable, amendmentAnchorProblems, lawSummaryProblems,
     parentLinkProblems, anchorJoins, anchorProblems, totalArticlesMismatches, ownerLinkCuts,
+    labelOnlyHistoryTexts,
   ]) bucket.length = 0;
   for (const version of Object.keys(schemaVersionCounts)) delete schemaVersionCounts[version];
 
@@ -2568,6 +2615,10 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
     anchorProblems,
   );
   printCapped(
+    "🛑 prior text that is only a heading line — the card would say nothing (delivery 30-Nov §2.1 bug 2)",
+    labelOnlyHistoryTexts,
+  );
+  printCapped(
     "ℹ️  total_articles in the frontmatter ≠ the parsed count — the site shows the parsed count (item 4.3)",
     totalArticlesMismatches,
   );
@@ -2662,6 +2713,7 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
         parentLinkProblems: parentLinkProblems.length,
         anchorJoins: anchorJoins.length,
         anchorProblems: anchorProblems.length,
+        labelOnlyHistoryTexts: labelOnlyHistoryTexts.length,
         totalArticlesMismatches: totalArticlesMismatches.length,
         ownerLinkCuts: ownerLinkCuts.length,
         ownerLinks: ownerTally.links,
@@ -2697,6 +2749,7 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
         parentLinkProblems,
         anchorJoins,
         anchorProblems,
+        labelOnlyHistoryTexts,
         totalArticlesMismatches,
         ownerLinkCuts,
       },
@@ -2718,6 +2771,7 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
     orphanRegulationAnchors.length > 0 ||
     malformedAnchorFiles.length > 0 ||
     anchorProblems.length > 0 ||
+    labelOnlyHistoryTexts.length > 0 ||
     unverifiedSupersededTags.length > 0 ||
     unverifiedEntityCollisions.length > 0
   ) {
@@ -2729,6 +2783,7 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
         `${orphanRegulationAnchors.length} orphan REGULATION anchor(s), ` +
         `${malformedAnchorFiles.length} malformed anchor file(s), ` +
         `${anchorProblems.length} anchor problem(s), ` +
+        `${labelOnlyHistoryTexts.length} heading-only prior text(s), ` +
         `${unverifiedSupersededTags.length} unverified superseded_duplicate tag(s), ` +
         `${unverifiedEntityCollisions.length} unverified entity collision(s)). ` +
         `Refusing to report success.`,
