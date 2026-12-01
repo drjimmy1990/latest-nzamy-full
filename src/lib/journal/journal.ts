@@ -548,6 +548,20 @@ export function openWindowOnSend(
   return plusOneMonth(now).toISOString();
 }
 
+/**
+ * The owner's word is ONE month from the sending: an admin may shorten or
+ * close the window, never stretch it past one calendar month after the issue
+ * started sending (or after `now`, before it sends). null (closed) is always
+ * allowed.
+ */
+export function openUntilAllowed(untilIso: string | null, sendStartedAt: string | null | undefined, now: Date = new Date()): boolean {
+  if (untilIso === null) return true;
+  const until = Date.parse(untilIso);
+  const startMs = sendStartedAt ? Date.parse(sendStartedAt) : NaN;
+  const base = Number.isFinite(startMs) ? new Date(startMs) : now;
+  return Number.isFinite(until) && until <= plusOneMonth(base).getTime() + 86_400_000;
+}
+
 /** The admin's date picker (YYYY-MM-DD) → the end of that Riyadh day as ISO, "" → null, else undefined (invalid). */
 export function openUntilFromInput(v: unknown): string | null | undefined {
   if (v === null || v === "") return null;

@@ -4,7 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { isJournalSchemaMissing, loadIssue, sendIssueBatch } from "@/lib/journal/journalServer";
-import { cleanMediaPath, openUntilFromInput } from "@/lib/journal/journal";
+import { cleanMediaPath, openUntilAllowed, openUntilFromInput } from "@/lib/journal/journal";
 
 /**
  * PATCH /api/v1/admin/journal/issues/[id] — approve, return to draft, or
@@ -26,7 +26,9 @@ import { cleanMediaPath, openUntilFromInput } from "@/lib/journal/journal";
  *                          /journal/… files; a draft only) and the date
  *                          until which every registered account reads it in
  *                          full ("YYYY-MM-DD" = to the end of that Riyadh
- *                          day, "" = closed; any status — the first issue
+ *                          day, "" = closed; never later than one month
+ *                          after the sending began — or after today, before
+ *                          it sends; any status — the first issue
  *                          gets one month automatically when it starts
  *                          sending, owner 11-29).
  */
@@ -97,6 +99,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (Object.hasOwn(b, "open_to_registered_until")) {
         const until = openUntilFromInput(b.open_to_registered_until);
         if (until === undefined) return NextResponse.json({ error: "تاريخ الفتح للمسجلين غير صالح" }, { status: 400 });
+        // The owner's word: one month from the sending, never longer (an access gate, not a display setting).
+        if (!openUntilAllowed(until, issue.send_started_at ?? null)) {
+          return NextResponse.json({ error: "أقصى مدة لفتح العدد للحسابات المسجّلة شهر واحد من بدء إرساله" }, { status: 400 });
+        }
         patch.open_to_registered_until = until;
       }
       if (Object.keys(patch).length === 0) return NextResponse.json({ error: "لا توجد حقول للتحديث" }, { status: 400 });

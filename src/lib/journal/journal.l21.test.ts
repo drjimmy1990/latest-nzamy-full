@@ -28,6 +28,7 @@ import {
   issueOpenToRegistered,
   libraryLinksFrom,
   libraryLinksToText,
+  openUntilAllowed,
   openUntilFromInput,
   openWindowOnSend,
   parseEntryInput,
@@ -116,6 +117,18 @@ test("the first issue ever sent opens for one calendar month; any other, or a se
   assert.equal(openUntilFromInput("2027-01-05"), "2027-01-05T20:59:59.000Z", "to the end of that Riyadh day");
   assert.equal(openUntilFromInput(""), null);
   assert.equal(openUntilFromInput("05/01/2027"), undefined);
+});
+
+test("the admin may shorten or close the open window, never stretch it past one month from the sending", () => {
+  const now = new Date("2026-12-02T09:00:00Z");
+  assert.equal(openUntilAllowed(null, null, now), true, "closing is always allowed");
+  assert.equal(openUntilAllowed("2026-12-20T20:59:59Z", "2026-12-01T09:00:00Z", now), true);
+  assert.equal(openUntilAllowed("2027-01-01T20:59:59Z", "2026-12-01T09:00:00Z", now), true, "the end of the month's last day");
+  assert.equal(openUntilAllowed("2027-01-05T20:59:59Z", "2026-12-01T09:00:00Z", now), false, "past one month");
+  assert.equal(openUntilAllowed("2027-06-01T20:59:59Z", null, now), false, "before sending: one month from today at most");
+  assert.equal(openUntilAllowed("not a date", null, now), false);
+  const route = read("app/api/v1/admin/journal/issues/[id]/route.ts");
+  assert.ok(route.indexOf("openUntilAllowed(until, issue.send_started_at ?? null)") > route.indexOf("openUntilFromInput(b.open_to_registered_until)"));
 });
 
 // ── the admin form (20261220_60 rules) ──────────────────────────────────────
