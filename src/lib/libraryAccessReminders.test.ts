@@ -54,3 +54,32 @@ test('the notice is Arabic, says the days left and the date, and links to the re
   assert.match(n3.body, /خلال يومين/);
   assert.match(libraryReminderNotice({ userId: 'u1', grantId: 'g1', offset: 3, endsAt: at(0.3) }, NOW).body, /خلال يوم واحد/);
 });
+
+// Owner P-02 (v4.5, batch l21): a LAWYER30 holder gets the free month's own
+// day-23 / day-28 follow-ups, not the general reminder too.
+test('P-02: a chain that ends with the LAWYER30 free month (campaign_trial) gets no general reminder', () => {
+  const trial = (id: string, user: string, from: number, to: number) =>
+    row(id, user, from, to, { plan_ref: 'lib-m1', source: 'campaign_trial' });
+  assert.deepEqual(planLibraryReminders([trial('t1', 'u1', -23, 7)], NOW), [], '7 days left');
+  assert.deepEqual(planLibraryReminders([trial('t1', 'u1', -28, 2)], NOW), [], '2 days left');
+  // negative control: the SAME row as a paid month is reminded
+  const paid = planLibraryReminders([row('p1', 'u1', -28, 2, { plan_ref: 'lib-m1', source: 'purchase' })], NOW);
+  assert.deepEqual(paid.map((d) => [d.grantId, d.offset]), [['p1', 3]]);
+});
+
+test('P-02: a founder year or a paid month lined up after the free month is reminded before ITS end', () => {
+  const trial = row('t1', 'u1', -28, 2, { plan_ref: 'lib-m1', source: 'campaign_trial' });
+  // founder stacked at the trial's end (20261215_10 T8): nothing now, the chain ends in a year
+  const founder = row('f1', 'u1', 2, 367, { plan_ref: 'lib-founder', source: 'founder_campaign' });
+  assert.deepEqual(planLibraryReminders([trial, founder], NOW), []);
+  // the founder year's own end, a year later: reminded, keyed on the founder grant
+  const later = new Date(NOW.getTime() + 362 * DAY);
+  const due = planLibraryReminders([trial, founder], later);
+  assert.deepEqual(due.map((d) => [d.grantId, d.offset]), [['f1', 7]]);
+  // a paid lib-m1 bought during the trial and stacked after it ends in 32 days → reminded at ITS end
+  const bought = row('b1', 'u1', 2, 32, { plan_ref: 'lib-m1', source: 'purchase' });
+  const atEnd = planLibraryReminders([trial, bought], new Date(NOW.getTime() + 29 * DAY));
+  assert.deepEqual(atEnd.map((d) => [d.grantId, d.offset]), [['b1', 3]]);
+  // and the user beside him is unaffected
+  assert.equal(planLibraryReminders([trial, row('g9', 'u9', -80, 6)], NOW).length, 1);
+});

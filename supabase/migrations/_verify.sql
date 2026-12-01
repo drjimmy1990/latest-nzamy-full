@@ -9688,3 +9688,20 @@ select 'l20 campaign (v3.4 §7.2): founder_activate writes no independent_output
                         and p.proconfig @> array['search_path=""']
                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.founder_activate(uuid)')), false) as ok;
 -- <<< verify:l20_library_trial
+-- >>> verify:l21_points_enforcement — batch l21 «points» (owner P-01); supabase/tests/rls/l21_points.test.sql
+select 'l21 points (P-01): platform_settings.points_enforcement is the JSON boolean true — AI runs debit non-admin accounts (run 20261220_10 after the deploy)' as check,
+       coalesce((select ps.value = 'true'::jsonb from public.platform_settings ps where ps.key = 'points_enforcement'), false) as ok;
+-- <<< verify:l21_points_enforcement
+-- >>> verify:l21_lawyer30_open — batch l21 «points» (owner P-02): LAWYER30 1–31 Dec 2026
+select 'l21 points (P-02): LAWYER30 library_30d_launch_v3 is active 2026-12-01 00:00+03 → 2026-12-31 23:59:59+03 on lib-m1 (run 20261220_11 after the deploy)' as check,
+       coalesce((select c.is_active
+                        and c.starts_at = '2026-12-01 00:00:00+03'::timestamptz
+                        and c.ends_at = '2026-12-31 23:59:59+03'::timestamptz
+                        and c.plan_ref = 'lib-m1'
+                   from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
+-- <<< verify:l21_lawyer30_open
+-- >>> verify:l21_quick_answer_live — batch l21 «points» (owner P-01 / ٢٥١): quick-answer open, never with charging off
+select 'l21 points (P-01 / ٢٥١): ai_tools quick-answer is live AND points_enforcement is on (run 20261220_12 after 20261220_10)' as check,
+       coalesce((select ps.value -> 'quick-answer' ->> 'mode' = 'live' from public.platform_settings ps where ps.key = 'ai_tools'), false)
+       and coalesce((select ps.value = 'true'::jsonb from public.platform_settings ps where ps.key = 'points_enforcement'), false) as ok;
+-- <<< verify:l21_quick_answer_live

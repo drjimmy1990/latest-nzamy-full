@@ -77,3 +77,12 @@ test("e-mail (step 4): after the in-app loop, its own once-only rows, never stop
   assert.doesNotMatch(step, /NextResponse/, "the e-mail step returns a report, never the route's answer");
   assert.doesNotMatch(src, /\bsendEmail\(/);
 });
+
+test("P-02 (l21): the chain read carries each grant's source, and the in-app AND e-mail steps both use the planner's list (which skips a LAWYER30 free month)", () => {
+  assert.match(src, /\.select\("id, user_id, plan_ref, source, starts_at, ends_at, revoked_at"\)/);
+  assert.match(src, /const due = planLibraryReminders\(rows, now\);/);
+  assert.match(src, /sendLibraryReminderEmails\(admin, due, now\)/);
+  const planner = readFileSync(join(import.meta.dirname, "../../../../../lib/libraryAccessReminders.ts"), "utf8");
+  assert.match(planner, /LIBRARY_REMINDER_SKIPPED_SOURCES: readonly string\[\] = \['campaign_trial'\]/);
+  assert.match(planner, /if \(last && LIBRARY_REMINDER_SKIPPED_SOURCES\.includes\(last\.source\)\) continue;/);
+});
