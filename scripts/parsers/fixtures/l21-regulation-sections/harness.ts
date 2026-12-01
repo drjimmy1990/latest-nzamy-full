@@ -25,7 +25,7 @@ export function fixtureCopy(files: Record<string, string> = {}): string {
   return dir;
 }
 
-export function parseFixture(dir: string, options?: unknown): { parsed: Row; report: Row } {
+export function parseFixture(dir: string, options?: unknown): { parsed: Row; report: Record<string, any> } {
   const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), "nzamy-l21-regs-report-"));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const parsed = (parseLaws as any)(dir, reportDir, ...(options === undefined ? [] : [options])) as Row;

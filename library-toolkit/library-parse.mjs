@@ -31,8 +31,14 @@ const ROOT = path.resolve(__dirname, "..");
 // ── Parse CLI args ─────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
 const options = new Map();
+// Library delivery 30-Nov §2.3: passed to parse-laws only; the full library reload only.
+let regulationSections = false;
 for (let i = 0; i < args.length; i++) {
   const flag = args[i];
+  if (flag === "--regulation-sections" && !regulationSections) {
+    regulationSections = true;
+    continue;
+  }
   if (!["--input", "--output", "--type"].includes(flag) || options.has(flag)) {
     console.error(`✗ Unknown or duplicate argument: ${flag}`);
     process.exit(2);
@@ -139,7 +145,8 @@ function main() {
       continue;
     }
 
-    const commandArgs = [parserScript, "--input", parserInput, "--output", OUTPUT_DIR];
+    const commandArgs = [parserScript, "--input", parserInput, "--output", OUTPUT_DIR,
+      ...(regulationSections && type === "laws" ? ["--regulation-sections"] : [])];
     console.log(`  Running local tsx: ${parserScript}`);
 
     try {
