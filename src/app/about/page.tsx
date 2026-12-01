@@ -311,10 +311,13 @@ export default function AboutPage() {
       </section>
 
       {/* ── 4. Team ──────────────────────────────────────────────────────────── */}
+      {/* l21 (owner P-09, live check 30 Nov): the team and the timeline below are
+          drawn by the server (initial={false}), so the professor's card and the
+          founding year show without scrolling, for visitors and crawlers alike. */}
       <section className={`py-20 ${isDark ? "bg-dark-card" : "bg-white"}`}>
         <div className="mx-auto max-w-[1200px] px-4">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="mb-12 text-center"
@@ -331,7 +334,7 @@ export default function AboutPage() {
             {team.map((member, i) => (
               <motion.div
                 key={i}
-                initial={{ opacity: 0, y: 24 }}
+                initial={false}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.1 }}
@@ -368,7 +371,7 @@ export default function AboutPage() {
       <section className={`py-20 ${isDark ? "bg-dark-bg" : "bg-slate-50"}`}>
         <div className="mx-auto max-w-[900px] px-4">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             className="mb-12 text-center"
@@ -394,7 +397,7 @@ export default function AboutPage() {
                 return (
                   <motion.div
                     key={i}
-                    initial={{ opacity: 0, x: isRight ? -30 : 30 }}
+                    initial={false}
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ delay: i * 0.1 }}

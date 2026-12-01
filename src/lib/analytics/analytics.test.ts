@@ -192,7 +192,9 @@ test("the root layout mounts the banner; the scripts are loaded only from Analyt
 
 test("the owner's client events are wired where they happen", () => {
   assert.match(read("app/founder/page.tsx"), /data-analytics-event="reserve_seat_click"/);
-  assert.match(read("app/founder/_components/PulsePopup.tsx"), /data-analytics-event="reserve_seat_click"/);
+  assert.match(read("app/founder/_components/PulsePopup.tsx"), /analyticsEvent="reserve_seat_click"/);
+  // l21: the card is shared with /laws-offer (PulseCard); it prints the attribute it is given
+  assert.match(read("components/marketing/PulseCard.tsx"), /"data-analytics-event": analyticsEvent/);
   assert.match(read("app/register/provider/page.tsx"), /trackEventOnce\("sign_up_start"/);
   assert.match(read("app/register/client/page.tsx"), /trackEventOnce\("sign_up_start"/);
   assert.match(read("app/register/provider/components/LawyerRegistryLookup.tsx"), /trackEvent\("licence_verified"/);

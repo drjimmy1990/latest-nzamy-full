@@ -117,12 +117,12 @@ export function LawsOfferStatus() {
       {view === "eligible" && (
         <div className="space-y-3">
           <Link href={LIBRARY_TRIAL_ACTIVATE_HREF} className={goldBtn}>
-            فعّل الشهر المجاني الآن ←
+            فعّل الشهر والمذكرة مجاناً الآن ←
           </Link>
           <p className="text-sm text-white/75">
             تظهر لك فاتورة الباقة الشهرية ويُطبَّق كوبون{" "}
             <b dir="ltr" className="font-mono text-[#E6CD8E]">{LIBRARY_TRIAL_COUPON}</b> فيصبح المبلغ المستحق صفراً — بلا
-            بطاقة بنكية وبلا تجديد تلقائي.
+            بطاقة بنكية وبلا تجديد تلقائي، ويُضاف لحسابك رصيد مذكرة قانونية مجانية واحدة.
           </p>
         </div>
       )}

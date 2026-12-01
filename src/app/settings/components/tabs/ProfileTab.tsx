@@ -400,7 +400,7 @@ export function ProfileTab() {
               as a feature to come; it makes no promise about timing and offers
               no button, because no upload flow has been built. */}
           <p className="mt-6 border-t border-slate-200/60 pt-5 text-xs leading-6 text-zinc-500 dark:border-white/[0.06] dark:text-zinc-400">
-            التحقق من الهوية في نظامي يتم يدوياً: يراجع فريق المنصة رقم الهوية
+            التحقق من الهوية في نظامي يتولاه فريق المنصة: يراجع رقم الهوية
             والوثائق الرسمية التي ترسلها، ثم يعتمد الحساب. لا يوجد ربط آلي مع
             نفاذ أو أي جهة تحقق خارجية، وما تكتبه هنا لا يُطابَق مع أي سجل رسمي.
           </p>
