@@ -40,6 +40,7 @@ import { ArticleShareButton } from "./_article-share";
 import { spokenArticle } from "./_explain-greeting";
 import { aiToolPriceText } from "@/lib/ai/toolPointsDisplay";
 import { regulationNameFromRefs } from "@/lib/library/regulationName";
+import { FOOTNOTES_HEADING } from "@/lib/library/articleFootnotes";
 import { DraftToggleIcon, DraftToggleLabel } from "@/components/draft/DraftToggleIcon"; // l12 lib02 «New 2»
 
 const NO_TERMS: readonly HighlightTerm[] = [];
@@ -1275,6 +1276,24 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
                 stays mounted without a chip: it is still the per-article fallback
                 request when the law's one links request fails (_ref-box.tsx). */}
             {viewMode !== "regulation" && refBox && !isLocked && <ArticleRefsInline articleId={article.id} chip={isReadingMode} />}
+
+            {/* l21 (library delivery 30-Nov §2.2م): official «حواشٍ» (decisions a footnote carries), apart from the article's text. */}
+            {viewMode !== "regulation" && !isLocked && (article.footnotes?.length ?? 0) > 0 && (
+              <details className={`my-3 rounded-xl border ${isDark ? "border-white/[0.07] bg-white/[0.02] text-zinc-300" : "border-slate-200 bg-slate-50/60 text-slate-700"}`}>
+                <summary className="px-4 py-2.5 font-black cursor-pointer hover:underline text-[12px] flex items-center gap-1.5 select-none">
+                  <FileText size={12} className={isDark ? "text-zinc-400" : "text-slate-500"} />
+                  <span>{FOOTNOTES_HEADING} ({article.footnotes!.length})</span>
+                </summary>
+                <div className="px-4 pb-3 pt-2 border-t border-dashed border-slate-300/20 space-y-3">
+                  {article.footnotes!.map((f, i) => (
+                    <div key={i}>
+                      <p className={`text-[11px] font-bold mb-1 ${isDark ? "text-zinc-400" : "text-slate-500"}`}>{f.title}</p>
+                      <MD text={f.text} isDark={isDark} isRTL={isRTL} fontClass={fontClass} />
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
 
             {/*
               Amendments toggle (collapsible <details> block, matches the layout/style of parsed details blocks).

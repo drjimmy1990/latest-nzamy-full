@@ -94,6 +94,14 @@ const anchorProblems: string[] = [];
  */
 const labelOnlyHistoryTexts: string[] = [];
 /**
+ * Delivery 30-Nov §2.2م («نبّهونا في تقرير المحلّل حين يحجب قسماً»): every
+ * article whose <details> block(s) the parser could not classify — kept in
+ * unparsed_details; since l21 the law route shows them to subscribers as
+ * «حواشٍ» (articleFootnotes.ts drops any block with an internal note).
+ * Informational, never gating.
+ */
+const quarantinedDetailsBlocks: string[] = [];
+/**
  * Item 4.3: frontmatter `total_articles` ≠ the parsed article count.
  * Informational — the site stores and shows the parsed count.
  */
@@ -1919,6 +1927,11 @@ function parseArticlesInBlock(
     const history = extractArticleHistory(historyBody, status);
     amendmentAnchorsRead += history.records.filter((r) => r.anchor || r.anchorUnreadable).length;
     amendmentAnchorsRead += countAmendmentAnchors(articleBody) - countAmendmentAnchors(historyBody);
+    if (history.unparsed.length > 0) {
+      quarantinedDetailsBlocks.push(
+        `${sourceLabel} :: article ${numberText || number} — ${history.unparsed.length} <details> block(s) kept as unparsed_details («حواشٍ» for subscribers)`,
+      );
+    }
     for (const t of history.labelOnlyTexts) {
       labelOnlyHistoryTexts.push(`${sourceLabel} :: article ${numberText || number} — prior text is only «${t.slice(0, 60)}»`);
     }
@@ -2130,7 +2143,7 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
     chapterLevelDiagnostics, regulationRefProblems, unpublishedTextNotices,
     mukarrarNumberProblems, amendmentTextUnavailable, amendmentAnchorProblems, lawSummaryProblems,
     parentLinkProblems, anchorJoins, anchorProblems, totalArticlesMismatches, ownerLinkCuts,
-    labelOnlyHistoryTexts,
+    labelOnlyHistoryTexts, quarantinedDetailsBlocks,
   ]) bucket.length = 0;
   for (const version of Object.keys(schemaVersionCounts)) delete schemaVersionCounts[version];
 
@@ -2619,6 +2632,10 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
     labelOnlyHistoryTexts,
   );
   printCapped(
+    "ℹ️  <details> block(s) the parser could not classify — kept in unparsed_details, shown to subscribers as «حواشٍ» unless they hold an internal note (delivery 30-Nov §2.2م)",
+    quarantinedDetailsBlocks,
+  );
+  printCapped(
     "ℹ️  total_articles in the frontmatter ≠ the parsed count — the site shows the parsed count (item 4.3)",
     totalArticlesMismatches,
   );
@@ -2714,6 +2731,7 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
         anchorJoins: anchorJoins.length,
         anchorProblems: anchorProblems.length,
         labelOnlyHistoryTexts: labelOnlyHistoryTexts.length,
+        quarantinedDetailsBlocks: quarantinedDetailsBlocks.length,
         totalArticlesMismatches: totalArticlesMismatches.length,
         ownerLinkCuts: ownerLinkCuts.length,
         ownerLinks: ownerTally.links,
@@ -2750,6 +2768,7 @@ export function parseLaws(inputPath: string, reportDir?: string): LawsParserOutp
         anchorJoins,
         anchorProblems,
         labelOnlyHistoryTexts,
+        quarantinedDetailsBlocks,
         totalArticlesMismatches,
         ownerLinkCuts,
       },

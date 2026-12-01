@@ -57,6 +57,7 @@ import { CitationProvider, type CitationReaderContext } from "./_citation-popove
 import { articlesByNumber } from "./_cite-status";
 import { LawRefsBox, RefBox, RefBoxProvider, prefetchLawLinks, type RefBoxPageContext } from "./_ref-box";
 import { isPageNumberedDocument } from "@/lib/library/pageLocator";
+import { readFootnotes } from "@/lib/library/articleFootnotes";
 
 /**
  * Owner note ٠٦: on arrival — from the library search with `?q=` and maybe an
@@ -405,6 +406,8 @@ function LawSystemPageContent() {
               // have an empty `text` and their whole substance in originalText).
               originalText: a.originalText,
               historicRegulationText: a.historicRegulationText,
+              // l21 (§2.2م): «حواشٍ» — the API sends them for unlocked articles only.
+              footnotes: readFootnotes(a.footnotes),
               // Owner 2026-11-07: the regulation section's subtitle (law API).
               regulationHeading: a.regulationHeading,
               executiveReg: a.executiveReg,
