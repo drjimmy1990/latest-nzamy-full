@@ -18,8 +18,9 @@
 --     1..5, body 20..600 characters, an optional display_name (blank → the
 --     section shows the badge only), role_badge «محامٍ مرخّص», status
 --     pending → approved | rejected, moderated_by / moderated_at /
---     reject_reason. RLS on; a signed-in user reads ONLY his own row; nobody
---     but the service role writes.
+--     reject_reason. RLS on; a signed-in user reads ONLY his own row, and
+--     not its moderated_by / reject_reason columns; nobody but the service
+--     role writes.
 --
 -- FUNCTIONS (SECURITY DEFINER, search_path '', EXECUTE for service_role only)
 --   platform_review_submit(user, rating, body, display_name) → jsonb
@@ -104,7 +105,9 @@ begin
   end if;
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
     revoke all on table public.platform_reviews from authenticated;
-    grant select on table public.platform_reviews to authenticated;
+    -- the author's own row, without the moderator's id and reason
+    grant select (id, user_id, rating, body, display_name, role_badge, status, created_at, updated_at)
+      on table public.platform_reviews to authenticated;
   end if;
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant select, insert, update, delete on table public.platform_reviews to service_role;
@@ -245,6 +248,10 @@ begin
        or has_table_privilege('authenticated', 'public.platform_reviews', 'UPDATE')
        or has_table_privilege('authenticated', 'public.platform_reviews', 'DELETE') then
       missing := missing || ' platform_reviews is open to anon reads or authenticated writes;';
+    end if;
+    if has_column_privilege('authenticated', 'public.platform_reviews', 'moderated_by', 'SELECT')
+       or has_column_privilege('authenticated', 'public.platform_reviews', 'reject_reason', 'SELECT') then
+      missing := missing || ' authenticated can read moderated_by / reject_reason;';
     end if;
     if exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'platform_reviews'
                 and (cmd <> 'SELECT' or coalesce(qual, '') not like '%auth.uid()%')) then

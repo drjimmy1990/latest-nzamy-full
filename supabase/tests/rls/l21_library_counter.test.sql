@@ -16,13 +16,14 @@
 --       (even with the threshold raised again); real_count above the last
 --       number → the real number;
 --   C7  founder: within the seat capacity (capacity - 1 while a seat is free);
+--   C7b founder: cycles filled while the sale is paused are stored as 0;
 --   C8  an authenticated session can neither call the functions nor read the
 --       tables;
 --   R1  reviews: only a verified lawyer submits; bad input is 'invalid';
 --   R2  pending is never published; approved is; at most p_limit rows with the
 --       total; a resubmission goes back to pending; a test account is never
 --       published;
---   R3  RLS: a lawyer reads only his own row and writes nothing.
+--   R3  RLS: a lawyer reads only his own row (not moderated_by / reject_reason) and writes nothing.
 -- Both migrations run TWICE (re-runnable), then their _verify.sql blocks.
 --
 -- CHAIN (run.sh, postgres:16; stubs.sql loads first by itself). From the repo
@@ -301,6 +302,34 @@ end
 $$;
 update public.platform_settings set value = value || '{"capacity": 1096}'::jsonb where key = 'founder_campaign';
 
+-- C7b: the founder sale paused → the founder cycles filled now are 0, for good
+update public.platform_settings set value = value || '{"sale_paused": true}'::jsonb where key = 'founder_campaign';
+update public.platform_settings
+   set value = value || jsonb_build_object('launch_at', (now() - interval '7 days')::text)
+ where key = 'founder_counter';
+do $
+declare
+  before_v int := (select last_displayed from public.library_counter_state where counter = 'founder');
+  v int;
+begin
+  if coalesce((select on_sale from public.founder_seat_summary()), true) then
+    raise exception 'C7b FAIL: the fixture did not pause the founder sale';
+  end if;
+  v := public.library_counter_tick('founder');
+  if (select count(*) from public.library_counter_steps where counter = 'founder') <> 3
+     or (select sum(step) from public.library_counter_steps where counter = 'founder') <> 0 then
+    raise exception 'C7b FAIL: founder steps while the sale is paused: % rows, sum %',
+      (select count(*) from public.library_counter_steps where counter = 'founder'),
+      (select sum(step) from public.library_counter_steps where counter = 'founder');
+  end if;
+  if v <> before_v + 49 then  -- base 50 + 0 steps + 1 real, previously capped at 2 by capacity 3
+    raise exception 'C7b FAIL: founder shows % (expected % : base 50 + 0 steps + 1 real)', v, before_v + 49;
+  end if;
+  raise notice 'C7b ok: paused sale, 3 zero steps, founder %', v;
+end
+$;
+update public.platform_settings set value = value || '{"sale_paused": false}'::jsonb where key = 'founder_campaign';
+
 -- ── C8 an authenticated session ─────────────────────────────────────────────
 set role authenticated;
 select set_config('test.uid', '00000000-0000-4021-8000-0000000000a1', false);
@@ -400,6 +429,16 @@ begin
   if (select count(*) from public.platform_reviews) <> 1 then
     raise exception 'R3 FAIL: a lawyer sees % platform_reviews rows (expected only his own)', (select count(*) from public.platform_reviews);
   end if;
+  begin
+    perform r.reject_reason from public.platform_reviews r;
+    raise exception 'R3 FAIL: the author read reject_reason';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform r.moderated_by from public.platform_reviews r;
+    raise exception 'R3 FAIL: the author read moderated_by';
+  exception when insufficient_privilege then null;
+  end;
   begin
     insert into public.platform_reviews (user_id, rating, body) values (auth.uid(), 5, 'محاولة كتابة مباشرة بلا موافقة الإدارة');
     raise exception 'R3 FAIL: authenticated inserted a review directly';

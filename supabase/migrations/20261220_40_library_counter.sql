@@ -33,10 +33,13 @@
 --
 --   The steps: one row per (counter, cycle) in public.library_counter_steps,
 --   cycle n = the n-th whole step_days period since launch_at, each a random
---   whole number step_min..step_max drawn ONCE and stored. Every missed cycle
+--   whole number step_min..step_max drawn ONCE and stored.
+--   Every missed cycle
 --   is filled (generate_series 1..current, on conflict do nothing), so every
 --   visitor, every refresh and every server sees the same sum — no flicker,
---   no salt.
+--   no salt. Founder: a cycle filled while the founder sale is not on sale
+--   (founder_seat_summary().on_sale false: closed, paused or sold out) is
+--   stored as 0, so the founder number does not climb under «انتهى العرض».
 --
 -- WHAT THIS FILE ADDS (idempotent; one transaction)
 --   1. platform_settings 'library_counter' and 'founder_counter', each
@@ -66,7 +69,9 @@
 -- RUN: BEFORE the deploy (the route answers nulls and the component hides
 -- until this has run). Re-runnable.
 --   docker exec -i supabase-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20261220_40_library_counter.sql
--- Expected: NOTICE «l21_library_counter verify: OK …», then one row
+-- Expected: two NOTICEs «20261220_40 platform_settings library_counter /
+--   founder_counter: <before> → <after>» (<none> on the first run; a re-run
+--   prints the same value on both sides), NOTICE «l21_library_counter verify: OK …», then one row
 --   (migration, ok = t, true).
 --
 -- Docker proof: supabase/tests/rls/l21_library_counter.test.sql (run twice,
@@ -102,8 +107,8 @@ begin
   if to_regprocedure('public.is_test_account(uuid)') is null then
     raise exception '20261220_40: public.is_test_account(uuid) is missing (20261127_80)';
   end if;
-  if to_regprocedure('public.founder_campaign_limits()') is null then
-    raise exception '20261220_40: public.founder_campaign_limits() is missing (20261101_10)';
+  if to_regprocedure('public.founder_campaign_limits()') is null or to_regprocedure('public.founder_seat_summary()') is null then
+    raise exception '20261220_40: public.founder_campaign_limits() / founder_seat_summary() is missing (20261101_10)';
   end if;
   if not exists (select 1 from information_schema.columns
                   where table_schema = 'auth' and table_name = 'users' and column_name = 'banned_until')
@@ -119,6 +124,9 @@ end
 $pre$;
 
 -- ── 1. the settings (defaults on the left: an admin's saved value wins) ─────
+create temp table _l21_counter_before on commit drop as
+  select s.key, s.value from public.platform_settings s where s.key in ('library_counter', 'founder_counter');
+
 insert into public.platform_settings (key, value, description)
 values
   ('library_counter',
@@ -134,6 +142,20 @@ on conflict (key) do update
                end)
               || case when jsonb_typeof(public.platform_settings.value) = 'object'
                       then public.platform_settings.value else '{}'::jsonb end;
+
+do $rows$
+declare
+  r record;
+begin
+  for r in select s.key, b.value as before_value, s.value as after_value
+             from public.platform_settings s
+             left join _l21_counter_before b on b.key = s.key
+            where s.key in ('library_counter', 'founder_counter') order by s.key loop
+    raise notice '20261220_40 platform_settings %: % → %', r.key,
+      coalesce(r.before_value::text, '<none>'), r.after_value::text;
+  end loop;
+end
+$rows$;
 
 -- ── 2. server-only state ─────────────────────────────────────────────────────
 create table if not exists public.library_counter_state (
@@ -319,6 +341,7 @@ declare
   v_accrued integer;
   v_shown integer;
   v_cap integer;
+  v_grows boolean := true;
 begin
   if p_counter is null or p_counter not in ('library', 'founder') then
     raise exception 'library_counter_tick: unknown counter %', p_counter using errcode = '22023';
@@ -339,9 +362,15 @@ begin
   if v_crossed is null then
     v_cycles := case when now() <= s.launch_at then 0
                      else floor(extract(epoch from (now() - s.launch_at)) / (s.step_days * 86400.0))::integer end;
+    -- founder: a cycle filled while the sale is closed, paused or sold out
+    -- (founder_seat_summary().on_sale false) is stored as 0, for good.
+    if p_counter = 'founder' then
+      select coalesce(fs.on_sale, false) into v_grows from public.founder_seat_summary() fs;
+      v_grows := coalesce(v_grows, false);
+    end if;
     if v_cycles > 0 then
       insert into public.library_counter_steps (counter, cycle_index, step)
-      select p_counter, g, s.step_min + floor(random() * (s.step_max - s.step_min + 1))::integer
+      select p_counter, g, case when v_grows then s.step_min + floor(random() * (s.step_max - s.step_min + 1))::integer else 0 end
         from pg_catalog.generate_series(1, v_cycles) g
       on conflict (counter, cycle_index) do nothing;
     end if;
