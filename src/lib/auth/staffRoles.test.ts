@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   STAFF_MATRIX,
+  leastStaffCan,
   staffCan,
   toStaffRole,
   type StaffAction,
@@ -33,6 +34,9 @@ const EVERY_ACTION: Record<StaffAction, true> = {
   "community.moderate": true,
   "tickets.manage": true,
   "broadcasts.send": true,
+  "library.admin": true,
+  "payment_links.write": true,
+  "reviews.moderate": true,
   read: true,
 };
 const ACTIONS = Object.keys(EVERY_ACTION) as StaffAction[];
@@ -46,26 +50,44 @@ const OPERATIONS_ROW: StaffAction[] = [
   "library.lock_lift",
   "read",
   "payments.read",
+  "library.admin",
 ];
 
-const ROLES: StaffRole[] = ["super_admin", "operations", "auditor"];
+// l21: owner package v4.5, file 01 §2 — his allowed list, verbatim (users.read,
+// subscriptions.read and entitlements.read are the existing "read").
+const PARTNER_OPS_ROW: StaffAction[] = [
+  "verifications.decide",
+  "orders.manage",
+  "tickets.manage",
+  "community.moderate",
+  "reviews.moderate",
+  "read",
+  "payments.read",
+  "payment_links.write",
+  "payments.refund",
+  "users.suspend",
+];
+
+const ROLES: StaffRole[] = ["super_admin", "operations", "auditor", "partner_ops"];
 
 const sorted = (row: Iterable<string>) => [...row].sort();
 
 test("the staff matrix includes the two payment actions", () => {
-  // 22 since S2 added users.view_as (super_admin only)
-  assert.equal(ACTIONS.length, 22);
+  // 22 since S2 added users.view_as (super_admin only); 25 since l21
+  // (library.admin, payment_links.write, reviews.moderate)
+  assert.equal(ACTIONS.length, 25);
   assert.equal(staffCan("operations", "users.view_as"), false);
   assert.equal(staffCan("auditor", "users.view_as"), false);
 });
-test("only the super admin can refund; all staff roles may read payments", () => {
+test("only the super admin and partner_ops can refund; all staff roles may read payments", () => {
   for (const role of ROLES) {
     assert.equal(staffCan(role,"payments.read"),true);
-    assert.equal(staffCan(role,"payments.refund"),role === "super_admin");
+    assert.equal(staffCan(role,"payments.refund"),role === "super_admin" || role === "partner_ops");
+    assert.equal(staffCan(role,"payment_links.write"),role === "super_admin" || role === "partner_ops");
   }
 });
 
-test("the matrix has exactly the three staff roles", () => {
+test("the matrix has exactly the four staff roles", () => {
   assert.deepEqual(Object.keys(STAFF_MATRIX).sort(), [...ROLES].sort());
 });
 
@@ -118,11 +140,65 @@ test("operations may decide an entitlement request but not grant one", () => {
 });
 
 test("auditor holds only read actions", () => {
-  assert.deepEqual(sorted(STAFF_MATRIX.auditor), ["payments.read", "read"]);
-  assert.equal(STAFF_MATRIX.auditor.size, 2);
+  assert.deepEqual(sorted(STAFF_MATRIX.auditor), ["library.admin", "payments.read", "read"]);
+  assert.equal(STAFF_MATRIX.auditor.size, 3);
   for (const action of ACTIONS) {
-    assert.equal(staffCan("auditor", action), action === "read" || action === "payments.read", action);
+    assert.equal(staffCan("auditor", action), action === "read" || action === "payments.read" || action === "library.admin", action);
   }
+});
+
+// ── l21: partner_ops (owner package v4.5, file 01) ────────────────────────────
+test("partner_ops holds exactly the owner's list", () => {
+  assert.deepEqual(sorted(STAFF_MATRIX.partner_ops), sorted(PARTNER_OPS_ROW));
+  for (const action of ACTIONS) {
+    assert.equal(staffCan("partner_ops", action), PARTNER_OPS_ROW.includes(action), action);
+  }
+});
+
+test("partner_ops is refused every forbidden action of file 01 (TC-17)", () => {
+  for (const action of [
+    "library.admin",
+    "library.delete",
+    "library.lock_lift",
+    "settings.write", // coupons.write, settings, the library monitor
+    "coupons.delete",
+    "entitlements.grant",
+    "entitlements.decide",
+    "credits.adjust",
+    "staff.manage",
+    "users.delete",
+    "users.change_type",
+    "users.view_as",
+    "subscriptions.write",
+    "content.delete",
+    "broadcasts.send",
+  ] as const) {
+    assert.equal(staffCan("partner_ops", action), false, action);
+  }
+});
+
+test("partner_ops never falls back to super_admin: exact spelling only", () => {
+  assert.equal(toStaffRole("partner_ops"), "partner_ops");
+  for (const v of ["Partner_Ops", "partner_ops ", "partner-ops", "partnerops", "PARTNER_OPS"]) {
+    assert.equal(toStaffRole(v), null, v);
+    assert.equal(staffCan(v as StaffRole, "read"), false, v);
+  }
+});
+
+test("a failed role read keeps only what every role below super_admin may do", () => {
+  for (const action of ACTIONS) {
+    const every = (["operations", "auditor", "partner_ops"] as const).every((r) => staffCan(r, action));
+    assert.equal(leastStaffCan(action), every, action);
+  }
+  assert.equal(leastStaffCan("read"), true);
+  assert.equal(leastStaffCan("payments.read"), true);
+  assert.equal(leastStaffCan("library.admin"), false, "the auditor's library area is never lent to a partner");
+  assert.equal(leastStaffCan("payments.refund"), false);
+});
+
+test("operations and the auditor keep the library area; super_admin too", () => {
+  for (const role of ["super_admin", "operations", "auditor"] as const) assert.equal(staffCan(role, "library.admin"), true, role);
+  assert.equal(staffCan("partner_ops", "library.admin"), false);
 });
 
 test("with no role, nothing is allowed", () => {
@@ -254,7 +330,7 @@ test("what a row hands out is a copy that cannot reach back", () => {
   });
   assert.equal(seen, row, "forEach passes the row, not the Set inside it");
 
-  assert.deepEqual(sorted(row), ["payments.read", "read"]);
+  assert.deepEqual(sorted(row), ["library.admin", "payments.read", "read"]);
   assert.equal(staffCan("auditor", "users.delete"), false);
   assert.equal(staffCan("auditor", "staff.manage"), false);
   assert.equal(staffCan("auditor", "credits.adjust"), false);
@@ -276,10 +352,10 @@ test("a row reads like a set", () => {
   assert.equal(row.isDisjointFrom(new Set<StaffAction>(["users.delete"])), true);
   assert.deepEqual(
     sorted(row.intersection(STAFF_MATRIX.auditor)),
-    ["payments.read", "read"],
+    ["library.admin", "payments.read", "read"],
   );
   assert.deepEqual(
     sorted(STAFF_MATRIX.auditor.symmetricDifference(row)),
-    sorted(OPERATIONS_ROW.filter((a) => a !== "read" && a !== "payments.read")),
+    sorted(OPERATIONS_ROW.filter((a) => a !== "read" && a !== "payments.read" && a !== "library.admin")),
   );
 });

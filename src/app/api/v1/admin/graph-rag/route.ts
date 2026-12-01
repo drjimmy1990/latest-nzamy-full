@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 const NO_STORE_HEADERS = { "Cache-Control": "private, no-store" } as const;
 
 export async function GET() {
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("read", { area: "library" });
   if (!gate.ok) return gate.response;
 
   try {
@@ -53,7 +53,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const gate = await requireStaff("settings.write");
+  const gate = await requireStaff("settings.write", { area: "library" });
   if (!gate.ok) return gate.response;
 
   let rawBody: unknown;

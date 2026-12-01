@@ -78,7 +78,7 @@ async function findUser(service: ServiceClient, userId: string | null, email: st
 
 export async function GET() {
   try {
-    const gate = await requireStaff("read");
+    const gate = await requireStaff("read", { area: "library" });
     if (!gate.ok) return gate.response;
     const service = await createServiceClient();
 
@@ -167,7 +167,7 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   try {
-    const gate = await requireStaff("settings.write");
+    const gate = await requireStaff("settings.write", { area: "library" });
     if (!gate.ok) return gate.response;
 
     const body = await request.json().catch(() => null);
@@ -216,7 +216,7 @@ export async function PUT(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const gate = await requireStaff("settings.write");
+    const gate = await requireStaff("settings.write", { area: "library" });
     if (!gate.ok) return gate.response;
 
     const body = await request.json().catch(() => null);
@@ -294,7 +294,7 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const gate = await requireStaff("settings.write");
+    const gate = await requireStaff("settings.write", { area: "library" });
     if (!gate.ok) return gate.response;
 
     const userId = request.nextUrl.searchParams.get("userId") ?? "";

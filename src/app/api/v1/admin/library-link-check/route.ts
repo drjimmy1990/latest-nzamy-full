@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "private, no-store" } as const;
 
 export async function GET() {
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("read", { area: "library" });
   if (!gate.ok) return gate.response;
   const admin = await createServiceClient();
   const { data, error } = await admin.rpc("graph_rag_link_check_history", { p_limit: LINK_CHECK_HISTORY });

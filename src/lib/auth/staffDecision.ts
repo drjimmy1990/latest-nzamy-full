@@ -5,7 +5,7 @@
  * Pure, with only a relative import, so `node --test` can load it
  * (src/lib/auth/adminRouteGates.test.ts executes it).
  */
-import { staffCan, toStaffRole, type StaffAction, type StaffRole } from "./staffRoles.ts";
+import { leastStaffCan, staffCan, toStaffRole, type StaffAction, type StaffRole } from "./staffRoles.ts";
 
 /** The 403 a refused staff role gets (Task 3.3 brief, verbatim). */
 export const STAFF_ONLY_AR = "هذا الإجراء لقيادة المنصة فقط";
@@ -15,6 +15,31 @@ export const STAFF_ONLY_AR = "هذا الإجراء لقيادة المنصة ف
  * 3.3), so an outage is not misread as a permission problem.
  */
 export const STAFF_CHECK_UNAVAILABLE_AR = "تعذّر التحقق من صلاحيتك الآن — أعد المحاولة";
+
+/**
+ * l21 (owner file 01 §3): the machine code of a role refusal, sent with the
+ * 403 so a client can tell "your role may not" from any other refusal.
+ */
+export const FORBIDDEN_FOR_ROLE_CODE = "forbidden_for_role";
+
+/**
+ * l21 (owner file 01 §1): an admin area that needs its own action on top of
+ * the route's action. "library" is the library administration
+ * (/api/v1/admin/library*, /api/v1/admin/graph-*, the library admin pages):
+ * every handler there passes `{ area: "library" }`, so a role without
+ * library.admin (partner_ops) is refused whatever the route's own action is.
+ */
+export type StaffArea = "library";
+
+export interface StaffGateOptions {
+  area?: StaffArea;
+}
+
+/** Every action a gate needs: the route's own, plus its area's. */
+export function requiredStaffActions(action: StaffAction, opts: StaffGateOptions = {}): StaffAction[] {
+  if (opts.area === "library" && action !== "library.admin") return [action, "library.admin"];
+  return [action];
+}
 
 export interface StaffDecisionInput {
   /** requireAdmin() said yes: signed in and profiles.user_type = 'admin'. */
@@ -46,21 +71,27 @@ export type StaffDecision =
  * - Otherwise the row's role decides through the matrix; no row, or a value
  *   outside the union, is an auditor and a refusal is the 403.
  */
-export function staffDecision(input: StaffDecisionInput, action: StaffAction): StaffDecision {
+export function staffDecision(
+  input: StaffDecisionInput,
+  action: StaffAction,
+  opts: StaffGateOptions = {},
+): StaffDecision {
+  const needed = requiredStaffActions(action, opts);
   if (input.isAdmin !== true) {
     return { allowed: false, role: null, status: 403, error: STAFF_ONLY_AR };
   }
   if (input.tableMissing === true) return { allowed: true, role: "super_admin" };
   if (input.readFailed === true) {
     // Deliberate (accepted in the Task 3.3 review): a failed read still lets
-    // through what an auditor may do — `read` only — since that is no wider
-    // than the fail-closed role. Every write gets the 503 instead.
-    return staffCan("auditor", action)
+    // through what every role below super_admin may do (`read`,
+    // `payments.read`), since that is no wider than any role. Every write,
+    // and since l21 the library area, gets the 503 instead.
+    return needed.every(leastStaffCan)
       ? { allowed: true, role: "auditor" }
       : { allowed: false, role: null, status: 503, error: STAFF_CHECK_UNAVAILABLE_AR };
   }
   const role = toStaffRole(input.role) ?? "auditor";
-  return staffCan(role, action)
+  return needed.every((a) => staffCan(role, a))
     ? { allowed: true, role }
     : { allowed: false, role, status: 403, error: STAFF_ONLY_AR };
 }

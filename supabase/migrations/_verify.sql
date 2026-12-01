@@ -9688,3 +9688,33 @@ select 'l20 campaign (v3.4 §7.2): founder_activate writes no independent_output
                         and p.proconfig @> array['search_path=""']
                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.founder_activate(uuid)')), false) as ok;
 -- <<< verify:l20_library_trial
+-- >>> verify:l21_partner_ops_role
+-- l21 partner builder — 20261220_30_partner_ops_role.sql (owner package v4.5, file 01, partner_ops).
+-- Read-only, safe to repeat. Each row must be ok = true after 20261220_30 runs.
+select '20261220_30: platform_staff_role_check lists super_admin / operations / auditor / partner_ops (run 20261220_30)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''partner_ops''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''super_admin''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''operations''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''auditor''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = to_regclass('public.platform_staff') and c.conname = 'platform_staff_role_check'), false) as ok
+union all
+select '20261220_30: claim_payment_refund admits super_admin and partner_ops admins, definer, search_path '''', no session EXECUTE (run 20261220_30 again after any re-run of 20261022_32)',
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''partner_ops''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''super_admin''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'user_type = ''admin''') > 0
+                        and p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.claim_payment_refund(uuid,uuid,text)')), false)
+union all
+select '20261220_30: no is_admin() session policy on library_issue_reports / journal_* lets partner_ops in (run 20261220_30 again after any re-run of 20261203_70)',
+       coalesce((select count(*) = 0
+                   from pg_catalog.pg_policy p
+                   join pg_catalog.pg_class c on c.oid = p.polrelid
+                   join pg_catalog.pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+                  where c.relname in ('library_issue_reports', 'journal_entries', 'journal_issues', 'journal_issue_entries', 'journal_issue_sends')
+                    and coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), '') like '%is_admin()%'
+                    and pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), ''), 'partner_ops') = 0), false);
+-- <<< verify:l21_partner_ops_role

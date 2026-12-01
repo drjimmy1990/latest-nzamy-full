@@ -30,7 +30,7 @@ export default function AdminRolesPage() {
           <div><h1 className={`text-lg font-black ${strong}`}>الأدوار والصلاحيات</h1><p className={`text-xs ${muted}`}>لكل مدير دور واحد يحدد ما يستطيع تنفيذه من لوحة الإدارة</p></div>
         </div>
 
-        {/* The three staff roles, as staffRoles.ts grants them */}
+        {/* The staff roles, as staffRoles.ts grants them */}
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`${card} p-5 md:p-6 space-y-3 shadow-sm`}>
           <div className="flex items-center gap-2">
             <ShieldCheck size={18} weight="duotone" className={isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"} />

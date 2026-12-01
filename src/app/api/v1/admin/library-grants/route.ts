@@ -62,7 +62,7 @@ const SELECT =
   "library_access_grant_admin(reason, notes, revoke_reason, adjust_reason)";
 
 export async function GET(request: NextRequest) {
-  const gate = await requireStaff("entitlements.grant");
+  const gate = await requireStaff("entitlements.grant", { area: "library" });
   if (!gate.ok) return gate.response;
 
   const f = parseGrantListQuery(request.nextUrl.searchParams);
