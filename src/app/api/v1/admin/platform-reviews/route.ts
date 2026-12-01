@@ -5,8 +5,9 @@ import { createServiceClient } from "@/lib/supabase/server";
 /**
  * GET /api/v1/admin/platform-reviews → `{ reviews: [...] }` — every platform
  * review, newest first (at most 200), for the moderation page
- * /dashboard/admin/reviews (owner file 04 §2; batch l21). Any staff role may
- * read (requireStaff("read")); approving / rejecting is the PATCH in [id].
+ * /dashboard/admin/reviews (owner file 04 §2; batch l21). The moderators
+ * only — super_admin and partner_ops (requireStaff("reviews.moderate"), l21
+ * fixer); approving / rejecting is the PATCH in [id].
  * Each row carries the reviewer's account name and type and whether it is a
  * test account (a test account's review is never published).
  */
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function GET() {
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("reviews.moderate");
   if (!gate.ok) return gate.response;
   try {
     const admin = await createServiceClient();

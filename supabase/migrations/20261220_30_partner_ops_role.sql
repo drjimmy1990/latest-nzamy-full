@@ -21,6 +21,16 @@
 --        reports and the legislative journal now leave partner_ops out
 --        (public.staff_role() = 'partner_ops'). For every other admin they
 --        answer exactly as before.
+--     3b. (l21 fixer, review money L1) three more admin-wide session write
+--        policies leave partner_ops out, on tables whose admin routes the
+--        owner's file 01 forbids him (staff / invitations, broadcasts,
+--        entitlement grants): invitations_admin_all (20261016_09 body: a raw
+--        insert could mint a colleague-invite code with a library trial),
+--        broadcasts_admin_all (20261016_09 body), and
+--        entitlement_requests_admin_update (20260716_security_hardening body).
+--        Same name, command, roles and is_admin() as their latest bodies, plus
+--        `public.staff_role() is distinct from 'partner_ops'`; every other
+--        admin role is unchanged.
 --
 -- IDEMPOTENT and order-tolerant: the constraint is dropped and re-added, the
 -- function is create-or-replace, the policies drop-if-exists + create. A part
@@ -122,6 +132,31 @@ begin
     raise notice '20261220_30: public.library_issue_reports does not exist — skipped';
   end if;
 
+  -- 3b (l21 fixer, money L1): invitations / broadcasts / entitlement requests
+  if to_regclass('public.invitations') is not null then
+    execute 'drop policy if exists invitations_admin_all on public.invitations';
+    execute $p$create policy invitations_admin_all on public.invitations for all to authenticated
+      using (public.is_admin() and public.staff_role() is distinct from 'partner_ops')
+      with check (public.is_admin() and public.staff_role() is distinct from 'partner_ops')$p$;
+  else
+    raise notice '20261220_30: public.invitations does not exist — skipped';
+  end if;
+  if to_regclass('public.broadcasts') is not null then
+    execute 'drop policy if exists broadcasts_admin_all on public.broadcasts';
+    execute $p$create policy broadcasts_admin_all on public.broadcasts for all to authenticated
+      using (public.is_admin() and public.staff_role() is distinct from 'partner_ops')
+      with check (public.is_admin() and public.staff_role() is distinct from 'partner_ops')$p$;
+  else
+    raise notice '20261220_30: public.broadcasts does not exist — skipped';
+  end if;
+  if to_regclass('public.entitlement_requests') is not null then
+    execute 'drop policy if exists "entitlement_requests_admin_update" on public.entitlement_requests';
+    execute $p$create policy "entitlement_requests_admin_update" on public.entitlement_requests
+      for update using (public.is_admin() and public.staff_role() is distinct from 'partner_ops')$p$;
+  else
+    raise notice '20261220_30: public.entitlement_requests does not exist — skipped';
+  end if;
+
   if to_regclass('public.journal_entries') is not null then
     execute 'drop policy if exists journal_entries_admin_all on public.journal_entries';
     execute $p$create policy journal_entries_admin_all on public.journal_entries for all to authenticated
@@ -188,10 +223,22 @@ begin
     end if;
   end loop;
 
+  for pol in
+    select c.relname, p.polname, coalesce(pg_get_expr(p.polqual, p.polrelid), '') || ' ' || coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') as expr
+      from pg_policy p join pg_class c on c.oid = p.polrelid
+      join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+     where (c.relname, p.polname) in (('invitations', 'invitations_admin_all'), ('broadcasts', 'broadcasts_admin_all'),
+                                      ('entitlement_requests', 'entitlement_requests_admin_update'))
+  loop
+    if strpos(pol.expr, 'partner_ops') = 0 or strpos(pol.expr, 'is_admin()') = 0 then
+      missing := missing || format(' policy %s on %s lets partner_ops in (or lost is_admin());', pol.polname, pol.relname);
+    end if;
+  end loop;
+
   if missing <> '' then
     raise exception '20261220_30 verify:%', missing;
   end if;
-  raise notice '20261220_30 verify: OK — platform_staff takes partner_ops; refund claim admits super_admin and partner_ops admins only; library issue reports and journal session policies leave partner_ops out';
+  raise notice '20261220_30 verify: OK — platform_staff takes partner_ops; refund claim admits super_admin and partner_ops admins only; library issue reports, journal, invitations, broadcasts and entitlement-request session policies leave partner_ops out';
 end $$;
 
 commit;

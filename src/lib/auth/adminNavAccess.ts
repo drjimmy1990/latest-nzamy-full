@@ -44,7 +44,8 @@ export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.f
   "/dashboard/admin/library-links-coverage": "read",
   "/dashboard/admin/ai-usage/credits": "read",
   "/dashboard/admin/ai-usage/reports": "read",
-  "/dashboard/admin/reviews": "read",
+  // l21 fixer (review money L4, owner file 01 / 04 §2): the moderators only — super_admin and partner_ops
+  "/dashboard/admin/reviews": "reviews.moderate",
   "/dashboard/admin/platform": "read",
   "/dashboard/admin/audit-log": "read",
   "/dashboard/admin/reports": "read",

@@ -315,8 +315,9 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l16 س٢٣: the Nezamy priority window (minutes + working hours).
   { file: "marketplace/priority/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   { file: "community/reports/[id]/route.ts", method: "PATCH", action: "community.moderate", logs: 1 },
-  // l21 counter (owner file 04 §2): publish / refuse a verified platform review (no reviews.moderate on base: the moderation action)
-  { file: "platform-reviews/[id]/route.ts", method: "PATCH", action: "community.moderate", logs: 1 },
+  // l21 (owner file 04 §2): publish / refuse a verified platform review — reviews.moderate (super_admin and
+  // partner_ops only; l21 fixer, review money L4)
+  { file: "platform-reviews/[id]/route.ts", method: "PATCH", action: "reviews.moderate", logs: 1 },
   // l21 counter (owner file 04 §1 ب): the counter settings, super admin only
   { file: "library-counter/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   { file: "broadcasts/route.ts", method: "POST", action: "broadcasts.send", logs: 1 },
@@ -874,4 +875,39 @@ test("l21 TC-18: the payment-link and refund handlers notify the super admins of
   }
   const refund = handler("payments/orders/[id]/refund/route.ts", "POST");
   assert.ok(refund.includes("monitored: { role: gate.role"), "a partner's refund is a monitored refund (reason + audit before the claim)");
+});
+
+// ── l21 fixer ───────────────────────────────────────────────────────────────
+// NEGATIVE CONTROLS (run, FAILED as expected): the journal entries GET back to
+// requireStaff("read") → "money L2" fails; the moderation PATCH without
+// `p_seen_at: seenAt` → "money L3 / L4" fails.
+test("l21 fixer (money L2): the journal admin GETs and the library-devices GET carry the library area — partner_ops refused", () => {
+  for (const [file, method] of [
+    ["journal/entries/route.ts", "GET"],
+    ["journal/issues/route.ts", "GET"],
+    ["users/[id]/library-devices/route.ts", "GET"],
+  ] as const) {
+    assert.ok(handler(file, method).includes('await requireStaff("read", { area: "library" })'), `${file} ${method}`);
+  }
+  assert.equal(staffDecision({ isAdmin: true, role: "partner_ops", tableMissing: false }, "read", { area: "library" }).allowed, false);
+  for (const role of ["super_admin", "operations", "auditor"] as const) {
+    assert.equal(staffDecision({ isAdmin: true, role, tableMissing: false }, "read", { area: "library" }).allowed, true, role);
+  }
+});
+
+test("l21 fixer (money L3 / L4): review moderation is reviews.moderate (super_admin, partner_ops) and binds to the text seen", () => {
+  const patch = handler("platform-reviews/[id]/route.ts", "PATCH");
+  assert.ok(patch.includes('await requireStaff("reviews.moderate")'));
+  assert.ok(patch.includes("p_seen_at: seenAt"), "the decision carries the updated_at the moderator saw");
+  assert.ok(patch.includes('if (data === "changed")') && /code: "review_changed" \}, \{ status: 409 \}/.test(patch));
+  assert.ok(handler("platform-reviews/route.ts", "GET").includes('await requireStaff("reviews.moderate")'));
+  for (const role of ["super_admin", "partner_ops"] as const) {
+    assert.equal(staffDecision({ isAdmin: true, role, tableMissing: false }, "reviews.moderate").allowed, true, role);
+  }
+  for (const role of ["operations", "auditor"] as const) {
+    assert.equal(staffDecision({ isAdmin: true, role, tableMissing: false }, "reviews.moderate").allowed, false, role);
+  }
+  const sql = readFileSync(join(ADMIN_API, "..", "..", "..", "..", "..", "supabase", "migrations", "20261220_41_platform_reviews.sql"), "utf8");
+  assert.ok(sql.includes("where id = p_id and updated_at = p_seen_at;"));
+  assert.ok(sql.includes("drop function if exists public.platform_review_moderate(uuid, uuid, text, text);"));
 });

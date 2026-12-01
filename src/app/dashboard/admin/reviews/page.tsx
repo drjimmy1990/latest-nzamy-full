@@ -7,7 +7,8 @@
 // reviews that verified lawyers write (public.platform_reviews, 20261220_41):
 // GET /api/v1/admin/platform-reviews lists them, PATCH
 // /api/v1/admin/platform-reviews/[id] publishes or refuses one (staff action
-// community.moderate, one audit row each). Only an approved review reaches
+// reviews.moderate — super_admin and partner_ops, owner file 01 / 04; bound to
+// the text shown: a resubmission since answers 409; one audit row each). Only an approved review reaches
 // <VerifiedReviewsSection />; a test account's review is never published.
 
 import { useCallback, useEffect, useState } from "react";
@@ -65,7 +66,7 @@ export default function AdminReviewsPage() {
     void load();
   }, [load]);
 
-  async function decide(id: string, decision: "approve" | "reject") {
+  async function decide(id: string, decision: "approve" | "reject", seenAt: string) {
     let reason: string | null = null;
     if (decision === "reject") {
       reason = window.prompt("سبب الرفض (اختياري، لا يظهر للعموم):") ?? null;
@@ -75,7 +76,8 @@ export default function AdminReviewsPage() {
       const res = await fetch(`/api/v1/admin/platform-reviews/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision, reason }),
+        // the text's updatedAt as the list gave it: a resubmission since → 409 (l21 fixer)
+        body: JSON.stringify({ decision, reason, seenAt }),
       });
       const j = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) setError(j?.error ?? "تعذّر حفظ القرار.");
@@ -148,7 +150,7 @@ export default function AdminReviewsPage() {
                 <button
                   type="button"
                   disabled={busy === r.id}
-                  onClick={() => decide(r.id, "approve")}
+                  onClick={() => decide(r.id, "approve", r.updatedAt)}
                   className="inline-flex items-center gap-1 rounded-xl bg-[#0B3D2E] px-3 py-1.5 text-xs font-bold text-[#C8A762] disabled:opacity-60"
                 >
                   <CheckCircle size={14} /> نشر
@@ -158,7 +160,7 @@ export default function AdminReviewsPage() {
                 <button
                   type="button"
                   disabled={busy === r.id}
-                  onClick={() => decide(r.id, "reject")}
+                  onClick={() => decide(r.id, "reject", r.updatedAt)}
                   className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold disabled:opacity-60 ${
                     isDark ? "bg-white/5 text-rose-400" : "bg-rose-50 text-rose-700"
                   }`}

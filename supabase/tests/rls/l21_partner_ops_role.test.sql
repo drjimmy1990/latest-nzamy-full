@@ -22,6 +22,9 @@
 -- NEGATIVE CONTROL: drop both 20261220_30 lines — T1 fails (the CHECK refuses
 -- 'partner_ops'); keep them but remove the policy part of §3 and T3 fails
 -- (partner_ops reads the report and the journal).
+-- NEGATIVE CONTROL 2 (l21 fixer, money L1): a copy of 20261220_30 without the
+-- «3b» block (invitations / broadcasts / entitlement requests) and without its
+-- verify loop → "T3b FAIL: partner_ops reads 1 broadcast(s)".
 -- Every assertion RAISES on failure.
 
 -- T0 setup (as postgres): p1 is an admin with partner_ops, o1 an admin with
@@ -90,6 +93,39 @@ begin
   select count(*) into n from public.journal_issues;
   if n <> 0 then raise exception 'T3 FAIL: partner_ops reads journal issues'; end if;
   raise notice 'T3 PASS: partner_ops reads and changes no issue report and no journal row';
+end $$;
+reset role;
+
+-- T3b (l21 fixer, money L1) invitations / broadcasts: no admin read or write
+-- for partner_ops; operations keeps both
+set role authenticated;
+do $$
+declare
+  n int;
+begin
+  perform set_config('test.uid', '00000000-0000-0000-0000-0000000000f1', true);
+  select count(*) into n from public.broadcasts;
+  if n <> 0 then raise exception 'T3b FAIL: partner_ops reads % broadcast(s)', n; end if;
+  begin
+    insert into public.broadcasts (title) values ('تعميم من الشريك');
+    raise exception 'T3b FAIL: partner_ops wrote a broadcast';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into n from public.invitations;
+  if n <> 0 then raise exception 'T3b FAIL: partner_ops reads % invitation(s) of others', n; end if;
+  begin
+    insert into public.invitations (inviter_id) values (auth.uid());
+    raise exception 'T3b FAIL: partner_ops minted an invitation';
+  exception when insufficient_privilege then null;
+  end;
+
+  perform set_config('test.uid', '00000000-0000-0000-0000-0000000000f2', true);
+  select count(*) into n from public.broadcasts;
+  if n <> 1 then raise exception 'T3b FAIL: operations reads % broadcast(s), expected 1', n; end if;
+  select count(*) into n from public.invitations;
+  if n <> 1 then raise exception 'T3b FAIL: operations reads % invitation(s), expected 1', n; end if;
+  insert into public.broadcasts (title) values ('تعميم من العمليات');
+  raise notice 'T3b PASS: partner_ops reads and writes no broadcast and no invitation; operations keeps both';
 end $$;
 reset role;
 

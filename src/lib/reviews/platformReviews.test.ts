@@ -133,7 +133,8 @@ test("routes: public GET reads the approved list only; POST alerts after a succe
   assert.ok(pub.indexOf("if (outcome.status === 201)") < pub.indexOf("await dispatchVerifiedReviewAlert("));
   assert.doesNotMatch(pub, /from\("platform_reviews"\)\s*\.\s*(insert|update|upsert)/);
   const adminPatch = read("app/api/v1/admin/platform-reviews/[id]/route.ts");
-  assert.ok(adminPatch.indexOf('await requireStaff("community.moderate")') < adminPatch.indexOf('.rpc("platform_review_moderate"'));
+  assert.ok(adminPatch.indexOf('await requireStaff("reviews.moderate")') > -1, "l21 fixer (L4): the moderators' action");
+  assert.ok(adminPatch.indexOf('await requireStaff("reviews.moderate")') < adminPatch.indexOf('.rpc("platform_review_moderate"'));
   assert.ok(adminPatch.indexOf('.rpc("platform_review_moderate"') < adminPatch.indexOf("logAdminAction("));
   const counter = read("app/api/v1/admin/library-counter/route.ts");
   assert.equal((counter.match(/await requireStaff\("settings\.write", \{ area: "library" \}\)/g) ?? []).length, 2, "GET and PATCH are super admin only (l21 integration: + the library area, partner rule)");

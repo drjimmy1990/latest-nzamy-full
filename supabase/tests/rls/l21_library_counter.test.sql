@@ -22,7 +22,8 @@
 --   R1  reviews: only a verified lawyer submits; bad input is 'invalid';
 --   R2  pending is never published; approved is; at most p_limit rows with the
 --       total; a resubmission goes back to pending; a test account is never
---       published;
+--       published; (l21 fixer, money L3) approving with the updated_at of a
+--       text that was resubmitted since answers 'changed' and writes nothing;
 --   R3  RLS: a lawyer reads only his own row (not moderated_by / reject_reason) and writes nothing.
 -- Both migrations run TWICE (re-runnable), then their _verify.sql blocks.
 --
@@ -51,6 +52,14 @@
 -- NEGATIVE CONTROL 2 (must FAIL): a copy of 20261220_40 whose
 --   «greatest(v_shown, v_last)» is replaced by «v_shown» (the self-check's
 --   text too) → "C5 FAIL: the number went down".
+-- NEGATIVE CONTROL 3 (l21 fixer, must FAIL): a copy of 20261220_41 whose
+--   «where id = p_id and updated_at = p_seen_at» is «where id = p_id» (and
+--   its own verify's 'updated_at = p_seen_at' check removed) → "R2 FAIL (L3):
+--   a text changed since it was read was approved".
+-- NEGATIVE CONTROL 4 (l21 fixer, correctness L8): the "$B" verify blocks alone
+--   on a chain WITHOUT 20261220_40 / _41 must answer f on every row and NOT
+--   raise (before the CASE guards, has_table_privilege on a missing table
+--   raised «relation does not exist»).
 -- Every assertion RAISES.
 
 \set ON_ERROR_STOP on
@@ -364,6 +373,7 @@ do $$
 declare
   r jsonb;
   rid uuid;
+  seen timestamptz;
   n int;
   tot bigint;
 begin
@@ -382,7 +392,7 @@ begin
   if exists (select 1 from public.platform_reviews_published(3)) then
     raise exception 'R2 FAIL: a pending review is published';
   end if;
-  if public.platform_review_moderate(rid, '00000000-0000-4021-8000-0000000000c1', 'approve', null) <> 'approved' then
+  if public.platform_review_moderate(rid, '00000000-0000-4021-8000-0000000000c1', 'approve', null, (select x.updated_at from public.platform_reviews x where x.id = rid)) <> 'approved' then
     raise exception 'R2 FAIL: approve did not answer approved';
   end if;
   select count(*), max(total) into n, tot from public.platform_reviews_published(3);
@@ -393,11 +403,18 @@ begin
   if (select status from public.platform_reviews where id = rid) <> 'pending' or exists (select 1 from public.platform_reviews_published(3)) then
     raise exception 'R2 FAIL: an edited review stayed published';
   end if;
-  perform public.platform_review_moderate(rid, '00000000-0000-4021-8000-0000000000c1', 'approve', null);
+  -- l21 fixer (money L3): the moderator read v2; the lawyer resubmits v3; «نشر» on v2 → 'changed', v3 stays pending
+  seen := (select updated_at from public.platform_reviews where id = rid);
+  r := public.platform_review_submit('00000000-0000-4021-8000-0000000000a1', 2, 'نص ثالث لم يقرأه المشرف بعد إطلاقاً هنا', null);
+  if public.platform_review_moderate(rid, '00000000-0000-4021-8000-0000000000c1', 'approve', null, seen) <> 'changed'
+     or (select status from public.platform_reviews where id = rid) <> 'pending' then
+    raise exception 'R2 FAIL (L3): a text changed since it was read was approved';
+  end if;
+  perform public.platform_review_moderate(rid, '00000000-0000-4021-8000-0000000000c1', 'approve', null, (select x.updated_at from public.platform_reviews x where x.id = rid));
 
   -- a test account is never published
   r := public.platform_review_submit('00000000-0000-4021-8000-0000000000c3', 5, 'رأي من حساب تجريبي للاختبار فقط هنا', null);
-  perform public.platform_review_moderate((r ->> 'id')::uuid, '00000000-0000-4021-8000-0000000000c1', 'approve', null);
+  perform public.platform_review_moderate((r ->> 'id')::uuid, '00000000-0000-4021-8000-0000000000c1', 'approve', null, (select x.updated_at from public.platform_reviews x where x.id = (r ->> 'id')::uuid));
   if exists (select 1 from public.platform_reviews_published(12) p where p.body like 'رأي من حساب تجريبي%') then
     raise exception 'R2 FAIL: a test account''s review is published';
   end if;
@@ -406,15 +423,15 @@ begin
   for n in 1..3 loop
     r := public.platform_review_submit(('00000000-0000-4021-8001-' || lpad(n::text, 12, '0'))::uuid, 5,
                                        'تجربة ممتازة مع مكتبة نظامي رقم ' || n, null);
-    perform public.platform_review_moderate((r ->> 'id')::uuid, '00000000-0000-4021-8000-0000000000c1', 'approve', null);
+    perform public.platform_review_moderate((r ->> 'id')::uuid, '00000000-0000-4021-8000-0000000000c1', 'approve', null, (select x.updated_at from public.platform_reviews x where x.id = (r ->> 'id')::uuid));
   end loop;
   r := public.platform_review_submit('00000000-0000-4021-8001-000000000004', 3, 'رأي سيُرفض لأنه لا يخص المكتبة', null);
-  if public.platform_review_moderate((r ->> 'id')::uuid, '00000000-0000-4021-8000-0000000000c1', 'reject', 'خارج الموضوع') <> 'rejected' then
+  if public.platform_review_moderate((r ->> 'id')::uuid, '00000000-0000-4021-8000-0000000000c1', 'reject', 'خارج الموضوع', (select x.updated_at from public.platform_reviews x where x.id = (r ->> 'id')::uuid)) <> 'rejected' then
     raise exception 'R2 FAIL: reject did not answer rejected';
   end if;
   select count(*), max(total) into n, tot from public.platform_reviews_published(3);
   if n <> 3 or tot <> 4 then raise exception 'R2 FAIL: % rows, total % (expected 3 / 4)', n, tot; end if;
-  if public.platform_review_moderate(gen_random_uuid(), null, 'approve', null) <> 'not_found' then
+  if public.platform_review_moderate(gen_random_uuid(), null, 'approve', null, now()) <> 'not_found' then
     raise exception 'R2 FAIL: an unknown id is not not_found';
   end if;
   raise notice 'R1/R2 ok';

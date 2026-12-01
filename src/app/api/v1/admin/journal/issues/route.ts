@@ -29,7 +29,8 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const gate = await requireStaff("read");
+  // l21 fixer (review money L2): the journal is library administration — not for partner_ops
+  const gate = await requireStaff("read", { area: "library" });
   if (!gate.ok) return gate.response;
   try {
     const db = await createServiceClient();

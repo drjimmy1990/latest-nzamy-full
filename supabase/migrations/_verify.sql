@@ -9827,7 +9827,17 @@ select '20261220_30: no is_admin() session policy on library_issue_reports / jou
                    join pg_catalog.pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
                   where c.relname in ('library_issue_reports', 'journal_entries', 'journal_issues', 'journal_issue_entries', 'journal_issue_sends')
                     and coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), '') like '%is_admin()%'
-                    and pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), ''), 'partner_ops') = 0), false);
+                    and pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), ''), 'partner_ops') = 0), false)
+union all
+select '20261220_30 (l21 fixer, money L1): invitations_admin_all / broadcasts_admin_all / entitlement_requests_admin_update keep is_admin() and leave partner_ops out (run 20261220_30 again after any re-run of 20261016_09 / 20260716_security_hardening)',
+       coalesce((select count(*) = 3
+                        and bool_and(pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), '') || coalesce(pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid), ''), 'partner_ops') > 0
+                                     and pg_catalog.strpos(coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), ''), 'is_admin()') > 0)
+                   from pg_catalog.pg_policy p
+                   join pg_catalog.pg_class c on c.oid = p.polrelid
+                   join pg_catalog.pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+                  where (c.relname, p.polname) in (('invitations', 'invitations_admin_all'), ('broadcasts', 'broadcasts_admin_all'),
+                                                   ('entitlement_requests', 'entitlement_requests_admin_update'))), false);
 -- <<< verify:l21_partner_ops_role
 -- >>> verify:l21_owner_refers_to_article — supabase/tests/rls/library_refers_to_article_l21.test.sql
 -- Batch l21 library (delivery 30-Nov §2.2): run 20261220_70 AFTER 20261202_30, before or after the deploy, BEFORE the importer --apply.
@@ -9882,20 +9892,23 @@ select 'l21 library: the orphan empty test note 9ad963d0 is gone (run 20261220_7
 -- >>> verify:l21_library_counter
 -- Batch l21 counter (owner file 04 §1, TC-19): run 20261220_40 BEFORE the deploy.
 select 'l21 counter: library_counter_state / library_counter_steps exist, RLS on, closed to anon / authenticated (run 20261220_40)' as check,
-       to_regclass('public.library_counter_state') is not null
-       and to_regclass('public.library_counter_steps') is not null
-       and coalesce((select bool_and(c.relrowsecurity) from pg_catalog.pg_class c
-                      where c.oid in (to_regclass('public.library_counter_state'), to_regclass('public.library_counter_steps'))), false)
-       and not coalesce(has_table_privilege('authenticated', 'public.library_counter_state', 'SELECT'), true)
-       and not coalesce(has_table_privilege('anon', 'public.library_counter_steps', 'SELECT'), true) as ok;
+       -- l21 fixer (correctness L8): CASE guards — a text name is never resolved before the tables exist
+       case when to_regclass('public.library_counter_state') is null or to_regclass('public.library_counter_steps') is null then false else
+         coalesce((select bool_and(c.relrowsecurity) from pg_catalog.pg_class c
+                    where c.oid in (to_regclass('public.library_counter_state'), to_regclass('public.library_counter_steps'))), false)
+         and not coalesce(has_table_privilege('authenticated', 'public.library_counter_state', 'SELECT'), true)
+         and not coalesce(has_table_privilege('anon', 'public.library_counter_steps', 'SELECT'), true)
+       end as ok;
 select 'l21 counter: library_counter_public / _tick / _real / _settings / _admin are definer, search_path '''', service role only (run 20261220_40)' as check,
-       coalesce((select count(*) = 5 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
-                   from pg_catalog.pg_proc p
-                  where p.oid in (to_regprocedure('public.library_counter_public()'), to_regprocedure('public.library_counter_tick(text)'),
-                                  to_regprocedure('public.library_counter_real(text)'), to_regprocedure('public.library_counter_settings(text)'),
-                                  to_regprocedure('public.library_counter_admin()'))), false)
-       and not coalesce(has_function_privilege('anon', 'public.library_counter_public()', 'EXECUTE'), true)
-       and not coalesce(has_function_privilege('authenticated', 'public.library_counter_tick(text)', 'EXECUTE'), true) as ok;
+       case when to_regprocedure('public.library_counter_public()') is null or to_regprocedure('public.library_counter_tick(text)') is null then false else
+         coalesce((select count(*) = 5 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+                     from pg_catalog.pg_proc p
+                    where p.oid in (to_regprocedure('public.library_counter_public()'), to_regprocedure('public.library_counter_tick(text)'),
+                                    to_regprocedure('public.library_counter_real(text)'), to_regprocedure('public.library_counter_settings(text)'),
+                                    to_regprocedure('public.library_counter_admin()'))), false)
+         and not coalesce(has_function_privilege('anon', 'public.library_counter_public()', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.library_counter_tick(text)', 'EXECUTE'), true)
+       end as ok;
 select 'l21 counter: the tick keeps the never-down rule, the lock and the stored steps (run 20261220_40)' as check,
        coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'greatest(v_shown, v_last)') > 0
                         and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'pg_advisory_xact_lock') > 0
@@ -9907,20 +9920,28 @@ select 'l21 counter: platform_settings library_counter and founder_counter exist
 -- >>> verify:l21_platform_reviews
 -- Batch l21 counter (owner file 04 §2, TC-21): run 20261220_41 BEFORE the deploy.
 select 'l21 reviews: platform_reviews exists, RLS on, own-row read only, no anon read, no authenticated write (run 20261220_41)' as check,
-       to_regclass('public.platform_reviews') is not null
-       and coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.platform_reviews')), false)
-       and not coalesce(has_table_privilege('anon', 'public.platform_reviews', 'SELECT'), true)
-       and not coalesce(has_table_privilege('authenticated', 'public.platform_reviews', 'INSERT'), true)
-       and not coalesce(has_table_privilege('authenticated', 'public.platform_reviews', 'UPDATE'), true)
-       and not exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'platform_reviews' and cmd <> 'SELECT') as ok;
-select 'l21 reviews: platform_review_submit / _moderate / platform_reviews_published are definer, service role only (run 20261220_41)' as check,
-       coalesce((select count(*) = 3 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
-                   from pg_catalog.pg_proc p
-                  where p.oid in (to_regprocedure('public.platform_review_submit(uuid, integer, text, text)'),
-                                  to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text)'),
-                                  to_regprocedure('public.platform_reviews_published(integer)'))), false)
-       and not coalesce(has_function_privilege('anon', 'public.platform_reviews_published(integer)', 'EXECUTE'), true)
-       and not coalesce(has_function_privilege('authenticated', 'public.platform_review_submit(uuid, integer, text, text)', 'EXECUTE'), true) as ok;
+       -- l21 fixer (correctness L8): CASE guards — a text name is never resolved before the table exists
+       case when to_regclass('public.platform_reviews') is null then false else
+         coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.platform_reviews')), false)
+         and not coalesce(has_table_privilege('anon', 'public.platform_reviews', 'SELECT'), true)
+         and not coalesce(has_table_privilege('authenticated', 'public.platform_reviews', 'INSERT'), true)
+         and not coalesce(has_table_privilege('authenticated', 'public.platform_reviews', 'UPDATE'), true)
+         and not exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'platform_reviews' and cmd <> 'SELECT')
+       end as ok;
+select 'l21 reviews: platform_review_submit / _moderate (bound to the text seen) / platform_reviews_published are definer, service role only (run 20261220_41)' as check,
+       case when to_regprocedure('public.platform_review_submit(uuid, integer, text, text)') is null
+              or to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)') is null
+              or to_regprocedure('public.platform_reviews_published(integer)') is null then false else
+         coalesce((select count(*) = 3 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+                     from pg_catalog.pg_proc p
+                    where p.oid in (to_regprocedure('public.platform_review_submit(uuid, integer, text, text)'),
+                                    to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)'),
+                                    to_regprocedure('public.platform_reviews_published(integer)'))), false)
+         and not coalesce(has_function_privilege('anon', 'public.platform_reviews_published(integer)', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.platform_review_submit(uuid, integer, text, text)', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.platform_review_moderate(uuid, uuid, text, text, timestamptz)', 'EXECUTE'), true)
+         and to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text)') is null
+       end as ok;
 -- <<< verify:l21_platform_reviews
 -- >>> verify:l21_execution_article_conditions_m237 — l21 fixer (review correctness H1); Docker inputs in the l21 fixer report
 -- Batch l21 (owner v4.5 P-07, the second article): run 20261220_74 after 20261215_80; before or after the deploy.

@@ -28,8 +28,13 @@
 --     {"status": "invalid"}. Only profiles.user_type = 'lawyer' with
 --     lawyer_profiles.verification_status = 'verified'. A second submission
 --     replaces the text and goes back to pending (re-moderated).
---   platform_review_moderate(id, actor, decision, reason) → 'approved' |
---     'rejected' | 'not_found'. decision is 'approve' or 'reject'.
+--   platform_review_moderate(id, actor, decision, reason, seen_at) → 'approved'
+--     | 'rejected' | 'not_found' | 'changed'. decision is 'approve' or
+--     'reject'. seen_at is the row's updated_at the moderator saw (l21 fixer,
+--     review money L3): the decision applies only to that exact text — a
+--     resubmission since (submit bumps updated_at) answers 'changed' and
+--     nothing is written. The 4-argument form of the first l21 draft is
+--     dropped (never run anywhere).
 --   platform_reviews_published(limit) → the approved rows, newest first,
 --     only public columns, with the total; test / demo accounts, banned,
 --     deleted and deletion-requested accounts are never published.
@@ -41,7 +46,7 @@
 --
 -- ROLLBACK (manual):
 --   drop function if exists public.platform_reviews_published(integer);
---   drop function if exists public.platform_review_moderate(uuid, uuid, text, text);
+--   drop function if exists public.platform_review_moderate(uuid, uuid, text, text, timestamptz);
 --   drop function if exists public.platform_review_submit(uuid, integer, text, text);
 --   drop table if exists public.platform_reviews;
 -- =============================================================================
@@ -144,14 +149,19 @@ begin
   on conflict (user_id) do update
      set rating = excluded.rating, body = excluded.body, display_name = excluded.display_name,
          status = 'pending', moderated_by = null, moderated_at = null, reject_reason = null,
-         updated_at = now()
+         -- clock_timestamp(): every resubmission gets its own stamp, which the
+         -- moderation binds to (l21 fixer, money L3)
+         updated_at = clock_timestamp()
   returning r.id into v_id;
   return jsonb_build_object('status', 'submitted', 'id', v_id);
 end
 $fn$;
 
 -- ── moderate ─────────────────────────────────────────────────────────────────
-create or replace function public.platform_review_moderate(p_id uuid, p_actor uuid, p_decision text, p_reason text)
+-- the first l21 draft's 4-argument form (no text binding) — never run anywhere
+drop function if exists public.platform_review_moderate(uuid, uuid, text, text);
+
+create or replace function public.platform_review_moderate(p_id uuid, p_actor uuid, p_decision text, p_reason text, p_seen_at timestamptz)
 returns text
 language plpgsql
 volatile
@@ -164,16 +174,23 @@ begin
   if p_decision is null or p_decision not in ('approve', 'reject') then
     raise exception 'platform_review_moderate: decision must be approve or reject' using errcode = '22023';
   end if;
+  if p_seen_at is null then
+    raise exception 'platform_review_moderate: seen_at (the updated_at the moderator saw) is required' using errcode = '22023';
+  end if;
   v_status := case when p_decision = 'approve' then 'approved' else 'rejected' end;
+  -- l21 fixer (money L3): only the text the moderator saw
   update public.platform_reviews
      set status = v_status, moderated_by = p_actor, moderated_at = now(),
          reject_reason = case when v_status = 'rejected' then left(nullif(btrim(coalesce(p_reason, '')), ''), 300) end,
          updated_at = now()
-   where id = p_id;
-  if not found then
-    return 'not_found';
+   where id = p_id and updated_at = p_seen_at;
+  if found then
+    return v_status;
   end if;
-  return v_status;
+  if exists (select 1 from public.platform_reviews where id = p_id) then
+    return 'changed';
+  end if;
+  return 'not_found';
 end
 $fn$;
 
@@ -206,8 +223,8 @@ $fn$;
 
 comment on function public.platform_review_submit(uuid, integer, text, text) is
   'l21 (owner file 04 §2): a verified lawyer submits or replaces his platform review (back to pending). Service role only.';
-comment on function public.platform_review_moderate(uuid, uuid, text, text) is
-  'l21 (owner file 04 §2): the administration approves or rejects a platform review. Service role only (the route gates the staff action and audits).';
+comment on function public.platform_review_moderate(uuid, uuid, text, text, timestamptz) is
+  'l21 (owner file 04 §2): the administration approves or rejects a platform review — only the text whose updated_at the moderator saw (p_seen_at), else ''changed'' (l21 fixer). Service role only (the route gates reviews.moderate and audits).';
 comment on function public.platform_reviews_published(integer) is
   'l21 (owner file 04 §2): the approved platform reviews (1..12, newest approval first) with the total; test / banned / deleted accounts never shown. Service role only.';
 
@@ -216,7 +233,7 @@ declare
   f text;
 begin
   foreach f in array array['public.platform_review_submit(uuid, integer, text, text)',
-                           'public.platform_review_moderate(uuid, uuid, text, text)',
+                           'public.platform_review_moderate(uuid, uuid, text, text, timestamptz)',
                            'public.platform_reviews_published(integer)'] loop
     execute format('revoke all on function %s from public', f);
     if exists (select 1 from pg_roles where rolname = 'anon') then
@@ -259,7 +276,7 @@ begin
     end if;
   end if;
   foreach f in array array['public.platform_review_submit(uuid, integer, text, text)',
-                           'public.platform_review_moderate(uuid, uuid, text, text)',
+                           'public.platform_review_moderate(uuid, uuid, text, text, timestamptz)',
                            'public.platform_reviews_published(integer)'] loop
     if to_regprocedure(f) is null then
       missing := missing || format(' %s is missing;', f);
@@ -270,6 +287,13 @@ begin
       missing := missing || format(' %s is callable by anon / authenticated;', f);
     end if;
   end loop;
+  if to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text)') is not null then
+    missing := missing || ' the unbound 4-argument platform_review_moderate still exists;';
+  end if;
+  if to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)') is not null
+     and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)')), 'updated_at = p_seen_at') = 0 then
+    missing := missing || ' platform_review_moderate does not bind the decision to the text seen;';
+  end if;
   if missing <> '' then
     raise exception 'l21_platform_reviews verify:%', missing;
   end if;
