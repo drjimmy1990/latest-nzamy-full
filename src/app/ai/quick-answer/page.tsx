@@ -43,7 +43,7 @@ import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
  * marker to its text; it never shows an answer of its own.
  *
  * S3-06: examples, collapsible sources, the shared result actions, a reset and
- * the next tools. The price is the registry's (owner ٤١٢: 10 points).
+ * the next tools. The price is the registry's (owner P-12, 1 Dec 2026: 5 points; was 10, ٤١٢).
  *
  * Owner ٣٠ (18 Nov 2026, batch l7 decision 6): the free questions are a
  * once-per-account allowance; the daily free quick question (owner ٤١٢) is

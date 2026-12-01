@@ -1931,9 +1931,10 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     tier: "fast",
     roles: REGISTERED_ROLES,
     consultantBlocked: false,
-    // Owner ٤١٢ (7 Nov 2026): 10 points. Its daily free question was replaced
+    // Owner P-12 (1 Dec 2026, batch l21): 5 points everywhere (was 10, owner
+    // ٤١٢), the library researcher's rate. Its daily free question was replaced
     // by the once-per-account free questions (owner ٣٠, 18 Nov; batch l7).
-    price: () => 10,
+    price: () => 5,
     // Register 4 / 36 (batch l9): an INDIVIDUAL's 5 free questions are here,
     // on the general assistant (freeQuestion.freeQuestionToolFor); a lawyer's
     // stay on the library assistant.
