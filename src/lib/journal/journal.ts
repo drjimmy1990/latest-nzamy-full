@@ -551,15 +551,30 @@ export function openWindowOnSend(
 /**
  * The owner's word is ONE month from the sending: an admin may shorten or
  * close the window, never stretch it past one calendar month after the issue
- * started sending (or after `now`, before it sends). null (closed) is always
- * allowed.
+ * started sending. null (closed) is always allowed.
+ *
+ * l21 fixer (review money L7): once a window is set it can only be SHORTENED
+ * (a later date than the current one is refused), and an issue not yet sent
+ * counts its month from its approval (approved_at), not from today — so the
+ * window can never be pushed forward day after day, nor by closing and
+ * reopening it. Only a draft (never approved) counts from `now`.
  */
-export function openUntilAllowed(untilIso: string | null, sendStartedAt: string | null | undefined, now: Date = new Date()): boolean {
+export function openUntilAllowed(
+  untilIso: string | null,
+  sendStartedAt: string | null | undefined,
+  now: Date = new Date(),
+  current: string | null | undefined = null,
+  approvedAt: string | null | undefined = null,
+): boolean {
   if (untilIso === null) return true;
   const until = Date.parse(untilIso);
+  if (!Number.isFinite(until)) return false;
+  const currentMs = current ? Date.parse(current) : NaN;
+  if (Number.isFinite(currentMs) && until > currentMs) return false;
   const startMs = sendStartedAt ? Date.parse(sendStartedAt) : NaN;
-  const base = Number.isFinite(startMs) ? new Date(startMs) : now;
-  return Number.isFinite(until) && until <= plusOneMonth(base).getTime() + 86_400_000;
+  const approvedMs = approvedAt ? Date.parse(approvedAt) : NaN;
+  const base = Number.isFinite(startMs) ? new Date(startMs) : Number.isFinite(approvedMs) ? new Date(approvedMs) : now;
+  return until <= plusOneMonth(base).getTime() + 86_400_000;
 }
 
 /** The admin's date picker (YYYY-MM-DD) → the end of that Riyadh day as ISO, "" → null, else undefined (invalid). */
