@@ -9724,3 +9724,17 @@ select 'l21 library: basis-changed alerts — library_graph.basis_alerts server-
                              to_regprocedure('public.library_principle_basis_alerts(text[])')))
        end, false) as ok;
 -- <<< verify:l21_basis_alerts
+-- >>> verify:l21_execution_article_m237 — Docker inputs in the l21 library report (p07_*)
+-- Batch l21 (owner v4.5 P-07): run 20261220_73 after 20261215_80 (and _81 if it ran); before or after the deploy. Replaces the l20 md5 check above, which reads false after it.
+select 'l21 P-07: cancellation-execution-imprisonment-saudi-2026 is written on نظام التنفيذ 1447هـ (م/237) — no م/53, no abolition claim in the body or the FAQ (run 20261220_73)' as check,
+       coalesce((select position('م/237' in coalesce(a.body, '')) > 0
+                        and position('م/53' in coalesce(a.body, '')) = 0
+                        and position('نعم، اعتمد النظام الجديد' in coalesce(a.aeo_pairs::text, '')) = 0
+                   from public.articles a where a.slug = 'cancellation-execution-imprisonment-saudi-2026'), false) as ok;
+-- <<< verify:l21_execution_article_m237
+-- >>> verify:l21_orphan_test_note — Docker inputs in the l21 library report (note_*)
+-- Batch l21 library (delivery 30-Nov §2.6): 20261220_72 is a dry run without -v confirm; with it, it deletes the one orphan empty test note.
+select 'l21 library: the orphan empty test note 9ad963d0 is gone (run 20261220_72 with -v confirm=DELETE-ORPHAN-NOTE-9ad963d0)' as check,
+       coalesce(to_regclass('public.law_article_notes') is not null
+                and not exists (select 1 from public.law_article_notes where id = '9ad963d0-7997-46bd-9aeb-f7d3419a49f3'), false) as ok;
+-- <<< verify:l21_orphan_test_note
