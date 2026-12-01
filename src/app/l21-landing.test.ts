@@ -268,6 +268,8 @@ test("/founder: no LAWYER30 banner; the 6 + 1 bridge only for a lawyer whose lib
   assert.ok(bridge.includes("if (!show) return null;"));
   assert.ok(FOUNDER_MEMO_BRIDGE.title.includes("٦ + ١ = ٧"));
   assert.ok(FOUNDER_MEMO_BRIDGE.text.includes("ستة أعمال") && FOUNDER_MEMO_BRIDGE.text.includes("١٣ شهراً"));
+  // founderCampaignCopy rule: the library is a year from activation, never «٣٦٥ يوماً» on /founder
+  assert.doesNotMatch(FOUNDER_MEMO_BRIDGE.text, /٣٦٥/);
 });
 
 // ── /about (P-09) ───────────────────────────────────────────────────────────
