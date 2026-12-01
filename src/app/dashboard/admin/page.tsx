@@ -48,7 +48,7 @@ export default function AdminDashboard() {
   const { staffRole } = useUser();
   const libraryArea = staffMaySee(staffRole, "library.admin");
 
-  const TABS: {id:ActiveTab;label:string;icon:React.ElementType}[] = [
+  const ALL_TABS: {id:ActiveTab;label:string;icon:React.ElementType}[] = [
     {id:"overview",    label:"نظرة عامة",     icon:ChartBar},
     {id:"library",     label:"المكتبة القانونية", icon:BookOpen},
     {id:"community",   label:"المجتمع",        icon:ChatTeardrop},
@@ -57,7 +57,8 @@ export default function AdminDashboard() {
     {id:"corporates",  label:"إدارة الشركات",    icon:Buildings},
     {id:"team",        label:"فريق نظامي",     icon:UsersThree},
     {id:"system",      label:"صحة النظام",     icon:ShieldCheck},
-  ].filter(t => t.id !== "library" || libraryArea);
+  ];
+  const TABS = ALL_TABS.filter(t => t.id !== "library" || libraryArea);
 
   return (
     <div className="p-5 md:p-7 space-y-5 min-h-screen text-zinc-100" dir="rtl">
