@@ -35,7 +35,7 @@ function HubLinks({ current }: { current: LibraryDocKind }) {
         {HUB_KINDS.map((k) => (
           <li key={k}>
             <Link
-              href={hubRootPath(k)}
+              href={hubPagePath(k, 1)}
               aria-current={k === current ? "page" : undefined}
               className={`inline-block rounded-full border px-3 py-1 font-bold ${
                 k === current
@@ -162,7 +162,8 @@ function ClosedHub({ kind }: { kind: LibraryDocKind }) {
 export async function LibraryHubPage({ kind, rawPage }: { kind: LibraryDocKind; rawPage?: string }) {
   const page = rawPage === undefined ? 1 : parseHubPage(rawPage);
   if (page === null) notFound();
-  if (rawPage !== undefined && page === 1) permanentRedirect(hubRootPath(kind));
+  // l21 (§2.2ن): the laws hub's page 1 lives at /laws/page/1 (/laws is the catalogue).
+  if (rawPage !== undefined && page === 1 && kind !== "law") permanentRedirect(hubRootPath(kind));
   const load = await loadHubPage(kind, page);
   if (load.status === "past-end") notFound();
   return (
@@ -177,21 +178,20 @@ export async function LibraryHubPage({ kind, rawPage }: { kind: LibraryDocKind; 
 }
 
 /**
- * Page 1 of the laws hub under the /laws catalogue. A failed read leaves the
- * list out of this one render (the catalogue above is the page) — never a
- * kept empty list: the read is not cached on a throw.
+ * Under the /laws catalogue (batch l21, library delivery 30-Nov §2.2ن — the
+ * owner's screenshot): no longer the list of 100 titles and its 44 pages, only
+ * a small link to that index, /laws/page/1. A plain server-rendered <a>
+ * outside the catalogue's guard, so a crawler still finds every hub page from
+ * /laws (and the library sitemap lists them).
  */
-export async function LawsIndexHub() {
-  let hub: HubPage;
-  try {
-    const load = await loadHubPage("law", 1);
-    if (load.status !== "ok") return null;
-    hub = load.hub;
-  } catch (err) {
-    console.error("[library-hub] /laws list failed:", err);
-    return null;
-  }
-  return <LibraryHubList hub={hub} headingLevel="h2" />;
+export function LawsIndexLink() {
+  return (
+    <nav dir="rtl" aria-label="فهرس المكتبة" className="mx-auto w-full max-w-5xl px-4 pb-8 pt-2 text-center text-xs">
+      <Link href={hubPagePath("law", 1)} className="text-zinc-500 underline-offset-2 hover:text-[#0B3D2E] hover:underline dark:text-zinc-400 dark:hover:text-[#C8A762]">
+        فهرس الأنظمة واللوائح (قائمة العناوين)
+      </Link>
+    </nav>
+  );
 }
 
 /**

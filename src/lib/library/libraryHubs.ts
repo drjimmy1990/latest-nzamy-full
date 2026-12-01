@@ -71,8 +71,14 @@ export function hubRootPath(kind: LibraryDocKind): string {
   return HUB_ROOT[kind];
 }
 
-/** The path of page `page` of a hub: page 1 is the hub itself. */
+/**
+ * The path of page `page` of a hub: page 1 is the hub itself — except the
+ * laws hub, whose page 1 is /laws/page/1 since batch l21 (library delivery
+ * 30-Nov §2.2ن, the owner's screenshot): /laws is the catalogue, and the long
+ * list of titles left its foot for this index page (still in the sitemap).
+ */
 export function hubPagePath(kind: LibraryDocKind, page: number): string {
+  if (kind === "law") return `${HUB_ROOT.law}/page/${Math.max(1, page)}`;
   return page <= 1 ? HUB_ROOT[kind] : `${HUB_ROOT[kind]}/page/${page}`;
 }
 
@@ -150,7 +156,7 @@ export function buildHubJsonLd(hub: HubPage): Record<string, unknown> {
     crumbs.push({ name: "مكتبة الأنظمة", item: `${SITE_URL}/laws` });
     if (hub.kind !== "law") crumbs.push({ name: HUB_TITLE[hub.kind], item: `${SITE_URL}${HUB_ROOT[hub.kind]}` });
   }
-  if (hub.page > 1) crumbs.push({ name, item: url });
+  if (hub.page > 1 || hub.kind === "law") crumbs.push({ name, item: url });
   return {
     "@context": "https://schema.org",
     "@graph": [
