@@ -33,7 +33,7 @@ import {
   LIBRARY_FROM_PARAM, consumeLibraryHandoff, discardLibraryHandoff, notesWithLibraryText,
 } from "@/lib/ai/libraryDrafterHandoff";
 import {
-  FREE_MEMO_AUTO_AR, FREE_MEMO_BANNER_AR, FREE_MEMO_ENDPOINT, FREE_MEMO_EXPIRED_AR, FREE_MEMO_KIND_AR,
+  FREE_MEMO_AUTO_AR, FREE_MEMO_BANNER_AR, FREE_MEMO_ENDPOINT, FREE_MEMO_HREF, FREE_MEMO_EXPIRED_AR, FREE_MEMO_KIND_AR,
   FREE_MEMO_METHOD_AR, FREE_MEMO_NONE_AR, FREE_MEMO_SUBMIT_AR, FREE_MEMO_TITLE_AR, FREE_MEMO_USE_PARAM,
   FREE_MEMO_USED_AR, parseFreeMemoView, type FreeMemoView,
 } from "@/lib/membership/freeMemo";
@@ -69,15 +69,10 @@ export default function AIDraftPage() {
   const freeMemoParam = searchParams.get("use") === FREE_MEMO_USE_PARAM;
   const [freeMemo, setFreeMemo] = useState<FreeMemoView | null>(null);
   const [freeMemoAuto, setFreeMemoAuto] = useState(false);
-  useEffect(() => {
-    if (!freeMemoParam) return;
-    const ctrl = new AbortController();
-    fetch(FREE_MEMO_ENDPOINT, { cache: "no-store", signal: ctrl.signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: unknown) => { if (!ctrl.signal.aborted) setFreeMemo(parseFreeMemoView(json)); })
-      .catch(() => { /* no banner: the page works as usual */ });
-    return () => ctrl.abort();
-  }, [freeMemoParam]);
+  // A sign-in redirect keeps only the path (proxy.ts ?from=), so a lawyer who
+  // came from the offer or the WhatsApp link without a session lands here
+  // without ?use=free-memo: his state is read too and a link brings him back.
+  const isLawyer = user.userType === "lawyer";
   const freeMemoActive = freeMemoParam && freeMemo?.state === "available" && freeMemo.mode === "manual" && !freeMemoAuto;
 
   // L14 (owner LIVE-F02, NOTE-22): a pleading is written by the AI by
@@ -188,14 +183,34 @@ export default function AIDraftPage() {
     setLibraryNotice({ sourceLabel: handoff.sourceLabel, truncated: handoff.truncated });
   }, [fromLibrary, setNotesText]);
 
+  // l21: the free memo's state (read for ?use=free-memo, and for any lawyer — see above)
+  useEffect(() => {
+    if (!freeMemoParam && !isLawyer) return;
+    const ctrl = new AbortController();
+    fetch(FREE_MEMO_ENDPOINT, { cache: "no-store", signal: ctrl.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: unknown) => { if (!ctrl.signal.aborted) setFreeMemo(parseFreeMemoView(json)); })
+      .catch(() => { /* no banner: the page works as usual */ });
+    return () => ctrl.abort();
+  }, [freeMemoParam, isLawyer]);
+
   const card = isDark
     ? "bg-zinc-900 border border-white/[0.06] rounded-2xl"
     : "bg-white border border-zinc-200/70 rounded-2xl";
+
+  // l21: the free memo waits and the page was opened without ?use=free-memo
+  const freeMemoReminder = !freeMemoParam && freeMemo?.state === "available" && freeMemo.mode === "manual" ? (
+    <p role="status" className={`rounded-2xl border px-4 py-3 text-[12px] font-semibold ${isDark ? "border-[#C8A762]/25 bg-[#C8A762]/5 text-zinc-300" : "border-[#C8A762]/40 bg-[#C8A762]/[0.08] text-zinc-700"}`}>
+      لديك مذكرة قانونية مجانية واحدة لأي نوع من عرض المكتبة.{" "}
+      <a href={FREE_MEMO_HREF} className="underline underline-offset-2">استخدمها الآن</a>
+    </p>
+  ) : null;
 
   // ── Pre-step: route chooser ────────────────────────────────────────────────
   if (preMode === "pre") {
     return (
       <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>
+        {freeMemoReminder}
         <DraftPreStep onStartDraft={() => setPreMode("draft")} initialMode={modeParam} />
       </div>
     );
@@ -227,6 +242,8 @@ export default function AIDraftPage() {
           <p className={`text-[13px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>صياغة جديدة — ٣ خطوات</p>
         </div>
       </div>
+
+      {freeMemoReminder}
 
       {freeMemoParam && freeMemo && (
         <div role="status" className={`rounded-2xl border px-4 py-3 text-[12px] leading-relaxed ${isDark ? "border-[#C8A762]/25 bg-[#C8A762]/5 text-zinc-300" : "border-[#C8A762]/40 bg-[#C8A762]/[0.08] text-zinc-700"}`}>
@@ -408,7 +425,7 @@ export default function AIDraftPage() {
           )}
         </div>
       )}
-      {s.step === "submit" && !consultantBlocked && !aiPath && !freeMemoActive && libraryNote && (
+      {s.step === "submit" && !consultantBlocked && !freeMemoActive && !aiPath && libraryNote && (
         <div className="space-y-2">
           <LibraryToolRefusalNote refusal={libraryNote} isDark={isDark} />
           <p className={`text-[12px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>يمكنك إرسال الطلب لفريق نظامي ليصوغه لك أدناه.</p>

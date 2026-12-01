@@ -59,7 +59,9 @@
 --      free_memo, memo_kind, estimated_points from ai_draft_prices), the
 --      free_memo_uses row and remaining - 1.
 --
---   7. A cancelled free-memo request (from any state but completed) gives
+--   7. A cancelled free-memo request that was never delivered (not completed,
+--      no metadata.deliverable.deliveredAt — a revision puts a delivered
+--      order back to in_review, it still counts as delivered) gives
 --      its credit back ONCE — trigger trg_90_service_requests_free_memo_restore
 --      (the same rule as ai_fail_run for a failed credit run).
 --
@@ -529,6 +531,12 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- a memo already delivered never comes back, even when a revision request
+  -- (request_service_order_revision) has put the order back to in_review —
+  -- the same test as public.service_request_delivered_at (20260917)
+  if nullif(btrim(coalesce(old.metadata #>> '{deliverable,deliveredAt}', '')), '') is not null then
+    return null;
+  end if;
   with restored as (
     update public.free_memo_uses u
        set restored_at = now()
@@ -543,7 +551,7 @@ end;
 $$;
 
 comment on function public.free_memo_restore_on_cancel() is
-  'LAWYER30 v4 (20261220_20): a free-memo request cancelled before delivery gives its credit back, once (free_memo_uses.restored_at). least() keeps remaining <= total. Trigger function only.';
+  'LAWYER30 v4 (20261220_20): a free-memo request cancelled before delivery (no metadata.deliverable.deliveredAt, not completed) gives its credit back, once (free_memo_uses.restored_at). least() keeps remaining <= total. Trigger function only.';
 
 revoke all on function public.free_memo_restore_on_cancel() from public, anon, authenticated;
 
@@ -690,6 +698,24 @@ begin
 end
 $bf$;
 
+-- ── 10. test-batch tags (20261129_90's rule for a new table) ──────────────────
+-- free_memo_uses / free_memo_nudges are children of tagged tables
+-- (membership_credits, service_requests): untagged, they would stand as
+-- «blockers» in a test batch purge of an account that used its free memo.
+do $tag$
+begin
+  if to_regprocedure('public.test_tag_attach(text, text[])') is not null
+     and to_regprocedure('public.test_tag_refresh()') is not null then
+    perform public.test_tag_attach('free_memo_uses', array['user_id']);
+    perform public.test_tag_attach('free_memo_nudges', array['user_id']);
+    perform public.test_tag_refresh();
+    raise notice '20261220_20: free_memo_uses / free_memo_nudges carry is_test / test_batch (test_tag_attach + test_tag_refresh)';
+  else
+    raise notice '20261220_20: 20261129_90 not here — the two tables are not test-tagged';
+  end if;
+end
+$tag$;
+
 -- ── verify ───────────────────────────────────────────────────────────────────
 do $verify$
 declare
@@ -752,6 +778,9 @@ begin
        or pg_catalog.strpos(def, 'sayegh_v2_enabled') = 0 or pg_catalog.strpos(def, '''LAWYER30''') = 0 then
       missing := missing || ' free_memo_request_create lost its status, row lock, switch or campaign code;';
     end if;
+  end if;
+  if pg_catalog.strpos(pg_catalog.pg_get_functiondef('public.free_memo_restore_on_cancel()'::regprocedure), 'deliveredAt') = 0 then
+    missing := missing || ' free_memo_restore_on_cancel lost its delivered-memo rule;';
   end if;
   if not exists (select 1 from pg_catalog.pg_trigger
                   where tgrelid = 'public.service_requests'::regclass

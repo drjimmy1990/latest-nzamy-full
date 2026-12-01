@@ -14,8 +14,8 @@
 --       memo_kind + estimated_points (admin price), free_memo_uses row,
 --       remaining 0; a replay of the same id writes nothing more; a new id →
 --       no_credit used; all 8 kinds accepted (rejoinder included);
---   T6  a cancel gives the credit back ONCE; a delivered (completed) request
---       never does;
+--   T6  a cancel gives the credit back ONCE; a delivered request never does,
+--       also when a revision request put it back to in_review;
 --   T7  an expired credit → no_credit expired; the switch on → auto_mode;
 --   T8  ai_start_run_with_credit (unchanged) never spends the seat-less
 --       credit: with points_enforcement on it answers no_credit — the auto
@@ -54,6 +54,10 @@
 -- lists only 'active' («'reserved', 'pending_verification', 'active'» →
 -- «'active'», the verify's 'pending_verification' check removed with it) →
 -- "T2 FAIL: a founder seat got the free memo credit".
+-- NEGATIVE CONTROL 3 (must FAIL): a copy of 20261220_20 without the
+-- «deliveredAt» early return in free_memo_restore_on_cancel (the verify's
+-- deliveredAt check removed with it) → "T6 FAIL: a delivered memo in revision
+-- gave its credit back on cancel".
 -- Every assertion RAISES.
 
 \set ON_ERROR_STOP on
@@ -260,7 +264,24 @@ begin
     raise exception 'T6 FAIL: a delivered request gave its credit back';
   end if;
   update public.service_requests set status = 'completed' where id = id2;
-  raise notice 'T6 PASS: cancel restores once, a delivered work never';
+  -- a delivered memo put back to in_review by a revision request, then cancelled → no credit back
+  insert into public.membership_credits (seat_id, user_id, kind, total, remaining, ends_at, source)
+  values (null, '00000000-0000-0000-0000-0000000f0004', 'drafting_work', 1, 1, now() + interval '5 days', 'lawyer30_offer_v4');
+  update public.profiles set user_type = 'lawyer' where id = '00000000-0000-0000-0000-0000000f0004';
+  insert into public.lawyer_profiles (user_id, verification_status, practice_kind)
+  values ('00000000-0000-0000-0000-0000000f0004', 'verified', 'advocate');
+  id2 := gen_random_uuid()::text;
+  r := public.free_memo_request_create('00000000-0000-0000-0000-0000000f0004', id2, 'reply', 'مذكرة رد', '', null, null);
+  if (r ->> 'ok')::boolean is not true then raise exception 'T6 FAIL: revision case answered %', r; end if;
+  update public.service_requests
+     set status = 'completed', metadata = metadata || '{"deliverable": {"deliveredAt": "2026-12-01T10:00:00Z"}}'::jsonb
+   where id = id2;
+  update public.service_requests set status = 'in_review' where id = id2;
+  update public.service_requests set status = 'cancelled' where id = id2;
+  if (select remaining from public.membership_credits where user_id = '00000000-0000-0000-0000-0000000f0004') <> 0 then
+    raise exception 'T6 FAIL: a delivered memo in revision gave its credit back on cancel';
+  end if;
+  raise notice 'T6 PASS: cancel restores once, a delivered work never (also after a revision request)';
 end $$;
 
 -- T7 expiry and the switch

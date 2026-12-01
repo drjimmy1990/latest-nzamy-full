@@ -53,7 +53,7 @@ const MISSING = new Set(["42P01", "PGRST205", "42883", "PGRST202", "42703"]);
 
 export async function GET() {
   const supabase = await createClient();
-  const auth = await requireApiUser(supabase, { error: "سجّل الدخول أولاً" }, { allowFrozen: true });
+  const auth = await requireApiUser(supabase, { error: "سجّل الدخول أولاً" });
   if (auth instanceof NextResponse) {
     auth.headers.set("Cache-Control", NO_STORE["Cache-Control"]);
     return auth;

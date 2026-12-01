@@ -16,7 +16,7 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
-  const auth = await requireApiUser(supabase, { error: "سجّل الدخول أولاً" }, { allowFrozen: true });
+  const auth = await requireApiUser(supabase, { error: "سجّل الدخول أولاً" });
   if (auth instanceof NextResponse) return auth;
   const { user } = auth;
 
