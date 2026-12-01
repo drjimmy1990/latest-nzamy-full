@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  adminSettingVisible,
   counterNumberAr,
   founderCounterSentenceAr,
   lawsCounterCta,
@@ -136,4 +137,17 @@ test("M2: /founder mounts the founder band below the hero, never beside the real
   assert.ok(band > heroEnd, "the founder band sits after the hero section closes");
   assert.equal(page.split('<LibraryCounter variant="founder"').length, 2, "mounted once");
   assert.ok(!page.slice(band, band + 80).includes('tone="onDark"'), "on the light band, not the dark hero");
+});
+
+// l21 fixer (correctness L4). NEGATIVE CONTROL (run, FAILED as expected): the
+// `adminSettingVisible` skip removed from the settings GET → this fails.
+test("L4: the counter settings never leave GET /api/v1/admin/settings for a role but super_admin", () => {
+  for (const key of ["library_counter", "founder_counter"]) {
+    assert.equal(adminSettingVisible(key, "super_admin"), true, key);
+    for (const role of ["partner_ops", "operations", "auditor", null, undefined]) assert.equal(adminSettingVisible(key, role), false, `${key} ${String(role)}`);
+  }
+  assert.equal(adminSettingVisible("points_enforcement", "auditor"), true, "other settings unchanged");
+  const route = codeOnly(read("app/api/v1/admin/settings/route.ts"));
+  const get = route.slice(route.indexOf("export async function GET()"), route.indexOf("export async function PATCH"));
+  assert.ok(get.includes("if (!adminSettingVisible(row.key as string, gate.role)) continue;"));
 });

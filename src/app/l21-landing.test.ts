@@ -349,6 +349,73 @@ test("TC-29: no internal tech name in any customer/lawyer-facing Arabic text (pa
   assert.ok(seen.some((t) => HARD.test(t) && AR.test(t)));
 });
 
+// ── TC-29, Latin half (l21 fixer, review caveat) ────────────────────────────
+// The Arabic scan above reads only strings with Arabic letters, so an
+// English-only customer string («Powered by Gemini», a "Verify with Email OTP"
+// button) would pass unseen. This one reads what a customer sees in Latin:
+// JSX text and the visible props (title / placeholder / aria-label / alt /
+// label / description) of every customer .tsx, and every sentence-like
+// literal (two Latin words or more) of the customer code — never a log line
+// or a thrown error (server-side, not shown).
+const JSX_TEXT = />([^<>{}]+)</g;
+const VISIBLE_PROP = /\b(?:title|placeholder|aria-label|alt|label|description)=["']([^"']+)["']/g;
+const LATIN_SENTENCE = /[A-Za-z]{2,}\s+[A-Za-z]{2,}/;
+const SERVER_ONLY_LINE = /\bconsole\.(?:log|info|warn|error|debug)\(|\bnew Error\(|\bthrow\b/;
+
+function visibleLatin(rel: string): Array<{ line: number; text: string }> {
+  const out: Array<{ line: number; text: string }> = [];
+  const tsx = /\.tsx$/.test(rel);
+  stripLine(readFileSync(join(SRC, rel), "utf8").replace(/\r\n/g, "\n")).forEach((l, i) => {
+    if (SERVER_ONLY_LINE.test(l)) return;
+    if (tsx) {
+      for (const m of l.replace(STR, '""').matchAll(JSX_TEXT)) if (!/[=;()]/.test(m[1])) out.push({ line: i + 1, text: m[1] });
+      for (const m of l.matchAll(VISIBLE_PROP)) out.push({ line: i + 1, text: m[1] });
+    }
+    for (const m of l.matchAll(STR)) {
+      const t = m[0].slice(1, -1).replace(/\$\{[^}]*\}/g, "");
+      // a "[tag] …" literal is a server log line (often on the line after `console.error(`)
+      if (!AR.test(t) && LATIN_SENTENCE.test(t) && !/^\s*\[[^\]]+\]/.test(t)) out.push({ line: i + 1, text: t });
+    }
+  });
+  return out;
+}
+
+/** Where a hard term in Latin text is not ours to hide, with the reason. */
+const LATIN_ALLOW: Record<string, string> = {
+  // the English anti-scraping clause of the terms names OUTSIDE agents (Claude, ChatGPT, Gemini…), not a tool of ours
+  "app/terms/page.tsx": "Gemini",
+};
+
+test("TC-29 (Latin): no internal tech name in English customer-facing text either (JSX text, visible props, sentences)", () => {
+  const leaks: string[] = [];
+  for (const rel of CUSTOMER_FILES) {
+    for (const { line, text } of visibleLatin(rel)) {
+      const m = HARD.exec(text);
+      if (!m) continue;
+      if (LATIN_ALLOW[rel] && new RegExp(LATIN_ALLOW[rel], "i").test(m[0])) continue;
+      leaks.push(`${rel}:${line}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(leaks, []);
+  // negative control: each Latin form the scan must see, and what it must not flag
+  const probe = (src: string) =>
+    stripLine(src).flatMap((l) => {
+      if (SERVER_ONLY_LINE.test(l)) return [];
+      const seen = [...l.replace(STR, '""').matchAll(JSX_TEXT)].map((m) => m[1]).filter((t) => !/[=;()]/.test(t));
+      seen.push(...[...l.matchAll(VISIBLE_PROP)].map((m) => m[1]));
+      seen.push(...[...l.matchAll(STR)].map((m) => m[0].slice(1, -1)).filter((t) => !AR.test(t) && LATIN_SENTENCE.test(t) && !/^\s*\[[^\]]+\]/.test(t)));
+      return seen.filter((t) => HARD.test(t));
+    });
+  assert.ok(probe("<p>Powered by Gemini</p>").length > 0, "JSX text");
+  assert.ok(probe('<input placeholder="Verify with Email OTP" />').length > 0, "a visible prop");
+  assert.ok(probe('const note = "sent through n8n to you";').length > 0, "a sentence literal");
+  assert.ok(probe('<span title="lib-m1">x</span>').length > 0, "a title");
+  assert.equal(probe('if (role === "partner_ops") return null;').length, 0, "a single-token code value is not text");
+  assert.equal(probe('console.error("n8n dispatch failed", e);').length, 0, "a log line is not shown");
+  assert.equal(probe('throw new Error(`Gemini returned ${n} rows`);').length, 0, "a thrown error is not shown");
+  assert.equal(probe('    "[contact POST] n8n dispatch failed:",').length, 0, "a tagged log line on its own line is not shown");
+});
+
 /** The campaign surfaces and the memo path: not even «يدوياً» (owner 03 §6). */
 const CAMPAIGN_SURFACES = CUSTOMER_FILES.filter((r) =>
   /^(app\/laws-offer\/|app\/laws-offer-terms\/|app\/founder\/|app\/founder-terms\/|lib\/campaigns\/|components\/marketing\/|components\/draft\/DraftPreStep\.tsx)/.test(r),

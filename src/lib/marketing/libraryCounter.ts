@@ -106,6 +106,17 @@ export function lawsCounterCta(
 // ── the super admin's settings (platform_settings library_counter / founder_counter) ──
 
 export const LIBRARY_COUNTER_SETTING_KEYS = { library: "library_counter", founder: "founder_counter" } as const;
+
+/**
+ * l21 fixer (correctness L4; owner file 04 §1 ب: «حكرٌ على super_admin فقط،
+ * ممنوع على partner_ops»): the counter's settings rows never leave
+ * GET /api/v1/admin/settings for any role but super_admin (the counter card
+ * reads them through /api/v1/admin/library-counter, settings.write).
+ */
+export function adminSettingVisible(key: string, role: unknown): boolean {
+  if (key === LIBRARY_COUNTER_SETTING_KEYS.library || key === LIBRARY_COUNTER_SETTING_KEYS.founder) return role === "super_admin";
+  return true;
+}
 export type LibraryCounterName = keyof typeof LIBRARY_COUNTER_SETTING_KEYS;
 
 export interface LibraryCounterSettings {
