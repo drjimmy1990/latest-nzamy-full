@@ -71,9 +71,16 @@ export default function JournalView({ state, viewer, entries, issues, latest = n
   const [section, setSection] = useState<string>("");
   const [flash, setFlash] = useState<string | null>(null);
 
-  const c = isDark
-    ? { bg: "bg-[#0C0F12]", card: "bg-[#161B22] border-[#2a333b]", fg: "text-[#eef1ef]", mut: "text-[#9dada6]", line: "border-[#2a333b]", gold: "text-[#d9bd80]" }
-    : { bg: "bg-[#F6F7F5]", card: "bg-white border-[#dfe5e0]", fg: "text-[#14201b]", mut: "text-[#56665f]", line: "border-[#dfe5e0]", gold: "text-[#7D5F1C]" };
+  // The delivery's palette: paper #F6F7F5 / ink #0C0F12, cards white / #161B22.
+  const tone = (dark: string, light: string) => (isDark ? dark : light);
+  const c = {
+    bg: tone("bg-[#0C0F12]", "bg-[#F6F7F5]"),
+    card: tone("bg-[#161B22] border-[#2a333b]", "bg-white border-[#dfe5e0]"),
+    fg: tone("text-[#eef1ef]", "text-[#14201b]"),
+    mut: tone("text-[#9dada6]", "text-[#56665f]"),
+    line: tone("border-[#2a333b]", "border-[#dfe5e0]"),
+    gold: tone("text-[#d9bd80]", "text-[#7D5F1C]"),
+  };
   const heading = { fontFamily: "var(--font-heading)" } as const;
   const mono = { fontFamily: "var(--font-mono)" } as const;
 

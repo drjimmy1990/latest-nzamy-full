@@ -168,20 +168,20 @@ export default function SharedSidebar() {
   );
   // N2 (batch l12): a real admin in a working view gets every AI tool, the drafter
   // and محترف العقود first, untagged (display only: src/lib/ai/adminAiTools.ts).
-  const aiGroups = withAdminAiGroup(lockedGroups, isRealAdmin && adminBypassesUiGates(sessionUserType, adminSim), userType);
+  const groups = withAdminAiGroup(lockedGroups, isRealAdmin && adminBypassesUiGates(sessionUserType, adminSim), userType);
   // l21-journal (delivery 30 Nov §1.5): while the journal switch is on, the
   // lawyer's «راصد التشريعات» row becomes «المجلة التشريعية» (/journal, whose
   // second tab is the live monitor) and the business menu gains it. Off,
   // loading or a failed read → the menu as written.
   const journalStatus = useJournalStatus(isSupabaseMode);
-  const groups = withJournalMenuRow(aiGroups, journalStatus.enabled, userType);
+  const menuShown = withJournalMenuRow(groups, journalStatus.enabled, userType);
   
   const showCredits = false; // user requested to remove any mention of credits
 
   // Close on route change
   useEffect(() => { setMobileOpen(false); }, [pathname]);
 
-  if (!groups.length) return null;
+  if (!menuShown.length) return null;
 
   const sidebarContent = (
     <div className="flex min-h-0 flex-col h-full overflow-hidden">
@@ -252,7 +252,7 @@ export default function SharedSidebar() {
           clear of the boundary; the seam itself is drawn as a border on the
           search block so it reads as a divider rather than a cut. */}
       <div className="flex-1 min-h-0 overflow-y-auto py-2 pb-8 px-2 scrollbar-thin">
-        {groups.map((group, i) => (
+        {menuShown.map((group, i) => (
           <SidebarSection
             key={i}
             group={group}

@@ -52,6 +52,7 @@ interface EntryRow {
   section_code?: string | null;
   image_path?: string | null;
   library_links?: unknown;
+  is_featured?: boolean | null;
 }
 
 interface IssueRow {
@@ -94,6 +95,7 @@ const EMPTY_FORM = {
   section_code: "",
   image_path: "",
   library_links: "",
+  is_featured: false,
 };
 
 type Notice = { ok: boolean; text: string } | null;
@@ -158,6 +160,7 @@ export default function AdminJournalPage() {
       section_code: row.section_code ?? "",
       image_path: row.image_path ?? "",
       library_links: libraryLinksToText(row.library_links),
+      is_featured: row.is_featured === true,
     });
     setNotice(null);
   }
@@ -391,6 +394,10 @@ export default function AdminJournalPage() {
               onChange={(e) => setForm({ ...form, library_links: e.target.value })}
             />
           </label>
+          <label className="md:col-span-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={form.is_featured} onChange={(e) => setForm({ ...form, is_featured: e.target.checked })} />
+            <span className={strong}>من «أبرز العدد» (تُعرض الثلاثة الأولى المؤشَّرة كبيرةً في صفحة المجلة)</span>
+          </label>
           <p className={`md:col-span-2 text-xs ${muted}`}>
             الزائر يرى العنوان والتاريخ والصورة فقط؛ ويرى المشترك في المكتبة الشارة وتاريخ النفاذ والأثر والجهة والقسم وروابط المكتبة والمصدر.
           </p>
@@ -423,6 +430,7 @@ export default function AdminJournalPage() {
                     {row.section_code ? ` · ${sectionLabel(row.section_code)}` : ""}
                     {` · ${row.image_path ? "بصورة" : "بلا صورة"} · ${storedLibraryLinks(row.library_links).length} رابطاً`}
                     {row.source_key ? ` · حُمِّل (${row.source_key})` : ""}
+                    {row.is_featured ? " · من أبرز العدد" : ""}
                   </p>
                 </div>
                 <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${row.status === "approved" ? "border-emerald-500/40 text-emerald-500" : isDark ? "border-white/15 text-gray-300" : "border-slate-300 text-slate-600"}`}>

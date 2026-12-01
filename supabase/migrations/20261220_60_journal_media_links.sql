@@ -21,7 +21,9 @@
 -- WHAT IT CHANGES (idempotent; order-tolerant after 20261203_70)
 --   public.journal_entries  + source_key (UNIQUE, non-partial: the loader's
 --                             ON CONFLICT needs it), section_code, image_path,
---                             library_links (jsonb array, ≤ 30, default []).
+--                             library_links (jsonb array, ≤ 30, default []),
+--                             is_featured («أبرز العدد»: the three large items
+--                             of the approved mock-up; default false).
 --   public.journal_issues   + cover_path, banner_path, social_path,
 --                             open_to_registered_until.
 --   No row is changed; no privilege is granted (the tables stay admin-only
@@ -36,7 +38,7 @@
 --
 -- ROLLBACK (drops the new columns and what they hold):
 --   begin;
---   alter table public.journal_entries drop column if exists library_links, drop column if exists image_path,
+--   alter table public.journal_entries drop column if exists is_featured, drop column if exists library_links, drop column if exists image_path,
 --     drop column if exists section_code, drop column if exists source_key;
 --   alter table public.journal_issues drop column if exists open_to_registered_until, drop column if exists social_path,
 --     drop column if exists banner_path, drop column if exists cover_path;
@@ -59,7 +61,8 @@ alter table public.journal_entries
   add column if not exists source_key    text,
   add column if not exists section_code  text,
   add column if not exists image_path    text,
-  add column if not exists library_links jsonb not null default '[]'::jsonb;
+  add column if not exists library_links jsonb not null default '[]'::jsonb,
+  add column if not exists is_featured   boolean not null default false;
 
 alter table public.journal_issues
   add column if not exists cover_path               text,
@@ -131,7 +134,7 @@ declare
   t text;
   p text;
 begin
-  foreach c in array array['source_key', 'section_code', 'image_path', 'library_links'] loop
+  foreach c in array array['source_key', 'section_code', 'image_path', 'library_links', 'is_featured'] loop
     if not exists (select 1 from pg_catalog.pg_attribute
                     where attrelid = 'public.journal_entries'::regclass and attname = c and not attisdropped) then
       missing := missing || format(' journal_entries.%s is missing;', c);
@@ -172,7 +175,7 @@ begin
   if missing <> '' then
     raise exception 'l21_journal_media verify:%', missing;
   end if;
-  raise notice 'l21_journal_media verify: OK — 4 entry columns, 4 issue columns, 5 named checks, unique source_key, no anon privilege';
+  raise notice 'l21_journal_media verify: OK — 5 entry columns, 4 issue columns, 5 named checks, unique source_key, no anon privilege';
 end
 $verify$;
 
@@ -182,9 +185,9 @@ notify pgrst, 'reload schema';
 
 -- The SQL editor hides NOTICEs — read this row: ok must be t.
 select '20261220_60 journal media + library links + open_to_registered_until (l21-journal)' as migration,
-       coalesce((select count(*) = 4 from pg_catalog.pg_attribute
+       coalesce((select count(*) = 5 from pg_catalog.pg_attribute
                   where attrelid = to_regclass('public.journal_entries')
-                    and attname in ('source_key', 'section_code', 'image_path', 'library_links') and not attisdropped), false)
+                    and attname in ('source_key', 'section_code', 'image_path', 'library_links', 'is_featured') and not attisdropped), false)
        and coalesce((select count(*) = 4 from pg_catalog.pg_attribute
                   where attrelid = to_regclass('public.journal_issues')
                     and attname in ('cover_path', 'banner_path', 'social_path', 'open_to_registered_until') and not attisdropped), false)

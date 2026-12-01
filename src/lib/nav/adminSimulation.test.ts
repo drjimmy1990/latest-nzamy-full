@@ -392,6 +392,7 @@ const SAFE_CALLEES = new Set([
   "withoutLibraryItems", // l8 owner item 9: the pure library-lock menu filter (src/lib/library/accountAccess.ts) — returns a subset of the static config
   "withAdminAiGroup", // l12 N2: the pure admin-menu builder (src/lib/ai/adminAiTools.ts) — adds a static group for a real admin, sends nothing
   "adminToolsShown", // l12 N2: the pure boolean behind the admin AI display (src/lib/ai/adminAiTools.ts), sends nothing
+  "withJournalMenuRow", // l21-journal: the pure menu transform (src/constants/navigation.journal.ts) — swaps one static row for the static journal row, sends nothing
 ]);
 /** Built-in methods that cannot send anything; the binding they produce stays tainted, so the later sink is still checked. */
 const PURE_METHODS = new Set([

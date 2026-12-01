@@ -31,6 +31,7 @@ import {
   openUntilFromInput,
   openWindowOnSend,
   parseEntryInput,
+  pickFeatured,
   plusOneMonth,
   sectionLabel,
   shapeEntryForViewer,
@@ -240,7 +241,7 @@ test("the loader SQL: 12 drafts whose pictures ship with the site, links turned 
 
 test("ENTRY_COLUMNS / ISSUE_COLUMNS name exactly the columns 20261220_60 adds", () => {
   const sql = readFileSync(join(ROOT, "supabase/migrations/20261220_60_journal_media_links.sql"), "utf8");
-  for (const c of ["source_key", "section_code", "image_path", "library_links"]) {
+  for (const c of ["source_key", "section_code", "image_path", "library_links", "is_featured"]) {
     assert.ok(ENTRY_COLUMNS.split(", ").includes(c), c);
     assert.ok(sql.includes(`add column if not exists ${c}`), c);
   }
@@ -248,6 +249,17 @@ test("ENTRY_COLUMNS / ISSUE_COLUMNS name exactly the columns 20261220_60 adds", 
     assert.ok(ISSUE_COLUMNS.split(", ").includes(c), c);
     assert.ok(new RegExp(`add column if not exists ${c}\\b`).test(sql), c);
   }
+});
+
+test("«أبرز العدد»: the marked items in issue order (at most 3), else the first three; the loader marks the mock-up's three", () => {
+  const f = (ids: string, marked: string) => ids.split("").map((id) => ({ id, featured: marked.includes(id) }));
+  assert.deepEqual(pickFeatured(f("abcdef", "dbf")), ["b", "d", "f"]);
+  assert.deepEqual(pickFeatured(f("abcdef", "")), ["a", "b", "c"]);
+  assert.deepEqual(pickFeatured(f("abcdef", "abcde")), ["a", "b", "c"]);
+  assert.deepEqual(pickFeatured([]), []);
+  const sql = readFileSync(join(ROOT, "supabase/migrations/20261220_61_journal_load_2026_11.sql"), "utf8");
+  const payload = JSON.parse(sql.slice(sql.indexOf("$journal_2026_11$") + "$journal_2026_11$".length, sql.lastIndexOf("$journal_2026_11$"))) as Array<{ source_key: string; is_featured: boolean }>;
+  assert.deepEqual(payload.filter((r) => r.is_featured).map((r) => r.source_key).sort(), ["2026-11/news_commercial", "2026-11/news_consumer", "2026-11/news_vehicles"]);
 });
 
 // ── menus (delivery §1.5) ───────────────────────────────────────────────────
@@ -312,7 +324,7 @@ test("placements: /laws card, menu row, top bar, monitor tabs, receipt offer —
   const card = read("components/journal/JournalNewIssueCard.tsx");
   assert.ok(card.includes("if (!enabled || !latest) return null;"));
   const side = read("components/dashboard/SharedSidebar.tsx");
-  assert.ok(side.includes("withJournalMenuRow(aiGroups, journalStatus.enabled, userType)"));
+  assert.ok(side.includes("withJournalMenuRow(groups, journalStatus.enabled, userType)"));
   const bar = read("components/Navbar.tsx");
   assert.ok(bar.includes("withJournalNavLink(getNavForSession("));
   for (const p of ["app/ai/monitor/page.tsx", "app/ai/corp/monitor/page.tsx"]) assert.ok(read(p).includes('<JournalTabs active="live" />'), p);

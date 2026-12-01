@@ -17,7 +17,6 @@ import { readSuspendedIds } from "@/lib/accountSuspension/suspensionServer";
 import { emailConfigured, sendEmail, siteLink } from "@/lib/email/sendEmail";
 import {
   ENTRY_COLUMNS,
-  FEATURED_COUNT,
   ISSUE_COLUMNS,
   JOURNAL_FLAG,
   cleanMediaPath,
@@ -28,6 +27,7 @@ import {
   issueTitleAr,
   openWindowOnSend,
   pdfConfigured,
+  pickFeatured,
   shapeEntryForViewer,
   viewerForIssue,
   type JournalEntryRow,
@@ -81,7 +81,7 @@ export interface PublicJournal {
   issues: PublicJournalIssue[];
   /** The newest approved issue (the page's banner and «أبرز العدد»), or null. */
   latest: PublicJournalIssue | null;
-  /** «أبرز العدد»: the first FEATURED_COUNT items of the newest issue (issue order), else the newest items. */
+  /** «أبرز العدد»: the newest issue's items marked is_featured (else its first ones), at most FEATURED_COUNT (pickFeatured). */
   featuredIds: string[];
 }
 
@@ -151,13 +151,17 @@ export async function loadPublicJournal(
     const publicIssues = issueRows.map((r) => publicIssue(r, now));
     const latest = publicIssues[0] ?? null;
     const shownIds = new Set(shaped.map((e) => e.id));
+    const featuredRow = new Set(
+      ((entries.data ?? []) as unknown as JournalEntryRow[]).filter((r) => r.is_featured === true).map((r) => r.id),
+    );
     const featuredIds = latest
-      ? [...issueOf.entries()]
-          .filter(([id, c]) => c.issueId === latest.id && shownIds.has(id))
-          .sort((a, b) => a[1].position - b[1].position)
-          .slice(0, FEATURED_COUNT)
-          .map(([id]) => id)
-      : shaped.slice(0, FEATURED_COUNT).map((e) => e.id);
+      ? pickFeatured(
+          [...issueOf.entries()]
+            .filter(([id, c]) => c.issueId === latest.id && shownIds.has(id))
+            .sort((a, b) => a[1].position - b[1].position)
+            .map(([id]) => ({ id, featured: featuredRow.has(id) })),
+        )
+      : pickFeatured(shaped.map((e) => ({ id: e.id, featured: featuredRow.has(e.id) })));
     return { state: "ok", entries: shaped, issues: publicIssues, latest, featuredIds };
   } catch (err) {
     console.error("[journal] public read threw:", err instanceof Error ? err.name : "error");

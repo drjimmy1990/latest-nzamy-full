@@ -87,11 +87,13 @@ export interface JournalEntryRow {
   section_code?: string | null;
   image_path?: string | null;
   library_links?: unknown;
+  /** «أبرز العدد» (the approved mock-up's three large items). */
+  is_featured?: boolean | null;
 }
 
 /** The columns every entry read selects (20261220_60 columns included: run it before the deploy). */
 export const ENTRY_COLUMNS =
-  "id, title, published_on, issuing_body, source_url, impact_lines, badge, effective_on, status, approved_at, approved_by, created_at, updated_at, source_key, section_code, image_path, library_links";
+  "id, title, published_on, issuing_body, source_url, impact_lines, badge, effective_on, status, approved_at, approved_by, created_at, updated_at, source_key, section_code, image_path, library_links, is_featured";
 
 /** The fields an admin may set (create / edit). */
 export interface JournalEntryInput {
@@ -105,6 +107,7 @@ export interface JournalEntryInput {
   section_code: string | null;
   image_path: string | null;
   library_links: JournalLibraryLink[];
+  is_featured: boolean;
 }
 
 // ── sections, pictures, library links (20261220_60) ─────────────────────────
@@ -318,6 +321,7 @@ export function parseEntryInput(body: unknown, partial = false): ParseResult<Par
     if (!links.ok) return links;
     out.library_links = links.value;
   }
+  if (!partial || has("is_featured")) out.is_featured = b.is_featured === true;
   return { ok: true, value: out };
 }
 
@@ -377,6 +381,15 @@ export function toArabicCount(n: number): string {
 
 /** How many news items the page shows large («أبرز العدد», as in the approved mock-up). */
 export const FEATURED_COUNT = 3;
+
+/**
+ * «أبرز العدد» of an issue: its items marked is_featured, in issue order, at
+ * most FEATURED_COUNT; none marked → its first FEATURED_COUNT items.
+ */
+export function pickFeatured(inIssueOrder: ReadonlyArray<{ id: string; featured: boolean }>): string[] {
+  const marked = inIssueOrder.filter((x) => x.featured);
+  return (marked.length ? marked : inIssueOrder).slice(0, FEATURED_COUNT).map((x) => x.id);
+}
 
 /** «الأربعاء ١٠ نوفمبر ٢٠٢٦ م · ٢٠ جمادى الأولى ١٤٤٨ هـ», or the raw value. */
 export function dateAr(iso: string | null | undefined): string {

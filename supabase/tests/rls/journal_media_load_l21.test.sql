@@ -121,6 +121,9 @@ begin
   if p <> 12 then raise exception 'T2 FAIL: % rows with a hosted picture, expected 12', p; end if;
   if l <> 12 then raise exception 'T2 FAIL: % rows with library links, expected 12', l; end if;
   if a < 3 then raise exception 'T2 FAIL: the article links were lost (% rows carry one)', a; end if;
+  if (select count(*) from public.journal_entries where source_key like '2026-11/%' and is_featured) <> 3 then
+    raise exception 'T2 FAIL: «أبرز العدد» is not the mock-up''s three items';
+  end if;
   if exists (select 1 from public.journal_entries, jsonb_array_elements(library_links) x
               where source_key like '2026-11/%' and x->>'url' not like '/laws/%') then
     raise exception 'T2 FAIL: a link was not turned into a /laws/ site path';

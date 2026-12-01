@@ -114,6 +114,7 @@ test("parseEntryInput: a full entry is cleaned (spaces, empty lines, empty optio
     section_code: null,
     image_path: null,
     library_links: [],
+    is_featured: false,
   });
 });
 
