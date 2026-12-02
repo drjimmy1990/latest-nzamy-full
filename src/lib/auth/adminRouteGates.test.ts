@@ -399,6 +399,9 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "payment-links/route.ts", method: "POST", action: "payment_links.write", logs: 1 },
   { file: "payment-links/[id]/sync/route.ts", method: "POST", action: "payment_links.write", logs: 1 },
   { file: "payment-links/[id]/cancel/route.ts", method: "POST", action: "payment_links.write", logs: 1 },
+  // l23 sayegh (owner س١٢): «نصوص المراحل» — settings.write AND role super_admin (aiPromptsAdmin.test.ts)
+  { file: "ai-prompts/route.ts", method: "POST", action: "settings.write", logs: 1 },
+  { file: "ai-prompts/[id]/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
 ];
 
 for (const { file, method, action, logs } of GATES) {

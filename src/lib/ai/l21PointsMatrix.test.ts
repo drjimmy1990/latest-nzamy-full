@@ -215,7 +215,8 @@ test("P-01: no client starts a priced tool from a place the matrix does not know
   // a client helper is called by its starter
   assert.match(read("app/ai/assistant/page.tsx"), /import \{ askAssistant[^}]*\} from "\.\/_assistant-client";/);
   // the admin's test console runs any tool on demand (exempt, never charged)
-  const exempt = new Set(["app/dashboard/admin/ai-usage/page.tsx"]);
+  // l23 sayegh (owner س١٢): the super_admin's test memo of الصائغ القانوني (exempt, never charged)
+  const exempt = new Set(["app/dashboard/admin/ai-usage/page.tsx", "app/dashboard/admin/sayegh/page.tsx"]);
   const unknown: string[] = [];
   for (const f of CLIENT) {
     if (exempt.has(f.rel) || f.rel.startsWith("app/api/")) continue;

@@ -26,6 +26,9 @@ export const SAYEGH_V2_FLAG_KEY = "sayegh_v2_enabled";
 /** ai_prompts.stage — the names n8n reads as `prompts.<stage>` («draft» is the write stage). */
 export const AI_PROMPT_STAGES = ["intake", "draft", "extraction", "adversary", "refine", "najiz"] as const;
 export type AiPromptStage = (typeof AI_PROMPT_STAGES)[number];
+/** A stage text's limits — the table's own (20261220_50); the admin screen (l23) uses them. */
+export const PROMPT_BODY_MAX = 400_000;
+export const PROMPT_NOTE_MAX = 2000;
 /** The stages a free memo cannot run without (intake is opt-in). */
 export const REQUIRED_PROMPT_STAGES: readonly AiPromptStage[] = ["draft", "extraction", "adversary", "refine", "najiz"];
 
