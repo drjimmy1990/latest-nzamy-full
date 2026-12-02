@@ -31,8 +31,8 @@
 import { toArabicDigits } from "../services/hijri.ts";
 import {
   dateAr,
-  issueTitleAr,
   monthStart,
+  periodLabelAr,
   riyadhToday,
   shiftMonthStart,
   toArabicCount,
@@ -238,7 +238,7 @@ export function nextBuildPeriod(now: Date = new Date()): string {
 /** The status card's line: what the automation does next (switch on). */
 export function autoScheduleAr(now: Date = new Date()): string {
   const p = nextBuildPeriod(now);
-  return `النشر التلقائي مفعّل: يُبنى ${issueTitleAr(p)} وتُرسل معاينته للمشرفين الرئيسيين ${riyadhDateTimeAr(buildMomentFor(p))}، ثم يُنشر ويُرسل ${riyadhDateTimeAr(publishMomentFor(p))} ما لم توقفه.`;
+  return `النشر التلقائي مفعّل: يُبنى عدد ${periodLabelAr(p)} وتُرسل معاينته للمشرفين الرئيسيين ${riyadhDateTimeAr(buildMomentFor(p))}، ثم يُنشر ويُرسل ${riyadhDateTimeAr(publishMomentFor(p))} ما لم توقفه.`;
 }
 
 /** «خبر واحد» / «خبران» / «٥ أخبار» / «١٢ خبراً» */

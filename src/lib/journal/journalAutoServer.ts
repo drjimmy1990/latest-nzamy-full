@@ -25,7 +25,7 @@ import { isFeatureOn } from "@/lib/featureFlags/featureFlagsServer";
 import { emailConfigured, isPlainEmail, sendEmail, siteLink } from "@/lib/email/sendEmail";
 import { recordNotification } from "@/lib/notify";
 import { logAdminAction } from "@/lib/auth/adminAudit";
-import { ENTRY_COLUMNS, issuePaths, issueTitleAr, shiftMonthStart } from "./journal";
+import { ENTRY_COLUMNS, issuePaths, issueTitleAr, periodLabelAr, shiftMonthStart } from "./journal";
 import {
   AUTO_COLUMNS,
   AUTO_FIRST_PERIOD,
@@ -292,7 +292,7 @@ export async function runAutoBuild(db: Db, now: Date = new Date()): Promise<Auto
     recipients.map((r) =>
       recordNotification({
         userId: r.userId,
-        title: `${title} جاهز للمعاينة`,
+        title: `عدد ${periodLabelAr(period)} من المجلة التشريعية جاهز للمعاينة`,
         body: `فيه ${itemsCountAr(outcome.entries)}. يُنشر ويُرسل تلقائياً يوم ${riyadhDateTimeAr(autoPublishAt)} ما لم توقفه.`,
         href: adminIssuePath(outcome.issueId),
       }),

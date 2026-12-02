@@ -212,7 +212,7 @@ export interface AutoPreviewEmailInput {
 export function autoPreviewEmail(input: AutoPreviewEmailInput): { subject: string; html: string; text: string } {
   const when = riyadhDateTimeAr(input.autoPublishAt);
   const template: EmailTemplateInput = {
-    heading: `${input.title} جاهز للمعاينة`,
+    heading: `عدد ${periodLabelAr(input.periodMonth)} من المجلة التشريعية جاهز للمعاينة`,
     paragraphs: [
       `بُني عدد ${periodLabelAr(input.periodMonth)} من المجلة التشريعية تلقائياً من أخبار الشهر المعتمدة، وفيه ${itemsCountAr(input.entries)}.`,
       `سيُنشر العدد ويُرسل تلقائياً يوم ${when}، ما لم توقفه.`,
@@ -228,7 +228,7 @@ export function autoPreviewEmail(input: AutoPreviewEmailInput): { subject: strin
     footer: ["وصلتك هذه الرسالة لأنك مشرف رئيسي على منصة نظامي."],
   };
   const { html, text } = renderEmailAr(template);
-  return { subject: `معاينة ${input.title} — يُنشر تلقائياً ما لم توقفه`, html, text };
+  return { subject: `معاينة عدد ${periodLabelAr(input.periodMonth)} من المجلة التشريعية — يُنشر تلقائياً ما لم توقفه`, html, text };
 }
 
 /** The preview e-mail's idempotency key for one recipient. */
