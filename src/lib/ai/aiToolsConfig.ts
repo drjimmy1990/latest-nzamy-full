@@ -23,6 +23,7 @@
  * Pure: relative imports only, so `node --test` runs it.
  */
 import type { AiToolMode, AiToolSpec } from "./tools.ts";
+import { sayeghV2NeedsSuperAdmin } from "./sayeghV2Platform.ts";
 
 /** What a run can actually meet: a stored "review" never reaches the run path. */
 export type RunnableAiToolMode = Exclude<AiToolMode, "review">;
@@ -113,11 +114,17 @@ export function toolNeedsLicence(spec: Pick<AiToolSpec, "licenceRequired">): boo
 
 /** The whole answer, in the run path's order: who the caller is first, then the mode. */
 export function toolAccessFor(
-  spec: ToolAudience,
-  actor: ToolCaller,
+  spec: ToolAudience & { id?: string },
+  actor: ToolCaller & { staffRole?: string | null },
   runtime: Pick<AiToolRuntime, "mode">,
 ): "ok" | "role" | "consultant_blocked" | "tool_off" {
-  return toolRoleRefusal(spec, actor) ?? toolAvailability(runtime.mode, actor.userType === "admin");
+  const refused = toolRoleRefusal(spec, actor);
+  if (refused) return refused;
+  const isAdmin = actor.userType === "admin";
+  // l23 (owner س١٢): the run path's super_admin rule for sayegh-v2 (runCore sayeghV2StaffRefusedWith);
+  // a caller whose staff role is unknown is refused, as on the server.
+  if (spec.id !== undefined && sayeghV2NeedsSuperAdmin(spec.id, runtime.mode, isAdmin) && actor.staffRole !== "super_admin") return "tool_off";
+  return toolAvailability(runtime.mode, isAdmin);
 }
 
 export function resolveToolRuntime(spec: AiToolSpec, setting: unknown): AiToolRuntime {

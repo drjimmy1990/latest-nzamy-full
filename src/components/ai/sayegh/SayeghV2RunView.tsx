@@ -245,7 +245,7 @@ export default function SayeghV2RunView({ runId, output, cites, isDark }: Props)
       {najiz && (
         <details className={card}>
           <summary className={`cursor-pointer text-[13px] font-black ${heading}`}>نسخة ناجز</summary>
-          <p className={`mt-3 whitespace-pre-wrap text-[13px] leading-relaxed ${body}`}>{stripCitationMarkers(najiz.text)}</p>
+          <CitedText text={najiz.text} cites={cites} isDark={isDark} className={`mt-3 block whitespace-pre-wrap text-[13px] leading-relaxed ${body}`} />
           {najiz.overLimit && <p className={`mt-2 text-[12px] ${isDark ? "text-amber-300" : "text-amber-800"}`}>هذه النسخة أطول من حدّ ناجز — اختصرها قبل لصقها.</p>}
         </details>
       )}

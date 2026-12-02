@@ -33,6 +33,7 @@ import { join } from "node:path";
 import { fakeDb, type FakeQuery } from "../payments/fakeDb.test-helper.ts";
 import { startRunWith, type RunActor, type StartRunDeps } from "./runCore.ts";
 import { toolStatusWith } from "./toolStatus.ts";
+import { toolAccessFor } from "./aiToolsConfig.ts";
 import { AI_TOOLS, LIB_QUERIES_PATH } from "./tools.ts";
 import type { Retrieved } from "./retrieval.ts";
 import {
@@ -216,6 +217,15 @@ test("G3: tool-status says what the run path does — super_admin usable, the ot
     const { rls, admin } = statusClients("lawyer", "no_row", mode);
     assert.deepEqual(await toolStatusWith(rls as never, admin as never, "u-lawyer", spec), { usable }, `lawyer / ${mode}`);
   }
+});
+
+test("G3: the pure toolAccessFor (R5) knows the same rule", () => {
+  const spec = AI_TOOLS["sayegh-v2"];
+  assert.equal(toolAccessFor(spec, { userType: "admin", practiceKind: null, staffRole: "super_admin" }, { mode: "staff" }), "ok");
+  assert.equal(toolAccessFor(spec, { userType: "admin", practiceKind: null, staffRole: "operations" }, { mode: "off" }), "tool_off");
+  assert.equal(toolAccessFor(spec, { userType: "admin", practiceKind: null }, { mode: "staff" }), "tool_off", "an unknown role is refused");
+  assert.equal(toolAccessFor(spec, { userType: "admin", practiceKind: null }, { mode: "live" }), "ok");
+  assert.equal(toolAccessFor(AI_TOOLS["legal-drafter"], { userType: "admin", practiceKind: null }, { mode: "staff" }), "ok", "other tools unchanged");
 });
 
 test("G3: the /ext quote asks the same helper before any price", () => {
