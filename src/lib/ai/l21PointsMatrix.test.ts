@@ -81,6 +81,9 @@ const MATRIX: Record<string, Row> = {
   },
   "contracts-pro": { price: [1000, 1000], paths: ["founder-credit"], starters: [["app/ai/contracts/page.tsx", "ai-modal"]] },
   "legal-drafter": { price: [200, 1500], paths: ["founder-credit"], starters: [["components/draft/steps/StepAiDraft.tsx", "ai-modal"]] },
+  // l23 sayegh (owner س١٢): the super_admin's own test only — no lawyer screen starts it yet, and the
+  // admin's test form (dashboard/admin/sayegh) runs it exempt, never charged. Its kinds' prices are the drafter's.
+  "sayegh-v2": { price: [200, 1500], paths: ["plain"], starters: [] },
   "contract-review": { price: [250, 250], paths: ["plain"], starters: [["app/ai/contracts/page.tsx", "ai-modal"]] },
   "contract-negotiator": { price: [150, 150], paths: ["plain"], starters: [["app/ai/contract-negotiator/page.tsx", "ai-modal"]] },
   "simple-contract": {
