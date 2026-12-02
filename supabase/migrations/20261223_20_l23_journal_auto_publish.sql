@@ -17,7 +17,9 @@
 --   auto_publish_at  timestamptz  when the issue is approved and sent unless
 --                                 vetoed
 --   vetoed_at / vetoed_by         «إيقاف النشر التلقائي لهذا العدد» (who /
---                                 when); null again after «إلغاء الإيقاف»
+--                                 when); null again after «إلغاء الإيقاف»;
+--                                 vetoed_by → auth.users ON DELETE SET NULL
+--                                 (journal_issues_vetoed_by_fkey, added once)
 --   CHECK journal_issues_auto_publish_window_check
 --         auto_publish_at needs a preview and is at least 48 hours after it;
 --   CHECK journal_issues_veto_stamp_check
@@ -48,6 +50,7 @@
 --   alter table public.journal_issues
 --     drop constraint if exists journal_issues_auto_publish_window_check,
 --     drop constraint if exists journal_issues_veto_stamp_check,
+--     drop constraint if exists journal_issues_vetoed_by_fkey,
 --     drop column if exists preview_sent_at, drop column if exists auto_publish_at,
 --     drop column if exists vetoed_at, drop column if exists vetoed_by;
 --   commit;
@@ -69,7 +72,18 @@ alter table public.journal_issues
   add column if not exists preview_sent_at timestamptz,
   add column if not exists auto_publish_at timestamptz,
   add column if not exists vetoed_at       timestamptz,
-  add column if not exists vetoed_by       uuid references auth.users(id) on delete set null;
+  add column if not exists vetoed_by       uuid;
+
+-- The foreign key by name, once (ADD COLUMN IF NOT EXISTS … REFERENCES is not
+-- relied on to skip its constraint on a re-run).
+do $$
+begin
+  if not exists (select 1 from pg_catalog.pg_constraint
+                  where conrelid = 'public.journal_issues'::regclass and conname = 'journal_issues_vetoed_by_fkey') then
+    alter table public.journal_issues
+      add constraint journal_issues_vetoed_by_fkey foreign key (vetoed_by) references auth.users(id) on delete set null;
+  end if;
+end $$;
 
 comment on column public.journal_issues.preview_sent_at is
   '20261223_20 (owner 1-Dec ENH-17): when the automatic preview e-mail to the super admins was accepted; the 48-hour veto window starts here.';
@@ -143,6 +157,12 @@ begin
       missing := missing || format(' constraint %s is missing;', c);
     end if;
   end loop;
+  if (select count(*) from pg_catalog.pg_constraint
+       where conrelid = 'public.journal_issues'::regclass and contype = 'f'
+         and conkey = array[(select attnum from pg_catalog.pg_attribute
+                              where attrelid = 'public.journal_issues'::regclass and attname = 'vetoed_by')]::smallint[]) <> 1 then
+    missing := missing || ' vetoed_by must carry exactly one foreign key;';
+  end if;
   if not exists (select 1 from pg_catalog.pg_trigger t
                   where t.tgrelid = 'public.journal_issues'::regclass
                     and t.tgname = 'trg_journal_issues_auto_approve_guard'

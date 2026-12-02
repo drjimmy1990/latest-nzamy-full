@@ -36,6 +36,13 @@ begin
                   where tgrelid = 'public.journal_issues'::regclass and tgname = 'trg_journal_issues_auto_approve_guard') then
     raise exception 'T0 FAIL: the approval guard trigger is missing';
   end if;
+  -- the migration ran twice: still ONE foreign key on vetoed_by
+  if (select count(*) from pg_catalog.pg_constraint
+       where conrelid = 'public.journal_issues'::regclass and contype = 'f'
+         and conkey = array[(select attnum from pg_catalog.pg_attribute
+                              where attrelid = 'public.journal_issues'::regclass and attname = 'vetoed_by')]::smallint[]) <> 1 then
+    raise exception 'T0 FAIL: vetoed_by does not carry exactly one foreign key after two runs';
+  end if;
 end $$;
 
 -- fixtures: an admin account, and four December+ draft issues (with one entry each)
