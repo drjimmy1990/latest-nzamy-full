@@ -193,6 +193,17 @@ test("the route: the session's own id, one SQL call per method, check-only on GE
   assert.equal(/from\("(service_requests|membership_credits|free_memo_uses)"\)/.test(route), false, "the SQL writes, the route never does");
 });
 
+test("asking again after a cancel is a NEW request: the draft page drops its request id once a request is answered", () => {
+  const hook = strip(read("hooks/useDraftState.ts"));
+  const fn = hook.slice(hook.indexOf("async function submitFreeMemo("));
+  const ok = fn.indexOf('json.data.href.startsWith("/ai/orders/")) {');
+  const reset = fn.indexOf("freeMemoRequestId.current = null;", ok);
+  const nav = fn.indexOf("window.location.href = json.data.href;", ok);
+  assert.ok(ok > 0 && reset > ok && reset < nav, "the id is cleared before leaving for the order page");
+  // a lost answer still retries with the same id (replay-safe)
+  assert.ok(fn.indexOf("freeMemoRequestId.current ??= crypto.randomUUID();") < ok);
+});
+
 test("the order page mounts «إلغاء الطلب» for the free memo; it asks the server before it shows; OrderActions still hides the generic cancel", () => {
   const page = strip(read("app/ai/orders/[id]/page.tsx"));
   assert.ok(page.includes("<FreeMemoSelfCancel order={order} isDark={isDark} onChanged={load} />"));

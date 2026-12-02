@@ -225,6 +225,10 @@ export function useDraftState(initialMode = "", prefill?: DraftPrefill | null) {
       });
       const json = (await res.json().catch(() => null)) as { data?: { href?: string }; error?: string; code?: string } | null;
       if (res.ok && typeof json?.data?.href === "string" && json.data.href.startsWith("/ai/orders/")) {
+        // l23 (owner س٨): the request is answered — a later ask (after he
+        // cancels it himself, the page restored by «رجوع») is a NEW request,
+        // never a replay of this cancelled one
+        freeMemoRequestId.current = null;
         window.location.href = json.data.href;
         return null;
       }
