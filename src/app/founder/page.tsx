@@ -67,13 +67,22 @@ export const metadata = buildMetadata({
 const JOIN_ID = "join";
 /**
  * l21 (user decision 1 Dec 2026, owner v4.5 «07_استقاء…» §2 item ٢): the
- * owner's NEW founder video V5 (16:9, 1280×720, 203.8 s, 11.3 MB) and its
- * poster; its closing cards carry no date («لفترة محدودة وحتى اكتمال ١٬٠٩٦
- * مقعداً»). The older files (the 9:16 cut and the V16 WhatsApp cut) stay in
- * public/media/founder/, unused, so links already sent keep working.
+ * owner's founder video (16:9, 1280×720, 203.8 s) and its poster. The older
+ * files (the 9:16 cut and the V16 WhatsApp cut) stay in public/media/founder/,
+ * unused, so links already sent keep working.
+ *
+ * l23 (owner replies of 1 Dec 2026, §١ item ٣ «[!]»): the V5 poster and the
+ * video's opening card still carried the old end date (the end of March
+ * 2027). The owner's clean files are published under NEW names (v6): the old
+ * names are cached by Cloudflare and browsers (max-age), so a new name is the
+ * only way every visitor gets the clean copy at once. The v5 files are removed
+ * (nothing links them, and they carry the wrong date). The owner's clean video
+ * still showed the same dated pill for 5 seconds near its end (3:08–3:13,
+ * «باقة المحامي المؤسس · ١٬٠٩٦ مقعداً» + the old date): in v6 the date words
+ * are removed from that pill, nothing else changed.
  */
-const PROMO_VIDEO_SRC = "/media/founder/founder-promo-v5-16x9-720p.mp4";
-const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-v5-16x9.jpg";
+const PROMO_VIDEO_SRC = "/media/founder/founder-promo-v6-16x9-720p.mp4";
+const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-v6-16x9.jpg";
 const PRICE = founderLandingPrice();
 // l20 (LAWYER30 spec v3.4 §7.2 item ٣): the stand-alone prices and the saving, from the price book.
 const SAVINGS = founderSavings();

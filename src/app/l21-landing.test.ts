@@ -232,16 +232,20 @@ const FOUNDER_FILES = [
   ...readdirSync(join(SRC, "app/founder/_components")).filter((n) => /\.tsx?$/.test(n)).map((n) => `app/founder/_components/${n}`),
 ];
 
-test("/founder: the owner's NEW 16:9 V5 video + poster; the old files stay (unused)", () => {
+test("/founder: the owner's 16:9 video + poster (l23: the clean v6 under new names); the old cuts stay (unused)", () => {
   const page = code("app/founder/page.tsx");
-  assert.ok(page.includes('const PROMO_VIDEO_SRC = "/media/founder/founder-promo-v5-16x9-720p.mp4";'));
-  assert.ok(page.includes('const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-v5-16x9.jpg";'));
+  assert.ok(page.includes('const PROMO_VIDEO_SRC = "/media/founder/founder-promo-v6-16x9-720p.mp4";'));
+  assert.ok(page.includes('const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-v6-16x9.jpg";'));
   assert.ok(page.includes("width={1280}") && page.includes("height={720}") && page.includes("aspect-video"));
   assert.ok(page.includes('preload="none"'));
-  for (const f of ["founder-promo-v5-16x9-720p.mp4", "founder-video-poster-v5-16x9.jpg", "founder-promo-9x16-720p.mp4", "promo-whatsapp-720p.mp4"]) {
+  for (const f of ["founder-promo-v6-16x9-720p.mp4", "founder-video-poster-v6-16x9.jpg", "founder-promo-9x16-720p.mp4", "promo-whatsapp-720p.mp4"]) {
     assert.ok(existsSync(join(ROOT, "public", "media", "founder", f)), f);
   }
-  assert.ok(statSync(join(ROOT, "public/media/founder/founder-promo-v5-16x9-720p.mp4")).size < 13_000_000);
+  // l23: the dated v5 files are gone (owner §١ item ٣: «استبدلهما»)
+  for (const f of ["founder-promo-v5-16x9-720p.mp4", "founder-video-poster-v5-16x9.jpg"]) {
+    assert.ok(!existsSync(join(ROOT, "public", "media", "founder", f)), `${f} is removed`);
+  }
+  assert.ok(statSync(join(ROOT, "public/media/founder/founder-promo-v6-16x9-720p.mp4")).size < 13_500_000);
 });
 
 test("/founder: no expired date, no «شهر واحد فقط», the banner with ١٬٠٩٦, the 50-point gate still gone", () => {
