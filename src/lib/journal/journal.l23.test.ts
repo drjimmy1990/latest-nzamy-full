@@ -23,6 +23,7 @@ import {
   AUTO_COLUMNS,
   AUTO_FIRST_PERIOD,
   JOURNAL_AUTO_FLAG,
+  PREVIEW_CLAIM_STALE_MS,
   VETO_WINDOW_MS,
   autoApproveMonths,
   autoPublishAtFor,
@@ -128,12 +129,21 @@ test("November 2026 is never touched by the automation (the operator publishes i
 });
 
 test("planAutoBuild: a new month, or a draft not yet previewed nor vetoed", () => {
-  assert.deepEqual(planAutoBuild("2026-12-01", null), { act: true });
-  assert.deepEqual(planAutoBuild("2026-12-01", issue()), { act: true });
+  assert.deepEqual(planAutoBuild("2026-12-01", null), { act: true, staleClaim: null });
+  assert.deepEqual(planAutoBuild("2026-12-01", issue()), { act: true, staleClaim: null });
   assert.deepEqual(planAutoBuild("2026-12-01", issue({ status: "approved" })), { act: false, reason: "not_draft" });
   assert.deepEqual(planAutoBuild("2026-12-01", issue({ status: "sent" })), { act: false, reason: "not_draft" });
   assert.deepEqual(planAutoBuild("2026-12-01", issue({ vetoed_at: "2026-12-20T00:00:00Z" })), { act: false, reason: "vetoed" });
   assert.deepEqual(planAutoBuild("2026-12-01", issue({ preview_sent_at: "2026-12-28T06:00:00Z", auto_publish_at: "2027-01-01T06:00:00Z" })), { act: false, reason: "preview_sent" });
+});
+
+test("planAutoBuild: a claim no e-mail confirmed (the run died) waits 30 minutes, then is taken again", () => {
+  const claimed = issue({ preview_sent_at: "2026-12-28T06:05:00.000Z", auto_publish_at: null });
+  const t0 = Date.parse("2026-12-28T06:05:00.000Z");
+  assert.deepEqual(planAutoBuild("2026-12-01", claimed, new Date(t0 + 10 * 60 * 1000)), { act: false, reason: "preview_in_progress" });
+  assert.deepEqual(planAutoBuild("2026-12-01", claimed, new Date(t0 + PREVIEW_CLAIM_STALE_MS)), { act: true, staleClaim: "2026-12-28T06:05:00.000Z" });
+  // never published meanwhile: no auto_publish_at → no_preview
+  assert.deepEqual(planAutoPublish(claimed, new Date("2027-01-05T00:00:00Z")), { due: false, reason: "no_preview" });
 });
 
 test("planAutoPublish: previewed, not vetoed, its time AND the 48 hours passed — exactly then", () => {
@@ -278,6 +288,11 @@ test("autoStateAr: what the admin page says under each automated issue", () => {
   assert.equal(autoStateAr(prev, { enabled: false, now })?.tone, "muted");
   assert.equal(autoStateAr({ ...prev, status: "sent" }, { enabled: true, now })?.tone, "ok", "published by the automation");
   assert.equal(autoStateAr({ ...prev, status: "sent", approved_by: "admin" }, { enabled: true, now }), null, "an admin's own approval: no line");
+  // after the build moment with no preview: the next run for two hours, then a warning
+  assert.equal(autoStateAr(issue(), { enabled: true, now: new Date("2026-12-28T07:00:00Z") })?.tone, "muted");
+  const late = autoStateAr(issue(), { enabled: true, now: new Date("2026-12-28T09:00:00Z") });
+  assert.equal(late?.tone, "warn");
+  assert.ok(late!.text.includes("لن يُنشر تلقائياً"));
 });
 
 // ── the switch ──────────────────────────────────────────────────────────────
@@ -313,18 +328,22 @@ test("the cron route: secret, journal switch, then the automation; the old build
   assert.ok(post.indexOf('.in("status", ["approved", "sending"])') > post.indexOf("runAutoPublish(db, now)"), "an automatic approval is sent by the same run");
 });
 
-test("runAutoBuild: e-mail and recipients checked before anything is approved; one claim; released when nobody got it", () => {
+test("runAutoBuild: e-mail and recipients checked before anything is approved; claim, e-mails, THEN the publish time; released when nobody got it", () => {
   const src = read("lib/journal/journalAutoServer.ts");
   const fn = src.slice(src.indexOf("export async function runAutoBuild("), src.indexOf("export interface AutoPublishItem"));
   const emailAt = fn.indexOf("emailConfigured(process.env)");
   const recAt = fn.indexOf("superAdminRecipients(db)");
   const approveAt = fn.indexOf("autoApproveDrafts(db, period, nowIso)");
   const buildAt = fn.indexOf("buildIssue(db, period, null)");
-  const claimAt = fn.indexOf('.is("preview_sent_at", null).is("vetoed_at", null)');
+  const claimAt = fn.indexOf(".update({ preview_sent_at: nowIso })");
   const sendAt = fn.indexOf("await sendEmail(");
-  const releaseAt = fn.indexOf("preview_sent_at: null, auto_publish_at: null");
+  const releaseAt = fn.indexOf(".update({ preview_sent_at: null })");
+  const armAt = fn.indexOf(".update({ auto_publish_at: autoPublishAt.toISOString() })");
   assert.ok(fn.indexOf("planAutoBuild(period, read.value)") < emailAt);
-  assert.ok(emailAt > -1 && emailAt < recAt && recAt < approveAt && approveAt < buildAt && buildAt < claimAt && claimAt < sendAt && sendAt < releaseAt);
+  assert.ok(emailAt > -1 && emailAt < recAt && recAt < approveAt && approveAt < buildAt && buildAt < claimAt && claimAt < sendAt && sendAt < releaseAt && releaseAt < armAt);
+  assert.ok(fn.includes('decision.staleClaim ? claim.eq("preview_sent_at", decision.staleClaim) : claim.is("preview_sent_at", null)'), "compare-and-swap on the claim");
+  assert.ok(fn.slice(claimAt, sendAt).includes('.is("auto_publish_at", null)'));
+  assert.equal(fn.slice(claimAt - 200, claimAt + 60).includes("auto_publish_at: autoPublishAt"), false, "the claim never writes the publish time");
   assert.ok(fn.includes('if (result === "sent") sent += 1;'), "only an accepted e-mail starts the 48 hours");
   assert.ok(fn.includes("if (sent === 0) {"));
   assert.ok(fn.includes('.eq("preview_sent_at", nowIso)'), "the release touches only its own claim");
@@ -369,6 +388,9 @@ test("the admin page: the automation line, the veto button, the anchor the e-mai
   assert.ok(page.includes("id={`issue-${iss.id}`}"));
   assert.ok(page.includes('void issueAction(iss.id, "veto")') && page.includes('void issueAction(iss.id, "unveto")'));
   assert.ok(page.includes("autoStateAr("));
+  assert.ok(page.includes("status.autoPublish.previewRecipients === 0"), "no super admin with an address → a warning");
+  const get = read("app/api/v1/admin/journal/issues/route.ts");
+  assert.ok(get.includes("previewRecipients: previewTo === null ? null : previewTo.length"), "a count, never an address");
   assert.equal(/text-gray-(100|200)\b/.test(page.slice(page.indexOf("autoState &&"))), false, "dark-mode gray trap");
 });
 

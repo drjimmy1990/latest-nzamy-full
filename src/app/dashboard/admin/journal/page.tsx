@@ -92,7 +92,7 @@ interface Status {
   /** l22: the owner's agent upload (whether the server key is set — never the key — and the switch). */
   agentUpload?: { configured: boolean; enabled: boolean };
   /** l23: the automatic publication switch, and whether its database columns exist. */
-  autoPublish?: { enabled: boolean; schemaReady: boolean };
+  autoPublish?: { enabled: boolean; schemaReady: boolean; previewRecipients?: number | null };
 }
 
 /** l22: a month's drafts as the server counts them (entries/bulk GET). */
@@ -392,6 +392,13 @@ export default function AdminJournalPage() {
                   <Link href="/dashboard/admin/features" className="underline font-bold">مفاتيح الميزات</Link>.
                 </>
               )}
+            </StatusLine>
+          )}
+          {status.autoPublish?.enabled && status.autoPublish.schemaReady && (!status.emailReady || status.autoPublish.previewRecipients === 0) && (
+            <StatusLine ok={false} isDark={isDark}>
+              {!status.emailReady
+                ? "النشر التلقائي لا يعمل الآن: البريد غير مُعدّ على الخادم، فلن تُرسل معاينة العدد ولن يُنشر تلقائياً."
+                : "النشر التلقائي لا يعمل الآن: لا يوجد مشرف رئيسي له بريد مسجّل، فلن تُرسل معاينة العدد ولن يُنشر تلقائياً."}
             </StatusLine>
           )}
           {status.autoPublish && (

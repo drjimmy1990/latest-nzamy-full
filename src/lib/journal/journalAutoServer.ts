@@ -202,7 +202,7 @@ export type AutoBuildReport = {
   state:
     | "before_automation" | "not_draft" | "vetoed" | "preview_sent"
     | "schema_missing" | "read_failed" | "email_unavailable" | "no_recipients" | "approve_failed"
-    | "no_entries" | "build_failed" | "claim_lost" | "preview_failed" | "previewed";
+    | "preview_in_progress" | "no_entries" | "build_failed" | "claim_lost" | "preview_failed" | "arm_failed" | "previewed";
   issueId?: string;
   entries?: number;
   approved?: AutoApproveReport;
@@ -216,7 +216,7 @@ export async function runAutoBuild(db: Db, now: Date = new Date()): Promise<Auto
   if (period < AUTO_FIRST_PERIOD) return { period, state: "before_automation" };
   const read = await readAutoIssue(db, period);
   if (!read.ok) return { period, state: read.schemaMissing ? "schema_missing" : "read_failed" };
-  const decision = planAutoBuild(period, read.value);
+  const decision = planAutoBuild(period, read.value, now);
   if (!decision.act) return { period, state: decision.reason };
 
   // Nothing is approved or built for a preview nobody can receive.
@@ -243,13 +243,16 @@ export async function runAutoBuild(db: Db, now: Date = new Date()): Promise<Auto
     metadata: { auto: true },
   });
 
-  // Claim the preview once: only the run that sets preview_sent_at sends it.
+  // Claim the preview once: only the run that sets preview_sent_at sends it. The
+  // publish time is written only AFTER an e-mail was accepted (two phases), so a
+  // run that dies in between can never let the issue publish unseen.
   const autoPublishAt = autoPublishAtFor(period, now);
-  const { data: claimed, error: cErr } = await db
+  let claim = db
     .from("journal_issues")
-    .update({ preview_sent_at: nowIso, auto_publish_at: autoPublishAt.toISOString() })
-    .eq("id", outcome.issueId).eq("status", "draft").is("preview_sent_at", null).is("vetoed_at", null)
-    .select("id").maybeSingle();
+    .update({ preview_sent_at: nowIso })
+    .eq("id", outcome.issueId).eq("status", "draft").is("vetoed_at", null).is("auto_publish_at", null);
+  claim = decision.staleClaim ? claim.eq("preview_sent_at", decision.staleClaim) : claim.is("preview_sent_at", null);
+  const { data: claimed, error: cErr } = await claim.select("id").maybeSingle();
   if (cErr || !claimed) {
     if (cErr) console.error("[journal-auto] preview claim:", cErr.code ?? "no-code");
     return { period, state: "claim_lost", issueId: outcome.issueId, entries: outcome.entries, approved };
@@ -282,10 +285,21 @@ export async function runAutoBuild(db: Db, now: Date = new Date()): Promise<Auto
     // Nobody received it: the owner's 48 hours never started. Release the claim
     // (the next run tries again); without a preview nothing is published.
     const { error: rErr } = await db
-      .from("journal_issues").update({ preview_sent_at: null, auto_publish_at: null })
-      .eq("id", outcome.issueId).eq("preview_sent_at", nowIso);
+      .from("journal_issues").update({ preview_sent_at: null })
+      .eq("id", outcome.issueId).eq("preview_sent_at", nowIso).is("auto_publish_at", null);
     if (rErr) console.error("[journal-auto] preview release:", rErr.code ?? "no-code");
     return { period, state: "preview_failed", issueId: outcome.issueId, entries: outcome.entries, approved, recipients: 0 };
+  }
+
+  // Phase two: an e-mail was accepted — arm the publication (≥ 48 h after preview_sent_at, CHECK).
+  const { data: armed, error: aErr } = await db
+    .from("journal_issues").update({ auto_publish_at: autoPublishAt.toISOString() })
+    .eq("id", outcome.issueId).eq("preview_sent_at", nowIso).is("auto_publish_at", null)
+    .select("id").maybeSingle();
+  if (aErr || !armed) {
+    // Not armed → never published automatically; the stale claim is retried after 30 minutes.
+    if (aErr) console.error("[journal-auto] arm:", aErr.code ?? "no-code");
+    return { period, state: "arm_failed", issueId: outcome.issueId, entries: outcome.entries, approved, recipients: sent };
   }
 
   await Promise.all(

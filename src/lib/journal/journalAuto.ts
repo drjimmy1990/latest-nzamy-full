@@ -54,6 +54,17 @@ export const AUTO_BUILD_DAY = 28;
 /** The owner's veto window: at least 48 hours between the preview and the publication. */
 export const VETO_WINDOW_MS = 48 * 60 * 60 * 1000;
 
+/**
+ * A preview claim (preview_sent_at set) that no accepted e-mail confirmed
+ * (auto_publish_at still null) — the run died between the claim and the
+ * e-mails — is claimed again after this long. Until auto_publish_at is set
+ * nothing can be published (the database refuses it too).
+ */
+export const PREVIEW_CLAIM_STALE_MS = 30 * 60 * 1000;
+
+/** How long after the build moment a missing preview is still "the next run", before the admin page warns. */
+export const PREVIEW_LATE_MS = 2 * 60 * 60 * 1000;
+
 /** The automation columns of journal_issues (20261223_20) — read apart from ISSUE_COLUMNS. */
 export const AUTO_COLUMNS = "id, period_month, status, approved_by, preview_sent_at, auto_publish_at, vetoed_at, vetoed_by";
 
@@ -127,17 +138,27 @@ export function autoApproveMonths(period: string): string[] {
 // ── the two steps' decisions ────────────────────────────────────────────────
 
 export type BuildDecision =
-  | { act: true }
-  | { act: false; reason: "before_automation" | "not_draft" | "vetoed" | "preview_sent" };
+  | { act: true; staleClaim: string | null }
+  | { act: false; reason: "before_automation" | "not_draft" | "vetoed" | "preview_sent" | "preview_in_progress" };
 
-/** Whether the build step builds and previews the issue of `period` (issue: its row, or null when none). */
-export function planAutoBuild(period: string, issue: AutoIssueRow | null): BuildDecision {
+/**
+ * Whether the build step builds and previews the issue of `period` (issue:
+ * its row, or null when none). A claim no e-mail confirmed (preview_sent_at
+ * without auto_publish_at) is taken again once it is PREVIEW_CLAIM_STALE_MS
+ * old (staleClaim: the value to compare-and-swap).
+ */
+export function planAutoBuild(period: string, issue: AutoIssueRow | null, now: Date = new Date()): BuildDecision {
   if (period < AUTO_FIRST_PERIOD) return { act: false, reason: "before_automation" };
-  if (!issue) return { act: true };
+  if (!issue) return { act: true, staleClaim: null };
   if (issue.status !== "draft") return { act: false, reason: "not_draft" };
   if (issue.vetoed_at) return { act: false, reason: "vetoed" };
-  if (issue.preview_sent_at) return { act: false, reason: "preview_sent" };
-  return { act: true };
+  if (issue.preview_sent_at) {
+    if (issue.auto_publish_at) return { act: false, reason: "preview_sent" };
+    const at = Date.parse(issue.preview_sent_at);
+    if (Number.isFinite(at) && now.getTime() - at < PREVIEW_CLAIM_STALE_MS) return { act: false, reason: "preview_in_progress" };
+    return { act: true, staleClaim: issue.preview_sent_at };
+  }
+  return { act: true, staleClaim: null };
 }
 
 export type PublishDecision =
@@ -219,12 +240,22 @@ export function autoStateAr(
     }
     return { tone: "ok", text: `حلّ موعد النشر التلقائي (${riyadhDateTimeAr(issue.auto_publish_at)})، فيُنشر العدد ويُرسل في التشغيل التالي.` };
   }
+  if (issue.preview_sent_at) {
+    return { tone: "muted", text: "تُرسل معاينة العدد الآن، ويُحدَّد موعد نشره بعد وصولها إلى بريد مشرف رئيسي واحد على الأقل." };
+  }
   const build = buildMomentFor(issue.period_month);
+  if (now.getTime() < build.getTime()) {
+    return {
+      tone: "muted",
+      text: `تُعتمد مسودات الشهر السليمة ويُبنى العدد وتُرسل معاينته للمشرفين الرئيسيين تلقائياً ${riyadhDateTimeAr(build)}، ثم يُنشر بعد ٤٨ ساعة على الأقل ما لم توقفه.`,
+    };
+  }
+  if (now.getTime() < build.getTime() + PREVIEW_LATE_MS) {
+    return { tone: "muted", text: "تُعتمد مسودات الشهر السليمة ويُبنى العدد وتُرسل معاينته في التشغيل التالي، ثم يُنشر بعد ٤٨ ساعة على الأقل ما لم توقفه." };
+  }
   return {
-    tone: "muted",
-    text: now.getTime() < build.getTime()
-      ? `تُعتمد مسودات الشهر السليمة ويُبنى العدد وتُرسل معاينته للمشرفين الرئيسيين تلقائياً ${riyadhDateTimeAr(build)}، ثم يُنشر بعد ٤٨ ساعة على الأقل ما لم توقفه.`
-      : "تُعتمد مسودات الشهر السليمة ويُبنى العدد وتُرسل معاينته في التشغيل التالي، ثم يُنشر بعد ٤٨ ساعة على الأقل ما لم توقفه.",
+    tone: "warn",
+    text: "حلّ موعد بناء العدد ولم تصل معاينته بعد، فلن يُنشر تلقائياً حتى تصل. يُعاد المحاولة كل ساعة. تأكّد أن البريد مُعدّ على الخادم، وأن لمشرف رئيسي بريداً مسجّلاً، وأن في الشهر أخباراً معتمدة أو مسودات سليمة.",
   };
 }
 

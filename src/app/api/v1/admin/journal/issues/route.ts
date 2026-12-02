@@ -14,7 +14,7 @@ import {
 } from "@/lib/journal/journalServer";
 import { JOURNAL_AGENT_FLAG, agentKeyConfigured } from "@/lib/journal/journalAgent";
 import { isFeatureOn } from "@/lib/featureFlags/featureFlagsServer";
-import { autoPublishEnabled, readAutoRows } from "@/lib/journal/journalAutoServer";
+import { autoPublishEnabled, readAutoRows, superAdminRecipients } from "@/lib/journal/journalAutoServer";
 
 /**
  * /api/v1/admin/journal/issues — the monthly issues (owner Q192/Q193, batch l13).
@@ -26,7 +26,9 @@ import { autoPublishEnabled, readAutoRows } from "@/lib/journal/journalAutoServe
  *        month the next issue covers; l22: whether the agent upload is set
  *        up and switched on (agentUpload — never the key); l23: the automatic
  *        publication (autoPublish: the switch, and whether 20261223_20 ran)
- *        and, per issue, `auto` = preview_sent_at / auto_publish_at /
+ *        and how many super admins have an address for its preview
+ *        (previewRecipients — a count, never an address), and, per issue,
+ *        `auto` = preview_sent_at / auto_publish_at /
  *        vetoed_at (null before 20261223_20). Any staff role (read).
  * POST — build (or, while still a draft, rebuild) the issue of a month,
  *        body {month?: "YYYY-MM"} (default: the previous Gregorian month,
@@ -41,13 +43,14 @@ export async function GET() {
   if (!gate.ok) return gate.response;
   try {
     const db = await createServiceClient();
-    const [issues, links, enabled, optedIn, agentOn, autoOn] = await Promise.all([
+    const [issues, links, enabled, optedIn, agentOn, autoOn, previewTo] = await Promise.all([
       db.from("journal_issues").select(ISSUE_COLUMNS).order("period_month", { ascending: false }).limit(60),
       db.from("journal_issue_entries").select("issue_id").limit(20000),
       journalEnabled(),
       optedInCount(db),
       isFeatureOn(JOURNAL_AGENT_FLAG),
       autoPublishEnabled(),
+      superAdminRecipients(db),
     ]);
     const err = issues.error ?? links.error;
     const status = {
@@ -59,7 +62,7 @@ export async function GET() {
       // l22: the owner's agent upload — whether the server key is set (never the key) and the switch.
       agentUpload: { configured: agentKeyConfigured(process.env), enabled: agentOn },
       // l23: the automatic publication — the switch; schemaReady is set below.
-      autoPublish: { enabled: autoOn, schemaReady: false },
+      autoPublish: { enabled: autoOn, schemaReady: false, previewRecipients: previewTo === null ? null : previewTo.length },
     };
     if (err) {
       if (isJournalSchemaMissing(err)) {
