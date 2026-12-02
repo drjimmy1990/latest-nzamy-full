@@ -66,6 +66,8 @@ function sayeghDb(o: DbOpts = {}) {
       return { data: null };
     }
     if (q.table === "ai_prompts") return o.prompts === "error" ? { error: { code: "42P01", message: "missing" } } : { data: o.prompts ?? PROMPT_ROWS };
+    // l23 (owner س١٢): ADMIN is the owner's super_admin (the other roles: sayeghV2Gate.test.ts)
+    if (q.table === "platform_staff") return { data: { staff_role: "super_admin" } };
     if (q.op === "rpc" && q.table === "ai_start_run") {
       const price = (q.payload as Record<string, unknown>).p_price as number;
       return { data: [{ run_id: RUN, created: true, status: "running", charged: price > 0, charged_points: price }] };
@@ -140,16 +142,16 @@ test("T13: the admin runs it on production, exempt, on the v2 workflow — the s
 
 // ── stage D: the credit run while staff-only ────────────────────────────────
 
-test("stage D: flag on + useCredit → a lawyer's drafting work pays a sayegh-v2 run (ai_start_run_with_credit only)", async () => {
+test("stage D (l23: not in this build): flag on + useCredit → a lawyer is still 423, nothing spent", async () => {
+  // l23 (owner س١٢): the owner tries v2 alone first; SAYEGH_V2_LAWYER_PATH_BUILT is false,
+  // so the l21 credit run below (ai_start_run_with_credit, drafting_work) waits for the
+  // batch that builds the lawyers' screens. NEGATIVE CONTROL: the constant set to true →
+  // this run is 202 through ai_start_run_with_credit (the l21 behaviour).
   const { client, log } = sayeghDb({ flag: true, prompts: READY_ROWS });
   const r = await startRunWith(client as never, sayeghDeps(), LAWYER, body({ useCredit: true }));
-  assert.equal(r.status, 202);
-  assert.deepEqual(rpcs(log), ["ai_start_run_with_credit"], "never ai_start_run: no points fallback");
-  const p = payloadOf(log, "ai_start_run_with_credit")!;
-  assert.equal(p.p_credit_kind, "drafting_work");
-  assert.equal(p.p_tool, "sayegh-v2");
-  assert.equal(r.body.creditUsed, true);
-  // NEGATIVE CONTROL: without the staffCreditRun clause this run is 423.
+  assert.equal(r.status, 423);
+  assert.equal(r.body.code, "tool_off");
+  assert.deepEqual(rpcs(log), [], "no credit, no points");
 });
 
 test("stage D: the staff gate opens for a credit run only — flag off, no useCredit, a turned-off tool, texts not loaded or no credit stay closed", async () => {
@@ -160,7 +162,8 @@ test("stage D: the staff gate opens for a credit run only — flag off, no useCr
     ["flag on, tool turned off by the admin", { flag: true, prompts: READY_ROWS, tools: { "sayegh-v2": { mode: "off" } } }, { useCredit: true }, 423, "tool_off"],
     ["flag on, the owner's texts not all loaded (never the placeholders)", { flag: true }, { useCredit: true }, 423, "tool_off"],
     ["flag on, texts unreadable", { flag: true, prompts: "error" }, { useCredit: true }, 423, "tool_off"],
-    ["flag on, no credit left", { flag: true, prompts: READY_ROWS, credit: { error: { code: "P0001", message: "no_credit" } } }, { useCredit: true }, 402, "no_credit"],
+    // l23: with the lawyers' path not built, «no credit left» never reaches the credit function either
+    ["flag on, no credit left", { flag: true, prompts: READY_ROWS, credit: { error: { code: "P0001", message: "no_credit" } } }, { useCredit: true }, 423, "tool_off"],
   ];
   for (const [name, opts, over, status, code] of cases) {
     const { client, log } = sayeghDb(opts);

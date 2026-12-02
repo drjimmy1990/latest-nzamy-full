@@ -88,12 +88,14 @@ import {
 import { textPages } from "./textExtract.ts";
 import { readDraftPrices } from "./draftKinds.ts";
 import {
+  SAYEGH_V2_LAWYER_PATH_BUILT,
   SAYEGH_V2_TOOL,
   freeMemoMode,
   promptLeakIn,
   promptsPackage,
   readActivePrompts,
   readSayeghV2Enabled,
+  sayeghV2StaffRefusedWith,
   stageDoneLineAr,
   stageDoneOf,
 } from "./sayeghV2Platform.ts";
@@ -776,10 +778,18 @@ export async function startRunWith(
   // ai_start_run_with_credit 20261220_51 requires a real credit for this tool).
   // The owner's stage texts must be loaded too (freeMemoMode): a lawyer's memo never
   // runs on the workflow's placeholder texts.
+  // l23 (owner س١٢): the lawyers' side is not in this build (SAYEGH_V2_LAWYER_PATH_BUILT
+  // false), so the flag alone opens nothing to a lawyer — the owner tries v2 first.
   const staffCreditRun =
+    SAYEGH_V2_LAWYER_PATH_BUILT &&
     spec.id === SAYEGH_V2_TOOL && runtime.mode === "staff" && !isAdmin && req.useCredit === true && (await readSayeghV2Enabled(admin)) &&
     freeMemoMode(true, promptsPackage(await readActivePrompts(admin, SAYEGH_V2_TOOL))) === "auto";
   if (toolAvailability(runtime.mode, isAdmin) === "tool_off" && !staffCreditRun) {
+    return { status: 423, body: { error: AI_COPY.off, code: "tool_off" } };
+  }
+  // l23 (owner س١٢): until sayegh-v2 is «live», the super_admin alone among the staff
+  // runs it — not operations, auditor or partner_ops; an unreadable role is refused.
+  if (await sayeghV2StaffRefusedWith(admin, spec.id, runtime.mode, isAdmin, actor.userId)) {
     return { status: 423, body: { error: AI_COPY.off, code: "tool_off" } };
   }
 

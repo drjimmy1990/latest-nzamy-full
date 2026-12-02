@@ -4,6 +4,7 @@ import { practiceKindFromRead } from "@/lib/auth/courtPracticeDecision";
 import { getAiTool } from "@/lib/ai/tools";
 import { resolveToolRuntime, toolAvailability, toolRoleRefusal } from "@/lib/ai/aiToolsConfig";
 import { readAiToolsSetting } from "@/lib/ai/runCore";
+import { sayeghV2StaffRefusedWith } from "@/lib/ai/sayeghV2Platform";
 import { pointsShort } from "@/lib/ai/pointsStanding";
 import { CONSULTANT_BLOCKED_MESSAGE } from "@/lib/auth/practiceKind";
 import { parseExtRunRequest } from "@/lib/ext/extRuns";
@@ -48,6 +49,10 @@ export async function POST(request: NextRequest) {
     if (refused === "consultant_blocked") return extError(403, "consultant_blocked", CONSULTANT_BLOCKED_MESSAGE, rid);
     const runtimeCfg = resolveToolRuntime(spec, await readAiToolsSetting(admin));
     if (toolAvailability(runtimeCfg.mode, isAdmin) === "tool_off") return extError(423, "tool_off", "هذه الأداة غير متاحة حالياً", rid);
+    // l23 (owner س١٢): the run path's super_admin rule for sayegh-v2 (runCore), the same answer here.
+    if (await sayeghV2StaffRefusedWith(admin, spec.id, runtimeCfg.mode, isAdmin, caller.userId)) {
+      return extError(423, "tool_off", "هذه الأداة غير متاحة حالياً", rid);
+    }
 
     const checked = spec.validateInput(input);
     if (!checked.ok) return extError(422, "validation", checked.error, rid);

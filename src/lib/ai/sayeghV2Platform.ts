@@ -127,6 +127,60 @@ export function freeMemoMode(flagOn: boolean, pkg: PromptPackage | null): "auto"
   return flagOn && !!pkg && promptsReady(pkg) ? "auto" : "manual";
 }
 
+// ── l23 (owner س١٢, 1 Dec 2026): the owner's own test, super_admin only ─────
+
+/**
+ * Is the lawyers' side of Sayegh v2 in this build — a lawyer's drafting-work
+ * credit (the founder's works, the LAWYER30 free memo) running the tool while
+ * it is still staff-only (runCore staffCreditRun)? NOT YET (owner س١٢: the
+ * owner tries v2 alone first and opens it later). While false,
+ * platform_settings.sayegh_v2_enabled opens NOTHING to a lawyer through the
+ * run path, whatever its value. It moves together with
+ * membership/freeMemo.ts FREE_MEMO_AUTO_PATH_BUILT (sayeghV2Gate.test.ts pins
+ * both): the batch that builds the lawyers' screens sets both, then the
+ * operator turns sayegh_v2_enabled on.
+ */
+export const SAYEGH_V2_LAWYER_PATH_BUILT = false;
+
+/**
+ * Must this admin be the super_admin to run the tool? Owner س١٢: «لحساب المالك
+ * super_admin فقط (staff_only)». Every admin passes toolAvailability in the
+ * staff and off modes (owner ١٥٦), so for sayegh-v2 the staff role is checked
+ * too, until the tool's ai_tools mode is «live» (the owner's public opening):
+ * then it is a tool like the others. Non-admins are toolAvailability's.
+ */
+export function sayeghV2NeedsSuperAdmin(toolId: string, mode: string, isAdmin: boolean): boolean {
+  return toolId === SAYEGH_V2_TOOL && isAdmin && mode !== "live";
+}
+
+/**
+ * platform_staff.staff_role of a user, read with the service client; null when
+ * there is no row or it cannot be read (the table missing included) — so the
+ * caller of sayeghV2NeedsSuperAdmin refuses (fail closed). Never throws.
+ */
+export async function readStaffRoleSafe(admin: SupabaseClient, userId: string): Promise<string | null> {
+  try {
+    const { data, error } = await admin.from("platform_staff").select("staff_role").eq("user_id", userId).maybeSingle();
+    if (error) return null;
+    const role = (data as { staff_role?: unknown } | null)?.staff_role;
+    return typeof role === "string" ? role : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The one answer for the run path, the tool-status screen and the /ext quote. */
+export async function sayeghV2StaffRefusedWith(
+  admin: SupabaseClient,
+  toolId: string,
+  mode: string,
+  isAdmin: boolean,
+  userId: string,
+): Promise<boolean> {
+  if (!sayeghV2NeedsSuperAdmin(toolId, mode, isAdmin)) return false;
+  return (await readStaffRoleSafe(admin, userId)) !== "super_admin";
+}
+
 // ── T10: the app-side prompt-leak check ─────────────────────────────────────
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
