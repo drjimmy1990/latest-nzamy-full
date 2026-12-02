@@ -20,9 +20,13 @@
  *     platform_settings.sayegh_v2_enabled says, the page stays manual and no
  *     points are ever charged for the free memo. The sayegh branch's stage D
  *     turns it on (code + SQL together);
- *   - the request's status belongs to the team (SQL trg_01): the lawyer does
- *     not cancel it himself; a request the TEAM cancels before delivery
- *     gives the credit back once;
+ *   - the request's status belongs to the team (SQL trg_01): a session never
+ *     changes it; a request the TEAM cancels before delivery gives the
+ *     credit back once. l23 (owner س٨): the lawyer may cancel it HIMSELF
+ *     through ONE server function (free_memo_self_cancel, 20261223_30) —
+ *     only while it is pending_manual_fulfillment, unassigned and
+ *     undelivered, and only once per credit (FREE_MEMO_SELF_CANCEL_LIMIT);
+ *     POST /api/v1/ai/free-memo/cancel, «إلغاء الطلب» on the order page;
  *   - the day-3 popup: days 3..14 after the credit, unused, no request, at
  *     most every 48 h after «لاحقاً», never after «لا تذكرني», never after
  *     the LAWYER30 «إيقاف العروض» (the redemption's followups_stopped_at).
@@ -114,8 +118,13 @@ export const FREE_MEMO_ARTICLE18_AR =
 export const FREE_MEMO_UNAVAILABLE_AR = "تعذّر إرسال طلب المذكرة المجانية الآن، حاول مرة أخرى بعد قليل.";
 /** The licence is no longer verified (l21 fixer, review L5). */
 export const FREE_MEMO_LICENCE_AR = "تُستخدم المذكرة المجانية بعد توثيق رخصة المحاماة؛ رخصتك غير موثّقة حالياً.";
-/** The requester asked to cancel his free memo request (l21 fixer, review H1). */
-export const FREE_MEMO_CANCEL_BY_TEAM_AR = "طلب المذكرة المجانية يتابعه فريق نظامي؛ لإلغائه تواصل معنا عبر الدعم.";
+/**
+ * The requester asked to cancel his free memo request through the generic
+ * PATCH (l21 fixer, review H1). l23 (owner س٨): his own cancel is the
+ * order page's «إلغاء الطلب» (once, before the team starts); otherwise support.
+ */
+export const FREE_MEMO_CANCEL_BY_TEAM_AR =
+  "يُلغى طلب المذكرة المجانية من زر «إلغاء الطلب» في صفحة الطلب، مرة واحدة وقبل أن يبدأ فريق نظامي العمل عليه؛ وفيما عدا ذلك تواصل معنا عبر الدعم.";
 
 /** A service request opened by free_memo_request_create (metadata.free_memo = true). */
 export function isFreeMemoRequest(metadata: unknown): boolean {
@@ -182,6 +191,176 @@ export function freeMemoReplyFromAnswer(data: unknown): FreeMemoReply {
 export function freeMemoTitle(kind: DraftKindId, legalBranch: unknown): string {
   const branch = typeof legalBranch === "string" && legalBranch.trim() ? legalBranch.trim().slice(0, 80) : "عام";
   return `${freeMemoKindLabel(kind)} — ${branch}`;
+}
+
+// ── the lawyer's own cancel (l23, owner س٨; SQL 20261223_30) ───────────────
+
+/**
+ * «يُردّ رصيد المذكرة مرة واحدة فقط (self_cancel_limit = 1)»: the lawyer
+ * cancels his free-memo request himself at most once per credit (one credit
+ * per lawyer, ever). The SQL function holds the same constant (v_limit) and
+ * the durable count (membership_credits.self_cancel_count).
+ */
+export const FREE_MEMO_SELF_CANCEL_LIMIT = 1;
+export const FREE_MEMO_CANCEL_ENDPOINT = "/api/v1/ai/free-memo/cancel";
+
+export const FREE_MEMO_SELF_CANCEL_BUTTON_AR = "إلغاء الطلب";
+export const FREE_MEMO_SELF_CANCEL_NOTE_AR =
+  "يمكنك إلغاء طلب مذكرتك المجانية بنفسك مرة واحدة فقط، ما دام فريق نظامي لم يبدأ العمل عليه، وتعود إليك المذكرة لتطلبها من جديد.";
+export const FREE_MEMO_SELF_CANCEL_TITLE_AR = "إلغاء طلب المذكرة المجانية؟";
+export const FREE_MEMO_SELF_CANCEL_CONFIRM_AR = "نعم، ألغِ الطلب";
+export const FREE_MEMO_SELF_CANCEL_BACK_AR = "تراجع";
+export const FREE_MEMO_SELF_CANCEL_STARTED_AR =
+  "بدأ فريق نظامي العمل على طلبك، فلم يعد إلغاؤه متاحاً من صفحة الطلب؛ ويمكنك التواصل معنا عبر الدعم.";
+export const FREE_MEMO_SELF_CANCEL_ONCE_AR =
+  "سبق أن ألغيت طلب مذكرتك المجانية مرة، والإلغاء بنفسك متاح مرة واحدة فقط؛ ويسعد فريق نظامي بمساعدتك عبر الدعم.";
+export const FREE_MEMO_SELF_CANCEL_CANCELLED_AR = "هذا الطلب ملغى بالفعل.";
+export const FREE_MEMO_SELF_CANCEL_NOT_FOUND_AR = "لم نجد طلب مذكرة مجانية بهذا الرقم في حسابك.";
+export const FREE_MEMO_SELF_CANCEL_UNAVAILABLE_AR = "تعذّر إلغاء الطلب الآن، حاول مرة أخرى بعد قليل.";
+/** The order page's cancelled panel for a free memo cancelled before delivery. */
+export const FREE_MEMO_SELF_CANCEL_DONE_AR = "عادت مذكرتك المجانية إلى رصيدك، ويمكنك طلبها من جديد ما دامت مدتها سارية.";
+export const FREE_MEMO_SELF_CANCEL_AGAIN_AR = "اطلب مذكرتك المجانية من جديد";
+
+/** The dialog's body: once only, the memo comes back, and the end date (or that it has passed). */
+export function freeMemoSelfCancelBodyAr(endsAt: string | null, now: Date): string {
+  const once = "يمكنك إلغاء الطلب بنفسك مرة واحدة فقط؛ وأي إلغاء بعدها يكون عبر الدعم.";
+  const end = ms(endsAt);
+  if (end !== null && end <= now.getTime()) {
+    return `سيُلغى طلبك، لكن مدة مذكرتك المجانية انتهت، فلن تتمكن من طلبها من جديد بعد الإلغاء. ${once}`;
+  }
+  const date = end === null ? "" : ` قبل ${dateAr(end)}`;
+  return `سيُلغى طلبك وتعود إليك مذكرتك المجانية لتطلبها من جديد${date}. ${once}`;
+}
+
+/** «١٥ ديسمبر ٢٠٢٦» — the Gregorian day in Riyadh, Arabic digits. */
+function dateAr(t: number): string {
+  const months = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+  const d = new Date(t + 3 * 3_600_000); // Asia/Riyadh is UTC+3 all year
+  return `${toArabicDigits(d.getUTCDate())} ${months[d.getUTCMonth()]} ${toArabicDigits(d.getUTCFullYear())}`;
+}
+
+/**
+ * Whether the order page should ASK the server about a self-cancel at all: a
+ * free memo, still pending_manual_fulfillment, unassigned, undelivered. The
+ * server (free_memo_self_cancel, check-only) decides; this only spares the
+ * request on every other order.
+ */
+export function freeMemoSelfCancelCandidate(order: {
+  status?: unknown;
+  assigned_to?: unknown;
+  metadata?: unknown;
+} | null | undefined): boolean {
+  if (!order || !isFreeMemoRequest(order.metadata)) return false;
+  if (order.status !== FREE_MEMO_STATUS || order.assigned_to) return false;
+  const deliverable = (order.metadata as Record<string, unknown>).deliverable;
+  const deliveredAt = deliverable && typeof deliverable === "object" && !Array.isArray(deliverable)
+    ? (deliverable as Record<string, unknown>).deliveredAt
+    : undefined;
+  return !(typeof deliveredAt === "string" && deliveredAt.trim());
+}
+
+export type FreeMemoSelfCancelRefusal = { error: string; code: string };
+
+export type FreeMemoSelfCancelReply =
+  | { status: 200; body: { data: { id: string; replayed: boolean; endsAt: string | null } } }
+  | { status: 404 | 409 | 503; body: FreeMemoSelfCancelRefusal };
+
+function selfCancelRefusal(a: Record<string, unknown>): { status: 404 | 409 | 503; body: FreeMemoSelfCancelRefusal } {
+  const fail = (status: 404 | 409 | 503, error: string, code: string) => ({ status, body: { error, code } });
+  switch (a.error) {
+    case "not_found":
+      return fail(404, FREE_MEMO_SELF_CANCEL_NOT_FOUND_AR, "free_memo_cancel_not_found");
+    case "not_cancellable":
+      return a.reason === "cancelled"
+        ? fail(409, FREE_MEMO_SELF_CANCEL_CANCELLED_AR, "free_memo_cancel_cancelled")
+        : fail(409, FREE_MEMO_SELF_CANCEL_STARTED_AR, "free_memo_cancel_started");
+    case "already_self_cancelled":
+      return fail(409, FREE_MEMO_SELF_CANCEL_ONCE_AR, "free_memo_cancel_once");
+    default:
+      return fail(503, FREE_MEMO_SELF_CANCEL_UNAVAILABLE_AR, "free_memo_cancel_unavailable");
+  }
+}
+
+/** free_memo_self_cancel's jsonb (a write) → the HTTP reply. Anything unexpected is a 503. */
+export function freeMemoSelfCancelReplyFromAnswer(data: unknown): FreeMemoSelfCancelReply {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return { status: 503, body: { error: FREE_MEMO_SELF_CANCEL_UNAVAILABLE_AR, code: "free_memo_cancel_unavailable" } };
+  }
+  const a = data as Record<string, unknown>;
+  if (a.ok === true && a.check_only !== true && isRequestUuid(a.request_id)) {
+    return {
+      status: 200,
+      body: {
+        data: {
+          id: a.request_id,
+          replayed: a.replayed === true,
+          endsAt: typeof a.credit_ends_at === "string" ? a.credit_ends_at : null,
+        },
+      },
+    };
+  }
+  if (a.ok === true) {
+    return { status: 503, body: { error: FREE_MEMO_SELF_CANCEL_UNAVAILABLE_AR, code: "free_memo_cancel_unavailable" } };
+  }
+  return selfCancelRefusal(a);
+}
+
+/** GET …/free-memo/cancel: may this lawyer cancel this request himself now? */
+export interface FreeMemoSelfCancelCheck {
+  allowed: boolean;
+  /** The refusal's code when not allowed (free_memo_cancel_started | _once | _cancelled). */
+  code: string | null;
+  /** The refusal's Arabic sentence when not allowed. */
+  reason: string | null;
+  endsAt: string | null;
+  limit: number;
+}
+
+/** free_memo_self_cancel's jsonb (check-only) → the GET reply. */
+export function freeMemoSelfCancelCheckFromAnswer(data: unknown):
+  | { status: 200; body: FreeMemoSelfCancelCheck }
+  | { status: 404 | 503; body: FreeMemoSelfCancelRefusal } {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return { status: 503, body: { error: FREE_MEMO_SELF_CANCEL_UNAVAILABLE_AR, code: "free_memo_cancel_unavailable" } };
+  }
+  const a = data as Record<string, unknown>;
+  if (a.ok === true && a.check_only === true) {
+    return {
+      status: 200,
+      body: {
+        allowed: true,
+        code: null,
+        reason: null,
+        endsAt: typeof a.credit_ends_at === "string" ? a.credit_ends_at : null,
+        limit: FREE_MEMO_SELF_CANCEL_LIMIT,
+      },
+    };
+  }
+  if (a.ok === true) {
+    return { status: 503, body: { error: FREE_MEMO_SELF_CANCEL_UNAVAILABLE_AR, code: "free_memo_cancel_unavailable" } };
+  }
+  const refusal = selfCancelRefusal(a);
+  if (refusal.status === 409) {
+    return {
+      status: 200,
+      body: { allowed: false, code: refusal.body.code, reason: refusal.body.error, endsAt: null, limit: FREE_MEMO_SELF_CANCEL_LIMIT },
+    };
+  }
+  return { status: refusal.status, body: refusal.body };
+}
+
+/** Parse the GET reply on the page; null (no button) on anything malformed. */
+export function parseFreeMemoSelfCancelCheck(body: unknown): FreeMemoSelfCancelCheck | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const b = body as Record<string, unknown>;
+  if (typeof b.allowed !== "boolean") return null;
+  return {
+    allowed: b.allowed,
+    code: typeof b.code === "string" ? b.code : null,
+    reason: typeof b.reason === "string" ? b.reason : null,
+    endsAt: typeof b.endsAt === "string" ? b.endsAt : null,
+    limit: typeof b.limit === "number" ? b.limit : FREE_MEMO_SELF_CANCEL_LIMIT,
+  };
 }
 
 // ── the lawyer's standing (GET /api/v1/ai/free-memo) ───────────────────────
