@@ -125,8 +125,10 @@ export function OrderActions({
   // server's predicate exactly — /ai/contract-drafter's `completed` rows have
   // no deliverable at all, and are excluded by the status check regardless.
   const wasDelivered = Boolean(order.metadata?.deliverable?.deliveredAt);
-  // l21 fixer (review H1): a LAWYER30 free memo is cancelled by the team only
-  // (the PATCH route and the database refuse the requester's cancel).
+  // l21 fixer (review H1): a LAWYER30 free memo is never cancelled through the
+  // PATCH (the route and the database refuse the requester's cancel). l23
+  // (owner س٨): his own cancel — once, before the team takes it — is
+  // FreeMemoSelfCancel, beside this component.
   if (!CANCELLABLE_STATUSES.has(order.status) || wasDelivered || isFreeMemoRequest(order.metadata)) return null;
 
   async function doCancel() {
