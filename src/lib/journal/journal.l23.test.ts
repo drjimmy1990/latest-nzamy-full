@@ -1,0 +1,400 @@
+/**
+ * journal.l23.test.ts — batch l23-journal (owner replies of 1 Dec 2026 §٢):
+ * the journal's automatic monthly publication (ENH-17: build + preview on the
+ * 28th, publish on the 1st unless vetoed within 48 hours) and November 2026
+ * left to the operator. The pure rules are executed (journalAuto.ts,
+ * journalAutoApprove.ts, the preview e-mail); the routes and the server
+ * module are pinned in the source (they import next/server / server-only).
+ * Database: supabase/tests/rls/journal_auto_l23.test.sql.
+ *
+ * NEGATIVE CONTROLS (each run once, FAILED as expected, then restored):
+ *   - planAutoBuild without its `period < AUTO_FIRST_PERIOD` line → the
+ *     November test failed (2026-11 would be built and previewed);
+ *   - planAutoPublish without `t < preview + VETO_WINDOW_MS` → the
+ *     "hand-edited auto_publish_at" test failed;
+ *   - buildDayOf returning 28 always → the February test failed (24 hours);
+ *   - planAutoApprove without the held filter → the «إعادة إلى مسودة» test failed.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  AUTO_COLUMNS,
+  AUTO_FIRST_PERIOD,
+  JOURNAL_AUTO_FLAG,
+  VETO_WINDOW_MS,
+  autoApproveMonths,
+  autoPublishAtFor,
+  autoStateAr,
+  autoTargetPeriod,
+  buildDayOf,
+  buildMomentFor,
+  daysInMonth,
+  itemsCountAr,
+  nextBuildPeriod,
+  planAutoBuild,
+  planAutoPublish,
+  publishMomentFor,
+  riyadhClockAr,
+  riyadhDateTimeAr,
+  type AutoIssueRow,
+} from "./journalAuto.ts";
+import { autoApproveUpdate, draftIsClean, heldFromAudit, planAutoApprove, type AutoDraftRow } from "./journalAutoApprove.ts";
+import { autoPreviewEmail, autoPreviewEmailKey } from "./journalRender.ts";
+import { ISSUE_COLUMNS, shiftMonthStart } from "./journal.ts";
+import { FEATURE_FLAGS, defaultFeatureFlags } from "../featureFlags/featureFlags.ts";
+import { renderEmailAr } from "../email/sendEmail.ts";
+
+const SRC = join(import.meta.dirname, "..", "..");
+const ROOT = join(SRC, "..");
+const read = (rel: string) => readFileSync(join(SRC, rel), "utf8");
+const readRoot = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
+
+const H = 60 * 60 * 1000;
+const issue = (over: Partial<AutoIssueRow> = {}): AutoIssueRow => ({
+  id: "11111111-1111-4111-8111-111111111111",
+  period_month: "2026-12-01",
+  status: "draft",
+  approved_by: null,
+  preview_sent_at: null,
+  auto_publish_at: null,
+  vetoed_at: null,
+  vetoed_by: null,
+  ...over,
+});
+
+// ── the schedule ────────────────────────────────────────────────────────────
+
+test("schedule: build on the 28th 09:00 Riyadh, publish on the 1st 09:00 — December 2026", () => {
+  assert.equal(daysInMonth("2026-12-01"), 31);
+  assert.equal(buildDayOf("2026-12-01"), 28);
+  assert.equal(buildMomentFor("2026-12-01").toISOString(), "2026-12-28T06:00:00.000Z");
+  assert.equal(publishMomentFor("2026-12-01").toISOString(), "2027-01-01T06:00:00.000Z");
+});
+
+test("schedule: February keeps the owner's 48 hours — the 27th in a common year, the 28th in a leap year", () => {
+  assert.equal(daysInMonth("2027-02-01"), 28);
+  assert.equal(buildDayOf("2027-02-01"), 27);
+  assert.equal(buildMomentFor("2027-02-01").toISOString(), "2027-02-27T06:00:00.000Z");
+  assert.equal(publishMomentFor("2027-02-01").getTime() - buildMomentFor("2027-02-01").getTime(), VETO_WINDOW_MS);
+  assert.equal(buildDayOf("2028-02-01"), 28, "29-day February: the 28th still leaves 48 hours");
+  // every month for five years: at least 48 hours between the build and the 1st
+  for (let p = "2026-12-01"; p <= "2031-12-01"; p = shiftMonthStart(p, 1)) {
+    const gap = publishMomentFor(p).getTime() - buildMomentFor(p).getTime();
+    assert.ok(gap >= VETO_WINDOW_MS, `${p}: ${gap / H} h`);
+    assert.ok(buildDayOf(p) === 28 || (p.slice(5, 7) === "02" && buildDayOf(p) === 27), p);
+  }
+});
+
+test("schedule: the target month — this month from its build moment, else the previous one (catch-up)", () => {
+  assert.equal(autoTargetPeriod(new Date("2026-12-03T10:00:00Z")), "2026-11-01", "today: November (left to the operator, below)");
+  assert.equal(autoTargetPeriod(new Date("2026-12-28T05:59:59Z")), "2026-11-01");
+  assert.equal(autoTargetPeriod(new Date("2026-12-28T06:00:00Z")), "2026-12-01");
+  assert.equal(autoTargetPeriod(new Date("2026-12-31T20:59:00Z")), "2026-12-01");
+  assert.equal(autoTargetPeriod(new Date("2026-12-31T21:30:00Z")), "2026-12-01", "1 Jan 00:30 Riyadh: December's catch-up");
+  assert.equal(autoTargetPeriod(new Date("2027-01-15T12:00:00Z")), "2026-12-01");
+  assert.equal(autoTargetPeriod(new Date("2027-02-27T06:00:00Z")), "2027-02-01");
+  assert.equal(nextBuildPeriod(new Date("2026-12-03T10:00:00Z")), "2026-12-01");
+  assert.equal(nextBuildPeriod(new Date("2026-12-29T10:00:00Z")), "2027-01-01");
+  assert.equal(nextBuildPeriod(new Date("2026-11-03T10:00:00Z")), AUTO_FIRST_PERIOD, "never before December 2026");
+});
+
+test("schedule: auto_publish_at = the later of the 1st 09:00 and the preview + 48 h", () => {
+  assert.equal(autoPublishAtFor("2026-12-01", new Date("2026-12-28T06:05:00Z")).toISOString(), "2027-01-01T06:00:00.000Z");
+  assert.equal(autoPublishAtFor("2026-12-01", new Date("2026-12-31T10:00:00Z")).toISOString(), "2027-01-02T10:00:00.000Z", "a late preview");
+  assert.equal(autoPublishAtFor("2027-02-01", new Date("2027-02-27T06:30:00Z")).toISOString(), "2027-03-01T06:30:00.000Z");
+  for (const t of ["2026-12-28T06:00:00Z", "2027-01-09T00:00:00Z", "2027-02-27T06:00:00Z"]) {
+    const at = autoPublishAtFor(autoTargetPeriod(new Date(t)), new Date(t));
+    assert.ok(at.getTime() - Date.parse(t) >= VETO_WINDOW_MS, t);
+  }
+});
+
+// ── November and the two decisions ──────────────────────────────────────────
+
+test("November 2026 is never touched by the automation (the operator publishes it now)", () => {
+  assert.equal(AUTO_FIRST_PERIOD, "2026-12-01");
+  assert.deepEqual(planAutoBuild("2026-11-01", null), { act: false, reason: "before_automation" });
+  assert.deepEqual(planAutoBuild("2026-11-01", issue({ period_month: "2026-11-01" })), { act: false, reason: "before_automation" });
+  const nov = issue({
+    period_month: "2026-11-01",
+    preview_sent_at: "2026-11-28T06:00:00Z",
+    auto_publish_at: "2026-12-01T06:00:00Z",
+  });
+  assert.deepEqual(planAutoPublish(nov, new Date("2026-12-10T00:00:00Z")), { due: false, reason: "before_automation" });
+  assert.equal(autoStateAr(nov, { enabled: true }), null, "no automation line under November");
+  // the 20261220_61 issue row is November's
+  assert.ok(readRoot("supabase/migrations/20261220_61_journal_load_2026_11.sql").includes("period_month = date '2026-11-01'"));
+});
+
+test("planAutoBuild: a new month, or a draft not yet previewed nor vetoed", () => {
+  assert.deepEqual(planAutoBuild("2026-12-01", null), { act: true });
+  assert.deepEqual(planAutoBuild("2026-12-01", issue()), { act: true });
+  assert.deepEqual(planAutoBuild("2026-12-01", issue({ status: "approved" })), { act: false, reason: "not_draft" });
+  assert.deepEqual(planAutoBuild("2026-12-01", issue({ status: "sent" })), { act: false, reason: "not_draft" });
+  assert.deepEqual(planAutoBuild("2026-12-01", issue({ vetoed_at: "2026-12-20T00:00:00Z" })), { act: false, reason: "vetoed" });
+  assert.deepEqual(planAutoBuild("2026-12-01", issue({ preview_sent_at: "2026-12-28T06:00:00Z", auto_publish_at: "2027-01-01T06:00:00Z" })), { act: false, reason: "preview_sent" });
+});
+
+test("planAutoPublish: previewed, not vetoed, its time AND the 48 hours passed — exactly then", () => {
+  const prev = issue({ preview_sent_at: "2026-12-28T06:00:00Z", auto_publish_at: "2027-01-01T06:00:00Z" });
+  assert.deepEqual(planAutoPublish(prev, new Date("2027-01-01T05:59:59Z")), { due: false, reason: "not_yet" });
+  assert.deepEqual(planAutoPublish(prev, new Date("2027-01-01T06:00:00Z")), { due: true });
+  assert.deepEqual(planAutoPublish({ ...prev, vetoed_at: "2026-12-29T00:00:00Z" }, new Date("2027-01-02T00:00:00Z")), { due: false, reason: "vetoed" });
+  assert.deepEqual(planAutoPublish({ ...prev, status: "approved" }, new Date("2027-01-02T00:00:00Z")), { due: false, reason: "not_draft" });
+  assert.deepEqual(planAutoPublish(issue(), new Date("2027-01-02T00:00:00Z")), { due: false, reason: "no_preview" });
+});
+
+test("planAutoPublish: a hand-edited auto_publish_at never shortens the 48 hours", () => {
+  const edited = issue({ preview_sent_at: "2026-12-31T06:00:00Z", auto_publish_at: "2027-01-01T06:00:00Z" });
+  assert.deepEqual(planAutoPublish(edited, new Date("2027-01-01T07:00:00Z")), { due: false, reason: "not_yet" });
+  assert.deepEqual(planAutoPublish(edited, new Date("2027-01-02T06:00:00Z")), { due: true });
+});
+
+// ── which drafts the system approves ────────────────────────────────────────
+
+const draft = (over: Partial<AutoDraftRow> = {}): AutoDraftRow => ({
+  id: "d1",
+  status: "draft",
+  published_on: "2026-12-10",
+  issue_id: null,
+  issue_status: null,
+  title: "تعديل نظام العمل",
+  issuing_body: "مجلس الوزراء",
+  source_url: "https://example.gov.sa/x",
+  impact_lines: ["أثر"],
+  badge: "amended",
+  effective_on: null,
+  section_code: null,
+  image_path: "/journal/2026-12/news_a_1a2b3c4d.webp",
+  library_links: [{ label: "نظام العمل", url: "/laws/labor-law" }],
+  is_featured: false,
+  ...over,
+});
+
+test("planAutoApprove: the owner's «اعتماد كل المسودات» set, minus held and unclean drafts", () => {
+  const rows = [
+    draft({ id: "ok" }),
+    draft({ id: "in-draft-issue", issue_id: "linked", issue_status: "draft" }),
+    draft({ id: "locked", issue_id: "linked", issue_status: "approved" }),
+    draft({ id: "held" }),
+    draft({ id: "short-title", title: "اب" }),
+    draft({ id: "remote-picture", image_path: "https://evil.example/x.png" }),
+    draft({ id: "other-month", published_on: "2026-11-30" }),
+    draft({ id: "approved", status: "approved" }),
+  ];
+  const plan = planAutoApprove(rows, "2026-12", new Set(["held"]));
+  assert.deepEqual(plan.approve, ["ok", "in-draft-issue"]);
+  assert.deepEqual(plan.locked, ["locked"]);
+  assert.deepEqual(plan.held, ["held"]);
+  assert.deepEqual(plan.unclean, ["short-title", "remote-picture"]);
+  assert.equal(draftIsClean(draft({ issuing_body: null, source_url: null, impact_lines: null, library_links: null, image_path: null })), true, "empty optional fields are clean");
+});
+
+test("autoApproveMonths: the month and its late news from the month before — never November's drafts", () => {
+  assert.deepEqual(autoApproveMonths("2026-12-01"), ["2026-12-01"], "November's drafts stay the operator's");
+  assert.deepEqual(autoApproveMonths("2027-01-01"), ["2026-12-01", "2027-01-01"]);
+  assert.deepEqual(autoApproveMonths("2026-11-01"), []);
+  const src = read("lib/journal/journalAutoServer.ts");
+  const fn = src.slice(src.indexOf("export async function autoApproveDrafts("), src.indexOf("export type AutoBuildReport"));
+  assert.ok(fn.includes('.gte("published_on", months[0])'));
+  assert.ok(fn.includes("months.map((m) => planAutoApprove(drafts, m.slice(0, 7), held))"));
+});
+
+test("heldFromAudit: only a draft whose LATEST journal_entry_* row is «إعادة إلى مسودة»", () => {
+  const held = heldFromAudit([
+    { target_id: "a", action: "journal_entry_approve", created_at: "2026-12-01T00:00:00Z" },
+    { target_id: "a", action: "journal_entry_unapprove", created_at: "2026-12-02T00:00:00Z" },
+    { target_id: "b", action: "journal_entry_unapprove", created_at: "2026-12-01T00:00:00Z" },
+    { target_id: "b", action: "journal_entry_update", created_at: "2026-12-03T00:00:00Z" },
+    { target_id: "c", action: "journal_entry_unapprove", created_at: "2026-12-05T00:00:00Z" },
+    { target_id: "c", action: "journal_entry_approve", created_at: "2026-12-04T00:00:00Z" },
+    { target_id: "d", action: "journal_issue_unapprove", created_at: "2026-12-05T00:00:00Z" },
+    { target_id: null, action: "journal_entry_unapprove", created_at: "2026-12-05T00:00:00Z" },
+  ]);
+  assert.deepEqual([...held].sort(), ["a", "c"]);
+});
+
+test("autoApproveUpdate: the approved stamp, no admin (the audit row names the system)", () => {
+  assert.deepEqual(autoApproveUpdate("2026-12-28T06:00:00.000Z"), { status: "approved", approved_by: null, approved_at: "2026-12-28T06:00:00.000Z" });
+});
+
+// ── wording ─────────────────────────────────────────────────────────────────
+
+test("Riyadh clock and date in Arabic", () => {
+  assert.equal(riyadhClockAr(new Date("2027-01-01T06:00:00Z")), "٩:٠٠ صباحاً");
+  assert.equal(riyadhClockAr(new Date("2027-01-01T12:30:00Z")), "٣:٣٠ مساءً");
+  assert.equal(riyadhClockAr(new Date("2027-01-01T09:05:00Z")), "١٢:٠٥ مساءً");
+  const s = riyadhDateTimeAr("2027-01-01T06:00:00Z");
+  assert.ok(s.includes("١ يناير ٢٠٢٧ م"), s);
+  assert.ok(s.endsWith("الساعة ٩:٠٠ صباحاً بتوقيت الرياض"), s);
+  assert.equal(riyadhDateTimeAr(null), "");
+  assert.equal(itemsCountAr(12), "١٢ خبراً");
+  assert.equal(itemsCountAr(5), "٥ أخبار");
+  assert.equal(itemsCountAr(1), "خبر واحد");
+});
+
+test("the preview e-mail: the preview link, the count, «سيُنشر … تلقائياً يوم … ما لم توقفه», the veto page — and no internal word", () => {
+  const m = autoPreviewEmail({
+    title: "مجلة نظامي التشريعية — عدد ديسمبر ٢٠٢٦ م",
+    periodMonth: "2026-12-01",
+    entries: 12,
+    previewHref: "https://nezamy.sa/journal/issues/abc",
+    adminHref: "https://nezamy.sa/dashboard/admin/journal#issue-abc",
+    autoPublishAt: new Date("2027-01-01T06:00:00Z"),
+  });
+  for (const part of [m.text, m.html]) {
+    assert.ok(part.includes("https://nezamy.sa/journal/issues/abc"));
+    assert.ok(part.includes("https://nezamy.sa/dashboard/admin/journal#issue-abc"));
+    assert.ok(part.includes("١٢ خبراً"));
+    assert.ok(part.includes("سيُنشر العدد ويُرسل تلقائياً يوم"));
+    assert.ok(part.includes("ما لم توقفه"));
+    assert.ok(part.includes("إيقاف النشر التلقائي لهذا العدد"));
+    assert.ok(part.includes("الساعة ٩:٠٠ صباحاً بتوقيت الرياض"));
+    for (const leak of ["n8n", "cron", "Gemini", "يدوياً", "partner_ops", "CHROMIUM"]) assert.equal(part.includes(leak), false, leak);
+  }
+  assert.ok(m.subject.includes("ما لم توقفه"));
+  assert.equal(autoPreviewEmailKey("i1", "u1"), "journal-preview:i1:u1");
+});
+
+test("renderEmailAr secondaryAction: https only, in the HTML and the text; absent → unchanged", () => {
+  const base = { heading: "h", paragraphs: ["p"], action: { label: "أ", href: "https://nezamy.sa/a" } };
+  const two = renderEmailAr({ ...base, secondaryAction: { label: "ب", href: "https://nezamy.sa/b" } });
+  assert.ok(two.html.includes('href="https://nezamy.sa/b"'));
+  assert.ok(two.text.includes("ب: https://nezamy.sa/b"));
+  const bad = renderEmailAr({ ...base, secondaryAction: { label: "ب", href: "javascript:alert(1)" } });
+  assert.ok(!bad.html.includes("javascript:"));
+  assert.ok(!bad.text.includes("javascript:"));
+  assert.deepEqual(renderEmailAr(base), renderEmailAr({ ...base, secondaryAction: null }));
+});
+
+test("autoStateAr: what the admin page says under each automated issue", () => {
+  const now = new Date("2026-12-29T00:00:00Z");
+  assert.equal(autoStateAr(issue(), { enabled: true, now: new Date("2026-12-03T00:00:00Z") })?.tone, "muted");
+  assert.ok(autoStateAr(issue(), { enabled: true, now: new Date("2026-12-03T00:00:00Z") })!.text.includes("٢٨ ديسمبر ٢٠٢٦"));
+  const prev = issue({ preview_sent_at: "2026-12-28T06:00:00Z", auto_publish_at: "2027-01-01T06:00:00Z" });
+  assert.ok(autoStateAr(prev, { enabled: true, now })!.text.includes("ما لم توقفه"));
+  assert.equal(autoStateAr({ ...prev, vetoed_at: "2026-12-28T10:00:00Z" }, { enabled: true, now })?.tone, "warn");
+  assert.equal(autoStateAr(prev, { enabled: false, now })?.tone, "muted");
+  assert.equal(autoStateAr({ ...prev, status: "sent" }, { enabled: true, now })?.tone, "ok", "published by the automation");
+  assert.equal(autoStateAr({ ...prev, status: "sent", approved_by: "admin" }, { enabled: true, now }), null, "an admin's own approval: no line");
+});
+
+// ── the switch ──────────────────────────────────────────────────────────────
+
+test("the switch journal_auto_publish: Arabic name and description, default ON", () => {
+  assert.equal(JOURNAL_AUTO_FLAG, "journal_auto_publish");
+  const def = FEATURE_FLAGS.journal_auto_publish;
+  assert.match(def.nameAr, /المجلة التشريعية/);
+  assert.match(def.descriptionAr, /٤٨ ساعة/);
+  assert.match(def.descriptionAr, /إيقاف النشر التلقائي لهذا العدد/);
+  assert.equal(defaultFeatureFlags().journal_auto_publish, true);
+  for (const leak of ["n8n", "cron", "CRON", "يدوياً"]) assert.equal(def.descriptionAr.includes(leak), false, leak);
+});
+
+// ── wiring pinned in the source ─────────────────────────────────────────────
+
+test("public reads are untouched: the automation columns are NOT in ISSUE_COLUMNS", () => {
+  for (const c of ["preview_sent_at", "auto_publish_at", "vetoed_at", "vetoed_by"]) {
+    assert.equal(ISSUE_COLUMNS.includes(c), false, c);
+    assert.ok(AUTO_COLUMNS.includes(c), c);
+  }
+});
+
+test("the cron route: secret, journal switch, then the automation; the old build only while it is off", () => {
+  const src = read("app/api/v1/cron/journal-issue/route.ts");
+  const post = src.slice(src.indexOf("export async function POST("));
+  const enabledAt = post.indexOf("journalEnabled()");
+  const autoAt = post.indexOf("await autoPublishEnabled()");
+  assert.ok(post.indexOf("status: 401") < enabledAt && enabledAt < autoAt);
+  assert.ok(post.indexOf("runAutoBuild(db, now)") > autoAt && post.indexOf("runAutoPublish(db, now)") > post.indexOf("runAutoBuild(db, now)"));
+  assert.ok(post.indexOf("if (!automated) {") > post.indexOf("runAutoPublish(db, now)"));
+  assert.ok(post.indexOf("buildIssue(db, period, null)") > post.indexOf("if (!automated) {"), "the legacy build sits behind the switch");
+  assert.ok(post.indexOf('.in("status", ["approved", "sending"])') > post.indexOf("runAutoPublish(db, now)"), "an automatic approval is sent by the same run");
+});
+
+test("runAutoBuild: e-mail and recipients checked before anything is approved; one claim; released when nobody got it", () => {
+  const src = read("lib/journal/journalAutoServer.ts");
+  const fn = src.slice(src.indexOf("export async function runAutoBuild("), src.indexOf("export interface AutoPublishItem"));
+  const emailAt = fn.indexOf("emailConfigured(process.env)");
+  const recAt = fn.indexOf("superAdminRecipients(db)");
+  const approveAt = fn.indexOf("autoApproveDrafts(db, period, nowIso)");
+  const buildAt = fn.indexOf("buildIssue(db, period, null)");
+  const claimAt = fn.indexOf('.is("preview_sent_at", null).is("vetoed_at", null)');
+  const sendAt = fn.indexOf("await sendEmail(");
+  const releaseAt = fn.indexOf("preview_sent_at: null, auto_publish_at: null");
+  assert.ok(fn.indexOf("planAutoBuild(period, read.value)") < emailAt);
+  assert.ok(emailAt > -1 && emailAt < recAt && recAt < approveAt && approveAt < buildAt && buildAt < claimAt && claimAt < sendAt && sendAt < releaseAt);
+  assert.ok(fn.includes('if (result === "sent") sent += 1;'), "only an accepted e-mail starts the 48 hours");
+  assert.ok(fn.includes("if (sent === 0) {"));
+  assert.ok(fn.includes('.eq("preview_sent_at", nowIso)'), "the release touches only its own claim");
+  assert.ok(fn.includes('actorType: "system"'));
+  const rec = src.slice(src.indexOf("export async function superAdminRecipients("), src.indexOf("export interface AutoApproveReport"));
+  assert.ok(rec.includes('.eq("staff_role", "super_admin")'));
+  assert.ok(rec.includes('.eq("user_type", "admin")'), "a demoted admin's leftover staff row is not a recipient");
+  assert.equal(/@[a-z0-9-]+\.[a-z]/i.test(src.replace(/@\/lib\//g, "")), false, "no e-mail address in the code");
+});
+
+test("runAutoPublish and autoApproveDrafts: every write guarded on the state read, audited as the system", () => {
+  const src = read("lib/journal/journalAutoServer.ts");
+  const pub = src.slice(src.indexOf("export async function runAutoPublish("));
+  assert.ok(pub.includes('if (!planAutoPublish(row, now).due)'));
+  assert.ok(pub.includes('if (loaded.rows.length === 0)'));
+  assert.ok(pub.includes('.update({ status: "approved", approved_by: null, approved_at: nowIso })'));
+  assert.ok(pub.includes('.eq("id", row.id).eq("status", "draft").is("vetoed_at", null)'));
+  assert.ok(pub.includes('.lte("auto_publish_at", nowIso)'));
+  assert.ok(pub.includes('action: "journal_issue_approve"') && pub.includes("auto: true"));
+  const appr = src.slice(src.indexOf("export async function autoApproveDrafts("), src.indexOf("export type AutoBuildReport"));
+  assert.ok(appr.includes('.update(autoApproveUpdate(nowIso))'));
+  assert.ok(appr.includes('.eq("id", id).eq("status", "draft")'));
+  assert.ok(appr.includes('action: "journal_entry_approve"'), "the admin's own audit action");
+  assert.ok(appr.includes("return fail;"), "a failed read approves nothing");
+});
+
+test("the admin PATCH: veto / un-veto on an automated draft, audited; «إعادة إلى مسودة» of a previewed issue vetoes it", () => {
+  const src = read("app/api/v1/admin/journal/issues/[id]/route.ts");
+  const patch = src.slice(src.indexOf("export async function PATCH("));
+  assert.ok(patch.indexOf('await requireStaff("broadcasts.send")') < patch.indexOf('action === "veto" || action === "unveto"'));
+  assert.ok(patch.includes('if (issue.period_month < AUTO_FIRST_PERIOD)'), "November: no automatic publication to stop");
+  assert.ok(patch.includes('{ vetoed_at: nowIso, vetoed_by: gate.userId }'));
+  assert.ok(patch.includes('"journal_issue_auto_veto" : "journal_issue_auto_unveto"'));
+  const unapprove = patch.slice(patch.indexOf('from = "approved";'));
+  assert.ok(unapprove.indexOf("preview_sent_at") > -1 && unapprove.indexOf("Object.assign(update, { vetoed_at: nowIso, vetoed_by: gate.userId })") > -1);
+});
+
+test("the admin page: the automation line, the veto button, the anchor the e-mail links to", () => {
+  const page = read("app/dashboard/admin/journal/page.tsx");
+  assert.ok(page.includes("إيقاف النشر التلقائي لهذا العدد"));
+  assert.ok(page.includes("إلغاء الإيقاف"));
+  assert.ok(page.includes("id={`issue-${iss.id}`}"));
+  assert.ok(page.includes('void issueAction(iss.id, "veto")') && page.includes('void issueAction(iss.id, "unveto")'));
+  assert.ok(page.includes("autoStateAr("));
+  assert.equal(/text-gray-(100|200)\b/.test(page.slice(page.indexOf("autoState &&"))), false, "dark-mode gray trap");
+});
+
+test("migration 20261223_20: 48-hour check, veto check, the approval guard, a raising self-check; _verify block present", () => {
+  const sql = readRoot("supabase/migrations/20261223_20_l23_journal_auto_publish.sql");
+  assert.ok(sql.includes("auto_publish_at >= preview_sent_at + interval '48 hours'"));
+  assert.ok(sql.includes("check (vetoed_by is null or vetoed_at is not null)"));
+  assert.ok(sql.includes("new.approved_by is null"));
+  assert.ok(sql.includes("set search_path = ''"));
+  assert.ok(sql.includes("raise exception 'l23_journal_auto verify:%'"));
+  assert.ok(/^begin;$/m.test(sql) && /^commit;$/m.test(sql));
+  assert.equal(/check \([^)]*approved_by is not null/.test(sql), false, "no check reads approved_by (ON DELETE SET NULL)");
+  const verify = readRoot("supabase/migrations/_verify.sql");
+  assert.ok(verify.includes("-- >>> verify:l23_journal_auto") && verify.includes("-- <<< verify:l23_journal_auto"));
+});
+
+test("the n8n schedule: hourly, Riyadh time, POST to the cron route with the existing header credential, inactive, no secret", () => {
+  const raw = readRoot("n8n/workflows/wf-5.1-journal-auto-publish.json");
+  const wf = JSON.parse(raw) as { active: boolean; settings: { timezone: string }; nodes: Array<{ type: string; parameters: Record<string, unknown>; credentials?: Record<string, { name: string; id?: string }> }> };
+  assert.equal(wf.active, false, "the integrator activates it");
+  assert.equal(wf.settings.timezone, "Asia/Riyadh");
+  const trigger = wf.nodes.find((n) => n.type === "n8n-nodes-base.scheduleTrigger");
+  assert.ok(JSON.stringify(trigger?.parameters).includes('"5 * * * *"'));
+  const http = wf.nodes.find((n) => n.type === "n8n-nodes-base.httpRequest");
+  assert.equal(http?.parameters.method, "POST");
+  assert.equal(http?.parameters.url, "https://nezamy.sa/api/v1/cron/journal-issue");
+  assert.equal(http?.credentials?.httpHeaderAuth.name, "NZAMY cron (x-cron-secret)");
+  assert.equal(raw.includes("x-cron-secret\":"), false, "the secret lives in the n8n credential only");
+});

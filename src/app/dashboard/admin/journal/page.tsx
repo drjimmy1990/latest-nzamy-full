@@ -17,6 +17,9 @@
  * with the site under /journal/<YYYY-MM>/), a library section (00–29) and
  * links into the library; each issue its cover / banner / share card and the
  * date until which every registered account reads it in full.
+ * l23 (owner 1-Dec §٢ ENH-17): the automatic publication — the state under
+ * each issue (preview sent at, publishes at, stopped) and the button
+ * «إيقاف النشر التلقائي لهذا العدد» / «إلغاء الإيقاف».
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -36,6 +39,7 @@ import {
   type JournalBadge,
   type JournalIssueStatus,
 } from "@/lib/journal/journal";
+import { AUTO_FIRST_PERIOD, autoScheduleAr, autoStateAr } from "@/lib/journal/journalAuto";
 
 interface EntryRow {
   id: string;
@@ -67,6 +71,9 @@ interface IssueRow {
   banner_path?: string | null;
   social_path?: string | null;
   open_to_registered_until?: string | null;
+  approved_by?: string | null;
+  /** l23: the automatic publication (null before 20261223_20). */
+  auto?: { preview_sent_at: string | null; auto_publish_at: string | null; vetoed_at: string | null } | null;
 }
 
 /** The Riyadh day of a stored timestamp, for the date picker. */
@@ -84,6 +91,8 @@ interface Status {
   nextPeriod: string;
   /** l22: the owner's agent upload (whether the server key is set — never the key — and the switch). */
   agentUpload?: { configured: boolean; enabled: boolean };
+  /** l23: the automatic publication switch, and whether its database columns exist. */
+  autoPublish?: { enabled: boolean; schemaReady: boolean };
 }
 
 /** l22: a month's drafts as the server counts them (entries/bulk GET). */
@@ -153,6 +162,14 @@ export default function AdminJournalPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // l23: the preview e-mail links to #issue-<id> — scroll there once the issues are drawn.
+  useEffect(() => {
+    if (!issues?.length || typeof window === "undefined") return;
+    const hash = window.location.hash;
+    if (!hash.startsWith("#issue-")) return;
+    document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [issues]);
 
   useEffect(() => {
     if (status && !month) setMonth(status.nextPeriod.slice(0, 7));
@@ -289,9 +306,10 @@ export default function AdminJournalPage() {
     await load();
   }
 
-  async function issueAction(id: string, action: "approve" | "unapprove" | "send") {
+  async function issueAction(id: string, action: "approve" | "unapprove" | "send" | "veto" | "unveto") {
     if (busy) return;
     if (action === "send" && !window.confirm("إرسال دفعة من رسائل العدد إلى المشتركين في النشرة الآن؟")) return;
+    if (action === "veto" && !window.confirm("إيقاف النشر التلقائي لهذا العدد؟ لن يُعتمد ولن يُرسل تلقائياً حتى تلغي الإيقاف، وتستطيع اعتماده وإرساله بنفسك.")) return;
     setBusy(true);
     setNotice(null);
     const r = await call(`/api/v1/admin/journal/issues/${id}`, { method: "PATCH", body: JSON.stringify({ action }) });
@@ -309,8 +327,15 @@ export default function AdminJournalPage() {
           ? "اكتمل إرسال العدد."
           : `أُرسلت دفعة: ${d?.sent ?? 0} رسالة، تعذّر ${d?.failed ?? 0}، وتُرك ${d?.skippedAccounts ?? 0} حساباً بلا بريد صالح أو موقوفاً. اضغط «إرسال» مجدداً للدفعة التالية حتى يكتمل.`,
       });
+    } else if (action === "veto" || action === "unveto") {
+      setNotice({
+        ok: true,
+        text: action === "veto"
+          ? "أُوقف النشر التلقائي لهذا العدد. يبقى مسودة حتى تعتمده بنفسك أو تلغي الإيقاف."
+          : "أُلغي الإيقاف: يُنشر العدد ويُرسل تلقائياً في موعده، أو في التشغيل التالي إن كان موعده قد مضى.",
+      });
     } else {
-      setNotice({ ok: true, text: action === "approve" ? "اعتُمد العدد. يُرسل الآن بزر «إرسال»، أو مع الإرسال التلقائي التالي متى جُدول. ولإيقافه قبل ذلك أعده إلى مسودة." : "عاد العدد مسودة." });
+      setNotice({ ok: true, text: action === "approve" ? "اعتُمد العدد. يُرسل الآن بزر «إرسال»، أو مع الإرسال التلقائي التالي. ولإيقافه قبل ذلك أعده إلى مسودة." : "عاد العدد مسودة." });
     }
     await load();
   }
@@ -364,6 +389,20 @@ export default function AdminJournalPage() {
               ) : (
                 <>
                   رفع الوكيل: موقوف. يُشغَّل من{" "}
+                  <Link href="/dashboard/admin/features" className="underline font-bold">مفاتيح الميزات</Link>.
+                </>
+              )}
+            </StatusLine>
+          )}
+          {status.autoPublish && (
+            <StatusLine ok={status.autoPublish.enabled && status.autoPublish.schemaReady} isDark={isDark}>
+              {!status.autoPublish.schemaReady ? (
+                "النشر التلقائي: ملف قاعدة البيانات الخاص به لم يُنفَّذ بعد، فيُبنى العدد أول الشهر وتعتمده وترسله بنفسك."
+              ) : status.autoPublish.enabled ? (
+                autoScheduleAr()
+              ) : (
+                <>
+                  النشر التلقائي: موقوف، فيُبنى العدد أول الشهر وتعتمده وترسله بنفسك. يُشغَّل من{" "}
                   <Link href="/dashboard/admin/features" className="underline font-bold">مفاتيح الميزات</Link>.
                 </>
               )}
@@ -559,12 +598,23 @@ export default function AdminJournalPage() {
           </label>
           <button type="button" disabled={busy || !month} onClick={() => void buildIssue(month)} className={btnMain}>بناء العدد من الأخبار المعتمدة</button>
           <p className={`text-xs ${muted} basis-full`}>
-            يُبنى العدد تلقائياً أول كل شهر ميلادي عن الشهر السابق، ويبقى بانتظار اعتمادك. الاعتماد إذنٌ بالإرسال: يُرسل العدد المعتمد بزر «إرسال» أو مع الإرسال التلقائي التالي. إعادة البناء متاحة ما دام العدد لم يُعتمد.
+            {status?.autoPublish?.enabled && status.autoPublish.schemaReady
+              ? "يُبنى عدد كل شهر تلقائياً يوم ٢٨ وتصلك معاينته بالبريد، ثم يُعتمد ويُرسل تلقائياً يوم ١ ما لم توقفه. ويمكنك قبل ذلك بناؤه أو اعتماده وإرساله بنفسك. "
+              : "يُبنى العدد تلقائياً أول كل شهر ميلادي عن الشهر السابق، ويبقى بانتظار اعتمادك. "}
+            الاعتماد إذنٌ بالإرسال: يُرسل العدد المعتمد بزر «إرسال» أو مع الإرسال التلقائي التالي. إعادة البناء متاحة ما دام العدد لم يُعتمد.
           </p>
         </div>
         {issues && issues.length === 0 && <p className={`text-sm ${muted}`}>لم يُبنَ أي عدد بعد.</p>}
-        {issues?.map((iss) => (
-          <article key={iss.id} className={`${card} p-4 space-y-2`}>
+        {issues?.map((iss) => {
+          const autoState = iss.auto && status?.autoPublish?.schemaReady
+            ? autoStateAr(
+                { id: iss.id, period_month: iss.period_month, status: iss.status, approved_by: iss.approved_by ?? null, ...iss.auto },
+                { enabled: !!status.autoPublish.enabled },
+              )
+            : null;
+          const vetoable = !!iss.auto && iss.status === "draft" && iss.period_month >= AUTO_FIRST_PERIOD;
+          return (
+          <article key={iss.id} id={`issue-${iss.id}`} className={`${card} p-4 space-y-2 scroll-mt-24`}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className={`font-bold ${strong}`}>{iss.title}</h3>
@@ -576,6 +626,18 @@ export default function AdminJournalPage() {
                 </p>
               </div>
             </div>
+            {autoState && (
+              <p
+                role="status"
+                className={`text-xs ${
+                  autoState.tone === "warn" ? (isDark ? "text-amber-300" : "text-amber-700")
+                    : autoState.tone === "ok" ? (isDark ? "text-emerald-300" : "text-emerald-800")
+                    : muted
+                }`}
+              >
+                {autoState.text}
+              </p>
+            )}
             <IssueFields iss={iss} busy={busy} input={input} btnSoft={btnSoft} muted={muted} onSave={(patch) => void saveIssue(iss.id, patch)} />
             <div className="flex flex-wrap gap-2">
               <a href={iss.paths.page} target="_blank" rel="noopener noreferrer" className={btnSoft}>معاينة العدد</a>
@@ -602,9 +664,19 @@ export default function AdminJournalPage() {
                   {iss.status === "sending" ? "إرسال الدفعة التالية" : "إرسال"}
                 </button>
               )}
+              {vetoable && (iss.auto?.vetoed_at ? (
+                <button type="button" disabled={busy} onClick={() => void issueAction(iss.id, "unveto")} className={btnSoft}>
+                  إلغاء الإيقاف
+                </button>
+              ) : (
+                <button type="button" disabled={busy} onClick={() => void issueAction(iss.id, "veto")} className={btnSoft}>
+                  إيقاف النشر التلقائي لهذا العدد
+                </button>
+              ))}
             </div>
           </article>
-        ))}
+          );
+        })}
       </section>
     </div>
   );

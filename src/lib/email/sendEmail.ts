@@ -565,6 +565,8 @@ export interface EmailTemplateInput {
   details?: ReadonlyArray<readonly [string, string | null | undefined]>;
   /** One call to action. Only an absolute https link is rendered. */
   action?: { label: string; href: string } | null;
+  /** l23: an optional second, plain link under the action (https only, like the action). */
+  secondaryAction?: { label: string; href: string } | null;
   /** Small print under the message (why it was sent, how to stop it). */
   footer?: readonly string[];
 }
@@ -590,6 +592,7 @@ export function renderEmailAr(input: EmailTemplateInput): { html: string; text: 
     (d): d is readonly [string, string] => typeof d[1] === "string" && d[1].trim() !== "",
   );
   const href = httpsHref(input.action?.href);
+  const href2 = httpsHref(input.secondaryAction?.href);
   const footer = input.footer ?? [];
 
   const font = "Tahoma, Arial, 'Segoe UI', sans-serif";
@@ -618,6 +621,9 @@ export function renderEmailAr(input: EmailTemplateInput): { html: string; text: 
     (href && input.action
       ? `<p style="margin:8px 0 6px;"><a href="${escapeHtml(href)}" style="display:inline-block;padding:11px 20px;border:2px solid #111111;border-radius:6px;color:#111111;font-size:16px;font-weight:bold;text-decoration:underline;">${escapeHtml(input.action.label)}</a></p>`
       : "") +
+    (href2 && input.secondaryAction
+      ? `<p style="margin:10px 0 6px;font-size:15px;"><a href="${escapeHtml(href2)}" style="color:#111111;font-weight:bold;text-decoration:underline;">${escapeHtml(input.secondaryAction.label)}</a></p>`
+      : "") +
     `</td></tr>` +
     (footer.length
       ? `<tr><td style="padding:16px 24px;border-top:1px solid #e2e2e2;">${footer
@@ -632,6 +638,7 @@ export function renderEmailAr(input: EmailTemplateInput): { html: string; text: 
     ...input.paragraphs,
     ...(details.length ? ["", ...details.map(([k, v]) => `${k}: ${v}`)] : []),
     ...(href && input.action ? ["", `${input.action.label}: ${href}`] : []),
+    ...(href2 && input.secondaryAction ? [`${input.secondaryAction.label}: ${href2}`] : []),
     ...(footer.length ? ["", "—", ...footer] : []),
   ].join("\n");
 
