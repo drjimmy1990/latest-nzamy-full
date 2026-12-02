@@ -92,7 +92,7 @@ export function memoExportRefusal(output: unknown): string | null {
   if (!isObject(output) || output.court_ready !== false) return null;
   const listed = Array.isArray(output.blanks) ? output.blanks.length : 0;
   const count = listed > 0 ? `فيها ${blanksCountAr(listed)} ` : "فيها مواضع ";
-  // l21: no fill screen exists yet, so the message promises none — it says what is
-  // missing and that the lawyer completes it himself before filing.
-  return `المذكرة غير جاهزة للتقديم بعد: ${count}بين قوسين ([....] أو [يحتاج تحقق]) مكان معلومة لم تُذكر أو لم يُتحقق منها. راجِع هذه المواضع وأكمِلها بنفسك قبل تقديم المذكرة.`;
+  // l23 (owner س١٤): the fill screen exists now («تعبئة الفراغات» on the memo's page,
+  // memoBlankFill.ts), so the message points to it — on the site and in the add-ins.
+  return `المذكرة غير جاهزة للتقديم بعد: ${count}بين قوسين ([....] أو [يحتاج تحقق]) مكان معلومة لم تُذكر أو لم يُتحقق منها. أكمِل هذه المواضع من «تعبئة الفراغات» في صفحة المذكرة على منصة نظامي، ثم صدّرها.`;
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { toExtRunResponse, type ExtRunRow } from "@/lib/ext/extRuns";
+import { outputWithFill } from "@/lib/ai/memoBlankFill";
 import { extError, extJson, requireExtCaller } from "../../../_extAuth";
 
 /**
@@ -33,6 +34,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return extError(503, "unavailable", "تعذّر تحميل التشغيل الآن — حاول بعد قليل.", rid);
     }
     if (!data) return extError(404, "not_found", "لم يُعثر على هذا التشغيل.", rid);
+    // l23 (owner س١٤): a Sayegh v2 memo whose blanks the lawyer filled on the platform is
+    // handed out filled (its court_ready recomputed), so the add-in exports it then; the
+    // stored original is never changed. No fill, or the table not there yet → as stored.
+    const row = data as ExtRunRow & { output?: unknown };
+    if (row.tool === "sayegh-v2" && row.status === "succeeded") {
+      const fill = await admin.from("ai_run_blank_fills").select("filled").eq("run_id", id).eq("user_id", caller.userId).maybeSingle();
+      if (!fill.error && fill.data) row.output = outputWithFill(row.output, fill.data as { filled?: unknown });
+    }
     // A stored "review" row (mode retired) stays held back: it reads as still running, output hidden.
     return extJson(200, toExtRunResponse(data as ExtRunRow, rid), rid);
   } catch (err) {
