@@ -9991,3 +9991,25 @@ select 'l22 journal agent: private Storage bucket journal-media, 2 MB, exactly i
                      from storage.buckets b where b.id = 'journal-media'), false)
        end as ok;
 -- <<< verify:l22_journal_agent
+-- >>> verify:l23_journal_auto (batch l23-journal: the journal's automatic monthly publication, owner 1-Dec ENH-17)
+-- Run 20261223_20 BEFORE the deploy. Before it: f. After it: t.
+select 'l23 journal auto: journal_issues carries preview_sent_at / auto_publish_at / vetoed_at / vetoed_by with the 48-hour and veto checks (run 20261223_20)' as check,
+       case when to_regclass('public.journal_issues') is null then false else
+         coalesce((select count(*) = 4 from pg_catalog.pg_attribute
+                    where attrelid = to_regclass('public.journal_issues')
+                      and attname in ('preview_sent_at', 'auto_publish_at', 'vetoed_at', 'vetoed_by') and not attisdropped), false)
+         and coalesce((select count(*) = 2 from pg_catalog.pg_constraint
+                    where conrelid = to_regclass('public.journal_issues') and convalidated
+                      and conname in ('journal_issues_auto_publish_window_check', 'journal_issues_veto_stamp_check')), false)
+         and not coalesce(has_table_privilege('anon', 'public.journal_issues', 'SELECT'), true)
+       end as ok;
+select 'l23 journal auto: an approval without an admin is refused unless previewed, not vetoed and 48 hours past (trigger + function with an empty search_path, run 20261223_20)' as check,
+       case when to_regclass('public.journal_issues') is null then false else
+         coalesce((select t.tgenabled <> 'D' from pg_catalog.pg_trigger t
+                    where t.tgrelid = to_regclass('public.journal_issues')
+                      and t.tgname = 'trg_journal_issues_auto_approve_guard'
+                      and t.tgfoid = to_regprocedure('public.journal_issue_auto_approve_guard()')), false)
+         and coalesce((select p.proconfig @> array['search_path=""']
+                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.journal_issue_auto_approve_guard()')), false)
+       end as ok;
+-- <<< verify:l23_journal_auto
