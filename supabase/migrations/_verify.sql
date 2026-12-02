@@ -10018,3 +10018,28 @@ select 'l21 sayegh-v2: ai_start_run_with_credit pays sayegh-v2 (founder or lawye
        and coalesce((select pg_catalog.count(*) = 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
                       where n.nspname = 'public' and p.proname = 'ai_start_run_with_credit'), false) as ok;
 -- <<< verify:l21_sayegh_v2_staging
+-- >>> verify:l23_sayegh
+-- l23 sayegh (owner 1 Dec 2026 §٦ س١٢/س١٤) — 20261223_50: the super_admin's stage-text functions and the blank fills of a v2 memo.
+-- Read-only, safe to repeat. Before the file runs every row says false (never an error); after it, all true.
+select 'l23 sayegh: ai_prompt_add + ai_prompt_set_status exist, definer, search_path '''', per-stage lock, service role only (run 20261223_50)' as check,
+       coalesce((select pg_catalog.bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                            and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'pg_advisory_xact_lock') > 0
+                                            and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                            and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE'))
+                        and pg_catalog.count(*) = 2
+                   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname in ('ai_prompt_add', 'ai_prompt_set_status')), false) as ok;
+select 'l23 sayegh: ai_run_blank_fills exists, RLS on, no policy, no anon / authenticated privilege (run 20261223_50)' as check,
+       coalesce((select c.relrowsecurity
+                        and not exists (select 1 from pg_catalog.pg_policies p where p.schemaname = 'public' and p.tablename = 'ai_run_blank_fills')
+                        and not pg_catalog.has_table_privilege('anon', c.oid, 'SELECT')
+                        and not pg_catalog.has_table_privilege('authenticated', c.oid, 'SELECT')
+                        and not pg_catalog.has_table_privilege('authenticated', c.oid, 'INSERT')
+                   from pg_catalog.pg_class c where c.oid = pg_catalog.to_regclass('public.ai_run_blank_fills')), false) as ok;
+select 'l23 sayegh: the blank-fill row is tied to its own user''s succeeded sayegh-v2 run, court_ready = no blank left (run 20261223_50)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(t.tgfoid), '''sayegh-v2''') > 0
+                   from pg_catalog.pg_trigger t
+                  where t.tgrelid = pg_catalog.to_regclass('public.ai_run_blank_fills') and t.tgname = 'trg_ai_run_blank_fills_guard'), false)
+       and coalesce((select true from pg_catalog.pg_constraint c
+                       where c.conrelid = pg_catalog.to_regclass('public.ai_run_blank_fills') and c.conname = 'ai_run_blank_fills_ready_check'), false) as ok;
+-- <<< verify:l23_sayegh
