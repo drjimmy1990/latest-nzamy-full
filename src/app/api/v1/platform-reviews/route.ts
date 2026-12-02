@@ -3,12 +3,15 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireApiUser } from "@/lib/auth/apiAuth";
 import {
   PLATFORM_REVIEWS_MAX_CARDS,
+  autoPublishedOutcome,
   parsePlatformReviewInput,
   publishedReviewsFromRows,
+  resubmitWait,
   submitOutcome,
   VERIFIED_REVIEW_BADGE_AR,
 } from "@/lib/reviews/platformReviews";
 import { dispatchVerifiedReviewAlert } from "@/lib/reviews/reviewAlert";
+import { autoModerateSubmittedReview, notifyAdminsOfReview } from "@/lib/reviews/reviewAutoModerationServer";
 
 /**
  * /api/v1/platform-reviews — «التقييمات الهادئة الموثّقة» (owner package v4.5,
@@ -21,12 +24,20 @@ import { dispatchVerifiedReviewAlert } from "@/lib/reviews/reviewAlert";
  *   (owner: zero approved → no section at all). Public cache 120 s.
  *
  * POST (a signed-in, verified lawyer) { rating 1..5, body 20..600,
- *   displayName? } → 201 { ok, status: "pending", message } | 403
- *   not_verified_lawyer | 400 | 429 (a pending review sent in the last ten
- *   minutes) | 500. A second review replaces the first and goes back to
- *   moderation. On success the owner and the partner are alerted through
- *   n8n (`nzamy-ops/verified-review-alert`, file 02 §2; inert without
- *   N8N_WEBHOOK_BASE_URL, never fails the request).
+ *   displayName? } → 201 { ok, status: "pending" | "approved", message } |
+ *   403 not_verified_lawyer | 400 | 429 (a pending or published review sent
+ *   in the last ten minutes — l23: an automatically published review is not
+ *   re-sent in a loop either) | 500. A second review replaces the first and
+ *   goes back to moderation.
+ *   l23 (owner س٢٦م): right after the submit, the automatic check
+ *   (reviewAutoModerationServer.ts): a clean, clear review is published at
+ *   once; anything else — or the switch reviews_auto_moderation off, no
+ *   GEMINI_API_KEY, an AI error or timeout — stays pending for the
+ *   moderators. Then the admins' bell (a link that opens the review, where
+ *   «إخفاء» is one press) and the n8n alert (`nzamy-ops/verified-review-
+ *   alert`, file 02 §2; inert without N8N_WEBHOOK_BASE_URL; an automatic
+ *   publication adds status / auto_published / admin_url). Neither alert
+ *   ever fails the request.
  */
 export const dynamic = "force-dynamic";
 
@@ -75,15 +86,9 @@ export async function POST(request: NextRequest) {
       console.error("[platform-reviews POST] read failed:", readError.code, readError.message);
       return NextResponse.json({ error: "تعذّر حفظ رأيك الآن، حاول مرة أخرى." }, { status: 500, headers: NO_STORE });
     }
-    if (
-      existing?.status === "pending" &&
-      typeof existing.updated_at === "string" &&
-      Date.now() - Date.parse(existing.updated_at) < RESUBMIT_WAIT_MS
-    ) {
-      return NextResponse.json(
-        { error: "وصل رأيك قبل قليل وهو قيد المراجعة؛ يمكنك تعديله بعد دقائق.", code: "too_soon" },
-        { status: 429, headers: NO_STORE },
-      );
+    const wait = resubmitWait(existing, Date.now(), RESUBMIT_WAIT_MS);
+    if (wait) {
+      return NextResponse.json({ error: wait, code: "too_soon" }, { status: 429, headers: NO_STORE });
     }
 
     const { data, error } = await admin.rpc("platform_review_submit", {
@@ -96,16 +101,22 @@ export async function POST(request: NextRequest) {
       console.error("[platform-reviews POST] submit failed:", error.code, error.message);
       return NextResponse.json({ error: "تعذّر حفظ رأيك الآن، حاول مرة أخرى." }, { status: 500, headers: NO_STORE });
     }
-    const outcome = submitOutcome(data);
+    let outcome = submitOutcome(data);
     if (outcome.status === 201) {
-      const reviewId = (data as { id?: unknown })?.id;
+      const submitted = data as { id?: unknown; updated_at?: unknown };
+      const reviewId = submitted?.id;
       if (typeof reviewId === "string") {
+        // l23 (س٢٦م): the automatic check — never throws, pending on any doubt
+        const result = await autoModerateSubmittedReview(admin, { reviewId, submittedAt: submitted.updated_at });
+        if (result.status === "approved") outcome = autoPublishedOutcome();
+        await notifyAdminsOfReview(admin, { reviewId, body: input.body, result });
         await dispatchVerifiedReviewAlert({
           reviewId,
           userId,
           rating: input.rating,
           roleBadge: VERIFIED_REVIEW_BADGE_AR,
           body: input.body,
+          autoPublished: result.status === "approved",
         });
       }
     }

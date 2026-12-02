@@ -119,3 +119,27 @@ export function submitOutcome(data: unknown): { status: 201 | 403 | 400 | 500; b
   if (s === "invalid") return { status: 400, body: { error: "بيانات غير صالحة.", code: "invalid" } };
   return { status: 500, body: { error: "تعذّر حفظ رأيك الآن، حاول مرة أخرى." } };
 }
+
+/** l23 (owner س٢٦م): the answer when the automatic check published the review at once. */
+export function autoPublishedOutcome(): { status: 201; body: Record<string, unknown> } {
+  return { status: 201, body: { ok: true, status: "approved", message: "شكراً لك، نُشر رأيك في المنصة." } };
+}
+
+/**
+ * The resubmission throttle: a review sent less than `waitMs` ago that is
+ * still pending, or (l23) was just published — an automatic publication
+ * must not turn into a loop of AI checks and admin alerts — answers the
+ * Arabic reason; anything else null.
+ */
+export function resubmitWait(
+  existing: { status?: unknown; updated_at?: unknown } | null | undefined,
+  nowMs: number,
+  waitMs: number,
+): string | null {
+  if (!existing || typeof existing.updated_at !== "string") return null;
+  const at = Date.parse(existing.updated_at);
+  if (!Number.isFinite(at) || nowMs - at >= waitMs) return null;
+  if (existing.status === "pending") return "وصل رأيك قبل قليل وهو قيد المراجعة؛ يمكنك تعديله بعد دقائق.";
+  if (existing.status === "approved") return "نُشر رأيك قبل قليل؛ يمكنك تعديله بعد دقائق.";
+  return null;
+}
