@@ -58,3 +58,14 @@ test("each defect blocks the memo, wherever it sits", () => {
 test("the analysis phase (notes for the lawyer) is not gated", () => {
   assert.equal(memoPurityIssue({ phase: "issues", facts_summary: "<think>x</think>", issues: [], defenses: [], requests: [], missing: [] }), null);
 });
+
+test("l21 T08: Sayegh v2's preamble and Najiz copy are gated as the memo (a leak there is blocked too)", () => {
+  const base = { phase: "draft", title: "لائحة", sections: [{ heading: "أ", body: "نص" }], requests: ["طلب"] };
+  assert.equal(memoPurityIssue(base), null);
+  assert.equal(memoPurityIssue({ ...base, najiz: { text: "<thinking>خطة</thinking> نص" } }), "thinking_tags");
+  assert.equal(memoPurityIssue({ ...base, najiz: { text: "Here is the memo" } }), "latin_operational");
+  assert.equal(memoPurityIssue({ ...base, preamble: "<sources>" }), "prompt_markup");
+  // the blanks still pass the purity gate (they block the export instead — memoBlanks.ts)
+  assert.equal(memoPurityIssue({ ...base, najiz: { text: "نسخة [....] و[يحتاج تحقق]" } }), null);
+  // NEGATIVE CONTROL: before l21 memoTexts ignored najiz → the two asserts above returned null.
+});

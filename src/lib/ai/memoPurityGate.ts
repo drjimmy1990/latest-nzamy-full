@@ -77,6 +77,10 @@ function memoTexts(output: Record<string, unknown>): string[] {
       }
     }
     for (const r of Array.isArray(output.requests) ? output.requests : []) push(r);
+    // l21 (T08): Sayegh v2's preamble and its Najiz copy are filed too, so they are gated as the memo.
+    push(output.preamble);
+    const najiz = output.najiz;
+    if (najiz && typeof najiz === "object") push((najiz as Record<string, unknown>).text);
   } else if (output.phase === "section") {
     push(output.heading);
     push(output.body);
