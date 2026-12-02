@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Migration: 20261220_50_sayegh_v2_prompts_stages_flag.sql   (verify id: l21_sayegh_v2_tables)
 -- =============================================================================
--- BRANCH staging/sayegh-v2 ONLY (batch l21): not part of main this batch.
+-- Written in batch l21 (staging/sayegh-v2); merged to main in batch l23 «sayegh» — RUN IT (the l23 sayegh report, SQL step 1).
 --
 -- PURPOSE (owner package v4.5, 1 Dec 2026 — file 05 §٢ «المرحلة د», file 00 §٥.٤;
 -- docs/plans/2026-11-21-sayegh-pipeline-v2-plan.md «للمبرمج» ١ و٢)

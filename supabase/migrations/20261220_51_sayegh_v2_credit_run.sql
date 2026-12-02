@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Migration: 20261220_51_sayegh_v2_credit_run.sql   (verify id: l21_sayegh_v2_credit)
 -- =============================================================================
--- BRANCH staging/sayegh-v2 ONLY (batch l21): not part of main this batch.
+-- Written in batch l21 (staging/sayegh-v2); merged to main in batch l23 «sayegh» — RUN IT after 50 (l23-sayegh report, SQL step 2).
 --
 -- PURPOSE (owner package v4.5, 1 Dec 2026 — file 05 §٢ «المرحلة د», file 03 §٢،
 -- file 00 TC-11 / TC-28): once the admin turns platform_settings.sayegh_v2_enabled
