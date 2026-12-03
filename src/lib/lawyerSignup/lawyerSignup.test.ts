@@ -148,7 +148,7 @@ test("no provider is on with credentials alone — every one needs its =on switc
   });
   assert.equal(on.email, true);
   assert.equal(on.ai, true);
-  assert.equal(on.aiModel, "gemini-2.5-flash");
+  assert.equal(on.aiModel, "gemini-3.5-flash-lite");
   assert.equal(on.instantApproval, true);
 });
 

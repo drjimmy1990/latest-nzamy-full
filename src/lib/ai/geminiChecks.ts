@@ -67,7 +67,8 @@ export function resolveGeminiChecksBackend(env: Env): GeminiChecksBackend | null
  * A short classification or extraction needs no thinking budget, and on
  * 2.5 Flash the thinking tokens count against maxOutputTokens: a small budget
  * could end in MAX_TOKENS with no answer. 2.5 Flash / Flash-Lite accept 0
- * (Pro does not, so it keeps its default).
+ * (Pro does not, so it keeps its default). 3.5 Flash-Lite, the default since
+ * l25, gets nothing: it thinks at its minimal default level.
  */
 export function noThinkingFor(model: string): { thinkingConfig?: { thinkingBudget: 0 } } {
   return /^gemini-2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {};

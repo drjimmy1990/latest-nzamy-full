@@ -27,7 +27,13 @@ import { resolveGeminiChecksBackend } from "../ai/geminiChecks.ts";
 
 export type Env = Record<string, string | undefined>;
 
-export const DEFAULT_GEMINI_LICENCE_MODEL = "gemini-2.5-flash";
+/**
+ * Google retired gemini-2.5-flash on Vertex on 2026-10-20 (it answers 404).
+ * 3.5 Flash-Lite thinks at its minimal default level, so it needs no
+ * thinking budget (the l24 probe: finish STOP, 0 thought tokens).
+ * GEMINI_LICENCE_MODEL overrides.
+ */
+export const DEFAULT_GEMINI_LICENCE_MODEL = "gemini-3.5-flash-lite";
 
 export type SignupProviderConfig = {
   pepper: string | null;

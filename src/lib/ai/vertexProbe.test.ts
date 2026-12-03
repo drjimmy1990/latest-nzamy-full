@@ -80,7 +80,7 @@ test("plan: Vertex from the service account whatever GEMINI_CHECKS_BACKEND says;
   assert.ok(!none.ok && !none.line.includes("secret-key"));
   const p = planVertexProbe({ VERTEX_SERVICE_ACCOUNT_JSON_B64: SA }, "licence");
   assert.ok(p.ok);
-  assert.equal(p.ok && p.model, "gemini-2.5-flash");
+  assert.equal(p.ok && p.model, "gemini-3.5-flash-lite");
   assert.equal(p.ok && p.location, "global");
   const r = planVertexProbe({ VERTEX_SERVICE_ACCOUNT_JSON_B64: SA, VERTEX_LOCATION: "europe-west4", GEMINI_REVIEW_MODEL: "gemini-2.5-flash-lite" }, "review");
   assert.equal(r.ok && r.location, "europe-west4");

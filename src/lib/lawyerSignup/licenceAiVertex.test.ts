@@ -38,7 +38,7 @@ test("the Vertex path switches the AI check on — still only with LAWYER_LICENC
   assert.equal(readSignupProviderConfig(vertexEnv).ai, false, "no switch, no check");
   const on = readSignupProviderConfig({ ...vertexEnv, LAWYER_LICENCE_AI: "on" });
   assert.equal(on.ai, true);
-  assert.equal(on.aiModel, "gemini-2.5-flash");
+  assert.equal(on.aiModel, "gemini-3.5-flash-lite");
   assert.deepEqual(Object.keys(on).sort(), ["ai", "aiModel", "email", "instantApproval", "pepper"]);
   assert.equal(readSignupProviderConfig({ VERTEX_SERVICE_ACCOUNT_JSON_B64: SA, LAWYER_LICENCE_AI: "on" }).ai, false, "the account alone is not the backend");
   assert.equal(
