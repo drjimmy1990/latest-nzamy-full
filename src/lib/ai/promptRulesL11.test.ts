@@ -73,7 +73,9 @@ test("T14-Q485 input: «الكل» sends no scope; أنظمة / مبادئ pass;
     else assert.match(r.ok ? "" : r.error, /قريباً/, scope);
   }
   const chips = readFileSync("src/components/ai/LibraryScopeChips.tsx", "utf8");
-  assert.match(chips, /disabled=\{disabled \|\| soon\}/);
+  // Owner 1–2 Dec, item ١٥ (l24): the chips show only the kinds served; no «(قريباً)» chip.
+  assert.match(chips, /const CHOICES: readonly LibraryScopeChoice\[\] = \["all", \.\.\.LIBRARY_SCOPES_LIVE\];/);
+  assert.doesNotMatch(chips, /قريباً/);
   assert.equal(v({ message: "سؤال", scope: "decrees; drop" }).ok, false);
   assert.equal(v({ message: "سؤال", scope: 3 }).ok, false);
   assert.deepEqual(v({ message: "اشرح", article_id: "labor__art-80", scope: "principles" }), {
