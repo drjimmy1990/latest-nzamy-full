@@ -200,6 +200,8 @@ test("dashboards: no gated tool is offered as working", () => {
   const services = read("app/dashboard/client/services/page.tsx");
   assert.match(services, /const soon = isTerminalToolHref\(service\.route\)/);
   assert.match(services, /comingSoon: soon/);
+  // l24 (owner ١٧): the gated card is filtered out before it is built, so `soon` never draws «قريباً».
+  assert.match(services, /\.filter\(\(service\) => !isTerminalToolHref\(service\.route\)\)\s*\/\/[^\n]*\n[\s\S]{0,400}\.map\(\(service\) => \{[\s\S]{0,400}const soon = isTerminalToolHref/);
   assert.doesNotMatch(read("app/dashboard/firm/page.tsx"), /href: "\/ai\/report-generator"/);
   // l24 (owner ١٧, 1 Dec 2026: «أي شيء زي كدا يتشال»): the government, NGO,
   // micro and provider homes used to list gated tools behind a «قريباً» chip

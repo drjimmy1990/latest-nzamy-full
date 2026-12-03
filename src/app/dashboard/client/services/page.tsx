@@ -101,6 +101,9 @@ function buildCategories(
         // Owner ٤١٧ / ٤٤٣ (8 Nov 2026): «صياغة عقد مخصص» opens the contract
         // drafter, a lawyer and firm tool; this page serves individuals and companies.
         .filter((service) => !isLawyerOnlyAiHref(service.route))
+        // l24 (owner ١٧, 1 Dec 2026): a service whose tool ends at the beta gate
+        // or a redirect is not drawn at all — no «قريباً» card on this page.
+        .filter((service) => !isTerminalToolHref(service.route))
         // S6 (q327): each card is priced for the viewer's audience — a
         // company's contract-review card reads «يبدأ من ٨٠٠ ر.س».
         .map((card) => resolveClientService(card.serviceId, audience, catalog))
