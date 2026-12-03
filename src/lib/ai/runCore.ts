@@ -24,6 +24,8 @@
  *                    A job tool answers 202 here, with the route's `defer`
  *                    running the rest after the reply (nginx cuts at 60 s, and
  *                    a consultation's searches alone can take most of that).
+ *                    So does a library-assistant question whose page polls
+ *                    (`poll: true`, POLLED_FAST_TOOLS — l24, owner item ١٥).
  *   dispatchRunWith  [library tool: searches → texts, refunded when none]
  *                      → the package → n8n
  *                    fast tool: n8n's reply is settled here, in the request;
@@ -301,6 +303,36 @@ export const AI_COPY = {
 const LIB_QUERIES_TIMEOUT_MS = 15_000;
 /** The least time the answer is given, whatever the searches took. */
 const MIN_ANSWER_MS = 15_000;
+
+/**
+ * Owner package 1–2 Dec, item ١٥ (batch l24): the library assistant's
+ * question, answered while the page polls. A request that waited for the
+ * searches and the model could pass nginx's 60 s (the page then showed a 504
+ * page while the run went on). When the page asks (`poll: true`, exactly),
+ * the run is charged, answered 202 at once, and its searches and n8n call go
+ * on after the reply — the job tools' way; the page polls GET
+ * /api/v1/ai/runs/<id>. Only these tools, only when asked and only with a
+ * `defer`: the extension and an old page keep the answer in the request.
+ */
+export const POLLED_FAST_TOOLS: ReadonlySet<string> = new Set(["library-assistant"]);
+/**
+ * A polled run's n8n wait ends this long before the run's deadline
+ * (FAST_DEADLINE_SECONDS), so its answer is settled before the sweeper may
+ * refund it: a late answer is a refund, never a charge.
+ */
+export const POLLED_DEADLINE_MARGIN_MS = 10_000;
+
+/**
+ * A fast tool's wait for n8n's answer. In the request: what is left of
+ * FAST_TIMEOUT_MS after the searches (nginx cuts at 60 s), at least
+ * MIN_ANSWER_MS. Polled: no request is waiting, so the full FAST_TIMEOUT_MS
+ * (the longest call n8n already answers within), cut to end before the
+ * run's deadline.
+ */
+export function fastAnswerTimeoutMs(polled: boolean, elapsedMs: number, untilDeadlineMs: number): number {
+  if (!polled) return Math.max(MIN_ANSWER_MS, FAST_TIMEOUT_MS - elapsedMs);
+  return Math.max(1_000, Math.min(FAST_TIMEOUT_MS, untilDeadlineMs - POLLED_DEADLINE_MARGIN_MS));
+}
 
 /** Error codes n8n may report; anything else is recorded as model_error. */
 const N8N_ERROR_CODES: ReadonlySet<string> = new Set([
@@ -691,6 +723,8 @@ export interface DispatchContext {
   actor: RunActor;
   /** T17a: the caller's own case, read before the charge (tools with `caseFrom`); null otherwise. */
   caseContext?: Record<string, unknown> | null;
+  /** l24: a fast run dispatched after its 202 (POLLED_FAST_TOOLS); set only once `defer` took it. */
+  polled?: boolean;
 }
 
 /**
@@ -1241,10 +1275,14 @@ export async function startRunWith(
   report(deps.progress, run.run_id, actor.userId, fileEvents(files));
 
   const ctx: DispatchContext = { spec, run, checked, files, pages, history, conversationId, isAdmin, deadline, startedAt, actor, caseContext };
-  if (spec.class === "job" && deps.defer) {
+  // l24 (owner item ١٥): a page that polls asks for it; anything but `true` is the in-request answer.
+  const polled = spec.class === "fast" && req.poll === true && POLLED_FAST_TOOLS.has(spec.id);
+  if ((spec.class === "job" || polled) && deps.defer) {
     try {
+      // Polled only once `defer` took it: a fallback below stays in the request, on the request's budget.
+      const deferred: DispatchContext = polled ? { ...ctx, polled: true } : ctx;
       deps.defer(async () => {
-        await dispatchSafely(admin, deps, ctx);
+        await dispatchSafely(admin, deps, deferred);
       });
       return { status: 202, body: { runId: run.run_id, status: "running", ...chargedBody(run, conversationId) } };
     } catch (err) {
@@ -1442,8 +1480,10 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     path: spec.n8nPath,
     mode: sync ? "sync" : "async",
     body: pkg,
-    // The searches spent part of the fast budget (nginx cuts at 60 s).
-    timeoutMs: sync ? Math.max(MIN_ANSWER_MS, FAST_TIMEOUT_MS - (clock() - startedAt)) : 20_000,
+    // The searches spent part of the fast budget (nginx cuts at 60 s); a polled run waits up to its deadline (l24).
+    timeoutMs: sync
+      ? fastAnswerTimeoutMs(ctx.polled === true, clock() - startedAt, deadline.getTime() - (deps.now?.() ?? new Date()).getTime())
+      : 20_000,
   });
 
   if (outcome.kind === "failed") {
