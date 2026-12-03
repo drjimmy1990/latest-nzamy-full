@@ -158,17 +158,30 @@ export function founderCounterNeverDown(
  * month only while it is live, and only to a visitor or a lawyer (the coupon
  * is the licensed lawyer's, Art. 18; l21 fixer, review L9). Any other
  * account type, or a viewer not known yet, gets the plans link.
+ *
+ * l24 (owner replies of 1–2 Dec 2026, item ١١ place ٥): the link names the
+ * month AND the free memo at ٠ ر.س — but the memo only to whom it is really
+ * given: a visitor (signed out), or a signed-in lawyer whose founder seat was
+ * read and is absent (`founderSeat === false`). A founder-seat holder
+ * (20261220_20 gives him no memo credit), or a lawyer whose seat is not
+ * known yet, gets the month alone.
  */
+export const LAWS_CTA_PLANS = { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" } as const;
+
 export function lawsCounterCta(
   lawyer30Live: boolean,
   couponCode: string | null,
-  viewer: { signedIn: boolean; userType: string | null } | null = null,
+  viewer: { signedIn: boolean; userType: string | null; founderSeat?: boolean | null } | null = null,
 ): { text: string; href: string } {
   const lawyerAudience = viewer !== null && (!viewer.signedIn || viewer.userType === "lawyer");
   if (lawyer30Live && couponCode && lawyerAudience) {
-    return { text: `فعّل شهرك المجاني بكوبون ${couponCode}`, href: "/laws-offer" };
+    const memo = !viewer.signedIn || viewer.founderSeat === false;
+    return {
+      text: memo ? `فعّل شهرك ومذكرتك المجانية (٠ ر.س) بكوبون ${couponCode}` : `فعّل شهرك المجاني (٠ ر.س) بكوبون ${couponCode}`,
+      href: "/laws-offer",
+    };
   }
-  return { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" };
+  return { ...LAWS_CTA_PLANS };
 }
 
 // ── the super admin's settings (platform_settings library_counter / founder_counter) ──

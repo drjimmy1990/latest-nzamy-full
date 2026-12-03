@@ -69,8 +69,12 @@ test("founder: the joined count only — no «من أصل ١٬٠٩٦», never LA
 test("/laws: the LAWYER30 call only while that campaign is live", () => {
   const guest = { signedIn: false, userType: null };
   const lawyer = { signedIn: true, userType: "lawyer" };
-  assert.deepEqual(lawsCounterCta(true, "LAWYER30", guest), { text: "فعّل شهرك المجاني بكوبون LAWYER30", href: "/laws-offer" });
-  assert.deepEqual(lawsCounterCta(true, "LAWYER30", lawyer), { text: "فعّل شهرك المجاني بكوبون LAWYER30", href: "/laws-offer" });
+  // l24 (owner item ١١ place ٥): ٠ ر.س in the link; the free memo only to a visitor or a lawyer read as no founder seat
+  assert.deepEqual(lawsCounterCta(true, "LAWYER30", guest), { text: "فعّل شهرك ومذكرتك المجانية (٠ ر.س) بكوبون LAWYER30", href: "/laws-offer" });
+  assert.deepEqual(lawsCounterCta(true, "LAWYER30", { ...lawyer, founderSeat: false }), { text: "فعّل شهرك ومذكرتك المجانية (٠ ر.س) بكوبون LAWYER30", href: "/laws-offer" });
+  assert.deepEqual(lawsCounterCta(true, "LAWYER30", lawyer), { text: "فعّل شهرك المجاني (٠ ر.س) بكوبون LAWYER30", href: "/laws-offer" });
+  assert.deepEqual(lawsCounterCta(true, "LAWYER30", { ...lawyer, founderSeat: null }), { text: "فعّل شهرك المجاني (٠ ر.س) بكوبون LAWYER30", href: "/laws-offer" });
+  assert.deepEqual(lawsCounterCta(true, "LAWYER30", { ...lawyer, founderSeat: true }), { text: "فعّل شهرك المجاني (٠ ر.س) بكوبون LAWYER30", href: "/laws-offer" });
   assert.deepEqual(lawsCounterCta(false, "LAWYER30", lawyer), { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" });
   assert.deepEqual(lawsCounterCta(true, null, lawyer), { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" });
   // l21 fixer (review L9): never to another account type, nor before the viewer is known
@@ -79,7 +83,9 @@ test("/laws: the LAWYER30 call only while that campaign is live", () => {
   }
   assert.deepEqual(lawsCounterCta(true, "LAWYER30", null), { text: "اطّلع على باقات المكتبة", href: "/laws/subscribe" });
   const band = codeOnly(read("components/marketing/LibraryCounter.tsx"));
-  assert.ok(band.includes("lawsCounterCta(lawyer30.live, lawyer30.code, user.loading ? null : { signedIn: user.isLoggedIn, userType: user.userType ?? null })"));
+  assert.ok(band.includes("user.loading ? null : { signedIn: user.isLoggedIn, userType: user.userType ?? null, founderSeat },"));
+  assert.ok(band.includes('useLawyerFounderSeat(show && lawyer30.live && !user.loading && user.isLoggedIn && user.userType === "lawyer")'));
+  assert.ok(band.includes("return libraryTrialViewerFounderSeatRead(res.ok, await res.json().catch(() => null));"));
 });
 
 test("settings: all six fields, whole numbers in range, step_min <= step_max, launch_at with its offset", () => {

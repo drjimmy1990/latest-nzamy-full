@@ -20,6 +20,15 @@
  * reads the campaign itself, review F4). The server stays the authority: the
  * checkout and the redeem function refuse whatever this page might show by
  * mistake.
+ *
+ * l24 (owner replies of 1–2 Dec 2026, item ١١ place ٦): «مجاناً بالكامل — ٠
+ * ر.س» is the card's FIRST line (above the countdown); the guest and «not
+ * running» wording names the month AND the memo; and the card can no longer
+ * hang on «جارٍ التحقق من حالة العرض…» — both reads are aborted after
+ * LAWS_OFFER_READ_TIMEOUT_MS, the card stops waiting after
+ * LAWS_OFFER_STATUS_TIMEOUT_MS, and a failed read shows «تعذّر التحقق…» with
+ * a retry button (lawsOfferShownView) — no activation button and no memo
+ * promise while the viewer is unknown.
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -28,6 +37,11 @@ import { pricingHrefForAccount } from "@/lib/pricing/pricingFounderSurface";
 import {
   ARTICLE_18_REFUSAL_AR,
   CAMPAIGN_ENDED_AR,
+  LAWS_OFFER_LOADING_AR,
+  LAWS_OFFER_READ_TIMEOUT_MS,
+  LAWS_OFFER_RETRY_AR,
+  LAWS_OFFER_RETRY_BUTTON_AR,
+  LAWS_OFFER_STATUS_TIMEOUT_MS,
   LIBRARY_TRIAL_ACTIVATE_HREF,
   LIBRARY_TRIAL_COUPON,
   LIBRARY_TRIAL_REGISTER_HREF,
@@ -35,6 +49,7 @@ import {
   LIBRARY_TRIAL_VIEWER_ENDPOINT,
   LICENCE_VERIFY_HREF,
   LAWS_OFFER_FOUNDER_MEMO_AR,
+  lawsOfferShownView,
   lawsOfferView,
   lawsOfferViewForViewer,
   libraryTrialViewerFounderSeat,
@@ -58,55 +73,84 @@ const ghostBtn =
 export function LawsOfferStatus() {
   const { loading: userLoading, isLoggedIn, userType, practiceKind } = useUser();
   const signedIn = !userLoading && isLoggedIn;
-  const [viewer, setViewer] = useState<LibraryTrialViewerState | "loading" | "unknown">("loading");
-  const [founderSeat, setFounderSeat] = useState(false);
-  const trial = useLibraryTrial(true);
+  /** l24: bumped by the retry button — both reads and the wait timer start again. */
+  const [attempt, setAttempt] = useState(0);
+  const [viewerRead, setViewerRead] = useState<{ key: number; v: LibraryTrialViewerState | "unknown"; seat: boolean } | null>(null);
+  const [timedOutAttempt, setTimedOutAttempt] = useState<number | null>(null);
+  const trial = useLibraryTrial(true, attempt);
   const [endedNow, setEndedNow] = useState(false);
   const onEnd = useCallback(() => setEndedNow(true), []);
 
   useEffect(() => {
     if (!signedIn) return;
     let alive = true;
-    fetch(LIBRARY_TRIAL_VIEWER_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store" })
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), LAWS_OFFER_READ_TIMEOUT_MS);
+    fetch(LIBRARY_TRIAL_VIEWER_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store", signal: ctrl.signal })
       .then(async (res) => {
         const body = await res.json().catch(() => null);
         return { v: parseLibraryTrialViewer(res.ok, body), seat: libraryTrialViewerFounderSeat(res.ok, body) };
       })
       .catch(() => ({ v: "unknown" as const, seat: false }))
       .then(({ v, seat }) => {
+        window.clearTimeout(timer);
         if (!alive) return;
-        setViewer(v);
-        setFounderSeat(seat);
+        setViewerRead({ key: attempt, v, seat });
       });
     return () => {
       alive = false;
+      window.clearTimeout(timer);
+      ctrl.abort();
     };
-  }, [signedIn]);
+  }, [signedIn, attempt]);
 
+  // l24: the card never waits longer than LAWS_OFFER_STATUS_TIMEOUT_MS per attempt
+  useEffect(() => {
+    const t = window.setTimeout(() => setTimedOutAttempt(attempt), LAWS_OFFER_STATUS_TIMEOUT_MS);
+    return () => window.clearTimeout(t);
+  }, [attempt]);
+
+  const viewer = viewerRead !== null && viewerRead.key === attempt ? viewerRead.v : "loading";
+  const founderSeat = viewerRead !== null && viewerRead.key === attempt && viewerRead.seat;
   const campaignState = trial.campaign === "loading" ? "loading" : endedNow ? "ended" : trial.campaign?.state ?? null;
   const view = userLoading
     ? "loading"
     : signedIn
       ? lawsOfferViewForViewer(viewer, campaignState)
       : lawsOfferView({ audience: "guest", campaign: campaignState, libraryOpen: null });
+  const shown = lawsOfferShownView(view, { timedOut: timedOutAttempt === attempt, campaignFailed: trial.failed });
   const live = trial.campaign !== "loading" && trial.campaign?.state === "live" && !endedNow ? trial.campaign : null;
+  // a sign-in state that never settled cannot be re-read in place: reload the page then
+  const retry = useCallback(() => {
+    if (userLoading) window.location.reload();
+    else setAttempt((a) => a + 1);
+  }, [userLoading]);
 
   return (
     <div id="activate" className="scroll-mt-24 space-y-5" aria-live="polite">
-      {live && view !== "ineligible" && view !== "active" && view !== "redeemed" && (
-        <CampaignCountdown endsAt={live.endsAt} offsetMs={trial.offsetMs} onEnd={onEnd} />
-      )}
-
-      {/* l23 (owner 1 Dec §١ item ١, place ٣): the activation card says «مجاناً» very large while the offer is open to this viewer */}
-      {(view === "guest" || view === "pending" || view === "eligible") && (
+      {/* l23 (owner 1 Dec §١ item ١, place ٣) + l24 (item ١١ place ٦): «مجاناً» very large and FIRST — above the countdown — while the offer is open to this viewer */}
+      {(shown === "guest" || shown === "pending" || shown === "eligible") && (
         <p data-free-headline="activate" className={`${FREE_HEADLINE_CLASS} text-[#E6CD8E]`}>
           {FREE_HEADLINE_AR}
         </p>
       )}
 
-      {view === "loading" && <p className="text-white/70">جارٍ التحقق من حالة العرض…</p>}
+      {live && shown !== "ineligible" && shown !== "active" && shown !== "redeemed" && shown !== "retry" && (
+        <CampaignCountdown endsAt={live.endsAt} offsetMs={trial.offsetMs} onEnd={onEnd} />
+      )}
 
-      {view === "guest" && (
+      {shown === "loading" && <p className="text-white/70">{LAWS_OFFER_LOADING_AR}</p>}
+
+      {shown === "retry" && (
+        <div className="space-y-3" role="status">
+          <p className="text-white/85">{LAWS_OFFER_RETRY_AR}</p>
+          <button type="button" onClick={retry} className={ghostBtn}>
+            {LAWS_OFFER_RETRY_BUTTON_AR}
+          </button>
+        </div>
+      )}
+
+      {shown === "guest" && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-3">
             <Link href={LIBRARY_TRIAL_REGISTER_HREF} className={goldBtn}>
@@ -117,13 +161,13 @@ export function LawsOfferStatus() {
             </Link>
           </div>
           <p className="text-sm text-white/75">
-            بعد توثيق رخصتك تعود إلى هذه الصفحة وتفعّل الشهر بكوبون{" "}
+            بعد توثيق رخصتك تعود إلى هذه الصفحة وتفعّل الشهر والمذكرة مجاناً (٠ ر.س) بكوبون{" "}
             <b dir="ltr" className="font-mono text-[#E6CD8E]">{LIBRARY_TRIAL_COUPON}</b>.
           </p>
         </div>
       )}
 
-      {view === "pending" && (
+      {shown === "pending" && (
         <div className="space-y-3">
           <p className="font-bold text-[#E6CD8E]">خطوة واحدة متبقية: وثّق رخصة المحاماة ليُفتح لك العرض.</p>
           <Link href={LICENCE_VERIFY_HREF} className={goldBtn}>
@@ -135,7 +179,7 @@ export function LawsOfferStatus() {
         </div>
       )}
 
-      {view === "eligible" && (
+      {shown === "eligible" && (
         <div className="space-y-3">
           {/* l23 (owner §١ item ١ ٣): his button words, large; a founder-seat holder gets no memo credit, so his button names the month only */}
           <Link href={LIBRARY_TRIAL_ACTIVATE_HREF} className={`${goldBtn} w-full text-center text-lg font-black sm:w-auto sm:text-xl`}>
@@ -151,7 +195,7 @@ export function LawsOfferStatus() {
         </div>
       )}
 
-      {view === "active" && (
+      {shown === "active" && (
         <div className="space-y-3">
           <p className="font-bold text-[#E6CD8E]">مكتبتك القانونية مفتوحة الآن في حسابك.</p>
           <div className="flex flex-wrap gap-3">
@@ -166,7 +210,7 @@ export function LawsOfferStatus() {
         </div>
       )}
 
-      {view === "ineligible" && (
+      {shown === "ineligible" && (
         <div className="space-y-3 rounded-2xl border border-[#E6CD8E]/40 bg-white/5 p-4">
           <p className="leading-7 text-white/90">{ARTICLE_18_REFUSAL_AR}</p>
           <Link href={pricingHrefForAccount(userType, practiceKind)} className={goldBtn}>
@@ -175,7 +219,7 @@ export function LawsOfferStatus() {
         </div>
       )}
 
-      {view === "redeemed" && (
+      {shown === "redeemed" && (
         <div className="space-y-3 rounded-2xl border border-[#E6CD8E]/40 bg-white/5 p-4">
           <p className="leading-7 text-white/90">{LIBRARY_TRIAL_REDEEMED_AR}</p>
           <div className="flex flex-wrap gap-3">
@@ -189,18 +233,16 @@ export function LawsOfferStatus() {
         </div>
       )}
 
-      {view === "closed" && (
+      {shown === "closed" && (
         <div className="space-y-3">
           <p className="font-brand text-xl font-bold text-[#E6CD8E]">{CAMPAIGN_ENDED_AR}</p>
           <p className="text-white/80">انتهت مدة التفعيل في هذه الموجة. يمكنك الاطلاع على باقات المكتبة القانونية أدناه.</p>
         </div>
       )}
 
-      {view === "not_running" && (
-        <p className="text-white/85">عرض الشهر المجاني غير متاح للتفعيل الآن. تابعنا لموعد الموجة القادمة، أو اطّلع على باقات المكتبة أدناه.</p>
+      {shown === "not_running" && (
+        <p className="text-white/85">عرض المكتبة والمذكرة المجانية غير متاح للتفعيل الآن. تابعنا لموعد الموجة القادمة، أو اطّلع على باقات المكتبة أدناه.</p>
       )}
-
-      {view === "unknown" && <p className="text-white/85">تعذّر قراءة حالة حسابك الآن. حدّث الصفحة بعد قليل.</p>}
     </div>
   );
 }

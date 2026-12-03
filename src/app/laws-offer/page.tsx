@@ -16,8 +16,13 @@ import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignSe
 import {
   FREE_HEADLINE_AR,
   FREE_HEADLINE_CLASS,
+  FREE_MAIN_AR,
   FREE_MEMO_HREF,
   FREE_MEMO_METHOD_AR,
+  FREE_NO_PAY_AR,
+  HERO_FREE_CLASS,
+  HERO_OFFER_CLASS,
+  INSTEAD_OF_AR,
   LAWS_OFFER_BANNER_AR,
   LAWS_OFFER_TERMS_PATH,
   SAMPLES_NOTE_AR,
@@ -114,8 +119,12 @@ const TRIAL = trialPlanPrice();
 const SAVING = lawsOfferSaving();
 const MEMO_KINDS = freeMemoKinds();
 const PULSE = lawsOfferPulseCopy(SAVING);
-/** l21 (P-06): the owner's 16:9 library + researcher video (1280×720, 100.5 s, 6.1 MB) and a frame of its title card. */
-const HERO_VIDEO_SRC = "/media/laws-offer/library-researcher-16x9-720p.mp4";
+/**
+ * l21 (P-06): the owner's 16:9 library + researcher video (1280×720, 100.5 s) and a frame of its title card.
+ * l24 (owner item ١١ place ٢): his 1 Dec cut (6.8 MB) — only the closing card changed (from 91.5 s:
+ * «مجاناً بالكامل — ٠ ر.س», memo 200–1,500); published under a NEW name so no cache keeps the old card.
+ */
+const HERO_VIDEO_SRC = "/media/laws-offer/library-researcher-v2-16x9-720p.mp4";
 const HERO_POSTER_SRC = "/media/laws-offer/library-researcher-poster-16x9.jpg";
 const OFFER_DESCRIPTION =
   "للمحامين المرخّصين الممارسين: شهر في المكتبة القانونية السعودية المنقّحة وصياغة مذكرة قانونية مجانية لأي نوع بكوبون LAWYER30، بلا بطاقة بنكية ولا تجديد تلقائي.";
@@ -187,8 +196,8 @@ const FAQ: Array<{ q: string; a: string }> = [
   {
     q: "كم قيمة ما أوفّره بهذا العرض؟",
     a: SAVING
-      ? `حتى ${SAVING.totalAr} ر.س: قيمة الاشتراك الشهري للمكتبة ${SAVING.libraryAr} ر.س قبل الضريبة (${SAVING.libraryTotalAr} ر.س شاملة الضريبة) تحصل عليه لمدة ٣٠ يوماً دون مقابل، ومذكرة قانونية مجانية واحدة قيمتها من ${SAVING.memoMinAr} إلى ${SAVING.memoMaxAr} ر.س بحسب النوع الذي تختاره. ويكتفي المحامي الجديد بأسئلته الترحيبية (${WQ} أسئلة بقيمة ${WQP} نقطة)، ومن سبق أن استهلك رصيده الترحيبي يُمنح ٢٥ نقطة (٥ أسئلة).`
-      : `تحصل على اشتراك المكتبة الشهري لمدة ٣٠ يوماً دون مقابل. ويكتفي المحامي الجديد بأسئلته الترحيبية (${WQ} أسئلة بقيمة ${WQP} نقطة)، ومن سبق أن استهلك رصيده الترحيبي يُمنح ٢٥ نقطة (٥ أسئلة).`,
+      ? `تدفع ٠ ر.س، فالعرض مجاني بالكامل، وقيمة ما تحصل عليه حتى ${SAVING.totalAr} ر.س: قيمة الاشتراك الشهري للمكتبة ${SAVING.libraryAr} ر.س قبل الضريبة (${SAVING.libraryTotalAr} ر.س شاملة الضريبة) تحصل عليه لمدة ٣٠ يوماً دون مقابل، ومذكرة قانونية مجانية واحدة قيمتها من ${SAVING.memoMinAr} إلى ${SAVING.memoMaxAr} ر.س بحسب النوع الذي تختاره. ويكتفي المحامي الجديد بأسئلته الترحيبية (${WQ} أسئلة بقيمة ${WQP} نقطة)، ومن سبق أن استهلك رصيده الترحيبي يُمنح ٢٥ نقطة (٥ أسئلة).`
+      : `تدفع ٠ ر.س، فالعرض مجاني بالكامل: تحصل على اشتراك المكتبة الشهري لمدة ٣٠ يوماً دون مقابل. ويكتفي المحامي الجديد بأسئلته الترحيبية (${WQ} أسئلة بقيمة ${WQP} نقطة)، ومن سبق أن استهلك رصيده الترحيبي يُمنح ٢٥ نقطة (٥ أسئلة).`,
   },
   {
     q: "هل قراءة المكتبة مقيدة برصيد نقاط؟",
@@ -247,13 +256,22 @@ export default async function LawsOfferPage() {
                 {LAWS_OFFER_BANNER_AR}
                 <span className="ms-1.5 text-xs font-medium text-[#E6CD8E]/80">(المادة ١٨ من نظام المحاماة)</span>
               </p>
-              <h1 id="laws-offer-h1" className="font-brand text-[28px] font-extrabold leading-snug md:text-[42px]">
-                {SAVING ? `وفّر حتى ${SAVING.totalAr} ر.س — ` : ""}شهر كامل (٣٠ يوماً) في المكتبة القانونية + صياغة مذكرة قانونية مجانية لأي نوع
+              {/* l24 (owner item ١١ place ٢): «مجاناً بالكامل — ٠ ر.س» is the h1's FIRST line and the biggest text on the page; the value
+                  follows as «بدلاً من حتى …» so nobody reads ٢٬٦٩٩ as a fee — the hero is dark in both themes */}
+              <h1 id="laws-offer-h1">
+                <span data-free-headline="hero" className={`${HERO_FREE_CLASS} text-[#E6CD8E]`}>
+                  {FREE_MAIN_AR}
+                </span>
+                <span className={HERO_OFFER_CLASS}>شهر كامل (٣٠ يوماً) في المكتبة القانونية + صياغة مذكرة قانونية مجانية لأي نوع</span>
               </h1>
-              {/* l23 (owner 1 Dec §١ item ١, place ١): «مجاناً» very large beside the offer's title — the hero is dark in both themes */}
-              <p data-free-headline="hero" className={`mt-4 ${FREE_HEADLINE_CLASS} text-[#E6CD8E]`}>
-                {FREE_HEADLINE_AR}
+              <p data-free-sub="hero" className="mt-3 text-lg font-bold text-[#E6CD8E]">
+                {FREE_NO_PAY_AR}
               </p>
+              {SAVING && (
+                <p data-instead-of="hero" className="mt-1 text-base text-[#CFE0D7]">
+                  {INSTEAD_OF_AR} <s>{SAVING.totalAr} ر.س</s>
+                </p>
+              )}
               <p className="mt-5 max-w-[36em] text-[#CFE0D7]">
                 {SAVING
                   ? `قيمة الباقة الشهرية ${SAVING.libraryAr} ر.س قبل الضريبة (${SAVING.libraryTotalAr} ر.س شاملة الضريبة) + مذكرة قانونية واحدة لأي نوع من الأنواع السبعة (قيمتها ${SAVING.memoMinAr}–${SAVING.memoMaxAr} ر.س) — لك بـ ٠٫٠٠ ر.س عبر كوبون ${LIBRARY_TRIAL_COUPON}، `

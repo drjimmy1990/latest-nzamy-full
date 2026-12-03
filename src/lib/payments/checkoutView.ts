@@ -27,6 +27,7 @@ import { libraryExpiryLockLineAr } from "../points/pointsExpiryNotice.ts";
 import { libraryPlanCheckoutGateLineAr } from "../library/pointsGate.ts";
 import { DEFAULT_LIBRARY_PLAN_POINTS } from "../points/pointsSettings.ts";
 import { TOPUP_SPEND_REFUND_LINE_AR } from "./billingView.ts";
+import { freeMemoRangeAr } from "../membership/freeMemo.ts";
 
 // ── the buy buttons ─────────────────────────────────────────────────────────
 
@@ -643,13 +644,25 @@ export function parseTrialActivation(body: unknown): TrialActivationDone | null 
   };
 }
 
-/** «تم تفعيل الشهر المجاني…» — the end date (Riyadh), what was saved, and what the assistant has. */
+/** l24 (owner item ١١ place ٣): the first words of the free month's done card, for every lawyer (the month itself is 0 SAR). */
+export const TRIAL_DONE_FREE_LEAD_AR = "تم التفعيل مجاناً بالكامل (٠ ر.س)";
+
+/**
+ * «تم التفعيل مجاناً بالكامل (٠ ر.س)…» — the end date (Riyadh), what was
+ * saved, and what the assistant has. l24 (owner item ١١ place ٣): the free
+ * words lead the first (bold) line for everyone; when the free memo came with
+ * the month (done.freeMemo — never for a founder-seat holder, 20261220_20)
+ * the saving line names the memo's value too (the seven kinds' range from
+ * the drafter's prices, freeMemoRangeAr), not lib-m1's «وفّرت ١٬١٩٩ ر.س» alone.
+ */
 export function trialActivationDoneAr(done: TrialActivationDone): string[] {
   const end = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-arab", { timeZone: "Asia/Riyadh", day: "numeric", month: "long", year: "numeric" })
     .format(new Date(done.endsAt));
   const lines = [
-    `تم تفعيل «${done.labelAr}» مجاناً لمدة ${daysAr(done.trialDays)}، حتى ${end}، دون بطاقة ودون أي تجديد تلقائي.`,
-    `وفّرت ${formatHalalas(done.listNet)} قبل الضريبة.`,
+    `${TRIAL_DONE_FREE_LEAD_AR}: «${done.labelAr}» لمدة ${daysAr(done.trialDays)}، حتى ${end}، دون بطاقة ودون أي تجديد تلقائي.`,
+    done.freeMemo === true
+      ? `وفّرت ${formatHalalas(done.listNet)} قبل الضريبة لشهر المكتبة، ومعه مذكرة قانونية مجانية قيمتها ${freeMemoRangeAr()} ر.س بحسب نوعها.`
+      : `وفّرت ${formatHalalas(done.listNet)} قبل الضريبة.`,
   ];
   if (done.fallbackPoints > 0) lines.push(`وأُضيف إلى رصيدك ${arabicNumber(done.fallbackPoints)} نقطة لمساعد المكتبة الذكي تنتهي بانتهاء الشهر المجاني.`);
   else if (done.freeQuestionsLeft > 0) {

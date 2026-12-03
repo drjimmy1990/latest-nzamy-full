@@ -127,10 +127,15 @@ test("the popup opens after 5 s or 40 % scrolled, whichever first", () => {
 
 test("the popup's words: the saving from the book, the days from the campaign", () => {
   const none = guestPopupCopy(null, 30);
-  assert.doesNotMatch(none.title, /[٠-٩]/, "no amount without a sold lib-m1");
+  // l24 (owner item ١١ place ١): the only figure is ٠ — the price, never a saving, leads
+  assert.doesNotMatch(none.title, /[١-٩]/, "no amount without a sold lib-m1");
+  assert.equal(none.insteadOf, null, "no struck value without a sold lib-m1");
+  assert.equal(none.badge, "مجاناً بالكامل — ٠ ر.س");
   assert.ok(none.body.includes("٣٠ يوماً") && none.body.includes("LAWYER30") && none.body.includes("١٠ أسئلة ترحيبية"));
-  const priced = guestPopupCopy({ id: "lib-m1", label: "", net: "١٬١٩٩", total: "١٬٣٧٨٫٨٥" }, 30);
-  assert.equal(priced.title, "⚖️ هدية المحامي المرخّص — وفّر ١٬١٩٩ ر.س");
+  const priced = guestPopupCopy({ totalAr: "٢٬٦٩٩" }, 30);
+  assert.equal(priced.title, "⚖️ هدية المحامي المرخّص — شهر مكتبة + مذكرة مجانية (٠ ر.س)");
+  assert.deepEqual(priced.insteadOf, { lead: "بدلاً من حتى", amount: "٢٬٦٩٩ ر.س" });
+  assert.doesNotMatch(priced.title + priced.badge, /وفّر|٢٬٦٩٩/, "the value never reads as the headline or a fee");
   assert.equal(WELCOME_QUESTIONS, 10, "free_questions stays 10 (spec v3.4)");
   assert.equal(WELCOME_QUESTIONS_POINTS, 50);
 });

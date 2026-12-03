@@ -12,7 +12,8 @@
  *     missing (`if (!valid) return { joined: null, left: real.seatsLeft, … }`)
  *     → «never ١٬٠٩٦ من ١٬٠٩٦» fails;
  *   - the hero's FREE_HEADLINE_AR line removed from /laws-offer → «three
- *     places» fails;
+ *     places» fails (l24: the hero line is FREE_MAIN_AR inside the h1 now;
+ *     removing that span fails the same test — D:\nzwt\reports\l24-offer.md);
  *   - FOUNDER_ACTIVATE button back to the memo wording for a founder-seat
  *     holder → «no memo promised to a founder-seat holder» fails.
  *
@@ -69,25 +70,28 @@ test("true as written: LAWYER30 on lib-m1 bought once (nothing renews), activate
   assert.ok(read("lib/library/libraryTrialCore.ts").includes('export const LIBRARY_TRIAL_BILLING = "once";'));
 });
 
-test("three places: the hero beside «وفّر حتى», the free-memo box, the activation card", () => {
+test("three places: the hero (l24: the h1's first line), the free-memo box, the activation card", () => {
   const page = code("app/laws-offer/page.tsx");
+  const h1Start = page.indexOf('<h1 id="laws-offer-h1">');
   const h1End = page.indexOf("</h1>");
   const hero = page.indexOf('data-free-headline="hero"');
-  assert.ok(h1End > 0 && hero > h1End && hero < page.indexOf("<LawsOfferStatus />"), "right after the offer's title, in the hero");
-  assert.ok(page.slice(hero, hero + 200).includes("{FREE_HEADLINE_AR}"));
+  // l24 (owner replies 1–2 Dec, item ١١ place ٢): the free line moved INTO the h1, before the offer's words
+  assert.ok(h1Start > 0 && hero > h1Start && hero < h1End && h1End < page.indexOf("<LawsOfferStatus />"), "the h1's first line, in the hero");
+  assert.ok(page.slice(hero, hero + 200).includes("{FREE_MAIN_AR}"));
+  assert.ok(page.slice(h1End, h1End + 200).includes("{FREE_NO_PAY_AR}"), "«بلا بطاقة بنكية ولا تجديد تلقائي» right under it");
   const memoSection = page.slice(page.indexOf('id="free-memo"'), page.indexOf('id="samples"'));
   assert.ok(memoSection.includes('data-free-headline="memo"') && memoSection.includes("{FREE_HEADLINE_AR}"), "the free-memo box");
   assert.ok(memoSection.includes("مجاناً ٠ ر.س"), "each kind's badge says «مجاناً ٠ ر.س»");
   // light section: a dark text colour in light mode AND a light one in dark mode
   const memoLine = memoSection.slice(memoSection.indexOf('data-free-headline="memo"'), memoSection.indexOf("{FREE_HEADLINE_AR}"));
   assert.ok(memoLine.includes("text-[#0B3D2E]") && memoLine.includes("dark:text-[#E6CD8E]"), "readable in both themes");
-  assert.equal(page.split("{FREE_HEADLINE_AR}").length, 3, "twice in the page (hero + memo box)");
+  assert.equal(page.split("{FREE_HEADLINE_AR}").length, 2, "once in the page (the memo box); since l24 the hero says it in the h1 + the line under it");
 
   const status = code("app/laws-offer/_components/LawsOfferStatus.tsx");
   const activate = status.indexOf('data-free-headline="activate"');
   assert.ok(activate > 0 && status.slice(activate, activate + 150).includes("{FREE_HEADLINE_AR}"));
   assert.ok(
-    status.includes('{(view === "guest" || view === "pending" || view === "eligible") && ('),
+    status.includes('{(shown === "guest" || shown === "pending" || shown === "eligible") && ('),
     "only while the offer is open to this viewer — never beside «انتهت الموجة» or the Article 18 refusal",
   );
   for (const f of ["app/laws-offer/page.tsx", "app/laws-offer/_components/LawsOfferStatus.tsx"]) {
