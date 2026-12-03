@@ -106,7 +106,7 @@ test("signed out or gone ends the wait; past the limit the page says it may stil
   assert.deepEqual(late, { text: RUN_STILL_RUNNING_AR, citations: [], action: { label: "افتح صفحة الطلب", href: `/ai/runs/${RUN}` }, refused: true });
   assert.equal(s.posts.length, 1, "never asked again");
   assert.equal(s.gets.length, Math.ceil(LIBRARY_POLL_LIMIT_MS / JOB_POLL_MS));
-  assert.ok(LIBRARY_POLL_LIMIT_MS > FAST_DEADLINE_SECONDS * 1000 + 30_000, "followed past the deadline, until the sweep has refunded a run that never ended");
+  assert.ok(LIBRARY_POLL_LIMIT_MS > FAST_DEADLINE_SECONDS * 1000 + 30_000, "followed well past the run's own end (its deadline), so only a run cut off by a restart is left to the page");
 });
 
 test("a 202 without a run id is an error, never a poll; a server answering in the request (200) reads as before", async () => {

@@ -48,9 +48,11 @@ function conversationOf(json: Record<string, unknown>): string | undefined {
 }
 
 /**
- * l24: how long a polled question is followed — the run's deadline
- * (FAST_DEADLINE_SECONDS, 90 s) and one sweep after it, which refunds a run
- * that never ended. Past it the page says the question may still be running.
+ * l24: how long a polled question is followed. A run ends by itself before
+ * its deadline (FAST_DEADLINE_SECONDS, 90 s; runCore ends the model's wait
+ * 10 s earlier), so one still running at 150 s was cut off by a restart: the
+ * sweeper (every 10 minutes) refunds it. Past this the page says the question
+ * may still be running and links the run's page.
  */
 export const LIBRARY_POLL_LIMIT_MS = 150_000;
 /** runCore's code for an answer the output filter blocked (it is logged as an extraction attempt). */
