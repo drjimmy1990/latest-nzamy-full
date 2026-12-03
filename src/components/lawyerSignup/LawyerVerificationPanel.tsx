@@ -16,12 +16,35 @@
  * Every dead end — the e-mail channel switched off, a registry miss, the
  * service down — shows «سجّلنا بياناتك وسنتواصل معك». Nothing here decides
  * anything: the server does.
+ *
+ * Batch l24 (owner item ١٣): a held account sees ONE waiting card (no second
+ * hold line under a green «ستراجعها الإدارة»); the way into the dashboard
+ * is a secondary button UNDER the cards, «الدخول للوحة مؤقتاً بانتظار اعتماد
+ * التوثيق»; a verified / just-approved account sees «تم توثيق حسابك» and is
+ * taken to `?next=` (safe, see afterVerify.ts) or /dashboard/lawyer — not
+ * while the sign-up still offers a chosen paid plan's payment below
+ * (autoRedirect = false), where a «المتابعة» link stands in.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle, Info, SpinnerGap, UploadSimple, EnvelopeSimple } from "@phosphor-icons/react";
+import { CheckCircle, Info, SpinnerGap, UploadSimple, EnvelopeSimple, HourglassMedium } from "@phosphor-icons/react";
 import { LICENCE_ACCEPT, LICENCE_MAX_BYTES, LICENCE_MIME_TYPES, LICENCE_ERRORS } from "@/lib/services/licenceUpload";
 import { latinDigitsOnly } from "@/lib/forms/latinDigits";
+import {
+  ENTER_DASHBOARD_WHILE_PENDING_AR,
+  ENTER_DASHBOARD_WHILE_PENDING_EN,
+  LAWYER_DASHBOARD_HREF,
+  REVIEW_BODY_AR,
+  REVIEW_BODY_EN,
+  REVIEW_BODY_UPLOADED_AR,
+  REVIEW_BODY_UPLOADED_EN,
+  REVIEW_TITLE_AR,
+  REVIEW_TITLE_EN,
+  VERIFIED_REDIRECT_MS,
+  afterVerifiedHref,
+  signupNextFrom,
+  verifyLoginHref,
+} from "@/lib/lawyerSignup/afterVerify";
 
 const API = "/api/v1/lawyer/signup-verification";
 const HOLD_AR = "سجّلنا بياناتك وسنتواصل معك";
@@ -52,11 +75,17 @@ export function LawyerVerificationPanel({
   isAr,
   initialFile = null,
   fullName = null,
+  autoRedirect = true,
   onPhoneUnverified,
 }: {
   isAr: boolean;
   initialFile?: File | null;
   fullName?: string | null;
+  /**
+   * l24: once verified, go to `?next=` or the dashboard by itself. The
+   * sign-up passes false while a chosen paid plan waits for payment below.
+   */
+  autoRedirect?: boolean;
   /**
    * l16 review: the signup page passes this — a phone_unverified refusal
    * then switches its inline WhatsApp step back on (the picked licence photo
@@ -64,6 +93,9 @@ export function LawyerVerificationPanel({
    */
   onPhoneUnverified?: () => void;
 }) {
+  // l24: the page's own `?next=` (read once; the first render is «loading»,
+  // the same on the server, so nothing that depends on it is hydrated).
+  const [next] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +173,15 @@ export function LawyerVerificationPanel({
       void upload(initialFile);
     }
   }, [state?.next, initialFile, upload]);
+
+  // l24 (owner ١٣): verified or just approved → «تم توثيق حسابك», then on to
+  // `?next=` or the dashboard (not while a paid plan's payment waits below).
+  const verifiedNow = state?.status === "verified" || state?.status === "approved";
+  useEffect(() => {
+    if (!verifiedNow || !autoRedirect) return;
+    const timer = window.setTimeout(() => window.location.assign(afterVerifiedHref(next)), VERIFIED_REDIRECT_MS);
+    return () => window.clearTimeout(timer);
+  }, [verifiedNow, autoRedirect, next]);
 
   async function emailStart() {
     setEmailMsg(null);
@@ -229,24 +270,36 @@ export function LawyerVerificationPanel({
               : "The licence photo you chose is not uploaded yet: the account opens only after the e-mail is confirmed. After signing in, choose it again and press Upload."}
           </p>
         )}
-        <a href="/login?next=/register/provider/verify" className={`${btn} mt-4`}>
+        <a href={verifyLoginHref(next)} className={`${btn} mt-4`}>
           {isAr ? "تسجيل الدخول" : "Sign in"}
         </a>
       </div>
     );
   }
+  // l24 (owner ١٣): the way into the dashboard while the licence waits —
+  // secondary, UNDER the cards, and it says that the account is not verified yet.
+  const enterWhilePending = (
+    <a href={LAWYER_DASHBOARD_HREF} className={`${btnGhost} w-full`}>
+      {isAr ? ENTER_DASHBOARD_WHILE_PENDING_AR : ENTER_DASHBOARD_WHILE_PENDING_EN}
+    </a>
+  );
+
   if (load.kind === "unavailable" || !state) {
     return (
-      <div className={box}>
-        <p className="flex items-start gap-2 text-sm text-ink dark:text-gray-300">
-          <Info size={18} className="mt-0.5 flex-shrink-0" />
-          {isAr ? HOLD_AR : HOLD_EN}
-        </p>
+      <div className="space-y-4">
+        <div className={box}>
+          <p className="flex items-start gap-2 text-sm text-ink dark:text-gray-300">
+            <Info size={18} className="mt-0.5 flex-shrink-0" />
+            {isAr ? HOLD_AR : HOLD_EN}
+          </p>
+        </div>
+        {enterWhilePending}
       </div>
     );
   }
 
-  const done = state.status === "verified" || state.status === "approved";
+  const done = verifiedNow;
+  const held = state.status === "review";
   const emailStep = state.next === "email_otp";
   // The e-mail card: the main step when the server asks for it; also offered
   // to a held account (the reviewer then sees a confirmed address).
@@ -258,23 +311,43 @@ export function LawyerVerificationPanel({
         <h3 className="font-brand text-lg font-bold text-ink">{isAr ? "توثيق الترخيص" : "Licence verification"}</h3>
 
         {done && (
-          <p className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300">
-            <CheckCircle size={18} weight="fill" className="mt-0.5 flex-shrink-0" />
-            {isAr ? "تم توثيق حسابك." : "Your account is verified."}
-          </p>
+          <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300" aria-live="polite">
+            <p className="flex items-start gap-2 font-semibold">
+              <CheckCircle size={18} weight="fill" className="mt-0.5 flex-shrink-0" />
+              {isAr ? "تم توثيق حسابك." : "Your account is verified."}
+            </p>
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              {autoRedirect && (
+                <span className="inline-flex items-center gap-1.5">
+                  <SpinnerGap size={14} className="animate-spin" />
+                  {isAr ? "جارٍ نقلك…" : "Taking you on…"}
+                </span>
+              )}
+              <a href={afterVerifiedHref(next)} className="font-semibold underline underline-offset-4">
+                {autoRedirect ? (isAr ? "انتقل الآن" : "Go now") : isAr ? "المتابعة" : "Continue"}
+              </a>
+            </p>
+          </div>
         )}
 
-        {!done && state.licenceUploaded && (
+        {/* l24 (owner ١٣): ONE waiting card for a held account — not a green
+            «ستراجعها الإدارة» line with a second hold line under it. */}
+        {held && (
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-200" role="status" aria-live="polite">
+            <p className="flex items-start gap-2 text-sm font-bold">
+              <HourglassMedium size={18} weight="fill" className="mt-0.5 flex-shrink-0" />
+              {isAr ? REVIEW_TITLE_AR : REVIEW_TITLE_EN}
+            </p>
+            <p className="mt-1.5 ps-[26px] text-sm leading-6">
+              {state.licenceUploaded ? (isAr ? REVIEW_BODY_UPLOADED_AR : REVIEW_BODY_UPLOADED_EN) : isAr ? REVIEW_BODY_AR : REVIEW_BODY_EN}
+            </p>
+          </div>
+        )}
+
+        {!done && !held && state.licenceUploaded && (
           <p className="mt-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300" aria-live="polite">
             <CheckCircle size={18} weight="fill" className="mt-0.5 flex-shrink-0" />
-            {isAr ? "تم رفع صورة الترخيص، وستراجعها الإدارة." : "Your licence photo is uploaded and will be reviewed."}
-          </p>
-        )}
-
-        {state.status === "review" && (
-          <p className="mt-3 flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm text-ink dark:border-white/10 dark:bg-dark-card dark:text-gray-300">
-            <Info size={18} className="mt-0.5 flex-shrink-0" />
-            {isAr ? HOLD_AR : HOLD_EN}
+            {isAr ? "تم رفع صورة الترخيص." : "Your licence photo is uploaded."}
           </p>
         )}
 
@@ -361,6 +434,8 @@ export function LawyerVerificationPanel({
           )}
         </div>
       )}
+
+      {!done && enterWhilePending}
     </div>
   );
 }

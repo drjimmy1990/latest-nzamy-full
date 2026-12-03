@@ -41,8 +41,12 @@ export const LIBRARY_TRIAL_ENDPOINT = "/api/v1/campaigns/library-trial";
 
 /** The one-click activation: the monthly plan, once, with the coupon (checkout path of the campaign builder). */
 export const LIBRARY_TRIAL_ACTIVATE_HREF = `/checkout?item=${LIBRARY_TRIAL_PLAN}&billing=once&coupon=${LIBRARY_TRIAL_COUPON}`;
-/** A guest registers as a lawyer first (the provider signup, lawyer card preselected). */
-export const LIBRARY_TRIAL_REGISTER_HREF = "/register/provider?type=lawyer";
+/**
+ * A guest registers as a lawyer first (the provider signup, lawyer card
+ * preselected); once his licence is verified the sign-up brings him back to
+ * the offer (l24, owner ١٣: `next`, read by src/lib/lawyerSignup/afterVerify.ts).
+ */
+export const LIBRARY_TRIAL_REGISTER_HREF = `/register/provider?type=lawyer&next=${LAWS_OFFER_PATH}`;
 /** A lawyer whose licence is not verified yet finishes it here. */
 export const LICENCE_VERIFY_HREF = "/register/provider/verify";
 
