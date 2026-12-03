@@ -29,6 +29,7 @@ import { amountAr } from "../founder/landingCopy.ts";
 import { DEFAULT_FREE_QUESTIONS } from "../points/pointsSettings.ts";
 import { FOUNDER_LIBRARY_POINTS_PER_QUESTION } from "../membership/founderPlan.ts";
 import { toArabicDigits } from "../services/arabicCount.ts";
+import { FREE_MAIN_AR, FREE_SUB_AR, INSTEAD_OF_AR } from "./lawsOfferV4.ts";
 
 // ── fixed names (spec §4) ──────────────────────────────────────────────────
 
@@ -56,18 +57,28 @@ export const ARTICLE_18_REFUSAL_AR =
   "نعتذر منك — عرض الشهر المجاني (LAWYER30) وباقة المحامي المؤسس مخصّصان حصراً للمحامين المرخّصين الممارسين التزاماً بالمادة ١٨ من نظام المحاماة السعودي. لا تشمل هذه الحملة حسابات المستشارين أو الأفراد أو المنشآت غير المرخّصة محاماة.";
 
 /**
- * The guest popup's words (03 §2). The saving and the days come from the book
- * and the campaign row, never typed: without a sold lib-m1 the title names no
- * amount.
+ * The guest popup's words (03 §2). The days come from the campaign row, the
+ * value from the books, never typed.
+ *
+ * l24 (owner replies of 1–2 Dec 2026, item ١١ place ١ — the live popup still
+ * said «وفّر ١٬١٩٩ ر.س», the old lib-m1-only figure): the FIRST and biggest
+ * line is «مجاناً بالكامل — ٠ ر.س» (badge) with «بلا بطاقة بنكية ولا تجديد
+ * تلقائي» under it; the title names the month AND the free memo at ٠ ر.س; the
+ * value, when the book sells lib-m1, is the whole offer's
+ * (lawsOfferSaving().totalAr: lib-m1 + the dearest memo kind) as «بدلاً من حتى
+ * …» — never lib-m1 alone. The popup is for signed-OUT visitors only, so no
+ * founder-seat holder is promised the memo here.
  */
-export function guestPopupCopy(price: LibraryPlanPrice | null, trialDays: number) {
+export function guestPopupCopy(saving: { totalAr: string } | null, trialDays: number) {
   const days = toArabicDigits(trialDays);
   return {
-    title: price
-      ? `⚖️ هدية المحامي المرخّص — وفّر ${price.net} ر.س`
-      : "⚖️ هدية المحامي المرخّص — شهر كامل في المكتبة القانونية مجاناً",
-    body: `جرّب المكتبة القانونية السعودية المنقّحة + الإحالات الحيّة + ${toArabicDigits(WELCOME_QUESTIONS)} أسئلة ترحيبية للباحث الذكي مجاناً لمدة ${days} يوماً بكوبون ${LIBRARY_TRIAL_COUPON} — بدون بطاقة بنكية ولا تجديد تلقائي.`,
-    cta: "فعّل الشهر المجاني الآن",
+    badge: FREE_MAIN_AR,
+    badgeSub: FREE_SUB_AR,
+    title: "⚖️ هدية المحامي المرخّص — شهر مكتبة + مذكرة مجانية (٠ ر.س)",
+    /** «بدلاً من حتى» + the struck value; null without a sold lib-m1 (no amount named). */
+    insteadOf: saving ? { lead: INSTEAD_OF_AR, amount: `${saving.totalAr} ر.س` } : null,
+    body: `جرّب المكتبة القانونية السعودية المنقّحة + الإحالات الحيّة + صياغة مذكرة قانونية مجانية لأي نوع + ${toArabicDigits(WELCOME_QUESTIONS)} أسئلة ترحيبية للباحث الذكي، مجاناً لمدة ${days} يوماً بكوبون ${LIBRARY_TRIAL_COUPON} — بدون بطاقة بنكية ولا تجديد تلقائي.`,
+    cta: "فعّل الشهر والمذكرة مجاناً (٠ ر.س) ←",
     later: "لاحقاً",
   };
 }
@@ -365,6 +376,42 @@ export function lawsOfferViewForViewer(
   if (viewer === "guest") return "guest";
   if (viewer === "verify") return "pending";
   return "eligible";
+}
+
+// ── l24: /laws-offer never hangs on «جارٍ التحقق من حالة العرض…» ───────────
+
+/**
+ * l24 (owner replies of 1–2 Dec 2026, item ١١ place ٦: the activation card
+ * was seen stuck on «جارٍ التحقق من حالة العرض…»). Each of the card's two
+ * reads (the campaign route, the viewer route) is aborted after
+ * LAWS_OFFER_READ_TIMEOUT_MS; the card itself gives up waiting after
+ * LAWS_OFFER_STATUS_TIMEOUT_MS (it also covers a sign-in state that never
+ * settles) and shows LAWS_OFFER_RETRY_AR with a retry button instead.
+ */
+export const LAWS_OFFER_READ_TIMEOUT_MS = 8_000;
+export const LAWS_OFFER_STATUS_TIMEOUT_MS = 10_000;
+export const LAWS_OFFER_LOADING_AR = "جارٍ التحقق من حالة العرض…";
+export const LAWS_OFFER_RETRY_AR = "تعذّر التحقق من حالة العرض الآن. أعد المحاولة بعد لحظات.";
+export const LAWS_OFFER_RETRY_BUTTON_AR = "أعد المحاولة";
+
+export type LawsOfferShown = LawsOfferView | "retry";
+
+/**
+ * What the activation card shows (l24). «retry» — the reason text and a retry
+ * button, no activation button and no memo promise (the viewer's founder seat
+ * is not known then) — when:
+ *   - it is still loading after LAWS_OFFER_STATUS_TIMEOUT_MS (`timedOut`);
+ *   - the viewer's state could not be read ("unknown");
+ *   - the campaign route failed (`campaignFailed`): /laws-offer renders this
+ *     card only after the SERVER read the campaign as live, so «غير متاح
+ *     الآن» (not_running) would be a guess from a failed read.
+ * Every other state is the view itself.
+ */
+export function lawsOfferShownView(view: LawsOfferView, opts: { timedOut: boolean; campaignFailed: boolean }): LawsOfferShown {
+  if (view === "loading") return opts.timedOut ? "retry" : "loading";
+  if (view === "unknown") return "retry";
+  if (view === "not_running" && opts.campaignFailed) return "retry";
+  return view;
 }
 
 // ── prices (spec §1, 03 §1) — from the book only ───────────────────────────

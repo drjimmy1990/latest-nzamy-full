@@ -33,8 +33,8 @@ import {
   guestPopupCopy,
   guestPopupDue,
   scrollRatioOf,
-  trialPlanPrice,
 } from "@/lib/campaigns/libraryTrialOffer";
+import { lawsOfferSaving } from "@/lib/campaigns/lawsOfferV4";
 import { CampaignCountdown } from "./CampaignCountdown";
 import { useLibraryTrial } from "./useLibraryTrial";
 
@@ -100,7 +100,8 @@ export default function GuestOfferPopup() {
   }, [open, close]);
 
   if (!open || !live) return null;
-  const copy = guestPopupCopy(trialPlanPrice(), live.trialDays);
+  // l24 (owner item ١١ place ١): the whole offer's value (lib-m1 + the dearest memo kind), never lib-m1 alone
+  const copy = guestPopupCopy(lawsOfferSaving(), live.trialDays);
 
   return (
     <div
@@ -125,9 +126,19 @@ export default function GuestOfferPopup() {
         >
           <X size={16} weight="bold" />
         </button>
-        <h2 id="guest-offer-title" className="font-brand text-xl font-extrabold leading-snug text-[#E6CD8E]">
+        {/* l24 (owner item ١١ place ١): «مجاناً بالكامل — ٠ ر.س» is the FIRST and biggest line; pe-10 keeps it (and the title) clear of the × at the top-left corner */}
+        <div data-free-badge="popup" className="pe-10">
+          <p className="font-brand text-[28px] font-black leading-tight text-[#E6CD8E] sm:text-3xl">{copy.badge}</p>
+          <p className="mt-1 text-sm font-bold text-[#E6CD8E]/90">{copy.badgeSub}</p>
+        </div>
+        <h2 id="guest-offer-title" className="mt-3 pe-10 font-brand text-lg font-extrabold leading-snug text-white">
           {copy.title}
         </h2>
+        {copy.insteadOf && (
+          <p className="mt-1 text-sm text-white/70">
+            {copy.insteadOf.lead} <s>{copy.insteadOf.amount}</s>
+          </p>
+        )}
         <p className="mt-3 text-[15px] leading-7 text-white/90">{copy.body}</p>
         <p className="mt-3 text-sm text-white/75">
           الكوبون: <b dir="ltr" className="font-mono text-[#E6CD8E]">{LIBRARY_TRIAL_COUPON}</b> — للمحامين المرخّصين الممارسين
