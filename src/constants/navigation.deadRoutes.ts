@@ -173,13 +173,14 @@ export function isComingSoonPage(href: string): boolean {
 /**
  * Does this link open a page that cannot do anything yet for `userType`?
  * `userType` is the account the surface is drawn for: /ai/analyze is dead for
- * a client and live for a lawyer or a firm. External and anchor links are never dead.
+ * a client and live for a lawyer, a firm or the admin. External and anchor links are never dead.
  */
 export function isDeadHref(href: string | null | undefined, userType?: string | null): boolean {
   if (!href || !href.startsWith("/")) return false;
   const path = routeOf(href);
   if (isTerminalToolHref(path)) {
-    return !((userType === "lawyer" || userType === "firm") && isLiveForLawyerAndFirm(path));
+    // The case brief on /ai/analyze is drawn for lawyer, firm and admin (analyze/page.tsx).
+    return !(canSeeLawyerTools(userType) && isLiveForLawyerAndFirm(path));
   }
   return isComingSoonPage(path);
 }

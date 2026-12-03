@@ -20,6 +20,7 @@ import {
   Robot,
   FileMagnifyingGlass,
   Globe,
+  type Icon,
 } from "@phosphor-icons/react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -27,12 +28,15 @@ import { useTheme } from "@/components/ThemeProvider";
 import { formatLibraryCount } from "@/lib/library/libraryStats";
 import { useLibraryStats } from "@/lib/library/useLibraryStats";
 import Link from "next/link";
-import { useUser, UserPermission } from "@/hooks/useUser";
-import { LAWYER_AI_TOOLS, type LawyerAiTool } from "@/constants/lawyerAiCatalog";
-import { getLawyerAiBadge } from "@/constants/lawyerAiBadges";
-import { isConsultantBlockedPath } from "@/lib/auth/practiceKind";
-import { canSeeLawyerTools, isLawyerOnlyAiHref } from "@/lib/ai/lawyerOnlyTools";
+import { useUser } from "@/hooks/useUser";
 import { adminAiOrder } from "@/lib/ai/adminAiTools";
+import {
+  SIMPLE_CONTRACT_HREF,
+  allowedHubTools,
+  withSimpleContractBadge,
+  withoutDeadHubCards,
+  type HubIconKey,
+} from "./hubCards";
 import { useAdminToolsView } from "@/hooks/useAdminToolsView";
 import { useLiveTools } from "@/hooks/useLiveTools";
 
@@ -517,142 +521,26 @@ function AiLandingPage() {
 }
 
 // ─── AI Hub (for signed-in users) ──────────────────────────────────────────────
+// The cards and who is shown which live in ./hubCards.ts (pure, node-testable,
+// batch l24); this file maps each card's icon key to its Phosphor component.
 
-type AiToolCard = {
-  id: string | null;
-  href: string;
-  titleAr: string;
-  titleEn: string;
-  icon: any;
-  descAr: string;
-  descEn: string;
-  badge?: string;
-  badgeAr?: string;
-  badgeEn?: string;
+const HUB_ICONS: Record<HubIconKey, Icon> = {
+  ChatCircleDots,
+  PencilSimple,
+  FileMagnifyingGlass,
+  Notebook,
+  FileText,
+  Gavel,
+  Sparkle,
+  MagnifyingGlass,
+  Brain,
+  UserCheck,
+  Translate,
+  Robot,
+  Database,
+  Envelope,
+  Globe,
 };
-
-const LAWYER_AI_ICON_MAP: Record<LawyerAiTool["permission"], any> = {
-  "ai:consult": ChatCircleDots,
-  "ai:quick-answer": ChatCircleDots,
-  "ai:draft": PencilSimple,
-  "ai:brief-check": FileMagnifyingGlass,
-  "ai:collector": Notebook,
-  "ai:contracts": FileText,
-  "ai:contract-drafter": FileText,
-  "ai:wargaming": Gavel,
-  "ai:analyze-strength": Sparkle,
-  "ai:analyze": MagnifyingGlass,
-  "ai:legal-opinion": Brain,
-  "ai:procedures": UserCheck,
-  "ai:fee-calculator": Sparkle,
-  "ai:najiz-optimizer": Sparkle,
-  "ai:direction-support": Sparkle,
-  "ai:legal-translate": Translate,
-  "ai:transcriber": Notebook,
-  "ai:compare": Sparkle,
-  "ai:secretary": Robot,
-  "ai:monitor": Database,
-  "ai:communicate": Envelope,
-  "ai:assistant": Robot,
-};
-
-const LEGACY_AI_TOOLS: AiToolCard[] = [
-  { id: "ai:draft", href: "/ai/draft", titleAr: "الصائغ القانوني", titleEn: "Legal Drafter", icon: PencilSimple, descAr: "صياغة عقود ومذكرات قانونية احترافية", descEn: "Draft professional legal contracts and memos" },
-  { id: "ai:contracts", href: "/ai/contract-drafter", titleAr: "محترف العقود المختصر", titleEn: "Contract Drafter Lite", icon: FileText, descAr: "أنشئ مسودة عقد بسيطة في دقائق ثم احصل على مراجعة محامٍ", descEn: "Create a simple contract draft in minutes, then get lawyer review", badgeAr: "بالنقاط", badgeEn: "Points" },
-  { id: "ai:quick-answer", href: "/ai/quick-answer", titleAr: "المجيب القانوني السريع", titleEn: "Quick Legal Responder", icon: ChatCircleDots, descAr: "سؤال محدد ← إجابة فورية مستندة للنظام السعودي", descEn: "One question → instant answer grounded in Saudi law", badge: "جديد" },
-  { id: "ai:memo-studio", href: "/ai/wargaming", titleAr: "المحاكي الشامل للقضايا", titleEn: "Litigation Studio", icon: Gavel, descAr: "دمج الذكاء الاصطناعي (قوة الموقف، الخصوم، الجلسات، والمذكرات)", descEn: "Integrated AI for position strength, opponents, hearings & memos", badge: "مُدمَج" },
-  { id: "ai:consult", href: "/ai/consult", titleAr: "المستشار الذكي", titleEn: "AI Advisor", icon: ChatCircleDots, descAr: "غير متاحة حالياً — قيد الإعداد.", descEn: "Not available yet — in preparation.", badgeAr: "قريباً", badgeEn: "Soon" },
-  // Wave 1 task 6: the client analyzer ends at the beta gate's "not
-  // available" card (betaGatedRoutes.ts), so its card promises nothing live.
-  { id: "ai:analyze", href: "/ai/analyze", titleAr: "فاحص المستندات والقضايا", titleEn: "Case & Doc Analyzer", icon: MagnifyingGlass, descAr: "غير متاحة حالياً — قيد الإعداد.", descEn: "Not available yet — in preparation.", badgeAr: "قريباً", badgeEn: "Soon" },
-  { id: "ai:legal-opinion", href: "/ai/legal-opinion", titleAr: "الرأي الفصل", titleEn: "Al-Ra'y Al-Fasl", icon: Brain, descAr: "رأي · دراسة · بحث قانوني · عناية واجبة — متعدد الوكلاء", descEn: "Opinion · Study · Research · Due Diligence — Multi-Agent", badge: "PRO", badgeAr: "احترافية" },
-  { id: "ai:brief-check", href: "/ai/brief-check", titleAr: "مراجعة وتدقيق مذكرة", titleEn: "Brief Review", icon: FileMagnifyingGlass, descAr: "ارفع مذكرتك ويراجعها فريق نظامي: تقرير بالثغرات أو تنقيح كامل", descEn: "Upload your brief for review by the Nezamy team: a gaps report or a full revision" },
-  { id: "ai:procedures", href: "/ai/procedures", titleAr: "المرشد القضائي", titleEn: "Court Guide", icon: UserCheck, descAr: "توجيهك للإجراءات الصحيحة أمام المحاكم", descEn: "Guide to court procedures" },
-  { id: "ai:communicate", href: "/ai/communicate", titleAr: "المتحدث الذكي", titleEn: "Smart Communicator", icon: Envelope, descAr: "AI يكتب رسائلك وإيميلاتك بالأسلوب المناسب", descEn: "AI writes your messages and emails in the right tone" },
-  { id: "ai:assistant", href: "/ai/assistant", titleAr: "المساعد المتقدم", titleEn: "Advanced Assistant", icon: Robot, descAr: "مساعد قانوني شخصي دائم عبر محادثة ذكية مطولة", descEn: "Persistent personal legal assistant through smart chat" },
-  // Corporate specific. Owner answer ١١٥: /ai/corp/compliance and /ai/tracker
-  // (a redirect to /ai/corp/corpmind) render DashboardComingSoon now — both
-  // pages printed fixed results — so their cards say «قريباً» and promise
-  // nothing live.
-  { id: "ai:corp:compliance", href: "/ai/corp/compliance", titleAr: "مراقب الامتثال", titleEn: "Compliance", icon: Database, descAr: "فحص امتثال الشركة للأنظمة — قيد الإعداد", descEn: "Company regulatory compliance check — in preparation", badgeAr: "قريباً", badgeEn: "Soon" },
-  { id: "ai:tracker", href: "/ai/tracker", titleAr: "المُعقّب الذكي", titleEn: "AI Agent", icon: Sparkle, descAr: "وكيل لمتابعة المعاملات — قيد الإعداد", descEn: "Agent to follow up on transactions — in preparation", badgeAr: "قريباً", badgeEn: "Soon" },
-  { id: "ai:monitor", href: "/ai/monitor", titleAr: "راصد التشريعات", titleEn: "Law Monitor", icon: Database, descAr: "الأنظمة قيد النفاذ والنافذة حديثاً وأحدث الإصدارات من المكتبة", descEn: "Upcoming, newly in-force and latest laws from the library" }
-];
-
-// Renamed by the owner (Q154): «القضاء والتشريع المقارن». The page renders
-// DashboardComingSoon in both its tabs, so the card says «قريباً» and promises
-// nothing live — it used to read «بحث حي» over a timer-driven mock.
-const GLOBAL_RESEARCH_CARD: AiToolCard = {
-  id: null,
-  href: "/ai/global",
-  titleAr: "القضاء والتشريع المقارن",
-  titleEn: "Comparative Law",
-  icon: Globe,
-  descAr: "السوابق القضائية الدولية والتشريعات المقارنة — قيد الإعداد والربط الدولي",
-  descEn: "International precedents and comparative legislation — in preparation",
-  badgeAr: "قريباً",
-  badgeEn: "Soon",
-};
-
-/**
- * Owner ١٢٣ (batch l12 simpledraft): «صائغ العقود المبسّط» for individuals and
- * businesses only (SIMPLE_CONTRACT_ROLES; never the lawyer or the firm). It
- * ships off: the hub marks it «قيد التفعيل» until tool-status says it runs
- * (useLiveTools), and its page says the same.
- */
-const SIMPLE_CONTRACT_HREF = "/ai/simple-contract";
-const SIMPLE_CONTRACT_AUDIENCE: ReadonlySet<string> = new Set(["individual", "corporate", "admin"]);
-const SIMPLE_CONTRACT_CARD: AiToolCard = {
-  id: null,
-  href: SIMPLE_CONTRACT_HREF,
-  titleAr: "صائغ العقود المبسّط",
-  titleEn: "Simple Contract Drafter",
-  icon: PencilSimple,
-  descAr: "اختر نوع العقد واكتب بياناته، فتصلك مسوّدة عقد مبسّطة استرشادية بلغة واضحة.",
-  descEn: "Pick the contract type and fill in its details to get a simple, guidance-only draft.",
-};
-
-const AI_TOOLS: AiToolCard[] = [
-  GLOBAL_RESEARCH_CARD,
-  SIMPLE_CONTRACT_CARD,
-  ...LAWYER_AI_TOOLS.map((tool) => ({
-    id: tool.permission,
-    href: tool.href,
-    titleAr: tool.titleAr,
-    titleEn: tool.titleEn,
-    icon: LAWYER_AI_ICON_MAP[tool.permission],
-    // A «قريباً» tool (owner ١١٥) is not described as part of the credit
-    // catalog: its page cannot answer yet.
-    descAr: tool.permission === "ai:analyze"
-      ? "لخّص ملف القضية واستخرج الوقائع والتناقضات والنواقص من أوراقك"
-      : tool.comingSoon
-      ? "غير متاحة حالياً — قيد الإعداد."
-      : tool.betaStatus === "beta-free"
-        ? "أداة قانونية رسمية في المرحلة التجريبية؛ تُفتح بعد أن تعتمد الإدارة سعرها بالنقاط."
-        : "أداة قانونية رسمية تُدفع بالنقاط بسعرها المعلن.",
-    descEn: tool.permission === "ai:analyze"
-      ? "Summarize a case file and extract its facts, contradictions and gaps from your papers"
-      : tool.comingSoon
-      ? "Not available yet — in preparation."
-      : tool.betaStatus === "beta-free"
-        ? "Official beta tool; it opens once the admin approves its price in points."
-        : "Official tool, paid in points at its listed price.",
-    // The registry's charge (lawyerAiBadges.ts); no badge for a tool the
-    // registry does not price.
-    badgeAr: getLawyerAiBadge(tool, "ar") ?? undefined,
-    badgeEn: getLawyerAiBadge(tool, "en") ?? undefined,
-  })),
-  ...LEGACY_AI_TOOLS.filter((tool) => tool.id === "ai:tracker" || tool.id?.startsWith("ai:corp:")),
-];
-
-/**
- * The client-side card for /ai/analyze (owner ١١٥, fix round 2). The catalog
- * row "ai:analyze" is the LAWYER tool «عصارة المرفقات» (the case-brief job);
- * /ai/analyze/page.tsx renders it only for lawyer, firm and admin accounts and
- * gives everyone else SmartAnalyzer, whose results are gated. The hub uses the
- * same split, so a client is never offered the lawyer tool or its price.
- */
-const CLIENT_ANALYZE_CARD: AiToolCard = LEGACY_AI_TOOLS.find((t) => t.id === "ai:analyze")!;
 
 function AiHubDashboard() {
   const { lang, theme } = useTheme();
@@ -660,47 +548,19 @@ function AiHubDashboard() {
   const isRTL = lang === "ar";
   const isDark = theme === "dark";
   const adminTools = useAdminToolsView().showAll;
-  // Same condition as src/app/ai/analyze/page.tsx (cannedOutputGate.test.ts).
-  const seesLawyerAnalyzer = user.userType === "lawyer" || user.userType === "firm" || user.userType === "admin";
-  const hubTools = seesLawyerAnalyzer
-    ? AI_TOOLS
-    : AI_TOOLS.map((t) => (t.id === "ai:analyze" ? CLIENT_ANALYZE_CARD : t));
-
-  // Filter tools based on user permissions
-  // If a tool has no ID required (null), it's public (like generic consult)
-  // Otherwise, user must have the exact permission.
-  const allowedTools = hubTools.filter((t) => {
-    // Art. 18 (owner ١٧٣ / ٢١٩): a consultant may not plead or manage
-    // hearings, so the court tools are not offered to him here either.
-    if (user.practiceKind === "consultant" && isConsultantBlockedPath(t.href)) return false;
-    // Owner ٤١٧ (8 Nov 2026): a lawyer tool is not offered to any other account,
-    // whatever its plan's permissions say (src/lib/ai/lawyerOnlyTools.ts).
-    if (isLawyerOnlyAiHref(t.href) && !canSeeLawyerTools(user.userType)) return false;
-    // ── Access Control Logic ──
-    if (t.href === "/ai/global") {
-      if (user.userType === "admin") return true;
-      if (user.country && user.country !== "SA") return true;
-      if (user.country === "SA" && (user.userType === "lawyer" || user.userType === "firm")) return true;
-      return false;
-    }
-    // /ai/consult is open to everyone again, non-Saudi individuals included
-    // (owner Q172 default, 2026-10-04): /ai/global is coming-soon, not a substitute.
-    if (t.href === "/ai/consult") return true;
-    if (t.href === SIMPLE_CONTRACT_HREF) return SIMPLE_CONTRACT_AUDIENCE.has(user.userType ?? "");
-    if (!t.id) return true;
-    return user.permissions.includes(t.id as UserPermission);
-  });
+  // Plan, type, country and Art. 18 rules (hubCards.ts, unchanged).
+  const allowedTools = allowedHubTools(user);
   // N2 (owner F02 §5 #63, batch l12): the admin sees every tool, the drafter then
   // محترف العقود first, with no «قريباً» or price badge. Display only — a tool
   // switched off still refuses his run before any charge (src/lib/ai/adminAiTools.ts).
   // Owner ١٢٣: the simple contract drafter is «قيد التفعيل» until it runs for this account.
   const simpleContractLive = useLiveTools(["simple-contract"], allowedTools.some((t) => t.href === SIMPLE_CONTRACT_HREF)).has("simple-contract");
-  const withSimpleBadge = allowedTools.map((t) =>
-    t.href === SIMPLE_CONTRACT_HREF && !simpleContractLive ? { ...t, badgeAr: "قيد التفعيل", badgeEn: "Activating soon" } : t,
-  );
+  const withSimpleBadge = withSimpleContractBadge(allowedTools, simpleContractLive);
+  // Owner item ١٧ (l24): every other account is drawn no card for a page that
+  // cannot work yet (withoutDeadHubCards, navigation.deadRoutes.ts).
   const shownTools = adminTools
     ? adminAiOrder(withSimpleBadge).map((t) => ({ ...t, badge: undefined, badgeAr: undefined, badgeEn: undefined }))
-    : withSimpleBadge;
+    : withoutDeadHubCards(withSimpleBadge, user.userType);
 
   return (
     <div className={`p-6 md:p-10 max-w-[1200px] mx-auto min-h-[100dvh]`} dir={isRTL ? "rtl" : "ltr"}>
@@ -725,7 +585,7 @@ function AiHubDashboard() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {shownTools.map((tool, i) => {
-            const Icon = tool.icon;
+            const Icon = HUB_ICONS[tool.iconKey];
             return (
               <motion.div
                 key={tool.id}
