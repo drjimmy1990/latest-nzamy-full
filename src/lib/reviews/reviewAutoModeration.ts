@@ -215,7 +215,7 @@ export async function decideReviewModeration(input: {
   displayName: string | null;
   /** feature flag reviews_auto_moderation */
   autoOn: boolean;
-  /** GEMINI_API_KEY is set on the server */
+  /** a Gemini backend is set on the server (GEMINI_API_KEY, or Vertex — src/lib/ai/geminiChecks.ts) */
   aiConfigured: boolean;
   /** the single AI classification; called only when everything above passed */
   classify: () => Promise<ReviewAiOutcome>;

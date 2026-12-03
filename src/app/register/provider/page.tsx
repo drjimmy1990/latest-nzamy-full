@@ -32,6 +32,7 @@ import { trackEventOnce } from "@/lib/analytics/track";
 import { StepIndicator, Step1, Step2, Step3, Step4, Step5, needsLicenceProofFor, signupNameOk, signupPlanName } from "./components/Steps";
 import { licenceFormatIssue } from "@/lib/lawyerSignup/licenceFormat";
 import { LawyerVerificationPanel } from "@/components/lawyerSignup/LawyerVerificationPanel";
+import { signupNextFrom, verifyHrefWithNext } from "@/lib/lawyerSignup/afterVerify";
 import { isThrowawayEmail } from "@/lib/lawyerSignup/throwawayEmail";
 import {
   CONSULTANT_COUNTRY,
@@ -138,6 +139,10 @@ export default function RegisterProviderPage() {
     setPhoneStepPending(false);
   }, []);
   const onPhoneUnverified = useCallback(() => setPhoneStepPending(true), []);
+  // l24 (owner ١٣): `?next=` (the library-trial register link sends
+  // /laws-offer), kept for the verify page. Read once; it is only shown on
+  // step 5, never in the server-rendered step 1.
+  const [signupNext] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   // OWNER-SEC-01: GoTrue's captcha check covers /signup too, so signUp sends
@@ -505,7 +510,8 @@ export default function RegisterProviderPage() {
                     // (phone_unverified) and it would leave the page.
                     <PhoneOtpPanel showSignOut={false} onDone={onPhoneDone} />
                   ) : signupHasSession ? (
-                    <LawyerVerificationPanel isAr={isAr} initialFile={licenceFile} fullName={formData.registryFullName?.trim() || null} onPhoneUnverified={onPhoneUnverified} />
+                    // l24 (owner ١٣): no redirect while a chosen paid plan's payment waits below.
+                    <LawyerVerificationPanel isAr={isAr} initialFile={licenceFile} fullName={formData.registryFullName?.trim() || null} autoRedirect={!selectedBilling} onPhoneUnverified={onPhoneUnverified} />
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 text-start text-sm text-ink dark:border-white/10 dark:bg-dark-card dark:text-gray-300">
                       <p>
@@ -513,7 +519,7 @@ export default function RegisterProviderPage() {
                           ? "أكّد بريدك الإلكتروني من الرسالة التي وصلتك، ثم سجّل الدخول وأكمل توثيق ترخيصك (سنطلب صورة الترخيص مرة أخرى هناك)."
                           : "Confirm your e-mail from the message we sent, then sign in and finish verifying your licence (we will ask for the licence photo again there)."}
                       </p>
-                      <a href="/register/provider/verify" className="mt-3 inline-block font-semibold text-royal underline-offset-2 hover:underline dark:text-gold">
+                      <a href={verifyHrefWithNext(signupNext)} className="mt-3 inline-block font-semibold text-royal underline-offset-2 hover:underline dark:text-gold">
                         {isAr ? "إكمال توثيق الترخيص" : "Finish licence verification"}
                       </a>
                     </div>

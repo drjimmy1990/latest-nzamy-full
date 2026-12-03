@@ -1,14 +1,15 @@
 /**
  * reviewAiCheck.ts — the ONE AI classification of a verified platform review
  * (owner replies of 1 Dec 2026 §٧ «س٢٦م»; batch l23 «reviews»). Server-only
- * in practice (it reads GEMINI_API_KEY through its caller); pure apart from
+ * in practice (its caller resolves the backend from the env); pure apart from
  * fetch, which is injectable, so `node --test` loads it.
  *
  * Same provider call as the licence pre-check (src/lib/lawyerSignup/
- * geminiLicence.ts): generateContent on generativelanguage.googleapis.com,
- * the key in the x-goog-api-key header, temperature 0, JSON output. It is a
- * sibling, not a change to that file: the licence adapter is image-only and
- * sits on the lawyer sign-up path.
+ * geminiLicence.ts), through the one shared call src/lib/ai/geminiChecks.ts
+ * (batch l24): AI Studio (GEMINI_API_KEY in the x-goog-api-key header) or,
+ * with GEMINI_CHECKS_BACKEND=vertex, Google Cloud Vertex AI with the
+ * service account; temperature 0, JSON output. The request body and the
+ * answer rules below are this check's own.
  *
  * Strict: the answer must be JSON {"verdict": one of REVIEW_AI_VERDICTS}
  * (enum schema). A blocked prompt, a safety stop, no candidate, any other
@@ -19,8 +20,8 @@
  */
 
 import { REVIEW_AI_VERDICTS, type ReviewAiOutcome, type ReviewAiVerdict } from "./reviewAutoModeration.ts";
+import { geminiGenerateContent, noThinkingFor, type GeminiChecksBackend } from "../ai/geminiChecks.ts";
 
-const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 /** The licence check's default model (providerConfig.ts DEFAULT_GEMINI_LICENCE_MODEL); GEMINI_REVIEW_MODEL overrides. */
 export const DEFAULT_GEMINI_REVIEW_MODEL = "gemini-2.5-flash";
 export const REVIEW_AI_TIMEOUT_MS = 8_000;
@@ -64,7 +65,7 @@ export function reviewAiRequestBody(body: string, displayName: string | null, mo
         required: ["verdict"],
       },
       // a one-word classification needs no thinking budget (2.5 Flash / Flash-Lite accept 0)
-      ...(/^gemini-2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      ...noThinkingFor(model),
     },
   };
 }
@@ -101,26 +102,33 @@ export function reviewAiOutcomeFrom(body: unknown): ReviewAiOutcome {
   return verdict ? { kind: "verdict", verdict } : { kind: "error", detail: "unparsable_answer" };
 }
 
-export async function classifyReviewWithGemini(input: {
-  apiKey: string;
-  model: string;
-  body: string;
-  displayName: string | null;
-  fetchImpl?: typeof fetch;
-  timeoutMs?: number;
-}): Promise<ReviewAiOutcome> {
-  const fetchImpl = input.fetchImpl ?? fetch;
-  try {
-    const res = await fetchImpl(`${ENDPOINT}/${encodeURIComponent(input.model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": input.apiKey },
-      body: JSON.stringify(reviewAiRequestBody(input.body, input.displayName, input.model)),
-      signal: AbortSignal.timeout(input.timeoutMs ?? REVIEW_AI_TIMEOUT_MS),
-    });
-    if (!res.ok) return { kind: "error", detail: `http_${res.status}` };
-    return reviewAiOutcomeFrom(await res.json().catch(() => null));
-  } catch (err) {
-    const name = err instanceof Error ? err.name : "";
-    return { kind: "error", detail: name === "TimeoutError" || name === "AbortError" ? "timeout" : "network" };
-  }
+/**
+ * One classification. The backend comes from resolveGeminiChecksBackend()
+ * (null → error «not_configured», the review stays pending); `apiKey` is the
+ * l23 form, kept: it is the AI Studio backend.
+ */
+export async function classifyReviewWithGemini(
+  input: (
+    | { backend: GeminiChecksBackend | null; apiKey?: never }
+    | { apiKey: string; backend?: never }
+  ) & {
+    model: string;
+    body: string;
+    displayName: string | null;
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+  },
+): Promise<ReviewAiOutcome> {
+  const backend: GeminiChecksBackend | null =
+    input.backend !== undefined ? input.backend : input.apiKey ? { kind: "studio", apiKey: input.apiKey } : null;
+  if (!backend) return { kind: "error", detail: "not_configured" };
+  const result = await geminiGenerateContent({
+    backend,
+    model: input.model,
+    request: reviewAiRequestBody(input.body, input.displayName, input.model),
+    timeoutMs: input.timeoutMs ?? REVIEW_AI_TIMEOUT_MS,
+    fetchImpl: input.fetchImpl,
+  });
+  if (!result.ok) return { kind: "error", detail: result.detail };
+  return reviewAiOutcomeFrom(result.body);
 }

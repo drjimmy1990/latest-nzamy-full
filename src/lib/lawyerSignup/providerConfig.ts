@@ -14,12 +14,16 @@
  *              WhatsApp, no SMS, no registry-mobile code):
  *              LAWYER_OTP_PEPPER (≥ 32 characters) + LAWYER_OTP_EMAIL=on +
  *              e-mail set up (src/lib/email/emailConfig.ts: SMTP, else Resend)
- *   AI check:  LAWYER_LICENCE_AI=on + GEMINI_API_KEY (GEMINI_LICENCE_MODEL optional)
+ *   AI check:  LAWYER_LICENCE_AI=on + a Gemini backend (GEMINI_LICENCE_MODEL optional):
+ *              GEMINI_API_KEY (AI Studio), or — batch l24, owner item ١٣ —
+ *              GEMINI_CHECKS_BACKEND=vertex + VERTEX_SERVICE_ACCOUNT_JSON_B64
+ *              (src/lib/ai/geminiChecks.ts; never a fall back from one to the other)
  *   instant approval: LAWYER_INSTANT_APPROVAL=on (default off)
  */
 
 import { otpPepper } from "./otpCode.ts";
 import { emailConfigured } from "../email/emailConfig.ts";
+import { resolveGeminiChecksBackend } from "../ai/geminiChecks.ts";
 
 export type Env = Record<string, string | undefined>;
 
@@ -34,14 +38,13 @@ export type SignupProviderConfig = {
 };
 
 const on = (v: string | undefined) => (v ?? "").trim().toLowerCase() === "on";
-const has = (v: string | undefined) => (v ?? "").trim() !== "";
 
 export function readSignupProviderConfig(env: Env): SignupProviderConfig {
   const pepper = otpPepper(env.LAWYER_OTP_PEPPER);
   return {
     pepper,
     email: pepper !== null && on(env.LAWYER_OTP_EMAIL) && emailConfigured(env),
-    ai: on(env.LAWYER_LICENCE_AI) && has(env.GEMINI_API_KEY),
+    ai: on(env.LAWYER_LICENCE_AI) && resolveGeminiChecksBackend(env) !== null,
     aiModel: (env.GEMINI_LICENCE_MODEL ?? "").trim() || DEFAULT_GEMINI_LICENCE_MODEL,
     instantApproval: on(env.LAWYER_INSTANT_APPROVAL),
   };

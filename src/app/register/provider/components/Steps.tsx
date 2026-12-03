@@ -796,12 +796,19 @@ export function Step5({ isAr, providerType, selectedPlan, verificationOwnsStatus
       </div>
       )}
 
+      {/* l24 (owner ١٣): with the verification panel below, the way into the
+          dashboard is the panel's own secondary button UNDER its card
+          («الدخول للوحة مؤقتاً بانتظار اعتماد التوثيق»), and a verified
+          account is taken there by itself — no primary button above the
+          status that reads as if the verification were done. */}
+      {!verificationOwnsStatus && (
       <motion.a href={href} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
         initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 }}
         className="inline-flex items-center gap-2 rounded-2xl bg-royal px-8 py-4 text-sm font-semibold text-white shadow-[0_4px_16px_-4px_rgba(11,61,46,0.4)]">
         {isAr ? "انتقل للوحة التحكم" : "Go to Dashboard"}
         {isAr ? <ArrowLeft size={16} /> : <ArrowRight size={16} />}
       </motion.a>
+      )}
 
       {/* File 15 row 24 (l9): the founder offer right after signup. Advocate
           lawyers only (the consultant is outside it); /founder itself says

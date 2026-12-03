@@ -1,0 +1,117 @@
+/**
+ * afterVerify.test.ts — batch l24 «licence», owner item ١٣ §2: one waiting
+ * card, the secondary button «الدخول للوحة مؤقتاً بانتظار اعتماد التوثيق»
+ * under it, and a verified lawyer taken to `?next=` (the library-trial
+ * register link sends /laws-offer) or /dashboard/lawyer.
+ *
+ * NEGATIVE CONTROLS (noted in the l24 report): drop the loop guard in
+ * signupNextFrom → "never a sign-up / sign-in page" fails; put the old green
+ * «وستراجعها الإدارة» line back in the panel → "one waiting card" fails.
+ *
+ * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/lawyerSignup/afterVerify.test.ts
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  ENTER_DASHBOARD_WHILE_PENDING_AR,
+  REVIEW_BODY_AR,
+  REVIEW_BODY_UPLOADED_AR,
+  REVIEW_TITLE_AR,
+  afterVerifiedHref,
+  signupNextFrom,
+  verifyHrefWithNext,
+  verifyLoginHref,
+} from "./afterVerify.ts";
+import { LIBRARY_TRIAL_REGISTER_HREF, LICENCE_VERIFY_HREF } from "../campaigns/libraryTrialOffer.ts";
+import { HOLD_MESSAGE_AR } from "./decision.ts";
+
+const ROOT = join(import.meta.dirname, "..", "..", "..");
+const read = (rel: string) => readFileSync(join(ROOT, ...rel.split("/")), "utf8").replace(/\r\n/g, "\n");
+
+test("next: a path on this site only; never another host, never a sign-up / sign-in page", () => {
+  assert.equal(signupNextFrom("?type=lawyer&next=/laws-offer"), "/laws-offer");
+  assert.equal(signupNextFrom("?next=%2Flaws-offer%3Fref%3Dx"), "/laws-offer?ref=x");
+  for (const bad of [
+    "?next=//evil.example",
+    "?next=https://evil.example/x",
+    "?next=/%5Cevil.example",
+    "?next=/\tevil",
+    "?next=laws-offer",
+    "?next=",
+    "",
+    "?type=lawyer",
+    "?next=/register/provider/verify",
+    "?next=/Register/provider",
+    "?next=/login?next=/x",
+    "?next=/verify-phone",
+    "?next=/auth/callback",
+  ]) {
+    assert.equal(signupNextFrom(bad), null, bad);
+  }
+  assert.equal(signupNextFrom(null), null);
+});
+
+test("where a verified lawyer goes, and the verify / sign-in links that carry next", () => {
+  assert.equal(afterVerifiedHref(null), "/dashboard/lawyer");
+  assert.equal(afterVerifiedHref("/laws-offer"), "/laws-offer");
+  assert.equal(verifyHrefWithNext(null), "/register/provider/verify");
+  assert.equal(verifyHrefWithNext("/laws-offer"), "/register/provider/verify?next=%2Flaws-offer");
+  assert.equal(verifyLoginHref(null), "/login?next=/register/provider/verify", "unchanged without next");
+  const login = new URL(verifyLoginHref("/laws-offer"), "https://x.invalid");
+  assert.equal(login.searchParams.get("next"), "/register/provider/verify?next=%2Flaws-offer");
+  assert.equal(signupNextFrom(new URL(login.searchParams.get("next")!, "https://x.invalid").search), "/laws-offer", "round trip");
+});
+
+test("the library-trial register and verify links come back to /laws-offer", () => {
+  const u = new URL(LIBRARY_TRIAL_REGISTER_HREF, "https://x.invalid");
+  assert.equal(u.pathname, "/register/provider");
+  assert.equal(u.searchParams.get("type"), "lawyer");
+  assert.equal(signupNextFrom(u.search), "/laws-offer");
+  // the offer page's own «ارفع صورة الرخصة الآن» link: verified → back to the offer
+  const v = new URL(LICENCE_VERIFY_HREF, "https://x.invalid");
+  assert.equal(v.pathname, "/register/provider/verify");
+  assert.equal(signupNextFrom(v.search), "/laws-offer");
+  assert.equal(LICENCE_VERIFY_HREF, verifyHrefWithNext("/laws-offer"));
+});
+
+test("the owner's words: the button, one waiting card that keeps the hold sentence, no internal word", () => {
+  assert.equal(ENTER_DASHBOARD_WHILE_PENDING_AR, "الدخول للوحة مؤقتاً بانتظار اعتماد التوثيق");
+  assert.ok(REVIEW_BODY_UPLOADED_AR.includes("تم رفع صورة الترخيص"));
+  for (const t of [REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR]) assert.ok(t.includes(HOLD_MESSAGE_AR), "decision ٢١'s hold sentence kept");
+  for (const t of [REVIEW_TITLE_AR, REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR, ENTER_DASHBOARD_WHILE_PENDING_AR]) {
+    assert.doesNotMatch(t, /gemini|vertex|google|يدوياً|الذكاء|آلي|n8n/i, t);
+  }
+});
+
+test("panel: one waiting card, the secondary button under the cards, a redirect once verified, no Suspense hook", () => {
+  const p = read("src/components/lawyerSignup/LawyerVerificationPanel.tsx");
+  assert.equal(p.includes("وستراجعها الإدارة"), false, "the green «ستراجعها الإدارة» line is gone");
+  assert.ok(p.includes("{held && ("), "the held state renders its one card");
+  assert.ok(p.includes("{!done && !held && state.licenceUploaded && ("), "the upload line only outside the held card");
+  assert.doesNotMatch(p, /state\.status === "review" && \(\s*<p[^>]*>\s*<Info/, "no second hold line");
+  // the secondary button: after the e-mail card, i.e. under every card
+  const email = p.indexOf("{showEmail && (");
+  const enter = p.lastIndexOf("{!done && enterWhilePending}");
+  assert.ok(email > 0 && enter > email, "under the cards");
+  assert.ok(p.includes("ENTER_DASHBOARD_WHILE_PENDING_AR"));
+  // verified → next or the dashboard, not while a paid plan waits
+  assert.ok(p.includes('const verifiedNow = state?.status === "verified" || state?.status === "approved";'));
+  assert.ok(p.includes("if (!verifiedNow || !autoRedirect) return;"));
+  assert.ok(p.includes("window.location.assign(afterVerifiedHref(next))"));
+  assert.ok(p.includes("signupNextFrom(window.location.search)"));
+  assert.doesNotMatch(p, /useSearchParams/, "no Suspense-bound hook (the verify page has no Suspense)");
+  assert.ok(p.includes("href={verifyLoginHref(next)}"));
+  assert.doesNotMatch(p, /text-gray-(100|200)\b/);
+});
+
+test("sign-up step 5: the old primary button only when the panel does not own the status; no redirect while a paid plan waits", () => {
+  const s = read("src/app/register/provider/components/Steps.tsx");
+  const guard = s.indexOf("{!verificationOwnsStatus && (\n      <motion.a href={href}");
+  assert.ok(guard > 0 && guard < s.indexOf('"انتقل للوحة التحكم"'), "firm / notary / … keep theirs; the lawyer's moves under the panel");
+  const page = read("src/app/register/provider/page.tsx");
+  assert.ok(page.includes("autoRedirect={!selectedBilling}"));
+  assert.ok(page.includes("href={verifyHrefWithNext(signupNext)}"));
+});

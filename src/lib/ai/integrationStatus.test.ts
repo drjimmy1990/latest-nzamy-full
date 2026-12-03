@@ -56,6 +56,20 @@ test("the licence check needs LAWYER_LICENCE_AI=on exactly, not just set", () =>
     .checks.find((x) => x.id === "licence_ai")!.ok, false);
 });
 
+test("l24: with GEMINI_CHECKS_BACKEND=vertex the licence check needs the service account, not the AI Studio key", () => {
+  const facts = { lastCallbackAt: null, pointsEnforcement: true, ping: "ok" as const };
+  const { GEMINI_API_KEY: _key, ...noKey } = FULL;
+  const vertex = integrationReport({ ...noKey, GEMINI_CHECKS_BACKEND: "vertex", VERTEX_SERVICE_ACCOUNT_JSON_B64: "c2VjcmV0" }, facts)
+    .checks.find((x) => x.id === "licence_ai")!;
+  assert.equal(vertex.ok, true);
+  assert.deepEqual(vertex.envNames, ["LAWYER_LICENCE_AI", "VERTEX_SERVICE_ACCOUNT_JSON_B64"]);
+  const noAccount = integrationReport({ ...FULL, GEMINI_CHECKS_BACKEND: "vertex" }, facts).checks.find((x) => x.id === "licence_ai")!;
+  assert.equal(noAccount.ok, false, "the key does not stand in for the service account");
+  assert.deepEqual(noAccount.missing, ["VERTEX_SERVICE_ACCOUNT_JSON_B64"]);
+  // the service account alone, without the switch, is not the licence check's backend
+  assert.equal(integrationReport({ ...noKey, VERTEX_SERVICE_ACCOUNT_JSON_B64: "c2VjcmV0" }, facts).checks.find((x) => x.id === "licence_ai")!.ok, false);
+});
+
 test("points: only an explicit true is green (unknown is red)", () => {
   for (const [v, ok] of [[true, true], [false, false], [null, false]] as const) {
     const r = integrationReport(FULL, { lastCallbackAt: null, pointsEnforcement: v, ping: "ok" });

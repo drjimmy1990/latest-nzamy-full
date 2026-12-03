@@ -12,7 +12,8 @@ import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
  *
  * The file goes through the server to the PRIVATE bucket lawyer-licences
  * (<uid>/…, service role). The AI pre-check runs when switched on
- * (LAWYER_LICENCE_AI=on + GEMINI_API_KEY): inline, nothing kept at the
+ * (LAWYER_LICENCE_AI=on + GEMINI_API_KEY, or since l24 GEMINI_CHECKS_BACKEND=vertex
+ * + the Vertex service account — src/lib/ai/geminiChecks.ts): inline, nothing kept at the
  * provider. Answer: the new state (GET's shape). Never a path or a link.
  */
 export const dynamic = "force-dynamic";
