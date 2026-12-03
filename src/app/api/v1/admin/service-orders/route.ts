@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
+import { accountKindFields, readAccountKinds } from "@/lib/admin/accountKindServer";
 
 /**
  * Task 7 (owner س١١) — the only evidence the app ever has that an outbound
@@ -113,7 +114,12 @@ export async function GET(request: NextRequest) {
   if (userIds.length > 0) {
     const { data: profs } = await admin
       .from("profiles").select("id, display_name, email, phone, user_type").in("id", userIds);
-    profileMap = new Map((profs ?? []).map((p) => [p.id as string, p]));
+    // l24 (owner item ١٤): + account_kind / account_type_label, so the badge
+    // reads «مستشار قانوني» or «محامٍ مرخّص», never «محامٍ» for both.
+    const kinds = await readAccountKinds(admin, profs ?? []);
+    profileMap = new Map(
+      (profs ?? []).map((p) => [p.id as string, { ...p, ...accountKindFields(kinds, p.id, p.user_type) } as Record<string, unknown>]),
+    );
   }
 
   /**

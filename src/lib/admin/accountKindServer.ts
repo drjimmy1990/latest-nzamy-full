@@ -19,7 +19,7 @@
  * The caller has passed requireStaff and holds the service client.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { accountTypeLabelAr, type AccountKindInput } from "./accountTypeConvert.ts";
+import { accountKindKey, accountTypeLabelAr, type AccountKindInput, type AccountKindKey } from "./accountTypeConvert.ts";
 
 /** PostgREST `in.(…)` lists are kept short (URL length). */
 const CHUNK = 150;
@@ -87,6 +87,27 @@ export async function readAccountKinds(
 /** The kind the map holds for an id: a string, null («غير مصنّف») or undefined (not known). */
 export function kindFor(kinds: ReadonlyMap<string, string | null>, id: unknown): AccountKindInput {
   return typeof id === "string" && kinds.has(id) ? kinds.get(id) ?? null : undefined;
+}
+
+/**
+ * Stats (owner item ١٤ §5): lawyer / provider accounts per kind key
+ * (accountKindKey) — advocate, consultant, lawyer_unclassified (no row),
+ * notary, arbitrator, bailiff, provider_unclassified. A kind that was NOT
+ * read (a failed read) counts under
+ * lawyer_unknown / provider_unknown — never as an advocate, never as zero —
+ * so the keys of one type always add up to that type's count.
+ */
+export function countAccountKinds(
+  rows: ReadonlyArray<{ id: unknown; user_type: unknown }>,
+  kinds: ReadonlyMap<string, string | null>,
+): Partial<Record<AccountKindKey, number>> {
+  const out: Partial<Record<AccountKindKey, number>> = {};
+  for (const r of rows) {
+    if (r.user_type !== "lawyer" && r.user_type !== "provider") continue;
+    const key = accountKindKey(r.user_type, kindFor(kinds, r.id));
+    out[key] = (out[key] ?? 0) + 1;
+  }
+  return out;
 }
 
 /**

@@ -33,6 +33,8 @@ interface Override {
   name: string;
   email: string;
   userType: string | null;
+  /** l24 (owner item ١٤): the shared kind-aware label; null when the profile is gone. */
+  accountTypeLabel?: string | null;
 }
 interface HistoryRow {
   action: string;
@@ -334,6 +336,7 @@ export default function AdminLibraryAccessPage() {
                       <li key={o.userId} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-[12px]">
                         <span className="text-zinc-200">
                           {o.name || "—"} <span dir="ltr" className="text-zinc-500">{o.email}</span>
+                          {o.accountTypeLabel && <span className="text-zinc-400"> · {o.accountTypeLabel}</span>}
                         </span>
                         <span className={o.allowed ? "text-emerald-300" : "text-red-300"}>{o.allowed ? "مفتوحة له" : "مغلقة عنه"}</span>
                         <span className="text-zinc-400">{o.reason}</span>

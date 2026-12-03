@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
 import { isCouponId } from "@/lib/payments/couponAdminRules";
+import { accountKindFields, readAccountKinds } from "@/lib/admin/accountKindServer";
 import {
   COUPON_USAGE_LIMIT,
   couponUsageUserIds,
@@ -65,7 +66,18 @@ export async function GET(
       profiles = (Array.isArray(found) ? found : []) as CouponUsageProfile[];
     }
 
-    return NextResponse.json({ data: mapCouponUsageRows(usage, profiles) });
+    // l24 (owner item ١٤): a lawyer / provider buyer also gets usedByLabel —
+    // «مستشار قانوني», «محامٍ مرخّص», «مزوّد خدمة — موثّق» — instead of the
+    // audience word «المحامون». Unknown kind → no usedByLabel (the page's old text).
+    const kinds = await readAccountKinds(adminClient, profiles);
+    const profileById = new Map(profiles.map((p) => [p.id, p]));
+    const data = mapCouponUsageRows(usage, profiles).map((view, i) => {
+      const uid = usage[i]?.user_id;
+      const p = uid ? profileById.get(uid) : undefined;
+      if (!p || (p.user_type !== "lawyer" && p.user_type !== "provider")) return view;
+      return { ...view, usedByLabel: accountKindFields(kinds, p.id, p.user_type).account_type_label };
+    });
+    return NextResponse.json({ data });
   } catch (err) {
     console.error("[admin/coupons usage GET] Unexpected error:", err);
     return NextResponse.json({ error: "تعذّرت قراءة سجل الاستخدام." }, { status: 500 });

@@ -14,6 +14,7 @@ import {
   parseOverrideInput,
 } from "@/lib/library/accountAccess";
 import { hasActiveLibraryGrant } from "@/lib/libraryAccessServer";
+import { accountKindFields, readAccountKinds } from "@/lib/admin/accountKindServer";
 
 /**
  * /api/v1/admin/library-access — owner item 9 (batch l8): the legal library
@@ -114,6 +115,8 @@ export async function GET() {
       const { data } = await service.from("profiles").select("id, display_name, email, user_type").in("id", ids);
       for (const p of (data ?? []) as Row[]) people.set(String(p.id), p);
     }
+    // l24 (owner item ١٤): each exception names the account's kind («مستشار قانوني» / «محامٍ مرخّص» / …).
+    const kinds = await readAccountKinds(service, [...people.values()].map((p) => ({ id: p.id, user_type: p.user_type })));
     // Q94a: who among the «ends with the subscription» exceptions holds a library grant now.
     const withSub = overrideRows.filter((r) => overrideEndFromRow(r).endsWithSubscription).map((r) => String(r.user_id));
     const subscribed = new Set<string>();
@@ -150,6 +153,7 @@ export async function GET() {
             name: typeof p?.display_name === "string" ? p.display_name : "",
             email: typeof p?.email === "string" ? p.email : "",
             userType: typeof p?.user_type === "string" ? p.user_type : null,
+            accountTypeLabel: p ? accountKindFields(kinds, p.id, p.user_type).account_type_label : null,
           };
         }),
         overridesMigrationMissing: overridesMissing,
