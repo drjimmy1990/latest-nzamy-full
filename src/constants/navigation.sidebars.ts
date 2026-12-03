@@ -455,11 +455,14 @@ export function getSidebarByUserType(
   const isConsultant = userType === "lawyer" && practiceKind === "consultant";
   const isIndependentConsultant = isConsultant && !firmMember;
 
-  // Arbitrator: provider with subRole = "arbitrator" gets a fully dedicated sidebar
-  if (userType === "provider" && subRole === "arbitrator") return finishMenu(ARBITRATOR_SIDEBAR, userType, liveTools, keepUnbuilt);
+  // Arbitrator: provider with subRole = "arbitrator" gets a fully dedicated sidebar.
+  // l24 (owner ١٧): these two menus return early, so they pass through the
+  // beta filter here — their «سوق التحكيم» / «سوق الخدمات» rows open the
+  // parked /marketplace tree, which sends the visitor to /services.
+  if (userType === "provider" && subRole === "arbitrator") return finishMenu(withoutBetaParkedItems(ARBITRATOR_SIDEBAR, isDemoBypass), userType, liveTools, keepUnbuilt);
 
   // Bailiff/Gov Reviewer: provider with subRole = "bailiff" gets a dedicated sidebar
-  if (userType === "provider" && subRole === "bailiff") return finishMenu(GOV_REVIEWER_SIDEBAR, userType, liveTools, keepUnbuilt);
+  if (userType === "provider" && subRole === "bailiff") return finishMenu(withoutBetaParkedItems(GOV_REVIEWER_SIDEBAR, isDemoBypass), userType, liveTools, keepUnbuilt);
 
   let base: SidebarGroup[];
   switch (userType) {
@@ -561,32 +564,7 @@ export function getSidebarByUserType(
   // same switch redirects away — the public multi-vendor board /marketplace*
   // (marketplace/layout.tsx → /services) and the lawyer directory
   // /services/lawyers (Q151) — a menu row there would be a dead end.
-  if (BETA_MONOPOLY_MODE && !isDemoBypass) {
-    const hiddenHrefs = [
-      "/marketplace",
-      "/marketplace/post",
-      "/marketplace/collaborate",
-      "/marketplace/my-requests",
-      "/marketplace?tab=my-requests",
-      "/marketplace/profile",
-      "/services/lawyers",
-      // "/community/lawyers" was listed here. Owner item ١٤٦ repointed both
-      // legal sidebars at /community, so this string now matches no item and
-      // keeping it would hide nothing. It is deliberately NOT rewritten to
-      // "/community": the individual client has linked «المجتمع القانوني» →
-      // /community all along (navigation.sidebars.primary.ts), so putting that
-      // href in this list would take the community away from the one account
-      // type that already had it — a regression dressed up as a rename.
-      // Lawyers and firms now reach the same real forum on the same terms.
-    ];
-
-    base = base.map(group => ({
-      ...group,
-      // l24 (owner ١٧): any other link into the parked /marketplace tree too,
-      // e.g. the arbitrator's «/marketplace?category=arbitration».
-      items: group.items.filter(item => !hiddenHrefs.includes(item.href) && !isBetaParkedHref(item.href))
-    })).filter(group => group.items.length > 0);
-  }
+  base = withoutBetaParkedItems(base, isDemoBypass);
 
   // ── Art. 18: the consultant's sidebar has no pleading or hearings tools ───
   // After everything above, so it also covers what the multi-role merge added.
@@ -594,6 +572,39 @@ export function getSidebarByUserType(
   if (isIndependentConsultant) base = onlyConsultantAllowedItems(base);
 
   return finishMenu(base, userType, liveTools, keepUnbuilt);
+}
+
+/**
+ * The beta switch's filter (see «Beta Monopoly Mode Filtering» above). Every
+ * account menu passes through it, the arbitrator's and the bailiff's too
+ * (they return early in getSidebarByUserType).
+ */
+function withoutBetaParkedItems(groups: SidebarGroup[], isDemoBypass: boolean): SidebarGroup[] {
+  if (!BETA_MONOPOLY_MODE || isDemoBypass) return groups;
+  const hiddenHrefs = [
+    "/marketplace",
+    "/marketplace/post",
+    "/marketplace/collaborate",
+    "/marketplace/my-requests",
+    "/marketplace?tab=my-requests",
+    "/marketplace/profile",
+    "/services/lawyers",
+    // "/community/lawyers" was listed here. Owner item ١٤٦ repointed both
+    // legal sidebars at /community, so this string now matches no item and
+    // keeping it would hide nothing. It is deliberately NOT rewritten to
+    // "/community": the individual client has linked «المجتمع القانوني» →
+    // /community all along (navigation.sidebars.primary.ts), so putting that
+    // href in this list would take the community away from the one account
+    // type that already had it — a regression dressed up as a rename.
+    // Lawyers and firms now reach the same real forum on the same terms.
+  ];
+
+  return groups.map(group => ({
+    ...group,
+    // l24 (owner ١٧): any other link into the parked /marketplace tree too,
+    // e.g. the arbitrator's «/marketplace?category=arbitration».
+    items: group.items.filter(item => !hiddenHrefs.includes(item.href) && !isBetaParkedHref(item.href))
+  })).filter(group => group.items.length > 0);
 }
 
 /**
