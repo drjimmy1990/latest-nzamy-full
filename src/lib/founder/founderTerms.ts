@@ -66,6 +66,12 @@
  *     one question's cost;
  *   - ١٢: the sentence that an expired top-up may lock the library is gone.
  *
+ * Batch l23 (owner replies of 1 Dec 2026, §١ item ٣ / س٢): item ٢ «المدة» is
+ * his new sentence word for word — the window runs to 31 Jan 2027 (Riyadh),
+ * the same date as platform_settings founder_campaign.ends_on
+ * (20261223_10). The version is NOT raised, as in l20 (owner ٢٦٤): the change
+ * only gives the buyer more time and takes nothing from him.
+ *
  * FOUNDER_TERMS_VERSION names this text. The founder checkout requires the
  * buyer to accept exactly this version (founderConsent.ts) and stores it on
  * the order: change it whenever a word of the terms changes. It equals
@@ -145,7 +151,7 @@ export const FOUNDER_TERMS_ITEMS: readonly TermsItem[] = Object.freeze([
   {
     title: "٢. المدة",
     paragraphs: [
-      "نافذة العرض من 18 نوفمبر 2026 حتى 17 ديسمبر 2026 بتوقيت الرياض، أو اكتمال 1096 مقعداً أيهما أسبق.",
+      "نافذة العرض من 18 نوفمبر 2026 حتى 31 يناير 2027 بتوقيت الرياض، أو اكتمال 1096 مقعداً أيهما أسبق.",
     ],
   },
   {

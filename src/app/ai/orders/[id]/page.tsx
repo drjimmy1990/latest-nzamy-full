@@ -24,6 +24,10 @@ import { isBriefReviewOrder, BRIEF_REVIEW_TITLE_AR } from "@/lib/services/briefR
 import { OrderTimeline } from "./_components/OrderTimeline";
 import { OrderSummary } from "./_components/OrderSummary";
 import { OrderActions } from "./_components/OrderActions";
+import { FreeMemoSelfCancel } from "./_components/FreeMemoSelfCancel";
+import {
+  FREE_MEMO_HREF, FREE_MEMO_SELF_CANCEL_AGAIN_AR, FREE_MEMO_SELF_CANCEL_DONE_AR, isFreeMemoRequest,
+} from "@/lib/membership/freeMemo";
 import { OrderEditPanel } from "./_components/OrderEditPanel";
 import { useUser } from "@/hooks/useUser";
 import { RevisionPanel } from "./_components/RevisionPanel";
@@ -258,8 +262,17 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           </p>
         </div>
       ) : order.status === "cancelled" ? (
-        <div className={`${card} p-5`}>
+        <div className={`${card} p-5 space-y-2`}>
           <p className="text-[12px] text-red-500">تم إلغاء الطلب.</p>
+          {/* l23 (owner س٨): a free memo cancelled before delivery gave its credit back (SQL trg_90) */}
+          {isFreeMemoRequest(order.metadata) && !deliverable?.deliveredAt && (
+            <p className={`text-[12px] leading-[1.9] ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+              {FREE_MEMO_SELF_CANCEL_DONE_AR}{" "}
+              <Link href={FREE_MEMO_HREF} className="font-semibold text-[#0B3D2E] dark:text-emerald-400 underline">
+                {FREE_MEMO_SELF_CANCEL_AGAIN_AR}
+              </Link>
+            </p>
+          )}
         </div>
       ) : order.status === "pending_manual_fulfillment" ? (
         // l21 (owner v4.5 file 03 §2 / §6): the LAWYER30 free memo, in the customer's words
@@ -342,6 +355,9 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             cancelling. Renders nothing once the window has closed. */}
         <OrderEditPanel order={order} userId={user.userId ?? null} isDark={isDark} onSaved={load} />
         <OrderActions order={order} isDark={isDark} onCancelled={load} />
+        {/* l23 (owner س٨): the lawyer's own cancel of his free memo — once,
+            before the team takes it; renders nothing unless the server allows it. */}
+        <FreeMemoSelfCancel order={order} isDark={isDark} onChanged={load} />
       </div>
     </div>
   );

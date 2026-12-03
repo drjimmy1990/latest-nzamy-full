@@ -88,6 +88,18 @@ import {
 import { textPages } from "./textExtract.ts";
 import { readDraftPrices } from "./draftKinds.ts";
 import {
+  SAYEGH_V2_LAWYER_PATH_BUILT,
+  SAYEGH_V2_TOOL,
+  freeMemoMode,
+  promptLeakIn,
+  promptsPackage,
+  readActivePrompts,
+  readSayeghV2Enabled,
+  sayeghV2StaffRefusedWith,
+  stageDoneLineAr,
+  stageDoneOf,
+} from "./sayeghV2Platform.ts";
+import {
   STEP_LABEL_AR,
   cleanLabel,
   fileEvents,
@@ -115,6 +127,8 @@ const OUTPUT_ENRICHERS: Readonly<Record<string, (admin: SupabaseClient, output: 
   "contract-review": (admin, output) => enrichBriefCheck(admin as never, output),
   "contract-negotiator": (admin, output) => enrichBriefCheck(admin as never, output),
   "legal-drafter": (admin, output) => enrichBriefCheck(admin as never, output),
+  // l21 (T05): Sayegh v2's memo gets the same library verdict on each cited article.
+  "sayegh-v2": (admin, output) => enrichBriefCheck(admin as never, output),
 };
 import {
   DEFAULT_JOB_DEADLINE_SECONDS,
@@ -413,7 +427,7 @@ const OUTPUT_BLOCKED = "output_blocked";
  * (memoPurityGate.ts) before it is stored; a blocked memo is refunded and the
  * lawyer may run it again (a failed run is not a turn).
  */
-const PURITY_GATED_TOOLS: ReadonlySet<string> = new Set(["legal-drafter"]);
+const PURITY_GATED_TOOLS: ReadonlySet<string> = new Set(["legal-drafter", "sayegh-v2"]);
 const PURITY_BLOCKED = "purity_blocked";
 
 async function failRun(admin: SupabaseClient, runId: string, code: string, message: string): Promise<void> {
@@ -460,11 +474,26 @@ export function mapCitations(raw: unknown, sources: SourceMap): unknown[] {
 function sanitizeUsage(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw)) return null;
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0);
+  // l21 T12: a multi-model run (Sayegh v2) lists each stage's model and tokens, so
+  // the admin AI usage page prices every stage at its own model (modelPrices.runCostUsd).
+  const stages = Array.isArray(raw.stages)
+    ? raw.stages
+        .filter(isPlainObject)
+        .slice(0, 12)
+        .map((st) => ({
+          stage: typeof st.stage === "string" ? st.stage.slice(0, 20) : null,
+          model: typeof st.model === "string" ? st.model.slice(0, 80) : null,
+          input_tokens: n(st.input_tokens),
+          output_tokens: n(st.output_tokens),
+          cache_read_tokens: n(st.cache_read_tokens),
+        }))
+    : [];
   return {
     model: typeof raw.model === "string" ? raw.model.slice(0, 60) : null,
     input_tokens: n(raw.input_tokens),
     output_tokens: n(raw.output_tokens),
     cache_read_tokens: n(raw.cache_read_tokens),
+    ...(stages.length ? { stages } : {}),
   };
 }
 
@@ -482,11 +511,20 @@ export function mergeUsage(a: Record<string, unknown> | null, b: Record<string, 
   if (!a || !usageHasTokens(a)) return b;
   if (!b || !usageHasTokens(b)) return { ...a, model: (b?.model as string | null | undefined) ?? a.model };
   const add = (k: string) => ((a[k] as number) || 0) + ((b[k] as number) || 0);
+  // l21 T12: the search writer's call joins the stage list as its own stage, so the
+  // stages still add up to the run's totals and each is priced at its own model.
+  const stages = Array.isArray(b.stages)
+    ? [
+        { stage: "search", model: (a.model as string | null) ?? null, input_tokens: a.input_tokens, output_tokens: a.output_tokens, cache_read_tokens: a.cache_read_tokens },
+        ...(b.stages as unknown[]),
+      ]
+    : null;
   return {
     model: (b.model as string | null) ?? (a.model as string | null) ?? null,
     input_tokens: add("input_tokens"),
     output_tokens: add("output_tokens"),
     cache_read_tokens: add("cache_read_tokens"),
+    ...(stages ? { stages } : {}),
   };
 }
 
@@ -528,6 +566,8 @@ export async function settleRunWith(
   spent = mergeUsage(sanitizeUsage(ctx.priorUsage), sanitizeUsage(raw.usage));
   if (raw.status === "failed") {
     const err = isPlainObject(raw.error) ? raw.error : {};
+    // l21 T10: the workflow's own prompt-leak refusal is the app's output_blocked (refunded).
+    if (err.code === "prompt_leak") return fail(OUTPUT_BLOCKED, "the workflow refused a result that repeats a stage text");
     const code = typeof err.code === "string" && N8N_ERROR_CODES.has(err.code) ? err.code : "model_error";
     return fail(code, typeof err.message === "string" ? err.message : "the tool reported a failure");
   }
@@ -565,6 +605,15 @@ export async function settleRunWith(
   if (PURITY_GATED_TOOLS.has(ctx.spec.id)) {
     const issue = memoPurityIssue(checked);
     if (issue) return fail(PURITY_BLOCKED, `the memo failed the purity gate: ${issue}`);
+  }
+  // l21 T10: Sayegh v2's result is checked against the stage texts it was sent
+  // (read again here: they are never stored on the run). Unreadable → n8n's own
+  // check, which ran first, stands.
+  if (ctx.spec.id === SAYEGH_V2_TOOL) {
+    const rows = await readActivePrompts(admin, SAYEGH_V2_TOOL);
+    if (rows && promptLeakIn(checked, Object.values(promptsPackage(rows).prompts))) {
+      return fail(OUTPUT_BLOCKED, "the memo repeats a stage text");
+    }
   }
   const enrich = OUTPUT_ENRICHERS[ctx.spec.id];
   let output = checked;
@@ -723,7 +772,24 @@ export async function startRunWith(
   // "staff": only admins, so a tool can be tried on production before it opens.
   // A stored "review" arrives here as "staff" (aiToolsConfig.effectiveToolMode),
   // so it too is refused here, before ai_start_run charges anything.
-  if (toolAvailability(runtime.mode, isAdmin) === "tool_off") {
+  // l21 stage D (owner file 05 §٢): while sayegh-v2 is staff-only, a drafting-work
+  // credit (founder / LAWYER30's free memo) may still run it once the admin flag
+  // sayegh_v2_enabled is on — and only as a credit run (checked again below, and
+  // ai_start_run_with_credit 20261220_51 requires a real credit for this tool).
+  // The owner's stage texts must be loaded too (freeMemoMode): a lawyer's memo never
+  // runs on the workflow's placeholder texts.
+  // l23 (owner س١٢): the lawyers' side is not in this build (SAYEGH_V2_LAWYER_PATH_BUILT
+  // false), so the flag alone opens nothing to a lawyer — the owner tries v2 first.
+  const staffCreditRun =
+    SAYEGH_V2_LAWYER_PATH_BUILT &&
+    spec.id === SAYEGH_V2_TOOL && runtime.mode === "staff" && !isAdmin && req.useCredit === true && (await readSayeghV2Enabled(admin)) &&
+    freeMemoMode(true, promptsPackage(await readActivePrompts(admin, SAYEGH_V2_TOOL))) === "auto";
+  if (toolAvailability(runtime.mode, isAdmin) === "tool_off" && !staffCreditRun) {
+    return { status: 423, body: { error: AI_COPY.off, code: "tool_off" } };
+  }
+  // l23 (owner س١٢): until sayegh-v2 is «live», the super_admin alone among the staff
+  // runs it — not operations, auditor or partner_ops; an unreadable role is refused.
+  if (await sayeghV2StaffRefusedWith(admin, spec.id, runtime.mode, isAdmin, actor.userId)) {
     return { status: 423, body: { error: AI_COPY.off, code: "tool_off" } };
   }
 
@@ -899,7 +965,8 @@ export async function startRunWith(
   const priorSectionEdits: SectionEditCounts | undefined = sectionEdit ? countSectionEdits(prior) : undefined;
   // l12 (owner N6): the drafter's prices are the admin setting ai_draft_prices
   // (the code defaults when it cannot be read — never 0).
-  const draftPrices = spec.id === "legal-drafter" ? await readDraftPrices(admin) : undefined;
+  // l21 T14: sayegh-v2 is priced by the same kinds and the same admin setting.
+  const draftPrices = spec.id === "legal-drafter" || spec.id === SAYEGH_V2_TOOL ? await readDraftPrices(admin) : undefined;
   // l12 simpledraft: an admin-set price is read here, before the charge.
   const settingPrice = spec.priceSetting ? await readPriceSetting(admin, spec.priceSetting) : undefined;
   if (settingPrice === "error") return { status: 503, body: { error: AI_COPY.unavailable, code: "unavailable" } };
@@ -937,6 +1004,10 @@ export async function startRunWith(
   // never spends a credit. Anything else that asks falls back to points.
   // A section edit (owner ٤١٠) never spends a credit: it is not a drafting work.
   const creditKind = !isAdmin && !sectionEdit && req.useCredit === true ? creditKindForRun(spec.id, checked.input, turn) : null;
+  // The staff gate was passed for a credit run only: no credit kind, no run.
+  if (staffCreditRun && creditKind !== "drafting_work") {
+    return { status: 423, body: { error: AI_COPY.off, code: "tool_off" } };
+  }
   // Owner ٣٠ (18 Nov, batch l7): the account's free questions, once — first,
   // with no opt-in, while the status says some are left (freeQuestion.ts).
   // ai_start_free_question recounts under the start lock; a refusal falls back
@@ -1336,6 +1407,10 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   // A pasted text travels once, as the file; ai_runs.input keeps it for the link.
   const paste = spec.pasteAsFile && spec.files ? spec.pasteAsFile : null;
   const pkgInput = paste ? Object.fromEntries(Object.entries(checked.input).filter(([k]) => k !== paste.field)) : checked.input;
+  // l21 stage D: Sayegh v2's stage texts (ai_prompts) and per-stage models ride the
+  // package only — never ai_runs.input. Unreadable or empty → none sent, and the
+  // workflow's own stand-ins run and say so in the lawyer's notes.
+  const v2Extras = spec.id === SAYEGH_V2_TOOL ? promptsPackage(await readActivePrompts(admin, SAYEGH_V2_TOOL)) : null;
   const pkg = {
     v: 1,
     run_id: run.run_id,
@@ -1358,6 +1433,8 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     files,
     respond: sync ? { mode: "sync" } : { mode: "async", callback_url: deps.callbackUrl },
     deadline_at: deadline.toISOString(),
+    ...(v2Extras && Object.keys(v2Extras.prompts).length ? { prompts: v2Extras.prompts } : {}),
+    ...(v2Extras && Object.keys(v2Extras.models).length ? { models: v2Extras.models } : {}),
   };
 
   report(deps.progress, run.run_id, actor.userId, [{ kind: "step", label: STEP_LABEL_AR.sent }]);
@@ -1447,6 +1524,24 @@ export async function callbackWith(
     if (run.status === "running") {
       const label = cleanLabel(body.detail) ?? STEP_LABEL_AR[body.step as keyof typeof STEP_LABEL_AR];
       report(deps.progress, runId, run.user_id, [{ kind: body.kind === "note" ? "note" : "step", label }]);
+      // l21 stage D (TC-28): Sayegh v2 posts each finished stage (stage_done). It is
+      // the memo before the purity gate, so it is kept server-side only
+      // (ai_run_stages, 20261220_50) and the screen gets one Arabic line, never
+      // the text. A repeated post keeps the first; a store failure never fails the run.
+      const done = run.tool === SAYEGH_V2_TOOL ? stageDoneOf(body.stage_done) : null;
+      if (done) {
+        try {
+          const { error: stageError } = await admin
+            .from("ai_run_stages")
+            .insert({ run_id: runId, stage: done.stage, skipped: done.skipped, output: done.output });
+          if (stageError && stageError.code !== "23505") {
+            console.error("[ai/callback] storing a stage failed:", runId, done.stage, stageError.code);
+          }
+        } catch (err) {
+          console.error("[ai/callback] storing a stage threw:", runId, done.stage, errorName(err));
+        }
+        report(deps.progress, runId, run.user_id, [{ kind: "note", label: stageDoneLineAr(done) }]);
+      }
     }
     return { status: 200, body: { ok: true } };
   }

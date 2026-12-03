@@ -38,6 +38,17 @@ const OUTPUT_KEY_LABELS_AR: Readonly<Record<string, string>> = {
   questions: "أسئلة",
 };
 
+/**
+ * l21 (owner v4.5, zero tech leak — TC-29): bookkeeping keys a tool stores for the
+ * app, never content for the reader. Sayegh v2 adds `pipeline`, `court_ready` /
+ * `blanks` (the page says it in Arabic instead), `skipped` (stage ids), the Najiz
+ * copy's `chars`, extraction's `sid` / `dropped`; `phase` is the drafter's step id.
+ * They stay in the stored data; this viewer leaves them out at every depth.
+ */
+const INTERNAL_KEYS: ReadonlySet<string> = new Set(["pipeline", "phase", "court_ready", "blanks", "skipped", "chars", "sid", "dropped", "engine"]);
+/** A finding's severity in Arabic (the tools store the English enum). */
+const SEVERITY_AR: Readonly<Record<string, string>> = { high: "عالية", medium: "متوسطة", low: "منخفضة" };
+
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -57,12 +68,16 @@ function leaves(v: unknown, depth: number): string[] {
   if (one !== null) return [one];
   if (depth > MAX_DEPTH) return [];
   if (Array.isArray(v)) return v.flatMap((x) => leaves(x, depth + 1));
-  if (isPlainObject(v)) return Object.values(v).flatMap((x) => leaves(x, depth + 1));
+  if (isPlainObject(v)) {
+    return Object.entries(v)
+      .filter(([k]) => !INTERNAL_KEYS.has(k))
+      .flatMap(([k, x]) => (k === "severity" && typeof x === "string" && SEVERITY_AR[x] ? [SEVERITY_AR[x]] : leaves(x, depth + 1)));
+  }
   return [];
 }
 
 function walk(key: string, value: unknown, depth: number, out: RunOutputBlock[]): void {
-  if (out.length >= MAX_BLOCKS) return;
+  if (out.length >= MAX_BLOCKS || INTERNAL_KEYS.has(key)) return;
   const one = scalar(value);
   if (one !== null) {
     out.push({ heading: heading(key), paragraphs: [one], items: [] });

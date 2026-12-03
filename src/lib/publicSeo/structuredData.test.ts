@@ -150,7 +150,7 @@ test("/founder: Product + Offer at 2,996 SAR before VAT, no availability claim; 
   assert.equal(offer["@type"], "Offer");
   assert.equal(offer.price, "2996.00");
   assert.equal(offer.priceCurrency, "SAR");
-  assert.equal(offer.priceValidUntil, "2026-12-17");
+  assert.equal(offer.priceValidUntil, "2027-01-31"); // l23: the fallback end moved to 1 Feb 2027 00:00 Riyadh (exclusive)
   assert.equal(offer.priceSpecification.valueAddedTaxIncluded, false);
   assert.equal(offer.priceSpecification.price, "2996.00");
   assert.ok(!("availability" in offer), "the sale can be paused: no InStock claim");

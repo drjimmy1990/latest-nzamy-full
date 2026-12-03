@@ -114,7 +114,7 @@ test("the pending note is the agreed wording", () => {
 
 test("the draft's points (TEST-PLAN د) are all in the text", () => {
   const t = founderTermsText();
-  for (const s of ["6 أعمال", "5 نقاط", "شحن النقاط", "18 نوفمبر 2026", "17 ديسمبر 2026", "تحديث عروضها", "الاسترداد", "9,500", "3,445.40", "14 يوماً"]) {
+  for (const s of ["6 أعمال", "5 نقاط", "شحن النقاط", "18 نوفمبر 2026", "31 يناير 2027", "تحديث عروضها", "الاسترداد", "9,500", "3,445.40", "14 يوماً"]) {
     assert.ok(t.includes(s), s);
   }
   // l9: items ١–١٥ plus ١٤-أ; the live-search item is gone

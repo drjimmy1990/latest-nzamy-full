@@ -34,6 +34,31 @@ export { FREE_MEMO_HREF, FREE_MEMO_METHOD_AR } from "../membership/freeMemo.ts";
 /** The owner's banner on /laws-offer (03 §1 item ٢), word for word. */
 export const LAWS_OFFER_BANNER_AR = "⚖️ للمحامي المرخّص فقط · ولفترة محدودة قبل اكتمال العدد";
 
+/**
+ * l23 (owner replies of 1 Dec 2026, §١ item ١: «عايزين نوضح مجاناً بخط وفونت
+ * كبير عشان اللي خايفين يدفعوا فلوس»): the owner's sentence, word for word,
+ * shown very large (FREE_HEADLINE_CLASS) in the three places he names on
+ * /laws-offer — the hero beside «وفّر حتى …», the free-memo box, and the
+ * LAWYER30 activation card. True as written: LAWYER30 brings lib-m1's
+ * invoice to 0 SAR and the month is activated with no card and no Moyasar
+ * (checkoutCore.ts → libraryTrialCore.ts), the plan is bought `billing=once`
+ * (LIBRARY_TRIAL_ACTIVATE_HREF: nothing renews), and the memo is a free credit.
+ */
+export const FREE_HEADLINE_AR = "مجاناً بالكامل — ٠ ر.س · بلا بطاقة بنكية ولا تجديد تلقائي";
+
+/** Very large and black-weight (≈ text-3xl sm:text-4xl font-black); the colour is the caller's, per background. */
+export const FREE_HEADLINE_CLASS = "font-brand text-3xl font-black leading-snug sm:text-4xl";
+
+/** The main activation button (owner §١ item ١ ٣), word for word. */
+export const FREE_ACTIVATE_CTA_AR = "فعّل شهرك ومذكرتك المجانية الآن — ٠ ر.س بلا بطاقة";
+
+/**
+ * The same button for a founder-seat holder: he gets the free month but NO
+ * free-memo credit (20261220_20, l21 fixer) — so the button never promises
+ * him a memo.
+ */
+export const FREE_ACTIVATE_CTA_FOUNDER_AR = "فعّل شهرك المجاني الآن — ٠ ر.س بلا بطاقة";
+
 /** «١٬٠٩٦» — the manifest's founder capacity. */
 export const FOUNDER_CAP_AR = amountAr(FOUNDER_MANIFEST_CAPACITY * 100);
 

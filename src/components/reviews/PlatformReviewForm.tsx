@@ -69,9 +69,10 @@ export default function PlatformReviewForm({ isDark }: { isDark: boolean }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rating, body, displayName: name }),
       });
-      const j = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
+      const j = (await res.json().catch(() => null)) as { message?: string; error?: string; status?: string } | null;
       if (res.ok) {
-        setMine({ rating, body: body.trim(), displayName: name.trim() || null, status: "pending" });
+        // l23 (owner س٢٦م): a clean review is published at once by the automatic check
+        setMine({ rating, body: body.trim(), displayName: name.trim() || null, status: j?.status === "approved" ? "approved" : "pending" });
         setStatus({ ok: true, text: j?.message ?? "وصل رأيك وسيظهر بعد المراجعة." });
       } else {
         setStatus({ ok: false, text: j?.error ?? "تعذّر الإرسال، حاول مرة أخرى." });
@@ -96,7 +97,7 @@ export default function PlatformReviewForm({ isDark }: { isDark: boolean }) {
         رأيك في منصة نظامي
       </h2>
       <p className={`mt-1 text-xs leading-relaxed ${muted}`}>
-        يُنشر رأيك بعد مراجعة الإدارة بعلامة «رأي موثّق لمحامٍ مرخّص». اكتب الاسم الذي تقبل ظهوره، أو اتركه فارغاً ليظهر «محامٍ مرخّص» فقط.
+        يُنشر رأيك بعد مراجعته بعلامة «رأي موثّق لمحامٍ مرخّص»، ولا يُنشر رأي فيه أرقام تواصل أو روابط أو ألفاظ مسيئة. اكتب الاسم الذي تقبل ظهوره، أو اتركه فارغاً ليظهر «محامٍ مرخّص» فقط.
       </p>
       {mine && (
         <p className={`mt-3 text-xs font-bold ${isDark ? "text-[#E6CD8E]" : "text-[#0B3D2E]"}`}>

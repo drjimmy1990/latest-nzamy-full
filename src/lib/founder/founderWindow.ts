@@ -262,14 +262,15 @@ export function riyadhDateAr(ms: number): string | null {
 }
 
 /**
- * «النافذة: من ١٨ نوفمبر ٢٠٢٦ حتى ١٧ ديسمبر ٢٠٢٦ (شهر واحد فقط) أو اكتمال
- * المقاعد.» — the last day is the one before the exclusive end.
+ * «النافذة: من ١٨ نوفمبر ٢٠٢٦ حتى ٣١ يناير ٢٠٢٧ أو اكتمال المقاعد.» — the last
+ * day is the one before the exclusive end. l23: «(شهر واحد فقط)» is gone (the
+ * owner extended the window to 31 Jan 2027); /founder prints no date line at all.
  */
 export function windowLineAr(startsAtMs: number, endsAtExclusiveMs: number): string | null {
   const from = riyadhDateAr(startsAtMs);
   const to = riyadhDateAr(endsAtExclusiveMs - 1);
   if (!from || !to) return null;
-  return `النافذة: من ${from} حتى ${to} (شهر واحد فقط) أو اكتمال المقاعد.`;
+  return `النافذة: من ${from} حتى ${to} أو اكتمال المقاعد.`;
 }
 
 /** How long to wait before the next read, in ms; null = no scheduled re-read beyond the periodic one. */

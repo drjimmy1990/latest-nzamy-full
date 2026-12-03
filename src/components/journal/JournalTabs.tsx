@@ -2,10 +2,11 @@
 
 /**
  * JournalTabs — «العدد الشهري» | «الراصد المباشر» (batch l21-journal;
- * delivery 30 Nov §1.5): the two tabs of the lawyer / business menu row
- * «المجلة التشريعية». Drawn on /journal for a signed-in lawyer or business
- * account, and on /ai/monitor + /ai/corp/monitor while the journal switch
- * is on (the monitor pages stay, free, as before).
+ * delivery 30 Nov §1.5): the two tabs of the lawyer / law-firm menu row
+ * «المجلة التشريعية». Drawn on /journal for a signed-in lawyer or law-firm
+ * account (l23, owner 1-Dec س٢٩ — no longer for a business account), and on
+ * /ai/monitor while the journal switch is on (the monitor pages stay, free,
+ * as before; /ai/corp/monitor keeps the mount but draws nothing).
  */
 import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";

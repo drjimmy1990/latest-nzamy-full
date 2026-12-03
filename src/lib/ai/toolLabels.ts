@@ -33,6 +33,8 @@ export const AI_TOOL_LABELS_AR: Readonly<Record<string, string>> = {
   "legal-opinion-consult": "الرأي الفصل — استشارة",
   "legal-opinion-letter": "الرأي الفصل — خطاب",
   "legal-drafter": "الصائغ القانوني",
+  // l21 (owner v4.5, zero tech leak): the customer's name for it is «الصائغ القانوني», never a version.
+  "sayegh-v2": "الصائغ القانوني",
 };
 
 export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
@@ -58,6 +60,7 @@ export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
   "legal-opinion-consult": "/ai/legal-opinion",
   "legal-opinion-letter": "/ai/legal-opinion",
   "legal-drafter": "/ai/draft",
+  "sayegh-v2": null,
 };
 
 export function aiToolLabelAr(id: string): string {

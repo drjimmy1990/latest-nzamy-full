@@ -6717,8 +6717,8 @@ select 'Graph call log + live stats (run 20261121_10)' as check,
 -- 20261122_10 with the deploy; 20261122_20/30/31/40/50 any time.
 -- Docker: supabase/tests/rls/{founder_campaign_nov18,terms_acceptances,service_requests_open_view,
 --   firm_row_write_check,lawyer_registry,academy_certificates_private}.test.sql
-select 'Founder campaign 18 Nov - 17 Dec, advocate only (run 20261122_10)' as check,
-       coalesce((select value ->> 'starts_on' = '2026-11-18' and value ->> 'ends_on' = '2026-12-17'
+select 'Founder campaign 18 Nov - 17 Dec, advocate only (run 20261122_10; l23: 20261223_10 moves the end to 31 Jan 2027)' as check,
+       coalesce((select value ->> 'starts_on' = '2026-11-18' and value ->> 'ends_on' in ('2026-12-17', '2027-01-31')
                    from public.platform_settings where key = 'founder_campaign'), false)
        and coalesce(pg_catalog.pg_get_functiondef(
              (select p.oid from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
@@ -9991,3 +9991,159 @@ select 'l22 journal agent: private Storage bucket journal-media, 2 MB, exactly i
                      from storage.buckets b where b.id = 'journal-media'), false)
        end as ok;
 -- <<< verify:l22_journal_agent
+-- >>> verify:l23_memo (batch l23 memo: the lawyer cancels his LAWYER30 free memo himself, once, before the team takes it — owner س٨)
+-- Run 20261223_30 BEFORE the deploy. Before it: f. After it: t.
+set search_path = '';
+select 'l23 memo: membership_credits.self_cancel_count (not null, >= 0) and free_memo_uses.self_cancelled_at exist (run 20261223_30)' as check,
+       coalesce((select a.attnotnull from pg_catalog.pg_attribute a
+                  where a.attrelid = pg_catalog.to_regclass('public.membership_credits') and a.attname = 'self_cancel_count' and not a.attisdropped), false)
+       and coalesce((select count(*) = 1 from pg_catalog.pg_constraint c
+                      where c.conrelid = pg_catalog.to_regclass('public.membership_credits')
+                        and c.conname = 'membership_credits_self_cancel_count_check'), false)
+       and coalesce((select count(*) = 1 from pg_catalog.pg_attribute a
+                      where a.attrelid = pg_catalog.to_regclass('public.free_memo_uses') and a.attname = 'self_cancelled_at' and not a.attisdropped), false) as ok;
+select 'l23 memo: free_memo_self_cancel is SECURITY DEFINER (search_path ''''), owned by a role trg_01 trusts, service role only (run 20261223_30)' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        and pg_catalog.pg_get_userbyid(p.proowner) in ('postgres', 'supabase_admin', 'service_role')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = pg_catalog.to_regprocedure('public.free_memo_self_cancel(uuid, text, boolean)')), false) as ok;
+select 'l23 memo: free_memo_self_cancel keeps «before the team takes it» (pending_manual_fulfillment, unassigned, undelivered), the limit of 1 and the restore check (run 20261223_30)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, '''pending_manual_fulfillment''') > 0
+                        and pg_catalog.strpos(p.prosrc, 'assigned_to is not null') > 0
+                        and pg_catalog.strpos(p.prosrc, 'deliveredAt') > 0
+                        and pg_catalog.strpos(p.prosrc, 'v_limit    constant int := 1') > 0
+                        and pg_catalog.strpos(p.prosrc, 'self_cancel_count >= v_limit') > 0
+                        and pg_catalog.strpos(p.prosrc, 'free_memo_self_cancel_restore_failed') > 0
+                   from pg_catalog.pg_proc p
+                  where p.oid = pg_catalog.to_regprocedure('public.free_memo_self_cancel(uuid, text, boolean)')), false) as ok;
+SET search_path = public, extensions;  -- back to this file's own path (line 13), not the role default
+-- <<< verify:l23_memo
+-- >>> verify:l23_reviews (batch l23 reviews: automatic check of verified platform reviews, owner س٢٦م)
+-- Run 20261223_40 BEFORE the deploy. Before it: f. After it: t. Reads no policy text; prosrc is the verbatim body.
+select 'l23 reviews: platform_reviews has moderation_source / auto_verdict / auto_reason / auto_checked_at, none readable by authenticated (run 20261223_40)' as check,
+       case when to_regclass('public.platform_reviews') is null then false else
+         coalesce((select count(*) = 4 from pg_catalog.pg_attribute a
+                    where a.attrelid = to_regclass('public.platform_reviews') and not a.attisdropped
+                      and a.attname in ('moderation_source', 'auto_verdict', 'auto_reason', 'auto_checked_at')), false)
+         and not coalesce((select bool_or(has_column_privilege('authenticated', 'public.platform_reviews', a.attname, 'SELECT'))
+                             from pg_catalog.pg_attribute a
+                            where a.attrelid = to_regclass('public.platform_reviews') and not a.attisdropped
+                              and a.attname in ('moderation_source', 'auto_verdict', 'auto_reason', 'auto_checked_at')), true)
+       end as ok;
+select 'l23 reviews: platform_review_auto_approve (pending text checked, switch, verified author) / _auto_hold are definer, service role only; submit clears the check, moderate marks manual (run 20261223_40)' as check,
+       case when to_regprocedure('public.platform_review_auto_approve(uuid, timestamptz, text)') is null
+              or to_regprocedure('public.platform_review_auto_hold(uuid, timestamptz, text)') is null
+              or to_regprocedure('public.platform_review_submit(uuid, integer, text, text)') is null
+              or to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)') is null then false else
+         coalesce((select count(*) = 2 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+                     from pg_catalog.pg_proc p
+                    where p.oid in (to_regprocedure('public.platform_review_auto_approve(uuid, timestamptz, text)'),
+                                    to_regprocedure('public.platform_review_auto_hold(uuid, timestamptz, text)'))), false)
+         and not coalesce(has_function_privilege('anon', 'public.platform_review_auto_approve(uuid, timestamptz, text)', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.platform_review_auto_approve(uuid, timestamptz, text)', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.platform_review_auto_hold(uuid, timestamptz, text)', 'EXECUTE'), true)
+         and coalesce((select strpos(p.prosrc, 'r.updated_at = p_seen_at') > 0 and strpos(p.prosrc, 'r.status = ''pending''') > 0
+                              and strpos(p.prosrc, 'reviews_auto_moderation') > 0 and strpos(p.prosrc, 'moderated_by = null') > 0
+                         from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.platform_review_auto_approve(uuid, timestamptz, text)')), false)
+         and coalesce((select strpos(p.prosrc, 'auto_reason = null') > 0
+                         from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.platform_review_submit(uuid, integer, text, text)')), false)
+         and coalesce((select strpos(p.prosrc, 'updated_at = p_seen_at') > 0 and strpos(p.prosrc, 'moderation_source = ''manual''') > 0
+                         from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)')), false)
+       end as ok;
+-- <<< verify:l23_reviews
+-- >>> verify:l23_journal_auto (batch l23-journal: the journal's automatic monthly publication, owner 1-Dec ENH-17)
+-- Run 20261223_20 BEFORE the deploy. Before it: f. After it: t.
+select 'l23 journal auto: journal_issues carries preview_sent_at / auto_publish_at / vetoed_at / vetoed_by with the 48-hour and veto checks (run 20261223_20)' as check,
+       case when to_regclass('public.journal_issues') is null then false else
+         coalesce((select count(*) = 4 from pg_catalog.pg_attribute
+                    where attrelid = to_regclass('public.journal_issues')
+                      and attname in ('preview_sent_at', 'auto_publish_at', 'vetoed_at', 'vetoed_by') and not attisdropped), false)
+         and coalesce((select count(*) = 2 from pg_catalog.pg_constraint
+                    where conrelid = to_regclass('public.journal_issues') and convalidated
+                      and conname in ('journal_issues_auto_publish_window_check', 'journal_issues_veto_stamp_check')), false)
+         and not coalesce(has_table_privilege('anon', 'public.journal_issues', 'SELECT'), true)
+       end as ok;
+select 'l23 journal auto: an approval without an admin is refused unless previewed, not vetoed and 48 hours past (trigger + function with an empty search_path, run 20261223_20)' as check,
+       case when to_regclass('public.journal_issues') is null then false else
+         coalesce((select t.tgenabled <> 'D' from pg_catalog.pg_trigger t
+                    where t.tgrelid = to_regclass('public.journal_issues')
+                      and t.tgname = 'trg_journal_issues_auto_approve_guard'
+                      and t.tgfoid = to_regprocedure('public.journal_issue_auto_approve_guard()')), false)
+         and coalesce((select p.proconfig @> array['search_path=""']
+                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.journal_issue_auto_approve_guard()')), false)
+       end as ok;
+-- <<< verify:l23_journal_auto
+-- >>> verify:l21_sayegh_v2_staging
+-- l21 Sayegh v2 STAGING ONLY (branch staging/sayegh-v2) — 20261220_50 + 20261220_51.
+-- Read-only, safe to repeat. Every row must say ok = true once both files ran;
+-- before they run the rows say false (the truth), never an error.
+select 'l21 sayegh-v2: ai_prompts and ai_run_stages exist, RLS on, no anon / authenticated privilege (run 20261220_50)' as check,
+       coalesce((select bool_and(case when to_regclass(t) is null then false
+                                      else (select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass(t))
+                                           and not has_table_privilege('anon', t, 'SELECT')
+                                           and not has_table_privilege('authenticated', t, 'SELECT')
+                                           and not has_table_privilege('authenticated', t, 'INSERT') end)
+                   from unnest(array['public.ai_prompts', 'public.ai_run_stages']) as t), false) as ok;
+select 'l21 sayegh-v2: one active text per (tool, stage) (run 20261220_50)' as check,
+       coalesce(to_regclass('public.ai_prompts_one_active_idx') is not null, false) as ok;
+select 'l21 sayegh-v2: platform_settings.sayegh_v2_enabled exists (false until the owner switches the free memo to v2)' as check,
+       coalesce((select pg_catalog.jsonb_typeof(value) = 'boolean' from public.platform_settings where key = 'sayegh_v2_enabled'), false) as ok;
+select 'l21 sayegh-v2: ai_start_run_with_credit pays sayegh-v2 (founder or lawyer30_offer_v4) only while the flag is on, keeps rejoinder / library_question, definer search_path '''' (run 20261220_51)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''sayegh-v2''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'sayegh_v2_enabled') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''lawyer30_offer_v4''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''rejoinder''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''library-assistant''') > 0
+                        and p.prosecdef and p.proconfig @> array['search_path=""']
+                   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname = 'ai_start_run_with_credit' limit 1), false)
+       and coalesce((select pg_catalog.count(*) = 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                      where n.nspname = 'public' and p.proname = 'ai_start_run_with_credit'), false) as ok;
+-- <<< verify:l21_sayegh_v2_staging
+-- >>> verify:l23_sayegh
+-- l23 sayegh (owner 1 Dec 2026 §٦ س١٢/س١٤) — 20261223_50: the super_admin's stage-text functions and the blank fills of a v2 memo.
+-- Read-only, safe to repeat. Before the file runs every row says false (never an error); after it, all true.
+select 'l23 sayegh: ai_prompt_add + ai_prompt_set_status exist, definer, search_path '''', per-stage lock, service role only (run 20261223_50)' as check,
+       coalesce((select pg_catalog.bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                            and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'pg_advisory_xact_lock') > 0
+                                            and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                            and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE'))
+                        and pg_catalog.count(*) = 2
+                   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname in ('ai_prompt_add', 'ai_prompt_set_status')), false) as ok;
+select 'l23 sayegh: ai_run_blank_fills exists, RLS on, no policy, no anon / authenticated privilege (run 20261223_50)' as check,
+       coalesce((select c.relrowsecurity
+                        and not exists (select 1 from pg_catalog.pg_policies p where p.schemaname = 'public' and p.tablename = 'ai_run_blank_fills')
+                        and not pg_catalog.has_table_privilege('anon', c.oid, 'SELECT')
+                        and not pg_catalog.has_table_privilege('authenticated', c.oid, 'SELECT')
+                        and not pg_catalog.has_table_privilege('authenticated', c.oid, 'INSERT')
+                   from pg_catalog.pg_class c where c.oid = pg_catalog.to_regclass('public.ai_run_blank_fills')), false) as ok;
+select 'l23 sayegh: the blank-fill row is tied to its own user''s succeeded sayegh-v2 run, court_ready = no blank left (run 20261223_50)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(t.tgfoid), '''sayegh-v2''') > 0
+                   from pg_catalog.pg_trigger t
+                  where t.tgrelid = pg_catalog.to_regclass('public.ai_run_blank_fills') and t.tgname = 'trg_ai_run_blank_fills_guard'), false)
+       and coalesce((select true from pg_catalog.pg_constraint c
+                       where c.conrelid = pg_catalog.to_regclass('public.ai_run_blank_fills') and c.conname = 'ai_run_blank_fills_ready_check'), false) as ok;
+-- <<< verify:l23_sayegh
+
+-- >>> verify:l23_landing
+-- 2026-12-03 — batch l23 «landing» (owner replies of 1 Dec 2026, file 01 §١
+-- items ٣ and ٤): 20261223_10 moves founder_campaign.ends_on to 2027-01-31
+-- (Riyadh; the 18 Nov campaign only, never shortened); 20261223_11 sets the
+-- counters: founder base_offset 38, library 71, a 1..5 step every 2 days,
+-- crossover_threshold 150 for both. Display only: the seat cap stays the
+-- real seats (founder_reserve_seat / founder_seat_summary, untouched).
+-- Docker: supabase/tests/rls/l23_landing_founder.test.sql
+select 'l23_landing: founder window open through 31 Jan 2027 Riyadh (run 20261223_10)' as check,
+       coalesce((select value ->> 'starts_on' is distinct from '2026-11-18' or (value ->> 'ends_on') >= '2027-01-31'
+                   from public.platform_settings where key = 'founder_campaign'), false)
+       and coalesce(public.founder_campaign_active(timestamptz '2027-01-31 23:59:59+03'), false) as ok;
+select 'l23_landing: counters founder 38 / library 71, 1..5 every 2 days, crossover 150 (run 20261223_11)' as check,
+       coalesce((select value @> '{"base_offset": 38, "step_days": 2, "step_min": 1, "step_max": 5, "crossover_threshold": 150}'::jsonb
+                   from public.platform_settings where key = 'founder_counter'), false)
+       and coalesce((select value @> '{"base_offset": 71, "step_days": 2, "step_min": 1, "step_max": 5, "crossover_threshold": 150}'::jsonb
+                       from public.platform_settings where key = 'library_counter'), false) as ok;
+-- <<< verify:l23_landing

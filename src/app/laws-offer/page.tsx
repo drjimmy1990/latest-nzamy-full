@@ -14,6 +14,8 @@ import {
 } from "@/lib/campaigns/libraryTrialOffer";
 import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignServer";
 import {
+  FREE_HEADLINE_AR,
+  FREE_HEADLINE_CLASS,
   FREE_MEMO_HREF,
   FREE_MEMO_METHOD_AR,
   LAWS_OFFER_BANNER_AR,
@@ -248,6 +250,10 @@ export default async function LawsOfferPage() {
               <h1 id="laws-offer-h1" className="font-brand text-[28px] font-extrabold leading-snug md:text-[42px]">
                 {SAVING ? `وفّر حتى ${SAVING.totalAr} ر.س — ` : ""}شهر كامل (٣٠ يوماً) في المكتبة القانونية + صياغة مذكرة قانونية مجانية لأي نوع
               </h1>
+              {/* l23 (owner 1 Dec §١ item ١, place ١): «مجاناً» very large beside the offer's title — the hero is dark in both themes */}
+              <p data-free-headline="hero" className={`mt-4 ${FREE_HEADLINE_CLASS} text-[#E6CD8E]`}>
+                {FREE_HEADLINE_AR}
+              </p>
               <p className="mt-5 max-w-[36em] text-[#CFE0D7]">
                 {SAVING
                   ? `قيمة الباقة الشهرية ${SAVING.libraryAr} ر.س قبل الضريبة (${SAVING.libraryTotalAr} ر.س شاملة الضريبة) + مذكرة قانونية واحدة لأي نوع من الأنواع السبعة (قيمتها ${SAVING.memoMinAr}–${SAVING.memoMaxAr} ر.س) — لك بـ ٠٫٠٠ ر.س عبر كوبون ${LIBRARY_TRIAL_COUPON}، `
@@ -314,10 +320,18 @@ export default async function LawsOfferPage() {
               مع العرض تحصل على مذكرة قانونية واحدة مجانية، تختار نوعها بنفسك من الأنواع السبعة دون فرق في السعر عليك، ومعها مراجعة ثانية
               مجانية: {FREE_MEMO_METHOD_AR}. ويبقى رصيد المذكرة صالحاً طوال مدة عرضك.
             </p>
+            {/* l23 (owner 1 Dec §١ item ١, place ٢): the free-memo box — «مجاناً» very large, readable in both themes */}
+            <p
+              data-free-headline="memo"
+              className={`mt-6 rounded-2xl border-2 border-[#C8A762] bg-[#FFF8E6] px-5 py-4 ${FREE_HEADLINE_CLASS} text-[#0B3D2E] dark:border-[#E6CD8E]/60 dark:bg-[#E6CD8E]/10 dark:text-[#E6CD8E]`}
+            >
+              {FREE_HEADLINE_AR}
+            </p>
             <ul aria-label="الأنواع السبعة المشمولة بالمذكرة المجانية" className="mt-6 flex flex-wrap gap-2.5">
               {MEMO_KINDS.map((k) => (
                 <li key={k.label} className={chip}>
-                  {k.label} <s className="text-[#9A3B2E] dark:text-[#F3B4A8]">{k.priceAr} ر.س</s> ← <b>مجاناً</b>
+                  {k.label} <s className="text-[#9A3B2E] dark:text-[#F3B4A8]">{k.priceAr} ر.س</s> ←{" "}
+                  <b className="text-base font-black">مجاناً ٠ ر.س</b>
                 </li>
               ))}
             </ul>

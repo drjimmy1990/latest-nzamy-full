@@ -20,6 +20,7 @@ import { resolveToolRuntime, toolAvailability, toolNeedsLicence, toolRoleRefusal
 import { licenceRefusalBody, type VerifiedProviderDecision } from "../auth/verifiedProvider.ts";
 import { readAiToolsSetting } from "./runCore.ts";
 import type { AiToolSpec } from "./tools.ts";
+import { sayeghV2StaffRefusedWith } from "./sayeghV2Platform.ts";
 
 export interface ToolStatus {
   usable: boolean;
@@ -65,6 +66,8 @@ export async function toolStatusWith(
     }
 
     const runtime = resolveToolRuntime(spec, await readAiToolsSetting(admin));
+    // l23 (owner س١٢): the run path's super_admin rule for sayegh-v2, so the screen agrees.
+    if (await sayeghV2StaffRefusedWith(admin, spec.id, runtime.mode, userType === "admin", userId)) return { usable: false };
     return { usable: toolAvailability(runtime.mode, userType === "admin") === "ok" };
   } catch (err) {
     console.error("[ai/tool-status] read failed:", err instanceof Error ? err.name : "unknown");

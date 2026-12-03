@@ -263,6 +263,10 @@ const nextConfig: NextConfig = {
       {
         // Every path. Listed FIRST: when two rules set the same header, the later
         // rule wins, so the stricter Referrer-Policy on /track/:token below stays.
+        // l21 (sayegh staging): /word-addin/* keeps every header too, X-Frame-Options
+        // DENY included. Framing the Word add-in's task pane (Word on the web) needs
+        // a frame-ancestors rule limited to Microsoft's hosts — owner T22, track 2 —
+        // so it is not opened to every site here.
         source: "/:path*",
         headers: SECURITY_HEADERS,
       },

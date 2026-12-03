@@ -1702,6 +1702,7 @@ test("س٢١٤: which tools wait for the licence — the drafting tools only; ne
     "legal-opinion-consult",
     "legal-opinion-letter",
     "najiz-optimizer",
+    "sayegh-v2", // l21 (staging/sayegh-v2): the same drafting work as legal-drafter
   ]);
   for (const t of Object.values(AI_TOOLS)) {
     if (t.roles.includes("individual")) assert.equal(toolNeedsLicence(t), false, t.id);

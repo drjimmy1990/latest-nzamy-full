@@ -5,6 +5,7 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { isJournalSchemaMissing, loadIssue, sendIssueBatch } from "@/lib/journal/journalServer";
 import { cleanMediaPath, openUntilAllowed, openUntilFromInput } from "@/lib/journal/journal";
+import { AUTO_COLUMNS, AUTO_FIRST_PERIOD, type AutoIssueRow } from "@/lib/journal/journalAuto";
 
 /**
  * PATCH /api/v1/admin/journal/issues/[id] — approve, return to draft, or
@@ -31,6 +32,16 @@ import { cleanMediaPath, openUntilAllowed, openUntilFromInput } from "@/lib/jour
  *                          it sends; any status — the first issue
  *                          gets one month automatically when it starts
  *                          sending, owner 11-29).
+ *   l23 (owner 1-Dec §٢ ENH-17, the automatic publication):
+ *   {action: "veto"}       «إيقاف النشر التلقائي لهذا العدد»: a draft of an
+ *                          automated month (December 2026 on) is never
+ *                          approved nor sent by the automation while vetoed
+ *                          (vetoed_at / vetoed_by; the database refuses it
+ *                          too). The admin may still approve and send it.
+ *   {action: "unveto"}     «إلغاء الإيقاف»: back to its auto_publish_at — or
+ *                          the next run, when that time has passed.
+ *   «unapprove» of an issue the automation previewed also vetoes it, so the
+ *   next run does not approve it again.
  */
 export const dynamic = "force-dynamic";
 
@@ -53,7 +64,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!UUID.test(id)) return NextResponse.json({ error: "معرّف غير صالح" }, { status: 400 });
   const body = (await request.json().catch(() => null)) as { action?: unknown } | null;
   const action = body?.action;
-  if (action !== "approve" && action !== "unapprove" && action !== "send" && action !== "update") {
+  if (action !== "approve" && action !== "unapprove" && action !== "send" && action !== "update" && action !== "veto" && action !== "unveto") {
     return NextResponse.json({ error: "إجراء غير معروف" }, { status: 400 });
   }
 
@@ -84,6 +95,36 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!loaded) return NextResponse.json({ error: "العدد غير موجود" }, { status: 404 });
     const { issue, rows } = loaded;
     const nowIso = new Date().toISOString();
+
+    if (action === "veto" || action === "unveto") {
+      if (issue.status !== "draft") return NextResponse.json({ error: "النشر التلقائي يخصّ عدداً لم يُعتمد بعد" }, { status: 409 });
+      if (issue.period_month < AUTO_FIRST_PERIOD) return NextResponse.json({ error: "هذا العدد يُعتمد ويُرسل من هذه الصفحة، فلا نشر تلقائياً له" }, { status: 409 });
+      const veto = action === "veto";
+      let q = db.from("journal_issues")
+        .update(veto ? { vetoed_at: nowIso, vetoed_by: gate.userId } : { vetoed_at: null, vetoed_by: null })
+        .eq("id", id).eq("status", "draft");
+      q = veto ? q.is("vetoed_at", null) : q.not("vetoed_at", "is", null);
+      const { data, error } = await q.select(AUTO_COLUMNS).maybeSingle();
+      if (error) {
+        if (isJournalSchemaMissing(error)) return NextResponse.json({ error: "النشر التلقائي غير مُعدّ في قاعدة البيانات بعد" }, { status: 503 });
+        console.error("[admin/journal/issues/[id] PATCH veto]", error.code ?? "no-code");
+        return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
+      }
+      if (!data) {
+        return NextResponse.json({ error: veto ? "النشر التلقائي موقوف لهذا العدد أصلاً، أو تغيّر العدد للتو" : "النشر التلقائي غير موقوف لهذا العدد، أو تغيّر العدد للتو" }, { status: 409 });
+      }
+      const after = data as unknown as AutoIssueRow;
+      await logAdminAction({
+        actorId: gate.userId,
+        action: veto ? "journal_issue_auto_veto" : "journal_issue_auto_unveto",
+        targetType: "journal_issue",
+        targetId: id,
+        before: { status: issue.status },
+        after,
+        metadata: { period_month: issue.period_month, preview_sent_at: after.preview_sent_at, auto_publish_at: after.auto_publish_at },
+      });
+      return NextResponse.json({ data: after });
+    }
 
     if (action === "update") {
       const b = body as Record<string, unknown>;
@@ -150,6 +191,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if ((count ?? 0) > 0) return NextResponse.json({ error: "بدأ إرسال هذا العدد، فلا يُعاد إلى المسودة" }, { status: 409 });
       update = { status: "draft", approved_by: null, approved_at: null };
       from = "approved";
+      // l23: an issue the automation previewed would be approved again by its next run —
+      // returning it to draft also stops its automatic publication (un-veto to re-arm).
+      const { data: autoRow, error: autoErr } = await db.from("journal_issues").select(AUTO_COLUMNS).eq("id", id).maybeSingle();
+      if (!autoErr && (autoRow as unknown as AutoIssueRow | null)?.preview_sent_at) {
+        Object.assign(update, { vetoed_at: nowIso, vetoed_by: gate.userId });
+      }
     }
 
     const { data, error } = await db.from("journal_issues").update(update).eq("id", id).eq("status", from).select("id, status, approved_at").maybeSingle();

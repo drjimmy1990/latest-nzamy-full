@@ -17,10 +17,11 @@ import { useFounderWindow } from "./FounderWindowProvider";
 const SEATS = { zero: null, one: "مقعد واحد", two: "مقعدان", few: "مقاعد", many: "مقعدًا", hundreds: "مقعد" };
 
 export function PulsePopup({ joinId }: { joinId: string }) {
-  const { view } = useFounderWindow();
+  const { view, seats: shown } = useFounderWindow();
   const offerActive =
     (view.phase === "pre" || view.phase === "opening" || view.phase === "live") && view.seatsLeft !== 0;
-  const seats = view.seatsLeft === null ? null : countPhraseAr(view.seatsLeft, SEATS);
+  // l23 (owner س٢٥): the same «المقاعد المتبقية» as the hero meter (the founder counter); no number without it
+  const seats = shown === null ? null : countPhraseAr(shown.left, SEATS);
   const text = founderPulseText(seats, view.phase === "pre" || view.phase === "opening");
 
   return (

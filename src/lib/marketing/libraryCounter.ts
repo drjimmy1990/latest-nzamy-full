@@ -85,6 +85,74 @@ export function founderCounterSentenceAr(count: number, cap: number): string | n
   return `عدد المحامين المؤسسين المنضمين حتى الآن: ${counterNumberAr(count)}`;
 }
 
+/** What /founder shows in its hero meter (l23): one founder number, two readings. */
+export interface FounderSeatsShown {
+  /** «المنضمون» — the founder counter's number; null when only the sold-out state is known. */
+  joined: number | null;
+  /** «المقاعد المتبقية». */
+  left: number;
+  /** The seat capacity («من ١٬٠٩٦»). */
+  total: number;
+}
+
+/**
+ * l23 (owner replies of 1 Dec 2026, س٢٥ + س٢٦): /founder shows «المنضمون» AND
+ * «المقاعد المتبقية = السقف − العدد» from the SAME founder counter
+ * (library_counter_public(): base_offset 38 + the stored 1–5 steps + the real
+ * paid seats while those stay under crossover_threshold 150; the real count
+ * after it; never down; frozen while the sale is closed) — so the page never
+ * shows «١٬٠٩٦ من ١٬٠٩٦» beside «٣٨ منضماً». Display only: the seat
+ * reservation (founder_reserve_seat) and the sold-out state are the server's
+ * REAL seats (`real` = GET /api/v1/campaigns/active → founder_seat_summary),
+ * never this number.
+ *
+ *   - the real seats are gone (real.seatsLeft === 0) → left 0, whatever the
+ *     counter says;
+ *   - no counter number → null: the meter hides the seat line rather than
+ *     fall back to the real «١٬٠٩٦ من ١٬٠٩٦» (owner س٢٥);
+ *   - otherwise left = cap − count, and never more than the real seats left
+ *     (a live reservation holds a seat the counter does not count).
+ * The counter is ≥ 1 (parseLibraryCounter) and the SQL keeps it ≤ cap − 1
+ * while a seat is free, so «left = total» never happens.
+ */
+export function founderSeatsShown(
+  counter: { count: number; cap: number } | null,
+  real: { seatsLeft: number | null; seatsTotal: number | null },
+): FounderSeatsShown | null {
+  const realTotal = real.seatsTotal !== null && Number.isInteger(real.seatsTotal) && real.seatsTotal > 0 ? real.seatsTotal : null;
+  const valid =
+    counter !== null &&
+    Number.isInteger(counter.count) &&
+    Number.isInteger(counter.cap) &&
+    counter.cap >= 1 &&
+    counter.count >= 1 &&
+    counter.count <= counter.cap;
+  if (real.seatsLeft === 0) {
+    const total = realTotal ?? (valid ? counter!.cap : null);
+    return total === null ? null : { joined: valid ? Math.min(counter!.count, total) : null, left: 0, total };
+  }
+  if (!valid) return null;
+  const total = counter!.cap;
+  const joined = counter!.count;
+  let left = total - joined;
+  if (real.seatsLeft !== null && Number.isInteger(real.seatsLeft) && real.seatsLeft >= 0) left = Math.min(left, real.seatsLeft);
+  return { joined, left: Math.max(0, left), total };
+}
+
+/**
+ * l23 (owner س٢٦: «يثبت عند آخر رقم دون نزول»): the next founder reply on an
+ * open /founder page — never below the one already shown (a stale cached
+ * copy), and a failed read (null) keeps the last good one.
+ */
+export function founderCounterNeverDown(
+  prev: LibraryCounterReply["founder"],
+  next: LibraryCounterReply["founder"],
+): LibraryCounterReply["founder"] {
+  if (next === null) return prev;
+  if (prev !== null && prev.cap === next.cap && next.count < prev.count) return prev;
+  return next;
+}
+
 /**
  * /laws (file 04 §1 ج2): the call to act under the sentence — the LAWYER30
  * month only while it is live, and only to a visitor or a lawyer (the coupon
