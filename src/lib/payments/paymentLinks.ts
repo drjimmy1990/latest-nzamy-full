@@ -217,9 +217,13 @@ export const AMOUNT_FORMAT_AR = "اكتب المبلغ بالريال (رقم م
 export const AMOUNT_MIN_AR = "أقل مبلغ لرابط السداد ١ ر.س";
 /** A typed amount above MAX_TOTAL_HALALAS (the server refuses it too). */
 export const AMOUNT_OVER_MAX_AR = "المبلغ يتجاوز الحد الأقصى لرابط السداد الواحد (١٬٠٠٠٬٠٠٠ ر.س)";
-/** The amount plus 15 % VAT (exclusive mode) above MAX_TOTAL_HALALAS. */
+/**
+ * A WARNING, not a refusal: the amount plus 15 % VAT (exclusive mode) is
+ * above MAX_TOTAL_HALALAS. Whether VAT is added is the server's call (no VAT
+ * before the platform's VAT number is saved), so the form never blocks on it.
+ */
 export const AMOUNT_OVER_MAX_AFTER_VAT_AR =
-  "الإجمالي بعد إضافة ضريبة القيمة المضافة ١٥٪ يتجاوز الحد الأقصى لرابط السداد الواحد (١٬٠٠٠٬٠٠٠ ر.س) — خفّض المبلغ أو اختر «المبلغ شامل الضريبة»";
+  "تنبيه: إن أُضيفت ضريبة القيمة المضافة ١٥٪ تجاوز الإجمالي الحد الأقصى لرابط السداد الواحد (١٬٠٠٠٬٠٠٠ ر.س) ويرفضه الخادم — خفّض المبلغ أو اختر «المبلغ شامل الضريبة»";
 /** The preview box when the typed amount cannot be previewed (owner item ١٢ §2, his wording). */
 export const AMOUNT_PREVIEW_INVALID_AR = "المبلغ غير صالح أو يتجاوز الحد الأقصى المسموح لرابط السداد (١٬٠٠٠٬٠٠٠ ر.س).";
 /** Always under the amount field. */
@@ -324,19 +328,27 @@ export function validateCreateLink(body: unknown): CreateLinkCheck {
 
 /**
  * The create FORM's errors, field by field (the admin screen, in the
- * browser): validateCreateLink's checks, plus the server's total cap —
- * with VAT assumed, as the preview assumes it, so an exclusive-VAT amount
- * whose total passes 1,000,000 SAR is named before the server refuses it.
+ * browser): exactly validateCreateLink's checks — what the form blocks on is
+ * what the server refuses, nothing more.
  */
 export function createLinkFormErrors(body: unknown): CreateLinkFieldErrors {
+  return checkCreateLink(asRecord(body) ?? {}).errors;
+}
+
+/**
+ * The amount field's WARNING (never a block): with VAT added — as the preview
+ * assumes — the total would pass 1,000,000 SAR. The server adds VAT only once
+ * the platform's VAT number is saved, and its own total cap
+ * (paymentLinksCore) is the one that refuses; its refusal then shows above
+ * the button. Null when there is nothing to warn about.
+ */
+export function createLinkAmountWarning(body: unknown): string | null {
   const b = asRecord(body) ?? {};
   const { errors } = checkCreateLink(b);
-  if (!errors.amount && !errors.vatMode) {
-    const h = sarToHalalas(b.amount);
-    const a = h ? linkAmounts(h, b.vatMode as PaymentLinkVatMode, true) : null;
-    if (a && a.totalHalalas > MAX_TOTAL_HALALAS) errors.amount = AMOUNT_OVER_MAX_AFTER_VAT_AR;
-  }
-  return errors;
+  if (errors.amount || errors.vatMode) return null;
+  const h = sarToHalalas(b.amount);
+  const a = h ? linkAmounts(h, b.vatMode as PaymentLinkVatMode, true) : null;
+  return a && a.totalHalalas > MAX_TOTAL_HALALAS ? AMOUNT_OVER_MAX_AFTER_VAT_AR : null;
 }
 
 // ─── references and the public result page ───────────────────────────────────

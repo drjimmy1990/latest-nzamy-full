@@ -24,6 +24,7 @@ import {
   vatModeLabel,
   waMeHref,
   whatsappMessage,
+  createLinkAmountWarning,
   createLinkFormErrors,
   type CreateLinkField,
   type LinkStats,
@@ -192,6 +193,8 @@ export default function PaymentLinksPage() {
 
   // l24 (owner item ١٢): the same checks as the server, field by field.
   const errors = useMemo(() => createLinkFormErrors(form), [form]);
+  // A warning only (exclusive VAT whose total would pass the cap): never blocks the click.
+  const amountWarning = useMemo(() => createLinkAmountWarning(form), [form]);
   const errorFields = CREATE_LINK_FIELDS.filter((f) => errors[f]);
   /** A field's error once it is filled, left, or the button was pressed. */
   const shown = (f: CreateLinkField): string | null => {
@@ -401,6 +404,7 @@ export default function PaymentLinksPage() {
               <label className={label} htmlFor="pl-field-amount">المبلغ (ر.س){req}</label>
               <input id="pl-field-amount" className={inputCls(!!shown("amount"))} dir="ltr" inputMode="decimal" value={form.amount} {...fieldProps("amount")} onChange={(e) => set("amount", e.target.value)} placeholder="1150.00" />
               <FieldError id="pl-err-amount" msg={shown("amount")} />
+              {!shown("amount") && amountWarning ? <p className="mt-1 text-[11px] font-bold text-amber-300">{amountWarning}</p> : null}
               <p className="mt-1 text-[11px] text-zinc-500">{AMOUNT_RANGE_HINT_AR}</p>
             </div>
             <div>

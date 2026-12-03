@@ -23,6 +23,7 @@ import {
   EXPIRY_RANGE_AR,
   MAX_TOTAL_HALALAS,
   PAYMENT_LINK_STATUS_AR,
+  createLinkAmountWarning,
   createLinkFormErrors,
   decideFromInvoice,
   invoiceMatchesLink,
@@ -258,12 +259,15 @@ test("the owner's amounts: 9999999999 and 2000000 are refused as OVER THE MAXIMU
   for (const bad of ["", "abc", "-5", "1.234", "0"]) assert.deepEqual(readLinkAmount(bad), { ok: false, error: AMOUNT_FORMAT_AR }, bad);
 });
 
-test("exclusive VAT: the form names a total above 1,000,000 SAR; the server's body check leaves it to the VAT-aware cap", () => {
+test("exclusive VAT above the cap after tax: a WARNING on the form, never a block — the server's VAT-aware cap decides", () => {
   const body = { ...goodForm, amount: "900000", vatMode: "exclusive" };
-  assert.equal(createLinkFormErrors(body).amount, AMOUNT_OVER_MAX_AFTER_VAT_AR);
+  assert.equal(createLinkAmountWarning(body), AMOUNT_OVER_MAX_AFTER_VAT_AR);
+  assert.equal(createLinkFormErrors(body).amount, undefined, "not a blocking error: without a VAT number the server accepts it");
   assert.equal(validateCreateLink(body).ok, true, "the server decides with the real VAT status (paymentLinksCore)");
-  assert.equal(createLinkFormErrors({ ...body, vatMode: "inclusive" }).amount, undefined);
-  assert.equal(createLinkFormErrors({ ...body, vatMode: "agency_pass_through_234" }).amount, undefined);
+  assert.equal(createLinkAmountWarning({ ...body, vatMode: "inclusive" }), null);
+  assert.equal(createLinkAmountWarning({ ...body, vatMode: "agency_pass_through_234" }), null);
+  assert.equal(createLinkAmountWarning({ ...body, amount: "869565.21" }), null, "≤ 1,000,000 SAR after VAT");
+  assert.equal(createLinkAmountWarning({ ...body, amount: "9999999999" }), null, "a typed amount over the cap is an ERROR, not a warning");
 });
 
 test("every field's reason at once (the form), the first one in order (the server) — one set of checks", () => {
@@ -300,6 +304,7 @@ test("the admin screen: a clickable button, per-field errors, the owner's previe
   assert.doesNotMatch(page, /disabled=\{!canSubmit/, "the silent grey button is gone");
   assert.match(page, /disabled=\{busy === "create"\}/);
   assert.match(page, /createLinkFormErrors\(form\)/);
+  assert.match(page, /createLinkAmountWarning\(form\)/);
   assert.match(page, /AMOUNT_PREVIEW_INVALID_AR/);
   assert.match(page, /AMOUNT_RANGE_HINT_AR/);
   assert.match(page, /preview\.totalHalalas > MAX_TOTAL_HALALAS/);
