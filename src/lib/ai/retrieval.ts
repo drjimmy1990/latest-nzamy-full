@@ -31,7 +31,7 @@ import { parseSearchQuery } from "../../utils/normalizeArabic.ts";
 import { articleDisplayLabel } from "../../app/api/library/laws/[slug]/_article-label.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 import { stripArticleAuditNotes } from "../library/lawPreambleBlocks.ts";
-import { lawNamePattern, rankLaws } from "./citationCheck.ts";
+import { coreTitle, lawNamePattern, rankLaws } from "./citationCheck.ts";
 import { citedStatus, type CitedStatus } from "./citationStatus.ts";
 import { articleRefs, bareArticleNumbers, lawNames, stripFraming } from "./questionRefs.ts";
 
@@ -249,6 +249,46 @@ export function buildSources(
   return { sources, map };
 }
 
+/** A repealed article (articles.status) or law (laws.status, «ملغى»). */
+const isRepealed = (status: unknown): boolean => str(status).trim() === "repealed";
+
+/**
+ * Owner package 1–2 Dec, item ١٥: a repealed text never crowds out one in
+ * force. The rows in force first, then the repealed ones — each group in its
+ * own order, nothing dropped (a question with only repealed hits still gets
+ * them, marked «مادة ملغاة» for the model). A row is repealed when the article
+ * is, or its law is. The one exception: the law the reader is on, or names,
+ * when that law is itself repealed — it is what they asked about.
+ *
+ * Pure: also the graph's article hits (status + law_slug).
+ */
+export function inForceFirst<T extends { status?: unknown; law_slug?: unknown }>(
+  rows: readonly T[],
+  repealedLaws: ReadonlySet<string>,
+  scopeSlug: string | null,
+): T[] {
+  const moved = (r: T) => {
+    const slug = str(r.law_slug);
+    if (scopeSlug && slug === scopeSlug && repealedLaws.has(slug)) return false;
+    return isRepealed(r.status) || repealedLaws.has(slug);
+  };
+  return [...rows.filter((r) => !moved(r)), ...rows.filter(moved)];
+}
+
+/** The laws' titles, and which of them are repealed — one query. A failure costs only the titles. */
+async function lawFacts(admin: ServiceClient, slugs: readonly string[]): Promise<{ titles: Map<string, string>; repealed: Set<string> }> {
+  const titles = new Map<string, string>();
+  const repealed = new Set<string>();
+  if (slugs.length === 0) return { titles, repealed };
+  const { data, error } = await admin.schema("library").from("laws").select("slug, title, status").in("slug", [...slugs]);
+  if (error) console.warn("[ai/retrieval] law titles", error.code, error.message);
+  for (const l of (data ?? []) as Row[]) {
+    titles.set(str(l.slug), str(l.title));
+    if (isRepealed(l.status)) repealed.add(str(l.slug));
+  }
+  return { titles, repealed };
+}
+
 type RpcRows = { rows: Row[]; ranked: boolean };
 
 async function rankedRows(
@@ -300,8 +340,17 @@ async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSi
       if (!signal.aborted) console.warn("[ai/retrieval] law by name", error.code, error.message);
       return null;
     }
-    const best = rankLaws(candidate, (data ?? []) as Array<{ slug: string; title: string; status: string | null }>)[0];
-    if (best) return best.slug;
+    const ranked = rankLaws(candidate, (data ?? []) as Array<{ slug: string; title: string; status: string | null }>);
+    if (ranked.length === 0) continue;
+    // Owner item ١٥: of two laws that match the name equally well (an old one
+    // repealed, its replacement in force), the one in force is searched.
+    const want = coreTitle(candidate);
+    const tier = (l: { title: string }) => {
+      const t = coreTitle(l.title);
+      return t === want ? 0 : t.startsWith(want) ? 1 : 2;
+    };
+    const best = ranked.find((l) => tier(l) === tier(ranked[0]) && !isRepealed(l.status)) ?? ranked[0];
+    return best.slug;
   }
   return null;
 }
@@ -614,12 +663,11 @@ export async function retrieveLibrary(
           }
         }
 
-        const leadSlugs = [...new Set(leadRows.map((a) => str(a.law_slug)).filter(Boolean))];
-        const leadTitles = new Map<string, string>();
-        if (leadSlugs.length > 0) {
-          const { data } = await admin.schema("library").from("laws").select("slug, title").in("slug", leadSlugs);
-          for (const l of (data ?? []) as Row[]) leadTitles.set(str(l.slug), str(l.title));
-        }
+        // One query: the lead's law titles, and which laws of the graph's article hits are repealed.
+        const graphArticles = (graphOutcome.articles ?? []).filter((h): h is GraphRpcHit => Boolean(h));
+        const factSlugs = [...new Set([...leadRows.map((a) => str(a.law_slug)), ...graphArticles.map((h) => str(h.law_slug))].filter(Boolean))];
+        const facts = await lawFacts(admin, factSlugs);
+        const leadTitles = facts.titles;
 
         const builtLead = buildSources(leadRows, [], leadTitles, pinned ? str(pinned.id) : null);
         const sources: PackageSource[] = [...builtLead.sources];
@@ -661,7 +709,8 @@ export async function retrieveLibrary(
           }
         };
 
-        appendGraphHits(graphOutcome.articles, limits.laws);
+        // Owner item ١٥: a repealed article never takes an in-force one's place.
+        appendGraphHits(inForceFirst(graphArticles, facts.repealed, resolvedScopeSlug), limits.laws);
         appendGraphHits(graphOutcome.principles, limits.principles);
         appendGraphHits(graphOutcome.decrees, decreeLimit);
         appendGraphHits(graphOutcome.feqh, feqhLimit);
@@ -701,21 +750,23 @@ export async function retrieveLibrary(
     for (const r of [pinned, ...directRows]) {
       if (r && str(r.id) && !seen.has(str(r.id))) (seen.add(str(r.id)), lead.push(r));
     }
-    const searched = [...interleave(scopedLists, limits.laws + lead.length), ...interleave(lawLists, limits.laws + lead.length)].filter(
+    // Owner item ١٥: every row the searches fetched (FETCH_PER_QUERY each) is
+    // a candidate, so in-force hits further down take the places of repealed
+    // ones (inForceFirst); with no repealed hit the cut is exactly what it was
+    // (interleave keeps its prefix, and the law's own hits still go first).
+    const every = (lists: Row[][]) => interleave(lists, lists.reduce((n, l) => n + l.length, 0));
+    const searched = [...every(scopedLists), ...every(lawLists)].filter(
       (a) => !seen.has(str(a.id)) && (seen.add(str(a.id)), true),
     );
-    const articles = [...lead, ...searched].slice(0, limits.laws + (pinned ? 1 : 0));
+    const facts = await lawFacts(admin, [...new Set([...lead, ...searched].map((a) => str(a.law_slug)).filter(Boolean))]);
+    // Resolved already by the law's own search whenever there is a hit.
+    const scopeSlug = searched.length > 0 ? await named.scopeSlug() : null;
+    // The named articles stay first (articleByNumber already takes the version in force).
+    const articles = [...lead, ...inForceFirst(searched, facts.repealed, scopeSlug)].slice(0, limits.laws + (pinned ? 1 : 0));
     const principles = interleave(principleLists, limits.principles);
 
-    const lawSlugs = [...new Set(articles.map((a) => str(a.law_slug)).filter(Boolean))];
-    const titles = new Map<string, string>();
-    if (lawSlugs.length > 0) {
-      const { data, error } = await admin.schema("library").from("laws").select("slug, title").in("slug", lawSlugs);
-      if (error) console.warn("[ai/retrieval] law titles", error.code, error.message);
-      for (const l of (data ?? []) as Row[]) titles.set(str(l.slug), str(l.title));
-    }
     trace({ path: "keyword", ...graphTrace });
-    return buildSources(articles, principles, titles, pinned ? str(pinned.id) : null);
+    return buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null);
   } finally {
     clearTimeout(timer);
   }

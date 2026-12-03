@@ -10,8 +10,13 @@
  * The chat itself lives in the law reader (src/app/laws/**, another builder's
  * files): it mounts this component and passes `scope` to askLibrary — see the
  * l11-ai report for the exact lines.
+ *
+ * Owner package 1–2 Dec, item ١٥: only the kinds the search serves today are
+ * shown (tools.ts LIBRARY_SCOPES_LIVE: «أنظمة»، «مبادئ»). The «أوامر» and «فقه»
+ * chips, marked as coming soon, are gone; a kind comes back the day it is added to that list.
+ * The server still refuses a kind it does not serve.
  */
-import { LIBRARY_SCOPES, LIBRARY_SCOPES_LIVE, type LibraryScope } from "@/lib/ai/tools";
+import { LIBRARY_SCOPES_LIVE, type LibraryScope } from "@/lib/ai/tools";
 
 export type LibraryScopeChoice = LibraryScope | "all";
 
@@ -23,7 +28,7 @@ export const LIBRARY_SCOPE_LABELS_AR: Readonly<Record<LibraryScopeChoice, string
   fiqh: "فقه",
 };
 
-const CHOICES: readonly LibraryScopeChoice[] = ["all", ...LIBRARY_SCOPES];
+const CHOICES: readonly LibraryScopeChoice[] = ["all", ...LIBRARY_SCOPES_LIVE];
 
 /** The run input's field for a choice: nothing for «الكل». */
 export function scopeField(choice: LibraryScopeChoice): { scope?: LibraryScope } {
@@ -45,16 +50,13 @@ export default function LibraryScopeChips({
     <div role="radiogroup" aria-label="ابحث في" className="flex flex-wrap items-center gap-1.5" dir="rtl">
       {CHOICES.map((c) => {
         const on = c === value;
-        // «أوامر» / «فقه»: not served by the AI search yet (tools.ts LIBRARY_SCOPES_LIVE).
-        const soon = c !== "all" && !LIBRARY_SCOPES_LIVE.includes(c);
         return (
           <button
             key={c}
             type="button"
             role="radio"
             aria-checked={on}
-            disabled={disabled || soon}
-            title={soon ? "قريباً" : undefined}
+            disabled={disabled}
             onClick={() => onChange(c)}
             className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
               on
@@ -62,7 +64,7 @@ export default function LibraryScopeChips({
                 : isDark ? "border-white/[0.08] text-zinc-400 hover:text-zinc-200" : "border-zinc-200 text-zinc-500 hover:text-zinc-700"
             }`}
           >
-            {LIBRARY_SCOPE_LABELS_AR[c]}{soon ? " (قريباً)" : ""}
+            {LIBRARY_SCOPE_LABELS_AR[c]}
           </button>
         );
       })}
