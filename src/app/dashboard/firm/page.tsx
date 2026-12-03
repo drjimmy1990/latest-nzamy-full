@@ -16,7 +16,6 @@ import { useFirmRole } from "./firmRoleContext";
 import { readWorkflowRequestsByReceiver, type WorkflowRequest } from "@/lib/workflowStore";
 import { isDemoMode } from "@/lib/runtimeMode";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
-import { FirmProfileReadinessPanel } from "@/components/dashboard/firm/FirmProfileReadinessPanel";
 import StickyNotesWall from "@/components/dashboard/notes/StickyNotesWall";
 
 // ─── Mock KPIs ────────────────────────────────────────────────────────────────
@@ -115,7 +114,9 @@ export default function FirmDashboardPage() {
 
       {/* ── Onboarding Welcome (first-visit only) ── */}
       <OnboardingBanner role="firm" name={name} isDark={isDark} />
-      <FirmProfileReadinessPanel />
+      {/* Owner item ١٧ (1 Dec 2026, batch l24): no panel of unfinished modules
+          here any more («غير مكتملة» / «قريباً» rows); each such module's own
+          page still says so (UnfinishedModuleNote or the «قريباً» gate). */}
 
       {/* ── Header ── */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -275,37 +276,8 @@ export default function FirmDashboardPage() {
         </div>
       )}
 
-      {/* ── Analytics CTA (manager/senior only) ── */}
-      {role.can.viewAnalytics ? (
-        <div className={`${CARD(isDark)} flex items-center justify-between gap-4`}>
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-royal/8">
-              <ChartBar size={18} weight="duotone" className="text-royal" />
-            </div>
-            <div>
-              <p className={`text-sm font-bold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>
-                {isAr ? "تقرير الأداء الشهري" : "Monthly Performance Report"}
-              </p>
-              <p className={`text-[11px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-                {isAr ? "معدل إغلاق القضايا، الإيرادات، الأداء الفردي" : "Case close rate, revenue, individual KPIs"}
-              </p>
-            </div>
-          </div>
-          <Link href="/dashboard/firm/analytics"
-            className="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl bg-royal text-white text-xs font-bold hover:bg-royal-light transition-colors"
-          >
-            {isAr ? "عرض التقرير" : "View Report"}
-            <ArrowLeft size={13} className={isAr ? "" : "rotate-180"} />
-          </Link>
-        </div>
-      ) : (
-        <div className={`${CARD(isDark)} flex items-center gap-3 opacity-50`}>
-          <Lock size={16} className={isDark ? "text-zinc-600" : "text-slate-300"} weight="fill" />
-          <p className={`text-[12px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-            {isAr ? "التقارير والتحليلات — متاحة للمحامي الأول والمدير" : "Reports & Analytics — available to Senior Lawyer & Manager"}
-          </p>
-        </div>
-      )}
+      {/* No «تقرير الأداء الشهري» card and no locked «التقارير والتحليلات» line
+          (owner item ١٧, l24): /dashboard/firm/analytics is a «قريباً» page. */}
 
       {/* ── AI Quick Actions ── */}
       <div className={CARD(isDark)}>

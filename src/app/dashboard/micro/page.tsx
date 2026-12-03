@@ -6,7 +6,7 @@ import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
 import { isLibraryHref } from "@/lib/library/accountAccess";
 import Link from "next/link";
 import {
-  Robot, ChatCircle, Scan, Briefcase, ShieldStar,
+  Robot, ChatCircle, Briefcase, ShieldStar,
   Percent, Buildings, Warning, CheckCircle, ArrowLeft,
   FileText, Scales, Users, Gavel,
   Lightning, BookOpen, HandCoins, CalendarBlank,
@@ -16,7 +16,6 @@ import { useTheme } from "@/components/ThemeProvider";
 import LegalLibraryBanner from "@/components/LegalLibraryBanner";
 import EscalationFlow from "@/components/EscalationFlow";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
-import { SectorProfileReadinessPanel } from "@/components/dashboard/sector/SectorProfileReadinessPanel";
 import { isDemoMode } from "@/lib/runtimeMode";
 
 // ─── Spring config (design-taste-frontend: MOTION_INTENSITY 6) ───────────────
@@ -46,21 +45,21 @@ const QUICK_LINKS = [
   { labelAr: "المكتبة القانونية",  labelEn: "Legal Library",     href: "/laws",                                icon: BookOpen   },
 ];
 
-const NAV_LINKS = [
+// Owner item ١٧ (1 Dec 2026, batch l24): «مستنداتي» (/dashboard/micro/documents)
+// is a «قريباً» page in production, so it is no longer linked here.
+const NAV_LINKS: { href?: string; hrefSuffix?: string; labelAr: string; labelEn: string; icon: typeof Briefcase }[] = [
   { hrefSuffix: "/contracts",  labelAr: "عقودي",            labelEn: "My Contracts",  icon: Briefcase  },
-  { hrefSuffix: "/documents",  labelAr: "مستنداتي",          labelEn: "My Documents",  icon: Scan       },
   // «سوق المهنيين» removed (LIVE-F07): /dashboard/micro/marketplace has no page
   // and the marketplace is not available yet.
   { href: "/laws",             labelAr: "المكتبة القانونية", labelEn: "Legal Library", icon: BookOpen   },
 ];
 
-// Wave 1 task 6: /ai/analyze ends at the beta gate (betaGatedRoutes.ts). /ai/micro
-// opens the contract drafter for three cases and is «قريباً» for the rest (S3-05),
-// so both cards say «قريباً».
+// Owner item ١٧ (1 Dec 2026, batch l24): the «افحص مستنداً» (/ai/analyze, the
+// beta gate's card for a business) and «مساعد المنشآت» (/ai/micro, «قريباً»;
+// the proxy now sends that address to /ai/quick-answer) cards are gone. The
+// quick legal question is the one AI tool a small business can use today.
 const AI_TOOLS = [
-  { href: "/ai/quick-answer",   labelAr: "اسأل سؤالاً قانونياً", labelEn: "Ask a Legal Question", descAr: "إجابة فورية",          descEn: "Instant answer",          icon: ChatCircle, primary: true },
-  { href: "/ai/analyze",       labelAr: "افحص مستنداً",           labelEn: "Scan a Document",      descAr: "قريباً",               descEn: "Coming soon",      icon: Scan,       primary: false },
-  { href: "/ai/micro",         labelAr: "مساعد المنشآت",          labelEn: "Business Assistant",   descAr: "قريباً",               descEn: "Coming soon",   icon: Robot,      primary: false },
+  { href: "/ai/quick-answer",   labelAr: "اسأل سؤالاً قانونياً", labelEn: "Ask a Legal Question", descAr: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", descEn: "One question, an answer grounded in Saudi law", icon: ChatCircle, primary: true },
 ];
 
 const CONTRACT_TEMPLATES = [
@@ -98,9 +97,6 @@ export default function MicroDashboardPage() {
       {/* -- Onboarding Welcome (first-visit only) -- */}
       <OnboardingBanner role="micro" name={name} isDark={isDark} />
 
-      <SectorProfileReadinessPanel sector="micro" />
-
-
       {/* ── Header ── */}
       <motion.div variants={fadeUp} initial="hidden" animate="show" custom={0}
         className="flex items-start justify-between gap-4">
@@ -110,7 +106,7 @@ export default function MicroDashboardPage() {
           </h1>
           <p className={`text-sm ${muted}`}>
             {businessType
-              ? (isAr ? `نظرة سريعة على اشتراطات ${businessType}` : `Quick look at ${businessType} requirements`)
+              ? (isAr ? `لوحة التحكم — ${businessType}` : `Dashboard — ${businessType}`)
               : (isAr ? "لوحة التحكم — منشأتك" : "Dashboard — your business")}
           </p>
         </div>
@@ -195,7 +191,10 @@ export default function MicroDashboardPage() {
         </div>
       </motion.div>
 
-      {/* ── Requirements Status ── */}
+      {/* ── Requirements Status (demo mode only, LIVE-F07; item ١٧: production
+          no longer shows the card, its «not read yet» note or its link to the
+          «قريباً» requirements page) ── */}
+      {isDemoMode && (
       <motion.div variants={fadeUp} initial="hidden" animate="show" custom={3} className={card}>
         <div className="flex items-center justify-between mb-4 p-5 pb-0">
           <h2 className={`text-sm font-bold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>
@@ -207,13 +206,6 @@ export default function MicroDashboardPage() {
           </Link>
         </div>
         <div className="px-5 pb-5 space-y-2">
-          {requirements.length === 0 && (
-            <p className={`text-[12px] leading-relaxed ${muted}`}>
-              {isAr
-                ? "لا تُقرأ حالة اشتراطاتك ورخصك من أي جهة بعد، فلا تعرض هذه اللوحة تواريخ انتهاء ولا تنبيهات تجديد. راجع مواعيد رخصك من مصادرها الرسمية."
-                : "Your licence and requirement statuses are not read from any authority yet, so no expiry dates or renewal alerts are shown here."}
-            </p>
-          )}
           {requirements.map((req, i) => {
             const Icon = req.icon;
             const isWarn = req.status === "needs_action";
@@ -292,6 +284,7 @@ export default function MicroDashboardPage() {
           )}
         </div>
       </motion.div>
+      )}
 
       {/* ── AI Tools — Asymmetric 2+1 (not 3-equal-columns) ── */}
       <motion.div variants={fadeUp} initial="hidden" animate="show" custom={4} className={card}>
@@ -302,8 +295,7 @@ export default function MicroDashboardPage() {
           </p>
         </div>
 
-        {/* Asymmetric: primary tool large, 2 secondary smaller */}
-        <div className="px-5 pb-5 grid grid-cols-1 sm:grid-cols-3 gap-3" style={{ gridTemplateColumns: "2fr 1fr 1fr" }}>
+        <div className="px-5 pb-5">
           {/* Primary — large */}
           {(() => {
             const tool = AI_TOOLS[0];
@@ -326,22 +318,6 @@ export default function MicroDashboardPage() {
             );
           })()}
 
-          {/* Secondary tools */}
-          {AI_TOOLS.slice(1).map((tool) => {
-            const Icon = tool.icon;
-            return (
-              <Link key={tool.href} href={tool.href}
-                className={`flex flex-col gap-2 p-4 rounded-2xl border transition-all hover:scale-[1.02] active:scale-[0.98] ${
-                  isDark ? "border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05]" : "border-slate-100 hover:border-[#0B3D2E]/20 hover:bg-[#0B3D2E]/[0.02]"
-                }`}>
-                <Icon size={18} weight="duotone" className={isDark ? "text-zinc-400" : "text-slate-500"} />
-                <p className={`text-[12px] font-semibold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
-                  {isAr ? tool.labelAr : tool.labelEn}
-                </p>
-                <p className={`text-[10px] ${muted}`}>{isAr ? tool.descAr : tool.descEn}</p>
-              </Link>
-            );
-          })}
         </div>
       </motion.div>
 

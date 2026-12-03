@@ -200,20 +200,20 @@ test("dashboards: no gated tool is offered as working", () => {
   const services = read("app/dashboard/client/services/page.tsx");
   assert.match(services, /const soon = isTerminalToolHref\(service\.route\)/);
   assert.match(services, /comingSoon: soon/);
-  const gov = read("app/dashboard/government/page.tsx");
-  assert.match(gov, /function SoonChip/);
-  assert.equal((gov.match(/<SoonChip href=/g) ?? []).length, 4, "featured, grid, header and quick-nav links each carry the chip");
   assert.doesNotMatch(read("app/dashboard/firm/page.tsx"), /href: "\/ai\/report-generator"/);
-  let gated = 0;
-  const ngo = read("app/dashboard/ngo/page.tsx");
-  for (const m of ngo.matchAll(/sub: "([^"]+)",\s+href: "([^"]+)"/g)) {
-    if (isTerminalToolHref(m[2])) { gated++; assert.equal(m[1], COMING_SOON_BADGE_AR, m[2]); }
+  // l24 (owner ١٧, 1 Dec 2026: «أي شيء زي كدا يتشال»): the government, NGO,
+  // micro and provider homes used to list gated tools behind a «قريباً» chip
+  // (government 4 chips, ngo 3 + micro 1 cards). They now link none at all, and
+  // the arbitrator's sample grid (ArbitratorDashboard) is drawn in demo mode only.
+  for (const home of ["government", "ngo", "micro", "provider"]) {
+    const code = read(`app/dashboard/${home}/page.tsx`);
+    const hrefs = [...code.matchAll(/href[:=]\s*\{?["'`](\/[^"'`$]+)["'`]/g)].map((m) => m[1]);
+    assert.ok(home === "provider" || hrefs.length > 0, `${home}: the scan found its links`);
+    for (const href of hrefs) assert.ok(!isTerminalToolHref(href), `${home} links the gated ${href}`);
+    assert.doesNotMatch(code, /SoonChip|COMING_SOON_BADGE_AR/, home);
   }
-  const micro = read("app/dashboard/micro/page.tsx");
-  for (const m of micro.matchAll(/href: "(\/ai\/[^"]+)",[^\n]*descAr: "([^"]+)"/g)) {
-    if (isTerminalToolHref(m[1])) { gated++; assert.equal(m[2], COMING_SOON_BADGE_AR, m[1]); }
-  }
-  assert.equal(gated, 4, "ngo (3, governance checker since l9 row 59) + micro (1) gated cards found");
+  assert.doesNotMatch(read("app/dashboard/provider/page.tsx"), /ArbitratorDashboard/);
+  assert.match(read("app/dashboard/provider/_demo.tsx"), /return <ArbitratorDashboard \/>;/);
 });
 
 test("fix round 1 (I4, I5): the micro request catalogue and the arbitrator's tool grid mark gated tools «قريباً»", () => {

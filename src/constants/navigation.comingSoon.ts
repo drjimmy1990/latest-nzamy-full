@@ -74,8 +74,9 @@ export function isUnbuiltItem(item: SidebarItem): boolean {
 
 /**
  * A dashboard's own home row (/dashboard/<type>) is never hidden, even when
- * its page is a «قريباً» notice (the provider's): without it the menu has no
- * way back to the account's dashboard. Its badge stays, so it promises nothing.
+ * its page is a «قريباً» notice (the provider's was, until batch l24): without
+ * it the menu has no way back to the account's dashboard. Its badge stays, so it
+ * promises nothing.
  */
 export function isDashboardHomeHref(href: string): boolean {
   return /^\/dashboard\/[a-z]+$/.test(href);

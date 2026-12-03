@@ -1,12 +1,15 @@
 "use client";
 
 /**
- * /dashboard/provider — لوحة تحكم مزوّد الخدمة
+ * /dashboard/provider — the DEMO screen only (isDemoMode; page.tsx draws it).
+ * Owner item ١٧ (1 Dec 2026, batch l24) moved it out of page.tsx: every figure
+ * and every row below is fixed sample data, most links open «قريباً» pages, and
+ * a signed-in provider never sees it — page.tsx is his real home.
  * ──────────────────────────────────────────────
  * مزوّد الخدمة ≠ محامٍ
  * هذه الصفحة مخصصة لـ: الموثّق / المُعقِّب / المترجم / المحكّم / المستشار المتخصص
  *
- * تعرض:
+ * تعرض (وضع العرض فقط):
  *  - إحصاءات الأعمال: «قريباً» حتى يُفعَّل سوق الخدمات
  *  - آخر 5 طلبات في السوق تناسب خدماته
  *  - عروضه الجارية (مقبولة / في انتظار الموافقة)
@@ -28,14 +31,12 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import ArbitratorDashboard from "./components/ArbitratorDashboard";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
-import { isDemoMode } from "@/lib/runtimeMode";
-import DashboardComingSoon from "@/components/ui/DashboardComingSoon";
 import {
   MY_OFFERS, MARKET_REQUESTS, REVIEWS, UPCOMING,
   OFFER_STATUS_CONFIG, URGENCY_CONFIG, fadeUp,
 } from "./_data";
 
-function ProviderDashboardPageDemo() {
+export default function ProviderDashboardPageDemo() {
   const { isDark, isRTL } = useTheme();
   const user = useUser();
   const [mounted, setMounted] = useState(false);
@@ -511,20 +512,4 @@ function ProviderDashboardPageDemo() {
       </div>
     </div>
   );
-}
-
-// File 15 row 27 (batch l9): «حذف بيانات وهمية من اللوحات» — real data or
-// «قريباً». This page rendered fixed rows (العروض الجارية وطلبات السوق والتقييمات والمواعيد القادمة وإحصاءات الأعمال) as if
-// they were the signed-in account's; no table or route backs them. Outside
-// demo mode it is now «قريباً»; the demo screen above is kept for demo mode only.
-export default function ProviderDashboardPage() {
-  if (!isDemoMode) {
-    return (
-      <DashboardComingSoon
-        title="لوحة مزوّد الخدمة"
-        description="هذه الصفحة غير متاحة حالياً. العروض الجارية وطلبات السوق والتقييمات والمواعيد القادمة وإحصاءات الأعمال التي كانت تظهر هنا بيانات ثابتة لا تخص حسابك. لا توجد بيانات حقيقية خلف هذه الصفحة بعد، فلا تُعرض بيانات افتراضية مكانها."
-      />
-    );
-  }
-  return <ProviderDashboardPageDemo />;
 }

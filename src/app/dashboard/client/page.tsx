@@ -235,8 +235,9 @@ export default function ClientDashboard() {
   const { isDark } = useTheme();
   const user = useUser();
   const [aiInput, setAiInput] = useState("");
-  // l9 row 30: the box says «قريباً» while the admin's tool switch keeps the
-  // quick question closed for this account (null = not known yet).
+  // l9 row 30: the admin's tool switch can keep the quick question closed for
+  // this account (null = not known yet). Owner item ١٧ (l24): the box is then
+  // not drawn at all, instead of saying «قريباً».
   const quickAnswerOpen = useToolUsable("quick-answer");
   /**
    * The summary read, in the same three-state shape the documents card below
@@ -1270,7 +1271,8 @@ export default function ClientDashboard() {
       </motion.div>
       )}
 
-      {/* ══ Section 6 — AI Quick Question ═══════════════════════════════════════ */}
+      {/* ══ Section 6 — AI Quick Question (hidden while the tool is off) ═══════════ */}
+      {quickAnswerOpen !== false && (
       <motion.div variants={fadeUp} initial="hidden" animate="show" custom={6}>
         <div className={`${card} p-6`}>
           <div className="flex items-center gap-3 mb-5">
@@ -1280,9 +1282,7 @@ export default function ClientDashboard() {
             <div>
               <p className={`text-[14px] font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>لديك سؤال قانوني؟</p>
               <p className={`text-[12px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-                {quickAnswerOpen === false
-                  ? "قريباً — السؤال القانوني السريع لم يُتح لحسابك بعد"
-                  : "اسأل بالكلام العادي — إجابة مختصرة من نصوص الأنظمة مع رابط كل نص"}
+                اسأل بالكلام العادي — إجابة مختصرة من نصوص الأنظمة مع رابط كل نص
               </p>
             </div>
           </div>
@@ -1301,11 +1301,6 @@ export default function ClientDashboard() {
             {/* File 15 row 30 (l9): /ai/consult is the beta gate, so «اسأل» landed
                 on «قريباً». The live general tool every account runs is the quick
                 question (tools.ts REGISTERED_ROLES); it reads ?q= into its box. */}
-            {quickAnswerOpen === false ? (
-              <span className="h-full px-4 flex items-center gap-2 bg-zinc-500/20 text-zinc-500 text-[13px] font-bold rounded-xl whitespace-nowrap cursor-not-allowed">
-                قريباً
-              </span>
-            ) : (
             <Link href={`/ai/quick-answer${aiInput.trim() ? `?q=${encodeURIComponent(aiInput.trim().slice(0, 1000))}` : ""}`}>
               <motion.div
                 whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
@@ -1314,7 +1309,6 @@ export default function ClientDashboard() {
                 <Sparkle size={14} weight="fill" /> اسأل
               </motion.div>
             </Link>
-            )}
           </div>
 
           <div className="mt-3 flex flex-wrap gap-2">
@@ -1334,6 +1328,7 @@ export default function ClientDashboard() {
           </div>
         </div>
       </motion.div>
+      )}
 
     </div>
   );
