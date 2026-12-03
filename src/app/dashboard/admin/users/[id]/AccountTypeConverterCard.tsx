@@ -172,7 +172,7 @@ export default function AccountTypeConverterCard({
                 <option value="">اختر النوع الجديد</option>
                 {state.targets.filter(isConvertTarget).map((t) => (
                   <option key={t} value={t}>
-                    {t === "advocate" || t === "consultant" ? `محامٍ — ${CONVERT_TARGET_LABEL_AR[t]}` : `مزوّد خدمة — ${CONVERT_TARGET_LABEL_AR[t]}`}
+                    {fullAccountTypeLabelAr(t === "advocate" || t === "consultant" ? "lawyer" : "provider", t)}
                   </option>
                 ))}
               </select>

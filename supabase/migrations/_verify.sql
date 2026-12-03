@@ -10147,3 +10147,18 @@ select 'l23_landing: counters founder 38 / library 71, 1..5 every 2 days, crosso
        and coalesce((select value @> '{"base_offset": 71, "step_days": 2, "step_min": 1, "step_max": 5, "crossover_threshold": 150}'::jsonb
                        from public.platform_settings where key = 'library_counter'), false) as ok;
 -- <<< verify:l23_landing
+
+-- >>> verify:l24_admin
+-- 2026-12-03 — batch l24 «admin» (owner replies of 1–2 Dec 2026, file 01 item ١٤ §1):
+-- 20261224_50 adds two PostgREST computed fields on profiles so the admin
+-- users list's plan / status filters narrow on the server. Service role only.
+-- Docker: supabase/tests/rls/admin_user_filters_l24.test.sql
+select 'l24_admin: admin_user_plan_key / admin_user_status_key — definer, search_path empty, service role only (run 20261224_50)' as check,
+       coalesce((select pg_catalog.bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                            and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                                            and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                            and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                        and pg_catalog.count(*) = 2
+                   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname in ('admin_user_plan_key', 'admin_user_status_key')), false) as ok;
+-- <<< verify:l24_admin
