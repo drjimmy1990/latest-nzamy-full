@@ -256,8 +256,8 @@ interface DrawnShortcut {
   key: string;
   label: string;
   sub?: string;
-  href?: string | null;
-  badge?: string | null;
+  href?: string;
+  badge?: string;
 }
 
 /** Every account's floating menu, built by getServicesForSession under tsx (production beta switch). */
@@ -281,7 +281,7 @@ function buildFloatingMenus(): Record<string, DrawnShortcut[]> {
         } : null;
         for (const cat of r.cats) {
           out[r.id + "|" + cat + "|" + tier] = fl.getServicesForSession(cat, session)
-            .map((s) => ({ key: s.key, label: s.label, sub: s.sub, href: s.href ?? null, badge: s.badge ?? null }));
+            .map((s) => ({ key: s.key, label: s.label, sub: s.sub, href: s.href, badge: s.badge }));
         }
       }
     }
