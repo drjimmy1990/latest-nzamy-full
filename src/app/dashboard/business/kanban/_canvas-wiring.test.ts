@@ -70,7 +70,8 @@ test("the import drawer is only on the lawyer and firm case files", () => {
 
 test("one live board per case page: the inline canvas unmounts while fullscreen is open", () => {
   const lawyer = readFileSync(join(here, "../../lawyer/cases/[id]/page.tsx"), "utf8");
-  assert.match(lawyer, /\{!graphFullscreen && \(\s*<CaseGraphView key=\{`\$\{graphBoard \?\? "main"\}:\$\{graphBoardRev\}`\} isDark=\{isDark\} isGlobal=\{false\} caseId=\{id\} boardId=\{graphBoard\} enableCaseImport \/>/);
+  // l24 (owner ١٦): the inline mount chooses one of the map tab's two views.
+  assert.match(lawyer, /\{!graphFullscreen && \(\s*<div className="absolute inset-0">\s*\{mapMode === "quick"\s*\?\s*<CaseFreeBoard caseId=\{id\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView key=\{`\$\{graphBoard \?\? "main"\}:\$\{graphBoardRev\}`\} isDark=\{isDark\} isGlobal=\{false\} caseId=\{id\} boardId=\{graphBoard\} enableCaseImport \/>/);
 });
 
 test("an unconfirmed change is sent on unmount, and a read waits for it", () => {

@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useTheme } from "@/components/ThemeProvider";
+import CaseMapModeSwitch from "@/components/dashboard/caseBoard/CaseMapModeSwitch";
+import type { CaseMapMode } from "@/components/dashboard/caseBoard/caseMapMode";
 
 /**
  * LegalCanvas — now a thin wrapper over the REAL case-graph canvas.
@@ -56,16 +58,27 @@ const CaseGraphView = dynamic(
 
 // T18-P1-32 (batch l11): the named boards of the case map, as on the lawyer case file.
 const CaseBoardSwitcher = dynamic(() => import("@/app/dashboard/business/kanban/CaseBoardSwitcher"), { ssr: false });
+// Owner ١٦ (batch l24): the free board «لوحة» is no longer a tab of its own —
+// it is the «لوحة سريعة» view of this tab, the same table and the same cards.
+const CaseFreeBoard = dynamic(() => import("@/components/dashboard/caseBoard/CaseFreeBoard"), { ssr: false });
 
 export default function LegalCanvas({ caseId }: { caseId?: string }) {
   const { isDark } = useTheme();
   const [board, setBoard] = useState<string | null>(null);
   const [rev, setRev] = useState(0);
+  const [mode, setMode] = useState<CaseMapMode>("strategic");
+  // ONE view mounted at a time: both autosave and both listen to the keyboard.
+  const quick = mode === "quick" && !!caseId;
   return (
     <div className="space-y-2">
-      {caseId && <CaseBoardSwitcher caseId={caseId} value={board} onChange={setBoard} onRenamed={() => setRev((n) => n + 1)} isDark={isDark} />}
-      <div className="overflow-hidden rounded-2xl" style={{ height: "580px" }}>
-        <CaseGraphView key={`${board ?? "main"}:${rev}`} isDark={isDark} isGlobal={false} caseId={caseId} boardId={board} enableCaseImport />
+      <div className="flex flex-wrap items-center gap-2">
+        {caseId && <CaseMapModeSwitch value={mode} onChange={setMode} isDark={isDark} />}
+        {caseId && !quick && <CaseBoardSwitcher caseId={caseId} value={board} onChange={setBoard} onRenamed={() => setRev((n) => n + 1)} isDark={isDark} />}
+      </div>
+      <div className={`overflow-hidden rounded-2xl ${quick ? (isDark ? "border border-white/[0.06] bg-zinc-900/60" : "border border-slate-100 bg-white") : ""}`} style={{ height: "580px" }}>
+        {quick && caseId
+          ? <CaseFreeBoard caseId={caseId} isDark={isDark} />
+          : <CaseGraphView key={`${board ?? "main"}:${rev}`} isDark={isDark} isGlobal={false} caseId={caseId} boardId={board} enableCaseImport />}
       </div>
     </div>
   );
