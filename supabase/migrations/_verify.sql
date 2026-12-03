@@ -10019,5 +10019,38 @@ select 'l23 memo: free_memo_self_cancel keeps «before the team takes it» (pend
                         and pg_catalog.strpos(p.prosrc, 'free_memo_self_cancel_restore_failed') > 0
                    from pg_catalog.pg_proc p
                   where p.oid = pg_catalog.to_regprocedure('public.free_memo_self_cancel(uuid, text, boolean)')), false) as ok;
-reset search_path;
+SET search_path = public, extensions;  -- back to this file's own path (line 13), not the role default
 -- <<< verify:l23_memo
+-- >>> verify:l23_reviews (batch l23 reviews: automatic check of verified platform reviews, owner س٢٦م)
+-- Run 20261223_40 BEFORE the deploy. Before it: f. After it: t. Reads no policy text; prosrc is the verbatim body.
+select 'l23 reviews: platform_reviews has moderation_source / auto_verdict / auto_reason / auto_checked_at, none readable by authenticated (run 20261223_40)' as check,
+       case when to_regclass('public.platform_reviews') is null then false else
+         coalesce((select count(*) = 4 from pg_catalog.pg_attribute a
+                    where a.attrelid = to_regclass('public.platform_reviews') and not a.attisdropped
+                      and a.attname in ('moderation_source', 'auto_verdict', 'auto_reason', 'auto_checked_at')), false)
+         and not coalesce((select bool_or(has_column_privilege('authenticated', 'public.platform_reviews', a.attname, 'SELECT'))
+                             from pg_catalog.pg_attribute a
+                            where a.attrelid = to_regclass('public.platform_reviews') and not a.attisdropped
+                              and a.attname in ('moderation_source', 'auto_verdict', 'auto_reason', 'auto_checked_at')), true)
+       end as ok;
+select 'l23 reviews: platform_review_auto_approve (pending text checked, switch, verified author) / _auto_hold are definer, service role only; submit clears the check, moderate marks manual (run 20261223_40)' as check,
+       case when to_regprocedure('public.platform_review_auto_approve(uuid, timestamptz, text)') is null
+              or to_regprocedure('public.platform_review_auto_hold(uuid, timestamptz, text)') is null
+              or to_regprocedure('public.platform_review_submit(uuid, integer, text, text)') is null
+              or to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)') is null then false else
+         coalesce((select count(*) = 2 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""'])
+                     from pg_catalog.pg_proc p
+                    where p.oid in (to_regprocedure('public.platform_review_auto_approve(uuid, timestamptz, text)'),
+                                    to_regprocedure('public.platform_review_auto_hold(uuid, timestamptz, text)'))), false)
+         and not coalesce(has_function_privilege('anon', 'public.platform_review_auto_approve(uuid, timestamptz, text)', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.platform_review_auto_approve(uuid, timestamptz, text)', 'EXECUTE'), true)
+         and not coalesce(has_function_privilege('authenticated', 'public.platform_review_auto_hold(uuid, timestamptz, text)', 'EXECUTE'), true)
+         and coalesce((select strpos(p.prosrc, 'r.updated_at = p_seen_at') > 0 and strpos(p.prosrc, 'r.status = ''pending''') > 0
+                              and strpos(p.prosrc, 'reviews_auto_moderation') > 0 and strpos(p.prosrc, 'moderated_by = null') > 0
+                         from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.platform_review_auto_approve(uuid, timestamptz, text)')), false)
+         and coalesce((select strpos(p.prosrc, 'auto_reason = null') > 0
+                         from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.platform_review_submit(uuid, integer, text, text)')), false)
+         and coalesce((select strpos(p.prosrc, 'updated_at = p_seen_at') > 0 and strpos(p.prosrc, 'moderation_source = ''manual''') > 0
+                         from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.platform_review_moderate(uuid, uuid, text, text, timestamptz)')), false)
+       end as ok;
+-- <<< verify:l23_reviews

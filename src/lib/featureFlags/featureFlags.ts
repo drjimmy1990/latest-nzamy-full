@@ -73,6 +73,15 @@ export const FEATURE_FLAGS = Object.freeze({
       "يسمح لوكيل المالك الآلي برفع أخبار الشهر وصورها إلى المجلة مسوداتٍ لا تظهر لأحد حتى تُعتمد من صفحة المجلة. إيقافه يرفض كل رفع جديد خلال دقيقة، ولا يمسّ الأخبار الموجودة.",
     defaultOn: true,
   }),
+  // Batch l23 (owner س٢٦م, 1 Dec 2026): read by POST /api/v1/platform-reviews
+  // (reviewAutoModerationServer.ts) and again inside
+  // public.platform_review_auto_approve (20261223_40). Default ON.
+  reviews_auto_moderation: Object.freeze({
+    nameAr: "النشر الآلي للتقييمات الموثّقة",
+    descriptionAr:
+      "يفحص رأي المحامي الموثّق عند وصوله: الرأي السليم الواضح يُنشر فوراً ويصل المشرفين تنبيه بزر إخفاء، وما فيه إساءة أو أرقام أو روابط أو شبهة إعلان يبقى للمراجعة. إيقافه يجعل كل رأي جديد ينتظر قرار المشرف كما كان، خلال دقيقة.",
+    defaultOn: true,
+  }),
 } satisfies Record<string, FeatureFlagDef>);
 
 export type FeatureFlagKey = keyof typeof FEATURE_FLAGS;
