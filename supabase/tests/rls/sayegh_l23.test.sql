@@ -41,7 +41,7 @@
 --     $M/20261127_10_founder_pay_before_verification.sql \
 --     $M/20261108_41_drafter_daily_limit_excludes_sections.sql $M/20261108_50_free_daily_question.sql \
 --     $M/20261127_40_points_wallets.sql $M/20261203_10_points_soonest_first.sql \
---     $M/20261129_40_library_read_log.sql $M/20261209_50_l19_library_grant_points_topup.sql \
+--     $M/20261209_50_l19_library_grant_points_topup.sql \
 --     $M/20261215_10_verified_library_trial.sql $M/20261215_11_founder_activate_no_independent_output.sql \
 --     $T/prelude_l21_free_memo.sql $M/20261220_20_lawyer30_free_memo.sql \
 --     $T/prelude_prod_search_path.sql \
@@ -49,6 +49,9 @@
 --     $M/20261220_51_sayegh_v2_credit_run.sql $M/20261220_51_sayegh_v2_credit_run.sql \
 --     $M/20261223_50_l23_sayegh.sql $M/20261223_50_l23_sayegh.sql \
 --     "$D/v21.sql" "$D/v23.sql" $T/sayegh_l23.test.sql
+-- (20261129_40_library_read_log.sql is left out on purpose: it needs 20261030_80 /
+-- 20261031_10 / 20261103_10, which this chain does not load, and nothing after it
+-- here needs it — the same cut as l21_lawyer30_open.test.sql.)
 --
 -- NEGATIVE CONTROL (must FAIL): the same chain without the two 20261223_50 runs
 -- and without "$D/v23.sql" → "T0 FAIL: ai_prompt_add / ai_prompt_set_status missing".
@@ -139,7 +142,7 @@ end $$;
 do $$
 declare n0 int := (select count(*) from public.ai_prompts); bad text[];
 begin
-  foreach bad in array array[
+  foreach bad slice 1 in array array[
     array['sayegh-v2', 'summary', 'نص', 'invalid_stage'],
     array['Sayegh V2', 'draft', 'نص', 'invalid_tool'],
     array['sayegh-v2', 'draft', '   ', 'invalid_body']] loop
@@ -208,11 +211,11 @@ values
 do $$
 declare
   me uuid := '00000000-0000-0000-0000-0000000e0002';
-  filled jsonb := '{"title": "مذكرة", "sections": [{"heading": "الوقائع", "body": "في تاريخ ١٤٤٧/٠٥/١٠ قام"}], "requests": ["إلغاء"]}';
+  v_filled jsonb := '{"title": "مذكرة", "sections": [{"heading": "الوقائع", "body": "في تاريخ ١٤٤٧/٠٥/١٠ قام"}], "requests": ["إلغاء"]}';
   bad record;
 begin
   insert into public.ai_run_blank_fills (run_id, user_id, fill_values, filled, blanks_total, blanks_left, court_ready)
-  values ('00000000-0000-0000-0000-00000000a001', me, '["١٤٤٧/٠٥/١٠"]', filled, 1, 0, true);
+  values ('00000000-0000-0000-0000-00000000a001', me, '["١٤٤٧/٠٥/١٠"]', v_filled, 1, 0, true);
   -- someone else's run, a running run, another tool: refused by the trigger
   for bad in select * from (values
       ('00000000-0000-0000-0000-00000000a004'::uuid, me, 'another user''s run'),
