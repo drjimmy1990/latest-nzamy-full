@@ -7,7 +7,7 @@ import { isConsultantAllowedPath } from "../lib/auth/consultantScope.ts";
 import { CONSULTANT_SIDEBAR } from "./navigation.sidebars.consultant.ts";
 import type { StaffRole } from "../lib/auth/staffRoles.ts";
 import { isDashboardHomeHref, withLiveToolBadges, withoutItems, withoutUnbuiltItems } from "./navigation.comingSoon.ts";
-import { isDeadHref } from "./navigation.deadRoutes.ts";
+import { isBetaParkedHref, isDeadHref } from "./navigation.deadRoutes.ts";
 import { isRouteAllowedFor } from "../lib/auth/routeAccess.ts";
 import {
   adminSidebarForRole,
@@ -582,7 +582,9 @@ export function getSidebarByUserType(
 
     base = base.map(group => ({
       ...group,
-      items: group.items.filter(item => !hiddenHrefs.includes(item.href))
+      // l24 (owner ١٧): any other link into the parked /marketplace tree too,
+      // e.g. the arbitrator's «/marketplace?category=arbitration».
+      items: group.items.filter(item => !hiddenHrefs.includes(item.href) && !isBetaParkedHref(item.href))
     })).filter(group => group.items.length > 0);
   }
 

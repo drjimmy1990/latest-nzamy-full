@@ -154,6 +154,18 @@ export const DEFERRED_PAGE_ROUTES: Readonly<Record<string, string>> = Object.fre
   "/ai/micro": "three «قريباً» cases beside one link to /ai/quick-answer; the proxy sends it there (item ١٧)",
 });
 
+/**
+ * /marketplace and everything under it: while the single-firm beta parks the
+ * market (BETA_MONOPOLY_MODE), src/app/marketplace/layout.tsx sends the whole
+ * tree to /services, so a link there is a dead end. The caller passes the
+ * switch (this file has no "@/" import).
+ */
+export function isBetaParkedHref(href: string | null | undefined): boolean {
+  if (!href || !href.startsWith("/")) return false;
+  const path = routeOf(href);
+  return path === "/marketplace" || path.startsWith("/marketplace/");
+}
+
 /** The badges of a row that is not built («قريباً») or not switched on («قيد التفعيل»). */
 export const UNBUILT_BADGES: readonly string[] = ["قريباً", "قيد التفعيل"];
 

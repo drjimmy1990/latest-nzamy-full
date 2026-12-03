@@ -14,8 +14,7 @@
  *
  * Pure (relative `.ts` imports) so node --test can run it.
  */
-import { isDeadRow } from "../../constants/navigation.deadRoutes.ts";
-import { routeOf } from "../../constants/betaGatedRoutes.ts";
+import { isBetaParkedHref, isDeadRow } from "../../constants/navigation.deadRoutes.ts";
 
 /** The fields of a shortcut the filter reads (ServiceItem in floatingServices.tsx). */
 export interface ShortcutRow {
@@ -29,13 +28,6 @@ export interface ShortcutRow {
 export function shortcutUserType(category: string | null | undefined, signedIn: boolean): string | null {
   if (!signedIn || !category || category === "guest") return null;
   return category === "business" ? "corporate" : category;
-}
-
-/** /marketplace and everything under it: redirected to /services while the beta parks the market. */
-export function isBetaParkedHref(href: string | null | undefined): boolean {
-  if (!href || !href.startsWith("/")) return false;
-  const path = routeOf(href);
-  return path === "/marketplace" || path.startsWith("/marketplace/");
 }
 
 /** A shortcut that must not be drawn for `userType` (null = a visitor). */
