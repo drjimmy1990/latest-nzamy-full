@@ -210,6 +210,11 @@ export function allowedHubTools(user: HubUser): AiToolCard[] {
     // Owner ١٧ (l24): the address now redirects (src/proxy.ts) and the card is
     // dropped by withoutDeadHubCards below.
     if (t.href === "/ai/consult") return true;
+    // …and its place is taken by the tool it now opens (legacyConsultTarget):
+    // a plan that offered «المستشار الذكي» offers the quick legal question,
+    // so no account's hub is left with a gap where the dead card was (an
+    // individual's plans list "ai:consult" but not "ai:quick-answer").
+    if (t.href === "/ai/quick-answer" && user.permissions.includes("ai:consult")) return true;
     if (t.href === SIMPLE_CONTRACT_HREF) return SIMPLE_CONTRACT_AUDIENCE.has(user.userType ?? "");
     if (!t.id) return true;
     return user.permissions.includes(t.id as UserPermission);
