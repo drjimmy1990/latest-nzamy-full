@@ -26,7 +26,8 @@ import { ISSUER_MAP, orderTypeStyle, orderTypeLabelEn } from "../../components/L
 import { useDraftCart } from "@/hooks/useDraftCart";
 import { SmartFolder } from "../../components/SmartFolders";
 import { DraftDrawer } from "@/components/laws/DraftDrawer";
-import SidebarPanel from "./_sidebar";
+import SidebarPanel, { DecreeMetaRows } from "./_sidebar";
+import { decreeSideFields } from "../../decreeSideFields";
 import FolderSelectionModal from "@/components/laws/FolderSelectionModal";
 import { ResearchWorkspace } from "@/components/ResearchWorkspace";
 import { apiSlug } from '@/utils/apiSlug';
@@ -408,6 +409,10 @@ export default function OrderReaderPage() {
   // File 03 L9-a (lib07): the preamble without the موجز (the summary box's)
   // and with the identity card as rows; the rest is drawn by MD, never as raw text.
   const preambleView = useMemo(() => decreePreambleForDisplay(order?.preamble), [order?.preamble]);
+  // Owner 1–2 Dec, item ٩: that card is no longer printed in the preamble; the
+  // fields «تفاصيل المستند» lacked (published, in force, articles, status, last
+  // update) join it there instead, once (decreeSideFields).
+  const sideFields = useMemo(() => decreeSideFields(preambleView.card), [preambleView.card]);
 
   if (deviceRefusal) return <LibraryDeviceLimitPage refusal={deviceRefusal} />;
 
@@ -586,6 +591,7 @@ export default function OrderReaderPage() {
                 handleSaveNote={handleSaveNote}
                 handleClearNote={handleClearNote}
                 setShowFolderModal={setShowFolderModal}
+                extraFields={sideFields}
               />
 
               {/* Clauses Index Panel */}
@@ -632,6 +638,22 @@ export default function OrderReaderPage() {
 
           {/* CENTER COLUMN: Document Content Reading Area */}
           <div className={`nzamy-reader-container col-span-12 min-w-0 space-y-6 ${isReadingMode ? "max-w-3xl mx-auto w-full" : "lg:col-span-6"}`}>
+
+            {/* Owner item ٩: «تفاصيل المستند» where the side card is not shown
+                (a phone, or reading mode) — folded, the same rows as the card. */}
+            <details
+              data-testid="decree-details-folded"
+              className={`${isReadingMode ? "" : "lg:hidden"} rounded-2xl border p-4 text-xs print:hidden ${
+                isDark ? "bg-[#161b22]/40 border-white/[0.06]" : "bg-white border-gray-200 shadow-sm"
+              }`}
+            >
+              <summary className={`cursor-pointer text-xs font-black ${isDark ? "text-zinc-300" : "text-gray-700"}`}>
+                {isRTL ? "تفاصيل المستند" : "Document Meta"}
+              </summary>
+              <div className="mt-3 space-y-3">
+                <DecreeMetaRows isDark={isDark} isRTL={isRTL} order={order} issuerLabel={issuerLabel} extraFields={sideFields} />
+              </div>
+            </details>
 
             {/* Owner note ٠٦: search inside this document — colours every
                 match (one colour per term) without hiding any page. */}
@@ -695,7 +717,10 @@ export default function OrderReaderPage() {
                     </Link>
                   </div>
                 </div>
-              ) : (preambleView.text || preambleView.card) && (
+              ) : preambleView.text && (
+                // Owner item ٩: the preamble starts with its own text — the
+                // «بطاقة التعريف» table is not printed here any more; its
+                // fields are in «تفاصيل المستند» (sideFields).
                 <div className="mb-8 print:hidden">
                   <h3 className={`text-xs font-black uppercase tracking-wider mb-3 ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
                     {isRTL ? "الديباجة التمهيدية" : "Preamble"}
@@ -703,27 +728,7 @@ export default function OrderReaderPage() {
                   <div className={`p-5 rounded-2xl border space-y-4 ${
                     isDark ? "bg-[#0c0f12]/50 border-white/5 text-zinc-300" : "bg-slate-50/50 border-slate-100 text-gray-700"
                   }`}>
-                    {/* File 03 L9-a: the «📊 بطاقة تعريف» rows as a table, not raw «| --- |». */}
-                    {preambleView.card && (
-                      <div className={`overflow-x-auto rounded-xl border ${isDark ? "border-zinc-800" : "border-slate-200"}`}>
-                        <table className="min-w-full text-xs text-right" data-testid="decree-identity-card">
-                          <caption className={`px-3 py-2 text-start text-[11px] font-black ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                            {isRTL ? "بطاقة التعريف" : "Identity card"}
-                          </caption>
-                          <tbody className={`divide-y ${isDark ? "divide-zinc-800" : "divide-slate-100"}`}>
-                            {[...preambleView.card.main, ...preambleView.card.more].map((f, i) => (
-                              <tr key={`${f.key}-${i}`}>
-                                <th scope="row" className={`px-3 py-2 font-bold whitespace-nowrap align-top ${isDark ? "text-zinc-400" : "text-slate-500"}`}><Hl text={f.key} /></th>
-                                <td className="px-3 py-2 leading-relaxed"><Hl text={f.value} /></td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                    {preambleView.text && (
-                      <MD text={preambleView.text} isDark={isDark} isRTL={isRTL} fontClass="text-xs leading-loose" />
-                    )}
+                    <MD text={preambleView.text} isDark={isDark} isRTL={isRTL} fontClass="text-xs leading-loose" />
                   </div>
                 </div>
               )}

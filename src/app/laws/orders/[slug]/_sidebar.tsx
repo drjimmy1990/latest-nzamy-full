@@ -8,6 +8,7 @@ import { type DemoOrder } from "../../demo-data-access";
 import { orderTypeStyle, orderTypeLabelEn } from "../../components/ListItems";
 import { ResearchWorkspace } from "@/components/ResearchWorkspace";
 import { decreeCategoryLabel } from "@/lib/library/decreeDisplay";
+import type { DecreeSideField } from "../../decreeSideFields";
 
 interface SidebarPanelProps {
   isDark: boolean;
@@ -22,6 +23,96 @@ interface SidebarPanelProps {
   handleSaveNote: () => void;
   handleClearNote: () => void;
   setShowFolderModal: (show: boolean) => void;
+  /**
+   * Owner 1–2 Dec, item ٩: the identity card's fields this card lacked
+   * (decreeSideFields: تاريخ النشر، تاريخ النفاذ، عدد المواد، حالة السريان،
+   * أداة آخر تحديث). A subscriber's only: the preamble they come from is.
+   */
+  extraFields?: readonly DecreeSideField[];
+}
+
+/**
+ * «تفاصيل المستند»'s rows — the side card's, and the phone's folded copy of
+ * them (page.tsx), so the two never disagree.
+ */
+export function DecreeMetaRows({
+  isDark,
+  isRTL,
+  order,
+  issuerLabel,
+  extraFields = [],
+}: {
+  isDark: boolean;
+  isRTL: boolean;
+  order: DemoOrder;
+  issuerLabel: string;
+  extraFields?: readonly DecreeSideField[];
+}) {
+  const router = useRouter();
+  const categoryLabel = decreeCategoryLabel(order.cat, isRTL);
+  return (
+    <>
+      <div className="flex justify-between">
+        <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "نوع المستند:" : "Doc Type:"}</span>
+        <span className={`font-bold ${isDark ? "text-white" : "text-gray-900"}`}>
+          {/* Shared map — the old ternary called every unknown type a تعميم. */}
+          {isRTL ? orderTypeStyle(order.type).label : orderTypeLabelEn(order.type)}
+        </span>
+      </div>
+      <div className="flex justify-between">
+        <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "الجهة المصدرة:" : "Issuer:"}</span>
+        <span className={`font-bold ${isDark ? "text-white" : "text-gray-900"}`}>{issuerLabel}</span>
+      </div>
+      {/* Owner ٤٢٤ / ٣٨٠: the number, date and official link are a
+          subscriber's — a visitor gets one «للمشتركين» row instead. */}
+      {order.officialMetaLocked ? (
+        <OfficialMetaLockedRow isDark={isDark} onUnlock={() => router.push("/laws/subscribe")} textSize="text-[11px]" />
+      ) : (
+        <>
+          {orderMetaShown(order.ref) && (
+            <div className="flex justify-between">
+              <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "رقم المرجع:" : "Ref No:"}</span>
+              <span className="font-mono font-bold text-amber-500">{order.ref}</span>
+            </div>
+          )}
+          {orderMetaShown(order.date) && (
+            <div className="flex justify-between">
+              <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "تاريخ الإصدار:" : "Date:"}</span>
+              <span className={`font-bold ${isDark ? "text-white" : "text-gray-900"}`}>{order.date}</span>
+            </div>
+          )}
+        </>
+      )}
+      {/* Owner item ٩: the identity card's own fields, once, here — no table in the preamble. */}
+      {extraFields.map((f) => (
+        <div key={f.id} data-decree-side-field={f.id} className="flex justify-between gap-3">
+          <span className={`shrink-0 ${isDark ? "text-gray-500" : "text-gray-400"}`}>{isRTL ? `${f.label}:` : `${f.labelEn}:`}</span>
+          <span className={`font-bold text-end ${isDark ? "text-gray-300" : "text-gray-700"}`}>{f.value}</span>
+        </div>
+      ))}
+      {/* File 03 New 5 (lib07): the section's name, never the bare code («30»); unknown → no row. */}
+      {categoryLabel && (
+        <div className="flex justify-between gap-3">
+          <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "تصنيف الملف:" : "Category:"}</span>
+          <span className={`font-bold text-end ${isDark ? "text-gray-300" : "text-gray-700"}`}>{categoryLabel}</span>
+        </div>
+      )}
+      {order.official_url && (
+        <div className="flex justify-between items-center border-t border-black/5 dark:border-white/5 pt-2.5 mt-1">
+          <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "الرابط الرسمي:" : "Official Link:"}</span>
+          <a
+            href={order.official_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold text-[#C8A762] hover:underline flex items-center gap-1"
+          >
+            <span>{isRTL ? "عرض المصدر" : "View Source"}</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>
+          </a>
+        </div>
+      )}
+    </>
+  );
 }
 
 export default function SidebarPanel({
@@ -36,10 +127,9 @@ export default function SidebarPanel({
   noteSaved,
   handleSaveNote,
   handleClearNote,
-  setShowFolderModal
+  setShowFolderModal,
+  extraFields = [],
 }: SidebarPanelProps) {
-  const router = useRouter();
-  const categoryLabel = decreeCategoryLabel(order.cat, isRTL);
   return (
     <div className="relative z-50 space-y-3">
       {/* Metadata Card */}
@@ -48,60 +138,7 @@ export default function SidebarPanel({
           {isRTL ? "تفاصيل المستند" : "Document Meta"}
         </h3>
         <div className="space-y-3.5 text-xs">
-          <div className="flex justify-between">
-            <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "نوع المستند:" : "Doc Type:"}</span>
-            <span className={`font-bold ${isDark ? "text-white" : "text-gray-900"}`}>
-              {/* Shared map — the old ternary called every unknown type a تعميم. */}
-              {isRTL ? orderTypeStyle(order.type).label : orderTypeLabelEn(order.type)}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "الجهة المصدرة:" : "Issuer:"}</span>
-            <span className={`font-bold ${isDark ? "text-white" : "text-gray-900"}`}>{issuerLabel}</span>
-          </div>
-          {/* Owner ٤٢٤ / ٣٨٠: the number, date and official link are a
-              subscriber's — a visitor gets one «للمشتركين» row instead. */}
-          {order.officialMetaLocked ? (
-            <OfficialMetaLockedRow isDark={isDark} onUnlock={() => router.push("/laws/subscribe")} textSize="text-[11px]" />
-          ) : (
-            <>
-              {orderMetaShown(order.ref) && (
-                <div className="flex justify-between">
-                  <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "رقم المرجع:" : "Ref No:"}</span>
-                  <span className="font-mono font-bold text-amber-500">{order.ref}</span>
-                </div>
-              )}
-              {orderMetaShown(order.date) && (
-                <div className="flex justify-between">
-                  <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "تاريخ الإصدار:" : "Date:"}</span>
-                  <span className={`font-bold ${isDark ? "text-white" : "text-gray-900"}`}>{order.date}</span>
-                </div>
-              )}
-            </>
-          )}
-          {/* File 03 New 5 (lib07): the section's name, never the bare code («30»); unknown → no row. */}
-          {categoryLabel && (
-            <div className="flex justify-between gap-3">
-              <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "تصنيف الملف:" : "Category:"}</span>
-              <span className={`font-bold text-end ${isDark ? "text-gray-300" : "text-gray-700"}`}>{categoryLabel}</span>
-            </div>
-          )}
-          {order.official_url && (
-            <div className="flex justify-between items-center border-t border-black/5 dark:border-white/5 pt-2.5 mt-1">
-              <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "الرابط الرسمي:" : "Official Link:"}</span>
-              <a
-                href={order.official_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-bold text-[#C8A762] hover:underline flex items-center gap-1"
-              >
-                <span>{isRTL ? "عرض المصدر" : "View Source"}</span>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>
-              </a>
-            </div>
-          )}
-
-
+          <DecreeMetaRows isDark={isDark} isRTL={isRTL} order={order} issuerLabel={issuerLabel} extraFields={extraFields} />
 
           {/* Smart Folders Button */}
           <button
