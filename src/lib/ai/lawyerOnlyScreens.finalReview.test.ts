@@ -31,11 +31,15 @@ test("item 4: the template drawer sends a non-lawyer to a consultation, not to t
   for (const t of ["lawyer", "firm", "admin"]) assert.ok(canSeeLawyerTools(t), t);
 });
 
-test("item 6: /ai/consult sends lawyers AND law firms to the assistant; the admin stays", () => {
+// Owner item ١٧ (1 Dec 2026, batch l24) supersedes «the admin stays»: the page
+// is gone, so the address redirects every account — the lawyer, the firm and
+// the admin to the assistant, everyone else to the quick question.
+test("item 6: /ai/consult sends lawyers AND law firms (and now the admin) to the assistant, everyone else to the quick question", () => {
   const page = src("app/ai/consult/page.tsx");
-  assert.match(page, /const usesAssistant = userType === "lawyer" \|\| userType === "firm";/);
-  assert.match(page, /if \(usesAssistant\) \{\s*router\.replace\("\/ai\/assistant"\);/);
-  assert.match(page, /if \(usesAssistant\) return null;/);
-  assert.doesNotMatch(page, /userType === "lawyer"\) (return null|\{)/, "a lawyer-only check is left");
-  assert.doesNotMatch(page, /usesAssistant = [^;]*admin/, "the admin is not redirected");
+  assert.match(page, /router\.replace\(legacyConsultTarget\(isLoggedIn \? userType : null\)\);/);
+  assert.doesNotMatch(page, /GatedToolScreen|BetaReviewGate/, "the gated chat mock is back");
+  const routes = src("constants/navigation.deadRoutes.ts");
+  assert.match(routes, /return canSeeLawyerTools\(userType\) \? "\/ai\/assistant" : "\/ai\/quick-answer";/);
+  for (const t of ["lawyer", "firm", "admin"]) assert.ok(canSeeLawyerTools(t), t);
+  for (const t of ["individual", "corporate", "micro", "ngo", "government", "provider", null]) assert.ok(!canSeeLawyerTools(t), String(t));
 });

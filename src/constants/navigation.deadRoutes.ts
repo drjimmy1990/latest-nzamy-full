@@ -255,3 +255,8 @@ export function legacyConsultTarget(userType: string | null | undefined): "/ai/a
 export const DEAD_PAGE_REDIRECTS: Readonly<Record<string, string>> = Object.freeze({
   "/ai/micro": "/ai/quick-answer",
 });
+
+/** The proxy's temporary target for a removed address, or null (own keys only). */
+export function deadPageRedirectFor(pathname: string): string | null {
+  return Object.prototype.hasOwnProperty.call(DEAD_PAGE_REDIRECTS, pathname) ? DEAD_PAGE_REDIRECTS[pathname] : null;
+}

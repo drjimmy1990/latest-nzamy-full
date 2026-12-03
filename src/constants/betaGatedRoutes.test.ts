@@ -17,6 +17,7 @@ import {
   COMING_SOON_TOOL_ROUTES,
   GATE_ONLY_TOOL_ROUTES,
   LIVE_ROUTES_WITH_GATED_PARTS,
+  REDIRECTED_TOOL_ROUTES,
   TERMINAL_TOOL_ROUTES,
   isLiveForLawyerAndFirm,
   isTerminalToolHref,
@@ -45,7 +46,7 @@ const appDir = (route: string) => path.join(SRC, "app", ...route.split("/").filt
 test("every route of the beta gate's registry is classified exactly once", () => {
   const registry = new Set([...read("lib/betaConfig.ts").matchAll(/route: "([^"]+)"/g)].map((m) => m[1]));
   assert.ok(registry.size >= 40, `found only ${registry.size} routes — the parser broke`);
-  const lists = [GATE_ONLY_TOOL_ROUTES, COMING_SOON_TOOL_ROUTES, Object.keys(LIVE_ROUTES_WITH_GATED_PARTS)] as readonly (readonly string[])[];
+  const lists = [GATE_ONLY_TOOL_ROUTES, COMING_SOON_TOOL_ROUTES, REDIRECTED_TOOL_ROUTES, Object.keys(LIVE_ROUTES_WITH_GATED_PARTS)] as readonly (readonly string[])[];
   for (const route of registry) {
     const hits = lists.filter((l) => l.includes(route)).length;
     assert.equal(hits, 1, `${route} is in ${hits} lists (expected 1) — classify it in betaGatedRoutes.ts`);
@@ -97,6 +98,17 @@ test("a coming-soon route renders DashboardComingSoon", () => {
   }
 });
 
+test("a redirected route answers nothing itself: the proxy sends it on, the page only redirects too (owner ١٧, l24)", () => {
+  const proxy = read("proxy.ts");
+  for (const route of REDIRECTED_TOOL_ROUTES) {
+    const files = filesUnder(appDir(route));
+    assert.ok(files.length > 0, `${route} has no page`);
+    for (const f of files) assert.doesNotMatch(readFileSync(f, "utf8"), /useAiRun|\/api\/v1\/ai\//, `${route}: ${path.basename(f)} starts an AI run`);
+    assert.match(readFileSync(path.join(appDir(route), "page.tsx"), "utf8"), /router\.replace\(/, route);
+  }
+  assert.match(proxy, /pathname === LEGACY_CONSULT_PATH/);
+});
+
 test("a live route really has a working path", () => {
   const live: Record<string, string[]> = {
     "/ai/draft": ["components/draft/steps/StepAiDraft.tsx"],
@@ -127,7 +139,7 @@ test("routeOf / isTerminalToolHref strip the query and hash", () => {
   assert.equal(isTerminalToolHref("/ai/analyze?source=labor"), true);
   assert.equal(isTerminalToolHref("/ai/contract-drafter"), false);
   assert.equal(isTerminalToolHref("/ai/consultation"), false);
-  assert.equal(TERMINAL_TOOL_ROUTES.length, GATE_ONLY_TOOL_ROUTES.length + COMING_SOON_TOOL_ROUTES.length);
+  assert.equal(TERMINAL_TOOL_ROUTES.length, GATE_ONLY_TOOL_ROUTES.length + COMING_SOON_TOOL_ROUTES.length + REDIRECTED_TOOL_ROUTES.length);
 });
 
 // ── The rows ─────────────────────────────────────────────────────────────────

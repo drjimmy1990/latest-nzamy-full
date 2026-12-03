@@ -24,7 +24,6 @@ export const COMING_SOON_BADGE_AR = "قريباً";
 
 /** Pages that render BetaReviewGate around their only output (mock behind it). */
 export const GATE_ONLY_TOOL_ROUTES = [
-  "/ai/consult",
   "/ai/report-generator",
   "/ai/smart-inspector",
   // Clients get SmartAnalyzer (gated mock). Lawyer and firm get the real case
@@ -80,8 +79,18 @@ export const LIVE_ROUTES_WITH_GATED_PARTS: Readonly<Record<string, string>> = {
   "/ai/procedures": "the courts, circuits and agencies directories are real data; only the manual guide is gated",
 };
 
-/** Every route that opens to nothing usable: the gate card or «قريباً». */
-export const TERMINAL_TOOL_ROUTES: readonly string[] = [...GATE_ONLY_TOOL_ROUTES, ...COMING_SOON_TOOL_ROUTES];
+/**
+ * Owner item ١٧ (1 Dec 2026, batch l24): registry routes that answer nothing
+ * themselves and redirect to a built tool (src/proxy.ts; the page is only the
+ * client-side fallback). Still terminal: no menu links them.
+ */
+export const REDIRECTED_TOOL_ROUTES = [
+  // individuals and visitors → /ai/quick-answer; lawyer, firm, admin → /ai/assistant
+  "/ai/consult",
+] as const;
+
+/** Every route that opens to nothing usable: the gate card, «قريباً», or a redirect away. */
+export const TERMINAL_TOOL_ROUTES: readonly string[] = [...GATE_ONLY_TOOL_ROUTES, ...COMING_SOON_TOOL_ROUTES, ...REDIRECTED_TOOL_ROUTES];
 
 /** "/ai/consult?ctx=x#y" → "/ai/consult". */
 export function routeOf(href: string): string {
