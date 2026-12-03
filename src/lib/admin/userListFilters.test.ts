@@ -173,3 +173,24 @@ test("the migration mirrors pickCurrentSubscription's order", () => {
   assert.match(sql, /u\.banned_until > pg_catalog\.now\(\)/);
   assert.match(sql, /revoke all on function %s from authenticated/);
 });
+
+test("the page: kind / status / plan go to the server, the lawyer chip is split, no loaded-rows filter left", () => {
+  const page = read("../../app/dashboard/admin/users/page.tsx");
+  assert.match(page, /params\.set\("kind", chip\.kind\)/);
+  assert.match(page, /params\.set\("status", statusFilter\)/);
+  assert.match(page, /params\.set\("tier", planFilter\)/);
+  assert.match(page, /\}, \[search, roleFilter, statusFilter, planFilter\]\);/, "a filter change re-fetches");
+  assert.doesNotMatch(page, /visibleUsers/, "no client-side narrowing of the loaded page");
+  assert.match(page, /LAWYER_CHIPS/);
+  assert.match(page, /json\.lawyer_kind_counts/);
+  assert.match(page, /json\.status_counts/);
+  assert.match(page, /listStatusOf\(user\.subscription, user\.verified_at, user\.suspended\)/, "the badge uses the filter's function");
+  assert.doesNotMatch(page, /label: "محامي"/);
+  const detail = read("../../app/dashboard/admin/users/[id]/page.tsx");
+  assert.match(detail, /const fullTypeLabel = U \? fullAccountTypeLabelAr\(U\.user_type, U\.account_kind\) : "";/);
+  assert.equal((detail.match(/\{fullTypeLabel\}/g) ?? []).length, 2, "the header and the security card");
+  assert.doesNotMatch(detail, /lawyer: "محامي"/);
+  const route = read("../../app/api/v1/admin/users/[id]/route.ts");
+  assert.match(route, /from\("provider_profiles"\)/);
+  assert.match(route, /lawyerReadError \? undefined/, "a failed read is not «غير مصنّف»");
+});

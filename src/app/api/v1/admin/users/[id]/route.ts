@@ -42,12 +42,17 @@ import {
 } from "@/lib/auth/suspensionTerms";
 import { revokeLibraryDevice } from "@/lib/library/deviceLimitServer";
 import { isTestAccountForViewAs } from "@/lib/admin/viewAsTestOnly";
+import { fullAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 
 /**
  * GET /api/v1/admin/users/[id] — Fetch single user with full details
  *
  * Includes: profile, all subscriptions (history), lawyer_profile,
- *           and last 20 credit_transactions.
+ *           provider_profile (l24), and last 20 credit_transactions.
+ * l24 (owner item ١٤): `account_kind` (practice_kind / sub_role; null = no
+ *   sector row; absent when that read failed) and `account_type_label`
+ *   (accountTypeConvert.ts) — the header and the security card show
+ *   «مستشار قانوني» / «محامٍ مرخّص — مترافع», never «محامي».
  * l16 (C10/C12/E-01, owner س٢١٥): also the GoTrue facts the page needs —
  *   last_sign_in_at and `suspension` (is it suspended now, until when, why,
  *   which template; the open freeze) — and the account's latest appeals.
@@ -93,12 +98,25 @@ export async function GET(
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
-    // ── Fetch lawyer profile ───────────────────────────────────────────────
-    const { data: lawyerProfile } = await adminClient
+    // ── Fetch lawyer / provider profile ────────────────────────────────────
+    const { data: lawyerProfile, error: lawyerReadError } = await adminClient
       .from("lawyer_profiles")
       .select("*")
       .eq("user_id", userId)
       .maybeSingle();
+    const { data: providerProfile, error: providerReadError } = await adminClient
+      .from("provider_profiles")
+      .select("user_id, sub_role, verification_status, marketplace_visible")
+      .eq("user_id", userId)
+      .maybeSingle();
+    // A failed read is not «no row»: the kind is left out (the label then
+    // makes no claim) instead of reading «غير مصنّف».
+    const kindRead =
+      profile.user_type === "lawyer"
+        ? lawyerReadError ? undefined : (typeof lawyerProfile?.practice_kind === "string" ? lawyerProfile.practice_kind : null)
+        : profile.user_type === "provider"
+          ? providerReadError ? undefined : (typeof providerProfile?.sub_role === "string" ? providerProfile.sub_role : null)
+          : undefined;
 
     // ── Fetch recent credit transactions ───────────────────────────────────
     const { data: creditTransactions } = await adminClient
@@ -144,6 +162,9 @@ export async function GET(
         subscription: activeSubscription,
         subscription_history: subscriptions ?? [],
         lawyer_profile: lawyerProfile ?? null,
+        provider_profile: providerProfile ?? null,
+        ...(kindRead === undefined ? {} : { account_kind: kindRead }),
+        account_type_label: fullAccountTypeLabelAr(profile.user_type, kindRead),
         credit_transactions: creditTransactions ?? [],
         credit_balance: pointsBalance,
         facts: factsMap ? factsMap.get(userId) ?? null : null,
