@@ -18,6 +18,7 @@ import { measurePaste } from "./pageCount.ts";
 import type { RetrievalLimits } from "./retrieval.ts";
 import type { FileRules } from "./aiFiles.ts";
 import { stripCitationMarkers } from "./citationMarkers.ts";
+import { courtReadiness } from "./memoBlanks.ts";
 import {
   SIMPLE_CONTRACT_DEFAULT_PRICE,
   SIMPLE_CONTRACT_NOTICE_AR,
@@ -1792,6 +1793,57 @@ function sectionFromDraft(
   };
 }
 
+// l21 (T04, zero tech leak): `engine` is not kept — it names the models and the
+// prompts' source; the run's usage carries the models (T12). `intake` is the
+// optional first stage's brief.
+const LAWYER_NOTES_KEYS = ["intake", "extraction", "adversary", "refine", "skipped"] as const;
+const LAWYER_NOTES_MAX_JSON = 100_000;
+/** The v2 stage names a «skipped» note may name (n8n/ai/legalDrafterV2.mjs V2_STAGES). */
+const V2_SKIPPABLE_STAGES: ReadonlySet<string> = new Set(["extraction", "adversary", "refine", "najiz"]);
+
+/** A skipped stage as the lawyer may read it: the stage and whether time ran out — never the workflow's English reason. */
+function skippedOf(raw: unknown): Array<{ stage: string; reason: "deadline" | "error" }> | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw
+    .filter((x): x is Record<string, unknown> => isPlainObject(x) && typeof x.stage === "string" && V2_SKIPPABLE_STAGES.has(x.stage))
+    .slice(0, 8)
+    .map((x) => ({ stage: x.stage as string, reason: x.reason === "deadline" ? "deadline" : "error" }));
+}
+
+/** The lawyer's internal notes of the v2 pipeline: known keys only, bounded in size. */
+function lawyerNotesOf(raw: unknown): Record<string, unknown> | null {
+  if (!isPlainObject(raw)) return null;
+  const out: Record<string, unknown> = {};
+  for (const key of LAWYER_NOTES_KEYS) {
+    if (raw[key] === undefined) continue;
+    if (key === "skipped") {
+      const skipped = skippedOf(raw.skipped);
+      if (skipped && skipped.length) out.skipped = skipped;
+      continue;
+    }
+    out[key] = raw[key];
+  }
+  if (!Object.keys(out).length) return null;
+  try {
+    return JSON.stringify(out).length <= LAWYER_NOTES_MAX_JSON ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The Najiz-ready copy: its text, its length, and whether it is over the limit. */
+function najizOf(raw: unknown): { text: string; chars: number; over_limit: boolean; markers_kept: boolean } | null {
+  if (!isPlainObject(raw)) return null;
+  const text = boundedText(raw.text, 20000);
+  if (!text) return null;
+  return {
+    text,
+    chars: Number.isInteger(raw.chars) ? (raw.chars as number) : text.length,
+    over_limit: raw.over_limit === true,
+    markers_kept: raw.markers_kept !== false,
+  };
+}
+
 /**
  * The analysis or the draft, by the run's phase. All or nothing, as L11: one
  * bad row refuses the result (refunded for the analysis) rather than handing
@@ -1819,7 +1871,15 @@ function legalDrafterOutput(raw: unknown, input: Record<string, unknown>): Recor
     }
     const requests = textList(raw.requests, 15, 1000);
     if (!requests) return null;
-    return { phase: "draft", title, sections, requests, cited };
+    // v2 pipeline extras (legal-drafter-v2): optional, and dropped silently when
+    // they are not the expected shape, so an L14 reply is unchanged.
+    const lawyer_notes = lawyerNotesOf(raw.lawyer_notes);
+    const najiz = najizOf(raw.najiz);
+    return {
+      phase: "draft", title, sections, requests, cited,
+      ...(lawyer_notes ? { lawyer_notes } : {}),
+      ...(najiz ? { najiz } : {}),
+    };
   }
   const facts_summary = boundedText(raw.facts_summary, 6000);
   const issues = titledList(raw.issues, 12, "detail", 2000);
@@ -1861,6 +1921,63 @@ function legalDrafterTurn(
   if (!Number.isInteger(index) || (index as number) < 0 || (index as number) >= sections.length) return SECTION_EDIT_COPY.badSection;
   if (sectionEditsExhausted(countSectionEdits(prior), ctx?.sectionEditsIncluded)) return sectionEditLimitText(ctx?.sectionEditsIncluded);
   return null;
+}
+
+/**
+ * Sayegh v2 (owner decision, 21 Nov 2026: a registry tool of its own beside legal-drafter). One run
+ * is the whole pipeline on the n8n workflow legal-drafter-v2: a single turn, no analysis screen.
+ * What that workflow does not have is refused here, not faked: a later stage alone, an intake, a
+ * case dossier or a parent run. `stage` is `pipeline` (every stage) or `draft` (the write stage only);
+ * it reaches n8n as `input.stages`.
+ */
+function sayeghV2Input(raw: unknown): InputCheck {
+  if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
+  const stage = raw.stage === undefined || raw.stage === null ? "pipeline" : raw.stage;
+  if (stage !== "pipeline" && stage !== "draft") return { ok: false, error: "هذه المرحلة غير متاحة منفردة بعد — شغّل المسار كاملاً أو مرحلة الكتابة فقط" };
+  if (raw.dossier_id !== undefined || raw.parent_run_id !== undefined || raw.intake !== undefined) return { ok: false, error: "ملف القضية والتشغيل الأب غير متاحين بعد" };
+  if (!isDraftKind(raw.kind)) return { ok: false, error: DRAFT_COPY.kind };
+  if (!(DRAFT_ROLES as readonly unknown[]).includes(raw.client_role)) return { ok: false, error: DRAFT_COPY.role };
+  const facts = typeof raw.facts === "string" ? raw.facts.trim() : "";
+  if (facts.length > DRAFT_FACTS_MAX) return { ok: false, error: DRAFT_COPY.factsLong };
+  if (facts.length < DRAFT_FACTS_MIN) return { ok: false, error: DRAFT_COPY.facts };
+  const notes = optionalField(raw.notes, 3000);
+  if (notes === null) return { ok: false, error: DRAFT_COPY.tooLong("ملاحظاتك") };
+  const onError = raw.on_stage_error === undefined || raw.on_stage_error === null ? "fail" : raw.on_stage_error;
+  if (onError !== "fail" && onError !== "skip") return { ok: false, error: "المدخلات غير صالحة" };
+  const search = facts.slice(0, DRAFT_SEARCH_MAX);
+  return {
+    ok: true,
+    input: {
+      pipeline: "v2",
+      kind: raw.kind,
+      client_role: raw.client_role,
+      facts,
+      ...(notes ? { notes } : {}),
+      on_stage_error: onError,
+      ...(stage === "draft" ? { stages: [] } : {}),
+      search_text: search,
+    },
+  };
+}
+
+/**
+ * The v2 output: the memo exactly as legal-drafter's draft, plus the lawyer's
+ * report and the najiz copy, kept apart. l21: the report and the copy go through
+ * the same filters as legal-drafter's (lawyerNotesOf, najizOf) — known keys only —
+ * and T09 (owner س٢٢٥): `court_ready` and `blanks` are computed here from the
+ * memo and its Najiz copy; the workflow's own `court_ready: false` only makes it
+ * stricter. An export is refused while court_ready is false (memoBlanks.ts).
+ */
+function sayeghV2Output(raw: unknown): Record<string, unknown> | null {
+  const memo = legalDrafterOutput(raw, { phase: "draft" });
+  if (!memo || !isPlainObject(raw)) return null;
+  const out: Record<string, unknown> = { ...memo, pipeline: "v2" };
+  const preamble = boundedText(raw.preamble, 4000);
+  if (preamble) out.preamble = preamble;
+  const { court_ready, blanks } = courtReadiness(out, raw.court_ready);
+  out.court_ready = court_ready;
+  out.blanks = blanks;
+  return out;
 }
 
 export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
@@ -2278,6 +2395,26 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     filesRequired: (input) => input.phase === "issues" && input.facts_in_files === true,
     validateInput: legalDrafterInput,
     validateOutput: legalDrafterOutput,
+  },
+  "sayegh-v2": {
+    id: "sayegh-v2",
+    n8nPath: "nzamy-ai/legal-drafter-v2",
+    class: "job",
+    tier: "deep",
+    roles: LAWYER_FIRM_ROLES,
+    consultantBlocked: true,
+    licenceRequired: true, // owner س٢١٤ (l16): a drafting tool waits for the verified licence, as legal-drafter
+    // One run, one price by pleading kind (the same as legal-drafter's work), refunded whole if a stage fails.
+    // l21 T14: the admin's prices (ai_draft_prices, read by runCore) as legal-drafter's; the code defaults otherwise.
+    price: (input, ctx) => draftKindPrice(input.kind, ctx.draftPrices),
+    dailyLimit: 10,
+    // Staff only until the owner opens it: admins run it on production first.
+    defaultMode: "staff",
+    jobDeadlineSeconds: 20 * 60,
+    files: DRAFTER_FILES,
+    retrieval: { from: "search_text", laws: 8, principles: 4 },
+    validateInput: sayeghV2Input,
+    validateOutput: sayeghV2Output,
   },
 };
 

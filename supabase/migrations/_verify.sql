@@ -10076,3 +10076,55 @@ select 'l23 journal auto: an approval without an admin is refused unless preview
                     from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.journal_issue_auto_approve_guard()')), false)
        end as ok;
 -- <<< verify:l23_journal_auto
+-- >>> verify:l21_sayegh_v2_staging
+-- l21 Sayegh v2 STAGING ONLY (branch staging/sayegh-v2) — 20261220_50 + 20261220_51.
+-- Read-only, safe to repeat. Every row must say ok = true once both files ran;
+-- before they run the rows say false (the truth), never an error.
+select 'l21 sayegh-v2: ai_prompts and ai_run_stages exist, RLS on, no anon / authenticated privilege (run 20261220_50)' as check,
+       coalesce((select bool_and(case when to_regclass(t) is null then false
+                                      else (select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass(t))
+                                           and not has_table_privilege('anon', t, 'SELECT')
+                                           and not has_table_privilege('authenticated', t, 'SELECT')
+                                           and not has_table_privilege('authenticated', t, 'INSERT') end)
+                   from unnest(array['public.ai_prompts', 'public.ai_run_stages']) as t), false) as ok;
+select 'l21 sayegh-v2: one active text per (tool, stage) (run 20261220_50)' as check,
+       coalesce(to_regclass('public.ai_prompts_one_active_idx') is not null, false) as ok;
+select 'l21 sayegh-v2: platform_settings.sayegh_v2_enabled exists (false until the owner switches the free memo to v2)' as check,
+       coalesce((select pg_catalog.jsonb_typeof(value) = 'boolean' from public.platform_settings where key = 'sayegh_v2_enabled'), false) as ok;
+select 'l21 sayegh-v2: ai_start_run_with_credit pays sayegh-v2 (founder or lawyer30_offer_v4) only while the flag is on, keeps rejoinder / library_question, definer search_path '''' (run 20261220_51)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''sayegh-v2''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'sayegh_v2_enabled') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''lawyer30_offer_v4''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''rejoinder''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''library-assistant''') > 0
+                        and p.prosecdef and p.proconfig @> array['search_path=""']
+                   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname = 'ai_start_run_with_credit' limit 1), false)
+       and coalesce((select pg_catalog.count(*) = 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                      where n.nspname = 'public' and p.proname = 'ai_start_run_with_credit'), false) as ok;
+-- <<< verify:l21_sayegh_v2_staging
+-- >>> verify:l23_sayegh
+-- l23 sayegh (owner 1 Dec 2026 §٦ س١٢/س١٤) — 20261223_50: the super_admin's stage-text functions and the blank fills of a v2 memo.
+-- Read-only, safe to repeat. Before the file runs every row says false (never an error); after it, all true.
+select 'l23 sayegh: ai_prompt_add + ai_prompt_set_status exist, definer, search_path '''', per-stage lock, service role only (run 20261223_50)' as check,
+       coalesce((select pg_catalog.bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                            and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'pg_advisory_xact_lock') > 0
+                                            and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                            and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE'))
+                        and pg_catalog.count(*) = 2
+                   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'public' and p.proname in ('ai_prompt_add', 'ai_prompt_set_status')), false) as ok;
+select 'l23 sayegh: ai_run_blank_fills exists, RLS on, no policy, no anon / authenticated privilege (run 20261223_50)' as check,
+       coalesce((select c.relrowsecurity
+                        and not exists (select 1 from pg_catalog.pg_policies p where p.schemaname = 'public' and p.tablename = 'ai_run_blank_fills')
+                        and not pg_catalog.has_table_privilege('anon', c.oid, 'SELECT')
+                        and not pg_catalog.has_table_privilege('authenticated', c.oid, 'SELECT')
+                        and not pg_catalog.has_table_privilege('authenticated', c.oid, 'INSERT')
+                   from pg_catalog.pg_class c where c.oid = pg_catalog.to_regclass('public.ai_run_blank_fills')), false) as ok;
+select 'l23 sayegh: the blank-fill row is tied to its own user''s succeeded sayegh-v2 run, court_ready = no blank left (run 20261223_50)' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(t.tgfoid), '''sayegh-v2''') > 0
+                   from pg_catalog.pg_trigger t
+                  where t.tgrelid = pg_catalog.to_regclass('public.ai_run_blank_fills') and t.tgname = 'trg_ai_run_blank_fills_guard'), false)
+       and coalesce((select true from pg_catalog.pg_constraint c
+                       where c.conrelid = pg_catalog.to_regclass('public.ai_run_blank_fills') and c.conname = 'ai_run_blank_fills_ready_check'), false) as ok;
+-- <<< verify:l23_sayegh

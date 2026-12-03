@@ -118,6 +118,8 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavSection[] = [
       { href: "/dashboard/admin/community/moderation", label: "إشراف المجتمع", labelEn: "Community Moderation", icon: "Flag" },
       { href: "/dashboard/admin/community/reports", label: "بلاغات المجتمع", labelEn: "Community Reports", icon: "Flag" },
       { href: "/dashboard/admin/ai-usage", label: "استخدام الذكاء الاصطناعي", labelEn: "AI Usage", icon: "Robot" },
+      // l23 sayegh (owner س١٢): the stage texts + a test memo — the super_admin alone (settings.write)
+      { href: "/dashboard/admin/sayegh", label: "الصائغ القانوني: نصوص المراحل", labelEn: "Drafter stage texts", icon: "Robot" },
     ],
   },
   {

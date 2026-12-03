@@ -7,6 +7,8 @@ import { asCitations, CitedText, SourceList, stripCitationMarkers } from "@/comp
 import { AI_TOOL_PAGES, aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { runPageView, runStatusLabelAr } from "@/lib/ai/runPageView";
 import SaveToCaseButton from "@/components/ai/SaveToCaseButton";
+import { memoExportRefusal } from "@/lib/ai/memoBlanks";
+import SayeghV2RunView from "@/components/ai/sayegh/SayeghV2RunView";
 
 /**
  * /ai/runs/<id> — one AI run of the signed-in user, in plain reading: the tool,
@@ -105,6 +107,12 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   const cites = view.kind === "output" || view.kind === "held" ? asCitations(run.citations) : [];
   const charged = typeof run.charged_points === "number" ? run.charged_points : 0;
   const created = run.created_at ? new Date(run.created_at) : null;
+  // l23 (owner س١٣ / س١٤): a memo of the integrated drafter has its own view — the memo,
+  // «تعبئة الفراغات», and the export bar only once no blank is left (SayeghV2RunView).
+  const out = run.output as Record<string, unknown> | null | undefined;
+  const sayeghMemo = view.kind === "output" && run.tool === "sayegh-v2" && !!out && typeof out === "object" && out.pipeline === "v2";
+  // l21 T09 (owner س٢٢٥): a memo that still carries [....] / [يحتاج تحقق] is not court-ready.
+  const notCourtReady = view.kind === "output" && !sayeghMemo ? memoExportRefusal(run.output) : null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
@@ -145,7 +153,15 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
-      {view.blocks.length > 0 && (
+      {notCourtReady && (
+        <p role="alert" className={`${card} text-[13px] font-bold leading-relaxed ${isDark ? "text-amber-300" : "text-amber-800"}`}>
+          {notCourtReady}
+        </p>
+      )}
+
+      {sayeghMemo && <SayeghV2RunView runId={run.id} output={out as Record<string, unknown>} cites={cites} isDark={isDark} />}
+
+      {!sayeghMemo && view.blocks.length > 0 && (
         <div className={`${card} space-y-4`}>
           {view.blocks.map((b, i) => (
             <section key={i} className="space-y-1.5">
@@ -165,7 +181,7 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
-      {view.kind === "output" && view.blocks.length > 0 && (
+      {view.kind === "output" && !sayeghMemo && view.blocks.length > 0 && (
         <SaveToCaseButton
           text={view.blocks
             .map((b) => [b.heading ?? "", ...b.paragraphs.map(stripCitationMarkers), ...b.items.map((it) => `- ${stripCitationMarkers(it)}`)]

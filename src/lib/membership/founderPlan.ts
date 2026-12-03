@@ -132,6 +132,9 @@ function isFounderOutputTool(tool: string): tool is FounderOutputTool {
  * null when it spends none. Only a first turn (0) spends: a later turn of the
  * same conversation never consumes a second credit.
  *   - legal-drafter with an eligible `input.kind` → drafting_work;
+ *   - sayegh-v2 (Sayegh v2, branch staging/sayegh-v2, l21 stage D) with an
+ *     eligible kind → drafting_work: the same work, on the new pipeline. The
+ *     SQL (20261220_51) lets it spend only while sayegh_v2_enabled is on;
  *   - one of the four output tools → independent_output;
  *   - anything else → null.
  */
@@ -141,7 +144,7 @@ export function creditKindForRun(
   turn: number,
 ): FounderCreditKind | null {
   if (turn !== 0) return null;
-  if (tool === FOUNDER_DRAFTER_TOOL) return isFounderDraftKind(input?.kind) ? "drafting_work" : null;
+  if (tool === FOUNDER_DRAFTER_TOOL || tool === "sayegh-v2") return isFounderDraftKind(input?.kind) ? "drafting_work" : null;
   if (isFounderOutputTool(tool)) return "independent_output";
   return null;
 }

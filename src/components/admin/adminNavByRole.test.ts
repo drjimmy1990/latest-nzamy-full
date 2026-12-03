@@ -46,7 +46,7 @@ const SUPER_ONLY = [
 
 // ─── The console's own sidebar (AdminSidebar.tsx) ─────────────────────────────
 
-test("super_admin sees all 41 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد; l21: + استهلاك المذكرات, التقييمات الموثّقة)", () => {
+test("super_admin sees all 42 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد; l21: + استهلاك المذكرات, التقييمات الموثّقة; l23: + نصوص المراحل)", () => {
   const all = hrefsOf(NAV);
   // l9 row 54: one list for both navs — 37, plus إضافة مستخدم, الأدوار والصلاحيات,
   // سجل المدفوعات and إدارة الأسعار from the old ADMIN_SIDEBAR, minus the
@@ -55,8 +55,9 @@ test("super_admin sees all 41 items of the console sidebar (l16: − the four in
   // = 42; − التقييمات, شركات المحاماة, بروفيلات القطاعات, أكواد دعوة المكتبة (l16 C01–C03, C18) = 38;
   // + روابط السداد المباشرة (l20 L20-08, super admin only) = 39.
   // + استهلاك المذكرات (l21 memo, orders.manage) = 40;
-  // + التقييمات الموثّقة (l21 counter: real platform reviews, owner file 04 §2) = 41.
-  assert.equal(all.length, 41, "the console sidebar has 41 items");
+  // + التقييمات الموثّقة (l21 counter: real platform reviews, owner file 04 §2) = 41;
+  // + الصائغ القانوني: نصوص المراحل (l23 sayegh, owner س١٢, settings.write: super admin only) = 42.
+  assert.equal(all.length, 42, "the console sidebar has 42 items");
   assert.equal(new Set(all).size, all.length, "no href is listed twice");
   assert.deepEqual(adminNavForRole("super_admin"), NAV);
 });
@@ -274,9 +275,9 @@ test("filterNavGroupsByRole keeps the group's own fields", () => {
 
 // ─── ADMIN_SIDEBAR (SharedSidebar / GlobalSearch) ─────────────────────────────
 
-// l9 row 54: ADMIN_SIDEBAR is the console list (41 since l21) plus the personal /settings.
-test("ADMIN_SIDEBAR: super_admin and a null role see all 42 items", () => {
-  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 42, "ADMIN_SIDEBAR has 42 items");
+// l9 row 54: ADMIN_SIDEBAR is the console list (42 since l23) plus the personal /settings.
+test("ADMIN_SIDEBAR: super_admin and a null role see all 43 items", () => {
+  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 43, "ADMIN_SIDEBAR has 43 items");
   assert.deepEqual(adminSidebarForRole("super_admin"), ADMIN_SIDEBAR);
   assert.deepEqual(adminSidebarForRole(null), ADMIN_SIDEBAR);
 });

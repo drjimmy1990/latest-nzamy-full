@@ -24,7 +24,11 @@ test("owner ١٥٦ (أ): the admin runs every tool, «off» included, exempt fro
   assert.equal(toolAccessFor(AI_TOOLS["legal-drafter"], { userType: "admin", practiceKind: null }, { mode: "off" }), "ok");
   assert.equal(toolAccessFor(AI_TOOLS["legal-drafter"], { userType: "lawyer", practiceKind: "advocate" }, { mode: "off" }), "tool_off");
   // One rule for the run path and tool-status (R5); the refusal still comes before any charge.
-  assert.match(src("lib/ai/runCore.ts"), /if \(toolAvailability\(runtime\.mode, isAdmin\) === "tool_off"\) \{\n?\r?\n?\s*return \{ status: 423/);
+  // l21 (staging/sayegh-v2): the one exception is a sayegh-v2 credit run while sayegh_v2_enabled
+  // (staffCreditRun, pinned in runCoreSayeghV2.test.ts); every other non-admin is still refused here.
+  assert.match(src("lib/ai/runCore.ts"), /if \(toolAvailability\(runtime\.mode, isAdmin\) === "tool_off" && !staffCreditRun\) \{\n?\r?\n?\s*return \{ status: 423/);
+  // l23 (owner س١٢): behind SAYEGH_V2_LAWYER_PATH_BUILT (false in this build, sayeghV2Gate.test.ts G2).
+  assert.match(src("lib/ai/runCore.ts"), /const staffCreditRun =\s*SAYEGH_V2_LAWYER_PATH_BUILT &&\s*spec\.id === SAYEGH_V2_TOOL && runtime\.mode === "staff" && !isAdmin && req\.useCredit === true && \(await readSayeghV2Enabled\(admin\)\) &&/);
   // The admin is never debited: ai_start_run gets p_exempt for him.
   assert.match(src("lib/ai/runCore.ts"), /p_exempt: isAdmin,/);
 });

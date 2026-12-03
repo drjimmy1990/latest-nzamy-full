@@ -81,3 +81,49 @@ export function usageCostUsd(usage: TokenUsage, price: ModelPrice): number {
   const cachedRate = price.cachedUsdPerM ?? price.inputUsdPerM;
   return ((input - cached) * price.inputUsdPerM + cached * cachedRate + n(usage.output_tokens) * price.outputUsdPerM) / 1_000_000;
 }
+
+// ── l21 T12: a run on several models (Sayegh v2: one model per stage) ───────
+
+/** One stage's usage as the v2 workflow reports it (usage.stages[]). */
+export interface StageUsage extends TokenUsage {
+  stage?: unknown;
+  model?: unknown;
+}
+
+/**
+ * The run's cost when its stages ran on different models: each stage's tokens
+ * at its own model's price, summed. Honest by construction (as aiCost.ts):
+ *   - `null` when ANY stage that reported tokens names a model with no price
+ *     row — the run is «بلا سعر», never priced at a guess or at another model;
+ *   - a stage with no tokens adds nothing (its cost is unknown, not zero — the
+ *     caller decides with hasTokens on the run's totals);
+ *   - no usable `stages` → `null`: the single-model path (usageCostUsd) applies.
+ */
+export function stagesCostUsd(stages: unknown): number | null {
+  if (!Array.isArray(stages) || stages.length === 0) return null;
+  let total = 0;
+  let priced = 0;
+  for (const s of stages) {
+    if (!s || typeof s !== "object") continue;
+    const u = s as StageUsage;
+    if (!hasTokens(u)) continue;
+    const price = modelPriceOf(typeof u.model === "string" ? u.model : null);
+    if (!price) return null;
+    total += usageCostUsd(u, price);
+    priced += 1;
+  }
+  return priced > 0 ? total : null;
+}
+
+/**
+ * The run's cost in USD whatever its shape: per stage when the usage lists
+ * stages with tokens, else the one model's price; null when unknown.
+ */
+export function runCostUsd(usage: (TokenUsage & { stages?: unknown }) | null | undefined, model: string | null | undefined): number | null {
+  if (!usage || !hasTokens(usage)) return null;
+  if (Array.isArray(usage.stages) && usage.stages.some((s) => s && typeof s === "object" && hasTokens(s as TokenUsage))) {
+    return stagesCostUsd(usage.stages);
+  }
+  const price = modelPriceOf(model);
+  return price ? usageCostUsd(usage, price) : null;
+}
