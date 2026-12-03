@@ -7,6 +7,8 @@ import React from "react";
 import type { UserSession, ProviderRole } from "@/hooks/useUser";
 import type { WaStep, UserCategory } from "../types";
 import type { WhatsAppQuickRequestDefinition } from "../whatsappWorkflow";
+import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
+import { shortcutUserType, withoutDeadShortcuts } from "../deadShortcuts";
 import {
   AddressBook,
   BookOpen,
@@ -386,7 +388,8 @@ function getFirmServices(user: ServiceSession): ServiceItem[] {
   return addSupport([
     { key: "firm-assign", icon: <UsersThree {...iconProps} />, label: "توزيع قضية", sub: "اختيار الفريق وحِمل العمل", href: "/dashboard/firm/cases/assign", badge: "قريباً" },
     { key: "firm-workload", icon: <ChartBar {...iconProps} />, label: "عبء الفريق", sub: "الشركاء والمتدربون والسكرتارية", href: "/dashboard/firm/team/workload" },
-    { key: "firm-contract-review", icon: <FileText {...iconProps} />, label: "مراجع عقود المكتب", sub: "تقرير مخاطر لعقود العملاء", href: "/ai/contracts", badge: "قريباً" },
+    // l24: /ai/contracts is the firm's live contract reviewer (not a «قريباً» page); the old badge hid it.
+    { key: "firm-contract-review", icon: <FileText {...iconProps} />, label: "مراجع عقود المكتب", sub: "تقرير مخاطر لعقود العملاء", href: "/ai/contracts" },
     { key: "firm-market", icon: <Storefront {...iconProps} />, label: "طلبات السوق", sub: "فرص وإحالات للمكتب", href: "/dashboard/firm/marketplace" },
     quick,
   ], "دعم عمليات المكتب");
@@ -626,7 +629,18 @@ const ADMIN_SERVICES: ServiceItem[] = [
 
 // ─── Export lookup ──────────────────────────────────────────────────────────
 
+/**
+ * Owner item ١٧ (1 Dec 2026): the menu a visitor or an account is drawn has no
+ * shortcut to a page that cannot work yet (../deadShortcuts.ts). The lists
+ * above keep their rows and badges; the admin's staff menu is left as it is.
+ */
 export function getServicesForSession(cat: UserCategory | "guest", user?: ServiceSession): ServiceItem[] {
+  const services = servicesForSession(cat, user);
+  if (user?.isLoggedIn && cat === "admin") return services;
+  return withoutDeadShortcuts(services, shortcutUserType(cat, !!user?.isLoggedIn), BETA_MONOPOLY_MODE);
+}
+
+function servicesForSession(cat: UserCategory | "guest", user?: ServiceSession): ServiceItem[] {
   if (!user?.isLoggedIn) return getGuestServicesForCategory(cat);
 
   switch (cat) {
