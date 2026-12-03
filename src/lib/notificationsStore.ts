@@ -81,17 +81,10 @@ const SEED: Notification[] = [
     severity: "info",
     avatar: "ق",
   },
-  {
-    id: "n5",
-    type: "collaboration",
-    title: "طلب تعاون جديد",
-    body: "المحامية سارة المطيري تدعوك للمشاركة في قضية تجارية",
-    href: "/dashboard/lawyer/network",
-    time: "منذ يوم",
-    read: true,
-    severity: "info",
-    avatar: "س",
-  },
+  // n5 «طلب تعاون جديد» is gone (owner item ١٩.٢, batch l24): it opened the
+  // deleted /dashboard/lawyer/network, and lawyer-to-lawyer collaboration is
+  // not built. n8 «المستشار الذكي — قريباً» is gone too (owner item ١٧): no
+  // notice announces a tool that is not there.
   {
     id: "n6",
     type: "document",
@@ -113,16 +106,6 @@ const SEED: Notification[] = [
     read: true,
     severity: "info",
     avatar: "ش",
-  },
-  {
-    id: "n8",
-    type: "system",
-    title: "المستشار الذكي — قريباً",
-    body: "قيد الإعداد.",
-    href: "/ai",
-    time: "منذ أسبوع",
-    read: true,
-    severity: "info",
   },
 ];
 
