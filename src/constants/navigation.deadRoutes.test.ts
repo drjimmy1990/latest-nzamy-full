@@ -218,3 +218,14 @@ test("proxy wiring: the old addresses redirect (302, no-store, session cookies k
   assert.match(page, /router\.replace\(legacyConsultTarget\(isLoggedIn \? userType : null\)\)/);
   assert.doesNotMatch(page.replace(/\/\*[\s\S]*?\*\//g, ""), /قريباً|غير متاح/);
 });
+
+test("l24 integration: /media («قريباً») is drawn by no bar, and the sign-up page skips «قريباً» partner chips", async () => {
+  assert.equal(isDeadHref("/media"), true);
+  assert.equal(isDeadHref("/academy"), true);
+  const { PUBLIC_NAV } = await import("./navigation.navbar.ts");
+  const hrefsOf = (items: NavItem[]): string[] => items.flatMap((i) => [i.href, ...hrefsOf(i.children ?? [])]);
+  assert.ok(hrefsOf(PUBLIC_NAV).includes("/media"), "the source still lists it (the scan works)");
+  assert.ok(!hrefsOf(withoutDeadNavItems(PUBLIC_NAV, null)).includes("/media"), "the drawn visitor bar links the «قريباً» media page");
+  const reg = read("src/app/register/page.tsx");
+  assert.match(reg, /txt\.partnerTypes\.filter\(\(p\) => !isDeadHref\(p\.href\)\)\.map/);
+});

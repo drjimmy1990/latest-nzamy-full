@@ -154,6 +154,7 @@ export const DEFERRED_PAGE_ROUTES: Readonly<Record<string, string>> = Object.fre
   "/ai/secretary": "the page itself says «مؤجّل بقرار المالك (قريباً)» (owner ١١٥)",
   "/ai/tracker": "it redirects to /ai/corp/corpmind, a «قريباً» page",
   "/ai/micro": "three «قريباً» cases beside one link to /ai/quick-answer; the proxy sends it there (item ١٧)",
+  "/media": "its heading is «قريباً» — no media item has been published (l24 integration, item ١٧: the navbar linked it with a «جديد» badge)",
 });
 
 /**
