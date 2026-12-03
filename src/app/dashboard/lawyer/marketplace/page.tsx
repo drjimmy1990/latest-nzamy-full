@@ -1,4 +1,3 @@
-import MyMarketplaceDashboard from "@/components/marketplace/MyMarketplaceDashboard";
 import OpenRequestsList from "@/components/marketplace/OpenRequestsList";
 
 /**
@@ -10,13 +9,16 @@ import OpenRequestsList from "@/components/marketplace/OpenRequestsList";
  * «سوق الإسناد» panel (shared with firm and company, MyMarketplaceDashboard)
  * stays «not available yet»: that market (offers between lawyers, payment
  * through the platform) is still parked by BETA_MONOPOLY_MODE.
+ *
+ * l24 (owner ١٧, 3 Dec 2026): no dead «غير متاح» card on a live page — the
+ * parked «سوق الإسناد» panel is no longer drawn here; the page is the live
+ * open-requests list only. The panel stays on the parked /marketplace tree.
  */
 export default function LawyerMarketplacePage() {
   return (
     <>
       <div className="pt-6" />
       <OpenRequestsList />
-      <MyMarketplaceDashboard userType="lawyer" />
     </>
   );
 }

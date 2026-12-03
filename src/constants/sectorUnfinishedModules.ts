@@ -56,7 +56,9 @@ export const SECTOR_UNFINISHED: Record<UnfinishedSector, SectorUnfinishedCopy> =
       { name: "الأقسام والفروع", state: "قريباً — لا تُعرض بيانات حتى تُربط ببياناتك الفعلية.", hrefs: ["/dashboard/firm/departments", "/dashboard/firm/branches"] },
       { name: "التحليلات والتقارير", state: "قريباً — لا تُعرض بيانات حتى تُربط ببياناتك الفعلية.", hrefs: ["/dashboard/firm/analytics"] },
       { name: "بوابة العميل والغرف المشتركة", state: "قريباً — لا تُعرض بيانات حتى تُربط ببياناتك الفعلية.", hrefs: ["/dashboard/firm/client-portal", "/dashboard/firm/shared-rooms"] },
-      { name: "سوق المهنيين والإعارات والإحالات والمستشارون", state: "غير متاحة بعد — لا نشر ولا استقبال ولا تعاقد.", hrefs: ["/dashboard/firm/marketplace", "/dashboard/firm/secondment/new", "/dashboard/firm/referrals", "/dashboard/firm/of-counsel"] },
+      // l24 (owner ١٧): /dashboard/firm/marketplace left this row — its open-requests
+      // list is live (owner ٢٣٨); only the lawyer-to-lawyer market stays parked.
+      { name: "سوق الإسناد بين المحامين والإعارات والإحالات والمستشارون", state: "غير متاحة بعد — لا نشر ولا استقبال ولا تعاقد.", hrefs: ["/dashboard/firm/secondment/new", "/dashboard/firm/referrals", "/dashboard/firm/of-counsel"] },
     ],
   },
   government: {

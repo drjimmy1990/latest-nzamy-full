@@ -201,12 +201,13 @@ test("I1: /services/contracts and /services/tracking name no price nothing charg
   assert.equal((trackTiers.match(/price_num: AFTER_ASSESSMENT_EN,/g) ?? []).length, 3);
 });
 
-test("I2: /services/consultations shows the booking page's prices and «قريباً» for the AI tier", () => {
+test("I2: /services/consultations shows the booking page's prices, and no AI tier card (l24, owner ١٧)", () => {
   const page = src("app/services/consultations/page.tsx").replace(/^\s*\/\/.*$/gm, "");
   assert.doesNotMatch(page, /price: "|currency: "/, "a typed price or currency is back");
   assert.doesNotMatch(page, /٩٩ ر|٢٩٩|"99"|"299"/);
   assert.match(page, /const \{ catalog \} = useClientPricingCatalog\(\);/);
-  assert.match(page, /if \(kind === "ai"\) return COMING_SOON\[L\];/);
+  assert.doesNotMatch(page, /kind === "ai"|COMING_SOON|kind: "ai"/, "the dead AI tier card is back");
+  assert.match(page, /type Kind = "video" \| "in-person";/);
   // owner ٤٣٣: the call card shows voice-call and video-short side by side
   assert.match(page, /const voice = consultationTypePrice\("voice", catalog, L\);/);
   assert.match(page, /const video = consultationTypePrice\("video", catalog, L\);/);
@@ -368,16 +369,18 @@ test("1b: the ai-letter card says what /dashboard/client/letters does — a temp
 
 // ── fix round 2 ──────────────────────────────────────────────────────────────
 
-test("2: /services/consultations invites nobody to the gated AI it marks «غير متاحة حالياً»", () => {
+test("2: /services/consultations shows no «غير متاح» card and sends a quick question to the live tool (l24, owner ١٧)", () => {
   const page = src("app/services/consultations/page.tsx").replace(/^\s*\/\/.*$/gm, "");
-  // The AI card still says it is unavailable.
-  assert.match(page, /غير متاحة حالياً/);
-  assert.match(page, /not available yet/);
+  // l24: the AI card that said «غير متاحة حالياً» is gone; nothing on the page
+  // says a service is unavailable.
+  assert.doesNotMatch(page, /غير متاح|قيد الإعداد|not available yet|In preparation/);
   // The hero and the FAQ no longer send the visitor to it.
   assert.doesNotMatch(page, /استعن بذكاء نظامي|use Nezamy AI/);
   assert.doesNotMatch(page, /أداة مساعدة ممتازة|excellent aid/);
-  assert.match(page, /q: "هل ذكاء نظامي متاح الآن؟", a: "ليس بعد؛ ذكاء نظامي غير متاح حالياً\./);
-  assert.match(page, /q: "Is Nezamy AI available now\?", a: "Not yet; Nezamy AI is not available at the moment\./);
+  assert.match(page, /q: "هل أستطيع طرح سؤال قانوني سريع دون حجز استشارة؟", a: "نعم؛[^"]*", link: \{ href: "\/ai\/quick-answer"/);
+  assert.match(page, /q: "Can I ask a quick legal question without booking a consultation\?", a: "Yes;[^"]*", link: \{ href: "\/ai\/quick-answer"/);
+  // it never names a price the tool does not set
+  assert.doesNotMatch(page, /سؤال قانوني سريع[^"]*[٠-٩0-9]+ ?(نقاط|نقطة|ر\.س)/);
 });
 
 test("provider dashboard: no invented KPI figures or banner counts", () => {

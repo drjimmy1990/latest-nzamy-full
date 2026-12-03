@@ -123,5 +123,6 @@ test("LIVE-F07: every unfinished module's own page says so (banner or «قريب
       }
     }
   }
-  assert.ok(pages >= 30, `expected the full list of module pages, got ${pages}`);
+  // l24: 29 — /dashboard/firm/marketplace left the list (its open-requests list is live).
+  assert.ok(pages >= 29, `expected the full list of module pages, got ${pages}`);
 });
