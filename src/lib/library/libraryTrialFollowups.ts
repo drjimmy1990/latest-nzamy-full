@@ -47,9 +47,16 @@ export interface TrialFollowupNotice {
 
 const DAY_MS = 86_400_000;
 
+/**
+ * l24 (owner replies of 1–2 Dec 2026, item ١١ place ٤): day 0 opens with
+ * «مجاناً بالكامل — ٠ ر.س»; this copy names the month only (a founder-seat
+ * holder, or anyone whose free-memo credit is not known to exist), and
+ * TRIAL_FOLLOWUP_DAY0_MEMO adds the free memo for a lawyer who really holds
+ * the LAWYER30 credit (planTrialFollowups' `freeMemo`).
+ */
 export const TRIAL_FOLLOWUP_COPY: Readonly<Record<TrialFollowupStep, { title: string; body: string; href: string }>> = Object.freeze({
   day0: {
-    title: "تم تفعيل الشهر المجاني للمكتبة القانونية",
+    title: "مجاناً بالكامل — ٠ ر.س: تم تفعيل شهرك في المكتبة القانونية",
     body: "فُتحت لك المكتبة القانونية كاملة ٣٠ يوماً دون بطاقة ودون أي تجديد تلقائي. جرّب الإحالات الحيّة بجانب مواد الأنظمة.",
     href: "/laws",
   },
@@ -68,6 +75,13 @@ export const TRIAL_FOLLOWUP_COPY: Readonly<Record<TrialFollowupStep, { title: st
     body: "ينتهي شهرك المجاني خلال يومين. تبقى مجلدات «مكتبتي» وملاحظاتك محفوظة، وتعود المكتبة إلى المعاينة العامة حتى تشترك.",
     href: "/laws/subscribe",
   },
+});
+
+/** l24 (owner item ١١ place ٤): day 0 for a lawyer whose LAWYER30 free-memo credit exists (never a founder-seat holder). */
+export const TRIAL_FOLLOWUP_DAY0_MEMO: Readonly<{ title: string; body: string; href: string }> = Object.freeze({
+  title: "مجاناً بالكامل — ٠ ر.س: تم تفعيل شهرك ومذكرتك المجانية",
+  body: "فُتحت لك المكتبة القانونية كاملة ٣٠ يوماً دون بطاقة ودون أي تجديد تلقائي، ومعها مذكرة قانونية مجانية لأي نوع من «الصائغ القانوني» خلال ٣٠ يوماً. جرّب الإحالات الحيّة بجانب مواد الأنظمة.",
+  href: "/laws",
 });
 
 /** The step due at `now` for a running month (the most advanced one), or null. */
@@ -91,6 +105,17 @@ export interface TrialFollowupContext {
   founders: ReadonlySet<string>;
   /** founder_campaign_active(): the founder sale runs (false when it could not be read). */
   founderSaleOpen: boolean;
+  /**
+   * l24: users who hold a LAWYER30 free-memo credit (membership_credits
+   * source 'lawyer30_offer_v4' — 20261220_20 never writes one for a founder
+   * seat). Absent (a failed read) → no day-0 notice names the memo.
+   */
+  freeMemo?: ReadonlySet<string>;
+}
+
+/** l24: the memo is named only for a user whose credit was read AND who is not a founder member. */
+export function day0NamesFreeMemo(userId: string, ctx: Pick<TrialFollowupContext, "founders" | "freeMemo">): boolean {
+  return ctx.freeMemo?.has(userId) === true && !ctx.founders.has(userId);
 }
 
 /** The notices this run sends: at most one per redemption, never twice, never after a stop. */
@@ -103,7 +128,7 @@ export function planTrialFollowups(rows: readonly TrialFollowupRow[], ctx: Trial
     if (ctx.sent.has(`${row.id}:${step}`)) continue;
     if (step !== "day0" && ctx.founders.has(row.user_id)) continue;
     if (step === "day8" && !ctx.founderSaleOpen) continue;
-    const copy = TRIAL_FOLLOWUP_COPY[step];
+    const copy = step === "day0" && day0NamesFreeMemo(row.user_id, ctx) ? TRIAL_FOLLOWUP_DAY0_MEMO : TRIAL_FOLLOWUP_COPY[step];
     out.push({ redemptionId: row.id, userId: row.user_id, step, title: copy.title, body: copy.body, href: copy.href });
   }
   return out;

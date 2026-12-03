@@ -387,6 +387,9 @@ export function riyadhDay(iso: string): string | null {
  * campaign row's ends_at). null when the book does not sell lib-m1 or the
  * end is unreadable. No `availability`, as the founder offer.
  */
+/** l24 (owner replies 1–2 Dec 2026, item ١١ place ٧): the owner's words exactly; the price stays "0.00". */
+export const LIBRARY_OFFER_JSONLD_NAME = "عرض المكتبة القانونية والمذكرة المجانية — للمحامي المرخّص (٠ ر.س)";
+
 export function buildLibraryOfferJsonLd(input: {
   description: string;
   couponCode: string;
@@ -400,7 +403,7 @@ export function buildLibraryOfferJsonLd(input: {
   return {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: "المكتبة القانونية — شهر للمحامي المرخّص",
+    name: LIBRARY_OFFER_JSONLD_NAME,
     description: input.description,
     url,
     brand: { "@type": "Brand", name: "نظامي" },

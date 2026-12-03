@@ -215,7 +215,9 @@ test("T-LIB30-02 / 05: the SQL answer → the reply (ok, already, licence, Artic
   assert.ok(done);
   assert.equal(done.trialDays, 30);
   const lines = trialActivationDoneAr(done);
-  assert.match(lines[0], /مجاناً لمدة ٣٠ يوماً/);
+  // l24 (owner item ١١ place ٣): the done text OPENS with «مجاناً بالكامل (٠ ر.س)»
+  assert.ok(lines[0].startsWith("تم التفعيل مجاناً بالكامل (٠ ر.س): «"), lines[0]);
+  assert.match(lines[0], /لمدة ٣٠ يوماً/);
   assert.match(lines[0], /دون بطاقة ودون أي تجديد تلقائي/);
   assert.equal(lines[1], "وفّرت ١٬١٩٩ ر.س قبل الضريبة.");
   assert.match(lines[2], /١٠ أسئلة ترحيبية مجانية/);
