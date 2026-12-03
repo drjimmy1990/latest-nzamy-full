@@ -460,7 +460,8 @@ test("/laws-offer: a founder-seat holder is never promised the free memo credit 
   const root = fileURLToPath(new URL("..", import.meta.url));
   const status = readFileSync(join(root, "app", "laws-offer", "_components", "LawsOfferStatus.tsx"), "utf8");
   assert.ok(status.includes('{founderSeat ? <>. {LAWS_OFFER_FOUNDER_MEMO_AR}</> : "، ويُضاف لحسابك رصيد مذكرة قانونية مجانية واحدة."}'));
-  assert.ok(status.includes('{founderSeat ? "فعّل الشهر مجاناً الآن ←" : "فعّل الشهر والمذكرة مجاناً الآن ←"}'));
+  // l23 (owner 1 Dec §١ item ١): the owner's button words; the founder-seat one still names no memo
+  assert.ok(status.includes("{founderSeat ? FREE_ACTIVATE_CTA_FOUNDER_AR : FREE_ACTIVATE_CTA_AR} ←"));
   const route = readFileSync(join(root, "app", "api", "v1", "library", "trial", "route.ts"), "utf8");
   assert.ok(route.includes('admin.from("founder_seats").select("id").eq("user_id", user.id).in("status", ["reserved", "pending_verification", "active"]).limit(1)'));
   // the same three statuses 20261220_20 refuses the credit for

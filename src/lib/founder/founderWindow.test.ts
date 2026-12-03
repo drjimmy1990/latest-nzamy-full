@@ -90,8 +90,13 @@ test("fallback (pre-merge route, no founderWindow key): manifest dates + the Dat
   );
   assert.equal(full.kind === "window" && full.state, "sold_out");
 
-  const after = readFounderWindow(openBody, { date: "Fri, 18 Dec 2026 09:00:00 GMT", age: null });
+  // l23: the fallback end follows the owner's extension (31 Jan 2027 included)
+  const oldEnd = readFounderWindow(openBody, { date: "Fri, 18 Dec 2026 09:00:00 GMT", age: null });
+  assert.equal(oldEnd.kind === "window" && oldEnd.state, "live");
+  const after = readFounderWindow(openBody, { date: "Sun, 31 Jan 2027 21:00:00 GMT", age: null });
   assert.equal(after.kind === "window" && after.state, "ended");
+  const lastDay = readFounderWindow(openBody, { date: "Sun, 31 Jan 2027 20:59:59 GMT", age: null });
+  assert.equal(lastDay.kind === "window" && lastDay.state, "live");
 
   // No server time at all → error, never the device clock alone.
   assert.equal(readFounderWindow({ campaign: null }, NO_HEADERS).kind, "error");
@@ -174,7 +179,12 @@ test("dates in Arabic, Riyadh time, last day = the one before the exclusive end"
   assert.equal(riyadhDateAr(startMs), "١٨ نوفمبر ٢٠٢٦");
   assert.equal(
     windowLineAr(startMs, endMs),
-    "النافذة: من ١٨ نوفمبر ٢٠٢٦ حتى ١٧ ديسمبر ٢٠٢٦ (شهر واحد فقط) أو اكتمال المقاعد.",
+    "النافذة: من ١٨ نوفمبر ٢٠٢٦ حتى ١٧ ديسمبر ٢٠٢٦ أو اكتمال المقاعد.",
+  );
+  // l23: the owner's new end (founder_campaign.ends_on 2027-01-31 → exclusive 1 Feb 00:00 Riyadh)
+  assert.equal(
+    windowLineAr(startMs, Date.parse("2027-02-01T00:00:00+03:00")),
+    "النافذة: من ١٨ نوفمبر ٢٠٢٦ حتى ٣١ يناير ٢٠٢٧ أو اكتمال المقاعد.",
   );
 });
 

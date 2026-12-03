@@ -15,7 +15,6 @@ import { FOUNDER_BANNER_AR, SAMPLES_NOTE_AR } from "@/lib/campaigns/lawsOfferV4"
 import { FounderMemoBridge } from "./_components/FounderMemoBridge";
 import { FounderWindowProvider } from "./_components/FounderWindowProvider";
 import { HeroMeter } from "./_components/HeroMeter";
-import LibraryCounter from "@/components/marketing/LibraryCounter";
 import VerifiedReviewsSection from "@/components/reviews/VerifiedReviewsSection";
 import { JoinButton } from "./_components/JoinButton";
 import { LibraryGifs } from "./_components/LibraryGifs";
@@ -40,6 +39,9 @@ import { WindowLine } from "./_components/WindowLine";
  * Numbers: the price from quote() (landingCopy.ts, pinned to the manifest),
  * the dates, clock and seats from GET /api/v1/campaigns/active
  * (FounderWindowProvider). Nothing time-dependent renders on the server.
+ * l23 (owner س٢٥): the joined / left numbers SHOWN in the hero come from the
+ * founder counter (same provider); buying and the sold-out state stay on the
+ * real seats.
  */
 
 // l9 (owner register 14 item 62): the «other tool» output stays an internal
@@ -239,14 +241,9 @@ export default function FounderPage() {
           </figure>
         </section>
 
-        {/* ── l21 fixer (review M2): the founder counter band, BELOW the hero —
-            never beside the real «المتبقي من المقاعد» of HeroMeter; the joined
-            count only (no «من ١٬٠٩٦»). ── */}
-        <div className={`${lightBase} pt-8`}>
-          <div className={wrap}>
-            <LibraryCounter variant="founder" />
-          </div>
-        </div>
+        {/* l23 (owner س٢٥): no separate founder counter band any more — the hero
+            meter shows «المنضمون» and «المقاعد المتبقية» from the same founder
+            counter read (FounderWindowProvider), so two reads can never disagree. */}
 
         {/* ── samples ── */}
         <section id="samples" aria-labelledby="founder-h2s" className={`${lightBase} scroll-mt-20 pb-5 pt-16 md:pt-20`}>

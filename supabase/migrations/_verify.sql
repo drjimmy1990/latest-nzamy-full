@@ -6717,8 +6717,8 @@ select 'Graph call log + live stats (run 20261121_10)' as check,
 -- 20261122_10 with the deploy; 20261122_20/30/31/40/50 any time.
 -- Docker: supabase/tests/rls/{founder_campaign_nov18,terms_acceptances,service_requests_open_view,
 --   firm_row_write_check,lawyer_registry,academy_certificates_private}.test.sql
-select 'Founder campaign 18 Nov - 17 Dec, advocate only (run 20261122_10)' as check,
-       coalesce((select value ->> 'starts_on' = '2026-11-18' and value ->> 'ends_on' = '2026-12-17'
+select 'Founder campaign 18 Nov - 17 Dec, advocate only (run 20261122_10; l23: 20261223_10 moves the end to 31 Jan 2027)' as check,
+       coalesce((select value ->> 'starts_on' = '2026-11-18' and value ->> 'ends_on' in ('2026-12-17', '2027-01-31')
                    from public.platform_settings where key = 'founder_campaign'), false)
        and coalesce(pg_catalog.pg_get_functiondef(
              (select p.oid from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
@@ -9991,3 +9991,22 @@ select 'l22 journal agent: private Storage bucket journal-media, 2 MB, exactly i
                      from storage.buckets b where b.id = 'journal-media'), false)
        end as ok;
 -- <<< verify:l22_journal_agent
+
+-- >>> verify:l23_landing
+-- 2026-12-03 — batch l23 «landing» (owner replies of 1 Dec 2026, file 01 §١
+-- items ٣ and ٤): 20261223_10 moves founder_campaign.ends_on to 2027-01-31
+-- (Riyadh; the 18 Nov campaign only, never shortened); 20261223_11 sets the
+-- counters: founder base_offset 38, library 71, a 1..5 step every 2 days,
+-- crossover_threshold 150 for both. Display only: the seat cap stays the
+-- real seats (founder_reserve_seat / founder_seat_summary, untouched).
+-- Docker: supabase/tests/rls/l23_landing_founder.test.sql
+select 'l23_landing: founder window open through 31 Jan 2027 Riyadh (run 20261223_10)' as check,
+       coalesce((select value ->> 'starts_on' is distinct from '2026-11-18' or (value ->> 'ends_on') >= '2027-01-31'
+                   from public.platform_settings where key = 'founder_campaign'), false)
+       and coalesce(public.founder_campaign_active(timestamptz '2027-01-31 23:59:59+03'), false) as ok;
+select 'l23_landing: counters founder 38 / library 71, 1..5 every 2 days, crossover 150 (run 20261223_11)' as check,
+       coalesce((select value @> '{"base_offset": 38, "step_days": 2, "step_min": 1, "step_max": 5, "crossover_threshold": 150}'::jsonb
+                   from public.platform_settings where key = 'founder_counter'), false)
+       and coalesce((select value @> '{"base_offset": 71, "step_days": 2, "step_min": 1, "step_max": 5, "crossover_threshold": 150}'::jsonb
+                       from public.platform_settings where key = 'library_counter'), false) as ok;
+-- <<< verify:l23_landing

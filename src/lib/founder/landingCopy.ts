@@ -3,8 +3,9 @@
  *
  * Source: the owner's campaign manifest (campaign.manifest.v2.json, 17 Nov
  * 2026), the only source the owner allows for a number or a date:
- *   - window: 2026-11-18T00:00:00+03:00 → 2026-12-18T00:00:00+03:00
- *     (exclusive; last day shown 17 Dec), or until the seats run out;
+ *   - window: 2026-11-18T00:00:00+03:00 → 2027-02-01T00:00:00+03:00
+ *     (exclusive; last day 31 Jan 2027 — the owner's extension of 1 Dec 2026,
+ *     batch l23; the manifest said 18 Dec), or until the seats run out;
  *   - regular price before VAT: 9,500 (shown struck through);
  *   - founder price 2,996 + VAT 449.40 = 3,445.40.
  *
@@ -29,9 +30,9 @@ export const FOUNDER_TERMS_PATH = "/founder-terms";
 /** Item ٧ (the refund) of /founder-terms: the founder page's refund links (file 09 أ-11). */
 export const FOUNDER_TERMS_REFUND_PATH = `${FOUNDER_TERMS_PATH}#refund`;
 
-/** Manifest `campaign.starts_at` / `ends_at_exclusive` (fallback only). */
+/** Manifest `campaign.starts_at` / `ends_at_exclusive` (fallback only; l23: the end moved to 1 Feb 2027 00:00 Riyadh, i.e. 31 Jan included). */
 export const FOUNDER_FALLBACK_STARTS_AT = "2026-11-18T00:00:00+03:00";
-export const FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE = "2026-12-18T00:00:00+03:00";
+export const FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE = "2027-02-01T00:00:00+03:00";
 
 /** Manifest `lawyer.regular_price_sar_pre_vat`, in halalas. */
 export const FOUNDER_REGULAR_PRICE_HALALAS = 950_000;

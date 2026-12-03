@@ -17,6 +17,13 @@ import { useFounderWindow } from "./FounderWindowProvider";
  * paused — the campaign's window does not stop with the gateway. The paused
  * line is said at the buy button only (founderCard.ts, FOUNDER_GATEWAY_PAUSED_TEXT),
  * not here in place of the timer (an l8 choice the owner did not make).
+ *
+ * l23 (owner replies of 1 Dec 2026, س٢٥): the seat line shows «المنضمون» and
+ * «المقاعد المتبقية = السقف − العدد» from the founder counter (`seats`,
+ * founderSeatsShown) — never the real «١٬٠٩٦ من ١٬٠٩٦» beside the counter's
+ * joined number. Without a counter number the line is hidden; when the real
+ * seats are gone it says «اكتملت المقاعد». The seat reservation is the
+ * server's real seats, never this line.
  */
 
 const PHASE_LINE: Record<FounderPhase, string> = {
@@ -33,8 +40,10 @@ const PHASE_LINE: Record<FounderPhase, string> = {
 
 const grouped = (n: number) => toArabicDigits(String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "٬"));
 
+const SEAT_PHASES: ReadonlySet<FounderPhase> = new Set<FounderPhase>(["opening", "live", "sold_out", "paused", "ended"]);
+
 export function HeroMeter() {
-  const { view } = useFounderWindow();
+  const { view, seats } = useFounderWindow();
   const phaseLine = PHASE_LINE[view.phase];
   const parts = view.remainingMs === null ? null : splitRemaining(view.remainingMs);
   const units: Array<[number | undefined, string]> = [
@@ -43,11 +52,9 @@ export function HeroMeter() {
     [parts?.minutes, "دقيقة"],
     [parts?.seconds, "ثانية"],
   ];
-  const showSeats =
-    view.seatsLeft !== null && view.seatsTotal !== null && view.seatsTotal > 0 && view.phase !== "pre";
-  const usedPct = showSeats
-    ? Math.max(2, Math.round(((view.seatsTotal! - view.seatsLeft!) / view.seatsTotal!) * 100))
-    : 0;
+  // the seat line belongs to a configured, readable campaign that has opened (never in pre / loading / error / unconfigured)
+  const showSeats = seats !== null && SEAT_PHASES.has(view.phase);
+  const usedPct = showSeats ? Math.max(2, Math.round(((seats.total - seats.left) / seats.total) * 100)) : 0;
 
   return (
     <div className="mt-8 max-w-[460px]">
@@ -68,12 +75,22 @@ export function HeroMeter() {
         </div>
       )}
       {showSeats && (
-        <div className="mt-4">
-          <div className="mb-2 flex justify-between text-sm text-[#BFD3C9]">
+        <div className="mt-4" data-founder-seats="">
+          <div className="mb-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm text-[#BFD3C9]">
+            {seats.joined !== null && (
+              <span>
+                المنضمون: <b className="font-bold text-[#E6CD8E]">{grouped(seats.joined)}</b>
+              </span>
+            )}
             <span>
-              {view.seatsLeft === 0 ? "اكتملت المقاعد" : `المتبقي من المقاعد: ${grouped(view.seatsLeft!)}`}
+              {seats.left === 0 ? (
+                "اكتملت المقاعد"
+              ) : (
+                <>
+                  المقاعد المتبقية: <b className="font-bold text-[#E6CD8E]">{grouped(seats.left)}</b> من {grouped(seats.total)}
+                </>
+              )}
             </span>
-            <span>من {grouped(view.seatsTotal!)}</span>
           </div>
           <div
             className="h-2.5 overflow-hidden rounded-full bg-white/15"
