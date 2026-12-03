@@ -9991,3 +9991,33 @@ select 'l22 journal agent: private Storage bucket journal-media, 2 MB, exactly i
                      from storage.buckets b where b.id = 'journal-media'), false)
        end as ok;
 -- <<< verify:l22_journal_agent
+-- >>> verify:l23_memo (batch l23 memo: the lawyer cancels his LAWYER30 free memo himself, once, before the team takes it — owner س٨)
+-- Run 20261223_30 BEFORE the deploy. Before it: f. After it: t.
+set search_path = '';
+select 'l23 memo: membership_credits.self_cancel_count (not null, >= 0) and free_memo_uses.self_cancelled_at exist (run 20261223_30)' as check,
+       coalesce((select a.attnotnull from pg_catalog.pg_attribute a
+                  where a.attrelid = pg_catalog.to_regclass('public.membership_credits') and a.attname = 'self_cancel_count' and not a.attisdropped), false)
+       and coalesce((select count(*) = 1 from pg_catalog.pg_constraint c
+                      where c.conrelid = pg_catalog.to_regclass('public.membership_credits')
+                        and c.conname = 'membership_credits_self_cancel_count_check'), false)
+       and coalesce((select count(*) = 1 from pg_catalog.pg_attribute a
+                      where a.attrelid = pg_catalog.to_regclass('public.free_memo_uses') and a.attname = 'self_cancelled_at' and not a.attisdropped), false) as ok;
+select 'l23 memo: free_memo_self_cancel is SECURITY DEFINER (search_path ''''), owned by a role trg_01 trusts, service role only (run 20261223_30)' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        and pg_catalog.pg_get_userbyid(p.proowner) in ('postgres', 'supabase_admin', 'service_role')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = pg_catalog.to_regprocedure('public.free_memo_self_cancel(uuid, text, boolean)')), false) as ok;
+select 'l23 memo: free_memo_self_cancel keeps «before the team takes it» (pending_manual_fulfillment, unassigned, undelivered), the limit of 1 and the restore check (run 20261223_30)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, '''pending_manual_fulfillment''') > 0
+                        and pg_catalog.strpos(p.prosrc, 'assigned_to is not null') > 0
+                        and pg_catalog.strpos(p.prosrc, 'deliveredAt') > 0
+                        and pg_catalog.strpos(p.prosrc, 'v_limit    constant int := 1') > 0
+                        and pg_catalog.strpos(p.prosrc, 'self_cancel_count >= v_limit') > 0
+                        and pg_catalog.strpos(p.prosrc, 'free_memo_self_cancel_restore_failed') > 0
+                   from pg_catalog.pg_proc p
+                  where p.oid = pg_catalog.to_regprocedure('public.free_memo_self_cancel(uuid, text, boolean)')), false) as ok;
+reset search_path;
+-- <<< verify:l23_memo
