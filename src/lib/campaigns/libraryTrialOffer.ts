@@ -47,8 +47,8 @@ export const LIBRARY_TRIAL_ACTIVATE_HREF = `/checkout?item=${LIBRARY_TRIAL_PLAN}
  * the offer (l24, owner ١٣: `next`, read by src/lib/lawyerSignup/afterVerify.ts).
  */
 export const LIBRARY_TRIAL_REGISTER_HREF = `/register/provider?type=lawyer&next=${LAWS_OFFER_PATH}`;
-/** A lawyer whose licence is not verified yet finishes it here. */
-export const LICENCE_VERIFY_HREF = "/register/provider/verify";
+/** A lawyer whose licence is not verified yet finishes it here, and comes back to the offer once verified (l24, owner ١٣: `next`). */
+export const LICENCE_VERIFY_HREF = `/register/provider/verify?next=${encodeURIComponent(LAWS_OFFER_PATH)}`;
 
 /** The welcome questions a new lawyer already has (free_questions_by_account_type, kept at 10 — spec v3.4). */
 export const WELCOME_QUESTIONS = DEFAULT_FREE_QUESTIONS.lawyer ?? 10;

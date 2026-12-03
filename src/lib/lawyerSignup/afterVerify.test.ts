@@ -25,7 +25,7 @@ import {
   verifyHrefWithNext,
   verifyLoginHref,
 } from "./afterVerify.ts";
-import { LIBRARY_TRIAL_REGISTER_HREF } from "../campaigns/libraryTrialOffer.ts";
+import { LIBRARY_TRIAL_REGISTER_HREF, LICENCE_VERIFY_HREF } from "../campaigns/libraryTrialOffer.ts";
 import { HOLD_MESSAGE_AR } from "./decision.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
@@ -65,11 +65,16 @@ test("where a verified lawyer goes, and the verify / sign-in links that carry ne
   assert.equal(signupNextFrom(new URL(login.searchParams.get("next")!, "https://x.invalid").search), "/laws-offer", "round trip");
 });
 
-test("the library-trial register link preselects the lawyer card and comes back to /laws-offer", () => {
+test("the library-trial register and verify links come back to /laws-offer", () => {
   const u = new URL(LIBRARY_TRIAL_REGISTER_HREF, "https://x.invalid");
   assert.equal(u.pathname, "/register/provider");
   assert.equal(u.searchParams.get("type"), "lawyer");
   assert.equal(signupNextFrom(u.search), "/laws-offer");
+  // the offer page's own «ارفع صورة الرخصة الآن» link: verified → back to the offer
+  const v = new URL(LICENCE_VERIFY_HREF, "https://x.invalid");
+  assert.equal(v.pathname, "/register/provider/verify");
+  assert.equal(signupNextFrom(v.search), "/laws-offer");
+  assert.equal(LICENCE_VERIFY_HREF, verifyHrefWithNext("/laws-offer"));
 });
 
 test("the owner's words: the button, one waiting card that keeps the hold sentence, no internal word", () => {
