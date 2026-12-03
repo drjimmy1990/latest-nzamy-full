@@ -14,7 +14,7 @@
  * Server .env: a Gemini backend (src/lib/ai/geminiChecks.ts — GEMINI_API_KEY,
  * or since l24 GEMINI_CHECKS_BACKEND=vertex + VERTEX_SERVICE_ACCOUNT_JSON_B64;
  * without one every review stays pending with the reason «ai_unavailable»),
- * GEMINI_REVIEW_MODEL (optional, default gemini-2.5-flash).
+ * GEMINI_REVIEW_MODEL (optional, default gemini-3.5-flash-lite).
  */
 
 import "server-only";

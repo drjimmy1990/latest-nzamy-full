@@ -23,7 +23,7 @@ import { REVIEW_AI_VERDICTS, type ReviewAiOutcome, type ReviewAiVerdict } from "
 import { geminiGenerateContent, noThinkingFor, type GeminiChecksBackend } from "../ai/geminiChecks.ts";
 
 /** The licence check's default model (providerConfig.ts DEFAULT_GEMINI_LICENCE_MODEL); GEMINI_REVIEW_MODEL overrides. */
-export const DEFAULT_GEMINI_REVIEW_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_REVIEW_MODEL = "gemini-3.5-flash-lite";
 export const REVIEW_AI_TIMEOUT_MS = 8_000;
 
 export const REVIEW_AI_INSTRUCTIONS = [

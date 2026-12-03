@@ -413,10 +413,16 @@ test("consultations: no wait time is promised anywhere on the page", () => {
   assert.doesNotMatch(src("app/services/consultations/page.tsx"), /في دقائق|خلال دقائق|in minutes/i);
 });
 
-test("templates: the download is not a dead button", () => {
+test("templates: no dead download button and no «قريباً» (owner item ١٧, l25)", () => {
   const page = src("app/ai/templates/page.tsx");
-  assert.doesNotMatch(page, /<button className[^>]*>\s*<Download size=\{16\} \/> تنزيل القالب/);
-  assert.match(page, /تنزيل القالب[\s\S]{0,120}COMING_SOON_BADGE_AR/);
+  assert.doesNotMatch(page, /<Download size|COMING_SOON_BADGE_AR/);
+  assert.match(page, /\) : null \/\* owner item ١٧ \(l25\)/);
+});
+
+test("corporate: «اعمل تقييماً كاملاً» opens the live 360° request page, with no «قريباً» badge (owner item ١٧, l25)", () => {
+  const page = src("app/services/corporate/page.tsx");
+  assert.match(page, /href="\/services\/corporate\/health-check"\s*className="[^"]*"\s*>\s*اعمل تقييماً كاملاً\s*<\/Link>/);
+  assert.doesNotMatch(page, /href="\/ai\/corp\/compliance"|COMING_SOON_BADGE_AR/);
 });
 
 test("no alert and no instant answer are promised where nothing delivers them; ٤٤٣ names both lines", () => {
