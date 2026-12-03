@@ -5,7 +5,13 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { ArrowClockwise, Copy, LinkSimple, Plus, Prohibit, QrCode, Receipt, WhatsappLogo, X } from "@phosphor-icons/react";
 import {
+  AMOUNT_PREVIEW_INVALID_AR,
+  AMOUNT_RANGE_HINT_AR,
+  CREATE_LINK_FIELDS,
+  CREATE_LINK_FIELD_LABEL_AR,
   DEFAULT_EXPIRY_HOURS,
+  MAX_EXPIRY_HOURS,
+  MAX_TOTAL_HALALAS,
   PAYMENT_LINK_PURPOSES,
   PAYMENT_LINK_STATUS_AR,
   PAYMENT_LINK_VAT_MODES,
@@ -18,6 +24,8 @@ import {
   vatModeLabel,
   waMeHref,
   whatsappMessage,
+  createLinkFormErrors,
+  type CreateLinkField,
   type LinkStats,
   type PaymentLinkPurpose,
   type PaymentLinkVatMode,
@@ -35,6 +43,11 @@ import {
  * filled in — the platform sends nothing itself.
  * The preview's VAT follows the server (no VAT before the platform's VAT
  * number is saved); the server's figures are the ones that count.
+ * l24 (owner item ١٢): the form never goes grey in silence. Each field is
+ * checked by createLinkFormErrors (paymentLinks.ts — the SAME checks as the
+ * server's validateCreateLink) and its reason shows under it, in red, once it
+ * is filled, left or the button is pressed; the button stays clickable and,
+ * pressed with an error, names the fields instead of calling the server.
  */
 
 interface LinkRow {
@@ -98,6 +111,13 @@ const EMPTY: Form = {
 const card = "rounded-2xl border border-white/[0.06] bg-zinc-900/60";
 const input = "w-full rounded-lg border border-white/10 bg-zinc-950 px-3 py-2 text-[13px] text-zinc-100 focus:border-[#C8A762]/60 focus:outline-none disabled:opacity-50";
 const label = "mb-1 block text-[11px] font-bold text-zinc-400";
+/** The input with a red border when its field is refused. */
+const inputCls = (bad: boolean) => (bad ? input.replace("border-white/10", "border-rose-500/70") : input);
+const req = <span className="text-rose-300" aria-hidden="true"> *</span>;
+
+function FieldError({ id, msg }: { id: string; msg: string | null }) {
+  return msg ? <p id={id} className="mt-1 text-[11px] font-bold text-rose-300">{msg}</p> : null;
+}
 const smallBtn = "inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-zinc-200 hover:bg-white/5 disabled:opacity-50";
 
 function dateAr(iso: string | null): string {
@@ -129,6 +149,11 @@ export default function PaymentLinksPage() {
   const [filters, setFilters] = useState({ status: "", purpose: "", mode: "", q: "" });
   const [qDraft, setQDraft] = useState("");
   const [now, setNow] = useState<Date>(() => new Date());
+  /** Fields the admin has left (onBlur) — their errors show from then on. */
+  const [touched, setTouched] = useState<Partial<Record<CreateLinkField, boolean>>>({});
+  /** The create button was pressed — every error shows. */
+  const [tried, setTried] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -163,8 +188,40 @@ export default function PaymentLinksPage() {
   }, [form.amount, form.vatMode]);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const touch = (key: CreateLinkField) => setTouched((t) => (t[key] ? t : { ...t, [key]: true }));
+
+  // l24 (owner item ١٢): the same checks as the server, field by field.
+  const errors = useMemo(() => createLinkFormErrors(form), [form]);
+  const errorFields = CREATE_LINK_FIELDS.filter((f) => errors[f]);
+  /** A field's error once it is filled, left, or the button was pressed. */
+  const shown = (f: CreateLinkField): string | null => {
+    const msg = errors[f];
+    if (!msg) return null;
+    const v = (form as unknown as Record<string, string>)[f] ?? "";
+    return tried || touched[f] || v.trim() !== "" ? msg : null;
+  };
+  const fieldProps = (f: CreateLinkField) => ({
+    "aria-invalid": shown(f) ? true : undefined,
+    "aria-describedby": shown(f) ? `pl-err-${f}` : undefined,
+    onBlur: () => touch(f),
+  });
+  const amountUnreadable = form.amount.trim() !== "" && (!preview || preview.totalHalalas > MAX_TOTAL_HALALAS);
+
+  function openForm() {
+    setShowForm(true);
+    setCreated(null);
+    setTried(false);
+    setTouched({});
+    setCreateError(null);
+  }
 
   async function create() {
+    setTried(true);
+    setCreateError(null);
+    if (errorFields.length > 0) {
+      document.getElementById(`pl-field-${errorFields[0]}`)?.focus();
+      return;
+    }
     setBusy("create");
     setNotice(null);
     try {
@@ -176,17 +233,22 @@ export default function PaymentLinksPage() {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         const extra = body?.gateway?.message ? ` (${body.gateway.message})` : "";
-        setNotice({ ok: false, msg: `${typeof body.error === "string" ? body.error : "تعذّر إنشاء الرابط"}${extra}` });
+        const msg = `${typeof body.error === "string" ? body.error : "تعذّر إنشاء الرابط"}${extra}`;
+        setNotice({ ok: false, msg });
+        setCreateError(msg);
         if (res.status === 502) void load();
         return;
       }
       setCreated(body.link as LinkRow);
       setForm(EMPTY);
+      setTried(false);
+      setTouched({});
       setShowForm(false);
       setNotice({ ok: true, msg: `أُنشئ رابط السداد ${body.reference_code ?? ""}` });
       void load();
     } catch {
       setNotice({ ok: false, msg: "تعذّر إنشاء الرابط" });
+      setCreateError("تعذّر إنشاء الرابط — تحقّق من الاتصال وأعد المحاولة");
     } finally {
       setBusy(null);
     }
@@ -245,8 +307,6 @@ export default function PaymentLinksPage() {
     }));
   }
 
-  const canSubmit = form.customerName.trim() && form.description.trim() && preview && preview.totalHalalas >= 100;
-
   return (
     <div className="space-y-6 p-4 sm:p-6" dir="rtl">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -263,7 +323,7 @@ export default function PaymentLinksPage() {
           <button type="button" onClick={() => void load()} className="flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-[12px] text-zinc-300 hover:bg-white/5">
             <ArrowClockwise size={14} /> تحديث
           </button>
-          <button type="button" onClick={() => { setShowForm(true); setCreated(null); }} className="flex items-center gap-1 rounded-lg bg-[#C8A762] px-3 py-2 text-[12px] font-bold text-[#0B3D2E]">
+          <button type="button" onClick={openForm} className="flex items-center gap-1 rounded-lg bg-[#C8A762] px-3 py-2 text-[12px] font-bold text-[#0B3D2E]">
             <Plus size={14} /> رابط جديد
           </button>
         </div>
@@ -300,49 +360,60 @@ export default function PaymentLinksPage() {
           </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div>
-              <label className={label} htmlFor="pl-purpose">الغرض</label>
-              <select id="pl-purpose" className={input} value={form.purpose} onChange={(e) => set("purpose", e.target.value as PaymentLinkPurpose)}>
+              <label className={label} htmlFor="pl-field-purpose">الغرض{req}</label>
+              <select id="pl-field-purpose" className={inputCls(!!shown("purpose"))} value={form.purpose} {...fieldProps("purpose")} onChange={(e) => set("purpose", e.target.value as PaymentLinkPurpose)}>
                 {PAYMENT_LINK_PURPOSES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
               </select>
+              <FieldError id="pl-err-purpose" msg={shown("purpose")} />
             </div>
             <div>
               <label className={label} htmlFor="pl-title">عنوان داخلي (اختياري)</label>
               <input id="pl-title" className={input} value={form.title} maxLength={200} onChange={(e) => set("title", e.target.value)} placeholder={purposeLabel(form.purpose)} />
             </div>
             <div>
-              <label className={label} htmlFor="pl-name">اسم العميل</label>
-              <input id="pl-name" className={input} value={form.customerName} maxLength={120} onChange={(e) => set("customerName", e.target.value)} />
+              <label className={label} htmlFor="pl-field-customerName">اسم العميل{req}</label>
+              <input id="pl-field-customerName" className={inputCls(!!shown("customerName"))} value={form.customerName} maxLength={120} {...fieldProps("customerName")} onChange={(e) => set("customerName", e.target.value)} />
+              <FieldError id="pl-err-customerName" msg={shown("customerName")} />
             </div>
             <div>
-              <label className={label} htmlFor="pl-phone">جوال العميل (لرسالة واتساب)</label>
-              <input id="pl-phone" className={input} dir="ltr" inputMode="tel" value={form.customerPhone} onChange={(e) => set("customerPhone", e.target.value)} placeholder="05XXXXXXXX" />
+              <label className={label} htmlFor="pl-field-customerPhone">جوال العميل (اختياري — لرسالة واتساب)</label>
+              <input id="pl-field-customerPhone" className={inputCls(!!shown("customerPhone"))} dir="ltr" inputMode="tel" value={form.customerPhone} {...fieldProps("customerPhone")} onChange={(e) => set("customerPhone", e.target.value)} placeholder="05XXXXXXXX" />
+              <FieldError id="pl-err-customerPhone" msg={shown("customerPhone")} />
             </div>
             <div>
-              <label className={label} htmlFor="pl-email">بريد العميل (اختياري — يصله تأكيد السداد)</label>
-              <input id="pl-email" className={input} dir="ltr" type="email" value={form.customerEmail} onChange={(e) => set("customerEmail", e.target.value)} />
+              <label className={label} htmlFor="pl-field-customerEmail">بريد العميل (اختياري — يصله تأكيد السداد)</label>
+              <input id="pl-field-customerEmail" className={inputCls(!!shown("customerEmail"))} dir="ltr" type="email" value={form.customerEmail} {...fieldProps("customerEmail")} onChange={(e) => set("customerEmail", e.target.value)} />
+              <FieldError id="pl-err-customerEmail" msg={shown("customerEmail")} />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className={label} htmlFor="pl-user">معرّف حساب (اختياري)</label>
-                <input id="pl-user" className={input} dir="ltr" value={form.userId} onChange={(e) => set("userId", e.target.value)} />
+                <label className={label} htmlFor="pl-field-userId">معرّف حساب (اختياري)</label>
+                <input id="pl-field-userId" className={inputCls(!!shown("userId"))} dir="ltr" value={form.userId} {...fieldProps("userId")} onChange={(e) => set("userId", e.target.value)} />
+                <FieldError id="pl-err-userId" msg={shown("userId")} />
               </div>
               <div>
-                <label className={label} htmlFor="pl-request">رقم طلب خدمة (اختياري)</label>
-                <input id="pl-request" className={input} dir="ltr" value={form.serviceRequestId} onChange={(e) => set("serviceRequestId", e.target.value)} />
+                <label className={label} htmlFor="pl-field-serviceRequestId">رقم طلب خدمة (اختياري)</label>
+                <input id="pl-field-serviceRequestId" className={inputCls(!!shown("serviceRequestId"))} dir="ltr" value={form.serviceRequestId} {...fieldProps("serviceRequestId")} onChange={(e) => set("serviceRequestId", e.target.value)} />
+                <FieldError id="pl-err-serviceRequestId" msg={shown("serviceRequestId")} />
               </div>
             </div>
             <div>
-              <label className={label} htmlFor="pl-amount">المبلغ (ر.س)</label>
-              <input id="pl-amount" className={input} dir="ltr" inputMode="decimal" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="1150.00" />
+              <label className={label} htmlFor="pl-field-amount">المبلغ (ر.س){req}</label>
+              <input id="pl-field-amount" className={inputCls(!!shown("amount"))} dir="ltr" inputMode="decimal" value={form.amount} {...fieldProps("amount")} onChange={(e) => set("amount", e.target.value)} placeholder="1150.00" />
+              <FieldError id="pl-err-amount" msg={shown("amount")} />
+              <p className="mt-1 text-[11px] text-zinc-500">{AMOUNT_RANGE_HINT_AR}</p>
             </div>
             <div>
-              <label className={label} htmlFor="pl-vat">الضريبة</label>
-              <select id="pl-vat" className={input} value={form.vatMode} onChange={(e) => set("vatMode", e.target.value as PaymentLinkVatMode)}>
+              <label className={label} htmlFor="pl-field-vatMode">الضريبة{req}</label>
+              <select id="pl-field-vatMode" className={inputCls(!!shown("vatMode"))} value={form.vatMode} {...fieldProps("vatMode")} onChange={(e) => set("vatMode", e.target.value as PaymentLinkVatMode)}>
                 {PAYMENT_LINK_VAT_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
+              <FieldError id="pl-err-vatMode" msg={shown("vatMode")} />
             </div>
             <div className="md:col-span-2 rounded-xl bg-[#C8A762]/10 p-3 text-[12px] text-[#e6cf9b]">
-              {preview ? (
+              {amountUnreadable ? (
+                <p className="font-bold text-rose-300" role="alert">{AMOUNT_PREVIEW_INVALID_AR}</p>
+              ) : preview ? (
                 <p>
                   الصافي {halalasAr(preview.subtotalHalalas)} · الضريبة {halalasAr(preview.vatHalalas)} · الإجمالي الذي يدفعه العميل{" "}
                   <strong>{halalasAr(preview.totalHalalas)}</strong>
@@ -354,19 +425,30 @@ export default function PaymentLinksPage() {
               <p className="mt-1 text-[11px] text-zinc-400">لا تُضاف الضريبة ما لم يُحفظ الرقم الضريبي للمنصة في الإعدادات؛ الأرقام النهائية هي ما يحسبه الخادم.</p>
             </div>
             <div className="md:col-span-2">
-              <label className={label} htmlFor="pl-desc">الوصف الذي يظهر للعميل في صفحة السداد</label>
-              <input id="pl-desc" className={input} value={form.description} maxLength={500} onChange={(e) => set("description", e.target.value)} />
+              <label className={label} htmlFor="pl-field-description">الوصف الذي يظهر للعميل في صفحة السداد{req}</label>
+              <input id="pl-field-description" className={inputCls(!!shown("description"))} value={form.description} maxLength={500} {...fieldProps("description")} onChange={(e) => set("description", e.target.value)} />
+              <FieldError id="pl-err-description" msg={shown("description")} />
             </div>
             <div>
-              <label className={label} htmlFor="pl-notes">ملاحظة داخلية (لا تظهر للعميل)</label>
-              <input id="pl-notes" className={input} value={form.internalNotes} maxLength={1000} onChange={(e) => set("internalNotes", e.target.value)} />
+              <label className={label} htmlFor="pl-field-internalNotes">ملاحظة داخلية (اختياري — لا تظهر للعميل)</label>
+              <input id="pl-field-internalNotes" className={inputCls(!!shown("internalNotes"))} value={form.internalNotes} maxLength={1000} {...fieldProps("internalNotes")} onChange={(e) => set("internalNotes", e.target.value)} />
+              <FieldError id="pl-err-internalNotes" msg={shown("internalNotes")} />
             </div>
             <div>
-              <label className={label} htmlFor="pl-exp">مدة الصلاحية (ساعة)</label>
-              <input id="pl-exp" className={input} dir="ltr" inputMode="numeric" value={form.expiresInHours} onChange={(e) => set("expiresInHours", e.target.value)} />
+              <label className={label} htmlFor="pl-field-expiresInHours">مدة الصلاحية (ساعة — من ١ إلى {MAX_EXPIRY_HOURS.toLocaleString("ar-SA")}، الافتراضي {DEFAULT_EXPIRY_HOURS.toLocaleString("ar-SA")})</label>
+              <input id="pl-field-expiresInHours" className={inputCls(!!shown("expiresInHours"))} dir="ltr" inputMode="numeric" value={form.expiresInHours} {...fieldProps("expiresInHours")} onChange={(e) => set("expiresInHours", e.target.value)} />
+              <FieldError id="pl-err-expiresInHours" msg={shown("expiresInHours")} />
             </div>
           </div>
-          <button type="button" disabled={!canSubmit || busy === "create"} onClick={() => void create()} className="rounded-lg bg-[#C8A762] px-4 py-2 text-[13px] font-bold text-[#0B3D2E] disabled:opacity-50">
+          {tried && errorFields.length > 0 ? (
+            <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-[12px] font-bold text-rose-300">
+              لم يُنشأ الرابط — راجع: {errorFields.map((f) => CREATE_LINK_FIELD_LABEL_AR[f]).join("، ")}.
+            </p>
+          ) : createError ? (
+            <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-[12px] font-bold text-rose-300">{createError}</p>
+          ) : null}
+          <p className="text-[11px] text-zinc-500">الحقول المعلَّمة بـ * إلزامية.</p>
+          <button type="button" disabled={busy === "create"} onClick={() => void create()} className="rounded-lg bg-[#C8A762] px-4 py-2 text-[13px] font-bold text-[#0B3D2E] disabled:opacity-50">
             {busy === "create" ? "جارٍ الإنشاء لدى ميسّر…" : "إنشاء رابط السداد"}
           </button>
         </section>

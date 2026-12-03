@@ -175,61 +175,125 @@ const optionalText = (v: unknown, max: number): string | null | false => {
   return text(v, max) ?? false;
 };
 
-/** Validates POST /api/v1/admin/payment-links. Every refusal is one Arabic sentence. */
-export function validateCreateLink(body: unknown): CreateLinkCheck {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return { ok: false, error: "بيانات الرابط غير صالحة" };
-  const b = body as Record<string, unknown>;
-  if (!isPurpose(b.purpose)) return { ok: false, error: "اختر الغرض من الرابط" };
+// l24 (owner item ١٢, 1 Dec): the create form told the admin nothing — the
+// button went grey and the preview kept saying «اكتب المبلغ…» for 9999999999.
+// The checks below are now per field, so the screen can name the field and
+// the reason; validateCreateLink (the server's gate) is built on the SAME
+// checks and returns the first refusal in the same order as before.
+
+/** The create form's fields, in the order validateCreateLink checks them. */
+export const CREATE_LINK_FIELDS = [
+  "purpose",
+  "customerName",
+  "description",
+  "internalNotes",
+  "customerPhone",
+  "customerEmail",
+  "userId",
+  "serviceRequestId",
+  "amount",
+  "vatMode",
+  "expiresInHours",
+] as const;
+export type CreateLinkField = (typeof CREATE_LINK_FIELDS)[number];
+export type CreateLinkFieldErrors = Partial<Record<CreateLinkField, string>>;
+
+/** The field names the form's error bar lists. */
+export const CREATE_LINK_FIELD_LABEL_AR: Readonly<Record<CreateLinkField, string>> = Object.freeze({
+  purpose: "الغرض",
+  customerName: "اسم العميل",
+  description: "الوصف الذي يظهر للعميل",
+  internalNotes: "الملاحظة الداخلية",
+  customerPhone: "جوال العميل",
+  customerEmail: "بريد العميل",
+  userId: "معرّف الحساب",
+  serviceRequestId: "رقم طلب الخدمة",
+  amount: "المبلغ",
+  vatMode: "الضريبة",
+  expiresInHours: "مدة الصلاحية",
+});
+
+export const AMOUNT_FORMAT_AR = "اكتب المبلغ بالريال (رقم موجب بخانتين عشريتين على الأكثر)";
+export const AMOUNT_MIN_AR = "أقل مبلغ لرابط السداد ١ ر.س";
+/** A typed amount above MAX_TOTAL_HALALAS (the server refuses it too). */
+export const AMOUNT_OVER_MAX_AR = "المبلغ يتجاوز الحد الأقصى لرابط السداد الواحد (١٬٠٠٠٬٠٠٠ ر.س)";
+/** The amount plus 15 % VAT (exclusive mode) above MAX_TOTAL_HALALAS. */
+export const AMOUNT_OVER_MAX_AFTER_VAT_AR =
+  "الإجمالي بعد إضافة ضريبة القيمة المضافة ١٥٪ يتجاوز الحد الأقصى لرابط السداد الواحد (١٬٠٠٠٬٠٠٠ ر.س) — خفّض المبلغ أو اختر «المبلغ شامل الضريبة»";
+/** The preview box when the typed amount cannot be previewed (owner item ١٢ §2, his wording). */
+export const AMOUNT_PREVIEW_INVALID_AR = "المبلغ غير صالح أو يتجاوز الحد الأقصى المسموح لرابط السداد (١٬٠٠٠٬٠٠٠ ر.س).";
+/** Always under the amount field. */
+export const AMOUNT_RANGE_HINT_AR = "الحد الأدنى ١ ر.س والأقصى ١٬٠٠٠٬٠٠٠ ر.س للرابط الواحد.";
+export const EXPIRY_RANGE_AR = `مدة الصلاحية بالساعات من ١ إلى ${MAX_EXPIRY_HOURS}`;
+
+/** The typed amount in halalas, or the one reason it is refused. */
+export function readLinkAmount(raw: unknown): { ok: true; halalas: number } | { ok: false; error: string } {
+  const halalas = sarToHalalas(raw);
+  if (halalas === null) {
+    // A well-formed amount sarToHalalas refuses only for its size (> 9 digits): say so.
+    const t = typeof raw === "number" ? String(raw) : typeof raw === "string" ? westernDigits(raw.trim()) : "";
+    if (/^\d+(?:\.\d{1,2})?$/.test(t) && Number(t) * 100 > MAX_TOTAL_HALALAS) return { ok: false, error: AMOUNT_OVER_MAX_AR };
+    return { ok: false, error: AMOUNT_FORMAT_AR };
+  }
+  if (halalas < MIN_TOTAL_HALALAS) return { ok: false, error: AMOUNT_MIN_AR };
+  if (halalas > MAX_TOTAL_HALALAS) return { ok: false, error: AMOUNT_OVER_MAX_AR };
+  return { ok: true, halalas };
+}
+
+const given = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== "";
+
+/** Every check of the create body; `value` only when there is no error. */
+function checkCreateLink(b: Record<string, unknown>): { errors: CreateLinkFieldErrors; value: CreateLinkValue | null } {
+  const errors: CreateLinkFieldErrors = {};
+  if (!isPurpose(b.purpose)) errors.purpose = "اختر الغرض من الرابط";
   const customerName = text(b.customerName, 120);
-  if (!customerName) return { ok: false, error: "اكتب اسم العميل (حتى 120 حرفاً)" };
+  if (!customerName) errors.customerName = "اكتب اسم العميل (حتى 120 حرفاً)";
   const description = text(b.description, 500);
-  if (!description) return { ok: false, error: "اكتب الوصف الذي يظهر للعميل (حتى 500 حرف)" };
+  if (!description) errors.description = "اكتب الوصف الذي يظهر للعميل (حتى 500 حرف)";
   const title = text(b.title, 200) ?? purposeLabel(b.purpose);
   const internalNotes = optionalText(b.internalNotes, 1000);
-  if (internalNotes === false) return { ok: false, error: "الملاحظة الداخلية أطول من 1000 حرف" };
+  if (internalNotes === false) errors.internalNotes = "الملاحظة الداخلية أطول من 1000 حرف";
 
   let customerPhone: string | null = null;
-  if (b.customerPhone !== undefined && b.customerPhone !== null && String(b.customerPhone).trim() !== "") {
+  if (given(b.customerPhone)) {
     customerPhone = normalizeSaudiMobile(b.customerPhone);
-    if (!customerPhone) return { ok: false, error: "رقم الجوال غير صحيح — اكتبه مثل 05XXXXXXXX" };
+    if (!customerPhone) errors.customerPhone = "رقم الجوال غير صحيح — اكتبه مثل 05XXXXXXXX";
   }
   let customerEmail: string | null = null;
-  if (b.customerEmail !== undefined && b.customerEmail !== null && String(b.customerEmail).trim() !== "") {
+  if (given(b.customerEmail)) {
     const e = String(b.customerEmail).trim();
-    if (e.length > 254 || !EMAIL.test(e)) return { ok: false, error: "البريد الإلكتروني غير صحيح" };
-    customerEmail = e.toLowerCase();
+    if (e.length > 254 || !EMAIL.test(e)) errors.customerEmail = "البريد الإلكتروني غير صحيح";
+    else customerEmail = e.toLowerCase();
   }
   let userId: string | null = null;
-  if (b.userId !== undefined && b.userId !== null && String(b.userId).trim() !== "") {
-    if (typeof b.userId !== "string" || !UUID.test(b.userId.trim())) return { ok: false, error: "معرّف الحساب غير صالح" };
-    userId = b.userId.trim().toLowerCase();
+  if (given(b.userId)) {
+    if (typeof b.userId !== "string" || !UUID.test(b.userId.trim())) errors.userId = "معرّف الحساب غير صالح";
+    else userId = b.userId.trim().toLowerCase();
   }
   let serviceRequestId: string | null = null;
-  if (b.serviceRequestId !== undefined && b.serviceRequestId !== null && String(b.serviceRequestId).trim() !== "") {
-    if (typeof b.serviceRequestId !== "string" || !REQUEST_ID.test(b.serviceRequestId.trim())) {
-      return { ok: false, error: "رقم الطلب غير صالح" };
-    }
-    serviceRequestId = b.serviceRequestId.trim();
+  if (given(b.serviceRequestId)) {
+    if (typeof b.serviceRequestId !== "string" || !REQUEST_ID.test(b.serviceRequestId.trim())) errors.serviceRequestId = "رقم الطلب غير صالح";
+    else serviceRequestId = b.serviceRequestId.trim();
   }
 
-  const amountHalalas = sarToHalalas(b.amount);
-  if (amountHalalas === null) return { ok: false, error: "اكتب المبلغ بالريال (رقم موجب بخانتين عشريتين على الأكثر)" };
-  if (amountHalalas < MIN_TOTAL_HALALAS) return { ok: false, error: "أقل مبلغ لرابط السداد ١ ر.س" };
-  if (!isVatMode(b.vatMode)) return { ok: false, error: "اختر طريقة احتساب الضريبة" };
+  const amount = readLinkAmount(b.amount);
+  if (!amount.ok) errors.amount = amount.error;
+  if (!isVatMode(b.vatMode)) errors.vatMode = "اختر طريقة احتساب الضريبة";
 
   let expiresInHours = DEFAULT_EXPIRY_HOURS;
   if (b.expiresInHours !== undefined && b.expiresInHours !== null && b.expiresInHours !== "") {
     const h = typeof b.expiresInHours === "number" ? b.expiresInHours : Number(westernDigits(String(b.expiresInHours)));
-    if (!Number.isInteger(h) || h < 1 || h > MAX_EXPIRY_HOURS) {
-      return { ok: false, error: `مدة الصلاحية بالساعات من ١ إلى ${MAX_EXPIRY_HOURS}` };
-    }
-    expiresInHours = h;
+    if (!Number.isInteger(h) || h < 1 || h > MAX_EXPIRY_HOURS) errors.expiresInHours = EXPIRY_RANGE_AR;
+    else expiresInHours = h;
   }
 
+  if (Object.keys(errors).length > 0 || !amount.ok || !customerName || !description || internalNotes === false) {
+    return { errors, value: null };
+  }
   return {
-    ok: true,
+    errors,
     value: {
-      purpose: b.purpose,
+      purpose: b.purpose as PaymentLinkPurpose,
       title,
       description,
       internalNotes,
@@ -238,11 +302,41 @@ export function validateCreateLink(body: unknown): CreateLinkCheck {
       customerEmail,
       userId,
       serviceRequestId,
-      amountHalalas,
-      vatMode: b.vatMode,
+      amountHalalas: amount.halalas,
+      vatMode: b.vatMode as PaymentLinkVatMode,
       expiresInHours,
     },
   };
+}
+
+const asRecord = (body: unknown): Record<string, unknown> | null =>
+  typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+
+/** Validates POST /api/v1/admin/payment-links. Every refusal is one Arabic sentence (the first, in CREATE_LINK_FIELDS order). */
+export function validateCreateLink(body: unknown): CreateLinkCheck {
+  const b = asRecord(body);
+  if (!b) return { ok: false, error: "بيانات الرابط غير صالحة" };
+  const { errors, value } = checkCreateLink(b);
+  const first = CREATE_LINK_FIELDS.find((f) => errors[f]);
+  if (first) return { ok: false, error: errors[first] as string };
+  return value ? { ok: true, value } : { ok: false, error: "بيانات الرابط غير صالحة" };
+}
+
+/**
+ * The create FORM's errors, field by field (the admin screen, in the
+ * browser): validateCreateLink's checks, plus the server's total cap —
+ * with VAT assumed, as the preview assumes it, so an exclusive-VAT amount
+ * whose total passes 1,000,000 SAR is named before the server refuses it.
+ */
+export function createLinkFormErrors(body: unknown): CreateLinkFieldErrors {
+  const b = asRecord(body) ?? {};
+  const { errors } = checkCreateLink(b);
+  if (!errors.amount && !errors.vatMode) {
+    const h = sarToHalalas(b.amount);
+    const a = h ? linkAmounts(h, b.vatMode as PaymentLinkVatMode, true) : null;
+    if (a && a.totalHalalas > MAX_TOTAL_HALALAS) errors.amount = AMOUNT_OVER_MAX_AFTER_VAT_AR;
+  }
+  return errors;
 }
 
 // ─── references and the public result page ───────────────────────────────────

@@ -12,8 +12,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { MoyasarInvoice, MoyasarPayment } from "./moyasarClient.ts";
+import { readFileSync } from "node:fs";
 import {
+  AMOUNT_FORMAT_AR,
+  AMOUNT_MIN_AR,
+  AMOUNT_OVER_MAX_AFTER_VAT_AR,
+  AMOUNT_OVER_MAX_AR,
+  AMOUNT_PREVIEW_INVALID_AR,
+  CREATE_LINK_FIELDS,
+  EXPIRY_RANGE_AR,
+  MAX_TOTAL_HALALAS,
   PAYMENT_LINK_STATUS_AR,
+  createLinkFormErrors,
   decideFromInvoice,
   invoiceMatchesLink,
   isPastExpiry,
@@ -27,6 +37,7 @@ import {
   normalizeSaudiMobile,
   paidAdminNotice,
   paidCustomerNotice,
+  readLinkAmount,
   sarToHalalas,
   validateCreateLink,
   waMeHref,
@@ -220,4 +231,83 @@ test("the paid notices: admin text names the reference, the receipt and test mod
   const c = paidCustomerNotice(LINK);
   assert.match(c.subject, /NZY-PAY-2026-0001/);
   assert.deepEqual(c.details.map(([k]) => k), ["الرقم المرجعي", "رقم الإيصال", "المبلغ"]);
+});
+
+// ─── l24 (owner item ١٢): no silent grey button — every refusal names its field ───
+
+const goodForm = {
+  purpose: "consultation", title: "", customerName: "عميل تجريبي", customerPhone: "", customerEmail: "",
+  userId: "", serviceRequestId: "", amount: "115", vatMode: "inclusive", description: "استشارة قانونية",
+  internalNotes: "", expiresInHours: "72",
+};
+
+test("the owner's amounts: 9999999999 and 2000000 are refused as OVER THE MAXIMUM, on the server too", () => {
+  // negative control: the old path — sarToHalalas refused 10 digits as a format error, and let 2,000,000 through
+  assert.equal(sarToHalalas("9999999999"), null);
+  assert.ok((sarToHalalas("2000000") ?? 0) > MAX_TOTAL_HALALAS, "2,000,000 used to pass the body check");
+  for (const amount of ["9999999999", "2000000", "١٠٠٠٠٠٠٫٠١", "1000000.01"]) {
+    assert.deepEqual(readLinkAmount(amount), { ok: false, error: AMOUNT_OVER_MAX_AR }, amount);
+    const r = validateCreateLink({ ...goodForm, amount });
+    assert.equal(r.ok, false, amount);
+    if (!r.ok) assert.equal(r.error, AMOUNT_OVER_MAX_AR, amount);
+    assert.equal(createLinkFormErrors({ ...goodForm, amount }).amount, AMOUNT_OVER_MAX_AR, amount);
+  }
+  assert.deepEqual(readLinkAmount("1000000"), { ok: true, halalas: MAX_TOTAL_HALALAS }, "exactly 1,000,000 SAR is allowed");
+  assert.deepEqual(readLinkAmount("1"), { ok: true, halalas: 100 });
+  assert.deepEqual(readLinkAmount("0.99"), { ok: false, error: AMOUNT_MIN_AR });
+  for (const bad of ["", "abc", "-5", "1.234", "0"]) assert.deepEqual(readLinkAmount(bad), { ok: false, error: AMOUNT_FORMAT_AR }, bad);
+});
+
+test("exclusive VAT: the form names a total above 1,000,000 SAR; the server's body check leaves it to the VAT-aware cap", () => {
+  const body = { ...goodForm, amount: "900000", vatMode: "exclusive" };
+  assert.equal(createLinkFormErrors(body).amount, AMOUNT_OVER_MAX_AFTER_VAT_AR);
+  assert.equal(validateCreateLink(body).ok, true, "the server decides with the real VAT status (paymentLinksCore)");
+  assert.equal(createLinkFormErrors({ ...body, vatMode: "inclusive" }).amount, undefined);
+  assert.equal(createLinkFormErrors({ ...body, vatMode: "agency_pass_through_234" }).amount, undefined);
+});
+
+test("every field's reason at once (the form), the first one in order (the server) — one set of checks", () => {
+  const bad = {
+    purpose: "gift", customerName: " ", description: "", internalNotes: "x".repeat(1001), customerPhone: "123",
+    customerEmail: "not-mail", userId: "nope", serviceRequestId: "a b", amount: "9999999999", vatMode: "none",
+    expiresInHours: "721",
+  };
+  const errors = createLinkFormErrors(bad);
+  assert.deepEqual(Object.keys(errors).sort(), [...CREATE_LINK_FIELDS].sort(), "every field is named");
+  assert.equal(errors.customerPhone, "رقم الجوال غير صحيح — اكتبه مثل 05XXXXXXXX");
+  assert.equal(errors.customerEmail, "البريد الإلكتروني غير صحيح");
+  assert.equal(errors.userId, "معرّف الحساب غير صالح");
+  assert.equal(errors.expiresInHours, EXPIRY_RANGE_AR);
+  for (const v of Object.values(errors)) assert.match(v as string, /[؀-ۿ]/, "Arabic");
+  // dropping fields one by one: the server's refusal is always the form's FIRST error
+  const body: Record<string, unknown> = { ...bad };
+  for (const f of CREATE_LINK_FIELDS) {
+    const formErrors = createLinkFormErrors(body);
+    const first = CREATE_LINK_FIELDS.find((k) => formErrors[k]);
+    const server = validateCreateLink(body);
+    assert.equal(server.ok, false);
+    if (!server.ok) assert.equal(server.error, formErrors[first as (typeof CREATE_LINK_FIELDS)[number]], `after fixing up to ${f}`);
+    body[f] = (goodForm as Record<string, unknown>)[f];
+  }
+  assert.equal(validateCreateLink(body).ok, true);
+  assert.deepEqual(createLinkFormErrors(body), {});
+  for (const h of ["0", "721", "abc", "1.5"]) assert.equal(createLinkFormErrors({ ...goodForm, expiresInHours: h }).expiresInHours, EXPIRY_RANGE_AR, h);
+  for (const h of ["1", "720", ""]) assert.equal(createLinkFormErrors({ ...goodForm, expiresInHours: h }).expiresInHours, undefined, h);
+});
+
+test("the admin screen: a clickable button, per-field errors, the owner's preview sentence, * and (اختياري)", () => {
+  const page = readFileSync(new URL("../../app/dashboard/admin/payment-links/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /disabled=\{!canSubmit/, "the silent grey button is gone");
+  assert.match(page, /disabled=\{busy === "create"\}/);
+  assert.match(page, /createLinkFormErrors\(form\)/);
+  assert.match(page, /AMOUNT_PREVIEW_INVALID_AR/);
+  assert.match(page, /AMOUNT_RANGE_HINT_AR/);
+  assert.match(page, /preview\.totalHalalas > MAX_TOTAL_HALALAS/);
+  assert.match(page, /جوال العميل \(اختياري — لرسالة واتساب\)/);
+  assert.match(page, /ملاحظة داخلية \(اختياري — لا تظهر للعميل\)/);
+  for (const f of ["purpose", "customerName", "amount", "description"]) {
+    assert.match(page, new RegExp(`htmlFor="pl-field-${f}">[^<]*\\{req\\}`), `${f} is marked required`);
+  }
+  for (const f of CREATE_LINK_FIELDS) assert.match(page, new RegExp(`<FieldError id="pl-err-${f}"`), `${f} shows its error`);
+  assert.equal(AMOUNT_PREVIEW_INVALID_AR, "المبلغ غير صالح أو يتجاوز الحد الأقصى المسموح لرابط السداد (١٬٠٠٠٬٠٠٠ ر.س).");
 });
