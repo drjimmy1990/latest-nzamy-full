@@ -9728,10 +9728,10 @@ select 'l21 points (P-01): platform_settings.points_enforcement is the JSON bool
 -- >>> verify:l21_lawyer30_open — batch l21 «points» (owner P-02): LAWYER30 1–31 Dec 2026
 -- (strict state is checked once by 20261220_11's own verify; here the invariant, so an
 -- owner closing the campaign early does not turn _verify red: open only on his window)
-select 'l21 points (P-02): LAWYER30 library_30d_launch_v3 exists, and when active it carries the owner''s window 2026-12-01 00:00+03 → 2026-12-31 23:59:59+03 on lib-m1 (run 20261220_11 after the deploy)' as check,
+select 'l21 points (P-02): LAWYER30 library_30d_launch_v3 exists, and when active it carries the owner''s window 2026-12-01 00:00+03 → 2026-12-31 23:59:59+03 (or 2027-01-31 23:59:59+03 after l24''s 20261224_10) on lib-m1 (run 20261220_11 after the deploy)' as check,
        coalesce((select not c.is_active
                         or (c.starts_at = '2026-12-01 00:00:00+03'::timestamptz
-                            and c.ends_at = '2026-12-31 23:59:59+03'::timestamptz
+                            and c.ends_at in ('2026-12-31 23:59:59+03'::timestamptz, '2027-01-31 23:59:59+03'::timestamptz) -- l24: extended by 20261224_10
                             and c.plan_ref = 'lib-m1')
                    from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
 -- <<< verify:l21_lawyer30_open
@@ -10147,3 +10147,17 @@ select 'l23_landing: counters founder 38 / library 71, 1..5 every 2 days, crosso
        and coalesce((select value @> '{"base_offset": 71, "step_days": 2, "step_min": 1, "step_max": 5, "crossover_threshold": 150}'::jsonb
                        from public.platform_settings where key = 'library_counter'), false) as ok;
 -- <<< verify:l23_landing
+
+-- >>> verify:l24_offer
+-- 2026-12-03 — batch l24 «offer» (owner replies of 1–2 Dec 2026, file 01 item ١١ / س٢):
+-- 20261224_10 extends LAWYER30 (library_30d_launch_v3) to 2027-01-31 23:59:59 Riyadh.
+-- Read-only, safe to repeat. Before the file runs the row says false; after it, true
+-- (a campaign closed on purpose also reads true: nothing to extend).
+-- Docker: supabase/tests/rls/l24_offer_lawyer30.test.sql
+select 'l24_offer: LAWYER30 open 2026-12-01 00:00+03 → 2027-01-31 23:59:59+03 on lib-m1, or closed on purpose (run 20261224_10 after the deploy)' as check,
+       coalesce((select not c.is_active
+                        or (c.starts_at = '2026-12-01 00:00:00+03'::timestamptz
+                            and c.ends_at = '2027-01-31 23:59:59+03'::timestamptz
+                            and c.plan_ref = 'lib-m1' and c.coupon_code = 'LAWYER30' and c.trial_days = 30)
+                   from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
+-- <<< verify:l24_offer
