@@ -9,7 +9,9 @@
  *     gate's card or at «قريباً», with its one exception — /ai/analyze is the
  *     live case brief for lawyer and firm accounts (isLiveForLawyerAndFirm);
  *   - COMING_SOON_PAGE_ROUTES below: every page that renders DashboardComingSoon
- *     (or the parked-marketplace notice, MyMarketplaceDashboard) in production.
+ *     (or only the parked-marketplace notice, MyMarketplaceDashboard) in production.
+ *     The lawyer's and the firm's market pages are live: the open requests come
+ *     first (OpenRequestsList, owner answer ٢٣٨), the parked panel below them.
  *     navigation.deadRoutes.test.ts walks src/app and fails when this list and
  *     the pages drift apart, so a new «قريباً» page cannot be linked silently;
  *   - DEFERRED_PAGE_ROUTES below: the few pages that say «قريباً» without that
@@ -95,7 +97,6 @@ export const COMING_SOON_PAGE_ROUTES: readonly string[] = [
   "/dashboard/firm/finance/reports",
   "/dashboard/firm/governance",
   "/dashboard/firm/health-check",
-  "/dashboard/firm/marketplace",
   "/dashboard/firm/of-counsel",
   "/dashboard/firm/profile",
   "/dashboard/firm/referrals",
@@ -113,7 +114,6 @@ export const COMING_SOON_PAGE_ROUTES: readonly string[] = [
   "/dashboard/government/reports",
   "/dashboard/lawyer/analytics",
   "/dashboard/lawyer/cases/[id]/sharing",
-  "/dashboard/lawyer/marketplace",
   "/dashboard/lawyer/secondment",
   "/dashboard/micro/cases",
   "/dashboard/micro/documents",

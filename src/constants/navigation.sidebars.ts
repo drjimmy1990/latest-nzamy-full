@@ -6,7 +6,8 @@ import { isConsultantBlockedPath, type PracticeKind } from "../lib/auth/practice
 import { isConsultantAllowedPath } from "../lib/auth/consultantScope.ts";
 import { CONSULTANT_SIDEBAR } from "./navigation.sidebars.consultant.ts";
 import type { StaffRole } from "../lib/auth/staffRoles.ts";
-import { withLiveToolBadges, withoutItems, withoutUnbuiltItems } from "./navigation.comingSoon.ts";
+import { isDashboardHomeHref, withLiveToolBadges, withoutItems, withoutUnbuiltItems } from "./navigation.comingSoon.ts";
+import { isDeadHref } from "./navigation.deadRoutes.ts";
 import { isRouteAllowedFor } from "../lib/auth/routeAccess.ts";
 import {
   adminSidebarForRole,
@@ -56,7 +57,7 @@ export function setBetaMonopolyModeForTests(on: boolean): void {
 export const GOV_REVIEWER_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "لوحة التحكم",   labelEn: "Overview",     href: "/dashboard/provider",              icon: "SquaresFour", badge: "قريباً" },
+      { label: "لوحة التحكم",   labelEn: "Overview",     href: "/dashboard/provider",              icon: "SquaresFour" },
     ],
   },
   {
@@ -107,7 +108,7 @@ export const GOV_REVIEWER_SIDEBAR: SidebarGroup[] = [
 export const ARBITRATOR_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "نظرة عامة",      labelEn: "Overview",   href: "/dashboard/provider",                        icon: "SquaresFour", badge: "قريباً" },
+      { label: "نظرة عامة",      labelEn: "Overview",   href: "/dashboard/provider",                        icon: "SquaresFour" },
     ],
   },
   {
@@ -614,7 +615,12 @@ function finishMenu(
 ): SidebarGroup[] {
   let base = withLiveToolBadges(groups, liveTools);
   if (userType === "admin") return base;
-  if (!keepUnbuilt) base = withoutUnbuiltItems(base);
+  if (!keepUnbuilt) {
+    base = withoutUnbuiltItems(base);
+    // Owner item ١٧ (1 Dec): a row whose page is still the «قريباً» notice goes
+    // too, even without a badge (navigation.deadRoutes.ts); the home row stays.
+    base = withoutItems(base, (item) => !item.external && !isDashboardHomeHref(item.href) && isDeadHref(item.href, userType));
+  }
   return withoutOtherSectorItems(base, userType);
 }
 
