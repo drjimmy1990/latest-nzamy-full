@@ -28,6 +28,7 @@ import { isThrowawayEmail } from "./throwawayEmail.ts";
 import { maskEmail } from "./mask.ts";
 import { compareExtracted } from "./aiLicenceCheck.ts";
 import { readLicenceWithGemini } from "./geminiLicence.ts";
+import { resolveGeminiChecksBackend } from "../ai/geminiChecks.ts";
 import { resendEmailAdapter, type OtpChannelAdapter } from "./channels.ts";
 import { approveLawyerInstantly } from "./approve.ts";
 import type { NameMatch } from "./nameLicence.ts";
@@ -275,7 +276,8 @@ export async function storeLicenceImage(
   const reg = await registryCheck(svc, user.id, name);
   const outcome = await readLicenceWithGemini({
     enabled: config.ai,
-    apiKey: process.env.GEMINI_API_KEY,
+    // l24 (owner ١٣): AI Studio key or Vertex service account (GEMINI_CHECKS_BACKEND=vertex)
+    backend: resolveGeminiChecksBackend(process.env),
     model: config.aiModel,
     bytes,
     mime: check.contentType,

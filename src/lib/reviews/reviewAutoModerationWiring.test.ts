@@ -76,7 +76,11 @@ test("server step: stored text + its updated_at in one read, the switch, the key
   assert.ok(s.includes('if (error || !row || row.status !== "pending") return PENDING;'));
   assert.ok(s.includes("if (!sameInstant(row.updated_at, input.submittedAt)) return PENDING;"));
   assert.ok(s.includes('isFeatureOn("reviews_auto_moderation")'));
-  assert.ok(s.includes("aiConfigured: apiKey.length > 0"));
+  // l24: the backend (AI Studio key or Vertex) comes from the one shared resolver
+  assert.ok(s.includes("const backend = resolveGeminiChecksBackend(process.env);"));
+  assert.ok(s.includes("aiConfigured: backend !== null"));
+  assert.ok(s.includes("classifyReviewWithGemini({ backend, model, body, displayName })"));
+  assert.doesNotMatch(s, /GRAPH_RAG_EMBEDDING_BACKEND|GEMINI_EMBEDDING_API_KEY/);
   assert.ok(s.includes('admin.rpc("platform_review_auto_approve", {'));
   assert.ok(s.includes('admin.rpc("platform_review_auto_hold", {'));
   assert.ok(s.includes('if (!rpcError && data === "approved") return { status: "approved"'), "published only on the SQL's own answer");

@@ -142,9 +142,13 @@ export async function vertexAccessToken(
     tokenCache.set(account.clientEmail, { token: Promise.resolve(json.access_token), expiresAt: Date.now() + (lifetimeSec - 300) * 1000 });
     return json.access_token;
   })();
-  // Parallel calls share one login; a failed login is not cached.
-  tokenCache.set(account.clientEmail, { token, expiresAt: Date.now() + 60_000 });
-  token.catch(() => tokenCache.delete(account.clientEmail));
+  // Parallel calls share one login; a failed login is not cached. It drops
+  // only its OWN entry: a late failure must not delete a newer, good token.
+  const entry = { token, expiresAt: Date.now() + 60_000 };
+  tokenCache.set(account.clientEmail, entry);
+  token.catch(() => {
+    if (tokenCache.get(account.clientEmail) === entry) tokenCache.delete(account.clientEmail);
+  });
   return token;
 }
 

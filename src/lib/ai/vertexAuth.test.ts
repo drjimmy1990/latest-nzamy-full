@@ -100,6 +100,30 @@ test("login: one shared login, a signed JWT, a refusal is a VertexLoginError (st
   resetVertexTokenCache();
 });
 
+test("a login that fails late does not delete a newer, good token", async () => {
+  resetVertexTokenCache();
+  const sa = parseVertexServiceAccount(fakeServiceAccountB64("late@demo-project.iam.gserviceaccount.com"))!;
+  let failFirst: (() => void) | null = null;
+  const slowFail = () =>
+    new Promise<Response>((_resolve, reject) => {
+      failFirst = () => reject(new Error("aborted"));
+    });
+  const first = vertexAccessToken(sa, slowFail);
+  first.catch(() => {});
+  forgetVertexToken(sa.clientEmail); // e.g. a 401 elsewhere: the next caller logs in again
+  let logins = 0;
+  const good = async () => {
+    logins++;
+    return new Response(JSON.stringify({ access_token: "fresh", expires_in: 3600 }), { status: 200 });
+  };
+  assert.equal(await vertexAccessToken(sa, good), "fresh");
+  failFirst!();
+  await assert.rejects(first);
+  assert.equal(await vertexAccessToken(sa, good), "fresh");
+  assert.equal(logins, 1, "the late failure left the fresh token in place");
+  resetVertexTokenCache();
+});
+
 test("one implementation: embeddingClient no longer carries its own JWT / token code", () => {
   const src = readFileSync(join(import.meta.dirname, "embeddingClient.ts"), "utf8");
   for (const gone of ["createSign", "oauth2.googleapis.com", "aiplatform.googleapis.com", "vertexTokenCache"]) {
