@@ -50,11 +50,28 @@ function asBoard(v: unknown): FreeBoardData | null {
 }
 
 /**
+ * l24 (owner ١٦): saves of one case run one after another, and a read waits
+ * for them — the rule caseGraphService already has. Switching «خريطة القضية»
+ * between its two views, or opening the board full screen, unmounts the board
+ * (its dispose sends what is still unsaved) and mounts it again at once;
+ * without this the new mount's read could overtake that last save and show
+ * the board without it.
+ */
+const inflight = new Map<string, Promise<void>>();
+
+/**
  * The saved board, or `null` when the case has none yet. Throws
  * FreeBoardReadError on any failure — the caller must not start editing (and
  * so must never autosave an empty board over a real one) after a failed read.
  */
 export async function getFreeBoard(caseId: string, fetchImpl: FetchLike = fetch): Promise<FreeBoardData | null> {
+  const pending = inflight.get(caseId);
+  if (pending) await pending.catch(() => undefined);
+  return readFreeBoard(caseId, fetchImpl);
+}
+
+/** The read itself — also used inside a save (409), which must not wait for itself. */
+async function readFreeBoard(caseId: string, fetchImpl: FetchLike): Promise<FreeBoardData | null> {
   let res: Response;
   try {
     res = await fetchImpl(freeBoardUrl(caseId), { credentials: "same-origin", cache: "no-store" });
@@ -76,6 +93,17 @@ export async function getFreeBoard(caseId: string, fetchImpl: FetchLike = fetch)
  * saw. Throws GraphSaveError (retryable / conflict / fatal).
  */
 export async function saveFreeBoard(caseId: string, board: FreeBoardPayload, fetchImpl: FetchLike = fetch): Promise<void> {
+  const previous = inflight.get(caseId) ?? Promise.resolve();
+  const run = previous.catch(() => undefined).then(() => putFreeBoard(caseId, board, fetchImpl));
+  inflight.set(caseId, run);
+  try {
+    await run;
+  } finally {
+    if (inflight.get(caseId) === run) inflight.delete(caseId);
+  }
+}
+
+async function putFreeBoard(caseId: string, board: FreeBoardPayload, fetchImpl: FetchLike): Promise<void> {
   // owner decision ١١٥: demo mode never writes.
   if (isDemoMode) {
     throw new GraphSaveError("وضع العرض التجريبي محلي بالكامل: لا يُرسَل أي حفظ أو تعديل إلى الخادم.", "fatal");
@@ -109,7 +137,7 @@ export async function saveFreeBoard(caseId: string, board: FreeBoardPayload, fet
   if (res.status === 409) {
     // A save whose answer was lost did land; its retry finds its own version.
     // If the server holds exactly this board, take the version — no conflict.
-    const current = await getFreeBoard(caseId, fetchImpl).catch(() => null);
+    const current = await readFreeBoard(caseId, fetchImpl).catch(() => null);
     if (current && canonicalJson({ cards: current.cards, links: current.links }) === canonicalJson({ cards: board.cards, links: board.links })) {
       return;
     }
@@ -123,4 +151,5 @@ export async function saveFreeBoard(caseId: string, board: FreeBoardPayload, fet
 /** Test seam: forget what this page read. */
 export function _resetFreeBoardVersions(): void {
   versions.clear();
+  inflight.clear();
 }

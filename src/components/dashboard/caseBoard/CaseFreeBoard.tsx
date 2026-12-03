@@ -2,8 +2,10 @@
 
 /**
  * CaseFreeBoard — «لوحة»: the free board of one case (owner ١٨٩ (ب), batch
- * l13), a tab beside the case map on the lawyer and firm case files. The map
- * stays exactly as it was; this is a second, simpler surface.
+ * l13). Since owner ١٦ (batch l24) it is no longer a tab of its own: it is the
+ * «لوحة سريعة» view of «خريطة القضية» on the lawyer and firm case files
+ * (CaseMapModeSwitch), mounted instead of the map — never beside it. Its table
+ * and its saved cards are unchanged.
  *
  * What a person can do: add a card, write its title and text, drag it, pick
  * its colour, connect two cards with a line (drag from a dot on a card's edge

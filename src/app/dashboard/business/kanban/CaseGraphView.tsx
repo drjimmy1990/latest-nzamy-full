@@ -214,6 +214,10 @@ export default function CaseGraphView({
   // effect further down frames it once nodes exist.
   const needsAutoFit = useRef(true);
   const didAutoFit = useRef(false);
+  // l24 (owner ١٦, «?tab=graph» opened straight from a link): a failed first
+  // read used to leave an empty-looking board under a small chip, with no way
+  // back but reloading the page. «إعادة المحاولة» bumps this and reads again.
+  const [loadTry, setLoadTry] = useState(0);
 
   useEffect(() => {
     if (!caseId) return;
@@ -249,7 +253,7 @@ export default function CaseGraphView({
       });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- resetGraph/setPan/setScale are stable (useCallback with no deps / useState setters)
-  }, [caseId]);
+  }, [caseId, loadTry]);
 
   // Fit-to-view, once, the first time this board actually has cards on it and
   // no saved camera position needs preserving (see `needsAutoFit` above). This
@@ -423,7 +427,9 @@ export default function CaseGraphView({
             {/* An empty board is now the honest starting point for a case file, so
                 it needs to say how to fill it. pointer-events-none: the right-click
                 this text asks for must reach the canvas underneath. */}
-            {isBoardEmpty && (
+            {/* Only once the read is done: «لوحة فارغة» over a board still loading,
+                or one whose read failed, says a case map is empty when it is not. */}
+            {isBoardEmpty && (!caseId || loadState === "ready") && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none px-6">
                 <div className="text-center max-w-sm">
                   <Crosshair size={44} className={`mx-auto mb-3 ${isDark ? "text-zinc-700" : "text-zinc-300"}`} />
@@ -1231,6 +1237,36 @@ export default function CaseGraphView({
           setAiDocument={setAiDocument}
         />
       </div>
+
+      {/* l24 (owner ١٦): until the saved map is read, the canvas is covered —
+          a board that cannot save yet is not offered for editing, and a failed
+          read says so in words, with a way to read it again in place. */}
+      {caseId && loadState !== "ready" && (
+        <div
+          className={`absolute inset-0 z-30 flex items-center justify-center p-6 ${isDark ? "bg-zinc-950/70" : "bg-white/75"}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          role={loadState === "readError" ? "alert" : "status"}
+        >
+          {loadState === "loading" ? (
+            <p className={`flex items-center gap-2 text-[13px] font-semibold ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
+              <CircleNotch size={16} className="animate-spin" /> جارٍ تحميل خريطة القضية المحفوظة...
+            </p>
+          ) : (
+            <div className="max-w-sm text-center space-y-2">
+              <Warning size={26} weight="duotone" className="mx-auto text-amber-500" />
+              <p className={`text-[13px] font-bold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>تعذّرت قراءة خريطة القضية المحفوظة</p>
+              <p className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                لم يُحذف منها شيء. الحفظ التلقائي متوقّف حتى تُقرأ، كي لا تُكتب لوحة فارغة فوق المحفوظة.
+              </p>
+              <button type="button" onClick={() => setLoadTry((n) => n + 1)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-bold bg-royal text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal focus-visible:ring-offset-2">
+                <ArrowClockwise size={13} /> إعادة المحاولة
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

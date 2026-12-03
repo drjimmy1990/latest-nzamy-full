@@ -68,9 +68,22 @@ test("the import drawer is only on the lawyer and firm case files", () => {
   assert.doesNotMatch(business, /enableCaseImport/);
 });
 
+test("l24 (owner ١٦): until the saved map is read it is covered; a failed read is said in words and read again in place", () => {
+  // negative control (noted): take `loadTry` out of the read effect's deps → red
+  // (the retry button would bump a counter nothing listens to).
+  assert.match(view, /const \[loadTry, setLoadTry\] = useState\(0\);/);
+  assert.match(view, /getCaseGraph\(caseId, boardRef\.current\)[\s\S]*?\}, \[caseId, loadTry\]\);/);
+  assert.match(view, /\{caseId && loadState !== "ready" && \(\s*<div/);
+  assert.match(view, /onClick=\{\(\) => setLoadTry\(\(n\) => n \+ 1\)\}/);
+  assert.match(view, /تعذّرت قراءة خريطة القضية المحفوظة/);
+  // «لوحة فارغة» only after a successful read (or with no case to read)
+  assert.match(view, /\{isBoardEmpty && \(!caseId \|\| loadState === "ready"\) && \(/);
+});
+
 test("one live board per case page: the inline canvas unmounts while fullscreen is open", () => {
   const lawyer = readFileSync(join(here, "../../lawyer/cases/[id]/page.tsx"), "utf8");
-  assert.match(lawyer, /\{!graphFullscreen && \(\s*<CaseGraphView key=\{`\$\{graphBoard \?\? "main"\}:\$\{graphBoardRev\}`\} isDark=\{isDark\} isGlobal=\{false\} caseId=\{id\} boardId=\{graphBoard\} enableCaseImport \/>/);
+  // l24 (owner ١٦): the inline mount chooses one of the map tab's two views.
+  assert.match(lawyer, /\{!graphFullscreen && \(\s*<div className="absolute inset-0">\s*\{mapMode === "quick"\s*\?\s*<CaseFreeBoard caseId=\{id\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView key=\{`\$\{graphBoard \?\? "main"\}:\$\{graphBoardRev\}`\} isDark=\{isDark\} isGlobal=\{false\} caseId=\{id\} boardId=\{graphBoard\} enableCaseImport \/>/);
 });
 
 test("an unconfirmed change is sent on unmount, and a read waits for it", () => {

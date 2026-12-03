@@ -23,3 +23,16 @@ export function postLoginPath(next: string | null | undefined, fallback: string)
   if (SIGN_IN_FLOW.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return fallback;
   return path;
 }
+
+/**
+ * The `?from=` the proxy writes when it sends an anonymous visitor of a
+ * protected page to /login: the path AND its query (l24, owner ١٦). It used
+ * to be the path alone, so a link such as /dashboard/lawyer/cases/<id>?tab=graph
+ * opened in a browser with no live session came back to the case's overview,
+ * not its map. postLoginPath still vets the value on the way back; the hash
+ * never reaches the server.
+ */
+export function signInReturnPath(pathname: string, search: string | null | undefined): string {
+  if (!search || search === "?") return pathname;
+  return `${pathname}${search.startsWith("?") ? search : `?${search}`}`;
+}

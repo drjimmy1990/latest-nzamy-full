@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   tabFromParam, nextTabIndex, currentStageOf, nextUpcomingHearing, createLatestWins,
+  caseUrlState, caseUrlQuery, CASE_TAB_ALIASES, CASE_MAP_TAB,
 } from "./_caseFileView.ts";
+import { caseMapModeFromParam, CASE_MAP_MODES } from "../../../../../components/dashboard/caseBoard/caseMapMode.ts";
 
 // ── LIVE-F10 / UX11 ──
 test("?tab= is validated against the known ids", () => {
@@ -12,6 +14,49 @@ test("?tab= is validated against the known ids", () => {
   assert.equal(tabFromParam("hearings", ids), "hearings");
   assert.equal(tabFromParam("nope", ids), "overview");
   assert.equal(tabFromParam(null, ids), "overview");
+});
+
+// ── Owner ١٦ (batch l24): «لوحة» is a view of «خريطة القضية» ──
+const LIVE_IDS = ["overview", "timeline", "tasks", "hearings", "stages", "deadlines", "documents", "team", "graph", "notes"];
+
+test("?tab=graph opened straight from a link: the map tab, strategic view, from the URL alone", () => {
+  assert.deepEqual(caseUrlState("graph", null, LIVE_IDS), { tab: "graph", map: "strategic", legacy: false });
+  assert.deepEqual(caseUrlState("graph", "quick", LIVE_IDS), { tab: "graph", map: "quick", legacy: false });
+  assert.deepEqual(caseUrlState("graph", "QUICK", LIVE_IDS), { tab: "graph", map: "strategic", legacy: false }, "only the exact value");
+});
+
+test("old ?tab=board links land on the quick view of the map, marked for a rewrite — never the overview", () => {
+  // negative control (noted): delete the `board` row of CASE_TAB_ALIASES → this test goes red
+  // (board is no longer a tab id, so tabFromParam would fall back to «overview»).
+  assert.deepEqual(caseUrlState("board", null, LIVE_IDS), { tab: "graph", map: "quick", legacy: true });
+  assert.deepEqual(caseUrlState("board", "anything", LIVE_IDS), { tab: "graph", map: "quick", legacy: true });
+  assert.equal(CASE_TAB_ALIASES.board.tab, CASE_MAP_TAB);
+});
+
+test("aliases never shadow a real tab, and Object keys are not aliases", () => {
+  assert.deepEqual(caseUrlState("notes", "quick", LIVE_IDS), { tab: "notes", map: "strategic", legacy: false }, "map is ignored off the map tab");
+  assert.deepEqual(caseUrlState("toString", null, LIVE_IDS), { tab: "overview", map: "strategic", legacy: false });
+  assert.deepEqual(caseUrlState("constructor", null, LIVE_IDS), { tab: "overview", map: "strategic", legacy: false });
+  assert.deepEqual(caseUrlState(null, "quick", LIVE_IDS), { tab: "overview", map: "strategic", legacy: false });
+  // an alias whose target is not a tab of this page is not followed
+  assert.deepEqual(caseUrlState("board", null, ["overview", "notes"]), { tab: "overview", map: "strategic", legacy: false });
+});
+
+test("the query: other params kept, overview drops tab, map only for the quick view of the map", () => {
+  assert.equal(caseUrlQuery("tab=board&x=1", "graph", "quick"), "tab=graph&x=1&map=quick");
+  assert.equal(caseUrlQuery("tab=graph&map=quick&x=1", "graph", "strategic"), "tab=graph&x=1");
+  assert.equal(caseUrlQuery("tab=graph&map=quick", "notes", "quick"), "tab=notes", "leaving the map drops map");
+  assert.equal(caseUrlQuery("tab=notes&map=quick", "overview", "strategic"), "");
+  assert.equal(caseUrlQuery("", "hearings", "strategic"), "tab=hearings");
+  // round trip: what the query says is what the page reads back, and it is not legacy
+  const qs = new URLSearchParams(caseUrlQuery("tab=board", "graph", "quick"));
+  assert.deepEqual(caseUrlState(qs.get("tab"), qs.get("map"), LIVE_IDS), { tab: "graph", map: "quick", legacy: false });
+});
+
+test("the two views carry the owner's words", () => {
+  assert.deepEqual(CASE_MAP_MODES.map((m) => m.label), ["خريطة استراتيجية", "لوحة سريعة"]);
+  assert.equal(caseMapModeFromParam("quick"), "quick");
+  assert.equal(caseMapModeFromParam(undefined), "strategic");
 });
 
 test("tab keys: RTL arrows are mirrored, Home/End jump, both ends wrap", () => {
@@ -77,8 +122,37 @@ test("case file tabs are an ARIA tablist kept in the URL", () => {
   assert.match(page, /aria-selected=\{/);
   assert.match(page, /role="tabpanel"/);
   assert.match(page, /nextTabIndex\(/);
-  assert.match(page, /tabFromParam\(/);
+  assert.match(page, /caseUrlState\(searchParams\.get\("tab"\), searchParams\.get\(CASE_MAP_MODE_PARAM\), TAB_IDS\)/);
+  assert.match(page, /caseUrlQuery\(searchParams\.toString\(\)/);
   assert.match(page, /router\.replace\(/);
+});
+
+// ── Owner ١٦ (batch l24): wiring that only shows in source ──
+const src = page.replace(/\r\n/g, "\n");
+const tablistTag = src.slice(src.indexOf('role="tablist"'), src.indexOf("{CASE_TAB_GROUPS.map"));
+
+test("the tab strip wraps — no sideways scrolling that hides tabs", () => {
+  // negative control (noted): put `overflow-x-auto` back on the tablist → red.
+  assert.ok(tablistTag.length > 0, "the tablist is found");
+  assert.doesNotMatch(tablistTag, /overflow-x-auto|overflow-x-scroll/);
+  assert.match(tablistTag, /flex flex-wrap/);
+  const groupDiv = src.slice(src.indexOf("{CASE_TAB_GROUPS.map"), src.indexOf("{TABS.filter("));
+  assert.match(groupDiv, /flex flex-wrap/);
+  assert.doesNotMatch(groupDiv, /flex-shrink-0/, "a group may wrap inside itself");
+});
+
+test("ten tabs, no «لوحة» tab; the map tab mounts ONE of its two views at a time", () => {
+  const tabs = src.slice(src.indexOf("const TABS:"), src.indexOf("const TAB_IDS"));
+  assert.equal((tabs.match(/\{ id: "/g) ?? []).length, 10);
+  assert.doesNotMatch(tabs, /id: "board"/);
+  assert.doesNotMatch(src, /activeTab === "board"/);
+  // both mounts (inline + fullscreen) choose by the view, never render both
+  const choices = src.match(/mapMode === "quick"\s*\?\s*<CaseFreeBoard caseId=\{id\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView /g) ?? [];
+  assert.equal(choices.length, 2);
+  assert.equal((src.match(/<CaseFreeBoard /g) ?? []).length, 2);
+  assert.match(src, /<CaseMapModeSwitch value=\{mapMode\} onChange=\{setMapMode\}/);
+  assert.match(src, /mapMode === "strategic" && \(\s*<CaseBoardSwitcher /, "named boards belong to the strategic map");
+  assert.match(src, /if \(urlState\.legacy\) writeTabUrl\(urlState\.tab, urlState\.map\)/, "an old ?tab=board address is rewritten");
 });
 
 test("case file hearings: a cancelled sitting is never «منتهية»; next appointment from upcoming rows only", () => {
