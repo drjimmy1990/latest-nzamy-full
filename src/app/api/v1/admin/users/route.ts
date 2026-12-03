@@ -168,19 +168,24 @@ export async function GET(request: NextRequest) {
       ? (Object.fromEntries(LIST_STATUSES.map((st, i) => [st, statusNums[i]])) as Record<ListStatus, number>)
       : null;
 
+    // The select is built at run time (userListSelect), so supabase-js cannot
+    // type the rows: read them as plain records.
+    const rows = (data ?? []) as unknown as Array<Record<string, unknown>>;
+    const rowIds = rows.map((row) => row.id as string);
+
     // A failed balance read shows «—» (null) on each row; it never fails the page.
-    const byUser = await readAdminBalances(adminClient, (data ?? []).map(row => row.id as string));
+    const byUser = await readAdminBalances(adminClient, rowIds);
     // TODO 3.5: which rows are banned now (20261124_60). Unknown (null: the
     // migration not run, a failed read) shows no suspension, never a guess.
-    const suspendedIds = await readSuspendedIds(adminClient, (data ?? []).map(row => row.id as string));
+    const suspendedIds = await readSuspendedIds(adminClient, rowIds);
     // Owner س٢١٥: which rows have an appeal waiting (empty when unreadable).
-    const appealIds = await readPendingAppealIds(adminClient, (data ?? []).map(row => row.id as string));
+    const appealIds = await readPendingAppealIds(adminClient, rowIds);
     // LIVE-29-01/02 (batch l20): confirmed mobile, last sign-in, the library
     // grant, other accounts on the same number, the balance breakdown —
     // admin_account_facts (20261215_71). null (not run yet, a failed read) → «—».
-    const factsByUser = await readAccountFacts(adminClient, (data ?? []).map(row => row.id as string));
+    const factsByUser = await readAccountFacts(adminClient, rowIds);
     // ── Transform results ────────────────────────────────────────────────────
-    const users = (data ?? []).map((row: Record<string, unknown>) => {
+    const users = rows.map((row) => {
       // The CURRENT subscription — the same order as admin_user_plan_key /
       // admin_user_status_key (20261224_50), so a row's badge is the value its
       // filter tested: active, else trialing, else the newest.
