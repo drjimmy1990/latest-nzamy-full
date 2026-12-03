@@ -181,7 +181,7 @@ export default function AccountTypeConverterCard({
                 onChange={(e) => setReason(e.target.value)}
                 rows={2}
                 maxLength={REASON_MAX}
-                placeholder="سبب التحويل (إلزامي) — يُحفظ في سجل التدقيق"
+                placeholder={`سبب التحويل (إلزامي، ${REASON_MIN.toLocaleString("ar-SA")} أحرف على الأقل) — يُحفظ في سجل التدقيق`}
                 className={`w-full rounded-xl p-2.5 text-[11px] border ${isDark ? "bg-zinc-950 border-white/[0.07] text-zinc-200" : "bg-white border-slate-200"}`}
               />
               <button
@@ -192,6 +192,14 @@ export default function AccountTypeConverterCard({
               >
                 <UserSwitch size={13} /> متابعة
               </button>
+              {/* l24 (owner item ١٩.٣): say why «متابعة» is grey. */}
+              {(!target || !reasonOk) && (target || reason.trim()) && (
+                <p className={`text-[11px] font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>
+                  {!target
+                    ? "اختر النوع الجديد أولاً."
+                    : `السبب قصير — ${REASON_MIN.toLocaleString("ar-SA")} أحرف على الأقل (كتبت ${reason.trim().length.toLocaleString("ar-SA")}).`}
+                </p>
+              )}
             </div>
           ) : (
             <div className={`rounded-xl border p-3 space-y-2 ${isDark ? "border-amber-500/20 bg-amber-500/[0.06]" : "border-amber-300/50 bg-amber-50"}`}>
