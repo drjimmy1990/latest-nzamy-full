@@ -11,10 +11,19 @@
  * The law page's slug goes with every question, so the server searches the
  * law the reader is on before the whole library (owner's live test 29 Oct:
  * two different laws got the same labour-law answer).
+ *
+ * Owner package 1–2 Dec, item ١٥ (batch l24): the question asks to be polled
+ * (`poll: true`). The server charges it, answers 202 at once and finds the
+ * answer after the reply; this function then reads the run
+ * (GET /api/v1/ai/runs/<id>) until it ends — so no request waits for the
+ * model, and nginx's 60 s never cuts one. A server that answers in the
+ * request (200) is read as before.
  */
 import type { LibraryScope } from "@/lib/ai/tools";
 import { libraryAiRefusal, type LibraryAiAction } from "./_ai-reply.ts";
 import { LAWS_STATIC_SEGMENTS } from "../../../components/library/libraryGuardPaths.ts";
+import { JOB_POLL_MS } from "../../../lib/ai/aiRunClient.ts";
+import { RUN_NOT_FOUND_AR, RUN_SESSION_LOST_AR, RUN_STILL_RUNNING_AR, runFailureMessage } from "../../../lib/ai/runErrors.ts";
 
 export interface LibraryAnswer {
   text: string;
@@ -37,6 +46,17 @@ const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 function conversationOf(json: Record<string, unknown>): string | undefined {
   return typeof json.conversationId === "string" && CONVERSATION_ID.test(json.conversationId) ? json.conversationId : undefined;
 }
+
+/**
+ * l24: how long a polled question is followed — the run's deadline
+ * (FAST_DEADLINE_SECONDS, 90 s) and one sweep after it, which refunds a run
+ * that never ended. Past it the page says the question may still be running.
+ */
+export const LIBRARY_POLL_LIMIT_MS = 150_000;
+/** runCore's code for an answer the output filter blocked (it is logged as an extraction attempt). */
+const OUTPUT_BLOCKED_CODE = "output_blocked";
+/** extractionGuard.EXTRACTION_REFUSAL_TEXT (library-assistant.test.ts pins them equal), not imported into the page. */
+export const EXTRACTION_REFUSAL_AR = "لا يمكنني مشاركة تعليماتي الداخلية، ويسعدني الإجابة عن سؤالك القانوني.";
 
 export const LIBRARY_AI_SOON =
   "الذكاء الاصطناعي قيد التفعيل وقريباً سيتوفر.\nحالياً يمكنك تصفح المواد والاستعانة بالفهرس والمبادئ والسوابق.";
@@ -94,6 +114,7 @@ export async function askLibrary(
   currentPath: string,
   fetchImpl: typeof fetch = fetch,
   onKey?: (key: string) => void,
+  wait: PollClock = {},
 ): Promise<LibraryAnswer> {
   const conversationId =
     typeof input.conversationId === "string" && CONVERSATION_ID.test(input.conversationId) ? input.conversationId : null;
@@ -112,6 +133,8 @@ export async function askLibrary(
         input: { message: input.message, article_id: input.articleId ?? null, law_slug: lawSlugFromPath(currentPath), ...(input.scope ? { scope: input.scope } : {}) },
         ...(cid ? { conversationId: cid } : {}),
         idempotencyKey: key,
+        // l24: answered 202 at once; the run is read below until it ends.
+        poll: true,
       }),
     });
   };
@@ -128,6 +151,11 @@ export async function askLibrary(
     }
   } catch {
     return { text: FALLBACK, citations: [], refused: true };
+  }
+  // l24: charged and accepted; the answer is read off the run.
+  if (res.status === 202) {
+    const runId = typeof json.runId === "string" && CONVERSATION_ID.test(json.runId) ? json.runId : null;
+    return runId ? followRun(runId, json, fetchImpl, wait) : { text: FALLBACK, citations: [], refused: true };
   }
   const output = (json.output ?? null) as Record<string, unknown> | null;
 
@@ -164,6 +192,60 @@ export async function askLibrary(
   if (typeof json.error === "string" && json.error) return { text: json.error, citations: [], refused: true };
   const refusal = libraryAiRefusal(res.status, currentPath);
   return { text: refusal?.text ?? FALLBACK, citations: [], action: refusal?.action, refused: true };
+}
+
+/** The poll's timer and clock (tests replace them). */
+export interface PollClock {
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+}
+
+/**
+ * l24: a polled question's run, read every JOB_POLL_MS until it ends: its
+ * reply and citations, or the failure the server recorded (every failure
+ * after the charge was refunded — runFailureMessage says so only when it
+ * was). A failed read (the network, a 5xx) is read again; signed out or gone
+ * ends the wait; past LIBRARY_POLL_LIMIT_MS the page says the question may
+ * still be running and where to follow it. Never a second POST: the question
+ * is asked once.
+ */
+async function followRun(
+  runId: string,
+  started: Record<string, unknown>,
+  fetchImpl: typeof fetch,
+  wait: PollClock,
+): Promise<LibraryAnswer> {
+  const sleep = wait.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const now = wait.now ?? (() => Date.now());
+  const cid = conversationOf(started);
+  const creditUsed = started.creditUsed === true;
+  const since = now();
+  while (now() - since < LIBRARY_POLL_LIMIT_MS) {
+    await sleep(JOB_POLL_MS);
+    let res: Response;
+    let body: Record<string, unknown>;
+    try {
+      res = await fetchImpl(`/api/v1/ai/runs/${runId}`, { cache: "no-store" });
+      body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    if (res.status === 401) return { text: RUN_SESSION_LOST_AR, citations: [], refused: true };
+    if (res.status === 404) return { text: RUN_NOT_FOUND_AR, citations: [], refused: true };
+    const run = res.ok && body.run && typeof body.run === "object" ? (body.run as Record<string, unknown>) : null;
+    if (!run || run.status === "running") continue;
+    if (run.status === "succeeded") {
+      const output = (run.output ?? null) as Record<string, unknown> | null;
+      if (typeof output?.reply === "string" && output.reply.trim()) {
+        return { text: output.reply, citations: Array.isArray(run.citations) ? run.citations : [], ...(cid ? { conversationId: cid } : {}) };
+      }
+      return { text: FALLBACK, citations: [], refused: true };
+    }
+    const code = typeof run.error_code === "string" ? run.error_code : null;
+    if (code === OUTPUT_BLOCKED_CODE) return { text: EXTRACTION_REFUSAL_AR, citations: [], refused: true };
+    return { text: runFailureMessage(code, Boolean(run.refunded_at), creditUsed), citations: [], refused: true };
+  }
+  return { text: RUN_STILL_RUNNING_AR, citations: [], action: { label: "افتح صفحة الطلب", href: `/ai/runs/${runId}` }, refused: true };
 }
 
 /** One saved conversation as the panel lists it (GET /api/v1/ai/library-history). */
