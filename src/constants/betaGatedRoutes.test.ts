@@ -17,6 +17,7 @@ import {
   COMING_SOON_TOOL_ROUTES,
   GATE_ONLY_TOOL_ROUTES,
   LIVE_ROUTES_WITH_GATED_PARTS,
+  REDIRECTED_TOOL_ROUTES,
   TERMINAL_TOOL_ROUTES,
   isLiveForLawyerAndFirm,
   isTerminalToolHref,
@@ -45,7 +46,7 @@ const appDir = (route: string) => path.join(SRC, "app", ...route.split("/").filt
 test("every route of the beta gate's registry is classified exactly once", () => {
   const registry = new Set([...read("lib/betaConfig.ts").matchAll(/route: "([^"]+)"/g)].map((m) => m[1]));
   assert.ok(registry.size >= 40, `found only ${registry.size} routes — the parser broke`);
-  const lists = [GATE_ONLY_TOOL_ROUTES, COMING_SOON_TOOL_ROUTES, Object.keys(LIVE_ROUTES_WITH_GATED_PARTS)] as readonly (readonly string[])[];
+  const lists = [GATE_ONLY_TOOL_ROUTES, COMING_SOON_TOOL_ROUTES, REDIRECTED_TOOL_ROUTES, Object.keys(LIVE_ROUTES_WITH_GATED_PARTS)] as readonly (readonly string[])[];
   for (const route of registry) {
     const hits = lists.filter((l) => l.includes(route)).length;
     assert.equal(hits, 1, `${route} is in ${hits} lists (expected 1) — classify it in betaGatedRoutes.ts`);
@@ -97,6 +98,17 @@ test("a coming-soon route renders DashboardComingSoon", () => {
   }
 });
 
+test("a redirected route answers nothing itself: the proxy sends it on, the page only redirects too (owner ١٧, l24)", () => {
+  const proxy = read("proxy.ts");
+  for (const route of REDIRECTED_TOOL_ROUTES) {
+    const files = filesUnder(appDir(route));
+    assert.ok(files.length > 0, `${route} has no page`);
+    for (const f of files) assert.doesNotMatch(readFileSync(f, "utf8"), /useAiRun|\/api\/v1\/ai\//, `${route}: ${path.basename(f)} starts an AI run`);
+    assert.match(readFileSync(path.join(appDir(route), "page.tsx"), "utf8"), /router\.replace\(/, route);
+  }
+  assert.match(proxy, /pathname === LEGACY_CONSULT_PATH/);
+});
+
 test("a live route really has a working path", () => {
   const live: Record<string, string[]> = {
     "/ai/draft": ["components/draft/steps/StepAiDraft.tsx"],
@@ -127,7 +139,7 @@ test("routeOf / isTerminalToolHref strip the query and hash", () => {
   assert.equal(isTerminalToolHref("/ai/analyze?source=labor"), true);
   assert.equal(isTerminalToolHref("/ai/contract-drafter"), false);
   assert.equal(isTerminalToolHref("/ai/consultation"), false);
-  assert.equal(TERMINAL_TOOL_ROUTES.length, GATE_ONLY_TOOL_ROUTES.length + COMING_SOON_TOOL_ROUTES.length);
+  assert.equal(TERMINAL_TOOL_ROUTES.length, GATE_ONLY_TOOL_ROUTES.length + COMING_SOON_TOOL_ROUTES.length + REDIRECTED_TOOL_ROUTES.length);
 });
 
 // ── The rows ─────────────────────────────────────────────────────────────────
@@ -158,7 +170,9 @@ test("every nav / sidebar / floating-menu row that opens a gated tool says «ق�
     });
   }
   // Not vacuous: the gov / ngo / micro / corp sidebars alone carry dozens.
-  assert.ok(terminalRows >= 60, `only ${terminalRows} gated rows found — the scan broke`);
+  // 50, not 60: owner item ١٧ (l24) took the navbar's dead rows out
+  // (navigation.deadRoutes.ts); the sidebars keep theirs, hidden when drawn.
+  assert.ok(terminalRows >= 50, `only ${terminalRows} gated rows found — the scan broke`);
 });
 
 test("the client navbar's «ذكاء نظامي» opens the hub, not the gated consult page", () => {
@@ -171,7 +185,7 @@ test("the /ai hub: every catalog tool on a gated route is «قريباً», and 
     assert.equal(tool.comingSoon, true, `${tool.permission} (${tool.href}) is not comingSoon`);
     assert.equal(getLawyerAiBadge(tool, "ar"), COMING_SOON_BADGE_AR, tool.permission);
   }
-  const hub = read("app/ai/_hub/AiHub.tsx");
+  const hub = read("app/ai/_hub/hubCards.ts"); // l24: the hub's cards moved out of AiHub.tsx
   for (const id of ["ai:consult", "ai:analyze"]) {
     const line = hub.split("\n").find((l) => l.includes(`{ id: "${id}"`));
     assert.ok(line, id);
@@ -186,20 +200,22 @@ test("dashboards: no gated tool is offered as working", () => {
   const services = read("app/dashboard/client/services/page.tsx");
   assert.match(services, /const soon = isTerminalToolHref\(service\.route\)/);
   assert.match(services, /comingSoon: soon/);
-  const gov = read("app/dashboard/government/page.tsx");
-  assert.match(gov, /function SoonChip/);
-  assert.equal((gov.match(/<SoonChip href=/g) ?? []).length, 4, "featured, grid, header and quick-nav links each carry the chip");
+  // l24 (owner ١٧): the gated card is filtered out before it is built, so `soon` never draws «قريباً».
+  assert.match(services, /\.filter\(\(service\) => !isTerminalToolHref\(service\.route\)\)\s*\/\/[^\n]*\n[\s\S]{0,400}\.map\(\(service\) => \{[\s\S]{0,400}const soon = isTerminalToolHref/);
   assert.doesNotMatch(read("app/dashboard/firm/page.tsx"), /href: "\/ai\/report-generator"/);
-  let gated = 0;
-  const ngo = read("app/dashboard/ngo/page.tsx");
-  for (const m of ngo.matchAll(/sub: "([^"]+)",\s+href: "([^"]+)"/g)) {
-    if (isTerminalToolHref(m[2])) { gated++; assert.equal(m[1], COMING_SOON_BADGE_AR, m[2]); }
+  // l24 (owner ١٧, 1 Dec 2026: «أي شيء زي كدا يتشال»): the government, NGO,
+  // micro and provider homes used to list gated tools behind a «قريباً» chip
+  // (government 4 chips, ngo 3 + micro 1 cards). They now link none at all, and
+  // the arbitrator's sample grid (ArbitratorDashboard) is drawn in demo mode only.
+  for (const home of ["government", "ngo", "micro", "provider"]) {
+    const code = read(`app/dashboard/${home}/page.tsx`);
+    const hrefs = [...code.matchAll(/href[:=]\s*\{?["'`](\/[^"'`$]+)["'`]/g)].map((m) => m[1]);
+    assert.ok(home === "provider" || hrefs.length > 0, `${home}: the scan found its links`);
+    for (const href of hrefs) assert.ok(!isTerminalToolHref(href), `${home} links the gated ${href}`);
+    assert.doesNotMatch(code, /SoonChip|COMING_SOON_BADGE_AR/, home);
   }
-  const micro = read("app/dashboard/micro/page.tsx");
-  for (const m of micro.matchAll(/href: "(\/ai\/[^"]+)",[^\n]*descAr: "([^"]+)"/g)) {
-    if (isTerminalToolHref(m[1])) { gated++; assert.equal(m[2], COMING_SOON_BADGE_AR, m[1]); }
-  }
-  assert.equal(gated, 4, "ngo (3, governance checker since l9 row 59) + micro (1) gated cards found");
+  assert.doesNotMatch(read("app/dashboard/provider/page.tsx"), /ArbitratorDashboard/);
+  assert.match(read("app/dashboard/provider/_demo.tsx"), /return <ArbitratorDashboard \/>;/);
 });
 
 test("fix round 1 (I4, I5): the micro request catalogue and the arbitrator's tool grid mark gated tools «قريباً»", () => {

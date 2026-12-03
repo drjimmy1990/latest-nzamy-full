@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
 import { apiErrorText } from "@/lib/services/apiErrorText";
+import { fullAccountTypeLabelAr, type AccountKindInput } from "@/lib/admin/accountTypeConvert";
 import type { ViewAsCase, ViewAsHome, ViewAsPage, ViewAsProfile, ViewAsTarget } from "@/lib/admin/viewAsCore";
 
 const TABS: Array<{ id: ViewAsPage; label: string }> = [
@@ -26,17 +27,18 @@ const TABS: Array<{ id: ViewAsPage; label: string }> = [
 ];
 
 const USER_TYPE_AR: Record<string, string> = {
-  individual: "عميل فرد",
   client: "عميل",
-  lawyer: "محامي",
-  firm: "مكتب محاماة",
-  corporate: "شركة",
-  micro: "منشأة صغيرة",
-  provider: "مزود خدمة",
-  government: "جهة حكومية",
-  ngo: "منظمة غير ربحية",
-  admin: "مسؤول",
 };
+
+/**
+ * l24 (owner item ١٤): the account's type in the console's one vocabulary
+ * (accountTypeConvert.ts) — «مستشار قانوني», «محامٍ مرخّص — مترافع»,
+ * «مزوّد خدمة — موثّق» — never «محامي» for a consultant.
+ */
+function typeLabelAr(userType: string | null, kind: AccountKindInput): string {
+  if (userType && USER_TYPE_AR[userType]) return USER_TYPE_AR[userType];
+  return userType ? fullAccountTypeLabelAr(userType, kind) : dash(userType);
+}
 
 const STATUS_AR: Record<string, string> = {
   draft: "مسودة",
@@ -131,7 +133,7 @@ export default function ViewAsPageScreen() {
         <div className={`rounded-xl border px-4 py-3 ${card}`}>
           <p className={`text-[15px] font-bold ${strong}`}>{name}</p>
           <p className={`text-[12px] ${muted}`}>
-            {USER_TYPE_AR[target.userType ?? ""] ?? dash(target.userType)} · {dash(target.email)}
+            {typeLabelAr(target.userType, target.kind)} · {dash(target.email)}
             {target.isDemo && <span className="mr-2 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-600 dark:text-sky-300">حساب تجريبي</span>}
           </p>
         </div>
@@ -238,13 +240,13 @@ function ProfileView({ p, card, muted, strong }: { p: ViewAsProfile } & Styles) 
     ["البريد", dash(p.email)],
     ["الجوال", dash(p.phone)],
     ["المدينة", dash(p.city)],
-    ["نوع الحساب", USER_TYPE_AR[p.userType ?? ""] ?? dash(p.userType)],
+    ["نوع الحساب", typeLabelAr(p.userType, p.userType === "lawyer" && p.lawyer ? p.lawyer.practiceKind : undefined)],
     ["تاريخ التسجيل", dateAr(p.createdAt)],
     ["حساب تجريبي", p.isDemo ? "نعم" : "لا"],
   ];
   if (p.lawyer) {
     rows.push(["التوثيق", VERIFICATION_AR[p.lawyer.verificationStatus ?? ""] ?? dash(p.lawyer.verificationStatus)]);
-    rows.push(["صفة الممارسة", p.lawyer.practiceKind === "advocate" ? "محامٍ مرخّص للترافع" : p.lawyer.practiceKind === "consultant" ? "مستشار" : dash(p.lawyer.practiceKind)]);
+    rows.push(["صفة الممارسة", p.lawyer.practiceKind === "advocate" || p.lawyer.practiceKind === "consultant" ? fullAccountTypeLabelAr("lawyer", p.lawyer.practiceKind) : dash(p.lawyer.practiceKind)]);
     rows.push(["يظهر في دليل المحامين", p.lawyer.marketplaceVisible === null ? "—" : p.lawyer.marketplaceVisible ? "نعم" : "لا"]);
   }
   return (

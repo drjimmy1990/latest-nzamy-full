@@ -1,0 +1,66 @@
+/**
+ * afterVerify.ts — where the lawyer goes once his licence is verified, and
+ * the words of the waiting state (batch l24 «licence», owner item ١٣ §2).
+ * Pure (relative imports only), so `node --test` loads it.
+ *
+ *   - `?next=` on /register/provider or /register/provider/verify (the
+ *     library-trial register link passes ?next=/laws-offer): kept only when
+ *     it is a path on this site (safeLocalPath) and not a sign-up / sign-in
+ *     page (those would loop back here); else /dashboard/lawyer.
+ *   - the verify page and its sign-in link carry the same `next`.
+ */
+
+import { safeLocalPath } from "../auth/safeLocalPath.ts";
+
+export const LAWYER_DASHBOARD_HREF = "/dashboard/lawyer";
+export const LICENCE_VERIFY_PATH = "/register/provider/verify";
+
+/** How long the «تم توثيق حسابك» card stays before the redirect. */
+export const VERIFIED_REDIRECT_MS = 1500;
+
+/** The secondary button under the waiting card (owner's words, item ١٣). */
+export const ENTER_DASHBOARD_WHILE_PENDING_AR = "الدخول للوحة مؤقتاً بانتظار اعتماد التوثيق";
+export const ENTER_DASHBOARD_WHILE_PENDING_EN = "Enter the dashboard for now, while the verification is pending";
+
+/** The one waiting card (status «review»): one title, one sentence. */
+export const REVIEW_TITLE_AR = "طلب توثيق ترخيصك قيد المراجعة";
+export const REVIEW_TITLE_EN = "Your licence verification is under review";
+/** Keeps the hold sentence of decision ٢١ («سجّلنا بياناتك وسنتواصل معك»). */
+export const REVIEW_BODY_UPLOADED_AR = "تم رفع صورة الترخيص، وسجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق.";
+export const REVIEW_BODY_AR = "سجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق.";
+export const REVIEW_BODY_UPLOADED_EN = "Your licence photo is uploaded; we have recorded your details and will contact you once the verification is approved.";
+export const REVIEW_BODY_EN = "We have recorded your details and will contact you once the verification is approved.";
+
+const LOOP_PREFIXES = ["/register", "/login", "/signup", "/auth", "/verify-phone", "/reset-password", "/forgot-password"];
+
+/** `?next=` from a query string → a safe path on this site, or null. */
+export function signupNextFrom(search: string | null | undefined): string | null {
+  if (!search) return null;
+  let raw: string | null;
+  try {
+    raw = new URLSearchParams(search).get("next");
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  const safe = safeLocalPath(raw, "");
+  if (!safe) return null;
+  const path = safe.split(/[?#]/)[0].toLowerCase();
+  if (LOOP_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`))) return null;
+  return safe;
+}
+
+/** Where a verified lawyer goes now. */
+export function afterVerifiedHref(next: string | null): string {
+  return next ?? LAWYER_DASHBOARD_HREF;
+}
+
+/** /register/provider/verify, carrying `next` when there is one. */
+export function verifyHrefWithNext(next: string | null): string {
+  return next ? `${LICENCE_VERIFY_PATH}?next=${encodeURIComponent(next)}` : LICENCE_VERIFY_PATH;
+}
+
+/** Sign in, then back to the verify page (with its `next`). */
+export function verifyLoginHref(next: string | null): string {
+  return `/login?next=${next ? encodeURIComponent(verifyHrefWithNext(next)) : LICENCE_VERIFY_PATH}`;
+}

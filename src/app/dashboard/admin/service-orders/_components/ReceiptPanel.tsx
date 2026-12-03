@@ -156,6 +156,13 @@ export function ReceiptPanel({ orderId, isDark }: { orderId: string; isDark: boo
           {preview && (
             <p className={`text-[11px] ${isDark ? "text-emerald-400" : "text-emerald-700"}`}>{preview}</p>
           )}
+          {/* l24 (owner item ١٩.٣): «إصدار السند» is grey while the amount
+              cannot be written in words — say so instead of going grey in silence. */}
+          {amount.trim() && !preview && (
+            <p className={`text-[11px] font-bold ${isDark ? "text-rose-300" : "text-rose-700"}`}>
+              المبلغ غير صالح — لا يُصدر السند حتى يُكتب المبلغ بالحروف. اكتبه أرقاماً موجبة (مثل 1150 أو 1150.50).
+            </p>
+          )}
           <input value={payer} onChange={(e) => setPayer(e.target.value)}
             placeholder="اسم الدافع (اختياري)" className={field} />
           <select value={method} onChange={(e) => setMethod(e.target.value)} className={field}>

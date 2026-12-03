@@ -1,0 +1,171 @@
+/**
+ * Owner package 1–2 Dec, item ١٥: in the library assistant and /laws/research,
+ * repealed laws and articles never crowd out the ones in force — in the
+ * keyword search, in the graph's article hits, and when a question names a law
+ * that has a repealed namesake. Nothing is dropped: with only repealed hits,
+ * they are still the answer's texts (marked «مادة ملغاة»).
+ *
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/ai/retrievalRepealed.test.ts
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { inForceFirst, questionRefLookups, retrieveLibrary } from "./retrieval.ts";
+
+type Row = Record<string, unknown>;
+type Op = [string, ...unknown[]];
+
+/** The library schema: laws by name (ilike) / by slug (in), articles by id / number / inside one law, the relevance functions, the graph. */
+function libAdmin(lib: { laws: Row[]; articles?: Row[]; ranked?: Row[]; graph?: unknown }) {
+  const lawQueries: Op[][] = [];
+  const likeToRegex = (p: string) =>
+    new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`, "s");
+  const resolve = (table: string, ops: Op[]) => {
+    let rows = table === "laws" ? lib.laws : (lib.articles ?? []);
+    for (const [op, col, val] of ops) {
+      if (op === "eq") rows = rows.filter((r) => r[col as string] === val);
+      if (op === "in") rows = rows.filter((r) => (val as unknown[]).includes(r[col as string]));
+      if (op === "ilike") rows = rows.filter((r) => likeToRegex(val as string).test(String(r[col as string])));
+      if (op === "textSearch") rows = rows.filter((r) => typeof r.words === "string" && String(val).includes(r.words));
+    }
+    return { data: rows, error: null };
+  };
+  const chain = (table: string) => {
+    const ops: Op[] = [];
+    if (table === "laws") lawQueries.push(ops);
+    const c: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "ilike", "textSearch", "order", "abortSignal"]) c[m] = (...a: unknown[]) => (ops.push([m, ...a]), c);
+    c.limit = (n: number) => Promise.resolve({ ...resolve(table, ops), data: resolve(table, ops).data.slice(0, n) });
+    c.in = (...a: unknown[]) => (ops.push(["in", ...a]), Promise.resolve(resolve(table, ops)));
+    c.maybeSingle = () => Promise.resolve({ data: resolve(table, ops).data[0] ?? null, error: null });
+    return c;
+  };
+  const admin: Record<string, unknown> = {
+    schema: () => ({
+      from: chain,
+      rpc: (fn: string) => ({
+        abortSignal: () => Promise.resolve({ data: { ranked: true, rows: fn === "search_law_articles_relevance" ? (lib.ranked ?? []) : [] }, error: null }),
+      }),
+    }),
+  };
+  if (lib.graph) admin.rpc = () => ({ abortSignal: () => Promise.resolve({ data: lib.graph, error: null }) });
+  return { admin, lawQueries };
+}
+
+const art = (id: string, law_slug: string, status = "active", extra: Row = {}): Row => ({
+  id,
+  law_slug,
+  number: Number(id.split("-").pop()) || 1,
+  status,
+  text: `نص ${id}`,
+  ...extra,
+});
+
+const LAWS: Row[] = [
+  { slug: "tourism-1436", title: "نظام السياحة", status: "repealed" },
+  { slug: "tourism-1444", title: "نظام السياحة", status: "partially_active" },
+  { slug: "labor-law", title: "نظام العمل", status: "active" },
+];
+
+test("inForceFirst: in force first, each group in its order; nothing dropped; the reader's own repealed law is not moved", () => {
+  const rows = [art("old-1", "tourism-1436"), art("lab-9", "labor-law", "repealed"), art("new-1", "tourism-1444"), art("lab-2", "labor-law")];
+  const repealed = new Set(["tourism-1436"]);
+  assert.deepEqual(inForceFirst(rows, repealed, null).map((r) => r.id), ["new-1", "lab-2", "old-1", "lab-9"]);
+  // Only repealed: all of them, in their order.
+  assert.deepEqual(inForceFirst([rows[0], rows[1]], repealed, null).map((r) => r.id), ["old-1", "lab-9"]);
+  // On the repealed law's own page (or naming it): its rows are what was asked about.
+  assert.deepEqual(inForceFirst(rows, repealed, "tourism-1436").map((r) => r.id), ["old-1", "new-1", "lab-2", "lab-9"]);
+  // A law in force keeps no exemption for its own repealed articles.
+  assert.deepEqual(inForceFirst(rows, repealed, "labor-law").map((r) => r.id), ["new-1", "lab-2", "old-1", "lab-9"]);
+  assert.deepEqual(inForceFirst([], repealed, null), []);
+});
+
+test("keyword search: in-force hits further down take the places of repealed ones at the top", async () => {
+  const { admin } = libAdmin({
+    laws: LAWS,
+    ranked: [
+      art("tourism-1436__art-1", "tourism-1436", "active"), // its law is repealed
+      art("labor-law__art-9", "labor-law", "repealed"), // the article is repealed
+      art("tourism-1436__art-2", "tourism-1436", "repealed"),
+      art("tourism-1444__art-1", "tourism-1444"),
+      art("labor-law__art-2", "labor-law", "amended"),
+    ],
+  });
+  const out = await retrieveLibrary(admin as never, ["الترخيص السياحي"], { laws: 2, principles: 0 });
+  assert.deepEqual(Object.values(out.map).map((m) => m.id), ["tourism-1444__art-1", "labor-law__art-2"]);
+  assert.equal(out.sources[1].title, "نظام العمل — المادة 2 (مادة معدّلة)");
+
+  // Room for more: the repealed ones follow, marked for the model.
+  const wide = await retrieveLibrary(admin as never, ["الترخيص السياحي"], { laws: 4, principles: 0 });
+  assert.deepEqual(Object.values(wide.map).map((m) => m.id), ["tourism-1444__art-1", "labor-law__art-2", "tourism-1436__art-1", "labor-law__art-9"]);
+  assert.match(wide.sources[3].title, /\(مادة ملغاة\)$/);
+});
+
+test("keyword search: only repealed hits are still the answer's texts; with none repealed, the cut is unchanged", async () => {
+  const onlyOld = libAdmin({ laws: LAWS, ranked: [art("tourism-1436__art-1", "tourism-1436"), art("tourism-1436__art-2", "tourism-1436", "repealed")] });
+  const out = await retrieveLibrary(onlyOld.admin as never, ["الترخيص"], { laws: 6, principles: 0 });
+  assert.deepEqual(Object.values(out.map).map((m) => m.id), ["tourism-1436__art-1", "tourism-1436__art-2"]);
+
+  const ranked = [1, 2, 3, 4, 5, 6].map((n) => art(`labor-law__art-${n}`, "labor-law"));
+  const plain = libAdmin({ laws: LAWS, ranked });
+  const cut = await retrieveLibrary(plain.admin as never, ["العامل"], { laws: 3, principles: 0 });
+  assert.deepEqual(Object.values(cut.map).map((m) => m.id), ["labor-law__art-1", "labor-law__art-2", "labor-law__art-3"]);
+  // The titles and the statuses come from one query on the laws.
+  assert.equal(plain.lawQueries.filter((ops) => ops.some(([op]) => op === "in")).length, 1);
+  assert.ok(plain.lawQueries.some((ops) => ops.some(([op, cols]) => op === "select" && cols === "slug, title, status")));
+});
+
+test("keyword search: the open article leads even when repealed; on a repealed law's page its own hits stay first", async () => {
+  const { admin } = libAdmin({
+    laws: LAWS,
+    articles: [
+      art("tourism-1436__art-5", "tourism-1436", "repealed", { words: "الترخيص" }),
+      art("tourism-1436__art-7", "tourism-1436", "active", { words: "الترخيص" }),
+    ],
+    ranked: [art("tourism-1444__art-3", "tourism-1444")],
+  });
+  const onPage = await retrieveLibrary(
+    admin as never,
+    ["الترخيص"],
+    { laws: 3, principles: 0 },
+    { lawSlug: "tourism-1436", articleId: "tourism-1436__art-5", question: "ما حكم الترخيص؟" },
+  );
+  assert.deepEqual(Object.values(onPage.map).map((m) => m.id), ["tourism-1436__art-5", "tourism-1436__art-7", "tourism-1444__art-3"]);
+  assert.equal(onPage.sources[0].pinned, true);
+});
+
+test("a named law with a repealed namesake: the one in force is the law searched first", async () => {
+  const { admin } = libAdmin({ laws: LAWS });
+  const signal = new AbortController().signal;
+  const named = questionRefLookups(admin as never, "ما شروط الترخيص في نظام السياحة؟", undefined, true, signal);
+  assert.equal(await named.scopeSlug(), "tourism-1444");
+  // Alone, the repealed one is still found (never «no law»).
+  const onlyOld = libAdmin({ laws: [LAWS[0], LAWS[2]] });
+  assert.equal(await questionRefLookups(onlyOld.admin as never, "ما شروط الترخيص في نظام السياحة؟", undefined, true, signal).scopeSlug(), "tourism-1436");
+  // A better name match still wins over status: «نظام العمل» is not «نظام العمل البحري».
+  const sea = libAdmin({ laws: [{ slug: "sea", title: "نظام العمل البحري", status: "active" }, { slug: "labor-old", title: "نظام العمل", status: "repealed" }] });
+  assert.equal(await questionRefLookups(sea.admin as never, "ما مدة التجربة في نظام العمل؟", undefined, true, signal).scopeSlug(), "labor-old");
+});
+
+test("graph path: a repealed article hit never takes an in-force one's place", async () => {
+  const hit = (id: string, law_slug: string, status = "active") => ({
+    kind: "article",
+    id,
+    law_slug,
+    status,
+    title: id,
+    url: `/laws/${law_slug}#${id}`,
+    text: `نص ${id}`,
+  });
+  const { admin } = libAdmin({
+    laws: LAWS,
+    graph: {
+      ready: true,
+      articles: [hit("tourism-1436__art-1", "tourism-1436"), hit("labor-law__art-9", "labor-law", "repealed"), hit("tourism-1444__art-1", "tourism-1444")],
+      principles: [],
+    },
+  });
+  const out = await retrieveLibrary(admin as never, ["الترخيص"], { laws: 1, principles: 0 }, {}, 6000, { useGraph: true });
+  assert.deepEqual(Object.values(out.map).map((m) => m.id), ["tourism-1444__art-1"]);
+  const wide = await retrieveLibrary(admin as never, ["الترخيص"], { laws: 3, principles: 0 }, {}, 6000, { useGraph: true });
+  assert.deepEqual(Object.values(wide.map).map((m) => m.id), ["tourism-1444__art-1", "tourism-1436__art-1", "labor-law__art-9"]);
+});

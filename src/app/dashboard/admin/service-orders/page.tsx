@@ -16,6 +16,7 @@ import { orderReference, matchesOrderReference } from "@/lib/services/orderRefer
 import { estimateLineAr } from "@/lib/services/estimateLine";
 import TestAccountBadge from "@/components/ui/TestAccountBadge";
 import { isTestMetadata } from "@/lib/testAccounts/testRow";
+import { baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 
 interface AdminOrder {
   id: string; title: string; description: string; status: string;
@@ -29,7 +30,8 @@ interface AdminOrder {
   public_summary?: string | null;
   marketplace_published_at?: string | null;
   marketplace_category?: string | null;
-  profile: { display_name?: string; email?: string; phone?: string; user_type?: string } | null;
+  /** l24 (owner item ١٤): account_type_label names the practice kind / provider sub-type. */
+  profile: { display_name?: string; email?: string; phone?: string; user_type?: string; account_type_label?: string } | null;
   /**
    * The registered entity behind a CORPORATE order — null for every individual
    * one, and for a company whose business_profiles row does not exist yet.
@@ -133,7 +135,10 @@ const STATUSES = [
 // government-ish account. fuchsia-500 stays inside the 🟣 family the owner
 // asked for and is plainly distinguishable from both.
 const ACCOUNT_BADGE: Record<string, { label: string; cls: string }> = {
-  lawyer:     { label: "محامٍ",        cls: "bg-emerald-500/10 text-emerald-500" },
+  // l24 (owner item ١٤): the lawyer / provider label is the row's
+  // account_type_label (accountBadgeLabel below); these two are the fallback
+  // when the kind could not be read — never «محامٍ» for a consultant.
+  lawyer:     { label: baseAccountTypeLabelAr("lawyer"), cls: "bg-emerald-500/10 text-emerald-500" },
   firm:       { label: "مكتب محاماة",  cls: "bg-emerald-500/10 text-emerald-500" },
   individual: { label: "عميل فرد",     cls: "bg-sky-500/10 text-sky-500" },
   corporate:  { label: "منشأة تجارية", cls: "bg-amber-500/10 text-amber-600" },
@@ -143,6 +148,13 @@ const ACCOUNT_BADGE: Record<string, { label: string; cls: string }> = {
   ngo:        { label: "جهة غير ربحية", cls: "bg-violet-500/10 text-violet-500" },
   guest:      { label: "زائر غير مسجَّل", cls: "bg-slate-500/10 text-slate-500" },
 };
+
+/** The badge text: the server's kind-aware label for a lawyer / provider, else the map's. */
+function accountBadgeLabel(profile: { user_type?: string; account_type_label?: string }): string {
+  const t = profile.user_type ?? "";
+  if ((t === "lawyer" || t === "provider") && profile.account_type_label) return profile.account_type_label;
+  return ACCOUNT_BADGE[t]?.label ?? "";
+}
 
 /**
  * business_profiles.legal_rep_capacity → Arabic. The six values are the CHECK
@@ -1163,7 +1175,7 @@ export default function AdminServiceOrdersPage() {
                       grey pill. */}
                   {o.profile?.user_type && ACCOUNT_BADGE[o.profile.user_type] && (
                     <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0 ${ACCOUNT_BADGE[o.profile.user_type].cls}`}>
-                      {ACCOUNT_BADGE[o.profile.user_type].label}
+                      {accountBadgeLabel(o.profile)}
                     </span>
                   )}
                   {SERVICE_BADGE[(o.metadata?.service as string) ?? ""] && (

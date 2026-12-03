@@ -33,6 +33,7 @@ import { adminToast } from "@/components/admin/adminToast";
 import SuspendAccountDialog from "../SuspendAccountDialog";
 import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
 import type { AccountFacts } from "@/lib/admin/accountFacts";
+import { baseAccountTypeLabelAr, fullAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 import { APPEAL_STATUS_AR, formatSuspensionEndAr, templateLabelAr, type AppealStatus } from "@/lib/auth/suspensionTerms";
 
 /* ── Types ─────────────────────────────────────────────────────────────────── */
@@ -106,6 +107,13 @@ interface UserData {
   subscription: Subscription | null;
   subscription_history: Subscription[];
   lawyer_profile: Record<string, unknown> | null;
+  /** l24: provider_profiles (sub_role…); absent before the l24 route. */
+  provider_profile?: Record<string, unknown> | null;
+  /**
+   * l24 (owner item ١٤): practice_kind / sub_role — null when the account has
+   * no sector row («غير مصنّف»), absent when it could not be read.
+   */
+  account_kind?: string | null;
   credit_transactions: CreditTransaction[];
   /** null when the balance read failed — shown as «—». */
   credit_balance: number | null;
@@ -136,15 +144,19 @@ interface UserData {
  * before quoting any of these labels in a sentence about that list.
  */
 const ROLE_MAP: Record<DbUserType, string> = {
-  individual: "عميل فرد",
-  lawyer: "محامي",
-  firm: "مكتب محاماة",
-  corporate: "شركة",
-  micro: "منشأة صغيرة",
-  provider: "مزود خدمة",
-  government: "جهة حكومية",
-  ngo: "منظمة غير ربحية",
-  admin: "مسؤول",
+  // l24 (owner item ١٤): the console's one vocabulary (accountTypeConvert.ts).
+  // These are TYPE labels («محامٍ أو مستشار قانوني» for `lawyer`), for a
+  // sentence about changing profiles.user_type; the account itself is named
+  // with its practice kind / sub-type — `fullTypeLabel` below.
+  individual: baseAccountTypeLabelAr("individual"),
+  lawyer: baseAccountTypeLabelAr("lawyer"),
+  firm: baseAccountTypeLabelAr("firm"),
+  corporate: baseAccountTypeLabelAr("corporate"),
+  micro: baseAccountTypeLabelAr("micro"),
+  provider: baseAccountTypeLabelAr("provider"),
+  government: baseAccountTypeLabelAr("government"),
+  ngo: baseAccountTypeLabelAr("ngo"),
+  admin: baseAccountTypeLabelAr("admin"),
 };
 
 /** The Arabic label for a stored type, or the raw value if it is not one of the nine. */
@@ -300,7 +312,8 @@ function feedsVerificationQueue(row: SectorRowRef | null): boolean {
  * reached from the console sidebar (src/components/admin/adminNavByRole.ts), which fetches through
  * `getVerificationRequests` in src/lib/services/adminService.ts:88).
  *
- * Of this page's labels only «محامي» survives that trip unchanged. A firm is
+ * A lawyer row is named by its practice kind there too («محامٍ مرخّص» /
+ * «مستشار قانوني», l24). A firm is
  * «شركة محاماة» on both screens where this page says «مكتب محاماة»; and the two
  * screens do not even agree with each other about the provider kinds
  * («موثّق/محكّم/معقّب» against «مكتب توثيق/محكم/منفذ أحكام»), so for a provider
@@ -316,7 +329,7 @@ const QUEUE_ROW_NAMING: Record<
   VerificationQueueTable,
   { readonly listedAs: string; readonly absentAs: string }
 > = {
-  lawyer_profiles: { listedAs: "بوصفه «محامي»", absentAs: "بوصفه «محامي»" },
+  lawyer_profiles: { listedAs: "بوصفه «محامٍ مرخّص» أو «مستشار قانوني»", absentAs: "بوصفه «محامٍ مرخّص» أو «مستشار قانوني»" },
   firm_profiles: { listedAs: "بوصفه «شركة محاماة»", absentAs: "بوصفه «شركة محاماة»" },
   provider_profiles: {
     listedAs: "باسم التخصص المخزَّن في العمود sub_role — لا بوصفه «مزود خدمة» —",
@@ -950,6 +963,10 @@ export default function UserProfilePage() {
   };
   /* ── Derived values ────────────────────────────────────────────────────── */
   const U = userData;
+  // l24 (owner item ١٤): the header and the security card name the account by
+  // its practice kind / sub-type, the same words as AccountTypeConverterCard
+  // below — «مستشار قانوني», «محامٍ مرخّص — مترافع», «مزوّد خدمة — موثّق».
+  const fullTypeLabel = U ? fullAccountTypeLabelAr(U.user_type, U.account_kind) : "";
   const activeSub = U?.subscription;
   const subHistory = U?.subscription_history ?? [];
   const creditTxns = U?.credit_transactions ?? [];
@@ -1113,7 +1130,7 @@ export default function UserProfilePage() {
               {U.is_demo === true && <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400">حساب تجريبي</span>}
             </div>
             <p className={`text-[12px] ${isDark?"text-zinc-500":"text-slate-400"}`}>
-              {roleLabel(U.user_type)} · {U.email} · {U.id.slice(0,8)}
+              {fullTypeLabel} · {U.email} · {U.id.slice(0,8)}
             </p>
           </div>
         </div>
@@ -1537,7 +1554,7 @@ export default function UserProfilePage() {
               <span className={`text-[11px] ${isDark?"text-zinc-500":"text-slate-400"}`}>نوع الحساب</span>
               <div className="flex items-center gap-1.5">
                 <CheckCircle size={12} weight="fill" className="text-emerald-400"/>
-                <span className={`text-[11px] ${isDark?"text-zinc-300":"text-slate-600"}`}>{roleLabel(U.user_type)}</span>
+                <span className={`text-[11px] ${isDark?"text-zinc-300":"text-slate-600"}`}>{fullTypeLabel}</span>
               </div>
             </div>
 

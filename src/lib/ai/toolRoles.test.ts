@@ -355,7 +355,7 @@ test("the validators ask «صفتك أو صفة موكّلك» (wording kept fro
 });
 
 test("/ai hub: no free queries, no «مجاني» badge on a paid tool, no «للمحامي … مجاناً»", () => {
-  const hub = src("app/ai/_hub/AiHub.tsx");
+  const hub = src("app/ai/_hub/AiHub.tsx") + src("app/ai/_hub/hubCards.ts"); // l24: the cards moved to hubCards.ts
   assert.doesNotMatch(hub, /٥ استفسارات مجانية|5 free queries/);
   assert.doesNotMatch(hub, /badge: "مجاني"/);
   assert.doesNotMatch(hub, /للمحامي في البيتا، متاحة مجاناً/);

@@ -18,6 +18,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Storefront, ArrowClockwise, CheckCircle, XCircle, Warning, EyeSlash, UserPlus } from "@phosphor-icons/react";
+import { baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 import { useTheme } from "@/components/ThemeProvider";
 import IntermediaryNotice from "@/components/marketplace/IntermediaryNotice";
 import { formatArabicDate } from "@/lib/services/clientDashboardCards";
@@ -89,7 +90,7 @@ export default function MarketplaceOrdersPage() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [assignFor, setAssignFor] = useState<string | null>(null);
   const [lawyerQuery, setLawyerQuery] = useState("");
-  const [lawyers, setLawyers] = useState<Array<{ id: string; name: string }>>([]);
+  const [lawyers, setLawyers] = useState<Array<{ id: string; name: string; account_type_label?: string }>>([]);
 
   const loadAll = useCallback(async () => {
     setError(null);
@@ -127,7 +128,7 @@ export default function MarketplaceOrdersPage() {
     }
     const t = setTimeout(async () => {
       const res = await fetch(`/api/v1/admin/marketplace/lawyers?q=${encodeURIComponent(lawyerQuery.trim())}`, { cache: "no-store" });
-      const body = await readJson<{ data?: Array<{ id: string; name: string }> }>(res);
+      const body = await readJson<{ data?: Array<{ id: string; name: string; account_type_label?: string }> }>(res);
       setLawyers(Array.isArray(body.data) ? body.data : []);
     }, 300);
     return () => clearTimeout(t);
@@ -366,7 +367,7 @@ export default function MarketplaceOrdersPage() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className={`text-sm ${tp}`}>
-                    <span className="font-bold">{a.lawyerName || "محامٍ"}</span>
+                    <span className="font-bold">{a.lawyerName || baseAccountTypeLabelAr("lawyer")}</span>
                     {!a.lawyerVerified && <span className="text-xs text-red-600"> (لم يعد موثَّقاً)</span>}
                     <span className={ts}> يطلب قبول </span>
                     <span className="font-bold">{a.requestTitle || a.requestId}</span>
@@ -503,6 +504,7 @@ export default function MarketplaceOrdersPage() {
                               className={`${btn} bg-emerald-600 text-white`}
                             >
                               إسناد إلى {l.name}
+                              {l.account_type_label && <span className="font-normal opacity-80"> · {l.account_type_label}</span>}
                             </button>
                           </li>
                         ))}

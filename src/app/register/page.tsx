@@ -23,6 +23,8 @@ import {
   GraduationCap,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+// l24 (owner ١٧): a partner chip whose page is still «قريباً» (/media, /academy) is not drawn.
+import { isDeadHref } from "@/constants/navigation.deadRoutes";
 
 const t = {
   ar: {
@@ -393,8 +395,8 @@ export default function RegisterPage() {
             </div>
             {/* Partner chips */}
             <div className="flex flex-wrap gap-2">
-              {txt.partnerTypes.map((p, i) => {
-                const Icon = i === 0 ? LinkSimple : i === 1 ? FilmStrip : GraduationCap;
+              {txt.partnerTypes.filter((p) => !isDeadHref(p.href)).map((p, i) => {
+                const Icon = p.href.startsWith("/media") ? FilmStrip : p.href.startsWith("/academy") ? GraduationCap : LinkSimple;
                 return (
                   <a
                     key={i}

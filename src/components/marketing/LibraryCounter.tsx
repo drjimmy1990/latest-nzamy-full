@@ -7,7 +7,8 @@
  *   laws-offer  «انضم إلى {N} محامٍ ومكتبٍ في مكتبة نظامي القانونية»
  *               (the hero and above the activation form; integration mounts it).
  *   laws        the same sentence plus a quiet call to act — «فعّل شهرك
- *               المجاني بكوبون LAWYER30» only while that campaign is live,
+ *               ومذكرتك المجانية (٠ ر.س) بكوبون LAWYER30» (l24; the month
+ *               alone for a founder seat) only while that campaign is live,
  *               else the library plans. Shown to visitors and non-subscribers
  *               ONLY: hidden while the viewer's access is unknown and for
  *               anyone with the full library (a running library grant, which
@@ -34,7 +35,13 @@ import {
 } from "@/lib/marketing/libraryCounter";
 import { useLibraryFullAccess } from "@/lib/library/useLibraryFullAccess";
 import { useUser } from "@/hooks/useUser";
-import { LIBRARY_TRIAL_ENDPOINT, libraryTrialFromApi } from "@/lib/campaigns/libraryTrialOffer";
+import {
+  LAWS_OFFER_READ_TIMEOUT_MS,
+  LIBRARY_TRIAL_ENDPOINT,
+  LIBRARY_TRIAL_VIEWER_ENDPOINT,
+  libraryTrialFromApi,
+  libraryTrialViewerFounderSeatRead,
+} from "@/lib/campaigns/libraryTrialOffer";
 
 export type LibraryCounterVariant = "laws-offer" | "laws" | "founder";
 
@@ -81,6 +88,38 @@ function useLawyer30Live(enabled: boolean): { live: boolean; code: string | null
   return state;
 }
 
+/**
+ * l24 (owner item ١١ place ٥): does this signed-in lawyer hold a founder seat?
+ * GET /api/v1/library/trial → `founderSeat` (an explicit true / false). null
+ * while unread, on a timeout, on any failed read or when the route could not
+ * read the seat (the field is absent) — and lawsCounterCta then names the month alone,
+ * never the free memo (20261220_20 gives a founder seat no memo credit).
+ */
+function useLawyerFounderSeat(enabled: boolean): boolean | null {
+  const [seat, setSeat] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), LAWS_OFFER_READ_TIMEOUT_MS);
+    fetch(LIBRARY_TRIAL_VIEWER_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store", signal: ctrl.signal })
+      .then(async (res) => {
+        return libraryTrialViewerFounderSeatRead(res.ok, await res.json().catch(() => null));
+      })
+      .catch(() => null)
+      .then((s) => {
+        window.clearTimeout(timer);
+        if (alive) setSeat(s);
+      });
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [enabled]);
+  return enabled ? seat : null;
+}
+
 function Band({ tone, className, children }: { tone: "auto" | "onDark"; className?: string; children: ReactNode }) {
   const look =
     tone === "onDark"
@@ -103,11 +142,17 @@ function LawsBand({ reply, tone, className }: { reply: LibraryCounterReply | nul
   const show = !access.loading && !access.hasFullAccess;
   const lawyer30 = useLawyer30Live(show);
   const user = useUser();
+  const founderSeat = useLawyerFounderSeat(show && lawyer30.live && !user.loading && user.isLoggedIn && user.userType === "lawyer");
   if (!show || !reply?.library) return null;
   const sentence = libraryCounterSentenceAr(reply.library.count);
   if (!sentence) return null;
-  // l21 fixer (review L9): the LAWYER30 call to a visitor or a lawyer only
-  const cta = lawsCounterCta(lawyer30.live, lawyer30.code, user.loading ? null : { signedIn: user.isLoggedIn, userType: user.userType ?? null });
+  // l21 fixer (review L9): the LAWYER30 call to a visitor or a lawyer only;
+  // l24: the free memo named only when his founder seat was read and is absent
+  const cta = lawsCounterCta(
+    lawyer30.live,
+    lawyer30.code,
+    user.loading ? null : { signedIn: user.isLoggedIn, userType: user.userType ?? null, founderSeat },
+  );
   return (
     <Band tone={tone} className={className}>
       <span className="font-semibold">{sentence}</span>

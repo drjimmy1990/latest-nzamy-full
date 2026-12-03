@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { postLoginPath } from "./postLoginPath.ts";
+import { postLoginPath, signInReturnPath } from "./postLoginPath.ts";
 
 const DASHBOARD = "/dashboard/client";
 
@@ -50,7 +50,25 @@ test("/login also reads the proxy's ?from=, with ?next= first", () => {
   const src = readFileSync(new URL("../../app/login/page.tsx", import.meta.url), "utf8");
   assert.match(src, /params\.get\("next"\) \?\? params\.get\("from"\)/);
   const proxy = readFileSync(new URL("../../proxy.ts", import.meta.url), "utf8");
-  assert.match(proxy, /searchParams\.set\("from", pathname\)/);
+  // l24 (owner ١٦): the page's query rides inside `from`, and nothing of it is left beside it.
+  // negative control (noted): put back `searchParams.set("from", pathname)` → red.
+  assert.match(proxy, /loginUrl\.search = "";\s*loginUrl\.searchParams\.set\("from", signInReturnPath\(pathname, req\.nextUrl\.search\)\);/);
+  assert.equal((proxy.match(/searchParams\.set\("from", pathname\)/g) ?? []).length, 1, "only the demo-mode branch (never production) keeps the bare path");
+});
+
+test("l24: a deep link keeps its query through sign-in (?tab=graph opens the map, not the overview)", () => {
+  assert.equal(signInReturnPath("/dashboard/lawyer/cases/abc", "?tab=graph"), "/dashboard/lawyer/cases/abc?tab=graph");
+  assert.equal(signInReturnPath("/dashboard/lawyer/cases/abc", "tab=graph&map=quick"), "/dashboard/lawyer/cases/abc?tab=graph&map=quick");
+  assert.equal(signInReturnPath("/dashboard/lawyer", ""), "/dashboard/lawyer");
+  assert.equal(signInReturnPath("/dashboard/lawyer", "?"), "/dashboard/lawyer");
+  assert.equal(signInReturnPath("/dashboard/lawyer", null), "/dashboard/lawyer");
+  // the round trip /login makes: URLSearchParams encodes it, postLoginPath vets it
+  const login = new URL("https://nezamy.example/login");
+  login.searchParams.set("from", signInReturnPath("/dashboard/lawyer/cases/abc", "?tab=graph&map=quick"));
+  const back = new URLSearchParams(login.search).get("from");
+  assert.equal(postLoginPath(back, DASHBOARD), "/dashboard/lawyer/cases/abc?tab=graph&map=quick");
+  // a query cannot turn the value into another site
+  assert.equal(postLoginPath(signInReturnPath("//evil.example", "?x=1"), DASHBOARD), DASHBOARD);
 });
 
 test("a ?from= path goes through the same postLoginPath rules", () => {

@@ -250,7 +250,7 @@ test("the lawyer case list hides the hearings and wargaming links from a consult
 });
 
 test("the /ai hub drops the court tools from a consultant's grid", () => {
-  const page = read("ai", "_hub", "AiHub.tsx"); // seo1: the hub moved behind a server page (its own head)
+  const page = read("ai", "_hub", "hubCards.ts"); // seo1: the hub moved behind a server page; l24: its cards and rules to hubCards.ts
   assert.ok(
     page.includes('if (user.practiceKind === "consultant" && isConsultantBlockedPath(t.href)) return false;'),
     "the /ai hub's allowedTools filter does not drop the court tools for a consultant",

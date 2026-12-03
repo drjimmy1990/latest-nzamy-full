@@ -12,6 +12,10 @@ import {
   toCsv,
   type GrantListRow,
 } from "@/lib/libraryAccessAdmin";
+import { accountKindFields, readAccountKinds } from "@/lib/admin/accountKindServer";
+
+/** l24 (owner item ١٤): + the holder's kind-aware account type (accountTypeConvert.ts). */
+type GrantRowOut = GrantListRow & { account_type_label: string | null };
 
 /**
  * GET /api/v1/admin/library-grants — «اشتراكات المكتبة» (owner note ١٨ C03):
@@ -149,7 +153,13 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const rows: GrantListRow[] = grants.map((g) => {
+    const holderIds = [...new Set(grants.map((g) => g.user_id))];
+    const kinds = await readAccountKinds(
+      admin,
+      holderIds.map((id) => ({ id, user_type: people.get(id)?.type ?? null })),
+    );
+
+    const rows: GrantRowOut[] = grants.map((g) => {
       const side = Array.isArray(g.library_access_grant_admin) ? g.library_access_grant_admin[0] : g.library_access_grant_admin;
       const holder = people.get(g.user_id);
       return {
@@ -158,6 +168,7 @@ export async function GET(request: NextRequest) {
         user_name: holder?.name ?? null,
         user_email: holder?.email ?? null,
         user_type: holder?.type ?? null,
+        account_type_label: holder ? accountKindFields(kinds, g.user_id, holder.type).account_type_label : null,
         plan_ref: g.plan_ref,
         source: g.source,
         starts_at: g.starts_at,
@@ -182,9 +193,10 @@ export async function GET(request: NextRequest) {
   }
 }
 
-function reply(format: "json" | "csv", rows: GrantListRow[], total: number, page: number, now: Date) {
+function reply(format: "json" | "csv", rows: GrantRowOut[], total: number, page: number, now: Date) {
   if (format === "csv") {
-    const csv = toCsv(GRANT_CSV_HEADER, rows.map((r) => grantCsvRow(r, now)));
+    // l24: the «نوع الحساب» column prints the Arabic kind-aware label, not «lawyer».
+    const csv = toCsv(GRANT_CSV_HEADER, rows.map((r) => grantCsvRow({ ...r, user_type: r.account_type_label ?? r.user_type }, now)));
     const stamp = now.toISOString().slice(0, 10);
     return new NextResponse(csv, {
       status: 200,

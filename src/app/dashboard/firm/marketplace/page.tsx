@@ -1,4 +1,3 @@
-import MyMarketplaceDashboard from "@/components/marketplace/MyMarketplaceDashboard";
 import OpenRequestsList from "@/components/marketplace/OpenRequestsList";
 
 /**
@@ -10,13 +9,15 @@ import OpenRequestsList from "@/components/marketplace/OpenRequestsList";
  * is told so; an unverified firm reads «بعد اعتماد توثيق مكتبك». Nezamy's priority window stays in the
  * database (20261206_40). The lawyer-to-lawyer «سوق الإسناد» panel below is
  * still not available.
+ *
+ * l24 (owner ١٧, 3 Dec 2026): that parked panel («غير متاح بعد») is no longer
+ * drawn under the live list — no dead card on a live page.
  */
 export default function FirmMarketplacePage() {
   return (
     <>
       <div className="pt-6" />
       <OpenRequestsList />
-      <MyMarketplaceDashboard userType="firm" />
     </>
   );
 }

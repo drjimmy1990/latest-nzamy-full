@@ -7,14 +7,10 @@ import { resolveGovernmentRole } from "@/hooks/governmentRole";
 import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { simulatedNavIdentity } from "@/lib/nav/adminSimulation";
 import Link from "next/link";
-import { COMING_SOON_BADGE_AR, isTerminalToolHref } from "@/constants/betaGatedRoutes";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
-import { SectorProfileReadinessPanel } from "@/components/dashboard/sector/SectorProfileReadinessPanel";
 import {
-  Gavel, MagnifyingGlass, PencilSimple, Brain,
-  Warning, ClipboardText, ShieldCheck, Clock,
-  LockKey, ListBullets, Bell, Buildings, Lightbulb,
-  FileText, ArrowLeft, Scales,
+  Gavel, Warning, ShieldCheck, Lightbulb,
+  ChatCircleDots, BookOpen, ArrowLeft,
 } from "@phosphor-icons/react";
 
 // ─── ROLE SYSTEM ──────────────────────────────────────────────────────────────
@@ -33,108 +29,23 @@ const ROLE_META: Record<GovRole, {
   gov_counsel:{ label: "مستشار حكومي",   accentDark: "text-sky-400 bg-sky-400/10 border-sky-400/20",         accentLight: "text-sky-700 bg-sky-50 border-sky-200",       iconEl: Lightbulb },
 };
 
-// ─── RBAC: Permission keys per role ────────────────────────────────────────────
-const ROLE_PERMISSIONS: Record<GovRole, string[]> = {
-  judge:      ["ai:gov:judgment-weigher","ai:gov:judicial-search","ai:gov:judgment-drafter","ai:gov:verdict-drafter","ai:gov:jurisdiction-analyzer"],
-  prosecutor: ["ai:gov:indictment-drafter","ai:gov:evidence-analyzer","ai:gov:investigation-forms","ai:gov:guarantees-checker","ai:gov:deadline-calculator"],
-  officer:    ["ai:gov:detention-records","ai:gov:arrest-forms","ai:gov:procedure-guide","ai:gov:rights-reminder","ai:gov:deadline-calculator"],
-  gov_counsel:["ai:gov:procurement-reviewer","ai:gov:legal-opinion-drafter","ai:gov:compliance-checker","ai:gov:contract-reviewer"],
-};
-
-const ALL_TOOLS: { label: string; sub: string; href: string; Icon: React.ElementType; roles: GovRole[]; permKey: string }[] = [
-  { label: "مُرجّح الأحكام",       sub: "ترجيح بين اتجاهات قضائية متعددة",   href: "/ai/gov/judgment-weigher",      Icon: Scales,         roles: ["judge"],       permKey: "ai:gov:judgment-weigher" },
-  { label: "باحث المبادئ",         sub: "سوابق المحكمة العليا والاستئناف",     href: "/ai/gov/judicial-search",       Icon: MagnifyingGlass,roles: ["judge"],       permKey: "ai:gov:judicial-search" },
-  { label: "صائغ الأحكام",         sub: "ديباجة + وقائع + أسباب + منطوق",     href: "/ai/gov/judgment-drafter",      Icon: PencilSimple,   roles: ["judge"],       permKey: "ai:gov:judgment-drafter" },
-  { label: "صائغ المنطوق",          sub: "ترجيح + تسبيب + صياغة منطوق الحكم",  href: "/ai/gov/verdict-drafter",       Icon: Gavel,          roles: ["judge"],       permKey: "ai:gov:verdict-drafter" },
-  { label: "محلل الاختصاص",        sub: "اختصاص نوعي ومكاني",                href: "/ai/gov/jurisdiction-analyzer", Icon: Brain,          roles: ["judge"],       permKey: "ai:gov:jurisdiction-analyzer" },
-  { label: "صائغ لائحة الاتهام",   sub: "وقائع + تكييف + نصوص + عقوبة",      href: "/ai/gov/indictment-drafter",    Icon: Warning,        roles: ["prosecutor"],  permKey: "ai:gov:indictment-drafter" },
-  { label: "محلل الأدلة",          sub: "تصنيف + تقييم القوة + المشروعية",   href: "/ai/gov/evidence-analyzer",     Icon: MagnifyingGlass,roles: ["prosecutor"],  permKey: "ai:gov:evidence-analyzer" },
-  { label: "نماذج التحقيق",        sub: "استجواب / شاهد / معاينة / مواجهة",   href: "/ai/gov/investigation-forms",   Icon: ClipboardText,  roles: ["prosecutor"],  permKey: "ai:gov:investigation-forms" },
-  { label: "حاسبة المواعيد",       sub: "مدد التوقيف والإحالة",               href: "/ai/gov/deadline-calculator",   Icon: Clock,          roles: ["prosecutor", "officer"], permKey: "ai:gov:deadline-calculator" },
-  { label: "محاضر الضبط",          sub: "محضر جنائي كامل ومتوافق نظاماً",    href: "/ai/gov/detention-records",     Icon: ClipboardText,  roles: ["officer"],     permKey: "ai:gov:detention-records" },
-  { label: "نماذج القبض والتفتيش", sub: "هل يحق القبض؟ + نماذج جاهزة",        href: "/ai/gov/arrest-forms",          Icon: LockKey,        roles: ["officer"],     permKey: "ai:gov:arrest-forms" },
-  { label: "دليل الإجراءات",       sub: "خطوة بخطوة حسب نوع الجريمة",        href: "/ai/gov/procedure-guide",       Icon: ListBullets,    roles: ["officer"],     permKey: "ai:gov:procedure-guide" },
-  { label: "مُذكّر الضمانات",      sub: "تنبيهات: 24 ساعة للإحالة وغيرها",   href: "/ai/gov/rights-reminder",       Icon: Bell,           roles: ["officer"],     permKey: "ai:gov:rights-reminder" },
-  { label: "مراجع المناقصات",      sub: "نظام المنافسات والمشتريات الحكومية", href: "/ai/gov/procurement-reviewer",  Icon: Buildings,      roles: ["gov_counsel"], permKey: "ai:gov:procurement-reviewer" },
-  { label: "صائغ الرأي القانوني",  sub: "وقائع → تحليل → رأي → توصية",       href: "/ai/gov/legal-opinion-drafter", Icon: Lightbulb,      roles: ["gov_counsel"], permKey: "ai:gov:legal-opinion-drafter" },
-  { label: "مدقق الامتثال",        sub: "ديوان المراقبة + PDPL + نزاهة",     href: "/ai/gov/compliance-checker",    Icon: ShieldCheck,    roles: ["gov_counsel"], permKey: "ai:gov:compliance-checker" },
-  { label: "مراجع العقود الحكومية",sub: "مراجعة بنود عقود التوريد والخدمات",  href: "/ai/gov/contract-reviewer",     Icon: FileText,       roles: ["gov_counsel"], permKey: "ai:gov:contract-reviewer" },
-];
-
-// No KPI strip and no «آخر النشاطات» (N7, fix plan 2026-10-16). Both were
-// literals per role — «القضايا الجارية 23», «معدل الإنجاز 91% — أعلى من
-// المعدل الوطني», «صدر حكم في القضية ١٤٥-ج منذ ساعتين» — and no government
+// Owner item ١٧ (1 Dec 2026, batch l24): «أي شيء زي كدا يتشال». Every link this
+// home used to draw opened a page that cannot work yet — the seventeen
+// /ai/gov/* tools (each ends at the beta gate's card), the cases, contracts,
+// compliance and reports sections (DashboardComingSoon) — and each one carried
+// a «قريباً» chip; the panel of unfinished modules said the same at the top.
+// They are gone (git history keeps the role maps). What stays is what a
+// government account can use today: the quick legal question and the library.
+//
+// No KPI strip and no «آخر النشاطات» (N7, fix plan 2026-10-16): no government
 // case, hearing or activity table exists for them to come from.
 
-// ─── ANIMATION ────────────────────────────────────────────────────────────────
-
-type GovActionLink = {
-  label: string;
-  href: string;
-  Icon: React.ElementType;
-  primary?: boolean;
-};
-
-const HEADER_ACTIONS_BY_ROLE: Record<GovRole, GovActionLink[]> = {
-  judge: [
-    { label: "التقارير", href: "/dashboard/government/reports?role=judge", Icon: ClipboardText },
-    { label: "القضايا والأحكام", href: "/dashboard/government/cases?role=judge", Icon: Gavel, primary: true },
-  ],
-  prosecutor: [
-    { label: "تقارير التحقيق", href: "/dashboard/government/reports?role=prosecutor", Icon: ClipboardText },
-    { label: "ملفات التحقيق", href: "/dashboard/government/cases?role=prosecutor", Icon: Warning, primary: true },
-  ],
-  officer: [
-    { label: "التقارير الإجرائية", href: "/dashboard/government/reports?role=officer", Icon: ClipboardText },
-    { label: "محاضر الضبط", href: "/ai/gov/detention-records", Icon: ClipboardText, primary: true },
-  ],
-  gov_counsel: [
-    { label: "تقارير الجهة", href: "/dashboard/government/reports?role=gov_counsel", Icon: ClipboardText },
-    { label: "العقود الحكومية", href: "/dashboard/government/contracts", Icon: FileText, primary: true },
-  ],
-};
-
-const QUICK_NAV_BY_ROLE: Record<GovRole, GovActionLink[]> = {
-  judge: [
-    { label: "القضايا والأحكام", href: "/dashboard/government/cases?role=judge", Icon: Gavel },
-    { label: "البحث القضائي", href: "/ai/gov/judicial-search", Icon: MagnifyingGlass },
-    { label: "التقارير القضائية", href: "/dashboard/government/reports?role=judge", Icon: ClipboardText },
-  ],
-  prosecutor: [
-    { label: "ملفات التحقيق", href: "/dashboard/government/cases?role=prosecutor", Icon: Warning },
-    { label: "نماذج التحقيق", href: "/ai/gov/investigation-forms", Icon: ClipboardText },
-    { label: "حاسبة المواعيد", href: "/ai/gov/deadline-calculator", Icon: Clock },
-    { label: "تقارير النيابة", href: "/dashboard/government/reports?role=prosecutor", Icon: ClipboardText },
-  ],
-  officer: [
-    { label: "محاضر الضبط", href: "/ai/gov/detention-records", Icon: ClipboardText },
-    { label: "نماذج القبض والتفتيش", href: "/ai/gov/arrest-forms", Icon: LockKey },
-    { label: "دليل الإجراءات", href: "/ai/gov/procedure-guide", Icon: ListBullets },
-    { label: "التقارير الإجرائية", href: "/dashboard/government/reports?role=officer", Icon: ClipboardText },
-  ],
-  gov_counsel: [
-    { label: "العقود والاتفاقيات", href: "/dashboard/government/contracts", Icon: FileText },
-    { label: "الامتثال القانوني", href: "/dashboard/government/compliance", Icon: ShieldCheck },
-    { label: "مراجعة المنافسات", href: "/ai/gov/procurement-reviewer", Icon: Buildings },
-    { label: "التقارير الدورية", href: "/dashboard/government/reports?role=gov_counsel", Icon: ClipboardText },
-  ],
-};
+const AVAILABLE: { label: string; sub: string; href: string; Icon: React.ElementType }[] = [
+  { label: "السؤال القانوني السريع", sub: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", href: "/ai/quick-answer", Icon: ChatCircleDots },
+  { label: "المكتبة القانونية",      sub: "الأنظمة واللوائح ومَوادّها والمبادئ القضائية", href: "/laws",             Icon: BookOpen },
+];
 
 const spring = { type: "spring" as const, stiffness: 100, damping: 20 };
-
-/**
- * Wave 1 task 6: every /ai/gov/* tool ends at the beta gate's "not available"
- * card (betaGatedRoutes.ts), so a link to one says «قريباً» instead of
- * reading as a working tool.
- */
-function SoonChip({ href }: { href: string }) {
-  if (!isTerminalToolHref(href)) return null;
-  return (
-    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex-shrink-0">
-      {COMING_SOON_BADGE_AR}
-    </span>
-  );
-}
 const container = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.06 } } };
 const item = { hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: spring } };
 
@@ -145,7 +56,7 @@ export default function GovernmentDashboard() {
   const { isDark } = useTheme();
 
   // Validated again here, not only in useUser: demo sessions come from
-  // localStorage and never pass through that check, and every map below is
+  // localStorage and never pass through that check, and the map above is
   // keyed on exactly four roles — an unknown one used to crash the page.
   //
   // S6-T17: an admin viewing as «قاضٍ» etc. sees that role's home — UI only
@@ -154,20 +65,10 @@ export default function GovernmentDashboard() {
   const simId = simulatedNavIdentity(user.userType, adminSim, "government");
   const role   = resolveGovernmentRole(simId?.governmentRole ?? user.governmentRole);
   const meta   = ROLE_META[role];
-  // ─── RBAC: double-filter — role array AND user permissions ───────────────────
-  const allowedPerms = ROLE_PERMISSIONS[role];
-  const userPerms    = user.permissions as string[];
-  const tools  = ALL_TOOLS.filter(t =>
-    t.roles.includes(role) &&
-    (userPerms.length === 0 || userPerms.some(p => allowedPerms.includes(p)) || t.permKey === undefined)
-  );
-  const headerActions = HEADER_ACTIONS_BY_ROLE[role];
-  const quickNav = QUICK_NAV_BY_ROLE[role];
   const RoleIcon = meta.iconEl;
   const accent = isDark ? meta.accentDark : meta.accentLight;
 
   const bg    = isDark ? "bg-zinc-950"            : "bg-slate-50";
-  const card  = isDark ? "bg-zinc-900/40 border-white/5" : "bg-white border-slate-200";
   const muted = isDark ? "text-slate-400"         : "text-slate-500";
   const dim   = isDark ? "text-slate-600"         : "text-slate-400";
 
@@ -178,147 +79,57 @@ export default function GovernmentDashboard() {
         {/* -- Onboarding Welcome (first-visit only) -- */}
         <OnboardingBanner role="government" name={user.name} isDark={isDark} />
 
-        <SectorProfileReadinessPanel sector="government" />
-
-
         {/* ── Role-Adaptive Header ────────────────────────────────────────── */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={spring}
-          className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-6 items-end"
         >
-          <div>
-            <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border mb-4 ${accent}`}>
-              <RoleIcon size={14} weight="duotone" />
-              {meta.label} — الجهة الحكومية
-            </div>
-            <h1 className={`text-4xl md:text-5xl font-bold tracking-tighter leading-none mb-3 ${isDark ? "text-white" : "text-slate-900"}`}>
-              {user.name || "الجهة الحكومية"}
-            </h1>
-            <p className={`max-w-[52ch] text-base leading-relaxed ${muted}`}>
-              لوحة تحكم {meta.label} — أدوات ذكاء اصطناعي مخصصة حسب دورك.
-            </p>
+          <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border mb-4 ${accent}`}>
+            <RoleIcon size={14} weight="duotone" />
+            {meta.label} — الجهة الحكومية
           </div>
-
-          <div className="flex gap-3 flex-wrap">
-            {headerActions.map((action) => {
-              const Icon = action.Icon;
-              return (
-                <Link key={action.href} href={action.href} className={`inline-flex items-center gap-2 px-5 py-3 rounded-xl font-medium transition-all active:scale-[0.98] ${
-                  action.primary
-                    ? isDark ? "bg-white text-zinc-950 hover:bg-slate-200" : "bg-zinc-900 text-white hover:bg-zinc-800"
-                    : isDark ? "bg-zinc-900 border border-white/10 text-white hover:bg-zinc-800" : "bg-white border border-slate-200 text-slate-900 hover:bg-slate-50"
-                }`}>
-                  <Icon size={18} weight={action.primary ? "bold" : "duotone"} />
-                  {action.label}
-                  <SoonChip href={action.href} />
-                </Link>
-              );
-            })}
-          </div>
+          <h1 className={`text-4xl md:text-5xl font-bold tracking-tighter leading-none mb-3 ${isDark ? "text-white" : "text-slate-900"}`}>
+            {user.name || "الجهة الحكومية"}
+          </h1>
+          <p className={`max-w-[52ch] text-base leading-relaxed ${muted}`}>
+            لوحة تحكم {meta.label} في منصة نظامي.
+          </p>
         </motion.div>
 
-        {/* ── Main Body: Split ───────────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-6">
-
-          {/* LEFT: AI Tools ─────────────────────────────────────────────────── */}
-          <motion.div variants={container} initial="hidden" animate="show" className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className={`text-xl font-semibold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
-                أدوات الذكاء الاصطناعي — {meta.label}
-              </h2>
-              {/* No «N أدوات متاحة» while the tools end at the beta gate. */}
-              <span className={`text-xs ${muted}`}>
-                {tools.some((t) => isTerminalToolHref(t.href)) ? COMING_SOON_BADGE_AR : `${tools.length} أدوات متاحة`}
-              </span>
-            </div>
-
-            {/* Featured tool — wide */}
-            {tools[0] && (() => {
-              const FIcon = tools[0].Icon;
+        {/* ── What this account can use today ─────────────────────────────── */}
+        <motion.div variants={container} initial="hidden" animate="show" className="space-y-4">
+          <h2 className={`text-xl font-semibold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
+            أدوات متاحة لحسابك
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {AVAILABLE.map((tool) => {
+              const Icon = tool.Icon;
               return (
-                <Link href={tools[0].href}>
+                <Link href={tool.href} key={tool.href}>
                   <motion.div
                     variants={item}
                     whileHover={{ y: -2 }}
-                    whileTap={{ scale: 0.99 }}
+                    whileTap={{ scale: 0.98 }}
                     transition={spring}
-                    className={`p-8 rounded-[2.5rem] border flex items-start gap-6 cursor-pointer transition-all ${
+                    className={`h-full p-6 rounded-[2rem] border flex items-start gap-4 cursor-pointer transition-all ${
                       isDark ? "bg-zinc-900/40 border-white/5 hover:bg-zinc-900/70 hover:border-white/10" : "bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm"
                     }`}
                   >
-                    <div className={`p-3.5 rounded-2xl border flex-shrink-0 ${accent}`}>
-                      <FIcon size={24} weight="duotone" />
+                    <div className={`p-3 rounded-2xl border flex-shrink-0 ${accent}`}>
+                      <Icon size={22} weight="duotone" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className={`text-lg font-semibold tracking-tight mb-1 ${isDark ? "text-white" : "text-slate-900"}`}>
-                        {tools[0].label} <SoonChip href={tools[0].href} />
-                      </div>
-                      <p className={`text-sm leading-relaxed max-w-[48ch] ${muted}`}>{tools[0].sub}</p>
+                      <div className={`font-semibold mb-1 ${isDark ? "text-white" : "text-slate-900"}`}>{tool.label}</div>
+                      <p className={`text-sm leading-relaxed ${muted}`}>{tool.sub}</p>
                     </div>
                     <ArrowLeft size={18} className={dim} />
                   </motion.div>
                 </Link>
               );
-            })()}
-
-            {/* Remaining tools — 2-col grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {tools.slice(1).map((tool) => {
-                const Icon = tool.Icon;
-                return (
-                  <Link href={tool.href} key={tool.href}>
-                    <motion.div
-                      variants={item}
-                      whileHover={{ y: -2 }}
-                      whileTap={{ scale: 0.98 }}
-                      transition={spring}
-                      className={`h-full p-5 rounded-[2rem] border cursor-pointer transition-all ${
-                        isDark ? "bg-zinc-900/30 border-white/5 hover:bg-zinc-900/60 hover:border-white/10" : "bg-white border-slate-200 hover:border-slate-300"
-                      }`}
-                    >
-                      <div className={`w-10 h-10 flex items-center justify-center rounded-xl mb-3 border ${accent}`}>
-                        <Icon size={18} weight="duotone" />
-                      </div>
-                      <div className={`flex items-center gap-2 font-semibold text-sm mb-1 ${isDark ? "text-white" : "text-slate-900"}`}>{tool.label} <SoonChip href={tool.href} /></div>
-                      <p className={`text-xs leading-relaxed ${muted}`}>{tool.sub}</p>
-                    </motion.div>
-                  </Link>
-                );
-              })}
-            </div>
-          </motion.div>
-
-          {/* RIGHT: Quick Nav ───────────────────────────────────────────────── */}
-          <motion.div variants={container} initial="hidden" animate="show" className="space-y-4">
-
-            {/* Quick Navigation */}
-            <div className={`p-6 rounded-[2rem] border ${card}`}>
-              <h3 className={`text-sm font-medium uppercase tracking-wider mb-4 ${muted}`}>الأقسام</h3>
-              <div className="space-y-1">
-                {quickNav.map((lnk) => {
-                  const Icon = lnk.Icon;
-                  return (
-                    <Link key={lnk.href} href={lnk.href}
-                      className={`flex items-center justify-between w-full py-2.5 px-3 rounded-xl text-sm transition-colors ${
-                        isDark ? "text-slate-400 hover:bg-white/5 hover:text-white" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Icon size={16} />
-                        {lnk.label}
-                        <SoonChip href={lnk.href} />
-                      </div>
-                      <ArrowLeft size={14} className={dim} />
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-
-          </motion.div>
-        </div>
+            })}
+          </div>
+        </motion.div>
       </div>
     </div>
   );

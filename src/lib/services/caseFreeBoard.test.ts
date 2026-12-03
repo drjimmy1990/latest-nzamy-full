@@ -142,6 +142,48 @@ test("409: the same board on the server is not a conflict; a different one is", 
   await assert.rejects(saveFreeBoard("SR-4", board, other), (e: unknown) => e instanceof GraphSaveError && e.kind === "conflict");
 });
 
+test("l24: a read waits for the save still on its way (switching views remounts the board)", async () => {
+  // negative control (noted): drop the `await pending` in getFreeBoard → the
+  // read goes out before the PUT answers and `order` becomes GET, GET, PUT.
+  _resetFreeBoardVersions();
+  const order: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const f = (async (_url: string, init?: RequestInit) => {
+    const method = String(init?.method ?? "GET");
+    order.push(method);
+    if (method === "PUT") {
+      await gate;
+      return { ok: true, status: 200, json: async () => ({ success: true, updatedAt: "v2" }) } as Response;
+    }
+    return { ok: true, status: 200, json: async () => ({ data: order.length > 1 ? { cards: [], links: [], updatedAt: "v2" } : null }) } as Response;
+  }) as unknown as typeof fetch;
+  await getFreeBoard("SR-l24", f);                       // the first mount's read
+  const save = saveFreeBoard("SR-l24", EMPTY, f);        // its unmount sends what is unsaved
+  const reread = getFreeBoard("SR-l24", f);              // the next mount reads at once
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(order, ["GET", "PUT"], "the second read has not gone out yet");
+  release();
+  await save;
+  const board = await reread;
+  assert.deepEqual(order, ["GET", "PUT", "GET"]);
+  assert.equal(board?.updatedAt, "v2", "it sees the board with the last save in it");
+});
+
+test("l24: two saves of one case go out one after another; a 409 re-read inside a save does not wait for itself", async () => {
+  _resetFreeBoardVersions();
+  const seen: Seen[] = [];
+  const f = fakeFetch([
+    { status: 200, body: { data: null } },
+    { status: 409, body: { code: "board_conflict" } },
+    { status: 200, body: { data: { cards: [], links: [], updatedAt: "v3" } } },
+    { status: 200, body: { success: true, updatedAt: "v4" } },
+  ], seen);
+  await getFreeBoard("SR-q", f);
+  await Promise.all([saveFreeBoard("SR-q", EMPTY, f), saveFreeBoard("SR-q", EMPTY, f)]);
+  assert.deepEqual(seen.map((s) => s.method), ["GET", "PUT", "GET", "PUT"]);
+});
+
 test("network errors and 5xx retry; 4xx refusals stop", async () => {
   _resetFreeBoardVersions();
   const f = fakeFetch([{ status: 200, body: { data: null } }, { status: 503, body: {} }, { status: 400, body: { error: "صيغة" } }], []);
@@ -179,14 +221,19 @@ test("the board: no AI, no sample content, an honest empty state, saved only aft
   assert.match(board, /from "@xyflow\/react"/);
 });
 
-test("lawyer + firm case files: «لوحة» sits beside «خريطة القضية», the map untouched", () => {
-  assert.match(lawyer, /\{ id: "graph",\s+label: "خريطة القضية", icon: Graph, group: "file" \},\n.*\n\s+\{ id: "board",\s+label: "لوحة",\s+icon: NotePencil, group: "file" \}/);
-  assert.match(lawyer, /activeTab === "board" && \(\s*<div[^>]*>\s*<CaseFreeBoard caseId=\{id\} isDark=\{isDark\} \/>/);
-  assert.match(lawyer, /<CaseGraphView key=\{`\$\{graphBoard \?\? "main"\}:\$\{graphBoardRev\}`\}/, "the map is still mounted as before");
-  assert.match(firm, /"canvas" \| "board"/);
-  assert.match(firm, /\{ id: "board",\s+label: "لوحة",\s+icon: NotePencil \}/);
+// Owner ١٦ (batch l24): «لوحة» is no longer a tab; it is the «لوحة سريعة» view
+// of «خريطة القضية» on both case files — same component, same table, same cards.
+const legalCanvas = read("src/app/dashboard/firm/cases/[id]/LegalCanvas.tsx");
+test("lawyer + firm case files: the free board is the «لوحة سريعة» view of the map tab, never a tab of its own", () => {
+  assert.doesNotMatch(lawyer, /id: "board"/);
+  assert.doesNotMatch(lawyer, /activeTab === "board"/);
+  assert.match(lawyer, /mapMode === "quick"\s*\?\s*<CaseFreeBoard caseId=\{id\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView key=\{`\$\{graphBoard \?\? "main"\}:\$\{graphBoardRev\}`\}/,
+    "one view at a time, the map mounted as before");
+  assert.doesNotMatch(firm, /"board"/);
+  assert.doesNotMatch(firm, /<CaseFreeBoard /);
   assert.match(firm, /activeTab === "canvas" && \(\s*<LegalCanvas caseId=\{id\} \/>/);
-  assert.match(firm, /<CaseFreeBoard caseId=\{id\} isDark=\{isDark\} \/>/);
+  assert.match(legalCanvas, /quick && caseId\s*\?\s*<CaseFreeBoard caseId=\{caseId\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView /);
+  assert.match(legalCanvas, /<CaseMapModeSwitch value=\{mode\} onChange=\{setMode\}/);
 });
 
 test("the migration: invoker rule with both halves, no delete grant, ends with the verify notice + summary", () => {

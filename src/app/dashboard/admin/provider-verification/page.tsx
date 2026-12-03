@@ -16,6 +16,7 @@ import {
   setLicenceExpiry,
 } from "@/lib/services/adminService";
 import type { VerificationRequest } from "@/lib/services/adminService";
+import { accountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 import { describeRegistryMatch, type RegistryMatch, type Tone } from "@/lib/registry/registryMatch";
 import { describeSignupView, type SignupVerificationView } from "@/lib/lawyerSignup/adminView";
 import {
@@ -94,7 +95,9 @@ function SignupLine({ view, accountStatus, isDark, readAt, onStale }: { view: Si
 
 const TYPE_CFG: Record<string,{label:string;color:string}> = {
   firm:{ label:"شركة محاماة", color:"text-[#C8A762]" },
-  lawyer:{ label:"محامي", color:"text-blue-400" },
+  // l24 (owner item ١٤): a lawyer row here is an advocate unless practiceKind
+  // says consultant (CONSULTANT_BADGE below) — the shared label, never «محامي».
+  lawyer:{ label:accountTypeLabelAr("lawyer", "advocate"), color:"text-blue-400" },
   notary:{ label:"موثّق", color:"text-emerald-400" },
   arbitrator:{ label:"محكّم", color:"text-purple-400" },
   bailiff:{ label:"مراجع حكومي", color:"text-orange-400" },

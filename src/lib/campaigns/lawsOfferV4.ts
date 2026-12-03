@@ -46,6 +46,28 @@ export const LAWS_OFFER_BANNER_AR = "⚖️ للمحامي المرخّص فقط
  */
 export const FREE_HEADLINE_AR = "مجاناً بالكامل — ٠ ر.س · بلا بطاقة بنكية ولا تجديد تلقائي";
 
+/**
+ * l24 (owner replies of 1–2 Dec 2026, item ١١: «مجاناً بالكامل — ٠ ر.س»
+ * as the FIRST and BIGGEST element everywhere the offer is shown, so nobody
+ * reads «٢٬٦٩٩» as a fee): the head of FREE_HEADLINE_AR on its own, shown
+ * larger than anything around it, and its two tails.
+ */
+export const FREE_MAIN_AR = "مجاناً بالكامل — ٠ ر.س";
+export const FREE_SUB_AR = "بلا بطاقة بنكية ولا تجديد تلقائي";
+/** The owner's «(لا تدفع ريالاً واحداً · بلا بطاقة بنكية)», as the 1 Dec video's closing card words it. */
+export const FREE_NO_PAY_AR = "لا تدفع ريالاً واحداً · بلا بطاقة بنكية ولا تجديد تلقائي";
+/** «بدلاً من حتى» — the struck value follows it (the owner's «بدلاً من حتى ٢٬٦٩٩ ر.س ← مجاناً بالكامل ٠ ر.س»). */
+export const INSTEAD_OF_AR = "بدلاً من حتى";
+
+/**
+ * /laws-offer's h1 (l24): FREE_MAIN_AR is its first line and the biggest
+ * text on the page (40 → 60 px); the offer's own words follow, smaller
+ * (22 → 30 px). l23 had the free line UNDER the h1 at 30/36 px, smaller than
+ * the h1's 42 px «وفّر حتى …» — the owner's complaint.
+ */
+export const HERO_FREE_CLASS = "block font-brand text-[40px] font-black leading-tight md:text-[60px]";
+export const HERO_OFFER_CLASS = "mt-3 block font-brand text-[22px] font-extrabold leading-snug md:text-[30px]";
+
 /** Very large and black-weight (≈ text-3xl sm:text-4xl font-black); the colour is the caller's, per background. */
 export const FREE_HEADLINE_CLASS = "font-brand text-3xl font-black leading-snug sm:text-4xl";
 
@@ -156,14 +178,19 @@ export function licenceStepCopy(automatic: boolean): { title: string; text: stri
       };
 }
 
-/** The pulse card on /laws-offer (07 §1 item ٤): the offer, never a seat count or a date. */
+/**
+ * The pulse card on /laws-offer (07 §1 item ٤): the offer, never a seat count
+ * or a date. l24 (owner item ١١ place ٢): «مجاناً بالكامل — ٠ ر.س» is the
+ * card's title (its biggest line), «لا تدفع ريالاً واحداً» opens the text, and
+ * the value comes after as «بدلاً من حتى …» — never «وفّر حتى …» first.
+ */
 export function lawsOfferPulseCopy(saving: LawsOfferSaving | null): { title: string; text: string; cta: string } {
   return {
-    title: "⚖️ للمحامي المرخّص فقط",
+    title: FREE_MAIN_AR,
     text: saving
-      ? `وفّر حتى ${saving.totalAr} ر.س: شهر في المكتبة القانونية + صياغة مذكرة قانونية مجانية لأي نوع، لفترة محدودة.`
-      : "شهر في المكتبة القانونية + صياغة مذكرة قانونية مجانية لأي نوع، لفترة محدودة.",
-    cta: "فعّل العرض الآن",
+      ? `⚖️ للمحامي المرخّص فقط — لا تدفع ريالاً واحداً، بلا بطاقة بنكية: شهر في المكتبة القانونية + صياغة مذكرة قانونية مجانية لأي نوع، ${INSTEAD_OF_AR} ${saving.totalAr} ر.س، لفترة محدودة.`
+      : "⚖️ للمحامي المرخّص فقط — لا تدفع ريالاً واحداً، بلا بطاقة بنكية: شهر في المكتبة القانونية + صياغة مذكرة قانونية مجانية لأي نوع، لفترة محدودة.",
+    cta: "فعّل العرض مجاناً (٠ ر.س)",
   };
 }
 

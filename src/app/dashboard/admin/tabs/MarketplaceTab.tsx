@@ -2,6 +2,7 @@
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { Storefront, Check, X, Eye, MagnifyingGlass, Money, Warning, User, Buildings, Scales } from "@phosphor-icons/react";
+import { baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 
 const card = "bg-[#0f0f16] border border-white/[0.07] rounded-2xl";
 const STATUS_CFG: Record<string, { cls: string; label: string }> = {
@@ -13,23 +14,21 @@ const STATUS_CFG: Record<string, { cls: string; label: string }> = {
 };
 
 const ROLE_ICON: Record<string, React.ElementType> = {
-  "فرد": User,
-  "شركة": Buildings,
-  "محامي": Scales,
-  "شركة محاماة": Buildings,
-  "منشأة": Buildings,
   individual: User,
   lawyer: Scales,
   firm: Buildings,
   company: Buildings,
+  corporate: Buildings,
 };
 
-const TYPE_LABELS: Record<string, string> = {
-  individual: "فرد",
-  lawyer: "محامي",
-  firm: "شركة محاماة",
-  company: "شركة",
-};
+/**
+ * l24 (owner item ١٤): the owner's account type comes from the server
+ * (clientTypeLabel — accountTypeConvert.ts: «مستشار قانوني» / «محامٍ مرخّص» /
+ * «مكتب محاماة» / «شركة»); this is only the fallback for an older response.
+ */
+function clientTypeLabel(r: { clientType?: string; clientTypeLabel?: string }): string {
+  return r.clientTypeLabel || baseAccountTypeLabelAr(r.clientType);
+}
 
 export default function MarketplaceTab() {
   const [filter, setFilter] = useState("all");
@@ -163,7 +162,7 @@ export default function MarketplaceTab() {
                       <Icon size={14} className="text-zinc-500" />
                       <div>
                         <p className="text-[11px] text-zinc-200">{r.client}</p>
-                        <p className="text-[9px] text-zinc-600">{TYPE_LABELS[r.clientType] || r.clientType}</p>
+                        <p className="text-[9px] text-zinc-600">{clientTypeLabel(r)}</p>
                       </div>
                     </div>
                   </td>

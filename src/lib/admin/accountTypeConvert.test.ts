@@ -29,10 +29,14 @@ test("the five targets are exactly the SQL function's list", () => {
 });
 
 test("the full type: lawyer and provider carry their kind; the rest is the base label", () => {
-  assert.equal(fullAccountTypeLabelAr("lawyer", "consultant"), "محامٍ — مستشار قانوني");
-  assert.equal(fullAccountTypeLabelAr("lawyer", "advocate"), "محامٍ — محامٍ مترافع");
+  // l24 (owner item ١٤ §4): a consultant is «مستشار قانوني», never «محامٍ — مستشار قانوني».
+  assert.equal(fullAccountTypeLabelAr("lawyer", "consultant"), "مستشار قانوني");
+  assert.equal(fullAccountTypeLabelAr("lawyer", "advocate"), "محامٍ مرخّص — مترافع");
   assert.equal(fullAccountTypeLabelAr("provider", "bailiff"), "مزوّد خدمة — مراجع حكومي");
-  assert.equal(fullAccountTypeLabelAr("lawyer", null), "محامٍ");
+  // null = no lawyer_profiles row (practice_kind is NOT NULL): said out loud.
+  assert.equal(fullAccountTypeLabelAr("lawyer", null), "محامٍ/مستشار (غير مصنّف)");
+  // undefined = not read: the base label, which claims neither kind.
+  assert.equal(fullAccountTypeLabelAr("lawyer", undefined), "محامٍ أو مستشار قانوني");
   assert.equal(fullAccountTypeLabelAr("individual", "advocate"), "عميل فرد", "a kind never decorates a type that has none");
   assert.equal(fullAccountTypeLabelAr("strange", null), "نوع غير معروف");
   for (const t of ["individual", "lawyer", "firm", "corporate", "micro", "provider", "government", "ngo", "admin"]) {

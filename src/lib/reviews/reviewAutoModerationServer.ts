@@ -11,9 +11,10 @@
  * apply only to that exact pending text. Then it tells the admins (bell).
  *
  * Never throws: any failure leaves the review pending, as before l23.
- * Server .env: GEMINI_API_KEY (required for the AI step — without it every
- * review stays pending with the reason «ai_unavailable»), GEMINI_REVIEW_MODEL
- * (optional, default gemini-2.5-flash).
+ * Server .env: a Gemini backend (src/lib/ai/geminiChecks.ts — GEMINI_API_KEY,
+ * or since l24 GEMINI_CHECKS_BACKEND=vertex + VERTEX_SERVICE_ACCOUNT_JSON_B64;
+ * without one every review stays pending with the reason «ai_unavailable»),
+ * GEMINI_REVIEW_MODEL (optional, default gemini-2.5-flash).
  */
 
 import "server-only";
@@ -26,6 +27,7 @@ import {
   reviewBellNotice,
 } from "./reviewAutoModeration";
 import { DEFAULT_GEMINI_REVIEW_MODEL, classifyReviewWithGemini } from "./reviewAiCheck";
+import { resolveGeminiChecksBackend } from "@/lib/ai/geminiChecks";
 
 type Svc = Awaited<ReturnType<typeof createServiceClient>>;
 
@@ -64,14 +66,14 @@ export async function autoModerateSubmittedReview(
     const body = String(row.body ?? "");
     const displayName = typeof row.display_name === "string" && row.display_name.trim() ? row.display_name : null;
 
-    const apiKey = (process.env.GEMINI_API_KEY ?? "").trim();
+    const backend = resolveGeminiChecksBackend(process.env);
     const model = (process.env.GEMINI_REVIEW_MODEL ?? "").trim() || DEFAULT_GEMINI_REVIEW_MODEL;
     const decision = await decideReviewModeration({
       body,
       displayName,
       autoOn: await isFeatureOn("reviews_auto_moderation"),
-      aiConfigured: apiKey.length > 0,
-      classify: () => classifyReviewWithGemini({ apiKey, model, body, displayName }),
+      aiConfigured: backend !== null,
+      classify: () => classifyReviewWithGemini({ backend, model, body, displayName }),
     });
 
     if (decision.decision === "approve") {

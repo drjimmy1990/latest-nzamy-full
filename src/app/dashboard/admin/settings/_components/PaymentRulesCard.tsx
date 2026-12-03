@@ -47,7 +47,8 @@ function packLabel(id: string): string {
 }
 
 const TYPE_LABELS: ReadonlyArray<[string, string]> = [
-  ["lawyer", "محامٍ"],
+  // l24 (owner item ١٤): user_type 'lawyer' holds advocates AND consultants.
+  ["lawyer", "محامٍ أو مستشار قانوني"],
   ["firm", "مكتب / شركة محاماة"],
   ["individual", "فرد"],
   ["corporate", "منشأة"],

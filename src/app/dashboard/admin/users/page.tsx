@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import {
@@ -31,46 +31,37 @@ import { adminToast } from "@/components/admin/adminToast";
 import SuspendAccountDialog from "./SuspendAccountDialog";
 import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
 import type { AccountFacts } from "@/lib/admin/accountFacts";
+import {
+  ACCOUNT_KIND_SHORT_LABEL_AR,
+  accountKindKey,
+  accountTypeLabelAr,
+  baseAccountTypeLabelAr,
+} from "@/lib/admin/accountTypeConvert";
+import {
+  NO_PLAN,
+  PLAN_TIERS,
+  listStatusOf,
+  planKeyOf,
+  type LawyerKindFilter,
+  type ListStatus,
+  type PlanKey,
+  type PlanTier,
+} from "@/lib/admin/userListFilters";
 
 // ─── Types & Data ─────────────────────────────────────────────────────────────
 
-type UserStatus = "active" | "suspended" | "pending" | "trial";
-
 /**
- * The five values `subscriptions.tier` can actually hold.
+ * The four list statuses and the plan keys come from
+ * src/lib/admin/userListFilters.ts — the module the route filters with
+ * (l24, owner item ١٤): the server narrows on exactly the value a badge shows.
  *
- * From the CHECK constraint —
- * supabase/migrations/20260603_phase1_003_subscriptions_billing.sql:10 —
- * `check (tier in ('free', 'ai', 'pro', 'corp', 'max'))`, and the same five
- * are the only tiers the `subscription_plans` seed writes.
- *
- * What stood here was `"free" | "pro" | "max" | "enterprise"`, wrong in both
- * directions at once and in exactly the way `ROLE_CFG` below documents for
- * `user_type`:
- *
- *   - `ai` and `corp` had no entry. `mapPlan` ended in `?? "free"`, so a
- *     lawyer paying 99 ﷼/month on the الذكية plan and a firm paying 999 ﷼ on
- *     المؤسسية both rendered as «مجاني» — the two mid-tiers of the price list,
- *     shown to the admin as non-paying accounts.
- *
- *   - `enterprise` is not a subscription tier at all. It is a `UserTier` in
- *     the auth metadata (src/hooks/useUser.ts) and is absent from the CHECK
- *     constraint, so no subscription row can carry it and its «Enterprise»
- *     badge could never render.
- *
- * The labels are the plans' own `name_ar` from that seed, not re-worded, so
- * the badge an admin reads matches the plan name on the invoice.
+ * `subscriptions.tier` can hold five values (the CHECK constraint of
+ * 20260603_phase1_003 — free, ai, pro, corp, max; no «enterprise»), and an
+ * account with no subscriptions row at all is its own bucket, «بدون اشتراك»,
+ * never folded into «المجانية». Labels are the plans' own `name_ar`.
  */
-const PLAN_TIERS = ["free", "ai", "pro", "corp", "max"] as const;
-type PlanTier = (typeof PLAN_TIERS)[number];
-
-function isPlanTier(value: unknown): value is PlanTier {
-  return typeof value === "string" && (PLAN_TIERS as readonly string[]).includes(value);
-}
-
-/** The filter value for a profile with no `subscriptions` row at all. */
-const NO_PLAN = "none" as const;
-type PlanFilter = "all" | PlanTier | typeof NO_PLAN;
+type UserStatus = ListStatus;
+type PlanFilter = "all" | PlanKey;
 
 interface PlatformUser {
   id: string;
@@ -79,6 +70,15 @@ interface PlatformUser {
   email: string;
   phone: string | null;
   user_type: string;
+  /**
+   * l24 (owner item ١٤): lawyer_profiles.practice_kind / provider_profiles.sub_role.
+   * `account_kind` is absent when it was not read (the badge then makes no
+   * claim), null when the account has no sector row («غير مصنّف»).
+   */
+  practice_kind?: string | null;
+  provider_type?: string | null;
+  account_kind?: string | null;
+  account_type_label?: string;
   avatar_url: string | null;
   verified_at: string | null;
   created_at: string;
@@ -116,6 +116,10 @@ interface UsersApiResponse {
    * caller of that route, does not). Absent is not zero — see `roleCounts`.
    */
   counts?: Partial<Record<DbUserType, number>>;
+  /** l24: the lawyer chips — practice kind, or no lawyer_profiles row. */
+  lawyer_kind_counts?: Record<LawyerKindFilter, number>;
+  /** l24: the KPI tiles over the whole matching set (absent before 20261224_50). */
+  status_counts?: Record<ListStatus, number>;
 }
 
 function formatArabicDate(iso: string): string {
@@ -130,33 +134,14 @@ function formatArabicDate(iso: string): string {
   }
 }
 
-/**
- * Which plan bucket a row belongs to, for both the badge and the filter.
- *
- * `NO_PLAN` — no `subscriptions` row — is deliberately its own value and NOT
- * folded into «المجانية». The two are different facts: one account was put on
- * the free plan, the other has never had a subscription row written for it,
- * and on this platform that is most accounts. The old `?? "free"` printed the
- * first sentence about the second case.
- *
- * `null` is a tier the CHECK constraint says cannot exist. It matches no
- * filter but «الكل», so a row carrying one can only ever be found by looking
- * at the whole list — which is correct: it is unclassifiable, and hiding it
- * under a plan chip would be a guess.
- */
-function planKeyOf(user: PlatformUser): PlanTier | typeof NO_PLAN | null {
-  const tier = user.subscription?.tier;
-  if (tier === undefined || tier === null) return NO_PLAN;
-  return isPlanTier(tier) ? tier : null;
+/** The row's plan bucket — the same function the server's filter mirrors. */
+function planKeyOfUser(user: PlatformUser): PlanKey | null {
+  return planKeyOf(user.subscription);
 }
 
-function mapStatus(subStatus?: string, verifiedAt?: string | null, suspended?: boolean | null): UserStatus {
-  // TODO 3.5: a real suspension (the GoTrue ban) wins over every other state.
-  if (suspended === true) return "suspended";
-  if (subStatus === "suspended") return "suspended";
-  if (subStatus === "trialing" || subStatus === "trial") return "trial";
-  if (!verifiedAt) return "pending";
-  return "active";
+/** The row's status — the same function the server's filter mirrors. */
+function statusOf(user: PlatformUser): UserStatus {
+  return listStatusOf(user.subscription, user.verified_at, user.suspended);
 }
 
 type RoleCfg = { label: string; color: string; bg: string; icon: React.ElementType };
@@ -186,24 +171,34 @@ type RoleCfg = { label: string; color: string; bg: string; icon: React.ElementTy
  * written in. `userTypes.test.ts` already pins that list against the CHECK
  * constraint, so the badge vocabulary now inherits that guarantee.
  *
- * The labels are those of the account detail page
- * (src/app/dashboard/admin/users/[id]/page.tsx `ROLE_MAP`), copied word for
- * word and not re-worded. That page is one click from every row of this list,
- * and a badge that reads «شركة» over a header that reads «شركة/مؤسسة» would
- * leave an admin wondering whether they had opened the right account. They
- * cannot be imported from each other — both are `"use client"` page modules —
- * so this is a deliberate copy, and the two must be edited together.
+ * The labels come from src/lib/admin/accountTypeConvert.ts — the ONE
+ * vocabulary of the admin console (l24, owner item ١٤), also used by the
+ * account page one click away, so a badge here and the header there can
+ * never disagree. `lawyer` reads «محامٍ أو مستشار قانوني» only when the
+ * practice kind was not read; a row normally shows «محامٍ مرخّص» /
+ * «مستشار قانوني» / «محامٍ/مستشار (غير مصنّف)» (LAWYER_KIND_CFG below).
  */
 const ROLE_CFG: Record<DbUserType, RoleCfg> = {
-  individual: { label: "عميل فرد",        color: "text-sky-500",    bg: "bg-sky-500/10",    icon: User },
-  lawyer:     { label: "محامي",           color: "text-blue-500",   bg: "bg-blue-500/10",   icon: Gavel },
-  firm:       { label: "مكتب محاماة",   color: "text-violet-500", bg: "bg-violet-500/10", icon: Scales },
-  corporate:  { label: "شركة",            color: "text-indigo-500", bg: "bg-indigo-500/10", icon: Buildings },
-  micro:      { label: "منشأة صغيرة",    color: "text-orange-500", bg: "bg-orange-500/10", icon: Storefront },
-  provider:   { label: "مزود خدمة",      color: "text-teal-500",   bg: "bg-teal-500/10",   icon: Stamp },
-  government: { label: "جهة حكومية",     color: "text-amber-500",  bg: "bg-amber-500/10",  icon: Bank },
-  ngo:        { label: "منظمة غير ربحية", color: "text-pink-500",   bg: "bg-pink-500/10",   icon: Handshake },
-  admin:      { label: "مسؤول",           color: "text-red-500",    bg: "bg-red-500/10",    icon: Crown },
+  individual: { label: baseAccountTypeLabelAr("individual"), color: "text-sky-500",    bg: "bg-sky-500/10",    icon: User },
+  lawyer:     { label: baseAccountTypeLabelAr("lawyer"),     color: "text-blue-500",   bg: "bg-blue-500/10",   icon: Gavel },
+  firm:       { label: baseAccountTypeLabelAr("firm"),       color: "text-violet-500", bg: "bg-violet-500/10", icon: Scales },
+  corporate:  { label: baseAccountTypeLabelAr("corporate"),  color: "text-indigo-500", bg: "bg-indigo-500/10", icon: Buildings },
+  micro:      { label: baseAccountTypeLabelAr("micro"),      color: "text-orange-500", bg: "bg-orange-500/10", icon: Storefront },
+  provider:   { label: baseAccountTypeLabelAr("provider"),   color: "text-teal-500",   bg: "bg-teal-500/10",   icon: Stamp },
+  government: { label: baseAccountTypeLabelAr("government"), color: "text-amber-500",  bg: "bg-amber-500/10",  icon: Bank },
+  ngo:        { label: baseAccountTypeLabelAr("ngo"),        color: "text-pink-500",   bg: "bg-pink-500/10",   icon: Handshake },
+  admin:      { label: baseAccountTypeLabelAr("admin"),      color: "text-red-500",    bg: "bg-red-500/10",    icon: Crown },
+};
+
+/**
+ * Owner item ١٤ (2 Dec): a legal consultant is not «محامي». Each practice kind
+ * has its own badge colour, and a lawyer with no lawyer_profiles row is a
+ * visible warning instead of a silent «محامي».
+ */
+const LAWYER_KIND_CFG: Record<"advocate" | "consultant" | "lawyer_unclassified", RoleCfg> = {
+  advocate:            { label: ACCOUNT_KIND_SHORT_LABEL_AR.advocate,            color: "text-blue-500",  bg: "bg-blue-500/10",  icon: Gavel },
+  consultant:          { label: ACCOUNT_KIND_SHORT_LABEL_AR.consultant,          color: "text-cyan-500",  bg: "bg-cyan-500/10",  icon: Scales },
+  lawyer_unclassified: { label: ACCOUNT_KIND_SHORT_LABEL_AR.lawyer_unclassified, color: "text-amber-500", bg: "bg-amber-500/10", icon: Warning },
 };
 
 /**
@@ -227,9 +222,16 @@ const UNKNOWN_ROLE_CFG: RoleCfg = {
   icon: Question,
 };
 
-/** The badge for a stored `user_type`, never `undefined`, never a guess. */
-function roleCfgFor(userType: string): RoleCfg {
-  return isDbUserType(userType) ? ROLE_CFG[userType] : UNKNOWN_ROLE_CFG;
+/**
+ * The badge for a row, never `undefined`, never a guess: the practice kind for
+ * a lawyer, the sub-type for a provider (accountTypeConvert.ts), the type for
+ * everyone else.
+ */
+function roleCfgFor(user: PlatformUser): RoleCfg {
+  const key = accountKindKey(user.user_type, user.account_kind);
+  if (key === "advocate" || key === "consultant" || key === "lawyer_unclassified") return LAWYER_KIND_CFG[key];
+  const base = isDbUserType(user.user_type) ? ROLE_CFG[user.user_type] : UNKNOWN_ROLE_CFG;
+  return { ...base, label: accountTypeLabelAr(user.user_type, user.account_kind) };
 }
 
 const STATUS_CFG: Record<UserStatus, { label: string; color: string; bg: string }> = {
@@ -269,7 +271,7 @@ const PLAN_FILTERS: { value: PlanFilter; label: string }[] = [
  * gray-50/100/200 as dark SURFACES.
  */
 function planBadgeFor(user: PlatformUser): { label: string; color: string; bg: string; title?: string } {
-  const key = planKeyOf(user);
+  const key = planKeyOfUser(user);
   if (key === NO_PLAN) {
     return { label: "بدون اشتراك", color: "text-zinc-400", bg: "bg-zinc-500/10", title: "لا يوجد سجل اشتراك لهذا الحساب" };
   }
@@ -282,6 +284,19 @@ function planBadgeFor(user: PlatformUser): { label: string; color: string; bg: s
     };
   }
   return PLAN_CFG[key];
+}
+
+/**
+ * A chip's value: «الكل», a `profiles.user_type`, or — for lawyers, owner item
+ * ١٤ — a practice kind (sent as `kind=…`; the route implies `user_type=lawyer`).
+ */
+type ChipValue = "all" | DbUserType | `kind:${LawyerKindFilter}`;
+const LAWYER_CHIPS: readonly LawyerKindFilter[] = ["advocate", "consultant", "unclassified"];
+
+function chipParams(v: ChipValue): { role: DbUserType | null; kind: LawyerKindFilter | null } {
+  if (v === "all") return { role: null, kind: null };
+  if (v.startsWith("kind:")) return { role: null, kind: v.slice(5) as LawyerKindFilter };
+  return { role: v as DbUserType, kind: null };
 }
 
 // ─── User Row ─────────────────────────────────────────────────────────────────
@@ -313,8 +328,8 @@ function UserRow({
   const [menuOpen, setMenuOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
 
-  const uStatus = mapStatus(user.subscription?.status, user.verified_at, user.suspended);
-  const role    = roleCfgFor(user.user_type);
+  const uStatus = statusOf(user);
+  const role    = roleCfgFor(user);
   const status  = STATUS_CFG[uStatus];
   const plan    = planBadgeFor(user);
   const RoleIcon = role.icon;
@@ -551,7 +566,7 @@ export default function AdminUsersPage() {
   // makes its own reads).
   const { staffRole } = useUser();
   const [search, setSearch]         = useState("");
-  const [roleFilter, setRoleFilter] = useState<DbUserType | "all">("all");
+  const [roleFilter, setRoleFilter] = useState<ChipValue>("all");
   const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
   const [planFilter, setPlanFilter] = useState<PlanFilter>("all");
 
@@ -564,6 +579,10 @@ export default function AdminUsersPage() {
    * the first request is in flight and then correcting itself.
    */
   const [roleCounts, setRoleCounts] = useState<Partial<Record<DbUserType, number>> | null>(null);
+  /** l24: advocate / consultant / no-row counts for the lawyer chips (null: not known). */
+  const [kindCounts, setKindCounts] = useState<Record<LawyerKindFilter, number> | null>(null);
+  /** l24: the KPI tiles over the whole matching set (null: not known — fall back to the loaded rows). */
+  const [statusCounts, setStatusCounts] = useState<Record<ListStatus, number> | null>(null);
   const [total, setTotal]           = useState(0);
   const [page, setPage]             = useState(1);
   const [loading, setLoading]       = useState(true);
@@ -580,6 +599,12 @@ export default function AdminUsersPage() {
    */
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkLoading, setBulkLoading] = useState(false);
+  /**
+   * «تحديد الكل للتحقق الجماعي» pressed while another status was shown: the
+   * status control re-fetches (server-side, l24), and the fresh pending list
+   * is selected when it arrives instead of the selection being cleared.
+   */
+  const selectPendingOnLoad = useRef(false);
   const LIMIT = 20;
 
   const card = isDark
@@ -595,37 +620,25 @@ export default function AdminUsersPage() {
       params.set("limit", String(LIMIT));
       if (search) params.set("search", search);
       if (roleFilter !== "all") params.set("role", roleFilter);
-      // `status` and `tier` are deliberately NOT sent, and both used to be.
-      //
-      // The list route embeds the subscription as `subscriptions!left(...)`,
-      // so its `.eq("subscriptions.tier", …)` / `.eq("subscriptions.status", …)`
-      // filter the EMBEDDED rows, never the parent profiles — the route says so
-      // itself, at length, under «NOT LOAD-BEARING». Sending either one did not
-      // narrow the list by a single account. It did worse: a profile whose
-      // subscription failed the predicate still came back, with an empty
-      // `subscriptions` array, so every non-matching row lost its plan and
-      // status and re-rendered as an unsubscribed account. Picking «الاحترافية»
-      // would have returned the whole platform relabelled «بدون اشتراك».
-      //
-      // On top of that the status vocabulary never lined up: this screen's
-      // «نشط»/«بانتظار التحقق» are `profiles.verified_at` predicates, while
-      // `subscriptions.status` is CHECK-constrained to
-      // ('active','past_due','cancelled','expired','trialing') — "pending",
-      // "trial" and "suspended" are not values it can hold.
-      //
-      // Both are applied client-side below instead, off `mapStatus`/`planKeyOf`
-      // — the same two functions that draw the badges, so a chip and a badge
-      // cannot disagree. That narrows only the rows already loaded, which is
-      // stated on screen rather than left to be discovered. Making either one
-      // narrow server-side is a change to
-      // src/app/api/v1/admin/users/route.ts, which this pass does not own.
+      // l24 (owner item ١٤): every filter narrows on the SERVER — kind
+      // (practice kind / no lawyer_profiles row), status and plan (computed
+      // fields of 20261224_50). Before l24 `status` / `tier` were applied to
+      // the embedded subscriptions and narrowed nothing, so this page filtered
+      // only the rows it had loaded.
+      const chip = chipParams(roleFilter);
+      if (chip.role) params.set("role", chip.role);
+      if (chip.kind) params.set("kind", chip.kind);
+      if (statusFilter !== "all") params.set("status", statusFilter);
+      if (planFilter !== "all") params.set("tier", planFilter);
       // Counts are for the chip bar, which is not paginated — asking for them
       // again on "load more" would be nine redundant COUNT(*)s for numbers that
       // have not moved.
       if (!append) params.set("include_counts", "1");
 
       const res = await fetch(`/api/v1/admin/users?${params.toString()}`);
-      if (!res.ok) throw new Error(`خطأ في تحميل البيانات (${res.status})`);
+      // The route's own Arabic reason (a 503 before 20261224_50 runs says the
+      // plan / status filters need a database update).
+      if (!res.ok) throw new Error(apiErrorText(res.status, await res.json().catch(() => null), `خطأ في تحميل البيانات (${res.status})`));
       const json: UsersApiResponse = await res.json();
 
       setUsers(prev => append ? [...prev, ...json.data] : json.data);
@@ -634,9 +647,20 @@ export default function AdminUsersPage() {
       // `selected` from the PREVIOUS list may no longer be on screen, or may
       // no longer even be pending. Left uncleared, «تحقق جماعي» could verify
       // an account the admin can no longer see and never meant to touch.
-      if (!append) setSelected(new Set());
+      if (!append) {
+        if (selectPendingOnLoad.current && statusFilter === "pending") {
+          setSelected(new Set(json.data.filter(u => statusOf(u) === "pending").map(u => u.id)));
+        } else {
+          setSelected(new Set());
+        }
+        selectPendingOnLoad.current = false;
+      }
       setTotal(json.total);
-      if (json.counts) setRoleCounts(json.counts);
+      if (!append) {
+        setRoleCounts(json.counts ?? null);
+        setKindCounts(json.lawyer_kind_counts ?? null);
+        setStatusCounts(json.status_counts ?? null);
+      }
       setPage(pageNum);
     } catch (err) {
       setError(err instanceof Error ? err.message : "حدث خطأ غير متوقع");
@@ -644,11 +668,7 @@ export default function AdminUsersPage() {
       setLoading(false);
       setLoadingMore(false);
     }
-    // `statusFilter` and `planFilter` are NOT dependencies: neither is sent to
-    // the server any more (see the note at the params above), so re-fetching on
-    // them would throw away every «تحميل المزيد» page the admin had loaded and
-    // then filter the smaller set — the control would appear to lose rows.
-  }, [search, roleFilter]);
+  }, [search, roleFilter, statusFilter, planFilter]);
 
   // Fetch on filter/search change — reset to page 1
   useEffect(() => {
@@ -701,11 +721,19 @@ export default function AdminUsersPage() {
     }
   }, [selected, fetchUsers]);
 
+  /**
+   * l24: «نشط» / «انتظار تحقق» / «موقوف» are the server's counts over the
+   * whole matching set (search + account type + plan; not the status
+   * control, so the tiles keep showing the breakdown). Only when the server
+   * could not count them (20261224_50 not run, a failed count) do they fall
+   * back to the loaded rows — and `scopeNotice` then says so.
+   */
+  const loadedCount = (st: UserStatus) => users.filter(u => statusOf(u) === st).length;
   const stats = {
     total:     total,
-    active:    users.filter(u => mapStatus(u.subscription?.status, u.verified_at, u.suspended) === "active").length,
-    pending:   users.filter(u => mapStatus(u.subscription?.status, u.verified_at, u.suspended) === "pending").length,
-    suspended: users.filter(u => mapStatus(u.subscription?.status, u.verified_at, u.suspended) === "suspended").length,
+    active:    statusCounts ? statusCounts.active : loadedCount("active"),
+    pending:   statusCounts ? statusCounts.pending : loadedCount("pending"),
+    suspended: statusCounts ? statusCounts.suspended : loadedCount("suspended"),
   };
 
   /**
@@ -716,7 +744,8 @@ export default function AdminUsersPage() {
    * a type chip is selected it becomes that type's count — an «الكل» chip
    * wearing it would appear to say the platform had shrunk to the size of
    * whatever you just clicked. The per-type counts come back narrowed by the
-   * search box alone and do not move when a chip is selected, so their sum
+   * search box, the plan and the status (l24 — the same predicates as the
+   * list) and do not move when a type chip is selected, so their sum
    * stays put while an admin clicks between types. It is the whole matching
    * set: `profiles.user_type` is NOT NULL and CHECK-constrained to these nine,
    * so no row can be outside the sum.
@@ -728,43 +757,26 @@ export default function AdminUsersPage() {
   const hasMore = users.length < total;
 
   /**
-   * The rows the plan and status controls leave on screen.
-   *
-   * Both narrow `users` — the pages already fetched — and nothing else. The
-   * server cannot narrow on either (see the note at the request params), so
-   * this is the only place the two filters can do real work, and it is real:
-   * `mapStatus` and `planKeyOf` are the same functions that print the badges,
-   * so a row is hidden by exactly the value shown on it.
-   *
-   * What it is not is a search of the platform. With rows still unloaded, a
-   * plan chip that finds nothing means "none among the loaded accounts", not
-   * "none exist" — which is why `scopeNotice` below is rendered rather than
-   * left for an admin to infer, and why the empty state says which of the two
-   * it is.
+   * Whether a number on this screen is computed from a partial list: only the
+   * three status tiles, and only when the server did not count them
+   * (`statusCounts` null) while rows are still unloaded. Every filter narrows
+   * on the server since l24, so the list itself is never «the loaded rows».
    */
-  const visibleUsers = users.filter((u) => {
-    if (statusFilter !== "all" && mapStatus(u.subscription?.status, u.verified_at, u.suspended) !== statusFilter) {
-      return false;
-    }
-    if (planFilter !== "all" && planKeyOf(u) !== planFilter) return false;
-    return true;
-  });
+  const scopeNotice = hasMore && statusCounts === null;
 
-  /**
-   * Whether anything on this screen is computed from a partial list.
-   *
-   * `hasMore` alone, not "a filter is on": the two client-side filters are not
-   * the only things scoped to the loaded rows. `stats.active`, `stats.pending`
-   * and `stats.suspended` are counted over `users` too, so with 20 of 45 loaded
-   * the header reads «45 مستخدم · 12 نشط» — a platform total beside a count of
-   * one page, in the same sentence, with nothing to tell them apart. Only
-   * «إجمالي» comes from the server's `count`, which is why it is the one number
-   * the notice does not disclaim.
-   *
-   * Once everything is loaded all of it IS the whole matching set, so the
-   * sentence would be false and is not rendered.
-   */
-  const scopeNotice = hasMore;
+  /** The account-type chips: «الكل», each type, and the lawyer split (owner item ١٤). */
+  const chips: { value: ChipValue; label: string; n: number | null | undefined }[] = [
+    { value: "all", label: "الكل", n: totalAcrossRoles },
+    ...DB_USER_TYPES.flatMap((t): { value: ChipValue; label: string; n: number | null | undefined }[] =>
+      t === "lawyer"
+        ? LAWYER_CHIPS.filter((k) => k !== "unclassified" || roleFilter === "kind:unclassified" || (kindCounts?.unclassified ?? 0) > 0).map((k) => ({
+            value: `kind:${k}` as ChipValue,
+            label: k === "unclassified" ? ACCOUNT_KIND_SHORT_LABEL_AR.lawyer_unclassified : ACCOUNT_KIND_SHORT_LABEL_AR[k],
+            n: kindCounts?.[k],
+          }))
+        : [{ value: t, label: ROLE_CFG[t].label, n: roleCounts?.[t] }],
+    ),
+  ];
 
   return (
     <div className="max-w-5xl mx-auto space-y-5" dir="rtl">
@@ -854,7 +866,10 @@ export default function AdminUsersPage() {
           </select>
         </div>
 
-        {/* Account-type chips: one per `profiles.user_type`, plus «الكل».
+        {/* Account-type chips: one per `profiles.user_type`, plus «الكل» —
+            and since l24 (owner item ١٤) the lawyer type is split into
+            «محامٍ مرخّص» / «مستشار قانوني» (lawyer_profiles.practice_kind), plus
+            «محامٍ/مستشار (غير مصنّف)» while any lawyer has no lawyer_profiles row.
             Driven off `DB_USER_TYPES` rather than a hand-written list, so a type
             added to the CHECK constraint appears here without anyone
             remembering to add it — the four-item list this replaced is what let
@@ -869,11 +884,11 @@ export default function AdminUsersPage() {
             scroller starts at the right — «الكل» and «عميل فرد» are what a
             phone shows without scrolling. */}
         <div className="flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-x-visible sm:pb-0">
-          {([{ value: "all" as const, label: "الكل" }, ...DB_USER_TYPES.map(t => ({ value: t, label: ROLE_CFG[t].label }))]).map(f => {
+          {chips.map(f => {
             const active = roleFilter === f.value;
-            // `undefined` until the first response has carried counts, which is
+            // `undefined` / null until a response has carried counts, which is
             // why the badge is conditional rather than defaulting to 0.
-            const n = f.value === "all" ? totalAcrossRoles : roleCounts?.[f.value];
+            const n = f.n;
             return (
               <button key={f.value} onClick={() => setRoleFilter(f.value)}
                 className={`flex-shrink-0 whitespace-nowrap flex items-center gap-1.5 px-3 py-2 rounded-xl border text-[11px] font-bold transition-all ${
@@ -902,20 +917,13 @@ export default function AdminUsersPage() {
           })}
         </div>
 
-        {/* What this screen actually measured.
-            The plan and status controls cannot be pushed to the server (see the
-            request params), so they narrow the pages already loaded — and the
-            three status counters above are summed over the same partial list.
-            Saying so is the difference between a filter and a false negative:
-            without this line, «الاحترافية» over 20 of 45 loaded accounts
-            returns four rows that read as the platform's entire Pro cohort.
-            Amber, not zinc: this qualifies numbers an admin is about to act
-            on, so it has to be noticed rather than blend into the chrome. */}
+        {/* l24: every filter narrows on the server, so only the three status
+            tiles can ever be «the loaded rows» — when the server could not
+            count them. Amber: it qualifies numbers an admin acts on. */}
         {scopeNotice && (
           <p className={`text-[11px] leading-6 ${isDark ? "text-amber-400/80" : "text-amber-700"}`}>
-            تصفية الخطة والحالة — وعدادات «نشط» و«انتظار تحقق» و«موقوف» أعلاه —
-            تُحتسب على الحسابات المحمّلة فقط ({countTileAr(users.length)} من {countTileAr(total)}).
-            اضغط «تحميل المزيد» لتشمل بقية الحسابات.
+            عدادات «نشط» و«انتظار تحقق» و«موقوف» أعلاه تُحتسب الآن على الحسابات
+            المحمّلة فقط ({countTileAr(users.length)} من {countTileAr(total)}).
           </p>
         )}
 
@@ -956,11 +964,15 @@ export default function AdminUsersPage() {
                 `hasMore` true, «loaded» rows are not the whole queue, so the
                 button says exactly that instead of promising «الكل». */}
             <button onClick={() => {
-              const pendingIds = users
-                .filter(u => mapStatus(u.subscription?.status, u.verified_at, u.suspended) === "pending")
-                .map(u => u.id);
-              setSelected(new Set(pendingIds));
-              setStatusFilter("pending");
+              // l24: the status control now re-fetches (server-side), and a
+              // fresh list clears the selection — so when the filter changes,
+              // the pending rows are selected once that list has arrived.
+              if (statusFilter === "pending") {
+                setSelected(new Set(users.filter(u => statusOf(u) === "pending").map(u => u.id)));
+              } else {
+                selectPendingOnLoad.current = true;
+                setStatusFilter("pending");
+              }
             }}
               title={hasMore ? "يحدّد الحسابات المعلَّقة المحمَّلة فقط — اضغط «تحميل المزيد» أولاً لتشمل الباقي" : undefined}
               className="px-3 py-1.5 rounded-xl bg-royal/10 text-royal text-[11px] font-bold border border-royal/20 hover:bg-royal/20">
@@ -1021,37 +1033,16 @@ export default function AdminUsersPage() {
           ))
         )}
 
-        {/* Empty state — two different facts, never the same sentence.
-            «لا توجد نتائج مطابقة» is a statement about the platform and is only
-            true when the SERVER returned nothing for this search and account
-            type. When the server returned rows and the plan/status controls hid
-            them all, the honest sentence is about the loaded page, and it says
-            what to do about it. Printing the first for the second case is how
-            an admin concludes nobody is on a plan that has subscribers. */}
+        {/* Empty state. Every filter narrows on the server (l24), so an empty
+            answer is a statement about the platform, not about a loaded page. */}
         {!loading && !error && users.length === 0 && (
           <div className={`${card} p-8 text-center`}>
             <Users size={28} weight="duotone" className={`mx-auto mb-2 ${isDark ? "text-zinc-700" : "text-slate-300"}`} />
-            <p className={`text-[13px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>لا توجد نتائج مطابقة</p>
+            <p className={`text-[13px] ${isDark ? "text-zinc-400" : "text-slate-400"}`}>لا توجد نتائج مطابقة</p>
           </div>
         )}
 
-        {!loading && !error && users.length > 0 && visibleUsers.length === 0 && (
-          <div className={`${card} p-8 text-center`}>
-            <Users size={28} weight="duotone" className={`mx-auto mb-2 ${isDark ? "text-zinc-700" : "text-slate-300"}`} />
-            <p className={`text-[13px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-              لا يطابق هذه التصفية أي حساب من الحسابات المحمّلة
-              ({countTileAr(users.length)} من {countTileAr(total)})
-            </p>
-            {hasMore && (
-              <button onClick={() => fetchUsers(page + 1, true)} disabled={loadingMore}
-                className="mt-3 px-4 py-2 rounded-xl bg-royal/10 text-royal text-[12px] font-bold border border-royal/20 hover:bg-royal/20 disabled:opacity-40">
-                {loadingMore ? "جاري التحميل..." : "تحميل المزيد والبحث فيه"}
-              </button>
-            )}
-          </div>
-        )}
-
-        {!loading && !error && visibleUsers.map((u, i) => (
+        {!loading && !error && users.map((u, i) => (
           <motion.div key={u.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
             <UserRow user={u} isDark={isDark} card={card} onUpdate={() => fetchUsers(1, false)}
               selected={selected.has(u.id)} onToggleSelect={toggleSelect} staffRole={staffRole} />

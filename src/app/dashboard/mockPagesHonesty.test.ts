@@ -8,8 +8,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+// l24 (owner ١٧, 1 Dec 2026): "provider" (the home) left this list — it is a
+// real home now; see the test below.
 const GATED = [
-  "provider", "provider/arbitration/awards", "provider/arbitration/cases", "provider/arbitration/drafts",
+  "provider/arbitration/awards", "provider/arbitration/cases", "provider/arbitration/drafts",
   "provider/arbitration/files", "provider/arbitration/hearings", "provider/arbitration/parties",
   "provider/bailiff/requests", "provider/calendar", "provider/earnings", "provider/notary/drafts",
   "provider/notary/requests", "provider/profile", "provider/reviews",
@@ -31,6 +33,15 @@ test("each page answers «قريباً» outside demo mode, before any fixed row
     assert.match(src, new RegExp(`return <${m[1]}Demo />;`), rel);
     assert.match(src, /import \{[^}]*\bisDemoMode\b[^}]*\} from "@\/lib\/runtimeMode"/, rel);
   }
+});
+
+test("l24 (owner ١٧): the provider's home draws no fixed row — the sample screen is _demo.tsx, demo mode only", () => {
+  const home = page("provider");
+  assert.match(home, /if \(isDemoMode\) return <ProviderDashboardPageDemo \/>;/);
+  assert.match(home, /import ProviderDashboardPageDemo from "\.\/_demo";/);
+  assert.doesNotMatch(home, /from "\.\/_data"|MY_OFFERS|MARKET_REQUESTS|REVIEWS|UPCOMING/);
+  const demo = readFileSync(new URL("./provider/_demo.tsx", import.meta.url), "utf8");
+  assert.match(demo, /from "\.\/_data";/);
 });
 
 test("admin subscriptions shows no invented trend, churn or ARPU offset", () => {

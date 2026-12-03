@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/access-control";
 import { createServiceClient } from "@/lib/supabase/server";
+import { readAccountKinds, kindFor } from "@/lib/admin/accountKindServer";
+import { accountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 
 export async function GET(request: NextRequest) {
   // 1. Auth check
@@ -34,6 +36,13 @@ export async function GET(request: NextRequest) {
     const profileMap = new Map(profiles.map((p: any) => [p.id, p]));
     const offerMap = new Map(offers.map((o: any) => [o.id, o]));
     const workspaceMap = new Map(workspaces.map((w: any) => [w.listing_id, w]));
+
+    // l24 (owner item ١٤): a listing owned by a 'lawyer' names the practice
+    // kind — «مستشار قانوني» or «محامٍ مرخّص» — never «محامي» for both.
+    const lawyerKinds = await readAccountKinds(
+      adminClient,
+      listings.filter((l: any) => l.owner_type === "lawyer").map((l: any) => ({ id: l.owner_id, user_type: "lawyer" })),
+    );
 
     // Group offers by listing
     const offersByListing = new Map();
@@ -84,6 +93,7 @@ export async function GET(request: NextRequest) {
         id: listing.id,
         client,
         clientType: listing.owner_type,
+        clientTypeLabel: accountTypeLabelAr(listing.owner_type, kindFor(lawyerKinds, listing.owner_id)),
         service: listing.title,
         provider,
         amount,

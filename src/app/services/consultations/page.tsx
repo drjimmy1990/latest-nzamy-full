@@ -6,7 +6,6 @@ import Link from "next/link";
 import {
   ChatCircleDots,
   CalendarCheck,
-  Brain,
   ArrowLeft,
   ArrowRight,
   CaretDown,
@@ -35,34 +34,17 @@ type Lang = "ar" | "en";
 // «٢٩٩ ر.س» for a call, against the catalogue's 500. A call and an in-person
 // visit now read the same client catalogue as /book/consultation
 // (consultationTypePrice, live via useClientPricingCatalog); the AI tier is
-// «قريباً». Owner ٤٣٣ (3 Nov 2026): the call card shows both of its prices —
+// «قريباً». l24 (owner ١٧, 3 Dec 2026): no dead card anywhere — the AI tier
+// card is gone; the FAQ below sends a quick question to the live
+// /ai/quick-answer tool, and the cards are the two lawyer sessions. Owner ٤٣٣ (3 Nov 2026): the call card shows both of its prices —
 // voice 20 min (voice-call) and video 30 min (video-short) — and the copy
 // names the catalogue's durations (20 / 30 / 45); no session is an hour long.
-type Kind = "ai" | "video" | "in-person";
-const COMING_SOON: Record<Lang, string> = { ar: "قريباً", en: "Coming soon" };
+type Kind = "video" | "in-person";
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
 const consultationTypes = {
   ar: [
-    {
-      icon: Brain,
-      kind: "ai" as Kind,
-      title: "ذكاء نظامي",
-      subtitle: "قيد الإعداد",
-      desc: "إجابات قانونية من نموذج متخصص في الأنظمة واللوائح السعودية — غير متاحة حالياً.",
-      // Dropped «لحظي ٢٤/٧»: no model is wired to the AI tools, so nothing can
-      // be instantly available round the clock — and the FAQ on this same page
-      // now says the roster is still being onboarded and no wait time can be
-      // quoted. The remaining bullets describe the tier, not its uptime.
-      features: [] as string[],
-      // No «الأوفر» badge (owner, Q164, 2026-10-03: no superlative badges);
-      // the three prices sit side by side on the cards.
-      badge: null,
-      color: "from-emerald-500/10 to-emerald-500/5",
-      border: "border-emerald-500/20",
-      accent: "text-emerald-600 dark:text-emerald-400",
-    },
     {
       icon: Video,
       title: "استشارة صوتية / مرئية",
@@ -90,18 +72,6 @@ const consultationTypes = {
     },
   ],
   en: [
-    {
-      icon: Brain,
-      kind: "ai" as Kind,
-      title: "Nezamy AI",
-      subtitle: "In preparation",
-      desc: "Legal answers from a model specialized in Saudi regulations — not available yet.",
-      features: [] as string[],
-      badge: null,
-      color: "from-emerald-500/10 to-emerald-500/5",
-      border: "border-emerald-500/20",
-      accent: "text-emerald-600 dark:text-emerald-400",
-    },
     {
       icon: Video,
       title: "Voice / Video Consultation",
@@ -167,16 +137,17 @@ const faqs = {
     // which /refund-policy (owner answer ١٨٠, sections ٢ and ٤) does not offer.
     // This answer restates that policy and links to it; it adds no term.
     { q: "هل يمكن استرداد المبلغ إذا لم أكن راضيًا؟", a: "تُحصَّل أتعاب الاستشارة عبر منصة نظامي (للمنصة أولاً ثم تُحوَّل للمحامي). الإلغاء قبل ٢٤ ساعة من موعد الجلسة إلغاءٌ كامل، وما عدا ذلك يخضع لاتفاقك مع الجهة التي تعاقدت معها (المنصة أو مكتب المحاماة)، ويحق لك تقديم شكوى جودة تُحال إلى فريق نظامي للمراجعة.", link: { href: "/refund-policy", label: "سياسة الاسترداد" } },
-    // Was «ذكاء نظامي أداة مساعدة ممتازة …»: /ai/consult is beta-gated and the
-    // AI card above says «غير متاحة حالياً» (Wave 1 task 6, fix round 2).
-    { q: "هل ذكاء نظامي متاح الآن؟", a: "ليس بعد؛ ذكاء نظامي غير متاح حالياً. وحين يُتاح يبقى أداة مساعدة للاستفسارات العامة، ولا يغني عن محامٍ مرخّص في القضايا المعقدة والتمثيل القضائي." },
+    // l24 (owner ١٧): was «ليس بعد؛ ذكاء نظامي غير متاح حالياً». The quick
+    // legal question is live for visitors and individuals (/ai/consult now
+    // redirects there); it shows its points before it runs, so no price here.
+    { q: "هل أستطيع طرح سؤال قانوني سريع دون حجز استشارة؟", a: "نعم؛ أداة «سؤال قانوني سريع» تجيب عن سؤال محدد بإجابة مستندة إلى الأنظمة السعودية، وتعرض كلفتها بالنقاط قبل التشغيل. وهي أداة مساعدة للاستفسارات العامة، ولا تغني عن محامٍ مرخّص في القضايا المعقدة والتمثيل القضائي.", link: { href: "/ai/quick-answer", label: "سؤال قانوني سريع" } },
   ],
   en: [
     { q: "How does an instant consultation work?", a: "After payment you are immediately connected to a voice/video/chat room with the first available lawyer in the requested specialty. Because the lawyer roster is still being onboarded, we cannot quote an expected wait time yet." },
     { q: "Is the consultation confidential?", a: "Yes — the platform complies with Saudi legal confidentiality requirements. Technically: traffic is secured with TLS, and row-level security (RLS) prevents another account from reading your conversations. There is no end-to-end (E2E) encryption." },
     { q: "What is the difference between instant and scheduled?", a: "Instant connects you with the first available lawyer; we cannot quote a wait time yet. Scheduled lets you pick a time that suits you; Nezamy's team reviews your request and assigns a specialist lawyer. Either way the session length follows its type: voice 20 minutes, video 30 minutes, in person 45 minutes." },
     { q: "Can I get a refund if I am not satisfied?", a: "Consultation fees are collected through the Nezamy platform (by the platform first, then paid to the lawyer). Cancelling up to 24 hours before the session is a full cancellation. Anything else follows your agreement with the party you contracted with (the platform or the law office), and you may file a quality complaint for the Nezamy team to review.", link: { href: "/refund-policy", label: "Refund Policy" } },
-    { q: "Is Nezamy AI available now?", a: "Not yet; Nezamy AI is not available at the moment. Once it is, it will be an aid for general queries and no substitute for a licensed lawyer in complex cases or court representation." },
+    { q: "Can I ask a quick legal question without booking a consultation?", a: "Yes; the Quick Legal Question tool answers one specific question grounded in Saudi law and shows its cost in points before it runs. It is an aid for general queries and no substitute for a licensed lawyer in complex cases or court representation.", link: { href: "/ai/quick-answer", label: "Quick legal question" } },
   ],
 };
 
@@ -189,7 +160,6 @@ export default function ConsultationsPage() {
   const L = lang as Lang;
   const { catalog } = useClientPricingCatalog();
   const priceOf = (kind: Kind): string => {
-    if (kind === "ai") return COMING_SOON[L];
     if (kind === "video") {
       // One card, two catalogue entries (owner ٤٣٣): voice-call and video-short.
       const voice = consultationTypePrice("voice", catalog, L);
@@ -235,7 +205,7 @@ export default function ConsultationsPage() {
           </motion.div>
 
           {/* Consultation type cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {consultationTypes[L].map((item, i) => (
               <motion.div
                 key={item.title}
@@ -407,7 +377,7 @@ export default function ConsultationsPage() {
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {consultationTypes[L].map((item, i) => (
               <motion.div
                 key={i}

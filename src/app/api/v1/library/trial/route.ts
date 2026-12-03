@@ -20,7 +20,8 @@ import {
  *   { state, campaign, trialEndsAt?, pricingHref?, verifyHref?, messageAr?, founderSeat? }
  *   founderSeat: true when the viewer holds a founder seat (reserved /
  *   pending_verification / active) — he gets no LAWYER30 free memo credit
- *   (20261220_20), so /laws-offer shows him the founder line instead (l21 fixer).
+ *   (20261220_20), so /laws-offer shows him the founder line instead (l21 fixer);
+ *   false when the seat read found none (l24); absent when that read failed.
  *   state: closed | guest | ineligible | verify | eligible | trial_active
  *          | redeemed | library_active   (libraryTrialCore.libraryTrialState)
  *
@@ -96,8 +97,9 @@ export async function GET() {
         ...(endsAt ? { trialEndsAt: endsAt } : {}),
         ...(state === "ineligible" ? { messageAr: LIBRARY_TRIAL_ARTICLE18_AR, pricingHref: libraryTrialPricingHref(userType) } : {}),
         ...(state === "verify" ? { verifyHref: LIBRARY_TRIAL_VERIFY_HREF } : {}),
-        // a failed seat read says nothing (the page then shows the general line)
-        ...(!seat.error && Array.isArray(seat.data) && seat.data.length > 0 ? { founderSeat: true } : {}),
+        // a failed seat read says nothing (the page then shows the general line); l24: a read that found no
+        // seat says false explicitly, so the /laws link names the free memo only after a real read
+        ...(!seat.error && Array.isArray(seat.data) ? { founderSeat: seat.data.length > 0 } : {}),
       },
       { headers: NO_STORE },
     );

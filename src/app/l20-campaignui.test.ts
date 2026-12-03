@@ -48,7 +48,7 @@ test("/laws-offer: nothing copied from the offline preview — no script, handle
     // and the one allowed .mp4 is the owner's hero video (P-06), now delivered.
     const src = code(rel)
       .replace('<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />', "")
-      .replace('const HERO_VIDEO_SRC = "/media/laws-offer/library-researcher-16x9-720p.mp4";', "");
+      .replace('const HERO_VIDEO_SRC = "/media/laws-offer/library-researcher-v2-16x9-720p.mp4";', ""); // l24: the owner's new cut, new name
     assert.doesNotMatch(src, /<script|dangerouslySetInnerHTML/, `${rel}: no script`);
     assert.doesNotMatch(src, /\son[a-z]+="/, `${rel}: no inline HTML handler`);
     assert.doesNotMatch(src, /https?:\/\/|wa\.me|target="_blank"|fonts\.googleapis/, `${rel}: no external link`);

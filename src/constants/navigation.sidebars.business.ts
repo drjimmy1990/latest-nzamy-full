@@ -192,7 +192,7 @@ export const MICRO_SIDEBAR: SidebarGroup[] = [
 export const PROVIDER_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "نظرة عامة",      labelEn: "Overview",   href: "/dashboard/provider",          icon: "SquaresFour", badge: "قريباً" },
+      { label: "نظرة عامة",      labelEn: "Overview",   href: "/dashboard/provider",          icon: "SquaresFour" },
     ],
   },
   {

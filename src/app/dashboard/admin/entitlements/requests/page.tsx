@@ -26,7 +26,8 @@ interface RequestRow {
   note: string | null;
   status: "pending" | "approved" | "rejected";
   created_at: string;
-  profile: { display_name: string | null; email: string | null; user_type: string | null } | null;
+  /** l24 (owner item ١٤): account_type_label is the console's one vocabulary (accountTypeConvert.ts). */
+  profile: { display_name: string | null; email: string | null; user_type: string | null; account_type_label?: string } | null;
 }
 
 const STATUSES = [
@@ -188,6 +189,9 @@ export default function AdminEntitlementRequestsPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-[13px] font-bold text-white">{row.profile?.display_name ?? row.user_id}</p>
                     <span className="text-[10px] text-zinc-500">{row.profile?.email}</span>
+                    {row.profile?.account_type_label && (
+                      <span className="rounded-md bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-zinc-300">{row.profile.account_type_label}</span>
+                    )}
                     <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-[#C8A762]">{meta.label}</span>
                     {row.requested_ref && <span className="text-[11px] text-zinc-500">· {row.requested_ref}</span>}
                     {row.amount != null && <span className="text-[11px] text-emerald-300">· {row.amount}</span>}

@@ -84,6 +84,8 @@ test("the firm's market page lists the open requests, as the lawyer's does; a ve
   const firm = readFileSync(new URL("../app/dashboard/firm/marketplace/page.tsx", import.meta.url), "utf8");
   const lawyer = readFileSync(new URL("../app/dashboard/lawyer/marketplace/page.tsx", import.meta.url), "utf8");
   for (const page of [firm, lawyer]) assert.match(page, /<OpenRequestsList \/>/);
+  // l24 (owner ١٧): no parked «سوق الإسناد — غير متاح بعد» panel under the live list.
+  for (const page of [firm, lawyer]) assert.doesNotMatch(page, /<MyMarketplaceDashboard\b/);
   const route = readFileSync(new URL("../app/api/v1/lawyer/open-requests/route.ts", import.meta.url), "utf8");
   assert.match(route, /supabase\.from\("firm_profiles"\)\.select\("verification_status"\)\.eq\("owner_user_id", user\.id\)/);
   assert.match(route, /canAsk: lawyerVerified === true,/);

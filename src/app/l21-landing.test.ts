@@ -128,7 +128,8 @@ test("/laws-offer v4: everything new is in the LIVE branch only; the closed page
   assert.match(live, /const campaign = await loadCampaign\(\);\s+if \(campaign\?\.state !== "live"\) return <OfferUnavailable \/>;/);
   for (const s of [
     "{LAWS_OFFER_BANNER_AR}",
-    "وفّر حتى ${SAVING.totalAr} ر.س",
+    // l24 (owner item ١١ place ٢): the value follows the free h1 as «بدلاً من حتى ~~…~~», never as the headline
+    "{INSTEAD_OF_AR} <s>{SAVING.totalAr} ر.س</s>",
     "href={FREE_MEMO_HREF}",
     "{MEMO_KINDS.map(",
     "<SampleMemos />",
@@ -157,7 +158,8 @@ test("/laws-offer: the owner's 16:9 video and its poster exist; the GIFs are the
   const page = code("app/laws-offer/page.tsx");
   const video = /HERO_VIDEO_SRC = "([^"]+)"/.exec(page)?.[1];
   const poster = /HERO_POSTER_SRC = "([^"]+)"/.exec(page)?.[1];
-  assert.equal(video, "/media/laws-offer/library-researcher-16x9-720p.mp4");
+  // l24 (owner replies 1–2 Dec, item ١١ ج): the owner's new cut under a new name (the CDN keeps a cached copy of the old one)
+  assert.equal(video, "/media/laws-offer/library-researcher-v2-16x9-720p.mp4");
   assert.equal(poster, "/media/laws-offer/library-researcher-poster-16x9.jpg");
   for (const [src, max] of [[video!, 8_000_000], [poster!, 200_000]] as const) {
     const p = join(ROOT, "public", src);

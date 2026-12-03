@@ -31,7 +31,8 @@ import { grantablePlans, LIBRARY_DAYS_PRESETS, MAX_COUPON_LIBRARY_DAYS, MAX_GIFT
 const GRANTABLE_PLANS = grantablePlans();
 
 /** The usage log of the coupon whose panel is open: «empty» is said only after a read that worked. */
-type UsageRead = { state: "loading" | "error" } | { state: "ready"; rows: CouponUsageView[] };
+/** l24 (owner item ١٤): usedByLabel — the buyer's kind-aware account type (lawyer / provider only). */
+type UsageRead = { state: "loading" | "error" } | { state: "ready"; rows: Array<CouponUsageView & { usedByLabel?: string }> };
 
 // ─── DB row → AdminCoupon mapping ──────────────────────────────────────────────
 // The coupons table (20260603_phase1_003_subscriptions_billing.sql) uses
@@ -143,7 +144,8 @@ const ROLE_LABEL: Record<AdminEligibleRole, string> = {
   client: "الأفراد",
   business: "الشركات",
   micro: "المنشآت الصغيرة",
-  lawyer: "المحامون",
+  // l24 (owner item ١٤): user_type 'lawyer' holds BOTH practice kinds.
+  lawyer: "المحامون والمستشارون القانونيون",
   firm: "المكاتب",
   provider: "مقدمو الخدمات",
   government: "الجهات الحكومية",
@@ -292,7 +294,7 @@ export default function AdminCouponsPage() {
       const res = await fetch(`/api/v1/admin/coupons/${id}/usage`);
       const json = (await res.json().catch(() => null)) as { data?: unknown } | null;
       if (!res.ok || !json || !Array.isArray(json.data)) throw new Error(`usage ${res.status}`);
-      const rows = json.data as CouponUsageView[];
+      const rows = json.data as Array<CouponUsageView & { usedByLabel?: string }>;
       setUsage((prev) => (currentUsageCode.current === coupon.code ? { state: "ready", rows } : prev));
     } catch (err) {
       console.error("[coupons] usage read failed:", err);
@@ -901,7 +903,7 @@ export default function AdminCouponsPage() {
                           <div className="flex justify-between items-start mb-2">
                             <div>
                               <p className={`text-sm font-bold ${isDark ? "text-white" : "text-gray-900"}`}>{log.usedBy}</p>
-                              <p className={`text-[11px] ${muted}`}>{Object.hasOwn(ROLE_LABEL, log.usedByRole) ? ROLE_LABEL[log.usedByRole as AdminEligibleRole] : log.usedByRole}</p>
+                              <p className={`text-[11px] ${muted}`}>{log.usedByLabel ?? (Object.hasOwn(ROLE_LABEL, log.usedByRole) ? ROLE_LABEL[log.usedByRole as AdminEligibleRole] : log.usedByRole)}</p>
                             </div>
                             <span className={`text-xs font-mono font-bold ${isDark ? "text-emerald-400" : "text-emerald-600"}`}>-{log.discountApplied.toLocaleString("ar-SA")} ر.س</span>
                           </div>

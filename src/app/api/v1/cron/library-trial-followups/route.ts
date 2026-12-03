@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { cronSecretMatches } from "@/lib/payments/fulfillDecision";
 import { planTrialFollowups, type TrialFollowupRow } from "@/lib/library/libraryTrialFollowups";
+import { FREE_MEMO_SOURCE } from "@/lib/membership/freeMemo";
 
 /**
  * POST /api/v1/cron/library-trial-followups — the LAWYER30 free month's
@@ -83,6 +84,24 @@ export async function POST(request: NextRequest) {
     }
     for (const r of (data ?? []) as Array<{ user_id: string }>) founders.add(r.user_id);
   }
+  // l24 (owner item ١١ place ٤): day 0 names the free memo only for a user whose LAWYER30 credit
+  // really exists; a failed read → undefined → no notice names it (fail closed: never promise it)
+  const memoHolders = new Set<string>();
+  let memoRead = true;
+  for (let i = 0; i < users.length; i += ID_CHUNK) {
+    const { data, error: memoErr } = await admin
+      .from("membership_credits")
+      .select("user_id")
+      .in("user_id", users.slice(i, i + ID_CHUNK))
+      .eq("source", FREE_MEMO_SOURCE);
+    if (memoErr) {
+      console.error("[cron/library-trial-followups] free memo credits:", memoErr.code);
+      memoRead = false;
+      break;
+    }
+    for (const r of (data ?? []) as Array<{ user_id: string }>) memoHolders.add(r.user_id);
+  }
+  const freeMemo = memoRead ? memoHolders : undefined;
   let founderSaleOpen = false;
   try {
     const { data, error: saleErr } = await admin.rpc("founder_campaign_active");
@@ -91,7 +110,7 @@ export async function POST(request: NextRequest) {
     founderSaleOpen = false;
   }
 
-  const notices = planTrialFollowups(list, { now, sent, founders, founderSaleOpen });
+  const notices = planTrialFollowups(list, { now, sent, founders, founderSaleOpen, freeMemo });
   let delivered = 0;
   for (const n of notices) {
     // claim the step first: only the run whose insert wins writes the notice

@@ -3,6 +3,8 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { monthlyEquivalent } from "@/lib/payments/planRowPrice";
 import { requireStaff } from "@/lib/access-control";
 import { isTestAccountId, readTestAccountIds } from "@/lib/testAccounts/testAccountIds";
+import { countAccountKinds, kindFor, readAccountKinds } from "@/lib/admin/accountKindServer";
+import { accountKindKey, type AccountKindKey } from "@/lib/admin/accountTypeConvert";
 
 /**
  * GET /api/v1/admin/stats — Real admin dashboard KPIs
@@ -10,6 +12,12 @@ import { isTestAccountId, readTestAccountIds } from "@/lib/testAccounts/testAcco
  * Returns:
  *   - total_users: total profile count
  *   - users_by_type: { [user_type]: count }
+ *   - users_by_kind (l24, owner item ١٤): lawyer / provider accounts per
+ *     kind — { advocate, consultant, lawyer_unclassified, notary, … }
+ *     (accountKindKey); a kind that could not be read counts under
+ *     lawyer_unknown / provider_unknown, never as an advocate
+ *   - active_paid_by_kind (l24): the active paid subscriptions of lawyer /
+ *     provider accounts per the same keys
  *   - active_subscriptions_by_tier: { [tier]: count }
  *   - mrr: estimated Monthly Recurring Revenue
  *   - total_credits_used: total AI credits consumed
@@ -102,11 +110,19 @@ export async function GET() {
 
     // ── Users by type ──────────────────────────────────────────────────────
     const usersByType: Record<string, number> = {};
+    const people: Array<{ id: unknown; user_type: unknown }> = [];
     for (const row of usersByTypeResult.data ?? []) {
       if (isTestAccountId(testAccounts.ids, row.id)) continue;
       const type = (row.user_type as string) ?? "unknown";
       usersByType[type] = (usersByType[type] ?? 0) + 1;
+      people.push({ id: row.id, user_type: row.user_type });
     }
+
+    // ── l24 (owner item ١٤): advocates and consultants apart ───────────────
+    const kinds = await readAccountKinds(adminClient, people);
+    const usersByKind = countAccountKinds(people, kinds);
+    const userTypeById = new Map(people.map((p) => [p.id as string, p.user_type]));
+    const activePaidByKind: Partial<Record<AccountKindKey, number>> = {};
 
     // ── Active subscriptions by tier + MRR ─────────────────────────────────
     const activeSubsByTier: Record<string, number> = {};
@@ -125,7 +141,14 @@ export async function GET() {
       const plan = sub.subscription_plans as unknown as Record<string, unknown> | null;
       const monthly = monthlyEquivalent(plan, sub.billing_cycle as string);
       mrr += monthly;
-      if (tier !== "free") activePaid += 1;
+      if (tier !== "free") {
+        activePaid += 1;
+        const ut = userTypeById.get(sub.user_id as string);
+        if (ut === "lawyer" || ut === "provider") {
+          const key = accountKindKey(ut, kindFor(kinds, sub.user_id));
+          activePaidByKind[key] = (activePaidByKind[key] ?? 0) + 1;
+        }
+      }
 
       // C07: per real plan (name and price from subscription_plans).
       const planId = typeof sub.plan_id === "string" && sub.plan_id ? sub.plan_id : `tier:${tier}`;
@@ -157,6 +180,8 @@ export async function GET() {
       data: {
         total_users: totalUsers,
         users_by_type: usersByType,
+        users_by_kind: usersByKind,
+        active_paid_by_kind: activePaidByKind,
         active_subscriptions_by_tier: activeSubsByTier,
         mrr: Math.round(mrr * 100) / 100,
         active_paid_subscriptions: activePaid,

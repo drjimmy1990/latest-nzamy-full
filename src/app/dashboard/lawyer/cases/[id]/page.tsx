@@ -11,7 +11,7 @@ import {
   MapPin, MoneyWavy, Robot, FolderOpen, Eye, CheckSquare,
   Graph, UsersThree, Circle, DotsThree,
   ArrowsOut, ArrowsIn, Spinner, ArrowClockwise, Timer, SortAscending,
-  Archive, ClockCounterClockwise, Prohibit, NotePencil,
+  Archive, ClockCounterClockwise, Prohibit,
 } from "@phosphor-icons/react";
 import { useRiyadhToday } from "@/hooks/useRiyadhToday";
 import { hearingDisplayState, HEARING_DISPLAY_LABEL_AR, type HearingDisplayState } from "@/lib/services/hearingVocabulary";
@@ -19,9 +19,11 @@ import { allowedHearingActions, HEARING_ACTION_LABEL_AR, type HearingAction } fr
 import HearingActionDialog from "../../hearings/_HearingActionDialog";
 import { formatTimeOfDayAr } from "../../hearings/_timeOfDay";
 import {
-  CASE_TAB_GROUPS, tabFromParam, nextTabIndex, currentStageOf, nextUpcomingHearing, createLatestWins,
+  CASE_TAB_GROUPS, CASE_MAP_TAB, caseUrlState, caseUrlQuery, nextTabIndex, currentStageOf, nextUpcomingHearing, createLatestWins,
   type CaseTabGroup,
 } from "./_caseFileView";
+import { CASE_MAP_MODE_PARAM, type CaseMapMode } from "@/components/dashboard/caseBoard/caseMapMode";
+import CaseMapModeSwitch from "@/components/dashboard/caseBoard/CaseMapModeSwitch";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { OfficePlanTeaser, useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
@@ -153,7 +155,8 @@ const CaseGraphView = dynamic(
   () => import("@/app/dashboard/business/kanban/CaseGraphView"),
   { ssr: false, loading: () => <div className="h-96 flex items-center justify-center text-sm text-slate-400">جارٍ تحميل خريطة القضية...</div> }
 );
-// Owner ١٨٩ (ب), batch l13: the free board «لوحة», a tab beside the map (the map is unchanged).
+// Owner ١٨٩ (ب), batch l13: the free board «لوحة». Owner ١٦ (batch l24): no longer
+// its own tab — it is the «لوحة سريعة» view of «خريطة القضية», same table, same cards.
 const CaseFreeBoard = dynamic(() => import("@/components/dashboard/caseBoard/CaseFreeBoard"), { ssr: false });
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -287,9 +290,10 @@ const TABS: { id: string; label: string; icon: React.ElementType; group: CaseTab
   // «أطراف القضية», not «الفريق»: this tab lists the responsible lawyer AND the
   // client, while «فريق القضية» (owner ١٦٩, the notes tab) never includes the client.
   { id: "team",      label: "أطراف القضية", icon: UsersThree, group: "file" },
+  // Owner ١٦ (batch l24): ONE map tab with two views — «خريطة استراتيجية» and
+  // «لوحة سريعة» (the old «لوحة» tab, its cards untouched). `?tab=board` lands
+  // on the quick view (CASE_TAB_ALIASES in ./_caseFileView.ts).
   { id: "graph",     label: "خريطة القضية", icon: Graph, group: "file" },
-  // owner ١٨٩ (ب): the free board, beside the map — its own table, the case's own access rule.
-  { id: "board",     label: "لوحة",        icon: NotePencil, group: "file" },
   { id: "notes",     label: "الملاحظات",   icon: ChatDots, group: "file" },
 ];
 const TAB_IDS = TABS.map(t => t.id);
@@ -457,20 +461,41 @@ export default function CaseDetailPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const urlTab = tabFromParam(searchParams.get("tab"), TAB_IDS);
-  const [activeTab, setActiveTabState] = useState(urlTab);
-  const [syncedUrlTab, setSyncedUrlTab] = useState(urlTab);
-  if (urlTab !== syncedUrlTab) {
-    setSyncedUrlTab(urlTab);
-    setActiveTabState(urlTab);
+  //
+  // Owner ١٦ (batch l24): the map tab carries its view too (`&map=quick` for
+  // «لوحة سريعة»), and an old `?tab=board` link is read as that view and the
+  // address rewritten — see caseUrlState / caseUrlQuery. Everything here comes
+  // from the URL and `useParams` alone, never from the cases list, so a link
+  // opened straight into a new tab shows the same thing as a click from the list.
+  const urlState = caseUrlState(searchParams.get("tab"), searchParams.get(CASE_MAP_MODE_PARAM), TAB_IDS);
+  const urlKey = `${urlState.tab}|${urlState.map}`;
+  const [activeTab, setActiveTabState] = useState(urlState.tab);
+  const [mapMode, setMapModeState] = useState<CaseMapMode>(urlState.map);
+  const [syncedUrlKey, setSyncedUrlKey] = useState(urlKey);
+  if (urlKey !== syncedUrlKey) {
+    setSyncedUrlKey(urlKey);
+    setActiveTabState(urlState.tab);
+    setMapModeState(urlState.map);
   }
-  const setActiveTab = useCallback((tab: string) => {
-    setActiveTabState(tab);
-    const params = new URLSearchParams(searchParams.toString());
-    if (tab === "overview") params.delete("tab"); else params.set("tab", tab);
-    const qs = params.toString();
+  const writeTabUrl = useCallback((tab: string, map: CaseMapMode) => {
+    const qs = caseUrlQuery(searchParams.toString(), tab, map);
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }, [router, pathname, searchParams]);
+  const setActiveTab = useCallback((tab: string) => {
+    setActiveTabState(tab);
+    // Leaving the map drops `map` (coming back opens the strategic view); the
+    // map tab chosen again keeps the view it shows.
+    writeTabUrl(tab, tab === CASE_MAP_TAB ? mapMode : "strategic");
+  }, [writeTabUrl, mapMode]);
+  const setMapMode = useCallback((map: CaseMapMode) => {
+    setMapModeState(map);
+    writeTabUrl(CASE_MAP_TAB, map);
+  }, [writeTabUrl]);
+  // `?tab=board` (the old «لوحة» tab): shown as the quick view at once, and
+  // the address replaced so a copy of it is the current form.
+  useEffect(() => {
+    if (urlState.legacy) writeTabUrl(urlState.tab, urlState.map);
+  }, [urlState.legacy, urlState.tab, urlState.map, writeTabUrl]);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // CODE-F18: the hearing being changed from the hearings tab.
   const [hearingAction, setHearingAction] = useState<{ row: HearingDto; action: HearingAction } | null>(null);
@@ -1428,8 +1453,11 @@ export default function CaseDetailPage() {
       {/* UX11: pinned summary + tabs. Stays in view while a long tab scrolls,
           so the case, its current degree and its next appointment are always
           one glance away. Below the fixed 60px mobile header; at the top on
-          desktop (the sidebar is beside the page there, not above it). */}
-      <div className={`sticky top-[calc(env(safe-area-inset-top)+60px)] lg:top-0 z-30 -mx-1 px-1 pt-1 pb-1 space-y-1.5 backdrop-blur-md ${isDark ? "bg-zinc-950/80" : "bg-slate-50/85"}`}>
+          desktop (the sidebar is beside the page there, not above it).
+          Owner ١٦ (l24): the tabs now wrap onto a second row instead of
+          scrolling sideways, so on a phone (under md) the block is not pinned —
+          three or four rows of tabs would cover the case they belong to. */}
+      <div className={`md:sticky md:top-[calc(env(safe-area-inset-top)+60px)] lg:top-0 z-30 -mx-1 px-1 pt-1 pb-1 space-y-1.5 backdrop-blur-md ${isDark ? "bg-zinc-950/80" : "bg-slate-50/85"}`}>
         <div className={`flex items-center gap-x-4 gap-y-1 flex-wrap px-3 py-2 rounded-xl text-[11px] ${isDark ? "bg-zinc-900/70 border border-white/[0.06] text-zinc-400" : "bg-white border border-slate-200 text-slate-500"}`}
           aria-label="ملخص القضية">
           <span className={`font-bold truncate max-w-[16rem] ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{caseData.title || "بدون عنوان"}</span>
@@ -1448,7 +1476,11 @@ export default function CaseDetailPage() {
         {/* LIVE-F10: a real tablist — each tab has an accessible name (the
             label was `hidden sm:inline`, so on a phone the buttons were bare
             icons with no name at all), a selected state, one tab stop
-            (roving tabIndex) and arrow / Home / End keys, mirrored for RTL. */}
+            (roving tabIndex) and arrow / Home / End keys, mirrored for RTL.
+            Owner ١٦ (l24): `flex-wrap`, never `overflow-x-auto` — N03-42 made
+            the row scroll sideways, and the scrolled-off tabs (the selected
+            one too, on a link straight to ?tab=graph) were the owner's
+            «فيضان التبويبات». Every tab is on screen at every width. */}
         <div role="tablist" aria-label="أقسام ملف القضية"
           onKeyDown={(e) => {
             const current = TAB_IDS.indexOf(activeTab);
@@ -1458,10 +1490,10 @@ export default function CaseDetailPage() {
             setActiveTab(TABS[to].id);
             tabRefs.current[to]?.focus();
           }}
-          className={`flex items-stretch gap-1 p-1 rounded-2xl overflow-x-auto ${isDark ? "bg-zinc-900/60 border border-white/[0.06]" : "bg-slate-100/80"}`}>
+          className={`flex flex-wrap items-stretch gap-1 p-1 rounded-2xl ${isDark ? "bg-zinc-900/60 border border-white/[0.06]" : "bg-slate-100/80"}`}>
           {CASE_TAB_GROUPS.map((group, gi) => (
-            <div key={group.id} role="presentation" className={`flex items-stretch gap-1 flex-shrink-0 ${gi > 0 ? (isDark ? "border-r border-white/[0.08] pr-1" : "border-r border-slate-300/70 pr-1") : ""}`}>
-              <span aria-hidden="true" className={`hidden md:flex items-center px-1.5 text-[9px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{group.label}</span>
+            <div key={group.id} role="presentation" className={`flex flex-wrap items-stretch gap-1 min-w-0 ${gi > 0 ? (isDark ? "border-r border-white/[0.08] pr-1" : "border-r border-slate-300/70 pr-1") : ""}`}>
+              <span aria-hidden="true" className={`hidden md:flex items-center px-1.5 text-[9px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-500" : "text-slate-400"}`}>{group.label}</span>
               {TABS.filter(t => t.group === group.id).map(tab => {
                 const Icon = tab.icon;
                 const index = TAB_IDS.indexOf(tab.id);
@@ -1474,7 +1506,7 @@ export default function CaseDetailPage() {
                     tabIndex={selected ? 0 : -1}
                     ref={(el) => { tabRefs.current[index] = el; }}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-[12px] font-medium transition-all whitespace-nowrap flex-shrink-0 min-w-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal ${selected
+                    className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-[12px] font-medium transition-all whitespace-nowrap min-w-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal ${selected
                       ? isDark ? "bg-white/[0.08] text-white shadow-sm" : "bg-white text-slate-800 shadow-sm"
                       : isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-500 hover:text-slate-700"
                     }`}>
@@ -2315,13 +2347,18 @@ export default function CaseDetailPage() {
 
           {/* ── Graph ── */}
           {activeTab === "graph" && (
-            <div className={`${card} overflow-hidden`} style={{ height: "580px" }}>
-              <div className={`p-3 border-b flex items-center gap-2 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
+            <div className={`${card} overflow-hidden flex flex-col`} style={{ height: "580px" }}>
+              <div className={`p-3 border-b flex flex-wrap items-center gap-2 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
                 <Graph size={14} weight="duotone" className="text-royal" />
-                <p className={`text-[12px] font-semibold ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-                  خريطة القضية البصرية — {caseData.title}
+                <p className={`text-[12px] font-semibold min-w-0 truncate max-w-[16rem] ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
+                  خريطة القضية — {caseData.title}
                 </p>
-                <CaseBoardSwitcher caseId={id} value={graphBoard} onChange={setGraphBoard} onRenamed={() => setGraphBoardRev((n) => n + 1)} isDark={isDark} />
+                {/* Owner ١٦ (l24): the old «لوحة» tab is this switch's second view. */}
+                <CaseMapModeSwitch value={mapMode} onChange={setMapMode} isDark={isDark} />
+                {/* The named boards belong to the strategic map only. */}
+                {mapMode === "strategic" && (
+                  <CaseBoardSwitcher caseId={id} value={graphBoard} onChange={setGraphBoard} onRenamed={() => setGraphBoardRev((n) => n + 1)} isDark={isDark} />
+                )}
                 {/* A «نظامي AI» pill sat here, in the same header as the real case
                     title. The platform contributes nothing to this board: the
                     cards are the lawyer's own, the canvas has no analysis engine
@@ -2343,19 +2380,26 @@ export default function CaseDetailPage() {
               {/* ONE live board at a time. Both mounts listen to the keyboard
                   (undo, delete, paste) and both autosave, so a hidden inline
                   board kept alive under the fullscreen one would undo with it
-                  and then save its stale copy over the lawyer's work. */}
-              <div className="h-[calc(100%-48px)]">
+                  and then save its stale copy over the lawyer's work. The same
+                  rule holds between the two views (l24): switching unmounts the
+                  one that was open, and its unmount sends what is unsaved. */}
+              <div className="relative flex-1 min-h-0">
                 {!graphFullscreen && (
-                  <CaseGraphView key={`${graphBoard ?? "main"}:${graphBoardRev}`} isDark={isDark} isGlobal={false} caseId={id} boardId={graphBoard} enableCaseImport />
+                  <div className="absolute inset-0">
+                    {mapMode === "quick"
+                      ? <CaseFreeBoard caseId={id} isDark={isDark} />
+                      : <CaseGraphView key={`${graphBoard ?? "main"}:${graphBoardRev}`} isDark={isDark} isGlobal={false} caseId={id} boardId={graphBoard} enableCaseImport />}
+                  </div>
                 )}
               </div>
               {graphFullscreen && (
                 <div className="fixed inset-0 z-[200] flex flex-col" style={{ background: isDark ? "#0f0f0f" : "#f8f8f8" }}>
-                  <div className={`flex items-center gap-3 p-3 border-b ${isDark ? "border-white/[0.06] bg-zinc-900" : "border-slate-200 bg-white"}`}>
+                  <div className={`flex flex-wrap items-center gap-3 p-3 border-b ${isDark ? "border-white/[0.06] bg-zinc-900" : "border-slate-200 bg-white"}`}>
                     <Graph size={15} weight="duotone" className="text-royal" />
-                    <p className={`text-[13px] font-semibold flex-1 ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
-                      {caseData.title} — خريطة القضية البصرية
+                    <p className={`text-[13px] font-semibold flex-1 min-w-0 truncate ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
+                      {caseData.title} — خريطة القضية
                     </p>
+                    <CaseMapModeSwitch value={mapMode} onChange={setMapMode} isDark={isDark} />
                     <button onClick={() => setGraphFullscreen(false)}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-semibold transition-colors ${
                         isDark ? "bg-white/[0.06] text-zinc-300 hover:bg-white/10" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
@@ -2363,18 +2407,15 @@ export default function CaseDetailPage() {
                       <ArrowsIn size={13} /> خروج
                     </button>
                   </div>
-                  <div className="flex-1">
-                    <CaseGraphView key={`${graphBoard ?? "main"}:${graphBoardRev}`} isDark={isDark} isGlobal={false} caseId={id} boardId={graphBoard} enableCaseImport />
+                  <div className="relative flex-1 min-h-0">
+                    <div className="absolute inset-0">
+                      {mapMode === "quick"
+                        ? <CaseFreeBoard caseId={id} isDark={isDark} />
+                        : <CaseGraphView key={`${graphBoard ?? "main"}:${graphBoardRev}`} isDark={isDark} isGlobal={false} caseId={id} boardId={graphBoard} enableCaseImport />}
+                    </div>
                   </div>
                 </div>
               )}
-            </div>
-          )}
-
-          {/* ── لوحة (owner ١٨٩ (ب)) — the case's free board, saved per case ── */}
-          {activeTab === "board" && (
-            <div className={`${card} overflow-hidden`} style={{ height: "580px" }}>
-              <CaseFreeBoard caseId={id} isDark={isDark} />
             </div>
           )}
 
