@@ -10148,7 +10148,6 @@ select 'l23_landing: counters founder 38 / library 71, 1..5 every 2 days, crosso
                        from public.platform_settings where key = 'library_counter'), false) as ok;
 -- <<< verify:l23_landing
 
-<<<<<<< HEAD
 -- >>> verify:l24_offer
 -- 2026-12-03 — batch l24 «offer» (owner replies of 1–2 Dec 2026, file 01 item ١١ / س٢):
 -- 20261224_10 extends LAWYER30 (library_30d_launch_v3) to 2027-01-31 23:59:59 Riyadh.
@@ -10162,7 +10161,7 @@ select 'l24_offer: LAWYER30 open 2026-12-01 00:00+03 → 2027-01-31 23:59:59+03 
                             and c.plan_ref = 'lib-m1' and c.coupon_code = 'LAWYER30' and c.trial_days = 30)
                    from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
 -- <<< verify:l24_offer
-=======
+
 -- >>> verify:l24_admin
 -- 2026-12-03 — batch l24 «admin» (owner replies of 1–2 Dec 2026, file 01 item ١٤ §1):
 -- 20261224_50 adds two PostgREST computed fields on profiles so the admin
@@ -10177,4 +10176,3 @@ select 'l24_admin: admin_user_plan_key / admin_user_status_key — definer, sear
                    from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
                   where n.nspname = 'public' and p.proname in ('admin_user_plan_key', 'admin_user_status_key')), false) as ok;
 -- <<< verify:l24_admin
->>>>>>> batch/2026-12-03-l24-admin
