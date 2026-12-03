@@ -228,7 +228,12 @@ test("I3: no «مشمول في الباقة» / 49 / 79 for ai-letter, the wizar
 
   const wizard = src("app/dashboard/client/consultation/new/page.tsx");
   assert.match(wizard, /const aiConsultSoon = isTerminalToolHref\(aiConsultService\.route\);/);
-  assert.match(wizard, /\{aiConsultSoon \? COMING_SOON_BADGE_AR : `استشارة فورية · \$\{servicePriceLabel\(aiConsultService\)\}`\}/);
+  // l24 (owner ١٧): while /ai/consult is terminal the AI card opens the live
+  // quick question instead of saying «قريباً», and names no price of its own.
+  assert.match(wizard, /\{aiConsultSoon \? AI_QUICK_ANSWER_LINE : `استشارة فورية · \$\{servicePriceLabel\(aiConsultService\)\}`\}/);
+  assert.match(wizard, /onClick=\{\(\) => \{ if \(aiConsultSoon\) \{ router\.push\(AI_QUICK_ANSWER_HREF\); return; \} setPath\("ai"\); setStep\(2\); \}\}/);
+  assert.match(wizard, /const AI_QUICK_ANSWER_HREF = "\/ai\/quick-answer";/);
+  assert.doesNotMatch(wizard.match(/const AI_QUICK_ANSWER_LINE = "[^"]*";/)?.[0] ?? "", /[٠-٩0-9]|ر\.س|قريباً/);
   assert.match(wizard, /\{!aiConsultSoon && aiConsultService\.priceNote && \(/);
   assert.match(wizard, /\{aiPathSoon \? COMING_SOON_BADGE_AR : servicePriceLabel\(service\)\}/);
   // owner ٤٣٣: every mode has its own entry, so its own note is printed (no borrowed «60 دقيقة»)
@@ -237,7 +242,10 @@ test("I3: no «مشمول في الباقة» / 49 / 79 for ai-letter, the wizar
 
   assert.match(src("components/floating/waChatPrices.ts"), /if \(isTerminalToolHref\(service\.route\)\) \{/);
   const contract = src("components/floating/wa-steps/StepContract.tsx");
-  assert.match(contract, /label: "مراجعة AI", desc: "قيد الإعداد", price: COMING_SOON_BADGE_AR, val: "ai-review"/);
+  // l24 (owner ١٧): the gated «مراجعة AI — قيد الإعداد» option is not offered at all.
+  const contractCode = contract.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  assert.doesNotMatch(contractCode, /val: "ai-review"|قيد الإعداد|COMING_SOON_BADGE_AR|قريباً/);
+  assert.match(contract, /val: "lawyer-review"/);
 });
 
 // Fix round 2 widened this from the `ai: [...]` arrays to every string /pricing

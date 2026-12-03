@@ -185,6 +185,11 @@ export default function NewConsultationPage() {
   // beta-gated, so the card says «قريباً» — not «مجانا» and not the catalogue
   // note «… أو 49 ر.س إضافي»: nothing charges 49.
   const aiConsultSoon = isTerminalToolHref(aiConsultService.route);
+  // l24 (owner ١٧): no «قريباً» card. While the AI consult route is terminal
+  // (it now redirects a client to the live quick question), the AI card opens
+  // that tool directly; the tool shows its points before it runs.
+  const AI_QUICK_ANSWER_HREF = "/ai/quick-answer";
+  const AI_QUICK_ANSWER_LINE = "سؤال قانوني سريع · تُعرض كلفته بالنقاط قبل التشغيل";
 
   const [step, setStep] = useState(1);
   const [path, setPath] = useState<ConsultPath | null>(null);
@@ -732,7 +737,7 @@ export default function NewConsultationPage() {
                 {/* AI */}
                 <motion.button
                   whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-                  onClick={() => { setPath("ai"); setStep(2); }}
+                  onClick={() => { if (aiConsultSoon) { router.push(AI_QUICK_ANSWER_HREF); return; } setPath("ai"); setStep(2); }}
                   className={`flex flex-col items-start gap-3 p-5 rounded-2xl border-2 transition-all ${
                     path === "ai"
                       ? "border-[#C8A762] bg-[#C8A762]/5"
@@ -745,7 +750,7 @@ export default function NewConsultationPage() {
                   <div className="text-right w-full">
                     <p className={`text-[14px] font-black ${isDark ? "text-white" : "text-zinc-900"}`}>ذكاء نظامي</p>
                     <p className={`text-[11px] mt-0.5 ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                      {aiConsultSoon ? COMING_SOON_BADGE_AR : `استشارة فورية · ${servicePriceLabel(aiConsultService)}`}
+                      {aiConsultSoon ? AI_QUICK_ANSWER_LINE : `استشارة فورية · ${servicePriceLabel(aiConsultService)}`}
                     </p>
                     {!aiConsultSoon && aiConsultService.priceNote && (
                       <p className={`text-[10px] mt-0.5 leading-relaxed ${isDark ? "text-zinc-500" : "text-slate-400"}`}>

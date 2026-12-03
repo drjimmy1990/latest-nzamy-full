@@ -1,11 +1,10 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Robot, Gavel, Paperclip } from "@phosphor-icons/react";
+import { Gavel, Paperclip } from "@phosphor-icons/react";
 import { Chip, staggerListVariants, staggerItemVariants } from "./WaShared";
 import type { WaStep, UserCategory } from "../types";
 import type { FloatingActorContext } from "../roleContext";
-import { COMING_SOON_BADGE_AR } from "@/constants/betaGatedRoutes";
 
 interface Props {
   step: WaStep;
@@ -58,9 +57,9 @@ function getContractTypes(category?: UserCategory | null, actorContext?: Floatin
 // number this flow has none of.
 const NO_FIXED_PRICE_NOTE = "تقدير غير مُلزِم — يؤكد الفريق الأتعاب قبل البدء";
 const CONTRACT_SERVICES = [
-  // Wave 1 task 6, fix round 1 (I3): the AI review is the beta-gated
-  // /ai/analyze?mode=doc — «قريباً», no «تقرير فوري».
-  { icon: <Robot size={20} weight="fill" />, label: "مراجعة AI", desc: "قيد الإعداد", price: COMING_SOON_BADGE_AR, val: "ai-review", colorClass: "border-emerald-400 dark:border-emerald-500", iconColor: "text-emerald-600 dark:text-emerald-400" },
+  // l24 (owner ١٧): the «مراجعة AI — قيد الإعداد / قريباً» option is gone —
+  // the AI review (/ai/analyze?mode=doc) is still beta-gated for clients, and
+  // no option may say «قريباً». It returns here when that tool opens to them.
   { icon: <Gavel size={20} weight="fill" />, label: "محامي متخصص", desc: "مراجعة كاملة + تقرير مخاطر مفصّل", price: NO_FIXED_PRICE_NOTE, val: "lawyer-review", colorClass: "border-[#C8A762]", iconColor: "text-[#C8A762]" },
 ];
 
