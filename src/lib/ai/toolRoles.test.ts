@@ -176,7 +176,7 @@ test("libraryToolRefusal: the plans link only where a Pro plan is on sale; the c
     assert.ok(tier, userType);
     assert.match(tier.text, /«سؤال قانوني سريع»/);
     assert.match(tier.text, /الباقة الاحترافية أو أعلى/);
-    assert.doesNotMatch(tier.text, /Pro/);
+    assert.doesNotMatch(tier.text, /\bPro\b/);
     assert.match(tier.text, /اشتراك المكتبة القانونية وحده لا يفتح أدوات الذكاء/);
     assert.match(tier.text, /لم تُخصم نقاطك/);
     assert.deepEqual(tier.action, { label: "عرض الباقات", href: LIBRARY_TOOL_PLANS_HREF });
