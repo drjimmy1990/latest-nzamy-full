@@ -124,7 +124,7 @@ import {
   VERIFY_PHONE_PATH,
 } from "@/lib/phoneOtp/phoneOtpRules";
 // LIVE-01 (batch l18): a signed-in visitor of /login goes to a safe ?next=.
-import { postLoginPath } from "@/lib/auth/postLoginPath";
+import { postLoginPath, signInReturnPath } from "@/lib/auth/postLoginPath";
 import { accountDevicePageGate } from "@/lib/devices/accountDeviceProxy";
 import {
   hasTokenPass,
@@ -1322,7 +1322,10 @@ async function proxyRoutes(req: NextRequest) {
     if (!user) {
       const loginUrl = req.nextUrl.clone();
       loginUrl.pathname = "/login";
-      loginUrl.searchParams.set("from", pathname);
+      // l24 (owner ١٦): the page's query rides INSIDE `from` (…/cases/<id>?tab=graph
+      // lands on the map after signing in) instead of beside it on /login's own address.
+      loginUrl.search = "";
+      loginUrl.searchParams.set("from", signInReturnPath(pathname, req.nextUrl.search));
       return NextResponse.redirect(loginUrl);
     }
 
