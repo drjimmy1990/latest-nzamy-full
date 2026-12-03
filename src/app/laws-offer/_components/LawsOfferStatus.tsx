@@ -41,6 +41,12 @@ import {
   parseLibraryTrialViewer,
   type LibraryTrialViewerState,
 } from "@/lib/campaigns/libraryTrialOffer";
+import {
+  FREE_ACTIVATE_CTA_AR,
+  FREE_ACTIVATE_CTA_FOUNDER_AR,
+  FREE_HEADLINE_AR,
+  FREE_HEADLINE_CLASS,
+} from "@/lib/campaigns/lawsOfferV4";
 import { CampaignCountdown } from "@/components/marketing/CampaignCountdown";
 import { useLibraryTrial } from "@/components/marketing/useLibraryTrial";
 
@@ -91,6 +97,13 @@ export function LawsOfferStatus() {
         <CampaignCountdown endsAt={live.endsAt} offsetMs={trial.offsetMs} onEnd={onEnd} />
       )}
 
+      {/* l23 (owner 1 Dec §١ item ١, place ٣): the activation card says «مجاناً» very large while the offer is open to this viewer */}
+      {(view === "guest" || view === "pending" || view === "eligible") && (
+        <p data-free-headline="activate" className={`${FREE_HEADLINE_CLASS} text-[#E6CD8E]`}>
+          {FREE_HEADLINE_AR}
+        </p>
+      )}
+
       {view === "loading" && <p className="text-white/70">جارٍ التحقق من حالة العرض…</p>}
 
       {view === "guest" && (
@@ -124,8 +137,9 @@ export function LawsOfferStatus() {
 
       {view === "eligible" && (
         <div className="space-y-3">
-          <Link href={LIBRARY_TRIAL_ACTIVATE_HREF} className={goldBtn}>
-            {founderSeat ? "فعّل الشهر مجاناً الآن ←" : "فعّل الشهر والمذكرة مجاناً الآن ←"}
+          {/* l23 (owner §١ item ١ ٣): his button words, large; a founder-seat holder gets no memo credit, so his button names the month only */}
+          <Link href={LIBRARY_TRIAL_ACTIVATE_HREF} className={`${goldBtn} w-full text-center text-lg font-black sm:w-auto sm:text-xl`}>
+            {founderSeat ? FREE_ACTIVATE_CTA_FOUNDER_AR : FREE_ACTIVATE_CTA_AR} ←
           </Link>
           <p className="text-sm text-white/75">
             تظهر لك فاتورة الباقة الشهرية ويُطبَّق كوبون{" "}

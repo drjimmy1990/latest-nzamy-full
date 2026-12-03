@@ -126,17 +126,17 @@ test("/laws mounts the counter band and the reviews (non-subscribers only)", () 
   assert.ok(/<VerifiedReviewsSection hideForSubscribers\b/.test(page));
 });
 
-// l21 fixer (review M2). NEGATIVE CONTROL (run, FAILED as expected): the band
-// put back right under <HeroMeter /> inside the hero → this test fails.
-test("M2: /founder mounts the founder band below the hero, never beside the real seats meter", () => {
+// l21 fixer (review M2) → l23 (owner س٢٥): the competing fraction is solved at
+// its root — the hero meter itself shows «المنضمون» and «المقاعد المتبقية» from
+// the ONE founder counter read, so /founder mounts no second, separately
+// fetched founder band (two reads could disagree).
+test("M2/l23: /founder has no separate founder band; the hero meter's seat line is the counter's", () => {
   const page = read("app/founder/page.tsx");
-  const hero = page.indexOf("<HeroMeter />");
-  const heroEnd = page.indexOf("</section>", hero);
-  const band = page.indexOf('<LibraryCounter variant="founder"');
-  assert.ok(hero > 0 && heroEnd > hero, "the hero meter stays in the hero");
-  assert.ok(band > heroEnd, "the founder band sits after the hero section closes");
-  assert.equal(page.split('<LibraryCounter variant="founder"').length, 2, "mounted once");
-  assert.ok(!page.slice(band, band + 80).includes('tone="onDark"'), "on the light band, not the dark hero");
+  assert.ok(page.includes("<HeroMeter />"), "the hero meter stays in the hero");
+  assert.ok(!page.includes("<LibraryCounter"), "no second founder number on the page");
+  const meter = codeOnly(read("app/founder/_components/HeroMeter.tsx"));
+  assert.ok(meter.includes("const { view, seats } = useFounderWindow();"));
+  assert.doesNotMatch(meter, /view\.seatsLeft|view\.seatsTotal/, "the meter never prints the real seat numbers");
 });
 
 // l21 fixer (correctness L4). NEGATIVE CONTROL (run, FAILED as expected): the

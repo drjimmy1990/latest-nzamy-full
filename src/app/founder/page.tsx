@@ -15,7 +15,6 @@ import { FOUNDER_BANNER_AR, SAMPLES_NOTE_AR } from "@/lib/campaigns/lawsOfferV4"
 import { FounderMemoBridge } from "./_components/FounderMemoBridge";
 import { FounderWindowProvider } from "./_components/FounderWindowProvider";
 import { HeroMeter } from "./_components/HeroMeter";
-import LibraryCounter from "@/components/marketing/LibraryCounter";
 import VerifiedReviewsSection from "@/components/reviews/VerifiedReviewsSection";
 import { JoinButton } from "./_components/JoinButton";
 import { LibraryGifs } from "./_components/LibraryGifs";
@@ -40,6 +39,9 @@ import { WindowLine } from "./_components/WindowLine";
  * Numbers: the price from quote() (landingCopy.ts, pinned to the manifest),
  * the dates, clock and seats from GET /api/v1/campaigns/active
  * (FounderWindowProvider). Nothing time-dependent renders on the server.
+ * l23 (owner س٢٥): the joined / left numbers SHOWN in the hero come from the
+ * founder counter (same provider); buying and the sold-out state stay on the
+ * real seats.
  */
 
 // l9 (owner register 14 item 62): the «other tool» output stays an internal
@@ -67,13 +69,22 @@ export const metadata = buildMetadata({
 const JOIN_ID = "join";
 /**
  * l21 (user decision 1 Dec 2026, owner v4.5 «07_استقاء…» §2 item ٢): the
- * owner's NEW founder video V5 (16:9, 1280×720, 203.8 s, 11.3 MB) and its
- * poster; its closing cards carry no date («لفترة محدودة وحتى اكتمال ١٬٠٩٦
- * مقعداً»). The older files (the 9:16 cut and the V16 WhatsApp cut) stay in
- * public/media/founder/, unused, so links already sent keep working.
+ * owner's founder video (16:9, 1280×720, 203.8 s) and its poster. The older
+ * files (the 9:16 cut and the V16 WhatsApp cut) stay in public/media/founder/,
+ * unused, so links already sent keep working.
+ *
+ * l23 (owner replies of 1 Dec 2026, §١ item ٣ «[!]»): the V5 poster and the
+ * video's opening card still carried the old end date (the end of March
+ * 2027). The owner's clean files are published under NEW names (v6): the old
+ * names are cached by Cloudflare and browsers (max-age), so a new name is the
+ * only way every visitor gets the clean copy at once. The v5 files are removed
+ * (nothing links them, and they carry the wrong date). The owner's clean video
+ * still showed the same dated pill for 5 seconds near its end (3:08–3:13,
+ * «باقة المحامي المؤسس · ١٬٠٩٦ مقعداً» + the old date): in v6 the date words
+ * are removed from that pill, nothing else changed.
  */
-const PROMO_VIDEO_SRC = "/media/founder/founder-promo-v5-16x9-720p.mp4";
-const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-v5-16x9.jpg";
+const PROMO_VIDEO_SRC = "/media/founder/founder-promo-v6-16x9-720p.mp4";
+const PROMO_POSTER_SRC = "/media/founder/founder-video-poster-v6-16x9.jpg";
 const PRICE = founderLandingPrice();
 // l20 (LAWYER30 spec v3.4 §7.2 item ٣): the stand-alone prices and the saving, from the price book.
 const SAVINGS = founderSavings();
@@ -230,14 +241,9 @@ export default function FounderPage() {
           </figure>
         </section>
 
-        {/* ── l21 fixer (review M2): the founder counter band, BELOW the hero —
-            never beside the real «المتبقي من المقاعد» of HeroMeter; the joined
-            count only (no «من ١٬٠٩٦»). ── */}
-        <div className={`${lightBase} pt-8`}>
-          <div className={wrap}>
-            <LibraryCounter variant="founder" />
-          </div>
-        </div>
+        {/* l23 (owner س٢٥): no separate founder counter band any more — the hero
+            meter shows «المنضمون» and «المقاعد المتبقية» from the same founder
+            counter read (FounderWindowProvider), so two reads can never disagree. */}
 
         {/* ── samples ── */}
         <section id="samples" aria-labelledby="founder-h2s" className={`${lightBase} scroll-mt-20 pb-5 pt-16 md:pt-20`}>

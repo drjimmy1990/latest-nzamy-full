@@ -27,9 +27,9 @@ test("the join card's price block", () => {
   assert.equal(amountAr(5), "٠٫٠٥");
 });
 
-test("fallback window = the manifest's (18 Nov 00:00 → 18 Dec 00:00 Riyadh, exclusive)", () => {
+test("fallback window = 18 Nov 00:00 → 1 Feb 2027 00:00 Riyadh, exclusive (l23: the owner's extension to 31 Jan)", () => {
   assert.equal(FOUNDER_FALLBACK_STARTS_AT, "2026-11-18T00:00:00+03:00");
-  assert.equal(FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE, "2026-12-18T00:00:00+03:00");
+  assert.equal(FOUNDER_FALLBACK_ENDS_AT_EXCLUSIVE, "2027-02-01T00:00:00+03:00");
 });
 
 test("seven eligible kinds", () => {
