@@ -33,6 +33,8 @@ interface Override {
   name: string;
   email: string;
   userType: string | null;
+  /** l24 (owner item ١٤): the shared kind-aware label; null when the profile is gone. */
+  accountTypeLabel?: string | null;
 }
 interface HistoryRow {
   action: string;
@@ -296,7 +298,7 @@ export default function AdminLibraryAccessPage() {
                   <input
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="السبب (إلزامي)"
+                    placeholder="السبب (إلزامي — ٣ أحرف على الأقل)"
                     className="rounded-xl border border-white/[0.08] bg-[#0d1117] px-3 py-2 text-sm text-white outline-none"
                   />
                   <button
@@ -308,6 +310,12 @@ export default function AdminLibraryAccessPage() {
                     حفظ الاستثناء
                   </button>
                 </div>
+                {/* l24 (owner item ١٩.٣): the button never goes grey without saying why. */}
+                {!busy && (!email.trim() || reason.trim().length < 3) && (email.trim() || reason.trim()) && (
+                  <p className="-mt-2 mb-4 text-[12px] font-bold text-amber-300">
+                    {!email.trim() ? "اكتب البريد الإلكتروني للحساب" : "اكتب سبب الاستثناء (٣ أحرف على الأقل)"} — ثم احفظ.
+                  </p>
+                )}
                 {state.overrideEndAvailable && (
                   <div className="mb-4 flex flex-wrap items-center gap-4 text-[12px] text-zinc-300">
                     <label className="flex items-center gap-2">
@@ -334,6 +342,7 @@ export default function AdminLibraryAccessPage() {
                       <li key={o.userId} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-[12px]">
                         <span className="text-zinc-200">
                           {o.name || "—"} <span dir="ltr" className="text-zinc-500">{o.email}</span>
+                          {o.accountTypeLabel && <span className="text-zinc-400"> · {o.accountTypeLabel}</span>}
                         </span>
                         <span className={o.allowed ? "text-emerald-300" : "text-red-300"}>{o.allowed ? "مفتوحة له" : "مغلقة عنه"}</span>
                         <span className="text-zinc-400">{o.reason}</span>

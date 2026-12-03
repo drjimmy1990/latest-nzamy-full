@@ -24,7 +24,8 @@ import {
  * New grants are made on /dashboard/admin/entitlements («منح اشتراك المكتبة»).
  */
 
-type Row = GrantListRow & { status: GrantStatus };
+/** l24 (owner item ١٤): account_type_label — the holder's kind-aware account type. */
+type Row = GrantListRow & { status: GrantStatus; account_type_label?: string | null };
 
 const STATUS_BADGE: Record<GrantStatus, string> = {
   active:   "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
@@ -273,6 +274,7 @@ export default function AdminLibrarySubscriptionsPage() {
                         </span>
                       </div>
                       <p className="text-[11px] text-zinc-500" dir="ltr">{r.user_email ?? r.user_id}</p>
+                      {r.account_type_label && <p className="text-[11px] text-zinc-400">{r.account_type_label}</p>}
                       <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-400">
                         <span>الباقة: <b className="text-zinc-200">{LIBRARY_PLAN_LABEL_AR[r.plan_ref] ?? r.plan_ref}</b></span>
                         <span>المصدر: <b className="text-zinc-200">{LIBRARY_SOURCE_LABEL_AR[r.source] ?? r.source}</b></span>

@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { Crown, ChartLine, CurrencyCircleDollar, Users, TrendDown, Warning, Tag, UserList } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { TIER_LABELS_AR } from "@/hooks/featureAccess";
+import { ACCOUNT_KIND_SHORT_LABEL_AR, type AccountKindKey } from "@/lib/admin/accountTypeConvert";
 
 /**
  * /dashboard/admin/subscriptions — the live subscriptions (C07, l16).
@@ -33,6 +34,20 @@ interface Stats {
   active_paid_subscriptions: number;
   active_subscriptions_by_plan: PlanRow[];
   test_accounts_excluded?: number;
+  /** l24 (owner item ١٤): lawyer / provider accounts per kind (accountKindKey). */
+  users_by_kind?: Partial<Record<AccountKindKey, number>>;
+  active_paid_by_kind?: Partial<Record<AccountKindKey, number>>;
+}
+
+/** The lawyer / provider kinds in a fixed order; a key with no count is left out. */
+const KIND_ORDER: AccountKindKey[] = [
+  "advocate", "consultant", "lawyer_unclassified", "lawyer_unknown",
+  "notary", "arbitrator", "bailiff", "provider_unclassified", "provider_unknown",
+];
+function kindLine(m: Partial<Record<AccountKindKey, number>> | undefined): string {
+  if (!m) return "—";
+  const parts = KIND_ORDER.filter((k) => (m[k] ?? 0) > 0).map((k) => `${ACCOUNT_KIND_SHORT_LABEL_AR[k]}: ${(m[k] ?? 0).toLocaleString("ar-SA")}`);
+  return parts.length ? parts.join(" · ") : "لا أحد";
 }
 
 const sar = (n: number) => `${Math.round(n).toLocaleString("ar-SA")} ر.س`;
@@ -62,6 +77,8 @@ export default function AdminSubscriptionsPage() {
           active_paid_subscriptions: typeof d.active_paid_subscriptions === "number" ? d.active_paid_subscriptions : 0,
           active_subscriptions_by_plan: Array.isArray(d.active_subscriptions_by_plan) ? d.active_subscriptions_by_plan : [],
           test_accounts_excluded: d.test_accounts_excluded,
+          users_by_kind: d.users_by_kind && typeof d.users_by_kind === "object" ? d.users_by_kind : undefined,
+          active_paid_by_kind: d.active_paid_by_kind && typeof d.active_paid_by_kind === "object" ? d.active_paid_by_kind : undefined,
         });
       })
       .catch(() => alive && setFailed(true))
@@ -139,6 +156,18 @@ export default function AdminSubscriptionsPage() {
               );
             })}
           </div>
+
+          {/* l24 (owner item ١٤): licensed advocates and legal consultants apart. */}
+          {!loading && stats && (stats.users_by_kind || stats.active_paid_by_kind) && (
+            <div className={`${card} p-4 space-y-1.5 text-[12px]`}>
+              <p className={isDark ? "text-zinc-300" : "text-slate-600"}>
+                <b>الحسابات المسجّلة حسب الصفة:</b> {kindLine(stats.users_by_kind)}
+              </p>
+              <p className={isDark ? "text-zinc-300" : "text-slate-600"}>
+                <b>الاشتراكات المدفوعة النشطة حسب الصفة:</b> {kindLine(stats.active_paid_by_kind)}
+              </p>
+            </div>
+          )}
 
           <p className={`text-[12px] font-bold ${isDark ? "text-zinc-400" : "text-slate-500"}`}>الباقات والمشتركون النشطون</p>
           {!loading && plans.length === 0 && (

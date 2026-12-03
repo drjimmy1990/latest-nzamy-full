@@ -38,6 +38,8 @@ interface AdminUserRow {
   /** profiles.phone (E.164) — owner answer ٢٣٥ §4: shown beside the name and e-mail. */
   phone: string | null;
   user_type: string | null;
+  /** l24 (owner item ١٤): «مستشار قانوني» / «محامٍ مرخّص» / … from GET /api/v1/admin/users. */
+  account_type_label?: string;
   subscription: { tier: string; status: string; current_period_end: string | null } | null;
   /** null when the balance read failed — shown as «—». */
   credit_balance: number | null;
@@ -231,6 +233,7 @@ export default function AdminEntitlementsPage() {
                 <UserCircle size={26} className="text-zinc-600 flex-shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-bold text-white truncate">{u.display_name ?? "—"}</p>
+                  {u.account_type_label && <p className="text-[11px] font-bold text-zinc-400 truncate">{u.account_type_label}</p>}
                   <p className="text-[11px] text-zinc-500 truncate">{u.email ?? u.id}</p>
                   <p className="text-[11px] text-zinc-500 truncate">الجوال: <span dir="ltr" className="font-mono">{u.phone || "—"}</span></p>
                   <AccountFactsPanel phone={u.phone} facts={u.facts} />
@@ -257,6 +260,7 @@ export default function AdminEntitlementsPage() {
             <>
               <div className="mb-5 rounded-xl bg-white/[0.03] border border-white/[0.06] p-4">
                 <p className="text-[14px] font-black text-white">{selected.display_name ?? "—"}</p>
+                {selected.account_type_label && <p className="text-[11px] font-bold text-zinc-400">{selected.account_type_label}</p>}
                 <p className="text-[11px] text-zinc-500">{selected.email || "—"}</p>
                 <p className="text-[11px] text-zinc-500">الجوال: <span dir="ltr" className="font-mono">{selected.phone || "—"}</span></p>
                 <div className="mt-3 flex gap-4 text-[12px]">

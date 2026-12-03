@@ -38,6 +38,12 @@ const ADMIN_SHORTCUTS: { href: string; label: string; icon: React.ElementType; c
   { href: "/dashboard/admin/settings",              label: "إعدادات المنصة",  icon: Gear,        color: "text-emerald-400" },
 ];
 
+// l24 (owner item ١٩.٣): explicit colours only — gold-tinted pill with light
+// gold text for the active tab (≈ 12:1 on the console's #0a0a0f), zinc-400
+// text for the others. Pinned by adminForms.l24.test.ts.
+const ACTIVE_TAB_CLS = "bg-[#C8A762]/15 text-[#f3e3bd] border-[#C8A762]/50 shadow-[0_4px_20px_rgba(0,0,0,0.2)]";
+const IDLE_TAB_CLS = "border-transparent text-[#a1a1aa] hover:bg-[#ffffff0d] hover:text-[#e4e4e7]";
+
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 type ActiveTab = "overview"|"system"|"library"|"community"|"marketplace"|"erp"|"team"|"corporates";
 
@@ -90,12 +96,15 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-2 pb-2 overflow-x-auto no-scrollbar mask-fade-right">
+      {/* Tabs — l24 (owner item ١٩.٣): the active tab read as light text on a
+          white pill in dark mode. Its colours are now explicit hex values
+          (ACTIVE_TAB_CLS / IDLE_TAB_CLS), which no theme rule in globals.css
+          remaps — no bg-white*, no gray-50/100/200, no text-white. */}
+      <div className="flex items-center gap-2 pb-2 overflow-x-auto no-scrollbar mask-fade-right" role="tablist">
         {TABS.map(t=>(
-          <button key={t.id} onClick={()=>setActiveTab(t.id)}
-            className={`flex items-center gap-2 px-4 py-3 text-[12px] font-bold rounded-2xl transition-all duration-300 whitespace-nowrap ${
-              activeTab===t.id?"bg-white/10 text-white shadow-[0_4px_20px_rgba(0,0,0,0.2)] border border-white/10":"text-zinc-500 hover:bg-white/5 hover:text-zinc-300"}`}>
+          <button key={t.id} onClick={()=>setActiveTab(t.id)} role="tab" aria-selected={activeTab===t.id}
+            className={`flex items-center gap-2 px-4 py-3 text-[12px] font-bold rounded-2xl transition-all duration-300 whitespace-nowrap border ${
+              activeTab===t.id ? ACTIVE_TAB_CLS : IDLE_TAB_CLS}`}>
             <t.icon size={16} weight={activeTab===t.id ? "fill" : "regular"} />{t.label}
           </button>
         ))}

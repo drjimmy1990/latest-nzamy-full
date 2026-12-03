@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { pickPlanRow } from "@/lib/payments/pickPlanRow";
+import { accountKindFields, readAccountKinds } from "@/lib/admin/accountKindServer";
 
 /**
  * GET /api/v1/admin/subscriptions — List all subscriptions with user info
@@ -74,8 +75,22 @@ export async function GET(request: NextRequest) {
       return dbErrorJson("admin/subscriptions GET", error);
     }
 
+    // l24 (owner item ١٤): the subscriber's profile also carries account_kind /
+    // account_type_label («مستشار قانوني» / «محامٍ مرخّص» / …).
+    const subs = (data ?? []) as Array<Record<string, unknown>>;
+    const holder = (r: Record<string, unknown>) =>
+      (Array.isArray(r.profiles) ? r.profiles[0] : r.profiles) as Record<string, unknown> | null | undefined;
+    const kinds = await readAccountKinds(
+      adminClient,
+      subs.map((r) => ({ id: holder(r)?.id, user_type: holder(r)?.user_type })),
+    );
+    const withLabels = subs.map((r) => {
+      const p = holder(r);
+      return p ? { ...r, profiles: { ...p, ...accountKindFields(kinds, p.id, p.user_type) } } : r;
+    });
+
     return NextResponse.json({
-      data: data ?? [],
+      data: withLabels,
       total: count ?? 0,
       page,
       limit,

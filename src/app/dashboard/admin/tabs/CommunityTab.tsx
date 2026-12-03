@@ -3,14 +3,22 @@ import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { ChatTeardrop, Check, X, MagnifyingGlass, Flag, UsersThree } from "@phosphor-icons/react";
 import { adminToast } from "@/components/admin/adminToast";
+import { accountTypeLabelAr, baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 
-const TYPE_LABELS: Record<string, string> = {
-  lawyer: "محامي",
-  firm: "شركة محاماة",
-  notary: "مكتب توثيق",
-  arbitrator: "محكم",
-  bailiff: "منفذ أحكام",
-};
+/**
+ * l24 (owner item ١٤): a verification row's type in the console's one
+ * vocabulary (accountTypeConvert.ts). A lawyer row carries practiceKind
+ * (GET /api/v1/admin/verifications) — «مستشار قانوني» or «محامٍ مرخّص»,
+ * never «محامي» for both; a provider row's type IS its sub_role
+ * (bailiff = «مراجع حكومي», as on provider-verification).
+ */
+const PROVIDER_SUB_ROLES = new Set(["notary", "arbitrator", "bailiff"]);
+function verificationTypeLabel(e: { type?: string; practiceKind?: string }): string {
+  if (e.type === "lawyer") return accountTypeLabelAr("lawyer", e.practiceKind);
+  if (e.type === "firm") return baseAccountTypeLabelAr("firm");
+  if (e.type && PROVIDER_SUB_ROLES.has(e.type)) return accountTypeLabelAr("provider", e.type);
+  return e.type ?? "—";
+}
 
 const card = "bg-[#0f0f16] border border-white/[0.07] rounded-2xl";
 const STATUS_CFG: Record<string, { cls: string; label: string }> = {
@@ -175,7 +183,7 @@ export default function CommunityTab() {
                   </td>
                   <td className="px-4 py-3">
                     <span className="text-[11px] text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-full">
-                      {TYPE_LABELS[e.type] || e.type}
+                      {verificationTypeLabel(e)}
                     </span>
                   </td>
                   <td className="px-4 py-3">

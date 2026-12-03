@@ -73,6 +73,12 @@ export interface ViewAsTarget {
   email: string | null;
   userType: string | null;
   isDemo: boolean;
+  /**
+   * l24 (owner item ١٤): lawyer_profiles.practice_kind / provider_profiles.sub_role —
+   * null when the account has no such row, absent when not read (another type,
+   * or a failed read), so the header never calls a consultant «محامي».
+   */
+  kind?: string | null;
 }
 
 export interface ViewAsHome {
@@ -129,12 +135,23 @@ export async function readViewAsTarget(admin: SupabaseClient, targetId: string):
   const r = (await admin.from("profiles").select("*").eq("id", targetId).maybeSingle()) as Res;
   if (r.error || !r.data) return null;
   const p = r.data as Row;
+  const userType = str(p.user_type);
+  let kind: string | null | undefined;
+  if (userType === "lawyer" || userType === "provider") {
+    const k = (await admin
+      .from(userType === "lawyer" ? "lawyer_profiles" : "provider_profiles")
+      .select(userType === "lawyer" ? "practice_kind" : "sub_role")
+      .eq("user_id", targetId)
+      .maybeSingle()) as Res;
+    if (!k.error) kind = str(((k.data ?? {}) as Row)[userType === "lawyer" ? "practice_kind" : "sub_role"]);
+  }
   return {
     id: targetId,
     name: str(p.display_name) ?? str(p.full_name),
     email: str(p.email),
-    userType: str(p.user_type),
+    userType,
     isDemo: p.is_demo === true,
+    ...(kind === undefined ? {} : { kind }),
   };
 }
 
