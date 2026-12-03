@@ -19,12 +19,12 @@ import {
 // «قريباً»), the «التقارير» button and the finance and contracts links (both
 // DashboardComingSoon), the «متطوع جديد» button (the form saves nothing yet),
 // the panel of unfinished modules and the production notes «وحدة التبرعات غير
-// مربوطة بعد» / «لا تُعرض هنا أرقام بعد» are gone from this home. The
-// sections a society can open are listed below; the sample compliance log and
+// مربوطة بعد» / «لا تُعرض هنا أرقام بعد» are gone from this home. So are the
+// volunteers and compliance links: both pages save nothing yet (the owner's
+// «روابط غير حافظة»; UNFINISHED_PAGE_ROUTES in navigation.deadRoutes.ts). What
+// a society can open today is listed below; the sample compliance log and
 // donations feed stay in a demo build only.
 const SECTIONS = [
-  { label: "إدارة المتطوعين",          href: "/dashboard/ngo/volunteers" },
-  { label: "الامتثال والحوكمة",        href: "/dashboard/ngo/compliance" },
   { label: "السؤال القانوني السريع",   href: "/ai/quick-answer" },
   { label: "المكتبة القانونية",        href: "/laws" },
 ];
@@ -95,7 +95,7 @@ export default function NGODashboard() {
             </div>
 
             <h1 className={`text-4xl md:text-5xl font-bold tracking-tighter leading-none mb-3 ${isDark ? "text-white" : "text-slate-900"}`}>
-              {user.name || "جمعية البر الأهلية"}
+              {user.name || "الجمعية"}
             </h1>
             <p className={`max-w-[52ch] text-base leading-relaxed ${muted}`}>
               لوحة الجمعية في منصة نظامي.

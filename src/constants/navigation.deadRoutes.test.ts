@@ -15,6 +15,8 @@ import {
   DEAD_PAGE_REDIRECTS,
   DEFERRED_PAGE_ROUTES,
   LEGACY_CONSULT_PATH,
+  UNFINISHED_PAGES_KEPT,
+  UNFINISHED_PAGE_ROUTES,
   deadPageRedirectFor,
   hasDeadText,
   isBetaParkedHref,
@@ -85,6 +87,30 @@ test("drift: the scan's own rule catches a notice page and spares a live one (de
   assert.equal(rendersComingSoon("<OpenRequestsList />\n<MyMarketplaceDashboard />"), false, "open requests first: live");
   assert.equal(rendersComingSoon('const u = useToolUsable("x");\nif (!u) return <DashboardComingSoon />;'), false, "a tool-status page is live");
   assert.equal(rendersComingSoon("// renders DashboardComingSoon in a comment only"), false);
+});
+
+test("drift: every page that opens with the unfinished-module note is either off the menus or kept on purpose", () => {
+  const listed = new Set([...COMING_SOON_PAGE_ROUTES, ...Object.keys(UNFINISHED_PAGE_ROUTES), ...Object.keys(UNFINISHED_PAGES_KEPT)]);
+  const withNote = pagesOnDisk()
+    .filter((p) => /<UnfinishedModuleNote\b/.test(readFileSync(p.file, "utf8")))
+    .map((p) => p.route);
+  assert.ok(withNote.length >= 15, `the scan found ${withNote.length} pages`);
+  assert.deepEqual(withNote.filter((r) => !listed.has(r)), [], "a page says «هذه الوحدة لم تكتمل بعد» but no list decides whether menus link it");
+  const noteSet = new Set(withNote);
+  // The volunteers' form shares the list page's note; it must still save nothing.
+  const FORM_OF_A_NOTED_PAGE = new Set(["/dashboard/ngo/volunteers/new"]);
+  for (const route of [...Object.keys(UNFINISHED_PAGE_ROUTES), ...Object.keys(UNFINISHED_PAGES_KEPT)]) {
+    if (FORM_OF_A_NOTED_PAGE.has(route)) continue;
+    assert.ok(noteSet.has(route), `${route} no longer carries the note — built? take it out of the list`);
+  }
+  const form = read("src/app/dashboard/ngo/volunteers/new/page.tsx");
+  assert.doesNotMatch(form, /fetch\(|supabase|\.insert\(|apiFetch|createVolunteer/, "the volunteers' form saves now — take it out of UNFINISHED_PAGE_ROUTES");
+  for (const [route, why] of Object.entries({ ...UNFINISHED_PAGE_ROUTES, ...UNFINISHED_PAGES_KEPT })) {
+    assert.ok(existsSync(path.join(APP, ...route.split("/").filter(Boolean), "page.tsx")), `${route} has no page`);
+    assert.ok(why.length > 30, `${route}: say why`);
+  }
+  for (const route of Object.keys(UNFINISHED_PAGE_ROUTES)) assert.equal(isDeadHref(route, "ngo"), true, route);
+  assert.equal(isDeadHref("/dashboard/firm/finance", "firm"), false, "the firm's ledger page stays on the menus");
 });
 
 test("DEFERRED_PAGE_ROUTES: each is a real page with a written reason", () => {

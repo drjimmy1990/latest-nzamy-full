@@ -15,7 +15,9 @@
  *     navigation.deadRoutes.test.ts walks src/app and fails when this list and
  *     the pages drift apart, so a new «قريباً» page cannot be linked silently;
  *   - DEFERRED_PAGE_ROUTES below: the few pages that say «قريباً» without that
- *     component, each with the reason.
+ *     component, each with the reason;
+ *   - UNFINISHED_PAGE_ROUTES below: pages that open with «هذه الوحدة لم تكتمل
+ *     بعد» and save nothing.
  * A page that decides from tool-status (useToolUsable: /ai/quick-answer,
  * /ai/contract-negotiator) is a live tool and is not listed.
  *
@@ -155,6 +157,28 @@ export const DEFERRED_PAGE_ROUTES: Readonly<Record<string, string>> = Object.fre
 });
 
 /**
+ * Pages that open with «هذه الوحدة لم تكتمل بعد» (UnfinishedModuleNote) and
+ * save nothing — the owner's «روابط غير حافظة» (item ١٧, the association's
+ * home) — and why. navigation.deadRoutes.test.ts fails when a page renders
+ * that note and is in neither this list, COMING_SOON_PAGE_ROUTES nor
+ * UNFINISHED_PAGES_KEPT.
+ */
+export const UNFINISHED_PAGE_ROUTES: Readonly<Record<string, string>> = Object.freeze({
+  "/dashboard/firm/secondment/new": "a fixed form with sample lawyers; nothing is posted (the note: «غير متاحة بعد — لا نشر ولا استقبال ولا تعاقد»)",
+  "/dashboard/ngo/volunteers": "an empty list: saving a volunteer is not built (the note: «لا يُحفظ المتطوع بعد»)",
+  "/dashboard/ngo/volunteers/new": "the registration form only checks the format and saves nothing (the volunteers' note)",
+  "/dashboard/ngo/compliance": "the checklist is lost on reload; no assessment is saved (the note: «لا يُحفظ التقييم»)",
+});
+
+/**
+ * Pages that carry the unfinished-module note but do real work, so menus keep
+ * them (a decision, not an oversight).
+ */
+export const UNFINISHED_PAGES_KEPT: Readonly<Record<string, string>> = Object.freeze({
+  "/dashboard/firm/finance": "the firm's time, client-trust and expense ledger (FinanceLedgerTabs) and the points card work; only the revenue summary is unfinished",
+});
+
+/**
  * /marketplace and everything under it: while the single-firm beta parks the
  * market (BETA_MONOPOLY_MODE), src/app/marketplace/layout.tsx sends the whole
  * tree to /services, so a link there is a dead end. The caller passes the
@@ -172,7 +196,11 @@ export const UNBUILT_BADGES: readonly string[] = ["قريباً", "قيد الت
 /** The words that tell a user a thing does not work yet. */
 export const DEAD_TEXT_RE = /قريباً|قيد التفعيل|غير متاح|غير مكتمل/;
 
-const routePatterns: readonly RegExp[] = [...COMING_SOON_PAGE_ROUTES, ...Object.keys(DEFERRED_PAGE_ROUTES)].map(
+const routePatterns: readonly RegExp[] = [
+  ...COMING_SOON_PAGE_ROUTES,
+  ...Object.keys(DEFERRED_PAGE_ROUTES),
+  ...Object.keys(UNFINISHED_PAGE_ROUTES),
+].map(
   (route) => new RegExp(`^${route.replace(/[.*+?^${}()|\\]/g, "\\$&").replace(/\\?\[[^\]]+\\?\]/g, "[^/]+")}$`),
 );
 
