@@ -129,7 +129,8 @@ test("profile + target: scoped reads, demo flag passed through", async () => {
   assertScoped(log);
   assert.equal(p?.isDemo, true);
   assert.equal(p?.lawyer?.verificationStatus, "verified");
-  assert.deepEqual(t, { id: TARGET, name: "محامٍ تجريبي", email: "d@example.test", userType: "lawyer", isDemo: true });
+  // l24 (owner item ١٤): a lawyer's header carries the practice kind.
+  assert.deepEqual(t, { id: TARGET, name: "محامٍ تجريبي", email: "d@example.test", userType: "lawyer", isDemo: true, kind: "advocate" });
 });
 
 test("audit rows: start + page carry admin, target, session, page and the start time", () => {
