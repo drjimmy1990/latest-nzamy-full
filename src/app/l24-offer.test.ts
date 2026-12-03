@@ -12,6 +12,8 @@
  * D:\nzwt\reports\l24-offer.md):
  *   - lawsCounterCta naming the memo for every signed-in lawyer
  *     (`const memo = true`) → «the /laws link» fails;
+ *   - the seat read taking a missing field as «no seat», or the route
+ *     omitting founderSeat when it found none → «the /laws link» fails;
  *   - day0NamesFreeMemo without the founder check → «day 0» fails;
  *   - lawsOfferShownView keeping "loading" after the timeout → «never hangs» fails;
  *   - the h1's free span moved under the offer's words → «/laws-offer h1» fails;
@@ -46,6 +48,7 @@ import {
   LAWS_OFFER_STATUS_TIMEOUT_MS,
   guestPopupCopy,
   lawsOfferShownView,
+  libraryTrialViewerFounderSeatRead,
   type LawsOfferView,
 } from "../lib/campaigns/libraryTrialOffer.ts";
 import { TRIAL_DONE_FREE_LEAD_AR, TRIAL_FREE_MEMO_LINE_AR, parseTrialActivation, trialActivationDoneAr } from "../lib/payments/checkoutView.ts";
@@ -204,8 +207,20 @@ test("the /laws link: «فعّل شهرك ومذكرتك المجانية (٠ ر
   }
   assert.deepEqual(lawsCounterCta(true, "LAWYER30", { signedIn: true, userType: "individual", founderSeat: false }), LAWS_CTA_PLANS);
   assert.deepEqual(lawsCounterCta(false, "LAWYER30", { signedIn: false, userType: null }), LAWS_CTA_PLANS);
+  // the seat as read: only an explicit false (a real read that found no seat) lets the memo be named
+  assert.equal(libraryTrialViewerFounderSeatRead(true, { state: "eligible", campaign: {}, founderSeat: false }), false);
+  assert.equal(libraryTrialViewerFounderSeatRead(true, { state: "verify", campaign: {}, founderSeat: true }), true);
+  assert.equal(libraryTrialViewerFounderSeatRead(true, { state: "eligible", campaign: {} }), null, "the route's seat read failed");
+  assert.equal(libraryTrialViewerFounderSeatRead(false, { state: "eligible", founderSeat: false }), null, "a 503");
+  assert.equal(libraryTrialViewerFounderSeatRead(true, { state: "free_for_all", founderSeat: false }), null);
+  assert.equal(libraryTrialViewerFounderSeatRead(true, { state: "eligible", founderSeat: "false" }), null);
+  assert.equal(libraryTrialViewerFounderSeatRead(true, null), null);
+  const route = code("app/api/v1/library/trial/route.ts");
+  assert.ok(route.includes('.in("status", ["reserved", "pending_verification", "active"])'), "the seats 20261220_20 gives no memo");
+  assert.ok(route.includes("...(!seat.error && Array.isArray(seat.data) ? { founderSeat: seat.data.length > 0 } : {}),"));
   const band = code("components/marketing/LibraryCounter.tsx");
   assert.ok(band.includes("window.setTimeout(() => ctrl.abort(), LAWS_OFFER_READ_TIMEOUT_MS)"), "the seat read cannot hang");
+  assert.ok(band.includes("return libraryTrialViewerFounderSeatRead(res.ok, await res.json().catch(() => null));"));
   assert.ok(band.includes(".catch(() => null)"), "a failed read → null → the month alone");
 });
 

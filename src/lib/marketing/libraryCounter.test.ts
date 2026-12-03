@@ -85,7 +85,7 @@ test("/laws: the LAWYER30 call only while that campaign is live", () => {
   const band = codeOnly(read("components/marketing/LibraryCounter.tsx"));
   assert.ok(band.includes("user.loading ? null : { signedIn: user.isLoggedIn, userType: user.userType ?? null, founderSeat },"));
   assert.ok(band.includes('useLawyerFounderSeat(show && lawyer30.live && !user.loading && user.isLoggedIn && user.userType === "lawyer")'));
-  assert.ok(band.includes('parseLibraryTrialViewer(res.ok, body) === "unknown" ? null : libraryTrialViewerFounderSeat(res.ok, body)'));
+  assert.ok(band.includes("return libraryTrialViewerFounderSeatRead(res.ok, await res.json().catch(() => null));"));
 });
 
 test("settings: all six fields, whole numbers in range, step_min <= step_max, launch_at with its offset", () => {

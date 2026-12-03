@@ -40,8 +40,7 @@ import {
   LIBRARY_TRIAL_ENDPOINT,
   LIBRARY_TRIAL_VIEWER_ENDPOINT,
   libraryTrialFromApi,
-  libraryTrialViewerFounderSeat,
-  parseLibraryTrialViewer,
+  libraryTrialViewerFounderSeatRead,
 } from "@/lib/campaigns/libraryTrialOffer";
 
 export type LibraryCounterVariant = "laws-offer" | "laws" | "founder";
@@ -91,8 +90,9 @@ function useLawyer30Live(enabled: boolean): { live: boolean; code: string | null
 
 /**
  * l24 (owner item ١١ place ٥): does this signed-in lawyer hold a founder seat?
- * GET /api/v1/library/trial → `founderSeat`. null while unread, on a timeout
- * or on any failed read — and lawsCounterCta then names the month alone,
+ * GET /api/v1/library/trial → `founderSeat` (an explicit true / false). null
+ * while unread, on a timeout, on any failed read or when the route could not
+ * read the seat (the field is absent) — and lawsCounterCta then names the month alone,
  * never the free memo (20261220_20 gives a founder seat no memo credit).
  */
 function useLawyerFounderSeat(enabled: boolean): boolean | null {
@@ -104,8 +104,7 @@ function useLawyerFounderSeat(enabled: boolean): boolean | null {
     const timer = window.setTimeout(() => ctrl.abort(), LAWS_OFFER_READ_TIMEOUT_MS);
     fetch(LIBRARY_TRIAL_VIEWER_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store", signal: ctrl.signal })
       .then(async (res) => {
-        const body = await res.json().catch(() => null);
-        return parseLibraryTrialViewer(res.ok, body) === "unknown" ? null : libraryTrialViewerFounderSeat(res.ok, body);
+        return libraryTrialViewerFounderSeatRead(res.ok, await res.json().catch(() => null));
       })
       .catch(() => null)
       .then((s) => {

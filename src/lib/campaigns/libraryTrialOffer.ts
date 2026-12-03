@@ -344,6 +344,18 @@ export function libraryTrialViewerFounderSeat(ok: boolean, body: unknown): boole
   return ok && isObject(body) && body.founderSeat === true;
 }
 
+/**
+ * l24 (owner item ١١ place ٥): the seat as READ — true / false only when the
+ * route answered and said so (it sends false after a read that found no
+ * seat), null for a failed request, an unreadable body, an unknown state or a
+ * missing field (the route's failed seat read). The /laws link names the free
+ * memo only on false.
+ */
+export function libraryTrialViewerFounderSeatRead(ok: boolean, body: unknown): boolean | null {
+  if (parseLibraryTrialViewer(ok, body) === "unknown" || !isObject(body)) return null;
+  return typeof body.founderSeat === "boolean" ? body.founderSeat : null;
+}
+
 /** The founder-seat holder's line on /laws-offer instead of the free memo credit. */
 export const LAWS_OFFER_FOUNDER_MEMO_AR =
   "ولأن لك مقعداً في باقة المحامي المؤسس، فمذكراتك القانونية ضمن أعمال باقتك الستة، ولا يُضاف معها رصيد المذكرة المجانية.";
