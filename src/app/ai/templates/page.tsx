@@ -6,7 +6,7 @@ import {
   BookOpen, MagnifyingGlass, Sparkle, ArrowLeft,
   FileText, Seal, ChatCircleText, FileMagnifyingGlass,
   BookmarksSimple, Gavel, ShieldCheck, Buildings,
-  Users, Brain, Clock, Download, ArrowUpRight,
+  Users, Brain, Clock, ArrowUpRight,
   FunnelSimple, X, Crown,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
@@ -14,7 +14,6 @@ import Link from "next/link";
 import LawyerToolLink from "@/components/ai/LawyerToolLink";
 import { useUser } from "@/hooks/useUser";
 import { canSeeLawyerTools, isLawyerOnlyAiHref } from "@/lib/ai/lawyerOnlyTools";
-import { COMING_SOON_BADGE_AR } from "@/constants/betaGatedRoutes";
 
 // ─── Types & Imports ─────────────────────────────────────────────────────────
 import { TemplateCategory, Complexity, LegalArea, Template, TEMPLATES, CAT_CONFIG, COMPLEXITY_CONFIG, AREA_LABELS, GroupKey, GROUPS } from './_data';
@@ -357,11 +356,8 @@ export default function TemplatesPage() {
                     {selected.category === "contract" ? "ابدأ الصياغة بالذكاء الاصطناعي" : "استخدام هذا القالب"}
                     <ArrowLeft size={14} />
                   </Link>
-                ) : (
-                  <span aria-disabled="true" className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-[#0B3D2E] text-[#C8A762] font-bold text-[14px] opacity-60 cursor-not-allowed">
-                    <Download size={16} /> تنزيل القالب · {COMING_SOON_BADGE_AR}
-                  </span>
-                )}
+                ) : null /* owner item ١٧ (l25): a template with no tool shows no
+                   dead «تنزيل القالب · قريباً» button — only «رجوع للمكتبة». */}
                 <button onClick={() => setSelected(null)}
                   className={`w-full py-2.5 rounded-2xl text-[13px] font-medium border transition-colors ${isDark ? "border-white/[0.07] text-zinc-400 hover:bg-white/[0.04]" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
                   رجوع للمكتبة

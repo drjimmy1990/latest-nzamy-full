@@ -3,7 +3,6 @@
 import { useRef } from 'react';
 import { motion, useInView } from 'framer-motion';
 import Link from 'next/link';
-import { COMING_SOON_BADGE_AR } from '@/constants/betaGatedRoutes';
 import ServiceJsonLd from '@/components/seo/ServiceJsonLd';
 import { servicePriceOffers } from '@/lib/publicSeo/servicePriceOffers';
 // The plan prices: one module, also read by the Offer JSON-LD above.
@@ -162,12 +161,13 @@ export default function CorporateServicePage() {
                 </div>
               ))}
             </div>
+            {/* Owner item ١٧ (l25): /ai/corp/compliance is a «قريباً» page; the
+                full assessment is requested on the live 360° page instead. */}
             <Link
-              href="/ai/corp/compliance"
+              href="/services/corporate/health-check"
               className="mt-6 flex items-center justify-center gap-2 w-full py-3 bg-royal/8 text-royal text-sm font-semibold rounded-xl hover:bg-royal/15 transition-colors"
             >
               اعمل تقييماً كاملاً
-              <span className="rounded-full border border-current px-1.5 py-0.5 text-[10px] font-bold opacity-80">{COMING_SOON_BADGE_AR}</span>
             </Link>
           </div>
         </FadeUp>
