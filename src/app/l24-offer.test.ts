@@ -295,8 +295,13 @@ test("the SQL: 20261224_10 extends only the 1 Dec LAWYER30 row, never shortens, 
   assert.ok(body.includes("verify: OK"));
   assert.doesNotMatch(body, /\bdelete\b|\btruncate\b|\binsert into public\.verified_library_trial_campaign/i, "an update of one row only");
   const verify = readRoot("supabase/migrations/_verify.sql").trimEnd();
-  assert.ok(verify.endsWith("-- <<< verify:l24_offer"), "the l24 block is the last one");
-  const block = verify.slice(verify.lastIndexOf("-- >>> verify:l24_offer"));
+  // l24 integration: other l24 blocks (l24_admin) follow it, so the block is
+  // pinned by its own markers, once, after every l21 block — not as the file's end.
+  const open = verify.indexOf("-- >>> verify:l24_offer");
+  const close = verify.indexOf("-- <<< verify:l24_offer");
+  assert.ok(open > verify.lastIndexOf("-- <<< verify:l21_") && close > open, "the l24 block is closed and comes after the l21 blocks");
+  assert.equal(verify.split("-- >>> verify:l24_offer").length, 2, "one l24_offer block");
+  const block = verify.slice(open, close);
   assert.ok(block.includes("c.ends_at = '2027-01-31 23:59:59+03'::timestamptz"));
   assert.ok(verify.includes("c.ends_at in ('2026-12-31 23:59:59+03'::timestamptz, '2027-01-31 23:59:59+03'::timestamptz)"), "l21's check accepts the extension");
 });
