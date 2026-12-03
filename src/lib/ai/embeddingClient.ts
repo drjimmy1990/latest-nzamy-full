@@ -16,7 +16,20 @@
  *      `cohere`, `jina`, `cloudflare`, and `openai-compatible` (`BAAI/bge-m3`,
  *      `Qwen3-Embedding`, Ollama, vLLM). The Gemini models can run through
  *      Google Cloud Vertex AI instead of AI Studio (`GRAPH_RAG_EMBEDDING_BACKEND=vertex`).
+ *      The Vertex login itself (service account, token, model address) lives in
+ *      vertexAuth.ts, shared with the generateContent checks (batch l24).
  */
+
+import {
+  forgetVertexToken,
+  parseVertexServiceAccount,
+  vertexAccessToken as vertexLogin,
+  vertexLocation,
+  vertexModelUrl,
+  vertexProjectId,
+} from "./vertexAuth.ts";
+
+export { resetVertexTokenCache } from "./vertexAuth.ts";
 
 export type EmbeddingProvider =
   | "gemini"
@@ -195,92 +208,24 @@ export interface VertexCredentials {
 
 type ProviderCredentials = { apiKey: string; baseUrl?: string; accountId?: string; vertex?: VertexCredentials };
 
-const vertexAccountCache = new Map<string, VertexCredentials | null>();
-
 export function resolveVertexCredentials(env: Record<string, string | undefined>): VertexCredentials | null {
   if ((env.GRAPH_RAG_EMBEDDING_BACKEND || "").trim().toLowerCase() !== "vertex") return null;
-  const encoded = (env.VERTEX_SERVICE_ACCOUNT_JSON_B64 || "").trim();
-  if (!encoded) return null;
-  let account = vertexAccountCache.get(encoded);
-  if (account === undefined) {
-    account = null;
-    try {
-      const sa = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as Record<string, unknown>;
-      const clientEmail = typeof sa.client_email === "string" ? sa.client_email : "";
-      const privateKey = typeof sa.private_key === "string" ? sa.private_key : "";
-      const projectId = typeof sa.project_id === "string" ? sa.project_id : "";
-      if (clientEmail && privateKey && projectId) {
-        account = { clientEmail, privateKey, projectId, location: "", model: "" };
-      }
-    } catch {
-      account = null;
-    }
-    vertexAccountCache.set(encoded, account);
-  }
+  const account = parseVertexServiceAccount(env.VERTEX_SERVICE_ACCOUNT_JSON_B64);
   if (!account) return null;
   return {
     ...account,
-    projectId: (env.VERTEX_PROJECT_ID || "").trim() || account.projectId,
-    location: (env.VERTEX_LOCATION || "").trim() || "global",
+    projectId: vertexProjectId(env, account),
+    location: vertexLocation(env),
     model: (env.VERTEX_EMBEDDING_MODEL || "").trim() || "gemini-embedding-2",
   };
 }
 
-const VERTEX_TOKEN_URL = "https://oauth2.googleapis.com/token";
-const vertexTokenCache = new Map<string, { token: Promise<string>; expiresAt: number }>();
-
-function base64Url(input: string): string {
-  return Buffer.from(input).toString("base64url");
-}
-
-/** An OAuth access token for the service account, cached until 5 min before it expires. */
-async function vertexAccessToken(
+/** An OAuth access token for the service account (vertexAuth.ts), through this client's retrying fetch. */
+function vertexAccessToken(
   creds: VertexCredentials,
   net: { fetchImpl: typeof fetch; timeoutMs: number; maxRetries: number; retryBaseMs: number },
 ): Promise<string> {
-  const cached = vertexTokenCache.get(creds.clientEmail);
-  if (cached && cached.expiresAt > Date.now()) return cached.token;
-
-  const issuedAt = Math.floor(Date.now() / 1000);
-  const token = (async () => {
-    const { createSign } = await import("node:crypto");
-    const unsigned = `${base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${base64Url(
-      JSON.stringify({
-        iss: creds.clientEmail,
-        scope: "https://www.googleapis.com/auth/cloud-platform",
-        aud: VERTEX_TOKEN_URL,
-        iat: issuedAt,
-        exp: issuedAt + 3600,
-      }),
-    )}`;
-    const signature = createSign("RSA-SHA256").update(unsigned).sign(creds.privateKey).toString("base64url");
-    const res = await fetchWithRetry(
-      VERTEX_TOKEN_URL,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-          assertion: `${unsigned}.${signature}`,
-        }).toString(),
-      },
-      net,
-    );
-    const json = (await res.json()) as { access_token?: string; expires_in?: number };
-    if (!json.access_token) throw new Error("Vertex login returned no access token");
-    const lifetimeSec = Number(json.expires_in) > 0 ? Number(json.expires_in) : 3600;
-    vertexTokenCache.set(creds.clientEmail, { token: Promise.resolve(json.access_token), expiresAt: Date.now() + (lifetimeSec - 300) * 1000 });
-    return json.access_token;
-  })();
-  // Parallel calls share one login; a failed login is not cached.
-  vertexTokenCache.set(creds.clientEmail, { token, expiresAt: Date.now() + 60_000 });
-  token.catch(() => vertexTokenCache.delete(creds.clientEmail));
-  return token;
-}
-
-/** Test seam: forget cached Vertex logins. */
-export function resetVertexTokenCache(): void {
-  vertexTokenCache.clear();
+  return vertexLogin(creds, (url, init) => fetchWithRetry(url, init, net));
 }
 
 function resolveProviderCredentials(
@@ -426,9 +371,7 @@ async function embedChunk(
     const vertex = creds.vertex;
     // Vertex takes the same batchEmbedContents body (without the per-request model) at its own address.
     const url = vertex
-      ? `${vertex.location === "global" ? "https://aiplatform.googleapis.com" : `https://${vertex.location}-aiplatform.googleapis.com`}` +
-        `/v1/projects/${encodeURIComponent(vertex.projectId)}/locations/${encodeURIComponent(vertex.location)}` +
-        `/publishers/google/models/${encodeURIComponent(vertex.model)}:batchEmbedContents`
+      ? vertexModelUrl(vertex, "batchEmbedContents")
       : `https://generativelanguage.googleapis.com/v1beta/${modelPath}:batchEmbedContents`;
     const requests = chunk.map((text) => ({
       ...(vertex ? {} : { model: modelPath }),
@@ -453,7 +396,7 @@ async function embedChunk(
     } catch (err) {
       // A rejected login token: log in again on the next call instead of reusing it for up to an hour.
       if (vertex && err instanceof Error && err.message.startsWith("Embedding HTTP 401")) {
-        vertexTokenCache.delete(vertex.clientEmail);
+        forgetVertexToken(vertex.clientEmail);
       }
       throw err;
     }
