@@ -158,7 +158,9 @@ test("every nav / sidebar / floating-menu row that opens a gated tool says «ق�
     });
   }
   // Not vacuous: the gov / ngo / micro / corp sidebars alone carry dozens.
-  assert.ok(terminalRows >= 60, `only ${terminalRows} gated rows found — the scan broke`);
+  // 50, not 60: owner item ١٧ (l24) took the navbar's dead rows out
+  // (navigation.deadRoutes.ts); the sidebars keep theirs, hidden when drawn.
+  assert.ok(terminalRows >= 50, `only ${terminalRows} gated rows found — the scan broke`);
 });
 
 test("the client navbar's «ذكاء نظامي» opens the hub, not the gated consult page", () => {

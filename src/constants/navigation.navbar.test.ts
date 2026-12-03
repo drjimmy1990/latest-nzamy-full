@@ -46,7 +46,7 @@ const HREFS_BEFORE_ITEM_129 = [
   "/community",
   "/blog",
   "/media",
-  "/academy",
+  // "/academy" left with owner item ١٧ (l24): the academy renders «قريباً».
 ];
 
 // Ruling P18: the owner's own titles from item 129, in this order. Each group
@@ -280,13 +280,13 @@ test("consultations: the refund answer says what /refund-policy says, and links 
   assert.match(policy, /الإلغاء قبل ٢٤ ساعة/, "the rule quoted is still the policy's rule");
 });
 
-test("the corporate menu badges governance «قريباً», as its page says «قيد التطوير»", () => {
+test("the corporate menu no longer links governance, whose page says «قيد التطوير» (owner item ١٧)", () => {
+  // Was: the row stayed, badged «قريباً». Owner ١٧ (1 Dec 2026): such a row is removed.
   const row = CORPORATE_NAV.flatMap((i) => i.children ?? [i]).find(
     (i) => i.href === "/services/corporate/governance",
   );
-  assert.ok(row, "CORPORATE_NAV still links governance");
-  assert.equal(row.badge, "قريباً");
-  assert.match(readFileSync(pageFileFor(row.href), "utf8"), /قيد التطوير — لم تُطلق بعد/);
+  assert.equal(row, undefined, "CORPORATE_NAV still links governance");
+  assert.match(readFileSync(pageFileFor("/services/corporate/governance"), "utf8"), /قيد التطوير — لم تُطلق بعد/);
 });
 
 test("only the visitor navbar has a mega menu; the signed-in navbars render as before", () => {
