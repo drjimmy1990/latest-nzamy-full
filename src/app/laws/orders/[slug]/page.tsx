@@ -416,7 +416,7 @@ export default function OrderReaderPage() {
       <div
         role="status"
         aria-label={isRTL ? "جارٍ تحميل المستند" : "Loading the document"}
-        className={`min-h-screen px-4 py-24 ${isDark ? "bg-[#0c0f12]" : "bg-gray-50"}`}
+        className={`min-h-screen px-4 pt-32 pb-24 ${isDark ? "bg-[#0c0f12]" : "bg-gray-50"}`}
       >
         <div className="max-w-3xl mx-auto space-y-4 animate-pulse" aria-hidden="true">
           <div className={`h-7 w-2/3 rounded-lg ${isDark ? "bg-zinc-800" : "bg-slate-200"}`} />

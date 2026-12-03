@@ -979,7 +979,7 @@ function LawSystemPageContent() {
     return (
       <div className={`min-h-screen flex flex-col ${isDark ? "bg-[#0c0f12] text-white" : "bg-gray-50 text-gray-900"}`} dir="rtl">
         <Navbar />
-        <div className="print-main flex-1 max-w-[1280px] mx-auto w-full px-3 pt-28 pb-24">
+        <div className="print-main flex-1 max-w-[1280px] mx-auto w-full px-3 pt-32 pb-24">
           {readerRefusal.kind === "device" ? (
             <LibraryDeviceLimitNotice refusal={readerRefusal} />
           ) : readerRefusal.kind === "lock" ? (

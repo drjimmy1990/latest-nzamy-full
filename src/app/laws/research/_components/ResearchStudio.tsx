@@ -196,8 +196,9 @@ function Studio({ access }: { access: Access }) {
   );
 
   return (
-    // B-01 (batch l16): pt-28 / md:pt-32 clears the site's fixed bar (as on /laws).
-    <div dir="rtl" className={`min-h-dvh pt-28 md:pt-32 ${isDark ? "bg-[#0b0f11] text-zinc-100" : "bg-[#f7f8f7] text-slate-800"}`}>
+    // B-01 (batch l16): pt-32 clears the site's fixed bar (as on /laws); l24 (owner ١٩.١):
+    // on a phone too, so «مكتبتي» (LibraryDashboardBar) fits under the bar.
+    <div dir="rtl" className={`min-h-dvh pt-32 ${isDark ? "bg-[#0b0f11] text-zinc-100" : "bg-[#f7f8f7] text-slate-800"}`}>
       {/* Header */}
       <header className={`flex h-14 items-center justify-between gap-3 border-b px-4 lg:px-6 ${line} ${isDark ? "bg-[#0f1417]" : "bg-white"}`}>
         <div className="flex items-center gap-3">
