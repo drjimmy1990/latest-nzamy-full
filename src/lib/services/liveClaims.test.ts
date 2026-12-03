@@ -122,7 +122,11 @@ test("services cards: no typed price; contracts and case study read the catalogu
 // ── item F: the 99 SAR provider plan and the marketplace prices ──────────────
 
 test("provider dashboard: no «مزوّد خدمة مميز — ٩٩ ر.س» plan, no allowances, no upgrade button", () => {
-  const page = src("app/dashboard/provider/page.tsx");
+  // l24 (owner ١٧): the sample screen moved to _demo.tsx (demo mode only); the
+  // production home (page.tsx) has no plan, no tile and no «قريباً» at all.
+  const home = src("app/dashboard/provider/page.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  assert.doesNotMatch(home, /٩٩ ر\.س|99 SAR|باقة|ترقية|قريباً|غير متاح/);
+  const page = src("app/dashboard/provider/_demo.tsx");
   const code = page.replace(/^\s*\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
   assert.doesNotMatch(code, /٩٩ ر\.س|99 SAR/);
   assert.doesNotMatch(code, /١٠ استخدامات\/يوم|٣\/شهر|١\/يوم مجاناً/, "an allowance of a plan nothing sells");
@@ -377,7 +381,12 @@ test("2: /services/consultations invites nobody to the gated AI it marks «غي�
 });
 
 test("provider dashboard: no invented KPI figures or banner counts", () => {
-  const page = src("app/dashboard/provider/page.tsx");
+  // l24 (owner ١٧): the production home shows no figure at all; the sample
+  // screen (demo mode only) keeps its «قريباً» statistics card.
+  const home = src("app/dashboard/provider/page.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  assert.doesNotMatch(home, /إحصاءات|أرباح|[٠-٩]/);
+  assert.match(home, /if \(isDemoMode\) return <ProviderDashboardPageDemo \/>;/);
+  const page = src("app/dashboard/provider/_demo.tsx");
   assert.doesNotMatch(page, /٤,٧٥٠|\+١٢٪|أرباح الشهر|بعد عمولة المنصة/);
   assert.doesNotMatch(page, /طلبات جديدة تنتظرك/);
   assert.match(page, /إحصاءات أعمالك/);

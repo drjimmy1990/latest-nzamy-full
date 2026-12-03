@@ -1,5 +1,9 @@
 import type { UserType } from "@/hooks/useUser";
 import type { NavItem } from "./navigation.types";
+// Owner item ١٧ (1 Dec 2026): no top-bar link to a page that cannot do anything
+// yet, and no «قريباً» row — the same registry the sidebar, the homes, the /ai
+// hub and the floating services read (navigation.deadRoutes.ts).
+import { withoutDeadNavItems } from "./navigation.deadRoutes.ts";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: NAVBAR CONFIGS (Top navigation bar per user type)
@@ -68,7 +72,7 @@ export const PUBLIC_NAV: NavItem[] = [
       { label: "المجتمع القانوني",  labelEn: "Legal Community", href: "/community",  icon: "ChatCircle" },
       { label: "المدونة القانونية",  labelEn: "Legal Blog",      href: "/blog",      icon: "Article" },
       { label: "ميديا نظامي",       labelEn: "Nezamy Media",     href: "/media",     icon: "PlayCircle", badge: "جديد" },
-      { label: "أكاديمية نظامي",    labelEn: "Nezamy Academy",  href: "/academy",   icon: "GraduationCap", badge: "قريباً" },
+      // «أكاديمية نظامي» left (owner item ١٧): /academy renders «قريباً».
     ],
   },
 ];
@@ -88,7 +92,7 @@ export const LAWYER_NAV: NavItem[] = [
       { label: "المحاكي الشامل",    labelEn: "Litigation Studio", href: "/ai/wargaming",        icon: "Gavel", badge: "مُدمَج" },
       { label: "الرأي الفصل",       labelEn: "Al-Ra'y Al-Fasl",  href: "/ai/legal-opinion",    icon: "Lightbulb", badge: "احترافي" },
       { label: "المرشد القضائي",     labelEn: "Court Guide",      href: "/ai/procedures",       icon: "Gavel" },
-      { label: "السكرتير الذكي",     labelEn: "AI Secretary",     href: "/ai/secretary",        icon: "Robot", badge: "قريباً" },
+      // «السكرتير الذكي» left (owner item ١٧): the secretary is deferred («قريباً»).
     ],
   },
   { label: "المكتبة القانونية", labelEn: "Legal Library", href: "/laws" },
@@ -117,7 +121,7 @@ export const CONSULTANT_NAV: NavItem[] = [
  * gets CONSULTANT_NAV, everyone else getNavByUserType.
  */
 export function getNavForSession(userType: UserType, independentConsultant: boolean): NavItem[] {
-  return userType === "lawyer" && independentConsultant ? CONSULTANT_NAV : getNavByUserType(userType);
+  return userType === "lawyer" && independentConsultant ? withoutDeadNavItems(CONSULTANT_NAV, userType) : getNavByUserType(userType);
 }
 
 // ── Firm Nav (شركة محاماة) ───────────────────────────────────────────────────
@@ -132,7 +136,6 @@ export const FIRM_NAV: NavItem[] = [
       { label: "محترف العقود",      labelEn: "Contract Pro",    href: "/ai/contracts",     icon: "FileText" },
       { label: "مكتبة القوالب",     labelEn: "Templates",       href: "/ai/templates",     icon: "BookmarksSimple", badge: "جديد" },
       { label: "محاكي الخصم",       labelEn: "Wargaming",       href: "/ai/wargaming",     icon: "Sword" },
-      { label: "السكرتير الذكي",     labelEn: "AI Secretary",    href: "/ai/secretary",     icon: "Robot", badge: "قريباً" },
       { label: "الرأي القانوني",    labelEn: "Legal Opinion",   href: "/ai/legal-opinion", icon: "Lightbulb" },
       { label: "كل الأدوات...",     labelEn: "All AI Tools",    href: "/ai",               icon: "ArrowLeft" },
     ],
@@ -140,7 +143,8 @@ export const FIRM_NAV: NavItem[] = [
   {
     label: "ERP", labelEn: "ERP", href: "#erp",
     children: [
-      { label: "التقارير",          labelEn: "Reports",         href: "/dashboard/firm/analytics",  icon: "ChartBar", badge: "قريباً" },
+      // «التقارير» (/dashboard/firm/analytics, «قريباً») and «السكرتير الذكي»
+      // above left with owner item ١٧.
       { label: "الموارد البشرية",   labelEn: "HR",              href: "/dashboard/firm/team",        icon: "Users" },
       { label: "الماليات",          labelEn: "Finance",         href: "/dashboard/firm/finance",     icon: "Money" },
     ],
@@ -176,53 +180,37 @@ export const INDIVIDUAL_NAV: NavItem[] = [
 ];
 
 // ── Corporate Nav (شركة) ─────────────────────────────────────────────────────
+// Owner item ١٧ (1 Dec 2026): twelve of its fourteen rows opened a «قريباً»
+// page — the departments, the employee contracts, the five company AI tools,
+// the health check, the governance page, both review pages and the reports.
+// They are gone; «العقود» opens the company's real contracts (the sidebar's).
 export const CORPORATE_NAV: NavItem[] = [
   { label: "لوحة التحكم",  labelEn: "Dashboard",    href: "/dashboard/business" },
-  { label: "الأقسام",       labelEn: "Departments",  href: "/dashboard/business/departments" },
-  { label: "العقود",         labelEn: "Contracts",   href: "/dashboard/business/employee-contracts" },
-  {
-    label: "أدوات AI", labelEn: "AI Tools", href: "#ai",
-    children: [
-      // Owner ٤١٧ / ٤٤٣ (8 Nov 2026): «محترف العقود» is a lawyer and firm tool — not in a company's menu.
-      { label: "مراقب الامتثال", labelEn: "Compliance",      href: "/ai/corp/compliance-monitor",   icon: "ShieldCheck", badge: "قريباً" },
-      { label: "المستشار التجاري",labelEn: "Corp Advisor",    href: "/ai/corp/advisor",      icon: "Buildings", badge: "قريباً" },
-      // Owner answer ١١٥ — these three printed canned output and render
-      // DashboardComingSoon now; navComingSoon.test.ts does not scan this file,
-      // cannedOutputGate.test.ts does.
-      { label: "LegalMail",       labelEn: "LegalMail",       href: "/ai/mail-advisor",      icon: "Envelope", badge: "قريباً" },
-      { label: "مستشار HR",       labelEn: "HR Advisor",      href: "/ai/corp/hr",           icon: "Users", badge: "قريباً" },
-      { label: "المستشار المؤسسي", labelEn: "CorpMind",        href: "/ai/corp/corpmind",     icon: "Robot", badge: "قريباً" },
-    ],
-  },
+  { label: "العقود",         labelEn: "Contracts",   href: "/dashboard/business/contracts" },
   {
     label: "خدمات متقدمة", labelEn: "Advanced Services", href: "#advanced",
     children: [
-      { label: "الفحص القانوني ٣٦٠°", labelEn: "Health Check 360°", href: "/dashboard/business/health-check",    icon: "MagnifyingGlass", badge: "جديد" },
-      // «قريباً», not «جديد»: the page itself says «قيد التطوير — لم تُطلق بعد».
-      { label: "الحوكمة المؤسسية",     labelEn: "Governance",        href: "/services/corporate/governance",      icon: "ShieldCheck", badge: "قريباً" },
-      { label: "إرسال للمراجعة",       labelEn: "New Review",        href: "/dashboard/business/reviews/new",     icon: "FileArrowUp" },
-      { label: "مراجعات الإدارات",     labelEn: "Dept Reviews",      href: "/dashboard/business/reviews",         icon: "ClipboardText" },
       { label: "المستشار المنتدب",     labelEn: "Seconded Counsel",  href: "/services/corporate/seconded-counsel",icon: "UserCircle" },
     ],
   },
-  { label: "التقارير",       labelEn: "Reports",     href: "/dashboard/business/reports" },
 ];
 
 // ── Micro Nav (منشأة صغيرة) ──────────────────────────────────────────────────
 // Simple intentionally — صاحب البقالة لا يريد ١٠ عناصر
+// Owner item ١٧: «استشارة سريعة» opens the quick legal question (it opened the
+// «قريباً» /ai/consult); «اشتراطاتي» left — its page is «قريباً».
 export const MICRO_NAV: NavItem[] = [
   { label: "لوحة التحكم",       labelEn: "Dashboard",     href: "/dashboard/micro" },
-  { label: "استشارة سريعة",     labelEn: "Quick Consult", href: "/ai/consult", badge: "قريباً" },
-  { label: "اشتراطاتي",          labelEn: "My Requirements",href: "/dashboard/micro/requirements" },
+  { label: "استشارة سريعة",     labelEn: "Quick Consult", href: "/ai/quick-answer" },
   { label: "عقودي",              labelEn: "My Contracts",  href: "/dashboard/micro/contracts" },
 ];
 
 // ── Provider Nav (مقدم خدمة) ─────────────────────────────────────────────────
+// Owner item ١٧: its four rows (requests, calendar, profile, earnings) opened
+// «قريباً» pages. The bar keeps the way home; the provider's working tools are
+// in the sidebar and on the home page.
 export const PROVIDER_NAV: NavItem[] = [
-  { label: "الطلبات",      labelEn: "Requests",  href: "/dashboard/provider/requests", badge: "قريباً" },
-  { label: "المواعيد",     labelEn: "Calendar",  href: "/dashboard/provider/calendar", badge: "قريباً" },
-  { label: "الملف المهني", labelEn: "Profile",   href: "/dashboard/provider/profile", badge: "قريباً" },
-  { label: "الأرباح",      labelEn: "Earnings",  href: "/dashboard/provider/earnings", badge: "قريباً" },
+  { label: "لوحة التحكم",  labelEn: "Dashboard", href: "/dashboard/provider" },
 ];
 
 // ── Admin Nav (مدير النظام) ──────────────────────────────────────────────────
@@ -245,41 +233,18 @@ export const ADMIN_NAV: NavItem[] = [
 ];
 
 // ── Government Nav (جهة حكومية) ──────────────────────────────────────────────
+// Owner item ١٧: the four sections (cases, contracts, compliance, reports) and
+// the six /ai/gov tools all open «قريباً» pages, so the bar keeps the way home.
 export const GOVERNMENT_NAV: NavItem[] = [
   { label: "لوحة التحكم",   labelEn: "Dashboard",    href: "/dashboard/government" },
-  { label: "القضايا",        labelEn: "Cases",        href: "/dashboard/government/cases", badge: "قريباً" },
-  { label: "العقود",          labelEn: "Contracts",    href: "/dashboard/government/contracts", badge: "قريباً" },
-  { label: "الامتثال",       labelEn: "Compliance",   href: "/dashboard/government/compliance", badge: "قريباً" },
-  { label: "التقارير",        labelEn: "Reports",      href: "/dashboard/government/reports", badge: "قريباً" },
-  {
-    label: "أدوات AI", labelEn: "AI Tools", href: "#ai",
-    children: [
-      { label: "مراجع العقود الحكومية", labelEn: "Contract Review",    href: "/ai/gov/contract-reviewer",    icon: "FileText", badge: "قريباً" },
-      { label: "مدقق الامتثال",         labelEn: "Compliance Checker", href: "/ai/gov/compliance-checker",   icon: "ShieldCheck", badge: "قريباً" },
-      { label: "مُرجّح الأحكام",         labelEn: "Judgment Weigher",  href: "/ai/gov/judgment-weigher",     icon: "Gavel", badge: "قريباً" },
-      { label: "صائغ لائحة الاتهام",    labelEn: "Indictment Drafter", href: "/ai/gov/indictment-drafter",  icon: "FileWarning", badge: "قريباً" },
-      { label: "محاضر الضبط",           labelEn: "Detention Records",  href: "/ai/gov/detention-records",   icon: "ClipboardText", badge: "قريباً" },
-      { label: "مراجع المناقصات",        labelEn: "Procurement",        href: "/ai/gov/procurement-reviewer", icon: "Buildings", badge: "قريباً" },
-    ],
-  },
 ];
 
 // ── NGO Nav (جمعية خيرية) ────────────────────────────────────────────────────
+// Owner item ١٧: contracts, finance and the three /ai/ngo tools («قريباً») left.
 export const NGO_NAV: NavItem[] = [
   { label: "لوحة التحكم",   labelEn: "Dashboard",   href: "/dashboard/ngo" },
   { label: "المتطوعون",      labelEn: "Volunteers",  href: "/dashboard/ngo/volunteers" },
-  { label: "العقود",          labelEn: "Contracts",   href: "/dashboard/ngo/contracts", badge: "قريباً" },
-  { label: "الماليات",        labelEn: "Finance",     href: "/dashboard/ngo/finance", badge: "قريباً" },
   { label: "الامتثال",        labelEn: "Compliance",  href: "/dashboard/ngo/compliance" },
-  {
-    label: "أدوات AI", labelEn: "AI Tools", href: "#ai",
-    children: [
-      // Owner ٤١٧ / ٤٤٣ (8 Nov 2026): «محترف العقود» is a lawyer and firm tool — not in an NGO's menu.
-      { label: "مدقق الحوكمة",       labelEn: "Governance Checker",  href: "/ai/ngo/governance-checker",  icon: "ShieldCheck", badge: "قريباً" },
-      { label: "محلل التبرعات",      labelEn: "Donation Analyzer",   href: "/ai/ngo/donation-analyzer",   icon: "ChartBar", badge: "قريباً" },
-      { label: "مُعد التقارير",      labelEn: "Report Generator",    href: "/ai/ngo/report-generator",    icon: "FileText", badge: "قريباً" },
-    ],
-  },
 ];
 
 /**
@@ -293,7 +258,15 @@ export function isMegaMenu(item: NavItem): boolean {
 }
 
 // ── Helper: get navbar by userType
+// Owner item ١٧: the bar a user is drawn never carries a dead row, whatever a
+// constant above holds (withoutDeadNavItems). The admin's own bar is staff and
+// is drawn as written.
 export function getNavByUserType(userType: UserType): NavItem[] {
+  const nav = navConstantFor(userType);
+  return userType === "admin" ? nav : withoutDeadNavItems(nav, userType);
+}
+
+function navConstantFor(userType: UserType): NavItem[] {
   switch (userType) {
     case "admin":      return ADMIN_NAV;
     case "lawyer":     return LAWYER_NAV;

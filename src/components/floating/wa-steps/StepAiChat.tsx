@@ -73,6 +73,16 @@ const QUESTION_ICON_MAP: Record<string, React.ElementType> = {
   Robot,
 };
 
+/**
+ * The two «next step» buttons after the assistant classifies the question.
+ * Owner item ١٧ (1 Dec 2026, batch l24): «أي شيء زي كدا يتشال» — every target
+ * is a built page this account may open. The firm's «توزيع على الفريق», the
+ * company's «طلب مراجعة داخلية» / «ندب مستشار», the micro «فحص الاشتراطات», the
+ * provider's «طلبات مناسبة» / «تقوية الملف», the government's «ربط بمستشار
+ * خارجي» / «قضايا الجهة» and the association's «عقود الجمعية» opened pages that
+ * are still the «قريباً» notice (navigation.deadRoutes.ts). The admin's pair
+ * is a staff screen and stays.
+ */
 function getEscalationActions(userCategory: UserCategory, category: string) {
   switch (userCategory) {
     case "lawyer":
@@ -84,46 +94,46 @@ function getEscalationActions(userCategory: UserCategory, category: string) {
       };
     case "firm":
       return {
-        primaryHref: "/dashboard/firm/cases/assign",
-        primaryLabel: "توزيع على الفريق",
+        primaryHref: "/dashboard/firm/cases",
+        primaryLabel: "قضايا المكتب",
         secondaryHref: "/dashboard/firm/clients",
         secondaryLabel: "دليل العملاء",
       };
     case "corporate":
     case "business":
       return {
-        primaryHref: "/dashboard/business/reviews/new",
-        primaryLabel: "طلب مراجعة داخلية",
-        secondaryHref: "/dashboard/business/seconded-counsel",
-        secondaryLabel: "ندب مستشار",
+        primaryHref: "/dashboard/client/consultation/new",
+        primaryLabel: "طلب استشارة",
+        secondaryHref: "/dashboard/business/contracts",
+        secondaryLabel: "عقود الشركة",
       };
     case "micro":
       return {
         primaryHref: "/dashboard/micro/requests",
         primaryLabel: "إنشاء طلب للمنشأة",
-        secondaryHref: "/dashboard/micro/requirements",
-        secondaryLabel: "فحص الاشتراطات",
+        secondaryHref: "/ai/quick-answer",
+        secondaryLabel: "سؤال قانوني سريع",
       };
     case "provider":
       return {
-        primaryHref: "/dashboard/provider/requests",
-        primaryLabel: "طلبات مناسبة",
-        secondaryHref: "/dashboard/provider/profile",
-        secondaryLabel: "تقوية الملف",
+        primaryHref: "/ai/draft?mode=reply",
+        primaryLabel: "صياغة رد",
+        secondaryHref: "/laws",
+        secondaryLabel: "المكتبة القانونية",
       };
     case "government":
       return {
-        primaryHref: "/dashboard/government/external-counsel",
-        primaryLabel: "ربط بمستشار خارجي",
-        secondaryHref: "/dashboard/government/cases",
-        secondaryLabel: "قضايا الجهة",
+        primaryHref: "/ai/quick-answer",
+        primaryLabel: "سؤال قانوني سريع",
+        secondaryHref: "/laws",
+        secondaryLabel: "المكتبة القانونية",
       };
     case "ngo":
       return {
-        primaryHref: "/dashboard/ngo/contracts",
-        primaryLabel: "عقود الجمعية",
-        secondaryHref: "/dashboard/ngo/compliance",
-        secondaryLabel: "الحوكمة",
+        primaryHref: "/ai/quick-answer",
+        primaryLabel: "سؤال قانوني سريع",
+        secondaryHref: "/laws",
+        secondaryLabel: "المكتبة القانونية",
       };
     case "admin":
       return {

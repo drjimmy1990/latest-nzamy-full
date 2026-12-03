@@ -21,7 +21,6 @@ const SRC = join(import.meta.dirname, "../..");
 const TOGGLE = "the white thumb of a toggle switch, on a coloured track in both themes";
 const ON_FILL = "a white mark on a coloured (green, blue, gold or brand) fill in both themes";
 const ON_BAND = "a white call-to-action or active tab on a dark/green brand band in both themes";
-const INVERTED = "the dark-theme branch of a primary button that is deliberately inverted (white on the dark page)";
 
 /**
  * Deliberate light surfaces: [file under src, a substring of the class string, why].
@@ -68,9 +67,6 @@ const ALLOW: [string, string | null, string][] = [
   ["app/founder/page.tsx", "rounded-[23px] bg-white p-6 text-[#14261F]", `deliberate paper surface (data-light-surface) on the campaign page, with its own dark text`],
   ["app/founder/_components/LibraryGifs.tsx", "border border-[#D9E3DD] bg-white shadow-", `deliberate paper surface (data-light-surface) on the campaign page, with its own dark text` + ": the GIF's browser frame"],
   ["app/founder/_components/LibraryGifs.tsx", "flex items-center gap-1.5 bg-[#EEF3F0] px-3 py-2", `deliberate paper surface (data-light-surface) on the campaign page, with its own dark text` + ": the GIF frame's address bar"],
-  // inverted primary buttons
-  ["app/dashboard/government/page.tsx", "bg-white text-zinc-950 hover:bg-slate-200", INVERTED],
-  ["app/dashboard/ngo/page.tsx", "bg-white text-zinc-950 hover:bg-slate-200", INVERTED],
   // the dark counterpart is added where the value is rendered
   ["components/consultation/constants.ts", "border-emerald-200 hover:border-emerald-400", "StepScheduling renders this colour next to dark:border-white/10"],
   ["components/consultation/constants.ts", "border-blue-200 hover:border-blue-400", "StepScheduling renders this colour next to dark:border-white/10"],

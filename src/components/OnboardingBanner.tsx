@@ -77,37 +77,40 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
       { label: "طلبات منشأتك", href: "/dashboard/client/requests" },
     ],
   },
+  // Owner item ١٧ (1 Dec 2026, batch l24): the government, NGO, provider and
+  // small-business bars no longer open a «قريباً» page (cases, reports, the
+  // provider's profile and requests, the requirements list), the parked
+  // /marketplace, or the volunteer form that saves nothing yet; nor do they
+  // describe those modules as working.
   government: {
     headline: "منصة نظامي — الشريك القانوني للجهات الحكومية",
-    body: "تابع قضايا الجهة، واطلب الرأي القانوني، بكفاءة وشفافية.",
+    body: "اطرح سؤالك القانوني، وتصفّح الأنظمة واللوائح في المكتبة القانونية.",
     actions: [
-      { label: "لوحة القضايا", href: "/dashboard/government/cases", primary: true },
-      { label: "سؤال قانوني سريع", href: "/ai/quick-answer" },
+      { label: "سؤال قانوني سريع", href: "/ai/quick-answer", primary: true },
+      { label: "المكتبة القانونية", href: "/laws" },
     ],
   },
   ngo: {
     headline: "أهلاً بك في منصة نظامي للمنظمات غير الربحية",
-    body: "إدارة المتطوعين والتقارير والامتثال — كل شيء في مكان واحد.",
+    body: "اطرح سؤالك القانوني، وتصفّح الأنظمة واللوائح في المكتبة القانونية.",
     actions: [
-      { label: "إضافة متطوع", href: "/dashboard/ngo/volunteers/new", primary: true },
-      { label: "التقارير الدورية", href: "/dashboard/ngo/reports" },
-      { label: "سؤال قانوني سريع", href: "/ai/quick-answer" },
+      { label: "سؤال قانوني سريع", href: "/ai/quick-answer", primary: true },
+      { label: "المكتبة القانونية", href: "/laws" },
     ],
   },
   provider: {
-    headline: "مرحباً بك كمزوّد خدمة في سوق نظامي",
-    body: "أكمل ملفك المهني، وابدأ بقبول الطلبات الواردة.",
+    headline: "مرحباً بك كمزوّد خدمة في منصة نظامي",
+    body: "استخدم أدوات الصياغة لإعداد تقاريرك ومحاضرك، واطرح سؤالك القانوني.",
     actions: [
-      { label: "أكمل ملفي المهني", href: "/dashboard/provider/profile", primary: true },
-      { label: "الطلبات الواردة", href: "/dashboard/provider/requests" },
-      { label: "السوق القانوني", href: "/marketplace" },
+      { label: "صياغة تقرير", href: "/ai/draft?mode=report", primary: true },
+      { label: "سؤال قانوني سريع", href: "/ai/quick-answer" },
     ],
   },
   micro: {
-    headline: "أهلاً بك — ابدأ رحلتك نحو الامتثال القانوني",
-    body: "تحقق من اشتراطات نشاطك، واحصل على التوجيه العام بخطوات واضحة.",
+    headline: "أهلاً بك — إدارة الملف القانوني لمنشأتك",
+    body: "اطلب خدمة قانونية لمنشأتك، واحصل على التوجيه العام بسؤال سريع.",
     actions: [
-      { label: "قائمة الاشتراطات", href: "/dashboard/micro/requirements", primary: true },
+      { label: "اطلب خدمة قانونية", href: "/dashboard/client/services", primary: true },
       { label: "استشارة سريعة", href: "/ai/quick-answer" },
     ],
   },

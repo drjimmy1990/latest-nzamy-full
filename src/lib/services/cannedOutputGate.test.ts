@@ -307,7 +307,9 @@ test("every nav row to a gated page is badged «قريباً» — the files nav
   // and /ai/compare rows (DashboardComingSoon pages) out of his menu.
   // 10, not 11: l16 C19 pointed ADMIN_NAV's «إعدادات النظام» row (/dashboard/admin/system) at the real
   // /dashboard/admin/settings page, so the navbar no longer links the «قريباً» page.
-  assert.ok(seen >= 10, `found only ${seen} rows — the parser broke`);
+  // 5, not 10: owner item ١٧ (l24) took the navbar's secretary, LegalMail, HR
+  // and CorpMind rows out — the top bar links no «قريباً» page at all now.
+  assert.ok(seen >= 5, `found only ${seen} rows — the parser broke`);
   assert.deepEqual(wrong, []);
   // /ai/analyze is the live case brief for lawyer and firm (S3-01, S3-02): one
   // unbadged row in each of the two sidebars this file holds.
@@ -383,7 +385,7 @@ test("a client sees the working analyzer card on the hub, not the lawyer tool's 
   // accounts; everyone else gets SmartAnalyzer. The hub uses the same split.
   const lawyerSide = 'user.userType === "lawyer" || user.userType === "firm" || user.userType === "admin"';
   assert.ok(code("app/ai/analyze/page.tsx").includes(lawyerSide), "analyze/page.tsx changed its split — update the hub to match");
-  const hub = code("app/ai/_hub/AiHub.tsx");
+  const hub = code("app/ai/_hub/hubCards.ts"); // l24: the hub's cards moved out of AiHub.tsx
   assert.match(hub, /const CLIENT_ANALYZE_CARD\b/);
   assert.ok(hub.includes(lawyerSide), "the hub does not use the analyzer page's lawyer/firm split");
   assert.match(hub, /t\.id === "ai:analyze" \? CLIENT_ANALYZE_CARD : t/);
@@ -450,7 +452,7 @@ test("quick answer and case brief read tool-status before any price or form: no 
 });
 
 test("the hub's corporate compliance card says «قريباً», and no hub card for a gated page is «جديد»", () => {
-  const hub = code("app/ai/_hub/AiHub.tsx");
+  const hub = code("app/ai/_hub/hubCards.ts"); // l24: the hub's cards moved out of AiHub.tsx
   const card = (id: string) => hub.split("\n").find((l) => l.includes(`id: "${id}"`)) ?? "";
   assert.match(card("ai:corp:compliance"), /badgeAr: "قريباً"/);
   // /ai/tracker redirects to the gated CorpMind page.

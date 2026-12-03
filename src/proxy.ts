@@ -125,6 +125,8 @@ import {
 } from "@/lib/phoneOtp/phoneOtpRules";
 // LIVE-01 (batch l18): a signed-in visitor of /login goes to a safe ?next=.
 import { postLoginPath, signInReturnPath } from "@/lib/auth/postLoginPath";
+// Owner item ١٧ (batch l24): a removed address redirects, never a 404.
+import { LEGACY_CONSULT_PATH, deadPageRedirectFor, legacyConsultTarget } from "@/constants/navigation.deadRoutes";
 import { accountDevicePageGate } from "@/lib/devices/accountDeviceProxy";
 import {
   hasTokenPass,
@@ -1012,6 +1014,22 @@ function withLibraryApiNoIndex(req: NextRequest, response: NextResponse): NextRe
   return response;
 }
 
+/**
+ * Owner item ١٧ (batch l24): a removed address goes to its built page with a
+ * TEMPORARY redirect (302, not cached): when the old page is built again the
+ * redirect is dropped and no browser still holds it. `fromSession` carries the
+ * refreshed auth cookies, as every redirect after getUser() does.
+ */
+function temporaryRedirect(req: NextRequest, target: string, fromSession?: NextResponse): NextResponse {
+  const url = req.nextUrl.clone();
+  url.pathname = target;
+  url.search = "";
+  const response = NextResponse.redirect(url, 302);
+  response.headers.set("Cache-Control", "private, no-store");
+  fromSession?.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+  return response;
+}
+
 async function proxyRoutes(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -1232,6 +1250,18 @@ async function proxyRoutes(req: NextRequest) {
     const url = req.nextUrl.clone();
     url.pathname = "/dashboard/client/requests";
     return NextResponse.redirect(url, 302);
+  }
+
+  // 1c-bis. Owner item ١٧ (1 Dec 2026, batch l24): an address taken out of
+  //   every menu ends on a built page, never a 404 or a «قريباً» notice
+  //   (src/constants/navigation.deadRoutes.ts). /ai/micro → /ai/quick-answer
+  //   for everyone. /ai/consult: a visitor with no session cookie →
+  //   /ai/quick-answer (which asks him to sign in and brings him back there);
+  //   a signed-in account is sent by its type after the onboarding gate below.
+  const deadPageTarget = deadPageRedirectFor(pathname);
+  if (deadPageTarget) return temporaryRedirect(req, deadPageTarget);
+  if (pathname === LEGACY_CONSULT_PATH && !hasSupabaseAuthCookie(req.cookies.getAll().map((c) => c.name))) {
+    return temporaryRedirect(req, legacyConsultTarget(null));
   }
 
   // 1d. LIVE-01 (batch l18): a signed-in visitor of a sign-up / sign-in page
@@ -1515,6 +1545,15 @@ async function proxyRoutes(req: NextRequest) {
       const url = req.nextUrl.clone();
       url.pathname = "/onboarding";
       return NextResponse.redirect(url);
+    }
+
+    // ─── Owner item ١٧ (batch l24): /ai/consult by account type ───────────────
+    // The lawyer, the law firm and the admin → the advanced assistant; every
+    // other account → the quick legal question (legacyConsultTarget). An
+    // independent consultant then meets the consultant rule on /ai/assistant
+    // like any other link. No profile row → the quick question.
+    if (pathname === LEGACY_CONSULT_PATH) {
+      return temporaryRedirect(req, legacyConsultTarget(knownType), supabaseResponse);
     }
 
     // ─── Owner decision (22-23 Nov 2026): the consultant sees the library only ──

@@ -5,25 +5,28 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import Link from "next/link";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
-import { SectorProfileReadinessPanel } from "@/components/dashboard/sector/SectorProfileReadinessPanel";
 import { isDemoMode } from "@/lib/runtimeMode";
-import { NOT_FROM_YOUR_RECORDS_NOTE } from "@/constants/sectorUnfinishedModules";
 import {
-  Handshake, ShieldCheck, ClipboardText, FileText,
-  Brain, Robot, ArrowLeft, CurrencyCircleDollar,
-  ArrowUpRight, ShieldChevron, UserCirclePlus,
+  ShieldCheck, ArrowLeft, CurrencyCircleDollar,
+  ArrowUpRight, ShieldChevron,
   WarningCircle, CheckCircle,
 } from "@phosphor-icons/react";
 
 // ─── DATA ─────────────────────────────────────────────────────────────────────
 
-// Wave 1 task 6: «قريباً» for a tool that ends at the beta gate
-// (betaGatedRoutes.ts) — no description of what it would do.
-const AI_TOOLS = [
-  // Owner ٤١٧ / ٤٤٣ (8 Nov 2026): «محترف العقود» is a lawyer and firm tool — no card here.
-  { label: "مدقق الحوكمة",        sub: "قريباً", href: "/ai/ngo/governance-checker", Icon: ShieldCheck },
-  { label: "محلل التبرعات",       sub: "قريباً", href: "/ai/ngo/donation-analyzer",  Icon: Brain },
-  { label: "المستشار الذكي",      sub: "قريباً", href: "/ai/consult",                Icon: Robot },
+// Owner item ١٧ (1 Dec 2026, batch l24): «أي شيء زي كدا يتشال». The three AI
+// cards (governance checker, donation analyzer, the old advisor — each
+// «قريباً»), the «التقارير» button and the finance and contracts links (both
+// DashboardComingSoon), the «متطوع جديد» button (the form saves nothing yet),
+// the panel of unfinished modules and the production notes «وحدة التبرعات غير
+// مربوطة بعد» / «لا تُعرض هنا أرقام بعد» are gone from this home. So are the
+// volunteers and compliance links: both pages save nothing yet (the owner's
+// «روابط غير حافظة»; UNFINISHED_PAGE_ROUTES in navigation.deadRoutes.ts). What
+// a society can open today is listed below; the sample compliance log and
+// donations feed stay in a demo build only.
+const SECTIONS = [
+  { label: "السؤال القانوني السريع",   href: "/ai/quick-answer" },
+  { label: "المكتبة القانونية",        href: "/laws" },
 ];
 
 const COMPLIANCE_LOG = [
@@ -65,8 +68,8 @@ export default function NGODashboard() {
 
   // LIVE-F07: the KPI strip, the compliance log and the donations feed are
   // fixed sample data (nothing reads the organisation's records yet). They
-  // are drawn in demo mode only; production shows an honest note instead,
-  // the same rule the firm home follows (owner decision ١١٥).
+  // are drawn in demo mode only (owner decision ١١٥); since item ١٧ (l24)
+  // production draws neither the sections nor a note about them.
   const complianceLog: typeof COMPLIANCE_LOG = isDemoMode ? COMPLIANCE_LOG : [];
   const donations: typeof RECENT_DONATIONS = isDemoMode ? RECENT_DONATIONS : [];
 
@@ -77,15 +80,11 @@ export default function NGODashboard() {
         {/* -- Onboarding Welcome (first-visit only) -- */}
         <OnboardingBanner role="ngo" name={user.name} isDark={isDark} />
 
-        <SectorProfileReadinessPanel sector="ngo" />
-
-
         {/* ── Asymmetric Header ─────────────────────────────────────────────── */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={spring}
-          className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-6 items-end"
         >
           <div>
             <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border mb-4 ${
@@ -96,32 +95,28 @@ export default function NGODashboard() {
             </div>
 
             <h1 className={`text-4xl md:text-5xl font-bold tracking-tighter leading-none mb-3 ${isDark ? "text-white" : "text-slate-900"}`}>
-              {user.name || "جمعية البر الأهلية"}
+              {user.name || "الجمعية"}
             </h1>
             <p className={`max-w-[52ch] text-base leading-relaxed ${muted}`}>
-              لوحة الجمعية — بعض الوحدات لم تكتمل بعد، والقائمة أعلاه توضّح ما لا يُحفظ حتى الآن.
+              لوحة الجمعية في منصة نظامي.
             </p>
           </div>
+        </motion.div>
 
-          <div className="flex gap-3 flex-wrap">
-            <Link
-              href="/dashboard/ngo/volunteers/new"
-              className={`inline-flex items-center gap-2 px-5 py-3 rounded-xl font-medium transition-all active:scale-[0.98] ${
-                isDark ? "bg-white text-zinc-950 hover:bg-slate-200" : "bg-zinc-900 text-white hover:bg-zinc-800"
-              }`}
-            >
-              <UserCirclePlus size={18} weight="bold" />
-              متطوع جديد
-            </Link>
-            <Link
-              href="/dashboard/ngo/reports"
-              className={`inline-flex items-center gap-2 px-5 py-3 rounded-xl font-medium border transition-all active:scale-[0.98] ${
-                isDark ? "bg-zinc-900 border-white/10 text-white hover:bg-zinc-800" : "bg-white border-slate-200 text-slate-900 hover:bg-slate-50"
-              }`}
-            >
-              <ClipboardText size={18} />
-              التقارير
-            </Link>
+        {/* ── The sections a society can open today ───────────────────────── */}
+        <motion.div variants={container} initial="hidden" animate="show" className={`p-6 rounded-[2rem] border ${card}`}>
+          <h2 className={`text-sm font-medium mb-4 ${muted}`}>أقسام الجمعية</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+            {SECTIONS.map((lnk) => (
+              <Link key={lnk.href} href={lnk.href}
+                className={`flex items-center justify-between w-full py-2.5 px-3 rounded-xl text-sm transition-colors ${
+                  isDark ? "text-slate-400 hover:bg-white/5 hover:text-white" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                {lnk.label}
+                <ArrowLeft size={14} />
+              </Link>
+            ))}
           </div>
         </motion.div>
 
@@ -155,7 +150,8 @@ export default function NGODashboard() {
         </motion.div>
         )}
 
-        {/* ── Main Body — Asymmetric 2/3 + 1/3 ─────────────────────────────── */}
+        {/* ── Main Body — Asymmetric 2/3 + 1/3 (demo mode only, LIVE-F07) ──── */}
+        {isDemoMode && (
         <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-6">
 
           {/* LEFT: Compliance Radar + AI Tools ─────────────────────────────── */}
@@ -181,9 +177,6 @@ export default function NGODashboard() {
               </div>
 
               <div className="space-y-4">
-                {complianceLog.length === 0 && (
-                  <p className={`text-sm leading-relaxed ${muted}`}>{NOT_FROM_YOUR_RECORDS_NOTE}</p>
-                )}
                 {complianceLog.map((task) => {
                   const isCompleted = task.status === "completed";
                   const isWarning   = task.status === "warning";
@@ -222,36 +215,6 @@ export default function NGODashboard() {
               </div>
             </div>
 
-            {/* AI Tools — 2×2 Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {AI_TOOLS.map((tool) => {
-                const Icon = tool.Icon;
-                return (
-                  <Link href={tool.href} key={tool.href}>
-                    <motion.div
-                      variants={item}
-                      whileHover={{ y: -3 }}
-                      whileTap={{ scale: 0.98 }}
-                      transition={spring}
-                      className={`h-full p-6 rounded-[2rem] border transition-all cursor-pointer ${
-                        isDark
-                          ? "bg-zinc-900/30 border-white/5 hover:bg-zinc-900/60 hover:border-white/10"
-                          : "bg-white border-slate-200 hover:border-slate-300 hover:shadow-sm"
-                      }`}
-                    >
-                      <div className={`w-11 h-11 flex items-center justify-center rounded-2xl mb-4 ${
-                        isDark ? "bg-white/5 text-slate-300" : "bg-slate-100 text-slate-600"
-                      }`}>
-                        <Icon size={22} weight="duotone" />
-                      </div>
-                      <h3 className={`font-semibold text-sm mb-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>{tool.label}</h3>
-                      <p className={`text-xs leading-relaxed ${muted}`}>{tool.sub}</p>
-                    </motion.div>
-                  </Link>
-                );
-              })}
-            </div>
-
           </motion.div>
 
           {/* RIGHT: Live Donations Feed ───────────────────────────────────────── */}
@@ -269,15 +232,12 @@ export default function NGODashboard() {
                 <h2 className={`text-xl font-semibold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
                   سجل التبرعات
                 </h2>
-                <p className={`text-xs ${muted}`}>{isDemoMode ? "أمثلة ثابتة — وضع العرض" : "وحدة التبرعات غير مربوطة بعد"}</p>
+                <p className={`text-xs ${muted}`}>أمثلة ثابتة — وضع العرض</p>
               </div>
             </div>
 
             {/* Timeline Feed */}
             <div className="flex-1 space-y-6">
-              {donations.length === 0 && (
-                <p className={`text-sm leading-relaxed ${muted}`}>{NOT_FROM_YOUR_RECORDS_NOTE}</p>
-              )}
               {donations.map((don, i) => (
                 <div key={don.id} className="relative">
                   {/* Vertical line */}
@@ -314,26 +274,10 @@ export default function NGODashboard() {
               ))}
             </div>
 
-            {/* Quick nav links */}
-            <div className={`mt-8 pt-6 border-t space-y-2 ${isDark ? "border-white/5" : "border-slate-100"}`}>
-              {[
-                { label: "المالية",                href: "/dashboard/ngo/finance" },
-                { label: "إدارة المتطوعين",        href: "/dashboard/ngo/volunteers" },
-                { label: "سجل العقود والوثائق",    href: "/dashboard/ngo/contracts" },
-              ].map((lnk) => (
-                <Link key={lnk.href} href={lnk.href}
-                  className={`flex items-center justify-between w-full py-2.5 px-3 rounded-xl text-sm transition-colors ${
-                    isDark ? "text-slate-400 hover:bg-white/5 hover:text-white" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                  }`}
-                >
-                  {lnk.label}
-                  <ArrowLeft size={14} />
-                </Link>
-              ))}
-            </div>
           </motion.div>
 
         </div>
+        )}
       </div>
     </div>
   );
