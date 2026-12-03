@@ -41,7 +41,7 @@ import {
 import FolderSelectionModal from "@/components/laws/FolderSelectionModal";
 import SidebarPanel from "./_sidebar";
 import { LawSummaryBox } from "./_summary-box";
-import { SubLegislationOptions } from "./_sub-legislation";
+import { RelatedLegislationBar, SubLegislationOptions } from "./_sub-legislation";
 import { GeneralRegulationsSection, hasGeneralRegulationsBlock } from "./_general-regulations";
 import { regulationOptions, showRegulationOptions } from "./_regulation-options";
 import { buildChapterTree } from "./_chapter-tree";
@@ -1357,6 +1357,13 @@ function LawSystemPageContent() {
                 isDark={isDark}
                 isRTL={isRTL}
               />
+            )}
+
+            {/* Owner 1–2 Dec, item ١٠: the separate files linked to this law, in a short
+                bar «تشريعات مرتبطة:» right above its text, so they are found without
+                opening a tab. Under «التشريعات الفرعية» the options row lists them already. */}
+            {(viewMode === "all" || viewMode === "law") && (
+              <RelatedLegislationBar key={law.slug} options={regOptions} isDark={isDark} isRTL={isRTL} />
             )}
 
             {/* N2.1: the موجز, lifted out of the preamble (it no longer repeats there). */}
