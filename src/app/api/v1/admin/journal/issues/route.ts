@@ -14,6 +14,7 @@ import {
 } from "@/lib/journal/journalServer";
 import { JOURNAL_AGENT_FLAG, agentKeyConfigured } from "@/lib/journal/journalAgent";
 import { isFeatureOn } from "@/lib/featureFlags/featureFlagsServer";
+import { autoPublishEnabled, readAutoRows, superAdminRecipients } from "@/lib/journal/journalAutoServer";
 
 /**
  * /api/v1/admin/journal/issues — the monthly issues (owner Q192/Q193, batch l13).
@@ -23,7 +24,12 @@ import { isFeatureOn } from "@/lib/featureFlags/featureFlagsServer";
  *        whether e-mail is set up, whether the server can make a PDF
  *        (CHROMIUM_PATH), how many accounts turned «النشرة» on, and the
  *        month the next issue covers; l22: whether the agent upload is set
- *        up and switched on (agentUpload — never the key). Any staff role (read).
+ *        up and switched on (agentUpload — never the key); l23: the automatic
+ *        publication (autoPublish: the switch, and whether 20261223_20 ran)
+ *        and how many super admins have an address for its preview
+ *        (previewRecipients — a count, never an address), and, per issue,
+ *        `auto` = preview_sent_at / auto_publish_at /
+ *        vetoed_at (null before 20261223_20). Any staff role (read).
  * POST — build (or, while still a draft, rebuild) the issue of a month,
  *        body {month?: "YYYY-MM"} (default: the previous Gregorian month,
  *        Riyadh date — what the cron builds on the 1st). Staff role
@@ -37,12 +43,14 @@ export async function GET() {
   if (!gate.ok) return gate.response;
   try {
     const db = await createServiceClient();
-    const [issues, links, enabled, optedIn, agentOn] = await Promise.all([
+    const [issues, links, enabled, optedIn, agentOn, autoOn, previewTo] = await Promise.all([
       db.from("journal_issues").select(ISSUE_COLUMNS).order("period_month", { ascending: false }).limit(60),
       db.from("journal_issue_entries").select("issue_id").limit(20000),
       journalEnabled(),
       optedInCount(db),
       isFeatureOn(JOURNAL_AGENT_FLAG),
+      autoPublishEnabled(),
+      superAdminRecipients(db),
     ]);
     const err = issues.error ?? links.error;
     const status = {
@@ -53,6 +61,8 @@ export async function GET() {
       nextPeriod: issuePeriodFor(),
       // l22: the owner's agent upload — whether the server key is set (never the key) and the switch.
       agentUpload: { configured: agentKeyConfigured(process.env), enabled: agentOn },
+      // l23: the automatic publication — the switch; schemaReady is set below.
+      autoPublish: { enabled: autoOn, schemaReady: false, previewRecipients: previewTo === null ? null : previewTo.length },
     };
     if (err) {
       if (isJournalSchemaMissing(err)) {
@@ -64,13 +74,18 @@ export async function GET() {
     const perIssue = new Map<string, number>();
     for (const l of (links.data ?? []) as Array<{ issue_id: string }>) perIssue.set(l.issue_id, (perIssue.get(l.issue_id) ?? 0) + 1);
     const rows = (issues.data ?? []) as unknown as Array<{ id: string } & Record<string, unknown>>;
-    const counts = await sendCounts(db, rows.map((r) => r.id));
-    const data = rows.map((r) => ({
-      ...r,
-      entries: perIssue.get(r.id) ?? 0,
-      sends: counts.get(r.id) ?? { sent: 0, sunk: 0, failed: 0, sending: 0 },
-      paths: issuePaths(r.id),
-    }));
+    const [counts, auto] = await Promise.all([sendCounts(db, rows.map((r) => r.id)), readAutoRows(db, rows.map((r) => r.id))]);
+    status.autoPublish.schemaReady = auto !== null;
+    const data = rows.map((r) => {
+      const a = auto?.get(r.id);
+      return {
+        ...r,
+        entries: perIssue.get(r.id) ?? 0,
+        sends: counts.get(r.id) ?? { sent: 0, sunk: 0, failed: 0, sending: 0 },
+        paths: issuePaths(r.id),
+        auto: a ? { preview_sent_at: a.preview_sent_at, auto_publish_at: a.auto_publish_at, vetoed_at: a.vetoed_at } : null,
+      };
+    });
     return NextResponse.json({ data, status });
   } catch (err) {
     console.error("[admin/journal/issues GET] threw:", err instanceof Error ? err.name : "error");

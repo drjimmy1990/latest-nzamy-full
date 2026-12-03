@@ -1,0 +1,48 @@
+{
+  "name": "WF 5.1 — Journal monthly issue (automatic publication)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "5 * * * *" }]
+        }
+      },
+      "id": "51515151-5151-4515-8515-515151515101",
+      "name": "Every hour at :05 (Riyadh)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://nezamy.sa/api/v1/cron/journal-issue",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": { "timeout": 900000 }
+      },
+      "id": "51515151-5151-4515-8515-515151515102",
+      "name": "POST /api/v1/cron/journal-issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": { "name": "NZAMY cron (x-cron-secret)" }
+      }
+    }
+  ],
+  "connections": {
+    "Every hour at :05 (Riyadh)": {
+      "main": [[{ "node": "POST /api/v1/cron/journal-issue", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Riyadh",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {}
+}

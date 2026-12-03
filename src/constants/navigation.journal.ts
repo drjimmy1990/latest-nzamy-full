@@ -7,14 +7,14 @@
  *   1. the top bar: a link «المجلة التشريعية» right after «المكتبة
  *      القانونية» in every drop-down that lists the library
  *      (withJournalNavLink);
- *   2. the lawyer and business menus: the row «المجلة التشريعية» (/journal)
- *      takes the place of «راصد التشريعات» (/ai/monitor) — the lawyer's row
- *      is replaced where it stands; the business menu had no monitor row, so
- *      the journal row is added to its «الخدمات القانونية» group
- *      (withJournalMenuRow). /journal opens on two tabs, «العدد الشهري» and
- *      «الراصد المباشر» (JournalTabs), and /ai/monitor + /ai/corp/monitor
- *      stay, free, as before.
- *   Other menus (the firm's included) are left as they are.
+ *   2. the individual lawyer's and the law firm's menus ONLY (owner 1-Dec
+ *      س٢٩, batch l23: «للمحامي الفرد وشركات/مكاتب المحاماة فقط»): the row
+ *      «المجلة التشريعية» (/journal) takes the place of «راصد التشريعات»
+ *      (/ai/monitor) where it stands (withJournalMenuRow). /journal opens on
+ *      two tabs, «العدد الشهري» and «الراصد المباشر» (JournalTabs), and
+ *      /ai/monitor stays, free, as before. A firm role whose menu has no
+ *      monitor row (its role list hides it) gets no journal row either.
+ *   Other menus (business / corporate, client, …) are left exactly as they are.
  *
  * Relative imports only, so `node --test` loads it.
  */
@@ -45,14 +45,14 @@ export function withJournalNavLink(nav: readonly NavItem[], enabled: boolean): N
   return nav.map((top) => (top.children ? { ...top, children: walk(top.children) } : top));
 }
 
-/** The account types whose menu carries the journal row (owner: «للمحامي والمنشأة»). */
-export function journalMenuAudience(userType: string | null | undefined): "lawyer" | "corporate" | null {
-  return userType === "lawyer" ? "lawyer" : userType === "corporate" ? "corporate" : null;
+/** The account types whose menu carries the journal row (owner 1-Dec س٢٩: the lawyer and the law firm only). */
+export function journalMenuAudience(userType: string | null | undefined): "lawyer" | "firm" | null {
+  return userType === "lawyer" ? "lawyer" : userType === "firm" ? "firm" : null;
 }
 
 /**
- * The menu with «المجلة التشريعية» in place of «راصد التشريعات» (lawyer), or
- * added to «الخدمات القانونية» (business). Never twice; nothing when off.
+ * The menu with «المجلة التشريعية» in place of «راصد التشريعات» (lawyer and
+ * law firm). Never twice, never added beside; nothing when off.
  */
 export function withJournalMenuRow(groups: SidebarGroup[], enabled: boolean, userType: string | null | undefined): SidebarGroup[] {
   const audience = journalMenuAudience(userType);
@@ -70,10 +70,7 @@ export function withJournalMenuRow(groups: SidebarGroup[], enabled: boolean, use
       return i;
     }),
   }));
-  if (replaced || audience !== "corporate") return replaced ? swapped : groups;
-  const at = groups.findIndex((g) => g.title === "الخدمات القانونية");
-  if (at === -1) return groups;
-  return groups.map((g, i) => (i === at ? { ...g, items: [...g.items, { ...MENU_ROW }] } : g));
+  return replaced ? swapped : groups;
 }
 
 /** The «الراصد المباشر» tab's page for this account (the business account has its own). */

@@ -18,6 +18,7 @@ import {
   type JournalViewer,
   type PublicJournalEntry,
 } from "./journal.ts";
+import { itemsCountAr, riyadhDateTimeAr } from "./journalAuto.ts";
 
 // ── the issue as a print-ready page (also the PDF's source) ─────────────────
 
@@ -185,4 +186,52 @@ export function issueEmailMessage(input: IssueEmailInput): { subject: string; ht
 /** The e-mail's idempotency key for one recipient (Resend header / SMTP Message-ID seed). */
 export function issueEmailKey(issueId: string, userId: string): string {
   return `journal-issue:${issueId}:${userId}`;
+}
+
+// ── l23: the automatic issue's preview e-mail to the super admins ───────────
+
+export interface AutoPreviewEmailInput {
+  title: string;
+  periodMonth: string;
+  /** How many news items the built issue carries. */
+  entries: number;
+  /** Absolute link to the issue page (the admin preview of the draft), or null. */
+  previewHref: string | null;
+  /** Absolute link to /dashboard/admin/journal (the veto button), or null. */
+  adminHref: string | null;
+  /** When the issue is approved and sent unless an admin stops it. */
+  autoPublishAt: Date;
+}
+
+/**
+ * The preview the super admins get when the build step built a month's issue
+ * (owner 1-Dec §٢ ENH-17): the preview link, the number of items, and when it
+ * is published and sent unless stopped — with the admin journal page, where
+ * «إيقاف النشر التلقائي لهذا العدد» is. Same text for every recipient.
+ */
+export function autoPreviewEmail(input: AutoPreviewEmailInput): { subject: string; html: string; text: string } {
+  const when = riyadhDateTimeAr(input.autoPublishAt);
+  const template: EmailTemplateInput = {
+    heading: `عدد ${periodLabelAr(input.periodMonth)} من المجلة التشريعية جاهز للمعاينة`,
+    paragraphs: [
+      `بُني عدد ${periodLabelAr(input.periodMonth)} من المجلة التشريعية تلقائياً من أخبار الشهر المعتمدة، وفيه ${itemsCountAr(input.entries)}.`,
+      `سيُنشر العدد ويُرسل تلقائياً يوم ${when}، ما لم توقفه.`,
+      "لإيقافه افتح صفحة المجلة في لوحة الإدارة واضغط «إيقاف النشر التلقائي لهذا العدد». ويمكنك إلغاء الإيقاف متى شئت، أو اعتماد العدد وإرساله بنفسك.",
+    ],
+    details: [
+      ["العدد", input.title],
+      ["عدد الأخبار", toArabicDigits(input.entries)],
+      ["موعد النشر والإرسال", when],
+    ],
+    action: input.previewHref ? { label: "معاينة العدد", href: input.previewHref } : null,
+    secondaryAction: input.adminHref ? { label: "صفحة المجلة — إيقاف النشر التلقائي لهذا العدد", href: input.adminHref } : null,
+    footer: ["وصلتك هذه الرسالة لأنك مشرف رئيسي على منصة نظامي."],
+  };
+  const { html, text } = renderEmailAr(template);
+  return { subject: `معاينة عدد ${periodLabelAr(input.periodMonth)} من المجلة التشريعية — يُنشر تلقائياً ما لم توقفه`, html, text };
+}
+
+/** The preview e-mail's idempotency key for one recipient. */
+export function autoPreviewEmailKey(issueId: string, userId: string): string {
+  return `journal-preview:${issueId}:${userId}`;
 }

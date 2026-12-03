@@ -82,6 +82,15 @@ export const FEATURE_FLAGS = Object.freeze({
       "يفحص رأي المحامي الموثّق عند وصوله: الرأي السليم الواضح يُنشر فوراً ويصل المشرفين تنبيه بزر إخفاء، وما فيه إساءة أو أرقام أو روابط أو شبهة إعلان يبقى للمراجعة. إيقافه يجعل كل رأي جديد ينتظر قرار المشرف كما كان، خلال دقيقة.",
     defaultOn: true,
   }),
+  // Batch l23 (owner 1-Dec §٢ ENH-17): read by /api/v1/cron/journal-issue —
+  // the monthly build + preview on the 28th and the publication on the 1st
+  // (journalAutoServer.ts). Default ON; the journal switch above must be on too.
+  journal_auto_publish: Object.freeze({
+    nameAr: "النشر التلقائي لـ«المجلة التشريعية»",
+    descriptionAr:
+      "يعتمد مسودات أخبار الشهر السليمة ويبني العدد يوم ٢٨ (ويوم ٢٧ في فبراير ذي الثمانية والعشرين يوماً) الساعة ٩ صباحاً بتوقيت الرياض، ويرسل معاينته بالبريد للمشرفين الرئيسيين، ثم يعتمده ويرسله لمشتركي النشرة يوم ١ الساعة ٩ صباحاً، بعد ٤٨ ساعة على الأقل من المعاينة، ما لم يُضغط «إيقاف النشر التلقائي لهذا العدد» في صفحة المجلة. لا يُرسل شيء والمجلة مطفأة. إيقافه يوقف البناء والنشر التلقائيين خلال دقيقة ويبقى اعتماد العدد وإرساله من صفحة المجلة متاحاً؛ وعند إعادة تشغيله يُنشر العدد الذي حلّ موعده ولم يُوقَف في أول تشغيل.",
+    defaultOn: true,
+  }),
 } satisfies Record<string, FeatureFlagDef>);
 
 export type FeatureFlagKey = keyof typeof FEATURE_FLAGS;

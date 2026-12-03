@@ -43,7 +43,7 @@ import {
 import { renderIssueHtml } from "./journalRender.ts";
 import { mediaFileFor } from "./journalMediaPath.ts";
 import { journalMenuAudience, liveMonitorHref, withJournalMenuRow, withJournalNavLink } from "../../constants/navigation.journal.ts";
-import { LAWYER_SIDEBAR } from "../../constants/navigation.sidebars.legal.ts";
+import { FIRM_SIDEBAR, LAWYER_SIDEBAR } from "../../constants/navigation.sidebars.legal.ts";
 import { CORPORATE_SIDEBAR } from "../../constants/navigation.sidebars.business.ts";
 import { PUBLIC_NAV, LAWYER_NAV } from "../../constants/navigation.navbar.ts";
 
@@ -277,7 +277,10 @@ test("«أبرز العدد»: the marked items in issue order (at most 3), else
 
 // ── menus (delivery §1.5) ───────────────────────────────────────────────────
 
-test("the menu row: the lawyer's «راصد التشريعات» becomes «المجلة التشريعية» only while the journal is on", () => {
+// l23 (owner 1-Dec س٢٩): the lawyer AND the law firm only; the business menu is as written again.
+// NEGATIVE CONTROL (run, FAILED as expected): journalMenuAudience back to
+// `"corporate"` instead of `"firm"` made the firm and corporate asserts below fail.
+test("the menu row: «راصد التشريعات» becomes «المجلة التشريعية» for the lawyer and the law firm only, while the journal is on", () => {
   const hrefs = (g: typeof LAWYER_SIDEBAR) => g.flatMap((x) => x.items.map((i) => i.href));
   assert.equal(withJournalMenuRow(LAWYER_SIDEBAR, false, "lawyer"), LAWYER_SIDEBAR, "off → as written");
   const on = withJournalMenuRow(LAWYER_SIDEBAR, true, "lawyer");
@@ -285,10 +288,23 @@ test("the menu row: the lawyer's «راصد التشريعات» becomes «ال�
   assert.equal(hrefs(on).includes("/ai/monitor"), false, "replaced, not added beside");
   assert.equal(hrefs(on).length, hrefs(LAWYER_SIDEBAR).length);
   assert.deepEqual(withJournalMenuRow(on, true, "lawyer"), on, "never twice");
-  const corp = withJournalMenuRow(CORPORATE_SIDEBAR, true, "corporate");
-  assert.equal(hrefs(corp).filter((h) => h === "/journal").length, 1, "the business menu gains it");
-  assert.equal(withJournalMenuRow(LAWYER_SIDEBAR, true, "firm"), LAWYER_SIDEBAR, "other menus as written");
+  // the law firm: the same swap in its own menu (the managing partner's full menu)
+  const firm = withJournalMenuRow(FIRM_SIDEBAR, true, "firm");
+  assert.ok(hrefs(firm).includes("/journal"), "the firm menu carries the row");
+  assert.equal(hrefs(firm).includes("/ai/monitor"), false, "replaced, not added beside");
+  assert.equal(hrefs(firm).length, hrefs(FIRM_SIDEBAR).length);
+  assert.deepEqual(withJournalMenuRow(firm, true, "firm"), firm, "never twice");
+  assert.equal(withJournalMenuRow(FIRM_SIDEBAR, false, "firm"), FIRM_SIDEBAR, "off → as written");
+  // a firm role whose list hides the monitor row gets no journal row either
+  const noMonitor = FIRM_SIDEBAR.map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/ai/monitor") }));
+  assert.equal(withJournalMenuRow(noMonitor, true, "firm"), noMonitor);
+  // business / corporate and every other menu: exactly as written (the same array)
+  assert.equal(withJournalMenuRow(CORPORATE_SIDEBAR, true, "corporate"), CORPORATE_SIDEBAR, "the business menu is as written");
+  assert.equal(journalMenuAudience("corporate"), null);
+  assert.equal(journalMenuAudience("firm"), "firm");
+  assert.equal(journalMenuAudience("lawyer"), "lawyer");
   assert.equal(withJournalMenuRow(LAWYER_SIDEBAR, true, "individual"), LAWYER_SIDEBAR);
+  assert.equal(withJournalMenuRow(LAWYER_SIDEBAR, true, "client"), LAWYER_SIDEBAR);
   assert.equal(journalMenuAudience("admin"), null);
   assert.equal(liveMonitorHref("corporate"), "/ai/corp/monitor");
   assert.equal(liveMonitorHref("lawyer"), "/ai/monitor");
