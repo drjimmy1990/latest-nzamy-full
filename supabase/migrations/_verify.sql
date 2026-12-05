@@ -10278,3 +10278,13 @@ select 'graph watchdog RPCs: statement_timeout 30s (status, sync_control, upsert
                   join pg_catalog.pg_proc p on p.oid = to_regprocedure(w.sig)
                  where p.proconfig @> array[w.want, 'search_path=""']), false) as ok;
 -- <<< verify:graph_sync_timeouts
+
+-- >>> verify:basis_alerts_resolve_where (library_basis_alerts_resolve runs through the API: its last UPDATE has a WHERE, so pg_safeupdate allows it)
+-- Run 20261226_50 (any time). Before it: f. After it: t.
+select 'library_basis_alerts_resolve: the final UPDATE on its temp table has WHERE true (pg_safeupdate), still security definer with an empty search_path (run 20261226_50)' as check,
+       coalesce((select p.prosrc ~ 'else ''resolved'' end\)\s+where true;'
+                        and p.prosecdef
+                        and p.proconfig = array['search_path=""']
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.library_basis_alerts_resolve()')), false) as ok;
+-- <<< verify:basis_alerts_resolve_where
