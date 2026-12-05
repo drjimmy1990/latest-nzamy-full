@@ -50,6 +50,13 @@ module.exports = {
       exec_mode: 'fork',
       env: {
         NODE_ENV: 'production',
+        // The local Kong gateway: the daemon's calls stay on this machine instead of
+        // going out to Cloudflare and back (a dropped path there killed whole passes
+        // with "fetch failed"). Read by watchdogSupabaseUrl() in graphWatchdogCore.ts.
+        // pm2 reads this block only from the file: `pm2 restart ecosystem.config.js
+        // --only nzamy-graph-watchdog --update-env` (then `pm2 save`). Restarting by
+        // name (deploy.sh) keeps the env the process already had.
+        GRAPH_WATCHDOG_SUPABASE_URL: 'http://127.0.0.1:8000',
       },
       // Holds the law index + per-article reference records for one whole pass. The
       // production library (~99k articles, ~136k nodes) went past 400M mid-pass, so PM2

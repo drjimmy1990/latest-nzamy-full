@@ -10261,3 +10261,20 @@ select 'l26 journal gate: a system approval (approved_by null) of an item an adm
                     from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.journal_entry_returned_guard()')), false)
        end as ok;
 -- <<< verify:l26_journal_gate
+
+-- >>> verify:graph_sync_timeouts (the graph watchdog's RPCs: a statement_timeout PostgREST hoists past the 8s authenticator cap)
+-- Run 20261226_40 (any time). Before it: f. After it: t.
+select 'graph watchdog RPCs: statement_timeout 30s (status, sync_control, upsert_nodes/edges, missing/store_embeddings) and 55s (prune_stale, relink_vault, resolve_owner_edges), search_path still empty (run 20261226_40)' as check,
+       coalesce((select count(*) = 9 from (values
+                   ('public.graph_rag_status()', 'statement_timeout=30s'),
+                   ('public.graph_rag_sync_control(text, jsonb)', 'statement_timeout=30s'),
+                   ('public.graph_rag_upsert_nodes(jsonb, timestamptz)', 'statement_timeout=30s'),
+                   ('public.graph_rag_upsert_edges(jsonb, timestamptz)', 'statement_timeout=30s'),
+                   ('public.graph_rag_prune_stale(timestamptz)', 'statement_timeout=55s'),
+                   ('public.graph_rag_relink_vault(text)', 'statement_timeout=55s'),
+                   ('public.graph_rag_missing_embeddings(text, text, integer)', 'statement_timeout=30s'),
+                   ('public.graph_rag_store_embeddings(text, jsonb)', 'statement_timeout=30s'),
+                   ('public.graph_rag_resolve_owner_edges()', 'statement_timeout=55s')) as w(sig, want)
+                  join pg_catalog.pg_proc p on p.oid = to_regprocedure(w.sig)
+                 where p.proconfig @> array[w.want, 'search_path=""']), false) as ok;
+-- <<< verify:graph_sync_timeouts

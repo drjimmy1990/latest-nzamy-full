@@ -312,6 +312,20 @@ export function similarityPageFrom(raw: string | number | undefined): number {
 }
 
 /**
+ * The Supabase URL the watchdog talks to. On the server the daemon sits next to
+ * the database: GRAPH_WATCHDOG_SUPABASE_URL (set for it alone in
+ * ecosystem.config.js) is the local gateway, so a pass never leaves the
+ * machine. Elsewhere (npm run graph:sync) the public URL, as before.
+ */
+export function watchdogSupabaseUrl(env: Record<string, string | undefined>): string {
+  for (const name of ["GRAPH_WATCHDOG_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_URL"]) {
+    const value = (env[name] ?? "").trim();
+    if (value) return value;
+  }
+  return "";
+}
+
+/**
  * One bounded run of the vector-link step: pages of `graph_rag_build_similarity`
  * until no node is pending (`done`), the time budget is spent, or a stop is
  * asked for. Pending state lives in the database, so a stopped step resumes

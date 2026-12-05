@@ -32,6 +32,7 @@ import {
   shouldTriggerSync,
   similarityPageFrom,
   similarityParamsFrom,
+  watchdogSupabaseUrl,
 } from "../src/lib/ai/graphWatchdogCore.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -79,7 +80,7 @@ const intervalSec = Math.max(10, Number(getOpt("--interval-sec", "30")) || 30);
 /** One quiet poll's share of the vector-link step; the loop re-checks the library between steps. */
 const SIMILARITY_BUDGET_MS = 25_000;
 
-const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").trim();
+const supabaseUrl = watchdogSupabaseUrl(process.env);
 const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
 
 if (!supabaseUrl || !serviceKey) {
