@@ -127,7 +127,7 @@ export function BusinessProfileReadinessPanel({ compact = false }: BusinessProfi
           <Buildings size={22} weight="duotone" />
         </div>
         <div className="min-w-0">
-          <h2 className="text-[15px] font-black">بيانات المنشأة</h2>
+          <h2 className="text-[15px] font-black">بيانات الشركة</h2>
           {/* «تُرفَق هذه البيانات بكل طلب تقدّمه» said the wrong thing about a
               real mechanism. NOTHING writes company identity onto a
               service_requests row. What happens is a lookup on the other side:
@@ -150,7 +150,7 @@ export function BusinessProfileReadinessPanel({ compact = false }: BusinessProfi
               — the identity block is context on a card, not the card — so this
               sentence describes the design and not a per-request guarantee. */}
           <p className={`mt-1 text-xs leading-relaxed ${muted}`}>
-            ما هو مسجَّل لدى نظامي عن منشأتك. يطّلع عليه فريق نظامي مع كل طلب
+            ما هو مسجَّل لدى نظامي عن شركتك. يطّلع عليه فريق نظامي مع كل طلب
             تقدّمه من هذا الحساب.
           </p>
         </div>
@@ -172,7 +172,7 @@ export function BusinessProfileReadinessPanel({ compact = false }: BusinessProfi
           <Warning size={15} weight="fill" className="shrink-0" />
           {/* Deliberately NOT «لا توجد بيانات» — we did not read the record, so
               we are in no position to describe what is in it. */}
-          <span className="flex-1 min-w-[12rem]">تعذّر قراءة بيانات المنشأة من الخادم.</span>
+          <span className="flex-1 min-w-[12rem]">تعذّر قراءة بيانات الشركة من الخادم.</span>
           <button
             type="button"
             onClick={retry}
@@ -200,7 +200,7 @@ export function BusinessProfileReadinessPanel({ compact = false }: BusinessProfi
 
       {state === "ready" && shown.length === 0 && (
         <div className={`mt-4 rounded-xl border p-3 text-[12px] leading-relaxed ${soft} ${muted}`}>
-          <p>لم تُسجَّل بيانات هذه المنشأة بعد — لا الاسم التجاري ولا رقم السجل التجاري ولا الممثل النظامي.</p>
+          <p>لم تُسجَّل بيانات هذه الشركة بعد — لا الاسم التجاري ولا رقم السجل التجاري ولا الممثل النظامي.</p>
           {/* WP-6 B-7. This used to say «There is no corporate profile editor
               to link to» and offer /contact as the only way out. That stopped
               being true when the S1 task shipped «إعدادات الكيان»:

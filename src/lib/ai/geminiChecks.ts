@@ -1,9 +1,12 @@
 /**
- * geminiChecks.ts — where the platform's two Gemini CHECKS call
- * generateContent (batch l24 «licence», owner item ١٣): the licence-photo
- * pre-check (lawyerSignup/geminiLicence.ts) and the platform-review
- * classification (reviews/reviewAiCheck.ts). Pure apart from fetch, which is
- * injectable, so `node --test` loads it.
+ * geminiChecks.ts — where the platform's Gemini CHECKS call generateContent
+ * (batch l24 «licence», owner item ١٣): the licence-photo pre-check
+ * (lawyerSignup/geminiLicence.ts), the platform-review classification
+ * (reviews/reviewAiCheck.ts) and, since batch l26, the journal gate's two
+ * model checks (journal/journalAiReview.ts — GEMINI_JOURNAL_MODEL and
+ * GEMINI_JOURNAL_MODEL_B, no default model: with either unset, or the backend
+ * off, every journal item stays held for an admin). Pure apart from fetch,
+ * which is injectable, so `node --test` loads it.
  *
  * The backend is the operator's explicit choice, never guessed from what
  * happens to be in the environment:

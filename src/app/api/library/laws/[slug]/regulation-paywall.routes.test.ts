@@ -231,8 +231,9 @@ test("LIB-04b: chapters are ordered, relabelled and filtered by orderLawChapters
   const block = routeSource.slice(start, start + 600);
   assert.match(
     block,
-    // `unnumbered` (owner note ١١) only changes the label, never the paywall.
-    /articles: chapter\.articles\.map\(\(a\) => formatArticleWithPaywall\(a, hasFullAccess, freeLimit, !officialMeta\.officialMetaLocked, unnumbered\)\)/,
+    // `unnumbered` (owner note ١١) only changes the label, never the paywall;
+    // l26: nor does `instrumentIndexByRef` (a place in a list the viewer already has).
+    /articles: chapter\.articles\.map\(\(a\) => formatArticleWithPaywall\(a, hasFullAccess, freeLimit, !officialMeta\.officialMetaLocked, unnumbered, instrumentIndexByRef\)\)/,
     "every grouped article must still pass through the paywall formatter",
   );
   // The old shapes must be gone: appending the orphan last put a law's

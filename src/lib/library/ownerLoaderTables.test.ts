@@ -115,8 +115,17 @@ test("20261129_70 (owner file 18 items 3 + 4): the amendment card and law summar
   // summary_brief stays stripped: it is GENERATED (reviewed summary_card first).
   assert.ok(laws?.stripKeys.includes("summary_brief"));
   const amendments = OWNER_LOADER_TABLES.find((t) => t.name === "article_amendments");
-  assert.deepEqual(amendments?.requiredColumns, ["decree_id", "paragraphs", "text_status", "position"]);
+  assert.deepEqual(amendments?.requiredColumns, ["decree_id", "paragraphs", "text_status", "position", "unmerged"]);
   assert.deepEqual(amendments?.stripKeys, []);
+});
+
+test("20261226_30 (l26, library 2.7ب-3): article_amendments.unmerged is REQUIRED before the first write, never stripped", () => {
+  const amendments = OWNER_LOADER_TABLES.find((t) => t.name === "article_amendments");
+  assert.ok(amendments?.requiredColumns?.includes("unmerged"));
+  assert.ok(!amendments?.stripKeys.includes("unmerged"));
+  // The seeder writes the flag on every amendment row (false unless the block is «تعديلات المادة»).
+  const seeder = readFileSync(new URL("../../../scripts/seed-library.ts", import.meta.url), "utf8");
+  assert.match(seeder, /unmerged: amends\[ai\]\.unmerged === true,/);
 });
 
 // ── l10 (gap 1.6): the column-width preflight ────────────────────────────────

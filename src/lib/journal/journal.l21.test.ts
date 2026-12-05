@@ -18,6 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ENTRY_COLUMNS,
+  ENTRY_GATE_COLUMNS,
   ISSUE_COLUMNS,
   JOURNAL_SECTIONS,
   VISITOR_ENTRY_KEYS,
@@ -264,6 +265,16 @@ test("ENTRY_COLUMNS / ISSUE_COLUMNS name exactly the columns 20261220_60 adds", 
   }
 });
 
+test("l26: the journal gate's columns are read apart (ENTRY_GATE_COLUMNS) — never by the public reads, which run before 20261226_20", () => {
+  const gateCols = ENTRY_GATE_COLUMNS.split(", ");
+  assert.deepEqual(gateCols, ["id", "auto_review_state", "auto_review_reason", "auto_checked_at", "returned_at", "returned_by"]);
+  for (const c of gateCols.slice(1)) {
+    assert.equal(ENTRY_COLUMNS.split(", ").includes(c), false, `${c} would blank /journal until the SQL runs (42703)`);
+  }
+  const sql = readFileSync(join(ROOT, "supabase/migrations/20261226_20_l26_journal_gate.sql"), "utf8");
+  for (const c of gateCols.slice(1)) assert.ok(sql.includes(`add column if not exists ${c}`), c);
+});
+
 test("«أبرز العدد»: the marked items in issue order (at most 3), else the first three; the loader marks the mock-up's three", () => {
   const f = (ids: string, marked: string) => ids.split("").map((id) => ({ id, featured: marked.includes(id) }));
   assert.deepEqual(pickFeatured(f("abcdef", "dbf")), ["b", "d", "f"]);
@@ -280,7 +291,7 @@ test("«أبرز العدد»: the marked items in issue order (at most 3), else
 // l23 (owner 1-Dec س٢٩): the lawyer AND the law firm only; the business menu is as written again.
 // NEGATIVE CONTROL (run, FAILED as expected): journalMenuAudience back to
 // `"corporate"` instead of `"firm"` made the firm and corporate asserts below fail.
-test("the menu row: «راصد التشريعات» becomes «المجلة التشريعية» for the lawyer and the law firm only, while the journal is on", () => {
+test("the menu row: the lawyer's «راصد التشريعات» becomes «المجلة التشريعية»; the law firm gets it after «/laws»; nobody else; only while the journal is on", () => {
   const hrefs = (g: typeof LAWYER_SIDEBAR) => g.flatMap((x) => x.items.map((i) => i.href));
   assert.equal(withJournalMenuRow(LAWYER_SIDEBAR, false, "lawyer"), LAWYER_SIDEBAR, "off → as written");
   const on = withJournalMenuRow(LAWYER_SIDEBAR, true, "lawyer");
@@ -288,16 +299,34 @@ test("the menu row: «راصد التشريعات» becomes «المجلة ال�
   assert.equal(hrefs(on).includes("/ai/monitor"), false, "replaced, not added beside");
   assert.equal(hrefs(on).length, hrefs(LAWYER_SIDEBAR).length);
   assert.deepEqual(withJournalMenuRow(on, true, "lawyer"), on, "never twice");
-  // the law firm: the same swap in its own menu (the managing partner's full menu)
+  // the law firm (l26, owner B6: «نقل المجلة التشريعية من قسم ذكاء نظامي إلى
+  // التذييل/المعرفة»): the row sits in the bottom group right after «/laws», and
+  // «راصد التشريعات» stays in «ذكاء نظامي» (the managing partner's full menu).
   const firm = withJournalMenuRow(FIRM_SIDEBAR, true, "firm");
   assert.ok(hrefs(firm).includes("/journal"), "the firm menu carries the row");
-  assert.equal(hrefs(firm).includes("/ai/monitor"), false, "replaced, not added beside");
-  assert.equal(hrefs(firm).length, hrefs(FIRM_SIDEBAR).length);
+  assert.ok(hrefs(firm).includes("/ai/monitor"), "the monitor row stays where it was");
+  assert.equal(hrefs(firm).length, hrefs(FIRM_SIDEBAR).length + 1, "added, nothing replaced");
+  const aiGroup = firm.find((g) => g.title === "ذكاء نظامي");
+  assert.ok(aiGroup?.items.some((i) => i.href === "/ai/monitor"), "«راصد التشريعات» is back in «ذكاء نظامي»");
+  assert.equal(aiGroup?.items.some((i) => i.href === "/journal"), false, "the journal is not an AI tool row");
+  const lawsGroup = firm.find((g) => g.items.some((i) => i.href === "/laws"));
+  const at = lawsGroup?.items.findIndex((i) => i.href === "/laws") ?? -1;
+  assert.equal(lawsGroup?.items[at + 1]?.href, "/journal", "right after «المكتبة القانونية»");
+  assert.equal(lawsGroup?.items[at + 1]?.label, "المجلة التشريعية");
+  assert.equal(lawsGroup?.items[at + 1]?.divider, undefined, "no divider copied in");
+  assert.equal(lawsGroup?.title, undefined, "the untitled bottom group (community, blog, library…)");
   assert.deepEqual(withJournalMenuRow(firm, true, "firm"), firm, "never twice");
   assert.equal(withJournalMenuRow(FIRM_SIDEBAR, false, "firm"), FIRM_SIDEBAR, "off → as written");
-  // a firm role whose list hides the monitor row gets no journal row either
+  // the row follows the library row: a firm menu without «/laws» gets no journal row
+  const noLaws = FIRM_SIDEBAR.map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/laws") }));
+  assert.equal(withJournalMenuRow(noLaws, true, "firm"), noLaws);
+  // a firm role whose list hides the monitor row still gets the journal (it no longer replaces it)
   const noMonitor = FIRM_SIDEBAR.map((g) => ({ ...g, items: g.items.filter((i) => i.href !== "/ai/monitor") }));
-  assert.equal(withJournalMenuRow(noMonitor, true, "firm"), noMonitor);
+  assert.ok(hrefs(withJournalMenuRow(noMonitor, true, "firm")).includes("/journal"));
+  // the lawyer keeps the swap
+  const monitorGroup = LAWYER_SIDEBAR.findIndex((g) => g.items.some((i) => i.href === "/ai/monitor"));
+  const monitorAt = LAWYER_SIDEBAR[monitorGroup].items.findIndex((i) => i.href === "/ai/monitor");
+  assert.equal(on[monitorGroup].items[monitorAt].href, "/journal", "the lawyer's row is still in the monitor's place");
   // business / corporate and every other menu: exactly as written (the same array)
   assert.equal(withJournalMenuRow(CORPORATE_SIDEBAR, true, "corporate"), CORPORATE_SIDEBAR, "the business menu is as written");
   assert.equal(journalMenuAudience("corporate"), null);

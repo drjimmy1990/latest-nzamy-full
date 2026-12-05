@@ -23,6 +23,7 @@ import {
   ADMIN_VIEW_STORAGE_KEY,
   adminViewFromPath,
   adminViewSuffix,
+  consultantPreviewLocks,
   inferUserTypeFromPath,
   parseAdminView,
   readStoredAdminView,
@@ -58,6 +59,8 @@ const PATHS = [
   "/dashboard/lawyer", "/dashboard/lawyer/cases", "/dashboard/admin", "/dashboard/admin/users",
   "/dashboard/client", "/dashboard/firm/x", "/dashboard/business", "/dashboard/provider",
   "/dashboard/government", "/dashboard/ngo", "/dashboard/micro",
+  // l26: the intake a company shares with a client (routeAccess.ts CLIENT_INTAKE_PREFIXES).
+  "/dashboard/client/services", "/dashboard/client/requests/new", "/dashboard/client/consultation/new",
 ];
 
 function memoryStorage(initial: Record<string, string> = {}): ViewStorage & { data: Map<string, string> } {
@@ -336,6 +339,81 @@ test("NOTE-22-C02: the header names a view, not a role", () => {
   assert.equal(adminViewSuffix("admin", "admin"), null);
   assert.equal(adminViewSuffix("lawyer", "lawyer"), null, "a real lawyer is just a lawyer");
   assert.equal(adminViewSuffix("firm", "lawyer"), null);
+});
+
+// ─── l26 (owner package 4 Dec, م/١٨): the consultant preview and the company preview ──
+
+test("l26 م/١٨: the header names the consultant view when the lawyer menu drawn is the simulated consultant's", () => {
+  assert.equal(adminViewSuffix("admin", "lawyer", true, "consultant"), "وضع المستشار القانوني (م/١٨)");
+  assert.equal(adminViewSuffix("admin", "lawyer", false, "consultant"), "Legal consultant mode (Art. 18)");
+  // The advocate entry, or no sub-role, keeps «وضع المحامي».
+  assert.equal(adminViewSuffix("admin", "lawyer", true, "advocate"), "وضع المحامي");
+  assert.equal(adminViewSuffix("admin", "lawyer", true, null), "وضع المحامي");
+  assert.equal(adminViewSuffix("admin", "lawyer", true, undefined), "وضع المحامي");
+  // A real consultant is not a view; a consultant kind on another dashboard names nothing.
+  assert.equal(adminViewSuffix("lawyer", "lawyer", true, "consultant"), null);
+  assert.equal(adminViewSuffix("admin", "firm", true, "consultant"), null);
+  assert.equal(adminViewSuffix("admin", "admin", true, "consultant"), null);
+});
+
+test("l26 م/١٨: the consultant preview locks what the proxy sends a real consultant home from", () => {
+  const locked = [
+    "/dashboard/lawyer/cases", "/dashboard/lawyer/cases/123", "/dashboard/lawyer/clients", "/dashboard/lawyer/finance",
+    "/dashboard/lawyer/hearings", "/ai/draft", "/ai/contracts", "/ai/legal-opinion", "/ai/brief-check",
+    "/marketplace/collaborate", "/marketplace/workspace/col-1",
+  ];
+  for (const p of locked) {
+    assert.equal(consultantPreviewLocks(true, p), true, p);
+    assert.equal(consultantPreviewLocks(false, p), false, `${p}: no preview, no lock`);
+  }
+  // His allowlist, and the public /ai pages a real consultant reaches (not
+  // PROTECTED in proxy.ts): the hub with its consultant cards (Task 3) and
+  // /ai/analyze with its client analyzer.
+  const open = [
+    "/dashboard/lawyer", "/dashboard/lawyer/", "/dashboard/lawyer/profile", "/dashboard/lawyer/join-office",
+    "/laws", "/laws/my", "/notifications", "/settings", "/pricing", "/marketplace", "/marketplace/post",
+    "/ai", "/ai/", "/ai/analyze", "/ai/analyze?x=1",
+  ];
+  for (const p of open) assert.equal(consultantPreviewLocks(true, p), false, p);
+});
+
+test("l26: an admin previewing a company keeps the company menu and view through the shared intake", () => {
+  const storage = memoryStorage();
+  const visit = (pathname: string) => {
+    // What useAdminView does on each page for a real admin.
+    const fromPath = adminViewFromPath(pathname);
+    if (fromPath) writeStoredAdminView(storage, fromPath);
+    const storedView = readStoredAdminView(storage);
+    return {
+      sidebar: resolveNavUserType({ pathname, sessionUserType: "admin", storedView }),
+      navbar: resolveNavbarUserType({ pathname, sessionUserType: "admin", storedView }),
+      drawn: resolveAdminView(pathname, storedView),
+    };
+  };
+  assert.equal(visit("/dashboard/business").sidebar, "corporate");
+  // «اطلب خدمة» in the company menu opens the shared client intake (routeAccess.ts CLIENT_INTAKE_PREFIXES).
+  for (const p of ["/dashboard/client/services", "/dashboard/client/requests/new", "/dashboard/client/consultation/new"]) {
+    assert.equal(adminViewFromPath(p), null, `${p}: the shared intake does not overwrite the view`);
+    assert.deepEqual(visit(p), { sidebar: "corporate", navbar: "corporate", drawn: "corporate" }, p);
+    assert.equal(storage.data.get(ADMIN_VIEW_STORAGE_KEY), "corporate", p);
+  }
+  assert.equal(visit("/notifications").sidebar, "corporate", "and onwards");
+  assert.equal(
+    resolveAiShell({ loading: false, isLoggedIn: true, userType: "admin", pathname: "/ai/draft", storedView: readStoredAdminView(storage), lastDashboard: null }),
+    "business",
+  );
+
+  // Any other view meets the intake as before: the client menu (a real micro
+  // account gets it too — SharedSidebar's isBusinessIntake is the company's).
+  for (const storedView of ALL_VIEWS.filter((v) => v !== "corporate")) {
+    assert.equal(resolveNavUserType({ pathname: "/dashboard/client/services", sessionUserType: "admin", storedView }), "individual", String(storedView));
+    assert.equal(resolveAdminView("/dashboard/client/services", storedView), "individual", String(storedView));
+  }
+  // The rest of the client dashboard still records the client view.
+  assert.equal(adminViewFromPath("/dashboard/client"), "individual");
+  assert.equal(adminViewFromPath("/dashboard/client/cases"), "individual");
+  // A non-admin session never reads the stored view (regression table above).
+  assert.equal(resolveNavUserType({ pathname: "/dashboard/client/services", sessionUserType: "individual", storedView: "corporate" }), "individual");
 });
 
 // ─── S6-T14: the admin view covers every dashboard (UI only) ─────────────────

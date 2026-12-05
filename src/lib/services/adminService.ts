@@ -51,6 +51,12 @@ export interface VerificationRequest {
    * e-mail code, «رقمي تغيّر», decision + reasons. null before the migration.
    */
   signupVerification?: SignupVerificationView | null;
+  /**
+   * Lawyer rows only (l26): lawyer_profiles.licence_image_path is set (a
+   * licence image from the profile page). Without it and without a sign-up
+   * photo, the sign-up line reads «لا توجد صورة ترخيص».
+   */
+  profileLicenceOnFile?: boolean;
   /** Lawyer and firm rows (l19 review, pay S1): the licence expiry date on the file, YYYY-MM-DD, or null. */
   license_expiry?: string | null;
 }

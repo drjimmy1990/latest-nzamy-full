@@ -87,6 +87,7 @@ import {
 } from "@/lib/services/lawyerProfileFields";
 import type { LawyerService } from "@/lib/services/lawyerServicesService";
 import type { Review, ReviewStats } from "@/lib/services/reviewsService";
+import { profileBookingHref } from "@/lib/services/profileBooking";
 
 const GOLD = "#C8A762";
 const GREEN = "#0B3D2E";
@@ -94,12 +95,19 @@ const GREEN = "#0B3D2E";
  * During the single-firm beta (BETA_MONOPOLY_MODE) this page is reachable
  * only by the link a lawyer shares himself (owner, Q151): the directory stays
  * closed — /lawyers/browse redirects to the firm's intake — so nothing here
- * points at it, and booking THIS lawyer (the Phase-7 marketplace half) stays
- * parked with the rest of the marketplace. The server gate in ./layout.tsx
- * has already 404'd anything that is not a published profile.
+ * points at it. The server gate in ./layout.tsx has already 404'd anything
+ * that is not a published profile.
+ *
+ * Booking THIS lawyer is open from here, and only from here (owner, l26,
+ * 2026-12-04): the buttons send the visitor to the client intake through
+ * profileBookingHref (`?lawyer=…&via=profile` — only that marker makes the
+ * intake name the lawyer), and POST /api/v1/service-requests re-checks on the
+ * server that he is verified, listed and accepting clients before the request
+ * is assigned to him (src/lib/services/profileBooking.ts). No payment is taken
+ * here: the team confirms the appointment and sends the official payment link.
  */
 const DIRECTORY_OPEN = !BETA_MONOPOLY_MODE;
-const BOOKING_OPEN = !BETA_MONOPOLY_MODE;
+const BOOKING_OPEN = true;
 const DIRECTORY_HREF = DIRECTORY_OPEN ? "/lawyers/browse" : "/";
 
 /**
@@ -443,8 +451,8 @@ export default function LawyerProfilePage() {
           const bio = (isRTL ? text(lp?.bio_ar) ?? text(lp?.bio_en) : text(lp?.bio_en) ?? text(lp?.bio_ar));
           const bar = text(lp?.bar_association);
           const licence = text(lp?.license_number);
-          // Hidden during the beta (owner Q168 default, 2026-10-04): the page
-          // opened for profile sharing, and a public price is the owner's call.
+          // Shown with booking (l26): the API sends the rate only when the
+          // lawyer chose to show it (owner ١٦٨, withholdHiddenRate there).
           const rate = BOOKING_OPEN && typeof lp?.hourly_rate === "number" && lp.hourly_rate > 0 ? lp.hourly_rate : null;
           const accepting = lp?.is_accepting_clients === true;
           const memberSince = p.created_at ? membershipYear(p.created_at, isRTL) : null;
@@ -634,7 +642,7 @@ export default function LawyerProfilePage() {
                   {accepting && BOOKING_OPEN && (
                     <div className="print:hidden flex flex-col gap-2 w-full sm:w-56 flex-shrink-0">
                       <motion.a
-                        href={`/dashboard/client/consultation/new?lawyer=${encodeURIComponent(p.id)}`}
+                        href={profileBookingHref(p.id)}
                         whileHover={{ scale: 1.03 }}
                         whileTap={{ scale: 0.97 }}
                         className="px-6 py-3 bg-[#0B3D2E] text-white font-semibold text-sm rounded-xl hover:bg-[#0a3328] transition text-center"
@@ -807,9 +815,10 @@ export default function LawyerProfilePage() {
               )}
 
               {/* ── Fee — only when a rate is actually set.
-                  There is no payment gateway on this platform, so this is an
-                  indicative figure and the card must not imply a checkout: no
-                  «ادفع», no price ranges per service, no book-and-pay button. ── */}
+                  An indicative figure; nothing is paid on this page. The card
+                  must not imply a checkout: no «ادفع», no book-and-pay button —
+                  after the request the team confirms the appointment and sends
+                  the official payment link (owner, l26). ── */}
               {rate !== null && (
                 <motion.section
                   initial={{ opacity: 0, y: 10 }}
@@ -829,19 +838,20 @@ export default function LawyerProfilePage() {
                       </p>
                       <p className={`text-xs mt-1 leading-relaxed max-w-lg ${muted}`}>
                         {isRTL
-                          ? "مبلغ إرشادي حدّده المحامي، ويُتفق على الأتعاب النهائية معه مباشرة. لا تتم أي عملية دفع عبر المنصة."
-                          : "An indicative amount set by the lawyer; final fees are agreed directly with them. No payment is processed through the platform."}
+                          ? "مبلغ إرشادي حدّده المحامي؛ عند إرسال الطلب يتواصل معك فريق نظامي لتأكيد الموعد وإرسال رابط السداد الرسمي"
+                          : "An indicative amount set by the lawyer; once you send the request, the Nezamy team contacts you to confirm the appointment and send the official payment link."}
                       </p>
                     </div>
                   </div>
                 </motion.section>
               )}
 
-              {/* ── Services — «الخدمات» (item 178). Not gated on `accepting`:
-                  is_accepting_clients defaults to true and gating this would
-                  turn a published price list into a dead end on the one row
-                  where it matters most. The request goes to the real intake,
-                  which the sibling wizard task honours `?service=` on. ── */}
+              {/* ── Services — «الخدمات» (item 178). The list itself is not
+                  gated on `accepting` (a published price list stays readable);
+                  each service's request button is (l26): the server refuses a
+                  booking with a lawyer who is not accepting clients, so the
+                  button is not offered then. The request goes to the real
+                  intake, which honours `?service=`. ── */}
               {services !== null && services.length > 0 && (
                 <motion.section
                   initial={{ opacity: 0, y: 10 }}
@@ -886,9 +896,9 @@ export default function LawyerProfilePage() {
                               </span>
                             )}
                           </div>
-                          {BOOKING_OPEN && (
+                          {BOOKING_OPEN && accepting && (
                             <Link
-                              href={`/dashboard/client/consultation/new?lawyer=${encodeURIComponent(s.lawyerUserId)}&service=${encodeURIComponent(s.id)}`}
+                              href={profileBookingHref(s.lawyerUserId, s.id)}
                               className="print:hidden mt-1 inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#0B3D2E] text-white text-xs font-semibold hover:bg-[#0a3328] transition"
                             >
                               اطلب هذه الخدمة

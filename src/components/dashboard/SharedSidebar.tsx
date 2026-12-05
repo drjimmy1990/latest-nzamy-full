@@ -99,17 +99,6 @@ export default function SharedSidebar() {
     (sessionUserType === "corporate" || !!businessMembership);
   // N01-29: an active firm member gets the firm menu on /ai/* and /notifications.
   const userType = resolveNavUserType({ pathname, sessionUserType, storedView, isBusinessIntake, isFirmMember: !!firmMembership });
-  // S6-T14: an admin can be drawn any dashboard now; the header still names
-  // a view, never a bare role («مدير النظام · شركة», not «شركة»).
-  const viewSuffix = adminViewSuffix(sessionUserType, userType, isAr)
-    ?? (sessionUserType === "admin" && userType && userType !== "admin" ? getRoleLabel(userType, isAr) : null);
-  // N01-29: in the firm menu the header names the firm the session belongs to
-  // (the membership read; absent for an admin's view or a firm with no row).
-  const firmName = userType === "firm" && affiliation?.entityType === "firm" ? affiliation.entityName?.trim() || null : null;
-  const roleLabel = viewSuffix
-    ? `${getRoleLabel("admin", isAr)} · ${viewSuffix}`
-    : userType ? getRoleLabel(userType, isAr) : "";
-  const headerLabel = firmName ? `${roleLabel} · ${firmName}` : roleLabel;
 
   // S6-T17: an admin's «عرض كـ» sub-role (a judge, a consultant, a firm
   // member) picks the MENU's sub-role values — null unless the real role is
@@ -118,6 +107,19 @@ export default function SharedSidebar() {
   // nothing here reaches a guard, the proxy or a request (R27).
   const adminSim = useAdminSimulation(isRealAdmin);
   const simId = simulatedNavIdentity(sessionUserType, adminSim, userType);
+
+  // S6-T14: an admin can be drawn any dashboard now; the header still names
+  // a view, never a bare role («مدير النظام · شركة», not «شركة»). l26 (م/١٨):
+  // the consultant's lawyer menu is named as his — «وضع المستشار القانوني (م/١٨)».
+  const viewSuffix = adminViewSuffix(sessionUserType, userType, isAr, simId?.practiceKind)
+    ?? (sessionUserType === "admin" && userType && userType !== "admin" ? getRoleLabel(userType, isAr) : null);
+  // N01-29: in the firm menu the header names the firm the session belongs to
+  // (the membership read; absent for an admin's view or a firm with no row).
+  const firmName = userType === "firm" && affiliation?.entityType === "firm" ? affiliation.entityName?.trim() || null : null;
+  const roleLabel = viewSuffix
+    ? `${getRoleLabel("admin", isAr)} · ${viewSuffix}`
+    : userType ? getRoleLabel(userType, isAr) : "";
+  const headerLabel = firmName ? `${roleLabel} · ${firmName}` : roleLabel;
 
   // practiceKind (Art. 18): a consultant's sidebar has no pleading or hearings tools.
   // staffRole (owner ٢١٠): an admin sees only the tools of their staff role.

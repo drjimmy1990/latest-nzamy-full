@@ -41,9 +41,9 @@ import { normalizeCrNumber, isLegalRepCapacity } from "@/app/register/client/com
  */
 
 const AR = {
-  readFailed: "تعذّر قراءة بيانات المنشأة.",
-  saveFailed: "تعذّر حفظ بيانات المنشأة. حاول مرة أخرى.",
-  noBusiness: "لا توجد منشأة مرتبطة بهذا الحساب.",
+  readFailed: "تعذّر قراءة بيانات الشركة.",
+  saveFailed: "تعذّر حفظ بيانات الشركة. حاول مرة أخرى.",
+  noBusiness: "لا توجد شركة مرتبطة بهذا الحساب.",
   notEditor: "تعديل بيانات الشركة متاح لمالك الحساب أو المفوَّض المسجَّل في سجل التفويضات فقط.",
   badEntitySettingsShape: "بيانات إعدادات الكيان يجب أن تكون كائناً.",
   noFields: "لا توجد حقول لتحديثها.",

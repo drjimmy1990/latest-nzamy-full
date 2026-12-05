@@ -21,6 +21,7 @@
 
 import { FOUNDER_CAMPAIGN_ID } from "../membership/founderPlan.ts";
 import { countPhraseAr, toArabicDigits } from "../services/arabicCount.ts";
+import { founderSeatsShown } from "../marketing/libraryCounter.ts";
 import type { FounderWindowState } from "../pricing/campaigns.ts";
 
 // ── the vocabulary ──────────────────────────────────────────────────────────
@@ -372,6 +373,21 @@ export function offersForItem<T extends Pick<OfferCardDto, "planRef">>(offers: r
   return offers.filter((o) => o.planRef === null || o.planRef === itemId);
 }
 
+/**
+ * l26 (owner س٣٥): the seats an OPEN founder-linked offer shows are the
+ * founder counter's (founderSeatsShown — the number /founder, the /pricing
+ * card and «مساعد نظامي» show), not the campaign's real seats. Display only:
+ * offerAvailability already decided open / sold out on the real seats. No
+ * counter number → no seats (the card prints no seat line, owner س٢٥).
+ */
+export function withFounderCounterSeats(
+  a: Extract<OfferAvailability, { open: true }>,
+  counter: { count: number; cap: number } | null,
+): Extract<OfferAvailability, { open: true }> {
+  const shown = founderSeatsShown(counter, { seatsLeft: a.seatsLeft, seatsTotal: a.seatsTotal });
+  return shown ? { ...a, seatsLeft: shown.left, seatsTotal: shown.total } : { ...a, seatsLeft: null, seatsTotal: null };
+}
+
 export function offerCardDto(row: OfferRow, a: Extract<OfferAvailability, { open: true }>): OfferCardDto {
   const media = row.media_url && row.media_kind && isMediaUrl(row.media_url) ? row.media_url : null;
   return {
@@ -387,6 +403,21 @@ export function offerCardDto(row: OfferRow, a: Extract<OfferAvailability, { open
     endsAt: a.endsAt,
     planRef: row.plan_ref && PLAN_REF_RE.test(row.plan_ref) ? row.plan_ref : null,
   };
+}
+
+/**
+ * l26 (review): the cards of the OPEN offers, in order. The founder counter
+ * is read once, and only when an open founder-linked offer is among them — a
+ * sold-out, paused, pre-sale or ended campaign never reaches here
+ * (offerAvailability closed it on the real seats), so it never costs a read.
+ * readCounter is the server's one cached reader (libraryCounterServer.ts).
+ */
+export async function offerCardsWithFounderSeats(
+  open: ReadonlyArray<{ row: OfferRow; a: Extract<OfferAvailability, { open: true }> }>,
+  readCounter: () => Promise<{ count: number; cap: number } | null>,
+): Promise<OfferCardDto[]> {
+  const counter = open.some((o) => o.row.campaign_id) ? await readCounter() : null;
+  return open.map(({ row, a }) => offerCardDto(row, row.campaign_id ? withFounderCounterSeats(a, counter) : a));
 }
 
 export interface OffersReply {

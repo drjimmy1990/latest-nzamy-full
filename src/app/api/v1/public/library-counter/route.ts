@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { createServiceClient } from "@/lib/supabase/server";
-import { parseLibraryCounter, type LibraryCounterReply } from "@/lib/marketing/libraryCounter";
+import { readLibraryCounter } from "@/lib/marketing/libraryCounterServer";
 
 /**
  * GET /api/v1/public/library-counter → `{ library: { count } | null,
@@ -13,9 +12,10 @@ import { parseLibraryCounter, type LibraryCounterReply } from "@/lib/marketing/l
  * sees the same number. Only the two counts and the seat capacity leave the
  * server — never the real count, the offset or the steps.
  *
- * Cache (owner: 60–120 s): `public, max-age=60, s-maxage=120`, plus one
- * in-process copy for 60 s (PM2 runs one instance, ecosystem.config.js), so a
- * burst of visitors makes one database call a minute. A newer answer only
+ * Cache (owner: 60–120 s): `public, max-age=60, s-maxage=120`, plus the
+ * process's one in-memory copy for 60 s — l26: kept in libraryCounterServer.ts
+ * and shared with the offers and «مساعد نظامي», so a burst of visitors and
+ * every other surface make one database call a minute. A newer answer only
  * replaces the copy, and the SQL never answers lower, so a refresh never
  * shows a smaller number.
  *
@@ -29,37 +29,11 @@ export const dynamic = "force-dynamic";
 
 const OK_HEADERS = { "Cache-Control": "public, max-age=60, s-maxage=120" };
 const FAIL_HEADERS = { "Cache-Control": "no-store" };
-const MEMO_MS = 60_000;
-
-let memo: { at: number; body: LibraryCounterReply } | null = null;
-let failureLogged = false;
 
 export async function GET() {
-  const now = Date.now();
-  if (memo && now - memo.at < MEMO_MS) {
-    return NextResponse.json(memo.body, { status: 200, headers: OK_HEADERS });
-  }
-  try {
-    const supabase = await createServiceClient();
-    const { data, error } = await supabase.rpc("library_counter_public");
-    if (error) {
-      if (!failureLogged) {
-        failureLogged = true;
-        console.error("[library-counter GET] library_counter_public failed:", error.code, error.message);
-      }
-      return NextResponse.json({ library: null, founder: null }, { status: 200, headers: FAIL_HEADERS });
-    }
-    const body = parseLibraryCounter(data);
-    if (body.library === null && body.founder === null) {
-      return NextResponse.json(body, { status: 200, headers: FAIL_HEADERS });
-    }
-    memo = { at: now, body };
-    return NextResponse.json(body, { status: 200, headers: OK_HEADERS });
-  } catch (err) {
-    if (!failureLogged) {
-      failureLogged = true;
-      console.error("[library-counter GET] failed:", err instanceof Error ? err.message : err);
-    }
+  const body = await readLibraryCounter();
+  if (!body) {
     return NextResponse.json({ library: null, founder: null }, { status: 200, headers: FAIL_HEADERS });
   }
+  return NextResponse.json(body, { status: 200, headers: OK_HEADERS });
 }

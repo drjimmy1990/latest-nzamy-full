@@ -101,6 +101,8 @@ interface BulkCounts {
   drafts: number;
   approvable: number;
   deletable: number;
+  /** l26: drafts (December 2026 on) the journal gate held or an admin returned — approved one by one. */
+  held?: number;
 }
 
 const EMPTY_FORM = {
@@ -206,12 +208,13 @@ export default function AdminJournalPage() {
     if (!r.ok) {
       setNotice({ ok: false, text: errText(r, "لم يتم الإجراء — حاول مجدداً.") });
     } else {
-      const d = r.body?.data as { done?: number; skipped?: number } | undefined;
+      const d = r.body?.data as { done?: number; skipped?: number; held?: number } | undefined;
       const skipped = d?.skipped ? ` وتُرك ${d.skipped} لأنه داخل عدد أو تغيّر للتو.` : "";
+      const held = d?.held ? ` ولم يُعتمد ${d.held} محجوز للمراجعة (أوقفه الفحص الآلي أو أعاده مشرف إلى مسودة) — راجعه واعتمده خبراً خبراً.` : "";
       setNotice({
         ok: true,
         text: action === "approve_drafts"
-          ? `اعتُمد ${d?.done ?? 0} من الأخبار.${skipped} ابنِ عدد الشهر ثم اعتمده لينشر.`
+          ? `اعتُمد ${d?.done ?? 0} من الأخبار.${skipped}${held} ابنِ عدد الشهر ثم اعتمده لينشر.`
           : `حُذف ${d?.done ?? 0} من المسودات.${skipped}`,
       });
     }
@@ -551,6 +554,11 @@ export default function AdminJournalPage() {
           <p className={`text-xs ${muted} basis-full`}>
             يعمل على مسودات الشهر المختار كلها (بحسب تاريخ الخبر). لا يمسّ الأخبار المعتمدة، ولا يحذف مسودة داخل عدد.
           </p>
+          {bulk && bulk.month === month && bulk.held !== undefined && bulk.held > 0 && (
+            <p className={`text-xs ${muted} basis-full`}>
+              لا يشمل الاعتماد الجماعي {bulk.held} من مسودات الشهر محجوزة للمراجعة (أوقفها الفحص الآلي أو أعادها مشرف إلى مسودة)؛ تُراجَع وتُعتمد خبراً خبراً.
+            </p>
+          )}
         </div>
         {entries === null && !loadError && <p className={`text-sm ${muted}`}>جارٍ التحميل…</p>}
         {entries && entries.length === 0 && <p className={`text-sm ${muted}`}>لا توجد أخبار بعد.</p>}

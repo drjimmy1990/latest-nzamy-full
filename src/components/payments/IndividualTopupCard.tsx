@@ -1,21 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Lightning } from "@phosphor-icons/react";
-import { usePaymentsStatus } from "@/hooks/usePaymentsStatus";
-import { useUser } from "@/hooks/useUser";
-import { createClient } from "@/lib/supabase/client";
-import { isSupabaseMode } from "@/lib/services/api";
-import {
-  INDIVIDUAL_TOPUP_LINE_AR,
-  indAiActiveFrom,
-  individualTopupButtons,
-  individualTopupFor,
-  topupCardShown,
-} from "@/lib/payments/individualTopup";
-import { useToolUsable } from "@/hooks/useToolUsable";
-import { SALE_PAUSED_LINE_AR, saleGatewayPaused } from "@/lib/payments/checkoutView";
+import { INDIVIDUAL_TOPUP_LINE_AR } from "@/lib/payments/individualTopup";
+import type { IndividualTopupView } from "@/hooks/useIndividualTopup";
+import { SALE_PAUSED_LINE_AR } from "@/lib/payments/checkoutView";
 
 /**
  * IndividualTopupCard — owner ق٢٦-٦ (batch l19): «شحن ١٠٠» / «شحن ٢٥٠» in the
@@ -29,39 +18,14 @@ import { SALE_PAUSED_LINE_AR, saleGatewayPaused } from "@/lib/payments/checkoutV
  * individual while the quick answer is usable for him (it is open to every
  * individual for points since ٢٥١). Neither → no card: it never sells
  * points he cannot spend (topupCardShown).
+ *
+ * l26: the decision and its reads moved to useIndividualTopup, which the
+ * wallet page calls once: the page's line says «أدناه» only while this card
+ * is drawn, from the same answer.
  */
-export default function IndividualTopupCard({ isDark }: { isDark: boolean }) {
-  const user = useUser();
-  const payments = usePaymentsStatus();
-  const quickAnswerUsable = useToolUsable("quick-answer");
-  const individual = !user.loading && user.isLoggedIn && individualTopupFor(user.userType);
-  const userId = user.userId ?? null;
-  const [indAi, setIndAi] = useState<{ userId: string; active: boolean } | null>(null);
-  useEffect(() => {
-    if (!individual || !userId || !isSupabaseMode) return;
-    let live = true;
-    createClient()
-      .from("subscriptions")
-      .select("plan_id, status, current_period_end")
-      .eq("user_id", userId)
-      .eq("status", "active")
-      .eq("plan_id", "ind-ai")
-      .then(
-        ({ data, error }) => {
-          if (live) setIndAi({ userId, active: !error && indAiActiveFrom(data, Date.now()) });
-        },
-        () => {
-          if (live) setIndAi({ userId, active: false });
-        },
-      );
-    return () => {
-      live = false;
-    };
-  }, [individual, userId]);
-  if (!individual || !userId || indAi?.userId !== userId || !topupCardShown(indAi.active, quickAnswerUsable)) return null;
-  const buttons = individualTopupButtons(payments, true);
-  if (buttons.length === 0) return null;
-  const paused = !payments.loading && saleGatewayPaused(payments);
+export default function IndividualTopupCard({ isDark, topup }: { isDark: boolean; topup: IndividualTopupView }) {
+  if (topup.state !== "shown") return null;
+  const { buttons, paused } = topup;
   return (
     <section
       id="topup"

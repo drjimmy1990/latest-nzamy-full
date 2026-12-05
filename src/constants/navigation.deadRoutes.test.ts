@@ -111,6 +111,9 @@ test("drift: every page that opens with the unfinished-module note is either off
   }
   for (const route of Object.keys(UNFINISHED_PAGE_ROUTES)) assert.equal(isDeadHref(route, "ngo"), true, route);
   assert.equal(isDeadHref("/dashboard/firm/finance", "firm"), false, "the firm's ledger page stays on the menus");
+  // l26 (owner B6, س٥٧): the finance page no longer carries the note at all.
+  assert.equal("/dashboard/firm/finance" in UNFINISHED_PAGES_KEPT, false, "the finance page keeps no unfinished note");
+  assert.equal(withNote.includes("/dashboard/firm/finance"), false);
 });
 
 test("DEFERRED_PAGE_ROUTES: each is a real page with a written reason", () => {

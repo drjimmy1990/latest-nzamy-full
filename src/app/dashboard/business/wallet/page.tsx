@@ -13,7 +13,7 @@ export default function BusinessWalletPage() {
   return (
     <DashboardComingSoon
       title="باقتنا والاشتراك — قيد التطوير"
-      description="قسم الباقة والفواتير قيد التطوير. الباقة والاستهلاك والفواتير المدفوعة التي كانت تظهر هنا بيانات ثابتة لا تخص منشأتك."
+      description="قسم الباقة والفواتير قيد التطوير. الباقة والاستهلاك والفواتير المدفوعة التي كانت تظهر هنا بيانات ثابتة لا تخص شركتك."
       backHref="/dashboard/business"
     />
   );

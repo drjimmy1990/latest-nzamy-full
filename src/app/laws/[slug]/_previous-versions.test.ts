@@ -161,3 +161,56 @@ test("B-07 (batch l16): the line names the latest-dated instrument even when the
   ]);
   assert.deepEqual(amendedByLine(mixed), { kind: "source", text: "عُدّلت بموجب المرسوم الملكي رقم (م/6)" });
 });
+
+test("l26 2.7ب-3: an unmerged row keeps its flag on its card; splitUnmergedCards keeps each list in order", async () => {
+  const { splitUnmergedCards } = await import("./_previous-versions.ts");
+  const cards = visibleAmendments([
+    { source: "م/6", date: "1440/01/02هـ", fullText: "النص السابق", position: 0 },
+    { source: "قرار مجلس الوزراء رقم (88)", date: "1446/05/10هـ", fullText: "صدر القرار المتضمن …", position: 1, unmerged: true },
+    { source: "م/9", date: "1441/01/01هـ", fullText: "نص أسبق", position: 2, unmerged: false },
+    { summary: "عُدّلت هذه المادة.", position: 3, unmerged: true },
+  ]);
+  assert.equal(cards.length, 4);
+  assert.deepEqual(cards.map((c) => c.unmerged === true), [false, true, false, true]);
+  assert.equal("unmerged" in cards[0], false, "an ordinary card carries no flag at all");
+  const { previous, unmerged } = splitUnmergedCards(cards);
+  assert.deepEqual(previous.map((c) => c.fullText), ["النص السابق", "نص أسبق"]);
+  assert.deepEqual(unmerged.map((c) => c.fullText || c.summary), ["صدر القرار المتضمن …", "عُدّلت هذه المادة."]);
+  // «عُدّلت بموجب …» names the latest MERGED amendment — never the newer unmerged one (1446).
+  const { amendedByLine } = await import("./_previous-versions.ts");
+  assert.deepEqual(amendedByLine(previous), { kind: "source", text: "عُدّلت بموجب م/9 بتاريخ 1441/01/01هـ" });
+  assert.deepEqual(splitUnmergedCards([]), { previous: [], unmerged: [] });
+});
+
+test("l26 2.7ب-3 + 2.10-2: the reader's «تعديلات المادة (N)» fold and the route's masking", () => {
+  const src = readFileSync(new URL("./_article-components.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  // One split after the merge: the history fold keeps the merged cards, the new fold the unmerged ones.
+  assert.match(src, /splitUnmergedCards\(visibleAmendments\(mergeLiftedVersions\(article\.amendments, article\.liftedVersions, showAmendmentSource\)\)\)/);
+  // Shown whatever the article's status says (an unmerged change leaves it «سارية»), never in the regulation view.
+  assert.match(src, /\{viewMode !== "regulation" && unmergedVersions\.length > 0 && \(\n\s*<UnmergedAmendmentsFold cards=\{unmergedVersions\} isDark=\{isDark\} isRTL=\{isRTL\} \/>/);
+  // «عُدّلت بموجب …» and the diff chain read the merged cards only.
+  assert.match(src, /amendedByLine\(previousVersions\)/);
+  assert.match(src, /diffChain\(previousVersions, diffTargets\)/);
+  const fold = readFileSync(new URL("./_unmerged-amendments.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.match(fold, /تعديلات المادة \(\$\{cards\.length\}\)/);
+  // The decree's own text: no «إظهار الفروق» against today's text.
+  assert.match(fold, /<PreviousVersionText oldText=\{amend\.fullText\} currentText=\{null\}/);
+  assert.doesNotMatch(fold, /diffTargetFor|openDiffSignal/);
+  // A withheld instrument shows the lock line, never the instrument.
+  assert.match(fold, /amend\.sourceLocked \? \(/);
+  // A search match inside opens it.
+  assert.match(fold, /open=\{hasHit\}/);
+  // 2.10-2: an «added» article's lone-notice card reaches the history fold too.
+  assert.match(src, /\(isAmended \|\| isAdded \|\| \(article\.liftedVersions\?\.length \?\? 0\) > 0\) && previousVersions\.length > 0/);
+  assert.match(src, /const isAdded\s+= article\.status === "added";/);
+
+  const route = readFileSync(new URL("../../api/library/laws/[slug]/route.ts", import.meta.url), "utf8");
+  // The flag, when the column exists (`article_amendments (*)`: absent before 20261226_30, never an error).
+  assert.match(route, /\.\.\.\(unmerged \? \{ unmerged: true \} : \{\}\),/);
+  assert.match(route, /const unmerged = a\.unmerged === true;/);
+  // A non-subscriber's card text carries no decree number or date (٣١٩ / 2.7ب-1): the description of
+  // every card, and the decree text of an unmerged one.
+  assert.match(route, /summary: summaryForViewer\(stripAuditNotes\(a\.summary as string \| null, 'summary'\), showOfficialMeta\),/);
+  assert.match(route, /fullText: unmerged \? summaryForViewer\(fullText, showOfficialMeta\) : fullText,/);
+  assert.match(route, /import \{ latestLegislativeEvent, summaryForViewer \} from '@\/lib\/library\/legislativeEvent';/);
+});

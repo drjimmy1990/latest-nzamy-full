@@ -1,9 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   CLAIMABLE_DB_USER_TYPES,
   SECTOR_ROW_BY_USER_TYPE,
   canClaimAccountType,
+  entityRowForAdminTypeChange,
   isClaimableDbUserType,
   sectorRowSpecFor,
   sectorRowValuesFor,
@@ -478,4 +481,84 @@ test("lawyer, micro and provider are the rows a constraint can deduplicate", () 
   // respectively), so the upsert path is race-free for all three.
   const uniqueOwners = CLAIMABLE_DB_USER_TYPES.filter((t) => SECTOR_ROW_BY_USER_TYPE[t]?.ownerColumnIsUnique === true);
   assert.deepEqual([...uniqueOwners].sort(), ["lawyer", "micro", "provider"]);
+});
+
+// ── l26 (owner B6/B7): an admin type change to firm / corporate ─────────────
+//
+// The owner saw 403/404 on the company and firm dashboards. The admin PATCH
+// (/api/v1/admin/users/[id]) wrote profiles.user_type alone, so an account
+// moved to `firm` / `corporate` had no firm_profiles / business_profiles row
+// and every API that resolves "the caller's firm / company" answered «none».
+// The route now creates the row with the same spec a signup claim uses.
+
+const ROOT = join(import.meta.dirname, "../../..");
+const repoFile = (rel: string) => readFileSync(join(ROOT, rel), "utf8").replace(/\r\n/g, "\n");
+
+test("l26: an admin type change to firm / corporate creates exactly the sectorRowValuesFor row; nothing else does", () => {
+  const id = "88888888-8888-8888-8888-888888888888";
+  assert.deepEqual(entityRowForAdminTypeChange("firm", id), sectorRowValuesFor({ userType: "firm", subRole: null }, id));
+  assert.deepEqual(entityRowForAdminTypeChange("corporate", id), {
+    table: "business_profiles",
+    ownerColumn: "owner_user_id",
+    ownerColumnIsUnique: false,
+    row: { company_name_ar: "شركة جديدة", company_name_en: "New Company", owner_user_id: id },
+  });
+  // lawyer / provider moves belong to the converter (20261206_80); a provider
+  // row needs a sub_role the PATCH body does not carry. The rest are out of
+  // this fix's scope (no dashboard 404 reported).
+  for (const t of ["individual", "lawyer", "provider", "micro", "government", "ngo", "admin", "", "FIRM", "Corporate"]) {
+    assert.equal(entityRowForAdminTypeChange(t, id), null, t);
+  }
+});
+
+test("l26: the admin PATCH creates the entity row right after the type write and undoes the type when it cannot", () => {
+  const route = repoFile("src/app/api/v1/admin/users/[id]/route.ts");
+  assert.match(route, /import \{[^}]*\bensureEntityRowWith\b[^}]*\} from "@\/lib\/admin\/entityRowOnTypeChange";/);
+  const write = route.indexOf(".update(updateData)");
+  const ensure = route.indexOf("ensureEntityRowWith(adminClient, body.user_type, userId)");
+  assert.ok(write > 0 && ensure > write, "the row is created after the profile write (a stray firm row would hand a non-firm account a membership)");
+  // before anything else the PATCH does: a failed type change keeps the staff row and touches no suspension
+  for (const later of ['.from("platform_staff")', "suspendAccountWith(adminClient", "liftSuspensionWith(adminClient", "await logAdminAction({"]) {
+    assert.ok(route.indexOf(later) > ensure, `entity row before ${later}`);
+  }
+  const failure = route.slice(ensure, route.indexOf('.from("platform_staff")'));
+  assert.match(failure, /if \(!entityRow\.ok\) \{/);
+  assert.match(failure, /\.from\("profiles"\)\s*\.update\(typeChangeUndo\(prior, body\)\)\s*\.eq\("id", userId\)/, "the type write is undone");
+  assert.match(failure, /entityRowFailedAr\(body\.user_type\)[\s\S]*status: 500/, "never a silent success");
+  assert.match(failure, /entityRowHalfDoneAr\(body\.user_type\)[\s\S]*status: 500/, "an undo that fails says so");
+});
+
+test("l26 fix 1: the admin PATCH refuses a firm / company for an active member elsewhere — before any write", () => {
+  const route = repoFile("src/app/api/v1/admin/users/[id]/route.ts");
+  assert.match(route, /import \{[^}]*\bmemberElsewhereWith\b[^}]*\} from "@\/lib\/admin\/entityRowOnTypeChange";/);
+  const check = route.indexOf("memberElsewhereWith(adminClient, body.user_type, userId)");
+  const write = route.indexOf(".update(updateData)");
+  assert.ok(check > 0 && check < write, "the membership check runs before the profile write");
+  const between = route.slice(check, write);
+  assert.match(between, /memberElsewhereAr\(body\.user_type\)[\s\S]*status: 409/, "the converter-style refusal");
+  assert.match(between, /membershipCheckFailedAr[\s\S]*status: 503/, "a failed read refuses (fail closed)");
+  assert.doesNotMatch(between, /\.update\(|\.insert\(|\.delete\(/, "nothing is written before the refusal");
+});
+
+test("l26: the backfill migration inserts the same literals as sectorRowValuesFor, idempotently", () => {
+  const sql = repoFile("supabase/migrations/20261226_10_l26_entity_rows_backfill.sql");
+  const firm = SECTOR_ROW_BY_USER_TYPE.firm!.columns;
+  const corporate = SECTOR_ROW_BY_USER_TYPE.corporate!.columns;
+  assert.match(sql, new RegExp(String.raw`insert into public\.firm_profiles \(owner_user_id, name_ar, name_en\)\s*select p\.id, '${firm.name_ar}', '${firm.name_en}'`));
+  assert.match(sql, new RegExp(String.raw`insert into public\.business_profiles \(owner_user_id, company_name_ar, company_name_en\)\s*select p\.id, '${corporate.company_name_ar}', '${corporate.company_name_en}'`));
+  assert.match(sql, /where p\.user_type = 'firm'\s*and not exists \(select 1 from public\.firm_profiles f where f\.owner_user_id = p\.id\)/);
+  assert.match(sql, /where p\.user_type = 'corporate'\s*and not exists \(select 1 from public\.business_profiles b where b\.owner_user_id = p\.id\)/);
+  // fix round 1: an active member of another firm / company is skipped (counted, never given a second entity)
+  assert.match(sql, /and not exists \(select 1 from public\.firm_members m where m\.user_id = p\.id and m\.status = 'active'\)/);
+  assert.match(sql, /and not exists \(select 1 from public\.business_members m where m\.user_id = p\.id and m\.status = 'active'\)/);
+  assert.match(sql, /raise notice '20261226_10: firm_profiles inserted %, business_profiles inserted %; skipped as active members of another firm %, of another company %'/);
+  // no unique index on owner_user_id: ON CONFLICT could never fire there
+  assert.doesNotMatch(sql, /on conflict/i);
+  assert.match(sql, /raise notice/i);
+  const verify = repoFile("supabase/migrations/_verify.sql");
+  assert.match(verify, /-- >>> verify:l26_entity_rows[\s\S]*20261226_10[\s\S]*-- <<< verify:l26_entity_rows/);
+  const block = verify.slice(verify.indexOf("-- >>> verify:l26_entity_rows"), verify.indexOf("-- <<< verify:l26_entity_rows"));
+  assert.match(block, /public\.firm_members m where m\.user_id = p\.id and m\.status = 'active'/, "the check leaves the skipped members out");
+  assert.match(block, /public\.business_members m where m\.user_id = p\.id and m\.status = 'active'/);
+  assert.match(block, /\(info/, "and reports them on their own row");
 });

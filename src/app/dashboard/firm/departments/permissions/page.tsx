@@ -42,8 +42,7 @@ export default function FirmDepartmentPermissionsPage() {
         <div className={`flex items-start gap-2 rounded-2xl border p-4 text-sm ${isDark ? "border-blue-500/20 bg-blue-500/10 text-blue-100" : "border-blue-100 bg-blue-50 text-blue-800"}`}>
           <Info size={18} weight="fill" className="mt-0.5 shrink-0" />
           <span>
-            الصلاحيات تتبع دور العضو في المكتب كله، ولا يضيّقها القسم الذي ينتمي إليه. هذه القواعد ثابتة ولا تُعدَّل من هنا؛
-            صلاحيات خاصة بكل قسم قريباً.
+            الصلاحيات تتبع دور العضو في المكتب كله، ولا يضيّقها القسم الذي ينتمي إليه. هذه القواعد ثابتة ولا تُعدَّل من هنا.
           </span>
         </div>
 

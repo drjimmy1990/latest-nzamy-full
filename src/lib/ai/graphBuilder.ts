@@ -299,6 +299,33 @@ export function buildArticleGraphNodes(params: {
   return out;
 }
 
+/**
+ * l26: an article's own body, read from its row as buildArticleGraphNodes
+ * reads it — its text, else original_text (a repealed article keeps its
+ * wording there), without audit notes. The retrieval's dedupe keys a keyword
+ * row on it.
+ */
+export function articleRowBody(art: { text?: unknown; original_text?: unknown }): string {
+  return stripArticleAuditNotes(art.text || art.original_text || "").trim();
+}
+
+/**
+ * l26: an article node's display_text back to the article's own body — the
+ * layout above, read backwards: the fused «اللائحة التنفيذية المرتبطة» /
+ * «ملخص التعديل» sections cut off (lawOwnText), then the heading section
+ * dropped when the node's title carries it as ` (heading)`, as the builder
+ * writes it (a body's own blank lines are never taken for a heading).
+ * graphBuilder.test pins the round trip: the row's articleRowBody (its first
+ * 400 characters when the 9000-character clip cut the body).
+ */
+export function articleBodyFromGraphText(displayText: string, title: string): string {
+  const own = lawOwnText(displayText).trim();
+  const gap = own.indexOf("\n\n");
+  const first = gap >= 0 ? own.slice(0, gap) : own;
+  if (first && title.trim().endsWith(` (${first})`)) return gap >= 0 ? own.slice(gap + 2).trim() : "";
+  return own;
+}
+
 // ── 1b. Law Structure: law + chapter nodes, PART_OF and NEXT_ARTICLE edges ────
 
 /** `node_key` length bound of `library_graph.nodes` (20261110_10). */

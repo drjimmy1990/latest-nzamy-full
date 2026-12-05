@@ -13,7 +13,7 @@ export default function BusinessDepartmentDetailPage() {
   return (
     <DashboardComingSoon
       title="تفاصيل القسم — قيد التطوير"
-      description="ملف القسم قيد التطوير. ما كان يظهر هنا من أقسام وموظفين واستشارات بيانات ثابتة لا تخص منشأتك."
+      description="ملف القسم قيد التطوير. ما كان يظهر هنا من أقسام وموظفين واستشارات بيانات ثابتة لا تخص شركتك."
       backHref="/dashboard/business"
     />
   );

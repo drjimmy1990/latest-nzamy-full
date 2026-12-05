@@ -27,8 +27,8 @@ import DashboardComingSoon from "@/components/ui/DashboardComingSoon";
 export default function BusinessConsultationsPage() {
   return (
     <DashboardComingSoon
-      title="استشارات المنشأة"
-      description="صفحة استشارات المنشأة غير متاحة حالياً. الاستشارات وأسماء المحامين والتواريخ والأتعاب والتقييمات التي كانت تظهر هنا بيانات ثابتة لا تخص أي شركة حقيقية. استشاراتك الفعلية تظهر في «استشاراتي»."
+      title="استشارات الشركة"
+      description="صفحة استشارات الشركة غير متاحة حالياً. الاستشارات وأسماء المحامين والتواريخ والأتعاب والتقييمات التي كانت تظهر هنا بيانات ثابتة لا تخص أي شركة حقيقية. استشاراتك الفعلية تظهر في «استشاراتي»."
       backHref="/dashboard/business"
     />
   );

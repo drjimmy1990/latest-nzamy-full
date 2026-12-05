@@ -8,6 +8,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+// l26 (owner B6): "firm/profile" left this list — the page is deleted and
+// next.config sends /dashboard/firm/profile to /settings?tab=entity.
 // l24 (owner ١٧, 1 Dec 2026): "provider" (the home) left this list — it is a
 // real home now; see the test below.
 const GATED = [
@@ -19,7 +21,7 @@ const GATED = [
   "ngo/contracts", "ngo/finance", "ngo/programs", "ngo/reports",
   "micro/cases", "micro/documents",
   "firm/achievements", "firm/team/attendance", "firm/team/trainees", "firm/health-check",
-  "firm/analytics", "firm/client-portal", "firm/departments", "firm/branches", "firm/of-counsel", "firm/shared-rooms", "firm/profile",
+  "firm/analytics", "firm/client-portal", "firm/departments", "firm/branches", "firm/of-counsel", "firm/shared-rooms",
   "admin/disputes", "admin/payouts", "admin/celebrities", "admin/celebrities/referrals", "admin/celebrities/upgrade",
 ];
 

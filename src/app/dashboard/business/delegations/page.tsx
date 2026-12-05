@@ -34,6 +34,8 @@ import {
   type DelegationsRead,
 } from "@/lib/services/businessDelegationsService";
 import { DELEGATION_NOTE_MAX } from "@/lib/auth/businessDelegations";
+import { useUser } from "@/hooks/useUser";
+import { BusinessAdminNoCompanyNotice } from "@/components/dashboard/business/BusinessAdminNoCompanyNotice";
 
 function formatDay(value: string | null): string {
   if (!value) return "—";
@@ -53,6 +55,9 @@ const STATUS_TONE: Record<string, string> = {
 
 export default function BusinessDelegationsPage() {
   const { isDark } = useTheme();
+  // l26 (owner B7): the admin account has no company — no request, a notice.
+  const { userType, loading: userLoading } = useUser();
+  const isAdmin = !userLoading && userType === "admin";
   const [read, setRead] = useState<DelegationsRead | null>(null);
   const [delegateId, setDelegateId] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
@@ -67,8 +72,9 @@ export default function BusinessDelegationsPage() {
   }, []);
 
   useEffect(() => {
+    if (userLoading || isAdmin) return;
     void load();
-  }, [load]);
+  }, [load, userLoading, isAdmin]);
 
   const card = isDark
     ? "rounded-2xl border border-white/[0.06] bg-zinc-900/70"
@@ -119,6 +125,14 @@ export default function BusinessDelegationsPage() {
     }
   };
 
+  if (isAdmin) {
+    return (
+      <div className="max-w-4xl mx-auto space-y-5" dir="rtl">
+        <BusinessAdminNoCompanyNotice />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-4xl mx-auto space-y-5" dir="rtl">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
@@ -128,7 +142,7 @@ export default function BusinessDelegationsPage() {
             التفويض
           </h1>
           <p className={`text-sm mt-1 ${muted}`}>
-            سجل التفويضات الرسمي للمنشأة: من يملك صلاحية تعديل بيانات المنشأة غير مالك الحساب، ومنذ متى، وإلى متى.
+            سجل التفويضات الرسمي للشركة: من يملك صلاحية تعديل بيانات الشركة غير مالك الحساب، ومنذ متى، وإلى متى.
           </p>
         </div>
         <Link
@@ -137,7 +151,7 @@ export default function BusinessDelegationsPage() {
             isDark ? "border-white/[0.08] text-zinc-200 hover:bg-white/[0.05]" : "border-slate-200 text-slate-700 hover:bg-slate-50"
           }`}
         >
-          <Buildings size={15} /> بيانات المنشأة
+          <Buildings size={15} /> بيانات الشركة
           <ArrowLeft size={13} />
         </Link>
       </div>
@@ -167,19 +181,19 @@ export default function BusinessDelegationsPage() {
           {read.callerScope === "delegate" && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
               <CheckCircle size={17} weight="fill" />
-              أنت مفوَّض بتعديل بيانات المنشأة.
-              <Link href="/dashboard/business/company" className="underline mr-1">افتح بيانات المنشأة</Link>
+              أنت مفوَّض بتعديل بيانات الشركة.
+              <Link href="/dashboard/business/company" className="underline mr-1">افتح بيانات الشركة</Link>
             </div>
           )}
 
           {read.canManage && (
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`${card} p-5 space-y-4`}>
               <h2 className={`text-sm font-bold flex items-center gap-2 ${heading}`}>
-                <Plus size={15} /> تسجيل تفويض جديد — تعديل بيانات المنشأة
+                <Plus size={15} /> تسجيل تفويض جديد — تعديل بيانات الشركة
               </h2>
               {read.eligibleMembers.length === 0 ? (
                 <p className={`text-sm ${muted}`}>
-                  لا يوجد عضو نشط يمكن تفويضه الآن. التفويض لأعضاء فريق المنشأة النشطين فقط؛ أضف العضو من «إدارة الفريق» أولاً.
+                  لا يوجد عضو نشط يمكن تفويضه الآن. التفويض لأعضاء فريق الشركة النشطين فقط؛ أضف العضو من «إدارة الفريق» أولاً.
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -244,7 +258,7 @@ export default function BusinessDelegationsPage() {
               <div className="p-10 text-center">
                 <Handshake size={34} className={isDark ? "mx-auto text-zinc-700" : "mx-auto text-slate-300"} />
                 <p className={`mt-3 text-sm font-bold ${heading}`}>لا توجد تفويضات مسجّلة</p>
-                <p className={`mt-1 text-xs ${muted}`}>بيانات المنشأة يعدّلها مالك الحساب وحده حتى يسجّل تفويضاً.</p>
+                <p className={`mt-1 text-xs ${muted}`}>بيانات الشركة يعدّلها مالك الحساب وحده حتى يسجّل تفويضاً.</p>
               </div>
             ) : (
               <ul className={isDark ? "divide-y divide-white/[0.05]" : "divide-y divide-slate-100"}>

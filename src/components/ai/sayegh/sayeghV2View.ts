@@ -9,7 +9,9 @@
  */
 import type { BlankSlot } from "../../../lib/ai/memoBlankFill.ts";
 import { runOutputBlocks } from "../../../lib/ai/runOutputBlocks.ts";
-import { STAGE_LABEL_AR } from "../../../lib/ai/sayeghV2Platform.ts";
+import {
+  SAYEGH_V2_LAWYER_PATH_BUILT, STAGE_LABEL_AR, V2_DONE_STAGES, stageDoneLineAr, type V2DoneStage,
+} from "../../../lib/ai/sayeghV2Platform.ts";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -96,4 +98,84 @@ export function blanksLeftAr(n: number): string {
   if (n === 1) return "بقي فراغ واحد.";
   if (n === 2) return "بقي فراغان.";
   return n <= 10 ? `بقي ${ar(n)} فراغات.` : `بقي ${ar(n)} فراغاً.`;
+}
+
+// ── l26: the studio in /ai/draft (SayeghV2Studio) ───────────────────────────
+
+/** What the wizard holds for one v2 run. `files`: the readable attachments sent with it. */
+export interface StudioWizard {
+  kind: string;
+  clientRole: string;
+  facts: string;
+  notes: string;
+  files: number;
+}
+
+/**
+ * The run's input: the wizard's kind, role, facts and notes; `intake: true` when
+ * files are attached, so the attachment digest stage reads them first. The server
+ * checks everything again (tools.ts sayeghV2Input: phase «draft», the stages).
+ */
+export function sayeghV2StudioInput(w: StudioWizard): Record<string, unknown> {
+  const notes = w.notes.trim();
+  return {
+    kind: w.kind,
+    client_role: w.clientRole,
+    facts: w.facts.trim(),
+    ...(notes ? { notes } : {}),
+    ...(w.files > 0 ? { intake: true } : {}),
+  };
+}
+
+export type StudioStageState = "done" | "skipped" | "running" | "waiting";
+
+/**
+ * The stages on the waiting screen, from the run's own lines (callback stageDoneLineAr:
+ * «اكتملت مرحلة: …» / «تُجووزت مرحلة: …»). Monotonic: every stage before the furthest
+ * one reported counts as done, so a line that fell out of the 60 kept still counts.
+ * While the run works, the stage after it is the running one.
+ */
+export function sayeghV2StudioStages(
+  events: ReadonlyArray<{ label: string }>,
+  withIntake: boolean,
+  working: boolean,
+): Array<{ stage: V2DoneStage; label: string; state: StudioStageState }> {
+  const order = V2_DONE_STAGES.filter((s) => withIntake || s !== "intake");
+  let reached = -1;
+  const skipped = new Set<V2DoneStage>();
+  for (const e of events) {
+    order.forEach((stage, i) => {
+      if (e.label === stageDoneLineAr({ stage, skipped: false, output: null })) reached = Math.max(reached, i);
+      else if (e.label === stageDoneLineAr({ stage, skipped: true, output: null })) {
+        reached = Math.max(reached, i);
+        skipped.add(stage);
+      }
+    });
+  }
+  return order.map((stage, i) => ({
+    stage,
+    label: STAGE_LABEL_AR[stage],
+    state: skipped.has(stage) ? "skipped" : i <= reached ? "done" : working && i === reached + 1 ? "running" : "waiting",
+  }));
+}
+
+/**
+ * Who sees the studio: the tool-status answer (useToolUsable — the run path's own
+ * rule) and, for an admin, the super_admin in the admin display. useToolUsable says
+ * yes to every admin in that display without asking; while the tool is not «live»
+ * the server runs it for the super_admin alone (runCore sayeghV2StaffRefusedWith),
+ * so another staff role is not shown a button it would be refused. An admin
+ * previewing a role's limits sees what that role sees (hidden). A customer waits for
+ * the priced lawyer path (SAYEGH_V2_LAWYER_PATH_BUILT): the studio shows no price and
+ * sends no expectedPrice, so the owner's «live» switch alone must not open it.
+ */
+export function sayeghV2StudioShown(v: {
+  usable: boolean | null;
+  userType: string | null | undefined;
+  staffRole: string | null | undefined;
+  adminShowAll: boolean;
+}): boolean {
+  if (v.usable !== true) return false;
+  if (v.userType !== "admin") return SAYEGH_V2_LAWYER_PATH_BUILT && v.usable === true;
+  return v.adminShowAll && v.staffRole === "super_admin";
 }

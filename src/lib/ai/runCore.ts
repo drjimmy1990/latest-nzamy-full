@@ -299,8 +299,11 @@ export const AI_COPY = {
   pastedPages: (n: number) => `عدد الصفحات أكثر من ${n.toLocaleString("ar-SA")} صفحة — قسّم الملفات على طلبين`,
 } as const;
 
-/** The search writer's wait: short, so the answer keeps most of the fast budget. */
-const LIB_QUERIES_TIMEOUT_MS = 15_000;
+/**
+ * The search writer's wait: short, so the answer keeps most of the fast budget.
+ * Exported for the model-retry arithmetic (n8nWorkflows.test.ts, l26).
+ */
+export const LIB_QUERIES_TIMEOUT_MS = 15_000;
 /** The least time the answer is given, whatever the searches took. */
 const MIN_ANSWER_MS = 15_000;
 

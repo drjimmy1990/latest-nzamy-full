@@ -4,6 +4,7 @@ import { cronSecretMatches } from "@/lib/payments/fulfillDecision";
 import { issuePeriodFor } from "@/lib/journal/journal";
 import { buildIssue, isJournalSchemaMissing, journalEnabled, sendIssueBatch } from "@/lib/journal/journalServer";
 import { autoPublishEnabled, runAutoBuild, runAutoPublish } from "@/lib/journal/journalAutoServer";
+import { journalGateEnabled, runJournalGateSweep } from "@/lib/journal/journalGateServer";
 
 /**
  * POST /api/v1/cron/journal-issue — «المجلة التشريعية», the monthly issue
@@ -12,9 +13,19 @@ import { autoPublishEnabled, runAutoBuild, runAutoPublish } from "@/lib/journal/
  * clock and does nothing twice; the schedule is hourly
  * (n8n/workflows/wf-5.1-journal-auto-publish.json).
  *
+ *   G. THE GATE (switch journal_ai_gate, default ON — journalGateServer.ts,
+ *      batch l26): a few of the agent's pending news items per run go
+ *      through both layers (the strict rules again, then two model checks);
+ *      both pass → the item is approved; anything else → held, and the super
+ *      admins get one bell notice + e-mail for the items held this run. Runs
+ *      before the journal switch: approving a news item is not opening the
+ *      page, and the 28th's build below can include what it approved. A
+ *      journal model unset, or the same model twice → gate {state:
+ *      "not_configured"}: nothing read or written, the items stay pending.
  *   0. AUTOMATIC (switch journal_auto_publish, default ON — journalAutoServer.ts):
  *      a. BUILD on the 28th 09:00 Riyadh (27 Feb in a common year), or the
- *         next run after it: the month's clean drafts approved by the system,
+ *         next run after it: the month's clean drafts the gate approved and
+ *         no admin returned, approved by the system,
  *         the month's issue built as a draft, and a preview e-mailed to the
  *         super admins with «يُنشر تلقائياً يوم … ما لم توقفه». The 48 hours
  *         start only when a preview e-mail was accepted.
@@ -38,8 +49,8 @@ import { autoPublishEnabled, runAutoBuild, runAutoPublish } from "@/lib/journal/
  * Header `x-cron-secret` must equal CRON_SECRET (cronSecretMatches). Unset
  * secret or a wrong header → 401.
  *
- * Journal switch off → 200 {skipped: "journal_disabled"}: nothing built,
- * previewed, published or sent. Before 20261203_70 → {skipped: "schema_missing"}.
+ * Journal switch off → 200 {skipped: "journal_disabled", gate}: nothing built,
+ * previewed, published or sent (the gate's sweep has run, under its own switch). Before 20261203_70 → {skipped: "schema_missing"}.
  */
 export const dynamic = "force-dynamic";
 
@@ -47,11 +58,13 @@ export async function POST(request: NextRequest) {
   if (!cronSecretMatches(request.headers.get("x-cron-secret"), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  if (!(await journalEnabled())) return NextResponse.json({ ok: true, skipped: "journal_disabled" });
+  const now = new Date();
+  // G. the journal gate (its own switch; its own service client)
+  const gate = (await journalGateEnabled()) ? await runJournalGateSweep(now) : { state: "switched_off" };
+  if (!(await journalEnabled())) return NextResponse.json({ ok: true, skipped: "journal_disabled", gate });
 
   const db = await createServiceClient();
   const period = issuePeriodFor();
-  const now = new Date();
 
   // 0. the automatic build / preview and publication
   let automation: Record<string, unknown> = { enabled: false };
@@ -69,7 +82,7 @@ export async function POST(request: NextRequest) {
   if (!automated) {
     const { data: existing, error: exErr } = await db.from("journal_issues").select("id").eq("period_month", period).maybeSingle();
     if (exErr) {
-      if (isJournalSchemaMissing(exErr)) return NextResponse.json({ ok: true, skipped: "schema_missing" });
+      if (isJournalSchemaMissing(exErr)) return NextResponse.json({ ok: true, skipped: "schema_missing", gate });
       console.error("[cron/journal-issue] read:", exErr.code ?? "no-code");
       return NextResponse.json({ error: "read_failed" }, { status: 500 });
     }
@@ -87,12 +100,12 @@ export async function POST(request: NextRequest) {
     .from("journal_issues").select("id").in("status", ["approved", "sending"]).order("period_month", { ascending: true }).limit(3);
   if (aErr) {
     console.error("[cron/journal-issue] approved read:", aErr.code ?? "no-code");
-    return NextResponse.json({ ok: false, automation, build, error: "approved_read_failed" }, { status: 500 });
+    return NextResponse.json({ ok: false, gate, automation, build, error: "approved_read_failed" }, { status: 500 });
   }
   const sends: Array<Record<string, unknown>> = [];
   for (const row of (approved ?? []) as Array<{ id: string }>) {
     const report = await sendIssueBatch(db, row.id);
     sends.push({ issueId: row.id, ...report });
   }
-  return NextResponse.json({ ok: true, automation, build, sends });
+  return NextResponse.json({ ok: true, gate, automation, build, sends });
 }

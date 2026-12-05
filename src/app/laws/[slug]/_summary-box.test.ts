@@ -59,3 +59,15 @@ test("the موجز box is not printed, like the preamble", () => {
 test("a card value's link is a link only when it is http(s)", () => {
   assert.match(SIDEBAR, /if \(!\/\^https\?:\\\/\\\/\\S\+\$\/i\.test\(url\)\) \{\n\s*parts\.push\(text\);/);
 });
+
+test("l26: the موجز sits directly under the tabs and their options — the related-files strip is gone", () => {
+  const start = PAGE.indexOf("{/* CENTER COLUMN: Articles list */}");
+  const column = PAGE.slice(start, PAGE.indexOf("<HighlightProvider query=", start));
+  const tabs = column.indexOf('{isRTL ? "عرض الكل" : "All View"}');
+  const options = column.indexOf("<SubLegislationOptions");
+  const box = column.indexOf("<LawSummaryBox");
+  assert.ok(tabs > -1 && options > tabs && box > options);
+  // Only the options block's own close between them: no other component in the way.
+  assert.doesNotMatch(column.slice(options, box), /<(?!SubLegislationOptions\b)[A-Z][A-Za-z]+/);
+  assert.match(column, /\{viewMode !== "appendix" && \(\s*<LawSummaryBox summary=\{law\.summary\} label=\{law\.summaryLabel\}/);
+});

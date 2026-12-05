@@ -178,7 +178,8 @@ test("a failed membership read never falls through to the invite", () => {
 // ── the invite ──────────────────────────────────────────────────────────────
 
 test("a verified non-member lawyer, sale open: a one-line invite to the founder card", () => {
-  const v = founderDashboardCardView(base());
+  // l26: the seats are the founder counter's (here 1,096 − 38, capped by the 900 really left).
+  const v = founderDashboardCardView(base({ counter: { count: 38, cap: 1096 } }));
   assert.equal(v.kind, "invite");
   if (v.kind !== "invite") return;
   assert.equal(v.href, FOUNDER_CAMPAIGN_COPY.ctaHref);
@@ -213,4 +214,42 @@ test("the copy makes no superlative claim", () => {
   const m = founderDashboardCardView(base({ membership: MEMBER }));
   const all = [JSON.stringify(v), JSON.stringify(m)].join(" ");
   assert.doesNotMatch(all, /الأفضل|الأوفر|الأكثر/);
+});
+
+// ── l26 (owner س٣٥, coordinator ruling): one founder counter on the dashboard too ──
+// Negative control: on 7723ca0c the invite printed founderSeatsLine(offer.seatsLeft,
+// offer.capacity) — the real «٩٠٠ من ١٬٠٩٦» beside /founder's counter number.
+
+test("l26: the invite's seats are the /founder counter's; the invite itself still follows the real seats", () => {
+  const counter = { count: 38, cap: 1096 };
+  const real = { state: "open" as const, seatsLeft: 1096, capacity: 1096 };
+  const v = founderDashboardCardView(base({ offer: real, counter }));
+  assert.equal(v.kind, "invite");
+  if (v.kind !== "invite") return;
+  assert.equal(v.text, "باقة المحامي المؤسس متاحة لحسابك الموثّق — المقاعد المتبقية: ١٬٠٥٨ من ١٬٠٩٦");
+  // Never more than the real seats left (a live reservation the counter does not count).
+  const held = founderDashboardCardView(base({ counter }));
+  assert.equal(held.kind === "invite" && held.text, "باقة المحامي المؤسس متاحة لحسابك الموثّق — المقاعد المتبقية: ٩٠٠ من ١٬٠٩٦");
+  // No counter number (not read, or failed): the invite without a seat line, never the real seats.
+  for (const none of [null, undefined]) {
+    const w = founderDashboardCardView(base({ offer: real, counter: none }));
+    assert.equal(w.kind === "invite" && w.text, "باقة المحامي المؤسس متاحة لحسابك الموثّق", String(none));
+  }
+  // Sold out / closed is the campaign's real answer: no invite whatever the counter says.
+  for (const offer of [{ state: "closed" as const }, { state: "paused" as const }, { state: "unavailable" as const }]) {
+    assert.deepEqual(founderDashboardCardView(base({ offer, counter })), { kind: "none" }, offer.state);
+  }
+});
+
+test("l26: the dashboard card reads the founder counter once the sale is open, and hands it to the view", async () => {
+  const { readFileSync } = await import("node:fs");
+  const card = readFileSync(new URL("./FounderMembershipCard.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.match(card, /fetch\(LIBRARY_COUNTER_ENDPOINT/);
+  assert.match(card, /parseLibraryCounter\(/);
+  const open = card.indexOf('if (nextOffer.state !== "open") return;');
+  assert.ok(open > 0 && card.indexOf("LIBRARY_COUNTER_ENDPOINT", open) > open, "read only for an open sale");
+  assert.match(card, /founderDashboardCardView\(\{[\s\S]*?\bcounter,[\s\S]*?\}\)/);
+  const view = readFileSync(new URL("./founderMembershipCardView.ts", import.meta.url), "utf8");
+  assert.match(view, /founderCardSeatsLine\(input\.counter \?\? null, input\.offer\)/);
+  assert.doesNotMatch(view, /founderSeatsLine\(/, "the real seats are never printed");
 });

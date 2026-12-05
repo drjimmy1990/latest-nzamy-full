@@ -10176,3 +10176,88 @@ select 'l24_admin: admin_user_plan_key / admin_user_status_key — definer, sear
                    from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
                   where n.nspname = 'public' and p.proname in ('admin_user_plan_key', 'admin_user_status_key')), false) as ok;
 -- <<< verify:l24_admin
+
+-- >>> verify:l26_entity_rows
+-- 2026-12-05 — batch l26 task 9 (owner package of 4 Dec 2026, B6 / B7):
+-- 20261226_10 creates the missing firm_profiles / business_profiles rows of
+-- `firm` / `corporate` accounts (an admin type change wrote the type alone);
+-- from the l26 deploy on, the admin route creates the row itself. Read-only,
+-- safe to repeat. Before the file runs on a database with such accounts the
+-- first row says false; after it, true.
+-- Fix round 1: an account that is an ACTIVE member of another firm / company
+-- (same kind) is skipped on purpose — an empty owned row would switch its
+-- dashboard away from the one it works in. The first row leaves those out;
+-- the info row counts them (0 expected; any number is an admin's decision).
+-- Docker: supabase/tests/rls/l26_entity_rows_backfill.test.sql
+select 'l26_entity_rows: zero firm / corporate profiles without their firm_profiles / business_profiles row, active members elsewhere excepted (run 20261226_10)' as check,
+       not exists (select 1 from public.profiles p
+                    where (p.user_type = 'firm'
+                           and not exists (select 1 from public.firm_profiles f where f.owner_user_id = p.id)
+                           and not exists (select 1 from public.firm_members m where m.user_id = p.id and m.status = 'active'))
+                       or (p.user_type = 'corporate'
+                           and not exists (select 1 from public.business_profiles b where b.owner_user_id = p.id)
+                           and not exists (select 1 from public.business_members m where m.user_id = p.id and m.status = 'active'))) as ok;
+select 'l26_entity_rows (info — firm / corporate accounts without their row because they are active members of another firm / company; 20261226_10 skips them)' as check,
+       true as ok,
+       (select count(*) from public.profiles p
+         where (p.user_type = 'firm'
+                and not exists (select 1 from public.firm_profiles f where f.owner_user_id = p.id)
+                and exists (select 1 from public.firm_members m where m.user_id = p.id and m.status = 'active'))
+            or (p.user_type = 'corporate'
+                and not exists (select 1 from public.business_profiles b where b.owner_user_id = p.id)
+                and exists (select 1 from public.business_members m where m.user_id = p.id and m.status = 'active'))) as skipped_members_elsewhere;
+-- <<< verify:l26_entity_rows
+
+-- >>> verify:l26_amendment_unmerged
+-- 2026-12-05 — batch l26 task 16 (library agent's reply to the owner package
+-- of 4 Dec 2026, item 2.7ب-3): 20261226_30 adds
+-- library.article_amendments.unmerged (boolean not null default false) — true
+-- for a card from a «تعديلات المادة» block, an amendment not merged into the
+-- article's text; the reader shows those in their own fold. The table stays
+-- server-only (20260929_01). Read-only, safe to repeat. False until
+-- 20261226_30 runs; the l26 seeder's preflight refuses a load until then.
+select 'l26_amendment_unmerged: library.article_amendments.unmerged is boolean not null default false, and anon / authenticated still cannot read the table (run 20261226_30)' as check,
+       exists (select 1
+                 from pg_catalog.pg_attribute a
+                 join pg_catalog.pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+                where a.attrelid = 'library.article_amendments'::regclass
+                  and a.attname = 'unmerged'
+                  and not a.attisdropped
+                  and a.atttypid = 'boolean'::regtype
+                  and a.attnotnull
+                  and pg_catalog.pg_get_expr(d.adbin, d.adrelid) = 'false')
+       and not has_table_privilege('anon', 'library.article_amendments', 'SELECT')
+       and not has_table_privilege('authenticated', 'library.article_amendments', 'SELECT') as ok;
+select 'l26_amendment_unmerged (info — cards in the «تعديلات المادة» fold; 0 until a library load with the l26 seeder)' as check,
+       true as ok,
+       -- query_to_xml: the column is named only inside text, so this parses before 20261226_30 runs
+       case when not exists (select 1 from pg_catalog.pg_attribute
+                              where attrelid = 'library.article_amendments'::regclass and attname = 'unmerged' and not attisdropped) then null
+            else (xpath('/row/n/text()', query_to_xml('select count(*) as n from library.article_amendments where unmerged', false, true, '')))[1]::text end as unmerged_cards;
+-- <<< verify:l26_amendment_unmerged
+
+-- >>> verify:l26_journal_gate (batch l26: the journal's two-layer auto-approval gate and the durable q42 return stamp)
+-- Run 20261226_20 (any time; the code tolerates it missing and then approves nothing automatically). Before it: f. After it: t.
+select 'l26 journal gate: journal_entries carries auto_review_state / auto_review_reason / auto_checked_at / returned_at / returned_by with their checks and one foreign key (run 20261226_20)' as check,
+       case when to_regclass('public.journal_entries') is null then false else
+         coalesce((select count(*) = 5 from pg_catalog.pg_attribute
+                    where attrelid = to_regclass('public.journal_entries')
+                      and attname in ('auto_review_state', 'auto_review_reason', 'auto_checked_at', 'returned_at', 'returned_by') and not attisdropped), false)
+         and coalesce((select count(*) = 3 from pg_catalog.pg_constraint
+                    where conrelid = to_regclass('public.journal_entries') and convalidated
+                      and conname in ('journal_entries_auto_review_state_check', 'journal_entries_auto_review_reason_check',
+                                      'journal_entries_returned_stamp_check')), false)
+         and coalesce((select count(*) = 1 from pg_catalog.pg_constraint
+                    where conrelid = to_regclass('public.journal_entries') and conname = 'journal_entries_returned_by_fkey'), false)
+         and not coalesce(has_table_privilege('anon', 'public.journal_entries', 'SELECT'), true)
+       end as ok;
+select 'l26 journal gate: a system approval (approved_by null) of an item an admin returned to draft is refused, and returned_at is never cleared (trigger + function with an empty search_path, run 20261226_20)' as check,
+       case when to_regclass('public.journal_entries') is null then false else
+         coalesce((select t.tgenabled <> 'D' from pg_catalog.pg_trigger t
+                    where t.tgrelid = to_regclass('public.journal_entries')
+                      and t.tgname = 'trg_journal_entries_returned_guard'
+                      and t.tgfoid = to_regprocedure('public.journal_entry_returned_guard()')), false)
+         and coalesce((select p.proconfig @> array['search_path=""']
+                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.journal_entry_returned_guard()')), false)
+       end as ok;
+-- <<< verify:l26_journal_gate

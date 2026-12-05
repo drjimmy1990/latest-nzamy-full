@@ -16,7 +16,7 @@ export const DELEGATION_SCOPES = ["company_profile"] as const;
 export type DelegationScope = (typeof DELEGATION_SCOPES)[number];
 
 export const DELEGATION_SCOPE_LABEL: Record<DelegationScope, string> = {
-  company_profile: "تعديل بيانات المنشأة",
+  company_profile: "تعديل بيانات الشركة",
 };
 
 export const DELEGATION_NOTE_MAX = 500;

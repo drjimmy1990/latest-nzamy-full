@@ -70,11 +70,11 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
   },
   business: {
     headline: "مرحباً بك — إدارة الملف القانوني لشركتك",
-    body: "اطلب خدمة قانونية أو استشارة، وتابع طلبات منشأتك من لوحة تحكم واحدة.",
+    body: "اطلب خدمة قانونية أو استشارة، وتابع طلبات شركتك من لوحة تحكم واحدة.",
     actions: [
       { label: "اطلب خدمة قانونية", href: "/dashboard/client/services", primary: true },
       { label: "اطلب استشارة", href: "/dashboard/client/consultation/new" },
-      { label: "طلبات منشأتك", href: "/dashboard/client/requests" },
+      { label: "طلبات شركتك", href: "/dashboard/client/requests" },
     ],
   },
   // Owner item ١٧ (1 Dec 2026, batch l24): the government, NGO, provider and

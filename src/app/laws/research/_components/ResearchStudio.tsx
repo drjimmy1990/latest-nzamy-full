@@ -82,7 +82,7 @@ function Studio({ access }: { access: Access }) {
   const threadRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // The tour opens by itself once, until «إغلاق وعدم الإظهار».
+  // The tour opens by itself once: any close of it is remembered (l26).
   useEffect(() => {
     if (access === "open" && !readTourHidden()) setTourOpen(true);
   }, [access]);

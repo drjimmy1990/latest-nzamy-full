@@ -101,6 +101,24 @@ export function parseUserListFilters(
   };
 }
 
+/**
+ * A chip on the admin users page: «الكل», a `profiles.user_type`, or — for
+ * lawyers (owner item ١٤) — a practice kind.
+ */
+export type ChipValue = "all" | DbUserType | `kind:${LawyerKindFilter}`;
+
+/**
+ * The role / kind params a chip sends — always a pair parseUserListFilters
+ * accepts. l26 (owner, 4 Dec): the page also sent the chip value itself as
+ * `role` («role=kind:consultant»), which the parser rejects, so «مستشار»
+ * answered 400. A kind chip is `role=lawyer` + `kind`.
+ */
+export function chipParams(v: ChipValue): { role: DbUserType | null; kind: LawyerKindFilter | null } {
+  if (v === "all") return { role: null, kind: null };
+  if (v.startsWith("kind:")) return { role: "lawyer", kind: v.slice(5) as LawyerKindFilter };
+  return { role: v as DbUserType, kind: null };
+}
+
 // ─── the select ────────────────────────────────────────────────────────────
 
 const PROFILE_COLUMNS = "id, display_name, display_name_en, email, phone, user_type, avatar_url, verified_at, created_at";

@@ -316,6 +316,17 @@ test("the cron route: secret first (fails closed), switch next, then build and s
   assert.ok(post.includes("issuePeriodFor()"));
 });
 
+test("the cron route (l26): the journal gate's sweep runs after the secret, under its own switch, before the journal switch and the build", () => {
+  const src = read("app/api/v1/cron/journal-issue/route.ts");
+  const post = src.slice(src.indexOf("export async function POST("));
+  const switchAt = post.indexOf("(await journalGateEnabled())");
+  const sweepAt = post.indexOf("await runJournalGateSweep(now)");
+  assert.ok(post.indexOf("status: 401") < switchAt && switchAt < sweepAt, "secret, then the gate's own switch, then the sweep");
+  assert.ok(sweepAt < post.indexOf("journalEnabled()"), "before the early return of the journal switch (approval ≠ the page being open)");
+  assert.ok(sweepAt < post.indexOf("runAutoBuild(db, now)"), "an item the sweep approves can be in the 28th's issue of the same run");
+  assert.ok(post.includes('skipped: "journal_disabled", gate'), "the sweep's report is returned on that early return too");
+});
+
 test("sendIssueBatch never sends a draft, needs the switch and e-mail, claims before sending, passes userIds", () => {
   const src = read("lib/journal/journalServer.ts");
   const fn = src.slice(src.indexOf("export async function sendIssueBatch("), src.indexOf("export interface SendCounts"));

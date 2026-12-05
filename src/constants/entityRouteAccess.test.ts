@@ -8,9 +8,10 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FIRM_ROUTE_RULES, getFirmRouteDecision } from "./entityRouteAccess.ts";
+import { FIRM_ROUTE_RULES, getEntityGuardDecision, getFirmRouteDecision } from "./entityRouteAccess.ts";
 import { readFileSync } from "node:fs";
 import { FIRM_ROLE_ALLOWED_HREFS } from "./navigation.sidebars.ts";
+import { canReadFirmStatements } from "../lib/finance/firmFeeStatements.ts";
 
 const NON_LITIGATION = ["legal_consultant", "in_house_counsel", "external_of_counsel"] as const;
 const LITIGATION = ["managing_partner", "partner", "senior_lawyer", "lawyer"] as const;
@@ -136,4 +137,87 @@ test("D4: the firm Letterhead link is offered to exactly the roles the route and
     assert.equal(list.includes(LETTERHEAD), allowed, `${role}: offered the link ⇔ may open it`);
   }
   assert.ok(!FIRM_ROLE_ALLOWED_HREFS.default.includes(LETTERHEAD), "an unknown firm role is not offered it");
+});
+
+// ─── l26 Task 5: the firm member preview («عضو في المكتب») is refused like a member ──
+//
+// EntityRouteGuard decides with getEntityGuardDecision (the guard itself needs
+// React, so node tests the pure half). The firm layout hands the guard the role
+// an admin previews with «محاكاة القيود» on; the guard then decides the page for
+// that role instead of letting the admin through.
+
+const MEMBER_REFUSED = ["/dashboard/firm/finance", "/dashboard/firm/fees", "/dashboard/firm/team"] as const;
+
+test("l26 T5: an admin previewing a firm member (lawyer) is refused finance, fees and team", () => {
+  for (const pathname of MEMBER_REFUSED) {
+    for (const path of [pathname, `${pathname}/x`]) {
+      const decision = getEntityGuardDecision({ scope: "firm", pathname: path, isAdmin: true, simulatedRole: "lawyer" });
+      assert.equal(decision.allowed, false, path);
+      assert.equal(decision.role, "lawyer", `${path}: the refusal names the previewed role`);
+      assert.ok(decision.label, `${path} carries the page label for the refusal`);
+    }
+  }
+  // …the pages a real member opens stay open in the preview.
+  for (const path of ["/dashboard/firm", "/dashboard/firm/cases", "/dashboard/firm/hearings", "/dashboard/firm/tasks"]) {
+    assert.equal(getEntityGuardDecision({ scope: "firm", pathname: path, isAdmin: true, simulatedRole: "lawyer" }).allowed, true, path);
+  }
+  // The firm layout also wraps /ai and /notifications (the firm shell): no firm rule names them.
+  for (const path of ["/ai", "/ai/draft", "/notifications"]) {
+    assert.equal(getEntityGuardDecision({ scope: "firm", pathname: path, isAdmin: true, simulatedRole: "lawyer" }).allowed, true, path);
+  }
+});
+
+test("l26 T5: the previewed role is decided exactly as a real member with that role", () => {
+  for (const role of ["lawyer", "managing_partner"] as const) {
+    for (const rule of FIRM_ROUTE_RULES) {
+      assert.equal(
+        getEntityGuardDecision({ scope: "firm", pathname: rule.path, isAdmin: true, simulatedRole: role }).allowed,
+        getFirmRouteDecision(rule.path, role).allowed,
+        `${role} ${rule.path}`,
+      );
+    }
+  }
+});
+
+test("l26 T5: with no previewed role an admin passes every page, as before", () => {
+  for (const simulatedRole of [undefined, null]) {
+    for (const path of [...MEMBER_REFUSED, "/dashboard/firm/vault", "/dashboard/firm/some-unlisted-page"]) {
+      assert.deepEqual(getEntityGuardDecision({ scope: "firm", pathname: path, isAdmin: true, simulatedRole }), { allowed: true }, path);
+    }
+    assert.deepEqual(getEntityGuardDecision({ scope: "business", pathname: "/dashboard/business/wallet", isAdmin: true, simulatedRole }), { allowed: true });
+  }
+  // The business guard never reads a firm preview.
+  assert.deepEqual(getEntityGuardDecision({ scope: "business", pathname: "/dashboard/business/wallet", isAdmin: true, simulatedRole: "lawyer" }), { allowed: true });
+});
+
+test("l26 T5: a real account is decided by its own role; a preview role never widens it", () => {
+  for (const path of MEMBER_REFUSED) {
+    // A real member (lawyer): refused, as before — and a stray preview role is ignored.
+    for (const simulatedRole of [undefined, null, "managing_partner", "lawyer"] as const) {
+      const d = getEntityGuardDecision({ scope: "firm", pathname: path, isAdmin: false, firmRole: "lawyer", simulatedRole });
+      assert.equal(d.allowed, false, `${path} ${String(simulatedRole)}`);
+      assert.equal(d.role, "lawyer");
+    }
+    // A real managing partner keeps his pages, whatever is handed in.
+    assert.equal(getEntityGuardDecision({ scope: "firm", pathname: path, isAdmin: false, firmRole: "managing_partner", simulatedRole: "lawyer" }).allowed, true, path);
+    // No firm role known: denied (S4), a preview role does not stand in for it.
+    assert.equal(getEntityGuardDecision({ scope: "firm", pathname: path, isAdmin: false, firmRole: null, simulatedRole: "managing_partner" }).allowed, false, path);
+  }
+  // Business: the company role, as before (employee is the default).
+  assert.equal(getEntityGuardDecision({ scope: "business", pathname: "/dashboard/business/wallet", isAdmin: false, businessRole: "employee" }).allowed, false);
+  assert.equal(getEntityGuardDecision({ scope: "business", pathname: "/dashboard/business/wallet", isAdmin: false, businessRole: "owner" }).allowed, true);
+  assert.equal(getEntityGuardDecision({ scope: "business", pathname: "/dashboard/business/wallet", isAdmin: false }).allowed, false);
+});
+
+// Review Focus 1 — the preview copies the server; the server is not changed.
+// GET /api/v1/firm/fee-statements answers 403 to a real member (role lawyer):
+// resolveCallerFirm gives { isOwner: false, role: "lawyer" }, and the route's
+// own gate refuses before the SQL gate or any read.
+test("l26 T5 regression pin: a real firm member (lawyer) gets 403 from /api/v1/firm/fee-statements", () => {
+  assert.equal(canReadFirmStatements({ isOwner: false, role: "lawyer" }), false);
+  const route = readFileSync(new URL("../app/api/v1/firm/fee-statements/route.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.match(route, /if \(!canReadFirmStatements\(firm\)\) \{\n\s*return NextResponse\.json\(\{ error: FORBIDDEN_AR \}, \{ status: 403, headers: NO_STORE \}\);/);
+  assert.ok(route.indexOf("canReadFirmStatements(firm)") < route.indexOf('supabase.rpc("firm_fee_statement_reader"'), "the 403 comes before the SQL gate");
+  // …and the page the preview now refuses is the page the member's API refuses.
+  assert.equal(getFirmRouteDecision("/dashboard/firm/fees", "lawyer").allowed, false);
 });

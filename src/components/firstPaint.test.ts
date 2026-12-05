@@ -26,6 +26,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { simpleContractAudience } from "../app/ai/simple-contract/_audience.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 // Drop JSX and line comments so a comment can explain without counting.
@@ -138,14 +139,88 @@ test("/pricing: the first row of cards, their features, bonus pill and first pri
   assert.match(card, /initial=\{firstRow \? false : \{ opacity: 0, y: 40 \}\}/, "the card");
   assert.match(card, /initial=\{firstRow \? false : \{ opacity: 0, scale: 0\.85 \}\}/, "the bonus pill");
   assert.match(card, /initial=\{firstRow \? false : \{ opacity: 0, x: -6 \}\}/, "each feature");
-  // The only other entrance is the keyed price, under AnimatePresence initial={false}.
-  assert.deepEqual(card.match(/initial=\{\{ opacity: 0[^}]*\}\}/g), ["initial={{ opacity: 0, y: -8 }}"], "nothing else in a card starts hidden");
-  assert.match(card, /<AnimatePresence mode="wait" initial=\{false\}>/, "the first price is drawn as is");
+  // l26: the price is a plain span (no AnimatePresence, no keyed entrance), so
+  // nothing else in a card starts hidden.
+  assert.equal(card.match(/initial=\{\{ opacity: 0[^}]*\}\}/g), null, "nothing else in a card starts hidden");
+  assert.doesNotMatch(card, /AnimatePresence/, "the price is drawn as is, first paint and every cycle after");
   assert.match(src, /const FIRST_ROW_CARDS = 4;/);
   assert.match(src, /index=\{i\} isLawyer=\{false\} isAr=\{isAr\} firstRow=\{i < FIRST_ROW_CARDS\}/, "the main grid's first row");
-  assert.match(src, /index=\{i\} isLawyer isAr=\{isAr\} firstRow=\{i === 0\}/, "the lawyer subscription card");
-  // The compact top-up cards below keep their entrance.
-  for (const m of src.matchAll(/<SpotlightCard [^>]*compact[^>]*\/>/g)) assert.doesNotMatch(m[0], /firstRow/);
+  // l26 (owner: the top-up packs and the lawyers' cards were drawn invisible):
+  // every card on the lawyers tab and every top-up pack is drawn as it finally looks.
+  const lawyers = between(src, "function LawyerCreditsLayout(", "function LawyerServicesTable(");
+  const lawyerCards = [...lawyers.matchAll(/<SpotlightCard [^>]*\/>/g)].map((m) => m[0]);
+  assert.equal(lawyerCards.length, 2, "the subscription cards and the top-up packs");
+  for (const c of lawyerCards) assert.match(c, / firstRow /, c);
+  const topups = [...src.matchAll(/<SpotlightCard [^>]*compact[^>]*\/>/g)].map((m) => m[0]);
+  assert.equal(topups.length, 2, "the lawyers' top-ups and every other tab's");
+  for (const c of topups) assert.match(c, / firstRow /, c);
+  // l26 (coordinator ruling): the rest of the lawyers tab too — the points
+  // rule and the services price list start as they finally look. The only
+  // hidden start left is the list's open/close child, under
+  // <AnimatePresence initial={false}>: drawn open on first paint, a click
+  // still animates it.
+  const lawyersTab = between(src, "function LawyerCreditsLayout(", "function DefaultLayout(");
+  assert.deepEqual(
+    [...lawyersTab.matchAll(/initial=\{(?:\{[^}]*\}|false)\}/g)].map((m) => m[0]),
+    ["initial={false}", "initial={false}", "initial={false}", "initial={{ opacity: 0, height: 0 }}"],
+    "points rule, list wrapper, the list's AnimatePresence, its open/close child",
+  );
+  assert.match(lawyersTab, /<AnimatePresence initial=\{false\}>\s*\{open && \(\s*<motion\.div\s+initial=\{\{ opacity: 0, height: 0 \}\}/);
   const hero = strip(read("./pricing/PricingHero.tsx"));
   assert.match(hero, /initial=\{hydrated \? \{ opacity: 0, y: 10 \} : false\}/, "the audience note under the heading");
+});
+
+// l26 (Review Focus 3; owner: «نصف سنوي» headed 8,415 over a 6,313.50 total).
+// Negative control: on d4958a11 the price sat in <AnimatePresence mode="wait">
+// keyed by price — a quick change of cycle kept the previous cycle's price on
+// screen while the VAT line under it had moved on.
+test("/pricing: a quick change of cycle never leaves the previous cycle's price — no AnimatePresence mode=\"wait\" around it", () => {
+  const card = between(strip(read("./pricing/PricingCards.tsx")), "function SpotlightCard(", "function LawyerCreditsLayout(");
+  assert.doesNotMatch(card, /<AnimatePresence[^>]*mode="wait"/);
+  const at = card.indexOf("{comingSoon ? soonText : price}");
+  assert.ok(at > 0, "the headline price");
+  const open = card.slice(Math.max(card.lastIndexOf("<span", at), card.lastIndexOf("<motion.span", at)), at);
+  assert.match(open, /^<span\s+className=/, "a plain span");
+  assert.doesNotMatch(open, /key=|initial=|exit=/, "no keyed entrance or exit to wait on");
+  // The headline and the VAT total read the same cycle, in the same render.
+  assert.match(card, /const shown = cardPrice\(plan, billing, /);
+  assert.match(card, /const launchView = cardLaunch\(plan, billing, /);
+  assert.match(card, /const vatTotal = cardTotalWithVat\(plan, billing, /);
+});
+
+// l26 (owner 4 Dec: /dashboard/client/find-lawyer showed «محامون موثّقون» with
+// no cards and no clear empty state; /dashboard/micro/contracts read 87
+// characters with no list and no action). The results sat in <AnimatePresence
+// mode="wait"> behind a keyless skeleton, each state entering from opacity 0;
+// the contracts page started every block at `initial="hidden"`.
+test("l26: /dashboard/client/find-lawyer draws its results as they are — no mode=\"wait\", nothing starts hidden", () => {
+  const src = strip(read("../app/dashboard/client/find-lawyer/page.tsx"));
+  assert.doesNotMatch(src, /mode="wait"/);
+  const results = between(src, "{loading ? (", "مسح الفلاتر");
+  assert.doesNotMatch(results, /AnimatePresence/, "the states are exclusive: nothing to wait on");
+  assert.doesNotMatch(results, /initial=\{\{|exit=/);
+  for (const state of ["تعذّر تحميل دليل المحامين", "لم يَنشُر أي محامٍ ملفاً عاماً في الدليل بعد", "لا توجد نتائج مطابقة"]) {
+    assert.ok(results.includes(state), state);
+  }
+  // A card is drawn where it lands, never held at opacity 0 until scrolled into view.
+  const card = between(src, "function LawyerCard(", "function FilterChip(");
+  assert.doesNotMatch(card, /initial=\{\{|useInView/);
+});
+
+test("l26: /dashboard/micro/contracts — nothing starts hidden, and the empty state offers no dead-end «اطلب صياغة عقد»", () => {
+  const raw = read("../app/dashboard/micro/contracts/page.tsx");
+  const src = strip(raw);
+  const page = between(src, "export default function MicroContractsPage", "{selectedId && (");
+  assert.doesNotMatch(page, /mode="wait"/);
+  assert.doesNotMatch(page, /initial="hidden"|initial=\{\{/, "header, search, counts, empty state and rows are drawn as they finally look");
+  // l26 final review (I3): no drafting target works for micro today.
+  // /ai/simple-contract is not open to micro (SIMPLE_CONTRACT_ROLES), and
+  // /services/contracts sends a signed-in user to the sign-up form, which
+  // bounces them home. The button stays hidden until the owner decides.
+  assert.equal(simpleContractAudience("micro"), "other");
+  const empty = between(page, 'key="empty"', 'key="list"');
+  assert.doesNotMatch(empty, /<Link\b|CONTRACT_SERVICES_HREF|CLIENT_CONTRACT_DRAFTING_LABEL|اطلب صياغة عقد/, "the empty state has no action");
+  assert.equal(raw.includes("@/lib/ai/draftingRequest"), false, "nothing left from the button");
+  assert.doesNotMatch(src, /(?<!\w)\/services\/contracts(?!\w)/, "no link to the contracts service page");
+  assert.doesNotMatch(src, /\/ai\/simple-contract|\/ai\/contracts/);
 });

@@ -6,15 +6,19 @@ import { motion } from "framer-motion";
 import { Check, ArrowRight, ArrowLeft } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useDraftState } from "@/hooks/useDraftState";
-import { CLIENT_VISIBLE_STEPS } from "@/components/draft/draftConstants";
+import { CLIENT_VISIBLE_STEPS, caseStepLabel } from "@/components/draft/draftConstants";
 import { DraftPreStep } from "@/components/draft/DraftPreStep";
 import { StepIdentify }  from "@/components/draft/steps/StepIdentify";
 import { StepCase }      from "@/components/draft/steps/StepCase";
 import { StepSubmit }    from "@/components/draft/steps/StepSubmit";
 import { StepAiDraft }   from "@/components/draft/steps/StepAiDraft";
 import { useUser } from "@/hooks/useUser";
+import { useAdminToolsView } from "@/hooks/useAdminToolsView";
 import { useToolDraft } from "@/hooks/useToolDraft";
+import { useToolUsable } from "@/hooks/useToolUsable";
 import { useSessionState } from "@/hooks/useSessionState";
+import SayeghV2Studio from "@/components/ai/sayegh/SayeghV2Studio";
+import { sayeghV2StudioShown } from "@/components/ai/sayegh/sayeghV2View";
 import { draftChoice, draftText } from "@/lib/payments/topUpDraft";
 import { draftKindFromMemo } from "@/lib/ai/draftKinds";
 import { AI_TOOLS } from "@/lib/ai/tools";
@@ -89,9 +93,17 @@ export default function AIDraftPage() {
   const kind = draftKindFromMemo(s.memoType, s.memoSubType);
   const aiOpen = kind !== null && toolRoleRefusal(AI_TOOLS["legal-drafter"], { userType: user.userType ?? "", practiceKind: null }) === null;
   // Art. 18: a legal consultant does not plead — neither by the AI nor by
-  // the team (the service-requests POST refuses it too).
-  const consultantBlocked = kind !== null && user.practiceKind === "consultant";
+  // the team (the service-requests POST refuses it too). l26 (م/١٨): the
+  // admin's consultant preview meets the same block (UI only); `kind` is
+  // non-null for the pleadings only, so the specialist modes stay open.
+  const { simulatesConsultant, showAll: adminShowAll } = useAdminToolsView();
+  const consultantBlocked = kind !== null && (user.practiceKind === "consultant" || simulatesConsultant);
   const files = useMemo(() => splitAiReadable(s.uploadedAttachments, AI_TEXT_FILES_ON), [s.uploadedAttachments]);
+  // l26 (owner, 4 Dec 2026): the integrated drafter from this screen, the super_admin
+  // first, before lawyers get it. No flag: tool-status (the run path's own super_admin
+  // rule) decides; sayegh_v2_enabled stays the lawyers' switch.
+  const v2Usable = useToolUsable("sayegh-v2");
+  const v2Shown = sayeghV2StudioShown({ usable: v2Usable, userType: user.userType, staffRole: user.staffRole, adminShowAll });
   const [aiDraftText, setAiDraftText] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   // The run answered `tool_off` (the tool ships off until an admin turns it
@@ -112,8 +124,9 @@ export default function AIDraftPage() {
   });
 
   // l11 (T8-Q511a): back from a top-up, the wizard's fields on the AI step
-  // (the analysis was refused before it ran; uploaded files are attached again)
-  useToolDraft("legal-drafter", (d) => {
+  // (the analysis was refused before it ran; uploaded files are attached again).
+  // l26: the same for a run of the integrated drafter (sayegh-v2).
+  const restoreWizard = (d: Record<string, unknown>) => {
     const memoType = draftText(d, "memoType");
     if (!memoType) return;
     setPreMode("draft");
@@ -137,7 +150,26 @@ export default function AIDraftPage() {
     put("judgmentText", s.setJudgmentText);
     put("judgmentReasons", s.setJudgmentReasons);
     s.setStep("submit");
-  });
+  };
+  useToolDraft("legal-drafter", restoreWizard);
+  useToolDraft("sayegh-v2", restoreWizard);
+  // What a run refused for points keeps (useAiRun draftState), read back by restoreWizard.
+  const wizardDraft = {
+    memoType: s.memoType,
+    memoSubType: s.memoSubType,
+    clientRole: s.clientRole,
+    legalBranch: s.legalBranch,
+    notesText: s.notesText,
+    caseText: s.caseText,
+    lawyerNotes: s.lawyerNotes,
+    plaintiffName: s.plaintiffName,
+    defendantName: s.defendantName,
+    judgmentCourt: s.judgmentCourt,
+    judgmentNumber: s.judgmentNumber,
+    judgmentDate: s.judgmentDate,
+    judgmentText: s.judgmentText,
+    judgmentReasons: s.judgmentReasons,
+  };
 
   // ?from=transcript (N1.8): a transcript handed over by SendToDrafterButton.
   // Consumed once in an effect (storage is browser-only; reading it during
@@ -314,7 +346,7 @@ export default function AIDraftPage() {
                   isActive ? (isDark ? "text-white font-semibold" : "text-zinc-900 font-semibold") :
                   isDone   ? "text-emerald-500 font-medium" :
                   (isDark  ? "text-zinc-600" : "text-zinc-400")
-                }`}>{step.key === "submit" && aiOpen ? "الصياغة" : step.label}</span>
+                }`}>{step.key === "case" ? caseStepLabel(s.memoType) : step.key === "submit" && aiOpen ? "الصياغة" : step.label}</span>
                 {i < CLIENT_VISIBLE_STEPS.length - 1 && (
                   <div className={`flex-1 h-px mx-1 ${isDone ? "bg-emerald-500/40" : isDark ? "bg-zinc-800" : "bg-zinc-200"}`} />
                 )}
@@ -332,6 +364,24 @@ export default function AIDraftPage() {
           {CONSULTANT_BLOCKED_MESSAGE}
         </p>
       )}
+      {/* l26: the integrated drafter (the super_admin alone; lawyers once the
+          priced path is built), mounted like the AI path below so going
+          back does not drop a run in progress. */}
+      {v2Shown && kind && !consultantBlocked && !freeMemoActive && (
+        <div className={s.step === "submit" ? "" : "hidden"}>
+          <SayeghV2Studio
+            key={kind}
+            isDark={isDark}
+            kind={kind}
+            clientRole={s.clientRole}
+            facts={s.caseText}
+            notes={[s.notesText, s.lawyerNotes].filter(Boolean).join("\n\n")}
+            fileIds={files.ids}
+            draftState={wizardDraft}
+            preview={user.userType === "admin"}
+          />
+        </div>
+      )}
       {/* Mounted on every step once the kind is known, so going back does
           not drop a paid analysis or a run in progress; a new kind starts
           a new work (key). */}
@@ -341,22 +391,7 @@ export default function AIDraftPage() {
             key={kind}
             isDark={isDark}
             kind={kind}
-            draftState={{
-              memoType: s.memoType,
-              memoSubType: s.memoSubType,
-              clientRole: s.clientRole,
-              legalBranch: s.legalBranch,
-              notesText: s.notesText,
-              caseText: s.caseText,
-              lawyerNotes: s.lawyerNotes,
-              plaintiffName: s.plaintiffName,
-              defendantName: s.defendantName,
-              judgmentCourt: s.judgmentCourt,
-              judgmentNumber: s.judgmentNumber,
-              judgmentDate: s.judgmentDate,
-              judgmentText: s.judgmentText,
-              judgmentReasons: s.judgmentReasons,
-            }}
+            draftState={wizardDraft}
             facts={{
               kind,
               clientRole: s.clientRole,

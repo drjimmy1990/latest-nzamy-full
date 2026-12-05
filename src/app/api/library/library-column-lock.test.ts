@@ -854,3 +854,21 @@ test("routes that need locked columns read them with the service role and keep m
   assert.match(precedent, /paragraphs: isLocked\s*\? \[\]/);
   assert.match(precedent, /details: isLocked \? null : \{/);
 });
+
+test("20261226_30 (l26, library 2.7ب-3): article_amendments.unmerged — boolean not null default false, server-only like its table", () => {
+  const sql = read("supabase/migrations/20261226_30_l26_amendment_unmerged.sql");
+  assert.match(sql, /alter table library\.article_amendments\s+add column if not exists unmerged boolean not null default false;/);
+  // No grant: the table holds no API-role privilege (20260929_01), and the file refuses to run when it does.
+  assert.doesNotMatch(sql, /^\s*grant\b/im);
+  assert.match(sql, /has_table_privilege\('anon', 'library\.article_amendments', 'SELECT'\)/);
+  assert.match(sql, /has_table_privilege\('authenticated', 'library\.article_amendments', 'SELECT'\)/);
+  assert.ok(SERVER_ONLY_TABLES.includes("article_amendments"));
+  const start = VERIFY.indexOf("-- >>> verify:l26_amendment_unmerged");
+  const end = VERIFY.indexOf("-- <<< verify:l26_amendment_unmerged");
+  assert.ok(start > 0 && end > start, "_verify.sql carries the l26_amendment_unmerged section");
+  const section = VERIFY.slice(start, end);
+  assert.match(section, /20261226_30/);
+  assert.match(section, /attname = 'unmerged'/);
+  assert.match(section, /not has_table_privilege\('anon', 'library\.article_amendments', 'SELECT'\)/);
+  assert.match(section, /not has_table_privilege\('authenticated', 'library\.article_amendments', 'SELECT'\)/);
+});

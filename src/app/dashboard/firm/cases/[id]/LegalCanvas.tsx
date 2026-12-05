@@ -62,11 +62,20 @@ const CaseBoardSwitcher = dynamic(() => import("@/app/dashboard/business/kanban/
 // it is the «لوحة سريعة» view of this tab, the same table and the same cards.
 const CaseFreeBoard = dynamic(() => import("@/components/dashboard/caseBoard/CaseFreeBoard"), { ssr: false });
 
-export default function LegalCanvas({ caseId }: { caseId?: string }) {
+// Batch l26: the view is driven by the case page (`mode` / `onModeChange`) so
+// `?tab=graph&map=quick` opens «لوحة سريعة» straight from a link, as on the
+// lawyer case file; without the props the canvas keeps its own view.
+export default function LegalCanvas({ caseId, mode: modeProp, onModeChange }: {
+  caseId?: string;
+  mode?: CaseMapMode;
+  onModeChange?: (mode: CaseMapMode) => void;
+}) {
   const { isDark } = useTheme();
   const [board, setBoard] = useState<string | null>(null);
   const [rev, setRev] = useState(0);
-  const [mode, setMode] = useState<CaseMapMode>("strategic");
+  const [ownMode, setOwnMode] = useState<CaseMapMode>("strategic");
+  const mode = modeProp ?? ownMode;
+  const setMode = onModeChange ?? setOwnMode;
   // ONE view mounted at a time: both autosave and both listen to the keyboard.
   const quick = mode === "quick" && !!caseId;
   return (

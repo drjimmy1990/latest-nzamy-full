@@ -389,3 +389,75 @@ test("the SQL: RLS on with no policy, the founder audience CHECK, the seed only 
   const verify = readFileSync(join(ROOT, "supabase", "migrations", "_verify.sql"), "utf8");
   assert.ok(verify.includes("-- >>> verify:l8_offers") && verify.includes("-- <<< verify:l8_offers"));
 });
+
+// ── l26 (owner س٣٥): the founder offer's seats are the /founder counter's ──
+// Negative control: on ce252d60 withFounderCounterSeats does not exist and the
+// founder offer's card (the /pricing strip, the popup, «مساعد نظامي»'s offers
+// answer) carried the campaign's real seats beside the card's counter number.
+
+test("l26: the founder offer shows the counter's seats; whether it is open stays the campaign's real seats", async () => {
+  const { withFounderCounterSeats } = await import("./offerRules.ts");
+  const open = { open: true as const, seatsLeft: 1036, seatsTotal: 1096, endsAt: null };
+  assert.deepEqual(withFounderCounterSeats(open, { count: 38, cap: 1096 }), { ...open, seatsLeft: 1036, seatsTotal: 1096 }, "never more than the real seats left");
+  assert.deepEqual(withFounderCounterSeats({ ...open, seatsLeft: 1096 }, { count: 38, cap: 1096 }), { ...open, seatsLeft: 1058, seatsTotal: 1096 });
+  // No counter number: no seat line at all (as /founder), never the real seats.
+  const none = withFounderCounterSeats(open, null);
+  assert.deepEqual(none, { ...open, seatsLeft: null, seatsTotal: null });
+  assert.equal(offerSeatsLineAr(none), null);
+  // Sold out is decided before: offerAvailability closes the offer on the real seats.
+  const campaign = { state: "live" as const, seatsLeft: 0, capacity: 1096, endsAtExclusive: null };
+  assert.equal(offerAvailability(row({ campaign_id: "founder-2026" }), NOW, { purchases: 0, campaign }).open, false);
+});
+
+// l26 review: library_counter_public() ticks both counters on every call, so the
+// offers read it only when an OPEN founder-linked offer is actually built.
+// Negative control: on a407ba18 offerCardsWithFounderSeats does not exist and the
+// loaders read the counter whenever the campaign was read (sold out, paused, pre-sale).
+test("l26: the counter is read once, and only when an open founder-linked offer is built", async () => {
+  const { offerCardsWithFounderSeats } = await import("./offerRules.ts");
+  const founder = row({ id: "00000000-0000-4000-8000-0000000000f1", campaign_id: "founder-2026" });
+  const plain = row({ id: "00000000-0000-4000-8000-0000000000a1" });
+  const build = async (campaign: { state: "live" | "sold_out" | "paused" | "pre" | "ended"; seatsLeft: number | null } | null, rows = [founder, plain]) => {
+    let reads = 0;
+    const c = campaign && { ...campaign, capacity: 1096, endsAtExclusive: null };
+    const open = rows.flatMap((r) => {
+      const a = offerAvailability(r, NOW, { purchases: 0, campaign: c });
+      return a.open ? [{ row: r, a }] : [];
+    });
+    const cards = await offerCardsWithFounderSeats(open, async () => {
+      reads += 1;
+      return { count: 38, cap: 1096 };
+    });
+    return { reads, cards };
+  };
+  // Live with a seat: one read, the founder card carries the counter's seats, the plain one its own.
+  const live = await build({ state: "live", seatsLeft: 1096 }, [founder, { ...founder, id: "00000000-0000-4000-8000-0000000000f2" }, plain]);
+  assert.equal(live.reads, 1, "one read for any number of founder cards");
+  assert.deepEqual(live.cards.map((c) => [c.seatsLeft, c.seatsTotal]), [[1058, 1096], [1058, 1096], [null, null]]);
+  // Sold out, paused, before the sale, ended, unreadable: the founder offer is closed → no read.
+  for (const campaign of [
+    { state: "live" as const, seatsLeft: 0 },
+    { state: "sold_out" as const, seatsLeft: 0 },
+    { state: "paused" as const, seatsLeft: 500 },
+    { state: "pre" as const, seatsLeft: 1096 },
+    { state: "ended" as const, seatsLeft: 10 },
+    null,
+  ]) {
+    const r = await build(campaign);
+    assert.equal(r.reads, 0, JSON.stringify(campaign));
+    assert.deepEqual(r.cards.map((c) => c.id), [plain.id]);
+  }
+  // No founder-linked offer at all: no read.
+  assert.equal((await build({ state: "live", seatsLeft: 1096 }, [plain])).reads, 0);
+
+  // Both loaders build their cards through it with the shared cached reader; the admin list keeps the real seats.
+  const server = readFileSync(new URL("./offersServer.ts", import.meta.url), "utf8");
+  const user = server.slice(server.indexOf("export async function loadOffersForUser"), server.indexOf("export async function loadOffersForGuest"));
+  const guest = server.slice(server.indexOf("export async function loadOffersForGuest"), server.indexOf("export async function recordOfferEvent"));
+  const admin = server.slice(server.indexOf("export async function adminOffers"));
+  for (const [name, body] of [["user", user], ["guest", guest]] as const) {
+    assert.match(body, /offerCardsWithFounderSeats\([^)]*readFounderCounter\)/, name);
+    assert.doesNotMatch(body, /readFounderCounter\(\)|withFounderCounterSeats\(/, `${name}: no other path to the counter`);
+  }
+  assert.doesNotMatch(admin, /withFounderCounterSeats|readFounderCounter|offerCardsWithFounderSeats/);
+});

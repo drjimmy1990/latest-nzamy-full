@@ -19,7 +19,9 @@ import {
   NO_PLAN,
   PLAN_KEY_FIELD,
   STATUS_KEY_FIELD,
+  LAWYER_KIND_FILTERS,
   applyUserListFilters,
+  chipParams,
   embeddedOne,
   isFilterFieldMissing,
   listStatusOf,
@@ -30,6 +32,7 @@ import {
   userListSelect,
   type SubscriptionLike,
 } from "./userListFilters.ts";
+import { DB_USER_TYPES } from "../auth/userTypes.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const params = (q: string) => new URLSearchParams(q);
@@ -193,4 +196,85 @@ test("the page: kind / status / plan go to the server, the lawyer chip is split,
   const route = read("../../app/api/v1/admin/users/[id]/route.ts");
   assert.match(route, /from\("provider_profiles"\)/);
   assert.match(route, /lawyerReadError \? undefined/, "a failed read is not «غير مصنّف»");
+});
+
+// ─── l26 (owner, 4 Dec): «مستشار» answered 400; the tiles went stale ─────────
+
+test("chipParams: a lawyer kind chip is role=lawyer + kind, never the raw chip value", () => {
+  assert.deepEqual(chipParams("kind:consultant"), { role: "lawyer", kind: "consultant" });
+  assert.deepEqual(chipParams("kind:advocate"), { role: "lawyer", kind: "advocate" });
+  assert.deepEqual(chipParams("kind:unclassified"), { role: "lawyer", kind: "unclassified" });
+  assert.deepEqual(chipParams("all"), { role: null, kind: null });
+  assert.deepEqual(chipParams("firm"), { role: "firm", kind: null });
+});
+
+test("chipParams: every chip's params are accepted by the route's parser (round trip)", () => {
+  const chips = ["all", ...DB_USER_TYPES, ...LAWYER_KIND_FILTERS.map((k) => `kind:${k}` as const)] as const;
+  for (const chip of chips) {
+    const { role, kind } = chipParams(chip);
+    const q = new URLSearchParams();
+    if (role) q.set("role", role);
+    if (kind) q.set("kind", kind);
+    const r = parseUserListFilters(q);
+    assert.equal(r.ok, true, `${chip} → ${q.toString()}`);
+    if (r.ok) assert.deepEqual({ role: r.value.role, kind: r.value.kind }, { role, kind }, chip);
+  }
+  // Negative control — the pre-l26 page sent the chip value itself as `role`.
+  assert.equal(parseUserListFilters(params("role=kind:consultant&kind=consultant")).ok, false, "the 400 the owner saw");
+});
+
+/** The body of the page's fetchUsers callback. */
+function fetchUsersBody(page: string): string {
+  const start = page.indexOf("const fetchUsers = useCallback(");
+  const end = page.indexOf("}, [search, roleFilter, statusFilter, planFilter]);", start);
+  assert.ok(start >= 0 && end > start, "fetchUsers is found");
+  return page.slice(start, end);
+}
+
+test("the page: role comes from the shared chipParams, never from the raw chip value", () => {
+  const page = read("../../app/dashboard/admin/users/page.tsx");
+  assert.doesNotMatch(page, /params\.set\("role", roleFilter\)/, "the l26 400: role=kind:consultant");
+  assert.doesNotMatch(page, /function chipParams\(/, "no local copy of the chip mapping");
+  assert.match(page, /import \{[^}]*\bchipParams\b[^}]*\} from "@\/lib\/admin\/userListFilters";/);
+  const body = fetchUsersBody(page);
+  assert.equal((body.match(/params\.set\("role", /g) ?? []).length, 1, "role is set once");
+  assert.match(body, /params\.set\("role", chip\.role\)/);
+});
+
+test("the page: fetchUsers drops a stale response, and a failed load clears the counts", () => {
+  const page = read("../../app/dashboard/admin/users/page.tsx");
+  assert.match(page, /const reqSeq = useRef\(0\);/);
+  const body = fetchUsersBody(page);
+  assert.match(body, /reqSeq/);
+  assert.match(body, /const seq = \+\+reqSeq\.current;/, "every call takes a number, load-more included");
+  const guard = body.indexOf("if (seq !== reqSeq.current) return;");
+  assert.ok(guard >= 0, "a response that is not the latest is ignored");
+  assert.ok(guard < body.indexOf("setUsers("), "…before it writes the list");
+  const tryStart = body.indexOf("try {");
+  const catchStart = body.indexOf("} catch (err) {");
+  const finallyStart = body.indexOf("} finally {");
+  assert.ok(tryStart >= 0 && catchStart > tryStart && finallyStart > catchStart);
+  const catchBlock = body.slice(catchStart, finallyStart);
+  assert.match(catchBlock, /if \(seq !== reqSeq\.current\) return;/, "a stale failure does not overwrite the newer screen");
+  assert.match(catchBlock, /setStatusCounts\(null\)/, "no tiles left over from the previous filter");
+  assert.match(catchBlock, /setTotal\(0\)/);
+  assert.match(body.slice(finallyStart), /if \(seq === reqSeq\.current\)/, "a stale request does not stop the newer one's spinner");
+});
+
+test("the page: a failed first-page load clears the rows with the counts; a failed load-more keeps them", () => {
+  const body = fetchUsersBody(read("../../app/dashboard/admin/users/page.tsx"));
+  const catchBlock = body.slice(body.indexOf("} catch (err) {"), body.indexOf("} finally {"));
+  const firstPage = catchBlock.match(/if \(!append\) \{([\s\S]*?)\r?\n {6}\}/);
+  assert.ok(firstPage, "the catch tells a first-page load from a load-more");
+  const guard = catchBlock.indexOf("if (seq !== reqSeq.current) return;");
+  assert.ok(guard >= 0 && guard < (firstPage.index ?? -1), "only the latest request resets anything");
+  const resets = ["setUsers([])", "setStatusCounts(null)", "setTotal(0)", "setSelected(new Set())"];
+  for (const call of resets) {
+    assert.ok(firstPage[1].includes(call), `first-page failure: ${call} — header and tiles agree («لا مستخدمين», zero tiles)`);
+  }
+  const outside = catchBlock.replace(firstPage[0], "");
+  assert.match(outside, /setError\(/, "a failed load-more still surfaces the error");
+  for (const name of ["setUsers(", "setStatusCounts(", "setTotal(", "setSelected("]) {
+    assert.ok(!outside.includes(name), `a failed load-more keeps what was valid: no ${name} outside the first-page branch`);
+  }
 });

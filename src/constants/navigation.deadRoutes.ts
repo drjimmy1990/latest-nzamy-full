@@ -100,7 +100,6 @@ export const COMING_SOON_PAGE_ROUTES: readonly string[] = [
   "/dashboard/firm/governance",
   "/dashboard/firm/health-check",
   "/dashboard/firm/of-counsel",
-  "/dashboard/firm/profile",
   "/dashboard/firm/referrals",
   "/dashboard/firm/shared-rooms",
   "/dashboard/firm/tasks",
@@ -174,10 +173,11 @@ export const UNFINISHED_PAGE_ROUTES: Readonly<Record<string, string>> = Object.f
 /**
  * Pages that carry the unfinished-module note but do real work, so menus keep
  * them (a decision, not an oversight).
+ *
+ * Empty since l26 (owner B6): /dashboard/firm/finance, its only entry, dropped
+ * the note — the points card and the time / trust / expense ledger are live.
  */
-export const UNFINISHED_PAGES_KEPT: Readonly<Record<string, string>> = Object.freeze({
-  "/dashboard/firm/finance": "the firm's time, client-trust and expense ledger (FinanceLedgerTabs) and the points card work; only the revenue summary is unfinished",
-});
+export const UNFINISHED_PAGES_KEPT: Readonly<Record<string, string>> = Object.freeze({});
 
 /**
  * /marketplace and everything under it: while the single-firm beta parks the

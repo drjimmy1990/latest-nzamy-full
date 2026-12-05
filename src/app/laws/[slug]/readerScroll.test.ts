@@ -41,3 +41,14 @@ test("the flat regulation view renders memoised cards, ids unchanged", () => {
   assert.match(page, /<RegulationCard\s+key=\{`\$\{inst\.ref\}-\$\{a\.regNum \?\? i\}`\}\s+cardId=\{cardId\}/);
   assert.match(page, /id=\{cardId\}/);
 });
+
+test("l26: the regulation items' callbacks are stable too (selecting one renders only the cards whose state flips)", () => {
+  const page = read("./page.tsx");
+  assert.match(page, /const selectRegulationItem = useCallback\(/);
+  assert.match(page, /const selectRegulationCard = useCallback\(/);
+  assert.match(page, /onSelect=\{selectRegulationCard\}/);
+  // The item map is per law (and per filter), so a card's items array is the same object between renders.
+  assert.match(page, /const regulationItemsShown = useMemo\(/);
+  const blocks = page.match(/<ArticleBlock\b[\s\S]*?\/>/g) ?? [];
+  for (const block of blocks) assert.doesNotMatch(block, /=\{\(\w*\) =>/);
+});

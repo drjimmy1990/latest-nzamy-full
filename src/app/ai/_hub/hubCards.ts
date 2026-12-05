@@ -6,7 +6,8 @@
  * is a key AiHub.tsx maps to its Phosphor component. What is new is the last
  * step, withoutDeadHubCards: a card whose page is still «قريباً» (or whose badge
  * or text says «قريباً» / «قيد التفعيل» / «غير متاح») is not drawn for any
- * account but the admin's own all-tools view (navigation.deadRoutes.ts).
+ * account (navigation.deadRoutes.ts). l26 (owner, 4 Dec 2026): the admin's own
+ * all-tools view included — l24 had kept the dead cards there for him.
  *
  * Pure: relative `.ts` imports (type-only `@/` imports are erased).
  */
@@ -15,7 +16,9 @@ import { LAWYER_AI_TOOLS, type LawyerAiTool } from "../../../constants/lawyerAiC
 import { getLawyerAiBadge } from "../../../constants/lawyerAiBadges.ts";
 import { isDeadRow } from "../../../constants/navigation.deadRoutes.ts";
 import { isConsultantBlockedPath } from "../../../lib/auth/practiceKind.ts";
+import { isIndependentConsultantSession } from "../../../lib/auth/consultantScope.ts";
 import { canSeeLawyerTools, isLawyerOnlyAiHref } from "../../../lib/ai/lawyerOnlyTools.ts";
+import { adminAiOrder } from "../../../lib/ai/adminAiTools.ts";
 
 /** The Phosphor icons AiHub.tsx maps these keys to. */
 export type HubIconKey =
@@ -33,7 +36,8 @@ export type HubIconKey =
   | "Robot"
   | "Database"
   | "Envelope"
-  | "Globe";
+  | "Globe"
+  | "Handshake";
 
 export type AiToolCard = {
   id: string | null;
@@ -130,6 +134,26 @@ const SIMPLE_CONTRACT_CARD: AiToolCard = {
   descEn: "Pick the contract type and fill in its details to get a simple, guidance-only draft.",
 };
 
+/**
+ * l26 (owner, 4 Dec 2026): «مفاوض العقود» has a page and a registry tool but no
+ * catalog row, so the hub had no card for it. Lawyers, law firms and the admin
+ * only (LAWYER_ONLY_AI_PAGES; no plan permission, hence id null and its own
+ * branch in allowedHubTools), and only while tool-status says it runs for the
+ * account (hubCardsFor's negotiatorLive, read by AiHub.tsx through useLiveTools):
+ * until then its page says «قريباً». No price badge: its price is not shown
+ * (pointsStanding.ts PRICE_HIDDEN_TOOLS).
+ */
+export const CONTRACT_NEGOTIATOR_HREF = "/ai/contract-negotiator";
+const CONTRACT_NEGOTIATOR_CARD: AiToolCard = {
+  id: null,
+  href: CONTRACT_NEGOTIATOR_HREF,
+  titleAr: "مفاوض العقود",
+  titleEn: "Contract Negotiator",
+  iconKey: "Handshake",
+  descAr: "الصق بنود العقد فيقترح لكل بند ثلاثة مواقف: حازماً ومتوازناً ومرناً، مع سبب كل موقف وموقف احتياطي.",
+  descEn: "Paste the contract's clauses for three positions on each (firm, balanced and flexible), with the reason for each and a fallback.",
+};
+
 export const AI_TOOLS: AiToolCard[] = [
   GLOBAL_RESEARCH_CARD,
   SIMPLE_CONTRACT_CARD,
@@ -160,6 +184,7 @@ export const AI_TOOLS: AiToolCard[] = [
     badgeAr: getLawyerAiBadge(tool, "ar") ?? undefined,
     badgeEn: getLawyerAiBadge(tool, "en") ?? undefined,
   })),
+  CONTRACT_NEGOTIATOR_CARD,
   ...LEGACY_AI_TOOLS.filter((tool) => tool.id === "ai:tracker" || tool.id?.startsWith("ai:corp:")),
 ];
 
@@ -178,12 +203,26 @@ export interface HubUser {
   practiceKind?: string | null;
   country?: string | null;
   permissions: readonly string[];
+  /** useUser().firmMembership: an active firm member is not the independent consultant. */
+  firmMembership?: unknown;
+}
+
+/**
+ * l26 (م/١٨): /ai/analyze/page.tsx draws the independent consultant the client
+ * analyzer (isIndependentConsultantSession — a consultant who is an active
+ * firm member keeps the studio), and so does the admin's «مستشار (م ١٨)»
+ * preview, which AiHub.tsx hands the hub as practiceKind "consultant" (the
+ * preview has no membership of its own). His hub card follows the page.
+ */
+function readsClientAnalyzer(user: HubUser): boolean {
+  if (user.userType === "admin") return user.practiceKind === "consultant";
+  return isIndependentConsultantSession(user.userType, user.practiceKind, !!user.firmMembership);
 }
 
 /** The cards this account's plan and type allow, before the dead-card step. */
 export function allowedHubTools(user: HubUser): AiToolCard[] {
   // Same condition as src/app/ai/analyze/page.tsx (cannedOutputGate.test.ts).
-  const seesLawyerAnalyzer = user.userType === "lawyer" || user.userType === "firm" || user.userType === "admin";
+  const seesLawyerAnalyzer = !readsClientAnalyzer(user) && (user.userType === "lawyer" || user.userType === "firm" || user.userType === "admin");
   const hubTools = seesLawyerAnalyzer
     ? AI_TOOLS
     : AI_TOOLS.map((t) => (t.id === "ai:analyze" ? CLIENT_ANALYZE_CARD : t));
@@ -216,6 +255,8 @@ export function allowedHubTools(user: HubUser): AiToolCard[] {
     // individual's plans list "ai:consult" but not "ai:quick-answer").
     if (t.href === "/ai/quick-answer" && user.permissions.includes("ai:consult")) return true;
     if (t.href === SIMPLE_CONTRACT_HREF) return SIMPLE_CONTRACT_AUDIENCE.has(user.userType ?? "");
+    // l26: no plan permission (id null) — the negotiator's audience is the lawyer tools' own.
+    if (t.href === CONTRACT_NEGOTIATOR_HREF) return canSeeLawyerTools(user.userType);
     if (!t.id) return true;
     return user.permissions.includes(t.id as UserPermission);
   });
@@ -235,14 +276,32 @@ export function isDeadHubCard(card: AiToolCard, userType: string | null | undefi
 
 /**
  * Owner item ١٧ (1 Dec 2026): «أي شيء زي كدا يتشال». The hub a user is drawn
- * carries no card for a page that cannot work yet. The admin's all-tools view
- * (useAdminToolsView().showAll) does not pass through here.
+ * carries no card for a page that cannot work yet. l26 (owner, 4 Dec 2026): the
+ * admin's all-tools view (useAdminToolsView().showAll) passes through here too.
  */
 export function withoutDeadHubCards(cards: AiToolCard[], userType: string | null | undefined): AiToolCard[] {
   return cards.filter((card) => !isDeadHubCard(card, userType));
 }
 
-/** The hub a non-admin account is drawn (the admin's all-tools view aside). */
-export function hubCardsFor(user: HubUser, simpleContractLive: boolean): AiToolCard[] {
-  return withoutDeadHubCards(withSimpleContractBadge(allowedHubTools(user), simpleContractLive), user.userType);
+/** What AiHub.tsx knows besides the account. */
+export interface HubView {
+  /** useAdminToolsView().showAll: the admin's all-tools view — his order, no badge. */
+  adminShowAll?: boolean;
+  /** useLiveTools: tool-status says «مفاوض العقود» runs for this account (l26). */
+  negotiatorLive?: boolean;
+}
+
+/**
+ * The hub AiHub.tsx draws. Every account, the admin's all-tools view included
+ * (l26, owner 4 Dec 2026 — l24 kept the dead cards for him), gets no card for a
+ * page that cannot work yet; the all-tools view then takes his order with no
+ * badge (adminAiTools.ts). The dead-card step runs before the badges go, since
+ * a «قريباً» / «قيد التفعيل» badge is how some cards say they are not there yet.
+ */
+export function hubCardsFor(user: HubUser, simpleContractLive: boolean, view: HubView = {}): AiToolCard[] {
+  const cards = withSimpleContractBadge(allowedHubTools(user), simpleContractLive).filter(
+    (t) => t.href !== CONTRACT_NEGOTIATOR_HREF || view.negotiatorLive === true,
+  );
+  if (!view.adminShowAll) return withoutDeadHubCards(cards, user.userType);
+  return adminAiOrder(withoutDeadHubCards(cards, "admin")).map((t) => ({ ...t, badge: undefined, badgeAr: undefined, badgeEn: undefined }));
 }

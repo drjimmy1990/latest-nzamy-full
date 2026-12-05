@@ -19,6 +19,7 @@
  */
 import type { LawCardField, LawMetadataCard } from "../../lib/library/lawPreambleBlocks.ts";
 import { isShownCardValue } from "../../lib/library/lawCardFields.ts";
+import { httpUrlOrNull } from "./[slug]/_official-meta.ts";
 
 export type DecreeSideFieldId = "published" | "effective" | "articles" | "status" | "lastUpdate";
 
@@ -67,4 +68,22 @@ export function decreeSideFields(card: LawMetadataCard | null | undefined): Decr
     }
   }
   return out;
+}
+
+export type DecreeOfficialSource = { kind: "link"; href: string } | { kind: "text"; text: string };
+
+/**
+ * l26 (owner ١٠; library reply 2026-12-04 §5): the side card's official row.
+ * The decree parser falls back to the file's `source` when it has no
+ * official_url, so 597 orders hold an issuer's NAME there («المركز الوطني
+ * للوثائق والمحفوظات», «ncar.gov.sa»); used as an href it became the broken
+ * relative path /laws/orders/المركز الوطني…. Only an absolute http(s) URL
+ * (httpUrlOrNull) is a link; any other value is shown as the text it is —
+ * never turned into a URL. Blank or «—»: no row.
+ */
+export function decreeOfficialSource(value: unknown): DecreeOfficialSource | null {
+  const href = httpUrlOrNull(value);
+  if (href) return { kind: "link", href };
+  const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  return text && text !== "—" ? { kind: "text", text } : null;
 }

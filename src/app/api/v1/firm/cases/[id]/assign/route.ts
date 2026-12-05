@@ -4,7 +4,7 @@ import { assertRole } from "@/lib/auth/assertRole";
 import { resolveCallerFirm } from "@/lib/auth/firmMembershipAccess";
 import { createServiceClient } from "@/lib/supabase/server";
 import { recordNotification } from "@/lib/notify";
-import { FIRM_CASE_ASSIGN_ROLES, FIRM_CASE_ASSIGNEE_ROLES } from "../../_caseAssign";
+import { FIRM_CASE_ASSIGN_ROLES, FIRM_CASE_ASSIGNEE_ROLES, NO_FIRM_ASSIGNMENT } from "../../_caseAssign";
 
 /**
  * /api/v1/firm/cases/[id]/assign — owner package 13 Nov, N03-40
@@ -34,6 +34,9 @@ import { FIRM_CASE_ASSIGN_ROLES, FIRM_CASE_ASSIGNEE_ROLES } from "../../_caseAss
  *
  * GET  → { assignee: { userId, name } | null, options: [{ userId, name }],
  *          canAssign, assignable, reason? }
+ *        an account with no firm (batch l26): 200 NO_FIRM_ASSIGNMENT —
+ *          { assignee: null, canAssign: false, assignable: false, reason: "no_firm" }
+ *          — never an error; POST keeps its 404 for the same account.
  * POST → body { assigneeUserId } → { assignee: { userId, name } }
  */
 
@@ -47,7 +50,8 @@ interface CaseRow {
 async function loadContext(supabase: Parameters<typeof resolveCallerFirm>[0], userId: string, caseId: string) {
   const { data: callerFirm, error: firmError } = await resolveCallerFirm(supabase, userId);
   if (firmError) return { error: NextResponse.json({ error: "تعذّر قراءة عضوية المكتب." }, { status: 500 }) };
-  if (!callerFirm) return { error: NextResponse.json({ error: "لا يوجد مكتب مرتبط بهذا الحساب." }, { status: 404 }) };
+  // `noFirm` lets GET answer «nothing to assign» (200); POST returns `error`, the 404 it always did.
+  if (!callerFirm) return { noFirm: true as const, error: NextResponse.json({ error: "لا يوجد مكتب مرتبط بهذا الحساب." }, { status: 404 }) };
 
   // Read through the caller's own client: RLS decides whether he sees the case at all.
   const { data: row, error: caseError } = await supabase
@@ -100,7 +104,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     const { id } = await context.params;
 
     const ctx = await loadContext(supabase, user.id, id);
-    if ("error" in ctx) return ctx.error;
+    if ("error" in ctx) return "noFirm" in ctx ? NextResponse.json(NO_FIRM_ASSIGNMENT) : ctx.error;
     const { callerFirm, row } = ctx;
 
     const canAssign = auth.userType === "admin" || FIRM_CASE_ASSIGN_ROLES.has(callerFirm.role);

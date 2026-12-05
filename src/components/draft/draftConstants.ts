@@ -29,6 +29,14 @@ export const CLIENT_VISIBLE_STEPS = [
 
 export type VisibleStepKey = (typeof CLIENT_VISIBLE_STEPS)[number]["key"];
 
+// l26 (owner, 4 Dec 2026): a report, minutes or a reply describes a subject,
+// not a case — step 2 is named for what it asks.
+const SUBJECT_STEP_TYPES: ReadonlySet<string> = new Set(["report", "minutes", "reply"]);
+
+export function caseStepLabel(memoType: string): string {
+  return SUBJECT_STEP_TYPES.has(memoType) ? "الموضوع / التفاصيل" : STEPS[1].label;
+}
+
 // ─── Legal branches ────────────────────────────────────────────────────────────
 
 export const LEGAL_BRANCHES_REGULAR = [

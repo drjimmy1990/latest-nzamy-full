@@ -15,7 +15,7 @@ import { articleDisplayLabel, articleLocatorText, documentIsUnnumbered } from '.
 import { lawOfficialLink, lawOfficialLinks, lawOfficialMeta, TIER_SHAPED_CACHE_CONTROL } from './_official-meta';
 import { splitStoredPreamble } from '@/lib/library/splitPreamble';
 import { latestUpdateDetail, lawReaderExtras, regulationReaderExtras } from '@/lib/library/lawSummaryVisibility';
-import { latestLegislativeEvent } from '@/lib/library/legislativeEvent';
+import { latestLegislativeEvent, summaryForViewer } from '@/lib/library/legislativeEvent';
 import { lawArticleCounts } from '@/lib/library/lawCardFields';
 import { stripArticleAuditNotes, stripAuditNotes, stripPipelineNotes } from '@/lib/library/lawPreambleBlocks';
 import { liftRegulationHeading, regulationRefForViewer } from './_regulation-heading';
@@ -26,6 +26,7 @@ import { lawGeneralRegulations } from './_general-regulations';
 import { LAW_REVIEWED_SUMMARY_COLUMNS, readerSummaryFields } from './_reviewed-summary';
 import { readSummariesReviewedOnly } from '@/lib/library/summaryReviewServer';
 import { LAW_CHILDREN_MAX, lawChildKey, lawChildrenForViewer } from './_children';
+import { readRelatedOwnerTargets, relatedLegislationFor } from './_related-legislation';
 import { selectAllPages } from '@/lib/supabase/selectAllPages';
 import { footnotesFromUnparsed } from '@/lib/library/articleFootnotes';
 
@@ -190,6 +191,13 @@ export async function GET(
       console.warn('[Laws API] children lookup threw:', e);
       return [] as unknown[];
     });
+
+    // l26 (task 10): the owner's related / affects / repeals links of this law
+    // and the library rows they may name, for «تشريعات مرتبطة (N)». owner_links
+    // is server-only and read on its own (never in LAW_DETAIL_COLUMNS: a
+    // missing column would fail the law). Never throws; awaited at the
+    // response build, like childrenLookup (_related-legislation.ts).
+    const relatedLookup = readRelatedOwnerTargets(serverOnly as never, law.slug);
 
     // Fetch chapters.
     //
@@ -445,6 +453,10 @@ export async function GET(
           systemArticleNumber: r.system_article_number ?? null,
         })),
     }));
+    // l26 (task 10): each per-article row names its instrument by its place in
+    // this list — matched on the raw name here, because a guest's per-article
+    // name is cleaned (owner ٤٢٤) and no longer equals this view's key.
+    const instrumentIndexByRef = new Map(regulationInstruments.map((inst, i) => [inst.ref, i] as const));
 
     // File 16 §2: the sub-legislation index for every viewer — names (cleaned
     // like the per-article regulation names, owner ٤٢٤) and article numbers,
@@ -469,6 +481,18 @@ export async function GET(
     // Owner note ١١: a document whose rows never name an article or item
     // (a guide split by topical headings) gets no invented «المادة N».
     const unnumbered = documentIsUnnumbered(articles ?? []);
+
+    // Library agent §1.8 (l10): {count, children} — the executive regulation
+    // first, then the newest; dates for a subscriber only (_children.ts).
+    // File 16 §7: a linked child that is one of the merged regulations (by
+    // name, raw or cleaned) is left out — the reader lists those already.
+    const mergedRegulationNames = regulationIndexRows.flatMap((r) => [r.ref, regulationRefForViewer(r.ref, true)]);
+    const subLegislation = lawChildrenForViewer(
+      await childrenLookup,
+      law,
+      !officialMeta.officialMetaLocked,
+      mergedRegulationNames,
+    );
 
     // Build the response in the LawSystem format the frontend expects
     const lawSystem = {
@@ -524,16 +548,17 @@ export async function GET(
       parentLawLink: parentLawLink
         ? { slug: parentLawLink.slug, title: parentLawLink.title }
         : null,
-      // Library agent §1.8 (l10): {count, children} — the executive regulation
-      // first, then the newest; dates for a subscriber only (_children.ts).
-      // File 16 §7: a linked child that is one of the merged regulations (by
-      // name, raw or cleaned) is left out — the reader lists those already.
-      subLegislation: lawChildrenForViewer(
-        await childrenLookup,
-        law,
-        !officialMeta.officialMetaLocked,
-        regulationIndexRows.flatMap((r) => [r.ref, regulationRefForViewer(r.ref, true)]),
-      ),
+      // The children (built above) — the regulation tab's linked chips.
+      subLegislation,
+      // l26 (task 10): «تشريعات مرتبطة (N)» — the children, then the owner's
+      // related / affects / repeals links that name one library law; slug,
+      // title, type, status and relation only (_related-legislation.ts).
+      relatedLegislation: relatedLegislationFor({
+        self: law,
+        children: subLegislation.children,
+        ...(await relatedLookup),
+        mergedNames: mergedRegulationNames,
+      }),
       // T28-22: the preamble opens with the law's info card («أداة إصدار
       // التشريع | مرسوم ملكي رقم (م/51) وتاريخ …», «المصدر الرسمي») and then
       // the decree itself — measured on 5,477 laws, 2026-09-28. Sending it to
@@ -586,7 +611,7 @@ export async function GET(
         ...(chapter.id ? { id: chapter.id } : {}),
         ...(chapter.level ? { level: chapter.level } : {}),
         ...(chapter.level === 2 ? { parentChapterId: chapter.parentChapterId ?? null } : {}),
-        articles: chapter.articles.map((a) => formatArticleWithPaywall(a, hasFullAccess, freeLimit, !officialMeta.officialMetaLocked, unnumbered)),
+        articles: chapter.articles.map((a) => formatArticleWithPaywall(a, hasFullAccess, freeLimit, !officialMeta.officialMetaLocked, unnumbered, instrumentIndexByRef)),
       })),
       // A law whose official text is not published has no articles; the
       // parser keeps the library's notice in `description`. Shown without an
@@ -680,6 +705,10 @@ function formatArticleWithPaywall(
   // Owner note ١١: the document has no numbered articles in its source
   // (documentIsUnnumbered) — never label a row «المادة N».
   unnumbered = false,
+  // l26 (task 10): raw instrument name → its place in regulationInstruments,
+  // so the reader can key colours and filters on the instrument, not on the
+  // cleaned per-article name. Only a number, into a list the viewer already has.
+  instrumentIndexByRef: ReadonlyMap<string, number> = new Map(),
 ) {
   const isLocked = isArticleLocked(article, hasFullAccess, freeLimit);
 
@@ -789,6 +818,7 @@ function formatArticleWithPaywall(
         text: r.text,
         status: articleStatusForDetail(r.status),
         isSecondaryDisplay: r.is_secondary_display === true,
+        instrumentIndex: instrumentIndexByRef.get(String(r.ref || '')) ?? null,
       }));
       const distinctRefs = Array.from(new Set(sorted.map((r) => refFor(r.ref)).filter(Boolean)));
       result.executiveReg = {
@@ -808,25 +838,38 @@ function formatArticleWithPaywall(
   if (!isLocked) {
     const amendments = article.article_amendments as Record<string, unknown>[];
     if (amendments && amendments.length > 0) {
-      result.amendments = amendments.map((a) => ({
-        date: showOfficialMeta ? a.date : null,
-        source: showOfficialMeta ? a.source : null,
-        ...(showOfficialMeta ? {} : { sourceLocked: true }),
-        type: a.type,
-        // Owner 2026-11-07 (screenshot ٢): the corpus's own audit notes
-        // («تصحيح 2026-08-14 (جولة تدقيق منهجي) … سجل المشاكل ف1072») never
-        // reach the browser — nor the reader's in-page search.
-        summary: stripAuditNotes(a.summary as string | null, 'summary'),
-        fullText: stripAuditNotes(a.full_text as string | null, 'fullText'),
-        // l9-parser 20261129_70 (one amendment = one card): the card's place and
-        // whether its prior text exists. `*` above reads them once the SQL has
-        // run; before it they are absent and the reader keeps its own order.
-        ...(typeof a.position === 'number' ? { position: a.position } : {}),
-        ...(a.text_status === 'available' || a.text_status === 'unavailable' ? { textStatus: a.text_status } : {}),
-        // File 03 L5 (batch l12): the amending decree's library id, for the
-        // «عُدّلت بموجب …» link — a subscriber's, like `source` (T28-22).
-        ...(showOfficialMeta && typeof a.decree_id === 'string' && a.decree_id.trim() ? { decreeId: a.decree_id.trim() } : {}),
-      }));
+      result.amendments = amendments.map((a) => {
+        // l26 (library 2.7ب-3): article_amendments.unmerged (20261226_30) — an
+        // amendment not merged into the text, for the «تعديلات المادة» fold.
+        // `*` above reads it once the SQL has run; before, it is absent (false).
+        const unmerged = a.unmerged === true;
+        const fullText = stripAuditNotes(a.full_text as string | null, 'fullText');
+        return {
+          date: showOfficialMeta ? a.date : null,
+          source: showOfficialMeta ? a.source : null,
+          ...(showOfficialMeta ? {} : { sourceLocked: true }),
+          type: a.type,
+          // Owner 2026-11-07 (screenshot ٢): the corpus's own audit notes
+          // («تصحيح 2026-08-14 (جولة تدقيق منهجي) … سجل المشاكل ف1072») never
+          // reach the browser — nor the reader's in-page search.
+          // l26 (library 2.10-2 / 2.7ب-1): a card's description names the
+          // instrument («أُضيفت هذه المادة بموجب المرسوم … رقم … وتاريخ …»): for
+          // a viewer the instrument is withheld from (T28-22, ٣١٩) it loses the
+          // whole «بموجب … وتاريخ …» clause — so does an unmerged card's text,
+          // which is the amending instrument's own («صدر القرار رقم … وتاريخ …»).
+          summary: summaryForViewer(stripAuditNotes(a.summary as string | null, 'summary'), showOfficialMeta),
+          fullText: unmerged ? summaryForViewer(fullText, showOfficialMeta) : fullText,
+          ...(unmerged ? { unmerged: true } : {}),
+          // l9-parser 20261129_70 (one amendment = one card): the card's place and
+          // whether its prior text exists. `*` above reads them once the SQL has
+          // run; before it they are absent and the reader keeps its own order.
+          ...(typeof a.position === 'number' ? { position: a.position } : {}),
+          ...(a.text_status === 'available' || a.text_status === 'unavailable' ? { textStatus: a.text_status } : {}),
+          // File 03 L5 (batch l12): the amending decree's library id, for the
+          // «عُدّلت بموجب …» link — a subscriber's, like `source` (T28-22).
+          ...(showOfficialMeta && typeof a.decree_id === 'string' && a.decree_id.trim() ? { decreeId: a.decree_id.trim() } : {}),
+        };
+      });
     }
   }
 

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   isLawyerCaseRow, matchesClientFilter, summarizeOpenDeadlines, isDeadlineSoon, deadlineSortKey,
   CASE_STATUS_MOVES, CASE_STATUS_MOVE_LABEL_AR, CASE_STATUS_MOVE_ORDER, caseStatusMoveOf, isCaseStatusMove,
+  canMoveCaseOnBoard,
 } from "./_caseListRules.ts";
 
 const req = (metadata: Record<string, unknown> = {}, type = "service") => ({ type, metadata }) as never;
@@ -123,4 +124,82 @@ test("file 15 row 70 (l9): the case list pages on the server — «تحميل ا
   assert.ok(page.includes("await fetchLawyerRows(rawLoaded, serverQuery)"));
   assert.ok(page.includes("تحميل المزيد"));
   assert.ok(!page.includes("تُعرض أحدث {LIST_LIMIT} سجل فقط"), "the dead-end note is gone");
+});
+
+// ── Batch l26: one Kanban board for the lawyer and the firm case lists ───────
+
+test("the firm board drags only the viewer's own cases — the server's move rule, unchanged", () => {
+  assert.equal(canMoveCaseOnBoard("u-1", "u-1"), true);
+  assert.equal(canMoveCaseOnBoard("u-2", "u-1"), false, "a colleague's case is not moved from the firm board");
+  assert.equal(canMoveCaseOnBoard(null, "u-1"), false, "an unassigned case has no mover");
+  assert.equal(canMoveCaseOnBoard(undefined, "u-1"), false);
+  assert.equal(canMoveCaseOnBoard("", ""), false, "no viewer id, no drag");
+  assert.equal(canMoveCaseOnBoard("u-1", null), false);
+  assert.equal(canMoveCaseOnBoard(42 as unknown, "42"), false, "only a string id");
+});
+
+const boardSrc = readFileSync(join(process.cwd(), "src/components/dashboard/cases/CaseKanbanBoard.tsx"), "utf8").replace(/\r\n/g, "\n");
+const lawyerList = page.replace(/\r\n/g, "\n");
+const firmList = readFileSync(join(process.cwd(), "src/app/dashboard/firm/cases/page.tsx"), "utf8").replace(/\r\n/g, "\n");
+
+test("CaseKanbanBoard: cases / groupBy / canDrag / onMove / deadlineOf; drag only in status mode AND when canDrag says so", () => {
+  assert.match(boardSrc, /^"use client";/);
+  for (const prop of ["cases", "groupBy", "canDrag", "onMove", "deadlineOf"]) {
+    assert.match(boardSrc, new RegExp(`\\n  ${prop}\\??: `), `prop ${prop}`);
+  }
+  assert.match(boardSrc, /const statusMode = groupBy === "status";/);
+  assert.match(boardSrc, /const draggable = statusMode && canDrag\(c\);/);
+  assert.match(boardSrc, /cols\.filter\(\(col\) => col\.cases\.length > 0 \|\| statusMode\)/, "status columns always show; others only when filled");
+  assert.match(boardSrc, /onDrop=\{\(\) => \{ if \(statusMode\) drop\(col\.key\); \}\}/);
+  assert.match(boardSrc, /if \(!dragId\.current\) return;[\s\S]{0,120}onMove\(caseId, colKey\);/, "a drop without a dragged card moves nothing");
+  assert.match(boardSrc, /onClick=\{\(e\) => \{ if \(dragId\.current\) e\.preventDefault\(\); \}\}/, "a drag never opens the case");
+  // lawyer parity: a column lights in status mode exactly as before the extraction
+  assert.match(boardSrc, /onDragOver=\{\(e\) => \{ e\.preventDefault\(\); if \(statusMode\) setDragOverCol\(col\.key\); \}\}/);
+  // a card the viewer may not move cannot start a native (link) drag — never true on the lawyer board
+  assert.match(boardSrc, /draggable=\{statusMode && !draggable \? false : undefined\}/);
+  assert.ok(boardSrc.split("\n").length <= 300, "the board stays one focused component");
+});
+
+test("the lawyer list renders the shared board with the same moves — no second copy", () => {
+  // negative control (noted): put `function KanbanView()` back in the page → red.
+  assert.doesNotMatch(lawyerList, /function KanbanView\(/);
+  assert.doesNotMatch(lawyerList, /draggable=/, "the drag markup lives in the board only");
+  assert.match(lawyerList, /<CaseKanbanBoard\s/);
+  assert.match(lawyerList, /canDrag=\{canDragAny\}/);
+  assert.match(lawyerList, /onMove=\{onKanbanMove\}/);
+  assert.match(lawyerList, /deadlineOf=\{deadlineOf\}/);
+  assert.match(lawyerList, /teamMembers=\{allTeam\}/, "team columns keep the whole list's order");
+  assert.match(lawyerList, /const onKanbanMove = useCallback\(\(caseId: string, col: string\) => \{/);
+});
+
+test("the firm list offers list / Kanban and drags only cases assigned to the viewer", () => {
+  assert.match(firmList, /<CaseKanbanBoard\s/);
+  assert.match(firmList, /canDrag=\{\(c\) => canMoveCaseOnBoard\(rowParties\[c\.id\]\?\.assigned_to, user\.userId\)\}/);
+  assert.match(firmList, /hrefBase="\/dashboard\/firm\/cases"/);
+  assert.match(firmList, /aria-pressed=\{viewMode === v\.key\}/, "a real two-way switch");
+  assert.match(firmList, /\{ key: "kanban", icon: Kanban, title: "كانبان" \}/);
+  // the same moves and the same write as the lawyer board
+  assert.match(firmList, /if \(!isCaseStatusMove\(col\)\) return;/);
+  assert.match(firmList, /updateWorkflowRequestById\(caseId, \{ status: CASE_STATUS_MOVES\[col\] \}\)/);
+  assert.match(firmList, /تعذّر نقل القضية\. لم يتغيّر شيء على الخادم\./);
+  assert.doesNotMatch(firmList, /Kanban board — the mock's 3-status board/, "the old «no Kanban» note is retired");
+});
+
+test("the firm board shows closed cases (its «مغلقة» column) and a move never blanks the board", () => {
+  // negative control (noted): feed the board `filtered` (closed dropped off the
+  // archive) → red; «مغلقة» would stay empty and a drop there would vanish.
+  assert.match(firmList, /cases=\{kanbanCases\}/);
+  assert.doesNotMatch(firmList, /cases=\{filtered\}/);
+  const kb = firmList.slice(firmList.indexOf("const kanbanCases = useMemo("), firmList.indexOf("const kanbanCases = useMemo(") + 400);
+  assert.ok(kb.length > 0 && firmList.includes("const kanbanCases = useMemo("), "the board's own list is found");
+  assert.match(kb, /if \(c\.status === "archived"\) return false;/, "closed yes, archived no — the lawyer board's base");
+  assert.doesNotMatch(kb, /c\.status === "closed"/);
+  assert.match(kb, /statusFilter !== "all" && c\.status !== statusFilter/);
+  assert.match(kb, /caseMatchesSearch\(c, search\)/);
+  assert.match(firmList, /\(showKanban \? kanbanCases : filtered\)\.length === 0 \?/, "the empty state reads what is shown");
+  // the re-read after a move would set `loading` and swap the whole board for
+  // the skeleton; the optimistic state is already the server's answer
+  const mv = firmList.slice(firmList.indexOf("const onKanbanMove = useCallback("), firmList.indexOf("}, []);", firmList.indexOf("const onKanbanMove = useCallback(")));
+  assert.ok(mv.length > 0, "the move handler is found");
+  assert.doesNotMatch(mv, /dispatchEvent/);
 });

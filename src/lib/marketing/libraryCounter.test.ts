@@ -9,7 +9,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   adminSettingVisible,
@@ -106,10 +106,11 @@ test("settings: all six fields, whole numbers in range, step_min <= step_max, la
 
 test("route: the SQL's numbers only, cache 60–120 s, a failure is nulls with no-store (never a typed number)", () => {
   const code = codeOnly(read("app/api/v1/public/library-counter/route.ts"));
-  assert.ok(code.includes('rpc("library_counter_public")'));
+  // l26: the SQL is read through the process's one cached reader (see below).
+  assert.ok(code.includes("await readLibraryCounter()"));
   assert.ok(code.includes('"public, max-age=60, s-maxage=120"'));
   assert.ok(code.includes('export const dynamic = "force-dynamic"'));
-  assert.equal((code.match(/\{ library: null, founder: null \}/g) ?? []).length >= 2, true);
+  assert.equal((code.match(/\{ library: null, founder: null \}/g) ?? []).length >= 1, true);
   assert.doesNotMatch(code, /\b71\b|\b1096\b/, "no counter number typed in the route");
   assert.doesNotMatch(code, /\breal\b/, "the real count never leaves the server");
 });
@@ -156,4 +157,91 @@ test("L4: the counter settings never leave GET /api/v1/admin/settings for a role
   const route = codeOnly(read("app/api/v1/admin/settings/route.ts"));
   const get = route.slice(route.indexOf("export async function GET()"), route.indexOf("export async function PATCH"));
   assert.ok(get.includes("if (!adminSettingVisible(row.key as string, gate.role)) continue;"));
+});
+
+// ── l26 (review): ONE cached reader of library_counter_public() per process ──
+// The SQL is volatile: every call ticks both counters (advisory lock, a count
+// across several tables, maybe a step row, an UPDATE). The public route kept
+// one copy a minute; the offers and «مساعد نظامي» must not add uncached calls.
+// Negative control: on a407ba18 createLibraryCounterReader does not exist and
+// offersServer.ts called the RPC itself on every read.
+
+test("l26: the shared reader — one call per TTL, one call in flight, a failure never kept", async () => {
+  const { createLibraryCounterReader, LIBRARY_COUNTER_MEMO_MS } = await import("./libraryCounter.ts");
+  assert.equal(LIBRARY_COUNTER_MEMO_MS, 60_000);
+  let t = 1_000_000;
+  let calls = 0;
+  let next: () => Promise<{ data: unknown; error: unknown }> = async () => ({ data: { library: { count: 71 }, founder: { count: 38, cap: 1096 } }, error: null });
+  const failures: unknown[] = [];
+  const read = createLibraryCounterReader({
+    call: () => {
+      calls += 1;
+      return next();
+    },
+    now: () => t,
+    onFailure: (e) => failures.push(e),
+  });
+  const first = await read();
+  assert.deepEqual(first, { library: { count: 71 }, founder: { count: 38, cap: 1096 } });
+  t += LIBRARY_COUNTER_MEMO_MS - 1;
+  assert.deepEqual(await read(), first);
+  assert.equal(calls, 1, "two reads inside the TTL → one call");
+  t += 1;
+  await read();
+  assert.equal(calls, 2, "the TTL over → one new call");
+
+  // A burst while a call is in flight shares it.
+  t += LIBRARY_COUNTER_MEMO_MS;
+  let release!: () => void;
+  next = () => new Promise((resolve) => { release = () => resolve({ data: { library: null, founder: { count: 39, cap: 1096 } }, error: null }); });
+  const burst = [read(), read(), read()];
+  assert.equal(calls, 3);
+  release();
+  for (const r of await Promise.all(burst)) assert.deepEqual(r, { library: null, founder: { count: 39, cap: 1096 } });
+
+  // A failure (error, throw, sync throw, or no counter at all) is null and never kept: the next read calls again.
+  t += LIBRARY_COUNTER_MEMO_MS;
+  const bad: Array<() => Promise<{ data: unknown; error: unknown }>> = [
+    async () => ({ data: null, error: { code: "42883" } }),
+    async () => { throw new Error("network"); },
+    () => { throw new Error("sync"); },
+    async () => ({ data: { library: null, founder: null }, error: null }),
+    async () => ({ data: "junk", error: null }),
+  ];
+  for (const [i, fail] of bad.entries()) {
+    next = fail;
+    const before: number = calls;
+    assert.equal(await read(), null, `failure ${i}`);
+    assert.equal(calls, before + 1, `failure ${i} called once`);
+  }
+  assert.equal(failures.length, 3, "error, throw and sync throw are reported; an empty body is not an error");
+  next = async () => ({ data: { library: { count: 72 }, founder: { count: 40, cap: 1096 } }, error: null });
+  assert.deepEqual(await read(), { library: { count: 72 }, founder: { count: 40, cap: 1096 } }, "recovers at once after a failure");
+});
+
+test("l26: the route, the offers and the assistant share that one reader; nobody else calls the RPC", () => {
+  const server = codeOnly(read("lib/marketing/libraryCounterServer.ts"));
+  assert.ok(server.includes('import "server-only";'));
+  assert.ok(server.includes("export const readLibraryCounter = createLibraryCounterReader("));
+  assert.ok(server.includes('rpc("library_counter_public")'));
+  assert.match(server, /export async function readFounderCounter\(\)[\s\S]*?await readLibraryCounter\(\)/);
+  const route = codeOnly(read("app/api/v1/public/library-counter/route.ts"));
+  assert.ok(route.includes('from "@/lib/marketing/libraryCounterServer"'));
+  assert.doesNotMatch(route, /rpc\(|let memo|MEMO_MS/, "no second cache in the route");
+  for (const rel of ["lib/offers/offersServer.ts", "lib/siteAssistant/feedServer.ts"]) {
+    assert.ok(read(rel).includes('from "@/lib/marketing/libraryCounterServer"'), rel);
+  }
+  // Every caller of the RPC in the app's code: the shared reader alone.
+  const callers: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.(ts|tsx)$/.test(name) && !/\.test\.ts$/.test(name) && readFileSync(full, "utf8").includes('rpc("library_counter_public")')) {
+        callers.push(full.slice(SRC.length + 1).split("\\").join("/"));
+      }
+    }
+  };
+  walk(SRC);
+  assert.deepEqual(callers, ["lib/marketing/libraryCounterServer.ts"]);
 });

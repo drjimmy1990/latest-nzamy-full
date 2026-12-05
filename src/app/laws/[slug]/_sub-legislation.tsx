@@ -14,9 +14,9 @@
  * Titles, kinds and status are public like the catalogue. No text of any
  * child is sent.
  *
- * Owner 1–2 Dec, item ١٠: the linked files were reachable only from inside
- * that tab. RelatedLegislationBar puts them in a short bar «تشريعات مرتبطة:»
- * right above the law's own text, with «عرض المزيد (N)» beside them.
+ * Owner 1–2 Dec, item ١٠ put the linked files in a strip «تشريعات مرتبطة:»
+ * under the tabs as well; l26 (owner 4 Dec) moved that list to the header's
+ * «تشريعات مرتبطة (N)» popup (_related-laws-modal.tsx).
  */
 
 import { useState } from "react";
@@ -26,7 +26,6 @@ import { lawStatusPresentation } from "../law-status";
 import {
   REG_OPTIONS_SHOWN,
   hasAllOption,
-  relatedLegislation,
   visibleRegulationOptions,
   type RegulationOption,
 } from "./_regulation-options";
@@ -60,54 +59,12 @@ function LinkedChip({ o, isDark, isRTL }: { o: LinkedOption; isDark: boolean; is
   );
 }
 
-/**
- * Owner item ١٠: «تشريعات مرتبطة:» — the regulations and decisions that are
- * separate files linked to this law (not merged into it), the first
- * REG_OPTIONS_SHOWN, then «عرض المزيد (N)» to show the rest in place. Nothing
- * when the law has none.
- */
-export function RelatedLegislationBar({
-  options,
-  isDark,
-  isRTL = true,
-}: {
-  options: readonly RegulationOption[];
-  isDark: boolean;
-  isRTL?: boolean;
-}) {
-  const [showAll, setShowAll] = useState(false);
-  const { shown, more } = relatedLegislation(options, showAll);
-  if (shown.length === 0) return null;
-  return (
-    <nav
-      data-testid="law-related-legislation"
-      aria-label={isRTL ? "تشريعات مرتبطة" : "Related legislation"}
-      className={`flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-xl border print:hidden ${isDark ? "bg-zinc-900 border-white/[0.07]" : "bg-white border-slate-200 shadow-sm"}`}
-    >
-      <span className={`text-xs font-black ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}>
-        {isRTL ? "تشريعات مرتبطة:" : "Related legislation:"}
-      </span>
-      {shown.map((o) => (
-        <LinkedChip key={o.key} o={o} isDark={isDark} isRTL={isRTL} />
-      ))}
-      {more > 0 && (
-        <button
-          type="button"
-          onClick={() => setShowAll(true)}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold underline-offset-2 hover:underline ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}
-        >
-          {isRTL ? `عرض المزيد (${more})` : `Show more (${more})`}
-        </button>
-      )}
-    </nav>
-  );
-}
-
 export function SubLegislationOptions({
   options,
   selectedKey,
   onSelect,
   onLocked,
+  dotClassFor,
   isDark,
   isRTL = true,
 }: {
@@ -117,6 +74,8 @@ export function SubLegislationOptions({
   onSelect: (key: string | null) => void;
   /** A sub-legislation whose every article is behind the paywall. */
   onLocked: () => void;
+  /** l26 (task 10): a merged regulation's colour dot (its boxes' stripe); null = none. */
+  dotClassFor?: (key: string) => string | null;
   isDark: boolean;
   isRTL?: boolean;
 }) {
@@ -153,14 +112,16 @@ export function SubLegislationOptions({
       )}
       {shown.map((o) => {
         if (o.kind === "merged") {
+          const dot = dotClassFor?.(o.key);
           return (
             <button
               key={o.key}
               type="button"
               onClick={() => onSelect(o.key)}
               aria-pressed={selectedKey === o.key}
-              className={chip(selectedKey === o.key)}
+              className={`${dot ? "inline-flex items-center gap-1.5 " : ""}${chip(selectedKey === o.key)}`}
             >
+              {dot && <span aria-hidden className={`inline-block h-2 w-2 shrink-0 rounded-full ${dot}`} />}
               {o.label}
             </button>
           );

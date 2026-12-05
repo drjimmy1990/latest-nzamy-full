@@ -135,6 +135,9 @@
         200
       ],
       "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
       "parameters": {
         "resource": "document",
         "operation": "analyze",

@@ -63,11 +63,28 @@ test("the law route builds the index from the same rows, before the paywall, wit
 test("the reader lists the index in the regulation view: names, numbers, a lock for a locked entry", () => {
   const sidebar = readFileSync(new URL("../../../../laws/[slug]/_sidebar.tsx", import.meta.url), "utf8");
   const page = readFileSync(new URL("../../../../laws/[slug]/page.tsx", import.meta.url), "utf8");
-  assert.match(sidebar, /viewMode === "regulation" && onRegulationCardJump && \(law\.regulationIndex\?\.length \?\? 0\) > 0 \?/);
+  // l26 (task 10, note 03 item 2): the page hands the groups it shows — every
+  // instrument in the regulation view, only the chosen one when a regulation is
+  // chosen (there, or in «عرض الكل») — built from law.regulationIndex.
+  assert.match(sidebar, /regulationIndexGroups && onRegulationCardJump && regulationIndexGroups\.length > 0 \?/);
   assert.match(sidebar, /onRegulationCardJump\(regulationCardId\(e\.card\[0\], e\.card\[1\]\)\)/);
   assert.match(sidebar, /setShowPaywall\(true\);/);
   assert.match(page, /regulationIndex: Array\.isArray\(data\.regulationIndex\) \? data\.regulationIndex : \[\],/);
-  assert.equal((page.match(/onRegulationCardJump=\{flatRegulationView \? onRegulationCardJump : undefined\}/g) ?? []).length, 2);
+  assert.match(page, /const regIndexGroups = useMemo\(\s*\(\) => regulationIndexGroups\(law\?\.regulationIndex \?\? \[\], law\?\.regulationInstruments \?\? \[\], chosenInstrument, regulationItems\.slots\),/);
+  assert.equal((page.match(/onRegulationCardJump=\{regulationIndexShown \? onRegulationCardJump : undefined\}/g) ?? []).length, 2);
+});
+
+test("l26: each per-article regulation row names its instrument by place, from the raw name (never a new name sent)", () => {
+  const route = readFileSync(new URL("./route.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.match(route, /const instrumentIndexByRef = new Map\(regulationInstruments\.map\(\(inst, i\) => \[inst\.ref, i\] as const\)\);/);
+  assert.match(route, /articles: chapter\.articles\.map\(\(a\) => formatArticleWithPaywall\(a, hasFullAccess, freeLimit, !officialMeta\.officialMetaLocked, unnumbered, instrumentIndexByRef\)\)/);
+  const fmt = route.slice(route.indexOf("function formatArticleWithPaywall("));
+  assert.match(fmt, /instrumentIndexByRef: ReadonlyMap<string, number> = new Map\(\),/);
+  const rows = fmt.slice(fmt.indexOf("result.regulations = sorted.map"), fmt.indexOf("const distinctRefs"));
+  assert.match(rows, /ref: refFor\(r\.ref\),/, "the name stays the viewer's cleaned one");
+  assert.match(rows, /instrumentIndex: instrumentIndexByRef\.get\(String\(r\.ref \|\| ''\)\) \?\? null,/);
+  // Only unlocked articles get rows at all — the index points into a list the viewer already has.
+  assert.match(fmt, /if \(!isLocked\) \{\s*\/\/ #26: only rows with text left are blocks\./);
 });
 
 test("the flat view's chips show the viewer's cleaned name, never the raw ref (٤٢٤)", () => {

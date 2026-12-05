@@ -135,3 +135,58 @@ test("Q101: every decree-title path lib-a owns masks it for a non-subscriber", a
   assert.match(src("../../app/api/library/autocomplete/route.ts"), /title: decreeTitleForViewer\(\{ title: o\.title, type: o\.type \}, hasFullAccess\)/);
   assert.match(src("../../app/api/library/monitor/route.ts"), /title: decreeTitleForViewer\(\{ title: row\.title \}, isSubscriber\)/);
 });
+
+// l26 (owner ١٠ / library reply 2026-12-04 §5): order 0eb2ed0e still showed
+// «بطاقة وثيقة تنظيمية» in «الديباجة التمهيدية» — a centred table the library
+// made itself. The display drops it like the «بطاقة تعريف» table.
+const REGULATORY_CARD_PREAMBLE = [
+  "# قرار وزاري رقم (282) وتاريخ 1439/10/11هـ",
+  "",
+  '<div align="center">',
+  "",
+  "| بطاقة وثيقة تنظيمية | |",
+  "| :---: | :---: |",
+  "| **اسم الوثيقة** | آلية تجريبية للأجور والمكافآت |",
+  "| **الجهة المصدرة** | — |",
+  "| **رقم وتاريخ الإصدار** | 282 — 1439-10-11 |",
+  "| **التصنيف** | تعاميم |",
+  "",
+  "</div>",
+  "",
+  "---",
+].join("\n");
+
+test("l26: a decree whose preamble is the title and «بطاقة وثيقة تنظيمية» shows no ديباجة, no card, no side rows", async () => {
+  const { decreeSideFields } = await import("../../app/laws/decreeSideFields.ts");
+  const out = decreePreambleForDisplay(REGULATORY_CARD_PREAMBLE);
+  assert.deepEqual(out, { text: "", card: null });
+  assert.deepEqual(decreeSideFields(out.card), []);
+});
+
+test("l26: with prose under it, «بطاقة وثيقة تنظيمية» goes and the prose stays word for word", () => {
+  const prose = "إن الوزير، بناءً على الصلاحيات المخولة له، يقرر ما يلي:";
+  const { text, card } = decreePreambleForDisplay(`${REGULATORY_CARD_PREAMBLE}\r\n\r\n${prose}`);
+  assert.equal(card, null);
+  assert.equal(text, `# قرار وزاري رقم (282) وتاريخ 1439/10/11هـ\n\n${prose}`);
+  assert.doesNotMatch(text, /بطاقة وثيقة تنظيمية|\||<\/?div|^---$/m);
+});
+
+test("l26: the real prod shape («… واستراتيجية», one column, # title above) leaves «الديباجة التمهيدية»", () => {
+  const preamble = [
+    "# وثيقة تجريبية للتنظيم",
+    "",
+    '<div align="center">',
+    "",
+    "| بطاقة وثيقة تنظيمية واستراتيجية |",
+    "| :--- |",
+    "| **اسم الوثيقة:** وثيقة تجريبية للتنظيم |",
+    "| **المستند النظامي:** مستند تجريبي |",
+    "",
+    "</div>",
+    "",
+    "---",
+    "",
+    "بسم الله الرحمن الرحيم",
+  ].join("\r\n");
+  assert.deepEqual(decreePreambleForDisplay(preamble), { text: "# وثيقة تجريبية للتنظيم\n\nبسم الله الرحمن الرحيم", card: null });
+});

@@ -124,5 +124,23 @@ test("LIVE-F07: every unfinished module's own page says so (banner or «قريب
     }
   }
   // l24: 29 — /dashboard/firm/marketplace left the list (its open-requests list is live).
-  assert.ok(pages >= 29, `expected the full list of module pages, got ${pages}`);
+  // l26: 28 — /dashboard/firm/finance left it too (owner B6: no banner, the ledger is live).
+  assert.ok(pages >= 28, `expected the full list of module pages, got ${pages}`);
+});
+
+// ── l26 Task 9 (owner B6) — the firm's honest screens ──────────────────────
+
+test("l26: the permissions page states the rule without a «قريباً» promise", () => {
+  const s = code("app/dashboard/firm/departments/permissions/page.tsx");
+  assert.doesNotMatch(s, /قريباً/);
+  assert.match(s, /الصلاحيات تتبع دور العضو في المكتب كله، ولا يضيّقها القسم الذي ينتمي إليه\./);
+});
+
+test("l26: the member dashboard's shortcut to /ai/wargaming reads like its sidebar row", async () => {
+  const { FIRM_SIDEBAR } = await import("../../constants/navigation.sidebars.legal.ts");
+  const row = FIRM_SIDEBAR.flatMap((g) => g.items).find((i) => i.href === "/ai/wargaming");
+  assert.equal(row?.label, "المحاكي الشامل للقضايا");
+  const home = code("app/dashboard/firm/page.tsx");
+  assert.match(home, /\{ href: "\/ai\/wargaming",\s*labelAr: "المحاكي الشامل للقضايا",/);
+  assert.doesNotMatch(home, /محاكي الخصم/);
 });

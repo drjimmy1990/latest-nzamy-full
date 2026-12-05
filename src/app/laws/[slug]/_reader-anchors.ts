@@ -57,12 +57,42 @@ export function regulationCardId(instrumentIndex: number, articleIndex: number):
 
 interface FlatInstrumentLike {
   ref: string;
+  label?: string;
   articles: ReadonlyArray<{ regNum: string | null; text: string }>;
 }
 
 interface LawArticleLike {
   id: string;
-  regulations?: ReadonlyArray<{ ref?: string | null; regNum?: string | null; text?: string | null; isSecondaryDisplay?: boolean }>;
+  regulations?: ReadonlyArray<{
+    ref?: string | null;
+    regNum?: string | null;
+    text?: string | null;
+    isSecondaryDisplay?: boolean;
+    instrumentIndex?: number | null;
+  }>;
+}
+
+/**
+ * l26 (task 10): the place in `instruments` of the instrument a per-article
+ * regulation row belongs to; -1 when none. The law API sends it
+ * (`instrumentIndex`, matched on the raw name server-side) because a guest's
+ * per-article `ref` is cleaned of decree numbers (owner ٤٢٤) while the flat
+ * view keeps the raw name as its key — matching on `ref` alone missed every
+ * such row. An older answer without it: the raw name, else a label only one
+ * instrument carries.
+ */
+export function rowInstrumentIndex(
+  row: { ref?: string | null; instrumentIndex?: number | null },
+  instruments: ReadonlyArray<{ ref: string; label?: string }>,
+): number {
+  const i = row.instrumentIndex;
+  if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < instruments.length) return i;
+  const ref = (row.ref ?? "").trim();
+  if (!ref) return -1;
+  const byRef = instruments.findIndex((inst) => inst.ref === ref);
+  if (byRef >= 0) return byRef;
+  const byLabel = instruments.flatMap((inst, k) => ((inst.label ?? "").trim() === ref ? [k] : []));
+  return byLabel.length === 1 ? byLabel[0] : -1;
 }
 
 export interface RegulationAnchors {
@@ -77,9 +107,10 @@ export interface RegulationAnchors {
  *
  * Both lists come from the same article_regulations rows (route.ts builds the
  * flat view from every unlocked article's rows, minus is_secondary_display
- * duplicates), so a row is identified by (ref, regNum, text). A secondary
- * duplicate has the same three values as the primary row it duplicates, so its
- * article jumps to that same card.
+ * duplicates), so a row is identified by (instrument, regNum, text) — the
+ * instrument by its place (rowInstrumentIndex, l26), never by the per-article
+ * name a guest gets cleaned. A secondary duplicate has the same three values
+ * as the primary row it duplicates, so its article jumps to that same card.
  *
  * @param instruments the server's flat view, in the order it is rendered
  * @param articles    the law's articles in reading order
@@ -91,14 +122,14 @@ export function buildRegulationAnchors(
   articles: readonly LawArticleLike[],
   visibleRef: string | null,
 ): RegulationAnchors {
-  const key = (ref: unknown, regNum: unknown, text: unknown) =>
-    `${String(ref ?? "")}\u0000${regNum == null ? "" : String(regNum)}\u0000${String(text ?? "")}`;
+  const key = (instrument: number, regNum: unknown, text: unknown) =>
+    `${instrument}\u0000${regNum == null ? "" : String(regNum)}\u0000${String(text ?? "")}`;
 
   const cardByKey = new Map<string, string>();
   instruments.forEach((inst, ii) => {
     if (visibleRef !== null && inst.ref !== visibleRef) return;
     inst.articles.forEach((row, ai) => {
-      const k = key(inst.ref, row.regNum, row.text);
+      const k = key(ii, row.regNum, row.text);
       if (!cardByKey.has(k)) cardByKey.set(k, regulationCardId(ii, ai));
     });
   });
@@ -110,7 +141,9 @@ export function buildRegulationAnchors(
     for (const article of articles) {
       for (const row of article.regulations ?? []) {
         if ((row.isSecondaryDisplay === true) !== pass) continue;
-        const card = cardByKey.get(key(row.ref, row.regNum, row.text));
+        const ii = rowInstrumentIndex(row, instruments);
+        if (ii < 0) continue;
+        const card = cardByKey.get(key(ii, row.regNum, row.text));
         if (!card) continue;
         if (!anchorByArticleId.has(article.id)) anchorByArticleId.set(article.id, card);
         if (!articleIdByCardId.has(card)) articleIdByCardId.set(card, article.id);

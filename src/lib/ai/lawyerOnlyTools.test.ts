@@ -11,6 +11,9 @@ import { AI_TOOLS, LAWYER_FIRM_ROLES } from "./tools.ts";
 import { AI_TOOL_PAGES } from "./toolLabels.ts";
 import { LAWYER_ONLY_AI_PAGES, canSeeLawyerTools, isLawyerOnlyAiHref, lawyerOnlyAiTool } from "./lawyerOnlyTools.ts";
 import { isRouteAllowedFor, routeAccessRuleFor } from "../auth/routeAccess.ts";
+import { hubCardsFor } from "../../app/ai/_hub/hubCards.ts";
+import { getPermissions } from "../../hooks/userPermissions.ts";
+import type { UserType } from "../../hooks/useUser.ts";
 
 const src = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
 
@@ -77,7 +80,9 @@ test("the /ai layout draws the notice, not the tool, for a signed-in account out
   const layout = src("app/ai/layout.tsx");
   assert.match(layout, /const lawyerOnlyRefused = shell !== "loading" && user\.isLoggedIn && isLawyerOnlyAiHref\(pathname\) && !canSeeLawyerTools\(user\.userType\);/);
   // Owner س٢١٤ (l16): the lawyer-only notice first; then, for a lawyer or firm, the licence notice.
-  assert.match(layout, /const tool = lawyerOnlyRefused \? \(\s*<LawyerOnlyToolNotice userType=\{user\.userType\} \/>\s*\) : licence\.state === "required" \? \(\s*<LicenceRequiredNotice /);
+  // l26 (م/١٨) changed this pin on purpose: the admin's consultant-preview lock heads the chain
+  // (it is only ever true for an admin, whom lawyerOnlyRefused never refuses).
+  assert.match(layout, /const tool = previewLocked \? \(\s*<ReservedLock \/>\s*\) : lawyerOnlyRefused \? \(\s*<LawyerOnlyToolNotice userType=\{user\.userType\} \/>\s*\) : licence\.state === "required" \? \(\s*<LicenceRequiredNotice /);
   assert.match(layout, /\) : \(\s*page\s*\);/);
   // N2 (batch l12): the admin's one-line notice rides above the page (it renders nothing for anyone else);
   // l16: the licence banner a refused run raises rides there too.
@@ -96,6 +101,35 @@ test("the /ai hub and the quick answer's follow-ups do not offer a lawyer tool t
   assert.ok(hub.includes("if (isLawyerOnlyAiHref(t.href) && !canSeeLawyerTools(user.userType)) return false;"));
   const qa = src("app/ai/quick-answer/page.tsx");
   assert.ok(qa.includes('.filter((f) => lawyerTools || !(isLawyerOnlyAiHref(f.href) || f.href === "/ai/analyze"));'));
+});
+
+test("l26: «مفاوض العقود» has a hub card for lawyer, firm and admin while it runs — never for another account", () => {
+  const NEGOTIATOR = "/ai/contract-negotiator";
+  const account = (userType: UserType) => ({ userType, practiceKind: null, country: "SA", permissions: getPermissions(userType, "max") });
+  for (const t of ["lawyer", "firm", "admin"] as const) {
+    for (const adminShowAll of t === "admin" ? [false, true] : [false]) {
+      const card = hubCardsFor(account(t), false, { negotiatorLive: true, adminShowAll }).find((c) => c.href === NEGOTIATOR);
+      assert.ok(card, `${t}${adminShowAll ? " (all-tools view)" : ""}: no negotiator card while it runs`);
+      assert.equal(card.titleAr, "مفاوض العقود");
+      assert.equal(card.iconKey, "Handshake");
+      assert.equal(card.id, null, "no plan permission: its audience is the lawyer tools' own");
+      assert.equal(
+        hubCardsFor(account(t), false, { negotiatorLive: false, adminShowAll }).some((c) => c.href === NEGOTIATOR),
+        false,
+        `${t}: a card while the tool is switched off`,
+      );
+    }
+  }
+  for (const t of ["individual", "corporate", "micro", "provider", "government", "ngo"] as const) {
+    assert.equal(hubCardsFor(account(t), false, { negotiatorLive: true }).some((c) => c.href === NEGOTIATOR), false, t);
+  }
+  const cards = src("app/ai/_hub/hubCards.ts");
+  assert.ok(cards.includes("if (t.href === CONTRACT_NEGOTIATOR_HREF) return canSeeLawyerTools(user.userType);"), "the explicit lawyer-only branch");
+  // AiHub asks tool-status only for an account the card is for, and keys cards by href (two ids are null).
+  const hub = src("app/ai/_hub/AiHub.tsx");
+  assert.match(hub, /useLiveTools\(\["contract-negotiator"\], !simulatesConsultant && allowedTools\.some\(\(t\) => t\.href === CONTRACT_NEGOTIATOR_HREF\)\)\.has\("contract-negotiator"\)/);
+  assert.match(hub, /<motion\.div\s+key=\{tool\.href\}/);
+  assert.doesNotMatch(hub, /key=\{tool\.id\}/);
 });
 
 // ── owner ٤٤٣: no lawyer-tool link on another account's screens ─────────────

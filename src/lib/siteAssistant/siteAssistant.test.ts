@@ -260,3 +260,26 @@ test("widget contract: text only, safe links, mounted once in the root layout", 
   const layout = readFileSync(new URL("../../app/layout.tsx", import.meta.url), "utf8");
   assert.equal((layout.match(/<SiteAssistantWidget \/>/g) ?? []).length, 1);
 });
+
+// l26 (owner س٣٥): «مساعد نظامي» says the same founder seats as /founder.
+// Negative control: on d4958a11 founderNow returned the campaign's real seatsLeft.
+test("founder seats: the /founder counter's number; live / sold-out stay the campaign's real state", () => {
+  const src = readFileSync(new URL("./feedServer.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const fn = src.slice(src.indexOf("async function founderNow("), src.indexOf("export const LIBRARY_OPEN_TO_TTL_MS"));
+  // Live or not is the campaign's (sold out → not live → no founder line), and
+  // the counter is read only after that check (it ticks the SQL counters).
+  const liveCheck = fn.search(/state\.state !== "live"\) return null/);
+  const counterRead = fn.indexOf("readFounderCounter()");
+  assert.ok(liveCheck > 0 && counterRead > liveCheck, "the counter is read only for a live campaign");
+  // The seats shown: the process's one cached counter reader and the same rule as /founder.
+  assert.match(src, /readFounderCounter[^;]*from "@\/lib\/marketing\/libraryCounterServer"/);
+  assert.match(fn, /founderSeatsShown\(counter, \{ seatsLeft: state\.seatsLeft, seatsTotal: state\.capacity \}\)/);
+  assert.match(fn, /seatsLeft: shown \? shown\.left : null/);
+  assert.doesNotMatch(fn, /seatsLeft: state\.seatsLeft,\s*endsAtExclusive/, "never the real seats");
+  // The offers answer's founder offer gets the same number from loadOffersForUser (offerRules.test.ts).
+  assert.match(src, /seatsLineAr: offerSeatsLineAr\(o\)/);
+  // No counter → no seat line, the offer itself still answered.
+  const r = answerMessage("باقة المحامي المؤسس", feed({ founder: { seatsLeft: null, endsAtExclusive: null } }));
+  assert.match(r.text, /باقة المحامي المؤسس:/);
+  assert.doesNotMatch(r.text, /المقاعد المتبقية/);
+});

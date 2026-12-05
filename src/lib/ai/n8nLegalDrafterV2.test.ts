@@ -417,3 +417,66 @@ test("l21 T09: the workflow marks a memo with [....] or [يحتاج تحقق] no
   const notes: Reply = (stage, content) => (stage === "adversary" ? j({ verdict: "انظر [....]", findings: [] }) : good(stage, content));
   assert.equal(run(pkg(DRAFT_INPUT), notes).final.output.court_ready, true);
 });
+
+// ── l26: what the app's sayegh-v2 input makes the workflow do ───────────────
+// The studio in /ai/draft sends AI_TOOLS["sayegh-v2"].validateInput's output as `input`.
+// Before l26 it carried no phase, and the workflow ran the analysis prompt alone (one stage).
+
+test("l26: the app's sayegh-v2 input runs the five stages, and intake first when files are attached", () => {
+  const check = (extra: Record<string, unknown>) => {
+    const v = AI_TOOLS["sayegh-v2"].validateInput({ kind: "appeal", client_role: "plaintiff", facts: "وقائع القضية كما رواها المحامي بالتفصيل الكافي", ...extra });
+    assert.ok(v.ok, JSON.stringify(extra));
+    const r = run(pkg(v.ok ? v.input : {}), (s, c) => (s === "intake" ? j({ brief: "عصارة", facts: ["واقعة"] }) : good(s, c)));
+    assert.equal(r.final.status, "succeeded", JSON.stringify(extra));
+    return r.log.map((l) => l.stage);
+  };
+  assert.deepEqual(check({}), ["write", ...V2_STAGES]);
+  assert.deepEqual(check({ intake: true }), ["intake", "write", ...V2_STAGES]);
+  assert.deepEqual(check({ stage: "draft", intake: true }), ["intake", "write"]);
+  assert.deepEqual(check({ stage: "draft" }), ["write"]);
+});
+
+// The app's input forces phase "draft" but carries no issues / defenses / requests (the
+// studio has no analysis step). The L14 draft task then said «build only on the approved
+// defences» over an empty list; with nothing approved those lines give way to one
+// instruction to build them from the facts and <sources>.
+test("l26: no approved lists → the write prompt builds the issues, grounds and requests from the facts and <sources>", () => {
+  const APPROVED_ONLY = [
+    /المسائل التي أكّدها المحامي/,
+    /الدفوع والأسانيد التي اعتمدها المحامي؛ ابنِ عليها وحدها/,
+    /اكتب ما تقتضيه الدفوع المعتمدة وحدها/,
+  ];
+  const BUILD = "لم يعتمد المحامي مسائل ولا دفوعاً ولا طلبات بعد: استخلص المسائل محل النزاع من الوقائع، وابنِ الأسانيد والدفوع لموكّله على الوقائع وعلى النصوص في <sources> وحدها، ثم اكتب الطلبات التي تقتضيها تلك الأسانيد، بلا مبالغ لم تُذكر.";
+  const writePrompt = (body: Record<string, any>) => {
+    const w = run(body, good).log[0];
+    assert.equal(w.stage, "write");
+    return w.content;
+  };
+  const v = AI_TOOLS["sayegh-v2"].validateInput({ kind: "appeal", client_role: "plaintiff", facts: "وقائع القضية كما رواها المحامي بالتفصيل الكافي" });
+  assert.ok(v.ok);
+  const appInput = v.ok ? v.input : {};
+  for (const [label, body] of [
+    ["the app's input", pkg(appInput)],
+    ["the app's input under the owner's type prompt", pkg(appInput, { prompts: { draft: "نص برومبت النوع" } })],
+    ["explicit empty lists", pkg({ ...DRAFT_INPUT, issues: [], defenses: [], requests: [] })],
+  ] as const) {
+    const p = writePrompt(body);
+    for (const re of APPROVED_ONLY) assert.doesNotMatch(p, re, `${label}: ${re}`);
+    assert.ok(p.includes(BUILD), `${label}: the build instruction`);
+    assert.match(p, /^الوقائع كما أكّدها المحامي: «/m, `${label}: the facts line stays`);
+    assert.match(p, /^الشكل: \{"title":""/m, `${label}: the shape stays`);
+  }
+  // approved lists → today's lines, untouched, and no build instruction
+  const old = writePrompt(pkg(DRAFT_INPUT));
+  assert.ok(old.includes("المسائل التي أكّدها المحامي:\n1. الاختصاص — تفصيل"));
+  assert.ok(old.includes("الدفوع والأسانيد التي اعتمدها المحامي؛ ابنِ عليها وحدها ولا تضف دفعاً لم يعتمده:\n1. دفع — سند [S2]"));
+  assert.ok(old.includes("الطلبات كما حددها المحامي؛ لا تضف طلباً ولا تحذف طلباً ولا تغيّر مبلغاً:\n1. إلغاء الحكم"));
+  assert.ok(!old.includes(BUILD));
+  // approved defences without requests → today's fallback line, no build instruction
+  const noReq = writePrompt(pkg({ ...DRAFT_INPUT, requests: [] }));
+  assert.match(noReq, /لم يحدد المحامي طلبات: اكتب ما تقتضيه الدفوع المعتمدة وحدها، بلا مبالغ لم تُذكر\./);
+  assert.ok(!noReq.includes(BUILD));
+  // the exported file carries the same code (what the user imports)
+  const exported = JSON.parse(readFileSync(new URL("../../../n8n/ai/legal-drafter-v2.json", import.meta.url), "utf8")) as { nodes: Node[] };
+  assert.ok((exported.nodes.find((n) => n.name === "Next stage")!.parameters.jsCode as string).includes(BUILD));
+});

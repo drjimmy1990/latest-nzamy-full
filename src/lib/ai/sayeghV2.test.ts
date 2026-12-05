@@ -41,6 +41,53 @@ test("input: what n8n cannot do is refused, never faked", () => {
   assert.equal(spec.validateInput(null).ok, false);
 });
 
+// ── l26 (owner 4 Dec 2026): the studio in /ai/draft ─────────────────────────
+// The workflow runs its four later stages only for phase «draft» (legalDrafterV2.mjs
+// `i.phase === 'draft'`); without it every v2 run was the analysis prompt alone.
+
+test("l26: the input is phase «draft», whichever stages are asked", () => {
+  for (const extra of [{}, { stage: "pipeline" }, { stage: "draft" }, { intake: true }, { stage: "draft", intake: true }]) {
+    const r = spec.validateInput({ ...base, ...extra });
+    assert.ok(r.ok, JSON.stringify(extra));
+    if (r.ok) assert.equal(r.input.phase, "draft", JSON.stringify(extra));
+  }
+  // a phase from the browser is not believed
+  const sent = spec.validateInput({ ...base, phase: "issues" });
+  assert.ok(sent.ok);
+  if (sent.ok) assert.equal(sent.input.phase, "draft");
+});
+
+test("l26: files attached → the intake (attachment digest) stage runs first; the later stages are listed so the workflow keeps them", () => {
+  const full = spec.validateInput({ ...base, intake: true });
+  assert.ok(full.ok);
+  if (full.ok) assert.deepEqual(full.input.stages, ["intake", "extraction", "adversary", "refine", "najiz"]);
+  const writeOnly = spec.validateInput({ ...base, stage: "draft", intake: true });
+  assert.ok(writeOnly.ok);
+  if (writeOnly.ok) assert.deepEqual(writeOnly.input.stages, ["intake"]);
+  // no files: no intake, and the full pipeline still sends no stages (the workflow's default is all four)
+  for (const extra of [{}, { intake: false }]) {
+    const r = spec.validateInput({ ...base, ...extra });
+    assert.ok(r.ok);
+    if (r.ok) {
+      assert.ok(!("stages" in r.input), JSON.stringify(extra));
+      assert.ok(!("intake" in r.input), JSON.stringify(extra));
+    }
+  }
+  // only a real boolean asks for it
+  for (const intake of ["yes", 1, null, {}]) assert.equal(spec.validateInput({ ...base, intake }).ok, false, JSON.stringify(intake));
+});
+
+test("l26: an intake run needs files — the server refuses it without them (before any charge)", () => {
+  const withIntake = spec.validateInput({ ...base, intake: true });
+  const plain = spec.validateInput({ ...base });
+  assert.ok(withIntake.ok && plain.ok);
+  if (withIntake.ok && plain.ok) {
+    assert.equal(spec.filesRequired?.(withIntake.input), true);
+    assert.equal(spec.filesRequired?.(plain.input) ?? false, false);
+  }
+  assert.ok(spec.filesRequiredCopy && !/intake|v2|stage/i.test(spec.filesRequiredCopy), "Arabic copy, no internal word");
+});
+
 const memo = { title: "لائحة", sections: [{ heading: "أ", body: "نص" }, { heading: "ب", body: "نص" }], requests: ["طلب"], cited: [] };
 
 test("output: memo, lawyer report and najiz copy stay separate; unknown fields are dropped", () => {

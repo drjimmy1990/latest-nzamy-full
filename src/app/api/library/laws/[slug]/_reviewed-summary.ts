@@ -16,20 +16,38 @@
  * (the default), the preamble's موجز is no longer the fallback for a law
  * whose summary_status is not 'reviewed': no موجز at all (readerSummaryFields).
  *
+ * l26 (library note 04): `summary_card` (the frontmatter summary_brief) is the
+ * reviewed موجز when `summary` is empty — under the same rule: only when
+ * summary_status = 'reviewed'. About 2,000 live rows carry a card with an
+ * empty or draft status; those never reach the reader (and the card never
+ * goes through the preamble fallback below, whatever the switch says).
+ *
  * Pure: `node --test` runs _reviewed-summary.test.ts.
  */
 import { summaryForViewer } from "../../../../../lib/library/legislativeEvent.ts";
 import { summaryShown } from "../../../../../lib/library/summaryReview.ts";
 
 /** Read with the service role, on its own, so a missing column never fails the law read. */
-export const LAW_REVIEWED_SUMMARY_COLUMNS = "summary, summary_status";
+export const LAW_REVIEWED_SUMMARY_COLUMNS = "summary, summary_card, summary_status";
 
-/** The reviewed frontmatter موجز for this viewer; null = keep today's (no reviewed summary, or no columns yet). */
+/** The first of the values that is a non-blank string, trimmed; '' when none is. */
+function firstText(...values: unknown[]): string {
+  for (const v of values) if (typeof v === "string" && v.trim() !== "") return v.trim();
+  return "";
+}
+
+/**
+ * The reviewed frontmatter موجز for this viewer — `summary`, else
+ * `summary_card` — only when summary_status = 'reviewed'; null = keep
+ * today's (nothing reviewed, or no columns yet).
+ */
 export function reviewedSummaryFor(row: unknown, isSubscriber: boolean): string | null {
   if (!row || typeof row !== "object") return null;
-  const r = row as { summary?: unknown; summary_status?: unknown };
-  if (r.summary_status !== "reviewed" || typeof r.summary !== "string" || r.summary.trim() === "") return null;
-  return summaryForViewer(r.summary.trim(), isSubscriber).trim();
+  const r = row as { summary?: unknown; summary_card?: unknown; summary_status?: unknown };
+  if (r.summary_status !== "reviewed") return null;
+  const text = firstText(r.summary, r.summary_card);
+  if (!text) return null;
+  return summaryForViewer(text, isSubscriber).trim();
 }
 
 /**

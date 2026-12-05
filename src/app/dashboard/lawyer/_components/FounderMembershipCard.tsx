@@ -14,6 +14,7 @@ import {
 import { founderDashboardCardView } from "./founderMembershipCardView";
 import FounderInvitesCard from "./FounderInvitesCard";
 import { founderOfferCopyFromApi, type FounderOfferCopy } from "@/lib/offers/offerRules";
+import { LIBRARY_COUNTER_ENDPOINT, parseLibraryCounter, type LibraryCounterReply } from "@/lib/marketing/libraryCounter";
 
 /**
  * «عضويتي المؤسسة» on the lawyer dashboard (P3 Task 9).
@@ -24,7 +25,10 @@ import { founderOfferCopyFromApi, type FounderOfferCopy } from "@/lib/offers/off
  *   2. only for `member: false` from a lawyer session: GET
  *      /api/v1/campaigns/active — the invite needs an open sale;
  *   3. only when the sale is open: GET /api/v1/profile — the invite needs a
- *      verified licence (founderVerificationFromProfile, as on /pricing).
+ *      verified licence (founderVerificationFromProfile, as on /pricing) —
+ *      and, alongside it, GET /api/v1/public/library-counter: l26 (owner
+ *      س٣٥) the invite's seats are the founder counter's, as on /founder and
+ *      /pricing; the invite itself still follows the real seats (`offer`).
  *
  * The decision and every word come from the pure founderDashboardCardView;
  * this component fetches and renders. Loading and error states render
@@ -53,6 +57,8 @@ export default function FounderMembershipCard({
   // l8 (owner item 5): the founder offer row's status and button.
   const [copy, setCopy] = useState<FounderOfferCopy | null>(null);
   const [verification, setVerification] = useState<FounderVerification>("loading");
+  // The founder counter (display only); null = not read → no seat line.
+  const [counter, setCounter] = useState<LibraryCounterReply["founder"]>(null);
 
   useEffect(() => {
     if (!isSupabaseMode || userLoading) return;
@@ -78,8 +84,14 @@ export default function FounderMembershipCard({
       setCopy(founderOfferCopyFromApi(campaign.ok ? campaign.body : null));
       if (nextOffer.state !== "open") return;
 
+      const counterRead = fetch(LIBRARY_COUNTER_ENDPOINT, { headers: { Accept: "application/json" }, signal })
+        .then(async (res) => (res.ok ? parseLibraryCounter(await res.json().catch(() => null)).founder : null))
+        .catch(() => null);
       const profile = await read("/api/v1/profile");
+      const nextCounter = await counterRead;
       if (signal.aborted) return;
+      // Together, so the invite appears once, already with its seat line.
+      setCounter(nextCounter);
       setVerification(founderVerificationFromProfile(profile.body));
     })();
 
@@ -95,6 +107,7 @@ export default function FounderMembershipCard({
     offer,
     priced: PRICED,
     copy,
+    counter,
   });
 
   if (view.kind === "none") return null;

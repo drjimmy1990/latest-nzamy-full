@@ -155,3 +155,14 @@ export function caseStatusMoveOf(rawStatus: string | null | undefined): CaseStat
       return "pending";
   }
 }
+
+/**
+ * Batch l26 — the firm cases board (src/components/dashboard/cases/
+ * CaseKanbanBoard.tsx) lets a card be dragged only when the case is assigned
+ * to the viewer: the lawyer who may change its status today. The firm board
+ * offers no move the server would not already accept, so the server's move
+ * rule is unchanged. Missing ids never match each other.
+ */
+export function canMoveCaseOnBoard(assignedTo: unknown, viewerId: string | null | undefined): boolean {
+  return typeof assignedTo === "string" && assignedTo !== "" && !!viewerId && assignedTo === viewerId;
+}

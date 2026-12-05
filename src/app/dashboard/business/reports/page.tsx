@@ -13,7 +13,7 @@ export default function BusinessReportsPage() {
   return (
     <DashboardComingSoon
       title="التقارير — قيد التطوير"
-      description="قسم التقارير قيد التطوير. الأرقام والمنحنيات التي كانت تظهر هنا بيانات ثابتة لا تخص منشأتك."
+      description="قسم التقارير قيد التطوير. الأرقام والمنحنيات التي كانت تظهر هنا بيانات ثابتة لا تخص شركتك."
       backHref="/dashboard/business"
     />
   );

@@ -165,3 +165,51 @@ test("task and checklist toggles are latest-wins per row", () => {
   assert.match(page, /createLatestWins/);
   assert.equal((page.match(/\.settle\(/g) ?? []).length >= 2, true);
 });
+
+// ── Batch l26: the FIRM case file reads the same address as the lawyer's ──
+const firmPage = readFileSync(join(import.meta.dirname, "../../../firm/cases/[id]/page.tsx"), "utf8").replace(/\r\n/g, "\n");
+const firmCanvas = readFileSync(join(import.meta.dirname, "../../../firm/cases/[id]/LegalCanvas.tsx"), "utf8").replace(/\r\n/g, "\n");
+const firmTabsBlock = firmPage.slice(firmPage.indexOf("const TABS:"), firmPage.indexOf("];", firmPage.indexOf("const TABS:")));
+const FIRM_TAB_IDS = [...firmTabsBlock.matchAll(/\{ id: "([a-z]+)"/g)].map((m) => m[1]);
+
+test("firm case file: the map tab's key is «graph», the lawyer page's key", () => {
+  // negative control (noted): put `id: "canvas"` back in the firm TABS → red.
+  assert.ok(FIRM_TAB_IDS.length >= 8, "the firm TABS block is found");
+  assert.ok(FIRM_TAB_IDS.includes(CASE_MAP_TAB));
+  assert.ok(!FIRM_TAB_IDS.includes("canvas"));
+});
+
+test("firm case file: ?tab=graph&map=quick opens the map in its quick view, from the URL alone", () => {
+  const qs = new URLSearchParams("?tab=graph&map=quick");
+  assert.deepEqual(caseUrlState(qs.get("tab"), qs.get("map"), FIRM_TAB_IDS), { tab: "graph", map: "quick", legacy: false });
+  assert.deepEqual(caseUrlState("graph", null, FIRM_TAB_IDS), { tab: "graph", map: "strategic", legacy: false });
+  // the old «لوحة» address lands on the same view here too
+  assert.deepEqual(caseUrlState("board", null, FIRM_TAB_IDS), { tab: "graph", map: "quick", legacy: true });
+});
+
+test("firm case file: the tab and the map view are read from and written to the URL", () => {
+  assert.match(firmPage, /caseUrlState\(searchParams\.get\("tab"\), searchParams\.get\(CASE_MAP_MODE_PARAM\), TAB_IDS\)/);
+  assert.match(firmPage, /caseUrlQuery\(searchParams\.toString\(\)/);
+  assert.match(firmPage, /router\.replace\(/);
+  assert.match(firmPage, /if \(urlState\.legacy\) writeTabUrl\(urlState\.tab, urlState\.map\)/);
+  assert.match(firmPage, /activeTab === "graph" && \(\s*<LegalCanvas caseId=\{id\} mode=\{mapMode\} onModeChange=\{setMapMode\} \/>/);
+  assert.doesNotMatch(firmPage, /activeTab === "canvas"/);
+  assert.doesNotMatch(firmPage, /useState<CaseTab>\("overview"\)/, "the tab no longer starts blind to the URL");
+});
+
+test("firm LegalCanvas: the view is a prop the page drives (mode / onModeChange)", () => {
+  assert.match(firmCanvas, /mode\?: CaseMapMode/);
+  assert.match(firmCanvas, /onModeChange\?: \(mode: CaseMapMode\) => void/);
+  assert.match(firmCanvas, /const mode = modeProp \?\? ownMode;/);
+});
+
+test("firm case file: the tab strip wraps and every label shows on a phone", () => {
+  // negative control (noted): put `overflow-x-auto` back on the strip → red.
+  const start = firmPage.indexOf("{/* Tabs */}");
+  const strip = firmPage.slice(start, firmPage.indexOf("{/* Content */}", start));
+  assert.ok(start >= 0 && strip.length > 0, "the tab strip is found");
+  assert.match(strip, /flex flex-wrap/);
+  assert.doesNotMatch(strip, /overflow-x-auto|overflow-x-scroll/);
+  assert.doesNotMatch(strip, /flex-shrink-0/, "a tab may wrap to the next row");
+  assert.doesNotMatch(strip, /hidden sm:inline/, "the label is not hidden under sm");
+});

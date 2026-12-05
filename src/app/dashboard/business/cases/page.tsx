@@ -342,7 +342,7 @@ function BusinessCasesPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 mb-8">
             <div>
               <h1 className="text-2xl md:text-3xl font-black tracking-tight" style={{ fontFamily: 'var(--font-brand)' }}>قضايا الشركة</h1>
-              <p className={`text-sm mt-1.5 ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>كل طلب قانوني قدّمته منشأتك إلى فريق نظامي، وحالته الحالية</p>
+              <p className={`text-sm mt-1.5 ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>كل طلب قانوني قدّمته شركتك إلى فريق نظامي، وحالته الحالية</p>
             </div>
             {/*
               The SAME link «قضاياي» and «../page.tsx»'s header both use —
@@ -367,7 +367,7 @@ function BusinessCasesPage() {
               isDark ? 'bg-red-900/10 border-red-700/20 text-red-400' : 'bg-red-50 border-red-200 text-red-700'
             }`}>
               <Warning size={16} weight="duotone" className="flex-shrink-0 mt-0.5" />
-              <span className="flex-1">تعذّرت قراءة قضايا منشأتك من الخادم.</span>
+              <span className="flex-1">تعذّرت قراءة قضايا شركتك من الخادم.</span>
               <button
                 type="button"
                 onClick={retry}
@@ -467,9 +467,9 @@ function BusinessCasesPage() {
                     company has no cases. */}
                 {view === 'unreadable' ? (
                   <>
-                    <p className={`text-lg font-bold mb-2 ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>تعذّر عرض قضايا منشأتك</p>
+                    <p className={`text-lg font-bold mb-2 ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>تعذّر عرض قضايا شركتك</p>
                     <p className={`text-sm mb-6 max-w-sm ${isDark ? 'text-zinc-500' : 'text-zinc-500'}`}>
-                      لم نتمكن من قراءة السجلّ من الخادم، ولا يمكننا تأكيد ما إذا كانت لدى منشأتك قضايا.
+                      لم نتمكن من قراءة السجلّ من الخادم، ولا يمكننا تأكيد ما إذا كانت لدى شركتك قضايا.
                     </p>
                     <button
                       onClick={retry}
@@ -485,7 +485,7 @@ function BusinessCasesPage() {
                   <>
                     <p className={`text-lg font-bold mb-2 ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>لا توجد قضايا مطابقة</p>
                     <p className={`text-sm mb-6 max-w-sm ${isDark ? 'text-zinc-500' : 'text-zinc-500'}`}>
-                      لا تطابق أي من قضايا منشأتك هذا البحث أو هذا الفلتر. جرّب مسح البحث أو اختيار «الكل».
+                      لا تطابق أي من قضايا شركتك هذا البحث أو هذا الفلتر. جرّب مسح البحث أو اختيار «الكل».
                     </p>
                     <button
                       onClick={() => { setSearch(''); setFilter('all'); }}
@@ -500,7 +500,7 @@ function BusinessCasesPage() {
                   <>
                     <p className={`text-lg font-bold mb-2 ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>لا توجد قضايا بعد</p>
                     <p className={`text-sm mb-6 max-w-sm ${isDark ? 'text-zinc-500' : 'text-zinc-500'}`}>
-                      لم تقدّم منشأتك أي طلب قانوني حتى الآن. ابدأ من قائمة الخدمات وسيظهر طلبك هنا فور إرساله.
+                      لم تقدّم شركتك أي طلب قانوني حتى الآن. ابدأ من قائمة الخدمات وسيظهر طلبك هنا فور إرساله.
                     </p>
                     <Link
                       href="/dashboard/client/services"

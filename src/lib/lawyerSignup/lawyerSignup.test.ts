@@ -321,7 +321,7 @@ test("compareExtracted: doubt when something is unread or only differs", () => {
 });
 
 // ── admin queue line ──────────────────────────────────────────────────────────
-import { describeSignupView, shapeSignupView } from "./adminView.ts";
+import { describeSignupView, NO_LICENCE_FILE_AR, shapeSignupView } from "./adminView.ts";
 
 test("the admin line shows the e-mail check; never a full registry mobile", () => {
   const v = shapeSignupView(
@@ -382,6 +382,54 @@ test("an admin decision on the account wins over a stale signup headline", () =>
   assert.equal(describeSignupView(v, "verified").tone, "good");
   assert.equal(describeSignupView(v, "rejected").tone, "bad");
   assert.equal(describeSignupView(shapeSignupView({ decision: "approved", decided_by: "system" }, null, null, null), "verified").headline, "اعتُمد فورياً بعد التحقق");
+});
+
+// ── l26 task 13: an application with no stored licence file is flagged ────────
+// The case: a lawyer with a sign-up row (written by the first GET of the
+// verify page), no licence photo row, no profile licence path. The queue said
+// «التوثيق لم يكتمل بعد» in amber — the look of any half-done sign-up.
+test("queue: no licence photo from the sign-up and none on the profile → «لا توجد صورة ترخيص», in red", () => {
+  const none = shapeSignupView({ decision: "pending", decision_reasons: ["registry_not_found"] }, null, null, null);
+  for (const status of [undefined, null, "pending"]) {
+    const d = describeSignupView(none, status, false);
+    assert.equal(d.headline, NO_LICENCE_FILE_AR, String(status));
+    assert.equal(d.tone, "bad");
+  }
+  assert.equal(NO_LICENCE_FILE_AR, "لا توجد صورة ترخيص");
+  assert.equal(describeSignupView(none).headline, NO_LICENCE_FILE_AR, "no profile file is the default");
+  // a held row without a photo is flagged the same way
+  assert.equal(describeSignupView(shapeSignupView({ decision: "review" }, null, null, null), "pending").headline, NO_LICENCE_FILE_AR);
+});
+
+test("queue: the flag never contradicts a photo on file or an admin decision", () => {
+  const none = shapeSignupView({ decision: "pending" }, null, null, null);
+  // a licence image uploaded later from the profile page (lawyer_profiles.licence_image_path)
+  const profile = describeSignupView(none, "pending", true);
+  assert.equal(profile.headline, "التوثيق لم يكتمل بعد");
+  assert.equal(profile.tone, "warn");
+  assert.ok(profile.lines.includes("لا توجد صورة ترخيص مرفوعة من التسجيل"), "the sign-up line stays true");
+  // a sign-up photo row
+  const photo = shapeSignupView({ decision: "pending" }, { purpose: "signup", ai_status: "skipped", created_at: "2026-11-17T09:00:00Z" }, null, null);
+  assert.equal(describeSignupView(photo, "pending", false).headline, "التوثيق لم يكتمل بعد");
+  // the admin's own decision on the account still wins
+  assert.equal(describeSignupView(none, "verified", false).headline, "اعتمدته الإدارة");
+  assert.equal(describeSignupView(none, "rejected", false).headline, "رفضته الإدارة");
+  assert.equal(describeSignupView(none, "suspended", false).headline, "موقوف من الإدارة");
+});
+
+test("queue wiring: the route says whether the profile holds a licence path, the page passes it, a failed photo read claims nothing", () => {
+  const root = join(import.meta.dirname, "../../..");
+  const read = (p: string) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
+  const route = read("src/app/api/v1/admin/verifications/route.ts");
+  const lawyers = route.slice(route.indexOf("// Lawyer profiles"), route.indexOf("// Provider profiles"));
+  assert.ok(/profileLicenceOnFile: typeof lp\.licence_image_path === "string" && lp\.licence_image_path !== "",/.test(lawyers), "each lawyer row says whether the profile holds a licence path");
+  const page = read("src/app/dashboard/admin/provider-verification/page.tsx");
+  assert.ok(/describeSignupView\(view, accountStatus, profileLicenceOnFile\)/.test(page), "the signup line gets the profile flag");
+  assert.ok(/profileLicenceOnFile=\{r\.profileLicenceOnFile === true\}/.test(page), "the page passes the row's flag");
+  // the photo read's error → no sign-up line at all (never a red «لا توجد صورة ترخيص» over a failed read)
+  const server = read("src/lib/lawyerSignup/adminViewServer.ts");
+  assert.ok(/\{ data: images, error: imagesError \}/.test(server), "the photo read's error is read");
+  assert.ok(/if \(imagesError\) \{\s*console\.error\([^)]*\);\s*return out;\s*\}/.test(server), "a failed photo read returns the empty map");
 });
 
 // ── the signup UI and routes: e-mail only ──────────────────────────────────────

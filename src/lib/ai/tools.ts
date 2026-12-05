@@ -19,6 +19,7 @@ import type { RetrievalLimits } from "./retrieval.ts";
 import type { FileRules } from "./aiFiles.ts";
 import { stripCitationMarkers } from "./citationMarkers.ts";
 import { courtReadiness } from "./memoBlanks.ts";
+import { V2_DONE_STAGES } from "./sayeghV2Platform.ts";
 import {
   SIMPLE_CONTRACT_DEFAULT_PRICE,
   SIMPLE_CONTRACT_NOTICE_AR,
@@ -1923,18 +1924,29 @@ function legalDrafterTurn(
   return null;
 }
 
+/** The stages the v2 workflow runs after the write stage, in its order (legalDrafterV2.mjs V2_STAGES). */
+const V2_LATER_STAGES = V2_DONE_STAGES.filter((s) => s !== "intake" && s !== "write");
+
 /**
  * Sayegh v2 (owner decision, 21 Nov 2026: a registry tool of its own beside legal-drafter). One run
  * is the whole pipeline on the n8n workflow legal-drafter-v2: a single turn, no analysis screen.
- * What that workflow does not have is refused here, not faked: a later stage alone, an intake, a
- * case dossier or a parent run. `stage` is `pipeline` (every stage) or `draft` (the write stage only);
- * it reaches n8n as `input.stages`.
+ * What that workflow does not have is refused here, not faked: a later stage alone, a case dossier
+ * or a parent run. `stage` is `pipeline` (every stage) or `draft` (the write stage only); it reaches
+ * n8n as `input.stages`.
+ *
+ * l26 (the studio in /ai/draft): the input is always phase «draft» — the workflow runs its later
+ * stages only for that phase (without it, a v2 run was the analysis prompt alone). `intake: true`
+ * (the screen sends it when files are attached) puts the attachment digest stage first; the later
+ * stages are then listed by name, because the workflow keeps only the named ones once `stages` is
+ * sent. The registry's filesRequired refuses an intake run with no file, before any charge.
  */
 function sayeghV2Input(raw: unknown): InputCheck {
   if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
   const stage = raw.stage === undefined || raw.stage === null ? "pipeline" : raw.stage;
   if (stage !== "pipeline" && stage !== "draft") return { ok: false, error: "هذه المرحلة غير متاحة منفردة بعد — شغّل المسار كاملاً أو مرحلة الكتابة فقط" };
-  if (raw.dossier_id !== undefined || raw.parent_run_id !== undefined || raw.intake !== undefined) return { ok: false, error: "ملف القضية والتشغيل الأب غير متاحين بعد" };
+  if (raw.dossier_id !== undefined || raw.parent_run_id !== undefined) return { ok: false, error: "ملف القضية والتشغيل الأب غير متاحين بعد" };
+  if (raw.intake !== undefined && typeof raw.intake !== "boolean") return { ok: false, error: "المدخلات غير صالحة" };
+  const intake = raw.intake === true;
   if (!isDraftKind(raw.kind)) return { ok: false, error: DRAFT_COPY.kind };
   if (!(DRAFT_ROLES as readonly unknown[]).includes(raw.client_role)) return { ok: false, error: DRAFT_COPY.role };
   const facts = typeof raw.facts === "string" ? raw.facts.trim() : "";
@@ -1945,19 +1957,26 @@ function sayeghV2Input(raw: unknown): InputCheck {
   const onError = raw.on_stage_error === undefined || raw.on_stage_error === null ? "fail" : raw.on_stage_error;
   if (onError !== "fail" && onError !== "skip") return { ok: false, error: "المدخلات غير صالحة" };
   const search = facts.slice(0, DRAFT_SEARCH_MAX);
+  const stages = intake ? ["intake", ...(stage === "draft" ? [] : V2_LATER_STAGES)] : stage === "draft" ? [] : null;
   return {
     ok: true,
     input: {
+      phase: "draft",
       pipeline: "v2",
       kind: raw.kind,
       client_role: raw.client_role,
       facts,
       ...(notes ? { notes } : {}),
       on_stage_error: onError,
-      ...(stage === "draft" ? { stages: [] } : {}),
+      ...(stages ? { stages } : {}),
       search_text: search,
     },
   };
+}
+
+/** An intake run reads the attachments: refused with none (runCore filesRequired, before the charge). */
+function sayeghV2NeedsFiles(input: Record<string, unknown>): boolean {
+  return Array.isArray(input.stages) && input.stages.includes("intake");
 }
 
 /**
@@ -2412,6 +2431,9 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "staff",
     jobDeadlineSeconds: 20 * 60,
     files: DRAFTER_FILES,
+    // l26: the attachment digest stage is asked for with the files it reads.
+    filesRequired: sayeghV2NeedsFiles,
+    filesRequiredCopy: "أرفق المستندات التي تُقرأ في مرحلة التهيئة، أو ابدأ دونها",
     retrieval: { from: "search_text", laws: 8, principles: 4 },
     validateInput: sayeghV2Input,
     validateOutput: sayeghV2Output,

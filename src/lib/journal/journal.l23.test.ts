@@ -14,6 +14,16 @@
  *     "hand-edited auto_publish_at" test failed;
  *   - buildDayOf returning 28 always → the February test failed (24 hours);
  *   - planAutoApprove without the held filter → the «إعادة إلى مسودة» test failed.
+ * l26 (journal gate, q٤٢), each run once, FAILED as expected, then restored:
+ *   - planAutoApprove without the returned_at check → the planAutoApprove and
+ *     the q٤٢ (Review Focus 4) tests failed;
+ *   - planAutoApprove without the gate filter (auto_review_state) → the
+ *     planAutoApprove test failed;
+ *   - heldFromAudit without the returned_to_draft branch → the heldFromAudit
+ *     test failed.
+ *   - bulkApproveExcluded without the held check → the admin «اعتماد كل
+ *     المسودات» test failed.
+ * Database (l26): supabase/tests/rls/journal_gate_l26.test.sql.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -41,8 +51,9 @@ import {
   riyadhDateTimeAr,
   type AutoIssueRow,
 } from "./journalAuto.ts";
-import { autoApproveUpdate, draftIsClean, heldFromAudit, planAutoApprove, type AutoDraftRow } from "./journalAutoApprove.ts";
+import { autoApproveUpdate, bulkApproveExcluded, draftIsClean, heldFromAudit, planAutoApprove, type AutoDraftRow } from "./journalAutoApprove.ts";
 import { autoPreviewEmail, autoPreviewEmailKey } from "./journalRender.ts";
+import { planBulk, type BulkRow } from "./journalAgent.ts";
 import { ISSUE_COLUMNS, shiftMonthStart } from "./journal.ts";
 import { FEATURE_FLAGS, defaultFeatureFlags } from "../featureFlags/featureFlags.ts";
 import { renderEmailAr } from "../email/sendEmail.ts";
@@ -179,15 +190,23 @@ const draft = (over: Partial<AutoDraftRow> = {}): AutoDraftRow => ({
   image_path: "/journal/2026-12/news_a_1a2b3c4d.webp",
   library_links: [{ label: "نظام العمل", url: "/laws/labor-law" }],
   is_featured: false,
+  // l26: the journal gate passed it (both layers), and no admin ever returned it
+  auto_review_state: "approved",
+  returned_at: null,
   ...over,
 });
 
-test("planAutoApprove: the owner's «اعتماد كل المسودات» set, minus held and unclean drafts", () => {
+test("planAutoApprove: the owner's «اعتماد كل المسودات» set, minus held / returned, not gate-approved and unclean drafts", () => {
   const rows = [
     draft({ id: "ok" }),
     draft({ id: "in-draft-issue", issue_id: "linked", issue_status: "draft" }),
     draft({ id: "locked", issue_id: "linked", issue_status: "approved" }),
     draft({ id: "held" }),
+    draft({ id: "returned", returned_at: "2026-12-05T08:00:00Z" }),
+    draft({ id: "gate-pending", auto_review_state: "pending" }),
+    draft({ id: "gate-held", auto_review_state: "held" }),
+    draft({ id: "never-gated", auto_review_state: null }),
+    draft({ id: "no-gate-column", auto_review_state: undefined }),
     draft({ id: "short-title", title: "اب" }),
     draft({ id: "remote-picture", image_path: "https://evil.example/x.png" }),
     draft({ id: "other-month", published_on: "2026-11-30" }),
@@ -196,9 +215,79 @@ test("planAutoApprove: the owner's «اعتماد كل المسودات» set, m
   const plan = planAutoApprove(rows, "2026-12", new Set(["held"]));
   assert.deepEqual(plan.approve, ["ok", "in-draft-issue"]);
   assert.deepEqual(plan.locked, ["locked"]);
-  assert.deepEqual(plan.held, ["held"]);
+  assert.deepEqual(plan.held, ["held", "returned"], "returned_at holds it even when the gate approved it");
+  assert.deepEqual(plan.ungated, ["gate-pending", "gate-held", "never-gated", "no-gate-column"], "only auto_review_state = 'approved' (l26)");
   assert.deepEqual(plan.unclean, ["short-title", "remote-picture"]);
   assert.equal(draftIsClean(draft({ issuing_body: null, source_url: null, impact_lines: null, library_links: null, image_path: null })), true, "empty optional fields are clean");
+});
+
+test("the admin's «اعتماد كل المسودات» (l26): held and returned drafts are left for one-by-one approval; pending and never-gated stay", () => {
+  const dec = "2026-12-03";
+  assert.equal(bulkApproveExcluded({ published_on: dec, auto_review_state: "held", returned_at: null }), true, "the gate held it");
+  assert.equal(bulkApproveExcluded({ published_on: dec, auto_review_state: "pending", returned_at: "2026-12-04T09:00:00Z" }), true, "an admin returned it");
+  assert.equal(bulkApproveExcluded({ published_on: dec, auto_review_state: "approved", returned_at: "2026-12-04T09:00:00Z" }), true);
+  assert.equal(bulkApproveExcluded({ published_on: dec, auto_review_state: "pending", returned_at: null }), false, "pending: an admin may approve it");
+  assert.equal(bulkApproveExcluded({ published_on: dec, auto_review_state: null, returned_at: null }), false, "typed in: unchanged");
+  assert.equal(bulkApproveExcluded({ published_on: dec }), false, "20261226_20 not run: unchanged");
+  // fix round 1: November stays the operator's — a held or returned November draft stays bulk-approvable
+  assert.equal(bulkApproveExcluded({ published_on: "2026-11-20", auto_review_state: "held", returned_at: null }), false, "a held November draft");
+  assert.equal(bulkApproveExcluded({ published_on: "2026-11-30", auto_review_state: null, returned_at: "2026-12-01T09:00:00Z" }), false, "a returned November draft");
+  assert.equal(bulkApproveExcluded({ published_on: AUTO_FIRST_PERIOD, auto_review_state: "held", returned_at: null }), true, "from 1 Dec 2026 on");
+  const src = read("app/api/v1/admin/journal/entries/bulk/route.ts");
+  assert.ok(src.includes("const gate = await readGateRows(db, rows.map((r) => r.id));"));
+  assert.ok(src.includes('if (gate === "error") return { error: { code: "gate_read" } } as const;'), "a failed gate read approves nothing");
+  assert.ok(src.includes("if (r && bulkApproveExcluded({ ...g, published_on: r.published_on })) gateHeld.add(id);"));
+  assert.ok(src.includes('approvable: planBulk(read.bulk, month, "approve_drafts").act.filter((id) => !read.gateHeld.has(id)).length,'), "the button counts what it approves");
+  assert.ok(src.includes('const act = action === "approve_drafts" ? plan.act.filter((id) => !read.gateHeld.has(id)) : plan.act;'), "delete is unchanged");
+  assert.ok(src.includes("for (const id of act) {"));
+  // fix round 1: the write re-checks the gate (a sweep may hold the item between the read and the write)
+  assert.ok(src.includes('if (read.gateReady && before && String(before.published_on) >= AUTO_FIRST_PERIOD) approve = approve.or("auto_review_state.is.null,auto_review_state.neq.held").is("returned_at", null);'));
+  assert.ok(src.indexOf("approve = approve.or(") < src.indexOf("await approve.select(ENTRY_COLUMNS).maybeSingle()"));
+  assert.ok(src.includes('gateReady: gate !== "schema_missing"'), "before 20261226_20 the write is unchanged");
+  // the page says what was left out, on the result line and under the buttons
+  const page = read("app/dashboard/admin/journal/page.tsx");
+  assert.ok(page.includes("const held = d?.held ?"), "the result line counts the held drafts");
+  assert.ok(page.includes("${held}"));
+  assert.ok(page.includes("bulk.held > 0"), "the hint under the buttons");
+  assert.ok(page.includes("held?: number;"));
+});
+
+// l26 final review (M2): GET's «held» fed the hint «تُراجَع وتُعتمد خبراً خبراً»
+// with gateHeld.size — a held draft inside an approved / sent issue counted,
+// and its one-by-one approval answers 409. GET now counts what POST counts:
+// the held drafts among those the bulk approve would otherwise act on.
+test("the bulk GET's «held» counts only held drafts the approve could act on (not issue-locked ones), like POST", () => {
+  const rows: BulkRow[] = [
+    { id: "held-free", status: "draft", published_on: "2026-12-03", issue_id: null, issue_status: null },
+    { id: "held-locked", status: "draft", published_on: "2026-12-04", issue_id: "linked", issue_status: "approved" },
+    { id: "free", status: "draft", published_on: "2026-12-05", issue_id: null, issue_status: null },
+  ];
+  const gateHeld = new Set(["held-free", "held-locked"]);
+  const act = planBulk(rows, "2026-12", "approve_drafts").act;
+  assert.equal(act.filter((id) => gateHeld.has(id)).length, 1, "the locked draft is not counted");
+  assert.equal(act.filter((id) => !gateHeld.has(id)).length, 1);
+  const src = read("app/api/v1/admin/journal/entries/bulk/route.ts");
+  const get = src.slice(src.indexOf("export async function GET("), src.indexOf("export async function POST("));
+  assert.ok(get.includes('held: planBulk(read.bulk, month, "approve_drafts").act.filter((id) => read.gateHeld.has(id)).length,'), "GET counts as POST does");
+  assert.equal(get.includes("held: read.gateHeld.size"), false, "never the raw set");
+  // POST: held = what the plan would act on minus what it acts on (the same set)
+  assert.ok(src.includes("const held = plan.act.length - act.length;"));
+});
+
+test("q٤٢ (Review Focus 4): returned to draft, then edited by an admin — never approved on day 28", () => {
+  // the audit trail of the l23 test's case b: «إعادة إلى مسودة», then an edit
+  const held = heldFromAudit([
+    { target_id: "b", action: "journal_entry_unapprove", created_at: "2026-12-01T00:00:00Z" },
+    { target_id: "b", action: "journal_entry_update", created_at: "2026-12-03T00:00:00Z" },
+  ]);
+  // with the gate's own stamp (20261226_20) and without it (the audit alone)
+  for (const returnedAt of ["2026-12-01T00:00:00Z", null]) {
+    const plan = planAutoApprove([draft({ id: "b", returned_at: returnedAt })], "2026-12", held);
+    assert.deepEqual(plan.approve, [], String(returnedAt));
+    assert.deepEqual(plan.held, ["b"], String(returnedAt));
+  }
+  const stampOnly = planAutoApprove([draft({ id: "b", returned_at: "2026-12-01T00:00:00Z" })], "2026-12", new Set());
+  assert.deepEqual(stampOnly.held, ["b"], "returned_at alone holds it (no audit row read)");
 });
 
 test("autoApproveMonths: the month and its late news from the month before — never November's drafts", () => {
@@ -211,18 +300,23 @@ test("autoApproveMonths: the month and its late news from the month before — n
   assert.ok(fn.includes("months.map((m) => planAutoApprove(drafts, m.slice(0, 7), held))"));
 });
 
-test("heldFromAudit: only a draft whose LATEST journal_entry_* row is «إعادة إلى مسودة»", () => {
+test("heldFromAudit: a draft an admin EVER returned to draft (q٤٢: an edit afterwards does not release it)", () => {
   const held = heldFromAudit([
     { target_id: "a", action: "journal_entry_approve", created_at: "2026-12-01T00:00:00Z" },
     { target_id: "a", action: "journal_entry_unapprove", created_at: "2026-12-02T00:00:00Z" },
+    // case b (l26 flip, Review Focus 4): returned, then edited — the edit is the latest row, it stays held
     { target_id: "b", action: "journal_entry_unapprove", created_at: "2026-12-01T00:00:00Z" },
     { target_id: "b", action: "journal_entry_update", created_at: "2026-12-03T00:00:00Z" },
     { target_id: "c", action: "journal_entry_unapprove", created_at: "2026-12-05T00:00:00Z" },
     { target_id: "c", action: "journal_entry_approve", created_at: "2026-12-04T00:00:00Z" },
     { target_id: "d", action: "journal_issue_unapprove", created_at: "2026-12-05T00:00:00Z" },
     { target_id: null, action: "journal_entry_unapprove", created_at: "2026-12-05T00:00:00Z" },
+    // l26: the edit of an APPROVED item returns it to draft too (its audit row says so)
+    { target_id: "e", action: "journal_entry_update", created_at: "2026-12-05T00:00:00Z", metadata: { returned_to_draft: true } },
+    { target_id: "f", action: "journal_entry_update", created_at: "2026-12-05T00:00:00Z", metadata: {} },
+    { target_id: "g", action: "journal_entry_approve", created_at: "2026-12-05T00:00:00Z", metadata: null },
   ]);
-  assert.deepEqual([...held].sort(), ["a", "c"]);
+  assert.deepEqual([...held].sort(), ["a", "b", "c", "e"]);
 });
 
 test("autoApproveUpdate: the approved stamp, no admin (the audit row names the system)", () => {
@@ -295,6 +389,35 @@ test("autoStateAr: what the admin page says under each automated issue", () => {
   assert.ok(late!.text.includes("لن يُنشر تلقائياً"));
 });
 
+// l26 final review (I2): since the gate, the 28th approves only drafts that
+// passed the automatic check and no admin returned (planAutoApprove). Drafts
+// typed in, held or returned wait for an admin — the line must not promise them.
+test("autoStateAr (l26): before the build and when late, the line says what the issue is built from and what waits for an admin", () => {
+  const before = autoStateAr(issue(), { enabled: true, now: new Date("2026-12-03T00:00:00Z") })!;
+  const nextRun = autoStateAr(issue(), { enabled: true, now: new Date("2026-12-28T07:00:00Z") })!;
+  for (const [label, line] of [["before the 28th", before], ["the next run after it", nextRun]] as const) {
+    assert.equal(line.tone, "muted", label);
+    assert.equal(line.text.includes("مسودات الشهر السليمة"), false, `${label}: the old promise is gone`);
+    assert.ok(line.text.includes("اجتاز الفحص الآلي"), label);
+    assert.ok(line.text.includes("لم يُعِده مشرف إلى مسودة"), label);
+    assert.ok(line.text.includes("تنتظر اعتماد مشرف"), `${label}: typed-in, held and returned drafts are named`);
+    assert.ok(line.text.includes("ما لم توقفه"), label);
+    for (const leak of ["n8n", "cron", "يدوياً"]) assert.equal(line.text.includes(leak), false, `${label}: ${leak}`);
+  }
+  assert.ok(before.text.includes("٢٨ ديسمبر ٢٠٢٦"));
+  // the late warning (no preview two hours after the build moment) names the same set
+  const late = autoStateAr(issue(), { enabled: true, now: new Date("2026-12-28T09:00:00Z") })!;
+  assert.equal(late.tone, "warn");
+  assert.ok(late.text.includes("لن يُنشر تلقائياً"));
+  assert.ok(late.text.includes("اجتاز الفحص الآلي") && late.text.includes("لم يُعِده مشرف إلى مسودة"), "late: what the issue is built from");
+  assert.ok(late.text.includes("تنتظر اعتماد مشرف"), "late: typed-in, held and returned drafts are named");
+  for (const leak of ["n8n", "cron", "يدوياً"]) assert.equal(late.text.includes(leak), false, `late: ${leak}`);
+  // none of the three lines keeps the old «… clean drafts» promise
+  for (const [label, line] of [["before", before], ["next run", nextRun], ["late", late]] as const) {
+    assert.doesNotMatch(line.text, /مسودات[^.،]*السليمة|مسودات سليمة/, `${label}: the old wording is gone`);
+  }
+});
+
 // ── the switch ──────────────────────────────────────────────────────────────
 
 test("the switch journal_auto_publish: Arabic name and description, default ON", () => {
@@ -303,6 +426,10 @@ test("the switch journal_auto_publish: Arabic name and description, default ON",
   assert.match(def.nameAr, /المجلة التشريعية/);
   assert.match(def.descriptionAr, /٤٨ ساعة/);
   assert.match(def.descriptionAr, /إيقاف النشر التلقائي لهذا العدد/);
+  // l26 fix round 1: true after the gate — the 28th approves only what passed the hourly check
+  assert.equal(def.descriptionAr.includes("يعتمد مسودات أخبار الشهر السليمة"), false);
+  assert.match(def.descriptionAr, /اجتاز الفحص الآلي/);
+  assert.match(def.descriptionAr, /كل ساعة/);
   assert.equal(defaultFeatureFlags().journal_auto_publish, true);
   for (const leak of ["n8n", "cron", "CRON", "يدوياً"]) assert.equal(def.descriptionAr.includes(leak), false, leak);
 });
@@ -368,6 +495,48 @@ test("runAutoPublish and autoApproveDrafts: every write guarded on the state rea
   assert.ok(appr.includes('.eq("id", id).eq("status", "draft")'));
   assert.ok(appr.includes('action: "journal_entry_approve"'), "the admin's own audit action");
   assert.ok(appr.includes("return fail;"), "a failed read approves nothing");
+});
+
+test("autoApproveDrafts (l26): the gate columns read apart, missing → nothing approved but the issue still built; the write re-checks the gate", () => {
+  const src = read("lib/journal/journalAutoServer.ts");
+  const appr = src.slice(src.indexOf("export async function autoApproveDrafts("), src.indexOf("export type AutoBuildReport"));
+  assert.ok(appr.includes("readGateRows(db, ids)"), "ENTRY_GATE_COLUMNS read apart from ENTRY_COLUMNS");
+  assert.ok(appr.includes('if (gate === "schema_missing") return { ...fail, ok: true, gate: "not_ready" };'), "before 20261226_20: approve nothing, build the issue");
+  assert.ok(appr.includes('if (gate === "error") return fail;'));
+  assert.ok(appr.includes("auto_review_state: g?.auto_review_state ?? null"));
+  assert.ok(appr.includes("if (g?.returned_at) held.add(r.id);"), "returned_at joins the audit-held set");
+  assert.ok(appr.includes('.eq("id", id).eq("status", "draft").eq("auto_review_state", "approved").is("returned_at", null)'));
+  assert.ok(appr.includes('.select("target_id, action, created_at, metadata")'), "the audit read carries the returned_to_draft mark");
+});
+
+test("q٤٢ durable (l26): «إعادة إلى مسودة» and the edit of an approved item stamp returned_at / returned_by in the same UPDATE", () => {
+  const src = read("app/api/v1/admin/journal/entries/[id]/route.ts");
+  const patch = src.slice(src.indexOf("export async function PATCH("), src.indexOf("export async function DELETE("));
+  const unapprove = patch.slice(patch.indexOf('body.action === "unapprove"'), patch.indexOf("body.action === undefined"));
+  assert.ok(unapprove.includes("update = { status: \"draft\", approved_by: null, approved_at: null, ...returnedStamp };"));
+  const edit = patch.slice(patch.indexOf("body.action === undefined"), patch.indexOf("} else {"));
+  assert.ok(edit.includes('if (entry.status === "approved") Object.assign(update, { status: "draft", approved_by: null, approved_at: null, ...returnedStamp });'));
+  assert.ok(patch.includes("const returnedStamp = { returned_at: nowIso, returned_by: gate.userId };"));
+  // one UPDATE carries the stamp; before 20261226_20 (42703 / PGRST204) it is retried without it — never a failed «إعادة»
+  assert.ok(patch.includes('if (error && "returned_at" in update && isMissingColumn(error.code))'));
+  assert.ok(patch.includes("returned_to_draft: true"), "the audit row marks it (the gate's fallback reads it)");
+});
+
+test("migration 20261226_20: gate columns, durable return stamp, backfill from the audit, the trigger; idempotent; _verify block", () => {
+  const sql = readRoot("supabase/migrations/20261226_20_l26_journal_gate.sql");
+  assert.ok(sql.includes("check (auto_review_state in ('pending','approved','held'))"));
+  assert.ok(sql.includes("check (char_length(auto_review_reason) <= 300)"));
+  assert.ok(sql.includes("foreign key (returned_by) references auth.users(id) on delete set null"));
+  assert.ok(sql.includes("a.action = 'journal_entry_unapprove'"), "backfill: «إعادة إلى مسودة»");
+  assert.ok(sql.includes("a.before_state ->> 'status' = 'approved'"), "backfill: the edit of an approved item");
+  assert.ok(sql.includes("a.target_id = e.id::text"), "never cast target_id (journal_month rows)");
+  assert.ok(sql.includes("old.status = 'draft' and new.status <> 'draft' and new.approved_by is null"));
+  assert.ok(sql.includes("old.returned_at is not null or new.returned_at is not null"), "clearing it in the same statement does not get round it");
+  assert.ok(sql.includes("set search_path = ''"));
+  assert.ok(sql.includes("raise exception 'l26_journal_gate verify:%'"));
+  assert.ok(/^begin;$/m.test(sql) && /^commit;$/m.test(sql));
+  const verify = readRoot("supabase/migrations/_verify.sql");
+  assert.ok(verify.includes("-- >>> verify:l26_journal_gate") && verify.includes("-- <<< verify:l26_journal_gate"));
 });
 
 test("the admin PATCH: veto / un-veto on an automated draft, audited; «إعادة إلى مسودة» of a previewed issue vetoes it", () => {

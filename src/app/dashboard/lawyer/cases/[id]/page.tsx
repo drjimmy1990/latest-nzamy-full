@@ -1254,7 +1254,7 @@ export default function CaseDetailPage() {
   const assigneeDisplay = assigneeName || (caseData.assignedTo ? "مُسندة إلى محامٍ" : "غير مُسندة");
 
   // BUG-05: the same moves, the same write and the same refresh event as the
-  // list's board (cases/page.tsx onKanbanDrop): optimistic, reverted and said
+  // list's board (cases/page.tsx onKanbanMove): optimistic, reverted and said
   // aloud on failure, then a quiet re-read (no page-wide loading state).
   const currentMove = caseStatusMoveOf(caseData.status);
   const changeStatus = async (move: CaseStatusMove) => {

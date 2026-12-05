@@ -12,9 +12,11 @@ import { readFileSync } from "node:fs";
 import { AI_WORKFLOWS, CODE, MARKERS_FN, MODEL, MODEL_EXPR, MODEL_PATTERN, toWorkflow } from "../../../n8n/ai/workflows.mjs";
 import { AI_MODEL_CHOICES, AI_MODEL_DEFAULT, aiModelId } from "./aiModel.ts";
 import { normalizeCitationMarkers } from "./citationMarkers.ts";
-import { AI_TOOLS, LIB_QUERIES_PATH, LIBRARY_NO_ANSWER } from "./tools.ts";
-import { REQUEST_SUMMARY_PATH } from "../services/requestPublicSummaryModel.ts";
-import { COMMUNITY_REVIEW_PATH, readAiVerdict } from "../community/aiReview.ts";
+import { AI_TOOLS, FAST_TIMEOUT_MS, LIB_QUERIES_PATH, LIBRARY_NO_ANSWER } from "./tools.ts";
+import { LIB_QUERIES_TIMEOUT_MS } from "./runCore.ts";
+import { REQUEST_SUMMARY_PATH, REQUEST_SUMMARY_TIMEOUT_MS } from "../services/requestPublicSummaryModel.ts";
+import { COMMUNITY_REVIEW_PATH, COMMUNITY_REVIEW_TIMEOUT_MS, readAiVerdict } from "../community/aiReview.ts";
+import { toLegalDrafterV2Workflow } from "../../../n8n/ai/legalDrafterV2.mjs";
 
 type Item = { json: Record<string, any> };
 type Node = Record<string, any>;
@@ -1195,4 +1197,203 @@ test("l16 (422 ungrounded): marker variants are read as [S1] in n8n and in the a
   const consult = runCode(def("legal-opinion-consult").parse, pkg("legal-opinion-consult", {}), { output: '{"answer":"نص [S1، S2] آخر"}' })[0].json;
   assert.equal(consult.status, "succeeded");
   assert.deepEqual(consult.citations, ["S1", "S2"]);
+});
+
+// ── l26 (owner package 4 Dec): the refusal loop ──────────────────────────────
+
+/** The owner-approved rule, verbatim (task brief l26 / Task 1 Step 5). */
+const PARTIAL_RULE =
+  "إن أجاب أيّ نص في <sources> عن السؤال ولو جزئياً فأجب منه وحده مع معرّفاته، وبيّن في جملة ما لا تغطيه النصوص. لا تكتب جملة «لا تجيب النصوص المتاحة في المكتبة عن هذا السؤال.» إلا إذا لم يتصل أيّ نص بالسؤال أصلاً.";
+/** The tools whose prompt has the library's no-answer sentence: each gets the rule. */
+const REFUSING_TOOLS = ["quick-answer", "library-assistant", "assistant", "legal-opinion-consult"];
+const systemOf = (tool: string) =>
+  runCode(def(tool).build, { ...pkg(tool, { question: "س", message: "س", context: "general" }), sources: [{ sid: "S1", kind: "article", title: "ن", text: "نص" }] })[0].json.system as string;
+
+test("l26: a library tool answers from a source that covers the question even partly, and refuses only when none relates", () => {
+  for (const tool of REFUSING_TOOLS) {
+    const system = systemOf(tool);
+    assert.ok(system.includes(PARTIAL_RULE), `${tool}: the rule, verbatim`);
+    assert.ok(!/[{}]/.test(system), `${tool}: no braces`);
+    // The refusal is still the app's own sentence, alone and without an id (a cited refusal would be charged as grounded).
+    assert.ok(system.includes(LIBRARY_NO_ANSWER), tool);
+    assert.match(system, /ولا تضع (معها )?أي معرّف/, tool);
+    // The old trigger «the texts do not answer → refuse» is gone: a partial answer no longer reads as «no answer».
+    assert.doesNotMatch(system, /إن لم تُجب النصوص عن (الرسالة|السؤال) فاكتب (في الخلاصة )?جملة واحدة/, tool);
+    // The rule comes before the refusal sentence it limits.
+    assert.ok(system.indexOf(PARTIAL_RULE) < system.lastIndexOf(LIBRARY_NO_ANSWER), tool);
+  }
+  // ٤١٣ stays: quick-answer's general answer is still the fallback when no text relates, after the rule.
+  const quick = systemOf("quick-answer");
+  assert.match(quick, /فأجب اعتماداً فقط على النصوص/);
+  assert.ok(quick.indexOf(PARTIAL_RULE) < quick.indexOf("إجابة عامة مختصرة"));
+  assert.match(quick, /إن لم تستطع حتى الإجابة العامة فاكتب جملة واحدة: لا تجيب النصوص المتاحة في المكتبة عن هذا السؤال\. ولا تضع معها أي معرّف\./);
+  // The library assistant keeps the canary's marker sentence (extractionGuard PROMPT_MARKERS).
+  assert.ok(systemOf("library-assistant").includes("ولا تضع معها أي معرّف"));
+});
+
+test("l26: a tool the app sends no library texts never gets the rule or the no-answer sentence", () => {
+  for (const d of AI_WORKFLOWS) {
+    const file = readFileSync(new URL(`../../../n8n/ai/${d.tool}.json`, import.meta.url), "utf8");
+    const has = REFUSING_TOOLS.includes(d.tool);
+    assert.equal(file.includes(PARTIAL_RULE), has, `${d.tool}: the rule ${has ? "missing" : "where no <sources> is sent"}`);
+    if (!AI_TOOLS[d.tool]?.retrieval) assert.ok(!file.includes(LIBRARY_NO_ANSWER), `${d.tool}: no library texts, so no «no answer» sentence`);
+  }
+  for (const tool of ["communicate", "wargaming", "contract-drafter", "simple-contract", "legal-opinion-letter"]) {
+    assert.equal(AI_TOOLS[tool]?.retrieval, undefined, `${tool} is sent no library texts`);
+  }
+});
+
+test("l26: usage.model is never a fixed name in any workflow — the node's model or the stage models used", () => {
+  const files = [...AI_WORKFLOWS.map((d: { tool: string }) => `${d.tool}.json`), "legal-drafter-v2.json"];
+  for (const f of files) {
+    const wf = JSON.parse(readFileSync(new URL(`../../../n8n/ai/${f}`, import.meta.url), "utf8")) as { nodes: Node[] };
+    for (const n of wf.nodes) {
+      const code = String(n.parameters?.jsCode ?? "");
+      for (const m of code.matchAll(/usage\s*[:=]\s*\{\s*model\s*:\s*([^,}]+)/g)) {
+        assert.ok(["modelOf()", "used()"].includes(m[1].trim()), `${f} / ${n.name}: usage.model is ${m[1].trim()}`);
+      }
+      assert.doesNotMatch(code, /model\s*:\s*['"`]gemini-/, `${f} / ${n.name}: a fixed model name`);
+    }
+  }
+});
+
+// ── l26 (Task 18): a failed model call is tried again ──────────────────────────
+// 2026-12-04: wargaming, communicate and contract-drafter failed on Gemini's
+// «Service unavailable…» with no second try. n8n retries a node that continues
+// on error too: it runs the node again while the first item of its output
+// carries json.error. n8n caps maxTries at 2..5 and waitBetweenTries at 5000 ms,
+// and reads a 0 wait as 1000 ms (`|| 1000`), so the least real wait is 1 ms.
+
+type Retry = { maxTries: number; waitBetweenTries: number } | null;
+/** A job answers by callback, inside a 15–20 minute deadline. */
+const JOB_RETRY = { maxTries: 3, waitBetweenTries: 3000 };
+/** A fast tool answers inside the app's own wait for it (below). */
+const FAST_RETRY = { maxTries: 3, waitBetweenTries: 1000 };
+const SYNC_RETRY: Record<string, Retry> = {
+  communicate: FAST_RETRY,
+  "najiz-optimizer": FAST_RETRY,
+  "quick-answer": FAST_RETRY,
+  "library-assistant": FAST_RETRY,
+  assistant: FAST_RETRY,
+  "canvas-card": FAST_RETRY,
+  "lib-queries": { maxTries: 2, waitBetweenTries: 1000 },
+  "request-summary": null,
+  "community-review": null,
+};
+/** The model nodes of each kind of workflow: geminiCall's, the files path's «Read». */
+const MODEL_NODES: Record<string, string[]> = {
+  sync: ["Write"],
+  docJob: ["Read"],
+  caseJob: ["Read", "Write"],
+  clauseJob: ["Outline", "Write clause"],
+};
+/**
+ * Job model nodes that do NOT take JOB_RETRY. contracts-pro «Write clause» runs
+ * once per clause (up to 40): n8n would re-run every clause when the first one
+ * failed (up to 3 passes, past the 20-minute deadline, the discarded passes'
+ * tokens never reaching usage) and never retry a later one. A failed clause
+ * fails the run in «Assemble», which is refunded. «Outline» (one item) keeps it.
+ */
+const JOB_NODE_RETRY: Record<string, Retry> = { "contracts-pro / Write clause": null };
+const jobRetryOf = (tool: string, node: string): Retry => {
+  const key = `${tool} / ${node}`;
+  return key in JOB_NODE_RETRY ? JOB_NODE_RETRY[key] : JOB_RETRY;
+};
+const isModelNode = (n: Node) => n.type === MODEL.type || String(n.type).endsWith(".agent");
+/** The node's retry settings as n8n reads them; null when it has none at all. */
+const retryOf = (n: Node) =>
+  n.retryOnFail === undefined && n.maxTries === undefined && n.waitBetweenTries === undefined
+    ? null
+    : { retryOnFail: n.retryOnFail, maxTries: n.maxTries, waitBetweenTries: n.waitBetweenTries };
+const wanted = (r: Retry) => (r ? { retryOnFail: true, ...r } : null);
+
+test("l26: every model call is tried again when it fails — a job 3 tries 3 s apart (not per clause), a fast tool as its wait allows", () => {
+  for (const d of AI_WORKFLOWS) {
+    const wf = toWorkflow(d) as { nodes: Node[] };
+    const kind = d.kind ?? "sync";
+    const models = wf.nodes.filter(isModelNode);
+    assert.deepEqual(models.map((n) => n.name).sort(), [...MODEL_NODES[kind]].sort(), `${d.tool}: its model nodes`);
+    if (kind === "sync") assert.ok(d.tool in SYNC_RETRY, `${d.tool}: a new fast workflow needs its retry chosen against the app's wait`);
+    for (const n of models) assert.deepEqual(retryOf(n), wanted(kind === "sync" ? SYNC_RETRY[d.tool] : jobRetryOf(d.tool, n.name)), `${d.tool} / ${n.name}`);
+  }
+  // The clause job: the one-item outline call retries, the per-clause call does not.
+  const pro = (toWorkflow(def("contracts-pro")) as { nodes: Node[] }).nodes;
+  assert.deepEqual(retryOf(pro.find((n) => n.name === "Outline")!), { retryOnFail: true, maxTries: 3, waitBetweenTries: 3000 });
+  assert.equal(retryOf(pro.find((n) => n.name === "Write clause")!), null);
+  // Sayegh v2 (staging) builds its own: «Read» (files) and the Agent «Write».
+  const v2 = toLegalDrafterV2Workflow() as { nodes: Node[] };
+  const v2Models = v2.nodes.filter(isModelNode);
+  assert.deepEqual(v2Models.map((n) => n.name).sort(), ["Read", "Write"]);
+  for (const n of v2Models) assert.deepEqual(retryOf(n), wanted(JOB_RETRY), `legal-drafter-v2 / ${n.name}`);
+  // n8n's retry loop runs the node being executed: the Agent, never its chat-model sub-node.
+  assert.equal(retryOf(v2.nodes.find((n) => n.name === "Model")!), null);
+});
+
+test("l26: every retry is inside n8n's limits (2–5 tries, 1–5000 ms apart)", () => {
+  const all = [...AI_WORKFLOWS.map((d) => toWorkflow(d)), toLegalDrafterV2Workflow()] as { name: string; nodes: Node[] }[];
+  let seen = 0;
+  for (const wf of all) {
+    for (const n of wf.nodes) {
+      if (n.retryOnFail !== true) continue;
+      seen++;
+      assert.ok(Number.isInteger(n.maxTries) && n.maxTries >= 2 && n.maxTries <= 5, `${wf.name} / ${n.name}: maxTries ${n.maxTries}`);
+      assert.ok(Number.isInteger(n.waitBetweenTries) && n.waitBetweenTries >= 1 && n.waitBetweenTries <= 5000, `${wf.name} / ${n.name}: waitBetweenTries ${n.waitBetweenTries}`);
+    }
+  }
+  assert.ok(seen > all.length, "the model nodes and the callbacks retry");
+});
+
+// A fast workflow's worst case with its retries — every try but the last fails,
+// the last one answers:
+//   (maxTries − 1) × (FAIL_MS + waitBetweenTries) + ANSWER_MS
+// FAIL_MS: Gemini's «Service unavailable» on 2026-12-04 came back to n8n after
+// 4.7 s (communicate's model node). ANSWER_MS: the slowest saved fast-workflow
+// run of 2026-12-01..04 took 7.2 s from webhook to reply (lib-queries,
+// quick-answer, library-assistant, assistant; no successful communicate or
+// najiz-optimizer run was saved, and najiz writes up to 8000 tokens). For those
+// two the 50 s wait is what matters: two failed tries leave it 38 s to answer.
+const FAIL_MS = 5_000;
+const ANSWER_MS = 8_000;
+const worstMs = (r: Retry) => (r ? (r.maxTries - 1) * (FAIL_MS + r.waitBetweenTries) : 0) + ANSWER_MS;
+
+/**
+ * The app's wait for each fast workflow. A library tool's answer comes after
+ * the search writer, which may use its whole 15 s, out of the same 50 s.
+ * The 35 s is a model of that wait, not a guarantee: in the request path the
+ * real floor is MIN_ANSWER_MS (15 s, runCore.ts fastAnswerTimeoutMs). If the
+ * searches run long, a slow retry ends as a timeout refund, not a model_error refund.
+ */
+function appWaitMs(tool: string): number {
+  if (tool === "lib-queries") return LIB_QUERIES_TIMEOUT_MS;
+  if (tool === "request-summary") return REQUEST_SUMMARY_TIMEOUT_MS;
+  if (tool === "community-review") return COMMUNITY_REVIEW_TIMEOUT_MS;
+  return AI_TOOLS[tool]?.retrieval ? FAST_TIMEOUT_MS - LIB_QUERIES_TIMEOUT_MS : FAST_TIMEOUT_MS;
+}
+
+test("l26: a fast workflow's tries end inside the app's wait for it; where a second try cannot, there is none", () => {
+  // With today's values (ms):
+  //   communicate, najiz-optimizer      2 × (5000 + 1000) = 12000 of failed tries; 38000 left of 50000 to answer
+  //   quick-answer, library-assistant,  2 × (5000 + 1000) + 8000 = 20000 ≤ 35000 (50000 − the search writer's 15000)
+  //   assistant, canvas-card            and every try as slow as an answer, 3 × (8000 + 1000) = 27000 ≤ 35000;
+  //                                     a 3000 wait would make that 33000, no room left for the library search
+  //   lib-queries                       1 × (5000 + 1000) + 8000 = 14000 ≤ 15000 (a third try: 20000 > 15000)
+  //   community-review                  a second try: 1 × (5000 + 1) + 8000 = 13001 > 12000 → none
+  //   request-summary                   a second try: 13001 > 8000 → none
+  // Each of these falls back without the model (the vector search, a human
+  // review, the fixed summary).
+  for (const d of AI_WORKFLOWS) {
+    if (d.kind) continue;
+    const r = SYNC_RETRY[d.tool];
+    const wait = appWaitMs(d.tool);
+    assert.ok(worstMs(r) <= wait, `${d.tool}: ${worstMs(r)} ms of tries > the app's ${wait} ms`);
+    if (!r) {
+      assert.ok(worstMs({ maxTries: 2, waitBetweenTries: 1 }) > wait, `${d.tool}: a second try would fit in ${wait} ms`);
+      continue;
+    }
+    if (r.maxTries < 3) assert.ok(worstMs({ ...r, maxTries: r.maxTries + 1 }) > wait, `${d.tool}: another try would fit`);
+    if (AI_TOOLS[d.tool]) {
+      assert.equal(r.maxTries, 3, d.tool);
+      assert.ok(r.maxTries * (ANSWER_MS + r.waitBetweenTries) <= wait, `${d.tool}: three slow tries > ${wait} ms`);
+    }
+  }
 });

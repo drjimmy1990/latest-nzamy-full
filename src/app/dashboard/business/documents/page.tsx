@@ -106,7 +106,7 @@ export default function BusinessDocumentsPage() {
     setNotice("");
     try {
       await uploadDocumentFile(file);
-      setNotice(`تم حفظ «${file.name}» في خزنة المنشأة.`);
+      setNotice(`تم حفظ «${file.name}» في خزنة الشركة.`);
       await load();
     } catch (e) {
       // uploadDocumentFile's own errors carry Arabic in `.message` (see
@@ -159,7 +159,7 @@ export default function BusinessDocumentsPage() {
     <div className="p-5 md:p-7 max-w-3xl mx-auto space-y-4" dir="rtl">
       <div className="space-y-1">
         <h1 className={`flex items-center gap-2 text-xl font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
-          <FolderOpen size={20} weight="bold" /> خزنة وثائق المنشأة
+          <FolderOpen size={20} weight="bold" /> خزنة وثائق الشركة
         </h1>
         <p className={`text-[12px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
           ارفع السجل التجاري وعقد التأسيس وقائمة المفوّضين مرة واحدة — وأرفقها
@@ -201,7 +201,7 @@ export default function BusinessDocumentsPage() {
                     apart: the vault could not be read, and — when rows are
                     still on screen below — they are not proof of what is in it
                     now. */}
-                تعذّرت قراءة خزنة وثائق المنشأة.
+                تعذّرت قراءة خزنة وثائق الشركة.
                 {rows.length > 0 && " ما يظهر أدناه هو آخر قائمة تم تحميلها بنجاح، وقد تكون قديمة."}
               </p>
               <button
@@ -283,10 +283,10 @@ export default function BusinessDocumentsPage() {
                     // exactly like a restore that silently did nothing.
                     if (doc.request_id) {
                       setNotice(
-                        `تمت استعادة «${doc.file_name}» من السلة — لكنها مرتبطة بطلب خدمة، فلن تظهر في خزنة المنشأة. راجع ملف الطلب المرتبط بها.`,
+                        `تمت استعادة «${doc.file_name}» من السلة — لكنها مرتبطة بطلب خدمة، فلن تظهر في خزنة الشركة. راجع ملف الطلب المرتبط بها.`,
                       );
                     } else {
-                      setNotice(`تمت استعادة «${doc.file_name}» إلى خزنة المنشأة.`);
+                      setNotice(`تمت استعادة «${doc.file_name}» إلى خزنة الشركة.`);
                     }
                     void load();
                   }}

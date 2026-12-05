@@ -24,6 +24,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { CalendarCheck, Gavel, ChatDots, Warning, ArrowLeft } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+import EmptyState from "@/components/ui/EmptyState";
 import { isSupabaseMode } from "@/lib/services/api";
 import type { ClientHearing } from "@/lib/clientCaseSummary";
 import { CONSULTATION_MODE_AR, type ConsultationMode } from "@/lib/services/consultationVocabulary";
@@ -113,7 +114,7 @@ export default function BusinessAppointmentsPage() {
           المواعيد
         </h1>
         <p className={`text-sm mt-1 ${muted}`}>
-          الجلسات القادمة في قضايا المنشأة كما سجّلها المحامي، واستشاراتك المجدولة.
+          الجلسات القادمة في قضايا الشركة كما سجّلها المحامي، واستشاراتك المجدولة.
         </p>
       </div>
 
@@ -140,14 +141,25 @@ export default function BusinessAppointmentsPage() {
         </div>
       )}
 
-      {load.state === "ok" && (
+      {/* l26 (owner B7): both lists empty → one empty state with the way to
+          book, never two blank boxes. */}
+      {load.state === "ok" && (load.hearings.length === 0 && load.consultations.length === 0 ? (
+        <div className={card}>
+          <EmptyState
+            icon={<CalendarCheck />}
+            title="لا توجد مواعيد قادمة"
+            description="لا جلسات قادمة مسجّلة على قضايا الشركة، ولا استشارة مجدولة باسمك. احجز استشارة أو اطلب خدمة قانونية، وتظهر مواعيدها هنا."
+            action={{ label: "اطلب خدمة جديدة", href: "/dashboard/client/services" }}
+          />
+        </div>
+      ) : (
         <>
           <motion.section initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`${card} p-5`}>
             <h2 className={`text-sm font-bold mb-3 flex items-center gap-2 ${strong}`}>
               <Gavel size={16} /> الجلسات القادمة
             </h2>
             {load.hearings.length === 0 ? (
-              <p className={`text-sm py-3 ${muted}`}>لا توجد جلسات قادمة مسجّلة على قضايا المنشأة.</p>
+              <p className={`text-sm py-3 ${muted}`}>لا توجد جلسات قادمة مسجّلة على قضايا الشركة.</p>
             ) : (
               <div className="space-y-2">
                 {load.hearings.map((h) => (
@@ -172,7 +184,7 @@ export default function BusinessAppointmentsPage() {
               </div>
             )}
             {load.casesCapped && (
-              <p className={`text-[11px] mt-3 ${muted}`}>تُعرض جلسات أحدث ٣٠٠ قضية للمنشأة فقط.</p>
+              <p className={`text-[11px] mt-3 ${muted}`}>تُعرض جلسات أحدث ٣٠٠ قضية للشركة فقط.</p>
             )}
           </motion.section>
 
@@ -206,7 +218,7 @@ export default function BusinessAppointmentsPage() {
             )}
           </motion.section>
         </>
-      )}
+      ))}
     </div>
   );
 }

@@ -214,3 +214,19 @@ test("A6: /laws/research is a static page under the section guard, not indexed, 
   assert.match(actions, /جارٍ تجهيز ملف Word…/);
   assert.match(actions, /motion-safe:active:scale/);
 });
+
+// l26 (owner 4 Dec: the four-card tour came back and covered the question box
+// until closed again): every way out of the tour is remembered — the X, the
+// backdrop, Escape, «تم» on the last card and «إغلاق وعدم الإظهار» all go
+// through one close() that writes the flag before handing back.
+test("l26: every close of the research tour remembers it (X, backdrop, Escape, «تم», «إغلاق وعدم الإظهار»)", () => {
+  const tour = readFileSync(new URL("./ResearchTour.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.match(tour, /const close = useCallback\(\(\) => \{\s*writeTourHidden\(\);\s*onClose\(\);\s*\}, \[onClose\]\);/);
+  assert.equal((tour.match(/onClose\(\)/g) ?? []).length, 1, "onClose() is called from close() only");
+  assert.doesNotMatch(tour, /onClick=\{onClose\}/, "no close bypasses the flag");
+  assert.match(tour, /if \(e\.key === "Escape"\) close\(\);/, "Escape");
+  assert.match(tour, /onClick=\{\(\) => \(last \? close\(\) : setIdx\(\(i\) => i \+ 1\)\)\}/, "«تم» on the last card");
+  assert.equal((tour.match(/onClick=\{close\}/g) ?? []).length, 3, "the backdrop, the X and «إغلاق وعدم الإظهار»");
+  // close() is a hook: declared before the early return, so the hook order never changes.
+  assert.ok(tour.indexOf("const close = useCallback(") < tour.indexOf("if (!open) return null;"));
+});

@@ -21,7 +21,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { blankPlaceAr, blanksLeftAr, groupsOf, lawyerNotesBlocks, sayeghV2Memo } from "./sayeghV2View.ts";
+import {
+  blankPlaceAr, blanksLeftAr, groupsOf, lawyerNotesBlocks, sayeghV2Memo, sayeghV2StudioInput, sayeghV2StudioShown, sayeghV2StudioStages,
+} from "./sayeghV2View.ts";
+import { SAYEGH_V2_LAWYER_PATH_BUILT, stageDoneLineAr } from "../../../lib/ai/sayeghV2Platform.ts";
+import { AI_TOOLS } from "../../../lib/ai/tools.ts";
 import { listMemoBlanks } from "../../../lib/ai/memoBlankFill.ts";
 
 const SRC = join(import.meta.dirname, "..", "..", "..");
@@ -93,4 +97,95 @@ test("V3: the page gives a v2 memo its own view; export only when no blank is le
   assert.ok(overlay > 0, "the /ext door overlays the filled memo");
   assert.ok(overlay < ext.indexOf("toExtRunResponse(data as ExtRunRow, rid)"), "before export_refusal_ar is computed");
   assert.match(ext, /from\("ai_run_blank_fills"\)\.select\("filled"\)\.eq\("run_id", id\)\.eq\("user_id", caller\.userId\)/);
+});
+
+// ── l26: the studio in /ai/draft (SayeghV2Studio) ───────────────────────────
+//   S1  the run's input from the wizard: intake asked exactly when files are attached,
+//       and the registry accepts it as phase «draft».
+//   S2  the live stages from useAiRun().events: the app's own «اكتملت مرحلة» lines,
+//       monotonic (an early line that fell out of the 60 kept still counts).
+//   S3  who sees it: tool-status usable AND, for an admin, the admin display as the
+//       super_admin (the server's rule while the tool is not «live»).
+//   S4  the studio's wiring (source): AiThinkingStage, the run page on finish, no
+//       internal word on screen, under ~250 lines.
+
+const FACTS_OK = "وقائع القضية كما رواها المحامي بالتفصيل الكافي";
+
+test("S1: the studio's input — intake only with files; the registry takes it as phase «draft»", () => {
+  const w = { kind: "appeal", clientRole: "plaintiff", facts: `  ${FACTS_OK}  `, notes: "  ملاحظة  ", files: 0 };
+  assert.deepEqual(sayeghV2StudioInput(w), { kind: "appeal", client_role: "plaintiff", facts: FACTS_OK, notes: "ملاحظة" });
+  assert.deepEqual(sayeghV2StudioInput({ ...w, notes: " ", files: 2 }), { kind: "appeal", client_role: "plaintiff", facts: FACTS_OK, intake: true });
+  const checked = AI_TOOLS["sayegh-v2"].validateInput(sayeghV2StudioInput({ ...w, files: 1 }));
+  assert.ok(checked.ok);
+  if (checked.ok) {
+    assert.equal(checked.input.phase, "draft");
+    assert.deepEqual(checked.input.stages, ["intake", "extraction", "adversary", "refine", "najiz"]);
+  }
+});
+
+const line = (stage: Parameters<typeof stageDoneLineAr>[0]["stage"], skipped = false) => stageDoneLineAr({ stage, skipped, output: null });
+const ev = (labels: string[]) => labels.map((label, id) => ({ id, kind: "note", label }));
+
+test("S2: the five stages live from the events; the digest stage first when files are attached", () => {
+  const idle = sayeghV2StudioStages([], false, false);
+  assert.deepEqual(idle.map((s) => s.stage), ["write", "extraction", "adversary", "refine", "najiz"]);
+  assert.ok(idle.every((s) => s.state === "waiting"));
+  assert.deepEqual(sayeghV2StudioStages([], true, true).map((s) => [s.stage, s.state]), [
+    ["intake", "running"], ["write", "waiting"], ["extraction", "waiting"], ["adversary", "waiting"], ["refine", "waiting"], ["najiz", "waiting"],
+  ]);
+  const mid = sayeghV2StudioStages(ev(["يقرأ ٢ ملف", line("intake"), "الصياغة", line("write"), line("extraction"), "الفحص العدائي"]), true, true);
+  assert.deepEqual(mid.map((s) => s.state), ["done", "done", "done", "running", "waiting", "waiting"]);
+  // only the furthest line kept (the earlier ones fell out of the 60): everything before it is done
+  assert.deepEqual(sayeghV2StudioStages(ev([line("adversary")]), false, true).map((s) => s.state), ["done", "done", "done", "running", "waiting"]);
+  // a skipped stage says so; nothing runs once the run stopped
+  const skipped = sayeghV2StudioStages(ev([line("write"), line("extraction", true)]), false, false);
+  assert.deepEqual(skipped.map((s) => s.state), ["done", "skipped", "waiting", "waiting", "waiting"]);
+  // labels are the waiting screen's Arabic words, never an internal name
+  for (const s of sayeghV2StudioStages([], true, false)) assert.ok(!LEAK.test(s.label), s.label);
+});
+
+test("S3: who sees the studio — usable, for an admin only the super_admin in the admin display, no customer yet", () => {
+  const admin = { userType: "admin", staffRole: "super_admin", adminShowAll: true };
+  assert.equal(sayeghV2StudioShown({ ...admin, usable: true }), true);
+  for (const usable of [null, false]) assert.equal(sayeghV2StudioShown({ ...admin, usable }), false, String(usable));
+  for (const staffRole of ["operations", "auditor", "partner_ops", null]) {
+    assert.equal(sayeghV2StudioShown({ ...admin, staffRole, usable: true }), false, String(staffRole));
+  }
+  assert.equal(sayeghV2StudioShown({ ...admin, adminShowAll: false, usable: true }), false, "previewing a role's limits: what that role sees");
+  // a lawyer (any customer) waits for the priced path: the studio shows no price and
+  // sends no expectedPrice, so the owner's «live» switch alone (usable) must not open
+  // it while SAYEGH_V2_LAWYER_PATH_BUILT is false (sayeghV2Gate.test.ts G2).
+  assert.equal(SAYEGH_V2_LAWYER_PATH_BUILT, false);
+  for (const userType of ["lawyer", "individual", "corporate", null]) {
+    for (const usable of [true, false, null]) {
+      assert.equal(sayeghV2StudioShown({ userType, staffRole: null, adminShowAll: false, usable }), false, `${userType} ${usable}`);
+    }
+  }
+  // and when that path is built, the server's answer decides (the constant, then usable)
+  assert.match(
+    read("components/ai/sayegh/sayeghV2View.ts"),
+    /if \(v\.userType !== "admin"\) return SAYEGH_V2_LAWYER_PATH_BUILT && v\.usable === true;/,
+  );
+});
+
+test("S4: the studio — AiThinkingStage for the stage lines, the run page on finish, no internal word, focused", () => {
+  const studio = read("components/ai/sayegh/SayeghV2Studio.tsx");
+  assert.match(studio, /const ai = useAiRun\(\);/);
+  assert.match(studio, /ai\.start\(\s*"sayegh-v2",\s*sayeghV2StudioInput\(/);
+  assert.match(studio, /sayeghV2StudioStages\(ai\.events, /);
+  // the last stage's «اكتملت» line never arrives: no stage list once the memo is done
+  assert.match(studio, /const showStages = working \|\| ai\.phase === "error";/);
+  assert.match(studio, /\{showStages && \(\s*<ol /);
+  assert.match(studio, /<AiThinkingStage run=\{ai\}/);
+  assert.match(studio, /\(ai\.phase === "done" \|\| ai\.phase === "review"\) && ai\.runId/);
+  assert.match(studio, /router\.push\(`\/ai\/runs\/\$\{ai\.runId\}`\)/);
+  assert.ok(!/adminSimulation/.test(studio), "no simulation import");
+  const shown = [
+    ...[...studio.matchAll(/>([^<>{}]*[\u0600-\u06FF][^<>{}]*)</g)].map((m) => m[1]),
+    ...[...studio.matchAll(/"([^"\n]*[\u0600-\u06FF][^"\n]*)"/g)].map((m) => m[1]),
+    ...[...studio.matchAll(/`([^`\n]*[\u0600-\u06FF][^`\n]*)`/g)].map((m) => m[1]),
+  ];
+  assert.ok(shown.length > 5, "the studio's Arabic text was found");
+  for (const t of shown) assert.ok(!LEAK.test(t), t);
+  assert.ok(studio.split("\n").length <= 250, `${studio.split("\n").length} lines`);
 });

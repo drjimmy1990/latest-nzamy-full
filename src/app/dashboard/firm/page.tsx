@@ -287,7 +287,8 @@ export default function FirmDashboardPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
             { href: "/ai/draft",            labelAr: "صياغة مذكرة",     labelEn: "Draft Memo",      icon: FileText,   color: "text-royal"         },
-            { href: "/ai/wargaming",        labelAr: "محاكي الخصم",     labelEn: "Case Simulator",  icon: Gavel,       color: "text-purple-500"    },
+            // l26 (owner B6): the same name as the firm sidebar's row.
+            { href: "/ai/wargaming",        labelAr: "المحاكي الشامل للقضايا", labelEn: "Litigation Studio", icon: Gavel, color: "text-purple-500"    },
             // No secretary tile (owner ١١٥): it is «قريباً», like the lawyer tile.
             // No report-generator tile (Wave 1 task 6): it ends at the beta
             // gate (betaGatedRoutes.ts); the firm sidebar row says «قريباً».

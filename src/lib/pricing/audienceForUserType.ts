@@ -102,3 +102,41 @@ export function withoutConsultantRefusedPlans<T extends { id: string }>(list: T[
   if (!independentConsultant) return list;
   return list.filter((p) => !CONSULTANT_REFUSED_PLAN_ID_LIST.includes(p.id));
 }
+
+/** A link of the «محامون» tab (lawyersTabLinks). */
+export interface LawyersTabLink {
+  readonly ar: string;
+  readonly en: string;
+  readonly href: string;
+}
+
+/**
+ * l26 (owner package 4 Dec 2026, B5 §3): the «محامون» tab had no way to the
+ * library plans, nor to the Article 18 consultant's own plan, which lives on
+ * the «مقدمو الخدمات» tab (`?tab=` opens it, pricingAudienceFromParams).
+ */
+export const LAWYERS_TAB_LIBRARY_LINK: LawyersTabLink = Object.freeze({
+  ar: "باقات المكتبة القانونية",
+  en: "Legal Library plans",
+  href: "/laws/subscribe",
+});
+export const LAWYERS_TAB_CONSULTANT_LINK: LawyersTabLink = Object.freeze({
+  ar: "المستشار القانوني المستقل (م/١٨)",
+  en: "Independent legal consultant (Art. 18)",
+  href: "/pricing?tab=providers",
+});
+
+/**
+ * Which of the two the lawyers tab shows:
+ *   - the library plans, unless the account's library is locked (owner item 9);
+ *   - the consultant's plan only while the tab bar is open (a guest, an
+ *     admin): a signed-in lawyer is locked to his family, so the providers
+ *     tab would not open — and a consultant already has the card on it
+ *     (extraPlanIdsFor). Not while the session resolves (no flash).
+ */
+export function lawyersTabLinks(view: AudienceTabsView, libraryLocked: boolean): readonly LawyersTabLink[] {
+  const links: LawyersTabLink[] = [];
+  if (!libraryLocked) links.push(LAWYERS_TAB_LIBRARY_LINK);
+  if (view.kind === "all") links.push(LAWYERS_TAB_CONSULTANT_LINK);
+  return links;
+}

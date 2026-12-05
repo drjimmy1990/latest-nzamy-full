@@ -64,6 +64,31 @@ function toText(value: unknown): string {
   return "";
 }
 
+const BUSINESS_PROFILE_ENDPOINT = "/api/v1/business/profile";
+
+/**
+ * l26 (owner B7): the company dashboard's read. /api/v1/business/profile
+ * answers 404 when the caller owns no company and is no active member of one —
+ * that is «no company» (the honest panel below), not «تعذّر القراءة». apiGet
+ * keeps only the message and drops the status, so this one read goes through
+ * fetch and maps the 404 by status, never by the message text.
+ */
+async function readBusinessProfile(): Promise<ProfileServerRow> {
+  const res = await fetch(BUSINESS_PROFILE_ENDPOINT, {
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (res.status === 404) {
+    return { businessProfileScope: "none", businessProfile: null, entitySettings: null };
+  }
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+    throw new Error(typeof body.error === "string" ? body.error : `API error: ${res.status}`);
+  }
+  return (await res.json()) as ProfileServerRow;
+}
+
 /** A deliberate duplicate of ProfileTab's — see that file's copy for why. */
 function arabicEntityError(err: unknown): string {
   const raw = err instanceof Error ? err.message : "";
@@ -141,7 +166,10 @@ export function EntitySettingsTab({
     let cancelled = false;
     (async () => {
       try {
-        const res = await apiGet<ProfileServerRow>(endpoint);
+        const res =
+          endpoint === BUSINESS_PROFILE_ENDPOINT
+            ? await readBusinessProfile()
+            : await apiGet<ProfileServerRow>(endpoint);
         if (cancelled) return;
         setScope(res.businessProfileScope ?? "owner");
         const next: Record<string, string> = {};
@@ -344,8 +372,8 @@ export function EntitySettingsTab({
               <Buildings size={32} weight="fill" className="text-white" />
             </div>
             {/* No logo upload control — there is no Storage/API wiring behind
-                one yet (same rule as ProfileTab's avatar). */}
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500">رفع شعار الكيان غير متاح بعد</p>
+                one (same rule as ProfileTab's avatar). l26 (owner B7): no
+                «غير متاح بعد» line under the mark either. */}
           </div>
 
           {/* Fields grid — the real-column arm first, then the jsonb bag.

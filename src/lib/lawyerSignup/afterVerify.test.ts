@@ -21,6 +21,7 @@ import {
   REVIEW_BODY_UPLOADED_AR,
   REVIEW_TITLE_AR,
   afterVerifiedHref,
+  licenceUploadReply,
   signupNextFrom,
   verifyHrefWithNext,
   verifyLoginHref,
@@ -114,4 +115,30 @@ test("sign-up step 5: the old primary button only when the panel does not own th
   const page = read("src/app/register/provider/page.tsx");
   assert.ok(page.includes("autoRedirect={!selectedBilling}"));
   assert.ok(page.includes("href={verifyHrefWithNext(signupNext)}"));
+});
+
+// ── l26 task 13: a failed licence upload never ends in the hold card ──────────
+// The case: a lawyer with a profile and a sign-up verification row but no
+// licence image. The licence POST answers 503 when the photo could not be
+// stored (service.ts storeLicenceImage), and the panel used to send that 503
+// to the shared reply handler, which shows «سجّلنا بياناتك وسنتواصل معك» with
+// no upload step left: the lawyer was told he was recorded while no file was.
+test("licence upload reply: only a stored photo (2xx) or a sign-in / phone hand-back leaves the upload step", () => {
+  for (const ok of [200, 201]) assert.equal(licenceUploadReply(ok), "apply", String(ok));
+  assert.equal(licenceUploadReply(401), "apply", "sign in first");
+  assert.equal(licenceUploadReply(403), "apply", "the phone_unverified hand-back");
+  for (const failed of [400, 411, 413, 415, 429, 500, 502, 503, 504]) {
+    assert.equal(licenceUploadReply(failed), "error", `${failed}: nothing was stored, so the upload step stays with the error`);
+  }
+});
+
+test("panel: the upload maps its reply with licenceUploadReply, and a failed auto-upload keeps the picked photo for a retry", () => {
+  const p = read("src/components/lawyerSignup/LawyerVerificationPanel.tsx");
+  assert.equal(/res\.status !== 503/.test(p), false, "a 503 upload is not exempt from the error branch");
+  const at = p.indexOf("const upload = useCallback(");
+  assert.ok(at > 0, "the upload callback moved");
+  const fn = p.slice(at, p.indexOf("\n  );\n", at));
+  assert.ok(/if \(licenceUploadReply\(res\.status\) === "error"\) \{[\s\S]*?setError\([\s\S]*?return;\s*\}\s*await applyResponse\(res\);/.test(fn), "a failed upload shows its error and returns before the shared reply handler");
+  // the auto-upload keeps the File in the form, so «رفع الصورة» retries without a re-pick
+  assert.ok(/autoUploaded\.current = true;\s*setFile\(initialFile\);\s*void upload\(initialFile\);/.test(p), "the auto-upload seeds the form with the picked photo");
 });

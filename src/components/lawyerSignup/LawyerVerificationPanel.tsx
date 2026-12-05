@@ -42,6 +42,7 @@ import {
   REVIEW_TITLE_EN,
   VERIFIED_REDIRECT_MS,
   afterVerifiedHref,
+  licenceUploadReply,
   signupNextFrom,
   verifyLoginHref,
 } from "@/lib/lawyerSignup/afterVerify";
@@ -149,7 +150,9 @@ export function LawyerVerificationPanel({
         form.append("file", f);
         if (fullName) form.append("fullName", fullName);
         const res = await fetch(`${API}/licence`, { method: "POST", body: form });
-        if (!res.ok && res.status !== 503 && res.status !== 401 && res.status !== 403) {
+        // l26: a 503 here stored no file, so it shows the error and keeps the
+        // upload step (it used to end in the hold card).
+        if (licenceUploadReply(res.status) === "error") {
           const b = await res.json().catch(() => null);
           setError((b && typeof b.error === "string" && b.error) || (isAr ? "تعذّر رفع الصورة" : "Upload failed"));
           return;
@@ -166,10 +169,12 @@ export function LawyerVerificationPanel({
 
   const state = load.kind === "ready" ? load.state : null;
 
-  // The photo picked in the signup form goes up as soon as the server asks for it.
+  // The photo picked in the signup form goes up as soon as the server asks for
+  // it, and stays in the form: if this upload fails, «رفع الصورة» retries it.
   useEffect(() => {
     if (state?.next === "upload_licence" && initialFile && !autoUploaded.current) {
       autoUploaded.current = true;
+      setFile(initialFile);
       void upload(initialFile);
     }
   }, [state?.next, initialFile, upload]);

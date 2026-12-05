@@ -24,9 +24,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import Link from "next/link";
 import {
-  FileText, Plus, MagnifyingGlass, DownloadSimple,
+  FileText, MagnifyingGlass, DownloadSimple,
   CheckCircle, ListChecks, Receipt, Info,
   FilePdf, X, ArrowClockwise, WarningCircle, CalendarBlank,
 } from "@phosphor-icons/react";
@@ -176,7 +175,7 @@ export default function MicroContractsPage() {
     <div className={`p-5 md:p-8 max-w-[900px] mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
 
       {/* Header */}
-      <motion.div variants={fadeUp} initial="hidden" animate="show" custom={0}
+      <motion.div variants={fadeUp} initial={false} animate="show" custom={0}
         className="flex items-center justify-between">
         <div>
           <h1 className={`text-[22px] font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>عقودي</h1>
@@ -189,7 +188,7 @@ export default function MicroContractsPage() {
       </motion.div>
 
       {/* Search + Filter */}
-      <motion.div variants={fadeUp} initial="hidden" animate="show" custom={1} className="space-y-3">
+      <motion.div variants={fadeUp} initial={false} animate="show" custom={1} className="space-y-3">
         <div className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 ${isDark ? "bg-zinc-900 border-white/[0.07]" : "bg-white border-zinc-200"}`}>
           <MagnifyingGlass size={15} className={isDark ? "text-zinc-500" : "text-zinc-400"} />
           <input
@@ -217,7 +216,7 @@ export default function MicroContractsPage() {
       </motion.div>
 
       {/* Summary Cards */}
-      <motion.div variants={fadeUp} initial="hidden" animate="show" custom={2}>
+      <motion.div variants={fadeUp} initial={false} animate="show" custom={2}>
         <div className="grid grid-cols-4 gap-3">
           {[
             { label: "سارية",  status: "active" as const,             color: "text-emerald-500" },
@@ -260,9 +259,10 @@ export default function MicroContractsPage() {
           </div>
         </div>
       ) : (
-        <AnimatePresence mode="wait">
-          {filtered.length === 0 ? (
-            <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={`${card} p-12 text-center`}>
+        // l26 (owner 4 Dec: 87 characters, no list, no action): both states are
+        // drawn as they are — no mode="wait", nothing starts hidden.
+        filtered.length === 0 ? (
+            <div key="empty" className={`${card} p-12 text-center`}>
               <FileText size={36} className={`mx-auto mb-3 ${isDark ? "text-zinc-700" : "text-zinc-300"}`} />
               <p className={`font-bold text-[15px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
                 {contracts.length === 0 ? "لا عقود مشارَكة معك بعد" : "لا عقود مطابقة"}
@@ -270,7 +270,7 @@ export default function MicroContractsPage() {
               <p className={`text-[13px] mt-1 ${isDark ? "text-zinc-600" : "text-zinc-400"}`}>
                 {contracts.length === 0 ? "تظهر هنا العقود التي يربطها محاميك بحسابك." : "لم نعثر على عقود تطابق بحثك أو الفلتر المحدد."}
               </p>
-            </motion.div>
+            </div>
           ) : (
             <motion.div key="list" className="space-y-3">
               {filtered.map((c, i) => {
@@ -279,7 +279,7 @@ export default function MicroContractsPage() {
                 return (
                   <motion.div
                     key={c.id}
-                    variants={fadeUp} initial="hidden" animate="show" custom={i}
+                    variants={fadeUp} initial={false} animate="show" custom={i}
                     className={`${card} p-5 cursor-pointer hover:border-royal/30 transition-all`}
                     onClick={() => setSelectedId(c.id)}
                   >
@@ -321,8 +321,7 @@ export default function MicroContractsPage() {
                 );
               })}
             </motion.div>
-          )}
-        </AnimatePresence>
+          )
       )}
 
       {/* Contract Detail Modal */}

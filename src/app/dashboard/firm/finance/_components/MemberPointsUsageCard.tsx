@@ -11,9 +11,10 @@ import { sumMemberPoints, type MemberPointsUsage } from "@/lib/services/firmMemb
  *
  * GET /api/v1/firm/members/points-usage (firm owner / active managing partner
  * only). Points consumed = AI debits net of their refunds, counted from the
- * day each member joined the office; active members only. Five honest states:
+ * day each member joined the office; active members only. Six honest states:
  * loading, failed, not available yet (the migration is not applied — never
- * shown as zeros), refused (403), and the table (or its empty state).
+ * shown as zeros), refused (403), no firm on this account (404, l26), and the
+ * table (or its empty state).
  *
  * Colours: zinc/slate only, no light-gray text (globals.css turns gray-50/100/200
  * into dark SURFACES, so such text would vanish in dark mode).
@@ -23,6 +24,7 @@ type LoadState =
   | { kind: "loading" }
   | { kind: "error" }
   | { kind: "forbidden" }
+  | { kind: "noFirm" }
   | { kind: "unavailable" }
   | { kind: "ready"; members: MemberPointsUsage[]; ownerBalance: number | null; founderColumn: boolean };
 
@@ -44,6 +46,12 @@ export default function MemberPointsUsageCard() {
       });
       if (res.status === 403) {
         setState({ kind: "forbidden" });
+        return;
+      }
+      // l26 (owner B6): the route's 404 means «no firm on this account», not a
+      // read failure — say that instead of «تعذّرت القراءة».
+      if (res.status === 404) {
+        setState({ kind: "noFirm" });
         return;
       }
       if (!res.ok) {
@@ -124,6 +132,12 @@ export default function MemberPointsUsageCard() {
         </div>
       ) : state.kind === "forbidden" ? (
         <p className={`py-8 text-center text-sm ${muted}`}>هذا العدّاد يظهر لحساب المكتب والشريك المدير والمدير المالي فقط.</p>
+      ) : state.kind === "noFirm" ? (
+        <div className="flex flex-col items-center gap-2 py-10 text-center">
+          <UsersThree size={26} className={muted} />
+          <p className={`text-sm font-bold ${strong}`}>لا يوجد مكتب مرتبط بهذا الحساب.</p>
+          <p className={`text-xs ${muted}`}>يظهر العدّاد حين يكون الحساب مالك مكتب أو عضواً نشطاً فيه.</p>
+        </div>
       ) : state.kind === "unavailable" ? (
         <p className={`py-8 text-center text-sm ${muted}`}>هذا العدّاد غير متاح بعد — سيظهر بعد تحديث قاعدة البيانات.</p>
       ) : state.members.length === 0 ? (

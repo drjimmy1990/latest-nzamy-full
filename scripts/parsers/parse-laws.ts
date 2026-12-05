@@ -412,6 +412,13 @@ export interface AmendmentEntry {
    * otherwise — never inferred.
    */
   text_status?: "available" | "unavailable";
+  /**
+   * l26 (library 2.7ب-3): the card comes from a «تعديلات المادة» block — an
+   * amendment not merged into the article's text; `original_text` is then the
+   * amending instrument's text. Seeded as article_amendments.unmerged
+   * (migration 20261226_30). Absent otherwise.
+   */
+  unmerged?: true;
 }
 
 /**
@@ -537,6 +544,7 @@ export function amendmentFromRecord(record: AmendmentRecord, where = "<unknown>"
 
   const rawStatus = anchorValue(a.text_status);
   if (rawStatus === "available" || rawStatus === "unavailable") entry.text_status = rawStatus;
+  if (record.unmerged) entry.unmerged = true;
 
   if (record.anchorUnreadable) {
     amendmentAnchorProblems.push(`${where} — AMENDMENT anchor JSON does not parse (one line, no "-->"); card kept with no date or decree`);

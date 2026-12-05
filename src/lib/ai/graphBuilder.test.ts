@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  articleBodyFromGraphText,
+  articleRowBody,
   buildArticleGraphNodes,
   buildCuratedConceptNodes,
   buildDecreeGraphNodes,
@@ -667,4 +669,53 @@ test("repeal clauses become a law-level SUPERSEDES_LAW, never backwards from a r
   // A law with no outline node gets no law-level link.
   const bare = twoLaws();
   assert.deepEqual(resolveLawSupersession("labor-law", ["نظام العمل والعمال"], bare, buildTitleCoreIndex(bare)), []);
+});
+
+test("articleBodyFromGraphText: an article node's text gives back the article's own body (round trip through buildArticleGraphNodes)", () => {
+  const law = { slug: "law-x", title: "نظام تجريبي", status: "active" };
+  const body = "يلتزم صاحب العمل بإشعار العامل كتابة قبل إنهاء العقد.";
+  const paragraphs = "الفقرة الأولى من المادة.\n\nالفقرة الثانية من المادة.";
+  const articles = [
+    { id: "a1", law_slug: "law-x", number: 1, text: body },
+    { id: "a2", law_slug: "law-x", number: 2, heading: "إنهاء العقد", text: body },
+    { id: "a3", law_slug: "law-x", number: 3, heading: "الإشعار", text: body },
+    { id: "a4", law_slug: "law-x", number: 4, text: paragraphs },
+    { id: "a5", law_slug: "law-x", number: 5, title: "(أ) الإشعار", text: paragraphs },
+    { id: "a6", law_slug: "law-x", number: 6, text: "", original_text: body, status: "repealed" },
+    { id: "a7", law_slug: "law-x", number: 7, heading: "عنوان وحده", text: "", executive_reg_text: "نص لائحة مسطحة." },
+    { id: "a8", law_slug: "law-x", number: 8, text: paragraphs, executive_reg_text: "نص لائحة مسطحة." },
+    { id: "a9", law_slug: "law-x", number: 9, heading: "التعديل", text: body },
+  ];
+  const regulationsByArticleId = new Map([
+    ["a3", [{ article_id: "a3", text: "تحدد اللائحة مدة الإشعار.", status: "active" }]],
+  ]);
+  const amendmentsByArticleId = new Map([
+    ["a3", [{ article_id: "a3", summary: "أضيفت فقرة إلى المادة." }]],
+    ["a9", [{ article_id: "a9", summary: "عدلت المادة." }]],
+  ]);
+  const nodes = buildArticleGraphNodes({ law, chaptersById: new Map(), articles, regulationsByArticleId, amendmentsByArticleId });
+  assert.equal(nodes.length, articles.length);
+  for (const art of articles) {
+    const node = nodes.find((n) => n.source_id === art.id);
+    assert.ok(node, art.id);
+    assert.equal(articleBodyFromGraphText(node.display_text, node.title), articleRowBody(art), art.id);
+  }
+  // The fused sections really are in the text the helper cut them from, and a blank line inside a body is not a heading.
+  const a3 = nodes.find((n) => n.source_id === "a3")!;
+  assert.match(a3.display_text, /^الإشعار\n\n[\s\S]*«اللائحة التنفيذية المرتبطة»[\s\S]*«ملخص التعديل»/);
+  assert.equal(articleBodyFromGraphText(nodes.find((n) => n.source_id === "a4")!.display_text, "نظام تجريبي — المادة 4"), paragraphs);
+  assert.equal(articleRowBody(articles[5]), body, "a text kept only in original_text is the body");
+  assert.equal(articleRowBody(articles[6]), "");
+
+  // A body clipped at 9000 characters: the first 400 still match the article's own.
+  const long = "كلمة ".repeat(2_000).trim();
+  const [clipped] = buildArticleGraphNodes({
+    law,
+    chaptersById: new Map(),
+    articles: [{ id: "l1", law_slug: "law-x", number: 10, heading: "طويلة", text: long }],
+    regulationsByArticleId: new Map([["l1", [{ article_id: "l1", text: "لائحة", status: "active" }]]]),
+    amendmentsByArticleId: new Map(),
+  });
+  assert.ok(clipped.display_text.endsWith("…"));
+  assert.equal(articleBodyFromGraphText(clipped.display_text, clipped.title).slice(0, 400), long.slice(0, 400));
 });

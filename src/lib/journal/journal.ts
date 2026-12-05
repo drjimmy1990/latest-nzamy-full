@@ -95,6 +95,23 @@ export interface JournalEntryRow {
 export const ENTRY_COLUMNS =
   "id, title, published_on, issuing_body, source_url, impact_lines, badge, effective_on, status, approved_at, approved_by, created_at, updated_at, source_key, section_code, image_path, library_links, is_featured";
 
+/**
+ * The journal gate's columns (batch l26, 20261226_20), read APART from
+ * ENTRY_COLUMNS: the public reads and the admin pages select ENTRY_COLUMNS,
+ * and the code may be deployed before the SQL runs (a missing column is
+ * 42703 for the whole select). Only the gate (journalGateServer.ts) and the
+ * build step (journalAutoServer.ts) read these, and a missing column there
+ * approves nothing.
+ *   auto_review_state   pending (Layer 1 passed, the model check waits) |
+ *                       approved | held; null: never gated (typed in, or
+ *                       uploaded before 20261226_20)
+ *   auto_review_reason  why (≤ 300 characters)
+ *   auto_checked_at     when the sweep decided (or alerted about an upload-time hold)
+ *   returned_at / _by   an admin returned it to draft (q٤٢: never approved
+ *                       automatically again); never cleared
+ */
+export const ENTRY_GATE_COLUMNS = "id, auto_review_state, auto_review_reason, auto_checked_at, returned_at, returned_by";
+
 /** The fields an admin may set (create / edit). */
 export interface JournalEntryInput {
   title: string;

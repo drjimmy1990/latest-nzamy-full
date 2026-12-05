@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * «بيانات المنشأة» — /dashboard/business/company.
+ * «بيانات الشركة» — /dashboard/business/company.
  *
  * Owner decision ٣٦: the company data is edited by the owner account or a
  * delegate registered in «سجل التفويضات». The settings tab
@@ -18,8 +18,14 @@
 import Link from "next/link";
 import { Handshake, ArrowLeft } from "@phosphor-icons/react";
 import { EntitySettingsTab } from "@/app/settings/components/tabs/EntitySettingsTab";
+import { useUser } from "@/hooks/useUser";
+import { BusinessAdminNoCompanyNotice } from "@/components/dashboard/business/BusinessAdminNoCompanyNotice";
 
 export default function BusinessCompanyDataPage() {
+  // l26 (owner B7): the admin account has no company — the notice, and the
+  // form (which reads /api/v1/business/profile) is not mounted at all.
+  const { userType, loading: userLoading } = useUser();
+  const isAdmin = !userLoading && userType === "admin";
   return (
     <div className="max-w-3xl mx-auto space-y-4" dir="rtl">
       <div className="flex items-center justify-between gap-3">
@@ -33,7 +39,11 @@ export default function BusinessCompanyDataPage() {
           <Handshake size={14} /> سجل التفويضات <ArrowLeft size={12} />
         </Link>
       </div>
-      <EntitySettingsTab endpoint="/api/v1/business/profile" entityType="corporate" />
+      {userLoading ? null : isAdmin ? (
+        <BusinessAdminNoCompanyNotice />
+      ) : (
+        <EntitySettingsTab endpoint="/api/v1/business/profile" entityType="corporate" />
+      )}
     </div>
   );
 }

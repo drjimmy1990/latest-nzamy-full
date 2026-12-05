@@ -23,8 +23,19 @@ export interface FirmCaseAssignment {
   reason?: string;
 }
 
+/** l26: the route's `reason` for an account with no firm (200, nothing to assign). */
+export const FIRM_ASSIGN_NO_FIRM = "no_firm";
+
 export async function getFirmCaseAssignment(caseId: string): Promise<FirmCaseAssignment> {
-  return apiGet<FirmCaseAssignment>(`/api/v1/firm/cases/${encodeURIComponent(caseId)}/assign`);
+  const d = await apiGet<FirmCaseAssignment>(`/api/v1/firm/cases/${encodeURIComponent(caseId)}/assign`);
+  // The no-firm answer carries no `options`: read it as an empty list.
+  return { ...d, options: Array.isArray(d.options) ? d.options : [] };
+}
+
+/** The `reason` in words — a code from the route is never shown as it is. */
+export function firmAssignReasonAr(reason: string | undefined): string {
+  if (reason === FIRM_ASSIGN_NO_FIRM) return "لا يوجد مكتب مرتبط بهذا الحساب، فلا تُسند القضايا من هنا.";
+  return reason ?? "";
 }
 
 export async function assignFirmCase(caseId: string, assigneeUserId: string): Promise<FirmCaseAssignee> {

@@ -25,7 +25,7 @@
  * `body.models.<stage>` (optional) picks the chat model of one stage; it is
  * read by an expression on the Model node, which must be proven on staging.
  */
-import { CREDENTIALS, MODEL } from "./workflows.mjs";
+import { CREDENTIALS, JOB_RETRY, MODEL, retrySettings } from "./workflows.mjs";
 
 /**
  * The «Model» node is the Agent's chat-model sub-node (ai_languageModel), so it
@@ -73,7 +73,9 @@ export const TEMP_PROMPTS = {
 
 // ── the L14 prompt, verbatim from the live workflow (2026-11-21) ────────────
 // Its Build prompt up to the `prompt` line. Defines b, i, esc, attr, sourcesXml,
-// KIND, frame, task (issues | draft | section) and rules.
+// KIND, frame, task (issues | draft | section) and rules. One l26 change: a draft
+// with no approved issues / defenses / requests (the app's sayegh-v2 input) gets one
+// «build them from the facts and <sources>» line instead of the three approved-only ones.
 const L14_CORE = String.raw`const b = $('Webhook').first().json.body;
 const i = b.input || {};
 const esc = (s) => String(s ?? '').replace(/</g, '＜');
@@ -93,6 +95,10 @@ const q = (label, v) => (v ? label + ': «' + esc(v) + '»' : '');
 const j = i.judgment || {};
 const list = (rows, second) => (Array.isArray(rows) ? rows : []).map((x, n) => (n + 1) + '. ' + esc(x.title) + (x[second] ? ' — ' + esc(x[second]) : '')).join('\n');
 const reqs = (Array.isArray(i.requests) ? i.requests : []).map((x, n) => (n + 1) + '. ' + esc(x)).join('\n');
+// l26: the app's sayegh-v2 draft carries no approved issues / defenses / requests; with
+// none, the draft task asks the model to build them (below) instead of «build only on
+// the approved» over empty lists. Any list sent → the L14 lines as they were.
+const approved = (Array.isArray(i.issues) && i.issues.length > 0) || (Array.isArray(i.defenses) && i.defenses.length > 0) || reqs !== '';
 const frame = [
   'أنت محامٍ سعودي خبير في التقاضي وفي صياغة اللوائح والمذكرات أمام المحاكم السعودية وفق نظام المرافعات الشرعية ولوائحه.',
   'المطلوب: ' + kind + '. صفة موكّل المحامي: ' + (ROLE[i.client_role] || 'غير مذكورة') + '. الفرع القانوني: ' + (i.branch ? '«' + esc(i.branch) + '».' : 'لم يحدده المحامي — استنتجه من الوقائع.'),
@@ -122,9 +128,13 @@ const task = i.phase === 'section' ? [
 ] : i.phase === 'draft' ? [
   'المرحلة الثانية: اكتب نص ' + kind + ' كاملاً بالعربية الفصحى القانونية، بالترتيب المعتاد أمام المحاكم السعودية: البيانات والديباجة، ثم الوقائع، ثم الأسانيد والدفوع، ثم الطلبات.',
   'الوقائع كما أكّدها المحامي: «' + esc(i.facts) + '»',
-  'المسائل التي أكّدها المحامي:\n' + list(i.issues, 'detail'),
-  'الدفوع والأسانيد التي اعتمدها المحامي؛ ابنِ عليها وحدها ولا تضف دفعاً لم يعتمده:\n' + list(i.defenses, 'basis'),
-  reqs ? 'الطلبات كما حددها المحامي؛ لا تضف طلباً ولا تحذف طلباً ولا تغيّر مبلغاً:\n' + reqs : 'لم يحدد المحامي طلبات: اكتب ما تقتضيه الدفوع المعتمدة وحدها، بلا مبالغ لم تُذكر.',
+  ...(approved ? [
+    'المسائل التي أكّدها المحامي:\n' + list(i.issues, 'detail'),
+    'الدفوع والأسانيد التي اعتمدها المحامي؛ ابنِ عليها وحدها ولا تضف دفعاً لم يعتمده:\n' + list(i.defenses, 'basis'),
+    reqs ? 'الطلبات كما حددها المحامي؛ لا تضف طلباً ولا تحذف طلباً ولا تغيّر مبلغاً:\n' + reqs : 'لم يحدد المحامي طلبات: اكتب ما تقتضيه الدفوع المعتمدة وحدها، بلا مبالغ لم تُذكر.',
+  ] : [
+    'لم يعتمد المحامي مسائل ولا دفوعاً ولا طلبات بعد: استخلص المسائل محل النزاع من الوقائع، وابنِ الأسانيد والدفوع لموكّله على الوقائع وعلى النصوص في <sources> وحدها، ثم اكتب الطلبات التي تقتضيها تلك الأسانيد، بلا مبالغ لم تُذكر.',
+  ]),
   CHALLENGE[i.kind] ? 'اذكر أسباب الاعتراض على الحكم سبباً سبباً، كل سبب بسنده، وفق ما يقتضيه نظام المرافعات الشرعية لهذا الطريق من طرق الاعتراض.' : '',
   'title عنوان المذكرة، وsections أقسامها: heading عنوان القسم وbody نصه، من قسمين إلى ثلاثين قسماً، وrequests الطلبات الختامية كل طلب في عنصر.',
   'الشكل: {"title":"","sections":[{"heading":"","body":""}],"requests":[""],"cited":[{"law":"","article":0,"as_written":""}]}',
@@ -420,7 +430,9 @@ export function toLegalDrafterV2Workflow() {
     { id: "v10", name: "Final?", type: "n8n-nodes-base.if", typeVersion: 2.2, position: [1760, 600], parameters: bool("final", "={{ !!$json.status }}") },
     { id: "v11", name: "Read?", type: "n8n-nodes-base.if", typeVersion: 2.2, position: [1980, 700], parameters: bool("read", "={{ $json.read === true }}") },
     {
+      // l26: a failed model call is tried again (workflows.mjs JOB_RETRY).
       id: "v12", name: "Read", type: "@n8n/n8n-nodes-langchain.googleGemini", typeVersion: 1, position: [2200, 600], onError: "continueErrorOutput",
+      ...retrySettings(JOB_RETRY),
       parameters: {
         resource: "document", operation: "analyze", modelId: { __rl: true, mode: "id", value: MODEL.modelName },
         text: "={{ $json.prompt }}", inputType: "binary", binaryPropertyName: "={{ $json.fields }}", options: { maxOutputTokens: 16000 },
@@ -428,7 +440,9 @@ export function toLegalDrafterV2Workflow() {
       credentials: { [MODEL.credentialKey]: MODEL.credential },
     },
     {
+      // l26: JOB_RETRY on the Agent, not its chat-model sub-node, since n8n retries the node it is running.
       id: "v13", name: "Write", type: "@n8n/n8n-nodes-langchain.agent", typeVersion: 3, position: [2200, 820], onError: "continueErrorOutput",
+      ...retrySettings(JOB_RETRY),
       parameters: { promptType: "define", text: "={{ $json.content }}", options: { systemMessage: "={{ $json.system }}" } },
     },
     {

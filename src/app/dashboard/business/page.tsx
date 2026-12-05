@@ -333,10 +333,10 @@ export default function BusinessOverviewPage() {
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-bold text-white">
-              {accountName ?? "لوحة المنشأة"}
+              {accountName ?? "لوحة الشركة"}
             </h1>
             <p className="mt-1 text-sm text-emerald-300/80">
-              اطلب خدمة قانونية عبر نظامي، وتابع طلبات منشأتك ووثائقها من هنا.
+              اطلب خدمة قانونية عبر نظامي، وتابع طلبات شركتك ووثائقها من هنا.
             </p>
           </div>
           {canRequestForCompany && (
@@ -376,7 +376,7 @@ export default function BusinessOverviewPage() {
           <div className={`flex items-center justify-between border-b px-6 py-4 ${divider}`}>
             <div className="flex items-center gap-2">
               <Briefcase size={17} weight="fill" className={isDark ? "text-emerald-400" : "text-[#0B3D2E]"} />
-              <h2 className="text-[15px] font-bold">طلبات منشأتك</h2>
+              <h2 className="text-[15px] font-bold">طلبات شركتك</h2>
             </div>
             <Link
               href="/dashboard/client/requests"
@@ -402,7 +402,7 @@ export default function BusinessOverviewPage() {
               <Warning size={30} weight="duotone" className="text-amber-500" />
               {/* Never «لا توجد طلبات» on a failed read: a company that had
                   filed five requests would be told it had filed none. */}
-              <p className={`text-sm font-medium ${muted}`}>تعذّر تحميل طلبات منشأتك.</p>
+              <p className={`text-sm font-medium ${muted}`}>تعذّر تحميل طلبات شركتك.</p>
               <button
                 type="button"
                 onClick={retryOrders}
@@ -417,7 +417,7 @@ export default function BusinessOverviewPage() {
           {ordersView === "empty" && (
             <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
               <Briefcase size={30} weight="duotone" className={isDark ? "text-zinc-600" : "text-zinc-300"} />
-              <p className={`text-sm font-medium ${muted}`}>لم تقدّم منشأتك أي طلب بعد.</p>
+              <p className={`text-sm font-medium ${muted}`}>لم تقدّم شركتك أي طلب بعد.</p>
               <Link
                 href="/dashboard/client/services"
                 className="text-xs font-bold text-[#C8A762] hover:underline"
@@ -484,7 +484,7 @@ export default function BusinessOverviewPage() {
         >
           <div className="mb-4 flex items-center gap-2">
             <FolderOpen size={16} weight="fill" className="text-[#C8A762]" />
-            <h2 className="text-[14px] font-bold">خزنة وثائق المنشأة</h2>
+            <h2 className="text-[14px] font-bold">خزنة وثائق الشركة</h2>
           </div>
 
           {vaultView === "loading" && (
@@ -575,7 +575,7 @@ export default function BusinessOverviewPage() {
                 className="flex items-center gap-1.5 text-[12px] font-bold text-[#C8A762] hover:underline"
               >
                 <UploadSimple size={13} weight="bold" />
-                ارفع وثائق المنشأة
+                ارفع وثائق الشركة
               </Link>
             </div>
           )}

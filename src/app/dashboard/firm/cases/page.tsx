@@ -43,9 +43,12 @@
  *   • `importance` (1/2/3) — an invented ranking with no source field.
  *   • reminder popovers ("إضافة تذكير") — the button opened a modal whose
  *     "حفظ التذكير" button called nothing; no reminder table exists.
- *   • Kanban board — the mock's 3-status board (active/pending/suspended)
- *     dragged nothing anywhere; there was no persistence path at all, unlike
- *     the lawyer list's Kanban which does PATCH a real row.
+ *   • the mock's 3-status board (active/pending/suspended) dragged nothing
+ *     anywhere. Batch l26 brought a real one back: the lawyer list's board
+ *     (src/components/dashboard/cases/CaseKanbanBoard.tsx), same columns, same
+ *     moves (CASE_STATUS_MOVES) and the same PATCH. A card can be dragged only
+ *     when the case is assigned to the viewer (canMoveCaseOnBoard) — the moves
+ *     the server already accepts; its rule is unchanged.
  *   • sort-by-urgency/importance — sorted on fields that no longer exist.
  *   • `FirmCase`'s own `AddCaseModal` (`@/components/dashboard/firm/`) wrote
  *     nowhere; its submit handler was never wired to any request. Replaced
@@ -58,7 +61,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import AssignCaseDialog from "./_AssignCaseDialog";
 import {
   Gavel, MagnifyingGlass, Plus, CalendarCheck, CaretLeft,
-  Clock, Archive, Warning, NotePencil, UserSwitch,
+  Clock, Archive, Warning, NotePencil, UserSwitch, Kanban, List,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";
@@ -68,7 +71,10 @@ import { apiGet } from "@/lib/services/api";
 import { caseMatchesSearch, normalizeCaseSearch } from "@/lib/services/caseSearchFilter";
 import type { WorkflowRequest } from "@/lib/workflowStore";
 import { workflowToCase, STATUS_CONFIG, TYPE_LABELS } from "@/constants/lawyerCasesData";
-import type { Case, CaseStatus } from "@/app/dashboard/lawyer/cases/_types";
+import type { Case, CaseStatus, KanbanGroupBy } from "@/app/dashboard/lawyer/cases/_types";
+import { CASE_STATUS_MOVES, canMoveCaseOnBoard, isCaseStatusMove } from "@/app/dashboard/lawyer/cases/_caseListRules";
+import CaseKanbanBoard from "@/components/dashboard/cases/CaseKanbanBoard";
+import { updateWorkflowRequestById } from "@/lib/services/workflowService";
 import AddCaseModal from "@/app/dashboard/lawyer/_components/AddCaseModal";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OFFICE_MARKET_CASES_NOTE_AR, isMarketClaimedCase } from "@/lib/auth/officePages";
@@ -110,6 +116,8 @@ function isCaseRow(request: WorkflowRequest): boolean {
 // "suspended" (see workflowToCase), so the chip could only ever read a hard 0.
 const STATUS_CHIPS: (CaseStatus | "all")[] = ["all", "active", "pending", "closed", "archived"];
 
+const MOVE_FAILED_AR = "تعذّر نقل القضية. لم يتغيّر شيء على الخادم.";
+
 export default function FirmCasesPage() {
   const { isDark } = useTheme();
   const user = useUser();
@@ -141,6 +149,11 @@ export default function FirmCasesPage() {
   const [statusFilter, setStatusFilter] = useState<CaseStatus | "all">("all");
   const [showArchive, setShowArchive] = useState(false);
   const [showAddCase, setShowAddCase] = useState(false);
+  // Batch l26: «قائمة» / «كانبان», as on the lawyer list. The archive stays a list.
+  const [viewMode, setViewMode] = useState<"list" | "kanban">("list");
+  const [kanbanGroup, setKanbanGroup] = useState<KanbanGroupBy>("status");
+  // A move the server refused: the card goes back and the page says so.
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [read, setRead] = useState<ListRead<Case> | null>(null);
@@ -214,6 +227,34 @@ export default function FirmCasesPage() {
     setReloadKey(k => k + 1);
   }, []);
 
+  // A card dropped on a status column: the lawyer list's write — optimistic,
+  // reverted and said aloud on a refusal. No `nzamy-workflow-updated` re-read
+  // after a success: this list's fetch starts with setLoading(true), which
+  // would swap the whole board for the skeleton on every drop, and the
+  // optimistic state is already what the server answered.
+  const onKanbanMove = useCallback((caseId: string, col: string) => {
+    if (!isCaseStatusMove(col)) return;
+    let before: CaseStatus | undefined;
+    setRead(prev => {
+      if (!prev || !prev.ok) return prev;
+      before = prev.items.find(c => c.id === caseId)?.status;
+      return { ...prev, items: prev.items.map(c => (c.id === caseId ? { ...c, status: col } : c)) };
+    });
+    const revert = () => setRead(prev => (prev && prev.ok && before
+      ? { ...prev, items: prev.items.map(c => (c.id === caseId ? { ...c, status: before as CaseStatus } : c)) }
+      : prev));
+    setSaveError(null);
+    updateWorkflowRequestById(caseId, { status: CASE_STATUS_MOVES[col] })
+      .then(updated => {
+        if (!updated) { revert(); setSaveError(MOVE_FAILED_AR); }
+      })
+      .catch(err => {
+        console.error("[firm cases] kanban status move failed:", err);
+        revert();
+        setSaveError(MOVE_FAILED_AR);
+      });
+  }, []);
+
   const card = isDark
     ? "rounded-2xl border border-white/[0.06] bg-zinc-900/60"
     : "rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_-4px_rgba(0,0,0,0.06)]";
@@ -242,6 +283,23 @@ export default function FirmCasesPage() {
     closed: cases.filter(c => c.status === "closed").length,
     archived: cases.filter(c => c.status === "archived").length,
   }), [cases]);
+
+  // The «عضو الفريق» columns, in the order of the whole list (as the lawyer board).
+  const allTeam = useMemo(() => {
+    const s = new Set<string>();
+    cases.forEach(c => c.team.forEach(m => s.add(m)));
+    return Array.from(s);
+  }, [cases]);
+  const showKanban = viewMode === "kanban" && !showArchive;
+  // The board's own list: closed yes, archived no — the lawyer board's base —
+  // so «مغلقة» shows the closed cases and a card moved there stays on the
+  // board. The list above drops closed cases off the archive.
+  const kanbanCases = useMemo(() => cases.filter(c => {
+    if (c.status === "archived") return false;
+    if (statusFilter !== "all" && c.status !== statusFilter) return false;
+    if (search && !caseMatchesSearch(c, search)) return false;
+    return true;
+  }), [cases, statusFilter, search]);
 
   const resetFilters = () => {
     setStatusFilter("all");
@@ -333,6 +391,26 @@ export default function FirmCasesPage() {
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="بحث في القضايا، العملاء، المحاكم..."
             className={`flex-1 bg-transparent text-sm outline-none ${isDark ? "text-zinc-200 placeholder:text-zinc-600" : "text-slate-700 placeholder:text-slate-400"}`} />
         </div>
+        {/* Batch l26: list / Kanban (the archive is always a list) */}
+        {!showArchive && (
+          <div className={`flex rounded-xl overflow-hidden border flex-shrink-0 ${isDark ? "border-white/[0.06]" : "border-slate-200"}`}>
+            {([
+              { key: "list", icon: List, title: "قائمة" },
+              { key: "kanban", icon: Kanban, title: "كانبان" },
+            ] as const).map(v => {
+              const Icon = v.icon;
+              return (
+                <button key={v.key} type="button" onClick={() => setViewMode(v.key)} title={v.title} aria-pressed={viewMode === v.key}
+                  className={`px-3 py-2.5 flex items-center gap-1.5 text-[11px] font-bold transition-all ${
+                    viewMode === v.key ? isDark ? "bg-white/[0.08] text-white" : "bg-royal text-white" : isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-400 hover:text-slate-600"
+                  }`}>
+                  <Icon size={14} />
+                  <span className="hidden sm:block">{v.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <button onClick={() => setShowArchive(p => !p)}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-[12px] font-bold transition-all flex-shrink-0 ${
             showArchive ? "bg-royal text-white border-royal" : isDark ? "border-white/[0.06] text-zinc-500 hover:text-zinc-300" : "border-slate-200 text-slate-500"
@@ -340,6 +418,14 @@ export default function FirmCasesPage() {
           <Archive size={14} />الأرشيف
         </button>
       </div>
+
+      {saveError && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2.5 text-[12px] font-semibold text-red-500">
+          <Warning size={14} weight="fill" className="mt-0.5 flex-shrink-0" />
+          <span className="flex-1">{saveError}</span>
+          <button onClick={() => setSaveError(null)} className="opacity-70 hover:opacity-100">إخفاء</button>
+        </div>
+      )}
 
       {/* Status chips */}
       {viewState !== "loading" && viewState !== "unreadable" && (
@@ -387,7 +473,7 @@ export default function FirmCasesPage() {
             </div>
           )}
           <div className="space-y-2">
-            {filtered.length === 0 ? (
+            {(showKanban ? kanbanCases : filtered).length === 0 ? (
               cases.length === 0 && !serverQuery ? (
                 <EmptyState
                   icon={<Gavel />}
@@ -403,6 +489,17 @@ export default function FirmCasesPage() {
                   action={{ label: "إعادة ضبط الفلاتر", onClick: resetFilters }}
                 />
               )
+            ) : showKanban ? (
+              <CaseKanbanBoard
+                cases={kanbanCases}
+                groupBy={kanbanGroup}
+                onGroupByChange={setKanbanGroup}
+                canDrag={(c) => canMoveCaseOnBoard(rowParties[c.id]?.assigned_to, user.userId)}
+                onMove={onKanbanMove}
+                teamMembers={allTeam}
+                hrefBase="/dashboard/firm/cases"
+                isDark={isDark}
+              />
             ) : (
               filtered.map((c, i) => (
                 <motion.div key={c.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}

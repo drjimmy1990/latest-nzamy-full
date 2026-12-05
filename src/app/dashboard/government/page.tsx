@@ -65,6 +65,10 @@ export default function GovernmentDashboard() {
   const simId = simulatedNavIdentity(user.userType, adminSim, "government");
   const role   = resolveGovernmentRole(simId?.governmentRole ?? user.governmentRole);
   const meta   = ROLE_META[role];
+  // l26 (owner 4 Dec): the chip used to print «… — الجهة الحكومية» as if that
+  // were the entity's name. The account's own entity when it has one, else the
+  // role alone; under «عرض كـ» never the admin's own entity.
+  const entityName = simId ? null : user.affiliation?.entityName?.trim() || null;
   const RoleIcon = meta.iconEl;
   const accent = isDark ? meta.accentDark : meta.accentLight;
 
@@ -87,7 +91,7 @@ export default function GovernmentDashboard() {
         >
           <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border mb-4 ${accent}`}>
             <RoleIcon size={14} weight="duotone" />
-            {meta.label} — الجهة الحكومية
+            {entityName ? `${meta.label} — ${entityName}` : meta.label}
           </div>
           <h1 className={`text-4xl md:text-5xl font-bold tracking-tighter leading-none mb-3 ${isDark ? "text-white" : "text-slate-900"}`}>
             {user.name || "الجهة الحكومية"}
