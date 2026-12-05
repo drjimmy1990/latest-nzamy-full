@@ -95,7 +95,7 @@ export const retrySettings = (retry) =>
  * kept). The system text is Gemini's systemInstruction, not a LangChain
  * template any more, but the rules still carry no braces (tested).
  */
-export function geminiCall(id, name, position, { maxOutputTokens, temperature = 0.2, onError, retry = JOB_RETRY }) {
+export function geminiCall(id, name, position, { maxOutputTokens, temperature = 0.2, onError, retry = JOB_RETRY, jsonOutput = false }) {
   return {
     id, name, type: MODEL.type, typeVersion: MODEL.typeVersion, position,
     ...(onError ? { onError } : {}),
@@ -106,6 +106,8 @@ export function geminiCall(id, name, position, { maxOutputTokens, temperature = 
       modelId: { __rl: true, mode: "id", value: MODEL_EXPR },
       messages: { values: [{ content: "={{ $json.content }}" }] },
       simplify: false,
+      // Gemini's JSON mode: the reply is one JSON value, never stray text or a broken escape.
+      ...(jsonOutput ? { jsonOutput: true } : {}),
       options: { systemMessage: "={{ $json.system }}", maxOutputTokens, temperature },
     },
     credentials: { [MODEL.credentialKey]: MODEL.credential },
@@ -725,9 +727,9 @@ let t = textOf($json);
 t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 const start = t.indexOf('{');
 const end = t.lastIndexOf('}');
-if (start < 0 || end <= start) return fail('schema_invalid', 'no JSON object in the reply');
+if (start < 0 || end <= start) return fail('schema_invalid', 'no JSON object in the reply' + whyEmpty($json));
 let output;
-try { output = JSON.parse(t.slice(start, end + 1)); } catch (e) { return fail('schema_invalid', 'the reply is not valid JSON'); }
+try { output = JSON.parse(t.slice(start, end + 1)); } catch (e) { return fail('schema_invalid', 'the reply is not valid JSON: ' + String((e && e.message) || '').slice(0, 160) + whyEmpty($json)); }
 return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: [], usage: { model: modelOf(), ...usageOf($json) }, error: null } }];`;
 
 // ── L13 محترف العقود ─────────────────────────────────────────────────────────
@@ -959,13 +961,13 @@ const task = i.phase === 'section' ? [
   reqs ? 'الطلبات كما حددها المحامي؛ لا تضف طلباً ولا تحذف طلباً ولا تغيّر مبلغاً:\n' + reqs : 'لم يحدد المحامي طلبات: اكتب ما تقتضيه الدفوع المعتمدة وحدها، بلا مبالغ لم تُذكر.',
   CHALLENGE[i.kind] ? 'اذكر أسباب الاعتراض على الحكم سبباً سبباً، كل سبب بسنده، وفق ما يقتضيه نظام المرافعات الشرعية لهذا الطريق من طرق الاعتراض.' : '',
   'title عنوان المذكرة، وsections أقسامها: heading عنوان القسم وbody نصه، من قسمين إلى ثلاثين قسماً، وrequests الطلبات الختامية كل طلب في عنصر.',
-  'الشكل: {"title":"","sections":[{"heading":"","body":""}],"requests":[""],"cited":[{"law":"","article":0,"as_written":""}]}',
+  'الشكل: {"title":"","sections":[{"heading":"","body":"… [S1]"}],"requests":[""],"cited":[{"law":"","article":0,"as_written":""}]}',
 ] : [
   'المرحلة الأولى: لا تكتب المذكرة بعد. حلّل الوقائع ليؤكدها المحامي أو يعدّلها قبل الصياغة.',
   i.facts ? 'الوقائع كما كتبها المحامي: «' + esc(i.facts) + '»' : 'لم يكتب المحامي الوقائع: استخرجها من المستندات المرفقة.',
   reqs ? 'طلبات الموكّل كما كتبها المحامي:\n' + reqs : '',
-  'facts_summary: الوقائع مرتبة زمنياً في فقرات قصيرة. issues: المسائل محل النزاع، title عنوان قصير وdetail شرحها. defenses: الدفوع والأسانيد المقترحة لموكّله، title الدفع وbasis سنده مع معرّف المصدر، وissue رقم المسألة التي يخدمها بدءاً من 1. requests: الطلبات المقترحة. missing: ما ينقص المذكرة من بيانات أو مستندات.',
-  'الشكل: {"facts_summary":"","issues":[{"title":"","detail":""}],"defenses":[{"title":"","basis":"","issue":1}],"requests":[""],"missing":[""],"cited":[{"law":"","article":0,"as_written":""}]}',
+  'facts_summary: الوقائع مرتبة زمنياً في فقرات قصيرة. issues: المسائل محل النزاع، title عنوان قصير وdetail شرحها. defenses: الدفوع والأسانيد المقترحة لموكّله، title الدفع وbasis سنده مع معرّف المصدر، وissue رقم المسألة التي يخدمها بدءاً من 1. وكل basis يستند إلى نص في <sources> ينتهي بمعرّف ذلك النص كما في الشكل ([S1] في الشكل مثال: ضع معرّف النص الذي استندت إليه فعلاً). requests: الطلبات المقترحة. missing: ما ينقص المذكرة من بيانات أو مستندات.',
+  'الشكل: {"facts_summary":"","issues":[{"title":"","detail":""}],"defenses":[{"title":"","basis":"… [S1]","issue":1}],"requests":[""],"missing":[""],"cited":[{"law":"","article":0,"as_written":""}]}',
 ];
 const rules = [
   'الوقائع من كلام المحامي' + (hasFiles ? ' ومن المستندات المرفقة (اقرأها كاملة، وقد تكون صوراً ممسوحة)' : '') + ' وحدها: لا تخترع واقعة أو تاريخاً أو مبلغاً أو اسماً أو رقماً أو شاهداً أو مستنداً، وما لم يُذكر ضع مكانه فراغاً هكذا [....].',
@@ -987,9 +989,9 @@ let t = textOf($json);
 t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 const start = t.indexOf('{');
 const end = t.lastIndexOf('}');
-if (start < 0 || end <= start) return fail('schema_invalid', 'no JSON object in the reply');
+if (start < 0 || end <= start) return fail('schema_invalid', 'no JSON object in the reply' + whyEmpty($json));
 let output;
-try { output = JSON.parse(t.slice(start, end + 1)); } catch (e) { return fail('schema_invalid', 'the reply is not valid JSON'); }
+try { output = JSON.parse(t.slice(start, end + 1)); } catch (e) { return fail('schema_invalid', 'the reply is not valid JSON: ' + String((e && e.message) || '').slice(0, 160) + whyEmpty($json)); }
 ${CITED_IDS}
 return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: cited, usage: { model: modelOf(), ...usageOf($json) }, error: null } }];`;
 
@@ -1181,6 +1183,8 @@ export const AI_WORKFLOWS = [
     build: caseBuild(WARGAMING_PROMPT),
     parse: CASE_PARSE,
     maxOutputTokens: 8000,
+    // 5 Dec 2026: an intermittent «the reply is not valid JSON»; Gemini's JSON mode.
+    jsonOutput: true,
   },
   {
     tool: "analyze-strength",
@@ -1464,7 +1468,7 @@ function toCaseJobWorkflow(def) {
       id: "j13", name: "Build prompt", type: "n8n-nodes-base.code", typeVersion: 2, position: [880, 600],
       parameters: { jsCode: def.build },
     },
-    geminiCall("j14", "Write", [1540, 600], { maxOutputTokens: def.maxOutputTokens, onError: "continueErrorOutput" }),
+    geminiCall("j14", "Write", [1540, 600], { maxOutputTokens: def.maxOutputTokens, onError: "continueErrorOutput", jsonOutput: def.jsonOutput === true }),
   );
   wf.connections["Accepted 202"] = { main: [[{ node: "Has files?", type: "main", index: 0 }]] };
   wf.connections["Has files?"] = { main: [[{ node: "Files", type: "main", index: 0 }], [{ node: "Build prompt", type: "main", index: 0 }]] };
