@@ -8,12 +8,17 @@
  *      القانونية» in every drop-down that lists the library
  *      (withJournalNavLink);
  *   2. the individual lawyer's and the law firm's menus ONLY (owner 1-Dec
- *      س٢٩, batch l23: «للمحامي الفرد وشركات/مكاتب المحاماة فقط»): the row
- *      «المجلة التشريعية» (/journal) takes the place of «راصد التشريعات»
- *      (/ai/monitor) where it stands (withJournalMenuRow). /journal opens on
- *      two tabs, «العدد الشهري» and «الراصد المباشر» (JournalTabs), and
- *      /ai/monitor stays, free, as before. A firm role whose menu has no
- *      monitor row (its role list hides it) gets no journal row either.
+ *      س٢٩, batch l23: «للمحامي الفرد وشركات/مكاتب المحاماة فقط»)
+ *      (withJournalMenuRow):
+ *      - the lawyer: the row «المجلة التشريعية» (/journal) takes the place of
+ *        «راصد التشريعات» (/ai/monitor) where it stands;
+ *      - the law firm (l26, owner B6: «نقل المجلة التشريعية من قسم ذكاء نظامي
+ *        إلى التذييل/المعرفة»): the row is ADDED in the bottom group right
+ *        after «المكتبة القانونية» (/laws), and «راصد التشريعات» stays in
+ *        «ذكاء نظامي». A firm role whose menu has no /laws row gets no journal
+ *        row.
+ *      /journal opens on two tabs, «العدد الشهري» and «الراصد المباشر»
+ *      (JournalTabs), and /ai/monitor stays, free, as before.
  *   Other menus (business / corporate, client, …) are left exactly as they are.
  *
  * Relative imports only, so `node --test` loads it.
@@ -51,14 +56,26 @@ export function journalMenuAudience(userType: string | null | undefined): "lawye
 }
 
 /**
- * The menu with «المجلة التشريعية» in place of «راصد التشريعات» (lawyer and
- * law firm). Never twice, never added beside; nothing when off.
+ * The menu with «المجلة التشريعية»: in place of «راصد التشريعات» for the
+ * lawyer; right after «/laws» for the law firm (l26). Never twice; nothing
+ * when off.
  */
 export function withJournalMenuRow(groups: SidebarGroup[], enabled: boolean, userType: string | null | undefined): SidebarGroup[] {
   const audience = journalMenuAudience(userType);
   if (!enabled || !audience) return groups;
   const hasRow = groups.some((g) => g.items.some((i) => i.href === JOURNAL_HREF));
   if (hasRow) return groups;
+  if (audience === "firm") {
+    let added = false;
+    const withRow = groups.map((g) => {
+      if (added) return g;
+      const at = g.items.findIndex((i) => i.href === "/laws");
+      if (at < 0) return g;
+      added = true;
+      return { ...g, items: [...g.items.slice(0, at + 1), { ...MENU_ROW }, ...g.items.slice(at + 1)] };
+    });
+    return added ? withRow : groups;
+  }
   let replaced = false;
   const swapped = groups.map((g) => ({
     ...g,

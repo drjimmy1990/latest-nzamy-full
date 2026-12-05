@@ -73,3 +73,12 @@ test("a module page finds its entry by route; the micro wallet is real and not l
 test("no fee or commission figure appears anywhere in the copy", () => {
   for (const s of SECTORS) assert.ok(!/عمولة|%|٪/.test(allText(s)), `${s} mentions a fee`);
 });
+
+// l26 (owner B6, س٥٧): «مالية المكتب» stays on the menu because its ledgers
+// work; the line that called its revenue board unfinished goes with the banner.
+test("l26: the firm finance page is not listed as an unfinished module", () => {
+  assert.equal(unfinishedModuleAt("/dashboard/firm/finance"), null);
+  const firm = SECTOR_UNFINISHED.firm.modules;
+  assert.ok(!firm.some((m) => m.name === "لوحة الإيرادات"));
+  assert.ok(!firm.some((m) => m.hrefs.includes("/dashboard/firm/finance")));
+});

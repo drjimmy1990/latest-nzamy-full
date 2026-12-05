@@ -8,7 +8,7 @@ import { type DemoOrder } from "../../demo-data-access";
 import { orderTypeStyle, orderTypeLabelEn } from "../../components/ListItems";
 import { ResearchWorkspace } from "@/components/ResearchWorkspace";
 import { decreeCategoryLabel } from "@/lib/library/decreeDisplay";
-import type { DecreeSideField } from "../../decreeSideFields";
+import { decreeOfficialSource, type DecreeSideField } from "../../decreeSideFields";
 
 interface SidebarPanelProps {
   isDark: boolean;
@@ -50,6 +50,7 @@ export function DecreeMetaRows({
 }) {
   const router = useRouter();
   const categoryLabel = decreeCategoryLabel(order.cat, isRTL);
+  const officialSource = decreeOfficialSource(order.official_url);
   return (
     <>
       <div className="flex justify-between">
@@ -97,18 +98,26 @@ export function DecreeMetaRows({
           <span className={`font-bold text-end ${isDark ? "text-gray-300" : "text-gray-700"}`}>{categoryLabel}</span>
         </div>
       )}
-      {order.official_url && (
-        <div className="flex justify-between items-center border-t border-black/5 dark:border-white/5 pt-2.5 mt-1">
-          <span className={isDark ? "text-gray-500" : "text-gray-400"}>{isRTL ? "الرابط الرسمي:" : "Official Link:"}</span>
-          <a
-            href={order.official_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-bold text-[#C8A762] hover:underline flex items-center gap-1"
-          >
-            <span>{isRTL ? "عرض المصدر" : "View Source"}</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>
-          </a>
+      {/* l26 (owner ١٠): a link only for an http(s) URL; an issuer's name
+          in official_url («المركز الوطني للوثائق والمحفوظات») is its text. */}
+      {officialSource && (
+        <div className="flex justify-between items-center gap-3 border-t border-black/5 dark:border-white/5 pt-2.5 mt-1">
+          <span className={`shrink-0 ${isDark ? "text-gray-500" : "text-gray-400"}`}>
+            {officialSource.kind === "link" ? (isRTL ? "الرابط الرسمي:" : "Official Link:") : (isRTL ? "المصدر الرسمي:" : "Official Source:")}
+          </span>
+          {officialSource.kind === "link" ? (
+            <a
+              href={officialSource.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[#C8A762] hover:underline flex items-center gap-1"
+            >
+              <span>{isRTL ? "عرض المصدر" : "View Source"}</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>
+            </a>
+          ) : (
+            <span className={`font-bold text-end break-words min-w-0 ${isDark ? "text-gray-300" : "text-gray-700"}`}>{officialSource.text}</span>
+          )}
         </div>
       )}
     </>

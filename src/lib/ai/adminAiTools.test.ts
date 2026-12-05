@@ -12,6 +12,9 @@ import { adminAiOrder, adminAiSidebarGroup, adminToolsShown, withAdminAiGroup, A
 import { toolAvailability, toolAccessFor } from "./aiToolsConfig.ts";
 import { AI_TOOLS } from "./tools.ts";
 import { LAWYER_AI_TOOLS } from "../../constants/lawyerAiCatalog.ts";
+import { allowedHubTools, hubCardsFor, LEGACY_AI_TOOLS } from "../../app/ai/_hub/hubCards.ts";
+import { getPermissions } from "../../hooks/userPermissions.ts";
+import { CONSULTANT_BLOCKED_PREFIXES } from "../auth/practiceKind.ts";
 
 const src = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
@@ -78,8 +81,11 @@ test("the group goes in for a real admin in a working view only", () => {
 
 test("wiring: hub, sidebar, the screen gate and the /ai notice", () => {
   const hub = src("app/ai/_hub/AiHub.tsx");
-  assert.match(hub, /const adminTools = useAdminToolsView\(\)\.showAll;/);
-  assert.match(hub, /const shownTools = adminTools\s*\? adminAiOrder\(withSimpleBadge\)\.map\(\(t\) => \(\{ \.\.\.t, badge: undefined, badgeAr: undefined, badgeEn: undefined \}\)\)/);
+  assert.match(hub, /const \{ showAll: adminTools, simulatesConsultant \} = useAdminToolsView\(\);/);
+  // l26 (owner, 4 Dec 2026): the all-tools view goes through hubCardsFor, dead cards out (reverses l24).
+  assert.match(hub, /const shownTools = hubCardsFor\(hubUser, simpleContractLive, \{ adminShowAll: adminTools, negotiatorLive \}\);/);
+  const cards = src("app/ai/_hub/hubCards.ts");
+  assert.match(cards, /return adminAiOrder\(withoutDeadHubCards\(cards, "admin"\)\)\.map\(\(t\) => \(\{ \.\.\.t, badge: undefined, badgeAr: undefined, badgeEn: undefined \}\)\);/);
   assert.match(src("components/dashboard/SharedSidebar.tsx"), /const groups = withAdminAiGroup\(lockedGroups, isRealAdmin && adminBypassesUiGates\(sessionUserType, adminSim\), userType\);/);
   const hook = src("hooks/useToolUsable.ts");
   assert.match(hook, /const admin = useAdminToolsView\(\)\.showAll;/);
@@ -89,4 +95,56 @@ test("wiring: hub, sidebar, the screen gate and the /ai notice", () => {
   assert.match(notice, /أدوات الذكاء كلها تعمل لك فعلاً، حتى المتوقفة للمستخدمين/);
   assert.match(notice, /تكلفة حقيقية لدى مزوّد الذكاء/);
   assert.doesNotMatch(notice, /الأداة المتوقفة لا تعمل/);
+});
+
+test("l26: the admin's «مستشار (م ١٨)» preview is drawn the /ai hub of a real consultant — no pleading card", () => {
+  const PLEADING = ["/ai/brief-check", "/ai/wargaming", "/ai/analyze-strength", "/ai/najiz-optimizer"];
+  for (const href of PLEADING) assert.ok(CONSULTANT_BLOCKED_PREFIXES.includes(href as never), href);
+  const admin = { userType: "admin", practiceKind: "advocate", country: "SA", permissions: getPermissions("admin", "max") };
+  const consultant = { userType: "lawyer", practiceKind: "consultant", country: "SA", permissions: getPermissions("lawyer", "max") };
+  const hrefs = (u: typeof admin) => hubCardsFor(u, true, { negotiatorLive: true }).map((c) => c.href);
+  // Not vacuous: the four are live cards for the admin out of the preview (and for an advocate).
+  for (const href of PLEADING) {
+    assert.ok(hrefs(admin).includes(href), `${href} is not drawn for the admin at all`);
+    assert.ok(hrefs({ ...consultant, practiceKind: "advocate" }).includes(href), `${href} is not drawn for an advocate`);
+  }
+  // The preview, as AiHub passes it: the admin with practiceKind "consultant".
+  const preview = hrefs({ ...admin, practiceKind: "consultant" });
+  const real = hrefs(consultant);
+  for (const href of PLEADING) {
+    assert.ok(!real.includes(href), `${href}: a real consultant`);
+    assert.ok(!preview.includes(href), `${href}: the admin's consultant preview`);
+  }
+  const hub = src("app/ai/_hub/AiHub.tsx");
+  assert.match(hub, /const hubUser = simulatesConsultant \? \{ \.\.\.user, practiceKind: "consultant" as const \} : user;/);
+  assert.match(hub, /const allowedTools = allowedHubTools\(hubUser\);/);
+});
+
+test("l26 م/١٨: the independent consultant's /ai/analyze card is the client's — /ai/analyze draws him the client analyzer", () => {
+  const advocate = { userType: "lawyer", practiceKind: "advocate", country: "SA", permissions: getPermissions("lawyer", "max") };
+  const consultant = { ...advocate, practiceKind: "consultant" };
+  const admin = { userType: "admin", practiceKind: null, country: "SA", permissions: getPermissions("admin", "max") };
+  const analyzeCard = (u: Parameters<typeof allowedHubTools>[0]) => allowedHubTools(u).find((c) => c.href === "/ai/analyze");
+  const clientCard = LEGACY_AI_TOOLS.find((t) => t.id === "ai:analyze")!;
+  const lawyerTitle = LAWYER_AI_TOOLS.find((t) => t.permission === "ai:analyze")!.titleAr;
+  assert.notEqual(clientCard.titleAr, lawyerTitle, "two different cards");
+
+  // An advocate keeps the lawyer card (the case-brief studio), as does the admin out of the preview.
+  for (const u of [advocate, admin]) {
+    const card = analyzeCard(u);
+    assert.ok(card, `${u.userType}: the analyzer is offered`);
+    assert.equal(card.titleAr, lawyerTitle, u.userType);
+  }
+  // The independent consultant, and the admin's preview of him (AiHub passes practiceKind "consultant"):
+  // the client's card, the same title and description.
+  for (const [who, u] of [["real", consultant], ["preview", { ...admin, practiceKind: "consultant" }]] as const) {
+    assert.deepEqual(analyzeCard(u), clientCard, who);
+    assert.ok(!hubCardsFor(u, true, { negotiatorLive: true }).some((c) => c.titleAr === lawyerTitle), `${who}: no lawyer analyzer card on the hub`);
+  }
+  // A consultant who is an active firm member is not the independent one: /ai/analyze gives him
+  // the studio (isIndependentConsultantSession), so the hub keeps the lawyer card for him.
+  assert.equal(analyzeCard({ ...consultant, firmMembership: { firmId: "firm-1", role: "lawyer" } })?.titleAr, lawyerTitle);
+  // Same rule as the page.
+  const hubSrc = src("app/ai/_hub/hubCards.ts");
+  assert.match(hubSrc, /isIndependentConsultantSession\(user\.userType, user\.practiceKind, !!user\.firmMembership\)/);
 });

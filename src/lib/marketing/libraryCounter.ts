@@ -44,6 +44,63 @@ export function parseLibraryCounter(body: unknown): LibraryCounterReply {
   return { library: lib === null ? null : { count: lib }, founder };
 }
 
+/**
+ * l26 (review): how long one answer of library_counter_public() is kept —
+ * the owner's 60–120 s (the route's `max-age=60`).
+ */
+export const LIBRARY_COUNTER_MEMO_MS = 60_000;
+
+export interface LibraryCounterReaderDeps {
+  /** One call of public.library_counter_public() (the SQL is volatile: it ticks both counters). */
+  call: () => PromiseLike<{ data: unknown; error: unknown }>;
+  /** The clock (tests inject one). */
+  now?: () => number;
+  /** An error or a throw; an empty or malformed answer is not reported. */
+  onFailure?: (reason: unknown) => void;
+}
+
+/**
+ * l26 (review): the one cached reader of the counter. A good answer is kept
+ * for LIBRARY_COUNTER_MEMO_MS; reads while a call is running share it; a
+ * failure or an answer with no counter is null and never kept, so the next
+ * read calls again. The SQL never answers lower, so a newer copy never shows
+ * a smaller number. libraryCounterServer.ts holds the process's one instance
+ * (the public route, the offers and «مساعد نظامي» all read it).
+ */
+export function createLibraryCounterReader(deps: LibraryCounterReaderDeps): () => Promise<LibraryCounterReply | null> {
+  const now = deps.now ?? Date.now;
+  let memo: { at: number; body: LibraryCounterReply } | null = null;
+  let inFlight: Promise<LibraryCounterReply | null> | null = null;
+
+  async function callOnce(): Promise<LibraryCounterReply | null> {
+    const startedAt = now();
+    try {
+      const { data, error } = await deps.call();
+      if (error) {
+        deps.onFailure?.(error);
+        return null;
+      }
+      const body = parseLibraryCounter(data);
+      if (body.library === null && body.founder === null) return null;
+      memo = { at: startedAt, body };
+      return body;
+    } catch (err) {
+      deps.onFailure?.(err);
+      return null;
+    }
+  }
+
+  return () => {
+    if (memo && now() - memo.at < LIBRARY_COUNTER_MEMO_MS) return Promise.resolve(memo.body);
+    if (!inFlight) {
+      inFlight = callOnce().finally(() => {
+        inFlight = null;
+      });
+    }
+    return inFlight;
+  };
+}
+
 /** ١٢٣٤ → ١٬٢٣٤ (the Arabic thousands separator), digits already Arabic-Indic. */
 function groupArabic(s: string): string {
   return s.replace(/[٠-٩]{4,}/g, (run) => run.replace(/\B(?=([٠-٩]{3})+(?![٠-٩]))/g, "٬"));

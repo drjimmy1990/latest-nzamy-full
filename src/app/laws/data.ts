@@ -42,6 +42,8 @@ export interface AmendmentEntry {
   textStatus?: "available" | "unavailable";
   /** File 03 L5 (l12): the amending decree's library id (20261129_70) — a subscriber's, like `source`. */
   decreeId?: string;
+  /** l26 (library 2.7ب-3, 20261226_30): not merged into the article's text — the «تعديلات المادة» fold. */
+  unmerged?: boolean;
 }
 
 export interface ExecutiveRegulation {
@@ -50,6 +52,8 @@ export interface ExecutiveRegulation {
   regNum?: string | null;
   status?: string;
   isSecondaryDisplay?: boolean;
+  /** l26 (task 10): its instrument's place in LawSystem.regulationInstruments (null: none). */
+  instrumentIndex?: number | null;
 }
 
 // One secondary instrument's own articles, flattened across every نظام
@@ -186,6 +190,22 @@ export type LawStatus =
   | "merged_into_parent"
   | "status_undeclared";
 
+/**
+ * l26 (owner 4 Dec, task 10): how a file in the «تشريعات مرتبطة (N)» popup
+ * relates to the law — a parent_law_id child, or one of the owner's own links
+ * from this law (related / affects T / repeals T: THIS law acts on T).
+ */
+export type RelatedLegislationRelation = "child" | "related" | "affects" | "repeals";
+
+export interface RelatedLegislationItem {
+  slug: string;
+  /** The library's own title (never the owner's wording, which may carry a decree). */
+  title: string;
+  type: string;
+  status: LawStatus;
+  relation: RelatedLegislationRelation;
+}
+
 export interface LawSystem {
   // ── الحقول الأساسية الحالية ──
   id: string;
@@ -242,6 +262,12 @@ export interface LawSystem {
     count: number;
     children: Array<{ slug: string; title: string; type: string; status: LawStatus; issueDate?: string }>;
   } | null;
+  /**
+   * l26 (task 10): the header's «تشريعات مرتبطة (N)» — the children above, then
+   * the owner's related / affects / repeals links resolved in the library,
+   * one per slug. Absent from an older API.
+   */
+  relatedLegislation?: RelatedLegislationItem[];
 
   /**
    * The document's kind exactly as the source states it, straight from

@@ -76,3 +76,34 @@ test("item ٩: the reader prints no identity-card table in the preamble; the sid
   assert.match(sidebar, /<DecreeMetaRows isDark=\{isDark\} isRTL=\{isRTL\} order=\{order\} issuerLabel=\{issuerLabel\} extraFields=\{extraFields\} \/>/);
   assert.match(sidebar, /\{extraFields\.map\(\(f\) => \(/);
 });
+
+// ── l26 (owner ١٠, library reply 2026-12-04 §5): «الرابط الرسمي» ────────────
+// The parser fills official_url from `source` when a file has no link, so
+// 597 orders carry an issuer's NAME there («المركز الوطني للوثائق والمحفوظات»,
+// «ncar.gov.sa»). Rendered as href it became the broken relative path
+// /laws/orders/المركز الوطني…. Only an http(s) URL is a link; anything else is text.
+
+test("l26: only an http(s) official_url is a link; a name or a bare host is plain text", async () => {
+  const { decreeOfficialSource } = await import("./decreeSideFields.ts");
+  assert.deepEqual(decreeOfficialSource("https://ncar.gov.sa/x"), { kind: "link", href: "https://ncar.gov.sa/x" });
+  assert.deepEqual(decreeOfficialSource(" http://laws.boe.gov.sa/BoeLaws/Laws/Viewer/1 "), { kind: "link", href: "http://laws.boe.gov.sa/BoeLaws/Laws/Viewer/1" });
+  assert.deepEqual(decreeOfficialSource("المركز الوطني للوثائق والمحفوظات"), { kind: "text", text: "المركز الوطني للوثائق والمحفوظات" });
+  assert.deepEqual(
+    decreeOfficialSource("المركز الوطني للوثائق والمحفوظات  (دار الوثائق ncar.gov.sa)"),
+    { kind: "text", text: "المركز الوطني للوثائق والمحفوظات (دار الوثائق ncar.gov.sa)" },
+  );
+  for (const notALink of ["ncar.gov.sa", "/laws/orders/x", "javascript:alert(1)", "https://", "ftp://ncar.gov.sa/x"]) {
+    assert.equal(decreeOfficialSource(notALink)?.kind, "text", notALink);
+  }
+  for (const nothing of ["", "   ", "—", null, undefined, 5]) assert.equal(decreeOfficialSource(nothing), null, String(nothing));
+});
+
+test("l26: the side card's official row takes its href from the guard, never from order.official_url", () => {
+  const sidebar = readFileSync(new URL("./orders/[slug]/_sidebar.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.doesNotMatch(sidebar, /href=\{order\.official_url\}/);
+  assert.match(sidebar, /const officialSource = decreeOfficialSource\(order\.official_url\);/);
+  assert.match(sidebar, /officialSource\.kind === "link" \? \(\s*<a\s+href=\{officialSource\.href\}/);
+  // The text branch is a span, not an anchor.
+  assert.match(sidebar, /\) : \(\s*<span[^>]*>\{officialSource\.text\}<\/span>\s*\)\}/);
+  assert.equal((sidebar.match(/<a\b/g) ?? []).length, 1, "one anchor in the side card: the guarded link");
+});

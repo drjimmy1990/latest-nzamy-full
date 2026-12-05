@@ -357,5 +357,5 @@ export function businessIntakeNoticeAr(entityName: unknown): string {
   const name = accountDisplayName(entityName);
   return name
     ? `سيُقدَّم هذا الطلب باسم ${name}`
-    : "سيُقدَّم هذا الطلب باسم منشأتك المسجَّلة، لا باسمك الشخصي";
+    : "سيُقدَّم هذا الطلب باسم شركتك المسجَّلة، لا باسمك الشخصي";
 }

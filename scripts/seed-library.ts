@@ -979,6 +979,10 @@ export async function seedLaws(
             paragraphs: String(amends[ai].paragraphs || "").trim() || null,
             text_status: amends[ai].text_status === "available" || amends[ai].text_status === "unavailable" ? amends[ai].text_status : null,
             position: ai,
+            // l26 (library 2.7ب-3) — REQUIRES migration 20261226_30 (the owner
+            // loader's preflight stops before the first write without it): a
+            // card from a «تعديلات المادة» block, shown in its own fold.
+            unmerged: amends[ai].unmerged === true,
           });
         }
 

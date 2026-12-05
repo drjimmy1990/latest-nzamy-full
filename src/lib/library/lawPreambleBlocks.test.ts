@@ -435,3 +435,143 @@ test("extractLawCard lifts only the card; the موجز and the rest stay", () =>
   assert.doesNotMatch(rest, /بطاقة تعريف/);
   assert.deepEqual(extractLawCard("نص فقط"), { card: null, rest: "نص فقط" });
 });
+
+// ── l26 (library reply 2026-12-04 §5): «بطاقة وثيقة تنظيمية» ───────────────
+// A table the library made itself, at the top of a decree's preamble inside a
+// centred <div>, with a `---` rule under it. Its fields (name, issuer, number
+// and date, section) repeat the side card: it is DROPPED, never lifted as a
+// card. Synthetic fixture shaped from the library's description of decree 282.
+const REGULATORY_CARD = [
+  '<div align="center">',
+  "",
+  "| بطاقة وثيقة تنظيمية | |",
+  "| :---: | :---: |",
+  "| **اسم الوثيقة** | آلية تجريبية للأجور والمكافآت |",
+  "| **الجهة المصدرة** | — |",
+  "| **رقم وتاريخ الإصدار** | 282 — 1439-10-11 |",
+  "| **التصنيف** | تعاميم |",
+  "",
+  "</div>",
+  "",
+  "---",
+];
+
+test("l26: «بطاقة وثيقة تنظيمية», its centred frame and the rule under it leave the preamble; the H1 and the prose stay", () => {
+  const text = ["# قرار وزاري رقم (282)", "", ...REGULATORY_CARD, "", "## الديباجة", "", "إن الوزير، بناءً على الصلاحيات المخولة له …"].join("\n");
+  const out = extractLawPreambleBlocks(text);
+  assert.equal(out.rest, "# قرار وزاري رقم (282)\n\n## الديباجة\n\nإن الوزير، بناءً على الصلاحيات المخولة له …");
+  assert.equal(out.metadataCard, null, "never lifted as a card");
+  // CRLF reads like LF
+  assert.equal(extractLawPreambleBlocks(text.replace(/\n/g, "\r\n")).rest, out.rest);
+});
+
+test("l26: a one-column title row in bold and a frame with no </div> are dropped too", () => {
+  const text = [
+    '<div align="center">',
+    "",
+    "| **بطاقة وثيقة تنظيمية** |",
+    "|:---:|",
+    "| اسم الوثيقة: آلية تجريبية |",
+    "| الجهة المصدرة: — |",
+    "",
+    "---",
+    "",
+    "نص الديباجة.",
+  ].join("\n");
+  assert.equal(extractLawPreambleBlocks(text).rest, "نص الديباجة.");
+});
+
+test("l26: a 📊 card after «بطاقة وثيقة تنظيمية» keeps its rows in «main»; the library's rows appear nowhere", () => {
+  const text = [
+    ...REGULATORY_CARD,
+    "",
+    "### 📊 بطاقة تعريف القرار",
+    "",
+    "| الحقل | القيمة |",
+    "| :--- | :--- |",
+    "| **نوع الوثيقة** | قرار وزاري |",
+    "| **تاريخ النشر** | 1439/10/20هـ |",
+    "",
+    "نص الديباجة.",
+  ].join("\n");
+  const out = extractLawPreambleBlocks(text);
+  assert.deepEqual(out.metadataCard, {
+    main: [
+      { key: "نوع الوثيقة", value: "قرار وزاري" },
+      { key: "تاريخ النشر", value: "1439/10/20هـ" },
+    ],
+    more: [],
+  });
+  assert.equal(out.rest, "نص الديباجة.");
+  assert.doesNotMatch(JSON.stringify(out), /بطاقة وثيقة تنظيمية|اسم الوثيقة|رقم وتاريخ الإصدار|<div/);
+});
+
+test("l26: a centred header with prose, and a table with another title, are not touched", () => {
+  const header = [
+    '<div align="center">',
+    "",
+    "**المملكة العربية السعودية**",
+    "**الأمانة العامة لمجلس الوزراء**",
+    "",
+    "</div>",
+    "",
+    "---",
+    "",
+    "| الوثيقة | الرقم |",
+    "| :--- | :--- |",
+    "| قرار | 282 |",
+    "",
+    "نص الديباجة.",
+  ].join("\n");
+  assert.equal(extractLawPreambleBlocks(header).rest, header);
+});
+
+test("l26: a centred frame that holds more than the card keeps its frame and the rest; only the table goes", () => {
+  const text = [
+    '<div align="center">',
+    "",
+    "**المملكة العربية السعودية**",
+    "",
+    "| بطاقة وثيقة تنظيمية | |",
+    "| :---: | :---: |",
+    "| **اسم الوثيقة** | آلية تجريبية |",
+    "",
+    "</div>",
+    "",
+    "نص الديباجة.",
+  ].join("\n");
+  assert.equal(
+    extractLawPreambleBlocks(text).rest,
+    '<div align="center">\n\n**المملكة العربية السعودية**\n\n</div>\n\nنص الديباجة.',
+  );
+});
+
+// The real shape, read from prod 2026-12-05 (the one decrees_circulars row
+// that still holds it): the title cell has a suffix («… واستراتيجية»), one
+// column, a `# title` above the frame, blank lines inside the div. Values synthetic.
+test("l26: the real «بطاقة وثيقة تنظيمية واستراتيجية» shape goes; the title and «بسم الله» stay", () => {
+  const text = [
+    "# وثيقة تجريبية للتنظيم",
+    "",
+    '<div align="center">',
+    "",
+    "| بطاقة وثيقة تنظيمية واستراتيجية |",
+    "| :--- |",
+    "| **اسم الوثيقة:** وثيقة تجريبية للتنظيم |",
+    "| **الجهة المصدرة:** جهة تجريبية |",
+    "| **رقم وتاريخ التوجيه السامي:** الأمر السامي البرقي رقم (1) وتاريخ 1440/01/01هـ |",
+    "| **رقم وتاريخ قرار المجلس:** قرار رقم (2) وتاريخ 1440/02/02هـ |",
+    "| **المستند النظامي:** مستند تجريبي |",
+    "",
+    "</div>",
+    "",
+    "---",
+    "",
+    "بسم الله الرحمن الرحيم",
+    "المملكة العربية السعودية",
+  ].join("\n");
+  const out = extractLawPreambleBlocks(text);
+  assert.equal(out.rest, "# وثيقة تجريبية للتنظيم\n\nبسم الله الرحمن الرحيم\nالمملكة العربية السعودية");
+  assert.equal(out.metadataCard, null);
+  assert.equal(extractLawPreambleBlocks(text.replace(/\n/g, "\r\n")).rest, out.rest);
+});

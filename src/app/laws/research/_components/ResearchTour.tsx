@@ -7,6 +7,9 @@
  * attachments, which are not built (phases C/D/F); these four describe what
  * the page does today. «إغلاق وعدم الإظهار» is remembered in this browser
  * (try/catch: a blocked storage only means the tour may show again).
+ * l26 (owner 4 Dec: the tour covered the question box again after a close):
+ * EVERY close is remembered — the X, the backdrop, Escape and «تم» too — so
+ * it opens by itself once; «جولة في الواجهة» still opens it on request.
  */
 import { useCallback, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { X } from "@phosphor-icons/react";
@@ -83,12 +86,17 @@ export function ResearchTour({ open, onClose, isDark }: { open: boolean; onClose
     };
   }, [open, step.target, measure]);
 
+  const close = useCallback(() => {
+    writeTourHidden();
+    onClose();
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, close]);
 
   if (!open) return null;
 
@@ -106,7 +114,7 @@ export function ResearchTour({ open, onClose, isDark }: { open: boolean; onClose
 
   return (
     <div className="fixed inset-0 z-[90]" dir="rtl">
-      <div className="absolute inset-0 bg-black/25" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-black/25" onClick={close} aria-hidden="true" />
       {box && (
         <div
           aria-hidden="true"
@@ -125,14 +133,14 @@ export function ResearchTour({ open, onClose, isDark }: { open: boolean; onClose
           <span className="rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ background: "rgba(200,167,98,0.14)", color: "#C8A762" }}>
             خطوة {["١", "٢", "٣", "٤"][idx]} من ٤
           </span>
-          <button type="button" onClick={onClose} aria-label="إغلاق الجولة" className={`rounded-lg border p-1 ${btn} ${isDark ? "border-white/10" : "border-slate-200"}`}>
+          <button type="button" onClick={close} aria-label="إغلاق الجولة" className={`rounded-lg border p-1 ${btn} ${isDark ? "border-white/10" : "border-slate-200"}`}>
             <X size={12} />
           </button>
         </div>
         <h4 id="research-tour-title" className="text-[14px] font-bold">{step.title}</h4>
         <p className={`text-[12.5px] leading-relaxed ${isDark ? "text-zinc-300" : "text-slate-600"}`}>{step.desc}</p>
         <div className="flex items-center justify-between pt-1">
-          <button type="button" onClick={() => { writeTourHidden(); onClose(); }} className={`text-[12px] hover:underline ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+          <button type="button" onClick={close} className={`text-[12px] hover:underline ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
             إغلاق وعدم الإظهار
           </button>
           <div className="flex items-center gap-1.5">
@@ -143,7 +151,7 @@ export function ResearchTour({ open, onClose, isDark }: { open: boolean; onClose
             )}
             <button
               type="button"
-              onClick={() => (last ? onClose() : setIdx((i) => i + 1))}
+              onClick={() => (last ? close() : setIdx((i) => i + 1))}
               className={`rounded-xl px-3.5 py-1.5 text-[12px] font-bold text-white ${btn}`}
               style={{ background: "#0B3D2E" }}
             >

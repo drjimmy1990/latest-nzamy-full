@@ -93,11 +93,11 @@ export const CORPORATE_SIDEBAR: SidebarGroup[] = [
     items: [
       { label: "نظرة عامة", labelEn: "Overview", href: "/dashboard/business", icon: "SquaresFour" },
       // Owner item ٨ — «ارفع وثائق المنشأة مرة واحدة وأرفقها بنقرة».
-      { label: "خزنة وثائق المنشأة", labelEn: "Company Documents", href: "/dashboard/business/documents", icon: "FolderOpen" },
+      { label: "خزنة وثائق الشركة", labelEn: "Company Documents", href: "/dashboard/business/documents", icon: "FolderOpen" },
     ],
   },
   {
-    title: "إدارة المنشأة", titleEn: "Company",
+    title: "إدارة الشركة", titleEn: "Company",
     items: [
       { label: "القضايا", labelEn: "All Cases", href: "/dashboard/business/cases", icon: "Gavel" },
       { label: "العقود", labelEn: "Company Contracts", href: "/dashboard/business/contracts", icon: "FileText" },
@@ -110,7 +110,7 @@ export const CORPORATE_SIDEBAR: SidebarGroup[] = [
       // Owner decision ٣٦ (2026-10-17): the company data, edited by the owner or
       // a delegate registered in «التفويض» — for ANY account type that belongs
       // to the company (/api/v1/business/profile).
-      { label: "بيانات المنشأة", labelEn: "Company Data", href: "/dashboard/business/company", icon: "Buildings" },
+      { label: "بيانات الشركة", labelEn: "Company Data", href: "/dashboard/business/company", icon: "Buildings" },
     ],
   },
   {

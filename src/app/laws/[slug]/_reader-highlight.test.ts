@@ -85,6 +85,14 @@ test("MD colours every markdown line through highlightSafeHtml, never raw", () =
   assert.match(body, /const hlTerms = highlight && hlCtx \? hlCtx\.parsed\.terms : NO_TERMS;/);
 });
 
+test("l26: each regulation item's box is coloured by the search like the merged text it replaces", () => {
+  // The «عرض الكل» section (the last copy wrapper; the regulation view's comes first).
+  const start = reader.lastIndexOf("<div id={`exec-reg-${article.id}`}");
+  const section = reader.slice(start, reader.indexOf("{historicRegulationDetails}", start));
+  assert.match(section, /<MD text=\{rows\[item\.index\]\?\.text \?\? ""\} isDark=\{isDark\} isRTL=\{isRTL\} fontClass=\{fontClass\} \/>/);
+  assert.doesNotMatch(section, /highlight=\{false\}/);
+});
+
 test("locked previews are never coloured (the paywall text stays as it was)", () => {
   const previews = reader.match(/<MD text=\{[^}]*\.slice\(0, 2\)[^\n]*\/>/g) ?? [];
   assert.equal(previews.length, 3);
@@ -98,7 +106,8 @@ test("article number, title, regulation ref and the amendment history are colour
   // subtitle — the lifted heading, else the regulation's name taken from the
   // per-article ref (never a bare ordinal; 2026-11-08 prod data).
   assert.match(reader, /<Hl text=\{regulationSubtitle\} \/>/);
-  assert.match(reader, /const regulationSubtitle = \(article\.regulationHeading \|\| regulationNameFromRefs\(mergedReg\?\.ref\) \|\| ""\)\.trim\(\);/);
+  // l26 fix round 1: under a «عرض الكل» filter, the shown regulation's name before the lifted heading.
+  assert.match(reader, /const regulationSubtitle = \(\(regulationFiltered \? "" : article\.regulationHeading\) \|\| regulationNameFromRefs\(mergedReg\?\.ref\) \|\| ""\)\.trim\(\);/);
   assert.match(reader, /<Hl text=\{amend\.summary\} \/>/);
   assert.match(reader, /<Hl text=\{amend\.source\} \/>/);
   // A match inside a folded part opens it.

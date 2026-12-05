@@ -232,7 +232,14 @@ test("bug 3: «✨ أُضيفت هذه المادة بموجب …» is a notice
   const { file } = lawFile([article("61 مكرر", "المادة الحادية والستون مكرر", body, "added")]);
   const art = parseLaws(file).laws[0].chapters[0].articles[0];
   assert.equal(art.original_text, undefined, "no prior text");
-  assert.equal(art.amendments.length, 0, "an older block's bare notice makes no card");
+  // l26 (library 2.10-2): a lone notice with no anchor is now a card of its
+  // own — its description is the notice, it has no prior text, no date.
+  assert.equal(art.amendments.length, 1, "an older block's lone notice makes ONE card");
+  const card = art.amendments[0];
+  assert.equal(card.summary, ADDED_NOTICE.replace(/^✨ /, ""), "the notice, without its decorative emoji, is the card's description");
+  assert.equal(card.original_text, undefined, "the notice is never the card's prior text");
+  assert.equal(card.date, "");
+  assert.equal(card.decree, "");
   assert.equal(art.unparsed_details, undefined, "and is not quarantined either");
 });
 
@@ -245,6 +252,42 @@ test("bug 3: in an anchor's stretch the notice is that card's description", () =
   assert.equal(h.records.length, 1);
   assert.equal(h.records[0].texts.length, 0);
   assert.match(h.records[0].notes[0], /أُضيفت هذه المادة بموجب المرسوم الملكي رقم \(م\/56\)/);
+});
+
+// l26 pin (library 2.10-2: the library anchored 103 such blocks with AMENDMENT):
+// an anchored block yields exactly ONE card, never a second from the lone-notice
+// rule — whichever side of the anchor the notice is written on.
+for (const [order, lines] of [
+  ["anchor, then the notice", [anchor({ type: "إضافة", decree: "م/56", date: "1427/09/04" }), ADDED_NOTICE]],
+  ["the notice, then the anchor", [ADDED_NOTICE, anchor({ type: "إضافة", decree: "م/56", date: "1427/09/04" })]],
+] as const) {
+  test(`l26 pin: an AMENDMENT-anchored lone notice is one card (${order})`, () => {
+    const body = ["النص الحالي للمادة المضافة.", "", "<details>", "<summary>📜 الإصدارات السابقة</summary>", "", ...lines, "", "</details>"].join("\n");
+    const { file, reportDir } = lawFile([article("61 مكرر", "المادة الحادية والستون مكرر", body, "added")]);
+    const art = parseLaws(file, reportDir).laws[0].chapters[0].articles[0];
+    assert.equal(art.amendments.length, 1, "one anchor = one card, the notice is its description");
+    assert.equal(art.amendments[0].date, "1427/09/04");
+    assert.equal(art.amendments[0].decree, "م/56");
+    assert.match(art.amendments[0].summary, /^أُضيفت هذه المادة بموجب المرسوم الملكي رقم \(م\/56\)/);
+    assert.equal(art.amendments[0].original_text, undefined);
+    assert.equal(art.original_text, undefined);
+    assert.equal(report(reportDir).counts.anchorProblems, 0, "the AMENDMENT anchor is counted as read");
+  });
+}
+
+test("l26 2.10-2 (control): a lone «عُدّلت … بموجب» notice in an older block is a card too; a block with prior text is unchanged", () => {
+  const lone = extractArticleHistory(["<details>", "<summary>📜 الإصدارات السابقة</summary>", "عُدّلت هذه المادة بموجب المرسوم الملكي رقم (م/9) وتاريخ 1440/01/01هـ.", "</details>"].join("\n"), "amended");
+  assert.equal(lone.records.length, 1);
+  assert.equal(lone.records[0].anchor, null);
+  assert.deepEqual(lone.records[0].texts, []);
+  assert.deepEqual(lone.records[0].notes, ["عُدّلت هذه المادة بموجب المرسوم الملكي رقم (م/9) وتاريخ 1440/01/01هـ."]);
+  assert.deepEqual(lone.entries, [], "never a prior text");
+  const withText = extractArticleHistory(
+    ["<details>", "<summary>📜 الإصدارات السابقة</summary>", "📝 **عُدّلت هذه المادة بموجب:** المرسوم الملكي رقم (م/95)", "**النص قبل التعديل:**", "> النص القديم.", "</details>"].join("\n"),
+    "amended",
+  );
+  assert.equal(withText.records.length, 1, "the reference label still describes the text's card — no extra card");
+  assert.deepEqual(withText.records[0].texts.map((t) => t.original_text), ["النص القديم."]);
 });
 
 test("bug 3 (control): a notice followed by an unlabelled prior text in a second paragraph keeps the text", () => {

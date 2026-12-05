@@ -65,6 +65,9 @@
         300
       ],
       "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
       "parameters": {
         "resource": "text",
         "operation": "message",

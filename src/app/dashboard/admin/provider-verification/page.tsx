@@ -62,8 +62,8 @@ function RegistryLine({ match, isDark }: { match: RegistryMatch; isDark: boolean
  */
 const SIGNUP_LINK_FRESH_MS = 4 * 60 * 1000;
 
-function SignupLine({ view, accountStatus, isDark, readAt, onStale }: { view: SignupVerificationView; accountStatus: string; isDark: boolean; readAt: { current: number }; onStale: () => void }) {
-  const { headline, tone, lines } = describeSignupView(view, accountStatus);
+function SignupLine({ view, accountStatus, profileLicenceOnFile, isDark, readAt, onStale }: { view: SignupVerificationView; accountStatus: string; profileLicenceOnFile: boolean; isDark: boolean; readAt: { current: number }; onStale: () => void }) {
+  const { headline, tone, lines } = describeSignupView(view, accountStatus, profileLicenceOnFile);
   const cls = isDark ? REGISTRY_TONE[tone].dark : REGISTRY_TONE[tone].light;
   return (
     <div className="mt-2 text-[11px] leading-relaxed">
@@ -630,6 +630,7 @@ export default function ProviderVerificationPage() {
                     <SignupLine
                       view={r.signupVerification}
                       accountStatus={r.status}
+                      profileLicenceOnFile={r.profileLicenceOnFile === true}
                       isDark={isDark}
                       readAt={readAt}
                       onStale={() => {

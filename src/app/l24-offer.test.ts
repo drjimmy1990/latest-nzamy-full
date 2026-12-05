@@ -64,6 +64,8 @@ import {
 import { LAWS_CTA_PLANS, lawsCounterCta } from "../lib/marketing/libraryCounter.ts";
 import { LIBRARY_OFFER_JSONLD_NAME, buildLibraryOfferJsonLd } from "../lib/publicSeo/structuredData.ts";
 import { libraryEndsAtAr } from "../lib/libraryAccess.ts";
+import { lawsOfferDurationAnswerAr } from "../lib/campaigns/lawsOfferV4.ts";
+import { riyadhDateAr } from "../lib/founder/founderWindow.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = join(SRC, "..");
@@ -315,4 +317,29 @@ test("the hero video: the owner's new cut under a new name (a cached copy of the
   assert.ok(existsSync(video) && statSync(video).size < 8_000_000, "a web size");
   assert.equal(existsSync(join(ROOT, "public/media/laws-offer/library-researcher-16x9-720p.mp4")), false);
   assert.ok(existsSync(join(ROOT, "public/media/laws-offer/library-researcher-poster-16x9.jpg")), "the poster stays (its frame is unchanged)");
+});
+
+// ── l26: the FAQ's «كم مدة العرض؟» ─────────────────────────────────────────────
+
+// Owner 4 Dec (file 01): a viewer the offer is not for (`ineligible`) sees no
+// countdown, yet the answer said «يظهر عدّادها في أعلى الصفحة». It now names the
+// campaign's last day from its row — riyadhDateAr(campaign.endsAt), as
+// /laws-offer-terms does — and with no readable end it names no date at all.
+test("l26: /laws-offer «كم مدة العرض؟» names the campaign's last Riyadh day from its row, never the countdown", () => {
+  const endsOnAr = riyadhDateAr(Date.parse("2027-01-31T23:59:59+03:00"));
+  assert.equal(endsOnAr, "٣١ يناير ٢٠٢٧");
+  assert.equal(
+    lawsOfferDurationAnswerAr(endsOnAr),
+    "مدتان منفصلتان: الحملة نفسها لفترة محدودة تنتهي في نهاية يوم ٣١ يناير ٢٠٢٧ بتوقيت الرياض، أما أنت فتحصل على ٣٠ يوماً كاملة من لحظة تفعيلك لا من بداية الحملة.",
+  );
+  assert.equal(
+    lawsOfferDurationAnswerAr(null),
+    "مدتان منفصلتان: الحملة نفسها لفترة محدودة، أما أنت فتحصل على ٣٠ يوماً كاملة من لحظة تفعيلك لا من بداية الحملة.",
+  );
+  const page = code("app/laws-offer/page.tsx");
+  assert.doesNotMatch(page, /عدّادها|يظهر عداد/, "the countdown is not there for every viewer");
+  assert.ok(page.includes("const faq = lawsOfferFaq(riyadhDateAr(Date.parse(campaign.endsAt)));"), "built from the row the page read");
+  assert.ok(page.includes("a: lawsOfferDurationAnswerAr(endsOnAr),"));
+  assert.ok(page.includes("{faq.map(({ q, a }) => ("));
+  assert.ok(!page.includes("{FAQ.map("), "no module-level FAQ left");
 });

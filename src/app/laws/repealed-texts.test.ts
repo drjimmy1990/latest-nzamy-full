@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildCitation } from "./[slug]/_citation.ts";
+import { mergedRegulationOf } from "./[slug]/_regulation-items.ts";
 
 const cards = readFileSync(new URL("./components/LawsTabContent.tsx", import.meta.url), "utf8");
 const reader = readFileSync(new URL("./[slug]/_article-components.tsx", import.meta.url), "utf8");
@@ -75,7 +76,11 @@ test("6-Nov #17/#18: «أُلغيت … بموجب» shown, prior wording folded
 });
 
 test("#26: an empty regulation row is no block (no heading over nothing)", () => {
-  assert.match(reader, /const rows = \(a\.regulations \?\? \[\]\)\.filter\(\(r\) => \(r\.text \|\| ""\)\.trim\(\)\);\s*if \(rows\.length === 0\) return null;/);
+  // l26 fix round 1: the merge moved to _regulation-items.ts (mergedRegulationOf),
+  // the card's getMergedReg delegates to it — the rule is tested there by behaviour.
+  assert.match(reader, /function getMergedReg\([^)]*\): MergedRegulation \| null \{\s*return mergedRegulationOf\(a\.regulations, items\);/);
+  assert.equal(mergedRegulationOf([{ ref: "لائحة", text: "  \n " }]), null, "only text-less rows: no block");
+  assert.equal(mergedRegulationOf([{ ref: "لائحة", text: "" }, { ref: "لائحة", text: "نص" }])?.text, "نص", "a text-less row is left out");
   assert.match(reader, /\{viewMode !== "law" && \(mergedReg \|\| historicRegulationDetails\) && \(/);
 });
 

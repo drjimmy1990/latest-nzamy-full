@@ -34,6 +34,7 @@ import { adminViewSuffix, type AdminView, type ViewStorage } from "./shellContex
 import { getRoleLabel } from "../../constants/navigation.types.ts";
 import { getSidebarByUserType } from "../../constants/navigation.sidebars.ts";
 import type { SidebarGroup } from "../../constants/navigation.types.ts";
+import { draftKindFromMemo } from "../ai/draftKinds.ts";
 
 function memoryStorage(initial: Record<string, string> = {}): ViewStorage & { data: Map<string, string> } {
   const data = new Map(Object.entries(initial));
@@ -208,9 +209,21 @@ test("S6-T17: the shells take the menu sub-role from simulatedNavIdentity, else 
     /resolveGovernmentRole\(simId\?\.governmentRole \?\? user\.governmentRole\)/);
 });
 
+// l26 (owner 4 Dec): the government home's role chip printed «قاضي — الجهة
+// الحكومية» as if «الجهة الحكومية» were the entity's name. It names the
+// account's own entity when it has one, else the role alone — and under «عرض
+// كـ» never the admin's own entity (the simulated judge has none of his).
+test("l26: the government role chip reads «{label} — {entityName}» only with an entity name, else «{label}»", () => {
+  const c = code(readSrc("app/dashboard/government/page.tsx"));
+  assert.match(c, /const entityName = simId \? null : user\.affiliation\?\.entityName\?\.trim\(\) \|\| null;/);
+  assert.match(c, /\{entityName \? `\$\{meta\.label\} — \$\{entityName\}` : meta\.label\}/);
+  assert.doesNotMatch(c, /— الجهة الحكومية/);
+});
+
 test("M7: the sidebar header names the admin's view for every dashboard, never a bare role", () => {
   const c = code(readSrc("components/dashboard/SharedSidebar.tsx"));
-  assert.match(c, /const viewSuffix = adminViewSuffix\(sessionUserType, userType, isAr\)\s*\?\? \(sessionUserType === "admin" && userType && userType !== "admin" \? getRoleLabel\(userType, isAr\) : null\);/);
+  // l26 (م/١٨) changed this pin on purpose: the simulated sub-role names the consultant view.
+  assert.match(c, /const viewSuffix = adminViewSuffix\(sessionUserType, userType, isAr, simId\?\.practiceKind\)\s*\?\? \(sessionUserType === "admin" && userType && userType !== "admin" \? getRoleLabel\(userType, isAr\) : null\);/);
   assert.match(c, /const roleLabel = viewSuffix\s*\? `\$\{getRoleLabel\("admin", isAr\)\} · \$\{viewSuffix\}`/);
   // The labels it falls back to exist for every non-lawyer view (lawyer keeps «وضع المحامي»).
   for (const v of ["firm", "individual", "corporate", "micro", "provider", "government", "ngo"] as const) {
@@ -270,6 +283,81 @@ test("S6-T18: the three gates use the helpers; the session role still feeds quic
   assert.match(firm, /<QuickAddProvider scope="firm" firmRole=\{sessionRole\}/, "quick add keeps the session role");
   assert.match(firm, /<UserTypeGuard allowedTypes=\{\["firm", "admin"\]\}>/);
   assert.doesNotMatch(firm.slice(firm.indexOf("simulatedFirmRole(")), /setDemoSession\([^)]*simulated/, "the simulation never rewrites the session");
+});
+
+// ─── l26 (owner package 4 Dec, م/١٨): a faithful consultant preview ───────────
+
+test("l26 م/١٨: both layouts lock the consultant preview where the proxy sends a real consultant home", () => {
+  for (const r of ["app/dashboard/lawyer/layout.tsx", "app/ai/layout.tsx"]) {
+    const c = code(readSrc(r));
+    assert.match(c, /const \{ simulatesConsultant \} = useAdminToolsView\(\);/, r);
+    assert.match(c, /const previewLocked = consultantPreviewLocks\(simulatesConsultant, pathname\);/, r);
+    assert.match(c, /<ReservedLock \/>/, r);
+    assert.equal(importsSimulation(readSrc(r)), false, `${r}: the hook, never the simulation module`);
+  }
+  // The brief's predicate, verbatim, behind the one helper both layouts ask.
+  assert.match(
+    code(readSrc("lib/nav/shellContext.ts")),
+    /return simulatesConsultant && isConsultantScopedPagePath\(pathname\) && !isConsultantAllowedPath\(pathname\);/,
+  );
+  // The lock replaces the content slot only: the guard and the sidebar stay.
+  const lawyer = code(readSrc("app/dashboard/lawyer/layout.tsx"));
+  assert.match(lawyer, /\{previewLocked \? <ReservedLock \/> : <OfficePlanGuard scope="lawyer">\{children\}<\/OfficePlanGuard>\}/);
+  assert.ok(lawyer.indexOf("<SharedSidebar />") < lawyer.indexOf("previewLocked ?"), "the sidebar is drawn beside the lock");
+  assert.match(lawyer, /<UserTypeGuard allowedTypes=\{\["lawyer", "firm", "provider", "admin"\]\}>/);
+  // /ai: the lock comes first in the tool slot.
+  assert.match(code(readSrc("app/ai/layout.tsx")), /const tool = previewLocked \? \(\s*<ReservedLock \/>\s*\) : lawyerOnlyRefused \? \(/);
+  // The lock panel is the library-only text, not the Art. 18 one.
+  assert.match(code(readSrc("components/ai/ConsultantReservedGate.tsx")), /export function ReservedLock\(\) \{[\s\S]*\{CONSULTANT_RESERVED_MESSAGE\}/);
+});
+
+test("l26 م/١٨: the consultant preview's /dashboard/lawyer is the consultant's library home", () => {
+  const page = code(readSrc("app/dashboard/lawyer/page.tsx"));
+  const hook = page.indexOf("const { simulatesConsultant } = useAdminToolsView();");
+  const loadingReturn = page.indexOf("if (loading) return <LawyerDashboardSkeleton />;");
+  assert.ok(hook > 0 && hook < loadingReturn, "the hook runs before the loading return");
+  assert.match(page, /if \(simulatesConsultant\) return <ConsultantHome \/>;\r?\n\s*if \(isIndependentConsultantSession\(/);
+  assert.equal(importsSimulation(readSrc("app/dashboard/lawyer/page.tsx")), false);
+});
+
+test("l26 م/١٨: /ai/draft under the consultant preview blocks the pleading kinds only", () => {
+  const page = code(readSrc("app/ai/draft/page.tsx"));
+  // l26 Task 6 reads showAll from the same call (the integrated drafter's admin display).
+  assert.match(page, /const \{ simulatesConsultant, showAll: adminShowAll \} = useAdminToolsView\(\);/);
+  assert.match(page, /const consultantBlocked = kind !== null && \(user\.practiceKind === "consultant" \|\| simulatesConsultant\);/);
+  assert.equal(importsSimulation(readSrc("app/ai/draft/page.tsx")), false);
+  // `kind` is non-null for the pleadings only: the specialist modes stay open (a team order).
+  for (const [type, sub] of [["case", "دعوى"], ["reply", "مذكرة رد"], ["appeal", "لائحة استئناف"], ["appeal", "طلب نقض"]] as const) {
+    assert.notEqual(draftKindFromMemo(type, sub), null, `${type}/${sub}`);
+  }
+  for (const type of ["arbitration", "notary", "report", "minutes"]) {
+    assert.equal(draftKindFromMemo(type, "أي نوع"), null, type);
+  }
+});
+
+// ─── l26 Task 5: the firm member preview honours the route guard ──────────────
+
+test("l26 T5: the firm layout hands EntityRouteGuard the previewed role; the guard takes it as a prop only", () => {
+  const guardSrc = readSrc("components/dashboard/EntityRouteGuard.tsx");
+  const guard = code(guardSrc);
+  assert.equal(importsSimulation(guardSrc), false, "the guard imports no simulation module");
+  assert.doesNotMatch(guard, /useAdminToolsView|useAdminSimulation|useAdminView/, "nor a hook that reads it");
+  assert.match(guard, /\n\s*simulatedRole\?: AffiliationRole \| null;/, "an optional prop typed on the session's own role type");
+  assert.match(guard, /export function EntityRouteGuard\(\{ scope, simulatedRole, children \}: EntityRouteGuardProps\)/);
+  // The bypass and the decision live in the pure helper (entityRouteAccess.test.ts pins its behaviour).
+  assert.match(guard, /const decision = getEntityGuardDecision\(\{[^}]*\bisAdmin: user\.userType === "admin",[^}]*\bsimulatedRole,[^}]*\}\);/);
+  assert.doesNotMatch(guard, /if \(user\.userType === "admin"\) return/, "no unconditional admin bypass left in the guard");
+
+  const firm = code(readSrc("app/dashboard/firm/layout.tsx"));
+  assert.match(firm, /<EntityRouteGuard scope="firm" simulatedRole=\{simulatedRole\}>/);
+  assert.match(code(readSrc("app/dashboard/business/layout.tsx")), /<EntityRouteGuard scope="business">/, "the business guard is handed none");
+
+  // R27: the hand-off is a reviewed exception of the firm layout alone.
+  const handOff = 'const simulatedRole = simulatedFirmRole(user.userType, adminSim);\nreturn <EntityRouteGuard scope="firm" simulatedRole={simulatedRole}>{children}</EntityRouteGuard>;';
+  assert.deepEqual(simulationSinks(handOff, "app/dashboard/firm/layout.tsx"), []);
+  assert.notDeepEqual(simulationSinks(handOff), [], "any other file handing it to the guard is a leak");
+  assert.notDeepEqual(simulationSinks(handOff.replace("EntityRouteGuard scope", "RequestForm scope"), "app/dashboard/firm/layout.tsx"), [],
+    "only the guard's simulatedRole prop is exempt in the firm layout");
 });
 
 // ─── R27: the simulation is UI only (source scan) ────────────────────────────
@@ -393,6 +481,7 @@ const SAFE_CALLEES = new Set([
   "withAdminAiGroup", // l12 N2: the pure admin-menu builder (src/lib/ai/adminAiTools.ts) — adds a static group for a real admin, sends nothing
   "adminToolsShown", // l12 N2: the pure boolean behind the admin AI display (src/lib/ai/adminAiTools.ts), sends nothing
   "withJournalMenuRow", // l21-journal: the pure menu transform (src/constants/navigation.journal.ts) — swaps one static row for the static journal row, sends nothing
+  "adminViewSuffix", // l26 م/١٨: the pure header label (src/lib/nav/shellContext.ts) — returns «وضع المستشار القانوني (م/١٨)» or null, sends nothing
 ]);
 /** Built-in methods that cannot send anything; the binding they produce stays tainted, so the later sink is still checked. */
 const PURE_METHODS = new Set([
@@ -418,7 +507,11 @@ const SAFE_BY_FILE: Record<string, ReadonlySet<string>> = {
   // href is a bare dashboard path"). Any other push in the file, e.g. a built string, is a leak.
   "components/dashboard/AdminViewSwitch.tsx": new Set(["router.push:static"]),
   // The display role for FirmRoleContext; its readers are pinned in FIRM_ROLE_READERS.
-  "app/dashboard/firm/layout.tsx": new Set(["FirmRoleContext.Provider.value"]),
+  // l26 T5: EntityRouteGuard's simulatedRole — the guard (no request code, imports no
+  // simulation module) uses it only to decide whether to draw the refusal panel, and
+  // only for a real admin (getEntityGuardDecision): it can show the admin less, never
+  // admit anyone. Pinned by "l26 T5: the firm layout hands EntityRouteGuard…".
+  "app/dashboard/firm/layout.tsx": new Set(["FirmRoleContext.Provider.value", "EntityRouteGuard.simulatedRole"]),
   // The simulated role picks which entries of the page's static maps (ALL_TOOLS,
   // HEADER_ACTIONS_BY_ROLE, QUICK_NAV_BY_ROLE) are shown; each link is that entry's own
   // literal href. Some of those literals carry «?role=judge»-style queries, as they do for

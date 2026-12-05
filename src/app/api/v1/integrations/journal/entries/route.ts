@@ -13,6 +13,7 @@ import {
   type AgentEntryReport,
 } from "@/lib/journal/journalAgent";
 import { agentGate, agentJson, readBodyCapped, storedMediaNames, upsertAgentEntries, upsertAgentIssue } from "@/lib/journal/journalAgentServer";
+import { gateUploadedEntries } from "@/lib/journal/journalGateServer";
 import { mediaFileFor } from "@/lib/journal/journalMediaPath";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -30,6 +31,10 @@ import { join } from "node:path";
  *   a draft → refreshed; approved / in an approved or sent issue → never
  *   touched (kept_approved). The agent never approves, never un-approves.
  *   Per-entry results; one entry's failure does not stop the others.
+ *   Then Layer 1 of the journal gate (l26, journalGateServer.ts) on what was
+ *   written: gate.entries[] says pending (the model checks follow, hourly)
+ *   or held (with the rule codes). Approval is the hourly sweep's, never the
+ *   upload's; gate.state "not_ready" = 20261226_20 has not run.
  * GET ?month=YYYY-MM — what the site holds for the month: each entry's key,
  *   status, approved_at; the month's issue and its status.
  */
@@ -136,6 +141,7 @@ export async function POST(request: NextRequest) {
     outcome.results.forEach((r, i) => {
       results[toWrite[i].at] = r;
     });
+    const gate = await gateUploadedEntries(db, month, outcome.results);
     const issue = issueInput ? await upsertAgentIssue(db, `${month}-01`, issueInput) : null;
 
     const final = results as AgentEntryReport[];
@@ -156,7 +162,7 @@ export async function POST(request: NextRequest) {
         },
       });
     }
-    return agentJson({ month, results: final, totals, issue });
+    return agentJson({ month, results: final, totals, issue, gate });
   } catch (err) {
     console.error("[integrations/journal/entries POST] threw:", err instanceof Error ? err.name : "error");
     return agentJson(DB_FAIL, 500);

@@ -27,10 +27,12 @@
  * Pure: relative imports only (type-only for Supabase), so `node --test` runs it.
  */
 import type { createServiceClient } from "../supabase/server.ts";
-import { parseSearchQuery } from "../../utils/normalizeArabic.ts";
+import { parseSearchQuery, stripTashkeel } from "../../utils/normalizeArabic.ts";
 import { articleDisplayLabel } from "../../app/api/library/laws/[slug]/_article-label.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 import { stripArticleAuditNotes } from "../library/lawPreambleBlocks.ts";
+import { parseArabicArticleNumber } from "../library/articleMentions.ts";
+import { articleBodyFromGraphText, articleRowBody } from "./graphBuilder.ts";
 import { coreTitle, lawNamePattern, rankLaws } from "./citationCheck.ts";
 import { citedStatus, type CitedStatus } from "./citationStatus.ts";
 import { articleRefs, bareArticleNumbers, lawNames, stripFraming } from "./questionRefs.ts";
@@ -60,6 +62,13 @@ export interface RetrieveGraphOptions {
   modelId?: string | null;
   /** Told which path answered and how long the graph took (scripts/graph-gold.mjs). Never throws into the caller. */
   onTrace?: (trace: RetrieveTrace) => void;
+  /**
+   * l26: copies of one article (number + body) take one place
+   * (dedupeSourcesByText), and the graph is asked for room to refill them
+   * (graphArticleFetch). On unless
+   * false — false is for measurement only (scripts/ai-eval-l26.mjs «before»).
+   */
+  textDedupe?: boolean;
 }
 
 /** What one retrieval did — for measurement only; the answer never depends on it. */
@@ -275,6 +284,108 @@ export function inForceFirst<T extends { status?: unknown; law_slug?: unknown }>
   return [...rows.filter((r) => !moved(r)), ...rows.filter(moved)];
 }
 
+/** A hit before the cut: a keyword row or a graph hit — what the dedupe key reads. */
+export interface RetrievedSource {
+  text?: unknown;
+  /** A repealed article keeps its wording here (buildSources reads it the same way). */
+  original_text?: unknown;
+  status?: unknown;
+  law_slug?: unknown;
+  /** A keyword row's article number. */
+  number?: unknown;
+  number_text?: unknown;
+  /** A graph article hit's number (null on a page-numbered document) and its node title. */
+  article_number?: unknown;
+  title?: unknown;
+}
+
+/** Two bodies are one when their first this-many characters match (after the key's normalisation). */
+export const TEXT_KEY_CHARS = 400;
+
+const articleNumberOf = (v: unknown): number | null =>
+  typeof v === "number" || typeof v === "string" ? parseArabicArticleNumber(v) : null;
+
+/** `number|body`: the body without diacritics or tatweel, one space, the first 400 characters. Empty with no body — never a key on the number alone. */
+function dedupeKey(num: number | null, body: string): string {
+  const text = stripTashkeel(body).replace(/\s+/g, " ").trim().slice(0, TEXT_KEY_CHARS);
+  return text ? `${num ?? ""}|${text}` : "";
+}
+
+/** A keyword row (an article, a principle, an open or named article): its article number when it has one + its body (graphBuilder's articleRowBody). */
+export function rowDedupeKey(r: RetrievedSource | null | undefined): string {
+  if (!r) return "";
+  return dedupeKey(articleNumberOf(r.number) ?? articleNumberOf(r.number_text), articleRowBody(r));
+}
+
+/** A graph article hit: its node's article number + the body read back out of the node's text (graphBuilder's articleBodyFromGraphText). */
+export function graphArticleDedupeKey(h: RetrievedSource | null | undefined): string {
+  if (!h) return "";
+  return dedupeKey(articleNumberOf(h.article_number), articleBodyFromGraphText(str(h.text), str(h.title)));
+}
+
+export interface DedupeOptions<T> {
+  /** A hit's key: a keyword row's (rowDedupeKey) unless given — the graph's article hits take graphArticleDedupeKey. `sent` rows are keyword rows. */
+  keyOf?: (r: T) => string;
+  /**
+   * Laws repealed as a whole: a `sent` copy in one counts as repealed whatever
+   * its article's own status says, and a hit kept as the in-force twin of a
+   * repealed sent copy must be in force by its article and its law. Among the
+   * hits themselves only the article's status counts — inForceFirst has
+   * already put a repealed law's hits behind the ones in force, except the law
+   * the reader is on, which keeps its place (item ١٥).
+   */
+  repealedLaws?: ReadonlySet<string>;
+}
+
+/**
+ * l26 (owner package 4 Dec, AI tools): the library holds some laws twice
+ * («نظام العمل لعام 1426ه» and «نظام العمل», a «qadha» edition and the
+ * original), and one search sent the same article text twice — the copies
+ * took the tool's article places. Hits with one key (the article number when
+ * known + the body) take one place: the copy whose article is in force, else
+ * the first — the higher-ranked (run it after inForceFirst). The kept rows stay
+ * in their order; a hit with no body is never collapsed. A hit that repeats a
+ * `sent` row (the open and named articles, which lead and are never dropped)
+ * is dropped — unless that sent copy is repealed (its article or its law) and
+ * the hit is in force: the in-force twin is kept. `sent` itself is not
+ * returned. Run it before the cut, so a freed place goes to the next text.
+ */
+export function dedupeSourcesByText<T extends RetrievedSource>(
+  sources: readonly T[],
+  sent: readonly RetrievedSource[] = [],
+  options: DedupeOptions<T> = {},
+): T[] {
+  const keyOf = options.keyOf ?? rowDedupeKey;
+  // Against a sent copy: repealed by its article or its law. Among the hits: by the article only (see repealedLaws).
+  const outOfForce = (r: RetrievedSource | null | undefined) =>
+    isRepealed(r?.status) || Boolean(options.repealedLaws?.has(str(r?.law_slug)));
+  const sentInForce = new Set<string>();
+  const sentRepealed = new Set<string>();
+  for (const r of sent) {
+    const key = rowDedupeKey(r);
+    if (key) (outOfForce(r) ? sentRepealed : sentInForce).add(key);
+  }
+  const keys = sources.map((r) => keyOf(r));
+  const keep = new Map<string, number>();
+  sources.forEach((r, i) => {
+    const key = keys[i];
+    if (!key || sentInForce.has(key) || (sentRepealed.has(key) && outOfForce(r))) return;
+    const held = keep.get(key);
+    if (held === undefined || (isRepealed(sources[held]?.status) && !isRepealed(r?.status))) keep.set(key, i);
+  });
+  const kept = new Set(keep.values());
+  return sources.filter((_, i) => kept.has(i) || !keys[i]);
+}
+
+/**
+ * The articles the graph is asked for: the tool's count and room to refill
+ * the places copies would have taken (every hit may have a twin) — never
+ * less than the +2 asked before l26.
+ */
+export function graphArticleFetch(laws: number): number {
+  return laws + Math.max(2, laws);
+}
+
 /** The laws' titles, and which of them are repealed — one query. A failure costs only the titles. */
 async function lawFacts(admin: ServiceClient, slugs: readonly string[]): Promise<{ titles: Map<string, string>; repealed: Set<string> }> {
   const titles = new Map<string, string>();
@@ -474,6 +585,8 @@ interface GraphRpcHit {
   id: string;
   law_slug?: string | null;
   collection_id?: string | null;
+  /** An article node's number (null on a page-numbered document): half of the dedupe key. */
+  article_number?: number | null;
   status?: string | null;
   title: string;
   url: string;
@@ -577,6 +690,7 @@ export async function retrieveLibrary(
       })
       .filter(Boolean);
     const question = pin.question ?? "";
+    const textDedupe = options?.textDedupe !== false;
     const named = questionRefLookups(admin, question, pin.lawSlug, limits.laws > 0, ctrl.signal);
     const direct = named.direct;
 
@@ -623,7 +737,7 @@ export async function retrieveLibrary(
         p_query_embedding: options?.queryEmbedding ?? null,
         p_model_id: options?.modelId ?? null,
         p_law_slug: resolvedScopeSlug,
-        p_limit_laws: limits.laws + 2,
+        p_limit_laws: textDedupe ? graphArticleFetch(limits.laws) : limits.laws + 2,
         p_limit_principles: limits.principles,
         p_limit_decrees: decreeLimit,
         p_limit_feqh: feqhLimit,
@@ -710,8 +824,17 @@ export async function retrieveLibrary(
         };
 
         // Owner item ١٥: a repealed article never takes an in-force one's place.
-        appendGraphHits(inForceFirst(graphArticles, facts.repealed, resolvedScopeSlug), limits.laws);
-        appendGraphHits(graphOutcome.principles, limits.principles);
+        // l26: then one place per article (number + body, read back out of the node's text) — a copy of
+        // a lead article or of a hit above it is dropped, unless the lead copy is repealed and this one in force.
+        const graphInForce = inForceFirst(graphArticles, facts.repealed, resolvedScopeSlug);
+        appendGraphHits(
+          textDedupe
+            ? dedupeSourcesByText(graphInForce, leadRows, { keyOf: graphArticleDedupeKey, repealedLaws: facts.repealed })
+            : graphInForce,
+          limits.laws,
+        );
+        const graphPrinciples = (graphOutcome.principles ?? []).filter((h): h is GraphRpcHit => Boolean(h));
+        appendGraphHits(textDedupe ? dedupeSourcesByText(graphPrinciples) : graphPrinciples, limits.principles);
         appendGraphHits(graphOutcome.decrees, decreeLimit);
         appendGraphHits(graphOutcome.feqh, feqhLimit);
 
@@ -762,8 +885,17 @@ export async function retrieveLibrary(
     // Resolved already by the law's own search whenever there is a hit.
     const scopeSlug = searched.length > 0 ? await named.scopeSlug() : null;
     // The named articles stay first (articleByNumber already takes the version in force).
-    const articles = [...lead, ...inForceFirst(searched, facts.repealed, scopeSlug)].slice(0, limits.laws + (pinned ? 1 : 0));
-    const principles = interleave(principleLists, limits.principles);
+    // l26: one place per article (number + body), before the cut — a copy of a
+    // lead article or of a hit above it is dropped, and the next text takes its
+    // place; a repealed lead article keeps its in-force twin.
+    const ranked = inForceFirst(searched, facts.repealed, scopeSlug);
+    const articles = [...lead, ...(textDedupe ? dedupeSourcesByText(ranked, lead, { repealedLaws: facts.repealed }) : ranked)].slice(
+      0,
+      limits.laws + (pinned ? 1 : 0),
+    );
+    const principles = textDedupe
+      ? dedupeSourcesByText(every(principleLists)).slice(0, limits.principles)
+      : interleave(principleLists, limits.principles);
 
     trace({ path: "keyword", ...graphTrace });
     return buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null);

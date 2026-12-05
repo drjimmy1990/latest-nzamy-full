@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import { useUser } from "@/hooks/useUser";
 import { AI_FIRST_PAINT_CSS, AI_FIRST_PAINT_SCRIPT, AI_WAIT_ATTR } from "./_hub/aiFirstPaint";
 import { useAdminView } from "@/hooks/useAdminView";
-import { resolveAiShell } from "@/lib/nav/shellContext";
+import { useAdminToolsView } from "@/hooks/useAdminToolsView";
+import { consultantPreviewLocks, resolveAiShell } from "@/lib/nav/shellContext";
+import { ReservedLock } from "@/components/ai/ConsultantReservedGate";
 import AILoading from "./loading";
 import BusinessDashboardLayout from "@/app/dashboard/business/layout";
 import ClientDashboardLayout from "@/app/dashboard/client/layout";
@@ -99,7 +101,14 @@ function AIShell({ children: page }: { children: React.ReactNode }) {
   // for the verified licence — «وثّق رخصتك» with its link, not the page's
   // «قريباً» (display only; the run route refuses either way).
   const licence = useLicenceGate(pathname, user.userType, shell !== "loading" && user.isLoggedIn && !lawyerOnlyRefused);
-  const tool = lawyerOnlyRefused ? (
+  // l26 (م/١٨): the admin previewing «مستشار (م ١٨)» with limits on meets the
+  // lock on every tool the proxy sends a real consultant home from; the hub and
+  // /ai/analyze draw their own consultant view (consultantPreviewLocks). UI only.
+  const { simulatesConsultant } = useAdminToolsView();
+  const previewLocked = consultantPreviewLocks(simulatesConsultant, pathname);
+  const tool = previewLocked ? (
+    <ReservedLock />
+  ) : lawyerOnlyRefused ? (
     <LawyerOnlyToolNotice userType={user.userType} />
   ) : licence.state === "required" ? (
     <LicenceRequiredNotice verifyHref={licence.verifyHref} userType={user.userType} />

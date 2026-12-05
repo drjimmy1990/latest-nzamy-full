@@ -6,6 +6,8 @@ import { useTheme } from "@/components/ThemeProvider";
 import AttachmentSqueezer from "./_components/AttachmentSqueezer";
 import SmartAnalyzer from "./_components/SmartAnalyzer";
 import { useUser } from "@/hooks/useUser";
+import { useAdminToolsView } from "@/hooks/useAdminToolsView";
+import { isIndependentConsultantSession } from "@/lib/auth/consultantScope";
 import AdvisoryTemplateNotice from "@/components/ai/AdvisoryTemplateNotice";
 import GatedToolScreen from "@/components/GatedToolScreen";
 
@@ -29,6 +31,12 @@ function AnalyzePageInner() {
   const isRTL = lang === "ar";
   const user = useUser();
   const isGuest = !user.loading && !user.isLoggedIn;
+  // l26 (م/١٨): this route is public, so the proxy's consultant rule never
+  // runs here; the page itself gives the independent consultant (and the
+  // admin's preview of him) the client analyzer, as /marketplace does — the
+  // case-brief studio is the licensed lawyer's.
+  const { simulatesConsultant } = useAdminToolsView();
+  const consultantView = simulatesConsultant || isIndependentConsultantSession(user.userType, user.practiceKind, !!user.firmMembership);
 
   return (
     <div className={`min-h-[100dvh] ${isDark ? "bg-[#0d1117]" : "bg-slate-50"}`} dir={isRTL ? "rtl" : "ltr"}>
@@ -39,7 +47,7 @@ function AnalyzePageInner() {
             <div className={`h-10 w-1/3 rounded-xl ${isDark ? "bg-white/[0.06]" : "bg-slate-200"}`} />
             <div className={`h-64 rounded-2xl ${isDark ? "bg-white/[0.04]" : "bg-slate-200/70"}`} />
           </div>
-        ) : user.userType === "lawyer" || user.userType === "firm" || user.userType === "admin" ? (
+        ) : !consultantView && (user.userType === "lawyer" || user.userType === "firm" || user.userType === "admin") ? (
           // The case brief: its roles (tools.ts) are lawyer and firm. An admin
           // passes the run path's role check and needs this screen to try the
           // tool in "staff" mode before it opens.

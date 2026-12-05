@@ -80,9 +80,17 @@ export interface AmendmentRecord {
   notes: string[];
   /** The superseded texts of this one amendment, in source order (one per before-label). */
   texts: HistoryEntry[];
+  /**
+   * l26 (library 2.7ب-3): the card comes from a `<details>` titled «تعديلات
+   * المادة» — an amendment the library did NOT merge into the article's text
+   * (newer than it). Its texts are the amending instrument's, never the
+   * article's prior wording: they stay out of `entries`. Absent otherwise.
+   */
+  unmerged?: true;
 }
 
 export interface HistoryResult {
+  /** The article's prior wordings (articles.original_text is picked from these); never an unmerged card's text. */
   entries: HistoryEntry[];
   /** The amendment cards, in source order (see AmendmentRecord). */
   records: AmendmentRecord[];
@@ -299,7 +307,18 @@ const PRIOR_WORDING_HINT_RE = /قبل\s+(?:هذا\s+|اخر\s+)?(?:ال)?(?:تع
  * real footnote/annotation content, quarantined for want of this one phrase.
  */
 export const HISTORIC_SUMMARY_RE =
-  /الإصدارات\s+السابقة|التعديلات\s+والإلغاءات|نص\s+تاريخي|قبل\s+الإلغاء|قبل\s+التعديل|النص\s+السابق|حاشي[ةه]|حواشي/;
+  /الإصدارات\s+السابقة|التعديلات\s+والإلغاءات|نص\s+تاريخي|قبل\s+الإلغاء|قبل\s+التعديل|النص\s+السابق|حاشي[ةه]|حواشي|تعديلات\s+المادة/;
+
+/**
+ * l26 (library 2.7ب-3, 2026-12-04): «تعديلات المادة» titles a block holding an
+ * amendment the library did not merge into the article's text («صدر القرار …
+ * المتضمن …») — newer than the text, so not a «previous version». Its cards
+ * carry `unmerged` and the reader folds them apart. Matched without tashkeel,
+ * as a TITLE (fix round 1): «📜 تعديلات المادة», «تعديلات المادة (2)» — a
+ * summary that merely mentions it («النص قبل تعديلات المادة») is not one.
+ */
+const UNMERGED_SUMMARY_RE = /^[^\p{L}\p{N}]*تعديلات\s+المادة[^\p{L}]*$/u;
+export const isUnmergedSummary = (summary: string): boolean => UNMERGED_SUMMARY_RE.test(stripTashkeel(summary));
 
 /**
  * Bilingual courtesy-translation blocks (2026-08-21): a <summary> announcing
@@ -430,6 +449,12 @@ interface SegmentResult {
   items: Array<{ entry: HistoryEntry; notes: string[] }>;
   /** Reference lines with no before-text after them. */
   trailingNotes: string[];
+  /**
+   * l26 (library 2.10-2): a lone notice paragraph («أُضيفت هذه المادة بموجب
+   * …») in a stretch with no anchor. The caller makes it a card of its own —
+   * or, in front of an anchor, that anchor's description (one card, never two).
+   */
+  loneNotice?: string;
 }
 
 interface SegmentSinks {
@@ -573,12 +598,15 @@ function readSegment(
   }
 
   // (2) A bare notice recording that the article was added/amended/repealed.
-  //     Understood, but contains no prior wording: nothing to quarantine. In
-  //     an anchor's stretch it is that card's description; in an older block
-  //     it made no card before 2026-11-20 and makes none now.
+  //     Understood, but contains no prior wording: nothing to quarantine, and
+  //     never a prior text. In an anchor's stretch it is that card's
+  //     description. In an older block it made no card until l26; since the
+  //     library's 2.10-2 (2026-12-03) it is handed back as `loneNotice` — a
+  //     card of its own with no date or decree (extractArticleHistory). The
+  //     decorative lead («✨ ») is not part of the description.
   if (isSingleNoticeParagraph(plain)) {
-    const notice = plain.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
-    return { items: [], trailingNotes: anchored ? [...notes, notice] : notes };
+    const notice = plain.replace(/\*\*/g, "").replace(NOTICE_LEAD_RE, "").replace(/\s+/g, " ").trim();
+    return anchored ? { items: [], trailingNotes: [...notes, notice] } : { items: [], trailingNotes: notes, loneNotice: notice };
   }
 
   // (3) ب-114: <summary> is on the hand-verified live-annex allowlist — this
@@ -609,8 +637,9 @@ function readSegment(
   //     version, and the body is prose rather than a citation. The document
   //     states what the content is; taking it at its word is reading the
   //     structure, not guessing. Provenance records that the summary — not a
-  //     label — is what identified it.
-  if (HISTORIC_SUMMARY_RE.test(summary) && !isUnavailableMarker(plain)) {
+  //     label — is what identified it. «تعديلات المادة» (l26) is read here too,
+  //     with or without tashkeel: its body is the unmerged amendment's text.
+  if ((HISTORIC_SUMMARY_RE.test(summary) || isUnmergedSummary(summary)) && !isUnavailableMarker(plain)) {
     return one({ original_text: plain, label: `«${normalizeLabel(summary)}»`, source_summary: summary, kind: inferKind(summary) });
   }
 
@@ -693,6 +722,11 @@ export function danglingBeforeLabelStart(lead: string): number {
  * that holds a REGULATION anchor, stays a card of its own with no text, as
  * before. The `<summary>` heading is never a card's description.
  *
+ * l26 (library reply of 2026-12-04): a lone notice paragraph with no anchor
+ * («أُضيفت هذه المادة بموجب …», 2.10-2) is a card of its own — in front of an
+ * anchor it describes that anchor's card instead; and every card of a block
+ * titled «تعديلات المادة» (2.7ب-3) is `unmerged`.
+ *
  * @param articleBody raw body between ARTICLE_START and ARTICLE_END, already
  *                    newline-normalised.
  * @param articleStatus the article's own lifecycle status, when known — used
@@ -707,16 +741,24 @@ export function extractArticleHistory(articleBody: string, articleStatus?: strin
 
   const anchors = findAmendmentAnchors(articleBody);
   const pairedAnchors = new Set<AnchorHit>();
+  /** l26: the texts of «تعديلات المادة» cards — kept out of `entries`, still checked for label-only text. */
+  const unmergedTexts: HistoryEntry[] = [];
+
+  /** A card's texts: the article's prior wording, unless the card is unmerged. */
+  const keepTexts = (texts: HistoryEntry[], unmerged: boolean) => (unmerged ? unmergedTexts : entries).push(...texts);
+  const flag = (unmerged: boolean): { unmerged?: true } => (unmerged ? { unmerged: true } : {});
 
   /** One card per before-text (no anchor): the older files. */
-  const pushLegacy = (seg: SegmentResult, offset: number) => {
+  const pushLegacy = (seg: SegmentResult, offset: number, unmerged: boolean) => {
     for (const item of seg.items) {
-      entries.push(item.entry);
-      records.push({ offset, anchor: null, notes: item.notes, texts: [item.entry] });
+      keepTexts([item.entry], unmerged);
+      records.push({ offset, anchor: null, notes: item.notes, texts: [item.entry], ...flag(unmerged) });
     }
     // A description with no text and no anchor still says which instrument
     // changed the article: kept as a card of its own, never as a before-text.
-    if (seg.trailingNotes.length > 0) records.push({ offset, anchor: null, notes: seg.trailingNotes, texts: [] });
+    // l26 (2.10-2): a lone notice paragraph is such a description too.
+    const notes = seg.loneNotice ? [...seg.trailingNotes, seg.loneNotice] : seg.trailingNotes;
+    if (notes.length > 0) records.push({ offset, anchor: null, notes, texts: [], ...flag(unmerged) });
   };
 
   DETAILS_RE.lastIndex = 0;
@@ -737,11 +779,13 @@ export function extractArticleHistory(articleBody: string, articleStatus?: strin
 
     const summary = (inner.match(SUMMARY_RE)?.[1] ?? "").trim();
     const inside = anchors.filter((a) => a.offset >= innerStart && a.end <= innerStart + inner.length);
+    // l26 (2.7ب-3): every card of a «تعديلات المادة» block is unmerged.
+    const unmerged = isUnmergedSummary(summary);
 
     if (inside.length === 0) {
       // Work on the block minus its <summary> so the summary text is never
       // mistaken for content.
-      pushLegacy(readSegment(inner.replace(SUMMARY_RE, ""), summary, whole, articleStatus, sinks), d.index);
+      pushLegacy(readSegment(inner.replace(SUMMARY_RE, ""), summary, whole, articleStatus, sinks), d.index, unmerged);
       continue;
     }
 
@@ -759,7 +803,13 @@ export function extractArticleHistory(articleBody: string, articleStatus?: strin
       carried = lead.slice(dangling);
       lead = lead.slice(0, dangling);
     }
-    pushLegacy(readSegment(lead.replace(SUMMARY_RE, ""), summary, lead, articleStatus, sinks), d.index);
+    // l26 pin (library 2.10-2: 103 blocks anchored by the library): a lone
+    // notice written in FRONT of the anchor is that anchor's description —
+    // an anchored block yields exactly one card per anchor, never a second
+    // one from the lone-notice rule.
+    const leadSeg = readSegment(lead.replace(SUMMARY_RE, ""), summary, lead, articleStatus, sinks);
+    const leadNotice = leadSeg.loneNotice;
+    pushLegacy({ items: leadSeg.items, trailingNotes: leadSeg.trailingNotes }, d.index, unmerged);
 
     for (let k = 0; k < inside.length; k++) {
       const a = inside[k];
@@ -768,13 +818,14 @@ export function extractArticleHistory(articleBody: string, articleStatus?: strin
       const span = (k === 0 ? carried.replace(/<!--[\s\S]*?-->/g, "") + "\n" : "") + inner.slice(a.end - innerStart, stop);
       const seg = readSegment(span.replace(SUMMARY_RE, ""), summary, span, articleStatus, sinks, true);
       const texts = seg.items.map((item) => item.entry);
-      entries.push(...texts);
+      keepTexts(texts, unmerged);
       records.push({
         offset: a.offset,
         anchor: a.json,
         ...(a.json ? {} : { anchorUnreadable: true }),
-        notes: [...seg.items.flatMap((item) => item.notes), ...seg.trailingNotes],
+        notes: [...(k === 0 && leadNotice ? [leadNotice] : []), ...seg.items.flatMap((item) => item.notes), ...seg.trailingNotes],
         texts,
+        ...flag(unmerged),
       });
     }
   }
@@ -797,7 +848,7 @@ export function extractArticleHistory(articleBody: string, articleStatus?: strin
     for (const b of sinks.englishBlocks) unparsed.push(b.whole);
   }
 
-  const labelOnlyTexts = entries.filter((e) => isLabelOnlyText(e.original_text)).map((e) => e.original_text);
+  const labelOnlyTexts = [...entries, ...unmergedTexts].filter((e) => isLabelOnlyText(e.original_text)).map((e) => e.original_text);
   return { entries, records, unparsed, regulationBlocks, liveAnnexes: sinks.liveAnnexes, englishText, labelOnlyTexts };
 }
 

@@ -324,7 +324,11 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
     items: [
       // l9 row 70: «الخزنة القانونية» (/services/lawyers/vault, «قريباً») left
       // this menu — the firm's real vault is «الخزنة والترويسة» under «العقود».
-      { label: "الملف المهني للمكتب", labelEn: "Firm Profile",   href: "/dashboard/firm/profile",  icon: "UserCircle", badge: "قريباً" },
+      // l26 (owner B6): the «الملف المهني للمكتب» page only said «غير متاحة حالياً»
+      // and is deleted (next.config sends its address to the same place). The
+      // firm's data is edited for real in the settings entity tab — the firm
+      // account's own tab, so no member role list names this row (fix round 1).
+      { label: "بيانات المكتب",       labelEn: "Firm Data",      href: "/settings?tab=entity",     icon: "UserCircle" },
       // Owner decision ٢٠ — the firm's real reviews and the manager's opt-in to
       // show them publicly (20261017_31). No role list entry: the firm account
       // (managing_partner, full mode) gets this sidebar unfiltered, and it is

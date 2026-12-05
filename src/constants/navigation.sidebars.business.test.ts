@@ -12,8 +12,11 @@
  * Run: npm run test:unit
  */
 import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   CORPORATE_SIDEBAR,
+  MICRO_SIDEBAR,
   VISIBLE_BUSINESS_ROUTES,
   isVisibleBusinessRoute,
   isHiddenBusinessSection,
@@ -258,6 +261,123 @@ test('the three visible business routes are not refused', () => {
   ]) {
     assert.equal(isHiddenBusinessSection(visible), false, visible);
   }
+});
+
+// ── l26 Task 9 (owner B7): «شركة», not «منشأة», on the company's screens ─────
+// «منشأة» is the micro business's word (منشأة صغيرة). The owner saw it in the
+// company dashboard's headings and sidebar. UI strings and user-facing API
+// messages only — comments, DB values and keys are not copy. One exclusion:
+// AddCaseModal's serviceTitleAr is stored on the request row (a DB value).
+
+const SRC_DIR = join(process.cwd(), 'src');
+const srcText = (rel: string) => readFileSync(join(SRC_DIR, rel), 'utf8').replace(/\r\n/g, '\n');
+/** Comments blanked: block, JSX block, whole-line and trailing `//` (not `://`). */
+const uiCode = (s: string) =>
+  s
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[\s;,{}()])\/\/.*$/gm, '$1');
+
+function filesUnder(rel: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(join(SRC_DIR, rel))) {
+    const r = `${rel}/${name}`;
+    if (statSync(join(SRC_DIR, r)).isDirectory()) out.push(...filesUnder(r));
+    else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(r);
+  }
+  return out;
+}
+
+const KEPT_MUNSHAA = new Set(['app/dashboard/business/_components/AddCaseModal.tsx:serviceTitleAr: "طلب قانوني من حساب منشأة",']);
+
+test('l26: no «منشأة» in the company dashboard, its API messages or its own components (micro untouched)', () => {
+  const files = [
+    ...filesUnder('app/dashboard/business'),
+    ...filesUnder('app/api/v1/business'),
+    'components/dashboard/business/BusinessProfileReadinessPanel.tsx',
+    'app/settings/components/tabs/DelegationTab.tsx',
+    'lib/auth/businessDelegations.ts',
+    'lib/services/businessOverview.ts',
+  ];
+  assert.ok(files.length >= 40, `the scan found ${files.length} files — it is broken`);
+  const hits: string[] = [];
+  for (const f of files) {
+    for (const line of uiCode(srcText(f)).split('\n')) {
+      if (!/منشأ/.test(line)) continue;
+      if (KEPT_MUNSHAA.has(`${f}:${line.trim()}`)) continue;
+      hits.push(`${f}: ${line.trim()}`);
+    }
+  }
+  assert.deepEqual(hits, []);
+  // the exclusion is still there (a DB value, not copy)
+  assert.ok(srcText('app/dashboard/business/_components/AddCaseModal.tsx').includes('serviceTitleAr: "طلب قانوني من حساب منشأة",'));
+  // the business labels of the entity route guard
+  const access = uiCode(srcText('constants/entityRouteAccess.ts'));
+  for (const line of access.split('\n').filter((l) => l.includes('/dashboard/business'))) assert.doesNotMatch(line, /منشأ/, line);
+  // micro keeps its word
+  assert.ok(MICRO_SIDEBAR.length > 0);
+  assert.match(srcText('constants/navigation.types.ts'), /micro:\s*\{ ar: "منشأة"/);
+});
+
+test('l26: the corporate sidebar says «شركة»: the vault, the group title, the company data', () => {
+  const labels = CORPORATE_SIDEBAR.flatMap((g) => [g.title ?? '', ...g.items.map((i) => i.label)]);
+  for (const l of labels) assert.doesNotMatch(l, /منشأ/, l);
+  assert.ok(labels.includes('خزنة وثائق الشركة'));
+  assert.ok(labels.includes('إدارة الشركة'));
+  assert.ok(labels.includes('بيانات الشركة'));
+});
+
+test('l26: the corporate copy outside /dashboard/business says «شركة» too (onboarding bar, /ai/corp)', () => {
+  const banner = uiCode(srcText('components/OnboardingBanner.tsx'));
+  const business = banner.slice(banner.indexOf('business: {'), banner.indexOf('government: {'));
+  assert.ok(business.includes('/dashboard/client/services'), 'the business block was found');
+  assert.doesNotMatch(business, /منشأ/);
+  assert.match(banner.slice(banner.indexOf('micro: {')), /لمنشأتك/, 'micro keeps its word');
+  // corporate-only (routeAccess: /ai/corp → corporate). «ملف المنشأة» in قوى is Qiwa's own term.
+  const corp = uiCode(srcText('app/ai/corp/compliance-monitor/page.tsx'));
+  assert.doesNotMatch(corp, /منشأتك/);
+});
+
+// ── l26 Task 9 (owner B7): an admin session has no company ─────────────────
+// /dashboard/business/delegations 404, /team 403 and /company 404 were the
+// admin's own account asking for «its» company. The three pages now say so
+// and ask nothing; a real company member still reads the server.
+
+test('l26: delegations, team and company show the admin «no company» notice and fetch nothing for an admin', () => {
+  const notice = srcText('components/dashboard/business/BusinessAdminNoCompanyNotice.tsx');
+  assert.match(notice, /لا توجد شركة مرتبطة بحساب الإدارة/);
+  assert.match(notice, /href="\/dashboard\/admin\/users"/);
+  assert.doesNotMatch(notice, /text-gray-(50|100|200)\b/);
+  for (const page of ['delegations', 'team', 'company']) {
+    const s = uiCode(srcText(`app/dashboard/business/${page}/page.tsx`));
+    assert.match(s, /import \{ BusinessAdminNoCompanyNotice \} from "@\/components\/dashboard\/business\/BusinessAdminNoCompanyNotice";/, page);
+    assert.match(s, /const isAdmin = !userLoading && userType === "admin";/, page);
+    assert.match(s, /<BusinessAdminNoCompanyNotice \/>/, page);
+  }
+  // no request for an admin: the loaders wait for the account type and skip the admin
+  assert.match(uiCode(srcText('app/dashboard/business/team/page.tsx')), /if \(userLoading \|\| isAdmin\) return;\s*loadMembers\(\);/);
+  assert.match(uiCode(srcText('app/dashboard/business/delegations/page.tsx')), /if \(userLoading \|\| isAdmin\) return;\s*void load\(\);/);
+  assert.match(uiCode(srcText('app/dashboard/business/company/page.tsx')), /isAdmin \? \(?\s*<BusinessAdminNoCompanyNotice \/>\s*\)? : \(?\s*<EntitySettingsTab endpoint="\/api\/v1\/business\/profile"/);
+});
+
+test('l26: the company form reads a 404 as «no company», by status — not as a failed read', () => {
+  const tab = uiCode(srcText('app/settings/components/tabs/EntitySettingsTab.tsx'));
+  assert.match(tab, /res\.status === 404/);
+  assert.match(tab, /businessProfileScope: "none"/);
+  // the honest empty panel the scope "none" already had
+  assert.match(tab, /لا توجد شركة مرتبطة بهذا الحساب/);
+  // owner B7: no «رفع شعار الكيان غير متاح بعد» note
+  assert.doesNotMatch(tab, /رفع شعار الكيان غير متاح/);
+});
+
+// ── l26 Task 9 (owner B7): the appointments page is never a blank page ─────
+
+test('l26: business hearings — one empty state with «اطلب خدمة جديدة» → /dashboard/client/services when both lists are empty', () => {
+  const s = uiCode(srcText('app/dashboard/business/hearings/page.tsx'));
+  assert.match(s, /import EmptyState from "@\/components\/ui\/EmptyState";/);
+  assert.match(s, /load\.hearings\.length === 0 && load\.consultations\.length === 0 \?/);
+  assert.match(s, /<EmptyState[\s\S]*?action=\{\{ label: "اطلب خدمة جديدة", href: "\/dashboard\/client\/services" \}\}/);
+  assert.ok(existsSync(join(SRC_DIR, 'app/dashboard/client/services/page.tsx')));
 });
 
 console.log(`✓ ${passed} tests passed`);

@@ -46,9 +46,9 @@ const AR = {
   loadFailed: "تعذّر تحميل سجل التفويضات.",
   saveFailed: "تعذّر حفظ التفويض.",
   notReady: "سجل التفويضات غير مفعّل بعد على الخادم.",
-  noBusiness: "لا توجد منشأة مرتبطة بهذا الحساب.",
+  noBusiness: "لا توجد شركة مرتبطة بهذا الحساب.",
   ownerOnly: "تسجيل التفويضات وإلغاؤها متاح لمالك الحساب فقط.",
-  notActiveMember: "لا يمكن تفويض إلا عضو نشط في فريق المنشأة.",
+  notActiveMember: "لا يمكن تفويض إلا عضو نشط في فريق الشركة.",
   ownerNotDelegable: "مالك الحساب يملك كل الصلاحيات ولا يحتاج إلى تفويض.",
   alreadyDelegated: "لهذا العضو تفويض سارٍ بالصلاحية نفسها.",
   refused: "رفض الخادم هذا التفويض. تحقق من العضو وتاريخ الانتهاء.",
@@ -218,7 +218,7 @@ export async function POST(request: NextRequest) {
     const row = inserted as DelegationRow;
     await recordNotification({
       userId: row.delegate_user_id,
-      title: "تفويض جديد من مالك المنشأة",
+      title: "تفويض جديد من مالك الشركة",
       body: `فوّضك مالك الحساب بصلاحية «${DELEGATION_SCOPE_LABEL[row.scope as DelegationScope] ?? row.scope}».`,
       href: "/dashboard/business/delegations",
     });

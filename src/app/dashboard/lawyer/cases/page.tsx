@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, useRef, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Gavel, MagnifyingGlass, Plus, CalendarCheck, CaretLeft,
@@ -33,6 +33,7 @@ import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OFFICE_MARKET_CASES_NOTE_AR, isMarketClaimedCase } from "@/lib/auth/officePages";
 import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
 import CaseStageBar from "../_components/CaseStageBar";
+import CaseKanbanBoard from "@/components/dashboard/cases/CaseKanbanBoard";
 import EmptyState from "@/components/ui/EmptyState";
 import TestAccountBadge from "@/components/ui/TestAccountBadge";
 import { getLatestCaseStages } from "@/lib/services/caseStagesService";
@@ -270,21 +271,18 @@ export default function CasesPage() {
   const deadlineOf = useMemo(() => summarizeOpenDeadlines(deadlinesRead), [deadlinesRead]);
   const deadlinesKnown = deadlinesRead !== null && deadlinesRead.ok;
 
-  // Drag & drop state for Kanban. Column keys are strings (vary by grouping mode);
-  // drag is only enabled in "status" mode where keys are active/pending/closed.
-  const dragId = useRef<string | null>(null);
-  const [dragOverCol, setDragOverCol] = useState<string | null>(null);
-
-  const onKanbanDragStart = useCallback((id: string) => { dragId.current = id; }, []);
-  const onKanbanDrop = useCallback((col: string) => {
-    if (!dragId.current) return;
-    const caseId = dragId.current;
+  // Kanban moves. The drag itself (which card, which column is under it) lives
+  // in the shared board, src/components/dashboard/cases/CaseKanbanBoard.tsx
+  // (batch l26); drag is only enabled in "status" mode where the column keys
+  // are active/pending/closed. Here: the write, optimistic and reverted.
+  const canDragAny = useCallback(() => true, []);
+  const onKanbanMove = useCallback((caseId: string, col: string) => {
     // Capture the original column + status BEFORE the optimistic update so the
     // .catch() revert restores the real prior values. Reading them inside
     // .catch() would already return the new values (a no-op revert).
     let originalCol: string = col;
     let originalStatus: CaseStatus | undefined;
-    // KanbanView status columns filter by c.status, so we must update the
+    // The board's status columns filter by c.status, so we must update the
     // case's status field too — otherwise the card stays in the old column
     // even though kanbanCol moved. Column keys are the CaseStatus values.
     setCases(prev => {
@@ -297,8 +295,6 @@ export default function CasesPage() {
         ? { ...c, kanbanCol: col as Case["kanbanCol"], status: col as CaseStatus }
         : c);
     });
-    dragId.current = null;
-    setDragOverCol(null);
     const revert = () => {
       // Revert to the column/status captured before the optimistic update.
       setCases(prev => prev.map(c => (c.id === caseId
@@ -306,13 +302,13 @@ export default function CasesPage() {
         : c)));
     };
     // Persist the status change to the backend (optimistic; revert on failure).
-    // Keys match the status-mode columns rendered in KanbanView.
+    // Keys match the status-mode columns of CaseKanbanBoard.
     // «معلقة» is deliberately absent: it mapped to "in_review", which
     // workflowToCase reads back as "active" (constants/lawyerCasesData.ts), so a
     // drag into that column appeared to succeed and then silently jumped back to
     // «نشطة» on the very next sync — one this handler triggers itself. There is no
     // backend status that round-trips as "suspended", so the column is gone from
-    // KanbanView and from the status filters until one exists.
+    // the board and from the status filters until one exists.
     // The map lives in _caseListRules (CASE_STATUS_MOVES) so the case page's
     // «تغيير الحالة» offers exactly these moves (BUG-05).
     if (!isCaseStatusMove(col)) return;
@@ -682,117 +678,6 @@ export default function CasesPage() {
                 <CaseCard c={c} />
               </motion.div>
             ))}
-      </div>
-    );
-  }
-
-  function KanbanView() {
-    // Build columns based on grouping mode
-    type Col = { key: string; label: string; color: string; bg: string; cases: Case[] };
-    let cols: Col[] = [];
-
-    if (kanbanGroup === "status") {
-      // «معلقة» removed — see the note in onKanbanDrop: no backend status reads
-      // back as "suspended", so the column could only ever be empty and dropping
-      // a card into it silently bounced the card back to «نشطة».
-      cols = [
-        { key:"active",    label:"نشطة",        color:"text-emerald-500", bg:"bg-emerald-500/10",  cases: filtered.filter(c=>c.status==="active") },
-        { key:"pending",   label:"انتظار",       color:"text-amber-500",   bg:"bg-amber-500/10",   cases: filtered.filter(c=>c.status==="pending") },
-        { key:"closed",    label:"مغلقة",        color:"text-slate-400",   bg:"bg-slate-100 dark:bg-white/[0.03]", cases: filtered.filter(c=>c.status==="closed") },
-      ];
-    } else if (kanbanGroup === "degree") {
-      cols = [
-        { key:"primary",  label:"ابتدائي",             color:"text-blue-500",    bg:"bg-blue-500/10",    cases: filtered.filter(c=>c.degree==="primary") },
-        { key:"labor",    label:"عمالية",              color:"text-teal-500",    bg:"bg-teal-500/10",    cases: filtered.filter(c=>c.degree==="labor") },
-        { key:"criminal", label:"جزائية",              color:"text-red-600",     bg:"bg-red-600/10",     cases: filtered.filter(c=>c.degree==="criminal") },
-        { key:"admin",    label:"ديوان المظالم",        color:"text-purple-500",  bg:"bg-purple-500/10",  cases: filtered.filter(c=>c.degree==="admin") },
-        { key:"appeal",   label:"استئناف",             color:"text-orange-500",  bg:"bg-orange-500/10", cases: filtered.filter(c=>c.degree==="appeal") },
-        { key:"supreme",  label:"المحكمة العليا",       color:"text-rose-500",    bg:"bg-rose-500/10",    cases: filtered.filter(c=>c.degree==="supreme") },
-      ];
-    } else if (kanbanGroup === "priority") {
-      cols = [
-        { key:"critical", label:"حرج",    color:"text-red-500",    bg:"bg-red-500/10",    cases: filtered.filter(c=>c.priority==="critical") },
-        { key:"high",     label:"عالٍ",   color:"text-orange-500", bg:"bg-orange-500/10", cases: filtered.filter(c=>c.priority==="high") },
-        { key:"normal",   label:"عادي",   color:"text-blue-500",   bg:"bg-blue-500/10",   cases: filtered.filter(c=>c.priority==="normal") },
-        { key:"low",      label:"منخفض",  color:"text-slate-400",  bg:"bg-slate-100 dark:bg-white/[0.03]", cases: filtered.filter(c=>c.priority==="low") },
-      ];
-    } else if (kanbanGroup === "team") {
-      cols = allTeam.map(m => ({
-        key: m, label: m, color: "text-indigo-500", bg: "bg-indigo-500/10",
-        cases: filtered.filter(c=>c.team.includes(m)),
-      }));
-      cols.push({ key:"unassigned", label:"غير مُسند", color:"text-slate-400", bg:"bg-slate-100 dark:bg-white/[0.03]", cases: filtered.filter(c=>c.team.length===0) });
-    }
-
-    const isDraggable = kanbanGroup === "status"; // drag only in status mode
-
-    return (
-      <div className="space-y-3">
-        {/* Group selector */}
-        <div className={`flex gap-1.5 flex-wrap p-1 rounded-2xl w-fit ${isDark?"bg-zinc-800/60":"bg-slate-100"}`}>
-          {([
-            {k:"status"  as KanbanGroupBy, l:"حالة القضية"},
-            {k:"degree"  as KanbanGroupBy, l:"درجة التقاضي"},
-            {k:"priority"as KanbanGroupBy, l:"الأولوية"},
-            {k:"team"    as KanbanGroupBy, l:"عضو الفريق"},
-          ]).map(g=>(
-            <button key={g.k} onClick={()=>setKanbanGroup(g.k)}
-              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all ${
-                kanbanGroup===g.k?isDark?"bg-zinc-700 text-white":"bg-white text-[#0B3D2E] shadow-sm":isDark?"text-zinc-500 hover:text-zinc-300":"text-slate-400 hover:text-slate-600"
-              }`}>{g.l}</button>
-          ))}
-        </div>
-
-        {/* Kanban columns */}
-        <div className="flex gap-4 overflow-x-auto pb-4" style={{minHeight:440}}>
-          {cols.filter(c=>c.cases.length>0||kanbanGroup==="status").map(col=>{
-            const isOver = isDraggable && dragOverCol === col.key;
-            return (
-              <div key={col.key}
-                className={`flex-shrink-0 rounded-3xl transition-all ${isDark?"bg-zinc-800/40":"bg-slate-50/80"} ${isOver?isDark?"ring-2 ring-royal/40":"ring-2 ring-royal/30 bg-royal/[0.02]":""}`}
-                style={{minWidth:260,width:260}}
-                onDragOver={e=>{e.preventDefault();if(isDraggable)setDragOverCol(col.key);}}
-                onDrop={()=>{if(isDraggable)onKanbanDrop(col.key);}}
-              >
-                <div className={`flex items-center gap-2 px-4 py-3.5 border-b ${isDark?"border-white/[0.06]":"border-slate-200/80"} border-dashed`}>
-                  <span className={`text-[11px] font-black uppercase tracking-wider flex-1 ${col.color}`}>{col.label}</span>
-                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isDark?"bg-white/[0.06] text-zinc-500":"bg-white text-slate-500 shadow-sm"}`}>{toArabicDigits(col.cases.length)}</span>
-                </div>
-                <div className="p-3 space-y-2.5 min-h-[160px]">
-                  {col.cases.map(c=>(
-                    <div key={c.id}
-                      draggable={isDraggable}
-                      onDragStart={()=>isDraggable&&onKanbanDragStart(c.id)}
-                      className={`relative rounded-2xl border p-3.5 ${isDraggable?"cursor-grab active:cursor-grabbing":""} hover:shadow-md transition-all hover:scale-[1.01] ${isDark?"bg-zinc-900 border-white/[0.07] hover:border-white/[0.12]":"bg-white border-slate-100 shadow-sm"}`}
-                    >
-                      {isDeadlineSoon(deadlineOf(c.id), today)&&<span className="text-[9px] font-black text-red-500 block mb-1.5 flex items-center gap-1">⏰ مهلة قريبة</span>}
-                      <p className={`text-[13px] font-bold leading-snug mb-1 ${isDark?"text-zinc-100":"text-slate-800"}`}>{c.title}</p>
-                      {c.isTest && <TestAccountBadge className="mb-1" />}
-                      <p className={`text-[11px] mb-2 ${isDark?"text-zinc-500":"text-slate-400"}`}>{c.client}</p>
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${STATUS_CONFIG[c.status].bg} ${STATUS_CONFIG[c.status].color}`}>{STATUS_CONFIG[c.status].label}</span>
-                        {kanbanGroup!=="degree"&&<span className={`text-[9px] px-1.5 py-0.5 rounded-full ${isDark?"bg-white/[0.05] text-zinc-500":"bg-slate-100 text-slate-400"}`}>{DEGREE_LABELS[c.degree] ?? c.degree}</span>}
-                        {(() => { const d = deadlineOf(c.id); if (d.state !== "open") return null; const l = deadlineLine(d); return <span className={`text-[10px] flex items-center gap-0.5 ${l.tone==="soon"?"text-red-500":isDark?"text-zinc-600":"text-slate-400"}`}><Clock size={9}/>{l.text}</span>; })()}
-                      </div>
-                      {c.team.length>0&&(
-                        <div className="flex gap-1 mt-2">{c.team.map(m=>(
-                          <span key={m} className={`text-[9px] px-1.5 py-0.5 rounded-full font-semibold ${isDark?"bg-white/[0.06] text-zinc-400":"bg-slate-100 text-slate-500"}`}>{m}</span>
-                        ))}</div>
-                      )}
-                      <Link href={`/dashboard/lawyer/cases/${c.id}`} className="absolute inset-0 rounded-2xl"
-                        onClick={e=>{if(dragId.current)e.preventDefault();}} />
-                    </div>
-                  ))}
-                  {col.cases.length===0&&(
-                    <div className={`flex flex-col items-center justify-center py-10 rounded-2xl border-2 border-dashed transition-all ${isOver?isDark?"border-royal/40":"border-royal/30":isDark?"border-white/[0.06]":"border-slate-200"}`}>
-                      <p className={`text-[11px] ${isDark?"text-zinc-700":"text-slate-400"}`}>{isOver?"أسقط هنا":"لا توجد قضايا"}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
       </div>
     );
   }
@@ -1251,7 +1136,20 @@ export default function CasesPage() {
           <AnimatePresence mode="wait">
             <motion.div key={viewMode} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
               {viewMode === "list"    && <ListView />}
-              {viewMode === "kanban"  && <KanbanView />}
+              {viewMode === "kanban"  && (
+                <CaseKanbanBoard
+                  cases={filtered}
+                  groupBy={kanbanGroup}
+                  onGroupByChange={setKanbanGroup}
+                  canDrag={canDragAny}
+                  onMove={onKanbanMove}
+                  deadlineOf={deadlineOf}
+                  today={today}
+                  teamMembers={allTeam}
+                  hrefBase="/dashboard/lawyer/cases"
+                  isDark={isDark}
+                />
+              )}
               {viewMode === "archive" && <ArchiveView />}
             </motion.div>
           </AnimatePresence>

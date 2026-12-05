@@ -133,3 +133,101 @@ test("one «عصارة المرفقات» row in each sidebar, unbadged, on the 
     assert.equal(sidebar.flatMap((g) => g.items).filter((r) => r.href === "/ai/case-brief").length, 0, name);
   }
 });
+
+// ── l26 Task 9 (owner B6): dead firm addresses → a real page (next.config) ──
+// «إعدادات المكتب» and old bookmarks reached /dashboard/firm/settings,
+// /trainees, /billing and /ai — all 404. They do not depend on who asks, so
+// they live in next.config's static redirects(), not in proxy.ts's REDIRECTS.
+
+const FIRM_DEAD: Record<string, string> = {
+  "/dashboard/firm/settings": "/settings",
+  "/dashboard/firm/trainees": "/dashboard/firm/team",
+  "/dashboard/firm/billing": "/dashboard/firm/finance",
+  "/dashboard/firm/ai": "/ai",
+};
+
+for (const [from, to] of Object.entries(FIRM_DEAD)) {
+  test(`l26: next.config sends ${from} to ${to} (308) and shadows no page`, () => {
+    const config = readFileSync(join(process.cwd(), "next.config.ts"), "utf8");
+    assert.ok(config.includes(`{ source: "${from}", destination: "${to}", permanent: true }`), `${from} → ${to}`);
+    assert.equal(existsSync(pageOf(from)), false, `${from} has a page — the redirect would shadow it`);
+    assert.ok(existsSync(pageOf(to)), `${to} has no page`);
+    assert.equal(redirects()[from], undefined, `${from} is also in proxy.ts REDIRECTS`);
+  });
+}
+
+// l26 Task 9 fix (owner B6, «إخفاء/استكمال»): /dashboard/firm/profile opened on
+// «غير متاحة حالياً». The firm's data is edited, for real, in the settings
+// entity tab («بيانات المكتب», /settings?tab=entity) — which only the FIRM
+// ACCOUNT ITSELF has: a member's session carries its own profile type
+// (lawyer / individual) plus the membership role, and getSettingsRolePolicy
+// gives the entity tab to userType "firm" alone. So the row is the firm
+// account's (the unfiltered FIRM_SIDEBAR it gets as managing_partner); the
+// partner and office-admin lists do not name it (fix round 1). The «قريباً»
+// page is gone and next.config sends the old address there.
+test("l26: /dashboard/firm/profile → /settings?tab=entity (308); the row is the firm account's only", async () => {
+  const config = readFileSync(join(process.cwd(), "next.config.ts"), "utf8");
+  assert.ok(config.includes('{ source: "/dashboard/firm/profile", destination: "/settings?tab=entity", permanent: true }'));
+  assert.equal(existsSync(pageOf("/dashboard/firm/profile")), false, "the «قريباً» page is deleted — the rule shadows nothing");
+  assert.ok(existsSync(pageOf("/settings")), "/settings has no page");
+  assert.equal(redirects()["/dashboard/firm/profile"], undefined, "also in proxy.ts REDIRECTS");
+
+  const rows = FIRM_SIDEBAR.flatMap((g) => g.items);
+  assert.equal(rows.some((i) => i.href === "/dashboard/firm/profile"), false, "a FIRM_SIDEBAR row still links the dead page");
+  const row = rows.find((i) => i.href === "/settings?tab=entity");
+  assert.equal(row?.label, "بيانات المكتب", "the firm account (unfiltered FIRM_SIDEBAR) has the row");
+  assert.equal(row?.badge, undefined, "a working page carries no «قريباً» badge");
+
+  const { FIRM_ROLE_ALLOWED_HREFS } = await import("../../constants/navigation.sidebars.ts");
+  const { FIRM_ROUTE_RULES } = await import("../../constants/entityRouteAccess.ts");
+  const { COMING_SOON_PAGE_ROUTES } = await import("../../constants/navigation.deadRoutes.ts");
+  const { getSettingsRolePolicy } = await import("../../constants/settingsReadiness.ts");
+  // the firm account: its session is userType "firm" with no membership role
+  assert.ok(getSettingsRolePolicy({ userType: "firm" } as never).visibleTabs.includes("entity"), "the firm account opens the entity tab");
+  // a member's real session: its own profile type, the membership as `affiliation`
+  for (const memberType of ["lawyer", "individual"] as const) {
+    for (const role of ["partner", "office_admin"] as const) {
+      const tabs = getSettingsRolePolicy({ userType: memberType, affiliation: { role } } as never).visibleTabs;
+      assert.equal(tabs.includes("entity"), false, `a ${memberType} ${role} has no entity tab — the row would land on the personal profile`);
+    }
+  }
+  for (const [role, hrefs] of Object.entries(FIRM_ROLE_ALLOWED_HREFS)) {
+    assert.equal(hrefs.includes("/dashboard/firm/profile"), false, `${role} still lists the dead page`);
+    if (role !== "managing_partner") assert.equal(hrefs.includes("/settings?tab=entity"), false, `${role} lists «بيانات المكتب», a dead row for a member`);
+  }
+  assert.equal(FIRM_ROUTE_RULES.some((r) => r.path === "/dashboard/firm/profile"), false, "a route guard for a page that no longer exists");
+  assert.equal(COMING_SOON_PAGE_ROUTES.includes("/dashboard/firm/profile"), false);
+});
+
+// ── l26 Task 11: decree 173's old id (library reply 2026-12-04) ──────────────
+// The library deleted the old row and its pages; visitors still ask for the
+// old address (7 hits in the access logs). proxy.ts's REDIRECTS answers 301
+// with the query string kept (the pin above), whereas next.config's
+// `permanent: true` would answer 308 — and redirects() runs BEFORE the proxy,
+// so a copy there would win. `2a561c17-…` is in no table: no redirect.
+const DECREE_173_OLD = "/laws/orders/e6b8a9e3-2a54-5af1-9fb1-e87f9d86c7bf";
+const DECREE_173_NEW = "/laws/orders/d7342e59-3160-50cd-8a2e-2a079c785cba";
+
+test("l26: decree 173's old id is a 301 to its new id, the only /laws/orders entry, and only in proxy.ts", () => {
+  const map = redirects();
+  assert.equal(map[DECREE_173_OLD], DECREE_173_NEW);
+  assert.equal(map[DECREE_173_NEW], undefined, "the new id redirects again");
+  assert.deepEqual(Object.keys(map).filter((k) => k.startsWith("/laws/orders/")), [DECREE_173_OLD]);
+  assert.equal(Object.keys(map).some((k) => k.includes("2a561c17")), false, "2a561c17 is in no table: a stale link, not a redirect");
+  assert.ok(existsSync(join(SRC, "app", "laws", "orders", "[slug]", "page.tsx")), "the new id is served by /laws/orders/[slug]");
+  const config = readFileSync(join(process.cwd(), "next.config.ts"), "utf8");
+  assert.equal(config.includes("e6b8a9e3"), false, "next.config would answer first, with 308");
+});
+
+test("l26: replayed with Next's own objects, the proxy branch answers 301 (not 308) and keeps the query", async () => {
+  const { NextRequest, NextResponse } = await import("next/server.js");
+  const req = new NextRequest(`https://nezamy.sa${DECREE_173_OLD}?q=%D8%A7%D9%84%D8%A3%D8%AC%D9%88%D8%B1&page=2`);
+  // The branch, line for line (the pin above holds proxy.ts to these lines).
+  const target = redirects()[req.nextUrl.pathname];
+  assert.ok(target);
+  const url = req.nextUrl.clone();
+  url.pathname = target;
+  const res = NextResponse.redirect(url, 301);
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get("location"), `https://nezamy.sa${DECREE_173_NEW}?q=%D8%A7%D9%84%D8%A3%D8%AC%D9%88%D8%B1&page=2`);
+});

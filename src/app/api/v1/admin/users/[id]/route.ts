@@ -43,6 +43,16 @@ import {
 import { revokeLibraryDevice } from "@/lib/library/deviceLimitServer";
 import { isTestAccountForViewAs } from "@/lib/admin/viewAsTestOnly";
 import { fullAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
+import {
+  ensureEntityRowWith,
+  entityRowFailedAr,
+  entityRowHalfDoneAr,
+  memberElsewhereAr,
+  memberElsewhereWith,
+  membershipCheckFailedAr,
+  typeChangeUndo,
+  type EntityRowOutcome,
+} from "@/lib/admin/entityRowOnTypeChange";
 
 /**
  * GET /api/v1/admin/users/[id] — Fetch single user with full details
@@ -325,6 +335,22 @@ export async function PATCH(
       staffChange = { previousRole: change.previousRole, tableMissing: change.tableMissing };
     }
 
+    // ── l26 fix 1: never a second, empty firm / company for a member elsewhere ──
+    // An account that works in another firm / company (active membership) and
+    // owns none would get an empty one below, and the dashboards — which prefer
+    // an owned row — would switch to it. Refused before any write, as the
+    // account-type converter refuses (blocker `firm_membership`).
+    if (typeof body.user_type === "string") {
+      const elsewhere = await memberElsewhereWith(adminClient, body.user_type, userId);
+      if (!elsewhere.ok) {
+        console.error("[admin/users/[id]] PATCH: reading the account's memberships failed:", elsewhere.table, elsewhere.detail);
+        return NextResponse.json({ error: membershipCheckFailedAr }, { status: 503 });
+      }
+      if (elsewhere.memberElsewhere) {
+        return NextResponse.json({ error: memberElsewhereAr(body.user_type) }, { status: 409 });
+      }
+    }
+
     // ── Build update payload ───────────────────────────────────────────────
     const updateData: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
@@ -354,17 +380,51 @@ export async function PATCH(
       return dbErrorJson("admin/users/[id] PATCH", updateError);
     }
 
+    const prior = (existing ?? {}) as Record<string, unknown>;
+
+    // ── l26 (owner B6/B7): the firm / company row the new type needs ───────
+    // A `firm` / `corporate` account without its firm_profiles /
+    // business_profiles row answered 403/404 on every dashboard API. The row
+    // is created right after the type write (entityRowOnTypeChange.ts says why
+    // not before) and before anything else this PATCH does. No half state: if
+    // it cannot be made, the type write is undone and the answer is an error.
+    let entityRow: EntityRowOutcome | null = null;
+    if (typeof body.user_type === "string") {
+      entityRow = await ensureEntityRowWith(adminClient, body.user_type, userId);
+      if (!entityRow.ok) {
+        console.error("[admin/users/[id]] PATCH: creating the entity row failed:", entityRow.table, entityRow.detail);
+        const { error: undoError } = await adminClient
+          .from("profiles")
+          .update(typeChangeUndo(prior, body))
+          .eq("id", userId);
+        await logAdminAction({
+          actorId,
+          action: "user_type_update_failed",
+          targetType: "profile",
+          targetId: userId,
+          before: { user_type: prior.user_type ?? null },
+          after: { user_type: body.user_type, entity_row: "failed", table: entityRow.table, undone: !undoError },
+          metadata: { fields: ["user_type", "entity_row"] },
+        });
+        if (undoError) {
+          console.error("[admin/users/[id]] PATCH: undoing the type change failed:", undoError.code, undoError.message);
+          return NextResponse.json({ error: entityRowHalfDoneAr(body.user_type) }, { status: 500 });
+        }
+        return NextResponse.json({ error: entityRowFailedAr(body.user_type) }, { status: 500 });
+      }
+    }
+
     // A type change can add or remove a lawyer from the city pages (/lawyers/in).
     if (body.user_type !== undefined) revalidateLawyerCityPages();
 
     // ── The audit row's profile half (owner ٢١٠): the profile write is done ──
-    const prior = (existing ?? {}) as Record<string, unknown>;
     const current = (updatedProfile ?? {}) as Record<string, unknown>;
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
     if (body.user_type !== undefined) {
       before.user_type = prior.user_type ?? null;
       after.user_type = current.user_type ?? null;
+      if (entityRow?.ok && entityRow.table) after.entity_row = entityRow.created ? "created" : "existing";
     }
     if (body.metadata !== undefined) {
       before.metadata = prior.metadata ?? null;

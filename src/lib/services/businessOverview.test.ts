@@ -322,7 +322,7 @@ test("a registration placeholder is never printed as a company name", () => {
   for (const placeholder of ["شركة جديدة", "New Company", "جهة جديدة", "عميل نظامي", "مستخدم جديد"]) {
     assert.equal(
       businessIntakeNoticeAr(placeholder),
-      "سيُقدَّم هذا الطلب باسم منشأتك المسجَّلة، لا باسمك الشخصي",
+      "سيُقدَّم هذا الطلب باسم شركتك المسجَّلة، لا باسمك الشخصي",
       placeholder,
     );
   }
@@ -332,7 +332,7 @@ test("an absent, blank or e-mail-shaped name still states that this is not a per
   for (const bad of ["", "   ", null, undefined, 42, "ceo@example.sa"]) {
     assert.equal(
       businessIntakeNoticeAr(bad),
-      "سيُقدَّم هذا الطلب باسم منشأتك المسجَّلة، لا باسمك الشخصي",
+      "سيُقدَّم هذا الطلب باسم شركتك المسجَّلة، لا باسمك الشخصي",
       String(bad),
     );
   }

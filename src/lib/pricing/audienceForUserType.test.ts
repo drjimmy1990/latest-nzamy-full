@@ -86,3 +86,41 @@ test("l16 A-15: an independent consultant's cards lose «إدارة المكتب
   assert.match(read("../../app/pricing/page.tsx"), /withoutConsultantRefusedPlans\(/);
   assert.match(read("../../app/settings/components/tabs/SubscriptionTab.tsx"), /withoutConsultantRefusedPlans\(/);
 });
+
+// l26 (owner package 4 Dec 2026, B5 §3): the «محامون» tab had no way to the
+// library plans nor to the Article 18 consultant's plan (on «مقدمو الخدمات»).
+// Negative control: on d4958a11 none of these exports exist.
+test("l26: the lawyers tab links the library plans and the Article 18 consultant's plan, which opens the providers tab", async () => {
+  const { LAWYERS_TAB_CONSULTANT_LINK, LAWYERS_TAB_LIBRARY_LINK, lawyersTabLinks } = await import("./audienceForUserType.ts");
+  const { pricingAudienceFromParams } = await import("./pricingFounderSurface.ts");
+  const { LAWS_CTA_PLANS } = await import("../marketing/libraryCounter.ts");
+  assert.equal(LAWYERS_TAB_CONSULTANT_LINK.ar, "المستشار القانوني المستقل (م/١٨)");
+  assert.equal(LAWYERS_TAB_CONSULTANT_LINK.href, "/pricing?tab=providers");
+  const url = new URL(LAWYERS_TAB_CONSULTANT_LINK.href, "https://example.invalid");
+  assert.equal(pricingAudienceFromParams(url.searchParams.get("audience"), url.searchParams.get("tab")), "providers");
+  assert.equal(LAWYERS_TAB_LIBRARY_LINK.href, LAWS_CTA_PLANS.href, "the library's own plans page");
+  for (const link of [LAWYERS_TAB_LIBRARY_LINK, LAWYERS_TAB_CONSULTANT_LINK]) {
+    assert.doesNotMatch(link.ar + link.en, /ر\.س|SAR|[0-9٠-٩]{3,}/, "no typed price");
+  }
+
+  // A guest or an admin (the tab bar open) sees both.
+  assert.deepEqual(lawyersTabLinks({ kind: "all" }, false), [LAWYERS_TAB_LIBRARY_LINK, LAWYERS_TAB_CONSULTANT_LINK]);
+  // A signed-in lawyer is locked to his family: the providers tab would not
+  // open (a consultant already has the card there, extraPlanIdsFor).
+  assert.deepEqual(lawyersTabLinks({ kind: "locked", audience: "lawyers" }, false), [LAWYERS_TAB_LIBRARY_LINK]);
+  assert.deepEqual(lawyersTabLinks({ kind: "pending" }, false), [LAWYERS_TAB_LIBRARY_LINK]);
+  // An account whose library is locked sees no library plans (owner item 9).
+  assert.deepEqual(lawyersTabLinks({ kind: "all" }, true), [LAWYERS_TAB_CONSULTANT_LINK]);
+  assert.deepEqual(lawyersTabLinks({ kind: "locked", audience: "lawyers" }, true), []);
+
+  // The lawyers layout draws them as plain <a>: a full load, because a tab the
+  // visitor clicked outranks `?tab=` on a soft navigation (pricing/page.tsx).
+  const { readFileSync } = await import("node:fs");
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const cards = read("../../components/pricing/PricingCards.tsx");
+  const layout = cards.slice(cards.indexOf("function LawyerCreditsLayout("), cards.indexOf("function LawyerServicesTable("));
+  assert.match(layout, /\{links\.map\(\(link\) => \(\s*<a key=\{link\.href\} href=\{link\.href\}/);
+  assert.doesNotMatch(layout, /<Link\b/);
+  assert.match(cards, /lawyersTabLinks\(audienceTabsView\(\{ loading: sessionLoading, isLoggedIn, userType \}\), libraryLocked\)/);
+  assert.match(read("../../app/pricing/page.tsx"), /<PricingCards[\s\S]*?libraryLocked=\{libraryLock\.locked\}[\s\S]*?\/>/);
+});

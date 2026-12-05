@@ -8,6 +8,13 @@ type WorkflowRequestInput = Omit<WorkflowRequest, "createdAt" | "auditTrail"> & 
   auditEvent?: string;
   /** Owner ١٩: a slug of src/constants/saudiCities.ts; the route refuses anything else. */
   city?: string | null;
+  /**
+   * l26 (owner 2026-12-04): a booking from a lawyer's shared profile link
+   * names him here (profiles.id). The route re-checks him on the server
+   * (src/lib/services/profileBooking.ts) and answers 422 when he does not
+   * take requests; it is not a column of the request.
+   */
+  lawyer?: string | null;
 };
 
 type WorkflowRequestPatch = Partial<Omit<WorkflowRequest, "id" | "createdAt" | "auditTrail">>;

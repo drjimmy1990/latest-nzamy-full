@@ -116,8 +116,9 @@ export interface OfferLine {
   readonly seatsLineAr: string | null;
 }
 
-/** The founder campaign while it is live (seats and end from the campaign itself). */
+/** The founder campaign while it is live (its end from the campaign itself). */
 export interface FounderLine {
+  /** l26 (owner س٣٥): the seats /founder shows (the founder counter, founderSeatsShown) — display only; null = no seat line. */
   readonly seatsLeft: number | null;
   /** ISO of the first instant the campaign is over. */
   readonly endsAtExclusive: string | null;

@@ -33,7 +33,7 @@
  */
 
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams, useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -95,6 +95,8 @@ import AddDeadlineModal from "../../../lawyer/_components/AddDeadlineModal";
 import DeadlineCard from "../../../lawyer/_components/DeadlineCard";
 import RecordStageOutcomeModal from "../../../lawyer/_components/RecordStageOutcomeModal";
 import LegalCanvas from "./LegalCanvas";
+import { caseUrlState, caseUrlQuery, CASE_MAP_TAB } from "../../../lawyer/cases/[id]/_caseFileView";
+import { CASE_MAP_MODE_PARAM, type CaseMapMode } from "@/components/dashboard/caseBoard/caseMapMode";
 import CaseArchivePanel from "@/components/dashboard/caseArchive/CaseArchivePanel";
 import {
   getCaseNotes,
@@ -119,7 +121,10 @@ import CaseTimeExpensesSection from "@/components/dashboard/financeLedger/CaseTi
 
 // Owner ١٦ (batch l24): no «board» tab — the free board «لوحة» (owner ١٨٩ (ب)) is
 // the «لوحة سريعة» view inside «خريطة القضية» (./LegalCanvas.tsx), its cards untouched.
-type CaseTab = "overview" | "tasks" | "hearings" | "stages" | "deadlines" | "documents" | "notes" | "canvas";
+// Batch l26: the map tab's key is «graph», the lawyer case file's key (CASE_MAP_TAB),
+// so `?tab=graph&map=quick` opens the same view on both pages. It was «canvas»
+// here, and the page never read `?tab=` at all — a link always opened the overview.
+type CaseTab = "overview" | "tasks" | "hearings" | "stages" | "deadlines" | "documents" | "notes" | typeof CASE_MAP_TAB;
 type CaseStatus = "active" | "pending" | "suspended" | "closed" | "cancelled";
 type TaskStatus = "todo" | "inprogress" | "done";
 
@@ -158,8 +163,10 @@ const TABS: { id: CaseTab; label: string; icon: React.ElementType }[] = [
   { id: "deadlines", label: "المهل",          icon: Timer },
   { id: "documents", label: "المستندات",      icon: FolderOpen },
   { id: "notes",     label: "الملاحظات",      icon: ChatDots },
-  { id: "canvas",    label: "خريطة القضية",   icon: Graph },
+  { id: "graph",     label: "خريطة القضية",   icon: Graph },
 ];
+
+const TAB_IDS: readonly string[] = TABS.map(t => t.id);
 
 const STATUS_CONFIG: Record<CaseStatus, { label: string; color: string; dot: string }> = {
   active:    { label: "نشطة",   color: "text-emerald-500 bg-emerald-500/10 border-emerald-500/20", dot: "bg-emerald-400 animate-pulse" },
@@ -332,7 +339,38 @@ export default function FirmCaseDetailsPage() {
   const [request, setRequest] = useState<ServiceRequestDetail | null>(null);
   const [detailState, setDetailState] = useState<"loading" | "unreadable" | "notfound" | "ready">("loading");
   const [reloadKey, setReloadKey] = useState(0);
-  const [activeTab, setActiveTab] = useState<CaseTab>("overview");
+  // Batch l26: the tab and the map's view live in the URL, read and written
+  // exactly as on the lawyer case file (caseUrlState / caseUrlQuery): a link to
+  // ?tab=graph&map=quick opens «لوحة سريعة», an old ?tab=board link lands there
+  // and is rewritten, and a reload or the back button keeps the tab.
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const urlState = caseUrlState(searchParams.get("tab"), searchParams.get(CASE_MAP_MODE_PARAM), TAB_IDS);
+  const urlKey = `${urlState.tab}|${urlState.map}`;
+  const [activeTab, setActiveTabState] = useState<CaseTab>(urlState.tab as CaseTab);
+  const [mapMode, setMapModeState] = useState<CaseMapMode>(urlState.map);
+  const [syncedUrlKey, setSyncedUrlKey] = useState(urlKey);
+  if (urlKey !== syncedUrlKey) {
+    setSyncedUrlKey(urlKey);
+    setActiveTabState(urlState.tab as CaseTab);
+    setMapModeState(urlState.map);
+  }
+  const writeTabUrl = useCallback((tab: string, map: CaseMapMode) => {
+    const qs = caseUrlQuery(searchParams.toString(), tab, map);
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [router, pathname, searchParams]);
+  const setActiveTab = useCallback((tab: CaseTab) => {
+    setActiveTabState(tab);
+    writeTabUrl(tab, tab === CASE_MAP_TAB ? mapMode : "strategic");
+  }, [writeTabUrl, mapMode]);
+  const setMapMode = useCallback((map: CaseMapMode) => {
+    setMapModeState(map);
+    writeTabUrl(CASE_MAP_TAB, map);
+  }, [writeTabUrl]);
+  useEffect(() => {
+    if (urlState.legacy) writeTabUrl(urlState.tab, urlState.map);
+  }, [urlState.legacy, urlState.tab, urlState.map, writeTabUrl]);
 
   // ── Tasks (public.tasks, this case) ──
   const [tasksRead, setTasksRead] = useState<ListRead<CaseTask> | null>(null);
@@ -846,17 +884,21 @@ export default function FirmCaseDetailsPage() {
       </motion.div>
 
       {/* Tabs */}
-      <div className={`flex gap-1 p-1 rounded-2xl overflow-x-auto ${isDark ? "bg-zinc-900/60 border border-white/[0.06]" : "bg-slate-100/80"}`}>
+      {/* Batch l26 (as the lawyer case file, owner ١٦): the strip WRAPS. It used
+          to scroll sideways with icon-only buttons on a phone (the label was
+          shown from `sm` up), so the tabs past the edge — the map among them —
+          were out of sight. Every tab and its label is on screen at every width. */}
+      <div className={`flex flex-wrap gap-1 p-1 rounded-2xl ${isDark ? "bg-zinc-900/60 border border-white/[0.06]" : "bg-slate-100/80"}`}>
         {TABS.map(tab => {
           const Icon = tab.icon;
           return (
-            <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-[12px] font-medium transition-all whitespace-nowrap flex-shrink-0 min-w-[70px] ${activeTab === tab.id
+            <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
+              className={`flex-auto flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-[12px] font-medium transition-all whitespace-nowrap min-w-[44px] ${activeTab === tab.id
                 ? isDark ? "bg-white/[0.08] text-white shadow-sm" : "bg-white text-slate-800 shadow-sm"
                 : isDark ? "text-zinc-600 hover:text-zinc-400" : "text-slate-500 hover:text-slate-700"
               }`}>
               <Icon size={13} weight={activeTab === tab.id ? "duotone" : "regular"} />
-              <span className="hidden sm:inline">{tab.label}</span>
+              <span className="text-[11px] sm:text-[12px]">{tab.label}</span>
             </button>
           );
         })}
@@ -1456,8 +1498,8 @@ export default function FirmCaseDetailsPage() {
           )}
 
           {/* ── Canvas — «خريطة القضية»: the case map and (l24) its «لوحة سريعة» view ── */}
-          {activeTab === "canvas" && (
-            <LegalCanvas caseId={id} />
+          {activeTab === "graph" && (
+            <LegalCanvas caseId={id} mode={mapMode} onModeChange={setMapMode} />
           )}
         </motion.div>
       </AnimatePresence>

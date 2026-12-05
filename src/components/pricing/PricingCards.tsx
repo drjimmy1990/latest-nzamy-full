@@ -25,6 +25,7 @@ import { signedInCta } from "@/lib/pricing/cardCta";
 import { readRequestCoupon, requestFiledAr } from "@/lib/payments/manualRequest";
 import { TOPUP_PACKS_ANCHOR } from "@/lib/payments/topUpLinks";
 import { useLaunchPrices } from "@/hooks/useLaunchPrices";
+import { audienceTabsView, lawyersTabLinks, type LawyersTabLink } from "@/lib/pricing/audienceForUserType";
 
 /**
  * What every card on screen shares: the server's launch prices (owner ٣٠٣ —
@@ -43,6 +44,8 @@ interface PricingCardsProps {
   isAr: boolean;
   audience: AudienceTab;
   libraryMode?: boolean;
+  /** The signed-in account's library is locked (owner item 9): no link to the library plans. */
+  libraryLocked?: boolean;
 }
 
 /**
@@ -70,6 +73,8 @@ function SpotlightCard({
    * A card of the first row (seo1): drawn by the server HTML as it finally
    * looks — no fade-in from opacity 0 for the card, its bonus pill or its
    * features — so the first screen shows the plans before the scripts run.
+   * l26: also every card of the lawyers tab and every top-up pack — their
+   * whileInView entrance left them invisible on some paints (owner).
    */
   firstRow?: boolean;
   /** Called for logged-in users on a subscribe CTA; returns true if handled (default nav suppressed). */
@@ -260,22 +265,17 @@ function SpotlightCard({
             </div>
           )}
           <div className="flex items-end gap-2">
-            {/* initial={false}: the first price is drawn as is; a later change of
-                cycle still animates (a new key). */}
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={price}
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
-                transition={{ type: "spring", stiffness: 200, damping: 20 }}
-                className={`font-brand text-4xl font-extrabold tabular-nums ${
-                  isHighlighted ? "text-gold" : "text-royal dark:text-gold"
-                }`}
-              >
-                {comingSoon ? soonText : price}
-              </motion.span>
-            </AnimatePresence>
+            {/* l26 (owner: a cycle's card headed by another cycle's price): a
+                plain span, drawn as is. An exit animation (AnimatePresence
+                mode="wait") kept the previous cycle's price on screen after a
+                quick change of cycle while the VAT line below had moved on. */}
+            <span
+              className={`font-brand text-4xl font-extrabold tabular-nums ${
+                isHighlighted ? "text-gold" : "text-royal dark:text-gold"
+              }`}
+            >
+              {comingSoon ? soonText : price}
+            </span>
             {period && (
               <span className={`mb-1 text-sm font-medium ${
                 isHighlighted ? "text-white/50" : "text-ink-faint dark:text-gray-500"
@@ -410,16 +410,34 @@ function SpotlightCard({
 }
 
 /* ─── Lawyer layout: the subscription, then the point top-ups ──────────────── */
-function LawyerCreditsLayout({ planList, billing, isAr, onSubscribe }: { planList: Plan[]; billing: Billing; isAr: boolean; onSubscribe?: (plan: Plan) => boolean }) {
+function LawyerCreditsLayout({ planList, billing, isAr, links, onSubscribe }: { planList: Plan[]; billing: Billing; isAr: boolean; links: readonly LawyersTabLink[]; onSubscribe?: (plan: Plan) => boolean }) {
   const subscription = planList.filter((p) => !p.id.startsWith("topup-"));
   const topups = planList.filter((p) => p.id.startsWith("topup-"));
   return (
     <div className="space-y-6 lg:space-y-8">
       <div className="mx-auto grid max-w-md gap-3">
         {subscription.map((plan, i) => (
-          <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i} isLawyer isAr={isAr} firstRow={i === 0} onSubscribe={onSubscribe} />
+          <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i} isLawyer isAr={isAr} firstRow onSubscribe={onSubscribe} />
         ))}
       </div>
+
+      {/* l26 (owner package 4 Dec, B5 §3): the library plans, and the Article
+          18 consultant's plan on the providers tab. Plain <a>: a full load,
+          because a tab the visitor clicked outranks `?tab=` on a soft
+          navigation (pricing/page.tsx). */}
+      {links.length > 0 && (
+        <nav
+          aria-label={isAr ? "باقات أخرى للمحامين" : "More plans for lawyers"}
+          className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm"
+        >
+          {links.map((link) => (
+            <a key={link.href} href={link.href} className="inline-flex items-center gap-1.5 font-semibold text-royal underline-offset-4 hover:underline dark:text-gold">
+              {isAr ? link.ar : link.en}
+              <ArrowLeft size={14} weight="bold" aria-hidden />
+            </a>
+          ))}
+        </nav>
+      )}
 
       {topups.length > 0 && (
         <div id={TOPUP_PACKS_ANCHOR} className="scroll-mt-32">
@@ -428,15 +446,16 @@ function LawyerCreditsLayout({ planList, billing, isAr, onSubscribe }: { planLis
           </h3>
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 lg:gap-4">
             {topups.map((plan, i) => (
-              <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i + subscription.length} isLawyer isAr={isAr} compact onSubscribe={onSubscribe} />
+              <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i + subscription.length} isLawyer isAr={isAr} compact firstRow onSubscribe={onSubscribe} />
             ))}
           </div>
         </div>
       )}
 
-      {/* The points rule (owner answer ١٧٨) */}
+      {/* The points rule (owner answer ١٧٨). l26: drawn as it finally looks,
+          like the cards above (no whileInView fade from opacity 0). */}
       <motion.div
-        initial={{ opacity: 0, y: 10 }}
+        initial={false}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true }}
         className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-gold/15 bg-gold/5 px-6 py-3.5 dark:border-gold/10 dark:bg-gold/8"
@@ -456,9 +475,12 @@ function LawyerCreditsLayout({ planList, billing, isAr, onSubscribe }: { planLis
 // ─── Lawyer Services Catalog ──────────────────────────────────────────────────
 function LawyerServicesTable({ isAr }: { isAr: boolean }) {
   const [open, setOpen] = useState(true); // Open by default!
+  // l26: the list is drawn as it finally looks — no fade-in from opacity 0,
+  // and the open list starts open (AnimatePresence initial={false}); a click
+  // still animates it closed and open again.
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={false}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       className="mt-14"
@@ -479,7 +501,7 @@ function LawyerServicesTable({ isAr }: { isAr: boolean }) {
         )}
       </div>
 
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {open && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
@@ -598,7 +620,7 @@ function DefaultLayout({ planList, billing, isAr, onSubscribe }: { planList: Pla
           </h3>
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 lg:gap-4">
             {topups.map((plan, i) => (
-              <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i + plans.length} isLawyer={false} isAr={isAr} compact onSubscribe={onSubscribe} />
+              <SpotlightCard key={plan.id} plan={plan} billing={billing} index={i + plans.length} isLawyer={false} isAr={isAr} compact firstRow onSubscribe={onSubscribe} />
             ))}
           </div>
         </div>
@@ -608,7 +630,7 @@ function DefaultLayout({ planList, billing, isAr, onSubscribe }: { planList: Pla
 }
 
 /* ─── Main export ────────────────────────────────────────────────────────── */
-export function PricingCards({ planList, billing, isAr, audience, libraryMode }: PricingCardsProps) {
+export function PricingCards({ planList, billing, isAr, audience, libraryMode, libraryLocked = false }: PricingCardsProps) {
   const isLawyer         = audience === "lawyers";
   const showEnterpriseRow = audience === "companies";
   const showSMESection    = false; // Removed as there is a dedicated Micro tab now
@@ -618,7 +640,9 @@ export function PricingCards({ planList, billing, isAr, audience, libraryMode }:
   // a «قريباً» card (owner ٤٢٠) always is (shownCards).
   const shownPlans = shownCards(planList, billing, isAr ? "ar" : "en");
 
-  const { isLoggedIn, loading: sessionLoading } = useUser();
+  const { isLoggedIn, loading: sessionLoading, userType } = useUser();
+  // l26: the lawyers tab's links (the consultant's only while the tab bar is open).
+  const lawyerLinks = lawyersTabLinks(audienceTabsView({ loading: sessionLoading, isLoggedIn, userType }), libraryLocked);
   const payments = usePaymentsStatus();
   const launch = useLaunchPrices();
   const vatRegistered = useVatRegistered();
@@ -690,7 +714,7 @@ export function PricingCards({ planList, billing, isAr, audience, libraryMode }:
         )}
 
         {isLawyer && !libraryMode ? (
-          <LawyerCreditsLayout planList={shownPlans} billing={billing} isAr={isAr} onSubscribe={handleSubscribe} />
+          <LawyerCreditsLayout planList={shownPlans} billing={billing} isAr={isAr} links={lawyerLinks} onSubscribe={handleSubscribe} />
         ) : (
           <DefaultLayout planList={shownPlans} billing={billing} isAr={isAr} onSubscribe={handleSubscribe} />
         )}

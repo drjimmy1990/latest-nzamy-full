@@ -7,7 +7,8 @@
  * its secret and the journal switch.
  *
  *   runAutoBuild    the build step (28th, 09:00 Riyadh): approve the month's
- *                   clean drafts (system), build the issue as a draft, claim
+ *                   clean drafts the journal gate approved and no admin
+ *                   returned (system, l26), build the issue as a draft, claim
  *                   the preview (preview_sent_at + auto_publish_at, once), and
  *                   e-mail it to the super admins. No accepted e-mail → the
  *                   claim is released: no preview, no automatic publication.
@@ -25,7 +26,7 @@ import { isFeatureOn } from "@/lib/featureFlags/featureFlagsServer";
 import { emailConfigured, isPlainEmail, sendEmail, siteLink } from "@/lib/email/sendEmail";
 import { recordNotification } from "@/lib/notify";
 import { logAdminAction } from "@/lib/auth/adminAudit";
-import { ENTRY_COLUMNS, issuePaths, issueTitleAr, periodLabelAr, shiftMonthStart } from "./journal";
+import { ENTRY_COLUMNS, ENTRY_GATE_COLUMNS, issuePaths, issueTitleAr, periodLabelAr, shiftMonthStart } from "./journal";
 import {
   AUTO_COLUMNS,
   AUTO_FIRST_PERIOD,
@@ -118,19 +119,48 @@ export interface AutoApproveReport {
   approved: number;
   locked: number;
   held: number;
+  /** Not approved by the journal gate (l26). */
+  ungated: number;
   unclean: number;
   skipped: number;
+  /** 20261226_20 has not run: nothing approved (the issue is still built from the approved items). */
+  gate?: "not_ready";
+}
+
+type GateCols = { auto_review_state: string | null; returned_at: string | null };
+
+/**
+ * id → the gate's columns (ENTRY_GATE_COLUMNS, 20261226_20), read apart from
+ * ENTRY_COLUMNS so a missing column (42703) is told apart from a failed read.
+ */
+export async function readGateRows(db: Db, ids: string[]): Promise<Map<string, GateCols> | "schema_missing" | "error"> {
+  const out = new Map<string, GateCols>();
+  const { data, error } = ids.length
+    ? await db.from("journal_entries").select(ENTRY_GATE_COLUMNS).in("id", ids)
+    : await db.from("journal_entries").select(ENTRY_GATE_COLUMNS).limit(0);
+  if (error) {
+    if (isJournalSchemaMissing(error)) return "schema_missing";
+    console.error("[journal-auto] gate columns read:", error.code ?? "no-code");
+    return "error";
+  }
+  for (const r of (data ?? []) as unknown as Array<GateCols & { id: string }>) {
+    out.set(r.id, { auto_review_state: r.auto_review_state ?? null, returned_at: r.returned_at ?? null });
+  }
+  return out;
 }
 
 /**
  * The build step's «اعتماد كل المسودات» for the month of `period` (and the
  * late news of the month before, from December 2026 on — autoApproveMonths),
  * as the system: the same set and write as the admin's bulk approve, minus a
- * draft an admin returned to draft and a draft that would not pass the admin
- * form. A failed read approves nothing (ok: false).
+ * draft an admin ever returned to draft (returned_at, or the audit trail —
+ * q٤٢), a draft the journal gate did not approve (l26) and a draft that would
+ * not pass the admin form. A failed read approves nothing (ok: false); the
+ * gate's columns missing (20261226_20 not run) approves nothing either, but
+ * lets the issue be built from the items already approved.
  */
 export async function autoApproveDrafts(db: Db, period: string, nowIso: string): Promise<AutoApproveReport> {
-  const fail: AutoApproveReport = { ok: false, approved: 0, locked: 0, held: 0, unclean: 0, skipped: 0 };
+  const fail: AutoApproveReport = { ok: false, approved: 0, locked: 0, held: 0, ungated: 0, unclean: 0, skipped: 0 };
   const months = autoApproveMonths(period);
   if (!months.length) return { ...fail, ok: true };
   const month = period.slice(0, 7);
@@ -149,33 +179,52 @@ export async function autoApproveDrafts(db: Db, period: string, nowIso: string):
     console.error("[journal-auto] drafts issue read:", st.error?.code ?? "no-code");
     return fail;
   }
+  const gate = await readGateRows(db, ids);
+  if (gate === "schema_missing") return { ...fail, ok: true, gate: "not_ready" };
+  if (gate === "error") return fail;
   const { data: events, error: aErr } = await db
-    .from("admin_audit_events").select("target_id, action, created_at")
+    .from("admin_audit_events").select("target_id, action, created_at, metadata")
     .eq("target_type", "journal_entry").in("target_id", ids).like("action", "journal_entry_%")
     .order("created_at", { ascending: true }).limit(10000);
   if (aErr) {
     console.error("[journal-auto] drafts audit read:", aErr.code ?? "no-code");
     return fail;
   }
-  const drafts: AutoDraftRow[] = rows.map((r) => ({
-    ...r,
-    issue_id: st.map.has(r.id) ? "linked" : null,
-    issue_status: st.map.get(r.id) ?? null,
-  }));
   const held = heldFromAudit((events ?? []) as AuditEventRow[]);
+  const drafts: AutoDraftRow[] = rows.map((r) => {
+    const g = gate.get(r.id);
+    if (g?.returned_at) held.add(r.id);
+    return {
+      ...r,
+      issue_id: st.map.has(r.id) ? "linked" : null,
+      issue_status: st.map.get(r.id) ?? null,
+      auto_review_state: g?.auto_review_state ?? null,
+      returned_at: g?.returned_at ?? null,
+    };
+  });
   const plans = months.map((m) => planAutoApprove(drafts, m.slice(0, 7), held));
   const plan = {
     approve: plans.flatMap((x) => x.approve),
     locked: plans.flatMap((x) => x.locked),
     held: plans.flatMap((x) => x.held),
+    ungated: plans.flatMap((x) => x.ungated),
     unclean: plans.flatMap((x) => x.unclean),
   };
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const report: AutoApproveReport = { ok: true, approved: 0, locked: plan.locked.length, held: plan.held.length, unclean: plan.unclean.length, skipped: 0 };
+  const report: AutoApproveReport = {
+    ok: true,
+    approved: 0,
+    locked: plan.locked.length,
+    held: plan.held.length,
+    ungated: plan.ungated.length,
+    unclean: plan.unclean.length,
+    skipped: 0,
+  };
   for (const id of plan.approve) {
+    // the database's trigger (20261226_20) also refuses a system approval of a returned draft
     const { data: after, error: uErr } = await db
       .from("journal_entries").update(autoApproveUpdate(nowIso))
-      .eq("id", id).eq("status", "draft")
+      .eq("id", id).eq("status", "draft").eq("auto_review_state", "approved").is("returned_at", null)
       .select(ENTRY_COLUMNS).maybeSingle();
     if (uErr || !after) {
       if (uErr) console.error("[journal-auto] approve:", uErr.code ?? "no-code");

@@ -288,6 +288,27 @@ test("agent routes: the gate runs first, never a session; the picture route cach
   assert.ok(pic.includes('"Cache-Control": "no-store"'), "a miss is never cached");
 });
 
+test("the upload (l26): Layer 1 of the journal gate runs on the written items AFTER upsertAgentEntries, and its result goes back to the agent", () => {
+  const src = read("app/api/v1/integrations/journal/entries/route.ts");
+  const post = src.slice(src.indexOf("export async function POST("), src.indexOf("export async function GET("));
+  const upsertAt = post.indexOf("await upsertAgentEntries(db, month, nextMonth");
+  const gateAt = post.indexOf("await gateUploadedEntries(db, month, outcome.results)");
+  assert.ok(upsertAt > -1 && gateAt > upsertAt, "Layer 1 after the write");
+  assert.ok(post.indexOf("if (!outcome.ok) {") < gateAt, "never on a failed write");
+  assert.ok(post.includes("return agentJson({ month, results: final, totals, issue, gate });"));
+  assert.equal(/status:\s*"approved"/.test(post), false, "the upload never approves: approval is the sweep's");
+  const server = read("lib/journal/journalGateServer.ts");
+  const fn = server.slice(server.indexOf("export async function gateUploadedEntries("), server.indexOf("export async function runJournalGateSweep("));
+  assert.ok(fn.includes('r.result === "inserted" || r.result === "updated" || r.result === "unchanged"'));
+  assert.ok(fn.includes('.eq("status", "draft").eq("updated_at", row.updated_at)'), "the state belongs to the text that was checked");
+  assert.ok(fn.includes("auto_checked_at: null"), "a new state waits for the sweep (which alerts on a hold once)");
+  assert.equal(fn.includes('"approved"'), false, "Layer 1 alone never approves");
+  // fix round 1: November stays the operator's — never gated at upload, so never held out of the bulk press
+  assert.ok(fn.includes('if (start < AUTO_FIRST_PERIOD) return { state: "manual" };'));
+  assert.ok(fn.indexOf('if (start < AUTO_FIRST_PERIOD) return { state: "manual" };') < fn.indexOf("layer1ForRows("));
+  assert.ok(fn.includes("r.published_on >= AUTO_FIRST_PERIOD"));
+});
+
 test("the PDF reads disk first, then Storage fetched before the render", () => {
   const pdf = read("app/api/v1/journal/issues/[id]/pdf/route.ts");
   assert.ok(pdf.includes("mediaSrc: (path) => journalMediaDataUri(path) ?? stored.get(path) ?? null"));

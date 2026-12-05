@@ -40,7 +40,7 @@ export const BUSINESS_ROUTE_RULES: readonly Rule<BusinessRole>[] = [
   // request is what the vault is for; `seconded` and `compliance_officer` are
   // deliberately outside it — an external seconded counsel is not the
   // company's document custodian.
-  { path: "/dashboard/business/documents", match: "prefix", label: "خزنة وثائق المنشأة", allowedRoles: BUSINESS_REQUEST_ROLES },
+  { path: "/dashboard/business/documents", match: "prefix", label: "خزنة وثائق الشركة", allowedRoles: BUSINESS_REQUEST_ROLES },
   { path: "/dashboard/business/cases/new", match: "prefix", label: "إنشاء قضية", allowedRoles: ["owner", "legal_manager", "seconded"] },
   { path: "/dashboard/business/cases", match: "prefix", label: "القضايا والنزاعات", allowedRoles: BUSINESS_CASE_ROLES },
   // Owner decision ٥ — «المواعيد»: the same roles as «القضايا», whose hearings it lists.
@@ -53,7 +53,7 @@ export const BUSINESS_ROUTE_RULES: readonly Rule<BusinessRole>[] = [
   // Owner decision ٣٦. Every active member reads both; who may WRITE is the
   // server's answer (owner or registered delegate), not a role list — a
   // delegate can hold any role.
-  { path: "/dashboard/business/company", match: "prefix", label: "بيانات المنشأة", allowedRoles: ALL_BUSINESS_ROLES },
+  { path: "/dashboard/business/company", match: "prefix", label: "بيانات الشركة", allowedRoles: ALL_BUSINESS_ROLES },
   { path: "/dashboard/business/delegations", match: "prefix", label: "التفويض", allowedRoles: ALL_BUSINESS_ROLES },
   { path: "/dashboard/business/employee-contracts", match: "prefix", label: "عقود الموظفين", allowedRoles: ["owner", "legal_manager", "hr_manager"] },
   { path: "/dashboard/business/reports", match: "prefix", label: "التقارير", allowedRoles: ["owner", "legal_manager", "compliance_officer", "hr_manager", "finance_manager"] },
@@ -147,7 +147,6 @@ export const FIRM_ROUTE_RULES: readonly Rule<AffiliationRole>[] = [
   { path: "/dashboard/firm/secondment", match: "prefix", label: "إعارة محام", allowedRoles: ["managing_partner", "partner"] },
   { path: "/dashboard/firm/shared-rooms", match: "prefix", label: "الغرف المشتركة", allowedRoles: [...FIRM_LEGAL_ROLES, "legal_secretary"] },
   { path: "/dashboard/firm/marketplace", match: "prefix", label: "سوق المكتب", allowedRoles: ["managing_partner", "partner", "senior_lawyer"] },
-  { path: "/dashboard/firm/profile", match: "prefix", label: "ملف المكتب", allowedRoles: ["managing_partner", "partner", "office_admin"] },
   { path: "/dashboard/firm/referrals", match: "prefix", label: "الإحالات", allowedRoles: ["managing_partner", "partner", "office_admin"] },
   { path: "/dashboard/firm/reviews", match: "prefix", label: "التقييمات", allowedRoles: ["managing_partner", "partner", "office_admin"] },
 ];
@@ -196,4 +195,39 @@ export function getBusinessRouteDecision(pathname: string, role?: BusinessRole |
 
 export function getFirmRouteDecision(pathname: string, role?: AffiliationRole | null): EntityRouteDecision<AffiliationRole> {
   return getRouteDecision(pathname, role ?? null, FIRM_ROUTE_RULES, "لوحة المكتب");
+}
+
+export type EntityGuardInput = {
+  scope: "business" | "firm";
+  pathname: string;
+  /** The REAL session is an admin. */
+  isAdmin: boolean;
+  businessRole?: BusinessRole | null;
+  firmRole?: AffiliationRole | null;
+  /** The firm role an admin previews with «محاكاة القيود» on (the firm layout's prop); null/absent otherwise. */
+  simulatedRole?: AffiliationRole | null;
+};
+
+export type EntityGuardDecision = EntityRouteDecision<BusinessRole | AffiliationRole> & {
+  /** The role the page was decided for (named in the refusal); absent when the admin passes. */
+  role?: BusinessRole | AffiliationRole;
+};
+
+/**
+ * What EntityRouteGuard decides for one page (l26 Task 5).
+ *   - A real account: its own role, exactly as before. `simulatedRole` is
+ *     ignored — a preview never changes a real account's answer.
+ *   - An admin: every page, as before — unless he previews a firm role with
+ *     «محاكاة القيود» on; then a firm page is decided for that role, as for a
+ *     real member (whom the server refuses anyway: /api/v1/firm/fee-statements
+ *     answers 403). This only narrows what the admin sees.
+ */
+export function getEntityGuardDecision(input: EntityGuardInput): EntityGuardDecision {
+  const previewRole = input.isAdmin && input.scope === "firm" ? input.simulatedRole ?? null : null;
+  if (input.isAdmin && !previewRole) return { allowed: true };
+  if (input.scope === "business") {
+    return { ...getBusinessRouteDecision(input.pathname, input.businessRole), role: input.businessRole ?? undefined };
+  }
+  const role = previewRole ?? input.firmRole ?? undefined;
+  return { ...getFirmRouteDecision(input.pathname, role), role };
 }

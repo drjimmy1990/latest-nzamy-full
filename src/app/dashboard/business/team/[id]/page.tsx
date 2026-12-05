@@ -13,7 +13,7 @@ export default function BusinessTeamMemberPage() {
   return (
     <DashboardComingSoon
       title="ملف العضو — قيد التطوير"
-      description="ملف العضو التفصيلي قيد التطوير. فريق منشأتك الحقيقي وأدوار أعضائه في «إدارة الفريق»."
+      description="ملف العضو التفصيلي قيد التطوير. فريق شركتك الحقيقي وأدوار أعضائه في «إدارة الفريق»."
       backHref="/dashboard/business/team"
     />
   );

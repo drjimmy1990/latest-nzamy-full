@@ -7,8 +7,10 @@
  *     GET /api/v1/payments/status) → gatewayAllowsCheckout (as the buy
  *     buttons): test mode counts as paused for the public;
  *   - offers: loadOffersForUser for a signed-in user (the offers system's own
- *     audience / window / seats rules); a guest gets none;
- *   - the founder campaign: readFounderCampaignState (live only);
+ *     audience / window / seats rules; the founder offer's seats are the
+ *     founder counter's, as below); a guest gets none;
+ *   - the founder campaign: readFounderCampaignState (live only), its seats
+ *     from the founder counter as /founder shows them (founderSeatsShown);
  *   - who may buy the library: the admin's account-type switch
  *     (platform_settings.library_access_by_account_type, parsed by
  *     parseLibraryAccessMap — the rule public.library_access_for and the
@@ -25,6 +27,8 @@ import { viewerGatewayState } from "@/lib/payments/testModeAccess";
 import { gatewayAllowsCheckout } from "@/lib/payments/checkoutView";
 import { loadOffersForUser, readFounderCampaignState } from "@/lib/offers/offersServer";
 import { offerEndsLineAr, offerSeatsLineAr } from "@/lib/offers/offerRules";
+import { founderSeatsShown } from "@/lib/marketing/libraryCounter";
+import { readFounderCounter } from "@/lib/marketing/libraryCounterServer";
 import {
   LIBRARY_ACCESS_SETTING_KEY,
   LIBRARY_ACCOUNT_KEYS,
@@ -66,11 +70,20 @@ async function offersFor(viewer: FeedViewer | null, now: Date): Promise<readonly
   }
 }
 
+/**
+ * The founder line while the campaign is live. Live or not (sold out included)
+ * is the campaign's real state; l26 (owner س٣٥): the seats SAID are the
+ * founder counter's, by the rule /founder and the /pricing card use
+ * (founderSeatsShown) — no counter number, no seat line (owner س٢٥).
+ */
 async function founderNow(now: Date): Promise<FounderLine | null> {
   try {
-    const state = await readFounderCampaignState(await createServiceClient(), now);
+    const db = await createServiceClient();
+    const state = await readFounderCampaignState(db, now);
     if (!state || state.state !== "live") return null;
-    return { seatsLeft: state.seatsLeft, endsAtExclusive: state.endsAtExclusive };
+    const counter = await readFounderCounter();
+    const shown = founderSeatsShown(counter, { seatsLeft: state.seatsLeft, seatsTotal: state.capacity });
+    return { seatsLeft: shown ? shown.left : null, endsAtExclusive: state.endsAtExclusive };
   } catch {
     return null;
   }

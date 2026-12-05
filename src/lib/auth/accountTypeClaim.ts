@@ -543,3 +543,27 @@ export function sectorRowValuesFor(
     row,
   };
 }
+
+/**
+ * l26 (owner B6/B7): the entity row an ADMIN type change must create, or
+ * `null` when the new type needs none from that route.
+ *
+ * The admin PATCH (/api/v1/admin/users/[id]) used to write profiles.user_type
+ * alone. An account moved to `firm` / `corporate` then had no firm_profiles /
+ * business_profiles row, and every API that resolves "the caller's firm /
+ * company" (resolveCallerFirm, resolveCallerBusinessScope) answered «none» —
+ * the 403/404s the owner saw on both dashboards. The row is exactly the one a
+ * signup claim makes (`sectorRowValuesFor`), so the dashboards, the RLS
+ * policies and the owner-membership triggers see a normal account.
+ *
+ * Only these two: lawyer / provider moves go through the converter RPC
+ * (20261206_80), and a provider row needs a sub_role the PATCH body does not
+ * carry. Exact, case-sensitive values — the route has already checked the type.
+ */
+export function entityRowForAdminTypeChange(
+  userType: string,
+  userId: string,
+): ReturnType<typeof sectorRowValuesFor> {
+  if (userType !== "firm" && userType !== "corporate") return null;
+  return sectorRowValuesFor({ userType, subRole: null }, userId);
+}

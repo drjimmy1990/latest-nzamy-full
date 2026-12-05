@@ -17,6 +17,13 @@ import { isPleadingDraftIntake } from "@/lib/services/orderIntake";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { validateServiceRequestCreate } from "@/lib/services/serviceRequestIntake";
 import { consultationBookingRefusal } from "@/app/api/v1/lawyer/consultations/_scheduleGuard";
+import {
+  assignProfileBooking,
+  notifyAdminsOfProfileBooking,
+  profileBookingAdminNotice,
+  profileBookingLawyer,
+  profileBookingRefusal,
+} from "@/lib/services/profileBooking";
 import { resolveServiceRequestEntityScope } from "@/lib/auth/serviceRequestEntityScope";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAuthUnavailable, authUnavailableResponse, frozenAccountResponse } from "@/lib/auth/apiAuth";
@@ -384,6 +391,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: shape.error }, { status: shape.status });
     }
 
+    // l26 task 14 (owner 2026-12-04): a booking made from a lawyer's own shared
+    // profile link names him as `lawyer`. No other caller sends that key, and
+    // without it nothing below changes. The server decides (profileBooking.ts):
+    // a consultation, for a lawyer who is verified + listed + accepting clients,
+    // read here with the service role — never a flag from the browser — or one
+    // refusal before anything is read, charged or written.
+    const profileLawyer = profileBookingLawyer(requestData);
+    let bookingAdmin: Awaited<ReturnType<typeof createServiceClient>> | null = null;
+    if (profileLawyer.requested) {
+      bookingAdmin = await createServiceClient();
+      const refusal = await profileBookingRefusal(bookingAdmin, {
+        lawyer: profileLawyer.lawyer,
+        requestType: shape.value.type,
+      });
+      if (refusal) return NextResponse.json({ error: refusal.error }, { status: refusal.status });
+    }
+
     // B12 — payment-gateway gate: if a paid request is being created, ensure the
     // payments gateway is enabled. Free requests (amount === 0 / not_required)
     // are unaffected.
@@ -672,6 +696,25 @@ export async function POST(request: NextRequest) {
       const limit = limitRefusal(reqError);
       if (limit) return NextResponse.json(limitRefusalBody(limit), { status: limit.status });
       return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
+    }
+
+    // l26 task 14: the profile booking goes to its lawyer. The session insert
+    // above stays unassigned (the N16 guard refuses a session insert assigned to
+    // anyone else), so the service role assigns it now — after the check
+    // above, on this requester's still-unassigned row, status untouched. The
+    // assigned row is merged into `serviceRequest`, so the event, the n8n push
+    // and the reply carry the lawyer, and no open-market summary is written for
+    // it. A failed assignment leaves it in the office queue; the admins are
+    // told either way.
+    if (profileLawyer.requested && bookingAdmin) {
+      const assigned = await assignProfileBooking(bookingAdmin, {
+        requestId: serviceRequest.id as string,
+        lawyerId: profileLawyer.lawyer as string,
+        requesterId: user.id,
+        nowIso: new Date().toISOString(),
+      });
+      if (assigned) Object.assign(serviceRequest, assigned);
+      await notifyAdminsOfProfileBooking(bookingAdmin, profileBookingAdminNotice(serviceRequest.id as string, assigned !== null));
     }
 
     // Task 9b — bind intake attachments (uploaded via uploadDocumentFile(file)

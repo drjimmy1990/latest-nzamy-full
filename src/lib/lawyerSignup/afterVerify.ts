@@ -60,6 +60,21 @@ export function verifyHrefWithNext(next: string | null): string {
   return next ? `${LICENCE_VERIFY_PATH}?next=${encodeURIComponent(next)}` : LICENCE_VERIFY_PATH;
 }
 
+/**
+ * What the verification panel does with the licence upload's reply (l26).
+ * "apply" → the shared reply handler: a stored photo (2xx, the new state), a
+ * sign-in (401) or the WhatsApp hand-back (403 phone_unverified). Every other
+ * reply, 503 included, means no file was stored: the panel keeps the upload
+ * step with the server's error. A failed upload must never end in the hold
+ * card «سجّلنا بياناتك وسنتواصل معك»: that told a lawyer he was recorded
+ * while no licence file was.
+ */
+export function licenceUploadReply(status: number): "apply" | "error" {
+  if (status >= 200 && status < 300) return "apply";
+  if (status === 401 || status === 403) return "apply";
+  return "error";
+}
+
 /** Sign in, then back to the verify page (with its `next`). */
 export function verifyLoginHref(next: string | null): string {
   return `/login?next=${next ? encodeURIComponent(verifyHrefWithNext(next)) : LICENCE_VERIFY_PATH}`;

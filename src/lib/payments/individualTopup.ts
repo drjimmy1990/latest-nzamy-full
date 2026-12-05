@@ -67,6 +67,43 @@ export function topupCardShown(indAiActive: boolean, quickAnswerUsable: boolean 
 }
 
 /**
+ * l26 (owner 4 Dec: the wallet said «شحن رصيد النقاط» أدناه with nothing
+ * below it): is the wallet's top-up card drawn? One answer, read once by
+ * useIndividualTopup, for the card and for the wallet's line above it.
+ *   shown   — an individual, his ind-ai read answered, the card's rule
+ *             (topupCardShown) says yes and at least one pack is on sale;
+ *   pending — something it rests on is not known yet (the session, the ind-ai
+ *             read for THIS account, tool-status while he has no ind-ai);
+ *   hidden  — anything else.
+ * Pending and hidden print the same line: the balance sentence only, with no
+ * pointer to points (controller ruling, l26 T12: a link to the price page's
+ * packs led to none micro/corporate can see, or to points he cannot spend).
+ */
+export type IndividualTopupCardState = "pending" | "hidden" | "shown";
+
+export function individualTopupCardState(input: {
+  userLoading: boolean;
+  signedIn: boolean;
+  userType: unknown;
+  userId: string | null;
+  /** The account's ind-ai read (null until it answers). */
+  indAi: { userId: string; active: boolean } | null;
+  /** useToolUsable("quick-answer"): null until tool-status answers. */
+  quickAnswerUsable: boolean | null;
+  /** How many pack buttons individualTopupButtons gives. */
+  buttons: number;
+}): IndividualTopupCardState {
+  if (input.userLoading) return "pending";
+  if (!input.signedIn || !input.userId || !individualTopupFor(input.userType)) return "hidden";
+  if (input.indAi?.userId !== input.userId) return "pending";
+  if (topupCardShown(input.indAi.active, input.quickAnswerUsable)) return input.buttons > 0 ? "shown" : "hidden";
+  return input.quickAnswerUsable === null ? "pending" : "hidden";
+}
+
+/** The wallet's line while the card is drawn under it (and only then). */
+export const WALLET_TOPUP_BELOW_AR = "أمّا نقاط أدوات الذكاء الاصطناعي فتُشحن من «شحن رصيد النقاط» أدناه.";
+
+/**
  * The card's line: what the points buy (owner ٢٥١: the quick answer for any
  * individual; L20-04: beyond the smart plan's 5 questions / 2 contracts), and
  * the price before VAT.

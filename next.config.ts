@@ -427,6 +427,23 @@ const nextConfig: NextConfig = {
       // path any more, so the rule shadows nothing.
       { source: "/dashboard/firm/compliance/conflict", destination: "/dashboard/firm", permanent: true },
       { source: "/dashboard/firm/compliance/conflict/:path*", destination: "/dashboard/firm", permanent: true },
+      // ── l26 (owner B6) — four firm addresses people type that never had a page ──
+      // Each answered 404 in the owner's run. They now land on the screen that
+      // does the job: account settings, the team (trainees are team members),
+      // the firm's finance page and the AI tools. No page lives at any of these
+      // paths, so the rules shadow nothing (proxyRedirects.test.ts checks).
+      { source: "/dashboard/firm/settings", destination: "/settings", permanent: true },
+      { source: "/dashboard/firm/trainees", destination: "/dashboard/firm/team", permanent: true },
+      { source: "/dashboard/firm/billing", destination: "/dashboard/firm/finance", permanent: true },
+      { source: "/dashboard/firm/ai", destination: "/ai", permanent: true },
+      // The firm's «الملف المهني للمكتب» page only ever said «غير متاحة حالياً»
+      // (owner B6: «إخفاء/استكمال»). The firm's data is edited, for real, in
+      // the settings entity tab «بيانات المكتب», which only the firm account
+      // itself has (a member's session keeps its own lawyer / individual type,
+      // and the settings policy gives that tab to userType "firm" alone). A
+      // member who follows an old link lands on /settings without that tab.
+      // The old page is deleted, so this rule shadows nothing.
+      { source: "/dashboard/firm/profile", destination: "/settings?tab=entity", permanent: true },
       // ── N02-2 (owner, 13-Nov package) — the legal library lives at /laws ──
       // /erp/library was a static mock (template cards whose preview, download
       // and copy buttons did nothing), linked only from the footer and the

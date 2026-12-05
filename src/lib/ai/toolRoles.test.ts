@@ -240,7 +240,8 @@ test("/ai/draft opens the AI path by the tool's roles, not a typed list", () => 
   const page = src("app/ai/draft/page.tsx");
   assert.ok(!page.includes('["lawyer", "firm", "admin"].includes(user.userType'), "a second copy of the role list");
   assert.match(page, /toolRoleRefusal\(AI_TOOLS\["legal-drafter"\], \{ userType: user\.userType \?\? "", practiceKind: null \}\) === null/);
-  assert.match(page, /const consultantBlocked = kind !== null && user\.practiceKind === "consultant";/);
+  // l26 (م/١٨) changed this pin on purpose: the admin's consultant preview meets the same block.
+  assert.match(page, /const consultantBlocked = kind !== null && \(user\.practiceKind === "consultant" \|\| simulatesConsultant\);/);
 });
 
 test("/ai/analyze-strength: tool-status before the form, inside the consultant lock; a visitor gets sign-in and sign-up", () => {

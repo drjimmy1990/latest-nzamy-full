@@ -1848,3 +1848,46 @@ test("l16 E-S8: a drafted memo that fails the purity gate is refunded, never sto
     assert.equal(failCalls(log).length, 0);
   }
 });
+
+// ── l26 review focus 2: the partial-sources prompt rule never loosens the app's grounding check ──
+
+test("l26: library-assistant and assistant still refund a reply citing no source this run sent; a partial answer that cites one stands, with only that one", async () => {
+  const live = { "library-assistant": { mode: "live" }, assistant: { mode: "live" } };
+  const tools = [
+    { tool: "library-assistant", input: { message: "ما مدة الإشعار قبل إنهاء العقد؟" } },
+    { tool: "assistant", input: { context: "general", message: "ما مدة الإشعار قبل إنهاء العقد؟" } },
+  ];
+  const replying = (reply: string, citations: string[] = []) =>
+    libraryDeps({
+      n8n: async (call) =>
+        call.path === LIB_QUERIES_PATH
+          ? { kind: "result", result: { run_id: RUN, status: "succeeded", output: { queries: ["إنهاء العقد"] } } }
+          : { kind: "result", result: { run_id: RUN, status: "succeeded", output: { reply }, citations } },
+    });
+  for (const { tool, input } of tools) {
+    // The refusal, an answer from memory, an id the run never sent: no citation resolves → 422 ungrounded, refunded.
+    for (const [reply, citations] of [
+      ["لا تجيب النصوص المتاحة في المكتبة عن هذا السؤال.", []],
+      ["مدة الإشعار ستون يوماً.", []],
+      ["مدة الإشعار ستون يوماً [S9].", ["S9"]],
+    ] as Array<[string, string[]]>) {
+      const { client, log } = db({ setting: live });
+      const r = await startRunWith(client as never, replying(reply, citations), LAWYER, { tool, input, idempotencyKey: "key-l26part01" });
+      assert.equal(r.status, 422, `${tool}: ${reply}`);
+      assert.equal(r.body.code, "ungrounded", `${tool}: ${reply}`);
+      assert.deepEqual(failCalls(log).map(failCode), ["ungrounded"], `${tool}: refunded`);
+    }
+    // The rule's answer: from the source it sent, the uncovered part said in a sentence → grounded, only S1 kept.
+    const { client, log } = db({ setting: live });
+    const r = await startRunWith(
+      client as never,
+      replying("ينتهي العقد غير محدد المدة بإشعار مكتوب [S1]. ولا تبيّن النصوص المتاحة مدة الإشعار في عقد محدد المدة [S9].", ["S1", "S9"]),
+      LAWYER,
+      { tool, input, idempotencyKey: "key-l26part02" },
+    );
+    assert.equal(r.status, 200, tool);
+    assert.deepEqual((r.body.citations as Array<{ sid: string }>).map((c) => c.sid), ["S1"], `${tool}: S9 was never sent`);
+    assert.equal((r.body.output as Record<string, unknown>).ungrounded, undefined, tool);
+    assert.equal(failCalls(log).length, 0, tool);
+  }
+});

@@ -7,7 +7,9 @@
  * dashboards' own UI gates apply to the admin. It never reaches:
  *   - useUser() — the session keeps the real role;
  *   - a guard (UserTypeGuard, requireStaff, assertRole…), routeAccess or
- *     src/proxy.ts;
+ *     src/proxy.ts — one reviewed exception (l26 T5): the firm layout hands
+ *     simulatedFirmRole()'s value to EntityRouteGuard as a prop, which can
+ *     only refuse the admin a page, never admit anyone;
  *   - an API, a request body or a request header.
  * The server keeps treating the admin as admin (points stay exempt —
  * runCore.ts), and the switch caption says so. adminSimulation.test.ts pins
@@ -218,7 +220,9 @@ export function adminSimulatesConsultant(realUserType: UserType, sim: AdminSimul
 /**
  * The firm role whose sections the firm layout shows an admin simulating a
  * firm account with restrictions on (managing_partner → managing_partner,
- * lawyer → lawyer); null otherwise — the layout keeps its own role.
+ * lawyer → lawyer); null otherwise — the layout keeps its own role. l26 T5:
+ * the layout also passes it to EntityRouteGuard (`simulatedRole`), so the
+ * preview refuses the firm pages a real member with that role is refused.
  */
 export function simulatedFirmRole(realUserType: UserType, sim: AdminSimulation | null): AdminSimAffiliationRole | null {
   if (realUserType !== "admin" || sim?.mode !== "simulate" || sim.view !== "firm") return null;

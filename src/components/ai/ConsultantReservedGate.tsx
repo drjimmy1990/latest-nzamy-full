@@ -41,7 +41,12 @@ function ConsultantCheck({ tool, children }: { tool: string; children: React.Rea
   return <ReservedLock />;
 }
 
-function ReservedLock() {
+/**
+ * The reservation lock: the library-only message and the way home. l26 (م/١٨):
+ * also what the lawyer and /ai layouts draw for the admin's consultant preview
+ * where a real consultant is sent home (consultantPreviewLocks, shellContext.ts).
+ */
+export function ReservedLock() {
   const { isDark } = useTheme();
   return (
     <div className="max-w-2xl mx-auto py-16 px-4 text-center" dir="rtl">

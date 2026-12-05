@@ -235,3 +235,54 @@ export function autoPreviewEmail(input: AutoPreviewEmailInput): { subject: strin
 export function autoPreviewEmailKey(issueId: string, userId: string): string {
   return `journal-preview:${issueId}:${userId}`;
 }
+
+// ── the journal gate's alert (batch l26) ────────────────────────────────────
+
+export interface GateAlertItem {
+  title: string;
+  /** Why it was held, in plain Arabic (gateReasonAr). */
+  reasonAr: string;
+}
+
+/** At most this many items are named in the e-mail; the rest are counted. */
+export const GATE_ALERT_LIST_MAX = 10;
+
+/**
+ * The sweep's one alert to the super admins when it held news items from the
+ * owner's agent (owner 4-Dec: «يُحجز المشبوه أو الناقص للمراجعة مع تنبيه
+ * الإدارة»): how many, why, and the journal page. Same text for everyone.
+ */
+export function gateAlertEmail(input: { held: readonly GateAlertItem[]; errored: number; adminHref: string | null }): { subject: string; html: string; text: string } {
+  const n = input.held.length;
+  const listed = input.held.slice(0, GATE_ALERT_LIST_MAX);
+  const paragraphs = [
+    `حُجز ${itemsCountAr(n)} من أخبار وكيل المجلة للمراجعة ولم يُنشر تلقائياً، لأنه لم يجتز فحوص الاعتماد الآلي.`,
+    "يبقى كل خبر محجوز مسودة لا تظهر لأحد حتى تعتمده أو تعدّله أو تحذفه من صفحة المجلة، أو يرفعه الوكيل مصحّحاً فيُفحص من جديد.",
+  ];
+  if (input.errored > 0) {
+    paragraphs.push(`منها ${itemsCountAr(input.errored)} حُجز لأن الفحص الآلي تعذّر هذه المرة، لا لعيب ظاهر في نصه.`);
+  }
+  if (n > listed.length) paragraphs.push(`وفي صفحة المجلة ${itemsCountAr(n - listed.length)} غير ما في القائمة.`);
+  const template: EmailTemplateInput = {
+    heading: "أخبار من وكيل المجلة محجوزة للمراجعة",
+    paragraphs,
+    details: listed.map((h) => [h.title, h.reasonAr] as const),
+    action: input.adminHref ? { label: "صفحة المجلة", href: input.adminHref } : null,
+    footer: ["وصلتك هذه الرسالة لأنك مشرف رئيسي على منصة نظامي."],
+  };
+  const { html, text } = renderEmailAr(template);
+  return { subject: `المجلة التشريعية: ${itemsCountAr(n)} محجوز للمراجعة`, html, text };
+}
+
+/** The bell notice of the same alert. */
+export function gateAlertBell(held: number): { title: string; body: string } {
+  return {
+    title: `المجلة التشريعية: ${itemsCountAr(held)} محجوز للمراجعة`,
+    body: "لم يجتز فحوص الاعتماد الآلي فبقي مسودة. راجعه في صفحة المجلة.",
+  };
+}
+
+/** The alert e-mail's idempotency key: one per admin per sweep. */
+export function gateAlertEmailKey(sweepIso: string, userId: string): string {
+  return `journal-gate:${sweepIso}:${userId}`;
+}

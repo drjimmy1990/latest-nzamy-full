@@ -28,6 +28,7 @@ import {
 } from "../membership/founderPlan.ts";
 import { toArabicDigits } from "../services/arabicCount.ts";
 import { libraryEndsAtAr } from "../libraryAccess.ts";
+import { founderSeatsShown } from "../marketing/libraryCounter.ts";
 import { USER_TYPE_TO_AUDIENCE } from "./audienceForUserType.ts";
 import { isCalendarDay } from "./campaigns.ts";
 import type { AudienceTab } from "../../constants/pricing/pricing.types.ts";
@@ -152,6 +153,22 @@ function groupedAr(n: number): string {
 /** «المقاعد المتبقية: N من ١٬٠٩٦» — the capacity is the live one (the admin may change it, R1). */
 export function founderSeatsLine(seatsLeft: number, capacity: number): string {
   return `المقاعد المتبقية: ${groupedAr(seatsLeft)} من ${groupedAr(capacity)}`;
+}
+
+/**
+ * l26 (owner س٣٥): the card's seat line from the SAME founder counter /founder
+ * shows (GET /api/v1/public/library-counter, read by founderSeatsShown), so
+ * /pricing never says «١٬٠٩٦ من ١٬٠٩٦» beside /founder's lower number.
+ * Display only: whether the card is open or sold out (founderOfferFromApi)
+ * and its button (founderCta) keep the campaign's REAL seats. No counter
+ * number → null: the line is hidden, never the real seats (owner س٢٥).
+ */
+export function founderCardSeatsLine(
+  counter: { count: number; cap: number } | null,
+  campaign: { seatsLeft: number; capacity: number },
+): string | null {
+  const shown = founderSeatsShown(counter, { seatsLeft: campaign.seatsLeft, seatsTotal: campaign.capacity });
+  return shown ? founderSeatsLine(shown.left, shown.total) : null;
 }
 
 // ── GET /api/v1/campaigns/active → the offer ────────────────────────────────

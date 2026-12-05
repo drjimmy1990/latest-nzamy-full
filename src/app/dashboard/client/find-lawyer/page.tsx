@@ -74,7 +74,7 @@
 
 import { useState, useEffect, useRef, useMemo, memo, useCallback } from 'react';
 import {
-  motion, AnimatePresence, useInView,
+  motion, AnimatePresence,
   useMotionValue, useTransform, useSpring,
 } from 'framer-motion';
 import Link from 'next/link';
@@ -161,10 +161,8 @@ const AvailabilityPulse = memo(function AvailabilityPulse() {
 });
 
 // ─── LawyerCard — Spotlight Border + Parallax Tilt ───────────────────────────
-function LawyerCard({ l, index }: { l: DirectoryLawyer; index: number }) {
-  const ref = useRef<HTMLDivElement>(null);
+function LawyerCard({ l }: { l: DirectoryLawyer }) {
   const cardRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true, margin: '-40px' });
 
   // Parallax tilt
   const mouseX = useMotionValue(0);
@@ -209,13 +207,9 @@ function LawyerCard({ l, index }: { l: DirectoryLawyer; index: number }) {
     .join('');
 
   return (
-    <motion.div
-      ref={ref}
-      initial={{ opacity: 0, y: 32 }}
-      animate={inView ? { opacity: 1, y: 0 } : {}}
-      transition={{ delay: index * 0.07, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      style={{ perspective: 800 }}
-    >
+    // l26 (owner 4 Dec): drawn where it lands. It used to wait at opacity 0
+    // until scrolled into view, so a capture of the page showed no cards.
+    <div style={{ perspective: 800 }}>
       <motion.div
         ref={cardRef}
         style={{ rotateX: springRX, rotateY: springRY, transformStyle: 'preserve-3d' }}
@@ -344,7 +338,7 @@ function LawyerCard({ l, index }: { l: DirectoryLawyer; index: number }) {
           </Link>
         </div>
       </motion.div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -630,18 +624,17 @@ export default function FindLawyerPage() {
         )}
 
         {/* ── Results ──────────────────────────────────────────────────────── */}
-        <AnimatePresence mode="wait">
+        {/* l26 (owner 4 Dec: «محامون موثّقون» with no cards and no empty state):
+            the four states are exclusive and each is drawn as it is. They used
+            to sit in <AnimatePresence mode="wait"> behind a keyless skeleton,
+            each entering from opacity 0. */}
           {loading ? (
             <SkeletonList count={6} className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5" />
           ) : fetchError ? (
             /* ── The request failed. A DIFFERENT fact from an empty directory,
                   and it must not be told as one. ─────────────────────────── */
-            <motion.div
+            <div
               key="error"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 120, damping: 18 }}
               className="flex flex-col items-center py-24 gap-5 text-center"
             >
               <div className="w-20 h-20 rounded-3xl bg-white dark:bg-dark-card border border-amber-200 dark:border-amber-500/20 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.06)] flex items-center justify-center">
@@ -660,18 +653,14 @@ export default function FindLawyerPage() {
               >
                 إعادة المحاولة
               </button>
-            </motion.div>
+            </div>
           ) : !hasLawyers ? (
             /* ── Nobody has published a public profile. TODAY'S NORMAL STATE:
                   all five lawyer_profiles rows are pending and not marked
                   marketplace_visible, and the API filters on both. So this says
                   what is true and hands the client a door that opens. ────── */
-            <motion.div
+            <div
               key="no-lawyers"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 120, damping: 18 }}
               className="flex flex-col items-center py-24 gap-6 text-center"
             >
               <div className="w-24 h-24 rounded-[1.75rem] bg-gradient-to-br from-[#0B3D2E]/5 via-white dark:via-dark-card to-[#C8A762]/5 border border-slate-200/80 shadow-[0_12px_32px_-8px_rgba(11,61,46,0.08)] flex items-center justify-center">
@@ -697,27 +686,19 @@ export default function FindLawyerPage() {
                 احجز استشارة عبر المكتب
                 <ArrowLeft size={13} weight="bold" />
               </Link>
-            </motion.div>
+            </div>
           ) : sorted.length > 0 ? (
-            <motion.div
+            <div
               key="grid"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
               className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
             >
-              {sorted.map((l, i) => <LawyerCard key={l.id} l={l} index={i} />)}
-            </motion.div>
+              {sorted.map((l) => <LawyerCard key={l.id} l={l} />)}
+            </div>
           ) : (
             /* ── Filters matched nothing. Only reachable when the directory is
                   NOT empty, so «جرّب تغيير الفلاتر» is honest advice here. ── */
-            <motion.div
+            <div
               key="empty"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 120, damping: 18 }}
               className="flex flex-col items-center py-24 gap-5 text-center"
             >
               <div className="w-20 h-20 rounded-3xl bg-white dark:bg-dark-card border border-slate-200 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.06)] flex items-center justify-center">
@@ -735,9 +716,8 @@ export default function FindLawyerPage() {
               >
                 مسح الفلاتر
               </motion.button>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
 
       </div>
     </div>

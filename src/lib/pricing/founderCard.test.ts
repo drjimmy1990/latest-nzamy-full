@@ -326,3 +326,37 @@ test("before the opening day the offer is «pre», never «انتهت» (founder
   assert.equal(founderSectionView({ ...base, campaignParam: null }), "hidden");
   assert.ok(!FOUNDER_PRE_TEXT.includes("انتهت"));
 });
+
+// ── l26 (owner س٣٥): one founder counter on /founder, /pricing and the assistant ──
+// Negative control: on d4958a11 the card printed founderSeatsLine(campaign.seatsLeft,
+// campaign.capacity) — «١٬٠٩٦ من ١٬٠٩٦» while /founder said «١٬٠٥٨».
+
+test("l26: the card's seat line is the /founder counter's, never the real «١٬٠٩٦ من ١٬٠٩٦»", async () => {
+  const { founderCardSeatsLine } = await import("./founderCard.ts");
+  assert.equal(founderCardSeatsLine({ count: 38, cap: 1096 }, { seatsLeft: 1096, capacity: 1096 }), "المقاعد المتبقية: ١٬٠٥٨ من ١٬٠٩٦");
+  // A live reservation holds a seat the counter does not count: never more than the real seats left.
+  assert.equal(founderCardSeatsLine({ count: 40, cap: 1096 }, { seatsLeft: 1000, capacity: 1096 }), "المقاعد المتبقية: ١٬٠٠٠ من ١٬٠٩٦");
+  // No counter number: no line (as /founder hides it), never the real seats.
+  assert.equal(founderCardSeatsLine(null, { seatsLeft: 1096, capacity: 1096 }), null);
+  // The real seats gone: 0, whatever the counter says.
+  assert.equal(founderCardSeatsLine({ count: 900, cap: 1096 }, { seatsLeft: 0, capacity: 1096 }), "المقاعد المتبقية: ٠ من ١٬٠٩٦");
+  const { readFileSync } = await import("node:fs");
+  const lib = readFileSync(new URL("./founderCard.ts", import.meta.url), "utf8");
+  assert.match(lib, /founderSeatsShown\(counter, \{ seatsLeft: campaign\.seatsLeft, seatsTotal: campaign\.capacity \}\)/, "the /founder rule itself");
+});
+
+test("l26: the /pricing card reads the counter for its number; the open / sold-out state and the button keep the real seats", async () => {
+  const { readFileSync } = await import("node:fs");
+  const card = readFileSync(new URL("../../components/pricing/FounderPlanCard.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.match(card, /fetch\(LIBRARY_COUNTER_ENDPOINT/);
+  assert.match(card, /parseLibraryCounter\(/);
+  assert.match(card, /founderCardSeatsLine\(counter, campaign\)/);
+  assert.doesNotMatch(card, /founderSeatsLine\(/, "the real seats are never printed");
+  // The section's view and the button take no counter.
+  const view = card.slice(card.indexOf("founderSectionView({"), card.indexOf("})", card.indexOf("founderSectionView({")));
+  assert.doesNotMatch(view, /counter/);
+  const cta = card.slice(card.indexOf("founderCta({"), card.indexOf("});", card.indexOf("founderCta({")));
+  assert.doesNotMatch(cta, /counter|seats/i);
+  // Sold out is the campaign route's real answer.
+  assert.deepEqual(founderOfferFromApi({ campaign: { ...OPEN.campaign, onSale: false, seatsLeft: 0 } }), { state: "closed" });
+});

@@ -26,7 +26,7 @@ export default function BusinessContractsPage() {
       <div className="max-w-[1300px] mx-auto px-6 md:px-8 pt-2">
         <p className="flex items-start gap-2 rounded-xl border border-gray-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-300">
           <Info size={15} className="flex-shrink-0 mt-0.5" />
-          تظهر هنا العقود التي ربطها المحامي بحسابك أنت على المنصّة. العقود المرتبطة بحساب زميل في المنشأة تظهر في حسابه.
+          تظهر هنا العقود التي ربطها المحامي بحسابك أنت على المنصّة. العقود المرتبطة بحساب زميل في الشركة تظهر في حسابه.
         </p>
       </div>
       <ClientContractsPage />

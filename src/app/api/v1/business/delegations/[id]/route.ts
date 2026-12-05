@@ -82,7 +82,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     await recordNotification({
       userId: row.delegate_user_id,
       title: "أُلغي تفويضك",
-      body: "ألغى مالك الحساب تفويضك بتعديل بيانات المنشأة.",
+      body: "ألغى مالك الحساب تفويضك بتعديل بيانات الشركة.",
       href: "/dashboard/business/delegations",
     });
 

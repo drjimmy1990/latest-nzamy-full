@@ -169,6 +169,7 @@ export default function PricingPage() {
           planList={cardPlanList} billing={shownBilling}
           isAr={isAr} audience={audience}
           libraryMode={libraryMode}
+          libraryLocked={libraryLock.locked}
         />
 
         {/* Explain Sub-Roles for B2G License */}

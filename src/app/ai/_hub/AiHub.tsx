@@ -20,6 +20,7 @@ import {
   Robot,
   FileMagnifyingGlass,
   Globe,
+  Handshake,
   type Icon,
 } from "@phosphor-icons/react";
 import Navbar from "@/components/Navbar";
@@ -29,12 +30,11 @@ import { formatLibraryCount } from "@/lib/library/libraryStats";
 import { useLibraryStats } from "@/lib/library/useLibraryStats";
 import Link from "next/link";
 import { useUser } from "@/hooks/useUser";
-import { adminAiOrder } from "@/lib/ai/adminAiTools";
 import {
+  CONTRACT_NEGOTIATOR_HREF,
   SIMPLE_CONTRACT_HREF,
   allowedHubTools,
-  withSimpleContractBadge,
-  withoutDeadHubCards,
+  hubCardsFor,
   type HubIconKey,
 } from "./hubCards";
 import { useAdminToolsView } from "@/hooks/useAdminToolsView";
@@ -540,6 +540,7 @@ const HUB_ICONS: Record<HubIconKey, Icon> = {
   Database,
   Envelope,
   Globe,
+  Handshake,
 };
 
 function AiHubDashboard() {
@@ -547,20 +548,24 @@ function AiHubDashboard() {
   const user = useUser();
   const isRTL = lang === "ar";
   const isDark = theme === "dark";
-  const adminTools = useAdminToolsView().showAll;
-  // Plan, type, country and Art. 18 rules (hubCards.ts, unchanged).
-  const allowedTools = allowedHubTools(user);
-  // N2 (owner F02 §5 #63, batch l12): the admin sees every tool, the drafter then
-  // محترف العقود first, with no «قريباً» or price badge. Display only — a tool
-  // switched off still refuses his run before any charge (src/lib/ai/adminAiTools.ts).
+  const { showAll: adminTools, simulatesConsultant } = useAdminToolsView();
+  // l26 (owner, 4 Dec 2026): the admin's «مستشار (م ١٨)» preview is drawn the hub
+  // of a real consultant — the Art. 18 pleading tools out (hubCards.ts).
+  const hubUser = simulatesConsultant ? { ...user, practiceKind: "consultant" as const } : user;
+  // Plan, type, country and Art. 18 rules (hubCards.ts).
+  const allowedTools = allowedHubTools(hubUser);
   // Owner ١٢٣: the simple contract drafter is «قيد التفعيل» until it runs for this account.
   const simpleContractLive = useLiveTools(["simple-contract"], allowedTools.some((t) => t.href === SIMPLE_CONTRACT_HREF)).has("simple-contract");
-  const withSimpleBadge = withSimpleContractBadge(allowedTools, simpleContractLive);
-  // Owner item ١٧ (l24): every other account is drawn no card for a page that
-  // cannot work yet (withoutDeadHubCards, navigation.deadRoutes.ts).
-  const shownTools = adminTools
-    ? adminAiOrder(withSimpleBadge).map((t) => ({ ...t, badge: undefined, badgeAr: undefined, badgeEn: undefined }))
-    : withoutDeadHubCards(withSimpleBadge, user.userType);
+  // l26: «مفاوض العقود» is drawn while tool-status says it runs. Not asked in the
+  // consultant preview: tool-status answers for the admin, who runs every tool,
+  // and a real independent consultant is refused this one.
+  const negotiatorLive = useLiveTools(["contract-negotiator"], !simulatesConsultant && allowedTools.some((t) => t.href === CONTRACT_NEGOTIATOR_HREF)).has("contract-negotiator");
+  // N2 (owner F02 §5 #63, batch l12): the admin sees every tool, the drafter then
+  // محترف العقود first, with no price badge. Display only — a tool switched off
+  // still refuses his run before any charge (src/lib/ai/adminAiTools.ts).
+  // Owner item ١٧ (l24) and l26: no account, the admin's all-tools view included,
+  // is drawn a card for a page that cannot work yet (navigation.deadRoutes.ts).
+  const shownTools = hubCardsFor(hubUser, simpleContractLive, { adminShowAll: adminTools, negotiatorLive });
 
   return (
     <div className={`p-6 md:p-10 max-w-[1200px] mx-auto min-h-[100dvh]`} dir={isRTL ? "rtl" : "ltr"}>
@@ -588,7 +593,7 @@ function AiHubDashboard() {
             const Icon = HUB_ICONS[tool.iconKey];
             return (
               <motion.div
-                key={tool.id}
+                key={tool.href}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.05 }}

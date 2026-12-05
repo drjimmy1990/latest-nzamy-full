@@ -8,7 +8,11 @@
  * Nothing here touches seats, reservations or payments: the founder offer
  * READS the campaign (founder_campaign + founder_seat_summary(), the same two
  * reads GET /api/v1/campaigns/active makes) and payment_orders (paid orders
- * of the offer's plan_ref: "already bought" and the purchases count).
+ * of the offer's plan_ref: "already bought" and the purchases count). l26:
+ * the seats an open founder offer SHOWS are the founder counter's, as on
+ * /founder: offerCardsWithFounderSeats reads it through the server's one
+ * cached reader (libraryCounterServer.ts), and only when an open
+ * founder-linked offer is built.
  */
 
 import "server-only";
@@ -28,17 +32,19 @@ import {
   compareOffers,
   founderOfferCopyFromRow,
   offerAvailability,
-  offerCardDto,
+  offerCardsWithFounderSeats,
   offerMatchesViewer,
   pickPopup,
   type AdminOfferDto,
   type CampaignState,
   type DismissalRow,
   type FounderOfferCopy,
+  type OfferAvailability,
   type OfferRow,
   type OfferViewer,
   type OffersReply,
 } from "./offerRules";
+import { readFounderCounter } from "@/lib/marketing/libraryCounterServer";
 
 export const isMissingTable = (code: string | undefined | null) => code === "42P01" || code === "PGRST205";
 
@@ -170,7 +176,7 @@ export async function loadOffersForUser(db: Db, user: Pick<User, "id" | "last_si
 
   const nowMs = now.getTime();
   const campaign = mine.some((r) => r.campaign_id) ? await readFounderCampaignState(db, now) : null;
-  const open: Array<{ row: OfferRow; card: ReturnType<typeof offerCardDto> }> = [];
+  const open: Array<{ row: OfferRow; a: Extract<OfferAvailability, { open: true }> }> = [];
   for (const row of mine) {
     let purchases = 0;
     if (!row.campaign_id && row.seats_total !== null && row.plan_ref) {
@@ -179,9 +185,11 @@ export async function loadOffersForUser(db: Db, user: Pick<User, "id" | "last_si
       purchases = n;
     }
     const a = offerAvailability(row, nowMs, { purchases, campaign });
-    if (a.open) open.push({ row, card: offerCardDto(row, a) });
+    if (a.open) open.push({ row, a });
   }
   if (open.length === 0) return { ...EMPTY, sessionKey: sessionKeyFor(user) };
+  // l26: the founder offer's seats as /founder shows them (display only; one cached read).
+  const cards = await offerCardsWithFounderSeats(open, readFounderCounter);
 
   const dismissals = await db
     .from("offer_dismissals")
@@ -190,7 +198,7 @@ export async function loadOffersForUser(db: Db, user: Pick<User, "id" | "last_si
     .in("offer_id", open.map((o) => o.row.id));
   // A failed read of the dismissals keeps the cards and opens no popup.
   const popup = dismissals.error ? null : pickPopup(open.map((o) => o.row), (dismissals.data ?? []) as DismissalRow[], nowMs);
-  return { offers: open.map((o) => o.card), popupId: popup?.id ?? null, sessionKey: sessionKeyFor(user) };
+  return { offers: cards, popupId: popup?.id ?? null, sessionKey: sessionKeyFor(user) };
 }
 
 /**
@@ -219,7 +227,7 @@ export async function loadOffersForGuest(db: Db, now: Date): Promise<OffersReply
 
   const nowMs = now.getTime();
   const campaign = mine.some((r) => r.campaign_id) ? await readFounderCampaignState(db, now) : null;
-  const offers: OffersReply["offers"] = [];
+  const open: Array<{ row: OfferRow; a: Extract<OfferAvailability, { open: true }> }> = [];
   for (const row of mine) {
     let purchases = 0;
     if (!row.campaign_id && row.seats_total !== null && row.plan_ref) {
@@ -228,9 +236,10 @@ export async function loadOffersForGuest(db: Db, now: Date): Promise<OffersReply
       purchases = n;
     }
     const a = offerAvailability(row, nowMs, { purchases, campaign });
-    if (a.open) offers.push(offerCardDto(row, a));
+    if (a.open) open.push({ row, a });
   }
-  return { offers, popupId: null, sessionKey: null };
+  // l26: the founder offer's seats as /founder shows them (display only; one cached read).
+  return { offers: await offerCardsWithFounderSeats(open, readFounderCounter), popupId: null, sessionKey: null };
 }
 
 // ── POST /api/v1/offers/[id]/events ─────────────────────────────────────────

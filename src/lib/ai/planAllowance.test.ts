@@ -29,10 +29,12 @@ import { SIMPLE_CONTRACT_TOOL } from "./simpleContract.ts";
 import { parseToolPointsAnswer, toolPointsView } from "../points/toolPointsView.ts";
 import {
   individualTopupButtons,
+  individualTopupCardState,
   individualTopupFor,
   indAiActiveFrom,
   INDIVIDUAL_TOPUP_FALLBACK_HREF,
   INDIVIDUAL_TOPUP_LINE_AR,
+  WALLET_TOPUP_BELOW_AR,
 } from "../payments/individualTopup.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -357,15 +359,19 @@ test("the wallet's top-up: topup-100 and topup-250, individuals only, checkout w
   const loading = individualTopupButtons({ disabled: false, provider: "moyasar", loading: true }, true);
   assert.ok(loading.every((b) => b.waiting));
   const page = read("../../app/dashboard/client/wallet/page.tsx");
-  assert.match(page, /<IndividualTopupCard isDark=\{isDark\} \/>/);
+  // l26: the card draws the one answer the page read (useIndividualTopup), which the page's line reads too.
+  assert.match(page, /<IndividualTopupCard isDark=\{isDark\} topup=\{topup\} \/>/);
   assert.doesNotMatch(page, /بوابة الدفع في المنصة غير مفعَّلة حالياً|ولم تُفعَّل بوابة الدفع/);
   assert.match(read("../../components/payments/IndividualTopupCard.tsx"), /id="topup"/);
   // l19 review (pay S2) + ٢٥١ (l20): an ind-ai subscriber, or any individual while the quick
-  // answer is usable for him (topupCardShown), and the honest line (what the points buy, + VAT)
+  // answer is usable for him (topupCardShown), and the honest line (what the points buy, + VAT).
+  // l26: the reads moved from the card into useIndividualTopup; the rule into individualTopupCardState.
+  const hook = read("../../hooks/useIndividualTopup.ts");
+  assert.match(hook, /\.eq\("plan_id", "ind-ai"\)/);
+  assert.match(hook, /const quickAnswerUsable = useToolUsable\("quick-answer"\);/);
+  assert.match(hook, /individualTopupCardState\(\{/);
   const card = read("../../components/payments/IndividualTopupCard.tsx");
-  assert.match(card, /\.eq\("plan_id", "ind-ai"\)/);
-  assert.match(card, /const quickAnswerUsable = useToolUsable\("quick-answer"\);/);
-  assert.match(card, /if \(!individual \|\| !userId \|\| indAi\?\.userId !== userId \|\| !topupCardShown\(indAi\.active, quickAnswerUsable\)\) return null;/);
+  assert.match(card, /if \(topup\.state !== "shown"\) return null;/);
   assert.match(card, /\{INDIVIDUAL_TOPUP_LINE_AR\}/);
   assert.match(INDIVIDUAL_TOPUP_LINE_AR, /\+ ضريبة القيمة المضافة/);
   assert.match(INDIVIDUAL_TOPUP_LINE_AR, /\(قيد التفعيل\)/);
@@ -379,6 +385,52 @@ test("the wallet's top-up: topup-100 and topup-250, individuals only, checkout w
   assert.equal(indAiActiveFrom([{ plan_id: "ind-ai", status: "active", current_period_end: "garbage" }], now), false);
   assert.equal(indAiActiveFrom(null, now), false);
   assert.equal(PLAN_ALLOWANCE_TOPUP_HREF, "/dashboard/client/wallet#topup");
+});
+
+// l26 (owner 4 Dec: /dashboard/client/wallet and /dashboard/micro/wallet said
+// «شحن رصيد النقاط» أدناه with nothing below): the line names the card only
+// while the card is drawn — the same answer, read once (useIndividualTopup).
+// Controller ruling (l26 T12): otherwise it points nowhere. A link to
+// /pricing#topup-packs led to no pack micro/corporate can see (their price
+// tabs draw none), sold an individual points he cannot spend, or showed no
+// pack on sale — so hidden says what pending says: the balance sentence only.
+test("l26: the wallet names the top-up only when the card is drawn — no «أدناه» and no /pricing#topup-packs link otherwise", () => {
+  const base = {
+    userLoading: false, signedIn: true, userType: "individual", userId: "u-1",
+    indAi: { userId: "u-1", active: false }, quickAnswerUsable: true as boolean | null, buttons: 2,
+  };
+  assert.equal(individualTopupCardState(base), "shown", "any individual while the quick answer is usable (٢٥١)");
+  assert.equal(individualTopupCardState({ ...base, quickAnswerUsable: false, indAi: { userId: "u-1", active: true } }), "shown", "an ind-ai subscriber");
+  // not known yet → neither line
+  assert.equal(individualTopupCardState({ ...base, userLoading: true }), "pending");
+  assert.equal(individualTopupCardState({ ...base, indAi: null }), "pending", "the ind-ai read has not answered");
+  assert.equal(individualTopupCardState({ ...base, indAi: { userId: "u-0", active: true } }), "pending", "an answer about the previous account");
+  assert.equal(individualTopupCardState({ ...base, quickAnswerUsable: null }), "pending", "tool-status has not answered");
+  // never drawn → the balance sentence only
+  for (const t of ["micro", "corporate", "lawyer", "firm", "admin", "", null]) {
+    assert.equal(individualTopupCardState({ ...base, userType: t }), "hidden", String(t));
+  }
+  assert.equal(individualTopupCardState({ ...base, signedIn: false }), "hidden");
+  assert.equal(individualTopupCardState({ ...base, userId: null }), "hidden");
+  assert.equal(individualTopupCardState({ ...base, quickAnswerUsable: false }), "hidden", "no tool to spend the points on");
+  assert.equal(individualTopupCardState({ ...base, buttons: 0 }), "hidden", "no pack on sale");
+  assert.equal(WALLET_TOPUP_BELOW_AR, "أمّا نقاط أدوات الذكاء الاصطناعي فتُشحن من «شحن رصيد النقاط» أدناه.");
+  const page = read("../../app/dashboard/client/wallet/page.tsx");
+  assert.match(page, /const topup = useIndividualTopup\(\);/);
+  assert.doesNotMatch(page, /«شحن رصيد النقاط» أدناه/, "the «below» sentence is printed from WALLET_TOPUP_BELOW_AR only");
+  assert.equal((page.match(/\{WALLET_TOPUP_BELOW_AR\}/g) ?? []).length, 1);
+  // The line: the balance sentence, then the top-up sentence under state === "shown" — and nothing else.
+  const at = page.indexOf("الرصيد محفوظ على حسابك، ولا يُخصم منه بعد في صفحة الدفع.");
+  assert.ok(at > 0, "the balance sentence");
+  const line = page.slice(at, page.indexOf("</p>", at));
+  assert.deepEqual([...line.matchAll(/topup\.state === "(\w+)"/g)].map((m) => m[1]), ["shown"], "only the shown state adds anything");
+  assert.match(line, /\{topup\.state === "shown" && <> \{WALLET_TOPUP_BELOW_AR\}<\/>\}\s*$/);
+  assert.doesNotMatch(line, /<Link|href=|أدناه/);
+  // No link to the price page's packs anywhere on the wallet, and no copy left for one.
+  assert.doesNotMatch(page, /topup-packs|\/pricing#|TOPUP_PACKS_ANCHOR|WALLET_TOPUP_PACKS/);
+  assert.doesNotMatch(read("../payments/individualTopup.ts"), /WALLET_TOPUP_PACKS|\/pricing#|TOPUP_PACKS_ANCHOR/);
+  // /dashboard/micro/wallet is this page
+  assert.match(read("../../app/dashboard/micro/wallet/page.tsx"), /export \{ default \} from "@\/app\/dashboard\/client\/wallet\/page";/);
 });
 
 test("ق٢٦-٧: company / legal-department / NGO paid cards go to sales; micro-shield is hidden", () => {

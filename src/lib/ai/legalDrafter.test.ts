@@ -16,7 +16,9 @@ import type { Retrieved } from "./retrieval.ts";
 import { AI_TOOLS, DRAFT_COPY, DRAFT_FACTS_MAX, LIB_QUERIES_PATH } from "./tools.ts";
 import { SECTION_EDIT_COPY } from "./sectionEdits.ts";
 import { DRAFT_KINDS, DRAFT_KIND_IDS, draftKindFromMemo, draftKindPrice } from "./draftKinds.ts";
-import { MEMO_SUB_TYPES_COMMITTEES, MEMO_SUB_TYPES_REGULAR } from "../../components/draft/draftConstants.ts";
+import { CLIENT_VISIBLE_STEPS, MEMO_SUB_TYPES_COMMITTEES, MEMO_SUB_TYPES_REGULAR, caseStepLabel } from "../../components/draft/draftConstants.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const RUN = "11111111-2222-4333-8444-555555555555";
 const CONV = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -357,4 +359,19 @@ test("B9: no branch and the facts in the files: the search falls back to the kin
 
 test("B9: the price does not depend on the branch", () => {
   assert.equal(tool.price({ kind: "claim", branch: null }, { pages: null, turn: 0 }), tool.price({ kind: "claim", branch: "عمالي" }, { pages: null, turn: 0 }));
+});
+
+// ── l26 (owner 4 Dec 2026): the wizard's step 2 is not «القضية» for every type ─
+// A report, minutes or a reply describes a subject, not a case.
+
+test("l26: the step-2 label is «الموضوع / التفاصيل» for report / minutes / reply, else «القضية»", () => {
+  for (const t of ["report", "minutes", "reply"]) assert.equal(caseStepLabel(t), "الموضوع / التفاصيل", t);
+  for (const t of ["case", "appeal", "arbitration", "notary", ""]) assert.equal(caseStepLabel(t), "القضية", t || "(none)");
+  assert.equal(CLIENT_VISIBLE_STEPS[1].label, "القضية", "the step's own label is unchanged");
+});
+
+test("l26: /ai/draft draws step 2 with caseStepLabel(s.memoType); the submit label is unchanged", () => {
+  const page = readFileSync(join(import.meta.dirname, "..", "..", "app", "ai", "draft", "page.tsx"), "utf8");
+  assert.match(page, /step\.key === "case" \? caseStepLabel\(s\.memoType\)/);
+  assert.match(page, /step\.key === "submit" && aiOpen \? "الصياغة" : step\.label/);
 });

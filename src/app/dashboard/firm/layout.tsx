@@ -18,7 +18,8 @@ import { simulatedFirmRole } from "@/lib/nav/adminSimulation";
 
 // No firm role known (no membership, or the read failed): the least-privileged
 // view, not the managing partner's (ticket S4). An admin keeps the full view;
-// EntityRouteGuard lets an admin through every firm page anyway.
+// EntityRouteGuard lets an admin through every firm page anyway (unless he
+// previews a firm role with «محاكاة القيود» on — l26 T5).
 function getSessionFirmRole(role: string | null | undefined, isAdmin: boolean): FirmRole {
   if (FIRM_ROLES.some((r) => r.role === role)) return role as FirmRole;
   return isAdmin ? "managing_partner" : "trainee";
@@ -63,7 +64,8 @@ export default function FirmDashboardLayout({
 
   // S6-T18: an admin in «محاكاة القيود» sees the sections of the simulated
   // firm role (الشريك المدير / محامٍ عضو). UI only (R27): quick add below and
-  // every server check keep the session's role.
+  // every server check keep the session's role. l26 T5: EntityRouteGuard gets
+  // it too, so the preview refuses the pages a real member is refused.
   const adminSim = useAdminSimulation(!user.loading && user.userType === "admin");
   const simulatedRole: FirmRole | null = simulatedFirmRole(user.userType, adminSim);
   const effectiveRole: FirmRole = simulatedRole ?? activeRole;
@@ -201,7 +203,7 @@ export default function FirmDashboardLayout({
           </div>
 
           <div className="p-4 md:p-6 pt-4" onClick={() => open && setOpen(false)}>
-            <EntityRouteGuard scope="firm">
+            <EntityRouteGuard scope="firm" simulatedRole={simulatedRole}>
               {/* l19 (owner ٢٤١): the firm owner's licence expiry reminder; nothing unless within 30 days or past */}
               <LicenceExpiryBanner />
               {/* ق٢٦-٤ / ق٢٦-٥: a paid office page shows the lock teaser to the free side (src/lib/auth/officePages.ts) */}

@@ -939,6 +939,8 @@ const REDIRECTS: Record<string, string> = {
   "/dashboard/lawyer/ai/secretary": "/ai/secretary",
   "/law":                "/laws",
   "/law/":               "/laws",
+  // l26: decree 173's old id — the library deleted that row; the decree lives on under its new id.
+  "/laws/orders/e6b8a9e3-2a54-5af1-9fb1-e87f9d86c7bf": "/laws/orders/d7342e59-3160-50cd-8a2e-2a079c785cba",
 };
 
 // ─── Backend mode check ────────────────────────────────────────────────────────

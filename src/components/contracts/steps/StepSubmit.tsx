@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { FileText, PaperPlaneTilt, Warning } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 /**
  * StepSubmit — shared "review & send" step for محترف العقود.
@@ -15,7 +15,15 @@ import { useState } from "react";
  * There is no internal "السابق" button: src/app/ai/contracts/page.tsx
  * already renders one global back button below every step (driven by
  * s.prevStep()), so this component only owns the submit action.
+ *
+ * l26 (owner 4 Dec, P0: step 3 read as having no generate button): the
+ * button is always pressable — only a request in flight holds it. Pressed
+ * before the consent box is ticked, it shows CONSENT_REQUIRED_AR at the box
+ * and sends nothing.
  */
+
+/** Every caller's consent starts «أقر بأن البيانات المدخلة صحيحة…». */
+const CONSENT_REQUIRED_AR = "يلزم الإقرار بصحة البيانات قبل المتابعة: علّم المربع أعلاه.";
 
 export interface StepSubmitRow {
   label: string;
@@ -49,7 +57,18 @@ export function StepSubmit({
   consentText, submitLabel = "إرسال الطلب", submittingLabel = "جارٍ الإرسال...", submitting, submitErrors, onSubmit,
 }: StepSubmitProps) {
   const [confirmed, setConfirmed] = useState(false);
+  const [consentMissing, setConsentMissing] = useState(false);
+  const consentErrorId = useId();
   const card = isDark ? "bg-zinc-900 border border-white/[0.06] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
+
+  function handleSubmit() {
+    if (submitting) return;
+    if (!confirmed) {
+      setConsentMissing(true);
+      return;
+    }
+    onSubmit();
+  }
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
@@ -91,13 +110,27 @@ export function StepSubmit({
           </div>
         )}
 
-        <label className="flex items-start gap-2 cursor-pointer">
-          <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5" />
-          <span className={`text-[11px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{consentText}</span>
-        </label>
+        <div className="space-y-1.5">
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input type="checkbox" checked={confirmed}
+              onChange={(e) => {
+                setConfirmed(e.target.checked);
+                if (e.target.checked) setConsentMissing(false);
+              }}
+              aria-invalid={consentMissing || undefined}
+              aria-describedby={consentMissing ? consentErrorId : undefined}
+              className="mt-0.5" />
+            <span className={`text-[11px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{consentText}</span>
+          </label>
+          {consentMissing && (
+            <p id={consentErrorId} role="alert" className="flex items-center gap-1.5 text-[11px] font-semibold text-red-500">
+              <Warning size={12} />{CONSENT_REQUIRED_AR}
+            </p>
+          )}
+        </div>
 
         <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
-          onClick={onSubmit} disabled={!confirmed || submitting}
+          onClick={handleSubmit} disabled={submitting}
           className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B3D2E] to-[#1a6b50] py-3 text-[13px] font-bold text-white disabled:opacity-40 shadow-lg">
           <PaperPlaneTilt size={15} />{submitting ? submittingLabel : submitLabel}
         </motion.button>

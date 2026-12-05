@@ -36,7 +36,7 @@ import { getNavForSession } from "./navigation.navbar.ts";
 import { FIRM_ROLE_ALLOWED_HREFS, getSidebarByUserType, setBetaMonopolyModeForTests } from "./navigation.sidebars.ts";
 import { DEAD_TEXT_RE, isBetaParkedHref, isDeadHref, isDeadRow } from "./navigation.deadRoutes.ts";
 import { routeOf } from "./betaGatedRoutes.ts";
-import { hubCardsFor } from "../app/ai/_hub/hubCards.ts";
+import { allowedHubTools, hubCardsFor } from "../app/ai/_hub/hubCards.ts";
 import { providerHomeLinks } from "../app/dashboard/provider/homeLinks.ts";
 import { isDeadShortcut, shortcutUserType } from "../components/floating/deadShortcuts.ts";
 import type { NavItem, SidebarGroup, SidebarItem } from "./navigation.types.ts";
@@ -234,18 +234,52 @@ test("/ai hub: whatever the plan, no account is drawn a card for a dead or missi
     if (r.type) plans.push([...new Set(plans.flat())]);
     for (const permissions of plans) {
       for (const simpleContractLive of [false, true]) {
-        const cards = hubCardsFor({ userType: r.type, practiceKind: r.pk ?? null, country: r.country ?? "SA", permissions }, simpleContractLive);
-        // A plan whose «المستشار الذكي» card went keeps the quick question in its place.
-        if (r.type) assert.ok(cards.length > 0, `${r.id} [${permissions.join(",")}]: an empty hub`);
-        for (const card of cards) {
-          for (const p of problemsOf({ href: card.href, badge: card.badgeAr ?? card.badge, label: card.titleAr, sub: card.descAr }, r.type)) {
-            problems.push(`${r.id}: ${p}`);
+        // l26: «مفاوض العقود» is drawn while it runs; the admin's all-tools view is checked too.
+        for (const negotiatorLive of [false, true]) {
+          for (const adminShowAll of r.type === "admin" ? [false, true] : [false]) {
+            const cards = hubCardsFor(
+              { userType: r.type, practiceKind: r.pk ?? null, country: r.country ?? "SA", permissions },
+              simpleContractLive,
+              { negotiatorLive, adminShowAll },
+            );
+            const where = `${r.id}${adminShowAll ? " (all-tools view)" : ""} [${permissions.join(",")}]`;
+            // A plan whose «المستشار الذكي» card went keeps the quick question in its place.
+            if (r.type) assert.ok(cards.length > 0, `${where}: an empty hub`);
+            // AiHub.tsx keys each card by its href (the negotiator's id is null).
+            const hrefs = cards.map((c) => c.href);
+            assert.equal(new Set(hrefs).size, hrefs.length, `${where}: two cards share an href`);
+            for (const card of cards) {
+              for (const p of problemsOf({ href: card.href, badge: card.badgeAr ?? card.badge, label: card.titleAr, sub: card.descAr }, r.type)) {
+                problems.push(`${r.id}: ${p}`);
+              }
+            }
           }
         }
       }
     }
   }
-  assert.deepEqual(problems, []);
+  assert.deepEqual([...new Set(problems)], []);
+});
+
+test("/ai hub, l26: the admin's all-tools view draws no dead card either (owner, 4 Dec 2026 — reverses l24's keep-for-admin)", () => {
+  const admin = { userType: "admin", practiceKind: null, country: "SA", permissions: getPermissions("admin", "max") };
+  const DEAD = [
+    "/ai/consult", "/ai/direction-support", "/ai/legal-translate", "/ai/transcriber", "/ai/compare",
+    "/ai/secretary", "/ai/global", "/ai/corp/compliance", "/ai/tracker",
+  ];
+  // Not vacuous: his type and plan allow every one of them before the dead-card step.
+  const allowed = allowedHubTools(admin).map((c) => c.href);
+  for (const href of DEAD) assert.ok(allowed.includes(href), `${href} is not offered to the admin at all`);
+  for (const simpleContractLive of [false, true]) {
+    for (const negotiatorLive of [false, true]) {
+      const cards = hubCardsFor(admin, simpleContractLive, { adminShowAll: true, negotiatorLive });
+      const hrefs = cards.map((c) => c.href);
+      for (const href of DEAD) assert.ok(!hrefs.includes(href), `${href} is still drawn in the admin's view`);
+      // Still his view: the drafter, then محترف العقود, then the rest; no badge.
+      assert.deepEqual(hrefs.slice(0, 2), ["/ai/draft", "/ai/contracts"]);
+      for (const c of cards) assert.equal(c.badgeAr ?? c.badgeEn ?? c.badge, undefined, c.href);
+    }
+  }
 });
 
 // ─── Floating services menu ──────────────────────────────────────────────────

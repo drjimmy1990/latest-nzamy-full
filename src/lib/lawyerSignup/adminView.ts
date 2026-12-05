@@ -93,14 +93,23 @@ const CHANNEL_AR: Record<string, string> = { whatsapp: "واتساب", sms: "ر�
 
 export type Tone = "good" | "warn" | "bad";
 
+/** l26: the queue's mark for an application with no stored licence file. */
+export const NO_LICENCE_FILE_AR = "لا توجد صورة ترخيص";
+
 /**
  * `accountStatus` is lawyer_profiles.verification_status as the queue read it:
  * an admin's decision (PATCH /api/v1/admin/verifications/[id]) does not touch
  * the signup row, so it wins over a stale «محجوز للمراجعة».
+ *
+ * `profileLicenceOnFile` (l26): lawyer_profiles.licence_image_path is set (a
+ * licence image uploaded later from the profile page). With no sign-up photo
+ * and none on the profile, the headline is «لا توجد صورة ترخيص» in red, not
+ * the amber «التوثيق لم يكتمل بعد» of any half-done sign-up.
  */
 export function describeSignupView(
   v: SignupVerificationView,
   accountStatus?: string | null,
+  profileLicenceOnFile = false,
 ): { headline: string; tone: Tone; lines: string[] } {
   let headline =
     v.decision === "approved"
@@ -112,6 +121,9 @@ export function describeSignupView(
     tone = "good";
   } else if (accountStatus === "rejected" || accountStatus === "suspended") {
     headline = accountStatus === "rejected" ? "رفضته الإدارة" : "موقوف من الإدارة";
+    tone = "bad";
+  } else if (accountStatus !== "verified" && !v.image && !profileLicenceOnFile) {
+    headline = NO_LICENCE_FILE_AR;
     tone = "bad";
   }
   const lines: string[] = [];

@@ -23,7 +23,15 @@ import {
   splitDetailsMarkup,
 } from "./_details-block";
 import { READER_SCROLL_MARGIN_TOP } from "./_reader-anchors";
-import { amendedByLine, visibleAmendments } from "./_previous-versions";
+import {
+  mergedRegulationOf,
+  regulationColorClasses,
+  regulationRowsWithText,
+  type MergedRegulation,
+  type RegulationItemView,
+} from "./_regulation-items";
+import { amendedByLine, splitUnmergedCards, visibleAmendments } from "./_previous-versions";
+import { UnmergedAmendmentsFold } from "./_unmerged-amendments";
 import Link from "next/link";
 import { diffCandidates, diffChain, diffTargetFor, mergeLiftedVersions } from "./_amendment-split";
 import { isPreambleEmpty } from "./_preamble";
@@ -164,15 +172,10 @@ function GeneralToggleDetails({
 // #5/#16 (owner 6-Nov): each regulation row keeps its own status. The block
 // says «ملغاة» only when EVERY row in it is repealed; «status_undeclared»
 // shows no badge at all (never a «سارية» the source did not state).
-function getMergedReg(a: LawArticle): { ref: string; text: string; repealed: boolean } | null {
-  const rows = (a.regulations ?? []).filter((r) => (r.text || "").trim());
-  if (rows.length === 0) return null;
-  const distinctRefs = Array.from(new Set(rows.map((r) => r.ref || "").filter(Boolean)));
-  return {
-    ref: distinctRefs.join("، "),
-    text: rows.map((r) => r.text).join("\n\n"),
-    repealed: rows.every((r) => r.status === "repealed"),
-  };
+// l26 fix round 1: the same merge, in _regulation-items.ts — over the items
+// shown when the page hands them (a «عرض الكل» filter), else every row.
+function getMergedReg(a: LawArticle, items?: readonly { index: number }[]): MergedRegulation | null {
+  return mergedRegulationOf(a.regulations, items);
 }
 
 interface ParseBlock {
@@ -792,7 +795,7 @@ export function RightPanel({ article, isDark, cart, onTogglePrinciple, onToggleP
 }
 
 // ─── Article Block ─────────────────────────────────────────────────────────────
-export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddArticle, onRemoveArticle, onAddExecReg, onRemoveExecReg, onActive, isActive, showPaywall, onExplain, explainUsable = false, isRTL = true, fontClass = "text-[13px]", isReadingMode = false, viewMode = "all", viewerHasFullAccess, showAmendmentSource = false }: {
+export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddArticle, onRemoveArticle, onAddExecReg, onRemoveExecReg, onActive, isActive, showPaywall, onExplain, explainUsable = false, isRTL = true, fontClass = "text-[13px]", isReadingMode = false, viewMode = "all", viewerHasFullAccess, showAmendmentSource = false, regulationItems, activeRegulationItem = null, onRegulationItemActive }: {
   article: LawArticle; lawName: string;
   /** The document's own kind, straight from `library.laws.type`. */
   lawType?: string;
@@ -800,7 +803,8 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
   entry: CartEntry | undefined;
   onAddArticle: (a: LawArticle) => void;
   onRemoveArticle: (id: string) => void;
-  onAddExecReg: (a: LawArticle) => void;
+  /** `execReg`: the merge shown under a «عرض الكل» filter (l26 fix round 1); absent = every row. */
+  onAddExecReg: (a: LawArticle, execReg?: { ref: string; text: string }) => void;
   onRemoveExecReg: (id: string) => void;
   onActive: (id: string) => void;
   isActive: boolean;
@@ -824,6 +828,16 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
    * like the rows the law API sends without them.
    */
   showAmendmentSource?: boolean;
+  /**
+   * l26 (task 10, library note 03): this article's regulation items in «عرض
+   * الكل» (_regulation-items.ts) — each row its own box, id and colour. Absent
+   * (an older payload, another view): the merged text as before.
+   */
+  regulationItems?: readonly RegulationItemView[];
+  /** The page hands the chosen item's id to its own article only (memo-friendly). */
+  activeRegulationItem?: string | null;
+  /** A click on a box selects it and its article. Stable: the page's useCallback. */
+  onRegulationItemActive?: (articleId: string, itemId: string) => void;
 }) {
   // null = the reader has not toggled it: closed, or open when it holds a search match (below).
   const [repealedChoice, setRepealedChoice] = useState<boolean | null>(null);
@@ -831,16 +845,31 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
   const [copiedReg, setCopiedReg]           = useState(false);
   const isRepealed  = isRepealedArticleStatus(article.status);
   const isAmended   = article.status === "amended";
+  // l26 (library 2.10-2): an added article's lone «أُضيفت هذه المادة بموجب …» card.
+  const isAdded     = article.status === "added";
   // «الإصدارات السابقة»: only cards with something to read (_previous-versions.ts),
   // the stored rows joined with what the page lifted out of the text (O12,
   // _amendment-split.ts): one card per version, a repeated row left out.
-  const previousVersions = useMemo(
-    () => visibleAmendments(mergeLiftedVersions(article.amendments, article.liftedVersions, showAmendmentSource)),
+  // l26 (library 2.7ب-3): the cards of amendments NOT merged into the text go
+  // to their own fold «تعديلات المادة» (_unmerged-amendments.tsx).
+  const versionCards = useMemo(
+    () => splitUnmergedCards(visibleAmendments(mergeLiftedVersions(article.amendments, article.liftedVersions, showAmendmentSource))),
     [article.amendments, article.liftedVersions, showAmendmentSource],
   );
+  const previousVersions = versionCards.previous;
+  const unmergedVersions = versionCards.unmerged;
   const historyRef = useRef<HTMLDetailsElement>(null);
   const statusNotice = articleStatusNotice(article.status, isRTL);
-  const mergedReg   = getMergedReg(article);
+  // l26 fix round 1: under a «عرض الكل» filter, the merge of the shown items
+  // only — what the section copies, drafts, names and marks «ملغاة».
+  const mergedReg   = getMergedReg(article, regulationItems);
+  // l26: the rows the item boxes index into — getMergedReg's rows (those with text), in order.
+  const rows = useMemo(() => regulationRowsWithText(article.regulations), [article.regulations]);
+  // A filter hides some of this article's rows.
+  const regulationFiltered = !!regulationItems && regulationItems.length < rows.length;
+  // «أضف للمسودة» under a filter: the page stores the shown merge, not every row
+  // (no filter: nothing passed — the page's own merge, exactly as before).
+  const regDraft = regulationFiltered && mergedReg ? { ref: mergedReg.ref, text: mergedReg.text } : undefined;
   // The server's answer for this law, not the client's tier-only gate.
   const isLocked    = !article.free && !viewerHasFullAccess;
   /**
@@ -938,8 +967,9 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
         docTitle: lawName,
         docType: lawType,
         regulationRef: mergedReg.ref,
-        // The fallback when `ref` is the regulation's name, not its article.
-        regulationNum: article.regulations?.[0]?.regNum ?? null,
+        // The fallback when `ref` is the regulation's name, not its article
+        // (the first row shown; l26 fix round 1).
+        regulationNum: mergedReg.regNum,
       },
       isRTL,
     );
@@ -985,7 +1015,7 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
   const mainInCart = viewMode === "regulation" ? regInCart : inCart;
   const mainOnToggleCart = () => {
     if (viewMode === "regulation") {
-      regInCart ? onRemoveExecReg(article.id) : (isLocked ? showPaywall() : onAddExecReg(article));
+      regInCart ? onRemoveExecReg(article.id) : (isLocked ? showPaywall() : onAddExecReg(article, regDraft));
     } else {
       inCart ? onRemoveArticle(article.id) : (isLocked ? showPaywall() : onAddArticle(article));
     }
@@ -1015,7 +1045,9 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
     article (16 articles carry it; the API sends it only to unlocked readers) —
     so it lives inside this section as «الإصدارات السابقة للائحة».
   */
-  const regulationSubtitle = (article.regulationHeading || regulationNameFromRefs(mergedReg?.ref) || "").trim();
+  // l26 fix round 1: under a filter the lifted heading may name a hidden
+  // regulation — the shown regulation's own name instead.
+  const regulationSubtitle = ((regulationFiltered ? "" : article.regulationHeading) || regulationNameFromRefs(mergedReg?.ref) || "").trim();
   const historicRegulationDetails = article.historicRegulationText ? (
     <details open={historicRegHasHit} className={`mt-3 rounded-xl border ${isDark ? "border-white/[0.07] bg-white/[0.02] text-zinc-300" : "border-slate-200 bg-white/70 text-slate-700"}`}>
       <summary className="px-4 py-2.5 font-black cursor-pointer hover:underline text-[12px] flex items-center gap-1.5 select-none">
@@ -1306,8 +1338,9 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
               print the same superseded text twice on every one of them.
             */}
             {/* O12: also for a version lifted out of the text when the status does not say «معدّلة»
-                — the lifted wording must land somewhere, never vanish. */}
-            {viewMode !== "regulation" && (isAmended || (article.liftedVersions?.length ?? 0) > 0) && previousVersions.length > 0 && (
+                — the lifted wording must land somewhere, never vanish. l26 (2.10-2): and for an
+                «مضافة» article, whose lone «أُضيفت هذه المادة بموجب …» notice is now a card. */}
+            {viewMode !== "regulation" && (isAmended || isAdded || (article.liftedVersions?.length ?? 0) > 0) && previousVersions.length > 0 && (
               <details
                 ref={historyRef}
                 open={historyHasHit}
@@ -1412,7 +1445,13 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
                 </div>
               </details>
             )}
-            
+
+            {/* l26 (library 2.7ب-3): «تعديلات المادة (N)» — amendments not merged into the text
+                above, newer than it. Whatever the status says (an unmerged change leaves it «سارية»). */}
+            {viewMode !== "regulation" && unmergedVersions.length > 0 && (
+              <UnmergedAmendmentsFold cards={unmergedVersions} isDark={isDark} isRTL={isRTL} />
+            )}
+
             {/*
               «اللائحة التنفيذية» — its own labelled section after the article's
               previous versions (owner 2026-11-07): heading + subtitle, the
@@ -1452,7 +1491,7 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
                         {copiedReg ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
                       </button>
                       <button
-                        onClick={(e) => { e.stopPropagation(); regInCart ? onRemoveExecReg(article.id) : (isLocked ? showPaywall() : onAddExecReg(article)); }}
+                        onClick={(e) => { e.stopPropagation(); regInCart ? onRemoveExecReg(article.id) : (isLocked ? showPaywall() : onAddExecReg(article, regDraft)); }}
                         title={regInCart ? (isRTL ? "إزالة من المسودة" : "Remove from draft") : (isRTL ? "إضافة للمسودة" : "Add to draft")}
                         className={`min-w-11 min-h-11 inline-flex items-center justify-center p-2 rounded-lg transition ${
                           regInCart
@@ -1468,7 +1507,46 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
                 </div>
                 {mergedReg && (
                   <div id={`exec-reg-${article.id}`} className="nzamy-reader-block pt-1">
-                    <MD text={mergedReg.text} isDark={isDark} isRTL={isRTL} fontClass={fontClass} />
+                    {/* l26 (task 10, library note 03): each regulation item its own
+                        box — its id, its instrument's colour, selectable like an
+                        article — inside the copy wrapper, so copying still works. */}
+                    {regulationItems && regulationItems.length > 0 ? (
+                      <div className="space-y-2">
+                        {regulationItems.map((item) => {
+                          const colors = regulationColorClasses(item.slot, isDark);
+                          const itemActive = activeRegulationItem === item.id;
+                          return (
+                            <div
+                              key={item.id}
+                              id={item.id}
+                              data-reg-item={article.id}
+                              style={{ scrollMarginTop: READER_SCROLL_MARGIN_TOP }}
+                              onClick={() => onRegulationItemActive?.(article.id, item.id)}
+                              className={`rounded-lg border border-s-4 ${colors.stripe} p-3 ${isDark ? "bg-zinc-900/60" : "bg-white"} ${
+                                itemActive
+                                  ? isDark ? "border-[#C8A762]/50 ring-1 ring-[#C8A762]/40" : "border-amber-400 ring-1 ring-amber-300"
+                                  : isDark ? "border-white/[0.07]" : "border-slate-200"
+                              }`}
+                            >
+                              {item.label && (
+                                <p className={`mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold ${colors.text}`}>
+                                  <span aria-hidden className={`inline-block h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
+                                  <Hl text={item.label} />
+                                  {item.repealed && (
+                                    <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${isDark ? "bg-red-900/30 text-red-300" : "bg-red-50 text-red-700"}`}>
+                                      {isRTL ? "ملغاة" : "Repealed"}
+                                    </span>
+                                  )}
+                                </p>
+                              )}
+                              <MD text={rows[item.index]?.text ?? ""} isDark={isDark} isRTL={isRTL} fontClass={fontClass} />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <MD text={mergedReg.text} isDark={isDark} isRTL={isRTL} fontClass={fontClass} />
+                    )}
                   </div>
                 )}
                 {historicRegulationDetails}

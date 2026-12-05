@@ -10,8 +10,9 @@
  * and logged with its tokens (the AI usage page shows the real cost).
  *
  * Not opened for him either: the canned golden steps (Q-T1 open, owner ١١٥),
- * GatedToolScreen, and the «قريباً» pages, which have nothing behind them —
- * their card opens the page, which says what it is.
+ * GatedToolScreen, and the «قريباً» pages, which have nothing behind them. l26
+ * (owner, 4 Dec 2026): his /ai hub no longer draws their cards (hubCards.ts
+ * hubCardsFor); his sidebar group below still lists them.
  *
  * Pure: relative imports only, so `node --test` loads it.
  */

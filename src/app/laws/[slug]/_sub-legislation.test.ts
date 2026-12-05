@@ -147,7 +147,8 @@ test("middle column order: search → tabs → the tab's options → موجز �
 });
 
 test("tabs wrap on a phone; the regulation views draw no chip row of their own", () => {
-  assert.match(PAGE, /<div className=\{`flex flex-wrap items-center gap-1\.5 p-1 rounded-xl border [^`]*w-fit max-w-full print:hidden`\}>/);
+  // l26: below lg the row keeps clear of the floating buttons (its max width lives in that class).
+  assert.match(PAGE, /<div className=\{`flex flex-wrap items-center gap-1\.5 p-1 rounded-xl border [^`]*\$\{READER_TABS_FAB_CLEARANCE\} w-fit print:hidden`\}>/);
   assert.doesNotMatch(PAGE, /REG_CHIPS_SHOWN|showAllRegChips|const instChips/);
   assert.doesNotMatch(PAGE, /availableRegNames\.map\(\(name\) =>/);
   // The flat view comes from regulationInstruments + regulationIndex; old data from the article names.
@@ -168,7 +169,8 @@ test("linked-only sub-legislation keeps the tab and gets an honest note instead 
 test("«مدمجة في هذا الملف» left the list and stays in the opened regulation's heading", () => {
   assert.doesNotMatch(SECTION, /مدمجة في هذا الملف/);
   const flat = PAGE.slice(PAGE.indexOf("{visible.map((inst) => {"), PAGE.indexOf("lockedRegCount > 0 && ("));
-  assert.match(flat, /<h3[^>]*>\s*\{inst\.label \|\| inst\.ref\}[\s\S]*?مدمجة في هذا الملف/);
+  // l26 (task 10): the instrument's colour dot may lead the name.
+  assert.match(flat, /<h3[^>]*>\s*(?:\{\/\*[^*]*\*\/\}\s*<span aria-hidden [^>]*\/>\s*)?\{inst\.label \|\| inst\.ref\}[\s\S]*?مدمجة في هذا الملف/);
 });
 
 test("options component: linked files open their page with a non-«ساري» status called out; no gray-100/200 text", () => {

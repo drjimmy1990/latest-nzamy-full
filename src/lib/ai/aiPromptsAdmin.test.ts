@@ -13,7 +13,7 @@
  *   P5  the routes: settings.write AND role super_admin before any read or
  *       write, no-store, and no text in any log line.
  *   P6  the page is in the console's map (settings.write: super_admin only)
- *       and the nav; the admin's test form is the matrix's exempt starter.
+ *       and the nav; it runs nothing (l26: the test memo moved to /ai/draft).
  *
  * NEGATIVE CONTROLS (each run once by hand, seen red, restored):
  *   NC1 route.ts POST without `if (gate.role !== "super_admin")` → P5 fails.
@@ -146,10 +146,11 @@ test("P5: the routes — settings.write AND super_admin before anything, no-stor
   }
 });
 
-test("P6: the page is the super_admin's in the console map and the nav; the test form is the matrix's exempt starter", () => {
+test("P6: the page is the super_admin's in the console map and the nav; it runs nothing (l26: the studio in /ai/draft is the matrix's starter)", () => {
   assert.equal(ADMIN_PAGE_ACTION["/dashboard/admin/sayegh"], "settings.write");
   assert.equal(staffMaySee("super_admin", "settings.write"), true);
   for (const role of ["operations", "auditor", "partner_ops"] as const) assert.equal(staffMaySee(role, "settings.write"), false, role);
   assert.match(read("constants/adminNavItems.ts"), /href: "\/dashboard\/admin\/sayegh"/);
-  assert.match(read("lib/ai/l21PointsMatrix.test.ts"), /"app\/dashboard\/admin\/sayegh\/page\.tsx"/);
+  assert.doesNotMatch(read("app/dashboard/admin/sayegh/page.tsx"), /useAiRun|\.start\(/);
+  assert.match(read("lib/ai/l21PointsMatrix.test.ts"), /"sayegh-v2": \{[^}]*starters: \[\["components\/ai\/sayegh\/SayeghV2Studio\.tsx", "ai-modal"\]\]/);
 });

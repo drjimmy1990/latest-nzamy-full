@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { UserSwitch, Warning, X } from "@phosphor-icons/react";
 import {
-  assignFirmCase, firmAssigneeLabelAr, getFirmCaseAssignment,
+  assignFirmCase, firmAssigneeLabelAr, firmAssignReasonAr, getFirmCaseAssignment, FIRM_ASSIGN_NO_FIRM,
   type FirmCaseAssignee, type FirmCaseAssignment,
 } from "@/lib/services/firmCaseAssignService";
 
@@ -93,28 +93,35 @@ export default function AssignCaseDialog({ caseId, caseTitle, isDark, onClose, o
 
         {state === "loading" && <p role="status" className={`text-[12px] ${muted}`}>جارٍ التحميل…</p>}
 
+        {/* l26: an account with no firm reads the reason alone. Not «المحامي
+            المسؤول الآن: غير مُسندة بعد» — the route says nothing about the
+            case's lawyer to such an account, and the case may well be assigned. */}
         {state === "ready" && data && (
-          <>
-            <p className={`text-[12px] ${muted}`}>
-              المحامي المسؤول الآن: <span className={`font-bold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{firmAssigneeLabelAr(data.assignee)}</span>
-            </p>
-            {!data.assignable ? (
-              <p className="text-[12px] text-amber-600 dark:text-amber-400 flex items-start gap-1"><Warning size={13} className="mt-0.5 flex-shrink-0" /> {data.reason}</p>
-            ) : !data.canAssign ? (
-              <p className={`text-[12px] ${muted}`}>إسناد القضايا للشريك المدير والشركاء والمحامين الأوائل.</p>
-            ) : data.options.length === 0 ? (
-              <p className={`text-[12px] ${muted}`}>لا يوجد في المكتب أعضاء نشطون يمكن الإسناد إليهم بعد.</p>
-            ) : (
-              <div>
-                <label htmlFor="assign-case-select" className={`block text-[12px] font-semibold mb-1.5 ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>أسنِد إلى</label>
-                <select id="assign-case-select" value={selected} onChange={e => setSelected(e.target.value)} disabled={saving} className={inputCls}>
-                  <option value="" disabled>— اختر محامياً —</option>
-                  {data.options.map(o => <option key={o.userId} value={o.userId}>{firmAssigneeLabelAr(o)}</option>)}
-                </select>
-                <p className={`mt-1 text-[11px] ${muted}`}>يصله إشعار، وتظهر القضية في قائمة قضاياه.</p>
-              </div>
-            )}
-          </>
+          data.reason === FIRM_ASSIGN_NO_FIRM ? (
+            <p className="text-[12px] text-amber-600 dark:text-amber-400 flex items-start gap-1"><Warning size={13} className="mt-0.5 flex-shrink-0" /> {firmAssignReasonAr(data.reason)}</p>
+          ) : (
+            <>
+              <p className={`text-[12px] ${muted}`}>
+                المحامي المسؤول الآن: <span className={`font-bold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{firmAssigneeLabelAr(data.assignee)}</span>
+              </p>
+              {!data.assignable ? (
+                <p className="text-[12px] text-amber-600 dark:text-amber-400 flex items-start gap-1"><Warning size={13} className="mt-0.5 flex-shrink-0" /> {firmAssignReasonAr(data.reason)}</p>
+              ) : !data.canAssign ? (
+                <p className={`text-[12px] ${muted}`}>إسناد القضايا للشريك المدير والشركاء والمحامين الأوائل.</p>
+              ) : data.options.length === 0 ? (
+                <p className={`text-[12px] ${muted}`}>لا يوجد في المكتب أعضاء نشطون يمكن الإسناد إليهم بعد.</p>
+              ) : (
+                <div>
+                  <label htmlFor="assign-case-select" className={`block text-[12px] font-semibold mb-1.5 ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>أسنِد إلى</label>
+                  <select id="assign-case-select" value={selected} onChange={e => setSelected(e.target.value)} disabled={saving} className={inputCls}>
+                    <option value="" disabled>— اختر محامياً —</option>
+                    {data.options.map(o => <option key={o.userId} value={o.userId}>{firmAssigneeLabelAr(o)}</option>)}
+                  </select>
+                  <p className={`mt-1 text-[11px] ${muted}`}>يصله إشعار، وتظهر القضية في قائمة قضاياه.</p>
+                </div>
+              )}
+            </>
+          )
         )}
 
         {error && <p className="text-[12px] text-red-500 flex items-center gap-1"><Warning size={12} /> {error}</p>}
@@ -162,6 +169,10 @@ export function CaseAssigneePanel({ caseId, caseTitle, isDark, card, canAssign }
     return () => { live = false; };
   }, [caseId, reload]);
 
+  // l26: an account with no firm has nothing to assign. Hidden, not «غير مُسندة
+  // بعد» — the route says nothing about the case's lawyer to such an account.
+  if (state === "ready" && data?.reason === FIRM_ASSIGN_NO_FIRM) return null;
+
   const muted = isDark ? "text-zinc-500" : "text-slate-400";
   return (
     <div className={`${card} p-4 mb-4 flex items-center justify-between gap-3 flex-wrap`}>
@@ -179,7 +190,7 @@ export function CaseAssigneePanel({ caseId, caseTitle, isDark, card, canAssign }
             <UserSwitch size={12} />{data.assignee ? "تغيير المحامي" : "إسناد"}
           </button>
         ) : (
-          <span className={`text-[11px] ${muted}`}>{data.reason}</span>
+          <span className={`text-[11px] ${muted}`}>{firmAssignReasonAr(data.reason)}</span>
         )
       )}
       {open && (

@@ -501,8 +501,10 @@ const AUDIT_ISSUE_LOG = `راجع\\s+سجل\\s+المشاكل|سجل\\s+المش
 /**
  * M6 — words no statute uses: «فجوة (ال)تزامن», «لا هلوسة», «تنبيه توثيقي», the
  * export's internal field and task names, the tools its notes name.
+ * Exported (batch l26): the journal gate refuses a news item carrying any of
+ * them (src/lib/journal/journalGate.ts).
  */
-const AUDIT_INTERNAL_WORDS =
+export const AUDIT_INTERNAL_WORDS =
   "فجوة\\s+(?:ال)?تزامن|فجوة(?:\\s+[^\\s:*]+){0,4}?\\s+محسومة|لا\\s+هلوسة|تنبيه\\s+توثيقي" +
   "|(?<![A-Za-z_])(?:review_reason|editorial_notes|needs_human_review|WebSearch|PyMuPDF|qanoniah|AMENDMENT_QUEUE|GetViewerImage|regapis)(?![A-Za-z_])" +
   "|(?<![A-Za-z0-9])task_[0-9a-f]{6,}";
@@ -797,10 +799,67 @@ export function stripArticleAuditNotes(input: unknown): string {
   return stripFullTextNotes(text, true);
 }
 
+// ── The library's «بطاقة وثيقة تنظيمية» table ──────────────────────────────
+
+/**
+ * l26 (owner ١٠; library reply 2026-12-04 §5): a table the library made
+ * itself, titled «| بطاقة وثيقة تنظيمية |» (the document's name, issuer,
+ * number and date, section), opened 918 decree rows inside a centred
+ * `<div align="center">` with a `---` rule under it. It is not official text
+ * and repeats the side card, so it is DROPPED from the displayed preamble —
+ * never lifted as a card: findCards makes the first card «main», and this one
+ * sits above the 📊 card. The library removed it from its files (final68,
+ * fields kept in a hidden header key); this keeps any row still holding it clean.
+ *
+ * The block: a table whose first row holds the title (bold or not, any number
+ * of columns) and its consecutive `|` lines; the centred `<div>` around it
+ * only when it holds nothing else (a centred letterhead with prose stays); the
+ * `---` right under it. Only blank lines may come between the parts.
+ */
+const REGULATORY_CARD_TITLE = /بطاقة\s+وثيقة\s+تنظيمية/;
+const CENTRED_DIV_OPEN = /^[ \t]*<div\b[^>]*\balign\s*=\s*["']?center["']?[^>]*>[ \t]*$/i;
+const DIV_CLOSE_LINE = /^[ \t]*<\/div>[ \t]*$/i;
+
+function regulatoryCardRanges(text: string): Range[] {
+  const lines = text.split("\n");
+  const starts: number[] = [];
+  for (let i = 0, at = 0; i < lines.length; at += lines[i].length + 1, i++) starts.push(at);
+  const isTableLine = (i: number) => i >= 0 && i < lines.length && lines[i].trim().startsWith("|");
+  const isBlank = (i: number) => lines[i].trim() === "";
+  const nextFilled = (i: number) => {
+    while (i < lines.length && isBlank(i)) i++;
+    return i;
+  };
+  const out: Range[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!isTableLine(i) || isTableLine(i - 1)) continue;
+    if (!REGULATORY_CARD_TITLE.test(lines[i].replace(/[*_]/g, ""))) continue;
+    let first = i;
+    let last = i;
+    while (isTableLine(last + 1)) last++;
+    let after = nextFilled(last + 1);
+    let open = i - 1;
+    while (open >= 0 && isBlank(open)) open--;
+    if (open >= 0 && CENTRED_DIV_OPEN.test(lines[open])) {
+      if (after < lines.length && DIV_CLOSE_LINE.test(lines[after])) {
+        first = open;
+        last = after;
+        after = nextFilled(after + 1);
+      } else if (!/<\/div>/i.test(lines.slice(after).join("\n"))) {
+        first = open; // a frame never closed: it held the card alone
+      }
+    }
+    if (after < lines.length && SEPARATOR_LINE.test(lines[after])) last = after;
+    out.push({ start: starts[first], end: starts[last] + lines[last].length });
+    i = last;
+  }
+  return out;
+}
+
 /**
  * The موجز and the identity card of a law's preamble (the law part from
  * splitStoredPreamble — never the regulation preamble), and the preamble
- * without them.
+ * without them — and without the library's «بطاقة وثيقة تنظيمية» table.
  */
 export function extractLawPreambleBlocks(preamble: unknown): LawPreambleBlocks {
   const text = normalise(preamble);
@@ -810,6 +869,7 @@ export function extractLawPreambleBlocks(preamble: unknown): LawPreambleBlocks {
   const ranges: Range[] = [];
   if (summaryHit && summary) ranges.push(summaryHit);
   if (cards) ranges.push(...cards.ranges);
+  ranges.push(...regulatoryCardRanges(text));
   return {
     summary,
     summaryLabel: summary && summaryHit ? summaryHit.label : "",

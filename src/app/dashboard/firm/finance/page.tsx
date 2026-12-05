@@ -8,7 +8,6 @@ import {
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { isDemoMode } from "@/lib/runtimeMode";
-import { UnfinishedModuleNote } from "@/components/dashboard/sector/UnfinishedModuleNote";
 import MemberPointsUsageCard from "./_components/MemberPointsUsageCard";
 import FinanceLedgerTabs from "@/components/dashboard/financeLedger/FinanceLedgerTabs";
 
@@ -327,12 +326,16 @@ function FirmFinancePageDemo() {
 /**
  * Production page. Owner decision ١١٥ (demo fully separated from production):
  * the KPIs, the monthly revenue chart, the revenue split and the fee-statement
- * table above are fixtures — no API backs them — so they stay demo-only, and
- * the line below says so instead of showing invented rows.
+ * table above are fixtures — no API backs them — so they stay demo-only and
+ * production never shows invented rows.
  *
  * Owner answer ٤٤٤ (2026-11-08) adds the first real block: points consumed per
  * active member (MemberPointsUsageCard → /api/v1/firm/members/points-usage,
  * firm owner / managing partner only).
+ *
+ * l26 (owner B6): the page no longer opens with the «لم تكتمل» banner — the
+ * points card and the ledger below both work on the firm's own rows, and the
+ * demo-only revenue summary is simply not drawn here.
  */
 function FirmFinancePageLive() {
   const { isDark } = useTheme();
@@ -341,10 +344,9 @@ function FirmFinancePageLive() {
       <div>
         <h1 className={`text-2xl font-black ${isDark ? "text-white" : "text-slate-800"}`}>مالية المكتب</h1>
         <p className={`mt-1 text-sm ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-          الإيرادات وبيانات الأتعاب تُعرض هنا حين تُربط ببيانات مكتبك الفعلية، ولا نعرض بيانات افتراضية مكانها.
+          استهلاك النقاط لكل عضو، وسجل الوقت وأمانات العملاء ومصروفات المكتب — من بيانات مكتبك الفعلية.
         </p>
       </div>
-      <UnfinishedModuleNote href="/dashboard/firm/finance" />
       <MemberPointsUsageCard />
       {/* l6-ledger (owner F3/F4): time, client trust, office expenses — RLS shows the
           firm's rows to the owner / partners / finance manager, own rows to others. */}

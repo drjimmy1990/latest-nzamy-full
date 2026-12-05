@@ -20,6 +20,8 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 import { apiGet, isSupabaseMode } from "@/lib/services/api";
 import IndividualTopupCard from "@/components/payments/IndividualTopupCard";
+import { useIndividualTopup } from "@/hooks/useIndividualTopup";
+import { WALLET_TOPUP_BELOW_AR } from "@/lib/payments/individualTopup";
 
 // ─── Types & Data ─────────────────────────────────────────────────────────────
 // These are the shapes /api/v1/wallet sends. `descEn` is optional: the DB
@@ -218,6 +220,8 @@ const fadeUp = {
 
 export default function WalletPage() {
   const { isDark } = useTheme();
+  // l26: the top-up card's answer, read once — the card draws it and the line above says «أدناه» only with it.
+  const topup = useIndividualTopup();
   const [walletBalance, setWalletBalance] = useState(0);
   const [pendingBalance, setPendingBalance] = useState(0);
   /**
@@ -427,8 +431,11 @@ export default function WalletPage() {
             )}
 
             <p className="text-xs text-white/60 leading-relaxed border-t border-white/10 pt-4">
-              {/* l19: the gateway is live (Moyasar); what is still true is that this balance is not spent at checkout. */}
-              الرصيد محفوظ على حسابك، ولا يُخصم منه بعد في صفحة الدفع. أمّا نقاط أدوات الذكاء الاصطناعي فتُشحن من «شحن رصيد النقاط» أدناه.
+              {/* l19: the gateway is live (Moyasar); what is still true is that this balance is not spent at checkout.
+                  l26 (owner 4 Dec): the top-up sentence only while the card is drawn below it. Otherwise no
+                  pointer at all: no pack this account can buy is drawn anywhere it could be sent (controller ruling). */}
+              الرصيد محفوظ على حسابك، ولا يُخصم منه بعد في صفحة الدفع.
+              {topup.state === "shown" && <> {WALLET_TOPUP_BELOW_AR}</>}
             </p>
           </div>
         </motion.div>
@@ -474,7 +481,7 @@ export default function WalletPage() {
         </motion.div>
 
         {/* ── ق٢٦-٦ (l19): the individual's point packs (100 / 250) ── */}
-        <IndividualTopupCard isDark={isDark} />
+        <IndividualTopupCard isDark={isDark} topup={topup} />
 
         {/* ── Tabs ── */}
         <div className="flex gap-1 rounded-2xl border border-zinc-200/40 bg-white p-1.5 dark:border-white/10 dark:bg-zinc-900 flex-wrap">

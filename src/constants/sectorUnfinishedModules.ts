@@ -51,7 +51,8 @@ export const SECTOR_UNFINISHED: Record<UnfinishedSector, SectorUnfinishedCopy> =
     intro: "القضايا والعملاء والفريق والملاحظات والمكتبة القانونية تعمل على بيانات مكتبك الفعلية. الوحدات التالية لم تكتمل، فلا تعتمد عليها في عمل حقيقي:",
     modules: [
       { name: "محفظة نقاط المكتب", state: "غير مكتملة — لا رصيد ولا خصم فعلي.", hrefs: ["/dashboard/firm/wallet"] },
-      { name: "لوحة الإيرادات", state: "غير مكتملة — لا تجمع إيرادات المكتب كله؛ بيانات الأتعاب تُصدَر من صفحة «الأتعاب».", hrefs: ["/dashboard/firm/finance"] },
+      // l26 (owner B6): «لوحة الإيرادات» left this list — /dashboard/firm/finance
+      // shows the points card and the time / trust / expense ledger, all live.
       { name: "الحوكمة والأسوار الصينية والتحقق من العملاء (KYC)", state: "غير مكتملة — لا سجل تدقيق ولا حجب فعلي.", hrefs: ["/dashboard/firm/governance", "/dashboard/firm/compliance/walls", "/dashboard/firm/compliance/kyc"] },
       { name: "الأقسام والفروع", state: "قريباً — لا تُعرض بيانات حتى تُربط ببياناتك الفعلية.", hrefs: ["/dashboard/firm/departments", "/dashboard/firm/branches"] },
       { name: "التحليلات والتقارير", state: "قريباً — لا تُعرض بيانات حتى تُربط ببياناتك الفعلية.", hrefs: ["/dashboard/firm/analytics"] },

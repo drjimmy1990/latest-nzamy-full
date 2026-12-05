@@ -55,6 +55,26 @@ test("card ids come from the full list, so the instrument filter never renumbers
   assert.equal(regulationCardId(1, 0), "regview-1-0");
 });
 
+test("l26: a guest's rows carry cleaned names — the server's instrumentIndex still lands them on their card", () => {
+  // The flat view keeps the raw name as its key; a guest's per-article ref is
+  // cleaned of the decree (owner ٤٢٤), so (ref, regNum, text) never matched.
+  const raw = [{ ref: "لائحة الإرشاد الصادرة بالقرار رقم (9)", articles: [{ regNum: "1", text: "نص 1" }, { regNum: "2", text: "نص 2" }] }];
+  const guestArticles = [
+    { id: "art-1", regulations: [{ ref: "لائحة الإرشاد", regNum: "1", text: "نص 1", instrumentIndex: 0 }] },
+    { id: "art-2", regulations: [{ ref: "لائحة الإرشاد", regNum: "2", text: "نص 2", instrumentIndex: 0 }] },
+    // Without the index (an older answer) the cleaned name finds nothing, as before.
+    { id: "art-3", regulations: [{ ref: "لائحة الإرشاد", regNum: "2", text: "نص 2" }] },
+  ];
+  const { anchorByArticleId, articleIdByCardId } = buildRegulationAnchors(raw, guestArticles, null);
+  assert.equal(anchorByArticleId.get("art-1"), regulationCardId(0, 0));
+  assert.equal(anchorByArticleId.get("art-2"), regulationCardId(0, 1));
+  assert.equal(anchorByArticleId.has("art-3"), false);
+  assert.equal(articleIdByCardId.get(regulationCardId(0, 1)), "art-2");
+  // The instrument filter is the raw key, as selectedRegName is.
+  assert.equal(buildRegulationAnchors(raw, guestArticles, raw[0].ref).anchorByArticleId.get("art-1"), regulationCardId(0, 0));
+  assert.equal(buildRegulationAnchors(raw, guestArticles, "لائحة الإرشاد").anchorByArticleId.size, 0);
+});
+
 test("ids never collide with article ids", () => {
   assert.ok(regulationCardId(0, 0).startsWith("regview-"));
   assert.notEqual(regulationCardId(1, 11), regulationCardId(11, 1));

@@ -247,3 +247,38 @@ test("G4: other tools are untouched — an operations admin still runs legal-dra
   assert.notEqual(r.status, 423, `legal-drafter answered ${r.status}`);
   assert.equal(log.filter((q) => q.table === "platform_staff").length, 0, "no role read for another tool");
 });
+
+// ── G5 (l26, owner 4 Dec 2026): the super_admin tries the studio from /ai/draft ─
+// No flag: the screen asks tool-status (useToolUsable), whose answer is the run
+// path's own super_admin rule (G3). sayegh_v2_enabled stays the lawyers' switch.
+
+test("G5: /ai/draft renders SayeghV2Studio only when useToolUsable(\"sayegh-v2\") is usable", () => {
+  const page = read("app/ai/draft/page.tsx");
+  assert.match(page, /const v2Usable = useToolUsable\("sayegh-v2"\);/);
+  assert.match(page, /const v2Shown = sayeghV2StudioShown\(\{ usable: v2Usable, /);
+  // the one mount sits inside the v2Shown branch, for a pleading kind outside the consultant block
+  assert.equal((page.match(/<SayeghV2Studio\b/g) ?? []).length, 1);
+  const branch = page.indexOf("{v2Shown && kind && !consultantBlocked && !freeMemoActive && (");
+  assert.ok(branch > 0, "the v2 branch");
+  const mount = page.indexOf("<SayeghV2Studio");
+  assert.ok(mount > branch && mount - branch < 400, "the studio is mounted inside that branch");
+  // hooks above the chooser's early return
+  const early = page.indexOf('if (preMode === "pre") {');
+  assert.ok(page.indexOf('useToolUsable("sayegh-v2")') < early, "useToolUsable before the early return");
+  // no flag read on the screen, the lawyers' path still not built
+  const pageCode = page.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+  assert.ok(!/sayegh_v2_enabled|readSayeghV2Enabled|SAYEGH_V2_FLAG_KEY/.test(pageCode), "no flag read on the screen (comments aside)");
+  assert.equal(SAYEGH_V2_LAWYER_PATH_BUILT, false);
+  // a 402 (when the tool is opened to lawyers) brings the wizard back for this tool too
+  assert.match(page, /useToolDraft\("sayegh-v2", restoreWizard\);/);
+  assert.match(page, /useToolDraft\("legal-drafter", restoreWizard\);/);
+});
+
+test("G5: the admin sayegh page is the stage texts only — no test memo, the new title", () => {
+  const admin = read("app/dashboard/admin/sayegh/page.tsx");
+  assert.ok(!admin.includes("TestMemo"), "TestMemo removed");
+  assert.ok(!/useAiRun|\.start\(|useOrderAttachments/.test(admin), "nothing runs from this page");
+  assert.match(admin, /<h1[^>]*>الصائغ القانوني v2: نصوص المراحل<\/h1>/);
+  assert.match(read("constants/adminNavItems.ts"), /href: "\/dashboard\/admin\/sayegh", label: "الصائغ القانوني v2: نصوص المراحل"/);
+  assert.match(read("lib/auth/adminNavAccess.ts"), /«الصائغ القانوني v2: نصوص المراحل»/);
+});

@@ -108,7 +108,7 @@ export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.f
   // l20 (L20-08) «روابط السداد المباشرة»; l21 (owner file 01 §2): every route is
   // payment_links.write + role super_admin or partner_ops.
   "/dashboard/admin/payment-links": "payment_links.write",
-  // l23 sayegh (owner س١٢): «الصائغ القانوني: نصوص المراحل» — the super_admin alone (its API adds role === super_admin)
+  // l23 sayegh (owner س١٢): «الصائغ القانوني v2: نصوص المراحل» — the super_admin alone (its API adds role === super_admin)
   "/dashboard/admin/sayegh": "settings.write",
 });
 

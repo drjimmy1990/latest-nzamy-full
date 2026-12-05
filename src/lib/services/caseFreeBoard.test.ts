@@ -231,7 +231,8 @@ test("lawyer + firm case files: the free board is the «لوحة سريعة» vi
     "one view at a time, the map mounted as before");
   assert.doesNotMatch(firm, /"board"/);
   assert.doesNotMatch(firm, /<CaseFreeBoard /);
-  assert.match(firm, /activeTab === "canvas" && \(\s*<LegalCanvas caseId=\{id\} \/>/);
+  // l26: the firm map tab is «graph» (the lawyer page's key) and the page drives the view
+  assert.match(firm, /activeTab === "graph" && \(\s*<LegalCanvas caseId=\{id\} mode=\{mapMode\} onModeChange=\{setMapMode\} \/>/);
   assert.match(legalCanvas, /quick && caseId\s*\?\s*<CaseFreeBoard caseId=\{caseId\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView /);
   assert.match(legalCanvas, /<CaseMapModeSwitch value=\{mode\} onChange=\{setMode\}/);
 });

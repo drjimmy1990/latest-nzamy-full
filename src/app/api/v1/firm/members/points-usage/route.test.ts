@@ -72,3 +72,24 @@ test("٤٤٤ part 1: the firm log reads the firm ACCOUNT's own AI runs only", ()
   assert.match(activity, /\{ items: eventItems, full: rows\.length === PAGE_SIZE \}/);
   assert.match(activity, /\{ items: aiItems, full: aiRes\.rows\.length === PAGE_SIZE \}/);
 });
+
+// ── l26 (owner B6, س٥٧) ─────────────────────────────────────────────────────
+// «مالية المكتب» stays on the menu (the ledgers work); the banner that said the
+// revenue board is unfinished goes, and a 404 (no firm on this account — an
+// admin session, or a firm account still without its firm row) is said as such
+// instead of «تعذّرت قراءة استهلاك النقاط».
+
+test("l26: the live finance page carries no «unfinished module» banner", () => {
+  const live = finance.slice(finance.indexOf("function FirmFinancePageLive"));
+  assert.doesNotMatch(live, /<UnfinishedModuleNote\b/);
+  assert.doesNotMatch(finance, /import \{ UnfinishedModuleNote \}/);
+  // nor the same message in softer words in the subtitle
+  assert.doesNotMatch(live, /حين تُربط|لم تكتمل|قريباً/);
+});
+
+test("l26: the points card answers a 404 with «لا يوجد مكتب مرتبط», not with a read failure", () => {
+  assert.match(route, /status: 404/);
+  assert.match(card, /if \(res\.status === 404\) \{\s*setState\(\{ kind: "noFirm" \}\);\s*return;\s*\}/);
+  assert.ok(card.indexOf('res.status === 404') < card.indexOf("if (!res.ok)"), "404 is read before the generic failure");
+  assert.match(card, /state\.kind === "noFirm" \?[\s\S]*لا يوجد مكتب مرتبط بهذا الحساب/);
+});

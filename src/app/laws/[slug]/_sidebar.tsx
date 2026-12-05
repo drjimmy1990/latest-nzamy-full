@@ -10,6 +10,7 @@ import { OfficialMetaLockedRow } from "../components/OfficialMetaLockedRow";
 import { dbOfficialRowsUnderCard, gazetteIssueLabel, type LawOfficialMeta } from "./_official-meta";
 import { buildChapterTree } from "./_chapter-tree";
 import { jumpToReaderAnchor, regulationCardId } from "./_reader-anchors";
+import { regulationColorClasses, type RegulationIndexGroupView } from "./_regulation-items";
 import { isPageNumberedDocument } from "./_page-count";
 import {
   articleTallyLabel,
@@ -71,6 +72,14 @@ interface SidebarPanelProps {
    * chip filter that hides it).
    */
   onRegulationCardJump?: (cardId: string) => void;
+  /**
+   * l26 (task 10, library note 03): the index groups to list, with each
+   * instrument's colour — every one in the flat view, only the chosen one when
+   * a regulation is chosen (there, or in «عرض الكل»). Unset: no index.
+   */
+  regulationIndexGroups?: readonly RegulationIndexGroupView[];
+  /** The card of the chosen regulation item (either view): its entry is marked. */
+  activeRegulationCard?: string | null;
 }
 
 export default function SidebarPanel({
@@ -94,6 +103,8 @@ export default function SidebarPanel({
   officialMeta,
   regulationAnchorFor,
   onRegulationCardJump,
+  regulationIndexGroups,
+  activeRegulationCard = null,
 }: SidebarPanelProps) {
   const muted = isDark ? "text-zinc-500" : "text-slate-400";
   // Two-level contents: level-1 groups the reader has folded (by chapter id).
@@ -798,14 +809,17 @@ export default function SidebarPanel({
 
         {/* النتائج */}
         <div className="space-y-0.5">
-          {viewMode === "regulation" && onRegulationCardJump && (law.regulationIndex?.length ?? 0) > 0 ? (
+          {regulationIndexGroups && onRegulationCardJump && regulationIndexGroups.length > 0 ? (
             /* File 16 §2: the full sub-legislation index, for every viewer —
                each instrument by its own name, each of its articles by its
                own number. A locked article is listed with a lock (no text is
-               sent for it); an open one jumps to its card. */
+               sent for it); an open one jumps to its card. l26 (task 10): the
+               page hands the groups (only the chosen regulation's once one is
+               chosen, in «عرض الكل» too), each with its colour; the entry of
+               the chosen item is marked. */
             (() => {
               const q = jumpQuery.trim();
-              const groups = (law.regulationIndex ?? [])
+              const groups = regulationIndexGroups
                 .map((g) => ({ ...g, entries: q && !g.name.includes(q) ? g.entries.filter((e) => e.label.includes(q)) : g.entries }))
                 .filter((g) => g.entries.length > 0);
               if (groups.length === 0) {
@@ -813,24 +827,35 @@ export default function SidebarPanel({
               }
               return groups.map((g, gi) => (
                 <div key={`${gi}-${g.name}`} data-testid="regulation-index-group">
-                  <p className={`text-[9px] font-bold px-2 py-1 ${muted}`} title={g.name}>{g.name}</p>
-                  {g.entries.map((e, ei) => (
-                    <button
-                      key={ei}
-                      onClick={() => {
-                        if (e.card) {
-                          onRegulationCardJump(regulationCardId(e.card[0], e.card[1]));
-                          setJumpQuery("");
-                        } else {
-                          setShowPaywall(true);
-                        }
-                      }}
-                      className={`w-full ${textStart} flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] transition ${isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-500 hover:text-slate-700"}`}
-                    >
-                      {e.locked && <Lock size={9} className="flex-shrink-0" aria-label={isRTL ? "النص للمشتركين" : "Subscribers only"} />}
-                      <span className="truncate flex-1 font-medium">{e.label}</span>
-                    </button>
-                  ))}
+                  <p className={`flex items-center gap-1.5 text-[9px] font-bold px-2 py-1 ${muted}`} title={g.name}>
+                    {g.instrument && <span aria-hidden className={`inline-block h-2 w-2 shrink-0 rounded-full ${regulationColorClasses(g.slot, isDark).dot}`} />}
+                    <span className="truncate">{g.name}</span>
+                  </p>
+                  {g.entries.map((e, ei) => {
+                    const active = !!e.card && activeRegulationCard === regulationCardId(e.card[0], e.card[1]);
+                    return (
+                      <button
+                        key={ei}
+                        onClick={() => {
+                          if (e.card) {
+                            onRegulationCardJump(regulationCardId(e.card[0], e.card[1]));
+                            setJumpQuery("");
+                          } else {
+                            setShowPaywall(true);
+                          }
+                        }}
+                        aria-current={active ? "true" : undefined}
+                        className={`w-full ${textStart} flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] transition ${
+                          active
+                            ? isDark ? "bg-[#C8A762]/20 text-[#C8A762] font-bold" : "bg-amber-100 text-amber-800 font-bold"
+                            : isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-500 hover:text-slate-700"
+                        }`}
+                      >
+                        {e.locked && <Lock size={9} className="flex-shrink-0" aria-label={isRTL ? "النص للمشتركين" : "Subscribers only"} />}
+                        <span className="truncate flex-1 font-medium">{e.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               ));
             })()

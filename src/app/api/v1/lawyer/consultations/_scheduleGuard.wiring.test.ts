@@ -136,3 +136,70 @@ test("q357: the hearing screens tell the overlap 409 apart by code and offer «�
     assert.match(src, /confirmOverlap/, rel);
   }
 });
+
+// ── l26 task 14 (owner 2026-12-04): booking from a lawyer's shared profile link ──
+// The decision itself is tested with fakes in src/lib/services/profileBooking.test.ts;
+// these read the route, so the wiring cannot drift from it.
+
+test("l26: POST /api/v1/service-requests checks `lawyer=<id>` on the server BEFORE the insert, and refuses with its status", () => {
+  const src = read("../../service-requests/route.ts").replace(/\r\n/g, "\n");
+  const check = src.indexOf("profileBookingRefusal(");
+  const insert = src.search(/\.from\("service_requests"\)\s*\.insert\(/);
+  assert.ok(check > 0, "the eligibility check is not called");
+  assert.ok(insert > check, "the eligibility check must run before anything is written");
+  // only when the body asks for a lawyer; the service client reads the lawyer row
+  assert.match(src, /const profileLawyer = profileBookingLawyer\(requestData\);/);
+  assert.match(src, /if \(profileLawyer\.requested\) \{\s*bookingAdmin = await createServiceClient\(\);\s*const refusal = await profileBookingRefusal\(bookingAdmin, \{\s*lawyer: profileLawyer\.lawyer,\s*requestType: shape\.value\.type,\s*\}\);\s*if \(refusal\) return NextResponse\.json\(\{ error: refusal\.error \}, \{ status: refusal\.status \}\);/);
+  // the 422 sentence is the brief's, character for character
+  assert.match(read("../../../../../lib/services/profileBooking.ts"), /export const PROFILE_BOOKING_REFUSED_AR = "هذا المحامي لا يستقبل طلبات حالياً";/);
+  assert.match(read("../../../../../lib/services/profileBooking.ts"), /status: 422, error: PROFILE_BOOKING_REFUSED_AR/);
+});
+
+test("l26: the existing request flow is unchanged — the session insert still assigns nobody but the caller", () => {
+  const src = read("../../service-requests/route.ts");
+  assert.match(src, /assigned_to: \(requestData\.assignedTo \?\? requestData\.assigned_to \?\? null\) === user\.id \? user\.id : null,/);
+  // the insert itself is still the session's (RLS + the N16 guard apply to it)
+  assert.match(src, /const \{ data: serviceRequest, error: reqError \} = await supabase\s*\.from\("service_requests"\)\s*\.insert\(/);
+  // the session insert never carries the profile lawyer (the N16 guard would
+  // refuse it; the service client assigns him after the check instead)
+  assert.doesNotMatch(src, /assigned_to: profileLawyer|assigned_to: requestData\.lawyer/);
+});
+
+test("l26: after the insert the SERVICE client assigns the request to the lawyer, the reply carries it, and the admins are told", () => {
+  const src = read("../../service-requests/route.ts").replace(/\r\n/g, "\n");
+  const insert = src.search(/\.from\("service_requests"\)\s*\.insert\(/);
+  const assign = src.indexOf("assignProfileBooking(");
+  const notify = src.indexOf("notifyAdminsOfProfileBooking(");
+  const event = src.indexOf("await recordEvent({");
+  const dispatch = src.indexOf("await dispatchToN8n(");
+  const summary = src.indexOf("if (serviceRequest.assigned_to == null) {");
+  assert.ok(assign > insert, "assigned after the request row exists");
+  assert.ok(notify > assign, "the admins are told after the assignment");
+  // the assigned row replaces the inserted one before the event, the n8n push,
+  // the open-market summary and the reply — so the reply's assignedTo is the
+  // lawyer and no market summary is written for it
+  assert.ok(event > assign && dispatch > assign && summary > assign);
+  assert.match(src, /if \(profileLawyer\.requested && bookingAdmin\) \{\s*const assigned = await assignProfileBooking\(bookingAdmin, \{\s*requestId: serviceRequest\.id as string,\s*lawyerId: profileLawyer\.lawyer as string,\s*requesterId: user\.id,/);
+  assert.match(src, /if \(assigned\) Object\.assign\(serviceRequest, assigned\);/);
+  assert.match(src, /notifyAdminsOfProfileBooking\(bookingAdmin, profileBookingAdminNotice\(serviceRequest\.id as string, assigned !== null\)\)/);
+  // the module calls the existing admin-bell RPC, as the other server callers do
+  assert.match(read("../../../../../lib/services/profileBooking.ts"), /admin\.rpc\("library_monitor_notify_admins", \{ p_title: notice\.title, p_body: notice\.body, p_href: notice\.href \}\)/);
+});
+
+test("l26: assigned_to is the field the lawyer's consultations list reads (trigger → consultations.lawyer_user_id → RLS → GET)", () => {
+  // 1. the phase-3 trigger carries service_requests.assigned_to into the working record
+  const phase3 = read("../../../../../../supabase/migrations/20260905_phase3_consultations_and_contracts.sql").replace(/\r\n/g, "\n");
+  assert.match(phase3, /set lawyer_user_id = coalesce\(new\.assigned_to, c\.lawyer_user_id\)/);
+  assert.match(phase3, /after update of assigned_to, status, firm_id on public\.service_requests/);
+  // 2. RLS lets the lawyer read the consultation whose lawyer_user_id is his
+  assert.match(phase3, /create policy "consultations select" on public\.consultations for select\s*using \(requester_user_id = auth\.uid\(\) or public\.can_access_case_row\(lawyer_user_id, firm_id\)\);/);
+  // 3. the lawyer's list reads that table with his session
+  const get = read("./route.ts");
+  assert.match(get, /supabase\.from\("consultations"\)\.select\(CONSULTATION_SELECT/);
+  assert.match(read("../../../../../lib/services/lawyerConsultationsService.ts"), /const BASE = "\/api\/v1\/lawyer\/consultations";/);
+  assert.match(read("../../../../dashboard/lawyer/consultations/page.tsx"), /getLawyerConsultations\(\{ status: "all", limit: 200 \}\)/);
+  // 4. the Docker proof of the whole chain, run as the real roles
+  const rls = read("../../../../../../supabase/tests/rls/l26_profile_booking.test.sql");
+  for (const t of ["T1 PASS", "T2 PASS", "T3 PASS", "T4 PASS"]) assert.ok(rls.includes(t), t);
+  assert.match(rls, /set role service_role;/);
+});

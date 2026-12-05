@@ -77,6 +77,8 @@ import { BUSINESS_ROLE_LABEL } from "@/lib/auth/businessMembershipAccess";
 import { CORPORATE_INVITE_ROLES } from "@/constants/settingsReadiness";
 import { type ListRead, listViewState, itemsOf } from "@/lib/services/listRead";
 import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
+import { useUser } from "@/hooks/useUser";
+import { BusinessAdminNoCompanyNotice } from "@/components/dashboard/business/BusinessAdminNoCompanyNotice";
 
 // The eight invitable roles, straight from the settings policy so the tab and
 // this page can never offer different ones. `owner` is not among them: that
@@ -453,6 +455,9 @@ function MemberCard({
 
 export default function BusinessTeamPage() {
   const { isDark } = useTheme();
+  // l26 (owner B7): the admin account has no company — no request, a notice.
+  const { userType, loading: userLoading } = useUser();
+  const isAdmin = !userLoading && userType === "admin";
 
   const [search, setSearch] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -473,8 +478,9 @@ export default function BusinessTeamPage() {
   }, []);
 
   useEffect(() => {
+    if (userLoading || isAdmin) return;
     loadMembers();
-  }, [loadMembers, reloadKey]);
+  }, [loadMembers, reloadKey, userLoading, isAdmin]);
 
   const viewState = listViewState(loading, read);
   const members = itemsOf(read);
@@ -508,6 +514,14 @@ export default function BusinessTeamPage() {
   const handleSetStatus = async (memberId: string, next: "active" | "suspended" | "removed") => {
     patchRow(memberId, await updateBusinessMember(memberId, { status: next }));
   };
+
+  if (isAdmin) {
+    return (
+      <div className="max-w-[1200px] mx-auto space-y-5" dir="rtl">
+        <BusinessAdminNoCompanyNotice />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[1200px] mx-auto space-y-5" dir="rtl">

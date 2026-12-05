@@ -27,6 +27,10 @@
  *
  * Fields are trimmed; a whitespace-only field is empty.
  *
+ * l26 (library 2.7ب-3): a row flagged `unmerged` (an amendment the library
+ * did not merge into the text) keeps the flag on its card, and
+ * splitUnmergedCards sends it to its own fold «تعديلات المادة».
+ *
  * Pure, no imports: `node --test` loads it (_previous-versions.test.ts).
  */
 
@@ -54,6 +58,12 @@ export interface AmendmentLike {
    * `source`; the «عُدّلت بموجب …» line links it.
    */
   decreeId?: string | null;
+  /**
+   * l26 (library 2.7ب-3, article_amendments.unmerged, 20261226_30): an
+   * amendment not merged into the article's text — shown in its own fold
+   * «تعديلات المادة», never as a previous version. Absent before that SQL.
+   */
+  unmerged?: boolean | null;
 }
 
 export interface PreviousVersionCard {
@@ -71,6 +81,8 @@ export interface PreviousVersionCard {
   parts?: Array<{ label: string; text: string }>;
   /** L5: the amending decree's page id (a decrees_circulars uuid), when known and not withheld. */
   decreeId?: string;
+  /** l26 (2.7ب-3): the card belongs to the «تعديلات المادة» fold (splitUnmergedCards). */
+  unmerged?: true;
 }
 
 /** The heading the corpus repeats inside every history block. */
@@ -144,6 +156,7 @@ export function visibleAmendments(list: ReadonlyArray<AmendmentLike> | null | un
       textMissing: unavailable ? fullText === "" && parts.length === 0 : !hasBody,
       ...(parts.length > 0 ? { parts } : {}),
       ...(decreeId ? { decreeId } : {}),
+      ...(entry.unmerged === true ? { unmerged: true as const } : {}),
       key, at, position,
     });
   });
@@ -158,7 +171,21 @@ export function visibleAmendments(list: ReadonlyArray<AmendmentLike> | null | un
     source: c.source, date: c.date, summary: c.summary, fullText: c.fullText, sourceLocked: c.sourceLocked, textMissing: c.textMissing,
     ...(c.parts ? { parts: c.parts } : {}),
     ...(c.decreeId ? { decreeId: c.decreeId } : {}),
+    ...(c.unmerged ? { unmerged: c.unmerged } : {}),
   }));
+}
+
+/**
+ * l26 (library 2.7ب-3): the cards of «الإصدارات السابقة» (the article's
+ * previous wordings) apart from those of «تعديلات المادة» (amendments not
+ * merged into its text, newer than it). Each list keeps visibleAmendments'
+ * order. Only `previous` feeds «عُدّلت بموجب …» and the coloured diff.
+ */
+export function splitUnmergedCards(cards: ReadonlyArray<PreviousVersionCard>): { previous: PreviousVersionCard[]; unmerged: PreviousVersionCard[] } {
+  return {
+    previous: cards.filter((c) => c.unmerged !== true),
+    unmerged: cards.filter((c) => c.unmerged === true),
+  };
 }
 
 /** decrees_circulars.id is a uuid: any other value cannot open /laws/orders/{id} (the route answers 404). */

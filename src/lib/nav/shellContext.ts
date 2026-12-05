@@ -31,6 +31,8 @@
  * erased.
  */
 import type { UserType } from "@/hooks/useUser";
+import { isSharedClientIntakePath } from "../auth/routeAccess.ts";
+import { isConsultantAllowedPath, isConsultantScopedPagePath } from "../auth/consultantScope.ts";
 
 /** sessionStorage key for the admin's view context (per tab). */
 export const ADMIN_VIEW_STORAGE_KEY = "nzamy_admin_view_as";
@@ -122,9 +124,12 @@ const DASHBOARD_VIEWS: ReadonlyArray<readonly [prefix: string, view: AdminView]>
  * switch bar): entering a dashboard means that dashboard's view (S6-T14: all
  * nine, `client` → individual, `business` → corporate). /ai/* deliberately does
  * NOT write — an admin who follows a link into a tool must not be silently
- * flipped for the rest of the tab.
+ * flipped for the rest of the tab. l26 (owner package 4 Dec): nor does the
+ * intake a company shares with a client (routeAccess.ts CLIENT_INTAKE_PREFIXES)
+ * — the company menu's «اطلب خدمة» opens it, and the company view must hold.
  */
 export function adminViewFromPath(pathname: string): AdminView | null {
+  if (isSharedClientIntakePath(pathname)) return null;
   for (const [prefix, view] of DASHBOARD_VIEWS) {
     if (pathname === prefix || pathname.startsWith(prefix + "/")) return view;
   }
@@ -133,6 +138,9 @@ export function adminViewFromPath(pathname: string): AdminView | null {
 
 /**
  * THE decision for an admin session — the single place every shell asks.
+ *   0. The intake shared by a company and a client (l26): the company view
+ *      when it is stored — a real company files there in its own menu
+ *      (SharedSidebar's isBusinessIntake) — else the client's, as before.
  *   1. A dashboard path: the path says it.
  *   2. A shared AI tool: the stored view when it is a role dashboard (S6-T14:
  *      an admin viewing as a firm keeps the firm workspace in /ai/draft);
@@ -142,6 +150,7 @@ export function adminViewFromPath(pathname: string): AdminView | null {
  *   4. Nothing stored: admin.
  */
 export function resolveAdminView(pathname: string, storedView: AdminView | null): AdminView {
+  if (isSharedClientIntakePath(pathname)) return storedView === "corporate" ? "corporate" : "individual";
   const fromPath = adminViewFromPath(pathname);
   if (fromPath) return fromPath;
   if (isSharedToolPath(pathname)) return storedView && storedView !== "admin" ? storedView : "lawyer";
@@ -163,6 +172,9 @@ export function resolveNavUserType(input: {
 }): UserType {
   const { pathname, sessionUserType, storedView, isBusinessIntake = false, isFirmMember = false } = input;
   if (isBusinessIntake) return "corporate";
+  // l26: an admin previewing a company keeps the company menu on the shared
+  // intake, as the company itself does (rule 0 of resolveAdminView).
+  if (sessionUserType === "admin" && isSharedClientIntakePath(pathname)) return resolveAdminView(pathname, storedView);
   const pathType = inferUserTypeFromPath(pathname);
   if (pathType) return pathType;
   if (sessionUserType === "admin") return resolveAdminView(pathname, storedView);
@@ -353,9 +365,40 @@ export function switchCurrentView(shownType: UserType): AdminView | null {
  * NOTE-22-C02: a view is not a role. When an admin is drawn a lawyer menu the
  * header says so — «مدير النظام · وضع المحامي» — rather than a bare «محامي».
  * Returns null when no suffix is due (not an admin, or the admin's own view).
+ *
+ * l26 (owner package 4 Dec, م/١٨): `practiceKind` is the sub-role of the
+ * lawyer menu being drawn (SharedSidebar's simulatedNavIdentity — in either
+ * «عرض كـ» mode, since the menu follows it in both). The consultant's menu is
+ * named as his: «وضع المستشار القانوني (م/١٨)».
  */
-export function adminViewSuffix(sessionUserType: UserType, shownType: UserType, isAr = true): string | null {
+export function adminViewSuffix(sessionUserType: UserType, shownType: UserType, isAr = true, practiceKind?: unknown): string | null {
   if (sessionUserType !== "admin" || shownType === "admin" || !shownType) return null;
+  if (shownType === "lawyer" && practiceKind === "consultant") return isAr ? "وضع المستشار القانوني (م/١٨)" : "Legal consultant mode (Art. 18)";
   if (shownType === "lawyer") return isAr ? "وضع المحامي" : "Lawyer mode";
   return null;
+}
+
+// ─── Consultant preview lock ─────────────────────────────────────────────────
+
+/**
+ * Scoped pages a real independent consultant still opens, because they are
+ * public (not PROTECTED in src/proxy.ts, so its consultant rule never runs
+ * there) and each draws him its own consultant view: the hub, with his cards
+ * (hubCards.ts), and /ai/analyze, with the client analyzer.
+ */
+export const CONSULTANT_PREVIEW_OPEN_PAGES: readonly string[] = ["/ai", "/ai/analyze"];
+
+/**
+ * l26 (owner package 4 Dec, م/١٨): the admin previewing «مستشار (م ١٨)» with
+ * limits on (useAdminToolsView().simulatesConsultant) meets a lock in the
+ * lawyer and /ai layouts wherever consultantPageVerdict sends a consultant
+ * home, less the open pages above. Known limit: another public /ai page the
+ * proxy never guards is locked in the preview though a real consultant can
+ * open it — stricter, never looser. UI only: the proxy and every API keep
+ * reading the real role.
+ */
+export function consultantPreviewLocks(simulatesConsultant: boolean, pathname: string): boolean {
+  const path = pathname.split(/[?#]/, 1)[0].replace(/\/+$/, "") || "/";
+  if (CONSULTANT_PREVIEW_OPEN_PAGES.includes(path)) return false;
+  return simulatesConsultant && isConsultantScopedPagePath(pathname) && !isConsultantAllowedPath(pathname);
 }

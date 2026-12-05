@@ -16,19 +16,20 @@ import {
   FOUNDER_PLAN_ANCHOR,
   FOUNDER_PRE_TEXT,
   FOUNDER_TERM_LINE,
+  founderCardSeatsLine,
   founderCta,
   founderEndsLine,
   founderMemberFromReply,
   founderOfferFromApi,
   founderPriceLine,
   founderSectionView,
-  founderSeatsLine,
   founderVatLine,
   founderVerificationFromProfile,
   type FounderMember,
   type FounderOffer,
   type FounderVerification,
 } from "@/lib/pricing/founderCard";
+import { LIBRARY_COUNTER_ENDPOINT, parseLibraryCounter, type LibraryCounterReply } from "@/lib/marketing/libraryCounter";
 
 /**
  * The lawyer founder membership on /pricing (P3 Task 8). The owner's campaign
@@ -42,8 +43,11 @@ import {
  * after the fetch, so the hash is scrolled to by hand once.
  *
  * Every word and number comes from src/lib/pricing/founderCard.ts: the price
- * and its VAT breakdown from quote(), the seats from founder_seat_summary(),
- * the last day from the setting's ends_on, the button from founderCta.
+ * and its VAT breakdown from quote(), the last day from the setting's
+ * ends_on, the button from founderCta. l26 (owner س٣٥): the seat line is the
+ * founder counter's (GET /api/v1/public/library-counter, the number /founder
+ * shows — founderCardSeatsLine); the open / sold-out state and the button
+ * keep the real founder_seat_summary() seats.
  */
 
 // quote() is pure and the book is static: computed once per module load.
@@ -60,12 +64,22 @@ export function FounderPlanSection({
   campaignParam: string | null;
 }) {
   const [offer, setOffer] = useState<FounderOffer | null>(null);
+  // The founder counter (display only); null = not read → no seat line.
+  const [counter, setCounter] = useState<LibraryCounterReply["founder"]>(null);
   // Whether the campaign page is still worth a link (before the manifest's end), read with the offer.
   const [campaignAhead, setCampaignAhead] = useState(false);
   const scrolled = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    fetch(LIBRARY_COUNTER_ENDPOINT, { headers: { Accept: "application/json" } })
+      .then(async (res) => (res.ok ? parseLibraryCounter(await res.json().catch(() => null)).founder : null))
+      .then((next) => {
+        if (!cancelled) setCounter(next);
+      })
+      .catch(() => {
+        // no number → the card shows no seat line
+      });
     fetch("/api/v1/campaigns/active")
       .then((res) => (res.ok ? res.json() : null))
       .then((body: unknown) => {
@@ -135,15 +149,18 @@ export function FounderPlanSection({
   }
 
   if (offer.state !== "open" || PRICE_LINE === null) return null;
-  return <FounderPlanCard campaign={offer} priceLine={PRICE_LINE} vatLine={VAT_LINE} />;
+  return <FounderPlanCard campaign={offer} counter={counter} priceLine={PRICE_LINE} vatLine={VAT_LINE} />;
 }
 
 export function FounderPlanCard({
   campaign,
+  counter,
   priceLine,
   vatLine,
 }: {
   campaign: { seatsLeft: number; capacity: number; endsOn?: string };
+  /** The founder counter (GET /api/v1/public/library-counter); null = not read. */
+  counter: LibraryCounterReply["founder"];
   priceLine: string;
   vatLine: string | null;
 }) {
@@ -176,6 +193,7 @@ export function FounderPlanCard({
   }, [lawyerSignedIn]);
 
   const endsLine = founderEndsLine(campaign.endsOn);
+  const seatsLine = founderCardSeatsLine(counter, campaign);
 
   const cta = founderCta({
     sessionLoading: loading,
@@ -195,10 +213,12 @@ export function FounderPlanCard({
   return (
     <section id={FOUNDER_PLAN_ANCHOR} dir="rtl" className="mx-auto max-w-3xl scroll-mt-24 px-4 pt-10">
       <div className="rounded-[2rem] border-2 border-gold/50 bg-white p-7 shadow-sm dark:border-[#C8A762]/40 dark:bg-dark-card md:p-8">
-        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-bold text-[#0B3D2E] dark:text-[#C8A762]">
-          <Crown size={14} weight="fill" aria-hidden />
-          {founderSeatsLine(campaign.seatsLeft, campaign.capacity)}
-        </div>
+        {seatsLine && (
+          <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-bold text-[#0B3D2E] dark:text-[#C8A762]">
+            <Crown size={14} weight="fill" aria-hidden />
+            {seatsLine}
+          </div>
+        )}
 
         <h2 className="font-brand text-2xl font-extrabold leading-tight text-[#0B3D2E] dark:text-white">
           {FOUNDER_CARD_TITLE}

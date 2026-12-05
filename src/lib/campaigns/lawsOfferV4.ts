@@ -216,3 +216,18 @@ export const FOUNDER_MEMO_BRIDGE = Object.freeze({
 
 /** «٣٠» */
 export const OFFER_DAYS_AR = toArabicDigits(30);
+
+/**
+ * l26 (owner 4 Dec, file 01): /laws-offer's «كم مدة العرض؟» said the
+ * campaign's countdown shows at the top of the page, but a viewer the offer is
+ * not for sees none. The answer names the campaign's last Riyadh day instead,
+ * from its row (the page passes riyadhDateAr(campaign.endsAt), as
+ * /laws-offer-terms does), so no date is typed here; with no readable end it
+ * names none.
+ */
+export function lawsOfferDurationAnswerAr(endsOnAr: string | null): string {
+  const campaign = endsOnAr
+    ? `الحملة نفسها لفترة محدودة تنتهي في نهاية يوم ${endsOnAr} بتوقيت الرياض`
+    : "الحملة نفسها لفترة محدودة";
+  return `مدتان منفصلتان: ${campaign}، أما أنت فتحصل على ${OFFER_DAYS_AR} يوماً كاملة من لحظة تفعيلك لا من بداية الحملة.`;
+}

@@ -7,6 +7,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import {
   CONSULTANT_HOME_PATH,
@@ -157,4 +159,45 @@ test("the screen's 'independent consultant': a lawyer, exactly 'consultant', and
   for (const type of ["firm", "individual", "admin", "corporate", undefined]) {
     assert.equal(isIndependentConsultantSession(type, "consultant", false), false, String(type));
   }
+});
+
+// ── l26 (owner package 4 Dec, م/١٨) ───────────────────────────────────────────
+
+const src = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+
+test("l26 م/١٨: /ai/analyze (public, so the proxy never sends him home) gives a real consultant the client analyzer, not the lawyer studio", () => {
+  // The route is not PROTECTED, so the page itself decides, as /marketplace does.
+  assert.equal(isConsultantScopedPagePath("/ai/analyze"), true);
+  assert.equal(isConsultantAllowedPath("/ai/analyze"), false);
+  const page = src("app/ai/analyze/page.tsx");
+  assert.match(page, /import \{ isIndependentConsultantSession \} from "@\/lib\/auth\/consultantScope";/);
+  assert.match(
+    page,
+    /const consultantView = simulatesConsultant \|\| isIndependentConsultantSession\(user\.userType, user\.practiceKind, !!user\.firmMembership\);/,
+  );
+  // The studio branch is the lawyer / firm / admin split, closed to that view; the rest is the client analyzer.
+  assert.match(
+    page,
+    /\) : !consultantView && \(user\.userType === "lawyer" \|\| user\.userType === "firm" \|\| user\.userType === "admin"\) \? \(/,
+  );
+  const studioAt = page.indexOf("<AttachmentSqueezer />");
+  const analyzerAt = page.indexOf("<SmartAnalyzer");
+  assert.ok(page.indexOf("!consultantView &&") < studioAt && studioAt < analyzerAt);
+});
+
+test("Review Focus 1 (l26): a real consultant session is still refused /api/v1/lawyer/* — 403 from the unchanged proxy rule", () => {
+  // The decision the proxy asks, for the confirmed kind of a real session.
+  for (const p of ["/api/v1/lawyer/cases", "/api/v1/lawyer/clients", "/api/v1/lawyer/finance/summary", "/api/v1/lawyer/trust"]) {
+    assert.equal(consultantApiVerdict(p, "consultant"), "forbid", p);
+  }
+  // The rule itself: unchanged, inside the protected-API branch, answering 403.
+  const proxy = src("proxy.ts");
+  const at = proxy.indexOf("if (isConsultantScopedApiPath(pathname) && !isConsultantAllowedApiPath(pathname)) {");
+  assert.ok(at > 0, "the API guard is missing");
+  assert.match(
+    proxy.slice(at, at + 700),
+    /if \(consultantApiVerdict\(pathname, standing\.scopeKind\) === "forbid"\) \{\n\s*return NextResponse\.json\(\{ error: CONSULTANT_RESERVED_MESSAGE, code: "consultant_scope" \}, \{ status: 403 \}\);/,
+  );
+  // The admin's preview never reaches the server rule.
+  assert.doesNotMatch(proxy, /simulatesConsultant|useAdminToolsView|consultantPreviewLocks/);
 });

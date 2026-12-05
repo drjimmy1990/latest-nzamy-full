@@ -34,7 +34,9 @@ test("every article text field is stripped of the corpus's audit notes", () => {
   // l12 Q101: the repeal notice leaves the locked preview too.
   assert.match(fmt, /result\.text = preview\(withoutRepealNotice\(lifted\.text\)\)/);
   // The amendment fields keep their own filter (pipeline + audit notes).
-  assert.match(fmt, /fullText: stripAuditNotes\(a\.full_text as string \| null, 'fullText'\)/);
+  // l26: read once into a local; an unmerged card's text is then also masked per tier.
+  assert.match(fmt, /const fullText = stripAuditNotes\(a\.full_text as string \| null, 'fullText'\);/);
+  assert.match(fmt, /fullText: unmerged \? summaryForViewer\(fullText, showOfficialMeta\) : fullText,/);
 });
 
 test("regulation text: one helper, stripped, and an empty row is no block (#26)", () => {

@@ -13,7 +13,7 @@ export default function SecondedCounselPage() {
   return (
     <DashboardComingSoon
       title="المستشار المنتدب — قيد التطوير"
-      description="قسم المستشار المنتدب قيد التطوير. المستشار والمهام التي كانت تظهر هنا بيانات ثابتة لا تخص منشأتك."
+      description="قسم المستشار المنتدب قيد التطوير. المستشار والمهام التي كانت تظهر هنا بيانات ثابتة لا تخص شركتك."
       backHref="/dashboard/business"
     />
   );

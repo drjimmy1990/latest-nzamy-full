@@ -14,7 +14,8 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { businessIntakeNoticeAr } from "@/lib/services/businessOverview";
 import { useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
-import { createWorkflowId, createWorkflowRequest } from "@/lib/clientWorkflowRepository";
+import { createWorkflowId, createWorkflowRequest, WorkflowApiError } from "@/lib/clientWorkflowRepository";
+import { PROFILE_BOOKING_REFUSED_AR, isProfileBookingLink } from "@/lib/services/profileBooking";
 import type { ClientServiceCatalogItem } from "@/constants/clientServiceCatalog";
 import {
   getClientServiceById,
@@ -163,6 +164,10 @@ export default function NewConsultationPage() {
   // the lawyer that owns it, and this wizard has no other list to check it
   // against.
   const urlServiceId = searchParams.get("service");
+  // l26: came from a button on the lawyer's own profile page (?…&via=profile).
+  // Only then is the lawyer named to the server; find-lawyer's bare ?lawyer=
+  // stays an office booking (owner 2026-12-04: booking from the profile link only).
+  const fromProfileLink = isProfileBookingLink(searchParams);
   const [prefillServiceTitleAr, setPrefillServiceTitleAr] = useState<string | null>(null);
   const modeConfig = useMemo(() => (
     Object.fromEntries(
@@ -201,6 +206,10 @@ export default function NewConsultationPage() {
   const [mode, setMode] = useState<LawyerMode>("video");
   const [confirmed, setConfirmed] = useState(false);
   const [requestId, setRequestId] = useState<string | null>(null);
+  // l26: true only when the server's reply says the request was assigned to
+  // the lawyer from the profile link — the confirmation says it reached him
+  // on that evidence, not on the link alone.
+  const [reachedLawyer, setReachedLawyer] = useState(false);
   // ── Attachment outcome, decided during submit and read by the confirmation
   // screen. These two are what stop that screen from claiming a complete
   // submission when part of it never arrived.
@@ -446,6 +455,13 @@ export default function NewConsultationPage() {
         payment: { amount: payableTotal, status: "not_required" },
         sourcePath: "/dashboard/client/consultation/new",
         ...(user.businessMembership ? { entityScope: "business" as const } : {}),
+        // l26 (owner 2026-12-04): booked from the lawyer's own profile link
+        // («اطلب استشارة» / «اطلب هذه الخدمة» there, `fromProfileLink`). The
+        // id is sent as the link carried it, resolved or not: the SERVER
+        // decides whether he takes requests (verified, listed, accepting —
+        // profileBooking.ts), assigns the request to him, or answers 422
+        // (shown below).
+        ...(path === "lawyer" && urlLawyerId && fromProfileLink ? { lawyer: urlLawyerId } : {}),
         metadata: {
           path,
           specialty,
@@ -539,12 +555,19 @@ export default function NewConsultationPage() {
       setAttachFailures(failures);
       setSkippedNames(skipped);
       setRequestId(request.id);
+      setReachedLawyer(path === "lawyer" && fromProfileLink && !!urlLawyerId && request.assignedTo === urlLawyerId);
       setConfirmed(true);
     } catch (err) {
       // createPaymentIntentStub / createWorkflowRequest. Before this catch the
       // handler simply rejected and the button did nothing visible at all.
       console.error("[consultation] submit failed:", err);
-      setSubmitError("تعذّر تسجيل الطلب — تحقق من اتصالك وحاول مجدداً. لم يتم خصم أي مبلغ.");
+      // l26: 422 is the server's «this lawyer does not take requests now» —
+      // the one refusal of a profile booking; nothing was created.
+      setSubmitError(
+        err instanceof WorkflowApiError && err.status === 422
+          ? `${PROFILE_BOOKING_REFUSED_AR}، ولم يُسجَّل الطلب.`
+          : "تعذّر تسجيل الطلب — تحقق من اتصالك وحاول مجدداً. لم يتم خصم أي مبلغ.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -662,12 +685,14 @@ export default function NewConsultationPage() {
           {path === "lawyer" && (
             <div className={`mt-4 mb-5 p-3 rounded-xl text-[11px] flex items-start gap-2 ${isDark ? "bg-amber-900/20 border border-amber-700/20 text-amber-400" : "bg-amber-50 border border-amber-200 text-amber-700"}`}>
               <Info size={13} className="flex-shrink-0 mt-0.5" />
-              {/* NOT «ولوحة المحامي». The row is written with
-                  `receiver: "ai_workspace"` — unconditionally, see the comment
-                  on that field — and the only queue that reads it is the نظامي
-                  team's fulfilment queue. No lawyer dashboard is shown this
-                  request, so the sentence now names the desk that does see it. */}
-              <span>رقم الطلب <strong dir="ltr">{orderReference(requestId) || requestId}</strong>. يظهر الآن في طلباتك، ووصل إلى فريق نظامي كطلب وارد. {CONSULTATION_PAYMENT_INTERIM_AR}</span>
+              {/* The row is written with `receiver: "ai_workspace"` —
+                  unconditionally, see the comment on that field — so the نظامي
+                  team's fulfilment queue always sees it. A lawyer's dashboard
+                  sees it ONLY when the server assigned it to him (l26: a
+                  booking from his profile link, `reachedLawyer` read off the
+                  reply's assignedTo); otherwise the sentence names the team's
+                  desk alone. */}
+              <span>رقم الطلب <strong dir="ltr">{orderReference(requestId) || requestId}</strong>. يظهر الآن في طلباتك، {reachedLawyer ? "ووصل إلى المحامي وإلى فريق نظامي." : "ووصل إلى فريق نظامي كطلب وارد."} {CONSULTATION_PAYMENT_INTERIM_AR}</span>
             </div>
           )}
           {path === "ai" && requestId && (

@@ -34,8 +34,8 @@ const ALL = [...files(join(SRC, "app")), ...files(join(SRC, "components"))];
 const text = new Map(ALL.map((p) => [p, readFileSync(p, "utf8")]));
 
 /** The admin's test console runs any tool on demand — not a customer's paid tool. */
-// l23 sayegh: the super_admin's test memo of الصائغ القانوني (exempt, never charged, so never topped up).
-const NOT_A_CUSTOMER_TOOL = ["app/dashboard/admin/ai-usage/page.tsx", "app/dashboard/admin/sayegh/page.tsx"];
+// (l26: the admin sayegh page no longer runs a test memo; the studio in /ai/draft starts sayegh-v2 and /ai/draft restores it.)
+const NOT_A_CUSTOMER_TOOL = ["app/dashboard/admin/ai-usage/page.tsx"];
 
 test("T8-Q511a: every paid tool a page starts has a useToolDraft that restores its input", () => {
   const started = new Set<string>();

@@ -4,11 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { ArrowLeft, ShieldWarning } from "@phosphor-icons/react";
-import { useUser, type AffiliationRole, type BusinessRole } from "@/hooks/useUser";
-import { getBusinessRouteDecision, getFirmRouteDecision } from "@/constants/entityRouteAccess";
+import { useUser, type AffiliationRole } from "@/hooks/useUser";
+import { getEntityGuardDecision } from "@/constants/entityRouteAccess";
 
 type EntityRouteGuardProps = {
   scope: "business" | "firm";
+  /**
+   * l26 Task 5: the firm role an admin previews with «محاكاة القيود» on, from
+   * the firm layout. Set → the admin is decided for that role instead of
+   * passing; it never changes a real account's answer (getEntityGuardDecision).
+   */
+  simulatedRole?: AffiliationRole | null;
   children: React.ReactNode;
 };
 
@@ -40,7 +46,7 @@ function formatRoles(roles?: readonly string[]): string {
   return roles.map((role) => ROLE_LABELS[role] ?? role).join("، ");
 }
 
-export function EntityRouteGuard({ scope, children }: EntityRouteGuardProps) {
+export function EntityRouteGuard({ scope, simulatedRole, children }: EntityRouteGuardProps) {
   const pathname = usePathname() ?? "/";
 
 
@@ -54,20 +60,19 @@ export function EntityRouteGuard({ scope, children }: EntityRouteGuardProps) {
     );
   }
 
-  if (user.userType === "admin") return <>{children}</>;
-
-  const businessRole = user.businessRole;
-  const firmRole = user.affiliation?.entityType === "firm" ? user.affiliation.role : undefined;
-
-  const decision =
-    scope === "business"
-      ? getBusinessRouteDecision(pathname, businessRole)
-      : getFirmRouteDecision(pathname, firmRole);
+  const decision = getEntityGuardDecision({
+    scope,
+    pathname,
+    isAdmin: user.userType === "admin",
+    businessRole: user.businessRole,
+    firmRole: user.affiliation?.entityType === "firm" ? user.affiliation.role : undefined,
+    simulatedRole,
+  });
 
   if (decision.allowed) return <>{children}</>;
 
   const dashboardHref = scope === "business" ? "/dashboard/business" : "/dashboard/firm";
-  const currentRoleId = (scope === "business" ? businessRole : firmRole) as BusinessRole | AffiliationRole | undefined;
+  const currentRoleId = decision.role;
   const currentRole = currentRoleId ? ROLE_LABELS[currentRoleId] ?? currentRoleId : "غير محدد";
 
   return (

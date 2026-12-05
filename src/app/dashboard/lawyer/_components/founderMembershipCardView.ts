@@ -31,7 +31,7 @@ import {
   FOUNDER_BENEFITS,
   FOUNDER_CARD_TITLE,
   FOUNDER_CONSULTANT_NOTE,
-  founderSeatsLine,
+  founderCardSeatsLine,
   type FounderOffer,
   type FounderVerification,
 } from "../../../../lib/pricing/founderCard.ts";
@@ -68,6 +68,13 @@ export interface FounderDashboardInput {
    * Stopped by the admin → no invite; else its button. Absent / null → built-in.
    */
   copy?: FounderOfferCopy | null;
+  /**
+   * l26 (owner س٣٥): the founder counter (GET /api/v1/public/library-counter) —
+   * the seats the invite SAYS, as /founder and the /pricing card. Display
+   * only: whether the invite shows is `offer` (the real seats). Absent / null
+   * → the invite carries no seat line, never the real seats.
+   */
+  counter?: { count: number; cap: number } | null;
 }
 
 export type FounderDashboardCardView =
@@ -134,9 +141,10 @@ export function founderDashboardCardView(input: FounderDashboardInput): FounderD
   if (input.verification !== "verified") return NONE;
   if (!input.priced || !input.offer || input.offer.state !== "open") return NONE;
   if (input.copy && !input.copy.promoted) return NONE;
+  const seats = founderCardSeatsLine(input.counter ?? null, input.offer);
   return {
     kind: "invite",
-    text: `${FOUNDER_CARD_TITLE} متاحة لحسابك الموثّق — ${founderSeatsLine(input.offer.seatsLeft, input.offer.capacity)}`,
+    text: `${FOUNDER_CARD_TITLE} متاحة لحسابك الموثّق${seats ? ` — ${seats}` : ""}`,
     linkLabel: input.copy?.ctaLabel ?? FOUNDER_CAMPAIGN_COPY.ctaAr,
     href: input.copy?.ctaHref ?? FOUNDER_CAMPAIGN_COPY.ctaHref,
   };

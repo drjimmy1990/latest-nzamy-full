@@ -80,12 +80,14 @@ export const OWNER_LOADER_TABLES: readonly OwnerLoaderTable[] = [
   { name: "articles", pkey: "id", batchSize: 100, stripKeys: [], requiredColumns: ["regulation_ref"] },
   // decree_id / paragraphs / text_status / position (owner file 18 item 3,
   // migration 20261129_70): written on every amendment row — REQUIRED.
+  // unmerged (l26, library 2.7ب-3, migration 20261226_30): written on every
+  // amendment row — REQUIRED the same way.
   {
     name: "article_amendments",
     pkey: "id",
     batchSize: 200,
     stripKeys: [],
-    requiredColumns: ["decree_id", "paragraphs", "text_status", "position"],
+    requiredColumns: ["decree_id", "paragraphs", "text_status", "position", "unmerged"],
   },
   { name: "article_regulations", pkey: "id", batchSize: 200, stripKeys: [] },
   // owner_links (migration 20261118_10): written on every decree row — REQUIRED.

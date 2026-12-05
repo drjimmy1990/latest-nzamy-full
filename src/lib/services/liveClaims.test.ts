@@ -435,6 +435,55 @@ test("no alert and no instant answer are promised where nothing delivers them; �
   assert.doesNotMatch(questions, /^---\n\n---$/m, "one rule between sections");
 });
 
+// ── l26 task 14 (owner 2026-12-04): booking from the lawyer's own shared link ──
+
+test("l26: /lawyers/[slug] opens booking; the directory stays closed during the beta", () => {
+  const page = src("app/lawyers/[slug]/page.tsx");
+  assert.match(page, /^const BOOKING_OPEN = true;\r?$/m);
+  assert.match(page, /^const DIRECTORY_OPEN = !BETA_MONOPOLY_MODE;\r?$/m);
+  assert.doesNotMatch(page, /BOOKING_OPEN = !BETA_MONOPOLY_MODE/);
+  // the hero button stays gated on «يستقبل موكلين جدد»
+  assert.match(page, /\{accepting && BOOKING_OPEN && \(/);
+});
+
+test("l26: «اطلب هذه الخدمة» renders only when the lawyer is accepting clients", () => {
+  const page = src("app/lawyers/[slug]/page.tsx").replace(/\r\n/g, "\n");
+  const label = page.indexOf("اطلب هذه الخدمة");
+  assert.ok(label > 0, "the service button is gone");
+  // the nearest gate above the button's <Link>
+  const gate = page.lastIndexOf("{BOOKING_OPEN && accepting && (", label);
+  const link = page.lastIndexOf("<Link", label);
+  assert.ok(gate > 0 && link > gate, "the button is not inside {BOOKING_OPEN && accepting && (…)}");
+  assert.equal((page.match(/اطلب هذه الخدمة/g) ?? []).length, 1);
+});
+
+test("l26: only the profile page's buttons name the lawyer to the server — find-lawyer's link stays an office booking", () => {
+  const page = src("app/lawyers/[slug]/page.tsx");
+  // both buttons build their link through the one helper, which adds via=profile
+  assert.match(page, /href=\{profileBookingHref\(p\.id\)\}/);
+  assert.match(page, /href=\{profileBookingHref\(s\.lawyerUserId, s\.id\)\}/);
+  assert.doesNotMatch(page, /consultation\/new\?lawyer=/, "a hand-built intake link without the marker");
+  // the wizard sends `lawyer` only for a profile link
+  const wizard = src("app/dashboard/client/consultation/new/page.tsx");
+  assert.match(wizard, /const fromProfileLink = isProfileBookingLink\(searchParams\);/);
+  assert.match(wizard, /\.\.\.\(path === "lawyer" && urlLawyerId && fromProfileLink \? \{ lawyer: urlLawyerId \} : \{\}\),/);
+  assert.equal((wizard.match(/lawyer: urlLawyerId/g) ?? []).length, 1);
+  // the hidden directory page's card keeps its plain ?lawyer= (no marker): unchanged office flow
+  const findLawyer = src("app/dashboard/client/find-lawyer/page.tsx");
+  assert.match(findLawyer, /href=\{`\$\{CONSULTATION_HREF\}\?lawyer=\$\{encodeURIComponent\(l\.id\)\}`\}/);
+  assert.doesNotMatch(findLawyer, /via=profile|profileBookingHref/);
+});
+
+test("l26: the fee card says the team confirms and sends the official payment link — no «no payment on the platform»", () => {
+  const page = src("app/lawyers/[slug]/page.tsx");
+  assert.ok(
+    page.includes('"مبلغ إرشادي حدّده المحامي؛ عند إرسال الطلب يتواصل معك فريق نظامي لتأكيد الموعد وإرسال رابط السداد الرسمي"'),
+    "the owner's fee sentence is not the card's text",
+  );
+  assert.doesNotMatch(page, /لا تتم أي عملية دفع عبر المنصة|ويُتفق على الأتعاب النهائية معه مباشرة/);
+  assert.doesNotMatch(page, /No payment is processed through the platform|agreed directly with them/);
+});
+
 test("the owner report and the run file say what this batch's screens and n8n really do", () => {
   const report = readFileSync(new URL("../../../تقرير_للمالك_٢٠٢٦-١١-٠٣_الدفعة_الثانية.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const run = readFileSync(new URL("../../../SQL_batch_2026-11-03_owner_free/README.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");

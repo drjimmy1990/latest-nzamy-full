@@ -17,7 +17,7 @@ import { isSupabaseMode } from "@/lib/services/api";
 import { getPreferences, patchPreferences, type RecentSession } from "@/lib/services/preferencesService";
 import { recordLawOpened, type ReadingActivity } from "@/lib/services/readingActivityStats";
 import { PrintWatermark } from "@/app/laws/components/PrintWatermark";
-import { isRepealedArticleStatus, type LawArticle, type LawChapter, type LawSystem } from "../data";
+import { isRepealedArticleStatus, type LawArticle, type LawChapter, type LawSystem, type RelatedLegislationItem } from "../data";
 import { regulationNamesOf, splitAmendmentText } from "./_amendment-split";
 import { isRepealedLawStatus, lawStatusForDetail } from "../law-status";
 import { EMPTY_OFFICIAL_META, parseOfficialMeta, type LawOfficialMeta } from "./_official-meta";
@@ -41,11 +41,22 @@ import {
 import FolderSelectionModal from "@/components/laws/FolderSelectionModal";
 import SidebarPanel from "./_sidebar";
 import { LawSummaryBox } from "./_summary-box";
-import { RelatedLegislationBar, SubLegislationOptions } from "./_sub-legislation";
+import { SubLegislationOptions } from "./_sub-legislation";
+import { RelatedLawsModal } from "./_related-laws-modal";
+import { readRelatedLegislation, relatedLawsButtonLabel } from "./_related-laws";
+import { READER_TABS_FAB_CLEARANCE } from "./_reader-fab-clearance";
 import { GeneralRegulationsSection, hasGeneralRegulationsBlock } from "./_general-regulations";
 import { regulationOptions, showRegulationOptions } from "./_regulation-options";
 import { buildChapterTree } from "./_chapter-tree";
 import { READER_SCROLL_MARGIN_TOP, buildRegulationAnchors, jumpToReaderAnchor, regulationCardId } from "./_reader-anchors";
+import {
+  buildRegulationItems,
+  instrumentFilterKey,
+  regulationColorClasses,
+  regulationFilterOptions,
+  regulationIndexGroups,
+  regulationItemsForFilter,
+} from "./_regulation-items";
 import { ResearchWorkspace } from "@/components/ResearchWorkspace";
 import { apiSlug } from '@/utils/apiSlug';
 import ScopedSearchPanel from "@/components/library/ScopedSearchPanel";
@@ -117,21 +128,28 @@ function ReaderArrivalScroll({ query, deps }: { query: string; deps: readonly un
  */
 const READER_ASIDE_FAB_CLEARANCE = "pb-24";
 
+/** l26: one stable empty list, so a law without related files hands the popup the same array. */
+const EMPTY_RELATED_LAWS: RelatedLegislationItem[] = [];
+
 /**
  * One card of the flat «التشريعات الفرعية» view. Memoised for the same reason
  * as ArticleBlock (A-72, ./_components.tsx): scrolling changes `activeId`, and
  * only the card whose `isActive` flips should render again, not every card of
  * every merged regulation.
+ * l26 (task 10, library note 03): the inline-start stripe is its instrument's
+ * colour (_regulation-items.ts), and a click selects the card like an article.
  */
-const RegulationCard = memo(function RegulationCard({ cardId, text, isActive, isDark, isRTL, fontClass }: {
+const RegulationCard = memo(function RegulationCard({ cardId, text, isActive, isDark, isRTL, fontClass, stripeClass, onSelect }: {
   cardId: string; text: string; isActive: boolean; isDark: boolean; isRTL: boolean; fontClass: string;
+  stripeClass: string; onSelect: (cardId: string) => void;
 }) {
   return (
     <div
       id={cardId}
       // A contents-list jump lands the card just below the fixed bar.
       style={{ scrollMarginTop: READER_SCROLL_MARGIN_TOP }}
-      className={`rounded-xl border p-4 ${isDark ? "bg-zinc-900" : "bg-white shadow-sm"} ${
+      onClick={() => onSelect(cardId)}
+      className={`rounded-xl border border-s-4 ${stripeClass} p-4 ${isDark ? "bg-zinc-900" : "bg-white shadow-sm"} ${
         isActive
           ? isDark ? "border-[#C8A762]/50" : "border-amber-400"
           : isDark ? "border-white/[0.07]" : "border-slate-200"
@@ -172,7 +190,13 @@ function LawSystemPageContent() {
      between articles. This opens the same panel as a bottom sheet below
      lg; the desktop aside is untouched. */
   const [showIndexSheet, setShowIndexSheet] = useState(false);
+  // l26 (task 10): the header's «تشريعات مرتبطة (N)» popup.
+  const [showRelatedLaws, setShowRelatedLaws] = useState(false);
+  const closeRelatedLaws = useCallback(() => setShowRelatedLaws(false), []);
   const [activeId,    setActiveId]    = useState<string>("art-1");
+  // l26 (task 10): the regulation item (a box of «عرض الكل») or flat card last
+  // clicked or scrolled to; it counts only while its law article is `activeId`.
+  const [activeRegItemRaw, setActiveRegItemRaw] = useState<string | null>(null);
   const [explainArticle, setExplainArticle] = useState<LawArticle | null>(null);
   // l16 review: may this reader run «اشرح لي» (asked once for the whole page; a
   // card shows the price only when the answer is yes)
@@ -273,6 +297,8 @@ function LawSystemPageContent() {
   // Owner spec 06 (l14): the documents linked by parent_law_id count too — the
   // permanent «التشريعات الفرعية (N)» box is gone, so the tab is their way in.
   const hasLinkedSubLegislation = (law?.subLegislation?.children?.length ?? 0) > 0;
+  // l26 (task 10): the children and the owner's related / affected / repealed files.
+  const relatedLaws = law?.relatedLegislation ?? EMPTY_RELATED_LAWS;
   // l21 regs (library §2.3): «لائحة عامة» / «آليات مرتبطة» — false until the full reload sends them.
   const hasGeneralRegulations = hasGeneralRegulationsBlock(law);
   const hasViewModeChoices = !!law && (
@@ -441,6 +467,8 @@ function LawSystemPageContent() {
           subLegislation: data.subLegislation && Array.isArray(data.subLegislation.children)
             ? { count: data.subLegislation.children.length, children: data.subLegislation.children }
             : null,
+          // l26 (task 10): «تشريعات مرتبطة (N)»; read field by field (_related-laws.ts).
+          relatedLegislation: readRelatedLegislation(data.relatedLegislation),
           // l21 regs (library §2.3): sent only after the full reload; this mapping is a whitelist.
           generalRegulations: data.generalRegulations && Array.isArray(data.generalRegulations.groups)
             ? data.generalRegulations
@@ -688,6 +716,8 @@ function LawSystemPageContent() {
   // article maps to the first card of its own rows, so the contents list can
   // jump there (owner report 2026-10-03; _reader-anchors.ts). The instrument
   // filter is applied: a hidden card is not an anchor.
+  // Memoised on the law, so jumpArticles below recomputes only on a new law or query.
+  const allArticles  = useMemo(() => law?.chapters.flatMap(ch => ch.articles) ?? [], [law]);
   const flatRegulationData = !!law &&
     ((law.regulationInstruments?.length ?? 0) > 0 || (law.regulationInstrumentsLocked ?? 0) > 0);
   const flatRegulationView = flatRegulationData && viewMode === "regulation";
@@ -703,11 +733,64 @@ function LawSystemPageContent() {
     (articleId: string) => regulationAnchors.anchorByArticleId.get(articleId),
     [regulationAnchors],
   );
+  // l26 (task 10, library note 03 «طلب عرض اللوائح»): in «عرض الكل» each
+  // regulation row under a law article is its own box, coloured by its
+  // instrument; choosing a regulation keeps only its boxes and the law
+  // articles that carry them, and the index lists only its articles. The
+  // filter is the chips' `selectedRegName`, read only when it names one of this
+  // law's instruments (_regulation-items.ts).
+  const regulationItems = useMemo(
+    () => buildRegulationItems(law?.regulationInstruments ?? [], allArticles),
+    [law?.regulationInstruments, allArticles],
+  );
+  const chosenInstrument = flatRegulationData ? instrumentFilterKey(selectedRegName, law?.regulationInstruments ?? []) : null;
+  const allRegFilter = viewMode === "all" ? chosenInstrument : null;
+  const regulationItemsShown = useMemo(
+    () => regulationItemsForFilter(regulationItems, allRegFilter),
+    [regulationItems, allRegFilter],
+  );
+  // The index of the sub-legislation: in its own view, and in «عرض الكل» once a regulation is chosen.
+  const regulationIndexShown = flatRegulationView || allRegFilter !== null;
+  const regIndexGroups = useMemo(
+    () => regulationIndexGroups(law?.regulationIndex ?? [], law?.regulationInstruments ?? [], chosenInstrument, regulationItems.slots),
+    [law?.regulationIndex, law?.regulationInstruments, chosenInstrument, regulationItems.slots],
+  );
+  // The chosen item or card, and its form in either view: a box stands for its
+  // card, a card for its row's box. Only while its law article is the active
+  // one — a later article (scroll, click, index) clears it without a write.
+  const regItemOwnerOf = (id: string) =>
+    regulationAnchors.articleIdByCardId.get(id) ?? regulationItems.articleIdByItemId.get(id);
+  const activeRegItem = activeRegItemRaw && regItemOwnerOf(activeRegItemRaw) === activeId ? activeRegItemRaw : null;
+  const activeRegulationCard = !activeRegItem ? null
+    : regulationAnchors.articleIdByCardId.has(activeRegItem) ? activeRegItem
+    : regulationItems.cardByItemId.get(activeRegItem) ?? null;
+  const activeRegulationItem = !activeRegItem ? null
+    : regulationItems.articleIdByItemId.has(activeRegItem) ? activeRegItem
+    : regulationItems.itemIdByCard.get(activeRegItem) ?? null;
+  const activeRegItemOwner = activeRegulationItem ? regulationItems.articleIdByItemId.get(activeRegulationItem) ?? null : null;
+  // A click on a box or a card selects it as a click on a law article does.
+  const selectRegulationItem = useCallback((articleId: string, itemId: string) => {
+    setActiveId(articleId);
+    setActiveRegItemRaw(itemId);
+  }, []);
+  const selectRegulationCard = useCallback(
+    (cardId: string) => {
+      const owner = regulationAnchors.articleIdByCardId.get(cardId);
+      if (owner) selectRegulationItem(owner, cardId);
+    },
+    [regulationAnchors, selectRegulationItem],
+  );
   // File 16 §2: an index entry jumps to its card; a chip filter that hides it is cleared first.
   const onRegulationCardJump = useCallback(
     (cardId: string) => {
-      const owner = regulationAnchors.articleIdByCardId.get(cardId);
-      if (owner) setActiveId(owner);
+      // l26: in «عرض الكل» the entry lands on its row's box under the law article.
+      const itemId = flatRegulationView ? null : regulationItems.itemIdByCard.get(cardId);
+      const owner = itemId ? regulationItems.articleIdByItemId.get(itemId) : regulationAnchors.articleIdByCardId.get(cardId);
+      if (owner) selectRegulationItem(owner, itemId ?? cardId);
+      if (itemId) {
+        jumpToReaderAnchor(isScrolling, itemId);
+        return;
+      }
       if (document.getElementById(cardId)) {
         jumpToReaderAnchor(isScrolling, cardId);
         return;
@@ -715,7 +798,7 @@ function LawSystemPageContent() {
       setSelectedRegName(null);
       window.setTimeout(() => jumpToReaderAnchor(isScrolling, cardId), 80);
     },
-    [regulationAnchors],
+    [regulationAnchors, regulationItems, flatRegulationView, selectRegulationItem],
   );
   // Owner spec 06 (l14): the «التشريعات الفرعية» tab's options, drawn directly
   // under the tabs — «الكل», the merged regulations (the flat view's
@@ -728,6 +811,21 @@ function LawSystemPageContent() {
         : { legacyNames: availableRegNames, children: law?.subLegislation?.children },
     ),
     [law, flatRegulationData, availableRegNames],
+  );
+  // l26: «عرض الكل»'s chooser — the same options without the linked files
+  // (they open their own page; the header's «تشريعات مرتبطة» lists them). Only
+  // with the flat data: an older payload has no instrument keys to filter on.
+  const allViewRegOptions = useMemo(
+    () => (flatRegulationData ? regulationFilterOptions(regOptions) : []),
+    [flatRegulationData, regOptions],
+  );
+  // Each chip's dot: its instrument's colour (a locked one has no key: no dot).
+  const regOptionDot = useCallback(
+    (key: string) => {
+      const slot = regulationItems.slots.get(key);
+      return slot === undefined ? null : regulationColorClasses(slot, isDark).dot;
+    },
+    [regulationItems.slots, isDark],
   );
 
   // ــ Intersection Observer: تحديث activeId عند السكرول تلقائياً ــــــــــــــــــ
@@ -750,8 +848,35 @@ function LawSystemPageContent() {
       obs.observe(el);
       return obs;
     });
+    // l26: again under a regulation filter in «عرض الكل» — it mounts other article cards.
     return () => observers.forEach(o => o?.disconnect());
-  }, [law, viewMode]);
+  }, [law, viewMode, allRegFilter]);
+
+  // l26 (task 10): the item boxes of «عرض الكل» — the box in the reading band
+  // becomes the active item (its law article the active article), as the law
+  // articles do above; a box leaving the band lets go of it. One observer for
+  // every box, set up again whenever the boxes shown change.
+  useEffect(() => {
+    if (!law || viewMode !== "all" || regulationItemsShown.size === 0) return;
+    const boxes = Array.from(document.querySelectorAll<HTMLElement>("[data-reg-item]"));
+    if (boxes.length === 0) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (isScrolling.current) return;
+        for (const entry of entries) {
+          const el = entry.target as HTMLElement;
+          const id = el.id;
+          const owner = el.dataset.regItem;
+          if (!id || !owner) continue;
+          if (entry.isIntersecting) selectRegulationItem(owner, id);
+          else setActiveRegItemRaw((prev) => (prev === id ? null : prev));
+        }
+      },
+      { rootMargin: "-20% 0px -60% 0px", threshold: 0 },
+    );
+    boxes.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, [law, viewMode, regulationItemsShown, selectRegulationItem]);
 
   // Same for the flat regulation view: a visible card marks its نظام article active.
   useEffect(() => {
@@ -761,7 +886,11 @@ function LawSystemPageContent() {
       if (!el) return null;
       const obs = new IntersectionObserver(
         ([entry]) => {
-          if (entry.isIntersecting && !isScrolling.current) setActiveId(articleId);
+          if (entry.isIntersecting && !isScrolling.current) {
+            // l26: and the card itself is the active one (not every card of that article).
+            setActiveId(articleId);
+            setActiveRegItemRaw(cardId);
+          }
         },
         { rootMargin: "-20% 0px -60% 0px", threshold: 0 }
       );
@@ -773,15 +902,14 @@ function LawSystemPageContent() {
 
   const sectionColors = SECTION_COLORS[lawMeta.section_code ?? "00"];
 
-  // Memoised on the law, so jumpArticles below recomputes only on a new law or query.
-  const allArticles  = useMemo(() => law?.chapters.flatMap(ch => ch.articles) ?? [], [law]);
   const activeArticle = allArticles.find(a => a.id === activeId) ?? null;
   const cartMap      = new Map(cart.map(e => [e.articleId, e]));
 
   // «انتقل إلى مادة» (BUG-LIB-04): the articles the sidebar box names by
   // number, locator or title — never by text (articleJump.ts). null = the box
-  // is empty and the sidebar shows the chapter tree. The page body never
-  // filters: every article stays on the page.
+  // is empty and the sidebar shows the chapter tree. The jump box never
+  // filters the page body: every article stays on the page (only a regulation
+  // chosen in «عرض الكل» narrows it — allRegFilter, l26).
   const jumpArticles = useMemo(() => {
     if (!jumpQuery.trim()) return null;
     const ids = new Set(matchArticleJump(jumpQuery, allArticles));
@@ -816,11 +944,13 @@ function LawSystemPageContent() {
     });
   }, [setCart]);
 
-  const addExecReg = useCallback((a: LawArticle) => {
+  // l26 fix round 1: `execReg` is the merge the card shows under a «عرض الكل»
+  // regulation filter — stored as given, so the draft carries no hidden regulation.
+  const addExecReg = useCallback((a: LawArticle, execReg?: { ref: string; text: string }) => {
     setCart(prev => {
       const exists = prev.find(e => e.articleId === a.id);
-      if (exists) return prev.map(e => e.articleId === a.id ? { ...e, isExecRegAdded: true } : e);
-      return [...prev, { ...getOrCreateEntry(a), isExecRegAdded: true }];
+      if (exists) return prev.map(e => e.articleId === a.id ? { ...e, isExecRegAdded: true, ...(execReg ? { execReg } : {}) } : e);
+      return [...prev, { ...getOrCreateEntry(a), isExecRegAdded: true, ...(execReg ? { execReg } : {}) }];
     });
   }, [getOrCreateEntry, setCart]);
 
@@ -1080,7 +1210,23 @@ function LawSystemPageContent() {
                 <p className={`text-[12px] ${muted}`}>{law.issuanceDecree}</p>
               ) : null}
             </div>
-            <div className="flex gap-2 print:hidden">
+            <div className="flex flex-wrap gap-2 print:hidden">
+                {/* l26 (task 10): the separate files linked to this law — children
+                    and the owner's related / affected / repealed ones — in a popup.
+                    Nothing when there is none. */}
+                {relatedLaws.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowRelatedLaws(true)}
+                    aria-haspopup="dialog"
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                      isDark ? "border-[#C8A762]/40 text-[#C8A762] hover:bg-[#C8A762]/10" : "border-[#0B3D2E]/30 text-[#0B3D2E] hover:bg-[#0B3D2E]/5"
+                    }`}
+                  >
+                    <Stack size={11} />
+                    <span>{relatedLawsButtonLabel(relatedLaws.length, isRTL)}</span>
+                  </button>
+                )}
                 <button
                   onClick={() => window.print()}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition ${
@@ -1255,7 +1401,9 @@ function LawSystemPageContent() {
                 mode="index"
                 viewMode={viewMode as any}
                 regulationAnchorFor={flatRegulationView ? regulationAnchorFor : undefined}
-                onRegulationCardJump={flatRegulationView ? onRegulationCardJump : undefined}
+                onRegulationCardJump={regulationIndexShown ? onRegulationCardJump : undefined}
+                regulationIndexGroups={regulationIndexShown ? regIndexGroups : undefined}
+                activeRegulationCard={activeRegulationCard}
               />
             </aside>
           )}
@@ -1285,9 +1433,10 @@ function LawSystemPageContent() {
             {/* View Mode Switcher (Tabs) — only when there is something to switch
                 to. A law with no regulation (unlocked or withheld) and no
                 appendix showed «عرض الكل | النظام فقط», two buttons that render
-                the same list (owner test 2026-09-28, T28-09). */}
+                the same list (owner test 2026-09-28, T28-09). l26: below lg the
+                row starts clear of the floating buttons (_reader-fab-clearance.ts). */}
             {!isReadingMode && hasViewModeChoices && (
-              <div className={`flex flex-wrap items-center gap-1.5 p-1 rounded-xl border ${isDark ? "bg-zinc-900 border-white/[0.07]" : "bg-white border-slate-200 shadow-sm"} w-fit max-w-full print:hidden`}>
+              <div className={`flex flex-wrap items-center gap-1.5 p-1 rounded-xl border ${isDark ? "bg-zinc-900 border-white/[0.07]" : "bg-white border-slate-200 shadow-sm"} ${READER_TABS_FAB_CLEARANCE} w-fit print:hidden`}>
                 <button
                   onClick={() => setViewMode("all")}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
@@ -1354,19 +1503,33 @@ function LawSystemPageContent() {
                 selectedKey={selectedRegName}
                 onSelect={setSelectedRegName}
                 onLocked={() => setShowPaywall(true)}
+                dotClassFor={regOptionDot}
+                isDark={isDark}
+                isRTL={isRTL}
+              />
+            )}
+            {/* l26 (task 10, library note 03 item 2): «عرض الكل» filtered on one
+                regulation — only its boxes, only the law articles carrying them;
+                the index lists only its articles. Same choice as the tab's chips;
+                shown while a filter is on even with one regulation, so «الكل»
+                can always clear a choice made in the other tab. */}
+            {viewMode === "all" && (allViewRegOptions.length >= 2 || allRegFilter !== null) && (
+              <SubLegislationOptions
+                key={`all-${law.slug}`}
+                options={allViewRegOptions}
+                selectedKey={allRegFilter}
+                onSelect={setSelectedRegName}
+                onLocked={() => setShowPaywall(true)}
+                dotClassFor={regOptionDot}
                 isDark={isDark}
                 isRTL={isRTL}
               />
             )}
 
-            {/* Owner 1–2 Dec, item ١٠: the separate files linked to this law, in a short
-                bar «تشريعات مرتبطة:» right above its text, so they are found without
-                opening a tab. Under «التشريعات الفرعية» the options row lists them already. */}
-            {(viewMode === "all" || viewMode === "law") && (
-              <RelatedLegislationBar key={law.slug} options={regOptions} isDark={isDark} isRTL={isRTL} />
-            )}
-
-            {/* N2.1: the موجز, lifted out of the preamble (it no longer repeats there). */}
+            {/* N2.1: the موجز, lifted out of the preamble (it no longer repeats there).
+                l26: directly under the tabs — the related files moved to the header's
+                «تشريعات مرتبطة (N)»; a reviewed summary_card stands in for an empty
+                summary (the law API, _reviewed-summary.ts). */}
             {viewMode !== "appendix" && (
               <LawSummaryBox summary={law.summary} label={law.summaryLabel} isDark={isDark} isRTL={isRTL} />
             )}
@@ -1465,6 +1628,8 @@ function LawSystemPageContent() {
                             {/* Owner spec 06 §٤-٣: «مدمجة في هذا الملف» left the list and
                                 stays here, in the heading of the opened sub-legislation. */}
                             <h3 className={`flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1 text-[12.5px] font-bold ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}>
+                              {/* l26: the instrument's colour, as on its cards' stripe. */}
+                              <span aria-hidden className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${regulationColorClasses(regulationItems.slots.get(inst.ref), isDark).dot}`} />
                               {inst.label || inst.ref}
                               <span className={`text-[10.5px] font-normal ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
                                 {isRTL ? "مدمجة في هذا الملف" : "Merged in this file"}
@@ -1472,7 +1637,8 @@ function LawSystemPageContent() {
                             </h3>
                             {inst.articles.map((a, i) => {
                               const cardId = regulationCardId(instIndex, i);
-                              const isActiveCard = regulationAnchors.articleIdByCardId.get(cardId) === activeId;
+                              // l26: the chosen card alone once one is chosen; else every card of the active article.
+                              const isActiveCard = activeRegulationCard ? activeRegulationCard === cardId : regulationAnchors.articleIdByCardId.get(cardId) === activeId;
                               return (
                                 <RegulationCard
                                   key={`${inst.ref}-${a.regNum ?? i}`}
@@ -1482,6 +1648,8 @@ function LawSystemPageContent() {
                                   isDark={isDark}
                                   isRTL={isRTL}
                                   fontClass={fontClass}
+                                  stripeClass={regulationColorClasses(regulationItems.slots.get(inst.ref), isDark).stripe}
+                                  onSelect={selectRegulationCard}
                                 />
                               );
                             })}
@@ -1708,7 +1876,9 @@ function LawSystemPageContent() {
               </div>
             ) : (
               (() => {
-                const visibleArticlesOf = (ch: LawChapter) => ch.articles;
+                // l26: under a regulation filter, only the law articles that carry it.
+                const visibleArticlesOf = (ch: LawChapter) =>
+                  allRegFilter ? ch.articles.filter((a) => regulationItemsShown.has(a.id)) : ch.articles;
                 const renderArticle = (article: LawArticle) => (
                   <ArticleBlock
                     key={article.id}
@@ -1732,6 +1902,9 @@ function LawSystemPageContent() {
                     viewMode={viewMode}
                     viewerHasFullAccess={viewerHasFullAccess === true}
                     showAmendmentSource={viewerIsSubscriber === true && !officialMeta.locked}
+                    regulationItems={flatRegulationData ? regulationItemsShown.get(article.id) : undefined}
+                    activeRegulationItem={activeRegItemOwner === article.id ? activeRegulationItem : null}
+                    onRegulationItemActive={selectRegulationItem}
                   />
                 );
                 const chapterPill = (title: string) => (
@@ -1913,7 +2086,9 @@ function LawSystemPageContent() {
                   setShowFolderModal={setShowFolderModal} setShowPaywall={setShowPaywall}
                   viewerIsSubscriber={viewerIsSubscriber} mode="index" viewMode={viewMode as any}
                   regulationAnchorFor={flatRegulationView ? regulationAnchorFor : undefined}
-                  onRegulationCardJump={flatRegulationView ? onRegulationCardJump : undefined}
+                  onRegulationCardJump={regulationIndexShown ? onRegulationCardJump : undefined}
+                  regulationIndexGroups={regulationIndexShown ? regIndexGroups : undefined}
+                  activeRegulationCard={activeRegulationCard}
                 />
               </div>
             </motion.div>
@@ -1962,6 +2137,13 @@ function LawSystemPageContent() {
         currentDoc={currentDoc}
       />
       <PrintWatermark isRTL={isRTL} />
+      <RelatedLawsModal
+        items={relatedLaws}
+        open={showRelatedLaws}
+        onClose={closeRelatedLaws}
+        isDark={isDark}
+        isRTL={isRTL}
+      />
 
       {/* ── Scroll-to-Top Button (Positioned on the RIGHT in RTL to prevent collision) ── */}
       <AnimatePresence>

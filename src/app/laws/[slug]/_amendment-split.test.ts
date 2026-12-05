@@ -175,7 +175,8 @@ test("the reader: one choke point in the page mapping, cards from the merge, dif
   assert.match(page, /liftedVersions: split && a\.free !== false \? split\.lifted : undefined,/);
   const reader = readFileSync(new URL("./_article-components.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.match(reader, /visibleAmendments\(mergeLiftedVersions\(article\.amendments, article\.liftedVersions, showAmendmentSource\)\)/);
-  assert.match(reader, /\(isAmended \|\| \(article\.liftedVersions\?\.length \?\? 0\) > 0\) && previousVersions\.length > 0/);
+  // l26 (2.10-2): an «مضافة» article's lone-notice card reaches the fold too.
+  assert.match(reader, /\(isAmended \|\| isAdded \|\| \(article\.liftedVersions\?\.length \?\? 0\) > 0\) && previousVersions\.length > 0/);
   assert.match(reader, /currentText=\{diffTargetFor\(/);
 });
 

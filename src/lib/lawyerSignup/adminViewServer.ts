@@ -26,7 +26,7 @@ export async function readSignupViews(svc: Svc, userIds: string[]): Promise<Map<
       return out;
     }
     const ids = rows.map((r) => (r as { user_id: string }).user_id);
-    const [{ data: images }, { data: challenges }] = await Promise.all([
+    const [{ data: images, error: imagesError }, { data: challenges }] = await Promise.all([
       svc
         .from("lawyer_licence_images")
         .select("user_id, storage_path, purpose, ai_status, ai_result, created_at")
@@ -39,6 +39,12 @@ export async function readSignupViews(svc: Svc, userIds: string[]): Promise<Map<
         .eq("purpose", "email")
         .order("created_at", { ascending: false }),
     ]);
+    // l26: an unread photo table must not become «لا توجد صورة ترخيص» on
+    // every row — no sign-up line at all, as for any other failed read.
+    if (imagesError) {
+      console.error("[admin/verifications GET] signup licence photos unavailable:", imagesError.code);
+      return out;
+    }
     const latestImage = new Map<string, Record<string, unknown>>();
     for (const img of (images ?? []) as Record<string, unknown>[]) {
       const id = img.user_id as string;

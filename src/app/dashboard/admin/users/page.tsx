@@ -40,8 +40,10 @@ import {
 import {
   NO_PLAN,
   PLAN_TIERS,
+  chipParams,
   listStatusOf,
   planKeyOf,
+  type ChipValue,
   type LawyerKindFilter,
   type ListStatus,
   type PlanKey,
@@ -287,17 +289,11 @@ function planBadgeFor(user: PlatformUser): { label: string; color: string; bg: s
 }
 
 /**
- * A chip's value: «الكل», a `profiles.user_type`, or — for lawyers, owner item
- * ١٤ — a practice kind (sent as `kind=…`; the route implies `user_type=lawyer`).
+ * The lawyer chips (owner item ١٤). A chip's value (`ChipValue`) and the
+ * role / kind params it sends (`chipParams`) live in userListFilters.ts, beside
+ * the parser that must accept them (l26).
  */
-type ChipValue = "all" | DbUserType | `kind:${LawyerKindFilter}`;
 const LAWYER_CHIPS: readonly LawyerKindFilter[] = ["advocate", "consultant", "unclassified"];
-
-function chipParams(v: ChipValue): { role: DbUserType | null; kind: LawyerKindFilter | null } {
-  if (v === "all") return { role: null, kind: null };
-  if (v.startsWith("kind:")) return { role: null, kind: v.slice(5) as LawyerKindFilter };
-  return { role: v as DbUserType, kind: null };
-}
 
 // ─── User Row ─────────────────────────────────────────────────────────────────
 
@@ -605,6 +601,12 @@ export default function AdminUsersPage() {
    * is selected when it arrives instead of the selection being cleared.
    */
   const selectPendingOnLoad = useRef(false);
+  /**
+   * l26 (owner, 4 Dec): chips clicked quickly start overlapping requests, and
+   * an older one answering last overwrote the newer list and tiles. Every
+   * fetchUsers call takes the next number; only the latest may touch state.
+   */
+  const reqSeq = useRef(0);
   const LIMIT = 20;
 
   const card = isDark
@@ -612,6 +614,7 @@ export default function AdminUsersPage() {
     : "rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_-4px_rgba(0,0,0,0.06)]";
 
   const fetchUsers = useCallback(async (pageNum: number, append = false) => {
+    const seq = ++reqSeq.current;
     if (append) setLoadingMore(true); else setLoading(true);
     setError(null);
     try {
@@ -619,7 +622,6 @@ export default function AdminUsersPage() {
       params.set("page", String(pageNum));
       params.set("limit", String(LIMIT));
       if (search) params.set("search", search);
-      if (roleFilter !== "all") params.set("role", roleFilter);
       // l24 (owner item ١٤): every filter narrows on the SERVER — kind
       // (practice kind / no lawyer_profiles row), status and plan (computed
       // fields of 20261224_50). Before l24 `status` / `tier` were applied to
@@ -640,6 +642,8 @@ export default function AdminUsersPage() {
       // plan / status filters need a database update).
       if (!res.ok) throw new Error(apiErrorText(res.status, await res.json().catch(() => null), `خطأ في تحميل البيانات (${res.status})`));
       const json: UsersApiResponse = await res.json();
+      // A newer request owns the screen; this answer is for filters no longer shown.
+      if (seq !== reqSeq.current) return;
 
       setUsers(prev => append ? [...prev, ...json.data] : json.data);
       // A non-append fetch replaces `users` outright (new search, new role
@@ -663,10 +667,26 @@ export default function AdminUsersPage() {
       }
       setPage(pageNum);
     } catch (err) {
+      if (seq !== reqSeq.current) return;
       setError(err instanceof Error ? err.message : "حدث خطأ غير متوقع");
+      // A failed load-more keeps the rows and counts it had: they are still
+      // the current filters' and still valid.
+      if (!append) {
+        // A failed first-page load: the rows, tiles and total belonged to the
+        // previous filters. Clear all of them so the header and the tiles
+        // agree («لا مستخدمين», zero tiles), and the selection with the rows
+        // so the bulk bar never offers accounts that are not listed.
+        setUsers([]);
+        setSelected(new Set());
+        setStatusCounts(null);
+        setTotal(0);
+      }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      // A stale request must not stop the newer one's spinner.
+      if (seq === reqSeq.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, [search, roleFilter, statusFilter, planFilter]);
 

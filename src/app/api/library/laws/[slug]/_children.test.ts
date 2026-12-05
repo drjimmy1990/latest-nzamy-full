@@ -168,7 +168,10 @@ test("source: the law route reads the children by parent_law_id = instrument_id,
   assert.doesNotMatch(block, /preamble|\btext\b|description/, "titles and metadata only");
   assert.match(block, /if \(error\) \{[\s\S]*?return \[\];/, "a failed read is no 500");
   assert.match(block, /\.catch\(/);
-  assert.match(route, /subLegislation: lawChildrenForViewer\(\s*await childrenLookup,\s*law,\s*!officialMeta\.officialMetaLocked,\s*regulationIndexRows\.flatMap\(\(r\) => \[r\.ref, regulationRefForViewer\(r\.ref, true\)\]\),\s*\),/);
+  // l26: built before the response (the «تشريعات مرتبطة» list starts from it), sent as is.
+  assert.match(route, /const mergedRegulationNames = regulationIndexRows\.flatMap\(\(r\) => \[r\.ref, regulationRefForViewer\(r\.ref, true\)\]\);/);
+  assert.match(route, /const subLegislation = lawChildrenForViewer\(\s*await childrenLookup,\s*law,\s*!officialMeta\.officialMetaLocked,\s*mergedRegulationNames,\s*\);/);
+  assert.match(route, /\n\s+subLegislation,\r?\n/);
 });
 
 test("source: /api/library/init counts the page's children in chunked in (…) reads and never sends instrument_id", () => {

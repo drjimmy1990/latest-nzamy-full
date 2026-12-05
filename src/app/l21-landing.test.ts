@@ -250,6 +250,20 @@ test("/founder: the owner's 16:9 video + poster (l23: the clean v6 under new nam
   assert.ok(statSync(join(ROOT, "public/media/founder/founder-promo-v6-16x9-720p.mp4")).size < 13_500_000);
 });
 
+// l26 (owner ٣٨, package of 4 Dec 2026): the old-name poster video-poster.jpg —
+// still behind links sent out before l21 — printed the expired window «١ نوفمبر
+// ٢٠٢٦ – ٢٥ يناير ٢٠٢٧». The owner's clean poster (founder-video-poster-v5-16x9.jpg
+// in his package: the same bytes as our v6, 2,996 SAR and 1,096 seats, no date)
+// replaces it under the OLD name, so the dated v5 file name never comes back.
+test("l26: /media/founder/video-poster.jpg is the owner's clean poster (the v6 bytes) under its old name", () => {
+  const dir = join(ROOT, "public", "media", "founder");
+  assert.ok(
+    readFileSync(join(dir, "video-poster.jpg")).equals(readFileSync(join(dir, "founder-video-poster-v6-16x9.jpg"))),
+    "video-poster.jpg is the clean 16:9 poster",
+  );
+  assert.ok(!existsSync(join(dir, "founder-video-poster-v5-16x9.jpg")), "no v5 file name");
+});
+
 test("/founder: no expired date, no «شهر واحد فقط», the banner with ١٬٠٩٦, the 50-point gate still gone", () => {
   for (const rel of FOUNDER_FILES) {
     const src = code(rel);

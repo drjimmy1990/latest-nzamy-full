@@ -20,6 +20,12 @@ import { approveUpdate } from "@/lib/journal/journalAgent";
  *                          edit (l21: picture, section, library links); an APPROVED entry goes back to draft, so
  *                           an edited text is never published unapproved.
  * Leaving the approved state also takes the entry out of a draft issue.
+ * Returning an approved entry to draft (unapprove, or an edit) stamps
+ * returned_at / returned_by in the same UPDATE (l26, 20261226_20) and marks
+ * the audit row returned_to_draft: such an entry is never approved again by
+ * the system — the journal gate nor the 28th's build (q٤٢); only an admin.
+ * Before 20261226_20 the UPDATE is retried without the stamp (the audit mark
+ * stays the record).
  * An entry inside an issue that is approved or sent is locked (409).
  *
  * DELETE — only an entry not in an approved / sent issue.
@@ -30,6 +36,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LOCKED_AR = "الخبر داخل عدد معتمد أو مُرسل، فلا يُعدّل ولا يُحذف";
 
 type Db = Awaited<ReturnType<typeof createServiceClient>>;
+
+/** A column PostgREST does not know yet (a migration not run). */
+const isMissingColumn = (code: string | null | undefined) => code === "42703" || code === "PGRST204";
 
 /** The entry and the status of the issue it is in (null: none). */
 async function readEntry(db: Db, id: string) {
@@ -74,6 +83,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (issueStatus && issueStatus !== "draft") return NextResponse.json({ error: LOCKED_AR }, { status: 409 });
 
     const nowIso = new Date().toISOString();
+    const returnedStamp = { returned_at: nowIso, returned_by: gate.userId };
     let update: Record<string, unknown>;
     let action: string;
     if (body.action === "approve") {
@@ -83,26 +93,30 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       action = "journal_entry_approve";
     } else if (body.action === "unapprove") {
       if (entry.status === "draft") return NextResponse.json({ data: { ...entry, issue_id: issueId } });
-      update = { status: "draft", approved_by: null, approved_at: null };
+      update = { status: "draft", approved_by: null, approved_at: null, ...returnedStamp };
       action = "journal_entry_unapprove";
     } else if (body.action === undefined) {
       const parsed = parseEntryInput(body, true);
       if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
       if (Object.keys(parsed.value).length === 0) return NextResponse.json({ error: "لا توجد حقول للتحديث" }, { status: 400 });
       update = { ...parsed.value };
-      if (entry.status === "approved") Object.assign(update, { status: "draft", approved_by: null, approved_at: null });
+      if (entry.status === "approved") Object.assign(update, { status: "draft", approved_by: null, approved_at: null, ...returnedStamp });
       action = "journal_entry_update";
     } else {
       return NextResponse.json({ error: "إجراء غير معروف" }, { status: 400 });
     }
 
-    const { data, error } = await db
-      .from("journal_entries")
-      .update(update)
-      .eq("id", id)
-      .eq("status", entry.status)
-      .select(ENTRY_COLUMNS)
-      .maybeSingle();
+    const returnsToDraft = "returned_at" in update;
+    const write = (u: Record<string, unknown>) =>
+      db.from("journal_entries").update(u).eq("id", id).eq("status", entry.status).select(ENTRY_COLUMNS).maybeSingle();
+    let { data, error } = await write(update);
+    if (error && "returned_at" in update && isMissingColumn(error.code)) {
+      // 20261226_20 not run yet: return it without the stamp — never a failed «إعادة»
+      const legacy = { ...update };
+      delete legacy.returned_at;
+      delete legacy.returned_by;
+      ({ data, error } = await write(legacy));
+    }
     if (error) return dbFail("PATCH update", error);
     if (!data) return NextResponse.json({ error: "تغيّر الخبر للتو — أعد تحميل الصفحة" }, { status: 409 });
 
@@ -114,6 +128,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       else removedFromIssue = true;
     }
 
+    const metadata: Record<string, unknown> = {};
+    if (removedFromIssue) metadata.removed_from_issue = issueId;
+    // the gate's fallback record of a return (heldFromAudit), with or without the stamp
+    if (returnsToDraft) Object.assign(metadata, { returned_to_draft: true });
     await logAdminAction({
       actorId: gate.userId,
       action,
@@ -121,7 +139,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       targetId: id,
       before: entry,
       after: data,
-      metadata: removedFromIssue ? { removed_from_issue: issueId } : undefined,
+      metadata: Object.keys(metadata).length ? metadata : undefined,
     });
     return NextResponse.json({ data: { ...(data as object), issue_id: removedFromIssue ? null : issueId }, removedFromIssue });
   } catch (err) {

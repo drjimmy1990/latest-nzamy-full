@@ -64,9 +64,11 @@ test("the law route lifts the heading before the locked preview and filters ever
   const unlocked = route.indexOf("result.regulations = sorted.map");
   const heading = route.indexOf("result.regulationHeading = lifted.heading");
   assert.ok(unlocked > 0 && heading > unlocked, "regulationHeading is emitted with the unlocked regulations");
-  // Both amendment fields go through stripAuditNotes.
-  assert.match(route, /summary: stripAuditNotes\(a\.summary as string \| null, 'summary'\)/);
-  assert.match(route, /fullText: stripAuditNotes\(a\.full_text as string \| null, 'fullText'\)/);
+  // Both amendment fields go through stripAuditNotes. l26 (library 2.10-2 /
+  // 2.7ب-1): the description is then masked per tier (summaryForViewer), and
+  // the text is read once into a local (audit-notes.routes.test.ts pins its use).
+  assert.match(route, /summary: summaryForViewer\(stripAuditNotes\(a\.summary as string \| null, 'summary'\), showOfficialMeta\),/);
+  assert.match(route, /const fullText = stripAuditNotes\(a\.full_text as string \| null, 'fullText'\);/);
 });
 
 test("regulation names: subscribers see them as stored; others lose the instrument's number and date", async () => {

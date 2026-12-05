@@ -99,18 +99,3 @@ export function visibleRegulationOptions(
 ): RegulationOption[] {
   return options.filter((o, i) => showAll || i < REG_OPTIONS_SHOWN || o.key === selectedKey);
 }
-
-/**
- * Owner 1–2 Dec, item ١٠ («تشريعات مرتبطة:» above the law's text): only the
- * separate files linked to this law — never a regulation merged into it —
- * the first REG_OPTIONS_SHOWN (all once «عرض المزيد» was pressed), and how
- * many «عرض المزيد (N)» still holds.
- */
-export function relatedLegislation(
-  options: readonly RegulationOption[],
-  showAll: boolean,
-): { shown: Array<Extract<RegulationOption, { kind: "linked" }>>; more: number } {
-  const linked = options.filter((o): o is Extract<RegulationOption, { kind: "linked" }> => o.kind === "linked");
-  const shown = showAll ? linked : linked.slice(0, REG_OPTIONS_SHOWN);
-  return { shown, more: linked.length - shown.length };
-}

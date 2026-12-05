@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { geminiGenerateContent, noThinkingFor, resolveGeminiChecksBackend, vertexChecksBackend } from "./geminiChecks.ts";
 import { resetVertexTokenCache } from "./vertexAuth.ts";
@@ -192,4 +193,13 @@ test("Vertex: a refused login, a rejected token, a slow login and a slow call al
   assert.equal(net.ok, false);
   assert.equal(!net.ok && net.detail, "network", "the token is cached; the call itself failed");
   resetVertexTokenCache();
+});
+
+test("l26: the header names the journal gate as the third check, its two model envs and its fail-closed rule", () => {
+  const src = readFileSync(new URL("./geminiChecks.ts", import.meta.url), "utf8");
+  const header = src.slice(0, src.indexOf("import {"));
+  assert.ok(header.includes("journal/journalAiReview.ts"));
+  assert.match(header, /GEMINI_JOURNAL_MODEL\b/);
+  assert.match(header, /GEMINI_JOURNAL_MODEL_B/);
+  assert.match(header, /journal item stays held/);
 });

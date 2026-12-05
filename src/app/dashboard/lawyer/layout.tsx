@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import SharedSidebar from "@/components/dashboard/SharedSidebar";
 import { UserTypeGuard } from "@/components/dashboard/UserTypeGuard";
 import { QuickAddProvider } from "@/components/dashboard/quickAdd/QuickAdd";
@@ -9,6 +10,9 @@ import LicenceExpiryBanner from "@/components/dashboard/LicenceExpiryBanner";
 import LicencePendingBanner from "@/components/lawyerSignup/LicencePendingBanner";
 import OfficePlanGuard from "@/components/dashboard/OfficePlanGuard";
 import Day3FreeMemoPopup from "@/components/membership/Day3FreeMemoPopup";
+import { ReservedLock } from "@/components/ai/ConsultantReservedGate";
+import { useAdminToolsView } from "@/hooks/useAdminToolsView";
+import { consultantPreviewLocks } from "@/lib/nav/shellContext";
 
 /**
  * Lawyer Dashboard Layout
@@ -33,6 +37,13 @@ export default function LawyerDashboardLayout({
     try { localStorage.setItem("nzamy_last_dashboard", "lawyer"); } catch {}
   }, []);
 
+  // l26 (م/١٨): the admin previewing «مستشار (م ١٨)» with limits on meets the
+  // lock wherever the proxy sends a real consultant home — this layout also
+  // wraps /ai/* in the lawyer shell. UI only; the sidebar stays.
+  const pathname = usePathname() ?? "/";
+  const { simulatesConsultant } = useAdminToolsView();
+  const previewLocked = consultantPreviewLocks(simulatesConsultant, pathname);
+
   return (
     <UserTypeGuard allowedTypes={["lawyer", "firm", "provider", "admin"]}>
       {/* R9: a lawyer never asked advocate / consultant answers first. */}
@@ -55,7 +66,7 @@ export default function LawyerDashboardLayout({
             {/* l21 (owner v4.5 file 03 §4): the LAWYER30 free memo reminder, days 3–14, nothing otherwise */}
             <Day3FreeMemoPopup />
             {/* ق٢٦-٤ / ق٢٦-٥: a paid office page shows the lock teaser to the free side (src/lib/auth/officePages.ts) */}
-            <OfficePlanGuard scope="lawyer">{children}</OfficePlanGuard>
+            {previewLocked ? <ReservedLock /> : <OfficePlanGuard scope="lawyer">{children}</OfficePlanGuard>}
           </div>
         </div>
 

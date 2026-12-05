@@ -1,77 +1,122 @@
 /**
- * Owner package 1–2 Dec, item ١٠: on /laws/[slug] the separate files linked to
- * the law (parent_law_id — not merged into it) show in a short bar
- * «تشريعات مرتبطة:» right above the law's text, first three, then
- * «عرض المزيد (N)». Before, they were reachable only inside the
- * «التشريعات الفرعية» tab. Pure selection in _regulation-options.ts, then
- * source contracts on the page (client modules).
+ * l26 (owner 4 Dec, task 10 part A): the related files of a law move out of
+ * the strip under the tabs («تشريعات مرتبطة:», owner 1–2 Dec item ١٠) into a
+ * header button «تشريعات مرتبطة (N)» next to the title's actions, which opens
+ * a popup. The list is the law API's `relatedLegislation`: the parent_law_id
+ * children, then the owner's related / affects / repeals links
+ * (src/app/api/library/laws/[slug]/_related-legislation.ts). Pure reading and
+ * grouping in _related-laws.ts, then source contracts on the page and the
+ * popup (client modules).
  *
- *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "src/app/laws/*\/related-legislation.test.ts"
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test "src/app/laws/[slug]/related-legislation.test.ts"
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { REG_OPTIONS_SHOWN, regulationOptions, relatedLegislation } from "./_regulation-options.ts";
+import {
+  RELATED_RELATION_ORDER,
+  readRelatedLegislation,
+  relatedLawGroups,
+  relatedLawsButtonLabel,
+} from "./_related-laws.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const PAGE = read("./page.tsx");
+const MODAL = read("./_related-laws-modal.tsx");
 const SECTION = read("./_sub-legislation.tsx");
+const OPTIONS = read("./_regulation-options.ts");
 
-const TOURISM = regulationOptions({
-  instruments: [{ ref: "R1", label: "اللائحة التنفيذية لنظام السياحة" }],
-  index: [{ name: "اللائحة التنفيذية لنظام السياحة", entries: [{ card: [0, 0] }] }],
-  children: [
-    { slug: "inspection", title: "لائحة التفتيش على الأنشطة السياحية" },
-    { slug: "fines", title: "جدول المخالفات والعقوبات", status: "amended" },
-    { slug: "licences", title: "لائحة التراخيص السياحية" },
-    { slug: "old", title: "لائحة ملغاة", status: "repealed" },
-    { slug: "guides", title: "لائحة المرشدين السياحيين" },
-  ],
+test("the payload is read as a whitelist: malformed rows and unknown relations dropped, one row per slug", () => {
+  const items = readRelatedLegislation([
+    { slug: "a", title: "لائحة أ", type: "لائحة", status: "active", relation: "child" },
+    { slug: "b", title: "", type: "قرار", status: "repealed", relation: "repeals" },
+    { slug: "a", title: "مكرر", type: "", status: "", relation: "related" },
+    { slug: "", title: "بلا رابط", relation: "related" },
+    { slug: "c", title: "ج", relation: "superseded_by" },
+    { slug: "d", title: "د", type: 7, status: "something-else", relation: "affects", extra: "never kept" },
+    null,
+    "junk",
+  ]);
+  assert.deepEqual(items, [
+    { slug: "a", title: "لائحة أ", type: "لائحة", status: "active", relation: "child" },
+    { slug: "b", title: "b", type: "قرار", status: "repealed", relation: "repeals" },
+    { slug: "d", title: "د", type: "", status: "status_undeclared", relation: "affects" },
+  ]);
+  assert.deepEqual(readRelatedLegislation(undefined), []);
+  assert.deepEqual(readRelatedLegislation({ slug: "x" }), []);
 });
 
-test("item ١٠: only the separate (linked) files, never the merged regulations; three, then the rest counted", () => {
-  const first = relatedLegislation(TOURISM, false);
-  assert.deepEqual(first.shown.map((o) => o.slug), ["inspection", "fines", "licences"]);
-  assert.equal(first.shown.length, REG_OPTIONS_SHOWN);
-  assert.equal(first.more, 2, "«عرض المزيد (2)»");
-  assert.ok(first.shown.every((o) => o.kind === "linked"), "a merged regulation is part of this file: not «مرتبط»");
-  const all = relatedLegislation(TOURISM, true);
-  assert.deepEqual(all.shown.map((o) => o.slug), ["inspection", "fines", "licences", "old", "guides"]);
-  assert.equal(all.more, 0);
-  assert.equal(all.shown[3].status, "repealed", "status travels to the chip, which calls it out");
+test("the popup groups by relation in a fixed order and names each group by its direction", () => {
+  const groups = relatedLawGroups(
+    readRelatedLegislation([
+      { slug: "r1", title: "ر١", relation: "repeals" },
+      { slug: "c1", title: "ف١", relation: "child" },
+      { slug: "x1", title: "ص١", relation: "related" },
+      { slug: "c2", title: "ف٢", relation: "child" },
+    ]),
+  );
+  assert.deepEqual(RELATED_RELATION_ORDER, ["child", "related", "affects", "repeals"]);
+  assert.deepEqual(groups.map((g) => [g.relation, g.items.map((i) => i.slug)]), [
+    ["child", ["c1", "c2"]],
+    ["related", ["x1"]],
+    ["repeals", ["r1"]],
+  ]);
+  assert.equal(groups[0].labelAr, "تشريعات فرعية");
+  assert.equal(groups[1].labelAr, "تشريعات ذات صلة");
+  assert.equal(groups[2].labelAr, "تشريعات ألغاها هذا التشريع", "repeals T: THIS law repealed T");
+  assert.equal(relatedLawGroups([]).length, 0);
 });
 
-test("item ١٠: no linked files → nothing (merged-only, empty, two or fewer → no button)", () => {
-  const mergedOnly = regulationOptions({ legacyNames: ["اللائحة التنفيذية", "الضوابط"], children: [] });
-  assert.deepEqual(relatedLegislation(mergedOnly, false), { shown: [], more: 0 });
-  assert.deepEqual(relatedLegislation([], true), { shown: [], more: 0 });
-  const two = regulationOptions({ children: [{ slug: "a", title: "أ" }, { slug: "b", title: "ب" }] });
-  assert.deepEqual(relatedLegislation(two, false).more, 0);
+test("the header button reads «تشريعات مرتبطة (N)»", () => {
+  assert.equal(relatedLawsButtonLabel(5, true), "تشريعات مرتبطة (5)");
+  assert.equal(relatedLawsButtonLabel(1, false), "Related legislation (1)");
 });
 
-test("item ١٠: the bar sits under the tabs, right above the law's text, in «عرض الكل» and «النظام فقط»", () => {
+test("the button sits with the title's actions, before Print, and is hidden when there is none", () => {
+  const header = PAGE.slice(PAGE.indexOf("{/* ── Law header ── */}"), PAGE.indexOf("{/* T28-23: a repealed law stays readable"));
+  const actions = header.slice(header.indexOf('<div className="flex flex-wrap gap-2 print:hidden">'));
+  assert.ok(actions.length > 0, "the actions row");
+  const button = actions.indexOf("relatedLawsButtonLabel(relatedLaws.length, isRTL)");
+  const print = actions.indexOf("onClick={() => window.print()}");
+  assert.ok(button > -1 && print > -1 && button < print, `button ${button} before print ${print}`);
+  assert.match(actions, /\{relatedLaws\.length > 0 && \(\s*<button/);
+  assert.match(actions, /onClick=\{\(\) => setShowRelatedLaws\(true\)\}/);
+  assert.match(actions, /aria-haspopup="dialog"/);
+  // The popup itself, fed from the law, closed by its own handler.
+  assert.match(PAGE, /import \{ RelatedLawsModal \} from "\.\/_related-laws-modal";/);
+  assert.match(PAGE, /<RelatedLawsModal\s+items=\{relatedLaws\}\s+open=\{showRelatedLaws\}\s+onClose=\{closeRelatedLaws\}/);
+  assert.match(PAGE, /const relatedLaws = law\?\.relatedLegislation \?\? EMPTY_RELATED_LAWS;/);
+  // The mapping is a whitelist: named, or it is lost.
+  assert.match(PAGE, /relatedLegislation: readRelatedLegislation\(data\.relatedLegislation\),/);
+});
+
+test("no strip under the tabs any more; the old bar and its selector are gone", () => {
+  assert.doesNotMatch(PAGE, /RelatedLegislationBar/);
+  assert.doesNotMatch(SECTION, /export function RelatedLegislationBar/);
+  assert.doesNotMatch(SECTION, /"تشريعات مرتبطة:"/);
+  assert.doesNotMatch(OPTIONS, /export function relatedLegislation\b/);
+  assert.match(PAGE, /import \{ SubLegislationOptions \} from "\.\/_sub-legislation";/);
+  // Under the tabs: the tab's options, then the موجز — nothing between them.
   const start = PAGE.indexOf("{/* CENTER COLUMN: Articles list */}");
   const column = PAGE.slice(start, PAGE.indexOf("<HighlightProvider query=", start));
   const options = column.indexOf("<SubLegislationOptions");
-  const bar = column.indexOf("<RelatedLegislationBar");
   const summary = column.indexOf("<LawSummaryBox");
-  assert.ok(options > -1 && bar > -1 && summary > -1);
-  assert.ok(options < bar && bar < summary, `order: options ${options} < bar ${bar} < summary ${summary}`);
-  assert.match(
-    column,
-    /\{\(viewMode === "all" \|\| viewMode === "law"\) && \(\s*<RelatedLegislationBar key=\{law\.slug\} options=\{regOptions\} isDark=\{isDark\} isRTL=\{isRTL\} \/>/,
-  );
-  assert.match(PAGE, /import \{ RelatedLegislationBar, SubLegislationOptions \} from "\.\/_sub-legislation";/);
+  assert.ok(options > -1 && summary > options);
+  assert.doesNotMatch(column.slice(options, summary), /data-testid="law-related-legislation"|<nav\b/);
 });
 
-test("item ١٠: the bar's words, its button, its links; no gray-100/200 text", () => {
-  const bar = SECTION.slice(SECTION.indexOf("export function RelatedLegislationBar"), SECTION.indexOf("export function SubLegislationOptions"));
-  assert.match(bar, /"تشريعات مرتبطة:"/);
-  assert.match(bar, /`عرض المزيد \(\$\{more\}\)`/);
-  assert.match(bar, /relatedLegislation\(options, showAll\)/);
-  assert.match(bar, /if \(shown\.length === 0\) return null;/);
-  assert.match(bar, /<LinkedChip key=\{o\.key\} o=\{o\} isDark=\{isDark\} isRTL=\{isRTL\} \/>/);
-  // Each chip opens the file's own page (the same chip the tab's options use).
-  assert.match(SECTION, /href=\{`\/laws\/\$\{encodeURIComponent\(o\.slug\)\}`\}/);
-  assert.doesNotMatch(SECTION, /text-gray-(?:100|200)\b/);
+test("the popup: a labelled dialog, Esc and the backdrop close it, each file opens its own page, status called out", () => {
+  assert.match(MODAL, /^"use client";/);
+  assert.match(MODAL, /export function RelatedLawsModal\(/);
+  assert.match(MODAL, /role="dialog"/);
+  assert.match(MODAL, /aria-modal="true"/);
+  assert.match(MODAL, /e\.key === "Escape"/);
+  assert.match(MODAL, /if \(!open \|\| items\.length === 0\) return null;/);
+  assert.match(MODAL, /href=\{`\/laws\/\$\{encodeURIComponent\(item\.slug\)\}`\}/);
+  assert.match(MODAL, /relatedLawGroups\(items\)/);
+  assert.match(MODAL, /status && status\.tone !== "effective"/);
+  assert.match(MODAL, /z-\[10002\]/);
+  // Dark mode: explicit ternaries, never the remapped gray-50/100/200 as text.
+  assert.match(MODAL, /isDark \?/);
+  assert.doesNotMatch(MODAL, /text-gray-(?:50|100|200)\b|border-gray-(?:50|100|200)\b/);
 });
