@@ -4,6 +4,7 @@
  * cursor-streamed embedding pipeline.
  */
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
 
 import {
@@ -22,6 +23,7 @@ import {
   SIMILARITY_PAGE_DEFAULT,
   similarityPageFrom,
   similarityParamsFrom,
+  watchdogSupabaseUrl,
   type GraphWatchdogBackend,
 } from "./graphWatchdogCore.ts";
 import type { GraphEdgePayload, GraphNodePayload } from "./graphBuilder.ts";
@@ -635,6 +637,32 @@ test("similarityParamsFrom keeps only thresholds strictly between 0 and 1; simil
   assert.equal(similarityPageFrom("40"), 40);
   assert.equal(similarityPageFrom("9999"), 500);
   assert.equal(similarityPageFrom("-3"), SIMILARITY_PAGE_DEFAULT);
+});
+
+test("watchdogSupabaseUrl prefers the server-only local gateway, then the public URL", () => {
+  const pub = "https://db.example.test";
+  assert.equal(
+    watchdogSupabaseUrl({ GRAPH_WATCHDOG_SUPABASE_URL: " http://127.0.0.1:8000 ", NEXT_PUBLIC_SUPABASE_URL: pub }),
+    "http://127.0.0.1:8000",
+  );
+  // Unset or blank: the public URL, as before (npm run graph:sync on any machine).
+  assert.equal(watchdogSupabaseUrl({ NEXT_PUBLIC_SUPABASE_URL: pub }), pub);
+  assert.equal(watchdogSupabaseUrl({ GRAPH_WATCHDOG_SUPABASE_URL: "  ", NEXT_PUBLIC_SUPABASE_URL: ` ${pub} ` }), pub);
+  assert.equal(watchdogSupabaseUrl({ SUPABASE_URL: pub }), pub);
+  assert.equal(watchdogSupabaseUrl({}), "");
+});
+
+test("ecosystem.config.js points only the watchdog at the local gateway", () => {
+  // The watchdog runs on the database's own server. Through the public URL every
+  // call went out to Cloudflare and back; when that path dropped (2026-12-05
+  // 13:08:33–13:09:27: no request reached any site) the pass died "fetch failed".
+  const require = createRequire(import.meta.url);
+  const { apps } = require("../../../ecosystem.config.js") as { apps: Array<{ name: string; env?: Record<string, unknown> }> };
+  const watchdog = apps.find((a) => a.name === "nzamy-graph-watchdog");
+  assert.equal(watchdog?.env?.GRAPH_WATCHDOG_SUPABASE_URL, "http://127.0.0.1:8000");
+  for (const app of apps.filter((a) => a.name !== "nzamy-graph-watchdog")) {
+    assert.equal(app.env?.GRAPH_WATCHDOG_SUPABASE_URL, undefined, `${app.name} keeps its own URL`);
+  }
 });
 
 test("runSimilarityStep pages until a short page, the time budget, or a stop", async () => {
