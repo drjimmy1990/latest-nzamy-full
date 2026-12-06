@@ -47,6 +47,13 @@ export interface LawyerAiTool {
    * exists to stop.
    */
   comingSoon?: true;
+  /**
+   * l28 Track M (owner ٩): this tool now runs inside another row's page (the
+   * owner merged the two). The row KEEPS its permission and pricing key, and
+   * its `href` is where the tool runs now, but the hub and the admin's AI group
+   * draw only the row it was merged into: one card per page.
+   */
+  mergedInto?: LawyerAiPermission;
 }
 
 export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
@@ -65,9 +72,11 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   },
   {
     permission: "ai:quick-answer",
-    href: "/ai/quick-answer",
-    titleAr: "سؤال قانوني سريع",
-    titleEn: "Quick Legal Q&A",
+    // l28 item A (owner ٩): the quick question and the advanced assistant are one
+    // page, «المستشار القانوني الذكي»; this row is its card (ai:assistant merged in).
+    href: "/ai/assistant",
+    titleAr: "المستشار القانوني الذكي",
+    titleEn: "Smart Legal Advisor",
     betaStatus: "priced",
     sidebarPlacement: "core",
     adminPricingKey: "lawyer.ai.quick_answer",
@@ -283,8 +292,10 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   {
     permission: "ai:assistant",
     href: "/ai/assistant",
-    titleAr: "المساعد المتقدم",
-    titleEn: "Advanced Assistant",
+    titleAr: "المستشار القانوني الذكي",
+    titleEn: "Smart Legal Advisor",
+    // l28 item A (owner ٩): the chat mode of the ai:quick-answer row's page.
+    mergedInto: "ai:quick-answer",
     // The registry charges every run (src/lib/ai/tools.ts), so the hub shows
     // that price, not «بيتا مجاني» (Wave 1 task 4).
     betaStatus: "priced",

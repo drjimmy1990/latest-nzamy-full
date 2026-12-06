@@ -91,7 +91,7 @@ const RELATED_TOOLS = [
   { id: "draft", href: "/ai/draft", label: "الصائغ القانوني", desc: "صياغة مذكرات ولوائح", icon: PencilSimple },
   { id: "wargaming", href: "/ai/wargaming", label: "محاكي القضايا", desc: "تقييم قوة الموقف", icon: Gavel },
   { id: "legal-opinion", href: "/ai/legal-opinion", label: "الرأي الفصل", desc: "دراسة قانونية معمّقة", icon: Brain },
-  { id: "quick-answer", href: "/ai/quick-answer", label: "المجيب السريع", desc: "سؤال قانوني فوري", icon: ChatCircleDots },
+  { id: "quick-answer", href: "/ai/assistant?mode=quick", label: "المجيب السريع", desc: "سؤال قانوني فوري", icon: ChatCircleDots },
   { id: "brief-check", href: "/ai/brief-check", label: "فاحص المذكرات", desc: "فحص المذكرة الجاهزة", icon: FileMagnifyingGlass },
   { id: "templates", href: "/ai/templates", label: "مكتبة القوالب", desc: "نماذج مذكرات جاهزة", icon: FileText },
 ];

@@ -31,7 +31,8 @@ test("toolLabels: no entry for a tool the registry does not have", () => {
 test("toolLabels: every page named exists, so the «افتح الأداة» link is never dead", () => {
   for (const [id, page] of Object.entries(AI_TOOL_PAGES)) {
     if (page === null) continue;
-    const file = join(process.cwd(), "src", "app", ...page.split("/").filter(Boolean), "page.tsx");
+    // l28 (owner ٩): a page entry may carry its mode / tab (`/ai/assistant?mode=quick`).
+    const file = join(process.cwd(), "src", "app", ...page.split(/[?#]/, 1)[0].split("/").filter(Boolean), "page.tsx");
     assert.ok(existsSync(file), `${id} → ${page} has ${file}`);
   }
 });

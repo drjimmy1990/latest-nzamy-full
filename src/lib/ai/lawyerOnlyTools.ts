@@ -13,7 +13,10 @@
  *   /ai/draft   — a client gets the team order (the drafter's AI path follows
  *                 toolRoleRefusal on legal-drafter);
  *   /ai/analyze — a client gets the gated analyzer; the case brief («عصارة
- *                 المرفقات») is drawn for lawyer, firm and admin only.
+ *                 المرفقات») is drawn for lawyer, firm and admin only;
+ *   /ai/assistant — l28 item A (owner ٩): «المستشار القانوني الذكي» runs the
+ *                 quick question for every account; its chat mode (the
+ *                 `assistant` tool) is gated in the page (canRunAdvisorChat).
  */
 export const LAWYER_ONLY_AI_PAGES: Readonly<Record<string, string>> = Object.freeze({
   "/ai/contracts": "contracts-pro",
@@ -24,7 +27,6 @@ export const LAWYER_ONLY_AI_PAGES: Readonly<Record<string, string>> = Object.fre
   "/ai/najiz-optimizer": "najiz-optimizer",
   "/ai/brief-check": "brief-check",
   "/ai/communicate": "communicate",
-  "/ai/assistant": "assistant",
   // Owner ١٢٢ (register 14 #19, batch l12): the legal opinion (both its built
   // types, consultation and letter) is for lawyers and law firms only.
   "/ai/legal-opinion": "legal-opinion-consult",

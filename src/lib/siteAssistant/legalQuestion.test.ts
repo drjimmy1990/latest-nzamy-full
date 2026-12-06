@@ -60,7 +60,8 @@ test("the answerer still reads a legal question as legal_advice and refuses it f
 
 test("the words: the owner's count line, an offer before anything is spent, the paid ways after", () => {
   assert.equal(FREE_QUESTION_COPY.floatingLeft(4, 5), "بقي لك ٤ من ٥ أسئلة مجانية");
-  assert.deepEqual(FLOATING_PAID_LINKS.map((l) => l.href), ["/ai/quick-answer", "/services"]);
+  // l28 (owner ٩): the quick question lives in «المستشار القانوني الذكي».
+  assert.deepEqual(FLOATING_PAID_LINKS.map((l) => l.href), ["/ai/assistant?mode=quick", "/services"]);
   assert.equal(floatingRefusalText("free_questions_none"), FREE_QUESTION_COPY.floatingNone);
   for (const code of ["no_sources", "ungrounded", "tool_failed", "timeout", "unavailable"]) {
     assert.match(floatingRefusalText(code) ?? "", /لم يُحسب عليك السؤال/, code);

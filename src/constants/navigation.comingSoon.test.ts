@@ -112,7 +112,8 @@ test("the daily work keeps its place: lawyer overview first, cases group second,
   assert.ok(ai.items.some((i) => i.href === "/ai/contracts"));
   assert.equal(groups.some((g) => g.title === "قريباً"), false, "UX08's last «قريباً» section is gone");
   // ق٢٦-١ examples from the gap report
-  for (const gone of ["/ai/secretary", "/academy", "/ai/global", "/ai/quick-answer"]) {
+  // l28 (owner ٩): the quick question's row is «المستشار القانوني الذكي» on /ai/assistant, still «قريباً» until quick-answer is live.
+  for (const gone of ["/ai/secretary", "/academy", "/ai/global", "/ai/assistant"]) {
     assert.equal(hrefs(getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, "SA")).includes(gone), false, gone);
   }
 });
@@ -162,13 +163,14 @@ test("a confirmed-open tool shows in its own group without «قريباً»; wit
   const live = new Set(["quick-answer"]);
   const before = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate");
   const after = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate", null, live);
-  assert.equal(findRow(before, "/ai/quick-answer"), null, "closed: hidden");
-  const now = findRow(after, "/ai/quick-answer")!;
+  // l28 (owner ٩): the quick-answer row is now «المستشار القانوني الذكي» at /ai/assistant.
+  assert.equal(findRow(before, "/ai/assistant"), null, "closed: hidden");
+  const now = findRow(after, "/ai/assistant")!;
   assert.equal(now.group, "ذكاء نظامي", "open: in the AI group");
   assert.equal(now.item.badge, undefined);
   assert.equal(findRow(after, "/ai/secretary"), null, "a row with no registry tool stays hidden");
   const firm = getSidebarByUserType("firm", "full", null, [], null, null, "managing_partner", false, null, null, null, live);
-  assert.equal(findRow(firm, "/ai/quick-answer")!.item.badge, undefined);
+  assert.equal(findRow(firm, "/ai/assistant")!.item.badge, undefined);
   assert.equal(findRow(firm, "/ai/communicate"), null, "another registry tool not confirmed: hidden");
 });
 

@@ -225,8 +225,9 @@ test("each library tool's screen maps the gate's refusal to its own words", () =
   // Q181 (l13): the floating window says the gate's refusal in its own name.
   assert.match(src("components/chatbot/SiteAssistantWidget.tsx"), /libraryToolRefusal\(code, NAME_AR, "individual"\)/);
   // l19 (ق٢٦-٦): the quick answer also names the individual's smart plan, which opens it.
-  assert.match(src("app/ai/quick-answer/page.tsx"), /libraryToolRefusal\(run\.code, "سؤال قانوني سريع", user\.userType, true\)/);
-  assert.match(src("app/ai/assistant/_assistant-client.ts"), /libraryToolRefusal\(code, "المساعد المتقدم", input\.userType \?\? null\)/);
+  assert.match(src("app/ai/assistant/_QuickAnswerMode.tsx"), /libraryToolRefusal\(run\.code, "سؤال قانوني سريع", user\.userType, true\)/);
+  // l28 (owner ٩): the chat's refusal names the merged page, «المستشار القانوني الذكي».
+  assert.match(src("app/ai/assistant/_assistant-client.ts"), /libraryToolRefusal\(code, "المستشار القانوني الذكي", input\.userType \?\? null\)/);
   assert.match(src("app/ai/assistant/page.tsx"), /askAssistant\(\{ message: content, context, conversationId, userType, mode, caseId: context === "case" \? caseId \|\| null : null \}\)/);
   assert.match(src("app/dashboard/business/kanban/_graph-ai-card.ts"), /libraryToolRefusal\([^)]*"اقترح سنداً نظامياً", userType\)/);
   // l27: «خريطة القضية» asks it (the old canvas is deleted)
@@ -266,7 +267,8 @@ test("Q443: the links lead to tools the role may run", () => {
   assert.doesNotMatch(labor, /href="\/ai\/analyze-strength"/);
   assert.doesNotMatch(labor, /استشارة مجانية — بدون التزام|أجب على ٤ أسئلة فقط/, "no free consultation is promised");
   const banner = src("components/OnboardingBanner.tsx");
-  assert.match(banner, /\{ label: "استشارة سريعة", href: "\/ai\/quick-answer" \}/);
+  // l28 (owner ٩): the quick question's address is «المستشار القانوني الذكي» in its quick mode.
+  assert.match(banner, /\{ label: "استشارة سريعة", href: "\/ai\/assistant\?mode=quick" \}/);
   // Owner ١٢٢: the legal opinion is lawyer-only, so the banner offers the quick answer instead.
   assert.doesNotMatch(banner, /href: "\/ai\/legal-opinion"/);
   assert.ok(!AI_TOOLS["analyze-strength"].roles.includes("individual"), "owner ٤١٧ (8 Nov): lawyers and firms only");
@@ -346,7 +348,7 @@ test("tool-status before the form and price: communicate and assistant whole-pag
 
   // contract-negotiator and quick-answer already had it.
   assert.ok(src("app/ai/contract-negotiator/page.tsx").includes('useToolUsable("contract-negotiator")'));
-  assert.ok(src("app/ai/quick-answer/page.tsx").includes('useToolUsable("quick-answer")'));
+  assert.ok(src("app/ai/assistant/_QuickAnswerMode.tsx").includes('useToolUsable("quick-answer")'));
 });
 
 test("the validators ask «صفتك أو صفة موكّلك» (wording kept from the 7 Nov opening; still true for a lawyer's own case)", () => {

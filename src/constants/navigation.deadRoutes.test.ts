@@ -135,7 +135,7 @@ test("isDeadHref: registry pages, [param] patterns, query and hash ignored, neve
   assert.equal(isDeadHref("/dashboard/firm/marketplace", "firm"), false, "the firm's market page is live (open requests)");
   assert.equal(isDeadHref("/dashboard/lawyer/marketplace", "lawyer"), false);
   assert.equal(isDeadHref("/dashboard/firm/cases", "firm"), false);
-  assert.equal(isDeadHref("/ai/quick-answer", "individual"), false, "a tool-status page is live");
+  assert.equal(isDeadHref("/ai/assistant?mode=quick", "individual"), false, "a tool-status page is live");
   assert.equal(isDeadHref("/laws", null), false);
   assert.equal(isDeadHref("https://example.com/ai/compare", "lawyer"), false, "external");
   assert.equal(isDeadHref("#section", "lawyer"), false, "anchor");
@@ -166,7 +166,7 @@ test("withoutDeadNavItems: dead rows go recursively, an emptied heading goes, an
   const items: NavItem[] = [
     { label: "المكتبة", href: "/laws" },
     { label: "قائمة", href: "#", children: [{ label: "x", href: "/ai/compare" }, { label: "y", href: "/dashboard/firm/tasks" }] },
-    { label: "قائمة ٢", href: "#", children: [{ label: "z", href: "/ai/quick-answer" }, { label: "w", href: "/laws", badge: "قريباً" }] },
+    { label: "قائمة ٢", href: "#", children: [{ label: "z", href: "/ai/assistant?mode=quick" }, { label: "w", href: "/laws", badge: "قريباً" }] },
   ] as NavItem[];
   const out = withoutDeadNavItems(items, "lawyer");
   assert.deepEqual(out.map((i) => i.label), ["المكتبة", "قائمة ٢"]);
@@ -180,20 +180,25 @@ test("isBetaParkedHref: the whole /marketplace tree and nothing else", () => {
   for (const h of ["/dashboard/firm/marketplace", "/marketplaces", "/services", "https://x.test/marketplace", null]) assert.equal(isBetaParkedHref(h), false, String(h));
 });
 
-test("/ai/consult: lawyer, firm and admin → the advanced assistant; every other account and the visitor → the quick question", () => {
-  for (const t of ["lawyer", "firm", "admin"]) assert.equal(legacyConsultTarget(t), "/ai/assistant", t);
-  for (const t of ["individual", "corporate", "micro", "provider", "government", "ngo", null, undefined]) {
-    assert.equal(legacyConsultTarget(t), "/ai/quick-answer", String(t));
+// l28 Track M item A (owner ٩) changed this pin on purpose: the quick question
+// and the advanced assistant are one page, «المستشار القانوني الذكي» at
+// /ai/assistant, whose default mode is chosen by the account (chat for the
+// lawyer and the firm, the quick question for everyone else). The proxy's
+// temporary redirect carries no query, so every account goes to the bare
+// address and the page's default puts it in the right mode.
+test("/ai/consult: every account and the visitor → «المستشار القانوني الذكي»; the page picks the mode", () => {
+  for (const t of ["lawyer", "firm", "admin", "individual", "corporate", "micro", "provider", "government", "ngo", null, undefined]) {
+    assert.equal(legacyConsultTarget(t), "/ai/assistant", String(t));
   }
   assert.deepEqual([...REDIRECTED_TOOL_ROUTES], [LEGACY_CONSULT_PATH]);
-  for (const target of ["/ai/assistant", "/ai/quick-answer"]) {
+  for (const target of ["/ai/assistant"]) {
     assert.ok(existsSync(path.join(APP, ...target.split("/").filter(Boolean), "page.tsx")), `${target} is a page`);
     assert.equal(isDeadHref(target, "lawyer"), false, target);
   }
 });
 
 test("DEAD_PAGE_REDIRECTS: own keys only, each target a built page", () => {
-  assert.equal(deadPageRedirectFor("/ai/micro"), "/ai/quick-answer");
+  assert.equal(deadPageRedirectFor("/ai/micro"), "/ai/assistant", "l28: the quick question lives on /ai/assistant");
   assert.equal(deadPageRedirectFor("/ai/micro/"), null, "exact path only");
   assert.equal(deadPageRedirectFor("/ai/consult"), null, "/ai/consult depends on the account: handled apart");
   for (const k of ["constructor", "__proto__", "toString", "hasOwnProperty"]) assert.equal(deadPageRedirectFor(k), null, k);

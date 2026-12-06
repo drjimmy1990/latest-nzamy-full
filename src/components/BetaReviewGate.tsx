@@ -410,7 +410,7 @@ export default function BetaReviewGate({
   // other account gets the quick legal answer, which every account type can use.
   const alternative = canSeeLawyerTools(user.userType)
     ? { href: "/ai/draft", label: "الصائغ القانوني — صياغة المذكرات" }
-    : { href: "/ai/quick-answer", label: "المجيب القانوني السريع — سؤال وإجابة" };
+    : { href: "/ai/assistant?mode=quick", label: "المجيب القانوني السريع — سؤال وإجابة" };
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}

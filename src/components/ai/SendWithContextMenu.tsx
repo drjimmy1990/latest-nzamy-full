@@ -3,7 +3,7 @@
 /**
  * «إرسال مع السياق إلى ▾» — T17a (batch l11), on the /ai/analyze result
  * (عصارة المرفقات). Hands the result to another tool as context, in this tab:
- *   - المساعد المتقدم: prefills its message box (assistantHandoff.ts);
+ *   - المستشار القانوني الذكي (its chat mode): prefills its message box (assistantHandoff.ts);
  *   - الصائغ القانوني: prefills the facts field (transcriptHandoff.ts, the
  *     drafter's existing ?from=transcript path).
  * Nothing is sent or charged by the move: the lawyer reviews and sends there.
@@ -17,7 +17,8 @@ import { writeAssistantHandoff } from "@/lib/ai/assistantHandoff";
 import { DRAFTER_TRANSCRIPT_URL, sessionStorageOrNull, writeTranscriptHandoff } from "@/lib/ai/transcriptHandoff";
 
 const TARGETS = [
-  { id: "assistant", label: "المساعد المتقدم", url: "/ai/assistant" },
+  // l28 (owner ٩): the assistant is the chat mode of «المستشار القانوني الذكي».
+  { id: "assistant", label: "المستشار القانوني الذكي", url: "/ai/assistant?mode=chat" },
   { id: "drafter", label: "الصائغ القانوني", url: DRAFTER_TRANSCRIPT_URL },
 ] as const;
 

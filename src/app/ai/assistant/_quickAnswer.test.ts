@@ -1,10 +1,13 @@
 /**
  * _quickAnswer.test.ts — the quick answer's pure copy and its sidebar rows (S3-06).
+ * l28 Track M item A (owner ٩): moved with the quick answer from /ai/quick-answer
+ * into «المستشار القانوني الذكي» (/ai/assistant); the page strings it pins are
+ * now in _QuickAnswerMode.tsx, and the two sidebar rows became one, on purpose.
  *
  * Owner P-12 (1 Dec 2026, l21): 5 points (was 10, ٤١٢); the roles stay as they are. Owner ٤١٣
  * option A: an answer with no library text is shown under a label, charged.
  *
- * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/app/ai/quick-answer/_quickAnswer.test.ts
+ * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/app/ai/assistant/_quickAnswer.test.ts
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +25,7 @@ import { LAWYER_SIDEBAR, FIRM_SIDEBAR } from "../../../constants/navigation.side
 import { AI_TOOLS } from "../../../lib/ai/tools.ts";
 
 const rows = (sidebar: typeof LAWYER_SIDEBAR) => sidebar.flatMap((g) => g.items);
-const page = () => readFileSync(join(process.cwd(), "src/app/ai/quick-answer/page.tsx"), "utf8");
+const page = () => readFileSync(join(process.cwd(), "src/app/ai/assistant/_QuickAnswerMode.tsx"), "utf8");
 
 test("four neutral examples: no invented numbers, Latin or Arabic-Indic", () => {
   assert.equal(QUICK_ANSWER_EXAMPLES.length, 4);
@@ -47,20 +50,17 @@ test("the follow-ups are the three real next tools", () => {
   assert.deepEqual(QUICK_ANSWER_FOLLOW_UPS.map((f) => f.labelAr), ["الرأي الفصل", "عصارة المرفقات", "المحاكي الشامل"]);
 });
 
-test("the lawyer sidebar has one quick-answer row and keeps its one assistant row", () => {
-  const lawyer = rows(LAWYER_SIDEBAR);
-  const quick = lawyer.filter((r) => r.href === "/ai/quick-answer");
-  assert.equal(quick.length, 1);
-  assert.deepEqual(
-    { label: quick[0].label, labelEn: quick[0].labelEn, icon: quick[0].icon, badge: quick[0].badge },
-    { label: "سؤال قانوني سريع", labelEn: "Quick Legal Q&A", icon: "ChatCircle", badge: "قريباً" },
-  );
-  const assistant = lawyer.filter((r) => r.href === "/ai/assistant");
-  assert.equal(assistant.length, 1);
-  assert.equal(assistant[0].label, "المساعد المتقدم");
-  assert.equal(assistant[0].labelEn, "Advanced Assistant");
-  assert.ok(lawyer.indexOf(quick[0]) < lawyer.indexOf(assistant[0]), "the quick answer sits above the assistant");
-  assert.equal(rows(FIRM_SIDEBAR).filter((r) => r.href === "/ai/quick-answer").length, 1);
+test("l28: each legal sidebar has one «المستشار القانوني الذكي» row, and none to the old quick-answer address", () => {
+  for (const [name, sidebar] of [["lawyer", LAWYER_SIDEBAR], ["firm", FIRM_SIDEBAR]] as const) {
+    const advisor = rows(sidebar).filter((r) => r.href === "/ai/assistant");
+    assert.equal(advisor.length, 1, name);
+    assert.deepEqual(
+      { label: advisor[0].label, labelEn: advisor[0].labelEn, icon: advisor[0].icon, badge: advisor[0].badge, liveToolId: advisor[0].liveToolId },
+      { label: "المستشار القانوني الذكي", labelEn: "Smart Legal Advisor", icon: "ChatCircle", badge: "قريباً", liveToolId: "quick-answer" },
+      name,
+    );
+    assert.equal(rows(sidebar).filter((r) => r.href.split("?")[0] === "/ai/quick-answer").length, 0, name);
+  }
 });
 
 test("P-12: 5 points, every registered role (٤١٧); an individual's free questions are here (register 4 / 36, l9), shown only from the server's count", () => {

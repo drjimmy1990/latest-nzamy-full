@@ -55,7 +55,6 @@ export const PRIVATE_PATH_PREFIXES: readonly string[] = Object.freeze([
   // Every sign-in page of src/proxy.ts's PROTECTED list (privatePages.test.ts
   // reads that list and fails on one missing here).
   "/ai/settings",
-  "/ai/quick-answer",
   "/ai/vault",
   "/ai/share-history",
   "/ai/secretary",

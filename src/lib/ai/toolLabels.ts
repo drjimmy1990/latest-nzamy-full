@@ -15,11 +15,12 @@ export const AI_TOOL_LABELS_AR: Readonly<Record<string, string>> = {
   "echo-job": "أداة اختبار",
   communicate: "المتحدث الذكي",
   "najiz-optimizer": "منقح ناجز",
-  "quick-answer": "سؤال قانوني سريع",
+  // l28 item A (owner ٩): both run on one page, «المستشار القانوني الذكي».
+  "quick-answer": "المستشار القانوني الذكي — سؤال سريع",
   // Q181 (batch l13): the floating help window's free legal questions.
   floating: "مساعد نظامي — سؤال قانوني مجاني",
   "library-assistant": "مساعد المكتبة",
-  assistant: "المساعد المتقدم",
+  assistant: "المستشار القانوني الذكي — محادثة",
   "canvas-card": "بطاقة الكانفاس الذكية",
   "case-brief": "عصارة المرفقات",
   "brief-check": "مراجعة وتدقيق مذكرة",
@@ -42,11 +43,12 @@ export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
   "echo-job": null,
   communicate: "/ai/communicate",
   "najiz-optimizer": "/ai/najiz-optimizer",
-  "quick-answer": "/ai/quick-answer",
+  // l28 (owner ٩): one page, two modes — each id opens its own mode (no redirect hop, R3).
+  "quick-answer": "/ai/assistant?mode=quick",
   // A window on the site's pages, not a page of its own.
   floating: null,
   "library-assistant": null,
-  assistant: "/ai/assistant",
+  assistant: "/ai/assistant?mode=chat",
   "canvas-card": null,
   "case-brief": "/ai/analyze",
   "brief-check": "/ai/brief-check",

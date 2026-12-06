@@ -110,9 +110,10 @@ test("wiring: the hook keeps the draft on insufficient points and clears it on a
   assert.match(hook, /INSUFFICIENT_POINTS_EVENT/);
   const layout = readFileSync(join(root, "src", "app", "ai", "layout.tsx"), "utf8");
   assert.match(layout, /<TopUpModalHost \/>/);
-  for (const page of [["quick-answer"], ["analyze-strength"]]) {
-    const src = readFileSync(join(root, "src", "app", "ai", ...page, "page.tsx"), "utf8");
-    assert.match(src, /useToolDraft\(/, page.join("/"));
+  // l28 (owner ٩): the quick answer moved into /ai/assistant (_QuickAnswerMode.tsx).
+  for (const file of [["assistant", "_QuickAnswerMode.tsx"], ["assistant", "page.tsx"], ["analyze-strength", "page.tsx"]]) {
+    const src = readFileSync(join(root, "src", "app", "ai", ...file), "utf8");
+    assert.match(src, /useToolDraft\(/, file.join("/"));
   }
   const result = readFileSync(join(root, "src", "app", "payments", "result", "page.tsx"), "utf8");
   assert.match(result, /<TopUpReturnLink/);

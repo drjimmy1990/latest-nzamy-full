@@ -41,7 +41,7 @@ const ROLE_META: Record<GovRole, {
 // case, hearing or activity table exists for them to come from.
 
 const AVAILABLE: { label: string; sub: string; href: string; Icon: React.ElementType }[] = [
-  { label: "السؤال القانوني السريع", sub: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", href: "/ai/quick-answer", Icon: ChatCircleDots },
+  { label: "السؤال القانوني السريع", sub: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", href: "/ai/assistant?mode=quick", Icon: ChatCircleDots },
   { label: "المكتبة القانونية",      sub: "الأنظمة واللوائح ومَوادّها والمبادئ القضائية", href: "/laws",             Icon: BookOpen },
 ];
 

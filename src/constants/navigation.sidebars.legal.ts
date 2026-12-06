@@ -30,9 +30,9 @@ export const LAWYER_SIDEBAR: SidebarGroup[] = [
     items: [
       // ١: فهم الملف أولاً
       { label: "عصارة المرفقات",           labelEn: "Attachment Analyzer", href: "/ai/analyze",     icon: "Scan" },
-      // BUG-12: «قريباً» only until the admin's tool switch opens it for this user.
-      { label: "سؤال قانوني سريع", labelEn: "Quick Legal Q&A",         href: "/ai/quick-answer",  icon: "ChatCircle", badge: "قريباً", liveToolId: "quick-answer" },
-      { label: "المساعد المتقدم", labelEn: "Advanced Assistant",         href: "/ai/assistant",  icon: "ChatCircle" },
+      // l28 item A (owner ٩): the quick question and the advanced assistant are one page, one row.
+      // BUG-12: «قريباً» only until the admin's tool switch opens the quick question (the mode every account runs) for this user.
+      { label: "المستشار القانوني الذكي", labelEn: "Smart Legal Advisor",    href: "/ai/assistant",  icon: "ChatCircle", badge: "قريباً", liveToolId: "quick-answer" },
       // ٢: الصياغة — العمل اليومي الأكثر تكراراً
       { label: "الصائغ القانوني",  labelEn: "Legal Drafter",            href: "/ai/draft",         icon: "PencilSimple", divider: true },
       { label: "المجمّع البحثي",   labelEn: "Research Collector",       href: "/ai/collector",    icon: "Tray",         badge: "جديد" },
@@ -248,7 +248,8 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
     items: [
       // ① فهم الملف أولاً (مضاف S59)
       { label: "عصارة المرفقات",              labelEn: "Attachment Analyzer", href: "/ai/analyze",        icon: "Scan" },
-      { label: "سؤال قانوني سريع",     labelEn: "Quick Legal Q&A",   href: "/ai/quick-answer",      icon: "ChatCircle",   badge: "قريباً", liveToolId: "quick-answer" },
+      // l28 item A (owner ٩): «المستشار القانوني الذكي» — the quick question and the chat on one page.
+      { label: "المستشار القانوني الذكي", labelEn: "Smart Legal Advisor", href: "/ai/assistant",   icon: "ChatCircle",   badge: "قريباً", liveToolId: "quick-answer" },
       // ② الصياغة والتحرير
       { label: "الصائغ القانوني",       labelEn: "Legal Drafter",    href: "/ai/draft",            icon: "PencilSimple", divider: true },
       { label: "المجمّع البحثي",        labelEn: "Research Collector", href: "/ai/collector",      icon: "Tray",         badge: "جديد" },

@@ -22,7 +22,7 @@ const MOUNTS: Record<string, string> = {
   "app/ai/wargaming/page.tsx": "wargaming",
   "app/ai/analyze-strength/page.tsx": "analyze-strength",
   "components/ai/caseBrief/CaseBriefStudio.tsx": "case-brief",
-  "app/ai/quick-answer/page.tsx": "quick-answer",
+  "app/ai/assistant/_QuickAnswerMode.tsx": "quick-answer",
   "components/contracts/steps/review/StepRAiReview.tsx": "contract-review",
   "app/ai/contract-negotiator/page.tsx": "contract-negotiator",
 };
@@ -55,8 +55,8 @@ test("the stage replaced the fixed waiting lines and fake motion it stands for",
     ["components/contracts/steps/draft/StepGenerate.tsx", /\{phase === "running" &&/],
     ["app/ai/contract-drafter/page.tsx", /\{run\.phase === "running" &&/],
     ["components/ai/caseBrief/CaseBriefStudio.tsx", /repeat: Infinity/],
-    ["app/ai/quick-answer/page.tsx", /repeat: Infinity/],
-    ["app/ai/quick-answer/page.tsx", /يبحث في مكتبة الأنظمة ثم يكتب الإجابة/],
+    ["app/ai/assistant/_QuickAnswerMode.tsx", /repeat: Infinity/],
+    ["app/ai/assistant/_QuickAnswerMode.tsx", /يبحث في مكتبة الأنظمة ثم يكتب الإجابة/],
     ["app/ai/legal-opinion/_components/AiOpinionPanel.tsx", /c\.running/],
   ];
   for (const [file, pattern] of gone) assert.doesNotMatch(src(file), pattern, file);
@@ -71,7 +71,7 @@ test("R30: a legacy held run reads the one sentence, with no promise of a team r
     "app/ai/wargaming/page.tsx",
     "app/ai/analyze-strength/page.tsx",
     "components/ai/caseBrief/CaseBriefStudio.tsx",
-    "app/ai/quick-answer/page.tsx",
+    "app/ai/assistant/_QuickAnswerMode.tsx",
     "app/ai/legal-opinion/_components/AiOpinionPanel.tsx",
     "components/contracts/steps/review/StepRAiReview.tsx",
     "app/ai/contract-negotiator/page.tsx",

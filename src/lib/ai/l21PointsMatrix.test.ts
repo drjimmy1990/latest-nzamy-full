@@ -55,7 +55,7 @@ const MATRIX: Record<string, Row> = {
   communicate: { price: [5, 5], paths: ["plain"], starters: [["app/ai/communicate/page.tsx", "ai-modal"]] },
   "najiz-optimizer": { price: [15, 15], paths: ["plain"], starters: [["app/ai/najiz-optimizer/page.tsx", "ai-modal"]] },
   // P-12: 5 points (was 10). An individual's ind-ai month first; the free questions too.
-  "quick-answer": { price: [5, 5], paths: ["free-question", "plan-allowance"], starters: [["app/ai/quick-answer/page.tsx", "ai-modal"]] },
+  "quick-answer": { price: [5, 5], paths: ["free-question", "plan-allowance"], starters: [["app/ai/assistant/_QuickAnswerMode.tsx", "ai-modal"]] },
   "library-assistant": {
     price: [5, 5],
     paths: ["free-question", "founder-credit"],
@@ -186,7 +186,7 @@ test("P-01: every place that starts a priced tool answers a short balance with Â
 test("P-01: an ind-ai subscriber whose month is used and whose points are short (402 plan_allowance_used) gets the wallet top-up link", () => {
   // useAiRun opens the modal only on insufficient_points; the two plan-allowance tools answer this code on the page.
   assert.match(read("lib/ai/runCore.ts"), /code: "plan_allowance_used",\s*price,\s*topupHref: PLAN_ALLOWANCE_TOPUP_HREF/);
-  for (const page of ["app/ai/quick-answer/page.tsx", "app/ai/simple-contract/_components/SimpleContractTool.tsx"]) {
+  for (const page of ["app/ai/assistant/_QuickAnswerMode.tsx", "app/ai/simple-contract/_components/SimpleContractTool.tsx"]) {
     const src = read(page);
     assert.match(src, /plan_allowance_used[\s\S]{0,400}?PLAN_ALLOWANCE_COPY\.topupLink/, page);
   }

@@ -34,12 +34,15 @@ test("item 4: the template drawer sends a non-lawyer to a consultation, not to t
 // Owner item ١٧ (1 Dec 2026, batch l24) supersedes «the admin stays»: the page
 // is gone, so the address redirects every account — the lawyer, the firm and
 // the admin to the assistant, everyone else to the quick question.
-test("item 6: /ai/consult sends lawyers AND law firms (and now the admin) to the assistant, everyone else to the quick question", () => {
+// l28 Track M item A (owner ٩) changed this pin on purpose: the assistant and
+// the quick question are one page, so /ai/consult sends every account to it and
+// the page's default mode follows the account (src/app/ai/assistant/_mode.ts).
+test("item 6: /ai/consult sends every account to «المستشار القانوني الذكي», which opens the chat for lawyers and firms", () => {
   const page = src("app/ai/consult/page.tsx");
   assert.match(page, /router\.replace\(legacyConsultTarget\(isLoggedIn \? userType : null\)\);/);
   assert.doesNotMatch(page, /GatedToolScreen|BetaReviewGate/, "the gated chat mock is back");
   const routes = src("constants/navigation.deadRoutes.ts");
-  assert.match(routes, /return canSeeLawyerTools\(userType\) \? "\/ai\/assistant" : "\/ai\/quick-answer";/);
+  assert.match(routes, /export function legacyConsultTarget\(_userType\?: string \| null\): "\/ai\/assistant" \{\s*return "\/ai\/assistant";/);
   for (const t of ["lawyer", "firm", "admin"]) assert.ok(canSeeLawyerTools(t), t);
   for (const t of ["individual", "corporate", "micro", "ngo", "government", "provider", null]) assert.ok(!canSeeLawyerTools(t), String(t));
 });

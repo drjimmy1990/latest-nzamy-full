@@ -68,10 +68,10 @@ export async function askAssistant(
       chargedPoints: typeof json.chargedPoints === "number" ? json.chargedPoints : 0,
     };
   }
-  if (res.status === 401) return { ok: false, text: "سجّل الدخول لاستخدام المساعد المتقدم", citations: [], code };
+  if (res.status === 401) return { ok: false, text: "سجّل الدخول لاستخدام المستشار القانوني الذكي", citations: [], code };
   if (code === "case_not_found") return { ok: false, text: typeof json.error === "string" ? json.error : FALLBACK, citations: [], conversationId, code };
   // Lawyers and firms (owner ٤١٧, 8 Nov); the library's AI tier still gates it, in this tool's name.
-  const library = libraryToolRefusal(code, "المساعد المتقدم", input.userType ?? null);
+  const library = libraryToolRefusal(code, "المستشار القانوني الذكي", input.userType ?? null);
   if (library) return { ok: false, text: library.text, citations: [], conversationId, code };
   return { ok: false, text: typeof json.error === "string" && json.error ? json.error : FALLBACK, citations: [], conversationId, code };
 }

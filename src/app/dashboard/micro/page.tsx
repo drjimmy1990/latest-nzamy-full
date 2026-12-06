@@ -61,7 +61,7 @@ const NAV_LINKS: { href?: string; hrefSuffix?: string; labelAr: string; labelEn:
 // the proxy now sends that address to /ai/quick-answer) cards are gone. The
 // quick legal question is the one AI tool a small business can use today.
 const AI_TOOLS = [
-  { href: "/ai/quick-answer",   labelAr: "اسأل سؤالاً قانونياً", labelEn: "Ask a Legal Question", descAr: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", descEn: "One question, an answer grounded in Saudi law", icon: ChatCircle, primary: true },
+  { href: "/ai/assistant?mode=quick",   labelAr: "اسأل سؤالاً قانونياً", labelEn: "Ask a Legal Question", descAr: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", descEn: "One question, an answer grounded in Saudi law", icon: ChatCircle, primary: true },
 ];
 
 const CONTRACT_TEMPLATES = [

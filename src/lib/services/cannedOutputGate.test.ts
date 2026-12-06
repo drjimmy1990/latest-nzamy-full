@@ -198,7 +198,8 @@ test("/ai/micro has no canned output", () => {
   assert.ok(!body.includes("CONTRACT_CASES"));
   assert.ok(!AI_TOOLS["contract-drafter"].roles.includes("micro"), "the drafter is lawyer and firm only");
   // Owner ١٢٢ (batch l12): the legal opinion is lawyer + firm only, so the quick answer is the guidance left.
-  assert.match(page, /const GUIDANCE_LINKS[\s\S]*href: "\/ai\/quick-answer"/);
+  // l28 (owner ٩): the quick question's address is «المستشار القانوني الذكي» in its quick mode.
+  assert.match(page, /const GUIDANCE_LINKS[\s\S]*href: "\/ai\/assistant\?mode=quick"/);
   assert.ok(!body.includes('href: "/ai/legal-opinion"'), "a micro account is not sent to the lawyer-only legal opinion");
   assert.ok(AI_TOOLS["quick-answer"].roles.includes("micro"), "quick-answer runs for a micro account");
   assert.ok(!AI_TOOLS["legal-opinion-consult"].roles.includes("micro"));
@@ -430,7 +431,8 @@ test("contract-negotiator runs the real job", () => {
 
 test("quick answer and case brief read tool-status before any price or form: no price, then a 423", () => {
   const gates: Array<[string, string, string, string, string]> = [
-    ["app/ai/quick-answer/page.tsx", "quick-answer", "export default function QuickAnswerPage", "function QuickAnswerTool", "<QuickAnswerTool"],
+    // l28 (owner ٩): the quick answer is a mode of /ai/assistant; its gate is the exported QuickAnswerMode.
+    ["app/ai/assistant/_QuickAnswerMode.tsx", "quick-answer", "export function QuickAnswerMode", "function QuickAnswerTool", "<QuickAnswerTool"],
     ["components/ai/caseBrief/CaseBriefStudio.tsx", "case-brief", "export default function CaseBriefStudio", "function CaseBriefTool", "<CaseBriefTool"],
   ];
   for (const [file, tool, gateStart, toolStart, mount] of gates) {

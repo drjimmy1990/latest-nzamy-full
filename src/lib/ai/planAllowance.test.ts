@@ -294,7 +294,7 @@ test("a free individual refused on the quick answer is pointed to the smart plan
   // every other page / type: unchanged
   assert.match(libraryToolRefusal("library_tier", "x", "individual")!.text, /غير متاح لنوع حسابك/);
   assert.doesNotMatch(libraryToolRefusal("library_tier", "x", "lawyer", true)!.text, /الباقة الذكية/);
-  assert.match(read("../../app/ai/quick-answer/page.tsx"), /libraryToolRefusal\(run\.code, "سؤال قانوني سريع", user\.userType, true\)/);
+  assert.match(read("../../app/ai/assistant/_QuickAnswerMode.tsx"), /libraryToolRefusal\(run\.code, "سؤال قانوني سريع", user\.userType, true\)/);
 });
 
 test("the runs route passes the counter and opens the quick answer for every individual (٢٥١, l20)", () => {
@@ -319,7 +319,7 @@ test("the screen line: «بقي لك X من Y» while some is left, the used not
   assert.deepEqual(parseToolPointsAnswer({ charged: true, available: 5, planAllowance: { kind: "x", left: 1, limit: 2 } }), { charged: true, available: 5 });
   assert.deepEqual(parseToolPointsAnswer({ charged: true, available: 5, planAllowance: { kind: "work", left: 3, limit: 2 } }), { charged: true, available: 5 });
   // the two pages link the refusal to the top-up
-  for (const rel of ["../../app/ai/quick-answer/page.tsx", "../../app/ai/simple-contract/_components/SimpleContractTool.tsx"]) {
+  for (const rel of ["../../app/ai/assistant/_QuickAnswerMode.tsx", "../../app/ai/simple-contract/_components/SimpleContractTool.tsx"]) {
     assert.match(read(rel), /run\.code === "plan_allowance_used" && \(/, rel);
     assert.match(read(rel), /href=\{PLAN_ALLOWANCE_TOPUP_HREF\}/, rel);
   }

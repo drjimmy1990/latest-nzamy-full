@@ -81,7 +81,6 @@ const ROUTES = [
   "/ai/ngo/volunteer-contract",
   "/ai/orders",
   "/ai/procedures",
-  "/ai/quick-answer",
   "/ai/report-generator",
   "/ai/secretary",
   "/ai/smart-inspector",

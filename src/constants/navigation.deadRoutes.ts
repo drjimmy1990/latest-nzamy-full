@@ -154,7 +154,7 @@ export const COMING_SOON_PAGE_ROUTES: readonly string[] = [
 export const DEFERRED_PAGE_ROUTES: Readonly<Record<string, string>> = Object.freeze({
   "/ai/secretary": "the page itself says «مؤجّل بقرار المالك (قريباً)» (owner ١١٥)",
   "/ai/tracker": "it redirects to /ai/corp/corpmind, a «قريباً» page",
-  "/ai/micro": "three «قريباً» cases beside one link to /ai/quick-answer; the proxy sends it there (item ١٧)",
+  "/ai/micro": "three «قريباً» cases beside one link to the quick question; the proxy sends it to /ai/assistant (item ١٧, l28)",
   "/media": "its heading is «قريباً» — no media item has been published (l24 integration, item ١٧: the navbar linked it with a «جديد» badge)",
   "/lawyers/browse": "its layout shows «دليل المحامين قيد التجهيز» while the public directory is closed (owner q٦٥, l27 — src/lib/lawyers/directoryStatus.ts)",
 });
@@ -283,12 +283,15 @@ export function withoutDeadNavItems(items: NavItem[], userType?: string | null):
 export const LEGACY_CONSULT_PATH = "/ai/consult";
 
 /**
- * Where /ai/consult sends an account (owner item ١٧): the lawyer, the law firm
- * and the admin (who passes every lawyer tool) to the advanced assistant; every
- * other account and the visitor to the quick legal question.
+ * Where /ai/consult sends an account (owner item ١٧). l28 Track M item A
+ * (owner ٩): the quick legal question and the advanced assistant are one page,
+ * «المستشار القانوني الذكي» at /ai/assistant, so every account and the visitor
+ * go there; the page opens the chat for the lawyer and the firm and the quick
+ * question for everyone else (src/app/ai/assistant/_mode.ts). The bare address
+ * on purpose: the proxy's temporary redirect sets only the path.
  */
-export function legacyConsultTarget(userType: string | null | undefined): "/ai/assistant" | "/ai/quick-answer" {
-  return canSeeLawyerTools(userType) ? "/ai/assistant" : "/ai/quick-answer";
+export function legacyConsultTarget(_userType?: string | null): "/ai/assistant" {
+  return "/ai/assistant";
 }
 
 /**
@@ -297,7 +300,8 @@ export function legacyConsultTarget(userType: string | null | undefined): "/ai/a
  * redirect goes and no browser has cached it.
  */
 export const DEAD_PAGE_REDIRECTS: Readonly<Record<string, string>> = Object.freeze({
-  "/ai/micro": "/ai/quick-answer",
+  // l28 (owner ٩): the quick question lives on /ai/assistant (the page's default mode for a business).
+  "/ai/micro": "/ai/assistant",
 });
 
 /** The proxy's temporary target for a removed address, or null (own keys only). */

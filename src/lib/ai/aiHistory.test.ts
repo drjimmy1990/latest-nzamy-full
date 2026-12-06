@@ -38,12 +38,12 @@ test("historyItem: date, tool, question, answer, points; refunded = 0; a review 
     input: { message: "س" }, output: { reply: "ج" }, created_at: "2026-11-20T10:00:00Z",
   };
   const item = historyItem(row)!;
-  assert.equal(item.toolLabel, "سؤال قانوني سريع");
+  assert.equal(item.toolLabel, "المستشار القانوني الذكي — سؤال سريع", "l28 (owner ٩): the merged page's name");
   assert.equal(item.points, 5);
   assert.equal(item.question, "س");
   assert.equal(item.answer, "ج");
   assert.equal(item.href, `/ai/runs/${RUN}`);
-  assert.equal(item.toolHref, "/ai/quick-answer");
+  assert.equal(item.toolHref, "/ai/assistant?mode=quick", "l28 (owner ٩): the quick question's new address");
   assert.equal(historyItem({ ...row, refunded_at: "2026-11-20T10:01:00Z" })!.points, 0);
   assert.equal(historyItem({ ...row, status: "review" })!.answer, "", "a held row's answer is not its owner's");
   assert.equal(historyItem({ ...row, tool: "library-assistant" })!.toolHref, "/laws");

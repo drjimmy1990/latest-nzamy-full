@@ -46,7 +46,6 @@ const ICON_BY_HREF: Readonly<Record<string, string>> = {
   "/ai/draft": "PencilSimple",
   "/ai/contracts": "FileText",
   "/ai/consult": "ChatCircle",
-  "/ai/quick-answer": "ChatCircle",
   "/ai/brief-check": "MagnifyingGlass",
   "/ai/collector": "Tray",
   "/ai/contract-drafter": "FileText",
@@ -69,7 +68,8 @@ const ICON_BY_HREF: Readonly<Record<string, string>> = {
 
 /** The admin's own AI group: every catalog tool plus the negotiator, his order, no badge. */
 export function adminAiSidebarGroup(): SidebarGroup {
-  const rows: SidebarItem[] = LAWYER_AI_TOOLS.map((t) => ({
+  // l28 (owner ٩): a row merged into another row's page is drawn once, as that row.
+  const rows: SidebarItem[] = LAWYER_AI_TOOLS.filter((t) => !t.mergedInto).map((t) => ({
     label: t.titleAr,
     labelEn: t.titleEn,
     href: t.href,

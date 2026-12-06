@@ -353,7 +353,7 @@ function shown(rel: string): string {
 }
 
 test("٤١٢ / P-12: the quick-answer page prints only the registry's price (5), never a typed one", () => {
-  const page = shown("app/ai/quick-answer/page.tsx");
+  const page = shown("app/ai/assistant/_QuickAnswerMode.tsx");
   assert.ok(page.includes('aiToolPriceText("quick-answer", "ar")'));
   assert.equal((page.match(/aiToolPriceText\("quick-answer"/g) ?? []).length, 1);
   assert.ok(!/[٠-٩0-9]+\s?(نقطة|نقاط)/.test(page), "the price is read, not typed");
@@ -399,7 +399,7 @@ test("task 4: the tool pages print the constant the registry charges", () => {
     assert.equal(AI_TOOLS["legal-drafter"].price({ kind }, { pages: null, turn: 0 }), DRAFT_KINDS[kind].price, kind);
   }
   // The helper's labels where a page had a typed number.
-  assert.match(shown("app/ai/quick-answer/page.tsx"), /\{aiToolPriceText\("quick-answer", "ar"\)\} للسؤال/);
+  assert.match(shown("app/ai/assistant/_QuickAnswerMode.tsx"), /\{aiToolPriceText\("quick-answer", "ar"\)\} للسؤال/);
   // l27: «خريطة القضية»'s toolbar (the old canvas is deleted)
   assert.match(shown("components/dashboard/caseMap/StrategicMapToolbar.tsx"), /\(\$\{aiToolPriceText\("canvas-card", "ar"\)\}\)/);
   assert.match(shown("app/ai/najiz-optimizer/page.tsx"), /اختصر بالذكاء الاصطناعي \(\$\{aiToolPriceText\("najiz-optimizer", "ar"\)\}\)/);

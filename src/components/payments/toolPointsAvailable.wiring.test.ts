@@ -17,7 +17,7 @@ const IMPORT = 'import ToolPointsAvailable from "@/components/payments/ToolPoint
 
 // [file, the tool attribute as written]
 const SCREENS: Array<[string, string]> = [
-  ["app/ai/quick-answer/page.tsx", 'tool="quick-answer"'],
+  ["app/ai/assistant/_QuickAnswerMode.tsx", 'tool="quick-answer"'],
   ["app/ai/analyze-strength/page.tsx", 'tool="analyze-strength"'],
   ["app/ai/assistant/page.tsx", 'tool="assistant"'],
   ["app/ai/brief-check/page.tsx", 'tool="brief-check"'],
