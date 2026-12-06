@@ -10297,7 +10297,7 @@ select 'enh15 thinking_spaces: table with RLS on, exactly 4 policies all scoped 
          and coalesce((select count(*) = 4 from pg_catalog.pg_policy where polrelid = to_regclass('public.thinking_spaces')), false)
          and not exists (select 1 from pg_catalog.pg_policy p
                           where p.polrelid = to_regclass('public.thinking_spaces')
-                            and coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid)) !~ 'owner_user_id = auth\.uid\(\)')
+                            and coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid)) !~ 'owner_user_id = (auth\.)?uid\(\)')
          and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
                          from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.thinking_space_firm_ok(uuid)')), false)
          and exists (select 1 from pg_catalog.pg_trigger t

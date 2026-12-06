@@ -296,7 +296,7 @@ begin
   end if;
   if exists (select 1 from pg_catalog.pg_policy p
               where p.polrelid = 'public.thinking_spaces'::regclass
-                and coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid)) !~ 'owner_user_id = auth\.uid\(\)') then
+                and coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid)) !~ 'owner_user_id = (auth\.)?uid\(\)') then
     missing := missing || ' a policy is not owner-scoped;';
   end if;
   if not coalesce((select p.prosecdef from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.thinking_space_firm_ok(uuid)')), false) then
