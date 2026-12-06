@@ -9733,6 +9733,11 @@ select 'l21 points (P-02): LAWYER30 library_30d_launch_v3 exists, and when activ
                         or (c.starts_at = '2026-12-01 00:00:00+03'::timestamptz
                             and c.ends_at in ('2026-12-31 23:59:59+03'::timestamptz, '2027-01-31 23:59:59+03'::timestamptz) -- l24: extended by 20261224_10
                             and c.plan_ref = 'lib-m1')
+                        -- l28 (20261229_10): after laws_offer_set_stage1_start the row is the free stage, [least(1 Dec, start), start + 240 h)
+                        or (c.plan_ref = 'lib-m1' and c.starts_at <= c.ends_at - 240 * interval '1 hour'
+                            and exists (select 1 from public.platform_settings ps
+                                         where ps.key = 'laws_offer_stage1_starts_at' and pg_catalog.jsonb_typeof(ps.value) = 'string'
+                                           and ps.value #>> '{}' = pg_catalog.to_char((c.ends_at - 240 * interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
                    from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
 -- <<< verify:l21_lawyer30_open
 -- >>> verify:l21_quick_answer_live — batch l21 «points» (owner P-01 / ٢٥١): quick-answer open, never with charging off
@@ -10159,6 +10164,12 @@ select 'l24_offer: LAWYER30 open 2026-12-01 00:00+03 → 2027-01-31 23:59:59+03 
                         or (c.starts_at = '2026-12-01 00:00:00+03'::timestamptz
                             and c.ends_at = '2027-01-31 23:59:59+03'::timestamptz
                             and c.plan_ref = 'lib-m1' and c.coupon_code = 'LAWYER30' and c.trial_days = 30)
+                        -- l28 (20261229_10): after laws_offer_set_stage1_start the row is the free stage, [least(1 Dec, start), start + 240 h)
+                        or (c.plan_ref = 'lib-m1' and c.coupon_code = 'LAWYER30' and c.trial_days = 30
+                            and c.starts_at <= c.ends_at - 240 * interval '1 hour'
+                            and exists (select 1 from public.platform_settings ps
+                                         where ps.key = 'laws_offer_stage1_starts_at' and pg_catalog.jsonb_typeof(ps.value) = 'string'
+                                           and ps.value #>> '{}' = pg_catalog.to_char((c.ends_at - 240 * interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
                    from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
 -- <<< verify:l24_offer
 
@@ -10376,3 +10387,30 @@ select 'l27 request limit: trg_03_service_requests_request_limit (BEFORE INSERT,
        and not coalesce(pg_catalog.has_function_privilege('authenticated', to_regprocedure('public.service_requests_request_limit()')::oid, 'execute'), true)
        and not coalesce(pg_catalog.has_function_privilege('anon', to_regprocedure('public.service_requests_request_limit()')::oid, 'execute'), true) as ok;
 -- <<< verify:l27_request_limit
+-- >>> verify:l28_laws_offer (batch l28 Track O: /laws-offer in three stages — free, 150, 300)
+-- Run 20261229_10 BEFORE the deploy. Before it: f. After it: t (the key may still be empty = legacy).
+-- After the deploy the admin switch — select public.laws_offer_set_stage1_start('2026-12-10 00:00:00+03'); —
+-- keeps this t: once the key is set, the LAWYER30 row must end exactly 240 h after it.
+-- Docker: supabase/tests/rls/l28_laws_offer.test.sql
+select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stage / paid check / paid grant / switch functions SECURITY DEFINER with an empty search_path and service role only, the LAWYER30 redemption writes the claim, and once the stage-1 key is set the LAWYER30 row ends 240 h after it (run 20261229_10)' as check,
+       coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.laws_offer_claims')), false)
+       and not coalesce(pg_catalog.has_table_privilege('authenticated', to_regclass('public.laws_offer_claims')::oid, 'INSERT'), true)
+       and not coalesce(pg_catalog.has_table_privilege('anon', to_regclass('public.laws_offer_claims')::oid, 'SELECT'), true)
+       and coalesce((select pg_catalog.bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                                and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                                                and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                                and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                            and pg_catalog.count(*) = 5
+                       from pg_catalog.pg_proc p
+                      where p.oid in (to_regprocedure('public.laws_offer_stage1_start()'),
+                                      to_regprocedure('public.laws_offer_stage(timestamp with time zone)'),
+                                      to_regprocedure('public.laws_offer_paid_check(uuid)'),
+                                      to_regprocedure('public.laws_offer_paid_grant(uuid)'),
+                                      to_regprocedure('public.laws_offer_set_stage1_start(timestamp with time zone)'))), false)
+       and coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)')),
+                                      'insert into public.laws_offer_claims') > 0, false)
+       and coalesce((select ps.value #>> '{}' = pg_catalog.to_char((c.ends_at - 240 * interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+                       from public.platform_settings ps
+                       left join public.verified_library_trial_campaign c on c.slug = 'library_30d_launch_v3'
+                      where ps.key = 'laws_offer_stage1_starts_at'), true) as ok;
+-- <<< verify:l28_laws_offer
