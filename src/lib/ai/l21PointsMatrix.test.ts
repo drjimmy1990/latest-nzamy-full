@@ -204,10 +204,12 @@ test("P-01 negative controls: the case board without its 402 branch, the assista
   assert.equal(topUpHandled(page, noDispatch, "page-dispatch"), false);
   // a page outside /ai with useAiRun alone gets no modal (the layout is /ai's)
   assert.equal(topUpHandled("app/dashboard/x/page.tsx", "const run = useAiRun();", "ai-modal"), false);
-  // the board renders the link
-  const view = read("app/dashboard/business/kanban/CaseGraphView.tsx");
-  assert.match(view, /topup: answer\.topup === true/);
-  assert.match(view, /\{aiCard\.topup && \([\s\S]*?href=\{CANVAS_CARD_TOPUP_HREF\}[\s\S]*?اشحن رصيدك/);
+  // the board renders the link (l27: «خريطة القضية»; the old canvas is deleted)
+  const canvas = read("components/dashboard/caseMap/StrategicMapCanvas.tsx");
+  const toolbar = read("components/dashboard/caseMap/StrategicMapToolbar.tsx");
+  assert.match(canvas, /topup: answer\.topup === true/);
+  assert.match(canvas, /aiTopup=\{aiCard\.topup === true\}/);
+  assert.match(toolbar, /\{p\.aiTopup && \([\s\S]*?href=\{CANVAS_CARD_TOPUP_HREF\}[\s\S]*?اشحن رصيدك/);
 });
 
 test("P-01: no client starts a priced tool from a place the matrix does not know", () => {

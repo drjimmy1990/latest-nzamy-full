@@ -3,20 +3,20 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import {
   ArrowRight, Handshake, CheckSquare, FolderOpen,
-  ChatDots, Graph, Clock, CheckCircle, Plus,
+  ChatDots, Clock, CheckCircle, Plus,
   FileText, UploadSimple, PaperPlaneTilt, FilePdf,
   Scales, DotsThree, Circle, Download, Eye,
   SealCheck, UsersThree,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 
-const CaseGraphView = dynamic(
-  () => import("@/app/dashboard/business/kanban/CaseGraphView"),
-  { ssr: false, loading: () => <div className="h-96 flex items-center justify-center text-sm opacity-40">جارٍ تحميل خريطة القضية...</div> }
-);
+// l27 (owner 6 Dec 2026, section ٦): the «خريطة القضية» tab is removed. This
+// page is a demo on fixed sample data (WS, INIT_* below — no table, no API);
+// its map fed those samples into the old hand-drawn canvas (CaseGraphView),
+// which is deleted, and the real map (CaseMap) saves to a real case, which
+// this demo does not have.
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type TaskStatus = "todo" | "inprogress" | "done";
@@ -61,26 +61,8 @@ const TABS = [
   { id: "tasks",    label: "المهام",     icon: CheckSquare },
   { id: "docs",     label: "المستندات",  icon: FolderOpen  },
   { id: "notes",    label: "الملاحظات",  icon: ChatDots    },
-  { id: "graph",    label: "خريطة القضية",     icon: Graph       },
   { id: "chat",     label: "المراسلة",   icon: PaperPlaneTilt },
 ];
-
-// ─── Graph nodes built from workspace data ────────────────────────────────────
-function buildGraphNodes() {
-  const n: any[] = [];
-  const e: any[] = [];
-  n.push({ id: "g_me",      type: "person", title: WS.myName,      desc: WS.myRole,      pos: { x: 80,  y: 200 }, author: { name: "أنا",    role: "محامي", color: "bg-[#0B3D2E]" } });
-  n.push({ id: "g_case",    type: "event",  title: WS.caseTitle,   desc: WS.caseType,    pos: { x: 420, y: 200 }, author: { name: "نظامي", role: "AI",    color: "bg-[#C8A762]" } });
-  n.push({ id: "g_partner", type: "person", title: WS.partnerName, desc: WS.partnerRole, pos: { x: 760, y: 200 }, author: { name: "شريك",  role: "محامي", color: "bg-amber-600"  } });
-  e.push({ id: "e1", from: "g_me",   to: "g_case",    type: "support", label: "محامي استئناف" });
-  e.push({ id: "e2", from: "g_partner", to: "g_case", type: "support", label: "محامي درجة أولى" });
-  INIT_DOCS.forEach((d, i) => {
-    n.push({ id: `g_doc_${i}`, type: "doc", title: d.name, desc: d.date, pos: { x: 200 + i * 260, y: 420 }, author: { name: "ملف", role: "مستند", color: "bg-slate-500" } });
-    e.push({ id: `e_doc_${i}`, from: "g_case", to: `g_doc_${i}`, type: "neutral", label: "مرفق" });
-  });
-  return { nodes: n, edges: e };
-}
-const GRAPH_DATA = buildGraphNodes();
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function WorkspacePage() {
@@ -299,29 +281,6 @@ export default function WorkspacePage() {
                     <p className="text-sm">لا توجد ملاحظات بعد</p>
                   </div>
                 )}
-              </div>
-            </div>
-          )}
-
-          {/* ── GRAPH ── */}
-          {tab === "graph" && (
-            <div className={`${card} overflow-hidden`} style={{ height: "560px" }}>
-              <div className={`p-3 border-b flex items-center gap-2 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
-                <Graph size={14} weight="duotone" className="text-[#0B3D2E] dark:text-emerald-400" />
-                <p className={`text-[12px] font-semibold ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-                  جراف القضية المشتركة — {WS.caseTitle}
-                </p>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full mr-auto ${isDark ? "bg-[#C8A762]/10 text-[#C8A762]" : "bg-[#C8A762]/10 text-[#0B3D2E]"}`}>
-                  ذكاء نظامي
-                </span>
-              </div>
-              <div className="h-[calc(100%-48px)]">
-                <CaseGraphView
-                  isDark={isDark}
-                  isGlobal={false}
-                  initialNodes={GRAPH_DATA.nodes}
-                  initialEdges={GRAPH_DATA.edges}
-                />
               </div>
             </div>
           )}

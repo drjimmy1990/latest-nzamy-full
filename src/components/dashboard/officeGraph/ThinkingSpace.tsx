@@ -69,6 +69,7 @@ import { GraphAutosave, canonicalJson, type AutosaveStatus } from "@/lib/service
 import { getOfficeGraph } from "@/lib/services/officeGraphService";
 import { toArabicDigits } from "@/lib/services/arabicCount";
 import { caseMapHref } from "./officeView";
+import { NEW_CARD_SIZE, placeNewCard } from "./thinkingSpacePlacement";
 import {
   SpaceReadError,
   getOwnSpace,
@@ -526,14 +527,24 @@ function OwnSpaceBoard({ base, isDark }: { base: "lawyer" | "firm"; isDark: bool
     });
   }, []);
 
-  /** A new card goes to the middle of what is on screen, a little off the last one. */
-  const placeNew = useCallback((count: number) => {
+  /**
+   * A new card goes to the middle of what is on screen, or — when a card sits
+   * there — to the nearest free spot around it (l27, owner 6 Dec: a note then
+   * a case no longer land on top of each other). The cards are read as drawn,
+   * with their measured size (thinkingSpacePlacement.ts).
+   */
+  const placeNew = useCallback(() => {
     const rect = wrapRef.current?.getBoundingClientRect();
     const centre = rect
       ? rf.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
       : { x: 0, y: 0 };
-    const step = (count % 6) * 24;
-    return { x: Math.round(centre.x - 115 + step), y: Math.round(centre.y - 60 + step) };
+    const boxes = rf.getNodes().map((n) => ({
+      x: n.position.x,
+      y: n.position.y,
+      width: n.measured?.width ?? n.width ?? NEW_CARD_SIZE.width,
+      height: n.measured?.height ?? n.height ?? NEW_CARD_SIZE.height,
+    }));
+    return placeNewCard(centre, boxes);
   }, [rf]);
 
   const addNode = useCallback((node: SpaceNode) => {
@@ -545,7 +556,7 @@ function OwnSpaceBoard({ base, isDark }: { base: "lawyer" | "firm"; isDark: bool
   const addNote = useCallback(() => {
     if (nodes.length >= L.cards) return;
     const id = newFreeBoardId("c");
-    addNode({ id, type: "note", position: placeNew(nodes.length), data: { title: "", text: "", color: NEW_NOTE_COLOR } });
+    addNode({ id, type: "note", position: placeNew(), data: { title: "", text: "", color: NEW_NOTE_COLOR } });
     setFocusId(id);
   }, [nodes.length, addNode, placeNew]);
 
@@ -553,7 +564,7 @@ function OwnSpaceBoard({ base, isDark }: { base: "lawyer" | "firm"; isDark: bool
     setPickerOpen(false);
     if (nodes.length >= L.cards) return;
     setTitles((t) => ({ ...t, [caseId]: title }));
-    addNode({ id: newFreeBoardId("c"), type: "case", position: placeNew(nodes.length), data: { caseId } });
+    addNode({ id: newFreeBoardId("c"), type: "case", position: placeNew(), data: { caseId } });
   }, [nodes.length, addNode, placeNew]);
 
   const onBoard = useMemo(

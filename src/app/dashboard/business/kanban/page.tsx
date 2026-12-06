@@ -13,10 +13,10 @@
 //     reads «غداً» on a card and does not act has been actively misled.
 //   - the drag/drop and checklist controls over that array, which wrote to
 //     React state and nothing else.
-//   - the graph view (CaseGraphView + _graph-model.ts +
-//     _use-case-graph-state.ts), which was fed from the same cards. Those
-//     files are left in place, unimported, for whoever binds them to real
-//     data; nothing in the compiled business bundle reaches them from here.
+//   - the graph view (CaseGraphView + _use-case-graph-state.ts), which was
+//     fed from the same cards. Both were deleted in l27 (owner 6 Dec 2026):
+//     every case file now mounts «خريطة القضية» (components/dashboard/caseMap),
+//     which still reads _graph-model.ts and the other _graph-* helpers here.
 //
 // There is no board/column/card table in the schema. The company's real
 // matters are `service_requests` rows, listed on /dashboard/business.

@@ -27,6 +27,8 @@ export const QUESTION_MAX = 2000;
 export interface ResearchAnswer {
   text: string;
   cites: Citation[];
+  /** l27 P1: the court principles the search found and the answer did not cite. */
+  consulted?: Citation[];
   action?: LibraryAiAction;
   refused: boolean;
 }
@@ -77,7 +79,7 @@ export function useLibraryResearch() {
       );
       if (res.conversationId) conversationRef.current = res.conversationId;
       setTurns((prev) => prev.map((t) => (t.id === id
-        ? { ...t, answer: { text: res.text, cites: asCitations(res.citations), action: res.action, refused: res.refused === true } }
+        ? { ...t, answer: { text: res.text, cites: asCitations(res.citations), consulted: asCitations(res.consulted), action: res.action, refused: res.refused === true } }
         : t)));
       // The citation check is written after the answer: one last read for the folded steps.
       await watch.finish();

@@ -188,7 +188,7 @@ test("source: /api/library/init counts the page's children in chunked in (…) r
   assert.match(init, /\.\.\.\(childCount > 0 \? \{ sub_legislation_count: childCount \} : \{\}\),/);
 });
 
-test("source: the law page keeps subLegislation through its whitelist and lists it under the «التشريعات الفرعية» tab", () => {
+test("source: the law page keeps subLegislation through its whitelist; its files open from «تشريعات مرتبطة (N)»", () => {
   const page = read("../../../../laws/[slug]/page.tsx");
   const data = read("../../../../laws/data.ts");
   const section = read("../../../../laws/[slug]/_sub-legislation.tsx");
@@ -198,12 +198,16 @@ test("source: the law page keeps subLegislation through its whitelist and lists 
   // Owner spec 06 (l14): no permanent box; the tab's options carry the list (merged first, then linked).
   assert.doesNotMatch(page, /<SubLegislationSection\b/);
   assert.match(page, /children: law\?\.subLegislation\?\.children/);
-  assert.match(page, /<SubLegislationOptions\s+key=\{law\.slug\}\s+options=\{regOptions\}/);
+  // l27 (owner 6 Dec §٦): the tab's row lists the merged regulations only; every
+  // child opens from the header's «تشريعات مرتبطة (N)» (relatedLegislation, relation
+  // «child» — _related-legislation.test.ts), no dashed chip in the page body.
+  assert.match(page, /<SubLegislationOptions\s+key=\{law\.slug\}\s+options=\{regBarOptions\}/);
+  assert.match(page, /relatedLegislation: readRelatedLegislation\(data\.relatedLegislation\),/);
   assert.match(options, /if \(instruments\.length > 0 \|\| index\.length > 0\) \{[\s\S]*?kind: "merged"[\s\S]*?for \(const child of input\.children \?\? \[\]\)/, "merged first, then linked");
-  // three, then «عرض المزيد (N)»; each linked child opens its page
+  // three, then «عرض المزيد (N)»
   assert.match(options, /export const REG_OPTIONS_SHOWN = 3;/);
   assert.match(section, /`عرض المزيد \(\$\{more\}\)`/);
-  assert.match(section, /href=\{`\/laws\/\$\{encodeURIComponent\(o\.slug\)\}`\}/);
+  assert.doesNotMatch(section, /href=\{`\/laws\/\$\{encodeURIComponent\(o\.slug\)\}`\}/);
   assert.doesNotMatch(section, /text-gray-(?:100|200)\b/, "dark-mode gray-token trap");
 });
 

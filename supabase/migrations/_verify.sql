@@ -10311,3 +10311,68 @@ select 'enh15 thinking_spaces: table with RLS on, exactly 4 policies all scoped 
          and not coalesce(has_column_privilege('authenticated', 'public.thinking_spaces', 'owner_user_id', 'UPDATE'), true)
        end as ok;
 -- <<< verify:enh15_thinking_spaces
+
+-- >>> verify:l27_accounts (batch l27: the service-request limit's index; the team's typed-in journal drafts in the automatic gate)
+-- Run 20261228_20 (any time). Before it: f. After it: t.
+select 'l27 accounts: service_requests carries the (requester_user_id, created_at) index the request limit counts on (run 20261228_20)' as check,
+       exists (select 1
+                 from pg_catalog.pg_index i
+                 join pg_catalog.pg_class c on c.oid = i.indexrelid
+                where i.indrelid = to_regclass('public.service_requests')
+                  and c.relname = 'idx_service_requests_requester_created'
+                  and i.indisvalid and i.indnatts = 2) as ok;
+select 'l27 accounts: no typed-in journal draft of December 2026 on waits outside the automatic gate unless an admin returned it (run 20261228_20)' as check,
+       case when to_regclass('public.journal_entries') is null
+              or not exists (select 1 from pg_catalog.pg_attribute
+                              where attrelid = to_regclass('public.journal_entries') and attname = 'auto_review_state' and not attisdropped)
+            then false
+       else
+         -- query_to_xml: the gate columns are named only inside text, so this parses before 20261226_20 runs
+         (xpath('/row/n/text()', query_to_xml(
+            'select count(*) as n from public.journal_entries e
+              where e.source_key is null and e.status = ''draft'' and e.published_on >= date ''2026-12-01''
+                and e.auto_review_state is null and e.returned_at is null
+                and not exists (select 1 from public.admin_audit_events a
+                                 where a.target_type = ''journal_entry'' and a.target_id = e.id::text
+                                   and a.action in (''journal_entry_unapprove'', ''journal_entry_update''))',
+            false, true, '')))[1]::text = '0'
+         and exists (select 1 from pg_catalog.pg_class c
+                      where c.relname = 'idx_service_requests_requester_created'
+                        and c.relnamespace = 'public'::regnamespace and c.relkind = 'i')
+       end as ok;
+-- <<< verify:l27_accounts
+-- >>> verify:l27_business_case_map (batch l27: the company's own case map and quick board, beside the lawyer's, never shared)
+-- Run 20261228_10 BEFORE the deploy. Before it: f. After it: t.
+select 'l27 business case map: business_case_graphs and business_case_free_boards exist with RLS on and four policies each, every permissive one asking business_case_map_open (run 20261228_10)' as check,
+       coalesce((select bool_and(c.relrowsecurity)
+                   and pg_catalog.count(*) = 2
+                   from pg_catalog.pg_class c
+                  where c.oid in (to_regclass('public.business_case_graphs'), to_regclass('public.business_case_free_boards'))), false)
+       and (select pg_catalog.count(*) from pg_catalog.pg_policy
+             where polrelid in (to_regclass('public.business_case_graphs'), to_regclass('public.business_case_free_boards'))) = 8
+       and not exists (select 1 from pg_catalog.pg_policy
+                        where polrelid in (to_regclass('public.business_case_graphs'), to_regclass('public.business_case_free_boards'))
+                          and polpermissive
+                          and coalesce(pg_catalog.pg_get_expr(polqual, polrelid), pg_catalog.pg_get_expr(polwithcheck, polrelid)) not like '%business_case_map_open(case_request_id)%') as ok;
+select 'l27 business case map: business_case_map_open is SECURITY INVOKER, business_case_side_ok is SECURITY DEFINER with an empty search_path, and anon cannot run either (run 20261228_10)' as check,
+       coalesce((select not p.prosecdef from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.business_case_map_open(text)')), false)
+       and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.business_case_side_ok(text)')), false)
+       and to_regprocedure('public.business_case_side_ok(text)') is not null
+       and not coalesce(pg_catalog.has_function_privilege('anon', to_regprocedure('public.business_case_side_ok(text)')::oid, 'execute'), true)
+       and not coalesce(pg_catalog.has_function_privilege('anon', to_regprocedure('public.business_case_map_open(text)')::oid, 'execute'), true) as ok;
+-- <<< verify:l27_business_case_map
+-- >>> verify:l27_request_limit (batch l27: the service-request limit held in the database, not only by the route)
+-- Run 20261228_30 AFTER the deploy. Before it: f. After it: t.
+select 'l27 request limit: trg_03_service_requests_request_limit (BEFORE INSERT, per row, enabled) runs service_requests_request_limit(), SECURITY DEFINER with an empty search_path, which no session role may call (run 20261228_30)' as check,
+       exists (select 1 from pg_catalog.pg_trigger t
+                where t.tgrelid = to_regclass('public.service_requests')
+                  and t.tgname = 'trg_03_service_requests_request_limit'
+                  and t.tgenabled = 'O'
+                  and t.tgfoid = to_regprocedure('public.service_requests_request_limit()')
+                  and (t.tgtype & 7) = 7 and (t.tgtype & 16) = 0)
+       and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.service_requests_request_limit()')), false)
+       and not coalesce(pg_catalog.has_function_privilege('authenticated', to_regprocedure('public.service_requests_request_limit()')::oid, 'execute'), true)
+       and not coalesce(pg_catalog.has_function_privilege('anon', to_regprocedure('public.service_requests_request_limit()')::oid, 'execute'), true) as ok;
+-- <<< verify:l27_request_limit

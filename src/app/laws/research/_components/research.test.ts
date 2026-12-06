@@ -203,8 +203,9 @@ test("A6: /laws/research is a static page under the section guard, not indexed, 
   assert.match(tour, /إغلاق وعدم الإظهار/);
   assert.match(tour, /try \{\s*return window\.localStorage\.getItem\(TOUR_HIDDEN_KEY\) === "1";/);
   const studio = readFileSync(new URL("./ResearchStudio.tsx", import.meta.url), "utf8");
-  // Phase B is not built: the sidebar says so, and no question text goes to the browser's storage.
-  assert.match(studio, /حفظ سجل أبحاثك في حسابك ومزامنته بين أجهزتك — قريباً\./);
+  // Phase B is not built: l27 (owner 6 Dec §٥.٢) — no «قريباً» promise under the list
+  // (researchStudioLayout.test.ts), and no question text goes to the browser's storage.
+  assert.doesNotMatch(studio, /حفظ سجل أبحاثك في حسابك ومزامنته بين أجهزتك/);
   assert.doesNotMatch(studio + readFileSync(new URL("./useLibraryResearch.ts", import.meta.url), "utf8"), /localStorage|sessionStorage/);
   assert.match(studio, /<NotePencil /);
   assert.match(studio, /href="\/login\?next=%2Flaws%2Fresearch"/);
@@ -229,4 +230,13 @@ test("l26: every close of the research tour remembers it (X, backdrop, Escape, �
   assert.equal((tour.match(/onClick=\{close\}/g) ?? []).length, 3, "the backdrop, the X and «إغلاق وعدم الإظهار»");
   // close() is a hook: declared before the early return, so the hook order never changes.
   assert.ok(tour.indexOf("const close = useCallback(") < tour.indexOf("if (!open) return null;"));
+});
+
+test("l27 P1 (owner ٥.٣): «المصادر» lists the court principles the search found, each opened in the side panel", () => {
+  const turn = readFileSync(new URL("./ResearchTurn.tsx", import.meta.url), "utf8");
+  assert.ok(turn.includes("a.consulted"), "the turn reads the consulted principles");
+  assert.ok(turn.includes("مبادئ قضائية ذات صلة"), "under their own heading");
+  assert.ok(turn.includes("<SourceList cites={a.consulted} isDark={isDark} compact startAt={a.cites.length + 1} onOpenCite={onOpenCite} />"), "numbered after the cited sources, opened in the panel");
+  const hook = readFileSync(new URL("./useLibraryResearch.ts", import.meta.url), "utf8");
+  assert.ok(hook.includes("consulted: asCitations(res.consulted)"));
 });

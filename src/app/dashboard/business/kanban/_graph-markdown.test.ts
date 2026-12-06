@@ -24,11 +24,12 @@ test("row 57: plain text is left alone", () => {
 });
 
 test("row 57: the card draws the parsed blocks as elements, never as HTML", () => {
-  const view = readFileSync(new URL("./CaseGraphView.tsx", import.meta.url), "utf8");
-  assert.match(view, /<CardMarkdownView\s+text=\{node\.desc\}/);
-  // A focused box stays a box while its owner types marks into it.
-  assert.match(view, /onFocus=\{\(\) => setEditingDescId\(node\.id\)\}/);
-  assert.doesNotMatch(view, /dangerouslySetInnerHTML/);
+  // l27: the old canvas is deleted; the card of «خريطة القضية» draws it.
+  const card = readFileSync(new URL("../../../../components/dashboard/caseMap/CaseMapCard.tsx", import.meta.url), "utf8");
+  assert.match(card, /<CardMarkdownView\s+text=\{node\.desc\}/);
+  // A box being edited stays a box while its owner types marks into it.
+  assert.match(card, /\{desc\.editing \? \(\s*<textarea/);
+  assert.doesNotMatch(card, /dangerouslySetInnerHTML/);
   const extras = readFileSync(new URL("./CaseGraphCardExtras.tsx", import.meta.url), "utf8");
   assert.match(extras, /parseCardMarkdown\(text\)\.map/);
   assert.doesNotMatch(extras, /dangerouslySetInnerHTML/);

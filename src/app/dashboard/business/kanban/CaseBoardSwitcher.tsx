@@ -5,9 +5,10 @@
  * «اللوحة الرئيسية» is the case's default board (case_graphs, unchanged); the
  * named boards are public.canvas_boards through the existing routes
  * (caseBoardsService.ts). List, create, rename, delete (its creator only —
- * the server says so otherwise). The caller mounts CaseGraphView with
+ * the server says so otherwise). The caller (CaseMap) mounts the map with
  * `boardId={value}` and a `key` that changes with it, so switching saves the
- * board that was open (the view's dispose) and loads the chosen one.
+ * board that was open (the view's dispose) and loads the chosen one. l27: the
+ * company case file does not show it (named boards are the office's).
  */
 import { useCallback, useEffect, useState } from "react";
 import { Plus, PencilSimple, Trash, Check, X } from "@phosphor-icons/react";

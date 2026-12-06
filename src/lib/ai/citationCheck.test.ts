@@ -68,10 +68,11 @@ function fakeAdmin(laws: Array<{ slug: string; title: string; status: string }>,
           return {
             select: () => ({
               in: (_c: string, slugs: string[]) => ({
-                in: async (_c2: string, nums: number[]) =>
+                // PostgREST compares the filter as text (the column is varchar).
+                in: async (_c2: string, nums: Array<string | number>) =>
                   fail === "articles"
                     ? { data: null, error: { code: "57014", message: "timeout" } }
-                    : { data: articles.filter((a) => slugs.includes(a.law_slug) && nums.includes(a.number)), error: null },
+                    : { data: articles.filter((a) => slugs.includes(a.law_slug) && nums.map(String).includes(String(a.number))), error: null },
               }),
             }),
           };
@@ -111,6 +112,51 @@ test("each citation gets the library's verdict, a link, and why when not found",
   assert.equal(out[0].law_title, "نظام العمل لعام 1426هـ");
   assert.equal(out[0].cited, "المادة (77) من نظام العمل");
   assert.equal(out[2].law_title, "نظام الإثبات", "«الاثبات» found «الإثبات»");
+});
+
+/**
+ * Production as it is (owner l27 P0, 6 Dec 2026): library.articles.number is
+ * varchar, so PostgREST compares the filter as text and returns "75", not 75;
+ * and `limit` caps the laws read. The fake above hid both.
+ */
+function prodLikeAdmin(laws: Array<{ slug: string; title: string; status: string }>, articles: Array<{ id: string; number: string; status: string; law_slug: string }>) {
+  const likeToRegex = (p: string) => new RegExp(`^${p.replace(/\\([%_\\])/g, "\u0000$1").replace(/[.*+?^${}()|[\]]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".").replace(/\u0000(.)/g, "\\$1")}$`, "u");
+  return {
+    schema: () => ({
+      from: (table: string) =>
+        table === "laws"
+          ? { select: () => ({ ilike: (_c: string, pattern: string) => ({ limit: async (n: number) => ({ data: laws.filter((l) => likeToRegex(pattern).test(l.title)).slice(0, n), error: null }) }) }) }
+          : {
+              select: () => ({
+                in: (_c: string, slugs: string[]) => ({
+                  in: async (_c2: string, nums: Array<string | number>) => ({
+                    data: articles.filter((a) => slugs.includes(a.law_slug) && nums.map(String).includes(a.number)),
+                    error: null,
+                  }),
+                }),
+              }),
+            },
+    }),
+  };
+}
+
+test("an article number stored as text (production's varchar) is still found", async () => {
+  const out = await checkCitations(
+    prodLikeAdmin(LAWS, [{ id: "labor__art-75", number: "75", status: "amended", law_slug: "labor" }]) as never,
+    cleanCited([{ law: "نظام العمل", article: "٧٥" }]),
+  );
+  assert.equal(out[0].status, "amended", "not «لا توجد مادة بهذا الرقم في النظام»");
+  assert.equal(out[0].url, "/laws/labor#labor__art-75");
+});
+
+test("the law is found when its name also appears in more than 25 other titles", async () => {
+  const noise = Array.from({ length: 40 }, (_, k) => ({ slug: `noise-${k}`, title: `قرار رقم ${k} بشأن جدول مخالفات نظام العمل`, status: "active" }));
+  const out = await checkCitations(
+    prodLikeAdmin([...noise, LAWS[0]], [{ id: "labor__art-75", number: "75", status: "active", law_slug: "labor" }]) as never,
+    cleanCited([{ law: "نظام العمل", article: 75 }]),
+  );
+  assert.equal(out[0].status, "ok");
+  assert.equal(out[0].law_title, "نظام العمل لعام 1426هـ");
 });
 
 test("a failed library read leaves its citations unchecked; the run is not failed", async () => {

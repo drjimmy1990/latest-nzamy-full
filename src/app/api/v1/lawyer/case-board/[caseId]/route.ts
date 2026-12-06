@@ -4,6 +4,7 @@ import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertRole } from "@/lib/auth/assertRole";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { checkFreeBoard } from "@/lib/services/caseFreeBoard";
+import { CASE_MAP_STORES, caseMapSideFor, type CaseMapSide } from "@/lib/services/caseMapSide";
 
 /**
  * /api/v1/lawyer/case-board/[caseId] — the free board of a case («لوحة», owner
@@ -25,17 +26,23 @@ import { checkFreeBoard } from "@/lib/services/caseFreeBoard";
  *       "I saw no board" (insert; a board created meanwhile is a 409), a string
  *       = "I saw this version" (update only if still at it, else 409
  *       board_conflict). It is required: this route has no older clients.
+ *
+ * l27 (owner 6 Dec 2026, section ٦): a company account («corporate», the
+ * company case file) has a quick board of its own for each of its cases —
+ * public.business_case_free_boards (20261228_10), opened by
+ * business_case_map_open — beside the lawyers' board of the same case, never
+ * that one. The store comes from the caller's account type (caseMapSideFor).
  */
 
 const OPEN_FAILED = { error: "القضية غير موجودة أو لا تملك الوصول إلى لوحتها." };
 
 type Supa = Extract<Awaited<ReturnType<typeof assertRole>>, { ok: true }>["supabase"];
 
-/** true / false from the case's rule; null when the database could not answer. */
-async function canOpen(supabase: Supa, caseId: string): Promise<boolean | null> {
-  const { data, error } = await supabase.rpc("case_board_open", { p_request: caseId });
+/** true / false from the case's rule (the caller's side of it); null when the database could not answer. */
+async function canOpen(supabase: Supa, side: CaseMapSide, caseId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.rpc(CASE_MAP_STORES[side].open, { p_request: caseId });
   if (error) {
-    console.error("[case-board] case_board_open failed:", error.message, error.code);
+    console.error("[case-board] open rule failed:", CASE_MAP_STORES[side].open, error.message, error.code);
     return null;
   }
   return data === true;
@@ -51,18 +58,20 @@ function validCaseId(v: unknown): v is string {
 
 export async function GET(_request: NextRequest, context: { params: Promise<{ caseId: string }> }) {
   try {
-    const auth = await assertCaseWorker();
+    // "corporate": the company case file's quick board — the company's own (l27)
+    const auth = await assertCaseWorker(["corporate"]);
     if (!auth.ok) return auth.response;
     const { supabase } = auth;
+    const side = caseMapSideFor(auth.userType);
     const { caseId } = await context.params;
     if (!validCaseId(caseId)) return NextResponse.json(OPEN_FAILED, { status: 404 });
 
-    const open = await canOpen(supabase, caseId);
+    const open = await canOpen(supabase, side, caseId);
     if (open === null) return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     if (!open) return NextResponse.json(OPEN_FAILED, { status: 404 });
 
     const { data, error } = await supabase
-      .from("case_free_boards")
+      .from(CASE_MAP_STORES[side].board)
       .select("cards, links, updated_at")
       .eq("case_request_id", caseId)
       .maybeSingle();
@@ -81,7 +90,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ca
 
 export async function PUT(request: NextRequest, context: { params: Promise<{ caseId: string }> }) {
   try {
-    const auth = await assertCaseWorker();
+    // "corporate": the company case file's quick board — the company's own (l27)
+    const auth = await assertCaseWorker(["corporate"]);
     if (!auth.ok) return auth.response;
     // Owner ق٢٦-٤ / ق٢٦-٥: «cases» is «إدارة المكتب» — refused on the free side.
     // L20-06 (owner ٢٤٩): free for a market case assigned to him.
@@ -90,6 +100,8 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ cas
       auth.supabase, auth.user.id, [(await context.params).caseId]);
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
+    const side = caseMapSideFor(auth.userType);
+    const table = CASE_MAP_STORES[side].board;
     const { caseId } = await context.params;
     if (!validCaseId(caseId)) return NextResponse.json(OPEN_FAILED, { status: 404 });
 
@@ -103,7 +115,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ cas
     if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
     const { cards, links } = checked.board;
 
-    const open = await canOpen(supabase, caseId);
+    const open = await canOpen(supabase, side, caseId);
     if (open === null) return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     if (!open) return NextResponse.json(OPEN_FAILED, { status: 404 });
 
@@ -114,7 +126,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ cas
 
     if (typeof baseUpdatedAt === "string") {
       const { data: updated, error } = await supabase
-        .from("case_free_boards")
+        .from(table)
         .update({ cards, links, updated_by: user.id })
         .eq("case_request_id", caseId)
         .eq("updated_at", baseUpdatedAt)
@@ -127,7 +139,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ cas
       }
       if (!updated || updated.length === 0) {
         const { data: exists } = await supabase
-          .from("case_free_boards")
+          .from(table)
           .select("case_request_id")
           .eq("case_request_id", caseId)
           .maybeSingle();
@@ -138,7 +150,7 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ cas
     }
 
     const { data: inserted, error: insertError } = await supabase
-      .from("case_free_boards")
+      .from(table)
       .insert({ case_request_id: caseId, cards, links, created_by: user.id, updated_by: user.id })
       .select("updated_at")
       .single();

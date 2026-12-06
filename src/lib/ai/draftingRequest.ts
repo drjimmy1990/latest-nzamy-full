@@ -305,7 +305,8 @@ const LAWYER_SIDE_TYPES: ReadonlySet<string> = new Set(["lawyer", "firm", "admin
  */
 export const SIMPLE_CONTRACT_HREF = "/ai/simple-contract";
 export const SIMPLE_CONTRACT_ACTION_LABEL = "اكتب عقدك المبسّط";
-const SIMPLE_CONTRACT_FIRST_TYPES: ReadonlySet<string> = new Set(["individual", "corporate"]);
+// l27 (owner q٦٤): the small business too, like the individual.
+const SIMPLE_CONTRACT_FIRST_TYPES: ReadonlySet<string> = new Set(["individual", "corporate", "micro"]);
 const SIMPLE_CONTRACT_HINT =
   " يمكنك كتابة عقد مبسّط استرشادي بنفسك في «صائغ العقود المبسّط»، وهو لا يغني عن محامٍ؛ ومنه تطلب صياغة احترافية من محامٍ في المنصة متى شئت.";
 const HIGH_RISK_HINT =

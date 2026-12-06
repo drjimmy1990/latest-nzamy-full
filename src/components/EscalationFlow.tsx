@@ -293,7 +293,8 @@ export default function EscalationFlow({
               <div className="space-y-2.5">
                 {[
                   { href: "/book/consultation", label: t.optConsult, desc: t.optConsultDesc, price: optConsultPrice, icon: ChatCircle, highlight: true },
-                  { href: "/lawyers",           label: t.optCase,    desc: t.optCaseDesc,    price: t.optCasePrice,    icon: Scales,     highlight: false },
+                  // l27 (owner q٦٥): /lawyers was the directory (closed); the card is for individual accounts only, so the litigation services they can order
+                  { href: "/dashboard/client/services?cat=legal-filing", label: t.optCase, desc: t.optCaseDesc, price: t.optCasePrice, icon: Scales, highlight: false },
                   { href: "/marketplace",        label: t.optMarket,  desc: t.optMarketDesc,  price: t.optMarketPrice,  icon: User,       highlight: false },
                 ].map((opt) => {
                   const Icon = opt.icon;

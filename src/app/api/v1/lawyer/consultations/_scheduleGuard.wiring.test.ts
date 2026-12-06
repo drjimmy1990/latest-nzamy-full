@@ -180,7 +180,8 @@ test("l26: after the insert the SERVICE client assigns the request to the lawyer
   // lawyer and no market summary is written for it
   assert.ok(event > assign && dispatch > assign && summary > assign);
   assert.match(src, /if \(profileLawyer\.requested && bookingAdmin\) \{\s*const assigned = await assignProfileBooking\(bookingAdmin, \{\s*requestId: serviceRequest\.id as string,\s*lawyerId: profileLawyer\.lawyer as string,\s*requesterId: user\.id,/);
-  assert.match(src, /if \(assigned\) Object\.assign\(serviceRequest, assigned\);/);
+  // l27 (q٦٩): the block also hands the lawyer's own notice to after()
+  assert.match(src, /if \(assigned\) \{\s*Object\.assign\(serviceRequest, assigned\);/);
   assert.match(src, /notifyAdminsOfProfileBooking\(bookingAdmin, profileBookingAdminNotice\(serviceRequest\.id as string, assigned !== null\)\)/);
   // the module calls the existing admin-bell RPC, as the other server callers do
   assert.match(read("../../../../../lib/services/profileBooking.ts"), /admin\.rpc\("library_monitor_notify_admins", \{ p_title: notice\.title, p_body: notice\.body, p_href: notice\.href \}\)/);

@@ -117,13 +117,14 @@ const GLOBAL_RESEARCH_CARD: AiToolCard = {
 
 /**
  * Owner ١٢٣ (batch l12 simpledraft): «صائغ العقود المبسّط» for individuals and
- * businesses only (SIMPLE_CONTRACT_ROLES; never the lawyer or the firm). It
+ * businesses only (SIMPLE_CONTRACT_ROLES — micro too since l27, owner q٦٤;
+ * never the lawyer or the firm). It
  * ships off: the hub marks it «قيد التفعيل» until tool-status says it runs
  * (useLiveTools), and its page says the same. Owner ١٧ (l24): a card marked
  * «قيد التفعيل» is no longer drawn — it appears once the tool runs.
  */
 export const SIMPLE_CONTRACT_HREF = "/ai/simple-contract";
-const SIMPLE_CONTRACT_AUDIENCE: ReadonlySet<string> = new Set(["individual", "corporate", "admin"]);
+const SIMPLE_CONTRACT_AUDIENCE: ReadonlySet<string> = new Set(["individual", "corporate", "micro", "admin"]);
 const SIMPLE_CONTRACT_CARD: AiToolCard = {
   id: null,
   href: SIMPLE_CONTRACT_HREF,

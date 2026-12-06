@@ -5,6 +5,10 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { ENTRY_COLUMNS, parseEntryInput } from "@/lib/journal/journal";
 import { isJournalSchemaMissing } from "@/lib/journal/journalServer";
+import { staffDraftGateFields, withoutGateColumns } from "@/lib/journal/journalAutoApprove";
+
+/** A column PostgREST does not know yet (a migration not run). */
+const isMissingColumn = (code: string | null | undefined) => code === "42703" || code === "PGRST204";
 
 /**
  * /api/v1/admin/journal/entries — «المجلة التشريعية» entries (owner Q195:
@@ -14,10 +18,14 @@ import { isJournalSchemaMissing } from "@/lib/journal/journalServer";
  *        each one is in. Any staff role may look, except partner_ops — the
  *        journal is library administration (20261220_30 shuts him out of
  *        the journal tables too): requireStaff("read", { area: "library" }).
- * POST — a new entry, always a DRAFT (approval is its own step, PATCH
- *        [id] {action:"approve"}). Staff role content.delete — the same
+ * POST — a new entry, always a DRAFT. Staff role content.delete — the same
  *        action as the blog's articles (super admin today; Q194 «محامي
- *        المنصة» is not named yet). Audited.
+ *        المنصة» is not named yet). Audited. l27 (owner 6-Dec, no manual
+ *        sign-off): dated December 2026 on, it starts auto_review_state
+ *        'pending' — the journal gate's hourly sweep approves it (or holds
+ *        it and alerts the admins) exactly as an agent draft; an admin may
+ *        still approve it by hand (PATCH [id] {action:"approve"}), but
+ *        nothing waits on that.
  *
  * Works whether the journal switch is on or off: entries are prepared before
  * the journal opens. Before 20261203_70 runs: 503 {code:"schema_missing"}.
@@ -64,22 +72,27 @@ export async function POST(request: NextRequest) {
 
   try {
     const db = await createServiceClient();
-    const { data, error } = await db
-      .from("journal_entries")
-      .insert({ ...parsed.value, status: "draft", created_by: gate.userId })
-      .select(ENTRY_COLUMNS)
-      .single();
+    // l27 (owner 6-Dec, «صفر اعتماد يدوي من المالك»): the team's draft goes
+    // through the same automatic gate as the agent's — pending, so the hourly
+    // sweep checks it (both layers) and approves it, or holds it and alerts
+    // the admins. November and before stay the operator's (no gate state).
+    const gateFields = staffDraftGateFields({ published_on: String(parsed.value.published_on) });
+    const row = { ...parsed.value, status: "draft", created_by: gate.userId, ...(gateFields ?? {}) };
+    const insert = (r: Record<string, unknown>) => db.from("journal_entries").insert(r).select(ENTRY_COLUMNS).single();
+    let { data, error } = await insert(row);
+    // 20261226_20 not run yet: the gate's columns are missing — save the draft without them
+    if (error && gateFields && isMissingColumn(error.code)) ({ data, error } = await insert(withoutGateColumns(row)));
     if (error) {
       if (isJournalSchemaMissing(error)) return NextResponse.json(SCHEMA_MISSING_BODY, { status: 503 });
       console.error("[admin/journal/entries POST]", error.code ?? "no-code");
       return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     }
-    const row = data as unknown as { id: string; title: string };
+    const created = data as unknown as { id: string; title: string };
     await logAdminAction({
       actorId: gate.userId,
       action: "journal_entry_create",
       targetType: "journal_entry",
-      targetId: row.id,
+      targetId: created.id,
       after: data,
     });
     return NextResponse.json({ data: { ...(data as object), issue_id: null } }, { status: 201 });

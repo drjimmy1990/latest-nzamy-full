@@ -196,9 +196,16 @@ export default function AdminJournalPage() {
     const n = action === "approve_drafts" ? bulk.approvable : bulk.deletable;
     if (n === 0) return;
     const label = periodLabelAr(`${month}-01`);
+    // l27 (owner 6-Dec, no manual sign-off): what the code does — an approved
+    // item is public at once (loadPublicJournal, while the journal is open),
+    // and from December 2026 on the gate approves drafts by itself every hour
+    // and the 28th builds the issue, so the press is optional.
+    const automatic = `${month}-01` >= AUTO_FIRST_PERIOD;
     const question =
       action === "approve_drafts"
-        ? `اعتماد ${n} من مسودات أخبار ${label} دفعة واحدة؟ تدخل الأخبار المعتمدة العدد عند بنائه، ولا تظهر للقراء قبل اعتماد العدد.`
+        ? `اعتماد ${n} من مسودات أخبار ${label} دفعة واحدة؟ يظهر كل خبر معتمد للقراء فور اعتماده (متى كانت المجلة مفتوحة)، ويدخل عدد الشهر عند بنائه.${
+            automatic ? " ولا يتوقف شيء على هذا الزر: يفحص النظام المسودات آلياً كل ساعة ويعتمد ما يجتاز الفحص." : ""
+          }`
         : `حذف ${n} من مسودات أخبار ${label} نهائياً؟ لا يمكن التراجع عن الحذف.`;
     if (!window.confirm(question)) return;
     setBusy(true);
@@ -214,7 +221,11 @@ export default function AdminJournalPage() {
       setNotice({
         ok: true,
         text: action === "approve_drafts"
-          ? `اعتُمد ${d?.done ?? 0} من الأخبار.${skipped}${held} ابنِ عدد الشهر ثم اعتمده لينشر.`
+          ? `اعتُمد ${d?.done ?? 0} من الأخبار.${skipped}${held} ${
+              automatic
+                ? "تظهر الأخبار المعتمدة للقراء الآن، ويُبنى منها عدد الشهر تلقائياً يوم ٢٨ ويُنشر ما لم يُوقَف."
+                : "تظهر الأخبار المعتمدة للقراء الآن؛ ابنِ عدد هذا الشهر ثم اعتمده ليُرسل."
+            }`
           : `حُذف ${d?.done ?? 0} من المسودات.${skipped}`,
       });
     }
@@ -258,9 +269,17 @@ export default function AdminJournalPage() {
       setNotice({ ok: false, text: errText(r, "لم يُحفظ الخبر — حاول مجدداً.") });
       return;
     }
+    // l27 (owner 6-Dec): from December 2026 on a saved draft goes through the
+    // automatic gate (the server sets it pending); an edited APPROVED item is
+    // returned to draft, and only an admin approves it again (q٤٢).
+    const gated = String(payload.published_on ?? "") >= AUTO_FIRST_PERIOD;
     setNotice({
       ok: true,
-      text: editing ? "حُفظ التعديل. إن كان الخبر معتمداً فقد عاد مسودة ويحتاج اعتماداً جديداً." : "أُضيف الخبر مسودةً. اعتمده ليظهر في المجلة.",
+      text: editing
+        ? `حُفظ التعديل. إن كان الخبر معتمداً فقد عاد مسودة ويحتاج اعتماداً جديداً من مشرف.${gated ? " وإن كان مسودة فسيُفحص نصه الجديد آلياً قبل اعتماده." : ""}`
+        : gated
+          ? "أُضيف الخبر مسودةً، ويفحصه النظام آلياً خلال ساعة فيعتمده إن اجتاز الفحص، وإلا نُبّه المشرفون."
+          : "أُضيف الخبر مسودةً. اعتمده ليظهر في المجلة.",
     });
     resetForm();
     await load();
@@ -359,7 +378,7 @@ export default function AdminJournalPage() {
           <h1 className={`text-3xl font-black ${strong}`}>المجلة التشريعية</h1>
         </div>
         <p className={`text-sm ${muted}`}>
-          أدخل الأخبار التشريعية واعتمدها، ثم ابنِ العدد الشهري واعتمده قبل إرساله بالبريد لمن فعّل «النشرة الإخبارية» في إعداداته.
+          أدخل الأخبار التشريعية؛ ومن أخبار ديسمبر ٢٠٢٦ يفحص النظام كل مسودة آلياً ويعتمد ما يجتاز الفحص، ويُبنى العدد الشهري ويُنشر تلقائياً لمن فعّل «النشرة الإخبارية» في إعداداته. وما قبل ذلك يُعتمد ويُبنى من هذه الصفحة.
         </p>
       </div>
 

@@ -8,6 +8,7 @@ import { canonicalPostsOnly } from "./blog/_articleUrl.ts";
 import { isPrivatePath } from "../lib/publicSeo/privatePages.ts";
 import { sitemapReadFailed } from "../lib/publicSeo/sitemapRead.ts";
 import { lawyerCitySitemapPaths } from "./lawyers/in/_cityData";
+import { PUBLIC_LAWYER_DIRECTORY_OPEN } from "@/lib/lawyers/directoryStatus";
 
 const BASE_URL = "https://nezamy.sa";
 
@@ -215,7 +216,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const routes = (BETA_MONOPOLY_MODE
     ? publicRoutes.filter((r) => !BETA_HIDDEN_ROUTES.includes(r.url))
     : publicRoutes
-  ).filter((r) => !isPrivatePath(r.url));
+  )
+    .filter((r) => !isPrivatePath(r.url))
+    // l27 (owner q٦٥): the directory shows «قيد التجهيز» (noindex) while closed, beta or not
+    .filter((r) => PUBLIC_LAWYER_DIRECTORY_OPEN || r.url !== "/lawyers/browse");
 
   const staticEntries: MetadataRoute.Sitemap = routes.map(({ url }) => ({
     url: `${BASE_URL}${url}`,

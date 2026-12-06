@@ -17,47 +17,22 @@
  * Owner 1–2 Dec, item ١٠ put the linked files in a strip «تشريعات مرتبطة:»
  * under the tabs as well; l26 (owner 4 Dec) moved that list to the header's
  * «تشريعات مرتبطة (N)» popup (_related-laws-modal.tsx).
+ *
+ * l27 (owner 6 Dec §٦, screenshots 06–07): the row shows under the
+ * «التشريعات الفرعية» tab only (subLegislationBarOptions), and the linked files
+ * are no longer dashed cards in it — every separate file linked to the law
+ * opens from «تشريعات مرتبطة (N)» beside the title (the law API puts each
+ * child there, relation «child»). The row lists the merged and the locked ones.
  */
 
 import { useState } from "react";
-import Link from "next/link";
-import { ArrowSquareOut, Lock } from "@phosphor-icons/react";
-import { lawStatusPresentation } from "../law-status";
+import { Lock } from "@phosphor-icons/react";
 import {
   REG_OPTIONS_SHOWN,
   hasAllOption,
   visibleRegulationOptions,
   type RegulationOption,
 } from "./_regulation-options";
-
-type LinkedOption = Extract<RegulationOption, { kind: "linked" }>;
-
-/** A separate file in the library: its page, its status when it is not «ساري». */
-function LinkedChip({ o, isDark, isRTL }: { o: LinkedOption; isDark: boolean; isRTL: boolean }) {
-  const status = lawStatusPresentation(o.status);
-  // As on the catalogue card: only a status that is not «ساري» is called out.
-  const statusTone = status && status.tone !== "effective" ? status.tone : null;
-  return (
-    <Link
-      href={`/laws/${encodeURIComponent(o.slug)}`}
-      title={isRTL ? "ملف مستقل في المكتبة" : "A separate file in the library"}
-      className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all border border-dashed ${
-        isDark ? "border-white/[0.12] text-zinc-400 hover:text-zinc-200" : "border-slate-300 text-slate-500 hover:text-slate-800"
-      }`}
-    >
-      {o.label}
-      {statusTone && status && (
-        <span
-          data-child-status={o.status}
-          className={`text-[10.5px] font-bold ${statusTone === "repealed" ? "text-red-500" : "text-amber-500"}`}
-        >
-          ({isRTL ? status.labelAr : status.labelEn})
-        </span>
-      )}
-      <ArrowSquareOut size={11} weight="bold" aria-hidden />
-    </Link>
-  );
-}
 
 export function SubLegislationOptions({
   options,
@@ -80,8 +55,10 @@ export function SubLegislationOptions({
   isRTL?: boolean;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const shown = visibleRegulationOptions(options, showAll, selectedKey);
-  const more = options.length - REG_OPTIONS_SHOWN;
+  // l27: a linked file is never a chip here, even if one is handed in («تشريعات مرتبطة (N)» lists it).
+  const entries = options.filter((o) => o.kind !== "linked");
+  const shown = visibleRegulationOptions(entries, showAll, selectedKey);
+  const more = entries.length - REG_OPTIONS_SHOWN;
 
   const chip = (active: boolean) =>
     `px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
@@ -96,7 +73,7 @@ export function SubLegislationOptions({
       aria-label={isRTL ? "اختيار التشريع الفرعي" : "Choose a sub-legislation"}
       className={`flex flex-wrap gap-1.5 p-2 rounded-xl border print:hidden ${isDark ? "bg-zinc-900 border-white/[0.07]" : "bg-white border-slate-200 shadow-sm"}`}
     >
-      {hasAllOption(options) && (
+      {hasAllOption(entries) && (
         <button
           type="button"
           onClick={() => onSelect(null)}
@@ -126,21 +103,18 @@ export function SubLegislationOptions({
             </button>
           );
         }
-        if (o.kind === "locked") {
-          return (
-            <button
-              key={o.key}
-              type="button"
-              onClick={onLocked}
-              title={isRTL ? "نصّه للمشتركين" : "Subscribers only"}
-              className={`inline-flex items-center gap-1 ${chip(false)}`}
-            >
-              <Lock size={11} weight="bold" aria-hidden />
-              {o.label}
-            </button>
-          );
-        }
-        return <LinkedChip key={o.key} o={o} isDark={isDark} isRTL={isRTL} />;
+        return (
+          <button
+            key={o.key}
+            type="button"
+            onClick={onLocked}
+            title={isRTL ? "نصّه للمشتركين" : "Subscribers only"}
+            className={`inline-flex items-center gap-1 ${chip(false)}`}
+          >
+            <Lock size={11} weight="bold" aria-hidden />
+            {o.label}
+          </button>
+        );
       })}
       {!showAll && more > 0 && (
         <button

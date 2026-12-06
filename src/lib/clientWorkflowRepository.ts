@@ -69,11 +69,18 @@ export const CLIENT_REQUESTS_FETCH_LIMIT = 100;
  */
 export class WorkflowApiError extends Error {
   readonly status: number;
+  /**
+   * l27: the route's own `error` text, when its reply carried one (e.g. the
+   * request limit's polite 429, owner q٦٦). Screens show it only where they
+   * know it (serviceRequestLimitNotice); the message stays the status line.
+   */
+  readonly serverMessage?: string;
 
-  constructor(status: number) {
+  constructor(status: number, serverMessage?: string) {
     super(`Workflow API failed: ${status}`);
     this.name = "WorkflowApiError";
     this.status = status;
+    this.serverMessage = serverMessage;
   }
 }
 
@@ -196,7 +203,9 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!response.ok) {
-    throw new WorkflowApiError(response.status);
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    const serverMessage = typeof body?.error === "string" ? body.error : undefined;
+    throw new WorkflowApiError(response.status, serverMessage);
   }
 
   return response.json() as Promise<T>;

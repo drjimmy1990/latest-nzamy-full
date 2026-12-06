@@ -312,7 +312,21 @@ export function regulationIndexGroups(
   return out;
 }
 
-/** «عرض الكل»'s chooser: the regulations merged into this file (and the locked ones) — never a linked file. */
+/** The chooser's entries: the regulations merged into this file (and the locked ones) — never a linked file. */
 export function regulationFilterOptions(options: readonly RegulationOption[]): RegulationOption[] {
   return options.filter((o) => o.kind !== "linked");
+}
+
+/**
+ * l27 (owner 6 Dec §٦.١, screenshot 07): the sub-legislation chooser shows
+ * under the «التشريعات الفرعية» tab only — never in «عرض الكل», «النظام فقط»
+ * or the appendices — and lists the regulations merged into this file (and
+ * the locked ones). The separate files linked to the law are not chips any
+ * more: they are in the header's «تشريعات مرتبطة (N)» (§٦.٢). null = no row:
+ * another tab, or fewer than two entries (nothing to choose between).
+ */
+export function subLegislationBarOptions(viewMode: string, options: readonly RegulationOption[]): RegulationOption[] | null {
+  if (viewMode !== "regulation") return null;
+  const entries = regulationFilterOptions(options);
+  return entries.length >= 2 ? entries : null;
 }

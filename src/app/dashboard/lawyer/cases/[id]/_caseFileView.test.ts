@@ -155,7 +155,8 @@ test("ten tabs, no «لوحة» tab; the map tab mounts ONE of its two views at 
   assert.equal(choices.length, 1);
   assert.equal((shell.match(/<CaseFreeBoard /g) ?? []).length, 1);
   assert.match(shell, /<CaseMapModeSwitch value=\{mode\} onChange=\{onModeChange\}/);
-  assert.match(shell, /mode === "strategic" && \(\s*<CaseBoardSwitcher /, "named boards belong to the strategic map");
+  // l27: and to the office side only (the company case file has none; caseMap.wiring.test.ts)
+  assert.match(shell, /mode === "strategic" && office && \(\s*<CaseBoardSwitcher /, "named boards belong to the strategic map");
   assert.match(src, /if \(urlState\.legacy\) writeTabUrl\(urlState\.tab, urlState\.map\)/, "an old ?tab=board address is rewritten");
 });
 

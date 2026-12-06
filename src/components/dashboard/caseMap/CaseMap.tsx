@@ -1,8 +1,16 @@
 "use client";
 
 /**
- * CaseMap — ENH-15: «خريطة القضية» on the lawyer and firm case files, one
- * component for both (the business case page keeps the old canvas).
+ * CaseMap — ENH-15: «خريطة القضية» on the lawyer, firm and (l27, owner 6 Dec
+ * 2026 section ٦) company case files — one component for all three; the old
+ * hand-drawn canvas is deleted.
+ *
+ * `audience="company"` (the company case file): the same two views, saved to
+ * the company's OWN map and quick board of the case (the routes pick that
+ * store for a company account — src/lib/services/caseMapSide.ts), never the
+ * lawyer's. The named boards and «استيراد من القضية» (with the law-card
+ * suggestion that rides on it) are the lawyer's tools over the lawyer's data,
+ * so the company bar shows neither.
  *
  * ONE bar: [«خريطة استراتيجية» | «لوحة سريعة»] [named boards — strategic
  * only] [the open view's own buttons, through CaseMapToolbarSlot] [full screen].
@@ -30,6 +38,7 @@ export default function CaseMap({
   mode,
   onModeChange,
   height = 580,
+  audience = "office",
 }: {
   caseId: string;
   caseTitle?: string;
@@ -37,7 +46,10 @@ export default function CaseMap({
   mode: CaseMapMode;
   onModeChange: (m: CaseMapMode) => void;
   height?: number;
+  /** "office": the lawyer / firm case file (everything). "company": the company case file. */
+  audience?: "office" | "company";
 }) {
+  const office = audience === "office";
   // null = the case's default board; a rename bumps the revision so the open board reloads.
   const [board, setBoard] = useState<string | null>(null);
   const [rev, setRev] = useState(0);
@@ -72,7 +84,7 @@ export default function CaseMap({
           </p>
         )}
         <CaseMapModeSwitch value={mode} onChange={onModeChange} isDark={isDark} />
-        {mode === "strategic" && (
+        {mode === "strategic" && office && (
           <CaseBoardSwitcher caseId={caseId} value={board} onChange={setBoard} onRenamed={() => setRev((n) => n + 1)} isDark={isDark} />
         )}
         <div ref={setSlot} className="flex min-w-0 flex-1 flex-wrap items-center gap-2" />
@@ -95,7 +107,7 @@ export default function CaseMap({
             {mode === "quick" ? (
               <CaseFreeBoard caseId={caseId} isDark={isDark} />
             ) : (
-              <StrategicMapCanvas key={`${board ?? "main"}:${rev}`} caseId={caseId} boardId={board} isDark={isDark} enableCaseImport />
+              <StrategicMapCanvas key={`${board ?? "main"}:${rev}`} caseId={caseId} boardId={board} isDark={isDark} enableCaseImport={office} />
             )}
           </CaseMapToolbarProvider>
         </div>

@@ -505,7 +505,8 @@ function SmartInspectorInner() {
         <p className={`text-[13px] font-black mb-1 ${s("text-zinc-200", "text-zinc-800")}`}>هل تريد تقييماً أشمل من محامٍ متخصص؟</p>
         <p className={`text-[11.5px] mb-4 ${s("text-zinc-500", "text-slate-400")}`}>محامون مرخصون يراجعون وضعك بالتفصيل ويضعون استراتيجية قانونية كاملة</p>
         <div className="flex gap-3 flex-wrap">
-          <Link href="/dashboard/client/find-lawyer"
+          {/* l27 (owner q٦٥): the directory is closed — the booking wizard itself */}
+          <Link href="/dashboard/client/consultation/new"
             className="flex-1 min-w-[160px] flex items-center justify-center gap-2 py-3 rounded-2xl bg-[#0B3D2E] text-white text-[12.5px] font-black shadow-[0_4px_12px_0_rgba(11,61,46,0.25)] hover:bg-[#0a3328] transition-all active:scale-[0.98]">
             <CalendarCheck size={14} weight="fill" /> احجز استشارة مع محامٍ
           </Link>

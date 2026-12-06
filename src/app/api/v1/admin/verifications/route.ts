@@ -7,6 +7,12 @@ import { toPracticeKind } from "@/lib/auth/practiceKind";
 import { isOwnLicencePath } from "@/lib/storagePathOwnership";
 import { registryMatchesByUser, type RegistryMatch } from "@/lib/registry/registryMatch";
 import { readSignupViews } from "@/lib/lawyerSignup/adminViewServer";
+import {
+  buildLawyerDocs,
+  hasProfileLicencePath,
+  licencePhotoOnFile,
+  readLicencePhotoUsers,
+} from "@/lib/lawyerSignup/licencePhoto";
 
 /**
  * GET /api/v1/admin/verifications — List verification requests
@@ -25,7 +31,10 @@ import { readSignupViews } from "@/lib/lawyerSignup/adminViewServer";
  *   - licenceImageUrl — a 10-minute signed link to the licence image the lawyer
  *     uploaded (POST /api/v1/lawyer/licence-image), or null when there is none
  *     or signing failed;
- *   - practiceKind — 'advocate' | 'consultant'.
+ *   - practiceKind — 'advocate' | 'consultant';
+ *   - licencePhotoOnFile (l27, q٦٧/q٦٨) — the profile upload or a sign-up
+ *     photo is stored (true / false; null when that could not be read). The
+ *     «رخصة محاماة» badge needs it with the number.
  * Firm and provider rows carry licenceImageUrl: null.
  */
 export async function GET(request: NextRequest) {
@@ -93,6 +102,18 @@ export async function GET(request: NextRequest) {
     lawyerRows.map((lp) => lp.user_id).filter((id): id is string => typeof id === "string"),
   );
 
+  // ── Licence photo on file (owner q٦٧ + q٦٨, l27) ───────────────────────────
+  // The profile path above, else any sign-up photo (lawyer_licence_images) —
+  // read for the lawyers without a profile path only. null = that table
+  // could not be read: the row then says neither «complete» nor «no photo».
+  const signupPhotoUsers = await readLicencePhotoUsers(
+    adminClient,
+    lawyerRows
+      .filter((lp) => !hasProfileLicencePath(lp.licence_image_path))
+      .map((lp) => lp.user_id)
+      .filter((id): id is string => typeof id === "string"),
+  );
+
   // ── Fetch provider verifications ───────────────────────────────────────────
   let providerQuery = adminClient
     .from("provider_profiles")
@@ -144,13 +165,14 @@ export async function GET(request: NextRequest) {
     // Lawyer profiles
     ...lawyerRows.map((lp, i) => {
       const p = lp.profiles as unknown as ProfileJoin;
+      const licencePhoto = licencePhotoOnFile(lp.licence_image_path, signupPhotoUsers === null ? null : signupPhotoUsers.has(p.id));
       return {
         id: `PV-L-${(p.id as string).slice(0, 6)}`,
         user_id: p.id,
         name: p.display_name || p.display_name_en,
         type: "lawyer" as const,
         date: formatRelativeDate(lp.created_at as string),
-        docs: buildLawyerDocs(lp),
+        docs: buildLawyerDocs(lp, licencePhoto),
         aiScore: computeAiScore(lp),
         status: lp.verification_status as string,
         license_number: lp.license_number as string | null,
@@ -164,6 +186,9 @@ export async function GET(request: NextRequest) {
         // sign-up line's «لا توجد صورة ترخيص» must not contradict it. The path,
         // not licenceImageUrl: that one is also null when signing failed.
         profileLicenceOnFile: typeof lp.licence_image_path === "string" && lp.licence_image_path !== "",
+        // l27 (q٦٧): the profile upload or a sign-up photo is stored; null =
+        // unread. «اعتماد» is disabled on false only (the PATCH refuses too).
+        licencePhotoOnFile: licencePhoto,
         // l19 review (pay S1): the date the admin may correct on this screen
         license_expiry: (lp.license_expiry as string | null) ?? null,
       };
@@ -300,17 +325,8 @@ function formatRelativeDate(isoDate: string): string {
   return `منذ ${Math.floor(diffDays / 7)} أسابيع`;
 }
 
-function buildLawyerDocs(lp: Record<string, unknown>): string[] {
-  const docs: string[] = [];
-  if (lp.license_number) docs.push("رخصة محاماة");
-  docs.push("بطاقة هوية"); // Always required
-  if (lp.bio_ar || lp.bio_en) docs.push("سيرة ذاتية");
-  if (lp.specialties && Array.isArray(lp.specialties) && (lp.specialties as string[]).length > 0) {
-    docs.push("شهادة تخصص");
-  }
-  if ((lp.years_experience as number) > 0) docs.push("خبرة عملية");
-  return docs.length > 0 ? docs : ["بطاقة هوية"];
-}
+// buildLawyerDocs: src/lib/lawyerSignup/licencePhoto.ts (l27, q٦٨ — the
+// licence badge now depends on the photo too).
 
 function buildProviderDocs(pp: Record<string, unknown>): string[] {
   const docs: string[] = [];

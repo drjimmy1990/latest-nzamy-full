@@ -254,18 +254,15 @@ const CARD = read("./_article-components.tsx");
 const SIDEBAR = read("./_sidebar.tsx");
 const OPTIONS_UI = read("./_sub-legislation.tsx");
 
-test("page: items and colours built once per law, filtered by the chosen instrument (all view only)", () => {
+test("page: items and colours built once per law; «عرض الكل» is never filtered on a regulation (l27)", () => {
   assert.match(PAGE, /const regulationItems = useMemo\(\s*\(\) => buildRegulationItems\(law\?\.regulationInstruments \?\? \[\], allArticles\),\s*\[law\?\.regulationInstruments, allArticles\],\s*\);/);
   assert.match(PAGE, /const chosenInstrument = flatRegulationData \? instrumentFilterKey\(selectedRegName, law\?\.regulationInstruments \?\? \[\]\) : null;/);
-  assert.match(PAGE, /const allRegFilter = viewMode === "all" \? chosenInstrument : null;/);
-  assert.match(PAGE, /const regulationItemsShown = useMemo\(\s*\(\) => regulationItemsForFilter\(regulationItems, allRegFilter\),/);
-  // «عرض الكل» under a filter: only the articles that carry that regulation.
-  assert.match(PAGE, /const visibleArticlesOf = \(ch: LawChapter\) =>\s*allRegFilter \? ch\.articles\.filter\(\(a\) => regulationItemsShown\.has\(a\.id\)\) : ch\.articles;/);
-  // The chooser under the tabs in «عرض الكل», from the same options (no linked files).
-  // Two or more to choose from — or a filter already on (chosen in the regulation
-  // tab, where a linked file makes even one regulation a chip): «الكل» must stay reachable.
-  assert.match(PAGE, /\{viewMode === "all" && \(allViewRegOptions\.length >= 2 \|\| allRegFilter !== null\) && \(\s*<SubLegislationOptions/);
-  assert.match(PAGE, /selectedKey=\{allRegFilter\}/);
+  // l27 (owner 6 Dec §٦.١): the chooser is gone from «عرض الكل», so a choice made in
+  // «التشريعات الفرعية» must not narrow «عرض الكل» where nothing would show or clear it.
+  assert.doesNotMatch(PAGE, /allRegFilter|allViewRegOptions|visibleArticlesOf/);
+  assert.match(PAGE, /const regulationItemsShown = regulationItems\.byArticle;/);
+  assert.doesNotMatch(PAGE, /\{viewMode === "all" && [^\n]*<SubLegislationOptions/);
+  assert.doesNotMatch(PAGE, /key=\{`all-\$\{law\.slug\}`\}/);
 });
 
 test("page: every card gets stable props; only the owner of the active item gets it", () => {
@@ -296,8 +293,8 @@ test("page: one observer for every item box; the flat cards set the active card 
   assert.match(effect, /setActiveRegItemRaw\(\(prev\) => \(prev === id \? null : prev\)\)/);
   const flat = PAGE.slice(PAGE.indexOf("// Same for the flat regulation view"), PAGE.indexOf("}, [law, flatRegulationView, regulationAnchors]);"));
   assert.match(flat, /setActiveId\(articleId\);\s*setActiveRegItemRaw\(cardId\);/);
-  // A filter mounts other article cards: the article observer runs again on it.
-  assert.match(PAGE, /return \(\) => observers\.forEach\(o => o\?\.disconnect\(\)\);\s*\}, \[law, viewMode, allRegFilter\]\);/);
+  // A view switch mounts other article cards: the article observer runs again on it.
+  assert.match(PAGE, /return \(\) => observers\.forEach\(o => o\?\.disconnect\(\)\);\s*\}, \[law, viewMode\]\);/);
 });
 
 test("page: the flat cards are coloured, clickable, and only the active one is marked", () => {
@@ -310,11 +307,12 @@ test("page: the flat cards are coloured, clickable, and only the active one is m
   assert.match(card, /border-s-4 \$\{stripeClass\}/);
 });
 
-test("page: the index shows the chosen regulation in «عرض الكل» too, jumps to its boxes, marks the active one", () => {
+test("page: the index of the sub-legislation in its own view, jumps to its cards, marks the active one", () => {
   assert.equal((PAGE.match(/onRegulationCardJump=\{regulationIndexShown \? onRegulationCardJump : undefined\}/g) ?? []).length, 2);
   assert.equal((PAGE.match(/regulationIndexGroups=\{regulationIndexShown \? regIndexGroups : undefined\}/g) ?? []).length, 2);
   assert.equal((PAGE.match(/activeRegulationCard=\{activeRegulationCard\}/g) ?? []).length, 2);
-  assert.match(PAGE, /const regulationIndexShown = flatRegulationView \|\| allRegFilter !== null;/);
+  // l27: «عرض الكل» has no regulation filter any more, so no filtered index there.
+  assert.match(PAGE, /const regulationIndexShown = flatRegulationView;/);
   const jump = PAGE.slice(PAGE.indexOf("const onRegulationCardJump = useCallback("), PAGE.indexOf("const regOptions = useMemo("));
   assert.match(jump, /const itemId = flatRegulationView \? null : regulationItems\.itemIdByCard\.get\(cardId\);/);
   assert.match(jump, /jumpToReaderAnchor\(isScrolling, itemId\)/);

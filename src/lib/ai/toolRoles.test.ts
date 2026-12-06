@@ -49,7 +49,7 @@ const LAWYER_FIRM_TOOLS = [
   "najiz-optimizer", "sayegh-v2", "wargaming",
 ];
 
-/** Owner ١٢٣ (20 Nov 2026, batch l12): the simplified contract drafter, for the individual and the business only. */
+/** Owner ١٢٣ (20 Nov 2026, batch l12): the simplified contract drafter, for the individual and the business; l27 (owner q٦٤): and the small business. */
 const CLIENT_ONLY_TOOLS = ["simple-contract"];
 /** Q181 (batch l13): «مساعد نظامي»'s free legal questions — the individual's 5 only. */
 const INDIVIDUAL_ONLY_TOOLS = ["floating"];
@@ -58,7 +58,7 @@ test("owner ٤١٧ (8 Nov): the role table — general guidance for every accoun
   assert.deepEqual([...LAWYER_FIRM_ROLES], ["lawyer", "firm"]);
   const customer = Object.keys(AI_TOOLS).filter((id) => !NOT_CUSTOMER_TOOLS.has(id)).sort();
   assert.deepEqual(customer, [...GENERAL_GUIDANCE_TOOLS, ...LAWYER_FIRM_TOOLS, ...CLIENT_ONLY_TOOLS, ...INDIVIDUAL_ONLY_TOOLS].sort(), "a tool joined or left the registry: give it a row here");
-  for (const id of CLIENT_ONLY_TOOLS) assert.deepEqual([...AI_TOOLS[id].roles], ["individual", "corporate"], id);
+  for (const id of CLIENT_ONLY_TOOLS) assert.deepEqual([...AI_TOOLS[id].roles], ["individual", "corporate", "micro"], id);
   for (const id of INDIVIDUAL_ONLY_TOOLS) assert.deepEqual([...AI_TOOLS[id].roles], ["individual"], id);
   for (const id of GENERAL_GUIDANCE_TOOLS) assert.equal(AI_TOOLS[id].roles, REGISTERED_ROLES, id);
   for (const id of LAWYER_FIRM_TOOLS) assert.deepEqual([...AI_TOOLS[id].roles], ["lawyer", "firm"], id);
@@ -229,7 +229,8 @@ test("each library tool's screen maps the gate's refusal to its own words", () =
   assert.match(src("app/ai/assistant/_assistant-client.ts"), /libraryToolRefusal\(code, "المساعد المتقدم", input\.userType \?\? null\)/);
   assert.match(src("app/ai/assistant/page.tsx"), /askAssistant\(\{ message: content, context, conversationId, userType, mode, caseId: context === "case" \? caseId \|\| null : null \}\)/);
   assert.match(src("app/dashboard/business/kanban/_graph-ai-card.ts"), /libraryToolRefusal\([^)]*"اقترح سنداً نظامياً", userType\)/);
-  assert.match(src("app/dashboard/business/kanban/CaseGraphView.tsx"), /askCanvasCard\(chosen\.slice\(0, 8\), fetch, userType\)/);
+  // l27: «خريطة القضية» asks it (the old canvas is deleted)
+  assert.match(src("components/dashboard/caseMap/StrategicMapCanvas.tsx"), /askCanvasCard\(chosen\.slice\(0, 8\), fetch, userType\)/);
   // /ai/legal-opinion already had its own (aiOpinion.ts), and the law reader its own (_ai-reply.ts).
   assert.match(src("app/ai/legal-opinion/_components/aiOpinion.ts"), /code === "library_tier"/);
 });

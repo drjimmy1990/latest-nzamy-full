@@ -83,6 +83,8 @@ export const COMING_SOON_PAGE_ROUTES: readonly string[] = [
   "/dashboard/client/celebrity/code",
   "/dashboard/client/celebrity/referrals",
   "/dashboard/client/celebrity/status",
+  // l27 (owner q٦٥): «دليل المحامين قيد التجهيز» while the public directory is closed
+  "/dashboard/client/find-lawyer",
   "/dashboard/client/my-group",
   "/dashboard/client/referral",
   "/dashboard/firm/achievements",
@@ -154,6 +156,7 @@ export const DEFERRED_PAGE_ROUTES: Readonly<Record<string, string>> = Object.fre
   "/ai/tracker": "it redirects to /ai/corp/corpmind, a «قريباً» page",
   "/ai/micro": "three «قريباً» cases beside one link to /ai/quick-answer; the proxy sends it there (item ١٧)",
   "/media": "its heading is «قريباً» — no media item has been published (l24 integration, item ١٧: the navbar linked it with a «جديد» badge)",
+  "/lawyers/browse": "its layout shows «دليل المحامين قيد التجهيز» while the public directory is closed (owner q٦٥, l27 — src/lib/lawyers/directoryStatus.ts)",
 });
 
 /**

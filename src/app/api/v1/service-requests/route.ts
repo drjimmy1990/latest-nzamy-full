@@ -24,7 +24,17 @@ import {
   profileBookingLawyer,
   profileBookingRefusal,
 } from "@/lib/services/profileBooking";
+import { notifyLawyerOfProfileBooking } from "@/lib/services/profileBookingLawyerNotice";
+import { loadEmailRecipients } from "@/lib/email/reminderDelivery";
+import { emailConfigured, sendEmail } from "@/lib/email/sendEmail";
 import { resolveServiceRequestEntityScope } from "@/lib/auth/serviceRequestEntityScope";
+import {
+  SERVICE_REQUEST_LIMIT_CODE,
+  isServiceRequestLimitDbError,
+  serviceRequestLimitFallback,
+  serviceRequestLimitRefusal,
+  type ServiceRequestLimitRefusal,
+} from "@/lib/services/serviceRequestRateLimit";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAuthUnavailable, authUnavailableResponse, frozenAccountResponse } from "@/lib/auth/apiAuth";
 import { createStatusFor } from "@/lib/services/ownCaseStatus";
@@ -619,6 +629,51 @@ export async function POST(request: NextRequest) {
       lawyerClientId = clientRow.id as string;
     }
 
+    // l27 (owner q٦٦): 3 requests per 15 minutes and 10 per Riyadh day per
+    // account, counted from the account's own rows (serviceRequestRateLimit.ts
+    // — survives restarts and several processes). Not a lawyer's own record
+    // filed to himself (a case, a hearing, a consultation — the insert's own
+    // rule below) and not an admin. An idempotent retry of a create already
+    // stored (the same client-made id) is answered with that row, never
+    // refused and never counted twice. A failed count refuses nothing here;
+    // the database holds the same limit on the insert (20261228_30).
+    const selfFiled = (requestData.assignedTo ?? requestData.assigned_to ?? null) === user.id;
+    const actorType = actorProfile && typeof actorProfile.user_type === "string" ? actorProfile.user_type : null;
+    // Only a lawyer's / a firm's own record passes: any requester may send his
+    // own id as assignedTo (the N16 guard allows it), so that alone is no pass.
+    // A firm member or a firm's owner is the lawyer side whatever his account
+    // type (entityIds: active membership or an owned firm — not the scope he
+    // asked for); the database's limit (20261228_30) uses the same test.
+    const lawyerSide = actorType === "lawyer" || actorType === "firm" || entityIds.firmId != null;
+    const ownRecord = selfFiled && lawyerSide;
+    const limited = ownRecord || actorType === "admin"
+      ? null
+      : await serviceRequestLimitRefusal(await createServiceClient(), user.id, Date.now(), lawyerSide);
+    // Over the limit: an idempotent retry of a create already stored is
+    // answered with that row; anything else gets the 429. Also the answer when
+    // the database's own count refuses the insert below.
+    const refuseOverLimit = async (refusal: ServiceRequestLimitRefusal) => {
+      if (typeof requestData.id === "string") {
+        const { data: stored } = await supabase
+          .from("service_requests")
+          .select()
+          .eq("id", requestData.id)
+          .eq("requester_user_id", user.id)
+          .maybeSingle();
+        if (stored) {
+          return NextResponse.json(
+            { data: toWorkflowRequest(stored as unknown as Record<string, unknown>), replayed: true },
+            { status: 200 },
+          );
+        }
+      }
+      return NextResponse.json(
+        { error: refusal.error, code: SERVICE_REQUEST_LIMIT_CODE, retryAfterSec: refusal.retryAfterSec },
+        { status: 429, headers: { "Retry-After": String(refusal.retryAfterSec) } },
+      );
+    };
+    if (limited) return refuseOverLimit(limited);
+
     // Create the service request
     // Only include columns that exist in the service_requests table:
     // id, requester_user_id, type, title, description, requester, receiver,
@@ -689,6 +744,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // l27: the database's own count (20261228_30) refused — requests sent at
+    // the same instant, which the read above could not see. The same answer
+    // as the route's own refusal; the database's text is never shown.
+    if (isServiceRequestLimitDbError(reqError)) {
+      return refuseOverLimit(
+        (await serviceRequestLimitRefusal(await createServiceClient(), user.id, Date.now(), lawyerSide)) ?? serviceRequestLimitFallback(),
+      );
+    }
+
     if (reqError) {
       console.error("[service-requests POST] Supabase error:", reqError.message, reqError.details, reqError.hint, reqError.code);
       // S9 (20261126_50): a free solo lawyer's 6th active case — its own
@@ -713,7 +777,26 @@ export async function POST(request: NextRequest) {
         requesterId: user.id,
         nowIso: new Date().toISOString(),
       });
-      if (assigned) Object.assign(serviceRequest, assigned);
+      if (assigned) {
+        Object.assign(serviceRequest, assigned);
+        // l27 (owner q٦٩): the lawyer is told at once — bell + e-mail — after
+        // the reply, so it never fails or slows this request. Him only; the
+        // order reference and a link, no client details (profileBookingLawyerNotice.ts).
+        const admin = bookingAdmin;
+        const requestId = serviceRequest.id as string;
+        after(() =>
+          notifyLawyerOfProfileBooking(
+            {
+              notify: recordNotification,
+              recipients: (ids, cats) => loadEmailRecipients(admin, ids, cats),
+              send: (message) => sendEmail(message),
+              env: process.env,
+              emailReady: emailConfigured(),
+            },
+            { requestId, lawyerId: profileLawyer.lawyer as string, requesterId: user.id },
+          ),
+        );
+      }
       await notifyAdminsOfProfileBooking(bookingAdmin, profileBookingAdminNotice(serviceRequest.id as string, assigned !== null));
     }
 

@@ -38,6 +38,7 @@ import SimResultView from "./_SimResultView";
 import FounderCreditChoice from "@/components/membership/FounderCreditChoice";
 import { founderCreditChoiceKey, FOUNDER_CREDIT_PRICE_TEXT } from "@/lib/membership/founderPlan";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 const WARGAMING_FILE_ACCEPT = withTextAccept(".pdf,.doc,.docx,.jpg,.png", AI_TEXT_FILES_ON);
 
@@ -537,6 +538,9 @@ function SubmitReview({
  * user. Mirrors useDraftState.ts's submitErrorMessageAr.
  */
 function submitErrorMessageAr(err: unknown): string {
+  // q٦٦ (l27): the per-account limit's own polite sentence, as the server wrote it.
+  const limited = serviceRequestLimitNotice(err);
+  if (limited) return limited;
   const raw = err instanceof Error ? err.message : String(err);
   console.error("[AIWargamingPage] submitOrder failed:", raw);
   if (raw === "Unauthorized") {

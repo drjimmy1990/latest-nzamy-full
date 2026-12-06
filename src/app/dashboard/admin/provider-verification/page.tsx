@@ -19,6 +19,7 @@ import type { VerificationRequest } from "@/lib/services/adminService";
 import { accountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 import { describeRegistryMatch, type RegistryMatch, type Tone } from "@/lib/registry/registryMatch";
 import { describeSignupView, type SignupVerificationView } from "@/lib/lawyerSignup/adminView";
+import { approveBlockedReason, isIncompleteLicenceDoc } from "@/lib/lawyerSignup/licencePhoto";
 import {
   listOk,
   listFailed,
@@ -283,6 +284,12 @@ export default function ProviderVerificationPage() {
 
   // ── Approve handler ────────────────────────────────────────────────────────
   const handleApprove = async (r: VerificationRequest) => {
+    // l27 (q٦٧): no licence photo on file → no approval (the server refuses too)
+    const blockedReason = approveBlockedReason(r);
+    if (blockedReason) {
+      setToast(blockedReason);
+      return;
+    }
     setActionLoading(r.id);
     try {
       const result = await approveVerification(r.user_id);
@@ -576,6 +583,8 @@ export default function ProviderVerificationPage() {
             const tc = TYPE_CFG[r.type] ?? { label: r.type, color: "text-zinc-400" };
             const sc = STATUS_CFG[r.status] ?? STATUS_CFG.pending;
             const isActioning = actionLoading === r.id;
+            // l27 (q٦٧): a lawyer with no licence photo on file is not approved
+            const blocked = approveBlockedReason(r);
             return (
               <motion.div key={r.id} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{delay:i*0.05}}
                 className={`${card} p-5 flex items-start gap-4 group hover:border-[#C8A762]/20 transition-all`}>
@@ -601,11 +610,20 @@ export default function ProviderVerificationPage() {
                   {/* Docs Pills */}
                   <div className="flex gap-1.5 mt-2 flex-wrap">
                     {r.docs.map((d,j)=>(
-                      <span key={j} className={`text-[9px] px-2 py-0.5 rounded-lg ${isDark?"bg-white/[0.04] text-zinc-400":"bg-slate-50 text-slate-500"}`}>
+                      <span key={j} className={`text-[9px] px-2 py-0.5 rounded-lg ${isIncompleteLicenceDoc(d)
+                        // l27 (q٦٨): a licence number without its photo is not a complete licence
+                        ? `font-bold border border-dashed ${isDark?"border-amber-500/30 bg-amber-500/10 text-amber-300":"border-amber-300 bg-amber-50 text-amber-800"}`
+                        : isDark?"bg-white/[0.04] text-zinc-400":"bg-slate-50 text-slate-500"}`}>
                         {d}
                       </span>
                     ))}
                   </div>
+                  {/* l27 (q٦٧): why «اعتماد» is disabled — in sight, not only on hover */}
+                  {r.status === "pending" && blocked && (
+                    <p role="note" className={`mt-2 text-[10px] font-bold ${isDark?"text-amber-300":"text-amber-800"}`}>
+                      {blocked}
+                    </p>
+                  )}
                   {/* Launch batch R2/R3/R5: the lawyers' register on this
                       licence — a hint for the decision, not a proof. */}
                   {r.type === "lawyer" && r.registryMatch && <RegistryLine match={r.registryMatch} isDark={isDark} />}
@@ -647,9 +665,10 @@ export default function ProviderVerificationPage() {
                   {r.status==="pending" && (
                     <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button
-                        disabled={isActioning}
+                        disabled={isActioning || blocked !== null}
+                        title={blocked ?? undefined}
                         onClick={() => handleApprove(r)}
-                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isActioning ? <SpinnerGap size={11} className="animate-spin" /> : <Check size={11} weight="bold"/>} اعتماد
                       </button>

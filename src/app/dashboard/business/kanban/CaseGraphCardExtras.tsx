@@ -2,8 +2,8 @@
 
 /**
  * The bodies of the two card kinds N3.5 adds to the case canvas — «رابط» and
- * «قائمة مهام» — kept out of CaseGraphView.tsx, which is long enough already.
- * Both are controlled: the canvas owns the node and records the undo step.
+ * «قائمة مهام». Both are controlled: the canvas owns the node and records the
+ * undo step. (l27: the old canvas is deleted; CaseMapCard renders these now.)
  */
 import { useState } from "react";
 import { ArrowSquareOut, Copy, Plus, X } from "@phosphor-icons/react";

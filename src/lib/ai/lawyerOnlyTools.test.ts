@@ -193,7 +193,13 @@ test("Q443: shared screens draw a lawyer-tool link only for lawyer, firm and adm
   }
   const gate = src("components/ai/LawyerToolLink.tsx");
   assert.ok(gate.includes("if (user.loading || !canSeeLawyerTools(user.userType)) return null;"));
-  assert.match(src("app/dashboard/business/kanban/CaseGraphView.tsx"), /\{canImport && canSeeLawyerTools\(userType\) && \(\n\s*<button\n\s*onClick=\{\(\) => void suggestLawCards\(\)\}/);
+  // l27: «خريطة القضية» (the old canvas is deleted) — the law-card suggestion
+  // rides on the import, which only the lawyer and firm case files turn on.
+  const canvas = src("components/dashboard/caseMap/StrategicMapCanvas.tsx");
+  assert.match(canvas, /const canSuggest = canImport && canSeeLawyerTools\(userType\);/);
+  assert.match(canvas, /onSuggest=\{canSuggest \? \(\) => void suggestLawCards\(\) : undefined\}/);
+  assert.match(src("components/dashboard/caseMap/StrategicMapToolbar.tsx"), /\{p\.onSuggest && \(\s*<button[\s\S]{0,200}onClick=\{p\.onSuggest\}/);
+  assert.match(src("components/dashboard/caseMap/CaseMap.tsx"), /enableCaseImport=\{office\}/);
   assert.ok(src("app/dashboard/client/services/page.tsx").includes(".filter((service) => !isLawyerOnlyAiHref(service.route))"));
 });
 

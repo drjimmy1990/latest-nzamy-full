@@ -12,6 +12,7 @@ import { listOk, listFailed, type ListRead } from "@/lib/services/listRead";
 import type { VerificationStatus } from "@/types/database";
 import type { RegistryMatch } from "@/lib/registry/registryMatch";
 import type { SignupVerificationView } from "@/lib/lawyerSignup/adminView";
+import { approveBlockedReason, LICENCE_NUMBER_ONLY_AR } from "@/lib/lawyerSignup/licencePhoto";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -57,6 +58,12 @@ export interface VerificationRequest {
    * photo, the sign-up line reads «لا توجد صورة ترخيص».
    */
   profileLicenceOnFile?: boolean;
+  /**
+   * Lawyer rows only (l27, owner q٦٧/q٦٨): a licence photo is stored — the
+   * profile upload or a sign-up photo. false → «اعتماد» disabled (the server
+   * refuses too); null → could not be read (nothing disabled, no full badge).
+   */
+  licencePhotoOnFile?: boolean | null;
   /** Lawyer and firm rows (l19 review, pay S1): the licence expiry date on the file, YYYY-MM-DD, or null. */
   license_expiry?: string | null;
 }
@@ -89,7 +96,7 @@ const MOCK_REQUESTS: VerificationRequest[] = [
   },
   {
     id: "PV-041", user_id: "mock-041", name: "أ. سلطان المطيري", type: "lawyer", date: "منذ ساعتين",
-    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية"], aiScore: 92, status: "pending",
+    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية"], aiScore: 92, status: "pending", licencePhotoOnFile: true,
   },
   {
     id: "PV-040", user_id: "mock-040", name: "عبدالرحمن الغامدي — موثّق", type: "notary", date: "منذ ٥ ساعات",
@@ -97,7 +104,7 @@ const MOCK_REQUESTS: VerificationRequest[] = [
   },
   {
     id: "PV-039", user_id: "mock-039", name: "أ. فاطمة الحربي", type: "lawyer", date: "منذ يوم",
-    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية", "خبرة عملية"], aiScore: 97, status: "verified",
+    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية", "خبرة عملية"], aiScore: 97, status: "verified", licencePhotoOnFile: true,
   },
   {
     id: "PV-038", user_id: "mock-038", name: "محمد البلوي — محكّم", type: "arbitrator", date: "منذ ٣ أيام",
@@ -109,7 +116,8 @@ const MOCK_REQUESTS: VerificationRequest[] = [
   },
   {
     id: "PV-036", user_id: "mock-036", name: "أ. نوف العنزي", type: "lawyer", date: "منذ أسبوع",
-    docs: ["رخصة محاماة", "بطاقة هوية"], aiScore: 61, status: "needs_docs",
+    // l27 (q٦٨): a licence number without a photo — no full licence badge
+    docs: [LICENCE_NUMBER_ONLY_AR, "بطاقة هوية"], aiScore: 61, status: "needs_docs", licencePhotoOnFile: false,
   },
 ];
 
@@ -177,6 +185,9 @@ export async function approveVerification(
 ): Promise<{ success: boolean; message: string }> {
   if (!isSupabaseMode) {
     const req = MOCK_REQUESTS.find((r) => r.user_id === userId || r.id === userId);
+    // l27 (q٦٧): the demo refuses a lawyer without a licence photo, as the server does
+    const blocked = req ? approveBlockedReason(req) : null;
+    if (blocked) throw new Error(blocked);
     if (req) req.status = "verified";
     return { success: true, message: `تم اعتماد ${req?.name ?? userId} بنجاح` };
   }

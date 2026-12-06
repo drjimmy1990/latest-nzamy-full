@@ -215,14 +215,15 @@ function MarketplaceInner() {
                 </button>
               );
             })}
-            {/* Client-only: direct link to lawyer search (replaces hidden "تصفح السوق") */}
+            {/* Client-only: direct link to lawyer search (replaces hidden "تصفح السوق").
+                l27 (owner q٦٥): the directory is closed — ordering a service instead. */}
             {isClient && (
               <Link
-                href="/dashboard/client/find-lawyer"
+                href="/dashboard/client/services"
                 className={`flex items-center gap-2 px-4 py-3.5 border-b-2 border-transparent text-sm font-semibold transition-all -mb-px ${muted} hover:text-[#0B3D2E] dark:hover:text-[#C8A762]`}
               >
                 <MagnifyingGlass size={16} />
-                <span>ابحث عن محامٍ</span>
+                <span>اطلب خدمة</span>
                 <ArrowRight size={13} className="rotate-180 opacity-50" />
               </Link>
             )}

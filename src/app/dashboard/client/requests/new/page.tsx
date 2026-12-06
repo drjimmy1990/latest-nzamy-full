@@ -18,6 +18,7 @@ import { formatClientServicePrice } from "@/lib/pricingRepository";
 import { resolveClientService } from "@/lib/pricing/clientPricingAudience";
 import { SAUDI_CITIES, saudiCityLabelAr } from "@/constants/saudiCities";
 import MarketPriorityChoice from "@/components/marketplace/MarketPriorityChoice";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 /**
  * NewRequestWizard — the client's «طلب خدمة جديدة» form.
@@ -200,7 +201,8 @@ export default function NewRequestWizard() {
       router.push(`/dashboard/client/requests?success=1&id=${request.id}`);
     } catch (err) {
       console.error("[client request] submit failed:", err);
-      setSubmitError("تعذّر إرسال الطلب — تحقق من اتصالك وحاول مجدداً. لم يُطلب منك أي دفع.");
+      // l27 (q٦٦): the request limit's own polite sentence, else the generic one
+      setSubmitError(serviceRequestLimitNotice(err) ?? "تعذّر إرسال الطلب — تحقق من اتصالك وحاول مجدداً. لم يُطلب منك أي دفع.");
     } finally {
       setIsSubmitting(false);
     }

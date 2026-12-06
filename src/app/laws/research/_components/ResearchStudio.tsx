@@ -13,8 +13,14 @@
  *    askLibrary), with the same guest / «قريباً» / open states, price,
  *    free-question counter and disclaimer as the /laws tab;
  *  - the sidebar lists THIS visit's questions only. The durable history across
- *    devices (pin, rename, archive) needs a table and an API — phase B — so it
- *    says «قريباً» instead of the prototype's cloud-sync pill;
+ *    devices (pin, rename, archive) needs a table and an API — phase B, deferred;
+ *    l27 (owner 6 Dec §٥.٢): the «… — قريباً» line under the list is gone, no
+ *    promise is shown instead of the prototype's cloud-sync pill;
+ *  - l27 (owner 6 Dec §٥.٢, screenshot 02): the workspace fills the screen —
+ *    a wider history column and reading column (READING_COLUMN) instead of a
+ *    74ch strip between wide empty margins; the answer's text alone keeps a
+ *    comfortable line (ANSWER_MEASURE). The faint «المكتبة» link became a
+ *    clear switch in the header: «📖 التصفح التقليدي للمكتبة | ✨ الباحث الذكي»;
  *  - not shown until built: the stance switch and the structured answer
  *    (phase E), listening (C), attachments and web search (F). The question
  *    box keeps the scope chips and the existing voice dictation button, which
@@ -45,6 +51,20 @@ import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 const ROYAL = "#0B3D2E";
 const GOLD = "#C8A762";
 const TOOL = "library-assistant";
+
+/**
+ * l27 (owner 6 Dec §٥.٢): the thread and the question box share one column —
+ * the whole width of the main area on a laptop (1366: about 1000px), at most
+ * 76rem on a wide screen (1920: about 150px of margin each side, not 450).
+ */
+const READING_COLUMN = "mx-auto w-full max-w-[64rem] 2xl:max-w-[76rem]";
+/**
+ * The answer's own text keeps a comfortable line (about 110 Arabic letters at
+ * 14px) inside the wide column; its sources and actions use the full width.
+ * Set here on the answer's existing hook (data-research="answer"), not inside
+ * the turn's markup.
+ */
+const ANSWER_MEASURE = "[&_[data-research=answer]]:max-w-[88ch]";
 
 type Access = "checking" | "guest" | "soon" | "open";
 
@@ -185,12 +205,11 @@ function Studio({ access }: { access: Access }) {
           )}
         </div>
       </div>
-      <div className={`space-y-2 border-t pt-3 text-[11.5px] ${line} ${muted}`}>
+      <div className={`border-t pt-3 text-[11.5px] ${line} ${muted}`}>
         <div className="flex items-center justify-between">
           <span>مسودة التجميع</span>
           <span className="rounded px-1.5 py-0.5 font-mono font-bold" style={{ background: "rgba(200,167,98,0.14)", color: GOLD }}>{arabicDigits(cart.length)}</span>
         </div>
-        <p className="leading-relaxed">حفظ سجل أبحاثك في حسابك ومزامنته بين أجهزتك — قريباً.</p>
       </div>
     </div>
   );
@@ -200,27 +219,51 @@ function Studio({ access }: { access: Access }) {
     // on a phone too, so «مكتبتي» (LibraryDashboardBar) fits under the bar.
     <div dir="rtl" className={`min-h-dvh pt-32 ${isDark ? "bg-[#0b0f11] text-zinc-100" : "bg-[#f7f8f7] text-slate-800"}`}>
       {/* Header */}
-      <header className={`flex h-14 items-center justify-between gap-3 border-b px-4 lg:px-6 ${line} ${isDark ? "bg-[#0f1417]" : "bg-white"}`}>
+      {/* l27 (owner 6 Dec §٥.٢): title · the library/researcher switch · the tools.
+          On a phone the switch takes its own row under the title. */}
+      <header className={`flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-2 lg:px-6 ${line} ${isDark ? "bg-[#0f1417]" : "bg-white"}`}>
         <div className="flex items-center gap-3">
           <span className="flex h-8 w-8 items-center justify-center rounded-xl" style={{ background: ROYAL }}>
             <BookOpenText size={16} weight="duotone" style={{ color: GOLD }} aria-hidden="true" />
           </span>
           <h1 className={`text-sm font-bold ${strong}`} style={{ fontFamily: "var(--font-brand)" }}>باحث المكتبة الذكي</h1>
         </div>
+        <nav
+          aria-label="التبديل بين تصفح المكتبة والباحث الذكي"
+          className={`order-last flex w-full items-center gap-1 rounded-2xl border p-1 sm:order-none sm:w-auto ${
+            isDark ? "border-white/10 bg-white/[0.03]" : "border-slate-200 bg-slate-50"
+          }`}
+        >
+          <Link
+            href="/laws"
+            className={`${press} flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-[12.5px] font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A762] sm:flex-none sm:px-4 ${
+              isDark ? "text-zinc-300 hover:bg-white/[0.06] hover:text-white" : "text-slate-600 hover:bg-white hover:text-[#0B3D2E]"
+            }`}
+          >
+            <span aria-hidden="true">📖</span> التصفح التقليدي للمكتبة
+          </Link>
+          <span
+            aria-current="page"
+            className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-[12.5px] font-bold text-white shadow-md sm:flex-none sm:px-4"
+            style={{ background: `linear-gradient(135deg, ${ROYAL}, #1a6b50)` }}
+          >
+            <span aria-hidden="true">✨</span> الباحث الذكي
+          </span>
+        </nav>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setHistoryOpen(true)} className={`${ghost} lg:hidden`}>
             <ClockCounterClockwise size={14} style={{ color: GOLD }} aria-hidden="true" /> السجل
           </button>
-          <button type="button" onClick={() => setTourOpen(true)} className={ghost}>
-            <Question size={14} style={{ color: GOLD }} aria-hidden="true" /> جولة في الواجهة
+          {/* On a phone the icon alone, so the title and the tools keep one row above the switch. */}
+          <button type="button" onClick={() => setTourOpen(true)} aria-label="جولة في الواجهة" title="جولة في الواجهة" className={ghost}>
+            <Question size={14} style={{ color: GOLD }} aria-hidden="true" /> <span className="hidden sm:inline">جولة في الواجهة</span>
           </button>
-          <Link href="/laws" className={ghost}>المكتبة</Link>
         </div>
       </header>
 
       <div className="flex min-h-[calc(100dvh-10.5rem)] md:min-h-[calc(100dvh-11.5rem)]">
         {/* History sidebar: open by default on wide screens, a panel on small ones. */}
-        <aside className={`hidden w-72 shrink-0 border-l p-3.5 lg:block ${line} ${isDark ? "bg-[#0d1214]" : "bg-[#f1f3f2]"}`}>{sidebar}</aside>
+        <aside className={`hidden w-72 shrink-0 border-l p-3.5 lg:block 2xl:w-80 ${line} ${isDark ? "bg-[#0d1214]" : "bg-[#f1f3f2]"}`}>{sidebar}</aside>
         {historyOpen && (
           <div className="fixed inset-0 z-[65] lg:hidden">
             <div className="absolute inset-0 bg-black/30" onClick={() => setHistoryOpen(false)} aria-hidden="true" />
@@ -230,8 +273,8 @@ function Studio({ access }: { access: Access }) {
 
         {/* Reading column */}
         <main className="flex min-w-0 flex-1 flex-col">
-          <div ref={threadRef} className="flex-1 px-4 py-6 sm:px-8">
-            <div className="mx-auto max-w-[74ch] space-y-6">
+          <div ref={threadRef} className="flex-1 px-4 py-6 sm:px-6 xl:px-10">
+            <div className={`${READING_COLUMN} ${ANSWER_MEASURE} space-y-6`}>
               {turns.length === 0 && (
                 <div className="space-y-5">
                   <p className={`text-[13.5px] leading-relaxed ${muted}`}>
@@ -240,7 +283,7 @@ function Studio({ access }: { access: Access }) {
                   {access !== "soon" && (
                     <div>
                       <p className={`mb-2 text-[11.5px] font-bold ${muted}`}>أمثلة لأسئلة بحثية</p>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
                         {EXAMPLES.map((ex) => {
                           const body = (
                             <>
@@ -279,8 +322,8 @@ function Studio({ access }: { access: Access }) {
           </div>
 
           {/* Question box */}
-          <div className={`sticky bottom-0 border-t px-4 pb-4 pt-3 sm:px-8 ${line} ${isDark ? "bg-[#0b0f11]/95" : "bg-[#f7f8f7]/95"} backdrop-blur`}>
-            <div className="mx-auto max-w-[74ch]">
+          <div className={`sticky bottom-0 border-t px-4 pb-4 pt-3 sm:px-6 xl:px-10 ${line} ${isDark ? "bg-[#0b0f11]/95" : "bg-[#f7f8f7]/95"} backdrop-blur`}>
+            <div className={READING_COLUMN}>
               {access === "checking" && <p role="status" className={`py-4 text-center text-[12.5px] ${muted}`}>جارٍ التحقق…</p>}
               {access === "soon" && (
                 <div className={`whitespace-pre-line rounded-xl border px-4 py-4 text-[13px] leading-relaxed ${isDark ? "border-[#C8A762]/25 bg-[#C8A762]/[0.06] text-zinc-200" : "border-amber-200 bg-amber-50 text-amber-900"}`}>

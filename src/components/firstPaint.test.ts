@@ -207,20 +207,20 @@ test("l26: /dashboard/client/find-lawyer draws its results as they are — no mo
   assert.doesNotMatch(card, /initial=\{\{|useInView/);
 });
 
-test("l26: /dashboard/micro/contracts — nothing starts hidden, and the empty state offers no dead-end «اطلب صياغة عقد»", () => {
+test("l26/l27: /dashboard/micro/contracts — nothing starts hidden; the empty state's «اطلب صياغة عقد» opens the working request path", () => {
   const raw = read("../app/dashboard/micro/contracts/page.tsx");
   const src = strip(raw);
   const page = between(src, "export default function MicroContractsPage", "{selectedId && (");
   assert.doesNotMatch(page, /mode="wait"/);
   assert.doesNotMatch(page, /initial="hidden"|initial=\{\{/, "header, search, counts, empty state and rows are drawn as they finally look");
-  // l26 final review (I3): no drafting target works for micro today.
-  // /ai/simple-contract is not open to micro (SIMPLE_CONTRACT_ROLES), and
-  // /services/contracts sends a signed-in user to the sign-up form, which
-  // bounces them home. The button stays hidden until the owner decides.
-  assert.equal(simpleContractAudience("micro"), "other");
+  // l27 (owner q٦٤): a small business orders a contract like an individual —
+  // through the request path it is admitted to (/dashboard/client/services,
+  // routeAccess CLIENT_INTAKE_PREFIXES). Never /services/contracts: that page
+  // sends a signed-in user to the sign-up form, which bounces them home.
+  assert.equal(simpleContractAudience("micro"), "tool");
   const empty = between(page, 'key="empty"', 'key="list"');
-  assert.doesNotMatch(empty, /<Link\b|CONTRACT_SERVICES_HREF|CLIENT_CONTRACT_DRAFTING_LABEL|اطلب صياغة عقد/, "the empty state has no action");
-  assert.equal(raw.includes("@/lib/ai/draftingRequest"), false, "nothing left from the button");
+  assert.match(empty, /contracts\.length === 0 && \(\s*<Link href="\/dashboard\/client\/services\?cat=contracts"/, "only when he has no contract at all");
+  assert.match(empty, /اطلب صياغة عقد/);
   assert.doesNotMatch(src, /(?<!\w)\/services\/contracts(?!\w)/, "no link to the contracts service page");
-  assert.doesNotMatch(src, /\/ai\/simple-contract|\/ai\/contracts/);
+  assert.doesNotMatch(src, /\/ai\/contracts/, "never the lawyers' tool");
 });

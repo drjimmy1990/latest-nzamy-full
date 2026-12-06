@@ -352,6 +352,21 @@ test("intake (opt-in): runs first, its brief feeds the write stage, notes carry 
   assert.ok(!run(pkg(DRAFT_INPUT), good).log.some((l) => l.stage === "intake"));
 });
 
+test("l27 P0 (owner item ٢): files only, no typed facts — the write stage takes the facts from the intake brief, never an empty «»", () => {
+  const { issues: _i, defenses: _d, requests: _r, ...rest } = DRAFT_INPUT;
+  const body = pkg({ ...rest, facts: "", stages: ["intake", "extraction"] });
+  let write = "";
+  const r = run(body, (stage, content) => {
+    if (stage === "intake") return j({ brief: "عصارة القضية من الملف", facts: ["واقعة"] });
+    if (stage === "write") write = content;
+    return good(stage, content);
+  });
+  assert.equal(r.final.status, "succeeded");
+  assert.ok(!write.includes("الوقائع كما أكّدها المحامي: «»"), "no empty facts line");
+  assert.match(write, /لم يكتب المحامي الوقائع: خذها من <case_brief>/);
+  assert.ok(write.includes(["<case_brief>", "عصارة القضية من الملف", "</case_brief>"].join("\n")), "the brief is in the write stage");
+});
+
 test("intake failing fails the run (it is never skipped); the deadline guard does not skip write after intake", () => {
   const body = pkg({ ...DRAFT_INPUT, stages: ["intake"], on_stage_error: "skip" });
   const bad = run(body, (s, c) => (s === "intake" ? j({ brief: "" }) : good(s, c)));
