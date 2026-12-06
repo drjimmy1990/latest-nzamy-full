@@ -390,32 +390,47 @@ export function riyadhDay(iso: string): string | null {
 /** l24 (owner replies 1–2 Dec 2026, item ١١ place ٧): the owner's words exactly; the price stays "0.00". */
 export const LIBRARY_OFFER_JSONLD_NAME = "عرض المكتبة القانونية والمذكرة المجانية — للمحامي المرخّص (٠ ر.س)";
 
+/**
+ * l28 (Track O): in the paid stages the page passes `paid` — the stage's net
+ * price from the book (catalog.quoteLawsOffer) and the stage's name — and the
+ * offer carries that price, no coupon; `endsAt` is the stage's end (paid150)
+ * or null (paid300: no priceValidUntil). Ends are EXCLUSIVE (the l28 setter
+ * stores 20 Dec 00:00 Riyadh): the day named is that of ends_at − 1 ms, so a
+ * «23:59:59» end keeps its day and a midnight end names the day before.
+ */
 export function buildLibraryOfferJsonLd(input: {
   description: string;
   couponCode: string;
-  endsAt: string;
+  endsAt: string | null;
+  paid?: { netHalalas: number; nameAr: string } | null;
 }): Record<string, unknown> | null {
   const q = quote("lib-m1", "once");
   if (!q.ok) return null;
-  const validUntil = riyadhDay(input.endsAt);
-  if (!validUntil) return null;
+  const endMs = typeof input.endsAt === "string" ? Date.parse(input.endsAt) : Number.NaN;
+  const validUntil = Number.isFinite(endMs) ? riyadhDay(new Date(endMs - 1).toISOString()) : null;
+  const paid = input.paid ?? null;
+  if (!validUntil && !paid) return null;
+  if (paid && !(Number.isSafeInteger(paid.netHalalas) && paid.netHalalas > 0)) return null;
+  const price = paid ? sarFromHalalas(paid.netHalalas) : "0.00";
   const url = `${SITE_URL}/laws-offer`;
   return {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: LIBRARY_OFFER_JSONLD_NAME,
+    name: paid ? paid.nameAr : LIBRARY_OFFER_JSONLD_NAME,
     description: input.description,
     url,
     brand: { "@type": "Brand", name: "نظامي" },
     offers: {
       "@type": "Offer",
       url,
-      price: "0.00",
+      price,
       priceCurrency: "SAR",
-      priceValidUntil: validUntil,
-      description: `بكوبون ${input.couponCode} للمحامي المرخّص بعد توثيق رخصته`,
+      ...(validUntil ? { priceValidUntil: validUntil } : {}),
+      description: paid
+        ? "دفعة واحدة للمحامي المرخّص بعد توثيق رخصته، دون تجديد تلقائي"
+        : `بكوبون ${input.couponCode} للمحامي المرخّص بعد توثيق رخصته`,
       priceSpecification: [
-        { "@type": "UnitPriceSpecification", price: "0.00", priceCurrency: "SAR", valueAddedTaxIncluded: false },
+        { "@type": "UnitPriceSpecification", price, priceCurrency: "SAR", valueAddedTaxIncluded: false },
         {
           "@type": "UnitPriceSpecification",
           priceType: "https://schema.org/ListPrice",

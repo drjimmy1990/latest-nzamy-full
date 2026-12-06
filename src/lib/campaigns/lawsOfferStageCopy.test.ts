@@ -1,0 +1,290 @@
+/**
+ * l28 Track O — what /laws-offer and /laws-offer-terms say in each stage
+ * (lawsOfferStageCopy.ts; owner's 3-stage HTML spec, 6 Dec 2026).
+ *
+ *   - legacy: nothing (null) — the page renders exactly as before l28;
+ *   - free with the start set: the price-rise line and the countdown label,
+ *     the owner's words once stage 1 has begun, the dated line before it;
+ *   - paid150 / paid300: the owner's hero, CTA, countdown label (paid150
+ *     only), FAQ and terms words; every amount from the price book and the
+ *     VAT rule, never typed; no «مجاناً بالكامل», «٠ ر.س» or LAWYER30;
+ *   - the paid card's view per viewer, from the SQL gate the viewer route
+ *     returns (the gate checkout asks);
+ *   - an exclusive end (ends_at = 20 Dec 00:00 Riyadh) names 19 Dec as the
+ *     last day.
+ *
+ * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/campaigns/lawsOfferStageCopy.test.ts
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { PAYABLE_ITEMS, type PayableItem } from "../payments/catalog.ts";
+import { lawsOfferSaving } from "./lawsOfferV4.ts";
+import { lawsOfferStageAt, LAWS_OFFER_ITEM_ID } from "./lawsOfferStage.ts";
+import {
+  LAWS_OFFER_CHECKOUT_HREF,
+  LAWS_OFFER_PAID_PAGE_AR,
+  lastInstantMs,
+  lawsOfferFreeStageCopy,
+  lawsOfferPaidCopy,
+  lawsOfferPaidPrice,
+  lawsOfferPaidViewFor,
+  sarFixedAr,
+  viewerLawsOfferGate,
+  type LawsOfferPaidCopy,
+} from "./lawsOfferStageCopy.ts";
+import { lawsOfferTermsItems, lawsOfferTermsTitle, LAWS_OFFER_TERMS_TITLE } from "./lawsOfferTerms.ts";
+import { buildLibraryOfferJsonLd } from "../publicSeo/structuredData.ts";
+
+const START = Date.parse("2026-12-10T00:00:00+03:00");
+const SAVING = lawsOfferSaving();
+
+/** Every string inside a copy object, flattened. */
+function allStrings(v: unknown): string[] {
+  if (typeof v === "string") return [v];
+  if (Array.isArray(v)) return v.flatMap(allStrings);
+  if (v && typeof v === "object") return Object.values(v).flatMap(allStrings);
+  return [];
+}
+
+function paid(stage: "paid150" | "paid300", vatPercent = 15, catalog?: Readonly<Record<string, PayableItem>>): LawsOfferPaidCopy {
+  const c = lawsOfferPaidCopy({
+    stage,
+    vatPercent,
+    saving: SAVING,
+    stageLastDayAr: stage === "paid150" ? "١٨ يناير ٢٠٢٧" : null,
+    ...(catalog ? { catalog } : {}),
+  });
+  assert.ok(c, `${stage}: copy expected`);
+  return c;
+}
+
+test("sarFixedAr: always two decimals, grouped (the owner's «٣٤٥٫٠٠»)", () => {
+  assert.equal(sarFixedAr(17_250), "١٧٢٫٥٠");
+  assert.equal(sarFixedAr(34_500), "٣٤٥٫٠٠");
+  assert.equal(sarFixedAr(15_000), "١٥٠٫٠٠");
+  assert.equal(sarFixedAr(269_900), "٢٬٦٩٩٫٠٠");
+});
+
+test("lastInstantMs: an exclusive end names the day before it; 23:59:59 ends keep their day", () => {
+  const free = lawsOfferStageAt(START, START).endsAt!;
+  assert.equal(free, "2026-12-19T21:00:00.000Z");
+  assert.equal(lastInstantMs(free), Date.parse(free) - 1);
+  assert.equal(new Date(lastInstantMs(free) + 3 * 3_600_000).toISOString().slice(0, 10), "2026-12-19");
+  assert.equal(new Date(lastInstantMs("2027-01-31T23:59:59+03:00") + 3 * 3_600_000).toISOString().slice(0, 10), "2027-01-31");
+  assert.ok(Number.isNaN(lastInstantMs(null)));
+  assert.ok(Number.isNaN(lastInstantMs("soon")));
+});
+
+test("lawsOfferPaidPrice: paid stages from the book + VAT; free and legacy have no price", () => {
+  assert.equal(lawsOfferPaidPrice("legacy", 15), null);
+  assert.equal(lawsOfferPaidPrice("free", 15), null);
+  assert.deepEqual(lawsOfferPaidPrice("paid150", 15), {
+    stage: "paid150",
+    netHalalas: 15_000,
+    totalHalalas: 17_250,
+    vatPercent: 15,
+    netAr: "١٥٠",
+    totalAr: "١٧٢٫٥٠",
+    vatAr: "١٥",
+  });
+  assert.equal(lawsOfferPaidPrice("paid300", 15)?.totalAr, "٣٤٥٫٠٠");
+  assert.equal(lawsOfferPaidPrice("paid150", 0)?.totalHalalas, 15_000);
+  assert.equal(lawsOfferPaidPrice("paid150", 0)?.vatPercent, 0);
+});
+
+test("free stage, start set and reached: the owner's two lines word for word", () => {
+  const info = lawsOfferStageAt(START, START + 3_600_000);
+  const c = lawsOfferFreeStageCopy(info, START + 3_600_000, "١٩ ديسمبر ٢٠٢٦");
+  assert.deepEqual(c, {
+    heroLineAr: "المرحلة الترحيبية الأولى: سارٍ مجاناً لمدة ١٠ أيام فقط — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س",
+    countdownLabelAr: "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س",
+  });
+});
+
+test("free stage before the start (free since 1 Dec): dated, never «١٠ أيام فقط» (the count shows more)", () => {
+  const now = Date.parse("2026-12-07T12:00:00+03:00");
+  const c = lawsOfferFreeStageCopy(lawsOfferStageAt(START, now), now, "١٩ ديسمبر ٢٠٢٦");
+  assert.ok(c);
+  assert.equal(c.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً حتى نهاية يوم ١٩ ديسمبر ٢٠٢٦ بتوقيت الرياض — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
+  assert.equal(c.countdownLabelAr, "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س");
+  assert.doesNotMatch(c.heroLineAr + c.countdownLabelAr, /١٠ أيام/);
+  // no readable day → no date, still no «١٠ أيام»
+  const undated = lawsOfferFreeStageCopy(lawsOfferStageAt(START, now), now, null);
+  assert.equal(undated?.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً لفترة محدودة — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
+});
+
+test("free-stage copy: none in legacy (empty key) or in a paid stage", () => {
+  assert.equal(lawsOfferFreeStageCopy(lawsOfferStageAt(null, START), START, null), null);
+  const later = START + 11 * 86_400_000;
+  assert.equal(lawsOfferFreeStageCopy(lawsOfferStageAt(START, later), later, null), null);
+});
+
+test("the free line's «١٥٠» is the book's paid150 price, not typed", () => {
+  const book = { ...PAYABLE_ITEMS, [LAWS_OFFER_ITEM_ID]: { ...PAYABLE_ITEMS[LAWS_OFFER_ITEM_ID]!, stagePrices: { paid150: 17_500, paid300: 30_000 } } };
+  const c = lawsOfferFreeStageCopy(lawsOfferStageAt(START, START), START, "١٩ ديسمبر ٢٠٢٦", book);
+  assert.match(c!.heroLineAr, /إلى ١٧٥ ر\.س$/);
+  assert.equal(paid("paid150", 15, book).priceAr, "١٧٥ ر.س");
+  assert.equal(paid("paid150", 15, book).totalLineAr, "(٢٠١٫٢٥ ر.س شاملة الضريبة ١٥٪) · لمرة واحدة");
+});
+
+test("paid150: the owner's stage-2 words, amounts from the book and VAT", () => {
+  const c = paid("paid150");
+  assert.equal(c.stage, "paid150");
+  assert.equal(c.priceAr, "١٥٠ ر.س");
+  assert.equal(c.totalLineAr, "(١٧٢٫٥٠ ر.س شاملة الضريبة ١٥٪) · لمرة واحدة");
+  assert.deepEqual(c.value, { prefixAr: "بدلاً من حتى", amountAr: "٢٬٦٩٩ ر.س", struck: true });
+  assert.equal(c.badgeAr, null);
+  assert.equal(c.headlineAr, "احصل على شهر في المكتبة القانونية + مذكرة قانونية متكاملة بـ ١٥٠ ر.س فقط");
+  assert.equal(
+    c.leadAr,
+    "عرض المرحلة الثانية لمدة شهر واحد (٣٠ يوماً)، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ٣٠٠ ر.س.",
+  );
+  assert.equal(c.countdownLabelAr, "المرحلة ٢ (سعر ١٥٠ ر.س لمدة شهر واحد): متبقٍ على التثبيت الدائم بسعر ٣٠٠ ر.س");
+  assert.equal(c.ctaAr, "اشترك بالعرض الترحيبي (١٥٠ ر.س) الآن");
+  assert.equal(c.ctaHref, LAWS_OFFER_CHECKOUT_HREF);
+  assert.equal(LAWS_OFFER_CHECKOUT_HREF, "/checkout?item=laws-offer&billing=once");
+});
+
+test("paid300: the owner's stage-3 words, fixed price, no countdown", () => {
+  const c = paid("paid300");
+  assert.equal(c.priceAr, "٣٠٠ ر.س");
+  assert.equal(c.totalLineAr, "(٣٤٥٫٠٠ ر.س شاملة الضريبة ١٥٪) · سعر ثابت عند التسجيل");
+  assert.deepEqual(c.value, { prefixAr: "قيمة منفردة حتى", amountAr: "٢٬٦٩٩ ر.س", struck: false });
+  assert.equal(c.badgeAr, "السعر الترحيبي الثابت (متاح لمرة واحدة عند التسجيل لكل محامٍ مرخّص جديد)");
+  assert.equal(c.headlineAr, "الباقة الترحيبية للمحامي الجديد: مذكرة قانونية + شهر كامل بالمكتبة بـ ٣٠٠ ر.س");
+  assert.equal(
+    c.leadAr,
+    "عرض ثابت لمرة واحدة فقط عند التسجيل للمحامي المرخّص: تشمل صياغة مذكرة كاملة عبر الصائغ القانوني + اشتراك ٣٠ يوماً في المكتبة القانونية بلا تجديد تلقائي.",
+  );
+  assert.equal(c.countdownLabelAr, null);
+  assert.equal(c.ctaAr, "فعّل الباقة الترحيبية (٣٠٠ ر.س) الآن");
+  assert.equal(c.ctaHref, LAWS_OFFER_CHECKOUT_HREF);
+});
+
+test("paid copy never says free, ٠ ر.س, LAWYER30 or the old 31-Jan end", () => {
+  for (const stage of ["paid150", "paid300"] as const) {
+    const text = [...allStrings(paid(stage)), ...allStrings(LAWS_OFFER_PAID_PAGE_AR)].join("\n");
+    assert.doesNotMatch(text, /مجاناً بالكامل/, stage);
+    assert.doesNotMatch(text, /(^|[^٠-٩])٠ ر\.س/, stage);
+    assert.doesNotMatch(text, /٠٫٠٠/, stage);
+    assert.doesNotMatch(text, /LAWYER30/, stage);
+    assert.doesNotMatch(text, /بلا بطاقة|دون بطاقة|بدون بطاقة/, stage);
+    assert.doesNotMatch(text, /٣١ يناير/, stage);
+  }
+});
+
+test("paid copy with no saving names no value; VAT 0 names no percentage", () => {
+  const c = lawsOfferPaidCopy({ stage: "paid150", vatPercent: 15, saving: null, stageLastDayAr: null });
+  assert.equal(c?.value, null);
+  const z = paid("paid150", 0);
+  assert.equal(z.totalLineAr, "(المبلغ النهائي ١٥٠٫٠٠ ر.س) · لمرة واحدة");
+  assert.doesNotMatch(allStrings(z).join("\n"), /١٥٪/);
+});
+
+test("lawsOfferPaidCopy: null outside the paid stages", () => {
+  for (const stage of ["legacy", "free"] as const) {
+    assert.equal(lawsOfferPaidCopy({ stage, vatPercent: 15, saving: SAVING, stageLastDayAr: null }), null);
+  }
+});
+
+test("paid FAQ: the price and stage, once per lawyer (per account, never «رقم الهوية»), no renewal", () => {
+  const f150 = paid("paid150").faq;
+  const price150 = f150.find((x) => x.q === "كم سعر الباقة الترحيبية ومدة المرحلة الحالية؟");
+  assert.ok(price150);
+  assert.match(price150.a, /١٥٠ ر\.س قبل الضريبة \(١٧٢٫٥٠ ر\.س شاملة ضريبة القيمة المضافة ١٥٪\)/);
+  assert.match(price150.a, /حتى نهاية يوم ١٨ يناير ٢٠٢٧ بتوقيت الرياض/);
+  assert.match(price150.a, /٣٠٠ ر\.س قبل الضريبة/);
+  const once = f150.find((x) => x.q === "هل يمكن الاستفادة من العرض أكثر من مرة؟");
+  assert.ok(once);
+  assert.match(once.a, /^لا\./);
+  assert.doesNotMatch(once.a, /الهوية/);
+  const renew = f150.find((x) => x.q === "هل يوجد تجديد تلقائي بعد انتهاء الشهر؟");
+  assert.match(renew!.a, /^لا\./);
+
+  const price300 = paid("paid300").faq.find((x) => x.q === "كم سعر الباقة الترحيبية ومدة المرحلة الحالية؟");
+  assert.match(price300!.a, /٣٠٠ ر\.س قبل الضريبة \(٣٤٥٫٠٠ ر\.س شاملة ضريبة القيمة المضافة ١٥٪\)/);
+  assert.doesNotMatch(price300!.a, /١٥٠/);
+});
+
+test("the paid card's view per viewer: the gate checkout asks, never a guess", () => {
+  const base = { userLoading: false, signedIn: true, timedOut: false };
+  assert.equal(lawsOfferPaidViewFor({ ...base, userLoading: true, gate: "loading" }), "loading");
+  assert.equal(lawsOfferPaidViewFor({ ...base, userLoading: true, gate: "loading", timedOut: true }), "retry");
+  assert.equal(lawsOfferPaidViewFor({ ...base, signedIn: false, gate: "loading" }), "guest");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: "loading" }), "loading");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: "loading", timedOut: true }), "retry");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: null }), "retry");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: true, stage: "paid150" } }), "eligible");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "not_advocate_lawyer" } }), "ineligible");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "license_verification_required" } }), "verify");
+  assert.equal(
+    lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "license_verification_required", verificationStatus: "pending" } }),
+    "verify_pending",
+  );
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "already_claimed" } }), "claimed");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "library_active" } }), "active");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "something_new" } }), "retry");
+});
+
+test("viewerLawsOfferGate: the viewer route's `lawsOffer` field, parsed as checkout parses it", () => {
+  assert.deepEqual(viewerLawsOfferGate(true, { state: "closed", lawsOffer: { ok: true, stage: "paid300" } }), { ok: true, stage: "paid300" });
+  assert.deepEqual(viewerLawsOfferGate(true, { lawsOffer: { ok: false, error: "already_claimed" } }), { ok: false, error: "already_claimed" });
+  assert.equal(viewerLawsOfferGate(true, { state: "closed" }), null);
+  assert.equal(viewerLawsOfferGate(false, { lawsOffer: { ok: true, stage: "paid150" } }), null);
+  assert.equal(viewerLawsOfferGate(true, { lawsOffer: { ok: true, stage: "soon" } }), null);
+});
+
+test("terms: legacy and free unchanged; paid names the price, payment once, and no coupon or card promise", () => {
+  const legacy = lawsOfferTermsItems({ startsOnAr: "١ ديسمبر ٢٠٢٦", endsOnAr: "١٩ ديسمبر ٢٠٢٦", saving: SAVING });
+  assert.deepEqual(lawsOfferTermsItems({ startsOnAr: "١ ديسمبر ٢٠٢٦", endsOnAr: "١٩ ديسمبر ٢٠٢٦", saving: SAVING, paid: null }), legacy);
+  assert.equal(lawsOfferTermsTitle(null), LAWS_OFFER_TERMS_TITLE);
+
+  for (const stage of ["paid150", "paid300"] as const) {
+    const c = paid(stage);
+    const items = lawsOfferTermsItems({ startsOnAr: null, endsOnAr: null, saving: SAVING, paid: c });
+    const text = items.flatMap((i) => [i.title, ...i.paragraphs]).join("\n");
+    assert.doesNotMatch(text, /LAWYER30|٠٫٠٠|بلا بطاقة|لا نطلب بطاقتك/, stage);
+    assert.match(text, new RegExp(`${c.priceAr} قبل الضريبة`), stage);
+    assert.match(text, /دفعة واحدة/, stage);
+    assert.match(text, /لا تُطبَّق أكواد الخصم/, stage);
+    assert.match(text, /٣٠ يوماً كاملة من لحظة الدفع/, stage);
+    assert.doesNotMatch(lawsOfferTermsTitle(c), /LAWYER30/, stage);
+    // the same sections, in the same order
+    assert.deepEqual(items.map((i) => i.id), legacy.map((i) => i.id), stage);
+  }
+  const t150 = lawsOfferTermsItems({ startsOnAr: null, endsOnAr: null, saving: SAVING, paid: paid("paid150") })
+    .flatMap((i) => i.paragraphs)
+    .join("\n");
+  assert.match(t150, /حتى نهاية يوم ١٨ يناير ٢٠٢٧ بتوقيت الرياض/);
+});
+
+test("JSON-LD: paid stages price the offer at the stage's net, no coupon; legacy/free unchanged", () => {
+  const free = buildLibraryOfferJsonLd({ description: "وصف", couponCode: "LAWYER30", endsAt: "2026-12-19T21:00:00.000Z" }) as Record<string, any>;
+  assert.equal(free.offers.price, "0.00");
+  // an exclusive end names the day before it
+  assert.equal(free.offers.priceValidUntil, "2026-12-19");
+
+  const c150 = paid("paid150");
+  const ld150 = buildLibraryOfferJsonLd({
+    description: "وصف",
+    couponCode: "LAWYER30",
+    endsAt: "2027-01-18T21:00:00.000Z",
+    paid: { netHalalas: c150.price.netHalalas, nameAr: c150.jsonLdNameAr },
+  }) as Record<string, any>;
+  assert.equal(ld150.offers.price, "150.00");
+  assert.equal(ld150.offers.priceValidUntil, "2027-01-18");
+  assert.equal(ld150.name, "عرض المكتبة القانونية والمذكرة — للمحامي المرخّص (١٥٠ ر.س)");
+  assert.doesNotMatch(JSON.stringify(ld150), /LAWYER30|"0\.00"/);
+  assert.equal(ld150.offers.priceSpecification[0].price, "150.00");
+
+  const c300 = paid("paid300");
+  const ld300 = buildLibraryOfferJsonLd({
+    description: "وصف",
+    couponCode: "LAWYER30",
+    endsAt: null,
+    paid: { netHalalas: c300.price.netHalalas, nameAr: c300.jsonLdNameAr },
+  }) as Record<string, any>;
+  assert.equal(ld300.offers.price, "300.00");
+  assert.equal("priceValidUntil" in ld300.offers, false);
+});
