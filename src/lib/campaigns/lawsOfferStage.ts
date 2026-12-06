@@ -74,6 +74,18 @@ export function lawsOfferStageAt(startMs: number | null, nowMs: number): LawsOff
   return { stage: "paid300", startsAt, endsAt: null };
 }
 
+/**
+ * The last instant inside an EXCLUSIVE end (ms − 1), NaN when unreadable. The
+ * setter stores the free end as 20 Dec 00:00 Riyadh (the redeem function
+ * accepts while now() < ends_at), so the day to name is 19 Dec; the older
+ * «23:59:59» ends keep their own day. founderWindow.ts does the same.
+ */
+export function lastInstantMs(endsAt: string | null | undefined): number {
+  if (typeof endsAt !== "string") return Number.NaN;
+  const ms = Date.parse(endsAt);
+  return Number.isFinite(ms) ? ms - 1 : Number.NaN;
+}
+
 /** The stage on `now` from the setting's raw value. */
 export function lawsOfferStageFromSetting(value: unknown, now: Date): LawsOfferStageInfo {
   return lawsOfferStageAt(parseStage1Start(value), now.getTime());

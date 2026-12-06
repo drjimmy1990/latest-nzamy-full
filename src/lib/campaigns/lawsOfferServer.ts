@@ -1,6 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/server";
+import { getMoyasarConfig } from "@/lib/access-control";
+import { publicVatAnswer, readVatRegistered } from "@/lib/payments/vatStatus";
+import { vatPercentFor } from "@/lib/payments/catalog";
 import { LAWS_OFFER_STAGE1_SETTING_KEY, lawsOfferStageFromSetting, type LawsOfferStageInfo } from "@/lib/campaigns/lawsOfferStage";
 import { LAWS_OFFER_PAID_CHECK_RPC, parseLawsOfferGate, type LawsOfferGate } from "@/lib/campaigns/lawsOfferCheckout";
 
@@ -14,6 +17,10 @@ import { LAWS_OFFER_PAID_CHECK_RPC, parseLawsOfferGate, type LawsOfferGate } fro
  * readLawsOfferStage — the stage on `now` from that value.
  * readLawsOfferGate — checkout's gates (laws_offer_paid_check, service role):
  *   the parsed answer, or null on an RPC error / an unexpected answer (→ 503).
+ * readLawsOfferVatPercent — the VAT the paid stages show (15 once the VAT
+ *   number is saved — always in live mode — else 0; an unreadable state shows
+ *   15, never a lower price than checkout may charge). The stage API and the
+ *   /laws-offer page share it.
  */
 let settingFailureLogged = false;
 
@@ -44,6 +51,27 @@ export async function readLawsOfferSetting(admin?: SupabaseClient): Promise<unkn
 
 export async function readLawsOfferStage(now: Date, admin?: SupabaseClient): Promise<LawsOfferStageInfo> {
   return lawsOfferStageFromSetting(await readLawsOfferSetting(admin), now);
+}
+
+export async function readLawsOfferVatPercent(admin?: SupabaseClient): Promise<number> {
+  let read: boolean | null = null;
+  try {
+    read = await readVatRegistered(admin ?? (await createServiceClient()));
+  } catch {
+    read = null;
+  }
+  let mode: "test" | "live" | null = null;
+  if (read !== true) {
+    try {
+      const cfg = await getMoyasarConfig();
+      mode = cfg.enabled ? cfg.mode : null;
+    } catch {
+      mode = null;
+    }
+  }
+  const vat = publicVatAnswer(read, mode);
+  // null (unknown) → 15: the page never shows less than checkout may charge
+  return vatPercentFor(vat !== false);
 }
 
 export async function readLawsOfferGate(admin: SupabaseClient, userId: string): Promise<LawsOfferGate | null> {

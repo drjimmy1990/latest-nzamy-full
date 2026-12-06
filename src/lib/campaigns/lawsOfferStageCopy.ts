@@ -23,7 +23,16 @@
  *
  * Pure: relative imports only, so `node --test` and the browser load it.
  */
-import { LAWS_OFFER_ITEM_ID, isPaidStage, type LawsOfferPaidStage, type LawsOfferStage, type LawsOfferStageInfo } from "./lawsOfferStage.ts";
+import {
+  LAWS_OFFER_FREE_DAYS,
+  LAWS_OFFER_ITEM_ID,
+  isPaidStage,
+  type LawsOfferPaidStage,
+  type LawsOfferStage,
+  type LawsOfferStageInfo,
+  type LawsOfferStageReply,
+  lastInstantMs,
+} from "./lawsOfferStage.ts";
 import { PAYABLE_ITEMS, VAT_PERCENT, quoteLawsOffer, type PayableItem } from "../payments/catalog.ts";
 import { amountAr } from "../founder/landingCopy.ts";
 import { toArabicDigits } from "../services/arabicCount.ts";
@@ -42,17 +51,8 @@ export function sarFixedAr(halalas: number): string {
   return toArabicDigits(`${String(sar).replace(/\B(?=(\d{3})+(?!\d))/g, "٬")}٫${fraction}`);
 }
 
-/**
- * The last instant inside an EXCLUSIVE end (ms − 1), NaN when unreadable. The
- * setter stores the free end as 20 Dec 00:00 Riyadh (the redeem function
- * accepts while now() < ends_at), so the day to name is 19 Dec; the older
- * «23:59:59» ends keep their own day. founderWindow.ts does the same.
- */
-export function lastInstantMs(endsAt: string | null | undefined): number {
-  if (typeof endsAt !== "string") return Number.NaN;
-  const ms = Date.parse(endsAt);
-  return Number.isFinite(ms) ? ms - 1 : Number.NaN;
-}
+/** The last instant inside an exclusive end (lawsOfferStage.ts; re-exported for the pages). */
+export { lastInstantMs };
 
 export interface LawsOfferPaidPrice {
   stage: LawsOfferPaidStage;
@@ -100,6 +100,8 @@ export interface LawsOfferFreeStageCopy {
   heroLineAr: string;
   /** The countdown's label (it counts to the free end: the campaign row's end after the setter). */
   countdownLabelAr: string;
+  /** The owner's «كم سعر الباقة الترحيبية ومدة المرحلة الحالية؟», said of stage 1. */
+  faq: { q: string; a: string };
 }
 
 /**
@@ -115,22 +117,58 @@ export function lawsOfferFreeStageCopy(
 ): LawsOfferFreeStageCopy | null {
   if (info.stage !== "free" || !info.startsAt) return null;
   const next = stageNetAr("paid150", catalog);
-  if (!next) return null;
+  const fixed = stageNetAr("paid300", catalog);
+  if (!next || !fixed) return null;
   const started = nowMs >= Date.parse(info.startsAt);
+  const until = freeLastDayAr ? `حتى نهاية يوم ${freeLastDayAr} بتوقيت الرياض` : "لفترة محدودة";
+  const faq = {
+    q: LAWS_OFFER_FAQ_PRICE_Q,
+    a: `العرض اليوم بـ ٠ ر.س ${until}، ثم ${next} قبل الضريبة لمدة شهر واحد، ثم يثبت السعر على ${fixed} قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.`,
+  };
   if (started) {
     return {
       heroLineAr: `المرحلة الترحيبية الأولى: سارٍ مجاناً لمدة ١٠ أيام فقط — يرتفع السعر بعدها تلقائياً إلى ${next}`,
       countdownLabelAr: `المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ${next}`,
+      faq,
     };
   }
-  const until = freeLastDayAr ? `حتى نهاية يوم ${freeLastDayAr} بتوقيت الرياض` : "لفترة محدودة";
   return {
     heroLineAr: `المرحلة الترحيبية الأولى: سارٍ مجاناً ${until} — يرتفع السعر بعدها تلقائياً إلى ${next}`,
     countdownLabelAr: `المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ${next}`,
+    faq,
   };
 }
 
+/**
+ * The free countdown's label on /laws-offer, from the stage API (read on the
+ * client, so a cached page never shows a stale stage). Only in the free stage,
+ * and only when the campaign row counts to the same end as the stage (after
+ * the setter they are equal; a row edited by hand gets no price-rise promise).
+ * The start is the stage end − 10 days (the API carries the end only).
+ */
+export function freeCountdownLabel(input: {
+  reply: LawsOfferStageReply | null;
+  campaignEndsAt: string;
+  nowMs: number;
+  lastDayAr: string | null;
+  catalog?: Catalog;
+}): string | null {
+  const r = input.reply;
+  if (!r || r.stage !== "free" || !r.endsAt) return null;
+  const end = Date.parse(r.endsAt);
+  if (!Number.isFinite(end) || end !== Date.parse(input.campaignEndsAt)) return null;
+  const info: LawsOfferStageInfo = {
+    stage: "free",
+    startsAt: new Date(end - LAWS_OFFER_FREE_DAYS * 86_400_000).toISOString(),
+    endsAt: r.endsAt,
+  };
+  return lawsOfferFreeStageCopy(info, input.nowMs, input.lastDayAr, input.catalog)?.countdownLabelAr ?? null;
+}
+
 // ── stages 2 and 3: paid ────────────────────────────────────────────────────
+
+/** The owner's video shows its «مجاناً بالكامل — ٠ ر.س» closing card from here (l24); the paid stages cover it. */
+export const LAWS_OFFER_VIDEO_CARD_AT_S = 91.5;
 
 export interface LawsOfferPaidCopy {
   stage: LawsOfferPaidStage;
@@ -281,7 +319,10 @@ export const LAWS_OFFER_PAID_PAGE_AR = Object.freeze({
   claimed: "سبق أن حصلت على العرض الترحيبي على حسابك؛ العرض مرة واحدة لكل محامٍ.",
   active: "مكتبتك القانونية مفتوحة الآن في حسابك، والعرض الترحيبي للمحامين الذين لا يملكون اشتراكاً سارياً في المكتبة.",
   eligibleNote: "تظهر لك فاتورة العرض في صفحة الدفع الآمنة، دفعة واحدة دون تجديد تلقائي، ولا تُطبَّق عليها أكواد الخصم.",
-  videoNote: "سعر العرض الحالي",
+  article18:
+    "نعتذر منك — العرض الترحيبي للمكتبة وباقة المحامي المؤسس مخصّصان حصراً للمحامين المرخّصين الممارسين التزاماً بالمادة ١٨ من نظام المحاماة السعودي. لا تشمل هذه الحملة حسابات المستشارين أو الأفراد أو المنشآت غير المرخّصة محاماة.",
+  verify: "خطوة واحدة متبقية: وثّق رخصة المحاماة ليُتاح لك شراء العرض.",
+  stageEnded: "انتهت هذه المرحلة — جارٍ تحديث الصفحة بالسعر الجديد…",
 });
 
 // ── the paid card's view per viewer ─────────────────────────────────────────
@@ -296,6 +337,17 @@ export type LawsOfferPaidView =
   | "verify_pending"
   | "claimed"
   | "active";
+
+/** The gate as GET /api/v1/library/trial sends it: laws_offer_paid_check's own (snake_case) shape. */
+export function lawsOfferGateWire(gate: LawsOfferGate): Record<string, unknown> {
+  if (gate.ok) return { ok: true, stage: gate.stage };
+  return {
+    ok: false,
+    error: gate.error,
+    ...(gate.verificationStatus !== undefined ? { verification_status: gate.verificationStatus } : {}),
+    ...(gate.userType !== undefined && gate.userType !== null ? { user_type: gate.userType } : {}),
+  };
+}
 
 /** GET /api/v1/library/trial's `lawsOffer` (laws_offer_paid_check's answer), parsed as checkout parses it; null when absent. */
 export function viewerLawsOfferGate(ok: boolean, body: unknown): LawsOfferGate | null {

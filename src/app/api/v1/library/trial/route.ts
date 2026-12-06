@@ -12,6 +12,8 @@ import {
   pickShownCampaign,
   type LibraryTrialCampaignRow,
 } from "@/lib/library/libraryTrialCore";
+import { readLawsOfferGate } from "@/lib/campaigns/lawsOfferServer";
+import { lawsOfferGateWire } from "@/lib/campaigns/lawsOfferStageCopy";
 
 /**
  * GET /api/v1/library/trial — where the viewer stands with the LAWYER30 free
@@ -22,6 +24,10 @@ import {
  *   pending_verification / active) — he gets no LAWYER30 free memo credit
  *   (20261220_20), so /laws-offer shows him the founder line instead (l21 fixer);
  *   false when the seat read found none (l24); absent when that read failed.
+ *   lawsOffer (l28, Track O): the paid welcome month's gate for this viewer —
+ *   laws_offer_paid_check's own answer, the one checkout asks (Article 18,
+ *   licence, claimed before, running library) — so /laws-offer's paid card
+ *   never offers what checkout refuses; absent when that read failed.
  *   state: closed | guest | ineligible | verify | eligible | trial_active
  *          | redeemed | library_active   (libraryTrialCore.libraryTrialState)
  *
@@ -67,7 +73,7 @@ export async function GET() {
       return NextResponse.json({ state, campaign: view }, { headers: NO_STORE });
     }
 
-    const [profile, lawyer, redemption, grants, seat] = await Promise.all([
+    const [profile, lawyer, redemption, grants, seat, gate] = await Promise.all([
       admin.from("profiles").select("user_type").eq("id", user.id).maybeSingle(),
       admin.from("lawyer_profiles").select("practice_kind, verification_status").eq("user_id", user.id).maybeSingle(),
       campaign
@@ -75,6 +81,7 @@ export async function GET() {
         : Promise.resolve({ data: null, error: null }),
       admin.from("library_access_grants").select("id").eq("user_id", user.id).gt("ends_at", now.toISOString()).is("revoked_at", null).limit(1),
       admin.from("founder_seats").select("id").eq("user_id", user.id).in("status", ["reserved", "pending_verification", "active"]).limit(1),
+      readLawsOfferGate(admin, user.id).catch(() => null),
     ]);
     if (profile.error || lawyer.error || redemption.error || grants.error) {
       return NextResponse.json({ error: "تعذّر قراءة حالة العرض الآن" }, { status: 503, headers: NO_STORE });
@@ -100,6 +107,7 @@ export async function GET() {
         // a failed seat read says nothing (the page then shows the general line); l24: a read that found no
         // seat says false explicitly, so the /laws link names the free memo only after a real read
         ...(!seat.error && Array.isArray(seat.data) ? { founderSeat: seat.data.length > 0 } : {}),
+        ...(gate ? { lawsOffer: lawsOfferGateWire(gate) } : {}),
       },
       { headers: NO_STORE },
     );

@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { getMoyasarConfig } from "@/lib/access-control";
-import { publicVatAnswer, readVatRegistered } from "@/lib/payments/vatStatus";
-import { vatPercentFor } from "@/lib/payments/catalog";
 import { buildLawsOfferStageReply } from "@/lib/campaigns/lawsOfferCheckout";
-import { readLawsOfferSetting } from "@/lib/campaigns/lawsOfferServer";
+import { readLawsOfferSetting, readLawsOfferVatPercent } from "@/lib/campaigns/lawsOfferServer";
 
 /**
  * GET /api/v1/campaigns/laws-offer-stage → { stage, endsAt, net, vatPercent,
@@ -31,26 +28,14 @@ const HEADERS = { "Cache-Control": "private, no-store" };
 
 export async function GET() {
   const now = new Date();
-  let read: boolean | null = null;
   let admin: Awaited<ReturnType<typeof createServiceClient>> | undefined;
   try {
     admin = await createServiceClient();
-    read = await readVatRegistered(admin);
   } catch {
-    read = null;
+    admin = undefined;
   }
-  let mode: "test" | "live" | null = null;
-  if (read !== true) {
-    try {
-      const cfg = await getMoyasarConfig();
-      mode = cfg.enabled ? cfg.mode : null;
-    } catch {
-      mode = null;
-    }
-  }
-  const vat = publicVatAnswer(read, mode);
+  const vatPercent = await readLawsOfferVatPercent(admin);
   const setting = await readLawsOfferSetting(admin);
-  // null (unknown) → 15: the page never shows less than checkout may charge
-  const body = buildLawsOfferStageReply(setting, now, vatPercentFor(vat !== false));
+  const body = buildLawsOfferStageReply(setting, now, vatPercent);
   return NextResponse.json(body, { status: 200, headers: HEADERS });
 }

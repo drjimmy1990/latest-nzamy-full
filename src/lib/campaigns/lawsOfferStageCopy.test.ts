@@ -24,7 +24,10 @@ import { lawsOfferStageAt, LAWS_OFFER_ITEM_ID } from "./lawsOfferStage.ts";
 import {
   LAWS_OFFER_CHECKOUT_HREF,
   LAWS_OFFER_PAID_PAGE_AR,
+  LAWS_OFFER_VIDEO_CARD_AT_S,
+  freeCountdownLabel,
   lastInstantMs,
+  lawsOfferGateWire,
   lawsOfferFreeStageCopy,
   lawsOfferPaidCopy,
   lawsOfferPaidPrice,
@@ -99,6 +102,10 @@ test("free stage, start set and reached: the owner's two lines word for word", (
   assert.deepEqual(c, {
     heroLineAr: "المرحلة الترحيبية الأولى: سارٍ مجاناً لمدة ١٠ أيام فقط — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س",
     countdownLabelAr: "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س",
+    faq: {
+      q: "كم سعر الباقة الترحيبية ومدة المرحلة الحالية؟",
+      a: "العرض اليوم بـ ٠ ر.س حتى نهاية يوم ١٩ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر.س قبل الضريبة لمدة شهر واحد، ثم يثبت السعر على ٣٠٠ ر.س قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.",
+    },
   });
 });
 
@@ -108,7 +115,8 @@ test("free stage before the start (free since 1 Dec): dated, never «١٠ أيا
   assert.ok(c);
   assert.equal(c.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً حتى نهاية يوم ١٩ ديسمبر ٢٠٢٦ بتوقيت الرياض — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
   assert.equal(c.countdownLabelAr, "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س");
-  assert.doesNotMatch(c.heroLineAr + c.countdownLabelAr, /١٠ أيام/);
+  assert.doesNotMatch(c.heroLineAr + c.countdownLabelAr + c.faq.a, /١٠ أيام/);
+  assert.match(c.faq.a, /^العرض اليوم بـ ٠ ر\.س حتى نهاية يوم ١٩ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر\.س/);
   // no readable day → no date, still no «١٠ أيام»
   const undated = lawsOfferFreeStageCopy(lawsOfferStageAt(START, now), now, null);
   assert.equal(undated?.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً لفترة محدودة — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
@@ -287,4 +295,46 @@ test("JSON-LD: paid stages price the offer at the stage's net, no coupon; legacy
   }) as Record<string, any>;
   assert.equal(ld300.offers.price, "300.00");
   assert.equal("priceValidUntil" in ld300.offers, false);
+});
+
+test("lawsOfferGateWire: the viewer route sends the gate in the SQL's own shape, read back unchanged", () => {
+  const gates = [
+    { ok: true as const, stage: "paid150" as const },
+    { ok: false as const, error: "already_claimed" },
+    { ok: false as const, error: "license_verification_required", verificationStatus: "pending" },
+    { ok: false as const, error: "not_advocate_lawyer", userType: "individual" },
+  ];
+  for (const g of gates) {
+    assert.deepEqual(viewerLawsOfferGate(true, { state: "closed", lawsOffer: lawsOfferGateWire(g) }), g);
+  }
+  assert.deepEqual(lawsOfferGateWire({ ok: false, error: "license_verification_required", verificationStatus: "pending" }), {
+    ok: false,
+    error: "license_verification_required",
+    verification_status: "pending",
+  });
+});
+
+test("freeCountdownLabel: from the stage API, only in the free stage and only when it counts to the same end", () => {
+  const now = START + 3_600_000;
+  const reply = { stage: "free" as const, endsAt: "2026-12-19T21:00:00.000Z", net: 0, vatPercent: 15, total: 0, serverNow: new Date(now).toISOString() };
+  assert.equal(
+    freeCountdownLabel({ reply, campaignEndsAt: "2026-12-20T00:00:00+03:00", nowMs: now, lastDayAr: "١٩ ديسمبر ٢٠٢٦" }),
+    "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س",
+  );
+  const before = Date.parse("2026-12-07T12:00:00+03:00");
+  assert.equal(
+    freeCountdownLabel({ reply, campaignEndsAt: reply.endsAt, nowMs: before, lastDayAr: null }),
+    "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س",
+  );
+  // the campaign row counts to another end (edited by hand): no price-rise promise beside it
+  assert.equal(freeCountdownLabel({ reply, campaignEndsAt: "2027-01-31T23:59:59+03:00", nowMs: now, lastDayAr: null }), null);
+  assert.equal(freeCountdownLabel({ reply: null, campaignEndsAt: reply.endsAt, nowMs: now, lastDayAr: null }), null);
+  assert.equal(
+    freeCountdownLabel({ reply: { ...reply, stage: "legacy", endsAt: null }, campaignEndsAt: reply.endsAt, nowMs: now, lastDayAr: null }),
+    null,
+  );
+});
+
+test("the video's closing card (from 91.5 s, «مجاناً بالكامل — ٠ ر.س») is covered in the paid stages", () => {
+  assert.equal(LAWS_OFFER_VIDEO_CARD_AT_S, 91.5);
 });
