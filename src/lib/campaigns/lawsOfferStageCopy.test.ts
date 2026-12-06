@@ -24,6 +24,7 @@ import { lawsOfferStageAt, LAWS_OFFER_ITEM_ID } from "./lawsOfferStage.ts";
 import {
   LAWS_OFFER_CHECKOUT_HREF,
   LAWS_OFFER_PAID_PAGE_AR,
+  LAWS_OFFER_REFRESH_DELAY_MS,
   LAWS_OFFER_VIDEO_CARD_AT_S,
   LAWS_OFFER_VIEWER_ENDPOINT,
   freeCountdownLabel,
@@ -338,6 +339,10 @@ test("freeCountdownLabel: from the stage API, only in the free stage and only wh
     freeCountdownLabel({ reply: { ...reply, stage: "legacy", endsAt: null }, campaignEndsAt: reply.endsAt, nowMs: now, lastDayAr: null }),
     null,
   );
+});
+
+test("at a stage's zero the page re-renders a little later (the server's clock may trail the estimate)", () => {
+  assert.equal(LAWS_OFFER_REFRESH_DELAY_MS, 2_000);
 });
 
 test("the video's closing card (from 91.5 s, «مجاناً بالكامل — ٠ ر.س») is covered in the paid stages", () => {

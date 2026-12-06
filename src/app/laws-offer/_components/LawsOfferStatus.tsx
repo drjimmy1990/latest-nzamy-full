@@ -73,7 +73,7 @@ import {
 import { CampaignCountdown } from "@/components/marketing/CampaignCountdown";
 import { useLibraryTrial } from "@/components/marketing/useLibraryTrial";
 import { useLawsOfferStage } from "@/components/marketing/useLawsOfferStage";
-import { freeCountdownLabel } from "@/lib/campaigns/lawsOfferStageCopy";
+import { LAWS_OFFER_REFRESH_DELAY_MS, freeCountdownLabel } from "@/lib/campaigns/lawsOfferStageCopy";
 
 const goldBtn =
   "inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-l from-[#E6CD8E] to-[#C8A762] px-6 py-3 font-bold text-[#2A1F07] shadow-[0_8px_24px_rgba(200,167,98,.35)] hover:brightness-105";
@@ -94,8 +94,8 @@ export function LawsOfferStatus() {
   const [endedNow, setEndedNow] = useState(false);
   const onEnd = useCallback(() => {
     setEndedNow(true);
-    // l28: stage 1 ended — the server renders stage 2 now
-    if (stageReply?.stage === "free") router.refresh();
+    // l28: stage 1 ended — the server renders stage 2 (a little later: its clock may trail the estimate)
+    if (stageReply?.stage === "free") window.setTimeout(() => router.refresh(), LAWS_OFFER_REFRESH_DELAY_MS);
   }, [stageReply, router]);
 
   useEffect(() => {

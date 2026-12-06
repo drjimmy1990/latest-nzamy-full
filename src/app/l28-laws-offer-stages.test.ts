@@ -139,7 +139,7 @@ test("the paid card: the checkout gate via the viewer route, CTA to checkout, ne
     "LAWS_OFFER_PAID_PAGE_AR.article18",
     "LAWS_OFFER_PAID_PAGE_AR.claimed",
     "LAWS_OFFER_PAID_PAGE_AR.active",
-    "router.refresh()",
+    "window.setTimeout(() => router.refresh(), LAWS_OFFER_REFRESH_DELAY_MS)",
     "label={countdownLabelAr}",
   ]) {
     assert.ok(s.includes(x), `paid card: ${x}`);
@@ -159,7 +159,8 @@ test("the free card: the price-rise label from the stage API; at zero the server
   assert.ok(s.includes("useLawsOfferStage("));
   assert.ok(s.includes("freeCountdownLabel({"));
   assert.ok(s.includes("label={freeLabel ?? undefined}"));
-  assert.ok(s.includes('if (stageReply?.stage === "free") router.refresh();'));
+  // a little after zero, so a server a few hundred ms behind the estimate renders the NEXT stage, not the same tree
+  assert.ok(s.includes('if (stageReply?.stage === "free") window.setTimeout(() => router.refresh(), LAWS_OFFER_REFRESH_DELAY_MS);'));
   // the owner-pinned l20–l24 wiring stays
   assert.ok(s.includes("{founderSeat ? FREE_ACTIVATE_CTA_FOUNDER_AR : FREE_ACTIVATE_CTA_AR} ←"));
 });

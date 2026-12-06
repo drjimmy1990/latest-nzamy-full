@@ -38,6 +38,7 @@ import {
 import { LAWS_OFFER_VERIFY_PENDING_AR, type LawsOfferGate } from "@/lib/campaigns/lawsOfferCheckout";
 import {
   LAWS_OFFER_PAID_PAGE_AR,
+  LAWS_OFFER_REFRESH_DELAY_MS,
   LAWS_OFFER_VIEWER_ENDPOINT,
   lawsOfferPaidViewFor,
   viewerLawsOfferGate,
@@ -74,8 +75,10 @@ export function LawsOfferPaidStatus({
   const stageRead = useLawsOfferStage(stage === "paid150", attempt);
   const stageReply = stageRead.reply === "loading" ? null : stageRead.reply;
   const router = useRouter();
-  // stage 2 ended: the server renders stage 3 now
-  const onEnd = useCallback(() => router.refresh(), [router]);
+  // stage 2 ended: the server renders stage 3 (a little later: its clock may trail the estimate)
+  const onEnd = useCallback(() => {
+    window.setTimeout(() => router.refresh(), LAWS_OFFER_REFRESH_DELAY_MS);
+  }, [router]);
 
   useEffect(() => {
     if (!signedIn) return;

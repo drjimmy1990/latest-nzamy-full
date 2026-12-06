@@ -167,6 +167,13 @@ export function freeCountdownLabel(input: {
 
 // ── stages 2 and 3: paid ────────────────────────────────────────────────────
 
+/**
+ * At a stage's zero the card re-renders the page on the server this long
+ * after the client's estimate: a server a few hundred ms behind it would
+ * render the SAME stage again, and React keeps the card's ended state.
+ */
+export const LAWS_OFFER_REFRESH_DELAY_MS = 2_000;
+
 /** The owner's video shows its «مجاناً بالكامل — ٠ ر.س» closing card from here (l24); the paid stages cover it. */
 export const LAWS_OFFER_VIDEO_CARD_AT_S = 91.5;
 
