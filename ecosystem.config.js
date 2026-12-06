@@ -16,7 +16,8 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: 3055,
-        // The local Kong gateway that nginx serves auth.nezamy.sa from: the app's
+        // The local Supabase gateway (the supabase-envoy container on 127.0.0.1:8000)
+        // that nginx serves auth.nezamy.sa from: the app's
         // own Supabase calls stay on this machine (about 4 ms) instead of going out to
         // Cloudflare and back (about 110–160 ms, and a dropped path fails the call).
         // The clients keep the public URL, so cookies and every link a browser
@@ -61,7 +62,7 @@ module.exports = {
       exec_mode: 'fork',
       env: {
         NODE_ENV: 'production',
-        // The local Kong gateway: the daemon's calls stay on this machine instead of
+        // The local Supabase gateway (supabase-envoy): the daemon's calls stay on this machine instead of
         // going out to Cloudflare and back (a dropped path there killed whole passes
         // with "fetch failed"). Read by watchdogSupabaseUrl() in graphWatchdogCore.ts.
         // pm2 reads this block only from the file: `pm2 restart ecosystem.config.js
