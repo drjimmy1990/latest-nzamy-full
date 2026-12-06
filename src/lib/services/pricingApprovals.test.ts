@@ -363,7 +363,8 @@ test("٤١٢ / P-12: the quick-answer page prints only the registry's price (5),
 test("task 4: the tool pages print the constant the registry charges", () => {
   // [page, the expression that prints the price, its value, the registry tools that charge it]
   const pages: Array<[string, string, number, string[]]> = [
-    ["app/ai/analyze-strength/page.tsx", 'ANALYZE_STRENGTH_PRICE.toLocaleString("ar-SA")', ANALYZE_STRENGTH_PRICE, ["analyze-strength"]],
+    // l28 item C (owner ٩): the strength analysis is a path of the simulator.
+    ["app/ai/wargaming/_StrengthPath.tsx", 'ANALYZE_STRENGTH_PRICE.toLocaleString("ar-SA")', ANALYZE_STRENGTH_PRICE, ["analyze-strength"]],
     ["app/ai/wargaming/page.tsx", 'WARGAMING_SINGLE_TARGET_PRICE.toLocaleString("ar-SA")', WARGAMING_SINGLE_TARGET_PRICE, ["wargaming"]],
     ["app/ai/wargaming/page.tsx", 'WARGAMING_PRICE.toLocaleString("ar-SA")', WARGAMING_PRICE, ["wargaming"]],
     ["app/ai/assistant/page.tsx", 'ASSISTANT_CONVERSATION_PRICE.toLocaleString("ar-SA")', ASSISTANT_CONVERSATION_PRICE, ["assistant"]],

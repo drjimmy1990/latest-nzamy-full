@@ -72,7 +72,8 @@ const MATRIX: Record<string, Row> = {
   "case-brief": { price: [30, 150], paths: ["plain"], starters: [["components/ai/caseBrief/CaseBriefStudio.tsx", "ai-modal"]] },
   "brief-check": { price: [200, 200], paths: ["plain"], starters: [["app/ai/brief-check/page.tsx", "ai-modal"]] },
   wargaming: { price: [75, 150], paths: ["founder-credit"], starters: [["app/ai/wargaming/page.tsx", "ai-modal"]] },
-  "analyze-strength": { price: [75, 75], paths: ["plain"], starters: [["app/ai/analyze-strength/page.tsx", "ai-modal"]] },
+  // l28 item C (owner ٩): a path of the simulator.
+  "analyze-strength": { price: [75, 75], paths: ["plain"], starters: [["app/ai/wargaming/_StrengthPath.tsx", "ai-modal"]] },
   "contract-drafter": { price: [500, 500], paths: ["plain"], starters: [["app/ai/contract-drafter/page.tsx", "ai-modal"]] },
   "legal-opinion-consult": { price: [100, 100], paths: ["founder-credit"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
   "legal-opinion-letter": {

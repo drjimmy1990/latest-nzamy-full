@@ -145,9 +145,12 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   },
   {
     permission: "ai:analyze-strength",
-    href: "/ai/analyze-strength",
-    titleAr: "محلل قوة الموقف",
-    titleEn: "Position Strength Analyzer",
+    // l28 item C (owner ٩): the «تقييم قوة الموقف السريع» path of the simulator
+    // (/ai/wargaming?path=strength).
+    href: "/ai/wargaming",
+    titleAr: "المحاكي الشامل — تقييم قوة الموقف السريع",
+    titleEn: "Litigation Studio — quick position strength",
+    mergedInto: "ai:wargaming",
     // Wave 4: a real points job now (owner's 25-Oct price list), so it is
     // no longer described as free; its badge reads the registry's price.
     betaStatus: "priced",

@@ -57,7 +57,6 @@ const ROUTES = [
   "/marketplace/post",
   "/ai",
   "/ai/analyze",
-  "/ai/analyze-strength",
   "/ai/assistant",
   "/ai/brief-check",
   "/ai/case-brief",

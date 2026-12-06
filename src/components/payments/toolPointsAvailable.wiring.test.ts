@@ -18,7 +18,8 @@ const IMPORT = 'import ToolPointsAvailable from "@/components/payments/ToolPoint
 // [file, the tool attribute as written]
 const SCREENS: Array<[string, string]> = [
   ["app/ai/assistant/_QuickAnswerMode.tsx", 'tool="quick-answer"'],
-  ["app/ai/analyze-strength/page.tsx", 'tool="analyze-strength"'],
+  // l28 item C (owner ٩): the «تقييم قوة الموقف السريع» path of the simulator.
+  ["app/ai/wargaming/_StrengthPath.tsx", 'tool="analyze-strength"'],
   ["app/ai/assistant/page.tsx", 'tool="assistant"'],
   ["app/ai/brief-check/page.tsx", 'tool="brief-check"'],
   ["app/ai/najiz-optimizer/page.tsx", 'tool="najiz-optimizer"'],

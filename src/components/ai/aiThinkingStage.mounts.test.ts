@@ -20,7 +20,8 @@ const MOUNTS: Record<string, string> = {
   "app/ai/contract-drafter/page.tsx": "contract-drafter",
   "app/ai/brief-check/page.tsx": "brief-check",
   "app/ai/wargaming/page.tsx": "wargaming",
-  "app/ai/analyze-strength/page.tsx": "analyze-strength",
+  // l28 item C (owner ٩): a path of the simulator now.
+  "app/ai/wargaming/_StrengthPath.tsx": "analyze-strength",
   "components/ai/caseBrief/CaseBriefStudio.tsx": "case-brief",
   "app/ai/assistant/_QuickAnswerMode.tsx": "quick-answer",
   "components/contracts/steps/review/StepRAiReview.tsx": "contract-review",
@@ -69,7 +70,7 @@ test("R30: a legacy held run reads the one sentence, with no promise of a team r
     "app/ai/contract-drafter/page.tsx",
     "app/ai/brief-check/page.tsx",
     "app/ai/wargaming/page.tsx",
-    "app/ai/analyze-strength/page.tsx",
+    "app/ai/wargaming/_StrengthPath.tsx",
     "components/ai/caseBrief/CaseBriefStudio.tsx",
     "app/ai/assistant/_QuickAnswerMode.tsx",
     "app/ai/legal-opinion/_components/AiOpinionPanel.tsx",

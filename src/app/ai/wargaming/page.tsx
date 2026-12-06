@@ -1,6 +1,7 @@
 "use client";
 import { motion, AnimatePresence } from "framer-motion";
-import React, { useState, useRef } from "react";
+import React, { Suspense, useState, useRef } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Sword, Gavel, Brain, SpeakerHigh, MagnifyingGlass,
   FileArrowUp, X, FileText, HandFist, Buildings, User, UserFocus, Briefcase, Notebook, ArrowLeft,
@@ -38,6 +39,9 @@ import SimResultView from "./_SimResultView";
 import FounderCreditChoice from "@/components/membership/FounderCreditChoice";
 import { founderCreditChoiceKey, FOUNDER_CREDIT_PRICE_TEXT } from "@/lib/membership/founderPlan";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import { StrengthPath } from "./_StrengthPath";
+import { SIMULATOR_TITLE_AR, SIM_PATHS, simPathFor, simPathHref, simPathPrices, type SimPath } from "./_paths";
+import { arabicPoints, pointsNounAr } from "@/lib/ai/toolPointsDisplay";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 const WARGAMING_FILE_ACCEPT = withTextAccept(".pdf,.doc,.docx,.jpg,.png", AI_TEXT_FILES_ON);
@@ -550,12 +554,83 @@ function submitErrorMessageAr(err: unknown): string {
 }
 
 // ─── Main Page ─────────────────────────────────────────────────────────────────
-/** Art. 18 (owner ١٧٣ / ٢١٩): a consultant gets the lock panel instead of this tool. */
+/**
+ * Art. 18 (owner ١٧٣ / ٢١٩): a consultant gets the lock panel instead of this
+ * tool — both paths (wargaming and analyze-strength are consultantBlocked).
+ * useSearchParams needs a Suspense boundary for the page to build.
+ */
 export default function AIWargamingRoute() {
   return (
     <ConsultantGate>
-      <AIWargamingPage />
+      <Suspense fallback={<p role="status" dir="rtl" className="py-16 text-center text-[12px] text-zinc-500">جارٍ التحميل…</p>}>
+        <SimulatorRoute />
+      </Suspense>
     </ConsultantGate>
+  );
+}
+
+/**
+ * l28 Track M item C (owner ٩): «المحاكي الشامل للقضايا» with two paths at the
+ * top — «تقييم قوة الموقف السريع» (analyze-strength, the old
+ * /ai/analyze-strength, now a 308 to ?path=strength) and «محاكاة الخصم والمحكمة
+ * الشاملة» (wargaming). `?path=` picks one; the address keeps the current path
+ * name, so /ai/memo-studio (which re-exports this page) stays itself. A path
+ * once opened stays mounted, so switching back loses nothing typed.
+ */
+function SimulatorRoute() {
+  const { isDark: D } = useTheme();
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [path, setPath] = useState<SimPath>(() => simPathFor(params.get("path")));
+  const [drawn, setDrawn] = useState<Record<SimPath, boolean>>(() => ({ strength: path === "strength", full: path === "full" }));
+  // l11 (T8-Q511a): back from a top-up with a strength draft and no path in
+  // the address → the strength path (_StrengthPath restores the fields).
+  useToolDraft("analyze-strength", () => {
+    if (params.get("path")) return;
+    setPath("strength");
+    setDrawn((cur) => ({ ...cur, strength: true }));
+  });
+  // Each tab's price waits for tool-status, as each tool's own price line does.
+  const strengthUsable = useToolUsable("analyze-strength");
+  const fullUsable = useToolUsable("wargaming");
+  const prices = simPathPrices();
+
+  function choose(next: SimPath) {
+    setPath(next);
+    setDrawn((cur) => ({ ...cur, [next]: true }));
+    router.replace(simPathHref(pathname, next), { scroll: false });
+  }
+  const priceOf = (id: SimPath): string | null => {
+    if (id === "strength") return strengthUsable === true ? `${arabicPoints(prices.strength)} ${pointsNounAr(prices.strength)}` : null;
+    return fullUsable === true
+      ? `${arabicPoints(prices.full)} ${pointsNounAr(prices.full)} لهدفين فأكثر · ${arabicPoints(prices.fullOneTarget)} ${pointsNounAr(prices.fullOneTarget)} لهدف واحد`
+      : null;
+  };
+
+  return (
+    <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${D ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
+      <div>
+        <h1 className={`text-xl font-bold mb-3 ${D ? "text-white" : "text-zinc-900"}`}>{SIMULATOR_TITLE_AR}</h1>
+        <div role="tablist" aria-label="مسار المحاكي" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {SIM_PATHS.map((p) => {
+            const active = path === p.id;
+            const price = priceOf(p.id);
+            return (
+              <button key={p.id} type="button" role="tab" aria-selected={active} onClick={() => choose(p.id)}
+                className={`rounded-2xl border px-4 py-3 text-start transition-colors ${active
+                  ? D ? "border-[#C8A762]/50 bg-[#C8A762]/10" : "border-[#0B3D2E]/40 bg-[#0B3D2E]/5"
+                  : D ? "border-white/[0.07] hover:border-white/20" : "border-slate-200 hover:border-slate-300"}`}>
+                <span className={`block text-[13px] font-bold ${active ? D ? "text-[#C8A762]" : "text-[#0B3D2E]" : D ? "text-zinc-200" : "text-zinc-700"}`}>{p.label}</span>
+                {price && <span className={`mt-0.5 block text-[11px] ${D ? "text-zinc-400" : "text-zinc-500"}`}>{price}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {drawn.strength && <div role="tabpanel" hidden={path !== "strength"}><StrengthPath /></div>}
+      {drawn.full && <div role="tabpanel" hidden={path !== "full"}><AIWargamingPage /></div>}
+    </div>
   );
 }
 
@@ -743,15 +818,10 @@ function AIWargamingPage() {
   const stepNums: Record<PageStep,number> = { setup:1, targets:2, submit:3 };
 
   return (
-    <div className={`p-5 md:p-7 max-w-3xl mx-auto space-y-5 ${D?"text-zinc-100":"text-zinc-900"}`} dir="rtl">
+    <div className={`max-w-3xl mx-auto space-y-5 ${D?"text-zinc-100":"text-zinc-900"}`} dir="rtl">
 
-      {/* Header */}
-      <div>
-        <div className="flex items-center gap-2 mb-1">
-          <h1 className={`text-xl font-bold ${D?"text-white":"text-zinc-900"}`}>المحاكي الشامل</h1>
-        </div>
-        <p className={`text-[12px] ${D?"text-zinc-500":"text-zinc-400"}`}>حدد القضية → اختر الأهداف → راجع الطلب وأرسله</p>
-      </div>
+      {/* Header — l28: the title and the path switch are SimulatorRoute's. */}
+      <p className={`text-[12px] ${D?"text-zinc-400":"text-zinc-500"}`}>حدد القضية → اختر الأهداف → راجع الطلب وأرسله</p>
 
       {/* Progress steps */}
       <div className={`flex items-center gap-1 p-3 rounded-2xl border ${D?"border-white/[0.05] bg-white/[0.02]":"border-slate-100 bg-slate-50/60"}`}>

@@ -21,6 +21,8 @@ export const CONSULTANT_BLOCKED_PREFIXES = [
   "/ai/wargaming",
   "/ai/brief-check",
   // Ruling R1 (owner ٤٠٩, 7 Nov 2026): the strength analysis is part of the simulator.
+  // l28 (owner ٩): the address is a 308 to /ai/wargaming?path=strength now; the
+  // entry stays, so the statutory floor never depends on the redirect.
   "/ai/analyze-strength",
   // D-73 (batch l16): /ai/memo-studio re-exports the simulator (wargaming).
   "/ai/memo-studio",

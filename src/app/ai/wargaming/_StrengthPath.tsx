@@ -18,6 +18,11 @@
  * Owner ٤١٤: the level reads «موقف قوي / موقف متوسط / يحتاج تدعيماً», with his
  * disclaimer under it and in the exported text. Ruling R1: the tool is part of
  * the simulator, so a consultant gets the Art. 18 lock (ConsultantGate).
+ *
+ * l28 Track M item C (owner ٩): this is now the «تقييم قوة الموقف السريع» path
+ * of «المحاكي الشامل للقضايا» (/ai/wargaming?path=strength; the old address is
+ * a 308). The route draws the title, the path switch and ConsultantGate around
+ * both paths; this file keeps the form, the gate, the report and the draft.
  */
 
 import { useRef, useState } from "react";
@@ -35,14 +40,12 @@ import { RUN_HELD_MESSAGE_AR } from "@/lib/ai/runPageView";
 import { useOrderAttachments } from "@/hooks/useOrderAttachments";
 import { VoiceInput } from "@/components/ui/VoiceInput";
 import AiResultActions from "@/components/AiResultActions";
-import ConsultantGate from "@/components/dashboard/ConsultantGate";
 import CitationCheckList, { asCitationVerdicts } from "@/components/ai/CitationCheckList";
 import { aiReadableAccept, isAiReadable, splitAiReadable } from "@/components/ai/aiReadable";
 import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 import { ANALYZE_STRENGTH_PRICE, CASE_SUMMARY_MAX, CASE_SUMMARY_MIN, WAVE4_FILES } from "@/lib/ai/tools";
-import { asStrengthReport, strengthReportText, levelLabel, RISK_LABEL, STRENGTH_DISCLAIMER, UNRATED_LABEL, type StrengthReport } from "./_report";
+import { asStrengthReport, strengthReportText, levelLabel, RISK_LABEL, STRENGTH_DISCLAIMER, UNRATED_LABEL, type StrengthReport } from "./_strengthReport";
 import { useToolUsable } from "@/hooks/useToolUsable";
-import Navbar from "@/components/Navbar";
 import { useToolDraft } from "@/hooks/useToolDraft";
 import { draftText } from "@/lib/payments/topUpDraft";
 import AssistIndicatorNote from "@/components/ai/AssistIndicatorNote";
@@ -70,7 +73,7 @@ const DEVIL_LABEL = { critical: "حرج", high: "مرتفع", medium: "متوس�
 // Owner ١٧٤: a rating the analysis did not give, in a neutral tone.
 const UNRATED_TONE = "border-zinc-500/20 bg-zinc-500/10 text-zinc-500";
 
-export default function AIStrengthPage() {
+export function StrengthPath() {
   const { isDark } = useTheme();
   const user = useUser();
   const ai = useAiRun();
@@ -136,27 +139,20 @@ export default function AIStrengthPage() {
     ? isDark ? "border-[#C8A762]/50 bg-[#C8A762]/10 text-[#C8A762]" : "border-[#0B3D2E]/40 bg-[#0B3D2E]/5 text-[#0B3D2E]"
     : isDark ? "border-white/[0.07] text-zinc-400 hover:border-white/20" : "border-zinc-200 text-zinc-600 hover:border-zinc-300"}`;
 
-  // A visitor (e.g. from «حلل قضيتي» on /services/labor) gets the page
-  // unwrapped by the /ai layout, so the marketing Navbar is drawn here.
-  const isGuest = !user.loading && !user.isLoggedIn;
-
+  // l28: the route (/ai/wargaming, PROTECTED) draws the title and the path
+  // switch; a visitor is sent to sign in before he gets here.
   return (
-    <ConsultantGate>
-    {isGuest && <Navbar />}
-    <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${isGuest ? "pt-28" : ""} ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
-      <div>
-        <h1 className={`text-xl font-bold mb-1 ${isDark ? "text-white" : "text-zinc-900"}`}>محلل الموقف والخصم</h1>
-        <p className={`text-[13px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-          تقدير الموقف · تحركات الخصم المتوقعة · المخاطر الإجرائية · محامي الشيطان — تحليل قبل الترافع، بلا نسب ولا توقّع للحكم
-        </p>
-      </div>
+    <div className={`max-w-5xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
+      <p className={`text-[13px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+        تقدير الموقف · تحركات الخصم المتوقعة · المخاطر الإجرائية · محامي الشيطان — تحليل قبل الترافع، بلا نسب ولا توقّع للحكم
+      </p>
 
       {user.loading && <p className={hint}>جارٍ التحقق من الجلسة…</p>}
       {!user.loading && !user.isLoggedIn && (
         <div className={`${card} p-6 space-y-3`}>
           <p className={`text-[14px] font-bold ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>سجّل الدخول لتحليل قضيتك</p>
           <div className="flex flex-wrap gap-2">
-            <Link href="/login?from=%2Fai%2Fanalyze-strength" className="inline-flex items-center gap-2 rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-[12px] font-bold text-white">
+            <Link href="/login?from=%2Fai%2Fwargaming%3Fpath%3Dstrength" className="inline-flex items-center gap-2 rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-[12px] font-bold text-white">
               <SignIn size={14} /> تسجيل الدخول
             </Link>
             <Link href="/register" className={`inline-flex items-center gap-2 rounded-xl border px-5 py-2.5 text-[12px] font-bold ${isDark ? "border-white/[0.1] text-zinc-300" : "border-zinc-200 text-zinc-700"}`}>
@@ -255,7 +251,6 @@ export default function AIStrengthPage() {
           chargedPoints={ai.chargedPoints} onReset={ai.reset} />
       )}
     </div>
-    </ConsultantGate>
   );
 }
 
@@ -274,7 +269,7 @@ function StrengthUsableGate({ isDark, children }: { isDark: boolean; children: R
   if (!usable) {
     return (
       <div className={`${card} p-6 space-y-2`}>
-        <p className={`text-[14px] font-bold ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>محلل الموقف والخصم — قريباً</p>
+        <p className={`text-[14px] font-bold ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>تقييم قوة الموقف السريع — قريباً</p>
         <p className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
           تقدير الموقف وتحركات الخصم والمخاطر الإجرائية من ملخص قضيتك ومستنداتها. لم يُتح بعد لحسابك.
         </p>

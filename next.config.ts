@@ -488,6 +488,8 @@ const nextConfig: NextConfig = {
       { source: "/ai/quick-answer", destination: "/ai/assistant?mode=quick", permanent: true },
       // «المتحدث الذكي» → «الخطابات والمراسلات» in «الرأي الفصل» (its short message is the fourth option).
       { source: "/ai/communicate", destination: "/ai/legal-opinion?type=letter", permanent: true },
+      // «محلل قوة الموقف» → the «تقييم قوة الموقف السريع» path of «المحاكي الشامل للقضايا».
+      { source: "/ai/analyze-strength", destination: "/ai/wargaming?path=strength", permanent: true },
     ];
   },
 };

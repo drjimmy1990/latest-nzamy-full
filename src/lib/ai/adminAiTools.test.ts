@@ -98,7 +98,8 @@ test("wiring: hub, sidebar, the screen gate and the /ai notice", () => {
 });
 
 test("l26: the admin's «مستشار (م ١٨)» preview is drawn the /ai hub of a real consultant — no pleading card", () => {
-  const PLEADING = ["/ai/brief-check", "/ai/wargaming", "/ai/analyze-strength", "/ai/najiz-optimizer"];
+  // l28 item C (owner ٩): /ai/analyze-strength has no card of its own (a path of /ai/wargaming).
+  const PLEADING = ["/ai/brief-check", "/ai/wargaming", "/ai/najiz-optimizer"];
   for (const href of PLEADING) assert.ok(CONSULTANT_BLOCKED_PREFIXES.includes(href as never), href);
   const admin = { userType: "admin", practiceKind: "advocate", country: "SA", permissions: getPermissions("admin", "max") };
   const consultant = { userType: "lawyer", practiceKind: "consultant", country: "SA", permissions: getPermissions("lawyer", "max") };

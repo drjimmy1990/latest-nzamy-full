@@ -111,7 +111,8 @@ test("wiring: the hook keeps the draft on insufficient points and clears it on a
   const layout = readFileSync(join(root, "src", "app", "ai", "layout.tsx"), "utf8");
   assert.match(layout, /<TopUpModalHost \/>/);
   // l28 (owner ٩): the quick answer moved into /ai/assistant (_QuickAnswerMode.tsx).
-  for (const file of [["assistant", "_QuickAnswerMode.tsx"], ["assistant", "page.tsx"], ["analyze-strength", "page.tsx"]]) {
+  // l28 (owner ٩): the strength analysis is a path of the simulator (_StrengthPath.tsx).
+  for (const file of [["assistant", "_QuickAnswerMode.tsx"], ["assistant", "page.tsx"], ["wargaming", "_StrengthPath.tsx"], ["wargaming", "page.tsx"]]) {
     const src = readFileSync(join(root, "src", "app", "ai", ...file), "utf8");
     assert.match(src, /useToolDraft\(/, file.join("/"));
   }

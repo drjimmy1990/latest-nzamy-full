@@ -35,8 +35,9 @@ test("the screens and the exports say «لم يُحدَّد» / «بلا تصن�
     ["app/ai/brief-check/_BriefCheckReport.tsx", ["?? SEVERITY.medium"]],
     ["app/ai/wargaming/_SimResultView.tsx", ["?? SEVERITY.medium", "?? SEVERITY_LABEL.medium"]],
     ["app/ai/wargaming/_simResult.ts", ['?? "خطر متوسط"']],
-    ["app/ai/analyze-strength/page.tsx", ['?? "متوسط"', '?? "مرتفع"', "?? RISK_TONE.medium"]],
-    ["app/ai/analyze-strength/_report.ts", ['?? "متوسط"', ': "medium"']],
+    // l28 item C (owner ٩): the strength analysis is a path of the simulator.
+    ["app/ai/wargaming/_StrengthPath.tsx", ['?? "متوسط"', '?? "مرتفع"', "?? RISK_TONE.medium"]],
+    ["app/ai/wargaming/_strengthReport.ts", ['?? "متوسط"', ': "medium"']],
   ] as const) {
     const body = code(file);
     for (const s of gone) assert.ok(!body.includes(s), `${file} still falls back: ${s}`);

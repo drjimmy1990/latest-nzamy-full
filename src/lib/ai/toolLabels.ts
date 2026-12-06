@@ -26,7 +26,8 @@ export const AI_TOOL_LABELS_AR: Readonly<Record<string, string>> = {
   "case-brief": "عصارة المرفقات",
   "brief-check": "مراجعة وتدقيق مذكرة",
   wargaming: "المحاكي الشامل",
-  "analyze-strength": "محلل قوة الموقف",
+  // l28 item C (owner ٩): a path of «المحاكي الشامل للقضايا».
+  "analyze-strength": "المحاكي الشامل — تقييم قوة الموقف السريع",
   "contract-drafter": "محترف العقود المختصر",
   "simple-contract": "صائغ العقود المبسّط",
   "contracts-pro": "محترف العقود",
@@ -54,8 +55,9 @@ export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
   "canvas-card": null,
   "case-brief": "/ai/analyze",
   "brief-check": "/ai/brief-check",
-  wargaming: "/ai/wargaming",
-  "analyze-strength": "/ai/analyze-strength",
+  // l28 (owner ٩): one page, two paths — each id opens its own path (no redirect hop, R3).
+  wargaming: "/ai/wargaming?path=full",
+  "analyze-strength": "/ai/wargaming?path=strength",
   "contract-drafter": "/ai/contract-drafter",
   "simple-contract": "/ai/simple-contract",
   "contracts-pro": "/ai/contracts",

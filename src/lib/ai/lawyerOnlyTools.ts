@@ -14,8 +14,9 @@
  *                 toolRoleRefusal on legal-drafter);
  *   /ai/analyze — a client gets the gated analyzer; the case brief («عصارة
  *                 المرفقات») is drawn for lawyer, firm and admin only;
- *   (/ai/communicate is gone: l28 item B moved its short message into
- *   /ai/legal-opinion, whose lawyer-and-firm rule it shared.)
+ *   (/ai/communicate and /ai/analyze-strength are gone: l28 items B and C
+ *   moved them into /ai/legal-opinion and /ai/wargaming, whose lawyer-and-firm
+ *   rule they shared.)
  *   /ai/assistant — l28 item A (owner ٩): «المستشار القانوني الذكي» runs the
  *                 quick question for every account; its chat mode (the
  *                 `assistant` tool) is gated in the page (canRunAdvisorChat).
@@ -25,7 +26,6 @@ export const LAWYER_ONLY_AI_PAGES: Readonly<Record<string, string>> = Object.fre
   "/ai/contract-negotiator": "contract-negotiator",
   "/ai/contract-drafter": "contract-drafter",
   "/ai/wargaming": "wargaming",
-  "/ai/analyze-strength": "analyze-strength",
   "/ai/najiz-optimizer": "najiz-optimizer",
   "/ai/brief-check": "brief-check",
   // Owner ١٢٢ (register 14 #19, batch l12): the legal opinion (both its built

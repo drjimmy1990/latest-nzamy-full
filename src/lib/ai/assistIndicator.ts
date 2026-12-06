@@ -22,7 +22,8 @@ export const ASSIST_INDICATOR_PERCENT_PREFIX = "بنسبة تقديرية";
 
 /** The five tools' live result screens (relative to src/), for the source tests. */
 export const ASSIST_INDICATOR_SCREENS = [
-  "app/ai/analyze-strength/page.tsx",
+  // l28 (owner ٩): the strength analysis is a path of the simulator.
+  "app/ai/wargaming/_StrengthPath.tsx",
   "app/ai/wargaming/_SimResultView.tsx",
   // The attachment digest: /ai/analyze's lawyer half renders the case-brief studio.
   "components/ai/caseBrief/CaseBriefStudio.tsx",

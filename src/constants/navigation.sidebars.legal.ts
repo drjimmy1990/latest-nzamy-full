@@ -263,7 +263,7 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
       { label: "محترف العقود المختصر",   labelEn: "Contract Drafter Lite", href: "/ai/contract-drafter", icon: "PencilLine" },
       // l28 item B (owner ٩): «المتحدث الذكي» is the short message inside «الرأي الفصل» (below).
       { label: "مراجعة وتدقيق مذكرة",    labelEn: "Brief Review",     href: "/ai/brief-check",      icon: "ListChecks" },
-      { label: "محلل قوة الموقف",        labelEn: "Position Strength", href: "/ai/analyze-strength", icon: "Target",      badge: "قريباً", liveToolId: "analyze-strength" },
+      // l28 item C (owner ٩): «محلل قوة الموقف» is a path of «المحاكي الشامل للقضايا» (below).
       // BUG-12: the page reads tool-status itself (useToolUsable), so the badge follows the same answer.
       // N06-26: no firm «مراجع العقود» row — /ai/contract-reviewer is a 301 to /ai/contracts, the
       // «محترف العقود» row just above (its review mode). N06-30: the corporate-only /ai/corp/* tools

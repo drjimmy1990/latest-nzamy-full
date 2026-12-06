@@ -243,6 +243,7 @@ test("l26: replayed with Next's own objects, the proxy branch answers 301 (not 3
 const L28_MERGED: Record<string, string> = {
   "/ai/quick-answer": "/ai/assistant?mode=quick",
   "/ai/communicate": "/ai/legal-opinion?type=letter",
+  "/ai/analyze-strength": "/ai/wargaming?path=strength",
 };
 const pathOfHref = (href: string) => href.split(/[?#]/, 1)[0];
 /** next.config's redirects() list only (its headers() rules also name `source:`). */
@@ -284,10 +285,16 @@ test("l28: AI_TOOL_PAGES opens each merged tool on its new page, with no redirec
   assert.equal(AI_TOOL_PAGES["quick-answer"], "/ai/assistant?mode=quick");
   assert.equal(AI_TOOL_PAGES.assistant, "/ai/assistant?mode=chat");
   assert.equal(AI_TOOL_PAGES.communicate, "/ai/legal-opinion?type=letter&style=short");
+  assert.equal(AI_TOOL_PAGES["analyze-strength"], "/ai/wargaming?path=strength");
+  assert.equal(AI_TOOL_PAGES.wargaming, "/ai/wargaming?path=full");
 });
 
 /** Files still allowed to name a merged address, and why. */
-const L28_STILL_LINKED: Record<string, readonly string[]> = {};
+const L28_STILL_LINKED: Record<string, readonly string[]> = {
+  // The Art. 18 blocklist (a statutory floor many gates share) keeps the old
+  // prefix, so a consultant stays refused even if the redirect were removed.
+  "/ai/analyze-strength": ["src/lib/auth/practiceKind.ts"],
+};
 
 test("l28: no source file or smoke script links a merged address (template literals included)", () => {
   const hits: string[] = [];

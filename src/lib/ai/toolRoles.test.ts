@@ -246,16 +246,20 @@ test("/ai/draft opens the AI path by the tool's roles, not a typed list", () => 
   assert.match(page, /const consultantBlocked = kind !== null && \(user\.practiceKind === "consultant" \|\| simulatesConsultant\);/);
 });
 
-test("/ai/analyze-strength: tool-status before the form, inside the consultant lock; a visitor gets sign-in and sign-up", () => {
-  const page = src("app/ai/analyze-strength/page.tsx");
+// l28 item C (owner ٩) changed this pin on purpose: the strength analysis is the
+// «تقييم قوة الموقف السريع» path of /ai/wargaming. The route's ConsultantGate
+// covers both paths; /ai/wargaming is PROTECTED, so the visitor's marketing
+// Navbar the old page drew is gone (a visitor is sent to sign in first).
+test("strength path: tool-status before the form, inside the route's consultant lock; sign-in and sign-up kept", () => {
+  const page = src("app/ai/wargaming/_StrengthPath.tsx");
+  const route = src("app/ai/wargaming/page.tsx");
   assert.match(page, /useToolUsable\("analyze-strength"\)/);
-  const gate = page.indexOf("<ConsultantGate>");
-  const usable = page.indexOf("<StrengthUsableGate");
-  assert.ok(gate > 0 && usable > gate, "the usable check sits inside ConsultantGate");
+  const gate = route.indexOf("<ConsultantGate>");
+  const path = route.indexOf("<StrengthPath />");
+  assert.ok(gate > 0 && path > gate, "the strength path sits inside ConsultantGate");
   assert.match(page, /\{signedIn && !report && \(\n\s*<StrengthUsableGate/);
-  assert.ok(page.includes('href="/login?from=%2Fai%2Fanalyze-strength"'));
+  assert.ok(page.includes('href="/login?from=%2Fai%2Fwargaming%3Fpath%3Dstrength"'));
   assert.ok(page.includes('href="/register"'));
-  assert.match(page, /\{isGuest && <Navbar \/>\}/);
 });
 
 test("Q443: the links lead to tools the role may run", () => {
