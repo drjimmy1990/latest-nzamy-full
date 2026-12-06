@@ -492,7 +492,7 @@ let t = textOf($json);
 t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 const start = t.indexOf('{');
 const end = t.lastIndexOf('}');
-if (start < 0 || end <= start) return fail('schema_invalid', 'no JSON object in the reply');
+if (start < 0 || end <= start) return fail('schema_invalid', 'no JSON object in the reply' + whyEmpty($json));
 let output;
 try { output = JSON.parse(t.slice(start, end + 1)); } catch (e) { return fail('schema_invalid', 'the reply is not valid JSON: ' + String((e && e.message) || '').slice(0, 160) + whyEmpty($json)); }
 return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: [], usage: { model: modelOf(), ...usageOf($json) }, error: null } }];`;
