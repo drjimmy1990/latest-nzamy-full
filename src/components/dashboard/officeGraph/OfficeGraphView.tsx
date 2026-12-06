@@ -17,7 +17,8 @@
  * /api/v1/lawyer/office-graph returns them through RLS (N07-50..52). A party
  * on several cases is one node, and one client is one node (N07-49). No
  * name-similarity hint (owner ٣٥, 18 Nov 2026). Clicking a node opens its
- * fields and a link to the record. Nothing here writes anything.
+ * fields and a link to the record; double-clicking a case opens that case's
+ * own map, «خريطة القضية» (ENH-15). Nothing here writes anything.
  *
  * STAYS CURRENT (BUG-03): the read runs again when the tab comes back into
  * view, on window focus, when a case is saved in this tab
@@ -29,6 +30,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -69,6 +71,7 @@ import { layeredLayout, OFFICE_NODE_W, officeNodeHeight, placeNewNodes } from "@
 import { OFFICE_NODE_KINDS, type OfficeEdgeRelation, type OfficeGraph, type OfficeNode, type OfficeNodeKind } from "@/lib/services/officeGraph";
 import { normalizePartyName } from "@/lib/services/caseParties";
 import { toArabicDigits } from "@/lib/services/arabicCount";
+import { caseMapHref } from "./officeView";
 
 const KIND_AR: Record<OfficeNodeKind, string> = {
   case: "قضية",
@@ -193,6 +196,7 @@ export default function OfficeGraphView(props: { base: "lawyer" | "firm"; isDark
 
 function OfficeGraphCanvas({ base, isDark }: { base: "lawyer" | "firm"; isDark: boolean }) {
   const rf = useReactFlow();
+  const router = useRouter();
   const [read, setRead] = useState<OfficeGraphRead | null>(null);
   const [state, setState] = useState<"loading" | "error" | "ready">("loading");
   const [selected, setSelected] = useState<string | null>(null);
@@ -354,6 +358,17 @@ function OfficeGraphCanvas({ base, isDark }: { base: "lawyer" | "firm"; isDark: 
       };
     });
   }, [graph, positions, selected, neighbours, isDark, isShown, nodeById]);
+
+  // ENH-15: a double-click on a case opens its own map. The single click
+  // before it has already selected the node (the side panel); nothing else
+  // opens on a double-click, and the map never zooms on one.
+  const onNodeDoubleClick = useCallback(
+    (_e: React.MouseEvent, node: OfficeFlowNode) => {
+      const href = caseMapHref(base, nodeById.get(node.id)?.link);
+      if (href) router.push(href);
+    },
+    [base, nodeById, router],
+  );
 
   const onNodesChange = useCallback((changes: NodeChange<OfficeFlowNode>[]) => {
     let dims: Record<string, { width: number; height: number }> | null = null;
@@ -521,6 +536,7 @@ function OfficeGraphCanvas({ base, isDark }: { base: "lawyer" | "firm"; isDark: 
                 nodeTypes={nodeTypes}
                 onNodesChange={onNodesChange}
                 onPaneClick={() => setSelected(null)}
+                onNodeDoubleClick={onNodeDoubleClick}
                 nodesConnectable={false}
                 edgesFocusable={false}
                 multiSelectionKeyCode={null}
@@ -584,6 +600,12 @@ function OfficeGraphCanvas({ base, isDark }: { base: "lawyer" | "firm"; isDark: 
               {hrefOf(sel) && OPEN_AR[sel.kind] && (
                 <Link href={hrefOf(sel)!} className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-[#C8A762] hover:underline">
                   <ArrowSquareOut size={13} /> {OPEN_AR[sel.kind]}
+                </Link>
+              )}
+              {/* ENH-15: the same address as a double-click on the card, for the keyboard and touch. */}
+              {caseMapHref(base, sel.link) && (
+                <Link href={caseMapHref(base, sel.link)!} className="mt-2 flex w-fit items-center gap-1 text-[12px] font-bold text-[#C8A762] hover:underline">
+                  <TreeStructure size={13} /> فتح خريطة القضية
                 </Link>
               )}
               {selNeighbours.length > 0 && (

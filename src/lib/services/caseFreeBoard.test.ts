@@ -227,14 +227,17 @@ const legalCanvas = read("src/app/dashboard/firm/cases/[id]/LegalCanvas.tsx");
 test("lawyer + firm case files: the free board is the «لوحة سريعة» view of the map tab, never a tab of its own", () => {
   assert.doesNotMatch(lawyer, /id: "board"/);
   assert.doesNotMatch(lawyer, /activeTab === "board"/);
-  assert.match(lawyer, /mapMode === "quick"\s*\?\s*<CaseFreeBoard caseId=\{id\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView key=\{`\$\{graphBoard \?\? "main"\}:\$\{graphBoardRev\}`\}/,
-    "one view at a time, the map mounted as before");
+  // ENH-15: one shell (CaseMap) on both case files chooses the view
+  const shell = read("src/components/dashboard/caseMap/CaseMap.tsx");
+  assert.match(lawyer, /<CaseMap caseId=\{id\} [^>]*mode=\{mapMode\} onModeChange=\{setMapMode\} \/>/);
+  assert.match(shell, /mode === "quick" \? \(\s*<CaseFreeBoard caseId=\{caseId\} isDark=\{isDark\} \/>\s*\) : \(\s*<StrategicMapCanvas key=\{`\$\{board \?\? "main"\}:\$\{rev\}`\}/,
+    "one view at a time");
   assert.doesNotMatch(firm, /"board"/);
   assert.doesNotMatch(firm, /<CaseFreeBoard /);
   // l26: the firm map tab is «graph» (the lawyer page's key) and the page drives the view
   assert.match(firm, /activeTab === "graph" && \(\s*<LegalCanvas caseId=\{id\} mode=\{mapMode\} onModeChange=\{setMapMode\} \/>/);
-  assert.match(legalCanvas, /quick && caseId\s*\?\s*<CaseFreeBoard caseId=\{caseId\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView /);
-  assert.match(legalCanvas, /<CaseMapModeSwitch value=\{mode\} onChange=\{setMode\}/);
+  assert.match(legalCanvas, /<CaseMap caseId=\{caseId\} isDark=\{isDark\} mode=\{mode\} onModeChange=\{setMode\} \/>/);
+  assert.match(shell, /<CaseMapModeSwitch value=\{mode\} onChange=\{onModeChange\}/);
 });
 
 test("the migration: invoker rule with both halves, no delete grant, ends with the verify notice + summary", () => {

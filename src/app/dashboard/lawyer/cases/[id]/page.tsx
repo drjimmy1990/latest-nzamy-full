@@ -10,7 +10,7 @@ import {
   ArrowUpRight, CheckCircle, Warning, PencilSimple, Scales,
   MapPin, MoneyWavy, Robot, FolderOpen, Eye, CheckSquare,
   Graph, UsersThree, Circle, DotsThree,
-  ArrowsOut, ArrowsIn, Spinner, ArrowClockwise, Timer, SortAscending,
+  Spinner, ArrowClockwise, Timer, SortAscending,
   Archive, ClockCounterClockwise, Prohibit,
 } from "@phosphor-icons/react";
 import { useRiyadhToday } from "@/hooks/useRiyadhToday";
@@ -23,7 +23,6 @@ import {
   type CaseTabGroup,
 } from "./_caseFileView";
 import { CASE_MAP_MODE_PARAM, type CaseMapMode } from "@/components/dashboard/caseBoard/caseMapMode";
-import CaseMapModeSwitch from "@/components/dashboard/caseBoard/CaseMapModeSwitch";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { OfficePlanTeaser, useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
@@ -149,15 +148,13 @@ const DEADLINES_COUNT: ArabicCountForms = {
 };
 
 
-// T18-P1-32 (batch l11): the named boards of the case map.
-const CaseBoardSwitcher = dynamic(() => import("@/app/dashboard/business/kanban/CaseBoardSwitcher"), { ssr: false });
-const CaseGraphView = dynamic(
-  () => import("@/app/dashboard/business/kanban/CaseGraphView"),
-  { ssr: false, loading: () => <div className="h-96 flex items-center justify-center text-sm text-slate-400">جارٍ تحميل خريطة القضية...</div> }
-);
-// Owner ١٨٩ (ب), batch l13: the free board «لوحة». Owner ١٦ (batch l24): no longer
-// its own tab — it is the «لوحة سريعة» view of «خريطة القضية», same table, same cards.
-const CaseFreeBoard = dynamic(() => import("@/components/dashboard/caseBoard/CaseFreeBoard"), { ssr: false });
+// ENH-15: «خريطة القضية» — one shell for the lawyer and firm case files: the
+// strategic map (xyflow) and «لوحة سريعة» under one bar, full screen without a
+// second mount. The business case page keeps the old canvas.
+const CaseMap = dynamic(() => import("@/components/dashboard/caseMap/CaseMap"), {
+  ssr: false,
+  loading: () => <div className="h-96 flex items-center justify-center text-sm text-slate-400">جارٍ تحميل خريطة القضية...</div>,
+});
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 /**
@@ -502,10 +499,6 @@ export default function CaseDetailPage() {
   // CODE-F11: per-row latest-wins for the optimistic task toggles.
   const taskStatusRace = useRef(createLatestWins<TaskStatus>());
   const subtaskRace = useRef(createLatestWins<CaseTask["subtasks"]>());
-  const [graphFullscreen, setGraphFullscreen] = useState(false);
-  // T18-P1-32: null = the case's default board; a rename bumps the revision so the open board reloads.
-  const [graphBoard, setGraphBoard] = useState<string | null>(null);
-  const [graphBoardRev, setGraphBoardRev] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   // "The file is stored, the screen may be stale" — a different message from
@@ -2345,78 +2338,10 @@ export default function CaseDetailPage() {
             </div>
           )}
 
-          {/* ── Graph ── */}
+          {/* ── Graph ── ENH-15: one shell (CaseMap) — its bar, its two views, its
+              full screen. ONE live board at a time is the shell's rule now. */}
           {activeTab === "graph" && (
-            <div className={`${card} overflow-hidden flex flex-col`} style={{ height: "580px" }}>
-              <div className={`p-3 border-b flex flex-wrap items-center gap-2 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
-                <Graph size={14} weight="duotone" className="text-royal" />
-                <p className={`text-[12px] font-semibold min-w-0 truncate max-w-[16rem] ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-                  خريطة القضية — {caseData.title}
-                </p>
-                {/* Owner ١٦ (l24): the old «لوحة» tab is this switch's second view. */}
-                <CaseMapModeSwitch value={mapMode} onChange={setMapMode} isDark={isDark} />
-                {/* The named boards belong to the strategic map only. */}
-                {mapMode === "strategic" && (
-                  <CaseBoardSwitcher caseId={id} value={graphBoard} onChange={setGraphBoard} onRenamed={() => setGraphBoardRev((n) => n + 1)} isDark={isDark} />
-                )}
-                {/* A «نظامي AI» pill sat here, in the same header as the real case
-                    title. The platform contributes nothing to this board: the
-                    cards are the lawyer's own, the canvas has no analysis engine
-                    behind it, and until this pass the pill was worse than
-                    decorative — the board underneath it was seeded with an
-                    invented contractor dispute (MOCK_NODES, now removed) that the
-                    badge attributed to نظامي. Nothing here is AI-produced, so
-                    nothing here is labelled as such. The `mr-auto` that pushed the
-                    fullscreen button to the far edge lived on that pill and has
-                    moved onto the button itself. */}
-                <button
-                  onClick={() => setGraphFullscreen(f => !f)}
-                  className={`mr-auto p-1.5 rounded-xl transition-colors ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-slate-100 text-slate-500"}`}
-                  title="ملء الشاشة"
-                >
-                  <ArrowsOut size={14} />
-                </button>
-              </div>
-              {/* ONE live board at a time. Both mounts listen to the keyboard
-                  (undo, delete, paste) and both autosave, so a hidden inline
-                  board kept alive under the fullscreen one would undo with it
-                  and then save its stale copy over the lawyer's work. The same
-                  rule holds between the two views (l24): switching unmounts the
-                  one that was open, and its unmount sends what is unsaved. */}
-              <div className="relative flex-1 min-h-0">
-                {!graphFullscreen && (
-                  <div className="absolute inset-0">
-                    {mapMode === "quick"
-                      ? <CaseFreeBoard caseId={id} isDark={isDark} />
-                      : <CaseGraphView key={`${graphBoard ?? "main"}:${graphBoardRev}`} isDark={isDark} isGlobal={false} caseId={id} boardId={graphBoard} enableCaseImport />}
-                  </div>
-                )}
-              </div>
-              {graphFullscreen && (
-                <div className="fixed inset-0 z-[200] flex flex-col" style={{ background: isDark ? "#0f0f0f" : "#f8f8f8" }}>
-                  <div className={`flex flex-wrap items-center gap-3 p-3 border-b ${isDark ? "border-white/[0.06] bg-zinc-900" : "border-slate-200 bg-white"}`}>
-                    <Graph size={15} weight="duotone" className="text-royal" />
-                    <p className={`text-[13px] font-semibold flex-1 min-w-0 truncate ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
-                      {caseData.title} — خريطة القضية
-                    </p>
-                    <CaseMapModeSwitch value={mapMode} onChange={setMapMode} isDark={isDark} />
-                    <button onClick={() => setGraphFullscreen(false)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-semibold transition-colors ${
-                        isDark ? "bg-white/[0.06] text-zinc-300 hover:bg-white/10" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                      }`}>
-                      <ArrowsIn size={13} /> خروج
-                    </button>
-                  </div>
-                  <div className="relative flex-1 min-h-0">
-                    <div className="absolute inset-0">
-                      {mapMode === "quick"
-                        ? <CaseFreeBoard caseId={id} isDark={isDark} />
-                        : <CaseGraphView key={`${graphBoard ?? "main"}:${graphBoardRev}`} isDark={isDark} isGlobal={false} caseId={id} boardId={graphBoard} enableCaseImport />}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            <CaseMap caseId={id} caseTitle={caseData.title} isDark={isDark} mode={mapMode} onModeChange={setMapMode} />
           )}
 
           {/* ── السجل الزمني (N3.7) — its own component and route ── */}

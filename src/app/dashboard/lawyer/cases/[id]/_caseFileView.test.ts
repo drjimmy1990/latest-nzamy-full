@@ -146,12 +146,16 @@ test("ten tabs, no «لوحة» tab; the map tab mounts ONE of its two views at 
   assert.equal((tabs.match(/\{ id: "/g) ?? []).length, 10);
   assert.doesNotMatch(tabs, /id: "board"/);
   assert.doesNotMatch(src, /activeTab === "board"/);
-  // both mounts (inline + fullscreen) choose by the view, never render both
-  const choices = src.match(/mapMode === "quick"\s*\?\s*<CaseFreeBoard caseId=\{id\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView /g) ?? [];
-  assert.equal(choices.length, 2);
-  assert.equal((src.match(/<CaseFreeBoard /g) ?? []).length, 2);
-  assert.match(src, /<CaseMapModeSwitch value=\{mapMode\} onChange=\{setMapMode\}/);
-  assert.match(src, /mapMode === "strategic" && \(\s*<CaseBoardSwitcher /, "named boards belong to the strategic map");
+  // ENH-15: the tab mounts ONE CaseMap, driven by the page's view; the shell
+  // chooses by the view and never renders both (full screen is a class).
+  assert.equal((src.match(/<CaseMap /g) ?? []).length, 1);
+  assert.match(src, /<CaseMap caseId=\{id\} caseTitle=\{caseData\.title\} isDark=\{isDark\} mode=\{mapMode\} onModeChange=\{setMapMode\} \/>/);
+  const shell = readFileSync(join(import.meta.dirname, "../../../../../components/dashboard/caseMap/CaseMap.tsx"), "utf8");
+  const choices = shell.match(/mode === "quick" \? \(\s*<CaseFreeBoard caseId=\{caseId\} isDark=\{isDark\} \/>\s*\) : \(\s*<StrategicMapCanvas /g) ?? [];
+  assert.equal(choices.length, 1);
+  assert.equal((shell.match(/<CaseFreeBoard /g) ?? []).length, 1);
+  assert.match(shell, /<CaseMapModeSwitch value=\{mode\} onChange=\{onModeChange\}/);
+  assert.match(shell, /mode === "strategic" && \(\s*<CaseBoardSwitcher /, "named boards belong to the strategic map");
   assert.match(src, /if \(urlState\.legacy\) writeTabUrl\(urlState\.tab, urlState\.map\)/, "an old ?tab=board address is rewritten");
 });
 

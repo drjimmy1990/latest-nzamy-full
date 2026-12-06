@@ -3,7 +3,6 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useTheme } from "@/components/ThemeProvider";
-import CaseMapModeSwitch from "@/components/dashboard/caseBoard/CaseMapModeSwitch";
 import type { CaseMapMode } from "@/components/dashboard/caseBoard/caseMapMode";
 
 /**
@@ -50,17 +49,16 @@ import type { CaseMapMode } from "@/components/dashboard/caseBoard/caseMapMode";
  * not read `[id]` from the URL for anything else on that page today — a
  * separate, larger finding (that whole page is a static mock regardless of
  * which case is opened), flagged but out of scope for this table.
+ *
+ * ── ENH-15 ───────────────────────────────────────────────────────────────
+ *
+ * The map is now the shared shell CaseMap (the lawyer case file mounts the
+ * same one): the strategic map on @xyflow/react and «لوحة سريعة» under one
+ * bar, full screen without a second mount. Without a case there is nothing
+ * to load or save, so nothing is drawn — the firm case page always passes
+ * the id from its address.
  */
-const CaseGraphView = dynamic(
-  () => import("@/app/dashboard/business/kanban/CaseGraphView"),
-  { ssr: false },
-);
-
-// T18-P1-32 (batch l11): the named boards of the case map, as on the lawyer case file.
-const CaseBoardSwitcher = dynamic(() => import("@/app/dashboard/business/kanban/CaseBoardSwitcher"), { ssr: false });
-// Owner ١٦ (batch l24): the free board «لوحة» is no longer a tab of its own —
-// it is the «لوحة سريعة» view of this tab, the same table and the same cards.
-const CaseFreeBoard = dynamic(() => import("@/components/dashboard/caseBoard/CaseFreeBoard"), { ssr: false });
+const CaseMap = dynamic(() => import("@/components/dashboard/caseMap/CaseMap"), { ssr: false });
 
 // Batch l26: the view is driven by the case page (`mode` / `onModeChange`) so
 // `?tab=graph&map=quick` opens «لوحة سريعة» straight from a link, as on the
@@ -71,24 +69,15 @@ export default function LegalCanvas({ caseId, mode: modeProp, onModeChange }: {
   onModeChange?: (mode: CaseMapMode) => void;
 }) {
   const { isDark } = useTheme();
-  const [board, setBoard] = useState<string | null>(null);
-  const [rev, setRev] = useState(0);
   const [ownMode, setOwnMode] = useState<CaseMapMode>("strategic");
   const mode = modeProp ?? ownMode;
   const setMode = onModeChange ?? setOwnMode;
-  // ONE view mounted at a time: both autosave and both listen to the keyboard.
-  const quick = mode === "quick" && !!caseId;
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {caseId && <CaseMapModeSwitch value={mode} onChange={setMode} isDark={isDark} />}
-        {caseId && !quick && <CaseBoardSwitcher caseId={caseId} value={board} onChange={setBoard} onRenamed={() => setRev((n) => n + 1)} isDark={isDark} />}
-      </div>
-      <div className={`overflow-hidden rounded-2xl ${quick ? (isDark ? "border border-white/[0.06] bg-zinc-900/60" : "border border-slate-100 bg-white") : ""}`} style={{ height: "580px" }}>
-        {quick && caseId
-          ? <CaseFreeBoard caseId={caseId} isDark={isDark} />
-          : <CaseGraphView key={`${board ?? "main"}:${rev}`} isDark={isDark} isGlobal={false} caseId={caseId} boardId={board} enableCaseImport />}
-      </div>
-    </div>
-  );
+  if (!caseId) {
+    return (
+      <p className={`rounded-2xl border p-6 text-center text-sm ${isDark ? "border-white/[0.06] text-zinc-400" : "border-slate-100 text-slate-500"}`}>
+        افتح ملف قضية لعرض خريطتها.
+      </p>
+    );
+  }
+  return <CaseMap caseId={caseId} isDark={isDark} mode={mode} onModeChange={setMode} />;
 }

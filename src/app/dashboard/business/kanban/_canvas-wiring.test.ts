@@ -62,8 +62,11 @@ test("the import drawer is only on the lawyer and firm case files", () => {
   assert.match(view, /const canImport = enableCaseImport && !!caseId;/);
   const lawyer = readFileSync(join(here, "../../lawyer/cases/[id]/page.tsx"), "utf8");
   const firm = readFileSync(join(here, "../../firm/cases/[id]/LegalCanvas.tsx"), "utf8");
-  assert.equal((lawyer.match(/caseId=\{id\} boardId=\{graphBoard\} enableCaseImport/g) ?? []).length, 2);
-  assert.match(firm, /enableCaseImport/);
+  // ENH-15: both case files mount the shared shell, which turns the import on.
+  const shell = readFileSync(join(here, "../../../../components/dashboard/caseMap/CaseMap.tsx"), "utf8");
+  assert.match(lawyer, /<CaseMap caseId=\{id\} /);
+  assert.match(firm, /<CaseMap caseId=\{caseId\} /);
+  assert.match(shell, /<StrategicMapCanvas [^>]*boardId=\{board\} isDark=\{isDark\} enableCaseImport \/>/);
   const business = readFileSync(join(here, "../cases/[id]/page.tsx"), "utf8");
   assert.doesNotMatch(business, /enableCaseImport/);
 });
@@ -80,10 +83,15 @@ test("l24 (owner ١٦): until the saved map is read it is covered; a failed read
   assert.match(view, /\{isBoardEmpty && \(!caseId \|\| loadState === "ready"\) && \(/);
 });
 
-test("one live board per case page: the inline canvas unmounts while fullscreen is open", () => {
+test("one live board per case page: full screen never mounts a second board", () => {
   const lawyer = readFileSync(join(here, "../../lawyer/cases/[id]/page.tsx"), "utf8");
-  // l24 (owner ١٦): the inline mount chooses one of the map tab's two views.
-  assert.match(lawyer, /\{!graphFullscreen && \(\s*<div className="absolute inset-0">\s*\{mapMode === "quick"\s*\?\s*<CaseFreeBoard caseId=\{id\} isDark=\{isDark\} \/>\s*:\s*<CaseGraphView key=\{`\$\{graphBoard \?\? "main"\}:\$\{graphBoardRev\}`\} isDark=\{isDark\} isGlobal=\{false\} caseId=\{id\} boardId=\{graphBoard\} enableCaseImport \/>/);
+  // ENH-15: the map tab is ONE CaseMap; full screen is a class on the same
+  // element there, and it chooses one of the two views (l24, owner ١٦).
+  assert.equal((lawyer.match(/<CaseMap /g) ?? []).length, 1);
+  assert.doesNotMatch(lawyer, /graphFullscreen/);
+  const shell = readFileSync(join(here, "../../../../components/dashboard/caseMap/CaseMap.tsx"), "utf8");
+  assert.match(shell, /\{mode === "quick" \? \(\s*<CaseFreeBoard caseId=\{caseId\} isDark=\{isDark\} \/>\s*\) : \(\s*<StrategicMapCanvas key=\{`\$\{board \?\? "main"\}:\$\{rev\}`\}/);
+  assert.equal((shell.match(/<StrategicMapCanvas /g) ?? []).length, 1);
 });
 
 test("an unconfirmed change is sent on unmount, and a read waits for it", () => {
