@@ -338,6 +338,13 @@ export type LawsOfferPaidView =
   | "claimed"
   | "active";
 
+/**
+ * The paid card's read of GET /api/v1/library/trial: `lawsOffer=1` asks for the
+ * gate too — the counter, the founder bridge and the free card do not, so they
+ * pay no extra RPC (and log nothing before 20261229_10 runs).
+ */
+export const LAWS_OFFER_VIEWER_ENDPOINT = "/api/v1/library/trial?lawsOffer=1";
+
 /** The gate as GET /api/v1/library/trial sends it: laws_offer_paid_check's own (snake_case) shape. */
 export function lawsOfferGateWire(gate: LawsOfferGate): Record<string, unknown> {
   if (gate.ok) return { ok: true, stage: gate.stage };

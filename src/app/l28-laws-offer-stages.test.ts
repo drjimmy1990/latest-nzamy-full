@@ -129,7 +129,7 @@ test("the paid card: the checkout gate via the viewer route, CTA to checkout, ne
   const s = code(PAID_STATUS);
   assert.match(s, /^\s*["']use client["']/m);
   for (const x of [
-    "LIBRARY_TRIAL_VIEWER_ENDPOINT",
+    "LAWS_OFFER_VIEWER_ENDPOINT",
     "viewerLawsOfferGate(",
     "lawsOfferPaidViewFor(",
     "href={ctaHref}",
@@ -190,9 +190,11 @@ test("the video: the free closing card covered from 91.5 s and at the end, the c
   assert.doesNotMatch(s, /\.mp4|https?:\/\//, "the source comes from the page's one constant");
 });
 
-test("the viewer route returns the checkout gate (lawsOffer) to a signed-in viewer", () => {
+test("the viewer route returns the checkout gate (lawsOffer) to a signed-in viewer, only when asked (?lawsOffer=1)", () => {
   const s = code("app/api/v1/library/trial/route.ts");
-  assert.ok(s.includes("readLawsOfferGate(admin, user.id)"));
+  assert.ok(s.includes("export async function GET(request: Request)"));
+  assert.ok(s.includes('const wantsGate = new URL(request.url).searchParams.get("lawsOffer") === "1";'));
+  assert.ok(s.includes("wantsGate ? readLawsOfferGate(admin, user.id).catch(() => null) : Promise.resolve(null)"));
   assert.ok(s.includes("...(gate ? { lawsOffer: lawsOfferGateWire(gate) } : {})"));
 });
 

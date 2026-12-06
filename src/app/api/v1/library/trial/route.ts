@@ -27,7 +27,9 @@ import { lawsOfferGateWire } from "@/lib/campaigns/lawsOfferStageCopy";
  *   lawsOffer (l28, Track O): the paid welcome month's gate for this viewer —
  *   laws_offer_paid_check's own answer, the one checkout asks (Article 18,
  *   licence, claimed before, running library) — so /laws-offer's paid card
- *   never offers what checkout refuses; absent when that read failed.
+ *   never offers what checkout refuses; absent when that read failed, and
+ *   read only when asked (?lawsOffer=1 — the paid card; the other callers pay
+ *   no extra RPC).
  *   state: closed | guest | ineligible | verify | eligible | trial_active
  *          | redeemed | library_active   (libraryTrialCore.libraryTrialState)
  *
@@ -41,7 +43,7 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "private, no-store" };
 const MISSING = new Set(["42P01", "PGRST205"]);
 
-export async function GET() {
+export async function GET(request: Request) {
   const now = new Date();
   try {
     const supabase = await createClient();
@@ -52,6 +54,7 @@ export async function GET() {
       return res;
     }
     const admin = await createServiceClient();
+    const wantsGate = new URL(request.url).searchParams.get("lawsOffer") === "1";
     const camp = await admin
       .from("verified_library_trial_campaign")
       .select(LIBRARY_TRIAL_CAMPAIGN_COLUMNS)
@@ -81,7 +84,7 @@ export async function GET() {
         : Promise.resolve({ data: null, error: null }),
       admin.from("library_access_grants").select("id").eq("user_id", user.id).gt("ends_at", now.toISOString()).is("revoked_at", null).limit(1),
       admin.from("founder_seats").select("id").eq("user_id", user.id).in("status", ["reserved", "pending_verification", "active"]).limit(1),
-      readLawsOfferGate(admin, user.id).catch(() => null),
+      wantsGate ? readLawsOfferGate(admin, user.id).catch(() => null) : Promise.resolve(null),
     ]);
     if (profile.error || lawyer.error || redemption.error || grants.error) {
       return NextResponse.json({ error: "تعذّر قراءة حالة العرض الآن" }, { status: 503, headers: NO_STORE });

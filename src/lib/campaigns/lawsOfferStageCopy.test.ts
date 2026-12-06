@@ -25,6 +25,7 @@ import {
   LAWS_OFFER_CHECKOUT_HREF,
   LAWS_OFFER_PAID_PAGE_AR,
   LAWS_OFFER_VIDEO_CARD_AT_S,
+  LAWS_OFFER_VIEWER_ENDPOINT,
   freeCountdownLabel,
   lastInstantMs,
   lawsOfferGateWire,
@@ -233,6 +234,10 @@ test("the paid card's view per viewer: the gate checkout asks, never a guess", (
   assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "already_claimed" } }), "claimed");
   assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "library_active" } }), "active");
   assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "something_new" } }), "retry");
+});
+
+test("the paid card asks the viewer route for the gate explicitly (other callers pay no extra RPC)", () => {
+  assert.equal(LAWS_OFFER_VIEWER_ENDPOINT, "/api/v1/library/trial?lawsOffer=1");
 });
 
 test("viewerLawsOfferGate: the viewer route's `lawsOffer` field, parsed as checkout parses it", () => {

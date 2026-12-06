@@ -33,11 +33,15 @@ import {
   LAWS_OFFER_RETRY_BUTTON_AR,
   LAWS_OFFER_STATUS_TIMEOUT_MS,
   LIBRARY_TRIAL_REGISTER_HREF,
-  LIBRARY_TRIAL_VIEWER_ENDPOINT,
   LICENCE_VERIFY_HREF,
 } from "@/lib/campaigns/libraryTrialOffer";
 import { LAWS_OFFER_VERIFY_PENDING_AR, type LawsOfferGate } from "@/lib/campaigns/lawsOfferCheckout";
-import { LAWS_OFFER_PAID_PAGE_AR, lawsOfferPaidViewFor, viewerLawsOfferGate } from "@/lib/campaigns/lawsOfferStageCopy";
+import {
+  LAWS_OFFER_PAID_PAGE_AR,
+  LAWS_OFFER_VIEWER_ENDPOINT,
+  lawsOfferPaidViewFor,
+  viewerLawsOfferGate,
+} from "@/lib/campaigns/lawsOfferStageCopy";
 import type { LawsOfferPaidStage } from "@/lib/campaigns/lawsOfferStage";
 import { CampaignCountdown } from "@/components/marketing/CampaignCountdown";
 import { useLawsOfferStage } from "@/components/marketing/useLawsOfferStage";
@@ -78,7 +82,7 @@ export function LawsOfferPaidStatus({
     let alive = true;
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), LAWS_OFFER_READ_TIMEOUT_MS);
-    fetch(LIBRARY_TRIAL_VIEWER_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store", signal: ctrl.signal })
+    fetch(LAWS_OFFER_VIEWER_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store", signal: ctrl.signal })
       .then(async (res) => viewerLawsOfferGate(res.ok, await res.json().catch(() => null)))
       .catch(() => null)
       .then((gate) => {
