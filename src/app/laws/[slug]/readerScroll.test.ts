@@ -47,8 +47,10 @@ test("l26: the regulation items' callbacks are stable too (selecting one renders
   assert.match(page, /const selectRegulationItem = useCallback\(/);
   assert.match(page, /const selectRegulationCard = useCallback\(/);
   assert.match(page, /onSelect=\{selectRegulationCard\}/);
-  // The item map is per law (and per filter), so a card's items array is the same object between renders.
-  assert.match(page, /const regulationItemsShown = useMemo\(/);
+  // The item map is per law, so a card's items array is the same object between renders.
+  // l27: no «عرض الكل» filter any more — the map is the memoised items' own byArticle.
+  assert.match(page, /const regulationItems = useMemo\(/);
+  assert.match(page, /const regulationItemsShown = regulationItems\.byArticle;/);
   const blocks = page.match(/<ArticleBlock\b[\s\S]*?\/>/g) ?? [];
   for (const block of blocks) assert.doesNotMatch(block, /=\{\(\w*\) =>/);
 });

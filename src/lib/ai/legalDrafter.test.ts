@@ -310,6 +310,47 @@ test("facts said to be in the files: refused without files, before the charge; a
   assert.equal((calls[1].body.files as unknown[]).length, 2);
 });
 
+// l27 P0 (owner item ٢): runs d0659783 / d99bf842 were searched with «عمالي لائحة دعوى»
+// and failed ungrounded — the facts were only in the PDF.
+const FILE_FACTS = "عمل المدعي سائقاً لدى المدعى عليها سبع سنوات براتب ٦٥٠٠ ريال وفُصل دون إنذار ولم يُصرف له أجر الشهرين الأخيرين.";
+
+test("l27 P0: facts only in the files — they are read from the files first and lead the library search", async () => {
+  const input = issuesInput({ facts: "", facts_in_files: true });
+  const { client } = db();
+  const calls: Call[] = [];
+  const read: unknown[][] = [];
+  const d = { ...deps(calls, 1), readFilesFacts: async (files: unknown[]) => (read.push(files), { ok: true as const, text: FILE_FACTS }) };
+  const r = await startRunWith(client as never, d, LAWYER, body(input, { fileIds: ["1"] }));
+  assert.equal(r.status, 202);
+  assert.equal(read.length, 1);
+  assert.equal((read[0] as Array<{ name: string }>)[0].name, "f0.pdf");
+  const seed = (calls[0].body.input as Record<string, unknown>).text as string;
+  assert.ok(seed.startsWith(FILE_FACTS), seed);
+  assert.equal(calls[0].path, LIB_QUERIES_PATH);
+});
+
+test("l27 P0: reading the files fails → the search goes on as before (never a new refusal)", async () => {
+  const input = issuesInput({ facts: "", facts_in_files: true });
+  const { client } = db();
+  const calls: Call[] = [];
+  const d = { ...deps(calls, 1), readFilesFacts: async () => ({ ok: false as const, code: "http_429" }) };
+  const r = await startRunWith(client as never, d, LAWYER, body(input, { fileIds: ["1"] }));
+  assert.equal(r.status, 202);
+  assert.equal((calls[0].body.input as Record<string, unknown>).text, "عمالي لائحة دعوى");
+  const thrown = { ...deps([], 1), readFilesFacts: async () => { throw new Error("boom"); } };
+  assert.equal((await startRunWith(db().client as never, thrown, LAWYER, body(input, { fileIds: ["1"] }))).status, 202);
+});
+
+test("l27 P0: typed facts are the search as before — the files are not read for it", async () => {
+  const { client } = db();
+  const calls: Call[] = [];
+  let reads = 0;
+  const d = { ...deps(calls, 1), readFilesFacts: async () => (reads++, { ok: true as const, text: FILE_FACTS }) };
+  await startRunWith(client as never, d, LAWYER, body(issuesInput(), { fileIds: ["1"] }));
+  assert.equal(reads, 0);
+  assert.equal((calls[0].body.input as Record<string, unknown>).text, FACTS);
+});
+
 test("a consultant is refused pleadings (Art. 18), before anything is read or charged", async () => {
   const { client, log } = db();
   const r = await startRunWith(client as never, deps(), CONSULTANT, body(issuesInput()));

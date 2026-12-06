@@ -70,7 +70,16 @@ export function relatedLawGroups(items: readonly RelatedLegislationItem[]): Rela
   })).filter((g) => g.items.length > 0);
 }
 
-/** The header button: «تشريعات مرتبطة (N)». */
+/**
+ * l27 (owner 6 Dec §٦.٢, screenshot 06): the groups are named only when there
+ * are two kinds or more. One group under the popup's title «تشريعات مرتبطة (N)»
+ * would only repeat the same list under another name («تشريعات فرعية (N)»).
+ */
+export function relatedGroupsHeaded(groups: readonly RelatedLawGroup[]): boolean {
+  return groups.length > 1;
+}
+
+/** The header button: «تشريعات مرتبطة (N)» — and the popup's title, word for word. */
 export function relatedLawsButtonLabel(count: number, isRTL: boolean): string {
   return isRTL ? `تشريعات مرتبطة (${count})` : `Related legislation (${count})`;
 }

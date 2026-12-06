@@ -400,7 +400,8 @@ test("task 4: the tool pages print the constant the registry charges", () => {
   }
   // The helper's labels where a page had a typed number.
   assert.match(shown("app/ai/quick-answer/page.tsx"), /\{aiToolPriceText\("quick-answer", "ar"\)\} للسؤال/);
-  assert.match(shown("app/dashboard/business/kanban/CaseGraphView.tsx"), /\(\$\{aiToolPriceText\("canvas-card", "ar"\)\}\)/);
+  // l27: «خريطة القضية»'s toolbar (the old canvas is deleted)
+  assert.match(shown("components/dashboard/caseMap/StrategicMapToolbar.tsx"), /\(\$\{aiToolPriceText\("canvas-card", "ar"\)\}\)/);
   assert.match(shown("app/ai/najiz-optimizer/page.tsx"), /اختصر بالذكاء الاصطناعي \(\$\{aiToolPriceText\("najiz-optimizer", "ar"\)\}\)/);
 });
 

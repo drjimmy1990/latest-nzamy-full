@@ -10,6 +10,11 @@
  * repealed. Each file opens its own page; a status other than «ساري» is
  * called out, as on the catalogue card. Titles, types and status are public
  * like the catalogue; nothing else is sent.
+ *
+ * l27 (owner 6 Dec §٦.٢, screenshot 06): one name for one list — the popup is
+ * titled with the button's own label, and a group is named only when there are
+ * two kinds or more (relatedGroupsHeaded); it is now the only place the law's
+ * separate sub-legislation files are listed (no dashed cards in the page body).
  */
 
 import { useEffect } from "react";
@@ -17,7 +22,7 @@ import Link from "next/link";
 import { ArrowSquareOut, X } from "@phosphor-icons/react";
 import { lawStatusPresentation } from "../law-status";
 import type { RelatedLegislationItem } from "../data";
-import { relatedLawGroups } from "./_related-laws";
+import { relatedGroupsHeaded, relatedLawGroups, relatedLawsButtonLabel } from "./_related-laws";
 
 export function RelatedLawsModal({
   items,
@@ -42,7 +47,9 @@ export function RelatedLawsModal({
   }, [open, onClose]);
 
   if (!open || items.length === 0) return null;
-  const title = isRTL ? `تشريعات مرتبطة (${items.length})` : `Related legislation (${items.length})`;
+  const title = relatedLawsButtonLabel(items.length, isRTL);
+  const groups = relatedLawGroups(items);
+  const headed = relatedGroupsHeaded(groups);
 
   return (
     <div className="fixed inset-0 z-[10002] flex items-end sm:items-center justify-center print:hidden" dir={isRTL ? "rtl" : "ltr"}>
@@ -68,12 +75,14 @@ export function RelatedLawsModal({
           </button>
         </div>
         <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-4">
-          {relatedLawGroups(items).map((group) => (
-            <section key={group.relation} aria-label={isRTL ? group.labelAr : group.labelEn}>
-              <h3 className={`mb-2 text-xs font-black ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
-                {isRTL ? group.labelAr : group.labelEn}{" "}
-                <span className={`font-bold ${isDark ? "text-zinc-500" : "text-slate-400"}`}>({group.items.length})</span>
-              </h3>
+          {groups.map((group) => (
+            <section key={group.relation} aria-label={headed ? (isRTL ? group.labelAr : group.labelEn) : undefined}>
+              {headed && (
+                <h3 className={`mb-2 text-xs font-black ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
+                  {isRTL ? group.labelAr : group.labelEn}{" "}
+                  <span className={`font-bold ${isDark ? "text-zinc-500" : "text-slate-400"}`}>({group.items.length})</span>
+                </h3>
+              )}
               <ul className="space-y-1.5">
                 {group.items.map((item) => {
                   const status = lawStatusPresentation(item.status);

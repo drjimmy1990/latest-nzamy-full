@@ -150,7 +150,7 @@ const DEADLINES_COUNT: ArabicCountForms = {
 
 // ENH-15: «خريطة القضية» — one shell for the lawyer and firm case files: the
 // strategic map (xyflow) and «لوحة سريعة» under one bar, full screen without a
-// second mount. The business case page keeps the old canvas.
+// second mount. The company case file mounts it too, in company mode (l27).
 const CaseMap = dynamic(() => import("@/components/dashboard/caseMap/CaseMap"), {
   ssr: false,
   loading: () => <div className="h-96 flex items-center justify-center text-sm text-slate-400">جارٍ تحميل خريطة القضية...</div>,

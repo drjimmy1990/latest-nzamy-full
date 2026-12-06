@@ -84,14 +84,14 @@ function deps(calls: Array<Record<string, unknown>>): StartRunDeps {
 const start = (actor: RunActor, client: unknown, extra: Record<string, unknown> = {}, calls: Array<Record<string, unknown>> = []) =>
   startRunWith(client as never, deps(calls), actor, { tool: SIMPLE_CONTRACT_TOOL, input, idempotencyKey: "key-simple-0001", ...extra });
 
-test("registry: a job for the individual and the business only, off until its workflow is imported, priced by a setting", () => {
+test("registry: a job for the individual, the business and (l27, owner q٦٤) the small business, off until its workflow is imported, priced by a setting", () => {
   const t = AI_TOOLS[SIMPLE_CONTRACT_TOOL];
   assert.ok(t);
   assert.equal(t.id, "simple-contract");
   assert.equal(t.class, "job");
   assert.equal(t.n8nPath, "nzamy-ai/simple-contract");
   assert.equal(t.defaultMode, "off");
-  assert.deepEqual([...t.roles], ["individual", "corporate"]);
+  assert.deepEqual([...t.roles], ["individual", "corporate", "micro"]);
   assert.ok(!t.roles.includes("lawyer") && !t.roles.includes("firm"), "never the lawyer or the firm");
   assert.equal(t.files, undefined);
   assert.equal(t.priceSetting?.key, "simple_contract_price");
@@ -126,8 +126,8 @@ test("run: an individual is charged the admin's price, read before the charge; n
   }
 });
 
-test("run: a corporate account and an admin may run it", async () => {
-  for (const t of ["corporate", "admin"]) {
+test("run: a corporate account, a small business (l27, owner q٦٤: «كالفرد العادي تماماً») and an admin may run it", async () => {
+  for (const t of ["corporate", "micro", "admin"]) {
     const { client } = db({ points: 120 });
     const r = await start(who(t), client);
     assert.equal(r.status, 202, t);
@@ -155,7 +155,7 @@ test("run: a failed price read is refused uncharged (never a guessed price)", as
 });
 
 test("run: a lawyer, a law firm and the other account types are refused before anything is read or charged", async () => {
-  for (const t of ["lawyer", "firm", "micro", "provider", "government", "ngo"]) {
+  for (const t of ["lawyer", "firm", "provider", "government", "ngo"]) {
     const { client, log } = db({ points: 100 });
     const r = await start(who(t), client);
     assert.equal(r.status, 403, t);
@@ -222,13 +222,14 @@ test("copy text: the guidance line and the link are always last", () => {
   assert.ok(simpleContractText({ ...draft, preamble: "" }).endsWith(`\n${SIMPLE_CONTRACT_SERVICES_HREF}`));
 });
 
-test("page: the tool for individual, corporate and admin; lawyers are pointed to «محترف العقود», others to /services/contracts", () => {
+test("page: the tool for individual, corporate, micro (l27, q٦٤) and admin; lawyers are pointed to «محترف العقود», others to /services/contracts", () => {
   assert.equal(simpleContractAudience("individual"), "tool");
   assert.equal(simpleContractAudience("corporate"), "tool");
+  assert.equal(simpleContractAudience("micro"), "tool");
   assert.equal(simpleContractAudience("admin"), "tool");
   assert.equal(simpleContractAudience("lawyer"), "lawyer");
   assert.equal(simpleContractAudience("firm"), "lawyer");
-  for (const t of ["micro", "provider", "government", "ngo", "", null, undefined]) assert.equal(simpleContractAudience(t), "other", String(t));
+  for (const t of ["provider", "government", "ngo", "", null, undefined]) assert.equal(simpleContractAudience(t), "other", String(t));
   assert.equal(SIMPLE_CONTRACT_PAGE, "/ai/simple-contract");
   assert.equal(AI_TOOL_PAGES[SIMPLE_CONTRACT_TOOL], SIMPLE_CONTRACT_PAGE);
   assert.equal(AI_TOOL_LABELS_AR[SIMPLE_CONTRACT_TOOL], "صائغ العقود المبسّط");
@@ -266,12 +267,16 @@ test("entry links (l12 integration): hub card and sidebars for individuals and b
   const { readFileSync: read } = await import("node:fs");
   const src = (rel: string) => read(new URL(`../../${rel}`, import.meta.url), "utf8");
   const hub = src("app/ai/_hub/hubCards.ts"); // l24: the hub's cards and rules moved out of AiHub.tsx
-  assert.match(hub, /const SIMPLE_CONTRACT_AUDIENCE: ReadonlySet<string> = new Set\(\["individual", "corporate", "admin"\]\);/);
+  assert.match(hub, /const SIMPLE_CONTRACT_AUDIENCE: ReadonlySet<string> = new Set\(\["individual", "corporate", "micro", "admin"\]\);/);
   assert.match(hub, /if \(t\.href === SIMPLE_CONTRACT_HREF\) return SIMPLE_CONTRACT_AUDIENCE\.has\(user\.userType \?\? ""\);/);
   assert.match(hub, /t\.href === SIMPLE_CONTRACT_HREF && !simpleContractLive \? \{ \.\.\.t, badgeAr: "قيد التفعيل", badgeEn: "Activating soon" \} : t/);
   const row = 'href: "/ai/simple-contract", icon: "PencilSimple", badge: "قيد التفعيل", liveToolId: "simple-contract" }';
   assert.ok(src("constants/navigation.sidebars.primary.ts").includes(row), "individual sidebar");
   assert.ok(src("constants/navigation.sidebars.business.ts").includes(row), "corporate sidebar");
+  // l27 (owner q٦٤): the small business's menu too, in «سوق الخدمات»
+  const { MICRO_SIDEBAR } = await import("../../constants/navigation.sidebars.business.ts");
+  const market = MICRO_SIDEBAR.find((g) => g.title === "سوق الخدمات");
+  assert.ok(market?.items.some((i) => i.href === "/ai/simple-contract" && i.liveToolId === "simple-contract" && i.badge === "قيد التفعيل"), "micro sidebar");
   assert.ok(!src("constants/navigation.sidebars.legal.ts").includes("/ai/simple-contract"), "never the lawyer or firm menu");
   const { CLIENT_SERVICE_CATALOG } = await import("../../constants/clientServiceCatalog.ts");
   const card = CLIENT_SERVICE_CATALOG.find((s) => s.serviceId === "contract-draft")!;

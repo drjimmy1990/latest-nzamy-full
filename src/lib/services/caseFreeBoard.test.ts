@@ -200,10 +200,11 @@ const firm = read("src/app/dashboard/firm/cases/[id]/page.tsx");
 const mig = read("supabase/migrations/20261203_60_case_free_board.sql");
 
 test("the route asks the case's rule, uses the caller's RLS client, checks every save", () => {
-  // D-52 (l16): a firm member reaches it too (assertCaseWorker); the case rule still decides
-  assert.match(route, /assertCaseWorker\(\)/);
-  assert.equal((route.match(/rpc\("case_board_open"/g) ?? []).length, 1);
-  assert.equal((route.match(/await canOpen\(supabase, caseId\)/g) ?? []).length, 2, "GET and PUT both ask");
+  // D-52 (l16): a firm member reaches it too (assertCaseWorker); the case rule still decides.
+  // l27: a company account too — on the company's own board (caseMapSide.test.ts pins the stores).
+  assert.equal((route.match(/assertCaseWorker\(\["corporate"\]\)/g) ?? []).length, 2);
+  assert.equal((route.match(/rpc\(CASE_MAP_STORES\[side\]\.open, \{ p_request: caseId \}\)/g) ?? []).length, 1);
+  assert.equal((route.match(/await canOpen\(supabase, side, caseId\)/g) ?? []).length, 2, "GET and PUT both ask");
   assert.match(route, /const checked = checkFreeBoard\(body\)/);
   assert.doesNotMatch(route, /createAdminClient|service_role|SERVICE_ROLE|upsert\(/);
   assert.match(route, /\.eq\("updated_at", baseUpdatedAt\)/, "compare-and-set on the version");

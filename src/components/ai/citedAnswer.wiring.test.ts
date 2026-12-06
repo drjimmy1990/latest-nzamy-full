@@ -26,9 +26,11 @@ test("the sheet's route previews only a text the caller's own run cited, behind 
   // N11 (l12): the closed switch first; the per-account lock only for a text
   // cited by the library assistant alone (a drafter / opinion preview skips it).
   assert.match(route, /await libraryGate\(\{ accountLock: false \}\)/);
-  assert.match(route, /if \(!\(cited\.data as Array<\{ tool\?: unknown \}>\)\.some\(\(r\) => !isLibraryAiTool\(r\.tool\)\)\) \{\s*const locked = await libraryAccountGate\(\);\s*if \(locked\) return locked;/);
+  // l27: the runs are the ones that cited it, else the ones that consulted it (consultedSources.test.ts)
+  assert.match(route, /if \(!runs\.some\(\(r\) => !isLibraryAiTool\(r\.tool\)\)\) \{\s*const locked = await libraryAccountGate\(\);\s*if \(locked\) return locked;/);
   assert.match(route, /requireApiUser\(/);
   assert.match(route, /\.eq\("user_id", userId\)\s*\.contains\("citations", citedByFilter\(/);
+  assert.match(route, /\.eq\("user_id", userId\)\s*\.contains\("output", consultedByFilter\(/);
   assert.match(route, /hasFullLibraryAccess\(userId, accessMemo\)/);
   assert.match(route, /enforceLibraryDevice\(/);
   assert.equal((route.match(/previewExcerpt\(/g) ?? []).length, 2, "both kinds go through the one excerpt rule");

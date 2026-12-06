@@ -17,7 +17,7 @@ import { isSupabaseMode } from "@/lib/services/api";
 import { getPreferences, patchPreferences, type RecentSession } from "@/lib/services/preferencesService";
 import { recordLawOpened, type ReadingActivity } from "@/lib/services/readingActivityStats";
 import { PrintWatermark } from "@/app/laws/components/PrintWatermark";
-import { isRepealedArticleStatus, type LawArticle, type LawChapter, type LawSystem, type RelatedLegislationItem } from "../data";
+import { isRepealedArticleStatus, type LawArticle, type LawSystem, type RelatedLegislationItem } from "../data";
 import { regulationNamesOf, splitAmendmentText } from "./_amendment-split";
 import { isRepealedLawStatus, lawStatusForDetail } from "../law-status";
 import { EMPTY_OFFICIAL_META, parseOfficialMeta, type LawOfficialMeta } from "./_official-meta";
@@ -46,16 +46,15 @@ import { RelatedLawsModal } from "./_related-laws-modal";
 import { readRelatedLegislation, relatedLawsButtonLabel } from "./_related-laws";
 import { READER_TABS_FAB_CLEARANCE } from "./_reader-fab-clearance";
 import { GeneralRegulationsSection, hasGeneralRegulationsBlock } from "./_general-regulations";
-import { regulationOptions, showRegulationOptions } from "./_regulation-options";
+import { regulationOptions } from "./_regulation-options";
 import { buildChapterTree } from "./_chapter-tree";
 import { READER_SCROLL_MARGIN_TOP, buildRegulationAnchors, jumpToReaderAnchor, regulationCardId } from "./_reader-anchors";
 import {
   buildRegulationItems,
   instrumentFilterKey,
   regulationColorClasses,
-  regulationFilterOptions,
   regulationIndexGroups,
-  regulationItemsForFilter,
+  subLegislationBarOptions,
 } from "./_regulation-items";
 import { ResearchWorkspace } from "@/components/ResearchWorkspace";
 import { apiSlug } from '@/utils/apiSlug';
@@ -735,22 +734,19 @@ function LawSystemPageContent() {
   );
   // l26 (task 10, library note 03 «طلب عرض اللوائح»): in «عرض الكل» each
   // regulation row under a law article is its own box, coloured by its
-  // instrument; choosing a regulation keeps only its boxes and the law
-  // articles that carry them, and the index lists only its articles. The
-  // filter is the chips' `selectedRegName`, read only when it names one of this
-  // law's instruments (_regulation-items.ts).
+  // instrument (_regulation-items.ts). l27 (owner 6 Dec §٦.١): «عرض الكل» is
+  // never filtered on a regulation any more — the chooser lives under
+  // «التشريعات الفرعية» only, so a choice made there cannot narrow «عرض الكل»
+  // where nothing on screen would show it or clear it. `selectedRegName`
+  // filters the sub-legislation tab alone.
   const regulationItems = useMemo(
     () => buildRegulationItems(law?.regulationInstruments ?? [], allArticles),
     [law?.regulationInstruments, allArticles],
   );
   const chosenInstrument = flatRegulationData ? instrumentFilterKey(selectedRegName, law?.regulationInstruments ?? []) : null;
-  const allRegFilter = viewMode === "all" ? chosenInstrument : null;
-  const regulationItemsShown = useMemo(
-    () => regulationItemsForFilter(regulationItems, allRegFilter),
-    [regulationItems, allRegFilter],
-  );
-  // The index of the sub-legislation: in its own view, and in «عرض الكل» once a regulation is chosen.
-  const regulationIndexShown = flatRegulationView || allRegFilter !== null;
+  const regulationItemsShown = regulationItems.byArticle;
+  // The index of the sub-legislation: in its own view.
+  const regulationIndexShown = flatRegulationView;
   const regIndexGroups = useMemo(
     () => regulationIndexGroups(law?.regulationIndex ?? [], law?.regulationInstruments ?? [], chosenInstrument, regulationItems.slots),
     [law?.regulationIndex, law?.regulationInstruments, chosenInstrument, regulationItems.slots],
@@ -812,13 +808,11 @@ function LawSystemPageContent() {
     ),
     [law, flatRegulationData, availableRegNames],
   );
-  // l26: «عرض الكل»'s chooser — the same options without the linked files
-  // (they open their own page; the header's «تشريعات مرتبطة» lists them). Only
-  // with the flat data: an older payload has no instrument keys to filter on.
-  const allViewRegOptions = useMemo(
-    () => (flatRegulationData ? regulationFilterOptions(regOptions) : []),
-    [flatRegulationData, regOptions],
-  );
+  // l27 (owner 6 Dec §٦, screenshots 06–07): the chooser of the «التشريعات
+  // الفرعية» tab only, its merged (and locked) regulations — never «عرض الكل»
+  // or «النظام فقط», never a linked file (the header's «تشريعات مرتبطة (N)»
+  // lists those). null = no row.
+  const regBarOptions = useMemo(() => subLegislationBarOptions(viewMode, regOptions), [viewMode, regOptions]);
   // Each chip's dot: its instrument's colour (a locked one has no key: no dot).
   const regOptionDot = useCallback(
     (key: string) => {
@@ -848,9 +842,8 @@ function LawSystemPageContent() {
       obs.observe(el);
       return obs;
     });
-    // l26: again under a regulation filter in «عرض الكل» — it mounts other article cards.
     return () => observers.forEach(o => o?.disconnect());
-  }, [law, viewMode, allRegFilter]);
+  }, [law, viewMode]);
 
   // l26 (task 10): the item boxes of «عرض الكل» — the box in the reading band
   // becomes the active item (its law article the active article), as the law
@@ -908,8 +901,7 @@ function LawSystemPageContent() {
   // «انتقل إلى مادة» (BUG-LIB-04): the articles the sidebar box names by
   // number, locator or title — never by text (articleJump.ts). null = the box
   // is empty and the sidebar shows the chapter tree. The jump box never
-  // filters the page body: every article stays on the page (only a regulation
-  // chosen in «عرض الكل» narrows it — allRegFilter, l26).
+  // filters the page body: every article stays on the page.
   const jumpArticles = useMemo(() => {
     if (!jumpQuery.trim()) return null;
     const ids = new Set(matchArticleJump(jumpQuery, allArticles));
@@ -1493,31 +1485,16 @@ function LawSystemPageContent() {
               </div>
             )}
 
-            {/* Owner spec 06 §٤: «التشريعات الفرعية»'s options — «الكل», the merged
-                regulations by name (each filters the view), then the files linked by
-                parent_law_id (each opens its page); three, then «عرض المزيد». */}
-            {viewMode === "regulation" && showRegulationOptions(regOptions) && (
+            {/* Owner spec 06 §٤: «التشريعات الفرعية»'s options — «الكل», then the
+                merged regulations by name (each filters the view); three, then
+                «عرض المزيد». l27 (owner 6 Dec §٦.١): under this tab ONLY — not in
+                «عرض الكل» nor «النظام فقط» — and no linked-file chips (§٦.٢: they
+                are in «تشريعات مرتبطة (N)» beside the title). */}
+            {regBarOptions && (
               <SubLegislationOptions
                 key={law.slug}
-                options={regOptions}
+                options={regBarOptions}
                 selectedKey={selectedRegName}
-                onSelect={setSelectedRegName}
-                onLocked={() => setShowPaywall(true)}
-                dotClassFor={regOptionDot}
-                isDark={isDark}
-                isRTL={isRTL}
-              />
-            )}
-            {/* l26 (task 10, library note 03 item 2): «عرض الكل» filtered on one
-                regulation — only its boxes, only the law articles carrying them;
-                the index lists only its articles. Same choice as the tab's chips;
-                shown while a filter is on even with one regulation, so «الكل»
-                can always clear a choice made in the other tab. */}
-            {viewMode === "all" && (allViewRegOptions.length >= 2 || allRegFilter !== null) && (
-              <SubLegislationOptions
-                key={`all-${law.slug}`}
-                options={allViewRegOptions}
-                selectedKey={allRegFilter}
                 onSelect={setSelectedRegName}
                 onLocked={() => setShowPaywall(true)}
                 dotClassFor={regOptionDot}
@@ -1834,16 +1811,33 @@ function LawSystemPageContent() {
 
                   // Owner spec 06 (l14): a law whose sub-legislation is only files
                   // linked by parent_law_id has nothing to list here — say where they are.
+                  // l27 (owner 6 Dec §٦.٢): no chips any more — they are in «تشريعات
+                  // مرتبطة (N)» beside the title, which this note opens too.
                   if (regArticles.length === 0 && hasLinkedSubLegislation) {
                     return (
-                      <p
+                      <div
                         role="note"
-                        className={`rounded-xl border p-4 text-[12.5px] leading-relaxed ${isDark ? "bg-zinc-900 border-white/[0.07] text-zinc-300" : "bg-white border-slate-200 shadow-sm text-slate-600"}`}
+                        className={`space-y-3 rounded-xl border p-4 text-[12.5px] leading-relaxed ${isDark ? "bg-zinc-900 border-white/[0.07] text-zinc-300" : "bg-white border-slate-200 shadow-sm text-slate-600"}`}
                       >
-                        {isRTL
-                          ? "التشريعات الفرعية لهذا النظام ملفات مستقلة في المكتبة؛ اختر أحدها من الأعلى لفتحه."
-                          : "This law's sub-legislation is kept as separate files in the library; choose one above to open it."}
-                      </p>
+                        <p>
+                          {isRTL
+                            ? "التشريعات الفرعية لهذا النظام ملفات مستقلة في المكتبة، تجدها في «تشريعات مرتبطة» بجانب عنوان النظام."
+                            : "This law's sub-legislation is kept as separate files in the library, listed under «Related legislation» beside the law's title."}
+                        </p>
+                        {relatedLaws.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowRelatedLaws(true)}
+                            aria-haspopup="dialog"
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition print:hidden ${
+                              isDark ? "border-[#C8A762]/40 text-[#C8A762] hover:bg-[#C8A762]/10" : "border-[#0B3D2E]/30 text-[#0B3D2E] hover:bg-[#0B3D2E]/5"
+                            }`}
+                          >
+                            <Stack size={11} />
+                            <span>{relatedLawsButtonLabel(relatedLaws.length, isRTL)}</span>
+                          </button>
+                        )}
+                      </div>
                     );
                   }
 
@@ -1876,9 +1870,6 @@ function LawSystemPageContent() {
               </div>
             ) : (
               (() => {
-                // l26: under a regulation filter, only the law articles that carry it.
-                const visibleArticlesOf = (ch: LawChapter) =>
-                  allRegFilter ? ch.articles.filter((a) => regulationItemsShown.has(a.id)) : ch.articles;
                 const renderArticle = (article: LawArticle) => (
                   <ArticleBlock
                     key={article.id}
@@ -1921,7 +1912,7 @@ function LawSystemPageContent() {
                 return buildChapterTree(law.chapters).map((node) => {
                   if (node.children.length === 0) {
                     const ch = node.chapter;
-                    const displayedArts = visibleArticlesOf(ch);
+                    const displayedArts = ch.articles;
                     if (displayedArts.length === 0) return null;
                     return (
                       <div key={node.index} className="space-y-3">
@@ -1934,8 +1925,8 @@ function LawSystemPageContent() {
                   // A group: hidden only when neither the heading nor any of its
                   // chapters has an article to show — a level-1 heading with no
                   // articles of its own still heads its children.
-                  const ownArts = visibleArticlesOf(node.chapter);
-                  const children = node.children.map((child) => ({ ...child, arts: visibleArticlesOf(child.chapter) }));
+                  const ownArts = node.chapter.articles;
+                  const children = node.children.map((child) => ({ ...child, arts: child.chapter.articles }));
                   if (ownArts.length === 0 && children.every((child) => child.arts.length === 0)) return null;
                   return (
                     <div key={node.index} className="space-y-3">

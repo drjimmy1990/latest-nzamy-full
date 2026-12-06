@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  blankPlaceAr, blanksLeftAr, groupsOf, lawyerNotesBlocks, sayeghV2Memo, sayeghV2StudioInput, sayeghV2StudioShown, sayeghV2StudioStages,
+  blankPlaceAr, blanksLeftAr, groupsOf, lawyerNotesBlocks, sayeghV2Memo, sayeghV2StudioBlock, sayeghV2StudioInput, sayeghV2StudioShown, sayeghV2StudioStages,
 } from "./sayeghV2View.ts";
 import { SAYEGH_V2_LAWYER_PATH_BUILT, stageDoneLineAr } from "../../../lib/ai/sayeghV2Platform.ts";
 import { AI_TOOLS } from "../../../lib/ai/tools.ts";
@@ -121,6 +121,19 @@ test("S1: the studio's input — intake only with files; the registry takes it a
     assert.equal(checked.input.phase, "draft");
     assert.deepEqual(checked.input.stages, ["intake", "extraction", "adversary", "refine", "najiz"]);
   }
+});
+
+test("l27 P0 (owner item ٢): «ابدأ الصياغة المتكاملة» opens with an attached case file even with no typed facts", () => {
+  const w = { kind: "appeal", clientRole: "plaintiff", facts: "", notes: "", files: 1 };
+  assert.equal(sayeghV2StudioBlock(w), null);
+  assert.equal(sayeghV2StudioBlock({ ...w, files: 0 }), "facts");
+  assert.equal(sayeghV2StudioBlock({ ...w, files: 0, facts: FACTS_OK }), null);
+  assert.equal(sayeghV2StudioBlock({ ...w, clientRole: "" }), "role");
+  // The server takes the same run: intake with empty facts.
+  assert.ok(AI_TOOLS["sayegh-v2"].validateInput(sayeghV2StudioInput(w)).ok);
+  const src = readFileSync(join(process.cwd(), "src/components/ai/sayegh/SayeghV2Studio.tsx"), "utf8");
+  assert.ok(src.includes("sayeghV2StudioBlock("), "the studio asks the same rule");
+  assert.ok(!src.includes("لا تكتفي بالمرفقات وحدها"), "the old refusal sentence is gone");
 });
 
 const line = (stage: Parameters<typeof stageDoneLineAr>[0]["stage"], skipped = false) => stageDoneLineAr({ stage, skipped, output: null });

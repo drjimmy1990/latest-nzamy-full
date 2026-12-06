@@ -18,8 +18,9 @@
  *          that returned it (heldFromAudit);
  *   GATED  (l26) only a draft the journal gate approved — both layers passed
  *          (auto_review_state = 'approved', journalGate.ts / journalAiReview.ts).
- *          Pending, held, never gated (typed in) or unknown (20261226_20 not
- *          run) → not approved here.
+ *          Pending, held, never gated (typed in before l27) or unknown
+ *          (20261226_20 not run) → not approved here. l27: the team's
+ *          typed-in drafts enter the same gate (staffDraftGateFields below).
  */
 import { parseEntryInput } from "./journal.ts";
 import { planBulk, type BulkRow } from "./journalAgent.ts";
@@ -135,6 +136,35 @@ export function planAutoApprove(rows: readonly AutoDraftRow[], month: string, he
 export function bulkApproveExcluded(row: { published_on: string; auto_review_state?: unknown; returned_at?: unknown }): boolean {
   if (row.published_on < AUTO_FIRST_PERIOD) return false;
   return row.auto_review_state === "held" || (row.returned_at !== null && row.returned_at !== undefined);
+}
+
+/**
+ * l27 (owner 6-Dec, «صفر اعتماد يدوي من المالك»): the gate state a staff
+ * write gives a draft — a new one (POST entries) or an edit of its text
+ * (PATCH entries/[id]). From December 2026 on (AUTO_FIRST_PERIOD) it is
+ * pending: the hourly sweep runs Layer 1 and the two model checks on it
+ * exactly as on the agent's, approves it if both pass, holds it (and alerts
+ * the admins) if not; the 28th's build then carries it. November and before
+ * stay the operator's (null: no change). A draft an admin RETURNED is never
+ * put back (q٤٢): approved by an admin only.
+ */
+export function staffDraftGateFields(row: {
+  published_on: string;
+  returned?: boolean;
+}): { auto_review_state: "pending"; auto_review_reason: null; auto_checked_at: null } | null {
+  if (row.returned) return null;
+  if (!(row.published_on >= AUTO_FIRST_PERIOD)) return null;
+  return { auto_review_state: "pending", auto_review_reason: null, auto_checked_at: null };
+}
+
+/** The gate's writable columns (20261226_20): dropped together when the database does not have them yet. */
+export const GATE_WRITE_COLUMNS = ["auto_review_state", "auto_review_reason", "auto_checked_at", "returned_at", "returned_by"] as const;
+
+/** A copy of `row` without the gate's columns (the save then works before 20261226_20 runs). */
+export function withoutGateColumns<T extends Record<string, unknown>>(row: T): T {
+  const copy: Record<string, unknown> = { ...row };
+  for (const c of GATE_WRITE_COLUMNS) delete copy[c];
+  return copy as T;
 }
 
 /** The system's approval write: the approved stamp with no admin (the audit row names the system). */

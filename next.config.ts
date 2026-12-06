@@ -471,6 +471,11 @@ const nextConfig: NextConfig = {
       // (MERGED_ARTICLE_CONFIG_REDIRECTS; mergedArticles.test.ts keeps the two
       // lists alike). No page lives at either path. The Arabic one is listed
       // decoded and percent-encoded: browsers send it encoded.
+      // ── l27 (owner 6 Dec, section ٧; library reply ٤) — an order that became a law ──
+      // «لائحة التفتيش على الأنشطة السياحية» (LAW-25-0107) was the order page
+      // below until 3 Dec 2026 and is a law page since; the old address answered
+      // 404. This one order id only: every other order page still opens.
+      { source: "/laws/orders/2a561c17-de87-5bae-bb2d-595a483456eb", destination: "/laws/tourism-activities-inspection-regulation", permanent: true },
       { source: "/registering-foreign-company-saudi", destination: "/blog/foreign-companies-establishment-saudi-misa", permanent: true },
       { source: "/blog/sec_04_civil/الحوالة-المدنية-حوالة-الحق-والدين", destination: "/blog/assignment-of-right-debt-transfer-saudi-2026", permanent: true },
       { source: "/blog/sec_04_civil/%D8%A7%D9%84%D8%AD%D9%88%D8%A7%D9%84%D8%A9-%D8%A7%D9%84%D9%85%D8%AF%D9%86%D9%8A%D8%A9-%D8%AD%D9%88%D8%A7%D9%84%D8%A9-%D8%A7%D9%84%D8%AD%D9%82-%D9%88%D8%A7%D9%84%D8%AF%D9%8A%D9%86", destination: "/blog/assignment-of-right-debt-transfer-saudi-2026", permanent: true },

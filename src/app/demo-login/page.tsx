@@ -75,7 +75,7 @@ const GROUPS = [
 // ── Gated public pages ────────────────────────────────────────────────────────
 const GATED_PAGES = [
   { label: "السوق",            href: "/marketplace",                       icon: ShoppingBag,   note: "مخفي في البيتا" },
-  { label: "بحث عن محامٍ",     href: "/dashboard/client/find-lawyer",      icon: Gavel,         note: "مخفي في البيتا" },
+  { label: "بحث عن محامٍ",     href: "/dashboard/client/find-lawyer",      icon: Gavel,         note: "مغلق مؤقتاً — دليل المحامين قيد التجهيز" },
   { label: "الميديا",           href: "/media",                             icon: PlayCircle,    note: "مخفي في البيتا" },
   { label: "أكاديمية نظامي",   href: "/academy",                           icon: GraduationCap, note: "مخفي في البيتا" },
   { label: "صفحة خدمات المحامين", href: "/services/lawyers",              icon: Globe,         note: "نصوص multi-vendor" },

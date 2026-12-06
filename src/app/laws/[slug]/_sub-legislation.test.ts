@@ -18,8 +18,9 @@ import {
   showRegulationOptions,
   visibleRegulationOptions,
 } from "./_regulation-options.ts";
+import { subLegislationBarOptions } from "./_regulation-items.ts";
 
-const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const read =(rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const PAGE = read("./page.tsx");
 const SIDEBAR = read("./_sidebar.tsx");
 const SECTION = read("./_sub-legislation.tsx");
@@ -113,6 +114,33 @@ test("visible: three, then «عرض المزيد»; a chosen one past the third 
   assert.match(SECTION, /`عرض المزيد \(\$\{more\}\)`/);
 });
 
+// l27 (owner 6 Dec §٦.١, screenshot 07): the chooser was drawn in «عرض الكل» above the موجز.
+test("l27: the chooser shows under «التشريعات الفرعية» only — never in «عرض الكل», «النظام فقط» or the appendices", () => {
+  const options = regulationOptions({ instruments: QADA_INSTRUMENTS, index: QADA_INDEX, children: [] });
+  assert.deepEqual(subLegislationBarOptions("regulation", options)?.map((o) => o.key), QADA_INSTRUMENTS.map((i) => i.ref));
+  for (const view of ["all", "law", "appendix"]) assert.equal(subLegislationBarOptions(view, options), null, view);
+});
+
+test("l27: the chooser has no linked-file chips (they are in «تشريعات مرتبطة (N)»); no row without a choice", () => {
+  const children = [{ slug: "child-a", title: "لائحة مستقلة" }, { slug: "child-b", title: "لائحة أخرى" }];
+  // Two merged + linked files: the two merged ones only.
+  const two = regulationOptions({ instruments: QADA_INSTRUMENTS.slice(0, 2), index: QADA_INDEX.slice(0, 2), children });
+  assert.deepEqual(subLegislationBarOptions("regulation", two)?.map((o) => o.kind), ["merged", "merged"]);
+  // One merged + linked files: nothing to choose between — no «الكل | X» row.
+  const one = regulationOptions({ instruments: [QADA_INSTRUMENTS[0]], index: [QADA_INDEX[0]], children });
+  assert.equal(subLegislationBarOptions("regulation", one), null);
+  // Linked files only: no row (the tab says where they are instead).
+  assert.equal(subLegislationBarOptions("regulation", regulationOptions({ children })), null);
+  // A locked regulation still counts as an entry.
+  const locked = regulationOptions({
+    instruments: [QADA_INSTRUMENTS[0]],
+    index: [QADA_INDEX[0], { name: "لائحة مقفلة", entries: [{ card: null }] }],
+  });
+  assert.deepEqual(subLegislationBarOptions("regulation", locked)?.map((o) => o.kind), ["merged", "locked"]);
+  // An old payload's names read off the articles.
+  assert.equal(subLegislationBarOptions("regulation", regulationOptions({ legacyNames: ["أ", "ب"] }))?.length, 2);
+});
+
 test("the permanent box is gone from the middle column and from the sidebar", () => {
   assert.doesNotMatch(PAGE, /<SubLegislationSection\b/);
   assert.doesNotMatch(SIDEBAR, /<SubLegislationSection\b/);
@@ -141,8 +169,11 @@ test("middle column order: search → tabs → the tab's options → موجز �
   // The search is the column's first element and shows in every view (the tabs never move).
   assert.equal(column.slice(0, search).match(/<[A-Za-z]/g)?.length, 1, "only the column's own <div> before the search");
   assert.doesNotMatch(column.slice(column.lastIndexOf("{", search), search), /viewMode/);
-  // The options only under «التشريعات الفرعية», from the shared list, filtering on the chosen ref.
-  assert.match(column, /\{viewMode === "regulation" && showRegulationOptions\(regOptions\) && \(\s*<SubLegislationOptions/);
+  // The options only under «التشريعات الفرعية» (l27: subLegislationBarOptions), from
+  // the shared list, filtering on the chosen ref — mounted once, nowhere else.
+  assert.match(PAGE, /const regBarOptions = useMemo\(\(\) => subLegislationBarOptions\(viewMode, regOptions\), \[viewMode, regOptions\]\);/);
+  assert.match(column, /\{regBarOptions && \(\s*<SubLegislationOptions\s+key=\{law\.slug\}\s+options=\{regBarOptions\}/);
+  assert.equal((PAGE.match(/<SubLegislationOptions\b/g) ?? []).length, 1, "no second chooser for «عرض الكل»");
   assert.match(column, /selectedKey=\{selectedRegName\}\s*onSelect=\{setSelectedRegName\}\s*onLocked=\{\(\) => setShowPaywall\(true\)\}/);
 });
 
@@ -161,7 +192,13 @@ test("linked-only sub-legislation keeps the tab and gets an honest note instead 
   assert.match(choices, /hasLinkedSubLegislation \|\|/);
   assert.match(PAGE, /\(law\.regulationInstrumentsLocked \?\? 0\) > 0 \|\|\s*hasLinkedSubLegislation\) && \(\s*<button\s*onClick=\{\(\) => setViewMode\("regulation"\)\}/);
   assert.match(PAGE, /if \(regArticles\.length === 0 && hasLinkedSubLegislation\) \{/);
-  assert.match(PAGE, /التشريعات الفرعية لهذا النظام ملفات مستقلة في المكتبة؛ اختر أحدها من الأعلى لفتحه\./);
+  // l27: the files are no chips any more — the note points to «تشريعات مرتبطة (N)» and opens it.
+  assert.doesNotMatch(PAGE, /اختر أحدها من الأعلى لفتحه/);
+  const note = PAGE.slice(PAGE.indexOf("if (regArticles.length === 0 && hasLinkedSubLegislation) {"), PAGE.indexOf("return regArticles.map(article =>"));
+  assert.match(note, /التشريعات الفرعية لهذا النظام ملفات مستقلة في المكتبة، تجدها في «تشريعات مرتبطة» بجانب عنوان النظام\./);
+  assert.match(note, /onClick=\{\(\) => setShowRelatedLaws\(true\)\}/);
+  assert.match(note, /aria-haspopup="dialog"/);
+  assert.match(note, /relatedLawsButtonLabel\(relatedLaws\.length, isRTL\)/);
   // With linked files the tab is always «التشريعات الفرعية», never «<one name> فقط».
   assert.match(PAGE, /if \(availableRegNames\.length === 1 && !hasLinkedSubLegislation\) \{/);
 });
@@ -173,10 +210,12 @@ test("«مدمجة في هذا الملف» left the list and stays in the opene
   assert.match(flat, /<h3[^>]*>\s*(?:\{\/\*[^*]*\*\/\}\s*<span aria-hidden [^>]*\/>\s*)?\{inst\.label \|\| inst\.ref\}[\s\S]*?مدمجة في هذا الملف/);
 });
 
-test("options component: linked files open their page with a non-«ساري» status called out; no gray-100/200 text", () => {
-  assert.match(SECTION, /href=\{`\/laws\/\$\{encodeURIComponent\(o\.slug\)\}`\}/);
-  assert.match(SECTION, /status\.tone !== "effective"/);
+test("options component (l27): no dashed linked-file cards in the page body; a locked one opens the upgrade; no gray-100/200 text", () => {
+  // The separate files open from «تشريعات مرتبطة (N)» only (owner 6 Dec §٦.٢, screenshot 06).
+  assert.doesNotMatch(SECTION, /LinkedChip|border-dashed/);
+  assert.doesNotMatch(SECTION, /href=\{`\/laws\//);
+  assert.match(SECTION, /const entries = options\.filter\(\(o\) => o\.kind !== "linked"\);/, "even if one is handed in");
   assert.match(SECTION, /onClick=\{onLocked\}/);
-  assert.match(SECTION, /\{hasAllOption\(options\) && \(/);
+  assert.match(SECTION, /\{hasAllOption\(entries\) && \(/);
   assert.doesNotMatch(SECTION, /text-gray-(?:100|200)\b/);
 });

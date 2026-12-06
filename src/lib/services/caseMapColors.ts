@@ -6,13 +6,12 @@
  * No imports on purpose: the thinking-space API routes and the client views
  * both read this table.
  *
- * STORAGE: a case-map card keeps its colour in `GraphNode.customColor`, which
- * the OLD canvas (src/app/dashboard/business/kanban/CaseGraphView.tsx, still
- * mounted on the business case page) applies as a raw Tailwind class list.
- * So the value written here is a class list that canvas renders: the four
- * colours it offered keep its exact strings, the three new ones follow the
- * same shape. Reading maps any of those strings back to its colour; the old
- * canvas's «افتراضي» swatches and anything else mean "no colour".
+ * STORAGE: a case-map card keeps its colour in `GraphNode.customColor` as a
+ * raw Tailwind class list — the shape the OLD canvas (CaseGraphView, deleted
+ * in l27) wrote, so maps saved by it keep their colours. The four colours it
+ * offered keep its exact strings, the three new ones follow the same shape.
+ * Reading maps any of those strings back to its colour; the old canvas's
+ * «افتراضي» swatches and anything else mean "no colour".
  */
 
 export type CaseMapColorKey = "gold" | "red" | "emerald" | "blue" | "purple" | "orange" | "grey";

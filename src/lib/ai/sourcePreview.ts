@@ -38,6 +38,14 @@ export function citedByFilter(kind: PreviewKind, id: string): string {
   return JSON.stringify([{ kind, id }]);
 }
 
+/**
+ * l27 P1 (owner ٥.٣): the containment value that finds a run of the caller's that
+ * CONSULTED this source without citing it (runCore.consultedSources on its output).
+ */
+export function consultedByFilter(kind: PreviewKind, id: string): string {
+  return JSON.stringify({ consulted_sources: [{ kind, id }] });
+}
+
 function cut(s: string, limit: number): string {
   return s.length > limit ? `${s.slice(0, limit)}…` : s;
 }

@@ -24,6 +24,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
 import {
   FileText, MagnifyingGlass, DownloadSimple,
   CheckCircle, ListChecks, Receipt, Info,
@@ -270,6 +271,14 @@ export default function MicroContractsPage() {
               <p className={`text-[13px] mt-1 ${isDark ? "text-zinc-600" : "text-zinc-400"}`}>
                 {contracts.length === 0 ? "تظهر هنا العقود التي يربطها محاميك بحسابك." : "لم نعثر على عقود تطابق بحثك أو الفلتر المحدد."}
               </p>
+              {/* l27 (owner q٦٤): a small business orders a contract like an
+                  individual — the request path it is admitted to. */}
+              {contracts.length === 0 && (
+                <Link href="/dashboard/client/services?cat=contracts"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white hover:bg-[#0a3328] transition-colors">
+                  اطلب صياغة عقد
+                </Link>
+              )}
             </div>
           ) : (
             <motion.div key="list" className="space-y-3">

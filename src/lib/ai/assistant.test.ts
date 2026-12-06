@@ -104,8 +104,31 @@ test("a follow-up: free, the earlier turns read for this user only and sent in o
     { role: "user", text: "س١" }, { role: "assistant", text: "ج١" },
     { role: "user", text: "س٣" }, { role: "assistant", text: "ج٣" },
   ]);
-  // The follow-up is searched together with the question before it.
-  assert.deepEqual((calls[0].body.input as Record<string, unknown>).text, "س٣\nوما مدته؟");
+  // l27: a short follow-up is searched with the conversation's first question,
+  // the question before it and the last answer, which name what it is about.
+  assert.deepEqual((calls[0].body.input as Record<string, unknown>).text, "س١\nس٣\nج٣\nوما مدته؟");
+});
+
+test("l27 P0: «نعم» to the grill questions twice is searched with the first question and the questions it answers", async () => {
+  const q = "هل يحق لصاحب العمل فصل العامل لتغيبه عشرين يوماً متفرقة دون إنذار؟";
+  const ask1 = "١. هل أنذره كتابياً؟ [S1]\n٢. هل الغياب بلا سبب مشروع؟ [S2]";
+  const ask2 = "هل تجاوز الغياب عشرين يوماً متفرقة خلال سنة عقدية واحدة؟ [S1]";
+  const { client } = db([turn(q, ask1), turn("نعم", ask2)]);
+  const calls: Call[] = [];
+  const r = await startRunWith(client as never, deps(calls), LAWYER, body({ conversationId: CONV, input: { message: "نعم", mode: "grill" } }));
+  assert.equal(r.status, 200);
+  const text = (calls[0].body.input as Record<string, unknown>).text as string;
+  assert.ok(text.startsWith(q), "the question the lawyer asked first leads");
+  assert.ok(text.includes(ask2), "the questions «نعم» answers");
+  assert.ok(text.endsWith("نعم"));
+});
+
+test("l27: a long follow-up stands on its own: searched with the question before it only, as before", async () => {
+  const { client } = db([turn("س١", "ج١"), turn("س٣", "ج٣")]);
+  const calls: Call[] = [];
+  const long = "وما الحكم إذا كان العامل قد قدّم استقالته قبل انتهاء فترة التجربة بأسبوع واحد فقط؟";
+  await startRunWith(client as never, deps(calls), LAWYER, body({ conversationId: CONV, input: { message: long } }));
+  assert.equal((calls[0].body.input as Record<string, unknown>).text, "س٣\n" + long);
 });
 
 test("the sixteenth message is refused before anything is charged", async () => {

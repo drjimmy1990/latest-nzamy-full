@@ -151,6 +151,8 @@ export const MICRO_SIDEBAR: SidebarGroup[] = [
     items: [
       { label: "اطلب خدمة", labelEn: "Request a Service", href: "/dashboard/client/services", icon: "Storefront" },
       { label: "طلباتي",    labelEn: "My Requests",       href: "/dashboard/client/requests", icon: "ListChecks" },
+      // l27 (owner q٦٤): the small business has «صائغ العقود المبسّط» like the individual; «قيد التفعيل» until the tool is live (liveToolId).
+      { label: "صائغ العقود المبسّط", labelEn: "Simple Contract Drafter", href: "/ai/simple-contract", icon: "PencilSimple", badge: "قيد التفعيل", liveToolId: "simple-contract" },
     ],
   },
   {

@@ -25,8 +25,10 @@ const SCOPES = [
   ...walk("app/ai"),
   ...walk("components/draft"),
   ...walk("components/ai"),
-  "app/dashboard/business/kanban/_graph-model.ts",
-  "app/dashboard/business/kanban/CaseGraphView.tsx",
+  // the case canvas — l27: «خريطة القضية» and its kanban helpers (the old CaseGraphView is deleted)
+  ...walk("app/dashboard/business/kanban"),
+  ...walk("components/dashboard/caseMap"),
+  ...walk("components/dashboard/caseBoard"),
   "constants/navigation.sidebars.legal.ts",
   "constants/navigation.sidebars.business.ts",
   "constants/navigation.sidebars.ts",

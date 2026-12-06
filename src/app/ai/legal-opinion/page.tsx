@@ -39,6 +39,7 @@ import { draftText } from "@/lib/payments/topUpDraft";
 import { consultRunInput } from "./_components/aiOpinion";
 import ConsultantReservedGate from "@/components/ai/ConsultantReservedGate";
 import { useSessionState } from "@/hooks/useSessionState";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 /** P2-3 (batch l12): the opinion keeps its type, step and typed fields for this tab (toolStepState.ts). */
 const OPINION_STEP_TOOL = "legal-opinion-consult";
@@ -96,6 +97,9 @@ const DEFAULT_DD_SCOPE: Record<string, boolean> = Object.fromEntries(DD_SCOPE_IT
  * user. Mirrors useDraftState.ts's submitErrorMessageAr.
  */
 function submitErrorMessageAr(err: unknown): string {
+  // q٦٦ (l27): the per-account limit's own polite sentence, as the server wrote it.
+  const limited = serviceRequestLimitNotice(err);
+  if (limited) return limited;
   const raw = err instanceof Error ? err.message : String(err);
   console.error("[AILegalOpinionPage] submitOrder failed:", raw);
   if (raw === "Unauthorized") {

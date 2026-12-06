@@ -41,7 +41,9 @@ const QUICK_LINKS = [
   { labelAr: "تسجيل علامة تجارية", labelEn: "Trademark",        href: "/services/business/trademark",        icon: ShieldStar },
   { labelAr: "تأسيس شركة",         labelEn: "Company Formation", href: "/services/business/company-formation", icon: Buildings  },
   { labelAr: "استشارة قانونية",    labelEn: "Consultation",      href: "/services/consultations",              icon: ChatCircle },
-  { labelAr: "صياغة عقود",         labelEn: "Contracts",         href: "/services/contracts",                  icon: FileText   },
+  // l27 (owner q٦٤): the request path a small business is admitted to, like the
+  // individual — /services/contracts sends a signed-in user to the sign-up form.
+  { labelAr: "صياغة عقود",         labelEn: "Contracts",         href: "/dashboard/client/services?cat=contracts", icon: FileText   },
   { labelAr: "المكتبة القانونية",  labelEn: "Legal Library",     href: "/laws",                                icon: BookOpen   },
 ];
 
@@ -333,8 +335,9 @@ export default function MicroDashboardPage() {
             const Icon = tpl.icon;
             return (
               // LIVE-F07: these tiles were buttons with no handler; each now
-              // opens the real contract-drafting service.
-              <Link key={tpl.labelAr} href="/services/contracts" className="block">
+              // opens the real contract-drafting service — l27 (owner q٦٤):
+              // through the request path, like the individual.
+              <Link key={tpl.labelAr} href="/dashboard/client/services?cat=contracts" className="block">
               <motion.div custom={i} variants={fadeUp} initial="hidden" animate="show"
                 whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
                 className={`flex flex-col items-center gap-2 p-4 rounded-xl border transition-colors text-center ${
@@ -367,7 +370,8 @@ export default function MicroDashboardPage() {
             {isAr ? "وصّلك بمحامي متخصص في نوع مشكلتك" : "Connect with a specialist — seriousness deposit only"}
           </p>
         </div>
-        <Link href="/dashboard/client/find-lawyer"
+        {/* l27 (owner q٦٤/q٦٥): micro's own finder — the individual's is closed and never opened to micro */}
+        <Link href="/dashboard/micro/find-lawyer"
           className="shrink-0 rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0a3328] transition-colors">
           {isAr ? "ابحث عن محامي" : "Find a Lawyer"}
         </Link>

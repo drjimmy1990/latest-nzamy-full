@@ -49,6 +49,7 @@ import {
 } from "@/constants/clientConsultationData";
 import { StepBar } from "@/components/consultation/ClientConsultationComponents";
 import { COMING_SOON_BADGE_AR, isTerminalToolHref } from "@/constants/betaGatedRoutes";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 /**
  * l19 (owner ٢٣٤, his exact text): a consultation request stays free to SEND;
@@ -563,10 +564,12 @@ export default function NewConsultationPage() {
       console.error("[consultation] submit failed:", err);
       // l26: 422 is the server's «this lawyer does not take requests now» —
       // the one refusal of a profile booking; nothing was created.
+      // l27 (q٦٦): 429 is the request limit — its own polite sentence.
       setSubmitError(
-        err instanceof WorkflowApiError && err.status === 422
-          ? `${PROFILE_BOOKING_REFUSED_AR}، ولم يُسجَّل الطلب.`
-          : "تعذّر تسجيل الطلب — تحقق من اتصالك وحاول مجدداً. لم يتم خصم أي مبلغ.",
+        serviceRequestLimitNotice(err) ??
+          (err instanceof WorkflowApiError && err.status === 422
+            ? `${PROFILE_BOOKING_REFUSED_AR}، ولم يُسجَّل الطلب.`
+            : "تعذّر تسجيل الطلب — تحقق من اتصالك وحاول مجدداً. لم يتم خصم أي مبلغ."),
       );
     } finally {
       setSubmitting(false);

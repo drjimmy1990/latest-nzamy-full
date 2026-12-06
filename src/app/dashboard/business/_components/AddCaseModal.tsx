@@ -6,6 +6,7 @@ import { Buildings, CheckCircle, XCircle } from "@phosphor-icons/react";
 import { useUser } from "@/hooks/useUser";
 import { businessIntakeNoticeAr } from "@/lib/services/businessOverview";
 import { createWorkflowId, createWorkflowRequest } from "@/lib/clientWorkflowRepository";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 /**
  * AddCaseModal — «تسجيل قضية / طلب قانوني جديد» on the corporate dashboard.
@@ -164,7 +165,8 @@ export default function AddCaseModal({ onClose, isDark, onCaseAdded }: Props) {
       setDone(true);
     } catch (err) {
       console.error("[business case] submit failed:", err);
-      setSubmitError("تعذّر إرسال الطلب — تحقّق من اتصالك وحاول مجدداً. لم يُسجَّل أي طلب.");
+      // l27 (q٦٦): the request limit's own polite sentence, else the generic one
+      setSubmitError(serviceRequestLimitNotice(err) ?? "تعذّر إرسال الطلب — تحقّق من اتصالك وحاول مجدداً. لم يُسجَّل أي طلب.");
     } finally {
       setIsSubmitting(false);
     }

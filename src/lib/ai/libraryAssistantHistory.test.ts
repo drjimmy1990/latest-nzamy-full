@@ -83,6 +83,7 @@ test("the registry entry: a conversation of thirty, six pairs of history, 5 poin
     field: "message",
     replyField: "reply",
     turnMax: LIBRARY_HISTORY_TURN_MAX,
+    chat: true,
   });
   for (const n of [0, 1, 5, 29]) assert.equal(t.price({}, { pages: null, turn: n }), 5, `turn ${n}`);
 });
@@ -113,8 +114,9 @@ test("a follow-up: 5 points again, the last six pairs of this user's own runs, o
   assert.equal(history.length, 12);
   assert.deepEqual(history[0], { role: "user", text: "س2" });
   assert.deepEqual(history[11], { role: "assistant", text: "ج7" });
-  // The follow-up is searched together with the question before it.
-  assert.equal((calls[0].body.input as Record<string, unknown>).text, "س7\nوما مدته؟");
+  // l27: a short follow-up is searched with the earliest question still in the
+  // history, the question before it and the last answer.
+  assert.equal((calls[0].body.input as Record<string, unknown>).text, "س2\nس7\nج7\nوما مدته؟");
 });
 
 test("a full conversation (thirty questions) is refused before the charge", async () => {

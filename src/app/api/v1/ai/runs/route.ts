@@ -8,6 +8,8 @@ import { retrieveLibrary } from "@/lib/ai/retrieval";
 import { articleOpenForViewer } from "@/lib/library/articleOpenServer";
 import { withGraphCallLog } from "@/lib/ai/graphCallLog";
 import { resolveAiFiles } from "@/lib/ai/aiFiles";
+import { filesFactsModel, readFilesFacts } from "@/lib/ai/filesFacts";
+import { resolveGeminiChecksBackend } from "@/lib/ai/geminiChecks";
 import { aiTextFilesConfig, pastedFileUrlFrom } from "@/lib/ai/textFilesConfig";
 import { startRunWith, type RouteReply, type RunActor } from "@/lib/ai/runCore";
 import { readConsultantStanding } from "@/lib/auth/consultantScopeServer";
@@ -269,6 +271,10 @@ export async function POST(request: NextRequest) {
           return previewOnly ? previewOnlySources(r) : r;
         },
         resolveFiles: (userId, fileIds, rules) => resolveAiFiles(admin, userId, fileIds, rules, new Date(), textFiles ? { textFiles } : {}),
+        // l27 P0 (owner item ٢): a drafting run whose facts are only in its files is
+        // searched with what the files hold, read by the checks backend (filesFacts.ts).
+        readFilesFacts: (files) =>
+          readFilesFacts(files, { backend: resolveGeminiChecksBackend(process.env), model: filesFactsModel(process.env) }),
         // T17a: «قضية محددة» — the caller's OWN case, read on HIS RLS client
         // (never the service role), own rows only (assistantCase.ts).
         loadCase: async (userId, caseId) =>

@@ -518,7 +518,9 @@ test("q٤٢ durable (l26): «إعادة إلى مسودة» and the edit of an a
   assert.ok(edit.includes('if (entry.status === "approved") Object.assign(update, { status: "draft", approved_by: null, approved_at: null, ...returnedStamp });'));
   assert.ok(patch.includes("const returnedStamp = { returned_at: nowIso, returned_by: gate.userId };"));
   // one UPDATE carries the stamp; before 20261226_20 (42703 / PGRST204) it is retried without it — never a failed «إعادة»
-  assert.ok(patch.includes('if (error && "returned_at" in update && isMissingColumn(error.code))'));
+  // (l27: the retry drops every gate column — the stamp and the edit's pending state alike)
+  assert.ok(patch.includes("if (error && GATE_WRITE_COLUMNS.some((c) => c in update) && isMissingColumn(error.code))"));
+  assert.ok(patch.includes("const legacy = withoutGateColumns(update);"));
   assert.ok(patch.includes("returned_to_draft: true"), "the audit row marks it (the gate's fallback reads it)");
 });
 

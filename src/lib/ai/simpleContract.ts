@@ -21,11 +21,11 @@ export const SIMPLE_CONTRACT_PAGE = "/ai/simple-contract";
 
 /**
  * «الفرد والمنشأة»: the same two account types owner ٢٦ named «فرد» and
- * «منشأة» (the client request form's individual and corporate). Whether
- * «منشأة» also covers the small-business account (micro) is not settled: it is
- * left out until the owner says so.
+ * «منشأة» (the client request form's individual and corporate) — and, since
+ * owner q٦٤ (batch l27, 6 Dec 2026: «تعامل المنشأة الصغيرة في طلب الخدمات
+ * كالفرد العادي تماماً»), the small-business account (micro).
  */
-export const SIMPLE_CONTRACT_ROLES = ["individual", "corporate"] as const;
+export const SIMPLE_CONTRACT_ROLES = ["individual", "corporate", "micro"] as const;
 
 /** platform_settings key of the price. */
 export const SIMPLE_CONTRACT_PRICE_KEY = "simple_contract_price";

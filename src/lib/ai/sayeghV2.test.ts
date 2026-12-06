@@ -88,6 +88,24 @@ test("l26: an intake run needs files — the server refuses it without them (bef
   assert.ok(spec.filesRequiredCopy && !/intake|v2|stage/i.test(spec.filesRequiredCopy), "Arabic copy, no internal word");
 });
 
+test("l27 P0 (owner item ٢): with files attached the facts may be left empty — the digest stage writes them; without files the 30-letter rule stays", () => {
+  const empty = spec.validateInput({ ...base, facts: "", intake: true });
+  assert.ok(empty.ok, JSON.stringify(empty));
+  if (empty.ok) {
+    assert.equal(empty.input.facts, "");
+    assert.deepEqual(empty.input.stages, ["intake", "extraction", "adversary", "refine", "najiz"]);
+    assert.equal(spec.filesRequired?.(empty.input), true, "an empty-facts run is still refused without files");
+    assert.equal(spec.retrieval?.seedFromFiles?.(empty.input), true, "its search is written from the files' facts");
+  }
+  const short = spec.validateInput({ ...base, facts: "قصير", intake: true });
+  assert.ok(short.ok);
+  assert.equal(spec.validateInput({ ...base, facts: "" }).ok, false);
+  assert.equal(spec.validateInput({ ...base, facts: "قصير" }).ok, false);
+  const typed = spec.validateInput({ ...base, intake: true });
+  assert.ok(typed.ok);
+  if (typed.ok) assert.equal(spec.retrieval?.seedFromFiles?.(typed.input), false, "typed facts are the search as before");
+});
+
 const memo = { title: "لائحة", sections: [{ heading: "أ", body: "نص" }, { heading: "ب", body: "نص" }], requests: ["طلب"], cited: [] };
 
 test("output: memo, lawyer report and najiz copy stay separate; unknown fields are dropped", () => {

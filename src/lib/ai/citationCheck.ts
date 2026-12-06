@@ -45,11 +45,21 @@ export interface CitationResult {
 }
 
 interface LawRow { slug: string; title: string; status: string | null }
-interface ArticleRow { id: string; number: number | null; status: string | null; law_slug: string }
+/** `number` is varchar in the library (PostgREST returns "75"); compare it with sameNumber. */
+interface ArticleRow { id: string; number: string | number | null; status: string | null; law_slug: string }
+
+/** The article row's number (text in the library) is the cited one. */
+const sameNumber = (row: ArticleRow, n: number) => row.number !== null && Number(row.number) === n;
 
 const MAX_CITATIONS = 30;
 const MAX_LAWS = 15;
 const CANDIDATES_PER_LAW = 3;
+/**
+ * Titles read per cited law before ranking. ILIKE has no order here, and a
+ * common name («نظام العمل») is inside dozens of decision titles: 25 could
+ * leave the law itself out (owner l27 P0).
+ */
+const LAW_TITLES_READ = 200;
 
 /** A law title reduced to what names it: normalised letters, no diacritics, no year suffix. */
 export function coreTitle(s: string): string {
@@ -124,7 +134,7 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
     [...byLaw.values()].map(async (refs) => {
       const name = refs[0].law;
       const base = (c: CitedRef): CitationResult => ({ cited: c.as_written, law: c.law, article: c.article, status: "unchecked" });
-      const laws = await admin.schema("library").from("laws").select("slug, title, status").ilike("title", lawNamePattern(name)).limit(25);
+      const laws = await admin.schema("library").from("laws").select("slug, title, status").ilike("title", lawNamePattern(name)).limit(LAW_TITLES_READ);
       if (laws.error) {
         console.warn("[ai/citations] laws", laws.error.code, laws.error.message);
         for (const c of refs) results.set(c, base(c));
@@ -140,7 +150,7 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
         .from("articles")
         .select("id, number, status, law_slug")
         .in("law_slug", candidates.map((l) => l.slug))
-        .in("number", [...new Set(refs.map((c) => c.article))]);
+        .in("number", [...new Set(refs.map((c) => String(c.article)))]);
       if (arts.error) {
         console.warn("[ai/citations] articles", arts.error.code, arts.error.message);
         for (const c of refs) results.set(c, { ...base(c), law_title: candidates[0].title });
@@ -149,12 +159,12 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
       const rows = (arts.data ?? []) as ArticleRow[];
       for (const c of refs) {
         // The best-ranked law that has this article; else the article is missing from the best law.
-        const law = candidates.find((l) => rows.some((r) => r.law_slug === l.slug && r.number === c.article));
+        const law = candidates.find((l) => rows.some((r) => r.law_slug === l.slug && sameNumber(r, c.article)));
         if (!law) {
           results.set(c, { ...base(c), status: "not_found", missing: "article", law_title: candidates[0].title });
           continue;
         }
-        const { status, row } = articleStatus(rows.filter((r) => r.law_slug === law.slug && r.number === c.article));
+        const { status, row } = articleStatus(rows.filter((r) => r.law_slug === law.slug && sameNumber(r, c.article)));
         results.set(c, {
           ...base(c),
           status,

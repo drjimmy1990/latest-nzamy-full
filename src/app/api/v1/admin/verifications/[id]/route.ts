@@ -11,6 +11,12 @@ import { notifySuperAdminsOfPartnerAction } from "@/lib/auth/partnerOpsNotice";
 import { licenceDecisionRefundMonitor } from "@/lib/auth/partnerOpsNoticeText";
 import { isFakeTestLicence, isFakeLicenceDbError, FAKE_LICENCE_REFUSAL_AR } from "@/lib/lawyerSignup/fakeLicence";
 import {
+  hasProfileLicencePath,
+  readLicencePhotoUsers,
+  LICENCE_PHOTO_REQUIRED_AR,
+  LICENCE_PHOTO_UNREAD_REFUSAL_AR,
+} from "@/lib/lawyerSignup/licencePhoto";
+import {
   isVerifiedPhoneDbError,
   verifiedPhoneTakenFor,
   VERIFIED_PHONE_APPROVAL_REFUSAL_AR,
@@ -34,6 +40,9 @@ import {
  *        expiry date on the lawyer's file (lawyer_profiles) or the firm's
  *        (firm_profiles, by its owner). Nothing else changes: no status, no
  *        notice, no plan. Audited (licence_expiry_set, before → after).
+ *
+ * Approve refuses (l27, owner q٦٧) a lawyer with no licence photo on file
+ * (422; 503 when that cannot be read) — see lawyerSignup/licencePhoto.ts.
  *
  * Requires: a staff role with verifications.decide; audited once (owner ٢١٠)
  */
@@ -77,7 +86,9 @@ export async function PATCH(
   // in Arabic, and holds before that SQL runs. Rejecting stays possible.
   if (action === "approve") {
     const [lawyerLicence, providerLicence] = await Promise.all([
-      adminClient.from("lawyer_profiles").select("license_number").eq("user_id", userId).maybeSingle(),
+      // `*`, not named columns: licence_image_path (20261019_20) without
+      // failing the approval with 42703 where that column is missing.
+      adminClient.from("lawyer_profiles").select("*").eq("user_id", userId).maybeSingle(),
       adminClient.from("provider_profiles").select("license_number").eq("user_id", userId).maybeSingle(),
     ]);
     const licences = [lawyerLicence.data, providerLicence.data].map(
@@ -85,6 +96,28 @@ export async function PATCH(
     );
     if (licences.some((licence) => isFakeTestLicence(licence))) {
       return NextResponse.json({ error: FAKE_LICENCE_REFUSAL_AR }, { status: 422 });
+    }
+    // Owner q٦٧ (l27): a lawyer is not approved before a licence photo is on
+    // file — the profile upload (licence_image_path) or a sign-up photo
+    // (lawyer_licence_images). Lawyer accounts only; the screen disables the
+    // button for the same rows. Unread → 503, never a guess either way.
+    if (lawyerLicence.error) {
+      console.error("[admin/verifications] lawyer profile unread before approval:", lawyerLicence.error.code);
+      return NextResponse.json({ error: LICENCE_PHOTO_UNREAD_REFUSAL_AR }, { status: 503 });
+    }
+    if (lawyerLicence.data) {
+      const profilePath = (lawyerLicence.data as Record<string, unknown>).licence_image_path;
+      let photoOnFile: boolean | null = hasProfileLicencePath(profilePath);
+      if (!photoOnFile) {
+        const signupPhotos = await readLicencePhotoUsers(adminClient, [userId]);
+        photoOnFile = signupPhotos === null ? null : signupPhotos.has(userId);
+      }
+      if (photoOnFile === null) {
+        return NextResponse.json({ error: LICENCE_PHOTO_UNREAD_REFUSAL_AR }, { status: 503 });
+      }
+      if (!photoOnFile) {
+        return NextResponse.json({ error: LICENCE_PHOTO_REQUIRED_AR }, { status: 422 });
+      }
     }
     // R6 (l11, 20261201_10): one verified account per mobile. The database
     // trigger refuses too; this answers first and holds before the SQL runs.

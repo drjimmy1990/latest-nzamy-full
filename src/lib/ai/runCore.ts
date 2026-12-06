@@ -61,6 +61,7 @@ import {
   type RetrieveGraphOptions,
 } from "./retrieval.ts";
 import type { AiFile, FileRules, FilesCheck } from "./aiFiles.ts";
+import type { FilesFactsResult } from "./filesFacts.ts";
 import { enrichBriefCheck } from "./citationCheck.ts";
 import { articleRefs, bareArticleNumbers } from "./questionRefs.ts";
 import { creditKindForRun, FOUNDER_LIBRARY_TOOL } from "../membership/founderPlan.ts";
@@ -230,6 +231,12 @@ export interface StartRunDeps {
   loadCase?: (userId: string, caseId: string) => Promise<Record<string, unknown> | null>;
   /** File tools only: the caller's vault files checked, counted and signed (aiFiles.resolveAiFiles). */
   resolveFiles?: (userId: string, fileIds: unknown, rules: FileRules) => Promise<FilesCheck>;
+  /**
+   * l27 P0 (owner item ٢): the facts the run's files hold (filesFacts.readFilesFacts),
+   * read before the search of a tool whose retrieval.seedFromFiles says its facts
+   * are in the files. Best effort: a failure or a throw leaves the search as it was.
+   */
+  readFilesFacts?: (files: AiFile[]) => Promise<FilesFactsResult>;
   /**
    * Pasted text (AiToolSpec.pasteAsFile): the signed link n8n fetches it from.
    * Absent while NZAMY_AI_TEXT_FILES is off: a paste is then refused, uncharged.
@@ -493,6 +500,25 @@ export type SettleOutcome =
   | { kind: "failed"; code: string }
   | { kind: "stale" };
 
+/** l27 P1: at most this many consulted principles are kept on an answer. */
+export const CONSULTED_MAX = 6;
+
+/**
+ * l27 P1 (owner ٥.٣): the court principles this run was given and its answer did
+ * not cite, in the search's order, shaped like a citation (sid + the source map
+ * entry). Articles are not listed: the answer's own citations name the law.
+ */
+export function consultedSources(sources: SourceMap, citations: unknown[], max: number = CONSULTED_MAX): unknown[] {
+  const cited = new Set(citations.map((c) => (isPlainObject(c) && typeof c.sid === "string" ? c.sid : "")));
+  const out: unknown[] = [];
+  for (const [sid, entry] of Object.entries(sources)) {
+    if (out.length >= max) break;
+    if (cited.has(sid) || !isPlainObject(entry) || entry.kind !== "principle") continue;
+    out.push({ sid, ...entry });
+  }
+  return out;
+}
+
 export function mapCitations(raw: unknown, sources: SourceMap): unknown[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
@@ -674,6 +700,10 @@ export async function settleRunWith(
     }
     output = { ...output, ungrounded: true };
   }
+  if (ctx.spec.retrieval?.keepConsulted) {
+    const consulted = consultedSources(ctx.sources, citations);
+    if (consulted.length > 0) output = { ...output, consulted_sources: consulted };
+  }
   const usage = spent;
   const status = "succeeded";
   const { data, error } = await admin
@@ -763,6 +793,34 @@ export function historyFromRuns(
       { role: "user" as const, text: cut(q) },
       { role: "assistant" as const, text: cut(a) },
     ]);
+}
+
+/** A follow-up shorter than this cannot be searched alone («نعم», «وما مدته؟»). */
+export const SHORT_FOLLOW_UP_CHARS = 40;
+/** The last answer, as much of it as names the subject (a grill round's questions fit). */
+const FOLLOW_UP_REPLY_CHARS = 600;
+
+/**
+ * What the search writer reads for one message of a conversation. A long one
+ * stands on its own and goes with the question before it. A short one (owner
+ * l27 P0: «نعم» to the grill questions, twice, searched «نعم» and found
+ * nothing) goes with the earliest question still in the history (the
+ * conversation's first, in a short one), the question before it
+ * and the last answer, whose questions it answers.
+ */
+export function followUpSearchText(
+  history: ReadonlyArray<{ role: "user" | "assistant"; text: string }>,
+  question: string,
+  chat: boolean,
+): string {
+  const users = history.filter((h) => h.role === "user").map((h) => h.text);
+  if (users.length === 0) return question;
+  const before = users[users.length - 1];
+  // A tool whose turns are steps (L14: the analysis, then the draft) searches as before.
+  if (!chat || question.trim().length >= SHORT_FOLLOW_UP_CHARS) return [before, question].join("\n");
+  const reply = [...history].reverse().find((h) => h.role === "assistant")?.text ?? "";
+  const parts = [users[0], before, reply.slice(0, FOLLOW_UP_REPLY_CHARS), question].filter((p) => p.trim().length > 0);
+  return parts.filter((p, i) => parts.indexOf(p) === i || i === parts.length - 1).join("\n");
 }
 
 const chargedBody = (run: StartedRun, conversationId: string | null) => ({
@@ -1346,16 +1404,30 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     const limits = limitsFor?.(checked.input) ?? { laws: spec.retrieval.laws, principles: spec.retrieval.principles };
     const pinned = pinFrom ? checked.input[pinFrom] : null;
     const scope = scopeFrom ? checked.input[scopeFrom] : null;
-    const question = String(checked.input[from] ?? "");
+    let question = String(checked.input[from] ?? "");
+    // l27 P0 (owner item ٢): facts only in the files were searched with the branch
+    // and the memo kind alone («عمالي لائحة دعوى») and failed ungrounded — the
+    // files' facts lead the search now. Never a refusal: on failure it is as before.
+    let filesFactsMiss = "";
+    if (spec.retrieval.seedFromFiles?.(checked.input) && files.length > 0 && deps.readFilesFacts) {
+      let got: FilesFactsResult;
+      try {
+        got = await deps.readFilesFacts(files);
+      } catch (err) {
+        got = { ok: false, code: `threw ${errorName(err)}` };
+      }
+      if (got.ok) question = [got.text, question].filter((p) => p.trim().length > 0).join("\n");
+      else {
+        filesFactsMiss = `files facts: ${got.code}`;
+        console.error("[ai] reading the files' facts failed for", run.run_id, got.code);
+      }
+    }
     const pin: RetrievalPin = {
       question,
       ...(typeof pinned === "string" && pinned ? { articleId: pinned } : {}),
       ...(typeof scope === "string" && scope ? { lawSlug: scope } : {}),
     };
-    const searchSeedText = [
-      ...history.filter((h) => h.role === "user").slice(-1).map((h) => h.text),
-      question,
-    ].join("\n");
+    const searchSeedText = followUpSearchText(history, question, spec.conversation?.chat === true);
     const [asked, embedded] = await Promise.all([
       deps.n8n({
         path: LIB_QUERIES_PATH,
@@ -1405,7 +1477,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     let found: Retrieved = { sources: [], map: {} };
     if (queries.length === 0 && !hasVector && !pin.articleId && !named) {
       if (!sourcesOptional) {
-        await failSearch("no_queries", searchFailure || "the search writer returned no searches");
+        await failSearch("no_queries", `${searchFailure || "the search writer returned no searches"}${filesFactsMiss ? ` (${filesFactsMiss})` : ""}`);
         return { status: 502, body: { error: AI_COPY.failed, code: "tool_failed", runId: run.run_id } };
       }
     } else {
@@ -1424,7 +1496,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
       }
     }
     if (found.sources.length === 0 && !sourcesOptional) {
-      await failSearch("no_sources", `no library text matched: ${queries.join(" | ")}${searchFailure ? ` (${searchFailure})` : ""}`);
+      await failSearch("no_sources", `no library text matched: ${queries.join(" | ")}${searchFailure ? ` (${searchFailure})` : ""}${filesFactsMiss ? ` (${filesFactsMiss})` : ""}`);
       return { status: 422, body: { error: AI_COPY.noSources, code: "no_sources", runId: run.run_id } };
     }
     if (found.sources.length > 0) {

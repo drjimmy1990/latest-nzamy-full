@@ -140,7 +140,15 @@ export interface AiToolSpec {
    * `turnMax` (Q458): the longest text one history turn carries, cut on the
    * server whatever the stored run holds.
    */
-  conversation?: { maxMessages: number; historyPairs: number; field: string; replyField: string; turnMax?: number };
+  conversation?: {
+    maxMessages: number;
+    historyPairs: number;
+    field: string;
+    replyField: string;
+    turnMax?: number;
+    /** l27 P0: a chat whose short follow-up («نعم») is searched with the conversation (runCore followUpSearchText). */
+    chat?: boolean;
+  };
   /**
    * A conversation tool whose turns are different steps (L14: the analysis,
    * then the draft): the Arabic refusal of a turn out of order, or null. Runs
@@ -226,6 +234,17 @@ export interface AiToolSpec {
      * still fails as ungrounded and is refunded — nobody pays for a refusal.
      */
     allowUngrounded?: { field: string };
+    /**
+     * l27 P0 (owner item ٢): true when this input's facts are in the attached
+     * files only — runCore reads them (deps.readFilesFacts) and searches with them.
+     */
+    seedFromFiles?: (input: Record<string, unknown>) => boolean;
+    /**
+     * l27 P1 (owner ٥.٣): keep the court principles the search found and the answer
+     * did not cite on the output (`consulted_sources`, runCore.consultedSources), so
+     * the page lists them under the sources and source-preview opens them.
+     */
+    keepConsulted?: boolean;
   };
   validateInput: (raw: unknown) => InputCheck;
   /**
@@ -1951,12 +1970,15 @@ function sayeghV2Input(raw: unknown): InputCheck {
   if (!(DRAFT_ROLES as readonly unknown[]).includes(raw.client_role)) return { ok: false, error: DRAFT_COPY.role };
   const facts = typeof raw.facts === "string" ? raw.facts.trim() : "";
   if (facts.length > DRAFT_FACTS_MAX) return { ok: false, error: DRAFT_COPY.factsLong };
-  if (facts.length < DRAFT_FACTS_MIN) return { ok: false, error: DRAFT_COPY.facts };
+  // l27 P0 (owner item ٢): with files the digest stage writes the facts, so they may
+  // be left empty (filesRequired still refuses an intake run without files).
+  if (!intake && facts.length < DRAFT_FACTS_MIN) return { ok: false, error: DRAFT_COPY.facts };
   const notes = optionalField(raw.notes, 3000);
   if (notes === null) return { ok: false, error: DRAFT_COPY.tooLong("ملاحظاتك") };
   const onError = raw.on_stage_error === undefined || raw.on_stage_error === null ? "fail" : raw.on_stage_error;
   if (onError !== "fail" && onError !== "skip") return { ok: false, error: "المدخلات غير صالحة" };
-  const search = facts.slice(0, DRAFT_SEARCH_MAX);
+  // Empty facts (files only): the kind is the search when the files cannot be read.
+  const search = (facts || DRAFT_KINDS[raw.kind].label).slice(0, DRAFT_SEARCH_MAX);
   const stages = intake ? ["intake", ...(stage === "draft" ? [] : V2_LATER_STAGES)] : stage === "draft" ? [] : null;
   return {
     ok: true,
@@ -1977,6 +1999,11 @@ function sayeghV2Input(raw: unknown): InputCheck {
 /** An intake run reads the attachments: refused with none (runCore filesRequired, before the charge). */
 function sayeghV2NeedsFiles(input: Record<string, unknown>): boolean {
   return Array.isArray(input.stages) && input.stages.includes("intake");
+}
+
+/** l27 P0: an intake run with no usable typed facts is searched with the files' facts. */
+function sayeghV2FactsInFiles(input: Record<string, unknown>): boolean {
+  return sayeghV2NeedsFiles(input) && String(input.facts ?? "").trim().length < DRAFT_FACTS_MIN;
 }
 
 /**
@@ -2129,7 +2156,8 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     freeQuestions: true,
     dailyLimit: 60,
     defaultMode: "off",
-    retrieval: { from: "message", pinFrom: "article_id", scopeFrom: "law_slug", laws: 6, principles: 3, limitsFor: libraryScopeLimits },
+    // l27 P1 (owner ٥.٣): the principles it was given and did not cite are listed under «المصادر».
+    retrieval: { from: "message", pinFrom: "article_id", scopeFrom: "law_slug", laws: 6, principles: 3, limitsFor: libraryScopeLimits, keepConsulted: true },
     // Owner Q485: it explains texts; it never writes a memo or a pleading.
     // Owner ٢٢: nor a contract (referred to «محترف العقود»).
     draftingGuard: { field: "message" },
@@ -2144,6 +2172,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
       field: "message",
       replyField: "reply",
       turnMax: LIBRARY_HISTORY_TURN_MAX,
+      chat: true,
     },
     validateInput: libraryAssistantInput,
     validateOutput: libraryAssistantOutput,
@@ -2161,7 +2190,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     dailyLimit: 90,
     defaultMode: "off",
     retrieval: { from: "message", laws: 8, principles: 4 },
-    conversation: { maxMessages: ASSISTANT_MESSAGES_PER_CONVERSATION, historyPairs: 3, field: "message", replyField: "reply" },
+    conversation: { maxMessages: ASSISTANT_MESSAGES_PER_CONVERSATION, historyPairs: 3, field: "message", replyField: "reply", chat: true },
     // Owner ١٣: every AI agent is hardened against instruction extraction.
     promptGuard: { field: "message", replyField: "reply" },
     // T17a: «قضية محددة» sends the caller's own case as context.
@@ -2402,7 +2431,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "off",
     jobDeadlineSeconds: 15 * 60,
     files: DRAFTER_FILES,
-    retrieval: { from: "search_text", laws: 8, principles: 4 },
+    retrieval: { from: "search_text", laws: 8, principles: 4, seedFromFiles: (input) => input.phase === "issues" && input.facts_in_files === true },
     // The draft's searches are written with the facts the analysis was searched with.
     // The analysis, the draft, then up to 30 section edits; one more turn so the
     // 31st edit gets checkTurn's own words, not «اكتملت هذه المحادثة».
@@ -2434,7 +2463,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     // l26: the attachment digest stage is asked for with the files it reads.
     filesRequired: sayeghV2NeedsFiles,
     filesRequiredCopy: "أرفق المستندات التي تُقرأ في مرحلة التهيئة، أو ابدأ دونها",
-    retrieval: { from: "search_text", laws: 8, principles: 4 },
+    retrieval: { from: "search_text", laws: 8, principles: 4, seedFromFiles: sayeghV2FactsInFiles },
     validateInput: sayeghV2Input,
     validateOutput: sayeghV2Output,
   },

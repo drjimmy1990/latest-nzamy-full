@@ -8,15 +8,23 @@ import { useTheme } from "@/components/ThemeProvider";
 /**
  * DashboardComingSoon — honest "قريباً" gate for dashboard sub-pages that
  * have no backend yet. Replaces mock-data screens so nothing fakes being real.
+ *
+ * l27 (owner q٦٥, the closed lawyer directory): an optional `action` — one
+ * way on (e.g. «اطلب خدمة») drawn before the back link — and an optional
+ * `backLabel`. Both optional: every other use is unchanged.
  */
 export default function DashboardComingSoon({
   title,
   description,
   backHref,
+  backLabel,
+  action,
 }: {
   title: string;
   description?: string;
   backHref?: string;
+  backLabel?: string;
+  action?: { href: string; label: string };
 }) {
   const { isDark } = useTheme();
   const tp = isDark ? "text-white" : "text-zinc-900";
@@ -44,18 +52,30 @@ export default function DashboardComingSoon({
           {description ?? "هذه الميزة غير متاحة حالياً وستُفعَّل قريباً. لا توجد بيانات حقيقية لعرضها بعد."}
         </p>
 
-        {backHref && (
-          <Link
-            href={backHref}
-            className={`mt-8 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition-all ${
-              isDark
-                ? "bg-white/[0.05] text-zinc-200 hover:bg-white/[0.1]"
-                : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
-            }`}
-          >
-            <ArrowRight size={16} weight="bold" />
-            العودة
-          </Link>
+        {(action || backHref) && (
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            {action && (
+              <Link
+                href={action.href}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-white transition-all hover:bg-[#0a3328]"
+              >
+                {action.label}
+              </Link>
+            )}
+            {backHref && (
+              <Link
+                href={backHref}
+                className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold transition-all ${
+                  isDark
+                    ? "bg-white/[0.05] text-zinc-200 hover:bg-white/[0.1]"
+                    : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+                }`}
+              >
+                <ArrowRight size={16} weight="bold" />
+                {backLabel ?? "العودة"}
+              </Link>
+            )}
+          </div>
         )}
       </motion.div>
     </div>

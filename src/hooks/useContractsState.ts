@@ -8,6 +8,7 @@ import { createClient as createBrowserClient } from "@/lib/supabase/client";
 import { useOrderAttachments } from "@/hooks/useOrderAttachments";
 import { createShare } from "@/lib/services/shareService";
 import { useSessionState } from "@/hooks/useSessionState";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 /** P2-3 (batch l12): محترف العقود keeps its mode, step and typed fields for this tab (toolStepState.ts). */
 const CONTRACTS_STEP_TOOL = "contracts-pro";
@@ -20,6 +21,9 @@ const CONTRACT_STEP_KEYS: readonly StepKey[] = Array.from(new Set([...STEPS_DRAF
  * for developers but never shown to the user.
  */
 function submitErrorMessageAr(err: unknown): string {
+  // q٦٦ (l27): the per-account limit's own polite sentence, as the server wrote it.
+  const limited = serviceRequestLimitNotice(err);
+  if (limited) return limited;
   const raw = err instanceof Error ? err.message : String(err);
   console.error("[useContractsState] submitOrder failed:", raw);
   if (raw === "Unauthorized") {

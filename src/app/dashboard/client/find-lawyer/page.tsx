@@ -98,6 +98,12 @@ import {
   type DirectorySortKey,
 } from '@/lib/services/lawyerDirectory';
 import { SkeletonList } from '../_components/DashboardSkeleton';
+import DashboardComingSoon from '@/components/ui/DashboardComingSoon';
+import {
+  LAWYER_DIRECTORY_CLOSED_DESCRIPTION_AR,
+  LAWYER_DIRECTORY_CLOSED_TITLE_AR,
+  PUBLIC_LAWYER_DIRECTORY_OPEN,
+} from '@/lib/lawyers/directoryStatus';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -367,7 +373,25 @@ function FilterChip({
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
+// l27 (owner q٦٥): the public directory is closed for now — the closed screen
+// with a way on; the directory below is kept, unchanged, for the day it opens
+// (src/lib/lawyers/directoryStatus.ts). No hook before the gate.
 export default function FindLawyerPage() {
+  if (!PUBLIC_LAWYER_DIRECTORY_OPEN) {
+    return (
+      <DashboardComingSoon
+        title={LAWYER_DIRECTORY_CLOSED_TITLE_AR}
+        description={LAWYER_DIRECTORY_CLOSED_DESCRIPTION_AR}
+        backHref="/dashboard/client"
+        backLabel="العودة إلى لوحتي"
+        action={{ href: "/dashboard/client/services", label: "اطلب خدمة" }}
+      />
+    );
+  }
+  return <FindLawyerDirectory />;
+}
+
+function FindLawyerDirectory() {
   const [lawyers, setLawyers]         = useState<DirectoryLawyer[]>([]);
   const [loading, setLoading]         = useState(true);
   const [fetchError, setFetchError]   = useState(false);

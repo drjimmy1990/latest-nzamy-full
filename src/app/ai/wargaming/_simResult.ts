@@ -55,6 +55,60 @@ export function groupPoints(points: readonly SimResultPoint[]): { source: SimSou
   })).filter((g) => g.points.length > 0);
 }
 
+// ── l27 (owner 6 Dec §٧.١): the result screen as comparison cards ──────────────
+// The export text above keeps its own labels (SOURCE_LABEL); these are the
+// screen's words only. No severity is ever made up: a point the simulation did
+// not rate is «unrated» («بلا تصنيف»), never counted as medium (owner ١٧٤).
+
+/** A point's severity as the screen files it. */
+export type SeverityKey = "high" | "medium" | "low" | "unrated";
+export const severityKey = (s: SimResultPoint["severity"]): SeverityKey => s || "unrated";
+
+/**
+ * Each axis on the screen: its name, what its side of a point card shows, and
+ * the lawyer's side («دفعك» — the point's counter, «ما تفعله»).
+ */
+export const AXIS_VIEW: Record<SimSource, { name: string; side: string; reply: string }> = {
+  opponent: { name: "هجوم الخصم", side: "ما سيدفع به الخصم", reply: "دفعك — ما تفعله" },
+  court: { name: "نظر المحكمة", side: "ما ستفحصه المحكمة", reply: "دفعك — ما تفعله" },
+  critique: { name: "نقض المذكرة", side: "الثغرة في مذكرتك", reply: "التصحيح — ما تفعله" },
+  plea: { name: "تدريب المرافعة", side: "ملاحظة على مرافعتك", reply: "في الجلسة — ما تفعله" },
+};
+
+export interface AxisSummary {
+  high: number;
+  medium: number;
+  low: number;
+  unrated: number;
+  total: number;
+  /** The most serious rating among the axis's points («unrated» when none is rated). */
+  worst: SeverityKey;
+}
+
+/** An axis's points counted by severity. */
+export function axisSummary(points: readonly SimResultPoint[]): AxisSummary {
+  const out: AxisSummary = { high: 0, medium: 0, low: 0, unrated: 0, total: points.length, worst: "unrated" };
+  for (const p of points) out[severityKey(p.severity)] += 1;
+  out.worst = out.high ? "high" : out.medium ? "medium" : out.low ? "low" : "unrated";
+  return out;
+}
+
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+/** «نقطة واحدة» · «نقطتان» · «٣ نقاط» · «١١ نقطة» — the Arabic count of an axis's points. */
+export function pointsCountAr(n: number): string {
+  const d = String(n).replace(/[0-9]/g, (x) => AR_DIGITS[Number(x)]);
+  if (n === 1) return "نقطة واحدة";
+  if (n === 2) return "نقطتان";
+  return n >= 3 && n <= 10 ? `${d} نقاط` : `${d} نقطة`;
+}
+
+/** The axes open when the result arrives: those with a high-risk point; with none, the first axis. */
+export function axesOpenByDefault(groups: readonly { source: SimSource; points: readonly SimResultPoint[] }[]): SimSource[] {
+  const high = groups.filter((g) => g.points.some((p) => p.severity === "high")).map((g) => g.source);
+  if (high.length > 0) return high;
+  return groups.length > 0 ? [groups[0].source] : [];
+}
+
 export function simResultText(r: SimResult): string {
   return [
     r.summary,

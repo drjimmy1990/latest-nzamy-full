@@ -9,6 +9,7 @@
  */
 import type { BlankSlot } from "../../../lib/ai/memoBlankFill.ts";
 import { runOutputBlocks } from "../../../lib/ai/runOutputBlocks.ts";
+import { DRAFT_FACTS_MIN } from "../../../lib/ai/tools.ts";
 import {
   SAYEGH_V2_LAWYER_PATH_BUILT, STAGE_LABEL_AR, V2_DONE_STAGES, stageDoneLineAr, type V2DoneStage,
 } from "../../../lib/ai/sayeghV2Platform.ts";
@@ -125,6 +126,17 @@ export function sayeghV2StudioInput(w: StudioWizard): Record<string, unknown> {
     ...(notes ? { notes } : {}),
     ...(w.files > 0 ? { intake: true } : {}),
   };
+}
+
+/**
+ * l27 P0 (owner item ٢): what still keeps «ابدأ الصياغة المتكاملة» shut. An attached
+ * case file stands for the facts — the digest stage writes them and the platform
+ * reads them before the library search (tools.ts sayeghV2Input, runCore seedFromFiles).
+ */
+export function sayeghV2StudioBlock(w: StudioWizard): "facts" | "role" | null {
+  if (w.clientRole !== "plaintiff" && w.clientRole !== "defendant") return "role";
+  if (w.files === 0 && w.facts.trim().length < DRAFT_FACTS_MIN) return "facts";
+  return null;
 }
 
 export type StudioStageState = "done" | "skipped" | "running" | "waiting";

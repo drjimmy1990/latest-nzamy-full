@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import {
   RELATED_RELATION_ORDER,
   readRelatedLegislation,
+  relatedGroupsHeaded,
   relatedLawGroups,
   relatedLawsButtonLabel,
 } from "./_related-laws.ts";
@@ -70,6 +71,27 @@ test("the popup groups by relation in a fixed order and names each group by its 
 test("the header button reads «تشريعات مرتبطة (N)»", () => {
   assert.equal(relatedLawsButtonLabel(5, true), "تشريعات مرتبطة (5)");
   assert.equal(relatedLawsButtonLabel(1, false), "Related legislation (1)");
+});
+
+// l27 (owner 6 Dec §٦.٢, screenshot 06): the button said «تشريعات مرتبطة (9)» and
+// the popup «تشريعات فرعية (9)» — one name for one list.
+test("l27: the popup is titled exactly as the button; one group gets no second heading", () => {
+  const children = readRelatedLegislation([
+    { slug: "c1", title: "ف١", relation: "child" },
+    { slug: "c2", title: "ف٢", relation: "child" },
+  ]);
+  assert.equal(relatedGroupsHeaded(relatedLawGroups(children)), false, "only sub-legislation: the title says it all");
+  const mixed = readRelatedLegislation([
+    { slug: "c1", title: "ف١", relation: "child" },
+    { slug: "x1", title: "ص١", relation: "related" },
+  ]);
+  assert.equal(relatedGroupsHeaded(relatedLawGroups(mixed)), true, "two kinds: each is named under the title");
+  assert.equal(relatedGroupsHeaded([]), false);
+  // The popup's title is the button's own label, and a group heading only when headed.
+  assert.match(MODAL, /const title = relatedLawsButtonLabel\(items\.length, isRTL\);/);
+  assert.match(MODAL, /const headed = relatedGroupsHeaded\(groups\);/);
+  assert.match(MODAL, /\{headed && \(\s*<h3/);
+  assert.doesNotMatch(MODAL, /`تشريعات مرتبطة \(\$\{items\.length\}\)`/, "no second copy of the wording");
 });
 
 test("the button sits with the title's actions, before Print, and is hidden when there is none", () => {

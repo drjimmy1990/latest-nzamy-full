@@ -9,7 +9,7 @@ import { AiThinkingStage } from "@/components/ai/AiThinkingStage";
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { DRAFT_FACTS_MIN } from "@/lib/ai/tools";
 import { DRAFT_KINDS, type DraftKindId } from "@/lib/ai/draftKinds";
-import { sayeghV2StudioInput, sayeghV2StudioStages, type StudioStageState } from "@/components/ai/sayegh/sayeghV2View";
+import { sayeghV2StudioBlock, sayeghV2StudioInput, sayeghV2StudioStages, type StudioStageState } from "@/components/ai/sayegh/sayeghV2View";
 
 /**
  * SayeghV2Studio — the integrated drafter inside /ai/draft (l26, owner 4 Dec 2026):
@@ -59,9 +59,12 @@ export default function SayeghV2Studio({ isDark, kind, clientRole, facts, notes,
   const withIntake = fileIds.length > 0;
   const working = ai.phase === "starting" || ai.phase === "running";
   const stages = sayeghV2StudioStages(ai.events, withIntake, working);
-  const factsShort = facts.trim().length < DRAFT_FACTS_MIN;
-  const roleMissing = clientRole !== "plaintiff" && clientRole !== "defendant";
-  const blocked = factsShort || roleMissing;
+  // l27 P0 (owner item ٢): an attached case file stands for the typed facts.
+  const block = sayeghV2StudioBlock({ kind, clientRole, facts, notes, files: fileIds.length });
+  const factsShort = block === "facts";
+  const roleMissing = block === "role";
+  const blocked = block !== null;
+  const factsFromFiles = withIntake && facts.trim().length < DRAFT_FACTS_MIN;
   // The last stage's «اكتملت» line never arrives (the workflow posts each stage's line with
   // the next stage's start, and the last goes straight to the result): the list shows while
   // the run works, and after a failure to say how far it got; a finished memo opens its page.
@@ -118,8 +121,11 @@ export default function SayeghV2Studio({ isDark, kind, clientRole, facts, notes,
 
       {factsShort && (
         <p role="status" className="text-[12px] font-semibold text-amber-600">
-          اكتب الوقائع في الخطوة السابقة ({DRAFT_FACTS_MIN.toLocaleString("ar-SA")} حرفاً على الأقل)؛ الصياغة المتكاملة لا تكتفي بالمرفقات وحدها.
+          اكتب الوقائع في الخطوة السابقة ({DRAFT_FACTS_MIN.toLocaleString("ar-SA")} حرفاً على الأقل)، أو أرفق ملف القضية لتُستخلص وقائعه منه.
         </p>
+      )}
+      {factsFromFiles && !roleMissing && (
+        <p className={`text-[12px] ${body}`}>لم تُكتب الوقائع: ستُستخلص من المرفقات في مرحلة التهيئة، ويُبحث بها في المكتبة.</p>
       )}
       {roleMissing && (
         <p role="status" className="text-[12px] font-semibold text-amber-600">اختر صفة الموكّل في الخطوة الأولى.</p>

@@ -45,15 +45,12 @@ test("the server's own message comes back; a broken answer or network is a plain
   assert.equal(asCaseBoard({ id: BOARD, name: "ن" })?.isOwn, false);
 });
 
-test("the map loads and saves the chosen board; the default board is unchanged; both case files mount the switcher", () => {
+test("the map loads and saves the chosen board; the default board is unchanged; the lawyer and firm case files mount the switcher", () => {
   const svc = read("src/lib/services/caseGraphService.ts");
   assert.match(svc, /return boardId \? `\$\{base\}\/boards\/\$\{encodeURIComponent\(boardId\)\}` : base;/);
   assert.match(svc, /return boardId \? `\$\{caseId\}::\$\{boardId\}` : caseId;/, "each board has its own save queue and version");
-  const view = read("src/app/dashboard/business/kanban/CaseGraphView.tsx");
-  assert.match(view, /getCaseGraph\(caseId, boardRef\.current\)/);
-  assert.match(view, /saveCaseGraph\(caseId, p, boardRef\.current\)/);
-  assert.match(view, /nzamy:case-graph-draft:\$\{userId\}:\$\{caseId\}\$\{boardId \? `:\$\{boardId\}` : ""\}/, "a board's unsaved draft is its own");
-  // ENH-15: the new map reads and writes the same board, with the same draft key.
+  // ENH-15: the map reads and writes the chosen board, and a board's unsaved draft is its own
+  // (l27: the old canvas, which did the same, is deleted).
   const hook = read("src/components/dashboard/caseMap/useCaseMapPersistence.ts");
   assert.match(hook, /getCaseGraph\(caseId, boardRef\.current\)/);
   assert.match(hook, /saveCaseGraph\(caseId, p, boardRef\.current\)/);
@@ -63,6 +60,8 @@ test("the map loads and saves the chosen board; the default board is unchanged; 
   const shell = read("src/components/dashboard/caseMap/CaseMap.tsx");
   assert.equal(shell.match(/key=\{`\$\{board \?\? "main"\}:\$\{rev\}`\}[^\n]*boardId=\{board\}/g)?.length, 1, "one mount; full screen shows the same board");
   assert.match(shell, /<CaseBoardSwitcher caseId=\{caseId\}/);
+  // l27: the company case file has no named boards (they are the lawyer's, in canvas_boards)
+  assert.match(shell, /mode === "strategic" && office && \(\s*<CaseBoardSwitcher /);
   const lawyer = read("src/app/dashboard/lawyer/cases/[id]/page.tsx");
   assert.match(lawyer, /<CaseMap caseId=\{id\}/);
   const firm = read("src/app/dashboard/firm/cases/[id]/LegalCanvas.tsx");

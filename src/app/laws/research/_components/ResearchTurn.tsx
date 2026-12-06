@@ -67,6 +67,16 @@ export function ResearchTurnView({
             <div data-research="sources">
               <p className={`mb-1.5 text-[11.5px] font-bold ${isDark ? "text-zinc-400" : "text-slate-500"}`}>المصادر</p>
               <SourceList cites={a.cites} isDark={isDark} compact onOpenCite={onOpenCite} />
+              {/* l27 P1 (owner ٥.٣): the principles the search found and the answer did not cite. */}
+              {a.consulted && a.consulted.length > 0 && (
+                <div className="mt-3">
+                  <p className={`mb-1.5 text-[11.5px] font-bold ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                    مبادئ قضائية ذات صلة
+                    <span className="font-normal"> — وجدها البحث ولم يستند إليها الجواب صراحةً؛ افتح أيّاً منها لقراءة نصه</span>
+                  </p>
+                  <SourceList cites={a.consulted} isDark={isDark} compact startAt={a.cites.length + 1} onOpenCite={onOpenCite} />
+                </div>
+              )}
             </div>
           )}
           <div className={`border-t pt-3 ${isDark ? "border-white/[0.06]" : "border-slate-200"}`}>

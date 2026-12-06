@@ -8,7 +8,7 @@ import { libraryAccountGate } from "@/lib/library/accountAccessServer";
 import { isLibraryAiTool } from "@/lib/library/readQuota";
 import { articleDisplayLabel } from "@/app/api/library/laws/[slug]/_article-label";
 import { citedStatus } from "@/lib/ai/citationStatus";
-import { citedByFilter, parsePreviewQuery, previewExcerpt } from "@/lib/ai/sourcePreview";
+import { citedByFilter, consultedByFilter, parsePreviewQuery, previewExcerpt } from "@/lib/ai/sourcePreview";
 import { apiSlug } from "@/utils/apiSlug";
 
 /**
@@ -19,7 +19,8 @@ import { apiSlug } from "@/utils/apiSlug";
  * this viewer may read (src/lib/ai/sourcePreview.ts has the rules).
  *
  *   - signed in, and the text must be cited in one of the caller's OWN runs
- *     (ai_runs read through RLS, jsonb containment on `citations`): else 404;
+ *     (ai_runs read through RLS, jsonb containment on `citations`) — or, l27,
+ *     a principle such a run was given and did not cite (`output.consulted_sources`): else 404;
  *   - full text only with full library access (or a whitelisted law), and only
  *     on an authorised device (owner ٤٢٧) — a refused device gets the preview,
  *     never an error that hides the title;
@@ -67,10 +68,27 @@ export async function GET(request: NextRequest) {
       console.error("[ai/source-preview] run lookup failed:", cited.error.code, cited.error.message);
       return UNAVAILABLE();
     }
-    if (!cited.data || cited.data.length === 0) return NOT_FOUND();
+    let runs = (cited.data ?? []) as Array<{ tool?: unknown }>;
+    if (runs.length === 0) {
+      // l27 P1 (owner ٥.٣): a court principle the caller's own run was given and
+      // did not cite (runCore.consultedSources, kept on the output) — the same
+      // RLS read of his own runs, the same paywall below.
+      const consulted = await supabase
+        .from("ai_runs")
+        .select("id, tool")
+        .eq("user_id", userId)
+        .contains("output", consultedByFilter(ref.kind, ref.id))
+        .limit(20);
+      if (consulted.error) {
+        console.error("[ai/source-preview] consulted lookup failed:", consulted.error.code, consulted.error.message);
+        return UNAVAILABLE();
+      }
+      runs = (consulted.data ?? []) as Array<{ tool?: unknown }>;
+    }
+    if (runs.length === 0) return NOT_FOUND();
     // N11: the per-account lock only when every run that cited it is the
     // library's own AI (the drafter / legal opinion preview skips it).
-    if (!(cited.data as Array<{ tool?: unknown }>).some((r) => !isLibraryAiTool(r.tool))) {
+    if (!runs.some((r) => !isLibraryAiTool(r.tool))) {
       const locked = await libraryAccountGate();
       if (locked) return locked;
     }

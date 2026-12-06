@@ -29,6 +29,8 @@ export interface LibraryAnswer {
   text: string;
   /** The server's citations (CitedAnswer.asCitations reads them). */
   citations: unknown[];
+  /** l27 P1 (owner ٥.٣): the court principles the search found and the answer did not cite. */
+  consulted?: unknown[];
   action?: LibraryAiAction;
   /** Set on every answer that is not the assistant's reply (a refusal, a closed tool, an error). */
   refused?: true;
@@ -163,7 +165,7 @@ export async function askLibrary(
 
   if (res.ok && typeof output?.reply === "string" && output.reply.trim()) {
     const cid = conversationOf(json);
-    return { text: output.reply, citations: Array.isArray(json.citations) ? json.citations : [], ...(cid ? { conversationId: cid } : {}) };
+    return { text: output.reply, citations: Array.isArray(json.citations) ? json.citations : [], ...consultedOf(output), ...(cid ? { conversationId: cid } : {}) };
   }
   // Owner Q485: a request to write a memo or a pleading (runCore, before any
   // charge): the server's polite refusal, and the drafter only when it offers it.
@@ -194,6 +196,12 @@ export async function askLibrary(
   if (typeof json.error === "string" && json.error) return { text: json.error, citations: [], refused: true };
   const refusal = libraryAiRefusal(res.status, currentPath);
   return { text: refusal?.text ?? FALLBACK, citations: [], action: refusal?.action, refused: true };
+}
+
+/** l27 P1: the run's consulted principles, only when there are some (runCore.consultedSources). */
+function consultedOf(output: Record<string, unknown>): { consulted?: unknown[] } {
+  const list = output.consulted_sources;
+  return Array.isArray(list) && list.length > 0 ? { consulted: list } : {};
 }
 
 /** The poll's timer and clock (tests replace them). */
@@ -239,7 +247,7 @@ async function followRun(
     if (run.status === "succeeded") {
       const output = (run.output ?? null) as Record<string, unknown> | null;
       if (typeof output?.reply === "string" && output.reply.trim()) {
-        return { text: output.reply, citations: Array.isArray(run.citations) ? run.citations : [], ...(cid ? { conversationId: cid } : {}) };
+        return { text: output.reply, citations: Array.isArray(run.citations) ? run.citations : [], ...consultedOf(output), ...(cid ? { conversationId: cid } : {}) };
       }
       return { text: FALLBACK, citations: [], refused: true };
     }

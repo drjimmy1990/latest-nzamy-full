@@ -120,3 +120,16 @@ test("a 202 without a run id is an error, never a poll; a server answering in th
   assert.deepEqual(b, { text: "فوري [S1]", citations: [{ sid: "S1" }], conversationId: CONV });
   assert.equal(sync.gets.length, 0);
 });
+
+test("l27 P1: the court principles the search found and the answer did not cite come back with the answer", async () => {
+  const consulted = [{ sid: "S7", kind: "principle", id: "moj__pr-1", title: "المبدأ رقم 1", url: "/precedents/moj#moj__pr-1" }];
+  const withConsulted = {
+    status: 200,
+    body: { run: { id: RUN, status: "succeeded", output: { reply: "الجواب [S1]", consulted_sources: consulted }, citations: [], error_code: null } },
+  };
+  const s = server(accepted(), [withConsulted]);
+  const a = await askLibrary({ message: "ما حكم الفصل؟", conversationId: null }, "/laws/labor-law", s.fetchImpl, undefined, clock().wait);
+  assert.deepEqual(a.consulted, consulted);
+  const direct = server({ status: 200, body: { output: { reply: "الجواب", consulted_sources: consulted }, citations: [] } }, []);
+  assert.deepEqual((await askLibrary({ message: "س" }, "/laws/labor-law", direct.fetchImpl)).consulted, consulted);
+});

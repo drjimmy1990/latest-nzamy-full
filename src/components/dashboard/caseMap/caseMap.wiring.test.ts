@@ -55,9 +55,9 @@ test("full screen only toggles a class on the same element: the views never remo
   assert.match(shell, /isEditableTarget\(/, "Escape leaves full screen unless a text field is focused");
 });
 
-test("one bar: mode switch, the named boards (strategic only), the slot, full screen", () => {
+test("one bar: mode switch, the named boards (strategic only, office only), the slot, full screen", () => {
   assert.match(shell, /<CaseMapModeSwitch value=\{mode\} onChange=\{onModeChange\}/);
-  assert.match(shell, /mode === "strategic" && \(?\s*<CaseBoardSwitcher /);
+  assert.match(shell, /mode === "strategic" && office && \(?\s*<CaseBoardSwitcher /);
   assert.match(shell, /<CaseMapToolbarProvider target=\{slot\}>/);
   assert.match(shell, /ملء الشاشة/);
   assert.match(shell, /خروج/);
@@ -77,6 +77,30 @@ test("the lawyer and firm case files mount the shell, not the old canvas", () =>
   assert.equal(importsOrMounts(legal, "CaseGraphView"), false);
 });
 
-test("the business case page keeps the old canvas (out of scope)", () => {
-  assert.equal(importsOrMounts(business, "CaseGraphView"), true);
+// l27 (owner 6 Dec 2026, section ٦): the company case file mounts the same
+// shell, and the old hand-drawn canvas is gone from the code.
+test("the business case file mounts the shell in company mode, not the old canvas", () => {
+  assert.match(business, /<CaseMap\s+caseId=\{caseId\}[^>]*mode=\{mapMode\} onModeChange=\{setMapMode\}[^>]*audience="company"[^>]*\/>/);
+  assert.match(business, /dynamic\(\(\) => import\("@\/components\/dashboard\/caseMap\/CaseMap"\), \{\s*ssr: false/);
+  assert.match(business, /useState<CaseMapMode>\("strategic"\)/);
+  assert.equal(importsOrMounts(business, "CaseGraphView"), false);
+  assert.match(business, /label: "خريطة القضية"/);
+});
+
+test("company mode: no named boards and no import from the case (both are the lawyer's), same two views", () => {
+  assert.match(shell, /audience = "office"/, "the lawyer and firm files keep everything by default");
+  assert.match(shell, /audience\?: "office" \| "company"/);
+  assert.match(shell, /const office = audience === "office";/);
+  assert.match(shell, /<StrategicMapCanvas [^>]*enableCaseImport=\{office\} \/>/);
+  assert.doesNotMatch(shell, /enableCaseImport \/>|enableCaseImport=\{true\}/);
+});
+
+test("the old canvas and its private parts are deleted, and nothing imports them", () => {
+  const kanban = "../../../app/dashboard/business/kanban/";
+  for (const f of ["CaseGraphView.tsx", "CaseGraphOverlays.tsx", "_use-case-graph-state.ts"]) {
+    assert.equal(existsSync(join(here, kanban, f)), false, f);
+  }
+  const workspace = src("../../../app/marketplace/workspace/[id]/page.tsx");
+  assert.ok(workspace.length > 0, "the marketplace workspace page is still there");
+  assert.equal(importsOrMounts(workspace, "CaseGraphView"), false);
 });

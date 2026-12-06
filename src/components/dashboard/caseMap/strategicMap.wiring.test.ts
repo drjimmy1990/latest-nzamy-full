@@ -12,7 +12,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const read = (f: string) => (existsSync(join(here, f)) ? readFileSync(join(here, f), "utf8") : "");
+// LF either way: body() looks for a "  };" line, which a CRLF (Windows) checkout spells with \r
+const read = (f: string) => (existsSync(join(here, f)) ? readFileSync(join(here, f), "utf8").replace(/\r\n/g, "\n") : "");
 const canvas = read("StrategicMapCanvas.tsx");
 const card = read("CaseMapCard.tsx");
 const edge = read("CaseMapEdge.tsx");

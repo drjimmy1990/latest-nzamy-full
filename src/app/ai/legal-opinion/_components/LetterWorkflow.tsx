@@ -22,6 +22,7 @@ import { draftChoice, draftText, draftTextList } from "@/lib/payments/topUpDraft
 import { LEGAL_LETTER_PRICE, LETTER_SUBJECT_MAX } from "@/lib/ai/tools";
 import { AiOpinionPanel, TeamOrderDivider } from "./AiOpinionPanel";
 import { letterRunInput } from "./aiOpinion";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 interface LetterWorkflowProps {
   isDark: boolean;
@@ -36,6 +37,9 @@ interface LetterWorkflowProps {
  * user. Mirrors useDraftState.ts's submitErrorMessageAr.
  */
 function submitErrorMessageAr(err: unknown): string {
+  // q٦٦ (l27): the per-account limit's own polite sentence, as the server wrote it.
+  const limited = serviceRequestLimitNotice(err);
+  if (limited) return limited;
   const raw = err instanceof Error ? err.message : String(err);
   console.error("[LetterWorkflow] submitOrder failed:", raw);
   if (raw === "Unauthorized") {

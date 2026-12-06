@@ -29,6 +29,7 @@ import {
   letterPlainText,
   type LetterBlock,
 } from "@/lib/services/letterExport";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 /**
  * «صائغ الخطابات» — the client letter composer.
@@ -481,7 +482,8 @@ function LetterBlockOutput({
       setSubmittedId(request.id);
     } catch (err) {
       console.error("[client letter] review request failed:", err);
-      setSubmitError("تعذّر إرسال الخطاب للتدقيق — تحقق من اتصالك وحاول مجدداً. لم يُطلب منك أي دفع.");
+      // l27 (q٦٦): the request limit's own polite sentence, else the generic one
+      setSubmitError(serviceRequestLimitNotice(err) ?? "تعذّر إرسال الخطاب للتدقيق — تحقق من اتصالك وحاول مجدداً. لم يُطلب منك أي دفع.");
     } finally {
       setSubmitting(false);
     }

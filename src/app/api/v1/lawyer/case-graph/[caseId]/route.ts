@@ -2,15 +2,23 @@ import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/ass
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { CASE_MAP_STORES, caseMapSideFor } from "@/lib/services/caseMapSide";
 
 /**
  * /api/v1/lawyer/case-graph/[caseId] — Phase 1, step 4 (خطة_البناء_الكاملة §5).
  *
  * Backed by `public.case_graphs` (migration 20260903_phase1_case_tables.sql):
  * one row per case, primary-keyed on `case_request_id`. Before this table,
- * `CaseGraphView` (src/app/dashboard/business/kanban/CaseGraphView.tsx) held
- * its nodes/edges in `useState` only — its own toolbar chip said so outright:
+ * the old canvas (CaseGraphView, deleted in l27) held its nodes/edges in
+ * `useState` only — its own toolbar chip said so outright:
  * «غير محفوظة … أي تعديل يزول عند مغادرة الصفحة أو الانتقال لتبويب آخر».
+ *
+ * l27 (owner 6 Dec 2026, section ٦): a company account («corporate», the
+ * company case file /dashboard/business/cases/[id]) reads and saves the
+ * company's OWN map of its case — public.business_case_graphs (20261228_10),
+ * beside the lawyer's case_graphs row of the same case, never that row. The
+ * store comes from the caller's account type (caseMapSideFor); RLS
+ * (business_case_map_open) decides every company row.
  *
  * `caseId` here is a `service_requests.id` — cases have not moved off that
  * table in Phase 1 (see the migration's own note on why: `public.cases` has
@@ -42,13 +50,11 @@ export async function GET(
   try {
     // "corporate" is the ONLY user_type routeAccess.ts lets into
     // /dashboard/business, and that dashboard's case file mounts this same
-    // graph. Without it here every corporate user got a 403 on load and the
-    // canvas sat at «تعذّرت القراءة — الحفظ متوقّف» for its one intended
-    // audience. RLS is unchanged: the owner arm of can_access_case_row already
-    // admits a corporate user to rows they wrote themselves.
+    // map — on the company's own store (l27), never the lawyer's row.
     const auth = await assertCaseWorker(["corporate"]);
     if (!auth.ok) return auth.response;
     const { supabase } = auth;
+    const store = CASE_MAP_STORES[caseMapSideFor(auth.userType)];
     const { caseId } = await context.params;
 
     if (!caseId) {
@@ -56,7 +62,7 @@ export async function GET(
     }
 
     const { data, error } = await supabase
-      .from("case_graphs")
+      .from(store.graph)
       .select(GRAPH_SELECT)
       .eq("case_request_id", caseId)
       .maybeSingle();
@@ -116,12 +122,8 @@ export async function PUT(
   context: { params: Promise<{ caseId: string }> },
 ) {
   try {
-    // "corporate" is the ONLY user_type routeAccess.ts lets into
-    // /dashboard/business, and that dashboard's case file mounts this same
-    // graph. Without it here every corporate user got a 403 on load and the
-    // canvas sat at «تعذّرت القراءة — الحفظ متوقّف» for its one intended
-    // audience. RLS is unchanged: the owner arm of can_access_case_row already
-    // admits a corporate user to rows they wrote themselves.
+    // "corporate": the company case file mounts this same map — on the
+    // company's own store (l27, 20261228_10), never the lawyer's row.
     const auth = await assertCaseWorker(["corporate"]);
     if (!auth.ok) return auth.response;
     // Owner ق٢٦-٤ / ق٢٦-٥: «cases» is «إدارة المكتب» — refused on the free side.
@@ -131,6 +133,8 @@ export async function PUT(
       auth.supabase, auth.user.id, [(await context.params).caseId]);
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
+    const side = caseMapSideFor(auth.userType);
+    const store = CASE_MAP_STORES[side];
     const { caseId } = await context.params;
 
     if (!caseId) {
@@ -151,7 +155,8 @@ export async function PUT(
     if (baseUpdatedAt !== undefined && baseUpdatedAt !== null && typeof baseUpdatedAt !== "string") {
       return NextResponse.json({ error: "baseUpdatedAt must be a string or null" }, { status: 400 });
     }
-    const vp = viewport && typeof viewport === "object" ? viewport : {};
+    // an array is an object too; the viewport is a plain object (and the company table checks it)
+    const vp = viewport && typeof viewport === "object" && !Array.isArray(viewport) ? viewport : {};
     const conflict = () => NextResponse.json(
       { error: "تغيّرت اللوحة المحفوظة منذ آخر قراءة لها — من زميل أو من نافذة أخرى.", code: "graph_conflict" },
       { status: 409 },
@@ -159,7 +164,7 @@ export async function PUT(
 
     if (typeof baseUpdatedAt === "string") {
       const { data: updated, error: updateError } = await supabase
-        .from("case_graphs")
+        .from(store.graph)
         .update({ nodes, edges, viewport: vp, updated_by: user.id })
         .eq("case_request_id", caseId)
         .eq("updated_at", baseUpdatedAt)
@@ -172,7 +177,7 @@ export async function PUT(
         // No row at that version: moved on (conflict), or not visible to this
         // user at all (gone / no access) — say which.
         const { data: exists } = await supabase
-          .from("case_graphs")
+          .from(store.graph)
           .select("case_request_id")
           .eq("case_request_id", caseId)
           .maybeSingle();
@@ -180,6 +185,29 @@ export async function PUT(
         return conflict();
       }
       return NextResponse.json({ success: true, updatedAt: (updated[0] as { updated_at: string }).updated_at });
+    }
+
+    if (side === "company") {
+      // l27: the company's own map — no firm, no owner of record, and no old
+      // unconditional write (this map never had one: its page always sends
+      // the version it read). RLS (business_case_map_open) decides the row.
+      if (baseUpdatedAt !== null) {
+        return NextResponse.json({ error: "تعذّر حفظ الخريطة. أعد تحميل الصفحة وحاول مرة أخرى." }, { status: 400 });
+      }
+      const { data: inserted, error: insertError } = await supabase
+        .from(store.graph)
+        .insert({ case_request_id: caseId, nodes, edges, viewport: vp, created_by: user.id, updated_by: user.id })
+        .select("updated_at")
+        .single();
+      if (insertError) {
+        if (insertError.code === "23505") return conflict();
+        console.error("[case-graph PUT] company insert failed:", insertError.message, insertError.code);
+        if (insertError.code === "42501") {
+          return NextResponse.json({ error: "القضية غير موجودة أو لا تملك الوصول إلى خريطتها." }, { status: 404 });
+        }
+        return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, updatedAt: (inserted as { updated_at: string }).updated_at });
     }
 
     // Solo lawyer → no firm row → firm_id stays null, same reasoning as
@@ -207,7 +235,7 @@ export async function PUT(
 
     if (baseUpdatedAt === null) {
       const { data: inserted, error: insertError } = await supabase
-        .from("case_graphs")
+        .from(store.graph)
         .insert(row)
         .select("updated_at")
         .single();
@@ -221,7 +249,7 @@ export async function PUT(
 
     // Legacy (no baseUpdatedAt): the pre-CODE-F24 unconditional write.
     const { error } = await supabase
-      .from("case_graphs")
+      .from(store.graph)
       .upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: "case_request_id" });
 
     if (error) {

@@ -52,6 +52,7 @@ import {
   createServiceOrder, ORDER_STATUS_AR, type ServiceOrder,
 } from "@/lib/services/serviceOrders";
 import type { ServiceKey, OrderAttachment } from "@/lib/services/orderIntake";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 // The platform's one real support number (Task B1, item 45) — NOT
 // betaConfig.ts's BETA_WHATSAPP_NUMBER, still a literal placeholder
 // ("966XXXXXXXXX" — "Update with real number"), and not a second literal
@@ -132,6 +133,9 @@ function statusToneClass(tone: string): string {
  * kept local since this is the only other order-creation call site.
  */
 function submitErrorMessageAr(err: unknown): string {
+  // q٦٦ (l27): the per-account limit's own polite sentence, as the server wrote it.
+  const limited = serviceRequestLimitNotice(err);
+  if (limited) return limited;
   const raw = err instanceof Error ? err.message : String(err);
   console.error("[BetaReviewGate] order submission failed:", raw);
   if (raw === "Unauthorized") {

@@ -292,11 +292,12 @@ export function StepApproval({
                 ))}
               </div>
               <div className="flex gap-2">
+                {/* l27 (owner q٦٥): the directory is closed — the contract review request */}
                 <a
-                  href="/dashboard/client/find-lawyer?specialty=contract-review"
+                  href="/dashboard/client/requests/new?type=contract-review"
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#C8A762] text-white text-[12px] font-bold hover:bg-[#b8973a] transition-colors shadow-sm"
                 >
-                  <span>ابحث عن محامٍ الآن</span>
+                  <span>اطلب مراجعة محامٍ</span>
                   <span>←</span>
                 </a>
                 <a

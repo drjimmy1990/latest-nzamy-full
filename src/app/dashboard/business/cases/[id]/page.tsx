@@ -26,11 +26,14 @@
  * exactly as the lawyer case file does, including the timeout-specific
  * error copy.
  *
- * The graph tab is kept — `CaseGraphView` is a real, per-case saved graph —
- * but the banner claiming «يتم تحديث اللوحة البصرية حياً مع فريقك» (live
- * sync with your team) is removed: nothing in CaseGraphView pushes updates
- * to other viewers, it is one browser's local edit history for this case's
- * graph. The external-share modal is removed outright rather than reworded,
+ * The map tab is «خريطة القضية» of ENH-15 (l27, owner 6 Dec 2026 section ٦):
+ * the same CaseMap shell as the lawyer and firm case files — the strategic
+ * map and «لوحة سريعة» — in company mode: it saves the company's OWN map and
+ * quick board of this case (business_case_graphs / business_case_free_boards,
+ * 20261228_10), never the lawyer's, and has no named boards and no import from
+ * the case. The old hand-drawn canvas (CaseGraphView) is deleted. There is
+ * still no live sync with the team — the old banner claiming
+ * «يتم تحديث اللوحة البصرية حياً مع فريقك» stays gone. The external-share modal is removed outright rather than reworded,
  * because there is no backend for issuing access, a passcode, or encrypted
  * sharing — faking the copy while keeping the button would just move the
  * false claim, not remove it.
@@ -57,6 +60,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   ArrowRight, MagnifyingGlass, ShareNetwork, FolderOpen,
   Scales, CheckCircle, Warning, FileText, FilePdf, CloudArrowUp,
@@ -74,10 +78,16 @@ import {
   getDocumentFileUrl,
   isDocumentTimeoutError,
 } from "@/lib/services/documentService";
-import CaseGraphView from "../../kanban/CaseGraphView";
+import type { CaseMapMode } from "@/components/dashboard/caseBoard/caseMapMode";
 import ZipDownloadButton from "@/components/attachments/ZipDownloadButton";
 // Owner decision ١٩ — «ملخص احترافي»: degree, next hearing, final ruling.
 import { ClientCaseSummaryCard } from "@/components/cases/ClientCaseSummaryCard";
+
+// ENH-15 «خريطة القضية» (l27): the lawyer and firm case files' shell, in company mode.
+const CaseMap = dynamic(() => import("@/components/dashboard/caseMap/CaseMap"), {
+  ssr: false,
+  loading: () => <div className="h-96 flex items-center justify-center text-sm text-slate-400">جارٍ تحميل خريطة القضية...</div>,
+});
 
 type TabPane = "overview" | "graph" | "docs";
 
@@ -109,7 +119,7 @@ function statusLabel(status: string | undefined): string {
 
 const TABS: { id: TabPane; label: string; icon: React.ElementType }[] = [
   { id: "overview", label: "نظرة عامة", icon: MagnifyingGlass },
-  { id: "graph", label: "اللوحة البصرية (Graph)", icon: ShareNetwork },
+  { id: "graph", label: "خريطة القضية", icon: ShareNetwork },
   { id: "docs", label: "المستندات", icon: FileText },
 ];
 
@@ -127,6 +137,7 @@ export default function BusinessCaseDetailPage() {
   const [detailState, setDetailState] = useState<"loading" | "unreadable" | "notfound" | "ready">("loading");
   const [reloadKey, setReloadKey] = useState(0);
   const [activeTab, setActiveTab] = useState<TabPane>("overview");
+  const [mapMode, setMapMode] = useState<CaseMapMode>("strategic");
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -335,12 +346,18 @@ export default function BusinessCaseDetailPage() {
             </motion.div>
           )}
 
-          {/* ── GRAPH TAB ── */}
+          {/* ── MAP TAB ── ENH-15 (l27): the shared shell draws its own frame and
+              its own full screen (position: fixed), so this wrapper fades only —
+              a transform here would trap the full screen inside the tab. */}
           {activeTab === "graph" && (
-            <motion.div key="graph" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="h-[70vh] flex flex-col gap-4">
-              <div className={`flex-1 rounded-3xl overflow-hidden border relative ${isDark ? "border-white/[0.08]" : "border-zinc-200"}`}>
-                <CaseGraphView isDark={isDark} isGlobal={false} caseId={caseId} />
-              </div>
+            <motion.div key="graph" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <CaseMap
+                caseId={caseId}
+                caseTitle={data.title || undefined}
+                isDark={isDark}
+                mode={mapMode} onModeChange={setMapMode}
+                audience="company"
+              />
             </motion.div>
           )}
 

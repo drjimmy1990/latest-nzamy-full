@@ -181,8 +181,8 @@ test("the contract refusal: «محترف العقود» only for a caller who ma
   assert.equal(CONTRACTS_HREF, "/ai/contracts");
 });
 
-test("owner س٢٦ (l16): an individual / a business is offered the simplified drafter first; a high-risk contract goes to a lawyer", () => {
-  for (const userType of ["individual", "corporate"]) {
+test("owner س٢٦ (l16): an individual / a business (and, l27 q٦٤, a small business) is offered the simplified drafter first; a high-risk contract goes to a lawyer", () => {
+  for (const userType of ["individual", "corporate", "micro"]) {
     const r = contractDraftingRefusal(false, userType, "اكتب لي عقد بيع سيارة");
     assert.equal(r.code, DRAFTING_REFUSED_CODE);
     assert.ok(r.error.startsWith(CONTRACT_REFUSAL_TEXT), userType);
@@ -203,7 +203,7 @@ test("owner س٢٦ (l16): an individual / a business is offered the simplified d
 });
 
 test("owner ٢٦ + 02 [78] / 06 هـ2 (l12): every other non-lawyer account is refused politely, uncharged, with «اطلب صياغة عقد» → /services/contracts", () => {
-  for (const userType of ["micro", "provider", "government", "ngo"]) {
+  for (const userType of ["provider", "government", "ngo"]) {
     const r = contractDraftingRefusal(false, userType);
     assert.equal(r.code, DRAFTING_REFUSED_CODE);
     assert.ok(r.error.startsWith(CONTRACT_REFUSAL_TEXT), userType);

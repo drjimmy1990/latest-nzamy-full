@@ -5,6 +5,10 @@ import { EDGE_LABEL_PRESETS, edgeInFocus, firstNeighbours } from "./_graph-focus
 import { boardShortcut } from "./_graph-clipboard.ts";
 
 const e = (from: string, to: string) => ({ from, to });
+// l27: the old canvas (CaseGraphView + _use-case-graph-state) is deleted; the
+// same rows are pinned on «خريطة القضية» (src/components/dashboard/caseMap).
+const caseMap = (f: string) =>
+  readFileSync(new URL(`../../../../components/dashboard/caseMap/${f}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 test("row 51: the focused card and its first neighbours, both directions, nothing further", () => {
   const edges = [e("a", "b"), e("c", "a"), e("b", "d")];
@@ -18,9 +22,10 @@ test("row 51: the focused card and its first neighbours, both directions, nothin
 
 test("row 54: the reference's three relation names are offered on every arrow label", () => {
   assert.deepEqual([...EDGE_LABEL_PRESETS], ["يستند إلى", "يؤيد", "يناقض"]);
-  const view = readFileSync(new URL("./CaseGraphView.tsx", import.meta.url), "utf8");
-  assert.match(view, /list=\{EDGE_LABEL_LIST_ID\}/);
-  assert.match(view, /<datalist id=\{EDGE_LABEL_LIST_ID\}>/);
+  const menus = caseMap("CaseMapMenus.tsx");
+  assert.match(menus, /EDGE_LABEL_PRESETS/);
+  assert.match(menus, /list=\{EDGE_LABEL_LIST_ID\}/);
+  assert.match(menus, /<datalist id=\{EDGE_LABEL_LIST_ID\}>/);
 });
 
 test("row 56: Ctrl/⌘+A selects every card on any layout; the board ignores it inside a field", () => {
@@ -29,17 +34,19 @@ test("row 56: Ctrl/⌘+A selects every card on any layout; the board ignores it 
   assert.equal(boardShortcut(k("KeyA", "ش", { ctrlKey: true })), "selectAll");
   assert.equal(boardShortcut(k("KeyA", "a", { metaKey: true })), "selectAll");
   assert.equal(boardShortcut(k("KeyA", "a")), null);
-  const hook = readFileSync(new URL("./_use-case-graph-state.ts", import.meta.url), "utf8");
-  assert.match(hook, /action === "selectAll"[\s\S]{0,120}setSelectedNodeIds\(new Set\(snapshotRef\.current\.nodes\.map/);
+  const keys = caseMap("caseMapKeys.ts");
+  const canvas = caseMap("StrategicMapCanvas.tsx");
+  assert.match(keys, /if \(b === "selectAll"\) return \{ action: "selectAll", prevent: true \};/);
+  assert.match(canvas, /case "selectAll":\s*setFlowNodes\(\(ns\) => ns\.map\(\(n\) => \(n\.type === "card" \? \{ \.\.\.n, selected: true \} : n\)\)\);/);
   // The field check runs before any board shortcut.
-  assert.ok(hook.indexOf("isEditableTarget(document.activeElement") < hook.indexOf('action === "selectAll"'));
+  assert.ok(keys.indexOf("if (isEditableTarget(ctx.target) || isEditableTarget(ctx.active)) return null;") > 0);
+  assert.ok(keys.indexOf("isEditableTarget(ctx.target)") < keys.indexOf("const b = boardShortcut(e)"));
 });
 
 test("row 51: the view fades cards and arrows outside the hovered card's neighbourhood", () => {
-  const view = readFileSync(new URL("./CaseGraphView.tsx", import.meta.url), "utf8");
-  assert.match(view, /const focusNodeId = drawingEdgeFrom \? null : hoveredNodeId;/);
-  assert.match(view, /firstNeighbours\(edges, focusNodeId\)/);
-  assert.match(view, /neighbourhood && neighbourhood\.size > 1 \? neighbourhood : null/);
-  assert.match(view, /edgeInFocus\(edge, focusIds \? focusNodeId : null\)/);
-  assert.match(view, /opacity: focusIds && !focusIds\.has\(node\.id\) \? 0\.35 : 1/);
+  const model = caseMap("caseMapModel.ts");
+  assert.match(model, /export function hoverFocus\(doc: CaseMapDoc, id: string \| null\): Set<string> \| null \{\s*const near = firstNeighbours\(doc\.edges, id\);/);
+  assert.match(caseMap("StrategicMapCanvas.tsx"), /const near = hoverFocus\(doc, hoveredId\);/);
+  assert.match(caseMap("CaseMapCard.tsx"), /const faded = !!focus && !focus\.near\.has\(id\);/);
+  assert.match(caseMap("CaseMapEdge.tsx"), /const faded = !!focus && source !== focus\.id && target !== focus\.id;/);
 });

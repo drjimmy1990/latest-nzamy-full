@@ -45,7 +45,8 @@ const OUTPUT_KEY_LABELS_AR: Readonly<Record<string, string>> = {
  * copy's `chars`, extraction's `sid` / `dropped`; `phase` is the drafter's step id.
  * They stay in the stored data; this viewer leaves them out at every depth.
  */
-const INTERNAL_KEYS: ReadonlySet<string> = new Set(["pipeline", "phase", "court_ready", "blanks", "skipped", "chars", "sid", "dropped", "engine"]);
+// consulted_sources (l27): the principles a library answer was given and did not cite — listed under the sources, never a block.
+const INTERNAL_KEYS: ReadonlySet<string> = new Set(["pipeline", "phase", "court_ready", "blanks", "skipped", "chars", "sid", "dropped", "engine", "consulted_sources"]);
 /** A finding's severity in Arabic (the tools store the English enum). */
 const SEVERITY_AR: Readonly<Record<string, string>> = { high: "عالية", medium: "متوسطة", low: "منخفضة" };
 

@@ -6,6 +6,7 @@ import { logAdminAction } from "@/lib/auth/adminAudit";
 import { ENTRY_COLUMNS, parseEntryInput } from "@/lib/journal/journal";
 import { isJournalSchemaMissing } from "@/lib/journal/journalServer";
 import { approveUpdate } from "@/lib/journal/journalAgent";
+import { GATE_WRITE_COLUMNS, staffDraftGateFields, withoutGateColumns } from "@/lib/journal/journalAutoApprove";
 
 /**
  * /api/v1/admin/journal/entries/[id] — edit, approve, return to draft, or
@@ -26,6 +27,11 @@ import { approveUpdate } from "@/lib/journal/journalAgent";
  * the system — the journal gate nor the 28th's build (q٤٢); only an admin.
  * Before 20261226_20 the UPDATE is retried without the stamp (the audit mark
  * stays the record).
+ * l27 (owner 6-Dec, no manual sign-off): an edit of a DRAFT dated December
+ * 2026 on sets it auto_review_state 'pending' again (reason and checked-at
+ * cleared), so the journal gate's sweep checks the edited text before any
+ * automatic approval — unless an admin returned it (returned_at): that one
+ * stays an admin's to approve.
  * An entry inside an issue that is approved or sent is locked (409).
  *
  * DELETE — only an entry not in an approved / sent issue.
@@ -54,7 +60,12 @@ async function readEntry(db: Db, id: string) {
     if (iErr) return { error: iErr } as const;
     issueStatus = (issue as { status?: string } | null)?.status ?? null;
   }
-  return { entry: entry as unknown as Record<string, unknown> & { status: string }, issueId, issueStatus } as const;
+  // l27: was it ever returned to draft by an admin (20261226_20's stamp)? Read
+  // apart so a missing column never fails the edit; unread → treated as
+  // returned (an edit then leaves the gate state alone — never a wrong pending).
+  const { data: stamp, error: sErr } = await db.from("journal_entries").select("returned_at").eq("id", id).maybeSingle();
+  const returned = !!sErr || !!(stamp as { returned_at?: string | null } | null)?.returned_at;
+  return { entry: entry as unknown as Record<string, unknown> & { status: string; published_on: string }, issueId, issueStatus, returned } as const;
 }
 
 function dbFail(where: string, err: { code?: string | null }) {
@@ -101,6 +112,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (Object.keys(parsed.value).length === 0) return NextResponse.json({ error: "لا توجد حقول للتحديث" }, { status: 400 });
       update = { ...parsed.value };
       if (entry.status === "approved") Object.assign(update, { status: "draft", approved_by: null, approved_at: null, ...returnedStamp });
+      // l27 (owner 6-Dec, no manual sign-off): an edited draft goes back through
+      // the gate — pending again, so the sweep checks the NEW text before any
+      // automatic approval (a held one gets its second chance). Never a draft
+      // an admin returned (q٤٢), never November and before.
+      else Object.assign(update, staffDraftGateFields({
+        published_on: String(parsed.value.published_on ?? entry.published_on),
+        returned: read.returned,
+      }) ?? {});
       action = "journal_entry_update";
     } else {
       return NextResponse.json({ error: "إجراء غير معروف" }, { status: 400 });
@@ -110,11 +129,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const write = (u: Record<string, unknown>) =>
       db.from("journal_entries").update(u).eq("id", id).eq("status", entry.status).select(ENTRY_COLUMNS).maybeSingle();
     let { data, error } = await write(update);
-    if (error && "returned_at" in update && isMissingColumn(error.code)) {
-      // 20261226_20 not run yet: return it without the stamp — never a failed «إعادة»
-      const legacy = { ...update };
-      delete legacy.returned_at;
-      delete legacy.returned_by;
+    if (error && GATE_WRITE_COLUMNS.some((c) => c in update) && isMissingColumn(error.code)) {
+      // 20261226_20 not run yet: write it without the stamp / gate state — never a failed «إعادة» or edit
+      const legacy = withoutGateColumns(update);
       ({ data, error } = await write(legacy));
     }
     if (error) return dbFail("PATCH update", error);

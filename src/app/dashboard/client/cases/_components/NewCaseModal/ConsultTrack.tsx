@@ -71,12 +71,13 @@ export function ConsultTrack({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="w-full flex flex-col gap-2">
+          {/* l27 (owner q٦٥): the lawyer directory is closed — the consultation request itself */}
           <a
-            href="/dashboard/client/find-lawyer"
+            href="/dashboard/client/consultation/new"
             className="w-full flex items-center justify-center gap-2 py-2.5 bg-[#0B3D2E] text-white rounded-xl text-sm font-bold hover:bg-[#0a3328] transition-colors"
           >
             <Users size={15} />
-            تصفح المحامين الآن
+            اطلب استشارة الآن
           </a>
           <button
             onClick={onClose}

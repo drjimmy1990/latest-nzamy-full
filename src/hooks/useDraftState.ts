@@ -9,6 +9,7 @@ import { useOrderAttachments } from "@/hooks/useOrderAttachments";
 import { valueLabelAr } from "@/lib/services/intakeValues";
 import { useSessionState } from "@/hooks/useSessionState";
 import { FREE_MEMO_ENDPOINT, FREE_MEMO_UNAVAILABLE_AR } from "@/lib/membership/freeMemo";
+import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
 /** P2-3 (batch l12): the drafter keeps its step and typed fields for this tab (toolStepState.ts). */
 const DRAFT_STEP_TOOL = "legal-drafter";
@@ -33,6 +34,9 @@ function memoTypeLabelAr(memoType: string): string {
  * strings.
  */
 function submitErrorMessageAr(err: unknown): string {
+  // q٦٦ (l27): the per-account limit's own polite sentence, as the server wrote it.
+  const limited = serviceRequestLimitNotice(err);
+  if (limited) return limited;
   const raw = err instanceof Error ? err.message : String(err);
   console.error("[useDraftState] submitOrder failed:", raw);
   if (raw === "Unauthorized") {
