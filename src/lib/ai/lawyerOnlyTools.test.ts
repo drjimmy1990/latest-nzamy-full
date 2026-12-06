@@ -107,31 +107,26 @@ test("the /ai hub and the quick answer's follow-ups do not offer a lawyer tool t
   assert.ok(qa.includes('.filter((f) => lawyerTools || !(isLawyerOnlyAiHref(f.href) || f.href === "/ai/analyze"));'));
 });
 
-test("l26: «مفاوض العقود» has a hub card for lawyer, firm and admin while it runs — never for another account", () => {
-  const NEGOTIATOR = "/ai/contract-negotiator";
+test("l28 D (owner ٩): «مفاوض العقود» has no hub card; the review card «مراجعة وتفاوض عقد» is lawyer-only like its page", () => {
+  // Changed on purpose: the l26 negotiator card is gone with its page (a 308 to
+  // /ai/contracts?mode=review). Its place is the review card (contractStudio.test.ts).
+  const REVIEW = "/ai/contracts?mode=review";
   const account = (userType: UserType) => ({ userType, practiceKind: null, country: "SA", permissions: getPermissions(userType, "max") });
   for (const t of ["lawyer", "firm", "admin"] as const) {
     for (const adminShowAll of t === "admin" ? [false, true] : [false]) {
-      const card = hubCardsFor(account(t), false, { negotiatorLive: true, adminShowAll }).find((c) => c.href === NEGOTIATOR);
-      assert.ok(card, `${t}${adminShowAll ? " (all-tools view)" : ""}: no negotiator card while it runs`);
-      assert.equal(card.titleAr, "مفاوض العقود");
-      assert.equal(card.iconKey, "Handshake");
-      assert.equal(card.id, null, "no plan permission: its audience is the lawyer tools' own");
-      assert.equal(
-        hubCardsFor(account(t), false, { negotiatorLive: false, adminShowAll }).some((c) => c.href === NEGOTIATOR),
-        false,
-        `${t}: a card while the tool is switched off`,
-      );
+      const cards = hubCardsFor(account(t), false, { adminShowAll });
+      assert.ok(!cards.some((c) => c.href.startsWith("/ai/contract-negotiator")), t);
+      const card = cards.find((c) => c.href === REVIEW);
+      assert.ok(card, `${t}${adminShowAll ? " (all-tools view)" : ""}: no review card`);
+      assert.equal(card.id, null, "its permission is the contracts card's own (its own branch)");
     }
   }
   for (const t of ["individual", "corporate", "micro", "provider", "government", "ngo"] as const) {
-    assert.equal(hubCardsFor(account(t), false, { negotiatorLive: true }).some((c) => c.href === NEGOTIATOR), false, t);
+    assert.equal(hubCardsFor(account(t), false).some((c) => c.href === REVIEW), false, t);
   }
-  const cards = src("app/ai/_hub/hubCards.ts");
-  assert.ok(cards.includes("if (t.href === CONTRACT_NEGOTIATOR_HREF) return canSeeLawyerTools(user.userType);"), "the explicit lawyer-only branch");
-  // AiHub asks tool-status only for an account the card is for, and keys cards by href (two ids are null).
+  assert.equal(isLawyerOnlyAiHref(REVIEW), true, "the query does not hide the page's rule");
+  // AiHub keys cards by href (some ids are null).
   const hub = src("app/ai/_hub/AiHub.tsx");
-  assert.match(hub, /useLiveTools\(\["contract-negotiator"\], !simulatesConsultant && allowedTools\.some\(\(t\) => t\.href === CONTRACT_NEGOTIATOR_HREF\)\)\.has\("contract-negotiator"\)/);
   assert.match(hub, /<motion\.div\s+key=\{tool\.href\}/);
   assert.doesNotMatch(hub, /key=\{tool\.id\}/);
 });

@@ -6,12 +6,18 @@
  *
  * Pure (relative `.ts` imports of pure modules), so `node --test` runs it.
  */
-import { CONTRACT_REVIEW_PASTE_MAX, CONTRACT_REVIEW_PASTE_MIN, CONTRACTS_PRO_TYPES, REVIEW_CATEGORIES, REVIEW_RISKS } from "../../lib/ai/tools.ts";
+import { CONTRACT_REVIEW_PASTE_MAX, CONTRACT_REVIEW_PASTE_MIN, CONTRACTS_PRO_TYPES, REVIEW_CATEGORIES, REVIEW_RISKS, REVIEW_STANCES } from "../../lib/ai/tools.ts";
 import { aiSkippedNote, isAiReadable, pasteState, splitAiReadable } from "../ai/aiReadable.ts";
 import type { CitationVerdict } from "../ai/CitationCheckList";
 
 export type ReviewRisk = (typeof REVIEW_RISKS)[number];
 export type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
+export type ReviewStance = (typeof REVIEW_STANCES)[number];
+
+/** l28 item D (owner ٩): the negotiation stances beside «تعديل تفاوضي», in the owner's words. */
+export const REVIEW_STANCES_TITLE_AR = "مواقف التفاوض";
+export const REVIEW_STANCE_AR: Readonly<Record<ReviewStance, string>> = { firm: "حازم", balanced: "متوازن", flexible: "مرن" };
+export const REVIEW_FALLBACK_AR = "الموقف الاحتياطي";
 
 export const REVIEW_RISK_AR: Readonly<Record<ReviewRisk, string>> = { high: "مرتفعة", medium: "متوسطة", low: "منخفضة" };
 export const REVIEW_CATEGORY_AR: Readonly<Record<ReviewCategory, string>> = {
@@ -34,6 +40,9 @@ export interface ContractReviewClause {
   issue: string;
   defensive_edit: string;
   negotiating_edit: string;
+  /** l28 D: only when the reply had any (a run stored before l28 has none). */
+  stances?: Partial<Record<ReviewStance, string>>;
+  fallback?: string;
 }
 
 export interface ContractReview {
@@ -45,6 +54,17 @@ export interface ContractReview {
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+
+function stancesOf(v: unknown): Partial<Record<ReviewStance, string>> | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out: Partial<Record<ReviewStance, string>> = {};
+  for (const stance of REVIEW_STANCES) {
+    const t = text((v as Record<string, unknown>)[stance]);
+    if (t) out[stance] = t;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 const isRisk = (v: unknown): v is ReviewRisk => (REVIEW_RISKS as readonly unknown[]).includes(v);
 
 /** The run's input from the review wizard's answers. A pasted contract is added by the page. */
@@ -97,7 +117,7 @@ export function asContractReview(output: Record<string, unknown> | null): Contra
   const clauses: ContractReviewClause[] = [];
   for (const c of output.clauses as Array<Record<string, unknown> | null>) {
     if (!c || !isRisk(c.risk) || typeof c.issue !== "string") continue;
-    clauses.push({
+    const clause: ContractReviewClause = {
       ref: str(c.ref),
       quote: str(c.quote),
       category: (REVIEW_CATEGORIES as readonly unknown[]).includes(c.category) ? (c.category as ReviewCategory) : "other",
@@ -105,7 +125,12 @@ export function asContractReview(output: Record<string, unknown> | null): Contra
       issue: c.issue,
       defensive_edit: str(c.defensive_edit),
       negotiating_edit: str(c.negotiating_edit),
-    });
+    };
+    const stances = stancesOf(c.stances);
+    if (stances) clause.stances = stances;
+    const fallback = text(c.fallback);
+    if (fallback) clause.fallback = fallback;
+    clauses.push(clause);
   }
   if (clauses.length === 0) return null;
   const missing = Array.isArray(output.missing)
@@ -143,7 +168,11 @@ const VERDICT_AR: Readonly<Record<CitationVerdict["status"], string>> = {
   unchecked: "لم يُتحقق منها",
 };
 
-/** The report as one text: what the page copies and saves. A manual edit replaces that clause's suggestions. */
+/**
+ * The report as one text: what the page copies and saves, and what the Word file is
+ * made from (AiResultActions). A manual edit replaces that clause's two edits
+ * («تحل محل الاقتراحين»); the negotiation stances stay, after them, when present.
+ */
 export function contractReviewText(r: ContractReview, manual: Record<number, string>): string {
   const parts = [`مراجعة العقد — الخطورة العامة: ${REVIEW_RISK_AR[r.overall_risk]}`, r.summary];
   r.clauses.forEach((c, n) => {
@@ -156,6 +185,9 @@ export function contractReviewText(r: ContractReview, manual: Record<number, str
       if (c.defensive_edit) lines.push(`تعديل دفاعي: ${c.defensive_edit}`);
       if (c.negotiating_edit) lines.push(`تعديل تفاوضي: ${c.negotiating_edit}`);
     }
+    const stances = REVIEW_STANCES.flatMap((s) => (c.stances?.[s] ? [`${REVIEW_STANCE_AR[s]}: ${c.stances[s]}`] : []));
+    if (stances.length > 0) lines.push(`${REVIEW_STANCES_TITLE_AR}: ${stances.join(" | ")}`);
+    if (c.fallback) lines.push(`${REVIEW_FALLBACK_AR}: ${c.fallback}`);
     parts.push(lines.join("\n"));
   });
   if (r.missing.length > 0) parts.push(["بنود ناقصة:", ...r.missing.map((m) => (m.why ? `- ${m.title}: ${m.why}` : `- ${m.title}`))].join("\n"));

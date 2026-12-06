@@ -244,6 +244,8 @@ const L28_MERGED: Record<string, string> = {
   "/ai/quick-answer": "/ai/assistant?mode=quick",
   "/ai/communicate": "/ai/legal-opinion?type=letter",
   "/ai/analyze-strength": "/ai/wargaming?path=strength",
+  // l28 item D: «مفاوض العقود» is gone; its stances are in the review of «محترف العقود».
+  "/ai/contract-negotiator": "/ai/contracts?mode=review",
 };
 const pathOfHref = (href: string) => href.split(/[?#]/, 1)[0];
 /** next.config's redirects() list only (its headers() rules also name `source:`). */
@@ -287,6 +289,8 @@ test("l28: AI_TOOL_PAGES opens each merged tool on its new page, with no redirec
   assert.equal(AI_TOOL_PAGES.communicate, "/ai/legal-opinion?type=letter&style=short");
   assert.equal(AI_TOOL_PAGES["analyze-strength"], "/ai/wargaming?path=strength");
   assert.equal(AI_TOOL_PAGES.wargaming, "/ai/wargaming?path=full");
+  assert.equal(AI_TOOL_PAGES["contract-negotiator"], "/ai/contracts?mode=review");
+  assert.equal(AI_TOOL_PAGES["contract-review"], "/ai/contracts?mode=review");
 });
 
 /** Files still allowed to name a merged address, and why. */

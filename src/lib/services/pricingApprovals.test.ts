@@ -375,7 +375,7 @@ test("task 4: the tool pages print the constant the registry charges", () => {
     ["app/ai/legal-opinion/_components/LetterWorkflow.tsx", "price={LEGAL_LETTER_PRICE}", LEGAL_LETTER_PRICE, ["legal-opinion-letter"]],
     ["app/ai/contracts/page.tsx", "price={CONTRACTS_PRO_PRICE}", CONTRACTS_PRO_PRICE, ["contracts-pro"]],
     ["components/contracts/steps/review/StepRAiReview.tsx", 'CONTRACT_REVIEW_PRICE.toLocaleString("ar-SA")', CONTRACT_REVIEW_PRICE, ["contract-review"]],
-    ["app/ai/contract-negotiator/page.tsx", 'CONTRACT_NEGOTIATOR_PRICE.toLocaleString("ar-SA")', CONTRACT_NEGOTIATOR_PRICE, ["contract-negotiator"]],
+    // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): no screen prints its price.
   ];
   for (const [rel, expr, value, ids] of pages) {
     assert.ok(shown(rel).includes(expr), `${rel} no longer prints ${expr}`);

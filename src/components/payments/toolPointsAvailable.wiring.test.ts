@@ -58,7 +58,8 @@ test("the component shows the server's figure only (points-standing → parseToo
 });
 
 test("the q296 tools (price not shown before they are live) never ask", () => {
-  for (const file of ["app/ai/contract-negotiator/page.tsx"]) {
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review); the review's screens stay q296.
+  for (const file of ["components/contracts/steps/review/StepRAiReview.tsx", "components/contracts/ContractReviewReport.tsx"]) {
     assert.doesNotMatch(read(file), /ToolPointsAvailable/, file);
   }
 });

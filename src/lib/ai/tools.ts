@@ -1469,7 +1469,33 @@ function contractReviewInput(raw: unknown): InputCheck {
   };
 }
 
-function reviewClause(c: unknown): Record<string, string> | null {
+/**
+ * l28 Track M item D (owner ٩): «مفاوض العقود» is deleted and each reviewed clause
+ * may carry its three negotiation stances (حازم / متوازن / مرن) and a fallback.
+ * The prompt asks for one or two sentences each (≤ 250 characters); a longer one
+ * is dropped, never cut.
+ */
+export const REVIEW_STANCES = ["firm", "balanced", "flexible"] as const;
+export const REVIEW_STANCE_MAX = 600;
+
+/** One stance or the fallback: a non-blank string within the limit, naming no rate the pasted contract does not state (owner ٤٤٠). */
+function reviewPosition(v: unknown, contract: readonly string[]): string | null {
+  const text = boundedText(v, REVIEW_STANCE_MAX);
+  return text && percentsOutsideInput(text, contract).length === 0 ? text : null;
+}
+
+/** The stances that fit; none at all → undefined (an older reply keeps its exact shape). */
+function reviewStances(v: unknown, contract: readonly string[]): Record<string, string> | undefined {
+  if (!isPlainObject(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const stance of REVIEW_STANCES) {
+    const text = reviewPosition(v[stance], contract);
+    if (text) out[stance] = text;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function reviewClause(c: unknown, contract: readonly string[]): Record<string, unknown> | null {
   if (!isPlainObject(c)) return null;
   const risk = reviewRisk(c.risk);
   if (!risk) return null;
@@ -1479,7 +1505,7 @@ function reviewClause(c: unknown): Record<string, string> | null {
   const defensive = optionalField(c.defensive_edit, 3000);
   const negotiating = optionalField(c.negotiating_edit, 3000);
   if (!issue || ref === null || quote === null || defensive === null || negotiating === null) return null;
-  return {
+  const clause: Record<string, unknown> = {
     ref: ref ?? "",
     quote: quote ?? "",
     category: oneOf(c.category, REVIEW_CATEGORIES, "other"),
@@ -1488,6 +1514,14 @@ function reviewClause(c: unknown): Record<string, string> | null {
     defensive_edit: defensive ?? "",
     negotiating_edit: negotiating ?? "",
   };
+  // l28 D: optional, and lenient — a stance or fallback that does not fit is
+  // dropped (a rate the contract does not state included, so it cannot refuse a
+  // run a reply without stances would pass). The clause itself never is.
+  const stances = reviewStances(c.stances, contract);
+  if (stances) clause.stances = stances;
+  const fallback = reviewPosition(c.fallback, contract);
+  if (fallback) clause.fallback = fallback;
+  return clause;
 }
 
 /**
@@ -1501,9 +1535,11 @@ function contractReviewOutput(raw: unknown, input: Record<string, unknown> = {})
   const overallRisk = reviewRisk(raw.overall_risk);
   if (!summary || !overallRisk) return null;
   if (raw.clauses.length < 1 || raw.clauses.length > CONTRACT_REVIEW_CLAUSES_MAX) return null;
-  const clauses: Array<Record<string, string>> = [];
+  // Owner ٤٤٠: only a rate the pasted contract states verbatim; an uploaded file is not read here.
+  const contract = typeof input.contract_text === "string" ? [input.contract_text] : [];
+  const clauses: Array<Record<string, unknown>> = [];
   for (const c of raw.clauses) {
-    const clause = reviewClause(c);
+    const clause = reviewClause(c, contract);
     if (!clause) return null;
     clauses.push(clause);
   }
@@ -1524,8 +1560,6 @@ function contractReviewOutput(raw: unknown, input: Record<string, unknown> = {})
     missing,
     cited: Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [],
   };
-  // Owner ٤٤٠: only a rate the pasted contract states verbatim; an uploaded file is not read here.
-  const contract = typeof input.contract_text === "string" ? [input.contract_text] : [];
   return percentsOutsideInput(output, contract).length > 0 ? null : output;
 }
 

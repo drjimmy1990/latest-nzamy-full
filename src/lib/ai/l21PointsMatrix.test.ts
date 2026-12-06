@@ -87,7 +87,9 @@ const MATRIX: Record<string, Row> = {
   // l26: its one starter is the studio in /ai/draft (the admin page's test form is gone). Its kinds' prices are the drafter's.
   "sayegh-v2": { price: [200, 1500], paths: ["plain"], starters: [["components/ai/sayegh/SayeghV2Studio.tsx", "ai-modal"]] },
   "contract-review": { price: [250, 250], paths: ["plain"], starters: [["app/ai/contracts/page.tsx", "ai-modal"]] },
-  "contract-negotiator": { price: [150, 150], paths: ["plain"], starters: [["app/ai/contract-negotiator/page.tsx", "ai-modal"]] },
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): the tool id and its price stay
+  // (old runs, the ledger), and no screen starts it any more.
+  "contract-negotiator": { price: [150, 150], paths: ["plain"], starters: [] },
   "simple-contract": {
     price: [100, 100],
     paths: ["admin-price", "plan-allowance"],

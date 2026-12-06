@@ -490,6 +490,8 @@ const nextConfig: NextConfig = {
       { source: "/ai/communicate", destination: "/ai/legal-opinion?type=letter", permanent: true },
       // «محلل قوة الموقف» → the «تقييم قوة الموقف السريع» path of «المحاكي الشامل للقضايا».
       { source: "/ai/analyze-strength", destination: "/ai/wargaming?path=strength", permanent: true },
+      // «مفاوض العقود» is deleted → the review of «محترف العقود», whose clauses carry the stances now.
+      { source: "/ai/contract-negotiator", destination: "/ai/contracts?mode=review", permanent: true },
     ];
   },
 };

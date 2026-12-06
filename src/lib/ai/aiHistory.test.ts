@@ -107,12 +107,13 @@ test("a deleted run is gone from its owner's run page too", () => {
 
 test("L11-log (l12 integration): the single-screen lawyer tools show their own last five runs", () => {
   // l28 (owner ٩): a merged tool's screen is where its runs list lives now.
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): no screen, so no list; its old runs
+  // stay in «سجلّي» and open /ai/runs/[id].
   const SCREEN: Record<string, string> = {
     "brief-check": "brief-check/page.tsx",
     communicate: "legal-opinion/_components/ShortMessagePanel.tsx",
-    "contract-negotiator": "contract-negotiator/page.tsx",
   };
-  for (const tool of ["brief-check", "communicate", "contract-negotiator"]) {
+  for (const tool of ["brief-check", "communicate"]) {
     const page = readFileSync(new URL(`../../app/ai/${SCREEN[tool]}`, import.meta.url), "utf8");
     assert.ok(page.includes(`<AiHistoryList isDark={isDark} tool="${tool}" recent />`), tool);
   }

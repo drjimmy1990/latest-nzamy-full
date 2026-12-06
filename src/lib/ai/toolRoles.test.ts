@@ -354,8 +354,7 @@ test("tool-status before the form and price: communicate and assistant whole-pag
   assert.ok(war.includes("aiUsable={aiUsable === true}"));
   assert.match(war, /\{aiUsable && \(\n\s*<p[^>]*>\n\s*المحاكاة الفورية: هدف واحد/, "the price line waits for tool-status");
 
-  // contract-negotiator and quick-answer already had it.
-  assert.ok(src("app/ai/contract-negotiator/page.tsx").includes('useToolUsable("contract-negotiator")'));
+  // quick-answer already had it (contract-negotiator too, until l28 D deleted its page).
   assert.ok(src("app/ai/assistant/_QuickAnswerMode.tsx").includes('useToolUsable("quick-answer")'));
 });
 

@@ -18,8 +18,8 @@
  *     component, each with the reason;
  *   - UNFINISHED_PAGE_ROUTES below: pages that open with «هذه الوحدة لم تكتمل
  *     بعد» and save nothing.
- * A page that decides from tool-status (useToolUsable: /ai/quick-answer,
- * /ai/contract-negotiator) is a live tool and is not listed.
+ * A page that decides from tool-status (useToolUsable: /ai/assistant's quick
+ * mode, l28) is a live tool and is not listed.
  *
  * Pure: relative `.ts` imports only, so node --test and the edge proxy load it.
  */

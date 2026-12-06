@@ -61,8 +61,11 @@ export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
   "contract-drafter": "/ai/contract-drafter",
   "simple-contract": "/ai/simple-contract",
   "contracts-pro": "/ai/contracts",
-  "contract-review": "/ai/contracts",
-  "contract-negotiator": "/ai/contract-negotiator",
+  // l28 item D (owner ٩): the review opens itself (app/ai/contracts/_mode.ts); the
+  // negotiator's page is deleted and its old runs open the review, whose clauses
+  // carry the three stances now.
+  "contract-review": "/ai/contracts?mode=review",
+  "contract-negotiator": "/ai/contracts?mode=review",
   "legal-opinion-consult": "/ai/legal-opinion",
   "legal-opinion-letter": "/ai/legal-opinion",
   "legal-drafter": "/ai/draft",

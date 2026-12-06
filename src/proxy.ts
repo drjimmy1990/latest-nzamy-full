@@ -887,7 +887,7 @@ const PROTECTED = [
   "/ai/runs",
   // Owner ٤١٧ (8 Nov 2026): the lawyer tools' pages — routeAccess.ts gives
   // each one a lawyer/firm rule, and a rule is read only for a PROTECTED path.
-  "/ai/contract-negotiator",
+  // l28 (owner ٩): /ai/contract-negotiator is a 308 to /ai/contracts?mode=review (next.config.ts).
   "/ai/contract-drafter",
   // l12 simpledraft (owner ١٢٣): the individual's and the business's simplified
   // contract drafter needs an account; the page itself turns away other types.

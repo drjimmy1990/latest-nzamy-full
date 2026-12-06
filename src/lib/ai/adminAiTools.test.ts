@@ -61,7 +61,8 @@ test("the admin's AI group: every catalog tool and the negotiator, his order, no
   const hrefs = g.items.map((i) => i.href);
   assert.deepEqual(hrefs.slice(0, 2), ["/ai/draft", "/ai/contracts"]);
   for (const t of LAWYER_AI_TOOLS) assert.ok(hrefs.includes(t.href), t.href);
-  assert.ok(hrefs.includes("/ai/contract-negotiator"));
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review).
+  assert.ok(!hrefs.some((h) => h.startsWith("/ai/contract-negotiator")));
   assert.equal(new Set(hrefs).size, hrefs.length, "no duplicate row");
   for (const i of g.items) {
     assert.equal(i.badge, undefined, i.href);
@@ -83,7 +84,8 @@ test("wiring: hub, sidebar, the screen gate and the /ai notice", () => {
   const hub = src("app/ai/_hub/AiHub.tsx");
   assert.match(hub, /const \{ showAll: adminTools, simulatesConsultant \} = useAdminToolsView\(\);/);
   // l26 (owner, 4 Dec 2026): the all-tools view goes through hubCardsFor, dead cards out (reverses l24).
-  assert.match(hub, /const shownTools = hubCardsFor\(hubUser, simpleContractLive, \{ adminShowAll: adminTools, negotiatorLive \}\);/);
+  // l28 D: no negotiatorLive any more (its card is gone).
+  assert.match(hub, /const shownTools = hubCardsFor\(hubUser, simpleContractLive, \{ adminShowAll: adminTools \}\);/);
   const cards = src("app/ai/_hub/hubCards.ts");
   assert.match(cards, /return adminAiOrder\(withoutDeadHubCards\(cards, "admin"\)\)\.map\(\(t\) => \(\{ \.\.\.t, badge: undefined, badgeAr: undefined, badgeEn: undefined \}\)\);/);
   assert.match(src("components/dashboard/SharedSidebar.tsx"), /const groups = withAdminAiGroup\(lockedGroups, isRealAdmin && adminBypassesUiGates\(sessionUserType, adminSim\), userType\);/);
@@ -103,7 +105,7 @@ test("l26: the admin's «مستشار (م ١٨)» preview is drawn the /ai hub o
   for (const href of PLEADING) assert.ok(CONSULTANT_BLOCKED_PREFIXES.includes(href as never), href);
   const admin = { userType: "admin", practiceKind: "advocate", country: "SA", permissions: getPermissions("admin", "max") };
   const consultant = { userType: "lawyer", practiceKind: "consultant", country: "SA", permissions: getPermissions("lawyer", "max") };
-  const hrefs = (u: typeof admin) => hubCardsFor(u, true, { negotiatorLive: true }).map((c) => c.href);
+  const hrefs = (u: typeof admin) => hubCardsFor(u, true).map((c) => c.href);
   // Not vacuous: the four are live cards for the admin out of the preview (and for an advocate).
   for (const href of PLEADING) {
     assert.ok(hrefs(admin).includes(href), `${href} is not drawn for the admin at all`);
@@ -140,7 +142,7 @@ test("l26 م/١٨: the independent consultant's /ai/analyze card is the client's
   // the client's card, the same title and description.
   for (const [who, u] of [["real", consultant], ["preview", { ...admin, practiceKind: "consultant" }]] as const) {
     assert.deepEqual(analyzeCard(u), clientCard, who);
-    assert.ok(!hubCardsFor(u, true, { negotiatorLive: true }).some((c) => c.titleAr === lawyerTitle), `${who}: no lawyer analyzer card on the hub`);
+    assert.ok(!hubCardsFor(u, true).some((c) => c.titleAr === lawyerTitle), `${who}: no lawyer analyzer card on the hub`);
   }
   // A consultant who is an active firm member is not the independent one: /ai/analyze gives him
   // the studio (isIndependentConsultantSession), so the hub keeps the lawyer card for him.

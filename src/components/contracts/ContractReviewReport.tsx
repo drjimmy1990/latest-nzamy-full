@@ -7,16 +7,23 @@ import CitationCheckList from "@/components/ai/CitationCheckList";
 import {
   contractReviewText,
   REVIEW_CATEGORY_AR,
+  REVIEW_FALLBACK_AR,
   REVIEW_RISK_AR,
+  REVIEW_STANCE_AR,
+  REVIEW_STANCES_TITLE_AR,
   reviewRiskMatrix,
   type ContractReview,
+  type ContractReviewClause,
   type ReviewRisk,
+  type ReviewStance,
 } from "@/components/contracts/contractReviewRun";
 
 /**
  * The AI contract review's report: the risk as words and counts of clauses, never
  * a figure about the outcome (owner ١٩٣), each clause with its two suggested edits
  * and the user's own, the missing clauses, and the library's verdict on each article.
+ * l28 item D (owner ٩): beside «تعديل تفاوضي», the clause's negotiation stances
+ * (حازم / متوازن / مرن) and its fallback — only for a clause that has them.
  */
 
 const RISKS: readonly ReviewRisk[] = ["high", "medium", "low"];
@@ -46,6 +53,36 @@ function CopyButton({ text, isDark }: { text: string; isDark: boolean }) {
       {copied ? <CheckCircle size={13} weight="fill" className="text-emerald-500" /> : <Copy size={13} />}
       {copied ? "نُسخ" : "نسخ"}
     </button>
+  );
+}
+
+const STANCE_ORDER: readonly ReviewStance[] = ["firm", "balanced", "flexible"];
+
+/** l28 D: the stances and the fallback of one clause; nothing when the reply had none. */
+function NegotiationStances({ clause, isDark }: { clause: ContractReviewClause; isDark: boolean }) {
+  if (!clause.stances && !clause.fallback) return null;
+  const label = `text-[11px] font-bold ${isDark ? "text-zinc-300" : "text-zinc-700"}`;
+  const text = `text-[12px] leading-relaxed ${isDark ? "text-zinc-300" : "text-zinc-700"}`;
+  return (
+    <div className={`rounded-xl border p-3 space-y-2 ${isDark ? "border-[#C8A762]/20 bg-[#C8A762]/[0.04]" : "border-amber-200 bg-amber-50/60"}`}>
+      <p className={label}>{REVIEW_STANCES_TITLE_AR}</p>
+      {clause.stances && (
+        <dl className="grid gap-2 md:grid-cols-3">
+          {STANCE_ORDER.map((stance) => clause.stances?.[stance] ? (
+            <div key={stance}>
+              <dt className={label}>{REVIEW_STANCE_AR[stance]}</dt>
+              <dd dir="auto" className={text}>{clause.stances[stance]}</dd>
+            </div>
+          ) : null)}
+        </dl>
+      )}
+      {clause.fallback && (
+        <p dir="auto" className={text}>
+          <span className="font-bold">{REVIEW_FALLBACK_AR}: </span>
+          {clause.fallback}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -137,6 +174,7 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
               {clause.defensive_edit && <SuggestedEdit title="تعديل دفاعي" text={clause.defensive_edit} isDark={isDark} />}
               {clause.negotiating_edit && <SuggestedEdit title="تعديل تفاوضي" text={clause.negotiating_edit} isDark={isDark} />}
             </div>
+            <NegotiationStances clause={clause} isDark={isDark} />
             <div>
               <label htmlFor={`contract-review-manual-${n}`} className={`mb-1.5 block text-[11px] font-bold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>تعديلي اليدوي</label>
               <textarea

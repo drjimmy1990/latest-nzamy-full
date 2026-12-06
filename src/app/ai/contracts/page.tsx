@@ -1,12 +1,14 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, ArrowRight, ArrowLeft, PencilSimple, ShieldCheck, FileText, Files, Warning, LockKey, LinkSimple } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 
 import { useContractsState } from "@/hooks/useContractsState";
+import { useUser } from "@/hooks/useUser";
+import { contractsModeFor } from "./_mode";
 import { useAiRun } from "@/hooks/useAiRun";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { useConsultantReserved } from "@/components/ai/ConsultantReservedGate";
@@ -75,6 +77,30 @@ function AIContractsPageInner() {
   }, [contractParam]);
 
   const s = useContractsState(linkedContract ? { id: linkedContract.id, title: linkedContract.title } : null);
+
+  // l28 item D (owner ٩): /ai/contracts?mode=review — the old /ai/contract-negotiator
+  // (a 308), the hub's «مراجعة وتفاوض عقد», a run's «back to the tool» — opens the
+  // review. The wizard's kept state is put back once the signed-in user is known
+  // (useSessionState), so the address is applied on the render after that: a review
+  // already under way keeps its step; anything else starts the review's first step.
+  // Only `review` is read (./_mode.ts); a later link to it on this page applies too.
+  const user = useUser();
+  const urlMode = contractsModeFor(searchParams.get("mode"));
+  const [keptStateBack, setKeptStateBack] = useState(false);
+  useEffect(() => {
+    if (!user.loading) setKeptStateBack(true);
+  }, [user.loading]);
+  const appliedUrlMode = useRef<string | null>(null);
+  useEffect(() => {
+    if (!keptStateBack) return;
+    const before = appliedUrlMode.current;
+    appliedUrlMode.current = urlMode;
+    if (urlMode !== "review" || before === "review" || s.contractMode === "review") return;
+    s.setContractMode("review");
+    s.setStep("r_identity");
+    // once per address: the wizard's own changes must not re-apply it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keptStateBack, urlMode]);
   const card = isDark ? "bg-zinc-900 border border-white/[0.07] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
 
   // L13 (LIVE-F03 / NOTE-22-C04): the draft is written automatically by a

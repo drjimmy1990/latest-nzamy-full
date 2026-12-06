@@ -25,7 +25,8 @@ const MOUNTS: Record<string, string> = {
   "components/ai/caseBrief/CaseBriefStudio.tsx": "case-brief",
   "app/ai/assistant/_QuickAnswerMode.tsx": "quick-answer",
   "components/contracts/steps/review/StepRAiReview.tsx": "contract-review",
-  "app/ai/contract-negotiator/page.tsx": "contract-negotiator",
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review);
+  // its stances are in the review above.
 };
 
 for (const [file, tool] of Object.entries(MOUNTS)) {
@@ -75,7 +76,6 @@ test("R30: a legacy held run reads the one sentence, with no promise of a team r
     "app/ai/assistant/_QuickAnswerMode.tsx",
     "app/ai/legal-opinion/_components/AiOpinionPanel.tsx",
     "components/contracts/steps/review/StepRAiReview.tsx",
-    "app/ai/contract-negotiator/page.tsx",
   ];
   for (const file of held) {
     const page = src(file);
@@ -98,8 +98,7 @@ test("while a run is still going, the named screens offer no charged button: a r
   assert.match(review, /const settled = phase === "review" \|\| phase === "done" \|\| stillRunning;/);
   assert.match(review, /\{stillRunning && error && \(/, "StepSubmit carried the sentence, and it is gone in this state");
 
-  const negotiator = src("app/ai/contract-negotiator/page.tsx");
-  assert.match(negotiator, /const settled = run\.phase === "review" \|\| run\.phase === "done" \|\| run\.code === RUN_STILL_RUNNING_CODE;/);
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review).
 
   const brief = src("components/ai/caseBrief/CaseBriefStudio.tsx");
   assert.match(brief, /\{run\.code !== RUN_STILL_RUNNING_CODE && \(<>\n\s*<motion\.button[\s\S]{0,200}onClick=\{runBrief\}[\s\S]*?CASE_BRIEF_PRICES\.large[\s\S]*?<\/>\)\}/);

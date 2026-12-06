@@ -65,7 +65,9 @@ test("a founder credit never pays for it", () => {
 
 test("R2: label, page, and the shown price is the charged price", () => {
   assert.equal(aiToolLabelAr("contract-negotiator"), "مفاوض العقود");
-  assert.equal(AI_TOOL_PAGES["contract-negotiator"], "/ai/contract-negotiator");
+  // l28 item D (owner ٩), changed on purpose: the page is deleted (a 308); an old
+  // run's «back to the tool» opens the review, whose clauses carry the stances now.
+  assert.equal(AI_TOOL_PAGES["contract-negotiator"], "/ai/contracts?mode=review");
   assert.deepEqual([...aiToolPointRange("contract-negotiator" as PricedAiToolId)], [150, 150]);
   assert.equal(registryPointsLabel("contract-negotiator", "ar"), "١٥٠");
 });

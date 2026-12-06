@@ -64,7 +64,7 @@ const ICON_BY_HREF: Readonly<Record<string, string>> = {
   "/ai/assistant": "Robot",
 };
 
-/** The admin's own AI group: every catalog tool plus the negotiator, his order, no badge. */
+/** The admin's own AI group: every catalog tool, his order, no badge. */
 export function adminAiSidebarGroup(): SidebarGroup {
   // l28 (owner ٩): a row merged into another row's page is drawn once, as that row.
   const rows: SidebarItem[] = LAWYER_AI_TOOLS.filter((t) => !t.mergedInto).map((t) => ({
@@ -73,8 +73,7 @@ export function adminAiSidebarGroup(): SidebarGroup {
     href: t.href,
     icon: ICON_BY_HREF[t.href] ?? "Brain",
   }));
-  // «مفاوض العقود» has a page and a registry tool but no catalog row.
-  rows.push({ label: "مفاوض العقود", labelEn: "Contract Negotiator", href: "/ai/contract-negotiator", icon: "ArrowsLeftRight" });
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted; its stances are in the review of «محترف العقود».
   return {
     title: "كل أدوات الذكاء (للإدارة)",
     titleEn: "All AI tools (admin)",

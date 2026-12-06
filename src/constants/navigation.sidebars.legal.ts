@@ -36,7 +36,7 @@ export const LAWYER_SIDEBAR: SidebarGroup[] = [
       // ٢: الصياغة — العمل اليومي الأكثر تكراراً
       { label: "الصائغ القانوني",  labelEn: "Legal Drafter",            href: "/ai/draft",         icon: "PencilSimple", divider: true },
       { label: "المجمّع البحثي",   labelEn: "Research Collector",       href: "/ai/collector",    icon: "Tray",         badge: "جديد" },
-      { label: "محترف العقود",      labelEn: "Contract Pro",             href: "/ai/contracts",     icon: "FileText" },
+      // l28 item D (owner ٩): «محترف العقود» is in «استوديو العقود» (the next group).
       // ٣: الاستراتيجية — للقضايا الكبيرة
       { label: "المحاكي الشامل",   labelEn: "Litigation Studio",        href: "/ai/wargaming",     icon: "Gavel",       divider: true, badge: "مُدمَج" },
       { label: "الرأي الفصل",       labelEn: "Al-Ra'y Al-Fasl",          href: "/ai/legal-opinion", icon: "Lightbulb" },
@@ -45,6 +45,17 @@ export const LAWYER_SIDEBAR: SidebarGroup[] = [
       { label: "راصد التشريعات",    labelEn: "Law Monitor",              href: "/ai/monitor",       icon: "Bell" },
       // L11-log (owner file 03 ل11, 20 Nov): «سجلّي» under the AI group — his stated exception to «القائمة الجانبية كما هي».
       { label: "سجلّي",             labelEn: "My AI history",            href: "/dashboard/lawyer/ai/history", icon: "ClockCounterClockwise", divider: true },
+    ],
+  },
+  // l28 item D (owner ٩): «استوديو العقود» — the contract rows this account already
+  // had, under one heading (the hub draws the same group). The review opens from
+  // «محترف العقود» (its «مراجعة عقد» mode) and from the hub's own card.
+  {
+    title: "استوديو العقود", titleEn: "Contract Studio",
+    collapsible: true,
+    defaultOpen: true,
+    items: [
+      { label: "محترف العقود",      labelEn: "Contract Pro",             href: "/ai/contracts",     icon: "FileText" },
     ],
   },
 
@@ -253,22 +264,21 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
       // ② الصياغة والتحرير
       { label: "الصائغ القانوني",       labelEn: "Legal Drafter",    href: "/ai/draft",            icon: "PencilSimple", divider: true },
       { label: "المجمّع البحثي",        labelEn: "Research Collector", href: "/ai/collector",      icon: "Tray",         badge: "جديد" },
-      { label: "محترف العقود",           labelEn: "Contract Pro",     href: "/ai/contracts",        icon: "FileText" },
+      // l28 item D (owner ٩): «محترف العقود» and «محترف العقود المختصر» are in «استوديو العقود» (the next group).
       // N06-32 (owner package 13 Nov): four lawyer-and-firm tools (LAWYER_ONLY_AI_PAGES) that had
       // no firm row. contract-drafter runs straight through useAiRun and brief-check's team order
       // does not depend on tool-status; communicate and analyze-strength are gated by tool-status
       // (ToolUsableGate / StrengthUsableGate), so they carry «قريباً» + liveToolId until the admin
       // opens the tool for this account (BUG-12). brief-check and analyze-strength are court tools
       // (Art. 18, CONSULTANT_BLOCKED_PREFIXES) — only the litigation roles list them.
-      { label: "محترف العقود المختصر",   labelEn: "Contract Drafter Lite", href: "/ai/contract-drafter", icon: "PencilLine" },
       // l28 item B (owner ٩): «المتحدث الذكي» is the short message inside «الرأي الفصل» (below).
       { label: "مراجعة وتدقيق مذكرة",    labelEn: "Brief Review",     href: "/ai/brief-check",      icon: "ListChecks" },
       // l28 item C (owner ٩): «محلل قوة الموقف» is a path of «المحاكي الشامل للقضايا» (below).
       // BUG-12: the page reads tool-status itself (useToolUsable), so the badge follows the same answer.
       // N06-26: no firm «مراجع العقود» row — /ai/contract-reviewer is a 301 to /ai/contracts, the
-      // «محترف العقود» row just above (its review mode). N06-30: the corporate-only /ai/corp/* tools
+      // «محترف العقود» row of «استوديو العقود» (its review mode). N06-30: the corporate-only /ai/corp/* tools
       // («أدوات المكتب المؤسسية») are not a law firm's tools and are gone from this sidebar.
-      { label: "مفاوض العقود",           labelEn: "Contract Negotiator", href: "/ai/contract-negotiator",  icon: "Handshake", badge: "قريباً", liveToolId: "contract-negotiator" },
+      // l28 item D (owner ٩): «مفاوض العقود» is deleted; its stances are in that review.
       { label: "الرأي الفصل",           labelEn: "Al-Ra'y Al-Fasl", href: "/ai/legal-opinion",    icon: "Lightbulb" },
       { label: "منقح ناجز",             labelEn: "Najiz Optimizer",  href: "/ai/najiz-optimizer",  icon: "Broom",        badge: "جديد" },
       // ③ التحليل والاستراتيجية
@@ -280,6 +290,19 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
       { label: "السكرتير الذكي",        labelEn: "AI Secretary",     href: "/ai/secretary",        icon: "Robot",        divider: true, badge: "قريباً" },
       { label: "الحاسبة القانونية",     labelEn: "Legal Calculator", href: "/ai/fee-calculator",   icon: "Calculator" },
       { label: "مولّد التقارير",        labelEn: "Report Generator", href: "/ai/report-generator", icon: "FileArrowUp",  badge: "قريباً" },
+    ],
+  },
+  // l28 item D (owner ٩): «استوديو العقود» — the firm's contract rows under one
+  // heading, in the owner's order («عقد مبسّط» then «عقد محترف»; the review is the
+  // «مراجعة عقد» mode of «محترف العقود» and the hub's own card). The role lists
+  // (FIRM_ROLE_ALLOWED_HREFS) name rows by href, so each role keeps what it had.
+  {
+    title: "استوديو العقود", titleEn: "Contract Studio",
+    collapsible: true,
+    defaultOpen: true,
+    items: [
+      { label: "محترف العقود المختصر",   labelEn: "Contract Drafter Lite", href: "/ai/contract-drafter", icon: "PencilLine" },
+      { label: "محترف العقود",           labelEn: "Contract Pro",     href: "/ai/contracts",        icon: "FileText" },
     ],
   },
   // ── أدوات قانونية إضافية (موروثة من المحامي الفرد) ───────────────────────
