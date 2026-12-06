@@ -28,6 +28,8 @@ import { libraryPlanCheckoutGateLineAr } from "../library/pointsGate.ts";
 import { DEFAULT_LIBRARY_PLAN_POINTS } from "../points/pointsSettings.ts";
 import { TOPUP_SPEND_REFUND_LINE_AR } from "./billingView.ts";
 import { freeMemoRangeAr } from "../membership/freeMemo.ts";
+import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
+import { LAWS_OFFER_CHECKOUT_NOTES_AR } from "../campaigns/lawsOfferCheckout.ts";
 
 // ── the buy buttons ─────────────────────────────────────────────────────────
 
@@ -136,6 +138,8 @@ export function parseCheckoutQuery(
   const itemId = first(item);
   const b = first(billing);
   if (!itemId || !b || !isBilling(b)) return { ok: false };
+  // l28 Track O: the paid welcome month is not on sale generically; billed once, the page asks its gate
+  if (itemId === LAWS_OFFER_ITEM_ID) return b === "once" && resolveItem(itemId) ? { ok: true, itemId, billing: b } : { ok: false };
   const sold = sellableItem(itemId);
   if (sold && Object.hasOwn(sold.prices, b)) return { ok: true, itemId, billing: b };
   const known = resolveItem(itemId);
@@ -197,6 +201,8 @@ export function checkoutItemNotes(
   item: PayableItem,
   ctx: { libraryMinPoints?: number | null; libraryQuestionPoints?: number | null; billing?: Billing } = {},
 ): string[] {
+  // l28 Track O: the paid welcome month says what its own grant gives
+  if (item.id === LAWS_OFFER_ITEM_ID) return [...LAWS_OFFER_CHECKOUT_NOTES_AR];
   if (item.kind === "topup") {
     const notes: string[] = [];
     // The label already names the points («شحن ٢٥٠ (٣٠٠ نقطة)»): no second line.
@@ -722,8 +728,9 @@ export const FREE_ACTIVATION_NOTE_AR = "هذا الكود يغطي المبلغ 
  * ever applies to one — owner, pricing doc §13أ.3) and never for the founder
  * membership (its first-year price is already discounted; nothing stacks).
  */
-export function couponFieldShown(item: Pick<PayableItem, "kind">, couponsReady: boolean): boolean {
-  return couponsReady && item.kind !== "topup" && item.kind !== "membership";
+export function couponFieldShown(item: Pick<PayableItem, "kind"> & { id?: string }, couponsReady: boolean): boolean {
+  // l28 Track O: no code of any kind on the paid welcome month (checkoutCore 2L refuses one)
+  return couponsReady && item.kind !== "topup" && item.kind !== "membership" && item.id !== LAWS_OFFER_ITEM_ID;
 }
 
 // ── the checkout request ────────────────────────────────────────────────────

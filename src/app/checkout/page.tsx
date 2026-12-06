@@ -27,7 +27,12 @@ import {
   readLicenceFacts,
 } from "@/lib/payments/licenceGate";
 import { readConsultantStanding } from "@/lib/auth/consultantScopeServer";
-import { buyerAllowed, formatHalalas, quote, sellableItem, vatPercentFor } from "@/lib/payments/catalog";
+import { buyerAllowed, formatHalalas, quote, quoteLawsOffer, resolveItem, sellableItem, vatPercentFor } from "@/lib/payments/catalog";
+import { LAWS_OFFER_ITEM_ID, isPaidStage, type LawsOfferPaidStage } from "@/lib/campaigns/lawsOfferStage";
+import { LAWS_OFFER_FREE_NOW_AR, LAWS_OFFER_UNAVAILABLE_AR, lawsOfferGateRefusal } from "@/lib/campaigns/lawsOfferCheckout";
+import { readLawsOfferGate } from "@/lib/campaigns/lawsOfferServer";
+import { LIBRARY_TRIAL_ARTICLE18_AR } from "@/lib/library/libraryTrialCore";
+import { LAWS_OFFER_PATH } from "@/lib/campaigns/libraryTrialOffer";
 import { readVatRegistered } from "@/lib/payments/vatStatus";
 import { couponsAvailable } from "@/lib/payments/couponServer";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
@@ -104,7 +109,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Notice({ title, verifyHref = null }: { title: string; verifyHref?: string | null }) {
+function Notice({ title, verifyHref = null, action = null }: { title: string; verifyHref?: string | null; action?: { href: string; label: string } | null }) {
   return (
     <Shell>
       <section className="rounded-2xl border border-zinc-300 bg-white p-6 text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:p-8">
@@ -113,6 +118,11 @@ function Notice({ title, verifyHref = null }: { title: string; verifyHref?: stri
           {verifyHref ? (
             <Link href={verifyHref} className={PRIMARY}>
               إكمال توثيق الرخصة
+            </Link>
+          ) : null}
+          {action ? (
+            <Link href={action.href} className={PRIMARY}>
+              {action.label}
             </Link>
           ) : null}
           <Link href="/pricing" className={PRIMARY}>
@@ -129,7 +139,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   const parsed = parseCheckoutQuery(sp.item, sp.billing);
   if (!parsed.ok) return <Notice title={parsed.notForSale ? NOT_FOR_SALE_AR : UNKNOWN_ITEM_AR} />;
 
-  const item = sellableItem(parsed.itemId)!; // parseCheckoutQuery accepted only an item on sale
+  // parseCheckoutQuery accepted only an item on sale — or (l28 Track O) the paid welcome month, gated below
+  const isLawsOffer = parsed.itemId === LAWS_OFFER_ITEM_ID;
+  const item = (isLawsOffer ? resolveItem(parsed.itemId) : sellableItem(parsed.itemId))!;
   // l20 (LAWYER30 v3.4): `&coupon=` pre-fills the code box and applies it once
   // (the one-click link of the free month, libraryTrialCheckoutHref); kept
   // through the sign-in redirect. Only a well-formed code is read.
@@ -171,6 +183,21 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   if (profileErr) console.warn("[checkout] reading the buyer's account type failed:", profileErr.code);
   const rawType = (profile as { user_type?: unknown } | null)?.user_type;
   if (typeof rawType === "string") userType = rawType;
+  // l28 Track O: the paid welcome month — the POST's own gate and stage (checkoutCore 2L,
+  // laws_offer_paid_check): Article 18, licence, once, no running library; free → LAWYER30
+  let lawsOfferStage: LawsOfferPaidStage | null = null;
+  if (isLawsOffer) {
+    if (profile && userType !== "lawyer") return <Notice title={LIBRARY_TRIAL_ARTICLE18_AR} />;
+    const gate = await readLawsOfferGate(await createServiceClient(), user.id).catch(() => null);
+    if (!gate) return <Notice title={LAWS_OFFER_UNAVAILABLE_AR} />;
+    if (!gate.ok) {
+      const refusal = lawsOfferGateRefusal(gate, userType);
+      return <Notice title={refusal.body.error} verifyHref={refusal.body.verifyHref ?? null} />;
+    }
+    if (gate.stage === "free") return <Notice title={LAWS_OFFER_FREE_NOW_AR} action={{ href: LAWS_OFFER_PATH, label: "تفعيل الشهر المجاني" }} />;
+    if (!isPaidStage(gate.stage)) return <Notice title={NOT_FOR_SALE_AR} />;
+    lawsOfferStage = gate.stage;
+  }
   if (profile && !buyerAllowed(item, userType)) return <Notice title={AUDIENCE_REFUSED_AR} />;
   // l16 (A-16 / A-17): an independent consultant is refused the office plans
   // before the card form loads — the POST's rule (checkoutCore step 2c), and a
@@ -206,7 +233,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // runs today in Riyadh (owner ٣٠٣), else the listed one. Per request, never cached.
   // l16 (A-01): the VAT state the POST will charge by (a failed read: no VAT sentence; the POST refuses)
   const vatRegistered = await readVatRegistered(await createServiceClient()).catch(() => null);
-  const priced = quote(item.id, parsed.billing, undefined, new Date(), vatPercentFor(vatRegistered === true));
+  const priced = lawsOfferStage
+    ? quoteLawsOffer(lawsOfferStage, undefined, vatPercentFor(vatRegistered === true))
+    : quote(item.id, parsed.billing, undefined, new Date(), vatPercentFor(vatRegistered === true));
   let listed = priced.ok ? priced.netHalalas : item.prices[parsed.billing];
   let launchList = priced.ok && priced.launch ? priced.launch.listNetHalalas : null;
   // l11 O7 (register 49, founder terms ١٢): a top-up bought by a holder of a
@@ -259,7 +288,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       console.warn("[checkout] reading the held plans threw");
     }
   }
-  if (priced.ok && founderDiscountApplies(item.kind)) {
+  if (priced.ok && !lawsOfferStage && founderDiscountApplies(item.kind)) {
     try {
       const svc = await createServiceClient();
       if ((await isActiveFounder(svc, user.id, new Date())) === true) {

@@ -32,6 +32,7 @@ import { LAWS_OFFER_ITEM_ID, parseLawsOfferStageReply } from "./lawsOfferStage.t
 import {
   LAWS_OFFER_ACTIVE_AR,
   LAWS_OFFER_ALREADY_AR,
+  LAWS_OFFER_CHECKOUT_NOTES_AR,
   LAWS_OFFER_FREE_NOW_AR,
   LAWS_OFFER_NO_COUPON_AR,
   LAWS_OFFER_UNAVAILABLE_AR,
@@ -342,4 +343,32 @@ test("the checkout route wires the laws-offer gate (laws_offer_paid_check throug
   const server = readFileSync(new URL("./lawsOfferServer.ts", import.meta.url), "utf8");
   assert.match(server, /rpc\(LAWS_OFFER_PAID_CHECK_RPC, \{ p_user: userId \}\)/);
   assert.match(server, /parseLawsOfferGate\(/);
+});
+
+// ── the /checkout page ──────────────────────────────────────────────────────
+
+test("/checkout?item=laws-offer: billed once only; no coupon field; its own notes (no library-plan points promised)", async () => {
+  const { parseCheckoutQuery, couponFieldShown, checkoutItemNotes } = await import("../payments/checkoutView.ts");
+  assert.deepEqual(parseCheckoutQuery("laws-offer", "once"), { ok: true, itemId: "laws-offer", billing: "once" });
+  assert.deepEqual(parseCheckoutQuery("laws-offer", "monthly"), { ok: false });
+  assert.deepEqual(parseCheckoutQuery("laws-offer", "yearly"), { ok: false });
+  // every other item still needs to be on sale
+  assert.deepEqual(parseCheckoutQuery("topup-50", "once"), { ok: false, notForSale: true });
+  const item = PAYABLE_ITEMS["laws-offer"];
+  assert.equal(couponFieldShown(item, true), false);
+  assert.equal(couponFieldShown(PAYABLE_ITEMS["lib-m1"], true), true);
+  const notes = checkoutItemNotes(item, { libraryMinPoints: 50, libraryQuestionPoints: 5, billing: "once" });
+  assert.deepEqual(notes, LAWS_OFFER_CHECKOUT_NOTES_AR);
+  assert.ok(notes.some((n) => n.includes("٣٠ يوماً")));
+  assert.ok(notes.some((n) => n.includes("دون تجديد تلقائي")));
+  assert.ok(!notes.some((n) => /نقطة|نقاط/.test(n)), "no points line: the grant gives the 25 fallback points only when few welcome questions are left");
+});
+
+test("/checkout page: laws-offer goes through the POST's gate and price, never the founder discount or a coupon", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /readLawsOfferGate\(/);
+  assert.match(page, /quoteLawsOffer\(lawsOfferStage, undefined, vatPercentFor\(vatRegistered === true\)\)/);
+  assert.match(page, /if \(priced\.ok && !lawsOfferStage && founderDiscountApplies\(item\.kind\)\)/);
+  assert.match(page, /lawsOfferGateRefusal\(/);
 });

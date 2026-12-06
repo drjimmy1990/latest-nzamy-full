@@ -32,6 +32,18 @@ export const LAWS_OFFER_VERIFY_AR =
 export const LAWS_OFFER_VERIFY_PENDING_AR = "رخصتك قيد المراجعة لدى فريق المنصة؛ يُتاح شراء العرض الترحيبي فور اعتماد التوثيق.";
 export const LAWS_OFFER_UNAVAILABLE_AR = "شراء العرض الترحيبي غير متاح حالياً، حاول مرة أخرى بعد قليل.";
 
+/**
+ * /checkout's lines for the paid welcome month: what laws_offer_paid_grant
+ * gives, nothing more — no library-plan points (the 25 fallback points come
+ * only when fewer than 5 welcome questions are left, as in the free month).
+ */
+export const LAWS_OFFER_CHECKOUT_NOTES_AR: readonly string[] = Object.freeze([
+  "وصول إلى المكتبة القانونية لمدة ٣٠ يوماً",
+  "دفعة واحدة، دون تجديد تلقائي",
+  "مذكرة قانونية واحدة مجاناً بالصائغ القانوني، مرة واحدة لكل محامٍ (لا تشمل الأعضاء المؤسسين)",
+  "العرض الترحيبي مرة واحدة لكل محامٍ مرخّص ممارس",
+]);
+
 export const LAWS_OFFER_CODES = Object.freeze({
   noCoupon: "laws_offer_no_coupon",
   freeNow: "laws_offer_free_now",
