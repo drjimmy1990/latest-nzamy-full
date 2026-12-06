@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { supabaseServerOptions } from "@/lib/supabase/serverRoute";
 import { libraryGate } from "@/lib/library-gate";
 import { getLibraryStatus } from "@/lib/access-control";
 import {
@@ -51,13 +52,13 @@ const readStats = (host: string): Promise<LibraryStats> =>
       const client = createSupabaseClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-        { auth: { autoRefreshToken: false, persistSession: false } },
+        { auth: { autoRefreshToken: false, persistSession: false }, ...supabaseServerOptions() },
       );
       // For the server-only tables (library.articles) — see CLIENT above.
       const serverOnlyClient = createSupabaseClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.SUPABASE_SERVICE_ROLE_KEY!,
-        { auth: { autoRefreshToken: false, persistSession: false } },
+        { auth: { autoRefreshToken: false, persistSession: false }, ...supabaseServerOptions() },
       );
       return countLibraryTables(
         client as unknown as LibraryCountClient,

@@ -16,6 +16,17 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: 3055,
+        // The local Kong gateway that nginx serves auth.nezamy.sa from: the app's
+        // own Supabase calls stay on this machine (about 4 ms) instead of going out to
+        // Cloudflare and back (about 110–160 ms, and a dropped path fails the call).
+        // The clients keep the public URL, so cookies and every link a browser
+        // or n8n opens are unchanged; captcha-checked sign-ins keep the public route
+        // (src/lib/supabase/serverRoute.ts).
+        // pm2 reads this block only from the file: to apply it run
+        //   pm2 reload ecosystem.config.js --only nzamy --update-env && pm2 save
+        // A deploy (deploy.sh: `pm2 reload nzamy`) keeps whatever the process had.
+        // To switch it off, set it to '' and run the same reload.
+        SUPABASE_INTERNAL_URL: 'http://127.0.0.1:8000',
       },
 
       // ─── Restart Policy ───────────────────────────────

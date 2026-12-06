@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { supabaseServerOptions } from "@/lib/supabase/serverRoute";
 import { cookies } from "next/headers";
 import { needsOnboarding } from "@/lib/auth/onboardingGate";
 import { safeLocalPath } from "@/lib/auth/safeLocalPath";
@@ -128,6 +129,7 @@ export async function GET(request: Request) {
             }
           },
         },
+        ...supabaseServerOptions(),
       },
     );
 

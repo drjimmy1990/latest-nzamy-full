@@ -22,7 +22,8 @@
  *   It NEVER throws.
  *
  * The test mail sink: before every send, public.test_mail_sink_check is asked
- * through PostgREST with the service role (NEXT_PUBLIC_SUPABASE_URL +
+ * through PostgREST with the service role (NEXT_PUBLIC_SUPABASE_URL, or the
+ * host's own SUPABASE_INTERNAL_URL, src/lib/supabase/serverRoute.ts; plus
  * SUPABASE_SERVICE_ROLE_KEY). No such env, the function missing (before
  * 20261129_90) or any error → the mail is sent as before (fail-open, logged):
  * silently dropping a real user's mail is the worse failure. Staff are never
@@ -61,6 +62,7 @@
  */
 
 import { emailProvider, smtpSettings, type EmailEnv, type EmailProvider, type SmtpSettings } from "./emailConfig.ts";
+import { supabaseServerUrl } from "../supabase/serverRoute.ts";
 
 export type EmailSendResult = "sent" | "unavailable" | "failed" | "sunk";
 
@@ -509,7 +511,7 @@ export async function checkTestMailSink(
   fetchImpl: typeof fetch,
   timeoutMs = SINK_CHECK_TIMEOUT_MS,
 ): Promise<TestMailSinkDecision> {
-  const base = (env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
+  const base = (supabaseServerUrl(env) ?? "").trim().replace(/\/+$/, "");
   const key = (env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
   if (!/^https?:\/\//.test(base) || !key) return { sink: false };
   try {

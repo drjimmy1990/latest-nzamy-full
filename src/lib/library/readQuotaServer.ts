@@ -28,6 +28,7 @@ import {
   parseQuotaRow,
   type QuotaRow,
 } from "./readQuota";
+import { supabaseServerUrl } from "@/lib/supabase/serverRoute";
 
 const RPC = "library_read_quota_hit";
 const RPC_TIMEOUT_MS = 1_500;
@@ -68,7 +69,7 @@ export async function libraryReadQuotaHit(
   if (memoHit) return memoHit;
   if (Date.now() < functionMissingUntil) return null;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
 

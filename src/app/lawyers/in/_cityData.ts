@@ -30,6 +30,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { supabaseServerOptions } from "@/lib/supabase/serverRoute";
 import { isBuildPhase, sitemapReadFailed } from "@/lib/publicSeo/sitemapRead";
 import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
 import {
@@ -57,6 +58,7 @@ function supabaseHost(): string {
 function serviceClient() {
   return createSupabaseClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { autoRefreshToken: false, persistSession: false },
+    ...supabaseServerOptions(),
   });
 }
 

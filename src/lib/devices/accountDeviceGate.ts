@@ -64,6 +64,7 @@ import {
   newAccountDeviceId,
   parseAccountGateRow,
 } from "./accountDevice.ts";
+import { supabaseServerUrl } from "../supabase/serverRoute.ts";
 
 const TIMEOUT_MS = 1_500;
 const SWITCH_TTL_MS = 30 * 1000;
@@ -103,7 +104,7 @@ let lastAlertAt = 0;
 const memo = new Map<string, number>();
 
 function rest(): { url: string; key: string } | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return { url: url.replace(/\/+$/, ""), key };

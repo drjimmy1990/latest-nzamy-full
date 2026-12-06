@@ -27,6 +27,7 @@ import { TtlMemo } from "./readQuota";
 import { subjectHash } from "./publicViewCap";
 import { loadPublicViewSettings, sessionIdFromCookieHeader, viewHashSecret, visitorAddress } from "./publicViewCapServer";
 import { parseClaimedFlags, reviewFlagEmail } from "./readAlerts";
+import { supabaseServerUrl } from "@/lib/supabase/serverRoute";
 
 const TIMEOUT_MS = 2_000;
 const SEEN_TTL_MS = 60 * 1000;
@@ -42,7 +43,7 @@ let emailing = false;
 
 async function rpc(name: string, body: Record<string, unknown>): Promise<unknown> {
   if (Date.now() < missingUntil) return null;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   const res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/${name}`, {

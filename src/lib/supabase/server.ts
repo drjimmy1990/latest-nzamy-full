@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from '@supabase/ssr';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { cookies, headers } from 'next/headers';
+import { supabaseServerOptions } from './serverRoute';
 
 /**
  * Creates a Supabase client for use in Server Components, Server Actions,
@@ -51,15 +52,10 @@ export async function createClient() {
           }
         },
       },
-      ...(authHeader && bearerToken
-        ? {
-            global: {
-              headers: {
-                Authorization: authHeader,
-              },
-            },
-          }
-        : {}),
+      // the native app's bearer token, and the on-host route (serverRoute.ts)
+      ...supabaseServerOptions(
+        authHeader && bearerToken ? { Authorization: authHeader } : undefined,
+      ),
     },
   );
 
@@ -89,6 +85,7 @@ export async function createServiceClient() {
         autoRefreshToken: false,
         persistSession: false,
       },
+      ...supabaseServerOptions(),
     }
   );
 }

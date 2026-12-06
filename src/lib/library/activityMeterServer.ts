@@ -15,6 +15,7 @@
  * lazily, so the proxy bundle does not carry the e-mail code until then.
  */
 import { ActivityMeter, type LibraryActivityKind } from "./activityMeter";
+import { supabaseServerUrl } from "@/lib/supabase/serverRoute";
 
 const RPC = "library_activity_bump";
 const FLUSH_AFTER_MS = 30 * 1000;
@@ -39,7 +40,7 @@ async function flush(): Promise<void> {
   if (flushing) return;
   const rows = meter.drain();
   if (rows.length === 0 || Date.now() < functionMissingUntil) return;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return;
 

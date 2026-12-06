@@ -336,10 +336,11 @@ test('invariants: proxy.ts passes global.headers.Authorization only when bearerT
   const proxyPath = join(process.cwd(), 'src/proxy.ts');
   const proxySource = readFileSync(proxyPath, 'utf8');
 
-  // Verify condition: ...(authHeader && bearerToken ? { global: { headers: { Authorization: authHeader } } } : {})
+  // Verify condition: ...supabaseServerOptions(authHeader && bearerToken ? { Authorization: authHeader } : undefined)
+  // (supabaseServerOptions puts the headers in global.headers — serverRoute.test.ts)
   assert.match(
     proxySource,
-    /\.\.\.\(authHeader\s*&&\s*bearerToken\s*\?\s*\{\s*global:\s*\{\s*headers:\s*\{\s*Authorization:\s*authHeader,?\s*\},?\s*\},?\s*\}\s*:\s*\{\}\)/,
+    /\.\.\.supabaseServerOptions\(\s*authHeader\s*&&\s*bearerToken\s*\?\s*\{\s*Authorization:\s*authHeader,?\s*\}\s*:\s*undefined,?\s*\)/,
     'proxy.ts must conditionally pass global.headers.Authorization only when bearerToken is valid',
   );
 });
@@ -350,7 +351,7 @@ test('invariants: server.ts passes global.headers.Authorization only when bearer
 
   assert.match(
     serverSource,
-    /\.\.\.\(authHeader\s*&&\s*bearerToken\s*\?\s*\{\s*global:\s*\{\s*headers:\s*\{\s*Authorization:\s*authHeader,?\s*\},?\s*\},?\s*\}\s*:\s*\{\}\)/,
+    /\.\.\.supabaseServerOptions\(\s*authHeader\s*&&\s*bearerToken\s*\?\s*\{\s*Authorization:\s*authHeader,?\s*\}\s*:\s*undefined,?\s*\)/,
     'server.ts must conditionally pass global.headers.Authorization only when bearerToken is valid',
   );
 });

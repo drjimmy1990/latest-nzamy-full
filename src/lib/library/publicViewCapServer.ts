@@ -32,6 +32,7 @@ import {
   viewerSubjects,
   type PublicViewSettings,
 } from "./publicViewCap";
+import { supabaseServerUrl } from "@/lib/supabase/serverRoute";
 
 const TTL_MS = 60 * 1000;
 const FAIL_TTL_MS = 15 * 1000;
@@ -47,7 +48,7 @@ function defaults(): PublicViewSettings {
 }
 
 async function fetchSettings(): Promise<{ value: PublicViewSettings; ok: boolean }> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return { value: defaults(), ok: false };
   try {
@@ -122,7 +123,7 @@ export async function provenCrawlerRequest(request: Request, settings: PublicVie
 
 async function callHit(body: Record<string, unknown>): Promise<unknown> {
   if (Date.now() < functionMissingUntil) return null;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   const res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/library_public_view_hit`, {
