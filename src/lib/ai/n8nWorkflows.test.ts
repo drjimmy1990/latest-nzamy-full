@@ -1477,3 +1477,15 @@ test("a case job's format failure says why: the parser's message and the finish 
     assert.equal(ok.status, "succeeded", tool);
   }
 });
+
+test("a document job's format failure says why too: the three readers (case-brief, brief-check, contract-review)", () => {
+  const reply = (text: string) => ({ candidates: [{ content: { parts: [{ text }] }, finishReason: "MAX_TOKENS" }], usageMetadata: { thoughtsTokenCount: 7 } });
+  for (const tool of DOC_JOBS) {
+    const none = runCode(def(tool).parse, pkg(tool, {}), reply("لا أستطيع"))[0].json;
+    assert.equal(none.status, "failed", tool);
+    assert.equal(none.error.code, "schema_invalid", tool);
+    assert.equal(none.error.message, "no JSON object in the reply (finish: MAX_TOKENS, thinking tokens: 7)", tool);
+    const bad = runCode(def(tool).parse, pkg(tool, {}), reply('{"summary": [}'))[0].json;
+    assert.match(bad.error.message, / \(finish: MAX_TOKENS, thinking tokens: 7\)$/, tool);
+  }
+});
