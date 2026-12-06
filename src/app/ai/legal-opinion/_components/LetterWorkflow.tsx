@@ -28,6 +28,13 @@ interface LetterWorkflowProps {
   isDark: boolean;
   card: string;
   onBack: () => void;
+  /**
+   * l28 Track M item B (owner ٩): a style of «الخطابات والمراسلات» that names
+   * its type («إخطار رسمي» → notice, «رد مهني» → reply) opens the wizard on
+   * that type at step 2; step 1 stays one click back to change it. A draft
+   * restored after a top-up still wins (its own type, step 4).
+   */
+  initialType?: string;
 }
 
 /**
@@ -51,7 +58,7 @@ function submitErrorMessageAr(err: unknown): string {
 // ── Spring physics preset (MOTION_INTENSITY: 6) ──────────────────────────────
 const spring = { type: "spring" as const, stiffness: 320, damping: 26 };
 
-export function LetterWorkflow({ isDark, card, onBack }: LetterWorkflowProps) {
+export function LetterWorkflow({ isDark, card, onBack, initialType }: LetterWorkflowProps) {
   const user = useUser();
   // Real file uploads (Task 11) — this workflow is self-contained (see the
   // submit-path comment below), so it owns its own useOrderAttachments()
@@ -60,8 +67,8 @@ export function LetterWorkflow({ isDark, card, onBack }: LetterWorkflowProps) {
   // from the typed-only `letterAttachments` labels declared further down.
   const { attachments, uploading, attachError, attachFiles, removeAttachment, clearAttachError } = useOrderAttachments();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [letterStep, setLetterStep] = useState(1);
-  const [letterType, setLetterType] = useState("");
+  const [letterStep, setLetterStep] = useState(initialType ? 2 : 1);
+  const [letterType, setLetterType] = useState(initialType ?? "");
   const [letterTypeCustom, setLetterTypeCustom] = useState("");
   const [letterPurpose, setLetterPurpose] = useState("");
   const [senderName, setSenderName] = useState("");
@@ -144,6 +151,8 @@ export function LetterWorkflow({ isDark, card, onBack }: LetterWorkflowProps) {
                   letterType === "complaint"  ? "يتقدم بهذه الشكوى / " :
                   letterType === "objection"  ? "يتظلم ويعترض / " :
                   letterType === "settlement" ? "يعرض تسوية ودية / " :
+                  // l28 (owner ٩): «رد مهني» answers a letter received; it opens as a reply, not a warning.
+                  letterType === "reply"      ? "ردّاً على خطابكم، يُفيدكم / " :
                   "يُحيطكم علماً / ";
     const lines = [
       "بسم الله الرحمن الرحيم",

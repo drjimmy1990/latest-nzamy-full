@@ -24,7 +24,8 @@ const SCREENS: Array<[string, string]> = [
   ["app/ai/najiz-optimizer/page.tsx", 'tool="najiz-optimizer"'],
   ["app/ai/wargaming/page.tsx", 'tool="wargaming"'],
   ["app/ai/simple-contract/_components/SimpleContractTool.tsx", 'tool="simple-contract"'],
-  ["app/ai/communicate/page.tsx", 'tool="communicate"'],
+  // l28 item B (owner ٩): communicate's screen is «الرأي الفصل»'s short-message panel.
+  ["app/ai/legal-opinion/_components/ShortMessagePanel.tsx", 'tool="communicate"'],
   ["app/laws/components/AiTabContent.tsx", "tool={TOOL}"],
   ["app/laws/research/_components/ResearchStudio.tsx", "tool={TOOL}"],
   ["components/draft/steps/StepAiDraft.tsx", 'tool="legal-drafter"'],

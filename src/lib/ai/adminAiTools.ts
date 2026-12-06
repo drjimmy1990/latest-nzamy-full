@@ -62,7 +62,6 @@ const ICON_BY_HREF: Readonly<Record<string, string>> = {
   "/ai/compare": "ArrowsLeftRight",
   "/ai/secretary": "Robot",
   "/ai/monitor": "Bell",
-  "/ai/communicate": "Envelope",
   "/ai/assistant": "Robot",
 };
 

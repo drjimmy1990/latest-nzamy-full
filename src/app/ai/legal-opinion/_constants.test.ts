@@ -30,12 +30,20 @@ test("the families cover the whole list — none is dropped", () => {
 test("REGRESSION: grouping did not rename a single id", () => {
   // `letterType` is written into metadata.intake on every order ever placed and
   // is what intakeValues.ts labels. Renaming one to tidy a family would
-  // silently re-label historic orders. These are the owner's own ten.
+  // silently re-label historic orders. These are the owner's own ten, plus
+  // «رد مهني» (l28 Track M item B, owner ٩: none of the ten is a reply), added
+  // at the end on purpose — no earlier id moved or changed.
   assert.deepEqual(
     LETTER_TYPES.map((lt) => lt.id),
     ["warning", "termination", "demand", "eviction", "settlement",
-     "notice", "objection", "request", "proxy", "release"],
+     "notice", "objection", "request", "proxy", "release", "reply"],
   );
+});
+
+test("l28 (owner ٩): «رد مهني» is its own type, in its own family «ردود ومراسلات مهنية»", () => {
+  assert.equal(LETTER_TYPES.find((lt) => lt.id === "reply")?.label, "رد مهني على خطاب أو إنذار");
+  assert.equal(letterFamilyOf("reply"), "respond");
+  assert.equal(LETTER_FAMILIES.find((f) => f.id === "respond")?.label, "ردود ومراسلات مهنية");
 });
 
 test("every family label is Arabic", () => {

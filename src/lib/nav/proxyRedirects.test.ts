@@ -242,6 +242,7 @@ test("l26: replayed with Next's own objects, the proxy branch answers 301 (not 3
 
 const L28_MERGED: Record<string, string> = {
   "/ai/quick-answer": "/ai/assistant?mode=quick",
+  "/ai/communicate": "/ai/legal-opinion?type=letter",
 };
 const pathOfHref = (href: string) => href.split(/[?#]/, 1)[0];
 /** next.config's redirects() list only (its headers() rules also name `source:`). */
@@ -282,6 +283,7 @@ test("l28: AI_TOOL_PAGES opens each merged tool on its new page, with no redirec
   }
   assert.equal(AI_TOOL_PAGES["quick-answer"], "/ai/assistant?mode=quick");
   assert.equal(AI_TOOL_PAGES.assistant, "/ai/assistant?mode=chat");
+  assert.equal(AI_TOOL_PAGES.communicate, "/ai/legal-opinion?type=letter&style=short");
 });
 
 /** Files still allowed to name a merged address, and why. */

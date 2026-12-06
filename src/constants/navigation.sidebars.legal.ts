@@ -261,7 +261,7 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
       // opens the tool for this account (BUG-12). brief-check and analyze-strength are court tools
       // (Art. 18, CONSULTANT_BLOCKED_PREFIXES) — only the litigation roles list them.
       { label: "محترف العقود المختصر",   labelEn: "Contract Drafter Lite", href: "/ai/contract-drafter", icon: "PencilLine" },
-      { label: "المتحدث الذكي",          labelEn: "Smart Communicator", href: "/ai/communicate",     icon: "Envelope",     badge: "قريباً", liveToolId: "communicate" },
+      // l28 item B (owner ٩): «المتحدث الذكي» is the short message inside «الرأي الفصل» (below).
       { label: "مراجعة وتدقيق مذكرة",    labelEn: "Brief Review",     href: "/ai/brief-check",      icon: "ListChecks" },
       { label: "محلل قوة الموقف",        labelEn: "Position Strength", href: "/ai/analyze-strength", icon: "Target",      badge: "قريباً", liveToolId: "analyze-strength" },
       // BUG-12: the page reads tool-status itself (useToolUsable), so the badge follows the same answer.

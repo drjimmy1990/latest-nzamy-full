@@ -89,7 +89,7 @@ export const LEGACY_AI_TOOLS: AiToolCard[] = [
   { id: "ai:legal-opinion", href: "/ai/legal-opinion", titleAr: "الرأي الفصل", titleEn: "Al-Ra'y Al-Fasl", iconKey: "Brain", descAr: "رأي · دراسة · بحث قانوني · عناية واجبة — متعدد الوكلاء", descEn: "Opinion · Study · Research · Due Diligence — Multi-Agent", badge: "PRO", badgeAr: "احترافية" },
   { id: "ai:brief-check", href: "/ai/brief-check", titleAr: "مراجعة وتدقيق مذكرة", titleEn: "Brief Review", iconKey: "FileMagnifyingGlass", descAr: "ارفع مذكرتك ويراجعها فريق نظامي: تقرير بالثغرات أو تنقيح كامل", descEn: "Upload your brief for review by the Nezamy team: a gaps report or a full revision" },
   { id: "ai:procedures", href: "/ai/procedures", titleAr: "المرشد القضائي", titleEn: "Court Guide", iconKey: "UserCheck", descAr: "توجيهك للإجراءات الصحيحة أمام المحاكم", descEn: "Guide to court procedures" },
-  { id: "ai:communicate", href: "/ai/communicate", titleAr: "المتحدث الذكي", titleEn: "Smart Communicator", iconKey: "Envelope", descAr: "AI يكتب رسائلك وإيميلاتك بالأسلوب المناسب", descEn: "AI writes your messages and emails in the right tone" },
+  // l28 (owner ٩): «المتحدث الذكي» is the short message of «الرأي الفصل» now; no card of its own.
   { id: "ai:assistant", href: "/ai/assistant", titleAr: "المستشار القانوني الذكي", titleEn: "Smart Legal Advisor", iconKey: "Robot", descAr: "مساعد قانوني شخصي دائم عبر محادثة ذكية مطولة", descEn: "Persistent personal legal assistant through smart chat" },
   // Corporate specific. Owner answer ١١٥: /ai/corp/compliance and /ai/tracker
   // (a redirect to /ai/corp/corpmind) render DashboardComingSoon now — both
@@ -128,6 +128,10 @@ export const SIMPLE_CONTRACT_HREF = "/ai/simple-contract";
 /** l28 item A (owner ٩): «المستشار القانوني الذكي» — the quick question and the assistant on one page. */
 export const ADVISOR_HREF = "/ai/assistant";
 const ADVISOR_PERMISSIONS: readonly string[] = ["ai:quick-answer", "ai:assistant", "ai:consult"];
+/** The permissions of the catalog rows merged into this card's row (LawyerAiTool.mergedInto). */
+function mergedPermissionsOf(cardId: string): string[] {
+  return LAWYER_AI_TOOLS.filter((tool) => tool.mergedInto === cardId).map((tool) => tool.permission);
+}
 const SIMPLE_CONTRACT_AUDIENCE: ReadonlySet<string> = new Set(["individual", "corporate", "micro", "admin"]);
 const SIMPLE_CONTRACT_CARD: AiToolCard = {
   id: null,
@@ -262,6 +266,9 @@ export function allowedHubTools(user: HubUser): AiToolCard[] {
     // (owner ٩): the card is the quick question and the assistant in one, so
     // either permission draws it.
     if (t.href === ADVISOR_HREF && ADVISOR_PERMISSIONS.some((p) => user.permissions.includes(p))) return true;
+    // l28 (owner ٩): a card also opens for the permission of a row merged into
+    // its page (ai:communicate → «الرأي الفصل»), so no plan loses a tool it had.
+    if (t.id && mergedPermissionsOf(t.id).some((p) => user.permissions.includes(p))) return true;
     if (t.href === SIMPLE_CONTRACT_HREF) return SIMPLE_CONTRACT_AUDIENCE.has(user.userType ?? "");
     // l26: no plan permission (id null) — the negotiator's audience is the lawyer tools' own.
     if (t.href === CONTRACT_NEGOTIATOR_HREF) return canSeeLawyerTools(user.userType);

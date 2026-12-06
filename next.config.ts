@@ -486,6 +486,8 @@ const nextConfig: NextConfig = {
       // survives. The destinations do not depend on who asks: the page gates
       // each mode by role itself. proxyRedirects.test.ts checks every rule.
       { source: "/ai/quick-answer", destination: "/ai/assistant?mode=quick", permanent: true },
+      // «المتحدث الذكي» → «الخطابات والمراسلات» in «الرأي الفصل» (its short message is the fourth option).
+      { source: "/ai/communicate", destination: "/ai/legal-opinion?type=letter", permanent: true },
     ];
   },
 };

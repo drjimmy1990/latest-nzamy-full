@@ -152,7 +152,8 @@ const findRow = (groups: SidebarGroup[], href: string) => {
 test("the rows backed by a registry tool are the ones the sidebar asks about — read from the menu WITH its unbuilt rows", () => {
   assert.deepEqual(comingSoonToolIds(LAWYER_SIDEBAR), ["quick-answer"]);
   // N06-26 / N06-32: the firm's registry-backed rows.
-  assert.deepEqual(comingSoonToolIds(FIRM_SIDEBAR), ["analyze-strength", "communicate", "contract-negotiator", "quick-answer"]);
+  // l28 item B (owner ٩): «المتحدث الذكي» left the sidebar (its short message is in «الرأي الفصل»).
+  assert.deepEqual(comingSoonToolIds(FIRM_SIDEBAR), ["analyze-strength", "contract-negotiator", "quick-answer"]);
   const written = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate", null, null, false, true);
   assert.deepEqual(comingSoonToolIds(written), ["quick-answer"], "keepUnbuilt keeps the rows the question is about");
   const drawn = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate");
@@ -171,7 +172,7 @@ test("a confirmed-open tool shows in its own group without «قريباً»; wit
   assert.equal(findRow(after, "/ai/secretary"), null, "a row with no registry tool stays hidden");
   const firm = getSidebarByUserType("firm", "full", null, [], null, null, "managing_partner", false, null, null, null, live);
   assert.equal(findRow(firm, "/ai/assistant")!.item.badge, undefined);
-  assert.equal(findRow(firm, "/ai/communicate"), null, "another registry tool not confirmed: hidden");
+  assert.equal(findRow(firm, "/ai/analyze-strength"), null, "another registry tool not confirmed: hidden");
 });
 
 test("no confirmation, no change: an empty or absent set keeps every badge as written", () => {

@@ -326,11 +326,15 @@ test("/ai/draft: a library_tier refusal hands over to the team order, with the n
 });
 
 test("tool-status before the form and price: communicate and assistant whole-page, wargaming and brief-check on the AI box", () => {
-  for (const [file, tool] of [["app/ai/communicate/page.tsx", "communicate"], ["app/ai/assistant/page.tsx", "assistant"]]) {
+  // l28 (owner ٩) changed these pins on purpose: communicate is the short
+  // message of «الرأي الفصل» (item B; its panel is the gated unit), and the
+  // assistant is the chat mode of «المستشار القانوني الذكي» (item A).
+  for (const [file, tool] of [["app/ai/legal-opinion/_components/ShortMessagePanel.tsx", "communicate"], ["app/ai/assistant/page.tsx", "assistant"]]) {
     const page = src(file);
     assert.match(page, new RegExp(`<ToolUsableGate\\n\\s*tool="${tool}"`), file);
-    assert.match(page, /^export default function \w+Route\(\)/m, file);
   }
+  assert.match(src("app/ai/legal-opinion/_components/ShortMessagePanel.tsx"), /^export default function ShortMessagePanel\(/m);
+  assert.match(src("app/ai/assistant/page.tsx"), /^export default function \w+Route\(\)/m);
   const gate = src("components/ai/ToolUsableGate.tsx");
   assert.ok(gate.includes("if (!user.isLoggedIn) return <>{children}</>;"), "a visitor keeps the page's own sign-in handling");
   assert.ok(gate.includes("useToolUsable(tool)"));

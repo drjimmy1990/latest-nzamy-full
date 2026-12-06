@@ -895,7 +895,7 @@ const PROTECTED = [
   "/ai/analyze-strength",
   "/ai/najiz-optimizer",
   "/ai/brief-check",
-  "/ai/communicate",
+  // l28 (owner ٩): /ai/communicate is a 308 to /ai/legal-opinion?type=letter (next.config.ts).
   "/ai/assistant",
   // N05-V2 (owner package 13 Nov): the company tools are for a signed-in
   // corporate account (routeAccess.ts rule), and the advisor is not a guest page.

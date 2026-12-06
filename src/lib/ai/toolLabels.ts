@@ -13,7 +13,8 @@
 export const AI_TOOL_LABELS_AR: Readonly<Record<string, string>> = {
   "echo-fast": "أداة اختبار",
   "echo-job": "أداة اختبار",
-  communicate: "المتحدث الذكي",
+  // l28 item B (owner ٩): the short message of «الخطابات والمراسلات» in «الرأي الفصل».
+  communicate: "الرأي الفصل — رسالة قصيرة",
   "najiz-optimizer": "منقح ناجز",
   // l28 item A (owner ٩): both run on one page, «المستشار القانوني الذكي».
   "quick-answer": "المستشار القانوني الذكي — سؤال سريع",
@@ -41,7 +42,8 @@ export const AI_TOOL_LABELS_AR: Readonly<Record<string, string>> = {
 export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
   "echo-fast": null,
   "echo-job": null,
-  communicate: "/ai/communicate",
+  // l28 (owner ٩): the short message inside «الرأي الفصل» (no redirect hop, R3).
+  communicate: "/ai/legal-opinion?type=letter&style=short",
   "najiz-optimizer": "/ai/najiz-optimizer",
   // l28 (owner ٩): one page, two modes — each id opens its own mode (no redirect hop, R3).
   "quick-answer": "/ai/assistant?mode=quick",

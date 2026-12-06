@@ -280,9 +280,12 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   },
   {
     permission: "ai:communicate",
-    href: "/ai/communicate",
-    titleAr: "المتحدث الذكي",
-    titleEn: "Smart Communicator",
+    // l28 item B (owner ٩): the short message (e-mail / WhatsApp) of
+    // «الخطابات والمراسلات» in «الرأي الفصل» (/ai/legal-opinion?type=letter).
+    href: "/ai/legal-opinion",
+    titleAr: "الرأي الفصل — رسالة قصيرة",
+    titleEn: "Al-Ra'y Al-Fasl — short message",
+    mergedInto: "ai:legal-opinion",
     // The registry charges every run (src/lib/ai/tools.ts), so the hub shows
     // that price, not «بيتا مجاني» (Wave 1 task 4).
     betaStatus: "priced",

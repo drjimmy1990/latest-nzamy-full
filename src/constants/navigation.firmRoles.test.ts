@@ -108,7 +108,9 @@ test("roles kept their non-AI rows: spot checks against the old label lists", ()
 });
 
 test("N06-32: the four lawyer-and-firm tools are firm rows, the court ones for litigation roles only", () => {
-  for (const href of ["/ai/contract-drafter", "/ai/communicate", "/ai/brief-check", "/ai/analyze-strength"]) {
+  // l28 item B (owner ٩): /ai/communicate is gone from the list on purpose — its
+  // short message runs inside «الرأي الفصل» (/ai/legal-opinion), a firm row already.
+  for (const href of ["/ai/contract-drafter", "/ai/legal-opinion", "/ai/brief-check", "/ai/analyze-strength"]) {
     assert.ok(FIRM_HREFS.has(href), `FIRM_SIDEBAR has no ${href}`);
     assert.ok(firmSidebar("managing_partner").includes(href), `managing_partner lacks ${href}`);
   }
