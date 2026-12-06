@@ -16,6 +16,7 @@ import { checkoutCaptchaPasses, checkoutCaptchaPolicy, parseCheckoutTurnstileTok
 import { ATTRIBUTION_COOKIE, parseAttributionCookie } from "@/lib/attribution/utmAttribution";
 import { orderAnalyticsFromCookies } from "@/lib/analytics/analytics";
 import { readLibraryAccountAccess } from "@/lib/library/accountAccessServer";
+import { readLawsOfferGate } from "@/lib/campaigns/lawsOfferServer";
 
 /**
  * POST /api/v1/payments/checkout — starts one online payment (Moyasar
@@ -151,6 +152,8 @@ export async function POST(request: NextRequest) {
         libraryAccountAllowed: async (userId) => (await readLibraryAccountAccess(userId)).allowed,
         // l18 (owner ٢٣٩): a pending licence may pay (held until approval); an unverified one is refused
         licenceFacts: (userId, userType) => readLicenceFacts(admin, userId, userType),
+        // l28 Track O: the paid /laws-offer welcome month's gates and stage (laws_offer_paid_check)
+        lawsOfferGate: (userId) => readLawsOfferGate(admin, userId),
         reserveFounderSeat: async (userId, orderId) => {
           const { data, error } = await admin.rpc("founder_reserve_seat", { p_user: userId, p_order: orderId });
           if (error) throw new Error(`founder_reserve_seat ${error.code ?? "error"}`);

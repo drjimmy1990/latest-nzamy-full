@@ -16,7 +16,7 @@
  *
  * Asia/Riyadh has no daylight saving, so a day is always 24 hours: the
  * boundaries are plain millisecond sums. The SQL twin
- * public.laws_offer_stage_at(start, at) uses `n * interval '24 hours'`, the
+ * public.laws_offer_stage_at(start, at) uses `240 / 960 * interval '1 hour'`, the
  * same instants; both sides are tested at the same boundaries.
  *
  * Pure: no imports, so `node --test`, the browser and the price book load it.
@@ -34,6 +34,9 @@ export const LAWS_OFFER_PAID150_UNTIL_DAY = 40;
 
 /** GET /api/v1/campaigns/laws-offer-stage */
 export const LAWS_OFFER_STAGE_ENDPOINT = "/api/v1/campaigns/laws-offer-stage";
+
+/** The price-book item sold in the paid stages (src/lib/pricing/priceBook.ts). */
+export const LAWS_OFFER_ITEM_ID = "laws-offer";
 
 const DAY_MS = 86_400_000;
 
@@ -76,7 +79,9 @@ export function lawsOfferStageFromSetting(value: unknown, now: Date): LawsOfferS
   return lawsOfferStageAt(parseStage1Start(value), now.getTime());
 }
 
-export function isPaidStage(stage: LawsOfferStage | null | undefined): stage is "paid150" | "paid300" {
+export type LawsOfferPaidStage = "paid150" | "paid300";
+
+export function isPaidStage(stage: LawsOfferStage | null | undefined): stage is LawsOfferPaidStage {
   return stage === "paid150" || stage === "paid300";
 }
 

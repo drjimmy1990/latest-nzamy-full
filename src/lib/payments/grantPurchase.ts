@@ -30,6 +30,14 @@
  *             owner 18 Nov) the plan's library-assistant points:
  *             credit_wallet_points(user, 50 / 120 / 300, 'plan', the grant's
  *             end, order, scope 'library_agent') — creditLibraryPlanPoints.
+ *   laws-offer (l28 Track O, the paid /laws-offer welcome month) → the
+ *             laws_offer_paid_grant RPC (20261229_10), atomic under the free
+ *             path's per-user lock: lib-m1 for 30 days on the order, the
+ *             fallback points and memo credit rules, the laws_offer_claims row.
+ *               granted / already (this order's claim) → granted;
+ *               claimed (he claimed the offer before) → { ok: true,
+ *                 alreadyEntitled: true }: nothing granted, refund review;
+ *               ok false, an unknown answer, an RPC error → not ok (retried).
  *   topup   → credit_points(user, points, 'purchase', now + validity months, order).
  *   membership (P3, lawyer-founder-2026) → deps.activateFounder(order) — the
  *             founder_activate RPC (20261101_10), which allocates the seat,
@@ -78,6 +86,7 @@ import { resolveItem, type Billing, type PayableItem } from "./catalog.ts";
 import { addMonthsUtc, isMissingPaymentsObject, planWindow } from "./fulfillDecision.ts";
 import { readLibraryPlanPoints } from "../points/pointsSettings.ts";
 import { grantedTopupPoints } from "./topupBonus.ts";
+import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
 
 /** The columns of a claimed payment_orders row a grant reads. */
 export interface PurchaseOrder {
@@ -239,6 +248,21 @@ async function grantOrderLibrary(
   return { ok: false, error: `library grant: ${grant.error}`, missing: isMissingPaymentsObject(grant.code) };
 }
 
+/**
+ * l28 Track O: a paid laws-offer order — laws_offer_paid_grant does the whole
+ * grant in one transaction (library, points, memo credit, claim) and is
+ * idempotent per order. A claim from before (the free month, another paid
+ * order) grants nothing: the order goes to the refund review.
+ */
+async function grantLawsOffer(admin: SupabaseClient, order: PurchaseOrder): Promise<GrantPurchaseResult> {
+  const { data, error } = await admin.rpc("laws_offer_paid_grant", { p_order: order.id });
+  if (error) return failure("laws_offer_paid_grant", error);
+  const a = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+  if (a?.ok === true && (a.result === "granted" || a.result === "already")) return { ok: true, alreadyEntitled: false };
+  if (a?.ok === true && a.result === "claimed") return { ok: true, alreadyEntitled: true };
+  return { ok: false, error: `laws_offer_paid_grant: ${typeof a?.error === "string" ? a.error : "unexpected answer"}` };
+}
+
 async function grantPlan(
   deps: GrantPurchaseDeps,
   order: PurchaseOrder,
@@ -389,6 +413,8 @@ export async function grantPurchase(
     }
 
     if (item.kind === "library") {
+      // l28 Track O: the welcome month is granted by its own SQL function, never the generic pass
+      if (item.id === LAWS_OFFER_ITEM_ID) return await grantLawsOffer(deps.admin, order);
       if (!item.libraryPlanRef || !item.libraryDays) {
         return { ok: false, error: `library item ${item.id} has no plan or length` };
       }

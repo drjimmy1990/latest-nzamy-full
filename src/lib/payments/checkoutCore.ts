@@ -135,7 +135,16 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MoyasarClient } from "./moyasarClient.ts";
-import { buyerAllowed, PAYABLE_ITEMS, quote, resolveItem, type Billing, type PayableItem } from "./catalog.ts";
+import { buyerAllowed, PAYABLE_ITEMS, quote, quoteLawsOffer, resolveItem, type Billing, type PayableItem } from "./catalog.ts";
+import { LAWS_OFFER_ITEM_ID, isPaidStage, type LawsOfferPaidStage } from "../campaigns/lawsOfferStage.ts";
+import {
+  LAWS_OFFER_CODES,
+  LAWS_OFFER_FREE_NOW_AR,
+  LAWS_OFFER_NO_COUPON_AR,
+  LAWS_OFFER_UNAVAILABLE_AR,
+  lawsOfferGateRefusal,
+  type LawsOfferGate,
+} from "../campaigns/lawsOfferCheckout.ts";
 import { checkMinTopup } from "./minTopup.ts";
 import { readConsultantStanding } from "../auth/consultantScopeServer.ts";
 import { CONSULTANT_REFUSED_PLAN_ID_LIST } from "../pricing/audienceForUserType.ts";
@@ -299,6 +308,13 @@ export interface CheckoutDeps {
    * activation (3f) needs a verified licence. Absent → not asked.
    */
   licenceFacts?: (userId: string, userType: string) => Promise<LicenceFacts | null>;
+  /**
+   * Batch l28 Track O (lawsOfferCheckout.ts): the paid /laws-offer welcome
+   * month's gates and stage — the route's laws_offer_paid_check RPC, parsed
+   * (null when unreadable). Asked only for the item `laws-offer` (step 2L).
+   * Absent, a throw or null → 503, nothing written.
+   */
+  lawsOfferGate?: (userId: string) => Promise<LawsOfferGate | null>;
 }
 
 export interface CheckoutInput {
@@ -544,6 +560,31 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // 2. the audience, before any price
   const known = resolveItem(input.itemId, catalog);
   if (!known) return fail(400, UNKNOWN_ITEM_AR);
+  // 2L (batch l28 Track O — lawsOfferCheckout.ts). The /laws-offer welcome
+  // month, sold only in a PAID stage: no coupon of any kind (LAWYER30 is the
+  // free stage's path), billed once, Article 18 for anything but a lawyer
+  // account, then the SQL gates in the free path's order (advocate, verified
+  // licence, never claimed, no running library) and the stage on the
+  // database clock — free → «use LAWYER30», legacy → not for sale. Priced at
+  // step 3 from that stage; never a founder discount (3c). Nothing written
+  // on a refusal.
+  let lawsOfferStage: LawsOfferPaidStage | null = null;
+  if (known.id === LAWS_OFFER_ITEM_ID) {
+    if (input.couponCode) return { status: 400, body: { error: LAWS_OFFER_NO_COUPON_AR, code: LAWS_OFFER_CODES.noCoupon } };
+    if (input.billing !== "once") return fail(400, BILLING_NOT_OFFERED_AR);
+    if (userType !== "lawyer") return libraryTrialArticle18Reply(userType);
+    let gate: LawsOfferGate | null = null;
+    try {
+      gate = deps.lawsOfferGate ? await deps.lawsOfferGate(user.id) : null;
+    } catch {
+      gate = null;
+    }
+    if (!gate) return fail(503, LAWS_OFFER_UNAVAILABLE_AR);
+    if (!gate.ok) return lawsOfferGateRefusal(gate, userType);
+    if (gate.stage === "free") return { status: 410, body: { error: LAWS_OFFER_FREE_NOW_AR, code: LAWS_OFFER_CODES.freeNow } };
+    if (!isPaidStage(gate.stage)) return fail(410, NOT_FOR_SALE_AR);
+    lawsOfferStage = gate.stage;
+  }
   // 2t (batch l20, LAWYER30 spec v3.4 — libraryTrialCore.ts). A code that is
   // a free-month campaign's (read from verified_library_trial_campaign, never
   // from code) is answered here and never reaches the ordinary coupons
@@ -657,7 +698,8 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // charged while its campaign runs and never after
   const now = deps.now?.() ?? new Date();
   const vatPct = input.vatPercent;
-  const q = quote(input.itemId, input.billing, catalog, now, vatPct);
+  // l28 Track O: the welcome month at the stage the gate read (never the generic quote, which refuses it)
+  const q = lawsOfferStage ? quoteLawsOffer(lawsOfferStage, catalog, vatPct) : quote(input.itemId, input.billing, catalog, now, vatPct);
   if (!q.ok) {
     if (q.error === "not_for_sale") return fail(410, NOT_FOR_SALE_AR);
     return fail(400, q.error === "unknown_item" ? UNKNOWN_ITEM_AR : BILLING_NOT_OFFERED_AR);
@@ -723,7 +765,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // it is what the buyer already paid — and still comes off after.
   let founderMeta: Record<string, unknown> | null = null;
   let founderQuote: { listNet: number; founderDiscount: number } | null = null;
-  if (founderDiscountApplies(q.item.kind)) {
+  if (!lawsOfferStage && founderDiscountApplies(q.item.kind)) {
     const founder = await isActiveFounder(admin, user.id, now);
     if (founder === null) return fail(503, FOUNDER_DISCOUNT_FAILED_AR);
     if (founder) {
@@ -846,6 +888,8 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
       ...(input.attribution ? { attribution: input.attribution } : {}),
       ...(input.analytics ? { analytics: input.analytics } : {}),
       ...(input.gatewayMode ? { gateway_mode: input.gatewayMode } : {}),
+      // l28 Track O: the stage this order was priced in (laws_offer_paid_grant records it on the claim)
+      ...(lawsOfferStage ? { laws_offer: { stage: lawsOfferStage } } : {}),
       // l9: a founder discount that beat the launch price replaces it (never both)
       ...(q.launch && !founderMeta
         ? { launch: { campaign_id: q.launch.campaignId, list_net_halalas: q.launch.listNetHalalas } }

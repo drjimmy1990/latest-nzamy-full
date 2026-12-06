@@ -34,6 +34,7 @@
 
 import { riyadhDay } from "./campaigns.ts";
 import { LIBRARY_ELIGIBLE_USER_TYPES } from "../library/libraryPurchaseEligibility.ts";
+import { LAWS_OFFER_ITEM_ID, type LawsOfferPaidStage } from "../campaigns/lawsOfferStage.ts";
 
 /** A subscription cycle: 1, 3, 6 or 12 calendar months. */
 export type Cycle = "monthly" | "quarterly" | "semiannual" | "yearly";
@@ -163,6 +164,14 @@ export interface BookEntry {
    * points). Absent on every other entry.
    */
   readonly libraryByCycle?: Readonly<Partial<Record<Cycle, LibraryPart>>>;
+  /**
+   * Batch l28 Track O: the /laws-offer welcome month's price per PAID stage
+   * (whole SAR before VAT), on the one entry `laws-offer`. It lists no
+   * billing in `prices`, so no generic path (pricing pages, admin coupons,
+   * grantable plans, the site assistant, quote()) ever sells it; checkout
+   * prices it only through catalog.quoteLawsOffer with the stage it read.
+   */
+  readonly stagePrices?: Readonly<Record<LawsOfferPaidStage, number>>;
 }
 
 /** The library half of a bundle cycle: the library plan it grants and for how many days. */
@@ -178,6 +187,7 @@ function freezeEntry(entry: BookEntry): BookEntry {
     for (const part of Object.values(entry.libraryByCycle)) if (part) Object.freeze(part);
     Object.freeze(entry.libraryByCycle);
   }
+  if (entry.stagePrices) Object.freeze(entry.stagePrices);
   if (Array.isArray(entry.buyers)) Object.freeze(entry.buyers);
   if (entry.launchPrices) {
     for (const lp of entry.launchPrices) {
@@ -463,6 +473,22 @@ export const PRICE_BOOK: Readonly<Record<string, BookEntry>> = Object.freeze({
   "topup-5000": topup("topup-5000", "شحن ٥٬٠٠٠ (٥٬٠٠٠ نقطة)", 5000, 5000, 12, PROFESSIONAL_BUYERS),
   "topup-10000": topup("topup-10000", "شحن ١٠٬٠٠٠ (١٠٬٠٠٠ نقطة)", 10000, 10000, 12, PROFESSIONAL_BUYERS),
   "lawyer-founder-2026": membership("lawyer-founder-2026", "باقة المحامي المؤسس", 2996, ["lawyer"]),
+  // Batch l28 Track O (owner package 6 Dec 2026 §٥ + his 3-stage spec): the
+  // /laws-offer welcome month once its free stage ends — 150 SAR before VAT
+  // from day 10 to day 40 after the stored start, then 300 for good. The same
+  // month as LAWYER30 (lib-m1, 30 days, billed once, no renewal), for a
+  // practising lawyer only (Article 18; the SQL gate checks advocate, licence,
+  // once, no running library). No listed billing: never on sale generically.
+  [LAWS_OFFER_ITEM_ID]: freezeEntry({
+    id: LAWS_OFFER_ITEM_ID,
+    kind: "library",
+    labelAr: "عرض المكتبة الترحيبي للمحامين — ٣٠ يومًا",
+    prices: {},
+    libraryPlanRef: "lib-m1",
+    libraryDays: 30,
+    buyers: ["lawyer"],
+    stagePrices: { paid150: 150, paid300: 300 },
+  }),
 });
 
 // ── lookups ─────────────────────────────────────────────────────────────────

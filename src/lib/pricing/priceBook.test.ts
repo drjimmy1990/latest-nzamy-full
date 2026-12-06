@@ -86,6 +86,8 @@ test("owner package 30 Oct 2026 (٢٩٩–٣٠٢): the book holds the revised do
     "topup-10000": { once: 10000 },
     // P3: the lawyer founder membership, one payment of 2,996 before VAT
     "lawyer-founder-2026": { once: 2996 },
+    // l28 Track O: no listed billing — its 150 / 300 live in stagePrices (lawsOfferCheckout.test.ts)
+    "laws-offer": {},
   };
   assert.deepEqual(Object.keys(PRICE_BOOK).sort(), Object.keys(want).sort());
   for (const [id, prices] of Object.entries(want)) {
@@ -135,7 +137,8 @@ test("no entry is retired or coming soon but topup-50 (l12, owner Q87); the prof
     // ind-preventive / ind-litigation: every cycle retired, so not on sale
     // (the entry carries no `retired` flag of its own: its prices do).
     const allRetired = entry.id === "ind-preventive" || entry.id === "ind-litigation";
-    assert.equal(isOnSale(entry), !allRetired, entry.id);
+    // l28 Track O: laws-offer lists no billing (stagePrices only), so it is never on sale generically
+    assert.equal(isOnSale(entry), !allRetired && entry.id !== "laws-offer", entry.id);
     for (const [billing, p] of Object.entries(entry.prices)) {
       const retired =
         (billing === "monthly" && PROFESSIONAL_MONTHLY_RETIRED.includes(entry.id)) ||

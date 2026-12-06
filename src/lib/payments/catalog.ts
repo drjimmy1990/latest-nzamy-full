@@ -43,6 +43,7 @@ import {
   type LibraryPlanRef,
   type ServerTierLiteral,
 } from "../pricing/priceBook.ts";
+import { LAWS_OFFER_ITEM_ID, isPaidStage, type LawsOfferPaidStage, type LawsOfferStage } from "../campaigns/lawsOfferStage.ts";
 
 export type { Billing, LibraryPart, LibraryPlanRef, ServerTierLiteral };
 export type ItemKind = BookItemKind;
@@ -83,6 +84,8 @@ export type PayableItem = Readonly<{
   buyers: Readonly<string[]> | "any";
   /** The book's launch prices (SAR); quote() charges one only while its campaign runs (owner ٣٠٣). */
   launchPrices?: readonly LaunchPrice[];
+  /** l28 Track O: halalas before VAT per paid /laws-offer stage (laws-offer only; quoteLawsOffer). */
+  stagePrices?: Readonly<Record<LawsOfferPaidStage, number>>;
 }>;
 
 export const VAT_PERCENT = 15;
@@ -124,6 +127,9 @@ function toPayable(entry: BookEntry): PayableItem {
     saveCard: entry.kind === "plan", // never for "membership": billed once, no auto-renew
     buyers: entry.buyers === "any" ? "any" : Object.freeze([...entry.buyers]),
     ...(entry.launchPrices ? { launchPrices: entry.launchPrices } : {}),
+    ...(entry.stagePrices
+      ? { stagePrices: Object.freeze({ paid150: entry.stagePrices.paid150 * SAR, paid300: entry.stagePrices.paid300 * SAR }) }
+      : {}),
   };
   return Object.freeze(item);
 }
@@ -245,6 +251,27 @@ export function quote(
     totalHalalas: charged + vatHalalas,
     launch: lp ? { campaignId: lp.campaignId, listNetHalalas: netHalalas, endsOn: lp.endsOn } : null,
   };
+}
+
+/**
+ * l28 Track O: the price of the /laws-offer welcome month in `stage` — the
+ * stage the SERVER read for this request (laws_offer_paid_check), never one
+ * sent by the browser: 150 / 300 SAR before VAT, VAT on top by the same rule
+ * as quote() (15 %, or 0 before the VAT number is saved). Billed once, no
+ * launch price. In `free` (the LAWYER30 coupon) and `legacy` it is not for
+ * sale. The generic quote() refuses the item (no listed billing).
+ */
+export function quoteLawsOffer(
+  stage: LawsOfferStage,
+  catalog: Readonly<Record<string, PayableItem>> = PAYABLE_ITEMS,
+  vatPercent: number = VAT_PERCENT,
+): QuoteResult {
+  const item = resolveItem(LAWS_OFFER_ITEM_ID, catalog);
+  if (!item || !item.stagePrices) return { ok: false, error: "unknown_item" };
+  if (!isPaidStage(stage)) return { ok: false, error: "not_for_sale" };
+  const net = item.stagePrices[stage];
+  const vatHalalas = Math.round((net * (vatPercent === 0 ? 0 : VAT_PERCENT)) / 100);
+  return { ok: true, item, vatMode: "exclusive", netHalalas: net, vatHalalas, totalHalalas: net + vatHalalas, launch: null };
 }
 
 /**
