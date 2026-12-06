@@ -13,6 +13,7 @@ import {
   parseLibraryReaderDisplay,
   type LibraryReaderDisplay,
 } from "./readerDisplaySettings";
+import { supabaseServerUrl } from "@/lib/supabase/serverRoute";
 
 const TTL_MS = 60 * 1000;
 const FAIL_TTL_MS = 15 * 1000;
@@ -22,7 +23,7 @@ let cached: { value: LibraryReaderDisplay; expiresAt: number } | null = null;
 let inflight: Promise<LibraryReaderDisplay> | null = null;
 
 async function fetchSetting(): Promise<{ value: LibraryReaderDisplay; ok: boolean }> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return { value: LIBRARY_READER_DISPLAY_DEFAULTS, ok: false };
   try {

@@ -43,9 +43,10 @@ test('proxy.ts: isProtectedApiPath parses Bearer token case-insensitively and tr
 });
 
 test('proxy.ts: isProtectedApiPath attaches Authorization header to createServerClient options', () => {
+  // supabaseServerOptions(headers) puts them in global.headers (serverRoute.test.ts)
   assert.match(
     proxySource,
-    /global:\s*\{\s*headers:\s*\{\s*Authorization:\s*authHeader,?\s*\},?\s*\}/,
+    /supabaseServerOptions\(\s*authHeader\s*&&\s*bearerToken\s*\?\s*\{\s*Authorization:\s*authHeader,?\s*\}/,
     'proxy.ts must provide global.headers.Authorization to createServerClient when Bearer is present',
   );
 });
@@ -103,9 +104,10 @@ test('server.ts: createClient inspects headers() for authorization inside a try-
 });
 
 test('server.ts: passes global Authorization header to createServerClient for Bearer requests', () => {
+  // supabaseServerOptions(headers) puts them in global.headers (serverRoute.test.ts)
   assert.match(
     serverSource,
-    /global:\s*\{\s*headers:\s*\{\s*Authorization:\s*authHeader,?\s*\},?\s*\}/,
+    /supabaseServerOptions\(\s*authHeader\s*&&\s*bearerToken\s*\?\s*\{\s*Authorization:\s*authHeader,?\s*\}/,
     'server.ts must pass Authorization header to PostgREST via global options',
   );
 });

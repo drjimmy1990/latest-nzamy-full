@@ -28,6 +28,7 @@ import {
   type AdminPricingCatalogRow,
   type PricingCatalogSource,
 } from "../pricingRepository.ts";
+import { supabaseServerUrl } from "../supabase/serverRoute.ts";
 
 export const CLIENT_PRICING_REST_QUERY =
   "select=*&audience=in.(individual,corporate)&or=(enabled.eq.true,metadata->>adminHidden.eq.true)&order=category_id.asc,service_id.asc";
@@ -50,7 +51,7 @@ export async function loadClientPricingCatalog(
   fetchImpl: typeof fetch = fetch,
   timeoutMs: number = CLIENT_PRICING_TIMEOUT_MS,
 ): Promise<{ catalog: ClientServiceCatalogItem[]; source: PricingCatalogSource }> {
-  const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseUrl = process.env.SUPABASE_URL ?? supabaseServerUrl();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceRoleKey) return codeCatalog();
 

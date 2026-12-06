@@ -27,6 +27,7 @@
  * per call and never logged. No node: imports (crypto.subtle only).
  */
 import { mayBeHeld, signupPhoneOtpFrom, SIGNUP_PHONE_OTP_KEY, type SignupPhoneOtpSetting } from "./phoneOtpRules.ts";
+import { supabaseServerUrl } from "../supabase/serverRoute.ts";
 
 const SETTING_TTL_MS = 30 * 1000;
 const SETTING_RETRY_MS = 15 * 1000;
@@ -42,7 +43,7 @@ let settingInflight: Promise<SignupPhoneOtpSetting> | null = null;
 const passes = new Map<string, number>();
 
 function rest(): { url: string; key: string } | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return { url: url.replace(/\/+$/, ""), key };

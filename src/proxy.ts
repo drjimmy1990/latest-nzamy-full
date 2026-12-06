@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { supabaseServerOptions } from "@/lib/supabase/serverRoute";
 import { needsOnboarding } from "@/lib/auth/onboardingGate";
 import {
   dashboardPathFor,
@@ -587,6 +588,7 @@ async function applyCheckoutStartLimit(req: NextRequest, pathname: string): Prom
                 cookiesToSet.forEach(({ name, value, options }) => next.cookies.set(name, value, options));
               },
             },
+            ...supabaseServerOptions(),
           },
         );
         const { data: { user } } = await (bearerToken
@@ -677,6 +679,7 @@ async function applyPhoneGateApi(
             cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
           },
         },
+        ...supabaseServerOptions(),
       },
     );
     const {
@@ -737,6 +740,7 @@ async function signedInSignupPageRedirect(req: NextRequest, pathname: string): P
             cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
           },
         },
+        ...supabaseServerOptions(),
       },
     );
     const {
@@ -832,6 +836,7 @@ async function applyLibraryReadQuota(req: NextRequest, pathname: string): Promis
             );
           },
         },
+        ...supabaseServerOptions(),
       },
     );
     const { data: { user }, error } = await (bearerToken
@@ -1105,15 +1110,10 @@ async function proxyRoutes(req: NextRequest) {
             );
           },
         },
-        ...(authHeader && bearerToken
-          ? {
-              global: {
-                headers: {
-                  Authorization: authHeader,
-                },
-              },
-            }
-          : {}),
+        // the native app's bearer token, and the on-host route (serverRoute.ts)
+        ...supabaseServerOptions(
+          authHeader && bearerToken ? { Authorization: authHeader } : undefined,
+        ),
       },
     );
     const {
@@ -1317,6 +1317,7 @@ async function proxyRoutes(req: NextRequest) {
             );
           },
         },
+        ...supabaseServerOptions(),
       },
     );
 

@@ -105,7 +105,8 @@ test("a failed list read: the client list during the build, a throw at run time 
 
 test("the list read: cookie-less service client, cached per window, newest first with a unique tiebreak, card columns only", () => {
   const data = read("./_blogData.ts");
-  assert.doesNotMatch(data, /@\/lib\/supabase\/server/, "no cookie-bound client inside unstable_cache");
+  // the cookie-bound server.ts — not serverRoute.ts, the on-host route
+  assert.doesNotMatch(data, /@\/lib\/supabase\/server["']/, "no cookie-bound client inside unstable_cache");
   assert.match(data, /unstable_cache\(/);
   assert.match(data, /revalidate: BLOG_LIST_REVALIDATE/);
   assert.match(data, /\.select\(BLOG_LIST_COLUMNS, \{ count: "exact" \}\)/);

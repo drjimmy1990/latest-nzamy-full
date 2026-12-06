@@ -10,6 +10,7 @@
  * numbers), so the code works before 20261128_30 seeds the rows.
  */
 import { guardSettingsFromRows, LIBRARY_GUARD_DEFAULTS, LIBRARY_PUBLIC_PROTECTION_KEY, PUBLIC_FULL_RULINGS_KEY, LIBRARY_FEQH_FREE_PAGES_KEY, type LibraryGuardSettings } from "./publicGuard";
+import { supabaseServerUrl } from "@/lib/supabase/serverRoute";
 
 const TTL_MS = 60 * 1000;
 const FAIL_TTL_MS = 15 * 1000;
@@ -19,7 +20,7 @@ let cached: { value: LibraryGuardSettings; expiresAt: number } | null = null;
 let inflight: Promise<LibraryGuardSettings> | null = null;
 
 async function fetchSettings(): Promise<{ value: LibraryGuardSettings; ok: boolean }> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return { value: LIBRARY_GUARD_DEFAULTS, ok: false };
   try {

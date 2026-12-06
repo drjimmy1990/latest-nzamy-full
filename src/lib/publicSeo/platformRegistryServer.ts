@@ -16,12 +16,13 @@
  */
 import "server-only";
 import { EMPTY_REGISTRY, PLATFORM_REGISTRY_KEYS, registryFromRows, type PlatformRegistry } from "./platformRegistry";
+import { supabaseServerUrl } from "@/lib/supabase/serverRoute";
 
 export const PLATFORM_REGISTRY_REVALIDATE_SECONDS = 300;
 const TIMEOUT_MS = 1_500;
 
 export async function loadPlatformRegistry(): Promise<PlatformRegistry> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return EMPTY_REGISTRY;
   try {

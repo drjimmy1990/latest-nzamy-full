@@ -33,6 +33,7 @@ import {
   type ListCapSettings,
   type ListLimitNotice,
 } from "./publicListCap";
+import { supabaseServerUrl } from "@/lib/supabase/serverRoute";
 
 const TTL_MS = 60 * 1000;
 const FAIL_TTL_MS = 15 * 1000;
@@ -44,7 +45,7 @@ let inflight: Promise<ListCapSettings> | null = null;
 let functionMissingUntil = 0;
 
 async function fetchSettings(): Promise<{ value: ListCapSettings; ok: boolean }> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return { value: listCapSettingsFromRow(null), ok: false };
   try {
@@ -85,7 +86,7 @@ export async function loadListCapSettings(): Promise<ListCapSettings> {
 
 async function callHit(subjects: string[], items: string[]): Promise<unknown> {
   if (Date.now() < functionMissingUntil) return null;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseServerUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   const res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/library_public_list_hit`, {
