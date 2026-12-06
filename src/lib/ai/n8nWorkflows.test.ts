@@ -1416,7 +1416,7 @@ test("a case job's format failure says why: the parser's message and the finish 
     const bad = runCode(def(tool).parse, pkg(tool, {}), reply('{"summary": "نص", "points": [}'))[0].json;
     assert.equal(bad.status, "failed", tool);
     assert.equal(bad.error.code, "schema_invalid", tool);
-    assert.match(bad.error.message, /^the reply is not valid JSON: \S.{0,159} \(finish: MAX_TOKENS, thinking tokens: 7\)$/s, tool);
+    assert.match(bad.error.message, /^the reply is not valid JSON: \S[\s\S]{0,159} \(finish: MAX_TOKENS, thinking tokens: 7\)$/, tool);
     const none = runCode(def(tool).parse, pkg(tool, {}), reply("لا أستطيع"))[0].json;
     assert.equal(none.error.message, "no JSON object in the reply (finish: MAX_TOKENS, thinking tokens: 7)", tool);
     const ok = runCode(def(tool).parse, pkg(tool, {}), reply('{"summary":"نص"}'))[0].json;

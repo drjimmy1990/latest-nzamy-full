@@ -101,7 +101,8 @@ const FIRM_LITIGATION_ROLES = ["managing_partner", "partner", "senior_lawyer", "
 // of who may hand a case to a guest (tracking_link_maker_ok, 20261025_32,
 // review 2026-10-25); he reads his assigned cases through the documents,
 // archive, hearings and tasks pages.
-const FIRM_CASE_VIEW_ROLES = [...FIRM_LEGAL_ROLES, "legal_secretary", "compliance_manager"] as const;
+/** The firm roles that open «قضايا المكتب» — also who reads colleagues' shared thinking spaces (ENH-15, thinkingSpace.ts). */
+export const FIRM_CASE_VIEW_ROLES = [...FIRM_LEGAL_ROLES, "legal_secretary", "compliance_manager"] as const;
 const FIRM_TEAM_ADMIN_ROLES = ["managing_partner", "office_admin", "hr_manager"] as const;
 const FIRM_BILLING_ROLES = ["managing_partner", "partner", "finance_manager", "office_admin"] as const;
 

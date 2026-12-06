@@ -10288,3 +10288,26 @@ select 'library_basis_alerts_resolve: the final UPDATE on its temp table has WHE
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.library_basis_alerts_resolve()')), false) as ok;
 -- <<< verify:basis_alerts_resolve_where
+
+-- >>> verify:enh15_thinking_spaces (ENH-15 «مساحة التفكير الحر»: one space per lawyer, owner-only RLS, shared spaces reach colleagues only through the server)
+-- Run 20261227_10 (any time before the deploy that ships the space). Before it: f. After it: t.
+select 'enh15 thinking_spaces: table with RLS on, exactly 4 policies all scoped to owner_user_id = auth.uid() (no member policy), thinking_space_firm_ok(uuid) security definer, the share guard trigger, the unshare-on-leave trigger on firm_members, no anon grant (run 20261227_10)' as check,
+       case when to_regclass('public.thinking_spaces') is null then false else
+         coalesce((select relrowsecurity from pg_catalog.pg_class where oid = to_regclass('public.thinking_spaces')), false)
+         and coalesce((select count(*) = 4 from pg_catalog.pg_policy where polrelid = to_regclass('public.thinking_spaces')), false)
+         and not exists (select 1 from pg_catalog.pg_policy p
+                          where p.polrelid = to_regclass('public.thinking_spaces')
+                            and coalesce(pg_catalog.pg_get_expr(p.polqual, p.polrelid), pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid)) !~ 'owner_user_id = auth\.uid\(\)')
+         and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                         from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.thinking_space_firm_ok(uuid)')), false)
+         and exists (select 1 from pg_catalog.pg_trigger t
+                      where t.tgrelid = to_regclass('public.thinking_spaces') and t.tgname = 'trg_thinking_spaces_share_guard' and t.tgenabled <> 'D')
+         and exists (select 1 from pg_catalog.pg_trigger t
+                      where t.tgrelid = to_regclass('public.firm_members') and t.tgname = 'trg_thinking_spaces_unshare_on_leave' and t.tgenabled <> 'D')
+         and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                         from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.thinking_spaces_unshare_on_leave()')), false)
+         and not coalesce(has_table_privilege('anon', 'public.thinking_spaces', 'SELECT'), true)
+         and not coalesce(has_function_privilege('anon', 'public.thinking_space_firm_ok(uuid)', 'EXECUTE'), true)
+         and not coalesce(has_column_privilege('authenticated', 'public.thinking_spaces', 'owner_user_id', 'UPDATE'), true)
+       end as ok;
+-- <<< verify:enh15_thinking_spaces

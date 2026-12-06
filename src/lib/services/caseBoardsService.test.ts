@@ -53,12 +53,20 @@ test("the map loads and saves the chosen board; the default board is unchanged; 
   assert.match(view, /getCaseGraph\(caseId, boardRef\.current\)/);
   assert.match(view, /saveCaseGraph\(caseId, p, boardRef\.current\)/);
   assert.match(view, /nzamy:case-graph-draft:\$\{userId\}:\$\{caseId\}\$\{boardId \? `:\$\{boardId\}` : ""\}/, "a board's unsaved draft is its own");
+  // ENH-15: the new map reads and writes the same board, with the same draft key.
+  const hook = read("src/components/dashboard/caseMap/useCaseMapPersistence.ts");
+  assert.match(hook, /getCaseGraph\(caseId, boardRef\.current\)/);
+  assert.match(hook, /saveCaseGraph\(caseId, p, boardRef\.current\)/);
+  const draft = read("src/components/dashboard/caseMap/caseMapDraft.ts");
+  assert.match(draft, /nzamy:case-graph-draft:\$\{userId\}:\$\{caseId\}\$\{boardId \? `:\$\{boardId\}` : ""\}/);
+  // both case files mount the one shell, which owns the switcher and the open board
+  const shell = read("src/components/dashboard/caseMap/CaseMap.tsx");
+  assert.equal(shell.match(/key=\{`\$\{board \?\? "main"\}:\$\{rev\}`\}[^\n]*boardId=\{board\}/g)?.length, 1, "one mount; full screen shows the same board");
+  assert.match(shell, /<CaseBoardSwitcher caseId=\{caseId\}/);
   const lawyer = read("src/app/dashboard/lawyer/cases/[id]/page.tsx");
-  assert.equal(lawyer.match(/key=\{`\$\{graphBoard \?\? "main"\}:\$\{graphBoardRev\}`\}[^\n]*boardId=\{graphBoard\}/g)?.length, 2, "inline and fullscreen show the same board");
-  assert.match(lawyer, /<CaseBoardSwitcher caseId=\{id\}/);
+  assert.match(lawyer, /<CaseMap caseId=\{id\}/);
   const firm = read("src/app/dashboard/firm/cases/[id]/LegalCanvas.tsx");
-  assert.match(firm, /<CaseBoardSwitcher caseId=\{caseId\}/);
-  assert.match(firm, /boardId=\{board\}/);
+  assert.match(firm, /<CaseMap caseId=\{caseId\}/);
   const sw = read("src/app/dashboard/business/kanban/CaseBoardSwitcher.tsx");
   assert.match(sw, /<option value="">اللوحة الرئيسية<\/option>/);
   assert.match(sw, /current\?\.isOwn && \(/, "delete is offered to the board's creator only");

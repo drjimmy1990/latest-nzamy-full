@@ -195,6 +195,9 @@ function methodBody(src: string, meth: string): string | null {
 /** [route under src/app/api/v1, method, feature] — the paid office writes (ق٢٦-٤ / ق٢٦-٥). */
 const GATED: Array<[string, string, string]> = [
   ["lawyer/case-board/[caseId]", "PUT", "cases"],
+  // ENH-15 «مساحة التفكير الحر» on the office map page («إدارة المكتب», as its case board)
+  ["lawyer/thinking-space", "PUT", "cases"],
+  ["lawyer/thinking-space", "PATCH", "cases"],
   ["lawyer/case-graph/[caseId]", "PUT", "cases"],
   ["lawyer/case-graph/[caseId]/boards", "POST", "cases"],
   ["lawyer/case-graph/[caseId]/boards/[boardId]", "PUT", "cases"],

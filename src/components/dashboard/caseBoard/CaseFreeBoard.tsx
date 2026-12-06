@@ -17,7 +17,7 @@
  * case with no board opens on an honest empty state.
  *
  * Built on @xyflow/react — the canvas library the office map already uses
- * (OfficeGraphView). The case map itself is hand-drawn with no library; its
+ * (OfficeGraphView) and, since ENH-15, the strategic case map too. The
  * autosave controller (caseGraphAutosave.ts: debounce, retries, conflict
  * stop) is reused here as is.
  *
@@ -61,6 +61,7 @@ import {
 import { FreeBoardReadError, getFreeBoard, saveFreeBoard } from "@/lib/services/caseFreeBoardService";
 import { GraphAutosave, canonicalJson, type AutosaveStatus } from "@/lib/services/caseGraphAutosave";
 import { toArabicDigits } from "@/lib/services/arabicCount";
+import { CaseMapToolbarPortal } from "@/components/dashboard/caseMap/CaseMapToolbarSlot";
 
 type CardData = { title: string; text: string; color: FreeBoardColor };
 type CardNode = Node<CardData, "card">;
@@ -408,7 +409,8 @@ function FreeBoardCanvas({ caseId, isDark }: { caseId: string; isDark: boolean }
   const full = nodes.length >= FREE_BOARD_LIMITS.cards;
   return (
     <div className="h-full flex flex-col">
-      <div className={`px-3 py-2 border-b flex flex-wrap items-center gap-2 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
+      {/* ENH-15: in «خريطة القضية» these sit in the shell's one bar (CaseMapToolbarSlot). */}
+      <CaseMapToolbarPortal inlineClassName={`px-3 py-2 border-b flex flex-wrap items-center gap-2 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
         <button
           type="button"
           onClick={addCard}
@@ -433,7 +435,7 @@ function FreeBoardCanvas({ caseId, isDark }: { caseId: string; isDark: boolean }
         <span className={`mr-auto text-[11px] ${status === "retrying" ? "text-amber-500" : muted}`} aria-live="polite">
           {STATUS_TEXT[status] ?? ""}
         </span>
-      </div>
+      </CaseMapToolbarPortal>
 
       {status === "conflict" && (
         <div className={`px-3 py-2 text-[12px] flex flex-wrap items-center gap-2 ${isDark ? "bg-amber-500/10 text-amber-300" : "bg-amber-50 text-amber-800"}`} role="alert">
