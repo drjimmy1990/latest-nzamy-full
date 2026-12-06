@@ -8,11 +8,19 @@
  * numbers appear after mount, so a cached page never shows a stale count (the
  * SSR cached-date trap). At zero it calls `onEnd` once and shows the closed
  * line; the activation itself is refused by the redeem function then too.
+ *
+ * l28 (Track O): `label` replaces the default line («ينتهي العرض بتوقيت
+ * الرياض (…) خلال:») — the stages' own words, e.g. «المرحلة ٢ (سعر ١٥٠ ر.س…)»
+ * — and `endedText` the closed line. The default line names the LAST day
+ * before an exclusive end (ends_at − 1 ms): the l28 setter stores the free
+ * end as 20 Dec 00:00 Riyadh, whose last day is 19 Dec; a «23:59:59» end
+ * keeps its own day.
  */
 import { useEffect, useRef, useState } from "react";
 import { libraryEndsAtAr } from "@/lib/libraryAccess";
 import { CAMPAIGN_ENDED_AR, countdownParts, twoDigitsAr, type CountdownParts } from "@/lib/campaigns/libraryTrialOffer";
 import { toArabicDigits } from "@/lib/services/arabicCount";
+import { lastInstantMs } from "@/lib/campaigns/lawsOfferStage";
 
 const UNITS: Array<[keyof Omit<CountdownParts, "done">, string]> = [
   ["days", "يوم"],
@@ -27,6 +35,8 @@ export function CampaignCountdown({
   onEnd,
   compact = false,
   tone = "dark",
+  label,
+  endedText,
 }: {
   endsAt: string;
   offsetMs: number;
@@ -34,6 +44,10 @@ export function CampaignCountdown({
   compact?: boolean;
   /** "dark": on a dark band (light text); "light": on a light card. */
   tone?: "dark" | "light";
+  /** l28: the line above the numbers, instead of «ينتهي العرض بتوقيت الرياض (…) خلال:». */
+  label?: string;
+  /** l28: the line at zero, instead of CAMPAIGN_ENDED_AR. */
+  endedText?: string;
 }) {
   const [parts, setParts] = useState<CountdownParts | null>(null);
   const ended = useRef(false);
@@ -60,13 +74,14 @@ export function CampaignCountdown({
   const text = tone === "dark" ? "text-white" : "text-[#0B3D2E] dark:text-[#E6CD8E]";
   const muted = tone === "dark" ? "text-white/75" : "text-[#4B6158] dark:text-zinc-400";
   if (parts.done) {
-    return <p className={`font-bold ${text}`} role="status">{CAMPAIGN_ENDED_AR}</p>;
+    return <p className={`font-bold ${text}`} role="status">{endedText ?? CAMPAIGN_ENDED_AR}</p>;
   }
-  const until = libraryEndsAtAr(endsAt);
+  const last = lastInstantMs(endsAt);
+  const until = Number.isFinite(last) ? libraryEndsAtAr(new Date(last).toISOString()) : null;
   return (
     <div dir="rtl" className={compact ? "space-y-1" : "space-y-2"}>
       <p className={`text-sm ${muted}`}>
-        ⏳ ينتهي العرض بتوقيت الرياض{until ? ` (${until})` : ""} خلال:
+        {label ? `⏳ ${label}` : <>⏳ ينتهي العرض بتوقيت الرياض{until ? ` (${until})` : ""} خلال:</>}
       </p>
       <div className="flex flex-wrap gap-2" aria-live="off" role="timer">
         {UNITS.map(([key, label]) => (

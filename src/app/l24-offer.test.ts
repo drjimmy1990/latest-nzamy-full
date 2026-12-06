@@ -274,7 +274,8 @@ test("the countdown names «٣١ يناير ٢٠٢٧» once the row ends 2027-01
   assert.equal(libraryEndsAtAr("2027-01-31T20:59:59.000Z"), "٣١ يناير ٢٠٢٧");
   assert.equal(libraryEndsAtAr("2026-12-31T20:59:59.000Z"), "٣١ ديسمبر ٢٠٢٦");
   const cd = code("components/marketing/CampaignCountdown.tsx");
-  assert.ok(cd.includes("const until = libraryEndsAtAr(endsAt);"));
+  // l28: the day named is the last one before an EXCLUSIVE end (ends_at − 1 ms); a 23:59:59 end keeps its day
+  assert.ok(cd.includes("const until = Number.isFinite(last) ? libraryEndsAtAr(new Date(last).toISOString()) : null;"));
   for (const f of ["components/marketing/CampaignCountdown.tsx", "app/laws-offer/page.tsx", "app/laws-offer/_components/LawsOfferStatus.tsx", "components/marketing/GuestOfferPopup.tsx", "lib/campaigns/libraryTrialOffer.ts", "lib/campaigns/lawsOfferV4.ts"]) {
     assert.doesNotMatch(code(f), /٣١ ديسمبر|٣١ يناير|2026-12-31|2027-01-31/, `${f}: the end comes from the campaign row`);
   }
@@ -338,7 +339,8 @@ test("l26: /laws-offer «كم مدة العرض؟» names the campaign's last Ri
   );
   const page = code("app/laws-offer/page.tsx");
   assert.doesNotMatch(page, /عدّادها|يظهر عداد/, "the countdown is not there for every viewer");
-  assert.ok(page.includes("const faq = lawsOfferFaq(riyadhDateAr(Date.parse(campaign.endsAt)));"), "built from the row the page read");
+  // l28: the row's end is exclusive since the stage-1 setter (20 Dec 00:00 Riyadh) — the day named is ends_at − 1 ms
+  assert.ok(page.includes("const faq = lawsOfferFaq(riyadhDateAr(lastInstantMs(campaign.endsAt)));"), "built from the row the page read");
   assert.ok(page.includes("a: lawsOfferDurationAnswerAr(endsOnAr),"));
   assert.ok(page.includes("{faq.map(({ q, a }) => ("));
   assert.ok(!page.includes("{FAQ.map("), "no module-level FAQ left");

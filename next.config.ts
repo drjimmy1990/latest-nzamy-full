@@ -342,6 +342,17 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "private, no-store, max-age=0" },
         ],
       },
+      {
+        // l28 (Track O): the offer's terms follow its stage (free → 150 →
+        // 300 SAR) and the campaign row's dates, read per request — a copy
+        // kept by nginx or Cloudflare would show one stage's price in the
+        // next. Noindex, as /laws-offer.
+        source: "/laws-offer-terms",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+        ],
+      },
     ];
   },
 

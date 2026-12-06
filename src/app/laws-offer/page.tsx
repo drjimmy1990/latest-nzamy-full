@@ -13,6 +13,17 @@ import {
   trialPlanPrice,
 } from "@/lib/campaigns/libraryTrialOffer";
 import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignServer";
+import { readLawsOfferStage, readLawsOfferVatPercent } from "@/lib/campaigns/lawsOfferServer";
+import { isPaidStage, lastInstantMs } from "@/lib/campaigns/lawsOfferStage";
+import {
+  LAWS_OFFER_FAQ_ONCE_Q,
+  LAWS_OFFER_FAQ_PRICE_Q,
+  LAWS_OFFER_FAQ_RENEW_Q,
+  LAWS_OFFER_PAID_PAGE_AR,
+  lawsOfferFreeStageCopy,
+  lawsOfferPaidCopy,
+  type LawsOfferPaidCopy,
+} from "@/lib/campaigns/lawsOfferStageCopy";
 import {
   FREE_HEADLINE_AR,
   FREE_HEADLINE_CLASS,
@@ -39,6 +50,8 @@ import { PulseCard } from "@/components/marketing/PulseCard";
 import { LibraryGifs } from "@/app/founder/_components/LibraryGifs";
 import { SampleMemos } from "@/app/founder/_components/SampleMemos";
 import { LawsOfferStatus } from "./_components/LawsOfferStatus";
+import { LawsOfferPaidStatus } from "./_components/LawsOfferPaidStatus";
+import { LawsOfferVideo } from "./_components/LawsOfferVideo";
 import LibraryCounter from "@/components/marketing/LibraryCounter";
 import VerifiedReviewsSection from "@/components/reviews/VerifiedReviewsSection";
 
@@ -85,24 +98,53 @@ import VerifiedReviewsSection from "@/components/reviews/VerifiedReviewsSection"
  * link to /pricing, the library's screenshots and its plans. It is an ad
  * landing page: noindex, and not in the sitemap. `force-dynamic` (no ISR; the
  * route has no URL params): the state is never baked in at build time.
+ *
+ * l28 (Track O; the owner's 3-stage spec, 6 Dec 2026): the page reads the
+ * offer's STAGE first (platform_settings.laws_offer_stage1_starts_at,
+ * lawsOfferStage.ts). legacy (no start set): exactly as before. free: as
+ * before plus the price-rise line under the free sub-line (and the
+ * countdown's label in LawsOfferStatus). paid150 / paid300: PaidOfferPage —
+ * the LAWYER30 row has ended then, so the campaign row is not read at all
+ * and the page never says «غير متاح» while the paid offer is on sale. The
+ * words per stage: lawsOfferStageCopy.ts. Ends are exclusive (the setter
+ * stores 20 Dec 00:00 Riyadh): the day named is that of ends_at − 1 ms.
+ * Time-dependent HTML is fine here: force-dynamic + «private, no-store»
+ * (next.config.ts), and the countdowns read the server's clock after mount.
  */
 
 export const dynamic = "force-dynamic";
 
 /** One read per request, shared by the metadata and the page. */
 const loadCampaign = cache(() => readLibraryTrialCampaign(new Date()));
+/** l28: the offer's stage, one read per request (before the campaign row). */
+const loadStage = cache(() => readLawsOfferStage(new Date()));
+/** l28: the paid stage's words and prices (VAT read like checkout), or null in legacy / free. */
+const loadPaid = cache(async (): Promise<LawsOfferPaidCopy | null> => {
+  const info = await loadStage();
+  if (!isPaidStage(info.stage)) return null;
+  return lawsOfferPaidCopy({
+    stage: info.stage,
+    vatPercent: await readLawsOfferVatPercent(),
+    saving: SAVING,
+    stageLastDayAr: riyadhDateAr(lastInstantMs(info.endsAt)),
+  });
+});
 
 export async function generateMetadata() {
-  const live = (await loadCampaign())?.state === "live";
+  const paid = await loadPaid();
+  const live = paid !== null || (await loadCampaign())?.state === "live";
   return buildMetadata(
     live
       ? {
-          titleAr: "عرض المكتبة القانونية للمحامين — شهر مجاناً ومذكرة مجانية",
-          titleEn: "Legal Library offer for licensed lawyers — one month free",
-          descriptionAr:
-            "للمحامين المرخّصين الممارسين: شهر كامل في المكتبة القانونية السعودية المنقّحة وصياغة مذكرة قانونية مجانية لأي نوع بكوبون LAWYER30، مع الإحالات الحيّة بجانب كل مادة وأسئلة ترحيبية لباحث المكتبة الذكي، بلا بطاقة بنكية ولا تجديد تلقائي.",
+          titleAr: paid ? paid.metaTitleAr : "عرض المكتبة القانونية للمحامين — شهر مجاناً ومذكرة مجانية",
+          titleEn: paid ? "Legal Library welcome offer for licensed lawyers" : "Legal Library offer for licensed lawyers — one month free",
+          descriptionAr: paid
+            ? paid.descriptionAr
+            : "للمحامين المرخّصين الممارسين: شهر كامل في المكتبة القانونية السعودية المنقّحة وصياغة مذكرة قانونية مجانية لأي نوع بكوبون LAWYER30، مع الإحالات الحيّة بجانب كل مادة وأسئلة ترحيبية لباحث المكتبة الذكي، بلا بطاقة بنكية ولا تجديد تلقائي.",
           path: "/laws-offer",
-          keywords: ["المكتبة القانونية", "عرض المحامين", "LAWYER30", "الأنظمة السعودية"],
+          keywords: paid
+            ? ["المكتبة القانونية", "عرض المحامين", "الأنظمة السعودية"]
+            : ["المكتبة القانونية", "عرض المحامين", "LAWYER30", "الأنظمة السعودية"],
           noIndex: true,
         }
       : {
@@ -234,12 +276,49 @@ function lawsOfferFaq(endsOnAr: string | null): Array<{ q: string; a: string }> 
   ];
 }
 
+/**
+ * l28: the paid stages' questions — the stage's own (price, once, renewal)
+ * and the shared ones that stay true, the memo and the founder answers said
+ * of a paid month.
+ */
+function lawsOfferPaidFaq(paid: LawsOfferPaidCopy): Array<{ q: string; a: string }> {
+  const shared = new Map(lawsOfferFaq(null).map((x) => [x.q, x]));
+  const keep = (q: string) => shared.get(q) ?? null;
+  const stageQ = new Map(paid.faq.map((x) => [x.q, x]));
+  return [
+    stageQ.get(LAWS_OFFER_FAQ_PRICE_Q) ?? null,
+    paid.faq.find((x) => x.q !== LAWS_OFFER_FAQ_PRICE_Q && x.q !== LAWS_OFFER_FAQ_ONCE_Q && x.q !== LAWS_OFFER_FAQ_RENEW_Q) ?? null,
+    keep("هل قراءة المكتبة مقيدة برصيد نقاط؟"),
+    keep("من يحق له الاستفادة من العرض؟"),
+    { q: "ماذا لو اشتركت في باقة المحامي المؤسس قبل انتهاء الشهر؟", a: LAWS_OFFER_PAID_PAGE_AR.founderAnswer },
+    keep("ماذا يحدث لمجلداتي وملاحظاتي بعد انتهاء الشهر؟"),
+    {
+      q: "ما المذكرة المشمولة بالعرض، وكيف أستخدمها؟",
+      a: `مذكرة قانونية واحدة لأي نوع من الأنواع السبعة (${MEMO_KINDS.map((k) => k.label).join("، ")})، مرة واحدة لكل محامٍ (لا تشمل الأعضاء المؤسسين)، ومعها مراجعة ثانية دون مقابل إضافي. ${LAWS_OFFER_PAID_PAGE_AR.memoAnswerTail}، وتُعدّ ${FREE_MEMO_METHOD_AR}، ويراجعها المحامي ويعتمدها قبل تقديمها.`,
+    },
+    stageQ.get(LAWS_OFFER_FAQ_ONCE_Q) ?? null,
+    stageQ.get(LAWS_OFFER_FAQ_RENEW_Q) ?? null,
+    {
+      q: "هل يشمل العرض إدارة المكتب وبقية أعمال الصائغ القانوني؟",
+      a: "يشمل العرض المكتبة القانونية وباحثها الذكي ومذكرة قانونية واحدة. أما بقية أعمال الصائغ القانوني وإدارة المكتب فضمن باقة المحامي المؤسس وباقات المحامين في صفحة التسعير.",
+    },
+  ].filter((x): x is { q: string; a: string } => x !== null);
+}
+
 export default async function LawsOfferPage() {
+  const paid = await loadPaid();
+  if (paid) return <PaidOfferPage paid={paid} endsAt={(await loadStage()).endsAt} />;
   const campaign = await loadCampaign();
   if (campaign?.state !== "live") return <OfferUnavailable />;
+  const info = await loadStage();
+  // l28: stage 1 with the start set — «يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س»; null in legacy
+  const freeLine = lawsOfferFreeStageCopy(info, Date.now(), riyadhDateAr(lastInstantMs(info.endsAt)));
   const signup = readSignupProviderConfig(process.env);
   const licence = licenceStepCopy(signup.ai && signup.instantApproval);
-  const faq = lawsOfferFaq(riyadhDateAr(Date.parse(campaign.endsAt)));
+  // l28: ends are exclusive — the day named is that of ends_at − 1 ms (a 23:59:59 end keeps its day)
+  const faq = lawsOfferFaq(riyadhDateAr(lastInstantMs(campaign.endsAt)));
+  // l28: the owner's «كم سعر الباقة الترحيبية ومدة المرحلة الحالية؟» first, once the start is set
+  if (freeLine) faq.unshift(freeLine.faq);
   const jsonLd = buildLibraryOfferJsonLd({
     description: OFFER_DESCRIPTION,
     couponCode: LIBRARY_TRIAL_COUPON,
@@ -247,7 +326,7 @@ export default async function LawsOfferPage() {
   });
   return (
     <>
-      {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />}
+      <OfferJsonLd jsonLd={jsonLd} />
       <Navbar />
       <main dir="rtl" className="font-body text-[17px] leading-[1.85]">
         {/* ── hero ── */}
@@ -273,6 +352,11 @@ export default async function LawsOfferPage() {
               <p data-free-sub="hero" className="mt-3 text-lg font-bold text-[#E6CD8E]">
                 {FREE_NO_PAY_AR}
               </p>
+              {freeLine && (
+                <p data-stage-line="free" className="mt-2 inline-block rounded-xl border border-[#E6CD8E]/50 bg-[#E6CD8E]/10 px-3 py-1.5 text-[15px] font-bold text-[#E6CD8E]">
+                  {freeLine.heroLineAr}
+                </p>
+              )}
               {SAVING && (
                 <p data-instead-of="hero" className="mt-1 text-base text-[#CFE0D7]">
                   {INSTEAD_OF_AR} <s>{SAVING.totalAr} ر.س</s>
@@ -373,68 +457,7 @@ export default async function LawsOfferPage() {
           </div>
         </section>
 
-        {/* ── l21: the two complete blacked-out samples (owner §12.3: never shortened) ── */}
-        <section id="samples" aria-labelledby="laws-offer-h2x" className={`${light} scroll-mt-20`}>
-          <div className={wrap}>
-            <h2 id="laws-offer-h2x" className={h2}>
-              هكذا تبدو المذكرة المؤصَّلة التي تحصل عليها مجاناً
-            </h2>
-            <p className={sub}>
-              عينتان من مذكرات سابقة، طُمست فيهما كل البيانات التي قد يُستدل بها: الأسماء والهويات والأرقام والتواريخ والمبالغ ووقائع
-              القضية. وهما بكامل بنيتهما وتأصيلهما وأسبابهما ونصوصهما النظامية.
-            </p>
-            <div className="mt-9 rounded-3xl border border-[#D9E1DB] bg-white p-4 shadow-[0_18px_50px_rgba(11,61,46,.07)] dark:border-white/10 dark:bg-[#161b22] sm:p-7">
-              <SampleMemos />
-              <p className="mt-4 text-sm text-[#4B6158] dark:text-zinc-400">
-                <b className="text-[#0B3D2E] dark:text-[#E6CD8E]">ملاحظة:</b> {SAMPLES_NOTE_AR}
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* ── l21: the two live recordings (07 §1 item ٢) ── */}
-        <section aria-labelledby="laws-offer-h2g" className="bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
-          <div className={wrap}>
-            <h2 id="laws-offer-h2g" className={h2}>
-              تسجيلات حيّة من داخل المكتبة
-            </h2>
-            <p className={sub}>ابحث، ثم افتح المادة ولائحتها، واسأل الباحث الذكي فيجيبك بأرقام المواد.</p>
-            <LibraryGifs />
-          </div>
-        </section>
-
-        {/* ── features, real screenshots ── */}
-        <section id="features" aria-labelledby="laws-offer-h2f" className={light}>
-          <div className={wrap}>
-            <h2 id="laws-offer-h2f" className={h2}>
-              لقطات حقيقية لما يُفتح في حسابك
-            </h2>
-            <p className={sub}>شاشات المكتبة وباحثها الذكي كما تظهر داخل نظامي.</p>
-            <div className="mt-10 space-y-12">
-              {FEATURES.map((f) => (
-                <article key={f.title} className="grid items-start gap-6 lg:grid-cols-[.8fr_1.2fr]">
-                  <div>
-                    <h3 className="font-brand text-xl font-bold text-[#0B3D2E] dark:text-[#E6CD8E]">{f.title}</h3>
-                    <p className="mt-2 text-[#4B6158] dark:text-zinc-400">{f.text}</p>
-                    <ul className="mt-3 list-disc space-y-1 ps-5 text-[15px]">
-                      {f.bullets.map((b) => (
-                        <li key={b}>{b}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className={`grid gap-4 ${f.shots.length > 1 ? "sm:grid-cols-2" : ""}`}>
-                    {f.shots.map((s) => (
-                      <figure key={s.src} className="overflow-hidden rounded-2xl border border-[#D9E1DB] bg-white dark:border-white/10 dark:bg-[#161b22]">
-                        <Image src={s.src} alt={s.alt} width={1024} height={640} sizes="(min-width: 1024px) 40vw, 100vw" className="h-auto w-full" />
-                        <figcaption className="px-3 py-2 text-sm text-[#4B6158] dark:text-zinc-400">{s.alt}</figcaption>
-                      </figure>
-                    ))}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
+        <Showcase samplesTitle="هكذا تبدو المذكرة المؤصَّلة التي تحصل عليها مجاناً" />
 
         {/* ── how ── */}
         <section aria-labelledby="laws-offer-h2s" className="bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
@@ -466,48 +489,10 @@ export default async function LawsOfferPage() {
           </div>
         </section>
 
-        {/* ── transparency + the plans after the month (spec §3: not beside the free CTA) ── */}
-        {PLANS.length > 0 && (
-          <section id="pricing" aria-labelledby="laws-offer-h2p" className={light}>
-            <div className={wrap}>
-              <LibraryCounter variant="laws-offer" className="mb-6" />
-              <h2 id="laws-offer-h2p" className={h2}>
-                بعد انتهاء الشهر: لا خصم تلقائي، والاستمرار باختيارك
-              </h2>
-              <p className={sub}>
-                لا نطلب بطاقتك البنكية عند التفعيل، فلا يُخصم منك أي مبلغ بعد انتهاء الشهر. وإن اخترت الاستمرار فهذه باقات المكتبة
-                القانونية (قبل الضريبة)، ويسري عليك أفضل عرض متاح وقت اشتراكك، وتبقى مجلداتك وملاحظاتك في «مكتبتي» محفوظة.
-              </p>
-              <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {PLANS.map((p) => (
-                  <div key={p.id} className={card}>
-                    {p.id === TRIAL?.id && (
-                      <span className="mb-2 inline-block rounded-full bg-[#0B3D2E] px-3 py-0.5 text-xs font-bold text-white">
-                        مشمولة بكوبون {LIBRARY_TRIAL_COUPON}
-                      </span>
-                    )}
-                    <h3 className="font-bold">{p.label}</h3>
-                    <p className="mt-1 font-brand text-3xl font-extrabold text-[#0B3D2E] dark:text-[#E6CD8E]">
-                      {p.net} <small className="text-base font-medium">ر.س</small>
-                    </p>
-                    <p className="text-sm text-[#4B6158] dark:text-zinc-400">{p.total} ر.س شاملة الضريبة</p>
-                  </div>
-                ))}
-              </div>
-              <p className="mt-6 text-[15px]">
-                وللمحامي المرخّص أيضاً{" "}
-                <Link href="/founder" className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
-                  باقة المحامي المؤسس
-                </Link>
-                {" "}أو{" "}
-                <Link href="/pricing?audience=lawyers" className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
-                  باقات المحامين
-                </Link>
-                .
-              </p>
-            </div>
-          </section>
-        )}
+        <AfterMonthPlans
+          text="لا نطلب بطاقتك البنكية عند التفعيل، فلا يُخصم منك أي مبلغ بعد انتهاء الشهر. وإن اخترت الاستمرار فهذه باقات المكتبة القانونية (قبل الضريبة)، ويسري عليك أفضل عرض متاح وقت اشتراكك، وتبقى مجلداتك وملاحظاتك في «مكتبتي» محفوظة."
+          badge={`مشمولة بكوبون ${LIBRARY_TRIAL_COUPON}`}
+        />
 
         {/* l21 integration: verified reviews (hidden while none is approved) */}
         <VerifiedReviewsSection className="mx-auto max-w-6xl px-4 py-12" />
@@ -539,6 +524,324 @@ export default async function LawsOfferPage() {
       </main>
       <Footer />
       <PulseCard targetId="activate" offerActive title={PULSE.title} text={PULSE.text} cta={PULSE.cta} />
+    </>
+  );
+}
+
+/** l28: the Product + Offer JSON-LD of either page (one script line in the file). */
+function OfferJsonLd({ jsonLd }: { jsonLd: Record<string, unknown> | null }) {
+  return jsonLd ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} /> : null;
+}
+
+/**
+ * l28: the samples, the live recordings and the screenshots — the same in
+ * every stage; only the samples' title says «مجاناً» (free) or «مع العرض» (paid).
+ */
+function Showcase({ samplesTitle }: { samplesTitle: string }) {
+  return (
+    <>
+      {/* ── l21: the two complete blacked-out samples (owner §12.3: never shortened) ── */}
+      <section id="samples" aria-labelledby="laws-offer-h2x" className={`${light} scroll-mt-20`}>
+        <div className={wrap}>
+          <h2 id="laws-offer-h2x" className={h2}>
+            {samplesTitle}
+          </h2>
+          <p className={sub}>
+            عينتان من مذكرات سابقة، طُمست فيهما كل البيانات التي قد يُستدل بها: الأسماء والهويات والأرقام والتواريخ والمبالغ ووقائع
+            القضية. وهما بكامل بنيتهما وتأصيلهما وأسبابهما ونصوصهما النظامية.
+          </p>
+          <div className="mt-9 rounded-3xl border border-[#D9E1DB] bg-white p-4 shadow-[0_18px_50px_rgba(11,61,46,.07)] dark:border-white/10 dark:bg-[#161b22] sm:p-7">
+            <SampleMemos />
+            <p className="mt-4 text-sm text-[#4B6158] dark:text-zinc-400">
+              <b className="text-[#0B3D2E] dark:text-[#E6CD8E]">ملاحظة:</b> {SAMPLES_NOTE_AR}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* ── l21: the two live recordings (07 §1 item ٢) ── */}
+      <section aria-labelledby="laws-offer-h2g" className="bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
+        <div className={wrap}>
+          <h2 id="laws-offer-h2g" className={h2}>
+            تسجيلات حيّة من داخل المكتبة
+          </h2>
+          <p className={sub}>ابحث، ثم افتح المادة ولائحتها، واسأل الباحث الذكي فيجيبك بأرقام المواد.</p>
+          <LibraryGifs />
+        </div>
+      </section>
+
+      {/* ── features, real screenshots ── */}
+      <section id="features" aria-labelledby="laws-offer-h2f" className={light}>
+        <div className={wrap}>
+          <h2 id="laws-offer-h2f" className={h2}>
+            لقطات حقيقية لما يُفتح في حسابك
+          </h2>
+          <p className={sub}>شاشات المكتبة وباحثها الذكي كما تظهر داخل نظامي.</p>
+          <div className="mt-10 space-y-12">
+            {FEATURES.map((f) => (
+              <article key={f.title} className="grid items-start gap-6 lg:grid-cols-[.8fr_1.2fr]">
+                <div>
+                  <h3 className="font-brand text-xl font-bold text-[#0B3D2E] dark:text-[#E6CD8E]">{f.title}</h3>
+                  <p className="mt-2 text-[#4B6158] dark:text-zinc-400">{f.text}</p>
+                  <ul className="mt-3 list-disc space-y-1 ps-5 text-[15px]">
+                    {f.bullets.map((b) => (
+                      <li key={b}>{b}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className={`grid gap-4 ${f.shots.length > 1 ? "sm:grid-cols-2" : ""}`}>
+                  {f.shots.map((s) => (
+                    <figure key={s.src} className="overflow-hidden rounded-2xl border border-[#D9E1DB] bg-white dark:border-white/10 dark:bg-[#161b22]">
+                      <Image src={s.src} alt={s.alt} width={1024} height={640} sizes="(min-width: 1024px) 40vw, 100vw" className="h-auto w-full" />
+                      <figcaption className="px-3 py-2 text-sm text-[#4B6158] dark:text-zinc-400">{s.alt}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
+
+/** l28: the plans after the month — the paid stages say «تدفع مرة واحدة», not «لا نطلب بطاقتك». */
+function AfterMonthPlans({ text, badge }: { text: string; badge: string }) {
+  return (
+    <>
+      {/* ── transparency + the plans after the month (spec §3: not beside the free CTA) ── */}
+      {PLANS.length > 0 && (
+        <section id="pricing" aria-labelledby="laws-offer-h2p" className={light}>
+          <div className={wrap}>
+            <LibraryCounter variant="laws-offer" className="mb-6" />
+            <h2 id="laws-offer-h2p" className={h2}>
+              بعد انتهاء الشهر: لا خصم تلقائي، والاستمرار باختيارك
+            </h2>
+            <p className={sub}>{text}</p>
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {PLANS.map((p) => (
+                <div key={p.id} className={card}>
+                  {p.id === TRIAL?.id && (
+                    <span className="mb-2 inline-block rounded-full bg-[#0B3D2E] px-3 py-0.5 text-xs font-bold text-white">
+                      {badge}
+                    </span>
+                  )}
+                  <h3 className="font-bold">{p.label}</h3>
+                  <p className="mt-1 font-brand text-3xl font-extrabold text-[#0B3D2E] dark:text-[#E6CD8E]">
+                    {p.net} <small className="text-base font-medium">ر.س</small>
+                  </p>
+                  <p className="text-sm text-[#4B6158] dark:text-zinc-400">{p.total} ر.س شاملة الضريبة</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-6 text-[15px]">
+              وللمحامي المرخّص أيضاً{" "}
+              <Link href="/founder" className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
+                باقة المحامي المؤسس
+              </Link>
+              {" "}أو{" "}
+              <Link href="/pricing?audience=lawyers" className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
+                باقات المحامين
+              </Link>
+              .
+            </p>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/**
+ * l28 (Track O; the owner's 3-stage spec): /laws-offer in stage 2 (150 SAR)
+ * and stage 3 (300 SAR). The LAWYER30 row has ended by then, so this page
+ * never asks it: the offer is sold through checkout
+ * (/checkout?item=laws-offer&billing=once), priced from the stage on the
+ * database clock. No coupon, no «free» and no 0 SAR anywhere here; every
+ * amount from the price book (lawsOfferStageCopy.ts). The video's free
+ * closing card is covered (LawsOfferVideo). The card is LawsOfferPaidStatus
+ * (the checkout gate, read after mount).
+ */
+function PaidOfferPage({ paid, endsAt }: { paid: LawsOfferPaidCopy; endsAt: string | null }) {
+  const signup = readSignupProviderConfig(process.env);
+  const licence = licenceStepCopy(signup.ai && signup.instantApproval);
+  const faq = lawsOfferPaidFaq(paid);
+  const jsonLd = buildLibraryOfferJsonLd({
+    description: paid.descriptionAr,
+    endsAt: paid.stage === "paid150" ? endsAt : null,
+    paid: { netHalalas: paid.price.netHalalas, nameAr: paid.jsonLdNameAr },
+  });
+  return (
+    <>
+      <OfferJsonLd jsonLd={jsonLd} />
+      <Navbar />
+      <main dir="rtl" className="font-body text-[17px] leading-[1.85]">
+        {/* ── hero: the stage's price first and biggest, its total with VAT under it ── */}
+        <section
+          aria-labelledby="laws-offer-h1"
+          className="bg-[#06201A] bg-[radial-gradient(1200px_600px_at_85%_-10%,#146047_0%,transparent_60%)] pb-14 pt-24 text-white md:pt-28"
+        >
+          <div className={`${wrap} grid items-start gap-10 lg:grid-cols-[1.1fr_.9fr]`}>
+            <div>
+              <p className="mb-5 inline-block rounded-2xl border border-[#E6CD8E]/60 bg-[#E6CD8E]/10 px-4 py-2 text-[15px] font-extrabold text-[#E6CD8E]">
+                {LAWS_OFFER_BANNER_AR}
+                <span className="ms-1.5 text-xs font-medium text-[#E6CD8E]/80">(المادة ١٨ من نظام المحاماة)</span>
+              </p>
+              {paid.badgeAr && (
+                <p data-paid-badge="hero" className="mb-2 text-sm font-bold text-[#E6CD8E]">
+                  {paid.badgeAr}
+                </p>
+              )}
+              <h1 id="laws-offer-h1">
+                <span data-paid-headline="hero" className={`${HERO_FREE_CLASS} text-[#E6CD8E]`}>
+                  {paid.priceAr}
+                </span>
+                <span className={HERO_OFFER_CLASS}>{paid.headlineAr}</span>
+              </h1>
+              <p data-paid-total="hero" className="mt-3 text-lg font-bold text-[#E6CD8E]">
+                {paid.totalLineAr}
+              </p>
+              {paid.value && (
+                <p data-paid-value="hero" className="mt-1 text-base text-[#CFE0D7]">
+                  {paid.value.prefixAr} {paid.value.struck ? <s>{paid.value.amountAr}</s> : paid.value.amountAr}
+                </p>
+              )}
+              <p className="mt-5 max-w-[36em] text-[#CFE0D7]">{paid.leadAr}</p>
+              <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#E4EEE8]">
+                <li>✓ مذكرة قانونية لأي نوع{SAVING ? ` (${SAVING.memoMinAr}–${SAVING.memoMaxAr} ر.س)` : ""} ضمن العرض</li>
+                <li>✓ دفعة واحدة دون تجديد تلقائي</li>
+                <li>✓ {licence.badge}</li>
+                <li>✓ ٣٠ يوماً كاملة من لحظة الدفع</li>
+                <li>✓ قراءة المكتبة دون شرط رصيد نقاط</li>
+              </ul>
+              <p className="mt-4 text-sm text-white/75">
+                <Link href={LAWS_OFFER_TERMS_PATH} className="font-bold text-[#E6CD8E] underline">
+                  شروط العرض
+                </Link>
+              </p>
+              <LibraryCounter variant="laws-offer" tone="onDark" className="mt-5" />
+            </div>
+            <div className="rounded-3xl border border-white/15 bg-white/[0.06] p-6 md:p-8">
+              <LawsOfferPaidStatus
+                stage={paid.stage}
+                priceAr={paid.priceAr}
+                totalLineAr={paid.totalLineAr}
+                ctaAr={paid.ctaAr}
+                ctaHref={paid.ctaHref}
+                countdownLabelAr={paid.countdownLabelAr}
+              />
+            </div>
+          </div>
+
+          <figure className={`${wrap} mt-11 flex flex-col items-center`}>
+            <LawsOfferVideo
+              src={HERO_VIDEO_SRC}
+              poster={HERO_POSTER_SRC}
+              overlay={{ priceAr: paid.priceAr, totalLineAr: paid.totalLineAr, headlineAr: paid.headlineAr }}
+            />
+            <figcaption className="mt-3 text-sm text-[#BFD3C9]">شاهد المكتبة والباحث الذكي في نحو دقيقة وأربعين ثانية — اضغط للتشغيل</figcaption>
+          </figure>
+        </section>
+
+        <section aria-label="ما يُفتح لك" className="bg-[#0B3D2E] py-6 text-white">
+          <ul className={`${wrap} grid gap-3 sm:grid-cols-2 lg:grid-cols-4`}>
+            {HIGHLIGHTS.map((h) => (
+              <li key={h} className="rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-center font-bold text-[#E6CD8E]">
+                {h}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* ── the memo included in the offer ── */}
+        <section id="free-memo" aria-labelledby="laws-offer-h2m" className="scroll-mt-20 bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
+          <div className={wrap}>
+            <h2 id="laws-offer-h2m" className={h2}>
+              {LAWS_OFFER_PAID_PAGE_AR.memoTitle}
+            </h2>
+            <p className={sub}>
+              {LAWS_OFFER_PAID_PAGE_AR.memoText}: {FREE_MEMO_METHOD_AR}. ويبقى رصيد المذكرة صالحاً طوال مدة عرضك.
+            </p>
+            <ul aria-label="الأنواع السبعة المشمولة بالمذكرة" className="mt-6 flex flex-wrap gap-2.5">
+              {MEMO_KINDS.map((k) => (
+                <li key={k.label} className={chip}>
+                  {k.label} <s className="text-[#9A3B2E] dark:text-[#F3B4A8]">{k.priceAr} ر.س</s> ←{" "}
+                  <b className="text-base font-black">{LAWS_OFFER_PAID_PAGE_AR.memoChip}</b>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Link href={FREE_MEMO_HREF} className={goldBtn}>
+                {LAWS_OFFER_PAID_PAGE_AR.memoButton}
+              </Link>
+              <a href="#samples" className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
+                شاهد نموذجين كاملين
+              </a>
+            </div>
+            <p className="mt-3 text-sm text-[#4B6158] dark:text-zinc-400">{LAWS_OFFER_PAID_PAGE_AR.memoNote}</p>
+          </div>
+        </section>
+
+        <Showcase samplesTitle={LAWS_OFFER_PAID_PAGE_AR.samplesTitle} />
+
+        {/* ── how: the third step is the payment ── */}
+        <section aria-labelledby="laws-offer-h2s" className="bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
+          <div className={wrap}>
+            <h2 id="laws-offer-h2s" className={h2}>
+              {LAWS_OFFER_PAID_PAGE_AR.howTitle}
+            </h2>
+            <ol className="mt-8 grid gap-4 md:grid-cols-3">
+              <li className={card}>
+                <b className="font-brand text-2xl text-[#C8A762]">٠١</b>
+                <h3 className="mt-1 font-bold">سجّل حساب محامٍ مرخّص</h3>
+                <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">أنشئ حسابك باختيار «محامٍ» وأكّد بريدك وجوالك.</p>
+              </li>
+              <li className={card}>
+                <b className="font-brand text-2xl text-[#C8A762]">٠٢</b>
+                <h3 className="mt-1 font-bold">{licence.title}</h3>
+                <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">{licence.text}</p>
+              </li>
+              <li className={card}>
+                <b className="font-brand text-2xl text-[#C8A762]">٠٣</b>
+                <h3 className="mt-1 font-bold">{paid.stepAr.title}</h3>
+                <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">{paid.stepAr.text}</p>
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        <AfterMonthPlans text={LAWS_OFFER_PAID_PAGE_AR.afterMonthText} badge={LAWS_OFFER_PAID_PAGE_AR.planBadge} />
+
+        <VerifiedReviewsSection className="mx-auto max-w-6xl px-4 py-12" />
+
+        {/* ── FAQ ── */}
+        <section id="faq" aria-labelledby="laws-offer-h2q" className="bg-white py-14 text-[#14261F] dark:bg-[#0f1318] dark:text-zinc-200 md:py-20">
+          <div className={`${wrap} max-w-[900px]`}>
+            <h2 id="laws-offer-h2q" className={h2}>
+              أسئلة شائعة حول العرض
+            </h2>
+            <div className="mt-6 space-y-2.5">
+              {faq.map(({ q, a }) => (
+                <details key={q} className="rounded-2xl border border-[#D9E1DB] bg-[#FAFBF9] px-5 py-1 dark:border-white/10 dark:bg-[#161b22]">
+                  <summary className="min-h-[44px] cursor-pointer py-3 font-bold">{q}</summary>
+                  <p className="pb-3.5 text-[#4B6158] dark:text-zinc-400">{a}</p>
+                </details>
+              ))}
+            </div>
+            <p className="mt-8 flex flex-wrap justify-center gap-x-6 gap-y-2 text-center">
+              <a href="#activate" className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
+                العودة إلى الاشتراك ↑
+              </a>
+              <Link href={LAWS_OFFER_TERMS_PATH} className="font-bold text-[#0B3D2E] underline dark:text-[#E6CD8E]">
+                شروط العرض
+              </Link>
+            </p>
+          </div>
+        </section>
+      </main>
+      <Footer />
+      <PulseCard targetId="activate" offerActive title={paid.pulse.title} text={paid.pulse.text} cta={paid.pulse.cta} />
     </>
   );
 }

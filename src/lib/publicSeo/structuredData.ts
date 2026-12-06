@@ -400,7 +400,8 @@ export const LIBRARY_OFFER_JSONLD_NAME = "عرض المكتبة القانوني
  */
 export function buildLibraryOfferJsonLd(input: {
   description: string;
-  couponCode: string;
+  /** The free stages' coupon; the paid stages name none. */
+  couponCode?: string;
   endsAt: string | null;
   paid?: { netHalalas: number; nameAr: string } | null;
 }): Record<string, unknown> | null {
@@ -428,7 +429,9 @@ export function buildLibraryOfferJsonLd(input: {
       ...(validUntil ? { priceValidUntil: validUntil } : {}),
       description: paid
         ? "دفعة واحدة للمحامي المرخّص بعد توثيق رخصته، دون تجديد تلقائي"
-        : `بكوبون ${input.couponCode} للمحامي المرخّص بعد توثيق رخصته`,
+        : input.couponCode
+          ? `بكوبون ${input.couponCode} للمحامي المرخّص بعد توثيق رخصته`
+          : "للمحامي المرخّص بعد توثيق رخصته",
       priceSpecification: [
         { "@type": "UnitPriceSpecification", price, priceCurrency: "SAR", valueAddedTaxIncluded: false },
         {
