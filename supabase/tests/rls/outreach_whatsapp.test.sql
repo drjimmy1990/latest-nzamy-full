@@ -774,6 +774,11 @@ insert into public.outreach_messages (campaign_id, contact_id, phone_e164, templ
          now() - interval '30 seconds', case when x.st = 'failed' then now() end
     from (values ('+966500000004', 'sending'), ('+966500000005', 'failed')) as x(p, st)
     join public.outreach_contacts c on c.phone_e164 = x.p;
+-- review M3: P6's earlier try timed out — it may have reached P6, so it counts as sent
+insert into public.outreach_messages (campaign_id, contact_id, phone_e164, template_name, status, claimed_at, failed_at, error)
+  select '22222222-0000-0000-0000-0000000000c3', c.id, c.phone_e164, 'promo_e', 'failed',
+         now() - interval '20 seconds', now(), 'timeout_unknown'
+    from public.outreach_contacts c where c.phone_e164 = '+966500000006';
 insert into public.outreach_messages (campaign_id, contact_id, phone_e164, template_name, queued_at)
   select '22222222-0000-0000-0000-0000000000c4', c.id, c.phone_e164, 'promo_e', now() - (interval '1 minute' * (10 - x.n))
     from (values ('+966500000002', 1), ('+966500000004', 2), ('+966500000005', 3), ('+966500000006', 4)) as x(p, n)
@@ -789,17 +794,27 @@ begin
   select string_agg(oc.phone_e164 || '=' || m.status || '/' || coalesce(m.error, ''), ',' order by oc.phone_e164) into rows
     from public.outreach_messages m join public.outreach_contacts oc on oc.id = m.contact_id
    where m.campaign_id = '22222222-0000-0000-0000-0000000000c4';
-  if rows <> '+966500000002=skipped/already_sent,+966500000004=skipped/already_sent,+966500000005=sending/,+966500000006=queued/' then
+  if rows <> '+966500000002=skipped/already_sent,+966500000004=skipped/already_sent,+966500000005=sending/,+966500000006=skipped/already_sent' then
     raise exception 'T10 FAIL: the queue after the claim: %', rows;
   end if;
   perform public.outreach_mark_sent((r -> 'message' ->> 'id')::uuid, true, 'wamid.T10', null, null);
 
   -- builder C's gap: outreach_sent_24h() is the claim's own daily-limit count
   manual := (select count(distinct m.phone_e164) from public.outreach_messages m
-              where m.sent_at > now() - interval '24 hours' or m.status = 'sending');
-  if public.outreach_sent_24h() <> manual or manual < 2 then
+              where m.sent_at > now() - interval '24 hours' or m.status = 'sending'
+                 or (m.status = 'failed' and m.claimed_at > now() - interval '24 hours'
+                     and (m.error in ('timeout_unknown', 'interrupted') or m.error like 'network_unknown%')));
+  -- review M3: P6's timed-out try is in the count
+  if not exists (select 1 from public.outreach_messages where phone_e164 = '+966500000006' and error = 'timeout_unknown')
+     or public.outreach_sent_24h() <> manual or manual < 3 then
     raise exception 'T10 FAIL: outreach_sent_24h() % vs the rule %', public.outreach_sent_24h(), manual;
   end if;
+  -- P6 is now skipped, so the daily-limit check needs a queued row of its own:
+  -- a throwaway contact P7, removed at the end of T10.
+  insert into public.outreach_contacts (phone_e164, full_name) values ('+966500000007', 'جهة مؤقتة T10');
+  insert into public.outreach_messages (campaign_id, contact_id, phone_e164, template_name)
+    select '22222222-0000-0000-0000-0000000000c4', c.id, c.phone_e164, 'promo_e'
+      from public.outreach_contacts c where c.phone_e164 = '+966500000007';
   update public.outreach_messages set claimed_at = claimed_at - interval '10 seconds' where claimed_at is not null;
   update public.outreach_settings set daily_limit = public.outreach_sent_24h() where id = 1;
   r := public.outreach_claim_next('22222222-0000-0000-0000-0000000000c4', null);
@@ -808,10 +823,12 @@ begin
   end if;
   update public.outreach_settings set daily_limit = 1000 where id = 1;
   r := public.outreach_claim_next('22222222-0000-0000-0000-0000000000c4', null);
-  if r -> 'message' ->> 'phone_e164' is distinct from '+966500000006' then
-    raise exception 'T10 FAIL: the next claim must be P6: %', r;
+  -- P6 was skipped (its timed-out try may have reached it), so the next is P7
+  if r -> 'message' ->> 'phone_e164' is distinct from '+966500000007' then
+    raise exception 'T10 FAIL: with P6 skipped the next claim must be P7: %', r;
   end if;
-  raise notice 'T10 PASS: claim skips a contact whose templates_sent has the template or with another message of it sending (already_sent); a failed earlier try does not block; outreach_sent_24h() = the claim''s daily-limit count (%)', manual;
+  delete from public.outreach_contacts where phone_e164 = '+966500000007';
+  raise notice 'T10 PASS: claim skips a contact whose templates_sent has the template, with another message of it sending, or (M3) with a timed-out / interrupted try (already_sent); a definite failure does not block; outreach_sent_24h() = the claim''s daily-limit count, unknown-outcome failures included (%)', manual;
 end $$;
 
 -- ── T11: review C2 / M4 — the webhook's event row and reply row ──────────────

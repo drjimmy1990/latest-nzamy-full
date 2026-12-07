@@ -5,7 +5,6 @@ import { logAdminAction } from "@/lib/auth/adminAudit";
 import { buildParams, isCampaignTemplate, listTemplates, parseTemplate } from "@/lib/outreach/zernioOutreach";
 import type { OutreachTemplate } from "@/lib/outreach/zernioOutreach";
 import {
-  ALREADY_SENT_STATUSES,
   OUTREACH_DEFAULT_DAILY_LIMIT,
   chunkIds,
   countByStatus,
@@ -13,6 +12,7 @@ import {
   outreachMediaPrefix,
   parseCampaignInput,
   partitionForCampaign,
+  mayHaveGoneOut,
 } from "@/lib/outreach/campaignCore";
 import { sanitizeFilters } from "@/lib/outreach/filters";
 
@@ -167,18 +167,20 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "تعذّر قراءة جهات الاتصال." }, { status: 500 });
       }
       contacts.push(...((rows ?? []) as Row[]));
-      // Review C3: who already has this template on its way or delivered (outreach_claim_next's rule).
+      // Review C3 + M3: who already has this template on its way, delivered,
+      // or tried with an unknown outcome (outreach_claim_next's rule).
       const { data: past, error: pastError } = await admin
         .from("outreach_messages")
-        .select("contact_id")
+        .select("contact_id, status, error")
         .in("contact_id", part)
-        .eq("template_name", template.name)
-        .in("status", [...ALREADY_SENT_STATUSES]);
+        .eq("template_name", template.name);
       if (pastError) {
         logOutreachDbError("admin/outreach/campaigns POST past messages", pastError);
         return NextResponse.json({ error: "تعذّر قراءة جهات الاتصال." }, { status: 500 });
       }
-      for (const m of (past ?? []) as { contact_id: string }[]) messaged.add(m.contact_id);
+      for (const m of (past ?? []) as { contact_id: string; status: string; error: string | null }[]) {
+        if (mayHaveGoneOut(m.status, m.error)) messaged.add(m.contact_id);
+      }
     }
     const { eligible, optedOut, alreadySent } = partitionForCampaign(contacts, template.name, messaged);
     const skipped = { optedOut, alreadySent, missing: input.contactIds.length - contacts.length };

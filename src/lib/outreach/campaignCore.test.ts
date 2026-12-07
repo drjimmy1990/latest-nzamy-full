@@ -21,6 +21,7 @@ import {
   outreachMediaPrefix,
   parseCampaignInput,
   partitionForCampaign,
+  mayHaveGoneOut,
   pickConversations,
 } from "./campaignCore.ts";
 
@@ -180,8 +181,12 @@ test("campaigns POST (review M1 / C3): contacts and their past messages read 150
   assert.equal(body.includes('.in("id", input.contactIds)'), false, "no single 500-id .in()");
   assert.ok(body.includes("templates_sent"), "the contact read carries templates_sent");
   assert.ok(
-    /\.from\("outreach_messages"\)[\s\S]{0,300}\.in\("contact_id", part\)[\s\S]{0,200}\.eq\("template_name", template\.name\)[\s\S]{0,200}\.in\("status", \[\.\.\.ALREADY_SENT_STATUSES\]\)/.test(body),
+    /\.from\("outreach_messages"\)[\s\S]{0,300}\.in\("contact_id", part\)[\s\S]{0,200}\.eq\("template_name", template\.name\)/.test(body),
     "past messages of this template, by chunk",
+  );
+  assert.ok(
+    body.includes("if (mayHaveGoneOut(m.status, m.error)) messaged.add(m.contact_id);"),
+    "review M3: the claim's rule, unknown-outcome failures included",
   );
   assert.ok(body.includes("partitionForCampaign(contacts, template.name, messaged)"));
   assert.ok(/skipped = \{ optedOut\b[^}]*\balreadySent\b[^}]*\bmissing: /.test(body), "skipped.alreadySent beside skipped.optedOut");
@@ -195,4 +200,16 @@ test("campaigns GET (builder C's gap): sent24h by the claim function's rule, and
   assert.ok(/\{ campaigns: [^\n]*, sent24h, dailyLimit \}/.test(body), "both in the answer");
   assert.ok(body.includes("OUTREACH_DEFAULT_DAILY_LIMIT"), "the migration's default when the row is missing");
   assert.equal(OUTREACH_DEFAULT_DAILY_LIMIT, 200, "review I2: the seed's 200");
+});
+
+test("mayHaveGoneOut (review M3): an unknown-outcome failure counts as possibly delivered; a definite failure does not", () => {
+  for (const st of ["sending", "sent", "delivered", "read"]) assert.equal(mayHaveGoneOut(st, null), true, st);
+  assert.equal(mayHaveGoneOut("failed", "timeout_unknown"), true);
+  assert.equal(mayHaveGoneOut("failed", "interrupted"), true);
+  assert.equal(mayHaveGoneOut("failed", "network_unknown"), true);
+  assert.equal(mayHaveGoneOut("failed", "network_unknown: ECONNRESET"), true);
+  assert.equal(mayHaveGoneOut("failed", null), false);
+  assert.equal(mayHaveGoneOut("failed", "Zernio 400: template paused"), false);
+  assert.equal(mayHaveGoneOut("queued", null), false);
+  assert.equal(mayHaveGoneOut("skipped", "already_sent"), false);
 });

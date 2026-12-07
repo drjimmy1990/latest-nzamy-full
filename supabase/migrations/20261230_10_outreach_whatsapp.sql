@@ -715,7 +715,10 @@ as $fn$
   select count(distinct m.phone_e164)::integer
     from public.outreach_messages m
    where m.sent_at > coalesce(p_now, clock_timestamp()) - interval '24 hours'
-      or m.status = 'sending';
+      or m.status = 'sending'
+      -- review M3: a failure whose outcome is unknown may have reached the person
+      or (m.status = 'failed' and m.claimed_at > coalesce(p_now, clock_timestamp()) - interval '24 hours'
+          and (m.error in ('timeout_unknown', 'interrupted') or m.error like 'network_unknown%'));
 $fn$;
 
 -- 3.4 claim the next message (one at a time, every campaign, every tab) ---------
@@ -768,8 +771,10 @@ begin
 
   -- Opted out after being queued, or (review C3) the contact already has
   -- this template — in templates_sent, or another message of it sending /
-  -- sent / delivered / read (another campaign, or a second tab): skipped,
-  -- never sent. No resend.
+  -- sent / delivered / read (another campaign, or a second tab), or (review
+  -- M3) failed with an unknown outcome (timeout_unknown / interrupted /
+  -- network_unknown…, which may have reached them): skipped, never sent.
+  -- No resend. src/lib/outreach/campaignCore.ts mayHaveGoneOut is the same rule.
   update public.outreach_messages m
      set status = 'skipped',
          error = case when c.opted_out_at is not null then 'opted_out' else 'already_sent' end
@@ -780,7 +785,11 @@ begin
           or m.template_name = any (c.templates_sent)
           or exists (select 1 from public.outreach_messages o
                       where o.contact_id = m.contact_id and o.template_name = m.template_name
-                        and o.id <> m.id and o.status in ('sending', 'sent', 'delivered', 'read')));
+                        and o.id <> m.id
+                        and (o.status in ('sending', 'sent', 'delivered', 'read')
+                             -- review M3: an unknown-outcome failure may have reached them
+                             or (o.status = 'failed'
+                                 and (o.error in ('timeout_unknown', 'interrupted') or o.error like 'network_unknown%')))));
 
   if not exists (select 1 from public.outreach_messages where campaign_id = p_campaign and status = 'queued') then
     if exists (select 1 from public.outreach_messages where campaign_id = p_campaign and status = 'sending') then

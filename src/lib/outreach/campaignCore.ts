@@ -125,6 +125,19 @@ export const OUTREACH_DEFAULT_DAILY_LIMIT = 200;
 export const ALREADY_SENT_STATUSES = ["sending", "sent", "delivered", "read"] as const;
 
 /**
+ * Review M3: a failure whose outcome is unknown (our timeout, a socket cut
+ * mid-request, a row the crash sweep failed) may still have reached the
+ * person, so it blocks a resend and counts toward the daily limit exactly like
+ * a sent message. outreach_claim_next and outreach_sent_24h apply the same
+ * rule in SQL. A definite failure (a 4xx from Zernio) does not.
+ */
+export function mayHaveGoneOut(status: string, error: string | null | undefined): boolean {
+  if ((ALREADY_SENT_STATUSES as readonly string[]).includes(status)) return true;
+  if (status !== "failed" || !error) return false;
+  return error === "timeout_unknown" || error === "interrupted" || error.startsWith("network_unknown");
+}
+
+/**
  * Review C3: the contacts a new campaign drops — opted out first, then those
  * already sent this template (in contacts.templates_sent, or with a message of
  * it in ALREADY_SENT_STATUSES: `messaged`). No resend flag.
