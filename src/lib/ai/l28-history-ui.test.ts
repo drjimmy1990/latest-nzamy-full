@@ -52,12 +52,13 @@ test("AiHistoryList: the old props still work; the drawer mode reads ?tools= and
   assert.ok(l.includes("<Link href={run.href} onClick={() => onNavigate?.()} className={chip}>"), "the whole run's page is unchanged");
 });
 
-test("«سجلّي كاملاً»: hidden for every account its page does not admit, and while the session loads", () => {
+test("«سجلّي كاملاً»: hidden for every account the edge sends away from its page (an independent consultant too), and while the session loads", () => {
   const l = read("components/ai/AiHistoryList.tsx");
-  assert.ok(l.includes("const showFullHistoryLink = (recent || !!tools) && load.state === \"ready\" && !user.loading && canOpenFullHistory(user.userType);"));
+  assert.ok(l.includes("const fullHistoryAllowed = canOpenFullHistory({ userType: user.userType, practiceKind: user.practiceKind, isFirmMember: !!user.firmMembership });"));
+  assert.ok(l.includes("const showFullHistoryLink = (recent || !!tools) && load.state === \"ready\" && !user.loading && fullHistoryAllowed;"));
+  assert.ok(l.includes("export const AI_HISTORY_PAGE_PATH = FULL_HISTORY_PATH;"), "the gate and the link name one page");
   assert.ok(l.includes("{showFullHistoryLink && ("));
   assert.equal((l.match(/href=\{AI_HISTORY_PAGE_PATH\}/g) ?? []).length, 1, "no other way to the page");
-  assert.ok(l.includes('export const AI_HISTORY_PAGE_PATH = "/dashboard/lawyer/ai/history";'));
 });
 
 test("«أعد الطرح» copies the whole question when the list shows an excerpt (?id=, the user's own run)", () => {

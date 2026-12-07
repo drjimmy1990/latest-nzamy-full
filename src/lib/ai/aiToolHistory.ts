@@ -6,17 +6,21 @@
  *   toolsForPath      the tools a page runs: AI_TOOL_PAGES reversed on the
  *                     path alone (the query is stripped on both sides, so
  *                     /ai/assistant is both quick-answer and assistant);
- *   reopenHref        where a run opens: its tool's page with `run=<id>`, whose
- *                     useAiRun("<tool>") reads the stored run back (GET
- *                     /api/v1/ai/runs/<id>, no POST, nothing charged) — or
- *                     /ai/runs/<id> for a tool on AI_REOPEN_FALLBACK, whose
- *                     screen cannot be drawn from one stored run;
- *   canOpenFullHistory «سجلّي كاملاً» (/dashboard/lawyer/ai/history) only for
- *                     the account types that page's layout admits.
+ *                     plus AI_HISTORY_EXTRA_TOOLS (a tool that runs on a page
+ *                     the map does not give it, such as sayegh-v2 on /ai/draft);
+ *   reopenHref        where a run opens: for a tool on AI_REOPEN_IN_TOOL, its
+ *                     page with `run=<id>`, whose useAiRun("<tool>") reads the
+ *                     stored run back (GET /api/v1/ai/runs/<id>, no POST,
+ *                     nothing charged); for every other tool /ai/runs/<id>;
+ *   canOpenFullHistory «سجلّي كاملاً» (/dashboard/lawyer/ai/history) only where
+ *                     the edge lets the session in: ROUTE_ACCESS for that page,
+ *                     or an admin, and never an independent consultant.
  *
  * Pure, relative imports only — `node --test` loads it (l28-history.test.ts).
  */
 import { AI_TOOL_PAGES } from "./toolLabels.ts";
+import { isRouteAllowedFor } from "../auth/routeAccess.ts";
+import { isConsultantAllowedPath, isIndependentConsultantSession } from "../auth/consultantScope.ts";
 
 type PageMap = Readonly<Record<string, string | null>>;
 
@@ -32,19 +36,36 @@ function pathOnly(href: string): string {
 }
 
 /**
- * The tools whose page is `pathname`, in the map's order. Nothing for the hub,
- * a page no tool maps to (a calculator, a «قريباً» page, a mocked page), a tool
- * with no page of its own (floating, the library assistant), or the test echo
- * tools.
+ * Tools that run on a page the map does not give them (AI_TOOL_PAGES is Track
+ * M's, and a tool with null there has no page a run could reopen on). Listed in
+ * that page's drawer; their runs open on /ai/runs/<id>.
+ *   sayegh-v2  «الصائغ القانوني»: SayeghV2Studio inside /ai/draft (staff only
+ *              until SAYEGH_V2_LAWYER_PATH_BUILT).
  */
-export function toolsForPath(pathname: string | null | undefined, pages: PageMap = AI_TOOL_PAGES): string[] {
+export const AI_HISTORY_EXTRA_TOOLS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  "/ai/draft": Object.freeze(["sayegh-v2"]),
+});
+
+/**
+ * The tools whose page is `pathname`, in the map's order, then the page's
+ * extras. Nothing for the hub, a page no tool maps to (a calculator, a
+ * «قريباً» page, a mocked page), a tool with no page of its own (floating, the
+ * library assistant), or the test echo tools.
+ */
+export function toolsForPath(
+  pathname: string | null | undefined,
+  pages: PageMap = AI_TOOL_PAGES,
+  extra: Readonly<Record<string, readonly string[]>> = AI_HISTORY_EXTRA_TOOLS,
+): string[] {
   if (typeof pathname !== "string" || !pathname) return [];
   const here = pathOnly(pathname);
   if (!here || here === "/ai") return [];
-  return Object.keys(pages).filter((tool) => {
+  const own = Object.keys(pages).filter((tool) => {
     const page = pages[tool];
     return typeof page === "string" && !tool.startsWith("echo-") && pathOnly(page) === here;
   });
+  const more = Object.prototype.hasOwnProperty.call(extra, here) ? extra[here] : [];
+  return [...own, ...more.filter((tool) => !tool.startsWith("echo-") && !own.includes(tool))];
 }
 
 /** `href` with `run=<id>`: `?run=` on a bare page, `&run=` after its own query; an older run= is replaced. */
@@ -62,40 +83,40 @@ export function withRunParam(href: string, runId: string): string {
 }
 
 /**
- * Tools whose result screen cannot be drawn from one stored run (decided by
- * reading each page at l28; Track M's merged pages included). Their runs open
- * on /ai/runs/<id>, which has copy, Word and print beside «حفظ في القضية».
- * Every other tool with a page redraws its own screen from `?run=` once its
- * page calls useAiRun("<tool>").
+ * Review I-3: the tools whose page draws a stored run from `?run=` — an
+ * ALLOW-list, so a new tool page, or a page that drops its tool argument in a
+ * refactor, opens /ai/runs/<id> (copy, Word, print, «حفظ في القضية») and never
+ * an empty form. Each one's page result is the hook's own state:
+ *   quick-answer      _QuickAnswerMode (answer)          useAiRun("quick-answer")
+ *   communicate       ShortMessagePanel (output.text)    useAiRun("communicate")
+ *   analyze-strength  _StrengthPath (asStrengthReport)   useAiRun("analyze-strength")
+ *   brief-check       _BriefReviewTab (asBriefCheckReport) useAiRun("brief-check")
+ *   case-brief        CaseBriefStudio (asCaseBrief)      useAiRun("case-brief")
+ *   simple-contract   SimpleContractTool                 useAiRun("simple-contract") (on base today)
+ * The first five pass the tool argument in the M integration commit, with the
+ * wiring test (l28-hf-report.md, "Edits to apply after M merges").
+ *
+ * Not on it, read at l28: the assistant (its own chat client; one run is one
+ * reply of a conversation), legal-opinion-consult/-letter (drawn only on the
+ * wizard's last step), wargaming, contracts-pro and contract-review (the
+ * wizard's «submit» step), contract-negotiator (page deleted), contract-drafter
+ * (step state), najiz-optimizer (needs the free pass's report), legal-drafter
+ * (one memo spans several runs), sayegh-v2 (no page in the map).
  */
-export const AI_REOPEN_FALLBACK: Readonly<Record<string, string>> = Object.freeze({
-  assistant:
-    "the chat is the page's own list of messages, sent by its own client (not useAiRun); one stored run is one reply of a conversation that spans several runs",
-  "legal-opinion-consult":
-    "the answer panel (AiOpinionPanel) is drawn only on the opinion wizard's «submit» step with the consult type chosen — page state a stored run does not carry",
-  "legal-opinion-letter":
-    "the letter panel is drawn only on step 4 of LetterWorkflow, after the letter's type, parties and subject were filled in — page state a stored run does not carry",
-  wargaming:
-    "the simulation result is drawn inside the wizard's «submit» step (step state), after the case setup and the targets",
-  "contracts-pro":
-    "the draft is drawn only on the contracts wizard's «submit» step in draft mode (useContractsState step and mode)",
-  "contract-review":
-    "the review report is drawn only on the contracts wizard's «submit» step in review mode (useContractsState step and mode)",
-  "contract-negotiator":
-    "its page is deleted (308 to /ai/contracts?mode=review); the review screen runs contract-review, whose output has another shape",
-  "contract-drafter":
-    "the draft is step 4 of a wizard whose mode, step and contract type are page state (useSessionState); the run does not carry the type",
-  "najiz-optimizer":
-    "the result screen needs the free pass's report (emojis, blanks, lengths) computed from the pasted memo, which the run does not store",
-  "legal-drafter":
-    "one memo spans several runs (the issues phase, the draft phase, each section edit) held by three hooks in StepAiDraft",
-});
+export const AI_REOPEN_IN_TOOL: ReadonlySet<string> = new Set([
+  "quick-answer",
+  "communicate",
+  "analyze-strength",
+  "brief-check",
+  "case-brief",
+  "simple-contract",
+]);
 
-/** Where a run opens from the drawer: its tool's screen, or /ai/runs/<id>; null for a bad id. */
+/** Where a run opens from the drawer: its tool's screen (AI_REOPEN_IN_TOOL), or /ai/runs/<id>; null for a bad id. */
 export function reopenHref(tool: string, runId: string, pages: PageMap = AI_TOOL_PAGES): string | null {
   if (!UUID.test(runId)) return null;
   const page = Object.prototype.hasOwnProperty.call(pages, tool) ? pages[tool] : null;
-  if (!page || Object.prototype.hasOwnProperty.call(AI_REOPEN_FALLBACK, tool)) return `/ai/runs/${runId}`;
+  if (!page || !AI_REOPEN_IN_TOOL.has(tool)) return `/ai/runs/${runId}`;
   return withRunParam(page, runId);
 }
 
@@ -111,11 +132,27 @@ export function reopenRunIdFrom(search: string | null | undefined): string | nul
   return value && UUID.test(value) ? value : null;
 }
 
-/** The accounts /dashboard/lawyer/layout.tsx admits — the only ones «سجلّي كاملاً» may link to it. */
-export const FULL_HISTORY_ACCOUNT_TYPES: ReadonlySet<string> = new Set(["lawyer", "firm", "provider", "admin"]);
+/** «سجلّي كاملاً». */
+export const FULL_HISTORY_PATH = "/dashboard/lawyer/ai/history";
 
-export function canOpenFullHistory(userType: string | null | undefined): boolean {
-  return typeof userType === "string" && FULL_HISTORY_ACCOUNT_TYPES.has(userType);
+/**
+ * Review I-2: the link shows only where the edge lets the session in. The
+ * layout's guard admits more (it also wraps the /ai shells); the proxy sends a
+ * firm or provider account home from /dashboard/lawyer (ROUTE_ACCESS), and an
+ * independent consultant home from any /dashboard/lawyer page off his list
+ * (consultantScope). An admin passes the edge.
+ */
+export function canOpenFullHistory(s: {
+  userType: string | null | undefined;
+  practiceKind?: unknown;
+  isFirmMember?: boolean;
+}): boolean {
+  const userType = s.userType;
+  if (typeof userType !== "string" || !userType) return false;
+  if (userType === "admin") return true;
+  if (!isRouteAllowedFor(FULL_HISTORY_PATH, userType)) return false;
+  if (isIndependentConsultantSession(userType, s.practiceKind, !!s.isFirmMember) && !isConsultantAllowedPath(FULL_HISTORY_PATH)) return false;
+  return true;
 }
 
 /**

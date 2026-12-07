@@ -17,10 +17,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  AI_REOPEN_FALLBACK,
+  AI_HISTORY_EXTRA_TOOLS,
+  AI_REOPEN_IN_TOOL,
   AI_RUN_PARAM,
   canOpenFullHistory,
-  FULL_HISTORY_ACCOUNT_TYPES,
+  FULL_HISTORY_PATH,
   historyDrawerTools,
   reopenHref,
   reopenRunIdFrom,
@@ -28,6 +29,9 @@ import {
   withRunParam,
 } from "./aiToolHistory.ts";
 import { AI_HISTORY_DETAIL_MAX, historyDetail, historyToolsFilter } from "./aiHistory.ts";
+import { isRouteAllowedFor, routeAccessRuleFor } from "../auth/routeAccess.ts";
+import { isConsultantAllowedPath } from "../auth/consultantScope.ts";
+import { DB_USER_TYPES } from "../auth/userTypes.ts";
 
 const RUN = "11111111-2222-4333-8444-555555555555";
 const read = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
@@ -68,7 +72,7 @@ test("toolsForPath: each merged page lists every one of its tools (the target ma
     "/ai/wargaming": ["analyze-strength", "wargaming"],
     "/ai/contracts": ["contract-negotiator", "contract-review", "contracts-pro"],
     "/ai/legal-opinion": ["communicate", "legal-opinion-consult", "legal-opinion-letter"],
-    "/ai/draft": ["brief-check", "legal-drafter"],
+    "/ai/draft": ["brief-check", "legal-drafter", "sayegh-v2"],
     "/ai/analyze": ["case-brief"],
     "/ai/najiz-optimizer": ["najiz-optimizer"],
     "/ai/contract-drafter": ["contract-drafter"],
@@ -80,7 +84,7 @@ test("toolsForPath: each merged page lists every one of its tools (the target ma
     assert.deepEqual(sorted(toolsForPath(`${path}?mode=quick&run=${RUN}`, TARGET)), sorted(tools), `${path}?…`);
     assert.deepEqual(sorted(toolsForPath(`${path}/`, TARGET)), sorted(tools), `${path}/`);
   }
-  // Every tool with a page is found from its page, and from nowhere else.
+  // Every tool with a page is found from its page, and from nowhere else (an extra is listed on its page too).
   for (const [tool, page] of Object.entries(TARGET)) {
     if (!page) continue;
     assert.ok(toolsForPath(page, TARGET).includes(tool), tool);
@@ -93,7 +97,18 @@ test("toolsForPath: the hub, a page with no tool of its own, a sub-page and noth
   }
   // A tool with no page (floating, the library assistant, the test echo tools) is never a page's.
   const all = Object.values(TARGET).filter((p): p is string => !!p).flatMap((p) => toolsForPath(p, TARGET));
-  for (const none of ["floating", "library-assistant", "echo-fast", "echo-job", "canvas-card", "sayegh-v2"]) assert.ok(!all.includes(none), none);
+  for (const none of ["floating", "library-assistant", "echo-fast", "echo-job", "canvas-card"]) assert.ok(!all.includes(none), none);
+});
+
+test("the extra-tools map: «الصائغ القانوني» (sayegh-v2) runs on /ai/draft with no page of its own in the map; its runs open on /ai/runs/<id>", () => {
+  assert.deepEqual(AI_HISTORY_EXTRA_TOOLS, { "/ai/draft": ["sayegh-v2"] });
+  assert.equal(TARGET["sayegh-v2"], null, "not a page of the map: the map is Track M's");
+  assert.deepEqual(sorted(toolsForPath("/ai/draft?tab=review", TARGET)), ["brief-check", "legal-drafter", "sayegh-v2"]);
+  assert.deepEqual(sorted(toolsForPath("/ai/draft", TARGET, {})), ["brief-check", "legal-drafter"], "sayegh-v2 only through the extra map");
+  assert.equal(reopenHref("sayegh-v2", RUN, TARGET), `/ai/runs/${RUN}`);
+  // The studio is on that page, and the history route accepts the id.
+  assert.ok(read("app/ai/draft/page.tsx").includes("SayeghV2Studio"));
+  for (const tools of Object.values(AI_HISTORY_EXTRA_TOOLS)) assert.deepEqual(historyToolsFilter(tools.join(",")), tools);
 });
 
 test("toolsForPath defaults to the live AI_TOOL_PAGES", async () => {
@@ -115,27 +130,26 @@ test("withRunParam: `?run=` on a bare page, `&run=` when the page already has a 
   assert.equal(AI_RUN_PARAM, "run");
 });
 
-test("reopenHref: a tool that redraws its own screen opens there; a fallback tool or a tool with no page opens /ai/runs/<id>", () => {
+test("reopenHref: a tool on the allow-list opens on its own screen; every other tool, or one with no page, opens /ai/runs/<id>", () => {
   assert.equal(reopenHref("quick-answer", RUN, TARGET), `/ai/assistant?mode=quick&run=${RUN}`);
   assert.equal(reopenHref("simple-contract", RUN, TARGET), `/ai/simple-contract?run=${RUN}`);
   assert.equal(reopenHref("case-brief", RUN, TARGET), `/ai/analyze?run=${RUN}`);
   assert.equal(reopenHref("communicate", RUN, TARGET), `/ai/legal-opinion?type=letter&style=short&run=${RUN}`);
-  for (const tool of Object.keys(AI_REOPEN_FALLBACK)) assert.equal(reopenHref(tool, RUN, TARGET), `/ai/runs/${RUN}`, tool);
+  for (const tool of Object.keys(TARGET)) {
+    if (!AI_REOPEN_IN_TOOL.has(tool)) assert.equal(reopenHref(tool, RUN, TARGET), `/ai/runs/${RUN}`, tool);
+  }
   for (const tool of ["floating", "library-assistant", "sayegh-v2", "unknown-tool"]) assert.equal(reopenHref(tool, RUN, TARGET), `/ai/runs/${RUN}`, tool);
+  // A listed tool whose page is gone opens /ai/runs/<id> too.
+  assert.equal(reopenHref("quick-answer", RUN, { ...TARGET, "quick-answer": null }), `/ai/runs/${RUN}`);
   assert.equal(reopenHref("quick-answer", "not-a-run", TARGET), null, "never a link built from a bad id");
 });
 
-test("the fallback list: each tool says why its screen cannot be drawn from one stored run", () => {
-  const expected = [
-    "assistant", "contract-drafter", "contract-negotiator", "contract-review", "contracts-pro",
-    "legal-drafter", "legal-opinion-consult", "legal-opinion-letter", "najiz-optimizer", "wargaming",
-  ];
-  assert.deepEqual(sorted(Object.keys(AI_REOPEN_FALLBACK)), expected);
-  for (const [tool, why] of Object.entries(AI_REOPEN_FALLBACK)) assert.ok(why.length > 20, tool);
-  // The tools that DO redraw are the ones whose result is the hook's own state.
-  for (const tool of ["quick-answer", "communicate", "analyze-strength", "brief-check", "case-brief", "simple-contract"]) {
-    assert.ok(!(tool in AI_REOPEN_FALLBACK), tool);
-  }
+test("reopen in the tool is an ALLOW-list (review I-3): a new tool page, or one that drops its tool argument, never opens an empty form", () => {
+  assert.deepEqual(sorted([...AI_REOPEN_IN_TOOL]), ["analyze-strength", "brief-check", "case-brief", "communicate", "quick-answer", "simple-contract"]);
+  assert.equal(reopenHref("new-tool", RUN, { ...TARGET, "new-tool": "/ai/new-tool" }), `/ai/runs/${RUN}`, "not on the list → the run page");
+  // The one base page that draws from useAiRun("<tool>") today; the other five are
+  // the M-integration edits (a merge blocker, with the wiring test, in the report).
+  assert.ok(read("app/ai/simple-contract/_components/SimpleContractTool.tsx").includes('useAiRun("simple-contract")'));
 });
 
 test("reopenRunIdFrom: only a run id from `?run=`", () => {
@@ -147,16 +161,22 @@ test("reopenRunIdFrom: only a run id from `?run=`", () => {
 
 // ── «سجلّي كاملاً» and the drawer ────────────────────────────────────────────
 
-test("«سجلّي كاملاً»: only the account types its page admits (dashboard/lawyer/layout.tsx)", () => {
-  const layout = read("app/dashboard/lawyer/layout.tsx");
-  const m = /<UserTypeGuard allowedTypes=\{\[([^\]]+)\]\}>/.exec(layout);
-  assert.ok(m, "the lawyer layout's guard");
-  const admitted = [...m![1].matchAll(/"([a-z_]+)"/g)].map((x) => x[1]);
-  assert.deepEqual(sorted([...FULL_HISTORY_ACCOUNT_TYPES]), sorted(admitted));
-  for (const t of admitted) assert.equal(canOpenFullHistory(t), true, t);
-  for (const t of ["individual", "corporate", "business", "micro", "government", "ngo", "", null, undefined]) {
-    assert.equal(canOpenFullHistory(t as string), false, String(t));
+test("«سجلّي كاملاً» (review I-2): the edge's rule for its page (ROUTE_ACCESS) or an admin; never a firm, a provider or an independent consultant", () => {
+  assert.equal(FULL_HISTORY_PATH, "/dashboard/lawyer/ai/history");
+  assert.ok(routeAccessRuleFor(FULL_HISTORY_PATH), "the edge has a rule for the page");
+  for (const t of DB_USER_TYPES) {
+    assert.equal(canOpenFullHistory({ userType: t }), isRouteAllowedFor(FULL_HISTORY_PATH, t) || t === "admin", t);
   }
+  assert.equal(canOpenFullHistory({ userType: "lawyer" }), true);
+  assert.equal(canOpenFullHistory({ userType: "admin" }), true);
+  for (const t of ["firm", "provider", "individual", "corporate", "", null, undefined]) {
+    assert.equal(canOpenFullHistory({ userType: t as string }), false, String(t));
+  }
+  // The proxy sends an independent consultant home from /dashboard/lawyer/ai/history (consultantScope).
+  assert.equal(isConsultantAllowedPath(FULL_HISTORY_PATH), false);
+  assert.equal(canOpenFullHistory({ userType: "lawyer", practiceKind: "consultant", isFirmMember: false }), false);
+  assert.equal(canOpenFullHistory({ userType: "lawyer", practiceKind: "consultant", isFirmMember: true }), true, "a firm member keeps his role's pages");
+  assert.equal(canOpenFullHistory({ userType: "lawyer", practiceKind: "advocate", isFirmMember: false }), true);
 });
 
 test("historyDrawerTools: nothing on /ai, for a visitor, while the session loads, or on a page with no tool", () => {

@@ -32,11 +32,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowClockwise, ArrowSquareOut, ClockCounterClockwise, Trash } from "@phosphor-icons/react";
 import { AI_HISTORY_TOOLS, type AiHistoryItem } from "@/lib/ai/aiHistory";
-import { canOpenFullHistory, reopenHref } from "@/lib/ai/aiToolHistory";
+import { canOpenFullHistory, FULL_HISTORY_PATH, reopenHref } from "@/lib/ai/aiToolHistory";
 import { countPhraseAr } from "@/lib/services/arabicCount";
 import { useUser } from "@/hooks/useUser";
 
-export const AI_HISTORY_PAGE_PATH = "/dashboard/lawyer/ai/history";
+export const AI_HISTORY_PAGE_PATH = FULL_HISTORY_PATH;
 
 const POINTS = { zero: "بلا خصم", one: "نقطة واحدة", two: "نقطتان", few: "نقاط", many: "نقطة" } as const;
 
@@ -171,7 +171,9 @@ export default function AiHistoryList({
     router.push(run.toolHref);
   }
 
-  const showFullHistoryLink = (recent || !!tools) && load.state === "ready" && !user.loading && canOpenFullHistory(user.userType);
+  // Review I-2: only where the edge lets the session in (lawyer or admin; never an independent consultant).
+  const fullHistoryAllowed = canOpenFullHistory({ userType: user.userType, practiceKind: user.practiceKind, isFirmMember: !!user.firmMembership });
+  const showFullHistoryLink = (recent || !!tools) && load.state === "ready" && !user.loading && fullHistoryAllowed;
 
   const card = isDark ? "bg-zinc-900 border border-white/[0.06]" : "bg-white border border-zinc-200/70 shadow-sm";
   const muted = isDark ? "text-zinc-400" : "text-zinc-500";
