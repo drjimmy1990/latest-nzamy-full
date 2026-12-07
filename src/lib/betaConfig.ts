@@ -126,7 +126,7 @@ export const LEGAL_DATA_REVIEW_GATED_TOOLS: LegalDataReviewGatedTool[] = [
   { id: "ngo.governance-checker", route: "/ai/ngo/governance-checker", label: "NGO governance self-check", risk: "statutory-source", teardown: "Remove the gate after each cited NGO-law article is checked against the library (file 15 row 59)." },
   { id: "ngo.report-generator", route: "/ai/ngo/report-generator", label: "NGO statutory report generator", risk: "legal-data", teardown: "Remove the result wrapper after NGO reporting source validation is live." },
   { id: "analyze.smart.result", route: "/ai/analyze", label: "Smart legal position analysis", risk: "legal-data", teardown: "Remove the result wrapper after client analysis QA is live." },
-  { id: "brief-check.result", route: "/ai/brief-check", label: "Brief source and precedent checker", risk: "rag", teardown: "Remove the result wrapper after precedent checking is production-verified." },
+  { id: "brief-check.result", route: "/ai/draft", label: "Brief source and precedent checker", risk: "rag", teardown: "Remove the result wrapper after precedent checking is production-verified." },
   { id: "quick-answer.result", route: "/ai/assistant", label: "Quick legal answer", risk: "rag", teardown: "Remove the result wrapper after sourced legal Q&A is production-verified." },
   { id: "consult.result", route: "/ai/consult", label: "AI legal consultation answer", risk: "rag", teardown: "Remove the message-level wrapper after legal consult citations are production-verified." },
   { id: "procedures.smart-answer", route: "/ai/procedures", label: "Smart court procedure answer", risk: "rag", teardown: "Remove the result wrapper after procedure answer sources are production-verified." },

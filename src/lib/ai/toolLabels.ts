@@ -55,7 +55,8 @@ export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
   assistant: "/ai/assistant?mode=chat",
   "canvas-card": null,
   "case-brief": "/ai/analyze",
-  "brief-check": "/ai/brief-check",
+  // l28 item F (owner ٩): the second tab of «الصائغ القانوني» (no redirect hop, R3).
+  "brief-check": "/ai/draft?tab=review",
   // l28 (owner ٩): one page, two paths — each id opens its own path (no redirect hop, R3).
   wargaming: "/ai/wargaming?path=full",
   "analyze-strength": "/ai/wargaming?path=strength",

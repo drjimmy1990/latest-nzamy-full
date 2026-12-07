@@ -343,7 +343,8 @@ test("tool-status before the form and price: communicate and assistant whole-pag
   assert.ok(gate.includes("if (!user.isLoggedIn) return <>{children}</>;"), "a visitor keeps the page's own sign-in handling");
   assert.ok(gate.includes("useToolUsable(tool)"));
 
-  const brief = src("app/ai/brief-check/page.tsx");
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+  const brief = src("app/ai/draft/_BriefReviewTab.tsx");
   assert.ok(brief.includes('const aiUsable = useToolUsable("brief-check");'));
   assert.ok(brief.includes('{reviewScope === "gaps_report" && aiUsable === true && ('));
   assert.ok(brief.indexOf("<ConsultantGate>") < brief.indexOf("function AIBriefCheckPage"), "inside the consultant lock");

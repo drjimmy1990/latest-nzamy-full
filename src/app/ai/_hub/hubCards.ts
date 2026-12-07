@@ -20,6 +20,7 @@ import { isIndependentConsultantSession } from "../../../lib/auth/consultantScop
 import { canSeeLawyerTools, isLawyerOnlyAiHref } from "../../../lib/ai/lawyerOnlyTools.ts";
 import { adminAiOrder } from "../../../lib/ai/adminAiTools.ts";
 import { CONTRACT_REVIEW_HREF } from "../contracts/_mode.ts";
+import { BRIEF_REVIEW_HREF } from "../draft/_tab.ts";
 
 /** The Phosphor icons AiHub.tsx maps these keys to. */
 export type HubIconKey =
@@ -88,7 +89,8 @@ export const LEGACY_AI_TOOLS: AiToolCard[] = [
   // available" card (betaGatedRoutes.ts), so its card promises nothing live.
   { id: "ai:analyze", href: "/ai/analyze", titleAr: "فاحص المستندات والقضايا", titleEn: "Case & Doc Analyzer", iconKey: "MagnifyingGlass", descAr: "غير متاحة حالياً — قيد الإعداد.", descEn: "Not available yet — in preparation.", badgeAr: "قريباً", badgeEn: "Soon" },
   { id: "ai:legal-opinion", href: "/ai/legal-opinion", titleAr: "الرأي الفصل", titleEn: "Al-Ra'y Al-Fasl", iconKey: "Brain", descAr: "رأي · دراسة · بحث قانوني · عناية واجبة — متعدد الوكلاء", descEn: "Opinion · Study · Research · Due Diligence — Multi-Agent", badge: "PRO", badgeAr: "احترافية" },
-  { id: "ai:brief-check", href: "/ai/brief-check", titleAr: "مراجعة وتدقيق مذكرة", titleEn: "Brief Review", iconKey: "FileMagnifyingGlass", descAr: "ارفع مذكرتك ويراجعها فريق نظامي: تقرير بالثغرات أو تنقيح كامل", descEn: "Upload your brief for review by the Nezamy team: a gaps report or a full revision" },
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني».
+  { id: "ai:brief-check", href: BRIEF_REVIEW_HREF, titleAr: "مراجعة وتدقيق مذكرة", titleEn: "Brief Review", iconKey: "FileMagnifyingGlass", descAr: "ارفع مذكرتك ويراجعها فريق نظامي: تقرير بالثغرات أو تنقيح كامل", descEn: "Upload your brief for review by the Nezamy team: a gaps report or a full revision" },
   { id: "ai:procedures", href: "/ai/procedures", titleAr: "المرشد القضائي", titleEn: "Court Guide", iconKey: "UserCheck", descAr: "توجيهك للإجراءات الصحيحة أمام المحاكم", descEn: "Guide to court procedures" },
   // l28 (owner ٩): «المتحدث الذكي» is the short message of «الرأي الفصل» now; no card of its own.
   { id: "ai:assistant", href: "/ai/assistant", titleAr: "المستشار القانوني الذكي", titleEn: "Smart Legal Advisor", iconKey: "Robot", descAr: "مساعد قانوني شخصي دائم عبر محادثة ذكية مطولة", descEn: "Persistent personal legal assistant through smart chat" },

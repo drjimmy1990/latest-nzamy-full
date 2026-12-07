@@ -58,7 +58,6 @@ const ROUTES = [
   "/ai",
   "/ai/analyze",
   "/ai/assistant",
-  "/ai/brief-check",
   "/ai/case-brief",
   "/ai/compare",
   "/ai/consult",

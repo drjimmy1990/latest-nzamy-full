@@ -2,6 +2,15 @@
 
 import AiHistoryList from "@/components/ai/AiHistoryList";
 /**
+ * l28 Track M item F (owner ٩): «مراجعة وفحص ثغرات مذكرة PDF», the second tab of
+ * «الصائغ القانوني» (/ai/draft?tab=review). This is the whole body of the old
+ * /ai/brief-check page (now a 308 to the tab), the team order included. The
+ * page /ai/draft is open to every account, so the gates that page had at the
+ * edge are this tab's own (BriefReviewTab below): the Art. 18 lock
+ * (ConsultantGate), the lawyer-and-firm rule (owner ٤١٧ / ٤٤٣ —
+ * LawyerOnlyToolNotice) and the verified licence (useLicenceGate). The order
+ * route holds the same account rule on the server (briefReviewOrderAllowed).
+ *
  * «مراجعة وتدقيق مذكرة» — a real order the TEAM fulfils (owner decision,
  * registry Q77, 28 Sep).
  *
@@ -36,7 +45,7 @@ import AiHistoryList from "@/components/ai/AiHistoryList";
  * order and its full revision are unchanged.
  */
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   FileMagnifyingGlass, CloudArrowUp, X, Warning, PaperPlaneTilt, SignIn, Paperclip, Sparkle,
@@ -55,6 +64,11 @@ import BriefCheckReportView, { asBriefCheckReport } from "./_BriefCheckReport";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import ConsultantGate from "@/components/dashboard/ConsultantGate";
+import LawyerOnlyToolNotice from "@/components/ai/LawyerOnlyToolNotice";
+import { LicenceRequiredNotice, useLicenceGate } from "@/components/ai/LicenceRequiredNotice";
+import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
+import AILoading from "../loading";
+import { BRIEF_REVIEW_HREF } from "./_tab";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { useOrderAttachments } from "@/hooks/useOrderAttachments";
 import { createClient as createBrowserClient } from "@/lib/supabase/client";
@@ -68,15 +82,36 @@ import {
 } from "@/lib/services/briefReviewOrder";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// ─── Tab ──────────────────────────────────────────────────────────────────────
 
 /** Art. 18 (owner ١٧٣ / ٢١٩): a consultant gets the lock panel instead of this tool. */
-export default function AIBriefCheckRoute() {
+export default function BriefReviewTab() {
   return (
     <ConsultantGate>
-      <AIBriefCheckPage />
+      <LawyerReviewGate>
+        <AIBriefCheckPage />
+      </LawyerReviewGate>
     </ConsultantGate>
   );
+}
+
+/**
+ * What the /ai layout did for /ai/brief-check, a lawyer tool's page, now done for
+ * this tab (the layout reads /ai/draft, a page every account keeps): a signed-in
+ * account other than lawyer, firm or admin reads the lawyer-only notice; a lawyer
+ * or a firm whose licence is not verified reads «وثّق رخصتك» (tool-status of
+ * brief-check, LAWYER_ONLY_AI_TABS). A visitor keeps the page's own sign-in prompt.
+ */
+function LawyerReviewGate({ children }: { children: ReactNode }) {
+  const user = useUser();
+  const signedIn = !user.loading && user.isLoggedIn;
+  const lawyerOnlyRefused = signedIn && !canSeeLawyerTools(user.userType);
+  const licence = useLicenceGate(BRIEF_REVIEW_HREF, user.userType, signedIn && !lawyerOnlyRefused);
+  if (user.loading) return <AILoading />;
+  if (lawyerOnlyRefused) return <LawyerOnlyToolNotice userType={user.userType} />;
+  if (licence.state === "required") return <LicenceRequiredNotice verifyHref={licence.verifyHref} userType={user.userType} />;
+  if (licence.state === "unknown") return <AILoading />;
+  return <>{children}</>;
 }
 
 function AIBriefCheckPage() {

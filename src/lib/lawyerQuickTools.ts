@@ -69,7 +69,8 @@ export const LAWYER_QUICK_TOOLS: readonly QuickTool[] = [
   { id: "contracts",     label: "مدير العقود",        desc: "عقود الموكلين",            href: "/dashboard/lawyer/contracts",     group: "operational", icon: "FileText" },
   // ── أدوات الذكاء الاصطناعي ───────────────────────────────────────────────
   { id: "draft",         label: "الصائغ القانوني",    desc: "مذكرات ولوائح",            href: "/ai/draft",                       group: "ai",          icon: "PencilSimple" },
-  { id: "brief-check",   label: "مراجعة المذكرات",    desc: "يراجعها فريق نظامي",       href: "/ai/brief-check",                 group: "ai",          icon: "FileMagnifyingGlass" },
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the id, saved in preferences, stays).
+  { id: "brief-check",   label: "مراجعة المذكرات",    desc: "يراجعها فريق نظامي",       href: "/ai/draft?tab=review",            group: "ai",          icon: "FileMagnifyingGlass" },
   { id: "collector",     label: "المجمّع البحثي",      desc: "جمع المواد البحثية",       href: "/ai/collector",                   group: "ai",          icon: "Tray" },
   { id: "legal-opinion", label: "الرأي الفصل",        desc: "رأي قانوني مسبَّب",         href: "/ai/legal-opinion",               group: "ai",          icon: "Lightbulb" },
   { id: "wargaming",     label: "المحاكي الشامل",     desc: "محاكاة المرافعة",          href: "/ai/wargaming",                   group: "ai",          icon: "Sword" },

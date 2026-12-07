@@ -110,7 +110,8 @@ test("L11-log (l12 integration): the single-screen lawyer tools show their own l
   // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): no screen, so no list; its old runs
   // stay in «سجلّي» and open /ai/runs/[id].
   const SCREEN: Record<string, string> = {
-    "brief-check": "brief-check/page.tsx",
+    // l28 item F (owner ٩): the review tab of «الصائغ القانوني».
+    "brief-check": "draft/_BriefReviewTab.tsx",
     communicate: "legal-opinion/_components/ShortMessagePanel.tsx",
   };
   for (const tool of ["brief-check", "communicate"]) {

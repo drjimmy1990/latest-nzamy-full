@@ -21,7 +21,8 @@ const SCREENS: Array<[string, string]> = [
   // l28 item C (owner ٩): the «تقييم قوة الموقف السريع» path of the simulator.
   ["app/ai/wargaming/_StrengthPath.tsx", 'tool="analyze-strength"'],
   ["app/ai/assistant/page.tsx", 'tool="assistant"'],
-  ["app/ai/brief-check/page.tsx", 'tool="brief-check"'],
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+  ["app/ai/draft/_BriefReviewTab.tsx", 'tool="brief-check"'],
   ["app/ai/najiz-optimizer/page.tsx", 'tool="najiz-optimizer"'],
   ["app/ai/wargaming/page.tsx", 'tool="wargaming"'],
   ["app/ai/simple-contract/_components/SimpleContractTool.tsx", 'tool="simple-contract"'],

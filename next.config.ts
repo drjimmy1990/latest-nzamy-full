@@ -492,6 +492,8 @@ const nextConfig: NextConfig = {
       { source: "/ai/analyze-strength", destination: "/ai/wargaming?path=strength", permanent: true },
       // «مفاوض العقود» is deleted → the review of «محترف العقود», whose clauses carry the stances now.
       { source: "/ai/contract-negotiator", destination: "/ai/contracts?mode=review", permanent: true },
+      // «مراجعة وتدقيق مذكرة» → the «مراجعة وفحص ثغرات مذكرة PDF» tab of «الصائغ القانوني».
+      { source: "/ai/brief-check", destination: "/ai/draft?tab=review", permanent: true },
     ];
   },
 };

@@ -274,7 +274,7 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
       // opens the tool for this account (BUG-12). brief-check and analyze-strength are court tools
       // (Art. 18, CONSULTANT_BLOCKED_PREFIXES) — only the litigation roles list them.
       // l28 item B (owner ٩): «المتحدث الذكي» is the short message inside «الرأي الفصل» (below).
-      { label: "مراجعة وتدقيق مذكرة",    labelEn: "Brief Review",     href: "/ai/brief-check",      icon: "ListChecks" },
+      // l28 item F (owner ٩): «مراجعة وتدقيق مذكرة» is the second tab of «الصائغ القانوني» (above).
       // l28 item C (owner ٩): «محلل قوة الموقف» is a path of «المحاكي الشامل للقضايا» (below).
       // BUG-12: the page reads tool-status itself (useToolUsable), so the badge follows the same answer.
       // N06-26: no firm «مراجع العقود» row — /ai/contract-reviewer is a 301 to /ai/contracts, the

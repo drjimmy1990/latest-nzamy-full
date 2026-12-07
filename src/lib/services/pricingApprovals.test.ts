@@ -368,7 +368,8 @@ test("task 4: the tool pages print the constant the registry charges", () => {
     ["app/ai/wargaming/page.tsx", 'WARGAMING_SINGLE_TARGET_PRICE.toLocaleString("ar-SA")', WARGAMING_SINGLE_TARGET_PRICE, ["wargaming"]],
     ["app/ai/wargaming/page.tsx", 'WARGAMING_PRICE.toLocaleString("ar-SA")', WARGAMING_PRICE, ["wargaming"]],
     ["app/ai/assistant/page.tsx", 'ASSISTANT_CONVERSATION_PRICE.toLocaleString("ar-SA")', ASSISTANT_CONVERSATION_PRICE, ["assistant"]],
-    ["app/ai/brief-check/page.tsx", 'BRIEF_CHECK_PRICE.toLocaleString("ar-SA")', BRIEF_CHECK_PRICE, ["brief-check"]],
+    // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+    ["app/ai/draft/_BriefReviewTab.tsx", 'BRIEF_CHECK_PRICE.toLocaleString("ar-SA")', BRIEF_CHECK_PRICE, ["brief-check"]],
     ["components/ai/caseBrief/CaseBriefStudio.tsx", 'CASE_BRIEF_PRICES.small.toLocaleString("ar-SA")', CASE_BRIEF_PRICES.small, ["case-brief"]],
     ["components/ai/caseBrief/CaseBriefStudio.tsx", 'CASE_BRIEF_PRICES.large.toLocaleString("ar-SA")', CASE_BRIEF_PRICES.large, ["case-brief"]],
     ["app/ai/legal-opinion/page.tsx", "price={LEGAL_CONSULT_PRICE}", LEGAL_CONSULT_PRICE, ["legal-opinion-consult"]],

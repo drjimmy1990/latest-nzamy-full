@@ -100,7 +100,9 @@ function legacyAiShell(i: {
   if (p.startsWith("/ai/ngo/") || p === "/ai/ngo") return "ngo";
   if (p.startsWith("/ai/micro/") || p === "/ai/micro") return "micro";
   if (!i.isLoggedIn) return "none";
-  const LAWYER_AI_PREFIXES = ["/ai/collector", "/ai/brief-check", "/ai/direction-support", "/ai/vault"];
+  // l28 item F (owner ٩), changed on purpose: /ai/brief-check is a 308 to /ai/draft?tab=review,
+  // so it left LAWYER_AI_PREFIXES; the review tab draws the account's own shell, as /ai/draft does.
+  const LAWYER_AI_PREFIXES = ["/ai/collector", "/ai/direction-support", "/ai/vault"];
   if (LAWYER_AI_PREFIXES.some((x) => p === x || p.startsWith(x + "/"))) return "lawyer";
   const s = i.lastDashboard;
   if (s === "business") return "business";

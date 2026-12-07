@@ -322,7 +322,7 @@ Wave 3 adds one npm package (`pdf-lib`, to count pages). No SQL.
    - Add one or two PDFs, or a phone photo of a page. Each shows «جاهز» once it is in your vault.
    - Press «ابدأ الإحاطة». Expect «الباراليجل يقرأ الأوراق...» for 10–60 seconds. Then the case card, the story, the highlights, the assessment (strong / medium / weak), the options, the questions, and the client requests.
    - A Word file shows «PDF أو صورة فقط». More than 30 pages is refused before any charge.
-5. **Test L8** at `https://nezamy.sa/ai/brief-check` (admin):
+5. **Test L8** at `https://nezamy.sa/ai/draft?tab=review` (admin):
    - Upload a **PDF** memo that cites some articles, e.g. «المادة (77) من نظام العمل».
    - Pick the client's capacity, then «تقرير بالثغرات».
    - Press «اعرض تقرير الثغرات الآن». After 10–60 seconds, three blocks appear under the form:

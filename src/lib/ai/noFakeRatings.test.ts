@@ -32,7 +32,8 @@ test("the server never invents a rating: no «medium» / «high» fallback on a 
 
 test("the screens and the exports say «لم يُحدَّد» / «بلا تصنيف», never a default «متوسط»", () => {
   for (const [file, gone] of [
-    ["app/ai/brief-check/_BriefCheckReport.tsx", ["?? SEVERITY.medium"]],
+    // l28 item F (owner ٩): the report moved with the review into /ai/draft's tab.
+    ["app/ai/draft/_BriefCheckReport.tsx", ["?? SEVERITY.medium"]],
     ["app/ai/wargaming/_SimResultView.tsx", ["?? SEVERITY.medium", "?? SEVERITY_LABEL.medium"]],
     ["app/ai/wargaming/_simResult.ts", ['?? "خطر متوسط"']],
     // l28 item C (owner ٩): the strength analysis is a path of the simulator.
@@ -42,7 +43,7 @@ test("the screens and the exports say «لم يُحدَّد» / «بلا تصن�
     const body = code(file);
     for (const s of gone) assert.ok(!body.includes(s), `${file} still falls back: ${s}`);
   }
-  assert.match(code("app/ai/brief-check/_BriefCheckReport.tsx"), /\|\| UNRATED;/);
+  assert.match(code("app/ai/draft/_BriefCheckReport.tsx"), /\|\| UNRATED;/);
   assert.match(code("app/ai/wargaming/_SimResultView.tsx"), /\|\| UNRATED;/);
   const studio = code("components/ai/caseBrief/CaseBriefStudio.tsx");
   assert.match(studio, /\|\| UNRATED_ASSESS : null;/, "a brief with no assessment is still shown, labelled «لم يُحدَّد»");

@@ -14,7 +14,7 @@ import { AI_TOOLS } from "./tools.ts";
 import { LAWYER_AI_TOOLS } from "../../constants/lawyerAiCatalog.ts";
 import { allowedHubTools, hubCardsFor, LEGACY_AI_TOOLS } from "../../app/ai/_hub/hubCards.ts";
 import { getPermissions } from "../../hooks/userPermissions.ts";
-import { CONSULTANT_BLOCKED_PREFIXES } from "../auth/practiceKind.ts";
+import { CONSULTANT_BLOCKED_PREFIXES, isConsultantBlockedPath } from "../auth/practiceKind.ts";
 
 const src = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
@@ -101,8 +101,11 @@ test("wiring: hub, sidebar, the screen gate and the /ai notice", () => {
 
 test("l26: the admin's «مستشار (م ١٨)» preview is drawn the /ai hub of a real consultant — no pleading card", () => {
   // l28 item C (owner ٩): /ai/analyze-strength has no card of its own (a path of /ai/wargaming).
-  const PLEADING = ["/ai/brief-check", "/ai/wargaming", "/ai/najiz-optimizer"];
-  for (const href of PLEADING) assert.ok(CONSULTANT_BLOCKED_PREFIXES.includes(href as never), href);
+  // l28 item F (owner ٩): the brief check's card opens the review tab of /ai/draft, a court
+  // tool's link by CONSULTANT_BLOCKED_TABS (the page /ai/draft itself stays a consultant's).
+  const PLEADING = ["/ai/draft?tab=review", "/ai/wargaming", "/ai/najiz-optimizer"];
+  for (const href of PLEADING) assert.ok(isConsultantBlockedPath(href), href);
+  assert.ok(!CONSULTANT_BLOCKED_PREFIXES.includes("/ai/draft" as never), "the drafter's page is not a court page");
   const admin = { userType: "admin", practiceKind: "advocate", country: "SA", permissions: getPermissions("admin", "max") };
   const consultant = { userType: "lawyer", practiceKind: "consultant", country: "SA", permissions: getPermissions("lawyer", "max") };
   const hrefs = (u: typeof admin) => hubCardsFor(u, true).map((c) => c.href);

@@ -80,7 +80,8 @@ const RELATED_TOOLS = [
   { id: "legal-opinion", href: "/ai/legal-opinion", label: "الرأي الفصل", desc: "دراسة قانونية معمّقة", icon: Brain },
   // l28 item A (owner ٩): the quick question is a mode of «المستشار القانوني الذكي».
   { id: "quick-answer", href: "/ai/assistant?mode=quick", label: "المستشار القانوني الذكي", desc: "سؤال قانوني سريع", icon: ChatCircleDots },
-  { id: "brief-check", href: "/ai/brief-check", label: "فاحص المذكرات", desc: "فحص المذكرة الجاهزة", icon: FileMagnifyingGlass },
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني».
+  { id: "brief-check", href: "/ai/draft?tab=review", label: "فاحص المذكرات", desc: "فحص المذكرة الجاهزة", icon: FileMagnifyingGlass },
   { id: "templates", href: "/ai/templates", label: "مكتبة القوالب", desc: "نماذج مذكرات جاهزة", icon: FileText },
 ];
 

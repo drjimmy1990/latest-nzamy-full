@@ -184,12 +184,17 @@ test("Q443: shared screens draw a lawyer-tool link only for lawyer, firm and adm
   for (const rel of [
     "app/ai/corp/deal-intel/page.tsx", "app/ai/corp/risk-assessment/page.tsx", "app/ai/debt-collection/page.tsx",
     "app/ai/fee-calculator/page.tsx", "app/ai/templates/page.tsx", "components/translation/TranslationComponents.tsx",
-    "components/draft/DraftPreStep.tsx",
   ]) {
     const body = code(rel);
     assert.ok(!/<Link\s+href="\/ai\/(contracts|wargaming|brief-check)"/.test(body), `${rel}: a plain Link to a lawyer tool`);
     assert.match(body, /<LawyerToolLink[\s\S]{0,40}href="\/ai\//, rel);
   }
+  // l28 item F (owner ٩): the drafter's pre-step card B is no link now: it switches to the review
+  // tab, and the page hands it the switch only for lawyer, firm and admin (never a consultant).
+  const pre = code("components/draft/DraftPreStep.tsx");
+  assert.ok(!/<Link\s+href="\/ai\/(contracts|wargaming|brief-check)"/.test(pre), "DraftPreStep: a plain Link to a lawyer tool");
+  assert.ok(pre.includes("{onOpenReview && ("), "DraftPreStep: card B only with the switch");
+  assert.ok(src("app/ai/draft/page.tsx").includes("const reviewOffered = !user.loading && canSeeLawyerTools(user.userType)"));
   const gate = src("components/ai/LawyerToolLink.tsx");
   assert.ok(gate.includes("if (user.loading || !canSeeLawyerTools(user.userType)) return null;"));
   // l27: «خريطة القضية» (the old canvas is deleted) — the law-card suggestion

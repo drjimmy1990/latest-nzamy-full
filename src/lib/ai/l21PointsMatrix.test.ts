@@ -70,7 +70,8 @@ const MATRIX: Record<string, Row> = {
   },
   "canvas-card": { price: [10, 10], paths: ["plain"], starters: [["app/dashboard/business/kanban/_graph-ai-card.ts", "own-link"]] },
   "case-brief": { price: [30, 150], paths: ["plain"], starters: [["components/ai/caseBrief/CaseBriefStudio.tsx", "ai-modal"]] },
-  "brief-check": { price: [200, 200], paths: ["plain"], starters: [["app/ai/brief-check/page.tsx", "ai-modal"]] },
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+  "brief-check": { price: [200, 200], paths: ["plain"], starters: [["app/ai/draft/_BriefReviewTab.tsx", "ai-modal"]] },
   wargaming: { price: [75, 150], paths: ["founder-credit"], starters: [["app/ai/wargaming/page.tsx", "ai-modal"]] },
   // l28 item C (owner ٩): a path of the simulator.
   "analyze-strength": { price: [75, 75], paths: ["plain"], starters: [["app/ai/wargaming/_StrengthPath.tsx", "ai-modal"]] },

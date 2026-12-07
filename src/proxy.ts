@@ -894,7 +894,7 @@ const PROTECTED = [
   "/ai/simple-contract",
   // l28 (owner ٩): /ai/analyze-strength is a 308 to /ai/wargaming?path=strength (next.config.ts).
   "/ai/najiz-optimizer",
-  "/ai/brief-check",
+  // l28 (owner ٩): /ai/brief-check is a 308 to /ai/draft?tab=review (next.config.ts); /ai/draft is above.
   // l28 (owner ٩): /ai/communicate is a 308 to /ai/legal-opinion?type=letter (next.config.ts).
   "/ai/assistant",
   // N05-V2 (owner package 13 Nov): the company tools are for a signed-in

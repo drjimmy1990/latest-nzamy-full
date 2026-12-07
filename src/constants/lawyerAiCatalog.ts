@@ -92,7 +92,12 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   },
   {
     permission: "ai:brief-check",
-    href: "/ai/brief-check",
+    // l28 item F (owner ٩): the «مراجعة وفحص ثغرات مذكرة PDF» tab of «الصائغ القانوني»
+    // (app/ai/draft/_tab.ts BRIEF_REVIEW_HREF). Its own card, not `mergedInto`:
+    // a merge would draw the drafter's card for every plan with ai:brief-check
+    // (a provider's too). Lawyer-only and closed to a consultant by the tab's
+    // rules (LAWYER_ONLY_AI_TABS, CONSULTANT_BLOCKED_TABS).
+    href: "/ai/draft?tab=review",
     // Was «فاحص المذكرات» / "Brief Auditor" — the name of an automatic
     // checker that never existed (the page showed five fixed findings after a
     // timer). /ai/brief-check now places an order the TEAM fulfils (owner

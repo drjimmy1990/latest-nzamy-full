@@ -18,7 +18,8 @@ const MOUNTS: Record<string, string> = {
   "components/draft/steps/StepAiDraft.tsx": "legal-drafter",
   "components/contracts/steps/draft/StepGenerate.tsx": "contracts-pro",
   "app/ai/contract-drafter/page.tsx": "contract-drafter",
-  "app/ai/brief-check/page.tsx": "brief-check",
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+  "app/ai/draft/_BriefReviewTab.tsx": "brief-check",
   "app/ai/wargaming/page.tsx": "wargaming",
   // l28 item C (owner ٩): a path of the simulator now.
   "app/ai/wargaming/_StrengthPath.tsx": "analyze-strength",
@@ -69,7 +70,7 @@ test("R30: a legacy held run reads the one sentence, with no promise of a team r
     "components/draft/steps/StepAiDraft.tsx",
     "components/contracts/steps/draft/StepGenerate.tsx",
     "app/ai/contract-drafter/page.tsx",
-    "app/ai/brief-check/page.tsx",
+    "app/ai/draft/_BriefReviewTab.tsx",
     "app/ai/wargaming/page.tsx",
     "app/ai/wargaming/_StrengthPath.tsx",
     "components/ai/caseBrief/CaseBriefStudio.tsx",

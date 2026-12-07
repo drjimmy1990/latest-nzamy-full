@@ -46,7 +46,8 @@ const ICON_BY_HREF: Readonly<Record<string, string>> = {
   "/ai/draft": "PencilSimple",
   "/ai/contracts": "FileText",
   "/ai/consult": "ChatCircle",
-  "/ai/brief-check": "MagnifyingGlass",
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني».
+  "/ai/draft?tab=review": "MagnifyingGlass",
   "/ai/collector": "Tray",
   "/ai/contract-drafter": "FileText",
   "/ai/wargaming": "Gavel",
