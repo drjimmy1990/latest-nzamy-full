@@ -201,11 +201,12 @@ test("the phrase mid-sentence never splits: a lawyer's requested questions and t
 
 test("prose after the trailer stays in the answer with its markers (review probe 3, a required closing sentence, a bold cited caveat)", () => {
   for (const { tool, field, body } of TOOLS) {
+    // Re-review I-5: a PLAIN heading with prose after it is the answer's own text (only the sentinel splits mid-reply).
     const p3 = parseWith(tool, body, PROBE_3);
-    assert.deepEqual(p3.output, { [field]: "الجزء الأول [S1].\nالجزء الثاني من الإجابة [S2].\nالجزء الثالث [S3].", followups: ["هل تريد التفصيل؟"] }, tool);
+    assert.deepEqual(p3.output, { [field]: PROBE_3 }, tool);
     assert.deepEqual(p3.citations, ["S1", "S2", "S3"], tool);
     const closing = "للمراجعة الكاملة للعقد استعمل أداة «محترف العقود».";
-    for (const head of HEADS) {
+    for (const head of [SENT]) {
       const r = parseWith(tool, body, `${ANSWER}\n${head}\n- ما مدة الإنذار؟\n- هل يجوز الفسخ؟\n${closing}`);
       assert.deepEqual(r.output, { [field]: `${ANSWER}\n${closing}`, followups: ["ما مدة الإنذار؟", "هل يجوز الفسخ؟"] }, `${tool}: ${head}`);
       const caveat = "**تنبيه:** يسري ذلك على العقد المحدد المدة [S3].";
@@ -267,10 +268,11 @@ test("the reply never keeps the trailer; prose after it stays", () => {
   for (const head of HEADS) {
     cases.push(
       [`${ANSWER}\n${head}\n- ما مدة الإنذار؟`, ANSWER],
-      [`${ANSWER}\n**${head}**\n* ما مدة الإنذار؟\nنص زائد`, `${ANSWER}\nنص زائد`],
       [`${ANSWER}\n\n${head}\n- طويل ${"جداً ".repeat(40)}؟`, ANSWER],
     );
   }
+  // Prose after the block: only the sentinel splits there (a plain heading there is body text, re-review I-5).
+  cases.push([`${ANSWER}\n**${SENT}**\n* ما مدة الإنذار؟\nنص زائد`, `${ANSWER}\nنص زائد`]);
   for (const { tool, field, body } of TOOLS) {
     for (const [text, answer] of cases) {
       const out = parseWith(tool, body, text).output;
@@ -300,9 +302,9 @@ test("the floating window (no_followups): no suggestions are kept and a plain he
   assert.deepEqual(parseWith("quick-answer", body, plain).output, { answer: plain });
 });
 
-test("a reply that is only the trailer is not an answer (refunded as schema_invalid)", () => {
+test("a reply that is only the sentinel trailer is not an answer (refunded as schema_invalid)", () => {
   for (const { tool, body } of TOOLS) {
-    for (const head of HEADS) {
+    for (const head of [SENT]) {
       const r = parseWith(tool, body, `${head}\n- ما مدة الإنذار؟`);
       assert.equal(r.status, "failed", tool);
       assert.equal(r.error.code, "schema_invalid", tool);
@@ -407,4 +409,21 @@ test("runCore: a suggestion that repeats the hidden instructions blocks the run 
 test("/ai/runs/<id>: the suggestions get their own heading «أسئلة مقترحة»", () => {
   const blocks = runOutputBlocks({ reply: "ج", followups: ["ما المدة؟", "ما الأثر؟"] });
   assert.deepEqual(blocks.find((b) => b.heading === FOLLOWUPS_LABEL_AR), { heading: "أسئلة مقترحة", paragraphs: [], items: ["ما المدة؟", "ما الأثر؟"] });
+});
+
+test("re-review I-5: a plain «أسئلة مقترحة» list inside the answer stays whole with its markers; only one that ENDS the reply is split; a reply that is only that list is kept", () => {
+  for (const { tool, field, body } of TOOLS) {
+    const witness = `${ANSWER}\n\nأسئلة مقترحة:\n- هل كنت حاضراً [S3]؟\n- متى وصلت؟\n- من كان معك؟\n- ماذا رأيت؟\n\nثم اطلب ضم المحضر [S1].`;
+    const w = parseWith(tool, body, witness);
+    assert.equal(w.status, "succeeded", tool);
+    assert.deepEqual(w.output, { [field]: witness }, tool);
+    assert.deepEqual(w.citations, ["S2", "S1", "S3"], `${tool}: the list's [S3] is cited`);
+    const onlyList = "أسئلة مقترحة:\n1. هل كنت حاضراً [S1]؟\n2. متى وصلت [S2]؟";
+    const o = parseWith(tool, body, onlyList);
+    assert.equal(o.status, "succeeded", `${tool}: kept, not refunded`);
+    assert.deepEqual(o.output, { [field]: onlyList }, tool);
+    // At the very end of the reply it is still a trailer.
+    const end = parseWith(tool, body, `${ANSWER}\n\nأسئلة مقترحة:\n- ما مدة الإنذار؟`);
+    assert.deepEqual(end.output, { [field]: ANSWER, followups: ["ما مدة الإنذار؟"] }, tool);
+  }
 });

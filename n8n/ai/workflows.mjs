@@ -522,7 +522,7 @@ const followups = [];
     return m && ENDS_Q.test(m[1]) ? m[1] : null;
   };
   const lines = t.split('\n');
-  let L = -1, at = -1, tail = '';
+  let L = -1, at = -1, tail = '', plain = false;
   for (let k = lines.length - 1; k >= 0 && L < 0; k--) {
     const hits = [...lines[k].matchAll(SENT)];
     for (let h = hits.length - 1; h >= 0; h--) {
@@ -536,7 +536,7 @@ const followups = [];
     for (let i = lines[k].lastIndexOf(FU_MARK); i >= 0; i = i > 0 ? lines[k].lastIndexOf(FU_MARK, i - 1) : -1) {
       const rest = plainTail(lines[k].slice(i + FU_MARK.length));
       if (rest === null || !posOk(lines[k], i)) continue;
-      L = k; at = i; tail = rest;
+      L = k; at = i; tail = rest; plain = true;
       break;
     }
   }
@@ -544,7 +544,12 @@ const followups = [];
     const markLine = (line) => /^[\s*_#|]*\[\[[ \t]*أسئلة[ _]مقترحة/.test(line) || (/^[\s*_#|>\-–—•]*أسئلة مقترحة/.test(line) && plainTail(line.slice(line.indexOf(FU_MARK) + FU_MARK.length)) === '');
     let end = L + 1;
     while (end < lines.length && (/^\s*$/.test(lines[end]) || BULLET.test(lines[end]) || ENDS_Q.test(lines[end]) || markLine(lines[end]))) end++;
-    if (asked) {
+    const head = lines.slice(0, L).concat(at > 0 ? [lines[L].slice(0, at)] : []).join('\n').replace(/[\s\-–—_*#|]+$/, '').trim();
+    const after = lines.slice(end).join('\n').trim();
+    // A plain heading is a trailer only when it ENDS the reply and leaves an answer before it;
+    // inside the answer, or as the whole reply, it is the answer's own list (re-review I-5).
+    const isTrailer = !plain || (!after && !!head);
+    if (asked && isTrailer) {
       const items = [tail];
       for (const line of lines.slice(L + 1, end)) if (BULLET.test(line)) items.push(line);
       for (const item of items) {
@@ -555,10 +560,8 @@ const followups = [];
         if (followups.length >= 3) break;
       }
     }
-    const head = lines.slice(0, L).concat(at > 0 ? [lines[L].slice(0, at)] : []).join('\n').replace(/[\s\-–—_*#|]+$/, '').trim();
-    const after = lines.slice(end).join('\n').trim();
     const gap = end > L + 1 && /^\s*$/.test(lines[end - 1]) ? '\n\n' : '\n';
-    t = (head && after ? head + gap + after : head || after).trim();
+    if (isTrailer) t = (head && after ? head + gap + after : head || after).trim();
   } else {
     let head = null;
     const bare = t.replace(/[\s*_#:：\-–—|]+$/, '');
