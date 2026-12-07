@@ -8,13 +8,17 @@
  *   - الصائغ القانوني: prefills the facts field (transcriptHandoff.ts, the
  *     drafter's existing ?from=transcript path).
  * Nothing is sent or charged by the move: the lawyer reviews and sends there.
+ * l28 fix round 1 (M5): the assistant's box takes ASSISTANT_HANDOFF_MAX_CHARS of
+ * context, so a caller may hand it its own shortened copy (`assistantText`, the
+ * case brief with the client requests first); the menu item says when the
+ * assistant gets a shortened copy. The drafter still gets the whole `text`.
  * «حفظ في المجمّع» is the result bar's own «أضف للمجمّع» (AiResultActions).
  */
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CaretDown, PaperPlaneRight } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
-import { writeAssistantHandoff } from "@/lib/ai/assistantHandoff";
+import { ASSISTANT_HANDOFF_MAX_CHARS, writeAssistantHandoff } from "@/lib/ai/assistantHandoff";
 import { DRAFTER_TRANSCRIPT_URL, sessionStorageOrNull, writeTranscriptHandoff } from "@/lib/ai/transcriptHandoff";
 
 const TARGETS = [
@@ -23,7 +27,16 @@ const TARGETS = [
   { id: "drafter", label: "الصائغ القانوني", url: DRAFTER_TRANSCRIPT_URL },
 ] as const;
 
-export default function SendWithContextMenu({ text, sourceLabel }: { text: string; sourceLabel: string }) {
+export default function SendWithContextMenu({ text, sourceLabel, assistantText, assistantShortened }: {
+  text: string;
+  sourceLabel: string;
+  /** What the assistant gets instead of `text` (already within its limit). */
+  assistantText?: string;
+  /** The caller shortened `assistantText`; without it, a text over the limit counts as shortened. */
+  assistantShortened?: boolean;
+}) {
+  const forAssistant = assistantText ?? text;
+  const shortened = assistantShortened ?? forAssistant.trim().length > ASSISTANT_HANDOFF_MAX_CHARS;
   const { isDark } = useTheme();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -41,7 +54,7 @@ export default function SendWithContextMenu({ text, sourceLabel }: { text: strin
     setOpen(false);
     const storage = sessionStorageOrNull();
     const ok = target.id === "assistant"
-      ? writeAssistantHandoff(storage, text, sourceLabel)
+      ? writeAssistantHandoff(storage, forAssistant, sourceLabel, Date.now(), { shortened })
       : writeTranscriptHandoff(storage, text, sourceLabel).ok;
     if (!ok) {
       setError("تعذّر نقل النص في هذا المتصفح — انسخه والصقه يدوياً.");
@@ -64,6 +77,9 @@ export default function SendWithContextMenu({ text, sourceLabel }: { text: strin
             <button key={t.id} type="button" role="menuitem" onClick={() => send(t)}
               className={`block w-full px-3.5 py-2.5 text-right text-[12px] font-medium ${isDark ? "text-zinc-300 hover:bg-white/[0.05]" : "text-slate-600 hover:bg-slate-50"}`}>
               {t.label}
+              {t.id === "assistant" && shortened && (
+                <span className={`mt-0.5 block text-[10px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>تصله نسخة مختصرة لطول النص</span>
+              )}
             </button>
           ))}
         </div>

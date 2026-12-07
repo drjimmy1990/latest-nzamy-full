@@ -3,7 +3,9 @@
  * /ai/analyze (tool id case-brief, unchanged) as a clean case file:
  *   - «تصدير ملف القضية المنقّح (.md)»: caseBriefMarkdown;
  *   - the copied text, its .txt and its Word file (AiResultActions), and what
- *     «أرسِل إلى الصائغ القانوني» and the send menu carry: caseBriefText.
+ *     «أرسِل إلى الصائغ القانوني» and the send menu's drafter carry: caseBriefText;
+ *   - what the send menu hands the assistant: caseBriefAssistantText (l28 fix
+ *     round 1, M5: the client requests first, then what fits in its box).
  * Both hold the case card, the story, what stood out, the assessment, the
  * options, the questions and the client requests — never raw JSON (the old
  * export put the case card through JSON.stringify).
@@ -112,9 +114,9 @@ export function caseBriefMarkdown(r: CaseBriefResult): string {
   return `${out.join("\n\n")}\n`;
 }
 
-/** The same file in plain lines: what the page copies, saves as .txt or Word, and hands to the drafter or the assistant. */
-export function caseBriefText(r: CaseBriefResult): string {
-  const out: string[] = [CASE_BRIEF_TITLE_AR];
+/** The plain-text file's sections, in its order: the case file, then the client requests (null when none). */
+function caseBriefTextSections(r: CaseBriefResult): { body: string[]; requests: string | null } {
+  const out: string[] = [];
   out.push(["بطاقة القضية:", ...CASE_CARD_ROWS_AR.map(([key, label]) => `${label}: ${or(r.caseCard[key])}`)].join("\n"));
   out.push(`القصة باختصار:\n${or(r.story)}`);
   const highlights = r.highlights.filter((h) => str(h?.text));
@@ -126,8 +128,42 @@ export function caseBriefText(r: CaseBriefResult): string {
   const questions = r.questions.map(str).filter(Boolean);
   if (questions.length > 0) out.push(["أسئلة للمحامي:", ...questions.map((q, i) => `${i + 1}. ${q}`)].join("\n"));
   const requests = r.clientRequests.filter((q) => str(q?.request));
-  if (requests.length > 0) {
-    out.push(["طلبات ذكية من العميل:", ...requests.map((q, i) => `${i + 1}. ${str(q.request)} (${requestTags(q)})${str(q.reason) ? ` — السبب: ${str(q.reason)}` : ""}`)].join("\n"));
+  return {
+    body: out,
+    requests: requests.length > 0
+      ? ["طلبات ذكية من العميل:", ...requests.map((q, i) => `${i + 1}. ${str(q.request)} (${requestTags(q)})${str(q.reason) ? ` — السبب: ${str(q.reason)}` : ""}`)].join("\n")
+      : null,
+  };
+}
+
+/** The same file in plain lines: what the page copies, saves as .txt or Word, and hands to the drafter. */
+export function caseBriefText(r: CaseBriefResult): string {
+  const { body, requests } = caseBriefTextSections(r);
+  return [CASE_BRIEF_TITLE_AR, ...body, ...(requests ? [requests] : [])].join("\n\n");
+}
+
+/**
+ * l28 fix round 1 (M5): what «إرسال مع السياق» hands the assistant, whose message
+ * box takes `maxChars` of context (ASSISTANT_HANDOFF_MAX_CHARS). The file ends
+ * with the client requests, so a cut from the end lost them: here they come
+ * FIRST, then the other sections in the file's order, each whole while it fits;
+ * the first that does not fit is cut with «…» and the rest left out. `cut`
+ * says the assistant got a shortened copy (the menu item and its page say so).
+ */
+export function caseBriefAssistantText(r: CaseBriefResult, maxChars: number): { text: string; cut: boolean } {
+  const { body, requests } = caseBriefTextSections(r);
+  const sep = "\n\n";
+  let text = "";
+  for (const part of [CASE_BRIEF_TITLE_AR, ...(requests ? [requests] : []), ...body]) {
+    const next = text ? `${text}${sep}${part}` : part;
+    if (next.length <= maxChars) {
+      text = next;
+      continue;
+    }
+    const lead = text ? `${text}${sep}` : "";
+    const room = maxChars - lead.length - 1;
+    if (room >= 40) text = `${lead}${part.slice(0, room).trimEnd()}…`;
+    return { text, cut: true };
   }
-  return out.join("\n\n");
+  return { text, cut: false };
 }

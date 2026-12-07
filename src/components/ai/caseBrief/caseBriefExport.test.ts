@@ -113,6 +113,7 @@ test("the studio: the export button, the drafter button carrying the whole file,
   assert.ok(studio.includes("router.push(DRAFTER_TRANSCRIPT_URL)"));
   assert.ok(studio.indexOf("writeTranscriptHandoff(") < studio.indexOf("router.push(DRAFTER_TRANSCRIPT_URL)"), "write before navigating");
   assert.ok(studio.includes("{CASE_BRIEF_SEND_TO_DRAFTER_AR}"));
-  assert.ok(studio.includes("<SendWithContextMenu text={caseFile} sourceLabel={CASE_BRIEF_TITLE_AR} />"));
+  // l28 fix round 1 (M5), changed on purpose: the assistant gets its own copy, requests first (assistantBrief.test.ts).
+  assert.ok(studio.includes("<SendWithContextMenu text={caseFile} sourceLabel={CASE_BRIEF_TITLE_AR} assistantText={forAssistant.text} assistantShortened={forAssistant.cut} />"));
   assert.ok(!/text-gray-(100|200)/.test(studio));
 });

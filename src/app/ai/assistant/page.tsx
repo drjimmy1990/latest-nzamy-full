@@ -392,7 +392,7 @@ function AdvisorChat() {
     // A one-time read of browser storage after mount (no storage on the server).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setInput(assistantPrefill(handoff));
-    setHandoffNote(`نُقل إلى خانة الرسالة نص من «${handoff.sourceLabel || "أداة أخرى"}»${handoff.truncated ? " (جزؤه الأول فقط لطوله)" : ""} — راجعه واكتب سؤالك ثم أرسله.`);
+    setHandoffNote(`نُقل إلى خانة الرسالة نص من «${handoff.sourceLabel || "أداة أخرى"}»${handoff.truncated ? " (نسخة مختصرة منه لطوله)" : ""} — راجعه واكتب سؤالك ثم أرسله.`);
   }, []);
 
   // Auto-scroll

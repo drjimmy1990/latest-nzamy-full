@@ -28,12 +28,14 @@ import { uploadDocumentFile } from "@/lib/services/documentService";
 import { CASE_BRIEF_FILES, CASE_BRIEF_PRICES, CASE_BRIEF_SMALL_PAGES } from "@/lib/ai/tools";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import { DRAFTER_TRANSCRIPT_URL, sessionStorageOrNull, writeTranscriptHandoff } from "@/lib/ai/transcriptHandoff";
+import { ASSISTANT_HANDOFF_MAX_CHARS } from "@/lib/ai/assistantHandoff";
 import {
   CASE_BRIEF_MD_EXPORT_AR,
   CASE_BRIEF_MD_FILENAME,
   CASE_BRIEF_SEND_TO_DRAFTER_AR,
   CASE_BRIEF_TITLE_AR,
   asCaseBrief,
+  caseBriefAssistantText,
   caseBriefMarkdown,
   caseBriefText,
   type CaseBriefResult,
@@ -569,12 +571,15 @@ function CaseBriefTool() {
  *   - «أرسِل إلى الصائغ القانوني»: the drafter's ?from=transcript path fills its
  *     facts field for review; nothing is sent or charged by the move;
  *   - «تصدير ملف القضية المنقّح (.md)»;
- *   - «إرسال مع السياق إلى ▾» (T17a: the assistant or the drafter), the same file.
+ *   - «إرسال مع السياق إلى ▾» (T17a: the assistant or the drafter), the same file;
+ *     the assistant's box is smaller, so it gets the client requests first and
+ *     what fits after them (l28 fix round 1, M5).
  */
 function CaseFileActions({ result, isDark }: { result: CaseBriefResult; isDark: boolean }) {
   const router = useRouter();
   const [sendError, setSendError] = useState<string | null>(null);
   const caseFile = caseBriefText(result);
+  const forAssistant = caseBriefAssistantText(result, ASSISTANT_HANDOFF_MAX_CHARS);
 
   function sendToDrafter() {
     if (!writeTranscriptHandoff(sessionStorageOrNull(), caseFile, CASE_BRIEF_TITLE_AR).ok) {
@@ -608,7 +613,7 @@ function CaseFileActions({ result, isDark }: { result: CaseBriefResult; isDark: 
         <button type="button" onClick={() => downloadCaseBriefMarkdown(result)} className={secondary}>
           <DownloadSimple size={14} /> {CASE_BRIEF_MD_EXPORT_AR}
         </button>
-        <SendWithContextMenu text={caseFile} sourceLabel={CASE_BRIEF_TITLE_AR} />
+        <SendWithContextMenu text={caseFile} sourceLabel={CASE_BRIEF_TITLE_AR} assistantText={forAssistant.text} assistantShortened={forAssistant.cut} />
       </div>
       {sendError && <p role="alert" className={`mt-1 text-[11px] ${isDark ? "text-red-400" : "text-red-600"}`}>{sendError}</p>}
     </div>
