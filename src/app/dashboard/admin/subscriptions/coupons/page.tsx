@@ -18,11 +18,13 @@ import {
 } from "@phosphor-icons/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
 import { listFailed, listFromApi, listOk, listViewState, itemsOf, type ListRead } from "@/lib/services/listRead";
 import type { AdminCoupon, AdminCouponStatus, AdminDiscountType, AdminEligibleRole, AdminCouponType } from "@/types/adminBackendReady";
 import {
   COUPON_USER_TYPE_TO_ROLE,
   PER_ACCOUNT_LIMIT_AR,
+  adminCapField,
   adminCouponDbType,
   couponDateInput,
   draftAudienceIssue,
@@ -221,6 +223,8 @@ const EMPTY_COUPON: AdminCoupon = {
 
 export default function AdminCouponsPage() {
   const { isDark } = useTheme();
+  // D5: the super admin's discount code takes its cap from the code (superAdminCap)
+  const { staffRole } = useUser();
   const [read, setRead] = useState<ListRead<AdminCoupon> | null>(null);
   // Starts `true`: nothing may be asserted about the coupon table before the
   // first response, least of all that it is empty.
@@ -465,6 +469,21 @@ export default function AdminCouponsPage() {
   const lawyerChipOff = (role: AdminEligibleRole): boolean =>
     !!scopeOff && (role === "advocate" || role === "consultant") && !draft?.eligibleRoles.includes(role);
 
+  // D5 (owner emergency package 2026-12-07): the cap field agrees with the
+  // server. Staff type it and it is stored as typed; for the super admin the
+  // server stores the code's own cap (owner ق٢٦-١١: fixed → 100 %, a percentage
+  // → its value, at least 25 %) whatever he types, so he is shown that figure,
+  // read-only, instead of a field the server would ignore.
+  const capField: ReturnType<typeof adminCapField> = draft
+    ? adminCapField(
+        staffRole,
+        adminCouponDbType(draft.couponType, draft.discountType),
+        draft.value,
+        editingId && original ? { value: original.value, pct: original.maxDiscountPct } : null,
+      )
+    : { editable: true };
+  const shownCap = capField.editable ? draft?.maxDiscountPct ?? 25 : capField.pct ?? 25;
+
   function toggleRole(role: AdminEligibleRole) {
     if (!draft) return;
     const nextRoles = draft.eligibleRoles.includes(role)
@@ -604,11 +623,21 @@ export default function AdminCouponsPage() {
                   <Field label="الحد الأدنى للطلب قبل الضريبة (ر.س) — اختياري، اتركه فارغًا إن لم يكن له حد">
                     <NumberBox value={draft.minOrderAmount} min={0} onValue={(n) => setDraft({ ...draft, minOrderAmount: n })} isDark={isDark} />
                   </Field>
-                  {draft.maxDiscountPct !== undefined && (
-                    <Field label="سقف الخصم ٪ من صافي الطلب — للموظفين (الافتراضي ٢٥). كود المشرف الأعلى لا يُقيَّد به: المبلغ الثابت يُخصم كاملًا، والنسبة بقيمتها">
-                      <NumberBox value={draft.maxDiscountPct} min={1} max={100} onValue={(n) => setDraft({ ...draft, maxDiscountPct: n })} isDark={isDark} />
-                    </Field>
-                  )}
+                  {draft.maxDiscountPct !== undefined &&
+                    (capField.editable ? (
+                      <Field label="سقف الخصم ٪ من صافي الطلب (الافتراضي ٢٥)">
+                        <NumberBox value={draft.maxDiscountPct} min={1} max={100} onValue={(n) => setDraft({ ...draft, maxDiscountPct: n })} isDark={isDark} />
+                      </Field>
+                    ) : (
+                      <Field label="سقف الخصم ٪ من صافي الطلب">
+                        <span className={`block text-sm font-bold leading-7 ${isDark ? "text-white" : "text-gray-900"}`}>
+                          {capField.pct === null ? "يُحدَّد بعد إدخال القيمة" : `${capField.pct}٪`}
+                        </span>
+                        <span className={`block text-xs leading-6 ${muted}`}>
+                          كود المشرف الأعلى يأخذ سقفه من قيمته عند الحفظ: المبلغ الثابت يُخصم كاملًا، والنسبة بقيمتها ولا تقل عن ٢٥٪. وعند التعديل يبقى السقف المحفوظ ما لم تتغير القيمة.
+                        </span>
+                      </Field>
+                    ))}
                 </>
               ) : (
                 <>
@@ -667,7 +696,7 @@ export default function AdminCouponsPage() {
                 className={inputClass(isDark)}
               />
             </Field>
-            {draft.couponType === "discount" && (draft.maxDiscountPct ?? 25) > 25 && (
+            {draft.couponType === "discount" && shownCap > 25 && (
               <p className={`flex items-start gap-1.5 text-xs font-bold leading-6 ${isDark ? "text-amber-400" : "text-amber-700"}`}>
                 <Warning size={14} weight="fill" className="mt-1 shrink-0" />
                 سقف الخصم فوق ٢٥٪ (القاعدة العامة ٢٥٪): كود إدارة يحفظه المشرف الأعلى وحده، مع الغرض وتاريخ انتهاء وحدّ لعدد مرات الاستخدام. وكود ١٠٠٪ لمنتجات المنصة ونقاطها فقط ولا يسري على خدمات المحامين والمكاتب. والكود الذي يغطي المبلغ كاملًا عند الدفع يُفعِّل المنتج فورًا دون بطاقة ودون دفع، ويصدر للمشتري إيصال تفعيل مجاني بقيمة صفر.

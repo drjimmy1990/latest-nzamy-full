@@ -287,6 +287,30 @@ export function superAdminCap(dbType: string, value: unknown): number | null {
   return null;
 }
 
+/**
+ * D5 (owner emergency package 2026-12-07): the new-coupon form's cap field
+ * for this writer. Staff: editable — the typed cap is stored. The super
+ * admin: not editable — adminDiscountFields stores superAdminCap(type, value)
+ * whatever he types (owner ق٢٦-١١), so the form shows that figure instead of
+ * a field the server would ignore. pct is null while the value is not a
+ * positive number yet. `stored` (an edit): the patch sends only changed keys,
+ * so while the value is unchanged adminDiscountPatch leaves the stored cap
+ * alone — the form shows that one; a new value moves it to superAdminCap.
+ */
+export function adminCapField(
+  writerRole: string | null | undefined,
+  dbType: string,
+  value: unknown,
+  stored?: { value: unknown; pct: unknown } | null,
+): { editable: true } | { editable: false; pct: number | null } {
+  if (writerRole !== SUPER_ADMIN_ROLE || !isDiscountType(dbType)) return { editable: true };
+  if (stored && num(stored.value) === num(value)) {
+    const pct = num(stored.pct);
+    return { editable: false, pct: Number.isFinite(pct) && pct > 0 ? pct : null };
+  }
+  return { editable: false, pct: superAdminCap(dbType, value) };
+}
+
 /** maxDiscountPct: absent / null / "" = 25; else a number in (0, 100] (l14); null = refused. */
 function parseMaxPct(raw: unknown): number | null {
   const pct = raw === undefined || raw === null || raw === "" ? OWNER_MAX_DISCOUNT_PCT : num(raw);
