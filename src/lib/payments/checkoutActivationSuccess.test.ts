@@ -131,7 +131,7 @@ test("D1 wiring: a redeem that granted the item ends the checkout — the held c
 });
 
 test("D1 wiring: once activated, no checkout POST and no intent — onStart and the intent refresh both stop", () => {
-  assert.match(form, /async function onStart\(\) \{\s*if \(activated\.current\) return;/);
+  assert.match(form, /async function onStart\(\) \{\s*if \(activated\.current( \|\| refusedAr)?\) return;/);
   assert.match(form, /async function initiate\(\): Promise<CheckoutResponse \| null> \{\s*if \(activated\.current\) return null;/);
 });
 
@@ -156,7 +156,7 @@ test("D1 wiring: the page hides its listed price and the payment consent line on
   const price = page.indexOf("formatHalalas(listed)");
   const consent = page.indexOf("بإتمام الدفع");
   for (const at of [price, consent]) {
-    const before = page.lastIndexOf("<HideWhenActivated>", at);
+    const before = page.lastIndexOf("<HideWhenActivated", at);
     const closed = page.lastIndexOf("</HideWhenActivated>", at);
     assert.ok(before > -1 && before > closed, "inside a HideWhenActivated");
   }
@@ -171,4 +171,66 @@ test("D2/D3 wiring: the form keeps the server's links — already_entitled is fi
   // the preview's and the redeem's href / hrefLabel reach the screen
   assert.match(form, /couponLink/);
   assert.match(form, /safeLink\(/);
+});
+
+// ── review fix pass (I3, m1, m2) ─────────────────────────────────────────────
+
+/** The body of a function in the form, from its header to the next marker. */
+const fnBody = (start: string, end: string) => {
+  const at = form.indexOf(start);
+  assert.ok(at > -1, start);
+  return form.slice(at, form.indexOf(end, at + start.length));
+};
+
+test("review I3: a late reply never leaves the success state — every await in the form re-checks the activation", () => {
+  // onStart: the POST's answer (200 → ready, 409 → error) is dropped once activated meanwhile
+  const start = fnBody("async function onStart()", "function dropHeldCheckout");
+  assert.match(start, /await startCheckout\([^)]*\);\s*if \(activated\.current\) return;/);
+  // the code box's redeem and preview: the same after their await
+  const redeem = fnBody("async function onRedeemGrantCode()", "const ready =");
+  assert.match(redeem, /await redeemCode\(grantCode\);\s*if \(activated\.current\) return;/);
+  const apply = fnBody("async function onApplyCoupon(", "function onRemoveCoupon");
+  assert.match(apply, /await checkCoupon\(code, itemId, billing\);\s*if \(activated\.current\) return;/);
+  // the intent refresh after its await, and a late Moyasar failure (idle) after an activation
+  const init = fnBody("async function initiate()", "function needNewCheckout");
+  assert.match(init, /await startCheckout\([^)]*\);\s*if \(captchaRequired\) spent\.spend\(\);\s*if \(activated\.current\) return null;/);
+  assert.match(form, /function needNewCheckout\(reported: unknown\) \{\s*if \(activated\.current\) return;/);
+});
+
+test("review I3: «متابعة الدفع» and «تفعيل الكود» lock each other while the other's request runs", () => {
+  // the redeem in flight: a ref the start reads (state would be stale inside the click)
+  assert.match(form, /const redeemInFlight = useRef\(false\);/);
+  const start = fnBody("async function onStart()", "function dropHeldCheckout");
+  assert.match(start, /if \(inFlight\.current \|\| redeemInFlight\.current \|\| current\.current\) return;/);
+  const redeem = fnBody("async function onRedeemGrantCode()", "const ready =");
+  assert.match(redeem, /if \(!grantCode \|\| couponChecking \|\| inFlight\.current \|\| activated\.current\) return;/);
+  assert.match(redeem, /redeemInFlight\.current = true;/);
+  assert.match(redeem, /finally \{[\s\S]*?redeemInFlight\.current = false;/);
+  // and the buttons say so
+  assert.match(form, /onClick=\{onRedeemGrantCode\}\s*disabled=\{couponChecking \|\| phase\.kind === "starting"\}/);
+  assert.match(form, /onClick=\{onStart\}\s*disabled=\{phase\.kind === "starting" \|\| couponChecking \|\|/);
+});
+
+test("review m2: an intent refresh answered already_entitled shows that answer and its destination, not «انتهت مهلة جلسة الدفع»", () => {
+  const init = fnBody("async function initiate()", "function needNewCheckout");
+  assert.match(
+    init,
+    /if \(!fresh\.ok\) \{\s*if \(fresh\.entitled\) \{\s*current\.current = null;\s*initialised\.current = false;\s*setPhase\(\{ kind: "error", message: fresh\.message, audience: false, entitled: true, link: fresh\.link \?\? null \}\);\s*return null;\s*\}/,
+  );
+});
+
+test("review m1: a plan refused after the refresh (a higher plan just granted) keeps the success card — no full-page notice", () => {
+  // the page no longer swaps the whole section (and the form with its state) for a notice
+  assert.ok(!/return <Notice title=\{held\.error\} \/>/.test(page), "no early return on the held-plan refusal");
+  assert.match(page, /if \(held\?\.kind === "refused"\) upgradeRefusal = held\.error;/);
+  assert.match(page, /refusedAr=\{upgradeRefusal\}/);
+  // the price and the consent line are not shown with a refusal
+  assert.equal((page.match(/<HideWhenActivated hidden=\{upgradeRefusal !== null\}>/g) ?? []).length, 2);
+  // the form: the success card first, then the refusal, before anything that pays
+  const done = form.indexOf('if (phase.kind === "done")');
+  const refused = form.indexOf("if (refusedAr) {");
+  assert.ok(done > -1 && refused > done, "done before the refusal");
+  assert.ok(refused < form.indexOf('if (phase.kind === "error")') && refused < form.indexOf("if (!ready) {"));
+  const start = fnBody("async function onStart()", "function dropHeldCheckout");
+  assert.match(start, /if \(activated\.current \|\| refusedAr\) return;/);
 });

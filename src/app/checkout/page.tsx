@@ -283,10 +283,15 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   let creditHalalas = 0;
   let founderHalalas = 0;
   let founderBps: number | undefined;
+  // Review m1: the refusal is shown INSIDE the section, never as a whole-page
+  // notice — a higher plan granted by a code on this page makes the refreshed
+  // page answer «downgrade», and the notice used to unmount the form and its
+  // success card. MoyasarCheckout shows the success card first, else this.
+  let upgradeRefusal: string | null = null;
   if (priced.ok && item.kind === "plan" && item.tier) {
     try {
       const held = await readUpgrade(await createServiceClient(), { userId: user.id, tier: item.tier, now: new Date(), ranks: TIER_RANK });
-      if (held?.kind === "refused") return <Notice title={held.error} />;
+      if (held?.kind === "refused") upgradeRefusal = held.error;
       if (held?.kind === "credit") creditHalalas = held.creditHalalas;
     } catch {
       console.warn("[checkout] reading the held plans threw");
@@ -337,7 +342,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{billingLabelAr(parsed.billing)}</p>
 
         {/* D1 (2026-12-07): after a free activation the price, its notes and the consent line go — only the success card stays */}
-        <HideWhenActivated>
+        <HideWhenActivated hidden={upgradeRefusal !== null}>
         {listed !== undefined ? (
           <p className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {launchList !== null ? (
@@ -383,11 +388,12 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             initialCoupon={couponFieldShown(item, couponsReady) ? initialCoupon : null}
             founderTermsVersion={item.kind === "membership" ? FOUNDER_TERMS_VERSION : null}
             captchaRequired={item.kind === "membership"}
+            refusedAr={upgradeRefusal}
           />
         </div>
 
         {/* Controller ruling (Task 7 fix round 1): one line, no checkbox. */}
-        <HideWhenActivated>
+        <HideWhenActivated hidden={upgradeRefusal !== null}>
         <p className="mt-5 text-xs leading-6 text-zinc-600 dark:text-zinc-400">
           بإتمام الدفع فإنك توافق على{" "}
           <Link href="/terms" className="font-semibold underline underline-offset-2">

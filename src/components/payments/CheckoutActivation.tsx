@@ -25,8 +25,8 @@ export function useCheckoutActivation(): CheckoutActivation | null {
   return useContext(Ctx);
 }
 
-/** Its children until a free activation succeeds on this page. */
-export function HideWhenActivated({ children }: { children: ReactNode }) {
+/** Its children until a free activation succeeds on this page; `hidden` (review m1: a held-plan refusal) hides them too. */
+export function HideWhenActivated({ children, hidden = false }: { children: ReactNode; hidden?: boolean }) {
   const state = useContext(Ctx);
-  return state?.activated ? null : <>{children}</>;
+  return hidden || state?.activated ? null : <>{children}</>;
 }

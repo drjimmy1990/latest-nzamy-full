@@ -300,6 +300,7 @@ export default function MoyasarCheckout({
   initialCoupon = null,
   founderTermsVersion = null,
   captchaRequired = false,
+  refusedAr = null,
 }: {
   /** l20: a code from the page's `&coupon=` (the free month's one-click link), applied once on arrival. */
   initialCoupon?: string | null;
@@ -311,6 +312,13 @@ export default function MoyasarCheckout({
   founderTermsVersion?: string | null;
   /** S6b: the founder membership only — the Turnstile widget and a token on every checkout POST. */
   captchaRequired?: boolean;
+  /**
+   * Review m1: the page's held-plan refusal (a downgrade, or an open-ended
+   * plan). Shown in place of the checkout — but never over the success card:
+   * after a higher plan is granted here, router.refresh() makes the page
+   * answer «downgrade», and this component (and its state) stays mounted.
+   */
+  refusedAr?: string | null;
 }) {
   const router = useRouter();
   const { theme } = useTheme();
@@ -346,6 +354,8 @@ export default function MoyasarCheckout({
   const [couponLink, setCouponLink] = useState<ServerLink | null>(null);
   /** D1: a free activation succeeded on this page — no checkout POST and no intent after it. */
   const activated = useRef(false);
+  /** Review I3: the code box's redeem is running — «متابعة الدفع» waits for it (it may end this checkout). */
+  const redeemInFlight = useRef(false);
   /** D1: the page's listed price and consent line hide with it (null outside /checkout). */
   const activation = useCheckoutActivation();
   /** The applied code, read by the intent refresh (it must send the same one). */
@@ -389,16 +399,19 @@ export default function MoyasarCheckout({
   }
 
   async function onStart() {
-    if (activated.current) return;
+    if (activated.current || refusedAr) return;
     if (needsTerms && !termsVersion.current) return;
     if (!captchaReady) return;
-    if (inFlight.current || current.current) return;
+    // review I3: never while the code box's redeem runs (it may end this checkout)
+    if (inFlight.current || redeemInFlight.current || current.current) return;
     inFlight.current = true;
     setNotice(null);
     setPhase({ kind: "starting" });
     const turnstileToken = captchaRequired ? (captcha.token ?? null) : null;
     try {
       const result = await startCheckout(itemId, billing, couponCode.current, termsVersion.current, turnstileToken);
+      // review I3: activated meanwhile (the code box) — a late 200 / 409 never replaces the success card
+      if (activated.current) return;
       if (result === "signed-out") {
         router.push(loginHref());
         return;
@@ -458,6 +471,7 @@ export default function MoyasarCheckout({
     setCouponLink(null);
     try {
       const checked = await checkCoupon(code, itemId, billing);
+      if (activated.current) return;
       if (checked === "signed-out") {
         router.push(loginHref());
         return;
@@ -496,10 +510,13 @@ export default function MoyasarCheckout({
 
   /** l18 (LIVE-13): activate a free-plan / points code from the checkout's own box. */
   async function onRedeemGrantCode() {
-    if (!grantCode || couponChecking) return;
+    // review I3: never while a checkout POST runs (its answer would race the activation)
+    if (!grantCode || couponChecking || inFlight.current || activated.current) return;
     setCouponChecking(true);
+    redeemInFlight.current = true;
     try {
       const result = await redeemCode(grantCode);
+      if (activated.current) return;
       if (result === "signed-out") {
         router.push(loginHref());
         return;
@@ -522,6 +539,7 @@ export default function MoyasarCheckout({
       setRedeemed({ message: result.message, receiptHref: result.receiptHref });
       router.refresh();
     } finally {
+      redeemInFlight.current = false;
       setCouponChecking(false);
     }
   }
@@ -545,11 +563,19 @@ export default function MoyasarCheckout({
       const spent = captchaNow.current;
       const fresh = await startCheckout(itemId, billing, couponCode.current, termsVersion.current, spent.token);
       if (captchaRequired) spent.spend();
+      if (activated.current) return null;
       if (fresh === "signed-out") {
         router.push(loginHref());
         return null;
       }
       if (!fresh.ok) {
+        // review m2: the item is already his (a free activation elsewhere) — final, with where to go
+        if (fresh.entitled) {
+          current.current = null;
+          initialised.current = false;
+          setPhase({ kind: "error", message: fresh.message, audience: false, entitled: true, link: fresh.link ?? null });
+          return null;
+        }
         setNotice(fresh.audience ? fresh.message : REFRESH_FAILED_AR);
         return null;
       }
@@ -572,7 +598,9 @@ export default function MoyasarCheckout({
     // The form reported a failure: drop the intent; «متابعة الدفع» makes a new checkout
     // (the server closes this buyer's earlier unpaid orders for the item).
     // l18 (LIVE-14): the refusal's reason, in Arabic, when the report carries one.
+    // review I3: a late Moyasar failure never sends an activated checkout back to idle
     function needNewCheckout(reported: unknown) {
+      if (activated.current) return;
       current.current = null;
       initialised.current = false;
       setPhase({ kind: "idle" });
@@ -715,7 +743,7 @@ export default function MoyasarCheckout({
         <button
           type="button"
           onClick={onRedeemGrantCode}
-          disabled={couponChecking}
+          disabled={couponChecking || phase.kind === "starting"}
           className="mt-2 inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
         >
           {couponChecking ? "جارٍ التفعيل…" : "تفعيل الكود"}
@@ -763,6 +791,23 @@ export default function MoyasarCheckout({
             className="inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0E4D3A]"
           >
             {success.destination.labelAr}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // review m1: the page's held-plan refusal — after the success card, before anything that pays
+  if (refusedAr) {
+    return (
+      <div className="rounded-2xl border border-red-300 bg-red-50 p-5 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200" role="alert">
+        <p className="font-bold leading-7">{refusedAr}</p>
+        <div className="mt-4">
+          <Link
+            href="/pricing"
+            className="inline-flex items-center justify-center rounded-xl border border-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-[#0B3D2E] dark:border-[#C8A762] dark:text-[#C8A762]"
+          >
+            العودة إلى الباقات
           </Link>
         </div>
       </div>
@@ -866,7 +911,7 @@ export default function MoyasarCheckout({
         <button
           type="button"
           onClick={onStart}
-          disabled={phase.kind === "starting" || (needsTerms && !termsAccepted) || !captchaReady}
+          disabled={phase.kind === "starting" || couponChecking || (needsTerms && !termsAccepted) || !captchaReady}
           className="inline-flex w-full items-center justify-center rounded-xl bg-[#0B3D2E] px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#0E4D3A] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {phase.kind === "starting" ? "جارٍ تجهيز الدفع…" : coupon?.freeActivation ? FREE_ACTIVATION_BUTTON_AR : "متابعة الدفع"}
