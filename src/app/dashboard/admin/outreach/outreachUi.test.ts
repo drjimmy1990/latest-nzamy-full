@@ -20,6 +20,7 @@ import {
   greetingName,
   isHttpsUrl,
   isSpreadsheetFile,
+  mediaLabel,
   mappingProblems,
   parseKeywords,
   sameFilters,
@@ -336,4 +337,29 @@ test("the campaign pages (builder C's gap): the room left uses the server's dail
   const create = readFileSync(new URL("./CampaignCreate.tsx", import.meta.url), "utf8");
   assert.ok(create.includes("const limit = dailyLimit ?? settings?.daily_limit ?? null;"), "the server's number first");
   assert.ok(create.includes("onCreated(r.body.campaign, r.body.skipped ?? null)"), "skipped reaches the result notice");
+});
+
+// Owner's live test (2026-12-07): 12 replies showed as empty cards — they were
+// voice notes (Zernio: message.attachments[0].type "audio", payload.voice true).
+test("mediaLabel: what a reply with no text carried", () => {
+  assert.equal(mediaLabel("audio", "true"), "رسالة صوتية");
+  assert.equal(mediaLabel("audio", true), "رسالة صوتية");
+  assert.equal(mediaLabel("audio", null), "مقطع صوتي");
+  assert.equal(mediaLabel("image", null), "صورة");
+  assert.equal(mediaLabel("video", null), "فيديو");
+  assert.equal(mediaLabel("file", null), "ملف");
+  assert.equal(mediaLabel("sticker", null), "ملصق");
+  assert.equal(mediaLabel("share", null), "رابط مُشارَك");
+  assert.equal(mediaLabel("location", null), "مرفق");
+  assert.equal(mediaLabel(null, null), null);
+  assert.equal(mediaLabel("", undefined), null);
+});
+
+test("the replies list reads the first attachment's type and voice flag from the stored event, and shows the label", () => {
+  const route = readFileSync(new URL("../../../api/v1/admin/outreach/replies/route.ts", import.meta.url), "utf8");
+  assert.ok(route.includes("media_type:raw->message->attachments->0->>type"), "media type");
+  assert.ok(route.includes("media_voice:raw->message->attachments->0->payload->>voice"), "voice flag");
+  assert.equal(/[\s,"]raw\s*[,"]/.test(route), false, "never the whole raw event");
+  const tab = readFileSync(new URL("./RepliesTab.tsx", import.meta.url), "utf8");
+  assert.ok(tab.includes("mediaLabel(r.media_type, r.media_voice)"));
 });

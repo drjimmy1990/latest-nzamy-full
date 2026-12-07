@@ -116,6 +116,9 @@ export interface ReplyRow {
   auto_reply_error: string | null;
   handled_at: string | null;
   note: string | null;
+  /** the first attachment's type (voice note, image, …), from the stored event */
+  media_type?: string | null;
+  media_voice?: string | null;
   full_name: string | null;
   phone_e164: string | null;
   city: string | null;

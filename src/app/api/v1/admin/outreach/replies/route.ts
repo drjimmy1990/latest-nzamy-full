@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     let query = admin
       .from("outreach_replies")
       .select(
-        "id, contact_id, message_id, kind, text, interactive_id, received_at, event_id, auto_reply_status, auto_reply_error, handled_at, handled_by, note, outreach_contacts(full_name, phone_e164, city)",
+        "id, contact_id, message_id, kind, text, interactive_id, received_at, event_id, auto_reply_status, auto_reply_error, handled_at, handled_by, note, media_type:raw->message->attachments->0->>type, media_voice:raw->message->attachments->0->payload->>voice, outreach_contacts(full_name, phone_e164, city)",
       )
       .order("received_at", { ascending: false })
       .limit(500);

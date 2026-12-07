@@ -289,6 +289,27 @@ export function sortReplies<T extends Pick<ReplyRow, "kind" | "auto_reply_status
   });
 }
 
+const MEDIA_AR: Readonly<Record<string, string>> = Object.freeze({
+  audio: "مقطع صوتي",
+  image: "صورة",
+  video: "فيديو",
+  file: "ملف",
+  sticker: "ملصق",
+  share: "رابط مُشارَك",
+});
+
+/**
+ * What a reply carried besides text (owner's live test 2026-12-07: voice
+ * notes showed as empty cards). Zernio's first attachment: `type` and, for a
+ * voice note, `payload.voice` (read from JSON as the string "true").
+ */
+export function mediaLabel(type: string | null | undefined, voice: string | boolean | null | undefined): string | null {
+  const t = typeof type === "string" ? type.trim().toLowerCase() : "";
+  if (!t) return null;
+  if (t === "audio" && (voice === true || voice === "true")) return "رسالة صوتية";
+  return MEDIA_AR[t] ?? "مرفق";
+}
+
 /* ── campaigns ──────────────────────────────────────────────────────────── */
 
 export function campaignProgress(counts: Partial<Record<MessageStatus, number>> | undefined, total: number) {

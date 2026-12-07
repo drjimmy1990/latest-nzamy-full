@@ -9,10 +9,10 @@
  * the opt-out; it is listed last.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ArrowClockwise, CheckCircle, Phone, Prohibit } from "@phosphor-icons/react";
+import { ArrowClockwise, CheckCircle, Paperclip, Phone, Prohibit } from "@phosphor-icons/react";
 import { adminToast } from "@/components/admin/adminToast";
 import { call, jsonInit } from "./api";
-import { AUTO_REPLY_STATUS_AR, REPLY_KIND_AR, fmtDateTime, fmtNum, sortReplies } from "./outreachUi";
+import { AUTO_REPLY_STATUS_AR, REPLY_KIND_AR, fmtDateTime, fmtNum, mediaLabel, sortReplies } from "./outreachUi";
 import type { Facets, ReplyKind, ReplyRow } from "./types";
 import { Badge, Loading, Notice, PhoneCell, SectionTitle, btnGhost, card, inputCls } from "./ui";
 
@@ -134,6 +134,16 @@ export default function RepliesTab({ facets, onShowOptedOut }: { facets: Facets 
                 {r.handled_at ? <Badge tone="green">عولج {fmtDateTime(r.handled_at)}</Badge> : null}
               </div>
               {r.text ? <p className="mt-2 whitespace-pre-line text-[13px] leading-6 text-zinc-200">{r.text}</p> : null}
+              {(() => {
+                const media = mediaLabel(r.media_type, r.media_voice);
+                return media ? (
+                  <p className="mt-2 flex items-center gap-1 text-[12px] text-sky-300">
+                    <Paperclip size={13} />
+                    {media}
+                    <span className="text-zinc-500">(لا يظهر محتواها هنا)</span>
+                  </p>
+                ) : null;
+              })()}
               {r.auto_reply_error ? <p className="mt-1 text-[11px] text-rose-300">سبب فشل الرد الآلي: {r.auto_reply_error}</p> : null}
               {r.note ? <p className="mt-1 text-[11px] text-zinc-400">ملاحظة: {r.note}</p> : null}
               <div className="mt-3 flex flex-wrap items-center gap-2">
