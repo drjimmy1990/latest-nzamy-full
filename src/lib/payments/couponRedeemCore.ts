@@ -109,6 +109,8 @@ import {
 } from "./accountCouponView.ts";
 import { redeemDoneAr } from "./freeActivationView.ts";
 import { ALREADY_REDEEMED_CODE, alreadyRedeemedBody, readOwnRedemption, usedInOrderBody } from "./ownRedemption.ts";
+import { supersedeAfterActivation } from "./supersedeAfterActivation.ts";
+import type { MoyasarClient } from "./moyasarClient.ts";
 import {
   LIBRARY_TRIAL_BILLING,
   findLibraryTrialCampaign,
@@ -161,6 +163,13 @@ export interface RedeemDeps {
   failures?: CouponAttemptBudget;
   /** l20: the in-app notice of a granted code (recordNotification); best effort, absent → none. */
   notify?: (n: { userId: string; title: string; body: string; href: string }) => Promise<void>;
+  /**
+   * Review I2: the Moyasar client that cancels the intents of the open orders
+   * an activation supersedes (supersedeAfterActivation.ts); null when the
+   * gateway is off (an order with an intent then stays open). Absent → the
+   * open orders are not read at all.
+   */
+  client?: Pick<MoyasarClient, "cancelIntent"> | null;
 }
 
 /** D3: `code` is "already_redeemed" when he used this code before (ownRedemption.ts). */
@@ -228,6 +237,14 @@ export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string
   if (!attempts.check(input.userId).ok || !failures.check(input.userId).ok) return fail(429, RATE_LIMITED_AR);
   attempts.spend(input.userId);
   const reply = await redeemOnce(deps, input);
+  // review I2: an order he opened before this activation (another tab) can no longer be paid
+  if (reply.status === 200 && deps.client !== undefined) {
+    await supersedeAfterActivation(
+      { admin: deps.admin, client: deps.client, ranks: deps.ranks, now: deps.now?.() ?? new Date(), catalog: deps.catalog },
+      input.userId,
+      reply.body,
+    );
+  }
   // D3: his own code entered again is not a guess — it never spends the failure budget
   const ownCode = (reply.body as { code?: unknown }).code === ALREADY_REDEEMED_CODE && reply.status === 409;
   if ((reply.status === 400 || reply.status === 403 || reply.status === 409) && !ownCode) failures.spend(input.userId);
