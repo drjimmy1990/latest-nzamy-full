@@ -103,6 +103,10 @@ export const RUN_REOPEN_RUNNING_AR = "هذا الطلب ما زال قيد ال�
 export const RUN_REOPEN_FAILED_AR = "هذا الطلب لم يكتمل، فلا نتيجة له تُعرض.";
 /** The code of that failed-run line. */
 export const RUN_REOPEN_FAILED_CODE = "reopen_failed";
+/** l28 fix round 1 (review minor 9): open() could not read the run (404, 401, 503, a broken reply) — never a silent empty form. */
+export const RUN_REOPEN_UNAVAILABLE_AR = "تعذّر فتح هذه النتيجة الآن";
+/** The code of that line. */
+export const RUN_REOPEN_UNAVAILABLE_CODE = "reopen_unavailable";
 
 /** What open() did: drew the run, said it has no result yet, or left the screen alone. */
 export type AiRunOpenResult = "opened" | "not_ready" | "ignored";
@@ -399,8 +403,10 @@ export function createAiRunClient(deps: AiRunClientDeps) {
   /**
    * l28 Track H: draw a stored run of `tool` again, at no charge — one GET of
    * /api/v1/ai/runs/<id>, never a POST, never a poll. The route answers 404 for
-   * a run that is not the session user's or that he deleted, and this draws
-   * nothing then. A succeeded run of the same tool is drawn as done; a running
+   * a run that is not the session user's or that he deleted; that, or any other
+   * failed read (401, 429, 503, a broken reply, the network), draws nothing of
+   * the run and shows «تعذّر فتح هذه النتيجة الآن» (review minor 9: never a
+   * silent empty form). A succeeded run of the same tool is drawn as done; a running
    * one gets a short line and the link to follow it on its own page; a failed
    * one says it has no result; a held one shows the page's held line; a run of
    * another tool is left alone silently. A run already in progress on the page
@@ -414,9 +420,12 @@ export function createAiRunClient(deps: AiRunClientDeps) {
     const gen = startGen;
     const reading = await read(`/api/v1/ai/runs/${encodeURIComponent(runId)}`, JOB_POLL_MS);
     if (gen !== startGen || busy()) return "ignored";
-    if (reading.kind !== "ok") return "ignored";
-    const run = reading.body.run as Record<string, unknown> | undefined;
-    if (!run || typeof run !== "object" || run.tool !== tool) return "ignored";
+    const run = reading.kind === "ok" ? (reading.body.run as Record<string, unknown> | undefined) : undefined;
+    if (!run || typeof run !== "object") {
+      put({ ...IDLE_RUN, phase: "error", runId, code: RUN_REOPEN_UNAVAILABLE_CODE, error: RUN_REOPEN_UNAVAILABLE_AR, reopened: true });
+      return "not_ready";
+    }
+    if (run.tool !== tool) return "ignored";
     if (run.status === "succeeded") {
       put({
         ...IDLE_RUN,

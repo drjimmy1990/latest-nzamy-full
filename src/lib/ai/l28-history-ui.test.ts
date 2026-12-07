@@ -74,8 +74,11 @@ test("AiHistoryList: the old props still work; the drawer mode reads ?tools= and
   assert.ok(l.includes("const href = reopenHref(run.tool, run.id);"));
   assert.ok(l.includes("href && href !== run.href"), "a fallback tool keeps the one «الجواب كاملاً» link");
   assert.ok(l.includes("افتح النتيجة"));
-  // A run of the page the person is on: a fresh load, so the page's useAiRun reads ?run=.
-  assert.ok(l.includes("if (href.split(/[?#]/)[0] !== window.location.pathname) return;"));
+  // Every «افتح النتيجة» is a fresh load (this page or another), so the page's useAiRun reads ?run= on mount
+  // whatever the router does; the press is marked so a waiting tool draft does not win over it (review minor 3).
+  assert.ok(l.includes("onClick={(e) => { markReopenIntent(sessionStore(), run.id); onNavigate?.(); reopenLoad(href, e); }}"));
+  assert.ok(l.includes("function reopenLoad(href: string, e: MouseEvent<HTMLAnchorElement>): void {"));
+  assert.doesNotMatch(l, /samePageLoad|!== window\.location\.pathname\) return;/);
   assert.ok(l.includes("window.location.assign(href);"));
   assert.ok(l.includes("<Link href={run.href} onClick={() => onNavigate?.()} className={chip}>"), "the whole run's page is unchanged");
 });

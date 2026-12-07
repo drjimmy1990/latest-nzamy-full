@@ -19,6 +19,11 @@ import { readFileSync } from "node:fs";
 import {
   AI_HISTORY_EXTRA_TOOLS,
   AI_REOPEN_IN_TOOL,
+  AI_REOPEN_INTENT_KEY,
+  forgetReopenIntent,
+  hasReopenIntent,
+  markReopenIntent,
+  withoutRunParam,
   AI_RUN_PARAM,
   canOpenFullHistory,
   FULL_HISTORY_PATH,
@@ -203,6 +208,37 @@ test("historyDrawerTools on /ai/analyze (review minor 2): only where the page dr
   assert.ok(read("app/ai/analyze/page.tsx").includes("const consultantView = simulatesConsultant || isIndependentConsultantSession(user.userType, user.practiceKind, !!user.firmMembership);"));
   // Other pages do not depend on the account type here (their tool-status answer decides «قريباً»).
   assert.deepEqual(sorted(historyDrawerTools({ pathname: "/ai/assistant", loading: false, isLoggedIn: true, userType: "individual" }, TARGET)), ["assistant", "quick-answer"]);
+});
+
+// ── review minor 3: `run` leaves the address once drawn; a waiting tool draft wins over a carried `run` ──
+
+test("withoutRunParam: only run= leaves (relative or absolute), the rest of the query and the hash stay", () => {
+  assert.equal(withoutRunParam(`/ai/simple-contract?run=${RUN}`), "/ai/simple-contract");
+  assert.equal(withoutRunParam(`/ai/assistant?mode=quick&run=${RUN}`), "/ai/assistant?mode=quick");
+  assert.equal(withoutRunParam(`/ai/assistant?run=${RUN}&mode=quick#top`), "/ai/assistant?mode=quick#top");
+  assert.equal(withoutRunParam(`https://nezamy.sa/ai/analyze?run=${RUN}`), "https://nezamy.sa/ai/analyze");
+  assert.equal(withoutRunParam("/ai/analyze?runs=1&x=2"), "/ai/analyze?runs=1&x=2", "another name is not run");
+  assert.equal(withoutRunParam("/ai/analyze"), "/ai/analyze");
+  assert.equal(withoutRunParam(withRunParam("/ai/legal-opinion?type=letter&style=short", RUN)), "/ai/legal-opinion?type=letter&style=short");
+});
+
+test("the reopen intent: «افتح النتيجة» marks its run in the tab's session; only that run matches; it can be forgotten; a broken storage is harmless", () => {
+  const map = new Map<string, string>();
+  const store = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) };
+  assert.equal(AI_REOPEN_INTENT_KEY, "nzamy:ai-reopen");
+  assert.equal(hasReopenIntent(store, RUN), false);
+  markReopenIntent(store, RUN);
+  assert.equal(map.get(AI_REOPEN_INTENT_KEY), RUN);
+  assert.equal(hasReopenIntent(store, RUN), true);
+  assert.equal(hasReopenIntent(store, RUN.replace(/1/g, "2")), false, "another run is not the one pressed");
+  forgetReopenIntent(store);
+  assert.equal(hasReopenIntent(store, RUN), false);
+  markReopenIntent(store, "not-a-run");
+  assert.equal(map.has(AI_REOPEN_INTENT_KEY), false, "never a bad id");
+  const broken = { getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); }, removeItem: () => { throw new Error("x"); } };
+  assert.doesNotThrow(() => { markReopenIntent(broken, RUN); forgetReopenIntent(broken); });
+  assert.equal(hasReopenIntent(broken, RUN), false);
+  assert.equal(hasReopenIntent(null, RUN), false);
 });
 
 // ── GET /api/v1/ai/history ?tools= / ?id= ───────────────────────────────────

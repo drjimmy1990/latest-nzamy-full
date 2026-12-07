@@ -120,6 +120,63 @@ export function reopenHref(tool: string, runId: string, pages: PageMap = AI_TOOL
   return withRunParam(page, runId);
 }
 
+/**
+ * Review minor 3: `href` without `run=` (the rest of its query and its hash
+ * kept; relative or absolute). useAiRun puts it in the address once a run is
+ * drawn, so a top-up return (TopUpModalHost keeps pathname + search) or a
+ * tab switch never carries an old run back.
+ */
+export function withoutRunParam(href: string): string {
+  const hashAt = href.indexOf("#");
+  const base = hashAt >= 0 ? href.slice(0, hashAt) : href;
+  const hash = hashAt >= 0 ? href.slice(hashAt) : "";
+  const queryAt = base.indexOf("?");
+  if (queryAt < 0) return href;
+  const kept = base
+    .slice(queryAt + 1)
+    .split("&")
+    .filter((pair) => pair !== "" && pair.split("=")[0] !== AI_RUN_PARAM);
+  return `${base.slice(0, queryAt)}${kept.length > 0 ? `?${kept.join("&")}` : ""}${hash}`;
+}
+
+/**
+ * Review minor 3: «افتح النتيجة» marks its run in the tab's session before the
+ * page loads. A page opened with `?run=` while a tool draft waits to be
+ * restored (the top-up return: TopUpModalHost, useToolDraft) restores the
+ * draft and leaves the run alone, unless the person just pressed «افتح
+ * النتيجة» for THAT run (a draft lives two hours; a deliberate open wins).
+ */
+export const AI_REOPEN_INTENT_KEY = "nzamy:ai-reopen";
+
+type IntentStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function markReopenIntent(storage: IntentStore | null | undefined, runId: string): void {
+  if (!storage || !UUID.test(runId)) return;
+  try {
+    storage.setItem(AI_REOPEN_INTENT_KEY, runId);
+  } catch {
+    // no session storage: a waiting draft wins, as without the mark
+  }
+}
+
+export function hasReopenIntent(storage: IntentStore | null | undefined, runId: string): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(AI_REOPEN_INTENT_KEY) === runId;
+  } catch {
+    return false;
+  }
+}
+
+export function forgetReopenIntent(storage: IntentStore | null | undefined): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(AI_REOPEN_INTENT_KEY);
+  } catch {
+    // nothing kept, nothing to clear
+  }
+}
+
 /** The run id a page was opened with (`?run=<uuid>`), or null. */
 export function reopenRunIdFrom(search: string | null | undefined): string | null {
   if (typeof search !== "string" || !search) return null;

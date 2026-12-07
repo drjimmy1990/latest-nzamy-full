@@ -9,11 +9,12 @@ import {
   type AiRunStartOptions,
   type AiRunState,
 } from "@/lib/ai/aiRunClient";
-import { reopenRunIdFrom } from "@/lib/ai/aiToolHistory";
+import { forgetReopenIntent, hasReopenIntent, reopenRunIdFrom, withoutRunParam } from "@/lib/ai/aiToolHistory";
 import {
   clearToolDraft,
   INSUFFICIENT_POINTS_CODE,
   INSUFFICIENT_POINTS_EVENT,
+  loadToolDraft,
   saveToolDraft,
 } from "@/lib/payments/topUpDraft";
 import { LICENCE_REQUIRED_EVENT, UNVERIFIED_PROVIDER_CODE } from "@/lib/auth/verifiedProvider";
@@ -67,11 +68,32 @@ export function useAiRun(tool?: string) {
   }, [client]);
 
   // l28 Track H: a page opened with ?run=<id> draws that stored run (on mount
-  // only: `client` and `tool` do not change for a mounted page).
+  // only: `client` and `tool` do not change for a mounted page). Fix round 1
+  // (review minor 3): once drawn, `run` leaves the address, so a top-up return
+  // or a tab switch never carries it back; and a tool draft waiting to be
+  // restored (the top-up return) wins, unless «افتح النتيجة» was just pressed
+  // for this run (aiToolHistory.markReopenIntent).
   useEffect(() => {
     if (!tool) return;
     const runId = reopenRunIdFrom(window.location.search);
-    if (runId) void client.open(runId, tool);
+    if (!runId) return;
+    const storage = session();
+    const dropRunParam = () => {
+      try {
+        window.history.replaceState(window.history.state, "", withoutRunParam(window.location.href));
+      } catch {
+        // the address keeps run=; nothing else depends on it
+      }
+    };
+    if (!hasReopenIntent(storage, runId) && loadToolDraft(storage, tool, Date.now())) {
+      dropRunParam();
+      return;
+    }
+    void client.open(runId, tool).then((result) => {
+      if (result === "ignored") return;
+      forgetReopenIntent(storage);
+      dropRunParam();
+    });
   }, [client, tool]);
 
   const open = useCallback(

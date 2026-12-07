@@ -32,7 +32,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowClockwise, ArrowSquareOut, ClockCounterClockwise, Trash } from "@phosphor-icons/react";
 import { AI_HISTORY_TOOLS, type AiHistoryItem } from "@/lib/ai/aiHistory";
-import { canOpenFullHistory, FULL_HISTORY_PATH, reopenHref } from "@/lib/ai/aiToolHistory";
+import { canOpenFullHistory, FULL_HISTORY_PATH, markReopenIntent, reopenHref } from "@/lib/ai/aiToolHistory";
 import { countPhraseAr } from "@/lib/services/arabicCount";
 import { useUser } from "@/hooks/useUser";
 
@@ -50,12 +50,23 @@ function dateAr(iso: string): string {
 
 type Load = { state: "loading" } | { state: "error"; message: string } | { state: "ready" };
 
-/** A link to the page the person is already on (the drawer opens a run of this page): load it afresh, so the page reads ?run=. */
-function samePageLoad(href: string, e: MouseEvent<HTMLAnchorElement>): void {
+/**
+ * «افتح النتيجة»: always a fresh load (this page or another), so the page's
+ * useAiRun reads ?run= on mount whatever the router does with the address.
+ * A modified click (a new tab) is left to the browser.
+ */
+function reopenLoad(href: string, e: MouseEvent<HTMLAnchorElement>): void {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  if (href.split(/[?#]/)[0] !== window.location.pathname) return;
   e.preventDefault();
   window.location.assign(href);
+}
+
+function sessionStore(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
 }
 
 export default function AiHistoryList({
@@ -248,7 +259,7 @@ export default function AiHistoryList({
               return href && href !== run.href ? (
                 <Link
                   href={href}
-                  onClick={(e) => { onNavigate?.(); samePageLoad(href, e); }}
+                  onClick={(e) => { markReopenIntent(sessionStore(), run.id); onNavigate?.(); reopenLoad(href, e); }}
                   className={`${chip} ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}
                   title="تُعرض النتيجة في شاشة الأداة كما كانت، دون أي خصم"
                 >

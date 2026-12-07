@@ -4,7 +4,9 @@
  * by useAiRun("<tool>") on mount). It hydrates ONLY when every rule holds:
  *
  *   1. the run is the session user's own  — GET /runs/<id> answers 404 otherwise
- *      (pinned in l28-history.test.ts), and a 404 draws nothing;
+ *      (pinned in l28-history.test.ts); a 404, like a 401, a 503 or any other
+ *      failed read, shows «تعذّر فتح هذه النتيجة الآن» (fix round 1, review
+ *      minor 9: never a silent empty form) and draws nothing of the run;
  *   2. it is not hidden                   — the same 404;
  *   3. it succeeded                       — a running or failed run shows a short
  *      Arabic line and is never followed (no timer is left);
@@ -22,6 +24,8 @@ import {
   IDLE_RUN,
   RUN_REOPEN_FAILED_AR,
   RUN_REOPEN_RUNNING_AR,
+  RUN_REOPEN_UNAVAILABLE_AR,
+  RUN_REOPEN_UNAVAILABLE_CODE,
   RUN_STILL_RUNNING_CODE,
   type AiRunState,
 } from "./aiRunClient.ts";
@@ -80,13 +84,24 @@ test("a succeeded own run of the hook's tool: drawn as done, from one GET, no PO
   assert.equal(h.pending(), 0);
 });
 
-test("rule 1+2: someone else's run or a deleted one (404), a signed-out read or a server error draws nothing", async () => {
-  for (const reply of [json({ error: "غير موجود" }, 404), json({}, 401), json({}, 403), json({}, 503), json({ nope: 1 })]) {
+test("rule 1+2: someone else's run or a deleted one (404), a signed-out read, a server error or a broken reply draws nothing of it, and says so in one line", async () => {
+  assert.equal(RUN_REOPEN_UNAVAILABLE_AR, "تعذّر فتح هذه النتيجة الآن");
+  for (const reply of [json({ error: "غير موجود" }, 404), json({}, 401), json({}, 403), json({}, 503), json({}, 429), json({ nope: 1 })]) {
     const h = harness(() => reply.clone());
-    assert.equal(await h.client.open(RUN, "simple-contract"), "ignored");
-    assert.equal(h.states.length, 0, "the screen is not touched");
-    assert.equal(h.pending(), 0, "and nothing is followed");
+    assert.equal(await h.client.open(RUN, "simple-contract"), "not_ready", String(reply.status));
+    const s = h.last();
+    assert.equal(s.phase, "error", "never a silent empty form");
+    assert.equal(s.code, RUN_REOPEN_UNAVAILABLE_CODE);
+    assert.equal(s.error, RUN_REOPEN_UNAVAILABLE_AR);
+    assert.equal(s.output, null, "nothing of the run");
+    assert.equal(s.reopened, true);
+    assert.equal(h.pending(), 0, "and nothing is followed or retried");
+    assert.equal(h.calls.length, 1);
   }
+  // A network error too.
+  const down = harness(() => Promise.reject(new Error("offline")));
+  assert.equal(await down.client.open(RUN, "simple-contract"), "not_ready");
+  assert.equal(down.last().error, RUN_REOPEN_UNAVAILABLE_AR);
 });
 
 test("rule 3: a running run says so in one line and is never followed; a failed one says it has no result", async () => {
@@ -172,11 +187,15 @@ test("a fresh start clears the reopened mark", async () => {
 });
 
 test("useAiRun(\"<tool>\") reads ?run= on mount from the address, without useSearchParams (no Suspense needed)", () => {
-  const hook = readFileSync(new URL("../../hooks/useAiRun.ts", import.meta.url), "utf8");
+  const hook = readFileSync(new URL("../../hooks/useAiRun.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.ok(hook.includes("export function useAiRun(tool?: string)"), "the tool is optional: a page that passes none is unchanged");
   assert.ok(hook.includes("const runId = reopenRunIdFrom(window.location.search);"));
-  assert.ok(hook.includes("if (runId) void client.open(runId, tool);"));
   assert.ok(hook.includes("if (!tool) return;"));
+  // Review minor 3: once drawn, `run` leaves the address (a top-up return or a tab switch never carries it).
+  assert.ok(hook.includes("void client.open(runId, tool).then((result) => {\n      if (result === \"ignored\") return;\n      forgetReopenIntent(storage);\n      dropRunParam();\n    });"));
+  assert.ok(hook.includes("window.history.replaceState(window.history.state, \"\", withoutRunParam(window.location.href));"));
+  // …and a tool draft waiting to be restored (the top-up return) wins, unless «افتح النتيجة» was just pressed for this run.
+  assert.ok(hook.includes("if (!hasReopenIntent(storage, runId) && loadToolDraft(storage, tool, Date.now())) {\n      dropRunParam();\n      return;\n    }"));
   assert.doesNotMatch(hook, /useSearchParams/);
   // Nothing on the charge path: open() never POSTs and the hook adds no start() call.
   assert.equal((hook.match(/client\.start\(/g) ?? []).length, 1);
