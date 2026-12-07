@@ -8,7 +8,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const read = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -81,4 +81,41 @@ test("/ai/runs/<id>: copy, Word and print beside «حفظ في القضية»; t
   const actions = read("components/AiResultActions.tsx");
   assert.ok(actions.includes('import("@/lib/docx/plainDocx")'), "Word is the plain package");
   assert.ok(actions.includes("<AiResultPrint"), "print / PDF");
+});
+
+// ── review I-4: an ungrounded general answer keeps its label on /ai/runs/<id> ──
+
+test("the ungrounded label: the owner's words (the quick-answer page's, at either of its homes), prefixed only to an ungrounded answer", async () => {
+  const { UNGROUNDED_LABEL_AR, isUngroundedRun, withUngroundedLabel } = await import("./runOutputBlocks.ts");
+  // Track M moves _quickAnswer.ts from quick-answer/ to assistant/: whichever exists holds the same words.
+  const homes = ["app/ai/quick-answer/_quickAnswer.ts", "app/ai/assistant/_quickAnswer.ts"].filter((rel) => existsSync(new URL(`../../${rel}`, import.meta.url)));
+  assert.ok(homes.length >= 1, "the quick-answer helpers exist somewhere");
+  for (const rel of homes) {
+    const m = /export const QUICK_ANSWER_UNGROUNDED_LABEL = "([^"]+)";/.exec(read(rel));
+    assert.ok(m, rel);
+    assert.equal(UNGROUNDED_LABEL_AR, m![1], rel);
+    // The same shape as quickAnswerExportText(answer, true): the label, a blank line, the answer.
+    assert.ok(read(rel).includes("return ungrounded ? `${QUICK_ANSWER_UNGROUNDED_LABEL}\\n\\n${answer}` : answer;"), rel);
+  }
+  assert.equal(UNGROUNDED_LABEL_AR, "إجابة عامة بلا سند مرجعي — تحقق منها");
+  assert.equal(isUngroundedRun({ answer: "ج", ungrounded: true }), true);
+  for (const out of [{ answer: "ج" }, { answer: "ج", ungrounded: "true" }, { ungrounded: 1 }, null, undefined, [true], "ungrounded"]) {
+    assert.equal(isUngroundedRun(out), false, JSON.stringify(out));
+  }
+  assert.equal(withUngroundedLabel("يستحق العامل ثلث المكافأة.", { answer: "x", ungrounded: true }), `${UNGROUNDED_LABEL_AR}\n\nيستحق العامل ثلث المكافأة.`);
+  assert.equal(withUngroundedLabel("يستحق العامل ثلث المكافأة.", { answer: "x" }), "يستحق العامل ثلث المكافأة.");
+  assert.equal(withUngroundedLabel("  ", { ungrounded: true }), "  ", "no label over nothing (no export bar either)");
+});
+
+test("/ai/runs/<id>: the label is shown above an ungrounded answer and goes with copy, .txt, Word, print and «حفظ في القضية»", () => {
+  const p = read("app/ai/runs/[id]/page.tsx");
+  assert.ok(p.includes('import { FOLLOWUPS_LABEL_AR, isUngroundedRun, UNGROUNDED_LABEL_AR, withUngroundedLabel } from "@/lib/ai/runOutputBlocks";'));
+  assert.ok(p.includes("const ungrounded = view.kind === \"output\" && isUngroundedRun(run.output);"));
+  assert.ok(p.includes("const resultText = withUngroundedLabel(\n    view.blocks"), "one text for every way out");
+  assert.match(p, /\{ungrounded && \(\s*<p role="note"[^>]*>\s*\{UNGROUNDED_LABEL_AR\}\s*<\/p>\s*\)\}\s*\{view\.blocks\.map/);
+  // Both ways out read resultText (pinned above): SaveToCaseButton and AiResultActions.
+  assert.equal((p.match(/text=\{resultText\}/g) ?? []).length, 2);
+  // The quick-answer helpers are Track M's to move: the run page imports neither home.
+  assert.doesNotMatch(p, /_quickAnswer/);
+  assert.doesNotMatch(p, /text-(?:gray|slate|zinc)-(?:100|200)\b/);
 });
