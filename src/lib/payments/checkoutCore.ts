@@ -161,6 +161,13 @@ import {
 } from "./couponServer.ts";
 import { applyDiscount, COUPON_INVALID_AR, COUPON_NOT_FOR_ITEM_AR, COUPONS_UNAVAILABLE_AR } from "./couponRules.ts";
 import { isFullDiscount } from "./fullDiscount.ts";
+import {
+  ALREADY_ENTITLED_CODE,
+  alreadyEntitledLibraryAr,
+  alreadyEntitledPlanAr,
+  couponPlanHeld,
+  readFreeLibraryHeld,
+} from "./alreadyEntitled.ts";
 import { activateFullDiscountWith, testAccountActivationRefusal, type FreeActivationResponse } from "./freeActivationCore.ts";
 import {
   findLibraryTrialCampaign,
@@ -174,7 +181,7 @@ import {
   isProrationOrderConflict,
   netAfterCredit,
   prorationMetadata,
-  readUpgrade,
+  readHeldPlans,
   UPGRADE_CREDIT_TOO_BIG_AR,
   UPGRADE_FAILED_AR,
   UPGRADE_NO_COUPON_AR,
@@ -353,7 +360,12 @@ export type CheckoutReply =
   | { status: 201; body: FreeActivationResponse }
   // l20 (LAWYER30 v3.4): the free library month — activated at 0 SAR, no intent (libraryTrialCore.ts)
   | { status: 201; body: { trialActivation: LibraryTrialActivation } }
-  | { status: 400 | 403 | 409 | 410 | 429 | 503; body: { error: string; code?: string; verifyHref?: string | null; pricingHref?: string } };
+  | { status: 400 | 403 | 409 | 410 | 429 | 503; body: { error: string; code?: string; verifyHref?: string | null; pricingHref?: string; already_entitled?: true } };
+
+/** D2: the account already holds this product through a free activation (alreadyEntitled.ts). */
+function alreadyEntitledReply(error: string): CheckoutReply {
+  return { status: 409, body: { error, code: ALREADY_ENTITLED_CODE, already_entitled: true } };
+}
 
 const OPEN = ["created", "initiated"];
 
@@ -703,6 +715,16 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     }
   }
 
+  // 2e (D2, owner emergency package 2026-12-07 — alreadyEntitled.ts). A
+  // library pass while a FREE library grant (a coupon redemption's, or the
+  // LAWYER30 month) runs more than the 7-day renew window: refused before any
+  // price or write. A paid grant still renews early (stacking is deliberate).
+  if (known.kind === "library" && known.id !== LAWS_OFFER_ITEM_ID) {
+    const lib = await readFreeLibraryHeld(admin, user.id, deps.now?.() ?? new Date());
+    if (!lib.ok) return fail(503, CHECKOUT_FAILED_AR);
+    if (lib.held) return alreadyEntitledReply(alreadyEntitledLibraryAr(lib.held.endsAt));
+  }
+
   // 3. the price — on the request's clock, so a launch price (owner ٣٠٣) is
   // charged while its campaign runs and never after
   const now = deps.now?.() ?? new Date();
@@ -720,9 +742,13 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // which is never combined with a coupon
   let upgrade: Extract<UpgradeDecision, { kind: "credit" }> | null = null;
   if (q.item.kind === "plan" && q.item.tier && deps.ranks) {
-    const held = await readUpgrade(admin, { userId: user.id, tier: q.item.tier, now, ranks: deps.ranks });
-    if (!held) return fail(503, UPGRADE_FAILED_AR);
+    const heldPlans = await readHeldPlans(admin, { userId: user.id, tier: q.item.tier, now, ranks: deps.ranks });
+    if (!heldPlans) return fail(503, UPGRADE_FAILED_AR);
+    const held = heldPlans.decision;
     if (held.kind === "refused") return fail(409, held.error);
+    // D2: the same plan a free-plan code granted, more than 7 days from its end
+    const couponHeld = couponPlanHeld(heldPlans.rows, { id: q.item.id, tier: q.item.tier }, deps.ranks, now);
+    if (couponHeld) return alreadyEntitledReply(alreadyEntitledPlanAr(couponHeld.endsAt));
     if (held.kind === "credit") {
       if (input.couponCode) return fail(400, UPGRADE_NO_COUPON_AR);
       upgrade = held;
