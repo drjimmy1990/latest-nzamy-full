@@ -32,6 +32,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PaymentGatewayState } from "../paymentGatewayPolicy.ts";
+import { platformStaffStanding } from "../auth/platformStaff.ts";
 
 export interface TestModeAccess {
   isStaff: boolean;
@@ -79,7 +80,7 @@ export async function readTestModeAccess(admin: SupabaseClient, userId: string |
   try {
     const [profile, staff, testAccount] = (await Promise.all([
       admin.from("profiles").select("user_type, is_demo").eq("id", userId).maybeSingle(),
-      admin.from("platform_staff").select("user_id").eq("user_id", userId).maybeSingle(),
+      admin.from("platform_staff").select("user_id, staff_role").eq("user_id", userId).maybeSingle(),
       admin.from("test_accounts").select("user_id").eq("user_id", userId).maybeSingle(),
     ])) as Row[];
 
@@ -88,8 +89,10 @@ export async function readTestModeAccess(admin: SupabaseClient, userId: string |
       return { ...NO_ACCESS };
     }
     let staffRow = false;
+    let staffTableMissing = false;
     if (staff.error) {
       if (isMissingTable(staff.error.code)) {
+        staffTableMissing = true;
         logMissingOnce("platform_staff", "only profiles.user_type = 'admin' counts as staff for test mode");
       } else {
         console.error("[payments/test-mode] reading platform_staff failed; test mode refused:", staff.error.code);
@@ -113,7 +116,16 @@ export async function readTestModeAccess(admin: SupabaseClient, userId: string |
     const row = profile.data as { user_type?: unknown; is_demo?: unknown } | null;
     const isAdmin = row?.user_type === "admin";
     // l7 decision 3: a demo account is a test account too
-    return { isStaff: isAdmin || staffRow, isTestAccount: testRow || row?.is_demo === true };
+    // Marketing role unlock (2026-12-07): an admin or a staff row counts only when the role acts as
+    // platform staff (no row = auditor; a missing table = today's admin rule). Marketing never does.
+    const isStaff =
+      platformStaffStanding({
+        isAdmin: isAdmin || staffRow,
+        role: (staff.data as { staff_role?: unknown } | null)?.staff_role ?? null,
+        tableMissing: staffTableMissing,
+        readFailed: false,
+      }) === "staff";
+    return { isStaff, isTestAccount: testRow || row?.is_demo === true };
   } catch (err) {
     console.error("[payments/test-mode] the lookup threw; test mode refused:", err instanceof Error ? err.message : "unknown");
     return { ...NO_ACCESS };

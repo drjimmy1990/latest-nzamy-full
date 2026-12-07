@@ -788,6 +788,8 @@ export default function AdminServiceOrdersPage() {
         setTeam(
           (body.team ?? [])
             .filter((m: { id?: string }) => typeof m.id === "string" && m.id)
+            // Marketing role unlock: a marketing account cannot take an order (the route refuses it).
+            .filter((m: { staffRole?: unknown }) => m.staffRole !== "marketing")
             // Same degradation the list route uses for the card label, for the
             // same reason: an admin profile with no display_name still has to
             // be pickable.

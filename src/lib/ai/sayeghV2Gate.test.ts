@@ -209,7 +209,9 @@ test("G3: tool-status says what the run path does — super_admin usable, the ot
     for (const role of ["super_admin", "operations", "auditor", "partner_ops", "no_row", "error"] as Role[]) {
       const { rls, admin } = statusClients("admin", role, mode);
       const answer = await toolStatusWith(rls as never, admin as never, "u-admin", spec);
-      assert.deepEqual(answer, { usable: role === "super_admin" || mode === "live" }, `${role} / ${mode}`);
+      // marketing role unlock: an admin whose role cannot be read is no staff on the run path
+      // (staffAwareUserTypeOf → '', refused by the tool's role list), so not even «live» opens it.
+      assert.deepEqual(answer, { usable: role === "super_admin" || (mode === "live" && role !== "error") }, `${role} / ${mode}`);
     }
   }
   // a lawyer: staff → not usable; live → usable (the licence check is not asked here)

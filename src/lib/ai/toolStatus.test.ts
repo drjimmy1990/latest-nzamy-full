@@ -145,3 +145,20 @@ test("س٢١٤: a failed licence read (503) or a throw answers plain not-usable"
     { usable: false },
   );
 });
+
+test("marketing role unlock: a marketing admin is no admin here — role-refused, never the staff or switched-off tool", async () => {
+  const ask2 = async (spec: typeof OPEN, mode: AiToolMode, role: string | null) => {
+    const rls = fakeDb((q: FakeQuery) => (q.table === "profiles" ? { data: { user_type: "admin" } } : {}));
+    const admin = fakeDb((q: FakeQuery) => {
+      if (q.table === "platform_settings") return { data: { value: { [spec.id]: { mode } } } };
+      if (q.table === "platform_staff") return { data: role ? { staff_role: role } : null };
+      return {};
+    });
+    return toolStatusWith(rls.client as never, admin.client as never, "u-1", spec);
+  };
+  assert.deepEqual(await ask2(OPEN, "live", "marketing"), { usable: false }, "a lawyer tool: refused by role like any account with no type");
+  assert.deepEqual(await ask2(OPEN, "staff", "marketing"), { usable: false });
+  for (const role of ["super_admin", "operations", "auditor", "partner_ops", null]) {
+    assert.deepEqual(await ask2(OPEN, "staff", role), { usable: true }, `${role ?? "no row"} keeps today's staff access`);
+  }
+});

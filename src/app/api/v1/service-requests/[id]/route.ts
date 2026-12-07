@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { staffMayActAsPlatformStaff } from "@/lib/access-control";
 import { recordEvent, RequestEvent } from "@/lib/events";
 import { dispatchToN8n } from "@/lib/n8n/dispatch";
 import { buildWebhookPayload } from "@/lib/n8n/payload";
@@ -405,8 +406,9 @@ export async function GET(
       .select("user_type")
       .eq("id", user.id)
       .maybeSingle();
-    // Owner item 18 (l7): admin sight only on a session that passes the two-step rule.
-    isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok;
+    // Owner item 18 (l7): admin sight only on a session that passes the two-step rule;
+    // marketing role unlock: and only for platform staff.
+    isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok && (await staffMayActAsPlatformStaff(user.id, "admin"));
   }
   const sanitizedRequest = {
     ...(serviceRequest as Record<string, unknown>),
@@ -1031,8 +1033,9 @@ export async function PATCH(
           .select("user_type")
           .eq("id", user.id)
           .single();
-        // Owner item 18 (l7): admin power only on a session that passes the two-step rule.
-        isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok;
+        // Owner item 18 (l7): admin power only on a session that passes the two-step rule;
+        // marketing role unlock: and only for platform staff.
+        isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok && (await staffMayActAsPlatformStaff(user.id, "admin"));
       }
       permitted =
         isAssignee || isAdmin || (isRequester && targetStatus === "cancelled");

@@ -48,7 +48,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { libraryReadQuotaHit } from "@/lib/library/readQuotaServer";
 import { LIBRARY_LOCK_SUPPORT_PATH, LIBRARY_READ_QUOTA, libraryLockMessageAr } from "@/lib/library/readQuota";
-import { libraryFullAccessState } from "@/lib/access-control";
+import { libraryFullAccessState, staffMayActAsPlatformStaff } from "@/lib/access-control";
 import { libraryPointsLow, libraryPointsLowBeforeQuestion, type LibraryPointsLock, type LibraryPointsLow } from "@/lib/library/pointsGate";
 import { aiToolPointRange } from "@/lib/ai/toolPointsDisplay";
 import { viewerLibraryAccountLocked } from "@/lib/library/accountAccessServer";
@@ -136,7 +136,8 @@ export async function GET() {
   let isAdmin = false;
   if (state.closed) {
     const admin = await requireAdmin();
-    isAdmin = admin.isAdmin;
+    // Marketing role unlock: libraryGate lets only platform staff through, so say so only to them.
+    isAdmin = admin.isAdmin && (await staffMayActAsPlatformStaff(admin.userId, "admin"));
   }
 
   return NextResponse.json(

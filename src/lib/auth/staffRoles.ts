@@ -212,6 +212,25 @@ export const STAFF_MATRIX: Readonly<Record<StaffRole, ReadonlySet<StaffAction>>>
   });
 
 /**
+ * Marketing role unlock (2026-12-07): which roles act as platform staff
+ * OUTSIDE the admin console — the paid library, staff AI runs, a client
+ * request's files, test-mode payments, the admins' notifications and every
+ * other place that has always read profiles.user_type 'admin' as "staff".
+ * Every role that had that reach keeps it; marketing does not: outside the
+ * console it is an ordinary signed-in account. A Record over the union, so
+ * tsc makes a new role decide. The one server check that reads it is
+ * staffMayActAsPlatformStaff() (src/lib/access-control.ts), through
+ * platformStaffStanding() (./platformStaff.ts).
+ */
+export const ACTS_AS_PLATFORM_STAFF: Readonly<Record<StaffRole, boolean>> = Object.freeze({
+  super_admin: true,
+  operations: true,
+  auditor: true,
+  partner_ops: true,
+  marketing: false,
+});
+
+/**
  * Exact match only: 'Super_Admin', ' operations', a prototype key such as
  * 'constructor', and anything that is not a string all give null.
  */
