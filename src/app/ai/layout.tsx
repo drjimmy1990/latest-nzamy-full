@@ -66,14 +66,16 @@ export default function AILayout({ children }: { children: React.ReactNode }) {
       {!user.loading && user.isLoggedIn && <TermsReacceptGate />}
       {/* l6-pay: an insufficient-points refusal opens the top-up in place (useAiRun → TopUpModalHost). */}
       <TopUpModalHost />
-      {/* l28 Track H (owner ٨): «سجل أعمالك السابقة في هذه الأداة» on every real tool page (nothing on /ai, for a visitor or on a page with no tool). */}
-      <AiToolHistoryDrawer />
     </>
   );
 }
 
-function AIShell({ children: page }: { children: React.ReactNode }) {
+function AIShell({ children: content }: { children: React.ReactNode }) {
   const user = useUser();
+  // l28 Track H (owner ٨; review minors 1, 2): «سجل أعمالك السابقة في هذه الأداة», a row in the page's
+  // flow right above it. It rides with the page itself, so it is drawn only where the page is: never
+  // over ReservedLock, LawyerOnlyToolNotice, LicenceRequiredNotice or the wait (`tool` below).
+  const page = <><AiToolHistoryDrawer />{content}</>;
   const pathname = usePathname() ?? "/ai";
   const { storedView } = useAdminView(pathname, !user.loading && user.userType === "admin");
 

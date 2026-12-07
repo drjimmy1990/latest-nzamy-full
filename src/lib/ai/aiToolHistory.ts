@@ -156,13 +156,41 @@ export function canOpenFullHistory(s: {
 }
 
 /**
- * The tools the drawer lists on this page, or none: the drawer is not drawn on
- * the hub, for a visitor, while the session loads, or on a page with no tool.
+ * Review minor 2: /ai/analyze draws the case-brief studio only for a lawyer,
+ * firm or admin who is not an independent consultant (nor the admin's preview
+ * of one); everyone else gets the mocked SmartAnalyzer, which runs no tool.
+ * The page's own condition (src/app/ai/analyze/page.tsx), mirrored and pinned
+ * in l28-history.test.ts.
+ */
+function pageDrawsItsTool(
+  here: string,
+  s: { userType?: string | null; practiceKind?: unknown; isFirmMember?: boolean; simulatesConsultant?: boolean },
+): boolean {
+  if (here !== "/ai/analyze") return true;
+  const consultantView = !!s.simulatesConsultant || isIndependentConsultantSession(s.userType, s.practiceKind, !!s.isFirmMember);
+  return !consultantView && (s.userType === "lawyer" || s.userType === "firm" || s.userType === "admin");
+}
+
+/**
+ * The tools the row «سجل أعمالك السابقة في هذه الأداة» lists on this page, or
+ * none: not on the hub, for a visitor, while the session loads, on a page with
+ * no tool, or where the page draws a mock instead of its tool. The /ai layout
+ * draws the row only when the page itself is drawn (not a lock, a notice or
+ * the wait), and the row drops the tools tool-status calls «قريباً».
  */
 export function historyDrawerTools(
-  s: { pathname: string | null | undefined; loading: boolean; isLoggedIn: boolean },
+  s: {
+    pathname: string | null | undefined;
+    loading: boolean;
+    isLoggedIn: boolean;
+    userType?: string | null;
+    practiceKind?: unknown;
+    isFirmMember?: boolean;
+    simulatesConsultant?: boolean;
+  },
   pages: PageMap = AI_TOOL_PAGES,
 ): string[] {
   if (s.loading || !s.isLoggedIn) return [];
+  if (typeof s.pathname !== "string" || !pageDrawsItsTool(pathOnly(s.pathname), s)) return [];
   return toolsForPath(s.pathname, pages);
 }

@@ -12,28 +12,56 @@ import { existsSync, readFileSync } from "node:fs";
 
 const read = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-test("the /ai layout mounts the drawer once, beside the top-up host", () => {
+// Review minors 1, 2, 11: nothing floats over the text (owner N02-3/4,
+// siteAssistant/visibility.ts); the row is in the page's flow, drawn only where
+// the page itself is; the panel is an overlay that handles focus.
+test("the /ai layout draws the row inside AIShell, right above the page, and only when the page itself is drawn", () => {
   const layout = read("app/ai/layout.tsx");
   assert.equal((layout.match(/<AiToolHistoryDrawer \/>/g) ?? []).length, 1);
-  assert.ok(layout.indexOf("<TopUpModalHost />") < layout.indexOf("<AiToolHistoryDrawer />"));
   assert.ok(layout.includes('import AiToolHistoryDrawer from "@/components/ai/AiToolHistoryDrawer";'));
+  const shell = layout.slice(layout.indexOf("function AIShell"));
+  // The row rides with the page element itself: `tool` draws it only when it draws the page, never over
+  // ReservedLock, LawyerOnlyToolNotice, LicenceRequiredNotice or AILoading.
+  assert.ok(shell.startsWith("function AIShell({ children: content }: { children: React.ReactNode }) {"));
+  assert.ok(shell.includes("const page = <><AiToolHistoryDrawer />{content}</>;"));
+  assert.match(shell, /\) : licence\.state === "unknown" \? \(\s*<AILoading \/>\s*\) : \(\s*page\s*\);/);
+  // lawyerOnlyTools.test.ts pins this line unchanged.
+  assert.ok(shell.includes("const children = <><AdminToolsNotice /><LicenceRequiredBanner userType={user.userType} />{tool}</>;"));
+  assert.ok(shell.indexOf("const page = ") < shell.indexOf("const tool = "));
+  const outer = layout.slice(0, layout.indexOf("function AIShell"));
+  assert.ok(!outer.includes("<AiToolHistoryDrawer"), "no longer mounted beside the top-up host");
 });
 
-test("the drawer: the page's tools from its path; nothing on /ai, for a visitor, while loading or with no tool", () => {
+test("the row: in the flow (nothing fixed over the text), the page's tools from its path, only those tool-status says are usable", () => {
   const d = read("components/ai/AiToolHistoryDrawer.tsx");
-  assert.ok(d.includes("historyDrawerTools({ pathname, loading: user.loading, isLoggedIn: user.isLoggedIn })"));
-  assert.ok(d.includes("const pathname = usePathname();"));
-  assert.ok(d.includes("if (tools.length === 0) return null;"));
   assert.ok(d.includes('export const AI_TOOL_HISTORY_TITLE = "سجل أعمالك السابقة في هذه الأداة";'));
-  assert.ok(d.includes("<AiHistoryList isDark={isDark} tools={tools} openInTool onNavigate={() => setOpen(false)} />"));
-  // The trigger: the free middle of the left edge, never a bottom corner (the floating buttons), hidden in print.
-  assert.match(d, /className=\{`fixed left-0 top-1\/2 z-\[44\] -translate-y-1\/2 print:hidden /);
-  assert.doesNotMatch(d, /\bbottom-\d/);
-  // The panel is a labelled dialog that closes on Escape, on the backdrop and on another page.
-  assert.ok(d.includes('role="dialog"') && d.includes('aria-modal="true"') && d.includes('aria-labelledby="ai-tool-history-title"'));
-  assert.ok(d.includes('if (e.key === "Escape") setOpen(false);'));
-  assert.match(d, /useEffect\(\(\) => \{\s*setOpen\(false\);\s*\}, \[pathname\]\);/);
+  assert.ok(d.includes("const pathname = usePathname();"));
+  assert.ok(d.includes("historyDrawerTools({\n        pathname,\n        loading: user.loading,\n        isLoggedIn: user.isLoggedIn,\n        userType: user.userType,\n        practiceKind: user.practiceKind,\n        isFirmMember: !!user.firmMembership,\n        simulatesConsultant,\n      })"));
+  // «قريباً»: the page's own tool-status answer, read the same way (useToolUsable): an admin sees every tool open.
+  assert.ok(d.includes("void Promise.all(list.map((t) => readToolUsable(t))).then((answers) => {"));
+  assert.ok(d.includes("const shown = showAll ? tools : usable && usable.key === key ? usable.tools : [];"));
+  assert.ok(d.includes("if (shown.length === 0) return null;"));
+  assert.ok(d.includes("<AiHistoryList isDark={isDark} tools={shown} openInTool onNavigate={() => close(false)} />"));
+  // The trigger is a row in the flow: no fixed or absolute box outside the panel's overlay.
+  const row = d.slice(d.indexOf("<div data-ai-tool-history-row"), d.indexOf("{open && ("));
+  assert.ok(row.length > 0, "the row");
+  assert.doesNotMatch(row, /\b(?:fixed|absolute|sticky)\b/);
+  assert.ok(row.includes("{AI_TOOL_HISTORY_TITLE}"), "the owner's words on the row itself");
+  assert.ok(row.includes("print:hidden"));
+  assert.doesNotMatch(d, /fixed left-0 top-1\/2/);
   assert.doesNotMatch(d, /text-(?:gray|slate|zinc)-(?:100|200)\b/, "no surface gray as text (dark-mode trap)");
+});
+
+test("the panel: a labelled modal dialog; focus moves in, stays in, returns to the row; Escape closes; the page under it does not scroll", () => {
+  const d = read("components/ai/AiToolHistoryDrawer.tsx");
+  assert.ok(d.includes('role="dialog"') && d.includes('aria-modal="true"') && d.includes('aria-labelledby="ai-tool-history-title"'));
+  assert.ok(d.includes("closeRef.current?.focus();"), "focus in");
+  assert.ok(d.includes('if (e.key !== "Tab" || !panel) return;'), "focus trapped");
+  assert.ok(d.includes("if (restoreFocus.current) triggerRef.current?.focus();"), "focus back to the row");
+  assert.ok(d.includes('if (e.key === "Escape") {'));
+  assert.ok(d.includes('document.body.style.overflow = "hidden";') && d.includes("document.body.style.overflow = before;"), "body scroll locked, then restored");
+  // Another page closes it without pulling focus back.
+  assert.match(d, /useEffect\(\(\) => \{\s*restoreFocus\.current = false;\s*setOpen\(false\);\s*\}, \[pathname\]\);/);
 });
 
 test("AiHistoryList: the old props still work; the drawer mode reads ?tools= and opens each run in its tool", () => {

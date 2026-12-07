@@ -190,6 +190,21 @@ test("historyDrawerTools: nothing on /ai, for a visitor, while the session loads
   assert.deepEqual(on("/ai/inheritance"), [], "a calculator");
 });
 
+test("historyDrawerTools on /ai/analyze (review minor 2): only where the page draws the case brief, never over the mocked SmartAnalyzer", () => {
+  const on = (s: Partial<{ userType: string; practiceKind: string; isFirmMember: boolean; simulatesConsultant: boolean }>) =>
+    historyDrawerTools({ pathname: "/ai/analyze", loading: false, isLoggedIn: true, ...s }, TARGET);
+  for (const userType of ["lawyer", "firm", "admin"]) assert.deepEqual(on({ userType }), ["case-brief"], userType);
+  for (const userType of ["individual", "corporate", "business", "micro", "provider", "government", "ngo"]) assert.deepEqual(on({ userType }), [], userType);
+  assert.deepEqual(on({ userType: "lawyer", practiceKind: "consultant" }), [], "an independent consultant gets the client analyzer");
+  assert.deepEqual(on({ userType: "lawyer", practiceKind: "consultant", isFirmMember: true }), ["case-brief"], "a firm member keeps the studio");
+  assert.deepEqual(on({ userType: "admin", simulatesConsultant: true }), [], "the admin's consultant preview");
+  // The page's own condition, which this mirrors (it is Track M's file: a change there must be followed here).
+  assert.ok(read("app/ai/analyze/page.tsx").includes('!consultantView && (user.userType === "lawyer" || user.userType === "firm" || user.userType === "admin") ? ('));
+  assert.ok(read("app/ai/analyze/page.tsx").includes("const consultantView = simulatesConsultant || isIndependentConsultantSession(user.userType, user.practiceKind, !!user.firmMembership);"));
+  // Other pages do not depend on the account type here (their tool-status answer decides «قريباً»).
+  assert.deepEqual(sorted(historyDrawerTools({ pathname: "/ai/assistant", loading: false, isLoggedIn: true, userType: "individual" }, TARGET)), ["assistant", "quick-answer"]);
+});
+
 // ── GET /api/v1/ai/history ?tools= / ?id= ───────────────────────────────────
 
 test("historyToolsFilter: each id checked against the labels; absent → no filter; none valid → an empty list, never every tool", () => {
