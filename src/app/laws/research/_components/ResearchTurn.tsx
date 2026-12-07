@@ -14,6 +14,7 @@ import { CitedText, SourceList, type Citation } from "@/components/ai/CitedAnswe
 import type { ResearchTurn as Turn } from "./useLibraryResearch";
 import { ResearchStageCard, ResearchStepsFold } from "./ResearchStageCard";
 import { ResearchAnswerActions } from "./ResearchAnswerActions";
+import FollowupChips from "@/components/ai/FollowupChips";
 
 const ROYAL = "#0B3D2E";
 const GOLD = "#C8A762";
@@ -23,12 +24,15 @@ export function ResearchTurnView({
   isDark,
   onOpenCite,
   renderPlain,
+  onFollowup,
 }: {
   turn: Turn;
   isDark: boolean;
   onOpenCite: (c: Citation, n: number) => void;
   /** How an answer without citations is shown (the page's light Markdown). */
   renderPlain: (text: string) => ReactNode;
+  /** l28 Track F: fills the question box with a suggested question (the studio only; never sends it). */
+  onFollowup?: (question: string) => void;
 }) {
   const a = turn.answer;
   return (
@@ -78,6 +82,9 @@ export function ResearchTurnView({
                 </div>
               )}
             </div>
+          )}
+          {onFollowup && a.followups && a.followups.length > 0 && (
+            <FollowupChips items={a.followups} onPick={onFollowup} isDark={isDark} />
           )}
           <div className={`border-t pt-3 ${isDark ? "border-white/[0.06]" : "border-slate-200"}`}>
             <ResearchAnswerActions text={a.text} question={turn.question} isDark={isDark} />

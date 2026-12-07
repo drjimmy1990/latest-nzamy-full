@@ -25,6 +25,7 @@ import { LAWS_STATIC_SEGMENTS } from "../../../components/library/libraryGuardPa
 import { JOB_POLL_MS } from "../../../lib/ai/aiRunClient.ts";
 import { RUN_NOT_FOUND_AR, RUN_SESSION_LOST_AR, RUN_STILL_RUNNING_AR, runFailureMessage } from "../../../lib/ai/runErrors.ts";
 import { LIBRARY_RESEARCH_ORIGIN } from "../../../lib/ai/libraryHistory.ts";
+import { cleanFollowups } from "../../../lib/ai/followups.ts";
 
 export interface LibraryAnswer {
   text: string;
@@ -32,6 +33,8 @@ export interface LibraryAnswer {
   citations: unknown[];
   /** l27 P1 (owner ٥.٣): the court principles the search found and the answer did not cite. */
   consulted?: unknown[];
+  /** l28 Track F: the model's suggested next questions (followups.ts), only when there are some. */
+  followups?: string[];
   action?: LibraryAiAction;
   /** Set on every answer that is not the assistant's reply (a refusal, a closed tool, an error). */
   refused?: true;
@@ -185,7 +188,7 @@ export async function askLibrary(
 
   if (res.ok && typeof output?.reply === "string" && output.reply.trim()) {
     const cid = conversationOf(json);
-    return { text: output.reply, citations: Array.isArray(json.citations) ? json.citations : [], ...consultedOf(output), ...(cid ? { conversationId: cid } : {}) };
+    return { text: output.reply, citations: Array.isArray(json.citations) ? json.citations : [], ...consultedOf(output), ...followupsOf(output), ...(cid ? { conversationId: cid } : {}) };
   }
   // Owner Q485: a request to write a memo or a pleading (runCore, before any
   // charge): the server's polite refusal, and the drafter only when it offers it.
@@ -222,6 +225,12 @@ export async function askLibrary(
 function consultedOf(output: Record<string, unknown>): { consulted?: unknown[] } {
   const list = output.consulted_sources;
   return Array.isArray(list) && list.length > 0 ? { consulted: list } : {};
+}
+
+/** l28 Track F: the run's suggested questions, cleaned again here (the page draws them), only when there are some. */
+function followupsOf(output: Record<string, unknown>): { followups?: string[] } {
+  const list = cleanFollowups(output.followups);
+  return list.length > 0 ? { followups: list } : {};
 }
 
 /** The poll's timer and clock (tests replace them). */
@@ -267,7 +276,7 @@ async function followRun(
     if (run.status === "succeeded") {
       const output = (run.output ?? null) as Record<string, unknown> | null;
       if (typeof output?.reply === "string" && output.reply.trim()) {
-        return { text: output.reply, citations: Array.isArray(run.citations) ? run.citations : [], ...consultedOf(output), ...(cid ? { conversationId: cid } : {}) };
+        return { text: output.reply, citations: Array.isArray(run.citations) ? run.citations : [], ...consultedOf(output), ...followupsOf(output), ...(cid ? { conversationId: cid } : {}) };
       }
       return { text: FALLBACK, citations: [], refused: true };
     }

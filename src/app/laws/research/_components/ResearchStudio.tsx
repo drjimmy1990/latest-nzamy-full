@@ -342,6 +342,7 @@ function Studio({ access }: { access: Access }) {
                     isDark={isDark}
                     onOpenCite={(cite, n) => setOpenCite({ cite, n })}
                     renderPlain={(text) => <LiteMarkdown text={text} />}
+                    onFollowup={prefill}
                   />
                 </div>
               ))}

@@ -34,6 +34,8 @@ export interface ResearchAnswer {
   cites: Citation[];
   /** l27 P1: the court principles the search found and the answer did not cite. */
   consulted?: Citation[];
+  /** l28 Track F: the model's suggested next questions (the studio draws them as chips). */
+  followups?: string[];
   action?: LibraryAiAction;
   refused: boolean;
 }
@@ -99,7 +101,7 @@ export function useLibraryResearch(options: { history?: boolean } = {}) {
       );
       if (res.conversationId) conversationRef.current = res.conversationId;
       setTurns((prev) => prev.map((t) => (t.id === id
-        ? { ...t, answer: { text: res.text, cites: asCitations(res.citations), consulted: asCitations(res.consulted), action: res.action, refused: res.refused === true } }
+        ? { ...t, answer: { text: res.text, cites: asCitations(res.citations), consulted: asCitations(res.consulted), followups: res.followups, action: res.action, refused: res.refused === true } }
         : t)));
       // The citation check is written after the answer: one last read for the folded steps.
       await watch.finish();
