@@ -12,8 +12,10 @@
  *  - every question is the library assistant call (useLibraryResearch →
  *    askLibrary), with the same guest / «قريباً» / open states, price,
  *    free-question counter and disclaimer as the /laws tab;
- *  - the sidebar lists THIS visit's questions only. The durable history across
- *    devices (pin, rename, archive) needs a table and an API — phase B, deferred;
+ *  - the sidebar lists THIS visit's questions, and (l28 Track H, owner ٨) under
+ *    them «محادثاتك السابقة»: the account's earlier studio conversations, read
+ *    from the server (useLibraryResearch history), each brought back whole. Pin,
+ *    rename and archive need a table and an API — phase B, deferred;
  *    l27 (owner 6 Dec §٥.٢): the «… — قريباً» line under the list is gone, no
  *    promise is shown instead of the prototype's cloud-sync pill;
  *  - l27 (owner 6 Dec §٥.٢, screenshot 02): the workspace fills the screen —
@@ -44,6 +46,7 @@ import { QUESTION_MAX, useLibraryResearch } from "./useLibraryResearch";
 import { ResearchTurnView } from "./ResearchTurn";
 import { ResearchRefDrawer } from "./ResearchRefDrawer";
 import { readTourHidden, ResearchTour } from "./ResearchTour";
+import { conversationLabelAr } from "./researchHistory";
 import { ResearchSelectionBar } from "./ResearchSelectionBar";
 import { arabicDigits } from "./researchStages";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
@@ -89,7 +92,7 @@ function SignedIn() {
 
 function Studio({ access }: { access: Access }) {
   const { isDark } = useTheme();
-  const { turns, running, send, reset } = useLibraryResearch();
+  const { turns, running, send, reset, saved, restore } = useLibraryResearch({ history: access === "open" });
   const { cart } = useDraftCart();
   const [input, setInput] = useState("");
   const [scope, setScope] = useState<LibraryScopeChoice>("all");
@@ -204,6 +207,31 @@ function Studio({ access }: { access: Access }) {
             ))
           )}
         </div>
+        {/* l28 Track H (owner ٨): the earlier conversations, from the account (nothing is kept in the browser). */}
+        {saved && saved.length > 0 && (
+          <div className={`shrink-0 border-t pt-3 ${line}`}>
+            <p className={`mb-1.5 text-[12px] font-bold ${strong}`}>محادثاتك السابقة</p>
+            <ul className="max-h-64 space-y-1 overflow-y-auto">
+              {saved.map((c, i) => {
+                const { title, meta } = conversationLabelAr(c);
+                return (
+                  <li key={c.conversationId ?? `single-${i}`}>
+                    <button
+                      type="button"
+                      disabled={running}
+                      onClick={() => { if (restore(c)) { setFilter(""); setOpenCite(null); setHistoryOpen(false); } }}
+                      title={title}
+                      className={`${press} block w-full rounded-lg px-2.5 py-2 text-start text-[12px] disabled:opacity-50 ${isDark ? "text-zinc-300 hover:bg-white/[0.05]" : "text-slate-700 hover:bg-white"}`}
+                    >
+                      <span className="block truncate">{title}</span>
+                      {meta && <span className={`mt-0.5 block text-[11px] ${muted}`}>{meta}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
       <div className={`border-t pt-3 text-[11.5px] ${line} ${muted}`}>
         <div className="flex items-center justify-between">

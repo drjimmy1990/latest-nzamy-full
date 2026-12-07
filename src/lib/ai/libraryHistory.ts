@@ -14,6 +14,14 @@
 import { citedStatus } from "./citationStatus.ts";
 
 export const LIBRARY_HISTORY_TOOL = "library-assistant";
+/**
+ * l28 Track H: the mark of a question asked on the research studio
+ * (/laws/research, input.origin). A law page's question carries its law_slug
+ * instead; the /laws tab, a law page whose slug is not a law, the admin's test
+ * runs and the staff proof script carry neither, so a null law_slug alone does
+ * not say «the studio». GET /api/v1/ai/library-history with no ?law= lists these.
+ */
+export const LIBRARY_RESEARCH_ORIGIN = "research";
 /** Conversations listed per law. */
 export const LIBRARY_HISTORY_CONVERSATIONS = 10;
 /** Rows read per request (newest first): enough for ten conversations of a few turns. */

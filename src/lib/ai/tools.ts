@@ -40,6 +40,7 @@ import {
   sectionEditsExhausted,
   type SectionEditCounts,
 } from "./sectionEdits.ts";
+import { LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
 
 export type AiToolClass = "fast" | "job";
 export type AiModelTier = "fast" | "deep";
@@ -483,7 +484,17 @@ function libraryAssistantInput(raw: unknown): InputCheck {
     if (!(LIBRARY_SCOPES_LIVE as readonly string[]).includes(raw.scope)) return { ok: false, error: "البحث في هذا النوع قريباً — اختر «الكل» أو «أنظمة» أو «مبادئ»" };
     scope = raw.scope as LibraryScope;
   }
-  const scoped = (input: Record<string, unknown>): InputCheck => ({ ok: true, input: scope ? { ...input, scope } : input });
+  // l28 Track H: the research studio marks its questions (libraryHistory.LIBRARY_RESEARCH_ORIGIN),
+  // so its history lists them; only that one value, and only when sent.
+  let origin: string | null = null;
+  if (raw.origin !== undefined && raw.origin !== null && raw.origin !== "") {
+    if (raw.origin !== LIBRARY_RESEARCH_ORIGIN) return { ok: false, error: "المدخلات غير صالحة" };
+    origin = raw.origin;
+  }
+  const scoped = (input: Record<string, unknown>): InputCheck => ({
+    ok: true,
+    input: { ...input, ...(scope ? { scope } : {}), ...(origin ? { origin } : {}) },
+  });
   // The law page the chat is on (owner's live test 29 Oct: two different laws
   // got the same labour-law answer because the whole library was searched).
   let law_slug: string | null = null;
