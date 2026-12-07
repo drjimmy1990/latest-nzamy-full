@@ -14,6 +14,7 @@ import { CheckCircle, Copy, FileDoc, SpinnerGap } from "@phosphor-icons/react";
 import { stripCitationMarkers } from "@/lib/ai/citationMarkers";
 import SendToDrafterNotesButton from "@/components/draft/SendToDrafterNotesButton";
 import ListenButton from "@/components/ai/ListenButton";
+import LetterheadToggleExport from "@/components/letterhead/LetterheadToggleExport";
 
 export const COPY_CONFIRM_MS = 2000;
 
@@ -72,10 +73,19 @@ export function ResearchAnswerActions({ text, question, isDark }: { text: string
           {copied ? <CheckCircle size={13} weight="bold" className="text-emerald-500" /> : <Copy size={13} />}
           {copied ? "تم النسخ" : "نسخ صافي"}
         </button>
-        <button type="button" onClick={() => void word()} disabled={wordBusy} className={btn}>
-          {wordBusy ? <SpinnerGap size={13} className="motion-safe:animate-spin" /> : <FileDoc size={13} />}
-          {wordBusy ? "جارٍ تجهيز ملف Word…" : "تصدير Word"}
-        </button>
+        {/* l28 Track L (owner ٨, «باحث المكتبة»): a lawyer or a firm gets the toggle «على الورق المروّس الرسمي»
+            (ON: Word and print on the letterhead; OFF: this plain Word); everyone else this button alone. */}
+        <LetterheadToggleExport
+          text={text}
+          title={`بحث قانوني — ${question.slice(0, 60)}`}
+          filename={`بحث-قانوني-${question.slice(0, 40)}`}
+          plain={
+            <button type="button" onClick={() => void word()} disabled={wordBusy} className={btn}>
+              {wordBusy ? <SpinnerGap size={13} className="motion-safe:animate-spin" /> : <FileDoc size={13} />}
+              {wordBusy ? "جارٍ تجهيز ملف Word…" : "تصدير Word"}
+            </button>
+          }
+        />
         {/* Q182: free — read aloud in the browser, nothing charged. */}
         <ListenButton text={text} isDark={isDark} />
         {/* Q485 / P1-13: lawyers and firms only (the button decides). */}

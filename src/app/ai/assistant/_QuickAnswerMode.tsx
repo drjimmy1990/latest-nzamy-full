@@ -314,6 +314,7 @@ function QuickAnswerTool() {
               filename="quick-answer"
               collectorSource="other"
               className="justify-start"
+              letterhead={{ title: "إجابة قانونية مختصرة" }}
             />
 
             {/* l28 Track F: the model's suggested next questions; a click fills «سؤالك» and sends nothing. */}

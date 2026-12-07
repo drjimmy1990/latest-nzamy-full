@@ -10,14 +10,23 @@
  * keep the buttons the tools already had. The firm scope is offered to a lawyer
  * only when GET /api/v1/branding?scope=firm answers permissions.print (R32); the
  * server applies that same gate again to each read.
+ *
+ * l28 Track L (owner ٨): the AI result bar (AiResultActions) folds these same
+ * buttons in behind its toggle «على الورق المروّس الرسمي» (LetterheadToggleExport).
+ * There ExportButtons gets the bar's plain pair as `plain`, draws inline in the
+ * bar's row, and falls back to that pair, with a note, whenever the letterhead
+ * cannot be used (an error, or an identity with no name), so a lawyer is never
+ * left without Word and print. Nowhere is an empty header printed.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { FileDoc, Printer, SpinnerGap, Warning, Info } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { stripCitationMarkers } from "@/lib/ai/citationMarkers";
 import type { BrandingScope } from "@/lib/branding/brandingVault";
-import { exportableBlocks, letterheadScopesFor } from "@/lib/docx/exportPolicy";
+import {
+  exportableBlocks, letterheadExportChoice, letterheadIdentityUsable, letterheadScopesFor, LETTERHEAD_EMPTY_AR,
+} from "@/lib/docx/exportPolicy";
 import type { DocBlock } from "@/lib/docx/ooxml";
 import LetterheadPrintDocument from "./LetterheadPrintDocument";
 import { useLetterhead } from "./useLetterhead";
@@ -30,10 +39,16 @@ interface BarProps {
   filename: string;
 }
 
-function ExportButtons({ scope, scopes, onScope, title, blocks, filename }: BarProps & {
+export function ExportButtons({ scope, scopes, onScope, title, blocks, filename, plain }: BarProps & {
   scope: BrandingScope;
   scopes: BrandingScope[];
   onScope: (scope: BrandingScope) => void;
+  /**
+   * l28 Track L: the plain Word / print pair of the result bar. Set → the buttons
+   * draw inline in the bar's row, and this pair stands in whenever the
+   * letterhead cannot be used.
+   */
+  plain?: ReactNode;
 }) {
   const { isDark } = useTheme();
   const { state, identityFor } = useLetterhead(scope);
@@ -43,14 +58,27 @@ function ExportButtons({ scope, scopes, onScope, title, blocks, filename }: BarP
   // A count, not a flag: some browsers never fire afterprint, and the next click must still print.
   const [printRun, setPrintRun] = useState(0);
   const safe = useMemo(() => exportableBlocks(blocks), [blocks]);
+  const inline = plain !== undefined;
+  const muted = isDark ? "text-zinc-400" : "text-zinc-500";
 
   // Not signed in, no print permission, or no firm: nothing to offer.
-  if (state.status === "error" && [401, 403, 404].includes(state.httpStatus)) return null;
+  if (!inline && state.status === "error" && [401, 403, 404].includes(state.httpStatus)) return null;
+  if (inline) {
+    const choice = letterheadExportChoice({ toggleOn: true, status: state.status, identity });
+    if (choice.use === "plain") {
+      return (
+        <>
+          {plain}
+          {choice.note && <p role="status" className={`flex w-full items-center gap-1 text-[11px] ${muted}`}><Warning size={12} /> {choice.note}</p>}
+        </>
+      );
+    }
+  }
 
   const data = state.status === "ready" ? state.data : null;
-  const disabled = !identity || safe.length === 0;
+  const empty = state.status === "ready" && !letterheadIdentityUsable(identity);
+  const disabled = !identity || empty || safe.length === 0;
   const button = `flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold disabled:opacity-50 ${isDark ? "border-white/[0.07] text-zinc-300" : "border-zinc-200 text-zinc-600"}`;
-  const muted = isDark ? "text-zinc-400" : "text-zinc-500";
 
   async function downloadWord() {
     if (!identity || busy) return;
@@ -67,44 +95,61 @@ function ExportButtons({ scope, scopes, onScope, title, blocks, filename }: BarP
     }
   }
 
-  return (
-    <div className="flex w-full flex-col gap-1.5" dir="rtl">
-      <div className="flex flex-wrap items-center gap-2">
-        {scopes.length === 2 && (
-          <select
-            value={scope}
-            onChange={(e) => onScope(e.target.value as BrandingScope)}
-            aria-label="ورق أي جهة"
-            className={`rounded-xl border px-2 py-2 text-[12px] font-semibold ${isDark ? "border-white/[0.07] bg-zinc-900 text-zinc-300" : "border-zinc-200 bg-white text-zinc-600"}`}
-          >
-            {scopes.map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
-          </select>
-        )}
-        <button type="button" onClick={() => void downloadWord()} disabled={disabled || busy} className={button}>
-          {busy ? <SpinnerGap size={14} className="animate-spin" /> : <FileDoc size={14} />} Word على الورق الرسمي (.docx)
-        </button>
-        <button type="button" onClick={() => setPrintRun((n) => n + 1)} disabled={disabled} className={button}>
-          <Printer size={14} /> طباعة / حفظ PDF على الورق الرسمي
-        </button>
-      </div>
+  const controls = (
+    <>
+      {scopes.length === 2 && (
+        <select
+          value={scope}
+          onChange={(e) => onScope(e.target.value as BrandingScope)}
+          aria-label="ورق أي جهة"
+          className={`rounded-xl border px-2 py-2 text-[12px] font-semibold ${isDark ? "border-white/[0.07] bg-zinc-900 text-zinc-300" : "border-zinc-200 bg-white text-zinc-600"}`}
+        >
+          {scopes.map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
+        </select>
+      )}
+      <button type="button" onClick={() => void downloadWord()} disabled={disabled || busy} className={button}>
+        {busy ? <SpinnerGap size={14} className="animate-spin" /> : <FileDoc size={14} />} Word على الورق الرسمي (.docx)
+      </button>
+      <button type="button" onClick={() => setPrintRun((n) => n + 1)} disabled={disabled} className={button}>
+        <Printer size={14} /> طباعة / حفظ PDF على الورق الرسمي
+      </button>
+    </>
+  );
+  const notes = (
+    <>
       {state.status === "error" && (
-        <p className={`flex items-center gap-1 text-[11px] ${muted}`}><Warning size={12} /> {state.message}</p>
+        <p className={`flex w-full items-center gap-1 text-[11px] ${muted}`}><Warning size={12} /> {state.message}</p>
+      )}
+      {empty && (
+        <p className={`flex w-full items-center gap-1 text-[11px] ${muted}`}><Warning size={12} /> {LETTERHEAD_EMPTY_AR}</p>
       )}
       {data?.hasLetterheadPdf && (
-        <p className={`flex items-center gap-1 text-[11px] ${muted}`}><Info size={12} /> ملف PDF المرفوع لا يُدمج؛ تُطبع ترويسة الهوية</p>
+        <p className={`flex w-full items-center gap-1 text-[11px] ${muted}`}><Info size={12} /> ملف PDF المرفوع لا يُدمج؛ تُطبع ترويسة الهوية</p>
       )}
-      {message && <p className={`flex items-center gap-1 text-[11px] ${muted}`} role="status"><Warning size={12} /> {message}</p>}
+      {message && <p className={`flex w-full items-center gap-1 text-[11px] ${muted}`} role="status"><Warning size={12} /> {message}</p>}
       {printRun > 0 && identity && (
         <LetterheadPrintDocument key={printRun} identity={identity} blocks={safe} title={stripCitationMarkers(title).trim()} onDone={() => setPrintRun(0)} />
       )}
+    </>
+  );
+
+  if (inline) return <>{controls}{notes}</>;
+  return (
+    <div className="flex w-full flex-col gap-1.5" dir="rtl">
+      <div className="flex flex-wrap items-center gap-2">{controls}</div>
+      {notes}
     </div>
   );
 }
 
-export default function LetterheadExportBar(props: BarProps) {
+/**
+ * l28 Track L: the letterheads this account may print on — none for anyone but
+ * a lawyer or a firm (no request is made for them). A firm member's firm paper
+ * waits for the server's print permission (R32).
+ */
+export function useLetterheadScopes(): BrandingScope[] {
   const { userType, affiliation, loading, isLoggedIn } = useUser();
   const [firmPrint, setFirmPrint] = useState(false);
-  const [chosen, setChosen] = useState<BrandingScope>("lawyer");
 
   const firmMember = !loading && isLoggedIn && userType === "lawyer" && affiliation?.entityType === "firm";
   useEffect(() => {
@@ -117,8 +162,14 @@ export default function LetterheadExportBar(props: BarProps) {
     return () => { cancelled = true; };
   }, [firmMember]);
 
-  if (loading || !isLoggedIn) return null;
-  const scopes = letterheadScopesFor({ userType, affiliation }, firmPrint);
+  if (loading || !isLoggedIn) return [];
+  return letterheadScopesFor({ userType, affiliation }, firmPrint);
+}
+
+export default function LetterheadExportBar(props: BarProps) {
+  const scopes = useLetterheadScopes();
+  const [chosen, setChosen] = useState<BrandingScope>("lawyer");
+
   if (scopes.length === 0) return null;
   const scope = scopes.includes(chosen) ? chosen : scopes[0];
   return <ExportButtons key={scope} scope={scope} scopes={scopes} onScope={setChosen} {...props} />;

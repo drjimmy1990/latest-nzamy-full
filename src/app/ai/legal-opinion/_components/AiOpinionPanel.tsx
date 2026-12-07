@@ -20,7 +20,6 @@ import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { RUN_HELD_MESSAGE_AR } from "@/lib/ai/runPageView";
 import AiResultActions from "@/components/AiResultActions";
 import AssistIndicatorNote from "@/components/ai/AssistIndicatorNote";
-import LetterheadExportBar from "@/components/letterhead/LetterheadExportBar";
 import FounderCreditChoice from "@/components/membership/FounderCreditChoice";
 import { founderCreditChoiceKey, FOUNDER_CREDIT_PRICE_TEXT, FOUNDER_CREDIT_USED_TEXT } from "@/lib/membership/founderPlan";
 import {
@@ -165,19 +164,18 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
               <ArrowCounterClockwise size={11} />توليد جديد ({price.toLocaleString("ar-SA")} نقطة)
             </button>
           </div>
-          <LetterheadExportBar
-            title={letter ? letter.title : "استشارة قانونية"}
-            blocks={answer ? consultAnswerBlocks(answer) : letter ? letterDraftBlocks(letter) : []}
-            filename={kind === "consult" ? "legal-consultation" : "legal-letter"}
-          />
+          {/* l28 Track L: the letterhead is folded into the result bar (toggle, ON by default). */}
           <AiResultActions
-            letterheadBeside
             text={resultText}
             filename={kind === "consult" ? "legal-consultation" : "legal-letter"}
             showCollector
             collectorSource="legal-opinion"
             showHumanReview={false}
             className="justify-start"
+            letterhead={{
+              title: letter ? letter.title : "استشارة قانونية",
+              blocks: answer ? consultAnswerBlocks(answer) : letter ? letterDraftBlocks(letter) : [],
+            }}
           />
         </div>
       )}

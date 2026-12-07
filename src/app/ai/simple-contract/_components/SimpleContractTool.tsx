@@ -25,7 +25,7 @@ import {
   simpleContractText,
 } from "@/lib/ai/simpleContract";
 import { contractTypes, type ContractType } from "@/app/ai/contract-drafter/_components/contractTypes";
-import { asContractDraft, contractDraftFields } from "@/app/ai/contract-drafter/_components/contractDraft";
+import { asContractDraft, contractBlocks, contractDraftFields } from "@/app/ai/contract-drafter/_components/contractDraft";
 import type { SimpleContractAudience } from "../_audience";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 
@@ -169,6 +169,7 @@ function SimpleContractForm({ price }: { price: number | null }) {
           showCollector={false}
           showSaveToCase={false}
           runId={run.runId}
+          letterhead={{ title: draft.title, blocks: contractBlocks(draft) }}
         />
         <button
           type="button"

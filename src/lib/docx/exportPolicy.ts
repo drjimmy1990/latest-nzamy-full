@@ -21,6 +21,43 @@ export function letterheadScopesFor(
   return [];
 }
 
+/** l28 Track L: the identity has no name yet, so the letterhead would print an empty header. */
+export const LETTERHEAD_EMPTY_AR = "لا يحمل ورقك المروّس اسماً بعد — أكمله من خزنة الهوية";
+/** l28 Track L: said whenever the toggle is ON but the file goes out plain, so it is never taken for a letterhead one. */
+export const LETTERHEAD_FALLBACK_AR = "يُصدَّر الملف بلا ترويسة";
+const LETTERHEAD_UNREAD_AR = "تعذّر تحميل الورق المروّس";
+
+/**
+ * l28 Track L: is there an issuer to print? A name in either language. With no
+ * saved vault the server already falls back to the profile's or the firm's own
+ * name, e-mail and phone (`saved: false`); this only refuses what is still
+ * nameless, so an empty letterhead is never printed.
+ */
+export function letterheadIdentityUsable(identity: { nameAr: string; nameEn: string } | null | undefined): boolean {
+  return !!identity && (identity.nameAr.trim() !== "" || identity.nameEn.trim() !== "");
+}
+
+export type LetterheadExportUse = "letterhead" | "plain" | "wait";
+
+/**
+ * l28 Track L: what the result bar's Word and print write with, for a lawyer or a
+ * firm (only they see the toggle «على الورق المروّس الرسمي»). OFF → the plain pair.
+ * ON → the letterhead once it is read and named ("wait": its buttons stay
+ * disabled while it loads); an error or a nameless identity → the plain pair
+ * with a note saying the file goes out without a header.
+ */
+export function letterheadExportChoice(v: {
+  toggleOn: boolean;
+  status: "loading" | "ready" | "error";
+  identity: { nameAr: string; nameEn: string } | null;
+}): { use: LetterheadExportUse; note: string | null } {
+  if (!v.toggleOn) return { use: "plain", note: null };
+  if (v.status === "loading") return { use: "wait", note: null };
+  if (v.status === "error") return { use: "plain", note: `${LETTERHEAD_UNREAD_AR}؛ ${LETTERHEAD_FALLBACK_AR}` };
+  if (!letterheadIdentityUsable(v.identity)) return { use: "plain", note: `${LETTERHEAD_EMPTY_AR}؛ ${LETTERHEAD_FALLBACK_AR}` };
+  return { use: "letterhead", note: null };
+}
+
 /**
  * The last wall before the paper: both exports pass through here, whatever a
  * tool's helper did, so no raw [S1] is ever printed or written. A block left
