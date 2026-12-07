@@ -5,6 +5,7 @@ import { ACCOUNT_FROZEN_PATH, freezeStateFromUser } from "@/lib/auth/accountFree
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import MoyasarCheckout from "@/components/payments/MoyasarCheckout";
+import { CheckoutActivationProvider, HideWhenActivated } from "@/components/payments/CheckoutActivation";
 import { OffersList } from "@/components/offers/OffersList";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { getPaymentGatewayStatus, TIER_RANK } from "@/lib/access-control";
@@ -330,10 +331,13 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       {/* l11 O9: only this item's offers and the general ones. */}
       <OffersList variant="checkout" itemId={parsed.itemId} />
       <section className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:p-8">
+        <CheckoutActivationProvider>
         <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">إتمام الدفع</p>
         <h1 className="mt-1 text-xl font-bold sm:text-2xl">{item.labelAr}</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{billingLabelAr(parsed.billing)}</p>
 
+        {/* D1 (2026-12-07): after a free activation the price, its notes and the consent line go — only the success card stays */}
+        <HideWhenActivated>
         {listed !== undefined ? (
           <p className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {launchList !== null ? (
@@ -369,6 +373,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             ))}
           </ul>
         ) : null}
+        </HideWhenActivated>
 
         <div className="mt-7">
           <MoyasarCheckout
@@ -382,6 +387,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         </div>
 
         {/* Controller ruling (Task 7 fix round 1): one line, no checkbox. */}
+        <HideWhenActivated>
         <p className="mt-5 text-xs leading-6 text-zinc-600 dark:text-zinc-400">
           بإتمام الدفع فإنك توافق على{" "}
           <Link href="/terms" className="font-semibold underline underline-offset-2">
@@ -392,6 +398,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             سياسة الاسترداد
           </Link>
         </p>
+        </HideWhenActivated>
+        </CheckoutActivationProvider>
       </section>
     </Shell>
   );

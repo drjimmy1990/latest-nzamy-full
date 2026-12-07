@@ -717,6 +717,77 @@ export function freeActivationReceiptHref(redemptionId: string): string {
   return `/dashboard/billing/activation/${encodeURIComponent(redemptionId)}`;
 }
 
+// ─── D1 (owner emergency package 2026-12-07): the success state ─────────────
+// After ANY free activation on /checkout (a 100 % code, the LAWYER30 month, a
+// grant code redeemed from the checkout's own box) the card is this and only
+// this: no price summary, no payment form, no further checkout.
+
+export const ACTIVATION_SUCCESS_TITLE_AR = "تم تفعيل الباقة بنجاح";
+export const ACTIVATION_RECEIPT_LINK_AR = "عرض الإيصال";
+export const ENTER_LIBRARY_LINK_AR = "دخول المكتبة";
+export const GO_DASHBOARD_LINK_AR = "الانتقال إلى لوحة التحكم";
+const BILLING_PAGE_LINK_AR = "صفحة الاشتراك والفوترة";
+
+export interface ActivationSuccess {
+  titleAr: string;
+  /** What was activated, in the existing copy. */
+  lines: string[];
+  receiptNumber: string | null;
+  receiptHref: string | null;
+  destination: { href: string; labelAr: string };
+}
+
+/** Where the user goes next: the library for a library pass, the dashboard for a plan, else billing. */
+export function activationDestination(itemId: string | null | undefined): { href: string; labelAr: string } {
+  const item = typeof itemId === "string" ? resolveItem(itemId) : undefined;
+  if (item?.kind === "library") return { href: "/laws", labelAr: ENTER_LIBRARY_LINK_AR };
+  if (item?.kind === "plan") return { href: "/dashboard", labelAr: GO_DASHBOARD_LINK_AR };
+  return { href: "/dashboard/billing", labelAr: BILLING_PAGE_LINK_AR };
+}
+
+const LIBRARY_DESTINATION = { href: "/laws", labelAr: ENTER_LIBRARY_LINK_AR } as const;
+const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+
+/** A 100 % code activated by checkout itself (step 3f). */
+export function freeActivationSuccess(done: FreeActivationDone): ActivationSuccess {
+  return {
+    titleAr: ACTIVATION_SUCCESS_TITLE_AR,
+    lines: [`تم تفعيل «${done.labelAr}» مجانًا بالكود ${done.couponCode}، دون دفع.`],
+    receiptNumber: done.receiptNumber,
+    receiptHref: freeActivationReceiptHref(done.redemptionId),
+    destination: activationDestination(done.itemId),
+  };
+}
+
+/** The LAWYER30 free month (step 2t): no receipt exists for it. */
+export function trialActivationSuccess(done: TrialActivationDone): ActivationSuccess {
+  return {
+    titleAr: ACTIVATION_SUCCESS_TITLE_AR,
+    lines: trialActivationDoneAr(done),
+    receiptNumber: null,
+    receiptHref: null,
+    destination: { ...LIBRARY_DESTINATION },
+  };
+}
+
+/**
+ * A code redeemed from the checkout's box (POST /api/v1/coupons/redeem's 200
+ * body) with `message` its sentence: the success state when it granted an
+ * item (a plan or library pass, library days, a bundle, the free month);
+ * null for points (the item is still to be bought) or a discount code.
+ */
+export function redeemActivationSuccess(body: unknown, message: string): ActivationSuccess | null {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
+  const b = body as Record<string, unknown>;
+  const receiptNumber = isText(b.receiptNumber) ? b.receiptNumber : null;
+  const receiptHref = isUuid(b.redemptionId) ? freeActivationReceiptHref(b.redemptionId) : null;
+  const base = { titleAr: ACTIVATION_SUCCESS_TITLE_AR, lines: message ? [message] : [], receiptNumber, receiptHref };
+  if (b.kind === "plan") return { ...base, destination: activationDestination(isText(b.itemId) ? b.itemId : null) };
+  if (b.kind === "library_days" || b.kind === "bundle") return { ...base, destination: { ...LIBRARY_DESTINATION } };
+  if (b.kind === "library_trial") return { ...base, receiptNumber: null, receiptHref: null, destination: { ...LIBRARY_DESTINATION } };
+  return null;
+}
+
 /** «متابعة الدفع» for a code that covers the whole price. */
 export const FREE_ACTIVATION_BUTTON_AR = "تفعيل مجاني الآن (٠ ر.س)";
 /** Under the figures of such a code. */

@@ -46,8 +46,10 @@ import { isMissingLibraryGrantsTable, libraryEndsAtAr } from "../libraryAccess.t
 import { planEndsAtMs, tierRank, type TierRankTable } from "../entitlementGrantRules.ts";
 import type { HeldPlanRow } from "./upgradeProration.ts";
 import { isMissingPaymentsObject } from "./fulfillDecision.ts";
+import { ALREADY_ENTITLED_CODE } from "./checkoutRules.ts";
 
-export const ALREADY_ENTITLED_CODE = "already_entitled";
+/** The 409 `code` (in checkoutRules.ts, so the client form reads the same string). */
+export { ALREADY_ENTITLED_CODE };
 
 /** The renew window: the library card's (grantNeedsRenewal: 7 days or less left). */
 export const RENEWAL_WINDOW_DAYS = 7;
