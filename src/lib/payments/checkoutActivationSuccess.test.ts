@@ -226,6 +226,8 @@ test("review m1: a plan refused after the refresh (a higher plan just granted) k
   assert.match(page, /refusedAr=\{upgradeRefusal\}/);
   // the price and the consent line are not shown with a refusal
   assert.equal((page.match(/<HideWhenActivated hidden=\{upgradeRefusal !== null\}>/g) ?? []).length, 2);
+  // nor the offers (owner register 14 item 20: only where checkout is open), in the same slot so the form keeps its state
+  assert.match(page, /\{upgradeRefusal === null \? <OffersList variant="checkout" itemId=\{parsed\.itemId\} \/> : null\}/);
   // the form: the success card first, then the refusal, before anything that pays
   const done = form.indexOf('if (phase.kind === "done")');
   const refused = form.indexOf("if (refusedAr) {");

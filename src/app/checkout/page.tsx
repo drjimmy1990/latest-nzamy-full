@@ -334,7 +334,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
           of the payment page, as on /pricing — only where checkout is open
           (never on the gateway-off or refusal notices above). */}
       {/* l11 O9: only this item's offers and the general ones. */}
-      <OffersList variant="checkout" itemId={parsed.itemId} />
+      {/* review m1: not over a held-plan refusal either (the slot stays, so the form below keeps its state) */}
+      {upgradeRefusal === null ? <OffersList variant="checkout" itemId={parsed.itemId} /> : null}
       <section className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:p-8">
         <CheckoutActivationProvider>
         <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">إتمام الدفع</p>
