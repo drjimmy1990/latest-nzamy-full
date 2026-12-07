@@ -9,7 +9,7 @@ import { AiThinkingStage, type AiStageRun } from "@/components/ai/AiThinkingStag
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { RUN_HELD_MESSAGE_AR } from "@/lib/ai/runPageView";
 import { StepSubmit, type StepSubmitRow } from "@/components/contracts/steps/StepSubmit";
-import type { ContractsProDraft } from "@/components/contracts/contractsProRun";
+import { contractsProBlocks, type ContractsProDraft } from "@/components/contracts/contractsProRun";
 import type { AiRunPhase } from "@/hooks/useAiRun";
 import FounderCreditChoice from "@/components/membership/FounderCreditChoice";
 import { founderCreditChoiceKey, FOUNDER_CREDIT_PRICE_TEXT, FOUNDER_CREDIT_USED_TEXT } from "@/lib/membership/founderPlan";
@@ -105,7 +105,13 @@ export function StepGenerate({
             </p>
           </div>
 
-          <AiResultActions text={draftText} filename="nzamy-contract" collectorSource="other" className="justify-start" />
+          <AiResultActions
+            text={draftText}
+            filename="nzamy-contract"
+            collectorSource="other"
+            className="justify-start"
+            letterhead={{ title: draft.title, blocks: contractsProBlocks(draft) }}
+          />
         </div>
       ) : (
         <>

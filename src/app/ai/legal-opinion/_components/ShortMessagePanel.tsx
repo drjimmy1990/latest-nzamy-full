@@ -200,6 +200,7 @@ function ShortMessageForm({ isDark }: { isDark: boolean }) {
                     showVault
                     showHumanReview
                     className="justify-start mt-2"
+                    letterhead={{ title: selectedType.label }}
                   />
                   {run.chargedPoints > 0 && (
                     <p className={`mt-2 text-[11px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>خُصمت {run.chargedPoints} نقاط</p>

@@ -261,16 +261,21 @@ test("the print document shows only what the wall passed", () => {
   assert.ok(!bar.includes("blocks={blocks}"));
 });
 
+// l28 Track L (changed on purpose): the three tools no longer mount LetterheadExportBar beside
+// the result bar; they pass the same blocks to AiResultActions' `letterhead`, whose toggle draws
+// the bar's own buttons (LetterheadToggleExport → ExportButtons). The legal-drafter's old .doc
+// writer («تنزيل Word») is gone: only lawyers and firms run that tool, and the toggle gives
+// them the plain .docx and print. The full wiring is pinned in src/app/l28-letterhead-wiring.test.ts.
 const TOOLS: [string, RegExp][] = [
-  ["src/components/draft/steps/StepAiDraft.tsx", /<LetterheadExportBar title=\{pleading\.title\} blocks=\{pleadingBlocks\(pleading\)\}/],
-  ["src/app/ai/legal-opinion/_components/AiOpinionPanel.tsx", /<LetterheadExportBar[\s\S]{0,200}consultAnswerBlocks\(answer\)[\s\S]{0,100}letterDraftBlocks\(letter\)/],
-  ["src/app/ai/contract-drafter/_components/StepContractResult.tsx", /aiDraft && \([\s\S]{0,80}<LetterheadExportBar[\s\S]{0,120}contractBlocks\(aiDraft\.draft\)/],
+  ["src/components/draft/steps/StepAiDraft.tsx", /<AiResultActions[^>]*letterhead=\{\{ title: pleading\.title, blocks: pleadingBlocks\(pleading\) \}\}/],
+  ["src/app/ai/legal-opinion/_components/AiOpinionPanel.tsx", /<AiResultActions[\s\S]{0,400}letterhead=\{\{[\s\S]{0,120}consultAnswerBlocks\(answer\)[\s\S]{0,100}letterDraftBlocks\(letter\)/],
+  ["src/app/ai/contract-drafter/_components/StepContractResult.tsx", /<AiResultActions[\s\S]{0,300}letterhead=\{aiDraft \? \{ title: aiDraft\.draft\.title, blocks: contractBlocks\(aiDraft\.draft\) \} : undefined\}/],
 ];
 
-test("the three live tools mount the bar, and keep the actions they had", () => {
+test("the three live tools offer the letterhead through the result bar, and keep the actions they had", () => {
   for (const [path, mount] of TOOLS) assert.ok(mount.test(read(path)), path);
   const step = read("src/components/draft/steps/StepAiDraft.tsx");
-  assert.ok(step.includes("downloadWord"), "the plain Word button stays for everyone else");
+  assert.ok(!step.includes("<LetterheadExportBar"), "no second pair beside the bar");
   assert.ok(step.includes("<AiResultActions"));
   assert.ok(read("src/app/ai/legal-opinion/_components/AiOpinionPanel.tsx").includes("<AiResultActions"));
   assert.ok(read("src/app/ai/contract-drafter/_components/StepContractResult.tsx").includes("<AiResultActions"));

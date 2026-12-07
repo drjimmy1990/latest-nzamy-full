@@ -26,6 +26,7 @@ import { INSUFFICIENT_POINTS_CODE, INSUFFICIENT_POINTS_EVENT, clearToolDraft, dr
 import { useToolDraft } from "@/hooks/useToolDraft";
 import LawyerOnlyToolNotice from "@/components/ai/LawyerOnlyToolNotice";
 import { QuickAnswerMode } from "./_QuickAnswerMode";
+import { ReplyExport } from "./_ReplyExport";
 import {
   ADVISOR_MODES, ADVISOR_MODE_LABELS_AR, ADVISOR_TITLE_AR, advisorModeFor, advisorModeHref, canRunAdvisorChat, type AdvisorMode,
 } from "./_mode";
@@ -145,6 +146,9 @@ function MessageBubble({ msg, isDark }: { msg: Message; isDark: boolean }) {
             </button>
           )}
         </div>
+
+        {/* l28 Track L: the reply on the letterhead (lawyers and firms; ReplyExport decides) */}
+        {!isUser && !msg.failed && <ReplyExport text={stripCitationMarkers(msg.content)} isDark={isDark} />}
       </div>
     </motion.div>
   );

@@ -225,7 +225,13 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
         </p>
       </div>
 
-      <AiResultActions text={contractReviewText(review, manual)} filename="nzamy-contract-review" collectorSource="other" className="justify-start" />
+      <AiResultActions
+        text={contractReviewText(review, manual)}
+        filename="nzamy-contract-review"
+        collectorSource="other"
+        className="justify-start"
+        letterhead={{ title: "تقرير مراجعة العقد" }}
+      />
     </div>
   );
 }

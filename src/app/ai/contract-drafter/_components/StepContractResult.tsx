@@ -6,7 +6,6 @@ import { FileText, Brain, Warning, Copy, Check, Sparkle } from "@phosphor-icons/
 import { useTheme } from "@/components/ThemeProvider";
 import { ContractType } from "./contractTypes";
 import AiResultActions from "@/components/AiResultActions";
-import LetterheadExportBar from "@/components/letterhead/LetterheadExportBar";
 import { contractBlocks, type ContractDraft } from "./contractDraft";
 import BetaReviewGate from "@/components/BetaReviewGate";
 import CitationCheckList, { type CitationVerdict } from "@/components/ai/CitationCheckList";
@@ -178,18 +177,14 @@ export default function StepContractResult({
 
       {/* Unified Result Actions */}
       <div className={`pt-6 mt-6 border-t ${isDark ? "border-white/10" : "border-zinc-200"}`}>
-        {aiDraft && (
-          <div className="mb-3">
-            <LetterheadExportBar title={aiDraft.draft.title} blocks={contractBlocks(aiDraft.draft)} filename={`contract-${contractType?.id ?? "draft"}`} />
-          </div>
-        )}
+        {/* l28 Track L: the letterhead is folded into the result bar (toggle, ON by default) for an AI draft. */}
         <AiResultActions
-          letterheadBeside
           text={contractText}
           filename={`contract-${contractType?.id ?? "draft"}`}
           showVault
           showHumanReview
           className="justify-start"
+          letterhead={aiDraft ? { title: aiDraft.draft.title, blocks: contractBlocks(aiDraft.draft) } : undefined}
         />
       </div>
 

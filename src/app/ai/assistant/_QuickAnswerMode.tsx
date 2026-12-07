@@ -313,6 +313,7 @@ function QuickAnswerTool() {
               filename="quick-answer"
               collectorSource="other"
               className="justify-start"
+              letterhead={{ title: "إجابة قانونية مختصرة" }}
             />
 
             {followUps.length > 0 && (
