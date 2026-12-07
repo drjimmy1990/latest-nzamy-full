@@ -282,6 +282,10 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
       // («أدوات المكتب المؤسسية») are not a law firm's tools and are gone from this sidebar.
       // l28 item D (owner ٩): «مفاوض العقود» is deleted; its stances are in that review.
       { label: "الرأي الفصل",           labelEn: "Al-Ra'y Al-Fasl", href: "/ai/legal-opinion",    icon: "Lightbulb" },
+      // l28 fix round 1 (I1): the short message of «الرأي الفصل» (the old «المتحدث الذكي»), its own row
+      // so the roles that had /ai/communicate but not /ai/legal-opinion keep a way to it. «قريباً» +
+      // liveToolId as the old row: shown once tool-status confirms communicate for the account.
+      { label: "رسالة قصيرة (بريد / واتساب)", labelEn: "Short Message (Email / WhatsApp)", href: "/ai/legal-opinion?type=letter&style=short", icon: "Envelope", badge: "قريباً", liveToolId: "communicate" },
       { label: "منقح ناجز",             labelEn: "Najiz Optimizer",  href: "/ai/najiz-optimizer",  icon: "Broom",        badge: "جديد" },
       // ③ التحليل والاستراتيجية
       { label: "المحاكي الشامل للقضايا",labelEn: "Litigation Studio", href: "/ai/wargaming",        icon: "Gavel",       divider: true, badge: "مُدمَج" },

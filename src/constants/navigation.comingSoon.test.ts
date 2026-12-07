@@ -157,8 +157,9 @@ test("the rows backed by a registry tool are the ones the sidebar asks about —
   // N06-26 / N06-32: the firm's registry-backed rows.
   // l28 items B, C and D (owner ٩): «المتحدث الذكي», «محلل قوة الموقف» and «مفاوض
   // العقود» left the sidebar (inside «الرأي الفصل», «المحاكي الشامل للقضايا» and the
-  // review of «محترف العقود»).
-  assert.deepEqual(comingSoonToolIds(FIRM_SIDEBAR), ["quick-answer"]);
+  // review of «محترف العقود»). l28 fix round 1 (I1): the short message of «الرأي الفصل»
+  // has its own firm row again, gated on communicate as «المتحدث الذكي» was.
+  assert.deepEqual(comingSoonToolIds(FIRM_SIDEBAR), ["communicate", "quick-answer"]);
   const written = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate", null, null, false, true);
   assert.deepEqual(comingSoonToolIds(written), ["quick-answer"], "keepUnbuilt keeps the rows the question is about");
   const drawn = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate");
