@@ -9,6 +9,10 @@
  * (the same fflate writer as the letterhead export, loaded on the click), and
  * print is AiResultPrint (the browser's «حفظ بصيغة PDF» is the PDF). Both for
  * every account that sees the result; the letterhead bar stays where it was.
+ * l28 Track L (owner ٨): a tool that passes `letterhead` folds the letterhead
+ * in: a lawyer or a firm gets the toggle «على الورق المروّس الرسمي» (ON by
+ * default: Word and print on the letterhead; OFF: this plain pair again),
+ * everyone else this plain pair exactly as before (LetterheadToggleExport).
  * Usage: <AiResultActions text={resultText} filename="contract-draft" />
  *
  * P9 Mandate: Phosphor Icons only, no emoji, Spring Physics motion.
@@ -25,6 +29,8 @@ import { addToInbox, type InboxSource } from "@/lib/services/researchService";
 import { useUser } from "@/hooks/useUser";
 import SaveToCaseButton from "@/components/ai/SaveToCaseButton";
 import AiResultPrint from "@/components/ai/AiResultPrint";
+import LetterheadToggleExport from "@/components/letterhead/LetterheadToggleExport";
+import type { DocBlock } from "@/lib/docx/ooxml";
 
 
 interface AiResultActionsProps {
@@ -67,6 +73,14 @@ interface AiResultActionsProps {
    * buttons alone, never a second Word and print pair. Everyone else keeps these.
    */
   letterheadBeside?: boolean;
+  /**
+   * l28 Track L (owner ٨): offer this result on the letterhead. A lawyer or a
+   * firm (letterheadScopesFor) gets the toggle «على الورق المروّس الرسمي», ON by
+   * default; everyone else keeps the plain pair. `title` heads the letterhead
+   * document (the plain pair keeps its own `title`); `blocks` is the document's
+   * structure, else the exported `text` as paragraphs.
+   */
+  letterhead?: { title: string; blocks?: DocBlock[] };
 }
 
 export default function AiResultActions({
@@ -85,6 +99,7 @@ export default function AiResultActions({
   title,
   showExport = true,
   letterheadBeside = false,
+  letterhead,
 }: AiResultActionsProps) {
   // showVault is intentionally unused — absorbed by showCollector
   void showVault;
@@ -190,6 +205,31 @@ export default function AiResultActions({
     ? `${btn} border-amber-500/20 bg-amber-500/5 text-amber-400 hover:bg-amber-500/10`
     : `${btn} border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100`;
 
+  // The plain Word + print / PDF pair (N01-21/22/23).
+  const plainPair = (
+    <>
+      <motion.button
+        whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
+        onClick={() => void handleWord()}
+        disabled={wordBusy || !text.trim()}
+        className={`${ghost} disabled:opacity-50`}
+        aria-label="تنزيل كملف Word"
+      >
+        {wordBusy ? <SpinnerGap size={14} className="animate-spin" /> : <FileDoc size={14} />} Word
+      </motion.button>
+      <motion.button
+        whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
+        onClick={() => setPrintRun((n) => n + 1)}
+        disabled={!text.trim()}
+        className={`${ghost} disabled:opacity-50`}
+        aria-label="طباعة أو حفظ بصيغة PDF"
+      >
+        <Printer size={14} /> طباعة / PDF
+      </motion.button>
+      {printRun > 0 && <AiResultPrint key={printRun} text={text} title={docTitle} onDone={() => setPrintRun(0)} />}
+    </>
+  );
+
   return (
     <div className={`flex flex-wrap items-center gap-2 ${className}`} dir="rtl">
 
@@ -223,30 +263,12 @@ export default function AiResultActions({
         <DownloadSimple size={14} /> تنزيل .txt
       </motion.button>
 
-      {/* Word + print / PDF (N01-21/22/23); the letterhead bar's own pair stands in for lawyers and firms */}
-      {showExport && !(letterheadBeside && (user?.userType === "lawyer" || user?.userType === "firm")) && (
-        <>
-          <motion.button
-            whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
-            onClick={() => void handleWord()}
-            disabled={wordBusy || !text.trim()}
-            className={`${ghost} disabled:opacity-50`}
-            aria-label="تنزيل كملف Word"
-          >
-            {wordBusy ? <SpinnerGap size={14} className="animate-spin" /> : <FileDoc size={14} />} Word
-          </motion.button>
-          <motion.button
-            whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
-            onClick={() => setPrintRun((n) => n + 1)}
-            disabled={!text.trim()}
-            className={`${ghost} disabled:opacity-50`}
-            aria-label="طباعة أو حفظ بصيغة PDF"
-          >
-            <Printer size={14} /> طباعة / PDF
-          </motion.button>
-          {printRun > 0 && <AiResultPrint key={printRun} text={text} title={docTitle} onDone={() => setPrintRun(0)} />}
-        </>
-      )}
+      {/* Word + print / PDF (N01-21/22/23). l28 Track L: a tool that passes `letterhead` gets the
+          toggle (the plain pair is its fallback); otherwise the letterhead bar's own pair still
+          stands in for lawyers and firms where a page mounts it beside (letterheadBeside). */}
+      {showExport && (letterhead
+        ? <LetterheadToggleExport text={text} title={letterhead.title} blocks={letterhead.blocks} filename={filename} plain={plainPair} />
+        : !(letterheadBeside && (user?.userType === "lawyer" || user?.userType === "firm")) && plainPair)}
 
       {/* Add to Collector */}
       {canShowCollector && (
