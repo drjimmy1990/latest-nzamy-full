@@ -624,6 +624,8 @@ export function pulledStatusOf(raw: unknown): PulledStatus | null {
 
 /** Pages read per conversation at most (each is one request of the 60/min budget shared with the sign-up codes). */
 export const STATUS_MAX_PAGES = 3;
+/** The wait before each later page — the same ≥ 1 s spacing as between conversations (R3). */
+export const STATUS_PAGE_GAP_MS = 1000;
 
 function messageList(body: unknown): unknown[] {
   const b = asObj(body);
@@ -665,7 +667,12 @@ export async function fetchConversationStatuses(input: {
   wantIds?: readonly string[];
   since?: string | null;
   maxPages?: number;
-}): Promise<{ ok: true; statuses: PulledStatus[] } | { ok: false; error: string; httpStatus: number | null }> {
+  /** injectable for tests */
+  sleep?: (ms: number) => Promise<void>;
+}): Promise<
+  | { ok: true; statuses: PulledStatus[]; rateLimited: boolean }
+  | { ok: false; error: string; httpStatus: number | null }
+> {
   const config = readZernioConfig(input.env);
   if (!config.ready || !config.apiKey || !config.accountId) return { ok: false, error: "zernio_unconfigured", httpStatus: null };
   const base =
@@ -675,13 +682,20 @@ export async function fetchConversationStatuses(input: {
   const sinceMs = input.since ? Date.parse(input.since) : NaN;
   const maxPages = want.size > 0 ? Math.max(1, Math.min(input.maxPages ?? STATUS_MAX_PAGES, 10)) : 1;
 
+  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const statuses: PulledStatus[] = [];
+  let rateLimited = false;
   let cursor: string | null = null;
   for (let page = 0; page < maxPages; page++) {
+    if (page > 0) await sleep(STATUS_PAGE_GAP_MS);
     const url = cursor ? `${base}&cursor=${encodeURIComponent(cursor)}` : base;
     const r = await callZernio(input.fetchImpl, url, { method: "GET", headers: headersFor(config.apiKey) }, input.timeoutMs ?? STATUS_TIMEOUT_MS);
     if (r.kind !== "response" || !r.ok) {
-      if (page > 0) break; // keep what the earlier pages found
+      if (page > 0) {
+        // keep what the earlier pages found; a 429 still stops the caller's round
+        rateLimited = r.kind === "response" && r.status === 429;
+        break;
+      }
       if (r.kind === "timeout") return { ok: false, error: "timeout", httpStatus: null };
       if (r.kind === "network") return { ok: false, error: `network${r.code ? `: ${r.code}` : ""}`, httpStatus: null };
       return { ok: false, error: zernioErrorText(r.status, r.body), httpStatus: r.status };
@@ -707,5 +721,5 @@ export async function fetchConversationStatuses(input: {
       if (times.length > 0 && Math.min(...times) < sinceMs) break;
     }
   }
-  return { ok: true, statuses };
+  return { ok: true, statuses, rateLimited };
 }

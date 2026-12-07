@@ -10,12 +10,14 @@ import { conversationPullPlan, isUuid, logOutreachDbError, pickConversations, RE
  * الحالات»: pulls delivery statuses from Zernio for the campaign's messages
  * still `sent` / `delivered`, at most 5 conversations per click, one after
  * another ≥ 1 s apart (ruling R3: the 60 requests/min budget is shared with
- * the sign-up codes). The webhook is the main status source; this is the
+ * the sign-up codes). Each conversation is read newest first, up to 3 pages,
+ * also ≥ 1 s apart (fetchConversationStatuses). The webhook is the main status source; this is the
  * fallback. Each newer status goes through outreach_apply_status (monotonic:
  * never backwards; failed only before delivered). A 429 stops the round.
  *
  * → { checked, updated, conversations }: checked = our messages Zernio
- * reported on; updated = those whose status moved.
+ * reported on; updated = those whose status moved; conversations = those
+ * actually asked this round.
  *
  * outreach.manage. Not audited (it only mirrors Zernio's own statuses).
  */
@@ -56,6 +58,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
 
     let checked = 0;
     let updated = 0;
+    let asked = 0;
     const startedAt = Date.now();
     for (let i = 0; i < conversations.length; i++) {
       if (i > 0 && Date.now() - startedAt > ROUND_BUDGET_MS) break;
@@ -71,6 +74,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
         wantIds: plan.wantIds,
         since: plan.since,
       });
+      asked++;
       if (!pulled.ok) {
         console.warn("[admin/outreach/refresh-status] Zernio:", pulled.error);
         if (pulled.httpStatus === 429) break;
@@ -98,9 +102,13 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
           current.set(wamid, s.status);
         }
       }
+      if (pulled.rateLimited) {
+        console.warn("[admin/outreach/refresh-status] Zernio: http_429 on a later page");
+        break;
+      }
     }
 
-    return NextResponse.json({ checked, updated, conversations: conversations.length });
+    return NextResponse.json({ checked, updated, conversations: asked });
   } catch (err) {
     console.error("[admin/outreach/refresh-status] unexpected:", err instanceof Error ? err.name : "error");
     return NextResponse.json({ error: "تعذّر تحديث الحالات." }, { status: 500 });
