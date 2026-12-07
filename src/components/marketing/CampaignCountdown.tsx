@@ -15,6 +15,11 @@
  * before an exclusive end (ends_at − 1 ms): the l28 setter stores the free
  * end as 20 Dec 00:00 Riyadh, whose last day is 19 Dec; a «23:59:59» end
  * keeps its own day.
+ *
+ * Fix round 1 (review M7): `labelAt` works the line out on EVERY tick, on the
+ * server's clock (Date.now() + offsetMs) — a label that changes at an instant
+ * (the stage-1 start) flips then, not at the next page load. null from it
+ * falls back to `label`, then to the default line.
  */
 import { useEffect, useRef, useState } from "react";
 import { libraryEndsAtAr } from "@/lib/libraryAccess";
@@ -36,6 +41,7 @@ export function CampaignCountdown({
   compact = false,
   tone = "dark",
   label,
+  labelAt,
   endedText,
 }: {
   endsAt: string;
@@ -46,20 +52,29 @@ export function CampaignCountdown({
   tone?: "dark" | "light";
   /** l28: the line above the numbers, instead of «ينتهي العرض بتوقيت الرياض (…) خلال:». */
   label?: string;
+  /** Fix round 1 (review M7): the line worked out on each tick from the server's now; null → `label`. */
+  labelAt?: (serverNowMs: number) => string | null;
   /** l28: the line at zero, instead of CAMPAIGN_ENDED_AR. */
   endedText?: string;
 }) {
   const [parts, setParts] = useState<CountdownParts | null>(null);
+  const [liveLabel, setLiveLabel] = useState<string | null>(null);
   const ended = useRef(false);
   const onEndRef = useRef(onEnd);
+  const labelAtRef = useRef(labelAt);
   useEffect(() => {
     onEndRef.current = onEnd;
   }, [onEnd]);
+  // declared before the tick's effect, so the first tick already sees it; a new labelAt shows from the next tick
+  useEffect(() => {
+    labelAtRef.current = labelAt;
+  }, [labelAt]);
 
   useEffect(() => {
     const tick = () => {
       const p = countdownParts(endsAt, Date.now(), offsetMs);
       setParts(p);
+      setLiveLabel(labelAtRef.current ? labelAtRef.current(Date.now() + offsetMs) : null);
       if (p.done && !ended.current) {
         ended.current = true;
         onEndRef.current?.();
@@ -76,12 +91,13 @@ export function CampaignCountdown({
   if (parts.done) {
     return <p className={`font-bold ${text}`} role="status">{endedText ?? CAMPAIGN_ENDED_AR}</p>;
   }
+  const shownLabel = liveLabel ?? label;
   const last = lastInstantMs(endsAt);
   const until = Number.isFinite(last) ? libraryEndsAtAr(new Date(last).toISOString()) : null;
   return (
     <div dir="rtl" className={compact ? "space-y-1" : "space-y-2"}>
       <p className={`text-sm ${muted}`}>
-        {label ? `⏳ ${label}` : <>⏳ ينتهي العرض بتوقيت الرياض{until ? ` (${until})` : ""} خلال:</>}
+        {shownLabel ? `⏳ ${shownLabel}` : <>⏳ ينتهي العرض بتوقيت الرياض{until ? ` (${until})` : ""} خلال:</>}
       </p>
       <div className="flex flex-wrap gap-2" aria-live="off" role="timer">
         {UNITS.map(([key, label]) => (

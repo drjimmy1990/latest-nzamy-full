@@ -40,6 +40,7 @@ const STATUS = "app/laws-offer/_components/LawsOfferStatus.tsx";
 const VIDEO = "app/laws-offer/_components/LawsOfferVideo.tsx";
 const COUNTDOWN = "components/marketing/CampaignCountdown.tsx";
 const STAGE_HOOK = "components/marketing/useLawsOfferStage.ts";
+const ZERO_HOOK = "components/marketing/useLawsOfferZeroRefresh.ts";
 
 function pageParts() {
   const page = code(PAGE);
@@ -146,7 +147,9 @@ test("the paid card: the checkout gate via the viewer route, CTA to checkout, ne
     // fix round 1 (review I2a): a paid order waiting for its grant — no second payment
     'view === "pending"',
     "LAWS_OFFER_PAID_PAGE_AR.pending",
-    "window.setTimeout(() => router.refresh(), LAWS_OFFER_REFRESH_DELAY_MS)",
+    // fix round 1 (review M7): the zero refresh, re-read and retried (useLawsOfferZeroRefresh)
+    "const refreshAtZero = useLawsOfferZeroRefresh();",
+    'const onEnd = useCallback(() => refreshAtZero("paid150"), [refreshAtZero]);',
     "label={countdownLabelAr}",
   ]) {
     assert.ok(s.includes(x), `paid card: ${x}`);
@@ -165,9 +168,16 @@ test("the free card: the price-rise label from the stage API; at zero the server
   const s = code(STATUS);
   assert.ok(s.includes("useLawsOfferStage("));
   assert.ok(s.includes("freeCountdownLabel({"));
-  assert.ok(s.includes("label={freeLabel ?? undefined}"));
-  // a little after zero, so a server a few hundred ms behind the estimate renders the NEXT stage, not the same tree
-  assert.ok(s.includes('if (stageReply?.stage === "free") window.setTimeout(() => router.refresh(), LAWS_OFFER_REFRESH_DELAY_MS);'));
+  // fix round 1 (review M7): the label is worked out on every tick of the countdown (it flips at the
+  // stage-1 start), not once at render
+  assert.ok(s.includes("labelAt={freeLabelAt}"));
+  assert.equal(s.includes("label={freeLabel ?? undefined}"), false);
+  assert.match(s, /const freeLabelAt = useCallback\(\s*\(serverNowMs: number\) =>\s*liveEndsAt\s*\?\s*freeCountdownLabel\(\{ reply: stageReply, campaignEndsAt: liveEndsAt, nowMs: serverNowMs, lastDayAr: null \}\)/);
+  // a little after zero, so a server a few hundred ms behind the estimate renders the NEXT stage, not the same tree;
+  // then re-read and retried while the server still shows stage 1 (review M7)
+  assert.ok(s.includes("const refreshAtZero = useLawsOfferZeroRefresh();"));
+  assert.ok(s.includes('if (stageReply?.stage === "free") refreshAtZero("free");'));
+  assert.equal(s.includes("router.refresh()"), false, "the free card refreshes only through the zero hook");
   // the owner-pinned l20–l24 wiring stays
   assert.ok(s.includes("{founderSeat ? FREE_ACTIVATE_CTA_FOUNDER_AR : FREE_ACTIVATE_CTA_AR} ←"));
 });
@@ -178,6 +188,35 @@ test("the stage hook: the stage API, no-store, aborted after the read timeout, t
   for (const x of ["LAWS_OFFER_STAGE_ENDPOINT", 'cache: "no-store"', "parseLawsOfferStageReply(", "LAWS_OFFER_READ_TIMEOUT_MS", "clockOffsetMs("]) {
     assert.ok(s.includes(x), `hook: ${x}`);
   }
+});
+
+test("M7: the zero hook refreshes 2 s after zero, then re-reads the stage API 3 s apart (3 tries) and clears its timers on unmount", () => {
+  const s = code(ZERO_HOOK);
+  assert.match(s, /^\s*["']use client["']/m);
+  for (const x of [
+    "export function useLawsOfferZeroRefresh()",
+    "LAWS_OFFER_REFRESH_DELAY_MS",
+    "LAWS_OFFER_REFRESH_RETRY_MS",
+    "LAWS_OFFER_STAGE_ENDPOINT",
+    'cache: "no-store"',
+    "parseLawsOfferStageReply(",
+    "LAWS_OFFER_READ_TIMEOUT_MS",
+    "const step = lawsOfferZeroRetry(from, reply, n);",
+    "if (step.refresh) router.refresh();",
+    "if (step.next) readAgain(n + 1);",
+  ]) {
+    assert.ok(s.includes(x), `zero hook: ${x}`);
+  }
+  // unmount (the next stage's card took over) stops everything: no timer, no read, no refresh
+  assert.match(s, /return \(\) => \{\s*alive\.current = false;\s*for \(const t of timers\.current\) window\.clearTimeout\(t\);/);
+  assert.ok(s.includes("if (!alive.current) return;"));
+});
+
+test("M7: CampaignCountdown works its label out on each tick (labelAt, on the server's clock)", () => {
+  const s = code(COUNTDOWN);
+  assert.ok(s.includes("labelAt?: (serverNowMs: number) => string | null;"));
+  assert.ok(s.includes("setLiveLabel(labelAtRef.current ? labelAtRef.current(Date.now() + offsetMs) : null);"));
+  assert.ok(s.includes("const shownLabel = liveLabel ?? label;"));
 });
 
 test("CampaignCountdown: an optional label and closed line; its date is the last day before an exclusive end", () => {

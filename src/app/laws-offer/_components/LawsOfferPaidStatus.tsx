@@ -20,12 +20,13 @@
  *
  * paid150 counts down to the fixed price with the stage API's own end and
  * the server's clock (useLawsOfferStage); at zero the page is re-rendered on
- * the server (router.refresh()), which then shows stage 3. Nothing
- * time-dependent is in the server HTML of this card.
+ * the server (router.refresh()), which then shows stage 3 — re-read and
+ * retried while the server still renders stage 2 (fix round 1, review M7:
+ * useLawsOfferZeroRefresh). Nothing time-dependent is in the server HTML of
+ * this card.
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useUser } from "@/hooks/useUser";
 import { pricingHrefForAccount } from "@/lib/pricing/pricingFounderSurface";
 import {
@@ -40,7 +41,6 @@ import {
 import { LAWS_OFFER_VERIFY_PENDING_AR, type LawsOfferGate } from "@/lib/campaigns/lawsOfferCheckout";
 import {
   LAWS_OFFER_PAID_PAGE_AR,
-  LAWS_OFFER_REFRESH_DELAY_MS,
   LAWS_OFFER_VIEWER_ENDPOINT,
   lawsOfferPaidViewFor,
   viewerLawsOfferGate,
@@ -48,6 +48,7 @@ import {
 import type { LawsOfferPaidStage } from "@/lib/campaigns/lawsOfferStage";
 import { CampaignCountdown } from "@/components/marketing/CampaignCountdown";
 import { useLawsOfferStage } from "@/components/marketing/useLawsOfferStage";
+import { useLawsOfferZeroRefresh } from "@/components/marketing/useLawsOfferZeroRefresh";
 
 const goldBtn =
   "inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-l from-[#E6CD8E] to-[#C8A762] px-6 py-3 font-bold text-[#2A1F07] shadow-[0_8px_24px_rgba(200,167,98,.35)] hover:brightness-105";
@@ -76,11 +77,10 @@ export function LawsOfferPaidStatus({
   const [timedOutAttempt, setTimedOutAttempt] = useState<number | null>(null);
   const stageRead = useLawsOfferStage(stage === "paid150", attempt);
   const stageReply = stageRead.reply === "loading" ? null : stageRead.reply;
-  const router = useRouter();
-  // stage 2 ended: the server renders stage 3 (a little later: its clock may trail the estimate)
-  const onEnd = useCallback(() => {
-    window.setTimeout(() => router.refresh(), LAWS_OFFER_REFRESH_DELAY_MS);
-  }, [router]);
+  // stage 2 ended: the server renders stage 3 (a little later: its clock may trail the estimate;
+  // re-read and retried while it still renders stage 2 — fix round 1, review M7)
+  const refreshAtZero = useLawsOfferZeroRefresh();
+  const onEnd = useCallback(() => refreshAtZero("paid150"), [refreshAtZero]);
 
   useEffect(() => {
     if (!signedIn) return;

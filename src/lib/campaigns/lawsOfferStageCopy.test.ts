@@ -25,7 +25,10 @@ import {
   LAWS_OFFER_CHECKOUT_HREF,
   LAWS_OFFER_PAID_PAGE_AR,
   LAWS_OFFER_REFRESH_DELAY_MS,
+  LAWS_OFFER_REFRESH_RETRY_MS,
+  LAWS_OFFER_REFRESH_TRIES,
   LAWS_OFFER_VIDEO_CARD_AT_S,
+  lawsOfferZeroRetry,
   LAWS_OFFER_VIEWER_ENDPOINT,
   stopPaidVideoForCard,
   freeCountdownLabel,
@@ -362,6 +365,25 @@ test("freeCountdownLabel: from the stage API, only in the free stage and only wh
 
 test("at a stage's zero the page re-renders a little later (the server's clock may trail the estimate)", () => {
   assert.equal(LAWS_OFFER_REFRESH_DELAY_MS, 2_000);
+});
+
+// fix round 1 (review M7): a refresh that lands while the server still renders
+// the old stage is not the end — the stage API is read again, 3 s apart, at
+// most 3 times, and the page refreshes once the server has moved on.
+test("M7: after the zero refresh the stage API is re-read (3 tries, 3 s apart); a moved stage refreshes again", () => {
+  assert.equal(LAWS_OFFER_REFRESH_RETRY_MS, 3_000);
+  assert.equal(LAWS_OFFER_REFRESH_TRIES, 3);
+  const at = (stage: "legacy" | "free" | "paid150" | "paid300") =>
+    ({ stage, endsAt: null, net: 0, vatPercent: 15, total: 0, serverNow: "2026-12-20T00:00:05+03:00" });
+  // the server has moved on: refresh (and keep the next try, in case that refresh is served stale)
+  assert.deepEqual(lawsOfferZeroRetry("free", at("paid150"), 1), { refresh: true, next: true });
+  assert.deepEqual(lawsOfferZeroRetry("paid150", at("paid300"), 2), { refresh: true, next: true });
+  // still the old stage, or an unreadable answer: no refresh on a guess — read again while tries remain
+  assert.deepEqual(lawsOfferZeroRetry("free", at("free"), 1), { refresh: false, next: true });
+  assert.deepEqual(lawsOfferZeroRetry("free", null, 2), { refresh: false, next: true });
+  // the last try: nothing is scheduled after it
+  assert.deepEqual(lawsOfferZeroRetry("free", at("free"), LAWS_OFFER_REFRESH_TRIES), { refresh: false, next: false });
+  assert.deepEqual(lawsOfferZeroRetry("free", at("paid150"), LAWS_OFFER_REFRESH_TRIES), { refresh: true, next: false });
 });
 
 test("the video's closing card (from 91.5 s, «مجاناً بالكامل — ٠ ر.س») is covered in the paid stages", () => {

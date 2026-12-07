@@ -179,6 +179,32 @@ export function freeCountdownLabel(input: {
  */
 export const LAWS_OFFER_REFRESH_DELAY_MS = 2_000;
 
+/**
+ * Fix round 1 (review M7): a server clock more than LAWS_OFFER_REFRESH_DELAY_MS
+ * behind the estimate renders the SAME stage, and the card stayed on «انتهت…»
+ * until a manual reload. So after the zero refresh the stage API is read again
+ * LAWS_OFFER_REFRESH_RETRY_MS apart, at most LAWS_OFFER_REFRESH_TRIES times
+ * (useLawsOfferZeroRefresh); the card unmounts — and the tries stop — once
+ * the server renders the next stage.
+ */
+export const LAWS_OFFER_REFRESH_RETRY_MS = 3_000;
+export const LAWS_OFFER_REFRESH_TRIES = 3;
+
+/**
+ * Try `tryNo` (1-based) after a stage's zero: `from` is the stage the card
+ * counted down. refresh — the stage API already answers another stage, so the
+ * server renders it now; next — another try is still allowed (kept after a
+ * refresh too, in case that refresh was served stale). An unreadable answer
+ * refreshes nothing: no re-render on a guess.
+ */
+export function lawsOfferZeroRetry(
+  from: LawsOfferStage,
+  reply: LawsOfferStageReply | null,
+  tryNo: number,
+): { refresh: boolean; next: boolean } {
+  return { refresh: reply !== null && reply.stage !== from, next: tryNo < LAWS_OFFER_REFRESH_TRIES };
+}
+
 /** The owner's video shows its «مجاناً بالكامل — ٠ ر.س» closing card from here (l24); the paid stages cover it. */
 export const LAWS_OFFER_VIDEO_CARD_AT_S = 91.5;
 
