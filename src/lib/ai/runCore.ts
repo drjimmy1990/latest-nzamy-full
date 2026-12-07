@@ -644,6 +644,12 @@ export async function settleRunWith(
     const normalized: Record<string, unknown> = { ...raw.output };
     const fromText: string[] = [];
     for (const [k, v] of Object.entries(normalized)) {
+      // l28 fix round 1, item 11: an optional-retrieval tool's answer is nested
+      // (analyze-strength's grounds / opponent / risks / devil): every string in it.
+      if (ctx.spec.retrieval.optional) {
+        normalized[k] = normalizeMarkersDeep(v, fromText);
+        continue;
+      }
       if (typeof v !== "string") continue;
       normalized[k] = normalizeCitationMarkers(v);
       fromText.push(...citedSourceIds(v));
@@ -741,6 +747,25 @@ interface StartedRun {
   credit_used?: boolean;
 }
 
+/**
+ * l28 fix round 1, item 11: every string in a nested answer with its source
+ * markers rewritten as [S1] (normalizeCitationMarkers), the ids collected into
+ * `ids` — for an optional-retrieval tool, whose answer is not flat.
+ */
+function normalizeMarkersDeep(value: unknown, ids: string[]): unknown {
+  if (typeof value === "string") {
+    ids.push(...citedSourceIds(value));
+    return normalizeCitationMarkers(value);
+  }
+  if (Array.isArray(value)) return value.map((v) => normalizeMarkersDeep(v, ids));
+  if (isPlainObject(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = normalizeMarkersDeep(v, ids);
+    return out;
+  }
+  return value;
+}
+
 /** What a charged run needs from startRunWith to go on, in the request or after it. */
 export interface DispatchContext {
   spec: AiToolSpec;
@@ -758,6 +783,12 @@ export interface DispatchContext {
   caseContext?: Record<string, unknown> | null;
   /** l24: a fast run dispatched after its 202 (POLLED_FAST_TOOLS); set only once `defer` took it. */
   polled?: boolean;
+  /**
+   * l28 fix round 1, item 11: an optional-retrieval tool whose account the library
+   * refused (or a caller without the library): decided before the charge, carried
+   * to the dispatch (a job's runs after its 202), which then reads no library text.
+   */
+  skipRetrieval?: boolean;
 }
 
 /**
@@ -934,13 +965,24 @@ export async function startRunWith(
   // A library tool quotes server-only, paywalled texts: the library's own
   // gate and the assistant's tier rule apply before anything is charged, and
   // so does the library lock for the library's own AI (the route decides).
+  // l28 fix round 1, item 11: for an optional-retrieval tool the library is a help,
+  // never a gate — refused (or not wired) means the run goes on WITHOUT its texts.
+  let skipRetrieval = false;
   if (spec.retrieval) {
+    const optional = spec.retrieval.optional === true;
     if (!deps.libraryAccess || !deps.retrieve) {
-      console.error("[ai] a library tool without libraryAccess / retrieve:", spec.id);
-      return { status: 503, body: { error: AI_COPY.notReady, code: "not_ready" } };
+      if (!optional) {
+        console.error("[ai] a library tool without libraryAccess / retrieve:", spec.id);
+        return { status: 503, body: { error: AI_COPY.notReady, code: "not_ready" } };
+      }
+      skipRetrieval = true;
+    } else {
+      const denied = await deps.libraryAccess(spec.id);
+      if (denied) {
+        if (!optional) return denied;
+        skipRetrieval = true;
+      }
     }
-    const denied = await deps.libraryAccess(spec.id);
-    if (denied) return denied;
   }
 
   // A chat tool: the conversation's earlier turns, read from ai_runs for this
@@ -1335,7 +1377,7 @@ export async function startRunWith(
 
   report(deps.progress, run.run_id, actor.userId, fileEvents(files));
 
-  const ctx: DispatchContext = { spec, run, checked, files, pages, history, conversationId, isAdmin, deadline, startedAt, actor, caseContext };
+  const ctx: DispatchContext = { spec, run, checked, files, pages, history, conversationId, isAdmin, deadline, startedAt, actor, caseContext, skipRetrieval };
   // l24 (owner item ١٥): a page that polls asks for it; anything but `true` is the in-request answer.
   const polled = spec.class === "fast" && req.poll === true && POLLED_FAST_TOOLS.has(spec.id);
   if ((spec.class === "job" || polled) && deps.defer) {
@@ -1398,7 +1440,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   // Charged first, so the daily limit and the balance hold for the searches
   // too; every way out below refunds.
   let pkgSources: PackageSource[] = [];
-  if (spec.retrieval && deps.retrieve) {
+  if (spec.retrieval && deps.retrieve && !ctx.skipRetrieval) {
     const { from, pinFrom, scopeFrom, limitsFor } = spec.retrieval;
     // T14-Q485: the type chips choose the limits; no chip → the tool's own.
     const limits = limitsFor?.(checked.input) ?? { laws: spec.retrieval.laws, principles: spec.retrieval.principles };
@@ -1509,10 +1551,17 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
         .eq("status", "running");
       if (stored.error) {
         console.error("[ai] storing the sources failed for", run.run_id, stored.error.code, stored.error.message);
-        await failRun(admin, run.run_id, "store_failed", "the sources could not be stored");
-        return { status: 502, body: { error: AI_COPY.failed, code: "tool_failed", runId: run.run_id } };
+        if (spec.retrieval.optional) {
+          // l28 fix round 1, item 11: the callback could not resolve their markers, so
+          // the tool runs without them rather than failing the run.
+          sources = {};
+          pkgSources = [];
+        } else {
+          await failRun(admin, run.run_id, "store_failed", "the sources could not be stored");
+          return { status: 502, body: { error: AI_COPY.failed, code: "tool_failed", runId: run.run_id } };
+        }
       }
-      report(deps.progress, run.run_id, actor.userId, sourceEvents(toSourceRefs(found.sources)));
+      if (pkgSources.length > 0) report(deps.progress, run.run_id, actor.userId, sourceEvents(toSourceRefs(found.sources)));
     }
   }
 

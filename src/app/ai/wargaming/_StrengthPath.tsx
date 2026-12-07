@@ -41,6 +41,7 @@ import { useOrderAttachments } from "@/hooks/useOrderAttachments";
 import { VoiceInput } from "@/components/ui/VoiceInput";
 import AiResultActions from "@/components/AiResultActions";
 import CitationCheckList, { asCitationVerdicts } from "@/components/ai/CitationCheckList";
+import { asCitations, SourceList, type Citation } from "@/components/ai/CitedAnswer";
 import { aiReadableAccept, isAiReadable, splitAiReadable } from "@/components/ai/aiReadable";
 import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 import { ANALYZE_STRENGTH_PRICE, CASE_SUMMARY_MAX, CASE_SUMMARY_MIN, WAVE4_FILES } from "@/lib/ai/tools";
@@ -247,7 +248,7 @@ export function StrengthPath() {
       )}
 
       {report && (
-        <StrengthReportView report={report} isDark={isDark} activeTab={activeTab} setActiveTab={setActiveTab}
+        <StrengthReportView report={report} cites={asCitations(ai.citations)} isDark={isDark} activeTab={activeTab} setActiveTab={setActiveTab}
           chargedPoints={ai.chargedPoints} onReset={ai.reset} />
       )}
     </div>
@@ -280,8 +281,9 @@ function StrengthUsableGate({ isDark, children }: { isDark: boolean; children: R
   return <>{children}</>;
 }
 
-function StrengthReportView({ report, isDark, activeTab, setActiveTab, chargedPoints, onReset }: {
-  report: StrengthReport; isDark: boolean; activeTab: TabKey; setActiveTab: (t: TabKey) => void; chargedPoints: number; onReset: () => void;
+function StrengthReportView({ report, cites, isDark, activeTab, setActiveTab, chargedPoints, onReset }: {
+  /** Item 11 (l28 fix round 1): the library texts the run cited — only ids the app sent (runCore.mapCitations). */
+  report: StrengthReport; cites: Citation[]; isDark: boolean; activeTab: TabKey; setActiveTab: (t: TabKey) => void; chargedPoints: number; onReset: () => void;
 }) {
   const card = isDark ? "bg-zinc-900 border border-white/[0.06] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
   const head = `text-[11px] font-black uppercase tracking-wider ${isDark ? "text-zinc-500" : "text-zinc-400"}`;
@@ -382,6 +384,15 @@ function StrengthReportView({ report, isDark, activeTab, setActiveTab, chargedPo
         title="المواد التي استند إليها التحليل — تحقّقت منها المنصة في مكتبة الأنظمة"
         empty="لم يستند التحليل إلى مواد نظامية مرقّمة."
       />
+
+      {cites.length > 0 && (
+        <div className={`${card} p-4`}>
+          <p className={head}>نصوص المكتبة التي استند إليها التحليل</p>
+          <div className="mt-2">
+            <SourceList cites={cites} isDark={isDark} />
+          </div>
+        </div>
+      )}
 
       <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
         تحليل آلي مبدئي لا يتوقع الحكم؛ المحكمة تحكم بقناعتها والقرار للمحامي. حالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.

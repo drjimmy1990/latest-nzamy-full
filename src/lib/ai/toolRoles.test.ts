@@ -220,7 +220,9 @@ test("the library gate itself is untouched: the run route still checks every lib
 });
 
 test("each library tool's screen maps the gate's refusal to its own words", () => {
-  const library = Object.values(AI_TOOLS).filter((t) => t.retrieval).map((t) => t.id).sort();
+  // l28 fix round 1 (item 11), changed on purpose: an optional-retrieval tool (analyze-strength)
+  // is never refused at the library gate (it runs without the texts), so it has no refusal to map.
+  const library = Object.values(AI_TOOLS).filter((t) => t.retrieval && !t.retrieval.optional).map((t) => t.id).sort();
   assert.deepEqual(library, ["assistant", "canvas-card", "floating", "legal-drafter", "legal-opinion-consult", "library-assistant", "quick-answer", "sayegh-v2"]);
   // Q181 (l13): the floating window says the gate's refusal in its own name.
   assert.match(src("components/chatbot/SiteAssistantWidget.tsx"), /libraryToolRefusal\(code, NAME_AR, "individual"\)/);

@@ -52,9 +52,11 @@ test("the prices come from the functions the server charges with: 75; 150 for tw
   assert.equal(p.fullOneTarget, 75);
 });
 
-test("retrieval: neither tool has library/graph retrieval, so analyze-strength is not given any (the plan's condition)", () => {
+// Changed on purpose in l28 fix round 1 (item 11, owner ٩ «إمدادهما بالجراف والمكتبة»):
+// the strength path is supplied the library and the graph, optionally (optionalRetrieval.test.ts).
+test("retrieval: the strength path has the library and the graph as an optional help; the full simulation has none yet", () => {
+  assert.equal(AI_TOOLS["analyze-strength"].retrieval?.optional, true);
   assert.equal(AI_TOOLS.wargaming.retrieval, undefined);
-  assert.equal(AI_TOOLS["analyze-strength"].retrieval, undefined);
 });
 
 test("the page reads ?path under Suspense inside the Art. 18 lock, keeps its address, and mounts both tools", () => {

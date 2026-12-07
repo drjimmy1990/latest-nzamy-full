@@ -17,7 +17,7 @@ import { DRAFT_KINDS, draftKindPrice, isDraftKind } from "./draftKinds.ts";
 import { measurePaste } from "./pageCount.ts";
 import type { RetrievalLimits } from "./retrieval.ts";
 import type { FileRules } from "./aiFiles.ts";
-import { stripCitationMarkers } from "./citationMarkers.ts";
+import { normalizeCitationMarkers, stripCitationMarkers } from "./citationMarkers.ts";
 import { courtReadiness } from "./memoBlanks.ts";
 import { V2_DONE_STAGES } from "./sayeghV2Platform.ts";
 import {
@@ -245,6 +245,18 @@ export interface AiToolSpec {
      * the page lists them under the sources and source-preview opens them.
      */
     keepConsulted?: boolean;
+    /**
+     * l28 fix round 1, item 11 (owner ٩: «إمدادهما بالجراف والمكتبة»): the library
+     * texts are a help to the tool, never a gate. The library's own gate refusing
+     * the account (the Pro tier, the closed switch) or a caller without the
+     * library (no libraryAccess / retrieve) runs the tool WITHOUT texts — the
+     * paywalled texts never reach an account the library refuses — and no
+     * searches, nothing found or the sources not stored go on without them
+     * (runCore). Pair it with `citationsOptional` so an answer citing no text is
+     * never refunded. A tool with this flag is not a «library tool» (no
+     * library_tier refusal on its page).
+     */
+    optional?: boolean;
   };
   validateInput: (raw: unknown) => InputCheck;
   /**
@@ -906,13 +918,28 @@ function analyzeStrengthInput(raw: unknown): InputCheck {
   };
 }
 
+/**
+ * l28 fix round 1, item 11: a text that may carry the library's [S…] markers is
+ * held to its cap without them (the markers are the platform's, not the
+ * analysis's words), and never more than CITED_TEXT_ROOM over it.
+ */
+const CITED_TEXT_ROOM = 200;
+function boundedCitedText(v: unknown, max: number): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  const bare = stripCitationMarkers(normalizeCitationMarkers(t)).trim();
+  return bare.length > 0 && bare.length <= max && t.length <= max + CITED_TEXT_ROOM ? t : null;
+}
+const citedText = (v: unknown, max: number, fallback = ""): string => boundedCitedText(v, max) ?? fallback;
+
 /** Four tabs of words: the grounds' level, the opponent's moves, the procedural risks, the devil's advocate. */
 function analyzeStrengthOutput(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw) || !isPlainObject(raw.grounds)) return null;
   const g = raw.grounds;
-  const summary = boundedText(g.summary, 2000);
+  // l28 item 11: the texts may cite the library ([S1]); each cap counts the words only.
+  const summary = boundedCitedText(g.summary, 2000);
   if (!summary) return null;
-  const lines = (v: unknown) => listOf(v, 8, (s) => boundedText(s, 500));
+  const lines = (v: unknown) => listOf(v, 8, (s) => boundedCitedText(s, 500));
   return {
     grounds: {
       level: ratingOf(g.level, LEVELS),
@@ -922,18 +949,18 @@ function analyzeStrengthOutput(raw: unknown): Record<string, unknown> | null {
       recommendations: lines(g.recommendations),
     },
     opponent: listOf(raw.opponent, 10, (m) =>
-      isPlainObject(m) && boundedText(m.move, 600)
-        ? { kind: oneOf(m.kind, MOVE_KINDS, "attack"), move: text(m.move, 600), counter: text(m.counter, 800) }
+      isPlainObject(m) && boundedCitedText(m.move, 600)
+        ? { kind: oneOf(m.kind, MOVE_KINDS, "attack"), move: citedText(m.move, 600), counter: citedText(m.counter, 800) }
         : null,
     ),
     risks: listOf(raw.risks, 10, (r) =>
-      isPlainObject(r) && boundedText(r.risk, 400)
-        ? { risk: text(r.risk, 400), level: ratingOf(r.level, SEVERITIES), mitigation: text(r.mitigation, 600) }
+      isPlainObject(r) && boundedCitedText(r.risk, 400)
+        ? { risk: citedText(r.risk, 400), level: ratingOf(r.level, SEVERITIES), mitigation: citedText(r.mitigation, 600) }
         : null,
     ),
     devil: listOf(raw.devil, 6, (d) =>
-      isPlainObject(d) && boundedText(d.text, 1000)
-        ? { label: text(d.label, 150, "ملاحظة"), text: text(d.text, 1000), severity: ratingOf(d.severity, DEVIL_SEVERITIES) }
+      isPlainObject(d) && boundedCitedText(d.text, 1000)
+        ? { label: citedText(d.label, 150, "ملاحظة"), text: citedText(d.text, 1000), severity: ratingOf(d.severity, DEVIL_SEVERITIES) }
         : null,
     ),
     cited: Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [],
@@ -2313,6 +2340,12 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "off",
     jobDeadlineSeconds: 15 * 60,
     files: WAVE4_FILES,
+    // l28 fix round 1, item 11 (owner ٩: «إمدادهما بالجراف والمكتبة»): the library's
+    // laws (and the graph, through the query embedding) as a help, never a gate or a
+    // refund (`optional` + citationsOptional). principles 0: CASE_FRAME forbids citing
+    // judgments, and that line stays as it is (ruling in the l28 report).
+    retrieval: { from: "case_summary", laws: 6, principles: 0, optional: true },
+    citationsOptional: () => true,
     validateInput: analyzeStrengthInput,
     validateOutput: analyzeStrengthOutput,
   },
