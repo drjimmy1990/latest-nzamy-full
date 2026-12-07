@@ -42,6 +42,8 @@ import {
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
+/** No run has this id: the read for a ?tools= list with no good id matches nothing. */
+const NO_RUN_ID = "00000000-0000-0000-0000-000000000000";
 const SIGN_IN = { error: "سجّل الدخول لعرض سجلّك" };
 
 export async function GET(request: NextRequest) {
@@ -57,7 +59,9 @@ export async function GET(request: NextRequest) {
     if (oneParam !== null && !one) return NextResponse.json({ error: "غير موجود" }, { status: 404, headers: NO_STORE });
     const tool = historyToolFilter(params.get("tool"));
     const tools = historyToolsFilter(params.get("tools"));
-    if (tools && tools.length === 0) return NextResponse.json({ runs: [], hasMore: false, deleteAvailable: true }, { headers: NO_STORE });
+    // ?tools= with no good id: an empty list, never every tool. It goes through the same read, matching no row
+    // (review minor 10), so deleteAvailable still says whether 20261202_40 ran.
+    const none = tools !== null && tools.length === 0;
     const before = historyCursor(params.get("before"));
     const recent = params.get("recent") === "1";
     const limit = one ? 1 : recent ? AI_HISTORY_RECENT : AI_HISTORY_PAGE;
@@ -72,7 +76,8 @@ export async function GET(request: NextRequest) {
         .limit(limit + 1);
       if (withHiddenFilter) q = q.is("user_hidden_at", null);
       if (one) q = q.eq("id", one);
-      if (tools) q = q.in("tool", tools);
+      if (none) q = q.eq("id", NO_RUN_ID);
+      else if (tools) q = q.in("tool", tools);
       else if (tool) q = q.eq("tool", tool);
       if (before) q = q.lt("created_at", before);
       return q;

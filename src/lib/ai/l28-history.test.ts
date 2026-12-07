@@ -39,7 +39,7 @@ import { isConsultantAllowedPath } from "../auth/consultantScope.ts";
 import { DB_USER_TYPES } from "../auth/userTypes.ts";
 
 const RUN = "11111111-2222-4333-8444-555555555555";
-const read = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
+const read = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 /** AI_TOOL_PAGES as Track M leaves it (the brief's target map). */
 const TARGET: Readonly<Record<string, string | null>> = {
@@ -280,8 +280,12 @@ test("the history route: ?tools= and ?id= inside the ONE read, still only the se
   assert.ok(src.includes('if (tools) q = q.in("tool", tools);'));
   assert.ok(src.includes('if (one) q = q.eq("id", one);'));
   assert.ok(src.includes('if (withHiddenFilter) q = q.is("user_hidden_at", null);'));
-  // A list of only bad ids is an empty list, not every tool.
-  assert.match(src, /if \(tools && tools\.length === 0\) return NextResponse\.json\(\{ runs: \[\], hasMore: false/);
+  // A list of only bad ids is an empty list, not every tool (review minor 10: through the same read, which
+  // matches no row, so deleteAvailable says whether 20261202_40 ran, as for every other list).
+  assert.ok(src.includes("const none = tools !== null && tools.length === 0;"));
+  assert.ok(src.includes('if (none) q = q.eq("id", NO_RUN_ID);\n      else if (tools) q = q.in("tool", tools);\n      else if (tool) q = q.eq("tool", tool);'));
+  assert.ok(src.includes('const NO_RUN_ID = "00000000-0000-0000-0000-000000000000";'));
+  assert.doesNotMatch(src, /deleteAvailable: true \}/, "never a hard-coded yes");
   // ?id=: a bad id or nobody's row is 404, the user's own row is its detail.
   assert.match(src, /if \(oneParam !== null && !one\) return NextResponse\.json\(\{ error: "غير موجود" \}, \{ status: 404/);
   assert.ok(src.includes("const run = rows.length > 0 ? historyDetail(rows[0]) : null;"));
