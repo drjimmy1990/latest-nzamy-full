@@ -53,7 +53,8 @@ test("no allowlist names the same href twice", () => {
   }
 });
 
-test("N06-28/29: every role that had the attachment analyzer still sees «عصارة المرفقات»", () => {
+// l28 item E (owner ٩): the row is now «إحاطة القضية وطلبات الموكل» (same href).
+test("N06-28/29: every role that had the attachment analyzer still sees «إحاطة القضية وطلبات الموكل»", () => {
   // The roles whose label lists named "Doc Analyzer" or "ParaLegal (AI Briefing)".
   const analyzerRoles: AffiliationRole[] = [
     "managing_partner", "partner", "senior_lawyer", "lawyer",

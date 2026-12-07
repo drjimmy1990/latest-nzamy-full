@@ -176,7 +176,8 @@ test("/ai/analyze: lawyers, firms and admins get the case-brief studio; everyone
   // Still no quick tile, no sale row: this batch changes where it opens, not how it is sold.
   assert.deepEqual(LAWYER_QUICK_TOOLS.filter((t) => t.href.startsWith("/ai/analyze")).map((t) => t.id), []);
   const pricing = code("constants/pricing/pricing.lawyers.ts");
-  for (const s of ["عصارة المرفقات", "Attachment digest", '"ai:analyze"']) {
+  // l28 E (owner ٩): under its new name too.
+  for (const s of ["عصارة المرفقات", "إحاطة القضية وطلبات الموكل", "Attachment digest", '"ai:analyze"']) {
     assert.ok(!pricing.includes(s), `pricing.lawyers.ts still sells the attachment tool: ${s}`);
   }
 });
@@ -331,7 +332,7 @@ test("no pricing card, CTA, tile or canned answer sells the secretary or the att
 
   // The drafter's «ملف ثقيل؟ استعن بعصارة المرفقات» callout and its button.
   const stepCase = code("components/draft/steps/StepCase.tsx");
-  for (const s of ['href="/ai/analyze"', "عصارة المرفقات", "الانتقال للعصارة"]) {
+  for (const s of ['href="/ai/analyze"', "عصارة المرفقات", "إحاطة القضية وطلبات الموكل", "الانتقال للعصارة"]) {
     assert.ok(!stepCase.includes(s), `StepCase still promotes the attachment tool: ${s}`);
   }
 

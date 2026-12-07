@@ -9,7 +9,8 @@
  * asks the user to review it. Nothing is submitted for him.
  *
  * Not mounted anywhere yet: /ai/transcriber is «قريباً» (owner answer ١١٥), and
- * «عصارة المرفقات» returns a brief, not a transcript. Mount it beside a real
+ * «إحاطة القضية وطلبات الموكل» returns a brief, not a transcript (it has its own
+ * «أرسِل إلى الصائغ القانوني», l28 E). Mount it beside a real
  * transcript only, never beside sample or canned text.
  */
 

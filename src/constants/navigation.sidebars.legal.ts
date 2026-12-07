@@ -29,7 +29,8 @@ export const LAWYER_SIDEBAR: SidebarGroup[] = [
     defaultOpen: true,
     items: [
       // ١: فهم الملف أولاً
-      { label: "عصارة المرفقات",           labelEn: "Attachment Analyzer", href: "/ai/analyze",     icon: "Scan" },
+      // l28 item E (owner ٩): the case-brief tool's name.
+      { label: "إحاطة القضية وطلبات الموكل", labelEn: "Case Brief & Client Requests", href: "/ai/analyze",     icon: "Scan" },
       // l28 item A (owner ٩): the quick question and the advanced assistant are one page, one row.
       // BUG-12: «قريباً» only until the admin's tool switch opens the quick question (the mode every account runs) for this user.
       { label: "المستشار القانوني الذكي", labelEn: "Smart Legal Advisor",    href: "/ai/assistant",  icon: "ChatCircle", badge: "قريباً", liveToolId: "quick-answer" },
@@ -258,7 +259,8 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
     defaultOpen: true,
     items: [
       // ① فهم الملف أولاً (مضاف S59)
-      { label: "عصارة المرفقات",              labelEn: "Attachment Analyzer", href: "/ai/analyze",        icon: "Scan" },
+      // l28 item E (owner ٩): the case-brief tool's name.
+      { label: "إحاطة القضية وطلبات الموكل", labelEn: "Case Brief & Client Requests", href: "/ai/analyze",        icon: "Scan" },
       // l28 item A (owner ٩): «المستشار القانوني الذكي» — the quick question and the chat on one page.
       { label: "المستشار القانوني الذكي", labelEn: "Smart Legal Advisor", href: "/ai/assistant",   icon: "ChatCircle",   badge: "قريباً", liveToolId: "quick-answer" },
       // ② الصياغة والتحرير

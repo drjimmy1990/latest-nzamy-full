@@ -121,13 +121,14 @@ test("no sidebar row points twice at /ai/contracts: the sidebar keys its rows by
   assert.equal(NGO_SIDEBAR.flatMap((g) => g.items).filter((r) => r.href === "/ai/contracts").length, 0);
 });
 
-test("one «عصارة المرفقات» row in each sidebar, unbadged, on the plain URL", () => {
+// Changed on purpose in l28 item E (owner ٩): the row's name is now «إحاطة القضية وطلبات الموكل».
+test("one «إحاطة القضية وطلبات الموكل» row in each sidebar, unbadged, on the plain URL", () => {
   for (const [name, sidebar] of [["lawyer", LAWYER_SIDEBAR], ["firm", FIRM_SIDEBAR]] as const) {
     const rows = sidebar.flatMap((g) => g.items).filter((r) => r.href.split("?")[0] === "/ai/analyze");
     assert.equal(rows.length, 1, `${name} sidebar: ${rows.length} rows to /ai/analyze`);
     assert.deepEqual(
       { label: rows[0].label, labelEn: rows[0].labelEn, href: rows[0].href, icon: rows[0].icon, badge: rows[0].badge },
-      { label: "عصارة المرفقات", labelEn: "Attachment Analyzer", href: "/ai/analyze", icon: "Scan", badge: undefined },
+      { label: "إحاطة القضية وطلبات الموكل", labelEn: "Case Brief & Client Requests", href: "/ai/analyze", icon: "Scan", badge: undefined },
       name,
     );
     assert.equal(sidebar.flatMap((g) => g.items).filter((r) => r.href === "/ai/case-brief").length, 0, name);

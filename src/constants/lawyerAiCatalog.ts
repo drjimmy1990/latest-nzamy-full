@@ -160,8 +160,9 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   {
     permission: "ai:analyze",
     href: "/ai/analyze",
-    titleAr: "عصارة المرفقات",
-    titleEn: "Attachment Analyzer",
+    // l28 item E (owner ٩): the case-brief tool's name.
+    titleAr: "إحاطة القضية وطلبات الموكل",
+    titleEn: "Case Brief & Client Requests",
     betaStatus: "priced",
     sidebarPlacement: "core",
     adminPricingKey: "lawyer.ai.analyze",

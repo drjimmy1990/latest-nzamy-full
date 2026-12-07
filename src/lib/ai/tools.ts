@@ -303,7 +303,7 @@ export const REGISTERED_ROLES = ["individual", "lawyer", "firm", "corporate", "m
 
 /**
  * Owner ٤١٧, answer of 8 Nov 2026: «الصائغ القانوني» و«محترف العقود» و«مفاوض
- * العقود» و«عصارة المرفقات» are for licensed lawyers and law firms only;
+ * العقود» و«إحاطة القضية وطلبات الموكل» are for licensed lawyers and law firms only;
  * individuals and companies get only the general guidance tools. The controller
  * ruling applies the same line to every working tool (drafter, contracts and
  * the review inside it, negotiator, case brief, simulator, strength, najiz,
@@ -647,7 +647,7 @@ const ratingOf = <T extends string>(v: unknown, list: readonly T[]): T | null =>
 const listOf = <T>(v: unknown, max: number, map: (x: unknown) => T | null): T[] =>
   (Array.isArray(v) ? v : []).map(map).filter((x): x is T => x !== null).slice(0, max);
 
-/** L7 عصارة المرفقات (owner ٤٤١: its only name): who the lawyer acts for, and whether to list what to ask the client for. */
+/** L7 «إحاطة القضية وطلبات الموكل» (l28 E, owner ٩): who the lawyer acts for, and whether to list what to ask the client for. */
 function caseBriefInput(raw: unknown): InputCheck {
   if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
   const roleNote = boundedText(raw.role_note, 1000);

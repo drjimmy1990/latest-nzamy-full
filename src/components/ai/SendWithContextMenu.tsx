@@ -2,7 +2,8 @@
 
 /**
  * «إرسال مع السياق إلى ▾» — T17a (batch l11), on the /ai/analyze result
- * (عصارة المرفقات). Hands the result to another tool as context, in this tab:
+ * («إحاطة القضية وطلبات الموكل»; l28 E: the whole case file, client requests
+ * included). Hands the result to another tool as context, in this tab:
  *   - المستشار القانوني الذكي (its chat mode): prefills its message box (assistantHandoff.ts);
  *   - الصائغ القانوني: prefills the facts field (transcriptHandoff.ts, the
  *     drafter's existing ?from=transcript path).

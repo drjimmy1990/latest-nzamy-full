@@ -15,7 +15,7 @@ export type InboxSource =
   | "research"            // بحث قانوني
   | "legal-opinion"       // الرأي الفصل
   | "study"               // دراسة قانونية
-  | "attachment-squeezer" // عصارة المرفقات
+  | "attachment-squeezer" // إحاطة القضية وطلبات الموكل (l28 E; the id is kept)
   | "manual"              // إضافة يدوية
   | "other";
 
@@ -297,7 +297,7 @@ export const SOURCE_LABELS: Record<InboxSource, string> = {
   "research":           "بحث قانوني",
   "legal-opinion":      "الرأي الفصل",
   "study":              "دراسة قانونية",
-  "attachment-squeezer":"عصارة المرفقات",
+  "attachment-squeezer":"إحاطة القضية وطلبات الموكل",
   "manual":             "إضافة يدوية",
   "other":              "أداة أخرى",
 };

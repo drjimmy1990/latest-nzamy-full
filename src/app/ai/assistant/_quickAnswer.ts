@@ -13,7 +13,7 @@ export const QUICK_ANSWER_EXAMPLES: readonly string[] = [
 
 export const QUICK_ANSWER_FOLLOW_UPS: ReadonlyArray<{ href: "/ai/legal-opinion" | "/ai/analyze" | "/ai/wargaming"; labelAr: string }> = [
   { href: "/ai/legal-opinion", labelAr: "الرأي الفصل" },
-  { href: "/ai/analyze", labelAr: "عصارة المرفقات" },
+  { href: "/ai/analyze", labelAr: "إحاطة القضية وطلبات الموكل" }, // l28 E (owner ٩)
   { href: "/ai/wargaming", labelAr: "المحاكي الشامل" },
 ];
 

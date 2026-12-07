@@ -47,7 +47,8 @@ test("the refusals say the points came back; anything else keeps the server's ow
 
 test("the follow-ups are the three real next tools", () => {
   assert.deepEqual(QUICK_ANSWER_FOLLOW_UPS.map((f) => f.href), ["/ai/legal-opinion", "/ai/analyze", "/ai/wargaming"]);
-  assert.deepEqual(QUICK_ANSWER_FOLLOW_UPS.map((f) => f.labelAr), ["الرأي الفصل", "عصارة المرفقات", "المحاكي الشامل"]);
+  // Changed on purpose in l28 item E (owner ٩): /ai/analyze's new name.
+  assert.deepEqual(QUICK_ANSWER_FOLLOW_UPS.map((f) => f.labelAr), ["الرأي الفصل", "إحاطة القضية وطلبات الموكل", "المحاكي الشامل"]);
 });
 
 test("l28: each legal sidebar has one «المستشار القانوني الذكي» row, and none to the old quick-answer address", () => {

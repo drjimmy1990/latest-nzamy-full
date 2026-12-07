@@ -23,7 +23,8 @@ export const AI_TOOL_LABELS_AR: Readonly<Record<string, string>> = {
   "library-assistant": "مساعد المكتبة",
   assistant: "المستشار القانوني الذكي — محادثة",
   "canvas-card": "بطاقة الكانفاس الذكية",
-  "case-brief": "عصارة المرفقات",
+  // l28 item E (owner ٩): the brief's name; it replaces the owner-٤٤١ name.
+  "case-brief": "إحاطة القضية وطلبات الموكل",
   "brief-check": "مراجعة وتدقيق مذكرة",
   wargaming: "المحاكي الشامل",
   // l28 item C (owner ٩): a path of «المحاكي الشامل للقضايا».

@@ -221,7 +221,7 @@ export const AI_TOOLS: AiToolCard[] = [
 
 /**
  * The client-side card for /ai/analyze (owner ١١٥, fix round 2). The catalog
- * row "ai:analyze" is the LAWYER tool «عصارة المرفقات» (the case-brief job);
+ * row "ai:analyze" is the LAWYER tool «إحاطة القضية وطلبات الموكل» (the case-brief job);
  * /ai/analyze/page.tsx renders it only for lawyer, firm and admin accounts and
  * gives everyone else SmartAnalyzer, whose results are gated. The hub uses the
  * same split, so a client is never offered the lawyer tool or its price.
