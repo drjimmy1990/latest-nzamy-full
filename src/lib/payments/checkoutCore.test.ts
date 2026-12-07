@@ -551,15 +551,16 @@ test("coupon: the cap — a 500 SAR coupon on the 249 SAR plan takes 25 % (62.25
   assert.equal(p.total_halalas, p.net_halalas + p.vat_halalas);
 });
 
-test("coupon: once per user — a PAID earlier order with it refuses the second (generic sentence); a FAILED one does not count", async () => {
+test("coupon: once per user — a PAID earlier order with it refuses the second (D3: he is told he used it); a FAILED one does not count", async () => {
   {
     const { client: admin, log } = couponDb("individual", { paidWithCoupon: true });
     const r = await startCheckoutWith(
       { admin, client: moyasar().client, now: () => NOW },
       input({ itemId: "ind-preventive", billing: "yearly", couponCode: "PLAN50" }),
     );
-    assert.equal(r.status, 400);
-    assert.deepEqual(r.body, { error: "كود الخصم غير صالح أو منتهي الصلاحية" });
+    // D3 (owner emergency package 2026-12-07): HIS earlier use is said, with his invoices — no longer the generic sentence
+    assert.equal(r.status, 409);
+    assert.deepEqual(r.body, { error: "لقد استخدمت هذا الكود من قبل في عملية دفع سابقة", code: "already_redeemed", href: "/dashboard/billing", hrefLabel: "عرض الفواتير" });
     assert.equal(inserts(log).length, 0);
     // the use is read from PAID / REFUNDED orders of this buyer only
     const read = log.find((q) => q.table === "payment_orders" && has(q, "eq", "metadata->coupon->>id", COUPON_ID));
@@ -573,7 +574,7 @@ test("coupon: once per user — a PAID earlier order with it refuses the second 
       { admin, client: moyasar().client, now: () => NOW },
       input({ itemId: "ind-preventive", billing: "yearly", couponCode: "PLAN50" }),
     );
-    assert.equal(r.status, 400);
+    assert.equal(r.status, 409);
   }
   {
     // a failed / cancelled first order is not paid: the paid-orders read finds nothing, the coupon applies
@@ -1013,7 +1014,8 @@ test("coupon (finding 5): an earlier test-mode payment or an «already entitled�
   }
   const { client: admin } = couponDb("individual", { paidRows: [{ id: "l", live: true, metadata: { coupon: {} } }] });
   const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW }, input(NZ_INPUT));
-  assert.equal(r.status, 400);
+  // D3: a used code is refused with «لقد استخدمت هذا الكود من قبل…» (409), no longer the generic 400
+  assert.equal(r.status, 409);
 });
 
 // ── P7 review, finding 4: the per-buyer try budget ──────────────────────────

@@ -108,6 +108,7 @@ import {
   giftCodeNotice,
 } from "./accountCouponView.ts";
 import { redeemDoneAr } from "./freeActivationView.ts";
+import { ALREADY_REDEEMED_CODE, alreadyRedeemedBody, readOwnRedemption, usedInOrderBody } from "./ownRedemption.ts";
 import {
   LIBRARY_TRIAL_BILLING,
   findLibraryTrialCampaign,
@@ -162,7 +163,8 @@ export interface RedeemDeps {
   notify?: (n: { userId: string; title: string; body: string; href: string }) => Promise<void>;
 }
 
-export type RedeemFail = { error: string; href?: string; hrefLabel?: string };
+/** D3: `code` is "already_redeemed" when he used this code before (ownRedemption.ts). */
+export type RedeemFail = { error: string; code?: string; href?: string; hrefLabel?: string };
 
 export type RedeemReply =
   | { status: 200; body: RedeemOk }
@@ -226,7 +228,9 @@ export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string
   if (!attempts.check(input.userId).ok || !failures.check(input.userId).ok) return fail(429, RATE_LIMITED_AR);
   attempts.spend(input.userId);
   const reply = await redeemOnce(deps, input);
-  if (reply.status === 400 || reply.status === 403 || reply.status === 409) failures.spend(input.userId);
+  // D3: his own code entered again is not a guess — it never spends the failure budget
+  const ownCode = (reply.body as { code?: unknown }).code === ALREADY_REDEEMED_CODE && reply.status === 409;
+  if ((reply.status === 400 || reply.status === 403 || reply.status === 409) && !ownCode) failures.spend(input.userId);
   return reply;
 }
 
@@ -363,6 +367,12 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
   const row = data as CouponRedeemRow | null;
   // not a campaign's code and not a row of public.coupons: unknown
   if (!row) return fail(400, COUPON_INVALID_AR);
+  // D3 (owner emergency package 2026-12-07): HIS earlier activation of this
+  // code — told so with its receipt, whatever the code's state now. Only his
+  // own rows are read, so a code he never used answers exactly as before.
+  const own = await readOwnRedemption(admin, input.userId, row.id, now);
+  if (!own.ok) return fail(503, REDEEM_UNAVAILABLE_AR);
+  if (own.found) return { status: 409, body: alreadyRedeemedBody(own.found) };
   if (row.active !== true || !insideDates(row, now)) return fail(400, COUPON_INVALID_AR);
   const audience = Array.isArray(row.eligible_user_types) ? row.eligible_user_types : [];
   if (audience.length > 0 && !(userType !== null && audience.includes(userType))) return fail(400, COUPON_INVALID_AR);
@@ -373,7 +383,8 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
   if (!isGrantCouponType(row.discount_type)) {
     const used = await alreadyUsed(admin, row.id, input.userId);
     if (used === null) return fail(503, REDEEM_UNAVAILABLE_AR);
-    if (used) return fail(400, COUPON_INVALID_AR);
+    // D3: a paid order of his consumed it — said, with his invoices
+    if (used) return { status: 409, body: usedInOrderBody() };
     if (isFirstOrderCoupon(row)) {
       const earlier = await hasEarlierPaidOrder(admin, input.userId);
       if (earlier === null) return fail(503, REDEEM_UNAVAILABLE_AR);

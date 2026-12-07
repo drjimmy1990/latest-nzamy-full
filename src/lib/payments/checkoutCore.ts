@@ -155,6 +155,7 @@ import {
   COUPON_PENDING_AR,
   isCouponOrderConflict,
   priceWithCoupon,
+  pricingFailureBody,
   sortOpenCouponOrders,
   staleOrderClosable,
   type OpenCouponOrderRow,
@@ -360,7 +361,7 @@ export type CheckoutReply =
   | { status: 201; body: FreeActivationResponse }
   // l20 (LAWYER30 v3.4): the free library month — activated at 0 SAR, no intent (libraryTrialCore.ts)
   | { status: 201; body: { trialActivation: LibraryTrialActivation } }
-  | { status: 400 | 403 | 409 | 410 | 429 | 503; body: { error: string; code?: string; verifyHref?: string | null; pricingHref?: string; already_entitled?: true } };
+  | { status: 400 | 403 | 409 | 410 | 429 | 503; body: { error: string; code?: string; verifyHref?: string | null; pricingHref?: string; already_entitled?: true; href?: string; hrefLabel?: string } };
 
 /** D2: the account already holds this product through a free activation (alreadyEntitled.ts). */
 function alreadyEntitledReply(error: string): CheckoutReply {
@@ -777,7 +778,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     });
     if (!priced.ok) {
       if (priced.status === 400) attempts.spend(user.id);
-      return { status: priced.status, body: { error: priced.error, ...(priced.code ? { code: priced.code } : {}) } };
+      return { status: priced.status, body: pricingFailureBody(priced) };
     }
     ({ netHalalas: net, vatHalalas: vat, totalHalalas: total } = priced.quote);
     couponMeta = {

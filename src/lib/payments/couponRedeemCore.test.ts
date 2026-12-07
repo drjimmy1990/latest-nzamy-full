@@ -123,13 +123,18 @@ test("a discount code is recognised only when this buyer could use it, never red
   await redeemCouponWith(deps(client, { attempts: budget }), { userId: USER, code: "nzamy50" });
   await redeemCouponWith(deps(client, { attempts: budget }), { userId: USER, code: "nzamy50" });
   assert.equal((await redeemCouponWith(deps(client, { attempts: budget }), { userId: USER, code: "nzamy50" })).status, 429, "a valid answer spends a try too");
-  // the same sentence when he could not use it: wrong audience, already used, a first-order code after a paid order
+  // the same sentence when he could not use it: wrong audience, a first-order code after a paid order
+  // (D3, 2026-12-07: a code HE already used is said so — couponAlreadyRedeemed.test.ts)
   const wrong = db({ coupon: { ...DISCOUNT_COUPON, eligible_user_types: ["individual"] } });
   assert.deepEqual(await redeemCouponWith(deps(wrong.client), { userId: USER, code: "NZAMY50" }), { status: 400, body: { error: COUPON_INVALID_AR } });
   const used = db({ coupon: DISCOUNT_COUPON }, (q) => (q.table === "coupon_usage" ? { data: [{ id: 1 }] } : undefined));
-  assert.deepEqual(await redeemCouponWith(deps(used.client), { userId: USER, code: "NZAMY50" }), { status: 400, body: { error: COUPON_INVALID_AR } });
+  assert.deepEqual(await redeemCouponWith(deps(used.client), { userId: USER, code: "NZAMY50" }), {
+    status: 409,
+    body: { error: "لقد استخدمت هذا الكود من قبل في عملية دفع سابقة", code: "already_redeemed", href: "/dashboard/billing", hrefLabel: "عرض الفواتير" },
+  });
+  // the earlier order did not carry this code (the fake answers only the earlier-order read, not alreadyUsed's)
   const first = db({ coupon: { ...DISCOUNT_COUPON, metadata: { first_paid_order_only: true } } }, (q) =>
-    q.table === "payment_orders" ? { data: [{ id: "o1", live: true, metadata: {} }] } : undefined);
+    q.table === "payment_orders" && !q.filters.some(([, c]) => c === "metadata->coupon->>id") ? { data: [{ id: "o1", live: true, metadata: {} }] } : undefined);
   assert.deepEqual(await redeemCouponWith(deps(first.client), { userId: USER, code: "NZAMY50" }), { status: 400, body: { error: COUPON_INVALID_AR } });
 });
 
