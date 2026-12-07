@@ -286,8 +286,9 @@ export const LEGACY_CONSULT_PATH = "/ai/consult";
  * Where /ai/consult sends an account (owner item ١٧). l28 Track M item A
  * (owner ٩): the quick legal question and the advanced assistant are one page,
  * «المستشار القانوني الذكي» at /ai/assistant, so every account and the visitor
- * go there; the page opens the chat for the lawyer and the firm and the quick
- * question for everyone else (src/app/ai/assistant/_mode.ts). The bare address
+ * go there; the page opens the chat for the lawyer, the firm and the admin (l28
+ * fix round 1, M7) and the quick question for everyone else
+ * (src/app/ai/assistant/_mode.ts). The bare address
  * on purpose: the proxy's temporary redirect sets only the path.
  */
 export function legacyConsultTarget(_userType?: string | null): "/ai/assistant" {
