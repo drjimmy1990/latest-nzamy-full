@@ -291,6 +291,11 @@ export interface WebhookStore {
   findContact(phone: string | null, conversationId: string | null): Promise<WebhookContact | null>;
   /** The contact's most recently sent outreach message, for outreach_replies.message_id. Throws on failure. */
   latestMessageId(contactId: string): Promise<string | null>;
+  /**
+   * The wamids of the contact's outreach messages still `sent` / `delivered`
+   * and sent at or before `before` — what a reply shows was read. Throws on failure.
+   */
+  unreadMessageIds(contactId: string, before: string): Promise<string[]>;
   /** The settings row; null only when it is missing. Throws on failure. */
   settings(): Promise<WebhookSettings | null>;
   /** Opts the contact out unless already; true only on that transition. */
@@ -480,7 +485,19 @@ async function handleReceived(
     }
     await store.setAutoReply(reply.id, autoStatus, error);
   }
-  return { contact: true, kind, autoReply: autoStatus };
+
+  // Owner's live test (2026-12-07): with read receipts off WhatsApp never
+  // says «read», but a reply shows the earlier messages were read. Best
+  // effort: a failure here is logged, never a 503 (the reply is handled).
+  let readByReply = 0;
+  try {
+    for (const wamid of await store.unreadMessageIds(contact.id, at)) {
+      if (await store.applyStatus(wamid, "read", at, null)) readByReply++;
+    }
+  } catch (err) {
+    log(`${LOG} read by reply for ${maskPhone(ev.senderPhone)} failed: ${maskPhonesInText(err instanceof Error ? err.message : String(err))}`);
+  }
+  return { contact: true, kind, autoReply: autoStatus, readByReply };
 }
 
 // ─── The Supabase store (service role) ───────────────────────────────────────
@@ -546,6 +563,20 @@ export function supabaseWebhookStore(admin: SupabaseClient): WebhookStore {
         .maybeSingle();
       if (error) throw new Error(`latest message: ${error.code ?? "?"}`);
       return (data as { id?: string } | null)?.id ?? null;
+    },
+    async unreadMessageIds(contactId, before) {
+      const { data, error } = await admin
+        .from("outreach_messages")
+        .select("zernio_message_id")
+        .eq("contact_id", contactId)
+        .in("status", ["sent", "delivered"])
+        .not("zernio_message_id", "is", null)
+        .lte("sent_at", before)
+        .limit(50);
+      if (error) throw new Error(`unread messages: ${error.code ?? "?"}`);
+      return ((data ?? []) as { zernio_message_id?: unknown }[])
+        .map((r) => r.zernio_message_id)
+        .filter((w): w is string => typeof w === "string" && w !== "");
     },
     async settings() {
       const { data, error } = await admin
