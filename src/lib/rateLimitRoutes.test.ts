@@ -21,6 +21,7 @@ import {
   isLetterheadVerifyRoute,
   libraryBudgetBuckets,
   canonicalApiPath,
+  isCheckoutStartRoute,
 } from "./rateLimitRoutes.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -90,6 +91,23 @@ test("isGeneralRateLimitedApiPath: excludes exactly /api/v1/payments/webhook (Mo
   assert.equal(isGeneralRateLimitedApiPath("POST", "/api/v1/payments/webhookx"), true);
   assert.equal(isGeneralRateLimitedApiPath("POST", "/api/v1/payments/webhook/x"), true);
   assert.equal(isGeneralRateLimitedApiPath("POST", "/api/v1/payments/webhooks"), true);
+});
+
+test("isGeneralRateLimitedApiPath: excludes exactly /api/v1/webhooks/zernio (Zernio's signed retries, as Moyasar's)", () => {
+  assert.equal(isGeneralRateLimitedApiPath("POST", "/api/v1/webhooks/zernio"), false);
+  // exact path only
+  assert.equal(isGeneralRateLimitedApiPath("POST", "/api/v1/webhooks/zerniox"), true);
+  assert.equal(isGeneralRateLimitedApiPath("POST", "/api/v1/webhooks/zernio/x"), true);
+  assert.equal(isGeneralRateLimitedApiPath("POST", "/api/v1/webhooks/zernios"), true);
+  assert.equal(isGeneralRateLimitedApiPath("POST", "/api/v1/webhooks/other"), true);
+  // no other bucket of the proxy matches it either
+  assert.equal(isStrictRateLimitedRoute("POST", "/api/v1/webhooks/zernio"), false);
+  assert.equal(isLibraryReadRateLimitedRoute("POST", "/api/v1/webhooks/zernio"), false);
+  assert.deepEqual(libraryBudgetBuckets("POST", "/api/v1/webhooks/zernio"), []);
+  assert.equal(isAiRunStartRoute("POST", "/api/v1/webhooks/zernio"), false);
+  assert.equal(isCheckoutStartRoute("POST", "/api/v1/webhooks/zernio"), false);
+  // the admin outreach writes stay in the general bucket
+  assert.equal(isGeneralRateLimitedApiPath("POST", "/api/v1/admin/outreach/campaigns/x/send-next"), true);
 });
 
 test("isGeneralRateLimitedApiPath: does NOT exclude a path that merely starts with the same letters", () => {

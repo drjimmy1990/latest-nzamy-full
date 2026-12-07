@@ -1,10 +1,14 @@
 /**
  * What each internal staff role may do in the admin console (owner answer
- * ٢١٠, option a). There are four roles: super_admin may do everything,
- * operations runs the day-to-day queues, auditor only reads, and partner_ops
+ * ٢١٠, option a). There are five roles: super_admin may do everything,
+ * operations runs the day-to-day queues, auditor only reads, partner_ops
  * (owner package v4.5, file 01, batch l21) runs operations and monitored
  * money work but never the library administration, coupons, free grants,
- * points, staff, settings, deletion, account-type changes or broadcasts.
+ * points, staff, settings, deletion, account-type changes or broadcasts, and
+ * marketing (outreach, 2026-12-07) runs the lawyer WhatsApp campaigns and
+ * nothing else — not even `read`. At the database a marketing account is NOT
+ * an admin: migration 20261230_10 leaves it out of public.is_admin(), so no
+ * admin RLS policy lets it read another user's row.
  *
  * Pure, with no imports, so `node --test` can load it through a relative `.ts`
  * import and every route gate and the admin nav share one matrix.
@@ -16,7 +20,7 @@
  * cross from a Server Component to a Client Component as a prop, so a client
  * file should import this module rather than receive rows.
  */
-export type StaffRole = "super_admin" | "operations" | "auditor" | "partner_ops";
+export type StaffRole = "super_admin" | "operations" | "auditor" | "partner_ops" | "marketing";
 
 export type StaffAction =
   | "users.delete"
@@ -52,6 +56,8 @@ export type StaffAction =
   | "payment_links.write"
   /** l21 (owner file 01 §2): approve or hide a verified review before it shows. */
   | "reviews.moderate"
+  /** Outreach (2026-12-07): the lawyer WhatsApp campaigns page and every /api/v1/admin/outreach handler. */
+  | "outreach.manage"
   | "read";
 
 /** A Record over the union, so tsc rejects a missing or an extra action. */
@@ -80,6 +86,7 @@ const EVERY_ACTION: Readonly<Record<StaffAction, true>> = {
   "library.admin": true,
   "payment_links.write": true,
   "reviews.moderate": true,
+  "outreach.manage": true,
   read: true,
 };
 
@@ -198,6 +205,10 @@ export const STAFF_MATRIX: Readonly<Record<StaffRole, ReadonlySet<StaffAction>>>
       "payments.refund",
       "users.suspend",
     ]),
+    // Outreach (reports/outreach-PLAN.md, "Role and navigation"): the
+    // campaigns page only. No `read`, so no user list, no admin home and no
+    // other admin page; /dashboard/admin sends it to /dashboard/admin/outreach.
+    marketing: new FrozenSet<StaffAction>(["outreach.manage"]),
   });
 
 /**
@@ -205,7 +216,9 @@ export const STAFF_MATRIX: Readonly<Record<StaffRole, ReadonlySet<StaffAction>>>
  * 'constructor', and anything that is not a string all give null.
  */
 export function toStaffRole(v: unknown): StaffRole | null {
-  return v === "super_admin" || v === "operations" || v === "auditor" || v === "partner_ops" ? v : null;
+  return v === "super_admin" || v === "operations" || v === "auditor" || v === "partner_ops" || v === "marketing"
+    ? v
+    : null;
 }
 
 /**
@@ -213,9 +226,17 @@ export function toStaffRole(v: unknown): StaffRole | null {
  * platform_staff read): only what EVERY role below super_admin may do, so an
  * outage never lends one role another's reach. l21: the auditor's
  * library.admin is not lent to a partner_ops whose row failed to read.
+ *
+ * Outreach ruling R2 (2026-12-07): marketing is in the list. It holds only
+ * outreach.manage, so the intersection is now EMPTY — a failed read gives
+ * every staff member staffDecision's 503 «أعد المحاولة» instead of lending
+ * `read`. An outage must never lend a marketing account the auditor's read of
+ * all users. (A staff account with NO platform_staff row is a different case
+ * and still reads as auditor, as it always did: staffDecision's
+ * `toStaffRole(...) ?? "auditor"`.)
  */
 export function leastStaffCan(action: StaffAction): boolean {
-  return (["operations", "auditor", "partner_ops"] as const).every((r) => STAFF_MATRIX[r].has(action));
+  return (["operations", "auditor", "partner_ops", "marketing"] as const).every((r) => STAFF_MATRIX[r].has(action));
 }
 
 /**

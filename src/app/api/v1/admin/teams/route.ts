@@ -3,7 +3,6 @@ import { dbErrorJson } from "@/lib/api/dbError";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { createServiceClient } from "@/lib/supabase/server";
-import { toStaffRole } from "@/lib/auth/staffRoles";
 import { isMissingStaffTable } from "@/lib/auth/staffDecision";
 import {
   INVALID_STAFF_ROLE_AR,
@@ -11,6 +10,8 @@ import {
   OWN_ROLE_AR,
   STAFF_ROLES_NOT_READY_AR,
   inviteStaffRole,
+  assignableStaffRole,
+  MARKETING_ROLE_LOCKED_AR,
   isSameAccount,
 } from "@/lib/auth/staffManagement";
 import { checkStaffRoleChange, readStaffRolesOf } from "@/lib/auth/platformStaffServer";
@@ -119,6 +120,9 @@ export async function POST(request: NextRequest) {
 
     // The staff role (owner ٢١٠): absent → operations; anything else must be
     // one of the three. Checked before any write.
+    if (rawStaffRole === "marketing") {
+      return NextResponse.json({ error: MARKETING_ROLE_LOCKED_AR }, { status: 400 });
+    }
     const staffRole = inviteStaffRole(rawStaffRole);
     if (!staffRole) {
       return NextResponse.json({ error: INVALID_STAFF_ROLE_AR }, { status: 400 });
@@ -274,7 +278,10 @@ export async function PATCH(request: NextRequest) {
       if (!targetId) {
         return NextResponse.json({ error: "معرّف العضو مطلوب لتغيير الدور" }, { status: 400 });
       }
-      const nextRole = toStaffRole(body.staffRole);
+      if (body.staffRole === "marketing") {
+        return NextResponse.json({ error: MARKETING_ROLE_LOCKED_AR }, { status: 400 });
+      }
+      const nextRole = assignableStaffRole(body.staffRole);
       if (!nextRole) {
         return NextResponse.json({ error: INVALID_STAFF_ROLE_AR }, { status: 400 });
       }

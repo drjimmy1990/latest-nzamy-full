@@ -321,6 +321,10 @@ export function libraryReadClientKey(
  */
 export const RATE_LIMIT_EXEMPT_API_PATHS: ReadonlySet<string> = new Set([
   "/api/v1/payments/webhook",
+  // Zernio's WhatsApp events (lawyer outreach, 2026-12-07): a few shared
+  // addresses retrying each event up to 7 times; the route verifies the HMAC
+  // signature (X-Zernio-Signature) before it reads anything.
+  "/api/v1/webhooks/zernio",
   // n8n's AI job results (20261027_10): one address, key-authenticated;
   // throttling it would leave paid runs to time out and be refunded.
   "/api/v1/ai/callback",

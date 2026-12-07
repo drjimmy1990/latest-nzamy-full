@@ -270,8 +270,12 @@ export async function requireStaff(action: StaffAction, opts: StaffGateOptions =
   return { ok: true, userId, role: decision.role };
 }
 
-/** The admin's platform_staff.staff_role (null: no row). Never throws. */
-async function readStaffRole(
+/**
+ * The admin's platform_staff.staff_role (null: no row). Never throws.
+ * Exported for review I1: the ZIP route reads an admin's role through this
+ * same read before listing a request's files (marketing is refused there).
+ */
+export async function readStaffRole(
   userId: string,
 ): Promise<{ role: unknown; tableMissing: boolean; readFailed: boolean }> {
   try {

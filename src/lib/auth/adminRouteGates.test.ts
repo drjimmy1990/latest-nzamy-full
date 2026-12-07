@@ -51,16 +51,20 @@ test("a role that may not is a 403 with the brief's copy", () => {
   assert.deepEqual(none, { allowed: false, role: "auditor", status: 403, error: STAFF_ONLY_AR });
 });
 
-test("a failed staff read is fail-closed to auditor, and a refusal is a 503, not a 403", () => {
-  for (const action of WRITE_ACTIONS) {
+test("a failed staff read is a 503 for every action, never a 403 (outreach ruling R2)", () => {
+  // Before outreach, `read` and `payments.read` still passed as auditor. Since
+  // marketing (which holds neither) joined leastStaffCan, a failed read lends
+  // nothing: an outage must never give a marketing account the auditor's read.
+  for (const action of ALL_ACTIONS) {
     const d = staffDecision({ isAdmin: true, role: null, tableMissing: false, readFailed: true }, action);
     assert.deepEqual(d, { allowed: false, role: null, status: 503, error: STAFF_CHECK_UNAVAILABLE_AR }, action);
   }
-  // what an auditor may do still passes
   assert.deepEqual(
     staffDecision({ isAdmin: true, role: null, tableMissing: false, readFailed: true }, "read"),
-    { allowed: true, role: "auditor" },
+    { allowed: false, role: null, status: 503, error: STAFF_CHECK_UNAVAILABLE_AR },
   );
+  // a missing row (not a failed read) is still an auditor: read passes
+  assert.deepEqual(staffDecision({ isAdmin: true, role: null, tableMissing: false }, "read"), { allowed: true, role: "auditor" });
   // a missing table still wins (today's rule); a non-admin is still refused
   assert.equal(
     staffDecision({ isAdmin: true, role: null, tableMissing: true, readFailed: true }, "users.delete").allowed,
@@ -75,7 +79,7 @@ test("a failed staff read is fail-closed to auditor, and a refusal is a 503, not
 test("a non-admin is refused every action, even with the table missing or a super_admin row", () => {
   for (const action of ALL_ACTIONS) {
     for (const tableMissing of [true, false]) {
-      for (const role of ["super_admin", "operations", "auditor", "partner_ops", null]) {
+      for (const role of ["super_admin", "operations", "auditor", "partner_ops", "marketing", null]) {
         const d = staffDecision({ isAdmin: false, role, tableMissing }, action);
         assert.equal(d.allowed, false, `${action} / tableMissing=${tableMissing} / role=${role}`);
       }
@@ -111,7 +115,7 @@ test("before 20261019_30 runs (table missing) every admin keeps today's access",
 });
 
 test("a row's role decides exactly by the matrix", () => {
-  for (const role of ["super_admin", "operations", "auditor", "partner_ops"] as StaffRole[]) {
+  for (const role of ["super_admin", "operations", "auditor", "partner_ops", "marketing"] as StaffRole[]) {
     for (const action of ALL_ACTIONS) {
       const d = staffDecision({ isAdmin: true, role, tableMissing: false }, action);
       assert.equal(d.allowed, STAFF_MATRIX[role].has(action), `${role} → ${action}`);
@@ -261,6 +265,8 @@ const WRITE_MARKERS = [
   "createPaymentLinkWith(",
   "syncPaymentLinkWith(",
   "cancelPaymentLinkWith(",
+  // outreach (2026-12-07): a Storage upload (the campaign header image, outreach/media)
+  ".upload(",
 ];
 
 function firstWriteAt(body: string): number {
@@ -402,6 +408,30 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l23 sayegh (owner س١٢): «نصوص المراحل» — settings.write AND role super_admin (aiPromptsAdmin.test.ts)
   { file: "ai-prompts/route.ts", method: "POST", action: "settings.write", logs: 1 },
   { file: "ai-prompts/[id]/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
+  // outreach (2026-12-07): lawyer WhatsApp campaigns — outreach.manage (super_admin, marketing)
+  // builder B (campaigns, media, replies):
+  { file: "outreach/campaigns/route.ts", method: "POST", action: "outreach.manage", logs: 1 },
+  // one message per call; each row carries sent_by, so no audit row per send
+  { file: "outreach/campaigns/[id]/send-next/route.ts", method: "POST", action: "outreach.manage", logs: 0 },
+  { file: "outreach/campaigns/[id]/pause/route.ts", method: "POST", action: "outreach.manage", logs: 1 },
+  { file: "outreach/campaigns/[id]/resume/route.ts", method: "POST", action: "outreach.manage", logs: 1 },
+  { file: "outreach/campaigns/[id]/cancel/route.ts", method: "POST", action: "outreach.manage", logs: 1 },
+  // mirrors Zernio's statuses only
+  { file: "outreach/campaigns/[id]/refresh-status/route.ts", method: "POST", action: "outreach.manage", logs: 0 },
+  { file: "outreach/media/route.ts", method: "POST", action: "outreach.manage", logs: 1 },
+  { file: "outreach/replies/[id]/route.ts", method: "PATCH", action: "outreach.manage", logs: 1 },
+  // builder A (import, contacts, settings):
+  { file: "outreach/import/start/route.ts", method: "POST", action: "outreach.manage", logs: 1 },
+  // each chunk merges by phone into the import row's counts; start and finish carry the audit rows
+  { file: "outreach/import/[id]/chunk/route.ts", method: "POST", action: "outreach.manage", logs: 0 },
+  { file: "outreach/import/[id]/finish/route.ts", method: "POST", action: "outreach.manage", logs: 1 },
+  { file: "outreach/contacts/route.ts", method: "POST", action: "outreach.manage", logs: 1 },
+  // a read (outreach_search) sent as a POST because the filters are a body
+  { file: "outreach/contacts/pick/route.ts", method: "POST", action: "outreach.manage", logs: 0 },
+  // the contact list's search (review M2): a POST so the search text never rides in a URL
+  { file: "outreach/contacts/search/route.ts", method: "POST", action: "outreach.manage", logs: 0 },
+  { file: "outreach/contacts/[id]/route.ts", method: "PATCH", action: "outreach.manage", logs: 1 },
+  { file: "outreach/settings/route.ts", method: "PUT", action: "outreach.manage", logs: 1 },
 ];
 
 for (const { file, method, action, logs } of GATES) {
@@ -806,7 +836,8 @@ test("l21: the library area — partner_ops refused whatever the route's action;
     staffDecision({ isAdmin: true, role: null, tableMissing: false, readFailed: true }, "read", { area: "library" }),
     { allowed: false, role: null, status: 503, error: STAFF_CHECK_UNAVAILABLE_AR },
   );
-  assert.equal(staffDecision({ isAdmin: true, role: null, tableMissing: false, readFailed: true }, "read").allowed, true);
+  // outreach ruling R2: nor `read` outside the library (it could be marketing's)
+  assert.equal(staffDecision({ isAdmin: true, role: null, tableMissing: false, readFailed: true }, "read").allowed, false);
   // before 20261019_30: today's rule (everything)
   assert.equal(staffDecision({ isAdmin: true, role: null, tableMissing: true }, "read", { area: "library" }).allowed, true);
   // a non-admin: never
