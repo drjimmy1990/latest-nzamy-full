@@ -20,7 +20,8 @@ export default function FollowupChips({
   onPick,
   isDark,
 }: {
-  items: readonly unknown[] | null | undefined;
+  /** The output's `followups` as stored (anything else draws nothing). */
+  items: unknown;
   /** Fills the question box with this question (never sends it). */
   onPick: (question: string) => void;
   isDark: boolean;
