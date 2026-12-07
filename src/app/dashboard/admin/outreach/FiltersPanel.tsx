@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { Funnel, Plus, X } from "@phosphor-icons/react";
 import { REGION_CODES, REGION_LABELS_AR, type RegionCode } from "@/lib/outreach/saudiRegions";
-import { REPLY_KIND_AR, SOURCE_AR, activeFilterCount, fmtNum } from "./outreachUi";
+import { REPLY_KIND_AR, SOURCE_AR, activeFilterCount, extraFiltersLabel, fmtNum } from "./outreachUi";
 import type { Facets, OutreachFilters } from "./types";
 import { btnGhost, btnPrimary, inputCls, labelCls } from "./ui";
 
@@ -205,7 +205,7 @@ export default function FiltersPanel({ value: f, onChange, facets, onApply, onRe
       </div>
 
       <button type="button" onClick={() => setMore((v) => !v)} className="text-[12px] font-bold text-[#C8A762] hover:underline">
-        {more ? "إخفاء الفلاتر الإضافية" : "فلاتر إضافية: القالب، عدد مرات الإرسال وتاريخه، العضوية، التوثيق، المصدر"}
+        {more ? "إخفاء الفلاتر الإضافية" : extraFiltersLabel(facets)}
       </button>
 
       {more ? (

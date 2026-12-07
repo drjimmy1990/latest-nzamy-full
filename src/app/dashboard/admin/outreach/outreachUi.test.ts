@@ -15,6 +15,7 @@ import {
   createdSkippedNote,
   countInvalid,
   decodeCsvBytes,
+  extraFiltersLabel,
   defaultMapping,
   fmtElapsed,
   greetingName,
@@ -362,4 +363,39 @@ test("the replies list reads the first attachment's type and voice flag from the
   assert.equal(/[\s,"]raw\s*[,"]/.test(route), false, "never the whole raw event");
   const tab = readFileSync(new URL("./RepliesTab.tsx", import.meta.url), "utf8");
   assert.ok(tab.includes("mediaLabel(r.media_type, r.media_voice)"));
+});
+
+// Owner's live test (2026-12-07): the «فلاتر إضافية» button promised العضوية
+// and التوثيق, but those sections show only when the lists carry them.
+test("extraFiltersLabel names only the extra filters that will show", () => {
+  const base = { total: 1, optedOut: 0, regions: [], cities: [], templates: [] };
+  assert.equal(
+    extraFiltersLabel({ ...base, memberships: [], verifications: [] }),
+    "فلاتر إضافية: القالب، عدد مرات الإرسال وتاريخه، المصدر",
+  );
+  assert.equal(
+    extraFiltersLabel({ ...base, memberships: [{ value: "x", count: 1 }], verifications: [{ value: "y", count: 1 }] }),
+    "فلاتر إضافية: القالب، عدد مرات الإرسال وتاريخه، العضوية، التوثيق، المصدر",
+  );
+  assert.equal(
+    extraFiltersLabel({ ...base, memberships: [{ value: "x", count: 1 }], verifications: [] }),
+    "فلاتر إضافية: القالب، عدد مرات الإرسال وتاريخه، العضوية، المصدر",
+  );
+  assert.equal(extraFiltersLabel(null), "فلاتر إضافية: القالب، عدد مرات الإرسال وتاريخه، المصدر");
+  const panel = readFileSync(new URL("./FiltersPanel.tsx", import.meta.url), "utf8");
+  assert.ok(panel.includes("extraFiltersLabel(facets)"));
+  assert.equal(panel.includes("العضوية، التوثيق، المصدر\""), false, "no fixed label");
+});
+
+// Owner's live test (2026-12-07), on a phone: the tab row scrolled sideways
+// with tabs out of sight, and the «جارٍ إرسال» banner hid under the fixed
+// admin header (56 px + the safe area). And the template filter kept the
+// templates of the page load: a campaign sent since did not appear.
+test("the page: tabs wrap, the sending banner sits below the mobile header, the contacts tab reloads the lists", () => {
+  const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+  const nav = page.slice(page.indexOf("<nav"), page.indexOf(">", page.indexOf("<nav")));
+  assert.ok(nav.includes("flex-wrap"), "the tabs wrap");
+  assert.equal(nav.includes("overflow-x-auto"), false, "no sideways scroll");
+  assert.ok(page.includes("sticky top-[calc(56px+env(safe-area-inset-top))] z-20") && page.includes("lg:top-0"), "below the fixed mobile header");
+  assert.ok(/if \(tab === "contacts"\) void loadFacets\(\)/.test(page), "the contacts tab reloads the facets");
 });

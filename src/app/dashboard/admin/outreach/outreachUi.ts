@@ -14,6 +14,7 @@
 import type {
   CampaignStatus,
   ContactRow,
+  Facets,
   MessageStatus,
   OutreachFilters,
   OutreachTemplate,
@@ -308,6 +309,18 @@ export function mediaLabel(type: string | null | undefined, voice: string | bool
   if (!t) return null;
   if (t === "audio" && (voice === true || voice === "true")) return "رسالة صوتية";
   return MEDIA_AR[t] ?? "مرفق";
+}
+
+/**
+ * The «فلاتر إضافية» button names only what the panel will show: العضوية and
+ * التوثيق appear only when the lists carry them (owner's live test 2026-12-07).
+ */
+export function extraFiltersLabel(facets: Pick<Facets, "memberships" | "verifications"> | null | undefined): string {
+  const parts = ["القالب", "عدد مرات الإرسال وتاريخه"];
+  if ((facets?.memberships ?? []).length > 0) parts.push("العضوية");
+  if ((facets?.verifications ?? []).length > 0) parts.push("التوثيق");
+  parts.push("المصدر");
+  return `فلاتر إضافية: ${parts.join("، ")}`;
 }
 
 /* ── campaigns ──────────────────────────────────────────────────────────── */

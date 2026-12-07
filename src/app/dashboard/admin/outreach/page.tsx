@@ -94,6 +94,12 @@ export default function OutreachPage() {
     } else setSettingsError(r.ok ? "وصلت الإعدادات بصيغة غير متوقعة." : r.error);
   }, []);
 
+  // The template filter lists the templates already sent: a campaign sent
+  // since the page opened must appear when the contacts tab is opened again.
+  useEffect(() => {
+    if (tab === "contacts") void loadFacets();
+  }, [tab, loadFacets]);
+
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -139,7 +145,7 @@ export default function OutreachPage() {
       {facetsError ? <p className="text-[12px] text-red-300">تعذّر تحميل أرقام القوائم: {facetsError}</p> : null}
 
       {running.length > 0 ? (
-        <div className="sticky top-0 z-20 rounded-xl border border-amber-400/30 bg-amber-950/90 px-4 py-3 text-[12px] leading-6 text-amber-200 shadow-xl backdrop-blur">
+        <div className="sticky top-[calc(56px+env(safe-area-inset-top))] z-20 lg:top-0 rounded-xl border border-amber-400/30 bg-amber-950/90 px-4 py-3 text-[12px] leading-6 text-amber-200 shadow-xl backdrop-blur">
           {running.map((r) => (
             <div key={r.campaignId} className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-2 font-bold">
@@ -168,7 +174,7 @@ export default function OutreachPage() {
         </div>
       ) : null}
 
-      <nav className="flex gap-1 overflow-x-auto border-b border-white/[0.06] pb-0.5" role="tablist" aria-label="أقسام حملات واتساب">
+      <nav className="flex flex-wrap gap-1 border-b border-white/[0.06] pb-0.5" role="tablist" aria-label="أقسام حملات واتساب">
         {TABS.map((t) => (
           <button
             key={t.id}
