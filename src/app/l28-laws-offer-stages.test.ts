@@ -79,6 +79,8 @@ test("the paid page: no coupon, no «free», no 0 SAR; its own card, video cover
     "٠٫٠٠",
     "بلا بطاقة",
     "OFFER_DESCRIPTION",
+    // fix round 1 (review M2): «ولفترة محدودة قبل اكتمال العدد» is false scarcity in the paid stages
+    "LAWS_OFFER_BANNER_AR",
   ]) {
     assert.equal(paid.includes(banned), false, `paid page: ${banned}`);
   }
@@ -91,6 +93,7 @@ test("the paid page: no coupon, no «free», no 0 SAR; its own card, video cover
     "{paid.leadAr}",
     "{paid.stepAr.title}",
     "LAWS_OFFER_PAID_PAGE_AR.memoChip",
+    "{LAWS_OFFER_PAID_PAGE_AR.eyebrow}",
     "LAWS_OFFER_PAID_PAGE_AR.planBadge",
     "href={LAWS_OFFER_TERMS_PATH}",
     '<PulseCard targetId="activate" offerActive title={paid.pulse.title}',
@@ -114,7 +117,8 @@ test("the paid page's metadata: its own title and description, noindex like the 
 
 test("the free stage adds the price-rise line under «لا تدفع ريالاً واحداً»; legacy adds nothing", () => {
   const { live } = pageParts();
-  assert.ok(live.includes("const freeLine = lawsOfferFreeStageCopy(info, Date.now(), riyadhDateAr(lastInstantMs(info.endsAt)));"));
+  // fix round 1 (review M3): the price-rise line follows the page's VAT read (readLawsOfferVatPercent)
+  assert.ok(live.includes("const freeLine = lawsOfferFreeStageCopy(info, Date.now(), riyadhDateAr(lastInstantMs(info.endsAt)), await readLawsOfferVatPercent());"));
   const noPay = live.indexOf("{FREE_NO_PAY_AR}");
   const line = live.indexOf('data-stage-line="free"');
   assert.ok(noPay > 0 && line > noPay, "right after the free sub-line");
@@ -139,6 +143,9 @@ test("the paid card: the checkout gate via the viewer route, CTA to checkout, ne
     "LAWS_OFFER_PAID_PAGE_AR.article18",
     "LAWS_OFFER_PAID_PAGE_AR.claimed",
     "LAWS_OFFER_PAID_PAGE_AR.active",
+    // fix round 1 (review I2a): a paid order waiting for its grant — no second payment
+    'view === "pending"',
+    "LAWS_OFFER_PAID_PAGE_AR.pending",
     "window.setTimeout(() => router.refresh(), LAWS_OFFER_REFRESH_DELAY_MS)",
     "label={countdownLabelAr}",
   ]) {
@@ -188,7 +195,29 @@ test("the video: the free closing card covered from 91.5 s and at the end, the c
   for (const x of ["LAWS_OFFER_VIDEO_CARD_AT_S", "onTimeUpdate=", "onEnded=", "pointer-events-none", 'preload="none"', "poster={poster}"]) {
     assert.ok(s.includes(x), `video: ${x}`);
   }
+  // fix round 1 (review I1): a sibling cover is not drawn over native fullscreen / picture-in-picture —
+  // at 91.5 s and at the end the video is paused and fullscreen left BEFORE the cover; no PiP at all
+  assert.ok(s.includes("disablePictureInPicture"));
+  assert.ok(s.includes("stopPaidVideoForCard(video, document);"));
+  assert.match(s, /stopPaidVideoForCard\(video, document\);\s+setCover\(true\);/);
+  assert.ok(s.includes("if (v.currentTime >= LAWS_OFFER_VIDEO_CARD_AT_S) closeCard(v);"));
+  assert.ok(s.includes("onEnded={(e) => closeCard(e.currentTarget)}"));
   assert.doesNotMatch(s, /\.mp4|https?:\/\//, "the source comes from the page's one constant");
+});
+
+test("fix round 1 (review I3): both readers of the LAWYER30 row close it in the paid stages — the countdown route, the popup, the counter, /laws-offer, the signup status and the viewer route follow the STAGE", () => {
+  const server = code("lib/campaigns/libraryTrialCampaignServer.ts");
+  assert.ok(server.includes('import { readLawsOfferStage } from "@/lib/campaigns/lawsOfferServer";'));
+  assert.ok(server.includes("readLawsOfferStage(now, supabase)"));
+  assert.ok(server.includes("libraryTrialFromRow(libraryTrialRowForStage(data, info.stage), now.getTime())"));
+  const viewer = code("app/api/v1/library/trial/route.ts");
+  assert.ok(viewer.includes("readLawsOfferStage(now, admin)"));
+  assert.ok(viewer.includes("((camp.data ?? []) as LibraryTrialCampaignRow[]).map((r) => libraryTrialRowForStage(r, info.stage))"));
+  // the countdown route, /laws-offer and the signup status read through readLibraryTrialCampaign
+  for (const f of ["app/api/v1/campaigns/library-trial/route.ts", "app/laws-offer/page.tsx", "app/api/v1/lawyer/signup-verification/status/route.ts"]) {
+    assert.ok(code(f).includes("readLibraryTrialCampaign("), f);
+    assert.doesNotMatch(code(f), /from\("verified_library_trial_campaign"\)/, `${f} reads the row only through readLibraryTrialCampaign`);
+  }
 });
 
 test("the viewer route returns the checkout gate (lawsOffer) to a signed-in viewer, only when asked (?lawsOffer=1)", () => {

@@ -8,9 +8,14 @@
  * video ends — by the stage's own price and headline. The cover leaves the
  * player's control bar free (seeking back uncovers it: timeupdate fires on
  * seek). Legacy and free keep the plain <video> on the page.
+ *
+ * Fix round 1 (review I1): a cover is not drawn over native fullscreen or
+ * picture-in-picture, so at 91.5 s and at the end the video is first paused
+ * and taken out of fullscreen (stopPaidVideoForCard), then covered; picture-
+ * in-picture is disabled.
  */
 import { useState } from "react";
-import { LAWS_OFFER_VIDEO_CARD_AT_S } from "@/lib/campaigns/lawsOfferStageCopy";
+import { LAWS_OFFER_VIDEO_CARD_AT_S, stopPaidVideoForCard } from "@/lib/campaigns/lawsOfferStageCopy";
 
 export function LawsOfferVideo({
   src,
@@ -22,19 +27,28 @@ export function LawsOfferVideo({
   overlay: { priceAr: string; totalLineAr: string; headlineAr: string };
 }) {
   const [cover, setCover] = useState(false);
+  const closeCard = (video: HTMLVideoElement) => {
+    stopPaidVideoForCard(video, document);
+    setCover(true);
+  };
   return (
     <div className="relative w-full max-w-[880px]">
       <video
         controls
         preload="none"
         playsInline
+        disablePictureInPicture
         poster={poster}
         width={1280}
         height={720}
         aria-label="فيديو المكتبة القانونية والباحث الذكي"
         className="block aspect-video h-auto w-full rounded-[22px] border border-white/15 bg-black"
-        onTimeUpdate={(e) => setCover(e.currentTarget.currentTime >= LAWS_OFFER_VIDEO_CARD_AT_S)}
-        onEnded={() => setCover(true)}
+        onTimeUpdate={(e) => {
+          const v = e.currentTarget;
+          if (v.currentTime >= LAWS_OFFER_VIDEO_CARD_AT_S) closeCard(v);
+          else setCover(false);
+        }}
+        onEnded={(e) => closeCard(e.currentTarget)}
       >
         <source src={src} type="video/mp4" />
         متصفحك لا يدعم تشغيل الفيديو.

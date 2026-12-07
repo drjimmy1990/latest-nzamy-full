@@ -312,7 +312,7 @@ export default async function LawsOfferPage() {
   if (campaign?.state !== "live") return <OfferUnavailable />;
   const info = await loadStage();
   // l28: stage 1 with the start set — «يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س»; null in legacy
-  const freeLine = lawsOfferFreeStageCopy(info, Date.now(), riyadhDateAr(lastInstantMs(info.endsAt)));
+  const freeLine = lawsOfferFreeStageCopy(info, Date.now(), riyadhDateAr(lastInstantMs(info.endsAt)), await readLawsOfferVatPercent());
   const signup = readSignupProviderConfig(process.env);
   const licence = licenceStepCopy(signup.ai && signup.instantApproval);
   // l28: ends are exclusive — the day named is that of ends_at − 1 ms (a 23:59:59 end keeps its day)
@@ -685,7 +685,8 @@ function PaidOfferPage({ paid, endsAt }: { paid: LawsOfferPaidCopy; endsAt: stri
           <div className={`${wrap} grid items-start gap-10 lg:grid-cols-[1.1fr_.9fr]`}>
             <div>
               <p className="mb-5 inline-block rounded-2xl border border-[#E6CD8E]/60 bg-[#E6CD8E]/10 px-4 py-2 text-[15px] font-extrabold text-[#E6CD8E]">
-                {LAWS_OFFER_BANNER_AR}
+                {/* fix round 1 (review M2): the owner's 3-stage eyebrow — no «لفترة محدودة قبل اكتمال العدد» once it is paid */}
+                {LAWS_OFFER_PAID_PAGE_AR.eyebrow}
                 <span className="ms-1.5 text-xs font-medium text-[#E6CD8E]/80">(المادة ١٨ من نظام المحاماة)</span>
               </p>
               {paid.badgeAr && (

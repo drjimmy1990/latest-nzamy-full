@@ -27,6 +27,7 @@ import {
   LAWS_OFFER_REFRESH_DELAY_MS,
   LAWS_OFFER_VIDEO_CARD_AT_S,
   LAWS_OFFER_VIEWER_ENDPOINT,
+  stopPaidVideoForCard,
   freeCountdownLabel,
   lastInstantMs,
   lawsOfferGateWire,
@@ -39,6 +40,7 @@ import {
   type LawsOfferPaidCopy,
 } from "./lawsOfferStageCopy.ts";
 import { lawsOfferTermsItems, lawsOfferTermsTitle, LAWS_OFFER_TERMS_TITLE } from "./lawsOfferTerms.ts";
+import { LAWS_OFFER_PENDING_AR } from "./lawsOfferCheckout.ts";
 import { buildLibraryOfferJsonLd } from "../publicSeo/structuredData.ts";
 
 const START = Date.parse("2026-12-10T00:00:00+03:00");
@@ -98,42 +100,47 @@ test("lawsOfferPaidPrice: paid stages from the book + VAT; free and legacy have 
   assert.equal(lawsOfferPaidPrice("paid150", 0)?.vatPercent, 0);
 });
 
-test("free stage, start set and reached: the owner's two lines word for word", () => {
+test("free stage, start set and reached: the owner's two lines word for word (fix round 1, review M3: «+ الضريبة» with VAT)", () => {
   const info = lawsOfferStageAt(START, START + 3_600_000);
-  const c = lawsOfferFreeStageCopy(info, START + 3_600_000, "١٩ ديسمبر ٢٠٢٦");
+  const c = lawsOfferFreeStageCopy(info, START + 3_600_000, "١٩ ديسمبر ٢٠٢٦", 15);
   assert.deepEqual(c, {
-    heroLineAr: "المرحلة الترحيبية الأولى: سارٍ مجاناً لمدة ١٠ أيام فقط — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س",
-    countdownLabelAr: "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س",
+    heroLineAr: "المرحلة الترحيبية الأولى: سارٍ مجاناً لمدة ١٠ أيام فقط — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س + الضريبة",
+    countdownLabelAr: "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة",
     faq: {
       q: "كم سعر الباقة الترحيبية ومدة المرحلة الحالية؟",
       a: "العرض اليوم بـ ٠ ر.س حتى نهاية يوم ١٩ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر.س قبل الضريبة لمدة شهر واحد، ثم يثبت السعر على ٣٠٠ ر.س قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.",
     },
   });
+  // VAT 0 (before the VAT number is saved, test mode): no VAT wording on the price-rise line
+  const noVat = lawsOfferFreeStageCopy(info, START + 3_600_000, "١٩ ديسمبر ٢٠٢٦", 0)!;
+  assert.equal(noVat.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً لمدة ١٠ أيام فقط — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
+  assert.equal(noVat.countdownLabelAr, "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س");
+  assert.doesNotMatch(noVat.heroLineAr + noVat.countdownLabelAr, /الضريبة/);
 });
 
 test("free stage before the start (free since 1 Dec): dated, never «١٠ أيام فقط» (the count shows more)", () => {
   const now = Date.parse("2026-12-07T12:00:00+03:00");
-  const c = lawsOfferFreeStageCopy(lawsOfferStageAt(START, now), now, "١٩ ديسمبر ٢٠٢٦");
+  const c = lawsOfferFreeStageCopy(lawsOfferStageAt(START, now), now, "١٩ ديسمبر ٢٠٢٦", 15);
   assert.ok(c);
-  assert.equal(c.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً حتى نهاية يوم ١٩ ديسمبر ٢٠٢٦ بتوقيت الرياض — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
-  assert.equal(c.countdownLabelAr, "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س");
+  assert.equal(c.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً حتى نهاية يوم ١٩ ديسمبر ٢٠٢٦ بتوقيت الرياض — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س + الضريبة");
+  assert.equal(c.countdownLabelAr, "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة");
   assert.doesNotMatch(c.heroLineAr + c.countdownLabelAr + c.faq.a, /١٠ أيام/);
   assert.match(c.faq.a, /^العرض اليوم بـ ٠ ر\.س حتى نهاية يوم ١٩ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر\.س/);
   // no readable day → no date, still no «١٠ أيام»
-  const undated = lawsOfferFreeStageCopy(lawsOfferStageAt(START, now), now, null);
-  assert.equal(undated?.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً لفترة محدودة — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
+  const undated = lawsOfferFreeStageCopy(lawsOfferStageAt(START, now), now, null, 15);
+  assert.equal(undated?.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً لفترة محدودة — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س + الضريبة");
 });
 
 test("free-stage copy: none in legacy (empty key) or in a paid stage", () => {
-  assert.equal(lawsOfferFreeStageCopy(lawsOfferStageAt(null, START), START, null), null);
+  assert.equal(lawsOfferFreeStageCopy(lawsOfferStageAt(null, START), START, null, 15), null);
   const later = START + 11 * 86_400_000;
-  assert.equal(lawsOfferFreeStageCopy(lawsOfferStageAt(START, later), later, null), null);
+  assert.equal(lawsOfferFreeStageCopy(lawsOfferStageAt(START, later), later, null, 15), null);
 });
 
 test("the free line's «١٥٠» is the book's paid150 price, not typed", () => {
   const book = { ...PAYABLE_ITEMS, [LAWS_OFFER_ITEM_ID]: { ...PAYABLE_ITEMS[LAWS_OFFER_ITEM_ID]!, stagePrices: { paid150: 17_500, paid300: 30_000 } } };
-  const c = lawsOfferFreeStageCopy(lawsOfferStageAt(START, START), START, "١٩ ديسمبر ٢٠٢٦", book);
-  assert.match(c!.heroLineAr, /إلى ١٧٥ ر\.س$/);
+  const c = lawsOfferFreeStageCopy(lawsOfferStageAt(START, START), START, "١٩ ديسمبر ٢٠٢٦", 15, book);
+  assert.match(c!.heroLineAr, /إلى ١٧٥ ر\.س \+ الضريبة$/);
   assert.equal(paid("paid150", 15, book).priceAr, "١٧٥ ر.س");
   assert.equal(paid("paid150", 15, book).totalLineAr, "(٢٠١٫٢٥ ر.س شاملة الضريبة ١٥٪) · لمرة واحدة");
 });
@@ -235,6 +242,11 @@ test("the paid card's view per viewer: the gate checkout asks, never a guess", (
   assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "already_claimed" } }), "claimed");
   assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "library_active" } }), "active");
   assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "something_new" } }), "retry");
+  // fix round 1 (review I2a): a PAID pending order → «قيد المعالجة»; his own OPEN order is checkout's to supersede → the buy button
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "order_pending", orderStatus: "paid", stage: "paid150" } }), "pending");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "order_pending", orderStatus: "initiated", stage: "paid150" } }), "eligible");
+  assert.equal(lawsOfferPaidViewFor({ ...base, gate: { ok: false, error: "order_pending", orderStatus: "created" } }), "pending");
+  assert.equal(LAWS_OFFER_PAID_PAGE_AR.pending, LAWS_OFFER_PENDING_AR);
 });
 
 test("the paid card asks the viewer route for the gate explicitly (other callers pay no extra RPC)", () => {
@@ -309,6 +321,8 @@ test("lawsOfferGateWire: the viewer route sends the gate in the SQL's own shape,
     { ok: false as const, error: "already_claimed" },
     { ok: false as const, error: "license_verification_required", verificationStatus: "pending" },
     { ok: false as const, error: "not_advocate_lawyer", userType: "individual" },
+    // fix round 1 (review I2a)
+    { ok: false as const, error: "order_pending", orderStatus: "paid", stage: "paid300" as const },
   ];
   for (const g of gates) {
     assert.deepEqual(viewerLawsOfferGate(true, { state: "closed", lawsOffer: lawsOfferGateWire(g) }), g);
@@ -325,12 +339,17 @@ test("freeCountdownLabel: from the stage API, only in the free stage and only wh
   const reply = { stage: "free" as const, endsAt: "2026-12-19T21:00:00.000Z", net: 0, vatPercent: 15, total: 0, serverNow: new Date(now).toISOString() };
   assert.equal(
     freeCountdownLabel({ reply, campaignEndsAt: "2026-12-20T00:00:00+03:00", nowMs: now, lastDayAr: "١٩ ديسمبر ٢٠٢٦" }),
+    "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة",
+  );
+  // fix round 1 (review M3): the stage API's own VAT read — 0 → no VAT wording
+  assert.equal(
+    freeCountdownLabel({ reply: { ...reply, vatPercent: 0 }, campaignEndsAt: reply.endsAt, nowMs: now, lastDayAr: null }),
     "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س",
   );
   const before = Date.parse("2026-12-07T12:00:00+03:00");
   assert.equal(
     freeCountdownLabel({ reply, campaignEndsAt: reply.endsAt, nowMs: before, lastDayAr: null }),
-    "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س",
+    "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة",
   );
   // the campaign row counts to another end (edited by hand): no price-rise promise beside it
   assert.equal(freeCountdownLabel({ reply, campaignEndsAt: "2027-01-31T23:59:59+03:00", nowMs: now, lastDayAr: null }), null);
@@ -347,4 +366,52 @@ test("at a stage's zero the page re-renders a little later (the server's clock m
 
 test("the video's closing card (from 91.5 s, «مجاناً بالكامل — ٠ ر.س») is covered in the paid stages", () => {
   assert.equal(LAWS_OFFER_VIDEO_CARD_AT_S, 91.5);
+});
+
+// ── fix round 1 (review I1): the paid video never shows the «٠ ر.س» card ────
+
+test("stopPaidVideoForCard: pauses, then leaves fullscreen (the standard API and iOS's own) — before the cover", async () => {
+  const calls: string[] = [];
+  const video = (over: Record<string, unknown> = {}) => ({
+    paused: false,
+    pause: () => calls.push("pause"),
+    webkitDisplayingFullscreen: false,
+    webkitExitFullscreen: () => calls.push("webkitExitFullscreen"),
+    ...over,
+  });
+  const doc = (fullscreen: boolean, reject = false) => ({
+    fullscreenElement: fullscreen ? {} : null,
+    exitFullscreen: () => {
+      calls.push("exitFullscreen");
+      return reject ? Promise.reject(new Error("not allowed")) : Promise.resolve();
+    },
+  });
+
+  stopPaidVideoForCard(video(), doc(true));
+  assert.deepEqual(calls, ["pause", "exitFullscreen"]);
+
+  calls.length = 0;
+  stopPaidVideoForCard(video({ webkitDisplayingFullscreen: true }), doc(false));
+  assert.deepEqual(calls, ["pause", "webkitExitFullscreen"], "iOS: the element's own fullscreen");
+
+  calls.length = 0;
+  stopPaidVideoForCard(video({ paused: true }), doc(false));
+  // (length, not deepEqual with [] — that assertion would narrow `calls` to never[] for tsc)
+  assert.equal(calls.length, 0, "already paused, not fullscreen: nothing to do (no InvalidStateError)");
+
+  calls.length = 0;
+  stopPaidVideoForCard(video({ pause: () => { calls.push("pause"); throw new Error("x"); } }), doc(true, true));
+  assert.deepEqual(calls, ["pause", "exitFullscreen"], "a throwing pause still leaves fullscreen");
+  await new Promise((r) => setTimeout(r, 0)); // a rejected exitFullscreen is swallowed (no unhandled rejection)
+
+  calls.length = 0;
+  stopPaidVideoForCard(video(), {});
+  assert.deepEqual(calls, ["pause"], "a browser without the Fullscreen API");
+});
+
+// ── fix round 1 (review M2): the paid pages' eyebrow is the owner's spec, no false scarcity ──
+
+test("LAWS_OFFER_PAID_PAGE_AR.eyebrow: «⚖️ للمحامي المرخّص فقط · لمرة واحدة فقط عند التسجيل», never «لفترة محدودة قبل اكتمال العدد»", () => {
+  assert.equal(LAWS_OFFER_PAID_PAGE_AR.eyebrow, "⚖️ للمحامي المرخّص فقط · لمرة واحدة فقط عند التسجيل");
+  assert.doesNotMatch(LAWS_OFFER_PAID_PAGE_AR.eyebrow, /لفترة محدودة|اكتمال العدد/);
 });

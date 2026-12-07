@@ -9,6 +9,8 @@
  *   verify_pending  → the licence is under review
  *   ineligible      → Article 18 + his own /pricing family
  *   claimed         → he had the welcome offer already (free or paid)
+ *   pending         → (fix round 1, review I2a) an earlier laws-offer order is
+ *                     paid and waits for its grant: no second payment
  *   active          → his library is already open
  *   loading / retry → as the free card (no button while the viewer is unknown)
  * The signed-in views come from the gate checkout asks itself
@@ -203,6 +205,17 @@ export function LawsOfferPaidStatus({
             </Link>
             <Link href="/founder" className={ghostBtn}>
               باقة المحامي المؤسس
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {view === "pending" && (
+        <div className="space-y-3 rounded-2xl border border-[#E6CD8E]/40 bg-white/5 p-4">
+          <p className="leading-7 text-white/90">{LAWS_OFFER_PAID_PAGE_AR.pending}</p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/dashboard/billing" className={ghostBtn}>
+              مدفوعاتي وإيصالاتي ←
             </Link>
           </div>
         </div>

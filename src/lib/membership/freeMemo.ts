@@ -422,9 +422,15 @@ export function freeMemoPopupDue(input: {
   now: Date;
   /** The lawyer stopped the LAWYER30 offers («إيقاف العروض»: followups_stopped_at set). */
   offersStopped?: boolean;
+  /**
+   * l28 (fix round 1, review M4): the credit came with a PAID /laws-offer order
+   * (he has no LAWYER30 redemption). The popup speaks of LAWYER30 and no
+   * paid-stage copy exists yet, so a payer gets none.
+   */
+  payer?: boolean;
 }): boolean {
   const { credit, nudge, now } = input;
-  if (!credit || input.openRequest || credit.remaining < 1 || input.offersStopped === true) return false;
+  if (!credit || input.openRequest || credit.remaining < 1 || input.offersStopped === true || input.payer === true) return false;
   const t = now.getTime();
   const created = ms(credit.created_at);
   const ends = ms(credit.ends_at);
@@ -446,6 +452,8 @@ export function freeMemoView(input: {
   now: Date;
   /** «إيقاف العروض» on his LAWYER30 redemption: no popup. */
   offersStopped?: boolean;
+  /** l28 (review M4): a payer's credit (no LAWYER30 redemption): no popup; the memo itself is unchanged. */
+  payer?: boolean;
 }): FreeMemoView {
   const { credit, now } = input;
   // l21 fixer (M3): «auto» only when this code has the automatic path
@@ -464,7 +472,7 @@ export function freeMemoView(input: {
     mode,
     endsAt: credit.ends_at,
     requestHref,
-    popupDue: state === "available" && freeMemoPopupDue({ credit, openRequest: false, nudge: input.nudge, now, offersStopped: input.offersStopped }),
+    popupDue: state === "available" && freeMemoPopupDue({ credit, openRequest: false, nudge: input.nudge, now, offersStopped: input.offersStopped, payer: input.payer }),
   };
 }
 

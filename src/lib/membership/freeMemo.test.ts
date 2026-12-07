@@ -356,8 +356,37 @@ test("opt-out: «إيقاف العروض» (the LAWYER30 redemption's followups_
   assert.equal(freeMemoView({ credit: credit(), uses: [], nudge: null, autoMode: false, now: NOW }).popupDue, true);
   assert.equal(day3Due(cand({ offersStopped: true }), NOW), false);
   const get = strip(read("app/api/v1/ai/free-memo/route.ts"));
-  assert.ok(get.includes('.from("library_trial_coupon_redemptions").select("id").eq("user_id", user.id).not("followups_stopped_at", "is", null)'));
   assert.ok(get.includes("const offersStopped = stopped.error ? true"), "an unreadable opt-out shows no popup");
   const cron = strip(read("app/api/v1/cron/free-memo-day3/route.ts"));
-  assert.ok(cron.includes('.not("followups_stopped_at", "is", null)') && cron.includes("offersStopped: stopped.has(r.user_id)"));
+  assert.ok(cron.includes("offersStopped: stopped.has(r.user_id)"));
+});
+
+// l28 fix round 1 (review M4): a PAYER (the memo credit came with a paid
+// /laws-offer order, so he has no LAWYER30 redemption) gets neither the day-3
+// popup nor the day-3 WhatsApp — both speak of LAWYER30 and no paid-stage
+// template exists yet. His memo itself (state, page, request) is untouched.
+test("l28 M4: a payer (memo credit, no LAWYER30 redemption) gets no day-3 popup and no day-3 WhatsApp", () => {
+  assert.equal(freeMemoPopupDue({ credit: credit(), openRequest: false, nudge: null, now: NOW, payer: true }), false);
+  assert.equal(freeMemoPopupDue({ credit: credit(), openRequest: false, nudge: null, now: NOW, payer: false }), true);
+  const view = freeMemoView({ credit: credit(), uses: [], nudge: null, autoMode: false, now: NOW, payer: true });
+  assert.equal(view.popupDue, false);
+  assert.equal(view.state, "available", "the payer's memo itself stays available");
+  assert.equal(freeMemoView({ credit: credit(), uses: [], nudge: null, autoMode: false, now: NOW, payer: false }).popupDue, true);
+  assert.equal(day3Due(cand({ payer: true }), NOW), false);
+  assert.equal(day3Due(cand({ payer: false }), NOW), true);
+
+  // the GET route: every redemption of his is read once; an unreadable list
+  // counts as both «stopped» and «payer» (fail closed: no popup on a guess)
+  const get = strip(read("app/api/v1/ai/free-memo/route.ts"));
+  assert.ok(get.includes('.from("library_trial_coupon_redemptions").select("id, followups_stopped_at").eq("user_id", user.id)'));
+  assert.ok(get.includes("const offersStopped = stopped.error ? true : redemptions.some((r) => r.followups_stopped_at !== null)"));
+  assert.ok(get.includes("const payer = stopped.error ? true : redemptions.length === 0"));
+  assert.ok(/freeMemoView\(\{[\s\S]*?offersStopped,[\s\S]*?payer,[\s\S]*?\}\)/.test(get), "the view gets the payer flag");
+
+  // the cron: every redemption in the slice; a credit with none is a payer's
+  const cron = strip(read("app/api/v1/cron/free-memo-day3/route.ts"));
+  assert.ok(cron.includes('admin.from("library_trial_coupon_redemptions").select("user_id, followups_stopped_at").in("user_id", slice)'));
+  assert.ok(cron.includes("redeemed.add(r.user_id)") && cron.includes("if (r.followups_stopped_at !== null) stopped.add(r.user_id)"));
+  assert.ok(cron.includes("payer: !redeemed.has(r.user_id)"));
+  assert.ok(!cron.includes('.not("followups_stopped_at", "is", null)'), "the cron reads every redemption, not only the stopped ones");
 });

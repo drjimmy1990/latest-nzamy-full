@@ -37,7 +37,7 @@ import { PAYABLE_ITEMS, VAT_PERCENT, quoteLawsOffer, type PayableItem } from "..
 import { amountAr } from "../founder/landingCopy.ts";
 import { toArabicDigits } from "../services/arabicCount.ts";
 import { INSTEAD_OF_AR, type LawsOfferSaving } from "./lawsOfferV4.ts";
-import { parseLawsOfferGate, type LawsOfferGate } from "./lawsOfferCheckout.ts";
+import { LAWS_OFFER_PENDING_AR, lawsOfferGateForDisplay, parseLawsOfferGate, type LawsOfferGate } from "./lawsOfferCheckout.ts";
 
 type Catalog = Readonly<Record<string, PayableItem>>;
 
@@ -108,22 +108,27 @@ export interface LawsOfferFreeStageCopy {
  * Stage 1 with the start set: the line that says the price rises after the
  * countdown. null in legacy (empty key: the page as before) and in the paid
  * stages. `freeLastDayAr` is the free end's last Riyadh day («١٩ ديسمبر ٢٠٢٦»).
+ * Fix round 1 (review M3): `vatPercent` (readLawsOfferVatPercent / the stage
+ * API's) — 0 says the bare price, anything else «… + الضريبة» (as quote():
+ * unknown is 15), so the line never promises less than checkout charges.
  */
 export function lawsOfferFreeStageCopy(
   info: LawsOfferStageInfo,
   nowMs: number,
   freeLastDayAr: string | null,
+  vatPercent: number,
   catalog: Catalog = PAYABLE_ITEMS,
 ): LawsOfferFreeStageCopy | null {
   if (info.stage !== "free" || !info.startsAt) return null;
-  const next = stageNetAr("paid150", catalog);
+  const net = stageNetAr("paid150", catalog);
+  const next = net && vatPercent !== 0 ? `${net} + الضريبة` : net;
   const fixed = stageNetAr("paid300", catalog);
   if (!next || !fixed) return null;
   const started = nowMs >= Date.parse(info.startsAt);
   const until = freeLastDayAr ? `حتى نهاية يوم ${freeLastDayAr} بتوقيت الرياض` : "لفترة محدودة";
   const faq = {
     q: LAWS_OFFER_FAQ_PRICE_Q,
-    a: `العرض اليوم بـ ٠ ر.س ${until}، ثم ${next} قبل الضريبة لمدة شهر واحد، ثم يثبت السعر على ${fixed} قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.`,
+    a: `العرض اليوم بـ ٠ ر.س ${until}، ثم ${net} قبل الضريبة لمدة شهر واحد، ثم يثبت السعر على ${fixed} قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.`,
   };
   if (started) {
     return {
@@ -162,7 +167,7 @@ export function freeCountdownLabel(input: {
     startsAt: new Date(end - LAWS_OFFER_FREE_DAYS * 86_400_000).toISOString(),
     endsAt: r.endsAt,
   };
-  return lawsOfferFreeStageCopy(info, input.nowMs, input.lastDayAr, input.catalog)?.countdownLabelAr ?? null;
+  return lawsOfferFreeStageCopy(info, input.nowMs, input.lastDayAr, r.vatPercent, input.catalog)?.countdownLabelAr ?? null;
 }
 
 // ── stages 2 and 3: paid ────────────────────────────────────────────────────
@@ -176,6 +181,45 @@ export const LAWS_OFFER_REFRESH_DELAY_MS = 2_000;
 
 /** The owner's video shows its «مجاناً بالكامل — ٠ ر.س» closing card from here (l24); the paid stages cover it. */
 export const LAWS_OFFER_VIDEO_CARD_AT_S = 91.5;
+
+/** What stopPaidVideoForCard touches on a <video> (an HTMLVideoElement fits; iOS adds the webkit pair). */
+export interface PaidVideoLike {
+  paused: boolean;
+  pause(): void;
+  webkitDisplayingFullscreen?: boolean;
+  webkitExitFullscreen?: () => void;
+}
+
+/** What it touches on the document (the Fullscreen API; absent in old browsers). */
+export interface PaidVideoDocLike {
+  fullscreenElement?: unknown;
+  exitFullscreen?: () => Promise<void>;
+}
+
+/**
+ * Fix round 1 (review I1): a sibling cover is not drawn over a native
+ * fullscreen (or picture-in-picture) video, so from 91.5 s and at the end the
+ * paid-stage video is paused and fullscreen is left — the standard API on the
+ * document, and iOS's own on the element — BEFORE the cover shows. Each step
+ * only when it applies (no InvalidStateError), and none can throw.
+ */
+export function stopPaidVideoForCard(video: PaidVideoLike, doc: PaidVideoDocLike): void {
+  try {
+    if (!video.paused) video.pause();
+  } catch {
+    // the fullscreen exit below still runs
+  }
+  try {
+    if (doc.fullscreenElement && typeof doc.exitFullscreen === "function") void doc.exitFullscreen().catch(() => {});
+  } catch {
+    // never throws into the player's event
+  }
+  try {
+    if (video.webkitDisplayingFullscreen && typeof video.webkitExitFullscreen === "function") video.webkitExitFullscreen();
+  } catch {
+    // iOS refused: the cover still lands
+  }
+}
 
 export interface LawsOfferPaidCopy {
   stage: LawsOfferPaidStage;
@@ -330,6 +374,10 @@ export const LAWS_OFFER_PAID_PAGE_AR = Object.freeze({
     "نعتذر منك — العرض الترحيبي للمكتبة وباقة المحامي المؤسس مخصّصان حصراً للمحامين المرخّصين الممارسين التزاماً بالمادة ١٨ من نظام المحاماة السعودي. لا تشمل هذه الحملة حسابات المستشارين أو الأفراد أو المنشآت غير المرخّصة محاماة.",
   verify: "خطوة واحدة متبقية: وثّق رخصة المحاماة ليُتاح لك شراء العرض.",
   stageEnded: "انتهت هذه المرحلة — جارٍ تحديث الصفحة بالسعر الجديد…",
+  /** Fix round 1 (review M2): the owner's 3-stage spec eyebrow — no «لفترة محدودة قبل اكتمال العدد» once it is paid. */
+  eyebrow: "⚖️ للمحامي المرخّص فقط · لمرة واحدة فقط عند التسجيل",
+  /** Fix round 1 (review I2a): a paid order waiting for its grant — checkout's own refusal. */
+  pending: LAWS_OFFER_PENDING_AR,
 });
 
 // ── the paid card's view per viewer ─────────────────────────────────────────
@@ -343,7 +391,8 @@ export type LawsOfferPaidView =
   | "verify"
   | "verify_pending"
   | "claimed"
-  | "active";
+  | "active"
+  | "pending";
 
 /**
  * The paid card's read of GET /api/v1/library/trial: `lawsOffer=1` asks for the
@@ -360,6 +409,8 @@ export function lawsOfferGateWire(gate: LawsOfferGate): Record<string, unknown> 
     error: gate.error,
     ...(gate.verificationStatus !== undefined ? { verification_status: gate.verificationStatus } : {}),
     ...(gate.userType !== undefined && gate.userType !== null ? { user_type: gate.userType } : {}),
+    ...(gate.orderStatus !== undefined ? { order_status: gate.orderStatus } : {}),
+    ...(gate.stage !== undefined ? { stage: gate.stage } : {}),
   };
 }
 
@@ -386,14 +437,18 @@ export function lawsOfferPaidViewFor(input: {
   const g = input.gate;
   if (g === "loading") return input.timedOut ? "retry" : "loading";
   if (g === null) return "retry";
-  if (g.ok) return "eligible";
-  switch (g.error) {
+  // fix round 1 (review I2a): his own OPEN order is checkout's to supersede (lawsOfferGateForDisplay)
+  const shown = lawsOfferGateForDisplay(g);
+  if (shown.ok) return "eligible";
+  switch (shown.error) {
     case "not_advocate_lawyer":
       return "ineligible";
     case "license_verification_required":
-      return g.verificationStatus === "pending" ? "verify_pending" : "verify";
+      return shown.verificationStatus === "pending" ? "verify_pending" : "verify";
     case "already_claimed":
       return "claimed";
+    case "order_pending":
+      return "pending";
     case "library_active":
       return "active";
     default:

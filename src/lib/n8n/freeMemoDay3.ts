@@ -8,7 +8,9 @@
  * WhatsApp (user_settings.whatsapp_notifications = true — a missing row is
  * NOT an opt-in, the column's default is false), who did not stop the
  * LAWYER30 offers («إيقاف العروض»: the redemption's followups_stopped_at —
- * l21 fixer) and has a Saudi mobile.
+ * l21 fixer), who is not a PAYER (l28 fix round 1, review M4: a credit that
+ * came with a paid /laws-offer order — he has no LAWYER30 redemption — gets no
+ * LAWYER30 template until a paid-stage one exists) and has a Saudi mobile.
  *
  * How: like dispatchVerificationToN8n (src/lib/n8n/dispatch.ts) — inert until
  * N8N_WEBHOOK_BASE_URL is set, X-Webhook-Secret when N8N_WEBHOOK_SECRET is
@@ -38,6 +40,8 @@ export interface Day3Candidate {
   optedIn: boolean;
   /** «إيقاف العروض» on his LAWYER30 redemption (followups_stopped_at set). */
   offersStopped?: boolean;
+  /** l28 (review M4): the credit came with a paid /laws-offer order (no LAWYER30 redemption). */
+  payer?: boolean;
   phone: string | null;
   name: string | null;
 }
@@ -57,7 +61,7 @@ export function day3Due(c: Day3Candidate, now: Date): boolean {
   if (c.remaining < 1 || ends <= t) return false;
   const age = t - created;
   if (age < 2 * DAY_MS || age >= 14 * DAY_MS) return false;
-  if (c.whatsappDay3At || c.popupNeverAt || c.offersStopped === true) return false;
+  if (c.whatsappDay3At || c.popupNeverAt || c.offersStopped === true || c.payer === true) return false;
   return c.optedIn && saudiMobile(c.phone) !== null;
 }
 
