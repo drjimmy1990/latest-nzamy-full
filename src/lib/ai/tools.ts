@@ -424,10 +424,17 @@ function quickAnswerOutput(raw: unknown): Record<string, unknown> | null {
 }
 
 /**
- * l28 Track F: «مساعد نظامي» (floating) runs quick-answer's workflow, whose
- * parser now also returns suggested questions; the window shows none, so its
- * result never keeps them. The answer is quick-answer's, unchanged.
+ * l28 Track F: «مساعد نظامي» (floating) runs quick-answer's workflow, which
+ * asks the model for suggested questions; the window shows none, so the
+ * package says so (`no_followups`: the rule is not sent and the parser keeps
+ * none). Only this checker sets it: quick-answer's drops whatever a client sends.
  */
+function floatingInput(raw: unknown): InputCheck {
+  const checked = quickAnswerInput(raw);
+  return checked.ok ? { ok: true, input: { ...checked.input, no_followups: true } } : checked;
+}
+
+/** …and its result never keeps them either. The answer is quick-answer's, unchanged. */
 function floatingOutput(raw: unknown): Record<string, unknown> | null {
   const out = quickAnswerOutput(raw);
   return out ? { answer: out.answer } : null;
@@ -2160,7 +2167,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "off",
     retrieval: { from: "question", laws: 8, principles: 4, allowUngrounded: { field: "answer" } },
     promptGuard: { field: "question", replyField: "answer" },
-    validateInput: quickAnswerInput,
+    validateInput: floatingInput,
     validateOutput: floatingOutput,
   },
   "library-assistant": {
