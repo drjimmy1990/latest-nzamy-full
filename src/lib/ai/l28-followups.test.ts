@@ -116,11 +116,29 @@ test("the marker's other forms (bold, heading, no colon, a separator line) and n
   }
 });
 
+test("the marker sharing a line: with the first question, or at the end of the answer's last line", () => {
+  for (const { tool, field, body } of TOOLS) {
+    const same = parseWith(tool, body, `${ANSWER}\nأسئلة مقترحة: - ما مدة الإنذار في نظام العمل السعودي؟\n- هل يجوز الفسخ [S3]؟\n- ما الأثر؟`);
+    assert.deepEqual(same.output, { [field]: ANSWER, followups: ["ما مدة الإنذار في نظام العمل السعودي؟", "ما الأثر؟"] }, tool);
+    assert.deepEqual(same.citations, ["S2", "S1"], `${tool}: [S3] in a suggestion is not a citation`);
+    const bold = parseWith(tool, body, `${ANSWER}\n**أسئلة مقترحة:** **ما الأثر؟**`);
+    assert.deepEqual(bold.output, { [field]: ANSWER, followups: ["ما الأثر؟"] }, tool);
+    const inline = parseWith(tool, body, `${ANSWER} أسئلة مقترحة:\n- ما مدة الإنذار؟\n- هل يجوز الفسخ؟`);
+    assert.deepEqual(inline.output, { [field]: ANSWER, followups: ["ما مدة الإنذار؟", "هل يجوز الفسخ؟"] }, tool);
+    const cutInline = parseWith(tool, body, `${ANSWER} أسئلة مقتر`);
+    assert.deepEqual(cutInline.output, { [field]: ANSWER }, `${tool}: a marker cut off on the answer's line`);
+  }
+});
+
 test("no trailer: the output is exactly as before (no empty `followups` key)", () => {
   for (const { tool, field, body } of TOOLS) {
     const r = parseWith(tool, body, ANSWER);
     assert.deepEqual(r.output, { [field]: ANSWER }, tool);
     assert.ok(!("followups" in r.output), tool);
+    // An answer that merely ends on the word «أسئلة» keeps it.
+    for (const text of ["لك أن تطرح هذه الأسئلة [S1].", "ورد في النص ثلاثة أسئلة [S1].", `${ANSWER} - *`]) {
+      assert.deepEqual(parseWith(tool, body, text).output, { [field]: text }, `${tool}: ${text}`);
+    }
   }
 });
 

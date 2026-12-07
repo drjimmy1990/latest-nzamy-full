@@ -476,43 +476,47 @@ const cited = cards.map((c) => c.sid);`;
 
 /**
  * l28 Track F: the «أسئلة مقترحة:» trailer (FOLLOWUPS_RULE) leaves the answer
- * BEFORE its markers are read (CITED_TEXT runs after): the last marker line
- * (bold, a heading or no colon too) and everything after it are cut; its
- * «- …؟» lines become `followups` (three at most, each ≤ 120 characters, no
- * link, brace, tag or [S…] marker — a suggestion cites nothing). A cut-off
- * trailer (the model ran out of tokens) leaves no half question: an item that
- * does not end in «؟» is dropped, and a last line that is only the start of
- * the marker is removed. With no trailer, `t` is not touched. A reply that is
- * only the trailer is not an answer.
+ * BEFORE its markers are read (CITED_TEXT runs after). The prompt keeps the
+ * phrase for the trailer, so its LAST occurrence anywhere is the cut, whatever
+ * shares its line (bold, a heading, the end of the answer's last sentence, or
+ * the first question): everything from there on leaves the answer. The rest of
+ * the marker's own line and the «- …؟» / «1. …؟» lines after it become
+ * `followups` (three at most, each ≤ 120 characters, no link, brace, tag or
+ * [S…] marker — a suggestion cites nothing). A cut-off trailer (the model ran
+ * out of tokens) leaves no half question: an item that does not end in «؟» is
+ * dropped, and a marker cut off at the very end is removed (alone on its line,
+ * or after a space once it reaches «أسئلة م»). With no trailer, `t` is not
+ * touched. A reply that is only the trailer is not an answer.
  */
 const FOLLOWUP_SPLIT = String.raw`const FU_MARK = 'أسئلة مقترحة';
-const fuBare = (s) => String(s).replace(/[*_#>:：\-–—|\s]+/g, ' ').trim();
 const followups = [];
 {
-  const lines = t.split('\n');
-  let at = -1;
-  for (let k = lines.length - 1; k >= 0; k--) {
-    const bare = fuBare(lines[k]);
-    if (bare.startsWith(FU_MARK) && bare.length <= FU_MARK.length + 12) { at = k; break; }
-  }
-  let cut = false;
+  let head = null;
+  const at = t.lastIndexOf(FU_MARK);
   if (at >= 0) {
-    for (const line of lines.slice(at + 1)) {
-      const m = /^\s*(?:[-*•–]|[0-9٠-٩]{1,2}\s*[.)\-–])\s*(.+?)\s*$/.exec(line);
-      if (!m) continue;
-      const q = m[1].replace(/\s+/g, ' ').trim();
+    head = t.slice(0, at);
+    const lines = t.slice(at + FU_MARK.length).split('\n');
+    const bullet = /^\s*(?:[-*•–]|[0-9٠-٩]{1,2}\s*[.)\-–])\s*/;
+    const items = [lines[0].replace(/^[\s*_#:：|]*/, '').replace(bullet, '')];
+    for (const line of lines.slice(1)) if (bullet.test(line)) items.push(line.replace(bullet, ''));
+    for (const item of items) {
+      const q = item.replace(/[*_]+/g, ' ').replace(/\s+/g, ' ').trim();
       if (q.length < 3 || q.length > 120 || !/[؟?]$/.test(q)) continue;
       if (/https?:\/\/|www\.|[{}<>]|[\[［【]\s*[Ss]\s*[0-9٠-٩]/i.test(q) || followups.includes(q)) continue;
       followups.push(q);
       if (followups.length >= 3) break;
     }
-    lines.length = at;
-    cut = true;
-  } else if (lines.length > 1) {
-    const tail = fuBare(lines[lines.length - 1]);
-    if (tail.length >= 4 && FU_MARK.startsWith(tail)) { lines.length = lines.length - 1; cut = true; }
+  } else {
+    const bare = t.replace(/[\s*_#:：\-–—|]+$/, '');
+    for (let k = FU_MARK.length - 1; k >= 4; k--) {
+      const part = FU_MARK.slice(0, k).trim();
+      if (!bare.endsWith(part)) continue;
+      const before = bare.slice(0, bare.length - part.length);
+      if (/(^|\n)[\s*_#\-–—|]*$/.test(before) || (part.length >= 7 && /\s$/.test(before))) head = before;
+      break;
+    }
   }
-  if (cut) t = lines.join('\n').replace(/[\s\-–—_*]+$/, '').trim();
+  if (head !== null) t = head.replace(/[\s\-–—_*#|]+$/, '').trim();
 }
 if (!t) return fail('schema_invalid', 'the reply holds only suggested questions');`;
 
