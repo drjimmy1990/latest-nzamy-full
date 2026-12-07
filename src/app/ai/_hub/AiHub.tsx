@@ -40,6 +40,7 @@ import {
   type AiToolCard,
   type HubIconKey,
 } from "./hubCards";
+import { CONTRACT_REVIEW_HREF } from "../contracts/_mode";
 import { useAdminToolsView } from "@/hooks/useAdminToolsView";
 import { useLiveTools } from "@/hooks/useLiveTools";
 
@@ -559,12 +560,16 @@ function AiHubDashboard() {
   const allowedTools = allowedHubTools(hubUser);
   // Owner ١٢٣: the simple contract drafter is «قيد التفعيل» until it runs for this account.
   const simpleContractLive = useLiveTools(["simple-contract"], allowedTools.some((t) => t.href === SIMPLE_CONTRACT_HREF)).has("simple-contract");
+  // l28 fix round 1 (M6): «مراجعة وتفاوض عقد» keeps the negotiator card's rule (l26) for an
+  // account whose plan has no ai:contracts (a firm on free or shield): shown while
+  // tool-status says contract-negotiator runs for it. Asked only when the card hangs on it.
+  const negotiatorLive = useLiveTools(["contract-negotiator"], !simulatesConsultant && allowedTools.some((t) => t.href === CONTRACT_REVIEW_HREF) && !hubUser.permissions.includes("ai:contracts")).has("contract-negotiator");
   // N2 (owner F02 §5 #63, batch l12): the admin sees every tool, the drafter then
   // محترف العقود first, with no price badge. Display only — a tool switched off
   // still refuses his run before any charge (src/lib/ai/adminAiTools.ts).
   // Owner item ١٧ (l24) and l26: no account, the admin's all-tools view included,
   // is drawn a card for a page that cannot work yet (navigation.deadRoutes.ts).
-  const shownTools = hubCardsFor(hubUser, simpleContractLive, { adminShowAll: adminTools });
+  const shownTools = hubCardsFor(hubUser, simpleContractLive, { adminShowAll: adminTools, negotiatorLive });
   // l28 item D (owner ٩): the contract cards under «استوديو العقود», where the first of them stood.
   const { before, studio, after } = groupContractStudio(shownTools);
 

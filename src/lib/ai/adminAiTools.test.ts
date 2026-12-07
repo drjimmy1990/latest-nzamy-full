@@ -84,8 +84,9 @@ test("wiring: hub, sidebar, the screen gate and the /ai notice", () => {
   const hub = src("app/ai/_hub/AiHub.tsx");
   assert.match(hub, /const \{ showAll: adminTools, simulatesConsultant \} = useAdminToolsView\(\);/);
   // l26 (owner, 4 Dec 2026): the all-tools view goes through hubCardsFor, dead cards out (reverses l24).
-  // l28 D: no negotiatorLive any more (its card is gone).
-  assert.match(hub, /const shownTools = hubCardsFor\(hubUser, simpleContractLive, \{ adminShowAll: adminTools \}\);/);
+  // l28 D removed negotiatorLive with the negotiator's card; l28 fix round 1 (M6) brings it
+  // back, as the review card's rule for an account without ai:contracts (the base line again).
+  assert.match(hub, /const shownTools = hubCardsFor\(hubUser, simpleContractLive, \{ adminShowAll: adminTools, negotiatorLive \}\);/);
   const cards = src("app/ai/_hub/hubCards.ts");
   assert.match(cards, /return adminAiOrder\(withoutDeadHubCards\(cards, "admin"\)\)\.map\(\(t\) => \(\{ \.\.\.t, badge: undefined, badgeAr: undefined, badgeEn: undefined \}\)\);/);
   assert.match(src("components/dashboard/SharedSidebar.tsx"), /const groups = withAdminAiGroup\(lockedGroups, isRealAdmin && adminBypassesUiGates\(sessionUserType, adminSim\), userType\);/);

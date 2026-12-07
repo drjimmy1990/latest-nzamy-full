@@ -45,7 +45,9 @@ test("the studio: its title and its pages, in the owner's order (simple, pro, re
   assert.deepEqual([...CONTRACT_STUDIO_HREFS], ["/ai/simple-contract", "/ai/contract-drafter", "/ai/contracts", CONTRACT_REVIEW_HREF]);
 });
 
-test("«مراجعة وتفاوض عقد» is drawn exactly when «محترف العقود» is — no new account, no price badge", () => {
+// l28 fix round 1 (M6), changed on purpose: "exactly when" holds without negotiatorLive; with it,
+// a firm on free or shield also gets the review card (reviewCard.test.ts).
+test("«مراجعة وتفاوض عقد» is drawn exactly when «محترف العقود» is (negotiator not live) — no new account, no price badge", () => {
   for (const t of TYPES) {
     for (const tier of TIERS) {
       for (const practiceKind of t === "lawyer" ? [null, "advocate", "consultant"] : [null]) {
@@ -109,14 +111,17 @@ test("groupContractStudio: the cards before the studio, the studio in the owner'
   }
 });
 
-test("the hub draws the studio under its heading, and asks tool-status for no negotiator", () => {
+test("the hub draws the studio under its heading; the negotiator has no card, only its live rule for the review", () => {
   const hub = read("app/ai/_hub/AiHub.tsx");
   assert.ok(hub.includes("const { before, studio, after } = groupContractStudio(shownTools);"));
   assert.ok(hub.includes("{isRTL ? CONTRACT_STUDIO_TITLE_AR : CONTRACT_STUDIO_TITLE_EN}"));
-  assert.doesNotMatch(hub, /negotiator|CONTRACT_NEGOTIATOR/i);
+  // l28 fix round 1 (M6), changed on purpose: the hub asks about contract-negotiator again,
+  // for the review card only (reviewCard.test.ts); there is still no negotiator card or href.
+  assert.doesNotMatch(hub, /CONTRACT_NEGOTIATOR|\/ai\/contract-negotiator/i);
   const cards = read("app/ai/_hub/hubCards.ts");
-  assert.doesNotMatch(cards, /negotiatorLive|CONTRACT_NEGOTIATOR/);
-  assert.ok(cards.includes('if (t.href === CONTRACT_REVIEW_HREF) return user.permissions.includes("ai:contracts");'));
+  assert.doesNotMatch(cards, /CONTRACT_NEGOTIATOR|\/ai\/contract-negotiator"/);
+  assert.ok(cards.includes("if (t.href === CONTRACT_REVIEW_HREF) return canSeeLawyerTools(user.userType);"));
+  assert.ok(cards.includes('(t) => t.href !== CONTRACT_REVIEW_HREF || user.permissions.includes("ai:contracts") || view.negotiatorLive === true'));
   assert.ok(cards.indexOf("if (t.href === CONTRACT_REVIEW_HREF)") < cards.indexOf("if (!t.id) return true;"), "before the open-card rule");
 });
 

@@ -151,10 +151,13 @@ const SIMPLE_CONTRACT_CARD: AiToolCard = {
  * l28 item D (owner ٩): «مفاوض العقود» is deleted (its page is a 308 to the review)
  * and the review of «محترف العقود» has a card of its own, «مراجعة وتفاوض عقد» —
  * the third of the owner's «استوديو العقود». Its page is /ai/contracts, so it is
- * drawn exactly when that card is: the same plan permission (its own branch in
- * allowedHubTools, since id is null) and the lawyer-only rule (LAWYER_ONLY_AI_PAGES
- * reads the path). No price badge: the review's price is not shown before it runs
- * (q296); the page says what the account can do (the AI review or the team order).
+ * drawn when that card is (the plan's ai:contracts) and the lawyer-only rule
+ * (LAWYER_ONLY_AI_PAGES reads the path). l28 fix round 1 (M6): it also keeps the
+ * negotiator card's own rule (l26) — a lawyer-tools account while tool-status says
+ * contract-negotiator runs for it (HubView.negotiatorLive) — so a firm on free or
+ * shield, which has no ai:contracts, does not lose the card it had. No price
+ * badge: the review's price is not shown before it runs (q296); the page says
+ * what the account can do (the AI review or the team order).
  */
 const CONTRACT_REVIEW_CARD: AiToolCard = {
   id: null,
@@ -294,8 +297,9 @@ export function allowedHubTools(user: HubUser): AiToolCard[] {
     // its page (ai:communicate → «الرأي الفصل»), so no plan loses a tool it had.
     if (t.id && mergedPermissionsOf(t.id).some((p) => user.permissions.includes(p))) return true;
     if (t.href === SIMPLE_CONTRACT_HREF) return SIMPLE_CONTRACT_AUDIENCE.has(user.userType ?? "");
-    // l28 item D: the review card opens /ai/contracts, so it asks that card's permission.
-    if (t.href === CONTRACT_REVIEW_HREF) return user.permissions.includes("ai:contracts");
+    // l28 item D + fix round 1 (M6): the lawyer tools' audience here; hubCardsFor then keeps
+    // it for ai:contracts (the /ai/contracts card's permission) or the negotiator's live rule.
+    if (t.href === CONTRACT_REVIEW_HREF) return canSeeLawyerTools(user.userType);
     if (!t.id) return true;
     return user.permissions.includes(t.id as UserPermission);
   });
@@ -326,6 +330,8 @@ export function withoutDeadHubCards(cards: AiToolCard[], userType: string | null
 export interface HubView {
   /** useAdminToolsView().showAll: the admin's all-tools view — his order, no badge. */
   adminShowAll?: boolean;
+  /** useLiveTools: tool-status says «مفاوض العقود» (contract-negotiator) runs for this account (l26; l28 M6: the review card). */
+  negotiatorLive?: boolean;
 }
 
 /**
@@ -353,7 +359,9 @@ export function withAdvisorPrice(cards: AiToolCard[], userType: string | null | 
  * a «قريباً» / «قيد التفعيل» badge is how some cards say they are not there yet.
  */
 export function hubCardsFor(user: HubUser, simpleContractLive: boolean, view: HubView = {}): AiToolCard[] {
-  const cards = withSimpleContractBadge(allowedHubTools(user), simpleContractLive);
+  const cards = withSimpleContractBadge(allowedHubTools(user), simpleContractLive).filter(
+    (t) => t.href !== CONTRACT_REVIEW_HREF || user.permissions.includes("ai:contracts") || view.negotiatorLive === true,
+  );
   // M4: the chat's price goes on after the dead-card step, which reads badges.
   if (!view.adminShowAll) return withAdvisorPrice(withoutDeadHubCards(cards, user.userType), user.userType);
   return adminAiOrder(withoutDeadHubCards(cards, "admin")).map((t) => ({ ...t, badge: undefined, badgeAr: undefined, badgeEn: undefined }));
