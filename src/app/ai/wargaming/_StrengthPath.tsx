@@ -77,7 +77,7 @@ const UNRATED_TONE = "border-zinc-500/20 bg-zinc-500/10 text-zinc-500";
 export function StrengthPath() {
   const { isDark } = useTheme();
   const user = useUser();
-  const ai = useAiRun();
+  const ai = useAiRun("analyze-strength");
   const { attachments, uploading, attachError, attachFile, removeAttachment, clearAttachError } = useOrderAttachments();
   const fileRef = useRef<HTMLInputElement>(null);
 

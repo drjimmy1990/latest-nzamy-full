@@ -40,6 +40,8 @@ import {
   sectionEditsExhausted,
   type SectionEditCounts,
 } from "./sectionEdits.ts";
+import { LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
+import { withFollowups } from "./followups.ts";
 
 export type AiToolClass = "fast" | "job";
 export type AiModelTier = "fast" | "deep";
@@ -426,10 +428,28 @@ function quickAnswerInput(raw: unknown): InputCheck {
   return { ok: true, input: { question } };
 }
 
+// l28 Track F: the model's suggested next questions ride with the answer (followups.ts; none → no key).
 function quickAnswerOutput(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw)) return null;
   const answer = boundedText(raw.answer, QUICK_ANSWER_MAX);
-  return answer ? { answer } : null;
+  return answer ? withFollowups({ answer }, raw.followups) : null;
+}
+
+/**
+ * l28 Track F: «مساعد نظامي» (floating) runs quick-answer's workflow, which
+ * asks the model for suggested questions; the window shows none, so the
+ * package says so (`no_followups`: the rule is not sent and the parser keeps
+ * none). Only this checker sets it: quick-answer's drops whatever a client sends.
+ */
+function floatingInput(raw: unknown): InputCheck {
+  const checked = quickAnswerInput(raw);
+  return checked.ok ? { ok: true, input: { ...checked.input, no_followups: true } } : checked;
+}
+
+/** …and its result never keeps them either. The answer is quick-answer's, unchanged. */
+function floatingOutput(raw: unknown): Record<string, unknown> | null {
+  const out = quickAnswerOutput(raw);
+  return out ? { answer: out.answer } : null;
 }
 
 /**
@@ -495,7 +515,17 @@ function libraryAssistantInput(raw: unknown): InputCheck {
     if (!(LIBRARY_SCOPES_LIVE as readonly string[]).includes(raw.scope)) return { ok: false, error: "البحث في هذا النوع قريباً — اختر «الكل» أو «أنظمة» أو «مبادئ»" };
     scope = raw.scope as LibraryScope;
   }
-  const scoped = (input: Record<string, unknown>): InputCheck => ({ ok: true, input: scope ? { ...input, scope } : input });
+  // l28 Track H: the research studio marks its questions (libraryHistory.LIBRARY_RESEARCH_ORIGIN),
+  // so its history lists them; only that one value, and only when sent.
+  let origin: string | null = null;
+  if (raw.origin !== undefined && raw.origin !== null && raw.origin !== "") {
+    if (raw.origin !== LIBRARY_RESEARCH_ORIGIN) return { ok: false, error: "المدخلات غير صالحة" };
+    origin = raw.origin;
+  }
+  const scoped = (input: Record<string, unknown>): InputCheck => ({
+    ok: true,
+    input: { ...input, ...(scope ? { scope } : {}), ...(origin ? { origin } : {}) },
+  });
   // The law page the chat is on (owner's live test 29 Oct: two different laws
   // got the same labour-law answer because the whole library was searched).
   let law_slug: string | null = null;
@@ -515,7 +545,7 @@ function libraryAssistantInput(raw: unknown): InputCheck {
 function libraryAssistantOutput(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw)) return null;
   const reply = boundedText(raw.reply, LIBRARY_REPLY_MAX);
-  return reply ? { reply } : null;
+  return reply ? withFollowups({ reply }, raw.followups) : null;
 }
 
 export const ASSISTANT_CONTEXTS = ["general", "case", "contract", "research"] as const;
@@ -588,7 +618,7 @@ const ASSISTANT_CASE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 function assistantOutput(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw)) return null;
   const reply = boundedText(raw.reply, ASSISTANT_REPLY_MAX);
-  return reply ? { reply } : null;
+  return reply ? withFollowups({ reply }, raw.followups) : null;
 }
 
 /** L6: the cards the lawyer selected, as the model reads them. */
@@ -2198,8 +2228,8 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "off",
     retrieval: { from: "question", laws: 8, principles: 4, allowUngrounded: { field: "answer" } },
     promptGuard: { field: "question", replyField: "answer" },
-    validateInput: quickAnswerInput,
-    validateOutput: quickAnswerOutput,
+    validateInput: floatingInput,
+    validateOutput: floatingOutput,
   },
   "library-assistant": {
     id: "library-assistant",

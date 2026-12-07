@@ -9,6 +9,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import AiResultActions from "@/components/AiResultActions";
 import { asCitations, CitedText, SourceList, stripCitationMarkers } from "@/components/ai/CitedAnswer";
 import { useAiRun } from "@/hooks/useAiRun";
+import FollowupChips from "@/components/ai/FollowupChips";
 import { AiThinkingStage } from "@/components/ai/AiThinkingStage";
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { RUN_HELD_MESSAGE_AR } from "@/lib/ai/runPageView";
@@ -87,7 +88,7 @@ function QuickAnswerTool() {
   const { isDark } = useTheme();
   const [question, setQuestion] = useState("");
   const user = useUser();
-  const run = useAiRun();
+  const run = useAiRun("quick-answer");
   // l6-pay: back from an in-place top-up, the refused question is still here
   useToolDraft("quick-answer", (d) => {
     const q = draftText(d, "question");
@@ -313,6 +314,16 @@ function QuickAnswerTool() {
               filename="quick-answer"
               collectorSource="other"
               className="justify-start"
+            />
+
+            {/* l28 Track F: the model's suggested next questions; a click fills «سؤالك» and sends nothing. */}
+            <FollowupChips
+              items={run.output?.followups}
+              onPick={(q) => {
+                setQuestion(q.slice(0, QUICK_ANSWER_QUESTION_MAX));
+                requestAnimationFrame(() => document.getElementById("qa-question")?.focus());
+              }}
+              isDark={isDark}
             />
 
             {followUps.length > 0 && (

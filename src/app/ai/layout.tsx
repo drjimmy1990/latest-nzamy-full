@@ -23,6 +23,7 @@ import { LicenceRequiredBanner, LicenceRequiredNotice, useLicenceGate } from "@/
 import { canSeeLawyerTools, isLawyerOnlyAiHref } from "@/lib/ai/lawyerOnlyTools";
 import TermsReacceptGate from "@/components/legal/TermsReacceptGate";
 import TopUpModalHost from "@/components/payments/TopUpModalHost";
+import AiToolHistoryDrawer from "@/components/ai/AiToolHistoryDrawer";
 
 /**
  * AI Layout — wraps /ai/* pages with the correct dashboard sidebar.
@@ -69,8 +70,12 @@ export default function AILayout({ children }: { children: React.ReactNode }) {
   );
 }
 
-function AIShell({ children: page }: { children: React.ReactNode }) {
+function AIShell({ children: content }: { children: React.ReactNode }) {
   const user = useUser();
+  // l28 Track H (owner ٨; review minors 1, 2): «سجل أعمالك السابقة في هذه الأداة», a row in the page's
+  // flow right above it. It rides with the page itself, so it is drawn only where the page is: never
+  // over ReservedLock, LawyerOnlyToolNotice, LicenceRequiredNotice or the wait (`tool` below).
+  const page = <><AiToolHistoryDrawer />{content}</>;
   const pathname = usePathname() ?? "/ai";
   const { storedView } = useAdminView(pathname, !user.loading && user.userType === "admin");
 

@@ -9,6 +9,7 @@
  * server's refusal.
  */
 import { libraryToolRefusal } from "../../../lib/ai/libraryToolRefusal.ts";
+import { cleanFollowups } from "../../../lib/ai/followups.ts";
 
 export interface AssistantAnswer {
   ok: boolean;
@@ -19,6 +20,8 @@ export interface AssistantAnswer {
   chargedPoints?: number;
   /** The server's code on a refusal (conversation_full, no_sources…). */
   code?: string;
+  /** l28 Track F: the model's suggested next questions, cleaned (followups.ts). */
+  followups?: string[];
 }
 
 const FALLBACK = "تعذّر الاتصال بالخادم — حاول مرة أخرى";
@@ -60,12 +63,14 @@ export async function askAssistant(
   const code = typeof json.code === "string" ? json.code : undefined;
 
   if (res.ok && typeof output?.reply === "string" && output.reply.trim()) {
+    const followups = cleanFollowups(output.followups);
     return {
       ok: true,
       text: output.reply,
       citations: Array.isArray(json.citations) ? json.citations : [],
       conversationId,
       chargedPoints: typeof json.chargedPoints === "number" ? json.chargedPoints : 0,
+      ...(followups.length > 0 ? { followups } : {}),
     };
   }
   if (res.status === 401) return { ok: false, text: "سجّل الدخول لاستخدام المستشار القانوني الذكي", citations: [], code };

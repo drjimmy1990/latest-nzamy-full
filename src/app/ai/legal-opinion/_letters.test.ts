@@ -94,7 +94,7 @@ test("the short message stays open where the server allows communicate: outside 
 
 test("the short-message panel runs communicate with its gate, draft, stage and history", () => {
   const panel = read("_components/ShortMessagePanel.tsx");
-  assert.match(panel, /<ToolUsableGate\n\s*tool="communicate"/);
+  assert.match(panel, /<ToolUsableGate\r?\n\s*tool="communicate"/);
   assert.ok(panel.includes('useToolDraft("communicate"'));
   assert.ok(panel.includes('run.start("communicate"'));
   assert.ok(panel.includes('toolLabel={aiToolLabelAr("communicate")}'));

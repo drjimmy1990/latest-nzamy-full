@@ -161,7 +161,7 @@ function AIBriefCheckPage() {
     const size = typeof (d.memo as { size?: unknown } | undefined)?.size === "number" ? ((d.memo as { size: number }).size) : 0;
     if (m?.documentId && m.name) setMemo((cur) => cur ?? { documentId: m.documentId, name: m.name, size });
   });
-  const ai = useAiRun();
+  const ai = useAiRun("brief-check");
   const report = ai.phase === "done" ? asBriefCheckReport(ai.output) : null;
   // tool-status before the AI report's box and price (owner ٤١٧, 8 Nov: lawyers and firms;
   // the mode still decides). The team order above it does not depend on it.
@@ -485,6 +485,9 @@ function AIBriefCheckPage() {
         </div>
       )}
 
+      {/* l28 Track H: a reopened run (history «افتح النتيجة») says why it cannot be drawn, outside the scope gate. */}
+      {ai.reopened && reviewScope !== "gaps_report" && ai.phase === "error" && ai.error && <p role="alert" className="text-[11px] text-red-500">{ai.error}</p>}
+      {ai.reopened && reviewScope !== "gaps_report" && ai.phase === "review" && <p role="status" className={hint}>{RUN_HELD_MESSAGE_AR}</p>}
       {report && <BriefCheckReportView report={report} isDark={isDark} chargedPoints={ai.chargedPoints} />}
       {/* L11-log (batch l12): this tool's last five runs, own rows only. */}
       <section className="mt-6" aria-label="آخر معاملاتك في هذه الأداة">

@@ -7,6 +7,8 @@ import { asCitations, CitedText, SourceList, stripCitationMarkers } from "@/comp
 import { AI_TOOL_PAGES, aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { runPageView, runStatusLabelAr } from "@/lib/ai/runPageView";
 import SaveToCaseButton from "@/components/ai/SaveToCaseButton";
+import AiResultActions from "@/components/AiResultActions";
+import { FOLLOWUPS_LABEL_AR, isUngroundedRun, UNGROUNDED_LABEL_AR, withUngroundedLabel } from "@/lib/ai/runOutputBlocks";
 import { memoExportRefusal } from "@/lib/ai/memoBlanks";
 import SayeghV2RunView from "@/components/ai/sayegh/SayeghV2RunView";
 
@@ -19,6 +21,12 @@ import SayeghV2RunView from "@/components/ai/sayegh/SayeghV2RunView";
  * own row and applies runVisibility.ts. The proxy sends a signed-out visitor to
  * the login page (/ai/runs is in PROTECTED). The date is formatted here, on the
  * client, after the fetch, so it never passes through the nginx-cached SSR.
+ *
+ * l28 Track H (owner ٨): a run opened from «سجل أعمالك السابقة في هذه الأداة»
+ * whose tool cannot redraw its own screen lands here, so the plain reading has
+ * the result bar too: copy, .txt, Word (plainDocx) and print / PDF
+ * (AiResultActions), beside «حفظ في القضية». The «أسئلة مقترحة» block (Track F)
+ * is shown but never copied or exported.
  */
 
 interface StoredRun {
@@ -113,6 +121,19 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   const sayeghMemo = view.kind === "output" && run.tool === "sayegh-v2" && !!out && typeof out === "object" && out.pipeline === "v2";
   // l21 T09 (owner س٢٢٥): a memo that still carries [....] / [يحتاج تحقق] is not court-ready.
   const notCourtReady = view.kind === "output" && !sayeghMemo ? memoExportRefusal(run.output) : null;
+  // Owner ٤١٣ option A (review I-4): a general answer with no library text behind it keeps its label here too.
+  const ungrounded = view.kind === "output" && isUngroundedRun(run.output);
+  // The answer as one text for «حفظ في القضية», copy, Word and print (the suggested questions are not part of it;
+  // the ungrounded label goes first, as on the quick-answer page).
+  const resultText = withUngroundedLabel(
+    view.blocks
+      .filter((b) => b.heading !== FOLLOWUPS_LABEL_AR)
+      .map((b) => [b.heading ?? "", ...b.paragraphs.map(stripCitationMarkers), ...b.items.map((it) => `- ${stripCitationMarkers(it)}`)]
+        .filter((line) => line.trim() !== "")
+        .join("\n"))
+      .join("\n\n"),
+    run.output,
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
@@ -163,6 +184,11 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
 
       {!sayeghMemo && view.blocks.length > 0 && (
         <div className={`${card} space-y-4`}>
+          {ungrounded && (
+            <p role="note" className={`rounded-xl border px-3 py-2 text-[12px] font-bold ${isDark ? "border-amber-900/40 bg-amber-900/10 text-amber-400" : "border-amber-200 bg-amber-50 text-amber-700"}`}>
+              {UNGROUNDED_LABEL_AR}
+            </p>
+          )}
           {view.blocks.map((b, i) => (
             <section key={i} className="space-y-1.5">
               {b.heading && <h2 className={`text-[13px] font-black ${heading}`}>{b.heading}</h2>}
@@ -183,12 +209,20 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
 
       {view.kind === "output" && !sayeghMemo && view.blocks.length > 0 && (
         <SaveToCaseButton
-          text={view.blocks
-            .map((b) => [b.heading ?? "", ...b.paragraphs.map(stripCitationMarkers), ...b.items.map((it) => `- ${stripCitationMarkers(it)}`)]
-              .filter((line) => line.trim() !== "")
-              .join("\n"))
-            .join("\n\n")}
+          text={resultText}
           title={aiToolLabelAr(run.tool)}
+          runId={run.id}
+        />
+      )}
+
+      {/* l28 Track H: copy, Word and print beside «حفظ في القضية» (a memo that still has blanks is not exported). */}
+      {view.kind === "output" && !sayeghMemo && !notCourtReady && resultText.trim() !== "" && (
+        <AiResultActions
+          text={resultText}
+          filename={`nzamy-${run.tool}`}
+          title={aiToolLabelAr(run.tool)}
+          showCollector={false}
+          showSaveToCase={false}
           runId={run.id}
         />
       )}

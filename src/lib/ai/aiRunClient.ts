@@ -23,6 +23,10 @@
  * A conversation tool answers with its `conversationId`; it is kept so the page
  * can send the next turn into the same conversation.
  *
+ * l28 Track H: `open(runId, tool)` draws a stored run again from one GET (no
+ * charge, no poll) — what a tool page opened from «سجل أعمالك السابقة في هذه
+ * الأداة» with `?run=<id>` shows.
+ *
  * Exactly one timer at a time, and no interval: every step schedules the next only
  * if it is still the current one. Stopping (unmount) or resetting clears the timer
  * and drops any reply still on its way.
@@ -65,6 +69,11 @@ export interface AiRunState {
    * (owner ٤١٠), so the screen shows the right price again.
    */
   details: Record<string, unknown> | null;
+  /**
+   * l28 Track H: the screen shows a stored run opened again with open()
+   * (`?run=<id>`, nothing charged), not a run started here. start() clears it.
+   */
+  reopened: boolean;
 }
 
 export const IDLE_RUN: AiRunState = {
@@ -82,10 +91,27 @@ export const IDLE_RUN: AiRunState = {
   startedAt: null,
   stale: false,
   details: null,
+  reopened: false,
 };
 
 /** The code a screen reads to link to /ai/runs/<id>: the run outlived this page's watching. */
 export const RUN_STILL_RUNNING_CODE = "still_running";
+
+/** l28 Track H: open() of a run that is still working — the page does not follow it. */
+export const RUN_REOPEN_RUNNING_AR = "هذا الطلب ما زال قيد التنفيذ؛ تابعه من صفحة الطلب، وتظهر نتيجته في سجلّك حين يكتمل.";
+/** l28 Track H: open() of a run that ended without a result. */
+export const RUN_REOPEN_FAILED_AR = "هذا الطلب لم يكتمل، فلا نتيجة له تُعرض.";
+/** The code of that failed-run line. */
+export const RUN_REOPEN_FAILED_CODE = "reopen_failed";
+/** l28 fix round 1 (review minor 9): open() could not read the run (404, 401, 503, a broken reply) — never a silent empty form. */
+export const RUN_REOPEN_UNAVAILABLE_AR = "تعذّر فتح هذه النتيجة الآن";
+/** The code of that line. */
+export const RUN_REOPEN_UNAVAILABLE_CODE = "reopen_unavailable";
+
+/** What open() did: drew the run, said it has no result yet, or left the screen alone. */
+export type AiRunOpenResult = "opened" | "not_ready" | "ignored";
+
+const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const KEY_POLL_MS = 1500;
 export const JOB_POLL_MS = 3000;
@@ -374,6 +400,53 @@ export function createAiRunClient(deps: AiRunClientDeps) {
     });
   };
 
+  /**
+   * l28 Track H: draw a stored run of `tool` again, at no charge — one GET of
+   * /api/v1/ai/runs/<id>, never a POST, never a poll. The route answers 404 for
+   * a run that is not the session user's or that he deleted; that, or any other
+   * failed read (401, 429, 503, a broken reply, the network), draws nothing of
+   * the run and shows «تعذّر فتح هذه النتيجة الآن» (review minor 9: never a
+   * silent empty form). A succeeded run of the same tool is drawn as done; a running
+   * one gets a short line and the link to follow it on its own page; a failed
+   * one says it has no result; a held one shows the page's held line; a run of
+   * another tool is left alone silently. A run already in progress on the page
+   * is never replaced, and a start / reset / stop while the read is out wins.
+   */
+  const open = async (runId: string, tool: string): Promise<AiRunOpenResult> => {
+    if (!RUN_ID.test(runId) || !tool) return "ignored";
+    // A function, not an inline test: `state` may change while the read is out.
+    const busy = () => state.phase === "starting" || state.phase === "running";
+    if (busy()) return "ignored";
+    const gen = startGen;
+    const reading = await read(`/api/v1/ai/runs/${encodeURIComponent(runId)}`, JOB_POLL_MS);
+    if (gen !== startGen || busy()) return "ignored";
+    const run = reading.kind === "ok" ? (reading.body.run as Record<string, unknown> | undefined) : undefined;
+    if (!run || typeof run !== "object") {
+      put({ ...IDLE_RUN, phase: "error", runId, code: RUN_REOPEN_UNAVAILABLE_CODE, error: RUN_REOPEN_UNAVAILABLE_AR, reopened: true });
+      return "not_ready";
+    }
+    if (run.tool !== tool) return "ignored";
+    if (run.status === "succeeded") {
+      put({
+        ...IDLE_RUN,
+        phase: "done",
+        runId,
+        output: run.output !== null && typeof run.output === "object" ? (run.output as Record<string, unknown>) : null,
+        citations: Array.isArray(run.citations) ? run.citations : [],
+        reopened: true,
+      });
+      return "opened";
+    }
+    if (run.status === "running") {
+      put({ ...IDLE_RUN, phase: "error", runId, code: RUN_STILL_RUNNING_CODE, error: RUN_REOPEN_RUNNING_AR, reopened: true });
+    } else if (run.status === "review") {
+      put({ ...IDLE_RUN, phase: "review", runId, reopened: true });
+    } else {
+      put({ ...IDLE_RUN, phase: "error", runId, code: RUN_REOPEN_FAILED_CODE, error: RUN_REOPEN_FAILED_AR, reopened: true });
+    }
+    return "not_ready";
+  };
+
   const stop = () => {
     startGen++;
     stopPolling();
@@ -385,7 +458,7 @@ export function createAiRunClient(deps: AiRunClientDeps) {
     deps.onChange(state);
   };
 
-  return { start, reset, stop, getState: () => state };
+  return { start, open, reset, stop, getState: () => state };
 }
 
 export type AiRunClient = ReturnType<typeof createAiRunClient>;

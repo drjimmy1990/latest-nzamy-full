@@ -62,7 +62,7 @@ function ShortMessageForm({ isDark }: { isDark: boolean }) {
   });
   // The real tool (plan §5 L1): the server checks the role, the input and the
   // points, then n8n writes the message. No canned text, no timer.
-  const run = useAiRun();
+  const run = useAiRun("communicate");
   const generating = run.busy;
   const output = run.phase === "done" && typeof run.output?.text === "string" ? run.output.text : null;
 

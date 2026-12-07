@@ -232,3 +232,17 @@ test("item 11: the output caps are the text's, not its markers' — a line at it
   const long = v(OUTPUT("متوسطة", [`${line}ق`]), strength) as Record<string, any>;
   assert.deepEqual(long.grounds.strengths, [], "a line over its cap is still dropped");
 });
+
+test("l28 integration (re-review N1): the library access check THROWING runs an optional-retrieval tool without texts — never a 500", async () => {
+  const { client, log } = db("analyze-strength");
+  const calls: Call[] = [];
+  const retrieved: unknown[] = [];
+  const r = await startRunWith(client as never, deps(calls, { access: async () => { throw new Error("library gate down"); }, retrieved }), LAWYER, {
+    tool: "analyze-strength", input: strength, idempotencyKey: "key-abcdef09",
+  });
+  assert.equal(r.status, 202);
+  assert.equal(price(log), 75);
+  assert.equal(retrieved.length, 0, "no texts are read when the gate could not answer");
+  assert.deepEqual(calls.map((c) => c.path), [STRENGTH_PATH]);
+  assert.deepEqual(calls[0].body.sources, []);
+});

@@ -48,6 +48,25 @@ export function historyToolFilter(v: string | null | undefined): string | null {
   return v && Object.prototype.hasOwnProperty.call(AI_TOOL_LABELS_AR, v) && !v.startsWith("echo-") ? v : null;
 }
 
+/** The most tool ids one `?tools=` may name (a merged page runs three at most today). */
+export const AI_HISTORY_TOOLS_MAX = 12;
+
+/**
+ * l28 Track H: `?tools=a,b` (the tools of one page, aiToolHistory.toolsForPath).
+ * Absent → null (no filter). Present → the ids that pass historyToolFilter,
+ * each once — possibly none, which lists nothing (never every tool).
+ */
+export function historyToolsFilter(v: string | null | undefined): string[] | null {
+  if (typeof v !== "string") return null;
+  const ids: string[] = [];
+  for (const raw of v.split(",").slice(0, AI_HISTORY_TOOLS_MAX * 4)) {
+    const id = historyToolFilter(raw.trim());
+    if (id && !ids.includes(id)) ids.push(id);
+    if (ids.length >= AI_HISTORY_TOOLS_MAX) break;
+  }
+  return ids;
+}
+
 /** `?before=` (an ISO time, the oldest row of the previous page) or null. */
 export function historyCursor(v: string | null | undefined): string | null {
   if (!v || v.length > 40) return null;
@@ -136,6 +155,31 @@ export function historyItem(row: Record<string, unknown>): AiHistoryItem | null 
     refunded,
     href: `/ai/runs/${row.id}`,
     toolHref: page ?? (tool === "library-assistant" ? "/laws" : null),
+  };
+}
+
+/** l28 Track H: the most characters `?id=` returns of a question or an answer. */
+export const AI_HISTORY_DETAIL_MAX = 20_000;
+
+function whole(text: string): string {
+  const t = text.trim();
+  return t.length <= AI_HISTORY_DETAIL_MAX ? t : t.slice(0, AI_HISTORY_DETAIL_MAX);
+}
+
+/**
+ * l28 Track H: GET /api/v1/ai/history?id=<run> — one of the user's own runs
+ * with the WHOLE question (the session roles can never read ai_runs.input) and
+ * the whole answer as stored, instead of the list's excerpts. «أعد الطرح»
+ * copies this question. Same rules as historyItem: a held or unfinished run
+ * shows no answer.
+ */
+export function historyDetail(row: Record<string, unknown>): AiHistoryItem | null {
+  const item = historyItem(row);
+  if (!item) return null;
+  return {
+    ...item,
+    question: whole(firstText(row.input, QUESTION_KEYS)),
+    answer: item.status === "succeeded" ? whole(firstText(row.output, ANSWER_KEYS)) : "",
   };
 }
 

@@ -26,6 +26,7 @@ import { INSUFFICIENT_POINTS_CODE, INSUFFICIENT_POINTS_EVENT, clearToolDraft, dr
 import { useToolDraft } from "@/hooks/useToolDraft";
 import LawyerOnlyToolNotice from "@/components/ai/LawyerOnlyToolNotice";
 import { QuickAnswerMode } from "./_QuickAnswerMode";
+import FollowupChips from "@/components/ai/FollowupChips";
 import {
   ADVISOR_MODES, ADVISOR_MODE_LABELS_AR, ADVISOR_TITLE_AR, advisorModeFor, advisorModeHref, canRunAdvisorChat, type AdvisorMode,
 } from "./_mode";
@@ -44,6 +45,8 @@ interface Message {
   /** A refusal or an error, not an answer. */
   failed?: boolean;
   thinking?: boolean;
+  /** l28 Track F: the model's suggested next questions (the last reply draws them). */
+  followups?: string[];
 }
 
 interface QuickPrompt {
@@ -71,7 +74,7 @@ const QUICK_PROMPTS: QuickPrompt[] = [
 ];
 
 // ─── Message bubble ────────────────────────────────────────────────────────────
-function MessageBubble({ msg, isDark }: { msg: Message; isDark: boolean }) {
+function MessageBubble({ msg, isDark, onFollowup }: { msg: Message; isDark: boolean; onFollowup?: (q: string) => void }) {
   const [copied, setCopied] = useState(false);
   const isUser = msg.role === "user";
 
@@ -131,6 +134,13 @@ function MessageBubble({ msg, isDark }: { msg: Message; isDark: boolean }) {
         {!isUser && msg.cites && msg.cites.length > 0 && (
           <div className="w-full px-1">
             <SourceList cites={msg.cites} isDark={isDark} compact />
+          </div>
+        )}
+
+        {/* l28 Track F: the suggested next questions; a click fills the box and sends nothing. */}
+        {!isUser && onFollowup && msg.followups && msg.followups.length > 0 && (
+          <div className="w-full px-1">
+            <FollowupChips items={msg.followups} onPick={onFollowup} isDark={isDark} />
           </div>
         )}
 
@@ -455,6 +465,7 @@ function AdvisorChat() {
       timestamp: new Date(),
       cites: asCitations(answer.citations),
       failed: !answer.ok,
+      followups: answer.followups,
     };
     setMessages(prev => prev.filter(m => m.id !== "thinking").concat(aiMsg));
     setLoading(false);
@@ -494,7 +505,7 @@ function AdvisorChat() {
   const hasChat  = messages.length > 0;
 
   return (
-    <div className={`flex flex-col h-[calc(100vh-190px)] min-h-[480px] mt-3 border-t ${isDark ? "border-white/[0.06] text-zinc-100" : "border-slate-100 text-zinc-900"}`} dir="rtl">
+    <div className={`flex flex-col h-[calc(100vh-234px)] min-h-[480px] mt-3 border-t ${isDark ? "border-white/[0.06] text-zinc-100" : "border-slate-100 text-zinc-900"}`} dir="rtl">
 
       {/* ─── Top bar ─── */}
       <div className={`flex items-center gap-3 px-5 py-3 border-b flex-shrink-0 ${isDark ? "border-white/[0.06] bg-zinc-950" : "border-slate-100 bg-white"}`}>
@@ -618,7 +629,14 @@ function AdvisorChat() {
       <div className={`flex-1 overflow-y-auto px-4 py-4 space-y-4 scrollbar-thin ${isDark ? "bg-zinc-950/60" : "bg-slate-50/60"}`}>
         {!hasChat
           ? <WelcomeScreen onPrompt={t => { setInput(t); sendMessage(t); }} isDark={isDark} />
-          : messages.map(msg => <MessageBubble key={msg.id} msg={msg} isDark={isDark} />)
+          : messages.map((msg, i) => (
+              <MessageBubble
+                key={msg.id}
+                msg={msg}
+                isDark={isDark}
+                onFollowup={i === messages.length - 1 && !loading ? (q) => { setInput(q); requestAnimationFrame(() => inputRef.current?.focus()); } : undefined}
+              />
+            ))
         }
         {/* P1-27 «يفكّر…»: this call reports no steps, so the stage shows the honest
             "nothing reported yet" line and the real elapsed time. */}

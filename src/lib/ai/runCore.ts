@@ -71,6 +71,7 @@ import { detectExtraction, isExtractionRefusalReply, leaksPrompt } from "./extra
 import { FILE_TEXT_TTL_MS } from "./fileTextToken.ts";
 import { AI_MODEL_DEFAULT, AI_MODEL_SETTING, parseAiModel } from "./aiModel.ts";
 import { citedSourceIds, normalizeCitationMarkers } from "./citationMarkers.ts";
+import { FOLLOWUPS_KEY } from "./followups.ts";
 import { memoPurityIssue } from "./memoPurityGate.ts";
 import {
   SECTION_EDIT_COPY,
@@ -646,11 +647,12 @@ export async function settleRunWith(
     for (const [k, v] of Object.entries(normalized)) {
       // l28 fix round 1, item 11: an optional-retrieval tool's answer is nested
       // (analyze-strength's grounds / opponent / risks / devil): every string in it.
-      if (ctx.spec.retrieval.optional) {
+      if (ctx.spec.retrieval.optional && k !== FOLLOWUPS_KEY) {
         normalized[k] = normalizeMarkersDeep(v, fromText);
         continue;
       }
-      if (typeof v !== "string") continue;
+      // l28 Track F: the suggested questions cite nothing (and are never strings here).
+      if (k === FOLLOWUPS_KEY || typeof v !== "string") continue;
       normalized[k] = normalizeCitationMarkers(v);
       fromText.push(...citedSourceIds(v));
     }
@@ -668,6 +670,11 @@ export async function settleRunWith(
     const reply = checked[ctx.spec.promptGuard.replyField];
     if (leaksPrompt(reply)) return fail(OUTPUT_BLOCKED, "the answer quoted the hidden instructions");
     if (isExtractionRefusalReply(reply)) return fail(OUTPUT_BLOCKED, "the model refused an extraction attempt");
+    // l28 Track F: the suggested questions are the model's text too.
+    const followups = checked[FOLLOWUPS_KEY];
+    if (Array.isArray(followups) && followups.some((f) => leaksPrompt(f))) {
+      return fail(OUTPUT_BLOCKED, "a suggested question quoted the hidden instructions");
+    }
   }
   if (PURITY_GATED_TOOLS.has(ctx.spec.id)) {
     const issue = memoPurityIssue(checked);
@@ -976,12 +983,19 @@ export async function startRunWith(
         return { status: 503, body: { error: AI_COPY.notReady, code: "not_ready" } };
       }
       skipRetrieval = true;
-    } else {
-      const denied = await deps.libraryAccess(spec.id);
-      if (denied) {
-        if (!optional) return denied;
+    } else if (optional) {
+      // l28 integration (re-review N1): a gate that throws is "no texts", never a 500.
+      let denied: Awaited<ReturnType<typeof deps.libraryAccess>> = null;
+      try {
+        denied = await deps.libraryAccess(spec.id);
+      } catch (e) {
+        console.error("[ai] library access check failed; running without texts:", spec.id, e instanceof Error ? e.message : e);
         skipRetrieval = true;
       }
+      if (denied) skipRetrieval = true;
+    } else {
+      const denied = await deps.libraryAccess(spec.id);
+      if (denied) return denied;
     }
   }
 

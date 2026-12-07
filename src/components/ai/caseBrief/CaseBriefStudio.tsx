@@ -129,7 +129,7 @@ function CaseBriefTool() {
   // L7 (plan §5 wave 3): a background job. The server checks the files,
   // counts their pages, charges the tier, and n8n reads them; the hook polls
   // until the brief is back.
-  const run = useAiRun();
+  const run = useAiRun("case-brief");
   // The page follows the job: its brief, its wait, or the form (with the
   // server's reason after a refusal) — never a canned report.
   const result = run.phase === "done" ? asCaseBrief(run.output) : null;
