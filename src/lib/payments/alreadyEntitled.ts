@@ -19,7 +19,10 @@
  *     markRedemptionPlanRow (freeActivationCore.ts) stamped metadata.method
  *     'coupon' + coupon_redemption_id.
  *
- * The rule: while such a grant runs MORE than RENEWAL_WINDOW_DAYS, the same
+ * The rule: while such a grant runs NOW (starts_at <= now; review I1: a gift
+ * stacked after a paid pass — library_grant_access / planWindow start it at the
+ * latest end — is not running yet and never blocks renewing the paid one) and
+ * ends MORE than RENEWAL_WINDOW_DAYS from now, the same
  * product is refused — any library pass for a free library grant (every pass
  * opens the same library; they differ only in length), the SAME plan id for
  * a coupon plan row (lawyer-pro is not the lawyer-bundle, which adds the
@@ -73,10 +76,17 @@ export interface FreeLibraryGrantRow {
   revoked_at?: string | null;
 }
 
+/** Review I1: a row runs now when its start is readable and not in the future. */
+function startedBy(start: unknown, t: number): boolean {
+  if (typeof start !== "string") return false;
+  const s = Date.parse(start);
+  return Number.isFinite(s) && s <= t;
+}
+
 /**
- * The latest end among the live FREE library grants (linked from a granted
- * redemption, or the LAWYER30 month) that end more than the window from now;
- * null when there is none. Pure.
+ * The latest end among the FREE library grants (linked from a granted
+ * redemption, or the LAWYER30 month) RUNNING now (started, not ended) that end
+ * more than the window from now; null when there is none. Pure.
  */
 export function freeLibraryHeld(
   rows: readonly FreeLibraryGrantRow[] | null | undefined,
@@ -89,6 +99,7 @@ export function freeLibraryHeld(
   for (const r of rows ?? []) {
     if (!r || r.revoked_at) continue;
     if (r.source !== "campaign_trial" && !linkedGrantIds.has(r.id)) continue;
+    if (!startedBy(r.starts_at, t)) continue;
     const e = Date.parse(r.ends_at);
     if (!Number.isFinite(e) || e - t <= WINDOW_MS) continue;
     if (!best || e > best.ms) best = { ms: e, endsAt: r.ends_at };
@@ -104,9 +115,10 @@ export function isCouponPlanRow(row: HeldPlanRow): boolean {
 }
 
 /**
- * A running coupon-granted row of the plan being bought (same plan id, same
- * rank) that ends more than the window from now (an open-ended one is
- * already refused by upgradeDecision); null otherwise. Pure.
+ * A coupon-granted row of the plan being bought (same plan id, same rank)
+ * RUNNING now (its period started; review I1: one stacked after a paid row is
+ * not) that ends more than the window from now (an open-ended one is already
+ * refused by upgradeDecision); null otherwise. Pure.
  */
 export function couponPlanHeld(
   rows: readonly HeldPlanRow[] | null | undefined,
@@ -120,6 +132,7 @@ export function couponPlanHeld(
   for (const r of rows ?? []) {
     if ((r.status ?? "active") !== "active") continue;
     if (r.plan_id !== plan.id || tierRank(r.tier, ranks) !== rank || !isCouponPlanRow(r)) continue;
+    if (!startedBy(r.current_period_start ?? r.started_at, t)) continue;
     const e = planEndsAtMs(r);
     if (!Number.isFinite(e) || e - t <= WINDOW_MS || typeof r.current_period_end !== "string") continue;
     if (!best || e > best.ms) best = { ms: e, endsAt: r.current_period_end };

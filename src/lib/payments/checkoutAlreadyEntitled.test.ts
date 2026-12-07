@@ -254,8 +254,31 @@ test("freeLibraryHeld: the latest end among live free grants past the window; nu
   assert.equal(freeLibraryHeld([couponGrant()], new Set(), NOW), null, "not linked, not a trial");
   assert.equal(freeLibraryHeld([couponGrant({ source: "campaign_trial" })], new Set(), NOW)?.endsAt, at(180));
   assert.equal(freeLibraryHeld([couponGrant({ ends_at: "garbage" })], linked, NOW), null);
-  // a free grant stacked after a paid one still counts (he holds it)
-  assert.equal(freeLibraryHeld([couponGrant({ starts_at: at(20), ends_at: at(200) })], linked, NOW)?.endsAt, at(200));
+  // review I1: a free grant stacked after a paid one (library_grant_access starts it at the
+  // latest end) is not running yet — it never blocks the paid renewal before it
+  assert.equal(freeLibraryHeld([couponGrant({ starts_at: at(20), ends_at: at(200) })], linked, NOW), null);
+  assert.equal(freeLibraryHeld([couponGrant({ starts_at: "garbage", ends_at: at(200) })], linked, NOW), null);
+  // «until» is the end of the grant running now, not of a later stacked one
+  const later = { ...couponGrant({ starts_at: at(30), ends_at: at(60) }), id: "g-later" };
+  assert.equal(freeLibraryHeld([couponGrant({ ends_at: at(30) }), later], new Set([GRANT, "g-later"]), NOW)?.endsAt, at(30));
+});
+
+test("review I1: a 30-day gift stacked after a paid annual pass does not block renewing it for months", async () => {
+  // paid lib-annual until ~2027-11, then a library_days / bundle code: its grant runs after the paid end
+  const paid: Grant = { ...couponGrant({ source: "purchase", starts_at: at(-30), ends_at: at(335) }), id: "g-paid" };
+  const gift = couponGrant({ plan_ref: "lib-admin", starts_at: at(335), ends_at: at(365) });
+  for (const itemId of ["lib-annual", "lib-q2"]) {
+    const { client: admin, log } = db({ grants: [paid, gift], redemptions: [{ library_grant_id: GRANT }] });
+    const m = moyasar();
+    const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW }, input({ itemId }));
+    assert.equal(r.status, 200, itemId);
+    assert.equal(inserts(log).length, 1, itemId);
+  }
+  // the same gift once it runs (the paid pass over): refused, «until» its end
+  const { client: admin, log } = db({ grants: [couponGrant({ plan_ref: "lib-admin", starts_at: at(-1), ends_at: at(29) })], redemptions: [{ library_grant_id: GRANT }] });
+  const m = moyasar();
+  const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW }, input({ itemId: "lib-annual" }));
+  assertRefused(r, log, m.intents, "running gift");
 });
 
 test("couponPlanHeld: a running coupon row of the same plan past the window", () => {
@@ -268,4 +291,16 @@ test("couponPlanHeld: a running coupon row of the same plan past the window", ()
   assert.equal(couponPlanHeld([couponRow({ status: "cancelled" })], pro, RANKS, NOW), null);
   // the bundle adds the library: a coupon lawyer-pro does not cover it
   assert.equal(couponPlanHeld([couponRow()], { id: "lawyer-bundle", tier: "pro" }, RANKS, NOW), null);
+  // review I1 (the plan side): a coupon row stacked after a paid one (planWindow starts it at the
+  // latest same-rank end) is not running yet
+  assert.equal(couponPlanHeld([couponRow({ started_at: at(200), current_period_start: at(200), current_period_end: at(290) })], pro, RANKS, NOW), null);
+});
+
+test("review I1 (plans): a free-plan code stacked after a paid plan does not block renewing the paid plan", async () => {
+  const paid = couponRow({ id: "sub-paid", started_at: at(-100), current_period_start: at(-100), current_period_end: at(200), metadata: { order_id: "ord-paid" } });
+  const gift = couponRow({ started_at: at(200), current_period_start: at(200), current_period_end: at(290) });
+  const { client: admin, log } = db({ subs: [paid, gift] });
+  const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "lawyer-pro", billing: "yearly" }));
+  assert.equal(r.status, 200);
+  assert.equal(inserts(log).length, 1);
 });
