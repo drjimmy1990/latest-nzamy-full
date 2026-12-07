@@ -10390,9 +10390,11 @@ select 'l27 request limit: trg_03_service_requests_request_limit (BEFORE INSERT,
 -- >>> verify:l28_laws_offer (batch l28 Track O: /laws-offer in three stages — free, 150, 300)
 -- Run 20261229_10 BEFORE the deploy. Before it: f. After it: t (the key may still be empty = legacy).
 -- After the deploy the admin switch — select public.laws_offer_set_stage1_start('2026-12-10 00:00:00+03'); —
--- keeps this t: once the key is set, the LAWYER30 row must end exactly 240 h after it.
--- Docker: supabase/tests/rls/l28_laws_offer.test.sql
-select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stage / paid check / paid grant / switch functions SECURITY DEFINER with an empty search_path and service role only, the LAWYER30 redemption writes the claim, and once the stage-1 key is set the LAWYER30 row ends 240 h after it (run 20261229_10)' as check,
+-- keeps this t: once the key is set, the LAWYER30 row must exist and end exactly 240 h after it.
+-- Fix round 1: the redeem function also refuses in paid150 / paid300 whatever the row says
+-- (f after a stray re-run of 20261220_20, which drops that guard and the claim insert).
+-- Docker: supabase/tests/rls/l28_laws_offer.test.sql + l28_laws_offer_stray_rerun.test.sql
+select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stage / paid check / paid grant / switch functions SECURITY DEFINER with an empty search_path and service role only, the LAWYER30 redemption writes the claim and is closed in the paid stages, and once the stage-1 key is set the LAWYER30 row exists and ends 240 h after it (run 20261229_10)' as check,
        coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.laws_offer_claims')), false)
        and not coalesce(pg_catalog.has_table_privilege('authenticated', to_regclass('public.laws_offer_claims')::oid, 'INSERT'), true)
        and not coalesce(pg_catalog.has_table_privilege('anon', to_regclass('public.laws_offer_claims')::oid, 'SELECT'), true)
@@ -10406,11 +10408,15 @@ select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stag
                                       to_regprocedure('public.laws_offer_stage(timestamp with time zone)'),
                                       to_regprocedure('public.laws_offer_paid_check(uuid)'),
                                       to_regprocedure('public.laws_offer_paid_grant(uuid)'),
-                                      to_regprocedure('public.laws_offer_set_stage1_start(timestamp with time zone)'))), false)
+                                      to_regprocedure('public.laws_offer_set_stage1_start(timestamp with time zone, boolean)'))), false)
        and coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)')),
                                       'insert into public.laws_offer_claims') > 0, false)
-       and coalesce((select ps.value #>> '{}' = pg_catalog.to_char((c.ends_at - 240 * interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
-                       from public.platform_settings ps
-                       left join public.verified_library_trial_campaign c on c.slug = 'library_30d_launch_v3'
-                      where ps.key = 'laws_offer_stage1_starts_at'), true) as ok;
+       and coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)')),
+                                      'public.laws_offer_stage(now()) in (''paid150'', ''paid300'')') > 0, false)
+       -- no key: nothing to match; a key: its LAWYER30 row must exist (an inner join — a missing row is f, never t)
+       and (not exists (select 1 from public.platform_settings ps where ps.key = 'laws_offer_stage1_starts_at')
+            or coalesce((select ps.value #>> '{}' = pg_catalog.to_char((c.ends_at - 240 * interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+                           from public.platform_settings ps
+                           join public.verified_library_trial_campaign c on c.slug = 'library_30d_launch_v3'
+                          where ps.key = 'laws_offer_stage1_starts_at'), false)) as ok;
 -- <<< verify:l28_laws_offer

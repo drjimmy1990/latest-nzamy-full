@@ -30,14 +30,25 @@
 --      DEFINER functions below. Backfilled from every LAWYER30 redemption.
 --
 --   3. public.redeem_verified_lawyer_trial_coupon — re-created from its
---      latest body (20261220_20) with two additions under the same per-user
---      lock: a lawyer who already has a claim is refused 'already_redeemed';
---      a redemption writes his claim. Nothing else changes.
+--      latest body (20261220_20) with three additions under the same per-user
+--      lock: in paid150 / paid300 the coupon is closed whatever the row says
+--      (fix round 1, review I3: the STAGE is the single source of truth — a
+--      stray re-run of 20261220_11 / 20261224_10 or a hand edit can no longer
+--      reopen the free month beside the paid one; never refused in free or
+--      legacy); a lawyer who already has a claim is refused
+--      'already_redeemed'; a redemption writes his claim. Nothing else changes.
 --
 --   4. public.laws_offer_paid_check(p_user) → jsonb — checkout's gates for
 --      the paid item `laws-offer`, in the free path's order: Article 18
---      (lawyer + practice_kind advocate), verified licence, no claim, no
---      running library grant.
+--      (lawyer + practice_kind advocate), verified licence, no claim, then
+--      (fix round 1, review I2a) no PENDING laws-offer order — one that is
+--      paid without a claim yet, or created / initiated and younger than 65
+--      minutes (checkoutRules.ts SUPERSEDE_WINDOW_MS: an intent lives one
+--      hour; the coupon_reserve hold of 20261126_60 uses the same 65) →
+--      'order_pending' with its order_status and the stage — then no running
+--      library grant. Checkout supersedes the buyer's own cancellable open
+--      order BEFORE asking (checkoutCore step 2L), so the refusal is left only
+--      for an order Moyasar would not cancel (paid, or a payment in flight).
 --
 --   5. public.laws_offer_paid_grant(p_order) → jsonb — the grant of a PAID
 --      `laws-offer` order, atomic, under the free path's per-user lock:
@@ -47,8 +58,13 @@
 --      other claim → 'claimed', nothing granted (the app sends the order to
 --      the existing refund review). Not paid / not this item → ok false.
 --
---   6. public.laws_offer_set_stage1_start(p_start) → jsonb — the admin
---      switch (service_role / supabase_admin only). In ONE transaction it
+--   6. public.laws_offer_set_stage1_start(p_start, p_force default false)
+--      → jsonb — the admin switch (service_role / supabase_admin only).
+--      Fix round 1 (review M1): a NEW start whose free stage is already over
+--      (p_start + 240 h <= now(), e.g. a typed 2026-11-10 for 12-10) is
+--      refused unless p_force => true; a start more than 60 days ahead is
+--      always refused; re-asserting the STORED start is never refused (the
+--      repair after a stray re-run). In ONE transaction it
 --      stores the key AND moves the LAWYER30 row (library_30d_launch_v3) to
 --      [least(its starts_at, p_start), p_start + 240 h), so the four readers
 --      of that row (the countdown route, checkout, the viewer route, the
@@ -72,8 +88,16 @@
 --   select public.laws_offer_set_stage1_start('2026-12-10 00:00:00+03');
 --
 -- RE-RUN HAZARD: never re-run 20261220_11 or 20261224_10 after the switch —
---   each would put the LAWYER30 end back to 31 Dec / 31 Jan. If it happens,
---   run the switch again (same date): it moves the row back.
+--   each would put the LAWYER30 end back to 31 Dec / 31 Jan (the redeem
+--   function and the app follow the stage in paid150 / paid300 regardless,
+--   but _verify turns f). If it happens, run the switch again (same date): it
+--   moves the row back. NEVER re-run 20261220_20: it re-creates the redeem
+--   function WITHOUT the claim insert and the paid-stage guard (_verify l28 f).
+--
+-- PRIVILEGES: the five functions are revoked from public / anon /
+--   authenticated and granted to service_role (+ supabase_admin). `postgres`
+--   is an admin role on this server, so its default EXECUTE is accepted
+--   (review M5).
 --
 -- Docker proof: supabase/tests/rls/l28_laws_offer.test.sql (chain in its header).
 --
@@ -81,7 +105,7 @@
 --   delete from public.platform_settings where key = 'laws_offer_stage1_starts_at';
 --   update public.verified_library_trial_campaign set ends_at = '2027-01-31 23:59:59+03' where slug = 'library_30d_launch_v3';
 --   re-run 20261220_20 section 5 (the redeem function without the claim lines);
---   drop function if exists public.laws_offer_set_stage1_start(timestamptz), public.laws_offer_paid_grant(uuid),
+--   drop function if exists public.laws_offer_set_stage1_start(timestamptz, boolean), public.laws_offer_paid_grant(uuid),
 --     public.laws_offer_paid_check(uuid), public.laws_offer_stage(timestamptz), public.laws_offer_stage1_start(),
 --     public.laws_offer_stage_at(timestamptz, timestamptz);
 --   drop table if exists public.laws_offer_claims;
@@ -213,8 +237,8 @@ end
 $bf$;
 
 -- ── 4. the free redemption writes the claim ──────────────────────────────────
--- Re-created from 20261220_20 (its latest body). l28 adds ONLY the two blocks
--- marked «l28».
+-- Re-created from 20261220_20 (its latest body). l28 adds ONLY the three blocks
+-- marked «l28». The window line stays byte-identical: 20261224_10's verify greps it.
 create or replace function public.redeem_verified_lawyer_trial_coupon(
   p_user_id      uuid,
   p_coupon       text,
@@ -270,6 +294,12 @@ begin
   end if;
   if not v_camp.is_active or now() < v_camp.starts_at or now() >= v_camp.ends_at then
     return jsonb_build_object('ok', false, 'error', 'campaign_closed_or_invalid_coupon', 'reason', 'closed', 'ends_at', v_camp.ends_at);
+  end if;
+  -- l28 (20261229_10, fix round 1, review I3): the stage is the single source of truth — in the
+  -- paid stages the free coupon is closed whatever the row says (never in free or legacy)
+  if public.laws_offer_stage(now()) in ('paid150', 'paid300') then
+    return jsonb_build_object('ok', false, 'error', 'campaign_closed_or_invalid_coupon', 'reason', 'closed',
+                              'ends_at', public.laws_offer_stage1_start() + 240 * interval '1 hour');
   end if;
 
   -- Article 18: a practising (advocate) lawyer only — never a consultant,
@@ -403,6 +433,7 @@ declare
   v_kind   text;
   v_status text;
   v_lp     boolean;
+  v_order  text;
 begin
   if p_user is null then
     raise exception 'laws_offer_paid_check: p_user is required' using errcode = '22023';
@@ -422,6 +453,21 @@ begin
      or exists (select 1 from public.library_trial_coupon_redemptions r where r.user_id = p_user) then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'already_claimed');
   end if;
+  -- fix round 1 (review I2a): a pending order — paid, its grant not run yet (he has no claim, so
+  -- no paid order of his is granted), or open and its intent still payable (created / initiated,
+  -- younger than 65 minutes: checkoutRules.ts SUPERSEDE_WINDOW_MS, the intent lifetime + 5 min).
+  -- Refunded / failed / cancelled / voided orders and older open ones never block.
+  select po.status into v_order
+    from public.payment_orders po
+   where po.user_id = p_user and po.item_id = 'laws-offer'
+     and (po.status = 'paid'
+          or (po.status in ('created', 'initiated') and po.created_at > now() - interval '65 minutes'))
+   order by (po.status = 'paid') desc, po.created_at desc
+   limit 1;
+  if v_order is not null then
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'order_pending', 'order_status', v_order,
+                                         'stage', public.laws_offer_stage(now()));
+  end if;
   if exists (select 1 from public.library_access_grants g
               where g.user_id = p_user and g.ends_at > now() and g.revoked_at is null) then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'library_active');
@@ -431,7 +477,7 @@ end
 $$;
 
 comment on function public.laws_offer_paid_check(uuid) is
-  'l28 (20261229_10): may this user buy the paid welcome offer (laws-offer)? The free path''s gates in its order — Article 18 (lawyer + advocate), verified licence, no claim / no LAWYER30 redemption, no running library grant. Answers {ok, error, stage}. Service role only.';
+  'l28 (20261229_10): may this user buy the paid welcome offer (laws-offer)? The free path''s gates in its order — Article 18 (lawyer + advocate), verified licence, no claim / no LAWYER30 redemption, no pending laws-offer order (paid without a claim, or created / initiated < 65 min: order_pending + order_status + stage), no running library grant. Answers {ok, error, stage}. Service role only.';
 
 -- ── 6. the paid grant ────────────────────────────────────────────────────────
 create or replace function public.laws_offer_paid_grant(p_order uuid)
@@ -565,7 +611,10 @@ comment on function public.laws_offer_paid_grant(uuid) is
   'l28 (20261229_10): grants a PAID laws-offer order, atomically under the free path''s per-user lock — lib-m1 for 30 days (source purchase, the order''s id), the fallback points rule, the free-memo credit rule and the laws_offer_claims row. result granted | already (this order''s claim: a no-op) | claimed (claimed before: nothing granted, refund review); ok false for an unknown / unpaid / other order. Service role only.';
 
 -- ── 7. the admin switch ──────────────────────────────────────────────────────
-create or replace function public.laws_offer_set_stage1_start(p_start timestamptz)
+-- fix round 1 (review M1): the signature gained p_force — the one-argument form is dropped first,
+-- so the admin's one-argument call never meets two overloads («function is not unique»)
+drop function if exists public.laws_offer_set_stage1_start(timestamptz);
+create or replace function public.laws_offer_set_stage1_start(p_start timestamptz, p_force boolean default false)
 returns jsonb
 language plpgsql
 volatile
@@ -586,7 +635,16 @@ begin
   if p_start < '2026-01-01 00:00:00+03'::timestamptz or p_start > '2030-01-01 00:00:00+03'::timestamptz then
     raise exception 'laws_offer_set_stage1_start: % is outside 2026–2029 — check the date', p_start using errcode = '22023';
   end if;
+  -- fix round 1 (review M1): a typo must not end the free month for everyone
+  if p_start > now() + interval '60 days' then
+    raise exception 'laws_offer_set_stage1_start: % is more than 60 days ahead — check the date', p_start using errcode = '22023';
+  end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('laws_offer_stage1', 0));
+  if p_start + 240 * interval '1 hour' <= now() and not coalesce(p_force, false)
+     and public.laws_offer_stage1_start() is distinct from p_start then
+    raise exception 'laws_offer_set_stage1_start: the free stage of % is already over (it ended %) — check the date, or pass p_force => true on purpose',
+      p_start, p_start + 240 * interval '1 hour' using errcode = '22023';
+  end if;
   v_value := pg_catalog.to_jsonb(pg_catalog.to_char(p_start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'));
   v_end := p_start + 240 * interval '1 hour';
 
@@ -631,8 +689,8 @@ begin
 end
 $$;
 
-comment on function public.laws_offer_set_stage1_start(timestamptz) is
-  'l28 (20261229_10): the admin switch of the /laws-offer stages — stores platform_settings.laws_offer_stage1_starts_at AND moves the LAWYER30 row (library_30d_launch_v3) to [least(its start, p_start), p_start + 240 h) in one transaction (is_active untouched), then backfills laws_offer_claims. A second identical call changes nothing. service_role / supabase_admin only.';
+comment on function public.laws_offer_set_stage1_start(timestamptz, boolean) is
+  'l28 (20261229_10): the admin switch of the /laws-offer stages — stores platform_settings.laws_offer_stage1_starts_at AND moves the LAWYER30 row (library_30d_launch_v3) to [least(its start, p_start), p_start + 240 h) in one transaction (is_active untouched), then backfills laws_offer_claims. A second identical call changes nothing. Refuses a NEW start whose free stage is over unless p_force, and any start more than 60 days ahead. service_role / supabase_admin only.';
 
 -- ── 8. privileges ────────────────────────────────────────────────────────────
 do $priv$
@@ -644,7 +702,7 @@ begin
     'public.laws_offer_stage(timestamp with time zone)',
     'public.laws_offer_paid_check(uuid)',
     'public.laws_offer_paid_grant(uuid)',
-    'public.laws_offer_set_stage1_start(timestamp with time zone)'] loop
+    'public.laws_offer_set_stage1_start(timestamp with time zone, boolean)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
     if exists (select 1 from pg_catalog.pg_roles where rolname = 'supabase_admin') then
@@ -691,7 +749,14 @@ begin
        'insert into public.laws_offer_claims') = 0 then
     missing := missing || ' the redeem function does not write the claim;';
   end if;
-  if pg_catalog.has_function_privilege('authenticated', 'public.laws_offer_set_stage1_start(timestamp with time zone)', 'EXECUTE')
+  if pg_catalog.strpos(pg_catalog.pg_get_functiondef('public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)'::pg_catalog.regprocedure),
+       'public.laws_offer_stage(now()) in (''paid150'', ''paid300'')') = 0 then
+    missing := missing || ' the redeem function is not closed in the paid stages;';
+  end if;
+  if to_regprocedure('public.laws_offer_set_stage1_start(timestamp with time zone)') is not null then
+    missing := missing || ' the one-argument setter is still there (an ambiguous overload);';
+  end if;
+  if pg_catalog.has_function_privilege('authenticated', 'public.laws_offer_set_stage1_start(timestamp with time zone, boolean)', 'EXECUTE')
      or pg_catalog.has_function_privilege('anon', 'public.laws_offer_paid_grant(uuid)', 'EXECUTE')
      or pg_catalog.has_function_privilege('authenticated', 'public.laws_offer_paid_grant(uuid)', 'EXECUTE')
      or pg_catalog.has_function_privilege('authenticated', 'public.laws_offer_paid_check(uuid)', 'EXECUTE') then
@@ -704,7 +769,7 @@ begin
   if missing <> '' then
     raise exception 'l28_laws_offer verify:%', missing;
   end if;
-  raise notice 'l28_laws_offer verify: OK — stage twin (free until +240 h, 150 until +960 h, then 300), laws_offer_claims (own read only, every LAWYER30 redemption claimed), redeem writes the claim, paid check / grant / setter service role only; stage now: %',
+  raise notice 'l28_laws_offer verify: OK — stage twin (free until +240 h, 150 until +960 h, then 300), laws_offer_claims (own read only, every LAWYER30 redemption claimed), redeem writes the claim and is closed in paid150 / paid300, paid check / grant / setter (timestamptz, p_force) service role only; stage now: %',
     public.laws_offer_stage(now());
 end
 $verify$;
@@ -715,5 +780,5 @@ notify pgrst, 'reload schema';
 
 select '20261229_10 l28 /laws-offer in 3 stages (stage twin, claims, paid grant, admin switch)' as migration,
        to_regclass('public.laws_offer_claims') is not null
-       and to_regprocedure('public.laws_offer_set_stage1_start(timestamp with time zone)') is not null
+       and to_regprocedure('public.laws_offer_set_stage1_start(timestamp with time zone, boolean)') is not null
        and to_regprocedure('public.laws_offer_paid_grant(uuid)') is not null as ok;
