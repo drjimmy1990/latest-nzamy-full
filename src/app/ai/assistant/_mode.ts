@@ -25,12 +25,13 @@ export const ADVISOR_MODE_LABELS_AR: Readonly<Record<AdvisorMode, string>> = {
 
 /**
  * The mode the page opens in: `?mode=quick|chat` when it is exactly one of the
- * two; otherwise chat for the lawyer and the firm (the plan's default) and the
- * quick question for every other account, the admin and a visitor included.
+ * two; otherwise chat for the accounts that may run it (the lawyer and the
+ * firm, the plan's default, and the admin: l28 fix round 1, M7) and the quick
+ * question for every other account and a visitor.
  */
 export function advisorModeFor(param: string | null | undefined, userType: string | null | undefined): AdvisorMode {
   if (param === "quick" || param === "chat") return param;
-  return userType === "lawyer" || userType === "firm" ? "chat" : "quick";
+  return canRunAdvisorChat(userType) ? "chat" : "quick";
 }
 
 export function advisorModeHref(mode: AdvisorMode): string {

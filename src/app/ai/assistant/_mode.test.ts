@@ -17,10 +17,11 @@ import { LAWYER_ONLY_AI_PAGES, lawyerOnlyAiTool } from "../../../lib/ai/lawyerOn
 const DIR = join(process.cwd(), "src", "app", "ai", "assistant");
 const read = (name: string) => readFileSync(join(DIR, name), "utf8").replace(/\r\n/g, "\n");
 
+// Changed on purpose in l28 fix round 1 (M7): the admin opens in chat too (_modeAdmin.test.ts).
 test("the default mode: chat for the lawyer and the firm, the quick question for everyone else", () => {
   assert.equal(advisorModeFor(null, "lawyer"), "chat");
   assert.equal(advisorModeFor(undefined, "firm"), "chat");
-  for (const t of ["individual", "corporate", "micro", "government", "ngo", "provider", "admin", null, undefined, ""]) {
+  for (const t of ["individual", "corporate", "micro", "government", "ngo", "provider", null, undefined, ""]) {
     assert.equal(advisorModeFor(null, t), "quick", String(t));
   }
 });
