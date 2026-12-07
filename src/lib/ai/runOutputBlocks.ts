@@ -25,7 +25,11 @@ export interface RunOutputBlock {
 const MAX_DEPTH = 3;
 const MAX_BLOCKS = 200;
 
+/** l28 Track F: the heading of a library / advisor answer's suggested next questions (never copied or exported with the answer). */
+export const FOLLOWUPS_LABEL_AR = "أسئلة مقترحة";
+
 const OUTPUT_KEY_LABELS_AR: Readonly<Record<string, string>> = {
+  followups: FOLLOWUPS_LABEL_AR,
   summary: "الخلاصة",
   findings: "الملاحظات",
   sections: "الأقسام",

@@ -23,6 +23,7 @@ import { LicenceRequiredBanner, LicenceRequiredNotice, useLicenceGate } from "@/
 import { canSeeLawyerTools, isLawyerOnlyAiHref } from "@/lib/ai/lawyerOnlyTools";
 import TermsReacceptGate from "@/components/legal/TermsReacceptGate";
 import TopUpModalHost from "@/components/payments/TopUpModalHost";
+import AiToolHistoryDrawer from "@/components/ai/AiToolHistoryDrawer";
 
 /**
  * AI Layout — wraps /ai/* pages with the correct dashboard sidebar.
@@ -65,6 +66,8 @@ export default function AILayout({ children }: { children: React.ReactNode }) {
       {!user.loading && user.isLoggedIn && <TermsReacceptGate />}
       {/* l6-pay: an insufficient-points refusal opens the top-up in place (useAiRun → TopUpModalHost). */}
       <TopUpModalHost />
+      {/* l28 Track H (owner ٨): «سجل أعمالك السابقة في هذه الأداة» on every real tool page (nothing on /ai, for a visitor or on a page with no tool). */}
+      <AiToolHistoryDrawer />
     </>
   );
 }

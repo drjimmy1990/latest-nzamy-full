@@ -15,13 +15,26 @@
  * (copies the question and opens the tool) and «حذف».
  * Everything comes from GET /api/v1/ai/history — own rows only. Dates are
  * formatted here, after the fetch, never in the cached server render.
+ *
+ * l28 Track H (owner ٨):
+ *   <AiHistoryList tools={[…]} openInTool onNavigate={…} />
+ *       the drawer «سجل أعمالك السابقة في هذه الأداة» (AiToolHistoryDrawer):
+ *       the runs of one page's tools (?tools=), each with «افتح النتيجة», which
+ *       opens it on its tool's own screen (?run=<id>, nothing charged) or on
+ *       /ai/runs/<id> for a tool whose screen cannot be drawn from one run
+ *       (aiToolHistory.reopenHref).
+ *   «سجلّي كاملاً» links to /dashboard/lawyer/ai/history, which admits lawyer,
+ *   firm, provider and admin only: every other account gets no link.
+ *   «أعد الطرح» copies the WHOLE question (?id=) when the list shows an excerpt.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowClockwise, ArrowSquareOut, ClockCounterClockwise, Trash } from "@phosphor-icons/react";
 import { AI_HISTORY_TOOLS, type AiHistoryItem } from "@/lib/ai/aiHistory";
+import { canOpenFullHistory, reopenHref } from "@/lib/ai/aiToolHistory";
 import { countPhraseAr } from "@/lib/services/arabicCount";
+import { useUser } from "@/hooks/useUser";
 
 export const AI_HISTORY_PAGE_PATH = "/dashboard/lawyer/ai/history";
 
@@ -37,8 +50,35 @@ function dateAr(iso: string): string {
 
 type Load = { state: "loading" } | { state: "error"; message: string } | { state: "ready" };
 
-export default function AiHistoryList({ isDark, tool, recent = false }: { isDark: boolean; tool?: string; recent?: boolean }) {
+/** A link to the page the person is already on (the drawer opens a run of this page): load it afresh, so the page reads ?run=. */
+function samePageLoad(href: string, e: MouseEvent<HTMLAnchorElement>): void {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (href.split(/[?#]/)[0] !== window.location.pathname) return;
+  e.preventDefault();
+  window.location.assign(href);
+}
+
+export default function AiHistoryList({
+  isDark,
+  tool,
+  recent = false,
+  tools,
+  openInTool = false,
+  onNavigate,
+}: {
+  isDark: boolean;
+  tool?: string;
+  recent?: boolean;
+  /** l28: the tools of one page (the drawer); no tool filter is offered then. */
+  tools?: readonly string[];
+  /** l28: each run gets «افتح النتيجة» (its tool's screen, or /ai/runs/<id>). */
+  openInTool?: boolean;
+  /** l28: told when a link of the list is followed (the drawer closes). */
+  onNavigate?: () => void;
+}) {
   const router = useRouter();
+  const user = useUser();
+  const toolsKey = tools ? tools.join(",") : "";
   const [filter, setFilter] = useState<string>(tool ?? "");
   const [runs, setRuns] = useState<AiHistoryItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -50,7 +90,8 @@ export default function AiHistoryList({ isDark, tool, recent = false }: { isDark
   const fetchPage = useCallback(
     async (before: string | null) => {
       const q = new URLSearchParams();
-      if (filter) q.set("tool", filter);
+      if (toolsKey) q.set("tools", toolsKey);
+      else if (filter) q.set("tool", filter);
       if (before) q.set("before", before);
       if (recent) q.set("recent", "1");
       const res = await fetch(`/api/v1/ai/history?${q.toString()}`, { cache: "no-store" });
@@ -58,7 +99,7 @@ export default function AiHistoryList({ isDark, tool, recent = false }: { isDark
       if (!res.ok || !Array.isArray(json.runs)) throw new Error(json.error || "تعذّر تحميل السجل — حاول مرة أخرى");
       return { runs: json.runs, hasMore: json.hasMore === true, deleteAvailable: json.deleteAvailable !== false };
     },
-    [filter, recent],
+    [filter, recent, toolsKey],
   );
 
   useEffect(() => {
@@ -110,13 +151,27 @@ export default function AiHistoryList({ isDark, tool, recent = false }: { isDark
 
   async function askAgain(run: AiHistoryItem) {
     if (!run.toolHref) return;
+    let question = run.question;
+    // l28: an excerpt (cut at 300 characters, ending «…») — copy the whole question (?id=, own run only).
+    if (question.endsWith("…")) {
+      try {
+        const res = await fetch(`/api/v1/ai/history?id=${encodeURIComponent(run.id)}`, { cache: "no-store" });
+        const json = (await res.json().catch(() => ({}))) as { run?: { question?: unknown } };
+        if (res.ok && typeof json.run?.question === "string" && json.run.question) question = json.run.question;
+      } catch {
+        /* the excerpt is copied instead */
+      }
+    }
     try {
-      if (run.question) await navigator.clipboard.writeText(run.question);
+      if (question) await navigator.clipboard.writeText(question);
     } catch {
       /* the tool still opens; the question is on screen to copy by hand */
     }
+    onNavigate?.();
     router.push(run.toolHref);
   }
+
+  const showFullHistoryLink = (recent || !!tools) && load.state === "ready" && !user.loading && canOpenFullHistory(user.userType);
 
   const card = isDark ? "bg-zinc-900 border border-white/[0.06]" : "bg-white border border-zinc-200/70 shadow-sm";
   const muted = isDark ? "text-zinc-400" : "text-zinc-500";
@@ -125,7 +180,7 @@ export default function AiHistoryList({ isDark, tool, recent = false }: { isDark
 
   return (
     <div dir="rtl" className="space-y-3">
-      {!recent && (
+      {!recent && !tools && (
         <label className="flex items-center gap-2">
           <span className={`text-[13px] font-semibold ${muted}`}>الأداة</span>
           <select
@@ -156,7 +211,7 @@ export default function AiHistoryList({ isDark, tool, recent = false }: { isDark
         </p>
       )}
       {load.state === "ready" && runs.length === 0 && (
-        <p className={`text-[13px] ${muted}`}>{filter ? "لا معاملات لهذه الأداة في سجلّك." : "لا معاملات في سجلّك بعد."}</p>
+        <p className={`text-[13px] ${muted}`}>{filter || tools ? "لا معاملات لهذه الأداة في سجلّك." : "لا معاملات في سجلّك بعد."}</p>
       )}
 
       {runs.map((run) => (
@@ -186,7 +241,20 @@ export default function AiHistoryList({ isDark, tool, recent = false }: { isDark
             <p className={`mt-2 text-[12px] ${muted}`}>انتهت مدة حفظ نص هذه المعاملة؛ بقي تاريخها ونقاطها.</p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Link href={run.href} className={chip}>
+            {openInTool && run.status === "succeeded" && (() => {
+              const href = reopenHref(run.tool, run.id);
+              return href && href !== run.href ? (
+                <Link
+                  href={href}
+                  onClick={(e) => { onNavigate?.(); samePageLoad(href, e); }}
+                  className={`${chip} ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}
+                  title="تُعرض النتيجة في شاشة الأداة كما كانت، دون أي خصم"
+                >
+                  <ArrowSquareOut size={13} /> افتح النتيجة
+                </Link>
+              ) : null;
+            })()}
+            <Link href={run.href} onClick={() => onNavigate?.()} className={chip}>
               <ArrowSquareOut size={13} /> الجواب كاملاً
             </Link>
             {run.toolHref && (
@@ -213,8 +281,8 @@ export default function AiHistoryList({ isDark, tool, recent = false }: { isDark
           عرض المزيد
         </button>
       )}
-      {recent && load.state === "ready" && (
-        <Link href={AI_HISTORY_PAGE_PATH} className={`inline-flex items-center gap-1 text-[12px] font-bold ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"} hover:underline`}>
+      {showFullHistoryLink && (
+        <Link href={AI_HISTORY_PAGE_PATH} onClick={() => onNavigate?.()} className={`inline-flex items-center gap-1 text-[12px] font-bold ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"} hover:underline`}>
           <ClockCounterClockwise size={13} /> سجلّي كاملاً
         </Link>
       )}
