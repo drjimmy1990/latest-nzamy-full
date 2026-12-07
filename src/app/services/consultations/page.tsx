@@ -140,14 +140,14 @@ const faqs = {
     // l24 (owner ١٧): was «ليس بعد؛ ذكاء نظامي غير متاح حالياً». The quick
     // legal question is live for visitors and individuals (/ai/consult now
     // redirects there); it shows its points before it runs, so no price here.
-    { q: "هل أستطيع طرح سؤال قانوني سريع دون حجز استشارة؟", a: "نعم؛ أداة «سؤال قانوني سريع» تجيب عن سؤال محدد بإجابة مستندة إلى الأنظمة السعودية، وتعرض كلفتها بالنقاط قبل التشغيل. وهي أداة مساعدة للاستفسارات العامة، ولا تغني عن محامٍ مرخّص في القضايا المعقدة والتمثيل القضائي.", link: { href: "/ai/quick-answer", label: "سؤال قانوني سريع" } },
+    { q: "هل أستطيع طرح سؤال قانوني سريع دون حجز استشارة؟", a: "نعم؛ أداة «سؤال قانوني سريع» تجيب عن سؤال محدد بإجابة مستندة إلى الأنظمة السعودية، وتعرض كلفتها بالنقاط قبل التشغيل. وهي أداة مساعدة للاستفسارات العامة، ولا تغني عن محامٍ مرخّص في القضايا المعقدة والتمثيل القضائي.", link: { href: "/ai/assistant?mode=quick", label: "سؤال قانوني سريع" } },
   ],
   en: [
     { q: "How does an instant consultation work?", a: "After payment you are immediately connected to a voice/video/chat room with the first available lawyer in the requested specialty. Because the lawyer roster is still being onboarded, we cannot quote an expected wait time yet." },
     { q: "Is the consultation confidential?", a: "Yes — the platform complies with Saudi legal confidentiality requirements. Technically: traffic is secured with TLS, and row-level security (RLS) prevents another account from reading your conversations. There is no end-to-end (E2E) encryption." },
     { q: "What is the difference between instant and scheduled?", a: "Instant connects you with the first available lawyer; we cannot quote a wait time yet. Scheduled lets you pick a time that suits you; Nezamy's team reviews your request and assigns a specialist lawyer. Either way the session length follows its type: voice 20 minutes, video 30 minutes, in person 45 minutes." },
     { q: "Can I get a refund if I am not satisfied?", a: "Consultation fees are collected through the Nezamy platform (by the platform first, then paid to the lawyer). Cancelling up to 24 hours before the session is a full cancellation. Anything else follows your agreement with the party you contracted with (the platform or the law office), and you may file a quality complaint for the Nezamy team to review.", link: { href: "/refund-policy", label: "Refund Policy" } },
-    { q: "Can I ask a quick legal question without booking a consultation?", a: "Yes; the Quick Legal Question tool answers one specific question grounded in Saudi law and shows its cost in points before it runs. It is an aid for general queries and no substitute for a licensed lawyer in complex cases or court representation.", link: { href: "/ai/quick-answer", label: "Quick legal question" } },
+    { q: "Can I ask a quick legal question without booking a consultation?", a: "Yes; the Quick Legal Question tool answers one specific question grounded in Saudi law and shows its cost in points before it runs. It is an aid for general queries and no substitute for a licensed lawyer in complex cases or court representation.", link: { href: "/ai/assistant?mode=quick", label: "Quick legal question" } },
   ],
 };
 

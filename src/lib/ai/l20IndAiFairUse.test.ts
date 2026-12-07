@@ -88,7 +88,7 @@ test("٢٥١: the quick answer's tier rule opens for every individual, and for n
 });
 
 test("٢٥١: the page shows the price and sends an individual's «اشحن رصيدك» to his wallet packs", () => {
-  const page = read("../../app/ai/quick-answer/page.tsx");
+  const page = read("../../app/ai/assistant/_QuickAnswerMode.tsx");
   assert.match(page, /\$\{aiToolPriceText\("quick-answer", "ar"\)\} للسؤال/);
   assert.match(page, /<ToolPointsAvailable tool="quick-answer" price=\{aiToolPointRange\("quick-answer"\)\[0\]\} leading=" · " topupHref=\{user\.userType === "individual" \? PLAN_ALLOWANCE_TOPUP_HREF : undefined\} \/>/);
   const c = read("../../components/payments/ToolPointsAvailable.tsx");

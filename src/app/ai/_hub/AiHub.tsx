@@ -31,12 +31,16 @@ import { useLibraryStats } from "@/lib/library/useLibraryStats";
 import Link from "next/link";
 import { useUser } from "@/hooks/useUser";
 import {
-  CONTRACT_NEGOTIATOR_HREF,
+  CONTRACT_STUDIO_TITLE_AR,
+  CONTRACT_STUDIO_TITLE_EN,
   SIMPLE_CONTRACT_HREF,
   allowedHubTools,
+  groupContractStudio,
   hubCardsFor,
+  type AiToolCard,
   type HubIconKey,
 } from "./hubCards";
+import { CONTRACT_REVIEW_HREF } from "../contracts/_mode";
 import { useAdminToolsView } from "@/hooks/useAdminToolsView";
 import { useLiveTools } from "@/hooks/useLiveTools";
 
@@ -556,16 +560,18 @@ function AiHubDashboard() {
   const allowedTools = allowedHubTools(hubUser);
   // Owner ١٢٣: the simple contract drafter is «قيد التفعيل» until it runs for this account.
   const simpleContractLive = useLiveTools(["simple-contract"], allowedTools.some((t) => t.href === SIMPLE_CONTRACT_HREF)).has("simple-contract");
-  // l26: «مفاوض العقود» is drawn while tool-status says it runs. Not asked in the
-  // consultant preview: tool-status answers for the admin, who runs every tool,
-  // and a real independent consultant is refused this one.
-  const negotiatorLive = useLiveTools(["contract-negotiator"], !simulatesConsultant && allowedTools.some((t) => t.href === CONTRACT_NEGOTIATOR_HREF)).has("contract-negotiator");
+  // l28 fix round 1 (M6): «مراجعة وتفاوض عقد» keeps the negotiator card's rule (l26) for an
+  // account whose plan has no ai:contracts (a firm on free or shield): shown while
+  // tool-status says contract-negotiator runs for it. Asked only when the card hangs on it.
+  const negotiatorLive = useLiveTools(["contract-negotiator"], !simulatesConsultant && allowedTools.some((t) => t.href === CONTRACT_REVIEW_HREF) && !hubUser.permissions.includes("ai:contracts")).has("contract-negotiator");
   // N2 (owner F02 §5 #63, batch l12): the admin sees every tool, the drafter then
   // محترف العقود first, with no price badge. Display only — a tool switched off
   // still refuses his run before any charge (src/lib/ai/adminAiTools.ts).
   // Owner item ١٧ (l24) and l26: no account, the admin's all-tools view included,
   // is drawn a card for a page that cannot work yet (navigation.deadRoutes.ts).
   const shownTools = hubCardsFor(hubUser, simpleContractLive, { adminShowAll: adminTools, negotiatorLive });
+  // l28 item D (owner ٩): the contract cards under «استوديو العقود», where the first of them stood.
+  const { before, studio, after } = groupContractStudio(shownTools);
 
   return (
     <div className={`p-6 md:p-10 max-w-[1200px] mx-auto min-h-[100dvh]`} dir={isRTL ? "rtl" : "ltr"}>
@@ -588,9 +594,30 @@ function AiHubDashboard() {
           <p className="text-slate-500 dark:text-gray-400">{isRTL ? "عفواً، لا توجد أدوات متاحة في باقتك الحالية." : "No tools available in your current plan."}</p>
         </div>
       ) : (
+        <div className="space-y-10">
+          {before.length > 0 && <HubCardGrid cards={before} start={0} isRTL={isRTL} isDark={isDark} />}
+          {studio.length > 0 && (
+            <section aria-labelledby="hub-contract-studio">
+              <h2 id="hub-contract-studio" className={`mb-4 text-xl font-bold ${isDark ? "text-white" : "text-[#0B3D2E]"}`} style={{ fontFamily: 'var(--font-brand)' }}>
+                {isRTL ? CONTRACT_STUDIO_TITLE_AR : CONTRACT_STUDIO_TITLE_EN}
+              </h2>
+              <HubCardGrid cards={studio} start={before.length} isRTL={isRTL} isDark={isDark} />
+            </section>
+          )}
+          {after.length > 0 && <HubCardGrid cards={after} start={before.length + studio.length} isRTL={isRTL} isDark={isDark} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One grid of hub cards; `start` carries the entrance delay on from the grids above. */
+function HubCardGrid({ cards, start, isRTL, isDark }: { cards: readonly AiToolCard[]; start: number; isRTL: boolean; isDark: boolean }) {
+  return (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {shownTools.map((tool, i) => {
+          {cards.map((tool, n) => {
             const Icon = HUB_ICONS[tool.iconKey];
+            const i = start + n;
             return (
               <motion.div
                 key={tool.href}
@@ -627,8 +654,6 @@ function AiHubDashboard() {
             );
           })}
         </div>
-      )}
-    </div>
   );
 }
 

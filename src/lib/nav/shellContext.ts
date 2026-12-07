@@ -221,8 +221,12 @@ export type AiShell =
   | "loading" | "none"
   | "business" | "client" | "lawyer" | "provider" | "firm" | "micro" | "government" | "ngo";
 
-/** Lawyer-only tools with no /ai/<role>/ prefix (unchanged list). */
-export const LAWYER_AI_PREFIXES = ["/ai/collector", "/ai/brief-check", "/ai/direction-support", "/ai/vault"] as const;
+/**
+ * Lawyer-only tools with no /ai/<role>/ prefix. l28 item F (owner ٩):
+ * /ai/brief-check left (a 308 to /ai/draft?tab=review); /ai/draft is every
+ * account's page, so it draws each account's own shell, as before.
+ */
+export const LAWYER_AI_PREFIXES = ["/ai/collector", "/ai/direction-support", "/ai/vault"] as const;
 
 const SESSION_SHELLS: Partial<Record<Exclude<UserType, null>, AiShell>> = {
   corporate: "business",

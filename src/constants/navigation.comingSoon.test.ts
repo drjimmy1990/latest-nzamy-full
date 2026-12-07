@@ -109,10 +109,14 @@ test("the daily work keeps its place: lawyer overview first, cases group second,
   assert.equal(groups[1].title, "الجلسات والقضايا");
   const ai = groups.find((g) => g.title === "ذكاء نظامي")!;
   assert.ok(ai.items.some((i) => i.href === "/ai/draft"));
-  assert.ok(ai.items.some((i) => i.href === "/ai/contracts"));
+  // l28 item D (owner ٩), changed on purpose: «محترف العقود» is in «استوديو العقود», the group right after.
+  const studio = groups[groups.indexOf(ai) + 1];
+  assert.equal(studio.title, "استوديو العقود");
+  assert.ok(studio.items.some((i) => i.href === "/ai/contracts"));
   assert.equal(groups.some((g) => g.title === "قريباً"), false, "UX08's last «قريباً» section is gone");
   // ق٢٦-١ examples from the gap report
-  for (const gone of ["/ai/secretary", "/academy", "/ai/global", "/ai/quick-answer"]) {
+  // l28 (owner ٩): the quick question's row is «المستشار القانوني الذكي» on /ai/assistant, still «قريباً» until quick-answer is live.
+  for (const gone of ["/ai/secretary", "/academy", "/ai/global", "/ai/assistant"]) {
     assert.equal(hrefs(getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, "SA")).includes(gone), false, gone);
   }
 });
@@ -149,11 +153,16 @@ const findRow = (groups: SidebarGroup[], href: string) => {
 };
 
 test("the rows backed by a registry tool are the ones the sidebar asks about — read from the menu WITH its unbuilt rows", () => {
-  assert.deepEqual(comingSoonToolIds(LAWYER_SIDEBAR), ["quick-answer"]);
+  // l28 fix round 1 (M1), changed on purpose: the merged advisor row asks about quick-answer AND assistant.
+  assert.deepEqual(comingSoonToolIds(LAWYER_SIDEBAR), ["assistant", "quick-answer"]);
   // N06-26 / N06-32: the firm's registry-backed rows.
-  assert.deepEqual(comingSoonToolIds(FIRM_SIDEBAR), ["analyze-strength", "communicate", "contract-negotiator", "quick-answer"]);
+  // l28 items B, C and D (owner ٩): «المتحدث الذكي», «محلل قوة الموقف» and «مفاوض
+  // العقود» left the sidebar (inside «الرأي الفصل», «المحاكي الشامل للقضايا» and the
+  // review of «محترف العقود»). l28 fix round 1 (I1): the short message of «الرأي الفصل»
+  // has its own firm row again, gated on communicate as «المتحدث الذكي» was.
+  assert.deepEqual(comingSoonToolIds(FIRM_SIDEBAR), ["assistant", "communicate", "quick-answer"]);
   const written = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate", null, null, false, true);
-  assert.deepEqual(comingSoonToolIds(written), ["quick-answer"], "keepUnbuilt keeps the rows the question is about");
+  assert.deepEqual(comingSoonToolIds(written), ["assistant", "quick-answer"], "keepUnbuilt keeps the rows the question is about");
   const drawn = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate");
   assert.deepEqual(comingSoonToolIds(drawn), [], "the drawn menu has none");
 });
@@ -162,14 +171,17 @@ test("a confirmed-open tool shows in its own group without «قريباً»; wit
   const live = new Set(["quick-answer"]);
   const before = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate");
   const after = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate", null, live);
-  assert.equal(findRow(before, "/ai/quick-answer"), null, "closed: hidden");
-  const now = findRow(after, "/ai/quick-answer")!;
+  // l28 (owner ٩): the quick-answer row is now «المستشار القانوني الذكي» at /ai/assistant.
+  assert.equal(findRow(before, "/ai/assistant"), null, "closed: hidden");
+  const now = findRow(after, "/ai/assistant")!;
   assert.equal(now.group, "ذكاء نظامي", "open: in the AI group");
   assert.equal(now.item.badge, undefined);
   assert.equal(findRow(after, "/ai/secretary"), null, "a row with no registry tool stays hidden");
   const firm = getSidebarByUserType("firm", "full", null, [], null, null, "managing_partner", false, null, null, null, live);
-  assert.equal(findRow(firm, "/ai/quick-answer")!.item.badge, undefined);
-  assert.equal(findRow(firm, "/ai/communicate"), null, "another registry tool not confirmed: hidden");
+  assert.equal(findRow(firm, "/ai/assistant")!.item.badge, undefined);
+  // l28 D: the firm has no other registry-backed «قريباً» row left; the lawyer's
+  // secretary row above is the hidden case that remains.
+  assert.equal(findRow(firm, "/ai/secretary"), null, "a row with no registry tool stays hidden (firm)");
 });
 
 test("no confirmation, no change: an empty or absent set keeps every badge as written", () => {

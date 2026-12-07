@@ -1544,7 +1544,7 @@ export default function CaseDetailPage() {
                   </p>
                   {/* R1: the strength analysis is consultant-blocked (Art. 18), so no link to its lock panel. */}
                   {!courtWritesRefused && (
-                  <Link href="/ai/analyze-strength"
+                  <Link href="/ai/wargaming?path=strength"
                     className="inline-flex items-center gap-1 mt-1.5 text-[11px] text-[#C8A762] hover:underline">
                     <ArrowUpRight size={10} />تحليل تفصيلي
                   </Link>

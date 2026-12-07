@@ -103,7 +103,7 @@ export default function InputPhase({
       {/* ── Header ── */}
       <motion.div variants={fadeUp} className="space-y-1">
         <h2 className={`text-[22px] font-black tracking-tight ${isDark?"text-white":"text-zinc-900"}`}>
-          عصارة المرفقات
+          إحاطة القضية وطلبات الموكل
         </h2>
         <p className={`text-[13px] ${ts}`}>
           أضف مرفقات القضية وملاحظات العميل — الـ AI يستخرج كل ما له قيمة قانونية

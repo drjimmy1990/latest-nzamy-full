@@ -5,7 +5,7 @@ import {
   ChartBar, Envelope, UserFocus,
   // Letter type icons
   Bell, FolderOpen, Coins, MegaphoneSimple, Prohibit, LockKeyOpen, PenNib,
-  Handshake,
+  Handshake, ArrowBendUpLeft,
 } from "@phosphor-icons/react";
 import type { OutputType, SearchDepth, StepKey } from "./_types";
 
@@ -183,14 +183,19 @@ export const LETTER_TYPES: { id: string; label: string; Icon: React.ElementType 
   { id: "request",     label: "طلب مستند / إفادة رسمية",       Icon: FolderOpen },
   { id: "proxy",       label: "تفويض / إقرار رسمي",            Icon: PenNib },
   { id: "release",     label: "طلب إفراج عن مستند / كفالة",   Icon: LockKeyOpen },
+  // l28 Track M item B (owner ٩): «رد مهني», one of the three letter styles of
+  // «الخطابات والمراسلات». None of the ten above is a reply, so it is the one
+  // type added; it goes last so no earlier id moves.
+  { id: "reply",       label: "رد مهني على خطاب أو إنذار",     Icon: ArrowBendUpLeft },
 ];
 
 /**
  * Letter families — owner item ١٧, «قائمة طويلة متداخلة → تجميعها في عائلات
  * وتصنيفات رئيسية واضحة».
  *
- * PRESENTATIONAL ONLY. Not a single `id` in LETTER_TYPES above changes, and no
- * new ids are introduced: `letterType` is written into `metadata.intake` on
+ * PRESENTATIONAL ONLY. Not a single `id` in LETTER_TYPES above changes (the
+ * one id added since, «reply» in l28, was appended, not renamed into place):
+ * `letterType` is written into `metadata.intake` on
  * every order ever placed, it is what intakeValues.ts labels, and it is what
  * the drafted letter's own heading is resolved from. Renaming an id to make a
  * grouping tidier would silently re-label historic orders — which is exactly
@@ -211,6 +216,8 @@ export const LETTER_FAMILIES: { id: string; label: string; members: string[] }[]
   { id: "settle",     label: "تسوية ودية",                members: ["settlement"] },
   { id: "official",   label: "مخاطبات رسمية وجهات حكومية", members: ["notice", "objection", "request"] },
   { id: "authorize",  label: "توكيلات وإقرارات وإفراجات",  members: ["proxy", "release"] },
+  // l28 (owner ٩): the reply is neither a claim nor an official request.
+  { id: "respond",    label: "ردود ومراسلات مهنية",        members: ["reply"] },
 ];
 
 /** The family a letter type belongs to, or null for one that belongs to none

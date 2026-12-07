@@ -121,13 +121,14 @@ test("no sidebar row points twice at /ai/contracts: the sidebar keys its rows by
   assert.equal(NGO_SIDEBAR.flatMap((g) => g.items).filter((r) => r.href === "/ai/contracts").length, 0);
 });
 
-test("one «عصارة المرفقات» row in each sidebar, unbadged, on the plain URL", () => {
+// Changed on purpose in l28 item E (owner ٩): the row's name is now «إحاطة القضية وطلبات الموكل».
+test("one «إحاطة القضية وطلبات الموكل» row in each sidebar, unbadged, on the plain URL", () => {
   for (const [name, sidebar] of [["lawyer", LAWYER_SIDEBAR], ["firm", FIRM_SIDEBAR]] as const) {
     const rows = sidebar.flatMap((g) => g.items).filter((r) => r.href.split("?")[0] === "/ai/analyze");
     assert.equal(rows.length, 1, `${name} sidebar: ${rows.length} rows to /ai/analyze`);
     assert.deepEqual(
       { label: rows[0].label, labelEn: rows[0].labelEn, href: rows[0].href, icon: rows[0].icon, badge: rows[0].badge },
-      { label: "عصارة المرفقات", labelEn: "Attachment Analyzer", href: "/ai/analyze", icon: "Scan", badge: undefined },
+      { label: "إحاطة القضية وطلبات الموكل", labelEn: "Case Brief & Client Requests", href: "/ai/analyze", icon: "Scan", badge: undefined },
       name,
     );
     assert.equal(sidebar.flatMap((g) => g.items).filter((r) => r.href === "/ai/case-brief").length, 0, name);
@@ -230,4 +231,91 @@ test("l26: replayed with Next's own objects, the proxy branch answers 301 (not 3
   const res = NextResponse.redirect(url, 301);
   assert.equal(res.status, 301);
   assert.equal(res.headers.get("location"), `https://nezamy.sa${DECREE_173_NEW}?q=%D8%A7%D9%84%D8%A3%D8%AC%D9%88%D8%B1&page=2`);
+});
+
+// ── l28 Track M (owner ٩): the merged AI tools ───────────────────────────────
+// Each old tool address is a 308 in next.config's redirects() to the page and
+// mode/tab/path that now runs the same tool. Not proxy.ts's REDIRECTS: that
+// branch sets only the path, so a `?mode=` / `?tab=` target would be encoded
+// into it. Next merges the incoming query under the destination's own
+// (prepare-destination.js), so a bookmark's `?q=` survives; the replay below
+// runs that very function.
+
+const L28_MERGED: Record<string, string> = {
+  "/ai/quick-answer": "/ai/assistant?mode=quick",
+  "/ai/communicate": "/ai/legal-opinion?type=letter",
+  "/ai/analyze-strength": "/ai/wargaming?path=strength",
+  // l28 item D: «مفاوض العقود» is gone; its stances are in the review of «محترف العقود».
+  "/ai/contract-negotiator": "/ai/contracts?mode=review",
+  // l28 item F: «مراجعة وتدقيق مذكرة» is the «مراجعة وفحص ثغرات مذكرة PDF» tab of «الصائغ القانوني».
+  "/ai/brief-check": "/ai/draft?tab=review",
+};
+const pathOfHref = (href: string) => href.split(/[?#]/, 1)[0];
+/** next.config's redirects() list only (its headers() rules also name `source:`). */
+function configRedirects(): string {
+  const config = readFileSync(join(process.cwd(), "next.config.ts"), "utf8");
+  const at = config.indexOf("async redirects()");
+  assert.ok(at > 0, "next.config.ts has redirects()");
+  return config.slice(at);
+}
+
+for (const [from, to] of Object.entries(L28_MERGED)) {
+  test(`l28: ${from} is a 308 to ${to}, shadows no page, and keeps the query`, async () => {
+    const config = configRedirects();
+    assert.ok(config.includes(`{ source: "${from}", destination: "${to}", permanent: true }`), `${from} → ${to}`);
+    assert.equal(existsSync(pageOf(from)), false, `${from} still has a page`);
+    assert.ok(existsSync(pageOf(pathOfHref(to))), `${to} has no page`);
+    assert.equal(redirects()[from], undefined, `${from} is also in proxy.ts REDIRECTS`);
+    assert.equal(redirects()[pathOfHref(to)], undefined, `${to} redirects again`);
+    assert.equal(config.includes(`source: "${pathOfHref(to)}"`), false, `${to} is itself a redirect source`);
+
+    const mod = await import("next/dist/shared/lib/router/utils/prepare-destination.js");
+    // A CommonJS module: under node's loader its exports may sit on `default`.
+    const { prepareDestination } = ((mod as unknown as { default?: typeof mod }).default ?? mod) as typeof mod;
+    const { parsedDestination } = prepareDestination({ appendParamsToQuery: false, destination: to, params: {}, query: { q: "سؤال", ref: "bookmark" } } as never);
+    const own = Object.fromEntries(new URL(to, "https://nezamy.sa").searchParams);
+    assert.equal(parsedDestination.pathname, pathOfHref(to));
+    assert.deepEqual(parsedDestination.query, { q: "سؤال", ref: "bookmark", ...own }, "the incoming query is kept under the destination's own");
+  });
+}
+
+test("l28: AI_TOOL_PAGES opens each merged tool on its new page, with no redirect hop (R3)", () => {
+  const config = configRedirects();
+  for (const [tool, page] of Object.entries(AI_TOOL_PAGES)) {
+    if (page === null) continue;
+    assert.equal(Object.keys(L28_MERGED).includes(pathOfHref(page)), false, `${tool} → ${page} is a retired address`);
+    assert.equal(config.includes(`source: "${pathOfHref(page)}"`), false, `${tool} → ${page} is a next.config redirect source`);
+    assert.ok(existsSync(pageOf(pathOfHref(page))), `${tool} → ${page} has no page`);
+  }
+  assert.equal(AI_TOOL_PAGES["quick-answer"], "/ai/assistant?mode=quick");
+  assert.equal(AI_TOOL_PAGES.assistant, "/ai/assistant?mode=chat");
+  assert.equal(AI_TOOL_PAGES.communicate, "/ai/legal-opinion?type=letter&style=short");
+  assert.equal(AI_TOOL_PAGES["analyze-strength"], "/ai/wargaming?path=strength");
+  assert.equal(AI_TOOL_PAGES.wargaming, "/ai/wargaming?path=full");
+  assert.equal(AI_TOOL_PAGES["contract-negotiator"], "/ai/contracts?mode=review");
+  assert.equal(AI_TOOL_PAGES["contract-review"], "/ai/contracts?mode=review");
+  assert.equal(AI_TOOL_PAGES["brief-check"], "/ai/draft?tab=review");
+});
+
+/** Files still allowed to name a merged address, and why. */
+const L28_STILL_LINKED: Record<string, readonly string[]> = {
+  // The Art. 18 blocklist (a statutory floor many gates share) keeps the old
+  // prefix, so a consultant stays refused even if the redirect were removed.
+  "/ai/analyze-strength": ["src/lib/auth/practiceKind.ts"],
+  "/ai/brief-check": ["src/lib/auth/practiceKind.ts"],
+};
+
+test("l28: no source file or smoke script links a merged address (template literals included)", () => {
+  const hits: string[] = [];
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const needles = Object.keys(L28_MERGED).map((n) => [n, new RegExp(`["'\`]${escape(n)}(?=["'\`?#$])`)] as const);
+  const files = [...sourceFiles(SRC), join(process.cwd(), "scripts", "smoke-routes.mjs")];
+  for (const file of files) {
+    const body = readFileSync(file, "utf8");
+    for (const [n, re] of needles) {
+      if (L28_STILL_LINKED[n]?.some((allowed) => file.replace(/\\/g, "/").endsWith(allowed))) continue;
+      if (re.test(body)) hits.push(`${file}: ${n}`);
+    }
+  }
+  assert.deepEqual(hits, []);
 });

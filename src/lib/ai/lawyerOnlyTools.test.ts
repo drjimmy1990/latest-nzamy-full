@@ -23,7 +23,8 @@ test("every page in the map runs a lawyer/firm tool, and every lawyer/firm tool 
     assert.deepEqual([...AI_TOOLS[tool].roles], [...LAWYER_FIRM_ROLES], `${tool}'s roles`);
   }
   // The pages that serve other accounts something else stay out (they split by the tool's roles themselves).
-  const shared = new Set(["/ai/draft", "/ai/analyze"]);
+  // l28 item A (owner ٩): /ai/assistant joins them — its quick mode is open to every account, its chat is gated in the page.
+  const shared = new Set(["/ai/draft", "/ai/analyze", "/ai/assistant"]);
   for (const [tool, page] of Object.entries(AI_TOOL_PAGES)) {
     const spec = AI_TOOLS[tool];
     if (!spec || !page) continue;
@@ -39,7 +40,10 @@ test("the matcher is segment-aware and ignores the query", () => {
   assert.equal(lawyerOnlyAiTool("/ai/contracts"), "contracts-pro");
   assert.equal(lawyerOnlyAiTool("/ai/contracts?mode=draft&type=rent"), "contracts-pro");
   assert.equal(lawyerOnlyAiTool("/ai/contracts/"), "contracts-pro");
-  assert.equal(lawyerOnlyAiTool("/ai/assistant/x"), "assistant");
+  assert.equal(lawyerOnlyAiTool("/ai/najiz-optimizer/x"), "najiz-optimizer");
+  // l28 item A (owner ٩): /ai/assistant left the map on purpose — the page runs the
+  // quick question for every account and gates its chat mode itself.
+  assert.equal(lawyerOnlyAiTool("/ai/assistant"), null);
   assert.equal(lawyerOnlyAiTool("/ai/contracts-x"), null);
   assert.equal(lawyerOnlyAiTool("/ai/quick-answer"), null);
   // Owner ١٢٢ (batch l12): the legal opinion is a lawyer-only page now.
@@ -70,7 +74,7 @@ test("the edge: each page has a lawyer/firm rule and is PROTECTED, so the rule i
     for (const t of ["individual", "corporate", "micro", "provider", "government", "ngo"]) assert.equal(isRouteAllowedFor(page, t), false, `${t} at ${page}`);
   }
   // The pages every account keeps.
-  for (const page of ["/ai/draft", "/ai/analyze", "/ai/quick-answer"]) {
+  for (const page of ["/ai/draft", "/ai/analyze", "/ai/assistant"]) {
     assert.equal(isRouteAllowedFor(page, "individual"), true, page);
     assert.equal(isRouteAllowedFor(page, "corporate"), true, page);
   }
@@ -90,7 +94,7 @@ test("the /ai layout draws the notice, not the tool, for a signed-in account out
   const notice = src("components/ai/LawyerOnlyToolNotice.tsx");
   assert.match(notice, /هذه الأداة للمحامين ومكاتب المحاماة المرخّصة/);
   assert.ok(notice.includes('href="/dashboard/client/consultation/new"'), "an individual or a company is offered the consultation request");
-  assert.ok(notice.includes('href="/ai/quick-answer"'), "the general guidance stays offered");
+  assert.ok(notice.includes('href="/ai/assistant?mode=quick"'), "the general guidance stays offered (l28: the quick question's new address)");
   // Owner ١٢٢: the legal opinion is no longer offered to these accounts; «اطلب من محامٍ» is.
   assert.ok(!notice.includes('href="/ai/legal-opinion"'));
   assert.match(notice, /اطلب من محامٍ/);
@@ -99,35 +103,30 @@ test("the /ai layout draws the notice, not the tool, for a signed-in account out
 test("the /ai hub and the quick answer's follow-ups do not offer a lawyer tool to another account", () => {
   const hub = src("app/ai/_hub/hubCards.ts"); // l24: the hub's rules moved out of AiHub.tsx
   assert.ok(hub.includes("if (isLawyerOnlyAiHref(t.href) && !canSeeLawyerTools(user.userType)) return false;"));
-  const qa = src("app/ai/quick-answer/page.tsx");
+  const qa = src("app/ai/assistant/_QuickAnswerMode.tsx"); // l28 item A: the quick question moved into /ai/assistant
   assert.ok(qa.includes('.filter((f) => lawyerTools || !(isLawyerOnlyAiHref(f.href) || f.href === "/ai/analyze"));'));
 });
 
-test("l26: «مفاوض العقود» has a hub card for lawyer, firm and admin while it runs — never for another account", () => {
-  const NEGOTIATOR = "/ai/contract-negotiator";
+test("l28 D (owner ٩): «مفاوض العقود» has no hub card; the review card «مراجعة وتفاوض عقد» is lawyer-only like its page", () => {
+  // Changed on purpose: the l26 negotiator card is gone with its page (a 308 to
+  // /ai/contracts?mode=review). Its place is the review card (contractStudio.test.ts).
+  const REVIEW = "/ai/contracts?mode=review";
   const account = (userType: UserType) => ({ userType, practiceKind: null, country: "SA", permissions: getPermissions(userType, "max") });
   for (const t of ["lawyer", "firm", "admin"] as const) {
     for (const adminShowAll of t === "admin" ? [false, true] : [false]) {
-      const card = hubCardsFor(account(t), false, { negotiatorLive: true, adminShowAll }).find((c) => c.href === NEGOTIATOR);
-      assert.ok(card, `${t}${adminShowAll ? " (all-tools view)" : ""}: no negotiator card while it runs`);
-      assert.equal(card.titleAr, "مفاوض العقود");
-      assert.equal(card.iconKey, "Handshake");
-      assert.equal(card.id, null, "no plan permission: its audience is the lawyer tools' own");
-      assert.equal(
-        hubCardsFor(account(t), false, { negotiatorLive: false, adminShowAll }).some((c) => c.href === NEGOTIATOR),
-        false,
-        `${t}: a card while the tool is switched off`,
-      );
+      const cards = hubCardsFor(account(t), false, { adminShowAll });
+      assert.ok(!cards.some((c) => c.href.startsWith("/ai/contract-negotiator")), t);
+      const card = cards.find((c) => c.href === REVIEW);
+      assert.ok(card, `${t}${adminShowAll ? " (all-tools view)" : ""}: no review card`);
+      assert.equal(card.id, null, "its permission is the contracts card's own (its own branch)");
     }
   }
   for (const t of ["individual", "corporate", "micro", "provider", "government", "ngo"] as const) {
-    assert.equal(hubCardsFor(account(t), false, { negotiatorLive: true }).some((c) => c.href === NEGOTIATOR), false, t);
+    assert.equal(hubCardsFor(account(t), false).some((c) => c.href === REVIEW), false, t);
   }
-  const cards = src("app/ai/_hub/hubCards.ts");
-  assert.ok(cards.includes("if (t.href === CONTRACT_NEGOTIATOR_HREF) return canSeeLawyerTools(user.userType);"), "the explicit lawyer-only branch");
-  // AiHub asks tool-status only for an account the card is for, and keys cards by href (two ids are null).
+  assert.equal(isLawyerOnlyAiHref(REVIEW), true, "the query does not hide the page's rule");
+  // AiHub keys cards by href (some ids are null).
   const hub = src("app/ai/_hub/AiHub.tsx");
-  assert.match(hub, /useLiveTools\(\["contract-negotiator"\], !simulatesConsultant && allowedTools\.some\(\(t\) => t\.href === CONTRACT_NEGOTIATOR_HREF\)\)\.has\("contract-negotiator"\)/);
   assert.match(hub, /<motion\.div\s+key=\{tool\.href\}/);
   assert.doesNotMatch(hub, /key=\{tool\.id\}/);
 });
@@ -185,12 +184,17 @@ test("Q443: shared screens draw a lawyer-tool link only for lawyer, firm and adm
   for (const rel of [
     "app/ai/corp/deal-intel/page.tsx", "app/ai/corp/risk-assessment/page.tsx", "app/ai/debt-collection/page.tsx",
     "app/ai/fee-calculator/page.tsx", "app/ai/templates/page.tsx", "components/translation/TranslationComponents.tsx",
-    "components/draft/DraftPreStep.tsx",
   ]) {
     const body = code(rel);
     assert.ok(!/<Link\s+href="\/ai\/(contracts|wargaming|brief-check)"/.test(body), `${rel}: a plain Link to a lawyer tool`);
     assert.match(body, /<LawyerToolLink[\s\S]{0,40}href="\/ai\//, rel);
   }
+  // l28 item F (owner ٩): the drafter's pre-step card B is no link now: it switches to the review
+  // tab, and the page hands it the switch only for lawyer, firm and admin (never a consultant).
+  const pre = code("components/draft/DraftPreStep.tsx");
+  assert.ok(!/<Link\s+href="\/ai\/(contracts|wargaming|brief-check)"/.test(pre), "DraftPreStep: a plain Link to a lawyer tool");
+  assert.ok(pre.includes("{onOpenReview && ("), "DraftPreStep: card B only with the switch");
+  assert.ok(src("app/ai/draft/page.tsx").includes("const reviewOffered = !user.loading && canSeeLawyerTools(user.userType)"));
   const gate = src("components/ai/LawyerToolLink.tsx");
   assert.ok(gate.includes("if (user.loading || !canSeeLawyerTools(user.userType)) return null;"));
   // l27: «خريطة القضية» (the old canvas is deleted) — the law-card suggestion
@@ -208,6 +212,7 @@ test("Q443: the client welcome bar makes no pending promise", () => {
   assert.ok(!page.includes('href="/ai/consult"'), "the «اسأل ذكاء نظامي · قريباً» button is back");
   assert.ok(!page.includes('href: "/ai/consult"'));
   // Owner ١٢٢: the second card asks a lawyer, not the (lawyer-only) legal opinion.
-  assert.match(page, /const QUICK_SERVICES = \[[\s\S]*href: "\/ai\/quick-answer"[\s\S]*href: "\/dashboard\/client\/consultation\/new"[\s\S]*\];/);
+  // l28 (owner ٩): the quick question's address is «المستشار القانوني الذكي» in its quick mode.
+  assert.match(page, /const QUICK_SERVICES = \[[\s\S]*href: "\/ai\/assistant\?mode=quick"[\s\S]*href: "\/dashboard\/client\/consultation\/new"[\s\S]*\];/);
   for (const t of ["individual", "corporate"]) assert.ok(AI_TOOLS["quick-answer"].roles.includes(t), `quick-answer × ${t}`);
 });

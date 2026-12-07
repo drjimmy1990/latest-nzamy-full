@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { Suspense, useState, useRef, useEffect } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Robot, PaperPlaneTilt, Microphone, Stop, Copy, Check,
   ArrowsClockwise, BookOpen, Gavel, FileText, DownloadSimple, Sparkle, ArrowLeft, X, CaretDown,
   ChatsCircle, ClockCounterClockwise, Trash, MicrophoneSlash,
-  Lightbulb, ShieldCheck, Warning,
+  Lightbulb, ShieldCheck, Warning, CaretLeft, ChatCircleDots,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { asCitations, CitedText, SourceList, stripCitationMarkers, type Citation } from "@/components/ai/CitedAnswer";
@@ -20,7 +22,13 @@ import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import ToolUsableGate from "@/components/ai/ToolUsableGate";
 import { useUser } from "@/hooks/useUser";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
-import { INSUFFICIENT_POINTS_CODE, INSUFFICIENT_POINTS_EVENT } from "@/lib/payments/topUpDraft";
+import { INSUFFICIENT_POINTS_CODE, INSUFFICIENT_POINTS_EVENT, clearToolDraft, draftText, saveToolDraft } from "@/lib/payments/topUpDraft";
+import { useToolDraft } from "@/hooks/useToolDraft";
+import LawyerOnlyToolNotice from "@/components/ai/LawyerOnlyToolNotice";
+import { QuickAnswerMode } from "./_QuickAnswerMode";
+import {
+  ADVISOR_MODES, ADVISOR_MODE_LABELS_AR, ADVISOR_TITLE_AR, advisorModeFor, advisorModeHref, canRunAdvisorChat, type AdvisorMode,
+} from "./_mode";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 type Role = "user" | "assistant";
@@ -152,7 +160,7 @@ function WelcomeScreen({ onPrompt, isDark }: { onPrompt: (t: string) => void; is
         <Robot size={30} weight="duotone" className="text-[#C8A762]" />
       </motion.div>
       <div className="text-center">
-        <h2 className={`text-[18px] font-black mb-1 ${isDark ? "text-white" : "text-zinc-900"}`}>مرحباً، أنا المساعد المتقدم</h2>
+        <h2 className={`text-[18px] font-black mb-1 ${isDark ? "text-white" : "text-zinc-900"}`}>محادثة وتحليل استجوابي</h2>
         <p className={`text-[13px] max-w-sm ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
           مساعدك القانوني الذكي — اسألني عن أي موضوع قانوني، استراتيجية، صياغة، أو بحث تشريعي
         </p>
@@ -210,20 +218,131 @@ function useVoice(onResult: (t: string) => void) {
 }
 
 // ─── Main Page ─────────────────────────────────────────────────────────────────
-/** tool-status before the chat and the price (owner ٤١٧, 8 Nov: lawyers and firms; the mode still decides). */
-export default function AssistantRoute() {
+/**
+ * l28 Track M item A (owner ٩): «المستشار القانوني الذكي». One page, two modes,
+ * each running its own registry tool (ids, prices and roles unchanged):
+ *   - «سؤال سريع» → quick-answer (_QuickAnswerMode.tsx: free questions, the plan
+ *     allowance and the points widget, as on the old /ai/quick-answer);
+ *   - «محادثة وتحليل استجوابي» → assistant (the chat below: direct or grill
+ *     mode, the case context, the conversation the server keeps).
+ * `?mode=quick|chat` opens a mode; otherwise chat for the lawyer and the firm,
+ * the quick question for everyone else (_mode.ts). The edge admits every
+ * signed-in account (the page left LAWYER_ONLY_AI_PAGES); the chat tab shows
+ * another account the lawyer-only notice, and the run route still refuses the
+ * assistant to any role but lawyer and firm. Each mode reads its own tool-status
+ * before any price or form. Both modes stay mounted once drawn, so switching
+ * tabs loses neither a conversation nor an answer.
+ */
+export default function AdvisorRoute() {
   return (
-    <ToolUsableGate
-      tool="assistant"
-      title="المساعد المتقدم — قريباً"
-      description="محادثة قانونية تجيب من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي، مع رابط كل نص. لم يُتح بعد لحسابك."
-    >
-      <AssistantPage />
-    </ToolUsableGate>
+    <Suspense fallback={<p role="status" dir="rtl" className="py-16 text-center text-[12px] text-zinc-500">جارٍ التحميل…</p>}>
+      <AdvisorPage />
+    </Suspense>
   );
 }
 
-function AssistantPage() {
+function AdvisorPage() {
+  const { isDark } = useTheme();
+  const user = useUser();
+  const router = useRouter();
+  const params = useSearchParams();
+  const asked = params.get("mode");
+  const mode = advisorModeFor(asked, user.userType);
+  const chatAllowed = canRunAdvisorChat(user.userType);
+  // The default depends on the account: wait for it unless the address names the mode.
+  const deciding = user.loading && asked !== "quick" && asked !== "chat";
+  // A mode is mounted from its first showing on, then only hidden.
+  const [drawn, setDrawn] = useState<readonly AdvisorMode[]>([]);
+  useEffect(() => {
+    if (deciding || drawn.includes(mode)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDrawn((d) => (d.includes(mode) ? d : [...d, mode]));
+  }, [deciding, mode, drawn]);
+  const shown = (m: AdvisorMode) => !deciding && (m === mode || drawn.includes(m));
+
+  function choose(next: AdvisorMode) {
+    if (next === mode) return;
+    // The address carries the mode, so a top-up round trip comes back to it.
+    router.replace(advisorModeHref(next), { scroll: false });
+  }
+
+  return (
+    <div dir="rtl" className={isDark ? "text-zinc-100" : "text-zinc-900"}>
+      <div className="max-w-5xl mx-auto px-5 md:px-8 pt-5 md:pt-6 space-y-3">
+        {/* ── Breadcrumb ── */}
+        <div className="flex items-center gap-2 text-sm">
+          <Link href="/ai" className={`transition-colors ${isDark ? "text-zinc-500 hover:text-zinc-300" : "text-zinc-400 hover:text-zinc-600"}`}>
+            ذكاء نظامي
+          </Link>
+          <CaretLeft size={12} className={isDark ? "text-zinc-600" : "text-zinc-300"} />
+          <span className={isDark ? "text-zinc-300" : "text-zinc-600"}>{ADVISOR_TITLE_AR}</span>
+        </div>
+
+        {/* ── Header + the two modes ── */}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <div className="w-8 h-8 rounded-xl bg-blue-500/10 flex items-center justify-center">
+                <ChatCircleDots size={18} weight="duotone" className="text-blue-500" />
+              </div>
+              <h1 className={`text-xl font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{ADVISOR_TITLE_AR}</h1>
+            </div>
+            <p className={`text-[13px] ${isDark ? "text-zinc-500" : "text-zinc-500"}`}>
+              سؤال محدد بإجابة مختصرة من نصوص المكتبة، أو محادثة تحليلية تستوضح الوقائع قبل الجواب.
+            </p>
+          </div>
+          <div role="tablist" aria-label="طريقة الاستخدام" className={`flex items-center p-0.5 rounded-xl border text-[12px] font-bold ${isDark ? "border-white/[0.08] bg-zinc-900" : "border-zinc-200 bg-zinc-50"}`}>
+            {ADVISOR_MODES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                id={`advisor-tab-${m}`}
+                aria-controls={`advisor-panel-${m}`}
+                aria-selected={!deciding && mode === m}
+                onClick={() => choose(m)}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${!deciding && mode === m
+                  ? isDark ? "bg-[#C8A762]/15 text-[#C8A762]" : "bg-white text-[#0B3D2E] shadow-sm"
+                  : isDark ? "text-zinc-500 hover:text-zinc-300" : "text-zinc-500 hover:text-zinc-700"}`}
+              >
+                {ADVISOR_MODE_LABELS_AR[m]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {deciding && (
+        <p role="status" className={`py-16 text-center text-[12px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>جارٍ التحقق…</p>
+      )}
+
+      {shown("quick") && (
+        <div role="tabpanel" id="advisor-panel-quick" aria-labelledby="advisor-tab-quick" hidden={mode !== "quick"}>
+          <QuickAnswerMode />
+        </div>
+      )}
+
+      {shown("chat") && (
+        <div role="tabpanel" id="advisor-panel-chat" aria-labelledby="advisor-tab-chat" hidden={mode !== "chat"}>
+          {chatAllowed ? (
+            // tool-status before the chat and the price (owner ٤١٧, 8 Nov: lawyers and firms; the mode still decides).
+            <ToolUsableGate
+              tool="assistant"
+              title="المحادثة والتحليل الاستجوابي — قريباً"
+              description="محادثة قانونية تجيب من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي، مع رابط كل نص. لم تُتح بعد لحسابك."
+            >
+              <AdvisorChat />
+            </ToolUsableGate>
+          ) : (
+            <LawyerOnlyToolNotice userType={user.userType} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdvisorChat() {
   const { isDark } = useTheme();
   const { userType } = useUser();
   const [messages,    setMessages]    = useState<Message[]>([]);
@@ -250,6 +369,12 @@ function AssistantPage() {
 
   const voice = useVoice(t => setInput(p => p ? p + " " + t : t));
 
+  // l28 (T8-Q511a for the chat): back from a top-up, the refused message is in the box again; nothing is sent.
+  useToolDraft("assistant", (d) => {
+    const message = draftText(d, "message");
+    if (message) setInput((cur) => cur || message);
+  });
+
   // T17a: the case list, read once the «قضية محددة» context is chosen.
   useEffect(() => {
     if (context !== "case" || cases !== null) return;
@@ -267,7 +392,7 @@ function AssistantPage() {
     // A one-time read of browser storage after mount (no storage on the server).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setInput(assistantPrefill(handoff));
-    setHandoffNote(`نُقل إلى خانة الرسالة نص من «${handoff.sourceLabel || "أداة أخرى"}»${handoff.truncated ? " (جزؤه الأول فقط لطوله)" : ""} — راجعه واكتب سؤالك ثم أرسله.`);
+    setHandoffNote(`نُقل إلى خانة الرسالة نص من «${handoff.sourceLabel || "أداة أخرى"}»${handoff.truncated ? " (نسخة مختصرة منه لطوله)" : ""} — راجعه واكتب سؤالك ثم أرسله.`);
   }, []);
 
   // Auto-scroll
@@ -308,12 +433,15 @@ function AssistantPage() {
     const answer = await askAssistant({ message: content, context, conversationId, userType, mode, caseId: context === "case" ? caseId || null : null });
     if (answer.conversationId) setConversationId(answer.conversationId);
     if (answer.ok) {
+      clearToolDraft(sessionStorageOrNull(), "assistant");
       setAnswered(n => n + 1);
       if (answer.chargedPoints) setCharged(c => c + (answer.chargedPoints ?? 0));
     } else if (answer.code === INSUFFICIENT_POINTS_CODE) {
       // l21 P-01 (points_enforcement on): this page's own client is not useAiRun,
       // so it opens the /ai layout's top-up modal itself and gives the message back.
       setInput(prev => prev || content);
+      // …and keeps it for the way back from a top-up that leaves the page (useToolDraft above).
+      saveToolDraft(sessionStorageOrNull(), "assistant", { message: content }, Date.now());
       try {
         window.dispatchEvent(new CustomEvent(INSUFFICIENT_POINTS_EVENT, { detail: { tool: "assistant" } }));
       } catch {
@@ -366,7 +494,7 @@ function AssistantPage() {
   const hasChat  = messages.length > 0;
 
   return (
-    <div className={`flex flex-col h-[calc(100vh-76px)] ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
+    <div className={`flex flex-col h-[calc(100vh-190px)] min-h-[480px] mt-3 border-t ${isDark ? "border-white/[0.06] text-zinc-100" : "border-slate-100 text-zinc-900"}`} dir="rtl">
 
       {/* ─── Top bar ─── */}
       <div className={`flex items-center gap-3 px-5 py-3 border-b flex-shrink-0 ${isDark ? "border-white/[0.06] bg-zinc-950" : "border-slate-100 bg-white"}`}>
@@ -375,8 +503,8 @@ function AssistantPage() {
           <Robot size={16} weight="duotone" className="text-[#C8A762]" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className={`text-[13px] font-black ${isDark ? "text-white" : "text-zinc-900"}`}>المساعد المتقدم</p>
-          <p className={`text-[10px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>مساعدك القانوني الذكي</p>
+          <p className={`text-[13px] font-black ${isDark ? "text-white" : "text-zinc-900"}`}>{ADVISOR_MODE_LABELS_AR.chat}</p>
+          <p className={`text-[10px] ${isDark ? "text-zinc-500" : "text-slate-400"}`}>{ADVISOR_TITLE_AR}</p>
         </div>
 
         {/* Q481 / P1-26: answer mode, sent with every message */}
@@ -533,7 +661,7 @@ function AssistantPage() {
             value={input}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            placeholder={voice.listening ? "🎙️ جارٍ الاستماع..." : "اسأل المساعد المتقدم... (Enter للإرسال، Shift+Enter لسطر جديد)"}
+            placeholder={voice.listening ? "🎙️ جارٍ الاستماع..." : "اكتب سؤالك أو وقائع قضيتك... (Enter للإرسال، Shift+Enter لسطر جديد)"}
             rows={1}
             disabled={loading}
             className={`flex-1 bg-transparent text-[13px] resize-none outline-none leading-relaxed max-h-[120px] overflow-y-auto ${

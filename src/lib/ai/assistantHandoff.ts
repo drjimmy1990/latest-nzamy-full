@@ -26,14 +26,16 @@ export function writeAssistantHandoff(
   text: string | null | undefined,
   sourceLabel: string,
   now: number = Date.now(),
+  /** l28 fix round 1 (M5): the caller shortened the text itself (the case brief, requests first). */
+  opts: { shortened?: boolean } = {},
 ): boolean {
   const full = typeof text === "string" ? text.trim() : "";
   if (!full || !storage) return false;
-  const truncated = full.length > ASSISTANT_HANDOFF_MAX_CHARS;
+  const truncated = full.length > ASSISTANT_HANDOFF_MAX_CHARS || opts.shortened === true;
   try {
     storage.setItem(
       ASSISTANT_HANDOFF_KEY,
-      JSON.stringify({ text: truncated ? full.slice(0, ASSISTANT_HANDOFF_MAX_CHARS) : full, sourceLabel: sourceLabel.slice(0, 80), truncated, createdAt: now }),
+      JSON.stringify({ text: full.slice(0, ASSISTANT_HANDOFF_MAX_CHARS), sourceLabel: sourceLabel.slice(0, 80), truncated, createdAt: now }),
     );
     return true;
   } catch {

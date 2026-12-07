@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { Suspense, useState, useCallback, useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Brain, Lightning, ArrowLeft, ArrowRight,
-  Sparkle, ArrowSquareOut,
+  Sparkle, ArrowSquareOut, Envelope, CaretLeft,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { VoiceInput } from "@/components/ui/VoiceInput";
@@ -37,9 +38,18 @@ import { AiOpinionPanel, TeamOrderDivider } from "./_components/AiOpinionPanel";
 import { useToolDraft } from "@/hooks/useToolDraft";
 import { draftText } from "@/lib/payments/topUpDraft";
 import { consultRunInput } from "./_components/aiOpinion";
-import ConsultantReservedGate from "@/components/ai/ConsultantReservedGate";
+import { ReservedLock, useConsultantReserved } from "@/components/ai/ConsultantReservedGate";
+import { useToolUsable } from "@/hooks/useToolUsable";
+import ShortMessagePanel from "./_components/ShortMessagePanel";
+import {
+  LETTERS_PATH, LETTERS_SECTION_TITLE_AR, LETTER_STYLES, lettersViewFor, lettersViewHref, shortDraftApplies,
+  type LetterStyleId, type LettersView,
+} from "./_letters";
 import { useSessionState } from "@/hooks/useSessionState";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
+
+/** l28 item B: the short message (communicate) among «الخطابات والمراسلات». */
+const SHORT_STYLE = LETTER_STYLES.find((s) => s.id === "short")!;
 
 /** P2-3 (batch l12): the opinion keeps its type, step and typed fields for this tab (toolStepState.ts). */
 const OPINION_STEP_TOOL = "legal-opinion-consult";
@@ -110,16 +120,139 @@ function submitErrorMessageAr(err: unknown): string {
 
 // ─── Page ──────────────────────────────────────────────────────────────────────
 
-/** Owner ١٤٦: a consultant meets the reservation lock first (ConsultantReservedGate). */
+/** useSearchParams needs a Suspense boundary for the page to build. */
 export default function AILegalOpinionPage() {
   return (
-    <ConsultantReservedGate tool="legal-opinion-consult">
-      <LegalOpinionWorkspace />
-    </ConsultantReservedGate>
+    <Suspense fallback={<p role="status" dir="rtl" className="py-16 text-center text-[12px] text-zinc-500">جارٍ التحميل…</p>}>
+      <LegalOpinionRoute />
+    </Suspense>
   );
 }
 
-function LegalOpinionWorkspace() {
+/**
+ * l28 Track M item B (owner ٩): `?type=letter` opens «الخطابات والمراسلات»
+ * (the old /ai/communicate is a 308 here), `&style=` one of its options. The
+ * view lives in this state and in the address (kept there so a top-up returns
+ * to it); it is decided here, before the opinion's step machine, so a step kept
+ * from an earlier visit (useSessionState) never hides what the address asked for.
+ *
+ * Owner ١٤٦: a consultant whom the server refuses the legal opinion meets the
+ * reservation lock — but the short message runs `communicate`, which is not
+ * reserved (a consultant who is a firm member runs it), so it is decided first
+ * and keeps its own tool-status gate.
+ */
+function LegalOpinionRoute() {
+  const { isDark } = useTheme();
+  const params = useSearchParams();
+  const router = useRouter();
+  const urlView = lettersViewFor(params.get("type"), params.get("style"));
+  const [view, setView] = useState<LettersView | null>(urlView);
+  const reserved = useConsultantReserved("legal-opinion-consult");
+  const openView = useCallback((next: LettersView | null) => {
+    setView(next);
+    router.replace(next ? lettersViewHref(next) : LETTERS_PATH, { scroll: false });
+  }, [router]);
+  // l28 fix round 1 (M3): the view follows the address while the page is mounted
+  // (a link to another view of this page — the sidebar's «الرأي الفصل», the firm's
+  // short-message row — switches the screen), as /ai/contracts re-applies
+  // ?mode=review. The first render read it already; in-page switches write the
+  // address (openView), so this only moves the screen when something else did.
+  const appliedUrlView = useRef<LettersView | null | undefined>(undefined);
+  useEffect(() => {
+    const before = appliedUrlView.current;
+    appliedUrlView.current = urlView;
+    if (before === undefined || before === urlView) return;
+    setView(urlView);
+  }, [urlView]);
+  // l11 (T8-Q511a): back from a top-up with a short message → its panel
+  // (ShortMessagePanel puts the typed text back itself). l28 fix round 1 (M2):
+  // only when the address names no view or the short message itself, and through
+  // openView, so the address says short too.
+  useToolDraft("communicate", () => {
+    if (shortDraftApplies(params.get("type"), params.get("style"))) openView("short");
+  });
+
+  if (reserved === null) {
+    return <p role="status" dir="rtl" className={`py-16 text-center text-[12px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>جارٍ التحقق…</p>;
+  }
+  if (view === "short") {
+    return (
+      <LettersFrame isDark={isDark} title={SHORT_STYLE.label} onBack={() => openView(reserved ? null : "menu")}>
+        <ShortMessagePanel isDark={isDark} />
+      </LettersFrame>
+    );
+  }
+  if (reserved) return <ReservedOpinion isDark={isDark} onShort={() => openView("short")} />;
+  return <LegalOpinionWorkspace view={view} openView={openView} />;
+}
+
+/** The reservation lock, and under it the short message when tool-status lets this account run it. */
+function ReservedOpinion({ isDark, onShort }: { isDark: boolean; onShort: () => void }) {
+  const shortUsable = useToolUsable("communicate");
+  return (
+    <>
+      <ReservedLock />
+      {shortUsable === true && (
+        <div className="max-w-2xl mx-auto px-4 pb-16 -mt-6" dir="rtl">
+          <button type="button" onClick={onShort}
+            className={`w-full rounded-2xl border p-4 text-start transition-colors ${isDark ? "border-white/[0.08] bg-zinc-900 hover:border-[#C8A762]/40" : "border-slate-200 bg-white hover:border-[#0B3D2E]/30"}`}>
+            <span className={`flex items-center gap-2 text-[13px] font-bold ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>
+              <Envelope size={16} className="text-[#C8A762]" /> {SHORT_STYLE.label}
+            </span>
+            <span className={`mt-1 block text-[11px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{SHORT_STYLE.desc}</span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A letters view's frame: «الرأي الفصل · الخطابات والمراسلات», its title and the way back. */
+function LettersFrame({ isDark, title, onBack, children }: { isDark: boolean; title: string; onBack: () => void; children: React.ReactNode }) {
+  return (
+    <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
+      <div>
+        <nav aria-label="مسار الصفحة" className={`flex items-center gap-1 text-[11px] mb-2 ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+          <button type="button" onClick={onBack} className="hover:underline">الرأي الفصل</button>
+          <CaretLeft size={10} />
+          <span>{LETTERS_SECTION_TITLE_AR}</span>
+        </nav>
+        <h1 className={`text-xl font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{title}</h1>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * «الخطابات والمراسلات»: the owner's three letter styles (the library-grounded
+ * letter wizard) and the short message (communicate). On the type step under
+ * the quick question, and on its own for a bare ?type=letter.
+ */
+function LettersSection({ isDark, onPick }: { isDark: boolean; onPick: (id: LetterStyleId) => void }) {
+  return (
+    <section aria-labelledby="letters-title" className="mb-6">
+      <div className="flex items-center gap-2 mb-3">
+        <Envelope size={16} weight="duotone" className="text-[#C8A762]" />
+        <h2 id="letters-title" className={`text-[13px] font-bold ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>{LETTERS_SECTION_TITLE_AR}</h2>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {LETTER_STYLES.map((s) => (
+          <button key={s.id} type="button" onClick={() => onPick(s.id)}
+            className={`rounded-2xl border p-4 text-start transition-colors ${isDark ? "border-white/[0.06] bg-zinc-900 hover:border-[#C8A762]/40" : "border-slate-200 bg-white hover:border-[#0B3D2E]/30 shadow-sm"}`}>
+            <span className={`block text-[13px] font-bold mb-1 ${isDark ? "text-white" : "text-zinc-900"}`}>{s.label}</span>
+            <span className={`block text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{s.desc}</span>
+            <span className={`mt-2 block text-[10px] font-bold ${s.tool === "communicate" ? (isDark ? "text-zinc-400" : "text-slate-500") : "text-[#C8A762]"}`}>
+              {s.tool === "communicate" ? "رسالة موجزة فورية" : "توليد آلي فوري مستند إلى المكتبة · مراجعة الفريق اختيارية"}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; openView: (next: LettersView | null) => void }) {
   const { isDark } = useTheme();
 
   // State
@@ -488,6 +621,23 @@ function LegalOpinionWorkspace() {
     }
   }
 
+  // l28 item B (owner ٩): a letters view the address asked for — the four
+  // options on their own («menu»), or one letter style's wizard on its type.
+  // (The short message is drawn by LegalOpinionRoute, outside the reservation.)
+  if (view && view !== "short") {
+    const style = LETTER_STYLES.find((s) => s.id === view);
+    const leave = () => { setSelectedType(""); setCurrentStep("type"); openView(null); };
+    return (
+      <LettersFrame isDark={isDark} title={style ? style.label : LETTERS_SECTION_TITLE_AR} onBack={leave}>
+        {style ? (
+          <LetterWorkflow key={style.id} isDark={isDark} card={card} initialType={style.letterType ?? undefined} onBack={leave} />
+        ) : (
+          <LettersSection isDark={isDark} onPick={(id) => openView(id)} />
+        )}
+      </LettersFrame>
+    );
+  }
+
   return (
     <div className={`p-5 md:p-7 max-w-4xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
 
@@ -598,6 +748,11 @@ function LegalOpinionWorkspace() {
               </div>
             </div>
 
+            {/* l28 item B (owner ٩): «الخطابات والمراسلات» replaces the letter
+                card below (OUTPUT_TYPES keeps «letter»: a kept step, a draft
+                and the stored outputType still use it). */}
+            <LettersSection isDark={isDark} onPick={(id) => openView(id)} />
+
             <div className="flex items-center gap-4 mb-4">
               <div className={`flex-1 h-px ${isDark ? "bg-white/[0.06]" : "bg-slate-200"}`} />
               <p className={`text-[10px] font-black uppercase tracking-wider flex-shrink-0 ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
@@ -607,7 +762,7 @@ function LegalOpinionWorkspace() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {OUTPUT_TYPES.map((ot, i) => {
+              {OUTPUT_TYPES.filter((ot) => ot.id !== "letter").map((ot, i) => {
                 const isSelected = selectedType === ot.id;
                 return (
                   <motion.button key={ot.id} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}

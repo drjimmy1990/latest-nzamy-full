@@ -234,24 +234,23 @@ test("/ai hub: whatever the plan, no account is drawn a card for a dead or missi
     if (r.type) plans.push([...new Set(plans.flat())]);
     for (const permissions of plans) {
       for (const simpleContractLive of [false, true]) {
-        // l26: «مفاوض العقود» is drawn while it runs; the admin's all-tools view is checked too.
-        for (const negotiatorLive of [false, true]) {
-          for (const adminShowAll of r.type === "admin" ? [false, true] : [false]) {
-            const cards = hubCardsFor(
-              { userType: r.type, practiceKind: r.pk ?? null, country: r.country ?? "SA", permissions },
-              simpleContractLive,
-              { negotiatorLive, adminShowAll },
-            );
-            const where = `${r.id}${adminShowAll ? " (all-tools view)" : ""} [${permissions.join(",")}]`;
-            // A plan whose «المستشار الذكي» card went keeps the quick question in its place.
-            if (r.type) assert.ok(cards.length > 0, `${where}: an empty hub`);
-            // AiHub.tsx keys each card by its href (the negotiator's id is null).
-            const hrefs = cards.map((c) => c.href);
-            assert.equal(new Set(hrefs).size, hrefs.length, `${where}: two cards share an href`);
-            for (const card of cards) {
-              for (const p of problemsOf({ href: card.href, badge: card.badgeAr ?? card.badge, label: card.titleAr, sub: card.descAr }, r.type)) {
-                problems.push(`${r.id}: ${p}`);
-              }
+        // The admin's all-tools view is checked too. (l28 D: the negotiator's card,
+        // drawn while it ran, is gone with its page.)
+        for (const adminShowAll of r.type === "admin" ? [false, true] : [false]) {
+          const cards = hubCardsFor(
+            { userType: r.type, practiceKind: r.pk ?? null, country: r.country ?? "SA", permissions },
+            simpleContractLive,
+            { adminShowAll },
+          );
+          const where = `${r.id}${adminShowAll ? " (all-tools view)" : ""} [${permissions.join(",")}]`;
+          // A plan whose «المستشار الذكي» card went keeps the quick question in its place.
+          if (r.type) assert.ok(cards.length > 0, `${where}: an empty hub`);
+          // AiHub.tsx keys each card by its href (the review card's id is null).
+          const hrefs = cards.map((c) => c.href);
+          assert.equal(new Set(hrefs).size, hrefs.length, `${where}: two cards share an href`);
+          for (const card of cards) {
+            for (const p of problemsOf({ href: card.href, badge: card.badgeAr ?? card.badge, label: card.titleAr, sub: card.descAr }, r.type)) {
+              problems.push(`${r.id}: ${p}`);
             }
           }
         }
@@ -271,14 +270,12 @@ test("/ai hub, l26: the admin's all-tools view draws no dead card either (owner,
   const allowed = allowedHubTools(admin).map((c) => c.href);
   for (const href of DEAD) assert.ok(allowed.includes(href), `${href} is not offered to the admin at all`);
   for (const simpleContractLive of [false, true]) {
-    for (const negotiatorLive of [false, true]) {
-      const cards = hubCardsFor(admin, simpleContractLive, { adminShowAll: true, negotiatorLive });
-      const hrefs = cards.map((c) => c.href);
-      for (const href of DEAD) assert.ok(!hrefs.includes(href), `${href} is still drawn in the admin's view`);
-      // Still his view: the drafter, then محترف العقود, then the rest; no badge.
-      assert.deepEqual(hrefs.slice(0, 2), ["/ai/draft", "/ai/contracts"]);
-      for (const c of cards) assert.equal(c.badgeAr ?? c.badgeEn ?? c.badge, undefined, c.href);
-    }
+    const cards = hubCardsFor(admin, simpleContractLive, { adminShowAll: true });
+    const hrefs = cards.map((c) => c.href);
+    for (const href of DEAD) assert.ok(!hrefs.includes(href), `${href} is still drawn in the admin's view`);
+    // Still his view: the drafter, then محترف العقود, then the rest; no badge.
+    assert.deepEqual(hrefs.slice(0, 2), ["/ai/draft", "/ai/contracts"]);
+    for (const c of cards) assert.equal(c.badgeAr ?? c.badgeEn ?? c.badge, undefined, c.href);
   }
 });
 

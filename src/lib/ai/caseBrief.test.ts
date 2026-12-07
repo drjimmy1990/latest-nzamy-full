@@ -164,23 +164,33 @@ test("the BriefResult is rebuilt: bounded strings, fixed levels, no extra field,
   assert.equal(AI_TOOLS["case-brief"].validateOutput({ caseCard: {}, story: "" }, {}), null, "no story, no brief");
 });
 
-test("owner ٤٤١ (8 Nov 2026): «عصارة المرفقات» is the tool's only name; the id, page and key stay case-brief", () => {
+test("l28 item E (owner ٩): «إحاطة القضية وطلبات الموكل» is the tool's name; the id, page and key stay case-brief", () => {
+  // Changed on purpose: owner ٤٤١ (8 Nov 2026) made «عصارة المرفقات» the only
+  // name; owner ٩ (6 Dec 2026) renames the tool «إحاطة القضية وطلبات الموكل».
+  // The older names stay gone. The n8n workflow's internal name keeps the
+  // owner-٤٤١ name (no customer reads it, and renaming it is a live n8n change).
   const OLD = ["الموجز القضائي", "الخطوة صفر"];
-  const files = [
+  const RETIRED = "عصارة المرفقات";
+  const appFiles = [
     "src/components/ai/caseBrief/CaseBriefStudio.tsx",
+    "src/components/ai/caseBrief/caseBriefExport.ts",
     "src/app/ai/analyze/_components/AttachmentSqueezer.tsx",
     "src/app/ai/analyze/page.tsx",
     "src/constants/navigation.sidebars.legal.ts",
+    "src/constants/lawyerAiCatalog.ts",
+    "src/app/ai/assistant/_quickAnswer.ts",
+    "src/lib/draftInboxStore.ts",
     "src/lib/ai/toolLabels.ts",
     "src/lib/ai/tools.ts",
-    "n8n/ai/workflows.mjs",
-    "n8n/ai/case-brief.json",
   ];
-  for (const rel of files) {
+  for (const rel of [...appFiles, "n8n/ai/workflows.mjs", "n8n/ai/case-brief.json"]) {
     const text = readFileSync(join(process.cwd(), rel), "utf8");
     for (const name of OLD) assert.ok(!text.includes(name), `${rel} still says «${name}»`);
   }
-  assert.equal(aiToolLabelAr("case-brief"), "عصارة المرفقات");
+  for (const rel of appFiles) {
+    assert.ok(!readFileSync(join(process.cwd(), rel), "utf8").includes(RETIRED), `${rel} still says «${RETIRED}»`);
+  }
+  assert.equal(aiToolLabelAr("case-brief"), "إحاطة القضية وطلبات الموكل");
   assert.equal(AI_TOOL_PAGES["case-brief"], "/ai/analyze");
   assert.ok(AI_TOOLS["case-brief"]);
   const studio = readFileSync(join(process.cwd(), "src/components/ai/caseBrief/CaseBriefStudio.tsx"), "utf8");

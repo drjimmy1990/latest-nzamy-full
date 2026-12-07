@@ -3,6 +3,11 @@
  * reads the result back. The run validates both ends again (tools.ts). The library's
  * verdict on each cited article arrives as `citation_check`.
  *
+ * l28 item D (owner ٩): the page is deleted (a 308 to /ai/contracts?mode=review,
+ * whose clauses carry the stances now). The tool id, its validator and this
+ * module stay, unimported by any screen, so the negotiator's contract is still
+ * pinned by its tests (contractNegotiatorRun.test.ts).
+ *
  * Pure (relative `.ts` imports of pure modules), so `node --test` runs it.
  */
 import { NEGOTIATOR_CLAUSES_MAX, NEGOTIATOR_STANCES, REVIEW_RISKS } from "../../lib/ai/tools.ts";

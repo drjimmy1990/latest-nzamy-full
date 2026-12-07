@@ -220,13 +220,16 @@ test("the library gate itself is untouched: the run route still checks every lib
 });
 
 test("each library tool's screen maps the gate's refusal to its own words", () => {
-  const library = Object.values(AI_TOOLS).filter((t) => t.retrieval).map((t) => t.id).sort();
+  // l28 fix round 1 (item 11), changed on purpose: an optional-retrieval tool (analyze-strength)
+  // is never refused at the library gate (it runs without the texts), so it has no refusal to map.
+  const library = Object.values(AI_TOOLS).filter((t) => t.retrieval && !t.retrieval.optional).map((t) => t.id).sort();
   assert.deepEqual(library, ["assistant", "canvas-card", "floating", "legal-drafter", "legal-opinion-consult", "library-assistant", "quick-answer", "sayegh-v2"]);
   // Q181 (l13): the floating window says the gate's refusal in its own name.
   assert.match(src("components/chatbot/SiteAssistantWidget.tsx"), /libraryToolRefusal\(code, NAME_AR, "individual"\)/);
   // l19 (ق٢٦-٦): the quick answer also names the individual's smart plan, which opens it.
-  assert.match(src("app/ai/quick-answer/page.tsx"), /libraryToolRefusal\(run\.code, "سؤال قانوني سريع", user\.userType, true\)/);
-  assert.match(src("app/ai/assistant/_assistant-client.ts"), /libraryToolRefusal\(code, "المساعد المتقدم", input\.userType \?\? null\)/);
+  assert.match(src("app/ai/assistant/_QuickAnswerMode.tsx"), /libraryToolRefusal\(run\.code, "سؤال قانوني سريع", user\.userType, true\)/);
+  // l28 (owner ٩): the chat's refusal names the merged page, «المستشار القانوني الذكي».
+  assert.match(src("app/ai/assistant/_assistant-client.ts"), /libraryToolRefusal\(code, "المستشار القانوني الذكي", input\.userType \?\? null\)/);
   assert.match(src("app/ai/assistant/page.tsx"), /askAssistant\(\{ message: content, context, conversationId, userType, mode, caseId: context === "case" \? caseId \|\| null : null \}\)/);
   assert.match(src("app/dashboard/business/kanban/_graph-ai-card.ts"), /libraryToolRefusal\([^)]*"اقترح سنداً نظامياً", userType\)/);
   // l27: «خريطة القضية» asks it (the old canvas is deleted)
@@ -245,16 +248,20 @@ test("/ai/draft opens the AI path by the tool's roles, not a typed list", () => 
   assert.match(page, /const consultantBlocked = kind !== null && \(user\.practiceKind === "consultant" \|\| simulatesConsultant\);/);
 });
 
-test("/ai/analyze-strength: tool-status before the form, inside the consultant lock; a visitor gets sign-in and sign-up", () => {
-  const page = src("app/ai/analyze-strength/page.tsx");
+// l28 item C (owner ٩) changed this pin on purpose: the strength analysis is the
+// «تقييم قوة الموقف السريع» path of /ai/wargaming. The route's ConsultantGate
+// covers both paths; /ai/wargaming is PROTECTED, so the visitor's marketing
+// Navbar the old page drew is gone (a visitor is sent to sign in first).
+test("strength path: tool-status before the form, inside the route's consultant lock; sign-in and sign-up kept", () => {
+  const page = src("app/ai/wargaming/_StrengthPath.tsx");
+  const route = src("app/ai/wargaming/page.tsx");
   assert.match(page, /useToolUsable\("analyze-strength"\)/);
-  const gate = page.indexOf("<ConsultantGate>");
-  const usable = page.indexOf("<StrengthUsableGate");
-  assert.ok(gate > 0 && usable > gate, "the usable check sits inside ConsultantGate");
+  const gate = route.indexOf("<ConsultantGate>");
+  const path = route.indexOf("<StrengthPath />");
+  assert.ok(gate > 0 && path > gate, "the strength path sits inside ConsultantGate");
   assert.match(page, /\{signedIn && !report && \(\n\s*<StrengthUsableGate/);
-  assert.ok(page.includes('href="/login?from=%2Fai%2Fanalyze-strength"'));
+  assert.ok(page.includes('href="/login?from=%2Fai%2Fwargaming%3Fpath%3Dstrength"'));
   assert.ok(page.includes('href="/register"'));
-  assert.match(page, /\{isGuest && <Navbar \/>\}/);
 });
 
 test("Q443: the links lead to tools the role may run", () => {
@@ -266,7 +273,8 @@ test("Q443: the links lead to tools the role may run", () => {
   assert.doesNotMatch(labor, /href="\/ai\/analyze-strength"/);
   assert.doesNotMatch(labor, /استشارة مجانية — بدون التزام|أجب على ٤ أسئلة فقط/, "no free consultation is promised");
   const banner = src("components/OnboardingBanner.tsx");
-  assert.match(banner, /\{ label: "استشارة سريعة", href: "\/ai\/quick-answer" \}/);
+  // l28 (owner ٩): the quick question's address is «المستشار القانوني الذكي» in its quick mode.
+  assert.match(banner, /\{ label: "استشارة سريعة", href: "\/ai\/assistant\?mode=quick" \}/);
   // Owner ١٢٢: the legal opinion is lawyer-only, so the banner offers the quick answer instead.
   assert.doesNotMatch(banner, /href: "\/ai\/legal-opinion"/);
   assert.ok(!AI_TOOLS["analyze-strength"].roles.includes("individual"), "owner ٤١٧ (8 Nov): lawyers and firms only");
@@ -324,16 +332,21 @@ test("/ai/draft: a library_tier refusal hands over to the team order, with the n
 });
 
 test("tool-status before the form and price: communicate and assistant whole-page, wargaming and brief-check on the AI box", () => {
-  for (const [file, tool] of [["app/ai/communicate/page.tsx", "communicate"], ["app/ai/assistant/page.tsx", "assistant"]]) {
+  // l28 (owner ٩) changed these pins on purpose: communicate is the short
+  // message of «الرأي الفصل» (item B; its panel is the gated unit), and the
+  // assistant is the chat mode of «المستشار القانوني الذكي» (item A).
+  for (const [file, tool] of [["app/ai/legal-opinion/_components/ShortMessagePanel.tsx", "communicate"], ["app/ai/assistant/page.tsx", "assistant"]]) {
     const page = src(file);
     assert.match(page, new RegExp(`<ToolUsableGate\\n\\s*tool="${tool}"`), file);
-    assert.match(page, /^export default function \w+Route\(\)/m, file);
   }
+  assert.match(src("app/ai/legal-opinion/_components/ShortMessagePanel.tsx"), /^export default function ShortMessagePanel\(/m);
+  assert.match(src("app/ai/assistant/page.tsx"), /^export default function \w+Route\(\)/m);
   const gate = src("components/ai/ToolUsableGate.tsx");
   assert.ok(gate.includes("if (!user.isLoggedIn) return <>{children}</>;"), "a visitor keeps the page's own sign-in handling");
   assert.ok(gate.includes("useToolUsable(tool)"));
 
-  const brief = src("app/ai/brief-check/page.tsx");
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+  const brief = src("app/ai/draft/_BriefReviewTab.tsx");
   assert.ok(brief.includes('const aiUsable = useToolUsable("brief-check");'));
   assert.ok(brief.includes('{reviewScope === "gaps_report" && aiUsable === true && ('));
   assert.ok(brief.indexOf("<ConsultantGate>") < brief.indexOf("function AIBriefCheckPage"), "inside the consultant lock");
@@ -344,9 +357,8 @@ test("tool-status before the form and price: communicate and assistant whole-pag
   assert.ok(war.includes("aiUsable={aiUsable === true}"));
   assert.match(war, /\{aiUsable && \(\n\s*<p[^>]*>\n\s*المحاكاة الفورية: هدف واحد/, "the price line waits for tool-status");
 
-  // contract-negotiator and quick-answer already had it.
-  assert.ok(src("app/ai/contract-negotiator/page.tsx").includes('useToolUsable("contract-negotiator")'));
-  assert.ok(src("app/ai/quick-answer/page.tsx").includes('useToolUsable("quick-answer")'));
+  // quick-answer already had it (contract-negotiator too, until l28 D deleted its page).
+  assert.ok(src("app/ai/assistant/_QuickAnswerMode.tsx").includes('useToolUsable("quick-answer")'));
 });
 
 test("the validators ask «صفتك أو صفة موكّلك» (wording kept from the 7 Nov opening; still true for a lawyer's own case)", () => {

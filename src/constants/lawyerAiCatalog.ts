@@ -47,6 +47,13 @@ export interface LawyerAiTool {
    * exists to stop.
    */
   comingSoon?: true;
+  /**
+   * l28 Track M (owner ٩): this tool now runs inside another row's page (the
+   * owner merged the two). The row KEEPS its permission and pricing key, and
+   * its `href` is where the tool runs now, but the hub and the admin's AI group
+   * draw only the row it was merged into: one card per page.
+   */
+  mergedInto?: LawyerAiPermission;
 }
 
 export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
@@ -65,9 +72,11 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   },
   {
     permission: "ai:quick-answer",
-    href: "/ai/quick-answer",
-    titleAr: "سؤال قانوني سريع",
-    titleEn: "Quick Legal Q&A",
+    // l28 item A (owner ٩): the quick question and the advanced assistant are one
+    // page, «المستشار القانوني الذكي»; this row is its card (ai:assistant merged in).
+    href: "/ai/assistant",
+    titleAr: "المستشار القانوني الذكي",
+    titleEn: "Smart Legal Advisor",
     betaStatus: "priced",
     sidebarPlacement: "core",
     adminPricingKey: "lawyer.ai.quick_answer",
@@ -83,7 +92,12 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   },
   {
     permission: "ai:brief-check",
-    href: "/ai/brief-check",
+    // l28 item F (owner ٩): the «مراجعة وفحص ثغرات مذكرة PDF» tab of «الصائغ القانوني»
+    // (app/ai/draft/_tab.ts BRIEF_REVIEW_HREF). Its own card, not `mergedInto`:
+    // a merge would draw the drafter's card for every plan with ai:brief-check
+    // (a provider's too). Lawyer-only and closed to a consultant by the tab's
+    // rules (LAWYER_ONLY_AI_TABS, CONSULTANT_BLOCKED_TABS).
+    href: "/ai/draft?tab=review",
     // Was «فاحص المذكرات» / "Brief Auditor" — the name of an automatic
     // checker that never existed (the page showed five fixed findings after a
     // timer). /ai/brief-check now places an order the TEAM fulfils (owner
@@ -136,9 +150,12 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   },
   {
     permission: "ai:analyze-strength",
-    href: "/ai/analyze-strength",
-    titleAr: "محلل قوة الموقف",
-    titleEn: "Position Strength Analyzer",
+    // l28 item C (owner ٩): the «تقييم قوة الموقف السريع» path of the simulator
+    // (/ai/wargaming?path=strength).
+    href: "/ai/wargaming",
+    titleAr: "المحاكي الشامل — تقييم قوة الموقف السريع",
+    titleEn: "Litigation Studio — quick position strength",
+    mergedInto: "ai:wargaming",
     // Wave 4: a real points job now (owner's 25-Oct price list), so it is
     // no longer described as free; its badge reads the registry's price.
     betaStatus: "priced",
@@ -148,8 +165,9 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   {
     permission: "ai:analyze",
     href: "/ai/analyze",
-    titleAr: "عصارة المرفقات",
-    titleEn: "Attachment Analyzer",
+    // l28 item E (owner ٩): the case-brief tool's name.
+    titleAr: "إحاطة القضية وطلبات الموكل",
+    titleEn: "Case Brief & Client Requests",
     betaStatus: "priced",
     sidebarPlacement: "core",
     adminPricingKey: "lawyer.ai.analyze",
@@ -271,9 +289,12 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   },
   {
     permission: "ai:communicate",
-    href: "/ai/communicate",
-    titleAr: "المتحدث الذكي",
-    titleEn: "Smart Communicator",
+    // l28 item B (owner ٩): the short message (e-mail / WhatsApp) of
+    // «الخطابات والمراسلات» in «الرأي الفصل» (/ai/legal-opinion?type=letter).
+    href: "/ai/legal-opinion",
+    titleAr: "الرأي الفصل — رسالة قصيرة",
+    titleEn: "Al-Ra'y Al-Fasl — short message",
+    mergedInto: "ai:legal-opinion",
     // The registry charges every run (src/lib/ai/tools.ts), so the hub shows
     // that price, not «بيتا مجاني» (Wave 1 task 4).
     betaStatus: "priced",
@@ -283,8 +304,10 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
   {
     permission: "ai:assistant",
     href: "/ai/assistant",
-    titleAr: "المساعد المتقدم",
-    titleEn: "Advanced Assistant",
+    titleAr: "المستشار القانوني الذكي",
+    titleEn: "Smart Legal Advisor",
+    // l28 item A (owner ٩): the chat mode of the ai:quick-answer row's page.
+    mergedInto: "ai:quick-answer",
     // The registry charges every run (src/lib/ai/tools.ts), so the hub shows
     // that price, not «بيتا مجاني» (Wave 1 task 4).
     betaStatus: "priced",

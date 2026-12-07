@@ -873,7 +873,7 @@ async function applyLibraryReadQuota(req: NextRequest, pathname: string): Promis
 const PROTECTED = [
   "/dashboard",
   "/ai/settings",
-  "/ai/quick-answer",
+  // l28 (owner ٩): /ai/quick-answer is a 308 to /ai/assistant?mode=quick (next.config.ts, which runs first).
   "/ai/vault",
   "/ai/secretary",
   "/ai/legal-opinion",
@@ -887,15 +887,15 @@ const PROTECTED = [
   "/ai/runs",
   // Owner ٤١٧ (8 Nov 2026): the lawyer tools' pages — routeAccess.ts gives
   // each one a lawyer/firm rule, and a rule is read only for a PROTECTED path.
-  "/ai/contract-negotiator",
+  // l28 (owner ٩): /ai/contract-negotiator is a 308 to /ai/contracts?mode=review (next.config.ts).
   "/ai/contract-drafter",
   // l12 simpledraft (owner ١٢٣): the individual's and the business's simplified
   // contract drafter needs an account; the page itself turns away other types.
   "/ai/simple-contract",
-  "/ai/analyze-strength",
+  // l28 (owner ٩): /ai/analyze-strength is a 308 to /ai/wargaming?path=strength (next.config.ts).
   "/ai/najiz-optimizer",
-  "/ai/brief-check",
-  "/ai/communicate",
+  // l28 (owner ٩): /ai/brief-check is a 308 to /ai/draft?tab=review (next.config.ts); /ai/draft is above.
+  // l28 (owner ٩): /ai/communicate is a 308 to /ai/legal-opinion?type=letter (next.config.ts).
   "/ai/assistant",
   // N05-V2 (owner package 13 Nov): the company tools are for a signed-in
   // corporate account (routeAccess.ts rule), and the advisor is not a guest page.
@@ -1256,10 +1256,12 @@ async function proxyRoutes(req: NextRequest) {
 
   // 1c-bis. Owner item ١٧ (1 Dec 2026, batch l24): an address taken out of
   //   every menu ends on a built page, never a 404 or a «قريباً» notice
-  //   (src/constants/navigation.deadRoutes.ts). /ai/micro → /ai/quick-answer
+  //   (src/constants/navigation.deadRoutes.ts). /ai/micro → /ai/assistant
   //   for everyone. /ai/consult: a visitor with no session cookie →
-  //   /ai/quick-answer (which asks him to sign in and brings him back there);
-  //   a signed-in account is sent by its type after the onboarding gate below.
+  //   /ai/assistant (which asks him to sign in and brings him back there);
+  //   a signed-in account is sent after the onboarding gate below. l28 (owner
+  //   ٩): the page picks the mode — chat for a lawyer or a firm, the quick
+  //   question for everyone else.
   const deadPageTarget = deadPageRedirectFor(pathname);
   if (deadPageTarget) return temporaryRedirect(req, deadPageTarget);
   if (pathname === LEGACY_CONSULT_PATH && !hasSupabaseAuthCookie(req.cookies.getAll().map((c) => c.name))) {
@@ -1551,8 +1553,8 @@ async function proxyRoutes(req: NextRequest) {
     }
 
     // ─── Owner item ١٧ (batch l24): /ai/consult by account type ───────────────
-    // The lawyer, the law firm and the admin → the advanced assistant; every
-    // other account → the quick legal question (legacyConsultTarget). An
+    // Every account → «المستشار القانوني الذكي» (legacyConsultTarget, l28), whose
+    // default mode follows the account (chat for a lawyer or a firm). An
     // independent consultant then meets the consultant rule on /ai/assistant
     // like any other link. No profile row → the quick question.
     if (pathname === LEGACY_CONSULT_PATH) {

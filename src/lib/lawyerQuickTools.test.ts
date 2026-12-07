@@ -23,7 +23,8 @@ import { isConsultantBlockedPath } from "./auth/practiceKind.ts";
 test("every quick tool points at an existing page that is not «قريباً»", async () => {
   const problems: string[] = [];
   for (const tool of LAWYER_QUICK_TOOLS) {
-    const file = path.join(process.cwd(), "src", "app", ...tool.href.split("/").filter(Boolean), "page.tsx");
+    // l28 item F (owner ٩): a tile may open a tab of a page (/ai/draft?tab=review): the page is the path.
+    const file = path.join(process.cwd(), "src", "app", ...tool.href.split(/[?#]/)[0].split("/").filter(Boolean), "page.tsx");
     let body: string;
     try {
       body = await readFile(file, "utf8");

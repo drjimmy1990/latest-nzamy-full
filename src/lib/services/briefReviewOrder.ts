@@ -45,7 +45,13 @@ export const BRIEF_REVIEW_SERVICE = "brief_review" as const;
 export const BRIEF_REVIEW_TITLE_AR = "مراجعة وتدقيق مذكرة";
 /** The short form for badges and list chips (admin queue, request lists). */
 export const BRIEF_REVIEW_SHORT_LABEL_AR = "مراجعة مذكرة";
-export const BRIEF_REVIEW_SOURCE_PATH = "/ai/brief-check";
+/**
+ * l28 item F (owner ٩): the review is a tab of «الصائغ القانوني» now
+ * (app/ai/draft/_tab.ts BRIEF_REVIEW_HREF). Old rows keep /ai/brief-check,
+ * which answers 308 to the same tab; nothing reads this path to tell a memo
+ * review apart (isBriefReviewOrder reads metadata.service).
+ */
+export const BRIEF_REVIEW_SOURCE_PATH = "/ai/draft?tab=review";
 /** An existing `service_requests_type_check` value — see the header. */
 export const BRIEF_REVIEW_ORDER_TYPE = "ai_draft" as const;
 
@@ -283,6 +289,24 @@ export function buildBriefReviewOrderBody(
       attachments: [value.memo],
     },
   };
+}
+
+// ─── Who may place one (l28 item F) ──────────────────────────────────────────
+
+/**
+ * l28 item F (owner ٩): the page that placed a memo review, /ai/brief-check, was
+ * the lawyer's and the firm's at the edge (owner ٤١٧ / ٤٤٣; routeAccess.ts reads
+ * profiles.user_type, and the admin passes every rule). It is a tab of /ai/draft
+ * now, which every account opens, so the order route holds the same rule itself;
+ * a consultant is refused there too (Art. 18, assertCourtPractice).
+ */
+export const BRIEF_REVIEW_ORDER_ACCOUNT_TYPES: readonly string[] = ["lawyer", "firm", "admin"];
+export const BRIEF_REVIEW_ROLE_REFUSAL_AR = "مراجعة وتدقيق المذكرات للمحامين ومكاتب المحاماة المرخّصة.";
+/** The profile could not be read: the order is refused, never assumed allowed. */
+export const BRIEF_REVIEW_ACCOUNT_UNREAD_AR = "تعذّر التحقق من نوع حسابك — حاول مجدداً بعد قليل.";
+
+export function briefReviewOrderAllowed(userType: string | null | undefined): boolean {
+  return typeof userType === "string" && BRIEF_REVIEW_ORDER_ACCOUNT_TYPES.includes(userType);
 }
 
 // ─── Reading an order back ───────────────────────────────────────────────────

@@ -519,7 +519,7 @@ export default function ClientDashboard() {
   const QUICK_SERVICES = [
     {
       label: "سؤال قانوني سريع",
-      href: "/ai/quick-answer",
+      href: "/ai/assistant?mode=quick",
       icon: Robot,
       color: "from-[#0B3D2E] to-[#1a6b50]",
       desc: "إجابة مستندة إلى الأنظمة",
@@ -1301,7 +1301,7 @@ export default function ClientDashboard() {
             {/* File 15 row 30 (l9): /ai/consult is the beta gate, so «اسأل» landed
                 on «قريباً». The live general tool every account runs is the quick
                 question (tools.ts REGISTERED_ROLES); it reads ?q= into its box. */}
-            <Link href={`/ai/quick-answer${aiInput.trim() ? `?q=${encodeURIComponent(aiInput.trim().slice(0, 1000))}` : ""}`}>
+            <Link href={`/ai/assistant?mode=quick${aiInput.trim() ? `&q=${encodeURIComponent(aiInput.trim().slice(0, 1000))}` : ""}`}>
               <motion.div
                 whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
                 className="h-full px-4 flex items-center gap-2 bg-[#0B3D2E] hover:bg-[#1a6b4e] text-white text-[13px] font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap"

@@ -80,7 +80,7 @@ test("(a) the lawyer's tools, consultations and the provider side of the market 
   for (const href of [
     "/dashboard/lawyer/contracts", "/dashboard/lawyer/consultations", "/ai/legal-opinion", "/ai/draft", "/ai/contracts",
     "/dashboard/lawyer/clients", "/dashboard/lawyer/documents", "/dashboard/lawyer/finance", "/dashboard/lawyer/vault",
-    "/dashboard/lawyer/cases", "/dashboard/lawyer/marketplace", "/marketplace/collaborate", "/ai/global", "/ai/quick-answer",
+    "/dashboard/lawyer/cases", "/dashboard/lawyer/marketplace", "/marketplace/collaborate", "/ai/global", "/ai/assistant",
   ]) {
     assert.ok(!hrefs.includes(href), `${href} must not be on the consultant sidebar`);
   }

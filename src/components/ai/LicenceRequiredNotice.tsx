@@ -66,7 +66,7 @@ function Body({ verifyHref, firm, isDark }: { verifyHref: string | null; firm: b
           </Link>
         )}
         <Link
-          href="/ai/quick-answer"
+          href="/ai/assistant?mode=quick"
           className={`inline-flex items-center rounded-xl border px-4 py-2 text-[12px] font-bold ${isDark ? "border-white/[0.1] text-zinc-300" : "border-zinc-200 text-zinc-700"}`}
         >
           سؤال قانوني سريع

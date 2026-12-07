@@ -1,6 +1,7 @@
 "use client";
 
-// «عصارة المرفقات» (the lawyer/firm half of /ai/analyze).
+// «إحاطة القضية وطلبات الموكل» (the lawyer/firm half of /ai/analyze; l28 item E,
+// owner ٩, renamed it).
 //
 // WHAT THIS WAS: a fixed report (owner answer ١١٥), then a «قريباً» card after
 // that report was removed. It is now the real case-brief job: the same studio

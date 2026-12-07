@@ -111,7 +111,7 @@ function getEscalationActions(userCategory: UserCategory, category: string) {
       return {
         primaryHref: "/dashboard/micro/requests",
         primaryLabel: "إنشاء طلب للمنشأة",
-        secondaryHref: "/ai/quick-answer",
+        secondaryHref: "/ai/assistant?mode=quick",
         secondaryLabel: "سؤال قانوني سريع",
       };
     case "provider":
@@ -123,14 +123,14 @@ function getEscalationActions(userCategory: UserCategory, category: string) {
       };
     case "government":
       return {
-        primaryHref: "/ai/quick-answer",
+        primaryHref: "/ai/assistant?mode=quick",
         primaryLabel: "سؤال قانوني سريع",
         secondaryHref: "/laws",
         secondaryLabel: "المكتبة القانونية",
       };
     case "ngo":
       return {
-        primaryHref: "/ai/quick-answer",
+        primaryHref: "/ai/assistant?mode=quick",
         primaryLabel: "سؤال قانوني سريع",
         secondaryHref: "/laws",
         secondaryLabel: "المكتبة القانونية",

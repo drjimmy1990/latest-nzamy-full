@@ -471,6 +471,18 @@ test("contract-review prepare: the party as quoted data, risk as a word, two edi
   for (const key of ["defensive_edit", "negotiating_edit", "overall_risk", "missing", "cited"]) assert.ok(p.includes(`"${key}"`), key);
 });
 
+test("l28 D (owner ٩): contract-review asks for three short stances and a fallback per clause, droppable first from the least risky", () => {
+  const body = { ...pkg("contract-review", { represented_party: "المستأجر" }), files: [{ url: "u1" }] };
+  const p = runAll(def("contract-review").prepare, body, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json.prompt as string;
+  assert.ok(p.includes('"stances":{"firm":"","balanced":"","flexible":""},"fallback":""'), "the JSON shape");
+  assert.match(p, /firm موقفاً حازماً، وbalanced موقفاً متوازناً، وflexible موقفاً مرناً/);
+  assert.match(p, /fallback الموقف الاحتياطي/);
+  assert.match(p, /جملة أو جملتان \(حتى ٢٥٠ حرفاً\)/, "short: the output budget holds twenty clauses");
+  assert.match(p, /فاحذف stances وfallback من البنود الأقل خطورة أولاً/, "optional: the edits come first when room runs out");
+  // the stances come under the rate rule that follows them
+  assert.ok(p.indexOf("stances") < p.indexOf("لا تذكر نسبة مئوية"));
+});
+
 test("contract-review prepare: a file that did not download fails the run at once (the app refunds it)", () => {
   const body = { ...pkg("contract-review", { represented_party: "المستأجر" }), files: [{ url: "u1" }] };
   const out = runAll(def("contract-review").prepare, body, [])[0].json;
@@ -490,7 +502,8 @@ test("contract-review parse: Gemini's reply becomes a report the app accepts, an
   const r = runCode(def("contract-review").parse, body, { content: { parts: [{ text: "```json\n" + JSON.stringify(report) + "\n```" }] } })[0].json;
   assert.equal(r.status, "succeeded");
   assert.ok(AI_TOOLS["contract-review"].validateOutput(r.output, {}));
-  assert.equal(def("contract-review").maxOutputTokens, 12000);
+  // l28 D (owner ٩): 12000 → 24000 for the stances (the Ruling is in the def's comment).
+  assert.equal(def("contract-review").maxOutputTokens, 24000);
 });
 
 test("model error: a failed model call becomes a failed result, with the provider's reason kept", () => {

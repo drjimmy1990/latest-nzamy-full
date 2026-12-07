@@ -2,9 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import {
-  ChatCircleDots, CaretLeft, Sparkle, ArrowCounterClockwise,
-} from "@phosphor-icons/react";
+import { Sparkle, ArrowCounterClockwise } from "@phosphor-icons/react";
 import Link from "next/link";
 import { PLAN_ALLOWANCE_COPY, PLAN_ALLOWANCE_TOPUP_HREF } from "@/lib/ai/planAllowance";
 import { useTheme } from "@/components/ThemeProvider";
@@ -33,6 +31,11 @@ import {
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 
 /**
+ * l28 Track M item A (owner ٩): the «سؤال سريع» mode of «المستشار القانوني
+ * الذكي» (/ai/assistant). Moved here verbatim from /ai/quick-answer/page.tsx,
+ * which is now a 308 to /ai/assistant?mode=quick (next.config.ts); only the
+ * page's breadcrumb and title went to the merged page's header.
+ *
  * سؤال قانوني سريع (plan §5 L3): one question → a short answer written only
  * from library texts. The server searches the library, sends the texts to the
  * model, keeps only the citations that name a text it sent, and refunds a
@@ -62,7 +65,7 @@ import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
  * server says this caller may run it.
  */
 
-export default function QuickAnswerPage() {
+export function QuickAnswerMode() {
   const { isDark } = useTheme();
   const usable = useToolUsable("quick-answer");
   if (usable === null) {
@@ -137,7 +140,7 @@ function QuickAnswerTool() {
   // Owner ٤١٧: open to every account (general guidance), but the library's AI tier still gates it.
   const libraryRefusal = run.phase === "error" ? libraryToolRefusal(run.code, "سؤال قانوني سريع", user.userType, true) : null;
   // Art. 18: /ai/wargaming refuses a consultant, so it is not offered to him.
-  // Owner ٤١٧ (8 Nov): «عصارة المرفقات» (/ai/analyze's lawyer half) and the simulator are
+  // Owner ٤١٧ (8 Nov): «إحاطة القضية وطلبات الموكل» (/ai/analyze's lawyer half) and the simulator are
   // lawyer and firm tools, so another account is offered only the legal opinion.
   const lawyerTools = canSeeLawyerTools(user.userType);
   const followUps = QUICK_ANSWER_FOLLOW_UPS
@@ -162,27 +165,9 @@ function QuickAnswerTool() {
 
   return (
     <div className={`max-w-3xl mx-auto p-5 md:p-8 space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
-      {/* ── Breadcrumb ── */}
-      <div className="flex items-center gap-2 text-sm">
-        <Link href="/ai" className={`transition-colors ${isDark ? "text-zinc-500 hover:text-zinc-300" : "text-zinc-400 hover:text-zinc-600"}`}>
-          ذكاء نظامي
-        </Link>
-        <CaretLeft size={12} className={isDark ? "text-zinc-600" : "text-zinc-300"} />
-        <span className={isDark ? "text-zinc-300" : "text-zinc-600"}>سؤال قانوني سريع</span>
-      </div>
-
-      {/* ── Header ── */}
-      <div>
-        <div className="flex items-center gap-2 mb-1">
-          <div className="w-8 h-8 rounded-xl bg-blue-500/10 flex items-center justify-center">
-            <ChatCircleDots size={18} weight="duotone" className="text-blue-500" />
-          </div>
-          <h1 className={`text-xl font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>سؤال قانوني سريع</h1>
-        </div>
-        <p className={`text-[13px] ${muted}`}>
-          سؤال محدد ← إجابة مختصرة من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي، مع رابط كل نص استندت إليه.
-        </p>
-      </div>
+      <p className={`text-[13px] ${muted}`}>
+        سؤال محدد ← إجابة مختصرة من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي، مع رابط كل نص استندت إليه.
+      </p>
 
       {/* ── Question ── */}
       <div className={`${card} p-5 space-y-3`}>

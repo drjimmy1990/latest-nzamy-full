@@ -56,7 +56,7 @@ const ROLES = [
         features: ["استكشاف الثغرات", "توقع أسئلة القاضي", "استراتيجية الاستباق"],
       },
       {
-        href: "/ai/analyze-strength",
+        href: "/ai/wargaming?path=strength",
         icon: ChartLine,
         // Owner answer ١٩٣: no chance-of-winning — strength of the grounds and procedural risks.
         labelAr: "محلل قوة الأسانيد",

@@ -201,7 +201,7 @@ export const CORPORATE_NAV: NavItem[] = [
 // «قريباً» /ai/consult); «اشتراطاتي» left — its page is «قريباً».
 export const MICRO_NAV: NavItem[] = [
   { label: "لوحة التحكم",       labelEn: "Dashboard",     href: "/dashboard/micro" },
-  { label: "استشارة سريعة",     labelEn: "Quick Consult", href: "/ai/quick-answer" },
+  { label: "استشارة سريعة",     labelEn: "Quick Consult", href: "/ai/assistant?mode=quick" },
   { label: "عقودي",              labelEn: "My Contracts",  href: "/dashboard/micro/contracts" },
 ];
 

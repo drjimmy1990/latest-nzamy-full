@@ -119,6 +119,13 @@ export const CORPORATE_SIDEBAR: SidebarGroup[] = [
       { label: "اطلب خدمة جديدة", labelEn: "Request a Service", href: "/dashboard/client/services",     icon: "Plus", badge: "ابدأ هنا" },
       { label: "طلباتي",          labelEn: "My Orders",         href: "/dashboard/client/requests",     icon: "ListChecks" },
       { label: "استشاراتي",       labelEn: "Consultations",     href: "/dashboard/client/consultation", icon: "ChatDots" },
+    ],
+  },
+  // l28 item D (owner ٩): «استوديو العقود» — the business's one contract row under
+  // the heading the hub uses.
+  {
+    title: "استوديو العقود", titleEn: "Contract Studio",
+    items: [
       // Owner ١٢٣ (batch l12): the business's «صائغ العقود المبسّط»; «قيد التفعيل» until the tool is live (liveToolId).
       { label: "صائغ العقود المبسّط", labelEn: "Simple Contract Drafter", href: "/ai/simple-contract", icon: "PencilSimple", badge: "قيد التفعيل", liveToolId: "simple-contract" },
     ],
@@ -151,6 +158,13 @@ export const MICRO_SIDEBAR: SidebarGroup[] = [
     items: [
       { label: "اطلب خدمة", labelEn: "Request a Service", href: "/dashboard/client/services", icon: "Storefront" },
       { label: "طلباتي",    labelEn: "My Requests",       href: "/dashboard/client/requests", icon: "ListChecks" },
+    ],
+  },
+  // l28 item D (owner ٩): «استوديو العقود» — the small business's one contract row
+  // under the heading the hub uses.
+  {
+    title: "استوديو العقود", titleEn: "Contract Studio",
+    items: [
       // l27 (owner q٦٤): the small business has «صائغ العقود المبسّط» like the individual; «قيد التفعيل» until the tool is live (liveToolId).
       { label: "صائغ العقود المبسّط", labelEn: "Simple Contract Drafter", href: "/ai/simple-contract", icon: "PencilSimple", badge: "قيد التفعيل", liveToolId: "simple-contract" },
     ],

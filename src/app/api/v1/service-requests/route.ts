@@ -15,6 +15,12 @@ import { withCaseSearch } from "@/lib/services/caseSearchFilter";
 import { checkOrderIntake, intakeErrorMessageAr, persistedRequestMetadata } from "@/lib/services/intakeGuard";
 import { isPleadingDraftIntake } from "@/lib/services/orderIntake";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
+import {
+  BRIEF_REVIEW_ACCOUNT_UNREAD_AR,
+  BRIEF_REVIEW_ROLE_REFUSAL_AR,
+  BRIEF_REVIEW_SERVICE,
+  briefReviewOrderAllowed,
+} from "@/lib/services/briefReviewOrder";
 import { validateServiceRequestCreate } from "@/lib/services/serviceRequestIntake";
 import { consultationBookingRefusal } from "@/app/api/v1/lawyer/consultations/_scheduleGuard";
 import {
@@ -548,6 +554,22 @@ export async function POST(request: NextRequest) {
       );
     }
     const actorProfile = actorProfileResult.error ? null : actorProfileResult.data;
+    // l28 item F (owner ٩): «مراجعة وتدقيق مذكرة» moved from /ai/brief-check
+    // (lawyer and firm only at the edge, owner ٤١٧ / ٤٤٣) into a tab of
+    // /ai/draft, which every account opens. Its rule is held here: the account
+    // is a lawyer, a firm or the admin (profiles.user_type, as the edge read
+    // it; an unread profile is refused, never assumed), and never a
+    // consultant (Art. 18 — the tab's ConsultantGate is the screen's half).
+    if (intakeCheck.kind === "ok" && intakeCheck.service === BRIEF_REVIEW_SERVICE) {
+      if (!briefReviewOrderAllowed(actorProfile && typeof actorProfile.user_type === "string" ? actorProfile.user_type : null)) {
+        return NextResponse.json(
+          { error: actorProfileResult.error ? BRIEF_REVIEW_ACCOUNT_UNREAD_AR : BRIEF_REVIEW_ROLE_REFUSAL_AR },
+          { status: actorProfileResult.error ? 503 : 403 },
+        );
+      }
+      const consultantRefused = await assertCourtPractice(supabase, user.id);
+      if (consultantRefused) return consultantRefused;
+    }
     const entityScope = resolveServiceRequestEntityScope({
       ...entityIds,
       requestedScope: requestData.entityScope ?? requestData.entity_scope,

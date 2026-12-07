@@ -61,8 +61,10 @@ export interface SidebarItem {
    * until GET /api/v1/ai/tool-status says THIS user may run the tool now; then
    * the sidebar drops it (and the row stays in its own group). Static default:
    * «قريباً» — a doubt never opens a tool (withLiveToolBadges).
+   * l28 fix round 1 (M1): a list when one row opens several tools (the merged
+   * «المستشار القانوني الذكي»: quick-answer and assistant); ANY of them live shows it.
    */
-  liveToolId?: string;
+  liveToolId?: string | readonly string[];
   /**
    * Owner ق٢٦-١: set at run time (withOfficeLocks, navigation.officeLock.ts)
    * on a paid office row while the database says the account is on the free

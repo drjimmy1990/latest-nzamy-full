@@ -52,10 +52,11 @@ interface Row {
 }
 
 const MATRIX: Record<string, Row> = {
-  communicate: { price: [5, 5], paths: ["plain"], starters: [["app/ai/communicate/page.tsx", "ai-modal"]] },
+  // l28 item B (owner ٩): the short message of «الرأي الفصل».
+  communicate: { price: [5, 5], paths: ["plain"], starters: [["app/ai/legal-opinion/_components/ShortMessagePanel.tsx", "ai-modal"]] },
   "najiz-optimizer": { price: [15, 15], paths: ["plain"], starters: [["app/ai/najiz-optimizer/page.tsx", "ai-modal"]] },
   // P-12: 5 points (was 10). An individual's ind-ai month first; the free questions too.
-  "quick-answer": { price: [5, 5], paths: ["free-question", "plan-allowance"], starters: [["app/ai/quick-answer/page.tsx", "ai-modal"]] },
+  "quick-answer": { price: [5, 5], paths: ["free-question", "plan-allowance"], starters: [["app/ai/assistant/_QuickAnswerMode.tsx", "ai-modal"]] },
   "library-assistant": {
     price: [5, 5],
     paths: ["free-question", "founder-credit"],
@@ -69,9 +70,11 @@ const MATRIX: Record<string, Row> = {
   },
   "canvas-card": { price: [10, 10], paths: ["plain"], starters: [["app/dashboard/business/kanban/_graph-ai-card.ts", "own-link"]] },
   "case-brief": { price: [30, 150], paths: ["plain"], starters: [["components/ai/caseBrief/CaseBriefStudio.tsx", "ai-modal"]] },
-  "brief-check": { price: [200, 200], paths: ["plain"], starters: [["app/ai/brief-check/page.tsx", "ai-modal"]] },
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+  "brief-check": { price: [200, 200], paths: ["plain"], starters: [["app/ai/draft/_BriefReviewTab.tsx", "ai-modal"]] },
   wargaming: { price: [75, 150], paths: ["founder-credit"], starters: [["app/ai/wargaming/page.tsx", "ai-modal"]] },
-  "analyze-strength": { price: [75, 75], paths: ["plain"], starters: [["app/ai/analyze-strength/page.tsx", "ai-modal"]] },
+  // l28 item C (owner ٩): a path of the simulator.
+  "analyze-strength": { price: [75, 75], paths: ["plain"], starters: [["app/ai/wargaming/_StrengthPath.tsx", "ai-modal"]] },
   "contract-drafter": { price: [500, 500], paths: ["plain"], starters: [["app/ai/contract-drafter/page.tsx", "ai-modal"]] },
   "legal-opinion-consult": { price: [100, 100], paths: ["founder-credit"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
   "legal-opinion-letter": {
@@ -85,7 +88,9 @@ const MATRIX: Record<string, Row> = {
   // l26: its one starter is the studio in /ai/draft (the admin page's test form is gone). Its kinds' prices are the drafter's.
   "sayegh-v2": { price: [200, 1500], paths: ["plain"], starters: [["components/ai/sayegh/SayeghV2Studio.tsx", "ai-modal"]] },
   "contract-review": { price: [250, 250], paths: ["plain"], starters: [["app/ai/contracts/page.tsx", "ai-modal"]] },
-  "contract-negotiator": { price: [150, 150], paths: ["plain"], starters: [["app/ai/contract-negotiator/page.tsx", "ai-modal"]] },
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): the tool id and its price stay
+  // (old runs, the ledger), and no screen starts it any more.
+  "contract-negotiator": { price: [150, 150], paths: ["plain"], starters: [] },
   "simple-contract": {
     price: [100, 100],
     paths: ["admin-price", "plan-allowance"],
@@ -186,7 +191,7 @@ test("P-01: every place that starts a priced tool answers a short balance with �
 test("P-01: an ind-ai subscriber whose month is used and whose points are short (402 plan_allowance_used) gets the wallet top-up link", () => {
   // useAiRun opens the modal only on insufficient_points; the two plan-allowance tools answer this code on the page.
   assert.match(read("lib/ai/runCore.ts"), /code: "plan_allowance_used",\s*price,\s*topupHref: PLAN_ALLOWANCE_TOPUP_HREF/);
-  for (const page of ["app/ai/quick-answer/page.tsx", "app/ai/simple-contract/_components/SimpleContractTool.tsx"]) {
+  for (const page of ["app/ai/assistant/_QuickAnswerMode.tsx", "app/ai/simple-contract/_components/SimpleContractTool.tsx"]) {
     const src = read(page);
     assert.match(src, /plan_allowance_used[\s\S]{0,400}?PLAN_ALLOWANCE_COPY\.topupLink/, page);
   }
