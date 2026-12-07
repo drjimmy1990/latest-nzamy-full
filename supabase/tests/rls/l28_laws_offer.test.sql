@@ -315,6 +315,12 @@ begin
     if (r ->> 'ok')::boolean is not true or public.laws_offer_stage(now()) <> 'paid150' then
       raise exception 'T6 FAIL: a forced past start answered % (stage %)', r, public.laws_offer_stage(now());
     end if;
+    -- re-asserting the STORED start needs no p_force even though its free stage is over: the
+    -- documented repair after a stray re-run of 20261220_11 / 20261224_10 (now() is fixed in this block)
+    r := public.laws_offer_set_stage1_start(now() - interval '11 days');
+    if (r ->> 'ok')::boolean is not true or (r ->> 'key_changed')::boolean or (r ->> 'campaign_rows_changed')::int <> 0 then
+      raise exception 'T6 FAIL: re-asserting the stored (over) start answered %', r;
+    end if;
     raise exception using errcode = 'ZZ999', message = 'rollback';
   exception when sqlstate 'ZZ999' then null;
   end;
