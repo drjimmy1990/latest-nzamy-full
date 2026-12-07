@@ -137,11 +137,12 @@ test("item 11: no libraryAccess / retrieve wired (a caller without the library) 
 });
 
 test("item 11: no searches, nothing found, or the sources not stored — the run goes on without texts", async () => {
-  for (const [name, o, dbo] of [
+  const cases: [string, Parameters<typeof deps>[1], Parameters<typeof db>[1]][] = [
     ["no searches", { queries: [] }, {}],
     ["nothing found", { found: { sources: [], map: {} } }, {}],
     ["store failed", {}, { failSourceStore: true }],
-  ] as const) {
+  ];
+  for (const [name, o, dbo] of cases) {
     const { client, log } = db("analyze-strength", dbo);
     const calls: Call[] = [];
     const r = await startRunWith(client as never, deps(calls, o), LAWYER, { tool: "analyze-strength", input: strength, idempotencyKey: "key-abcdef05" });
