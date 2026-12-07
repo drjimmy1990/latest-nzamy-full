@@ -81,3 +81,17 @@ test("foldArabic unifies the spellings a phone keyboard produces", () => {
   assert.equal(foldArabic("ﻻ"), "لا", "presentation forms → letters (NFKC)");
   assert.equal(foldArabic(null), "");
 });
+
+// Owner's live test (package 2026-12-07, reply 42acf6e2): the lib30 templates'
+// buttons came in as plain text and fell to "text" — no auto-reply was sent.
+test("the lib30 templates' buttons: video / brochure / offer details trigger the auto-reply, «إيقاف العروض» stops", () => {
+  for (const title of ["الفيديو ورابط التفعيل", "بروشور الترقية", "تفاصيل وشروط العرض"]) {
+    assert.equal(classifyReply({ text: title, interactiveId: null }, KEYWORDS), "video_brochure", title);
+    assert.equal(classifyReply({ interactiveId: title }, KEYWORDS), "video_brochure", `${title} (interactiveId)`);
+  }
+  assert.equal(classifyReply({ text: "إيقاف العروض" }, KEYWORDS), "stop");
+  assert.equal(classifyReply({ text: "ايقاف العروض" }, []), "stop", "whatever the saved keywords say");
+  // still the WHOLE message only
+  assert.equal(classifyReply({ text: "هل يمكن إيقاف العروض لاحقاً؟" }, KEYWORDS), "text");
+  assert.equal(classifyReply({ text: "أريد تفاصيل وشروط العرض والسعر" }, KEYWORDS), "text");
+});
