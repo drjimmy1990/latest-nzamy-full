@@ -120,10 +120,12 @@ const noTrailer = (s: string) => !s.includes("أسئلة مقترحة") && !s.in
 
 test("a good trailer (the sentinel line, or the plain heading): the answer alone in its field, the questions in `followups`, and the trailer's markers never cited", () => {
   for (const { tool, field, body } of TOOLS) {
-    for (const head of HEADS) {
-      const r = parseWith(tool, body, `${ANSWER}\n\n${head}\n- ما مدة الإنذار؟\n- هل تُحسب الإجازات [S3]؟\n- كيف تُحسب المكافأة عند الفصل؟`);
+    // A cited item is body text under a plain heading (final review I-1), so [S3] is tried under the sentinel only.
+    for (const [head, mid] of [[SENT, "هل تُحسب الإجازات [S3]؟"], ["أسئلة مقترحة:", "ما مدة التجربة؟"]] as const) {
+      const r = parseWith(tool, body, `${ANSWER}\n\n${head}\n- ما مدة الإنذار؟\n- ${mid}\n- كيف تُحسب المكافأة عند الفصل؟`);
       assert.equal(r.status, "succeeded", tool);
-      assert.deepEqual(r.output, { [field]: ANSWER, followups: ["ما مدة الإنذار؟", "كيف تُحسب المكافأة عند الفصل؟"] }, `${tool}: ${head}`);
+      const kept = head === SENT ? ["ما مدة الإنذار؟", "كيف تُحسب المكافأة عند الفصل؟"] : ["ما مدة الإنذار؟", "ما مدة التجربة؟", "كيف تُحسب المكافأة عند الفصل؟"];
+      assert.deepEqual(r.output, { [field]: ANSWER, followups: kept }, `${tool}: ${head}`);
       assert.deepEqual(r.citations, ["S2", "S1"], `${tool}: [S3] in a suggestion is not a citation`);
       // The app's checker keeps the field as the parser wrote it.
       assert.deepEqual(AI_TOOLS[tool].validateOutput(r.output, {}), r.output, tool);
@@ -149,8 +151,10 @@ test("the sentinel's other forms: bold, a space for the underscore, inner spaces
 
 test("the plain heading's other forms (bold, heading, no colon, a separator line) and numbered items are read; at most three", () => {
   const { tool, field, body } = TOOLS[1];
+  // A fourth item is read only under the sentinel: under a plain heading it makes the list the answer's own (final review I-1).
   for (const head of ["**أسئلة مقترحة:**", "### أسئلة مقترحة", "أسئلة مقترحة", "- أسئلة مقترحة :", SENT]) {
-    const r = parseWith(tool, body, `${ANSWER}\n---\n${head}\n1. ما مدة الإنذار؟\n٢) هل يجوز الفسخ؟\n3- ما الأثر؟\n4. ما المهلة؟`);
+    const fourth = head === SENT ? "\n4. ما المهلة؟" : "";
+    const r = parseWith(tool, body, `${ANSWER}\n---\n${head}\n1. ما مدة الإنذار؟\n٢) هل يجوز الفسخ؟\n3- ما الأثر؟${fourth}`);
     assert.deepEqual(r.output, { [field]: ANSWER, followups: ["ما مدة الإنذار؟", "هل يجوز الفسخ؟", "ما الأثر؟"] }, head);
   }
 });
@@ -167,9 +171,9 @@ test("every numbering form is read: «١،», «2،», «(1)», «( ٢ )», a lo
 
 test("the plain heading sharing a line: with the first question, or at the end of the answer's last line", () => {
   for (const { tool, field, body } of TOOLS) {
-    const same = parseWith(tool, body, `${ANSWER}\nأسئلة مقترحة: - ما مدة الإنذار في نظام العمل السعودي؟\n- هل يجوز الفسخ [S3]؟\n- ما الأثر؟`);
-    assert.deepEqual(same.output, { [field]: ANSWER, followups: ["ما مدة الإنذار في نظام العمل السعودي؟", "ما الأثر؟"] }, tool);
-    assert.deepEqual(same.citations, ["S2", "S1"], `${tool}: [S3] in a suggestion is not a citation`);
+    const same = parseWith(tool, body, `${ANSWER}\nأسئلة مقترحة: - ما مدة الإنذار في نظام العمل السعودي؟\n- هل يجوز الفسخ؟\n- ما الأثر؟`);
+    assert.deepEqual(same.output, { [field]: ANSWER, followups: ["ما مدة الإنذار في نظام العمل السعودي؟", "هل يجوز الفسخ؟", "ما الأثر؟"] }, tool);
+    assert.deepEqual(same.citations, ["S2", "S1"], tool);
     const bold = parseWith(tool, body, `${ANSWER}\n**أسئلة مقترحة:** **ما الأثر؟**`);
     assert.deepEqual(bold.output, { [field]: ANSWER, followups: ["ما الأثر؟"] }, tool);
     const inline = parseWith(tool, body, `${ANSWER} أسئلة مقترحة:\n- ما مدة الإنذار؟\n- هل يجوز الفسخ؟`);
@@ -240,8 +244,6 @@ test("a stray sentinel mid-sentence never splits; the token alone leaves the ans
 test("a malformed or half-written trailer: a clean answer and no suggestions", () => {
   const cases = [
     `${ANSWER}\n\nأسئلة مقترحة:`,
-    `${ANSWER}\n\nأسئلة مقترحة:\n- ما مدة الإن`,
-    `${ANSWER}\n\nأسئلة مقترحة:\nما مدة الإنذار؟ وهل يجوز الفسخ؟`,
     `${ANSWER}\n\nأسئلة مقترحة:\n- راجع https://example.com؟\n- {x}؟`,
     `${ANSWER}\n\nأسئلة مقتر`,
     `${ANSWER}\n\nأسئلة`,
@@ -257,6 +259,10 @@ test("a malformed or half-written trailer: a clean answer and no suggestions", (
       assert.equal(r.status, "succeeded", `${tool}: ${text}`);
       assert.deepEqual(r.output, { [field]: ANSWER }, `${tool}: ${JSON.stringify(text)}`);
       assert.deepEqual(r.citations, ["S2", "S1"]);
+    }
+    // Under a PLAIN heading a line that is not a bulleted question makes the list the answer's own (final review I-1).
+    for (const text of [`${ANSWER}\n\nأسئلة مقترحة:\n- ما مدة الإن`, `${ANSWER}\n\nأسئلة مقترحة:\nما مدة الإنذار؟ وهل يجوز الفسخ؟`]) {
+      assert.deepEqual(parseWith(tool, body, text).output, { [field]: text }, `${tool}: ${JSON.stringify(text)}`);
     }
   }
 });
@@ -425,5 +431,35 @@ test("re-review I-5: a plain «أسئلة مقترحة» list inside the answer 
     // At the very end of the reply it is still a trailer.
     const end = parseWith(tool, body, `${ANSWER}\n\nأسئلة مقترحة:\n- ما مدة الإنذار؟`);
     assert.deepEqual(end.output, { [field]: ANSWER, followups: ["ما مدة الإنذار؟"] }, tool);
+  }
+});
+
+test("final-review I-1: a plain «أسئلة مقترحة» list ending the reply stays the answer's when it has more than three items, cites a source, or holds a line that is not a bulleted question", () => {
+  const INTRO = "هذه أسئلة لمناقشة الشاهد بحسب نظام الإثبات [S1].";
+  const PLAIN_INTRO = "إليك أسئلة لمناقشة الشاهد.";
+  const cases: Array<[string, string, string[]]> = [
+    // R1: a cited intro, then five witness questions.
+    [`${INTRO}\n\nأسئلة مقترحة:\n- هل كنت حاضراً وقت الواقعة؟\n- متى وصلت؟\n- من كان معك؟\n- ماذا رأيت؟\n- هل تعرف الطرفين؟`, "R1", ["S1"]],
+    // R2: an uncited intro, then three questions, two of them citing the library.
+    [`${PLAIN_INTRO}\n\nأسئلة مقترحة:\n- هل كنت حاضراً بحسب المحضر [S2]؟\n- هل تتفق إفادتك مع المادة [S3]؟\n- متى وصلت؟`, "R2", ["S2", "S3"]],
+    // R3: an uncited intro, then four questions.
+    [`${INTRO}\n\nأسئلة مقترحة:\n- هل كنت حاضراً؟\n- متى وصلت؟\n- من كان معك؟\n- ماذا رأيت؟`, "R3", ["S1"]],
+    // Lines that are not bulleted questions: an instruction, a paragraph.
+    [`${INTRO}\n\n**أسئلة مقترحة:**\n1. اسأل الشاهد عن وقت وصوله\n2. هل رأى الواقعة؟`, "instruction", ["S1"]],
+    [`${INTRO}\n\nأسئلة مقترحة:\nما مدة الإنذار؟ وهل يجوز الفسخ؟`, "paragraph", ["S1"]],
+  ];
+  for (const { tool, field, body } of TOOLS) {
+    for (const [text, name, cited] of cases) {
+      const r = parseWith(tool, body, text);
+      assert.equal(r.status, "succeeded", `${tool}: ${name}`);
+      assert.deepEqual(r.output, { [field]: text }, `${tool}: ${name} stays whole, no suggestions`);
+      assert.deepEqual(r.citations, cited, `${tool}: ${name} keeps its markers`);
+    }
+    // R4, the legitimate trailer shape, still splits; so does the same list under the sentinel.
+    const r4 = parseWith(tool, body, `${ANSWER}\n\n**أسئلة مقترحة:**\n1. ما مدة الإنذار؟\n2. هل يجوز الفسخ؟`);
+    assert.deepEqual(r4.output, { [field]: ANSWER, followups: ["ما مدة الإنذار؟", "هل يجوز الفسخ؟"] }, `${tool}: R4`);
+    const sent = parseWith(tool, body, `${ANSWER}\n\n${SENT}\n- ما مدة الإنذار؟\n- هل يجوز الفسخ [S3]؟\n- من كان معك؟\n- ماذا رأيت؟`);
+    assert.deepEqual(sent.output, { [field]: ANSWER, followups: ["ما مدة الإنذار؟", "من كان معك؟", "ماذا رأيت؟"] }, `${tool}: the sentinel is always a trailer`);
+    assert.deepEqual(sent.citations, ["S2", "S1"], tool);
   }
 });

@@ -505,6 +505,8 @@ const cited = cards.map((c) => c.sid);`;
  * 4. A marker cut off at the very end is removed: a sentinel from «[[» on, or
  *    a plain one alone on its line (or after a space once it reaches «أسئلة م»).
  * With no marker, `t` is not touched. A reply that is only the block is not an answer.
+ * A plain heading (no sentinel) splits only at the very end, after an answer, over at most
+ * three bulleted questions with no source ids; any other plain list is the answer's own.
  */
 const FOLLOWUP_SPLIT = String.raw`const FU_MARK = 'أسئلة مقترحة';
 const followups = [];
@@ -548,7 +550,20 @@ const followups = [];
     const after = lines.slice(end).join('\n').trim();
     // A plain heading is a trailer only when it ENDS the reply and leaves an answer before it;
     // inside the answer, or as the whole reply, it is the answer's own list (re-review I-5).
-    const isTrailer = !plain || (!after && !!head);
+    // And only in the asked-for shape: at most three bulleted questions with no source ids.
+    // More, a cited one, or any other line means the user asked for that list (final review I-1).
+    const SRC = /[\[［【]\s*[Ss]\s*[0-9٠-٩]/;
+    const shaped = () => {
+      let n = tail ? 1 : 0;
+      if (tail && SRC.test(tail)) return false;
+      for (const line of lines.slice(L + 1, end)) {
+        if (/^\s*$/.test(line) || markLine(line)) continue;
+        if (!BULLET.test(line) || !ENDS_Q.test(line) || SRC.test(line)) return false;
+        n++;
+      }
+      return n <= 3;
+    };
+    const isTrailer = !plain || (!after && !!head && shaped());
     if (asked && isTrailer) {
       const items = [tail];
       for (const line of lines.slice(L + 1, end)) if (BULLET.test(line)) items.push(line);
