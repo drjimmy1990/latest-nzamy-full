@@ -194,10 +194,24 @@ test("D2: a failed grant read is 503 (never a guess), nothing written; a missing
   }
 });
 
-test("D2: a top-up and a plan are not read against the library grants", async () => {
-  const { client: admin, log } = db({ grants: [couponGrant()], redemptions: [{ library_grant_id: GRANT }] });
-  const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW }, input({ itemId: "lawyer-pro", billing: "yearly" }));
+// review m3: a real top-up, and a plan that reaches step 3a (ranks given), while a free library grant runs
+test("D2: a top-up is sold while a free library grant runs — the grants are never read", async () => {
+  const { client: admin, log } = db({ userType: "individual", grants: [couponGrant()], redemptions: [{ library_grant_id: GRANT }] });
+  const m = moyasar();
+  const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW, ranks: RANKS }, input({ itemId: "topup-100", billing: "once" }));
   assert.equal(r.status, 200);
+  assert.equal(inserts(log).length, 1);
+  assert.equal((inserts(log)[0].payload as { item_id: string }).item_id, "topup-100");
+  assert.equal(m.intents.length, 1);
+  assert.equal(log.filter((q) => q.table === "library_access_grants").length, 0);
+});
+
+test("D2: a plan passes 3a (its held plans read) while a free library grant runs — the grants are never read", async () => {
+  const { client: admin, log } = db({ grants: [couponGrant()], redemptions: [{ library_grant_id: GRANT }] });
+  const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "lawyer-pro", billing: "yearly" }));
+  assert.equal(r.status, 200);
+  assert.equal(inserts(log).length, 1);
+  assert.ok(log.some((q) => q.table === "subscriptions" && q.op === "select"), "step 3a ran");
   assert.equal(log.filter((q) => q.table === "library_access_grants").length, 0);
 });
 

@@ -15,6 +15,7 @@ import { COUPON_INVALID_AR, GRANT_CODE_AT_CHECKOUT_CODE } from "./couponRules.ts
 import { redeemCouponWith } from "./couponRedeemCore.ts";
 import { validateCouponWith } from "./couponServer.ts";
 import { startCheckoutWith, type CheckoutDeps } from "./checkoutCore.ts";
+import { ALREADY_ENTITLED_CODE, alreadyEntitledLibraryAr } from "./alreadyEntitled.ts";
 import {
   ALREADY_REDEEMED_CODE,
   BILLING_HREF,
@@ -28,6 +29,10 @@ const USER = "00000000-0000-0000-0000-0000000016b1";
 const RED = "00000000-0000-0000-0000-0000000016c1";
 const GRANT = "00000000-0000-0000-0000-0000000016d1";
 const NOW = new Date("2026-12-07T10:00:00Z");
+const LIVE_GRANT = {
+  id: "00000000-0000-0000-0000-0000000016d1", source: "admin", plan_ref: "lib-q2", revoked_at: null,
+  starts_at: "2026-12-07T09:00:00Z", ends_at: "2027-06-05T09:00:00Z",
+};
 const RANKS = { free: 0, ai: 1, pro: 2, max: 3, corp: 4, shield: 5, enterprise: 6 } as never;
 const RECEIPT_HREF = `/dashboard/billing/activation/${RED}`;
 
@@ -62,7 +67,8 @@ function db(o: Opts = {}, over?: FakeHandler) {
       if (red && "code" in red) return { error: red };
       return { data: red ? [red] : [] };
     }
-    if (q.table === "library_access_grants") return { data: o.grantLive === false ? [] : [{ id: GRANT }] };
+    // review m3: the real row (DRASHRAF99: lib-q2, source admin, 180 days) — every reader sees the same grant
+    if (q.table === "library_access_grants") return { data: o.grantLive === false ? [] : [LIVE_GRANT] };
     if (q.table === "coupon_usage") return { data: o.paidUse ? [{ id: 1 }] : [] };
     if (q.table === "payment_orders" && q.op === "select") return { data: [] };
     if (q.table === "payment_orders" && q.op === "insert") return { data: { id: "ord-new" } };
@@ -166,22 +172,45 @@ test("D3 preview: a 100 % discount code he activated, and a discount code he pai
   assert.equal((p.body as { error: string }).error, USED_IN_ORDER_AR);
 });
 
-test("D3 checkout 3b: the same answer and nothing written", async () => {
-  const { client, log } = db({ redemption: { id: RED, library_grant_id: GRANT } }, (q) =>
-    // no free library grant runs for 2e (only the redemption read above)
-    q.table === "library_access_grants" && q.filters.some(([, c]) => c === "user_id") && !q.filters.some(([, c]) => c === "id") ? { data: [] } : undefined,
-  );
+// Review m3: as in production — the grant DRASHRAF99 wrote is the one D2's step 2e reads. At
+// CHECKOUT the item check (2e) answers before the code (3b): «you already hold it, no need to pay»
+// with its destination is the right answer to «sell me this item». The code-specific answer (his
+// receipt) is the code field's: the preview above (POST /coupons/validate, called first on
+// /checkout) and the box. Once the grant has ended, checkout's 3b gives that answer.
+function checkoutClient() {
   const intents: unknown[] = [];
   const m = {
     async listPaymentsByOrder() { return { ok: true as const, data: [] }; },
     async createIntent(i: unknown) { intents.push(i); return { ok: true as const, data: { id: "pi", clientSecret: "cs", expiresAt: null } }; },
     async cancelIntent(id: string) { return { ok: true as const, data: { id, status: "canceled" } }; },
   } as unknown as CheckoutDeps["client"];
-  const r = await startCheckoutWith(
+  return { m, intents };
+}
+const checkoutWith = (client: ReturnType<typeof db>["client"], m: CheckoutDeps["client"]) =>
+  startCheckoutWith(
     { admin: client, client: m, now: () => NOW, attempts: createCouponAttemptBudget() },
     { vatPercent: 15, user: { id: USER }, itemId: "lib-q2", billing: "once", origin: "https://nezamy.sa", publishableKey: "pk_test_x", couponCode: "DRASHRAF99" },
   );
-  assert.deepEqual(r, { status: 409, body: alreadyRedeemedBody({ redemptionId: RED, active: true }) });
+
+test("D3 checkout (review m3): his live library code at checkout → 409 already_entitled from 2e (before the code), nothing written", async () => {
+  const { client, log } = db({ redemption: { id: RED, library_grant_id: GRANT } });
+  const { m, intents } = checkoutClient();
+  const r = await checkoutWith(client, m);
+  assert.deepEqual(r, {
+    status: 409,
+    body: { error: alreadyEntitledLibraryAr(LIVE_GRANT.ends_at), code: ALREADY_ENTITLED_CODE, already_entitled: true },
+  });
+  assert.equal(log.filter((q) => q.table === "coupons").length, 0, "the code is never read: the item answered first");
+  assert.equal(log.filter((q) => q.table === "payment_orders" && q.op === "insert").length, 0);
+  assert.equal(intents.length, 0);
+});
+
+test("D3 checkout 3b (review m3): the grant has ended → «لقد فعّلت هذا الكود من قبل» with his receipt, nothing written", async () => {
+  const { client, log } = db({ redemption: { id: RED, library_grant_id: GRANT }, grantLive: false });
+  const { m, intents } = checkoutClient();
+  const r = await checkoutWith(client, m);
+  assert.deepEqual(r, { status: 409, body: alreadyRedeemedBody({ redemptionId: RED, active: false }) });
+  assert.equal((r.body as { error: string }).error, REDEEMED_BEFORE_AR);
   assert.equal(log.filter((q) => q.table === "payment_orders" && q.op === "insert").length, 0);
   assert.equal(intents.length, 0);
 });
