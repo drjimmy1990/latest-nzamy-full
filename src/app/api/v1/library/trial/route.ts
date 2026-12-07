@@ -8,11 +8,12 @@ import {
   LIBRARY_TRIAL_VERIFY_HREF,
   libraryTrialCampaignOpen,
   libraryTrialPricingHref,
+  libraryTrialRowForStage,
   libraryTrialState,
   pickShownCampaign,
   type LibraryTrialCampaignRow,
 } from "@/lib/library/libraryTrialCore";
-import { readLawsOfferGate } from "@/lib/campaigns/lawsOfferServer";
+import { readLawsOfferGate, readLawsOfferStage } from "@/lib/campaigns/lawsOfferServer";
 import { lawsOfferGateWire } from "@/lib/campaigns/lawsOfferStageCopy";
 
 /**
@@ -55,19 +56,24 @@ export async function GET(request: Request) {
     }
     const admin = await createServiceClient();
     const wantsGate = new URL(request.url).searchParams.get("lawsOffer") === "1";
-    const camp = await admin
-      .from("verified_library_trial_campaign")
-      .select(LIBRARY_TRIAL_CAMPAIGN_COLUMNS)
-      .eq("is_active", true)
-      .order("starts_at", { ascending: false })
-      .limit(10);
+    const [camp, info] = await Promise.all([
+      admin
+        .from("verified_library_trial_campaign")
+        .select(LIBRARY_TRIAL_CAMPAIGN_COLUMNS)
+        .eq("is_active", true)
+        .order("starts_at", { ascending: false })
+        .limit(10),
+      readLawsOfferStage(now, admin),
+    ]);
     if (camp.error) {
       if (MISSING.has(camp.error.code ?? "")) {
         return NextResponse.json({ state: "closed", campaign: activeLibraryTrialView(null, now) }, { headers: NO_STORE });
       }
       return NextResponse.json({ error: "تعذّر قراءة حالة العرض الآن" }, { status: 503, headers: NO_STORE });
     }
-    const campaign = pickShownCampaign((camp.data ?? []) as LibraryTrialCampaignRow[], now);
+    // l28 fix round 1 (review I3): in paid150 / paid300 the LAWYER30 rows read as closed whatever they say
+    const rows = ((camp.data ?? []) as LibraryTrialCampaignRow[]).map((r) => libraryTrialRowForStage(r, info.stage));
+    const campaign = pickShownCampaign(rows, now);
     const view = activeLibraryTrialView(campaign, now);
     const open = libraryTrialCampaignOpen(campaign, now);
 

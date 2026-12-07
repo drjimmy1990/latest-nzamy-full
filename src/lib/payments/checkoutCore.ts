@@ -566,13 +566,22 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // account, then the SQL gates in the free path's order (advocate, verified
   // licence, never claimed, no running library) and the stage on the
   // database clock — free → «use LAWYER30», legacy → not for sale. Priced at
-  // step 3 from that stage; never a founder discount (3c). Nothing written
+  // step 3 from that stage; never a founder discount (3c). No order written
   // on a refusal.
+  // Fix round 1 (review I2a): the SQL also refuses while an earlier laws-offer
+  // order is pending (paid and not granted yet, or created / initiated within
+  // the intent's life) → 409 order_pending, so a lawyer is never charged
+  // twice. His OWN open order — a reload, the 50-minute intent refresh, a new
+  // try after a failed session — is superseded FIRST (step 4's rule: closed
+  // only when Moyasar cancels its intent), so the gate sees only an order whose
+  // intent could not be cancelled (paid with the callback lost, or in flight).
   let lawsOfferStage: LawsOfferPaidStage | null = null;
   if (known.id === LAWS_OFFER_ITEM_ID) {
     if (input.couponCode) return { status: 400, body: { error: LAWS_OFFER_NO_COUPON_AR, code: LAWS_OFFER_CODES.noCoupon } };
     if (input.billing !== "once") return fail(400, BILLING_NOT_OFFERED_AR);
     if (userType !== "lawyer") return libraryTrialArticle18Reply(userType);
+    const supersededOffer = await supersedeEarlierOrders(deps, user.id, known.id);
+    if (supersededOffer.code) console.warn("[payments/checkout] reading earlier open orders failed:", supersededOffer.code);
     let gate: LawsOfferGate | null = null;
     try {
       gate = deps.lawsOfferGate ? await deps.lawsOfferGate(user.id) : null;

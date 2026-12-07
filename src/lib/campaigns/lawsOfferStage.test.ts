@@ -96,3 +96,37 @@ test("parseLawsOfferStageReply: the stage API's answer read defensively in the b
   assert.equal(parseLawsOfferStageReply({ ...ok, stage: "free", endsAt: null, net: 0, total: 0 }), null);
   assert.deepEqual(parseLawsOfferStageReply({ ...ok, stage: "legacy", endsAt: null, net: 0, total: 0 }), { ...ok, stage: "legacy", endsAt: null, net: 0, total: 0 });
 });
+
+// ── fix round 1 (review I3): the stage is the single source of truth for the LAWYER30 row ──
+
+test("libraryTrialRowForStage: in paid150 / paid300 the LAWYER30 row reads as not active whatever it says; free and legacy as it is", async () => {
+  const { libraryTrialRowForStage, activeLibraryTrialView, libraryTrialCampaignOpen } = await import("../library/libraryTrialCore.ts");
+  const { libraryTrialFromRow } = await import("./libraryTrialOffer.ts");
+  // a stray re-run of 20261224_10 after the switch: the row is open again until 31 Jan
+  const row = {
+    id: "c1",
+    slug: "library_30d_launch_v3",
+    coupon_code: "LAWYER30",
+    plan_ref: "lib-m1",
+    trial_days: 30,
+    fallback_ai_points: 25,
+    starts_at: "2026-11-30T21:00:00.000Z",
+    ends_at: "2027-01-31T20:59:59.000Z",
+    max_redemptions: null,
+    is_active: true,
+  };
+  const now = at("2026-12-25T09:00:00.000Z");
+  for (const stage of ["paid150", "paid300"] as const) {
+    const closed = libraryTrialRowForStage(row, stage);
+    assert.equal(closed.is_active, false, stage);
+    assert.equal(libraryTrialCampaignOpen(closed, now), false, stage);
+    assert.equal(activeLibraryTrialView(closed, now).active, false, stage);
+    assert.equal(libraryTrialFromRow(closed, now.getTime())?.state, "ended", stage);
+    assert.equal(row.is_active, true, "the input row is never mutated");
+  }
+  for (const stage of ["free", "legacy"] as const) {
+    assert.equal(libraryTrialRowForStage(row, stage), row, stage);
+    assert.equal(libraryTrialFromRow(libraryTrialRowForStage(row, stage), now.getTime())?.state, "live", stage);
+  }
+  assert.equal(libraryTrialRowForStage(null, "paid150"), null);
+});

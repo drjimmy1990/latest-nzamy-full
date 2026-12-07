@@ -29,7 +29,7 @@ import {
 import { readConsultantStanding } from "@/lib/auth/consultantScopeServer";
 import { buyerAllowed, formatHalalas, quote, quoteLawsOffer, resolveItem, sellableItem, vatPercentFor } from "@/lib/payments/catalog";
 import { LAWS_OFFER_ITEM_ID, isPaidStage, type LawsOfferPaidStage } from "@/lib/campaigns/lawsOfferStage";
-import { LAWS_OFFER_FREE_NOW_AR, LAWS_OFFER_UNAVAILABLE_AR, lawsOfferGateRefusal } from "@/lib/campaigns/lawsOfferCheckout";
+import { LAWS_OFFER_FREE_NOW_AR, LAWS_OFFER_UNAVAILABLE_AR, lawsOfferGateForDisplay, lawsOfferGateRefusal } from "@/lib/campaigns/lawsOfferCheckout";
 import { readLawsOfferGate } from "@/lib/campaigns/lawsOfferServer";
 import { LIBRARY_TRIAL_ARTICLE18_AR } from "@/lib/library/libraryTrialCore";
 import { LAWS_OFFER_PATH } from "@/lib/campaigns/libraryTrialOffer";
@@ -188,7 +188,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   let lawsOfferStage: LawsOfferPaidStage | null = null;
   if (isLawsOffer) {
     if (profile && userType !== "lawyer") return <Notice title={LIBRARY_TRIAL_ARTICLE18_AR} />;
-    const gate = await readLawsOfferGate(await createServiceClient(), user.id).catch(() => null);
+    // fix round 1 (review I2a): this page never writes — the buyer's own OPEN earlier order (a reload,
+    // a new try) is the POST's to supersede (checkoutCore 2L); a PAID one waiting for its grant is refused
+    const rawGate = await readLawsOfferGate(await createServiceClient(), user.id).catch(() => null);
+    const gate = rawGate ? lawsOfferGateForDisplay(rawGate) : null;
     if (!gate) return <Notice title={LAWS_OFFER_UNAVAILABLE_AR} />;
     if (!gate.ok) {
       const refusal = lawsOfferGateRefusal(gate, userType);

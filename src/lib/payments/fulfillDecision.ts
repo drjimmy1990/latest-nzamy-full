@@ -364,6 +364,8 @@ export function fulfilmentNoticeAr(input: {
   founderPending?: boolean;
   /** l18 (٢٣٩): a professional plan paid before the licence approval — held, not active. */
   licencePending?: boolean;
+  /** l28 fix round 1 (review I2c): a laws-offer order paid after the offer was claimed — nothing granted. */
+  lawsOfferClaimed?: boolean;
 }): FulfilmentNotice {
   const label = `«${input.labelAr}»`;
   const receipt = input.receiptNumber ? ` رقم الإيصال: ${input.receiptNumber}.` : "";
@@ -392,6 +394,14 @@ export function fulfilmentNoticeAr(input: {
     return {
       title: "دفعتك قيد المراجعة",
       body: `استلمنا دفعتك مقابل ${label}، ولم تُفعَّل بها عضوية مؤسِّسة.${receipt} ستراجع الإدارة الدفعة لاسترداد المبلغ.`,
+      href,
+    };
+  }
+  if (input.alreadyEntitled && input.lawsOfferClaimed) {
+    // l28 fix round 1 (review I2c): he may hold no subscription at all — the plan copy would not be true
+    return {
+      title: "دفعتك قيد المراجعة",
+      body: `استلمنا دفعتك مقابل ${label}.${receipt} سبق أن حصلت على العرض الترحيبي، فلم يُمنح بهذه الدفعة شيء، وستراجع الإدارة استرداد المبلغ.`,
       href,
     };
   }

@@ -26,6 +26,7 @@ import { FOUNDER_PENDING_REASON, LICENCE_PENDING_REASON, fulfilmentNoticeAr } fr
 import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
 import { FOUNDER_BENEFITS } from "../pricing/founderCard.ts";
 import { gatewayErrorAr } from "./gatewayErrorAr.ts";
+import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
 
 export interface ResultOrder {
   id: string;
@@ -112,8 +113,15 @@ function closedView(order: ResultOrder): ResultView {
 
 export function paymentResultView(result: ResultInput, order: ResultOrder): ResultView {
   const receiptNumber = result.receiptNumber ?? order.receipt_number ?? null;
+  // l28 fix round 1 (review I2c): a laws-offer order in the refund review was claimed before (grantPurchase)
   const notice = (alreadyEntitled: boolean) =>
-    fulfilmentNoticeAr({ kind: noticeKind(order.kind), labelAr: labelOf(order), receiptNumber, alreadyEntitled });
+    fulfilmentNoticeAr({
+      kind: noticeKind(order.kind),
+      labelAr: labelOf(order),
+      receiptNumber,
+      alreadyEntitled,
+      lawsOfferClaimed: alreadyEntitled && order.item_id === LAWS_OFFER_ITEM_ID,
+    });
 
   // l7 (decision 1): a founder seat paid before the licence check — not the
   // gold welcome (that waits for the activation), not a refund review

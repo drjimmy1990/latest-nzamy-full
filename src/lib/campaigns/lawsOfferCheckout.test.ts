@@ -38,7 +38,11 @@ import {
   LAWS_OFFER_UNAVAILABLE_AR,
   LAWS_OFFER_VERIFY_AR,
   LAWS_OFFER_VERIFY_PENDING_AR,
+  LAWS_OFFER_PENDING_AR,
+  LAWS_OFFER_CODES,
   buildLawsOfferStageReply,
+  lawsOfferGateForDisplay,
+  lawsOfferGateRefusal,
   parseLawsOfferGate,
 } from "./lawsOfferCheckout.ts";
 
@@ -245,6 +249,118 @@ test("checkout of any OTHER item never asks the laws-offer gate", async () => {
   assert.equal(asked, 0);
 });
 
+// ── fix round 1 (review I2a): a pending order refuses a second purchase ─────
+
+test("parseLawsOfferGate: order_pending carries the order's status and the stage (a non-stage is dropped, never guessed)", () => {
+  assert.deepEqual(parseLawsOfferGate({ ok: false, error: "order_pending", order_status: "paid", stage: "paid150" }), {
+    ok: false,
+    error: "order_pending",
+    orderStatus: "paid",
+    stage: "paid150",
+  });
+  assert.deepEqual(parseLawsOfferGate({ ok: false, error: "order_pending", order_status: "initiated", stage: "paid200" }), {
+    ok: false,
+    error: "order_pending",
+    orderStatus: "initiated",
+  });
+});
+
+test("lawsOfferGateRefusal: order_pending → 409 «طلبك السابق قيد المعالجة…» with its own code", () => {
+  const r = lawsOfferGateRefusal({ ok: false, error: "order_pending", orderStatus: "paid" }, "lawyer");
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, LAWS_OFFER_PENDING_AR);
+  assert.equal(r.body.code, LAWS_OFFER_CODES.pending);
+  assert.match(LAWS_OFFER_PENDING_AR, /^طلبك السابق قيد المعالجة/);
+  assert.doesNotMatch(LAWS_OFFER_PENDING_AR, /LAWYER30|مجان/);
+});
+
+test("lawsOfferGateForDisplay: an OPEN earlier order is the POST's to supersede (the page and the card read the stage); a PAID one stays pending", () => {
+  for (const orderStatus of ["created", "initiated"]) {
+    assert.deepEqual(lawsOfferGateForDisplay({ ok: false, error: "order_pending", orderStatus, stage: "paid150" }), { ok: true, stage: "paid150" });
+  }
+  const paid = { ok: false as const, error: "order_pending", orderStatus: "paid", stage: "paid300" as const };
+  assert.deepEqual(lawsOfferGateForDisplay(paid), paid);
+  // no readable stage → the refusal stands (never a guessed price)
+  const noStage = { ok: false as const, error: "order_pending", orderStatus: "created" };
+  assert.deepEqual(lawsOfferGateForDisplay(noStage), noStage);
+  for (const g of [{ ok: true as const, stage: "paid150" as const }, { ok: false as const, error: "already_claimed" }]) {
+    assert.deepEqual(lawsOfferGateForDisplay(g), g);
+  }
+});
+
+/** One earlier OPEN laws-offer order (no payment reached it yet), with an intent. */
+function dbWithEarlierOrder(seq: string[]) {
+  return fakeDb((q) => {
+    if (q.table === "profiles") return { data: { user_type: "lawyer" } };
+    if (q.table === "platform_settings") return { data: null };
+    if (q.table === "payment_orders" && q.op === "select") {
+      return { data: [{ id: "00000000-0000-0000-0000-0000000028dd", item_id: "laws-offer", status: "initiated", moyasar_intent_id: "pi_old", moyasar_payment_id: null }] };
+    }
+    if (q.table === "payment_orders" && q.op === "update" && (q.payload as { status?: string } | undefined)?.status === "cancelled") {
+      seq.push("close");
+      return { data: [{ id: "00000000-0000-0000-0000-0000000028dd" }] };
+    }
+    if (q.table === "payment_orders" && q.op === "insert") return { data: { id: NEW_ORDER } };
+    if (q.table === "payment_orders" && q.op === "update") return { data: [{ id: NEW_ORDER }] };
+    return { data: null };
+  });
+}
+
+function moyasarCancel(seq: string[], cancels: boolean) {
+  const m = moyasar();
+  const client = m.client as unknown as Record<string, unknown>;
+  client.cancelIntent = async (id: string) => {
+    seq.push(`cancel ${id}`);
+    return cancels ? { ok: true as const, data: { id, status: "canceled" } } : { ok: false as const, error: "intent is paid", status: 400 };
+  };
+  return m;
+}
+
+test("checkout: the buyer's own cancellable open laws-offer order is superseded BEFORE the gate — a reload or the 50-min intent refresh never meets order_pending", async () => {
+  const seq: string[] = [];
+  const { client: admin, log } = dbWithEarlierOrder(seq);
+  const m = moyasarCancel(seq, true);
+  const r = await startCheckoutWith(
+    {
+      admin,
+      client: m.client,
+      now: () => NOW,
+      lawsOfferGate: async () => {
+        seq.push("gate");
+        return { ok: true, stage: "paid150" };
+      },
+    },
+    input(),
+  );
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(seq.slice(0, 3), ["cancel pi_old", "close", "gate"], seq.join(" → "));
+  assert.equal(inserts(log).length, 1);
+});
+
+test("checkout: an earlier order Moyasar will not cancel (paid, the callback lost) → 409 order_pending; no order, no intent", async () => {
+  const seq: string[] = [];
+  const { client: admin, log } = dbWithEarlierOrder(seq);
+  const m = moyasarCancel(seq, false);
+  const r = await startCheckoutWith(
+    {
+      admin,
+      client: m.client,
+      now: () => NOW,
+      // the SQL still sees the open order (younger than 65 min) → order_pending
+      lawsOfferGate: async () => {
+        seq.push("gate");
+        return parseLawsOfferGate({ ok: false, error: "order_pending", order_status: "initiated", stage: "paid150" });
+      },
+    },
+    input(),
+  );
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.equal((r.body as { error?: string }).error, LAWS_OFFER_PENDING_AR);
+  assert.deepEqual(seq, ["cancel pi_old", "gate"], "not closed: Moyasar refused the cancel");
+  assert.equal(inserts(log).length, 0);
+  assert.equal(m.intents.length, 0);
+});
+
 // ── the grant ───────────────────────────────────────────────────────────────
 
 const ORDER = {
@@ -274,7 +390,8 @@ test("grantPurchase: a laws-offer order goes to laws_offer_paid_grant, never the
   for (const [answer, want] of [
     [{ ok: true, result: "granted", stage: "paid150" }, { ok: true, alreadyEntitled: false }],
     [{ ok: true, result: "already", stage: "paid150" }, { ok: true, alreadyEntitled: false }],
-    [{ ok: true, result: "claimed", stage: "free" }, { ok: true, alreadyEntitled: true }],
+    // fix round 1 (review I2b): claimed before → the refund review WITH a reason, so staff are alerted
+    [{ ok: true, result: "claimed", stage: "free" }, { ok: true, alreadyEntitled: true, refundReason: "laws_offer_claimed" }],
   ] as const) {
     const g = grantDeps({ data: answer });
     const r = await grantPurchaseWith(g.deps, ORDER as never);
@@ -371,4 +488,6 @@ test("/checkout page: laws-offer goes through the POST's gate and price, never t
   assert.match(page, /quoteLawsOffer\(lawsOfferStage, undefined, vatPercentFor\(vatRegistered === true\)\)/);
   assert.match(page, /if \(priced\.ok && !lawsOfferStage && founderDiscountApplies\(item\.kind\)\)/);
   assert.match(page, /lawsOfferGateRefusal\(/);
+  // fix round 1 (review I2a): the page never writes, so the buyer's own OPEN order is the POST's to supersede
+  assert.match(page, /const gate = rawGate \? lawsOfferGateForDisplay\(rawGate\) : null;/);
 });

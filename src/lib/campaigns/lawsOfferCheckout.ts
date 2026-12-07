@@ -31,6 +31,13 @@ export const LAWS_OFFER_VERIFY_AR =
   "يُتاح العرض الترحيبي بعد اعتماد توثيق رخصتك: ارفع رخصتك من صفحة توثيق الترخيص، ثم أكمل الشراء بعد اعتمادها.";
 export const LAWS_OFFER_VERIFY_PENDING_AR = "رخصتك قيد المراجعة لدى فريق المنصة؛ يُتاح شراء العرض الترحيبي فور اعتماد التوثيق.";
 export const LAWS_OFFER_UNAVAILABLE_AR = "شراء العرض الترحيبي غير متاح حالياً، حاول مرة أخرى بعد قليل.";
+/**
+ * Fix round 1 (review I2a): an earlier laws-offer order is paid and waits for
+ * its grant, or holds a payment Moyasar would not cancel — a second payment
+ * would charge him twice.
+ */
+export const LAWS_OFFER_PENDING_AR =
+  "طلبك السابق قيد المعالجة؛ يصلك إشعار فور تأكيد الدفع، فلا حاجة إلى الدفع مرة ثانية. وإن لم يكتمل خلال ساعة فتواصل معنا.";
 
 /**
  * /checkout's lines for the paid welcome month: what laws_offer_paid_grant
@@ -50,11 +57,21 @@ export const LAWS_OFFER_CODES = Object.freeze({
   already: "laws_offer_already_claimed",
   active: "laws_offer_library_active",
   verify: "laws_offer_licence_required",
+  pending: "laws_offer_order_pending",
 });
 
 export type LawsOfferGate =
   | { ok: true; stage: LawsOfferStage }
-  | { ok: false; error: string; verificationStatus?: string; userType?: string | null };
+  | {
+      ok: false;
+      error: string;
+      verificationStatus?: string;
+      userType?: string | null;
+      /** order_pending: the pending order's status (paid | created | initiated). */
+      orderStatus?: string;
+      /** order_pending: the stage on the database clock. */
+      stage?: LawsOfferStage;
+    };
 
 /** laws_offer_paid_check's jsonb answer, read defensively; null for anything unexpected (→ 503, never a guess). */
 export function parseLawsOfferGate(data: unknown): LawsOfferGate | null {
@@ -67,7 +84,22 @@ export function parseLawsOfferGate(data: unknown): LawsOfferGate | null {
     error: a.error,
     ...(typeof a.verification_status === "string" ? { verificationStatus: a.verification_status } : {}),
     ...(typeof a.user_type === "string" ? { userType: a.user_type } : {}),
+    ...(typeof a.order_status === "string" ? { orderStatus: a.order_status } : {}),
+    ...(isLawsOfferStage(a.stage) ? { stage: a.stage } : {}),
   };
+}
+
+/**
+ * Fix round 1 (review I2a): the /checkout page and the paid card read the gate
+ * but never write, so the buyer's own OPEN earlier order (created / initiated:
+ * a reload, the 50-minute intent refresh, a failed session) is not theirs to
+ * judge — the POST supersedes it first (checkoutCore 2L) and asks again. They
+ * read it as the stage's ok; a PAID pending order (its grant not run yet)
+ * stays order_pending. Anything else is returned unchanged.
+ */
+export function lawsOfferGateForDisplay(gate: LawsOfferGate): LawsOfferGate {
+  if (gate.ok || gate.error !== "order_pending" || gate.orderStatus === "paid" || !gate.stage) return gate;
+  return { ok: true, stage: gate.stage };
 }
 
 /**
@@ -123,6 +155,8 @@ export function lawsOfferGateRefusal(gate: Extract<LawsOfferGate, { ok: false }>
         : refuse(403, LAWS_OFFER_VERIFY_AR, { code: LAWS_OFFER_CODES.verify, verifyHref: LIBRARY_TRIAL_VERIFY_HREF });
     case "already_claimed":
       return refuse(409, LAWS_OFFER_ALREADY_AR, { code: LAWS_OFFER_CODES.already });
+    case "order_pending":
+      return refuse(409, LAWS_OFFER_PENDING_AR, { code: LAWS_OFFER_CODES.pending });
     case "library_active":
       return refuse(409, LAWS_OFFER_ACTIVE_AR, { code: LAWS_OFFER_CODES.active });
     default:

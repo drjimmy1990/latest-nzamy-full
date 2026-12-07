@@ -129,7 +129,8 @@ test("the countdown route: public, per request, never an error status, the campa
   const reader = code("lib/campaigns/libraryTrialCampaignServer.ts");
   assert.ok(reader.includes('.from("verified_library_trial_campaign")'));
   assert.ok(reader.includes(".eq(\"slug\", LIBRARY_TRIAL_CAMPAIGN_SLUG)"));
-  assert.ok(reader.includes("libraryTrialFromRow(data, now.getTime())"));
+  // l28 fix round 1 (review I3): in the paid stages the row reads as ended whatever it says
+  assert.ok(reader.includes("libraryTrialFromRow(libraryTrialRowForStage(data, info.stage), now.getTime())"));
   assert.ok(reader.includes('import "server-only";'));
   assert.doesNotMatch(route, /status: 5\d\d|status: 4\d\d/, "a banner is never worth an error");
   assert.doesNotMatch(route, /requireApiUser|auth\.getUser/, "public: it reads no session");

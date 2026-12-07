@@ -1,6 +1,8 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
 import { LIBRARY_TRIAL_CAMPAIGN_SLUG, libraryTrialFromRow, type LibraryTrialCampaign } from "@/lib/campaigns/libraryTrialOffer";
+import { readLawsOfferStage } from "@/lib/campaigns/lawsOfferServer";
+import { libraryTrialRowForStage } from "@/lib/library/libraryTrialCore";
 
 /**
  * The LAWYER30 campaign row as a visitor may see it (slug, coupon, trial
@@ -14,6 +16,11 @@ import { LIBRARY_TRIAL_CAMPAIGN_SLUG, libraryTrialFromRow, type LibraryTrialCamp
  * on any read error → null («not running»), logged once per process. The
  * redeem function checks the same dates again at activation, so this answer
  * is only ever a display.
+ *
+ * l28 fix round 1 (review I3): in paid150 / paid300 the row reads as ended
+ * whatever it says (libraryTrialRowForStage) — the stage is the single source
+ * of truth, as in the redeem function. An unreadable stage is legacy (the row
+ * as it is: the redeem function still refuses in a paid stage).
  */
 const COLUMNS = "slug, coupon_code, trial_days, starts_at, ends_at, is_active";
 
@@ -22,11 +29,10 @@ let readFailureLogged = false;
 export async function readLibraryTrialCampaign(now: Date): Promise<LibraryTrialCampaign | null> {
   try {
     const supabase = await createServiceClient();
-    const { data, error } = await supabase
-      .from("verified_library_trial_campaign")
-      .select(COLUMNS)
-      .eq("slug", LIBRARY_TRIAL_CAMPAIGN_SLUG)
-      .maybeSingle();
+    const [{ data, error }, info] = await Promise.all([
+      supabase.from("verified_library_trial_campaign").select(COLUMNS).eq("slug", LIBRARY_TRIAL_CAMPAIGN_SLUG).maybeSingle(),
+      readLawsOfferStage(now, supabase),
+    ]);
     if (error) {
       if (error.code !== "42P01" && error.code !== "PGRST205" && !readFailureLogged) {
         readFailureLogged = true;
@@ -34,7 +40,7 @@ export async function readLibraryTrialCampaign(now: Date): Promise<LibraryTrialC
       }
       return null;
     }
-    return libraryTrialFromRow(data, now.getTime());
+    return libraryTrialFromRow(libraryTrialRowForStage(data, info.stage), now.getTime());
   } catch (err) {
     if (!readFailureLogged) {
       readFailureLogged = true;
