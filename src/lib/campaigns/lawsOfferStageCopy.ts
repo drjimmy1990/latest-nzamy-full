@@ -286,6 +286,23 @@ export function holdPaidVideoAtStop(video: PaidVideoClockLike, doc: PaidVideoDoc
   return true;
 }
 
+/**
+ * Final review m-3: where no frames are drawn (a background tab with Firefox's
+ * picture-in-picture, iOS native fullscreen) only timeupdate checks the stop,
+ * every ≤ 250 ms of wall time. Above this speed one tick could carry the video
+ * from before the stop onto the card, so the paid player never plays faster.
+ */
+export const LAWS_OFFER_VIDEO_MAX_RATE = 1.2;
+
+/** Brings a faster speed down to LAWS_OFFER_VIDEO_MAX_RATE; slower ones are kept. Never throws into the player's event. */
+export function capPaidVideoRate(video: { playbackRate: number }): void {
+  try {
+    if (video.playbackRate > LAWS_OFFER_VIDEO_MAX_RATE) video.playbackRate = LAWS_OFFER_VIDEO_MAX_RATE;
+  } catch {
+    // the browser refused the change: the frame and timeupdate checks still stop the video
+  }
+}
+
 /** Play pressed at the stop starts again from 0, as a native ended video does; null = play on from here. */
 export function paidVideoReplayFrom(currentTime: number): number | null {
   return currentTime >= LAWS_OFFER_VIDEO_STOP_AT_S - LAWS_OFFER_VIDEO_STOP_SLACK_S ? 0 : null;

@@ -18,9 +18,12 @@
  * picture-in-picture, ever rests on the card. Every way there goes through the
  * stop: play, each frame while playing, timeupdate, a scrub (seeking), the end.
  * Play pressed at the stop starts again from the beginning.
+ *
+ * m-3 (final review): the speed is capped (capPaidVideoRate), so where no
+ * frames are drawn one timeupdate cannot jump from before the stop onto the card.
  */
 import { useEffect, useRef, useState } from "react";
-import { holdPaidVideoAtStop, paidVideoReplayFrom } from "@/lib/campaigns/lawsOfferStageCopy";
+import { capPaidVideoRate, holdPaidVideoAtStop, paidVideoReplayFrom } from "@/lib/campaigns/lawsOfferStageCopy";
 
 export function LawsOfferVideo({
   src,
@@ -71,6 +74,7 @@ export function LawsOfferVideo({
         className="block aspect-video h-auto w-full rounded-[22px] border border-white/15 bg-black"
         onPlay={(e) => {
           const v = e.currentTarget;
+          capPaidVideoRate(v);
           const from = paidVideoReplayFrom(v.currentTime);
           if (from !== null) {
             v.currentTime = from;
@@ -79,6 +83,7 @@ export function LawsOfferVideo({
           watch(v);
         }}
         onPause={unwatch}
+        onRateChange={(e) => { capPaidVideoRate(e.currentTarget); }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           if (!hold(v)) setCover(false);

@@ -163,3 +163,19 @@ test("free and legacy are unchanged: only PaidOfferPage mounts the stopping play
   assert.match(live, /<video\b/, "the free / legacy page keeps its own plain <video>");
   assert.doesNotMatch(live, /holdPaidVideoAtStop|LAWS_OFFER_VIDEO_STOP_AT_S/);
 });
+
+test("final review m-3: in the paid stages the speed is capped, so even with no frames drawn one timeupdate (≤ 250 ms) cannot carry the video from the stop onto the card", async () => {
+  const { LAWS_OFFER_VIDEO_MAX_RATE, capPaidVideoRate } = await import("../lib/campaigns/lawsOfferStageCopy.ts");
+  assert.ok(LAWS_OFFER_VIDEO_MAX_RATE >= 1, "normal speed is never slowed");
+  assert.ok(LAWS_OFFER_VIDEO_MAX_RATE * 0.25 <= LAWS_OFFER_VIDEO_CARD_AT_S - LAWS_OFFER_VIDEO_STOP_AT_S + 1e-9, "one tick at the cap stays before the card");
+  for (const [asked, kept] of [[2, LAWS_OFFER_VIDEO_MAX_RATE], [1.5, LAWS_OFFER_VIDEO_MAX_RATE], [1, 1], [0.5, 0.5]] as const) {
+    const v = { playbackRate: asked };
+    capPaidVideoRate(v);
+    assert.equal(v.playbackRate, kept, `asked ${asked}`);
+  }
+  // A player that refuses the change never throws into its event.
+  capPaidVideoRate({ get playbackRate() { return 2; }, set playbackRate(_r: number) { throw new Error("NotSupportedError"); } });
+  const s = code("app/laws-offer/_components/LawsOfferVideo.tsx");
+  assert.ok(s.includes("onRateChange={(e) => { capPaidVideoRate(e.currentTarget); }}"), "every speed change is capped");
+  assert.match(s, /onPlay=\{\(e\) => \{[\s\S]{0,120}capPaidVideoRate\(v\);/, "and the speed it starts at");
+});
