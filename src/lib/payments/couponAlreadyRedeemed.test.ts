@@ -107,10 +107,10 @@ test("D3 box: the grant has ended → «لقد فعّلت هذا الكود من
   const plan = db({ redemption: { id: RED, subscription_id: "sub-1" } }, (q) =>
     q.table === "subscriptions" ? { data: [{ id: "sub-1", current_period_end: "2027-12-01T00:00:00Z" }] } : undefined,
   );
-  assert.equal((await redeemCouponWith(redeemDeps(plan.client), { userId: USER, code: "DRASHRAF99" })).body.error, REDEEMED_ACTIVE_AR);
+  assert.equal(((await redeemCouponWith(redeemDeps(plan.client), { userId: USER, code: "DRASHRAF99" })).body as { error: string }).error, REDEEMED_ACTIVE_AR);
   // a points code: nothing that "runs" — the plain sentence, still the receipt
   const points = db({ coupon: { ...LIB_CODE, discount_type: "points_grant", plan_granted: null, points_granted: 500 }, redemption: { id: RED } });
-  assert.equal((await redeemCouponWith(redeemDeps(points.client), { userId: USER, code: "DRASHRAF99" })).body.error, REDEEMED_BEFORE_AR);
+  assert.equal(((await redeemCouponWith(redeemDeps(points.client), { userId: USER, code: "DRASHRAF99" })).body as { error: string }).error, REDEEMED_BEFORE_AR);
 });
 
 test("D3 box: re-entering his own code does not spend the failure budget (it is not a guess)", async () => {
