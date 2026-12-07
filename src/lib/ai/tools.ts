@@ -41,6 +41,7 @@ import {
   type SectionEditCounts,
 } from "./sectionEdits.ts";
 import { LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
+import { withFollowups } from "./followups.ts";
 
 export type AiToolClass = "fast" | "job";
 export type AiModelTier = "fast" | "deep";
@@ -415,10 +416,21 @@ function quickAnswerInput(raw: unknown): InputCheck {
   return { ok: true, input: { question } };
 }
 
+// l28 Track F: the model's suggested next questions ride with the answer (followups.ts; none → no key).
 function quickAnswerOutput(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw)) return null;
   const answer = boundedText(raw.answer, QUICK_ANSWER_MAX);
-  return answer ? { answer } : null;
+  return answer ? withFollowups({ answer }, raw.followups) : null;
+}
+
+/**
+ * l28 Track F: «مساعد نظامي» (floating) runs quick-answer's workflow, whose
+ * parser now also returns suggested questions; the window shows none, so its
+ * result never keeps them. The answer is quick-answer's, unchanged.
+ */
+function floatingOutput(raw: unknown): Record<string, unknown> | null {
+  const out = quickAnswerOutput(raw);
+  return out ? { answer: out.answer } : null;
 }
 
 /**
@@ -514,7 +526,7 @@ function libraryAssistantInput(raw: unknown): InputCheck {
 function libraryAssistantOutput(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw)) return null;
   const reply = boundedText(raw.reply, LIBRARY_REPLY_MAX);
-  return reply ? { reply } : null;
+  return reply ? withFollowups({ reply }, raw.followups) : null;
 }
 
 export const ASSISTANT_CONTEXTS = ["general", "case", "contract", "research"] as const;
@@ -587,7 +599,7 @@ const ASSISTANT_CASE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 function assistantOutput(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw)) return null;
   const reply = boundedText(raw.reply, ASSISTANT_REPLY_MAX);
-  return reply ? { reply } : null;
+  return reply ? withFollowups({ reply }, raw.followups) : null;
 }
 
 /** L6: the cards the lawyer selected, as the model reads them. */
@@ -2149,7 +2161,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     retrieval: { from: "question", laws: 8, principles: 4, allowUngrounded: { field: "answer" } },
     promptGuard: { field: "question", replyField: "answer" },
     validateInput: quickAnswerInput,
-    validateOutput: quickAnswerOutput,
+    validateOutput: floatingOutput,
   },
   "library-assistant": {
     id: "library-assistant",
