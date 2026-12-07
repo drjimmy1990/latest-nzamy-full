@@ -10420,3 +10420,49 @@ select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stag
                            join public.verified_library_trial_campaign c on c.slug = 'library_30d_launch_v3'
                           where ps.key = 'laws_offer_stage1_starts_at'), false)) as ok;
 -- <<< verify:l28_laws_offer
+-- >>> verify:outreach (feature 2026-12-07 «حملات واتساب للمحامين»: the outreach tables, bucket and functions, the marketing staff role, is_admin() without it)
+-- Run 20261230_10 BEFORE the deploy. Before it: f. After it: t.
+-- A later re-run of 20261127_50 (admin MFA) or 20261220_30 (partner_ops) puts back is_admin() / the role check
+-- without marketing: f again — run 20261230_10 again.
+-- Docker: supabase/tests/rls/outreach_whatsapp.test.sql
+select 'outreach: seven outreach tables (RLS on, no policy, nothing for anon / authenticated) and the settings row; seven functions service role only; bucket outreach-media public 5 MB jpeg/png; platform_staff takes marketing; is_admin() keeps the aal2 clause and leaves marketing out (run 20261230_10)' as check,
+       coalesce((select pg_catalog.count(*) = 7
+                        and pg_catalog.bool_and(c.relrowsecurity)
+                        and pg_catalog.bool_and(not pg_catalog.has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE'))
+                        and pg_catalog.bool_and(not pg_catalog.has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE'))
+                        and pg_catalog.bool_and(not exists (select 1 from pg_catalog.pg_policy p where p.polrelid = c.oid))
+                   from pg_catalog.pg_class c
+                  where c.oid in (to_regclass('public.outreach_contacts'), to_regclass('public.outreach_imports'),
+                                  to_regclass('public.outreach_campaigns'), to_regclass('public.outreach_messages'),
+                                  to_regclass('public.outreach_replies'), to_regclass('public.outreach_webhook_events'),
+                                  to_regclass('public.outreach_settings'))), false)
+       and case when to_regclass('public.outreach_settings') is null then false
+                else (xpath('/row/n/text()', query_to_xml('select count(*) as n from public.outreach_settings where id = 1', false, true, '')))[1]::text = '1' end
+       and coalesce((select pg_catalog.count(*) = 7
+                        and pg_catalog.bool_and(not p.prosecdef
+                                                and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                                                and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                                and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.outreach_merge_contacts(jsonb, uuid, integer)'),
+                                  to_regprocedure('public.outreach_search(jsonb, integer, integer, boolean)'),
+                                  to_regprocedure('public.outreach_facets()'),
+                                  to_regprocedure('public.outreach_claim_next(uuid, uuid)'),
+                                  to_regprocedure('public.outreach_mark_sent(uuid, boolean, text, text, text)'),
+                                  to_regprocedure('public.outreach_apply_status(text, text, timestamp with time zone, text)'),
+                                  to_regprocedure('public.outreach_requeue(uuid, text)'))), false)
+       and case when to_regclass('storage.buckets') is null then true
+                else (xpath('/row/ok/text()', query_to_xml(
+                        $q$select exists (select 1 from storage.buckets
+                                          where id = 'outreach-media' and public = true and file_size_limit = 5242880
+                                            and allowed_mime_types @> array['image/jpeg', 'image/png']::text[]
+                                            and array['image/jpeg', 'image/png']::text[] @> allowed_mime_types) as ok$q$,
+                        false, true, '')))[1]::text = 'true' end
+       and coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''marketing''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''partner_ops''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = to_regclass('public.platform_staff') and c.conname = 'platform_staff_role_check'), false)
+       and coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.is_admin()')), 'staff_role = ''marketing''') > 0
+                    and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.is_admin()')), 'aal2') > 0
+                    and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.is_admin()')), 'mfa_factors') > 0, false) as ok;
+-- <<< verify:outreach

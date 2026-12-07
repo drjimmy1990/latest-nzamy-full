@@ -34,6 +34,8 @@ const PUBLIC_ON_PURPOSE: Record<string, string> = {
   "src/lib/supabase/serverRoute.ts": "the route itself",
   "src/instrumentation.ts": "the start-up probe checks the PUBLIC auth route on purpose",
   "src/lib/ai/graphWatchdogCore.ts": "the watchdog has its own GRAPH_WATCHDOG_SUPABASE_URL",
+  "src/app/api/v1/admin/outreach/campaigns/route.ts":
+    "not a call: the header image link must be a PUBLIC storage link (Meta fetches it), so its prefix is checked against the public URL",
 };
 
 // a cache key made of the public host is not a call

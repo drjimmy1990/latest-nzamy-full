@@ -154,10 +154,13 @@ test("rules: which /api/v1 paths a held account may still call", () => {
     "/api/v1/cron/deadlines",
     "/api/v1/n8n/callback",
     "/api/v1/payments/webhook",
+    "/api/v1/webhooks/zernio",
   ]) {
     assert.equal(isPhoneGatedApiPath(p), false, p);
   }
   for (const p of [
+    "/api/v1/webhooks/zerniox",
+    "/api/v1/webhooks",
     "/api/v1/lawyer/cases",
     "/api/v1/profile",
     "/api/v1/payments/checkout",

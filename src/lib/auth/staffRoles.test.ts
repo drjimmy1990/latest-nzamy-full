@@ -37,6 +37,7 @@ const EVERY_ACTION: Record<StaffAction, true> = {
   "library.admin": true,
   "payment_links.write": true,
   "reviews.moderate": true,
+  "outreach.manage": true,
   read: true,
 };
 const ACTIONS = Object.keys(EVERY_ACTION) as StaffAction[];
@@ -68,26 +69,30 @@ const PARTNER_OPS_ROW: StaffAction[] = [
   "users.suspend",
 ];
 
-const ROLES: StaffRole[] = ["super_admin", "operations", "auditor", "partner_ops"];
+// Outreach (2026-12-07): the lawyer WhatsApp campaigns and nothing else — not even read.
+const MARKETING_ROW: StaffAction[] = ["outreach.manage"];
+
+const ROLES: StaffRole[] = ["super_admin", "operations", "auditor", "partner_ops", "marketing"];
 
 const sorted = (row: Iterable<string>) => [...row].sort();
 
 test("the staff matrix includes the two payment actions", () => {
   // 22 since S2 added users.view_as (super_admin only); 25 since l21
-  // (library.admin, payment_links.write, reviews.moderate)
-  assert.equal(ACTIONS.length, 25);
+  // (library.admin, payment_links.write, reviews.moderate); 26 since outreach
+  // (outreach.manage)
+  assert.equal(ACTIONS.length, 26);
   assert.equal(staffCan("operations", "users.view_as"), false);
   assert.equal(staffCan("auditor", "users.view_as"), false);
 });
-test("only the super admin and partner_ops can refund; all staff roles may read payments", () => {
+test("only the super admin and partner_ops can refund; every staff role but marketing may read payments", () => {
   for (const role of ROLES) {
-    assert.equal(staffCan(role,"payments.read"),true);
+    assert.equal(staffCan(role,"payments.read"),role !== "marketing");
     assert.equal(staffCan(role,"payments.refund"),role === "super_admin" || role === "partner_ops");
     assert.equal(staffCan(role,"payment_links.write"),role === "super_admin" || role === "partner_ops");
   }
 });
 
-test("the matrix has exactly the four staff roles", () => {
+test("the matrix has exactly the five staff roles", () => {
   assert.deepEqual(Object.keys(STAFF_MATRIX).sort(), [...ROLES].sort());
 });
 
@@ -187,13 +192,40 @@ test("partner_ops never falls back to super_admin: exact spelling only", () => {
 
 test("a failed role read keeps only what every role below super_admin may do", () => {
   for (const action of ACTIONS) {
-    const every = (["operations", "auditor", "partner_ops"] as const).every((r) => staffCan(r, action));
+    const every = (["operations", "auditor", "partner_ops", "marketing"] as const).every((r) => staffCan(r, action));
     assert.equal(leastStaffCan(action), every, action);
   }
-  assert.equal(leastStaffCan("read"), true);
-  assert.equal(leastStaffCan("payments.read"), true);
+  // Outreach ruling R2: marketing holds only outreach.manage, so the
+  // intersection is empty — an outage never lends marketing the auditor's
+  // read of all users (it was read + payments.read before).
+  for (const action of ACTIONS) assert.equal(leastStaffCan(action), false, action);
+  assert.equal(leastStaffCan("read"), false);
+  assert.equal(leastStaffCan("payments.read"), false);
   assert.equal(leastStaffCan("library.admin"), false, "the auditor's library area is never lent to a partner");
   assert.equal(leastStaffCan("payments.refund"), false);
+  assert.equal(leastStaffCan("outreach.manage"), false);
+});
+
+// ── outreach (2026-12-07): marketing ─────────────────────────────────────────
+test("marketing holds exactly outreach.manage — no read, no other page", () => {
+  assert.deepEqual(sorted(STAFF_MATRIX.marketing), sorted(MARKETING_ROW));
+  for (const action of ACTIONS) {
+    assert.equal(staffCan("marketing", action), MARKETING_ROW.includes(action), action);
+  }
+});
+
+test("outreach.manage is the super admin's and marketing's only", () => {
+  for (const role of ROLES) {
+    assert.equal(staffCan(role, "outreach.manage"), role === "super_admin" || role === "marketing", role);
+  }
+});
+
+test("marketing never falls back: exact spelling only", () => {
+  assert.equal(toStaffRole("marketing"), "marketing");
+  for (const v of ["Marketing", "marketing ", "MARKETING", "sales", "marketer"]) {
+    assert.equal(toStaffRole(v), null, v);
+    assert.equal(staffCan(v as StaffRole, "outreach.manage"), false, v);
+  }
 });
 
 test("operations and the auditor keep the library area; super_admin too", () => {

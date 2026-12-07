@@ -72,6 +72,8 @@ const OPEN_API_PREFIXES = [
   "/api/v1/cron",
   "/api/v1/n8n",
   "/api/v1/payments/webhook",
+  // Zernio's WhatsApp events (lawyer outreach, 2026-12-07): signed, no session.
+  "/api/v1/webhooks/zernio",
 ] as const;
 
 export function isPhoneGateOpenApiPath(pathname: string): boolean {

@@ -21,7 +21,9 @@ import assert from "node:assert/strict";
 import { ADMIN_NAV_ICON_NAMES, NAV, adminNavForRole } from "./adminNavByRole.ts";
 import {
   ADMIN_PAGE_ACTION,
+  adminHomeFor,
   adminHrefVisible,
+  adminPageAllowed,
   filterNavGroupsByRole,
   staffMaySee,
 } from "../../lib/auth/adminNavAccess.ts";
@@ -46,7 +48,7 @@ const SUPER_ONLY = [
 
 // ─── The console's own sidebar (AdminSidebar.tsx) ─────────────────────────────
 
-test("super_admin sees all 42 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد; l21: + استهلاك المذكرات, التقييمات الموثّقة; l23: + نصوص المراحل)", () => {
+test("super_admin sees all 43 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد; l21: + استهلاك المذكرات, التقييمات الموثّقة; l23: + نصوص المراحل; outreach: + حملات واتساب للمحامين)", () => {
   const all = hrefsOf(NAV);
   // l9 row 54: one list for both navs — 37, plus إضافة مستخدم, الأدوار والصلاحيات,
   // سجل المدفوعات and إدارة الأسعار from the old ADMIN_SIDEBAR, minus the
@@ -56,8 +58,9 @@ test("super_admin sees all 42 items of the console sidebar (l16: − the four in
   // + روابط السداد المباشرة (l20 L20-08, super admin only) = 39.
   // + استهلاك المذكرات (l21 memo, orders.manage) = 40;
   // + التقييمات الموثّقة (l21 counter: real platform reviews, owner file 04 §2) = 41;
-  // + الصائغ القانوني: نصوص المراحل (l23 sayegh, owner س١٢, settings.write: super admin only) = 42.
-  assert.equal(all.length, 42, "the console sidebar has 42 items");
+  // + الصائغ القانوني: نصوص المراحل (l23 sayegh, owner س١٢, settings.write: super admin only) = 42;
+  // + حملات واتساب للمحامين (outreach 2026-12-07, outreach.manage: super admin and marketing) = 43.
+  assert.equal(all.length, 43, "the console sidebar has 43 items");
   assert.equal(new Set(all).size, all.length, "no href is listed twice");
   assert.deepEqual(adminNavForRole("super_admin"), NAV);
 });
@@ -275,9 +278,9 @@ test("filterNavGroupsByRole keeps the group's own fields", () => {
 
 // ─── ADMIN_SIDEBAR (SharedSidebar / GlobalSearch) ─────────────────────────────
 
-// l9 row 54: ADMIN_SIDEBAR is the console list (42 since l23) plus the personal /settings.
-test("ADMIN_SIDEBAR: super_admin and a null role see all 43 items", () => {
-  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 43, "ADMIN_SIDEBAR has 43 items");
+// l9 row 54: ADMIN_SIDEBAR is the console list (43 since outreach) plus the personal /settings.
+test("ADMIN_SIDEBAR: super_admin and a null role see all 44 items", () => {
+  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 44, "ADMIN_SIDEBAR has 44 items");
   assert.deepEqual(adminSidebarForRole("super_admin"), ADMIN_SIDEBAR);
   assert.deepEqual(adminSidebarForRole(null), ADMIN_SIDEBAR);
 });
@@ -326,4 +329,55 @@ test("«إضافة مستخدم» is not offered while the page cannot create an
   assert.match(page, /<DashboardComingSoon/);
   const code = page.replace(/\/\/.*$/gm, ""); // comments quote what was removed
   assert.doesNotMatch(code, /تم إنشاء الحساب|setSubmitted/);
+});
+
+// ─── Outreach (2026-12-07): marketing ─────────────────────────────────────────
+
+test("outreach: the page is outreach.manage, next to the broadcasts, with an icon both navs draw", () => {
+  assert.equal(ADMIN_PAGE_ACTION["/dashboard/admin/outreach"], "outreach.manage");
+  const items = ADMIN_NAV_SECTIONS.flatMap((s) => s.items as ReadonlyArray<{ href: string; label: string; icon: string }>);
+  const i = items.findIndex((x) => x.href === "/dashboard/admin/outreach");
+  assert.ok(i > 0, "the outreach item is in the console nav");
+  assert.equal(items[i].label, "حملات واتساب للمحامين");
+  assert.equal(items[i - 1].href, "/dashboard/admin/broadcasts");
+  assert.ok((ADMIN_NAV_ICON_NAMES as readonly string[]).includes(items[i].icon), items[i].icon);
+});
+
+test("outreach: marketing is offered the outreach page alone; operations, auditor and partner_ops never", () => {
+  assert.deepEqual(hrefsOf(adminNavForRole("marketing")), ["/dashboard/admin/outreach"]);
+  assert.deepEqual(hrefsOf(adminSidebarForRole("marketing")).sort(), ["/dashboard/admin/outreach", "/settings"]);
+  for (const role of ["operations", "auditor", "partner_ops"] as const) {
+    assert.equal(hrefsOf(adminNavForRole(role)).includes("/dashboard/admin/outreach"), false, role);
+    assert.equal(adminPageAllowed("/dashboard/admin/outreach", role), false, role);
+  }
+  assert.ok(hrefsOf(adminNavForRole("super_admin")).includes("/dashboard/admin/outreach"));
+});
+
+test("outreach: marketing opens no other admin page by its address", () => {
+  assert.equal(adminPageAllowed("/dashboard/admin/outreach", "marketing"), true);
+  assert.equal(adminPageAllowed("/dashboard/admin/outreach/", "marketing"), true);
+  for (const href of hrefsOf(NAV)) {
+    if (href === "/dashboard/admin/outreach") continue;
+    assert.equal(adminPageAllowed(href, "marketing"), false, href);
+  }
+  assert.equal(adminPageAllowed("/dashboard/admin/users/00000000-0000-0000-0000-000000000001", "marketing"), false);
+  assert.equal(adminPageAllowed("/dashboard/admin/unclassified-page", "marketing"), false);
+});
+
+test("outreach: the console root sends marketing to its page; the other roles stay; a null role stays (the server decides)", () => {
+  assert.equal(adminHomeFor("marketing"), "/dashboard/admin/outreach");
+  for (const role of ["super_admin", "operations", "auditor", "partner_ops"] as const) {
+    assert.equal(adminHomeFor(role), "/dashboard/admin", role);
+  }
+  assert.equal(adminHomeFor(null), "/dashboard/admin");
+  assert.equal(adminHomeFor(undefined), "/dashboard/admin");
+  assert.equal(adminHomeFor("nobody" as StaffRole), null);
+});
+
+test("outreach: AdminPageGuard redirects the console root with router.replace to adminHomeFor's page", () => {
+  const guard = readFileSync(new URL("../../app/dashboard/admin/AdminPageGuard.tsx", import.meta.url), "utf8");
+  assert.ok(guard.includes("const home = adminHomeFor(staffRole);"));
+  assert.ok(guard.includes('=== "/dashboard/admin"'), "only the console root redirects");
+  assert.ok(guard.includes("router.replace(redirectTo)"));
+  assert.ok(guard.includes("if (allowed) return <>{children}</>;"), "an allowed page renders as before");
 });

@@ -43,8 +43,10 @@ test("the role labels and refusals are the controller's, verbatim", () => {
     auditor: "مراجع",
     // l21 (owner file 01): «شريك تنفيذي — عمليات ومتابعة»
     partner_ops: "شريك تنفيذي",
+    // outreach (2026-12-07, reports/outreach-PLAN.md "Role and navigation")
+    marketing: "تسويق",
   });
-  assert.deepEqual(STAFF_ROLES_IN_ORDER, ["super_admin", "partner_ops", "operations", "auditor"]);
+  assert.deepEqual(STAFF_ROLES_IN_ORDER, ["super_admin", "partner_ops", "operations", "auditor", "marketing"]);
   assert.equal(LAST_SUPER_ADMIN_AR, "لا يمكن إزالة آخر مشرف رئيسي");
   assert.equal(OWN_ROLE_AR, "لا يمكنك تغيير دورك");
   for (const s of [INVALID_STAFF_ROLE_AR, NOT_STAFF_AR, STAFF_ROLES_NOT_READY_AR]) {
@@ -100,7 +102,8 @@ test("the invite's role: absent means operations; anything outside the three is 
   assert.equal(inviteStaffRole("super_admin"), "super_admin");
   assert.equal(inviteStaffRole("auditor"), "auditor");
   assert.equal(inviteStaffRole("partner_ops"), "partner_ops");
-  for (const bad of ["admin", "Super_Admin", " operations", "Partner_Ops", "partner-ops", 1, {}, "constructor"]) {
+  assert.equal(inviteStaffRole("marketing"), "marketing");
+  for (const bad of ["admin", "Super_Admin", " operations", "Partner_Ops", "partner-ops", "Marketing", "sales", 1, {}, "constructor"]) {
     assert.equal(inviteStaffRole(bad), null, String(bad));
   }
 });

@@ -10,7 +10,9 @@
  *   - any other action — a page that exists to do that write (settings, team,
  *     pricing, coupons, grants…). Only a role holding the action sees it.
  * So super_admin sees everything, operations its day-to-day queues plus the
- * read pages, and auditor only the read pages.
+ * read pages, and auditor only the read pages. marketing (outreach,
+ * 2026-12-07) holds no `read`: it sees the outreach page alone, and
+ * adminHomeFor sends it there from the console root.
  *
  * An admin page missing from the table is shown to super admins only, so a new
  * item cannot default open (adminNavByRole.test.ts also fails until it is
@@ -110,6 +112,11 @@ export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.f
   "/dashboard/admin/payment-links": "payment_links.write",
   // l23 sayegh (owner س١٢): «الصائغ القانوني v2: نصوص المراحل» — the super_admin alone (its API adds role === super_admin)
   "/dashboard/admin/sayegh": "settings.write",
+
+  // ── Outreach (2026-12-07) ──────────────────────────────────────────────────
+  // «حملات واتساب للمحامين»: every /api/v1/admin/outreach handler is
+  // requireStaff("outreach.manage") — super_admin and marketing.
+  "/dashboard/admin/outreach": "outreach.manage",
 });
 
 /**
@@ -168,6 +175,18 @@ export function adminPageAction(pathname: string): StaffAction {
 export function adminPageAllowed(pathname: string, role: StaffRole | null | undefined): boolean {
   if (isLibraryAdminPath(pathname) && !staffMaySee(role, "library.admin")) return false;
   return staffMaySee(role, adminPageAction(pathname));
+}
+
+/**
+ * Where the console root sends this role. A role that may `read` (or an
+ * unreadable role — the server decides) stays on /dashboard/admin; a role
+ * without `read` that holds outreach.manage (marketing) lands on the outreach
+ * page instead of a refusal; any other role gets null (the guard refuses).
+ */
+export function adminHomeFor(role: StaffRole | null | undefined): string | null {
+  if (staffMaySee(role, "read")) return "/dashboard/admin";
+  if (staffMaySee(role, "outreach.manage")) return "/dashboard/admin/outreach";
+  return null;
 }
 
 /** Is this nav href shown to this role? */

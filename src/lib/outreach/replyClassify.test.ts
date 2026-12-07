@@ -1,0 +1,66 @@
+/**
+ * replyClassify.test.ts — what a lawyer's reply to the campaign means: the
+ * three quick-reply buttons of `lawyer_founder` (by title or by
+ * interactiveId), free text, and stop keywords as the WHOLE message only.
+ *
+ * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/outreach/replyClassify.test.ts
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { classifyReply, foldArabic, STOP_BUTTON_TITLE } from "./replyClassify.ts";
+
+// The migration's default stop_keywords.
+const KEYWORDS = ["إيقاف", "ايقاف", "إيقاف العرض", "ايقاف العرض", "stop", "الغاء", "إلغاء"];
+
+test("the three buttons by title (text) and by interactiveId", () => {
+  assert.equal(classifyReply({ text: "الفيديو والبروشور" }, KEYWORDS), "video_brochure");
+  assert.equal(classifyReply({ text: "تحديد موعد مكالمة" }, KEYWORDS), "call_request");
+  assert.equal(classifyReply({ text: "إيقاف العرض" }, KEYWORDS), "stop");
+  assert.equal(classifyReply({ interactiveId: "الفيديو والبروشور" }, KEYWORDS), "video_brochure");
+  assert.equal(classifyReply({ interactiveId: "تحديد موعد مكالمة" }, KEYWORDS), "call_request");
+  assert.equal(classifyReply({ interactiveId: "إيقاف العرض" }, KEYWORDS), "stop");
+  assert.equal(classifyReply({ interactiveId: "إيقاف العرض", text: null }, KEYWORDS), "stop");
+});
+
+test("an opaque interactiveId falls through to the text", () => {
+  assert.equal(classifyReply({ interactiveId: "btn_3", text: "إيقاف العرض" }, KEYWORDS), "stop");
+  assert.equal(classifyReply({ interactiveId: "btn_1", text: "الفيديو والبروشور" }, KEYWORDS), "video_brochure");
+  assert.equal(classifyReply({ interactiveId: "btn_2", text: "شكراً" }, KEYWORDS), "text");
+});
+
+test("a stop keyword counts only as the whole message (after trim and folding)", () => {
+  for (const t of ["إيقاف", "ايقاف", "  ايقاف.  ", "إِيقَاف", "إيقـــاف", "STOP", "Stop!", "stop 🙏", "إلغاء", "الغاء", "ايقاف العرض", "إيقاف  العرض"]) {
+    assert.equal(classifyReply({ text: t }, KEYWORDS), "stop", t);
+  }
+  for (const t of ["أريد إيقاف الرسائل", "لا تريد ايقاف", "stop please", "إيقاف؟ لماذا", "لا أريد الإلغاء الآن"]) {
+    assert.equal(classifyReply({ text: t }, KEYWORDS), "text", t);
+  }
+});
+
+test("«إيقاف العرض» stops even with an empty or custom keyword list; other words follow the list", () => {
+  assert.equal(classifyReply({ text: STOP_BUTTON_TITLE }, []), "stop");
+  assert.equal(classifyReply({ text: "ايقاف العرض" }, []), "stop");
+  assert.equal(classifyReply({ text: "كفى" }, ["كفى"]), "stop");
+  assert.equal(classifyReply({ text: "ايقاف" }, ["كفى"]), "text");
+  assert.equal(classifyReply({ text: "ايقاف" }, null as unknown as string[]), "text", "a missing list is not a crash");
+});
+
+test("free text that asks for the video and brochure, or a call", () => {
+  assert.equal(classifyReply({ text: "ممكن ترسل لي الفيديو والبروشور؟" }, KEYWORDS), "video_brochure");
+  assert.equal(classifyReply({ text: "ابي فيديو و بروشور" }, KEYWORDS), "video_brochure");
+  assert.equal(classifyReply({ text: "أرغب بتحديد موعد مكالمه غداً" }, KEYWORDS), "call_request");
+  assert.equal(classifyReply({ text: "الفيديو فقط" }, KEYWORDS), "text");
+  assert.equal(classifyReply({ text: "شكراً لكم" }, KEYWORDS), "text");
+  assert.equal(classifyReply({ text: "" }, KEYWORDS), "text");
+  assert.equal(classifyReply({}, KEYWORDS), "text");
+});
+
+test("foldArabic unifies the spellings a phone keyboard produces", () => {
+  assert.equal(foldArabic("إلغاء"), foldArabic("الغاء"));
+  assert.equal(foldArabic("مكالمة"), "مكالمه");
+  assert.equal(foldArabic("مستشفى"), "مستشفي");
+  assert.equal(foldArabic("‏إيقاف‏"), "ايقاف");
+  assert.equal(foldArabic("رقم ١٢٣"), "رقم 123");
+  assert.equal(foldArabic("ﻻ"), "لا", "presentation forms → letters (NFKC)");
+  assert.equal(foldArabic(null), "");
+});

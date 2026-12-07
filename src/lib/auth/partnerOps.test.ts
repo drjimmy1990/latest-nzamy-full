@@ -131,8 +131,9 @@ test("TC-18: only partner_ops money actions notify the super admins; the notice 
   }
 });
 
-test("the team pages list four roles; the partner's label and summary are Arabic", () => {
-  assert.equal(STAFF_ROLES_IN_ORDER.length, 4);
+test("the team pages list five roles; the partner's label and summary are Arabic", () => {
+  // 4 since l21 (partner_ops); 5 since outreach (marketing, 2026-12-07)
+  assert.equal(STAFF_ROLES_IN_ORDER.length, 5);
   assert.equal(STAFF_ROLE_LABELS_AR.partner_ops, "شريك تنفيذي");
   assert.match(STAFF_ROLE_SUMMARY_AR.partner_ops, /لا يدير المكتبة/);
   assert.equal(/partner_ops/.test(STAFF_ROLE_SUMMARY_AR.partner_ops), false);

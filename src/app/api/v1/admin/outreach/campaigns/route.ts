@@ -1,0 +1,203 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createServiceClient } from "@/lib/supabase/server";
+import { requireStaff } from "@/lib/access-control";
+import { logAdminAction } from "@/lib/auth/adminAudit";
+import { buildParams, isCampaignTemplate, listTemplates, parseTemplate } from "@/lib/outreach/zernioOutreach";
+import type { OutreachTemplate } from "@/lib/outreach/zernioOutreach";
+import { countByStatus, logOutreachDbError, outreachMediaPrefix, parseCampaignInput } from "@/lib/outreach/campaignCore";
+import { sanitizeFilters } from "@/lib/outreach/filters";
+
+/**
+ * /api/v1/admin/outreach/campaigns — the lawyer WhatsApp campaigns.
+ *
+ * GET  → { campaigns: (campaign & { counts: Record<status, number> })[] },
+ *        the latest 50.
+ * POST { name, templateName, templateLanguage, mapping: VarSource[],
+ *        headerMediaUrl: string|null, contactIds: string[] (1..500),
+ *        filters?: OutreachFilters }
+ *      → 201 { campaign, skipped: { optedOut, missing } }
+ *      The template is fetched again from Zernio (it must still be APPROVED
+ *      and not AUTHENTICATION); the params are built per contact now, so the
+ *      queue holds exactly what will be sent; opted-out contacts are dropped
+ *      (and outreach_claim_next skips anyone who opts out later). A header
+ *      link must be one of this page's own uploads. Nothing is sent here:
+ *      the page sends one message at a time through …/[id]/send-next.
+ *
+ * outreach.manage; the create is audited (counts only — no names, no numbers).
+ */
+
+export const dynamic = "force-dynamic";
+
+const NO_STORE = { "Cache-Control": "private, no-store" };
+const PAGE = 1000;
+const MAX_PAGES = 40;
+
+export async function GET() {
+  try {
+    const gate = await requireStaff("outreach.manage");
+    if (!gate.ok) return gate.response;
+
+    const admin = await createServiceClient();
+    const { data: campaigns, error } = await admin
+      .from("outreach_campaigns")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) {
+      logOutreachDbError("admin/outreach/campaigns GET", error);
+      return NextResponse.json({ error: "تعذّر تحميل الحملات." }, { status: 500 });
+    }
+    const list = (campaigns ?? []) as Array<Record<string, unknown> & { id: string }>;
+    const ids = list.map((c) => c.id);
+
+    // Statuses of their messages, paged (PostgREST caps a page at 1000 rows).
+    const statuses = new Map<string, { status: unknown }[]>();
+    for (let page = 0; ids.length > 0 && page < MAX_PAGES; page++) {
+      const { data: rows, error: rowsError } = await admin
+        .from("outreach_messages")
+        .select("id, campaign_id, status")
+        .in("campaign_id", ids)
+        .order("id", { ascending: true })
+        .range(page * PAGE, page * PAGE + PAGE - 1);
+      if (rowsError) {
+        logOutreachDbError("admin/outreach/campaigns GET counts", rowsError);
+        return NextResponse.json({ error: "تعذّر تحميل الحملات." }, { status: 500 });
+      }
+      for (const r of (rows ?? []) as { campaign_id: string; status: unknown }[]) {
+        const bucket = statuses.get(r.campaign_id) ?? [];
+        bucket.push({ status: r.status });
+        statuses.set(r.campaign_id, bucket);
+      }
+      if ((rows ?? []).length < PAGE) break;
+    }
+
+    return NextResponse.json(
+      { campaigns: list.map((c) => ({ ...c, counts: countByStatus(statuses.get(c.id) ?? []) })) },
+      { headers: NO_STORE },
+    );
+  } catch (err) {
+    console.error("[admin/outreach/campaigns GET] unexpected:", err instanceof Error ? err.name : "error");
+    return NextResponse.json({ error: "تعذّر تحميل الحملات." }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const gate = await requireStaff("outreach.manage");
+    if (!gate.ok) return gate.response;
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "بيانات غير صالحة" }, { status: 400 });
+    }
+    const parsed = parseCampaignInput(body, outreachMediaPrefix(process.env.NEXT_PUBLIC_SUPABASE_URL));
+    if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+    const input = parsed.value;
+
+    // The template as Zernio has it now.
+    const listed = await listTemplates({ env: process.env, fetchImpl: fetch });
+    if (!listed.ok) {
+      if (listed.unavailable) {
+        return NextResponse.json({ error: "لم يُضبط حساب واتساب (Zernio) على الخادم بعد." }, { status: 503 });
+      }
+      console.error("[admin/outreach/campaigns POST] Zernio:", listed.error);
+      return NextResponse.json({ error: "تعذّر التحقق من القالب لدى Zernio. أعد المحاولة." }, { status: 502 });
+    }
+    const template = listed.templates
+      .map(parseTemplate)
+      .find((t): t is OutreachTemplate => t !== null && t.name === input.templateName && t.language === input.templateLanguage);
+    if (!template) {
+      return NextResponse.json({ error: "القالب غير موجود أو لا يمكن إرساله من هذه الصفحة" }, { status: 400 });
+    }
+    if (!isCampaignTemplate(template)) {
+      return NextResponse.json({ error: "القالب غير معتمد لإرسال الحملات" }, { status: 400 });
+    }
+    if (input.mapping.length !== template.paramCount) {
+      return NextResponse.json({ error: `القالب يحتاج ${template.paramCount} متغيراً` }, { status: 400 });
+    }
+    if (input.headerMediaUrl && template.header?.format !== "IMAGE") {
+      return NextResponse.json({ error: "هذا القالب لا يحمل صورة في رأسه" }, { status: 400 });
+    }
+
+    const admin = await createServiceClient();
+    const { data: rows, error: contactsError } = await admin
+      .from("outreach_contacts")
+      .select("id, phone_e164, full_name, city, office_name, opted_out_at")
+      .in("id", input.contactIds);
+    if (contactsError) {
+      logOutreachDbError("admin/outreach/campaigns POST contacts", contactsError);
+      return NextResponse.json({ error: "تعذّر قراءة جهات الاتصال." }, { status: 500 });
+    }
+    type Row = { id: string; phone_e164: string; full_name: string | null; city: string | null; office_name: string | null; opted_out_at: string | null };
+    const contacts = (rows ?? []) as Row[];
+    const eligible = contacts.filter((c) => !c.opted_out_at);
+    const skipped = { optedOut: contacts.length - eligible.length, missing: input.contactIds.length - contacts.length };
+    if (eligible.length === 0) {
+      return NextResponse.json({ error: "لا توجد جهة صالحة للإرسال بين المختارين (أوقفوا الرسائل أو حُذفوا)" }, { status: 400 });
+    }
+
+    const messages: { contact_id: string; phone_e164: string; template_name: string; params: string[] }[] = [];
+    for (const c of eligible) {
+      const params = buildParams(template, input.mapping, c);
+      if (!Array.isArray(params)) return NextResponse.json({ error: params.error }, { status: 400 });
+      messages.push({ contact_id: c.id, phone_e164: c.phone_e164, template_name: template.name, params });
+    }
+
+    const { data: campaign, error: campaignError } = await admin
+      .from("outreach_campaigns")
+      .insert({
+        name: input.name,
+        template_name: template.name,
+        template_language: template.language,
+        template_category: template.category || null,
+        header_format: template.header?.format ?? null,
+        header_media_url: input.headerMediaUrl,
+        variable_mapping: input.mapping,
+        body_preview: template.body.text,
+        filters: input.filters ? sanitizeFilters(input.filters) : null,
+        status: "ready",
+        total: messages.length,
+        created_by: gate.userId,
+      })
+      .select("*")
+      .single();
+    if (campaignError || !campaign) {
+      logOutreachDbError("admin/outreach/campaigns POST insert", campaignError);
+      return NextResponse.json({ error: "تعذّر إنشاء الحملة." }, { status: 500 });
+    }
+    const campaignId = (campaign as { id: string }).id;
+
+    const { error: queueError } = await admin
+      .from("outreach_messages")
+      .insert(messages.map((m) => ({ ...m, campaign_id: campaignId })));
+    if (queueError) {
+      logOutreachDbError("admin/outreach/campaigns POST queue", queueError);
+      // No half-built campaign: its queue did not land, so it goes too.
+      await admin.from("outreach_campaigns").delete().eq("id", campaignId);
+      return NextResponse.json({ error: "تعذّر إنشاء الحملة." }, { status: 500 });
+    }
+
+    await logAdminAction({
+      actorId: gate.userId,
+      action: "outreach_campaign_created",
+      targetType: "outreach_campaign",
+      targetId: campaignId,
+      after: {
+        name: input.name,
+        template: template.name,
+        language: template.language,
+        total: messages.length,
+        header_image: input.headerMediaUrl !== null,
+        skipped_opted_out: skipped.optedOut,
+        skipped_missing: skipped.missing,
+      },
+    });
+
+    return NextResponse.json({ campaign, skipped }, { status: 201 });
+  } catch (err) {
+    console.error("[admin/outreach/campaigns POST] unexpected:", err instanceof Error ? err.name : "error");
+    return NextResponse.json({ error: "تعذّر إنشاء الحملة." }, { status: 500 });
+  }
+}

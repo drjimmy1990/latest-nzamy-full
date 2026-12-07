@@ -46,7 +46,7 @@ export interface StaffDecisionInput {
   isAdmin: boolean;
   /**
    * platform_staff.staff_role as read for this admin, or null when there is no
-   * row. Anything outside the three roles reads as auditor.
+   * row. Anything outside the five roles reads as auditor.
    */
   role: unknown;
   /** platform_staff does not exist yet: 20261019_30 has not run here. */
@@ -65,9 +65,11 @@ export type StaffDecision =
  * - Table missing (the migration has not run): today's rule, so every admin
  *   may do everything, as super_admin. That is no wider than production
  *   today, and a wrong run order cannot 403 every admin action.
- * - Read failed: fail-closed to auditor. What an auditor may do (read) still
- *   passes; anything else is a 503 «تعذّر التحقق من صلاحيتك الآن — أعد
- *   المحاولة», never the 403 that means "your role may not".
+ * - Read failed: only what EVERY role below super_admin may do passes
+ *   (leastStaffCan). Since outreach ruling R2 (marketing, which holds only
+ *   outreach.manage) that set is empty, so every action is a 503 «تعذّر
+ *   التحقق من صلاحيتك الآن — أعد المحاولة», never the 403 that means "your
+ *   role may not".
  * - Otherwise the row's role decides through the matrix; no row, or a value
  *   outside the union, is an auditor and a refusal is the 403.
  */
@@ -82,10 +84,12 @@ export function staffDecision(
   }
   if (input.tableMissing === true) return { allowed: true, role: "super_admin" };
   if (input.readFailed === true) {
-    // Deliberate (accepted in the Task 3.3 review): a failed read still lets
-    // through what every role below super_admin may do (`read`,
-    // `payments.read`), since that is no wider than any role. Every write,
-    // and since l21 the library area, gets the 503 instead.
+    // Task 3.3 let a failed read through for what every role below
+    // super_admin may do (`read`, `payments.read`). Outreach ruling R2
+    // (2026-12-07): marketing holds neither, so leastStaffCan is now false
+    // for every action and a failed read is always the 503 — an outage must
+    // never lend a marketing account the auditor's read of all users. The
+    // `role: "auditor"` branch stays for a future action every role holds.
     return needed.every(leastStaffCan)
       ? { allowed: true, role: "auditor" }
       : { allowed: false, role: null, status: 503, error: STAFF_CHECK_UNAVAILABLE_AR };

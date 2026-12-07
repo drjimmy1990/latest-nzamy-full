@@ -1,0 +1,438 @@
+"use client";
+
+/**
+ * Creating a campaign for the contacts picked in «جهات الاتصال»:
+ *   GET  templates                → { templates: OutreachTemplate[] } (approved only)
+ *   POST media (multipart `file`) → { url }   header image, jpeg/png ≤ 5 MB
+ *   POST campaigns { name, templateName, templateLanguage, mapping, headerMediaUrl, contactIds, filters } → { campaign }
+ * The server re-fetches the template, builds each contact's params and drops
+ * anyone who opted out meanwhile; creating does NOT send. Sending starts from
+ * the campaign's page («بدء الإرسال»).
+ */
+import { useEffect, useMemo, useState } from "react";
+import { ArrowClockwise, ImageSquare, Trash, Warning } from "@phosphor-icons/react";
+import { call, jsonInit } from "./api";
+import {
+  FIELD_AR,
+  HEADER_FORMAT_AR,
+  defaultMapping,
+  fmtDay,
+  fmtNum,
+  mappingProblems,
+  orderedSlots,
+  previewParams,
+} from "./outreachUi";
+import TemplateView from "./TemplateView";
+import type { Campaign, OutreachSettings, OutreachTemplate, PickedSet, VarSource } from "./types";
+import { Loading, Notice, SectionTitle, btnDanger, btnGhost, btnPrimary, card, inputCls, labelCls } from "./ui";
+
+type FieldName = Extract<VarSource, { kind: "field" }>["field"];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const keyOf = (t: Pick<OutreachTemplate, "name" | "language">) => `${t.name}|${t.language}`;
+
+type Props = {
+  picked: PickedSet;
+  clearPicked: () => void;
+  settings: OutreachSettings | null;
+  sent24h: number | null;
+  onCreated: (c: Campaign) => void;
+  goToContacts: () => void;
+};
+
+export default function CampaignCreate({ picked, clearPicked, settings, sent24h, onCreated, goToContacts }: Props) {
+  const [templates, setTemplates] = useState<OutreachTemplate[] | null>(null);
+  const [tplError, setTplError] = useState<string | null>(null);
+  const [unsupported, setUnsupported] = useState(0);
+  const [tplKey, setTplKey] = useState("");
+  const [mapping, setMapping] = useState<VarSource[]>([]);
+  const [headerUrl, setHeaderUrl] = useState<string | null>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [nameTouched, setNameTouched] = useState(false);
+  const [step, setStep] = useState<"edit" | "confirm">("edit");
+  const [ack, setAck] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  const loadTemplates = async () => {
+    setTplError(null);
+    const r = await call<{ templates: OutreachTemplate[]; unsupported?: number }>("templates");
+    if (r.ok && Array.isArray(r.body?.templates)) {
+      setTemplates(r.body.templates);
+      setUnsupported(typeof r.body.unsupported === "number" ? r.body.unsupported : 0);
+    } else {
+      setTplError(r.ok ? "وصلت القوالب بصيغة غير متوقعة." : r.error);
+      setTemplates((cur) => cur ?? []);
+    }
+  };
+
+  useEffect(() => {
+    let live = true;
+    void call<{ templates: OutreachTemplate[]; unsupported?: number }>("templates").then((r) => {
+      if (!live) return;
+      if (r.ok && Array.isArray(r.body?.templates)) {
+        setTemplates(r.body.templates);
+        setUnsupported(typeof r.body.unsupported === "number" ? r.body.unsupported : 0);
+      } else {
+        setTplError(r.ok ? "وصلت القوالب بصيغة غير متوقعة." : r.error);
+        setTemplates([]);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // a new pick starts the confirmation over
+  useEffect(() => {
+    setStep("edit");
+    setAck(false);
+    setCreateError(null);
+  }, [picked.pickedAt]);
+
+  const template = useMemo(() => (templates ?? []).find((t) => keyOf(t) === tplKey) ?? null, [templates, tplKey]);
+  const slots = template ? orderedSlots(template) : [];
+  const problems = template ? mappingProblems(template, mapping) : [];
+  const recipients = picked.ids.length;
+
+  function chooseTemplate(key: string) {
+    setTplKey(key);
+    setStep("edit");
+    setAck(false);
+    setHeaderUrl(null);
+    setUploadError(null);
+    const t = (templates ?? []).find((x) => keyOf(x) === key);
+    setMapping(t ? defaultMapping(t) : []);
+    if (t && !nameTouched) setName(`${t.name} — ${fmtDay(new Date().toISOString())}`);
+  }
+
+  function setSlot(i: number, v: VarSource) {
+    setMapping((m) => m.map((x, j) => (j === i ? v : x)));
+    setStep("edit");
+    setAck(false);
+  }
+
+  async function uploadHeader(file: File | undefined) {
+    setUploadError(null);
+    if (!file) return;
+    if (file.type !== "image/jpeg" && file.type !== "image/png") {
+      setUploadError("الصورة يجب أن تكون JPG أو PNG.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setUploadError("حجم الصورة أكبر من ٥ ميغابايت.");
+      return;
+    }
+    setUploadBusy(true);
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await call<{ url: string }>("media", { method: "POST", body: fd });
+    setUploadBusy(false);
+    if (!r.ok || typeof r.body?.url !== "string") {
+      setUploadError(r.ok ? "وصل رد غير متوقع من رفع الصورة." : r.error);
+      return;
+    }
+    setHeaderUrl(r.body.url);
+    setStep("edit");
+    setAck(false);
+  }
+
+  async function create() {
+    if (!template || problems.length > 0 || !ack || creating) return;
+    setCreating(true);
+    setCreateError(null);
+    const r = await call<{ campaign: Campaign }>(
+      "campaigns",
+      jsonInit("POST", {
+        name: name.trim(),
+        templateName: template.name,
+        templateLanguage: template.language,
+        mapping,
+        headerMediaUrl: template.header?.format === "IMAGE" ? headerUrl : null,
+        contactIds: picked.ids,
+        filters: picked.filters,
+      }),
+    );
+    setCreating(false);
+    if (!r.ok || !r.body?.campaign?.id) {
+      setCreateError(r.ok ? "وصل رد غير متوقع عند إنشاء الحملة." : r.error);
+      return;
+    }
+    clearPicked();
+    onCreated(r.body.campaign);
+  }
+
+  const limit = settings?.daily_limit ?? null;
+  const room = limit !== null && sent24h !== null ? Math.max(0, limit - sent24h) : null;
+  const intervalS = settings ? settings.send_interval_ms / 1000 : null;
+  const minutes = intervalS ? Math.ceil((recipients * intervalS) / 60) : null;
+  const previewContacts: { id: string; full_name: string | null; city: string | null; office_name: string | null }[] =
+    picked.sample.length > 0 ? picked.sample : [{ id: "none", full_name: null, city: null, office_name: null }];
+  const canConfirm = !!template && problems.length === 0 && name.trim() !== "" && !uploadBusy && recipients > 0;
+
+  return (
+    <section className={`${card} space-y-5 p-5`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <SectionTitle
+          hint={
+            <>
+              المختارون: <span className="font-bold text-white">{fmtNum(recipients)}</span> {picked.random ? "اختيروا عشوائياً" : "من أول القائمة"} من أصل{" "}
+              {fmtNum(picked.total)} مطابقاً.
+            </>
+          }
+        >
+          حملة جديدة
+        </SectionTitle>
+        <div className="flex gap-2">
+          <button type="button" className={btnGhost} onClick={goToContacts}>
+            تغيير الاختيار
+          </button>
+          <button type="button" className={btnGhost} onClick={clearPicked}>
+            إلغاء
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <div>
+            <label className={labelCls} htmlFor="camp-name">
+              اسم الحملة (للمتابعة داخلياً فقط)
+            </label>
+            <input
+              id="camp-name"
+              className={inputCls}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setNameTouched(true);
+              }}
+              maxLength={120}
+            />
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className={labelCls} htmlFor="camp-template">
+                القالب (المعتمدة من واتساب فقط)
+              </label>
+              <button type="button" onClick={() => void loadTemplates()} className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-200">
+                <ArrowClockwise size={11} /> تحديث القوالب
+              </button>
+            </div>
+            {templates === null ? (
+              <Loading label="جارٍ جلب القوالب من Zernio…" />
+            ) : (
+              <select id="camp-template" className={inputCls} value={tplKey} onChange={(e) => chooseTemplate(e.target.value)}>
+                <option value="">— اختر قالباً —</option>
+                {templates.map((t) => (
+                  <option key={keyOf(t)} value={keyOf(t)}>
+                    {t.name} ({t.language}){t.header ? ` — رأس: ${HEADER_FORMAT_AR[t.header.format] ?? t.header.format}` : ""} — {t.category}
+                  </option>
+                ))}
+              </select>
+            )}
+            {tplError ? <p className="mt-1 text-[12px] text-red-300">تعذّر جلب القوالب: {tplError}</p> : null}
+            {templates && templates.length === 0 && !tplError ? (
+              <p className="mt-1 text-[12px] text-amber-300">لا يوجد قالب معتمد في حساب واتساب. اعتمد قالباً في Zernio أولاً.</p>
+            ) : null}
+            {unsupported > 0 ? (
+              <p className="mt-1 text-[11px] text-zinc-500">
+                قوالب لا تدعمها هذه الصفحة فلم تُعرض: {fmtNum(unsupported)} (متغيرات بأسماء بدل الأرقام، أو رأس من نوع غير الصورة والفيديو والمستند والنص).
+              </p>
+            ) : null}
+          </div>
+
+          {template ? (
+            <>
+              {slots.length > 0 ? (
+                <div className="space-y-3">
+                  <p className={labelCls}>متغيرات القالب</p>
+                  {slots.map((s, i) => {
+                    const m = mapping[i];
+                    if (!m) return null;
+                    return (
+                      <div key={s.slot} className="rounded-xl border border-white/[0.06] bg-zinc-950/30 p-3">
+                        <p className="mb-2 text-[12px] font-bold text-zinc-200">
+                          {s.label}
+                          {s.example ? <span className="ms-2 font-normal text-zinc-500">مثال القالب: {s.example}</span> : null}
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <select
+                            aria-label={`مصدر ${s.label}`}
+                            className={inputCls}
+                            value={m.kind === "text" ? "__text" : m.field}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              if (v === "__text") setSlot(i, { kind: "text", value: m.kind === "text" ? m.value : s.example ?? "" });
+                              else setSlot(i, { kind: "field", field: v as FieldName, fallback: m.kind === "field" ? m.fallback : "الزميل" });
+                            }}
+                          >
+                            {(Object.keys(FIELD_AR) as FieldName[]).map((f) => (
+                              <option key={f} value={f}>
+                                من بيانات المحامي: {FIELD_AR[f]}
+                              </option>
+                            ))}
+                            <option value="__text">نص ثابت للجميع</option>
+                          </select>
+                          {m.kind === "text" ? (
+                            <input
+                              aria-label={`نص ${s.label}`}
+                              className={inputCls}
+                              value={m.value}
+                              placeholder="النص الثابت"
+                              onChange={(e) => setSlot(i, { kind: "text", value: e.target.value })}
+                            />
+                          ) : (
+                            <input
+                              aria-label={`القيمة البديلة لـ ${s.label}`}
+                              className={inputCls}
+                              value={m.fallback}
+                              placeholder="إن لم تتوفر القيمة (مثل: الزميل)"
+                              onChange={(e) => setSlot(i, { kind: "field", field: m.field, fallback: e.target.value })}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[12px] text-zinc-400">لا متغيرات في هذا القالب.</p>
+              )}
+
+              {template.header?.format === "IMAGE" ? (
+                <div className="space-y-2">
+                  <p className={labelCls}>صورة رأس الرسالة</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className={`${btnGhost} cursor-pointer`}>
+                      <ImageSquare size={14} />
+                      {uploadBusy ? "جارٍ الرفع…" : headerUrl ? "تغيير الصورة" : "رفع صورة لهذه الحملة"}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png"
+                        className="sr-only"
+                        disabled={uploadBusy}
+                        onChange={(e) => {
+                          void uploadHeader(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    {headerUrl ? (
+                      <button type="button" className={btnGhost} onClick={() => setHeaderUrl(null)}>
+                        <Trash size={14} /> استخدام صورة القالب
+                      </button>
+                    ) : null}
+                  </div>
+                  <p className="text-[11px] leading-5 text-zinc-400">
+                    JPG أو PNG حتى ٥ ميغابايت، تُحفظ في تخزين المنصة ويُرسل رابطها مع كل رسالة. إن لم ترفع صورة تُرسل صورة القالب المعتمدة لدى
+                    واتساب.
+                  </p>
+                  {uploadError ? <p className="text-[12px] text-red-300">{uploadError}</p> : null}
+                </div>
+              ) : template.header && template.header.format !== "TEXT" ? (
+                <p className="text-[12px] text-zinc-400">
+                  رأس القالب {HEADER_FORMAT_AR[template.header.format] ?? template.header.format}: يُرسل الملف المعتمد في القالب نفسه.
+                </p>
+              ) : null}
+
+              {problems.length > 0 ? (
+                <Notice tone="warn">
+                  {problems.map((p) => (
+                    <span key={p} className="block">
+                      {p}
+                    </span>
+                  ))}
+                </Notice>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+
+        <div className="space-y-3">
+          {template ? (
+            <>
+              <p className={labelCls}>القالب كما في واتساب</p>
+              <TemplateView template={template} headerImageUrl={headerUrl} />
+              <p className={`${labelCls} pt-2`}>
+                {picked.sample.length === 0
+                  ? "معاينة بالقيم البديلة (لم نجد بيانات المختارين لعرضها)"
+                  : picked.sampleIsExample
+                    ? "معاينة على أمثلة من القائمة (ليست بالضرورة من المختارين عشوائياً)"
+                    : `معاينة لأول ${fmtNum(picked.sample.length)} من المختارين`}
+              </p>
+              <div className="space-y-3">
+                {previewContacts.map((c) => (
+                  <div key={c.id}>
+                    <p className="mb-1 text-[11px] text-zinc-400">{c.full_name ?? "بلا اسم"}{c.city ? ` — ${c.city}` : ""}</p>
+                    <TemplateView template={template} params={previewParams(template, mapping, c)} headerImageUrl={headerUrl} compact />
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] leading-5 text-zinc-500">
+                المعاينة تقريبية؛ الخادم يبني متغيرات كل محامٍ عند إنشاء الحملة ويُرسلها كما بناها.
+              </p>
+            </>
+          ) : (
+            <p className="text-[12px] text-zinc-400">اختر قالباً لترى شكله ومعاينته.</p>
+          )}
+        </div>
+      </div>
+
+      {step === "edit" ? (
+        <button type="button" className={btnPrimary} disabled={!canConfirm} onClick={() => setStep("confirm")}>
+          متابعة إلى التأكيد
+        </button>
+      ) : (
+        <div className="space-y-3 rounded-xl border-2 border-rose-500/50 bg-rose-950/40 p-4">
+          <p className="flex items-center gap-2 text-[15px] font-bold text-rose-200">
+            <Warning size={18} weight="fill" /> تأكيد قبل الإنشاء
+          </p>
+          <ul className="list-disc space-y-1.5 ps-5 text-[13px] leading-6 text-rose-100">
+            <li>
+              عدد من سيصلهم القالب <span dir="ltr" className="font-mono">«{template?.name}»</span>:{" "}
+              <span className="text-[16px] font-black text-white">{fmtNum(recipients)}</span> بالضبط. لا يُرسل شيء قبل أن تضغط «بدء الإرسال» في
+              صفحة الحملة، ومن يوقف العرض قبل دوره يُتخطى.
+            </li>
+            <li>
+              الحد اليومي: {limit !== null ? <span className="font-bold text-white">{fmtNum(limit)}</span> : "—"} (أرقام مختلفة خلال أي ٢٤ ساعة، لكل الحملات
+              معاً).
+              {room !== null ? (
+                <>
+                  {" "}
+                  المتاح الآن: <span className="font-bold text-white">{fmtNum(room)}</span>.
+                </>
+              ) : null}
+              {limit !== null && recipients > (room ?? limit) ? (
+                <span className="block font-bold text-amber-200">
+                  العدد أكبر من {room !== null ? "المتاح الآن" : "الحد اليومي"}: سيتوقف الإرسال عند بلوغ الحد، وتكمل الحملة في اليوم التالي بالضغط على
+                  «متابعة الإرسال».
+                </span>
+              ) : null}
+            </li>
+            {minutes !== null ? (
+              <li>
+                رسالة كل {intervalS} ثانية، فيستغرق الإرسال قرابة {fmtNum(minutes)} دقيقة، ويجب أن تبقى هذه الصفحة مفتوحة طوال ذلك.
+              </li>
+            ) : null}
+          </ul>
+          <label className="flex items-center gap-2 text-[13px] font-bold text-white">
+            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+            راجعت القالب والمعاينة والعدد.
+          </label>
+          {createError ? <Notice tone="error">{createError}</Notice> : null}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnDanger} disabled={!ack || creating} onClick={() => void create()}>
+              {creating ? "جارٍ الإنشاء…" : `إنشاء الحملة (المستلمون: ${fmtNum(recipients)})`}
+            </button>
+            <button type="button" className={btnGhost} disabled={creating} onClick={() => setStep("edit")}>
+              رجوع للتعديل
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
