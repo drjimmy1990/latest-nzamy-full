@@ -328,6 +328,22 @@ export interface HubView {
 }
 
 /**
+ * l28 fix round 1 (M4): the advisor card is the catalog's quick-answer row, so it
+ * carries the quick question's price. The lawyer and the firm land on the chat
+ * (assistant/_mode.ts), so their card prints the chat's price instead, from the
+ * same registry functions (getLawyerAiBadge on the merged ai:assistant row).
+ * Every other account keeps the quick price (the admin too: the coordinator's
+ * rule; his all-tools view shows no badge anyway).
+ */
+const ASSISTANT_ROW = LAWYER_AI_TOOLS.find((tool) => tool.permission === "ai:assistant");
+export function withAdvisorPrice(cards: AiToolCard[], userType: string | null | undefined): AiToolCard[] {
+  if (!ASSISTANT_ROW || (userType !== "lawyer" && userType !== "firm")) return cards;
+  const badgeAr = getLawyerAiBadge(ASSISTANT_ROW, "ar") ?? undefined;
+  const badgeEn = getLawyerAiBadge(ASSISTANT_ROW, "en") ?? undefined;
+  return cards.map((t) => (t.href === ADVISOR_HREF && t.id === "ai:quick-answer" ? { ...t, badgeAr, badgeEn } : t));
+}
+
+/**
  * The hub AiHub.tsx draws. Every account, the admin's all-tools view included
  * (l26, owner 4 Dec 2026 — l24 kept the dead cards for him), gets no card for a
  * page that cannot work yet; the all-tools view then takes his order with no
@@ -336,6 +352,7 @@ export interface HubView {
  */
 export function hubCardsFor(user: HubUser, simpleContractLive: boolean, view: HubView = {}): AiToolCard[] {
   const cards = withSimpleContractBadge(allowedHubTools(user), simpleContractLive);
-  if (!view.adminShowAll) return withoutDeadHubCards(cards, user.userType);
+  // M4: the chat's price goes on after the dead-card step, which reads badges.
+  if (!view.adminShowAll) return withAdvisorPrice(withoutDeadHubCards(cards, user.userType), user.userType);
   return adminAiOrder(withoutDeadHubCards(cards, "admin")).map((t) => ({ ...t, badge: undefined, badgeAr: undefined, badgeEn: undefined }));
 }
