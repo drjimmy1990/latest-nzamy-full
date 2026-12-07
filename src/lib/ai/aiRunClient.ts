@@ -408,10 +408,12 @@ export function createAiRunClient(deps: AiRunClientDeps) {
    */
   const open = async (runId: string, tool: string): Promise<AiRunOpenResult> => {
     if (!RUN_ID.test(runId) || !tool) return "ignored";
-    if (state.phase === "starting" || state.phase === "running") return "ignored";
+    // A function, not an inline test: `state` may change while the read is out.
+    const busy = () => state.phase === "starting" || state.phase === "running";
+    if (busy()) return "ignored";
     const gen = startGen;
     const reading = await read(`/api/v1/ai/runs/${encodeURIComponent(runId)}`, JOB_POLL_MS);
-    if (gen !== startGen || state.phase === "starting" || state.phase === "running") return "ignored";
+    if (gen !== startGen || busy()) return "ignored";
     if (reading.kind !== "ok") return "ignored";
     const run = reading.body.run as Record<string, unknown> | undefined;
     if (!run || typeof run !== "object" || run.tool !== tool) return "ignored";
