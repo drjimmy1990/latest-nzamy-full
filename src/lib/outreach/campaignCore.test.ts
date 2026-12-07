@@ -14,6 +14,7 @@ import {
   CONTACT_IDS_CHUNK,
   OUTREACH_DEFAULT_DAILY_LIMIT,
   chunkIds,
+  conversationPullPlan,
   claimMeaning,
   countByStatus,
   isOwnMediaUrl,
@@ -212,4 +213,16 @@ test("mayHaveGoneOut (review M3): an unknown-outcome failure counts as possibly 
   assert.equal(mayHaveGoneOut("failed", "Zernio 400: template paused"), false);
   assert.equal(mayHaveGoneOut("queued", null), false);
   assert.equal(mayHaveGoneOut("skipped", "already_sent"), false);
+});
+
+test("conversationPullPlan: this conversation's wanted ids and the earliest send, a minute early", () => {
+  const rows = [
+    { zernio_message_id: "w1", zernio_conversation_id: "c1", sent_at: "2026-12-07T13:20:00Z" },
+    { zernio_message_id: "w2", zernio_conversation_id: "c1", sent_at: "2026-12-07T13:10:00Z" },
+    { zernio_message_id: "w3", zernio_conversation_id: "c2", sent_at: "2026-12-07T09:00:00Z" },
+    { zernio_message_id: "w4", zernio_conversation_id: "c1", sent_at: null },
+  ];
+  assert.deepEqual(conversationPullPlan(rows, "c1"), { wantIds: ["w1", "w2", "w4"], since: "2026-12-07T13:09:00.000Z" });
+  assert.deepEqual(conversationPullPlan(rows, "none"), { wantIds: [], since: null });
+  assert.deepEqual(conversationPullPlan([{ zernio_message_id: "w", zernio_conversation_id: "c", sent_at: "junk" }], "c"), { wantIds: ["w"], since: null });
 });
