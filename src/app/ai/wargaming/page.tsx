@@ -1,6 +1,6 @@
 "use client";
 import { motion, AnimatePresence } from "framer-motion";
-import React, { Suspense, useState, useRef } from "react";
+import React, { Suspense, useState, useRef, useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Sword, Gavel, Brain, SpeakerHigh, MagnifyingGlass,
@@ -582,15 +582,9 @@ function SimulatorRoute() {
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
-  const [path, setPath] = useState<SimPath>(() => simPathFor(params.get("path")));
-  const [drawn, setDrawn] = useState<Record<SimPath, boolean>>(() => ({ strength: path === "strength", full: path === "full" }));
-  // l11 (T8-Q511a): back from a top-up with a strength draft and no path in
-  // the address → the strength path (_StrengthPath restores the fields).
-  useToolDraft("analyze-strength", () => {
-    if (params.get("path")) return;
-    setPath("strength");
-    setDrawn((cur) => ({ ...cur, strength: true }));
-  });
+  const urlPath = simPathFor(params.get("path"));
+  const [path, setPath] = useState<SimPath>(urlPath);
+  const [drawn, setDrawn] = useState<Record<SimPath, boolean>>(() => ({ strength: urlPath === "strength", full: urlPath === "full" }));
   // Each tab's price waits for tool-status, as each tool's own price line does.
   const strengthUsable = useToolUsable("analyze-strength");
   const fullUsable = useToolUsable("wargaming");
@@ -601,6 +595,26 @@ function SimulatorRoute() {
     setDrawn((cur) => ({ ...cur, [next]: true }));
     router.replace(simPathHref(pathname, next), { scroll: false });
   }
+  // l28 fix round 1 (M3): the path follows the address while the page is mounted
+  // (a link to ?path=strength from «سجلّي» or a notification switches the screen),
+  // as /ai/contracts re-applies ?mode=review. The first render read it already;
+  // in-page switches write the address (choose), so this only moves the screen
+  // when something else did. A path opened by a link stays drawn, like a tab.
+  const appliedUrlPath = useRef<SimPath | null>(null);
+  useEffect(() => {
+    const before = appliedUrlPath.current;
+    appliedUrlPath.current = urlPath;
+    if (before === null || before === urlPath) return;
+    setPath(urlPath);
+    setDrawn((cur) => ({ ...cur, [urlPath]: true }));
+  }, [urlPath]);
+  // l11 (T8-Q511a): back from a top-up with a strength draft and no path in
+  // the address → the strength path (_StrengthPath restores the fields).
+  // l28 fix round 1 (M3): through choose(), so the address says ?path=strength.
+  useToolDraft("analyze-strength", () => {
+    if (params.get("path")) return;
+    choose("strength");
+  });
   const priceOf = (id: SimPath): string | null => {
     if (id === "strength") return strengthUsable === true ? `${arabicPoints(prices.strength)} ${pointsNounAr(prices.strength)}` : null;
     return fullUsable === true

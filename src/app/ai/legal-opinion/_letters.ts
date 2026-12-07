@@ -75,6 +75,16 @@ export function lettersViewFor(type: string | null, style: string | null): Lette
   return isLetterStyle(style) ? style : "menu";
 }
 
+/**
+ * l28 fix round 1 (M2): a communicate draft left by a refused short message (two
+ * hours, useAiRun) reopens the short message only when the address names no
+ * view (a bare return to the page) or names the short message itself (the
+ * top-up's return address) — never over another view the address asked for.
+ */
+export function shortDraftApplies(type: string | null, style: string | null): boolean {
+  return style === "short" || (!type && !style);
+}
+
 /** The address of a letters view (kept in the URL so a top-up comes back to it). */
 export function lettersViewHref(view: LettersView): string {
   return view === "menu" ? `${LETTERS_PATH}?type=letter` : `${LETTERS_PATH}?type=letter&style=${view}`;

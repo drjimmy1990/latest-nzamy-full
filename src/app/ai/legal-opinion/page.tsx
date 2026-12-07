@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useCallback } from "react";
+import { Suspense, useState, useCallback, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -42,7 +42,7 @@ import { ReservedLock, useConsultantReserved } from "@/components/ai/ConsultantR
 import { useToolUsable } from "@/hooks/useToolUsable";
 import ShortMessagePanel from "./_components/ShortMessagePanel";
 import {
-  LETTERS_PATH, LETTERS_SECTION_TITLE_AR, LETTER_STYLES, lettersViewFor, lettersViewHref,
+  LETTERS_PATH, LETTERS_SECTION_TITLE_AR, LETTER_STYLES, lettersViewFor, lettersViewHref, shortDraftApplies,
   type LetterStyleId, type LettersView,
 } from "./_letters";
 import { useSessionState } from "@/hooks/useSessionState";
@@ -145,15 +145,32 @@ function LegalOpinionRoute() {
   const { isDark } = useTheme();
   const params = useSearchParams();
   const router = useRouter();
-  const [view, setView] = useState<LettersView | null>(() => lettersViewFor(params.get("type"), params.get("style")));
+  const urlView = lettersViewFor(params.get("type"), params.get("style"));
+  const [view, setView] = useState<LettersView | null>(urlView);
   const reserved = useConsultantReserved("legal-opinion-consult");
   const openView = useCallback((next: LettersView | null) => {
     setView(next);
     router.replace(next ? lettersViewHref(next) : LETTERS_PATH, { scroll: false });
   }, [router]);
+  // l28 fix round 1 (M3): the view follows the address while the page is mounted
+  // (a link to another view of this page — the sidebar's «الرأي الفصل», the firm's
+  // short-message row — switches the screen), as /ai/contracts re-applies
+  // ?mode=review. The first render read it already; in-page switches write the
+  // address (openView), so this only moves the screen when something else did.
+  const appliedUrlView = useRef<LettersView | null | undefined>(undefined);
+  useEffect(() => {
+    const before = appliedUrlView.current;
+    appliedUrlView.current = urlView;
+    if (before === undefined || before === urlView) return;
+    setView(urlView);
+  }, [urlView]);
   // l11 (T8-Q511a): back from a top-up with a short message → its panel
-  // (ShortMessagePanel puts the typed text back itself).
-  useToolDraft("communicate", () => setView("short"));
+  // (ShortMessagePanel puts the typed text back itself). l28 fix round 1 (M2):
+  // only when the address names no view or the short message itself, and through
+  // openView, so the address says short too.
+  useToolDraft("communicate", () => {
+    if (shortDraftApplies(params.get("type"), params.get("style"))) openView("short");
+  });
 
   if (reserved === null) {
     return <p role="status" dir="rtl" className={`py-16 text-center text-[12px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>جارٍ التحقق…</p>;
