@@ -154,7 +154,7 @@ test("item 11: no searches, nothing found, or the sources not stored — the run
   }
 });
 
-function callbackDb(sourceIds: Record<string, unknown>, stored: Array<Record<string, unknown>>, failed: Array<Record<string, unknown>>) {
+function callbackDb(sourceIds: Record<string, unknown> | null, stored: Array<Record<string, unknown>>, failed: Array<Record<string, unknown>>) {
   const { client } = fakeDb((q: FakeQuery) => {
     if (q.table === "ai_runs" && q.op === "select") {
       return { data: { id: RUN, tool: "analyze-strength", status: "running", class: "job", source_ids: sourceIds, input: strength } };
@@ -205,6 +205,20 @@ test("item 11: callback — an answer citing no text is kept (not ungrounded); o
   assert.equal(out.grounds.summary, "الأسانيد متوسطة [S1]");
   assert.equal(out.opponent[0].move, "سيدفع الخصم بأن الفصل مشروع [S1][S2]", "a variant marker in a nested field is read as [S1] too");
   assert.equal(out.ungrounded, undefined);
+});
+
+test("item 11: callback — a run that never stored sources (refused by the library, or the store failed) still succeeds; a stray marker cites nothing", async () => {
+  // The row as the gate's refusal leaves it: source_ids never written (null).
+  const stored: Array<Record<string, unknown>> = [];
+  const failed: Array<Record<string, unknown>> = [];
+  const r = await callbackWith(callbackDb(null, stored, failed) as never, {
+    run_id: RUN, status: "succeeded", output: OUTPUT("الأسانيد متوسطة [S1]"), citations: ["S1"],
+  });
+  assert.equal(r.body.final, "succeeded");
+  assert.equal(failed.length, 0, "not refunded, not failed");
+  const row = stored.find((s) => s.output)!;
+  assert.deepEqual(row.citations, [], "an id the app never sent resolves to nothing");
+  assert.equal((row.output as Record<string, any>).ungrounded, undefined, "no ungrounded flag on an optional tool");
 });
 
 test("item 11: the output caps are the text's, not its markers' — a line at its cap with a marker is kept", () => {
