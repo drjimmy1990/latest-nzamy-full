@@ -231,16 +231,17 @@ test("CampaignCountdown: an optional label and closed line; its date is the last
 test("the video: the free closing card covered from 91.5 s and at the end, the controls left usable", () => {
   const s = code(VIDEO);
   assert.match(s, /^\s*["']use client["']/m);
-  for (const x of ["LAWS_OFFER_VIDEO_CARD_AT_S", "onTimeUpdate=", "onEnded=", "pointer-events-none", 'preload="none"', "poster={poster}"]) {
+  for (const x of ["holdPaidVideoAtStop", "onTimeUpdate=", "onEnded=", "pointer-events-none", 'preload="none"', "poster={poster}"]) {
     assert.ok(s.includes(x), `video: ${x}`);
   }
   // fix round 1 (review I1): a sibling cover is not drawn over native fullscreen / picture-in-picture —
-  // at 91.5 s and at the end the video is paused and fullscreen left BEFORE the cover; no PiP at all
+  // the video is paused and fullscreen left BEFORE the cover; no PiP at all.
+  // l28 N1 (changed on purpose): the trigger is now the stop before the card — holdPaidVideoAtStop
+  // calls stopPaidVideoForCard and seeks back — no longer «currentTime >= 91.5 → closeCard». The N1
+  // rules are pinned in l28-laws-offer-video-stop.test.ts.
   assert.ok(s.includes("disablePictureInPicture"));
-  assert.ok(s.includes("stopPaidVideoForCard(video, document);"));
-  assert.match(s, /stopPaidVideoForCard\(video, document\);\s+setCover\(true\);/);
-  assert.ok(s.includes("if (v.currentTime >= LAWS_OFFER_VIDEO_CARD_AT_S) closeCard(v);"));
-  assert.ok(s.includes("onEnded={(e) => closeCard(e.currentTarget)}"));
+  assert.match(s, /if \(!holdPaidVideoAtStop\(video, document\)\) return false;\s+unwatch\(\);\s+setCover\(true\);/);
+  assert.ok(s.includes("onEnded={(e) => { hold(e.currentTarget); }}"));
   assert.doesNotMatch(s, /\.mp4|https?:\/\//, "the source comes from the page's one constant");
 });
 
