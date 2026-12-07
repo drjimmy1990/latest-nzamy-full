@@ -21,6 +21,7 @@ import { canSeeLawyerTools, isLawyerOnlyAiHref } from "../../../lib/ai/lawyerOnl
 import { adminAiOrder } from "../../../lib/ai/adminAiTools.ts";
 import { CONTRACT_REVIEW_HREF } from "../contracts/_mode.ts";
 import { BRIEF_REVIEW_HREF } from "../draft/_tab.ts";
+import { advisorModeFor } from "../assistant/_mode.ts";
 
 /** The Phosphor icons AiHub.tsx maps these keys to. */
 export type HubIconKey =
@@ -329,15 +330,16 @@ export interface HubView {
 
 /**
  * l28 fix round 1 (M4): the advisor card is the catalog's quick-answer row, so it
- * carries the quick question's price. The lawyer and the firm land on the chat
- * (assistant/_mode.ts), so their card prints the chat's price instead, from the
- * same registry functions (getLawyerAiBadge on the merged ai:assistant row).
- * Every other account keeps the quick price (the admin too: the coordinator's
- * rule; his all-tools view shows no badge anyway).
+ * carries the quick question's price. It prints the price of the mode the
+ * account lands on (advisorModeFor, assistant/_mode.ts): the lawyer, the firm
+ * and, since M7, the admin land on the chat, so their card prints the chat's
+ * price, from the same registry functions (getLawyerAiBadge on the merged
+ * ai:assistant row); every other account keeps the quick price. The admin's
+ * all-tools view shows no badge at all.
  */
 const ASSISTANT_ROW = LAWYER_AI_TOOLS.find((tool) => tool.permission === "ai:assistant");
 export function withAdvisorPrice(cards: AiToolCard[], userType: string | null | undefined): AiToolCard[] {
-  if (!ASSISTANT_ROW || (userType !== "lawyer" && userType !== "firm")) return cards;
+  if (!ASSISTANT_ROW || advisorModeFor(null, userType) !== "chat") return cards;
   const badgeAr = getLawyerAiBadge(ASSISTANT_ROW, "ar") ?? undefined;
   const badgeEn = getLawyerAiBadge(ASSISTANT_ROW, "en") ?? undefined;
   return cards.map((t) => (t.href === ADVISOR_HREF && t.id === "ai:quick-answer" ? { ...t, badgeAr, badgeEn } : t));
