@@ -34,6 +34,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { COUPON_INVALID_AR, COUPON_NOT_FOR_ITEM_AR } from "../payments/couponRules.ts";
 import { USER_TYPE_TO_AUDIENCE } from "../pricing/audienceForUserType.ts";
 import { LICENCE_VERIFY_HREF } from "../auth/verifiedProvider.ts";
+import { isPaidStage, type LawsOfferStage } from "../campaigns/lawsOfferStage.ts";
 
 /** The campaign's plan — the only item the code applies to (spec §2.1). */
 export const LIBRARY_TRIAL_PLAN_REF = "lib-m1";
@@ -96,6 +97,18 @@ export interface LibraryTrialCampaignRow {
 
 export const LIBRARY_TRIAL_CAMPAIGN_COLUMNS =
   "id, slug, coupon_code, plan_ref, trial_days, fallback_ai_points, starts_at, ends_at, max_redemptions, is_active";
+
+/**
+ * l28 fix round 1 (review I3): the /laws-offer STAGE is the single source of
+ * truth — in paid150 / paid300 the LAWYER30 row reads as not active whatever
+ * it says (a stray re-run of 20261220_11 / 20261224_10, a hand edit), as the
+ * redeem function refuses it then (20261229_10). Free and legacy: the row as
+ * it is. Never mutates the row.
+ */
+export function libraryTrialRowForStage<T>(row: T, stage: LawsOfferStage): T {
+  if (!isPaidStage(stage) || !row || typeof row !== "object") return row;
+  return { ...row, is_active: false };
+}
 
 /** The campaign runs at `now`: active, started, not ended (the SQL's own test). */
 export function libraryTrialCampaignOpen(row: Pick<LibraryTrialCampaignRow, "is_active" | "starts_at" | "ends_at"> | null, now: Date): boolean {

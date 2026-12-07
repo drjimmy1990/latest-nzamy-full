@@ -501,6 +501,30 @@ test("founder: an admin alert is sent only by the call that stamped; a lost stam
   assert.equal(f.notices.length, 0);
 });
 
+// ── l28 fix round 1 (review I2b/c): a laws-offer order paid after the offer was claimed ──
+
+const OFFER_ROW = () =>
+  orderRow({ kind: "library", item_id: "laws-offer", billing: "once", total_halalas: 17250, metadata: { laws_offer: { stage: "paid150" } } });
+
+test("laws-offer claimed before: paid, nothing granted, stamped; the payer's own notice; ONE admin alert of its own (not the founder's)", async () => {
+  const { client, log } = memberDb(OFFER_ROW(), (q) =>
+    q.op === "rpc" && q.table === "laws_offer_paid_grant" ? { data: { ok: true, result: "claimed", stage: "free" } } : undefined,
+  );
+  const f = founderDeps(client, gateway(paymentOf({ amount: 17250, captured: 17250 })));
+  const r = await fulfillOrderWith(f.d, INPUT);
+  assert.deepEqual([r.outcome, r.reason], ["already_done", "already_entitled"]);
+  assert.equal(stamps(log).length, 1);
+  assert.equal(f.notices.length, 1);
+  assert.match(f.notices[0].body, /سبق أن حصلت على العرض الترحيبي، فلم يُمنح بهذه الدفعة شيء، وستراجع الإدارة استرداد المبلغ/);
+  assert.ok(!f.notices[0].body.includes("لم نغيّر اشتراكك"), "not the plan copy: he may hold no subscription at all");
+  assert.equal(f.admins.length, 1, "staff are alerted, as for the founder refunds");
+  assert.match(f.admins[0].title, /العرض الترحيبي/);
+  assert.doesNotMatch(f.admins[0].title, /مؤسس/);
+  assert.match(f.admins[0].body, /laws_offer_claimed/);
+  assert.match(f.admins[0].body, new RegExp(ORDER));
+  assert.equal(f.admins[0].href, "/dashboard/admin/subscriptions/orders");
+});
+
 test("founder: the payer refreshing a seat_unavailable order sees the refund review, not «تم التفعيل»", async () => {
   const row = MEMBER_ROW({ status: "paid", fulfilled_at: NOW.toISOString(), metadata: { already_entitled: true, founder: "seat_unavailable" } });
   const { client } = memberDb(row);

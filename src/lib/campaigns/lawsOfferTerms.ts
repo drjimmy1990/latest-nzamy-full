@@ -16,13 +16,25 @@
  * Customer wording only (owner 03 §6): never «يدوياً», «المراجعة التشغيلية»
  * or an internal product name.
  *
+ * l28 (Track O, the owner's 3-stage spec): in the paid stages (`paid`, from
+ * lawsOfferStageCopy.ts) the same sections say the price and its stage, a
+ * payment once, no coupon and no renewal — never the coupon, «٠٫٠٠» or «no
+ * card». Legacy and free (paid absent or null) are word for word as before.
+ *
  * Pure: relative imports only, so `node --test` loads it.
  */
 import { LIBRARY_TRIAL_COUPON, WELCOME_QUESTIONS, WELCOME_QUESTIONS_POINTS } from "./libraryTrialOffer.ts";
 import { FREE_MEMO_KINDS, FREE_MEMO_METHOD_AR, SAMPLES_NOTE_AR, type LawsOfferSaving } from "./lawsOfferV4.ts";
 import { toArabicDigits } from "../services/arabicCount.ts";
+import type { LawsOfferPaidCopy } from "./lawsOfferStageCopy.ts";
 
 export const LAWS_OFFER_TERMS_TITLE = `شروط عرض المكتبة القانونية للمحامين (${LIBRARY_TRIAL_COUPON})`;
+/** l28: the paid stages sell the offer, no coupon in its name. */
+export const LAWS_OFFER_TERMS_PAID_TITLE = "شروط العرض الترحيبي للمحامين — المكتبة القانونية والمذكرة";
+
+export function lawsOfferTermsTitle(paid: LawsOfferPaidCopy | null | undefined): string {
+  return paid ? LAWS_OFFER_TERMS_PAID_TITLE : LAWS_OFFER_TERMS_TITLE;
+}
 
 export interface LawsOfferTermsItem {
   id: string;
@@ -35,10 +47,13 @@ export interface LawsOfferTermsInput {
   startsOnAr: string | null;
   endsOnAr: string | null;
   saving: LawsOfferSaving | null;
+  /** l28: the paid stage's copy; absent or null = legacy / free (the words as before). */
+  paid?: LawsOfferPaidCopy | null;
 }
 
 export function lawsOfferTermsItems(input: LawsOfferTermsInput): LawsOfferTermsItem[] {
   const { startsOnAr, endsOnAr, saving } = input;
+  if (input.paid) return paidTermsItems(input.paid, saving);
   const kinds = FREE_MEMO_KINDS.map((k) => k.label).join("، ");
   const window =
     startsOnAr && endsOnAr
@@ -94,6 +109,61 @@ export function lawsOfferTermsItems(input: LawsOfferTermsInput): LawsOfferTermsI
       title: "٦. إن اشتركت في باقة المحامي المؤسس",
       paragraphs: [
         "لا تخسر أيامك المجانية: تُضاف مدة المكتبة في باقة المؤسس بعد نهاية شهرك المجاني، وتظهر لك التواريخ في لوحة حسابك.",
+      ],
+    },
+  ];
+}
+
+/** l28: the same sections, said of the paid welcome month. */
+function paidTermsItems(paid: LawsOfferPaidCopy, saving: LawsOfferSaving | null): LawsOfferTermsItem[] {
+  const kinds = FREE_MEMO_KINDS.map((k) => k.label).join("، ");
+  return [
+    {
+      id: "eligibility",
+      title: "١. من يحق له العرض",
+      paragraphs: [
+        "العرض مخصّص حصراً للمحامين المرخّصين الممارسين بعد توثيق رخصة المحاماة في حساباتهم على نظامي، التزاماً بالمادة ١٨ من نظام المحاماة. ولا يشمل حسابات المستشارين ولا الأفراد ولا المنشآت غير المرخّصة محاماة.",
+        "يُستفاد من العرض مرة واحدة لكل محامٍ، ولا يُنقل إلى حساب آخر ولا يُستبدل بمقابل مالي. ومن فعّل الشهر المجاني من قبل لا يشتري العرض مرة أخرى، ولا يُشترى العرض أثناء اشتراك سارٍ في المكتبة.",
+      ],
+    },
+    {
+      id: "duration",
+      title: "٢. السعر والمدة",
+      paragraphs: [paid.termsPriceAr, "مدة استحقاقك: ٣٠ يوماً كاملة من لحظة الدفع."],
+    },
+    {
+      id: "includes",
+      title: "٣. ما يشمله العرض",
+      paragraphs: [
+        saving
+          ? `الاشتراك الشهري في المكتبة القانونية (قيمته المنفردة ${saving.libraryAr} ر.س قبل الضريبة)، وقراءة نصوص المكتبة والإحالات طوال مدتك دون شرط على رصيد النقاط.`
+          : "الاشتراك الشهري في المكتبة القانونية، وقراءة نصوص المكتبة والإحالات طوال مدتك دون شرط على رصيد النقاط.",
+        `صياغة مذكرة قانونية واحدة لأي نوع من الأنواع السبعة: ${kinds}${saving ? ` (قيمتها من ${saving.memoMinAr} إلى ${saving.memoMaxAr} ر.س بحسب النوع)` : ""}، ومعها مراجعة ثانية دون مقابل إضافي.`,
+        `الأسئلة الترحيبية في باحث المكتبة الذكي للمحامي الجديد (${toArabicDigits(WELCOME_QUESTIONS)} أسئلة بقيمة ${toArabicDigits(WELCOME_QUESTIONS_POINTS)} نقطة)، ومن سبق أن استهلك رصيده الترحيبي يُمنح ٢٥ نقطة (٥ أسئلة).`,
+      ],
+    },
+    {
+      id: "memo",
+      title: "٤. المذكرة المشمولة بالعرض",
+      paragraphs: [
+        "تُمنح المذكرة مرة واحدة لكل محامٍ مرخّص غير مشترك في باقة المحامي المؤسس ولم يسبق له الحصول عليها، ويُستخدم رصيدها خلال الثلاثين يوماً من الدفع.",
+        `تُعدّ المذكرة اليوم بإشراف فريق نظامي: ${FREE_MEMO_METHOD_AR}. وقد يتولاها الصائغ القانوني آلياً عند تفعيله، دون أي تغيير في حقك ولا كلفة عليك.`,
+        `${SAMPLES_NOTE_AR} ويبقى المحامي مسؤولاً عن مضمون ما يقدّمه إلى الجهة القضائية.`,
+      ],
+    },
+    {
+      id: "no-card",
+      title: "٥. دفعة واحدة بلا تجديد تلقائي",
+      paragraphs: [
+        "تدفع العرض دفعة واحدة عبر صفحة الدفع، ولا يُخصم منك أي مبلغ بعد انتهاء الثلاثين يوماً، ولا تُطبَّق أكواد الخصم على العرض. وإن اخترت الاستمرار فباختيارك وبأسعار الباقات المعلنة وقت اشتراكك.",
+        "تبقى مجلداتك وملاحظاتك في «مكتبتي» محفوظة بعد انتهاء المدة، وتعود متاحة للتصفح الكامل عند تفعيل أي اشتراك لاحق.",
+      ],
+    },
+    {
+      id: "founder",
+      title: "٦. إن اشتركت في باقة المحامي المؤسس",
+      paragraphs: [
+        "لا تخسر أيامك: تُضاف مدة المكتبة في باقة المؤسس بعد نهاية شهرك، وتظهر لك التواريخ في لوحة حسابك.",
       ],
     },
   ];

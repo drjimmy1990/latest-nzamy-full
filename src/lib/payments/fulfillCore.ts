@@ -82,7 +82,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MoyasarClient, MoyasarPayment } from "./moyasarClient.ts";
 import { resolveItem, type PayableItem } from "./catalog.ts";
-import { grantPurchase, type FounderRefundReason, type GrantPurchaseDeps } from "./grantPurchase.ts";
+import { grantPurchase, type GrantPurchaseDeps, type RefundReason } from "./grantPurchase.ts";
 import { recordCouponUsage } from "./couponServer.ts";
 import {
   FOUNDER_PENDING_REASON,
@@ -213,11 +213,19 @@ const DEAD_STATUSES = new Set(["voided", "cancelled", "failed"]);
 /** Where an admin refunds a paid order. */
 export const ADMIN_ORDERS_HREF = "/dashboard/admin/subscriptions/orders";
 
-const FOUNDER_REFUND_WHY_AR: Readonly<Record<FounderRefundReason, string>> = {
+const FOUNDER_REFUND_WHY_AR: Readonly<Record<RefundReason, string>> = {
   seat_unavailable: "اكتملت مقاعد المؤسسين قبل تأكيد الدفع",
   not_verified: "رخصة المحامي غير موثّقة عند تأكيد الدفع",
   already_member: "المشتري عضو مؤسس بالفعل بعملية أخرى",
+  // l28 fix round 1 (review I2b)
+  laws_offer_claimed: "سبق أن حصل المحامي على العرض الترحيبي (مجاناً أو بدفعة أخرى)، فلم يُمنح بهذه الدفعة شيء",
 };
+
+/** The alert's title: the founder's, or (l28) the welcome offer's own. */
+const REFUND_TITLE_AR = (reason: RefundReason): string =>
+  reason === "laws_offer_claimed"
+    ? "دفعة العرض الترحيبي للمكتبة لم تمنح شيئاً — يلزم استرداد"
+    : "عضوية مؤسس مدفوعة لم تُفعَّل — يلزم استرداد";
 
 const missingLogged = new Set<string>();
 
@@ -271,19 +279,22 @@ async function releaseFounderSeatOf(deps: FulfilDeps, orderId: string): Promise<
   }
 }
 
-/** P3: one alert to every admin — a paid membership granted nothing and needs a refund. Never fails the caller. */
+/**
+ * P3: one alert to every admin — a paid membership (or, l28 fix round 1, a
+ * paid laws-offer order) granted nothing and needs a refund. Never fails the caller.
+ */
 async function alertAdminsFounderRefund(
   deps: FulfilDeps,
   order: OrderRow,
-  reason: FounderRefundReason,
+  reason: RefundReason,
   receiptNumber: string | null,
 ): Promise<void> {
-  console.error("[payments] fulfillOrder: a paid founder membership was not activated — admin refund:", order.id, reason);
+  console.error("[payments] fulfillOrder: a paid order granted nothing — admin refund:", order.id, reason);
   if (!deps.notifyAdmins) return;
   const receipt = receiptNumber ? ` رقم الإيصال: ${receiptNumber}.` : "";
   try {
     await deps.notifyAdmins({
-      title: "عضوية مؤسس مدفوعة لم تُفعَّل — يلزم استرداد",
+      title: REFUND_TITLE_AR(reason),
       body: `${FOUNDER_REFUND_WHY_AR[reason]} (${reason}). الطلب ${order.id}.${receipt}`,
       href: ADMIN_ORDERS_HREF,
     });
@@ -491,6 +502,7 @@ async function finish(
     receiptNumber,
     alreadyEntitled: granted.alreadyEntitled,
     founderPending: granted.founderPending === true,
+    lawsOfferClaimed: granted.refundReason === "laws_offer_claimed",
   });
   await deps.notify({ userId: order.user_id, title: notice.title, body: notice.body, href: notice.href });
   // The one analytics call on the payment path: after the stamp (so once,

@@ -29,6 +29,18 @@
  * LAWS_OFFER_STATUS_TIMEOUT_MS, and a failed read shows «تعذّر التحقق…» with
  * a retry button (lawsOfferShownView) — no activation button and no memo
  * promise while the viewer is unknown.
+ *
+ * l28 (Track O): the page renders this card in `legacy` and `free` only (the
+ * paid stages have LawsOfferPaidStatus). In `free` with the start set, the
+ * countdown carries the owner's price-rise label, read from the stage API on
+ * the client (freeCountdownLabel: only when the campaign row counts to the
+ * stage's own end); at zero the page is re-rendered on the server
+ * (router.refresh()), which then shows stage 2.
+ *
+ * Fix round 1 (review M7): the label is worked out on every tick of the
+ * countdown (labelAt), so its before-start wording flips at the stage-1 start;
+ * and the zero refresh is re-read and retried while the server still renders
+ * stage 1 (useLawsOfferZeroRefresh).
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -64,6 +76,9 @@ import {
 } from "@/lib/campaigns/lawsOfferV4";
 import { CampaignCountdown } from "@/components/marketing/CampaignCountdown";
 import { useLibraryTrial } from "@/components/marketing/useLibraryTrial";
+import { useLawsOfferStage } from "@/components/marketing/useLawsOfferStage";
+import { useLawsOfferZeroRefresh } from "@/components/marketing/useLawsOfferZeroRefresh";
+import { freeCountdownLabel } from "@/lib/campaigns/lawsOfferStageCopy";
 
 const goldBtn =
   "inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-l from-[#E6CD8E] to-[#C8A762] px-6 py-3 font-bold text-[#2A1F07] shadow-[0_8px_24px_rgba(200,167,98,.35)] hover:brightness-105";
@@ -78,8 +93,16 @@ export function LawsOfferStatus() {
   const [viewerRead, setViewerRead] = useState<{ key: number; v: LibraryTrialViewerState | "unknown"; seat: boolean } | null>(null);
   const [timedOutAttempt, setTimedOutAttempt] = useState<number | null>(null);
   const trial = useLibraryTrial(true, attempt);
+  const stageRead = useLawsOfferStage(true, attempt);
+  const stageReply = stageRead.reply === "loading" ? null : stageRead.reply;
+  const refreshAtZero = useLawsOfferZeroRefresh();
   const [endedNow, setEndedNow] = useState(false);
-  const onEnd = useCallback(() => setEndedNow(true), []);
+  const onEnd = useCallback(() => {
+    setEndedNow(true);
+    // l28: stage 1 ended — the server renders stage 2 (a little later: its clock may trail the estimate;
+    // re-read and retried while it still renders stage 1 — fix round 1, review M7)
+    if (stageReply?.stage === "free") refreshAtZero("free");
+  }, [stageReply, refreshAtZero]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -120,6 +143,16 @@ export function LawsOfferStatus() {
       : lawsOfferView({ audience: "guest", campaign: campaignState, libraryOpen: null });
   const shown = lawsOfferShownView(view, { timedOut: timedOutAttempt === attempt, campaignFailed: trial.failed });
   const live = trial.campaign !== "loading" && trial.campaign?.state === "live" && !endedNow ? trial.campaign : null;
+  // l28: «المرحلة ١ …: يرتفع السعر بعدها إلى ١٥٠ ر.س» — only while the row counts to the free stage's end;
+  // worked out on each tick of the countdown, on the server's clock (fix round 1, review M7)
+  const liveEndsAt = live?.endsAt ?? null;
+  const freeLabelAt = useCallback(
+    (serverNowMs: number) =>
+      liveEndsAt
+        ? freeCountdownLabel({ reply: stageReply, campaignEndsAt: liveEndsAt, nowMs: serverNowMs, lastDayAr: null })
+        : null,
+    [liveEndsAt, stageReply],
+  );
   // a sign-in state that never settled cannot be re-read in place: reload the page then
   const retry = useCallback(() => {
     if (userLoading) window.location.reload();
@@ -136,7 +169,7 @@ export function LawsOfferStatus() {
       )}
 
       {live && shown !== "ineligible" && shown !== "active" && shown !== "redeemed" && shown !== "retry" && (
-        <CampaignCountdown endsAt={live.endsAt} offsetMs={trial.offsetMs} onEnd={onEnd} />
+        <CampaignCountdown endsAt={live.endsAt} offsetMs={trial.offsetMs} onEnd={onEnd} labelAt={freeLabelAt} />
       )}
 
       {shown === "loading" && <p className="text-white/70">{LAWS_OFFER_LOADING_AR}</p>}

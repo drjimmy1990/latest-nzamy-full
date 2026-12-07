@@ -22,7 +22,9 @@ import { day3Due, day3Payload, dispatchFreeMemoDay3, type Day3Candidate } from "
  * owner's file 02 contract: user_id, name_two_part, phone, days_left,
  * cta_url) that sends the template nezamy_lib30_day3_free_memo_v1 through the
  * Zernio path. A lawyer who stopped the LAWYER30 offers («إيقاف العروض») gets
- * nothing (l21 fixer).
+ * nothing (l21 fixer); nor does a PAYER — a credit whose owner has no LAWYER30
+ * redemption came with a paid /laws-offer order, and no paid-stage template
+ * exists yet (l28 fix round 1, review M4).
  */
 
 export const dynamic = "force-dynamic";
@@ -63,6 +65,7 @@ export async function POST(request: NextRequest) {
   const nudges = new Map<string, { whatsapp_day3_at: string | null; popup_never_at: string | null }>();
   const settings = new Map<string, boolean>();
   const stopped = new Set<string>();
+  const redeemed = new Set<string>();
   const people = new Map<string, { phone: string | null; name: string | null }>();
   const creditIds = rows.map((r) => r.id);
   const userIds = [...new Set(rows.map((r) => r.user_id))];
@@ -84,15 +87,19 @@ export async function POST(request: NextRequest) {
     const [s, p, o] = await Promise.all([
       admin.from("user_settings").select("user_id, whatsapp_notifications").in("user_id", slice),
       admin.from("profiles").select("id, phone, display_name").in("id", slice),
-      // «إيقاف العروض» (l20 follow-ups' opt-out) covers this nudge too
-      admin.from("library_trial_coupon_redemptions").select("user_id").in("user_id", slice).not("followups_stopped_at", "is", null),
+      // «إيقاف العروض» (l20 follow-ups' opt-out) covers this nudge too; no redemption at all
+      // = a payer's credit (l28 review M4) — every redemption is read, not only the stopped ones
+      admin.from("library_trial_coupon_redemptions").select("user_id, followups_stopped_at").in("user_id", slice),
     ]);
     if (s.error || p.error || o.error) {
       // fail closed: nobody is messaged on a guess about his consent
       console.error("[cron/free-memo-day3] settings / profiles / opt-out:", s.error?.code ?? p.error?.code ?? o.error?.code);
       return NextResponse.json({ ok: false, error: "consent_failed" }, { status: 500 });
     }
-    for (const r of (o.data ?? []) as Array<{ user_id: string }>) stopped.add(r.user_id);
+    for (const r of (o.data ?? []) as Array<{ user_id: string; followups_stopped_at: string | null }>) {
+      redeemed.add(r.user_id);
+      if (r.followups_stopped_at !== null) stopped.add(r.user_id);
+    }
     for (const r of (s.data ?? []) as Array<{ user_id: string; whatsapp_notifications: boolean | null }>) {
       settings.set(r.user_id, r.whatsapp_notifications === true);
     }
@@ -115,6 +122,7 @@ export async function POST(request: NextRequest) {
       popupNeverAt: nudges.get(r.id)?.popup_never_at ?? null,
       optedIn: settings.get(r.user_id) === true,
       offersStopped: stopped.has(r.user_id),
+      payer: !redeemed.has(r.user_id),
       phone: people.get(r.user_id)?.phone ?? null,
       name: people.get(r.user_id)?.name ?? null,
     };

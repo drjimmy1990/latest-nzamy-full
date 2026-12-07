@@ -55,6 +55,9 @@ const EXPECTED_IDS = [
   "topup-5000",
   "topup-10000",
   "lawyer-founder-2026",
+  // l28 Track O: the paid /laws-offer welcome month — resolvable, never sold generically
+  // (no listed billing; checkout prices it with quoteLawsOffer — lawsOfferCheckout.test.ts)
+  "laws-offer",
 ];
 
 // ─── quote ───────────────────────────────────────────────────────────────────
@@ -343,6 +346,8 @@ test("each item's buyers: plans to their own audience, the library to profession
     "topup-5000": PRO,
     "topup-10000": PRO,
     "lawyer-founder-2026": ["lawyer"],
+    // l28 Track O: the paid welcome month, practising lawyers only (Article 18)
+    "laws-offer": ["lawyer"],
   };
   assert.deepEqual(Object.keys(want).sort(), [...EXPECTED_IDS].sort());
   for (const [id, buyers] of Object.entries(want)) assert.deepEqual(PAYABLE_ITEMS[id].buyers, buyers, id);

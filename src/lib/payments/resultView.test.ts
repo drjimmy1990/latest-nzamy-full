@@ -79,6 +79,17 @@ test("already_entitled: paid, nothing replaced — the refund-review copy, never
   assert.equal(v.receiptHref, RECEIPT, "the money was taken: the receipt is shown");
 });
 
+test("l28 fix round 1 (review I2c): a laws-offer order in the refund review shows the offer's own words, never «لم نغيّر اشتراكك»", () => {
+  const offer: ResultOrder = { ...order, kind: "library", item_id: "laws-offer", billing: "once" };
+  const v = paymentResultView({ outcome: "already_done", reason: "already_entitled", receiptNumber: "NZ-2026-000003" }, offer);
+  assert.equal(v.tone, "review");
+  assert.match(v.body, /سبق أن حصلت على العرض الترحيبي، فلم يُمنح بهذه الدفعة شيء، وستراجع الإدارة استرداد المبلغ/);
+  assert.doesNotMatch(v.body, /لم نغيّر اشتراكك/);
+  // another library item keeps the plan copy
+  const lib = paymentResultView({ outcome: "already_done", reason: "already_entitled", receiptNumber: "NZ-2026-000003" }, { ...offer, item_id: "lib-m1", billing: "monthly" });
+  assert.match(lib.body, /لم نغيّر اشتراكك/);
+});
+
 test("claimed_elsewhere and every pending reason: «جارٍ تأكيد الدفع…» with a refresh, not success", () => {
   for (const r of [
     { outcome: "already_done", reason: "claimed_elsewhere" },
