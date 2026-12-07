@@ -7,13 +7,15 @@ import {
   LIBRARY_HISTORY_ROWS,
   LIBRARY_HISTORY_SLUG,
   LIBRARY_HISTORY_TOOL,
+  LIBRARY_RESEARCH_ORIGIN,
 } from "@/lib/ai/libraryHistory";
 import { libraryAccountGate } from "@/lib/library/accountAccessServer";
 
 /**
  * GET /api/v1/ai/library-history?law=<slug> — the signed-in user's last
  * library-assistant conversations on that law (owner L3: the chat history in
- * the cloud, readable from a second device). Own rows only: the read runs as
+ * the cloud, readable from a second device). Without ?law= (l28 Track H): his
+ * conversations on the research studio /laws/research. Own rows only: the read runs as
  * the service role because ai_runs.input is column-locked from the session
  * roles (20261027_10), so the user filter below IS the access rule — it is
  * pinned by library-history-route.test.ts. Nothing but the question, the
@@ -32,19 +34,26 @@ export async function GET(request: NextRequest) {
     const auth = await requireApiUser(supabase, { error: "سجّل الدخول لعرض محادثاتك" });
     if (auth instanceof NextResponse) return auth;
 
-    const law = (request.nextUrl.searchParams.get("law") ?? "").trim();
-    if (!LIBRARY_HISTORY_SLUG.test(law)) {
-      return NextResponse.json({ error: "النظام غير صالح" }, { status: 422, headers: NO_STORE });
+    // l28 Track H: no ?law= at all → the research studio's conversations
+    // (/laws/research marks its questions input.origin = "research"); a law,
+    // when given, is checked as before.
+    const params = request.nextUrl.searchParams;
+    const research = !params.has("law");
+    const law = (params.get("law") ?? "").trim();
+    if (!research) {
+      if (!LIBRARY_HISTORY_SLUG.test(law)) {
+        return NextResponse.json({ error: "النظام غير صالح" }, { status: 422, headers: NO_STORE });
+      }
     }
 
     const admin = await createServiceClient();
-    const { data, error } = await admin
+    const base = admin
       .from("ai_runs")
       .select(LIBRARY_HISTORY_COLUMNS)
       .eq("user_id", auth.user.id)
       .eq("tool", LIBRARY_HISTORY_TOOL)
-      .eq("status", "succeeded")
-      .eq("input->>law_slug", law)
+      .eq("status", "succeeded");
+    const { data, error } = await (research ? base.eq("input->>origin", LIBRARY_RESEARCH_ORIGIN) : base.eq("input->>law_slug", law))
       .order("created_at", { ascending: false })
       .limit(LIBRARY_HISTORY_ROWS);
     if (error) {

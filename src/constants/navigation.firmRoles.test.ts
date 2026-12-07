@@ -53,7 +53,8 @@ test("no allowlist names the same href twice", () => {
   }
 });
 
-test("N06-28/29: every role that had the attachment analyzer still sees «عصارة المرفقات»", () => {
+// l28 item E (owner ٩): the row is now «إحاطة القضية وطلبات الموكل» (same href).
+test("N06-28/29: every role that had the attachment analyzer still sees «إحاطة القضية وطلبات الموكل»", () => {
   // The roles whose label lists named "Doc Analyzer" or "ParaLegal (AI Briefing)".
   const analyzerRoles: AffiliationRole[] = [
     "managing_partner", "partner", "senior_lawyer", "lawyer",
@@ -108,21 +109,27 @@ test("roles kept their non-AI rows: spot checks against the old label lists", ()
 });
 
 test("N06-32: the four lawyer-and-firm tools are firm rows, the court ones for litigation roles only", () => {
-  for (const href of ["/ai/contract-drafter", "/ai/communicate", "/ai/brief-check", "/ai/analyze-strength"]) {
+  // l28 items B and C (owner ٩): /ai/communicate and /ai/analyze-strength are
+  // gone from the list on purpose — they run inside «الرأي الفصل»
+  // (/ai/legal-opinion) and «المحاكي الشامل للقضايا» (/ai/wargaming), firm rows already.
+  // l28 item F (owner ٩): /ai/brief-check is gone on purpose too — it is the
+  // review tab of «الصائغ القانوني» (/ai/draft), a row for these roles already.
+  for (const href of ["/ai/contract-drafter", "/ai/legal-opinion", "/ai/draft", "/ai/wargaming"]) {
     assert.ok(FIRM_HREFS.has(href), `FIRM_SIDEBAR has no ${href}`);
     assert.ok(firmSidebar("managing_partner").includes(href), `managing_partner lacks ${href}`);
   }
+  assert.ok(!FIRM_HREFS.has("/ai/brief-check"), "no row for the old page");
   for (const role of ["partner", "senior_lawyer", "lawyer"] as AffiliationRole[]) {
-    assert.ok(firmSidebar(role).includes("/ai/brief-check"), `${role} lacks /ai/brief-check`);
+    assert.ok(firmSidebar(role).includes("/ai/draft"), `${role} lacks /ai/draft`);
     assert.ok(firmSidebar(role).includes("/ai/contract-drafter"), `${role} lacks /ai/contract-drafter`);
   }
   // Art. 18: no court tool for a consultant, in-house or of-counsel member, nor for non-legal roles.
   for (const role of ["legal_consultant", "in_house_counsel", "external_of_counsel", "legal_secretary",
                       "office_admin", "finance_manager", "hr_manager", "compliance_manager", "trainee"] as AffiliationRole[]) {
-    for (const href of ["/ai/brief-check", "/ai/analyze-strength"]) {
+    for (const href of ["/ai/brief-check", "/ai/draft?tab=review", "/ai/wargaming"]) {
       assert.ok(!firmSidebar(role).includes(href), `${role} got ${href}`);
     }
   }
   assert.ok(!FIRM_ROLE_ALLOWED_HREFS.default.includes("/ai/brief-check"));
-  assert.ok(!FIRM_ROLE_ALLOWED_HREFS.default.includes("/ai/analyze-strength"));
+  assert.ok(!FIRM_ROLE_ALLOWED_HREFS.default.includes("/ai/wargaming"));
 });

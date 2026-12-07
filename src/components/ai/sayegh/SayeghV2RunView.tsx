@@ -6,7 +6,7 @@ import AiResultActions from "@/components/AiResultActions";
 import { CitedText, stripCitationMarkers, type Citation } from "@/components/ai/CitedAnswer";
 import { memoExportRefusal } from "@/lib/ai/memoBlanks";
 import { FILL_VALUE_MAX, memoPlainText, outputWithFill, type BlankSlot } from "@/lib/ai/memoBlankFill";
-import { blankPlaceAr, blanksLeftAr, groupsOf, lawyerNotesBlocks, sayeghV2Memo } from "@/components/ai/sayegh/sayeghV2View";
+import { blankPlaceAr, blanksLeftAr, groupsOf, lawyerNotesBlocks, sayeghV2Memo, sayeghV2MemoBlocks } from "@/components/ai/sayegh/sayeghV2View";
 
 /**
  * SayeghV2RunView — /ai/runs/<id> for a «الصائغ القانوني» memo of the integrated
@@ -16,7 +16,9 @@ import { blankPlaceAr, blanksLeftAr, groupsOf, lawyerNotesBlocks, sayeghV2Memo }
  *   - «تعبئة الفراغات»: each [....] / [يحتاج تحقق] with its sentence and a box,
  *     saved through PUT /api/v1/ai/runs/<id>/blanks (his own run only);
  *   - the export bar (copy, Word, print, save to a case) ONLY when no blank is
- *     left; until then the notice says why (س١٣: no export with blanks);
+ *     left; until then the notice says why (س١٣: no export with blanks). l28
+ *     Track L: a lawyer or a firm exports it on the letterhead (toggle, ON by
+ *     default), from the same filled memo;
  *   - the drafter's notes to the lawyer, the skipped stages, the Najiz copy.
  *
  * Customer-facing: no internal name (no «v2», no stage ids, no workflow).
@@ -223,6 +225,7 @@ export default function SayeghV2RunView({ runId, output, cites, isDark }: Props)
           title={memo.title || "مذكرة"}
           runId={runId}
           collectorSource="other"
+          letterhead={{ title: memo.title || "مذكرة", blocks: sayeghV2MemoBlocks(memo) }}
         />
       )}
 

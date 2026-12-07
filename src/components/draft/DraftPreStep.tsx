@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import LawyerToolLink from "@/components/ai/LawyerToolLink";
 import { motion } from "framer-motion";
 import { PencilLine, SealCheck, FileMagnifyingGlass } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
@@ -11,6 +9,12 @@ import { useTheme } from "@/components/ThemeProvider";
 interface DraftPreStepProps {
   onStartDraft: () => void;
   initialMode?: string;
+  /**
+   * l28 item F (owner ٩): opens the «مراجعة وفحص ثغرات مذكرة PDF» tab of this
+   * page. Given for a lawyer, a firm and an admin who is not previewing a
+   * consultant (app/ai/draft/page.tsx reviewOffered); without it card B is not drawn.
+   */
+  onOpenReview?: () => void;
 }
 
 // Mode labels for the context banner
@@ -22,7 +26,7 @@ const MODE_LABELS: Record<string, { label: string; desc: string; color: string }
   reply:       { label: "رد احترافي",           desc: "سيبدأ الصائغ في صياغة رد قانوني احترافي مباشرةً",    color: "rose" },
 };
 
-export function DraftPreStep({ onStartDraft, initialMode = "" }: DraftPreStepProps) {
+export function DraftPreStep({ onStartDraft, initialMode = "", onOpenReview }: DraftPreStepProps) {
   const { isDark } = useTheme();
 
   return (
@@ -61,9 +65,10 @@ export function DraftPreStep({ onStartDraft, initialMode = "" }: DraftPreStepPro
 
         {/* Two cards again. Card B «مراجعة وتدقيق مذكرة» was removed (owner
             items ٨٧/٨٨) because it showed a fake "processing" delay over
-            MOCK_PARAS as an AI reading of the client's memo. It is back as a
-            link to /ai/brief-check, which now places a real order the TEAM
-            fulfils (owner decision, registry Q77) — no delay, no mock output. */}
+            MOCK_PARAS as an AI reading of the client's memo. It is back as the
+            way into the review tab of this page (l28 item F; the old
+            /ai/brief-check), which places a real order the TEAM fulfils (owner
+            decision, registry Q77) — no delay, no mock output. */}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
 
           {/* A — صياغة جديدة */}
@@ -113,12 +118,17 @@ export function DraftPreStep({ onStartDraft, initialMode = "" }: DraftPreStepPro
             </div>
           </motion.button>
 
-          {/* B — مراجعة وتدقيق مذكرة (a team order on /ai/brief-check). Owner ٤١٧ /
-              ٤٤٣ (8 Nov 2026): /ai/brief-check is a lawyer and firm page now, so
-              the card is drawn for them (and an admin) only. */}
-          <LawyerToolLink
-            href="/ai/brief-check"
-            className={`group relative block overflow-hidden rounded-3xl border p-6 text-start transition-all duration-300 hover:-translate-y-0.5 ${
+          {/* B — مراجعة وتدقيق مذكرة: switches to the review tab. Owner ٤١٧ / ٤٤٣
+              (8 Nov 2026): the review is the lawyer's and the firm's, so the card
+              is drawn for them (and an admin) only, never for a consultant
+              (Art. 18) — the page passes onOpenReview to those accounts alone. */}
+          {onOpenReview && (
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.02, y: -2 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={onOpenReview}
+            className={`group relative block overflow-hidden rounded-3xl border p-6 text-start transition-all duration-300 ${
               isDark
                 ? "border-amber-700/30 bg-amber-900/10 hover:border-amber-600/50 hover:bg-amber-900/20"
                 : "border-amber-200/80 bg-gradient-to-br from-amber-50/80 to-orange-50/40 hover:border-amber-300 hover:shadow-lg hover:shadow-amber-500/10"
@@ -158,7 +168,8 @@ export function DraftPreStep({ onStartDraft, initialMode = "" }: DraftPreStepPro
               <span>ارفع مذكرتك</span>
               <motion.span animate={{ x: [0, 4, 0] }} transition={{ duration: 1.5, repeat: Infinity, delay: 0.3 }}>←</motion.span>
             </div>
-          </LawyerToolLink>
+          </motion.button>
+          )}
         </div>
 
         {/* Bottom hint */}

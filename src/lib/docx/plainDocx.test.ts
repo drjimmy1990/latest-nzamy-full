@@ -74,7 +74,9 @@ test("no second Word / print pair where the letterhead bar already offers one", 
     const s = read(p);
     return /<AiResultActions\b/.test(s) && /<LetterheadExportBar\b/.test(s);
   });
-  assert.ok(both.length >= 4, "the overlap is still found");
+  // l28 Track L (changed on purpose; was `>= 4`): the AI tools fold the letterhead into
+  // AiResultActions (`letterhead`), so only the Najiz optimizer still mounts both side by side.
+  assert.deepEqual(both, ["src/app/ai/najiz-optimizer/page.tsx"], "the overlap is still found");
   for (const p of both) {
     const s = read(p);
     const tags = s.match(/<AiResultActions\b[^>]*?\/>/g) ?? [];

@@ -6,7 +6,6 @@ import {
 } from "@phosphor-icons/react";
 import { useAiRun } from "@/hooks/useAiRun";
 import AiResultActions from "@/components/AiResultActions";
-import LetterheadExportBar from "@/components/letterhead/LetterheadExportBar";
 import InsertFromLibraryButton from "@/components/library/InsertFromLibraryButton";
 import ArticleRefAssist from "@/components/ai/ArticleRefAssist";
 import { DRAFT_FACTS_MAX } from "@/lib/ai/tools";
@@ -22,7 +21,7 @@ import { DRAFT_KINDS, draftKindPrice, type DraftKindId } from "@/lib/ai/draftKin
 import FounderCreditChoice from "@/components/membership/FounderCreditChoice";
 import { creditKindForRun, founderCreditChoiceKey, FOUNDER_DRAFTING_WORK_PRICE_TEXT, FOUNDER_CREDIT_USED_TEXT } from "@/lib/membership/founderPlan";
 import {
-  analysisInput, asDraftAnalysis, asEditedSection, asPleading, canAnalyse, draftBlocker, draftInput, pleadingBlocks, pleadingText, pleadingWordHtml,
+  analysisInput, asDraftAnalysis, asEditedSection, asPleading, canAnalyse, draftBlocker, draftInput, pleadingBlocks, pleadingText,
   sectionEditInput, withEditedSections,
   type DraftAnalysis, type EditedSection, type WizardFacts,
 } from "@/components/draft/legalDraft";
@@ -88,7 +87,6 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
   const [sent, setSent] = useState<Record<string, unknown> | null>(null);
   // The lawyer's copy of the analysis; until he edits it, the analysis as read.
   const [changes, setChanges] = useState<DraftAnalysis | null>(null);
-  const [wordFailed, setWordFailed] = useState(false);
   // N01-24: «إدراج من مسودة المكتبة / مجلداتي» inserts at this box's cursor.
   const factsRef = useRef<HTMLTextAreaElement>(null);
   // Driven by FounderCreditChoice: false whenever it is hidden.
@@ -224,21 +222,6 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
       conversationId: analysis.conversationId,
       expectedPrice: quote.price,
     });
-  }
-
-  function downloadWord() {
-    if (!pleading) return;
-    try {
-      const blob = new Blob(["﻿", pleadingWordHtml(pleading)], { type: "application/msword" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${spec.label}.doc`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setWordFailed(true);
-    }
   }
 
   const update = (patch: Partial<DraftAnalysis>) => { if (edited) setChanges({ ...edited, ...patch }); };
@@ -495,13 +478,9 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
           <p className={`text-[11px] ${muted}`}>
             مسودة يكتبها الذكاء الاصطناعي من الوقائع والدفوع التي اعتمدتها — راجعها قبل تقديمها؛ المسؤولية المهنية عن المذكرة لك.
           </p>
-          <LetterheadExportBar title={pleading.title} blocks={pleadingBlocks(pleading)} filename={spec.label} />
+          {/* l28 Track L: one bar — the letterhead (toggle, ON by default) or the plain .docx and print. */}
           <div className="flex flex-wrap items-center gap-2">
-            <AiResultActions text={written} filename={spec.label} collectorSource="other" showExport={false} />
-            <button type="button" onClick={downloadWord}
-              className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold ${isDark ? "border-white/[0.07] text-zinc-300" : "border-zinc-200 text-zinc-600"}`}>
-              <FileDoc size={14} /> تنزيل Word
-            </button>
+            <AiResultActions text={written} filename={spec.label} collectorSource="other" letterhead={{ title: pleading.title, blocks: pleadingBlocks(pleading) }} />
             <button type="button" onClick={() => { if (window.confirm(analysis.creditUsed
               ? `صياغة جديدة تبدأ تحليلاً جديداً يُدفع من جديد: بعمل آخر من باقة المؤسس إن بقي لك واخترته، وإلا تُخصم له ${kindPrice.toLocaleString("ar-SA")} نقطة. المذكرة الحالية تبقى في سجل الذكاء الاصطناعي. متابعة؟`
               : `صياغة جديدة تبدأ تحليلاً جديداً وتُخصم لها ${kindPrice.toLocaleString("ar-SA")} نقطة. المذكرة الحالية تبقى في سجل الذكاء الاصطناعي. متابعة؟`)) { writing.reset(); analysis.reset(); setSent(null); setChanges(null); setDraftSent(null); resetEdits(); } }}
@@ -509,7 +488,6 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
               <ArrowCounterClockwise size={14} /> صياغة جديدة (بخصم جديد)
             </button>
           </div>
-          {wordFailed && <p role="alert" className="text-[11px] text-red-500">تعذّر إنشاء ملف Word — انسخ النص أو نزّله .txt</p>}
         </div>
       )}
     </div>

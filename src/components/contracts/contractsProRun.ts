@@ -8,6 +8,9 @@
 import type { PartyData } from "./types";
 import { CONTRACTS_PRO_REP_ID_LABEL } from "../../lib/ai/tools.ts";
 import { partyRepresentativeRole } from "../../lib/services/orderIntake.ts";
+import { stripCitationMarkers } from "../../lib/ai/citationMarkers.ts";
+import { documentParagraphs } from "../../lib/docx/exportPolicy.ts";
+import type { DocBlock } from "../../lib/docx/ooxml.ts";
 import type { CitationVerdict } from "../ai/CitationCheckList";
 
 /** Each party type's fields, under the labels PartyForm shows (SharedComponents.tsx). */
@@ -148,4 +151,29 @@ export function contractsProText(d: ContractsProDraft): string {
   const primary = side(d.title, d.preamble, (s) => [s.heading, s.body]);
   if (!d.alt) return primary;
   return `${primary}\n\n— ${d.alt} —\n\n${side(d.title_alt, d.preamble_alt, (s) => [s.heading_alt ?? "", s.body_alt ?? ""])}`;
+}
+
+/**
+ * l28 Track L: the contract for the letterhead export, in contractsProText's
+ * order (the whole primary text, then the whole translation under its
+ * language), each clause a heading and its paragraphs. No source markers, and
+ * no empty block. The export's last wall (exportableBlocks) cleans it again.
+ */
+export function contractsProBlocks(d: ContractsProDraft): DocBlock[] {
+  const side = (title: string, preamble: string, pick: (s: ContractsProSection) => [string, string]): DocBlock[] => {
+    const out: DocBlock[] = [];
+    const cleanTitle = stripCitationMarkers(title).trim();
+    if (cleanTitle) out.push({ kind: "title", text: cleanTitle });
+    out.push(...documentParagraphs(preamble));
+    for (const s of d.sections) {
+      const [heading, body] = pick(s);
+      const cleanHeading = stripCitationMarkers(heading).trim();
+      if (cleanHeading) out.push({ kind: "heading", text: cleanHeading });
+      out.push(...documentParagraphs(body));
+    }
+    return out;
+  };
+  const primary = side(d.title, d.preamble, (s) => [s.heading, s.body]);
+  if (!d.alt) return primary;
+  return [...primary, { kind: "heading", text: `— ${d.alt} —` }, ...side(d.title_alt, d.preamble_alt, (s) => [s.heading_alt ?? "", s.body_alt ?? ""])];
 }

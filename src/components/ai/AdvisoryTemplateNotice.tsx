@@ -28,7 +28,7 @@ import { useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
  *
  * `AiResultActions` already refuses to show «طلب مراجعة بمحامٍ» to a lawyer or
  * a firm. This banner had no role logic at all, so on the two routes that sit
- * in the LAWYER's own sidebar — /ai/analyze («عصارة المرفقات») and /ai/consult
+ * in the LAWYER's own sidebar — /ai/analyze («إحاطة القضية وطلبات الموكل») and /ai/consult
  * — a lawyer was invited to buy a lawyer's review of their own draft.
  *
  * The gate lives here rather than in each host page so that every current and

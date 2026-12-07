@@ -35,7 +35,7 @@ export default function LawyerOnlyToolNotice({ userType }: { userType: string | 
               اطلب من محامٍ
             </Link>
           )}
-          <Link href="/ai/quick-answer" className={`${link} border ${isDark ? "border-white/[0.1] text-zinc-300" : "border-zinc-200 text-zinc-700"}`}>
+          <Link href="/ai/assistant?mode=quick" className={`${link} border ${isDark ? "border-white/[0.1] text-zinc-300" : "border-zinc-200 text-zinc-700"}`}>
             سؤال قانوني سريع
           </Link>
         </div>

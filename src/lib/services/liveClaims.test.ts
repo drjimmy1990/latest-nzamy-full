@@ -232,7 +232,8 @@ test("I3: no «مشمول في الباقة» / 49 / 79 for ai-letter, the wizar
   // quick question instead of saying «قريباً», and names no price of its own.
   assert.match(wizard, /\{aiConsultSoon \? AI_QUICK_ANSWER_LINE : `استشارة فورية · \$\{servicePriceLabel\(aiConsultService\)\}`\}/);
   assert.match(wizard, /onClick=\{\(\) => \{ if \(aiConsultSoon\) \{ router\.push\(AI_QUICK_ANSWER_HREF\); return; \} setPath\("ai"\); setStep\(2\); \}\}/);
-  assert.match(wizard, /const AI_QUICK_ANSWER_HREF = "\/ai\/quick-answer";/);
+  // l28 (owner ٩): the quick question's address is «المستشار القانوني الذكي» in its quick mode.
+  assert.match(wizard, /const AI_QUICK_ANSWER_HREF = "\/ai\/assistant\?mode=quick";/);
   assert.doesNotMatch(wizard.match(/const AI_QUICK_ANSWER_LINE = "[^"]*";/)?.[0] ?? "", /[٠-٩0-9]|ر\.س|قريباً/);
   assert.match(wizard, /\{!aiConsultSoon && aiConsultService\.priceNote && \(/);
   assert.match(wizard, /\{aiPathSoon \? COMING_SOON_BADGE_AR : servicePriceLabel\(service\)\}/);
@@ -385,8 +386,9 @@ test("2: /services/consultations shows no «غير متاح» card and sends a q
   // The hero and the FAQ no longer send the visitor to it.
   assert.doesNotMatch(page, /استعن بذكاء نظامي|use Nezamy AI/);
   assert.doesNotMatch(page, /أداة مساعدة ممتازة|excellent aid/);
-  assert.match(page, /q: "هل أستطيع طرح سؤال قانوني سريع دون حجز استشارة؟", a: "نعم؛[^"]*", link: \{ href: "\/ai\/quick-answer"/);
-  assert.match(page, /q: "Can I ask a quick legal question without booking a consultation\?", a: "Yes;[^"]*", link: \{ href: "\/ai\/quick-answer"/);
+  // l28 (owner ٩): the quick question's address is «المستشار القانوني الذكي» in its quick mode.
+  assert.match(page, /q: "هل أستطيع طرح سؤال قانوني سريع دون حجز استشارة؟", a: "نعم؛[^"]*", link: \{ href: "\/ai\/assistant\?mode=quick"/);
+  assert.match(page, /q: "Can I ask a quick legal question without booking a consultation\?", a: "Yes;[^"]*", link: \{ href: "\/ai\/assistant\?mode=quick"/);
   // it never names a price the tool does not set
   assert.doesNotMatch(page, /سؤال قانوني سريع[^"]*[٠-٩0-9]+ ?(نقاط|نقطة|ر\.س)/);
 });

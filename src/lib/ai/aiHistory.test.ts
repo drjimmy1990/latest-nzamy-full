@@ -38,12 +38,12 @@ test("historyItem: date, tool, question, answer, points; refunded = 0; a review 
     input: { message: "س" }, output: { reply: "ج" }, created_at: "2026-11-20T10:00:00Z",
   };
   const item = historyItem(row)!;
-  assert.equal(item.toolLabel, "سؤال قانوني سريع");
+  assert.equal(item.toolLabel, "المستشار القانوني الذكي — سؤال سريع", "l28 (owner ٩): the merged page's name");
   assert.equal(item.points, 5);
   assert.equal(item.question, "س");
   assert.equal(item.answer, "ج");
   assert.equal(item.href, `/ai/runs/${RUN}`);
-  assert.equal(item.toolHref, "/ai/quick-answer");
+  assert.equal(item.toolHref, "/ai/assistant?mode=quick", "l28 (owner ٩): the quick question's new address");
   assert.equal(historyItem({ ...row, refunded_at: "2026-11-20T10:01:00Z" })!.points, 0);
   assert.equal(historyItem({ ...row, status: "review" })!.answer, "", "a held row's answer is not its owner's");
   assert.equal(historyItem({ ...row, tool: "library-assistant" })!.toolHref, "/laws");
@@ -106,8 +106,16 @@ test("a deleted run is gone from its owner's run page too", () => {
 });
 
 test("L11-log (l12 integration): the single-screen lawyer tools show their own last five runs", () => {
-  for (const tool of ["brief-check", "communicate", "contract-negotiator"]) {
-    const page = readFileSync(new URL(`../../app/ai/${tool}/page.tsx`, import.meta.url), "utf8");
+  // l28 (owner ٩): a merged tool's screen is where its runs list lives now.
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): no screen, so no list; its old runs
+  // stay in «سجلّي» and open /ai/runs/[id].
+  const SCREEN: Record<string, string> = {
+    // l28 item F (owner ٩): the review tab of «الصائغ القانوني».
+    "brief-check": "draft/_BriefReviewTab.tsx",
+    communicate: "legal-opinion/_components/ShortMessagePanel.tsx",
+  };
+  for (const tool of ["brief-check", "communicate"]) {
+    const page = readFileSync(new URL(`../../app/ai/${SCREEN[tool]}`, import.meta.url), "utf8");
     assert.ok(page.includes(`<AiHistoryList isDark={isDark} tool="${tool}" recent />`), tool);
   }
 });

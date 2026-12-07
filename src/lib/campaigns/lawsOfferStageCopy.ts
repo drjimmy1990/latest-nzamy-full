@@ -247,6 +247,67 @@ export function stopPaidVideoForCard(video: PaidVideoLike, doc: PaidVideoDocLike
   }
 }
 
+/**
+ * l28 N1: the paid video stops here, before its closing card. The cover alone
+ * was not enough: it is not drawn over native fullscreen or Firefox's
+ * picture-in-picture (Firefox ignores disablePictureInPicture), and a player
+ * paused or ended ON the card showed it as soon as fullscreen was pressed. Now
+ * the element never rests on a card frame. The stop is 0.3 s before the card:
+ * timeupdate comes only every ~250 ms (a background tab draws no frames to
+ * check), so it always fires before 91.5 s at normal speed.
+ */
+export const LAWS_OFFER_VIDEO_STOP_AT_S = 91.2;
+/** A position this close past the stop counts as the stop: no seek there, so the seek's own timeupdate cannot loop. */
+export const LAWS_OFFER_VIDEO_STOP_SLACK_S = 0.05;
+
+/** What holdPaidVideoAtStop reads and moves on a <video>. */
+export interface PaidVideoClockLike extends PaidVideoLike {
+  currentTime: number;
+  ended: boolean;
+}
+
+/**
+ * At or past the stop, or ended: pause and leave fullscreen (stopPaidVideoForCard),
+ * then, when it went past the stop, put it back on the stop frame. True when it
+ * was held (the page then shows its cover); false before the stop, touching
+ * nothing. Never throws into the player's event.
+ */
+export function holdPaidVideoAtStop(video: PaidVideoClockLike, doc: PaidVideoDocLike): boolean {
+  const at = video.currentTime;
+  if (!video.ended && !(at >= LAWS_OFFER_VIDEO_STOP_AT_S)) return false;
+  stopPaidVideoForCard(video, doc);
+  if (video.ended || at > LAWS_OFFER_VIDEO_STOP_AT_S + LAWS_OFFER_VIDEO_STOP_SLACK_S) {
+    try {
+      video.currentTime = LAWS_OFFER_VIDEO_STOP_AT_S;
+    } catch {
+      // the browser refused the seek: the video is paused and the cover still lands
+    }
+  }
+  return true;
+}
+
+/**
+ * Final review m-3: where no frames are drawn (a background tab with Firefox's
+ * picture-in-picture, iOS native fullscreen) only timeupdate checks the stop,
+ * every ≤ 250 ms of wall time. Above this speed one tick could carry the video
+ * from before the stop onto the card, so the paid player never plays faster.
+ */
+export const LAWS_OFFER_VIDEO_MAX_RATE = 1.2;
+
+/** Brings a faster speed down to LAWS_OFFER_VIDEO_MAX_RATE; slower ones are kept. Never throws into the player's event. */
+export function capPaidVideoRate(video: { playbackRate: number }): void {
+  try {
+    if (video.playbackRate > LAWS_OFFER_VIDEO_MAX_RATE) video.playbackRate = LAWS_OFFER_VIDEO_MAX_RATE;
+  } catch {
+    // the browser refused the change: the frame and timeupdate checks still stop the video
+  }
+}
+
+/** Play pressed at the stop starts again from 0, as a native ended video does; null = play on from here. */
+export function paidVideoReplayFrom(currentTime: number): number | null {
+  return currentTime >= LAWS_OFFER_VIDEO_STOP_AT_S - LAWS_OFFER_VIDEO_STOP_SLACK_S ? 0 : null;
+}
+
 export interface LawsOfferPaidCopy {
   stage: LawsOfferPaidStage;
   price: LawsOfferPaidPrice;

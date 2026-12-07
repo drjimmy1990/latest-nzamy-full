@@ -273,9 +273,10 @@ test("entry links (l12 integration): hub card and sidebars for individuals and b
   const row = 'href: "/ai/simple-contract", icon: "PencilSimple", badge: "قيد التفعيل", liveToolId: "simple-contract" }';
   assert.ok(src("constants/navigation.sidebars.primary.ts").includes(row), "individual sidebar");
   assert.ok(src("constants/navigation.sidebars.business.ts").includes(row), "corporate sidebar");
-  // l27 (owner q٦٤): the small business's menu too, in «سوق الخدمات»
+  // l27 (owner q٦٤): the small business's menu too. Changed on purpose in l28 item D
+  // (owner ٩): the row moved from «سوق الخدمات» into the «استوديو العقود» group.
   const { MICRO_SIDEBAR } = await import("../../constants/navigation.sidebars.business.ts");
-  const market = MICRO_SIDEBAR.find((g) => g.title === "سوق الخدمات");
+  const market = MICRO_SIDEBAR.find((g) => g.title === "استوديو العقود");
   assert.ok(market?.items.some((i) => i.href === "/ai/simple-contract" && i.liveToolId === "simple-contract" && i.badge === "قيد التفعيل"), "micro sidebar");
   assert.ok(!src("constants/navigation.sidebars.legal.ts").includes("/ai/simple-contract"), "never the lawyer or firm menu");
   const { CLIENT_SERVICE_CATALOG } = await import("../../constants/clientServiceCatalog.ts");

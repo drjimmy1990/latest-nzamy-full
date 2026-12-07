@@ -31,7 +31,7 @@ const MENU_ONLY = new Set(["/notifications", "/settings"]);
 
 /** The two built pages every provider may open (routeAccess allows both). */
 export const PROVIDER_HOME_EXTRA: readonly ProviderHomeLink[] = [
-  { label: "السؤال القانوني السريع", sub: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", href: "/ai/quick-answer", tool: "quick-answer" },
+  { label: "السؤال القانوني السريع", sub: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", href: "/ai/assistant?mode=quick", tool: "quick-answer" },
   { label: "المكتبة القانونية", sub: "الأنظمة واللوائح ومَوادّها والمبادئ القضائية", href: "/laws" },
 ];
 

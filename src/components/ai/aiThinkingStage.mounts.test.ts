@@ -18,13 +18,16 @@ const MOUNTS: Record<string, string> = {
   "components/draft/steps/StepAiDraft.tsx": "legal-drafter",
   "components/contracts/steps/draft/StepGenerate.tsx": "contracts-pro",
   "app/ai/contract-drafter/page.tsx": "contract-drafter",
-  "app/ai/brief-check/page.tsx": "brief-check",
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+  "app/ai/draft/_BriefReviewTab.tsx": "brief-check",
   "app/ai/wargaming/page.tsx": "wargaming",
-  "app/ai/analyze-strength/page.tsx": "analyze-strength",
+  // l28 item C (owner ٩): a path of the simulator now.
+  "app/ai/wargaming/_StrengthPath.tsx": "analyze-strength",
   "components/ai/caseBrief/CaseBriefStudio.tsx": "case-brief",
-  "app/ai/quick-answer/page.tsx": "quick-answer",
+  "app/ai/assistant/_QuickAnswerMode.tsx": "quick-answer",
   "components/contracts/steps/review/StepRAiReview.tsx": "contract-review",
-  "app/ai/contract-negotiator/page.tsx": "contract-negotiator",
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review);
+  // its stances are in the review above.
 };
 
 for (const [file, tool] of Object.entries(MOUNTS)) {
@@ -55,8 +58,8 @@ test("the stage replaced the fixed waiting lines and fake motion it stands for",
     ["components/contracts/steps/draft/StepGenerate.tsx", /\{phase === "running" &&/],
     ["app/ai/contract-drafter/page.tsx", /\{run\.phase === "running" &&/],
     ["components/ai/caseBrief/CaseBriefStudio.tsx", /repeat: Infinity/],
-    ["app/ai/quick-answer/page.tsx", /repeat: Infinity/],
-    ["app/ai/quick-answer/page.tsx", /يبحث في مكتبة الأنظمة ثم يكتب الإجابة/],
+    ["app/ai/assistant/_QuickAnswerMode.tsx", /repeat: Infinity/],
+    ["app/ai/assistant/_QuickAnswerMode.tsx", /يبحث في مكتبة الأنظمة ثم يكتب الإجابة/],
     ["app/ai/legal-opinion/_components/AiOpinionPanel.tsx", /c\.running/],
   ];
   for (const [file, pattern] of gone) assert.doesNotMatch(src(file), pattern, file);
@@ -67,14 +70,13 @@ test("R30: a legacy held run reads the one sentence, with no promise of a team r
     "components/draft/steps/StepAiDraft.tsx",
     "components/contracts/steps/draft/StepGenerate.tsx",
     "app/ai/contract-drafter/page.tsx",
-    "app/ai/brief-check/page.tsx",
+    "app/ai/draft/_BriefReviewTab.tsx",
     "app/ai/wargaming/page.tsx",
-    "app/ai/analyze-strength/page.tsx",
+    "app/ai/wargaming/_StrengthPath.tsx",
     "components/ai/caseBrief/CaseBriefStudio.tsx",
-    "app/ai/quick-answer/page.tsx",
+    "app/ai/assistant/_QuickAnswerMode.tsx",
     "app/ai/legal-opinion/_components/AiOpinionPanel.tsx",
     "components/contracts/steps/review/StepRAiReview.tsx",
-    "app/ai/contract-negotiator/page.tsx",
   ];
   for (const file of held) {
     const page = src(file);
@@ -97,8 +99,7 @@ test("while a run is still going, the named screens offer no charged button: a r
   assert.match(review, /const settled = phase === "review" \|\| phase === "done" \|\| stillRunning;/);
   assert.match(review, /\{stillRunning && error && \(/, "StepSubmit carried the sentence, and it is gone in this state");
 
-  const negotiator = src("app/ai/contract-negotiator/page.tsx");
-  assert.match(negotiator, /const settled = run\.phase === "review" \|\| run\.phase === "done" \|\| run\.code === RUN_STILL_RUNNING_CODE;/);
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review).
 
   const brief = src("components/ai/caseBrief/CaseBriefStudio.tsx");
   assert.match(brief, /\{run\.code !== RUN_STILL_RUNNING_CODE && \(<>\n\s*<motion\.button[\s\S]{0,200}onClick=\{runBrief\}[\s\S]*?CASE_BRIEF_PRICES\.large[\s\S]*?<\/>\)\}/);

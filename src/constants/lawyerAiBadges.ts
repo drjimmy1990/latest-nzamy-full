@@ -31,7 +31,7 @@ import type { LawyerAiPermission, LawyerAiTool } from "./lawyerAiCatalog.ts";
  */
 export const TOOL_POINT_SOURCES: Readonly<Partial<Record<LawyerAiPermission, PricedAiToolRef>>> = {
   "ai:quick-answer": "quick-answer",
-  // عصارة المرفقات is the case-brief job since S3-01; the registry prices it.
+  // «إحاطة القضية وطلبات الموكل» (l28 E) is the case-brief job since S3-01; the registry prices it.
   "ai:analyze": "case-brief",
   "ai:draft": "legal-drafter",
   "ai:brief-check": "brief-check",

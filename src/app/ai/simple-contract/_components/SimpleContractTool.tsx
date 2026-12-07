@@ -25,7 +25,7 @@ import {
   simpleContractText,
 } from "@/lib/ai/simpleContract";
 import { contractTypes, type ContractType } from "@/app/ai/contract-drafter/_components/contractTypes";
-import { asContractDraft, contractDraftFields } from "@/app/ai/contract-drafter/_components/contractDraft";
+import { asContractDraft, contractBlocks, contractDraftFields } from "@/app/ai/contract-drafter/_components/contractDraft";
 import type { SimpleContractAudience } from "../_audience";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 
@@ -87,7 +87,9 @@ function SimpleContractGate({ price }: { price: number | null }) {
 function SimpleContractForm({ price }: { price: number | null }) {
   const { isDark } = useTheme();
   const router = useRouter();
-  const run = useAiRun();
+  // l28 Track H: «سجل أعمالك السابقة» opens a stored contract here (?run=<id>, no charge);
+  // the draft below is drawn from the hook's state alone.
+  const run = useAiRun("simple-contract");
   const [type, setType] = useState<ContractType | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [agreed, setAgreed] = useState(false);
@@ -167,6 +169,7 @@ function SimpleContractForm({ price }: { price: number | null }) {
           showCollector={false}
           showSaveToCase={false}
           runId={run.runId}
+          letterhead={{ title: draft.title, blocks: contractBlocks(draft) }}
         />
         <button
           type="button"

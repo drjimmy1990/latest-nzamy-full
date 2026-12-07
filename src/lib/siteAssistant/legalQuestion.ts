@@ -42,7 +42,7 @@ export interface WindowLink {
 
 /** The paid ways shown once the free questions are used up. */
 export const FLOATING_PAID_LINKS: readonly WindowLink[] = Object.freeze([
-  { label: "المجيب القانوني السريع", href: "/ai/quick-answer" },
+  { label: "المجيب القانوني السريع", href: "/ai/assistant?mode=quick" },
   { label: "اطلب خدمة من محامٍ", href: "/services" },
 ]);
 

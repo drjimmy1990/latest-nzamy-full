@@ -353,7 +353,7 @@ function shown(rel: string): string {
 }
 
 test("٤١٢ / P-12: the quick-answer page prints only the registry's price (5), never a typed one", () => {
-  const page = shown("app/ai/quick-answer/page.tsx");
+  const page = shown("app/ai/assistant/_QuickAnswerMode.tsx");
   assert.ok(page.includes('aiToolPriceText("quick-answer", "ar")'));
   assert.equal((page.match(/aiToolPriceText\("quick-answer"/g) ?? []).length, 1);
   assert.ok(!/[٠-٩0-9]+\s?(نقطة|نقاط)/.test(page), "the price is read, not typed");
@@ -363,18 +363,20 @@ test("٤١٢ / P-12: the quick-answer page prints only the registry's price (5),
 test("task 4: the tool pages print the constant the registry charges", () => {
   // [page, the expression that prints the price, its value, the registry tools that charge it]
   const pages: Array<[string, string, number, string[]]> = [
-    ["app/ai/analyze-strength/page.tsx", 'ANALYZE_STRENGTH_PRICE.toLocaleString("ar-SA")', ANALYZE_STRENGTH_PRICE, ["analyze-strength"]],
+    // l28 item C (owner ٩): the strength analysis is a path of the simulator.
+    ["app/ai/wargaming/_StrengthPath.tsx", 'ANALYZE_STRENGTH_PRICE.toLocaleString("ar-SA")', ANALYZE_STRENGTH_PRICE, ["analyze-strength"]],
     ["app/ai/wargaming/page.tsx", 'WARGAMING_SINGLE_TARGET_PRICE.toLocaleString("ar-SA")', WARGAMING_SINGLE_TARGET_PRICE, ["wargaming"]],
     ["app/ai/wargaming/page.tsx", 'WARGAMING_PRICE.toLocaleString("ar-SA")', WARGAMING_PRICE, ["wargaming"]],
     ["app/ai/assistant/page.tsx", 'ASSISTANT_CONVERSATION_PRICE.toLocaleString("ar-SA")', ASSISTANT_CONVERSATION_PRICE, ["assistant"]],
-    ["app/ai/brief-check/page.tsx", 'BRIEF_CHECK_PRICE.toLocaleString("ar-SA")', BRIEF_CHECK_PRICE, ["brief-check"]],
+    // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+    ["app/ai/draft/_BriefReviewTab.tsx", 'BRIEF_CHECK_PRICE.toLocaleString("ar-SA")', BRIEF_CHECK_PRICE, ["brief-check"]],
     ["components/ai/caseBrief/CaseBriefStudio.tsx", 'CASE_BRIEF_PRICES.small.toLocaleString("ar-SA")', CASE_BRIEF_PRICES.small, ["case-brief"]],
     ["components/ai/caseBrief/CaseBriefStudio.tsx", 'CASE_BRIEF_PRICES.large.toLocaleString("ar-SA")', CASE_BRIEF_PRICES.large, ["case-brief"]],
     ["app/ai/legal-opinion/page.tsx", "price={LEGAL_CONSULT_PRICE}", LEGAL_CONSULT_PRICE, ["legal-opinion-consult"]],
     ["app/ai/legal-opinion/_components/LetterWorkflow.tsx", "price={LEGAL_LETTER_PRICE}", LEGAL_LETTER_PRICE, ["legal-opinion-letter"]],
     ["app/ai/contracts/page.tsx", "price={CONTRACTS_PRO_PRICE}", CONTRACTS_PRO_PRICE, ["contracts-pro"]],
     ["components/contracts/steps/review/StepRAiReview.tsx", 'CONTRACT_REVIEW_PRICE.toLocaleString("ar-SA")', CONTRACT_REVIEW_PRICE, ["contract-review"]],
-    ["app/ai/contract-negotiator/page.tsx", 'CONTRACT_NEGOTIATOR_PRICE.toLocaleString("ar-SA")', CONTRACT_NEGOTIATOR_PRICE, ["contract-negotiator"]],
+    // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): no screen prints its price.
   ];
   for (const [rel, expr, value, ids] of pages) {
     assert.ok(shown(rel).includes(expr), `${rel} no longer prints ${expr}`);
@@ -399,7 +401,7 @@ test("task 4: the tool pages print the constant the registry charges", () => {
     assert.equal(AI_TOOLS["legal-drafter"].price({ kind }, { pages: null, turn: 0 }), DRAFT_KINDS[kind].price, kind);
   }
   // The helper's labels where a page had a typed number.
-  assert.match(shown("app/ai/quick-answer/page.tsx"), /\{aiToolPriceText\("quick-answer", "ar"\)\} للسؤال/);
+  assert.match(shown("app/ai/assistant/_QuickAnswerMode.tsx"), /\{aiToolPriceText\("quick-answer", "ar"\)\} للسؤال/);
   // l27: «خريطة القضية»'s toolbar (the old canvas is deleted)
   assert.match(shown("components/dashboard/caseMap/StrategicMapToolbar.tsx"), /\(\$\{aiToolPriceText\("canvas-card", "ar"\)\}\)/);
   assert.match(shown("app/ai/najiz-optimizer/page.tsx"), /اختصر بالذكاء الاصطناعي \(\$\{aiToolPriceText\("najiz-optimizer", "ar"\)\}\)/);

@@ -22,6 +22,8 @@ import {
   CONTRACT_REVIEW_PRICE,
   CONTRACTS_PRO_ROLES,
   PERCENT_PATTERN,
+  REVIEW_STANCE_MAX,
+  REVIEW_STANCES,
   canonicalPercent,
   hasPercent,
   percentsOutsideInput,
@@ -213,11 +215,70 @@ test("٤٤٠: the review output — a rate the pasted contract states passes; an
   assert.notEqual(TOOL.validateOutput(quoting, checked.input), null);
 });
 
+// ── l28 item D (owner ٩): the negotiation stances inside each clause ─────────
+
+const stances = { firm: "يُشترط سقف للغرامة", balanced: "سقف يعادل أجرة شهر", flexible: "تُقبل الغرامة مع مهلة" };
+
+test("l28 D: stances and a fallback are optional; with them a clause carries them, trimmed", () => {
+  const r = TOOL.validateOutput(output({ clauses: [clause({ stances: { firm: "  يُشترط سقف للغرامة ", balanced: stances.balanced, flexible: stances.flexible }, fallback: " مهلة ثلاثين يوماً " })] }), input) as { clauses: Array<Record<string, unknown>> };
+  assert.deepEqual(r.clauses[0].stances, stances);
+  assert.equal(r.clauses[0].fallback, "مهلة ثلاثين يوماً");
+  assert.ok(REVIEW_STANCES.length === 3 && REVIEW_STANCES.join() === "firm,balanced,flexible");
+});
+
+test("l28 D: an older reply is unchanged — no stances key, no empty fallback", () => {
+  const r = TOOL.validateOutput(output(), input) as { clauses: Array<Record<string, unknown>> };
+  for (const c of r.clauses) {
+    assert.deepEqual(Object.keys(c).sort(), ["category", "defensive_edit", "issue", "negotiating_edit", "quote", "ref", "risk"]);
+  }
+});
+
+test("l28 D: a malformed stance or fallback is dropped, never the clause and never the run", () => {
+  const cases: Array<[string, Record<string, unknown>, Record<string, string> | undefined, string | undefined]> = [
+    ["stances not an object", { stances: "حازم", fallback: 5 }, undefined, undefined],
+    ["stances an array", { stances: [stances.firm], fallback: "" }, undefined, undefined],
+    ["one stance missing", { stances: { firm: stances.firm, balanced: stances.balanced } }, { firm: stances.firm, balanced: stances.balanced }, undefined],
+    ["a stance not a string", { stances: { ...stances, flexible: 3 } }, { firm: stances.firm, balanced: stances.balanced }, undefined],
+    ["a blank stance", { stances: { ...stances, firm: "   " } }, { balanced: stances.balanced, flexible: stances.flexible }, undefined],
+    ["a stance too long", { stances: { ...stances, balanced: "س".repeat(REVIEW_STANCE_MAX + 1) } }, { firm: stances.firm, flexible: stances.flexible }, undefined],
+    ["an unknown stance name", { stances: { firm: stances.firm, aggressive: "x" } }, { firm: stances.firm }, undefined],
+    ["all stances bad", { stances: { firm: "", balanced: null } }, undefined, undefined],
+    ["fallback too long", { stances, fallback: "س".repeat(REVIEW_STANCE_MAX + 1) }, stances, undefined],
+  ];
+  for (const [name, over, want, wantFallback] of cases) {
+    const r = TOOL.validateOutput(output({ clauses: [clause(over)] }), input) as { clauses: Array<Record<string, unknown>> } | null;
+    assert.ok(r, `${name}: the run stands`);
+    assert.equal(r.clauses.length, 1, `${name}: the clause stands`);
+    assert.deepEqual(r.clauses[0].stances, want, name);
+    assert.equal(r.clauses[0].fallback, wantFallback, name);
+    assert.equal(r.clauses[0].issue, "الغرامة بلا سقف", `${name}: the clause is the model's`);
+  }
+  assert.equal(REVIEW_STANCE_MAX, 600);
+  // A stance at the limit stays.
+  const atLimit = TOOL.validateOutput(output({ clauses: [clause({ stances: { firm: "س".repeat(REVIEW_STANCE_MAX) } })] }), input) as { clauses: Array<{ stances?: Record<string, string> }> };
+  assert.equal(atLimit.clauses[0].stances?.firm.length, REVIEW_STANCE_MAX);
+});
+
+test("l28 D + owner ٤٤٠: a stance or fallback with a rate the contract does not state is dropped, not the run", () => {
+  // An uploaded contract (no pasted text): any rate is unstated.
+  const uploaded = TOOL.validateOutput(output({ clauses: [clause({ stances: { ...stances, firm: "تخفض الغرامة إلى ٢٪" }, fallback: "زيادة 3%" })] }), input) as { clauses: Array<Record<string, unknown>> } | null;
+  assert.ok(uploaded, "the run stands");
+  assert.deepEqual(uploaded.clauses[0].stances, { balanced: stances.balanced, flexible: stances.flexible });
+  assert.equal(uploaded.clauses[0].fallback, undefined);
+  // A pasted contract: its own rate stays in a stance; another rate does not.
+  const pasted = { ...input, contract_text: `عقد إيجار. ${"ن".repeat(120)} البند الخامس: غرامة تأخير ٥٪ من الأجرة.` };
+  const r = TOOL.validateOutput(output({ clauses: [clause({ quote: "غرامة تأخير ٥٪ من الأجرة", stances: { firm: "تبقى الغرامة 5 % بسقف", balanced: "تخفض إلى ٢٪", flexible: stances.flexible } })] }), pasted) as { clauses: Array<Record<string, unknown>> } | null;
+  assert.ok(r);
+  assert.deepEqual(r.clauses[0].stances, { firm: "تبقى الغرامة 5 % بسقف", flexible: stances.flexible });
+  // The rule elsewhere is unchanged: a rate in an edit still refuses the run.
+  assert.equal(TOOL.validateOutput(output({ clauses: [clause({ stances, defensive_edit: "تخفض إلى ٢٪" })] }), input), null);
+});
+
 // ── the labels, and nothing leaning on the human catalogue (R19) ──────────────
 
-test("R2: label and page", () => {
+test("R2: label and page (l28 D: the page opens the review itself, ?mode=review)", () => {
   assert.equal(aiToolLabelAr("contract-review"), "مراجعة العقد بالذكاء الاصطناعي");
-  assert.equal(AI_TOOL_PAGES["contract-review"], "/ai/contracts");
+  assert.equal(AI_TOOL_PAGES["contract-review"], "/ai/contracts?mode=review");
 });
 
 test("R19: the AI id reads 250 points; neither its label nor its price is the human service's", () => {

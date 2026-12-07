@@ -24,6 +24,8 @@ import { libraryAiRefusal, type LibraryAiAction } from "./_ai-reply.ts";
 import { LAWS_STATIC_SEGMENTS } from "../../../components/library/libraryGuardPaths.ts";
 import { JOB_POLL_MS } from "../../../lib/ai/aiRunClient.ts";
 import { RUN_NOT_FOUND_AR, RUN_SESSION_LOST_AR, RUN_STILL_RUNNING_AR, runFailureMessage } from "../../../lib/ai/runErrors.ts";
+import { LIBRARY_RESEARCH_ORIGIN } from "../../../lib/ai/libraryHistory.ts";
+import { cleanFollowups } from "../../../lib/ai/followups.ts";
 
 export interface LibraryAnswer {
   text: string;
@@ -31,6 +33,8 @@ export interface LibraryAnswer {
   citations: unknown[];
   /** l27 P1 (owner ٥.٣): the court principles the search found and the answer did not cite. */
   consulted?: unknown[];
+  /** l28 Track F: the model's suggested next questions (followups.ts), only when there are some. */
+  followups?: string[];
   action?: LibraryAiAction;
   /** Set on every answer that is not the assistant's reply (a refusal, a closed tool, an error). */
   refused?: true;
@@ -108,6 +112,18 @@ export function lawSlugFromPath(path: string): string | null {
 }
 
 /**
+ * l28 Track H: «research» for a question asked on the studio page
+ * (/laws/research, query and hash ignored), else null. The server keeps it in
+ * the run's input, and the studio's own history lists those runs
+ * (loadResearchHistory) — a null law_slug alone also comes from the /laws tab,
+ * the admin's test runs and the proof script.
+ */
+export function researchOriginFromPath(path: string): typeof LIBRARY_RESEARCH_ORIGIN | null {
+  const pathname = String(path ?? "").split(/[?#]/)[0];
+  return pathname === "/laws/research" || pathname === "/laws/research/" ? LIBRARY_RESEARCH_ORIGIN : null;
+}
+
+/**
  * `onKey` (researcher V3 A2, optional): told each idempotency key as it is
  * minted, so the page can follow the run's progress (GET
  * /api/v1/ai/runs/progress?key=) while the POST is in flight. A full
@@ -122,6 +138,7 @@ export async function askLibrary(
 ): Promise<LibraryAnswer> {
   const conversationId =
     typeof input.conversationId === "string" && CONVERSATION_ID.test(input.conversationId) ? input.conversationId : null;
+  const origin = researchOriginFromPath(currentPath);
   const send = (cid: string | null) => {
     const key = newKey();
     try {
@@ -134,7 +151,13 @@ export async function askLibrary(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         tool: "library-assistant",
-        input: { message: input.message, article_id: input.articleId ?? null, law_slug: lawSlugFromPath(currentPath), ...(input.scope ? { scope: input.scope } : {}) },
+        input: {
+          message: input.message,
+          article_id: input.articleId ?? null,
+          law_slug: lawSlugFromPath(currentPath),
+          ...(input.scope ? { scope: input.scope } : {}),
+          ...(origin ? { origin } : {}),
+        },
         ...(cid ? { conversationId: cid } : {}),
         idempotencyKey: key,
         // l24: answered 202 at once; the run is read below until it ends.
@@ -165,7 +188,7 @@ export async function askLibrary(
 
   if (res.ok && typeof output?.reply === "string" && output.reply.trim()) {
     const cid = conversationOf(json);
-    return { text: output.reply, citations: Array.isArray(json.citations) ? json.citations : [], ...consultedOf(output), ...(cid ? { conversationId: cid } : {}) };
+    return { text: output.reply, citations: Array.isArray(json.citations) ? json.citations : [], ...consultedOf(output), ...followupsOf(output), ...(cid ? { conversationId: cid } : {}) };
   }
   // Owner Q485: a request to write a memo or a pleading (runCore, before any
   // charge): the server's polite refusal, and the drafter only when it offers it.
@@ -202,6 +225,12 @@ export async function askLibrary(
 function consultedOf(output: Record<string, unknown>): { consulted?: unknown[] } {
   const list = output.consulted_sources;
   return Array.isArray(list) && list.length > 0 ? { consulted: list } : {};
+}
+
+/** l28 Track F: the run's suggested questions, cleaned again here (the page draws them), only when there are some. */
+function followupsOf(output: Record<string, unknown>): { followups?: string[] } {
+  const list = cleanFollowups(output.followups);
+  return list.length > 0 ? { followups: list } : {};
 }
 
 /** The poll's timer and clock (tests replace them). */
@@ -247,7 +276,7 @@ async function followRun(
     if (run.status === "succeeded") {
       const output = (run.output ?? null) as Record<string, unknown> | null;
       if (typeof output?.reply === "string" && output.reply.trim()) {
-        return { text: output.reply, citations: Array.isArray(run.citations) ? run.citations : [], ...consultedOf(output), ...(cid ? { conversationId: cid } : {}) };
+        return { text: output.reply, citations: Array.isArray(run.citations) ? run.citations : [], ...consultedOf(output), ...followupsOf(output), ...(cid ? { conversationId: cid } : {}) };
       }
       return { text: FALLBACK, citations: [], refused: true };
     }
@@ -261,7 +290,8 @@ async function followRun(
 /** One saved conversation as the panel lists it (GET /api/v1/ai/library-history). */
 export interface LibraryHistoryConversation {
   conversationId: string | null;
-  turns: Array<{ question: string; answer: string; citations: unknown[]; createdAt: string }>;
+  /** followups / consulted / scope: only when the run stored them (libraryHistory.ts turnExtras, l28 fix round 1). */
+  turns: Array<{ question: string; answer: string; citations: unknown[]; createdAt: string; followups?: string[]; consulted?: unknown[]; scope?: string }>;
   updatedAt: string;
 }
 
@@ -276,8 +306,21 @@ export async function loadLibraryHistory(
 ): Promise<LibraryHistoryConversation[] | null> {
   const slug = lawSlugFromPath(currentPath);
   if (!slug) return null;
+  return readHistory(`/api/v1/ai/library-history?law=${encodeURIComponent(slug)}`, fetchImpl);
+}
+
+/**
+ * l28 Track H: the signed-in user's last research-studio conversations
+ * (GET /api/v1/ai/library-history with no law → the runs asked on
+ * /laws/research). null on a refusal or a failed read, as above.
+ */
+export async function loadResearchHistory(fetchImpl: typeof fetch = fetch): Promise<LibraryHistoryConversation[] | null> {
+  return readHistory("/api/v1/ai/library-history", fetchImpl);
+}
+
+async function readHistory(url: string, fetchImpl: typeof fetch): Promise<LibraryHistoryConversation[] | null> {
   try {
-    const res = await fetchImpl(`/api/v1/ai/library-history?law=${encodeURIComponent(slug)}`, { cache: "no-store" });
+    const res = await fetchImpl(url, { cache: "no-store" });
     if (!res.ok) return null;
     const json = (await res.json().catch(() => null)) as { conversations?: unknown } | null;
     if (!json || !Array.isArray(json.conversations)) return null;

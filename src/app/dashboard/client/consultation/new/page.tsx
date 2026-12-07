@@ -194,7 +194,7 @@ export default function NewConsultationPage() {
   // l24 (owner ١٧): no «قريباً» card. While the AI consult route is terminal
   // (it now redirects a client to the live quick question), the AI card opens
   // that tool directly; the tool shows its points before it runs.
-  const AI_QUICK_ANSWER_HREF = "/ai/quick-answer";
+  const AI_QUICK_ANSWER_HREF = "/ai/assistant?mode=quick";
   const AI_QUICK_ANSWER_LINE = "سؤال قانوني سريع · تُعرض كلفته بالنقاط قبل التشغيل";
 
   const [step, setStep] = useState(1);

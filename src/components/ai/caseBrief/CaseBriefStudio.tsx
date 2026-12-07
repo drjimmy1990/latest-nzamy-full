@@ -2,11 +2,13 @@
 
 import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useRouter } from "next/navigation";
 import {
   CloudArrowUp, X, Robot, FileMagnifyingGlass, Warning,
   CheckCircle, ArrowSquareOut, Gavel, BookOpen, Clock,
   SealWarning, Lightbulb, ChatCircleDots,
   FileText, PencilSimple, MagnifyingGlass, Brain, ListChecks, Copy, UserCircle, CurrencyCircleDollar, UsersThree,
+  DownloadSimple,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import AiResultActions from "@/components/AiResultActions";
@@ -25,45 +27,26 @@ import { RUN_STILL_RUNNING_CODE } from "@/lib/ai/aiRunClient";
 import { uploadDocumentFile } from "@/lib/services/documentService";
 import { CASE_BRIEF_FILES, CASE_BRIEF_PRICES, CASE_BRIEF_SMALL_PAGES } from "@/lib/ai/tools";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import { DRAFTER_TRANSCRIPT_URL, sessionStorageOrNull, writeTranscriptHandoff } from "@/lib/ai/transcriptHandoff";
+import { ASSISTANT_HANDOFF_MAX_CHARS } from "@/lib/ai/assistantHandoff";
+import {
+  CASE_BRIEF_MD_EXPORT_AR,
+  CASE_BRIEF_MD_FILENAME,
+  CASE_BRIEF_SEND_TO_DRAFTER_AR,
+  CASE_BRIEF_TITLE_AR,
+  asCaseBrief,
+  caseBriefAssistantText,
+  caseBriefMarkdown,
+  caseBriefText,
+  type CaseBriefResult,
+} from "./caseBriefExport";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
 type BriefStep = "intake" | "processing" | "result";
 
-interface ClientRequest {
-  /** Its place in the list, 1-based, for the badge. */
-  id: number;
-  /** الطلب الموجّه للعميل */
-  request: string;
-  /** لماذا هذا الطلب — مرتبط بثغرة محددة في الأوراق */
-  reason: string;
-  /** أولوية الطلب */
-  priority: "critical" | "high" | "normal";
-  /** نوع المستند أو المعلومة المطلوبة */
-  type: "document" | "info" | "witness" | "financial";
-}
-
-interface BriefResult {
-  caseCard: {
-    type: string;
-    stage: string;
-    position: string;
-    parties: string;
-    court: string;
-    caseNo: string;
-    claim: string;
-  };
-  story: string;
-  highlights: Array<{ kind: "error" | "warning" | "info"; text: string }>;
-  /** null: the brief gave no assessment (owner ١٧٤ — never a made-up «متوسط»). */
-  assessment: "strong" | "medium" | "weak" | null;
-  assessmentReason: string;
-  // No link comes from the model: the server's shape has none (tools.ts caseBriefOutput).
-  options: Array<{ label: string; requires: string }>;
-  questions: string[];
-  /** الطلبات الذكية التي يجب توجيهها للعميل — مشتقة من الثغرات المكتشفة */
-  clientRequests: ClientRequest[];
-}
+// The brief's shape (CaseBriefResult) and asCaseBrief live in caseBriefExport.ts
+// (l28 item E), beside the case file they export.
 
 /** One file the lawyer added: uploaded to their vault first, then sent by id. */
 interface BriefFile {
@@ -77,22 +60,30 @@ interface BriefFile {
 const ACCEPTED = ".pdf,.png,.jpg,.jpeg,.webp";
 const ACCEPTED_MIME = /^(application\/pdf|image\/(png|jpe?g|webp))$/;
 
-/** The server's brief, with each client request numbered for its badge. */
-function asBrief(output: Record<string, unknown> | null): BriefResult | null {
-  if (!output || typeof output.story !== "string") return null;
-  const brief = output as unknown as BriefResult;
-  return {
-    ...brief,
-    clientRequests: (Array.isArray(brief.clientRequests) ? brief.clientRequests : []).map((r, i) => ({ ...r, id: i + 1 })),
-  };
+/**
+ * l28 item E (owner ٩): «تصدير ملف القضية المنقّح (.md)» — the case file as
+ * Markdown (caseBriefExport.ts), never raw JSON. Not 0 ms before revoking:
+ * Safari and older Firefox read the blob after click() returns (downloadIcs.ts).
+ */
+function downloadCaseBriefMarkdown(brief: CaseBriefResult): void {
+  const url = URL.createObjectURL(new Blob([caseBriefMarkdown(brief)], { type: "text/markdown;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = CASE_BRIEF_MD_FILENAME;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 const RELATED_TOOLS = [
   { id: "draft", href: "/ai/draft", label: "الصائغ القانوني", desc: "صياغة مذكرات ولوائح", icon: PencilSimple },
   { id: "wargaming", href: "/ai/wargaming", label: "محاكي القضايا", desc: "تقييم قوة الموقف", icon: Gavel },
   { id: "legal-opinion", href: "/ai/legal-opinion", label: "الرأي الفصل", desc: "دراسة قانونية معمّقة", icon: Brain },
-  { id: "quick-answer", href: "/ai/quick-answer", label: "المجيب السريع", desc: "سؤال قانوني فوري", icon: ChatCircleDots },
-  { id: "brief-check", href: "/ai/brief-check", label: "فاحص المذكرات", desc: "فحص المذكرة الجاهزة", icon: FileMagnifyingGlass },
+  // l28 item A (owner ٩): the quick question is a mode of «المستشار القانوني الذكي».
+  { id: "quick-answer", href: "/ai/assistant?mode=quick", label: "المستشار القانوني الذكي", desc: "سؤال قانوني سريع", icon: ChatCircleDots },
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني».
+  { id: "brief-check", href: "/ai/draft?tab=review", label: "فاحص المذكرات", desc: "فحص المذكرة الجاهزة", icon: FileMagnifyingGlass },
   { id: "templates", href: "/ai/templates", label: "مكتبة القوالب", desc: "نماذج مذكرات جاهزة", icon: FileText },
 ];
 
@@ -121,7 +112,7 @@ export default function CaseBriefStudio() {
   if (!usable) {
     return (
       <DashboardComingSoon
-        title="عصارة المرفقات — قريباً"
+        title={`${CASE_BRIEF_TITLE_AR} — قريباً`}
         description="تقرأ مرفقات قضيتك وتخرج منها موجزاً منظماً. لم تُتح بعد لحسابك."
         backHref="/ai"
       />
@@ -138,10 +129,10 @@ function CaseBriefTool() {
   // L7 (plan §5 wave 3): a background job. The server checks the files,
   // counts their pages, charges the tier, and n8n reads them; the hook polls
   // until the brief is back.
-  const run = useAiRun();
+  const run = useAiRun("case-brief");
   // The page follows the job: its brief, its wait, or the form (with the
   // server's reason after a refusal) — never a canned report.
-  const result = run.phase === "done" ? asBrief(run.output) : null;
+  const result = run.phase === "done" ? asCaseBrief(run.output) : null;
   const step: BriefStep = result ? "result" : run.busy ? "processing" : "intake";
   const [copied,     setCopied]     = useState(false);
   const [generateClientRequests, setGenerateClientRequests] = useState(true);
@@ -204,7 +195,7 @@ function CaseBriefTool() {
           <div className="w-8 h-8 rounded-xl bg-[#0B3D2E]/10 flex items-center justify-center">
             <Robot size={18} weight="duotone" className="text-[#0B3D2E] dark:text-[#C8A762]" />
           </div>
-          {/* Owner ٤٤١ (8 Nov 2026): «عصارة المرفقات» is the tool's only name (toolLabels.ts). */}
+          {/* l28 item E (owner ٩): «إحاطة القضية وطلبات الموكل» is the tool's name (toolLabels.ts); it replaces the owner-٤٤١ name. */}
           <h1 className={`text-xl font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
             {aiToolLabelAr("case-brief")}
           </h1>
@@ -408,23 +399,8 @@ function CaseBriefTool() {
                 <p className={`mt-1 text-[10px] ${isDark ? "text-zinc-600" : "text-zinc-400"}`}>خُصمت {run.chargedPoints.toLocaleString("ar-SA")} نقطة</p>
               )}
 
-              {/* Result Actions */}
-              <div className={`mt-4 pt-3 border-t ${isDark ? "border-white/[0.05]" : "border-zinc-100"}`}>
-                <AiResultActions
-                  text={`إحاطة القضية\n\nبطاقة القضية:\n${JSON.stringify(result.caseCard, null, 2)}\n\nالقصة:\n${result.story}\n\nالتقييم: ${assess.label}\n${result.assessmentReason}`}
-                  filename="case-brief"
-                  showVault
-                  showHumanReview
-                  className="justify-start"
-                />
-                {/* T17a: the brief as context for the assistant or the drafter («حفظ في المجمّع» is «أضف للمجمّع» above). */}
-                <div className="mt-2">
-                  <SendWithContextMenu
-                    text={`إحاطة القضية\n\nالقصة:\n${result.story}\n\nالتقييم الأولي: ${assess.label} — ${result.assessmentReason}`}
-                    sourceLabel="عصارة المرفقات"
-                  />
-                </div>
-              </div>
+              {/* Result Actions — l28 item E (owner ٩): the whole case file, the client requests included. */}
+              <CaseFileActions result={result} isDark={isDark} />
             </div>
 
             {/* Options */}
@@ -583,6 +559,63 @@ function CaseBriefTool() {
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/**
+ * l28 item E (owner ٩): the brief leaves the page as one clean case file
+ * (caseBriefExport.ts) — the case card, the story, what stood out, the
+ * assessment, the options, the questions and the client requests; never raw JSON:
+ *   - copy, .txt, Word and print (AiResultActions), and «أضف للمجمّع»;
+ *   - «أرسِل إلى الصائغ القانوني»: the drafter's ?from=transcript path fills its
+ *     facts field for review; nothing is sent or charged by the move;
+ *   - «تصدير ملف القضية المنقّح (.md)»;
+ *   - «إرسال مع السياق إلى ▾» (T17a: the assistant or the drafter), the same file;
+ *     the assistant's box is smaller, so it gets the client requests first and
+ *     what fits after them (l28 fix round 1, M5).
+ */
+function CaseFileActions({ result, isDark }: { result: CaseBriefResult; isDark: boolean }) {
+  const router = useRouter();
+  const [sendError, setSendError] = useState<string | null>(null);
+  const caseFile = caseBriefText(result);
+  const forAssistant = caseBriefAssistantText(result, ASSISTANT_HANDOFF_MAX_CHARS);
+
+  function sendToDrafter() {
+    if (!writeTranscriptHandoff(sessionStorageOrNull(), caseFile, CASE_BRIEF_TITLE_AR).ok) {
+      // Navigating now would land on an empty drafter; say so instead.
+      setSendError("تعذّر نقل الملف في هذا المتصفح — انسخه والصقه يدوياً في خانة الوقائع لدى الصائغ القانوني.");
+      return;
+    }
+    setSendError(null);
+    router.push(DRAFTER_TRANSCRIPT_URL);
+  }
+
+  const secondary = `inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-all ${isDark ? "border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]" : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 shadow-sm"}`;
+
+  return (
+    <div className={`mt-4 pt-3 border-t ${isDark ? "border-white/[0.05]" : "border-zinc-100"}`}>
+      <AiResultActions
+        text={caseFile}
+        filename="case-brief"
+        showVault
+        showHumanReview
+        className="justify-start"
+      />
+      <div className="mt-2 flex flex-wrap items-start gap-2">
+        <button
+          type="button"
+          onClick={sendToDrafter}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-3 py-2 text-[12px] font-bold text-[#C8A762] transition-opacity hover:opacity-90"
+        >
+          <PencilSimple size={14} weight="duotone" /> {CASE_BRIEF_SEND_TO_DRAFTER_AR}
+        </button>
+        <button type="button" onClick={() => downloadCaseBriefMarkdown(result)} className={secondary}>
+          <DownloadSimple size={14} /> {CASE_BRIEF_MD_EXPORT_AR}
+        </button>
+        <SendWithContextMenu text={caseFile} sourceLabel={CASE_BRIEF_TITLE_AR} assistantText={forAssistant.text} assistantShortened={forAssistant.cut} />
+      </div>
+      {sendError && <p role="alert" className={`mt-1 text-[11px] ${isDark ? "text-red-400" : "text-red-600"}`}>{sendError}</p>}
     </div>
   );
 }

@@ -93,6 +93,8 @@ test("every letter type the picker offers has an Arabic label", () => {
   const LETTER_TYPE_IDS = [
     "warning", "termination", "demand", "eviction", "settlement",
     "notice", "objection", "request", "proxy", "release", "other",
+    // l28 Track M item B (owner ٩): «رد مهني» joined the picker.
+    "reply",
     // Retired from the picker, still stored on older orders — the dictionary
     // must keep resolving them or those letters print English to the team.
     "complaint",

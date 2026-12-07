@@ -19,25 +19,44 @@ export const CONSULTANT_BLOCKED_PREFIXES = [
   "/dashboard/lawyer/deadlines",
   "/ai/najiz-optimizer",
   "/ai/wargaming",
+  // l28 item F (owner ٩): a 308 to /ai/draft?tab=review now (CONSULTANT_BLOCKED_TABS);
+  // the entry stays, so the statutory floor never depends on the redirect.
   "/ai/brief-check",
   // Ruling R1 (owner ٤٠٩, 7 Nov 2026): the strength analysis is part of the simulator.
+  // l28 (owner ٩): the address is a 308 to /ai/wargaming?path=strength now; the
+  // entry stays, so the statutory floor never depends on the redirect.
   "/ai/analyze-strength",
   // D-73 (batch l16): /ai/memo-studio re-exports the simulator (wargaming).
   "/ai/memo-studio",
 ] as const;
 
 /**
+ * l28 item F (owner ٩): the brief check is a TAB of /ai/draft now (?tab=review),
+ * a page a consultant keeps for the specialist documents. A link to that tab is
+ * a court tool's link, so the link filters (the hub, the sidebars, the quick
+ * tools) refuse it through isConsultantBlockedPath below. The proxy reads a
+ * pathname, never this; the tab locks itself (ConsultantGate) and the order
+ * route refuses a consultant (assertCourtPractice).
+ */
+export const CONSULTANT_BLOCKED_TABS: readonly { path: string; tab: string }[] = [
+  { path: "/ai/draft", tab: "review" },
+];
+
+/**
  * Segment-exact: a path matches a prefix when it equals it or continues with
  * "/". A query, a hash and trailing slashes are dropped first, so
  * "/ai/wargaming/?x" is blocked and "/ai/brief-checker" is not. Case-sensitive,
- * because Next routes are lowercase.
+ * because Next routes are lowercase. A tab (CONSULTANT_BLOCKED_TABS) is the one
+ * rule that reads the query: "/ai/draft?tab=review" is blocked, "/ai/draft" is not.
  */
 export function isConsultantBlockedPath(pathname: string): boolean {
   if (typeof pathname !== "string") return false;
   const path = pathname.split(/[?#]/, 1)[0].replace(/\/+$/, "");
-  return CONSULTANT_BLOCKED_PREFIXES.some(
-    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
-  );
+  if (CONSULTANT_BLOCKED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) return true;
+  const query = pathname.split("#", 1)[0].split("?")[1];
+  if (!query) return false;
+  const tab = new URLSearchParams(query).get("tab");
+  return CONSULTANT_BLOCKED_TABS.some((t) => t.path === path && t.tab === tab);
 }
 
 export const CONSULTANT_BLOCKED_MESSAGE =

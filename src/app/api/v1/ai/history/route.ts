@@ -7,8 +7,10 @@ import {
   AI_HISTORY_RECENT,
   AI_RUN_HIDE_CLEARS,
   historyCursor,
+  historyDetail,
   historyItem,
   historyToolFilter,
+  historyToolsFilter,
   isMissingHiddenColumn,
   isRunId,
   type AiHistoryItem,
@@ -21,6 +23,11 @@ import {
  *         ?before=<ISO> for the next page, ?recent=1 for a tool page's last
  *         five. Each row: date, tool, question, the start of the answer and
  *         its link, points charged (aiHistory.ts historyItem).
+ *         l28 Track H: ?tools=a,b — the tools of one page (the drawer «سجل
+ *         أعمالك السابقة في هذه الأداة»); each id is checked against the
+ *         labels, and a list of only bad ids lists nothing. ?id=<run> — ONE
+ *         own, non-hidden run with its whole question and answer
+ *         (historyDetail), or 404. Both are filters of the same read below.
  * DELETE  ?id=<run>: the user's own delete. Stamps user_hidden_at and clears
  *         the question, the answer and the sources at once; the price, the
  *         charge and the dates stay. A running run cannot be deleted (its
@@ -35,6 +42,8 @@ import {
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
+/** No run has this id: the read for a ?tools= list with no good id matches nothing. */
+const NO_RUN_ID = "00000000-0000-0000-0000-000000000000";
 const SIGN_IN = { error: "سجّل الدخول لعرض سجلّك" };
 
 export async function GET(request: NextRequest) {
@@ -45,10 +54,17 @@ export async function GET(request: NextRequest) {
     const userId = auth.user.id;
 
     const params = request.nextUrl.searchParams;
+    const oneParam = params.get("id");
+    const one = isRunId(oneParam) ? oneParam : null;
+    if (oneParam !== null && !one) return NextResponse.json({ error: "غير موجود" }, { status: 404, headers: NO_STORE });
     const tool = historyToolFilter(params.get("tool"));
+    const tools = historyToolsFilter(params.get("tools"));
+    // ?tools= with no good id: an empty list, never every tool. It goes through the same read, matching no row
+    // (review minor 10), so deleteAvailable still says whether 20261202_40 ran.
+    const none = tools !== null && tools.length === 0;
     const before = historyCursor(params.get("before"));
     const recent = params.get("recent") === "1";
-    const limit = recent ? AI_HISTORY_RECENT : AI_HISTORY_PAGE;
+    const limit = one ? 1 : recent ? AI_HISTORY_RECENT : AI_HISTORY_PAGE;
 
     const admin = await createServiceClient();
     const read = (withHiddenFilter: boolean) => {
@@ -59,7 +75,10 @@ export async function GET(request: NextRequest) {
         .order("created_at", { ascending: false })
         .limit(limit + 1);
       if (withHiddenFilter) q = q.is("user_hidden_at", null);
-      if (tool) q = q.eq("tool", tool);
+      if (one) q = q.eq("id", one);
+      if (none) q = q.eq("id", NO_RUN_ID);
+      else if (tools) q = q.in("tool", tools);
+      else if (tool) q = q.eq("tool", tool);
       if (before) q = q.lt("created_at", before);
       return q;
     };
@@ -72,12 +91,18 @@ export async function GET(request: NextRequest) {
     }
     if (error) {
       if (error.code === "42P01" || error.code === "PGRST205") {
+        if (one) return NextResponse.json({ error: "غير موجود" }, { status: 404, headers: NO_STORE });
         return NextResponse.json({ runs: [], hasMore: false, deleteAvailable: false }, { headers: NO_STORE });
       }
       console.error("[ai/history] read failed:", error.code, error.message);
       return NextResponse.json({ error: "تعذّر تحميل السجل" }, { status: 503, headers: NO_STORE });
     }
     const rows = (Array.isArray(data) ? data : []) as unknown as Array<Record<string, unknown>>;
+    if (one) {
+      const run = rows.length > 0 ? historyDetail(rows[0]) : null;
+      if (!run) return NextResponse.json({ error: "غير موجود" }, { status: 404, headers: NO_STORE });
+      return NextResponse.json({ run, deleteAvailable }, { headers: NO_STORE });
+    }
     const runs = rows.slice(0, limit).map(historyItem).filter((r): r is AiHistoryItem => r !== null);
     return NextResponse.json({ runs, hasMore: rows.length > limit, deleteAvailable }, { headers: NO_STORE });
   } catch (err) {

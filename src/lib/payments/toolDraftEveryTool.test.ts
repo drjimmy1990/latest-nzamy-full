@@ -52,7 +52,8 @@ test("T8-Q511a: every paid tool a page starts has a useToolDraft that restores i
   assert.deepEqual(missing, [], `tools with no restore after a top-up: ${missing.join(", ")}`);
   // the set this batch covers (a new tool must join it)
   for (const t of [
-    "analyze-strength", "quick-answer", "brief-check", "communicate", "contract-drafter", "contract-negotiator",
+    // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): no screen starts it, so none restores it.
+    "analyze-strength", "quick-answer", "brief-check", "communicate", "contract-drafter",
     "contracts-pro", "contract-review", "najiz-optimizer", "wargaming", "case-brief", "legal-drafter",
     "legal-opinion-consult", "legal-opinion-letter",
   ]) {

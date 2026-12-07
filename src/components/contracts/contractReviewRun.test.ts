@@ -13,6 +13,9 @@ import {
   contractReviewInput,
   contractReviewSource,
   contractReviewText,
+  REVIEW_FALLBACK_AR,
+  REVIEW_STANCE_AR,
+  REVIEW_STANCES_TITLE_AR,
   reviewRiskCounts,
   reviewRiskMatrix,
   type ContractReview,
@@ -82,6 +85,56 @@ test("contractReviewText: a manual edit replaces the suggestions of that clause 
   assert.ok(t.includes("المادة ٥"), "the citations and their verdict go with the copy");
   assert.ok(contractReviewText(review, { 0: "   " }).includes("دفاعي أول"));
   assert.doesNotMatch(t, /[%٪]/);
+});
+
+// ── l28 item D (owner ٩): the negotiation stances beside «تعديل تفاوضي» ────────
+
+const WITH_STANCES: Record<string, unknown> = {
+  ...FIXTURE,
+  clauses: [
+    {
+      ...(FIXTURE.clauses as Array<Record<string, unknown>>)[0],
+      stances: { firm: "موقف حازم أول", balanced: "موقف متوازن أول", flexible: "موقف مرن أول" },
+      fallback: "احتياطي أول",
+    },
+    { ...(FIXTURE.clauses as Array<Record<string, unknown>>)[1], stances: { balanced: "موقف متوازن ثان", firm: 7, extra: "x" } },
+  ],
+};
+
+test("l28 D: the labels, in the owner's words", () => {
+  assert.equal(REVIEW_STANCES_TITLE_AR, "مواقف التفاوض");
+  assert.deepEqual(REVIEW_STANCE_AR, { firm: "حازم", balanced: "متوازن", flexible: "مرن" });
+  assert.equal(REVIEW_FALLBACK_AR, "الموقف الاحتياطي");
+});
+
+test("l28 D: asContractReview reads the stances and the fallback when there are any, and nothing when there are none", () => {
+  const r = asContractReview(WITH_STANCES) as ContractReview;
+  assert.deepEqual(r.clauses[0].stances, { firm: "موقف حازم أول", balanced: "موقف متوازن أول", flexible: "موقف مرن أول" });
+  assert.equal(r.clauses[0].fallback, "احتياطي أول");
+  assert.deepEqual(r.clauses[1].stances, { balanced: "موقف متوازن ثان" }, "what is not a string, or not a stance, is left out");
+  assert.equal(r.clauses[1].fallback, undefined);
+  // An older run (stored before l28) reads exactly as before.
+  for (const c of review.clauses) {
+    assert.equal(c.stances, undefined);
+    assert.equal(c.fallback, undefined);
+  }
+  const empty = asContractReview({ ...FIXTURE, clauses: [{ ...(FIXTURE.clauses as Array<Record<string, unknown>>)[0], stances: { firm: " " }, fallback: "" }] }) as ContractReview;
+  assert.equal(empty.clauses[0].stances, undefined);
+  assert.equal(empty.clauses[0].fallback, undefined);
+});
+
+test("l28 D: the copied text (and the Word file made from it) carries the stances only when present, after the edits", () => {
+  const t = contractReviewText(asContractReview(WITH_STANCES) as ContractReview, {});
+  assert.ok(t.includes("مواقف التفاوض: حازم: موقف حازم أول | متوازن: موقف متوازن أول | مرن: موقف مرن أول"));
+  assert.ok(t.includes("الموقف الاحتياطي: احتياطي أول"));
+  assert.ok(t.includes("مواقف التفاوض: متوازن: موقف متوازن ثان"));
+  assert.ok(t.indexOf("تعديل تفاوضي: تفاوضي أول") < t.indexOf("مواقف التفاوض: حازم"));
+  // A manual edit replaces the two edits only («تحل محل الاقتراحين»): the stances stay.
+  const own = contractReviewText(asContractReview(WITH_STANCES) as ContractReview, { 0: "نصي" });
+  assert.ok(!own.includes("تفاوضي أول"));
+  assert.ok(own.includes("مواقف التفاوض: حازم: موقف حازم أول"));
+  // Without stances the text is what it was.
+  assert.doesNotMatch(contractReviewText(review, {}), /مواقف التفاوض|الموقف الاحتياطي/);
 });
 
 // ── what a run sends ─────────────────────────────────────────────────────────
@@ -169,6 +222,16 @@ test("the report: real results, words not numbers about the outcome, no percent 
     assert.ok(raw.includes(needle), needle);
   }
   assert.ok(!/text-gray-(100|200)/.test(raw));
+});
+
+test("l28 D: the report draws the stances beside the two edits, only for a clause that has them", () => {
+  const raw = code(REPORT);
+  assert.ok(raw.includes("<NegotiationStances clause={clause} isDark={isDark} />"));
+  assert.ok(raw.includes("if (!clause.stances && !clause.fallback) return null;"));
+  assert.ok(raw.includes("{REVIEW_STANCES_TITLE_AR}"));
+  assert.ok(raw.includes("REVIEW_STANCE_AR[stance]"));
+  assert.ok(raw.includes("{REVIEW_FALLBACK_AR}"));
+  assert.ok(raw.indexOf('title="تعديل تفاوضي"') < raw.indexOf("<NegotiationStances "), "after «تعديل تفاوضي»");
 });
 
 test("the old mock page is gone and nothing leaves a dead file behind", () => {

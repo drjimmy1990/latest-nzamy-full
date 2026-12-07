@@ -8,6 +8,8 @@
  * Pure: relative imports only, so `node --test` runs it.
  */
 import type { BlankSlot } from "../../../lib/ai/memoBlankFill.ts";
+import { documentParagraphs } from "../../../lib/docx/exportPolicy.ts";
+import type { DocBlock } from "../../../lib/docx/ooxml.ts";
 import { runOutputBlocks } from "../../../lib/ai/runOutputBlocks.ts";
 import { DRAFT_FACTS_MIN } from "../../../lib/ai/tools.ts";
 import {
@@ -44,6 +46,24 @@ export function sayeghV2Memo(output: unknown): SayeghV2MemoParts {
     najiz: najizText ? { text: najizText, overLimit: isObject(o.najiz) && o.najiz.over_limit === true } : null,
     raw: { title: o.title, preamble: o.preamble, sections: o.sections, requests: o.requests },
   };
+}
+
+/**
+ * l28 Track L: the memo for the letterhead export — what memoPlainText exports
+ * (title, preamble, each section's heading and paragraphs, the requests), as
+ * blocks. The Najiz copy stays off the paper. The export's last wall
+ * (exportableBlocks) strips any source marker.
+ */
+export function sayeghV2MemoBlocks(memo: SayeghV2MemoParts): DocBlock[] {
+  const blocks: DocBlock[] = [];
+  if (memo.title) blocks.push({ kind: "title", text: memo.title });
+  blocks.push(...documentParagraphs(memo.preamble));
+  for (const s of memo.sections) {
+    if (s.heading) blocks.push({ kind: "heading", text: s.heading });
+    blocks.push(...documentParagraphs(s.body));
+  }
+  if (memo.requests.length > 0) blocks.push({ kind: "heading", text: "الطلبات" }, { kind: "list", ordered: true, items: memo.requests });
+  return blocks;
 }
 
 const NOTE_STAGES = ["intake", "extraction", "adversary", "refine"] as const;

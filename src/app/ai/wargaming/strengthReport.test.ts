@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { asStrengthReport, strengthReportText, LEVEL_LABEL, STRENGTH_DISCLAIMER } from "./_report.ts";
+import { asStrengthReport, strengthReportText, LEVEL_LABEL, STRENGTH_DISCLAIMER } from "./_strengthReport.ts";
 
 const output = {
   grounds: { level: "weak", summary: "لا عقد مكتوب", strengths: ["شاهد"], weaknesses: ["لا عقد"], recommendations: [] },
@@ -45,10 +45,12 @@ test("٤١٤: the owner's level words and his disclaimer, last in the exported t
   const t = strengthReportText(asStrengthReport(output)!);
   assert.ok(t.endsWith(`\n\n${STRENGTH_DISCLAIMER}`), "the disclaimer closes the export");
   assert.doesNotMatch(t, /أسانيد (قوية|متوسطة|ضعيفة)/);
-  const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+  // l28 (owner ٩): the strength analysis is a path of the simulator (_StrengthPath.tsx).
+  const page = readFileSync(new URL("./_StrengthPath.tsx", import.meta.url), "utf8");
   const level = page.indexOf("{levelLabel(g.level)}");
   const note = page.indexOf("{STRENGTH_DISCLAIMER}");
   assert.ok(level > 0 && note > level && note - level < 300, "the disclaimer sits right under the level");
-  assert.match(page, /<ConsultantGate>/, "R1: part of the simulator, so Art. 18 applies");
+  const route = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+  assert.match(route, /<ConsultantGate>/, "R1: part of the simulator, so Art. 18 applies (the route's lock covers both paths)");
   assert.doesNotMatch(page, /٪|%\}/);
 });

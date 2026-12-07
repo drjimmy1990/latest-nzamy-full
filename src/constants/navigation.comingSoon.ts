@@ -28,9 +28,16 @@ export function isComingSoonItem(item: SidebarItem): boolean {
  */
 export const PENDING_ACTIVATION_BADGE = "قيد التفعيل";
 
-/** A row whose badge drops when its `liveToolId` is confirmed live. */
+/** The registry tools a row names (l28 fix round 1, M1: one id or a list). */
+function liveToolIdsOf(item: SidebarItem): readonly string[] {
+  const ids = item.liveToolId;
+  if (!ids) return [];
+  return typeof ids === "string" ? [ids] : ids;
+}
+
+/** A row whose badge drops when its `liveToolId` (any of them, for a list) is confirmed live. */
 function awaitsLiveTool(item: SidebarItem): boolean {
-  return !!item.liveToolId && (isComingSoonItem(item) || item.badge === PENDING_ACTIVATION_BADGE);
+  return liveToolIdsOf(item).length > 0 && (isComingSoonItem(item) || item.badge === PENDING_ACTIVATION_BADGE);
 }
 
 /**
@@ -42,7 +49,7 @@ function awaitsLiveTool(item: SidebarItem): boolean {
  */
 export function withLiveToolBadges(groups: SidebarGroup[], liveTools: ReadonlySet<string> | null | undefined): SidebarGroup[] {
   if (!liveTools || liveTools.size === 0) return groups;
-  const isLive = (item: SidebarItem) => awaitsLiveTool(item) && liveTools.has(item.liveToolId!);
+  const isLive = (item: SidebarItem) => awaitsLiveTool(item) && liveToolIdsOf(item).some((id) => liveTools.has(id));
   return groups.map((group) => {
     if (!group.items.some(isLive)) return group;
     return {
@@ -61,7 +68,7 @@ export function comingSoonToolIds(groups: SidebarGroup[]): string[] {
   const ids = new Set<string>();
   for (const group of groups) {
     for (const item of group.items) {
-      if (awaitsLiveTool(item)) ids.add(item.liveToolId!);
+      if (awaitsLiveTool(item)) for (const id of liveToolIdsOf(item)) ids.add(id);
     }
   }
   return [...ids].sort();

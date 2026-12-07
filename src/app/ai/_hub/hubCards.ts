@@ -19,6 +19,9 @@ import { isConsultantBlockedPath } from "../../../lib/auth/practiceKind.ts";
 import { isIndependentConsultantSession } from "../../../lib/auth/consultantScope.ts";
 import { canSeeLawyerTools, isLawyerOnlyAiHref } from "../../../lib/ai/lawyerOnlyTools.ts";
 import { adminAiOrder } from "../../../lib/ai/adminAiTools.ts";
+import { CONTRACT_REVIEW_HREF } from "../contracts/_mode.ts";
+import { BRIEF_REVIEW_HREF } from "../draft/_tab.ts";
+import { advisorModeFor } from "../assistant/_mode.ts";
 
 /** The Phosphor icons AiHub.tsx maps these keys to. */
 export type HubIconKey =
@@ -80,17 +83,18 @@ const LAWYER_AI_ICON_MAP: Record<LawyerAiTool["permission"], HubIconKey> = {
 export const LEGACY_AI_TOOLS: AiToolCard[] = [
   { id: "ai:draft", href: "/ai/draft", titleAr: "الصائغ القانوني", titleEn: "Legal Drafter", iconKey: "PencilSimple", descAr: "صياغة عقود ومذكرات قانونية احترافية", descEn: "Draft professional legal contracts and memos" },
   { id: "ai:contracts", href: "/ai/contract-drafter", titleAr: "محترف العقود المختصر", titleEn: "Contract Drafter Lite", iconKey: "FileText", descAr: "أنشئ مسودة عقد بسيطة في دقائق ثم احصل على مراجعة محامٍ", descEn: "Create a simple contract draft in minutes, then get lawyer review", badgeAr: "بالنقاط", badgeEn: "Points" },
-  { id: "ai:quick-answer", href: "/ai/quick-answer", titleAr: "المجيب القانوني السريع", titleEn: "Quick Legal Responder", iconKey: "ChatCircleDots", descAr: "سؤال محدد ← إجابة فورية مستندة للنظام السعودي", descEn: "One question → instant answer grounded in Saudi law", badge: "جديد" },
+  { id: "ai:quick-answer", href: "/ai/assistant", titleAr: "المستشار القانوني الذكي", titleEn: "Smart Legal Advisor", iconKey: "ChatCircleDots", descAr: "سؤال محدد ← إجابة فورية مستندة للنظام السعودي", descEn: "One question → instant answer grounded in Saudi law", badge: "جديد" },
   { id: "ai:memo-studio", href: "/ai/wargaming", titleAr: "المحاكي الشامل للقضايا", titleEn: "Litigation Studio", iconKey: "Gavel", descAr: "دمج الذكاء الاصطناعي (قوة الموقف، الخصوم، الجلسات، والمذكرات)", descEn: "Integrated AI for position strength, opponents, hearings & memos", badge: "مُدمَج" },
   { id: "ai:consult", href: "/ai/consult", titleAr: "المستشار الذكي", titleEn: "AI Advisor", iconKey: "ChatCircleDots", descAr: "غير متاحة حالياً — قيد الإعداد.", descEn: "Not available yet — in preparation.", badgeAr: "قريباً", badgeEn: "Soon" },
   // Wave 1 task 6: the client analyzer ends at the beta gate's "not
   // available" card (betaGatedRoutes.ts), so its card promises nothing live.
   { id: "ai:analyze", href: "/ai/analyze", titleAr: "فاحص المستندات والقضايا", titleEn: "Case & Doc Analyzer", iconKey: "MagnifyingGlass", descAr: "غير متاحة حالياً — قيد الإعداد.", descEn: "Not available yet — in preparation.", badgeAr: "قريباً", badgeEn: "Soon" },
   { id: "ai:legal-opinion", href: "/ai/legal-opinion", titleAr: "الرأي الفصل", titleEn: "Al-Ra'y Al-Fasl", iconKey: "Brain", descAr: "رأي · دراسة · بحث قانوني · عناية واجبة — متعدد الوكلاء", descEn: "Opinion · Study · Research · Due Diligence — Multi-Agent", badge: "PRO", badgeAr: "احترافية" },
-  { id: "ai:brief-check", href: "/ai/brief-check", titleAr: "مراجعة وتدقيق مذكرة", titleEn: "Brief Review", iconKey: "FileMagnifyingGlass", descAr: "ارفع مذكرتك ويراجعها فريق نظامي: تقرير بالثغرات أو تنقيح كامل", descEn: "Upload your brief for review by the Nezamy team: a gaps report or a full revision" },
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني».
+  { id: "ai:brief-check", href: BRIEF_REVIEW_HREF, titleAr: "مراجعة وتدقيق مذكرة", titleEn: "Brief Review", iconKey: "FileMagnifyingGlass", descAr: "ارفع مذكرتك ويراجعها فريق نظامي: تقرير بالثغرات أو تنقيح كامل", descEn: "Upload your brief for review by the Nezamy team: a gaps report or a full revision" },
   { id: "ai:procedures", href: "/ai/procedures", titleAr: "المرشد القضائي", titleEn: "Court Guide", iconKey: "UserCheck", descAr: "توجيهك للإجراءات الصحيحة أمام المحاكم", descEn: "Guide to court procedures" },
-  { id: "ai:communicate", href: "/ai/communicate", titleAr: "المتحدث الذكي", titleEn: "Smart Communicator", iconKey: "Envelope", descAr: "AI يكتب رسائلك وإيميلاتك بالأسلوب المناسب", descEn: "AI writes your messages and emails in the right tone" },
-  { id: "ai:assistant", href: "/ai/assistant", titleAr: "المساعد المتقدم", titleEn: "Advanced Assistant", iconKey: "Robot", descAr: "مساعد قانوني شخصي دائم عبر محادثة ذكية مطولة", descEn: "Persistent personal legal assistant through smart chat" },
+  // l28 (owner ٩): «المتحدث الذكي» is the short message of «الرأي الفصل» now; no card of its own.
+  { id: "ai:assistant", href: "/ai/assistant", titleAr: "المستشار القانوني الذكي", titleEn: "Smart Legal Advisor", iconKey: "Robot", descAr: "مساعد قانوني شخصي دائم عبر محادثة ذكية مطولة", descEn: "Persistent personal legal assistant through smart chat" },
   // Corporate specific. Owner answer ١١٥: /ai/corp/compliance and /ai/tracker
   // (a redirect to /ai/corp/corpmind) render DashboardComingSoon now — both
   // pages printed fixed results — so their cards say «قريباً» and promise
@@ -124,6 +128,14 @@ const GLOBAL_RESEARCH_CARD: AiToolCard = {
  * «قيد التفعيل» is no longer drawn — it appears once the tool runs.
  */
 export const SIMPLE_CONTRACT_HREF = "/ai/simple-contract";
+
+/** l28 item A (owner ٩): «المستشار القانوني الذكي» — the quick question and the assistant on one page. */
+export const ADVISOR_HREF = "/ai/assistant";
+const ADVISOR_PERMISSIONS: readonly string[] = ["ai:quick-answer", "ai:assistant", "ai:consult"];
+/** The permissions of the catalog rows merged into this card's row (LawyerAiTool.mergedInto). */
+function mergedPermissionsOf(cardId: string): string[] {
+  return LAWYER_AI_TOOLS.filter((tool) => tool.mergedInto === cardId).map((tool) => tool.permission);
+}
 const SIMPLE_CONTRACT_AUDIENCE: ReadonlySet<string> = new Set(["individual", "corporate", "micro", "admin"]);
 const SIMPLE_CONTRACT_CARD: AiToolCard = {
   id: null,
@@ -136,29 +148,53 @@ const SIMPLE_CONTRACT_CARD: AiToolCard = {
 };
 
 /**
- * l26 (owner, 4 Dec 2026): «مفاوض العقود» has a page and a registry tool but no
- * catalog row, so the hub had no card for it. Lawyers, law firms and the admin
- * only (LAWYER_ONLY_AI_PAGES; no plan permission, hence id null and its own
- * branch in allowedHubTools), and only while tool-status says it runs for the
- * account (hubCardsFor's negotiatorLive, read by AiHub.tsx through useLiveTools):
- * until then its page says «قريباً». No price badge: its price is not shown
- * (pointsStanding.ts PRICE_HIDDEN_TOOLS).
+ * l28 item D (owner ٩): «مفاوض العقود» is deleted (its page is a 308 to the review)
+ * and the review of «محترف العقود» has a card of its own, «مراجعة وتفاوض عقد» —
+ * the third of the owner's «استوديو العقود». Its page is /ai/contracts, so it is
+ * drawn when that card is (the plan's ai:contracts) and the lawyer-only rule
+ * (LAWYER_ONLY_AI_PAGES reads the path). l28 fix round 1 (M6): it also keeps the
+ * negotiator card's own rule (l26) — a lawyer-tools account while tool-status says
+ * contract-negotiator runs for it (HubView.negotiatorLive) — so a firm on free or
+ * shield, which has no ai:contracts, does not lose the card it had. No price
+ * badge: the review's price is not shown before it runs (q296); the page says
+ * what the account can do (the AI review or the team order).
  */
-export const CONTRACT_NEGOTIATOR_HREF = "/ai/contract-negotiator";
-const CONTRACT_NEGOTIATOR_CARD: AiToolCard = {
+const CONTRACT_REVIEW_CARD: AiToolCard = {
   id: null,
-  href: CONTRACT_NEGOTIATOR_HREF,
-  titleAr: "مفاوض العقود",
-  titleEn: "Contract Negotiator",
+  href: CONTRACT_REVIEW_HREF,
+  titleAr: "مراجعة وتفاوض عقد",
+  titleEn: "Contract Review & Negotiation",
   iconKey: "Handshake",
-  descAr: "الصق بنود العقد فيقترح لكل بند ثلاثة مواقف: حازماً ومتوازناً ومرناً، مع سبب كل موقف وموقف احتياطي.",
-  descEn: "Paste the contract's clauses for three positions on each (firm, balanced and flexible), with the reason for each and a fallback.",
+  descAr: "ارفع عقدك الحالي لمراجعته بنداً بنداً وكشف مخاطره لمصلحة الطرف الذي تمثّله.",
+  descEn: "Upload your current contract for a clause-by-clause review of its risks, for the party you represent.",
 };
+
+/** l28 item D (owner ٩): «استوديو العقود» — the contract pages, in the owner's order: simple, pro, review. */
+export const CONTRACT_STUDIO_TITLE_AR = "استوديو العقود";
+export const CONTRACT_STUDIO_TITLE_EN = "Contract Studio";
+export const CONTRACT_STUDIO_HREFS: readonly string[] = [SIMPLE_CONTRACT_HREF, "/ai/contract-drafter", "/ai/contracts", CONTRACT_REVIEW_HREF];
+
+/**
+ * The hub's cards around the studio: the cards before its first card, the studio's
+ * own in the owner's order, and the rest. Each account's order (the admin's
+ * included) is kept outside the studio; nothing is added or dropped.
+ */
+export function groupContractStudio<T extends { href: string }>(cards: readonly T[]): { before: T[]; studio: T[]; after: T[] } {
+  const rank = (t: T) => CONTRACT_STUDIO_HREFS.indexOf(t.href);
+  const first = cards.findIndex((t) => rank(t) >= 0);
+  if (first < 0) return { before: [...cards], studio: [], after: [] };
+  return {
+    before: cards.slice(0, first),
+    studio: cards.filter((t) => rank(t) >= 0).sort((a, b) => rank(a) - rank(b)),
+    after: cards.slice(first).filter((t) => rank(t) < 0),
+  };
+}
 
 export const AI_TOOLS: AiToolCard[] = [
   GLOBAL_RESEARCH_CARD,
   SIMPLE_CONTRACT_CARD,
-  ...LAWYER_AI_TOOLS.map((tool) => ({
+  // l28 (owner ٩): a row merged into another row's page has no card of its own.
+  ...LAWYER_AI_TOOLS.filter((tool) => !tool.mergedInto).map((tool) => ({
     id: tool.permission,
     href: tool.href,
     titleAr: tool.titleAr,
@@ -185,13 +221,13 @@ export const AI_TOOLS: AiToolCard[] = [
     badgeAr: getLawyerAiBadge(tool, "ar") ?? undefined,
     badgeEn: getLawyerAiBadge(tool, "en") ?? undefined,
   })),
-  CONTRACT_NEGOTIATOR_CARD,
+  CONTRACT_REVIEW_CARD,
   ...LEGACY_AI_TOOLS.filter((tool) => tool.id === "ai:tracker" || tool.id?.startsWith("ai:corp:")),
 ];
 
 /**
  * The client-side card for /ai/analyze (owner ١١٥, fix round 2). The catalog
- * row "ai:analyze" is the LAWYER tool «عصارة المرفقات» (the case-brief job);
+ * row "ai:analyze" is the LAWYER tool «إحاطة القضية وطلبات الموكل» (the case-brief job);
  * /ai/analyze/page.tsx renders it only for lawyer, firm and admin accounts and
  * gives everyone else SmartAnalyzer, whose results are gated. The hub uses the
  * same split, so a client is never offered the lawyer tool or its price.
@@ -250,14 +286,20 @@ export function allowedHubTools(user: HubUser): AiToolCard[] {
     // Owner ١٧ (l24): the address now redirects (src/proxy.ts) and the card is
     // dropped by withoutDeadHubCards below.
     if (t.href === "/ai/consult") return true;
-    // …and its place is taken by the tool it now opens (legacyConsultTarget):
-    // a plan that offered «المستشار الذكي» offers the quick legal question,
+    // …and its place is taken by the page it now opens (legacyConsultTarget):
+    // a plan that offered «المستشار الذكي» offers «المستشار القانوني الذكي»,
     // so no account's hub is left with a gap where the dead card was (an
-    // individual's plans list "ai:consult" but not "ai:quick-answer").
-    if (t.href === "/ai/quick-answer" && user.permissions.includes("ai:consult")) return true;
+    // individual's plans list "ai:consult" but not "ai:quick-answer"). l28
+    // (owner ٩): the card is the quick question and the assistant in one, so
+    // either permission draws it.
+    if (t.href === ADVISOR_HREF && ADVISOR_PERMISSIONS.some((p) => user.permissions.includes(p))) return true;
+    // l28 (owner ٩): a card also opens for the permission of a row merged into
+    // its page (ai:communicate → «الرأي الفصل»), so no plan loses a tool it had.
+    if (t.id && mergedPermissionsOf(t.id).some((p) => user.permissions.includes(p))) return true;
     if (t.href === SIMPLE_CONTRACT_HREF) return SIMPLE_CONTRACT_AUDIENCE.has(user.userType ?? "");
-    // l26: no plan permission (id null) — the negotiator's audience is the lawyer tools' own.
-    if (t.href === CONTRACT_NEGOTIATOR_HREF) return canSeeLawyerTools(user.userType);
+    // l28 item D + fix round 1 (M6): the lawyer tools' audience here; hubCardsFor then keeps
+    // it for ai:contracts (the /ai/contracts card's permission) or the negotiator's live rule.
+    if (t.href === CONTRACT_REVIEW_HREF) return canSeeLawyerTools(user.userType);
     if (!t.id) return true;
     return user.permissions.includes(t.id as UserPermission);
   });
@@ -288,8 +330,25 @@ export function withoutDeadHubCards(cards: AiToolCard[], userType: string | null
 export interface HubView {
   /** useAdminToolsView().showAll: the admin's all-tools view — his order, no badge. */
   adminShowAll?: boolean;
-  /** useLiveTools: tool-status says «مفاوض العقود» runs for this account (l26). */
+  /** useLiveTools: tool-status says «مفاوض العقود» (contract-negotiator) runs for this account (l26; l28 M6: the review card). */
   negotiatorLive?: boolean;
+}
+
+/**
+ * l28 fix round 1 (M4): the advisor card is the catalog's quick-answer row, so it
+ * carries the quick question's price. It prints the price of the mode the
+ * account lands on (advisorModeFor, assistant/_mode.ts): the lawyer, the firm
+ * and, since M7, the admin land on the chat, so their card prints the chat's
+ * price, from the same registry functions (getLawyerAiBadge on the merged
+ * ai:assistant row); every other account keeps the quick price. The admin's
+ * all-tools view shows no badge at all.
+ */
+const ASSISTANT_ROW = LAWYER_AI_TOOLS.find((tool) => tool.permission === "ai:assistant");
+export function withAdvisorPrice(cards: AiToolCard[], userType: string | null | undefined): AiToolCard[] {
+  if (!ASSISTANT_ROW || advisorModeFor(null, userType) !== "chat") return cards;
+  const badgeAr = getLawyerAiBadge(ASSISTANT_ROW, "ar") ?? undefined;
+  const badgeEn = getLawyerAiBadge(ASSISTANT_ROW, "en") ?? undefined;
+  return cards.map((t) => (t.href === ADVISOR_HREF && t.id === "ai:quick-answer" ? { ...t, badgeAr, badgeEn } : t));
 }
 
 /**
@@ -301,8 +360,9 @@ export interface HubView {
  */
 export function hubCardsFor(user: HubUser, simpleContractLive: boolean, view: HubView = {}): AiToolCard[] {
   const cards = withSimpleContractBadge(allowedHubTools(user), simpleContractLive).filter(
-    (t) => t.href !== CONTRACT_NEGOTIATOR_HREF || view.negotiatorLive === true,
+    (t) => t.href !== CONTRACT_REVIEW_HREF || user.permissions.includes("ai:contracts") || view.negotiatorLive === true,
   );
-  if (!view.adminShowAll) return withoutDeadHubCards(cards, user.userType);
+  // M4: the chat's price goes on after the dead-card step, which reads badges.
+  if (!view.adminShowAll) return withAdvisorPrice(withoutDeadHubCards(cards, user.userType), user.userType);
   return adminAiOrder(withoutDeadHubCards(cards, "admin")).map((t) => ({ ...t, badge: undefined, badgeAr: undefined, badgeEn: undefined }));
 }

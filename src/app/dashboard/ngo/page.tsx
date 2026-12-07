@@ -25,7 +25,7 @@ import {
 // a society can open today is listed below; the sample compliance log and
 // donations feed stay in a demo build only.
 const SECTIONS = [
-  { label: "السؤال القانوني السريع",   href: "/ai/quick-answer" },
+  { label: "السؤال القانوني السريع",   href: "/ai/assistant?mode=quick" },
   { label: "المكتبة القانونية",        href: "/laws" },
 ];
 

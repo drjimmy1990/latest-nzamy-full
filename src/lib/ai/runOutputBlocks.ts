@@ -25,7 +25,30 @@ export interface RunOutputBlock {
 const MAX_DEPTH = 3;
 const MAX_BLOCKS = 200;
 
+/** l28 Track F: the heading of a library / advisor answer's suggested next questions (never copied or exported with the answer). */
+export const FOLLOWUPS_LABEL_AR = "أسئلة مقترحة";
+
+/**
+ * Owner ٤١٣ option A: a general answer with no library text behind it
+ * (quick-answer, floating; runCore flags it `ungrounded: true`) carries this
+ * label wherever it is shown, copied or exported. The words of
+ * QUICK_ANSWER_UNGROUNDED_LABEL (_quickAnswer.ts, which Track M moves; tested
+ * equal in l28-history-ui.test.ts), so /ai/runs/<id> imports neither home.
+ */
+export const UNGROUNDED_LABEL_AR = "إجابة عامة بلا سند مرجعي — تحقق منها";
+
+/** True only for a stored output flagged `ungrounded: true` (the boolean itself). */
+export function isUngroundedRun(output: unknown): boolean {
+  return isPlainObject(output) && output.ungrounded === true;
+}
+
+/** The answer text that leaves the page (copy, .txt, Word, print, «حفظ في القضية»): the label first, as quickAnswerExportText does. */
+export function withUngroundedLabel(text: string, output: unknown): string {
+  return isUngroundedRun(output) && text.trim() !== "" ? `${UNGROUNDED_LABEL_AR}\n\n${text}` : text;
+}
+
 const OUTPUT_KEY_LABELS_AR: Readonly<Record<string, string>> = {
+  followups: FOLLOWUPS_LABEL_AR,
   summary: "الخلاصة",
   findings: "الملاحظات",
   sections: "الأقسام",

@@ -322,6 +322,8 @@ export const INTAKE_VALUE_AR: Record<string, string> = {
   "letterType:request": "طلب مستند / إفادة رسمية",
   "letterType:proxy": "تفويض / إقرار رسمي",
   "letterType:release": "طلب إفراج عن مستند / كفالة",
+  // l28 Track M item B (owner ٩): «رد مهني».
+  "letterType:reply": "رد مهني على خطاب أو إنذار",
   "letterType:other": "أخرى",
   // Retired from the picker, KEPT here on purpose. Orders placed before the list
   // was reworked still carry these ids in metadata.intake, and valueLabelAr falls

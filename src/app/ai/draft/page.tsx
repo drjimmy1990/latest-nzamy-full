@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { Check, ArrowRight, ArrowLeft } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
@@ -26,6 +26,9 @@ import { toolRoleRefusal } from "@/lib/ai/aiToolsConfig";
 import { libraryToolRefusal } from "@/lib/ai/libraryToolRefusal";
 import LibraryToolRefusalNote from "@/components/ai/LibraryToolRefusalNote";
 import { CONSULTANT_BLOCKED_MESSAGE } from "@/lib/auth/practiceKind";
+import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
+import BriefReviewTab from "./_BriefReviewTab";
+import { DRAFT_TABS, DRAFT_TAB_LABELS_AR, draftTabFor, draftTabHref, type DraftTab } from "./_tab";
 import { splitAiReadable } from "@/components/ai/aiReadable";
 import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 import { TranscriptHandoffNotice } from "@/components/draft/TranscriptHandoffNotice";
@@ -51,7 +54,83 @@ const MODE_BADGE_LABELS: Record<string, string> = {
   reply:       "رد احترافي",
 };
 
+/**
+ * l28 Track M item F (owner ٩): «الصائغ القانوني» has two tabs (./_tab.ts) —
+ * «صياغة مذكرة جديدة» (the drafter below, as it was) and «مراجعة وفحص ثغرات
+ * مذكرة PDF» (./_BriefReviewTab.tsx, the old /ai/brief-check, which answers 308
+ * to ?tab=review). The address carries the tab, so a reload and a top-up round
+ * trip (TopUpModalHost keeps the query) come back to it. The drafter stays
+ * mounted under the review tab (a wizard or a run in progress is not lost); the
+ * review tab is mounted from its first showing on, then only hidden.
+ *
+ * The page stays open to every account (a client gets the drafter's team
+ * order). The review tab is the lawyer's and the firm's, never a consultant's
+ * (Art. 18): its tab button and the pre-step card are drawn for them only, and
+ * the tab gates itself when its address is opened directly.
+ */
 export default function AIDraftPage() {
+  const { isDark } = useTheme();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const user = useUser();
+  const { simulatesConsultant } = useAdminToolsView();
+  const tab = draftTabFor(searchParams.get("tab"));
+  // Whom /ai/brief-check served (owner ٤١٧ / ٤٤٣ and Art. 18), the admin's consultant preview included.
+  const reviewOffered = !user.loading && canSeeLawyerTools(user.userType) && user.practiceKind !== "consultant" && !simulatesConsultant;
+  const [reviewMounted, setReviewMounted] = useState(tab === "review");
+  // Derived from the address during render (React's "state from the previous render"), never undone.
+  if (tab === "review" && !reviewMounted) setReviewMounted(true);
+  // An address that names the review tab keeps the tab bar, so whoever lands there can go back to drafting.
+  const tabsShown = reviewOffered || tab === "review";
+
+  function selectTab(next: DraftTab) {
+    if (next === tab) return;
+    router.replace(draftTabHref(next, searchParams.toString()), { scroll: false });
+  }
+
+  return (
+    <>
+      {tabsShown && (
+        <div className="max-w-5xl mx-auto px-5 md:px-7 pt-5 md:pt-7" dir="rtl">
+          <div role="tablist" aria-label="الصائغ القانوني" className={`grid grid-cols-1 sm:grid-cols-2 gap-1 p-1 rounded-2xl border text-[13px] font-bold ${isDark ? "border-white/[0.08] bg-zinc-900" : "border-zinc-200 bg-zinc-50"}`}>
+            {DRAFT_TABS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                id={`draft-tab-${t}`}
+                aria-controls={`draft-panel-${t}`}
+                aria-selected={tab === t}
+                onClick={() => selectTab(t)}
+                className={`rounded-xl px-4 py-2.5 transition-colors ${tab === t
+                  ? isDark ? "bg-[#C8A762]/15 text-[#C8A762]" : "bg-white text-[#0B3D2E] shadow-sm"
+                  : isDark ? "text-zinc-400 hover:text-zinc-200" : "text-zinc-500 hover:text-zinc-700"}`}
+              >
+                {DRAFT_TAB_LABELS_AR[t]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div
+        role={tabsShown ? "tabpanel" : undefined}
+        id="draft-panel-draft"
+        aria-labelledby={tabsShown ? "draft-tab-draft" : undefined}
+        className={tab === "draft" ? undefined : "hidden"}
+      >
+        <AIDrafter onOpenReview={reviewOffered ? () => selectTab("review") : undefined} />
+      </div>
+      {reviewMounted && (
+        <div role="tabpanel" id="draft-panel-review" aria-labelledby="draft-tab-review" className={tab === "review" ? undefined : "hidden"}>
+          <BriefReviewTab />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** «صياغة مذكرة جديدة»: the drafter as it was before l28 (the pre-step, the wizard, the integrated studio). */
+function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
   const { isDark } = useTheme();
   const searchParams = useSearchParams();
   const modeParam = searchParams.get("mode") ?? "";
@@ -247,7 +326,7 @@ export default function AIDraftPage() {
     return (
       <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>
         {freeMemoReminder}
-        <DraftPreStep onStartDraft={() => setPreMode("draft")} initialMode={modeParam} />
+        <DraftPreStep onStartDraft={() => setPreMode("draft")} initialMode={modeParam} onOpenReview={onOpenReview} />
       </div>
     );
   }

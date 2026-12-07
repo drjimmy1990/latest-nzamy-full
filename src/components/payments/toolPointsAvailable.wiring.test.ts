@@ -17,14 +17,17 @@ const IMPORT = 'import ToolPointsAvailable from "@/components/payments/ToolPoint
 
 // [file, the tool attribute as written]
 const SCREENS: Array<[string, string]> = [
-  ["app/ai/quick-answer/page.tsx", 'tool="quick-answer"'],
-  ["app/ai/analyze-strength/page.tsx", 'tool="analyze-strength"'],
+  ["app/ai/assistant/_QuickAnswerMode.tsx", 'tool="quick-answer"'],
+  // l28 item C (owner ٩): the «تقييم قوة الموقف السريع» path of the simulator.
+  ["app/ai/wargaming/_StrengthPath.tsx", 'tool="analyze-strength"'],
   ["app/ai/assistant/page.tsx", 'tool="assistant"'],
-  ["app/ai/brief-check/page.tsx", 'tool="brief-check"'],
+  // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
+  ["app/ai/draft/_BriefReviewTab.tsx", 'tool="brief-check"'],
   ["app/ai/najiz-optimizer/page.tsx", 'tool="najiz-optimizer"'],
   ["app/ai/wargaming/page.tsx", 'tool="wargaming"'],
   ["app/ai/simple-contract/_components/SimpleContractTool.tsx", 'tool="simple-contract"'],
-  ["app/ai/communicate/page.tsx", 'tool="communicate"'],
+  // l28 item B (owner ٩): communicate's screen is «الرأي الفصل»'s short-message panel.
+  ["app/ai/legal-opinion/_components/ShortMessagePanel.tsx", 'tool="communicate"'],
   ["app/laws/components/AiTabContent.tsx", "tool={TOOL}"],
   ["app/laws/research/_components/ResearchStudio.tsx", "tool={TOOL}"],
   ["components/draft/steps/StepAiDraft.tsx", 'tool="legal-drafter"'],
@@ -56,7 +59,8 @@ test("the component shows the server's figure only (points-standing → parseToo
 });
 
 test("the q296 tools (price not shown before they are live) never ask", () => {
-  for (const file of ["app/ai/contract-negotiator/page.tsx"]) {
+  // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review); the review's screens stay q296.
+  for (const file of ["components/contracts/steps/review/StepRAiReview.tsx", "components/contracts/ContractReviewReport.tsx"]) {
     assert.doesNotMatch(read(file), /ToolPointsAvailable/, file);
   }
 });

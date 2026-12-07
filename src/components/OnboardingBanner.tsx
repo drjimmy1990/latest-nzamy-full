@@ -65,7 +65,7 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
     actions: [
       { label: "طلب خدمة قانونية", href: "/dashboard/client/requests/new", primary: true },
       { label: "اطلب استشارة", href: "/dashboard/client/consultation/new" },
-      { label: "المجيب السريع", href: "/ai/quick-answer" },
+      { label: "المجيب السريع", href: "/ai/assistant?mode=quick" },
     ],
   },
   business: {
@@ -86,7 +86,7 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
     headline: "منصة نظامي — الشريك القانوني للجهات الحكومية",
     body: "اطرح سؤالك القانوني، وتصفّح الأنظمة واللوائح في المكتبة القانونية.",
     actions: [
-      { label: "سؤال قانوني سريع", href: "/ai/quick-answer", primary: true },
+      { label: "سؤال قانوني سريع", href: "/ai/assistant?mode=quick", primary: true },
       { label: "المكتبة القانونية", href: "/laws" },
     ],
   },
@@ -94,7 +94,7 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
     headline: "أهلاً بك في منصة نظامي للمنظمات غير الربحية",
     body: "اطرح سؤالك القانوني، وتصفّح الأنظمة واللوائح في المكتبة القانونية.",
     actions: [
-      { label: "سؤال قانوني سريع", href: "/ai/quick-answer", primary: true },
+      { label: "سؤال قانوني سريع", href: "/ai/assistant?mode=quick", primary: true },
       { label: "المكتبة القانونية", href: "/laws" },
     ],
   },
@@ -103,7 +103,7 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
     body: "استخدم أدوات الصياغة لإعداد تقاريرك ومحاضرك، واطرح سؤالك القانوني.",
     actions: [
       { label: "صياغة تقرير", href: "/ai/draft?mode=report", primary: true },
-      { label: "سؤال قانوني سريع", href: "/ai/quick-answer" },
+      { label: "سؤال قانوني سريع", href: "/ai/assistant?mode=quick" },
     ],
   },
   micro: {
@@ -111,7 +111,7 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
     body: "اطلب خدمة قانونية لمنشأتك، واحصل على التوجيه العام بسؤال سريع.",
     actions: [
       { label: "اطلب خدمة قانونية", href: "/dashboard/client/services", primary: true },
-      { label: "استشارة سريعة", href: "/ai/quick-answer" },
+      { label: "استشارة سريعة", href: "/ai/assistant?mode=quick" },
     ],
   },
 };

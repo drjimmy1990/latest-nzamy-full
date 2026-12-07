@@ -4,8 +4,15 @@
  * cited list with the library's verdict (citation_check). Levels are words;
  * there is no score anywhere (owner ١٩٣).
  *
+ * l28 fix round 1, item 11: the analysis may cite the library texts it was sent
+ * as [S1] inside a field. They are taken out here — every form the model writes
+ * them in — so the screen, the copy and the PDF / Word read clean text; the texts
+ * themselves are listed under the report (the run's citations, _StrengthPath).
+ *
  * Pure: `node --test` runs it.
  */
+import { normalizeCitationMarkers, stripCitationMarkers } from "../../../lib/ai/citationMarkers.ts";
+
 export type Level = "strong" | "medium" | "weak";
 export type Severity = "high" | "medium" | "low";
 
@@ -36,6 +43,14 @@ export const STRENGTH_DISCLAIMER =
 export const RISK_LABEL: Record<Severity, string> = { high: "مرتفع", medium: "متوسط", low: "منخفض" };
 
 const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+/** A text without its [S…] markers (item 11); anything else as it was. */
+const clean = <T>(v: T): T => (typeof v === "string" ? (stripCitationMarkers(normalizeCitationMarkers(v)) as T) : v);
+const texts = (v: unknown): string[] => list<string>(v).map(clean);
+/** Each row's text fields without markers; its other fields (kind, level, severity) untouched. */
+const rows = <T>(v: unknown): T[] =>
+  list<unknown>(v).map((o) =>
+    o && typeof o === "object" && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).map(([k, x]) => [k, clean(x)])) : o,
+  ) as T[];
 
 export function asStrengthReport(output: Record<string, unknown> | null): StrengthReport | null {
   const g = output?.grounds as Record<string, unknown> | undefined;
@@ -43,14 +58,14 @@ export function asStrengthReport(output: Record<string, unknown> | null): Streng
   return {
     grounds: {
       level: g.level === "strong" || g.level === "weak" || g.level === "medium" ? g.level : null,
-      summary: g.summary,
-      strengths: list<string>(g.strengths),
-      weaknesses: list<string>(g.weaknesses),
-      recommendations: list<string>(g.recommendations),
+      summary: clean(g.summary),
+      strengths: texts(g.strengths),
+      weaknesses: texts(g.weaknesses),
+      recommendations: texts(g.recommendations),
     },
-    opponent: list(output!.opponent),
-    risks: list(output!.risks),
-    devil: list(output!.devil),
+    opponent: rows(output!.opponent),
+    risks: rows(output!.risks),
+    devil: rows(output!.devil),
     citation_check: list(output!.citation_check),
   };
 }

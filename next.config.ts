@@ -490,6 +490,21 @@ const nextConfig: NextConfig = {
       { source: "/registering-foreign-company-saudi", destination: "/blog/foreign-companies-establishment-saudi-misa", permanent: true },
       { source: "/blog/sec_04_civil/الحوالة-المدنية-حوالة-الحق-والدين", destination: "/blog/assignment-of-right-debt-transfer-saudi-2026", permanent: true },
       { source: "/blog/sec_04_civil/%D8%A7%D9%84%D8%AD%D9%88%D8%A7%D9%84%D8%A9-%D8%A7%D9%84%D9%85%D8%AF%D9%86%D9%8A%D8%A9-%D8%AD%D9%88%D8%A7%D9%84%D8%A9-%D8%A7%D9%84%D8%AD%D9%82-%D9%88%D8%A7%D9%84%D8%AF%D9%8A%D9%86", destination: "/blog/assignment-of-right-debt-transfer-saudi-2026", permanent: true },
+      // ── l28 Track M (owner ٩) — merged AI tools ───────────────────────────
+      // Each old tool page is deleted and its tool runs, under the same tool id,
+      // inside the page below (the mode / tab / path in the query). Next keeps
+      // the incoming query under the destination's own, so a bookmark's `?q=`
+      // survives. The destinations do not depend on who asks: the page gates
+      // each mode by role itself. proxyRedirects.test.ts checks every rule.
+      { source: "/ai/quick-answer", destination: "/ai/assistant?mode=quick", permanent: true },
+      // «المتحدث الذكي» → «الخطابات والمراسلات» in «الرأي الفصل» (its short message is the fourth option).
+      { source: "/ai/communicate", destination: "/ai/legal-opinion?type=letter", permanent: true },
+      // «محلل قوة الموقف» → the «تقييم قوة الموقف السريع» path of «المحاكي الشامل للقضايا».
+      { source: "/ai/analyze-strength", destination: "/ai/wargaming?path=strength", permanent: true },
+      // «مفاوض العقود» is deleted → the review of «محترف العقود», whose clauses carry the stances now.
+      { source: "/ai/contract-negotiator", destination: "/ai/contracts?mode=review", permanent: true },
+      // «مراجعة وتدقيق مذكرة» → the «مراجعة وفحص ثغرات مذكرة PDF» tab of «الصائغ القانوني».
+      { source: "/ai/brief-check", destination: "/ai/draft?tab=review", permanent: true },
     ];
   },
 };

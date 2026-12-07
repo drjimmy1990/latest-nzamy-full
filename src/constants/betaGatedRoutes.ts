@@ -70,12 +70,13 @@ export const COMING_SOON_TOOL_ROUTES = [
 
 /** Registry routes with a working path; only an older sub-result is gated. */
 export const LIVE_ROUTES_WITH_GATED_PARTS: Readonly<Record<string, string>> = {
-  "/ai/draft": "StepAiDraft runs the legal-drafter tool (useAiRun)",
+  // l28 item F (owner ٩): the review tab (the old /ai/brief-check) runs brief-check through useAiRun too.
+  "/ai/draft": "StepAiDraft runs the legal-drafter tool (useAiRun); the review tab runs brief-check",
   "/ai/legal-opinion": "the consultation and the letter run through useAiRun",
   "/ai/contract-drafter": "the draft runs through useAiRun; the aiDraft result is never gated",
-  "/ai/brief-check": "the review runs through useAiRun",
   "/ai/wargaming": "the simulation runs through useAiRun",
-  "/ai/quick-answer": "the answer runs through useAiRun",
+  // l28 (owner ٩): «المستشار القانوني الذكي» — the quick question (useAiRun) and the assistant chat.
+  "/ai/assistant": "the quick answer runs through useAiRun; the chat through its own client",
   "/ai/procedures": "the courts, circuits and agencies directories are real data; only the manual guide is gated",
 };
 
@@ -85,7 +86,7 @@ export const LIVE_ROUTES_WITH_GATED_PARTS: Readonly<Record<string, string>> = {
  * client-side fallback). Still terminal: no menu links them.
  */
 export const REDIRECTED_TOOL_ROUTES = [
-  // individuals and visitors → /ai/quick-answer; lawyer, firm, admin → /ai/assistant
+  // every account → /ai/assistant (l28: the page picks the mode by account)
   "/ai/consult",
 ] as const;
 

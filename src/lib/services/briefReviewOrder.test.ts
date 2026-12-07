@@ -135,7 +135,8 @@ test("the body is a team order in the ai_workspace queue, free, pending assignme
   assert.equal(body.type, "ai_draft");
   assert.equal(body.receiver, "ai_workspace");
   assert.equal(body.status, "pending_assignment");
-  assert.equal(body.sourcePath, "/ai/brief-check");
+  // l28 item F (owner ٩): new orders name the review tab; old rows keep the old path (a 308 to the same tab).
+  assert.equal(body.sourcePath, "/ai/draft?tab=review");
   assert.deepEqual(body.payment, { amount: 0, status: "not_required" });
   assert.deepEqual(body.requester, { name: "أ. سارة", phone: "0500000000" });
   // The service name is NOT repeated in the title — orderPrompt.ts heads the

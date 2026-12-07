@@ -176,7 +176,8 @@ test("/ai/analyze: lawyers, firms and admins get the case-brief studio; everyone
   // Still no quick tile, no sale row: this batch changes where it opens, not how it is sold.
   assert.deepEqual(LAWYER_QUICK_TOOLS.filter((t) => t.href.startsWith("/ai/analyze")).map((t) => t.id), []);
   const pricing = code("constants/pricing/pricing.lawyers.ts");
-  for (const s of ["عصارة المرفقات", "Attachment digest", '"ai:analyze"']) {
+  // l28 E (owner ٩): under its new name too.
+  for (const s of ["عصارة المرفقات", "إحاطة القضية وطلبات الموكل", "Attachment digest", '"ai:analyze"']) {
     assert.ok(!pricing.includes(s), `pricing.lawyers.ts still sells the attachment tool: ${s}`);
   }
 });
@@ -198,7 +199,8 @@ test("/ai/micro has no canned output", () => {
   assert.ok(!body.includes("CONTRACT_CASES"));
   assert.ok(!AI_TOOLS["contract-drafter"].roles.includes("micro"), "the drafter is lawyer and firm only");
   // Owner ١٢٢ (batch l12): the legal opinion is lawyer + firm only, so the quick answer is the guidance left.
-  assert.match(page, /const GUIDANCE_LINKS[\s\S]*href: "\/ai\/quick-answer"/);
+  // l28 (owner ٩): the quick question's address is «المستشار القانوني الذكي» in its quick mode.
+  assert.match(page, /const GUIDANCE_LINKS[\s\S]*href: "\/ai\/assistant\?mode=quick"/);
   assert.ok(!body.includes('href: "/ai/legal-opinion"'), "a micro account is not sent to the lawyer-only legal opinion");
   assert.ok(AI_TOOLS["quick-answer"].roles.includes("micro"), "quick-answer runs for a micro account");
   assert.ok(!AI_TOOLS["legal-opinion-consult"].roles.includes("micro"));
@@ -330,7 +332,7 @@ test("no pricing card, CTA, tile or canned answer sells the secretary or the att
 
   // The drafter's «ملف ثقيل؟ استعن بعصارة المرفقات» callout and its button.
   const stepCase = code("components/draft/steps/StepCase.tsx");
-  for (const s of ['href="/ai/analyze"', "عصارة المرفقات", "الانتقال للعصارة"]) {
+  for (const s of ['href="/ai/analyze"', "عصارة المرفقات", "إحاطة القضية وطلبات الموكل", "الانتقال للعصارة"]) {
     assert.ok(!stepCase.includes(s), `StepCase still promotes the attachment tool: ${s}`);
   }
 
@@ -391,46 +393,28 @@ test("a client sees the working analyzer card on the hub, not the lawyer tool's 
   assert.match(hub, /t\.id === "ai:analyze" \? CLIENT_ANALYZE_CARD : t/);
 });
 
-test("a settled run never offers a charged button again: the review step and the negotiator", () => {
+test("a settled run never offers a charged button again: the review step (l28 D: the negotiator's page is gone)", () => {
   const step = code("components/contracts/steps/review/StepRAiReview.tsx");
   assert.ok(step.includes('const settled = phase === "review" || phase === "done" || stillRunning;'));
   const usable = step.slice(step.indexOf("function UsableReview"));
   assert.ok(usable.indexOf("settled ?") < usable.indexOf("<StepSubmit"), "the settled branch comes before the charged form");
   assert.ok(usable.indexOf("settled ?") > -1);
-
-  const page = code("app/ai/contract-negotiator/page.tsx");
-  assert.ok(page.includes('const settled = run.phase === "review" || run.phase === "done" || run.code === RUN_STILL_RUNNING_CODE;'));
-  assert.ok(page.indexOf("{!settled && (") > -1);
-  assert.ok(page.indexOf("{!settled && (") < page.indexOf("حلّل وفاوض"), "the charged button is inside it");
 });
 
-test("contract-negotiator runs the real job", () => {
-  const page = code("app/ai/contract-negotiator/page.tsx");
-  assert.match(page, /useAiRun/);
-  assert.ok(page.includes('run.start("contract-negotiator"'));
-  // tool-status, through the one reader: any answer but a 200 saying usable is a no.
-  assert.ok(page.includes('useToolUsable("contract-negotiator")'));
-  assert.ok(code("hooks/useToolUsable.ts").includes("readToolUsable(tool)"));
-  assert.ok(code("lib/ai/toolStatusClient.ts").includes("/api/v1/ai/tool-status"));
-  assert.doesNotMatch(page, /MOCK_|BetaReviewGate|GatedToolScreen|setTimeout\(|Math\.random/);
-
-  // The price is inside the usable branch only: the default export, which decides, never names it.
-  const gate = page.slice(page.indexOf("export default function ContractNegotiatorPage"), page.indexOf("function riskTone"));
-  assert.ok(gate.includes("مفاوض العقود — قريباً"));
-  assert.ok(gate.includes("usable === null"));
-  assert.ok(gate.includes("<NegotiatorTool"));
-  assert.doesNotMatch(gate, /CONTRACT_NEGOTIATOR_PRICE|نقطة|١٥٠|150/);
-  assert.ok(page.includes('`حلّل وفاوض — ${points} نقطة`'));
-  assert.ok(page.includes('const points = CONTRACT_NEGOTIATOR_PRICE.toLocaleString("ar-SA")'));
-  assert.doesNotMatch(page, /[%٪]/);
-
-  // The result, per the section.
-  for (const part of ["NEGOTIATOR_STANCE_AR", "الموقف الاحتياطي", "<CitationCheckList", "<AiResultActions", "RUN_HELD_MESSAGE_AR"]) assert.ok(page.includes(part), part);
+test("l28 D (owner ٩): the negotiator's page is gone; its stances run inside the real contract review", () => {
+  assert.equal(existsSync(path.join(SRC_DIR, "app/ai/contract-negotiator")), false);
+  const review = code("app/ai/contracts/page.tsx");
+  assert.ok(review.includes('reviewRun.start("contract-review"'));
+  assert.ok(review.includes('useToolUsable("contract-review")'));
+  const report = code("components/contracts/ContractReviewReport.tsx");
+  for (const part of ["REVIEW_STANCE_AR", "REVIEW_FALLBACK_AR", "<CitationCheckList", "<AiResultActions"]) assert.ok(report.includes(part), part);
+  assert.doesNotMatch(report, /MOCK_|setTimeout\(|Math\.random|[%٪]/);
 });
 
 test("quick answer and case brief read tool-status before any price or form: no price, then a 423", () => {
   const gates: Array<[string, string, string, string, string]> = [
-    ["app/ai/quick-answer/page.tsx", "quick-answer", "export default function QuickAnswerPage", "function QuickAnswerTool", "<QuickAnswerTool"],
+    // l28 (owner ٩): the quick answer is a mode of /ai/assistant; its gate is the exported QuickAnswerMode.
+    ["app/ai/assistant/_QuickAnswerMode.tsx", "quick-answer", "export function QuickAnswerMode", "function QuickAnswerTool", "<QuickAnswerTool"],
     ["components/ai/caseBrief/CaseBriefStudio.tsx", "case-brief", "export default function CaseBriefStudio", "function CaseBriefTool", "<CaseBriefTool"],
   ];
   for (const [file, tool, gateStart, toolStart, mount] of gates) {

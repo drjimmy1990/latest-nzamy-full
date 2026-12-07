@@ -17,7 +17,7 @@ import { useTheme } from "@/components/ThemeProvider";
 
 /** The general guidance owner ٤١٧ leaves open to every account (tools.ts REGISTERED_ROLES). The legal opinion left it with owner ١٢٢ (lawyers and firms only). */
 const GUIDANCE_LINKS = [
-  { href: "/ai/quick-answer", icon: ChatCircleDots, title: "سؤال قانوني سريع", desc: "سؤال محدد عن نشاطك — إجابة مستندة إلى الأنظمة السعودية" },
+  { href: "/ai/assistant?mode=quick", icon: ChatCircleDots, title: "سؤال قانوني سريع", desc: "سؤال محدد عن نشاطك — إجابة مستندة إلى الأنظمة السعودية" },
 ];
 
 const SOON_CASES = [

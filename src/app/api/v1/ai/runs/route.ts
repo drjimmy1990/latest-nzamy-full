@@ -17,6 +17,7 @@ import { freeQuestionStatusWith, freeQuestionToolOf, previewOnlySources } from "
 import { planAllowanceStateWith, quickAnswerOpensFor } from "@/lib/ai/planAllowance";
 import { progressSink } from "@/lib/ai/progressEvents";
 import { runForViewer, viewerIsAdmin } from "@/lib/ai/runVisibility";
+import { isMissingHiddenColumn } from "@/lib/ai/aiHistory";
 import { libraryGate } from "@/lib/library-gate";
 import { libraryAiAccess } from "@/app/api/ai/_libraryAiAccess";
 import { libraryRunAccess, libraryRunCreated } from "@/lib/ai/libraryRunAccess";
@@ -309,15 +310,23 @@ export async function GET(request: NextRequest) {
     const auth = await requireApiUser(supabase, SIGN_IN);
     if (auth instanceof NextResponse) return auth;
 
-    let query = supabase
-      .from("ai_runs")
-      .select(RUN_COLUMNS)
-      .eq("user_id", auth.user.id)
-      .order("created_at", { ascending: false })
-      .limit(50);
     const tool = request.nextUrl.searchParams.get("tool");
-    if (tool && /^[a-z0-9-]{1,40}$/.test(tool)) query = query.eq("tool", tool);
-    const { data, error } = await query;
+    // l28 Track H: a run the user deleted from «سجلّي» is gone from this list
+    // too, as from GET /runs/<id>. Before 20261202_40 there is no column: the
+    // list is read without the filter.
+    const list = (skipHidden: boolean) => {
+      let q = supabase
+        .from("ai_runs")
+        .select(RUN_COLUMNS)
+        .eq("user_id", auth.user.id)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (skipHidden) q = q.is("user_hidden_at", null);
+      if (tool && /^[a-z0-9-]{1,40}$/.test(tool)) q = q.eq("tool", tool);
+      return q;
+    };
+    let { data, error } = await list(true);
+    if (error && isMissingHiddenColumn(error)) ({ data, error } = await list(false));
     if (error) {
       console.error("[ai/runs] GET failed:", error.code, error.message);
       return NextResponse.json({ error: "تعذّر تحميل السجل" }, { status: 503, headers: NO_STORE });

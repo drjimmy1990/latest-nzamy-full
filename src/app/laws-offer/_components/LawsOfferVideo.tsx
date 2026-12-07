@@ -4,18 +4,26 @@
  * /laws-offer's 16:9 video in the PAID stages (batch l28, Track O; the owner's
  * 3-stage spec): the owner's cut ends on a closing card «مجاناً بالكامل — ٠
  * ر.س» from 91.5 s (l24), which is false once the offer costs 150 / 300 SAR.
- * Until he sends a new cut, that card is covered — from 91.5 s and when the
- * video ends — by the stage's own price and headline. The cover leaves the
- * player's control bar free (seeking back uncovers it: timeupdate fires on
- * seek). Legacy and free keep the plain <video> on the page.
+ * Until he sends a new cut, the stage's own price and headline cover the end.
+ * The cover leaves the player's control bar free. Legacy and free keep the
+ * plain <video> on the page.
  *
  * Fix round 1 (review I1): a cover is not drawn over native fullscreen or
- * picture-in-picture, so at 91.5 s and at the end the video is first paused
- * and taken out of fullscreen (stopPaidVideoForCard), then covered; picture-
- * in-picture is disabled.
+ * picture-in-picture, so the video is paused and taken out of fullscreen
+ * before it is covered; picture-in-picture is disabled where honoured.
+ *
+ * N1 (l28): the video itself stops before the card (holdPaidVideoAtStop,
+ * LAWS_OFFER_VIDEO_STOP_AT_S) and is put back on the stop frame when it went
+ * past it, so no fullscreen, paused or ended player, and no Firefox
+ * picture-in-picture, ever rests on the card. Every way there goes through the
+ * stop: play, each frame while playing, timeupdate, a scrub (seeking), the end.
+ * Play pressed at the stop starts again from the beginning.
+ *
+ * m-3 (final review): the speed is capped (capPaidVideoRate), so where no
+ * frames are drawn one timeupdate cannot jump from before the stop onto the card.
  */
-import { useState } from "react";
-import { LAWS_OFFER_VIDEO_CARD_AT_S, stopPaidVideoForCard } from "@/lib/campaigns/lawsOfferStageCopy";
+import { useEffect, useRef, useState } from "react";
+import { capPaidVideoRate, holdPaidVideoAtStop, paidVideoReplayFrom } from "@/lib/campaigns/lawsOfferStageCopy";
 
 export function LawsOfferVideo({
   src,
@@ -27,9 +35,30 @@ export function LawsOfferVideo({
   overlay: { priceAr: string; totalLineAr: string; headlineAr: string };
 }) {
   const [cover, setCover] = useState(false);
-  const closeCard = (video: HTMLVideoElement) => {
-    stopPaidVideoForCard(video, document);
+  const frame = useRef(0);
+  const unwatch = () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+  };
+  useEffect(() => {
+    const pending = frame;
+    return () => cancelAnimationFrame(pending.current);
+  }, []);
+  /** True when the video is at its stop: then paused, out of fullscreen, on the stop frame, and covered. */
+  const hold = (video: HTMLVideoElement) => {
+    if (!holdPaidVideoAtStop(video, document)) return false;
+    unwatch();
     setCover(true);
+    return true;
+  };
+  // timeupdate comes only every ~250 ms: while it plays, each frame is checked.
+  const watch = (v: HTMLVideoElement) => {
+    unwatch();
+    const tick = () => {
+      frame.current = 0;
+      if (!v.paused && !hold(v)) frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
   };
   return (
     <div className="relative w-full max-w-[880px]">
@@ -43,12 +72,24 @@ export function LawsOfferVideo({
         height={720}
         aria-label="فيديو المكتبة القانونية والباحث الذكي"
         className="block aspect-video h-auto w-full rounded-[22px] border border-white/15 bg-black"
+        onPlay={(e) => {
+          const v = e.currentTarget;
+          capPaidVideoRate(v);
+          const from = paidVideoReplayFrom(v.currentTime);
+          if (from !== null) {
+            v.currentTime = from;
+            setCover(false);
+          }
+          watch(v);
+        }}
+        onPause={unwatch}
+        onRateChange={(e) => { capPaidVideoRate(e.currentTarget); }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
-          if (v.currentTime >= LAWS_OFFER_VIDEO_CARD_AT_S) closeCard(v);
-          else setCover(false);
+          if (!hold(v)) setCover(false);
         }}
-        onEnded={(e) => closeCard(e.currentTarget)}
+        onSeeking={(e) => { hold(e.currentTarget); }}
+        onEnded={(e) => { hold(e.currentTarget); }}
       >
         <source src={src} type="video/mp4" />
         متصفحك لا يدعم تشغيل الفيديو.

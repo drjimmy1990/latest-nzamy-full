@@ -57,12 +57,13 @@ test("P1-27: the three routes mount the stage with their tool's label", () => {
   const mounts: [string, string][] = [
     ["src/app/ai/assistant/page.tsx", `aiToolLabelAr("assistant")`],
     ["src/app/ai/najiz-optimizer/page.tsx", `aiToolLabelAr("najiz-optimizer")`],
-    ["src/app/ai/communicate/page.tsx", `aiToolLabelAr("communicate")`],
+    // l28 item B (owner ٩): communicate runs in «الرأي الفصل»'s short-message panel.
+    ["src/app/ai/legal-opinion/_components/ShortMessagePanel.tsx", `aiToolLabelAr("communicate")`],
   ];
   for (const [file, label] of mounts) {
     const src = read(file);
     assert.ok(src.includes("<AiThinkingStage"), file);
     assert.ok(src.includes(`toolLabel={${label}}`), file);
   }
-  assert.ok(!read("src/app/ai/communicate/page.tsx").includes("repeat: Infinity"), "the fake spinner is gone");
+  assert.ok(!read("src/app/ai/legal-opinion/_components/ShortMessagePanel.tsx").includes("repeat: Infinity"), "the fake spinner is gone");
 });
