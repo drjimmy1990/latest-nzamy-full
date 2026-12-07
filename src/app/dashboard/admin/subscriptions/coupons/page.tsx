@@ -20,7 +20,15 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
 import { listFailed, listFromApi, listOk, listViewState, itemsOf, type ListRead } from "@/lib/services/listRead";
 import type { AdminCoupon, AdminCouponStatus, AdminDiscountType, AdminEligibleRole, AdminCouponType } from "@/types/adminBackendReady";
-import { COUPON_USER_TYPE_TO_ROLE, PER_ACCOUNT_LIMIT_AR, couponDateInput, storedLawyerScope } from "@/lib/payments/couponAdminRules";
+import {
+  COUPON_USER_TYPE_TO_ROLE,
+  PER_ACCOUNT_LIMIT_AR,
+  adminCouponDbType,
+  couponDateInput,
+  draftAudienceIssue,
+  lawyerScopeRoleOff,
+  storedLawyerScope,
+} from "@/lib/payments/couponAdminRules";
 import { couponPatchRequest, otherFirstOrderCodes } from "@/lib/payments/couponAdminDiff";
 import { excludedItemsOf } from "@/lib/payments/couponRules";
 import { BILLING_LABEL_AR, isOnSale, PRICE_BOOK } from "@/lib/pricing/priceBook";
@@ -150,7 +158,8 @@ const ROLE_LABEL: Record<AdminEligibleRole, string> = {
   provider: "مقدمو الخدمات",
   government: "الجهات الحكومية",
   ngo: "الجمعيات",
-  // l20 (L20-09): for points / library-days / bundle codes only (the server refuses them on a discount code)
+  // l20 (L20-09): library-days / bundle codes only — the server refuses them on
+  // discount, free-plan and points codes (D4: the form turns them off there)
   advocate: "المحامون المرخّصون الممارسون",
   consultant: "المستشارون القانونيون",
 };
@@ -345,6 +354,16 @@ export default function AdminCouponsPage() {
     }
 
     const normalized = { ...draft, code };
+    // D4: the audience the server would refuse for this type — said here, nothing sent.
+    // An edit is judged on its stored type (the PATCH route reads that one).
+    const audienceIssue = draftAudienceIssue(
+      editingId && original ? adminCouponDbType(original.couponType, original.discountType) : adminCouponDbType(normalized.couponType, normalized.discountType),
+      normalized.eligibleRoles,
+    );
+    if (audienceIssue) {
+      setToast(audienceIssue);
+      return;
+    }
 
     try {
       let res: Response;
@@ -433,6 +452,18 @@ export default function AdminCouponsPage() {
       setToast(`تعذّر الاتصال بالخادم لتغيير حالة ${code}.`);
     }
   }
+
+  // D4 (owner emergency package 2026-12-07): «المحامون المرخّصون الممارسون» /
+  // «المستشارون القانونيون» only where the server takes them (library-days and
+  // bundle codes) — off for the other types, with the server's reason. A chip
+  // already chosen stays clickable so it can be unticked (never a silent widening).
+  const scopeOff = draft
+    ? lawyerScopeRoleOff(
+        editingId && original ? adminCouponDbType(original.couponType, original.discountType) : adminCouponDbType(draft.couponType, draft.discountType),
+      )
+    : null;
+  const lawyerChipOff = (role: AdminEligibleRole): boolean =>
+    !!scopeOff && (role === "advocate" || role === "consultant") && !draft?.eligibleRoles.includes(role);
 
   function toggleRole(role: AdminEligibleRole) {
     if (!draft) return;
@@ -663,11 +694,17 @@ export default function AdminCouponsPage() {
                   الجميع
                 </button>
                 {(Object.keys(ROLE_LABEL) as AdminEligibleRole[]).map((role) => (
-                  <button key={role} onClick={() => toggleRole(role)} className={`text-xs px-3 py-2 rounded-xl border font-bold transition ${draft.eligibleRoles.includes(role) ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : isDark ? "border-white/10 text-gray-400 hover:bg-white/5" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
+                  <button key={role} type="button" onClick={() => toggleRole(role)} disabled={lawyerChipOff(role)} title={lawyerChipOff(role) ? scopeOff ?? undefined : undefined} className={`text-xs px-3 py-2 rounded-xl border font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${draft.eligibleRoles.includes(role) ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : isDark ? "border-white/10 text-gray-400 hover:bg-white/5" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
                     {ROLE_LABEL[role]}
                   </button>
                 ))}
               </div>
+              {scopeOff ? (
+                <p className={`mt-2 flex items-start gap-1.5 text-xs font-bold leading-6 ${isDark ? "text-amber-400" : "text-amber-700"}`}>
+                  <Warning size={14} weight="fill" className="mt-1 shrink-0" />
+                  {scopeOff}
+                </p>
+              ) : null}
             </div>
             {draft.couponType === "discount" && (
               <div className="space-y-3">

@@ -147,8 +147,10 @@ export function couponRoleToUserType(role: string): string {
 
 export type LawyerScope = "advocate" | "consultant";
 export const LAWYER_SCOPE_KEY = "lawyer_scope";
+// D4 (2026-12-07): the sentence used to offer it to points codes too — lawyerScopeIssue refuses them;
+// and the chip is «المحامون والمستشارون القانونيون» (l24), not «المحامون».
 export const LAWYER_SCOPE_DISCOUNT_AR =
-  "تخصيص الكود للمحامي المرخّص أو للمستشار وحده متاح لأكواد النقاط وأيام المكتبة والحزمة. لكود الخصم أو الباقة المجانية اختر «المحامون».";
+  "تخصيص الكود للمحامي المرخّص أو للمستشار وحده متاح لأكواد أيام المكتبة والحزمة فقط. لكود الخصم أو الباقة المجانية أو النقاط اختر «المحامون والمستشارون القانونيون».";
 
 /**
  * The practice kind a code is limited to, from the page's roles: «محامٍ
@@ -178,6 +180,33 @@ export function storedLawyerScope(metadata: Record<string, unknown> | null | und
 export function lawyerScopeIssue(dbType: string, scope: LawyerScope | null): string | null {
   if (scope === null) return null;
   return dbType === "library_days" || dbType === "bundle_grant" ? null : LAWYER_SCOPE_DISCOUNT_AR;
+}
+
+/**
+ * The page's couponType (and discountType) → the discount_type POST
+ * /api/v1/admin/coupons stores. The route and the form both call it, so the
+ * form judges the audience against the very type the server will (D4).
+ */
+export function adminCouponDbType(couponType: unknown, discountType: unknown): string {
+  if (couponType === "library_days") return "library_days";
+  if (couponType === "bundle") return "bundle_grant";
+  if (couponType === "points") return "points_grant";
+  if (couponType === "free_plan") return "plan_upgrade";
+  return discountType === "fixed" ? "fixed" : "percentage";
+}
+
+/**
+ * D4 (owner emergency package 2026-12-07): why the form turns off
+ * «المحامون المرخّصون الممارسون» / «المستشارون القانونيون» for this type —
+ * the server's own sentence — or null when the type honours a practice kind.
+ */
+export function lawyerScopeRoleOff(dbType: string): string | null {
+  return lawyerScopeIssue(dbType, "advocate");
+}
+
+/** D4: the server's refusal of these roles for this type (checked before a save), or null. */
+export function draftAudienceIssue(dbType: string, roles: readonly string[]): string | null {
+  return lawyerScopeIssue(dbType, couponLawyerScope(roles));
 }
 
 /** The metadata with lawyer_scope set (a scope) or removed (null). The input is not mutated. */
