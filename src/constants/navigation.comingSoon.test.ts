@@ -153,15 +153,16 @@ const findRow = (groups: SidebarGroup[], href: string) => {
 };
 
 test("the rows backed by a registry tool are the ones the sidebar asks about — read from the menu WITH its unbuilt rows", () => {
-  assert.deepEqual(comingSoonToolIds(LAWYER_SIDEBAR), ["quick-answer"]);
+  // l28 fix round 1 (M1), changed on purpose: the merged advisor row asks about quick-answer AND assistant.
+  assert.deepEqual(comingSoonToolIds(LAWYER_SIDEBAR), ["assistant", "quick-answer"]);
   // N06-26 / N06-32: the firm's registry-backed rows.
   // l28 items B, C and D (owner ٩): «المتحدث الذكي», «محلل قوة الموقف» and «مفاوض
   // العقود» left the sidebar (inside «الرأي الفصل», «المحاكي الشامل للقضايا» and the
   // review of «محترف العقود»). l28 fix round 1 (I1): the short message of «الرأي الفصل»
   // has its own firm row again, gated on communicate as «المتحدث الذكي» was.
-  assert.deepEqual(comingSoonToolIds(FIRM_SIDEBAR), ["communicate", "quick-answer"]);
+  assert.deepEqual(comingSoonToolIds(FIRM_SIDEBAR), ["assistant", "communicate", "quick-answer"]);
   const written = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate", null, null, false, true);
-  assert.deepEqual(comingSoonToolIds(written), ["quick-answer"], "keepUnbuilt keeps the rows the question is about");
+  assert.deepEqual(comingSoonToolIds(written), ["assistant", "quick-answer"], "keepUnbuilt keeps the rows the question is about");
   const drawn = getSidebarByUserType("lawyer", "full", null, [], null, null, null, false, null, "advocate");
   assert.deepEqual(comingSoonToolIds(drawn), [], "the drawn menu has none");
 });

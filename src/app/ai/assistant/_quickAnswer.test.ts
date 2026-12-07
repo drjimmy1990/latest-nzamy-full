@@ -57,7 +57,8 @@ test("l28: each legal sidebar has one «المستشار القانوني الذ
     assert.equal(advisor.length, 1, name);
     assert.deepEqual(
       { label: advisor[0].label, labelEn: advisor[0].labelEn, icon: advisor[0].icon, badge: advisor[0].badge, liveToolId: advisor[0].liveToolId },
-      { label: "المستشار القانوني الذكي", labelEn: "Smart Legal Advisor", icon: "ChatCircle", badge: "قريباً", liveToolId: "quick-answer" },
+      // l28 fix round 1 (M1): either tool live shows the merged row.
+      { label: "المستشار القانوني الذكي", labelEn: "Smart Legal Advisor", icon: "ChatCircle", badge: "قريباً", liveToolId: ["quick-answer", "assistant"] },
       name,
     );
     assert.equal(rows(sidebar).filter((r) => r.href.split("?")[0] === "/ai/quick-answer").length, 0, name);
