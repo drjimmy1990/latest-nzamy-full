@@ -3,7 +3,7 @@
 /**
  * «جهات الاتصال» — filter, browse (50 a page), opt out / back in by hand, add
  * a number by hand (a test number), and pick a batch for a campaign:
- *   GET   contacts?filters=<json>&limit=50&offset=n → { rows, total }
+ *   POST  contacts/search { filters, limit, offset } → { rows, total }  (a POST: the search text never rides in a URL)
  *   POST  contacts { phone, name, city? }           → { contact }
  *   PATCH contacts/[id] { optedOut, note? }         → { contact }
  *   POST  contacts/pick { filters, limit, random }  → { ids, total }  (opted-out always excluded)
@@ -20,7 +20,7 @@ import { adminToast } from "@/components/admin/adminToast";
 import { REGION_LABELS_AR, isRegionCode } from "@/lib/outreach/saudiRegions";
 import { call, jsonInit } from "./api";
 import FiltersPanel from "./FiltersPanel";
-import { MESSAGE_STATUS_AR, OPT_OUT_SOURCE_AR, REPLY_KIND_AR, contactsQuery, fmtDay, fmtNum, kindAr, sameFilters } from "./outreachUi";
+import { MESSAGE_STATUS_AR, OPT_OUT_SOURCE_AR, REPLY_KIND_AR, contactsSearchBody, fmtDay, fmtNum, kindAr, sameFilters } from "./outreachUi";
 import type { ContactRow, Facets, MessageStatus, OutreachFilters, PickedSet, ReplyKind } from "./types";
 import { Badge, Loading, Notice, PhoneCell, SectionTitle, btnGhost, btnPrimary, card, inputCls, labelCls, td, th } from "./ui";
 
@@ -57,7 +57,7 @@ export default function ContactsTab({ facets, onFacetsChanged, preset, onPicked 
   const load = useCallback(async (filters: OutreachFilters, off: number) => {
     const my = ++reqId.current;
     setLoading(true);
-    const r = await call<{ rows: ContactRow[]; total: number }>(`contacts?${contactsQuery(filters, PAGE, off)}`);
+    const r = await call<{ rows: ContactRow[]; total: number }>("contacts/search", jsonInit("POST", contactsSearchBody(filters, PAGE, off)));
     if (my !== reqId.current) return; // a newer request superseded this one
     setLoading(false);
     if (r.ok && Array.isArray(r.body?.rows)) {
@@ -182,12 +182,12 @@ export default function ContactsTab({ facets, onFacetsChanged, preset, onPicked 
     const base: OutreachFilters = { ...pick.filters, includeOptedOut: false };
     if (sample.length === 0) {
       if (!pick.random) {
-        const r = await call<{ rows: ContactRow[] }>(`contacts?${contactsQuery(base, 10, 0)}`);
+        const r = await call<{ rows: ContactRow[] }>("contacts/search", jsonInit("POST", contactsSearchBody(base, 10, 0)));
         if (r.ok && Array.isArray(r.body?.rows)) sample = r.body.rows.filter((c) => idSet.has(c.id)).slice(0, 3);
       } else {
         sample = (rows ?? []).filter((c) => idSet.has(c.id)).slice(0, 3);
         if (sample.length < 3) {
-          const r = await call<{ rows: ContactRow[] }>(`contacts?${contactsQuery(base, PAGE, 0)}`);
+          const r = await call<{ rows: ContactRow[] }>("contacts/search", jsonInit("POST", contactsSearchBody(base, PAGE, 0)));
           if (r.ok && Array.isArray(r.body?.rows)) {
             const seen = new Set(sample.map((c) => c.id));
             for (const c of r.body.rows) if (idSet.has(c.id) && !seen.has(c.id) && sample.length < 3) sample.push(c);

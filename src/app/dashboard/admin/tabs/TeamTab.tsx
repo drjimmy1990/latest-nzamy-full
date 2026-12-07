@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { UsersThree, Headset, ChartBar, BookOpen, Storefront, Shield, Clock } from "@phosphor-icons/react";
 import { useUser } from "@/hooks/useUser";
 import { toStaffRole, type StaffRole } from "@/lib/auth/staffRoles";
-import { DEFAULT_INVITE_ROLE, STAFF_ROLES_IN_ORDER, STAFF_ROLE_LABELS_AR, STAFF_ROLE_SUMMARY_AR } from "@/lib/auth/staffManagement";
+import { DEFAULT_INVITE_ROLE, ASSIGNABLE_STAFF_ROLES, STAFF_ROLE_LABELS_AR, STAFF_ROLE_SUMMARY_AR } from "@/lib/auth/staffManagement";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import { apiErrorText } from "@/lib/services/apiErrorText";
 import { adminToast } from "@/components/admin/adminToast";
@@ -224,7 +224,7 @@ export default function TeamTab() {
                 onChange={(e) => setInviteStaffRole(toStaffRole(e.target.value) ?? DEFAULT_INVITE_ROLE)}
                 className="w-full bg-zinc-900 border border-white/[0.08] rounded-xl px-3 py-2 text-[12px] text-zinc-200 outline-none focus:border-[#C8A762]"
               >
-                {STAFF_ROLES_IN_ORDER.map((r) => (
+                {ASSIGNABLE_STAFF_ROLES.map((r) => (
                   <option key={r} value={r}>
                     {STAFF_ROLE_LABELS_AR[r]}
                   </option>

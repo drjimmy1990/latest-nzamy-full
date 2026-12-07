@@ -1,10 +1,11 @@
 /**
- * Outreach contacts routes (contacts GET / POST, contacts/pick, contacts/[id]
- * PATCH): the pure checks of their input, so `node --test` executes them
- * (./contactsInput.test.ts). The routes import next/server and cannot load there.
+ * Outreach contacts routes (contacts POST, contacts/search, contacts/pick,
+ * contacts/[id] PATCH): the pure checks of their input, so `node --test`
+ * executes them (./contactsInput.test.ts). The routes import next/server and
+ * cannot load there.
  */
 import { normalizeSaudiMobile, sanitizeContactInput, type OutreachContactInput } from "../../../../../../lib/outreach/contactImport.ts";
-import { parseFiltersParam, sanitizeFilters, type OutreachFilters } from "../../../../../../lib/outreach/filters.ts";
+import { parseFiltersInput, type OutreachFilters } from "../../../../../../lib/outreach/filters.ts";
 
 /** The list's page size: default 50, at most 200. */
 export const LIST_DEFAULT = 50;
@@ -14,17 +15,26 @@ const OFFSET_MAX = 1_000_000;
 export const PICK_MAX = 500;
 const NOTE_MAX = 500;
 
-function intParam(raw: string | null, fallback: number, min: number, max: number): number {
-  if (raw === null || !/^\d+$/.test(raw.trim())) return fallback;
-  return Math.min(Math.max(Number(raw.trim()), min), max);
+function intField(v: unknown, fallback: number, min: number, max: number): number {
+  if (typeof v !== "number" || !Number.isInteger(v)) return fallback;
+  return Math.min(Math.max(v, min), max);
 }
 
-/** ?filters=<json>&limit=&offset= → clean values; anything malformed falls back. */
-export function parseListQuery(params: URLSearchParams): { filters: OutreachFilters; limit: number; offset: number } {
+/**
+ * POST contacts/search { filters, limit, offset } → clean values (review M2:
+ * the list's search left the URL). A malformed limit / offset falls back as
+ * the old GET's did; filters that are not an object or are over the cap are
+ * an Arabic error (a 400, review M13).
+ */
+export function parseSearch(body: unknown): { filters: OutreachFilters; limit: number; offset: number } | { error: string } {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return { error: "بيانات غير صالحة" };
+  const b = body as Record<string, unknown>;
+  const parsed = parseFiltersInput(b.filters);
+  if ("error" in parsed) return parsed;
   return {
-    filters: parseFiltersParam(params.get("filters")),
-    limit: intParam(params.get("limit"), LIST_DEFAULT, 1, LIST_MAX),
-    offset: intParam(params.get("offset"), 0, 0, OFFSET_MAX),
+    filters: parsed.filters,
+    limit: intField(b.limit, LIST_DEFAULT, 1, LIST_MAX),
+    offset: intField(b.offset, 0, 0, OFFSET_MAX),
   };
 }
 
@@ -59,7 +69,9 @@ export function parsePick(body: unknown): { filters: OutreachFilters; limit: num
   if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > PICK_MAX) {
     return { error: `العدد بين 1 و${PICK_MAX}` };
   }
-  const filters = sanitizeFilters(b.filters);
+  const parsed = parseFiltersInput(b.filters);
+  if ("error" in parsed) return parsed;
+  const filters = parsed.filters;
   delete filters.includeOptedOut;
   return { filters, limit, random: b.random === true };
 }

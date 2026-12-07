@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FILTERS_PARAM_MAX, parseFiltersParam, sanitizeFilters } from "./filters.ts";
+import { FILTERS_INPUT_MAX, parseFiltersInput, sanitizeFilters } from "./filters.ts";
 
 test("sanitizeFilters: a full, valid filter set passes unchanged", () => {
   const f = {
@@ -85,10 +85,17 @@ test("sanitizeFilters: dates are real YYYY-MM-DD days", () => {
 
 test("sanitizeFilters: templateMode only with a template; includeOptedOut only when literally true", () => {
   assert.deepEqual(sanitizeFilters({ templateMode: "not_sent" }), {});
-  assert.deepEqual(sanitizeFilters({ template: " promo ", templateMode: "nope" }), { template: "promo" });
+  assert.deepEqual(sanitizeFilters({ template: " promo ", templateMode: "nope" }), { template: "promo", templateMode: "not_sent" });
   assert.deepEqual(sanitizeFilters({ includeOptedOut: "true" }), {});
   assert.deepEqual(sanitizeFilters({ includeOptedOut: 1 }), {});
   assert.deepEqual(sanitizeFilters({ includeOptedOut: false }), {});
+});
+
+test("sanitizeFilters (review C1): a template with no mode means «لم يُرسل لهم» — templateMode not_sent is written", () => {
+  assert.deepEqual(sanitizeFilters({ template: "promo_b" }), { template: "promo_b", templateMode: "not_sent" });
+  assert.deepEqual(sanitizeFilters({ template: "promo_b", templateMode: "sent" }), { template: "promo_b", templateMode: "sent" });
+  assert.deepEqual(sanitizeFilters({ template: "promo_b", templateMode: "not_sent" }), { template: "promo_b", templateMode: "not_sent" });
+  assert.deepEqual(sanitizeFilters({ templateMode: "sent" }), {}, "a mode without a template narrows nothing");
 });
 
 test("sanitizeFilters: a __proto__ key is ignored and pollutes nothing", () => {
@@ -97,11 +104,18 @@ test("sanitizeFilters: a __proto__ key is ignored and pollutes nothing", () => {
   assert.equal(({} as Record<string, unknown>).includeOptedOut, undefined);
 });
 
-test("parseFiltersParam: JSON → clean filters; bad JSON, empty or oversized → {}", () => {
-  assert.deepEqual(parseFiltersParam(JSON.stringify({ kind: "firm", regions: ["eastern"], x: 1 })), { kind: "firm", regions: ["eastern"] });
-  assert.deepEqual(parseFiltersParam("{bad"), {});
-  assert.deepEqual(parseFiltersParam(""), {});
-  assert.deepEqual(parseFiltersParam(null), {});
-  assert.deepEqual(parseFiltersParam("[1,2]"), {});
-  assert.deepEqual(parseFiltersParam(`{"q":"${"a".repeat(FILTERS_PARAM_MAX)}"}`), {});
+test("parseFiltersInput: a body's filters → clean filters; none → {}", () => {
+  assert.deepEqual(parseFiltersInput({ kind: "firm", regions: ["eastern"], x: 1 }), { filters: { kind: "firm", regions: ["eastern"] } });
+  assert.deepEqual(parseFiltersInput(undefined), { filters: {} });
+  assert.deepEqual(parseFiltersInput(null), { filters: {} });
+});
+
+test("parseFiltersInput (review M13): over the cap or not an object → an error (a 400), never a silent {}", () => {
+  const big = { q: "a", cities: Array.from({ length: 2000 }, (_, i) => `مدينة رقم ${i}`) };
+  assert.ok(JSON.stringify(big).length > FILTERS_INPUT_MAX);
+  assert.ok("error" in parseFiltersInput(big), "oversized");
+  for (const bad of ["{}", 5, [1, 2], true]) assert.ok("error" in parseFiltersInput(bad), JSON.stringify(bad));
+  const atCap = { q: "x".repeat(FILTERS_INPUT_MAX - 20) };
+  assert.ok(JSON.stringify(atCap).length <= FILTERS_INPUT_MAX);
+  assert.ok("filters" in parseFiltersInput(atCap), "under the cap passes (q itself is then cut to 100)");
 });

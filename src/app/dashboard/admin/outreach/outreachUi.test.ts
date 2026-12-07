@@ -11,7 +11,8 @@ import {
   campaignProgress,
   chunk,
   cleanFilters,
-  contactsQuery,
+  contactsSearchBody,
+  createdSkippedNote,
   countInvalid,
   decodeCsvBytes,
   defaultMapping,
@@ -105,11 +106,43 @@ test("cleanFilters keeps only what narrows the list; the query carries it as JSO
     order: "created_desc",
   });
   assert.deepEqual(f, { regions: ["riyadh"], sent: "never" });
-  const q = new URLSearchParams(contactsQuery({ regions: ["riyadh"] }, 50, 100));
-  assert.deepEqual(JSON.parse(q.get("filters") ?? ""), { regions: ["riyadh"] });
-  assert.equal(q.get("limit"), "50");
-  assert.equal(q.get("offset"), "100");
+  assert.deepEqual(contactsSearchBody({ regions: ["riyadh"], q: "  ", kind: "any" }, 50, 100), {
+    filters: { regions: ["riyadh"] },
+    limit: 50,
+    offset: 100,
+  });
   assert.equal(activeFilterCount({ regions: ["riyadh"], template: "t", templateMode: "sent", order: "name" }), 2);
+});
+
+test("cleanFilters (review C1): a template with no mode is sent as templateMode not_sent, like the dropdown shows", () => {
+  assert.deepEqual(cleanFilters({ template: "promo_b" }), { template: "promo_b", templateMode: "not_sent" });
+  assert.deepEqual(cleanFilters({ template: "promo_b", templateMode: "sent" }), { template: "promo_b", templateMode: "sent" });
+  assert.equal(sameFilters({ template: "promo_b" }, { template: "promo_b", templateMode: "not_sent" }), true);
+  assert.equal(sameFilters({ template: "promo_b" }, { template: "promo_b", templateMode: "sent" }), false);
+});
+
+test("the contact list searches by POST (review M2): no filters, name or phone in a URL", () => {
+  const src = readFileSync(new URL("./ContactsTab.tsx", import.meta.url), "utf8");
+  assert.equal(/`contacts\?/.test(src), false, "no GET contacts?… left");
+  assert.ok(src.includes('call<{ rows: ContactRow[]; total: number }>("contacts/search", jsonInit("POST", contactsSearchBody('), "the page list");
+  assert.equal(/\bcontacts\?filters=/.test(src.replace(/\/\*[\s\S]*?\*\//g, "")), false);
+  // the GET list is gone (a 405 now): no page of this folder may still ask for it
+  for (const f of readdirSync(new URL(".", import.meta.url)).filter((n) => n.endsWith(".tsx"))) {
+    const code = readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
+    assert.equal(/["'`]contacts\?/.test(code), false, `${f} still calls GET contacts?…`);
+    assert.equal(/call<[^>]*>\(\s*["'`]contacts["'`]\s*\)/.test(code), false, `${f} calls GET contacts`);
+  }
+});
+
+test("SettingsTab (review I2 / M10): the shared-number note, and the interval floor of 2 s", () => {
+  const src = readFileSync(new URL("./SettingsTab.tsx", import.meta.url), "utf8");
+  // the exact note under the daily limit (the section hint already said "رموز التسجيل", and the stop label "اتركه")
+  assert.ok(src.includes("هذا الرقم يرسل رموز التسجيل أيضاً، فاترك في الحد اليومي متسعاً لها"), "the note under the daily limit");
+  assert.ok(src.includes("«إيقاف» و«ايقاف» تُضافان دائماً"), "M5: the keywords hint says the two words are always kept");
+  assert.equal(src.includes("أدخل كلمة إيقاف واحدة على الأقل"), false, "M5: an empty list is fine — the server keeps the two words");
+  assert.ok(src.includes("intervalMs < 2000"), "the page refuses under 2 s, like the server");
+  assert.ok(/id="st-interval" type="number" min=\{2\}/.test(src));
+  assert.equal(src.includes("intervalMs < 1000"), false);
 });
 
 test("sameFilters ignores blanks, defaults, key order and list order", () => {
@@ -280,4 +313,27 @@ test("the outreach UI never uses the themed gray tokens for text (dark-mode trap
     assert.doesNotMatch(src, /dangerouslySetInnerHTML/, `${f} must not inject HTML`);
     assert.doesNotMatch(src, /console\.(log|info|debug)\(/, `${f} must not log contact data`);
   }
+});
+
+test("createdSkippedNote (review C3): the create result says who was left out, already-sent among them", () => {
+  assert.equal(createdSkippedNote({ optedOut: 0, alreadySent: 0, missing: 0 }), null);
+  assert.equal(createdSkippedNote(null), null);
+  assert.equal(createdSkippedNote(undefined), null);
+  const note = createdSkippedNote({ optedOut: 2, alreadySent: 5, missing: 1 }) ?? "";
+  assert.match(note, /وصلهم هذا القالب من قبل/);
+  assert.ok(note.includes("5") && note.includes("2") && note.includes("1"), note);
+  const onlySent = createdSkippedNote({ optedOut: 0, alreadySent: 3, missing: 0 }) ?? "";
+  assert.match(onlySent, /وصلهم هذا القالب من قبل/);
+  assert.doesNotMatch(onlySent, /أوقف|حُذف/, "only the non-zero reasons");
+});
+
+test("the campaign pages (builder C's gap): the room left uses the server's dailyLimit and sent24h; the create shows skipped.alreadySent", () => {
+  const tab = readFileSync(new URL("./CampaignsTab.tsx", import.meta.url), "utf8");
+  assert.ok(tab.includes('setDailyLimit(typeof r.body.dailyLimit === "number" ? r.body.dailyLimit : null)'));
+  assert.ok(tab.includes("dailyLimit={dailyLimit}"), "passed to the create form");
+  assert.ok(tab.includes("createdSkippedNote("), "the create result notice");
+  assert.equal(tab.includes("Not in the contract today"), false, "the route returns it now");
+  const create = readFileSync(new URL("./CampaignCreate.tsx", import.meta.url), "utf8");
+  assert.ok(create.includes("const limit = dailyLimit ?? settings?.daily_limit ?? null;"), "the server's number first");
+  assert.ok(create.includes("onCreated(r.body.campaign, r.body.skipped ?? null)"), "skipped reaches the result notice");
 });

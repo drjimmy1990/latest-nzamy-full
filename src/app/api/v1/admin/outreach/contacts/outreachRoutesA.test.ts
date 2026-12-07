@@ -1,7 +1,8 @@
 /**
  * Source pins on builder A's outreach admin routes (import/start,
- * import/[id]/chunk, import/[id]/finish, imports, contacts GET / POST,
- * contacts/pick, contacts/[id] PATCH, facets, settings GET / PUT).
+ * import/[id]/chunk, import/[id]/finish, imports, contacts POST,
+ * contacts/search POST, contacts/pick, contacts/[id] PATCH, facets, settings
+ * GET / PUT).
  *
  * The routes import next/server and the Supabase clients, so `node --test`
  * cannot run them; as in src/lib/auth/adminRouteGates.test.ts, the source is
@@ -39,7 +40,7 @@ const HANDLERS: { file: string; method: string; write: string | null; audited: b
   { file: "import/[id]/chunk/route.ts", method: "POST", write: '.rpc("outreach_merge_contacts"', audited: false },
   { file: "import/[id]/finish/route.ts", method: "POST", write: ".update(", audited: true },
   { file: "imports/route.ts", method: "GET", write: null, audited: false },
-  { file: "contacts/route.ts", method: "GET", write: null, audited: false },
+  { file: "contacts/search/route.ts", method: "POST", write: null, audited: false },
   { file: "contacts/route.ts", method: "POST", write: '.rpc("outreach_merge_contacts"', audited: true },
   { file: "contacts/pick/route.ts", method: "POST", write: null, audited: false },
   { file: "contacts/[id]/route.ts", method: "PATCH", write: ".update(", audited: true },
@@ -82,6 +83,15 @@ test("every builder A route answers a fixed Arabic error, never the database's t
   }
 });
 
+test("import/start (review M9): the audit row has no file name — the extension and the row count only", () => {
+  const body = handler("import/start/route.ts", "POST");
+  const audit = body.slice(body.indexOf("await logAdminAction("));
+  const after = audit.slice(audit.indexOf("after:"), audit.indexOf("});"));
+  assert.equal(/file_name|fileName/.test(after.replace("auditFileExt(input.fileName)", "")), false, "no raw file name in the audit row");
+  assert.ok(after.includes("file_ext: auditFileExt(input.fileName)"));
+  assert.ok(after.includes("rows_total: input.rowsTotal"));
+});
+
 test("chunk: every row re-validated before the merge; a closed import is a 409", () => {
   const body = handler("import/[id]/chunk/route.ts", "POST");
   const parseAt = body.indexOf("parseChunkRows(body)");
@@ -113,10 +123,19 @@ test("pick: the body through parsePick (opted-out always dropped) before the sea
   assert.ok(body.includes("p_offset: 0"));
 });
 
-test("contacts GET: filters through parseListQuery; the list is never random", () => {
-  const body = handler("contacts/route.ts", "GET");
-  assert.ok(body.indexOf("parseListQuery(request.nextUrl.searchParams)") < body.indexOf('.rpc("outreach_search"'));
+test("contacts/search POST (review M2): the body through parseSearch before the search; never random", () => {
+  const body = handler("contacts/search/route.ts", "POST");
+  const parseAt = body.indexOf("parseSearch(body)");
+  assert.ok(parseAt > -1 && parseAt < body.indexOf('.rpc("outreach_search"'));
+  assert.ok(body.includes("p: input.filters"));
   assert.equal(body.includes("p_random: true"), false);
+  assert.ok(/"error" in input\) return NextResponse\.json\(\{ error: input\.error \}, \{ status: 400 \}\)/.test(body), "a bad body (oversized filters, M13) is a 400");
+});
+
+test("contacts/route.ts (review M2): no GET list any more — the search text never rides in a URL", () => {
+  const code = codeOnly(readFileSync(join(OUTREACH, "contacts/route.ts"), "utf8"));
+  assert.equal(/export async function GET\(/.test(code), false);
+  assert.ok(/export async function POST\(/.test(code), "the manual add stays");
 });
 
 test("contacts POST: source manual through parseManualAdd; the audit row carries a masked phone only", () => {
@@ -125,6 +144,16 @@ test("contacts POST: source manual through parseManualAdd; the audit row carries
   assert.ok(body.includes("p_import: null"));
   assert.ok(body.includes("phone: maskPhone(row.phone_e164)"));
   assert.equal(/after:[^}]*full_name/.test(body), false, "no name in the audit row");
+});
+
+test("contacts POST doc (review M7): says what the merge does — a non-blank value overwrites, a blank never does", () => {
+  // the RAW source: codeOnly() strips the comment this pins
+  const raw = readFileSync(join(OUTREACH, "contacts/route.ts"), "utf8");
+  const doc = raw.slice(raw.indexOf("/**"), raw.indexOf("*/")).replace(/\s*\n\s*\*\s*/g, " ");
+  assert.equal(/fills its blanks/.test(doc), false, "the merge overwrites with a non-blank value; it does not only fill blanks");
+  assert.match(doc, /non-blank value overwrites/);
+  assert.match(doc, /blank never/);
+  assert.match(doc, /import_count/, "the manual add counts as an import (import_count + 1, last_imported_at)");
 });
 
 test("contacts/[id] PATCH: the current opt-out read first; optOutPatch decides; before / after audited", () => {

@@ -206,19 +206,40 @@ export function cleanFilters(f: OutreachFilters): OutreachFilters {
       if (v) out[k] = v;
     }
   }
-  // a template mode without a template narrows nothing
+  // a template mode without a template narrows nothing; a template without a
+  // mode means «لم يُرسل لهم», as the dropdown shows (review C1 — the same
+  // rule as sanitizeFilters and outreach_search)
   if (!out.template) delete out.templateMode;
+  else if (out.templateMode !== "sent") out.templateMode = "not_sent";
   // created_desc is the server's default order
   if (out.order === "created_desc") delete out.order;
   return out as OutreachFilters;
 }
 
-export function contactsQuery(f: OutreachFilters, limit: number, offset: number): string {
-  const p = new URLSearchParams();
-  p.set("filters", JSON.stringify(cleanFilters(f)));
-  p.set("limit", String(limit));
-  p.set("offset", String(offset));
-  return p.toString();
+/**
+ * The body of POST contacts/search (review M2): the filters travel in the
+ * body, never in a URL, because they carry the search text (a name or a
+ * phone number) and a query string lands in the access logs.
+ */
+export function contactsSearchBody(f: OutreachFilters, limit: number, offset: number): { filters: OutreachFilters; limit: number; offset: number } {
+  return { filters: cleanFilters(f), limit, offset };
+}
+
+/** POST campaigns' `skipped` (review C3: alreadySent beside optedOut). */
+export type CreateSkipped = { optedOut: number; alreadySent: number; missing: number };
+
+/**
+ * The create result's notice: who the new campaign left out and why, only
+ * the non-zero reasons; null when nobody was left out.
+ */
+export function createdSkippedNote(s: Partial<CreateSkipped> | null | undefined): string | null {
+  if (!s) return null;
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+  const parts: string[] = [];
+  if (n(s.alreadySent)) parts.push(`${fmtNum(n(s.alreadySent))} وصلهم هذا القالب من قبل`);
+  if (n(s.optedOut)) parts.push(`${fmtNum(n(s.optedOut))} أوقفوا رسائل العرض`);
+  if (n(s.missing)) parts.push(`${fmtNum(n(s.missing))} حُذفوا من القائمة`);
+  return parts.length ? `أُنشئت الحملة دون: ${parts.join("، ")}.` : null;
 }
 
 /** Whether two filter sets narrow the list the same way (blank values, key order and list order ignored). */

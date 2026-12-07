@@ -23,11 +23,14 @@ import {
   LAST_SUPER_ADMIN_AR,
   NOT_STAFF_AR,
   OWN_ROLE_AR,
+  ASSIGNABLE_STAFF_ROLES,
+  MARKETING_ROLE_LOCKED_AR,
   STAFF_ROLES_IN_ORDER,
   STAFF_ROLE_LABELS_AR,
   STAFF_ROLES_NOT_READY_AR,
   canRemoveSuperAdmin,
   effectiveRemovedRole,
+  assignableStaffRole,
   inviteStaffRole,
   isSameAccount,
 } from "./staffManagement.ts";
@@ -102,7 +105,8 @@ test("the invite's role: absent means operations; anything outside the three is 
   assert.equal(inviteStaffRole("super_admin"), "super_admin");
   assert.equal(inviteStaffRole("auditor"), "auditor");
   assert.equal(inviteStaffRole("partner_ops"), "partner_ops");
-  assert.equal(inviteStaffRole("marketing"), "marketing");
+  // Locked until the staff checks outside the admin console exclude it (outreach fix pass).
+  assert.equal(inviteStaffRole("marketing"), null);
   for (const bad of ["admin", "Super_Admin", " operations", "Partner_Ops", "partner-ops", "Marketing", "sales", 1, {}, "constructor"]) {
     assert.equal(inviteStaffRole(bad), null, String(bad));
   }
@@ -309,5 +313,24 @@ test("no admin screen still claims every admin has full, undivided authority", (
     for (const claim of ["لا توجد مستويات صلاحية", "لا توجد في المنصة مستويات", "صلاحية إدارية كاملة على المنصة", "غير مُجزّأة"]) {
       assert.equal(code.includes(claim), false, `${rel}: «${claim}»`);
     }
+  }
+});
+
+test("marketing is locked: listed and labelled, but no picker offers it and no write accepts it", () => {
+  assert.ok(STAFF_ROLES_IN_ORDER.includes("marketing"));
+  assert.deepEqual(ASSIGNABLE_STAFF_ROLES, ["super_admin", "partner_ops", "operations", "auditor"]);
+  assert.ok(Object.isFrozen(ASSIGNABLE_STAFF_ROLES));
+  assert.equal(assignableStaffRole("marketing"), null);
+  assert.equal(assignableStaffRole("auditor"), "auditor");
+  assert.equal(assignableStaffRole("Marketing"), null);
+  assert.ok(MARKETING_ROLE_LOCKED_AR.includes("تسويق"));
+  const root = join(import.meta.dirname, "..", "..", "..");
+  const teams = readFileSync(join(root, "src/app/api/v1/admin/teams/route.ts"), "utf8");
+  assert.ok(teams.includes("assignableStaffRole(body.staffRole)"), "the PATCH validates with assignableStaffRole");
+  assert.ok(teams.includes("MARKETING_ROLE_LOCKED_AR"), "the teams route says why marketing is refused");
+  for (const rel of ["src/app/dashboard/admin/tabs/TeamTab.tsx", "src/app/dashboard/admin/team/page.tsx"]) {
+    const code = readFileSync(join(root, rel), "utf8");
+    assert.equal(/STAFF_ROLES_IN_ORDER.map/.test(code), false, rel + ": pickers list ASSIGNABLE_STAFF_ROLES");
+    assert.ok(code.includes("ASSIGNABLE_STAFF_ROLES.map"), rel);
   }
 });

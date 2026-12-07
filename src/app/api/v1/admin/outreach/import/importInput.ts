@@ -3,7 +3,9 @@
  * the pure checks of their bodies, so `node --test` executes them
  * (./importInput.test.ts). The routes import next/server and cannot load there.
  *
- * Nothing here holds personal data: start carries a file name and a format,
+ * Nothing here holds personal data: start carries a file name and a format
+ * (the import row keeps the name for the imports table; the audit row keeps
+ * only its extension — auditFileExt, review M9),
  * finish carries counts and invalid samples of { line, reason } only (no phone,
  * no name — the samples are "masked" by holding neither).
  */
@@ -20,6 +22,17 @@ export type StartInput = { fileName: string | null; format: ImportFormat; rowsTo
 
 function count(v: unknown): number | null {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= ROWS_MAX ? v : null;
+}
+
+/**
+ * Review M9: the admin audit row never stores the file's name (an owner's file
+ * name can carry a person's or a firm's name). Only the lower-cased extension
+ * of 1–8 ASCII letters or digits survives; anything else is null.
+ */
+export function auditFileExt(fileName: string | null): string | null {
+  if (!fileName) return null;
+  const m = /^[^.].*\.([A-Za-z0-9]{1,8})$/.exec(fileName);
+  return m ? m[1].toLowerCase() : null;
 }
 
 /** { fileName, format, rowsTotal } → the import row's fields, or an Arabic error. */

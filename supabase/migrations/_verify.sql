@@ -10425,7 +10425,7 @@ select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stag
 -- A later re-run of 20261127_50 (admin MFA) or 20261220_30 (partner_ops) puts back is_admin() / the role check
 -- without marketing: f again — run 20261230_10 again.
 -- Docker: supabase/tests/rls/outreach_whatsapp.test.sql
-select 'outreach: seven outreach tables (RLS on, no policy, nothing for anon / authenticated) and the settings row; seven functions service role only; bucket outreach-media public 5 MB jpeg/png; platform_staff takes marketing; is_admin() keeps the aal2 clause and leaves marketing out (run 20261230_10)' as check,
+select 'outreach: seven outreach tables (RLS on, no policy, nothing for anon / authenticated) and the settings row (daily_limit default 200, interval floor 2000 ms — review I2 / M10); outreach_webhook_events.state (review C2); ten functions service role only; bucket outreach-media public 5 MB jpeg/png; platform_staff takes marketing; is_admin() keeps the aal2 clause and leaves marketing out (run 20261230_10)' as check,
        coalesce((select pg_catalog.count(*) = 7
                         and pg_catalog.bool_and(c.relrowsecurity)
                         and pg_catalog.bool_and(not pg_catalog.has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE'))
@@ -10438,7 +10438,7 @@ select 'outreach: seven outreach tables (RLS on, no policy, nothing for anon / a
                                   to_regclass('public.outreach_settings'))), false)
        and case when to_regclass('public.outreach_settings') is null then false
                 else (xpath('/row/n/text()', query_to_xml('select count(*) as n from public.outreach_settings where id = 1', false, true, '')))[1]::text = '1' end
-       and coalesce((select pg_catalog.count(*) = 7
+       and coalesce((select pg_catalog.count(*) = 10
                         and pg_catalog.bool_and(not p.prosecdef
                                                 and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
                                                 and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
@@ -10450,7 +10450,19 @@ select 'outreach: seven outreach tables (RLS on, no policy, nothing for anon / a
                                   to_regprocedure('public.outreach_claim_next(uuid, uuid)'),
                                   to_regprocedure('public.outreach_mark_sent(uuid, boolean, text, text, text)'),
                                   to_regprocedure('public.outreach_apply_status(text, text, timestamp with time zone, text)'),
-                                  to_regprocedure('public.outreach_requeue(uuid, text)'))), false)
+                                  to_regprocedure('public.outreach_requeue(uuid, text)'),
+                                  to_regprocedure('public.outreach_sent_24h(timestamp with time zone)'),
+                                  to_regprocedure('public.outreach_webhook_begin(text, text)'),
+                                  to_regprocedure('public.outreach_record_reply(jsonb, text)'))), false)
+       and exists (select 1 from pg_catalog.pg_attribute a
+                    where a.attrelid = to_regclass('public.outreach_webhook_events') and a.attname = 'state' and not a.attisdropped)
+       and coalesce((select pg_catalog.pg_get_expr(d.adbin, d.adrelid) = '200'
+                       from pg_catalog.pg_attrdef d
+                       join pg_catalog.pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+                      where d.adrelid = to_regclass('public.outreach_settings') and a.attname = 'daily_limit'), false)
+       and coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '2000') > 0
+                       from pg_catalog.pg_constraint c
+                      where c.conrelid = to_regclass('public.outreach_settings') and c.conname = 'outreach_settings_interval_check'), false)
        and case when to_regclass('storage.buckets') is null then true
                 else (xpath('/row/ok/text()', query_to_xml(
                         $q$select exists (select 1 from storage.buckets

@@ -10,27 +10,32 @@ import {
   LIST_DEFAULT,
   LIST_MAX,
   optOutPatch,
-  parseListQuery,
   parseManualAdd,
   parseOptOut,
   parsePick,
+  parseSearch,
   PICK_MAX,
   splitTotal,
 } from "./contactsInput.ts";
 
 const NOW = "2026-12-07T10:00:00.000Z";
 
-test("list query: filters from JSON, limit 1..200 (default 50), offset ≥ 0; anything malformed falls back", () => {
-  const q = (s: string) => parseListQuery(new URLSearchParams(s));
-  assert.deepEqual(q(`filters=${encodeURIComponent(JSON.stringify({ kind: "firm", x: 1 }))}&limit=20&offset=40`), {
-    filters: { kind: "firm" },
-    limit: 20,
-    offset: 40,
-  });
-  assert.deepEqual(q(""), { filters: {}, limit: LIST_DEFAULT, offset: 0 });
-  assert.deepEqual(q("filters=%7Bbad&limit=-5&offset=abc"), { filters: {}, limit: LIST_DEFAULT, offset: 0 });
-  assert.equal(q("limit=5000").limit, LIST_MAX);
-  assert.equal(q("limit=0").limit, 1);
+test("search body (review M2): { filters, limit, offset } — limit 1..200 (default 50), offset ≥ 0; a malformed number falls back", () => {
+  assert.deepEqual(parseSearch({ filters: { kind: "firm", x: 1 }, limit: 20, offset: 40 }), { filters: { kind: "firm" }, limit: 20, offset: 40 });
+  assert.deepEqual(parseSearch({}), { filters: {}, limit: LIST_DEFAULT, offset: 0 });
+  assert.deepEqual(parseSearch({ limit: -5, offset: "abc" }), { filters: {}, limit: 1, offset: 0 });
+  assert.deepEqual(parseSearch({ limit: 2.5 }), { filters: {}, limit: LIST_DEFAULT, offset: 0 });
+  assert.equal((parseSearch({ limit: 5000 }) as { limit: number }).limit, LIST_MAX);
+  assert.equal((parseSearch({ limit: 0 }) as { limit: number }).limit, 1);
+  assert.ok("error" in (parseSearch(null) as object));
+  assert.ok("error" in (parseSearch([]) as object));
+});
+
+test("search and pick (review M13): filters over the cap → an error (400), never a silent {} — the list and the pick read them the same way", () => {
+  const big = { cities: Array.from({ length: 2000 }, (_, i) => `مدينة رقم ${i}`) };
+  assert.ok("error" in (parseSearch({ filters: big }) as object), "search");
+  assert.ok("error" in (parsePick({ filters: big, limit: 10 }) as object), "pick");
+  assert.ok("error" in (parseSearch({ filters: "{}" }) as object), "filters as a string");
 });
 
 test("manual add: a Saudi mobile and a name; source manual; the city resolved; nothing else from the body", () => {

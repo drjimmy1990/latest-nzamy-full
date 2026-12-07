@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyReply, foldArabic, STOP_BUTTON_TITLE } from "./replyClassify.ts";
+import { ALWAYS_STOP_KEYWORDS, classifyReply, foldArabic, STOP_BUTTON_TITLE } from "./replyClassify.ts";
 
 // The migration's default stop_keywords.
 const KEYWORDS = ["إيقاف", "ايقاف", "إيقاف العرض", "ايقاف العرض", "stop", "الغاء", "إلغاء"];
@@ -41,8 +41,25 @@ test("«إيقاف العرض» stops even with an empty or custom keyword list;
   assert.equal(classifyReply({ text: STOP_BUTTON_TITLE }, []), "stop");
   assert.equal(classifyReply({ text: "ايقاف العرض" }, []), "stop");
   assert.equal(classifyReply({ text: "كفى" }, ["كفى"]), "stop");
-  assert.equal(classifyReply({ text: "ايقاف" }, ["كفى"]), "text");
-  assert.equal(classifyReply({ text: "ايقاف" }, null as unknown as string[]), "text", "a missing list is not a crash");
+  assert.equal(classifyReply({ text: "stop" }, ["كفى"]), "text", "a custom list replaces the other defaults");
+  assert.equal(classifyReply({ text: "ايقاف" }, null as unknown as string[]), "stop", "a missing list is not a crash, and «ايقاف» still stops");
+});
+
+test("review M5: a typed «إيقاف» / «ايقاف» always stops, whatever the saved list says", () => {
+  assert.deepEqual([...ALWAYS_STOP_KEYWORDS], ["إيقاف", "ايقاف"]);
+  for (const list of [[], ["stop"], ["كفى"], ["إلغاء"]]) {
+    for (const t of ["إيقاف", "ايقاف", " إيقاف. ", "إِيقَاف"]) {
+      assert.equal(classifyReply({ text: t }, list), "stop", `${t} with ${JSON.stringify(list)}`);
+    }
+  }
+});
+
+test("review M5: the stop BUTTON «إيقاف العرض» always stops — by its title, by its payload, with any list", () => {
+  for (const list of [[], ["stop"], ["كفى"]]) {
+    assert.equal(classifyReply({ interactiveId: "إيقاف العرض" }, list), "stop");
+    assert.equal(classifyReply({ interactiveId: "btn_3", text: "إيقاف العرض" }, list), "stop", "an opaque payload with the title as text");
+    assert.equal(classifyReply({ interactiveId: "إيقاف العرض", text: "شكراً" }, list), "stop", "the payload wins over other text");
+  }
 });
 
 test("free text that asks for the video and brochure, or a call", () => {

@@ -428,6 +428,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "outreach/contacts/route.ts", method: "POST", action: "outreach.manage", logs: 1 },
   // a read (outreach_search) sent as a POST because the filters are a body
   { file: "outreach/contacts/pick/route.ts", method: "POST", action: "outreach.manage", logs: 0 },
+  // the contact list's search (review M2): a POST so the search text never rides in a URL
+  { file: "outreach/contacts/search/route.ts", method: "POST", action: "outreach.manage", logs: 0 },
   { file: "outreach/contacts/[id]/route.ts", method: "PATCH", action: "outreach.manage", logs: 1 },
   { file: "outreach/settings/route.ts", method: "PUT", action: "outreach.manage", logs: 1 },
 ];

@@ -4,23 +4,38 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { buildParams, isCampaignTemplate, listTemplates, parseTemplate } from "@/lib/outreach/zernioOutreach";
 import type { OutreachTemplate } from "@/lib/outreach/zernioOutreach";
-import { countByStatus, logOutreachDbError, outreachMediaPrefix, parseCampaignInput } from "@/lib/outreach/campaignCore";
+import {
+  ALREADY_SENT_STATUSES,
+  OUTREACH_DEFAULT_DAILY_LIMIT,
+  chunkIds,
+  countByStatus,
+  logOutreachDbError,
+  outreachMediaPrefix,
+  parseCampaignInput,
+  partitionForCampaign,
+} from "@/lib/outreach/campaignCore";
 import { sanitizeFilters } from "@/lib/outreach/filters";
 
 /**
  * /api/v1/admin/outreach/campaigns — the lawyer WhatsApp campaigns.
  *
- * GET  → { campaigns: (campaign & { counts: Record<status, number> })[] },
- *        the latest 50.
+ * GET  → { campaigns: (campaign & { counts: Record<status, number> })[],
+ *          sent24h, dailyLimit }, the latest 50. sent24h is outreach_sent_24h()
+ *        — the distinct numbers outreach_claim_next counts against the daily
+ *        limit (sent in the last 24 h, plus in-flight 'sending' rows); the page
+ *        shows the room left before a create.
  * POST { name, templateName, templateLanguage, mapping: VarSource[],
  *        headerMediaUrl: string|null, contactIds: string[] (1..500),
  *        filters?: OutreachFilters }
- *      → 201 { campaign, skipped: { optedOut, missing } }
+ *      → 201 { campaign, skipped: { optedOut, alreadySent, missing } }
  *      The template is fetched again from Zernio (it must still be APPROVED
  *      and not AUTHENTICATION); the params are built per contact now, so the
  *      queue holds exactly what will be sent; opted-out contacts are dropped
  *      (and outreach_claim_next skips anyone who opts out later). A header
- *      link must be one of this page's own uploads. Nothing is sent here:
+ *      link must be one of this page's own uploads. Contacts already sent this
+ *      template (templates_sent, or a sending / sent / delivered / read message
+ *      of it — review C3; there is no resend) are dropped too, and the ids are
+ *      read 150 at a time (review M1). Nothing is sent here:
  *      the page sends one message at a time through …/[id]/send-next.
  *
  * outreach.manage; the create is audited (counts only — no names, no numbers).
@@ -71,10 +86,18 @@ export async function GET() {
       if ((rows ?? []).length < PAGE) break;
     }
 
-    return NextResponse.json(
-      { campaigns: list.map((c) => ({ ...c, counts: countByStatus(statuses.get(c.id) ?? []) })) },
-      { headers: NO_STORE },
-    );
+    // Builder C's gap: the room left today, by the claim function's own count.
+    const { data: sent, error: sentError } = await admin.rpc("outreach_sent_24h");
+    const { data: settingsRow, error: settingsError } = await admin.from("outreach_settings").select("daily_limit").eq("id", 1).maybeSingle();
+    if (sentError || settingsError) {
+      logOutreachDbError("admin/outreach/campaigns GET room", sentError ?? settingsError);
+      return NextResponse.json({ error: "تعذّر تحميل الحملات." }, { status: 500 });
+    }
+    const sent24h = Number(sent ?? 0);
+    const dailyLimit = Number((settingsRow as { daily_limit?: unknown } | null)?.daily_limit ?? OUTREACH_DEFAULT_DAILY_LIMIT);
+    const campaignsOut = list.map((c) => ({ ...c, counts: countByStatus(statuses.get(c.id) ?? []) }));
+
+    return NextResponse.json({ campaigns: campaignsOut, sent24h, dailyLimit }, { headers: NO_STORE });
   } catch (err) {
     console.error("[admin/outreach/campaigns GET] unexpected:", err instanceof Error ? err.name : "error");
     return NextResponse.json({ error: "تعذّر تحميل الحملات." }, { status: 500 });
@@ -122,20 +145,48 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = await createServiceClient();
-    const { data: rows, error: contactsError } = await admin
-      .from("outreach_contacts")
-      .select("id, phone_e164, full_name, city, office_name, opted_out_at")
-      .in("id", input.contactIds);
-    if (contactsError) {
-      logOutreachDbError("admin/outreach/campaigns POST contacts", contactsError);
-      return NextResponse.json({ error: "تعذّر قراءة جهات الاتصال." }, { status: 500 });
+    type Row = {
+      id: string;
+      phone_e164: string;
+      full_name: string | null;
+      city: string | null;
+      office_name: string | null;
+      opted_out_at: string | null;
+      templates_sent: string[] | null;
+    };
+    // Review M1: the ids ride in the URL, so 150 at a time.
+    const contacts: Row[] = [];
+    const messaged = new Set<string>();
+    for (const part of chunkIds(input.contactIds)) {
+      const { data: rows, error: contactsError } = await admin
+        .from("outreach_contacts")
+        .select("id, phone_e164, full_name, city, office_name, opted_out_at, templates_sent")
+        .in("id", part);
+      if (contactsError) {
+        logOutreachDbError("admin/outreach/campaigns POST contacts", contactsError);
+        return NextResponse.json({ error: "تعذّر قراءة جهات الاتصال." }, { status: 500 });
+      }
+      contacts.push(...((rows ?? []) as Row[]));
+      // Review C3: who already has this template on its way or delivered (outreach_claim_next's rule).
+      const { data: past, error: pastError } = await admin
+        .from("outreach_messages")
+        .select("contact_id")
+        .in("contact_id", part)
+        .eq("template_name", template.name)
+        .in("status", [...ALREADY_SENT_STATUSES]);
+      if (pastError) {
+        logOutreachDbError("admin/outreach/campaigns POST past messages", pastError);
+        return NextResponse.json({ error: "تعذّر قراءة جهات الاتصال." }, { status: 500 });
+      }
+      for (const m of (past ?? []) as { contact_id: string }[]) messaged.add(m.contact_id);
     }
-    type Row = { id: string; phone_e164: string; full_name: string | null; city: string | null; office_name: string | null; opted_out_at: string | null };
-    const contacts = (rows ?? []) as Row[];
-    const eligible = contacts.filter((c) => !c.opted_out_at);
-    const skipped = { optedOut: contacts.length - eligible.length, missing: input.contactIds.length - contacts.length };
+    const { eligible, optedOut, alreadySent } = partitionForCampaign(contacts, template.name, messaged);
+    const skipped = { optedOut, alreadySent, missing: input.contactIds.length - contacts.length };
     if (eligible.length === 0) {
-      return NextResponse.json({ error: "لا توجد جهة صالحة للإرسال بين المختارين (أوقفوا الرسائل أو حُذفوا)" }, { status: 400 });
+      return NextResponse.json(
+        { error: "لا توجد جهة صالحة للإرسال بين المختارين (أوقفوا الرسائل، أو وصلهم هذا القالب من قبل، أو حُذفوا)" },
+        { status: 400 },
+      );
     }
 
     const messages: { contact_id: string; phone_e164: string; template_name: string; params: string[] }[] = [];
@@ -191,6 +242,7 @@ export async function POST(request: NextRequest) {
         total: messages.length,
         header_image: input.headerMediaUrl !== null,
         skipped_opted_out: skipped.optedOut,
+        skipped_already_sent: skipped.alreadySent,
         skipped_missing: skipped.missing,
       },
     });

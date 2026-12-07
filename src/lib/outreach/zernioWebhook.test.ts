@@ -10,6 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   eventTime,
   handleZernioWebhook,
@@ -37,58 +38,96 @@ function contact(over: Partial<WebhookContact> = {}): WebhookContact {
   return { id: "c-1", full_name: "المحامي محمد عبدالله العتيبي", opted_out_at: null, zernio_conversation_id: "conv_1", ...over };
 }
 
+type StoreStep = "applyStatus" | "findContact" | "settings" | "latestMessageId" | "optOut" | "recordReply" | "setAutoReply" | "finishEvent";
+
 class FakeStore implements WebhookStore {
-  events = new Set<string>();
+  /** outreach_webhook_events: event id → state (review C2: "done" means done, not seen). */
+  events = new Map<string, "processing" | "done">();
   recordFails = false;
   ourWamids = new Map<string, DeliveryStatus>();
   statusCalls: { wamid: string; status: DeliveryStatus; at: string; error: string | null }[] = [];
   contacts: Record<string, WebhookContact> = {};
   settingsRow: WebhookSettings | null = SETTINGS;
   optOuts: { id: string; source: string }[] = [];
-  replies: ReplyRow[] = [];
+  /** another delivery opted the contact out between findContact and optOut */
+  optOutRaced = false;
+  replies: (ReplyRow & { id: string })[] = [];
+  /** outreach_record_reply's atomic reply_count + 1 (review M4) — only when it inserts the row */
   bumps: { id: string; kind: ReplyKind; conversationId: string | null }[] = [];
-  throwOnInsert = false;
+  /** each named step throws once (a transient database error) */
+  failOnce = new Set<StoreStep>();
 
+  private step(name: StoreStep) {
+    if (this.failOnce.delete(name)) throw new Error(`${name}: 08006 connection lost (+966512345678)`);
+  }
   async recordEvent(eventId: string) {
     if (this.recordFails) return "error" as const;
-    if (this.events.has(eventId)) return "duplicate" as const;
-    this.events.add(eventId);
+    const state = this.events.get(eventId);
+    if (state === "done") return "duplicate" as const;
+    if (state === "processing") return "busy" as const;
+    this.events.set(eventId, "processing");
     return "new" as const;
   }
+  async finishEvent(eventId: string) {
+    this.step("finishEvent");
+    this.events.set(eventId, "done");
+  }
+  async releaseEvent(eventId: string) {
+    if (this.events.get(eventId) === "processing") this.events.delete(eventId);
+  }
   async applyStatus(wamid: string, status: DeliveryStatus, at: string, error: string | null) {
+    this.step("applyStatus");
     this.statusCalls.push({ wamid, status, at, error });
     if (!this.ourWamids.has(wamid)) return false;
     this.ourWamids.set(wamid, status);
     return true;
   }
   async findContact(phone: string | null, conversationId: string | null) {
-    if (phone && this.contacts[phone]) return this.contacts[phone];
-    if (conversationId) return Object.values(this.contacts).find((c) => c.zernio_conversation_id === conversationId) ?? null;
-    return null;
+    this.step("findContact");
+    const found =
+      (phone && this.contacts[phone]) ||
+      (conversationId ? Object.values(this.contacts).find((c) => c.zernio_conversation_id === conversationId) : undefined);
+    return found ? { ...found } : null; // a snapshot, as a database read is
   }
   async latestMessageId() {
+    this.step("latestMessageId");
     return "m-1";
   }
   async settings() {
+    this.step("settings");
     return this.settingsRow;
   }
   async optOut(contactId: string, source: "button" | "reply", at: string) {
+    this.step("optOut");
     const c = Object.values(this.contacts).find((x) => x.id === contactId);
+    if (this.optOutRaced && c) c.opted_out_at = c.opted_out_at ?? at;
     if (!c || c.opted_out_at) return false;
     c.opted_out_at = at;
     this.optOuts.push({ id: contactId, source });
     return true;
   }
-  async insertReply(row: ReplyRow) {
-    if (this.throwOnInsert) throw new Error("reply insert: 23502 for +966512345678");
-    this.replies.push(row);
+  async recordReply(row: ReplyRow, conversationId: string | null) {
+    this.step("recordReply");
+    const existing = this.replies.find((r) => r.event_id === row.event_id);
+    if (existing) {
+      return { id: existing.id, autoReplyStatus: existing.auto_reply_status, autoReplyError: existing.auto_reply_error, created: false };
+    }
+    const id = `rep-${this.replies.length + 1}`;
+    this.replies.push({ ...row, id });
+    this.bumps.push({ id: row.contact_id, kind: row.kind, conversationId });
+    return { id, autoReplyStatus: row.auto_reply_status, autoReplyError: row.auto_reply_error, created: true };
   }
-  async bumpContact(c: WebhookContact, kind: ReplyKind, _at: string, conversationId: string | null) {
-    this.bumps.push({ id: c.id, kind, conversationId });
+  async setAutoReply(replyId: string, status: "sent" | "failed" | "skipped", error: string | null) {
+    this.step("setAutoReply");
+    const r = this.replies.find((x) => x.id === replyId);
+    if (r && r.auto_reply_status === null) {
+      r.auto_reply_status = status;
+      r.auto_reply_error = error;
+    }
   }
 }
 
-function harness(opts: { secret?: string | undefined; sendOk?: boolean } = {}) {
+function harness(opts: { secret?: string | undefined; sendOk?: boolean; sendThrowsOnce?: boolean } = {}) {
   const store = new FakeStore();
   const sent: { conversationId: string; text: string }[] = [];
   const logs: string[] = [];
@@ -100,6 +139,10 @@ function harness(opts: { secret?: string | undefined; sendOk?: boolean } = {}) {
       return store;
     },
     sendText: async (conversationId, text) => {
+      if (opts.sendThrowsOnce) {
+        opts.sendThrowsOnce = false;
+        throw new Error("fetch failed"); // the process dies mid-send, nothing went out
+      }
       sent.push({ conversationId, text });
       return opts.sendOk === false ? { ok: false as const, error: "http_422: window closed for +966512345678" } : { ok: true as const };
     },
@@ -275,7 +318,7 @@ test("stop with no stop text set: opted out, nothing sent", async () => {
   assert.equal(h.store.replies[0].auto_reply_status, "skipped");
 });
 
-test("«إيقاف العرض» stops even if the settings row cannot be read (default keywords)", async () => {
+test("«إيقاف العرض» stops even if the settings row is missing (default keywords)", async () => {
   const h = harness();
   h.store.contacts["+966512345678"] = contact();
   h.store.settingsRow = null;
@@ -344,14 +387,138 @@ test("no readable number: the contact is found by its conversation", async () =>
   assert.equal(h.store.replies.length, 1);
 });
 
-test("an error after the dedupe row is logged (masked) and still answered 200", async () => {
+test("review C2: a failed write after the event row is a 503 (logged, masked), the event released, never a 200", async () => {
   const h = harness();
   h.store.contacts["+966512345678"] = contact();
-  h.store.throwOnInsert = true;
+  h.store.failOnce.add("recordReply");
   const r = await h.deliver(received("r14", { text: "شكرا" }));
-  assert.deepEqual(r, { status: 200, body: { received: true, error: "handler_failed" } });
+  assert.deepEqual(r, { status: 503, body: { received: false, retry: true } });
+  assert.equal(h.store.events.has("r14"), false, "released: Zernio's retry re-enters");
   assert.ok(h.logs.some((l) => l.includes("+9665•••••678")));
   assert.ok(h.logs.every((l) => !l.includes("966512345678")));
+  // the retry does the work, once
+  const again = await h.deliver(received("r14", { text: "شكرا" }));
+  assert.equal(again.status, 200);
+  assert.equal(h.store.replies.length, 1);
+  assert.equal(h.store.bumps.length, 1);
+  assert.equal(h.store.events.get("r14"), "done");
+});
+
+test("review C2: a stop whose opt-out write fails → 503; the retry opts out and sends the stop reply once", async () => {
+  const h = harness();
+  h.store.contacts["+966512345678"] = contact();
+  h.store.failOnce.add("optOut");
+  const ev = received("r20", { text: "إيقاف العرض", metadata: { interactiveId: "إيقاف العرض" } });
+  const first = await h.deliver(ev);
+  assert.equal(first.status, 503);
+  assert.equal(h.store.contacts["+966512345678"].opted_out_at, null, "not yet opted out");
+  assert.equal(h.sent.length, 0);
+  assert.equal(h.store.replies.length, 1, "the reply row went in first");
+  assert.equal(h.store.replies[0].auto_reply_status, null);
+
+  const retry = await h.deliver(ev);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.kind, "stop");
+  assert.deepEqual(h.store.optOuts, [{ id: "c-1", source: "button" }]);
+  assert.equal(h.sent.length, 1, "the stop reply, once");
+  assert.equal(h.store.replies.length, 1, "no second reply row (event_id is unique)");
+  assert.equal(h.store.replies[0].auto_reply_status, "sent");
+  assert.equal(h.store.bumps.length, 1, "reply_count + 1 once");
+
+  const replay = await h.deliver(ev);
+  assert.deepEqual(replay, { status: 200, body: { received: true, duplicate: true } }, "done means done");
+  assert.equal(h.sent.length, 1);
+});
+
+test("review C2: when only the final 'done' mark fails, the retry finds the reply row's status set and sends nothing again", async () => {
+  const h = harness();
+  h.store.contacts["+966512345678"] = contact();
+  h.store.failOnce.add("finishEvent");
+  const ev = received("r21", { text: "الفيديو والبروشور" });
+  assert.equal((await h.deliver(ev)).status, 503);
+  assert.equal(h.sent.length, 1);
+  const retry = await h.deliver(ev);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.autoReply, "sent");
+  assert.equal(h.sent.length, 1, "the auto-reply only while auto_reply_status is null");
+  assert.equal(h.store.replies.length, 1);
+  assert.equal(h.store.bumps.length, 1);
+});
+
+test("review C2: a failed auto-reply status write → 503; the settings or message read failing → 503, nothing sent", async () => {
+  for (const step of ["settings", "latestMessageId", "findContact", "setAutoReply"] as const) {
+    const h = harness();
+    h.store.contacts["+966512345678"] = contact();
+    h.store.failOnce.add(step);
+    const r = await h.deliver(received(`r22_${step}`, { text: "الفيديو والبروشور" }));
+    assert.equal(r.status, 503, step);
+    assert.equal(h.store.events.has(`r22_${step}`), false, `${step}: released`);
+    if (step !== "setAutoReply") assert.equal(h.sent.length, 0, `${step}: nothing sent before the failure`);
+  }
+});
+
+test("review C2: a delivery of an event still being handled is a 503 (busy), not a duplicate", async () => {
+  const h = harness();
+  h.store.contacts["+966512345678"] = contact();
+  h.store.events.set("r23", "processing");
+  const r = await h.deliver(received("r23", { text: "إيقاف" }));
+  assert.deepEqual(r, { status: 503, body: { received: false, retry: true } });
+  assert.equal(h.store.optOuts.length + h.store.replies.length + h.sent.length, 0);
+  assert.equal(h.store.events.get("r23"), "processing", "the other delivery's row is left alone");
+});
+
+test("review C2: a stop whose contact was opted out meanwhile (the row just made, optOut false) sends no second stop reply", async () => {
+  const h = harness();
+  h.store.contacts["+966512345678"] = contact();
+  h.store.optOutRaced = true;
+  const r = await h.deliver(received("r24", { text: "إيقاف" }));
+  assert.equal(r.status, 200);
+  assert.equal(h.sent.length, 0);
+  assert.equal(h.store.replies[0].auto_reply_status, "skipped");
+  assert.equal(h.store.replies[0].auto_reply_error, "already_opted_out");
+});
+
+test("review C2: cut off after the opt-out but before the stop reply — the retry still owes and sends it, once", async () => {
+  const h = harness({ sendThrowsOnce: true });
+  h.store.contacts["+966512345678"] = contact();
+  const ev = received("r25", { text: "إيقاف" });
+  assert.equal((await h.deliver(ev)).status, 503);
+  assert.ok(h.store.contacts["+966512345678"].opted_out_at, "the opt-out landed");
+  assert.equal(h.store.replies[0].auto_reply_status, null);
+  const retry = await h.deliver(ev);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.autoReply, "sent");
+  assert.deepEqual(h.sent, [{ conversationId: "conv_1", text: SETTINGS.stop_reply_text }]);
+  assert.equal(h.store.optOuts.length, 1);
+});
+
+test("review M14: a status event whose write fails → 503 and released; the retry applies it", async () => {
+  const h = harness();
+  h.store.ourWamids.set("wamid.OURS", "sent");
+  h.store.failOnce.add("applyStatus");
+  const ev = { id: "s9", event: "message.read", message: { id: "zm_9", platformMessageId: "wamid.OURS" } };
+  assert.deepEqual(await h.deliver(ev), { status: 503, body: { received: false, retry: true } });
+  assert.equal(h.store.events.has("s9"), false);
+  assert.equal(h.store.ourWamids.get("wamid.OURS"), "sent");
+  const retry = await h.deliver(ev);
+  assert.deepEqual(retry, { status: 200, body: { received: true, status: "read", matched: true } });
+  assert.equal(h.store.events.get("s9"), "done");
+});
+
+test("review C2 / M4: the Supabase store — begin / finish / release by RPC, the reply row first with reply_count + 1 in SQL, reads that throw", () => {
+  const src = readFileSync(new URL("./zernioWebhook.ts", import.meta.url), "utf8");
+  const store = src.slice(src.indexOf("export function supabaseWebhookStore("));
+  assert.ok(store.includes('.rpc("outreach_webhook_begin"'), "the event row as processing");
+  assert.ok(store.includes('.rpc("outreach_record_reply"'), "the reply row first; reply_count + 1 in the same statement");
+  assert.equal(store.includes('select("reply_count")'), false, "no read-then-write of reply_count (M4)");
+  assert.equal(store.includes('from("outreach_replies").insert('), false);
+  assert.ok(/\.update\(\{ state: "done" \}\)/.test(store));
+  assert.ok(/\.delete\(\)\s*\.eq\("event_id", eventId\)\s*\.eq\("state", "processing"\)/.test(store), "release only an unfinished row");
+  assert.ok(/\.is\("auto_reply_status", null\)/.test(store), "the auto-reply status set only while null");
+  for (const read of ["async latestMessageId(", "async settings("]) {
+    const body = store.slice(store.indexOf(read), store.indexOf("\n    },", store.indexOf(read)));
+    assert.ok(/if \(error\) throw new Error\(/.test(body), `${read} throws on a database error (null only when the row is missing)`);
+  }
 });
 
 test("a large event is stored trimmed (≤ 16 KB)", async () => {

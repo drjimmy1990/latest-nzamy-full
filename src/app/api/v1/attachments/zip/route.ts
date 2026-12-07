@@ -6,6 +6,8 @@ import { assertRole } from "@/lib/auth/assertRole";
 import { mayDownloadRequestFiles } from "@/lib/requestFileAccess";
 import { checkZipCaps, isZipScope, type ZipScope } from "@/lib/attachmentsZipShared";
 import { staffMfaGate } from "@/lib/auth/staffMfaServer";
+import { readStaffRole } from "@/lib/access-control";
+import { staffDecision } from "@/lib/auth/staffDecision";
 import { clientContractVersions } from "../../client/contracts/_clientRead";
 import {
   archiveFileName,
@@ -124,6 +126,17 @@ async function listRequestFiles(requestId: string): Promise<Listing> {
   }
 
   const isParty = order.requester_user_id === user.id || order.assigned_to === user.id;
+  // Review I1: the admin path (not a party) needs the staff `read` action,
+  // through requireStaff's own role read. A marketing account (outreach.manage
+  // only) is refused; super_admin, auditor and partner_ops keep today's access;
+  // an unread role is a 503, never the files.
+  if (userType === "admin" && !isParty) {
+    const staff = await readStaffRole(user.id);
+    const decision = staffDecision({ isAdmin: true, ...staff }, "read");
+    if (!decision.allowed) {
+      return { response: NextResponse.json({ error: decision.error }, { status: decision.status }) };
+    }
+  }
   const lister = userType === "admin" && !isParty ? admin : supabase;
   const { data: rows, error } = await lister
     .from("attachments")

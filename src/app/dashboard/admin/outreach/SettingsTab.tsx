@@ -83,11 +83,10 @@ export default function SettingsTab({ settings, loadError, onReload, onSaved }: 
     if (brochure && !isHttpsUrl(brochure)) errs.push("رابط البروشور يجب أن يبدأ بـ https://");
     if (!form.auto_reply_text.trim()) errs.push("نص الرد الآلي لا يكون فارغاً.");
     const keywords = parseKeywords(form.stop_keywords);
-    if (keywords.length === 0) errs.push("أدخل كلمة إيقاف واحدة على الأقل.");
     const limit = Number(form.daily_limit);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100000) errs.push("الحد اليومي عدد صحيح بين ١ و١٠٠٠٠٠.");
     const intervalMs = Math.round(Number(form.interval_s) * 1000);
-    if (!Number.isFinite(intervalMs) || intervalMs < 1000 || intervalMs > 60000) errs.push("الفاصل بين رسالتين بين ١ و٦٠ ثانية.");
+    if (!Number.isFinite(intervalMs) || intervalMs < 2000 || intervalMs > 60000) errs.push("الفاصل بين رسالتين بين ٢ و٦٠ ثانية.");
     setProblems(errs);
     if (errs.length > 0) return;
 
@@ -184,6 +183,7 @@ export default function SettingsTab({ settings, loadError, onReload, onSaved }: 
               كلمات الإيقاف (تفصل بينها فاصلة أو سطر جديد)
             </label>
             <textarea id="st-keywords" rows={3} className={inputCls} value={form.stop_keywords} onChange={(e) => set({ stop_keywords: e.target.value })} />
+            <p className="mt-1 text-[11px] leading-5 text-zinc-400">«إيقاف» و«ايقاف» تُضافان دائماً حتى لو حذفتهما، وزر «إيقاف العرض» يوقف دائماً.</p>
           </div>
         </div>
       </section>
@@ -198,12 +198,13 @@ export default function SettingsTab({ settings, loadError, onReload, onSaved }: 
               الحد اليومي (أرقام مختلفة خلال ٢٤ ساعة)
             </label>
             <input id="st-limit" type="number" min={1} max={100000} dir="ltr" className={inputCls} value={form.daily_limit} onChange={(e) => set({ daily_limit: e.target.value })} />
+            <p className="mt-1 text-[11px] leading-5 text-zinc-400">هذا الرقم يرسل رموز التسجيل أيضاً، فاترك في الحد اليومي متسعاً لها (الافتراضي ٢٠٠ من قرابة ٢٥٠).</p>
           </div>
           <div>
             <label className={labelCls} htmlFor="st-interval">
               الفاصل بين رسالتين (بالثواني)
             </label>
-            <input id="st-interval" type="number" min={1} max={60} step={0.5} dir="ltr" className={inputCls} value={form.interval_s} onChange={(e) => set({ interval_s: e.target.value })} />
+            <input id="st-interval" type="number" min={2} max={60} step={0.5} dir="ltr" className={inputCls} value={form.interval_s} onChange={(e) => set({ interval_s: e.target.value })} />
           </div>
         </div>
       </section>

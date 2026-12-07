@@ -4,8 +4,10 @@
  * One shape for the list, the pick and the campaign's saved filters. The
  * database applies them in ONE place, `public.outreach_search` (migration
  * 20261230_10); this file only cleans what a client sends so the function
- * receives known keys with well-formed values. Anything unknown or malformed
- * is dropped, never an error: a stale bookmark still opens the list.
+ * receives known keys with well-formed values. An unknown key or a malformed
+ * value inside the filters is dropped; filters that are not an object, or are
+ * over FILTERS_INPUT_MAX, are an error (a 400 — review M13: never a silent
+ * "no filter", which would list and pick everyone).
  *
  * Pure, imports only its sibling by relative `.ts` path, so `node --test`
  * loads it directly and the routes and the page share it.
@@ -27,6 +29,7 @@ export type OutreachFilters = {
   lastSentBefore?: string; // YYYY-MM-DD (Riyadh calendar)
   lastSentAfter?: string; // YYYY-MM-DD
   template?: string;
+  /** Only with a template; absent → "not_sent" (review C1). */
   templateMode?: "sent" | "not_sent";
   replied?: "any" | "none" | "any_reply" | "video_brochure" | "call_request" | "text";
   registered?: "any" | "yes" | "no";
@@ -39,8 +42,8 @@ const ITEM_CAP = 200;
 const CITIES_MAX = 300;
 const LIST_MAX = 50;
 const COUNT_MAX = 1_000_000;
-/** The longest `filters=` query value read (URL-encoded JSON). */
-export const FILTERS_PARAM_MAX = 16_000;
+/** The longest filters object read, as JSON (search and pick bodies). */
+export const FILTERS_INPUT_MAX = 16_000;
 
 const KINDS = ["any", "lawyer", "firm"] as const;
 const SENT = ["any", "never", "ever"] as const;
@@ -124,8 +127,11 @@ export function sanitizeFilters(x: unknown): OutreachFilters {
   const template = text(o.template, 512);
   if (template) {
     f.template = template;
-    const mode = oneOf(o.templateMode, TEMPLATE_MODES);
-    if (mode) f.templateMode = mode;
+    // Review C1 (2026-12-07): a template with no (or an unknown) mode means
+    // «لم يُرسل لهم» — what the page's dropdown shows by default and what
+    // outreach_search reads when the mode is absent. Written out so the
+    // client, this file and the SQL never disagree again.
+    f.templateMode = oneOf(o.templateMode, TEMPLATE_MODES) ?? "not_sent";
   }
 
   const replied = oneOf(o.replied, REPLIED);
@@ -138,12 +144,21 @@ export function sanitizeFilters(x: unknown): OutreachFilters {
   return f;
 }
 
-/** The `filters=` query value (URL-decoded JSON) → clean filters; anything unreadable → {}. */
-export function parseFiltersParam(raw: string | null | undefined): OutreachFilters {
-  if (typeof raw !== "string" || raw.length === 0 || raw.length > FILTERS_PARAM_MAX) return {};
+/**
+ * A request body's `filters` (contacts/search, contacts/pick) → clean filters.
+ * Absent or null → {} (no filter asked for). Not an object, or longer than
+ * FILTERS_INPUT_MAX as JSON → an Arabic error the route answers with a 400
+ * (review M13: the list and the pick must never quietly drop the filters).
+ */
+export function parseFiltersInput(x: unknown): { filters: OutreachFilters } | { error: string } {
+  if (x === undefined || x === null) return { filters: {} };
+  if (typeof x !== "object" || Array.isArray(x)) return { error: "الفلاتر غير صالحة" };
+  let size: number;
   try {
-    return sanitizeFilters(JSON.parse(raw));
+    size = JSON.stringify(x).length;
   } catch {
-    return {};
+    return { error: "الفلاتر غير صالحة" };
   }
+  if (size > FILTERS_INPUT_MAX) return { error: "الفلاتر أطول من المسموح. قلّل المدن أو القوائم المختارة." };
+  return { filters: sanitizeFilters(x) };
 }

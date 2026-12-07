@@ -7,14 +7,20 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
+  ALREADY_SENT_STATUSES,
   CAMPAIGN_MAX_CONTACTS,
+  CONTACT_IDS_CHUNK,
+  OUTREACH_DEFAULT_DAILY_LIMIT,
+  chunkIds,
   claimMeaning,
   countByStatus,
   isOwnMediaUrl,
   isUuid,
   outreachMediaPrefix,
   parseCampaignInput,
+  partitionForCampaign,
   pickConversations,
 } from "./campaignCore.ts";
 
@@ -125,4 +131,68 @@ test("pickConversations: distinct, at most five, shuffled by the injected random
   assert.deepEqual(pickConversations(rows, 5, () => 0.999), ["a", "b", "c", "d", "e"], "random → 1 keeps the order");
   assert.notDeepEqual(pickConversations(rows, 5, () => 0), ["a", "b", "c", "d", "e"]);
   assert.deepEqual(pickConversations([], 5), []);
+});
+
+
+// ─── review M1 / C3 / I2 / builder C's gap ──────────────────────────────────
+
+function campaignsRoute(): string {
+  const src = readFileSync(new URL("../../app/api/v1/admin/outreach/campaigns/route.ts", import.meta.url), "utf8");
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+}
+function routeHandler(method: string): string {
+  const code = campaignsRoute();
+  const start = code.indexOf(`export async function ${method}(`);
+  assert.ok(start > -1, method);
+  const next = code.indexOf("\nexport ", start + 1);
+  return code.slice(start, next === -1 ? code.length : next);
+}
+
+test("chunkIds (review M1): 150 ids per .in() — 500 uuids in one URL can pass a proxy's limit", () => {
+  assert.equal(CONTACT_IDS_CHUNK, 150);
+  const ids = Array.from({ length: 500 }, (_, i) => `id${i}`);
+  const parts = chunkIds(ids);
+  assert.deepEqual(parts.map((p) => p.length), [150, 150, 150, 50]);
+  assert.deepEqual(parts.flat(), ids, "every id once, in order");
+  assert.deepEqual(chunkIds([]), []);
+  assert.deepEqual(chunkIds(["a", "b", "c"], 2), [["a", "b"], ["c"]]);
+});
+
+test("partitionForCampaign (review C3): opted-out and already-sent contacts are dropped and counted apart", () => {
+  const rows = [
+    { id: "a", opted_out_at: null, templates_sent: [] },
+    { id: "b", opted_out_at: "2026-12-01T00:00:00Z", templates_sent: ["promo"] },
+    { id: "c", opted_out_at: null, templates_sent: ["promo", "other"] },
+    { id: "d", opted_out_at: null, templates_sent: ["other"] },
+    { id: "e", opted_out_at: null, templates_sent: null },
+  ];
+  const r = partitionForCampaign(rows, "promo", new Set(["d"]));
+  assert.deepEqual(r.eligible.map((c) => c.id), ["a", "e"]);
+  assert.equal(r.optedOut, 1, "an opted-out contact counts as opted out, whatever it was sent");
+  assert.equal(r.alreadySent, 2, "c (templates_sent) and d (a sending/sent/delivered/read message)");
+  assert.deepEqual(partitionForCampaign(rows, "other", new Set()).eligible.map((c) => c.id), ["a", "e"]);
+  assert.deepEqual([...ALREADY_SENT_STATUSES], ["sending", "sent", "delivered", "read"], "the claim function's rule");
+});
+
+test("campaigns POST (review M1 / C3): contacts and their past messages read 150 ids at a time; already-sent dropped and reported", () => {
+  const body = routeHandler("POST");
+  assert.ok(/for \(const part of chunkIds\(input\.contactIds\)\)[\s\S]{0,400}\.from\("outreach_contacts"\)[\s\S]{0,200}\.in\("id", part\)/.test(body), "contacts read by chunk");
+  assert.equal(body.includes('.in("id", input.contactIds)'), false, "no single 500-id .in()");
+  assert.ok(body.includes("templates_sent"), "the contact read carries templates_sent");
+  assert.ok(
+    /\.from\("outreach_messages"\)[\s\S]{0,300}\.in\("contact_id", part\)[\s\S]{0,200}\.eq\("template_name", template\.name\)[\s\S]{0,200}\.in\("status", \[\.\.\.ALREADY_SENT_STATUSES\]\)/.test(body),
+    "past messages of this template, by chunk",
+  );
+  assert.ok(body.includes("partitionForCampaign(contacts, template.name, messaged)"));
+  assert.ok(/skipped = \{ optedOut\b[^}]*\balreadySent\b[^}]*\bmissing: /.test(body), "skipped.alreadySent beside skipped.optedOut");
+  assert.ok(body.includes("skipped_already_sent: skipped.alreadySent"), "the audit row counts it too");
+});
+
+test("campaigns GET (builder C's gap): sent24h by the claim function's rule, and the daily limit", () => {
+  const body = routeHandler("GET");
+  assert.ok(body.includes('.rpc("outreach_sent_24h")'), "the same SQL rule as outreach_claim_next");
+  assert.ok(body.includes('.from("outreach_settings")') && body.includes('.select("daily_limit")'));
+  assert.ok(/\{ campaigns: [^\n]*, sent24h, dailyLimit \}/.test(body), "both in the answer");
+  assert.ok(body.includes("OUTREACH_DEFAULT_DAILY_LIMIT"), "the migration's default when the row is missing");
+  assert.equal(OUTREACH_DEFAULT_DAILY_LIMIT, 200, "review I2: the seed's 200");
 });

@@ -3,14 +3,17 @@
 /**
  * «الحملات» — the new-campaign form (when contacts were picked), the list of
  * campaigns with their counts per status, and one campaign's page.
- *   GET campaigns → { campaigns: (campaign & { counts })[] }
+ *   GET campaigns → { campaigns: (campaign & { counts })[], sent24h, dailyLimit }
+ * (the room left today, shown before a create). After a create, the campaign's
+ * page opens with a notice of who was left out (review C3: already sent this
+ * template, opted out, deleted).
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, PaperPlaneTilt } from "@phosphor-icons/react";
 import { call } from "./api";
 import CampaignCreate from "./CampaignCreate";
 import CampaignDetail from "./CampaignDetail";
-import { CAMPAIGN_STATUS_AR, campaignProgress, fmtDateTime, fmtNum } from "./outreachUi";
+import { CAMPAIGN_STATUS_AR, campaignProgress, createdSkippedNote, fmtDateTime, fmtNum } from "./outreachUi";
 import type { CampaignSender } from "./useCampaignSender";
 import type { Campaign, OutreachSettings, PickedSet } from "./types";
 import { Badge, CAMPAIGN_TONE, Loading, Notice, btnGhost, btnPrimary, card, td, th } from "./ui";
@@ -29,14 +32,16 @@ type Props = {
 export default function CampaignsTab({ picked, clearPicked, settings, settingsError, sender, openId, setOpenId, goToContacts }: Props) {
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
   const [sent24h, setSent24h] = useState<number | null>(null);
+  const [dailyLimit, setDailyLimit] = useState<number | null>(null);
+  const [created, setCreated] = useState<{ id: string; note: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const r = await call<{ campaigns: Campaign[]; sent24h?: number }>("campaigns");
+    const r = await call<{ campaigns: Campaign[]; sent24h?: number; dailyLimit?: number }>("campaigns");
     if (r.ok && Array.isArray(r.body?.campaigns)) {
       setCampaigns(r.body.campaigns);
-      // Not in the contract today; shown as the daily-limit room only if a route adds it.
       setSent24h(typeof r.body.sent24h === "number" ? r.body.sent24h : null);
+      setDailyLimit(typeof r.body.dailyLimit === "number" ? r.body.dailyLimit : null);
       setError(null);
     } else {
       setError(r.ok ? "وصلت قائمة الحملات بصيغة غير متوقعة." : r.error);
@@ -50,16 +55,20 @@ export default function CampaignsTab({ picked, clearPicked, settings, settingsEr
 
   if (openId) {
     return (
-      <CampaignDetail
-        key={openId}
-        id={openId}
-        sender={sender}
-        onBack={() => {
-          setOpenId(null);
-          void load();
-        }}
-        onChanged={() => void load()}
-      />
+      <div className="space-y-4">
+        {created && created.id === openId ? <Notice tone="info">{created.note}</Notice> : null}
+        <CampaignDetail
+          key={openId}
+          id={openId}
+          sender={sender}
+          onBack={() => {
+            setCreated(null);
+            setOpenId(null);
+            void load();
+          }}
+          onChanged={() => void load()}
+        />
+      </div>
     );
   }
 
@@ -71,8 +80,11 @@ export default function CampaignsTab({ picked, clearPicked, settings, settingsEr
           clearPicked={clearPicked}
           settings={settings}
           sent24h={sent24h}
+          dailyLimit={dailyLimit}
           goToContacts={goToContacts}
-          onCreated={(c) => {
+          onCreated={(c, skipped) => {
+            const note = createdSkippedNote(skipped);
+            setCreated(note ? { id: c.id, note } : null);
             void load();
             setOpenId(c.id);
           }}

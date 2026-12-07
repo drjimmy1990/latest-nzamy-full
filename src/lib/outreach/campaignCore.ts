@@ -103,6 +103,55 @@ export function parseCampaignInput(
   return { ok: true, value: { name, templateName, templateLanguage, mapping, headerMediaUrl, contactIds: ids, filters: b.filters ?? null } };
 }
 
+/**
+ * Review M1: PostgREST puts `.in()` ids in the URL; 500 uuids (~18.5 KB) can
+ * pass a proxy's line limit, so the create route reads 150 at a time (~5.5 KB).
+ */
+export const CONTACT_IDS_CHUNK = 150;
+
+export function chunkIds<T>(ids: readonly T[], size: number = CONTACT_IDS_CHUNK): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+}
+
+/** Review I2: the migration's seed of outreach_settings.daily_limit (and the claim's fallback). */
+export const OUTREACH_DEFAULT_DAILY_LIMIT = 200;
+
+/**
+ * Review C3: a message in one of these states means the template went (or is
+ * going) out to that contact — outreach_claim_next's rule, the same list.
+ */
+export const ALREADY_SENT_STATUSES = ["sending", "sent", "delivered", "read"] as const;
+
+/**
+ * Review C3: the contacts a new campaign drops — opted out first, then those
+ * already sent this template (in contacts.templates_sent, or with a message of
+ * it in ALREADY_SENT_STATUSES: `messaged`). No resend flag.
+ */
+export function partitionForCampaign<T extends { id: string; opted_out_at: string | null; templates_sent?: unknown }>(
+  contacts: readonly T[],
+  templateName: string,
+  messaged: ReadonlySet<string>,
+): { eligible: T[]; optedOut: number; alreadySent: number } {
+  const eligible: T[] = [];
+  let optedOut = 0;
+  let alreadySent = 0;
+  for (const c of contacts) {
+    if (c.opted_out_at) {
+      optedOut += 1;
+      continue;
+    }
+    const sent = Array.isArray(c.templates_sent) && c.templates_sent.includes(templateName);
+    if (sent || messaged.has(c.id)) {
+      alreadySent += 1;
+      continue;
+    }
+    eligible.push(c);
+  }
+  return { eligible, optedOut, alreadySent };
+}
+
 // ─── send-next ───────────────────────────────────────────────────────────────
 
 export type ClaimedMessage = {

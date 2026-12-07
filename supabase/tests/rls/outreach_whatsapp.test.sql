@@ -33,6 +33,10 @@
 -- lines → «T0 FAIL: the outreach tables / functions do not exist».
 -- Every assertion RAISES on failure; the last line is «outreach_whatsapp: ALL PASS».
 -- All rows are invented (no owner data).
+-- Final-review fix pass (2026-12-07): T3 C1 (a template with no mode = not
+-- sent it); T5 the 2000 ms floor (M10); T10 C3 (already sent → skipped) and
+-- outreach_sent_24h(); T11 / T11b C2 + M4 (webhook_begin, record_reply, two
+-- concurrent replies both counted); T9 I2 / M10 (seed 200, under 2000 refused).
 \set ON_ERROR_STOP on
 
 -- ── T0: the objects exist ───────────────────────────────────────────────────
@@ -99,7 +103,9 @@ begin
   foreach fn in array array['public.outreach_merge_contacts(jsonb, uuid, integer)', 'public.outreach_search(jsonb, integer, integer, boolean)',
                             'public.outreach_facets()', 'public.outreach_claim_next(uuid, uuid)',
                             'public.outreach_mark_sent(uuid, boolean, text, text, text)',
-                            'public.outreach_apply_status(text, text, timestamptz, text)', 'public.outreach_requeue(uuid, text)'] loop
+                            'public.outreach_apply_status(text, text, timestamptz, text)', 'public.outreach_requeue(uuid, text)',
+                            'public.outreach_sent_24h(timestamptz)', 'public.outreach_webhook_begin(text, text)',
+                            'public.outreach_record_reply(jsonb, text)'] loop
     foreach r in array array['public', 'anon', 'authenticated'] loop
       if has_function_privilege(r, fn, 'EXECUTE') then
         raise exception 'T1 FAIL: % can execute %', r, fn;
@@ -129,6 +135,12 @@ begin
   begin perform * from public.outreach_search('{}'::jsonb, 10, 0, false); raise exception 'T1 FAIL: authenticated ran outreach_search';
   exception when insufficient_privilege then null; end;
   begin perform public.outreach_merge_contacts('[]'::jsonb, null); raise exception 'T1 FAIL: authenticated ran outreach_merge_contacts';
+  exception when insufficient_privilege then null; end;
+  begin perform public.outreach_webhook_begin('e', null); raise exception 'T1 FAIL: authenticated ran outreach_webhook_begin';
+  exception when insufficient_privilege then null; end;
+  begin perform public.outreach_record_reply('{}'::jsonb, null); raise exception 'T1 FAIL: authenticated ran outreach_record_reply';
+  exception when insufficient_privilege then null; end;
+  begin perform public.outreach_sent_24h(); raise exception 'T1 FAIL: authenticated ran outreach_sent_24h';
   exception when insufficient_privilege then null; end;
 end $$;
 reset role;
@@ -356,8 +368,15 @@ begin
   if pg_temp.phones('{"sent":"ever"}') <> '+966500000004' then raise exception 'T3 FAIL: sent ever'; end if;
   if pg_temp.phones('{"sent":"never"}') <> '+966500000002,+966500000005,+966500000006' then raise exception 'T3 FAIL: sent never'; end if;
   if pg_temp.phones('{"sentCountMin":1,"sentCountMax":1}') <> '+966500000004' then raise exception 'T3 FAIL: sent count range'; end if;
-  if pg_temp.phones('{"template":"promo_b"}') <> '+966500000004' then raise exception 'T3 FAIL: template sent'; end if;
+  -- review C1: a template with no mode means not_sent (the page's default) — it excludes contacts already sent it
+  if pg_temp.phones('{"template":"promo_b"}') <> '+966500000002,+966500000005,+966500000006' then
+    raise exception 'T3 FAIL: template, no mode must exclude contacts already sent it (C1): %', pg_temp.phones('{"template":"promo_b"}');
+  end if;
+  if pg_temp.phones('{"template":"promo_b","templateMode":"sent"}') <> '+966500000004' then raise exception 'T3 FAIL: template sent'; end if;
   if pg_temp.phones('{"template":"promo_b","templateMode":"not_sent"}') <> '+966500000002,+966500000005,+966500000006' then raise exception 'T3 FAIL: template not_sent'; end if;
+  if pg_temp.phones('{"template":"promo_b","templateMode":"bogus"}') <> '+966500000002,+966500000005,+966500000006' then
+    raise exception 'T3 FAIL: only an exact "sent" means sent (C1)';
+  end if;
   if pg_temp.phones('{"lastSentBefore":"2026-11-16"}') <> '+966500000004' then raise exception 'T3 FAIL: lastSentBefore'; end if;
   if pg_temp.phones('{"lastSentBefore":"2026-11-15"}') <> '' then raise exception 'T3 FAIL: lastSentBefore is exclusive of the day'; end if;
   if pg_temp.phones('{"lastSentAfter":"2026-11-15"}') <> '+966500000004' then raise exception 'T3 FAIL: lastSentAfter (Riyadh day)'; end if;
@@ -432,7 +451,8 @@ begin
 end $$;
 
 -- ── T5: claim_next ──────────────────────────────────────────────────────────
-update public.outreach_settings set send_interval_ms = 1000, daily_limit = 3 where id = 1;
+-- review M10: the interval floor is 2000 ms (1000 is refused now — T9)
+update public.outreach_settings set send_interval_ms = 2000, daily_limit = 3 where id = 1;
 insert into public.outreach_campaigns (id, name, template_name, template_language, header_media_url, total) values
   ('22222222-0000-0000-0000-000000000001', 'حملة ١', 'promo_c', 'ar', 'https://example.test/h.jpg', 4),
   ('22222222-0000-0000-0000-000000000002', 'حملة موقوفة', 'promo_c', 'ar', null, 0),
@@ -481,7 +501,7 @@ begin
 
   -- the interval holds
   r := public.outreach_claim_next('22222222-0000-0000-0000-000000000001', null);
-  if not (r ? 'wait_ms') or (r ->> 'wait_ms')::int not between 1 and 1000 then
+  if not (r ? 'wait_ms') or (r ->> 'wait_ms')::int not between 1 and 2000 then
     raise exception 'T5 FAIL: no interval wait right after a claim: %', r;
   end if;
   raise notice 'T5a PASS: paused / cancelled stopped, unknown campaign refused, opted-out queued row skipped, oldest claimed, ready → sending, interval wait %', r;
@@ -739,11 +759,179 @@ begin
 end $$;
 reset role;
 
+-- ── T10: review C3 — a contact that already has the template is never claimed for it ─
+reset role;
+update public.outreach_settings set daily_limit = 1000, send_interval_ms = 2000 where id = 1;
+update public.outreach_messages set claimed_at = claimed_at - interval '1 hour' where claimed_at is not null;
+insert into public.outreach_campaigns (id, name, template_name, template_language, total) values
+  ('22222222-0000-0000-0000-0000000000c3', 'حملة سابقة', 'promo_e', 'ar', 2),
+  ('22222222-0000-0000-0000-0000000000c4', 'حملة جديدة', 'promo_e', 'ar', 4);
+-- P2 was sent promo_e before (templates_sent); the earlier campaign still has
+-- P4 in flight (sending) and only a FAILED try for P5
+update public.outreach_contacts set templates_sent = templates_sent || '{promo_e}' where phone_e164 = '+966500000002';
+insert into public.outreach_messages (campaign_id, contact_id, phone_e164, template_name, status, claimed_at, failed_at)
+  select '22222222-0000-0000-0000-0000000000c3', c.id, c.phone_e164, 'promo_e', x.st,
+         now() - interval '30 seconds', case when x.st = 'failed' then now() end
+    from (values ('+966500000004', 'sending'), ('+966500000005', 'failed')) as x(p, st)
+    join public.outreach_contacts c on c.phone_e164 = x.p;
+insert into public.outreach_messages (campaign_id, contact_id, phone_e164, template_name, queued_at)
+  select '22222222-0000-0000-0000-0000000000c4', c.id, c.phone_e164, 'promo_e', now() - (interval '1 minute' * (10 - x.n))
+    from (values ('+966500000002', 1), ('+966500000004', 2), ('+966500000005', 3), ('+966500000006', 4)) as x(p, n)
+    join public.outreach_contacts c on c.phone_e164 = x.p;
+do $$
+declare
+  r jsonb; rows text; manual integer;
+begin
+  r := public.outreach_claim_next('22222222-0000-0000-0000-0000000000c4', null);
+  if r -> 'message' ->> 'phone_e164' is distinct from '+966500000005' then
+    raise exception 'T10 FAIL: the claim must pass over P2 (templates_sent) and P4 (in flight elsewhere) and take P5 (only a failed try): %', r;
+  end if;
+  select string_agg(oc.phone_e164 || '=' || m.status || '/' || coalesce(m.error, ''), ',' order by oc.phone_e164) into rows
+    from public.outreach_messages m join public.outreach_contacts oc on oc.id = m.contact_id
+   where m.campaign_id = '22222222-0000-0000-0000-0000000000c4';
+  if rows <> '+966500000002=skipped/already_sent,+966500000004=skipped/already_sent,+966500000005=sending/,+966500000006=queued/' then
+    raise exception 'T10 FAIL: the queue after the claim: %', rows;
+  end if;
+  perform public.outreach_mark_sent((r -> 'message' ->> 'id')::uuid, true, 'wamid.T10', null, null);
+
+  -- builder C's gap: outreach_sent_24h() is the claim's own daily-limit count
+  manual := (select count(distinct m.phone_e164) from public.outreach_messages m
+              where m.sent_at > now() - interval '24 hours' or m.status = 'sending');
+  if public.outreach_sent_24h() <> manual or manual < 2 then
+    raise exception 'T10 FAIL: outreach_sent_24h() % vs the rule %', public.outreach_sent_24h(), manual;
+  end if;
+  update public.outreach_messages set claimed_at = claimed_at - interval '10 seconds' where claimed_at is not null;
+  update public.outreach_settings set daily_limit = public.outreach_sent_24h() where id = 1;
+  r := public.outreach_claim_next('22222222-0000-0000-0000-0000000000c4', null);
+  if r is distinct from jsonb_build_object('daily_limit', true, 'sent_24h', public.outreach_sent_24h(), 'limit', public.outreach_sent_24h()) then
+    raise exception 'T10 FAIL: the claim''s count is not outreach_sent_24h(): %', r;
+  end if;
+  update public.outreach_settings set daily_limit = 1000 where id = 1;
+  r := public.outreach_claim_next('22222222-0000-0000-0000-0000000000c4', null);
+  if r -> 'message' ->> 'phone_e164' is distinct from '+966500000006' then
+    raise exception 'T10 FAIL: the next claim must be P6: %', r;
+  end if;
+  raise notice 'T10 PASS: claim skips a contact whose templates_sent has the template or with another message of it sending (already_sent); a failed earlier try does not block; outreach_sent_24h() = the claim''s daily-limit count (%)', manual;
+end $$;
+
+-- ── T11: review C2 / M4 — the webhook's event row and reply row ──────────────
+do $$
+declare
+  r jsonb; r2 jsonb; c record; p6 uuid;
+begin
+  if public.outreach_webhook_begin('evt_A', 'message.received') <> 'new'
+     or (select state from public.outreach_webhook_events where event_id = 'evt_A') <> 'processing' then
+    raise exception 'T11 FAIL: begin must open the event as processing';
+  end if;
+  if public.outreach_webhook_begin('evt_A', 'message.received') <> 'busy' then
+    raise exception 'T11 FAIL: a second delivery while the first is processing must be busy';
+  end if;
+  update public.outreach_webhook_events set state = 'done' where event_id = 'evt_A';
+  if public.outreach_webhook_begin('evt_A', null) <> 'duplicate' then raise exception 'T11 FAIL: a done event must be a duplicate'; end if;
+  perform public.outreach_webhook_begin('evt_B', null);
+  update public.outreach_webhook_events set received_at = now() - interval '2 minutes' where event_id = 'evt_B';
+  if public.outreach_webhook_begin('evt_B', null) <> 'new' then
+    raise exception 'T11 FAIL: a row left processing for 2 minutes must be taken over';
+  end if;
+  delete from public.outreach_webhook_events where event_id = 'evt_B' and state = 'processing';   -- the release
+  if public.outreach_webhook_begin('evt_B', null) <> 'new' then raise exception 'T11 FAIL: a released event must re-enter'; end if;
+  begin
+    perform public.outreach_webhook_begin('  ', null);
+    raise exception 'T11 FAIL: a blank event id was accepted';
+  exception when null_value_not_allowed then null;
+  end;
+  begin
+    insert into public.outreach_webhook_events (event_id, state) values ('evt_C', 'seen');
+    raise exception 'T11 FAIL: a state other than processing / done was stored';
+  exception when check_violation then null;
+  end;
+
+  select id into p6 from public.outreach_contacts where phone_e164 = '+966500000006';
+  update public.outreach_contacts set zernio_conversation_id = null, reply_count = 0, last_reply_at = null, last_reply_kind = null where id = p6;
+  r := public.outreach_record_reply(jsonb_build_object('contact_id', p6, 'kind', 'stop', 'text', 'إيقاف', 'event_id', 'evt_R1',
+         'received_at', '2026-12-07T10:00:00Z', 'raw', jsonb_build_object('id', 'evt_R1')), 'conv_R');
+  if (r ->> 'created')::boolean is not true or r ->> 'id' is null or r ->> 'auto_reply_status' is not null then
+    raise exception 'T11 FAIL: the first record_reply %', r;
+  end if;
+  select * into c from public.outreach_contacts where id = p6;
+  if c.reply_count <> 1 or c.last_reply_kind <> 'stop' or c.last_reply_at <> '2026-12-07T10:00:00Z' or c.zernio_conversation_id <> 'conv_R' then
+    raise exception 'T11 FAIL: the contact after the first reply: % % % %', c.reply_count, c.last_reply_kind, c.last_reply_at, c.zernio_conversation_id;
+  end if;
+  -- Zernio's retry of the same event: the same row, nothing counted twice
+  r2 := public.outreach_record_reply(jsonb_build_object('contact_id', p6, 'kind', 'stop', 'event_id', 'evt_R1',
+          'received_at', '2026-12-07T10:00:00Z'), 'conv_other');
+  if (r2 ->> 'created')::boolean or r2 ->> 'id' <> r ->> 'id' then raise exception 'T11 FAIL: a retry made a second row: %', r2; end if;
+  if (select reply_count from public.outreach_contacts where id = p6) <> 1
+     or (select count(*) from public.outreach_replies where event_id = 'evt_R1') <> 1 then
+    raise exception 'T11 FAIL: a retry counted twice';
+  end if;
+  -- the auto-reply status an earlier attempt set is what the retry sees (no second send)
+  update public.outreach_replies set auto_reply_status = 'sent' where id = (r ->> 'id')::uuid;
+  r2 := public.outreach_record_reply(jsonb_build_object('contact_id', p6, 'kind', 'stop', 'event_id', 'evt_R1'), null);
+  if r2 ->> 'auto_reply_status' is distinct from 'sent' then raise exception 'T11 FAIL: the retry did not see the status: %', r2; end if;
+  -- an older reply arriving late: counted, last_reply_* never moved back, a known conversation kept
+  perform public.outreach_record_reply(jsonb_build_object('contact_id', p6, 'kind', 'text', 'event_id', 'evt_R0',
+            'received_at', '2026-12-07T09:00:00Z', 'auto_reply_status', null), 'conv_new');
+  select * into c from public.outreach_contacts where id = p6;
+  if c.reply_count <> 2 or c.last_reply_kind <> 'stop' or c.last_reply_at <> '2026-12-07T10:00:00Z' or c.zernio_conversation_id <> 'conv_R' then
+    raise exception 'T11 FAIL: a late older reply moved the contact back: % % % %', c.reply_count, c.last_reply_kind, c.last_reply_at, c.zernio_conversation_id;
+  end if;
+  begin
+    perform public.outreach_record_reply(jsonb_build_object('contact_id', p6, 'kind', 'text'), null);
+    raise exception 'T11 FAIL: a reply with no event id was recorded';
+  exception when null_value_not_allowed then null;
+  end;
+  begin
+    perform public.outreach_record_reply('[]'::jsonb, null);
+    raise exception 'T11 FAIL: a non-object reply was recorded';
+  exception when invalid_parameter_value then null;
+  end;
+  raise notice 'T11 PASS: webhook_begin new → busy → duplicate, a 2-minute processing row taken over, a released row re-enters; record_reply inserts once per event_id (a retry gets the same row and its auto_reply_status), reply_count + 1 only on insert, last_reply_* never moved back';
+end $$;
+
+-- review M4: two replies of one contact at once both count (the increment is one statement)
+do $$
+declare
+  p6 uuid; n integer; busy int;
+begin
+  select id, reply_count into p6, n from public.outreach_contacts where phone_e164 = '+966500000006';
+  perform dblink_connect('w1', 'dbname=postgres user=postgres');
+  perform dblink_connect('w2', 'dbname=postgres user=postgres');
+  perform dblink_exec('w1', 'begin');
+  perform x.r from dblink('w1', format($q$select public.outreach_record_reply(jsonb_build_object('contact_id', %L::uuid, 'kind', 'text', 'event_id', 'evt_M4a'), null)::text$q$, p6)) as x(r text);
+  perform dblink_send_query('w2', format($q$select public.outreach_record_reply(jsonb_build_object('contact_id', %L::uuid, 'kind', 'text', 'event_id', 'evt_M4b'), null)::text$q$, p6));
+  perform pg_sleep(0.7);
+  busy := dblink_is_busy('w2');
+  perform dblink_exec('w1', 'commit');
+  perform * from dblink_get_result('w2') as x(r text);
+  perform * from dblink_get_result('w2') as x(r text);   -- drain
+  perform dblink_disconnect('w1');
+  perform dblink_disconnect('w2');
+  if busy <> 1 then raise exception 'T11b FAIL: session 2 did not wait for session 1''s contact row (busy=%)', busy; end if;
+  if (select reply_count from public.outreach_contacts where id = p6) <> n + 2 then
+    raise exception 'T11b FAIL: a concurrent reply was lost: % → %', n, (select reply_count from public.outreach_contacts where id = p6);
+  end if;
+  raise notice 'T11b PASS: two concurrent replies of one contact: session 2 waited on the row, both counted (% → %)', n, n + 2;
+end $$;
+
 -- ── T9: settings seed and bucket ────────────────────────────────────────────
 do $$
 declare
   s record;
 begin
+  -- review I2 / M10: a fresh seed row — the daily limit 200, the interval 2500; under 2000 ms refused
+  delete from public.outreach_settings where id = 1;
+  insert into public.outreach_settings (id) values (1);
+  select * into s from public.outreach_settings where id = 1;
+  if s.daily_limit <> 200 or s.send_interval_ms <> 2500 then
+    raise exception 'T9 FAIL: the seed must be daily_limit 200 / interval 2500 (review I2): % / %', s.daily_limit, s.send_interval_ms;
+  end if;
+  begin
+    update public.outreach_settings set send_interval_ms = 1999 where id = 1;
+    raise exception 'T9 FAIL: an interval under 2000 ms was stored (review M10)';
+  exception when check_violation then null;
+  end;
+  update public.outreach_settings set send_interval_ms = 2000 where id = 1;   -- the floor itself is allowed
   select * into s from public.outreach_settings where id = 1;
   if position(E'\n' in s.auto_reply_text) = 0 or position('{name}' in s.auto_reply_text) = 0
      or not ('إيقاف العرض' = any (s.stop_keywords)) or s.video_url is not null then
@@ -762,7 +950,7 @@ begin
   if not exists (select 1 from storage.buckets where id = 'outreach-media' and public and file_size_limit = 5242880) then
     raise exception 'T9 FAIL: the bucket';
   end if;
-  raise notice 'T9 PASS: one settings row with real newlines and the stop keywords; https links only; public 5 MB bucket';
+  raise notice 'T9 PASS: one settings row with real newlines and the stop keywords, seeded daily_limit 200 / interval 2500, under 2000 ms refused; https links only; public 5 MB bucket';
 end $$;
 
 do $$ begin raise notice 'outreach_whatsapp: ALL PASS'; end $$;

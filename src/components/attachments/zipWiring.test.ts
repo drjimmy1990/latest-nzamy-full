@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { staffDecision } from "../../lib/auth/staffDecision.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
@@ -111,6 +112,30 @@ test("the route: streams each file, at most two archives per account in flight, 
   // the uploader and folder columns the own-folder filter needs (20261026_72)
   assert.match(route, /select\("request_id, owner_user_id, folder_owner_id, file_name, storage_path, size_bytes, deleted_at"\)/);
   assert.match(route, /size_bytes, uploaded_by, folder_owner_id"\)/);
+});
+
+test("the route (review I1): an admin who is not a party needs the staff `read` — marketing is refused, every other role keeps today's access", () => {
+  const route = read("src/app/api/v1/attachments/zip/route.ts");
+  const fn = route.slice(route.indexOf("async function listRequestFiles("), route.indexOf("async function readContractVersions("));
+  const gateAt = fn.indexOf("const staff = await readStaffRole(user.id);");
+  assert.ok(gateAt > -1, "the same role read requireStaff uses");
+  assert.match(fn, /if \(userType === "admin" && !isParty\) \{\s*const staff = await readStaffRole\(user\.id\);/);
+  assert.match(fn, /const decision = staffDecision\(\{ isAdmin: true, \.\.\.staff \}, "read"\);/);
+  assert.match(fn, /if \(!decision\.allowed\) \{\s*return \{ response: NextResponse\.json\(\{ error: decision\.error \}, \{ status: decision\.status \}\) \};/);
+  assert.ok(gateAt < fn.indexOf('.from("attachments")'), "before the files are listed");
+  assert.match(read("src/lib/access-control.ts"), /export async function readStaffRole\(/, "requireStaff's own role read, exported");
+
+  // The decision the route applies, executed.
+  const base = { isAdmin: true, tableMissing: false, readFailed: false };
+  const marketing = staffDecision({ ...base, role: "marketing" }, "read");
+  assert.equal(marketing.allowed, false, "a marketing account is refused");
+  assert.equal(!marketing.allowed && marketing.status, 403);
+  for (const role of ["super_admin", "auditor", "partner_ops", null]) {
+    assert.equal(staffDecision({ ...base, role }, "read").allowed, true, `${role ?? "no row (auditor)"} keeps today's access`);
+  }
+  assert.equal(staffDecision({ ...base, tableMissing: true, role: null }, "read").allowed, true, "table missing: today's rule");
+  const failed = staffDecision({ ...base, readFailed: true, role: null }, "read");
+  assert.equal(!failed.allowed && failed.status, 503, "an unread role is a 503, never the files");
 });
 
 test("the routes that SERVE a file check the folder it was written in, so a document 20261026_70 moved to the firm owner is still served (20261026_72)", () => {

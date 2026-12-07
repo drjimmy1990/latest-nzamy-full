@@ -8,26 +8,40 @@
  *      X-Zernio-Signature checked on the RAW body before anything is parsed
  *      or read → 401 when wrong.
  *   2. The event id (body `id`, else the X-Zernio-Event-Id header, else a
- *      hash of the raw body) is inserted into outreach_webhook_events FIRST.
- *      A repeat → 200 {duplicate: true}, nothing done twice. When that insert
- *      fails for any other reason → 503: nothing was done, so Zernio's retry
- *      is safe (and the only way not to lose the event). After the row lands
- *      the answer is always 200; errors are logged with numbers masked.
+ *      hash of the raw body) opens a row in outreach_webhook_events as
+ *      `processing` (outreach_webhook_begin). Review C2: the row means DONE,
+ *      not seen —
+ *        done        → 200 {duplicate: true}, nothing done twice;
+ *        processing  → 503 (another delivery of it is running; a row left
+ *                      processing for 60 s is taken over);
+ *        any failure → 503: Zernio retries.
+ *      Every side effect is idempotent (below). When all of them succeed the
+ *      row is marked done and the answer is 200. When ANY of them throws, the
+ *      row is released (deleted while still processing) and the answer is
+ *      503, so the retry re-enters — never a 200 after a failed write.
+ *      Errors are logged with numbers masked.
  *   3. message.sent / .delivered / .read / .failed → outreach_apply_status on
  *      message.platformMessageId (the wamid), then on message.id if that did
  *      not match. A wamid that is not ours (the sign-up codes share the
- *      number) matches nothing and changes nothing.
+ *      number) matches nothing and changes nothing. A failed write → 503
+ *      (review M14).
  *   4. message.received from a number that is an outreach contact (or, with
  *      no readable number, from that contact's conversation) → classifyReply
- *      → an outreach_replies row (raw event ≤ 16 KB) and the contact's reply
- *      fields. Any other sender: ignored (only the event row stays).
+ *      → the outreach_replies row FIRST (outreach_record_reply: unique on
+ *      event_id, so a retry finds the same row; it adds reply_count + 1 and
+ *      the contact's reply fields in the same statement, only when it inserts
+ *      — review M4). Any other sender: ignored (only the event row stays).
  *        stop            → opted out (source `button` when the tap carried an
- *                          interactiveId, else `reply`), only if not already;
- *                          the stop reply (settings.stop_reply_text) is sent
- *                          on that transition only.
+ *                          interactiveId, else `reply`) — every attempt, it is
+ *                          idempotent; the stop reply (settings.stop_reply_text)
+ *                          is sent only while the row's auto_reply_status is
+ *                          null, and not when this row was just made and the
+ *                          contact was already opted out.
  *        video_brochure  → the auto-reply when a video or brochure link is
  *                          set and the contact is not opted out; a line whose
- *                          link is empty is dropped; no link → `skipped`.
+ *                          link is empty is dropped; no link → `skipped`. Sent
+ *                          only while the row's auto_reply_status is null.
+ *      After a send the status is set (only while still null).
  *   5. Each Zernio call is capped at 3 s (Zernio wants an answer in 5 s).
  *
  * Payload fields are read defensively (Zernio documents them only in part):
@@ -253,20 +267,43 @@ export type ReplyRow = {
   raw: unknown;
 };
 
+export type RecordedReply = {
+  id: string;
+  autoReplyStatus: ReplyRow["auto_reply_status"];
+  autoReplyError: string | null;
+  /** true when this call inserted the row (false: an earlier attempt of the same event did) */
+  created: boolean;
+};
+
 export interface WebhookStore {
-  /** Inserts the event id: "new", "duplicate" (already there) or "error" (could not tell). */
-  recordEvent(eventId: string, event: string): Promise<"new" | "duplicate" | "error">;
-  /** outreach_apply_status; true when one of our messages carries this id. */
+  /**
+   * Opens the event as `processing` (outreach_webhook_begin): "new" (go on),
+   * "duplicate" (done before), "busy" (another delivery is handling it) or
+   * "error" (could not tell).
+   */
+  recordEvent(eventId: string, event: string): Promise<"new" | "duplicate" | "busy" | "error">;
+  /** Marks the event done — only after every side effect succeeded. Throws on failure. */
+  finishEvent(eventId: string): Promise<void>;
+  /** Deletes the event row while it is still processing, so Zernio's retry re-enters. */
+  releaseEvent(eventId: string): Promise<void>;
+  /** outreach_apply_status; true when one of our messages carries this id. Throws on failure. */
   applyStatus(wamid: string, status: DeliveryStatus, at: string, error: string | null): Promise<boolean>;
   findContact(phone: string | null, conversationId: string | null): Promise<WebhookContact | null>;
-  /** The contact's most recently sent outreach message, for outreach_replies.message_id. */
+  /** The contact's most recently sent outreach message, for outreach_replies.message_id. Throws on failure. */
   latestMessageId(contactId: string): Promise<string | null>;
+  /** The settings row; null only when it is missing. Throws on failure. */
   settings(): Promise<WebhookSettings | null>;
   /** Opts the contact out unless already; true only on that transition. */
   optOut(contactId: string, source: "button" | "reply", at: string): Promise<boolean>;
-  insertReply(row: ReplyRow): Promise<void>;
-  /** reply_count + 1, last_reply_at, last_reply_kind (and the conversation id when the contact had none). */
-  bumpContact(contact: WebhookContact, kind: ReplyKind, at: string, conversationId: string | null): Promise<void>;
+  /**
+   * outreach_record_reply: inserts the reply row unless one with this
+   * event_id exists, and — only when it inserts — reply_count + 1,
+   * last_reply_at / last_reply_kind and the conversation id when the contact
+   * had none, in the same statement. Returns the row either way.
+   */
+  recordReply(row: ReplyRow, conversationId: string | null): Promise<RecordedReply>;
+  /** Sets auto_reply_status / _error only while the row's status is still null. Throws on failure. */
+  setAutoReply(replyId: string, status: "sent" | "failed" | "skipped", error: string | null): Promise<void>;
 }
 
 export interface ZernioWebhookDeps {
@@ -315,13 +352,17 @@ export async function handleZernioWebhook(
     return { status: 503, body: { received: false, retry: true } };
   }
 
-  let recorded: "new" | "duplicate" | "error";
+  let recorded: "new" | "duplicate" | "busy" | "error";
   try {
     recorded = await store.recordEvent(ev.eventId, ev.event);
   } catch {
     recorded = "error";
   }
   if (recorded === "duplicate") return { status: 200, body: { received: true, duplicate: true } };
+  if (recorded === "busy") {
+    log(`${LOG} event ${ev.eventId} is still being handled by another delivery (503, Zernio retries)`);
+    return { status: 503, body: { received: false, retry: true } };
+  }
   if (recorded === "error") {
     log(`${LOG} recording event ${ev.eventId} failed (503, Zernio retries)`);
     return { status: 503, body: { received: false, retry: true } };
@@ -329,6 +370,7 @@ export async function handleZernioWebhook(
 
   const now = (deps.now ?? (() => new Date()))();
   try {
+    let result: Record<string, unknown>;
     if (ev.status) {
       const at = ev.at ?? now.toISOString();
       const ids = [...new Set([ev.wamid, ev.zernioMessageId].filter((s): s is string => !!s))];
@@ -339,15 +381,23 @@ export async function handleZernioWebhook(
           break;
         }
       }
-      return { status: 200, body: { received: true, status: ev.status, matched } };
+      result = { status: ev.status, matched };
+    } else if (ev.event === "message.received") {
+      result = await handleReceived(deps, store, ev, body, input.rawBody, now);
+    } else {
+      result = { ignored: ev.event || "no_event" };
     }
-    if (ev.event === "message.received") {
-      return { status: 200, body: { received: true, ...(await handleReceived(deps, store, ev, body, input.rawBody, now)) } };
-    }
-    return { status: 200, body: { received: true, ignored: ev.event || "no_event" } };
+    // Review C2: the row means done only now.
+    await store.finishEvent(ev.eventId);
+    return { status: 200, body: { received: true, ...result } };
   } catch (err) {
-    log(`${LOG} handling ${ev.event} ${ev.eventId} failed: ${maskPhonesInText(err instanceof Error ? err.message : String(err))}`);
-    return { status: 200, body: { received: true, error: "handler_failed" } };
+    log(`${LOG} handling ${ev.event} ${ev.eventId} failed (503, Zernio retries): ${maskPhonesInText(err instanceof Error ? err.message : String(err))}`);
+    try {
+      await store.releaseEvent(ev.eventId);
+    } catch {
+      log(`${LOG} releasing event ${ev.eventId} failed; it is taken over after 60 s`);
+    }
+    return { status: 503, body: { received: false, retry: true } };
   }
 }
 
@@ -369,63 +419,67 @@ async function handleReceived(
   const at = ev.at ?? now.toISOString();
   const conversationId = ev.conversationId ?? contact.zernio_conversation_id;
 
-  let autoStatus: ReplyRow["auto_reply_status"] = null;
-  let autoError: string | null = null;
-  const send = async (text: string) => {
-    if (!conversationId) {
-      autoStatus = "failed";
-      autoError = "no_conversation";
-      return;
-    }
-    const r = await deps.sendText(conversationId, text);
-    autoStatus = r.ok ? "sent" : "failed";
-    autoError = r.ok ? null : maskPhonesInText(r.error).slice(0, 300);
-    if (!r.ok) log(`${LOG} the ${kind} reply to ${maskPhone(ev.senderPhone)} failed: ${autoError}`);
-  };
-
+  // The message this reply would get, and why not (from the contact as read now).
+  let replyText: string | null = null;
+  let skip: string | null = null;
   if (kind === "stop") {
-    const newly = await store.optOut(contact.id, ev.interactiveId ? "button" : "reply", at);
-    const stopText = (settings?.stop_reply_text ?? "").trim();
-    if (!newly) {
-      autoStatus = "skipped";
-      autoError = "already_opted_out";
-    } else if (!stopText) {
-      autoStatus = "skipped";
-      autoError = "no_stop_reply_text";
-    } else {
-      await send(stopText);
-    }
+    replyText = (settings?.stop_reply_text ?? "").trim() || null;
+    // For a NEW row only: a retry of an event whose own earlier attempt opted
+    // the contact out still owes the stop reply (decided below by `created`).
+    skip = !replyText ? "no_stop_reply_text" : contact.opted_out_at ? "already_opted_out" : null;
   } else if (kind === "video_brochure") {
-    const text = renderAutoReply(settings?.auto_reply_text ?? DEFAULT_AUTO_REPLY_TEXT, {
+    replyText = renderAutoReply(settings?.auto_reply_text ?? DEFAULT_AUTO_REPLY_TEXT, {
       name: greetingName(contact.full_name, "first_last") || DEFAULT_GREETING,
       video: settings?.video_url,
       brochure: settings?.brochure_url,
     });
-    if (contact.opted_out_at) {
-      autoStatus = "skipped";
-      autoError = "opted_out";
-    } else if (!text) {
-      autoStatus = "skipped";
-      autoError = "no_links";
-    } else {
-      await send(text);
-    }
+    skip = contact.opted_out_at ? "opted_out" : !replyText ? "no_links" : null;
   }
+  const decided = skip ? { status: "skipped" as const, error: skip } : null;
 
+  // Review C2: the reply row FIRST — a retry of this event finds the same row.
   const messageId = await store.latestMessageId(contact.id);
-  await store.insertReply({
-    contact_id: contact.id,
-    message_id: messageId,
-    kind,
-    text: ev.text ? ev.text.slice(0, 2000) : null,
-    interactive_id: ev.interactiveId,
-    received_at: at,
-    event_id: ev.eventId,
-    auto_reply_status: autoStatus,
-    auto_reply_error: autoError,
-    raw: rawForStorage(body, rawBody),
-  });
-  await store.bumpContact(contact, kind, at, ev.conversationId);
+  const reply = await store.recordReply(
+    {
+      contact_id: contact.id,
+      message_id: messageId,
+      kind,
+      text: ev.text ? ev.text.slice(0, 2000) : null,
+      interactive_id: ev.interactiveId,
+      received_at: at,
+      event_id: ev.eventId,
+      auto_reply_status: decided?.status ?? null,
+      auto_reply_error: decided?.error ?? null,
+      raw: rawForStorage(body, rawBody),
+    },
+    ev.conversationId,
+  );
+
+  // Every attempt: idempotent (only a contact not yet opted out changes).
+  const newly = kind === "stop" ? await store.optOut(contact.id, ev.interactiveId ? "button" : "reply", at) : false;
+
+  let autoStatus = reply.autoReplyStatus;
+  if (autoStatus === null && (kind === "stop" || kind === "video_brochure")) {
+    let error: string | null = null;
+    if (replyText === null || (kind === "video_brochure" && skip)) {
+      // a retry whose earlier attempt stopped before deciding: no text, or opted out meanwhile
+      autoStatus = "skipped";
+      error = skip ?? "no_links";
+    } else if (kind === "stop" && !newly && reply.created) {
+      // Opted out by another delivery between the read and now: its own stop reply went.
+      autoStatus = "skipped";
+      error = "already_opted_out";
+    } else if (!conversationId) {
+      autoStatus = "failed";
+      error = "no_conversation";
+    } else {
+      const r = await deps.sendText(conversationId, replyText);
+      autoStatus = r.ok ? "sent" : "failed";
+      error = r.ok ? null : maskPhonesInText(r.error).slice(0, 300);
+      if (!r.ok) log(`${LOG} the ${kind} reply to ${maskPhone(ev.senderPhone)} failed: ${error}`);
+    }
+    await store.setAutoReply(reply.id, autoStatus, error);
+  }
   return { contact: true, kind, autoReply: autoStatus };
 }
 
@@ -435,9 +489,22 @@ async function handleReceived(
 export function supabaseWebhookStore(admin: SupabaseClient): WebhookStore {
   return {
     async recordEvent(eventId, event) {
-      const { error } = await admin.from("outreach_webhook_events").insert({ event_id: eventId, event: event || null });
-      if (!error) return "new";
-      return error.code === "23505" ? "duplicate" : "error";
+      // outreach_webhook_begin: 'new' | 'duplicate' | 'busy' (review C2)
+      const { data, error } = await admin.rpc("outreach_webhook_begin", { p_event_id: eventId, p_event: event || null });
+      if (error) return "error";
+      return data === "new" || data === "duplicate" || data === "busy" ? data : "error";
+    },
+    async finishEvent(eventId) {
+      const { error } = await admin.from("outreach_webhook_events").update({ state: "done" }).eq("event_id", eventId);
+      if (error) throw new Error(`event done: ${error.code ?? "?"}`);
+    },
+    async releaseEvent(eventId) {
+      const { error } = await admin
+        .from("outreach_webhook_events")
+        .delete()
+        .eq("event_id", eventId)
+        .eq("state", "processing");
+      if (error) throw new Error(`event release: ${error.code ?? "?"}`);
     },
     async applyStatus(wamid, status, at, error) {
       const { data, error: rpcError } = await admin.rpc("outreach_apply_status", {
@@ -469,7 +536,7 @@ export function supabaseWebhookStore(admin: SupabaseClient): WebhookStore {
       return null;
     },
     async latestMessageId(contactId) {
-      const { data } = await admin
+      const { data, error } = await admin
         .from("outreach_messages")
         .select("id")
         .eq("contact_id", contactId)
@@ -477,14 +544,16 @@ export function supabaseWebhookStore(admin: SupabaseClient): WebhookStore {
         .order("sent_at", { ascending: false })
         .limit(1)
         .maybeSingle();
+      if (error) throw new Error(`latest message: ${error.code ?? "?"}`);
       return (data as { id?: string } | null)?.id ?? null;
     },
     async settings() {
-      const { data } = await admin
+      const { data, error } = await admin
         .from("outreach_settings")
         .select("video_url, brochure_url, auto_reply_text, stop_reply_text, stop_keywords")
         .eq("id", 1)
         .maybeSingle();
+      if (error) throw new Error(`settings: ${error.code ?? "?"}`);
       return (data as WebhookSettings | null) ?? null;
     },
     async optOut(contactId, source, at) {
@@ -497,22 +566,27 @@ export function supabaseWebhookStore(admin: SupabaseClient): WebhookStore {
       if (error) throw new Error(`opt-out: ${error.code ?? "?"}`);
       return Array.isArray(data) && data.length > 0;
     },
-    async insertReply(row) {
-      const { error } = await admin.from("outreach_replies").insert(row);
-      if (error) throw new Error(`reply insert: ${error.code ?? "?"}`);
-    },
-    async bumpContact(contact, kind, at, conversationId) {
-      const { data } = await admin.from("outreach_contacts").select("reply_count").eq("id", contact.id).maybeSingle();
-      const count = Number((data as { reply_count?: unknown } | null)?.reply_count ?? 0);
-      const patch: Record<string, unknown> = {
-        reply_count: (Number.isFinite(count) ? count : 0) + 1,
-        last_reply_at: at,
-        last_reply_kind: kind,
-        updated_at: new Date().toISOString(),
+    async recordReply(row, conversationId) {
+      // Review C2 / M4: insert-or-find by event_id, and reply_count + 1 in the same statement.
+      const { data, error } = await admin.rpc("outreach_record_reply", { p_reply: row, p_conversation: conversationId });
+      if (error) throw new Error(`outreach_record_reply: ${error.code ?? "?"}`);
+      const d = (data ?? {}) as { id?: unknown; auto_reply_status?: unknown; auto_reply_error?: unknown; created?: unknown };
+      if (typeof d.id !== "string") throw new Error("outreach_record_reply: no row");
+      const st = d.auto_reply_status;
+      return {
+        id: d.id,
+        autoReplyStatus: st === "sent" || st === "failed" || st === "skipped" ? st : null,
+        autoReplyError: typeof d.auto_reply_error === "string" ? d.auto_reply_error : null,
+        created: d.created === true,
       };
-      if (!contact.zernio_conversation_id && conversationId) patch.zernio_conversation_id = conversationId;
-      const { error } = await admin.from("outreach_contacts").update(patch).eq("id", contact.id);
-      if (error) throw new Error(`contact bump: ${error.code ?? "?"}`);
+    },
+    async setAutoReply(replyId, status, error) {
+      const { error: dbError } = await admin
+        .from("outreach_replies")
+        .update({ auto_reply_status: status, auto_reply_error: error })
+        .eq("id", replyId)
+        .is("auto_reply_status", null);
+      if (dbError) throw new Error(`auto-reply status: ${dbError.code ?? "?"}`);
     },
   };
 }

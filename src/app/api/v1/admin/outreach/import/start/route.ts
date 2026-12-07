@@ -3,7 +3,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { logOutreachDbError } from "@/lib/outreach/campaignCore";
-import { parseStartInput } from "../importInput";
+import { auditFileExt, parseStartInput } from "../importInput";
 
 /**
  * POST /api/v1/admin/outreach/import/start — { fileName, format, rowsTotal }
@@ -11,7 +11,8 @@ import { parseStartInput } from "../importInput";
  * chunk by chunk (import/[id]/chunk) and closes (import/[id]/finish). The file
  * itself never comes here: the browser parses it (src/lib/outreach/contactImport.ts).
  *
- * outreach.manage; audited.
+ * outreach.manage; audited — with the file's extension and row count only, never
+ * its name (review M9); the import row itself keeps the name for the imports table.
  */
 
 export const dynamic = "force-dynamic";
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest) {
       action: "outreach_import_started",
       targetType: "outreach_import",
       targetId: data.id,
-      after: { format: input.format, rows_total: input.rowsTotal, file_name: input.fileName },
+      after: { format: input.format, rows_total: input.rowsTotal, file_ext: auditFileExt(input.fileName) },
     });
     return NextResponse.json({ importId: data.id });
   } catch (err) {

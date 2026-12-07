@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHUNK_MAX_ROWS, finishCounts, parseChunkRows, parseFinishInput, parseStartInput } from "./importInput.ts";
+import { auditFileExt, CHUNK_MAX_ROWS, finishCounts, parseChunkRows, parseFinishInput, parseStartInput } from "./importInput.ts";
 
 test("start: format is gold / firms / generic; file name is the base name, ≤ 300 chars; rowsTotal a whole count", () => {
   assert.deepEqual(parseStartInput({ fileName: "C:\\Users\\x\\قائمة.csv", format: "gold", rowsTotal: 28467 }), {
@@ -73,4 +73,13 @@ test("finish: rows_invalid is the larger of the row's and the page's (the page's
     rows_invalid: 0,
     dup_in_file: 0,
   });
+});
+
+test("auditFileExt (review M9): the audit row keeps the extension only — never the file's name", () => {
+  assert.equal(auditFileExt("قائمة المحامين الرياض.csv"), "csv");
+  assert.equal(auditFileExt("Lawyers.CSV"), "csv");
+  assert.equal(auditFileExt("export.final.tsv"), "tsv");
+  for (const none of [null, "", "noext", ".csv", "a.", "x.ملف", "x.toolongextension", "x.c sv"]) {
+    assert.equal(auditFileExt(none), null, String(none));
+  }
 });

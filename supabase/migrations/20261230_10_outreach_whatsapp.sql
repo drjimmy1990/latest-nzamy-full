@@ -19,7 +19,8 @@
 --                                and the record of every send (who, when,
 --                                params, status, wamid, attempts — R3).
 --        outreach_replies        replies received through the webhook.
---        outreach_webhook_events Zernio event ids already handled (dedupe).
+--        outreach_webhook_events Zernio event ids: 'processing' while handled,
+--                                'done' after every side effect (review C2).
 --        outreach_settings       the single settings row (id = 1, seeded).
 --   2. Storage bucket outreach-media: PUBLIC (its link goes to WhatsApp as
 --      the template's header image), 5 MB, image/jpeg + image/png. No policy:
@@ -47,14 +48,29 @@
 --        outreach_claim_next(p_campaign, p_actor) → jsonb   under ONE
 --          transaction advisory lock for every campaign: the global send
 --          interval, the 24-hour unique-recipient limit, opted-out rows
---          skipped, stuck rows (sending > 2 min) failed as 'interrupted'
---          (R3 — never re-queued), then the oldest queued row is claimed.
+--          skipped, rows whose contact already has the template skipped as
+--          'already_sent' (review C3: in templates_sent, or another message
+--          of it sending / sent / delivered / read), stuck rows (sending >
+--          2 min) failed as 'interrupted' (R3 — never re-queued), then the
+--          oldest queued row is claimed.
+--        outreach_sent_24h(p_now default null) → integer   the distinct
+--          numbers sent in the last 24 h plus in-flight 'sending' rows: the
+--          claim's daily-limit count, also shown by GET campaigns.
 --        outreach_mark_sent(p_message, p_ok, p_wamid, p_conversation, p_error)
 --        outreach_apply_status(p_wamid, p_status, p_at, p_error) → boolean
 --          monotonic: queued 0 < sending 1 < sent 2 (failed 2) < delivered 3
 --          < read 4; failed applies only below delivered.
 --        outreach_requeue(p_message, p_error)  attempts+1; queued again while
 --          attempts < 3, else failed (R3).
+--        outreach_webhook_begin(p_event_id, p_event) → text   review C2: opens
+--          the event as 'processing' → 'new'; 'duplicate' when done; 'busy'
+--          while another delivery handles it (taken over after 60 s).
+--        outreach_record_reply(p_reply jsonb, p_conversation) → jsonb   review
+--          C2 / M4: the reply row, unique on event_id (a retry finds the same
+--          row); only when it inserts: reply_count + 1, last_reply_at /
+--          last_reply_kind (never moved back) and the conversation id when the
+--          contact had none, in the same transaction. {id, auto_reply_status,
+--          auto_reply_error, created}.
 --   4. platform_staff_role_check takes a fifth role, 'marketing' («تسويق»;
 --      the app gives it ONLY outreach.manage — src/lib/auth/staffRoles.ts).
 --   5. public.is_admin() (R1): re-created from its LATEST body
@@ -86,6 +102,9 @@
 -- ROLLBACK (only while no platform_staff row is 'marketing' and the outreach
 -- data may be lost):
 --   begin;
+--   drop function if exists public.outreach_record_reply(jsonb, text);
+--   drop function if exists public.outreach_webhook_begin(text, text);
+--   drop function if exists public.outreach_sent_24h(timestamptz);
 --   drop function if exists public.outreach_requeue(uuid, text);
 --   drop function if exists public.outreach_apply_status(text, text, timestamptz, text);
 --   drop function if exists public.outreach_mark_sent(uuid, boolean, text, text, text);
@@ -290,7 +309,11 @@ create unique index if not exists outreach_replies_event_key on public.outreach_
 create table if not exists public.outreach_webhook_events (
   event_id    text primary key,
   event       text,
-  received_at timestamptz not null default now()
+  received_at timestamptz not null default now(),
+  -- review C2: the row means done, not seen ('processing' while the webhook
+  -- handles it; deleted when a side effect fails, so Zernio's retry re-enters)
+  state       text not null default 'processing'
+              constraint outreach_webhook_events_state_check check (state in ('processing', 'done'))
 );
 
 create table if not exists public.outreach_settings (
@@ -305,8 +328,8 @@ create table if not exists public.outreach_settings (
   stop_keywords    text[] not null
                    default array['إيقاف', 'ايقاف', 'إيقاف العرض', 'ايقاف العرض', 'stop', 'الغاء', 'إلغاء']::text[]
                    check (cardinality(stop_keywords) <= 50),
-  daily_limit      integer not null default 250 constraint outreach_settings_daily_limit_check check (daily_limit between 1 and 100000),
-  send_interval_ms integer not null default 2500 constraint outreach_settings_interval_check check (send_interval_ms between 1000 and 60000),
+  daily_limit      integer not null default 200 constraint outreach_settings_daily_limit_check check (daily_limit between 1 and 100000),
+  send_interval_ms integer not null default 2500 constraint outreach_settings_interval_check check (send_interval_ms between 2000 and 60000),
   updated_at       timestamptz not null default now(),
   updated_by       uuid
 );
@@ -555,7 +578,8 @@ declare
   v_before     timestamptz;
   v_after      timestamptz;
   v_template   text := nullif(btrim(coalesce(f ->> 'template', '')), '');
-  v_tmode      text := coalesce(f ->> 'templateMode', 'sent');
+  -- review C1: no mode means not_sent (the page's default); only an exact 'sent' means sent
+  v_tmode      text := coalesce(f ->> 'templateMode', 'not_sent');
   v_replied    text := f ->> 'replied';
   v_registered text := f ->> 'registered';
   v_opted      boolean := (f -> 'includeOptedOut') = 'true'::jsonb;
@@ -631,8 +655,8 @@ begin
      and (v_before is null or c.last_sent_at < v_before)
      and (v_after is null or c.last_sent_at >= v_after)
      and (v_template is null
-          or (v_tmode = 'not_sent' and not (c.templates_sent @> array[v_template]))
-          or (v_tmode is distinct from 'not_sent' and c.templates_sent @> array[v_template]))
+          or (v_tmode = 'sent' and c.templates_sent @> array[v_template])
+          or (v_tmode is distinct from 'sent' and not (c.templates_sent @> array[v_template])))
      and (v_replied is distinct from 'none' or c.reply_count = 0)
      and (v_replied is distinct from 'any_reply' or c.reply_count > 0)
      and (v_replied is null or v_replied not in ('video_brochure', 'call_request', 'text')
@@ -679,6 +703,21 @@ begin
 end
 $fn$;
 
+-- 3.4a the 24-hour unique-recipient count (builder C's gap) ----------------------
+-- The ONE rule for the daily limit: outreach_claim_next counts with it, and
+-- GET campaigns shows it (with the limit) before a create.
+create or replace function public.outreach_sent_24h(p_now timestamptz default null)
+returns integer
+language sql
+volatile
+set search_path = public, pg_temp
+as $fn$
+  select count(distinct m.phone_e164)::integer
+    from public.outreach_messages m
+   where m.sent_at > coalesce(p_now, clock_timestamp()) - interval '24 hours'
+      or m.status = 'sending';
+$fn$;
+
 -- 3.4 claim the next message (one at a time, every campaign, every tab) ---------
 create or replace function public.outreach_claim_next(p_campaign uuid, p_actor uuid)
 returns jsonb
@@ -719,7 +758,7 @@ begin
 
   select s.send_interval_ms, s.daily_limit into v_interval, v_limit from public.outreach_settings s where s.id = 1;
   v_interval := coalesce(v_interval, 2500);
-  v_limit := coalesce(v_limit, 250);
+  v_limit := coalesce(v_limit, 200);
 
   -- Crash safety (R3): a row left in 'sending' for over 2 minutes was cut off
   -- mid-send — it may or may not have gone out, so it is failed, never resent.
@@ -727,12 +766,21 @@ begin
      set status = 'failed', failed_at = v_now, error = 'interrupted'
    where status = 'sending' and claimed_at < v_now - interval '2 minutes' and zernio_message_id is null;
 
-  -- Opted out after being queued: skipped, never sent.
+  -- Opted out after being queued, or (review C3) the contact already has
+  -- this template — in templates_sent, or another message of it sending /
+  -- sent / delivered / read (another campaign, or a second tab): skipped,
+  -- never sent. No resend.
   update public.outreach_messages m
-     set status = 'skipped', error = 'opted_out'
+     set status = 'skipped',
+         error = case when c.opted_out_at is not null then 'opted_out' else 'already_sent' end
     from public.outreach_contacts c
    where m.campaign_id = p_campaign and m.status = 'queued'
-     and c.id = m.contact_id and c.opted_out_at is not null;
+     and c.id = m.contact_id
+     and (c.opted_out_at is not null
+          or m.template_name = any (c.templates_sent)
+          or exists (select 1 from public.outreach_messages o
+                      where o.contact_id = m.contact_id and o.template_name = m.template_name
+                        and o.id <> m.id and o.status in ('sending', 'sent', 'delivered', 'read')));
 
   if not exists (select 1 from public.outreach_messages where campaign_id = p_campaign and status = 'queued') then
     if exists (select 1 from public.outreach_messages where campaign_id = p_campaign and status = 'sending') then
@@ -750,10 +798,9 @@ begin
     return jsonb_build_object('wait_ms', least(greatest(v_wait, 1), v_interval));
   end if;
 
-  -- The 24-hour unique-recipient limit (in-flight rows count too).
-  select count(distinct m.phone_e164) into v_sent24
-    from public.outreach_messages m
-   where m.sent_at > v_now - interval '24 hours' or m.status = 'sending';
+  -- The 24-hour unique-recipient limit (in-flight rows count too) — the same
+  -- count GET campaigns shows.
+  v_sent24 := public.outreach_sent_24h(v_now);
   if v_sent24 >= v_limit then
     return jsonb_build_object('daily_limit', true, 'sent_24h', v_sent24, 'limit', v_limit);
   end if;
@@ -923,6 +970,97 @@ begin
 end
 $fn$;
 
+-- 3.8 open a webhook event (review C2) --------------------------------------------
+-- 'new': this delivery handles it (the row is 'processing'); 'duplicate': done
+-- before; 'busy': another delivery is handling it now. A row left 'processing'
+-- for over 60 s (a process that died mid-way) is taken over.
+create or replace function public.outreach_webhook_begin(p_event_id text, p_event text)
+returns text
+language plpgsql
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_id    text := nullif(btrim(coalesce(p_event_id, '')), '');
+  v_now   timestamptz := clock_timestamp();
+  v_state text;
+begin
+  if v_id is null then
+    raise exception 'outreach_webhook_begin: p_event_id is required' using errcode = '22004';
+  end if;
+  insert into public.outreach_webhook_events as e (event_id, event, received_at, state)
+  values (v_id, nullif(btrim(coalesce(p_event, '')), ''), v_now, 'processing')
+  on conflict (event_id) do update
+     set received_at = excluded.received_at, event = coalesce(excluded.event, e.event), state = 'processing'
+   where e.state = 'processing' and e.received_at < v_now - interval '60 seconds'
+  returning e.state into v_state;
+  if found then
+    return 'new';
+  end if;
+  select e.state into v_state from public.outreach_webhook_events e where e.event_id = v_id;
+  return case when v_state = 'done' then 'duplicate' else 'busy' end;
+end
+$fn$;
+
+-- 3.9 record a reply (review C2 / M4) ---------------------------------------------
+-- The reply row first, unique on event_id: a retry of the same event finds the
+-- row an earlier attempt made (and its auto_reply_status, so the auto-reply is
+-- sent only while that is null). Only when it inserts, the contact's reply
+-- fields move in the same transaction: reply_count + 1 in one statement (no
+-- read-then-write), last_reply_at / last_reply_kind never moved back, the
+-- conversation id only when the contact had none.
+create or replace function public.outreach_record_reply(p_reply jsonb, p_conversation text)
+returns jsonb
+language plpgsql
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_row     public.outreach_replies%rowtype;
+  v_contact uuid;
+  v_event   text;
+  v_at      timestamptz;
+  v_conv    text := nullif(btrim(coalesce(p_conversation, '')), '');
+  v_created boolean := false;
+begin
+  if p_reply is null or jsonb_typeof(p_reply) <> 'object' then
+    raise exception 'outreach_record_reply: p_reply must be a JSON object' using errcode = '22023';
+  end if;
+  v_contact := nullif(p_reply ->> 'contact_id', '')::uuid;
+  v_event := nullif(btrim(coalesce(p_reply ->> 'event_id', '')), '');
+  if v_contact is null or v_event is null then
+    raise exception 'outreach_record_reply: contact_id and event_id are required' using errcode = '22004';
+  end if;
+  v_at := coalesce(nullif(p_reply ->> 'received_at', '')::timestamptz, clock_timestamp());
+
+  insert into public.outreach_replies
+    (contact_id, message_id, kind, text, interactive_id, received_at, event_id, auto_reply_status, auto_reply_error, raw)
+  values
+    (v_contact, nullif(p_reply ->> 'message_id', '')::uuid, p_reply ->> 'kind', p_reply ->> 'text',
+     p_reply ->> 'interactive_id', v_at, v_event, p_reply ->> 'auto_reply_status', p_reply ->> 'auto_reply_error',
+     p_reply -> 'raw')
+  on conflict (event_id) where event_id is not null do nothing
+  returning * into v_row;
+
+  if found then
+    v_created := true;
+    update public.outreach_contacts c
+       set reply_count = c.reply_count + 1,
+           last_reply_kind = case when c.last_reply_at is null or v_at >= c.last_reply_at then v_row.kind else c.last_reply_kind end,
+           last_reply_at = greatest(c.last_reply_at, v_at),
+           zernio_conversation_id = coalesce(c.zernio_conversation_id, v_conv),
+           updated_at = clock_timestamp()
+     where c.id = v_contact;
+  else
+    select * into v_row from public.outreach_replies r where r.event_id = v_event;
+  end if;
+
+  return jsonb_build_object(
+    'id', v_row.id,
+    'auto_reply_status', v_row.auto_reply_status,
+    'auto_reply_error', v_row.auto_reply_error,
+    'created', v_created);
+end
+$fn$;
+
 -- EXECUTE: service_role only (Supabase grants every new function to anon and
 -- authenticated directly, so PUBLIC alone is not enough).
 do $$
@@ -936,7 +1074,10 @@ begin
     'public.outreach_claim_next(uuid, uuid)',
     'public.outreach_mark_sent(uuid, boolean, text, text, text)',
     'public.outreach_apply_status(text, text, timestamptz, text)',
-    'public.outreach_requeue(uuid, text)'] loop
+    'public.outreach_requeue(uuid, text)',
+    'public.outreach_sent_24h(timestamptz)',
+    'public.outreach_webhook_begin(text, text)',
+    'public.outreach_record_reply(jsonb, text)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', fn);
     execute format('grant execute on function %s to service_role', fn);
   end loop;
@@ -1030,6 +1171,24 @@ begin
                   where attrelid = 'public.outreach_messages'::regclass and attname = 'attempts' and not attisdropped) then
     missing := missing || ' outreach_messages.attempts is missing (R3);';
   end if;
+  if not exists (select 1 from pg_catalog.pg_attribute
+                  where attrelid = 'public.outreach_webhook_events'::regclass and attname = 'state' and not attisdropped) then
+    missing := missing || ' outreach_webhook_events.state is missing (review C2);';
+  end if;
+  if to_regclass('public.outreach_replies_event_key') is null then
+    missing := missing || ' the unique index outreach_replies_event_key is missing (review C2);';
+  end if;
+  -- review I2 / M10: the seed's daily limit and the interval floor
+  if (select pg_catalog.pg_get_expr(d.adbin, d.adrelid) from pg_catalog.pg_attrdef d
+        join pg_catalog.pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+       where d.adrelid = 'public.outreach_settings'::regclass and a.attname = 'daily_limit') is distinct from '200' then
+    missing := missing || ' outreach_settings.daily_limit must default to 200 (review I2);';
+  end if;
+  if pg_catalog.strpos(coalesce((select pg_catalog.pg_get_constraintdef(c.oid) from pg_catalog.pg_constraint c
+                                  where c.conrelid = 'public.outreach_settings'::regclass
+                                    and c.conname = 'outreach_settings_interval_check'), ''), '2000') = 0 then
+    missing := missing || ' outreach_settings_interval_check must floor send_interval_ms at 2000 (review M10);';
+  end if;
 
   foreach fn in array array[
     'public.outreach_merge_contacts(jsonb, uuid, integer)',
@@ -1038,7 +1197,10 @@ begin
     'public.outreach_claim_next(uuid, uuid)',
     'public.outreach_mark_sent(uuid, boolean, text, text, text)',
     'public.outreach_apply_status(text, text, timestamptz, text)',
-    'public.outreach_requeue(uuid, text)'] loop
+    'public.outreach_requeue(uuid, text)',
+    'public.outreach_sent_24h(timestamptz)',
+    'public.outreach_webhook_begin(text, text)',
+    'public.outreach_record_reply(jsonb, text)'] loop
     if to_regprocedure(fn) is null then
       missing := missing || format(' %s is missing;', fn);
       continue;
@@ -1106,7 +1268,7 @@ begin
   if missing <> '' then
     raise exception 'outreach verify:%', missing;
   end if;
-  raise notice 'outreach verify: OK — 7 outreach tables (RLS on, no policy, service role only), 7 functions (service role only, invoker), bucket outreach-media (public 5 MB jpeg/png, or no Storage here), platform_staff takes marketing, is_admin() keeps the MFA clause and leaves marketing out';
+  raise notice 'outreach verify: OK — 7 outreach tables (RLS on, no policy, service role only), 10 functions (service role only, invoker), bucket outreach-media (public 5 MB jpeg/png, or no Storage here), platform_staff takes marketing, is_admin() keeps the MFA clause and leaves marketing out';
 end
 $verify$;
 

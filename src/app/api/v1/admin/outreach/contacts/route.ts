@@ -4,61 +4,25 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { maskPhone } from "@/lib/outreach/contactImport";
 import { logOutreachDbError } from "@/lib/outreach/campaignCore";
-import { parseListQuery, parseManualAdd, splitTotal } from "./contactsInput";
+import { parseManualAdd } from "./contactsInput";
 
 /**
- * GET  /api/v1/admin/outreach/contacts?filters=<url-encoded JSON>&limit=50&offset=0
- *      → { rows: ContactRow[], total } — ContactRow is every outreach_contacts
- *      column plus `registered` (the phone belongs to a platform account).
- *      The ONE filter is public.outreach_search (migration 20261230_10);
- *      filters.ts only cleans what the page sends. Opted-out contacts are
- *      listed only with includeOptedOut.
+ * The contact list itself is POST contacts/search (review M2: its filters
+ * carry the search text — a name or a phone — so they never ride in a URL).
+ *
  * POST /api/v1/admin/outreach/contacts — { phone, name, city? } → { contact,
  *      created } — a manual contact (source `manual`), e.g. the owner's own
- *      test number. Merged by phone like an import: an existing contact gains
- *      `manual` and fills its blanks; its opt-out and history never change.
+ *      test number. Merged by phone exactly like an import row
+ *      (outreach_merge_contacts): on an existing contact a non-blank value
+ *      overwrites — the name, and a given city with its city_raw and region —
+ *      and a blank never does; `manual` joins its sources; import_count + 1
+ *      and last_imported_at = now. Its opt-out, send and reply history never
+ *      change. (Review M7: the doc now says what the merge does.)
  *
  * outreach.manage; the POST is audited (masked phone only).
  */
 
 export const dynamic = "force-dynamic";
-
-export async function GET(request: NextRequest) {
-  try {
-    const gate = await requireStaff("outreach.manage");
-    if (!gate.ok) return gate.response;
-
-    const { filters, limit, offset } = parseListQuery(request.nextUrl.searchParams);
-    const admin = await createServiceClient();
-    const { data, error } = await admin.rpc("outreach_search", {
-      p: filters,
-      p_limit: limit,
-      p_offset: offset,
-      p_random: false,
-    });
-    if (error) {
-      logOutreachDbError("admin/outreach/contacts GET", error);
-      return NextResponse.json({ error: "تعذّر تحميل جهات الاتصال." }, { status: 500 });
-    }
-    const page = splitTotal(data as { total?: unknown }[] | null);
-    let total = page.total;
-    if (total === null && offset > 0) {
-      // a page past the end has no row to carry the total: count from the start
-      const { data: first, error: countError } = await admin
-        .rpc("outreach_search", { p: filters, p_limit: 1, p_offset: 0, p_random: false })
-        .select("total");
-      if (countError) {
-        logOutreachDbError("admin/outreach/contacts GET total", countError);
-        return NextResponse.json({ error: "تعذّر تحميل جهات الاتصال." }, { status: 500 });
-      }
-      total = splitTotal(first as { total?: unknown }[] | null).total;
-    }
-    return NextResponse.json({ rows: page.rows, total: total ?? 0 });
-  } catch (err) {
-    console.error("[admin/outreach/contacts GET] unexpected:", err instanceof Error ? err.name : "error");
-    return NextResponse.json({ error: "تعذّر تحميل جهات الاتصال." }, { status: 500 });
-  }
-}
 
 export async function POST(request: NextRequest) {
   try {

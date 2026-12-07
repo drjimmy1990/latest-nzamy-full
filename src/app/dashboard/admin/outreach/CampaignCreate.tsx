@@ -4,9 +4,12 @@
  * Creating a campaign for the contacts picked in «جهات الاتصال»:
  *   GET  templates                → { templates: OutreachTemplate[] } (approved only)
  *   POST media (multipart `file`) → { url }   header image, jpeg/png ≤ 5 MB
- *   POST campaigns { name, templateName, templateLanguage, mapping, headerMediaUrl, contactIds, filters } → { campaign }
+ *   POST campaigns { name, templateName, templateLanguage, mapping, headerMediaUrl, contactIds, filters }
+ *     → { campaign, skipped: { optedOut, alreadySent, missing } }
  * The server re-fetches the template, builds each contact's params and drops
- * anyone who opted out meanwhile; creating does NOT send. Sending starts from
+ * anyone who opted out meanwhile or was already sent this template (review C3);
+ * the campaign's page then says who was left out. The confirmation shows the
+ * room left today (GET campaigns' dailyLimit − sent24h). Creating does NOT send. Sending starts from
  * the campaign's page («بدء الإرسال»).
  */
 import { useEffect, useMemo, useState } from "react";
@@ -22,6 +25,7 @@ import {
   orderedSlots,
   previewParams,
 } from "./outreachUi";
+import type { CreateSkipped } from "./outreachUi";
 import TemplateView from "./TemplateView";
 import type { Campaign, OutreachSettings, OutreachTemplate, PickedSet, VarSource } from "./types";
 import { Loading, Notice, SectionTitle, btnDanger, btnGhost, btnPrimary, card, inputCls, labelCls } from "./ui";
@@ -35,11 +39,13 @@ type Props = {
   clearPicked: () => void;
   settings: OutreachSettings | null;
   sent24h: number | null;
-  onCreated: (c: Campaign) => void;
+  /** GET campaigns' dailyLimit (the server's number); the settings' copy is the fallback. */
+  dailyLimit: number | null;
+  onCreated: (c: Campaign, skipped: CreateSkipped | null) => void;
   goToContacts: () => void;
 };
 
-export default function CampaignCreate({ picked, clearPicked, settings, sent24h, onCreated, goToContacts }: Props) {
+export default function CampaignCreate({ picked, clearPicked, settings, sent24h, dailyLimit, onCreated, goToContacts }: Props) {
   const [templates, setTemplates] = useState<OutreachTemplate[] | null>(null);
   const [tplError, setTplError] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(0);
@@ -142,7 +148,7 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
     if (!template || problems.length > 0 || !ack || creating) return;
     setCreating(true);
     setCreateError(null);
-    const r = await call<{ campaign: Campaign }>(
+    const r = await call<{ campaign: Campaign; skipped?: CreateSkipped }>(
       "campaigns",
       jsonInit("POST", {
         name: name.trim(),
@@ -160,10 +166,10 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
       return;
     }
     clearPicked();
-    onCreated(r.body.campaign);
+    onCreated(r.body.campaign, r.body.skipped ?? null);
   }
 
-  const limit = settings?.daily_limit ?? null;
+  const limit = dailyLimit ?? settings?.daily_limit ?? null;
   const room = limit !== null && sent24h !== null ? Math.max(0, limit - sent24h) : null;
   const intervalS = settings ? settings.send_interval_ms / 1000 : null;
   const minutes = intervalS ? Math.ceil((recipients * intervalS) / 60) : null;

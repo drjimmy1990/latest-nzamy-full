@@ -2,8 +2,9 @@
  * Outreach (lawyer WhatsApp campaigns, 2026-12-07): what a lawyer's reply
  * means.
  *
- *   stop            «إيقاف العرض», or any stop keyword (settings) as the WHOLE
- *                   message — «أريد إيقاف الرسائل؟» is a question, not a stop;
+ *   stop            «إيقاف العرض», «إيقاف» / «ايقاف» (always, review M5), or
+ *                   any stop keyword (settings) as the WHOLE message —
+ *                   «أريد إيقاف الرسائل؟» is a question, not a stop;
  *   video_brochure  mentions both «فيديو» and «بروشور» (the quick-reply
  *                   «الفيديو والبروشور», or the same words typed);
  *   call_request    mentions both «موعد» and «مكالمة» («تحديد موعد مكالمة»);
@@ -26,6 +27,13 @@ export const REPLY_KINDS: readonly ReplyKind[] = ["stop", "video_brochure", "cal
 
 /** The stop button of the approved template; a stop whatever the settings say. */
 export const STOP_BUTTON_TITLE = "إيقاف العرض";
+
+/**
+ * Review M5 (2026-12-07): a typed «إيقاف» always stops the messages, whatever
+ * the saved stop_keywords say. Unioned in here (classify time) and by the
+ * settings PUT (save time, settingsInput.ts).
+ */
+export const ALWAYS_STOP_KEYWORDS: readonly string[] = Object.freeze(["إيقاف", "ايقاف"]);
 
 const ARABIC_INDIC = "٠١٢٣٤٥٦٧٨٩";
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
@@ -54,7 +62,7 @@ export function classifyReply(
   stopKeywords: string[],
 ): ReplyKind {
   const stops = new Set(
-    [STOP_BUTTON_TITLE, ...(Array.isArray(stopKeywords) ? stopKeywords : [])]
+    [STOP_BUTTON_TITLE, ...ALWAYS_STOP_KEYWORDS, ...(Array.isArray(stopKeywords) ? stopKeywords : [])]
       .filter((k): k is string => typeof k === "string")
       .map(foldArabic)
       .filter((k) => k !== ""),

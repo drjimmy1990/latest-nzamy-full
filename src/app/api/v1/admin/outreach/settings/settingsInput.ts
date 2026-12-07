@@ -8,6 +8,7 @@
  * CHECKs (20261230_10 outreach_settings), so a value that passes here never
  * fails there.
  */
+import { ALWAYS_STOP_KEYWORDS } from "../../../../../../lib/outreach/replyClassify.ts";
 
 export type OutreachSettingsPatch = Partial<{
   video_url: string | null;
@@ -81,9 +82,11 @@ export function parseSettingsPatch(body: unknown): { patch: OutreachSettingsPatc
       if (t.length > KEYWORD_MAX) return { error: `كلمة الإيقاف لا تتجاوز ${KEYWORD_MAX} حرف` };
       if (!out.includes(t)) out.push(t);
     }
-    // ruling: never zero — a lawyer's typed «إيقاف» must always stop the messages
-    if (out.length === 0) return { error: "أدخل كلمة إيقاف واحدة على الأقل" };
-    if (out.length > KEYWORDS_MAX) return { error: `كلمات الإيقاف ${KEYWORDS_MAX} كلمة على الأكثر` };
+    // Review M5: a lawyer's typed «إيقاف» / «ايقاف» must always stop the
+    // messages, so both are always saved (replyClassify unions them again
+    // when it reads a reply). The list is therefore never empty.
+    for (const k of ALWAYS_STOP_KEYWORDS) if (!out.includes(k)) out.push(k);
+    if (out.length > KEYWORDS_MAX) return { error: `كلمات الإيقاف ${KEYWORDS_MAX} كلمة على الأكثر (مع «إيقاف» و«ايقاف»)` };
     patch.stop_keywords = out;
   }
 
@@ -95,8 +98,9 @@ export function parseSettingsPatch(body: unknown): { patch: OutreachSettingsPatc
 
   if (has("send_interval_ms")) {
     const n = b.send_interval_ms;
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 1000 || n > 60_000) {
-      return { error: "الفاصل بين رسالتين بين ثانية و60 ثانية" };
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 2000 || n > 60_000) {
+      // review M10: 2 s floor — the number also sends the sign-up codes, and Zernio allows 60 requests a minute
+      return { error: "الفاصل بين رسالتين بين ثانيتين و60 ثانية" };
     }
     patch.send_interval_ms = n;
   }
