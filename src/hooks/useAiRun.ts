@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createAiRunClient, IDLE_RUN, type AiRunPhase, type AiRunStartOptions, type AiRunState } from "@/lib/ai/aiRunClient";
+import {
+  createAiRunClient,
+  IDLE_RUN,
+  type AiRunOpenResult,
+  type AiRunPhase,
+  type AiRunStartOptions,
+  type AiRunState,
+} from "@/lib/ai/aiRunClient";
+import { reopenRunIdFrom } from "@/lib/ai/aiToolHistory";
 import {
   clearToolDraft,
   INSUFFICIENT_POINTS_CODE,
@@ -30,6 +38,14 @@ import { LICENCE_REQUIRED_EVENT, UNVERIFIED_PROVIDER_CODE } from "@/lib/auth/ver
  * run's input — the page's own form state (the labels, ids and raw fields
  * it can put back), for pages that send a transformed input. The page reads
  * it back with useToolDraft. Absent → the input is kept, as before.
+ *
+ * l28 Track H (owner ٨, «سجل أعمالك السابقة في هذه الأداة»): `useAiRun("<tool>")`
+ * opts the page in to opening a stored run. On mount it reads `?run=<id>` from
+ * the address (window.location, not the router's search-params hook, so no
+ * page needs a Suspense boundary for it) and draws that run if it is the user's own, not deleted, succeeded
+ * and of THIS tool (aiRunClient.open: one GET, nothing charged). A page that
+ * passes no tool — or a hook of a page that runs several tools, for the
+ * others — is unchanged. `open(runId)` does the same on demand.
  */
 
 function session(): Storage | null {
@@ -42,13 +58,26 @@ function session(): Storage | null {
 
 export type { AiRunPhase, AiRunState };
 
-export function useAiRun() {
+export function useAiRun(tool?: string) {
   const [state, setState] = useState<AiRunState>(IDLE_RUN);
   const [client] = useState(() => createAiRunClient({ onChange: setState }));
 
   useEffect(() => {
     return () => client.stop();
   }, [client]);
+
+  // l28 Track H: a page opened with ?run=<id> draws that stored run (on mount
+  // only: `client` and `tool` do not change for a mounted page).
+  useEffect(() => {
+    if (!tool) return;
+    const runId = reopenRunIdFrom(window.location.search);
+    if (runId) void client.open(runId, tool);
+  }, [client, tool]);
+
+  const open = useCallback(
+    (runId: string): Promise<AiRunOpenResult> => (tool ? client.open(runId, tool) : Promise.resolve("ignored")),
+    [client, tool],
+  );
 
   const start = useCallback(
     async (
@@ -80,5 +109,5 @@ export function useAiRun() {
     [client],
   );
 
-  return { ...state, start, reset: client.reset, busy: state.phase === "starting" || state.phase === "running" };
+  return { ...state, start, open, reset: client.reset, busy: state.phase === "starting" || state.phase === "running" };
 }

@@ -87,7 +87,9 @@ function SimpleContractGate({ price }: { price: number | null }) {
 function SimpleContractForm({ price }: { price: number | null }) {
   const { isDark } = useTheme();
   const router = useRouter();
-  const run = useAiRun();
+  // l28 Track H: «سجل أعمالك السابقة» opens a stored contract here (?run=<id>, no charge);
+  // the draft below is drawn from the hook's state alone.
+  const run = useAiRun("simple-contract");
   const [type, setType] = useState<ContractType | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [agreed, setAgreed] = useState(false);
