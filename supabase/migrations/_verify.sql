@@ -10478,3 +10478,31 @@ select 'outreach: seven outreach tables (RLS on, no policy, nothing for anon / a
                     and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.is_admin()')), 'aal2') > 0
                     and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.is_admin()')), 'mfa_factors') > 0, false) as ok;
 -- <<< verify:outreach
+
+-- >>> verify:marketing_platform_staff (marketing role unlock 2026-12-07: a marketing admin is not platform staff in the database's own staff tests)
+-- Run 20261231_10 BEFORE the deploy that makes the role assignable. Before it: f. After it: t.
+-- A later re-run of any of the eight functions' own migrations (listed in 20261231_10's header) puts back the
+-- admin-only test: f again — run 20261231_10 again.
+-- Docker: supabase/tests/rls/marketing_platform_staff.test.sql
+select 'marketing_platform_staff: acts_as_platform_staff(uuid) (security definer, empty search_path, service_role only — never anon / authenticated); the eight staff tests ask it (library_access_for, library_monitor_notify_admins, request_attachment_hold_lift, library_device_check, library_security_lock_create, community_review_on_write, service_requests_request_limit, library_grant_points_topup) and their owners may execute it (run 20261231_10)' as check,
+       coalesce((select p.prosecdef
+                        and 'search_path=""' = any (p.proconfig)
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.acts_as_platform_staff(uuid)')), false)
+       and coalesce((select pg_catalog.count(*) = 8
+                        and pg_catalog.bool_and(pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'acts_as_platform_staff(') > 0)
+                        and pg_catalog.bool_and(pg_catalog.has_function_privilege(pg_catalog.pg_get_userbyid(p.proowner),
+                                                  to_regprocedure('public.acts_as_platform_staff(uuid)'), 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.library_access_for(uuid)'),
+                                  to_regprocedure('public.library_monitor_notify_admins(text, text, text)'),
+                                  to_regprocedure('public.request_attachment_hold_lift(bigint, text)'),
+                                  to_regprocedure('public.library_device_check(uuid, text, text)'),
+                                  to_regprocedure('public.library_security_lock_create(uuid, uuid, text, timestamp with time zone)'),
+                                  to_regprocedure('public.community_review_on_write()'),
+                                  to_regprocedure('public.service_requests_request_limit()'),
+                                  to_regprocedure('public.library_grant_points_topup(uuid)'))), false) as ok;
+-- <<< verify:marketing_platform_staff
