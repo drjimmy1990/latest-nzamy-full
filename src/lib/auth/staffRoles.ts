@@ -253,6 +253,12 @@ export function toStaffRole(v: unknown): StaffRole | null {
  * all users. (A staff account with NO platform_staff row is a different case
  * and still reads as auditor, as it always did: staffDecision's
  * `toStaffRole(...) ?? "auditor"`.)
+ *
+ * Reconsidered with the marketing role unlock (2026-12-07): KEPT. A failed
+ * read cannot tell a marketing account from an auditor, so lending `read`
+ * would lend it to marketing too. The shared check outside the console
+ * (./platformStaff.ts, staffMayActAsPlatformStaff) follows the same rule: an
+ * unread role is "unavailable", never staff, and assertRole answers it 503.
  */
 export function leastStaffCan(action: StaffAction): boolean {
   return (["operations", "auditor", "partner_ops", "marketing"] as const).every((r) => STAFF_MATRIX[r].has(action));
