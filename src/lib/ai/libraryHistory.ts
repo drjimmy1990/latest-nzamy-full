@@ -12,6 +12,7 @@
  */
 
 import { citedStatus } from "./citationStatus.ts";
+import { cleanFollowups } from "./followups.ts";
 
 export const LIBRARY_HISTORY_TOOL = "library-assistant";
 /**
@@ -34,6 +35,12 @@ export interface LibraryHistoryTurn {
   answer: string;
   citations: unknown[];
   createdAt: string;
+  /** l28 fix round 1 (review minor 7): each only when the run stored one. The model's suggested questions (output.followups). */
+  followups?: string[];
+  /** The court principles the search found and the answer did not cite (output.consulted_sources), as links. */
+  consulted?: unknown[];
+  /** The scope chip the question was asked with (input.scope); the page checks it against its chips. */
+  scope?: string;
 }
 
 export interface LibraryConversation {
@@ -63,6 +70,21 @@ function cleanCitations(raw: unknown): unknown[] {
     });
 }
 
+/** A scope as the input stores it (tools.ts LIBRARY_SCOPES: a short lowercase word); anything else is dropped. */
+const SCOPE_TOKEN = /^[a-z_]{1,32}$/;
+
+/** What a turn keeps besides its question and answer, each only when the run stored it. */
+function turnExtras(input: Record<string, unknown>, output: Record<string, unknown>): Partial<LibraryHistoryTurn> {
+  const followups = cleanFollowups(output.followups);
+  const consulted = cleanCitations(output.consulted_sources);
+  const scope = str(input.scope);
+  return {
+    ...(followups.length > 0 ? { followups } : {}),
+    ...(consulted.length > 0 ? { consulted } : {}),
+    ...(SCOPE_TOKEN.test(scope) ? { scope } : {}),
+  };
+}
+
 /**
  * Rows (newest first, as read) → conversations, newest first, each with its
  * turns oldest first. A row with no question or no answer is skipped.
@@ -74,11 +96,13 @@ export function groupLibraryConversations(
   const out: LibraryConversation[] = [];
   const byId = new Map<string, LibraryConversation>();
   for (const row of rows) {
-    const question = isObj(row.input) ? str(row.input.message) : "";
-    const answer = isObj(row.output) ? str(row.output.reply) : "";
+    const input = isObj(row.input) ? row.input : {};
+    const output = isObj(row.output) ? row.output : {};
+    const question = str(input.message);
+    const answer = str(output.reply);
     if (!question.trim() || !answer.trim()) continue;
     const createdAt = str(row.created_at);
-    const turn: LibraryHistoryTurn = { question, answer, citations: cleanCitations(row.citations), createdAt };
+    const turn: LibraryHistoryTurn = { question, answer, citations: cleanCitations(row.citations), createdAt, ...turnExtras(input, output) };
     const cid = str(row.conversation_id) || null;
     const existing = cid ? byId.get(cid) : undefined;
     if (existing) {

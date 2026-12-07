@@ -103,6 +103,8 @@ export function useLibraryResearch(options: { history?: boolean } = {}) {
       setTurns((prev) => prev.map((t) => (t.id === id
         ? { ...t, answer: { text: res.text, cites: asCitations(res.citations), consulted: asCitations(res.consulted), followups: res.followups, action: res.action, refused: res.refused === true } }
         : t)));
+      // Review minor 7: an answered question is now a saved conversation (or a newer one), so the list is read again.
+      if (historyOn && res.refused !== true) void refreshSaved();
       // The citation check is written after the answer: one last read for the folded steps.
       await watch.finish();
     } finally {
@@ -110,7 +112,7 @@ export function useLibraryResearch(options: { history?: boolean } = {}) {
       if (watchRef.current === watch) watchRef.current = null;
     }
     return true;
-  }, []);
+  }, [historyOn, refreshSaved]);
 
   /** «بحث جديد»: a new conversation; the old questions leave the screen. */
   const reset = useCallback(() => {
@@ -126,8 +128,10 @@ export function useLibraryResearch(options: { history?: boolean } = {}) {
     if (watchRef.current) return false;
     conversationRef.current = c.conversationId;
     setTurns(restoredTurns(c, asCitations, `h${Date.now()}`));
+    // Review minor 7: the list as the account has it now (another tab or device may have asked since).
+    if (historyOn) void refreshSaved();
     return true;
-  }, []);
+  }, [historyOn, refreshSaved]);
 
   return { turns, running, send, reset, saved, restore };
 }

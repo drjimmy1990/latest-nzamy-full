@@ -11,7 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AI_TOOLS } from "./tools.ts";
-import { LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
+import { groupLibraryConversations, LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
 import { askLibrary, loadResearchHistory, researchOriginFromPath } from "../../app/laws/[slug]/_library-assistant.ts";
 import { conversationLabelAr, restoredTurns } from "../../app/laws/research/_components/researchHistory.ts";
 
@@ -137,4 +137,87 @@ test("the hook lists and restores on the studio only; no browser storage; the /l
   assert.doesNotMatch(studio, /localStorage|sessionStorage/);
   const tab = read("app/laws/components/AiTabContent.tsx");
   assert.ok(tab.includes("const { turns, running, send, reset } = useLibraryResearch();"));
+});
+
+// ── fix round 1, review minors 7 and 8 ──────────────────────────────────────
+
+const CONV = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+test("review minor 7: a listed turn keeps its suggested questions, consulted principles and scope, only when stored", () => {
+  const rows = [
+    {
+      id: "r2",
+      conversation_id: CONV,
+      input: { message: "الثاني", article_id: null, law_slug: null, origin: "research", scope: "principles" },
+      output: {
+        reply: "ج٢",
+        followups: ["ما مدة التقادم في نظام العمل؟", "https://example.com", "ما مدة التقادم في نظام العمل؟"],
+        consulted_sources: [
+          { sid: "S4", kind: "principle", id: "p4", title: "مبدأ ٤", url: "/laws/principles/p4", text: "نص المبدأ" },
+          { sid: "S5", title: "بلا رابط" },
+        ],
+      },
+      citations: [],
+      created_at: "2026-12-01T10:01:00Z",
+    },
+    {
+      id: "r1",
+      conversation_id: CONV,
+      input: { message: "الأول", article_id: null, law_slug: null, origin: "research", scope: "<b>" },
+      output: { reply: "ج١", followups: "x", consulted_sources: [] },
+      citations: [],
+      created_at: "2026-12-01T10:00:00Z",
+    },
+  ];
+  const [conv] = groupLibraryConversations(rows);
+  assert.deepEqual(conv.turns[1], {
+    question: "الثاني",
+    answer: "ج٢",
+    citations: [],
+    createdAt: "2026-12-01T10:01:00Z",
+    followups: ["ما مدة التقادم في نظام العمل؟"],
+    consulted: [{ sid: "S4", kind: "principle", id: "p4", title: "مبدأ ٤", url: "/laws/principles/p4" }],
+    scope: "principles",
+  });
+  // Nothing stored (or nothing usable) adds no key: the turn is as before.
+  assert.deepEqual(conv.turns[0], { question: "الأول", answer: "ج١", citations: [], createdAt: "2026-12-01T10:00:00Z" });
+});
+
+test("review minor 7: restoredTurns brings back the suggested questions, the consulted principles and the scope", () => {
+  const toCites = (raw: unknown) => (Array.isArray(raw) ? raw.map((c) => ({ ...(c as object), seen: true })) : []);
+  const at = "2026-12-01T10:00:00Z";
+  const turns = restoredTurns(
+    {
+      conversationId: CONV,
+      turns: [
+        { question: "أ", answer: "ج", citations: [], createdAt: at, followups: ["ما مدة التقادم؟", "<b>"], consulted: [{ sid: "S4" }], scope: "principles" },
+        { question: "ب", answer: "ج", citations: [], createdAt: at, scope: "orders" },
+        { question: "ج", answer: "ج", citations: [], createdAt: at, followups: [], consulted: [], scope: "everything" },
+      ],
+      updatedAt: at,
+    },
+    toCites,
+    "h1",
+  );
+  assert.deepEqual(turns[0].answer, { text: "ج", cites: [], consulted: [{ sid: "S4", seen: true }], followups: ["ما مدة التقادم؟"], refused: false });
+  assert.equal(turns[0].scope, "principles");
+  assert.equal(turns[1].scope, "orders", "a kind the input once took is shown as asked");
+  assert.equal(turns[2].scope, "all", "an unknown scope is «الكل»");
+  assert.deepEqual(turns[2].answer, { text: "ج", cites: [], refused: false });
+});
+
+test("review minor 7: the studio's list is read again after an answered question and after a restore", () => {
+  const hook = read("app/laws/research/_components/useLibraryResearch.ts");
+  assert.match(hook, /\n\s+\/\/ [^\n]*\n\s+if \(historyOn && res\.refused !== true\) void refreshSaved\(\);\n\s+\/\/ The citation check is written after the answer/);
+  assert.match(hook, /\n    return true;\n  \}, \[historyOn, refreshSaved\]\);\n\n  \/\*\* «بحث جديد»/, "send reads the list with the current options");
+  assert.match(hook, /setTurns\(restoredTurns\(c, asCitations, `h\$\{Date\.now\(\)\}`\)\);\n\s+(?:\/\/ [^\n]*\n\s+)?if \(historyOn\) void refreshSaved\(\);\n\s+return true;\n  \}, \[historyOn, refreshSaved\]\);/);
+});
+
+test("review minor 8: the day is always Gregorian (ar-SA alone may give Hijri months)", () => {
+  const src = read("app/laws/research/_components/researchHistory.ts");
+  assert.ok(src.includes('toLocaleDateString("ar-SA-u-ca-gregory", { day: "numeric", month: "short" })'));
+  assert.doesNotMatch(src, /toLocaleDateString\("ar-SA",/);
+  const iso = "2026-12-01T10:05:00Z";
+  const label = conversationLabelAr({ conversationId: "c", turns: [{ question: "أ", answer: "ج", citations: [], createdAt: iso }], updatedAt: iso });
+  assert.equal(label.meta, new Date(iso).toLocaleDateString("ar-SA-u-ca-gregory", { day: "numeric", month: "short" }));
 });

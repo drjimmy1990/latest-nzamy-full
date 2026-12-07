@@ -290,7 +290,8 @@ async function followRun(
 /** One saved conversation as the panel lists it (GET /api/v1/ai/library-history). */
 export interface LibraryHistoryConversation {
   conversationId: string | null;
-  turns: Array<{ question: string; answer: string; citations: unknown[]; createdAt: string }>;
+  /** followups / consulted / scope: only when the run stored them (libraryHistory.ts turnExtras, l28 fix round 1). */
+  turns: Array<{ question: string; answer: string; citations: unknown[]; createdAt: string; followups?: string[]; consulted?: unknown[]; scope?: string }>;
   updatedAt: string;
 }
 
