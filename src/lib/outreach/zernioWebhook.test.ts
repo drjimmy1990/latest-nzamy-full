@@ -38,7 +38,7 @@ function contact(over: Partial<WebhookContact> = {}): WebhookContact {
   return { id: "c-1", full_name: "المحامي محمد عبدالله العتيبي", opted_out_at: null, zernio_conversation_id: "conv_1", ...over };
 }
 
-type StoreStep = "applyStatus" | "findContact" | "settings" | "latestMessageId" | "optOut" | "recordReply" | "setAutoReply" | "finishEvent" | "unreadMessageIds";
+type StoreStep = "applyStatus" | "findContact" | "settings" | "latestMessageId" | "optOut" | "recordReply" | "setAutoReply" | "finishEvent" | "unreadMessageIds" | "stopLawyer30Offers";
 
 class FakeStore implements WebhookStore {
   /** outreach_webhook_events: event id → state (review C2: "done" means done, not seen). */
@@ -56,6 +56,11 @@ class FakeStore implements WebhookStore {
   bumps: { id: string; kind: ReplyKind; conversationId: string | null }[] = [];
   /** each named step throws once (a transient database error) */
   failOnce = new Set<StoreStep>();
+  /** profiles.phone → the accounts with that number */
+  accountsByPhone: Record<string, string[]> = {};
+  /** LAWYER30 redemptions: user id → followups_stopped_at */
+  lawyer30: Record<string, string | null> = {};
+  settingsReads = 0;
 
   private step(name: StoreStep) {
     if (this.failOnce.delete(name)) throw new Error(`${name}: 08006 connection lost (+966512345678)`);
@@ -105,7 +110,19 @@ class FakeStore implements WebhookStore {
   }
   async settings() {
     this.step("settings");
+    this.settingsReads++;
     return this.settingsRow;
+  }
+  async stopLawyer30Offers(phone: string, at: string) {
+    this.step("stopLawyer30Offers");
+    let stamped = 0;
+    for (const userId of this.accountsByPhone[phone] ?? []) {
+      if (userId in this.lawyer30 && this.lawyer30[userId] === null) {
+        this.lawyer30[userId] = at;
+        stamped++;
+      }
+    }
+    return stamped;
   }
   async optOut(contactId: string, source: "button" | "reply", at: string) {
     this.step("optOut");
@@ -287,6 +304,89 @@ test("a message from a number that is not a contact is ignored (only the dedupe 
   assert.deepEqual(r, { status: 200, body: { received: true, contact: false } });
   assert.equal(h.store.events.size, 1);
   assert.equal(h.store.replies.length, 0);
+});
+
+// ─── «إيقاف العروض» stops the LAWYER30 follow-ups (followups_stopped_at) ──────
+
+const TAP_OFFERS_STOP = { text: "إيقاف العروض", metadata: { interactiveType: "button_reply", interactiveId: "إيقاف العروض" } };
+
+test("a LAWYER30 lawyer who is not an outreach contact taps «إيقاف العروض»: his redemption is stopped, nothing is sent", async () => {
+  const h = harness();
+  h.store.accountsByPhone["+966512345678"] = ["lawyer-1"];
+  h.store.lawyer30["lawyer-1"] = null;
+  const r = await h.deliver(received("l30a", TAP_OFFERS_STOP));
+  assert.deepEqual(r, { status: 200, body: { received: true, contact: false, kind: "stop", lawyer30Stopped: 1 } });
+  assert.equal(h.store.lawyer30["lawyer-1"], "2026-12-07T11:59:00.000Z", "the event's own time");
+  assert.equal(h.store.replies.length + h.store.optOuts.length + h.sent.length, 0);
+  assert.equal(h.store.events.get("l30a"), "done");
+});
+
+test("a typed «إيقاف» stops him too; any other message from a non-contact stops nothing", async () => {
+  const h = harness();
+  h.store.accountsByPhone["+966512345678"] = ["lawyer-1"];
+  h.store.lawyer30["lawyer-1"] = null;
+  assert.deepEqual((await h.deliver(received("l30b", { text: "مرحبا" }))).body, { received: true, contact: false });
+  assert.equal(h.store.lawyer30["lawyer-1"], null);
+  assert.equal((await h.deliver(received("l30c", { text: "إيقاف" }))).body.lawyer30Stopped, 1);
+  assert.notEqual(h.store.lawyer30["lawyer-1"], null);
+});
+
+test("stopping twice keeps the first time; a replayed event is a duplicate", async () => {
+  const h = harness();
+  h.store.accountsByPhone["+966512345678"] = ["lawyer-1"];
+  h.store.lawyer30["lawyer-1"] = "2026-12-01T08:00:00.000Z";
+  const r = await h.deliver(received("l30d", TAP_OFFERS_STOP));
+  assert.equal(r.body.lawyer30Stopped, 0);
+  assert.equal(h.store.lawyer30["lawyer-1"], "2026-12-01T08:00:00.000Z");
+  assert.deepEqual(await h.deliver(received("l30d", TAP_OFFERS_STOP)), { status: 200, body: { received: true, duplicate: true } });
+});
+
+test("every account on that number is stopped; a number with no account stops nothing", async () => {
+  const h = harness();
+  h.store.accountsByPhone["+966512345678"] = ["lawyer-1", "lawyer-2", "no-redemption"];
+  h.store.lawyer30["lawyer-1"] = null;
+  h.store.lawyer30["lawyer-2"] = null;
+  assert.equal((await h.deliver(received("l30e", TAP_OFFERS_STOP))).body.lawyer30Stopped, 2);
+  const other = harness();
+  assert.deepEqual((await other.deliver(received("l30f", TAP_OFFERS_STOP))).body, { received: true, contact: false, kind: "stop", lawyer30Stopped: 0 });
+});
+
+test("an outreach contact who is also a LAWYER30 lawyer: opted out AND his redemption stopped", async () => {
+  const h = harness();
+  h.store.contacts["+966512345678"] = contact();
+  h.store.accountsByPhone["+966512345678"] = ["lawyer-1"];
+  h.store.lawyer30["lawyer-1"] = null;
+  const r = await h.deliver(received("l30g", TAP_OFFERS_STOP));
+  assert.equal(r.body.kind, "stop");
+  assert.equal(r.body.lawyer30Stopped, 1);
+  assert.deepEqual(h.store.optOuts, [{ id: "c-1", source: "button" }]);
+  assert.notEqual(h.store.lawyer30["lawyer-1"], null);
+  // a non-stop reply from a contact never touches the redemption
+  const h2 = harness();
+  h2.store.contacts["+966512345678"] = contact();
+  h2.store.accountsByPhone["+966512345678"] = ["lawyer-1"];
+  h2.store.lawyer30["lawyer-1"] = null;
+  const r2 = await h2.deliver(received("l30h", { text: "الفيديو والبروشور" }));
+  assert.equal("lawyer30Stopped" in r2.body, false);
+  assert.equal(h2.store.lawyer30["lawyer-1"], null);
+});
+
+test("a failed stop write → 503 and released; the retry stops him", async () => {
+  const h = harness();
+  h.store.accountsByPhone["+966512345678"] = ["lawyer-1"];
+  h.store.lawyer30["lawyer-1"] = null;
+  h.store.failOnce.add("stopLawyer30Offers");
+  assert.deepEqual(await h.deliver(received("l30i", TAP_OFFERS_STOP)), { status: 503, body: { received: false, retry: true } });
+  assert.equal(h.store.events.has("l30i"), false);
+  assert.equal(h.store.lawyer30["lawyer-1"], null);
+  assert.equal((await h.deliver(received("l30i", TAP_OFFERS_STOP))).body.lawyer30Stopped, 1);
+});
+
+test("a non-contact message with no readable number reads nothing more", async () => {
+  const h = harness();
+  const r = await h.deliver({ id: "l30j", event: "message.received", message: { id: "zm", text: "إيقاف العروض" }, conversation: { id: "conv_9" } });
+  assert.deepEqual(r.body, { received: true, contact: false });
+  assert.equal(h.store.settingsReads, 0);
 });
 
 test("stop by the button: opted out (button), the stop reply sent once, the reply recorded", async () => {
@@ -525,6 +625,12 @@ test("review C2 / M4: the Supabase store — begin / finish / release by RPC, th
   assert.ok(/\.update\(\{ state: "done" \}\)/.test(store));
   assert.ok(/\.delete\(\)\s*\.eq\("event_id", eventId\)\s*\.eq\("state", "processing"\)/.test(store), "release only an unfinished row");
   assert.ok(/\.is\("auto_reply_status", null\)/.test(store), "the auto-reply status set only while null");
+  // «إيقاف العروض»: every account on the number, only redemptions not stopped yet; a failed read or write throws
+  const stop = store.slice(store.indexOf("async stopLawyer30Offers("), store.indexOf("\n    },", store.indexOf("async stopLawyer30Offers(")));
+  assert.ok(/from\("profiles"\)\s*\.select\("id"\)\s*\.eq\("phone", phone\)/.test(stop), "accounts by their stored number");
+  assert.ok(/from\("library_trial_coupon_redemptions"\)\s*\.update\(\{ followups_stopped_at: at \}\)/.test(stop));
+  assert.ok(/\.is\("followups_stopped_at", null\)/.test(stop), "the first stop's time is kept");
+  assert.equal((stop.match(/throw new Error\(/g) ?? []).length >= 2, true, "both the read and the write throw on a database error");
   for (const read of ["async latestMessageId(", "async settings("]) {
     const body = store.slice(store.indexOf(read), store.indexOf("\n    },", store.indexOf(read)));
     assert.ok(/if \(error\) throw new Error\(/.test(body), `${read} throws on a database error (null only when the row is missing)`);

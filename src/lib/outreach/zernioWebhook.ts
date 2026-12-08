@@ -42,6 +42,20 @@
  *                          link is empty is dropped; no link → `skipped`. Sent
  *                          only while the row's auto_reply_status is null.
  *      After a send the status is set (only while still null).
+ *   4b. «إيقاف العروض» on the LAWYER30 follow-up templates (owner file 02,
+ *      stop_button_text; the in-app follow-ups, the free-memo popup and the
+ *      day-3 WhatsApp all skip a redemption whose followups_stopped_at is
+ *      set). The lawyers who get those templates are platform accounts, not
+ *      outreach contacts, so before 2026-12-08 their tap matched no contact
+ *      and was dropped. Now any stop (the same classifyReply, the same stop
+ *      words) from a readable number — contact or not — also stamps
+ *      followups_stopped_at on the LAWYER30 redemptions of every account
+ *      whose profiles.phone is that number, only where it is still null
+ *      (idempotent; the first stop's time is kept). A non-contact gets no
+ *      reply and no outreach_replies row (that table is per contact); the
+ *      result carries lawyer30Stopped (rows stamped). A failed read or write
+ *      throws → 503, Zernio retries. A non-contact without a readable number
+ *      is ignored as before, with no further read.
  *   5. Each Zernio call is capped at 3 s (Zernio wants an answer in 5 s).
  *
  * Payload fields are read defensively (Zernio documents them only in part):
@@ -301,6 +315,12 @@ export interface WebhookStore {
   /** Opts the contact out unless already; true only on that transition. */
   optOut(contactId: string, source: "button" | "reply", at: string): Promise<boolean>;
   /**
+   * «إيقاف العروض» (4b): followups_stopped_at = `at` on the LAWYER30
+   * redemptions of every account whose profiles.phone is `phone`, only where
+   * it is still null. Returns how many rows it stamped. Throws on failure.
+   */
+  stopLawyer30Offers(phone: string, at: string): Promise<number>;
+  /**
    * outreach_record_reply: inserts the reply row unless one with this
    * event_id exists, and — only when it inserts — reply_count + 1,
    * last_reply_at / last_reply_kind and the conversation id when the contact
@@ -416,12 +436,17 @@ async function handleReceived(
 ): Promise<Record<string, unknown>> {
   const log = deps.log ?? ((msg: string) => console.error(msg));
   const contact = await store.findContact(ev.senderPhone, ev.conversationId);
-  if (!contact) return { contact: false };
+  const at = ev.at ?? now.toISOString();
+  if (!contact) {
+    // 4b: a LAWYER30 lawyer is a platform account, not an outreach contact.
+    if (!ev.senderPhone) return { contact: false };
+    const kindOf = classifyReply({ text: ev.text, interactiveId: ev.interactiveId }, stopKeywords(await store.settings()));
+    if (kindOf !== "stop") return { contact: false };
+    return { contact: false, kind: kindOf, lawyer30Stopped: await store.stopLawyer30Offers(ev.senderPhone, at) };
+  }
 
   const settings = await store.settings();
-  const keywords = settings?.stop_keywords?.length ? settings.stop_keywords : DEFAULT_STOP_KEYWORDS;
-  const kind = classifyReply({ text: ev.text, interactiveId: ev.interactiveId }, keywords);
-  const at = ev.at ?? now.toISOString();
+  const kind = classifyReply({ text: ev.text, interactiveId: ev.interactiveId }, stopKeywords(settings));
   const conversationId = ev.conversationId ?? contact.zernio_conversation_id;
 
   // The message this reply would get, and why not (from the contact as read now).
@@ -462,6 +487,8 @@ async function handleReceived(
 
   // Every attempt: idempotent (only a contact not yet opted out changes).
   const newly = kind === "stop" ? await store.optOut(contact.id, ev.interactiveId ? "button" : "reply", at) : false;
+  // 4b: the same stop ends his LAWYER30 follow-ups if he holds an account on this number (idempotent too).
+  const lawyer30Stopped = kind === "stop" && ev.senderPhone ? await store.stopLawyer30Offers(ev.senderPhone, at) : null;
 
   let autoStatus = reply.autoReplyStatus;
   if (autoStatus === null && (kind === "stop" || kind === "video_brochure")) {
@@ -497,7 +524,11 @@ async function handleReceived(
   } catch (err) {
     log(`${LOG} read by reply for ${maskPhone(ev.senderPhone)} failed: ${maskPhonesInText(err instanceof Error ? err.message : String(err))}`);
   }
-  return { contact: true, kind, autoReply: autoStatus, readByReply };
+  return { contact: true, kind, autoReply: autoStatus, readByReply, ...(lawyer30Stopped === null ? {} : { lawyer30Stopped }) };
+}
+
+function stopKeywords(settings: WebhookSettings | null): string[] {
+  return settings?.stop_keywords?.length ? settings.stop_keywords : DEFAULT_STOP_KEYWORDS;
 }
 
 // ─── The Supabase store (service role) ───────────────────────────────────────
@@ -596,6 +627,20 @@ export function supabaseWebhookStore(admin: SupabaseClient): WebhookStore {
         .select("id");
       if (error) throw new Error(`opt-out: ${error.code ?? "?"}`);
       return Array.isArray(data) && data.length > 0;
+    },
+    async stopLawyer30Offers(phone, at) {
+      const { data: people, error } = await admin.from("profiles").select("id").eq("phone", phone).limit(50);
+      if (error) throw new Error(`profiles by phone: ${error.code ?? "?"}`);
+      const ids = ((people ?? []) as { id: string }[]).map((p) => p.id).filter((id) => typeof id === "string");
+      if (ids.length === 0) return 0;
+      const { data, error: writeError } = await admin
+        .from("library_trial_coupon_redemptions")
+        .update({ followups_stopped_at: at })
+        .in("user_id", ids)
+        .is("followups_stopped_at", null)
+        .select("id");
+      if (writeError) throw new Error(`lawyer30 stop: ${writeError.code ?? "?"}`);
+      return (data ?? []).length;
     },
     async recordReply(row, conversationId) {
       // Review C2 / M4: insert-or-find by event_id, and reply_count + 1 in the same statement.
