@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AI_WORKFLOWS, CODE, MARKERS_FN, MODEL, MODEL_EXPR, MODEL_PATTERN, toWorkflow } from "../../../n8n/ai/workflows.mjs";
+import { AI_WORKFLOWS, CLAUDE_PATTERN, CLAUDE_THINKING_ROOM, CODE, CREDENTIALS, ECHO_WORKFLOWS, MARKERS_FN, MODEL, MODEL_EXPR, MODEL_PATTERN, toEchoWorkflow, toWorkflow } from "../../../n8n/ai/workflows.mjs";
 import { AI_MODEL_CHOICES, AI_MODEL_DEFAULT, aiModelId } from "./aiModel.ts";
 import { normalizeCitationMarkers } from "./citationMarkers.ts";
 import { AI_TOOLS, FAST_TIMEOUT_MS, LIB_QUERIES_PATH, LIBRARY_NO_ANSWER } from "./tools.ts";
@@ -535,7 +535,9 @@ for (const tool of ["wargaming", "analyze-strength", "contract-drafter", "simple
     assert.equal(wf.connections["Accepted 202"].main[0][0].node, "Has files?");
     assert.equal(wf.connections["Has files?"].main[0][0].node, "Files", "true: the document path");
     assert.equal(wf.connections["Has files?"].main[1][0].node, "Build prompt", "false: the text path");
-    assert.equal(wf.connections["Build prompt"].main[0][0].node, "Write");
+    // 8 Dec: through the Claude switch; Gemini on its false side.
+    assert.equal(wf.connections["Build prompt"].main[0][0].node, "Claude? · Write");
+    assert.equal(wf.connections["Claude? · Write"].main[1][0].node, "Write");
     assertGeminiCall(byName("Write"));
     assert.equal(byName("Read").parameters.simplify, false, "owner ١٥٦: the document reply keeps usageMetadata");
     assert.equal(byName("Read").parameters.modelId.value, MODEL_EXPR, "owner س٢١٩: the document call follows the setting too");
@@ -886,7 +888,7 @@ test("B10: drafter prompt with a branch quotes it and asks for no inference", ()
 
 // ── E6: progress branches ───────────────────────────────────────────────────
 
-type Wf = { nodes: Node[]; connections: Record<string, any> };
+type Wf = { name?: string; nodes: Node[]; connections: Record<string, any> };
 const READING = "Progress · reading";
 const DRAFTING = "Progress · drafting";
 const CASE_JOBS = ["wargaming", "analyze-strength", "contract-drafter", "simple-contract", "contract-negotiator", "legal-opinion-consult", "legal-opinion-letter", "legal-drafter"];
@@ -922,7 +924,7 @@ for (const tool of CASE_JOBS) {
     const wf = wfOf(tool);
     assert.deepEqual(targets(wf, "Ready?", 0), ["Read", DRAFTING]);
     assert.deepEqual(targets(wf, "Ready?", 1), ["Download failed"]);
-    assert.deepEqual(targets(wf, "Build prompt"), ["Write", DRAFTING]);
+    assert.deepEqual(targets(wf, "Build prompt"), ["Claude? · Write", DRAFTING]);
     assert.equal(wf.connections[DRAFTING], undefined);
     assert.equal(wf.nodes.filter((n) => n.name === DRAFTING).length, 1);
   });
@@ -932,7 +934,7 @@ test("E6: contracts-pro has no files, so it reports no reading; drafting comes b
   const wf = wfOf("contracts-pro");
   assert.equal(wf.nodes.some((n) => n.name === READING), false);
   assert.deepEqual(targets(wf, "Accepted 202"), ["Build outline"]);
-  assert.deepEqual(targets(wf, "Outline ok?", 0), ["Write clause", DRAFTING]);
+  assert.deepEqual(targets(wf, "Outline ok?", 0), ["Claude? · Write clause", DRAFTING]);
   assert.deepEqual(targets(wf, "Outline ok?", 1), ["Outline failed"]);
   assert.equal(wf.connections[DRAFTING], undefined);
   assert.equal(wf.nodes.find((n) => n.name === DRAFTING)!.executeOnce, true, "one item per clause must still post once");
@@ -1195,9 +1197,12 @@ test("owner س٢١٩: every Gemini node takes the package's model, with the work
   // The setting's default is the workflows' own model, and every choice passes the n8n check.
   assert.equal(AI_MODEL_DEFAULT, MODEL.modelName);
   const pattern = new Function(`return ${MODEL_PATTERN};`)() as RegExp;
+  // 8 Dec: a Claude choice never reaches a Gemini node (the switch sends it to Claude's);
+  // the document reader then runs on the workflow's own Gemini model.
+  const claude = new Function(`return ${CLAUDE_PATTERN};`)() as RegExp;
   for (const m of AI_MODEL_CHOICES) {
-    assert.ok(pattern.test(m) && m.length <= 80, m);
-    assert.equal(evalModelExpr({ model: m }), m);
+    assert.ok((pattern.test(m) || claude.test(m)) && m.length <= 80, m);
+    assert.equal(evalModelExpr({ model: m }), claude.test(m) ? MODEL.modelName : m);
   }
   // Every Gemini node of every exported workflow uses it.
   for (const d of AI_WORKFLOWS) {
@@ -1319,7 +1324,8 @@ test("l26: usage.model is never a fixed name in any workflow — the node's mode
     for (const n of wf.nodes) {
       const code = String(n.parameters?.jsCode ?? "");
       for (const m of code.matchAll(/usage\s*[:=]\s*\{\s*model\s*:\s*([^,}]+)/g)) {
-        assert.ok(["modelOf()", "used()"].includes(m[1].trim()), `${f} / ${n.name}: usage.model is ${m[1].trim()}`);
+        // 8 Dec: modelOf(reply) — the model that answered (Claude's reply names itself).
+        assert.ok(/^modelOf(.+)$/.test(m[1].trim()) || m[1].trim() === "used()", `${f} / ${n.name}: usage.model is ${m[1].trim()}`);
       }
       assert.doesNotMatch(code, /model\s*:\s*['"`]gemini-/, `${f} / ${n.name}: a fixed model name`);
     }
@@ -1454,6 +1460,12 @@ test("l26: a fast workflow's tries end inside the app's wait for it; where a sec
     if (d.kind) continue;
     const r = SYNC_RETRY[d.tool];
     const wait = appWaitMs(d.tool);
+    // Claude (8 Dec): a hung request is cut before the app stops waiting, never retried after it.
+    const twins = (toWorkflow(d) as Wf).nodes.filter((x) => x.type === "n8n-nodes-base.httpRequest" && / \(Claude\)$/.test(x.name));
+    assert.ok(twins.length > 0, d.tool);
+    for (const n of twins) {
+      assert.ok(n.parameters.options.timeout <= wait, `${d.tool}: Claude timeout ${n.parameters.options.timeout} > the app's ${wait} ms`);
+    }
     assert.ok(worstMs(r) <= wait, `${d.tool}: ${worstMs(r)} ms of tries > the app's ${wait} ms`);
     if (!r) {
       assert.ok(worstMs({ maxTries: 2, waitBetweenTries: 1 }) > wait, `${d.tool}: a second try would fit in ${wait} ms`);
@@ -1501,4 +1513,190 @@ test("a document job's format failure says why too: the three readers (case-brie
     const bad = runCode(def(tool).parse, pkg(tool, {}), reply('{"summary": [}'))[0].json;
     assert.match(bad.error.message, / \(finish: MAX_TOKENS, thinking tokens: 7\)$/, tool);
   }
+});
+
+// ── Owner 8 Dec 2026 (urgent): the paid Claude key. ─────────────────────────
+// Every TEXT model call has a Claude twin behind a switch on the admin's model
+// (platform_settings.ai_model). Gemini stays the fallback and the document
+// reader; a run's usage names the model that answered, so it is priced right.
+
+const claudeReply = (text: string, usage: Record<string, number> = { input_tokens: 900, output_tokens: 250, cache_read_input_tokens: 100, cache_creation_input_tokens: 0 }, stop = "end_turn") => ({
+  id: "msg_1",
+  type: "message",
+  role: "assistant",
+  model: "claude-haiku-5-5",
+  content: [{ type: "thinking", thinking: "", signature: "sig" }, ...(text ? [{ type: "text", text }] : [])],
+  stop_reason: stop,
+  usage,
+});
+
+/** An expression of an HTTP node evaluated with the webhook body and the item. */
+function evalWith(expr: string, webhookBody: Record<string, unknown>, json: Record<string, unknown>): unknown {
+  const $ = (name: string) => {
+    assert.equal(name, "Webhook");
+    return { first: () => ({ json: { body: webhookBody } }) };
+  };
+  return new Function("$", "$json", `return (${expr.replace(/^=\{\{\s*/, "").replace(/\s*\}\}$/, "")});`)($, json);
+}
+
+const isTextCall = (n: Node) => n.type === MODEL.type && n.parameters.operation === "message";
+const allWorkflows = () => [...AI_WORKFLOWS.map((d) => toWorkflow(d)), ...ECHO_WORKFLOWS.map((d) => toEchoWorkflow(d))] as Wf[];
+
+test("Claude (8 Dec): every text call has a Claude twin behind a switch; the document reader stays Gemini", () => {
+  let twins = 0;
+  for (const wf of allWorkflows()) {
+    const byName = (n: string) => wf.nodes.find((x) => x.name === n);
+    assert.equal(new Set(wf.nodes.map((n) => n.name)).size, wf.nodes.length, `${wf.name}: node names are unique`);
+    assert.equal(new Set(wf.nodes.map((n) => n.id)).size, wf.nodes.length, `${wf.name}: node ids are unique`);
+    for (const gem of wf.nodes.filter(isTextCall)) {
+      twins++;
+      const sw = byName(`Claude? · ${gem.name}`)!;
+      const claude = byName(`${gem.name} (Claude)`)!;
+      assert.ok(sw && claude, `${wf.name} / ${gem.name}`);
+      assert.equal(sw.type, "n8n-nodes-base.if");
+      assert.deepEqual(targets(wf, sw.name, 0), [claude.name], "true: Claude");
+      assert.deepEqual(targets(wf, sw.name, 1), [gem.name], "false: Gemini, as before");
+      // Nothing reaches the Gemini node but the switch; the twins answer to the same nodes.
+      for (const [from, conn] of Object.entries(wf.connections)) {
+        for (const out of (conn as { main?: { node: string }[][] }).main ?? []) {
+          if (out.some((c) => c.node === gem.name)) assert.equal(from, sw.name, `${wf.name}: ${from} → ${gem.name}`);
+        }
+      }
+      assert.deepEqual(wf.connections[claude.name], wf.connections[gem.name], `${wf.name} / ${gem.name}: the same ways out`);
+      assert.equal(claude.onError, gem.onError);
+      assert.deepEqual(retryOf(claude), retryOf(gem), `${wf.name} / ${gem.name}: the same retries`);
+      assert.equal(claude.type, "n8n-nodes-base.httpRequest");
+      assert.equal(claude.parameters.method, "POST");
+      assert.equal(claude.parameters.url, "https://api.anthropic.com/v1/messages");
+      assert.equal(claude.parameters.authentication, "genericCredentialType");
+      assert.equal(claude.parameters.genericAuthType, "httpHeaderAuth");
+      assert.deepEqual(claude.credentials, { httpHeaderAuth: CREDENTIALS.anthropic });
+      assert.deepEqual(claude.parameters.headerParameters.parameters, [{ name: "anthropic-version", value: "2023-06-01" }]);
+      // A job's call has its deadline's room; a fast call at most 45 s (and the app's own wait: the l26 timing test).
+      const cap = claude.parameters.options.timeout;
+      assert.ok(cap >= 8000 && cap <= 300000, `${wf.name}: timeout ${cap}`);
+    }
+    for (const doc of wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "analyze")) {
+      assert.equal(byName(`${doc.name} (Claude)`), undefined, `${wf.name} / ${doc.name}: the files stay with Gemini`);
+    }
+  }
+  assert.ok(twins >= 20, `${twins} text calls`);
+});
+
+test("Claude (8 Dec): the switch takes only a Claude name from the setting; anything else stays on Gemini", () => {
+  const sw = wfOf("communicate").nodes.find((n) => n.name === "Claude? · Write")!;
+  const cond = sw.parameters.conditions.conditions[0].leftValue as string;
+  assert.ok(!/[{}]/.test(cond.slice(3, -3)), "no brace inside the expression");
+  assert.equal(evalCondition(cond, { model: "models/claude-haiku-5-5" }), true);
+  assert.equal(evalCondition(cond, { model: "models/claude-sonnet-5-5" }), true);
+  for (const bad of [undefined, "", "models/gemini-3.5-flash-lite", "claude-haiku-5-5", "models/claude-X", "models/claude-a' + 1", `models/claude-${"a".repeat(80)}`]) {
+    assert.equal(evalCondition(cond, bad === undefined ? {} : { model: bad }), false, String(bad));
+  }
+  const pattern = new Function(`return ${CLAUDE_PATTERN};`)() as RegExp;
+  const gemini = new Function(`return ${MODEL_PATTERN};`)() as RegExp;
+  // Every model the admin may choose goes somewhere: Gemini's node or Claude's.
+  for (const m of AI_MODEL_CHOICES) assert.ok(pattern.test(m) !== gemini.test(m), m);
+  assert.ok(AI_MODEL_CHOICES.includes("models/claude-haiku-5-5") && AI_MODEL_CHOICES.includes("models/claude-sonnet-5-5"));
+});
+
+test("Claude (8 Dec): the request — the chosen model, room for thinking, effort by class, no temperature", () => {
+  const body = { model: "models/claude-haiku-5-5" };
+  const item = { system: "قواعد", content: "طلب" };
+  const request = (tool: string, node = "Write") => {
+    const n = wfOf(tool).nodes.find((x) => x.name === `${node} (Claude)`)!;
+    return JSON.parse(evalWith(n.parameters.jsonBody, body, item) as string);
+  };
+  const fast = request("communicate");
+  assert.deepEqual(fast, {
+    model: "claude-haiku-5-5",
+    max_tokens: def("communicate").maxOutputTokens + CLAUDE_THINKING_ROOM.fast,
+    system: "قواعد",
+    messages: [{ role: "user", content: "طلب" }],
+    output_config: { effort: "low" },
+  });
+  const job = request("wargaming");
+  assert.equal(job.output_config.effort, "medium");
+  assert.equal(job.max_tokens, def("wargaming").maxOutputTokens + CLAUDE_THINKING_ROOM.job);
+  for (const r of [fast, job]) for (const k of ["temperature", "top_p", "top_k", "thinking"]) assert.equal(k in r, false, k);
+  // No system text: no system field (an empty one is refused).
+  const n = wfOf("communicate").nodes.find((x) => x.name === "Write (Claude)")!;
+  assert.equal("system" in JSON.parse(evalWith(n.parameters.jsonBody, body, { system: "", content: "طلب" }) as string), false);
+  // The clause job sends its clauses a few at a time.
+  const clause = wfOf("contracts-pro").nodes.find((x) => x.name === "Write clause (Claude)")!;
+  assert.ok(clause.parameters.options.batching.batch.batchSize <= 5);
+});
+
+test("Claude (8 Dec): every parse step reads Claude's reply — the text blocks, its real counts, its model", () => {
+  for (const tool of ["communicate", "quick-answer", "lib-queries", "legal-drafter", "wargaming", "case-brief"]) {
+    const sent = { ...pkg(tool, {}), model: "models/claude-haiku-5-5" };
+    const r = runCode(def(tool).parse, sent, claudeReply('{"a":1} [S1]'))[0].json;
+    assert.equal(r.status, "succeeded", tool);
+    assert.deepEqual(r.usage, { model: "claude-haiku-5-5", input_tokens: 1000, output_tokens: 250, cache_read_tokens: 100 }, tool);
+  }
+  const t = runCode(def("communicate").parse, pkg("communicate", {}), claudeReply("نص الرسالة"))[0].json;
+  assert.equal(t.output.text, "نص الرسالة", "the thinking block is not the answer");
+  // Cut by max_tokens with no text: output_truncated, tokens kept.
+  const cut = runCode(def("communicate").parse, pkg("communicate", {}), claudeReply("", { input_tokens: 10, output_tokens: 99 }, "max_tokens"))[0].json;
+  assert.equal(cut.error.code, "output_truncated");
+  assert.equal(cut.usage.output_tokens, 99);
+  // A document read is Gemini's even while Claude is chosen: priced as Gemini.
+  const read = runCode(def("case-brief").parse, { ...pkg("case-brief", {}), model: "models/claude-haiku-5-5" }, rawGemini('{"a":1}'))[0].json;
+  assert.equal(read.usage.model, aiModelId(MODEL.modelName));
+  // The small internal calls too.
+  const summary = runCode(def("request-summary").parse, { tool: "request-summary", input: {} }, claudeReply("طلب استشارة في عقد"))[0].json;
+  assert.equal(summary.usage.model, "claude-haiku-5-5");
+});
+
+test("8 Dec: a reply refused for its form still reports its tokens (they are billed)", () => {
+  for (const tool of ["wargaming", "case-brief", "legal-drafter", "brief-check"]) {
+    for (const reply of [claudeReply("لا أستطيع"), rawGemini("لا أستطيع")]) {
+      const r = runCode(def(tool).parse, pkg(tool, {}), reply)[0].json;
+      assert.equal(r.status, "failed", tool);
+      assert.ok(r.usage && r.usage.input_tokens > 0 && r.usage.output_tokens > 0, `${tool}: ${JSON.stringify(r.usage)}`);
+    }
+  }
+});
+
+test("Claude (8 Dec): a reply Claude refused is model_refused, never a bad form — even with some text, tokens kept", () => {
+  for (const tool of ["communicate", "quick-answer", "wargaming", "case-brief", "legal-drafter", "brief-check"]) {
+    for (const text of ["", '{"a":1}']) {
+      const r = runCode(def(tool).parse, pkg(tool, {}), claudeReply(text, { input_tokens: 10, output_tokens: 5 }, "refusal"))[0].json;
+      assert.equal(r.status, "failed", tool);
+      assert.equal(r.error.code, "model_refused", tool);
+      assert.equal(r.usage.output_tokens, 5, tool);
+    }
+  }
+  assert.match(readFileSync(new URL("./runCore.ts", import.meta.url), "utf8"), /N8N_ERROR_CODES[^;]*"model_refused"/, "the app keeps the code");
+});
+
+test("8 Dec: the connection test follows the chosen model; without the model it echoes", () => {
+  for (const d of ECHO_WORKFLOWS) {
+    const wf = toEchoWorkflow(d) as Wf;
+    assert.equal(AI_TOOLS[d.tool].n8nPath, d.path, d.tool);
+    const sw = wf.nodes.find((n) => n.name === "Use model?")!;
+    const cond = sw.parameters.conditions.conditions[0].leftValue as string;
+    assert.equal(evalCondition(cond, { input: { use_model: true } }), true);
+    assert.equal(evalCondition(cond, { input: { use_model: "yes" } }), false);
+    assert.deepEqual(targets(wf, "Use model?", 0), ["Build prompt"]);
+    assert.deepEqual(targets(wf, "Use model?", 1), ["Echo"]);
+    assert.equal(wf.nodes.some((n) => String(n.type).includes("agent") || String(n.type).includes("lmChat")), false);
+    const echo = runCode(wf.nodes.find((n) => n.name === "Echo")!.parameters.jsCode, { run_id: "r", input: { text: "مرحبا" } })[0].json;
+    assert.deepEqual(echo.output, { echo: "مرحبا" });
+    // scripts/ai-timing-probe.mjs: long_answer asks for a consult-sized answer over the sources.
+    const build = wf.nodes.find((n) => n.name === "Build prompt")!.parameters.jsCode;
+    const long = runCode(build, { run_id: "r", input: { text: "سؤال", use_model: true, long_answer: true }, sources: [{ sid: "S1", title: "نظام", number: "1", text: "مادة" }] })[0].json;
+    assert.ok(long.content.includes('<source sid="S1">نظام 1\nمادة</source>'), long.content);
+    assert.match(long.system, /٤٠٠ كلمة/);
+    assert.equal(runCode(build, { run_id: "r", input: { text: "مرحبا", use_model: true } })[0].json.content, "مرحبا");
+    const parse = wf.nodes.find((n) => n.name === "Parse result")!.parameters.jsCode;
+    const viaClaude = runCode(parse, { run_id: "r", model: "models/claude-haiku-5-5", input: { text: "مرحبا" } }, claudeReply("مرحبا"))[0].json;
+    assert.deepEqual(viaClaude.output, { echo: "مرحبا" });
+    assert.equal(viaClaude.usage.model, "claude-haiku-5-5");
+    assert.ok(AI_TOOLS[d.tool].validateOutput(viaClaude.output, {}));
+    const file = JSON.parse(readFileSync(new URL(`../../../n8n/ai/${d.tool}.json`, import.meta.url), "utf8"));
+    assert.deepEqual(file, JSON.parse(JSON.stringify(wf)), `${d.tool}.json matches the source`);
+  }
+  const job = toEchoWorkflow(ECHO_WORKFLOWS.find((d) => d.tool === "echo-job")) as Wf;
+  assert.deepEqual(targets(job, "Accepted 202"), ["Use model?"]);
+  for (const from of ["Echo", "Parse result", "Model error"]) assert.deepEqual(targets(job, from), ["Callback"], from);
 });

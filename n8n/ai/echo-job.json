@@ -1,0 +1,424 @@
+{
+  "name": "NZAMY · AI · echo-job (wave 0 test)",
+  "nodes": [
+    {
+      "id": "e1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "6f1d2c0e-ai00-4e11-9a01-ec0fa5700002",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nzamy-ai/echo-job",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "T8LjmjhlZf6mNVeC",
+          "name": "NZAMY AI · inbound"
+        }
+      }
+    },
+    {
+      "id": "e2",
+      "name": "Accepted 202",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, run_id: $json.body.run_id }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "e3",
+      "name": "Use model?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "use-model",
+              "leftValue": "={{ $('Webhook').first().json.body.input.use_model === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e4",
+      "name": "Build prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const b = $('Webhook').first().json.body;\nconst long = b.input && b.input.long_answer === true;\nconst sources = (b.sources || []).map((s) => '<source sid=\"' + s.sid + '\">' + (s.title ?? '') + ' ' + (s.number ?? '') + '\\n' + (s.text ?? '') + '</source>').join('\\n');\nconst system = long\n  ? 'أنت مساعد قانوني سعودي على منصة نظامي. أجب عن سؤال المستخدم بالعربية الفصحى في نحو ٤٠٠ كلمة اعتماداً على المصادر فقط.'\n  : 'You are a connectivity test for the Nzamy platform. Reply with the user text exactly, nothing else.';\nconst text = String((b.input && b.input.text) ?? '').slice(0, 4000);\nreturn [{ json: { system, content: long ? '<sources>\\n' + sources + '\\n</sources>\\n\\n' + text : text } }];"
+      }
+    },
+    {
+      "id": "e5",
+      "name": "Write",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        100
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ (/^models\\/gemini-[0-9a-z.-]+$/.test(String($('Webhook').first().json.body.model || '')) && String($('Webhook').first().json.body.model).length <= 80) ? $('Webhook').first().json.body.model : 'models/gemini-3.5-flash-lite' }}"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.content }}"
+            }
+          ]
+        },
+        "simplify": false,
+        "options": {
+          "systemMessage": "={{ $json.system }}",
+          "maxOutputTokens": 1000,
+          "temperature": 0
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "5p0YKMLaCVAAMklV",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "e6",
+      "name": "Parse result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        140
+      ],
+      "parameters": {
+        "jsCode": "const b = $('Webhook').first().json.body;\nconst isClaude = (j) => !!j && j.type === 'message' && Array.isArray(j.content);\nconst textOf = (j) => {\n  if (isClaude(j)) return j.content.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text).join('');\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : (j && j.content && Array.isArray(j.content.parts) ? j.content.parts : null);\n  if (parts) return parts.filter((p) => p && !p.thought).map((p) => (typeof p.text === 'string' ? p.text : '')).join('');\n  return j && typeof j.output === 'string' ? j.output : (j && typeof j.text === 'string' ? j.text : '');\n};\nconst usageOf = (j) => {\n  const n = (v) => (typeof v === 'number' && v > 0 ? Math.round(v) : 0);\n  if (isClaude(j)) {\n    const u = j.usage && typeof j.usage === 'object' ? j.usage : {};\n    return { input_tokens: n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens), output_tokens: n(u.output_tokens), cache_read_tokens: n(u.cache_read_input_tokens) };\n  }\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  return { input_tokens: n(m.promptTokenCount) + n(m.toolUsePromptTokenCount), output_tokens: n(m.candidatesTokenCount) + n(m.thoughtsTokenCount), cache_read_tokens: n(m.cachedContentTokenCount) };\n};\nconst modelOf = (j) => {\n  if (isClaude(j) && typeof j.model === 'string' && /^claude-[0-9a-z.-]+$/.test(j.model)) return j.model.slice(0, 60);\n  let m = '';\n  try { const w = $('Webhook').first().json.body; m = w && typeof w.model === 'string' ? w.model : ''; } catch (e) { m = ''; }\n  return (/^models\\/gemini-[0-9a-z.-]+$/.test(m) && m.length <= 80 ? m : 'models/gemini-3.5-flash-lite').replace(/^models\\//, '');\n};\n// Claude stops with stop_reason \"refusal\" when it declines: whatever text came before is not an answer.\nconst refused = (j) => isClaude(j) && j.stop_reason === 'refusal';\nconst whyEmpty = (j) => {\n  if (isClaude(j)) return typeof j.stop_reason === 'string' && j.stop_reason ? ' (finish: ' + j.stop_reason.toUpperCase() + ')' : '';\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const finish = c && typeof c.finishReason === 'string' ? c.finishReason : '';\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  const thought = typeof m.thoughtsTokenCount === 'number' ? m.thoughtsTokenCount : 0;\n  return finish ? ' (finish: ' + finish + ', thinking tokens: ' + thought + ')' : '';\n};\nconst fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: { code, message } } }];\nlet t = textOf($json);\nif (refused($json)) return fail('model_refused', 'the model refused the request' + whyEmpty($json));\nt = t.trim().replace(/^```[A-Za-z]*[ \\t]*\\n?/, '').replace(/\\n?```\\s*$/, '').trim();\nif (!t) return fail(/MAX_TOKENS/.test(whyEmpty($json)) ? 'output_truncated' : 'schema_invalid', 'the model returned no text' + whyEmpty($json));\nreturn [{ json: { run_id: b.run_id, status: 'succeeded', output: { echo: t.slice(0, 2000) }, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: null } }];"
+      }
+    },
+    {
+      "id": "e7",
+      "name": "Model error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const b = $('Webhook').first().json.body;\nconst e = $json.error;\nconst msg = String((typeof e === 'string' ? e : e?.message) ?? $json.message ?? 'model call failed').slice(0, 300);\nreturn [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: null, error: { code: 'model_error', message: msg } } }];"
+      }
+    },
+    {
+      "id": "e8",
+      "name": "Echo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        460
+      ],
+      "parameters": {
+        "jsCode": "const b = $('Webhook').first().json.body;\nreturn [{ json: { run_id: b.run_id, status: 'succeeded', output: { echo: String((b.input && b.input.text) ?? '') }, citations: [], usage: null, error: null } }];"
+      }
+    },
+    {
+      "id": "e9",
+      "name": "Callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1620,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Webhook').first().json.body.respond.callback_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "S29iidQ71jpn1rQD",
+          "name": "NZAMY AI · callback"
+        }
+      }
+    },
+    {
+      "id": "e5s",
+      "name": "Claude? · Write",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "claude",
+              "leftValue": "={{ /^models\\/claude-[0-9a-z.-]+$/.test(String($('Webhook').first().json.body.model || '')) && String($('Webhook').first().json.body.model).length <= 80 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e5c",
+      "name": "Write (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ model: String($('Webhook').first().json.body.model).replace(/^models\\//, ''), max_tokens: 9000 }, $json.system ? { system: String($json.system) } : {}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: 'medium' } })) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PJV8iDPVPFc8zhg9",
+          "name": "NZAMY Anthropic (x-api-key)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Accepted 202",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted 202": {
+      "main": [
+        [
+          {
+            "node": "Use model?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use model?": {
+      "main": [
+        [
+          {
+            "node": "Build prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Echo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build prompt": {
+      "main": [
+        [
+          {
+            "node": "Claude? · Write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Model error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse result": {
+      "main": [
+        [
+          {
+            "node": "Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Model error": {
+      "main": [
+        [
+          {
+            "node": "Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Echo": {
+      "main": [
+        [
+          {
+            "node": "Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude? · Write": {
+      "main": [
+        [
+          {
+            "node": "Write (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Model error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}
