@@ -186,7 +186,8 @@ export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient
   } catch (err) { logBillingError(`receipt_exception:${errorName(err)}`); return { order: null, company: null, unavailable: true }; }
 }
 
-async function readCompany(admin: SupabaseClient): Promise<unknown> {
+/** platform_settings.billing_company (service client), or null on a read error. Also the free-activation receipt's issuer card (2026-12-07 §2). */
+export async function readCompany(admin: SupabaseClient): Promise<unknown> {
   const company = await admin.from("platform_settings").select("value").eq("key", "billing_company").maybeSingle();
   if (company.error) { logBillingError(`company:${company.error.code}`); return null; }
   return company.data?.value ?? null;

@@ -52,7 +52,11 @@ test("source contract: the box sits on the subscription tab and the billing page
   assert.match(read("../../components/payments/RedeemCodeBox.tsx"), /fetch\("\/api\/v1\/coupons\/redeem"/);
   const page = read("../../app/dashboard/billing/activation/[id]/page.tsx");
   assert.match(page, /supabase\.from\("coupon_redemptions"\)/, "the user's own RLS client, never the service client");
-  assert.doesNotMatch(page, /createServiceClient/);
+  // 2026-12-07 §2: the service client reads only billing_company (the issuer card), and only after the row proved his
+  assert.equal((page.match(/createServiceClient\(\)/g) ?? []).length, 1);
+  assert.match(page, /readCompany\(await createServiceClient\(\)\)/);
+  assert.doesNotMatch(page, /createServiceClient\(\)\)?\.from\(/, "no table read through the service client");
+  assert.ok(page.indexOf("readCompany(") > page.indexOf('if (!view || !row) notFound();'), "the company only after the row is his");
 });
 
 test("receipt shell (2026-12-07 §2): a plan whose name already carries its cycle does not repeat it", () => {
