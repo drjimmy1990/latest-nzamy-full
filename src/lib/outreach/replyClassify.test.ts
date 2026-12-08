@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ALWAYS_STOP_KEYWORDS, classifyReply, foldArabic, STOP_BUTTON_TITLE } from "./replyClassify.ts";
+import { ALWAYS_STOP_KEYWORDS, classifyReply, DEFAULT_TRIGGER_KEYWORDS, foldArabic, STOP_BUTTON_TITLE, triggerStopClash } from "./replyClassify.ts";
 
 // The migration's default stop_keywords.
 const KEYWORDS = ["إيقاف", "ايقاف", "إيقاف العرض", "ايقاف العرض", "stop", "الغاء", "إلغاء"];
@@ -94,4 +94,33 @@ test("the lib30 templates' buttons: video / brochure / offer details trigger the
   // still the WHOLE message only
   assert.equal(classifyReply({ text: "هل يمكن إيقاف العروض لاحقاً؟" }, KEYWORDS), "text");
   assert.equal(classifyReply({ text: "أريد تفاصيل وشروط العرض والسعر" }, KEYWORDS), "text");
+});
+
+// Owner's package 2026-12-07 §3 (P0) + reply of 8 Dec: «كلمات/أزرار تشغيل
+// الرد الآلي» in the settings — the list decides, the stop words still win.
+test("the saved trigger keywords decide what is a material request; none saved → the four button titles", () => {
+  const triggers = ["أرسل العرض", "الفيديو والبروشور"];
+  assert.equal(classifyReply({ text: "ارسل العرض" }, KEYWORDS, triggers), "video_brochure", "folded: أ/ا");
+  assert.equal(classifyReply({ interactiveId: "أرسل العرض" }, KEYWORDS, triggers), "video_brochure");
+  assert.equal(classifyReply({ text: "تفاصيل وشروط العرض" }, KEYWORDS, triggers), "text", "removed from the list: no longer a trigger");
+  assert.equal(classifyReply({ text: "أرسل العرض من فضلك" }, KEYWORDS, triggers), "text", "the whole message only");
+  assert.equal(classifyReply({ text: "أريد الفيديو والبروشور لو سمحت" }, KEYWORDS, triggers), "video_brochure", "the «فيديو» + «بروشور» rule stays");
+  for (const none of [null, undefined, []]) {
+    assert.equal(classifyReply({ text: "الفيديو ورابط التفعيل" }, KEYWORDS, none), "video_brochure");
+    assert.equal(classifyReply({ text: "تفاصيل وشروط العرض" }, KEYWORDS, none), "video_brochure");
+  }
+  assert.deepEqual([...DEFAULT_TRIGGER_KEYWORDS], ["الفيديو والبروشور", "الفيديو ورابط التفعيل", "بروشور الترقية", "تفاصيل وشروط العرض"]);
+});
+
+test("a stop always wins over a trigger, even one saved by mistake", () => {
+  assert.equal(classifyReply({ text: "إيقاف" }, KEYWORDS, ["إيقاف", "أرسل العرض"]), "stop");
+  assert.equal(classifyReply({ text: "إيقاف العروض" }, [], ["إيقاف العروض"]), "stop");
+});
+
+test("triggerStopClash: the settings refuse a trigger that is also a stop word (built-in ones included)", () => {
+  assert.equal(triggerStopClash(["أرسل العرض", "الفيديو والبروشور"], KEYWORDS), null);
+  assert.equal(triggerStopClash(["أرسل العرض", "STOP"], KEYWORDS), "STOP");
+  assert.equal(triggerStopClash(["ايقاف العروض"], []), "ايقاف العروض", "the plural stop button");
+  assert.equal(triggerStopClash(["إيقاف"], []), "إيقاف", "always a stop");
+  assert.equal(triggerStopClash(["أوقف"], ["اوقف"]), "أوقف", "folded");
 });
