@@ -7,8 +7,9 @@
 import type { OutreachFilters } from "@/lib/outreach/filters";
 import type { OutreachTemplate, VarSource, TemplateButton } from "@/lib/outreach/zernioOutreach";
 import type { RegionCode } from "@/lib/outreach/saudiRegions";
+import type { AutoReplyTrack, TrackReply } from "@/lib/outreach/autoReplyMedia";
 
-export type { OutreachFilters, OutreachTemplate, VarSource, TemplateButton };
+export type { OutreachFilters, OutreachTemplate, VarSource, TemplateButton, AutoReplyTrack, TrackReply };
 
 export type TabId = "import" | "contacts" | "campaigns" | "replies" | "settings";
 
@@ -83,6 +84,8 @@ export interface Campaign {
   finished_at: string | null;
   /** A super admin's re-test to the test numbers (20270101_10). */
   retest?: boolean;
+  /** §3 — the campaign's own auto-reply (20270101_20); null → read from the template's name. */
+  auto_reply_track?: AutoReplyTrack | null;
   counts?: Partial<Record<MessageStatus, number>>;
 }
 
@@ -136,6 +139,10 @@ export interface OutreachSettings {
   send_interval_ms: number;
   /** Owner's note 4 — the super admin's re-test numbers (+9665…, at most 5); absent before 20270101_10. */
   test_phones?: string[];
+  /** §3 — «كلمات/أزرار تشغيل الرد الآلي»; absent before 20270101_20. */
+  trigger_keywords?: string[];
+  /** §3 — per campaign kind, the video / PDF / link / text; absent before 20270101_20. */
+  auto_replies?: Partial<Record<AutoReplyTrack, TrackReply>>;
   updated_at?: string | null;
 }
 

@@ -17,6 +17,9 @@
  * it again to those numbers only. The confirmation also shows the room left
  * today (GET campaigns' dailyLimit − sent24h). Creating does NOT send. Sending
  * starts from the campaign's page («بدء الإرسال»).
+ * Owner's package 2026-12-07 §3 item 2: the campaign's kind for the
+ * auto-reply (autoReplyTrack — founder / library), preset from the
+ * template's name (trackOfTemplate), sent with the create.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowClockwise, ImageSquare, Trash, Warning } from "@phosphor-icons/react";
@@ -34,7 +37,8 @@ import {
 } from "./outreachUi";
 import type { CreateSkipped } from "./outreachUi";
 import TemplateView from "./TemplateView";
-import type { Campaign, OutreachSettings, OutreachTemplate, PickedSet, VarSource } from "./types";
+import { AUTO_REPLY_TRACKS, AUTO_REPLY_TRACK_AR, trackOfTemplate } from "@/lib/outreach/autoReplyMedia";
+import type { AutoReplyTrack, Campaign, OutreachSettings, OutreachTemplate, PickedSet, VarSource } from "./types";
 import { Loading, Notice, SectionTitle, btnDanger, btnGhost, btnPrimary, card, inputCls, labelCls } from "./ui";
 
 type FieldName = Extract<VarSource, { kind: "field" }>["field"];
@@ -74,6 +78,8 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
   const [previewBusy, setPreviewBusy] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [retest, setRetest] = useState(false);
+  /** §3: the auto-reply this campaign's material requests get ("" → read from the template's name). */
+  const [track, setTrack] = useState<AutoReplyTrack | "">("");
   /** A later dryRun (or a return to editing) makes an earlier answer stale. */
   const previewSeq = useRef(0);
 
@@ -135,6 +141,7 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
     setUploadError(null);
     const t = (templates ?? []).find((x) => keyOf(x) === key);
     setMapping(t ? defaultMapping(t) : []);
+    setTrack(t ? trackOfTemplate(t.name) ?? "" : "");
     if (t && !nameTouched) setName(`${t.name} — ${fmtDay(new Date().toISOString())}`);
   }
 
@@ -177,6 +184,7 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
       headerMediaUrl: template.header?.format === "IMAGE" ? headerUrl : null,
       contactIds: picked.ids,
       filters: picked.filters,
+      autoReplyTrack: track || null,
     };
   }
 
@@ -378,6 +386,21 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
               ) : (
                 <p className="text-[12px] text-zinc-400">لا متغيرات في هذا القالب.</p>
               )}
+
+              <div>
+                <label className={labelCls} htmlFor="camp-track">
+                  الرد الآلي عند طلب الفيديو والبروشور
+                </label>
+                <select id="camp-track" className={inputCls} value={track} onChange={(e) => setTrack(e.target.value as AutoReplyTrack | "")}>
+                  {AUTO_REPLY_TRACKS.map((t) => (
+                    <option key={t} value={t}>
+                      {AUTO_REPLY_TRACK_AR[t]}
+                    </option>
+                  ))}
+                  <option value="">حسب اسم القالب، وإلا الرد النصي العام</option>
+                </select>
+                <p className="mt-1 text-[11px] leading-5 text-zinc-500">اختير من اسم القالب؛ غيّره إن لم يطابق الحملة. ملفاته وروابطه في «الإعدادات».</p>
+              </div>
 
               {template.header?.format === "IMAGE" ? (
                 <div className="space-y-2">

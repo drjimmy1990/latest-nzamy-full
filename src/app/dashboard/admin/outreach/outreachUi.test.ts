@@ -372,6 +372,21 @@ test("note 4 — the create form confirms the server's count (dryRun) and offers
   assert.ok(settings.includes("...(superAdmin && testPhonesSupported ? { test_phones:"), "only a super admin's save carries them");
 });
 
+// Owner's package 2026-12-07 §3 (P0 + item 2): the trigger buttons and the
+// per-campaign auto-reply are edited in the settings; a campaign may choose.
+test("§3 — the settings edit the triggers and each campaign kind's video, PDF, name, link and text", () => {
+  const settings = readFileSync(new URL("./SettingsTab.tsx", import.meta.url), "utf8");
+  assert.ok(settings.includes("كلمات/أزرار تشغيل الرد الآلي"), "the owner's field name");
+  for (const field of ["video_url", "document_url", "document_name", "link_url"]) {
+    assert.ok(settings.includes(`"${field}"`), field);
+  }
+  assert.ok(settings.includes("AUTO_REPLY_TRACKS.map("), "one editor per campaign kind");
+  assert.ok(settings.includes("...(mediaSupported ? { trigger_keywords:"), "sent only once 20270101_20 ran");
+  const create = readFileSync(new URL("./CampaignCreate.tsx", import.meta.url), "utf8");
+  assert.ok(create.includes("autoReplyTrack: track || null"), "the create sends the chosen kind");
+  assert.ok(create.includes("trackOfTemplate(t.name)"), "the choice starts at the kind the template's name gives");
+});
+
 // Owner's live test (2026-12-07): 12 replies showed as empty cards — they were
 // voice notes (Zernio: message.attachments[0].type "audio", payload.voice true).
 test("mediaLabel: what a reply with no text carried", () => {

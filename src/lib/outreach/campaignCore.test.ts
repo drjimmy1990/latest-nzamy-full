@@ -359,3 +359,27 @@ test("campaigns POST (note 4): the re-test is gated by the caller's role and the
   assert.ok(body.includes("...(input.retest ? { retest: true } : {})"), "the column is written only for a re-test (safe before the migration)");
   assert.ok(body.includes("retest: input.retest"), "the audit row says so");
 });
+
+// Owner's package 2026-12-07 §3 item 2 ("اختيار مجموعة الوسائط عند إنشاء الحملة"):
+// a campaign may name which auto-reply its material requests get.
+test("parseCampaignInput: autoReplyTrack is founder, library or none", () => {
+  const base = { name: "حملة", templateName: "lawyer_founder", templateLanguage: "ar", mapping: [], contactIds: [ID] };
+  for (const t of ["founder", "library"] as const) {
+    const r = parseCampaignInput({ ...base, autoReplyTrack: t }, PREFIX);
+    assert.ok(r.ok && r.value.autoReplyTrack === t);
+  }
+  for (const none of [undefined, null, ""]) {
+    const r = parseCampaignInput({ ...base, autoReplyTrack: none }, PREFIX);
+    assert.ok(r.ok && r.value.autoReplyTrack === null);
+  }
+  const bad = parseCampaignInput({ ...base, autoReplyTrack: "other" }, PREFIX);
+  assert.ok(!bad.ok && /الرد الآلي/.test(bad.error));
+});
+
+test("campaigns POST: the track is written only when chosen, and a create before 20270101_20 still lands without it", () => {
+  const src = readFileSync(new URL("../../app/api/v1/admin/outreach/campaigns/route.ts", import.meta.url), "utf8");
+  const body = src.slice(src.indexOf("export async function POST"));
+  assert.ok(body.includes("...(input.autoReplyTrack ? { auto_reply_track: input.autoReplyTrack } : {})"));
+  assert.ok(/isMissingColumn\(campaignError\) && input\.autoReplyTrack/.test(body), "retried without the column when it is missing");
+  assert.ok(body.includes("auto_reply_track: input.autoReplyTrack"), "audited");
+});

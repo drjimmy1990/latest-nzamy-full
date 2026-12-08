@@ -51,6 +51,11 @@ import { sanitizeFilters } from "@/lib/outreach/filters";
  *          outreach_claim_next checks again per send (20270101_10).
  *          retestOffer tells the page when to offer it (super admin, all the
  *          picked are test numbers, some already had the template).
+ *      Owner's package 2026-12-07 §3 item 2:
+ *        autoReplyTrack: "founder" | "library" | null → the campaign's own
+ *          auto-reply (outreach_campaigns.auto_reply_track, 20270101_20);
+ *          written only when chosen; before that migration the create
+ *          retries without it (the reply then reads the template's name).
  *
  * outreach.manage; the create is audited (counts only — no names, no numbers).
  */
@@ -240,26 +245,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: campaign, error: campaignError } = await admin
+    const row = {
+      name: input.name,
+      template_name: template.name,
+      template_language: template.language,
+      template_category: template.category || null,
+      header_format: template.header?.format ?? null,
+      header_media_url: input.headerMediaUrl,
+      variable_mapping: input.mapping,
+      body_preview: template.body.text,
+      filters: input.filters ? sanitizeFilters(input.filters) : null,
+      status: "ready",
+      total: messages.length,
+      created_by: gate.userId,
+      // only for a re-test: a normal create never names the column (safe before 20270101_10)
+      ...(input.retest ? { retest: true } : {}),
+    };
+    // §3 item 2: the campaign's own auto-reply, only when chosen (the column is 20270101_20's)
+    let { data: campaign, error: campaignError } = await admin
       .from("outreach_campaigns")
-      .insert({
-        name: input.name,
-        template_name: template.name,
-        template_language: template.language,
-        template_category: template.category || null,
-        header_format: template.header?.format ?? null,
-        header_media_url: input.headerMediaUrl,
-        variable_mapping: input.mapping,
-        body_preview: template.body.text,
-        filters: input.filters ? sanitizeFilters(input.filters) : null,
-        status: "ready",
-        total: messages.length,
-        created_by: gate.userId,
-        // only for a re-test: a normal create never names the column (safe before 20270101_10)
-        ...(input.retest ? { retest: true } : {}),
-      })
+      .insert({ ...row, ...(input.autoReplyTrack ? { auto_reply_track: input.autoReplyTrack } : {}) })
       .select("*")
       .single();
+    if (isMissingColumn(campaignError) && input.autoReplyTrack) {
+      // before 20270101_20: the campaign lands without it (the reply then reads the template's name)
+      ({ data: campaign, error: campaignError } = await admin.from("outreach_campaigns").insert(row).select("*").single());
+    }
     if (campaignError || !campaign) {
       logOutreachDbError("admin/outreach/campaigns POST insert", campaignError);
       return NextResponse.json({ error: "تعذّر إنشاء الحملة." }, { status: 500 });
@@ -291,6 +302,7 @@ export async function POST(request: NextRequest) {
         skipped_already_sent: skipped.alreadySent,
         skipped_missing: skipped.missing,
         retest: input.retest,
+        auto_reply_track: input.autoReplyTrack,
       },
     });
 

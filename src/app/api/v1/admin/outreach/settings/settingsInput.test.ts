@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseSettingsPatch } from "./settingsInput.ts";
+import { parseSettingsPatch, settingsClash } from "./settingsInput.ts";
 
 const ok = (b: unknown) => {
   const r = parseSettingsPatch(b);
@@ -116,4 +116,62 @@ test("note 4: only a super admin changes the test numbers — the route refuses 
   assert.ok(src.includes('.select("*")'), "reads whatever columns exist");
   assert.ok(src.includes("isMissingColumn("), "a new field before its migration → a clear 503, not a 500");
   assert.ok(/superAdmin: gate\.role === "super_admin"/.test(src), "the page learns whether to offer the edit");
+});
+
+// Owner's package 2026-12-07 §3: «كلمات/أزرار تشغيل الرد الآلي» and the
+// per-campaign auto-reply (video, PDF, link, text) — migration 20270101_20.
+test("trigger keywords: strings, trimmed, de-duplicated, 1..30, each ≤ 100 chars", () => {
+  assert.deepEqual(ok({ trigger_keywords: [" الفيديو  والبروشور ", "الفيديو والبروشور", "", "أرسل العرض"] }).trigger_keywords, [
+    "الفيديو والبروشور",
+    "أرسل العرض",
+  ]);
+  refused({ trigger_keywords: [] });
+  refused({ trigger_keywords: ["", "  "] });
+  refused({ trigger_keywords: "الفيديو" });
+  refused({ trigger_keywords: [1] });
+  refused({ trigger_keywords: ["x".repeat(101)] });
+  refused({ trigger_keywords: Array.from({ length: 31 }, (_, i) => `كلمة ${i}`) });
+});
+
+test("auto_replies: per campaign kind, https links, a PDF needs its WhatsApp name, the text ≤ 1500", () => {
+  const founder = {
+    video_url: "https://nezamy.sa/media/founder/founder-promo-v6-16x9-720p.mp4",
+    document_url: "https://nezamy.sa/media/founder/founder-brochure.pdf",
+    document_name: "  بروشور باقة المحامي المؤسس - نظامي.pdf ",
+    link_url: "https://nezamy.sa/founder",
+    text: "  شكراً أ. {name}.\nالتفاصيل: {link}  ",
+  };
+  const patch = ok({ auto_replies: { founder } });
+  assert.deepEqual(patch.auto_replies, {
+    founder: { ...founder, document_name: "بروشور باقة المحامي المؤسس - نظامي.pdf", text: "شكراً أ. {name}.\nالتفاصيل: {link}" },
+  });
+  assert.deepEqual(ok({ auto_replies: { library: { video_url: "", document_url: null, document_name: "", link_url: "", text: "" } } }).auto_replies, {
+    library: { video_url: null, document_url: null, document_name: null, link_url: null, text: "" },
+  }, "all empty is allowed: that kind then gets the old text reply");
+  refused({ auto_replies: { founder: { ...founder, video_url: "http://nezamy.sa/v.mp4" } } });
+  refused({ auto_replies: { founder: { ...founder, link_url: "javascript:alert(1)" } } });
+  refused({ auto_replies: { founder: { ...founder, document_name: "" } } });
+  refused({ auto_replies: { founder: { ...founder, document_name: "a/b.pdf" } } });
+  refused({ auto_replies: { founder: { ...founder, text: "x".repeat(1501) } } });
+  refused({ auto_replies: { other: founder } });
+  refused({ auto_replies: [] });
+  refused({ auto_replies: { founder: "x" } });
+});
+
+test("settingsClash: a trigger that is a stop word is refused — against the stored list when only one side is saved", () => {
+  const before = { stop_keywords: ["إيقاف", "stop"], trigger_keywords: ["الفيديو والبروشور"] };
+  assert.equal(settingsClash({ trigger_keywords: ["أرسل العرض"] }, before), null);
+  assert.match(settingsClash({ trigger_keywords: ["أرسل العرض", "STOP"] }, before) ?? "", /«STOP»/);
+  assert.match(settingsClash({ stop_keywords: ["إيقاف", "الفيديو والبروشور"] }, before) ?? "", /«الفيديو والبروشور»/, "the reverse: a new stop word equal to a stored trigger");
+  assert.equal(settingsClash({ daily_limit: 100 }, before), null, "neither list saved: nothing to check");
+  assert.equal(settingsClash({ trigger_keywords: ["إيقاف العروض"] }, { stop_keywords: null }) !== null, true, "the built-in stops count");
+  assert.equal(settingsClash({ stop_keywords: ["stop"] }, {}), null, "no triggers stored (before 20270101_20)");
+});
+
+test("the settings route checks the clash against the stored row and merges the per-campaign replies", () => {
+  const route = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
+  const put = route.slice(route.indexOf("export async function PUT"));
+  const clash = put.indexOf("settingsClash(parsed.patch, before");
+  assert.ok(clash > 0 && clash < put.indexOf(".update("), "checked before the write");
+  assert.ok(/auto_replies: \{ \.\.\.storedReplies, \.\.\.parsed\.patch\.auto_replies \}/.test(put), "one kind saved keeps the other");
 });

@@ -3,7 +3,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { isMissingColumn, logOutreachDbError } from "@/lib/outreach/campaignCore";
-import { parseSettingsPatch } from "./settingsInput";
+import { parseSettingsPatch, settingsClash } from "./settingsInput";
 
 /**
  * GET /api/v1/admin/outreach/settings → { settings, viewer: { superAdmin } }
@@ -14,7 +14,10 @@ import { parseSettingsPatch } from "./settingsInput";
  * PUT /api/v1/admin/outreach/settings — any of those fields → { settings,
  *     viewer }. Checked by parseSettingsPatch. The test numbers (owner's note
  *     4) are changed by a super admin only: anyone else is refused (403)
- *     before the write.
+ *     before the write. A trigger keyword equal to a stop word is refused
+ *     (400), checked against the stored lists when only one is saved
+ *     (settingsClash); auto_replies is merged per campaign kind into the
+ *     stored object.
  *
  * The row is read with select("*"), so the route works before and after the
  * migrations that add columns; a PUT of a field whose column is not there yet
@@ -69,9 +72,19 @@ export async function PUT(request: NextRequest) {
       logOutreachDbError("admin/outreach/settings PUT read", readError);
       return NextResponse.json({ error: "تعذّر حفظ الإعدادات." }, { status: 500 });
     }
+    // §3: a trigger equal to a stop word never fires — checked against the stored lists too.
+    const stored = before as Record<string, unknown>;
+    const clash = settingsClash(parsed.patch, before as { stop_keywords?: unknown; trigger_keywords?: unknown });
+    if (clash) return NextResponse.json({ error: clash }, { status: 400 });
+    // one campaign kind saved keeps the other kinds as stored
+    const s = stored.auto_replies;
+    const storedReplies = s !== null && typeof s === "object" && !Array.isArray(s) ? (s as Record<string, unknown>) : {};
+    const write = parsed.patch.auto_replies
+      ? { ...parsed.patch, auto_replies: { ...storedReplies, ...parsed.patch.auto_replies } }
+      : { ...parsed.patch };
     const { data, error } = await admin
       .from("outreach_settings")
-      .update({ ...parsed.patch, updated_at: new Date().toISOString(), updated_by: gate.userId })
+      .update({ ...write, updated_at: new Date().toISOString(), updated_by: gate.userId })
       .eq("id", 1)
       .select("*")
       .maybeSingle();

@@ -9,6 +9,8 @@
 
 import { maskPhonesInText, sanitizeVarSource } from "./zernioOutreach.ts";
 import type { VarSource } from "./zernioOutreach.ts";
+import { isTrack } from "./autoReplyMedia.ts";
+import type { AutoReplyTrack } from "./autoReplyMedia.ts";
 
 /**
  * A failed database / storage call of an outreach route, logged with its code
@@ -72,6 +74,8 @@ export type CampaignInput = {
   dryRun: boolean;
   /** Owner's note 4: a super admin's deliberate re-test to the TEST numbers (retestCheck). */
   retest: boolean;
+  /** §3 item 2: which auto-reply a material request gets; null → read from the template's name. */
+  autoReplyTrack: AutoReplyTrack | null;
 };
 
 /** The create-campaign body, checked; errors in Arabic. */
@@ -104,6 +108,8 @@ export function parseCampaignInput(
   if (!b.contactIds.every(isUuid)) return { ok: false, error: "معرّفات جهات الاتصال غير صالحة" };
   const ids = [...new Set((b.contactIds as string[]).map((s) => s.toLowerCase()))];
   if (ids.length > CAMPAIGN_MAX_CONTACTS) return { ok: false, error: `الحد الأقصى ${CAMPAIGN_MAX_CONTACTS} جهة في الحملة الواحدة` };
+  const track = b.autoReplyTrack;
+  if (track !== undefined && track !== null && track !== "" && !isTrack(track)) return { ok: false, error: "نوع الرد الآلي غير معروف" };
   return {
     ok: true,
     value: {
@@ -116,6 +122,7 @@ export function parseCampaignInput(
       filters: b.filters ?? null,
       dryRun: b.dryRun === true,
       retest: b.retest === true,
+      autoReplyTrack: isTrack(track) ? track : null,
     },
   };
 }
