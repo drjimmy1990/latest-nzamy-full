@@ -54,3 +54,8 @@ test("source contract: the box sits on the subscription tab and the billing page
   assert.match(page, /supabase\.from\("coupon_redemptions"\)/, "the user's own RLS client, never the service client");
   assert.doesNotMatch(page, /createServiceClient/);
 });
+
+test("receipt shell (2026-12-07 §2): a plan whose name already carries its cycle does not repeat it", () => {
+  assert.equal(freeActivationItemAr({ kind: "plan", item_id: "lib-q2", billing: "semiannual", points: 120 }), "المكتبة القانونية — نصف سنوي");
+  assert.equal(freeActivationItemAr({ kind: "plan", item_id: "lawyer-pro", billing: "yearly", points: null }), "إدارة المكتب — سنوي");
+});

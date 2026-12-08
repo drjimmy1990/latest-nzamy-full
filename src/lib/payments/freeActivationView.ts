@@ -44,7 +44,8 @@ export function freeActivationItemAr(row: Pick<FreeActivationRow, "kind" | "item
   if (account) return account;
   const label = (row.item_id && orderLabelAr(row.item_id)) || "باقة";
   const billing = row.billing && Object.hasOwn(BILLING_LABEL_AR, row.billing) ? BILLING_LABEL_AR[row.billing as Billing] : null;
-  return billing ? `${label} — ${billing}` : label;
+  // a library pass is named with its cycle already («المكتبة القانونية — نصف سنوي»): never twice
+  return billing && !label.endsWith(billing) ? `${label} — ${billing}` : label;
 }
 
 /** The receipt, or null for a row that is not a granted full discount (the page then says it is unavailable). */
