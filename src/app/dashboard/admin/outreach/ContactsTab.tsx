@@ -20,7 +20,18 @@ import { adminToast } from "@/components/admin/adminToast";
 import { REGION_LABELS_AR, isRegionCode } from "@/lib/outreach/saudiRegions";
 import { call, jsonInit } from "./api";
 import FiltersPanel from "./FiltersPanel";
-import { MESSAGE_STATUS_AR, OPT_OUT_SOURCE_AR, REPLY_KIND_AR, contactsSearchBody, fmtDay, fmtNum, kindAr, sameFilters } from "./outreachUi";
+import {
+  MESSAGE_STATUS_AR,
+  OPT_OUT_SOURCE_AR,
+  REPLY_KIND_AR,
+  contactsSearchBody,
+  fmtDay,
+  fmtNum,
+  kindAr,
+  optOutModeOf,
+  sameFilters,
+  withOptOutMode,
+} from "./outreachUi";
 import type { ContactRow, Facets, MessageStatus, OutreachFilters, PickedSet, ReplyKind } from "./types";
 import { Badge, Loading, Notice, PhoneCell, SectionTitle, btnGhost, btnPrimary, card, inputCls, labelCls, td, th } from "./ui";
 
@@ -179,7 +190,7 @@ export default function ContactsTab({ facets, onFacetsChanged, preset, onPicked 
     let sample: ContactRow[] = (pick.sample ?? []).filter((c) => idSet.has(c.id)).slice(0, 3);
     let sampleIsExample = false;
     // the pick never includes opted-out contacts; neither may the rows we look in
-    const base: OutreachFilters = { ...pick.filters, includeOptedOut: false };
+    const base: OutreachFilters = withOptOutMode(pick.filters, "hide");
     if (sample.length === 0) {
       if (!pick.random) {
         const r = await call<{ rows: ContactRow[] }>("contacts/search", jsonInit("POST", contactsSearchBody(base, 10, 0)));
@@ -211,6 +222,8 @@ export default function ContactsTab({ facets, onFacetsChanged, preset, onPicked 
   }
 
   const dirty = !sameFilters(draft, applied);
+  // «هم فقط»: the server would pick nobody (20261231_20), so the buttons say why instead
+  const onlyOptedOut = optOutModeOf(applied) === "only";
   const from = total === 0 ? 0 : offset + 1;
   const to = Math.min(offset + PAGE, total);
 
@@ -234,13 +247,16 @@ export default function ContactsTab({ facets, onFacetsChanged, preset, onPicked 
             </label>
             <input id="pick-n" type="number" min={1} max={PICK_MAX} dir="ltr" className={inputCls} value={pickN} onChange={(e) => setPickN(e.target.value)} />
           </div>
-          <button type="button" className={btnGhost} disabled={picking || dirty} onClick={() => void doPick(false)}>
+          <button type="button" className={btnGhost} disabled={picking || dirty || onlyOptedOut} onClick={() => void doPick(false)}>
             <ListNumbers size={14} /> اختيار أول {pickN || "N"}
           </button>
-          <button type="button" className={btnGhost} disabled={picking || dirty} onClick={() => void doPick(true)}>
+          <button type="button" className={btnGhost} disabled={picking || dirty || onlyOptedOut} onClick={() => void doPick(true)}>
             <Shuffle size={14} /> اختيار {pickN || "N"} عشوائياً
           </button>
           {dirty ? <span className="text-[11px] text-amber-300">طبّق الفلاتر أولاً؛ الاختيار يتبع الفلاتر المطبّقة.</span> : null}
+          {onlyOptedOut && !dirty ? (
+            <span className="text-[11px] text-amber-300">القائمة الآن لمن أوقفوا العرض فقط، ولا يُرسل إليهم شيء؛ غيّر «من أوقفوا العرض» لاختيار دفعة.</span>
+          ) : null}
         </div>
         {picking ? <div className="mt-3"><Loading label="جارٍ الاختيار…" /></div> : null}
         {pickError ? <div className="mt-3"><Notice tone="error">{pickError}</Notice></div> : null}

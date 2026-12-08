@@ -212,6 +212,8 @@ export function cleanFilters(f: OutreachFilters): OutreachFilters {
   // rule as sanitizeFilters and outreach_search)
   if (!out.template) delete out.templateMode;
   else if (out.templateMode !== "sent") out.templateMode = "not_sent";
+  // «هم فقط» (20261231_20): outreach_search keeps the opted-out only with includeOptedOut
+  if (out.optedOutOnly) out.includeOptedOut = true;
   // created_desc is the server's default order
   if (out.order === "created_desc") delete out.order;
   return out as OutreachFilters;
@@ -262,9 +264,36 @@ export function activeFilterCount(f: OutreachFilters): number {
   let n = 0;
   for (const k of Object.keys(c)) {
     if (k === "order" || k === "templateMode") continue;
+    if (k === "includeOptedOut" && c.optedOutOnly) continue; // one choice: «هم فقط»
     n += 1;
   }
   return n;
+}
+
+/** «من أوقفوا العرض» in the contacts filters: hidden (default), shown too, or only them (20261231_20). */
+export type OptOutMode = "hide" | "show" | "only";
+
+export function optOutModeOf(f: OutreachFilters): OptOutMode {
+  if (f.optedOutOnly) return "only";
+  return f.includeOptedOut ? "show" : "hide";
+}
+
+export function withOptOutMode(f: OutreachFilters, mode: OptOutMode): OutreachFilters {
+  const rest: OutreachFilters = { ...f };
+  delete rest.includeOptedOut;
+  delete rest.optedOutOnly;
+  if (mode === "show") return { ...rest, includeOptedOut: true };
+  if (mode === "only") return { ...rest, includeOptedOut: true, optedOutOnly: true };
+  return rest;
+}
+
+/**
+ * The «الردود» choice. «طلب إيقاف العرض» also shows the opted-out: everyone who
+ * asked to stop is opted out, so with them hidden the list would always be empty.
+ */
+export function withReplied(f: OutreachFilters, replied: NonNullable<OutreachFilters["replied"]>): OutreachFilters {
+  const next: OutreachFilters = { ...f, replied };
+  return replied === "stop" && optOutModeOf(next) === "hide" ? withOptOutMode(next, "show") : next;
 }
 
 /* ── replies ────────────────────────────────────────────────────────────── */

@@ -104,3 +104,12 @@ test("splitTotal: the window total off every row, read from the first", () => {
   assert.deepEqual(splitTotal([]), { rows: [], total: null });
   assert.deepEqual(splitTotal(null), { rows: [], total: null });
 });
+
+test("pick (20261231_20): includeOptedOut is dropped but optedOutOnly is KEPT, so «هم فقط» picks nobody", () => {
+  // outreach_search: optedOutOnly without includeOptedOut is two ANDs that no row meets.
+  // Dropping optedOutOnly instead would silently pick the NOT-opted-out — a different list.
+  const r = parsePick({ filters: { optedOutOnly: true, includeOptedOut: true, replied: "stop" }, limit: 5 });
+  assert.deepEqual(r, { filters: { optedOutOnly: true, replied: "stop" }, limit: 5, random: false });
+  const s = parsePick({ filters: { includeOptedOut: true, replied: "stop" }, limit: 5 });
+  assert.deepEqual(s, { filters: { replied: "stop" }, limit: 5, random: false });
+});

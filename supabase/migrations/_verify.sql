@@ -10478,3 +10478,20 @@ select 'outreach: seven outreach tables (RLS on, no policy, nothing for anon / a
                     and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.is_admin()')), 'aal2') > 0
                     and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.is_admin()')), 'mfa_factors') > 0, false) as ok;
 -- <<< verify:outreach
+
+-- >>> verify:outreach_filter_stop (owner package 2026-12-07: «طلب إيقاف العرض» and «من أوقفوا العرض: هم فقط» in the contacts filters)
+-- Run 20261231_20 BEFORE the deploy that sends the new keys. Before it: f. After it: t.
+-- A later re-run of 20261230_10 (outreach_search) puts the old body back: f again — run 20261231_20 again.
+-- Docker: supabase/tests/rls/outreach_filter_stop.test.sql
+select 'outreach_filter_stop: outreach_search reads optedOutOnly as its own AND (never inside the includeOptedOut clause) and takes replied = stop; still service role only, not definer (run 20261231_20)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, '(f -> ''optedOutOnly'') = ''true''::jsonb') > 0
+                    and pg_catalog.strpos(p.prosrc, 'and (not v_only or c.opted_out_at is not null)') > 0
+                    and pg_catalog.strpos(p.prosrc, 'where (v_opted or c.opted_out_at is null)') > 0
+                    and pg_catalog.strpos(p.prosrc, 'v_replied not in (''stop'', ''video_brochure'', ''call_request'', ''text'')') > 0
+                    and not p.prosecdef
+                    and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                    and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                    and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.outreach_search(jsonb, integer, integer, boolean)')), false) as ok;
+-- <<< verify:outreach_filter_stop
