@@ -10546,3 +10546,15 @@ select 'marketing_sign_in_rules: phone_otp_gate holds a marketing admin until ph
                         and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'if not v_marketing then') > 0
                    from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_device_gate(uuid,text,text,text)')), false) as ok;
 -- <<< verify:marketing_sign_in_rules
+
+-- >>> verify:lawyer_verified_at_sync (owner reply 2026-12-08, note 1: an approved lawyer's profiles.verified_at is not left empty)
+-- Run 20270102_20 any time. Before it: f while a verified lawyer has an empty profiles.verified_at. After it: t.
+-- An approval made by the OLD code (before this patch's deploy) after the run leaves a new gap: f again — run it again.
+-- Docker: supabase/tests/rls/lawyer_verified_at_sync.test.sql
+select 'lawyer_verified_at_sync: no lawyer whose lawyer_profiles.verification_status is verified has an empty profiles.verified_at (run 20270102_20)' as check,
+       coalesce((select pg_catalog.count(*) = 0
+                   from public.lawyer_profiles lp
+                   join public.profiles p on p.id = lp.user_id
+                  where lp.verification_status = 'verified'
+                    and p.verified_at is null), false) as ok;
+-- <<< verify:lawyer_verified_at_sync
