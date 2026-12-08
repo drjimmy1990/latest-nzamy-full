@@ -19,7 +19,8 @@ interface Lawyer30Reply {
   phase: Lawyer30PhaseView;
   stats: Lawyer30Stats;
   testFilterComplete: boolean;
-  truncated: boolean;
+  /** Pages the viewer's role may open (the route decides). */
+  links: { memoUsage: boolean; libraryPasses: boolean };
 }
 
 const card = "rounded-2xl border border-white/[0.06] bg-zinc-900/60";
@@ -95,25 +96,29 @@ export default function Lawyer30Card() {
           </div>
           <ul className="space-y-1 text-[12px] text-zinc-400">
             <li>
-              أخذوا العرض حسب المرحلة: مجاناً بالكود {n(stats.claimsByStage.free)}، وبالمرحلة المدفوعة الأولى {n(stats.claimsByStage.paid150)}، وبالثانية {n(stats.claimsByStage.paid300)}.
+              أخذوا العرض حسب المرحلة: مجاناً بالكود {n(stats.claimedFree)}، وبالمرحلة المدفوعة الأولى {n(stats.claimsByStage.paid150)}، وبالثانية {n(stats.claimsByStage.paid300)}.
             </li>
             <li>حصلوا على النقاط البديلة (لأن أسئلتهم المجانية المتبقية أقل من خمسة): {n(stats.withFallbackPoints)}.</li>
-            <li>طلبوا إيقاف رسائل المتابعة: {n(stats.followupsStopped)}.</li>
             <li>
               {data.testFilterComplete
                 ? `حسابات الاختبار مستبعدة من الأرقام (${n(stats.testExcluded)} تفعيل).`
                 : "تعذّرت قراءة قائمة حسابات الاختبار الآن، فقد تشمل الأرقام بعضها."}
             </li>
-            {data.truncated ? <li className="text-amber-300">الأرقام من أحدث ٥٠٠٠ سجل فقط.</li> : null}
           </ul>
-          <div className="flex flex-wrap gap-3 text-[12px]">
-            <Link href="/dashboard/admin/memo-usage" className="text-[#C8A762] underline">
-              استهلاك المذكرة المجانية
-            </Link>
-            <Link href="/dashboard/admin/library-subscriptions" className="text-[#C8A762] underline">
-              اشتراكات المكتبة (المصدر: الشهر المجاني)
-            </Link>
-          </div>
+          {data.links.memoUsage || data.links.libraryPasses ? (
+            <div className="flex flex-wrap gap-3 text-[12px]">
+              {data.links.memoUsage ? (
+                <Link href="/dashboard/admin/memo-usage" className="text-[#C8A762] underline">
+                  استهلاك المذكرة المجانية
+                </Link>
+              ) : null}
+              {data.links.libraryPasses ? (
+                <Link href="/dashboard/admin/library-subscriptions" className="text-[#C8A762] underline">
+                  اشتراكات المكتبة
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
         </>
       ) : null}
     </section>

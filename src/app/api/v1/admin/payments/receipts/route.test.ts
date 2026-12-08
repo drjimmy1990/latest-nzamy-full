@@ -34,3 +34,8 @@ test("no customer name, e-mail or phone leaves the route; one failed read is a 5
   assert.match(ROUTE, /status: 503/);
   assert.match(ROUTE, /"Cache-Control": "private, no-store"/);
 });
+
+test("review I5: payment links are redacted for a role without payment_links.write", () => {
+  assert.match(ROUTE, /staffCan\(gate\.role, "payment_links\.write"\)/);
+  assert.match(ROUTE, /redactPaymentLinks\(/);
+});

@@ -20,9 +20,9 @@ const HOUR_MS = 3_600_000;
 export interface Lawyer30RedemptionRow {
   user_id: string;
   grant_id: string | null;
+  /** The end written at activation; the grant's current end wins (review m1). */
   granted_ends_at: string;
   redeemed_at: string;
-  followups_stopped_at: string | null;
   fallback_points: number | null;
 }
 
@@ -35,7 +35,7 @@ export interface Lawyer30ClaimRow {
 export interface Lawyer30Stats {
   /** Activations of the code, test accounts left out. */
   activated: number;
-  /** Library pass still running and not revoked. */
+  /** Library pass still running (the grant's current end) and not revoked. */
   activeNow: number;
   /** Pass ran out (or its grant row is gone), not revoked. */
   ended: number;
@@ -45,17 +45,28 @@ export interface Lawyer30Stats {
   last7d: number;
   /** Got the 25 fallback points because fewer than 5 welcome questions were left. */
   withFallbackPoints: number;
-  /** Asked to stop the follow-up messages. */
-  followupsStopped: number;
   /** Activations by test accounts, counted apart. */
   testExcluded: number;
   /** Who took the welcome offer, by the stage they took it in (free = the code; paid = a purchase). */
   claimsByStage: Record<LawsOfferStage, number>;
+  /**
+   * Took it free with the code: «free» plus «legacy» (review I3 — the redeem
+   * function and the backfill write laws_offer_stage(), which reads «legacy»
+   * while the stage-1 start is unset; a paid claim is always paid150/paid300).
+   */
+  claimedFree: number;
+}
+
+/** The grant a redemption made, as library_access_grants holds it NOW (an admin may move its end or revoke it). */
+export interface Lawyer30Grant {
+  endsAt: string | null;
+  revoked: boolean;
 }
 
 export interface Lawyer30StatsInput {
   redemptions: readonly Lawyer30RedemptionRow[];
-  revokedGrantIds: ReadonlySet<string>;
+  /** Every grant the redemptions name, by id; a missing id is a grant row that is gone. */
+  grants: ReadonlyMap<string, Lawyer30Grant>;
   claims: readonly Lawyer30ClaimRow[];
   testIds: ReadonlySet<string>;
   now: Date;
@@ -73,9 +84,9 @@ export function lawyer30Stats(input: Lawyer30StatsInput): Lawyer30Stats {
     last24h: 0,
     last7d: 0,
     withFallbackPoints: 0,
-    followupsStopped: 0,
     testExcluded: 0,
     claimsByStage: { legacy: 0, free: 0, paid150: 0, paid300: 0 },
+    claimedFree: 0,
   };
   for (const r of input.redemptions) {
     if (input.testIds.has(r.user_id)) {
@@ -83,19 +94,20 @@ export function lawyer30Stats(input: Lawyer30StatsInput): Lawyer30Stats {
       continue;
     }
     s.activated += 1;
-    if (r.grant_id !== null && input.revokedGrantIds.has(r.grant_id)) s.revoked += 1;
-    else if (r.grant_id !== null && msOf(r.granted_ends_at) > nowMs) s.activeNow += 1;
+    const grant = r.grant_id !== null ? input.grants.get(r.grant_id) : undefined;
+    if (grant?.revoked) s.revoked += 1;
+    else if (grant && msOf(grant.endsAt) > nowMs) s.activeNow += 1;
     else s.ended += 1;
     const age = nowMs - msOf(r.redeemed_at);
     if (age >= 0 && age < 24 * HOUR_MS) s.last24h += 1;
     if (age >= 0 && age < 7 * 24 * HOUR_MS) s.last7d += 1;
     if ((r.fallback_points ?? 0) > 0) s.withFallbackPoints += 1;
-    if (r.followups_stopped_at) s.followupsStopped += 1;
   }
   for (const c of input.claims) {
     if (input.testIds.has(c.user_id)) continue;
     if ((LAWS_OFFER_STAGES as readonly string[]).includes(c.stage)) s.claimsByStage[c.stage as LawsOfferStage] += 1;
   }
+  s.claimedFree = s.claimsByStage.free + s.claimsByStage.legacy;
   return s;
 }
 

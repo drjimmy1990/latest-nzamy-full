@@ -30,9 +30,14 @@ test("it only reads: no form, no POST, and it says the code is the campaign's", 
   assert.match(CARD, /لا يُنشأ له كوبون/);
 });
 
-test("it links to memo usage and the library passes, and flags test-account gaps and truncation", () => {
-  assert.match(CARD, /href="\/dashboard\/admin\/memo-usage"/);
-  assert.match(CARD, /href="\/dashboard\/admin\/library-subscriptions"/);
+test("it links to memo usage and the library passes only when the role may open them, and flags test-account gaps", () => {
+  assert.match(CARD, /data\.links\.memoUsage \? \(\s*<Link href="\/dashboard\/admin\/memo-usage"/);
+  assert.match(CARD, /data\.links\.libraryPasses \? \(\s*<Link href="\/dashboard\/admin\/library-subscriptions"/);
   assert.match(CARD, /testFilterComplete\s*\?/);
-  assert.match(CARD, /truncated\s*\?/);
+});
+
+test("review I3 + declined item: free claims include the legacy ones; no follow-up count nothing writes", () => {
+  assert.match(CARD, /stats\.claimedFree/);
+  assert.doesNotMatch(CARD, /claimsByStage\.free\b/);
+  assert.doesNotMatch(CARD, /followupsStopped|truncated/);
 });

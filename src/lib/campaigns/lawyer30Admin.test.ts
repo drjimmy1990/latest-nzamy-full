@@ -19,10 +19,11 @@ const row = (over: Partial<Lawyer30RedemptionRow>): Lawyer30RedemptionRow => ({
   grant_id: "g1",
   granted_ends_at: ahead(24 * 20),
   redeemed_at: ago(2),
-  followups_stopped_at: null,
   fallback_points: 0,
   ...over,
 });
+
+const live = { endsAt: ahead(24 * 20), revoked: false };
 
 test("counts activations, the running passes, the ended and the revoked ones", () => {
   const s = lawyer30Stats({
@@ -32,7 +33,11 @@ test("counts activations, the running passes, the ended and the revoked ones", (
       row({ user_id: "c", grant_id: "gc" }), // revoked by an admin
       row({ user_id: "d", grant_id: null }), // grant row gone: not running
     ],
-    revokedGrantIds: new Set(["gc"]),
+    grants: new Map([
+      ["ga", live],
+      ["gb", { endsAt: ago(1), revoked: false }],
+      ["gc", { endsAt: ahead(24 * 20), revoked: true }],
+    ]),
     claims: [],
     testIds: new Set(),
     now: NOW,
@@ -43,14 +48,34 @@ test("counts activations, the running passes, the ended and the revoked ones", (
   assert.equal(s.revoked, 1);
 });
 
-test("the last 24 hours and 7 days, the fallback points and the stopped follow-ups", () => {
+test("review m1: a pass's end is the grant's current end, not the one written at activation", () => {
+  const s = lawyer30Stats({
+    redemptions: [
+      row({ user_id: "a", grant_id: "short", granted_ends_at: ahead(24 * 20) }), // an admin shortened it: over
+      row({ user_id: "b", grant_id: "long", granted_ends_at: ago(2) }), // an admin extended it: running
+      row({ user_id: "c", grant_id: "gone" }), // grant row deleted: not running
+    ],
+    grants: new Map([
+      ["short", { endsAt: ago(1), revoked: false }],
+      ["long", { endsAt: ahead(24 * 5), revoked: false }],
+    ]),
+    claims: [],
+    testIds: new Set(),
+    now: NOW,
+  });
+  assert.equal(s.activeNow, 1);
+  assert.equal(s.ended, 2);
+  assert.equal(s.revoked, 0);
+});
+
+test("the last 24 hours and 7 days, and the fallback points", () => {
   const s = lawyer30Stats({
     redemptions: [
       row({ user_id: "a", redeemed_at: ago(3), fallback_points: 25 }),
-      row({ user_id: "b", redeemed_at: ago(30), followups_stopped_at: ago(1) }),
+      row({ user_id: "b", redeemed_at: ago(30) }),
       row({ user_id: "c", redeemed_at: ago(24 * 8) }),
     ],
-    revokedGrantIds: new Set(),
+    grants: new Map([["g1", live]]),
     claims: [],
     testIds: new Set(),
     now: NOW,
@@ -58,13 +83,13 @@ test("the last 24 hours and 7 days, the fallback points and the stopped follow-u
   assert.equal(s.last24h, 1);
   assert.equal(s.last7d, 2);
   assert.equal(s.withFallbackPoints, 1);
-  assert.equal(s.followupsStopped, 1);
+  assert.equal("followupsStopped" in s, false); // nothing writes followups_stopped_at: no number that is always 0
 });
 
 test("test accounts are left out of every count and counted apart", () => {
   const s = lawyer30Stats({
     redemptions: [row({ user_id: "t1" }), row({ user_id: "real" })],
-    revokedGrantIds: new Set(),
+    grants: new Map([["g1", live]]),
     claims: [
       { user_id: "t1", stage: "free" },
       { user_id: "real", stage: "free" },
@@ -78,12 +103,29 @@ test("test accounts are left out of every count and counted apart", () => {
   assert.equal(s.activeNow, 1);
   assert.equal(s.testExcluded, 1);
   assert.deepEqual(s.claimsByStage, { legacy: 0, free: 1, paid150: 1, paid300: 0 });
+  assert.equal(s.claimedFree, 1);
+});
+
+test("review I3: a claim written before the stages were switched on (legacy) is a free claim by the code", () => {
+  const s = lawyer30Stats({
+    redemptions: [],
+    grants: new Map(),
+    claims: [
+      { user_id: "early", stage: "legacy" },
+      { user_id: "later", stage: "free" },
+      { user_id: "buyer", stage: "paid300" },
+    ],
+    testIds: new Set(),
+    now: NOW,
+  });
+  assert.equal(s.claimedFree, 2);
+  assert.equal(s.claimsByStage.paid300, 1);
 });
 
 test("an unknown claim stage and unreadable dates count nowhere they cannot be placed", () => {
   const s = lawyer30Stats({
     redemptions: [row({ redeemed_at: "not a date", granted_ends_at: "nope" })],
-    revokedGrantIds: new Set(),
+    grants: new Map([["g1", { endsAt: "nope", revoked: false }]]),
     claims: [{ user_id: "x", stage: "gold" }],
     testIds: new Set(),
     now: NOW,

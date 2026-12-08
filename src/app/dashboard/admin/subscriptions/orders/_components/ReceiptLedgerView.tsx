@@ -39,7 +39,7 @@ export default function ReceiptLedgerView() {
     const timer = setTimeout(() => void load(), 0);
     return () => clearTimeout(timer);
   }, [load]);
-  const rows = ledger ? filterLedger(ledger.rows, source) : [];
+  const rows = ledger ? filterLedger(ledger, source) : [];
   return (
     <section className="space-y-4">
       <p className="text-sm text-zinc-500 dark:text-zinc-400">
@@ -104,7 +104,7 @@ export default function ReceiptLedgerView() {
           {!rows.length ? <p className="p-5 text-sm">لا توجد إيصالات مطابقة.</p> : null}
           {ledger.truncated ? (
             <p className="border-t border-zinc-200 p-4 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-              تظهر أحدث الإيصالات فقط؛ توجد إيصالات أقدم من آخر رقم في القائمة.
+              تظهر أحدث الإيصالات فقط، وقد توجد إيصالات أقدم من آخر رقم في القائمة.
             </p>
           ) : null}
         </div>

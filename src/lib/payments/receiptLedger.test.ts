@@ -14,6 +14,7 @@ import {
   orderEntry,
   paymentLinkEntry,
   receiptSeq,
+  redactPaymentLinks,
   type ReceiptEntry,
   type ReceiptPage,
 } from "./receiptLedger.ts";
@@ -86,13 +87,49 @@ test("duplicates (the same number twice) are kept and never read as a gap", () =
 });
 
 test("filterLedger: one source drops the gap rows and the other sources; «all» keeps everything", () => {
-  const { rows } = buildReceiptLedger([
+  const ledger = buildReceiptLedger([
     { source: "order", entries: [e(4), e(1)], full: false },
     { source: "free_activation", entries: [e(3, "free_activation")], full: false },
   ]);
-  assert.deepEqual(seqs(filterLedger(rows, "all")), [4, 3, "gap 2-2", 1]);
-  assert.deepEqual(seqs(filterLedger(rows, "free_activation")), [3]);
-  assert.deepEqual(seqs(filterLedger(rows, "order")), [4, 1]);
+  assert.deepEqual(seqs(filterLedger(ledger, "all")), [4, 3, "gap 2-2", 1]);
+  assert.deepEqual(seqs(filterLedger(ledger, "free_activation")), [3]);
+  assert.deepEqual(seqs(filterLedger(ledger, "order")), [4, 1]);
+});
+
+test("review I1: one full page and nothing older elsewhere still says older receipts may exist, and claims no gap under it", () => {
+  const out = buildReceiptLedger([
+    { source: "order", entries: [e(500), e(499), e(201)], full: true },
+    { source: "free_activation", entries: [], full: false },
+    { source: "payment_link", entries: [], full: false },
+  ]);
+  assert.equal(out.floorSeq, 201);
+  assert.equal(out.truncated, true);
+  assert.deepEqual(seqs(out.rows), [500, 499, "gap 202-498", 201]);
+});
+
+test("review m2: a source's own filter keeps the rows it read under another table's floor", () => {
+  const ledger = buildReceiptLedger([
+    { source: "order", entries: [e(20), e(18), e(15)], full: true },
+    { source: "free_activation", entries: [e(19, "free_activation"), e(12, "free_activation"), e(2, "free_activation")], full: false },
+  ]);
+  assert.deepEqual(seqs(filterLedger(ledger, "all")), [20, 19, 18, "gap 16-17", 15]);
+  assert.deepEqual(seqs(filterLedger(ledger, "free_activation")), [19, 12, 2]);
+  assert.deepEqual(seqs(filterLedger(ledger, "order")), [20, 18, 15]);
+});
+
+test("review I5: payment links lose their title and account for a role that does not manage them; the rest stays", () => {
+  const out = redactPaymentLinks([
+    e(3, "payment_link", { label: "استشارة للسيد فلان", userId: "u9" }),
+    e(2, "order", { label: "library-monthly", userId: "u2" }),
+  ]);
+  assert.equal(out[0].label, "");
+  assert.equal(out[0].userId, null);
+  assert.equal(out[0].redacted, true);
+  assert.equal(out[0].number, "NZ-2026-000003");
+  assert.equal(out[0].totalHalalas, 100);
+  assert.equal(out[1].label, "library-monthly");
+  assert.equal(out[1].userId, "u2");
+  assert.equal(out[1].redacted, undefined);
 });
 
 test("row mappers: each table's row → an entry; no parseable number → null", () => {

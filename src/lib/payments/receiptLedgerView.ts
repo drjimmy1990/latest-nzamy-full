@@ -54,6 +54,17 @@ export function receiptRowView(entry: ReceiptEntry): ReceiptRowView {
       test,
     };
   }
+  if (entry.redacted) {
+    return {
+      itemAr: RECEIPT_SOURCE_AR.payment_link,
+      detailAr: "تفاصيله لمن يدير روابط الدفع",
+      statusAr: Object.hasOwn(PAYMENT_LINK_STATUS_AR, entry.status)
+        ? PAYMENT_LINK_STATUS_AR[entry.status as keyof typeof PAYMENT_LINK_STATUS_AR]
+        : "غير معروف",
+      href: null,
+      test,
+    };
+  }
   return {
     itemAr: entry.label,
     detailAr: null,

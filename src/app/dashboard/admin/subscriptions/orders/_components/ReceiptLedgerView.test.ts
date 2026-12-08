@@ -20,13 +20,14 @@ test("the orders page has two tabs and the second shows the receipts list", () =
 
 test("the list reads the receipts route and filters by source, «تفعيل مجاني بكوبون» included", () => {
   assert.match(VIEW, /fetch\("\/api\/v1\/admin\/payments\/receipts"/);
-  assert.match(VIEW, /filterLedger\(/);
+  assert.match(VIEW, /filterLedger\(ledger, source\)/);
   assert.match(VIEW, /RECEIPT_SOURCES\.map/);
   assert.match(VIEW, /RECEIPT_SOURCE_AR\[/);
   assert.match(VIEW, /receiptRowView\(/);
   assert.match(VIEW, /gapLabelAr\(/);
 });
 
-test("it says when older receipts exist beyond the list", () => {
+test("it says older receipts MAY exist beyond the list (a full page can end exactly at the first receipt)", () => {
   assert.match(VIEW, /ledger\.truncated \?/);
+  assert.match(VIEW, /وقد توجد إيصالات أقدم/);
 });

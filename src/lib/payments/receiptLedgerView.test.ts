@@ -53,6 +53,14 @@ test("a payment link: its title, its status, the links page; test mode marked", 
   assert.equal(v.test, true);
 });
 
+test("review I5: a redacted payment link names only its kind, and links nowhere", () => {
+  const v = receiptRowView({ ...base, source: "payment_link", id: "l1", status: "paid", label: "", userId: null, live: true, redacted: true });
+  assert.equal(v.itemAr, "رابط دفع");
+  assert.equal(v.detailAr, "تفاصيله لمن يدير روابط الدفع");
+  assert.equal(v.href, null);
+  assert.equal(v.statusAr, "مدفوع");
+});
+
 test("gapLabelAr: one number or a range, never a reason the code cannot know", () => {
   assert.equal(gapLabelAr(7, 7), "الرقم ٠٠٠٠٠٧ لم يُصدر به إيصال");
   assert.equal(gapLabelAr(7, 9), "الأرقام ٠٠٠٠٠٧–٠٠٠٠٠٩ لم يُصدر بها إيصال");

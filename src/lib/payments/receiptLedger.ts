@@ -45,6 +45,8 @@ export interface ReceiptEntry {
   live: boolean | null;
   /** Free activations: what the code granted (freeActivationItemAr's input). */
   freeItem?: FreeItem;
+  /** A payment link shown to a role that does not manage links: no title, no account (redactPaymentLinks). */
+  redacted?: true;
 }
 
 export interface FreeItem {
@@ -72,8 +74,10 @@ export interface ReceiptLedger {
   rows: LedgerRow[];
   /** The lowest number the list is complete down to (null: complete to the first receipt). */
   floorSeq: number | null;
-  /** Older receipts exist than the list shows. */
+  /** A page came back full: older receipts may exist than the list shows (review I1). */
   truncated: boolean;
+  /** Rows read under the floor, newest first: left out of «all», kept for their own source's filter (review m2). */
+  below: ReceiptEntry[];
 }
 
 const NUMBER = /^NZ-\d{4}-(\d{6,})$/;
@@ -93,10 +97,14 @@ export function buildReceiptLedger(pages: readonly ReceiptPage[]): ReceiptLedger
     const lowest = Math.min(...page.entries.map((x) => x.seq));
     floor = floor === null ? lowest : Math.max(floor, lowest);
   }
-  const all = pages.flatMap((p) => p.entries);
-  const kept = all.filter((x) => floor === null || x.seq >= floor);
   // stable: equal numbers keep the pages' order
-  const sorted = kept.map((x, i) => ({ x, i })).sort((a, b) => b.x.seq - a.x.seq || a.i - b.i).map(({ x }) => x);
+  const all = pages
+    .flatMap((p) => p.entries)
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => b.x.seq - a.x.seq || a.i - b.i)
+    .map(({ x }) => x);
+  const sorted = all.filter((x) => floor === null || x.seq >= floor);
+  const below = all.filter((x) => floor !== null && x.seq < floor);
   const rows: LedgerRow[] = [];
   for (let i = 0; i < sorted.length; i++) {
     const cur = sorted[i];
@@ -106,13 +114,28 @@ export function buildReceiptLedger(pages: readonly ReceiptPage[]): ReceiptLedger
   }
   const lowest = sorted.length ? sorted[sorted.length - 1].seq : null;
   if (floor === null && lowest !== null && lowest > 1) rows.push({ kind: "gap", fromSeq: 1, toSeq: lowest - 1 });
-  return { rows, floorSeq: floor, truncated: floor !== null && all.length > kept.length };
+  // a full page that reached its limit exactly may have nothing older: «may», never «do» (the view's wording)
+  return { rows, floorSeq: floor, truncated: floor !== null, below };
 }
 
 /** One source only: its receipts, no gap rows (a gap belongs to the whole sequence). */
-export function filterLedger(rows: readonly LedgerRow[], source: ReceiptSource | "all"): LedgerRow[] {
-  if (source === "all") return [...rows];
-  return rows.filter((r) => r.kind === "receipt" && r.entry.source === source);
+export function filterLedger(ledger: Pick<ReceiptLedger, "rows" | "below">, source: ReceiptSource | "all"): LedgerRow[] {
+  if (source === "all") return [...ledger.rows];
+  const mine = (x: ReceiptEntry) => x.source === source;
+  return [
+    ...ledger.rows.filter((r) => r.kind === "receipt" && mine(r.entry)),
+    ...(ledger.below ?? []).filter(mine).map((entry): LedgerRow => ({ kind: "receipt", entry })),
+  ];
+}
+
+/**
+ * Review I5: admin_payment_links is otherwise read only by roles that manage
+ * links (payment_links.write). Any other payments.read role sees a link's
+ * number, amount, status and date, never its title (free text that can name a
+ * customer) or its account.
+ */
+export function redactPaymentLinks(entries: readonly ReceiptEntry[]): ReceiptEntry[] {
+  return entries.map((x) => (x.source === "payment_link" ? { ...x, label: "", userId: null, redacted: true as const } : x));
 }
 
 // ── the three tables' rows → entries ─────────────────────────────────────────
