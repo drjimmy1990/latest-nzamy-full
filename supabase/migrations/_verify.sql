@@ -10523,3 +10523,25 @@ select 'outreach_filter_stop: outreach_search reads optedOutOnly as its own AND 
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.outreach_search(jsonb, integer, integer, boolean)')), false) as ok;
 -- <<< verify:outreach_filter_stop
+
+-- >>> verify:outreach_retest (owner reply 2026-12-08 note ٤: a super admin's re-test of a template to a TEST number)
+-- Run 20270101_10 BEFORE the deploy (the code falls back safely without it). Before it: f. After it: t.
+-- A later re-run of 20261230_10 (outreach_claim_next) puts the old body back: f again — run 20270101_10 again.
+-- Docker: supabase/tests/rls/outreach_retest.test.sql
+select 'outreach_retest: outreach_settings.test_phones (≤ 5, +9665…, CHECK) and outreach_campaigns.retest exist; outreach_claim_next waives «already sent» only for a re-test campaign to a number in test_phones, keeps the opt-out skip; still service role only, not definer (run 20270101_10)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, 'or (not (c.phone_e164 = any (v_tests))') > 0
+                    and pg_catalog.strpos(p.prosrc, 'when coalesce(v_camp.retest, false)') > 0
+                    and pg_catalog.strpos(p.prosrc, 'c.opted_out_at is not null') > 0
+                    and not p.prosecdef
+                    and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                    and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                    and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                    and exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.outreach_settings') and a.attname = 'test_phones' and not a.attisdropped)
+                    and exists (select 1 from pg_catalog.pg_constraint c
+                                 where c.conrelid = to_regclass('public.outreach_settings') and c.conname = 'outreach_settings_test_phones_check')
+                    and exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.outreach_campaigns') and a.attname = 'retest' and not a.attisdropped)
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.outreach_claim_next(uuid, uuid)')), false) as ok;
+-- <<< verify:outreach_retest
