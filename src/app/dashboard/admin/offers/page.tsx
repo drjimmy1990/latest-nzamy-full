@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, Eye, Gift, Pause, PencilSimple, Play, Plus, X } from "@phosphor-icons/react";
 import { OfferCard } from "@/components/offers/OfferCard";
+import Lawyer30Card from "./_components/Lawyer30Card";
 import { OFFER_GUIDE_STEPS_AR, OFFER_GUIDE_TITLE_AR } from "@/lib/offers/offerGuide";
 import {
   CLOSED_REASON_AR,
@@ -266,6 +267,9 @@ export default function AdminOffersPage() {
           ) : null}
         </div>
       </div>
+
+      {/* Owner package 2026-12-07 §١ item 7: LAWYER30 at a glance (read-only; the code is the campaign's). */}
+      <Lawyer30Card />
 
       {/* File 15 row 25 / register 14 item 20 (l9): the owner's guide, field by field. */}
       <details className={`${card} p-4`}>
