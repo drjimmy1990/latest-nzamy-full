@@ -51,6 +51,40 @@ export const STAFF_ROLE_SUMMARY_AR: Readonly<Record<StaffRole, string>> = Object
     "حملات واتساب للمحامين فقط: استيراد قوائم المحامين، واختيار الدفعات، وإرسال الحملات، ومتابعة الردود. لا يطّلع على المستخدمين ولا على أي صفحة أخرى في لوحة الإدارة.",
 });
 
+/**
+ * The warning at the top of «دعوة عضو فريق جديد» for the role picked (owner
+ * reply 2026-12-08, Section 2 note 5): the generic «يطّلع على بيانات المنصة
+ * كلها» is wrong for «تسويق», which opens the WhatsApp campaigns page alone
+ * (STAFF_MATRIX: outreach.manage only; out of public.is_admin()) and, since
+ * decision 4, needs two-step sign-in, a WhatsApp-confirmed mobile and the
+ * device limit before it opens it (src/lib/auth/marketingAccess.ts).
+ * `rolesState` "missing" (platform_staff not created yet) keeps the
+ * full-access line for every role.
+ */
+export function inviteWarningAr(
+  role: StaffRole,
+  rolesState: "ready" | "missing" | "error",
+): { title: string; body: string } {
+  const notReady =
+    rolesState === "missing" ? " الأدوار تعمل بعد تطبيق تحديث قاعدة البيانات؛ حتى ذلك الحين يملك كل حساب «مدير» صلاحية كاملة." : "";
+  if (role === "marketing") {
+    return {
+      title: "الدعوة تُنشئ حساب «تسويق»",
+      body:
+        "يطّلع العضو المدعو على صفحة حملات واتساب للمحامين وحدها، ولا يرى المستخدمين ولا أي بيانات أخرى في المنصة. " +
+        "ولا يدخلها إلا بعد تفعيل التحقق بخطوتين وتأكيد رقم جواله عبر واتساب، ويُقيَّد حسابه بجهاز جوال واحد وجهاز حاسوب واحد." +
+        notReady,
+    };
+  }
+  return {
+    title: "الدعوة تُنشئ حساب «مدير»",
+    body:
+      "العضو المدعو يطّلع على بيانات المنصة كلها، والدور الذي تختاره أدناه يحدد ما يستطيع تغييره من لوحة الإدارة. " +
+      "المسمى الوظيفي والقسم وصف تنظيمي فقط ولا يُقيّدان شيئاً." +
+      notReady,
+  };
+}
+
 /** The role an invite gives when the body names none (controller ruling 1). */
 export const DEFAULT_INVITE_ROLE: StaffRole = "operations";
 
