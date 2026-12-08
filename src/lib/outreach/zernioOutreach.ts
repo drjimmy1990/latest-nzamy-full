@@ -6,7 +6,7 @@
  * greetingName, sanitizeVarSource, sniffOutreachImage, maskPhone,
  * maskPhonesInText, verifyZernioSignature.
  * Fetch helpers (server only; each takes an injected fetch so `node --test`
- * drives them without a network): listTemplates, sendTemplate, sendText,
+ * drives them without a network): listTemplates, sendTemplate, sendText, sendMedia,
  * fetchConversationStatuses.
  *
  * Zernio (docs.zernio.com; reports/outreach-PLAN.md "Zernio facts"):
@@ -567,21 +567,26 @@ export async function sendTemplate(input: {
   return { kind: "sent", messageId, conversationId: asStr(data?.conversationId) ?? asStr(data?.conversation_id) };
 }
 
-/** Free-form text into an open conversation (inside WhatsApp's 24 h window). */
-export async function sendText(input: {
-  env: ZernioEnv;
-  fetchImpl: OutreachFetch;
-  conversationId: string;
-  text: string;
-  timeoutMs?: number;
-}): Promise<{ ok: true; messageId: string | null } | { ok: false; error: string }> {
+type InboxSendResult = { ok: true; messageId: string | null } | { ok: false; error: string };
+
+/**
+ * One message into an open conversation (POST /inbox/conversations/{id}/messages,
+ * inside WhatsApp's 24 h window), once — never repeated in place. With an
+ * idempotencyKey, Zernio replays a 2xx it already gave for that key (24 h)
+ * instead of sending again; the same key with a different body is a 422.
+ */
+async function sendToConversation(
+  input: { env: ZernioEnv; fetchImpl: OutreachFetch; conversationId: string; idempotencyKey?: string; timeoutMs?: number },
+  payload: Json,
+): Promise<InboxSendResult> {
   const config = readZernioConfig(input.env);
   if (!config.ready || !config.apiKey) return { ok: false, error: "zernio_unconfigured" };
   const url = `${ZERNIO_API_BASE}/inbox/conversations/${encodeURIComponent(input.conversationId)}/messages`;
+  const extra: Record<string, string> = input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {};
   const r = await callZernio(
     input.fetchImpl,
     url,
-    { method: "POST", headers: headersFor(config.apiKey), body: JSON.stringify({ accountId: config.accountId, message: input.text }) },
+    { method: "POST", headers: headersFor(config.apiKey, extra), body: JSON.stringify({ accountId: config.accountId, ...payload }) },
     input.timeoutMs ?? WEBHOOK_REPLY_TIMEOUT_MS,
   );
   if (r.kind === "timeout") return { ok: false, error: "timeout_unknown" };
@@ -590,6 +595,42 @@ export async function sendText(input: {
   if (!r.ok || b?.success === false) return { ok: false, error: zernioErrorText(r.status, r.body) };
   const data = asObj(b?.data) ?? b;
   return { ok: true, messageId: asStr(data?.messageId) };
+}
+
+/** Free-form text into an open conversation (inside WhatsApp's 24 h window). */
+export async function sendText(input: {
+  env: ZernioEnv;
+  fetchImpl: OutreachFetch;
+  conversationId: string;
+  text: string;
+  idempotencyKey?: string;
+  timeoutMs?: number;
+}): Promise<InboxSendResult> {
+  return sendToConversation(input, { message: input.text });
+}
+
+/**
+ * A real video or document into an open conversation (owner's package
+ * 2026-12-07 §3 item 2; docs.zernio.com/messages/send-inbox-message):
+ * { accountId, attachmentUrl, attachmentType: "video" | "file",
+ *   attachmentName } — attachmentName is WhatsApp's document name (without
+ * it WhatsApp shows "Untitled"), sent for a file only. Zernio fetches the
+ * link itself: a link it cannot fetch is a 422 attachment_fetch_failed
+ * (nothing sent). Like sendText: once, capped, never repeated in place.
+ */
+export async function sendMedia(input: {
+  env: ZernioEnv;
+  fetchImpl: OutreachFetch;
+  conversationId: string;
+  kind: "video" | "file";
+  url: string;
+  name?: string | null;
+  idempotencyKey?: string;
+  timeoutMs?: number;
+}): Promise<InboxSendResult> {
+  const payload: Json = { attachmentUrl: input.url, attachmentType: input.kind };
+  if (input.kind === "file" && input.name) payload.attachmentName = input.name;
+  return sendToConversation(input, payload);
 }
 
 /** The account's templates as Zernio sends them (parse each with parseTemplate). */

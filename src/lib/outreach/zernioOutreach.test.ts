@@ -24,6 +24,7 @@ import {
   renderPreview,
   sanitizeVarSource,
   sendTemplate,
+  sendMedia,
   sendText,
   sniffOutreachImage,
   verifyZernioSignature,
@@ -618,3 +619,76 @@ test("note 3: listTemplates (a read) is retried the same way; sendTemplate and s
 function netErrorWithCode(code: string): Error {
   return Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(code), { code }) });
 }
+
+// Owner's package 2026-12-07 §3 item 2 (Q80): the auto-reply sends real
+// media — docs.zernio.com/messages/send-inbox-message: attachmentUrl +
+// attachmentType ("video" | "file"), attachmentName for a WhatsApp document.
+test("sendMedia: a video and a named PDF into the conversation, with an Idempotency-Key", async () => {
+  const ok = fakeFetch({ status: 200, body: { success: true, data: { messageId: "wamid.v", conversationId: "conv_1" } } });
+  const v = await sendMedia({
+    env: ENV,
+    fetchImpl: ok.fetchImpl,
+    conversationId: "conv 1",
+    kind: "video",
+    url: "https://nezamy.sa/media/founder/founder-promo-v6-16x9-720p.mp4",
+    idempotencyKey: "rep-1:video:abc",
+  });
+  assert.deepEqual(v, { ok: true, messageId: "wamid.v" });
+  assert.equal(ok.calls[0].url, `${ZERNIO_API_BASE}/inbox/conversations/conv%201/messages`);
+  assert.equal(ok.calls[0].init.method, "POST");
+  assert.deepEqual(JSON.parse(ok.calls[0].init.body ?? "{}"), {
+    accountId: "acc_123",
+    attachmentUrl: "https://nezamy.sa/media/founder/founder-promo-v6-16x9-720p.mp4",
+    attachmentType: "video",
+  });
+  assert.equal(ok.calls[0].init.headers["Idempotency-Key"], "rep-1:video:abc");
+
+  const doc = fakeFetch({ status: 200, body: { data: { messageId: "wamid.d" } } });
+  await sendMedia({
+    env: ENV,
+    fetchImpl: doc.fetchImpl,
+    conversationId: "c",
+    kind: "file",
+    url: "https://nezamy.sa/media/founder/founder-brochure.pdf",
+    name: "بروشور باقة المحامي المؤسس - نظامي.pdf",
+  });
+  assert.deepEqual(JSON.parse(doc.calls[0].init.body ?? "{}"), {
+    accountId: "acc_123",
+    attachmentUrl: "https://nezamy.sa/media/founder/founder-brochure.pdf",
+    attachmentType: "file",
+    attachmentName: "بروشور باقة المحامي المؤسس - نظامي.pdf",
+  });
+  assert.equal(doc.calls[0].init.headers["Idempotency-Key"], undefined, "no key given → none sent");
+
+  // a name is for a document only
+  const vname = fakeFetch({ status: 200, body: { data: { messageId: "x" } } });
+  await sendMedia({ env: ENV, fetchImpl: vname.fetchImpl, conversationId: "c", kind: "video", url: "https://x.test/v.mp4", name: "ignored" });
+  assert.equal(JSON.parse(vname.calls[0].init.body ?? "{}").attachmentName, undefined);
+});
+
+test("sendMedia: the 3 s cap, Zernio's refusals, an unset account — and never retried in place", async () => {
+  const hang = fakeFetch("hang");
+  assert.deepEqual(
+    await sendMedia({ env: ENV, fetchImpl: hang.fetchImpl, conversationId: "c", kind: "video", url: "https://x.test/v.mp4", timeoutMs: 20 }),
+    { ok: false, error: "timeout_unknown" },
+  );
+  const fetchFailed = fakeFetch({ status: 422, body: { error: "attachment_fetch_failed" } });
+  assert.deepEqual(
+    await sendMedia({ env: ENV, fetchImpl: fetchFailed.fetchImpl, conversationId: "c", kind: "file", url: "https://x.test/b.pdf", name: "b.pdf" }),
+    { ok: false, error: "http_422: attachment_fetch_failed" },
+  );
+  const gateway = fakeFetch({ status: 502, body: { error: "bad gateway" } });
+  assert.deepEqual(
+    await sendMedia({ env: ENV, fetchImpl: gateway.fetchImpl, conversationId: "c", kind: "video", url: "https://x.test/v.mp4" }),
+    { ok: false, error: "http_502: bad gateway" },
+  );
+  assert.equal(gateway.calls.length, 1, "a send is never repeated in place");
+  const unset = await sendMedia({ env: {}, fetchImpl: gateway.fetchImpl, conversationId: "c", kind: "video", url: "https://x.test/v.mp4" });
+  assert.deepEqual(unset, { ok: false, error: "zernio_unconfigured" });
+});
+
+test("sendText takes an Idempotency-Key when given", async () => {
+  const ok = fakeFetch({ status: 200, body: { data: { messageId: "wamid.t" } } });
+  await sendText({ env: ENV, fetchImpl: ok.fetchImpl, conversationId: "c", text: "x", idempotencyKey: "rep-1:text:abc" });
+  assert.equal(ok.calls[0].init.headers["Idempotency-Key"], "rep-1:text:abc");
+});
