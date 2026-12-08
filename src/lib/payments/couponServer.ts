@@ -87,6 +87,7 @@ import {
 } from "./founderDiscount.ts";
 import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { isFullDiscount } from "./fullDiscount.ts";
+import { alreadyRedeemedBody, readOwnRedemption, usedInOrderBody } from "./ownRedemption.ts";
 
 export const COUPON_COLUMNS =
   "id, code, discount_type, discount_value, min_order_amount, eligible_user_types, max_uses, used_count, valid_from, valid_until, active, max_discount_pct, excluded_kinds, metadata";
@@ -153,7 +154,7 @@ export const COUPON_OPEN_ORDER_LIFETIME_MS = SUPERSEDE_WINDOW_MS;
 
 export type CouponPricing =
   | { ok: true; coupon: { id: string; code: string; limited: boolean }; quote: DiscountedQuote }
-  | { ok: false; status: 400 | 409 | 503; error: string; code?: string };
+  | { ok: false; status: 400 | 409 | 503; error: string; code?: string; href?: string; hrefLabel?: string };
 
 export interface CouponPricingInput {
   code: string;
@@ -370,6 +371,12 @@ export async function priceWithCoupon(admin: SupabaseClient, input: CouponPricin
   }
   const row = data as CouponRow | null;
   if (!row) return { ok: false, status: 400, error: COUPON_INVALID_AR };
+  // D3 (owner emergency package 2026-12-07): HIS earlier activation of this
+  // code (a grant code, or a 100 % code) — told so with its receipt. Only his
+  // own rows are read: a code he never used answers exactly as before.
+  const own = await readOwnRedemption(admin, input.userId, row.id, input.now);
+  if (!own.ok) return unavailable();
+  if (own.found) return { ok: false, status: 409, ...alreadyRedeemedBody(own.found) };
   // l18 (LIVE-13): a free-plan / points code is activated by the code box, not priced
   if (row.discount_type === "plan_upgrade" || row.discount_type === "points_grant") {
     return grantCodeOpen(row, { userType: input.userType, now: input.now })
@@ -379,6 +386,8 @@ export async function priceWithCoupon(admin: SupabaseClient, input: CouponPricin
 
   const used = await alreadyUsed(admin, row.id, input.userId);
   if (used === null) return unavailable();
+  // D3: a paid order of his consumed it — said, with his invoices
+  if (used) return { ok: false, status: 409, ...usedInOrderBody() };
   const earlier = isFirstOrderCoupon(row) ? await hasEarlierPaidOrder(admin, input.userId) : false;
   if (earlier === null) return unavailable();
 
@@ -409,6 +418,15 @@ export async function priceWithCoupon(admin: SupabaseClient, input: CouponPricin
     // l6-pay: a limited code (max_uses) is reserved at checkout (coupon_reserve, 20261126_60)
     coupon: { id: row.id, code: row.code, limited: typeof row.max_uses === "number" && row.max_uses > 0 },
     quote: applyDiscount(input.netHalalas, decision.discountHalalas, input.vatPercent),
+  };
+}
+
+/** A refused pricing as a reply body: the error, and the code and link when there are (D3). */
+export function pricingFailureBody(priced: Extract<CouponPricing, { ok: false }>): { error: string; code?: string; href?: string; hrefLabel?: string } {
+  return {
+    error: priced.error,
+    ...(priced.code ? { code: priced.code } : {}),
+    ...(priced.href && priced.hrefLabel ? { href: priced.href, hrefLabel: priced.hrefLabel } : {}),
   };
 }
 
@@ -458,7 +476,7 @@ export type ValidateReply =
         quote: { listNet: number; discount: number; net: number; vat: number; total: number };
       };
     }
-  | { status: 400 | 403 | 409 | 429 | 503; body: { error: string; code?: string } };
+  | { status: 400 | 403 | 409 | 429 | 503; body: { error: string; code?: string; href?: string; hrefLabel?: string } };
 
 const PREVIEW_FAILED_AR = "تعذّر التحقق من كود الخصم، حاول مرة أخرى بعد قليل";
 
@@ -506,7 +524,7 @@ export async function validateCouponWith(deps: ValidateDeps, input: ValidateInpu
     book: deps.book,
     vatPercent: input.vatPercent,
   });
-  if (!priced.ok) return { status: priced.status, body: { error: priced.error, ...(priced.code ? { code: priced.code } : {}) } };
+  if (!priced.ok) return { status: priced.status, body: pricingFailureBody(priced) };
 
   // l11 O8 (F12d): checkout's step 3c, the same reads and the same rule — a
   // founder member's discount off the LISTED price against what the other

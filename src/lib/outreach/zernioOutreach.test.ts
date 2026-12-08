@@ -12,6 +12,7 @@ import { createHmac } from "node:crypto";
 import {
   buildParams,
   fetchConversationStatuses,
+  STATUS_PAGE_GAP_MS,
   greetingName,
   isCampaignTemplate,
   listTemplates,
@@ -431,10 +432,100 @@ test("status pull: delivered / read / played / failed read; deleted and unknown 
   assert.equal(failed?.error, "131026 Message undeliverable to +9665•••••678");
 
   const f = fakeFetch({ status: 200, body: { data: [{ id: "wamid.1", deliveryStatus: "read", readAt: 1765108800 }, { id: "x", deliveryStatus: "deleted" }] } });
-  const r = await fetchConversationStatuses({ env: ENV, fetchImpl: f.fetchImpl, conversationId: "conv_9" });
-  assert.deepEqual(r, { ok: true, statuses: [{ ids: ["wamid.1"], status: "read", at: new Date(1765108800 * 1000).toISOString(), error: null }] });
+  const r = await fetchConversationStatuses({ env: ENV, fetchImpl: f.fetchImpl, conversationId: "conv_9", sleep: noSleep });
+  assert.deepEqual(r, { ok: true, statuses: [{ ids: ["wamid.1"], status: "read", at: new Date(1765108800 * 1000).toISOString(), error: null }], rateLimited: false });
   assert.equal(pulledStatusOf({ id: "w", deliveryStatus: "sent", sentAt: "not a time" })?.at, null, "an unreadable time is null, never passed to SQL");
-  assert.equal(f.calls[0].url, `${ZERNIO_API_BASE}/inbox/conversations/conv_9/messages?accountId=acc_123`);
+  assert.equal(f.calls[0].url, `${ZERNIO_API_BASE}/inbox/conversations/conv_9/messages?accountId=acc_123&sortOrder=desc`);
   const limited = await fetchConversationStatuses({ env: ENV, fetchImpl: fakeFetch({ status: 429 }).fetchImpl, conversationId: "c" });
   assert.deepEqual(limited, { ok: false, error: "http_429", httpStatus: 429 });
+});
+
+// Owner's live test (2026-12-07): «تحديث الحالات» answered checked 0. Zernio
+// lists a conversation OLDEST first, 100 a page; his conversation is long, so
+// the campaign's messages were never on the one page read. Newest first now,
+// following the cursor until every wanted id is found, the page is older than
+// the campaign, there is no more, or the page cap.
+function seqFetch(pages: unknown[]): { fetchImpl: OutreachFetch; calls: string[] } {
+  const calls: string[] = [];
+  const fetchImpl: OutreachFetch = (url) => {
+    const body = pages[calls.length];
+    calls.push(url);
+    if (body instanceof Error) return Promise.reject(body);
+    const status = (body as { __status?: number } | undefined)?.__status ?? 200;
+    return Promise.resolve({ ok: status < 300, status, json: async () => body });
+  };
+  return { fetchImpl, calls };
+}
+const noSleep = async () => {};
+const msg = (id: string, sentAt: string, deliveryStatus = "delivered") => ({ id, deliveryStatus, sentAt, deliveredAt: sentAt });
+
+test("status pull: newest first, follows the cursor to the wanted ids, then stops", async () => {
+  const f = seqFetch([
+    { messages: [msg("wamid.reply", "2026-12-07T15:00:00Z"), msg("wamid.other", "2026-12-07T14:00:00Z")], pagination: { hasMore: true, nextCursor: "c2" } },
+    { messages: [msg("wamid.want", "2026-12-07T13:00:00Z", "read")], pagination: { hasMore: true, nextCursor: "c3" } },
+    { messages: [msg("wamid.never", "2026-12-07T12:00:00Z")], pagination: { hasMore: false } },
+  ]);
+  const r = await fetchConversationStatuses({ env: ENV, fetchImpl: f.fetchImpl, conversationId: "conv_9", wantIds: ["wamid.want"], since: "2026-12-07T12:30:00Z", sleep: noSleep });
+  assert.equal(f.calls.length, 2, "stops once every wanted id is found");
+  assert.equal(f.calls[0], `${ZERNIO_API_BASE}/inbox/conversations/conv_9/messages?accountId=acc_123&sortOrder=desc`);
+  assert.equal(f.calls[1], `${ZERNIO_API_BASE}/inbox/conversations/conv_9/messages?accountId=acc_123&sortOrder=desc&cursor=c2`);
+  assert.ok(r.ok);
+  assert.deepEqual(r.ok && r.statuses.map((s) => s.ids[0]), ["wamid.reply", "wamid.other", "wamid.want"]);
+});
+
+test("status pull: stops at a page older than the campaign, at the page cap, or with no cursor", async () => {
+  const older = seqFetch([
+    { messages: [msg("a", "2026-12-07T09:00:00Z")], pagination: { hasMore: true, nextCursor: "c2" } },
+    { messages: [msg("b", "2026-12-07T08:00:00Z")], pagination: { hasMore: false } },
+  ]);
+  await fetchConversationStatuses({ env: ENV, fetchImpl: older.fetchImpl, conversationId: "c", wantIds: ["x"], since: "2026-12-07T10:00:00Z", sleep: noSleep });
+  assert.equal(older.calls.length, 1, "the oldest message on page 1 predates the campaign");
+
+  const endless = seqFetch(Array.from({ length: 10 }, (_, i) => ({ messages: [msg(`m${i}`, "2026-12-07T15:00:00Z")], pagination: { hasMore: true, nextCursor: `c${i + 2}` } })));
+  await fetchConversationStatuses({ env: ENV, fetchImpl: endless.fetchImpl, conversationId: "c", wantIds: ["x"], since: "2026-12-01T00:00:00Z", sleep: noSleep });
+  assert.equal(endless.calls.length, 3, "default cap: 3 pages (the 60/min budget is shared with sign-up codes)");
+
+  const noCursor = seqFetch([{ messages: [msg("a", "2026-12-07T15:00:00Z")], pagination: { hasMore: true } }]);
+  await fetchConversationStatuses({ env: ENV, fetchImpl: noCursor.fetchImpl, conversationId: "c", wantIds: ["x"], sleep: noSleep });
+  assert.equal(noCursor.calls.length, 1);
+
+  const noWant = seqFetch([{ messages: [msg("a", "2026-12-07T15:00:00Z")], pagination: { hasMore: true, nextCursor: "c2" } }]);
+  await fetchConversationStatuses({ env: ENV, fetchImpl: noWant.fetchImpl, conversationId: "c", sleep: noSleep });
+  assert.equal(noWant.calls.length, 1, "without wanted ids, one page only");
+});
+
+test("status pull: a later page failing keeps what the earlier pages found", async () => {
+  const f = seqFetch([
+    { messages: [msg("wamid.1", "2026-12-07T15:00:00Z")], pagination: { hasMore: true, nextCursor: "c2" } },
+    Object.assign(new Error("reset"), { code: "ECONNRESET" }),
+  ]);
+  const r = await fetchConversationStatuses({ env: ENV, fetchImpl: f.fetchImpl, conversationId: "c", wantIds: ["wamid.x"], sleep: noSleep });
+  assert.equal(f.calls.length, 2);
+  assert.ok(r.ok);
+  assert.deepEqual(r.ok && r.statuses.map((s) => s.ids[0]), ["wamid.1"]);
+});
+
+// Final review (2026-12-08): pages inside one conversation went back to back,
+// and a 429 on a later page was swallowed — the route never stopped the round,
+// eating the 60/min budget the sign-up codes share.
+test("status pull: pages are spaced like conversations, and a later 429 stops the round", async () => {
+  const slept: number[] = [];
+  const sleep = async (ms: number) => {
+    slept.push(ms);
+  };
+  const f = seqFetch([
+    { messages: [msg("a", "2026-12-07T15:00:00Z")], pagination: { hasMore: true, nextCursor: "c2" } },
+    { messages: [msg("b", "2026-12-07T14:00:00Z")], pagination: { hasMore: true, nextCursor: "c3" } },
+    { __status: 429 },
+  ]);
+  const r = await fetchConversationStatuses({ env: ENV, fetchImpl: f.fetchImpl, conversationId: "c", wantIds: ["x"], sleep });
+  assert.deepEqual(slept, [STATUS_PAGE_GAP_MS, STATUS_PAGE_GAP_MS], "a gap before each later page");
+  assert.equal(STATUS_PAGE_GAP_MS >= 1000, true);
+  assert.ok(r.ok);
+  assert.equal(r.ok && r.rateLimited, true);
+  assert.deepEqual(r.ok && r.statuses.map((s) => s.ids[0]), ["a", "b"], "what the earlier pages found is kept");
+
+  const ok = seqFetch([{ messages: [msg("a", "2026-12-07T15:00:00Z")], pagination: { hasMore: false } }]);
+  const r2 = await fetchConversationStatuses({ env: ENV, fetchImpl: ok.fetchImpl, conversationId: "c", wantIds: ["x"], sleep });
+  assert.equal(r2.ok && r2.rateLimited, false);
 });

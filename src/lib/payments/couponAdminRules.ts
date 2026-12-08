@@ -147,8 +147,10 @@ export function couponRoleToUserType(role: string): string {
 
 export type LawyerScope = "advocate" | "consultant";
 export const LAWYER_SCOPE_KEY = "lawyer_scope";
+// D4 (2026-12-07): the sentence used to offer it to points codes too — lawyerScopeIssue refuses them;
+// and the chip is «المحامون والمستشارون القانونيون» (l24), not «المحامون».
 export const LAWYER_SCOPE_DISCOUNT_AR =
-  "تخصيص الكود للمحامي المرخّص أو للمستشار وحده متاح لأكواد النقاط وأيام المكتبة والحزمة. لكود الخصم أو الباقة المجانية اختر «المحامون».";
+  "تخصيص الكود للمحامي المرخّص أو للمستشار وحده متاح لأكواد أيام المكتبة والحزمة فقط. لكود الخصم أو الباقة المجانية أو النقاط اختر «المحامون والمستشارون القانونيون».";
 
 /**
  * The practice kind a code is limited to, from the page's roles: «محامٍ
@@ -178,6 +180,33 @@ export function storedLawyerScope(metadata: Record<string, unknown> | null | und
 export function lawyerScopeIssue(dbType: string, scope: LawyerScope | null): string | null {
   if (scope === null) return null;
   return dbType === "library_days" || dbType === "bundle_grant" ? null : LAWYER_SCOPE_DISCOUNT_AR;
+}
+
+/**
+ * The page's couponType (and discountType) → the discount_type POST
+ * /api/v1/admin/coupons stores. The route and the form both call it, so the
+ * form judges the audience against the very type the server will (D4).
+ */
+export function adminCouponDbType(couponType: unknown, discountType: unknown): string {
+  if (couponType === "library_days") return "library_days";
+  if (couponType === "bundle") return "bundle_grant";
+  if (couponType === "points") return "points_grant";
+  if (couponType === "free_plan") return "plan_upgrade";
+  return discountType === "fixed" ? "fixed" : "percentage";
+}
+
+/**
+ * D4 (owner emergency package 2026-12-07): why the form turns off
+ * «المحامون المرخّصون الممارسون» / «المستشارون القانونيون» for this type —
+ * the server's own sentence — or null when the type honours a practice kind.
+ */
+export function lawyerScopeRoleOff(dbType: string): string | null {
+  return lawyerScopeIssue(dbType, "advocate");
+}
+
+/** D4: the server's refusal of these roles for this type (checked before a save), or null. */
+export function draftAudienceIssue(dbType: string, roles: readonly string[]): string | null {
+  return lawyerScopeIssue(dbType, couponLawyerScope(roles));
 }
 
 /** The metadata with lawyer_scope set (a scope) or removed (null). The input is not mutated. */
@@ -256,6 +285,30 @@ export function superAdminCap(dbType: string, value: unknown): number | null {
   if (dbType === "fixed") return COUPON_HARD_MAX_PCT;
   if (dbType === "percentage") return Math.min(COUPON_HARD_MAX_PCT, Math.max(OWNER_MAX_DISCOUNT_PCT, v));
   return null;
+}
+
+/**
+ * D5 (owner emergency package 2026-12-07): the new-coupon form's cap field
+ * for this writer. Staff: editable — the typed cap is stored. The super
+ * admin: not editable — adminDiscountFields stores superAdminCap(type, value)
+ * whatever he types (owner ق٢٦-١١), so the form shows that figure instead of
+ * a field the server would ignore. pct is null while the value is not a
+ * positive number yet. `stored` (an edit): the patch sends only changed keys,
+ * so while the value is unchanged adminDiscountPatch leaves the stored cap
+ * alone — the form shows that one; a new value moves it to superAdminCap.
+ */
+export function adminCapField(
+  writerRole: string | null | undefined,
+  dbType: string,
+  value: unknown,
+  stored?: { value: unknown; pct: unknown } | null,
+): { editable: true } | { editable: false; pct: number | null } {
+  if (writerRole !== SUPER_ADMIN_ROLE || !isDiscountType(dbType)) return { editable: true };
+  if (stored && num(stored.value) === num(value)) {
+    const pct = num(stored.pct);
+    return { editable: false, pct: Number.isFinite(pct) && pct > 0 ? pct : null };
+  }
+  return { editable: false, pct: superAdminCap(dbType, value) };
 }
 
 /** maxDiscountPct: absent / null / "" = 25; else a number in (0, 100] (l14); null = refused. */

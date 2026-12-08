@@ -38,7 +38,7 @@ function contact(over: Partial<WebhookContact> = {}): WebhookContact {
   return { id: "c-1", full_name: "المحامي محمد عبدالله العتيبي", opted_out_at: null, zernio_conversation_id: "conv_1", ...over };
 }
 
-type StoreStep = "applyStatus" | "findContact" | "settings" | "latestMessageId" | "optOut" | "recordReply" | "setAutoReply" | "finishEvent";
+type StoreStep = "applyStatus" | "findContact" | "settings" | "latestMessageId" | "optOut" | "recordReply" | "setAutoReply" | "finishEvent" | "unreadMessageIds";
 
 class FakeStore implements WebhookStore {
   /** outreach_webhook_events: event id → state (review C2: "done" means done, not seen). */
@@ -92,6 +92,16 @@ class FakeStore implements WebhookStore {
   async latestMessageId() {
     this.step("latestMessageId");
     return "m-1";
+  }
+  /** outreach_messages of a contact: wamid, status, sent_at */
+  sentMessages: { contactId: string; wamid: string; status: DeliveryStatus; sentAt: string }[] = [];
+  unreadAsked: { contactId: string; before: string }[] = [];
+  async unreadMessageIds(contactId: string, before: string) {
+    this.step("unreadMessageIds");
+    this.unreadAsked.push({ contactId, before });
+    return this.sentMessages
+      .filter((m) => m.contactId === contactId && (m.status === "sent" || m.status === "delivered") && m.sentAt <= before)
+      .map((m) => m.wamid);
   }
   async settings() {
     this.step("settings");
@@ -579,4 +589,43 @@ test("renderAutoReply: placeholders, dropped lines, no links → null", () => {
 test("rawForStorage keeps a small event whole", () => {
   const body = { id: "e", event: "message.received", message: { text: "hi" } };
   assert.equal(rawForStorage(body, JSON.stringify(body)), body);
+});
+
+// Owner's live test (2026-12-07): no message ever showed «قُرئت». WhatsApp
+// sends no read receipt when the reader turned them off — but a reply means
+// the message was read. A reply now marks the contact's earlier sent /
+// delivered campaign messages read, at the reply's time.
+test("a reply marks the contact's earlier campaign messages read; later ones and other contacts are left", async () => {
+  const h = harness();
+  h.store.contacts["+966512345678"] = contact();
+  for (const w of ["wamid.A", "wamid.B", "wamid.LATER", "wamid.OTHER"]) h.store.ourWamids.set(w, "delivered");
+  h.store.sentMessages = [
+    { contactId: "c-1", wamid: "wamid.A", status: "delivered", sentAt: "2026-12-07T10:00:00.000Z" },
+    { contactId: "c-1", wamid: "wamid.B", status: "sent", sentAt: "2026-12-07T11:00:00.000Z" },
+    { contactId: "c-1", wamid: "wamid.LATER", status: "sent", sentAt: "2026-12-07T11:59:30.000Z" },
+    { contactId: "c-2", wamid: "wamid.OTHER", status: "delivered", sentAt: "2026-12-07T10:00:00.000Z" },
+  ];
+  const r = await h.deliver(received("rr1", { text: "شكراً" }));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.readByReply, 2);
+  assert.deepEqual(h.store.unreadAsked, [{ contactId: "c-1", before: "2026-12-07T11:59:00.000Z" }]);
+  assert.deepEqual(h.store.statusCalls, [
+    { wamid: "wamid.A", status: "read", at: "2026-12-07T11:59:00.000Z", error: null },
+    { wamid: "wamid.B", status: "read", at: "2026-12-07T11:59:00.000Z", error: null },
+  ]);
+});
+
+test("read-by-reply failing is logged, never a 503: the reply itself is handled", async () => {
+  for (const step of ["unreadMessageIds", "applyStatus"] as const) {
+    const h = harness();
+    h.store.contacts["+966512345678"] = contact();
+    h.store.ourWamids.set("wamid.A", "delivered");
+    h.store.sentMessages = [{ contactId: "c-1", wamid: "wamid.A", status: "delivered", sentAt: "2026-12-07T10:00:00.000Z" }];
+    h.store.failOnce.add(step);
+    const r = await h.deliver(received(`rr2_${step}`, { text: "الفيديو والبروشور" }));
+    assert.equal(r.status, 200, step);
+    assert.equal(r.body.autoReply, "sent", step);
+    assert.equal(h.store.events.get(`rr2_${step}`), "done", step);
+    assert.ok(h.logs.some((l) => l.includes("read by reply") && !l.includes("966512345678")), `${step}: logged, phone masked`);
+  }
 });

@@ -622,32 +622,104 @@ export function pulledStatusOf(raw: unknown): PulledStatus | null {
   return { ids, status, at, error };
 }
 
-/** The delivery statuses of one conversation's messages (GET /inbox/conversations/{id}/messages). */
-export async function fetchConversationStatuses(input: {
-  env: ZernioEnv;
-  fetchImpl: OutreachFetch;
-  conversationId: string;
-  timeoutMs?: number;
-}): Promise<{ ok: true; statuses: PulledStatus[] } | { ok: false; error: string; httpStatus: number | null }> {
-  const config = readZernioConfig(input.env);
-  if (!config.ready || !config.apiKey || !config.accountId) return { ok: false, error: "zernio_unconfigured", httpStatus: null };
-  const url =
-    `${ZERNIO_API_BASE}/inbox/conversations/${encodeURIComponent(input.conversationId)}/messages` +
-    `?accountId=${encodeURIComponent(config.accountId)}`;
-  const r = await callZernio(input.fetchImpl, url, { method: "GET", headers: headersFor(config.apiKey) }, input.timeoutMs ?? STATUS_TIMEOUT_MS);
-  if (r.kind === "timeout") return { ok: false, error: "timeout", httpStatus: null };
-  if (r.kind === "network") return { ok: false, error: `network${r.code ? `: ${r.code}` : ""}`, httpStatus: null };
-  if (!r.ok) return { ok: false, error: zernioErrorText(r.status, r.body), httpStatus: r.status };
-  const b = asObj(r.body);
+/** Pages read per conversation at most (each is one request of the 60/min budget shared with the sign-up codes). */
+export const STATUS_MAX_PAGES = 3;
+/** The wait before each later page — the same ≥ 1 s spacing as between conversations (R3). */
+export const STATUS_PAGE_GAP_MS = 1000;
+
+function messageList(body: unknown): unknown[] {
+  const b = asObj(body);
   const data = b?.data;
-  const list = Array.isArray(b?.messages)
+  return Array.isArray(b?.messages)
     ? b.messages
     : Array.isArray(asObj(data)?.messages)
       ? (asObj(data)?.messages as unknown[])
       : Array.isArray(data)
         ? data
-        : Array.isArray(r.body)
-          ? (r.body as unknown[])
+        : Array.isArray(body)
+          ? (body as unknown[])
           : [];
-  return { ok: true, statuses: list.map(pulledStatusOf).filter((s): s is PulledStatus => s !== null) };
+}
+
+function nextCursorOf(body: unknown): string | null {
+  const b = asObj(body);
+  const p = asObj(b?.pagination) ?? asObj(asObj(b?.data)?.pagination);
+  if (!p || p.hasMore !== true) return null;
+  return asStr(p.nextCursor);
+}
+
+/**
+ * The delivery statuses of one conversation's messages
+ * (GET /inbox/conversations/{id}/messages).
+ *
+ * Owner's live test (2026-12-07): Zernio lists OLDEST first, 100 a page, so in
+ * a long conversation the campaign's messages were never on the page read
+ * («تحديث الحالات» → checked 0). Now newest first (`sortOrder=desc`), and with
+ * `wantIds` the cursor is followed until every wanted id is found, the oldest
+ * message on a page predates `since` (the campaign's first send), there is no
+ * next cursor, or `maxPages`. A failure after page 1 keeps what was found.
+ */
+export async function fetchConversationStatuses(input: {
+  env: ZernioEnv;
+  fetchImpl: OutreachFetch;
+  conversationId: string;
+  timeoutMs?: number;
+  wantIds?: readonly string[];
+  since?: string | null;
+  maxPages?: number;
+  /** injectable for tests */
+  sleep?: (ms: number) => Promise<void>;
+}): Promise<
+  | { ok: true; statuses: PulledStatus[]; rateLimited: boolean }
+  | { ok: false; error: string; httpStatus: number | null }
+> {
+  const config = readZernioConfig(input.env);
+  if (!config.ready || !config.apiKey || !config.accountId) return { ok: false, error: "zernio_unconfigured", httpStatus: null };
+  const base =
+    `${ZERNIO_API_BASE}/inbox/conversations/${encodeURIComponent(input.conversationId)}/messages` +
+    `?accountId=${encodeURIComponent(config.accountId)}&sortOrder=desc`;
+  const want = new Set((input.wantIds ?? []).filter((x) => typeof x === "string" && x !== ""));
+  const sinceMs = input.since ? Date.parse(input.since) : NaN;
+  const maxPages = want.size > 0 ? Math.max(1, Math.min(input.maxPages ?? STATUS_MAX_PAGES, 10)) : 1;
+
+  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const statuses: PulledStatus[] = [];
+  let rateLimited = false;
+  let cursor: string | null = null;
+  for (let page = 0; page < maxPages; page++) {
+    if (page > 0) await sleep(STATUS_PAGE_GAP_MS);
+    const url = cursor ? `${base}&cursor=${encodeURIComponent(cursor)}` : base;
+    const r = await callZernio(input.fetchImpl, url, { method: "GET", headers: headersFor(config.apiKey) }, input.timeoutMs ?? STATUS_TIMEOUT_MS);
+    if (r.kind !== "response" || !r.ok) {
+      if (page > 0) {
+        // keep what the earlier pages found; a 429 still stops the caller's round
+        rateLimited = r.kind === "response" && r.status === 429;
+        break;
+      }
+      if (r.kind === "timeout") return { ok: false, error: "timeout", httpStatus: null };
+      if (r.kind === "network") return { ok: false, error: `network${r.code ? `: ${r.code}` : ""}`, httpStatus: null };
+      return { ok: false, error: zernioErrorText(r.status, r.body), httpStatus: r.status };
+    }
+    const list = messageList(r.body);
+    for (const raw of list) {
+      const st = pulledStatusOf(raw);
+      if (!st) continue;
+      statuses.push(st);
+      for (const id of st.ids) want.delete(id);
+    }
+    if (want.size === 0) break;
+    cursor = nextCursorOf(r.body);
+    if (!cursor) break;
+    if (Number.isFinite(sinceMs)) {
+      const times = list
+        .map((m) => {
+          const o = asObj(m);
+          const t = eventTime(o?.sentAt) ?? eventTime(o?.createdAt);
+          return t ? Date.parse(t) : NaN;
+        })
+        .filter((t) => Number.isFinite(t));
+      if (times.length > 0 && Math.min(...times) < sinceMs) break;
+    }
+  }
+  return { ok: true, statuses, rateLimited };
 }

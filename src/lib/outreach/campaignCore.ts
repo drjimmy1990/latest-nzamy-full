@@ -237,3 +237,21 @@ export function pickConversations(
   }
   return ids.slice(0, max);
 }
+
+/**
+ * What to look for in one conversation (owner's live test 2026-12-07): the
+ * campaign's message ids there, and the earliest send less a minute — the
+ * status pull stops paging back once a page is older than that.
+ */
+export function conversationPullPlan(
+  rows: { zernio_message_id?: unknown; zernio_conversation_id?: unknown; sent_at?: unknown }[],
+  conversationId: string,
+): { wantIds: string[]; since: string | null } {
+  const mine = rows.filter((r) => r.zernio_conversation_id === conversationId);
+  const wantIds = [...new Set(mine.map((r) => r.zernio_message_id).filter((w): w is string => typeof w === "string" && w !== ""))];
+  const times = mine
+    .map((r) => (typeof r.sent_at === "string" ? Date.parse(r.sent_at) : NaN))
+    .filter((t) => Number.isFinite(t));
+  const since = times.length > 0 ? new Date(Math.min(...times) - 60_000).toISOString() : null;
+  return { wantIds, since };
+}

@@ -5,6 +5,7 @@ import { ACCOUNT_FROZEN_PATH, freezeStateFromUser } from "@/lib/auth/accountFree
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import MoyasarCheckout from "@/components/payments/MoyasarCheckout";
+import { CheckoutActivationProvider, HideWhenActivated } from "@/components/payments/CheckoutActivation";
 import { OffersList } from "@/components/offers/OffersList";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { getPaymentGatewayStatus, TIER_RANK } from "@/lib/access-control";
@@ -282,10 +283,15 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   let creditHalalas = 0;
   let founderHalalas = 0;
   let founderBps: number | undefined;
+  // Review m1: the refusal is shown INSIDE the section, never as a whole-page
+  // notice — a higher plan granted by a code on this page makes the refreshed
+  // page answer «downgrade», and the notice used to unmount the form and its
+  // success card. MoyasarCheckout shows the success card first, else this.
+  let upgradeRefusal: string | null = null;
   if (priced.ok && item.kind === "plan" && item.tier) {
     try {
       const held = await readUpgrade(await createServiceClient(), { userId: user.id, tier: item.tier, now: new Date(), ranks: TIER_RANK });
-      if (held?.kind === "refused") return <Notice title={held.error} />;
+      if (held?.kind === "refused") upgradeRefusal = held.error;
       if (held?.kind === "credit") creditHalalas = held.creditHalalas;
     } catch {
       console.warn("[checkout] reading the held plans threw");
@@ -328,12 +334,16 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
           of the payment page, as on /pricing — only where checkout is open
           (never on the gateway-off or refusal notices above). */}
       {/* l11 O9: only this item's offers and the general ones. */}
-      <OffersList variant="checkout" itemId={parsed.itemId} />
+      {/* review m1: not over a held-plan refusal either (the slot stays, so the form below keeps its state) */}
+      {upgradeRefusal === null ? <OffersList variant="checkout" itemId={parsed.itemId} /> : null}
       <section className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:p-8">
+        <CheckoutActivationProvider>
         <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">إتمام الدفع</p>
         <h1 className="mt-1 text-xl font-bold sm:text-2xl">{item.labelAr}</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{billingLabelAr(parsed.billing)}</p>
 
+        {/* D1 (2026-12-07): after a free activation the price, its notes and the consent line go — only the success card stays */}
+        <HideWhenActivated hidden={upgradeRefusal !== null}>
         {listed !== undefined ? (
           <p className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {launchList !== null ? (
@@ -369,6 +379,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             ))}
           </ul>
         ) : null}
+        </HideWhenActivated>
 
         <div className="mt-7">
           <MoyasarCheckout
@@ -378,10 +389,12 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             initialCoupon={couponFieldShown(item, couponsReady) ? initialCoupon : null}
             founderTermsVersion={item.kind === "membership" ? FOUNDER_TERMS_VERSION : null}
             captchaRequired={item.kind === "membership"}
+            refusedAr={upgradeRefusal}
           />
         </div>
 
         {/* Controller ruling (Task 7 fix round 1): one line, no checkbox. */}
+        <HideWhenActivated hidden={upgradeRefusal !== null}>
         <p className="mt-5 text-xs leading-6 text-zinc-600 dark:text-zinc-400">
           بإتمام الدفع فإنك توافق على{" "}
           <Link href="/terms" className="font-semibold underline underline-offset-2">
@@ -392,6 +405,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             سياسة الاسترداد
           </Link>
         </p>
+        </HideWhenActivated>
+        </CheckoutActivationProvider>
       </section>
     </Shell>
   );

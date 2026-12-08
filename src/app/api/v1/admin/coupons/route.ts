@@ -7,6 +7,7 @@ import {
   BAD_BODY_AR,
   CAMPAIGN_CODE_CHECK_FAILED_AR,
   CAMPAIGN_CODE_TAKEN_AR,
+  adminCouponDbType,
   adminCouponMetadataPatch,
   campaignCodeClash,
   adminDiscountFields,
@@ -29,7 +30,6 @@ import {
 import {
   NEW_KINDS_MIGRATION_AR,
   accountAudienceRules,
-  accountCouponDbType,
   accountGrantCreateFields,
   isPreMigrationKindError,
   withCreateScope,
@@ -166,19 +166,10 @@ export async function POST(request: NextRequest) {
     const couponType = typeof body.couponType === "string" ? body.couponType : "discount";
     const discountType = typeof body.discountType === "string" ? body.discountType : "percentage";
 
-    // Map the page's couponType/discountType onto the DB discount_type enum.
-    let dbDiscountType: string;
-    // l20 (L20-09, 20261215_30): extra library days, or days + points
-    const accountType = accountCouponDbType(couponType);
-    if (accountType) {
-      dbDiscountType = accountType;
-    } else if (couponType === "points") {
-      dbDiscountType = "points_grant";
-    } else if (couponType === "free_plan") {
-      dbDiscountType = "plan_upgrade";
-    } else {
-      dbDiscountType = discountType === "fixed" ? "fixed" : "percentage";
-    }
+    // Map the page's couponType/discountType onto the DB discount_type enum
+    // (l20: library_days / bundle_grant too). D4: the form calls the same
+    // function, so it judges the audience against the type stored here.
+    const dbDiscountType = adminCouponDbType(couponType, discountType);
 
     // status → active flag. Only "disabled" (or "expired") means active=false.
     const status = typeof body.status === "string" ? body.status : "active";
