@@ -24,6 +24,7 @@ import {
   partitionForCampaign,
   mayHaveGoneOut,
   pickConversations,
+  readByReplyPlan,
 } from "./campaignCore.ts";
 
 const ID = "0b7c1d1e-1111-4222-8333-444455556666";
@@ -225,4 +226,57 @@ test("conversationPullPlan: this conversation's wanted ids and the earliest send
   assert.deepEqual(conversationPullPlan(rows, "c1"), { wantIds: ["w1", "w2", "w4"], since: "2026-12-07T13:09:00.000Z" });
   assert.deepEqual(conversationPullPlan(rows, "none"), { wantIds: [], since: null });
   assert.deepEqual(conversationPullPlan([{ zernio_message_id: "w", zernio_conversation_id: "c", sent_at: "junk" }], "c"), { wantIds: ["w"], since: null });
+});
+
+// ─── note 2 (owner 2026-12-08): «قُرئت» from the replies, after the fact ───────
+
+test("readByReplyPlan: a reply at or after a message's send marks it read at the FIRST such reply", () => {
+  const messages = [
+    // contact a: two campaigns; replies at 15:13 and 08:48 next day
+    { zernio_message_id: "w1", contact_id: "a", status: "sent", sent_at: "2026-12-07T15:07:44Z" },
+    { zernio_message_id: "w2", contact_id: "a", status: "delivered", sent_at: "2026-12-07T18:58:32Z" },
+    // a reply exactly at the send time counts (>=)
+    { zernio_message_id: "w3", contact_id: "b", status: "sent", sent_at: "2026-12-07T10:00:00Z" },
+    // contact c replied only BEFORE the send: not read
+    { zernio_message_id: "w4", contact_id: "c", status: "sent", sent_at: "2026-12-07T12:00:00Z" },
+    // already read / failed / queued / no wamid / no send time: never touched (never un-read)
+    { zernio_message_id: "w5", contact_id: "a", status: "read", sent_at: "2026-12-07T09:00:00Z" },
+    { zernio_message_id: "w6", contact_id: "a", status: "failed", sent_at: "2026-12-07T09:00:00Z" },
+    { zernio_message_id: "w7", contact_id: "a", status: "queued", sent_at: null },
+    { zernio_message_id: null, contact_id: "a", status: "sent", sent_at: "2026-12-07T09:00:00Z" },
+    { zernio_message_id: "w8", contact_id: "a", status: "sent", sent_at: null },
+    // contact d: no reply at all
+    { zernio_message_id: "w9", contact_id: "d", status: "delivered", sent_at: "2026-12-07T09:00:00Z" },
+  ];
+  const replies = [
+    { contact_id: "a", received_at: "2026-12-08T08:48:47.067Z" },
+    { contact_id: "a", received_at: "2026-12-07T15:13:56.594Z" },
+    { contact_id: "a", received_at: "2026-12-07T19:49:09Z" },
+    { contact_id: "b", received_at: "2026-12-07T10:00:00Z" },
+    { contact_id: "c", received_at: "2026-12-07T11:59:59Z" },
+    { contact_id: null, received_at: "2026-12-07T23:00:00Z" },
+    { contact_id: "a", received_at: "junk" },
+  ];
+  assert.deepEqual(readByReplyPlan(messages, replies), [
+    { wamid: "w1", at: "2026-12-07T15:13:56.594Z" },
+    { wamid: "w2", at: "2026-12-07T19:49:09.000Z" },
+    { wamid: "w3", at: "2026-12-07T10:00:00.000Z" },
+  ]);
+  assert.deepEqual(readByReplyPlan([], replies), []);
+  assert.deepEqual(readByReplyPlan(messages, []), []);
+});
+
+function refreshRoute(): string {
+  const src = readFileSync(new URL("../../app/api/v1/admin/outreach/campaigns/[id]/refresh-status/route.ts", import.meta.url), "utf8");
+  return src.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+}
+
+test("refresh-status (note 2): read-by-reply first — before the Zernio check, without a conversation id, replies read 150 contacts at a time, monotonic apply", () => {
+  const code = refreshRoute();
+  const rbr = code.indexOf("readByReplyPlan(");
+  assert.ok(rbr > -1, "the pure rule is used");
+  assert.ok(rbr < code.indexOf("readZernioConfig(process.env).ready"), "runs even when Zernio is down or unset");
+  assert.ok(/for \(const part of chunkIds\(contactIds\)\)[\s\S]{0,300}\.from\("outreach_replies"\)[\s\S]{0,200}\.in\("contact_id", part\)/.test(code), "replies by chunk (review M1)");
+  assert.ok(/p_status: "read"/.test(code), "applied through outreach_apply_status (never backwards, read_at kept once set)");
+  assert.ok(/readByReply/.test(code.slice(code.lastIndexOf("NextResponse.json({ checked"))), "the answer carries readByReply");
 });

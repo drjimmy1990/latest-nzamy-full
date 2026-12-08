@@ -239,6 +239,50 @@ export function pickConversations(
 }
 
 /**
+ * Owner's note 2 (2026-12-08): «قُرئت» after the fact. WhatsApp sends no
+ * «read» when the person turned read receipts off, but a reply shows the
+ * earlier messages were read. The webhook marks them when a NEW reply arrives
+ * (read-by-reply); «تحديث الحالات» now applies the same rule to replies that
+ * are already stored, so a campaign whose replies came before that rule (or
+ * whose webhook step failed) is corrected too.
+ *
+ * For each message still `sent` / `delivered` with a wamid and a send time:
+ * the FIRST reply from the same contact received at or after the send → read
+ * at that reply's time. Anything else (read, failed, queued, no wamid, no
+ * reply after the send) is left alone. The caller applies each through
+ * outreach_apply_status, which never moves a status backwards and keeps a
+ * read_at once set — so this never un-reads and is safe to run again.
+ */
+export function readByReplyPlan(
+  messages: readonly { zernio_message_id?: unknown; contact_id?: unknown; status?: unknown; sent_at?: unknown }[],
+  replies: readonly { contact_id?: unknown; received_at?: unknown }[],
+): { wamid: string; at: string }[] {
+  const byContact = new Map<string, number[]>();
+  for (const r of replies) {
+    if (typeof r.contact_id !== "string" || r.contact_id === "" || typeof r.received_at !== "string") continue;
+    const t = Date.parse(r.received_at);
+    if (!Number.isFinite(t)) continue;
+    const list = byContact.get(r.contact_id) ?? [];
+    list.push(t);
+    byContact.set(r.contact_id, list);
+  }
+  for (const list of byContact.values()) list.sort((a, b) => a - b);
+
+  const out: { wamid: string; at: string }[] = [];
+  for (const m of messages) {
+    if (m.status !== "sent" && m.status !== "delivered") continue;
+    if (typeof m.zernio_message_id !== "string" || m.zernio_message_id === "") continue;
+    if (typeof m.contact_id !== "string" || typeof m.sent_at !== "string") continue;
+    const sent = Date.parse(m.sent_at);
+    if (!Number.isFinite(sent)) continue;
+    const first = (byContact.get(m.contact_id) ?? []).find((t) => t >= sent);
+    if (first === undefined) continue;
+    out.push({ wamid: m.zernio_message_id, at: new Date(first).toISOString() });
+  }
+  return out;
+}
+
+/**
  * What to look for in one conversation (owner's live test 2026-12-07): the
  * campaign's message ids there, and the earliest send less a minute — the
  * status pull stops paging back once a page is older than that.

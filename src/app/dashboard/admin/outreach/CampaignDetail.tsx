@@ -82,14 +82,19 @@ export default function CampaignDetail({ id, sender, onBack, onChanged }: Props)
       sender.abortLocal(c.id);
     }
     setBusy(kind);
-    const r = await call<{ checked?: number; updated?: number }>(
+    const r = await call<{ checked?: number; updated?: number; readByReply?: number }>(
       `campaigns/${encodeURIComponent(c.id)}/${kind === "cancel" ? "cancel" : "refresh-status"}`,
       { method: "POST" },
     );
     setBusy(null);
     if (!r.ok) adminToast(r.error);
     else if (kind === "refresh") {
-      adminToast(`أفاد Zernio عن رسائل عددها ${fmtNum(r.body?.checked ?? 0)}، تغيّرت حالة ${fmtNum(r.body?.updated ?? 0)} منها. (يُسأل عن خمس محادثات في كل ضغطة.)`, "success");
+      const byReply = r.body?.readByReply ?? 0;
+      adminToast(
+        `أفاد Zernio عن رسائل عددها ${fmtNum(r.body?.checked ?? 0)}، تغيّرت حالة ${fmtNum(r.body?.updated ?? 0)} منها. (يُسأل عن خمس محادثات في كل ضغطة.)` +
+          (byReply > 0 ? ` وعُدّت ${fmtNum(byReply)} رسالة «قُرئت» لأن صاحبها ردّ بعد وصولها.` : ""),
+        "success",
+      );
     } else adminToast("أُلغيت الحملة.", "success");
     await load();
     onChanged();
