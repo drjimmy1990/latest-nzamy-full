@@ -26,8 +26,8 @@
 -- signature. Idempotent; safe to run twice.
 --
 -- ORDER: after 20261230_10. Independent of 20270101_20. The code is safe
--- before this runs: the settings route falls back to the old columns and a
--- re-test create answers 503 «شغّل ترحيلة قاعدة البيانات» (nothing else
+-- before this runs: the settings route reads select("*") (no new column named) and a
+-- re-test create answers 503 «… تحتاج تشغيل ترحيلة قاعدة البيانات 20270101_10» (nothing else
 -- changes); the old claim body never reads the new columns.
 --
 -- ROLLBACK: re-run section 3.4 of 20261230_10 (outreach_claim_next), then

@@ -10545,3 +10545,18 @@ select 'outreach_retest: outreach_settings.test_phones (≤ 5, +9665…, CHECK) 
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.outreach_claim_next(uuid, uuid)')), false) as ok;
 -- <<< verify:outreach_retest
+-- >>> verify:outreach_auto_reply_media (owner package 2026-12-07 §3 item 2: the auto-reply sends a real video + PDF + the campaign link, per campaign kind; editable triggers)
+-- Run 20270101_20 BEFORE the deploy (the code falls back to the old text reply without it). Before it: f. After it: t.
+-- Docker: supabase/tests/rls/outreach_auto_reply_media.test.sql (+ outreach_auto_reply_media_rerun.test.sql)
+select 'outreach_auto_reply_media: outreach_settings.trigger_keywords (1..30, CHECK) and auto_replies (a non-empty object: founder and library seeded, CHECK) and outreach_campaigns.auto_reply_track (null | founder | library, CHECK) exist (run 20270101_20)' as check,
+       coalesce((select (select count(*) from pg_catalog.pg_constraint c
+                          where c.conname in ('outreach_settings_trigger_keywords_check', 'outreach_settings_auto_replies_check',
+                                              'outreach_campaigns_auto_reply_track_check')) = 3
+                    and exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.outreach_campaigns') and a.attname = 'auto_reply_track' and not a.attisdropped)
+                    and jsonb_typeof(to_jsonb(s) -> 'auto_replies') = 'object'
+                    and (to_jsonb(s) -> 'auto_replies') <> '{}'::jsonb
+                    and jsonb_array_length(to_jsonb(s) -> 'trigger_keywords') >= 1
+                   from public.outreach_settings s
+                  where s.id = 1), false) as ok;
+-- <<< verify:outreach_auto_reply_media
