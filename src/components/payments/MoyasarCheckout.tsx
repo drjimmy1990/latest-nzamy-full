@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatHalalas, type Billing } from "@/lib/payments/catalog";
-import { NOT_FOR_SALE_AR, type CheckoutResponse } from "@/lib/payments/checkoutRules";
+import { ALREADY_ENTITLED_CODE, NOT_FOR_SALE_AR, type CheckoutResponse } from "@/lib/payments/checkoutRules";
 import { FOUNDER_CONSENT_LABEL_AR, FOUNDER_TERMS_HREF } from "@/lib/payments/founderConsent";
 import { FOUNDER_DISCOUNT_LABEL_AR } from "@/lib/payments/founderDiscount";
 import { CHECKOUT_CAPTCHA_CODE, CHECKOUT_CAPTCHA_REFUSED_AR, CHECKOUT_TURNSTILE_ACTION } from "@/lib/payments/checkoutCaptcha";
@@ -14,19 +14,26 @@ import { attachLatinDigitsCapture, toLatinDigits } from "@/lib/forms/latinDigits
 import { checkoutRefusalNoticeAr, failureReason } from "@/lib/payments/gatewayErrorAr";
 import { GRANT_CODE_AT_CHECKOUT_CODE } from "@/lib/payments/couponRules";
 import { redeemDoneAr } from "@/lib/payments/freeActivationView";
+import { accountRedeemDoneAr } from "@/lib/payments/accountCouponView";
+import { useCheckoutActivation } from "@/components/payments/CheckoutActivation";
 import { LIBRARY_TRIAL_NOTE_AR } from "@/lib/library/libraryTrialCore";
 import { useTheme } from "@/components/ThemeProvider";
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import {
+  ACTIVATION_RECEIPT_LINK_AR,
+  activationDestination,
   checkoutRequestBody,
   COUPON_REPLACES_FOUNDER_AR,
   FREE_ACTIVATION_BUTTON_AR,
   FREE_ACTIVATION_NOTE_AR,
   freeActivationReceiptHref,
+  freeActivationSuccess,
   parseFreeActivation,
   parseTrialActivation,
-  trialActivationDoneAr,
+  redeemActivationSuccess,
+  trialActivationSuccess,
+  type ActivationSuccess,
   type FreeActivationDone,
   type TrialActivationDone,
   FOUNDER_BEATS_COUPON_AR,
@@ -98,11 +105,12 @@ type Phase =
   | { kind: "idle" }
   | { kind: "starting" }
   | { kind: "ready"; resp: CheckoutResponse }
-  // l18 (ق٢٦-١١): a code that covers the whole price was activated at 0 SAR
-  | { kind: "activated"; done: FreeActivationDone }
-  // l20 (LAWYER30 v3.4): the free library month was activated at 0 SAR
-  | { kind: "trial"; done: TrialActivationDone }
-  | { kind: "error"; message: string; audience: boolean; verifyHref?: string | null; pricingHref?: string | null };
+  // D1 (2026-12-07): ANY free activation on this page — a 100 % code (l18), the
+  // LAWYER30 month (l20), a grant code redeemed from the code box — ends here:
+  // the success card only, never the summary or the payment form again
+  | { kind: "done"; success: ActivationSuccess }
+  // `entitled` (D2): a free activation already covers the item — final, no retry
+  | { kind: "error"; message: string; audience: boolean; verifyHref?: string | null; pricingHref?: string | null; entitled?: boolean; link?: ServerLink | null };
 
 // `audience`: a final refusal — 403 (account type) or 410 (no longer sold).
 // `verifyHref` (l18, ق٢٦-٩): the licence is not verified yet — where to finish it.
@@ -110,7 +118,20 @@ type StartResult =
   | { ok: true; resp: CheckoutResponse }
   | { ok: true; free: FreeActivationDone }
   | { ok: true; trial: TrialActivationDone }
-  | { ok: false; message: string; audience: boolean; verifyHref?: string | null; pricingHref?: string | null };
+  | { ok: false; message: string; audience: boolean; verifyHref?: string | null; pricingHref?: string | null; entitled?: boolean; link?: ServerLink | null };
+
+/** D3: a link the server sent with a refusal (the receipt of a code he used, his invoices). */
+type ServerLink = { href: string; label: string };
+
+/** The server's href / hrefLabel, kept only when the path is one of ours (RedeemCodeBox's rule). */
+function safeLink(body: unknown): ServerLink | null {
+  const b = body as { href?: unknown; hrefLabel?: unknown } | null;
+  const href = b?.href;
+  const label = b?.hrefLabel;
+  if (typeof href !== "string" || typeof label !== "string" || !label) return null;
+  if (!/^\/[a-z0-9/?=&_-]*$/i.test(href) || href.startsWith("//")) return null;
+  return { href, label };
+}
 
 type MoyasarApi = { init: (config: object) => void; setAmount?: (amount: number) => void };
 
@@ -163,6 +184,10 @@ async function startCheckout(
     return { ok: false, message: serverCopy ?? CHECKOUT_CAPTCHA_REFUSED_AR, audience: false };
   }
   if (res.status === 410) return { ok: false, message: serverCopy ?? NOT_FOR_SALE_AR, audience: true };
+  // D2: a free activation already covers this item — said, and final (no «حاول مرة أخرى»)
+  if (res.status === 409 && (body as { code?: unknown } | null)?.code === ALREADY_ENTITLED_CODE) {
+    return { ok: false, message: serverCopy ?? START_FAILED_AR, audience: false, entitled: true };
+  }
   const verifyHref = (body as { verifyHref?: unknown } | null)?.verifyHref;
   // l20 (Article 18): the refused account's own /pricing tab
   const pricingHref = (body as { pricingHref?: unknown } | null)?.pricingHref;
@@ -170,6 +195,7 @@ async function startCheckout(
     ok: false,
     message: serverCopy ?? START_FAILED_AR,
     audience: res.status === 403,
+    link: safeLink(body),
     ...(typeof verifyHref === "string" && verifyHref.startsWith("/") ? { verifyHref } : {}),
     ...(typeof pricingHref === "string" && pricingHref.startsWith("/pricing") ? { pricingHref } : {}),
   };
@@ -182,7 +208,7 @@ function loginHref(): string {
 
 const COUPON_CHECK_FAILED_AR = "تعذّر التحقق من كود الخصم، حاول مرة أخرى بعد قليل";
 
-type CouponCheck = { ok: true; preview: CouponPreview } | { ok: false; message: string; grantCode?: true; pricingHref?: string } | "signed-out";
+type CouponCheck = { ok: true; preview: CouponPreview } | { ok: false; message: string; grantCode?: true; pricingHref?: string; link?: ServerLink | null } | "signed-out";
 
 async function checkCoupon(code: string, itemId: string, billing: Billing): Promise<CouponCheck> {
   let res: Response;
@@ -214,12 +240,16 @@ async function checkCoupon(code: string, itemId: string, billing: Billing): Prom
   // l20 (Article 18): the free month refused for this account — its own /pricing tab
   const pricingHref = (body as { pricingHref?: unknown } | null)?.pricingHref;
   if (typeof pricingHref === "string" && pricingHref.startsWith("/pricing")) return { ok: false, message, pricingHref };
-  return { ok: false, message };
+  // D3: a code he used before — the receipt (or his invoices) beside the sentence
+  return { ok: false, message, link: safeLink(body) };
 }
 
 const REDEEM_FAILED_AR = "تعذّر تفعيل الكود الآن، حاول مرة أخرى بعد قليل";
 
-type RedeemResult = { ok: true; message: string; receiptHref: string | null } | { ok: false; message: string } | "signed-out";
+type RedeemResult =
+  | { ok: true; message: string; receiptHref: string | null; success: ActivationSuccess | null }
+  | { ok: false; message: string; link?: ServerLink | null }
+  | "signed-out";
 
 /** l18 (LIVE-13): POST /api/v1/coupons/redeem — the same box as /dashboard/billing (RedeemCodeBox). */
 async function redeemCode(code: string): Promise<RedeemResult> {
@@ -243,14 +273,20 @@ async function redeemCode(code: string): Promise<RedeemResult> {
   }
   if (!res.ok || !body) {
     const error = body?.error;
-    return { ok: false, message: typeof error === "string" && error ? error : REDEEM_FAILED_AR };
+    // D3: «لقد فعّلت هذا الكود من قبل…» comes with the link to its receipt
+    return { ok: false, message: typeof error === "string" && error ? error : REDEEM_FAILED_AR, link: safeLink(body) };
   }
   if (body.kind === "discount") return { ok: false, message: typeof body.note === "string" ? body.note : REDEEM_FAILED_AR };
   const id = typeof body.redemptionId === "string" ? body.redemptionId : null;
+  const done = (b: Record<string, unknown>) =>
+    accountRedeemDoneAr(b as unknown as Parameters<typeof accountRedeemDoneAr>[0]) ??
+    redeemDoneAr(b as { kind: string; points?: number; labelAr?: string; billing?: string; receiptNumber?: string });
   return {
     ok: true,
-    message: redeemDoneAr(body as { kind: string; points?: number; labelAr?: string; billing?: string; receiptNumber?: string }),
+    message: done(body),
     receiptHref: id ? freeActivationReceiptHref(id) : null,
+    // D1: what granted the item ends the checkout (the receipt number is its own line there)
+    success: redeemActivationSuccess(body, done({ ...body, receiptNumber: undefined })),
   };
 }
 
@@ -264,6 +300,7 @@ export default function MoyasarCheckout({
   initialCoupon = null,
   founderTermsVersion = null,
   captchaRequired = false,
+  refusedAr = null,
 }: {
   /** l20: a code from the page's `&coupon=` (the free month's one-click link), applied once on arrival. */
   initialCoupon?: string | null;
@@ -275,6 +312,13 @@ export default function MoyasarCheckout({
   founderTermsVersion?: string | null;
   /** S6b: the founder membership only — the Turnstile widget and a token on every checkout POST. */
   captchaRequired?: boolean;
+  /**
+   * Review m1: the page's held-plan refusal (a downgrade, or an open-ended
+   * plan). Shown in place of the checkout — but never over the success card:
+   * after a higher plan is granted here, router.refresh() makes the page
+   * answer «downgrade», and this component (and its state) stays mounted.
+   */
+  refusedAr?: string | null;
 }) {
   const router = useRouter();
   const { theme } = useTheme();
@@ -306,6 +350,14 @@ export default function MoyasarCheckout({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, [couponsEnabled, initialCoupon]);
   const [redeemed, setRedeemed] = useState<{ message: string; receiptHref: string | null } | null>(null);
+  /** D3: the server's link beside the code box's refusal (his receipt, his invoices). */
+  const [couponLink, setCouponLink] = useState<ServerLink | null>(null);
+  /** D1: a free activation succeeded on this page — no checkout POST and no intent after it. */
+  const activated = useRef(false);
+  /** Review I3: the code box's redeem is running — «متابعة الدفع» waits for it (it may end this checkout). */
+  const redeemInFlight = useRef(false);
+  /** D1: the page's listed price and consent line hide with it (null outside /checkout). */
+  const activation = useCheckoutActivation();
   /** The applied code, read by the intent refresh (it must send the same one). */
   const couponCode = useRef<string | null>(null);
   /** The checkout the form pays with, and when it was received. */
@@ -328,34 +380,62 @@ export default function MoyasarCheckout({
     if (checked && needsTerms) trackEvent("founder_consent_ticked", { item_id: itemId });
   }
 
+  /**
+   * D1: the end of this checkout after a free activation — the held checkout
+   * (if any) is dropped, every later onStart / intent refresh stops, and the
+   * card becomes the success state; the page hides its price with it.
+   */
+  function finishActivated(success: ActivationSuccess) {
+    activated.current = true;
+    current.current = null;
+    initialised.current = false;
+    setNotice(null);
+    setGrantCode(null);
+    setCouponMessage(null);
+    setCouponLink(null);
+    setPhase({ kind: "done", success });
+    activation?.markActivated();
+    router.refresh();
+  }
+
   async function onStart() {
+    if (activated.current || refusedAr) return;
     if (needsTerms && !termsVersion.current) return;
     if (!captchaReady) return;
-    if (inFlight.current || current.current) return;
+    // review I3: never while the code box's redeem runs (it may end this checkout)
+    if (inFlight.current || redeemInFlight.current || current.current) return;
     inFlight.current = true;
     setNotice(null);
     setPhase({ kind: "starting" });
     const turnstileToken = captchaRequired ? (captcha.token ?? null) : null;
     try {
       const result = await startCheckout(itemId, billing, couponCode.current, termsVersion.current, turnstileToken);
+      // review I3: activated meanwhile (the code box) — a late 200 / 409 never replaces the success card
+      if (activated.current) return;
       if (result === "signed-out") {
         router.push(loginHref());
         return;
       }
       if (!result.ok) {
-        setPhase({ kind: "error", message: result.message, audience: result.audience, verifyHref: result.verifyHref ?? null, pricingHref: result.pricingHref ?? null });
+        setPhase({
+          kind: "error",
+          message: result.message,
+          audience: result.audience,
+          verifyHref: result.verifyHref ?? null,
+          pricingHref: result.pricingHref ?? null,
+          entitled: result.entitled === true,
+          link: result.link ?? null,
+        });
         return;
       }
+      // l18 (ق٢٦-١١): activated at 0 SAR — no form, no card
       if ("free" in result) {
-        // l18 (ق٢٦-١١): activated at 0 SAR — no form, no card
-        setPhase({ kind: "activated", done: result.free });
-        router.refresh();
+        finishActivated(freeActivationSuccess(result.free));
         return;
       }
+      // l20 (LAWYER30 v3.4): the free library month — no form, no card
       if ("trial" in result) {
-        // l20 (LAWYER30 v3.4): the free library month — no form, no card
-        setPhase({ kind: "trial", done: result.trial });
-        router.refresh();
+        finishActivated(trialActivationSuccess(result.trial));
         return;
       }
       current.current = { resp: result.resp, at: Date.now() };
@@ -388,8 +468,10 @@ export default function MoyasarCheckout({
     if (!code || couponChecking || (phase.kind !== "idle" && phase.kind !== "ready")) return;
     setCouponChecking(true);
     setCouponMessage(null);
+    setCouponLink(null);
     try {
       const checked = await checkCoupon(code, itemId, billing);
+      if (activated.current) return;
       if (checked === "signed-out") {
         router.push(loginHref());
         return;
@@ -398,6 +480,7 @@ export default function MoyasarCheckout({
         setCoupon(null);
         couponCode.current = null;
         setCouponMessage(checked.message);
+        setCouponLink(checked.link ?? null);
         setGrantCode(checked.grantCode ? code : null);
         setCouponPricingHref(checked.pricingHref ?? null);
         return;
@@ -421,28 +504,42 @@ export default function MoyasarCheckout({
     couponCode.current = null;
     setCouponInput("");
     setCouponMessage(null);
+    setCouponLink(null);
     dropHeldCheckout();
   }
 
   /** l18 (LIVE-13): activate a free-plan / points code from the checkout's own box. */
   async function onRedeemGrantCode() {
-    if (!grantCode || couponChecking) return;
+    // review I3: never while a checkout POST runs (its answer would race the activation)
+    if (!grantCode || couponChecking || inFlight.current || activated.current) return;
     setCouponChecking(true);
+    redeemInFlight.current = true;
     try {
       const result = await redeemCode(grantCode);
+      if (activated.current) return;
       if (result === "signed-out") {
         router.push(loginHref());
         return;
       }
       if (!result.ok) {
         setCouponMessage(result.message);
+        setCouponLink(result.link ?? null);
         return;
       }
       setGrantCode(null);
       setCouponMessage(null);
+      // D1 (DRASHRAF99, 2026-12-07): the code granted the item — the checkout
+      // ends here. Before, only this green notice appeared and «متابعة الدفع»
+      // stayed live: its click made order 7b98d78b and showed the Moyasar form.
+      if (result.success) {
+        finishActivated(result.success);
+        return;
+      }
+      // points: added to the balance; the item itself is still to be bought
       setRedeemed({ message: result.message, receiptHref: result.receiptHref });
       router.refresh();
     } finally {
+      redeemInFlight.current = false;
       setCouponChecking(false);
     }
   }
@@ -459,17 +556,26 @@ export default function MoyasarCheckout({
     // The intent to pay with: the one held, or a new checkout when it is near
     // its expiry. Null → on_initiating answers false (no payment now).
     async function initiate(): Promise<CheckoutResponse | null> {
+      if (activated.current) return null;
       const held = current.current;
       if (!held) return null;
       if (!intentNeedsRefresh(held.resp, held.at, Date.now())) return held.resp;
       const spent = captchaNow.current;
       const fresh = await startCheckout(itemId, billing, couponCode.current, termsVersion.current, spent.token);
       if (captchaRequired) spent.spend();
+      if (activated.current) return null;
       if (fresh === "signed-out") {
         router.push(loginHref());
         return null;
       }
       if (!fresh.ok) {
+        // review m2: the item is already his (a free activation elsewhere) — final, with where to go
+        if (fresh.entitled) {
+          current.current = null;
+          initialised.current = false;
+          setPhase({ kind: "error", message: fresh.message, audience: false, entitled: true, link: fresh.link ?? null });
+          return null;
+        }
         setNotice(fresh.audience ? fresh.message : REFRESH_FAILED_AR);
         return null;
       }
@@ -492,7 +598,9 @@ export default function MoyasarCheckout({
     // The form reported a failure: drop the intent; «متابعة الدفع» makes a new checkout
     // (the server closes this buyer's earlier unpaid orders for the item).
     // l18 (LIVE-14): the refusal's reason, in Arabic, when the report carries one.
+    // review I3: a late Moyasar failure never sends an activated checkout back to idle
     function needNewCheckout(reported: unknown) {
+      if (activated.current) return;
       current.current = null;
       initialised.current = false;
       setPhase({ kind: "idle" });
@@ -626,11 +734,16 @@ export default function MoyasarCheckout({
           {couponMessage}
         </p>
       ) : null}
+      {couponMessage && couponLink ? (
+        <Link href={couponLink.href} className="mt-1 inline-block text-xs font-bold text-[#0B3D2E] underline underline-offset-2 dark:text-[#C8A762]">
+          {couponLink.label}
+        </Link>
+      ) : null}
       {grantCode ? (
         <button
           type="button"
           onClick={onRedeemGrantCode}
-          disabled={couponChecking}
+          disabled={couponChecking || phase.kind === "starting"}
           className="mt-2 inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
         >
           {couponChecking ? "جارٍ التفعيل…" : "تفعيل الكود"}
@@ -649,52 +762,52 @@ export default function MoyasarCheckout({
     </div>
   ) : null;
 
-  if (phase.kind === "activated") {
-    const done = phase.done;
+  // D1: the plain success state — the title, what was activated, the receipt
+  // number, «عرض الإيصال» and where to go next. No summary, no form, no button.
+  if (phase.kind === "done") {
+    const { success } = phase;
     return (
       <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">
-        <p className="font-bold leading-7">
-          تم تفعيل «{done.labelAr}» مجانًا بالكود <span dir="ltr">{done.couponCode}</span>، دون دفع.
-        </p>
-        <p className="mt-1 text-sm">رقم إيصال التفعيل المجاني: {done.receiptNumber}</p>
+        <p className="font-bold leading-7">{success.titleAr}</p>
+        {success.lines.map((line) => (
+          <p key={line} className="mt-1 text-sm">{line}</p>
+        ))}
+        {success.receiptNumber ? (
+          <p className="mt-1 text-sm">
+            رقم الإيصال: <span dir="ltr">{success.receiptNumber}</span>
+          </p>
+        ) : null}
         <div className="mt-4 flex flex-wrap gap-3">
+          {success.receiptHref ? (
+            <Link
+              href={success.receiptHref}
+              className="inline-flex items-center justify-center rounded-xl border border-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-[#0B3D2E] dark:border-[#C8A762] dark:text-[#C8A762]"
+            >
+              {ACTIVATION_RECEIPT_LINK_AR}
+            </Link>
+          ) : null}
           <Link
-            href={freeActivationReceiptHref(done.redemptionId)}
+            href={success.destination.href}
             className="inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0E4D3A]"
           >
-            عرض إيصال التفعيل المجاني
-          </Link>
-          <Link
-            href="/dashboard/billing"
-            className="inline-flex items-center justify-center rounded-xl border border-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-[#0B3D2E] dark:border-[#C8A762] dark:text-[#C8A762]"
-          >
-            صفحة الاشتراك والفوترة
+            {success.destination.labelAr}
           </Link>
         </div>
       </div>
     );
   }
 
-  if (phase.kind === "trial") {
-    const lines = trialActivationDoneAr(phase.done);
+  // review m1: the page's held-plan refusal — after the success card, before anything that pays
+  if (refusedAr) {
     return (
-      <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">
-        <p className="font-bold leading-7">{lines[0]}</p>
-        {lines.slice(1).map((line) => (
-          <p key={line} className="mt-1 text-sm">{line}</p>
-        ))}
-        <div className="mt-4 flex flex-wrap gap-3">
+      <div className="rounded-2xl border border-red-300 bg-red-50 p-5 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200" role="alert">
+        <p className="font-bold leading-7">{refusedAr}</p>
+        <div className="mt-4">
           <Link
-            href="/laws"
-            className="inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0E4D3A]"
-          >
-            ادخل المكتبة الآن
-          </Link>
-          <Link
-            href="/dashboard/billing"
+            href="/pricing"
             className="inline-flex items-center justify-center rounded-xl border border-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-[#0B3D2E] dark:border-[#C8A762] dark:text-[#C8A762]"
           >
-            صفحة الاشتراك والفوترة
+            العودة إلى الباقات
           </Link>
         </div>
       </div>
@@ -702,10 +815,27 @@ export default function MoyasarCheckout({
   }
 
   if (phase.kind === "error") {
+    const entitledTo = phase.entitled ? activationDestination(itemId) : null;
     return (
       <div className="rounded-2xl border border-red-300 bg-red-50 p-5 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200" role="alert">
         <p className="font-bold leading-7">{phase.message}</p>
         <div className="mt-4 flex flex-wrap gap-3">
+          {entitledTo ? (
+            <Link
+              href={entitledTo.href}
+              className="inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0E4D3A]"
+            >
+              {entitledTo.labelAr}
+            </Link>
+          ) : null}
+          {phase.link ? (
+            <Link
+              href={phase.link.href}
+              className="inline-flex items-center justify-center rounded-xl border border-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-[#0B3D2E] dark:border-[#C8A762] dark:text-[#C8A762]"
+            >
+              {phase.link.label}
+            </Link>
+          ) : null}
           {phase.pricingHref ? (
             <Link
               href={phase.pricingHref}
@@ -722,13 +852,15 @@ export default function MoyasarCheckout({
               إكمال توثيق الرخصة
             </Link>
           ) : null}
-          {phase.audience ? (
-            <Link
-              href="/pricing"
-              className="inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0E4D3A]"
-            >
-              العودة إلى الباقات
-            </Link>
+          {phase.audience || phase.entitled ? (
+            phase.audience ? (
+              <Link
+                href="/pricing"
+                className="inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#0E4D3A]"
+              >
+                العودة إلى الباقات
+              </Link>
+            ) : null
           ) : (
             <button
               type="button"
@@ -779,7 +911,7 @@ export default function MoyasarCheckout({
         <button
           type="button"
           onClick={onStart}
-          disabled={phase.kind === "starting" || (needsTerms && !termsAccepted) || !captchaReady}
+          disabled={phase.kind === "starting" || couponChecking || (needsTerms && !termsAccepted) || !captchaReady}
           className="inline-flex w-full items-center justify-center rounded-xl bg-[#0B3D2E] px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#0E4D3A] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {phase.kind === "starting" ? "جارٍ تجهيز الدفع…" : coupon?.freeActivation ? FREE_ACTIVATION_BUTTON_AR : "متابعة الدفع"}

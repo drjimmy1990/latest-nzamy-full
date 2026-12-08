@@ -18,6 +18,9 @@ import { normalizeCouponCode } from "./couponRules.ts";
  */
 export const NOT_FOR_SALE_AR = "لم يعد هذا المنتج متاحاً للشراء";
 
+/** D2 (2026-12-07): the 409 `code` when a free activation already covers the item (alreadyEntitled.ts). */
+export const ALREADY_ENTITLED_CODE = "already_entitled";
+
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 

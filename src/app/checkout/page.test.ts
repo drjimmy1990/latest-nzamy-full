@@ -97,7 +97,8 @@ test("MoyasarCheckout POSTs the checkout from the click, never from an effect", 
   );
   assert.match(form, /onClick=\{onStart\}/);
   // a double press is ignored by an in-flight ref, set before the POST
-  assert.match(form, /if \(inFlight\.current \|\| current\.current\) return;\s*inFlight\.current = true;/);
+  // review I3: the code box's redeem in flight blocks the start too
+  assert.match(form, /if \(inFlight\.current( \|\| redeemInFlight\.current)? \|\| current\.current\) return;\s*inFlight\.current = true;/);
   assert.match(form, /متابعة الدفع/);
   // the quote shown is the server's
   for (const field of ["ready.quote.net", "ready.quote.vat", "ready.quote.total"]) {
@@ -122,7 +123,7 @@ test("MoyasarCheckout imports the package and its CSS dynamically and initialise
   assert.doesNotMatch(form, /window\.location\.origin/);
   // a used-up intent (decline, not fulfillable) drops the held checkout
   assert.match(form, /onNeedsNewCheckout: needNewCheckout/);
-  assert.match(form, /function needNewCheckout\(reported: unknown\) \{\s*current\.current = null;\s*initialised\.current = false;\s*setPhase\(\{ kind: "idle" \}\);/);
+  assert.match(form, /function needNewCheckout\(reported: unknown\) \{\s*(if \(activated\.current\) return;\s*)?current\.current = null;\s*initialised\.current = false;\s*setPhase\(\{ kind: "idle" \}\);/);
   // l18 (LIVE-14): the refusal's reason, in Arabic, is shown — never thrown away
   assert.match(form, /setNotice\(failureReason\(reported\) \? checkoutRefusalNoticeAr\(reported\) : NEW_CHECKOUT_AR\)/);
   // a refreshed intent with another total stops for the payer to confirm
@@ -176,7 +177,7 @@ test("owner ١٦: the founder checkout carries an UNCHECKED terms checkbox; «م
   assert.match(form, /termsVersion\.current = checked && needsTerms \? founderTermsVersion : null/);
   // the button is disabled, and a click ignored, until it is ticked
   // (S6b adds the Turnstile token to the same condition)
-  assert.match(form, /disabled=\{phase\.kind === "starting" \|\| \(needsTerms && !termsAccepted\)( \|\| !captchaReady)?\}/);
+  assert.match(form, /disabled=\{phase\.kind === "starting"( \|\| couponChecking)? \|\| \(needsTerms && !termsAccepted\)( \|\| !captchaReady)?\}/);
   assert.match(form, /if \(needsTerms && !termsVersion\.current\) return;/);
 });
 
@@ -190,7 +191,7 @@ test("S6b: the founder checkout carries a Turnstile token per attempt, spends it
   assert.doesNotMatch(form.replace(/\{captchaRequired \? <TurnstileWidget[^}]*\} isAr \/> : null\}/g, ""), /<TurnstileWidget/);
   // «متابعة الدفع» waits for a token; onStart refuses without one
   assert.match(form, /const captchaReady = !captchaRequired \|\| canSubmitWithCaptcha\(captcha\.state\);/);
-  assert.match(form, /disabled=\{phase\.kind === "starting" \|\| \(needsTerms && !termsAccepted\) \|\| !captchaReady\}/);
+  assert.match(form, /disabled=\{phase\.kind === "starting"( \|\| couponChecking)? \|\| \(needsTerms && !termsAccepted\) \|\| !captchaReady\}/);
   assert.match(form, /if \(!captchaReady\) return;/);
   // one token per attempt: spent in finally (any answer) and after the refresh POST
   assert.match(form, /\} finally \{\s*if \(captchaRequired\) captcha\.spend\(\);\s*inFlight\.current = false;/);

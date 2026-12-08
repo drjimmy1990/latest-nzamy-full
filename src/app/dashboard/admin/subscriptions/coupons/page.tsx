@@ -18,9 +18,19 @@ import {
 } from "@phosphor-icons/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
 import { listFailed, listFromApi, listOk, listViewState, itemsOf, type ListRead } from "@/lib/services/listRead";
 import type { AdminCoupon, AdminCouponStatus, AdminDiscountType, AdminEligibleRole, AdminCouponType } from "@/types/adminBackendReady";
-import { COUPON_USER_TYPE_TO_ROLE, PER_ACCOUNT_LIMIT_AR, couponDateInput, storedLawyerScope } from "@/lib/payments/couponAdminRules";
+import {
+  COUPON_USER_TYPE_TO_ROLE,
+  PER_ACCOUNT_LIMIT_AR,
+  adminCapField,
+  adminCouponDbType,
+  couponDateInput,
+  draftAudienceIssue,
+  lawyerScopeRoleOff,
+  storedLawyerScope,
+} from "@/lib/payments/couponAdminRules";
 import { couponPatchRequest, otherFirstOrderCodes } from "@/lib/payments/couponAdminDiff";
 import { excludedItemsOf } from "@/lib/payments/couponRules";
 import { BILLING_LABEL_AR, isOnSale, PRICE_BOOK } from "@/lib/pricing/priceBook";
@@ -150,7 +160,8 @@ const ROLE_LABEL: Record<AdminEligibleRole, string> = {
   provider: "مقدمو الخدمات",
   government: "الجهات الحكومية",
   ngo: "الجمعيات",
-  // l20 (L20-09): for points / library-days / bundle codes only (the server refuses them on a discount code)
+  // l20 (L20-09): library-days / bundle codes only — the server refuses them on
+  // discount, free-plan and points codes (D4: the form turns them off there)
   advocate: "المحامون المرخّصون الممارسون",
   consultant: "المستشارون القانونيون",
 };
@@ -212,6 +223,8 @@ const EMPTY_COUPON: AdminCoupon = {
 
 export default function AdminCouponsPage() {
   const { isDark } = useTheme();
+  // D5: the super admin's discount code takes its cap from the code (superAdminCap)
+  const { staffRole } = useUser();
   const [read, setRead] = useState<ListRead<AdminCoupon> | null>(null);
   // Starts `true`: nothing may be asserted about the coupon table before the
   // first response, least of all that it is empty.
@@ -345,6 +358,16 @@ export default function AdminCouponsPage() {
     }
 
     const normalized = { ...draft, code };
+    // D4: the audience the server would refuse for this type — said here, nothing sent.
+    // An edit is judged on its stored type (the PATCH route reads that one).
+    const audienceIssue = draftAudienceIssue(
+      editingId && original ? adminCouponDbType(original.couponType, original.discountType) : adminCouponDbType(normalized.couponType, normalized.discountType),
+      normalized.eligibleRoles,
+    );
+    if (audienceIssue) {
+      setToast(audienceIssue);
+      return;
+    }
 
     try {
       let res: Response;
@@ -433,6 +456,33 @@ export default function AdminCouponsPage() {
       setToast(`تعذّر الاتصال بالخادم لتغيير حالة ${code}.`);
     }
   }
+
+  // D4 (owner emergency package 2026-12-07): «المحامون المرخّصون الممارسون» /
+  // «المستشارون القانونيون» only where the server takes them (library-days and
+  // bundle codes) — off for the other types, with the server's reason. A chip
+  // already chosen stays clickable so it can be unticked (never a silent widening).
+  const scopeOff = draft
+    ? lawyerScopeRoleOff(
+        editingId && original ? adminCouponDbType(original.couponType, original.discountType) : adminCouponDbType(draft.couponType, draft.discountType),
+      )
+    : null;
+  const lawyerChipOff = (role: AdminEligibleRole): boolean =>
+    !!scopeOff && (role === "advocate" || role === "consultant") && !draft?.eligibleRoles.includes(role);
+
+  // D5 (owner emergency package 2026-12-07): the cap field agrees with the
+  // server. Staff type it and it is stored as typed; for the super admin the
+  // server stores the code's own cap (owner ق٢٦-١١: fixed → 100 %, a percentage
+  // → its value, at least 25 %) whatever he types, so he is shown that figure,
+  // read-only, instead of a field the server would ignore.
+  const capField: ReturnType<typeof adminCapField> = draft
+    ? adminCapField(
+        staffRole,
+        adminCouponDbType(draft.couponType, draft.discountType),
+        draft.value,
+        editingId && original ? { value: original.value, pct: original.maxDiscountPct } : null,
+      )
+    : { editable: true };
+  const shownCap = capField.editable ? draft?.maxDiscountPct ?? 25 : capField.pct ?? 25;
 
   function toggleRole(role: AdminEligibleRole) {
     if (!draft) return;
@@ -573,11 +623,21 @@ export default function AdminCouponsPage() {
                   <Field label="الحد الأدنى للطلب قبل الضريبة (ر.س) — اختياري، اتركه فارغًا إن لم يكن له حد">
                     <NumberBox value={draft.minOrderAmount} min={0} onValue={(n) => setDraft({ ...draft, minOrderAmount: n })} isDark={isDark} />
                   </Field>
-                  {draft.maxDiscountPct !== undefined && (
-                    <Field label="سقف الخصم ٪ من صافي الطلب — للموظفين (الافتراضي ٢٥). كود المشرف الأعلى لا يُقيَّد به: المبلغ الثابت يُخصم كاملًا، والنسبة بقيمتها">
-                      <NumberBox value={draft.maxDiscountPct} min={1} max={100} onValue={(n) => setDraft({ ...draft, maxDiscountPct: n })} isDark={isDark} />
-                    </Field>
-                  )}
+                  {draft.maxDiscountPct !== undefined &&
+                    (capField.editable ? (
+                      <Field label="سقف الخصم ٪ من صافي الطلب (الافتراضي ٢٥)">
+                        <NumberBox value={draft.maxDiscountPct} min={1} max={100} onValue={(n) => setDraft({ ...draft, maxDiscountPct: n })} isDark={isDark} />
+                      </Field>
+                    ) : (
+                      <Field label="سقف الخصم ٪ من صافي الطلب">
+                        <span className={`block text-sm font-bold leading-7 ${isDark ? "text-white" : "text-gray-900"}`}>
+                          {capField.pct === null ? "يُحدَّد بعد إدخال القيمة" : `${capField.pct}٪`}
+                        </span>
+                        <span className={`block text-xs leading-6 ${muted}`}>
+                          كود المشرف الأعلى يأخذ سقفه من قيمته عند الحفظ: المبلغ الثابت يُخصم كاملًا، والنسبة بقيمتها ولا تقل عن ٢٥٪. وعند التعديل يبقى السقف المحفوظ ما لم تتغير القيمة.
+                        </span>
+                      </Field>
+                    ))}
                 </>
               ) : (
                 <>
@@ -636,7 +696,7 @@ export default function AdminCouponsPage() {
                 className={inputClass(isDark)}
               />
             </Field>
-            {draft.couponType === "discount" && (draft.maxDiscountPct ?? 25) > 25 && (
+            {draft.couponType === "discount" && shownCap > 25 && (
               <p className={`flex items-start gap-1.5 text-xs font-bold leading-6 ${isDark ? "text-amber-400" : "text-amber-700"}`}>
                 <Warning size={14} weight="fill" className="mt-1 shrink-0" />
                 سقف الخصم فوق ٢٥٪ (القاعدة العامة ٢٥٪): كود إدارة يحفظه المشرف الأعلى وحده، مع الغرض وتاريخ انتهاء وحدّ لعدد مرات الاستخدام. وكود ١٠٠٪ لمنتجات المنصة ونقاطها فقط ولا يسري على خدمات المحامين والمكاتب. والكود الذي يغطي المبلغ كاملًا عند الدفع يُفعِّل المنتج فورًا دون بطاقة ودون دفع، ويصدر للمشتري إيصال تفعيل مجاني بقيمة صفر.
@@ -663,11 +723,17 @@ export default function AdminCouponsPage() {
                   الجميع
                 </button>
                 {(Object.keys(ROLE_LABEL) as AdminEligibleRole[]).map((role) => (
-                  <button key={role} onClick={() => toggleRole(role)} className={`text-xs px-3 py-2 rounded-xl border font-bold transition ${draft.eligibleRoles.includes(role) ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : isDark ? "border-white/10 text-gray-400 hover:bg-white/5" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
+                  <button key={role} type="button" onClick={() => toggleRole(role)} disabled={lawyerChipOff(role)} title={lawyerChipOff(role) ? scopeOff ?? undefined : undefined} className={`text-xs px-3 py-2 rounded-xl border font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${draft.eligibleRoles.includes(role) ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : isDark ? "border-white/10 text-gray-400 hover:bg-white/5" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}>
                     {ROLE_LABEL[role]}
                   </button>
                 ))}
               </div>
+              {scopeOff ? (
+                <p className={`mt-2 flex items-start gap-1.5 text-xs font-bold leading-6 ${isDark ? "text-amber-400" : "text-amber-700"}`}>
+                  <Warning size={14} weight="fill" className="mt-1 shrink-0" />
+                  {scopeOff}
+                </p>
+              ) : null}
             </div>
             {draft.couponType === "discount" && (
               <div className="space-y-3">

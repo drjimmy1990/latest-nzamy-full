@@ -7,6 +7,7 @@ import { REDEEM_UNAVAILABLE_AR, redeemCouponWith } from "@/lib/payments/couponRe
 import { readLicenceFacts } from "@/lib/payments/licenceGate";
 import { readLibraryAccountAccess } from "@/lib/library/accountAccessServer";
 import { recordNotification } from "@/lib/notify";
+import { createMoyasarClient, type MoyasarClient } from "@/lib/payments/moyasarClient";
 
 /**
  * POST /api/v1/coupons/redeem — «تفعيل كود» (batch l16, A-08 / A-59 / E-12;
@@ -50,11 +51,20 @@ export async function POST(request: NextRequest) {
     return reply({ error: REDEEM_UNAVAILABLE_AR }, 503);
   }
 
-  // l18 review: the gateway's mode — a test account's code is activated only in test mode
+  // l18 review: the gateway's mode — a test account's code is activated only in test mode.
+  // Review I2: and its client — an activation cancels the intents of his earlier open orders.
   let gatewayMode: "test" | "live" | null = null;
+  let client: MoyasarClient | null = null;
   try {
     const cfg = await getMoyasarConfig();
     gatewayMode = cfg.enabled ? cfg.mode : null;
+    if (cfg.enabled) {
+      try {
+        client = createMoyasarClient(cfg);
+      } catch {
+        client = null;
+      }
+    }
   } catch {
     gatewayMode = null;
   }
@@ -71,6 +81,7 @@ export async function POST(request: NextRequest) {
         gatewayMode,
         // l20 (L20-09): «إشعار فوري» when a code grants points, library days or a plan
         notify: (n) => recordNotification(n),
+        client,
       },
       { userId: user.id, code },
     );
