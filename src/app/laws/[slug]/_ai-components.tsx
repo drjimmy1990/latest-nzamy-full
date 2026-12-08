@@ -9,9 +9,11 @@ import {
 import type { LawArticle } from "../data";
 import { LiteMarkdown } from "../components/AiTabContent";
 import type { LibraryAiAction } from "./_ai-reply";
-import { askLibrary, LIBRARY_AI_SOON, loadLibraryHistory, type LibraryHistoryConversation } from "./_library-assistant";
+import { askLibrary, loadLibraryHistory, type LibraryHistoryConversation } from "./_library-assistant";
 import { libraryAiRefusal } from "./_ai-reply";
-import { useToolUsable } from "@/hooks/useToolUsable";
+import { useToolAccess } from "@/hooks/useToolAccess";
+import type { ToolAccess } from "@/lib/ai/toolStatusClient";
+import { libraryAiAccessCopy } from "@/lib/ai/libraryAiAccessCopy";
 import { aiToolPriceText } from "@/lib/ai/toolPointsDisplay";
 import LibraryPointsLowNotice from "@/components/library/LibraryPointsLowNotice";
 import { explainRequest, explainSubtitle, spokenArticle } from "./_explain-greeting";
@@ -320,14 +322,15 @@ export function LibraryAI({ isDark, isRTL = true }: { isDark: boolean; isRTL?: b
 const EXPLAIN_TOOL = "library-assistant";
 
 /**
- * May the signed-in reader run «اشرح لي» now (useToolUsable)? Mounted only for
- * a signed-in reader, so a guest's window asks the server nothing at all.
+ * May the signed-in reader run «اشرح لي» now, and if not, why (useToolAccess —
+ * owner reply of 8 Dec 2026, note 1)? Mounted only for a signed-in reader, so
+ * a guest's window asks the server nothing at all.
  */
-function ExplainToolGate({ onAnswer }: { onAnswer: (usable: boolean) => void }) {
-  const usable = useToolUsable(EXPLAIN_TOOL);
+function ExplainToolGate({ onAnswer }: { onAnswer: (access: ToolAccess) => void }) {
+  const { access } = useToolAccess(EXPLAIN_TOOL);
   useEffect(() => {
-    if (usable !== null) onAnswer(usable);
-  }, [usable, onAnswer]);
+    if (access !== null) onAnswer(access);
+  }, [access, onAnswer]);
   return null;
 }
 
@@ -353,7 +356,11 @@ export function ArticleExplainModal({ article, isDark, onClose, isRTL = true, la
   const sendingRef = useRef(false);
   const autoSentRef = useRef(false);
   const [usable, setUsable] = useState<boolean | null>(null);
-  const onGate = useCallback((answer: boolean) => setUsable(answer), []);
+  const [gateRefusal, setGateRefusal] = useState<ToolAccess | null>(null);
+  const onGate = useCallback((answer: ToolAccess) => {
+    setGateRefusal(answer.usable ? null : answer);
+    setUsable(answer.usable);
+  }, []);
   const signedIn = !user.loading && user.isLoggedIn;
   // l16 review: the last answer per article is kept for the session
   // (_explain-session.ts) — a re-opening shows it, and a window closed while a
@@ -480,7 +487,9 @@ export function ArticleExplainModal({ article, isDark, onClose, isRTL = true, la
     if (usable === null) return;
     autoSentRef.current = true;
     if (!usable) {
-      setMsgs([{ role: "ai", text: LIBRARY_AI_SOON }]);
+      // Owner reply of 8 Dec 2026, note 1: the real reason, not «قيد التفعيل» for every refusal.
+      const copy = libraryAiAccessCopy(gateRefusal ?? { reason: "unavailable", verifyHref: null }, window.location.pathname);
+      setMsgs([{ role: "ai", text: `${copy.title}\n${copy.body}`, ...(copy.action ? { action: copy.action } : {}) }]);
       return;
     }
     void handleSend(explainRequest({ num: article.num, articleTitle: article.title, lawName, isRTL }));

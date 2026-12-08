@@ -16,7 +16,9 @@
  *
  * Before any question: a visitor is asked to sign in; a signed-in user sees no
  * box and no price until GET /api/v1/ai/tool-status says he may run the tool
- * (useToolUsable), and «قيد التفعيل» when it says no.
+ * (useToolAccess), and — owner reply of 8 Dec 2026, note 1 — the real reason
+ * when it says no (LibraryAiRefusal: the licence, the account type, a failed
+ * check; «قيد التفعيل» only when the tool is switched off).
  *
  * Owner Q458: the questions of one session share the server's conversation
  * (it reads the last six turns itself). The scope chips choose the part of the
@@ -42,11 +44,12 @@ import {
   WarningDiamond,
 } from "@phosphor-icons/react";
 import { useUser } from "@/hooks/useUser";
-import { useToolUsable } from "@/hooks/useToolUsable";
+import { useToolAccess } from "@/hooks/useToolAccess";
+import type { ToolAccess } from "@/lib/ai/toolStatusClient";
 import { aiToolPointRange, aiToolPriceText } from "@/lib/ai/toolPointsDisplay";
 import { FREE_QUESTION_COPY } from "@/lib/ai/freeQuestion";
 import type { Citation } from "@/components/ai/CitedAnswer";
-import { LIBRARY_AI_SOON } from "../[slug]/_library-assistant";
+import LibraryAiRefusal from "./LibraryAiRefusal";
 import { QUESTION_MAX, useLibraryResearch } from "../research/_components/useLibraryResearch";
 import { ResearchTurnView } from "../research/_components/ResearchTurn";
 import { ResearchRefDrawer } from "../research/_components/ResearchRefDrawer";
@@ -120,7 +123,7 @@ export const LiteMarkdown = memo(function LiteMarkdown({ text }: { text: string 
 });
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-type Access = "checking" | "guest" | "soon" | "open";
+type Access = "checking" | "guest" | "refused" | "open";
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 interface AiTabContentProps {
@@ -136,11 +139,28 @@ export function AiTabContent({ isDark }: AiTabContentProps) {
 }
 
 function SignedIn({ isDark }: { isDark: boolean }) {
-  const usable = useToolUsable(TOOL);
-  return <Shell isDark={isDark} access={usable === null ? "checking" : usable ? "open" : "soon"} />;
+  const { access, retry } = useToolAccess(TOOL);
+  return (
+    <Shell
+      isDark={isDark}
+      access={access === null ? "checking" : access.usable ? "open" : "refused"}
+      refusal={access}
+      onRetry={retry}
+    />
+  );
 }
 
-function Shell({ isDark, access }: { isDark: boolean; access: Access }) {
+function Shell({
+  isDark,
+  access,
+  refusal = null,
+  onRetry,
+}: {
+  isDark: boolean;
+  access: Access;
+  refusal?: ToolAccess | null;
+  onRetry?: () => void;
+}) {
   const [input, setInput] = useState("");
   // l11-ai T14-Q485: which part of the library the assistant searches.
   const [scope, setScope] = useState<LibraryScopeChoice>("all");
@@ -248,13 +268,8 @@ function Shell({ isDark, access }: { isDark: boolean; access: Access }) {
           <p role="status" className={`py-6 text-center text-[12.5px] ${muted}`}>جارٍ التحقق…</p>
         )}
 
-        {access === "soon" && (
-          <div className={`rounded-xl border px-4 py-4 text-[13px] leading-relaxed whitespace-pre-line ${
-            isDark ? "border-[#C8A762]/25 bg-[#C8A762]/[0.06] text-zinc-200" : "border-amber-200 bg-amber-50 text-amber-900"
-          }`}>
-            <p className="font-bold mb-1">قريباً</p>
-            {LIBRARY_AI_SOON}
-          </div>
+        {access === "refused" && refusal && (
+          <LibraryAiRefusal access={refusal} isDark={isDark} loginNext="/laws" onRetry={onRetry ?? (() => {})} />
         )}
 
         {access === "guest" && (
@@ -324,7 +339,7 @@ function Shell({ isDark, access }: { isDark: boolean; access: Access }) {
         )}
 
         {/* Examples: before the first question only; they fill the box, they are not answers. */}
-        {turns.length === 0 && access !== "soon" && (
+        {turns.length === 0 && access !== "refused" && (
           <div className="mt-5">
             <p className={`text-[11.5px] font-bold mb-2 ${muted}`}>أمثلة لأسئلة بحثية</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

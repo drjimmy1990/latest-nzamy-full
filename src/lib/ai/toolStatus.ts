@@ -1,6 +1,8 @@
 /**
  * toolStatus.ts — may this signed-in caller run this tool now? One boolean, for a
- * page to decide whether to show a tool's form and price (S3-07, q296).
+ * page to decide whether to show a tool's form and price (S3-07, q296), and on a
+ * refusal one reason word (owner reply of 8 Dec 2026, note 1: ToolRefusalReason)
+ * so a screen can say why instead of «قيد التفعيل» for everything.
  *
  * It reads the caller the way POST /api/v1/ai/runs does and decides with the same
  * two helpers startRunWith uses (R5), so a screen never offers a run the server
@@ -23,14 +25,25 @@ import { readAiToolsSetting } from "./runCore.ts";
 import type { AiToolSpec } from "./tools.ts";
 import { sayeghV2StaffRefusedWith } from "./sayeghV2Platform.ts";
 
+/**
+ * Why a tool is not usable (owner 2026-12-08 note 1 — a screen says the real
+ * reason instead of «قيد التفعيل» for every refusal):
+ *   role                — this kind of account is not one the tool is for
+ *                         (the same word in every mode: the mode stays unread);
+ *   consultant_blocked  — a consultant the tool is closed to;
+ *   licence             — owner س٢١٤ (batch l16): the account's licence is not
+ *                         verified yet (`verifyHref`: the lawyer's own step,
+ *                         null for a firm);
+ *   tool_off            — switched off / staff-only / in review (the only
+ *                         case that is really «قيد التفعيل»);
+ *   unavailable         — a read failed: try again, never a verdict.
+ */
+export type ToolRefusalReason = "role" | "consultant_blocked" | "licence" | "tool_off" | "unavailable";
+
 export interface ToolStatus {
   usable: boolean;
-  /**
-   * Owner س٢١٤ (batch l16): set only when the one thing missing is the
-   * account's verified licence, so the screen says «وثّق رخصتك» instead of
-   * «قيد التفعيل». `verifyHref` is the lawyer's own step (null for a firm).
-   */
-  reason?: "licence";
+  /** Set on every refusal (ToolRefusalReason); absent when usable. */
+  reason?: ToolRefusalReason;
   verifyHref?: string | null;
 }
 
@@ -48,7 +61,7 @@ export async function toolStatusWith(
 ): Promise<ToolStatus> {
   try {
     const { data: profile, error } = await rls.from("profiles").select("user_type").eq("id", userId).maybeSingle();
-    if (error) return { usable: false };
+    if (error) return { usable: false, reason: "unavailable" };
     const rawUserType = typeof profile?.user_type === "string" ? profile.user_type : "";
     // Marketing role unlock (2026-12-07): the run path's staff-aware type — a marketing
     // admin is an account with no type here, never the staff or switched-off tool.
@@ -60,21 +73,24 @@ export async function toolStatusWith(
         : "advocate";
     // Owner decision (22-23 Nov 2026): the run path's own membership read, for a consultant only.
     const firmMember = practiceKind === "consultant" ? (await readConsultantStanding(rls, userId)).firmMember : false;
-    if (toolRoleRefusal(spec, { userType, practiceKind, firmMember })) return { usable: false };
+    const refused = toolRoleRefusal(spec, { userType, practiceKind, firmMember });
+    if (refused) return { usable: false, reason: refused };
     // Owner س٢١٤ (batch l16): the run path's order — the licence after the role, before the mode.
     if (userType !== "admin" && toolNeedsLicence(spec) && opts.licence) {
       const decision = await opts.licence(userId, userType);
       if (!decision.ok) {
-        return decision.status === 403 ? { usable: false, reason: "licence", verifyHref: licenceRefusalBody(userType).verifyHref } : { usable: false };
+        return decision.status === 403
+          ? { usable: false, reason: "licence", verifyHref: licenceRefusalBody(userType).verifyHref }
+          : { usable: false, reason: "unavailable" };
       }
     }
 
     const runtime = resolveToolRuntime(spec, await readAiToolsSetting(admin));
     // l23 (owner س١٢): the run path's super_admin rule for sayegh-v2, so the screen agrees.
-    if (await sayeghV2StaffRefusedWith(admin, spec.id, runtime.mode, userType === "admin", userId)) return { usable: false };
-    return { usable: toolAvailability(runtime.mode, userType === "admin") === "ok" };
+    if (await sayeghV2StaffRefusedWith(admin, spec.id, runtime.mode, userType === "admin", userId)) return { usable: false, reason: "tool_off" };
+    return toolAvailability(runtime.mode, userType === "admin") === "ok" ? { usable: true } : { usable: false, reason: "tool_off" };
   } catch (err) {
     console.error("[ai/tool-status] read failed:", err instanceof Error ? err.name : "unknown");
-    return { usable: false };
+    return { usable: false, reason: "unavailable" };
   }
 }
