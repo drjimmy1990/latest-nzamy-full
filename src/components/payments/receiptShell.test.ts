@@ -22,6 +22,8 @@ test("print: A4 portrait with no page margin (no browser URL / date headers), on
   const print = RECEIPT_SHELL_CSS.slice(RECEIPT_SHELL_CSS.indexOf("@media print"));
   assert.match(print, /body > :not\(#main-content\) \{ display: none !important; \}/, "floating buttons, widgets, the skip link");
   assert.match(print, /\.nzr-print-hidden \{ display: none !important; \}/);
+  // the page shells around it (DocumentShell's pt-32/pb-12, the admin console) cannot push it to a second page
+  assert.match(print, /#main-content:has\(#nzr-receipt\), #main-content :has\(#nzr-receipt\) \{\s*margin: 0 !important; padding: 0 !important;[^}]*min-height: 0 !important;/);
   assert.match(print, /#main-content #nzr-receipt \.nzr-sheet \{[^}]*width: 210mm !important; height: 297mm !important;[^}]*zoom: 1 !important; overflow: hidden !important;/);
   // the phone scaling is screen-only
   assert.match(RECEIPT_SHELL_CSS, /@media screen \{\s*@container \(max-width: 793px\)/);
@@ -38,6 +40,8 @@ test("print: every colour rule is repeated behind #main-content with !important 
   }
   assert.ok(RECEIPT_SHELL_CSS.includes("#main-content #nzr-receipt .nzr-items th { background: #0B3D2E !important; color: #FFFFFF !important; border-bottom: 1.6pt solid #C8A762 !important; }"));
   assert.ok(RECEIPT_SHELL_CSS.includes("#main-content #nzr-receipt .nzr-grand-val { color: #FFFFFF !important; }"));
+  // a bdi / span with no colour of its own inherits its box's, not the console's black
+  assert.ok(RECEIPT_SHELL_CSS.includes("#main-content #nzr-receipt * { color: inherit !important; }"));
   // globals.css's rules this relies on outranking are still the ones it was written against
   const globals = readFileSync(join(SRC, "app/globals.css"), "utf8").replace(/\r\n/g, "\n");
   assert.match(globals, /#main-content \.admin-console \* \{\s*color: #000 !important;/);

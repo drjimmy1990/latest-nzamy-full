@@ -122,6 +122,7 @@ const LAYOUT_CSS = `
 /** Every colour of the sheet, once: repeated for print with !important (see printColours). Flat rules only. */
 export const COLOUR_CSS = `
 #nzr-receipt { color: #111827; }
+#nzr-receipt * { color: inherit; }
 #nzr-receipt .nzr-sheet { background: #FFFFFF; box-shadow: 0 12px 34px rgba(7, 42, 31, 0.12); }
 #nzr-receipt .nzr-ribbon-emerald { background: linear-gradient(90deg, #072A1F 0%, #0B3D2E 55%, #0F5A43 100%); }
 #nzr-receipt .nzr-ribbon-gold { background: linear-gradient(90deg, #9D7D3C 0%, #C8A762 50%, #D9BD82 100%); }
@@ -218,6 +219,11 @@ const PRINT_CSS = `
   html, html body { background: #FFFFFF !important; margin: 0 !important; padding: 0 !important; }
   body > :not(#main-content) { display: none !important; }
   .nzr-print-hidden { display: none !important; }
+  /* every box between the page and the sheet: no padding, margin or min-height to push it onto a second page */
+  #main-content:has(#nzr-receipt), #main-content :has(#nzr-receipt) {
+    margin: 0 !important; padding: 0 !important; border: 0 !important;
+    min-height: 0 !important; height: auto !important; max-width: none !important; overflow: visible !important;
+  }
   #main-content #nzr-receipt { overflow: visible !important; margin: 0 !important; padding: 0 !important; container-type: normal !important; }
   #main-content #nzr-receipt .nzr-sheet {
     width: 210mm !important; height: 297mm !important; min-height: 297mm !important; max-height: 297mm !important;

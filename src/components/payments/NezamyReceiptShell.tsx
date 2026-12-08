@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ReceiptShellModel } from "@/lib/payments/receiptShellView";
 import { RECEIPT_SUPPORT_EMAIL } from "@/lib/payments/receiptShellView";
 import { RECEIPT_SHELL_CSS } from "@/components/payments/receiptShellCss";
@@ -19,7 +20,27 @@ import { RECEIPT_SHELL_CSS } from "@/components/payments/receiptShellCss";
  * a light paper document in both site themes and on paper. No <header>,
  * <footer>, <nav>, <aside> or <button> inside: globals.css hides those in print.
  */
-export const RECEIPT_LOGO_SRC = "/brand/nezamy-wordmark.png";
+/** The template's own transparent gold mark (the site wordmark PNG has an opaque white box). */
+export const RECEIPT_LOGO_SRC = "/brand/nezamy-receipt-mark.png";
+
+/**
+ * Latin runs inside Arabic text ("15% VAT", "+120", "NZ-2026-000006",
+ * "Total Paid", "2026/12/07"), each isolated left-to-right as the template
+ * does with <bdi>, so RTL never turns "+120" into "120+" or "15%" into "%15".
+ */
+const LATIN_RUN = /[+-]?[A-Za-z0-9][\w%.,:/@+-]*(?: [A-Za-z0-9][\w%.,:/@+-]*)*/g;
+export function Bidi({ text }: { text: string }): ReactNode {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(LATIN_RUN)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push(text.slice(last, at));
+    out.push(<bdi key={at} dir="ltr">{m[0]}</bdi>);
+    last = at + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return <>{out}</>;
+}
 
 export function NezamyReceiptShell({ model, qrSvg, logoSrc = RECEIPT_LOGO_SRC }: { model: ReceiptShellModel; qrSvg: string | null; logoSrc?: string }) {
   const qr = model.qr && qrSvg ? model.qr : null;
@@ -35,12 +56,12 @@ export function NezamyReceiptShell({ model, qrSvg, logoSrc = RECEIPT_LOGO_SRC }:
           <div className="nzr-brand">
             <div className="nzr-medallion">
               {/* eslint-disable-next-line @next/next/no-img-element -- a printed document: a plain img prints as-is, with no optimiser URL */}
-              <img src={logoSrc} alt="شعار نظامي" width={42} height={41} />
+              <img src={logoSrc} alt="شعار نظامي" width={42} height={40} />
             </div>
             <div>
               <p className="nzr-brand-name">نظامي</p>
-              <p className="nzr-entity">{model.brandEntity}</p>
-              <p className="nzr-entity-sub">منصة نظامي القانونية الذكية · الإدارة المالية والفوترة الإلكترونية · <bdi className="nzr-mono">nezamy.sa</bdi></p>
+              <p className="nzr-entity"><Bidi text={model.brandEntity} /></p>
+              <p className="nzr-entity-sub">منصة نظامي القانونية الذكية · الإدارة المالية والفوترة الإلكترونية · <bdi dir="ltr" className="nzr-mono">nezamy.sa</bdi></p>
             </div>
           </div>
 
@@ -72,7 +93,7 @@ export function NezamyReceiptShell({ model, qrSvg, logoSrc = RECEIPT_LOGO_SRC }:
         </section>
 
         <section className="nzr-strip" aria-label="ملخص الاستحقاق والسريان">
-          {model.ribbon.map(cell => <div key={cell.label}><p className="nzr-kpi-label">{cell.label}</p><p className="nzr-kpi-val">{cell.value}</p></div>)}
+          {model.ribbon.map(cell => <div key={cell.label}><p className="nzr-kpi-label">{cell.label}</p><p className="nzr-kpi-val"><Bidi text={cell.value} /></p></div>)}
         </section>
 
         <section className="nzr-table-wrap" aria-label="جدول البنود">
@@ -84,15 +105,15 @@ export function NezamyReceiptShell({ model, qrSvg, logoSrc = RECEIPT_LOGO_SRC }:
                 <th className="nzr-center" style={{ width: "12%" }}>المدة / الكمية</th>
                 <th className="nzr-num" style={{ width: "12%" }}>السعر قبل الضريبة</th>
                 <th className="nzr-num" style={{ width: "12%" }}>الخصم / المنحة</th>
-                {model.showVat ? <th className="nzr-num" style={{ width: "11%" }}>الضريبة (15%)</th> : null}
-                <th className="nzr-num" style={{ width: "13%" }}>الإجمالي (SAR)</th>
+                {model.showVat ? <th className="nzr-num" style={{ width: "11%" }}>الضريبة (<bdi dir="ltr">15%</bdi>)</th> : null}
+                <th className="nzr-num" style={{ width: "13%" }}>الإجمالي (<bdi dir="ltr">SAR</bdi>)</th>
               </tr>
             </thead>
             <tbody>
               {model.lines.map(line => <tr key={line.index}>
                 <td className="nzr-center nzr-mono">{line.index}</td>
-                <td><p className="nzr-item-main">{line.main}</p>{line.sub ? <p className="nzr-item-sub">{line.sub}</p> : null}</td>
-                <td className="nzr-center">{line.qty}</td>
+                <td><p className="nzr-item-main"><Bidi text={line.main} /></p>{line.sub ? <p className="nzr-item-sub"><Bidi text={line.sub} /></p> : null}</td>
+                <td className="nzr-center"><Bidi text={line.qty} /></td>
                 <td className="nzr-num">{line.unit}</td>
                 <td className={`nzr-num${line.discount.startsWith("-") ? " nzr-discount" : ""}`}>{line.discount}</td>
                 {line.vat !== null ? <td className="nzr-num">{line.vat}</td> : null}
@@ -105,28 +126,28 @@ export function NezamyReceiptShell({ model, qrSvg, logoSrc = RECEIPT_LOGO_SRC }:
         <section className={`nzr-settlement${qr ? "" : " nzr-settlement-solo"}`} aria-label="ملخص التسوية">
           <div className="nzr-totals">
             {model.totals.length ? <div className="nzr-totals-rows">
-              {model.totals.map(row => <div key={row.label} className={`nzr-t-row${row.tone === "discount" ? " nzr-discount" : ""}`}><span>{row.label}</span><span className="nzr-t-val">{row.value}</span></div>)}
+              {model.totals.map(row => <div key={row.label} className={`nzr-t-row${row.tone === "discount" ? " nzr-discount" : ""}`}><span><Bidi text={row.label} /></span><span className="nzr-t-val">{row.value}</span></div>)}
             </div> : null}
-            <div className="nzr-grand"><span className="nzr-grand-label">{model.grand.label}</span><span className="nzr-grand-val">{model.grand.value}</span></div>
+            <div className="nzr-grand"><span className="nzr-grand-label"><Bidi text={model.grand.label} /></span><span className="nzr-grand-val">{model.grand.value}</span></div>
             <p className="nzr-words"><strong>تفقيط المبلغ:</strong> {model.words}</p>
           </div>
           {qr ? <div className="nzr-qr-card">
             <div className="nzr-qr-frame" role="img" aria-label={qr.title} dangerouslySetInnerHTML={{ __html: qrSvg ?? "" }} />
-            <p className="nzr-qr-title">{qr.title}</p>
-            <p className="nzr-qr-sub">{qr.sub}{qr.caption ? <><br /><bdi className="nzr-mono">{qr.caption}</bdi></> : null}</p>
+            <p className="nzr-qr-title"><Bidi text={qr.title} /></p>
+            <p className="nzr-qr-sub"><Bidi text={qr.sub} />{qr.caption ? <><br /><span className="nzr-mono"><Bidi text={qr.caption} /></span></> : null}</p>
           </div> : null}
         </section>
 
-        {model.notes.length ? <ul className="nzr-notes">{model.notes.map(note => <li key={note}>{note}</li>)}</ul> : null}
+        {model.notes.length ? <ul className="nzr-notes">{model.notes.map(note => <li key={note}><Bidi text={note} /></li>)}</ul> : null}
 
         <section className="nzr-legal" aria-label="الإشعار النظامي">
-          <p><strong>{model.notice.lead}</strong> {model.notice.text}</p>
+          <p><strong>{model.notice.lead}</strong> <Bidi text={model.notice.text} /></p>
         </section>
 
         <div className="nzr-footer">
-          <span className="nzr-footer-brand">{model.brandEntity}</span>
-          <bdi className="nzr-mono">nezamy.sa · {RECEIPT_SUPPORT_EMAIL}</bdi>
-          <span>مستند إلكتروني معتمد لا يحتاج إلى توقيع أو ختم يدوي · صفحة <bdi className="nzr-mono">1 / 1</bdi></span>
+          <span className="nzr-footer-brand"><Bidi text={model.brandEntity} /></span>
+          <bdi dir="ltr" className="nzr-mono">nezamy.sa · {RECEIPT_SUPPORT_EMAIL}</bdi>
+          <span>مستند إلكتروني معتمد لا يحتاج إلى توقيع أو ختم يدوي · صفحة <bdi dir="ltr" className="nzr-mono">1 / 1</bdi></span>
         </div>
       </div>
 
@@ -138,10 +159,10 @@ export function NezamyReceiptShell({ model, qrSvg, logoSrc = RECEIPT_LOGO_SRC }:
 function MetaPair({ label, value, ltr }: { label: string; value: string; ltr?: boolean }) {
   return <>
     <dt>{label}</dt>
-    <dd>{ltr ? <bdi dir="ltr" className="nzr-mono">{value}</bdi> : value}</dd>
+    <dd>{ltr ? <bdi dir="ltr" className="nzr-mono">{value}</bdi> : <Bidi text={value} />}</dd>
   </>;
 }
 
 function KvRow({ label, value, ltr }: { label: string; value: string; ltr?: boolean }) {
-  return <div className="nzr-kv"><dt>{label}</dt><dd>{ltr ? <bdi dir="ltr" className="nzr-mono">{value}</bdi> : value}</dd></div>;
+  return <div className="nzr-kv"><dt><Bidi text={label} /></dt><dd>{ltr ? <bdi dir="ltr" className="nzr-mono">{value}</bdi> : <Bidi text={value} />}</dd></div>;
 }
