@@ -2,7 +2,8 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { limitRefusal, limitRefusalBody } from "@/lib/api/dbErrorCore";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { getPaymentGatewayStatus } from "@/lib/access-control";
+import { getPaymentGatewayStatus, platformStaffStandingOf, staffMayActAsPlatformStaff } from "@/lib/access-control";
+import { staffAwareUserType } from "@/lib/auth/platformStaff";
 import { MOYASAR_DISABLED_MESSAGE_AR } from "@/lib/payments/moyasarConfig";
 import { isPaidServiceRequest, paidServiceRequestAllowed } from "@/lib/payments/serviceRequestPaymentGate";
 import { recordEvent, RequestEvent } from "@/lib/events";
@@ -299,8 +300,9 @@ export async function GET(request: NextRequest) {
         .select("user_type")
         .eq("id", user.id)
         .maybeSingle();
-      // Owner item 18 (l7): admin sight only on a session that passes the two-step rule.
-      isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok;
+      // Owner item 18 (l7): admin sight only on a session that passes the two-step rule;
+      // marketing role unlock: and only for platform staff.
+      isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok && (await staffMayActAsPlatformStaff(user.id, "admin"));
     }
     const mapped = rows.map((row) =>
       toWorkflowRequest({
@@ -561,10 +563,17 @@ export async function POST(request: NextRequest) {
     // it; an unread profile is refused, never assumed), and never a
     // consultant (Art. 18 — the tab's ConsultantGate is the screen's half).
     if (intakeCheck.kind === "ok" && intakeCheck.service === BRIEF_REVIEW_SERVICE) {
-      if (!briefReviewOrderAllowed(actorProfile && typeof actorProfile.user_type === "string" ? actorProfile.user_type : null)) {
+      // Marketing role (2026-12-07): an admin passes as one only while it acts
+      // as platform staff; a marketing account has no type here, as a
+      // non-staff account with none. An unread role is unread, never assumed.
+      const rawActorType = actorProfile && typeof actorProfile.user_type === "string" ? actorProfile.user_type : null;
+      const standing = rawActorType === "admin" ? await platformStaffStandingOf(user.id, rawActorType) : null;
+      const briefReviewType = rawActorType !== null && standing !== null ? staffAwareUserType(rawActorType, standing) : rawActorType;
+      const unread = Boolean(actorProfileResult.error) || standing === "unavailable";
+      if (!briefReviewOrderAllowed(briefReviewType)) {
         return NextResponse.json(
-          { error: actorProfileResult.error ? BRIEF_REVIEW_ACCOUNT_UNREAD_AR : BRIEF_REVIEW_ROLE_REFUSAL_AR },
-          { status: actorProfileResult.error ? 503 : 403 },
+          { error: unread ? BRIEF_REVIEW_ACCOUNT_UNREAD_AR : BRIEF_REVIEW_ROLE_REFUSAL_AR },
+          { status: unread ? 503 : 403 },
         );
       }
       const consultantRefused = await assertCourtPractice(supabase, user.id);
@@ -668,7 +677,9 @@ export async function POST(request: NextRequest) {
     // asked for); the database's limit (20261228_30) uses the same test.
     const lawyerSide = actorType === "lawyer" || actorType === "firm" || entityIds.firmId != null;
     const ownRecord = selfFiled && lawyerSide;
-    const limited = ownRecord || actorType === "admin"
+    // Marketing role unlock (2026-12-07): only platform staff is exempt (20261231_10 makes
+    // the database's limit agree); a marketing account is limited like any requester.
+    const limited = ownRecord || (actorType === "admin" && (await staffMayActAsPlatformStaff(user.id, "admin")))
       ? null
       : await serviceRequestLimitRefusal(await createServiceClient(), user.id, Date.now(), lawyerSide);
     // Over the limit: an idempotent retry of a create already stored is

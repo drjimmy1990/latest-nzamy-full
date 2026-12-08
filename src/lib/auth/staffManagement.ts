@@ -26,29 +26,6 @@ export const STAFF_ROLES_IN_ORDER: readonly StaffRole[] = Object.freeze([
   "marketing",
 ] as const);
 
-/**
- * The roles a super admin may give today. «تسويق» (marketing) is LOCKED: the
- * admin console already confines it to outreach.manage, but code outside the
- * console still treats any user_type 'admin' as full staff (signed links to a
- * client request's files, the paid library, staff AI runs, admin
- * notifications — D:
-zwteportsoutreach-fixpass-report.md, I1 list).
- * It stays listed and labelled (a row could exist), but no picker offers it
- * and no write accepts it until those checks exclude it.
- */
-export const ASSIGNABLE_STAFF_ROLES: readonly StaffRole[] = Object.freeze(
-  STAFF_ROLES_IN_ORDER.filter((r) => r !== "marketing"),
-);
-
-export const MARKETING_ROLE_LOCKED_AR =
-  "دور «تسويق» غير مفعّل بعد: يُفعَّل بعد قصر صلاحيات الموظفين خارج لوحة الإدارة عليه.";
-
-/** toStaffRole, but only for a role a super admin may give today (marketing → null). */
-export function assignableStaffRole(v: unknown): StaffRole | null {
-  const role = toStaffRole(v);
-  return role !== null && ASSIGNABLE_STAFF_ROLES.includes(role) ? role : null;
-}
-
 /** The Arabic label of each role (controller ruling 6, verbatim). */
 export const STAFF_ROLE_LABELS_AR: Readonly<Record<StaffRole, string>> = Object.freeze({
   super_admin: "مشرف رئيسي",
@@ -71,7 +48,7 @@ export const STAFF_ROLE_SUMMARY_AR: Readonly<Record<StaffRole, string>> = Object
   partner_ops:
     "عمليات ومتابعة: التحقق من الرخص، الطلبات والمذكرات، التذاكر، المجتمع والتقييمات، الاطلاع على المستخدمين والاشتراكات والمدفوعات، روابط الدفع والاسترداد (يُسجَّلان ويُبلَّغ بهما المشرف الرئيسي)، والإيقاف المؤقت للحسابات. لا يدير المكتبة ولا الكوبونات ولا المنح ولا النقاط ولا الفريق ولا الإعدادات، ولا يحذف الحسابات ولا يغيّر أنواعها ولا يرسل البث.",
   marketing:
-    "حملات واتساب للمحامين فقط: استيراد قوائم المحامين، واختيار الدفعات، وإرسال الحملات، ومتابعة الردود. لا يطّلع على المستخدمين ولا على أي صفحة أخرى في لوحة الإدارة. (غير مفعّل بعد: لا يُسنَد إلى أحد حتى تُقصَر صلاحيات الموظفين خارج لوحة الإدارة.)",
+    "حملات واتساب للمحامين فقط: استيراد قوائم المحامين، واختيار الدفعات، وإرسال الحملات، ومتابعة الردود. لا يطّلع على المستخدمين ولا على أي صفحة أخرى في لوحة الإدارة.",
 });
 
 /** The role an invite gives when the body names none (controller ruling 1). */
@@ -130,7 +107,7 @@ export function effectiveRemovedRole({
  */
 export function inviteStaffRole(v: unknown): StaffRole | null {
   if (v === undefined || v === null || v === "") return DEFAULT_INVITE_ROLE;
-  return assignableStaffRole(v);
+  return toStaffRole(v);
 }
 
 /** The same account? UUIDs compare case-insensitively. */

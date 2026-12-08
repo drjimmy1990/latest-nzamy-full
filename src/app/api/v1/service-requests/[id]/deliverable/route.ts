@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { isAuthUnavailable, authUnavailableResponse } from "@/lib/auth/apiAuth";
 import { mayDownloadRequestFiles } from "@/lib/requestFileAccess";
+import { platformStaffStandingOf } from "@/lib/access-control";
+import { STAFF_CHECK_UNAVAILABLE_AR } from "@/lib/auth/staffDecision";
 import { fileFolderOwner, isPathInOwnerFolder } from "@/lib/storagePathOwnership";
 import { openableLink } from "@/lib/attachments/inlineSafety";
 
@@ -36,11 +38,17 @@ export async function GET(
   const { data: profile } = await admin
     .from("profiles").select("user_type").eq("id", user.id).single();
 
-  // requester / assignee / admin — shared with the ZIP route (attachments/zip)
-  // so the two answers cannot drift apart.
-  const allowed = mayDownloadRequestFiles(order, user.id, profile?.user_type as string | undefined);
+  // requester / assignee / platform staff — shared with the ZIP route
+  // (attachments/zip) so the two answers cannot drift apart. Marketing role
+  // unlock: an admin is staff here only through the shared check, so a
+  // `marketing` account is refused like any stranger; an unread role is a 503.
+  const standing = await platformStaffStandingOf(user.id, profile?.user_type as string | undefined);
+  const allowed = mayDownloadRequestFiles(order, user.id, standing === "staff");
 
-  if (!allowed) return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+  if (!allowed) {
+    if (standing === "unavailable") return NextResponse.json({ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 });
+    return NextResponse.json({ error: "غير مصرح" }, { status: 403 });
+  }
 
   const deliverable = (order.metadata as Record<string, unknown> | null)?.deliverable as
     | { documentId?: string; fileName?: string }

@@ -119,3 +119,11 @@ test("parseFiltersInput (review M13): over the cap or not an object → an error
   assert.ok(JSON.stringify(atCap).length <= FILTERS_INPUT_MAX);
   assert.ok("filters" in parseFiltersInput(atCap), "under the cap passes (q itself is then cut to 100)");
 });
+
+test("sanitizeFilters (20261231_20): replied may be stop; optedOutOnly only when literally true", () => {
+  assert.deepEqual(sanitizeFilters({ replied: "stop" }), { replied: "stop" });
+  assert.deepEqual(sanitizeFilters({ optedOutOnly: true, includeOptedOut: true }), { includeOptedOut: true, optedOutOnly: true });
+  assert.deepEqual(sanitizeFilters({ optedOutOnly: "true" }), {});
+  assert.deepEqual(sanitizeFilters({ optedOutOnly: 1 }), {});
+  assert.deepEqual(sanitizeFilters({ optedOutOnly: false }), {});
+});

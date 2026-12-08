@@ -13,6 +13,7 @@ import { ArrowClockwise, PaperPlaneTilt } from "@phosphor-icons/react";
 import { call } from "./api";
 import CampaignCreate from "./CampaignCreate";
 import CampaignDetail from "./CampaignDetail";
+import TemplatesPreview from "./TemplatesPreview";
 import { CAMPAIGN_STATUS_AR, campaignProgress, createdSkippedNote, fmtDateTime, fmtNum } from "./outreachUi";
 import type { CampaignSender } from "./useCampaignSender";
 import type { Campaign, OutreachSettings, PickedSet } from "./types";
@@ -99,6 +100,7 @@ export default function CampaignsTab({ picked, clearPicked, settings, settingsEr
           </button>
         </section>
       )}
+      {picked ? null : <TemplatesPreview />}
       {settingsError ? <Notice tone="warn">تعذّر تحميل الإعدادات (الحد اليومي والفاصل): {settingsError}</Notice> : null}
 
       <section className={`${card} p-5`}>

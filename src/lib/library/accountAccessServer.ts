@@ -21,6 +21,7 @@ import { NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { hasSupabaseAuthCookie } from "@/lib/library/readQuota";
 import { hasActiveLibraryGrant } from "@/lib/libraryAccessServer";
+import { staffAwareUserTypeWith } from "@/lib/auth/platformStaff";
 import {
   LIBRARY_ACCESS_SETTING_KEY,
   libraryAccessDecision,
@@ -53,7 +54,10 @@ async function decideFromReads(service: ServiceClient, userId: string): Promise<
     console.error("[library account access] profile read failed:", profile.error.code);
     return CLOSED;
   }
-  const userType = (profile.data as { user_type?: unknown } | null)?.user_type;
+  const rawType = (profile.data as { user_type?: unknown } | null)?.user_type;
+  // Marketing role unlock (2026-12-07): the admin account is platform staff only; a marketing
+  // admin (or one whose role could not be read) has no type, so the switch closes it.
+  const userType = typeof rawType === "string" ? await staffAwareUserTypeWith(service, userId, rawType) : rawType;
   // An admin is open whatever else failed.
   if (userType === "admin") return { allowed: true, accountKey: "admin", via: "admin" };
   if (setting.error) {

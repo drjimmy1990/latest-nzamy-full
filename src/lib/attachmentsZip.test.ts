@@ -107,17 +107,18 @@ test("checkZipCaps: more than 500 MB of listed sizes is refused; unknown sizes c
 
 // ─── access and visibility ───────────────────────────────────────────────────
 
-test("mayDownloadRequestFiles: requester, assignee, admin — nobody else", () => {
+test("mayDownloadRequestFiles: requester, assignee, platform staff — nobody else", () => {
   const order = { requester_user_id: "client-1", assigned_to: "lawyer-1" };
-  assert.equal(mayDownloadRequestFiles(order, "client-1", "client"), true);
-  assert.equal(mayDownloadRequestFiles(order, "lawyer-1", "lawyer"), true);
-  assert.equal(mayDownloadRequestFiles(order, "someone", "admin"), true);
-  assert.equal(mayDownloadRequestFiles(order, "stranger", "client"), false);
-  assert.equal(mayDownloadRequestFiles(order, "other-lawyer", "lawyer"), false);
-  assert.equal(mayDownloadRequestFiles(order, "firm-owner", "firm"), false);
+  assert.equal(mayDownloadRequestFiles(order, "client-1", false), true);
+  assert.equal(mayDownloadRequestFiles(order, "lawyer-1", false), true);
+  assert.equal(mayDownloadRequestFiles(order, "someone", true), true, "platform staff (the shared check)");
+  assert.equal(mayDownloadRequestFiles(order, "marketing-admin", false), false, "an admin that is not platform staff (marketing)");
+  assert.equal(mayDownloadRequestFiles(order, "stranger", false), false);
+  assert.equal(mayDownloadRequestFiles(order, "other-lawyer", false), false);
+  assert.equal(mayDownloadRequestFiles(order, "firm-owner", false), false);
   // An unassigned order: null never matches a real user id.
-  assert.equal(mayDownloadRequestFiles({ requester_user_id: "client-1", assigned_to: null }, "lawyer-1", "lawyer"), false);
-  assert.equal(mayDownloadRequestFiles(order, "", "client"), false);
+  assert.equal(mayDownloadRequestFiles({ requester_user_id: "client-1", assigned_to: null }, "lawyer-1", false), false);
+  assert.equal(mayDownloadRequestFiles(order, "", false), false);
 });
 
 test("visibleRequestFiles: a client never gets an archived document, a vault document or another request's file", () => {

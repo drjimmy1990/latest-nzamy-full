@@ -282,6 +282,58 @@ export function detectFormat(header: string[]): ImportFormat | null {
   return null;
 }
 
+/* ── the import page's column guide and sample file (owner 2026-12-07 §2.4.4) ── */
+
+/**
+ * The columns the importer reads, for the «الاستيراد» tab's guide. Gold and
+ * firms are the detection's own lists; the generic list is one usual header
+ * per field (the importer also takes close variants). contactImport.test.ts
+ * checks that every generic entry really lands in its field, so the guide
+ * cannot drift from buildPlan.
+ */
+export const IMPORT_COLUMN_GUIDE = Object.freeze({
+  gold: Object.freeze({ required: Object.freeze([...GOLD_REQUIRED]) }),
+  firms: Object.freeze({ name: FIRMS_NAME, phones: Object.freeze([...FIRMS_PHONES]) }),
+  generic: Object.freeze({
+    name: Object.freeze(["الاسم الكامل", "الاسم", "اسم المحامي"]),
+    phone: Object.freeze(["رقم الجوال", "الجوال", "واتساب", "رقم التواصل"]),
+    optional: Object.freeze([
+      { header: "المدينة", field: "city" },
+      { header: "مدينة الإقامة", field: "city" },
+      { header: "اسم المكتب", field: "office_name" },
+      { header: "مدينة المكتب", field: "office_city" },
+      { header: "الحي", field: "district" },
+      { header: "رقم الرخصة", field: "licence_no" },
+      { header: "حالة الرخصة", field: "licence_status" },
+      { header: "انتهاء الرخصة (ميلادي)", field: "licence_expiry" },
+      { header: "عضوية هيئة المحامين", field: "membership" },
+      { header: "حالة التحقق", field: "verification" },
+      { header: "نوع الكيان", field: "entity_type" },
+      { header: "البريد الإلكتروني", field: "email" },
+    ] as const satisfies readonly { header: string; field: TextField | "city" }[]),
+  }),
+});
+
+const SAMPLE_HEADER = ["الاسم الكامل", "رقم الجوال", "المدينة", "اسم المكتب", "رقم الرخصة", "حالة الرخصة", "البريد الإلكتروني"];
+/**
+ * The example rows' phone is a placeholder that is never a valid mobile, so a
+ * sample uploaded unchanged adds nobody (each row is reported «رقم غير صالح»).
+ * Their optional cells stay empty: a row whose name and phone alone were filled
+ * in must not carry an example city, office, licence (which would also make it
+ * a lawyer) or e-mail into the list.
+ */
+const SAMPLE_ROWS = [
+  ["اكتب الاسم الكامل هنا", "05XXXXXXXX", "", "", "", "", ""],
+  ["احذف هذين الصفين قبل الرفع", "05XXXXXXXX", "", "", "", "", ""],
+];
+
+/** The «نموذج CSV» download: UTF-8 with a BOM (Excel shows the Arabic), CRLF, a generic-format file. */
+export function sampleImportCsv(): string {
+  const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const lines = [SAMPLE_HEADER, ...SAMPLE_ROWS].map((r) => r.map(cell).join(","));
+  return String.fromCharCode(0xfeff) + lines.join(String.fromCharCode(13, 10)) + String.fromCharCode(13, 10);
+}
+
 /* ── column maps ─────────────────────────────────────────────────────────── */
 
 type TextField =

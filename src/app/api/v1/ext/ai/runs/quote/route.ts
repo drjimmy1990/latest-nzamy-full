@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
+import { staffAwareUserTypeOf } from "@/lib/access-control";
 import { practiceKindFromRead } from "@/lib/auth/courtPracticeDecision";
 import { getAiTool } from "@/lib/ai/tools";
 import { resolveToolRuntime, toolAvailability, toolRoleRefusal } from "@/lib/ai/aiToolsConfig";
@@ -37,7 +38,9 @@ export async function POST(request: NextRequest) {
 
     const admin = await createServiceClient();
     const profile = await admin.from("profiles").select("user_type").eq("id", caller.userId).maybeSingle();
-    const userType = typeof profile.data?.user_type === "string" ? profile.data.user_type : "";
+    const rawUserType = typeof profile.data?.user_type === "string" ? profile.data.user_type : "";
+    // Marketing role unlock (2026-12-07): a marketing admin is an account with no type here.
+    const userType = await staffAwareUserTypeOf(caller.userId, rawUserType);
     const practiceKind =
       userType === "lawyer" || userType === "firm"
         ? practiceKindFromRead(await admin.from("lawyer_profiles").select("practice_kind").eq("user_id", caller.userId).maybeSingle()).practiceKind

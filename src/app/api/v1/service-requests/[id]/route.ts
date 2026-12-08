@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { platformStaffStandingOf, staffMayActAsPlatformStaff } from "@/lib/access-control";
 import { recordEvent, RequestEvent } from "@/lib/events";
 import { dispatchToN8n } from "@/lib/n8n/dispatch";
 import { buildWebhookPayload } from "@/lib/n8n/payload";
@@ -405,8 +406,9 @@ export async function GET(
       .select("user_type")
       .eq("id", user.id)
       .maybeSingle();
-    // Owner item 18 (l7): admin sight only on a session that passes the two-step rule.
-    isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok;
+    // Owner item 18 (l7): admin sight only on a session that passes the two-step rule;
+    // marketing role unlock: and only for platform staff.
+    isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok && (await staffMayActAsPlatformStaff(user.id, "admin"));
   }
   const sanitizedRequest = {
     ...(serviceRequest as Record<string, unknown>),
@@ -655,22 +657,17 @@ export async function PATCH(
     // delivered it, since `assigned_to` can be null on an order delivered
     // without a claim.
     //
-    // Both candidates are CLIENT-SUPPLIED and must be treated as such. The
-    // POST route writes `assigned_to: requestData.assignedTo ?? ... ?? null`
-    // and `metadata: requestData.metadata ?? {}` verbatim from the request
-    // body (src/app/api/v1/service-requests/route.ts:241,245 — no validation
-    // of either), and CREATE_STATUS_ALLOWLIST there admits `"completed"`
-    // (:213, which is how /ai/contract-drafter creates its rows). So a
-    // requester can create their OWN ai_workspace order that already looks
-    // delivered — forged `deliverable.deliveredAt`, `deliveredBy` pointing at
-    // any user id they like, and a `title` of their choosing — and then call
-    // this action. Every gate above passes legitimately: it IS their order,
-    // it IS `completed`, it DOES have a deliveredAt. Handing that
-    // `teamUserId` straight to recordNotification would make this endpoint a
-    // notification cannon: arbitrary recipient, attacker-written body, twice
-    // per order and unlimited orders.
+    // Treat both candidates as untrusted. Today the POST keeps `assigned_to`
+    // only when it is the caller, CREATE_STATUS_ALLOWLIST
+    // (src/lib/services/ownCaseStatus.ts) has no `completed`, and only the
+    // staff deliver action (admin/service-orders/[id]) writes `deliveredBy`.
+    // Earlier versions let a requester forge a delivered order with any
+    // `deliveredBy`, which made this action a notification cannon (arbitrary
+    // recipient, requester-written title); the check below stays so that a
+    // regression there cannot reopen it.
     //
-    // So the recipient is confirmed to be an admin before anything is sent.
+    // So the recipient is confirmed to be platform staff (the shared check:
+    // an admin by type that is not marketing) before anything is sent.
     // The service-role client is required for this lookup, not a shortcut:
     // `profiles` only has "read own profile" and "admins read all profiles"
     // SELECT policies, so the RLS-scoped client would return null for every
@@ -689,7 +686,9 @@ export async function PATCH(
           .select("user_type")
           .eq("id", teamUserId)
           .maybeSingle();
-        if ((teamProfile?.user_type as string | undefined) === "admin") {
+        // platform staff only: an assignee later given the «تسويق» role (an
+        // admin by type) cannot open service orders, so it gets no notice
+        if ((await platformStaffStandingOf(teamUserId, (teamProfile?.user_type as string | undefined) ?? null)) === "staff") {
           await recordNotification({
             userId: teamUserId,
             title: "طلب تعديل من العميل",
@@ -1031,8 +1030,9 @@ export async function PATCH(
           .select("user_type")
           .eq("id", user.id)
           .single();
-        // Owner item 18 (l7): admin power only on a session that passes the two-step rule.
-        isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok;
+        // Owner item 18 (l7): admin power only on a session that passes the two-step rule;
+        // marketing role unlock: and only for platform staff.
+        isAdmin = (callerProfile?.user_type as string | undefined) === "admin" && (await staffMfaGate(supabase, user)).ok && (await staffMayActAsPlatformStaff(user.id, "admin"));
       }
       permitted =
         isAssignee || isAdmin || (isRequester && targetStatus === "cancelled");

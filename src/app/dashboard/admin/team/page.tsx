@@ -8,7 +8,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { toStaffRole, type StaffRole } from "@/lib/auth/staffRoles";
 import {
-  ASSIGNABLE_STAFF_ROLES,
+  STAFF_ROLES_IN_ORDER,
   STAFF_ROLE_LABELS_AR,
   STAFF_ROLE_SUMMARY_AR,
   isSameAccount,
@@ -138,7 +138,7 @@ export default function AdminTeamPage() {
           <h2 className={`font-black text-sm ${strong}`}>أدوار الفريق</h2>
         </div>
         <ul className="space-y-2">
-          {ASSIGNABLE_STAFF_ROLES.map((role) => (
+          {STAFF_ROLES_IN_ORDER.map((role) => (
             <li key={role} className={`text-sm leading-relaxed ${muted}`}>
               <span className={`font-bold ${strong}`}>{STAFF_ROLE_LABELS_AR[role]}:</span> {STAFF_ROLE_SUMMARY_AR[role]}
             </li>
@@ -224,7 +224,7 @@ export default function AdminTeamPage() {
                       }}
                       className={`rounded-xl border px-3 py-2 text-sm outline-none ${isDark ? "bg-[#0c0f12] border-white/10 text-gray-300" : "bg-white border-gray-200 text-gray-800"}`}
                     >
-                      {ASSIGNABLE_STAFF_ROLES.map((role) => (
+                      {STAFF_ROLES_IN_ORDER.map((role) => (
                         <option key={role} value={role}>
                           {STAFF_ROLE_LABELS_AR[role]}
                         </option>
