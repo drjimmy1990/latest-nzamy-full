@@ -10523,3 +10523,26 @@ select 'outreach_filter_stop: outreach_search reads optedOutOnly as its own AND 
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.outreach_search(jsonb, integer, integer, boolean)')), false) as ok;
 -- <<< verify:outreach_filter_stop
+
+-- >>> verify:marketing_sign_in_rules (owner reply 2026-12-08, decision 4: a «تسويق» account confirms its mobile by WhatsApp and is held to the device limit whatever the switches say)
+-- Run 20270102_10 BEFORE the deploy of the same patch. Before it: f. After it: t.
+-- A later re-run of 20261205_10 (phone_otp_gate) or 20261209_40 / 20261215_60 (account_device_gate) puts the old
+-- body back: f again — run 20270102_10 again.
+-- Docker: supabase/tests/rls/marketing_sign_in_rules.test.sql
+select 'marketing_sign_in_rules: phone_otp_gate holds a marketing admin until phone_verified_at (reason marketing), account_device_gate limits it whatever the switch and never exempts it; both still security definer, empty search_path, never anon / authenticated (run 20270102_10)' as check,
+       coalesce((select pg_catalog.count(*) = 2
+                        and pg_catalog.bool_and(p.prosecdef
+                                                and 'search_path=""' = any (p.proconfig)
+                                                and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                                                and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                                and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.phone_otp_gate(uuid)'),
+                                  to_regprocedure('public.account_device_gate(uuid,text,text,text)'))), false)
+       and coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''reason'', ''marketing''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'ps.staff_role = ''marketing''') > 0
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.phone_otp_gate(uuid)')), false)
+       and coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'or v_marketing)') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'if not v_marketing then') > 0
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_device_gate(uuid,text,text,text)')), false) as ok;
+-- <<< verify:marketing_sign_in_rules
