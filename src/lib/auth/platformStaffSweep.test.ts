@@ -135,3 +135,19 @@ test("the library and the request files: the sites with no 'admin' literal of th
   // _extLibraryAccess, journalServer, assertCourtPractice, ext/account/standing)
   assert.match(read("src/lib/access-control.ts"), /export async function isPlatformAdmin\(userId: string \| null\): Promise<boolean> \{\n(?:\s*\/\/.*\n)*\s*return staffMayActAsPlatformStaff\(userId\);/);
 });
+
+// A file marked shared passes as soon as one shared call exists in it; these two
+// sites sit in such files and kept a raw 'admin' read (review 2026-12-08 M3, M4).
+test("the brief-review order gate takes the staff-aware type, not the raw profiles.user_type", () => {
+  const src = read("src/app/api/v1/service-requests/route.ts");
+  const call = src.match(/briefReviewOrderAllowed\(([^)]*)\)/);
+  assert.ok(call, "briefReviewOrderAllowed is called");
+  assert.doesNotMatch(call[1], /user_type/, "the raw profiles.user_type reaches the lawyer/firm/admin gate");
+  assert.match(src, /staffAwareUserType\(/);
+});
+
+test("the client-revision notice goes to platform staff only, not to any admin by type", () => {
+  const src = read("src/app/api/v1/service-requests/[id]/route.ts");
+  assert.doesNotMatch(src, /teamProfile\?\.user_type as string \| undefined\) === "admin"/);
+  assert.match(src, /platformStaffStandingOf\(teamUserId,/);
+});

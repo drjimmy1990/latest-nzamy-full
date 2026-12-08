@@ -30,7 +30,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT email FROM public.profiles WHERE user_type = 'admin' LIMIT 1;",
+        "query": "SELECT p.email FROM public.profiles p JOIN public.platform_staff s ON s.user_id = p.id WHERE p.user_type = 'admin' AND s.staff_role = 'super_admin' AND p.email IS NOT NULL ORDER BY p.created_at LIMIT 1;",
         "options": {}
       },
       "id": "55555555-5555-4555-8555-555555555504",

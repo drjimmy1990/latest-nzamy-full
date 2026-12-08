@@ -449,3 +449,19 @@ test("sampleImportCsv: UTF-8 BOM, CRLF, a generic file whose example rows never 
   ]);
   for (const h of rows[0]) assert.ok(listed.has(h), h);
 });
+
+test("sampleImportCsv: filling in only the name and phone of an example row stores nothing else from the sample", () => {
+  const rows = parseCsv(sampleImportCsv());
+  for (let i = 1; i < rows.length; i++) {
+    const row = [...rows[i]];
+    row[0] = "محامٍ مثال";
+    row[1] = "0501234599";
+    const c = rowsToContacts([rows[0], row], "generic").contacts[0];
+    assert.ok(c, `row ${i}`);
+    assert.equal(c.is_lawyer, false, `row ${i}: no example licence makes him a lawyer`);
+    for (const field of ["city", "city_raw", "office_name", "licence_no", "licence_status", "email"] as const) {
+      assert.equal(c[field], null, `row ${i}: ${field} must not come from the example`);
+    }
+    assert.equal(Object.keys(c.extra).length, 0, `row ${i}`);
+  }
+});

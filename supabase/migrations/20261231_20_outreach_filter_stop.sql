@@ -13,10 +13,11 @@
 -- prod's prosrc, read-only check 2026-12-08). The only changes: the v_only
 -- variable, one AND, 'stop' in the reply-kind list, and the comment.
 --
--- SAFETY: the pick (contacts/pick → parsePick) drops includeOptedOut and
--- optedOutOnly, so a pick never returns an opted-out contact. The new AND is
--- separate from «(v_opted or opted_out_at is null)», so even a request that kept
--- optedOutOnly but not includeOptedOut matches no row at all.
+-- SAFETY: the pick (contacts/pick → parsePick) drops includeOptedOut and KEEPS
+-- optedOutOnly, so a pick never returns an opted-out contact, and a pick under
+-- «هم فقط» matches no row at all: the new AND is separate from
+-- «(v_opted or opted_out_at is null)». Dropping optedOutOnly in the pick would
+-- instead pick everyone who is not opted out.
 --
 -- CREATE OR REPLACE keeps the owner, the grants (service role only) and the
 -- signature. Idempotent; safe to run twice.

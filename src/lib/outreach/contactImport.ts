@@ -318,10 +318,13 @@ const SAMPLE_HEADER = ["الاسم الكامل", "رقم الجوال", "الم
 /**
  * The example rows' phone is a placeholder that is never a valid mobile, so a
  * sample uploaded unchanged adds nobody (each row is reported «رقم غير صالح»).
+ * Their optional cells stay empty: a row whose name and phone alone were filled
+ * in must not carry an example city, office, licence (which would also make it
+ * a lawyer) or e-mail into the list.
  */
 const SAMPLE_ROWS = [
-  ["اكتب الاسم الكامل هنا", "05XXXXXXXX", "الرياض", "مكتب المثال للمحاماة", "12345", "سارية", "name@example.com"],
-  ["احذف هذين الصفين قبل الرفع", "05XXXXXXXX", "جدة", "", "", "", ""],
+  ["اكتب الاسم الكامل هنا", "05XXXXXXXX", "", "", "", "", ""],
+  ["احذف هذين الصفين قبل الرفع", "05XXXXXXXX", "", "", "", "", ""],
 ];
 
 /** The «نموذج CSV» download: UTF-8 with a BOM (Excel shows the Arabic), CRLF, a generic-format file. */

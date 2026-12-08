@@ -296,6 +296,20 @@ export function withReplied(f: OutreachFilters, replied: NonNullable<OutreachFil
   return replied === "stop" && optOutModeOf(next) === "hide" ? withOptOutMode(next, "show") : next;
 }
 
+/**
+ * What the pick buttons must say about the applied filters. The pick always
+ * drops includeOptedOut (contacts/pick), so:
+ *   - "only": «هم فقط» — the pick would match nobody; the buttons are disabled.
+ *   - "stop": «طلب إيقاف العرض» with the opted-out shown — the list shows every
+ *     stop-replier, the pick only those brought back in; the buttons say so.
+ */
+export function pickNoteOf(f: OutreachFilters): "only" | "stop" | null {
+  const mode = optOutModeOf(f);
+  if (mode === "only") return "only";
+  if (f.replied === "stop" && mode === "show") return "stop";
+  return null;
+}
+
 /* ── replies ────────────────────────────────────────────────────────────── */
 
 /**

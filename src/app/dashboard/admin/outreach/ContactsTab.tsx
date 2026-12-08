@@ -28,7 +28,7 @@ import {
   fmtDay,
   fmtNum,
   kindAr,
-  optOutModeOf,
+  pickNoteOf,
   sameFilters,
   withOptOutMode,
 } from "./outreachUi";
@@ -222,8 +222,10 @@ export default function ContactsTab({ facets, onFacetsChanged, preset, onPicked 
   }
 
   const dirty = !sameFilters(draft, applied);
-  // «هم فقط»: the server would pick nobody (20261231_20), so the buttons say why instead
-  const onlyOptedOut = optOutModeOf(applied) === "only";
+  // «هم فقط»: the server would pick nobody (20261231_20), so the buttons say why instead.
+  // «طلب إيقاف العرض» with the opted-out shown: the pick still leaves them out (see pickNoteOf).
+  const pickNote = pickNoteOf(applied);
+  const onlyOptedOut = pickNote === "only";
   const from = total === 0 ? 0 : offset + 1;
   const to = Math.min(offset + PAGE, total);
 
@@ -256,6 +258,9 @@ export default function ContactsTab({ facets, onFacetsChanged, preset, onPicked 
           {dirty ? <span className="text-[11px] text-amber-300">طبّق الفلاتر أولاً؛ الاختيار يتبع الفلاتر المطبّقة.</span> : null}
           {onlyOptedOut && !dirty ? (
             <span className="text-[11px] text-amber-300">القائمة الآن لمن أوقفوا العرض فقط، ولا يُرسل إليهم شيء؛ غيّر «من أوقفوا العرض» لاختيار دفعة.</span>
+          ) : null}
+          {pickNote === "stop" && !dirty ? (
+            <span className="text-[11px] text-amber-300">لا يشمل الاختيار من أوقفوا العرض؛ يُختار ممن طلبوا الإيقاف من أُعيد إلى القائمة فقط، فقد يقل العدد عن القائمة.</span>
           ) : null}
         </div>
         {picking ? <div className="mt-3"><Loading label="جارٍ الاختيار…" /></div> : null}

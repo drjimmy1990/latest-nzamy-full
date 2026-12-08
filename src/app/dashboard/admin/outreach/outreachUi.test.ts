@@ -23,6 +23,7 @@ import {
   isSpreadsheetFile,
   mediaLabel,
   optOutModeOf,
+  pickNoteOf,
   withOptOutMode,
   withReplied,
   mappingProblems,
@@ -420,6 +421,23 @@ test("withReplied: «طلب إيقاف العرض» shows the opted-out (they al
   assert.deepEqual(withReplied({ includeOptedOut: true, optedOutOnly: true }, "stop"), { replied: "stop", includeOptedOut: true, optedOutOnly: true });
   assert.deepEqual(withReplied({}, "call_request"), { replied: "call_request" });
   assert.deepEqual(withReplied({ replied: "stop", includeOptedOut: true }, "any"), { replied: "any", includeOptedOut: true });
+});
+
+test("pickNoteOf: «هم فقط» blocks the pick; «طلب إيقاف العرض» with the opted-out shown says the pick leaves them out", () => {
+  assert.equal(pickNoteOf({}), null);
+  assert.equal(pickNoteOf({ includeOptedOut: true }), null);
+  assert.equal(pickNoteOf({ replied: "call_request", includeOptedOut: true }), null);
+  assert.equal(pickNoteOf({ includeOptedOut: true, optedOutOnly: true }), "only");
+  assert.equal(pickNoteOf({ replied: "stop", includeOptedOut: true, optedOutOnly: true }), "only");
+  // the list shows every stop-replier, the pick only those brought back in
+  assert.equal(pickNoteOf({ replied: "stop", includeOptedOut: true }), "stop");
+  assert.equal(pickNoteOf({ replied: "stop" }), null);
+});
+
+test("ContactsTab: the pick buttons follow pickNoteOf and say why", () => {
+  const src = readFileSync(new URL("./ContactsTab.tsx", import.meta.url), "utf8");
+  assert.match(src, /pickNoteOf\(applied\)/);
+  assert.ok(src.includes("لا يشمل الاختيار من أوقفوا العرض"));
 });
 
 test("cleanFilters: optedOutOnly always goes with includeOptedOut; activeFilterCount counts the pair once", () => {

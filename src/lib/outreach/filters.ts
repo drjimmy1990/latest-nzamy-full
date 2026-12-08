@@ -35,7 +35,11 @@ export type OutreachFilters = {
   replied?: "any" | "none" | "any_reply" | "video_brochure" | "call_request" | "text" | "stop";
   registered?: "any" | "yes" | "no";
   includeOptedOut?: boolean; // list view only; pick always excludes
-  /** Only the opted-out (20261231_20). List view only, sent with includeOptedOut; the pick drops it. */
+  /**
+   * Only the opted-out (20261231_20). The list sends it with includeOptedOut.
+   * The pick drops includeOptedOut and KEEPS this key, so «هم فقط» matches no
+   * row; dropping it there too would pick everyone who is not opted out.
+   */
   optedOutOnly?: boolean;
   order?: "name" | "last_sent_desc" | "created_desc";
 };
