@@ -95,3 +95,13 @@ test("owner note 6 (8 Dec): every choice reads as a name a person knows, with it
   assert.match(aiModelChoiceLabelAr("models/claude-haiku-5-5"), /Anthropic/);
   assert.match(aiModelChoiceLabelAr(AI_MODEL_DEFAULT), /Google/);
 });
+
+test("owner 8 Dec 2026: the Claude notes say what stays on Google (files, Sayegh v2, library search) and that its credit must stay funded", async () => {
+  const { AI_MODEL_NOTES_AR } = await import("./aiModel.ts");
+  for (const m of ["models/claude-haiku-5-5", "models/claude-sonnet-5-5"]) {
+    const note = AI_MODEL_NOTES_AR[m];
+    assert.ok(note, m);
+    assert.doesNotMatch(note, /كل الردود/, `${m}: not «every reply»`);
+    for (const part of [/قراءة الملفات المرفوعة/, /الصائغ المتكامل \(الإصدار الثاني\)/, /بحث المكتبة/, /رصيد Google/, /فوري ومؤجَّل/]) assert.match(note, part, m);
+  }
+});
