@@ -715,13 +715,17 @@ test("requireStaff: requireAdmin first, the role from platform_staff with the se
   );
   assert.ok(fn.includes("readFailed"), "a failed read reaches the decision as readFailed");
 
-  // the reader
-  assert.ok(src.includes('.from("platform_staff")'), "the role is read from platform_staff");
-  assert.ok(src.includes('.select("staff_role")'));
-  assert.ok(src.includes("isMissingStaffTable(error.code)"), "42P01 / PGRST205 keep today's rule");
-  const readerAt = src.indexOf('.from("platform_staff")');
-  const readerFn = src.slice(src.lastIndexOf("async function", readerAt), readerAt);
-  assert.ok(readerFn.includes("createServiceClient()"), "the role is read with the service client");
+  // the reader — since the marketing role unlock it is readStaffRoleWith() in
+  // lib/auth/platformStaff.ts (executed in platformStaff.test.ts), shared with
+  // the platform-staff check outside the console; requireStaff's
+  // readStaffRole() hands it the service client.
+  const reader = codeOnly(readFileSync(join(SRC, "lib/auth/platformStaff.ts"), "utf8"));
+  const readerFn = reader.slice(reader.indexOf("export async function readStaffRoleWith("));
+  assert.ok(readerFn.includes('.from("platform_staff")'), "the role is read from platform_staff");
+  assert.ok(readerFn.includes('.select("staff_role")'));
+  assert.ok(readerFn.includes("isMissingStaffTable(error.code)"), "42P01 / PGRST205 keep today's rule");
+  const rsr = src.slice(src.indexOf("export async function readStaffRole("), src.indexOf("export async function platformStaffStandingOf("));
+  assert.ok(rsr.includes("readStaffRoleWith(await createServiceClient(), userId)"), "the role is read with the service client");
 });
 
 test("logAdminAction: service-role insert, actor_email looked up, retried without it, never throws", () => {

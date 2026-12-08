@@ -23,17 +23,16 @@ import {
   LAST_SUPER_ADMIN_AR,
   NOT_STAFF_AR,
   OWN_ROLE_AR,
-  ASSIGNABLE_STAFF_ROLES,
-  MARKETING_ROLE_LOCKED_AR,
   STAFF_ROLES_IN_ORDER,
   STAFF_ROLE_LABELS_AR,
+  STAFF_ROLE_SUMMARY_AR,
   STAFF_ROLES_NOT_READY_AR,
   canRemoveSuperAdmin,
   effectiveRemovedRole,
-  assignableStaffRole,
   inviteStaffRole,
   isSameAccount,
 } from "./staffManagement.ts";
+import * as staffManagement from "./staffManagement.ts";
 
 const SRC = join(import.meta.dirname, "..", "..");
 
@@ -105,8 +104,8 @@ test("the invite's role: absent means operations; anything outside the three is 
   assert.equal(inviteStaffRole("super_admin"), "super_admin");
   assert.equal(inviteStaffRole("auditor"), "auditor");
   assert.equal(inviteStaffRole("partner_ops"), "partner_ops");
-  // Locked until the staff checks outside the admin console exclude it (outreach fix pass).
-  assert.equal(inviteStaffRole("marketing"), null);
+  // Marketing role unlock (2026-12-07): assignable once the staff checks outside the console exclude it.
+  assert.equal(inviteStaffRole("marketing"), "marketing");
   for (const bad of ["admin", "Super_Admin", " operations", "Partner_Ops", "partner-ops", "Marketing", "sales", 1, {}, "constructor"]) {
     assert.equal(inviteStaffRole(bad), null, String(bad));
   }
@@ -316,21 +315,22 @@ test("no admin screen still claims every admin has full, undivided authority", (
   }
 });
 
-test("marketing is locked: listed and labelled, but no picker offers it and no write accepts it", () => {
+test("marketing is assignable (marketing role unlock, 2026-12-07): offered by every picker, accepted on invite and change", () => {
   assert.ok(STAFF_ROLES_IN_ORDER.includes("marketing"));
-  assert.deepEqual(ASSIGNABLE_STAFF_ROLES, ["super_admin", "partner_ops", "operations", "auditor"]);
-  assert.ok(Object.isFrozen(ASSIGNABLE_STAFF_ROLES));
-  assert.equal(assignableStaffRole("marketing"), null);
-  assert.equal(assignableStaffRole("auditor"), "auditor");
-  assert.equal(assignableStaffRole("Marketing"), null);
-  assert.ok(MARKETING_ROLE_LOCKED_AR.includes("تسويق"));
+  // the lock is gone: no second list, no refusal text, no second validator
+  for (const gone of ["ASSIGNABLE_STAFF_ROLES", "MARKETING_ROLE_LOCKED_AR", "assignableStaffRole"]) {
+    assert.equal(gone in staffManagement, false, `${gone} is still exported`);
+  }
+  assert.equal(STAFF_ROLE_SUMMARY_AR.marketing.includes("غير مفعّل"), false, "the summary no longer says the role is off");
   const root = join(import.meta.dirname, "..", "..", "..");
   const teams = readFileSync(join(root, "src/app/api/v1/admin/teams/route.ts"), "utf8");
-  assert.ok(teams.includes("assignableStaffRole(body.staffRole)"), "the PATCH validates with assignableStaffRole");
-  assert.ok(teams.includes("MARKETING_ROLE_LOCKED_AR"), "the teams route says why marketing is refused");
+  assert.ok(teams.includes("const nextRole = toStaffRole(body.staffRole);"), "the PATCH validates with toStaffRole");
+  assert.equal(/MARKETING_ROLE_LOCKED_AR|assignableStaffRole|=== "marketing"/.test(teams), false, "the teams route refuses no role by name");
   for (const rel of ["src/app/dashboard/admin/tabs/TeamTab.tsx", "src/app/dashboard/admin/team/page.tsx"]) {
     const code = readFileSync(join(root, rel), "utf8");
-    assert.equal(/STAFF_ROLES_IN_ORDER.map/.test(code), false, rel + ": pickers list ASSIGNABLE_STAFF_ROLES");
-    assert.ok(code.includes("ASSIGNABLE_STAFF_ROLES.map"), rel);
+    assert.equal(code.includes("ASSIGNABLE_STAFF_ROLES"), false, rel);
+    assert.ok(code.includes("STAFF_ROLES_IN_ORDER.map"), rel + ": pickers list all five roles");
   }
+  const mgmt = readFileSync(join(root, "src/lib/auth/staffManagement.ts"), "utf8");
+  assert.equal(/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(mgmt), false, "no control characters in staffManagement.ts");
 });

@@ -70,7 +70,8 @@ test("pointsStandingWith: a lawyer under the price, enforcement on → short, wi
 test("pointsStandingWith: an admin is never short, and the setting and balance are not even read", async () => {
   const { rls, admin } = clients({ ...SHORT, profile: { data: { user_type: "admin" } } });
   assert.deepEqual(await pointsStandingWith(rls.client, admin.client, USER, "contract-drafter"), { short: false });
-  assert.equal(admin.log.length, 0);
+  // marketing role unlock: the one service read is the staff role (a marketing admin is charged)
+  assert.deepEqual(admin.log.map((q) => q.table), ["platform_staff"]);
   assert.equal(rls.log.some((q) => q.op === "rpc"), false);
 });
 
@@ -152,4 +153,26 @@ test("pointsStandingWith: short is judged on what THIS tool may spend (library p
   // the user holds 500 points in all, 400 of them for the library assistant only: the SQL answers 100 for contract-drafter
   const { rls, admin } = clients({ ...SHORT, balance: { data: 100 }, whole: { data: 500 } });
   assert.deepEqual(await pointsStandingWith(rls.client, admin.client, USER, "contract-drafter"), { short: true, balance: 100, price: CONTRACT_DRAFT_PRICE });
+});
+
+test("toolPointsWith (marketing role unlock): a marketing admin is charged like anyone; other staff stay exempt", async () => {
+  const withRole = (role: string | null) => {
+    const rls = fakeDb((q: FakeQuery) =>
+      q.table === "profiles" ? { data: { user_type: "admin" } }
+      : q.op === "rpc" && q.table === "points_available_for_tool" ? { data: 40 }
+      : undefined);
+    const admin = fakeDb((q: FakeQuery) =>
+      q.table === "platform_settings" ? { data: { value: true } }
+      : q.table === "platform_staff" ? { data: role ? { staff_role: role } : null }
+      : undefined);
+    return { rls, admin };
+  };
+  {
+    const { rls, admin } = withRole("marketing");
+    assert.deepEqual(await toolPointsWith(rls.client, admin.client, USER, "legal-drafter"), { charged: true, available: 40 });
+  }
+  for (const role of ["super_admin", "operations", "auditor", "partner_ops", null]) {
+    const { rls, admin } = withRole(role);
+    assert.deepEqual(await toolPointsWith(rls.client, admin.client, USER, "legal-drafter"), { charged: false, available: null }, String(role));
+  }
 });

@@ -32,11 +32,17 @@ import { readLibraryMinPoints, readLibraryPointsBalance } from "@/lib/library/po
 import type { StaffAction, StaffRole } from "@/lib/auth/staffRoles";
 import {
   FORBIDDEN_FOR_ROLE_CODE,
-  isMissingStaffTable,
   staffDecision,
   type StaffGateOptions,
 } from "@/lib/auth/staffDecision";
 import { logAdminAction } from "@/lib/auth/adminAudit";
+import {
+  platformStaffStandingWith,
+  readStaffRoleWith,
+  staffAwareUserType,
+  staffReadsFrom,
+  type PlatformStaffStanding,
+} from "@/lib/auth/platformStaff";
 import { currentAccessToken, recordStaffLogin, staffMfaGate } from "@/lib/auth/staffMfaServer";
 
 export type { PaymentGatewayState, PaymentGatewayStatus } from "@/lib/paymentGatewayPolicy";
@@ -223,8 +229,6 @@ export type StaffCheckResult =
   | { ok: true; userId: string; role: StaffRole }
   | { ok: false; response: NextResponse };
 
-let staffTableMissingLogged = false;
-
 // l21 (owner file 01 §3): `opts.area` adds the area's own action — every
 // library administration handler passes { area: "library" }, so a role
 // without library.admin (partner_ops) is refused there whatever the route's
@@ -272,41 +276,15 @@ export async function requireStaff(action: StaffAction, opts: StaffGateOptions =
 
 /**
  * The admin's platform_staff.staff_role (null: no row). Never throws.
- * Exported for review I1: the ZIP route reads an admin's role through this
- * same read before listing a request's files (marketing is refused there).
+ * Exported for review I1. The read itself is readStaffRoleWith()
+ * (src/lib/auth/platformStaff.ts), which the shared platform-staff check below
+ * uses too, so requireStaff and every site outside the console read one role.
  */
 export async function readStaffRole(
   userId: string,
 ): Promise<{ role: unknown; tableMissing: boolean; readFailed: boolean }> {
   try {
-    const adminClient = await createServiceClient();
-    const { data, error } = await adminClient
-      .from("platform_staff")
-      .select("staff_role")
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (error) {
-      if (isMissingStaffTable(error.code)) {
-        if (!staffTableMissingLogged) {
-          staffTableMissingLogged = true;
-          console.warn(
-            "[access-control] requireStaff: public.platform_staff does not exist yet (20261019_30 not applied); every admin keeps full access",
-          );
-        }
-        return { role: null, tableMissing: true, readFailed: false };
-      }
-      console.error(
-        "[access-control] requireStaff: platform_staff read failed; treating the admin as auditor (503 on a refusal):",
-        error.code,
-        error.message,
-      );
-      return { role: null, tableMissing: false, readFailed: true };
-    }
-    return {
-      role: (data as { staff_role?: unknown } | null)?.staff_role ?? null,
-      tableMissing: false,
-      readFailed: false,
-    };
+    return await readStaffRoleWith(await createServiceClient(), userId);
   } catch (err) {
     console.error(
       "[access-control] requireStaff: platform_staff read threw; treating the admin as auditor (503 on a refusal):",
@@ -314,6 +292,54 @@ export async function readStaffRole(
     );
     return { role: null, tableMissing: false, readFailed: true };
   }
+}
+
+// ─── The platform-staff check — outside the admin console ────────────────────
+// Marketing role unlock (2026-12-07). Code outside /api/v1/admin has always
+// read profiles.user_type 'admin' as "full staff" (a client request's files,
+// the paid library, staff AI runs, test-mode payments, the admins' bell). A
+// `marketing` account is an admin that holds only outreach.manage, so each of
+// those sites asks this check instead: an admin whose role acts as platform
+// staff (src/lib/auth/staffRoles.ts ACTS_AS_PLATFORM_STAFF — every role but
+// marketing; no row = auditor; platform_staff missing = today's rule). A
+// failed read is "unavailable" and never staff. requireAdmin() is unchanged:
+// it is the console's own first gate, and requireStaff("outreach.manage")
+// needs it to admit a marketing account.
+
+/**
+ * The standing of `userId`: staff, not_staff or unavailable (a read failed).
+ * `knownUserType` is the caller's own read of profiles.user_type, so it is
+ * not read twice. Never throws.
+ */
+export async function platformStaffStandingOf(
+  userId: string | null,
+  knownUserType?: string | null,
+): Promise<PlatformStaffStanding> {
+  if (!userId) return "not_staff";
+  try {
+    return await platformStaffStandingWith(staffReadsFrom(await createServiceClient()), userId, knownUserType);
+  } catch (err) {
+    console.error("[access-control] platform staff check failed:", err instanceof Error ? err.message : err);
+    return "unavailable";
+  }
+}
+
+/** May this account act as platform staff outside the console? Fails closed. */
+export async function staffMayActAsPlatformStaff(
+  userId: string | null,
+  knownUserType?: string | null,
+): Promise<boolean> {
+  return (await platformStaffStandingOf(userId, knownUserType)) === "staff";
+}
+
+/**
+ * For a caller that read profiles.user_type itself: the type its gates should
+ * see — '' for an admin that is not platform staff (marketing, or an unread
+ * role), else the type as read.
+ */
+export async function staffAwareUserTypeOf(userId: string, rawUserType: string): Promise<string> {
+  if (rawUserType !== "admin") return rawUserType;
+  return staffAwareUserType(rawUserType, await platformStaffStandingOf(userId, rawUserType));
 }
 
 // ─── checkAccess — Generic feature access check ───────────────────────────────
@@ -356,28 +382,14 @@ export async function checkAccess(
 // so everything keyed on the tier alone (credits, feature gates) keeps its answer.
 
 /**
- * True when the user is a platform admin (profiles.user_type = 'admin'), read
- * with the service client. A null id, no row, or any failure is false; never
- * throws.
+ * True when the user acts as platform staff outside the console: an admin
+ * (profiles.user_type = 'admin') whose role is not `marketing` — the shared
+ * check above. A null id, no row, a marketing account or any failure is
+ * false; never throws. The library (full text, the closed library, the AI
+ * library gates), the journal and the ext standing read it.
  */
 export async function isPlatformAdmin(userId: string | null): Promise<boolean> {
-  if (!userId) return false;
-  try {
-    const adminClient = await createServiceClient();
-    const { data, error } = await adminClient
-      .from("profiles")
-      .select("user_type")
-      .eq("id", userId)
-      .maybeSingle();
-    if (error || !data) {
-      if (error) console.error("[access-control] isPlatformAdmin read failed:", error.code, error.message);
-      return false;
-    }
-    return (data as { user_type?: unknown }).user_type === "admin";
-  } catch (err) {
-    console.error("[access-control] isPlatformAdmin failed:", err instanceof Error ? err.message : err);
-    return false;
-  }
+  return staffMayActAsPlatformStaff(userId);
 }
 
 /**

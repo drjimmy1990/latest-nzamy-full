@@ -89,14 +89,15 @@ function fnSource(name: string): string {
   return accessControlSource.slice(start, ends.length ? Math.min(...ends) : undefined);
 }
 
-test("isPlatformAdmin reads profiles.user_type with the service client and never throws", () => {
+test("isPlatformAdmin is the shared platform-staff check (marketing role unlock) and never throws", () => {
   const fn = fnSource("isPlatformAdmin");
   assert.match(fn, /^export async function isPlatformAdmin\(userId: string \| null\): Promise<boolean> \{/);
-  assert.match(fn, /await createServiceClient\(\)/);
-  assert.match(fn, /\.from\("profiles"\)\s*\.select\("user_type"\)\s*\.eq\("id", userId\)\s*\.maybeSingle\(\)/);
-  assert.match(fn, /=== "admin"/);
-  assert.match(fn, /\btry \{[\s\S]*\} catch\b/);
-  assert.match(fn, /if \(error \|\| !data\) \{?/);
+  assert.match(fn, /return staffMayActAsPlatformStaff\(userId\);/);
+  // the shared check reads profiles.user_type and the role with the service client, and catches
+  const standing = fnSource("platformStaffStandingOf");
+  assert.match(standing, /platformStaffStandingWith\(staffReadsFrom\(await createServiceClient\(\)\), userId, knownUserType\)/);
+  assert.match(standing, /\btry \{[\s\S]*\} catch\b/);
+  assert.match(standing, /if \(!userId\) return "not_staff";/);
 });
 
 test("hasFullLibraryAccess: tier, admin and grants read together, then the one rule (+ the l9 50-point gate)", () => {
