@@ -25,6 +25,9 @@ import {
   mayHaveGoneOut,
   pickConversations,
   readByReplyPlan,
+  retestCheck,
+  isMissingColumn,
+  OUTREACH_MAX_TEST_PHONES,
 } from "./campaignCore.ts";
 
 const ID = "0b7c1d1e-1111-4222-8333-444455556666";
@@ -190,7 +193,7 @@ test("campaigns POST (review M1 / C3): contacts and their past messages read 150
     body.includes("if (mayHaveGoneOut(m.status, m.error)) messaged.add(m.contact_id);"),
     "review M3: the claim's rule, unknown-outcome failures included",
   );
-  assert.ok(body.includes("partitionForCampaign(contacts, template.name, messaged)"));
+  assert.ok(body.includes("partitionForCampaign(contacts, template.name, messaged, resendTo)"), "note 4: the re-test set rides along (null unless a re-test)");
   assert.ok(/skipped = \{ optedOut\b[^}]*\balreadySent\b[^}]*\bmissing: /.test(body), "skipped.alreadySent beside skipped.optedOut");
   assert.ok(body.includes("skipped_already_sent: skipped.alreadySent"), "the audit row counts it too");
 });
@@ -279,4 +282,80 @@ test("refresh-status (note 2): read-by-reply first — before the Zernio check, 
   assert.ok(/for \(const part of chunkIds\(contactIds\)\)[\s\S]{0,300}\.from\("outreach_replies"\)[\s\S]{0,200}\.in\("contact_id", part\)/.test(code), "replies by chunk (review M1)");
   assert.ok(/p_status: "read"/.test(code), "applied through outreach_apply_status (never backwards, read_at kept once set)");
   assert.ok(/readByReply/.test(code.slice(code.lastIndexOf("NextResponse.json({ checked"))), "the answer carries readByReply");
+});
+
+// ─── note 4 (owner 2026-12-08): the confirmation's count, and the re-test ────
+
+test("parseCampaignInput: dryRun and retest are read as booleans only", () => {
+  const base = { name: "x", templateName: "t", templateLanguage: "ar", mapping: [], headerMediaUrl: null, contactIds: [ID] };
+  const r = parseCampaignInput({ ...base, dryRun: true, retest: true }, PREFIX);
+  assert.ok(r.ok && r.value.dryRun === true && r.value.retest === true);
+  const plain = parseCampaignInput(base, PREFIX);
+  assert.ok(plain.ok && plain.value.dryRun === false && plain.value.retest === false);
+  const junk = parseCampaignInput({ ...base, dryRun: "yes", retest: 1 }, PREFIX);
+  assert.ok(junk.ok && junk.value.dryRun === false && junk.value.retest === false, "only a real true counts");
+});
+
+test("partitionForCampaign: a re-test resends only to the numbers it is given; an opt-out still wins", () => {
+  const rows = [
+    { id: "t1", phone_e164: "+966500000901", opted_out_at: null, templates_sent: ["promo"] },
+    { id: "t2", phone_e164: "+966500000902", opted_out_at: "2026-12-01T00:00:00Z", templates_sent: ["promo"] },
+    { id: "r1", phone_e164: "+966500000903", opted_out_at: null, templates_sent: ["promo"] },
+    { id: "r2", phone_e164: "+966500000904", opted_out_at: null, templates_sent: [] },
+  ];
+  const tests = new Set(["+966500000901", "+966500000902"]);
+  const r = partitionForCampaign(rows, "promo", new Set(["t1"]), tests);
+  assert.deepEqual(r.eligible.map((c) => c.id), ["t1", "r2"]);
+  assert.equal(r.optedOut, 1);
+  assert.equal(r.alreadySent, 1, "r1 is not a test number");
+  assert.deepEqual(partitionForCampaign(rows, "promo", new Set(["t1"])).eligible.map((c) => c.id), ["r2"], "without the set: no resend");
+});
+
+test("retestCheck: super admin only, a test list must exist, every picked number in it, at most 5", () => {
+  const contacts = [{ phone_e164: "+966500000901" }, { phone_e164: "+966500000902" }];
+  const tests = ["+966500000901", "+966500000902"];
+  const ok = retestCheck({ role: "super_admin", testPhones: tests, contacts, requested: 2 });
+  assert.ok(ok.ok && ok.phones.has("+966500000901") && ok.phones.size === 2);
+
+  for (const role of ["marketing", "operations", "auditor", "partner_ops", null, "SUPER_ADMIN"]) {
+    const r = retestCheck({ role, testPhones: tests, contacts, requested: 2 });
+    assert.ok(!r.ok && r.status === 403, String(role));
+  }
+  const noColumn = retestCheck({ role: "super_admin", testPhones: null, contacts, requested: 2 });
+  assert.ok(!noColumn.ok && noColumn.status === 503, "before 20270101_10: refused, never a normal campaign");
+  const empty = retestCheck({ role: "super_admin", testPhones: [], contacts, requested: 2 });
+  assert.ok(!empty.ok && empty.status === 400);
+  const real = retestCheck({ role: "super_admin", testPhones: tests, contacts: [...contacts, { phone_e164: "+966500000903" }], requested: 3 });
+  assert.ok(!real.ok && real.status === 400 && real.error.includes("١"), "one picked number is not a test number");
+  const many = retestCheck({ role: "super_admin", testPhones: tests, contacts, requested: OUTREACH_MAX_TEST_PHONES + 1 });
+  assert.ok(!many.ok && many.status === 400);
+  const none = retestCheck({ role: "super_admin", testPhones: tests, contacts: [], requested: 1 });
+  assert.ok(!none.ok && none.status === 400, "nothing found to re-test");
+  assert.equal(OUTREACH_MAX_TEST_PHONES, 5, "the migration's CHECK");
+});
+
+test("isMissingColumn: 42703 / PGRST204 only", () => {
+  assert.equal(isMissingColumn({ code: "42703" }), true);
+  assert.equal(isMissingColumn({ code: "PGRST204" }), true);
+  for (const e of [{ code: "42P01" }, { code: "23505" }, null, undefined, "42703"]) assert.equal(isMissingColumn(e), false, JSON.stringify(e));
+});
+
+test("campaigns POST (note 4): the preview (dryRun) runs the create's own rule and returns before any write", () => {
+  const body = routeHandler("POST");
+  const partitionAt = body.indexOf("partitionForCampaign(contacts, template.name, messaged, resendTo)");
+  const dryAt = body.indexOf("if (input.dryRun)");
+  const insertAt = body.search(/\.from\("outreach_campaigns"\)\s*\.insert\(/);
+  assert.ok(partitionAt > -1, "the one partition, with the re-test set");
+  assert.ok(dryAt > partitionAt, "the preview after the same partition…");
+  assert.ok(dryAt > body.indexOf("buildParams(template, input.mapping, c)"), "…and after the params are built (same errors)");
+  assert.ok(insertAt > dryAt, "…and before the insert");
+  assert.ok(/if \(input\.dryRun\)[\s\S]{0,400}eligible: messages\.length/.test(body), "the count is what would be queued");
+});
+
+test("campaigns POST (note 4): the re-test is gated by the caller's role and the test list, and recorded", () => {
+  const body = routeHandler("POST");
+  assert.ok(body.includes("retestCheck({ role: gate.role,"), "the staff role from requireStaff, not the body");
+  assert.ok(/\.from\("outreach_settings"\)\s*\.select\("test_phones"\)/.test(body), "the server's own test list");
+  assert.ok(body.includes("...(input.retest ? { retest: true } : {})"), "the column is written only for a re-test (safe before the migration)");
+  assert.ok(body.includes("retest: input.retest"), "the audit row says so");
 });

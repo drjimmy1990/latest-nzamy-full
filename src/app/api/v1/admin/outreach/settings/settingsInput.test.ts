@@ -91,3 +91,29 @@ test("unknown keys are ignored; nothing known → refused; not an object → ref
   refused(null);
   refused([]);
 });
+
+test("note 4: the test numbers — any Saudi mobile spelling saved as +9665…, de-duplicated, at most 5, [] clears", () => {
+  assert.deepEqual(ok({ test_phones: ["0500000901", "+966500000902", "966500000902", " ٠٥٠٠٠٠٠٩٠٣ "] }), {
+    test_phones: ["+966500000901", "+966500000902", "+966500000903"],
+  });
+  assert.deepEqual(ok({ test_phones: [] }), { test_phones: [] });
+  for (const bad of [["0112345678"], ["abc"], "0500000901", [5], Array.from({ length: 6 }, (_, i) => `05000009${10 + i}`)]) {
+    const r = parseSettingsPatch({ test_phones: bad });
+    assert.ok("error" in r, JSON.stringify(bad));
+  }
+  const err = parseSettingsPatch({ test_phones: ["0500000901", "0112345678"] });
+  assert.ok("error" in err && !err.error.includes("0112345678"), "the refusal does not echo the number");
+});
+
+test("note 4: only a super admin changes the test numbers — the route refuses anyone else before the write", () => {
+  const src = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
+  const put = src.slice(src.indexOf("export async function PUT("));
+  const guard = put.search(/"test_phones" in parsed\.patch && gate\.role !== "super_admin"/);
+  assert.ok(guard > -1, "the role guard");
+  assert.ok(guard < put.indexOf(".update("), "before the write");
+  assert.ok(/status: 403/.test(put.slice(guard, guard + 300)));
+  // safe before the migrations: no fixed column list that names a new column
+  assert.ok(src.includes('.select("*")'), "reads whatever columns exist");
+  assert.ok(src.includes("isMissingColumn("), "a new field before its migration → a clear 503, not a 500");
+  assert.ok(/superAdmin: gate\.role === "super_admin"/.test(src), "the page learns whether to offer the edit");
+});

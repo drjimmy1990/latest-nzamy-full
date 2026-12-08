@@ -81,6 +81,8 @@ export interface Campaign {
   created_at: string | null;
   started_at: string | null;
   finished_at: string | null;
+  /** A super admin's re-test to the test numbers (20270101_10). */
+  retest?: boolean;
   counts?: Partial<Record<MessageStatus, number>>;
 }
 
@@ -132,6 +134,8 @@ export interface OutreachSettings {
   stop_keywords: string[];
   daily_limit: number;
   send_interval_ms: number;
+  /** Owner's note 4 — the super admin's re-test numbers (+9665…, at most 5); absent before 20270101_10. */
+  test_phones?: string[];
   updated_at?: string | null;
 }
 

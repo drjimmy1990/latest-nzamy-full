@@ -246,6 +246,15 @@ export function createdSkippedNote(s: Partial<CreateSkipped> | null | undefined)
 }
 
 /** Whether two filter sets narrow the list the same way (blank values, key order and list order ignored). */
+/**
+ * Owner's note 4: the confirmation's line under the server's count (dryRun) —
+ * who will not receive the template and why; null when nobody is left out.
+ */
+export function previewSkippedNote(s: Partial<CreateSkipped> | null | undefined): string | null {
+  const body = createdSkippedNote(s);
+  return body ? body.replace(/^أُنشئت الحملة دون: /, "لن يصل القالب إلى: ") : null;
+}
+
 export function sameFilters(a: OutreachFilters, b: OutreachFilters): boolean {
   const canon = (f: OutreachFilters) => {
     const c = cleanFilters(f) as Record<string, unknown>;

@@ -83,5 +83,8 @@ test("only the campaign read and the status refresh are retried; the create neve
   assert.ok(/callIdempotent<[^>]*>\(\s*`campaigns\/\$\{encodeURIComponent\(c\.id\)\}\/refresh-status`/.test(detail), "POST refresh-status");
   assert.ok(/await call<[^>]*>\(\s*`campaigns\/\$\{encodeURIComponent\(c\.id\)\}\/cancel`/.test(detail), "cancel stays a single call");
   const create = readFileSync(new URL("./CampaignCreate.tsx", import.meta.url), "utf8");
-  assert.equal(create.includes("callIdempotent"), false, "a create has no idempotency key: never retried");
+  assert.match(create, /await call<\{ campaign: Campaign; skipped\?: CreateSkipped \}>\(\s*"campaigns"/, "a create has no idempotency key: never retried");
+  // note 4: the confirmation's dryRun writes nothing, so it alone may be repeated
+  assert.equal((create.match(/callIdempotent</g) ?? []).length, 1);
+  assert.match(create, /callIdempotent<[^(]*\(\s*"campaigns",\s*jsonInit\("POST", \{ \.\.\.body, dryRun: true/);
 });

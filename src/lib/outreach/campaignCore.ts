@@ -68,6 +68,10 @@ export type CampaignInput = {
   headerMediaUrl: string | null;
   contactIds: string[];
   filters: unknown;
+  /** Owner's note 4: run the create's checks and answer the count; write nothing. */
+  dryRun: boolean;
+  /** Owner's note 4: a super admin's deliberate re-test to the TEST numbers (retestCheck). */
+  retest: boolean;
 };
 
 /** The create-campaign body, checked; errors in Arabic. */
@@ -100,7 +104,20 @@ export function parseCampaignInput(
   if (!b.contactIds.every(isUuid)) return { ok: false, error: "معرّفات جهات الاتصال غير صالحة" };
   const ids = [...new Set((b.contactIds as string[]).map((s) => s.toLowerCase()))];
   if (ids.length > CAMPAIGN_MAX_CONTACTS) return { ok: false, error: `الحد الأقصى ${CAMPAIGN_MAX_CONTACTS} جهة في الحملة الواحدة` };
-  return { ok: true, value: { name, templateName, templateLanguage, mapping, headerMediaUrl, contactIds: ids, filters: b.filters ?? null } };
+  return {
+    ok: true,
+    value: {
+      name,
+      templateName,
+      templateLanguage,
+      mapping,
+      headerMediaUrl,
+      contactIds: ids,
+      filters: b.filters ?? null,
+      dryRun: b.dryRun === true,
+      retest: b.retest === true,
+    },
+  };
 }
 
 /**
@@ -140,12 +157,20 @@ export function mayHaveGoneOut(status: string, error: string | null | undefined)
 /**
  * Review C3: the contacts a new campaign drops — opted out first, then those
  * already sent this template (in contacts.templates_sent, or with a message of
- * it in ALREADY_SENT_STATUSES: `messaged`). No resend flag.
+ * it in ALREADY_SENT_STATUSES: `messaged`).
+ *
+ * Owner's note 4 (2026-12-08): the confirmation's count («عدد من سيصلهم
+ * القالب») is THIS partition (the create's dry run), so it already leaves them
+ * out. The only resend is a super admin's re-test: `resendTo` holds the test
+ * numbers retestCheck accepted; a contact whose number is in it is not
+ * dropped as already sent. An opt-out is never waived. outreach_claim_next
+ * applies the same rule again at each send (20270101_10).
  */
-export function partitionForCampaign<T extends { id: string; opted_out_at: string | null; templates_sent?: unknown }>(
+export function partitionForCampaign<T extends { id: string; opted_out_at: string | null; templates_sent?: unknown; phone_e164?: string }>(
   contacts: readonly T[],
   templateName: string,
   messaged: ReadonlySet<string>,
+  resendTo?: ReadonlySet<string> | null,
 ): { eligible: T[]; optedOut: number; alreadySent: number } {
   const eligible: T[] = [];
   let optedOut = 0;
@@ -156,13 +181,59 @@ export function partitionForCampaign<T extends { id: string; opted_out_at: strin
       continue;
     }
     const sent = Array.isArray(c.templates_sent) && c.templates_sent.includes(templateName);
-    if (sent || messaged.has(c.id)) {
+    const retest = !!resendTo && typeof c.phone_e164 === "string" && resendTo.has(c.phone_e164);
+    if ((sent || messaged.has(c.id)) && !retest) {
       alreadySent += 1;
       continue;
     }
     eligible.push(c);
   }
   return { eligible, optedOut, alreadySent };
+}
+
+/** A missing column (42703 / PostgREST PGRST204): the migration that adds it has not run yet. */
+export function isMissingColumn(err: unknown): boolean {
+  const code = err !== null && typeof err === "object" ? (err as { code?: unknown }).code : null;
+  return code === "42703" || code === "PGRST204";
+}
+
+/** The migration's CHECK on outreach_settings.test_phones (20270101_10). */
+export const OUTREACH_MAX_TEST_PHONES = 5;
+
+const arDigits = (n: number) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+
+/**
+ * Owner's note 4: may this create be a re-test (the same template again)?
+ *   - the caller's staff role (requireStaff's, never the body) is super_admin;
+ *   - outreach_settings.test_phones exists (null: 20270101_10 not run → 503,
+ *     never silently a normal campaign) and is not empty;
+ *   - at most OUTREACH_MAX_TEST_PHONES picked, at least one found, and EVERY
+ *     found contact's number is in the list.
+ * So it cannot become a way to resend to real contacts: the list holds ≤ 5
+ * numbers, only a super admin edits it (settings PUT) or asks for a re-test,
+ * and outreach_claim_next checks the list again at each send.
+ */
+export function retestCheck(input: {
+  role: unknown;
+  testPhones: readonly string[] | null;
+  contacts: readonly { phone_e164: string }[];
+  requested: number;
+}): { ok: true; phones: Set<string> } | { ok: false; status: 400 | 403 | 503; error: string } {
+  if (input.role !== "super_admin") return { ok: false, status: 403, error: "إعادة اختبار القالب للمشرف الأعلى وحده." };
+  if (input.testPhones === null) {
+    return { ok: false, status: 503, error: "إعادة الاختبار تحتاج تشغيل ترحيلة قاعدة البيانات 20270101_10 أولاً." };
+  }
+  const phones = new Set(input.testPhones.filter((p) => typeof p === "string" && p !== ""));
+  if (phones.size === 0) return { ok: false, status: 400, error: "لا أرقام اختبار في الإعدادات. أضف رقم الاختبار أولاً." };
+  if (input.requested > OUTREACH_MAX_TEST_PHONES) {
+    return { ok: false, status: 400, error: `إعادة الاختبار لأرقام الاختبار وحدها (${arDigits(OUTREACH_MAX_TEST_PHONES)} على الأكثر).` };
+  }
+  if (input.contacts.length === 0) return { ok: false, status: 400, error: "لم يُعثر على جهات الاتصال المختارة." };
+  const outside = input.contacts.filter((c) => !phones.has(c.phone_e164)).length;
+  if (outside > 0) {
+    return { ok: false, status: 400, error: `إعادة الاختبار لأرقام الاختبار وحدها: ${arDigits(outside)} من المختارين ليس رقم اختبار.` };
+  }
+  return { ok: true, phones };
 }
 
 // ─── send-next ───────────────────────────────────────────────────────────────

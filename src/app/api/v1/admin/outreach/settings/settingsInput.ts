@@ -3,7 +3,7 @@
  * `node --test` executes it (./settingsInput.test.ts). The route imports
  * next/server and cannot load there.
  *
- * Any of the seven fields may be sent; an unknown key is ignored; a known key
+ * Any of the fields may be sent; an unknown key is ignored; a known key
  * with a bad value is a 400 naming it. The limits are the migration's own
  * CHECKs (20261230_10 outreach_settings), so a value that passes here never
  * fails there.
@@ -18,6 +18,8 @@ export type OutreachSettingsPatch = Partial<{
   stop_keywords: string[];
   daily_limit: number;
   send_interval_ms: number;
+  /** Owner's note 4 (20270101_10): the TEST numbers a super admin may re-test a template on. */
+  test_phones: string[];
 }>;
 
 const URL_MAX = 1000;
@@ -40,6 +42,25 @@ function httpsUrl(v: unknown): string | null | undefined {
     return undefined;
   }
   return s;
+}
+
+/** The migration's CHECK (20270101_10): at most five test numbers. */
+export const TEST_PHONES_MAX = 5;
+
+/**
+ * One test number, strictly: Arabic-Indic digits made Latin, spaces / dashes /
+ * «+» dropped, then a leading 00 / 966 / 0 dropped; valid iff 5 and 8 digits
+ * are left → +9665XXXXXXXX. Anything else (letters, two numbers) is null.
+ */
+function strictSaudiMobile(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const s = raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[\s\-+()]/g, "");
+  if (!/^\d+$/.test(s)) return null;
+  let d = s;
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("966")) d = d.slice(3);
+  if (d.startsWith("0")) d = d.slice(1);
+  return /^5\d{8}$/.test(d) ? `+966${d}` : null;
 }
 
 /** The body → the columns to write, or an Arabic error. */
@@ -103,6 +124,20 @@ export function parseSettingsPatch(body: unknown): { patch: OutreachSettingsPatc
       return { error: "الفاصل بين رسالتين بين ثانيتين و60 ثانية" };
     }
     patch.send_interval_ms = n;
+  }
+
+  if (has("test_phones")) {
+    // Only a super admin may send this key: the route checks the role.
+    if (!Array.isArray(b.test_phones)) return { error: "أرقام الاختبار قائمة أرقام" };
+    const out: string[] = [];
+    for (const raw of b.test_phones) {
+      if (typeof raw === "string" && raw.trim() === "") continue;
+      const phone = strictSaudiMobile(raw);
+      if (!phone) return { error: "أحد أرقام الاختبار غير صالح؛ اكتبه جوالاً سعودياً مثل 05XXXXXXXX." };
+      if (!out.includes(phone)) out.push(phone);
+    }
+    if (out.length > TEST_PHONES_MAX) return { error: `أرقام الاختبار ${TEST_PHONES_MAX} على الأكثر` };
+    patch.test_phones = out;
   }
 
   if (Object.keys(patch).length === 0) return { error: "لا توجد حقول للتحديث" };

@@ -13,6 +13,7 @@ import {
   cleanFilters,
   contactsSearchBody,
   createdSkippedNote,
+  previewSkippedNote,
   countInvalid,
   decodeCsvBytes,
   extraFiltersLabel,
@@ -342,6 +343,33 @@ test("the campaign pages (builder C's gap): the room left uses the server's dail
   const create = readFileSync(new URL("./CampaignCreate.tsx", import.meta.url), "utf8");
   assert.ok(create.includes("const limit = dailyLimit ?? settings?.daily_limit ?? null;"), "the server's number first");
   assert.ok(create.includes("onCreated(r.body.campaign, r.body.skipped ?? null)"), "skipped reaches the result notice");
+});
+
+// Owner's note 4 (2026-12-08): the confirmation said "10 recipients" while
+// the create then dropped those who already had the template.
+test("previewSkippedNote: the confirmation names who will not receive it, only the non-zero reasons", () => {
+  assert.equal(previewSkippedNote({ optedOut: 0, alreadySent: 0, missing: 0 }), null);
+  assert.equal(previewSkippedNote(null), null);
+  const note = previewSkippedNote({ optedOut: 1, alreadySent: 4, missing: 0 }) ?? "";
+  assert.match(note, /^لن يصل القالب إلى: /);
+  assert.match(note, /4 وصلهم هذا القالب من قبل/);
+  assert.match(note, /1 أوقفوا رسائل العرض/);
+  assert.doesNotMatch(note, /حُذف/);
+});
+
+test("note 4 — the create form confirms the server's count (dryRun) and offers the super admin's re-test", () => {
+  const create = readFileSync(new URL("./CampaignCreate.tsx", import.meta.url), "utf8");
+  assert.ok(create.includes("dryRun: true"), "the confirmation asks the server who would receive it");
+  assert.ok(create.includes("preview.eligible"), "the count shown is the server's");
+  assert.ok(create.includes("previewSkippedNote("), "and who is left out");
+  assert.match(create, /disabled=\{!ack \|\| creating \|\| !preview \|\| previewBusy \|\| preview\.eligible === 0\}/, "no create before the count arrived, nor for nobody");
+  assert.ok(create.includes("preview?.retestOffer || retest"), "the re-test box shows only when the server offers it");
+  assert.match(create, /retest,\s*\n/, "create sends the choice");
+  assert.equal(create.includes("{fmtNum(recipients)}</span> بالضبط"), false, "the picked count is no longer presented as the recipients");
+  const settings = readFileSync(new URL("./SettingsTab.tsx", import.meta.url), "utf8");
+  assert.ok(settings.includes("test_phones"), "the test numbers field");
+  assert.ok(settings.includes("disabled={!superAdmin}"), "editable by a super admin only");
+  assert.ok(settings.includes("...(superAdmin && testPhonesSupported ? { test_phones:"), "only a super admin's save carries them");
 });
 
 // Owner's live test (2026-12-07): 12 replies showed as empty cards — they were
