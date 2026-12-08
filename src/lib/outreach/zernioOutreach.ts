@@ -30,6 +30,11 @@
  *   500 / 501 / any other 5xx              → failed (Zernio may have accepted it)
  *   our timeout / a mid-request socket end → failed: timeout_unknown / network_unknown
  *
+ * READS (listTemplates, fetchConversationStatuses) are different — owner's
+ * note 3 (2026-12-08): a 502 / 503 / 504 or a connect-phase error is asked
+ * again up to twice (READ_RETRY_WAITS_MS) inside the call's own time cap
+ * (callZernioRead). Sends are never repeated in place.
+ *
  * Relative imports only, so `node --test` loads it. It imports node:crypto
  * (the signature), so a client component takes only TYPES from here
  * (`import type`); the routes and the webhook take the values.
@@ -441,6 +446,43 @@ async function callZernio(
   }
 }
 
+/**
+ * Owner's note 3 (2026-12-08): a transient gateway answer (502 / 503 / 504)
+ * or a connect-phase network error on an idempotent READ — the status pull,
+ * the template list — is asked again, at most twice, after these short waits.
+ * All tries share the call's own time cap: a retry whose wait (plus a minimal
+ * try) would pass it is not made. Sends (sendTemplate, sendText, sendMedia)
+ * never come through here: a send is never repeated in place.
+ */
+export const READ_RETRY_WAITS_MS: readonly number[] = Object.freeze([300, 700]);
+/** The least time left for a retry to be worth making. */
+const READ_RETRY_MIN_TRY_MS = 250;
+
+function transientRead(r: CallResult): boolean {
+  if (r.kind === "response") return r.status === 502 || r.status === 503 || r.status === 504;
+  return r.kind === "network" && !!r.code && CONNECT_PHASE_CODES.has(r.code);
+}
+
+async function callZernioRead(
+  fetchImpl: OutreachFetch,
+  url: string,
+  init: { method: "GET"; headers: Record<string, string> },
+  timeoutMs: number,
+  sleep: (ms: number) => Promise<void>,
+): Promise<CallResult> {
+  const deadline = Date.now() + timeoutMs;
+  let r = await callZernio(fetchImpl, url, init, timeoutMs);
+  for (const wait of READ_RETRY_WAITS_MS) {
+    if (!transientRead(r)) return r;
+    if (deadline - Date.now() < wait + READ_RETRY_MIN_TRY_MS) return r;
+    await sleep(wait);
+    r = await callZernio(fetchImpl, url, init, Math.max(1, deadline - Date.now()));
+  }
+  return r;
+}
+
+const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 function headersFor(apiKey: string, extra: Record<string, string> = {}): Record<string, string> {
   return { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", Accept: "application/json", ...extra };
 }
@@ -555,13 +597,15 @@ export async function listTemplates(input: {
   env: ZernioEnv;
   fetchImpl: OutreachFetch;
   timeoutMs?: number;
+  /** injectable for tests (the note-3 retry waits) */
+  sleep?: (ms: number) => Promise<void>;
 }): Promise<{ ok: true; templates: unknown[] } | { ok: false; error: string; httpStatus: number | null; unavailable?: true }> {
   const config = readZernioConfig(input.env);
   if (!config.ready || !config.apiKey || !config.accountId) {
     return { ok: false, error: "zernio_unconfigured", httpStatus: null, unavailable: true };
   }
   const url = `${ZERNIO_API_BASE}/whatsapp/templates?accountId=${encodeURIComponent(config.accountId)}`;
-  const r = await callZernio(input.fetchImpl, url, { method: "GET", headers: headersFor(config.apiKey) }, input.timeoutMs ?? LIST_TIMEOUT_MS);
+  const r = await callZernioRead(input.fetchImpl, url, { method: "GET", headers: headersFor(config.apiKey) }, input.timeoutMs ?? LIST_TIMEOUT_MS, input.sleep ?? realSleep);
   if (r.kind === "timeout") return { ok: false, error: "timeout", httpStatus: null };
   if (r.kind === "network") return { ok: false, error: `network${r.code ? `: ${r.code}` : ""}`, httpStatus: null };
   if (!r.ok) return { ok: false, error: zernioErrorText(r.status, r.body), httpStatus: r.status };
@@ -682,14 +726,15 @@ export async function fetchConversationStatuses(input: {
   const sinceMs = input.since ? Date.parse(input.since) : NaN;
   const maxPages = want.size > 0 ? Math.max(1, Math.min(input.maxPages ?? STATUS_MAX_PAGES, 10)) : 1;
 
-  const sleep = input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep = input.sleep ?? realSleep;
   const statuses: PulledStatus[] = [];
   let rateLimited = false;
   let cursor: string | null = null;
   for (let page = 0; page < maxPages; page++) {
     if (page > 0) await sleep(STATUS_PAGE_GAP_MS);
     const url = cursor ? `${base}&cursor=${encodeURIComponent(cursor)}` : base;
-    const r = await callZernio(input.fetchImpl, url, { method: "GET", headers: headersFor(config.apiKey) }, input.timeoutMs ?? STATUS_TIMEOUT_MS);
+    // note 3: a transient 502 / 503 / 504 is asked again inside this page's cap
+    const r = await callZernioRead(input.fetchImpl, url, { method: "GET", headers: headersFor(config.apiKey) }, input.timeoutMs ?? STATUS_TIMEOUT_MS, sleep);
     if (r.kind !== "response" || !r.ok) {
       if (page > 0) {
         // keep what the earlier pages found; a 429 still stops the caller's round

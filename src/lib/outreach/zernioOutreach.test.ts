@@ -12,6 +12,7 @@ import { createHmac } from "node:crypto";
 import {
   buildParams,
   fetchConversationStatuses,
+  READ_RETRY_WAITS_MS,
   STATUS_PAGE_GAP_MS,
   greetingName,
   isCampaignTemplate,
@@ -529,3 +530,91 @@ test("status pull: pages are spaced like conversations, and a later 429 stops th
   const r2 = await fetchConversationStatuses({ env: ENV, fetchImpl: ok.fetchImpl, conversationId: "c", wantIds: ["x"], sleep });
   assert.equal(r2.ok && r2.rateLimited, false);
 });
+
+// Owner's note 3 (2026-12-08): a transient 502 on the first «تحديث الحالات».
+// An idempotent READ (the status pull, the template list) is asked again —
+// at most twice more, short waits, inside the call's own time cap. A send is
+// never repeated here (sendTemplate still answers "retry" to its queue).
+test("note 3: a read that gets 502 / 503 / 504 or a connect-phase error is asked again, then succeeds", async () => {
+  const slept: number[] = [];
+  const sleep = async (ms: number) => {
+    slept.push(ms);
+  };
+  const page = { messages: [msg("wamid.1", "2026-12-07T15:00:00Z", "read")], pagination: { hasMore: false } };
+  const f = seqFetch([{ __status: 502 }, netErrorWithCode("ECONNREFUSED"), page]);
+  const r = await fetchConversationStatuses({ env: ENV, fetchImpl: f.fetchImpl, conversationId: "c", sleep });
+  assert.equal(f.calls.length, 3, "the same GET three times");
+  assert.ok(r.ok);
+  assert.deepEqual(r.ok && r.statuses.map((s) => s.ids[0]), ["wamid.1"]);
+  assert.deepEqual(slept, READ_RETRY_WAITS_MS.slice(0, 2), "short waits between tries");
+  assert.ok(READ_RETRY_WAITS_MS.every((w) => w <= 1000));
+
+  for (const s of [503, 504]) {
+    const g = seqFetch([{ __status: s }, page]);
+    const r2 = await fetchConversationStatuses({ env: ENV, fetchImpl: g.fetchImpl, conversationId: "c", sleep: noSleep });
+    assert.equal(g.calls.length, 2, String(s));
+    assert.ok(r2.ok, String(s));
+  }
+});
+
+test("note 3: bounded — three gateway errors in a row fail with the last one; 429, 4xx, 500 and a timeout are never retried", async () => {
+  const f = seqFetch([{ __status: 502 }, { __status: 502 }, { __status: 502 }, { __status: 200 }]);
+  const r = await fetchConversationStatuses({ env: ENV, fetchImpl: f.fetchImpl, conversationId: "c", sleep: noSleep });
+  assert.equal(f.calls.length, 3, "one call and two retries at most");
+  assert.deepEqual(r, { ok: false, error: "http_502", httpStatus: 502 });
+
+  for (const s of [429, 400, 404, 500]) {
+    const g = seqFetch([{ __status: s }, { messages: [] }]);
+    await fetchConversationStatuses({ env: ENV, fetchImpl: g.fetchImpl, conversationId: "c", sleep: noSleep });
+    assert.equal(g.calls.length, 1, `${s} is not a transient gateway error`);
+  }
+  const reset = seqFetch([netErrorWithCode("ECONNRESET"), { messages: [] }]);
+  await fetchConversationStatuses({ env: ENV, fetchImpl: reset.fetchImpl, conversationId: "c", sleep: noSleep });
+  assert.equal(reset.calls.length, 1, "only connect-phase network errors (nothing reached Zernio)");
+
+  const hang = fakeFetch("hang");
+  const t = await fetchConversationStatuses({ env: ENV, fetchImpl: hang.fetchImpl, conversationId: "c", timeoutMs: 30, sleep: noSleep });
+  assert.deepEqual(t, { ok: false, error: "timeout", httpStatus: null });
+  assert.equal(hang.calls.length, 1, "the time cap is spent: no retry");
+});
+
+test("note 3: the retries stay inside the call's time cap (no retry when the wait would pass it)", async () => {
+  const slow: OutreachFetch = (url, init) =>
+    new Promise((resolve, reject) => {
+      const t = setTimeout(() => resolve({ ok: false, status: 502, json: async () => null }), 40);
+      init.signal?.addEventListener("abort", () => {
+        clearTimeout(t);
+        reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+      });
+    });
+  let calls = 0;
+  const counted: OutreachFetch = (url, init) => {
+    calls++;
+    return slow(url, init);
+  };
+  const started = Date.now();
+  const r = await fetchConversationStatuses({ env: ENV, fetchImpl: counted, conversationId: "c", timeoutMs: 120, sleep: async (ms) => new Promise((res) => setTimeout(res, ms)) });
+  assert.equal(r.ok, false);
+  assert.ok(Date.now() - started < 400, "never runs past the cap by a whole retry wait");
+  assert.equal(calls, 1, "a 300 ms wait would pass the 120 ms cap");
+});
+
+test("note 3: listTemplates (a read) is retried the same way; sendTemplate and sendText (sends) never are", async () => {
+  const list = seqFetch([{ __status: 503 }, { templates: [LAWYER_FOUNDER] }]);
+  const r = await listTemplates({ env: ENV, fetchImpl: list.fetchImpl, sleep: noSleep });
+  assert.equal(list.calls.length, 2);
+  assert.ok(r.ok && r.templates.length === 1);
+
+  const send = seqFetch([{ __status: 502 }, { data: { messageId: "wamid.2" } }]);
+  const s = await sendTemplate(sendInput(send.fetchImpl));
+  assert.equal(send.calls.length, 1, "a send is never repeated in place");
+  assert.equal(s.kind, "retry", "R3: back to the queue");
+  const text = seqFetch([{ __status: 502 }, { data: { messageId: "wamid.3" } }]);
+  const t = await sendText({ env: ENV, fetchImpl: text.fetchImpl, conversationId: "c", text: "x" });
+  assert.equal(text.calls.length, 1);
+  assert.equal(t.ok, false);
+});
+
+function netErrorWithCode(code: string): Error {
+  return Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(code), { code }) });
+}
