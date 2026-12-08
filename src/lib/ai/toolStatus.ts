@@ -18,6 +18,7 @@ import { practiceKindFromRead } from "../auth/courtPracticeDecision.ts";
 import { readConsultantStanding } from "../auth/consultantScopeServer.ts";
 import { resolveToolRuntime, toolAvailability, toolNeedsLicence, toolRoleRefusal } from "./aiToolsConfig.ts";
 import { licenceRefusalBody, type VerifiedProviderDecision } from "../auth/verifiedProvider.ts";
+import { staffAwareUserTypeWith } from "../auth/platformStaff.ts";
 import { readAiToolsSetting } from "./runCore.ts";
 import type { AiToolSpec } from "./tools.ts";
 import { sayeghV2StaffRefusedWith } from "./sayeghV2Platform.ts";
@@ -48,7 +49,10 @@ export async function toolStatusWith(
   try {
     const { data: profile, error } = await rls.from("profiles").select("user_type").eq("id", userId).maybeSingle();
     if (error) return { usable: false };
-    const userType = typeof profile?.user_type === "string" ? profile.user_type : "";
+    const rawUserType = typeof profile?.user_type === "string" ? profile.user_type : "";
+    // Marketing role unlock (2026-12-07): the run path's staff-aware type — a marketing
+    // admin is an account with no type here, never the staff or switched-off tool.
+    const userType = await staffAwareUserTypeWith(admin, userId, rawUserType);
     // Art. 18: the same read and the same fail-open-to-advocate rule as the run path.
     const practiceKind =
       userType === "lawyer" || userType === "firm"

@@ -139,7 +139,8 @@ test("requireAdmin and assertRole refuse an admin whose session does not pass th
   const ac = src("src/lib/access-control.ts");
   assert.match(ac, /staffMfaGate\(/);
   const ar = src("src/lib/auth/assertRole.ts");
-  assert.match(ar, /userType === 'admin'[\s\S]{0,200}staffMfaGate\(/);
+  // marketing role unlock: the raw profiles.user_type, so a marketing admin meets the rule too
+  assert.match(ar, /rawUserType === 'admin'[\s\S]{0,200}staffMfaGate\(/);
 });
 
 test("the MFA API lives outside /api/v1/admin, and the page outside /dashboard/admin", () => {

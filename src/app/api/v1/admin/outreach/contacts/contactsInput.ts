@@ -73,6 +73,8 @@ export function parsePick(body: unknown): { filters: OutreachFilters; limit: num
   if ("error" in parsed) return parsed;
   const filters = parsed.filters;
   delete filters.includeOptedOut;
+  // optedOutOnly stays (20261231_20): without includeOptedOut it matches no row,
+  // so «هم فقط» picks nobody instead of silently picking everyone else.
   return { filters, limit, random: b.random === true };
 }
 

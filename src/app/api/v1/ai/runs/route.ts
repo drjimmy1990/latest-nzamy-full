@@ -1,6 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireApiUser } from "@/lib/auth/apiAuth";
+import { staffAwareUserTypeOf } from "@/lib/access-control";
 import { practiceKindFromRead } from "@/lib/auth/courtPracticeDecision";
 import { callN8n } from "@/lib/ai/n8nClient";
 import { embedQueryWithin, graphRagEnabled } from "@/lib/ai/graphRagSwitch";
@@ -164,7 +165,10 @@ export async function POST(request: NextRequest) {
       .select("user_type, display_name")
       .eq("id", user.id)
       .maybeSingle();
-    const userType = typeof profile?.user_type === "string" ? profile.user_type : "";
+    const rawUserType = typeof profile?.user_type === "string" ? profile.user_type : "";
+    // Marketing role unlock (2026-12-07): a marketing admin runs as an account with no type —
+    // no staff tool, no free run, no skipped licence.
+    const userType = await staffAwareUserTypeOf(user.id, rawUserType);
     // Art. 18: the same read and the same fail-open-to-advocate rule as
     // assertCourtPractice (a firm account has no lawyer_profiles row).
     const practice =

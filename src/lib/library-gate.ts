@@ -32,6 +32,7 @@ import { NextResponse } from "next/server";
 import {
   getLibraryStatus,
   requireAdmin,
+  staffMayActAsPlatformStaff,
   LIBRARY_CLOSED_DEFAULT_MESSAGE,
 } from "@/lib/access-control";
 import { libraryAccountGate } from "@/lib/library/accountAccessServer";
@@ -47,9 +48,10 @@ export async function libraryGate(opts: { accountLock?: boolean } = {}): Promise
   const state = await getLibraryStatus();
   if (!state.closed) return opts.accountLock === false ? null : libraryAccountGate();
 
-  // Closed — admins still get through.
+  // Closed — platform staff still gets through (marketing role unlock, 2026-12-07:
+  // not a marketing account, which is an admin only to sign in to the console).
   const admin = await requireAdmin();
-  if (admin.isAdmin) return null; // an admin's account is never locked either
+  if (admin.isAdmin && (await staffMayActAsPlatformStaff(admin.userId, "admin"))) return null; // staff's account is never locked either
 
   return NextResponse.json(
     {

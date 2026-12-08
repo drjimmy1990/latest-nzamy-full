@@ -18,12 +18,14 @@
  * an interrupted import stays «لم يكتمل» in the list.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowClockwise, CheckCircle, FileCsv, UploadSimple, Warning } from "@phosphor-icons/react";
+import { ArrowClockwise, CheckCircle, DownloadSimple, FileCsv, UploadSimple, Warning } from "@phosphor-icons/react";
 import {
+  IMPORT_COLUMN_GUIDE,
   detectFormat,
   maskPhone,
   parseCsv,
   rowsToContacts,
+  sampleImportCsv,
   type ImportFormat,
   type OutreachContactInput,
 } from "@/lib/outreach/contactImport";
@@ -67,6 +69,62 @@ interface Upload {
 
 const isTransient = (status: number) => status === 0 || status === 408 || status === 429 || status >= 500;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** «تنزيل نموذج CSV»: the sample file (its example phones are placeholders, so an unchanged upload adds nobody). */
+function downloadSample() {
+  const url = URL.createObjectURL(new Blob([sampleImportCsv()], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "نموذج_قائمة_المحامين.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Cols({ names }: { names: readonly string[] }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {names.map((n) => (
+        <code key={n} className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-zinc-200">
+          {n}
+        </code>
+      ))}
+    </span>
+  );
+}
+
+/** The columns the importer reads (IMPORT_COLUMN_GUIDE), so the owner can prepare any list. */
+function ColumnGuide() {
+  const g = IMPORT_COLUMN_GUIDE;
+  return (
+    <details className="mt-3 rounded-xl border border-white/[0.06] bg-zinc-950/30 p-3 text-[12px] leading-6 text-zinc-300">
+      <summary className="cursor-pointer font-bold text-[#C8A762]">الأعمدة التي تقرؤها الصفحة</summary>
+      <div className="mt-2 space-y-3">
+        <div>
+          <p className="font-bold text-zinc-200">أي قائمة (الحد الأدنى: عمود اسم وعمود جوال)</p>
+          <p className="mt-1">عمود الاسم، أحد هذه:</p>
+          <Cols names={g.generic.name} />
+          <p className="mt-1">عمود الجوال، أحد هذه (يُقبل الرقم بصيغة 05… أو 9665… أو رابط واتساب):</p>
+          <Cols names={g.generic.phone} />
+          <p className="mt-1">أعمدة اختيارية تُقرأ إن وُجدت:</p>
+          <Cols names={g.generic.optional.map((o) => o.header)} />
+          <p className="mt-1 text-zinc-400">أي عمود آخر يُحفظ مع جهة الاتصال كما هو تحت اسمه. ومن له رقم رخصة يُعدّ محامياً.</p>
+        </div>
+        <div>
+          <p className="font-bold text-zinc-200">{IMPORT_FORMAT_AR.gold}</p>
+          <p className="mt-1">تُعرف بوجود هذه الأعمدة كلها:</p>
+          <Cols names={g.gold.required} />
+        </div>
+        <div>
+          <p className="font-bold text-zinc-200">{IMPORT_FORMAT_AR.firms}</p>
+          <p className="mt-1">تُعرف بعمود «{g.firms.name}» مع أحد أعمدة الجوال:</p>
+          <Cols names={g.firms.phones} />
+        </div>
+      </div>
+    </details>
+  );
+}
 
 export default function ImportTab({ onImported }: { onImported: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -283,7 +341,12 @@ export default function ImportTab({ onImported }: { onImported: () => void }) {
               ملف آخر
             </button>
           ) : null}
+          <button type="button" className={btnGhost} onClick={downloadSample}>
+            <DownloadSimple size={14} /> تنزيل نموذج CSV
+          </button>
         </div>
+
+        <ColumnGuide />
 
         {parsing ? <div className="mt-3"><Loading label="جارٍ قراءة الملف…" /></div> : null}
         {parseError ? <div className="mt-3"><Notice tone="error">{parseError}</Notice></div> : null}

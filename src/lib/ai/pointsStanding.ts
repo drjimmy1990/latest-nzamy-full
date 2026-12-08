@@ -15,6 +15,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aiToolPointRange, PRICED_AI_TOOL_IDS, type PricedAiToolId } from "./toolPointsDisplay.ts";
+import { staffAwareUserTypeWith } from "../auth/platformStaff.ts";
 import { FOUNDER_DRAFTER_TOOL, FOUNDER_OUTPUT_TOOLS, type FounderOutputTool } from "../membership/founderPlan.ts";
 
 export function isPricedAiToolId(v: unknown): v is PricedAiToolId {
@@ -132,7 +133,9 @@ export async function toolPointsWith(
   try {
     const profile = await rls.from("profiles").select("user_type").eq("id", userId).maybeSingle();
     if (profile.error) return null;
-    const exempt = (profile.data as { user_type?: unknown } | null)?.user_type === "admin";
+    const rawType = (profile.data as { user_type?: unknown } | null)?.user_type;
+    // Marketing role unlock (2026-12-07): only platform staff is exempt; a marketing admin pays like anyone.
+    const exempt = rawType === "admin" && (await staffAwareUserTypeWith(admin, userId, "admin")) === "admin";
     if (exempt) return { charged: false, available: null };
 
     const setting = await admin.from("platform_settings").select("value").eq("key", "points_enforcement").maybeSingle();

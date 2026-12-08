@@ -8,7 +8,17 @@
 import { useState } from "react";
 import { Funnel, Plus, X } from "@phosphor-icons/react";
 import { REGION_CODES, REGION_LABELS_AR, type RegionCode } from "@/lib/outreach/saudiRegions";
-import { REPLY_KIND_AR, SOURCE_AR, activeFilterCount, extraFiltersLabel, fmtNum } from "./outreachUi";
+import {
+  REPLY_KIND_AR,
+  SOURCE_AR,
+  activeFilterCount,
+  extraFiltersLabel,
+  fmtNum,
+  optOutModeOf,
+  withOptOutMode,
+  withReplied,
+  type OptOutMode,
+} from "./outreachUi";
 import type { Facets, OutreachFilters } from "./types";
 import { btnGhost, btnPrimary, inputCls, labelCls } from "./ui";
 
@@ -172,13 +182,19 @@ export default function FiltersPanel({ value: f, onChange, facets, onApply, onRe
           <label className={labelCls} htmlFor="of-replied">
             الردود
           </label>
-          <select id="of-replied" className={inputCls} value={f.replied ?? "any"} onChange={(e) => set({ replied: e.target.value as OutreachFilters["replied"] })}>
+          <select
+            id="of-replied"
+            className={inputCls}
+            value={f.replied ?? "any"}
+            onChange={(e) => onChange(withReplied(f, e.target.value as NonNullable<OutreachFilters["replied"]>))}
+          >
             <option value="any">الكل</option>
             <option value="none">لم يردّوا</option>
             <option value="any_reply">ردّوا بأي شيء</option>
             <option value="video_brochure">{REPLY_KIND_AR.video_brochure}</option>
             <option value="call_request">{REPLY_KIND_AR.call_request}</option>
             <option value="text">{REPLY_KIND_AR.text}</option>
+            <option value="stop">{REPLY_KIND_AR.stop}</option>
           </select>
         </div>
         <div>
@@ -196,11 +212,21 @@ export default function FiltersPanel({ value: f, onChange, facets, onApply, onRe
             <option value="yes">مسجّلون (رقمهم في حساب على المنصة)</option>
           </select>
         </div>
-        <div className="flex items-end">
-          <label className="flex items-center gap-2 text-[12px] text-zinc-300">
-            <input type="checkbox" checked={!!f.includeOptedOut} onChange={(e) => set({ includeOptedOut: e.target.checked })} />
-            إظهار من أوقفوا العرض أيضاً
+        <div>
+          <label className={labelCls} htmlFor="of-optout">
+            من أوقفوا العرض
           </label>
+          <select
+            id="of-optout"
+            className={inputCls}
+            value={optOutModeOf(f)}
+            onChange={(e) => onChange(withOptOutMode(f, e.target.value as OptOutMode))}
+          >
+            <option value="hide">إخفاؤهم</option>
+            <option value="show">إظهارهم مع غيرهم</option>
+            <option value="only">هم فقط</option>
+          </select>
+          <p className="mt-1 text-[10px] leading-4 text-zinc-500">لا يدخل في أي دفعة إرسال مهما كان الاختيار.</p>
         </div>
       </div>
 

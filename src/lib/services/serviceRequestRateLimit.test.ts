@@ -182,7 +182,8 @@ test("POST /api/v1/service-requests wiring: limited before the insert; own recor
   // the same test as the database's (20261228_30), not the requested scope.
   assert.ok(post.includes('const lawyerSide = actorType === "lawyer" || actorType === "firm" || entityIds.firmId != null;'));
   assert.ok(post.includes("const ownRecord = selfFiled && lawyerSide;"));
-  assert.ok(block.includes("ownRecord || actorType === \"admin\""), "a lawyer's own record and an admin pass");
+  // marketing role unlock (2026-12-07): an admin passes only as platform staff (20261231_10 likewise)
+  assert.ok(block.includes("ownRecord || (actorType === \"admin\" && (await staffMayActAsPlatformStaff(user.id, \"admin\")))"), "a lawyer's own record and platform staff pass");
   assert.ok(block.includes("await serviceRequestLimitRefusal(await createServiceClient(), user.id, Date.now(), lawyerSide)"), "counted with the service role on the session's id");
   // the replay of a create already stored answers with that row
   assert.ok(block.includes('if (typeof requestData.id === "string")'));

@@ -31,9 +31,16 @@ export type OutreachFilters = {
   template?: string;
   /** Only with a template; absent → "not_sent" (review C1). */
   templateMode?: "sent" | "not_sent";
-  replied?: "any" | "none" | "any_reply" | "video_brochure" | "call_request" | "text";
+  /** "stop" needs 20261231_20; those contacts are opted out, so the list sends includeOptedOut with it. */
+  replied?: "any" | "none" | "any_reply" | "video_brochure" | "call_request" | "text" | "stop";
   registered?: "any" | "yes" | "no";
   includeOptedOut?: boolean; // list view only; pick always excludes
+  /**
+   * Only the opted-out (20261231_20). The list sends it with includeOptedOut.
+   * The pick drops includeOptedOut and KEEPS this key, so «هم فقط» matches no
+   * row; dropping it there too would pick everyone who is not opted out.
+   */
+  optedOutOnly?: boolean;
   order?: "name" | "last_sent_desc" | "created_desc";
 };
 
@@ -48,7 +55,7 @@ export const FILTERS_INPUT_MAX = 16_000;
 const KINDS = ["any", "lawyer", "firm"] as const;
 const SENT = ["any", "never", "ever"] as const;
 const TEMPLATE_MODES = ["sent", "not_sent"] as const;
-const REPLIED = ["any", "none", "any_reply", "video_brochure", "call_request", "text"] as const;
+const REPLIED = ["any", "none", "any_reply", "video_brochure", "call_request", "text", "stop"] as const;
 const REGISTERED = ["any", "yes", "no"] as const;
 const ORDERS = ["name", "last_sent_desc", "created_desc"] as const;
 const SOURCES = ["gold", "firms", "generic", "manual"] as const;
@@ -139,6 +146,7 @@ export function sanitizeFilters(x: unknown): OutreachFilters {
   const registered = oneOf(o.registered, REGISTERED);
   if (registered) f.registered = registered;
   if (o.includeOptedOut === true) f.includeOptedOut = true;
+  if (o.optedOutOnly === true) f.optedOutOnly = true;
   const order = oneOf(o.order, ORDERS);
   if (order) f.order = order;
   return f;

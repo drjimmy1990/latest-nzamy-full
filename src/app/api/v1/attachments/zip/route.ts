@@ -6,8 +6,9 @@ import { assertRole } from "@/lib/auth/assertRole";
 import { mayDownloadRequestFiles } from "@/lib/requestFileAccess";
 import { checkZipCaps, isZipScope, type ZipScope } from "@/lib/attachmentsZipShared";
 import { staffMfaGate } from "@/lib/auth/staffMfaServer";
-import { readStaffRole } from "@/lib/access-control";
-import { staffDecision } from "@/lib/auth/staffDecision";
+import { platformStaffStandingOf } from "@/lib/access-control";
+import { STAFF_CHECK_UNAVAILABLE_AR } from "@/lib/auth/staffDecision";
+import type { PlatformStaffStanding } from "@/lib/auth/platformStaff";
 import { clientContractVersions } from "../../client/contracts/_clientRead";
 import {
   archiveFileName,
@@ -121,23 +122,18 @@ async function listRequestFiles(requestId: string): Promise<Listing> {
     const mfa = await staffMfaGate(supabase, user);
     if (!mfa.ok) return { response: NextResponse.json({ error: mfa.error, code: mfa.code }, { status: 403 }) };
   }
-  if (!mayDownloadRequestFiles(order, user.id, userType)) {
+  const isParty = order.requester_user_id === user.id || order.assigned_to === user.id;
+  // Review I1 / marketing role unlock: the admin path (not a party) is the
+  // shared platform-staff check (access-control's platformStaffStandingOf),
+  // the same answer the single-file and deliverable routes give. A marketing
+  // account is refused like any stranger; super_admin, operations, auditor and
+  // partner_ops keep today's access; an unread role is a 503, never the files.
+  const standing: PlatformStaffStanding = userType === "admin" ? await platformStaffStandingOf(user.id, "admin") : "not_staff";
+  if (!mayDownloadRequestFiles(order, user.id, standing === "staff")) {
+    if (standing === "unavailable") return { response: NextResponse.json({ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 }) };
     return { response: NextResponse.json({ error: "غير مصرح" }, { status: 403 }) };
   }
-
-  const isParty = order.requester_user_id === user.id || order.assigned_to === user.id;
-  // Review I1: the admin path (not a party) needs the staff `read` action,
-  // through requireStaff's own role read. A marketing account (outreach.manage
-  // only) is refused; super_admin, auditor and partner_ops keep today's access;
-  // an unread role is a 503, never the files.
-  if (userType === "admin" && !isParty) {
-    const staff = await readStaffRole(user.id);
-    const decision = staffDecision({ isAdmin: true, ...staff }, "read");
-    if (!decision.allowed) {
-      return { response: NextResponse.json({ error: decision.error }, { status: decision.status }) };
-    }
-  }
-  const lister = userType === "admin" && !isParty ? admin : supabase;
+  const lister = standing === "staff" && !isParty ? admin : supabase;
   const { data: rows, error } = await lister
     .from("attachments")
     .select("request_id, owner_user_id, folder_owner_id, file_name, storage_path, size_bytes, deleted_at")

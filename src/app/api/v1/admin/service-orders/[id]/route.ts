@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/server";
-import { requireStaff } from "@/lib/access-control";
+import { platformStaffStandingOf, requireStaff } from "@/lib/access-control";
+import { STAFF_CHECK_UNAVAILABLE_AR } from "@/lib/auth/staffDecision";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { recordEvent, RequestEvent } from "@/lib/events";
 import { recordNotification } from "@/lib/notify";
@@ -309,6 +310,18 @@ export async function PATCH(
         .eq("id", assigneeUserId)
         .maybeSingle();
       if (!assignee || assignee.user_type !== "admin") {
+        return NextResponse.json(
+          { error: "لا يمكن توجيه الطلب إلا لعضو من فريق الإدارة" },
+          { status: 400 },
+        );
+      }
+      // Marketing role unlock (2026-12-07): the assignee may open the client's files and
+      // upload the deliverable, so it must act as platform staff — never a marketing account.
+      const standing = await platformStaffStandingOf(assigneeUserId, assignee.user_type as string);
+      if (standing === "unavailable") {
+        return NextResponse.json({ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 });
+      }
+      if (standing !== "staff") {
         return NextResponse.json(
           { error: "لا يمكن توجيه الطلب إلا لعضو من فريق الإدارة" },
           { status: 400 },

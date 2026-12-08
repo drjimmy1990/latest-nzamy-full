@@ -4,6 +4,9 @@ import { isAuthUnavailable, authUnavailableResponse } from '@/lib/auth/apiAuth';
 import { freezeStateFromUser, ACCOUNT_FROZEN_AR } from '@/lib/auth/accountFreeze';
 import { isSuspendedUser, ACCOUNT_SUSPENDED_AR, ACCOUNT_SUSPENDED_CODE } from '@/lib/auth/accountSuspension';
 import { staffMfaGate } from '@/lib/auth/staffMfaServer';
+import { platformStaffStandingOf } from '@/lib/access-control';
+import { roleGateOutcome } from '@/lib/auth/platformStaff';
+import { STAFF_CHECK_UNAVAILABLE_AR } from '@/lib/auth/staffDecision';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 
 type Ok = { ok: true; user: User; userType: string; supabase: SupabaseClient };
@@ -11,7 +14,16 @@ type Err = { ok: false; response: NextResponse };
 
 /**
  * Verifies the caller is authenticated AND (if `allowed` is given) that their
- * `profiles.user_type` is in `allowed`. `'admin'` is always permitted.
+ * `profiles.user_type` is in `allowed`. Platform staff (`'admin'`) is always
+ * permitted.
+ *
+ * Marketing role unlock (2026-12-07): "platform staff" is an admin whose
+ * staff role is not `marketing` (the shared check, access-control's
+ * platformStaffStandingOf). A marketing account still meets the admin MFA
+ * rule below, but is then reported as `userType: ''` — an account with no
+ * type — so it passes no role list and no route's `userType === 'admin'`
+ * branch (roleGateOutcome, src/lib/auth/platformStaff.ts). An admin whose role
+ * could not be read gets a 503, never a guess.
  *
  * Returns the cookie-scoped, RLS-enforced Supabase client so callers can reuse
  * it instead of re-creating one. This is defense-in-depth on top of RLS — it is
@@ -74,13 +86,14 @@ export async function assertRole(allowed?: string[]): Promise<Ok | Err> {
     .eq('id', user.id)
     .single();
 
-  const userType = profile?.user_type ?? '';
+  const rawUserType = profile?.user_type ?? '';
 
   // Owner item 18 (batch l7): `'admin'` passes every role list below, so an
   // admin whose session fails the two-step rule (enrolled but aal1, or not
   // enrolled while ADMIN_MFA_ENFORCE=required) is refused here, on every
-  // route this gate guards (src/lib/auth/staffMfa.ts).
-  if (userType === 'admin') {
+  // route this gate guards (src/lib/auth/staffMfa.ts). Every admin account,
+  // marketing included: the rule follows profiles.user_type.
+  if (rawUserType === 'admin') {
     const mfa = await staffMfaGate(supabase, user);
     if (!mfa.ok) {
       return {
@@ -90,12 +103,16 @@ export async function assertRole(allowed?: string[]): Promise<Ok | Err> {
     }
   }
 
-  if (
-    allowed &&
-    allowed.length > 0 &&
-    userType !== 'admin' &&
-    !allowed.includes(userType)
-  ) {
+  // Marketing role unlock: only platform staff passes as 'admin'.
+  const standing = rawUserType === 'admin' ? await platformStaffStandingOf(user.id, 'admin') : null;
+  const gate = roleGateOutcome({ userType: rawUserType, standing, allowed });
+  if (!gate.ok) {
+    if (gate.reason === 'unavailable') {
+      return {
+        ok: false,
+        response: NextResponse.json({ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 }),
+      };
+    }
     return {
       ok: false,
       response: NextResponse.json(
@@ -105,5 +122,5 @@ export async function assertRole(allowed?: string[]): Promise<Ok | Err> {
     };
   }
 
-  return { ok: true, user, userType, supabase };
+  return { ok: true, user, userType: gate.userType, supabase };
 }

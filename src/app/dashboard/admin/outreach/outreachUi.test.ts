@@ -22,6 +22,10 @@ import {
   isHttpsUrl,
   isSpreadsheetFile,
   mediaLabel,
+  optOutModeOf,
+  pickNoteOf,
+  withOptOutMode,
+  withReplied,
   mappingProblems,
   parseKeywords,
   sameFilters,
@@ -398,4 +402,55 @@ test("the page: tabs wrap, the sending banner sits below the mobile header, the 
   assert.equal(nav.includes("overflow-x-auto"), false, "no sideways scroll");
   assert.ok(page.includes("sticky top-[calc(56px+env(safe-area-inset-top))] z-20") && page.includes("lg:top-0"), "below the fixed mobile header");
   assert.ok(/if \(tab === "contacts"\) void loadFacets\(\)/.test(page), "the contacts tab reloads the facets");
+});
+
+/* ── «من أوقفوا العرض» and «طلب إيقاف العرض» in the contacts filters (20261231_20) ── */
+
+test("optOutModeOf / withOptOutMode: hide, show, only — only always carries includeOptedOut", () => {
+  assert.equal(optOutModeOf({}), "hide");
+  assert.equal(optOutModeOf({ includeOptedOut: true }), "show");
+  assert.equal(optOutModeOf({ includeOptedOut: true, optedOutOnly: true }), "only");
+  assert.equal(optOutModeOf({ optedOutOnly: true }), "only");
+  assert.deepEqual(withOptOutMode({ kind: "lawyer", includeOptedOut: true, optedOutOnly: true }, "hide"), { kind: "lawyer" });
+  assert.deepEqual(withOptOutMode({ optedOutOnly: true }, "show"), { includeOptedOut: true });
+  assert.deepEqual(withOptOutMode({}, "only"), { includeOptedOut: true, optedOutOnly: true });
+});
+
+test("withReplied: «طلب إيقاف العرض» shows the opted-out (they all are), other choices leave the mode alone", () => {
+  assert.deepEqual(withReplied({}, "stop"), { replied: "stop", includeOptedOut: true });
+  assert.deepEqual(withReplied({ includeOptedOut: true, optedOutOnly: true }, "stop"), { replied: "stop", includeOptedOut: true, optedOutOnly: true });
+  assert.deepEqual(withReplied({}, "call_request"), { replied: "call_request" });
+  assert.deepEqual(withReplied({ replied: "stop", includeOptedOut: true }, "any"), { replied: "any", includeOptedOut: true });
+});
+
+test("pickNoteOf: «هم فقط» blocks the pick; «طلب إيقاف العرض» with the opted-out shown says the pick leaves them out", () => {
+  assert.equal(pickNoteOf({}), null);
+  assert.equal(pickNoteOf({ includeOptedOut: true }), null);
+  assert.equal(pickNoteOf({ replied: "call_request", includeOptedOut: true }), null);
+  assert.equal(pickNoteOf({ includeOptedOut: true, optedOutOnly: true }), "only");
+  assert.equal(pickNoteOf({ replied: "stop", includeOptedOut: true, optedOutOnly: true }), "only");
+  // the list shows every stop-replier, the pick only those brought back in
+  assert.equal(pickNoteOf({ replied: "stop", includeOptedOut: true }), "stop");
+  assert.equal(pickNoteOf({ replied: "stop" }), null);
+});
+
+test("ContactsTab: the pick buttons follow pickNoteOf and say why", () => {
+  const src = readFileSync(new URL("./ContactsTab.tsx", import.meta.url), "utf8");
+  assert.match(src, /pickNoteOf\(applied\)/);
+  assert.ok(src.includes("لا يشمل الاختيار من أوقفوا العرض"));
+});
+
+test("cleanFilters: optedOutOnly always goes with includeOptedOut; activeFilterCount counts the pair once", () => {
+  assert.deepEqual(cleanFilters({ optedOutOnly: true }), { optedOutOnly: true, includeOptedOut: true });
+  assert.equal(activeFilterCount({ optedOutOnly: true, includeOptedOut: true }), 1);
+  assert.equal(activeFilterCount({ includeOptedOut: true }), 1);
+  assert.equal(activeFilterCount({ replied: "stop", includeOptedOut: true }), 2);
+});
+
+test("FiltersPanel offers «طلب إيقاف العرض» in الردود and the three opt-out modes", () => {
+  const src = readFileSync(new URL("./FiltersPanel.tsx", import.meta.url), "utf8");
+  assert.match(src, /value="stop"/);
+  assert.match(src, /withReplied\(/);
+  assert.match(src, /withOptOutMode\(/);
+  for (const m of ['value="hide"', 'value="show"', 'value="only"']) assert.ok(src.includes(m), m);
 });

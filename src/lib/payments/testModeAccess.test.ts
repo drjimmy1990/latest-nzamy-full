@@ -255,3 +255,20 @@ test("readTestModeAccess (l7 decision 3): a demo account (profiles.is_demo) is a
   assert.equal(await checkoutModeAllowed(db({ userType: "individual", demo: true }).client, "test", USER), true);
   assert.equal(await checkoutModeAllowed(db({ userType: "individual" }).client, "test", USER), false);
 });
+
+test("readTestModeAccess (marketing role unlock): a marketing admin is not staff for test mode; every other role is", async () => {
+  const withRole = (userType: string, role: string | null) =>
+    fakeDb((q) => {
+      if (q.table === "profiles") return { data: { user_type: userType, is_demo: false } };
+      if (q.table === "platform_staff") return { data: role === null ? null : { user_id: USER, staff_role: role } };
+      return { data: null };
+    }).client;
+  assert.deepEqual(await readTestModeAccess(withRole("admin", "marketing"), USER), { isStaff: false, isTestAccount: false });
+  for (const role of ["super_admin", "operations", "auditor", "partner_ops"]) {
+    assert.deepEqual(await readTestModeAccess(withRole("admin", role), USER), { isStaff: true, isTestAccount: false }, role);
+    assert.deepEqual(await readTestModeAccess(withRole("lawyer", role), USER), { isStaff: true, isTestAccount: false },
+      `${role}: a staff row still counts on its own, as before`);
+  }
+  assert.deepEqual(await readTestModeAccess(withRole("admin", null), USER), { isStaff: true, isTestAccount: false }, "an admin with no row (auditor)");
+  assert.deepEqual(await readTestModeAccess(withRole("lawyer", "marketing"), USER), { isStaff: false, isTestAccount: false });
+});
