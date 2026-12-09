@@ -159,6 +159,109 @@ export function withClaudeBranches(wf, { job, timeoutMs }) {
 }
 
 /**
+ * 10 Dec 2026: the document reader on Claude too. With a Claude model chosen,
+ * each «Analyze document» node gets the same switch as the text calls and,
+ * on its true side, two nodes: «Claude files · <name>» turns the prepared
+ * item's files into Claude blocks — a PDF as a document, a JPEG / PNG / WebP /
+ * GIF as an image, the app's text/plain (a .docx, .txt or .md it read) as a
+ * text document — before the prompt, reading the bytes from n8n's binary
+ * store (getBinaryDataBuffer: with filesystem storage the item holds only a
+ * reference); the type is the one the app sent (a storage download can come
+ * back as octet-stream). «<name> (Claude)» posts the request with the same
+ * retries and the same ways out as the Gemini reader. A type Claude cannot
+ * open throws, and the error output answers as a model error: nothing goes
+ * out half-read. The app caps a run at 22 MB and 30 pages (tools.ts), inside
+ * Claude's 32 MB request (base64 adds a third) and its PDF page limit.
+ */
+export const CLAUDE_FILES = String.raw`const b = $('Webhook').first().json.body;
+const item = $input.first();
+const keys = String(item.json.fields || '').split(',').map((k) => k.trim()).filter(Boolean);
+const sent = Array.isArray(b.files) ? b.files : [];
+const IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const typeOf = (s) => String(s || '').toLowerCase().split(';')[0].trim();
+const blocks = [];
+for (let i = 0; i < keys.length; i++) {
+  const key = keys[i];
+  const bin = item.binary && item.binary[key] ? item.binary[key] : {};
+  const f = sent[i] && typeof sent[i] === 'object' ? sent[i] : {};
+  const mime = typeOf(f.mime) || typeOf(bin.mimeType);
+  const title = String(f.name || bin.fileName || key).slice(0, 200);
+  const buf = await this.helpers.getBinaryDataBuffer(0, key);
+  if (mime === 'application/pdf') blocks.push({ type: 'document', title, source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') } });
+  else if (IMAGE.includes(mime)) blocks.push({ type: 'image', source: { type: 'base64', media_type: mime, data: buf.toString('base64') } });
+  else if (mime.startsWith('text/')) blocks.push({ type: 'document', title, source: { type: 'text', media_type: 'text/plain', data: buf.toString('utf8') } });
+  else throw new Error('file type not readable by Claude: ' + (mime || 'unknown'));
+}
+blocks.push({ type: 'text', text: String(item.json.prompt || '') });
+const model = String(b.model).replace(/^models\//, '');
+return [{ json: { claude: { model, max_tokens: __MAX__, messages: [{ role: 'user', content: blocks }], output_config: { effort: 'medium' } } } }];`;
+
+/** Every «Analyze document» node of a workflow behind a Claude switch (see above). */
+export function withClaudeReadBranches(wf) {
+  const reads = wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "analyze");
+  for (const doc of reads) {
+    const [x, y] = doc.position;
+    for (const n of wf.nodes) if (n.position[0] >= x) n.position = [n.position[0] + 440, n.position[1]];
+    const sw = {
+      id: `${doc.id}s`,
+      name: `Claude? · ${doc.name}`,
+      type: "n8n-nodes-base.if",
+      typeVersion: 2.2,
+      position: [x, y],
+      parameters: {
+        conditions: {
+          options: { caseSensitive: true, leftValue: "", typeValidation: "loose" },
+          conditions: [{ id: "claude", leftValue: CLAUDE_EXPR, rightValue: true, operator: { type: "boolean", operation: "true", singleValue: true } }],
+          combinator: "and",
+        },
+        options: {},
+      },
+    };
+    const max = doc.parameters.options.maxOutputTokens + CLAUDE_THINKING_ROOM.job;
+    const files = {
+      id: `${doc.id}f`,
+      name: `Claude files · ${doc.name}`,
+      type: "n8n-nodes-base.code",
+      typeVersion: 2,
+      position: [x + 220, y + 200],
+      onError: "continueErrorOutput",
+      parameters: { jsCode: CLAUDE_FILES.replace("__MAX__", String(max)) },
+    };
+    const claude = {
+      id: `${doc.id}c`,
+      name: `${doc.name} (Claude)`,
+      type: "n8n-nodes-base.httpRequest",
+      typeVersion: 4.2,
+      position: [x + 440, y + 200],
+      ...(doc.onError ? { onError: doc.onError } : {}),
+      ...(doc.retryOnFail ? { retryOnFail: true, maxTries: doc.maxTries, waitBetweenTries: doc.waitBetweenTries } : {}),
+      parameters: {
+        method: "POST",
+        url: CLAUDE_URL,
+        authentication: "genericCredentialType",
+        genericAuthType: "httpHeaderAuth",
+        sendHeaders: true,
+        headerParameters: { parameters: [{ name: "anthropic-version", value: "2023-06-01" }] },
+        sendBody: true,
+        specifyBody: "json",
+        jsonBody: "={{ JSON.stringify($json.claude) }}",
+        options: { timeout: 300000 },
+      },
+      credentials: { httpHeaderAuth: CREDENTIALS.anthropic },
+    };
+    doc.position = [x + 440, y - 100];
+    for (const conn of Object.values(wf.connections)) {
+      for (const out of conn.main ?? []) for (const c of out) if (c.node === doc.name) c.node = sw.name;
+    }
+    wf.connections[sw.name] = { main: [[{ node: files.name, type: "main", index: 0 }], [{ node: doc.name, type: "main", index: 0 }]] };
+    wf.connections[files.name] = { main: [[{ node: claude.name, type: "main", index: 0 }], [{ node: "Model error", type: "main", index: 0 }]] };
+    if (wf.connections[doc.name]) wf.connections[claude.name] = JSON.parse(JSON.stringify(wf.connections[doc.name]));
+    wf.nodes.push(sw, files, claude);
+  }
+  return wf;
+}
+
+/**
  * l26: a model call that fails (Gemini's «Service unavailable…», which failed
  * wargaming, communicate and contract-drafter on 2026-12-04) is tried again
  * before its error output answers. n8n retries a node that continues on error
@@ -1942,9 +2045,9 @@ function withProgressBranches(wf, { readingAfter, draftingAfter }) {
 
 /** The importable n8n workflow for one tool definition. */
 export function toWorkflow(def) {
-  if (def.kind === "docJob") return withProgressBranches(toDocJobWorkflow(def), { readingAfter: "Accepted 202", draftingAfter: ["Ready?"] });
+  if (def.kind === "docJob") return withProgressBranches(withClaudeReadBranches(toDocJobWorkflow(def)), { readingAfter: "Accepted 202", draftingAfter: ["Ready?"] });
   // 8 Dec: the Claude switches go in before the progress posts, which sit above their siblings.
-  if (def.kind === "caseJob") return withProgressBranches(withClaudeBranches(toCaseJobWorkflow(def), { job: true }), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
+  if (def.kind === "caseJob") return withProgressBranches(withClaudeBranches(withClaudeReadBranches(toCaseJobWorkflow(def)), { job: true }), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
   if (def.kind === "clauseJob") return withProgressBranches(withClaudeBranches(toClauseJobWorkflow(def), { job: true }), { draftingAfter: ["Outline ok?"] });
   return withClaudeBranches(toFastWorkflow(def), { job: false, timeoutMs: def.appWaitMs });
 }

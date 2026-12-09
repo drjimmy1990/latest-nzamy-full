@@ -131,8 +131,8 @@
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1,
       "position": [
-        1760,
-        200
+        2200,
+        100
       ],
       "onError": "continueErrorOutput",
       "retryOnFail": true,
@@ -167,7 +167,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1980,
+        2420,
         120
       ],
       "parameters": {
@@ -180,7 +180,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1980,
+        2420,
         -80
       ],
       "parameters": {
@@ -193,7 +193,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2200,
+        2640,
         -80
       ],
       "parameters": {
@@ -226,7 +226,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2420,
+        2860,
         -180
       ],
       "parameters": {
@@ -239,8 +239,8 @@
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1,
       "position": [
-        2640,
-        -180
+        3520,
+        -280
       ],
       "onError": "continueErrorOutput",
       "retryOnFail": true,
@@ -275,7 +275,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1980,
+        2420,
         300
       ],
       "parameters": {
@@ -288,7 +288,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1760,
+        2200,
         440
       ],
       "parameters": {
@@ -301,7 +301,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2200,
+        2640,
         300
       ],
       "retryOnFail": true,
@@ -378,7 +378,7 @@
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1,
       "position": [
-        1760,
+        2200,
         500
       ],
       "onError": "continueErrorOutput",
@@ -415,12 +415,188 @@
       }
     },
     {
+      "id": "j7s",
+      "name": "Claude? · Read",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "claude",
+              "leftValue": "={{ /^models\\/claude-[0-9a-z.-]+$/.test(String($('Webhook').first().json.body.model || '')) && String($('Webhook').first().json.body.model).length <= 80 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "j7f",
+      "name": "Claude files · Read",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        400
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "jsCode": "const b = $('Webhook').first().json.body;\nconst item = $input.first();\nconst keys = String(item.json.fields || '').split(',').map((k) => k.trim()).filter(Boolean);\nconst sent = Array.isArray(b.files) ? b.files : [];\nconst IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];\nconst typeOf = (s) => String(s || '').toLowerCase().split(';')[0].trim();\nconst blocks = [];\nfor (let i = 0; i < keys.length; i++) {\n  const key = keys[i];\n  const bin = item.binary && item.binary[key] ? item.binary[key] : {};\n  const f = sent[i] && typeof sent[i] === 'object' ? sent[i] : {};\n  const mime = typeOf(f.mime) || typeOf(bin.mimeType);\n  const title = String(f.name || bin.fileName || key).slice(0, 200);\n  const buf = await this.helpers.getBinaryDataBuffer(0, key);\n  if (mime === 'application/pdf') blocks.push({ type: 'document', title, source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') } });\n  else if (IMAGE.includes(mime)) blocks.push({ type: 'image', source: { type: 'base64', media_type: mime, data: buf.toString('base64') } });\n  else if (mime.startsWith('text/')) blocks.push({ type: 'document', title, source: { type: 'text', media_type: 'text/plain', data: buf.toString('utf8') } });\n  else throw new Error('file type not readable by Claude: ' + (mime || 'unknown'));\n}\nblocks.push({ type: 'text', text: String(item.json.prompt || '') });\nconst model = String(b.model).replace(/^models\\//, '');\nreturn [{ json: { claude: { model, max_tokens: 14000, messages: [{ role: 'user', content: blocks }], output_config: { effort: 'medium' } } } }];"
+      }
+    },
+    {
+      "id": "j7c",
+      "name": "Read (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        400
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.claude) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PJV8iDPVPFc8zhg9",
+          "name": "NZAMY Anthropic (x-api-key)"
+        }
+      }
+    },
+    {
+      "id": "j18s",
+      "name": "Claude? · Read again",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        -180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "claude",
+              "leftValue": "={{ /^models\\/claude-[0-9a-z.-]+$/.test(String($('Webhook').first().json.body.model || '')) && String($('Webhook').first().json.body.model).length <= 80 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "j18f",
+      "name": "Claude files · Read again",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        20
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "jsCode": "const b = $('Webhook').first().json.body;\nconst item = $input.first();\nconst keys = String(item.json.fields || '').split(',').map((k) => k.trim()).filter(Boolean);\nconst sent = Array.isArray(b.files) ? b.files : [];\nconst IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];\nconst typeOf = (s) => String(s || '').toLowerCase().split(';')[0].trim();\nconst blocks = [];\nfor (let i = 0; i < keys.length; i++) {\n  const key = keys[i];\n  const bin = item.binary && item.binary[key] ? item.binary[key] : {};\n  const f = sent[i] && typeof sent[i] === 'object' ? sent[i] : {};\n  const mime = typeOf(f.mime) || typeOf(bin.mimeType);\n  const title = String(f.name || bin.fileName || key).slice(0, 200);\n  const buf = await this.helpers.getBinaryDataBuffer(0, key);\n  if (mime === 'application/pdf') blocks.push({ type: 'document', title, source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') } });\n  else if (IMAGE.includes(mime)) blocks.push({ type: 'image', source: { type: 'base64', media_type: mime, data: buf.toString('base64') } });\n  else if (mime.startsWith('text/')) blocks.push({ type: 'document', title, source: { type: 'text', media_type: 'text/plain', data: buf.toString('utf8') } });\n  else throw new Error('file type not readable by Claude: ' + (mime || 'unknown'));\n}\nblocks.push({ type: 'text', text: String(item.json.prompt || '') });\nconst model = String(b.model).replace(/^models\\//, '');\nreturn [{ json: { claude: { model, max_tokens: 14000, messages: [{ role: 'user', content: blocks }], output_config: { effort: 'medium' } } } }];"
+      }
+    },
+    {
+      "id": "j18c",
+      "name": "Read again (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3520,
+        20
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.claude) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PJV8iDPVPFc8zhg9",
+          "name": "NZAMY Anthropic (x-api-key)"
+        }
+      }
+    },
+    {
       "id": "j14s",
       "name": "Claude? · Write",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1540,
+        1980,
         600
       ],
       "parameters": {
@@ -453,7 +629,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1760,
+        2200,
         700
       ],
       "onError": "continueErrorOutput",
@@ -609,7 +785,7 @@
       "main": [
         [
           {
-            "node": "Read",
+            "node": "Claude? · Read",
             "type": "main",
             "index": 0
           },
@@ -679,7 +855,7 @@
       "main": [
         [
           {
-            "node": "Read again",
+            "node": "Claude? · Read again",
             "type": "main",
             "index": 0
           }
@@ -777,6 +953,114 @@
       ]
     },
     "Write": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Model error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude? · Read": {
+      "main": [
+        [
+          {
+            "node": "Claude files · Read",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude files · Read": {
+      "main": [
+        [
+          {
+            "node": "Read (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Model error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Parse first read",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Model error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude? · Read again": {
+      "main": [
+        [
+          {
+            "node": "Claude files · Read again",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read again",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude files · Read again": {
+      "main": [
+        [
+          {
+            "node": "Read again (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Model error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read again (Claude)": {
       "main": [
         [
           {
