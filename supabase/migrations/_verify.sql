@@ -10558,3 +10558,39 @@ select 'lawyer_verified_at_sync: no lawyer whose lawyer_profiles.verification_st
                   where lp.verification_status = 'verified'
                     and p.verified_at is null), false) as ok;
 -- <<< verify:lawyer_verified_at_sync
+-- >>> verify:outreach_retest (owner reply 2026-12-08 note ٤: a super admin's re-test of a template to a TEST number)
+-- Run 20270101_10 BEFORE the deploy (the code falls back safely without it). Before it: f. After it: t.
+-- A later re-run of 20261230_10 (outreach_claim_next) puts the old body back: f again — run 20270101_10 again.
+-- Docker: supabase/tests/rls/outreach_retest.test.sql
+select 'outreach_retest: outreach_settings.test_phones (≤ 5, +9665…, CHECK) and outreach_campaigns.retest exist; outreach_claim_next waives «already sent» only for a re-test campaign to a number in test_phones, keeps the opt-out skip; still service role only, not definer (run 20270101_10)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, 'or (not (c.phone_e164 = any (v_tests))') > 0
+                    and pg_catalog.strpos(p.prosrc, 'when coalesce(v_camp.retest, false)') > 0
+                    and pg_catalog.strpos(p.prosrc, 'c.opted_out_at is not null') > 0
+                    and not p.prosecdef
+                    and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                    and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                    and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                    and exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.outreach_settings') and a.attname = 'test_phones' and not a.attisdropped)
+                    and exists (select 1 from pg_catalog.pg_constraint c
+                                 where c.conrelid = to_regclass('public.outreach_settings') and c.conname = 'outreach_settings_test_phones_check')
+                    and exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.outreach_campaigns') and a.attname = 'retest' and not a.attisdropped)
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.outreach_claim_next(uuid, uuid)')), false) as ok;
+-- <<< verify:outreach_retest
+-- >>> verify:outreach_auto_reply_media (owner package 2026-12-07 §3 item 2: the auto-reply sends a real video + PDF + the campaign link, per campaign kind; editable triggers)
+-- Run 20270101_20 BEFORE the deploy (the code falls back to the old text reply without it). Before it: f. After it: t.
+-- Docker: supabase/tests/rls/outreach_auto_reply_media.test.sql (+ outreach_auto_reply_media_rerun.test.sql)
+select 'outreach_auto_reply_media: outreach_settings.trigger_keywords (1..30, CHECK) and auto_replies (a non-empty object: founder and library seeded, CHECK) and outreach_campaigns.auto_reply_track (null | founder | library, CHECK) exist (run 20270101_20)' as check,
+       coalesce((select (select count(*) from pg_catalog.pg_constraint c
+                          where c.conname in ('outreach_settings_trigger_keywords_check', 'outreach_settings_auto_replies_check',
+                                              'outreach_campaigns_auto_reply_track_check')) = 3
+                    and exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.outreach_campaigns') and a.attname = 'auto_reply_track' and not a.attisdropped)
+                    and jsonb_typeof(to_jsonb(s) -> 'auto_replies') = 'object'
+                    and (to_jsonb(s) -> 'auto_replies') <> '{}'::jsonb
+                    and jsonb_array_length(to_jsonb(s) -> 'trigger_keywords') >= 1
+                   from public.outreach_settings s
+                  where s.id = 1), false) as ok;
+-- <<< verify:outreach_auto_reply_media

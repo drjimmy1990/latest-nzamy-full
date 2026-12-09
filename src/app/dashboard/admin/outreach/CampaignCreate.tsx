@@ -4,17 +4,26 @@
  * Creating a campaign for the contacts picked in «جهات الاتصال»:
  *   GET  templates                → { templates: OutreachTemplate[] } (approved only)
  *   POST media (multipart `file`) → { url }   header image, jpeg/png ≤ 5 MB
- *   POST campaigns { name, templateName, templateLanguage, mapping, headerMediaUrl, contactIds, filters }
+ *   POST campaigns { name, templateName, templateLanguage, mapping, headerMediaUrl, contactIds, filters, retest }
  *     → { campaign, skipped: { optedOut, alreadySent, missing } }
+ *   POST campaigns { …the same, dryRun: true } → { eligible, skipped, retestOffer } (nothing written)
  * The server re-fetches the template, builds each contact's params and drops
- * anyone who opted out meanwhile or was already sent this template (review C3);
- * the campaign's page then says who was left out. The confirmation shows the
- * room left today (GET campaigns' dailyLimit − sent24h). Creating does NOT send. Sending starts from
- * the campaign's page («بدء الإرسال»).
+ * anyone who opted out meanwhile or was already sent this template (review C3).
+ * Owner's note 4: the confirmation asks the server first (dryRun), so the
+ * count it shows is the count the create will queue, by the same rule, with
+ * who is left out and why; «إنشاء» waits for that count. When every picked
+ * contact is one of the super admin's test numbers and some already had the
+ * template, the server offers a re-test (retestOffer) and the box below sends
+ * it again to those numbers only. The confirmation also shows the room left
+ * today (GET campaigns' dailyLimit − sent24h). Creating does NOT send. Sending
+ * starts from the campaign's page («بدء الإرسال»).
+ * Owner's package 2026-12-07 §3 item 2: the campaign's kind for the
+ * auto-reply (autoReplyTrack — founder / library), preset from the
+ * template's name (trackOfTemplate), sent with the create.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowClockwise, ImageSquare, Trash, Warning } from "@phosphor-icons/react";
-import { call, jsonInit } from "./api";
+import { call, callIdempotent, jsonInit } from "./api";
 import {
   FIELD_AR,
   HEADER_FORMAT_AR,
@@ -24,15 +33,20 @@ import {
   mappingProblems,
   orderedSlots,
   previewParams,
+  previewSkippedNote,
 } from "./outreachUi";
 import type { CreateSkipped } from "./outreachUi";
 import TemplateView from "./TemplateView";
-import type { Campaign, OutreachSettings, OutreachTemplate, PickedSet, VarSource } from "./types";
+import { AUTO_REPLY_TRACKS, AUTO_REPLY_TRACK_AR, trackOfTemplate } from "@/lib/outreach/autoReplyMedia";
+import type { AutoReplyTrack, Campaign, OutreachSettings, OutreachTemplate, PickedSet, VarSource } from "./types";
 import { Loading, Notice, SectionTitle, btnDanger, btnGhost, btnPrimary, card, inputCls, labelCls } from "./ui";
 
 type FieldName = Extract<VarSource, { kind: "field" }>["field"];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const keyOf = (t: Pick<OutreachTemplate, "name" | "language">) => `${t.name}|${t.language}`;
+/** The server's answer to the confirmation's dryRun. */
+type Preview = { eligible: number; skipped: CreateSkipped; retestOffer: boolean };
+const NO_SKIPS: CreateSkipped = { optedOut: 0, alreadySent: 0, missing: 0 };
 
 type Props = {
   picked: PickedSet;
@@ -60,6 +74,14 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
   const [ack, setAck] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [retest, setRetest] = useState(false);
+  /** §3: the auto-reply this campaign's material requests get ("" → read from the template's name). */
+  const [track, setTrack] = useState<AutoReplyTrack | "">("");
+  /** A later dryRun (or a return to editing) makes an earlier answer stale. */
+  const previewSeq = useRef(0);
 
   const loadTemplates = async () => {
     setTplError(null);
@@ -90,10 +112,20 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
     };
   }, []);
 
-  // a new pick starts the confirmation over
-  useEffect(() => {
+  /** Back to editing: the server's count no longer matches what is on screen. */
+  function toEdit() {
+    previewSeq.current += 1;
     setStep("edit");
     setAck(false);
+    setPreview(null);
+    setPreviewBusy(false);
+    setPreviewError(null);
+    setRetest(false);
+  }
+
+  // a new pick starts the confirmation over
+  useEffect(() => {
+    toEdit();
     setCreateError(null);
   }, [picked.pickedAt]);
 
@@ -104,19 +136,18 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
 
   function chooseTemplate(key: string) {
     setTplKey(key);
-    setStep("edit");
-    setAck(false);
+    toEdit();
     setHeaderUrl(null);
     setUploadError(null);
     const t = (templates ?? []).find((x) => keyOf(x) === key);
     setMapping(t ? defaultMapping(t) : []);
+    setTrack(t ? trackOfTemplate(t.name) ?? "" : "");
     if (t && !nameTouched) setName(`${t.name} — ${fmtDay(new Date().toISOString())}`);
   }
 
   function setSlot(i: number, v: VarSource) {
     setMapping((m) => m.map((x, j) => (j === i ? v : x)));
-    setStep("edit");
-    setAck(false);
+    toEdit();
   }
 
   async function uploadHeader(file: File | undefined) {
@@ -140,24 +171,69 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
       return;
     }
     setHeaderUrl(r.body.url);
-    setStep("edit");
+    toEdit();
+  }
+
+  function campaignBody() {
+    if (!template) return null;
+    return {
+      name: name.trim(),
+      templateName: template.name,
+      templateLanguage: template.language,
+      mapping,
+      headerMediaUrl: template.header?.format === "IMAGE" ? headerUrl : null,
+      contactIds: picked.ids,
+      filters: picked.filters,
+      autoReplyTrack: track || null,
+    };
+  }
+
+  /** Owner's note 4: ask the server who the create would queue (nothing is written). */
+  async function loadPreview(withRetest: boolean) {
+    const body = campaignBody();
+    if (!body) return;
+    const seq = ++previewSeq.current;
+    setPreview(null);
+    setPreviewError(null);
+    setPreviewBusy(true);
+    // a read: safe to repeat on a passing 502
+    const r = await callIdempotent<{ eligible?: unknown; skipped?: CreateSkipped; retestOffer?: unknown }>(
+      "campaigns",
+      jsonInit("POST", { ...body, dryRun: true, retest: withRetest }),
+    );
+    if (seq !== previewSeq.current) return;
+    setPreviewBusy(false);
+    if (!r.ok || typeof r.body?.eligible !== "number") {
+      setPreviewError(r.ok ? "وصل رد غير متوقع عند حساب المستلمين." : r.error);
+      return;
+    }
+    setPreview({ eligible: r.body.eligible, skipped: r.body.skipped ?? NO_SKIPS, retestOffer: r.body.retestOffer === true });
+  }
+
+  function goConfirm() {
+    setStep("confirm");
     setAck(false);
+    setRetest(false);
+    setCreateError(null);
+    void loadPreview(false);
+  }
+
+  function chooseRetest(on: boolean) {
+    setRetest(on);
+    setAck(false);
+    void loadPreview(on);
   }
 
   async function create() {
-    if (!template || problems.length > 0 || !ack || creating) return;
+    const body = campaignBody();
+    if (!body || problems.length > 0 || !ack || creating || !preview || previewBusy || preview.eligible === 0) return;
     setCreating(true);
     setCreateError(null);
     const r = await call<{ campaign: Campaign; skipped?: CreateSkipped }>(
       "campaigns",
       jsonInit("POST", {
-        name: name.trim(),
-        templateName: template.name,
-        templateLanguage: template.language,
-        mapping,
-        headerMediaUrl: template.header?.format === "IMAGE" ? headerUrl : null,
-        contactIds: picked.ids,
-        filters: picked.filters,
+        ...body,
+        retest,
       }),
     );
     setCreating(false);
@@ -172,7 +248,10 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
   const limit = dailyLimit ?? settings?.daily_limit ?? null;
   const room = limit !== null && sent24h !== null ? Math.max(0, limit - sent24h) : null;
   const intervalS = settings ? settings.send_interval_ms / 1000 : null;
-  const minutes = intervalS ? Math.ceil((recipients * intervalS) / 60) : null;
+  /** The server's count once it arrived; the picked count until then. */
+  const count = preview?.eligible ?? recipients;
+  const minutes = intervalS ? Math.ceil((count * intervalS) / 60) : null;
+  const skippedNote = preview ? previewSkippedNote(preview.skipped) : null;
   const previewContacts: { id: string; full_name: string | null; city: string | null; office_name: string | null }[] =
     picked.sample.length > 0 ? picked.sample : [{ id: "none", full_name: null, city: null, office_name: null }];
   const canConfirm = !!template && problems.length === 0 && name.trim() !== "" && !uploadBusy && recipients > 0;
@@ -308,6 +387,21 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
                 <p className="text-[12px] text-zinc-400">لا متغيرات في هذا القالب.</p>
               )}
 
+              <div>
+                <label className={labelCls} htmlFor="camp-track">
+                  الرد الآلي عند طلب الفيديو والبروشور
+                </label>
+                <select id="camp-track" className={inputCls} value={track} onChange={(e) => setTrack(e.target.value as AutoReplyTrack | "")}>
+                  {AUTO_REPLY_TRACKS.map((t) => (
+                    <option key={t} value={t}>
+                      {AUTO_REPLY_TRACK_AR[t]}
+                    </option>
+                  ))}
+                  <option value="">حسب اسم القالب، وإلا الرد النصي العام</option>
+                </select>
+                <p className="mt-1 text-[11px] leading-5 text-zinc-500">اختير من اسم القالب؛ غيّره إن لم يطابق الحملة. ملفاته وروابطه في «الإعدادات».</p>
+              </div>
+
               {template.header?.format === "IMAGE" ? (
                 <div className="space-y-2">
                   <p className={labelCls}>صورة رأس الرسالة</p>
@@ -388,7 +482,7 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
       </div>
 
       {step === "edit" ? (
-        <button type="button" className={btnPrimary} disabled={!canConfirm} onClick={() => setStep("confirm")}>
+        <button type="button" className={btnPrimary} disabled={!canConfirm} onClick={goConfirm}>
           متابعة إلى التأكيد
         </button>
       ) : (
@@ -398,9 +492,26 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
           </p>
           <ul className="list-disc space-y-1.5 ps-5 text-[13px] leading-6 text-rose-100">
             <li>
-              عدد من سيصلهم القالب <span dir="ltr" className="font-mono">«{template?.name}»</span>:{" "}
-              <span className="text-[16px] font-black text-white">{fmtNum(recipients)}</span> بالضبط. لا يُرسل شيء قبل أن تضغط «بدء الإرسال» في
-              صفحة الحملة، ومن يوقف العرض قبل دوره يُتخطى.
+              {preview ? (
+                <>
+                  عدد من سيصلهم القالب <span dir="ltr" className="font-mono">«{template?.name}»</span>:{" "}
+                  <span className="text-[16px] font-black text-white">{fmtNum(preview.eligible)}</span> من {fmtNum(recipients)} مختاراً. لا يُرسل شيء
+                  قبل أن تضغط «بدء الإرسال» في صفحة الحملة، ومن يوقف العرض قبل دوره يُتخطى.
+                  {skippedNote ? <span className="block text-rose-200">{skippedNote}</span> : null}
+                  {preview.eligible === 0 ? (
+                    <span className="block font-bold text-amber-200">لن يصل القالب إلى أحد من المختارين، فلا تُنشأ الحملة.</span>
+                  ) : null}
+                </>
+              ) : previewError ? (
+                <span className="block">
+                  تعذّر حساب المستلمين: {previewError}{" "}
+                  <button type="button" className="underline" onClick={() => void loadPreview(retest)}>
+                    إعادة المحاولة
+                  </button>
+                </span>
+              ) : (
+                "جارٍ حساب من سيصلهم القالب على الخادم…"
+              )}
             </li>
             <li>
               الحد اليومي: {limit !== null ? <span className="font-bold text-white">{fmtNum(limit)}</span> : "—"} (أرقام مختلفة خلال أي ٢٤ ساعة، لكل الحملات
@@ -411,7 +522,7 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
                   المتاح الآن: <span className="font-bold text-white">{fmtNum(room)}</span>.
                 </>
               ) : null}
-              {limit !== null && recipients > (room ?? limit) ? (
+              {limit !== null && count > (room ?? limit) ? (
                 <span className="block font-bold text-amber-200">
                   العدد أكبر من {room !== null ? "المتاح الآن" : "الحد اليومي"}: سيتوقف الإرسال عند بلوغ الحد، وتكمل الحملة في اليوم التالي بالضغط على
                   «متابعة الإرسال».
@@ -424,16 +535,25 @@ export default function CampaignCreate({ picked, clearPicked, settings, sent24h,
               </li>
             ) : null}
           </ul>
+          {preview?.retestOffer || retest ? (
+            <label className="flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-950/40 p-3 text-[12px] leading-6 text-amber-100">
+              <input type="checkbox" className="mt-1.5" checked={retest} disabled={previewBusy || creating} onChange={(e) => chooseRetest(e.target.checked)} />
+              <span>
+                <span className="font-bold">إعادة إرسال القالب نفسه لأرقام الاختبار</span> (للمشرف الأعلى وحده): المختارون كلهم من أرقام
+                الاختبار المضبوطة في الإعدادات، فيُعاد إرسال القالب لمن وصله منهم. لا يُعاد لأي رقم آخر، ولا لمن أوقف العرض.
+              </span>
+            </label>
+          ) : null}
           <label className="flex items-center gap-2 text-[13px] font-bold text-white">
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
             راجعت القالب والمعاينة والعدد.
           </label>
           {createError ? <Notice tone="error">{createError}</Notice> : null}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={btnDanger} disabled={!ack || creating} onClick={() => void create()}>
-              {creating ? "جارٍ الإنشاء…" : `إنشاء الحملة (المستلمون: ${fmtNum(recipients)})`}
+            <button type="button" className={btnDanger} disabled={!ack || creating || !preview || previewBusy || preview.eligible === 0} onClick={() => void create()}>
+              {creating ? "جارٍ الإنشاء…" : `إنشاء الحملة (المستلمون: ${preview ? fmtNum(preview.eligible) : "…"})`}
             </button>
-            <button type="button" className={btnGhost} disabled={creating} onClick={() => setStep("edit")}>
+            <button type="button" className={btnGhost} disabled={creating} onClick={toEdit}>
               رجوع للتعديل
             </button>
           </div>

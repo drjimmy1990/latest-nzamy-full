@@ -9,6 +9,8 @@
 
 import { maskPhonesInText, sanitizeVarSource } from "./zernioOutreach.ts";
 import type { VarSource } from "./zernioOutreach.ts";
+import { isTrack } from "./autoReplyMedia.ts";
+import type { AutoReplyTrack } from "./autoReplyMedia.ts";
 
 /**
  * A failed database / storage call of an outreach route, logged with its code
@@ -68,6 +70,12 @@ export type CampaignInput = {
   headerMediaUrl: string | null;
   contactIds: string[];
   filters: unknown;
+  /** Owner's note 4: run the create's checks and answer the count; write nothing. */
+  dryRun: boolean;
+  /** Owner's note 4: a super admin's deliberate re-test to the TEST numbers (retestCheck). */
+  retest: boolean;
+  /** §3 item 2: which auto-reply a material request gets; null → read from the template's name. */
+  autoReplyTrack: AutoReplyTrack | null;
 };
 
 /** The create-campaign body, checked; errors in Arabic. */
@@ -100,7 +108,23 @@ export function parseCampaignInput(
   if (!b.contactIds.every(isUuid)) return { ok: false, error: "معرّفات جهات الاتصال غير صالحة" };
   const ids = [...new Set((b.contactIds as string[]).map((s) => s.toLowerCase()))];
   if (ids.length > CAMPAIGN_MAX_CONTACTS) return { ok: false, error: `الحد الأقصى ${CAMPAIGN_MAX_CONTACTS} جهة في الحملة الواحدة` };
-  return { ok: true, value: { name, templateName, templateLanguage, mapping, headerMediaUrl, contactIds: ids, filters: b.filters ?? null } };
+  const track = b.autoReplyTrack;
+  if (track !== undefined && track !== null && track !== "" && !isTrack(track)) return { ok: false, error: "نوع الرد الآلي غير معروف" };
+  return {
+    ok: true,
+    value: {
+      name,
+      templateName,
+      templateLanguage,
+      mapping,
+      headerMediaUrl,
+      contactIds: ids,
+      filters: b.filters ?? null,
+      dryRun: b.dryRun === true,
+      retest: b.retest === true,
+      autoReplyTrack: isTrack(track) ? track : null,
+    },
+  };
 }
 
 /**
@@ -140,12 +164,20 @@ export function mayHaveGoneOut(status: string, error: string | null | undefined)
 /**
  * Review C3: the contacts a new campaign drops — opted out first, then those
  * already sent this template (in contacts.templates_sent, or with a message of
- * it in ALREADY_SENT_STATUSES: `messaged`). No resend flag.
+ * it in ALREADY_SENT_STATUSES: `messaged`).
+ *
+ * Owner's note 4 (2026-12-08): the confirmation's count («عدد من سيصلهم
+ * القالب») is THIS partition (the create's dry run), so it already leaves them
+ * out. The only resend is a super admin's re-test: `resendTo` holds the test
+ * numbers retestCheck accepted; a contact whose number is in it is not
+ * dropped as already sent. An opt-out is never waived. outreach_claim_next
+ * applies the same rule again at each send (20270101_10).
  */
-export function partitionForCampaign<T extends { id: string; opted_out_at: string | null; templates_sent?: unknown }>(
+export function partitionForCampaign<T extends { id: string; opted_out_at: string | null; templates_sent?: unknown; phone_e164?: string }>(
   contacts: readonly T[],
   templateName: string,
   messaged: ReadonlySet<string>,
+  resendTo?: ReadonlySet<string> | null,
 ): { eligible: T[]; optedOut: number; alreadySent: number } {
   const eligible: T[] = [];
   let optedOut = 0;
@@ -156,13 +188,59 @@ export function partitionForCampaign<T extends { id: string; opted_out_at: strin
       continue;
     }
     const sent = Array.isArray(c.templates_sent) && c.templates_sent.includes(templateName);
-    if (sent || messaged.has(c.id)) {
+    const retest = !!resendTo && typeof c.phone_e164 === "string" && resendTo.has(c.phone_e164);
+    if ((sent || messaged.has(c.id)) && !retest) {
       alreadySent += 1;
       continue;
     }
     eligible.push(c);
   }
   return { eligible, optedOut, alreadySent };
+}
+
+/** A missing column (42703 / PostgREST PGRST204): the migration that adds it has not run yet. */
+export function isMissingColumn(err: unknown): boolean {
+  const code = err !== null && typeof err === "object" ? (err as { code?: unknown }).code : null;
+  return code === "42703" || code === "PGRST204";
+}
+
+/** The migration's CHECK on outreach_settings.test_phones (20270101_10). */
+export const OUTREACH_MAX_TEST_PHONES = 5;
+
+const arDigits = (n: number) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
+
+/**
+ * Owner's note 4: may this create be a re-test (the same template again)?
+ *   - the caller's staff role (requireStaff's, never the body) is super_admin;
+ *   - outreach_settings.test_phones exists (null: 20270101_10 not run → 503,
+ *     never silently a normal campaign) and is not empty;
+ *   - at most OUTREACH_MAX_TEST_PHONES picked, at least one found, and EVERY
+ *     found contact's number is in the list.
+ * So it cannot become a way to resend to real contacts: the list holds ≤ 5
+ * numbers, only a super admin edits it (settings PUT) or asks for a re-test,
+ * and outreach_claim_next checks the list again at each send.
+ */
+export function retestCheck(input: {
+  role: unknown;
+  testPhones: readonly string[] | null;
+  contacts: readonly { phone_e164: string }[];
+  requested: number;
+}): { ok: true; phones: Set<string> } | { ok: false; status: 400 | 403 | 503; error: string } {
+  if (input.role !== "super_admin") return { ok: false, status: 403, error: "إعادة اختبار القالب للمشرف الأعلى وحده." };
+  if (input.testPhones === null) {
+    return { ok: false, status: 503, error: "إعادة الاختبار تحتاج تشغيل ترحيلة قاعدة البيانات 20270101_10 أولاً." };
+  }
+  const phones = new Set(input.testPhones.filter((p) => typeof p === "string" && p !== ""));
+  if (phones.size === 0) return { ok: false, status: 400, error: "لا أرقام اختبار في الإعدادات. أضف رقم الاختبار أولاً." };
+  if (input.requested > OUTREACH_MAX_TEST_PHONES) {
+    return { ok: false, status: 400, error: `إعادة الاختبار لأرقام الاختبار وحدها (${arDigits(OUTREACH_MAX_TEST_PHONES)} على الأكثر).` };
+  }
+  if (input.contacts.length === 0) return { ok: false, status: 400, error: "لم يُعثر على جهات الاتصال المختارة." };
+  const outside = input.contacts.filter((c) => !phones.has(c.phone_e164)).length;
+  if (outside > 0) {
+    return { ok: false, status: 400, error: `إعادة الاختبار لأرقام الاختبار وحدها: ${arDigits(outside)} من المختارين ليس رقم اختبار.` };
+  }
+  return { ok: true, phones };
 }
 
 // ─── send-next ───────────────────────────────────────────────────────────────
@@ -236,6 +314,50 @@ export function pickConversations(
     [ids[i], ids[j]] = [ids[j], ids[i]];
   }
   return ids.slice(0, max);
+}
+
+/**
+ * Owner's note 2 (2026-12-08): «قُرئت» after the fact. WhatsApp sends no
+ * «read» when the person turned read receipts off, but a reply shows the
+ * earlier messages were read. The webhook marks them when a NEW reply arrives
+ * (read-by-reply); «تحديث الحالات» now applies the same rule to replies that
+ * are already stored, so a campaign whose replies came before that rule (or
+ * whose webhook step failed) is corrected too.
+ *
+ * For each message still `sent` / `delivered` with a wamid and a send time:
+ * the FIRST reply from the same contact received at or after the send → read
+ * at that reply's time. Anything else (read, failed, queued, no wamid, no
+ * reply after the send) is left alone. The caller applies each through
+ * outreach_apply_status, which never moves a status backwards and keeps a
+ * read_at once set — so this never un-reads and is safe to run again.
+ */
+export function readByReplyPlan(
+  messages: readonly { zernio_message_id?: unknown; contact_id?: unknown; status?: unknown; sent_at?: unknown }[],
+  replies: readonly { contact_id?: unknown; received_at?: unknown }[],
+): { wamid: string; at: string }[] {
+  const byContact = new Map<string, number[]>();
+  for (const r of replies) {
+    if (typeof r.contact_id !== "string" || r.contact_id === "" || typeof r.received_at !== "string") continue;
+    const t = Date.parse(r.received_at);
+    if (!Number.isFinite(t)) continue;
+    const list = byContact.get(r.contact_id) ?? [];
+    list.push(t);
+    byContact.set(r.contact_id, list);
+  }
+  for (const list of byContact.values()) list.sort((a, b) => a - b);
+
+  const out: { wamid: string; at: string }[] = [];
+  for (const m of messages) {
+    if (m.status !== "sent" && m.status !== "delivered") continue;
+    if (typeof m.zernio_message_id !== "string" || m.zernio_message_id === "") continue;
+    if (typeof m.contact_id !== "string" || typeof m.sent_at !== "string") continue;
+    const sent = Date.parse(m.sent_at);
+    if (!Number.isFinite(sent)) continue;
+    const first = (byContact.get(m.contact_id) ?? []).find((t) => t >= sent);
+    if (first === undefined) continue;
+    out.push({ wamid: m.zernio_message_id, at: new Date(first).toISOString() });
+  }
+  return out;
 }
 
 /**

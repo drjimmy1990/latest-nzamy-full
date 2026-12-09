@@ -11,7 +11,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { DEFAULT_AUTO_REPLIES } from "./autoReplyMedia.ts";
 import {
+  capWebhookTimeout,
   eventTime,
   handleZernioWebhook,
   normalizeSenderPhone,
@@ -19,6 +21,7 @@ import {
   rawForStorage,
   renderAutoReply,
   RAW_MAX_CHARS,
+  WEBHOOK_SEND_DEADLINE_MS,
 } from "./zernioWebhook.ts";
 import type { DeliveryStatus, ReplyRow, WebhookContact, WebhookSettings, WebhookStore, ZernioWebhookDeps } from "./zernioWebhook.ts";
 import type { ReplyKind } from "./replyClassify.ts";
@@ -38,7 +41,7 @@ function contact(over: Partial<WebhookContact> = {}): WebhookContact {
   return { id: "c-1", full_name: "المحامي محمد عبدالله العتيبي", opted_out_at: null, zernio_conversation_id: "conv_1", ...over };
 }
 
-type StoreStep = "applyStatus" | "findContact" | "settings" | "latestMessageId" | "optOut" | "recordReply" | "setAutoReply" | "finishEvent" | "unreadMessageIds" | "stopLawyer30Offers";
+type StoreStep = "applyStatus" | "findContact" | "settings" | "latestMessageId" | "optOut" | "recordReply" | "setAutoReply" | "finishEvent" | "unreadMessageIds" | "stopLawyer30Offers" | "messageInfo";
 
 class FakeStore implements WebhookStore {
   /** outreach_webhook_events: event id → state (review C2: "done" means done, not seen). */
@@ -98,6 +101,15 @@ class FakeStore implements WebhookStore {
     this.step("latestMessageId");
     return "m-1";
   }
+  /** outreach_messages by id or wamid: the template and the campaign's own track */
+  messageRows: { id: string; contactId: string; wamid: string | null; templateName: string | null; campaignTrack: string | null }[] = [];
+  messageInfoAsked: { contactId: string; by: { wamid: string } | { id: string } }[] = [];
+  async messageInfo(contactId: string, by: { wamid: string } | { id: string }) {
+    this.step("messageInfo");
+    this.messageInfoAsked.push({ contactId, by });
+    const row = this.messageRows.find((m) => m.contactId === contactId && ("wamid" in by ? m.wamid === by.wamid : m.id === by.id));
+    return row ? { id: row.id, templateName: row.templateName, campaignTrack: row.campaignTrack } : null;
+  }
   /** outreach_messages of a contact: wamid, status, sent_at */
   sentMessages: { contactId: string; wamid: string; status: DeliveryStatus; sentAt: string }[] = [];
   unreadAsked: { contactId: string; before: string }[] = [];
@@ -154,9 +166,28 @@ class FakeStore implements WebhookStore {
   }
 }
 
-function harness(opts: { secret?: string | undefined; sendOk?: boolean; sendThrowsOnce?: boolean } = {}) {
+type MediaCall = { conversationId: string; kind: "video" | "file"; url: string; name: string | null; idempotencyKey?: string; timeoutMs?: number };
+
+function harness(
+  opts: {
+    secret?: string | undefined;
+    sendOk?: boolean;
+    sendThrowsOnce?: boolean;
+    /** media urls whose send Zernio refuses */
+    mediaFails?: Set<string>;
+    mediaThrowsOnce?: boolean;
+    /** no sendMedia wired (an old route) */
+    noMedia?: boolean;
+    /** the monotonic clock: entry at 0, then this many ms on every later read */
+    elapsedMs?: number;
+  } = {},
+) {
   const store = new FakeStore();
   const sent: { conversationId: string; text: string }[] = [];
+  /** every send in order, with its options (owner's §3 item 2) */
+  const calls: ({ type: "text"; text: string; idempotencyKey?: string; timeoutMs?: number } | ({ type: "media" } & MediaCall))[] = [];
+  const media: MediaCall[] = [];
+  let clockReads = 0;
   const logs: string[] = [];
   let storeBuilt = 0;
   const deps: ZernioWebhookDeps = {
@@ -165,14 +196,32 @@ function harness(opts: { secret?: string | undefined; sendOk?: boolean; sendThro
       storeBuilt++;
       return store;
     },
-    sendText: async (conversationId, text) => {
+    sendText: async (conversationId, text, o) => {
       if (opts.sendThrowsOnce) {
         opts.sendThrowsOnce = false;
         throw new Error("fetch failed"); // the process dies mid-send, nothing went out
       }
       sent.push({ conversationId, text });
+      calls.push({ type: "text", text, idempotencyKey: o?.idempotencyKey, timeoutMs: o?.timeoutMs });
       return opts.sendOk === false ? { ok: false as const, error: "http_422: window closed for +966512345678" } : { ok: true as const };
     },
+    ...(opts.noMedia
+      ? {}
+      : {
+          sendMedia: async (conversationId: string, m: { kind: "video" | "file"; url: string; name: string | null }, o: { idempotencyKey?: string; timeoutMs?: number }) => {
+            if (opts.mediaThrowsOnce) {
+              opts.mediaThrowsOnce = false;
+              throw new Error("fetch failed");
+            }
+            const call = { conversationId, kind: m.kind, url: m.url, name: m.name, idempotencyKey: o.idempotencyKey, timeoutMs: o.timeoutMs };
+            media.push(call);
+            calls.push({ type: "media", ...call });
+            return opts.mediaFails?.has(m.url)
+              ? { ok: false as const, error: "http_422: attachment_fetch_failed" }
+              : { ok: true as const };
+          },
+        }),
+    clock: () => (clockReads++ === 0 ? 1_000_000 : 1_000_000 + (opts.elapsedMs ?? 0)),
     now: () => new Date("2026-12-07T12:00:00.000Z"),
     log: (m) => logs.push(m),
   };
@@ -184,7 +233,7 @@ function harness(opts: { secret?: string | undefined; sendOk?: boolean; sendThro
       eventIdHeader: over.eventIdHeader ?? null,
     });
   };
-  return { store, sent, logs, deliver, storeBuilt: () => storeBuilt };
+  return { store, sent, calls, media, logs, deliver, storeBuilt: () => storeBuilt };
 }
 
 const received = (id: string, message: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
@@ -734,4 +783,235 @@ test("read-by-reply failing is logged, never a 503: the reply itself is handled"
     assert.equal(h.store.events.get(`rr2_${step}`), "done", step);
     assert.ok(h.logs.some((l) => l.includes("read by reply") && !l.includes("966512345678")), `${step}: logged, phone masked`);
   }
+});
+
+// ─── owner's package 2026-12-07 §3 item 2: real video + PDF + the campaign link ──
+
+const MEDIA_SETTINGS: WebhookSettings = {
+  ...SETTINGS,
+  trigger_keywords: ["الفيديو والبروشور", "الفيديو ورابط التفعيل", "بروشور الترقية", "تفاصيل وشروط العرض"],
+  auto_replies: JSON.parse(JSON.stringify(DEFAULT_AUTO_REPLIES)),
+};
+const F = DEFAULT_AUTO_REPLIES.founder;
+const L = DEFAULT_AUTO_REPLIES.library;
+
+/** A tap as prod delivers it: the button and the quoted template at the TOP-level metadata. */
+const tap = (id: string, title: string, quotedWamid: string | null = "wamid.TPL") => ({
+  id,
+  event: "message.received",
+  message: { id: `zm_${id}`, platformMessageId: `wamid.in_${id}`, text: title, sender: { phoneNumber: "966512345678" }, attachments: [] },
+  conversation: { id: "conv_1" },
+  ...(quotedWamid
+    ? { metadata: { buttonPayload: title, quotedMessageId: quotedWamid, quotedMessage: { messageId: "zm_tpl", platformMessageId: quotedWamid } } }
+    : {}),
+  timestamp: "2026-12-07T11:59:00Z",
+});
+
+function mediaHarness(opts: Parameters<typeof harness>[0] = {}, rows: FakeStore["messageRows"] = []) {
+  const h = harness(opts);
+  h.store.contacts["+966512345678"] = contact();
+  h.store.settingsRow = MEDIA_SETTINGS;
+  h.store.messageRows = rows;
+  return h;
+}
+const founderRow = { id: "m-9", contactId: "c-1", wamid: "wamid.TPL", templateName: "lawyer_founder", campaignTrack: null };
+
+test("parseZernioEvent reads prod's tap: the top-level metadata's button and quoted template", () => {
+  const p = parseZernioEvent(tap("e1", "إيقاف العرض"), null, "{}");
+  assert.equal(p.interactiveId, "إيقاف العرض");
+  assert.equal(p.quotedWamid, "wamid.TPL");
+  const onlyNested = parseZernioEvent({ event: "message.received", message: {}, metadata: { quotedMessage: { platformMessageId: "wamid.Q" } } }, null, "{}");
+  assert.equal(onlyNested.quotedWamid, "wamid.Q");
+  assert.equal(parseZernioEvent({ event: "message.received", message: { text: "x" } }, null, "{}").quotedWamid, null);
+});
+
+test("prod's stop tap (button at the top-level metadata) opts out with source «button»", async () => {
+  const h = harness();
+  h.store.contacts["+966512345678"] = contact();
+  const r = await h.deliver(tap("s1", "إيقاف العرض"));
+  assert.equal(r.body.kind, "stop");
+  assert.deepEqual(h.store.optOuts, [{ id: "c-1", source: "button" }]);
+  assert.equal(h.store.replies[0].interactive_id, "إيقاف العرض");
+});
+
+test("founder: the video and the named PDF, then the text with the campaign link — in that order, each with its own key", async () => {
+  const h = mediaHarness({}, [founderRow]);
+  const r = await h.deliver(tap("v1", "الفيديو والبروشور"));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.kind, "video_brochure");
+  assert.equal(r.body.autoReply, "sent");
+  assert.equal(r.body.track, "founder");
+  assert.deepEqual(
+    h.media.map((m) => [m.kind, m.url, m.name]),
+    [
+      ["video", F.video_url, null],
+      ["file", F.document_url, F.document_name],
+    ],
+  );
+  assert.deepEqual(h.calls.map((c) => c.type), ["media", "media", "text"], "the files first, the text (the link) last");
+  assert.equal(
+    h.sent[0].text,
+    "شكراً لاهتمامك أ. محمد العتيبي.\nأرسلنا لك فيديو المنصة وبروشور باقة المحامي المؤسس.\nتفاصيل الباقة والاشتراك: https://nezamy.sa/founder\nلأي استفسار يسعدنا تواصلك.",
+  );
+  const keys = h.calls.map((c) => c.idempotencyKey ?? "");
+  assert.match(keys[0], /^rep-1:video:[0-9a-f]{12}$/);
+  assert.match(keys[1], /^rep-1:doc:[0-9a-f]{12}$/);
+  assert.match(keys[2], /^rep-1:text:[0-9a-f]{12}$/);
+  assert.equal(h.store.replies[0].message_id, "m-9", "the reply belongs to the quoted template's message");
+  assert.equal(h.store.replies[0].auto_reply_status, "sent");
+  assert.equal(h.store.replies[0].auto_reply_error, null);
+  assert.deepEqual(h.store.messageInfoAsked, [{ contactId: "c-1", by: { wamid: "wamid.TPL" } }]);
+});
+
+test("the time budget: each file ≤ 3 s and leaves ~1.2 s for the text; the text gets ≥ 1 s", async () => {
+  assert.equal(WEBHOOK_SEND_DEADLINE_MS, 4000);
+  const h = mediaHarness({}, [founderRow]);
+  await h.deliver(tap("t1", "الفيديو والبروشور"));
+  assert.deepEqual(h.media.map((m) => m.timeoutMs), [2800, 2800], "min(3000, 4000 − 0 − 1200)");
+  assert.equal(h.calls[2].timeoutMs, 3000);
+
+  // 3.5 s already gone (slow database): the files go as links in the text, the text still gets 1 s
+  const late = mediaHarness({ elapsedMs: 3500 }, [founderRow]);
+  const r = await late.deliver(tap("t2", "الفيديو والبروشور"));
+  assert.equal(late.media.length, 0, "no file send started with no time left");
+  assert.equal(late.calls[0].timeoutMs, 1000);
+  assert.ok(late.sent[0].text.includes(`الفيديو: ${F.video_url}`) && late.sent[0].text.includes(`البروشور: ${F.document_url}`));
+  assert.equal(r.body.autoReply, "sent");
+  assert.match(late.store.replies[0].auto_reply_error ?? "", /video: no_time; doc: no_time/);
+
+  assert.equal(capWebhookTimeout(undefined), 3000);
+  assert.equal(capWebhookTimeout(9000), 3000);
+  assert.equal(capWebhookTimeout(1200), 1200);
+  assert.equal(capWebhookTimeout(0), 1);
+});
+
+test("library: the trigger as text only, no quote — the contact's latest message's template decides", async () => {
+  const h = mediaHarness({}, [{ id: "m-1", contactId: "c-1", wamid: "wamid.OLD", templateName: "nezamy_lib30_p2_bullets_v2", campaignTrack: null }]);
+  const r = await h.deliver(received("v2", { text: "الفيديو ورابط التفعيل" }));
+  assert.equal(r.body.track, "library");
+  assert.deepEqual(h.media.map((m) => m.url), [L.video_url, L.document_url]);
+  assert.equal(h.media[1].name, L.document_name);
+  assert.ok(h.sent[0].text.includes("https://nezamy.sa/laws-offer?via=wa"));
+  assert.deepEqual(h.store.messageInfoAsked, [{ contactId: "c-1", by: { id: "m-1" } }]);
+});
+
+test("the campaign's own track wins over the template's name", async () => {
+  const h = mediaHarness({}, [{ ...founderRow, campaignTrack: "library" }]);
+  const r = await h.deliver(tap("v3", "الفيديو والبروشور"));
+  assert.equal(r.body.track, "library");
+  assert.equal(h.media[0].url, L.video_url);
+});
+
+test("a file Zernio refuses goes as a link in the text; the reply counts as sent with the error noted", async () => {
+  const h = mediaHarness({ mediaFails: new Set([String(F.video_url)]) }, [founderRow]);
+  await h.deliver(tap("v4", "الفيديو والبروشور"));
+  assert.equal(h.media.length, 2);
+  assert.ok(h.sent[0].text.endsWith(`الفيديو: ${F.video_url}`), h.sent[0].text);
+  assert.equal(h.sent[0].text.includes("البروشور: https"), false, "the PDF went: no link for it");
+  assert.equal(h.store.replies[0].auto_reply_status, "sent");
+  assert.equal(h.store.replies[0].auto_reply_error, "video: http_422: attachment_fetch_failed");
+});
+
+test("nothing went out → failed, the errors masked", async () => {
+  const h = mediaHarness({ mediaFails: new Set([String(F.video_url), String(F.document_url)]), sendOk: false }, [founderRow]);
+  await h.deliver(tap("v5", "الفيديو والبروشور"));
+  assert.equal(h.store.replies[0].auto_reply_status, "failed");
+  const err = h.store.replies[0].auto_reply_error ?? "";
+  assert.match(err, /^video: http_422: attachment_fetch_failed; doc: http_422: attachment_fetch_failed; text: http_422: window closed for \+9665•••••678$/);
+});
+
+test("a route without sendMedia: the files go as links in the text", async () => {
+  const h = mediaHarness({ noMedia: true }, [founderRow]);
+  await h.deliver(tap("v6", "الفيديو والبروشور"));
+  assert.ok(h.sent[0].text.includes(`الفيديو: ${F.video_url}`) && h.sent[0].text.includes(`البروشور: ${F.document_url}`));
+  assert.equal(h.store.replies[0].auto_reply_status, "sent");
+});
+
+test("no campaign kind (another template) or no per-campaign settings (before 20270101_20) → the old text reply, unchanged", async () => {
+  const other = mediaHarness({}, [{ ...founderRow, templateName: "nezamy_generic_intro" }]);
+  const r = await other.deliver(tap("v7", "الفيديو والبروشور"));
+  assert.equal(r.body.track, null);
+  assert.equal(other.media.length, 0);
+  assert.equal(
+    other.sent[0].text,
+    "شكراً لاهتمامك أ. محمد العتيبي.\nفيديو منصة نظامي: https://nezamy.sa/v/founder\nالبروشور: https://nezamy.sa/b/founder.pdf\nلأي استفسار يسعدنا تواصلك.",
+  );
+  const before = harness();
+  before.store.contacts["+966512345678"] = contact();
+  before.store.messageRows = [founderRow];
+  await before.deliver(tap("v8", "الفيديو والبروشور"));
+  assert.equal(before.media.length, 0);
+  assert.equal(before.store.messageInfoAsked.length, 1, "only the quoted message's own lookup");
+  assert.ok(before.sent[0].text.startsWith("شكراً لاهتمامك أ. محمد العتيبي.\nفيديو منصة نظامي:"));
+});
+
+test("the saved trigger keywords decide; an opted-out contact gets no media", async () => {
+  const h = mediaHarness({}, [founderRow]);
+  h.store.settingsRow = { ...MEDIA_SETTINGS, trigger_keywords: ["أرسل العرض"] };
+  const r = await h.deliver(tap("k1", "أرسل العرض"));
+  assert.equal(r.body.kind, "video_brochure");
+  assert.equal(h.media.length, 2);
+  const r2 = await h.deliver(received("k2", { text: "تفاصيل وشروط العرض" }));
+  assert.equal(r2.body.kind, "text", "removed from the saved list");
+
+  const out = mediaHarness({}, [founderRow]);
+  out.store.contacts["+966512345678"] = contact({ opted_out_at: "2026-12-01T00:00:00Z" });
+  await out.deliver(tap("k3", "الفيديو والبروشور"));
+  assert.equal(out.calls.length, 0);
+  assert.equal(out.store.replies[0].auto_reply_status, "skipped");
+  assert.equal(out.store.replies[0].auto_reply_error, "opted_out");
+});
+
+test("a retry after a crash resends with the same keys (Zernio replays them); a text whose body changed gets a new key", async () => {
+  // crashed mid-send: nothing recorded, the retry does it all, once
+  const h = mediaHarness({ mediaThrowsOnce: true }, [founderRow]);
+  assert.equal((await h.deliver(tap("c1", "الفيديو والبروشور"))).status, 503);
+  assert.equal(h.store.replies[0].auto_reply_status, null);
+  const retry = await h.deliver(tap("c1", "الفيديو والبروشور"));
+  assert.equal(retry.status, 200);
+  assert.equal(h.store.replies.length, 1);
+  assert.equal(h.sent.length, 1);
+
+  // the sends all went but the status write failed: the retry repeats the same keys
+  const again = mediaHarness({ mediaFails: new Set([String(F.video_url)]) }, [founderRow]);
+  again.store.failOnce.add("setAutoReply");
+  assert.equal((await again.deliver(tap("c2", "الفيديو والبروشور"))).status, 503);
+  const first = again.calls.map((c) => c.idempotencyKey);
+  // this time the video goes, so the text no longer carries its link: a different body, a different key
+  const second = mediaHarness({}, [founderRow]);
+  second.store.replies = again.store.replies;
+  second.store.events = again.store.events;
+  await second.deliver(tap("c2", "الفيديو والبروشور"));
+  const next = second.calls.map((c) => c.idempotencyKey);
+  assert.equal(next[0], first[0], "video: same body, same key");
+  assert.equal(next[1], first[1], "document: same body, same key");
+  assert.notEqual(next[2], first[2], "text: another body, another key (never Zernio's 422 for a reused key)");
+  assert.equal(second.store.replies[0].auto_reply_status, "sent");
+});
+
+test("the legacy text and the stop reply carry a key too", async () => {
+  const h = harness();
+  h.store.contacts["+966512345678"] = contact();
+  await h.deliver(received("k9", { text: "إيقاف" }));
+  assert.match(h.calls[0].type === "text" ? h.calls[0].idempotencyKey ?? "" : "", /^rep-1:text:[0-9a-f]{12}$/);
+});
+
+test("the Supabase store: settings and campaigns read with select(\"*\") (safe before 20270101_20); messageInfo throws on error", () => {
+  const src = readFileSync(new URL("./zernioWebhook.ts", import.meta.url), "utf8");
+  const store = src.slice(src.indexOf("export function supabaseWebhookStore("));
+  const settings = store.slice(store.indexOf("async settings("), store.indexOf("\n    },", store.indexOf("async settings(")));
+  assert.ok(settings.includes('.select("*")'));
+  const info = store.slice(store.indexOf("async messageInfo("), store.indexOf("\n    },", store.indexOf("async messageInfo(")));
+  assert.ok(/from\("outreach_campaigns"\)\s*\.select\("\*"\)/.test(info), "the campaign's own track, whatever columns exist");
+  assert.ok((info.match(/if \(\w*[eE]rror\) throw new Error\(/g) ?? []).length >= 2, "both reads throw on a database error");
+  const route = readFileSync(new URL("../../app/api/v1/webhooks/zernio/route.ts", import.meta.url), "utf8");
+  assert.ok(route.includes("sendMedia: async (conversationId, media, opts) =>"), "the route wires the media sender");
+  assert.ok((route.match(/timeoutMs: capWebhookTimeout\(opts\??\.timeoutMs\)/g) ?? []).length === 2, "both sends capped at 3 s");
+  assert.ok((route.match(/idempotencyKey: opts\??\.idempotencyKey/g) ?? []).length === 2);
+});
+
+test("a large event keeps the top-level metadata in its trimmed copy", async () => {
+  const body = { ...tap("big", "ن".repeat(RAW_MAX_CHARS + 10)) };
+  const raw = rawForStorage(body, JSON.stringify(body)) as { metadata?: { quotedMessageId?: string } };
+  assert.equal(raw.metadata?.quotedMessageId, "wamid.TPL");
 });

@@ -55,6 +55,8 @@ export default function OutreachPage() {
   const [facetsError, setFacetsError] = useState<string | null>(null);
   const [settings, setSettings] = useState<OutreachSettings | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+  /** GET settings' viewer.superAdmin (owner's note 4: the test numbers are the super admin's). */
+  const [superAdmin, setSuperAdmin] = useState(false);
   const [picked, setPicked] = useState<PickedSet | null>(null);
   const [openCampaignId, setOpenCampaignId] = useState<string | null>(null);
   const [contactsPreset, setContactsPreset] = useState<{ includeOptedOut: boolean; at: number } | null>(null);
@@ -87,9 +89,10 @@ export default function OutreachPage() {
   }, []);
 
   const loadSettings = useCallback(async () => {
-    const r = await call<{ settings: OutreachSettings }>("settings");
+    const r = await call<{ settings: OutreachSettings; viewer?: { superAdmin?: boolean } }>("settings");
     if (r.ok && r.body?.settings) {
       setSettings(r.body.settings);
+      setSuperAdmin(r.body.viewer?.superAdmin === true);
       setSettingsError(null);
     } else setSettingsError(r.ok ? "وصلت الإعدادات بصيغة غير متوقعة." : r.error);
   }, []);
@@ -103,12 +106,17 @@ export default function OutreachPage() {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const [f, s] = await Promise.all([call<Facets>("facets"), call<{ settings: OutreachSettings }>("settings")]);
+      const [f, s] = await Promise.all([
+        call<Facets>("facets"),
+        call<{ settings: OutreachSettings; viewer?: { superAdmin?: boolean } }>("settings"),
+      ]);
       if (!live) return;
       if (f.ok) setFacets(f.body);
       else setFacetsError(f.error);
-      if (s.ok && s.body?.settings) setSettings(s.body.settings);
-      else setSettingsError(s.ok ? "وصلت الإعدادات بصيغة غير متوقعة." : s.error);
+      if (s.ok && s.body?.settings) {
+        setSettings(s.body.settings);
+        setSuperAdmin(s.body.viewer?.superAdmin === true);
+      } else setSettingsError(s.ok ? "وصلت الإعدادات بصيغة غير متوقعة." : s.error);
     })();
     return () => {
       live = false;
@@ -242,6 +250,7 @@ export default function OutreachPage() {
             settings={settings}
             loadError={settingsError}
             onReload={() => void loadSettings()}
+            superAdmin={superAdmin}
             onSaved={(s) => {
               setSettings(s);
               setSettingsError(null);
