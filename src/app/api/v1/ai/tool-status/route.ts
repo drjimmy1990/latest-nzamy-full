@@ -8,9 +8,10 @@ import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
 
 /**
  * GET /api/v1/ai/tool-status?tool=<id> — may the signed-in caller run this tool
- * now? `{ usable: boolean }`, nothing else — except, when the one thing
- * missing is the account's verified licence (owner س٢١٤, batch l16),
- * `reason: "licence"` and the verification link. Read-only.
+ * now? `{ usable: boolean }`, and on a refusal its `reason` (owner reply of
+ * 8 Dec 2026, note 1: role | consultant_blocked | licence | tool_off |
+ * unavailable — src/lib/ai/toolStatus.ts), with the verification link when it
+ * is the licence (owner س٢١٤, batch l16). Nothing else. Read-only.
  *
  * A page learned that a tool is off only from a failed run. The contract screens
  * must show a price only once the tool can be used (q296). The decision is the run

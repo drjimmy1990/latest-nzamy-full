@@ -106,3 +106,47 @@ test("س٢١٤: the licence reason comes through with a same-site link only; eve
   assert.deepEqual(await readToolStatus("legal-drafter", reply(200, { usable: true, reason: "licence" })), { usable: true, licence: null });
   assert.equal(await readToolUsable("legal-drafter", reply(200, { usable: false, reason: "licence" })), false);
 });
+
+// ── owner 2026-12-08 note 1: the reason of a refusal, for /laws ─────────────────
+
+test("note 1: readToolAccess passes the server's reason through; anything else is unavailable or signed out", async () => {
+  const { readToolAccess } = await import("./toolStatusClient.ts");
+  const noWait = async () => {};
+  assert.deepEqual(await readToolAccess("library-assistant", reply(200, { usable: true }), noWait), { usable: true, reason: null, verifyHref: null });
+  for (const reason of ["role", "consultant_blocked", "tool_off", "unavailable"]) {
+    assert.deepEqual(await readToolAccess("library-assistant", reply(200, { usable: false, reason }), noWait), { usable: false, reason, verifyHref: null }, reason);
+  }
+  assert.deepEqual(
+    await readToolAccess("legal-drafter", reply(200, { usable: false, reason: "licence", verifyHref: "/register/provider/verify" }), noWait),
+    { usable: false, reason: "licence", verifyHref: "/register/provider/verify" },
+  );
+  // a link off the site is dropped, the reason kept
+  assert.deepEqual(
+    await readToolAccess("legal-drafter", reply(200, { usable: false, reason: "licence", verifyHref: "//evil.example" }), noWait),
+    { usable: false, reason: "licence", verifyHref: null },
+  );
+  // a verifyHref is only read with the licence reason
+  assert.deepEqual(
+    await readToolAccess("library-assistant", reply(200, { usable: false, reason: "role", verifyHref: "/register/provider/verify" }), noWait),
+    { usable: false, reason: "role", verifyHref: null },
+  );
+  assert.deepEqual(await readToolAccess("library-assistant", reply(401, { error: "x" }), noWait), { usable: false, reason: "signed_out", verifyHref: null });
+  const unavailable: Array<[string, () => Promise<Response>]> = [
+    ["no reason", reply(200, { usable: false })],
+    ["an unknown reason", reply(200, { usable: false, reason: "maybe" })],
+    ["403 frozen", reply(403, { usable: true })],
+    ["429 twice", reply(429, {})],
+    ["500", reply(500, {})],
+    ["not JSON", reply(200, "<html>")],
+    ["a network error", async () => { throw new TypeError("failed to fetch"); }],
+  ];
+  for (const [name, f] of unavailable) {
+    assert.deepEqual(await readToolAccess("library-assistant", f as never, noWait), { usable: false, reason: "unavailable", verifyHref: null }, name);
+  }
+});
+
+test("note 1: readToolUsable / readToolStatus answer exactly as before (the other screens are untouched)", async () => {
+  const { readToolStatus } = await import("./toolStatusClient.ts");
+  assert.deepEqual(await readToolStatus("library-assistant", reply(200, { usable: false, reason: "tool_off" })), { usable: false, licence: null });
+  assert.equal(await readToolUsable("library-assistant", reply(200, { usable: false, reason: "role" })), false);
+});

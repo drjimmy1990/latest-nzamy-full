@@ -5,6 +5,7 @@ import { recordNotification } from "@/lib/notify";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
+import { stampProfileVerifiedAt } from "@/lib/auth/profileVerifiedStamp";
 import { settleFounderSeatAfterDecision } from "@/lib/membership/founderVerificationServer";
 import { settleFirmMembersHeldPlansAfterApproval, settleHeldPlansAfterDecision } from "@/lib/payments/heldPlanActivationServer";
 import { notifySuperAdminsOfPartnerAction } from "@/lib/auth/partnerOpsNotice";
@@ -169,6 +170,10 @@ export async function PATCH(
   if (!lawyerErr && lawyerUpdate) {
     updated = true;
     updatedType = "lawyer";
+    // Owner reply of 8 Dec 2026, note 1: lawyer_profiles.verification_status
+    // decides (AI eligibility reads it alone); profiles.verified_at is kept in
+    // step so the users list no longer shows an approved lawyer as pending.
+    if (newStatus === "verified") await stampProfileVerifiedAt(adminClient, userId);
     // A verified, listed lawyer is on the city pages (/lawyers/in).
     revalidateLawyerCityPages();
     // Get display name

@@ -295,14 +295,22 @@ async function callGate(
 /**
  * The verdict for a user getUser() has just verified, on this request's
  * device cookie. Never throws; anything but an explicit `refused` passes.
+ *
+ * `opts.force` (owner 2026-12-08 decision 4): the caller knows the limit
+ * applies to this account whatever the public switch says — a «تسويق»
+ * account (src/lib/auth/marketingAccessServer.ts). The switch is not read and
+ * the gate decides (20270102_10 applies it to marketing); a `disabled` answer
+ * (that migration not run) passes without touching the shared switch copy.
  */
 export async function accountDeviceOutcome(
   facts: AccountDeviceFacts,
   fetchImpl: Fetch = fetch,
+  opts: { force?: boolean } = {},
 ): Promise<AccountDeviceOutcome> {
   try {
     if (!facts.userId) return { kind: "pass", setDeviceId: null };
-    if (!(await loadAccountDeviceSwitchFor(facts.userId, fetchImpl))) return { kind: "pass", setDeviceId: null };
+    const forced = opts.force === true;
+    if (!forced && !(await loadAccountDeviceSwitchFor(facts.userId, fetchImpl))) return { kind: "pass", setDeviceId: null };
     const now = Date.now();
     if (memoHas(userKey(facts.userId), now)) return { kind: "pass", setDeviceId: null };
 
@@ -322,6 +330,7 @@ export async function accountDeviceOutcome(
     if (decision.action === "refuse") return { kind: "refuse" };
     const after = Date.now();
     if (decision.remember === "switch_off") {
+      if (forced) return { kind: "pass", setDeviceId: null };
       // The database says the limit is off for this user: the public switch is
       // off and he is not (any more) a test account.
       const testUsers = (switchCache?.value.testUsers ?? []).filter((u) => u !== facts.userId.toLowerCase());

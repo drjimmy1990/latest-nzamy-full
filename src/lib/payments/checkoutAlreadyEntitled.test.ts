@@ -1,21 +1,23 @@
 /**
- * checkoutAlreadyEntitled.test.ts — D2 (owner emergency package 2026-12-07):
- * POST /api/v1/payments/checkout must not sell what a FREE activation already
- * gave the account. Live case: DRASHRAF99 granted lib-q2 at 0 SAR (receipt
- * NZ-2026-000006, library grant linked from coupon_redemptions.library_grant_id),
- * and 3.2 s later the same item got a real Moyasar order (7b98d78b, initiated).
+ * checkoutAlreadyEntitled.test.ts — what POST /api/v1/payments/checkout
+ * refuses to sell while the account holds the same thing for FREE.
  *
- * Refused (409 {code: already_entitled, already_entitled: true}, nothing
- * written, no intent): a library pass while a coupon-granted library grant
- * (free_plan / 100 % code / library_days / bundle — linked from a granted
- * coupon_redemptions row) or the LAWYER30 free month (source campaign_trial)
- * runs more than RENEWAL_WINDOW_DAYS; a plan while a coupon-granted row of
- * the same rank (metadata.method 'coupon') runs more than that.
+ * D2 (owner emergency package 2026-12-07). Live case: DRASHRAF99 granted lib-q2
+ * at 0 SAR (receipt NZ-2026-000006), and 3.2 s later the same item got a real
+ * Moyasar order (7b98d78b, initiated).
  *
- * Kept: a renewal inside the last 7 days (the library card's renew window,
- * grantNeedsRenewal), a PAID early renewal (stacking is deliberate —
- * libraryAccessServer.ts, controller ruling 2026-10-18), an upgrade to a
- * higher plan, top-ups.
+ * Owner reply 2026-12-08, Section 1:
+ *   - decision 1 (the LAWYER30 free month): a paid LONGER library pass (lib-q1,
+ *     lib-q2, lib-annual) or the founder membership may be bought at any time
+ *     of the free month; the same length (lib-m1) or a shorter one stays
+ *     refused, except in its last 7 days (the existing renewal window);
+ *   - decision 2: a PAID subscription may still be renewed early (stacked);
+ *   - decision 3: grants from the admin, invites or the founder offer block a
+ *     duplicate purchase exactly like a coupon grant — an upgrade (a longer
+ *     library pass, a higher plan) and top-ups stay open.
+ *
+ * Refused: 409 {code: already_entitled, already_entitled: true}, nothing
+ * written, no intent.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,9 +27,19 @@ import { startCheckoutWith, CHECKOUT_FAILED_AR, type CheckoutDeps, type Checkout
 import {
   ALREADY_ENTITLED_CODE,
   RENEWAL_WINDOW_DAYS,
-  couponPlanHeld,
-  freeLibraryHeld,
+  alreadyEntitledLibraryAr,
+  freeLibraryHolds,
+  grantLengthDays,
+  grantedPlanHeld,
+  isGrantedLibraryRow,
+  isPaidPlanRow,
+  libraryPurchaseBlockedBy,
+  longerLibraryPassOnSale,
+  purchaseStanding,
 } from "./alreadyEntitled.ts";
+import { PAYABLE_ITEMS } from "./catalog.ts";
+import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
+import { FOUNDER_TERMS_VERSION } from "../founder/founderTerms.ts";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");
 const DAY = 86_400_000;
@@ -61,7 +73,6 @@ function db(
   opts: {
     userType?: string;
     grants?: Grant[] | { code: string };
-    redemptions?: Array<{ library_grant_id: string }> | { code: string };
     subs?: unknown[];
   } = {},
   over?: FakeHandler,
@@ -72,9 +83,6 @@ function db(
     if (q.table === "profiles") return { data: { user_type: opts.userType ?? "lawyer" } };
     if (q.table === "library_access_grants") {
       return Array.isArray(opts.grants) || opts.grants === undefined ? { data: opts.grants ?? [] } : { error: opts.grants };
-    }
-    if (q.table === "coupon_redemptions") {
-      return Array.isArray(opts.redemptions) || opts.redemptions === undefined ? { data: opts.redemptions ?? [] } : { error: opts.redemptions };
     }
     if (q.table === "subscriptions") return { data: opts.subs ?? [] };
     if (q.table === "payment_orders" && q.op === "select") return { data: [] };
@@ -97,7 +105,7 @@ const input = (over: Partial<CheckoutInput> = {}): CheckoutInput => ({
 const inserts = (log: FakeQuery[]) => log.filter((q) => q.table === "payment_orders" && q.op === "insert");
 
 /** The live DRASHRAF99 grant: lib-q2, source admin (coupon_redeem_grant_library), 180 days from now. */
-const couponGrant = (over: Partial<Grant> = {}): Grant => ({
+const freeGrant = (over: Partial<Grant> = {}): Grant => ({
   id: GRANT,
   plan_ref: "lib-q2",
   source: "admin",
@@ -106,6 +114,9 @@ const couponGrant = (over: Partial<Grant> = {}): Grant => ({
   revoked_at: null,
   ...over,
 });
+
+/** The LAWYER30 month: lib-m1, source campaign_trial, 30 days, day 5 of it. */
+const lawyer30 = (over: Partial<Grant> = {}): Grant => freeGrant({ plan_ref: "lib-m1", source: "campaign_trial", starts_at: at(-5), ends_at: at(25), ...over });
 
 function assertRefused(r: Awaited<ReturnType<typeof startCheckoutWith>>, log: FakeQuery[], intents: unknown[], label: string) {
   assert.equal(r.status, 409, label);
@@ -117,62 +128,162 @@ function assertRefused(r: Awaited<ReturnType<typeof startCheckoutWith>>, log: Fa
   assert.equal(intents.length, 0, `${label}: no intent`);
 }
 
-test("D2 live case: lib-q2 while the DRASHRAF99 grant (coupon-linked) runs 180 days → 409 already_entitled, no order, no intent", async () => {
-  const { client: admin, log } = db({ grants: [couponGrant()], redemptions: [{ library_grant_id: GRANT }] });
+async function buy(grants: Grant[], itemId: string, extra: Partial<CheckoutInput> = {}, userType?: string) {
+  const { client: admin, log } = db({ grants, userType });
   const m = moyasar();
-  const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW }, input());
-  assertRefused(r, log, m.intents, "lib-q2");
-  // the redemption read is this user's granted rows only
-  const red = log.find((q) => q.table === "coupon_redemptions");
-  assert.ok(red && has(red, "eq", "user_id", USER) && has(red, "eq", "status", "granted"));
+  const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW, ranks: RANKS }, input({ itemId, ...extra }));
+  return { r, log, intents: m.intents };
+}
+
+// ── the library: who granted it ──────────────────────────────────────────────
+
+test("D2 live case: lib-q2 while the DRASHRAF99 grant runs 180 days → 409 already_entitled, no order, no intent; no coupon link is read any more", async () => {
+  const { r, log, intents } = await buy([freeGrant()], "lib-q2");
+  assertRefused(r, log, intents, "lib-q2");
+  assert.equal(log.filter((q) => q.table === "coupon_redemptions").length, 0, "decision 3: every non-purchase grant counts, linked or not");
+  const read = log.find((q) => q.table === "library_access_grants")!;
+  assert.ok(has(read, "eq", "user_id", USER) && has(read, "is", "revoked_at", null));
+  assert.match(read.columns ?? "", /plan_ref/, "the founder year is told apart by its plan_ref");
 });
 
-test("D2: any library pass is refused while a free library grant runs (library_days code → lib-admin; another length)", async () => {
-  for (const itemId of ["lib-m1", "lib-q1", "lib-q2", "lib-annual"]) {
-    const { client: admin, log } = db({ grants: [couponGrant({ plan_ref: "lib-admin", ends_at: at(60) })], redemptions: [{ library_grant_id: GRANT }] });
-    const m = moyasar();
-    const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW }, input({ itemId }));
-    assertRefused(r, log, m.intents, itemId);
+test("decision 3: a grant from the admin, an invite, a request or the founder offer refuses the same length exactly like a coupon grant", async () => {
+  const cases: Array<[string, Grant, string]> = [
+    ["admin grant (no coupon behind it)", freeGrant({ source: "admin", plan_ref: "lib-q2" }), "lib-q2"],
+    ["admin library_days code (lib-admin, 90 days)", freeGrant({ source: "admin", plan_ref: "lib-admin", ends_at: at(90) }), "lib-q1"],
+    ["library invitation code", freeGrant({ source: "invite_code", plan_ref: "lib-invite", ends_at: at(30) }), "lib-m1"],
+    ["colleague invite", freeGrant({ source: "colleague_invite", plan_ref: "lib-trial", ends_at: at(30) }), "lib-m1"],
+    ["founder invite trial", freeGrant({ source: "founder_campaign", plan_ref: "lib-trial", ends_at: at(90) }), "lib-q1"],
+    ["approved library request", freeGrant({ source: "request", plan_ref: "lib-q2" }), "lib-q2"],
+    // founder_activate writes the membership's library year as source 'purchase', plan lib-founder
+    ["the founder membership's library year", freeGrant({ source: "purchase", plan_ref: "lib-founder", ends_at: at(365) }), "lib-annual"],
+  ];
+  for (const [label, grant, itemId] of cases) {
+    const { r, log, intents } = await buy([grant], itemId);
+    assertRefused(r, log, intents, label);
   }
 });
 
-test("D2: the LAWYER30 free month (source campaign_trial) counts as a free activation", async () => {
-  const { client: admin, log } = db({ grants: [couponGrant({ plan_ref: "lib-m1", source: "campaign_trial", ends_at: at(25) })] });
-  const m = moyasar();
-  const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW }, input({ itemId: "lib-m1" }));
-  assertRefused(r, log, m.intents, "trial");
+test("decision 3: a shorter pass is refused too (a lower plan) — lib-m1 under a 180-day grant, every pass under the founder year", async () => {
+  for (const itemId of ["lib-m1", "lib-q1"]) {
+    const { r, log, intents } = await buy([freeGrant()], itemId);
+    assertRefused(r, log, intents, itemId);
+  }
+  for (const itemId of ["lib-m1", "lib-q1", "lib-q2", "lib-annual"]) {
+    const { r, log, intents } = await buy([freeGrant({ source: "purchase", plan_ref: "lib-founder", ends_at: at(365) })], itemId);
+    assertRefused(r, log, intents, `founder year: ${itemId}`);
+  }
 });
 
-test("D2 kept: inside the last 7 days the free grant may be renewed (stacked after it) — as the library card's renew button", async () => {
+test("decision 3: an upgrade stays open — a longer pass than the granted one is sold at once", async () => {
+  const cases: Array<[string, Grant, string]> = [
+    ["admin lib-q2 → lib-annual", freeGrant(), "lib-annual"],
+    ["invite 30 days → lib-q1", freeGrant({ source: "invite_code", plan_ref: "lib-invite", ends_at: at(30) }), "lib-q1"],
+    ["colleague trial 14 days → lib-m1 (30)", freeGrant({ source: "colleague_invite", plan_ref: "lib-trial", ends_at: at(14) }), "lib-m1"],
+  ];
+  for (const [label, grant, itemId] of cases) {
+    const { r, log, intents } = await buy([grant], itemId);
+    assert.equal(r.status, 200, label);
+    assert.equal(inserts(log).length, 1, label);
+    assert.equal((inserts(log)[0].payload as { item_id: string }).item_id, itemId, label);
+    assert.equal(intents.length, 1, label);
+  }
+});
+
+// ── decision 1: the LAWYER30 free month ─────────────────────────────────────
+
+test("decision 1: during the LAWYER30 month the same 30-day pass (lib-m1) is refused", async () => {
+  const { r, log, intents } = await buy([lawyer30()], "lib-m1");
+  assertRefused(r, log, intents, "lib-m1 on day 5");
+});
+
+test("decision 1: during the LAWYER30 month a LONGER pass (quarter, half-year, year) is sold at any time, before the last 7 days", async () => {
+  for (const itemId of ["lib-q1", "lib-q2", "lib-annual"]) {
+    const { r, log, intents } = await buy([lawyer30()], itemId);
+    assert.equal(r.status, 200, itemId);
+    assert.equal(inserts(log).length, 1, itemId);
+    assert.equal(intents.length, 1, itemId);
+  }
+});
+
+test("decision 1: the founder membership is sold during the LAWYER30 month (the library gate never reads it)", async () => {
+  const { client: admin, log } = db({ grants: [lawyer30()] });
+  const m = moyasar();
+  const r = await startCheckoutWith(
+    { admin, client: m.client, now: () => NOW, ranks: RANKS, onSale: true, reserveFounderSeat: async () => "reserved" },
+    input({ itemId: "lawyer-founder-2026", billing: "once", founderConsent: { accepted: true, version: FOUNDER_TERMS_VERSION } }),
+  );
+  assert.equal(r.status, 200);
+  assert.equal(inserts(log).length, 1);
+  assert.equal((inserts(log)[0].payload as { kind: string }).kind, "membership");
+  assert.equal(log.filter((q) => q.table === "library_access_grants").length, 0);
+});
+
+test("decision 1 kept: inside the last 7 days the free grant may be renewed with the same pass (stacked after it)", async () => {
   for (const daysLeft of [RENEWAL_WINDOW_DAYS, 3, 0.5]) {
-    const { client: admin, log } = db({ grants: [couponGrant({ ends_at: at(daysLeft) })], redemptions: [{ library_grant_id: GRANT }] });
-    const m = moyasar();
-    const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW }, input());
+    const { r, log } = await buy([freeGrant({ ends_at: at(daysLeft) })], "lib-q2");
     assert.equal(r.status, 200, `${daysLeft} days left`);
     assert.equal(inserts(log).length, 1);
   }
   // the LAWYER30 month on its day-23 follow-up (7 days left): the paid month may be bought
-  const { client: admin } = db({ grants: [couponGrant({ plan_ref: "lib-m1", source: "campaign_trial", ends_at: at(7) })] });
-  const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW }, input({ itemId: "lib-m1" }));
+  const { r } = await buy([lawyer30({ starts_at: at(-23), ends_at: at(7) })], "lib-m1");
   assert.equal(r.status, 200);
 });
 
-test("D2 kept: a PAID library grant may still be renewed early (stacking is deliberate); revoked or ended free grants do not count", async () => {
-  const cases: Array<[string, Grant[], Array<{ library_grant_id: string }>]> = [
-    ["paid purchase, 170 days left", [couponGrant({ source: "purchase", ends_at: at(170) })], []],
-    ["an admin grant that no coupon redemption links", [couponGrant({ source: "admin", ends_at: at(170) })], []],
-    ["revoked free grant", [couponGrant({ revoked_at: at(-1) })], [{ library_grant_id: GRANT }]],
-    ["ended free grant", [couponGrant({ starts_at: at(-200), ends_at: at(-20) })], [{ library_grant_id: GRANT }]],
+test("the refusal says what is still open: a longer pass now, or renewing in the last 7 days; no «longer» line when nothing longer is sold", async () => {
+  const { r } = await buy([lawyer30()], "lib-m1");
+  assert.equal((r.body as { error: string }).error, alreadyEntitledLibraryAr(lawyer30().ends_at, true));
+  assert.match((r.body as { error: string }).error, /أطول/);
+  const founder = await buy([freeGrant({ source: "purchase", plan_ref: "lib-founder", ends_at: at(365) })], "lib-annual");
+  const text = (founder.r.body as { error: string }).error;
+  assert.equal(text, alreadyEntitledLibraryAr(at(365), false));
+  assert.doesNotMatch(text, /أطول/);
+  assert.match(text, /السبعة الأخيرة/);
+});
+
+// ── decision 2: a PAID pass renews early ────────────────────────────────────
+
+test("decision 2: a PAID library pass with months left may be renewed early with the same, a shorter or a longer pass (stacking is deliberate)", async () => {
+  const paid = freeGrant({ source: "purchase", plan_ref: "lib-q2", starts_at: at(-10), ends_at: at(170) });
+  for (const itemId of ["lib-m1", "lib-q1", "lib-q2", "lib-annual"]) {
+    const { r, log } = await buy([paid], itemId);
+    assert.equal(r.status, 200, itemId);
+    assert.equal(inserts(log).length, 1, itemId);
+  }
+});
+
+test("revoked or ended free grants, and a free grant stacked after a paid one (not running yet), refuse nothing", async () => {
+  const cases: Array<[string, Grant[]]> = [
+    ["revoked free grant", [freeGrant({ revoked_at: at(-1) })]],
+    ["ended free grant", [freeGrant({ starts_at: at(-200), ends_at: at(-20) })]],
   ];
-  for (const [label, grants, redemptions] of cases) {
-    const { client: admin, log } = db({ grants, redemptions });
-    const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW }, input());
+  for (const [label, grants] of cases) {
+    const { r, log } = await buy(grants, "lib-q2");
     assert.equal(r.status, 200, label);
     assert.equal(inserts(log).length, 1, label);
   }
 });
 
-test("D2: a failed grant read is 503 (never a guess), nothing written; a missing table reads as no grant", async () => {
+test("review I1: a 30-day gift stacked after a paid annual pass does not block renewing it for months", async () => {
+  const paid: Grant = { ...freeGrant({ source: "purchase", plan_ref: "lib-annual", starts_at: at(-30), ends_at: at(335) }), id: "g-paid" };
+  const gift = freeGrant({ plan_ref: "lib-admin", starts_at: at(335), ends_at: at(365) });
+  for (const itemId of ["lib-annual", "lib-q2", "lib-m1"]) {
+    const { r, log } = await buy([paid, gift], itemId);
+    assert.equal(r.status, 200, itemId);
+    assert.equal(inserts(log).length, 1, itemId);
+  }
+  // the same gift once it runs (the paid pass over): the same 30 days are refused, «until» its end
+  const running = freeGrant({ plan_ref: "lib-admin", starts_at: at(-1), ends_at: at(29) });
+  const { r, log, intents } = await buy([running], "lib-m1");
+  assertRefused(r, log, intents, "running gift");
+});
+
+test("a failed grant read is 503 (never a guess), nothing written; a missing table reads as no grant", async () => {
+  {
+    const { r, log, intents } = await buy([], "lib-q2");
+    assert.equal(r.status, 200);
+    assert.equal(inserts(log).length, 1);
+    assert.equal(intents.length, 1);
+  }
   {
     const { client: admin, log } = db({ grants: { code: "57014" } });
     const m = moyasar();
@@ -182,37 +293,31 @@ test("D2: a failed grant read is 503 (never a guess), nothing written; a missing
     assert.equal(m.intents.length, 0);
   }
   {
-    const { client: admin, log } = db({ grants: [couponGrant()], redemptions: { code: "57014" } });
-    const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW }, input());
-    assert.deepEqual(r, { status: 503, body: { error: CHECKOUT_FAILED_AR } });
-    assert.equal(inserts(log).length, 0);
-  }
-  {
     const { client: admin } = db({ grants: { code: "42P01" } });
     const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW }, input());
     assert.equal(r.status, 200);
   }
 });
 
-// review m3: a real top-up, and a plan that reaches step 3a (ranks given), while a free library grant runs
-test("D2: a top-up is sold while a free library grant runs — the grants are never read", async () => {
-  const { client: admin, log } = db({ userType: "individual", grants: [couponGrant()], redemptions: [{ library_grant_id: GRANT }] });
+test("a top-up is sold while a free library grant runs — the grants are never read", async () => {
+  const { client: admin, log } = db({ userType: "individual", grants: [freeGrant()] });
   const m = moyasar();
   const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW, ranks: RANKS }, input({ itemId: "topup-100", billing: "once" }));
   assert.equal(r.status, 200);
   assert.equal(inserts(log).length, 1);
-  assert.equal((inserts(log)[0].payload as { item_id: string }).item_id, "topup-100");
   assert.equal(m.intents.length, 1);
   assert.equal(log.filter((q) => q.table === "library_access_grants").length, 0);
 });
 
-test("D2: a plan passes 3a (its held plans read) while a free library grant runs — the grants are never read", async () => {
-  const { client: admin, log } = db({ grants: [couponGrant()], redemptions: [{ library_grant_id: GRANT }] });
-  const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "lawyer-pro", billing: "yearly" }));
-  assert.equal(r.status, 200);
-  assert.equal(inserts(log).length, 1);
-  assert.ok(log.some((q) => q.table === "subscriptions" && q.op === "select"), "step 3a ran");
-  assert.equal(log.filter((q) => q.table === "library_access_grants").length, 0);
+test("a plan (and the ERP + library bundle) passes 3a while a free library grant runs — the grants are never read", async () => {
+  for (const itemId of ["lawyer-pro", "lawyer-bundle"]) {
+    const { client: admin, log } = db({ grants: [lawyer30()] });
+    const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId, billing: "yearly" }));
+    assert.equal(r.status, 200, itemId);
+    assert.equal(inserts(log).length, 1, itemId);
+    assert.ok(log.some((q) => q.table === "subscriptions" && q.op === "select"), "step 3a ran");
+    assert.equal(log.filter((q) => q.table === "library_access_grants").length, 0, itemId);
+  }
 });
 
 // ── plans ────────────────────────────────────────────────────────────────────
@@ -228,93 +333,154 @@ const couponRow = (over: Record<string, unknown> = {}) => ({
   metadata: { order_id: REDEMPTION, method: "coupon", coupon_redemption_id: REDEMPTION },
   ...over,
 });
+/** grant_plan_subscription's stamp on a paid row (20261025_10). */
+const PAID_META = { order_id: "ord-paid", method: "moyasar", replaced_ids: [] };
 
-test("D2: the plan a free-plan code just granted (same plan, coupon row) → 409 already_entitled, no order, no intent", async () => {
-  for (const billing of ["quarterly", "yearly"] as const) {
-    const { client: admin, log } = db({ subs: [couponRow()] });
-    const m = moyasar();
-    const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW, ranks: RANKS }, input({ itemId: "lawyer-pro", billing }));
-    assertRefused(r, log, m.intents, `lawyer-pro ${billing}`);
+async function buyPlan(subs: unknown[], itemId: string, billing: CheckoutInput["billing"]) {
+  const { client: admin, log } = db({ subs });
+  const m = moyasar();
+  const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW, ranks: RANKS }, input({ itemId, billing }));
+  return { r, log, intents: m.intents };
+}
+
+test("D2: the plan a free-plan code granted (same plan, coupon row) → 409 already_entitled, any billing", async () => {
+  for (const billing of ["quarterly", "semiannual", "yearly"] as const) {
+    const { r, log, intents } = await buyPlan([couponRow()], "lawyer-pro", billing);
+    assertRefused(r, log, intents, `lawyer-pro ${billing}`);
   }
 });
 
-test("D2 kept: the coupon plan inside its last 7 days is a renewal; a paid same-rank row renews as before; a higher plan is an upgrade", async () => {
+test("decision 3: a plan the admin granted (grantEntitlement, admin subscriptions, an approved request) or a row with no payment behind it refuses the same plan", async () => {
+  const metas: Array<[string, Record<string, unknown> | null]> = [
+    ["admin_grant (grantEntitlement)", { method: "admin_grant", granted_by: "admin-1" }],
+    ["admin_assignment (POST /admin/subscriptions)", { method: "admin_assignment", assigned_by: "admin-1" }],
+    ["no metadata at all", null],
+  ];
+  for (const [label, metadata] of metas) {
+    for (const billing of ["quarterly", "yearly"] as const) {
+      const { r, log, intents } = await buyPlan([couponRow({ metadata })], "lawyer-pro", billing);
+      assertRefused(r, log, intents, `${label} / ${billing}`);
+    }
+  }
+});
+
+test("decision 3 kept: an upgrade from a granted plan (a higher rank, or the bundle that adds the library) and its last 7 days stay open", async () => {
   {
-    const { client: admin } = db({ subs: [couponRow({ current_period_end: at(5) })] });
-    const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "lawyer-pro", billing: "yearly" }));
+    const lower = couponRow({ plan_id: "ind-ai", tier: "ai", metadata: { method: "admin_grant" } });
+    const { r } = await buyPlan([lower], "lawyer-pro", "yearly");
+    assert.equal(r.status, 200, "a higher rank (no credit: nothing was paid)");
+  }
+  {
+    const { r } = await buyPlan([couponRow({ metadata: { method: "admin_grant" } })], "lawyer-bundle", "yearly");
+    assert.equal(r.status, 200, "the bundle is not the plan held");
+  }
+  {
+    const { r } = await buyPlan([couponRow({ metadata: { method: "admin_grant" }, current_period_end: at(5) })], "lawyer-pro", "yearly");
     assert.equal(r.status, 200, "renewal window");
   }
-  {
-    const paid = couponRow({ metadata: { order_id: "ord-paid" } });
-    const { client: admin } = db({ subs: [paid] });
-    const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "lawyer-pro", billing: "yearly" }));
-    assert.equal(r.status, 200, "paid renewal");
+});
+
+test("decision 2: a PAID plan renews early — the same plan, any billing, months before its end", async () => {
+  for (const billing of ["quarterly", "semiannual", "yearly"] as const) {
+    const { r, log } = await buyPlan([couponRow({ id: "sub-paid", metadata: PAID_META, current_period_end: at(300) })], "lawyer-pro", billing);
+    assert.equal(r.status, 200, billing);
+    assert.equal(inserts(log).length, 1, billing);
   }
-  {
-    const lower = couponRow({ plan_id: "ind-ai", tier: "ai" });
-    const { client: admin } = db({ subs: [lower] });
-    const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "lawyer-pro", billing: "yearly" }));
-    assert.equal(r.status, 200, "upgrade from a coupon plan (no credit: nothing was paid)");
-  }
+  // an order id with no method (rows written before the stamp carried one) is a paid row too
+  const { r } = await buyPlan([couponRow({ metadata: { order_id: "ord-paid" } })], "lawyer-pro", "yearly");
+  assert.equal(r.status, 200);
+});
+
+test("review I1 (plans): a free plan row stacked after a paid plan does not block renewing the paid plan", async () => {
+  const paid = couponRow({ id: "sub-paid", started_at: at(-100), current_period_start: at(-100), current_period_end: at(200), metadata: PAID_META });
+  const gift = couponRow({ started_at: at(200), current_period_start: at(200), current_period_end: at(290), metadata: { method: "admin_grant" } });
+  const { r, log } = await buyPlan([paid, gift], "lawyer-pro", "yearly");
+  assert.equal(r.status, 200);
+  assert.equal(inserts(log).length, 1);
 });
 
 // ── the pure rules ───────────────────────────────────────────────────────────
 
-test("freeLibraryHeld: the latest end among live free grants past the window; null otherwise", () => {
-  const linked = new Set([GRANT]);
-  assert.equal(freeLibraryHeld([couponGrant()], linked, NOW)?.endsAt, at(180));
-  assert.equal(freeLibraryHeld([couponGrant({ ends_at: at(7) })], linked, NOW), null, "exactly 7 days left: renewable");
-  assert.equal(freeLibraryHeld([couponGrant({ ends_at: at(7.01) })], linked, NOW)?.endsAt, at(7.01));
-  assert.equal(freeLibraryHeld([couponGrant()], new Set(), NOW), null, "not linked, not a trial");
-  assert.equal(freeLibraryHeld([couponGrant({ source: "campaign_trial" })], new Set(), NOW)?.endsAt, at(180));
-  assert.equal(freeLibraryHeld([couponGrant({ ends_at: "garbage" })], linked, NOW), null);
-  // review I1: a free grant stacked after a paid one (library_grant_access starts it at the
-  // latest end) is not running yet — it never blocks the paid renewal before it
-  assert.equal(freeLibraryHeld([couponGrant({ starts_at: at(20), ends_at: at(200) })], linked, NOW), null);
-  assert.equal(freeLibraryHeld([couponGrant({ starts_at: "garbage", ends_at: at(200) })], linked, NOW), null);
-  // «until» is the end of the grant running now, not of a later stacked one
-  const later = { ...couponGrant({ starts_at: at(30), ends_at: at(60) }), id: "g-later" };
-  assert.equal(freeLibraryHeld([couponGrant({ ends_at: at(30) }), later], new Set([GRANT, "g-later"]), NOW)?.endsAt, at(30));
+test("purchaseStanding — the one ordering: library passes by length, plans by rank, the same plan id is the same product", () => {
+  const lib = (days: number) => ({ line: "library" as const, days });
+  const plan = (planId: string, rank: number) => ({ line: "plan" as const, planId, rank });
+  assert.equal(purchaseStanding(lib(90), lib(30)), "higher");
+  assert.equal(purchaseStanding(lib(30), lib(30)), "same");
+  assert.equal(purchaseStanding(lib(30), lib(180)), "lower");
+  assert.equal(purchaseStanding(plan("lawyer-pro", 3), plan("ind-ai", 2)), "higher");
+  assert.equal(purchaseStanding(plan("lawyer-pro", 3), plan("lawyer-pro", 3)), "same");
+  assert.equal(purchaseStanding(plan("firm-basic", 5), plan("firm-enterprise", 6)), "lower");
+  assert.equal(purchaseStanding(plan("lawyer-bundle", 3), plan("lawyer-pro", 3)), "unrelated", "same rank, another product");
+  assert.equal(purchaseStanding(lib(365), plan("lawyer-pro", 3)), "unrelated");
+  assert.equal(purchaseStanding(plan("lawyer-pro", 3), lib(30)), "unrelated");
+  assert.equal(purchaseStanding(lib(Number.NaN), lib(30)), "unrelated", "an unreadable length is never an upgrade");
 });
 
-test("review I1: a 30-day gift stacked after a paid annual pass does not block renewing it for months", async () => {
-  // paid lib-annual until ~2027-11, then a library_days / bundle code: its grant runs after the paid end
-  const paid: Grant = { ...couponGrant({ source: "purchase", starts_at: at(-30), ends_at: at(335) }), id: "g-paid" };
-  const gift = couponGrant({ plan_ref: "lib-admin", starts_at: at(335), ends_at: at(365) });
-  for (const itemId of ["lib-annual", "lib-q2"]) {
-    const { client: admin, log } = db({ grants: [paid, gift], redemptions: [{ library_grant_id: GRANT }] });
-    const m = moyasar();
-    const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW }, input({ itemId }));
-    assert.equal(r.status, 200, itemId);
-    assert.equal(inserts(log).length, 1, itemId);
+test("the catalogue defines «longer»: the library passes on sale ordered by days are ordered by listed price too", () => {
+  const passes = Object.values(PAYABLE_ITEMS).filter((i) => i.kind === "library" && i.onSale && i.id !== LAWS_OFFER_ITEM_ID);
+  assert.deepEqual(passes.map((p) => p.id).sort(), ["lib-annual", "lib-m1", "lib-q1", "lib-q2"]);
+  const byDays = [...passes].sort((a, b) => (a.libraryDays ?? 0) - (b.libraryDays ?? 0)).map((p) => p.id);
+  const byPrice = [...passes].sort((a, b) => (a.prices.once ?? 0) - (b.prices.once ?? 0)).map((p) => p.id);
+  assert.deepEqual(byDays, ["lib-m1", "lib-q1", "lib-q2", "lib-annual"]);
+  assert.deepEqual(byPrice, byDays, "a longer pass must cost more — a price change that breaks this changes what «longer» means");
+  assert.equal(longerLibraryPassOnSale(30), true);
+  assert.equal(longerLibraryPassOnSale(180), true);
+  assert.equal(longerLibraryPassOnSale(365), false);
+});
+
+test("isGrantedLibraryRow: every source but a purchase, and the founder membership's year", () => {
+  for (const source of ["admin", "request", "invite_code", "colleague_invite", "founder_campaign", "campaign_trial"]) {
+    assert.equal(isGrantedLibraryRow({ source, plan_ref: "lib-admin" }), true, source);
   }
-  // the same gift once it runs (the paid pass over): refused, «until» its end
-  const { client: admin, log } = db({ grants: [couponGrant({ plan_ref: "lib-admin", starts_at: at(-1), ends_at: at(29) })], redemptions: [{ library_grant_id: GRANT }] });
-  const m = moyasar();
-  const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW }, input({ itemId: "lib-annual" }));
-  assertRefused(r, log, m.intents, "running gift");
+  assert.equal(isGrantedLibraryRow({ source: "purchase", plan_ref: "lib-q2" }), false);
+  assert.equal(isGrantedLibraryRow({ source: "purchase", plan_ref: "lib-founder" }), true);
 });
 
-test("couponPlanHeld: a running coupon row of the same plan past the window", () => {
+test("grantLengthDays: the grant's own window in whole days", () => {
+  assert.equal(grantLengthDays(at(-5), at(25)), 30);
+  assert.equal(grantLengthDays("2026-12-07T09:00:00Z", "2027-06-05T09:00:00Z"), 180);
+  assert.equal(grantLengthDays(at(0), at(0.4)), 0);
+  assert.equal(grantLengthDays("garbage", at(1)), null);
+  assert.equal(grantLengthDays(at(2), at(1)), null);
+});
+
+test("freeLibraryHolds + libraryPurchaseBlockedBy: running granted grants past the window; refused when the pass is not longer", () => {
+  assert.deepEqual(freeLibraryHolds([freeGrant()], NOW), [{ endsAt: at(180), days: 180 }]);
+  assert.deepEqual(freeLibraryHolds([freeGrant({ ends_at: at(7) })], NOW), [], "exactly 7 days left: renewable");
+  assert.equal(freeLibraryHolds([freeGrant({ ends_at: at(7.01) })], NOW).length, 1);
+  assert.deepEqual(freeLibraryHolds([freeGrant({ source: "purchase" })], NOW), [], "paid");
+  assert.deepEqual(freeLibraryHolds([freeGrant({ ends_at: "garbage" })], NOW), []);
+  assert.deepEqual(freeLibraryHolds([freeGrant({ starts_at: at(20), ends_at: at(200) })], NOW), [], "stacked, not running yet");
+  assert.deepEqual(freeLibraryHolds([freeGrant({ starts_at: "garbage", ends_at: at(200) })], NOW), []);
+  assert.deepEqual(freeLibraryHolds([freeGrant({ revoked_at: at(-1) })], NOW), []);
+
+  const holds = freeLibraryHolds([lawyer30()], NOW);
+  assert.deepEqual(libraryPurchaseBlockedBy(holds, 30), { endsAt: at(25), days: 30 });
+  assert.equal(libraryPurchaseBlockedBy(holds, 90), null);
+  assert.equal(libraryPurchaseBlockedBy([], 30), null);
+  // two holds: the one that refuses is the one at least as long; «until» its end
+  const two = [{ endsAt: at(25), days: 30 }, { endsAt: at(100), days: 180 }];
+  assert.deepEqual(libraryPurchaseBlockedBy(two, 90), { endsAt: at(100), days: 180 });
+  assert.equal(libraryPurchaseBlockedBy(two, 365), null);
+  assert.deepEqual(libraryPurchaseBlockedBy(holds, Number.NaN), { endsAt: at(25), days: 30 }, "an unknown length is refused, never guessed longer");
+});
+
+test("isPaidPlanRow / grantedPlanHeld: a row is paid only when an order (not a coupon redemption) bought it", () => {
+  assert.equal(isPaidPlanRow(couponRow({ metadata: PAID_META })), true);
+  assert.equal(isPaidPlanRow(couponRow({ metadata: { order_id: "ord" } })), true);
+  assert.equal(isPaidPlanRow(couponRow()), false, "coupon: order_id is the redemption id");
+  assert.equal(isPaidPlanRow(couponRow({ metadata: { order_id: REDEMPTION, coupon_redemption_id: REDEMPTION } })), false);
+  assert.equal(isPaidPlanRow(couponRow({ metadata: { method: "admin_grant" } })), false);
+  assert.equal(isPaidPlanRow(couponRow({ metadata: null })), false);
+
   const pro = { id: "lawyer-pro", tier: "pro" };
-  assert.equal(couponPlanHeld([couponRow()], pro, RANKS, NOW)?.endsAt, at(365));
-  assert.equal(couponPlanHeld([couponRow({ metadata: { coupon_redemption_id: REDEMPTION } })], pro, RANKS, NOW)?.endsAt, at(365));
-  assert.equal(couponPlanHeld([couponRow({ current_period_end: at(7) })], pro, RANKS, NOW), null);
-  assert.equal(couponPlanHeld([couponRow({ plan_id: "ind-ai", tier: "ai" })], pro, RANKS, NOW), null, "a lower rank is an upgrade");
-  assert.equal(couponPlanHeld([couponRow({ metadata: { order_id: "ord" } })], pro, RANKS, NOW), null, "paid");
-  assert.equal(couponPlanHeld([couponRow({ status: "cancelled" })], pro, RANKS, NOW), null);
-  // the bundle adds the library: a coupon lawyer-pro does not cover it
-  assert.equal(couponPlanHeld([couponRow()], { id: "lawyer-bundle", tier: "pro" }, RANKS, NOW), null);
-  // review I1 (the plan side): a coupon row stacked after a paid one (planWindow starts it at the
-  // latest same-rank end) is not running yet
-  assert.equal(couponPlanHeld([couponRow({ started_at: at(200), current_period_start: at(200), current_period_end: at(290) })], pro, RANKS, NOW), null);
-});
-
-test("review I1 (plans): a free-plan code stacked after a paid plan does not block renewing the paid plan", async () => {
-  const paid = couponRow({ id: "sub-paid", started_at: at(-100), current_period_start: at(-100), current_period_end: at(200), metadata: { order_id: "ord-paid" } });
-  const gift = couponRow({ started_at: at(200), current_period_start: at(200), current_period_end: at(290) });
-  const { client: admin, log } = db({ subs: [paid, gift] });
-  const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "lawyer-pro", billing: "yearly" }));
-  assert.equal(r.status, 200);
-  assert.equal(inserts(log).length, 1);
+  assert.equal(grantedPlanHeld([couponRow()], pro, RANKS, NOW)?.endsAt, at(365));
+  assert.equal(grantedPlanHeld([couponRow({ metadata: { method: "admin_grant" } })], pro, RANKS, NOW)?.endsAt, at(365));
+  assert.equal(grantedPlanHeld([couponRow({ current_period_end: at(7) })], pro, RANKS, NOW), null);
+  assert.equal(grantedPlanHeld([couponRow({ plan_id: "ind-ai", tier: "ai" })], pro, RANKS, NOW), null, "a lower rank is an upgrade");
+  assert.equal(grantedPlanHeld([couponRow({ metadata: PAID_META })], pro, RANKS, NOW), null, "paid");
+  assert.equal(grantedPlanHeld([couponRow({ status: "cancelled" })], pro, RANKS, NOW), null);
+  assert.equal(grantedPlanHeld([couponRow()], { id: "lawyer-bundle", tier: "pro" }, RANKS, NOW), null, "the bundle adds the library");
+  assert.equal(grantedPlanHeld([couponRow({ started_at: at(200), current_period_start: at(200), current_period_end: at(290) })], pro, RANKS, NOW), null);
+  assert.equal(grantedPlanHeld([couponRow({ current_period_end: null })], pro, RANKS, NOW), null, "open-ended: upgradeDecision answers it");
 });

@@ -74,7 +74,10 @@ test("B-16 / E-20 (batch l16): sent once per opening, never for a guest or a swi
   // The guard is set at the moment it fires — every branch, before anything is sent.
   assert.match(effect, /if \(autoSentRef\.current \|\| user\.loading\) return;/);
   assert.match(effect, /if \(!user\.isLoggedIn\) \{\n\s*autoSentRef\.current = true;\n\s*const refusal = libraryAiRefusal\(401,/);
-  assert.match(effect, /if \(usable === null\) return;\n\s*autoSentRef\.current = true;\n\s*if \(!usable\) \{\n\s*setMsgs\(\[\{ role: "ai", text: LIBRARY_AI_SOON \}\]\);\n\s*return;/);
+  // owner reply of 8 Dec 2026, note 1: a refusal says its own reason (libraryAiAccessCopy), not
+  // LIBRARY_AI_SOON for every one — still no request
+  assert.match(effect, /if \(usable === null\) return;\n\s*autoSentRef\.current = true;\n\s*if \(!usable\) \{\n(?:\s*\/\/.*\n)?\s*const copy = libraryAiAccessCopy\(gateRefusal \?\? \{ reason: "unavailable", verifyHref: null \}, window\.location\.pathname\);\n\s*setMsgs\(\[\{ role: "ai", text: `\$\{copy\.title\}\\n\$\{copy\.body\}`/);
+  assert.ok(!effect.includes("LIBRARY_AI_SOON"), "no blanket «قيد التفعيل» left in the effect");
   assert.equal((effect.match(/handleSend\(/g) ?? []).length, 1);
   // A guest's window never asks the server (the gate mounts only when signed in).
   assert.match(body, /\{signedIn && <ExplainToolGate onAnswer=\{onGate\} \/>\}/);

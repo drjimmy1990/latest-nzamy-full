@@ -166,8 +166,10 @@ import {
   ALREADY_ENTITLED_CODE,
   alreadyEntitledLibraryAr,
   alreadyEntitledPlanAr,
-  couponPlanHeld,
-  readFreeLibraryHeld,
+  grantedPlanHeld,
+  libraryPurchaseBlockedBy,
+  longerLibraryPassOnSale,
+  readFreeLibraryHolds,
 } from "./alreadyEntitled.ts";
 import { activateFullDiscountWith, testAccountActivationRefusal, type FreeActivationResponse } from "./freeActivationCore.ts";
 import {
@@ -716,14 +718,18 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     }
   }
 
-  // 2e (D2, owner emergency package 2026-12-07 — alreadyEntitled.ts). A
-  // library pass while a FREE library grant (a coupon redemption's, or the
-  // LAWYER30 month) runs more than the 7-day renew window: refused before any
-  // price or write. A paid grant still renews early (stacking is deliberate).
+  // 2e (D2, owner emergency package 2026-12-07; owner reply 2026-12-08
+  // decisions 1 and 3 — alreadyEntitled.ts). A library pass while a GRANTED
+  // library grant (a code, the admin, a request, an invite, the founder offer,
+  // the LAWYER30 month) runs more than the 7-day renew window, when the pass is
+  // not LONGER than that grant: refused before any price or write. A longer
+  // pass is an upgrade and is sold at once; a paid grant still renews early
+  // (stacking is deliberate, decision 2).
   if (known.kind === "library" && known.id !== LAWS_OFFER_ITEM_ID) {
-    const lib = await readFreeLibraryHeld(admin, user.id, deps.now?.() ?? new Date());
+    const lib = await readFreeLibraryHolds(admin, user.id, deps.now?.() ?? new Date());
     if (!lib.ok) return fail(503, CHECKOUT_FAILED_AR);
-    if (lib.held) return alreadyEntitledReply(alreadyEntitledLibraryAr(lib.held.endsAt));
+    const blocked = libraryPurchaseBlockedBy(lib.holds, known.libraryDays ?? Number.NaN);
+    if (blocked) return alreadyEntitledReply(alreadyEntitledLibraryAr(blocked.endsAt, longerLibraryPassOnSale(blocked.days, catalog)));
   }
 
   // 3. the price — on the request's clock, so a launch price (owner ٣٠٣) is
@@ -747,9 +753,10 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     if (!heldPlans) return fail(503, UPGRADE_FAILED_AR);
     const held = heldPlans.decision;
     if (held.kind === "refused") return fail(409, held.error);
-    // D2: the same plan a free-plan code granted, more than 7 days from its end
-    const couponHeld = couponPlanHeld(heldPlans.rows, { id: q.item.id, tier: q.item.tier }, deps.ranks, now);
-    if (couponHeld) return alreadyEntitledReply(alreadyEntitledPlanAr(couponHeld.endsAt));
+    // D2 + decision 3 (2026-12-08): the same plan a code, the admin or an
+    // invite granted (no order bought it), more than 7 days from its end
+    const grantedHeld = grantedPlanHeld(heldPlans.rows, { id: q.item.id, tier: q.item.tier }, deps.ranks, now);
+    if (grantedHeld) return alreadyEntitledReply(alreadyEntitledPlanAr(grantedHeld.endsAt));
     if (held.kind === "credit") {
       if (input.couponCode) return fail(400, UPGRADE_NO_COUPON_AR);
       upgrade = held;

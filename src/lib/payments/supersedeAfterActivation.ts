@@ -9,10 +9,12 @@
  * After a successful activation from the box, this closes this user's open,
  * unpaid orders for what D2 now refuses to sell him (alreadyEntitled.ts):
  *   - a library pass, library days, the bundle or the LAWYER30 month → every
- *     library pass (not the laws offer, which D2 never refuses) while a free
- *     library grant runs past the renew window (readFreeLibraryHeld);
- *   - a plan → that plan id while its coupon row runs past the window
- *     (couponPlanHeld);
+ *     library pass NOT longer than a granted library grant running past the
+ *     renew window (readFreeLibraryHolds + libraryPurchaseBlockedBy; owner
+ *     reply 2026-12-08 decision 1: a longer pass is an upgrade and stays
+ *     payable). Never the laws offer, which D2 never refuses;
+ *   - a plan → that plan id while its granted row runs past the window
+ *     (grantedPlanHeld);
  *   - points / a discount code → nothing (the item is still to be bought).
  * The same way checkout supersedes (checkoutRules): orders younger than the
  * intent lifetime (SUPERSEDE_WINDOW_MS), still created / initiated, with no
@@ -35,7 +37,7 @@ import {
   SUPERSEDE_WINDOW_MS,
   type SupersedeCandidateRow,
 } from "./checkoutRules.ts";
-import { couponPlanHeld, readFreeLibraryHeld } from "./alreadyEntitled.ts";
+import { grantedPlanHeld, libraryPurchaseBlockedBy, readFreeLibraryHolds } from "./alreadyEntitled.ts";
 import { readHeldPlans } from "./upgradeProration.ts";
 import type { MoyasarClient } from "./moyasarClient.ts";
 
@@ -73,13 +75,16 @@ export async function itemsHeldAfterActivation(
   const catalog = deps.catalog ?? PAYABLE_ITEMS;
   const item = body.kind === "plan" && typeof body.itemId === "string" ? resolveItem(body.itemId, catalog) : undefined;
   if (LIBRARY_KINDS.has(body.kind) || item?.kind === "library") {
-    const lib = await readFreeLibraryHeld(deps.admin, userId, deps.now);
-    return lib.ok && lib.held ? libraryPassItemIds(catalog) : [];
+    const lib = await readFreeLibraryHolds(deps.admin, userId, deps.now);
+    if (!lib.ok || lib.holds.length === 0) return [];
+    return libraryPassItemIds(catalog).filter(
+      (id) => libraryPurchaseBlockedBy(lib.holds, resolveItem(id, catalog)?.libraryDays ?? Number.NaN) !== null,
+    );
   }
   if (item?.kind === "plan" && item.tier) {
     const held = await readHeldPlans(deps.admin, { userId, tier: item.tier, now: deps.now, ranks: deps.ranks });
     if (!held) return [];
-    return couponPlanHeld(held.rows, { id: item.id, tier: item.tier }, deps.ranks, deps.now) ? [item.id] : [];
+    return grantedPlanHeld(held.rows, { id: item.id, tier: item.tier }, deps.ranks, deps.now) ? [item.id] : [];
   }
   return [];
 }
