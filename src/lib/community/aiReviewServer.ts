@@ -22,6 +22,7 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
 import { callN8n } from "@/lib/ai/n8nClient";
+import { readAiModel } from "@/lib/ai/runCore";
 import { reviewNotificationAr } from "@/lib/community/review";
 import {
   COMMUNITY_AI_SETTING_KEY,
@@ -68,12 +69,14 @@ export async function runCommunityAiReview(kind: Kind, id: string): Promise<void
     const input = communityReviewInput(kind, { title: r.title, body: r.body });
     if (!input) return;
 
+    // 10 Dec 2026: the model chosen in the AI settings, as every tool sends it.
+    const model = await readAiModel(admin);
     const outcome = await callN8n({
       baseUrl: process.env.N8N_AI_BASE_URL,
       key: process.env.NZAMY_AI_KEY,
       path: COMMUNITY_REVIEW_PATH,
       mode: "sync",
-      body: { tool: "community-review", input },
+      body: { tool: "community-review", input, model },
       timeoutMs: COMMUNITY_REVIEW_TIMEOUT_MS,
     });
 

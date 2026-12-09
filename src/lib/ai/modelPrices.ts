@@ -51,7 +51,8 @@ export const MODEL_PRICES: Readonly<Record<string, ModelPrice>> = Object.freeze(
     source: "https://aistudio.google.com/docs/pricing (Standard paid tier, read 2026-11-24; cached price assumed 10% of input as for 3.1)",
   },
   // Owner, 8 Dec 2026 (urgent): the paid Claude key — every text call goes to the
-  // chosen Claude model (n8n/ai/workflows.mjs withClaudeBranches); the document reader stays Gemini.
+  // chosen Claude model (n8n/ai/workflows.mjs withClaudeBranches); since 10 Dec 2026 the document
+  // reader too (withClaudeReadBranches), and the platform's own checks (src/lib/ai/claudeChecks.ts).
   "claude-haiku-5-5": {
     inputUsdPerM: 0.1,
     outputUsdPerM: 0.5,

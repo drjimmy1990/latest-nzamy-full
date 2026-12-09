@@ -380,7 +380,9 @@ for (const tool of ["case-brief", "brief-check", "contract-review", "wargaming",
     assert.equal(next("Parse first read"), "Try again?");
     assert.equal(next("Try again?"), "Files again", "true: read again");
     assert.equal(next("Try again?", 1), "Callback", "false: the first answer stands");
-    assert.equal(next("Files again"), "Read again");
+    // 10 Dec: through the Claude switch; Gemini's reader on its false side.
+    assert.equal(next("Files again"), "Claude? · Read again");
+    assert.equal(next("Claude? · Read again", 1), "Read again");
     assert.equal(next("Read again"), "Parse result", "the second reply is final");
     assert.equal(next("Read again", 1), "Model error");
     assert.deepEqual(byName("Read again").parameters, byName("Read").parameters, "the same call");
@@ -922,7 +924,7 @@ for (const tool of CASE_JOBS) {
 
   test(`E6: ${tool} reports drafting once on both paths, through one node`, () => {
     const wf = wfOf(tool);
-    assert.deepEqual(targets(wf, "Ready?", 0), ["Read", DRAFTING]);
+    assert.deepEqual(targets(wf, "Ready?", 0), ["Claude? · Read", DRAFTING]);
     assert.deepEqual(targets(wf, "Ready?", 1), ["Download failed"]);
     assert.deepEqual(targets(wf, "Build prompt"), ["Claude? · Write", DRAFTING]);
     assert.equal(wf.connections[DRAFTING], undefined);
@@ -1542,7 +1544,7 @@ function evalWith(expr: string, webhookBody: Record<string, unknown>, json: Reco
 const isTextCall = (n: Node) => n.type === MODEL.type && n.parameters.operation === "message";
 const allWorkflows = () => [...AI_WORKFLOWS.map((d) => toWorkflow(d)), ...ECHO_WORKFLOWS.map((d) => toEchoWorkflow(d))] as Wf[];
 
-test("Claude (8 Dec): every text call has a Claude twin behind a switch; the document reader stays Gemini", () => {
+test("Claude (8 Dec): every text call has a Claude twin behind a switch", () => {
   let twins = 0;
   for (const wf of allWorkflows()) {
     const byName = (n: string) => wf.nodes.find((x) => x.name === n);
@@ -1575,9 +1577,6 @@ test("Claude (8 Dec): every text call has a Claude twin behind a switch; the doc
       // A job's call has its deadline's room; a fast call at most 45 s (and the app's own wait: the l26 timing test).
       const cap = claude.parameters.options.timeout;
       assert.ok(cap >= 8000 && cap <= 300000, `${wf.name}: timeout ${cap}`);
-    }
-    for (const doc of wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "analyze")) {
-      assert.equal(byName(`${doc.name} (Claude)`), undefined, `${wf.name} / ${doc.name}: the files stay with Gemini`);
     }
   }
   assert.ok(twins >= 20, `${twins} text calls`);
@@ -1699,4 +1698,123 @@ test("8 Dec: the connection test follows the chosen model; without the model it 
   const job = toEchoWorkflow(ECHO_WORKFLOWS.find((d) => d.tool === "echo-job")) as Wf;
   assert.deepEqual(targets(job, "Accepted 202"), ["Use model?"]);
   for (const from of ["Echo", "Parse result", "Model error"]) assert.deepEqual(targets(job, from), ["Callback"], from);
+});
+
+// ── 10 Dec 2026: the document reader on Claude too. ─────────────────────────
+// With a Claude model chosen, the files go to Claude as document / image
+// blocks (the bytes read from n8n's binary store), not to Gemini's reader.
+const isDocRead = (n: Node) => n.type === MODEL.type && n.parameters.operation === "analyze";
+
+async function runFilesCode(
+  code: string,
+  webhookBody: Record<string, unknown>,
+  item: { json: Record<string, unknown>; binary: Record<string, { mimeType?: string }> },
+  buffers: Record<string, Buffer>,
+) {
+  const $ = (name: string) => {
+    assert.equal(name, "Webhook");
+    return { first: () => ({ json: { body: webhookBody } }) };
+  };
+  const $input = { first: () => item, all: () => [item] };
+  const helpers = {
+    getBinaryDataBuffer: async (index: number, key: string) => {
+      assert.equal(index, 0);
+      assert.ok(buffers[key], key);
+      return buffers[key];
+    },
+  };
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  return (await new AsyncFunction("$", "$input", code).call({ helpers }, $, $input)) as Item[];
+}
+
+test("Claude (10 Dec): every document reader has a Claude twin behind the same switch", () => {
+  let reads = 0;
+  for (const wf of allWorkflows()) {
+    const byName = (n: string) => wf.nodes.find((x) => x.name === n);
+    assert.equal(new Set(wf.nodes.map((n) => n.name)).size, wf.nodes.length, `${wf.name}: node names are unique`);
+    assert.equal(new Set(wf.nodes.map((n) => n.id)).size, wf.nodes.length, `${wf.name}: node ids are unique`);
+    for (const doc of wf.nodes.filter(isDocRead)) {
+      reads++;
+      const sw = byName(`Claude? · ${doc.name}`)!;
+      const files = byName(`Claude files · ${doc.name}`)!;
+      const claude = byName(`${doc.name} (Claude)`)!;
+      assert.ok(sw && files && claude, `${wf.name} / ${doc.name}`);
+      assert.equal(sw.type, "n8n-nodes-base.if");
+      assert.equal(sw.parameters.conditions.conditions[0].leftValue, wfOf("communicate").nodes.find((n) => n.name === "Claude? · Write")!.parameters.conditions.conditions[0].leftValue);
+      assert.deepEqual(targets(wf, sw.name, 0), [files.name], "true: the files to Claude's blocks");
+      assert.deepEqual(targets(wf, sw.name, 1), [doc.name], "false: Gemini's reader, as before");
+      assert.equal(files.type, "n8n-nodes-base.code");
+      assert.equal(files.onError, "continueErrorOutput");
+      assert.deepEqual(targets(wf, files.name, 0), [claude.name]);
+      assert.deepEqual(targets(wf, files.name, 1), ["Model error"], "a file Claude cannot take answers as a model error");
+      for (const [from, conn] of Object.entries(wf.connections)) {
+        for (const out of (conn as { main?: { node: string }[][] }).main ?? []) {
+          if (out.some((c) => c.node === doc.name)) assert.equal(from, sw.name, `${wf.name}: ${from} → ${doc.name}`);
+        }
+      }
+      assert.deepEqual(wf.connections[claude.name], wf.connections[doc.name], `${wf.name} / ${doc.name}: the same ways out`);
+      assert.equal(claude.onError, doc.onError);
+      assert.deepEqual(retryOf(claude), retryOf(doc), `${wf.name} / ${doc.name}: the same retries`);
+      assert.equal(claude.type, "n8n-nodes-base.httpRequest");
+      assert.equal(claude.parameters.method, "POST");
+      assert.equal(claude.parameters.url, "https://api.anthropic.com/v1/messages");
+      assert.equal(claude.parameters.authentication, "genericCredentialType");
+      assert.equal(claude.parameters.genericAuthType, "httpHeaderAuth");
+      assert.deepEqual(claude.credentials, { httpHeaderAuth: CREDENTIALS.anthropic });
+      assert.deepEqual(claude.parameters.headerParameters.parameters, [{ name: "anthropic-version", value: "2023-06-01" }]);
+      assert.equal(claude.parameters.jsonBody, "={{ JSON.stringify($json.claude) }}");
+      assert.equal(claude.parameters.options.timeout, 300000);
+    }
+  }
+  // 11 tools read files, each with «Read» and «Read again».
+  assert.equal(reads, 22, `${reads} document readers`);
+});
+
+test("Claude (10 Dec): the files go as blocks before the prompt — PDF, image, text — with the chosen model and room to think", async () => {
+  const d = def("analyze-strength");
+  const files = wfOf("analyze-strength").nodes.find((n) => n.name === "Claude files · Read")!;
+  const body = {
+    model: "models/claude-haiku-5-5",
+    files: [
+      { name: "عقد.pdf", mime: "application/pdf" },
+      { name: "صورة.jpg", mime: "image/jpeg" },
+      { name: "مذكرة.docx", mime: "text/plain; charset=utf-8" },
+      { name: "لقطة.png", mime: "image/png" },
+    ],
+  };
+  const item = {
+    json: { ready: true, prompt: "PROMPT", fields: "file0,file1,file2,file3" },
+    // A storage download can come back as octet-stream: the type the app sent wins.
+    binary: { file0: { mimeType: "application/octet-stream" }, file1: { mimeType: "image/jpeg" }, file2: { mimeType: "text/plain" }, file3: { mimeType: "application/octet-stream" } },
+  };
+  const buffers = { file0: Buffer.from("%PDF-1.7 x"), file1: Buffer.from([0xff, 0xd8, 0xff]), file2: Buffer.from("نص المذكرة", "utf8"), file3: Buffer.from([0x89, 0x50]) };
+  const out = await runFilesCode(files.parameters.jsCode, body, item, buffers);
+  assert.equal(out.length, 1);
+  const req = out[0].json.claude;
+  assert.equal(req.model, "claude-haiku-5-5");
+  assert.equal(req.max_tokens, d.maxOutputTokens + CLAUDE_THINKING_ROOM.job);
+  assert.deepEqual(req.output_config, { effort: "medium" });
+  for (const k of ["temperature", "top_p", "top_k", "thinking", "system"]) assert.equal(k in req, false, k);
+  assert.deepEqual(req.messages, [
+    {
+      role: "user",
+      content: [
+        { type: "document", title: "عقد.pdf", source: { type: "base64", media_type: "application/pdf", data: buffers.file0.toString("base64") } },
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: buffers.file1.toString("base64") } },
+        { type: "document", title: "مذكرة.docx", source: { type: "text", media_type: "text/plain", data: "نص المذكرة" } },
+        { type: "image", source: { type: "base64", media_type: "image/png", data: buffers.file3.toString("base64") } },
+        { type: "text", text: "PROMPT" },
+      ],
+    },
+  ]);
+  // «Read again» builds the same request from the same prepared item.
+  const again = wfOf("analyze-strength").nodes.find((n) => n.name === "Claude files · Read again")!;
+  assert.deepEqual((await runFilesCode(again.parameters.jsCode, body, item, buffers))[0].json.claude, req);
+});
+
+test("Claude (10 Dec): a file type Claude cannot open fails the read instead of going out", async () => {
+  const files = wfOf("contract-review").nodes.find((n) => n.name === "Claude files · Read")!;
+  const body = { model: "models/claude-haiku-5-5", files: [{ name: "x.zip", mime: "application/zip" }] };
+  const item = { json: { ready: true, prompt: "P", fields: "file0" }, binary: { file0: { mimeType: "application/zip" } } };
+  await assert.rejects(runFilesCode(files.parameters.jsCode, body, item, { file0: Buffer.from("PK") }), /application\/zip/);
 });
