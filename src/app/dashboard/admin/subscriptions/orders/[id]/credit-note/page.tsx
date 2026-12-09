@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/access-control";
 import { createServiceClient } from "@/lib/supabase/server";
 import { BILLING_UNAVAILABLE_AR, readCreditNoteWith } from "@/lib/payments/billingCore";
 import { creditNoteView } from "@/lib/payments/billingView";
+import { readOrderBeneficiaryWith } from "@/lib/payments/receiptBeneficiary";
 import { CreditNoteDocument, DocumentShell } from "@/components/payments/TaxDocuments";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,10 @@ export default async function AdminOrderCreditNotePage({ params }: { params: Pro
   if (!result.note) return <DocumentShell compact backHref={BACK} backLabel="العودة إلى المدفوعات"><p>لم يصدر إشعار دائن لهذه العملية بعد. أصدره من صفحة المدفوعات («إصدار الإشعار الدائن»).</p></DocumentShell>;
   const view = creditNoteView(result.note, result.company);
   if (!view) notFound();
+  // the buyer, for the beneficiary card of the shared A4 sheet (owner 2026-12-07 §2); null → «غير متاح»
+  let beneficiary: Awaited<ReturnType<typeof readOrderBeneficiaryWith>> = null;
+  try { beneficiary = await readOrderBeneficiaryWith(await createServiceClient(), result.note.order_id); } catch { beneficiary = null; }
   return <DocumentShell compact backHref={BACK} backLabel="العودة إلى المدفوعات">
-    <CreditNoteDocument view={view} invoiceHref={result.note.method === "refund" ? `${BACK}/${result.note.order_id}/invoice` : null} />
+    <CreditNoteDocument view={view} note={result.note} beneficiary={beneficiary} invoiceHref={result.note.method === "refund" ? `${BACK}/${result.note.order_id}/invoice` : null} />
   </DocumentShell>;
 }

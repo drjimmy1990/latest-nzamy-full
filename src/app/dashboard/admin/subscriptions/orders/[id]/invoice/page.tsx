@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/access-control";
 import { createServiceClient } from "@/lib/supabase/server";
 import { BILLING_UNAVAILABLE_AR, readOrderAsStaffWith } from "@/lib/payments/billingCore";
 import { receiptView } from "@/lib/payments/billingView";
+import { readOrderBeneficiaryWith } from "@/lib/payments/receiptBeneficiary";
 import { DocumentShell, InvoiceDocument } from "@/components/payments/TaxDocuments";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,10 @@ export default async function AdminOrderInvoicePage({ params }: { params: Promis
   if (!result.order) notFound();
   const view = receiptView(result.order, result.company);
   if (!view) return <DocumentShell compact backHref={BACK} backLabel="العودة إلى المدفوعات"><p>لا فاتورة لهذه العملية: تصدر للعمليات المدفوعة أو المستردة فقط.</p></DocumentShell>;
+  // the buyer, for the beneficiary card of the shared A4 sheet (owner 2026-12-07 §2); null → «غير متاح»
+  let beneficiary: Awaited<ReturnType<typeof readOrderBeneficiaryWith>> = null;
+  try { beneficiary = await readOrderBeneficiaryWith(await createServiceClient(), result.order.id); } catch { beneficiary = null; }
   return <DocumentShell compact backHref={BACK} backLabel="العودة إلى المدفوعات">
-    <InvoiceDocument view={view} refundedHalalas={result.order.refunded_halalas} creditNoteHref={view.creditNoteNumber ? `${BACK}/${result.order.id}/credit-note` : null} />
+    <InvoiceDocument view={view} order={result.order} beneficiary={beneficiary} creditNoteHref={view.creditNoteNumber ? `${BACK}/${result.order.id}/credit-note` : null} />
   </DocumentShell>;
 }

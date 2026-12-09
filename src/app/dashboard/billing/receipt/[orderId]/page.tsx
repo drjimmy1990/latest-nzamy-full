@@ -4,6 +4,7 @@ import Navbar from "@/components/Navbar";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { BILLING_UNAVAILABLE_AR, readReceiptWith } from "@/lib/payments/billingCore";
 import { receiptView } from "@/lib/payments/billingView";
+import { readBeneficiaryWith } from "@/lib/payments/receiptBeneficiary";
 import { DOC_BACK_LINK, DocumentShell, InvoiceDocument } from "@/components/payments/TaxDocuments";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ function Unavailable() {
  * The paid order's simplified tax invoice with its ZATCA QR (batch l7), or
  * its payment receipt with the reason it is not a tax invoice (no seller
  * data yet, a test payment). receiptView decides; the user's own order only.
+ * Drawn on the shared A4 sheet (owner 2026-12-07 §2); the beneficiary card is
+ * his own profile, read through his RLS client once the order is his.
  */
 export default async function ReceiptPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
@@ -35,7 +38,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ orderI
   if (!result.order) notFound();
   const view = receiptView(result.order, result.company);
   if (!view) notFound();
+  const beneficiary = await readBeneficiaryWith(supabase, user.id);
   return <><ScreenNavbar /><DocumentShell backHref="/dashboard/billing" backLabel="العودة إلى الفوترة">
-    <InvoiceDocument view={view} refundedHalalas={result.order.refunded_halalas} creditNoteHref={view.creditNoteNumber ? `/dashboard/billing/credit-note/${result.order.id}` : null} />
+    <InvoiceDocument view={view} order={result.order} beneficiary={beneficiary} creditNoteHref={view.creditNoteNumber ? `/dashboard/billing/credit-note/${result.order.id}` : null} />
   </DocumentShell></>;
 }

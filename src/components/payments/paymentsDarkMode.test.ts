@@ -32,6 +32,8 @@ const FILES = [
   "app/dashboard/billing/receipt/[orderId]/page.tsx",
   "app/dashboard/billing/credit-note/[orderId]/page.tsx",
   "components/payments/TaxDocuments.tsx",
+  "components/payments/NezamyReceiptShell.tsx",
+  "app/dashboard/billing/activation/[id]/page.tsx",
   "app/settings/components/tabs/SubscriptionTab.tsx",
   "app/settings/components/tabs/PaymentsTab.tsx",
   "components/payments/PointsBalanceCard.tsx",
@@ -46,7 +48,6 @@ const FILES = [
 const ALLOW: [string, string, string][] = [
   ["components/payments/MoyasarCheckout.tsx", "nz-moyasar-surface", "Moyasar's card form keeps its own light styling: an always-light surface in both themes (item 2)"],
   ["components/pricing/PricingCards.tsx", "bg-white text-[#0B3D2E] shadow-[0_4px_20px_-4px_rgba(255,255,255,0.3)]", "the white CTA on the highlighted (dark green) plan card"],
-  ["components/payments/TaxDocuments.tsx", "h-36 w-36 shrink-0 rounded-lg bg-white p-1", "the tax-invoice QR (l7): black modules on a white box, so it scans in dark mode too"],
 ];
 
 function stripComments(source: string): string {
@@ -196,15 +197,18 @@ test("the admin console is dark whatever the site theme is: ForceDarkTheme + `da
   assert.match(css, /@media print \{\s*#main-content \.admin-console,\s*#main-content \.admin-console \* \{\s*color: #000 !important;/);
 });
 
-test("the receipt prints black on white, also when printed from dark mode", () => {
+test("the receipt prints as the light A4 sheet, also when printed from dark mode", () => {
   // l7: the receipt page renders TaxDocuments.tsx (the invoice and the credit note share it)
   const receipt = ["app/dashboard/billing/receipt/[orderId]/page.tsx", "app/dashboard/billing/credit-note/[orderId]/page.tsx", "components/payments/TaxDocuments.tsx"]
     .map((f) => stripComments(readFileSync(join(ROOT, f), "utf8"))).join("\n");
   // a print: variant loses to dark: on the same property; the important form wins
   assert.match(receipt, /<main[^>]*dark:text-zinc-100[^>]*print:text-black!/);
-  assert.match(receipt, /const ARTICLE = "[^"]*print:text-black!"/);
-  assert.match(receipt, /<article className=\{ARTICLE\}/);
-  assert.match(receipt, /const NOTICE = "[^"]*dark:bg-amber-500\/10 dark:text-amber-300[^"]*print:text-black!"/);
+  // 2026-12-07 §2: the document itself is <NezamyReceiptShell />, a light paper sheet with its own
+  // scoped colours in both themes and on paper — no theme class decides any of them
+  assert.match(receipt, /<NezamyReceiptShell model=\{model\}/);
+  const shell = stripComments(readFileSync(join(ROOT, "components/payments/NezamyReceiptShell.tsx"), "utf8"));
+  assert.doesNotMatch(shell, /(?<![\w-])dark:/);
+  assert.match(shell, /<style dangerouslySetInnerHTML=\{\{ __html: RECEIPT_SHELL_CSS \}\} \/>/);
   for (const m of receipt.matchAll(/className="([^"]*)"/g)) {
     if (/(?<![\w-])dark:text-/.test(m[1]) && !/print:hidden/.test(m[1])) assert.match(m[1], /print:text-[^\s"]+!/, m[1]);
   }
