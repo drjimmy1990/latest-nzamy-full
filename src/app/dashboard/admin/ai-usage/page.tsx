@@ -7,6 +7,8 @@ import { useUser } from "@/hooks/useUser";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import type { AdminGraphRagStatusPayload } from "@/lib/ai/adminGraphRagCore";
 import { sarText, type CostWindow } from "@/lib/ai/aiCost";
+import { adminToolLabelAr, aiRunErrorLabelAr, isTestTool, runPointsLabelAr } from "@/lib/ai/aiAdminLabels";
+import { aiModelLabel } from "@/lib/ai/aiModel";
 
 /**
  * /dashboard/admin/ai-usage — «تشغيلات الذكاء الاصطناعي» (AI wave 0, plan §5).
@@ -38,7 +40,8 @@ interface ToolRow {
 
 interface ModelChoices {
   current: string;
-  choices: Array<{ name: string; note: string | null }>;
+  /** Owner note 6 (8 Dec): label = the name, maker and price per million tokens. */
+  choices: Array<{ name: string; label?: string; note: string | null }>;
   /** Owner ٢٢٦: the saved value names a retired model; the tools already run on the default. */
   retiredNote?: string | null;
 }
@@ -50,6 +53,7 @@ interface RunRow {
   user_name: string;
   model: string | null;
   price_points: number;
+  conversation_id?: string | null;
   charged_points: number;
   charged: boolean;
   error_code: string | null;
@@ -75,7 +79,8 @@ const STATUS_TONE: Record<string, string> = {
 export default function AdminAIUsagePage() {
   const [tools, setTools] = useState<ToolRow[]>([]);
   const [runs, setRuns] = useState<RunRow[]>([]);
-  const [charging, setCharging] = useState(false);
+  // Owner note 6 (8 Dec): unknown until read — no «متوقف» flashing before «مفعّل».
+  const [charging, setCharging] = useState<boolean | null>(null);
   const [schemaMissing, setSchemaMissing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -222,7 +227,7 @@ export default function AdminAIUsagePage() {
           <div>
             <h1 className="text-xl font-black text-white">تشغيلات الذكاء الاصطناعي</h1>
             <p className="text-[12px] text-zinc-500">
-              تشغيل الأدوات وإيقافها، وسجل كل تشغيل بما خُصم وما أُعيد. الخصم {charging ? "مفعّل" : "متوقف (فترة تجربة)"}.
+              تشغيل الأدوات وإيقافها، وسجل كل تشغيل بما خُصم وما أُعيد. {charging === null ? "" : `الخصم ${charging ? "مفعّل" : "متوقف (فترة تجربة)"}.`}
             </p>
           </div>
         </div>
@@ -264,9 +269,12 @@ export default function AdminAIUsagePage() {
               </tr>
             </thead>
             <tbody className="text-zinc-200">
-              {tools.map((t) => (
+              {tools.filter((t) => !isTestTool(t.id)).map((t) => (
                 <tr key={t.id} className="border-t border-zinc-800/70">
-                  <td className="py-2 font-mono">{t.id}</td>
+                  <td className="py-2">
+                    <div className="font-bold">{adminToolLabelAr(t.id)}</div>
+                    <div className="font-mono text-[10px] text-zinc-500" dir="ltr">{t.id}</div>
+                  </td>
                   <td>{t.class === "fast" ? "فوري" : "مهمة"}</td>
                   <td>{t.priceLabel} نقطة</td>
                   <td>
@@ -305,10 +313,10 @@ export default function AdminAIUsagePage() {
             النموذج الذي تعمل به كل الأدوات. القائمة تضم النماذج التي لها سعر مضبوط فقط، فتُحسب تكلفة كل تشغيل بسعر النموذج الذي عمل به.
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <select value={modelChoice} onChange={(e) => setModelChoice(e.target.value)} dir="ltr"
-              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-[12px] text-zinc-100">
+            <select value={modelChoice} onChange={(e) => setModelChoice(e.target.value)}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-[12px] text-zinc-100">
               {aiModel.choices.map((c) => (
-                <option key={c.name} value={c.name}>{c.name}</option>
+                <option key={c.name} value={c.name}>{c.label ?? aiModelLabel(c.name)}</option>
               ))}
             </select>
             <button disabled={saving || loading || (modelChoice === aiModel.current && !aiModel.retiredNote)} onClick={saveModel}
@@ -485,14 +493,31 @@ export default function AdminAIUsagePage() {
       <section className="mb-6 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
         <h2 className="mb-1 text-[14px] font-black text-white">اختبار الاتصال مع n8n</h2>
         <p className="mb-3 text-[12px] text-zinc-500">
-          فعّل أداتي الاختبار أعلاه (السريعة والمؤجَّلة) ثم شغّل إحداهما من هنا. الحساب الإداري لا يُخصم منه، فاختبار الخصم يكون بحساب تجريبي.
+          أداتا فحص فقط، لا تظهران للعملاء. فعّلهما هنا ثم شغّل إحداهما. الحساب الإداري لا يُخصم منه، فاختبار الخصم يكون بحساب تجريبي.
         </p>
+        <div className="mb-3 flex flex-wrap gap-4">
+          {tools.filter((t) => isTestTool(t.id)).map((t) => (
+            <label key={t.id} className="flex items-center gap-2 text-[12px] text-zinc-300">
+              {adminToolLabelAr(t.id)}
+              <select value={t.mode} onChange={(e) => update(t.id, { mode: e.target.value as ToolRow["mode"] })}
+                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100">
+                {(["off", "staff", "live"] as const).map((m) => (
+                  <option key={m} value={m}>{MODE_LABEL[m]}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <button disabled={saving || loading} onClick={() => save(tools)}
+            className="rounded-xl border border-zinc-700 px-3 py-1 text-[12px] font-bold text-zinc-200 disabled:opacity-50">
+            {saving ? "جارٍ الحفظ…" : "حفظ"}
+          </button>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <input value={testText} onChange={(e) => setTestText(e.target.value)} maxLength={500}
             className="min-w-[220px] flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-[13px] text-zinc-100" />
           <label className="flex items-center gap-2 text-[12px] text-zinc-300">
             <input type="checkbox" checked={useModel} onChange={(e) => setUseModel(e.target.checked)} />
-            عبر النموذج (Claude)
+            عبر النموذج المختار{aiModel ? ` (${aiModelLabel(aiModel.current)})` : ""}
           </label>
           {(["echo-fast", "echo-job"] as const).map((tool) => (
             <button key={tool} disabled={run.busy} onClick={() => run.start(tool, { text: testText, use_model: useModel })}
@@ -536,7 +561,10 @@ export default function AdminAIUsagePage() {
                   <tr key={r.id} className="border-t border-zinc-800/70">
                     <td className="py-2 whitespace-nowrap">{new Date(r.created_at).toLocaleString("ar-SA-u-nu-latn")}</td>
                     <td>{r.user_name}</td>
-                    <td className="font-mono">{r.tool}</td>
+                    <td title={r.tool}>
+                      {adminToolLabelAr(r.tool)}
+                      {isTestTool(r.tool) && <span className="ms-1 rounded bg-zinc-800 px-1.5 text-[10px] text-zinc-400">اختبار</span>}
+                    </td>
                     <td className={STATUS_TONE[r.status] ?? ""}>
                       {STATUS_LABEL[r.status] ?? r.status}
                       {/* A row left from the retired review mode: its details for a manual
@@ -548,10 +576,10 @@ export default function AdminAIUsagePage() {
                           className="ms-2 text-[11px] text-[#C8A762] underline">التفاصيل</a>
                       )}
                     </td>
-                    <td>
-                      {r.charged ? `${r.charged_points}${r.refunded_at ? " (أُعيدت)" : ""}` : `— (${r.price_points})`}
+                    <td title={!r.charged && r.price_points > 0 ? "تشغيل بحساب الإدارة، أو في فترة إيقاف الخصم" : undefined}>
+                      {runPointsLabelAr(r)}
                     </td>
-                    <td className="font-mono text-red-300">{r.error_code ?? ""}</td>
+                    <td className="text-red-300" title={r.error_code ?? undefined}>{aiRunErrorLabelAr(r.error_code)}</td>
                     {/* Before batch l13 the workflows sent 0 / 0 (n8n's AI Agent node does not
                         report Gemini's token counts): show that as unknown, not as a free run.
                         The l13 workflows report Gemini's usageMetadata. */}
@@ -640,14 +668,14 @@ function AiCostSection({
               <tbody className="text-zinc-200">
                 {w.tools.map((t) => (
                   <tr key={t.tool} className="border-t border-zinc-800/70">
-                    <td className="py-2 font-mono">{t.tool}</td>
+                    <td className="py-2" title={t.tool}>{adminToolLabelAr(t.tool)}</td>
                     <td>{n(t.runs)}{t.failedRuns > 0 ? ` (فشل ${n(t.failedRuns)})` : ""}</td>
                     <td>{n(t.adminRuns)} / {n(t.userRuns)}</td>
                     <td>{t.pricedRuns + t.unpricedRuns > 0 ? `${n(t.inputTokens)} / ${n(t.outputTokens)}` : "غير متاح"}</td>
                     <td>{t.pricedRuns > 0 ? sarText(t.costSar) : "غير معروفة"}</td>
                     <td>{t.adminRuns > 0 && t.pricedRuns > 0 ? sarText(t.adminCostSar) : "—"}</td>
                     <td className={t.noUsageRuns > 0 ? "text-amber-300" : ""}>{n(t.noUsageRuns)}</td>
-                    <td className={t.unpricedRuns > 0 ? "text-amber-300" : ""} title={t.unpricedRuns > 0 ? `النموذج: ${t.models.join("، ")} — أضف سعره في جدول الأسعار` : undefined}>
+                    <td className={t.unpricedRuns > 0 ? "text-amber-300" : ""} title={t.unpricedRuns > 0 ? `النموذج: ${t.models.map(aiModelLabel).join("، ")} — أضف سعره في جدول الأسعار` : undefined}>
                       {t.unpricedRuns > 0 ? `${n(t.unpricedRuns)} — سعر النموذج غير مضبوط` : "٠"}
                     </td>
                   </tr>

@@ -18,6 +18,11 @@
  *   input_tokens       = promptTokenCount (it INCLUDES the cached part)
  *   cache_read_tokens  = cachedContentTokenCount
  *   output_tokens      = candidatesTokenCount + thoughtsTokenCount (both billed as output)
+ * and from Claude's usage (owner, 8 Dec 2026):
+ *   input_tokens       = input_tokens + cache_read_input_tokens + cache_creation_input_tokens
+ *   cache_read_tokens  = cache_read_input_tokens
+ *   output_tokens      = output_tokens (thinking included)
+ * (no workflow writes Claude's prompt cache, so no cache-write rate is kept).
  *
  * Pure: `node --test` runs it.
  */
@@ -44,6 +49,22 @@ export const MODEL_PRICES: Readonly<Record<string, ModelPrice>> = Object.freeze(
     outputUsdPerM: 2.5,
     cachedUsdPerM: 0.03,
     source: "https://aistudio.google.com/docs/pricing (Standard paid tier, read 2026-11-24; cached price assumed 10% of input as for 3.1)",
+  },
+  // Owner, 8 Dec 2026 (urgent): the paid Claude key — every text call goes to the
+  // chosen Claude model (n8n/ai/workflows.mjs withClaudeBranches); the document reader stays Gemini.
+  "claude-haiku-5-5": {
+    inputUsdPerM: 0.1,
+    outputUsdPerM: 0.5,
+    cachedUsdPerM: 0.01,
+    // A single request over 100,000 prompt tokens is billed at $0.50 / $2.50 / $0.05. Not applied: a run's
+    // usage is the sum of its requests, so the run total cannot tell one long prompt from many short ones.
+    source: "https://platform.claude.com/docs/en/about-claude/pricing (prompts up to 100,000 tokens; read 2026-12-08)",
+  },
+  "claude-sonnet-5-5": {
+    inputUsdPerM: 2,
+    outputUsdPerM: 10,
+    cachedUsdPerM: 0.1,
+    source: "https://platform.claude.com/docs/en/about-claude/pricing (one rate at any length; read 2026-12-08)",
   },
   // The model before 2026-11-24 — kept so older runs are still priced.
   "gemini-3.1-flash-lite": {

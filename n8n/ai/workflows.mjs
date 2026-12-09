@@ -29,6 +29,10 @@ export const CREDENTIALS = {
   inbound: { id: "T8LjmjhlZf6mNVeC", name: "NZAMY AI · inbound" },
   callback: { id: "S29iidQ71jpn1rQD", name: "NZAMY AI · callback" },
   gemini: { id: "5p0YKMLaCVAAMklV", name: "Google Gemini(PaLM) Api account" },
+  // Owner, 8 Dec 2026: the paid Claude key. A Header Auth credential (Name
+  // «x-api-key», Value = the key), the same one the wave 0 test used; only its
+  // value changes when the key does.
+  anthropic: { id: "PJV8iDPVPFc8zhg9", name: "NZAMY Anthropic (x-api-key)" },
 };
 
 /**
@@ -65,6 +69,94 @@ export const MODEL_PATTERN = String.raw`/^models\/gemini-[0-9a-z.-]+$/`;
 const MODEL_NAME_MAX = 80;
 const SENT_MODEL = "$('Webhook').first().json.body.model";
 export const MODEL_EXPR = `={{ (${MODEL_PATTERN}.test(String(${SENT_MODEL} || '')) && String(${SENT_MODEL}).length <= ${MODEL_NAME_MAX}) ? ${SENT_MODEL} : '${MODEL.modelName}' }}`;
+
+/**
+ * Owner, 8 Dec 2026 (urgent): the paid Claude key. A setting that names a
+ * Claude model ("models/claude-haiku-5-5", allow-listed in aiModel.ts by its
+ * price row) sends every TEXT call to Anthropic's Messages API instead of
+ * Gemini: each «Message a model» node gets a switch («Claude? · <name>») and a
+ * twin HTTP node («<name> (Claude)») with the same retries and the same ways
+ * out (withClaudeBranches). Anything else stays on the Gemini node, so the
+ * switch changes nothing until the admin picks Claude. The document reader
+ * («Analyze document») stays Gemini: it takes the files as they are.
+ *
+ * The request: no temperature (Claude Haiku / Sonnet 5.5 refuse a non-default
+ * one), adaptive thinking (the default) held by `effort` — low where the app
+ * waits for the answer, medium for a job — and `max_tokens` with room for
+ * the thinking, which counts against it (CLAUDE_THINKING_ROOM). The REPLY
+ * helpers read the answer from the `text` blocks only.
+ */
+export const CLAUDE_PATTERN = String.raw`/^models\/claude-[0-9a-z.-]+$/`;
+export const CLAUDE_EXPR = `={{ ${CLAUDE_PATTERN}.test(String(${SENT_MODEL} || '')) && String(${SENT_MODEL}).length <= ${MODEL_NAME_MAX} }}`;
+export const CLAUDE_THINKING_ROOM = { fast: 2048, job: 8000 };
+const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
+
+/** The Claude twin of one Gemini text call. */
+function claudeCall(gem, { job, timeoutMs }) {
+  const max = gem.parameters.options.maxOutputTokens + (job ? CLAUDE_THINKING_ROOM.job : CLAUDE_THINKING_ROOM.fast);
+  const effort = job ? "medium" : "low";
+  // contracts-pro's one call per clause: n8n sends an HTTP node's items together.
+  const perItem = gem.name === "Write clause";
+  return {
+    id: `${gem.id}c`,
+    name: `${gem.name} (Claude)`,
+    type: "n8n-nodes-base.httpRequest",
+    typeVersion: 4.2,
+    position: [gem.position[0], gem.position[1] + 200],
+    ...(gem.onError ? { onError: gem.onError } : {}),
+    ...(gem.retryOnFail ? { retryOnFail: true, maxTries: gem.maxTries, waitBetweenTries: gem.waitBetweenTries } : {}),
+    parameters: {
+      method: "POST",
+      url: CLAUDE_URL,
+      authentication: "genericCredentialType",
+      genericAuthType: "httpHeaderAuth",
+      sendHeaders: true,
+      headerParameters: { parameters: [{ name: "anthropic-version", value: "2023-06-01" }] },
+      sendBody: true,
+      specifyBody: "json",
+      jsonBody: `={{ JSON.stringify(Object.assign({ model: String(${SENT_MODEL}).replace(/^models\\//, ''), max_tokens: ${max} }, $json.system ? { system: String($json.system) } : {}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: '${effort}' } })) }}`,
+      // contracts-pro asks for every clause at once: a few at a time keeps under the key's rate limit.
+      options: { timeout: job ? 300000 : Math.min(timeoutMs ?? 45000, 45000), ...(perItem ? { batching: { batch: { batchSize: 4, batchInterval: 0 } } } : {}) },
+    },
+    credentials: { httpHeaderAuth: CREDENTIALS.anthropic },
+  };
+}
+
+/**
+ * Every Gemini text call of a workflow behind a Claude switch (see above). The
+ * nodes from the call onward move right to make room for the switch.
+ */
+export function withClaudeBranches(wf, { job, timeoutMs }) {
+  const calls = wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "message");
+  for (const gem of calls) {
+    const x = gem.position[0];
+    for (const n of wf.nodes) if (n.position[0] >= x) n.position = [n.position[0] + 220, n.position[1]];
+    const sw = {
+      id: `${gem.id}s`,
+      name: `Claude? · ${gem.name}`,
+      type: "n8n-nodes-base.if",
+      typeVersion: 2.2,
+      position: [x, gem.position[1]],
+      parameters: {
+        conditions: {
+          options: { caseSensitive: true, leftValue: "", typeValidation: "loose" },
+          conditions: [{ id: "claude", leftValue: CLAUDE_EXPR, rightValue: true, operator: { type: "boolean", operation: "true", singleValue: true } }],
+          combinator: "and",
+        },
+        options: {},
+      },
+    };
+    gem.position = [gem.position[0], gem.position[1] - 100];
+    const claude = claudeCall(gem, { job, timeoutMs });
+    for (const conn of Object.values(wf.connections)) {
+      for (const out of conn.main ?? []) for (const c of out) if (c.node === gem.name) c.node = sw.name;
+    }
+    wf.connections[sw.name] = { main: [[{ node: claude.name, type: "main", index: 0 }], [{ node: gem.name, type: "main", index: 0 }]] };
+    if (wf.connections[gem.name]) wf.connections[claude.name] = JSON.parse(JSON.stringify(wf.connections[gem.name]));
+    wf.nodes.push(sw, claude);
+  }
+  return wf;
+}
 
 /**
  * l26: a model call that fails (Gemini's «Service unavailable…», which failed
@@ -123,24 +215,41 @@ export function geminiCall(id, name, position, { maxOutputTokens, temperature = 
  *   input_tokens = promptTokenCount + toolUsePromptTokenCount (cached part included)
  *   cache_read_tokens = cachedContentTokenCount
  *   output_tokens = candidatesTokenCount + thoughtsTokenCount (both billed as output)
+ * Claude's reply (8 Dec 2026, type "message"): the answer is its `text` blocks
+ * (a `thinking` block is not), and its usage reads:
+ *   input_tokens = input_tokens + cache_read_input_tokens + cache_creation_input_tokens
+ *   cache_read_tokens = cache_read_input_tokens
+ *   output_tokens = output_tokens (thinking included)
+ * modelOf(reply) names the model that answered: Claude's reply names itself; a
+ * Gemini reply ran on the setting's Gemini model, or the workflow's own.
  */
-export const REPLY = String.raw`const textOf = (j) => {
+export const REPLY = String.raw`const isClaude = (j) => !!j && j.type === 'message' && Array.isArray(j.content);
+const textOf = (j) => {
+  if (isClaude(j)) return j.content.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text).join('');
   const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;
   const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : (j && j.content && Array.isArray(j.content.parts) ? j.content.parts : null);
   if (parts) return parts.filter((p) => p && !p.thought).map((p) => (typeof p.text === 'string' ? p.text : '')).join('');
   return j && typeof j.output === 'string' ? j.output : (j && typeof j.text === 'string' ? j.text : '');
 };
 const usageOf = (j) => {
-  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};
   const n = (v) => (typeof v === 'number' && v > 0 ? Math.round(v) : 0);
+  if (isClaude(j)) {
+    const u = j.usage && typeof j.usage === 'object' ? j.usage : {};
+    return { input_tokens: n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens), output_tokens: n(u.output_tokens), cache_read_tokens: n(u.cache_read_input_tokens) };
+  }
+  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};
   return { input_tokens: n(m.promptTokenCount) + n(m.toolUsePromptTokenCount), output_tokens: n(m.candidatesTokenCount) + n(m.thoughtsTokenCount), cache_read_tokens: n(m.cachedContentTokenCount) };
 };
-const modelOf = () => {
+const modelOf = (j) => {
+  if (isClaude(j) && typeof j.model === 'string' && /^claude-[0-9a-z.-]+$/.test(j.model)) return j.model.slice(0, 60);
   let m = '';
   try { const w = $('Webhook').first().json.body; m = w && typeof w.model === 'string' ? w.model : ''; } catch (e) { m = ''; }
   return (${MODEL_PATTERN}.test(m) && m.length <= ${MODEL_NAME_MAX} ? m : '${MODEL.modelName}').replace(/^models\//, '');
 };
+// Claude stops with stop_reason "refusal" when it declines: whatever text came before is not an answer.
+const refused = (j) => isClaude(j) && j.stop_reason === 'refusal';
 const whyEmpty = (j) => {
+  if (isClaude(j)) return typeof j.stop_reason === 'string' && j.stop_reason ? ' (finish: ' + j.stop_reason.toUpperCase() + ')' : '';
   const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;
   const finish = c && typeof c.finishReason === 'string' ? c.finishReason : '';
   const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};
@@ -166,11 +275,12 @@ export const PROMPT_CANARY = "NZQ7K4LIBGUARD";
 // model can spend a small budget on thoughts alone, which is MAX_TOKENS).
 const parse = (shape, { before = "", citations = "[]" } = {}) => String.raw`const b = $('Webhook').first().json.body;
 ${REPLY}
-const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf(), ...usageOf($json) }, error: { code, message } } }];
+const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: { code, message } } }];
 let t = textOf($json);
+if (refused($json)) return fail('model_refused', 'the model refused the request' + whyEmpty($json));
 t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 if (!t) return fail(/MAX_TOKENS/.test(whyEmpty($json)) ? 'output_truncated' : 'schema_invalid', 'the model returned no text' + whyEmpty($json));
-${before ? `${before}\n` : ""}return [{ json: { run_id: b.run_id, status: 'succeeded', output: ${shape}, citations: ${citations}, usage: { model: modelOf(), ...usageOf($json) }, error: null } }];`;
+${before ? `${before}\n` : ""}return [{ json: { run_id: b.run_id, status: 'succeeded', output: ${shape}, citations: ${citations}, usage: { model: modelOf($json), ...usageOf($json) }, error: null } }];`;
 
 // The AI Agent's error output carries the error as a string (Gemini's
 // «Service unavailable…»); other nodes carry an object with a message.
@@ -620,16 +730,18 @@ return [{ json: { ready: true, prompt, fields: Object.keys(binary).join(',') }, 
 
 /** Gemini's reply → the JSON object in it (fences and stray text around it dropped). */
 const DOC_PARSE = String.raw`const b = $('Webhook').first().json.body;
-const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: null, error: { code, message } } }];
+// 8 Dec: a reply refused for its form was billed: its tokens go with the failure.
+const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: { code, message } } }];
 ${REPLY}
 let t = textOf($json);
+if (refused($json)) return fail('model_refused', 'the model refused the request' + whyEmpty($json));
 t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 const start = t.indexOf('{');
 const end = t.lastIndexOf('}');
 if (start < 0 || end <= start) return fail('schema_invalid', 'no JSON object in the reply' + whyEmpty($json));
 let output;
 try { output = JSON.parse(t.slice(start, end + 1)); } catch (e) { return fail('schema_invalid', 'the reply is not valid JSON: ' + String((e && e.message) || '').slice(0, 160) + whyEmpty($json)); }
-return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: [], usage: { model: modelOf(), ...usageOf($json) }, error: null } }];`;
+return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: null } }];`;
 
 // ── L7 عصارة المرفقات (its only name, owner ٤٤١) ─────────────────────────────
 // The lawyer's role note and the files → a BriefResult. The app rebuilds the
@@ -876,16 +988,18 @@ return [{ json: { system: 'أنت محامٍ سعودي خبير. اتبع ال�
 
 /** Either reply → the JSON object in it: Gemini's document parts, or the Agent's output text. */
 const CASE_PARSE = String.raw`const b = $('Webhook').first().json.body;
-const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: null, error: { code, message } } }];
+// 8 Dec: a reply refused for its form was billed: its tokens go with the failure.
+const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: { code, message } } }];
 ${REPLY}
 let t = textOf($json);
+if (refused($json)) return fail('model_refused', 'the model refused the request' + whyEmpty($json));
 t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 const start = t.indexOf('{');
 const end = t.lastIndexOf('}');
 if (start < 0 || end <= start) return fail('schema_invalid', 'no JSON object in the reply' + whyEmpty($json));
 let output;
 try { output = JSON.parse(t.slice(start, end + 1)); } catch (e) { return fail('schema_invalid', 'the reply is not valid JSON: ' + String((e && e.message) || '').slice(0, 160) + whyEmpty($json)); }
-return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: [], usage: { model: modelOf(), ...usageOf($json) }, error: null } }];`;
+return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: null } }];`;
 
 // ── L13 محترف العقود ─────────────────────────────────────────────────────────
 // Drafted the way a lawyer drafts: first the outline (title, preamble, the
@@ -941,10 +1055,11 @@ return [{ json: { system: SYSTEM, content: prompt } }];`;
 const CONTRACTS_PLAN = String.raw`const b = $('Webhook').first().json.body;
 const i = b.input || {};
 const esc = (s) => String(s ?? '').replace(/</g, '＜');
-const fail = (code, message) => [{ json: { ok: false, result: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: null, error: { code, message } } } }];
+const fail = (code, message) => [{ json: { ok: false, result: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: { code, message } } } }];
 ${CONTRACTS_FRAME}
 ${REPLY}
 let t = textOf($json);
+if (refused($json)) return fail('model_refused', 'the model refused the request' + whyEmpty($json));
 t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 const start = t.indexOf('{');
 const end = t.lastIndexOf('}');
@@ -999,7 +1114,7 @@ ${REPLY}
 // Owner ١٥٦: the whole contract's tokens — the outline call plus every clause call.
 const total = { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0 };
 const addUsage = (u) => { if (!u) return; for (const k of Object.keys(total)) total[k] += typeof u[k] === 'number' && u[k] > 0 ? u[k] : 0; };
-const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: null, error: { code, message } } }];
+const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($input.first() && $input.first().json), ...total }, error: { code, message } } }];
 const plan = $('Plan clauses').all().map((x) => x.json);
 addUsage(plan[0] && plan[0].outline_usage);
 const outline = plan[0] && plan[0].outline;
@@ -1016,6 +1131,7 @@ for (let k = 0; k < plan.length; k++) {
     return fail('model_error', 'clause ' + (k + 1) + ': ' + String((typeof e === 'string' ? e : e && e.message) || 'model call failed').slice(0, 280));
   }
   addUsage(usageOf(r));
+  if (refused(r)) return fail('model_refused', 'clause ' + (k + 1) + ': the model refused the request');
   let t = textOf(r);
   t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
   const start = t.indexOf('{');
@@ -1035,7 +1151,7 @@ for (let k = 0; k < plan.length; k++) {
 }
 const output = { title: outline.title, preamble: outline.preamble, sections, cited: cited.slice(0, 40) };
 if (alt) { output.title_alt = outline.title_alt; output.preamble_alt = outline.preamble_alt; }
-return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: [], usage: { model: modelOf(), ...total }, error: null } }];`;
+return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: [], usage: { model: modelOf(replies[0] && replies[0].json), ...total }, error: null } }];`;
 
 /**
  * l16 (422 «ungrounded»): the model's variants of a source marker become the
@@ -1138,9 +1254,11 @@ const prompt = [...frame, ...task, ...rules, sourcesXml(b.sources)].filter(Boole
 
 /** CASE_PARSE, with the [S…] markers in the reply sent as the result's citations (the app keeps those it sent). */
 const DRAFTER_PARSE = String.raw`const b = $('Webhook').first().json.body;
-const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: null, error: { code, message } } }];
+// 8 Dec: a reply refused for its form was billed: its tokens go with the failure.
+const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: { code, message } } }];
 ${REPLY}
 let t = textOf($json);
+if (refused($json)) return fail('model_refused', 'the model refused the request' + whyEmpty($json));
 t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 const start = t.indexOf('{');
 const end = t.lastIndexOf('}');
@@ -1148,7 +1266,7 @@ if (start < 0 || end <= start) return fail('schema_invalid', 'no JSON object in 
 let output;
 try { output = JSON.parse(t.slice(start, end + 1)); } catch (e) { return fail('schema_invalid', 'the reply is not valid JSON: ' + String((e && e.message) || '').slice(0, 160) + whyEmpty($json)); }
 ${CITED_IDS}
-return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: cited, usage: { model: modelOf(), ...usageOf($json) }, error: null } }];`;
+return [{ json: { run_id: b.run_id, status: 'succeeded', output, citations: cited, usage: { model: modelOf($json), ...usageOf($json) }, error: null } }];`;
 
 // ── request-summary: the public line of an open request (owner ١٩, batch 3) ─
 // App-internal, no points: src/lib/services/requestPublicSummaryModel.ts calls it
@@ -1180,7 +1298,7 @@ let t = textOf($json);
 t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 const line = (t.split(/[\r\n]+/).map((s) => s.trim()).find((s) => s.length > 0) || '').replace(/^[-*•\s«"']+|[»"'\s]+$/g, '').trim();
 if (!line) return [{ json: { summary: null, status: 'failed', error: { code: 'schema_invalid', message: 'the model returned no text' } } }];
-return [{ json: { summary: line, status: 'succeeded', usage: { model: modelOf(), ...usageOf($json) } } }];`;
+return [{ json: { summary: line, status: 'succeeded', usage: { model: modelOf($json), ...usageOf($json) } } }];`;
 
 // ── community-review: the AI pre-publish review of the community (l12 Q131a) ─
 // App-internal, no points: src/lib/community/aiReviewServer.ts calls it after a
@@ -1222,7 +1340,7 @@ const c = o && typeof o.category === 'string' ? o.category.trim().toLowerCase() 
 let decision = 'hold';
 if (d === 'approve') decision = 'approve';
 else if (d === 'reject' && CATS.includes(c)) decision = 'reject';
-return [{ json: { decision, category: decision === 'approve' ? null : (CATS.includes(c) ? c : null), status: 'succeeded', usage: { model: modelOf(), ...usageOf($json) } } }];`;
+return [{ json: { decision, category: decision === 'approve' ? null : (CATS.includes(c) ? c : null), status: 'succeeded', usage: { model: modelOf($json), ...usageOf($json) } } }];`;
 
 export const AI_WORKFLOWS = [
   {
@@ -1251,6 +1369,8 @@ export const AI_WORKFLOWS = [
     name: "NZAMY · AI · lib-queries (wave 2 search writer)",
     path: "nzamy-ai/lib-queries",
     webhookId: "7c2e9a40-3b1d-4f6a-9e85-2d4c6b8a1f03",
+    // Claude (8 Dec): the app waits 15000 ms (runCore LIB_QUERIES_TIMEOUT_MS); the Claude call is cut by then.
+    appWaitMs: 15000,
     build: LIB_QUERIES_BUILD,
     parse: parse("{ queries }", { before: LIB_QUERIES_LINES }),
     // l16: room for a thinking model's thoughts (they count against this cap);
@@ -1265,6 +1385,8 @@ export const AI_WORKFLOWS = [
     name: "NZAMY · AI · quick-answer (L3 سؤال قانوني سريع)",
     path: "nzamy-ai/quick-answer",
     webhookId: "b41f6d27-8e3a-4c95-a0d2-6f1e7b3c9a58",
+    // Claude (8 Dec): the app waits 35000 ms (FAST_TIMEOUT_MS less the search writer); the Claude call is cut by then.
+    appWaitMs: 35000,
     build: QUICK_ANSWER_BUILD,
     // l28 Track F: the suggested questions are cut off first (FOLLOWUP_SPLIT), then the markers read.
     parse: parse("(followups.length ? { answer: t, followups } : { answer: t })", { before: `${FOLLOWUP_SPLIT}\n${CITED_TEXT}`, citations: "cited" }),
@@ -1276,6 +1398,8 @@ export const AI_WORKFLOWS = [
     name: "NZAMY · AI · library-assistant (L5 مساعد المكتبة)",
     path: "nzamy-ai/library-assistant",
     webhookId: "3d9b5e71-0c24-4a8f-b6e3-9a1f2c7d4e86",
+    // Claude (8 Dec): the app waits 35000 ms (FAST_TIMEOUT_MS less the search writer); the Claude call is cut by then.
+    appWaitMs: 35000,
     build: LIBRARY_ASSISTANT_BUILD,
     parse: parse("(followups.length ? { reply: t, followups } : { reply: t })", { before: `${FOLLOWUP_SPLIT}\n${CITED_TEXT}`, citations: "cited" }),
     // l28 Track F: +200 for the trailer (was 1800).
@@ -1286,6 +1410,8 @@ export const AI_WORKFLOWS = [
     name: "NZAMY · AI · assistant (L4 المستشار الذكي)",
     path: "nzamy-ai/assistant",
     webhookId: "9e1c4a72-5b8d-4f30-a6e2-1d7b3c9f8a45",
+    // Claude (8 Dec): the app waits 35000 ms (FAST_TIMEOUT_MS less the search writer); the Claude call is cut by then.
+    appWaitMs: 35000,
     build: ASSISTANT_BUILD,
     parse: parse("(followups.length ? { reply: t, followups } : { reply: t })", { before: `${FOLLOWUP_SPLIT}\n${CITED_TEXT}`, citations: "cited" }),
     // l28 Track F: +200 for the trailer (was 2500).
@@ -1296,6 +1422,8 @@ export const AI_WORKFLOWS = [
     name: "NZAMY · AI · canvas-card (L6 بطاقة الكانفاس الذكية)",
     path: "nzamy-ai/canvas-card",
     webhookId: "5f8a2c61-7d3e-4b94-8c05-e2a9b1d6f370",
+    // Claude (8 Dec): the app waits 35000 ms (FAST_TIMEOUT_MS less the search writer); the Claude call is cut by then.
+    appWaitMs: 35000,
     build: CANVAS_CARD_BUILD,
     parse: parse("{ cards }", { before: CANVAS_CARD_LINES, citations: "cited" }),
     maxOutputTokens: 500,
@@ -1461,6 +1589,8 @@ export const AI_WORKFLOWS = [
     name: "NZAMY · AI · request-summary (ملخص الطلب المفتوح)",
     path: "nzamy-ai/request-summary",
     webhookId: "8e4e34f7-1940-48e6-a4a2-2e3e6c91aea3",
+    // Claude (8 Dec): the app waits 8000 ms (requestPublicSummaryModel REQUEST_SUMMARY_TIMEOUT_MS); the Claude call is cut by then.
+    appWaitMs: 8000,
     build: REQUEST_SUMMARY_BUILD,
     parse: REQUEST_SUMMARY_PARSE,
     maxOutputTokens: 150,
@@ -1477,6 +1607,8 @@ export const AI_WORKFLOWS = [
     name: "NZAMY · AI · community-review (مراجعة المجتمع قبل النشر)",
     path: "nzamy-ai/community-review",
     webhookId: "5b0f3c1e-7d2a-4c86-9a41-2e6f8d3b7c19",
+    // Claude (8 Dec): the app waits 12000 ms (aiReview COMMUNITY_REVIEW_TIMEOUT_MS); the Claude call is cut by then.
+    appWaitMs: 12000,
     build: COMMUNITY_REVIEW_BUILD,
     parse: COMMUNITY_REVIEW_PARSE,
     maxOutputTokens: 80,
@@ -1811,8 +1943,14 @@ function withProgressBranches(wf, { readingAfter, draftingAfter }) {
 /** The importable n8n workflow for one tool definition. */
 export function toWorkflow(def) {
   if (def.kind === "docJob") return withProgressBranches(toDocJobWorkflow(def), { readingAfter: "Accepted 202", draftingAfter: ["Ready?"] });
-  if (def.kind === "caseJob") return withProgressBranches(toCaseJobWorkflow(def), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
-  if (def.kind === "clauseJob") return withProgressBranches(toClauseJobWorkflow(def), { draftingAfter: ["Outline ok?"] });
+  // 8 Dec: the Claude switches go in before the progress posts, which sit above their siblings.
+  if (def.kind === "caseJob") return withProgressBranches(withClaudeBranches(toCaseJobWorkflow(def), { job: true }), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
+  if (def.kind === "clauseJob") return withProgressBranches(withClaudeBranches(toClauseJobWorkflow(def), { job: true }), { draftingAfter: ["Outline ok?"] });
+  return withClaudeBranches(toFastWorkflow(def), { job: false, timeoutMs: def.appWaitMs });
+}
+
+/** A fast tool: the app waits for the answer (200). */
+function toFastWorkflow(def) {
   return {
     name: def.name,
     nodes: [
@@ -1854,4 +1992,101 @@ export function toWorkflow(def) {
     },
     settings: { executionOrder: "v1", saveDataErrorExecution: "all", saveDataSuccessExecution: "none", callerPolicy: "workflowsFromSameOwner" },
   };
+}
+
+/**
+ * 8 Dec 2026 (owner note 6): the admin page's connection test («اختبار الاتصال
+ * مع n8n»), as code. «عبر النموذج» sends the admin's text through the model the
+ * setting names (Gemini or Claude, the same switch as every tool), so the test
+ * proves the chosen model and its key; without it the workflow only echoes.
+ * The two test tools are not in AI_WORKFLOWS, which mirrors the priced tools.
+ */
+// The connection test, and scripts/ai-timing-probe.mjs: long_answer asks for a consult-sized answer over the sources.
+const ECHO_BUILD = String.raw`const b = $('Webhook').first().json.body;
+const long = b.input && b.input.long_answer === true;
+const sources = (b.sources || []).map((s) => '<source sid="' + s.sid + '">' + (s.title ?? '') + ' ' + (s.number ?? '') + '\n' + (s.text ?? '') + '</source>').join('\n');
+const system = long
+  ? 'أنت مساعد قانوني سعودي على منصة نظامي. أجب عن سؤال المستخدم بالعربية الفصحى في نحو ٤٠٠ كلمة اعتماداً على المصادر فقط.'
+  : 'You are a connectivity test for the Nzamy platform. Reply with the user text exactly, nothing else.';
+const text = String((b.input && b.input.text) ?? '').slice(0, 4000);
+return [{ json: { system, content: long ? '<sources>\n' + sources + '\n</sources>\n\n' + text : text } }];`;
+const ECHO_CODE = String.raw`const b = $('Webhook').first().json.body;
+return [{ json: { run_id: b.run_id, status: 'succeeded', output: { echo: String((b.input && b.input.text) ?? '') }, citations: [], usage: null, error: null } }];`;
+const USE_MODEL = "={{ $('Webhook').first().json.body.input.use_model === true }}";
+
+export const ECHO_WORKFLOWS = [
+  { tool: "echo-fast", name: "NZAMY · AI · echo-fast (wave 0 test)", path: "nzamy-ai/echo-fast", webhookId: "6f1d2c0e-ai00-4e11-9a01-ec0fa5700001", maxOutputTokens: 3000 },
+  { tool: "echo-job", job: true, name: "NZAMY · AI · echo-job (wave 0 test)", path: "nzamy-ai/echo-job", webhookId: "6f1d2c0e-ai00-4e11-9a01-ec0fa5700002", maxOutputTokens: 1000 },
+];
+
+/** The importable connection-test workflow (fast: answers 200; job: 202, then the callback). */
+export function toEchoWorkflow(def) {
+  const code = (id, name, position, jsCode) => ({ id, name, type: "n8n-nodes-base.code", typeVersion: 2, position, parameters: { jsCode } });
+  const answer = def.job
+    ? {
+        id: "e9", name: "Callback", type: "n8n-nodes-base.httpRequest", typeVersion: 4.2, position: [1400, 300],
+        retryOnFail: true, maxTries: 5, waitBetweenTries: 5000,
+        parameters: {
+          method: "POST",
+          url: "={{ $('Webhook').first().json.body.respond.callback_url }}",
+          authentication: "genericCredentialType",
+          genericAuthType: "httpHeaderAuth",
+          sendBody: true,
+          specifyBody: "json",
+          jsonBody: "={{ JSON.stringify($json) }}",
+          options: { timeout: 30000 },
+        },
+        credentials: { httpHeaderAuth: CREDENTIALS.callback },
+      }
+    : {
+        id: "e9", name: "Respond", type: "n8n-nodes-base.respondToWebhook", typeVersion: 1.5, position: [1400, 300],
+        parameters: { respondWith: "firstIncomingItem", options: { responseCode: 200 } },
+      };
+  const to = (node) => ({ main: [[{ node, type: "main", index: 0 }]] });
+  const wf = {
+    name: def.name,
+    nodes: [
+      {
+        id: "e1", name: "Webhook", type: "n8n-nodes-base.webhook", typeVersion: 2.2, position: [0, 300],
+        webhookId: def.webhookId,
+        parameters: { httpMethod: "POST", path: def.path, authentication: "headerAuth", responseMode: "responseNode", options: {} },
+        credentials: { httpHeaderAuth: CREDENTIALS.inbound },
+      },
+      ...(def.job
+        ? [{
+            id: "e2", name: "Accepted 202", type: "n8n-nodes-base.respondToWebhook", typeVersion: 1.5, position: [220, 300],
+            parameters: { respondWith: "json", responseBody: "={{ JSON.stringify({ accepted: true, run_id: $json.body.run_id }) }}", options: { responseCode: 202 } },
+          }]
+        : []),
+      {
+        id: "e3", name: "Use model?", type: "n8n-nodes-base.if", typeVersion: 2.2, position: [440, 300],
+        parameters: {
+          conditions: {
+            options: { caseSensitive: true, leftValue: "", typeValidation: "loose" },
+            conditions: [{ id: "use-model", leftValue: USE_MODEL, rightValue: true, operator: { type: "boolean", operation: "true", singleValue: true } }],
+            combinator: "and",
+          },
+          options: {},
+        },
+      },
+      code("e4", "Build prompt", [660, 200], ECHO_BUILD),
+      geminiCall("e5", "Write", [880, 200], { maxOutputTokens: def.maxOutputTokens, temperature: 0, onError: "continueErrorOutput", retry: def.job ? JOB_RETRY : FAST_RETRY }),
+      code("e6", "Parse result", [1120, 140], parse("{ echo: t.slice(0, 2000) }")),
+      code("e7", "Model error", [1120, 300], MODEL_ERROR),
+      code("e8", "Echo", [660, 460], ECHO_CODE),
+      answer,
+    ],
+    connections: {
+      Webhook: to(def.job ? "Accepted 202" : "Use model?"),
+      ...(def.job ? { "Accepted 202": to("Use model?") } : {}),
+      "Use model?": { main: [[{ node: "Build prompt", type: "main", index: 0 }], [{ node: "Echo", type: "main", index: 0 }]] },
+      "Build prompt": to("Write"),
+      Write: { main: [[{ node: "Parse result", type: "main", index: 0 }], [{ node: "Model error", type: "main", index: 0 }]] },
+      "Parse result": to(answer.name),
+      "Model error": to(answer.name),
+      Echo: to(answer.name),
+    },
+    settings: { executionOrder: "v1", saveDataErrorExecution: "all", saveDataSuccessExecution: "none", callerPolicy: "workflowsFromSameOwner" },
+  };
+  return withClaudeBranches(wf, { job: def.job === true });
 }
