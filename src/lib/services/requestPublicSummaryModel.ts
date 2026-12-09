@@ -5,7 +5,7 @@
  * decides what is kept.
  *
  *   POST {N8N_AI_BASE_URL}/nzamy-ai/request-summary   (X-Nzamy-Key: NZAMY_AI_KEY)
- *     body  { tool: "request-summary", input: { type_label, text }, max_chars: 100 }
+ *     body  { tool: "request-summary", input: { type_label, text }, max_chars: 100, model }
  *     reply 200 { summary: "<one Arabic sentence>" }   (or { result: { summary } })
  *
  * The same helper and keys as every other AI tool (src/lib/ai/n8nClient.ts).
@@ -60,6 +60,8 @@ export type SummaryCall = (call: Pick<N8nCall, "path" | "mode" | "body" | "timeo
 export async function modelPublicSummary(
   src: SummarySource,
   call: SummaryCall,
+  /** The AI settings' model (platform_settings.ai_model); the n8n tool sends a Claude model to Claude. */
+  model?: string,
 ): Promise<{ summary: string | null; source: "model" | "model_scrubbed" | "fallback"; detail?: string }> {
   const input = summaryModelInput(src);
   if (!input) return { summary: fallbackPublicSummary(src), source: "fallback", detail: "nothing to summarise" };
@@ -68,7 +70,7 @@ export async function modelPublicSummary(
     outcome = await call({
       path: REQUEST_SUMMARY_PATH,
       mode: "sync",
-      body: { tool: "request-summary", input, max_chars: PUBLIC_SUMMARY_MAX },
+      body: { tool: "request-summary", input, max_chars: PUBLIC_SUMMARY_MAX, ...(model ? { model } : {}) },
       timeoutMs: REQUEST_SUMMARY_TIMEOUT_MS,
     });
   } catch (err) {

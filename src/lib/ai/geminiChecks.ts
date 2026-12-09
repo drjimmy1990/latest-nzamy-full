@@ -38,6 +38,7 @@ import {
   vertexProjectId,
   type VertexServiceAccount,
 } from "./vertexAuth.ts";
+import { claudeGenerateContent, isClaudeModel } from "./claudeChecks.ts";
 
 export type Env = Record<string, string | undefined>;
 
@@ -103,6 +104,12 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T> {
  * One generateContent call on the chosen backend, inside ONE time budget
  * (the Vertex login counts against it). No retries: a check that fails goes
  * to a human, it is not repeated.
+ *
+ * 10 Dec 2026: a Claude model (the check's model env set to claude-haiku-5-5
+ * or claude-sonnet-5-5) goes to Anthropic instead, with ANTHROPIC_API_KEY —
+ * claudeChecks.ts translates the request and the reply, so the caller reads
+ * it as before. The backend still has to be configured: it is what turns a
+ * check on.
  */
 export async function geminiGenerateContent(input: {
   backend: GeminiChecksBackend;
@@ -110,7 +117,18 @@ export async function geminiGenerateContent(input: {
   request: unknown;
   timeoutMs: number;
   fetchImpl?: typeof fetch;
+  /** The Anthropic key for a Claude model (default: ANTHROPIC_API_KEY). */
+  anthropicKey?: string;
 }): Promise<GenerateResult> {
+  if (isClaudeModel(input.model)) {
+    return claudeGenerateContent({
+      model: input.model,
+      request: input.request,
+      timeoutMs: input.timeoutMs,
+      apiKey: input.anthropicKey ?? process.env.ANTHROPIC_API_KEY,
+      fetchImpl: input.fetchImpl,
+    });
+  }
   const fetchImpl = input.fetchImpl ?? fetch;
   const body = JSON.stringify(input.request);
 

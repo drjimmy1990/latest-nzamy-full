@@ -51,6 +51,7 @@ import { carriesServiceEstimate, stampServiceEstimate } from "@/lib/pricing/serv
 import { fallbackPublicSummary, type SummarySource } from "@/lib/services/requestPublicSummary";
 import { modelPublicSummary, requestSummaryModelEnabled } from "@/lib/services/requestPublicSummaryModel";
 import { callN8n } from "@/lib/ai/n8nClient";
+import { readAiModel } from "@/lib/ai/runCore";
 import { staffMfaGate } from "@/lib/auth/staffMfaServer";
 import { BUSINESS_REQUEST_ROLES } from "@/constants/entityRouteAccess";
 
@@ -358,8 +359,12 @@ async function writeRequestPublicSummary(requestId: string, src: SummarySource):
   if (!requestSummaryModelEnabled({ REQUEST_SUMMARY_AI: process.env.REQUEST_SUMMARY_AI, N8N_AI_BASE_URL: process.env.N8N_AI_BASE_URL, NZAMY_AI_KEY: process.env.NZAMY_AI_KEY })) return;
   after(async () => {
     try {
-      const r = await modelPublicSummary(src, (call) =>
-        callN8n({ ...call, baseUrl: process.env.N8N_AI_BASE_URL, key: process.env.NZAMY_AI_KEY }),
+      // 10 Dec 2026: the model chosen in the AI settings, as every tool sends it.
+      const model = await readAiModel(admin);
+      const r = await modelPublicSummary(
+        src,
+        (call) => callN8n({ ...call, baseUrl: process.env.N8N_AI_BASE_URL, key: process.env.NZAMY_AI_KEY }),
+        model,
       );
       if (r.source !== "fallback" && r.summary) await write(r.summary, r.source);
       else if (r.detail) console.error(`[service-requests POST] summary model skipped: ${r.detail}`);

@@ -6,6 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   REQUEST_SUMMARY_PATH,
   modelPublicSummary,
@@ -47,6 +48,19 @@ test("the model is sent the scrubbed text only — no name, mobile, id or accoun
   assert.doesNotMatch(sent, /ماجد|الشمري|0551234567|\d/u, sent);
   assert.deepEqual(Object.keys(calls[0].body as object).sort(), ["input", "max_chars", "tool"]);
   assert.deepEqual(r, { summary: "نزاع مع المؤجر على استرداد التأمين بعد الإخلاء", source: "model" });
+});
+
+test("10 Dec 2026: the AI settings' model goes with the call when given (the n8n tool picks Claude by it)", async () => {
+  const { call, calls } = fake({ kind: "result", result: { summary: "نزاع مع المؤجر على استرداد التأمين بعد الإخلاء" } });
+  await modelPublicSummary(SRC, call, "models/claude-haiku-5-5");
+  assert.equal((calls[0].body as { model?: unknown }).model, "models/claude-haiku-5-5");
+  assert.deepEqual(Object.keys(calls[0].body as object).sort(), ["input", "max_chars", "model", "tool"]);
+});
+
+test("the route reads the AI settings' model for the summary call", () => {
+  const s = readFileSync(new URL("../../app/api/v1/service-requests/route.ts", import.meta.url), "utf8");
+  assert.match(s, /const model = await readAiModel\(admin\);/);
+  assert.match(s, /modelPublicSummary\(\s*src,[\s\S]{0,200}?,\s*model,?\s*\)/);
 });
 
 test("a model line that leaks a mobile or the name is cleaned by the post-check", async () => {

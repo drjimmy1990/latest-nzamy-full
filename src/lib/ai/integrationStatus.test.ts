@@ -70,6 +70,22 @@ test("l24: with GEMINI_CHECKS_BACKEND=vertex the licence check needs the service
   assert.equal(integrationReport({ ...noKey, VERTEX_SERVICE_ACCOUNT_JSON_B64: "c2VjcmV0" }, facts).checks.find((x) => x.id === "licence_ai")!.ok, false);
 });
 
+test("10 Dec 2026: with a Claude licence model the licence check needs the Anthropic key as well (the Google key still turns it on)", () => {
+  const facts = { lastCallbackAt: null, pointsEnforcement: true, ping: "ok" as const };
+  const withKey = integrationReport({ ...FULL, GEMINI_LICENCE_MODEL: "claude-haiku-5-5", ANTHROPIC_API_KEY: "secret-anthropic-value" }, facts)
+    .checks.find((x) => x.id === "licence_ai")!;
+  assert.equal(withKey.ok, true);
+  assert.deepEqual(withKey.envNames, ["LAWYER_LICENCE_AI", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"]);
+  const noKey = integrationReport({ ...FULL, GEMINI_LICENCE_MODEL: "claude-haiku-5-5" }, facts).checks.find((x) => x.id === "licence_ai")!;
+  assert.equal(noKey.ok, false);
+  assert.deepEqual(noKey.missing, ["ANTHROPIC_API_KEY"]);
+  // a Gemini licence model does not ask for it
+  const gemini = integrationReport({ ...FULL, GEMINI_LICENCE_MODEL: "gemini-3.5-flash-lite" }, facts).checks.find((x) => x.id === "licence_ai")!;
+  assert.equal(gemini.ok, true);
+  assert.deepEqual(gemini.envNames, ["LAWYER_LICENCE_AI", "GEMINI_API_KEY"]);
+  assert.doesNotMatch(JSON.stringify(withKey), /secret-anthropic-value/);
+});
+
 test("points: only an explicit true is green (unknown is red)", () => {
   for (const [v, ok] of [[true, true], [false, false], [null, false]] as const) {
     const r = integrationReport(FULL, { lastCallbackAt: null, pointsEnforcement: v, ping: "ok" });

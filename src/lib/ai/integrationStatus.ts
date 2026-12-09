@@ -9,7 +9,9 @@
  *   ai_callback   NZAMY_AI_CALLBACK_KEY              the workflows hand results back
  *   licence_ai    LAWYER_LICENCE_AI=on + GEMINI_API_KEY   «التحقق الآلي من الرخصة»
  *                 (l24: with GEMINI_CHECKS_BACKEND=vertex, VERTEX_SERVICE_ACCOUNT_JSON_B64
- *                 instead of the key — src/lib/ai/geminiChecks.ts; names only, as below)
+ *                 instead of the key — src/lib/ai/geminiChecks.ts; names only, as below;
+ *                 10 Dec 2026: with a Claude GEMINI_LICENCE_MODEL, ANTHROPIC_API_KEY too —
+ *                 src/lib/ai/claudeChecks.ts)
  *   whatsapp      ZERNIO_API_KEY + ZERNIO_WHATSAPP_ACCOUNT_ID   WhatsApp phase 1
  *   events        N8N_WEBHOOK_BASE_URL + N8N_WEBHOOK_SECRET    signed event webhooks
  *   points        platform_settings.points_enforcement           points are charged
@@ -63,11 +65,13 @@ function check(id: IntegrationCheck["id"], labelAr: string, env: Env, names: str
 
 export function integrationReport(env: Env, facts: IntegrationFacts): IntegrationReport {
   const vertex = (env.GEMINI_CHECKS_BACKEND ?? "").trim().toLowerCase() === "vertex";
+  // the same test as claudeChecks.ts isClaudeModel (this file stays import-free)
+  const claude = /^claude-[0-9a-z.-]+$/.test((env.GEMINI_LICENCE_MODEL ?? "").trim().replace(/^models\//, ""));
   const licence = check(
     "licence_ai",
     "التحقق الآلي من الرخصة",
     env,
-    ["LAWYER_LICENCE_AI", vertex ? "VERTEX_SERVICE_ACCOUNT_JSON_B64" : "GEMINI_API_KEY"],
+    ["LAWYER_LICENCE_AI", vertex ? "VERTEX_SERVICE_ACCOUNT_JSON_B64" : "GEMINI_API_KEY", ...(claude ? ["ANTHROPIC_API_KEY"] : [])],
     on(env.LAWYER_LICENCE_AI),
   );
   if (has(env.LAWYER_LICENCE_AI) && !on(env.LAWYER_LICENCE_AI)) licence.missing.push("LAWYER_LICENCE_AI=on");

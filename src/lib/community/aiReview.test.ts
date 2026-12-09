@@ -55,7 +55,8 @@ test("server: guarded write (still pending + same updated_at), log row, no auto-
   assert.match(s, /from\("community_ai_reviews"\)/);
   assert.match(s, /if \(!communityAiConfigured\(process\.env\)\) return;/);
   assert.doesNotMatch(s, /community_answers"\)\s*\.insert/, "the agent never writes an answer");
-  assert.match(s, /body: \{ tool: "community-review", input \}/, "only the masked input is sent");
+  assert.match(s, /body: \{ tool: "community-review", input, model \}/, "only the masked input is sent, with the admin's model");
+  assert.match(s, /const model = await readAiModel\(admin\);/, "the model chosen in the AI settings (10 Dec 2026)");
 });
 
 test("routes: posts POST, PATCH and answers POST run the review after the response, only when pending", () => {
