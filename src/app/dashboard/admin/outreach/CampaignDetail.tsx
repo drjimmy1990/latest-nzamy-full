@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, ArrowRight, Pause, PaperPlaneTilt, Play, Prohibit, Warning } from "@phosphor-icons/react";
 import { adminToast } from "@/components/admin/adminToast";
-import { call } from "./api";
+import { call, callIdempotent } from "./api";
 import {
   CAMPAIGN_STATUS_AR,
   MESSAGE_STATUS_AR,
@@ -38,7 +38,8 @@ export default function CampaignDetail({ id, sender, onBack, onChanged }: Props)
   const running = !!run?.running;
 
   const load = useCallback(async () => {
-    const r = await call<CampaignDetailData>(`campaigns/${encodeURIComponent(id)}`);
+    // note 3: a read — asked again if the gateway fails (the app restarting)
+    const r = await callIdempotent<CampaignDetailData>(`campaigns/${encodeURIComponent(id)}`);
     if (r.ok && r.body?.campaign) {
       setData({ campaign: r.body.campaign, counts: r.body.counts ?? {}, messages: Array.isArray(r.body.messages) ? r.body.messages : [] });
       setError(null);
@@ -82,14 +83,27 @@ export default function CampaignDetail({ id, sender, onBack, onChanged }: Props)
       sender.abortLocal(c.id);
     }
     setBusy(kind);
-    const r = await call<{ checked?: number; updated?: number }>(
-      `campaigns/${encodeURIComponent(c.id)}/${kind === "cancel" ? "cancel" : "refresh-status"}`,
-      { method: "POST" },
-    );
+    // note 3: the refresh only mirrors statuses (safe to repeat) — asked again
+    // if the gateway fails; a cancel is sent once.
+    const r =
+      kind === "refresh"
+        ? await callIdempotent<{ checked?: number; updated?: number; readByReply?: number }>(
+            `campaigns/${encodeURIComponent(c.id)}/refresh-status`,
+            { method: "POST" },
+          )
+        : await call<{ checked?: number; updated?: number; readByReply?: number }>(
+            `campaigns/${encodeURIComponent(c.id)}/cancel`,
+            { method: "POST" },
+          );
     setBusy(null);
     if (!r.ok) adminToast(r.error);
     else if (kind === "refresh") {
-      adminToast(`أفاد Zernio عن رسائل عددها ${fmtNum(r.body?.checked ?? 0)}، تغيّرت حالة ${fmtNum(r.body?.updated ?? 0)} منها. (يُسأل عن خمس محادثات في كل ضغطة.)`, "success");
+      const byReply = r.body?.readByReply ?? 0;
+      adminToast(
+        `أفاد Zernio عن رسائل عددها ${fmtNum(r.body?.checked ?? 0)}، تغيّرت حالة ${fmtNum(r.body?.updated ?? 0)} منها. (يُسأل عن خمس محادثات في كل ضغطة.)` +
+          (byReply > 0 ? ` وعُدّت ${fmtNum(byReply)} رسالة «قُرئت» لأن صاحبها ردّ بعد وصولها.` : ""),
+        "success",
+      );
     } else adminToast("أُلغيت الحملة.", "success");
     await load();
     onChanged();

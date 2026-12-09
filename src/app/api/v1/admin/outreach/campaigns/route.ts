@@ -8,11 +8,13 @@ import {
   OUTREACH_DEFAULT_DAILY_LIMIT,
   chunkIds,
   countByStatus,
+  isMissingColumn,
   logOutreachDbError,
   outreachMediaPrefix,
   parseCampaignInput,
   partitionForCampaign,
   mayHaveGoneOut,
+  retestCheck,
 } from "@/lib/outreach/campaignCore";
 import { sanitizeFilters } from "@/lib/outreach/filters";
 
@@ -37,6 +39,23 @@ import { sanitizeFilters } from "@/lib/outreach/filters";
  *      of it — review C3; there is no resend) are dropped too, and the ids are
  *      read 150 at a time (review M1). Nothing is sent here:
  *      the page sends one message at a time through …/[id]/send-next.
+ *      Owner's note 4 (2026-12-08):
+ *        dryRun: true → 200 { dryRun, eligible, skipped, retestOffer }: the
+ *          very same checks and partition, nothing written — the page's
+ *          confirmation shows THIS count, so it never says «١ بالضبط» for a
+ *          contact the create would then refuse.
+ *        retest: true → a super admin's deliberate re-test: every picked
+ *          contact must be a TEST number (outreach_settings.test_phones, ≤ 5)
+ *          and not opted out (retestCheck); those are not dropped as already
+ *          sent, and the campaign is stored with retest = true, which
+ *          outreach_claim_next checks again per send (20270101_10).
+ *          retestOffer tells the page when to offer it (super admin, all the
+ *          picked are test numbers, some already had the template).
+ *      Owner's package 2026-12-07 §3 item 2:
+ *        autoReplyTrack: "founder" | "library" | null → the campaign's own
+ *          auto-reply (outreach_campaigns.auto_reply_track, 20270101_20);
+ *          written only when chosen; before that migration the create
+ *          retries without it (the reply then reads the template's name).
  *
  * outreach.manage; the create is audited (counts only — no names, no numbers).
  */
@@ -182,9 +201,28 @@ export async function POST(request: NextRequest) {
         if (mayHaveGoneOut(m.status, m.error)) messaged.add(m.contact_id);
       }
     }
-    const { eligible, optedOut, alreadySent } = partitionForCampaign(contacts, template.name, messaged);
+    // Owner's note 4: the server's own test list — for a re-test, and for the
+    // preview's offer of one. Missing column (20270101_10 not run) → null.
+    let testPhones: string[] | null = null;
+    if (input.retest || input.dryRun) {
+      const { data: s, error: sError } = await admin.from("outreach_settings").select("test_phones").eq("id", 1).maybeSingle();
+      if (sError && !isMissingColumn(sError)) {
+        logOutreachDbError("admin/outreach/campaigns POST test phones", sError);
+        if (input.retest) return NextResponse.json({ error: "تعذّر قراءة الإعدادات." }, { status: 500 });
+      }
+      const list = (s as { test_phones?: unknown } | null)?.test_phones;
+      testPhones = sError ? null : Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+    }
+    let resendTo: Set<string> | null = null;
+    if (input.retest) {
+      const check = retestCheck({ role: gate.role, testPhones, contacts, requested: input.contactIds.length });
+      if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.status });
+      resendTo = check.phones;
+    }
+
+    const { eligible, optedOut, alreadySent } = partitionForCampaign(contacts, template.name, messaged, resendTo);
     const skipped = { optedOut, alreadySent, missing: input.contactIds.length - contacts.length };
-    if (eligible.length === 0) {
+    if (eligible.length === 0 && !input.dryRun) {
       return NextResponse.json(
         { error: "لا توجد جهة صالحة للإرسال بين المختارين (أوقفوا الرسائل، أو وصلهم هذا القالب من قبل، أو حُذفوا)" },
         { status: 400 },
@@ -198,24 +236,41 @@ export async function POST(request: NextRequest) {
       messages.push({ contact_id: c.id, phone_e164: c.phone_e164, template_name: template.name, params });
     }
 
-    const { data: campaign, error: campaignError } = await admin
+    if (input.dryRun) {
+      const retestOffer =
+        !input.retest && alreadySent > 0 && retestCheck({ role: gate.role, testPhones, contacts, requested: input.contactIds.length }).ok;
+      return NextResponse.json(
+        { dryRun: true, eligible: messages.length, skipped, retest: input.retest, retestOffer },
+        { headers: NO_STORE },
+      );
+    }
+
+    const row = {
+      name: input.name,
+      template_name: template.name,
+      template_language: template.language,
+      template_category: template.category || null,
+      header_format: template.header?.format ?? null,
+      header_media_url: input.headerMediaUrl,
+      variable_mapping: input.mapping,
+      body_preview: template.body.text,
+      filters: input.filters ? sanitizeFilters(input.filters) : null,
+      status: "ready",
+      total: messages.length,
+      created_by: gate.userId,
+      // only for a re-test: a normal create never names the column (safe before 20270101_10)
+      ...(input.retest ? { retest: true } : {}),
+    };
+    // §3 item 2: the campaign's own auto-reply, only when chosen (the column is 20270101_20's)
+    let { data: campaign, error: campaignError } = await admin
       .from("outreach_campaigns")
-      .insert({
-        name: input.name,
-        template_name: template.name,
-        template_language: template.language,
-        template_category: template.category || null,
-        header_format: template.header?.format ?? null,
-        header_media_url: input.headerMediaUrl,
-        variable_mapping: input.mapping,
-        body_preview: template.body.text,
-        filters: input.filters ? sanitizeFilters(input.filters) : null,
-        status: "ready",
-        total: messages.length,
-        created_by: gate.userId,
-      })
+      .insert({ ...row, ...(input.autoReplyTrack ? { auto_reply_track: input.autoReplyTrack } : {}) })
       .select("*")
       .single();
+    if (isMissingColumn(campaignError) && input.autoReplyTrack) {
+      // before 20270101_20: the campaign lands without it (the reply then reads the template's name)
+      ({ data: campaign, error: campaignError } = await admin.from("outreach_campaigns").insert(row).select("*").single());
+    }
     if (campaignError || !campaign) {
       logOutreachDbError("admin/outreach/campaigns POST insert", campaignError);
       return NextResponse.json({ error: "تعذّر إنشاء الحملة." }, { status: 500 });
@@ -246,6 +301,8 @@ export async function POST(request: NextRequest) {
         skipped_opted_out: skipped.optedOut,
         skipped_already_sent: skipped.alreadySent,
         skipped_missing: skipped.missing,
+        retest: input.retest,
+        auto_reply_track: input.autoReplyTrack,
       },
     });
 

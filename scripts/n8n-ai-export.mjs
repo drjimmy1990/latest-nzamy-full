@@ -11,13 +11,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AI_WORKFLOWS, toWorkflow } from "../n8n/ai/workflows.mjs";
+import { AI_WORKFLOWS, ECHO_WORKFLOWS, toEchoWorkflow, toWorkflow } from "../n8n/ai/workflows.mjs";
 import { toLegalDrafterV2Workflow } from "../n8n/ai/legalDrafterV2.mjs";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "n8n", "ai");
 for (const def of AI_WORKFLOWS) {
   const file = path.join(dir, `${def.tool}.json`);
   fs.writeFileSync(file, `${JSON.stringify(toWorkflow(def), null, 2)}\n`);
+  console.log("wrote", path.relative(process.cwd(), file));
+}
+
+// 8 Dec 2026: the admin page's connection test (echo-fast / echo-job).
+for (const def of ECHO_WORKFLOWS) {
+  const file = path.join(dir, `${def.tool}.json`);
+  fs.writeFileSync(file, `${JSON.stringify(toEchoWorkflow(def), null, 2)}\n`);
   console.log("wrote", path.relative(process.cwd(), file));
 }
 

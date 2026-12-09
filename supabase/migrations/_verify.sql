@@ -10523,3 +10523,74 @@ select 'outreach_filter_stop: outreach_search reads optedOutOnly as its own AND 
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.outreach_search(jsonb, integer, integer, boolean)')), false) as ok;
 -- <<< verify:outreach_filter_stop
+
+-- >>> verify:marketing_sign_in_rules (owner reply 2026-12-08, decision 4: a «تسويق» account confirms its mobile by WhatsApp and is held to the device limit whatever the switches say)
+-- Run 20270102_10 BEFORE the deploy of the same patch. Before it: f. After it: t.
+-- A later re-run of 20261205_10 (phone_otp_gate) or 20261209_40 / 20261215_60 (account_device_gate) puts the old
+-- body back: f again — run 20270102_10 again.
+-- Docker: supabase/tests/rls/marketing_sign_in_rules.test.sql
+select 'marketing_sign_in_rules: phone_otp_gate holds a marketing admin until phone_verified_at (reason marketing), account_device_gate limits it whatever the switch and never exempts it; both still security definer, empty search_path, never anon / authenticated (run 20270102_10)' as check,
+       coalesce((select pg_catalog.count(*) = 2
+                        and pg_catalog.bool_and(p.prosecdef
+                                                and 'search_path=""' = any (p.proconfig)
+                                                and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                                                and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                                and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.phone_otp_gate(uuid)'),
+                                  to_regprocedure('public.account_device_gate(uuid,text,text,text)'))), false)
+       and coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), '''reason'', ''marketing''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'ps.staff_role = ''marketing''') > 0
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.phone_otp_gate(uuid)')), false)
+       and coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'or v_marketing)') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(p.oid), 'if not v_marketing then') > 0
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_device_gate(uuid,text,text,text)')), false) as ok;
+-- <<< verify:marketing_sign_in_rules
+
+-- >>> verify:lawyer_verified_at_sync (owner reply 2026-12-08, note 1: an approved lawyer's profiles.verified_at is not left empty)
+-- Run 20270102_20 any time. Before it: f while a verified lawyer has an empty profiles.verified_at. After it: t.
+-- An approval made by the OLD code (before this patch's deploy) after the run leaves a new gap: f again — run it again.
+-- Docker: supabase/tests/rls/lawyer_verified_at_sync.test.sql
+select 'lawyer_verified_at_sync: no lawyer whose lawyer_profiles.verification_status is verified has an empty profiles.verified_at (run 20270102_20)' as check,
+       coalesce((select pg_catalog.count(*) = 0
+                   from public.lawyer_profiles lp
+                   join public.profiles p on p.id = lp.user_id
+                  where lp.verification_status = 'verified'
+                    and p.verified_at is null), false) as ok;
+-- <<< verify:lawyer_verified_at_sync
+-- >>> verify:outreach_retest (owner reply 2026-12-08 note ٤: a super admin's re-test of a template to a TEST number)
+-- Run 20270101_10 BEFORE the deploy (the code falls back safely without it). Before it: f. After it: t.
+-- A later re-run of 20261230_10 (outreach_claim_next) puts the old body back: f again — run 20270101_10 again.
+-- Docker: supabase/tests/rls/outreach_retest.test.sql
+select 'outreach_retest: outreach_settings.test_phones (≤ 5, +9665…, CHECK) and outreach_campaigns.retest exist; outreach_claim_next waives «already sent» only for a re-test campaign to a number in test_phones, keeps the opt-out skip; still service role only, not definer (run 20270101_10)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, 'or (not (c.phone_e164 = any (v_tests))') > 0
+                    and pg_catalog.strpos(p.prosrc, 'when coalesce(v_camp.retest, false)') > 0
+                    and pg_catalog.strpos(p.prosrc, 'c.opted_out_at is not null') > 0
+                    and not p.prosecdef
+                    and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                    and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                    and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                    and exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.outreach_settings') and a.attname = 'test_phones' and not a.attisdropped)
+                    and exists (select 1 from pg_catalog.pg_constraint c
+                                 where c.conrelid = to_regclass('public.outreach_settings') and c.conname = 'outreach_settings_test_phones_check')
+                    and exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.outreach_campaigns') and a.attname = 'retest' and not a.attisdropped)
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.outreach_claim_next(uuid, uuid)')), false) as ok;
+-- <<< verify:outreach_retest
+-- >>> verify:outreach_auto_reply_media (owner package 2026-12-07 §3 item 2: the auto-reply sends a real video + PDF + the campaign link, per campaign kind; editable triggers)
+-- Run 20270101_20 BEFORE the deploy (the code falls back to the old text reply without it). Before it: f. After it: t.
+-- Docker: supabase/tests/rls/outreach_auto_reply_media.test.sql (+ outreach_auto_reply_media_rerun.test.sql)
+select 'outreach_auto_reply_media: outreach_settings.trigger_keywords (1..30, CHECK) and auto_replies (a non-empty object: founder and library seeded, CHECK) and outreach_campaigns.auto_reply_track (null | founder | library, CHECK) exist (run 20270101_20)' as check,
+       coalesce((select (select count(*) from pg_catalog.pg_constraint c
+                          where c.conname in ('outreach_settings_trigger_keywords_check', 'outreach_settings_auto_replies_check',
+                                              'outreach_campaigns_auto_reply_track_check')) = 3
+                    and exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.outreach_campaigns') and a.attname = 'auto_reply_track' and not a.attisdropped)
+                    and jsonb_typeof(to_jsonb(s) -> 'auto_replies') = 'object'
+                    and (to_jsonb(s) -> 'auto_replies') <> '{}'::jsonb
+                    and jsonb_array_length(to_jsonb(s) -> 'trigger_keywords') >= 1
+                   from public.outreach_settings s
+                  where s.id = 1), false) as ok;
+-- <<< verify:outreach_auto_reply_media

@@ -44,8 +44,8 @@
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1,
       "position": [
-        480,
-        300
+        700,
+        200
       ],
       "onError": "continueErrorOutput",
       "retryOnFail": true,
@@ -86,11 +86,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        760,
+        980,
         220
       ],
       "parameters": {
-        "jsCode": "const b = $('Webhook').first().json.body;\nconst textOf = (j) => {\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : (j && j.content && Array.isArray(j.content.parts) ? j.content.parts : null);\n  if (parts) return parts.filter((p) => p && !p.thought).map((p) => (typeof p.text === 'string' ? p.text : '')).join('');\n  return j && typeof j.output === 'string' ? j.output : (j && typeof j.text === 'string' ? j.text : '');\n};\nconst usageOf = (j) => {\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  const n = (v) => (typeof v === 'number' && v > 0 ? Math.round(v) : 0);\n  return { input_tokens: n(m.promptTokenCount) + n(m.toolUsePromptTokenCount), output_tokens: n(m.candidatesTokenCount) + n(m.thoughtsTokenCount), cache_read_tokens: n(m.cachedContentTokenCount) };\n};\nconst modelOf = () => {\n  let m = '';\n  try { const w = $('Webhook').first().json.body; m = w && typeof w.model === 'string' ? w.model : ''; } catch (e) { m = ''; }\n  return (/^models\\/gemini-[0-9a-z.-]+$/.test(m) && m.length <= 80 ? m : 'models/gemini-3.5-flash-lite').replace(/^models\\//, '');\n};\nconst whyEmpty = (j) => {\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const finish = c && typeof c.finishReason === 'string' ? c.finishReason : '';\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  const thought = typeof m.thoughtsTokenCount === 'number' ? m.thoughtsTokenCount : 0;\n  return finish ? ' (finish: ' + finish + ', thinking tokens: ' + thought + ')' : '';\n};\nconst fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf(), ...usageOf($json) }, error: { code, message } } }];\nlet t = textOf($json);\nt = t.trim().replace(/^```[A-Za-z]*[ \\t]*\\n?/, '').replace(/\\n?```\\s*$/, '').trim();\nif (!t) return fail(/MAX_TOKENS/.test(whyEmpty($json)) ? 'output_truncated' : 'schema_invalid', 'the model returned no text' + whyEmpty($json));\nconst FU_MARK = 'أسئلة مقترحة';\nconst followups = [];\n{\n  const fuIn = (b && b.input) || {};\n  const asked = fuIn.mode !== 'grill' && !fuIn.no_followups;\n  const SENT = /\\[\\[[ \\t]*أسئلة[ _]مقترحة[ \\t]*[:：]?[ \\t]*\\]\\]/g;\n  const BULLET = /^\\s*(?:[-•–—]|\\*(?!\\*)|[0-9٠-٩]{1,2}\\s*[.)\\-–،]|\\(\\s*[0-9٠-٩]{1,2}\\s*\\))\\s*/;\n  const ENDS_Q = /[؟?][\\s*_]*$/;\n  const posOk = (line, i) => /^[\\s*_#|>\\-–—•]*$/.test(line.slice(0, i)) || /[.؟?!:：][\\s*_)\\]»\"]*$/.test(line.slice(0, i));\n  const plainTail = (rest) => {\n    const r = rest.replace(/^[\\s*_#|]*/, '');\n    if (/^[:：]?[\\s*_#|]*$/.test(r)) return '';\n    const m = /^(?:[:：]|[-•–])[\\s*_#|]*(.+)$/.exec(r);\n    return m && ENDS_Q.test(m[1]) ? m[1] : null;\n  };\n  const lines = t.split('\\n');\n  let L = -1, at = -1, tail = '', plain = false;\n  for (let k = lines.length - 1; k >= 0 && L < 0; k--) {\n    const hits = [...lines[k].matchAll(SENT)];\n    for (let h = hits.length - 1; h >= 0; h--) {\n      if (!posOk(lines[k], hits[h].index)) continue;\n      L = k; at = hits[h].index;\n      tail = lines[k].slice(at + hits[h][0].length).replace(/^[\\s*_#:：|]*/, '');\n      break;\n    }\n  }\n  for (let k = lines.length - 1; asked && k >= 0 && L < 0; k--) {\n    for (let i = lines[k].lastIndexOf(FU_MARK); i >= 0; i = i > 0 ? lines[k].lastIndexOf(FU_MARK, i - 1) : -1) {\n      const rest = plainTail(lines[k].slice(i + FU_MARK.length));\n      if (rest === null || !posOk(lines[k], i)) continue;\n      L = k; at = i; tail = rest; plain = true;\n      break;\n    }\n  }\n  if (L >= 0) {\n    const markLine = (line) => /^[\\s*_#|]*\\[\\[[ \\t]*أسئلة[ _]مقترحة/.test(line) || (/^[\\s*_#|>\\-–—•]*أسئلة مقترحة/.test(line) && plainTail(line.slice(line.indexOf(FU_MARK) + FU_MARK.length)) === '');\n    let end = L + 1;\n    while (end < lines.length && (/^\\s*$/.test(lines[end]) || BULLET.test(lines[end]) || ENDS_Q.test(lines[end]) || markLine(lines[end]))) end++;\n    const head = lines.slice(0, L).concat(at > 0 ? [lines[L].slice(0, at)] : []).join('\\n').replace(/[\\s\\-–—_*#|]+$/, '').trim();\n    const after = lines.slice(end).join('\\n').trim();\n    // A plain heading is a trailer only when it ENDS the reply and leaves an answer before it;\n    // inside the answer, or as the whole reply, it is the answer's own list (re-review I-5).\n    // And only in the asked-for shape: at most three bulleted questions with no source ids.\n    // More, a cited one, or any other line means the user asked for that list (final review I-1).\n    const SRC = /[\\[［【]\\s*[Ss]\\s*[0-9٠-٩]/;\n    const shaped = () => {\n      let n = tail ? 1 : 0;\n      if (tail && SRC.test(tail)) return false;\n      for (const line of lines.slice(L + 1, end)) {\n        if (/^\\s*$/.test(line) || markLine(line)) continue;\n        if (!BULLET.test(line) || !ENDS_Q.test(line) || SRC.test(line)) return false;\n        n++;\n      }\n      return n <= 3;\n    };\n    const isTrailer = !plain || (!after && !!head && shaped());\n    if (asked && isTrailer) {\n      const items = [tail];\n      for (const line of lines.slice(L + 1, end)) if (BULLET.test(line)) items.push(line);\n      for (const item of items) {\n        const q = item.replace(BULLET, '').replace(/[*_]+/g, ' ').replace(/\\s+/g, ' ').trim();\n        if (q.length < 3 || q.length > 120 || !/[؟?]$/.test(q)) continue;\n        if (/https?:\\/\\/|www\\.|[{}<>]|[\\[［【]\\s*[Ss]\\s*[0-9٠-٩]/i.test(q) || followups.includes(q)) continue;\n        followups.push(q);\n        if (followups.length >= 3) break;\n      }\n    }\n    const gap = end > L + 1 && /^\\s*$/.test(lines[end - 1]) ? '\\n\\n' : '\\n';\n    if (isTrailer) t = (head && after ? head + gap + after : head || after).trim();\n  } else {\n    let head = null;\n    const bare = t.replace(/[\\s*_#:：\\-–—|]+$/, '');\n    const cut = /(^|\\s)\\[\\[[ \\t]*([^\\]\\n]*)$/.exec(bare);\n    if (cut && ('أسئلة_مقترحة'.startsWith(cut[2]) || 'أسئلة مقترحة'.startsWith(cut[2]))) head = bare.slice(0, cut.index + cut[1].length);\n    for (let k = FU_MARK.length - 1; asked && head === null && k >= 4; k--) {\n      const part = FU_MARK.slice(0, k).trim();\n      if (!bare.endsWith(part)) continue;\n      const before = bare.slice(0, bare.length - part.length);\n      if (/(^|\\n)[\\s*_#\\-–—|]*$/.test(before) || (part.length >= 7 && /\\s$/.test(before))) head = before;\n      break;\n    }\n    if (head !== null) t = head.replace(/[\\s\\-–—_*#|]+$/, '').trim();\n  }\n  t = t.replace(/[ \\t]*\\[\\[[ \\t]*أسئلة[ _]مقترحة[ \\t]*[:：]?[ \\t]*\\]\\]/g, '').trim();\n}\nif (!t) return fail('schema_invalid', 'the reply holds only suggested questions');\nconst normMarkers = (s) => String(s)\n  .replace(/[［【]([^［【］】\\[\\]\\n]{1,40})[］】]/g, (m, inner) => (/^\\s*[Ss]\\s*[0-9٠-٩]/.test(inner) ? '[' + inner + ']' : m))\n  .replace(/\\[\\s*[Ss]\\s*[0-9٠-٩]{1,3}(?:\\s*(?:[,،;؛]|و)\\s*[Ss]?\\s*[0-9٠-٩]{1,3})*\\s*\\]/g, (m) => m.slice(1, -1).split(/[,،;؛]|و/)\n    .map((x) => '[S' + String(Number(x.replace(/[^0-9٠-٩]/g, '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)))) + ']').join(''));\nconst cited = [...new Set([...normMarkers(t).matchAll(/\\[(S\\d{1,3})\\]/g)].map((m) => m[1]))];\nt = normMarkers(t);\nreturn [{ json: { run_id: b.run_id, status: 'succeeded', output: (followups.length ? { reply: t, followups } : { reply: t }), citations: cited, usage: { model: modelOf(), ...usageOf($json) }, error: null } }];"
+        "jsCode": "const b = $('Webhook').first().json.body;\nconst isClaude = (j) => !!j && j.type === 'message' && Array.isArray(j.content);\nconst textOf = (j) => {\n  if (isClaude(j)) return j.content.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text).join('');\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : (j && j.content && Array.isArray(j.content.parts) ? j.content.parts : null);\n  if (parts) return parts.filter((p) => p && !p.thought).map((p) => (typeof p.text === 'string' ? p.text : '')).join('');\n  return j && typeof j.output === 'string' ? j.output : (j && typeof j.text === 'string' ? j.text : '');\n};\nconst usageOf = (j) => {\n  const n = (v) => (typeof v === 'number' && v > 0 ? Math.round(v) : 0);\n  if (isClaude(j)) {\n    const u = j.usage && typeof j.usage === 'object' ? j.usage : {};\n    return { input_tokens: n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens), output_tokens: n(u.output_tokens), cache_read_tokens: n(u.cache_read_input_tokens) };\n  }\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  return { input_tokens: n(m.promptTokenCount) + n(m.toolUsePromptTokenCount), output_tokens: n(m.candidatesTokenCount) + n(m.thoughtsTokenCount), cache_read_tokens: n(m.cachedContentTokenCount) };\n};\nconst modelOf = (j) => {\n  if (isClaude(j) && typeof j.model === 'string' && /^claude-[0-9a-z.-]+$/.test(j.model)) return j.model.slice(0, 60);\n  let m = '';\n  try { const w = $('Webhook').first().json.body; m = w && typeof w.model === 'string' ? w.model : ''; } catch (e) { m = ''; }\n  return (/^models\\/gemini-[0-9a-z.-]+$/.test(m) && m.length <= 80 ? m : 'models/gemini-3.5-flash-lite').replace(/^models\\//, '');\n};\n// Claude stops with stop_reason \"refusal\" when it declines: whatever text came before is not an answer.\nconst refused = (j) => isClaude(j) && j.stop_reason === 'refusal';\nconst whyEmpty = (j) => {\n  if (isClaude(j)) return typeof j.stop_reason === 'string' && j.stop_reason ? ' (finish: ' + j.stop_reason.toUpperCase() + ')' : '';\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const finish = c && typeof c.finishReason === 'string' ? c.finishReason : '';\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  const thought = typeof m.thoughtsTokenCount === 'number' ? m.thoughtsTokenCount : 0;\n  return finish ? ' (finish: ' + finish + ', thinking tokens: ' + thought + ')' : '';\n};\nconst fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: { code, message } } }];\nlet t = textOf($json);\nif (refused($json)) return fail('model_refused', 'the model refused the request' + whyEmpty($json));\nt = t.trim().replace(/^```[A-Za-z]*[ \\t]*\\n?/, '').replace(/\\n?```\\s*$/, '').trim();\nif (!t) return fail(/MAX_TOKENS/.test(whyEmpty($json)) ? 'output_truncated' : 'schema_invalid', 'the model returned no text' + whyEmpty($json));\nconst FU_MARK = 'أسئلة مقترحة';\nconst followups = [];\n{\n  const fuIn = (b && b.input) || {};\n  const asked = fuIn.mode !== 'grill' && !fuIn.no_followups;\n  const SENT = /\\[\\[[ \\t]*أسئلة[ _]مقترحة[ \\t]*[:：]?[ \\t]*\\]\\]/g;\n  const BULLET = /^\\s*(?:[-•–—]|\\*(?!\\*)|[0-9٠-٩]{1,2}\\s*[.)\\-–،]|\\(\\s*[0-9٠-٩]{1,2}\\s*\\))\\s*/;\n  const ENDS_Q = /[؟?][\\s*_]*$/;\n  const posOk = (line, i) => /^[\\s*_#|>\\-–—•]*$/.test(line.slice(0, i)) || /[.؟?!:：][\\s*_)\\]»\"]*$/.test(line.slice(0, i));\n  const plainTail = (rest) => {\n    const r = rest.replace(/^[\\s*_#|]*/, '');\n    if (/^[:：]?[\\s*_#|]*$/.test(r)) return '';\n    const m = /^(?:[:：]|[-•–])[\\s*_#|]*(.+)$/.exec(r);\n    return m && ENDS_Q.test(m[1]) ? m[1] : null;\n  };\n  const lines = t.split('\\n');\n  let L = -1, at = -1, tail = '', plain = false;\n  for (let k = lines.length - 1; k >= 0 && L < 0; k--) {\n    const hits = [...lines[k].matchAll(SENT)];\n    for (let h = hits.length - 1; h >= 0; h--) {\n      if (!posOk(lines[k], hits[h].index)) continue;\n      L = k; at = hits[h].index;\n      tail = lines[k].slice(at + hits[h][0].length).replace(/^[\\s*_#:：|]*/, '');\n      break;\n    }\n  }\n  for (let k = lines.length - 1; asked && k >= 0 && L < 0; k--) {\n    for (let i = lines[k].lastIndexOf(FU_MARK); i >= 0; i = i > 0 ? lines[k].lastIndexOf(FU_MARK, i - 1) : -1) {\n      const rest = plainTail(lines[k].slice(i + FU_MARK.length));\n      if (rest === null || !posOk(lines[k], i)) continue;\n      L = k; at = i; tail = rest; plain = true;\n      break;\n    }\n  }\n  if (L >= 0) {\n    const markLine = (line) => /^[\\s*_#|]*\\[\\[[ \\t]*أسئلة[ _]مقترحة/.test(line) || (/^[\\s*_#|>\\-–—•]*أسئلة مقترحة/.test(line) && plainTail(line.slice(line.indexOf(FU_MARK) + FU_MARK.length)) === '');\n    let end = L + 1;\n    while (end < lines.length && (/^\\s*$/.test(lines[end]) || BULLET.test(lines[end]) || ENDS_Q.test(lines[end]) || markLine(lines[end]))) end++;\n    const head = lines.slice(0, L).concat(at > 0 ? [lines[L].slice(0, at)] : []).join('\\n').replace(/[\\s\\-–—_*#|]+$/, '').trim();\n    const after = lines.slice(end).join('\\n').trim();\n    // A plain heading is a trailer only when it ENDS the reply and leaves an answer before it;\n    // inside the answer, or as the whole reply, it is the answer's own list (re-review I-5).\n    // And only in the asked-for shape: at most three bulleted questions with no source ids.\n    // More, a cited one, or any other line means the user asked for that list (final review I-1).\n    const SRC = /[\\[［【]\\s*[Ss]\\s*[0-9٠-٩]/;\n    const shaped = () => {\n      let n = tail ? 1 : 0;\n      if (tail && SRC.test(tail)) return false;\n      for (const line of lines.slice(L + 1, end)) {\n        if (/^\\s*$/.test(line) || markLine(line)) continue;\n        if (!BULLET.test(line) || !ENDS_Q.test(line) || SRC.test(line)) return false;\n        n++;\n      }\n      return n <= 3;\n    };\n    const isTrailer = !plain || (!after && !!head && shaped());\n    if (asked && isTrailer) {\n      const items = [tail];\n      for (const line of lines.slice(L + 1, end)) if (BULLET.test(line)) items.push(line);\n      for (const item of items) {\n        const q = item.replace(BULLET, '').replace(/[*_]+/g, ' ').replace(/\\s+/g, ' ').trim();\n        if (q.length < 3 || q.length > 120 || !/[؟?]$/.test(q)) continue;\n        if (/https?:\\/\\/|www\\.|[{}<>]|[\\[［【]\\s*[Ss]\\s*[0-9٠-٩]/i.test(q) || followups.includes(q)) continue;\n        followups.push(q);\n        if (followups.length >= 3) break;\n      }\n    }\n    const gap = end > L + 1 && /^\\s*$/.test(lines[end - 1]) ? '\\n\\n' : '\\n';\n    if (isTrailer) t = (head && after ? head + gap + after : head || after).trim();\n  } else {\n    let head = null;\n    const bare = t.replace(/[\\s*_#:：\\-–—|]+$/, '');\n    const cut = /(^|\\s)\\[\\[[ \\t]*([^\\]\\n]*)$/.exec(bare);\n    if (cut && ('أسئلة_مقترحة'.startsWith(cut[2]) || 'أسئلة مقترحة'.startsWith(cut[2]))) head = bare.slice(0, cut.index + cut[1].length);\n    for (let k = FU_MARK.length - 1; asked && head === null && k >= 4; k--) {\n      const part = FU_MARK.slice(0, k).trim();\n      if (!bare.endsWith(part)) continue;\n      const before = bare.slice(0, bare.length - part.length);\n      if (/(^|\\n)[\\s*_#\\-–—|]*$/.test(before) || (part.length >= 7 && /\\s$/.test(before))) head = before;\n      break;\n    }\n    if (head !== null) t = head.replace(/[\\s\\-–—_*#|]+$/, '').trim();\n  }\n  t = t.replace(/[ \\t]*\\[\\[[ \\t]*أسئلة[ _]مقترحة[ \\t]*[:：]?[ \\t]*\\]\\]/g, '').trim();\n}\nif (!t) return fail('schema_invalid', 'the reply holds only suggested questions');\nconst normMarkers = (s) => String(s)\n  .replace(/[［【]([^［【］】\\[\\]\\n]{1,40})[］】]/g, (m, inner) => (/^\\s*[Ss]\\s*[0-9٠-٩]/.test(inner) ? '[' + inner + ']' : m))\n  .replace(/\\[\\s*[Ss]\\s*[0-9٠-٩]{1,3}(?:\\s*(?:[,،;؛]|و)\\s*[Ss]?\\s*[0-9٠-٩]{1,3})*\\s*\\]/g, (m) => m.slice(1, -1).split(/[,،;؛]|و/)\n    .map((x) => '[S' + String(Number(x.replace(/[^0-9٠-٩]/g, '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)))) + ']').join(''));\nconst cited = [...new Set([...normMarkers(t).matchAll(/\\[(S\\d{1,3})\\]/g)].map((m) => m[1]))];\nt = normMarkers(t);\nreturn [{ json: { run_id: b.run_id, status: 'succeeded', output: (followups.length ? { reply: t, followups } : { reply: t }), citations: cited, usage: { model: modelOf($json), ...usageOf($json) }, error: null } }];"
       }
     },
     {
@@ -99,7 +99,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        760,
+        980,
         400
       ],
       "parameters": {
@@ -112,13 +112,87 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        1000,
+        1220,
         300
       ],
       "parameters": {
         "respondWith": "firstIncomingItem",
         "options": {
           "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "w3s",
+      "name": "Claude? · Write",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "claude",
+              "leftValue": "={{ /^models\\/claude-[0-9a-z.-]+$/.test(String($('Webhook').first().json.body.model || '')) && String($('Webhook').first().json.body.model).length <= 80 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "w3c",
+      "name": "Write (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        400
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ model: String($('Webhook').first().json.body.model).replace(/^models\\//, ''), max_tokens: 4748 }, $json.system ? { system: String($json.system) } : {}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: 'low' } })) }}",
+        "options": {
+          "timeout": 35000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PJV8iDPVPFc8zhg9",
+          "name": "NZAMY Anthropic (x-api-key)"
         }
       }
     }
@@ -139,7 +213,7 @@
       "main": [
         [
           {
-            "node": "Write",
+            "node": "Claude? · Write",
             "type": "main",
             "index": 0
           }
@@ -180,6 +254,42 @@
         [
           {
             "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude? · Write": {
+      "main": [
+        [
+          {
+            "node": "Write (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Model error",
             "type": "main",
             "index": 0
           }

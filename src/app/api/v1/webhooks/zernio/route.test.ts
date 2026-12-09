@@ -37,7 +37,9 @@ test("the service client is built only when the handler asks for it (after the s
 });
 
 test("each reply to Zernio is capped at WEBHOOK_REPLY_TIMEOUT_MS (3 s)", () => {
-  assert.ok(code.includes("timeoutMs: WEBHOOK_REPLY_TIMEOUT_MS"));
+  // capWebhookTimeout: ≤ WEBHOOK_REPLY_TIMEOUT_MS (zernioWebhook.test.ts); the text and the media alike
+  assert.equal((code.match(/timeoutMs: capWebhookTimeout\(opts\?\.timeoutMs\)/g) ?? []).length, 2);
+  assert.equal(/timeoutMs: (?!capWebhookTimeout)/.test(code), false, "no send without the cap");
 });
 
 test("not staff-gated, no session: the signature is the gate", () => {

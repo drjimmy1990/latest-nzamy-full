@@ -44,6 +44,9 @@ import {
   type PlatformStaffStanding,
 } from "@/lib/auth/platformStaff";
 import { currentAccessToken, recordStaffLogin, staffMfaGate } from "@/lib/auth/staffMfaServer";
+import { aalFromAccessToken, hasVerifiedFactor, type Aal } from "@/lib/auth/staffMfa";
+import { MARKETING_CHECK_UNAVAILABLE_AR, MARKETING_REQUIREMENTS_CODE } from "@/lib/auth/marketingAccess";
+import { marketingAccessGate } from "@/lib/auth/marketingAccessServer";
 
 export type { PaymentGatewayState, PaymentGatewayStatus } from "@/lib/paymentGatewayPolicy";
 
@@ -86,6 +89,12 @@ export interface AdminCheckResult {
   status?: number;
   /** A machine code with some refusals (owner item 18: mfa_required, mfa_enrollment_required). */
   code?: string;
+  /**
+   * On success: the two-step facts the MFA gate just read (owner 2026-12-08
+   * decision 4 — requireStaff hands them to the «تسويق» rules, nothing is
+   * read twice). Additive: no other caller reads it.
+   */
+  mfa?: { enrolled: boolean; aal: Aal };
 }
 
 // ─── Tier ranking (mirrors client-side useSubscription) ────────────────────────
@@ -205,7 +214,7 @@ export async function requireAdmin(): Promise<AdminCheckResult> {
   // /api/v1/auth/session, e.g. Google): once per session per process.
   void recordStaffLogin({ user, accessToken, trigger: "admin_api" });
 
-  return { isAdmin: true, userId: user.id };
+  return { isAdmin: true, userId: user.id, mfa: { enrolled: hasVerifiedFactor(user), aal: aalFromAccessToken(accessToken) } };
 }
 
 // ─── requireStaff — admin + staff role for a destructive admin write ─────────
@@ -270,6 +279,25 @@ export async function requireStaff(action: StaffAction, opts: StaffGateOptions =
       ok: false,
       response: NextResponse.json({ error: decision.error, code: FORBIDDEN_FOR_ROLE_CODE }, { status: 403 }),
     };
+  }
+  // Owner 2026-12-08 decision 4: a «تسويق» account uses its page only with
+  // two-step sign-in, a mobile confirmed by WhatsApp and a device within the
+  // limit (src/lib/auth/marketingAccess.ts). Only a marketing account reaches
+  // this read; every other role returns below exactly as before.
+  if (decision.role === "marketing") {
+    const gate = await marketingAccessGate(userId, adminCheck.mfa ?? { enrolled: false, aal: null });
+    if (!gate.ok) {
+      if ("unavailable" in gate) {
+        return { ok: false, response: NextResponse.json({ error: MARKETING_CHECK_UNAVAILABLE_AR }, { status: 503 }) };
+      }
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: gate.error, code: MARKETING_REQUIREMENTS_CODE, missing: gate.missing },
+          { status: 403 },
+        ),
+      };
+    }
   }
   return { ok: true, userId, role: decision.role };
 }

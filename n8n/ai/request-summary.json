@@ -44,8 +44,8 @@
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1,
       "position": [
-        480,
-        300
+        700,
+        200
       ],
       "onError": "continueErrorOutput",
       "parameters": {
@@ -83,11 +83,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        760,
+        980,
         220
       ],
       "parameters": {
-        "jsCode": "const textOf = (j) => {\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : (j && j.content && Array.isArray(j.content.parts) ? j.content.parts : null);\n  if (parts) return parts.filter((p) => p && !p.thought).map((p) => (typeof p.text === 'string' ? p.text : '')).join('');\n  return j && typeof j.output === 'string' ? j.output : (j && typeof j.text === 'string' ? j.text : '');\n};\nconst usageOf = (j) => {\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  const n = (v) => (typeof v === 'number' && v > 0 ? Math.round(v) : 0);\n  return { input_tokens: n(m.promptTokenCount) + n(m.toolUsePromptTokenCount), output_tokens: n(m.candidatesTokenCount) + n(m.thoughtsTokenCount), cache_read_tokens: n(m.cachedContentTokenCount) };\n};\nconst modelOf = () => {\n  let m = '';\n  try { const w = $('Webhook').first().json.body; m = w && typeof w.model === 'string' ? w.model : ''; } catch (e) { m = ''; }\n  return (/^models\\/gemini-[0-9a-z.-]+$/.test(m) && m.length <= 80 ? m : 'models/gemini-3.5-flash-lite').replace(/^models\\//, '');\n};\nconst whyEmpty = (j) => {\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const finish = c && typeof c.finishReason === 'string' ? c.finishReason : '';\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  const thought = typeof m.thoughtsTokenCount === 'number' ? m.thoughtsTokenCount : 0;\n  return finish ? ' (finish: ' + finish + ', thinking tokens: ' + thought + ')' : '';\n};\nlet t = textOf($json);\nt = t.trim().replace(/^```[A-Za-z]*[ \\t]*\\n?/, '').replace(/\\n?```\\s*$/, '').trim();\nconst line = (t.split(/[\\r\\n]+/).map((s) => s.trim()).find((s) => s.length > 0) || '').replace(/^[-*•\\s«\"']+|[»\"'\\s]+$/g, '').trim();\nif (!line) return [{ json: { summary: null, status: 'failed', error: { code: 'schema_invalid', message: 'the model returned no text' } } }];\nreturn [{ json: { summary: line, status: 'succeeded', usage: { model: modelOf(), ...usageOf($json) } } }];"
+        "jsCode": "const isClaude = (j) => !!j && j.type === 'message' && Array.isArray(j.content);\nconst textOf = (j) => {\n  if (isClaude(j)) return j.content.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text).join('');\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const parts = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : (j && j.content && Array.isArray(j.content.parts) ? j.content.parts : null);\n  if (parts) return parts.filter((p) => p && !p.thought).map((p) => (typeof p.text === 'string' ? p.text : '')).join('');\n  return j && typeof j.output === 'string' ? j.output : (j && typeof j.text === 'string' ? j.text : '');\n};\nconst usageOf = (j) => {\n  const n = (v) => (typeof v === 'number' && v > 0 ? Math.round(v) : 0);\n  if (isClaude(j)) {\n    const u = j.usage && typeof j.usage === 'object' ? j.usage : {};\n    return { input_tokens: n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens), output_tokens: n(u.output_tokens), cache_read_tokens: n(u.cache_read_input_tokens) };\n  }\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  return { input_tokens: n(m.promptTokenCount) + n(m.toolUsePromptTokenCount), output_tokens: n(m.candidatesTokenCount) + n(m.thoughtsTokenCount), cache_read_tokens: n(m.cachedContentTokenCount) };\n};\nconst modelOf = (j) => {\n  if (isClaude(j) && typeof j.model === 'string' && /^claude-[0-9a-z.-]+$/.test(j.model)) return j.model.slice(0, 60);\n  let m = '';\n  try { const w = $('Webhook').first().json.body; m = w && typeof w.model === 'string' ? w.model : ''; } catch (e) { m = ''; }\n  return (/^models\\/gemini-[0-9a-z.-]+$/.test(m) && m.length <= 80 ? m : 'models/gemini-3.5-flash-lite').replace(/^models\\//, '');\n};\n// Claude stops with stop_reason \"refusal\" when it declines: whatever text came before is not an answer.\nconst refused = (j) => isClaude(j) && j.stop_reason === 'refusal';\nconst whyEmpty = (j) => {\n  if (isClaude(j)) return typeof j.stop_reason === 'string' && j.stop_reason ? ' (finish: ' + j.stop_reason.toUpperCase() + ')' : '';\n  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;\n  const finish = c && typeof c.finishReason === 'string' ? c.finishReason : '';\n  const m = j && j.usageMetadata && typeof j.usageMetadata === 'object' ? j.usageMetadata : {};\n  const thought = typeof m.thoughtsTokenCount === 'number' ? m.thoughtsTokenCount : 0;\n  return finish ? ' (finish: ' + finish + ', thinking tokens: ' + thought + ')' : '';\n};\nlet t = textOf($json);\nt = t.trim().replace(/^```[A-Za-z]*[ \\t]*\\n?/, '').replace(/\\n?```\\s*$/, '').trim();\nconst line = (t.split(/[\\r\\n]+/).map((s) => s.trim()).find((s) => s.length > 0) || '').replace(/^[-*•\\s«\"']+|[»\"'\\s]+$/g, '').trim();\nif (!line) return [{ json: { summary: null, status: 'failed', error: { code: 'schema_invalid', message: 'the model returned no text' } } }];\nreturn [{ json: { summary: line, status: 'succeeded', usage: { model: modelOf($json), ...usageOf($json) } } }];"
       }
     },
     {
@@ -96,7 +96,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        760,
+        980,
         400
       ],
       "parameters": {
@@ -109,13 +109,84 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        1000,
+        1220,
         300
       ],
       "parameters": {
         "respondWith": "firstIncomingItem",
         "options": {
           "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "w3s",
+      "name": "Claude? · Write",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "claude",
+              "leftValue": "={{ /^models\\/claude-[0-9a-z.-]+$/.test(String($('Webhook').first().json.body.model || '')) && String($('Webhook').first().json.body.model).length <= 80 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "w3c",
+      "name": "Write (Claude)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        400
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ model: String($('Webhook').first().json.body.model).replace(/^models\\//, ''), max_tokens: 2198 }, $json.system ? { system: String($json.system) } : {}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: 'low' } })) }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "PJV8iDPVPFc8zhg9",
+          "name": "NZAMY Anthropic (x-api-key)"
         }
       }
     }
@@ -136,7 +207,7 @@
       "main": [
         [
           {
-            "node": "Write",
+            "node": "Claude? · Write",
             "type": "main",
             "index": 0
           }
@@ -177,6 +248,42 @@
         [
           {
             "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude? · Write": {
+      "main": [
+        [
+          {
+            "node": "Write (Claude)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write (Claude)": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Model error",
             "type": "main",
             "index": 0
           }

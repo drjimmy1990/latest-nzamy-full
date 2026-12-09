@@ -5,9 +5,11 @@
  *   stop            «إيقاف العرض», «إيقاف» / «ايقاف» (always, review M5), or
  *                   any stop keyword (settings) as the WHOLE message —
  *                   «أريد إيقاف الرسائل؟» is a question, not a stop;
- *   video_brochure  a material button title as the whole message (see
- *                   VIDEO_BROCHURE_BUTTON_TITLES), or any text mentioning
- *                   both «فيديو» and «بروشور»;
+ *   video_brochure  a trigger keyword as the whole message — the saved
+ *                   «كلمات/أزرار تشغيل الرد الآلي» (outreach_settings.
+ *                   trigger_keywords, 20270101_20), or, when none are
+ *                   saved, the four button titles (DEFAULT_TRIGGER_KEYWORDS)
+ *                   — or any text mentioning both «فيديو» and «بروشور»;
  *   call_request    mentions both «موعد» and «مكالمة» («تحديد موعد مكالمة»);
  *   text            anything else (it waits in the follow-up list).
  *
@@ -15,6 +17,9 @@
  * button payload — for a template sent without payloads, Meta uses the
  * button's text) and maybe as `text`; Zernio does not document which, so the
  * interactiveId is read first and the text second.
+ *
+ * A stop always wins: the stop words are checked before the triggers, and
+ * the settings PUT refuses a trigger equal to a stop word (triggerStopClash).
  *
  * Comparison is on folded text: Arabic diacritics and tatweel dropped, the
  * alef / ya / ta-marbuta / hamza-seat variants unified, Arabic-Indic digits
@@ -44,6 +49,9 @@ export const VIDEO_BROCHURE_BUTTON_TITLES: readonly string[] = Object.freeze([
   "تفاصيل وشروط العرض",
 ]);
 
+/** The triggers when none are saved (before 20270101_20, or an empty list): the four button titles. */
+export const DEFAULT_TRIGGER_KEYWORDS: readonly string[] = VIDEO_BROCHURE_BUTTON_TITLES;
+
 /**
  * Review M5 (2026-12-07): a typed «إيقاف» always stops the messages, whatever
  * the saved stop_keywords say. Unioned in here (classify time) and by the
@@ -67,25 +75,51 @@ export function foldArabic(input: string | null | undefined): string {
 // After foldArabic and its digit tables (no temporal-dead-zone trap).
 const VIDEO_BROCHURE_FOLDED = new Set(VIDEO_BROCHURE_BUTTON_TITLES.map((t) => foldArabic(t)));
 
-function kindOf(raw: string | null | undefined, stops: Set<string>): ReplyKind | null {
+function kindOf(raw: string | null | undefined, stops: Set<string>, triggers: Set<string>): ReplyKind | null {
   const f = foldArabic(raw);
   if (!f) return null;
   if (stops.has(f)) return "stop";
-  if (VIDEO_BROCHURE_FOLDED.has(f)) return "video_brochure";
+  if (triggers.has(f)) return "video_brochure";
   if (f.includes("فيديو") && f.includes("بروشور")) return "video_brochure";
   if (f.includes("موعد") && f.includes("مكالمه")) return "call_request";
   return null;
 }
 
-export function classifyReply(
-  input: { text?: string | null; interactiveId?: string | null },
-  stopKeywords: string[],
-): ReplyKind {
-  const stops = new Set(
+/** Every stop, folded: the stop buttons, «إيقاف» / «ايقاف», and the saved list. */
+function stopSet(stopKeywords: readonly unknown[] | null | undefined): Set<string> {
+  return new Set(
     [STOP_BUTTON_TITLE, ...EXTRA_STOP_BUTTON_TITLES, ...ALWAYS_STOP_KEYWORDS, ...(Array.isArray(stopKeywords) ? stopKeywords : [])]
       .filter((k): k is string => typeof k === "string")
       .map(foldArabic)
       .filter((k) => k !== ""),
   );
-  return kindOf(input.interactiveId, stops) ?? kindOf(input.text, stops) ?? "text";
+}
+
+/** The saved triggers, folded; none saved (null, empty) → the four button titles. */
+function triggerSet(triggerKeywords: readonly unknown[] | null | undefined): Set<string> {
+  const saved = (Array.isArray(triggerKeywords) ? triggerKeywords : [])
+    .filter((k): k is string => typeof k === "string")
+    .map(foldArabic)
+    .filter((k) => k !== "");
+  return saved.length > 0 ? new Set(saved) : VIDEO_BROCHURE_FOLDED;
+}
+
+export function classifyReply(
+  input: { text?: string | null; interactiveId?: string | null },
+  stopKeywords: string[],
+  triggerKeywords?: readonly string[] | null,
+): ReplyKind {
+  const stops = stopSet(stopKeywords);
+  const triggers = triggerSet(triggerKeywords);
+  return kindOf(input.interactiveId, stops, triggers) ?? kindOf(input.text, stops, triggers) ?? "text";
+}
+
+/**
+ * The first trigger that is also a stop (folded; the built-in stops
+ * included), or null. The settings PUT refuses such a list: a stop wins
+ * anyway, so the trigger would never fire.
+ */
+export function triggerStopClash(triggerKeywords: readonly string[], stopKeywords: readonly string[] | null | undefined): string | null {
+  const stops = stopSet(stopKeywords);
+  return triggerKeywords.find((t) => stops.has(foldArabic(t))) ?? null;
 }

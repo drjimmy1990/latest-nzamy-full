@@ -42,7 +42,12 @@ export const AI_MODEL_CHOICES: readonly string[] = Object.freeze([
 ]);
 
 /** Arabic notes the admin page shows next to a choice (none = no note). */
-export const AI_MODEL_NOTES_AR: Readonly<Record<string, string>> = Object.freeze({});
+export const AI_MODEL_NOTES_AR: Readonly<Record<string, string>> = Object.freeze({
+  // Owner, 8 Dec 2026: the document reader (uploaded files) stays on Gemini, and so do
+  // Sayegh v2 (its own agent workflow) and the library search (embeddings).
+  "models/claude-haiku-5-5": "تُكتب ردود الأدوات بنموذج Claude بالمفتاح المدفوع. ويبقى على نموذج Google المعتاد: قراءة الملفات المرفوعة، والصائغ المتكامل (الإصدار الثاني)، وبحث المكتبة؛ فأبقِ رصيد Google مفعّلاً. جرّب «اختبار الاتصال» عبر النموذج (فوري ومؤجَّل) بعد الحفظ.",
+  "models/claude-sonnet-5-5": "أدق من Haiku وأعلى سعراً بنحو عشرين ضعفاً، وقد تتجاوز الصياغات الطويلة مهلتها. تُكتب ردود الأدوات بنموذج Claude بالمفتاح المدفوع. ويبقى على نموذج Google المعتاد: قراءة الملفات المرفوعة، والصائغ المتكامل (الإصدار الثاني)، وبحث المكتبة؛ فأبقِ رصيد Google مفعّلاً. جرّب «اختبار الاتصال» عبر النموذج (فوري ومؤجَّل) بعد الحفظ.",
+});
 
 /**
  * The stored setting names a retired model → the note the admin page shows
@@ -52,6 +57,32 @@ export function retiredAiModelNoteAr(value: unknown): string | null {
   const m = value && typeof value === "object" && !Array.isArray(value) ? (value as { model?: unknown }).model : undefined;
   if (typeof m !== "string" || !AI_MODEL_RETIRED.has(m.trim())) return null;
   return `النموذج المحفوظ سابقًا (${aiModelId(m.trim())}) أُوقف لأن Google رفضته، فتعمل كل الأدوات الآن بالنموذج الافتراضي (${aiModelId(AI_MODEL_DEFAULT)}). احفظ النموذج من القائمة لإزالة هذا التنبيه.`;
+}
+
+/**
+ * Owner note 6 (8 Dec 2026): the name a person reads for a model id (with or
+ * without "models/"); an id this list does not know is shown as it is.
+ */
+const MODEL_LABELS: Readonly<Record<string, { name: string; maker: string }>> = Object.freeze({
+  "gemini-3.5-flash-lite": { name: "Gemini 3.5 Flash-Lite", maker: "Google" },
+  "gemini-3.1-flash-lite": { name: "Gemini 3.1 Flash-Lite", maker: "Google" },
+  "claude-haiku-5-5": { name: "Claude Haiku 5.5", maker: "Anthropic" },
+  "claude-sonnet-5-5": { name: "Claude Sonnet 5.5", maker: "Anthropic" },
+});
+
+export function aiModelLabel(model: string): string {
+  const id = aiModelId(model.trim());
+  return MODEL_LABELS[id]?.name ?? id;
+}
+
+/** The model list's line: the name, the maker and its price per million tokens (modelPrices.ts). */
+export function aiModelChoiceLabelAr(model: string): string {
+  const id = aiModelId(model.trim());
+  const price = MODEL_PRICES[id];
+  const maker = MODEL_LABELS[id]?.maker;
+  const usd = (v: number) => "$" + String(v);
+  const rate = price ? ` — ${usd(price.inputUsdPerM)} للإدخال · ${usd(price.outputUsdPerM)} للإخراج لكل مليون رمز` : "";
+  return `${aiModelLabel(model)}${maker ? ` (${maker})` : ""}${rate}`;
 }
 
 /** "models/gemini-3.5-flash-lite" → "gemini-3.5-flash-lite" (the id usage.model and the price table use). */

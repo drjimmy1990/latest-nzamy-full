@@ -33,14 +33,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpenText, ClockCounterClockwise, MagnifyingGlass, NotePencil, PaperPlaneTilt, Question, WarningDiamond, X } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
-import { useToolUsable } from "@/hooks/useToolUsable";
+import { useToolAccess } from "@/hooks/useToolAccess";
+import type { ToolAccess } from "@/lib/ai/toolStatusClient";
 import { useDraftCart } from "@/hooks/useDraftCart";
 import { aiToolPointRange, aiToolPriceText } from "@/lib/ai/toolPointsDisplay";
 import { FREE_QUESTION_COPY } from "@/lib/ai/freeQuestion";
 import LibraryScopeChips, { type LibraryScopeChoice } from "@/components/ai/LibraryScopeChips";
 import { VoiceInput } from "@/components/ui/VoiceInput";
 import type { Citation } from "@/components/ai/CitedAnswer";
-import { LIBRARY_AI_SOON } from "../../[slug]/_library-assistant";
+import LibraryAiRefusal from "../../components/LibraryAiRefusal";
 import { LiteMarkdown } from "../../components/AiTabContent";
 import { QUESTION_MAX, useLibraryResearch } from "./useLibraryResearch";
 import { ResearchTurnView } from "./ResearchTurn";
@@ -69,7 +70,7 @@ const READING_COLUMN = "mx-auto w-full max-w-[64rem] 2xl:max-w-[76rem]";
  */
 const ANSWER_MEASURE = "[&_[data-research=answer]]:max-w-[88ch]";
 
-type Access = "checking" | "guest" | "soon" | "open";
+type Access = "checking" | "guest" | "refused" | "open";
 
 const EXAMPLES = [
   { label: "نص نظامي وتعديلاته", prompt: "ما نص المادة المتعلقة بـ… في نظام…؟ وهل عُدّلت؟" },
@@ -86,11 +87,12 @@ export default function ResearchStudio() {
 }
 
 function SignedIn() {
-  const usable = useToolUsable(TOOL);
-  return <Studio access={usable === null ? "checking" : usable ? "open" : "soon"} />;
+  // Owner reply of 8 Dec 2026, note 1: a refusal says why (LibraryAiRefusal), not «قيد التفعيل» for all.
+  const { access, retry } = useToolAccess(TOOL);
+  return <Studio access={access === null ? "checking" : access.usable ? "open" : "refused"} refusal={access} onRetry={retry} />;
 }
 
-function Studio({ access }: { access: Access }) {
+function Studio({ access, refusal = null, onRetry }: { access: Access; refusal?: ToolAccess | null; onRetry?: () => void }) {
   const { isDark } = useTheme();
   const { turns, running, send, reset, saved, restore } = useLibraryResearch({ history: access === "open" });
   const { cart } = useDraftCart();
@@ -308,7 +310,7 @@ function Studio({ access }: { access: Access }) {
                   <p className={`text-[13.5px] leading-relaxed ${muted}`}>
                     يبحث في نصوص الأنظمة واللوائح والمبادئ القضائية بمكتبة نظامي، ويجيب موثّقاً بالمواد ومصادرها.
                   </p>
-                  {access !== "soon" && (
+                  {access !== "refused" && (
                     <div>
                       <p className={`mb-2 text-[11.5px] font-bold ${muted}`}>أمثلة لأسئلة بحثية</p>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -354,11 +356,8 @@ function Studio({ access }: { access: Access }) {
           <div className={`sticky bottom-0 border-t px-4 pb-4 pt-3 sm:px-6 xl:px-10 ${line} ${isDark ? "bg-[#0b0f11]/95" : "bg-[#f7f8f7]/95"} backdrop-blur`}>
             <div className={READING_COLUMN}>
               {access === "checking" && <p role="status" className={`py-4 text-center text-[12.5px] ${muted}`}>جارٍ التحقق…</p>}
-              {access === "soon" && (
-                <div className={`whitespace-pre-line rounded-xl border px-4 py-4 text-[13px] leading-relaxed ${isDark ? "border-[#C8A762]/25 bg-[#C8A762]/[0.06] text-zinc-200" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
-                  <p className="mb-1 font-bold">قريباً</p>
-                  {LIBRARY_AI_SOON}
-                </div>
+              {access === "refused" && refusal && (
+                <LibraryAiRefusal access={refusal} isDark={isDark} loginNext="/laws/research" onRetry={onRetry ?? (() => {})} />
               )}
               {access === "guest" && (
                 <div className={`flex flex-col justify-between gap-3 rounded-xl border px-4 py-4 sm:flex-row sm:items-center ${isDark ? "border-white/10 bg-white/[0.03]" : "border-slate-200 bg-white"}`}>

@@ -30,6 +30,7 @@ import {
   canRemoveSuperAdmin,
   effectiveRemovedRole,
   inviteStaffRole,
+  inviteWarningAr,
   isSameAccount,
 } from "./staffManagement.ts";
 import * as staffManagement from "./staffManagement.ts";
@@ -333,4 +334,30 @@ test("marketing is assignable (marketing role unlock, 2026-12-07): offered by ev
   }
   const mgmt = readFileSync(join(root, "src/lib/auth/staffManagement.ts"), "utf8");
   assert.equal(/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(mgmt), false, "no control characters in staffManagement.ts");
+});
+
+test("owner 2026-12-08 note 5: the invite warning follows the role — «تسويق» sees the WhatsApp campaigns page only and needs 2FA + a WhatsApp-confirmed mobile", () => {
+  const generic = inviteWarningAr("operations", "ready");
+  assert.equal(generic.title, "الدعوة تُنشئ حساب «مدير»");
+  assert.match(generic.body, /يطّلع على بيانات المنصة كلها/);
+  for (const role of ["super_admin", "partner_ops", "operations", "auditor"] as const) {
+    assert.deepEqual(inviteWarningAr(role, "ready"), generic, role);
+  }
+  const mk = inviteWarningAr("marketing", "ready");
+  assert.doesNotMatch(mk.title + mk.body, /بيانات المنصة كلها/, "never the generic sentence for marketing");
+  assert.match(mk.title, /تسويق/);
+  assert.match(mk.body, /حملات واتساب/);
+  assert.match(mk.body, /وحدها/);
+  assert.match(mk.body, /التحقق بخطوتين/);
+  assert.match(mk.body, /واتساب/);
+  assert.match(mk.body, /جهاز/, "the device limit is said too");
+  // the database-not-ready line is kept for every role
+  for (const role of STAFF_ROLES_IN_ORDER) {
+    assert.match(inviteWarningAr(role, "missing").body, /الأدوار تعمل بعد تطبيق تحديث قاعدة البيانات/, role);
+    assert.doesNotMatch(inviteWarningAr(role, "error").body, /تحديث قاعدة البيانات/, role);
+  }
+  // the invite form reads it (no hard-coded generic sentence left in TeamTab)
+  const tab = readFileSync(join(SRC, "app/dashboard/admin/tabs/TeamTab.tsx"), "utf8");
+  assert.ok(tab.includes("inviteWarningAr(inviteStaffRole, rolesState)"), "TeamTab passes the selected role");
+  assert.equal(tab.includes("يطّلع على بيانات المنصة كلها"), false);
 });

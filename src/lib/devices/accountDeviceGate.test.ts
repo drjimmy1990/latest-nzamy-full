@@ -262,3 +262,39 @@ test("no user id: pass without any read", async () => {
   assert.deepEqual(await accountDeviceOutcome(facts({ userId: "" }), f.impl), { kind: "pass", setDeviceId: null });
   assert.equal(f.calls.length, 0);
 });
+
+// ── owner 2026-12-08 decision 4: a «تسويق» account's limit, whatever the switch ──
+test("force (a marketing account): the switch is not read, the gate decides — a refusal refuses", async () => {
+  const f = fakeFetch({ switchOn: false, gate: "refused" });
+  assert.deepEqual(await accountDeviceOutcome(facts(), f.impl, { force: true }), { kind: "refuse" });
+  assert.equal(f.gateCalls(), 1);
+  assert.equal(f.calls.some((c) => c.url.includes("/rest/v1/library_monitor_settings")), false, "the switch is not read");
+  // without force nothing changes: switch off → pass, the gate never asked
+  const g = fakeFetch({ switchOn: false, gate: "refused" });
+  assert.deepEqual(await accountDeviceOutcome(facts(), g.impl), { kind: "pass", setDeviceId: null });
+  assert.equal(g.gateCalls(), 0);
+});
+
+test("force, no device cookie: a fresh id is minted, asked about and set when allowed", async () => {
+  const f = fakeFetch({ switchOn: false, gate: "pending" });
+  const out = await accountDeviceOutcome(facts({ deviceId: null }), f.impl, { force: true });
+  assert.ok(out.kind === "pass" && out.setDeviceId && /^[A-Za-z0-9_-]{43}$/.test(out.setDeviceId));
+  assert.equal(f.gateCalls(), 1);
+});
+
+test("force + the gate answers disabled (20270102_10 not run): pass, and the shared switch copy is left alone", async () => {
+  const f = fakeFetch({ switchOn: true, gate: "disabled" });
+  assert.deepEqual(await accountDeviceOutcome(facts(), f.impl, { force: true }), { kind: "pass", setDeviceId: null });
+  // another user's ordinary check still reads the switch ON and asks the gate
+  const other = "22222222-2222-4222-8222-222222222222";
+  const g = fakeFetch({ switchOn: true, gate: "refused" });
+  assert.deepEqual(await accountDeviceOutcome(facts({ userId: other }), g.impl), { kind: "refuse" });
+  assert.equal(g.gateCalls(), 1);
+});
+
+test("force + a failed gate: pass (fail open) with one alert, like every other check", async () => {
+  const f = fakeFetch({ switchOn: false, gate: "throw" });
+  const out = await accountDeviceOutcome(facts(), f.impl, { force: true });
+  assert.equal(out.kind, "pass");
+  assert.equal(f.alerts(), 1);
+});

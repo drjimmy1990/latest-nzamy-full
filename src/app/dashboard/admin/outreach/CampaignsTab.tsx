@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, PaperPlaneTilt } from "@phosphor-icons/react";
-import { call } from "./api";
+import { callIdempotent } from "./api";
 import CampaignCreate from "./CampaignCreate";
 import CampaignDetail from "./CampaignDetail";
 import TemplatesPreview from "./TemplatesPreview";
@@ -38,7 +38,7 @@ export default function CampaignsTab({ picked, clearPicked, settings, settingsEr
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const r = await call<{ campaigns: Campaign[]; sent24h?: number; dailyLimit?: number }>("campaigns");
+    const r = await callIdempotent<{ campaigns: Campaign[]; sent24h?: number; dailyLimit?: number }>("campaigns");
     if (r.ok && Array.isArray(r.body?.campaigns)) {
       setCampaigns(r.body.campaigns);
       setSent24h(typeof r.body.sent24h === "number" ? r.body.sent24h : null);

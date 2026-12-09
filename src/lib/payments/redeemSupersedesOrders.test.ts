@@ -9,8 +9,10 @@
  *
  * Now a successful activation from the box (a plan / library pass, library
  * days, the bundle, the LAWYER30 month) closes this user's open, unpaid
- * orders for what D2 now refuses — any library pass while a free library
- * grant runs; the same plan id while its coupon row runs — the way checkout
+ * orders for what D2 now refuses — a library pass not longer than the free
+ * library grant (owner reply 2026-12-08 decision 1: a longer pass is an
+ * upgrade and stays payable); the same plan id while its granted row runs —
+ * the way checkout
  * does: the Moyasar intent is cancelled FIRST, and the order is closed only
  * when there was no intent or Moyasar confirmed the cancel (a fulfilled intent
  * keeps its order open for the callback / webhook / sweep). A payment that
@@ -114,9 +116,11 @@ test("review I2: DRASHRAF99 from the box closes tab A's lib-q2 order — intent 
   const r = await redeemCouponWith(deps(admin, m.client), { userId: USER, code: "DRASHRAF99" });
   assert.equal(r.status, 200);
   assert.equal((r.body as { kind: string }).kind, "plan");
-  // what D2 now refuses: every library pass (not the laws offer, not a top-up)
+  // what D2 now refuses: a library pass not longer than the 180-day grant (not
+  // lib-annual — decision 1 of 2026-12-08 sells it as an upgrade —, not the laws
+  // offer, not a top-up)
   assert.deepEqual(m.cancelled, ["pi_a"]);
-  assert.deepEqual(closedIds(log).sort(), ["ord-a", "ord-b"]);
+  assert.deepEqual(closedIds(log).sort(), ["ord-a"]);
   for (const q of closes(log)) {
     assert.deepEqual(q.payload, { status: "cancelled" });
     assert.ok(has(q, "eq", "user_id", USER), "his orders only");
@@ -138,10 +142,12 @@ test("review I2: an intent Moyasar will not cancel (already paid with) keeps its
 });
 
 test("review I2: the gateway off (no client) — an order with an intent stays open, one without is closed", async () => {
-  const { client: admin, log } = db({ orders: [tabA, annual] });
+  const quarter: Order = { ...annual, id: "ord-q1", item_id: "lib-q1" };
+  const { client: admin, log } = db({ orders: [tabA, quarter, annual] });
   const r = await redeemCouponWith(deps(admin, null), { userId: USER, code: "DRASHRAF99" });
   assert.equal(r.status, 200);
-  assert.deepEqual(closedIds(log), ["ord-b"]);
+  // lib-q1 (shorter than the 180-day grant, no intent) is closed; lib-annual (longer) stays payable
+  assert.deepEqual(closedIds(log), ["ord-q1"]);
 });
 
 test("review I2: a closed order can no longer be paid into a grant — fulfilment answers already_done", () => {

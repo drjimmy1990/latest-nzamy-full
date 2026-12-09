@@ -211,13 +211,16 @@ test("G3: tool-status says what the run path does — super_admin usable, the ot
       const answer = await toolStatusWith(rls as never, admin as never, "u-admin", spec);
       // marketing role unlock: an admin whose role cannot be read is no staff on the run path
       // (staffAwareUserTypeOf → '', refused by the tool's role list), so not even «live» opens it.
-      assert.deepEqual(answer, { usable: role === "super_admin" || (mode === "live" && role !== "error") }, `${role} / ${mode}`);
+      const usable = role === "super_admin" || (mode === "live" && role !== "error");
+      // owner 2026-12-08 note 1: a refusal carries its reason — the unread role is no type ("role"),
+      // the other staff meet the switched-off / super_admin-only tool ("tool_off")
+      assert.deepEqual(answer, usable ? { usable } : { usable, reason: role === "error" ? "role" : "tool_off" }, `${role} / ${mode}`);
     }
   }
   // a lawyer: staff → not usable; live → usable (the licence check is not asked here)
   for (const [mode, usable] of [["staff", false], ["live", true]] as const) {
     const { rls, admin } = statusClients("lawyer", "no_row", mode);
-    assert.deepEqual(await toolStatusWith(rls as never, admin as never, "u-lawyer", spec), { usable }, `lawyer / ${mode}`);
+    assert.deepEqual(await toolStatusWith(rls as never, admin as never, "u-lawyer", spec), usable ? { usable } : { usable, reason: "tool_off" }, `lawyer / ${mode}`);
   }
 });
 

@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { UsersThree, Headset, ChartBar, BookOpen, Storefront, Shield, Clock } from "@phosphor-icons/react";
 import { useUser } from "@/hooks/useUser";
 import { toStaffRole, type StaffRole } from "@/lib/auth/staffRoles";
-import { DEFAULT_INVITE_ROLE, STAFF_ROLES_IN_ORDER, STAFF_ROLE_LABELS_AR, STAFF_ROLE_SUMMARY_AR } from "@/lib/auth/staffManagement";
+import { DEFAULT_INVITE_ROLE, STAFF_ROLES_IN_ORDER, STAFF_ROLE_LABELS_AR, STAFF_ROLE_SUMMARY_AR, inviteWarningAr } from "@/lib/auth/staffManagement";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import { apiErrorText } from "@/lib/services/apiErrorText";
 import { adminToast } from "@/components/admin/adminToast";
@@ -165,23 +165,25 @@ export default function TeamTab() {
         <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className={`${card} p-5 border border-amber-500/20`}>
           <h3 className="text-[13px] font-bold text-white mb-4">دعوة عضو فريق جديد</h3>
 
-          {/* The invite creates a user_type "admin" account. assertRole.ts and
-              UserTypeGuard.tsx still let 'admin' read every dashboard; the staff
-              role chosen below (owner ٢١٠, platform_staff) decides which admin-console
-              actions the member may take. Job title and department are labels only. */}
-          <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] p-4">
-            <div className="flex items-start gap-2">
-              <Shield size={16} weight="fill" className="text-amber-400 mt-0.5 flex-shrink-0" />
-              <div>
-                <p className="text-[12px] font-black text-amber-300 mb-1.5">الدعوة تُنشئ حساب «مدير»</p>
-                <p className="text-[11px] text-amber-100/80 leading-relaxed">
-                  العضو المدعو يطّلع على بيانات المنصة كلها، والدور الذي تختاره أدناه يحدد ما يستطيع تغييره من لوحة
-                  الإدارة. المسمى الوظيفي والقسم وصف تنظيمي فقط ولا يُقيّدان شيئاً.
-                  {rolesState === "missing" && " الأدوار تعمل بعد تطبيق تحديث قاعدة البيانات؛ حتى ذلك الحين يملك كل حساب «مدير» صلاحية كاملة."}
-                </p>
+          {/* The invite creates a user_type "admin" account; the staff role chosen
+              below (owner ٢١٠, platform_staff) decides which admin-console actions
+              the member may take. Job title and department are labels only. The
+              warning follows the role (owner 2026-12-08 note 5): «تسويق» sees the
+              WhatsApp campaigns page alone (inviteWarningAr). */}
+          {(() => {
+            const warning = inviteWarningAr(inviteStaffRole, rolesState);
+            return (
+              <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] p-4">
+                <div className="flex items-start gap-2">
+                  <Shield size={16} weight="fill" className="text-amber-400 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <p className="text-[12px] font-black text-amber-300 mb-1.5">{warning.title}</p>
+                    <p className="text-[11px] text-amber-100/80 leading-relaxed">{warning.body}</p>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })()}
 
           <form onSubmit={handleInvite} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>

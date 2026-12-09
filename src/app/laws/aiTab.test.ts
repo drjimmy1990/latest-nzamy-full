@@ -15,7 +15,8 @@ const turnView = readFileSync(new URL("./research/_components/ResearchTurn.tsx",
 const page = readFileSync(new URL("./(index)/page.tsx", import.meta.url), "utf8");
 
 test("the tab asks the real assistant through askLibrary and shows the server's citations", () => {
-  assert.match(tab, /import \{ LIBRARY_AI_SOON \} from "\.\.\/\[slug\]\/_library-assistant";/);
+  // owner reply of 8 Dec 2026, note 1: a refusal is LibraryAiRefusal (the real reason), not LIBRARY_AI_SOON for all
+  assert.match(tab, /import LibraryAiRefusal from "\.\/LibraryAiRefusal";/);
   assert.match(tab, /const \{ turns, running, send, reset \} = useLibraryResearch\(\);/);
   assert.match(tab, /await send\(q, scope\);/);
   assert.match(session, /import \{ askLibrary \} from "\.\.\/\.\.\/\[slug\]\/_library-assistant";/);
@@ -38,10 +39,12 @@ test("no fake answer, fake upload, fake status or platform-wide tool cards are l
   assert.doesNotMatch(tab, /مدر[ً-ْ]*ب/);
 });
 
-test("honest states before a question: guest, checking, «قريباً», and the price only when usable", () => {
+test("honest states before a question: guest, checking, the refusal's own reason, and the price only when usable", () => {
   assert.match(tab, /if \(!user\.isLoggedIn\) return <Shell isDark=\{isDark\} access="guest" \/>;/);
-  assert.match(tab, /const usable = useToolUsable\(TOOL\);/);
-  assert.match(tab, /usable === null \? "checking" : usable \? "open" : "soon"/);
+  // owner reply of 8 Dec 2026, note 1: the reason of a refusal, not one «قريباً» for all
+  assert.match(tab, /const \{ access, retry \} = useToolAccess\(TOOL\);/);
+  assert.match(tab, /access === null \? "checking" : access\.usable \? "open" : "refused"/);
+  assert.match(tab, /<LibraryAiRefusal access=\{refusal\} isDark=\{isDark\} loginNext="\/laws"/);
   assert.match(tab, /href="\/login\?next=%2Flaws"/);
   // The price and the input render only inside the "open" branch.
   const open = tab.slice(tab.indexOf('{access === "open" && ('));
