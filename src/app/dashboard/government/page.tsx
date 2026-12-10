@@ -1,9 +1,13 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser, type GovernmentRole } from "@/hooks/useUser";
-import { resolveGovernmentRole } from "@/hooks/governmentRole";
+import { governmentChipParts, resolveGovernmentRole } from "@/hooks/governmentRole";
+import { readGovernmentIdentity, type GovernmentIdentityRead } from "@/hooks/userSession";
+import { createClient } from "@/lib/supabase/client";
+import { isSupabaseMode } from "@/lib/runtimeMode";
 import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { simulatedNavIdentity } from "@/lib/nav/adminSimulation";
 import Link from "next/link";
@@ -13,7 +17,7 @@ import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
 import { isLibraryHref } from "@/lib/library/accountAccess";
 import {
   Gavel, Warning, ShieldCheck, Lightbulb,
-  ChatCircleDots, BookOpen, ArrowLeft,
+  ChatCircleDots, BookOpen, ArrowLeft, Buildings,
 } from "@phosphor-icons/react";
 
 // ─── ROLE SYSTEM ──────────────────────────────────────────────────────────────
@@ -69,12 +73,31 @@ export default function GovernmentDashboard() {
   const adminSim = useAdminSimulation(!user.loading && user.userType === "admin");
   const simId = simulatedNavIdentity(user.userType, adminSim, "government");
   const role   = resolveGovernmentRole(simId?.governmentRole ?? user.governmentRole);
-  const meta   = ROLE_META[role];
-  // l26 (owner 4 Dec): the chip used to print «… — الجهة الحكومية» as if that
-  // were the entity's name. The account's own entity when it has one, else the
-  // role alone; under «عرض كـ» never the admin's own entity.
-  const entityName = simId ? null : user.affiliation?.entityName?.trim() || null;
-  const RoleIcon = meta.iconEl;
+
+  // Profile review E-10: the account's own entity and role, read under RLS
+  // (government_profiles, else an active government_members row). The chip
+  // names no role the account never gave and no entity it does not have; with
+  // neither, there is no chip. Under «عرض كـ» never the admin's own entity
+  // (l26), only the simulated role.
+  const simulated = simId !== null;
+  const [govIdentity, setGovIdentity] = useState<Extract<GovernmentIdentityRead, { status: "found" }> | null>(null);
+  useEffect(() => {
+    if (simulated || !isSupabaseMode || user.loading || user.userType !== "government" || !user.userId) return;
+    let live = true;
+    void readGovernmentIdentity(createClient(), user.userId).then((read) => {
+      if (live && read.status === "found") setGovIdentity(read);
+    });
+    return () => { live = false; };
+  }, [simulated, user.loading, user.userType, user.userId]);
+  const chip = simId
+    ? { role: simId.governmentRole, entityName: null }
+    : governmentChipParts({ memberRole: govIdentity?.memberRole, declaredRole: user.governmentRole, entityName: govIdentity?.entityName });
+  const meta   = ROLE_META[chip.role ?? role];
+  const roleLabel = chip.role ? ROLE_META[chip.role].label : null;
+  const chipText = roleLabel
+    ? (chip.entityName ? `${roleLabel} — ${chip.entityName}` : roleLabel)
+    : chip.entityName;
+  const RoleIcon = chip.role ? meta.iconEl : Buildings;
   const accent = isDark ? meta.accentDark : meta.accentLight;
 
   // E-01: the library is closed to government accounts by default. Its card
@@ -105,15 +128,17 @@ export default function GovernmentDashboard() {
           animate={{ opacity: 1, y: 0 }}
           transition={spring}
         >
-          <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border mb-4 ${accent}`}>
-            <RoleIcon size={14} weight="duotone" />
-            {entityName ? `${meta.label} — ${entityName}` : meta.label}
-          </div>
+          {chipText && (
+            <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border mb-4 ${accent}`}>
+              <RoleIcon size={14} weight="duotone" />
+              {chipText}
+            </div>
+          )}
           <h1 className={`text-4xl md:text-5xl font-bold tracking-tighter leading-none mb-3 ${isDark ? "text-white" : "text-slate-900"}`}>
             {user.name || "الجهة الحكومية"}
           </h1>
           <p className={`max-w-[52ch] text-base leading-relaxed ${muted}`}>
-            لوحة تحكم {meta.label} في منصة نظامي.
+            {roleLabel ? `لوحة تحكم ${roleLabel} في منصة نظامي.` : "لوحة تحكم حسابك في منصة نظامي."}
           </p>
         </motion.div>
 

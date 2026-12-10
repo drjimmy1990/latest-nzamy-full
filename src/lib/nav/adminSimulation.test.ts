@@ -216,10 +216,14 @@ test("S6-T17: the shells take the menu sub-role from simulatedNavIdentity, else 
 // الحكومية» as if «الجهة الحكومية» were the entity's name. It names the
 // account's own entity when it has one, else the role alone — and under «عرض
 // كـ» never the admin's own entity (the simulated judge has none of his).
+// Profile review E-10 (2026-12-10) changed this pin on purpose: the entity is
+// read from the account's own government row (the firm membership never held
+// it), no role is invented, and with neither there is no chip
+// (hooks/governmentIdentity.test.ts). Under «عرض كـ» still no entity.
 test("l26: the government role chip reads «{label} — {entityName}» only with an entity name, else «{label}»", () => {
   const c = code(readSrc("app/dashboard/government/page.tsx"));
-  assert.match(c, /const entityName = simId \? null : user\.affiliation\?\.entityName\?\.trim\(\) \|\| null;/);
-  assert.match(c, /\{entityName \? `\$\{meta\.label\} — \$\{entityName\}` : meta\.label\}/);
+  assert.match(c, /const chip = simId\s*\? \{ role: simId\.governmentRole, entityName: null \}/);
+  assert.match(c, /const chipText = roleLabel\s*\? \(chip\.entityName \? `\$\{roleLabel\} — \$\{chip\.entityName\}` : roleLabel\)\s*: chip\.entityName;/);
   assert.doesNotMatch(c, /— الجهة الحكومية/);
 });
 
