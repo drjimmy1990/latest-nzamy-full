@@ -730,7 +730,7 @@ export default function LawyerTasksPage() {
               const meta = sectionMeta(kanbanGroup, sec.key, filters.showArchive);
               return (
               <div key={sec.key}>
-                <p className={`text-[10px] font-black uppercase tracking-widest mb-2 ${meta.color}`}>{meta.label} <span className={`ml-1 ${isDark?"text-zinc-600":"text-slate-400"}`}>({toArabicDigits(sec.tasks.length)})</span></p>
+                <p className={`text-[10px] font-black uppercase tracking-widest mb-2 ${meta.color}`}>{meta.label} <span className={`ms-1 ${isDark?"text-zinc-600":"text-slate-400"}`}>({toArabicDigits(sec.tasks.length)})</span></p>
                 <div className="space-y-1.5">
                   {sec.tasks.map((task,i)=>(
                     <motion.div key={task.id} layout initial={{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{delay:i*0.02}}>

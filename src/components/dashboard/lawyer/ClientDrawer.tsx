@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { motion } from "framer-motion";
 import {
-  Buildings, Gavel, ArrowRight, ListChecks, X, Warning, Star, User,
+  Buildings, Gavel, ArrowLeft, ListChecks, X, Warning, Star, User,
   LinkSimple, IdentificationCard,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -151,7 +151,7 @@ export default function ClientDrawer({ client, isDark, onClose }: { client: Lawy
         onClick={onClose} />
 
       {/* Panel */}
-      <motion.div initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
+      <motion.div initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }}
         transition={{ type: "spring", stiffness: 300, damping: 32 }}
         className="fixed inset-y-0 left-0 z-50 w-full max-w-sm overflow-y-auto"
         style={{ backgroundColor: isDark ? "#18181b" : "#ffffff" }}
@@ -303,7 +303,7 @@ export default function ClientDrawer({ client, isDark, onClose }: { client: Lawy
               found the page reachable only by typing the URL. First button. */}
           <Link href={`/dashboard/lawyer/clients/${encodeURIComponent(client.id)}`}
             className="flex items-center justify-center gap-2 p-3 rounded-xl text-[12px] font-bold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#092e22] transition-colors">
-            <User size={14} weight="duotone" /> ملف الموكّل الكامل <ArrowRight size={11} className="opacity-70" />
+            <User size={14} weight="duotone" /> ملف الموكّل الكامل <ArrowLeft size={11} className="opacity-70" />
           </Link>
 
           {/* Quick actions — plain navigation, no per-client filter promised:
@@ -315,7 +315,7 @@ export default function ClientDrawer({ client, isDark, onClose }: { client: Lawy
             </Link>
             <Link href="/dashboard/lawyer/cases"
               className={`flex items-center gap-2 p-3 rounded-xl border text-[11px] font-bold transition-colors ${isDark ? "border-white/[0.06] text-zinc-400 hover:bg-white/[0.04]" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
-              <Gavel size={14} /> القضايا <ArrowRight size={11} className="opacity-60" />
+              <Gavel size={14} /> القضايا <ArrowLeft size={11} className="opacity-60" />
             </Link>
           </div>
 

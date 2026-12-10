@@ -475,9 +475,9 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
               </div>
             )}
             {consultation.clientEmail && (
-              <div className="flex items-center gap-2 text-[12px] dir-ltr">
+              <div className="flex items-center gap-2 text-[12px]">
                 <EnvelopeSimple size={12} className={isDark ? "text-zinc-600" : "text-slate-400"} />
-                <span className={isDark ? "text-zinc-400" : "text-slate-500"}>{consultation.clientEmail}</span>
+                <span dir="ltr" className={isDark ? "text-zinc-400" : "text-slate-500"}>{consultation.clientEmail}</span>
               </div>
             )}
             {basePath === "/dashboard/lawyer" && consultation.lawyerClientId && (

@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  User, Buildings, ArrowRight, Gavel, ChatDots,
+  User, Buildings, ArrowLeft, Gavel, ChatDots,
   CurrencyCircleDollar, Star, Phone, EnvelopeSimple, MapPin,
   Warning, ArrowClockwise, CalendarBlank, Scales, Notepad,
   CaretLeft, IdentificationCard, PencilSimple, FloppyDisk, X,
@@ -50,7 +50,7 @@ interface ConsultationRow {
 }
 
 const FLAG_CONFIG: Record<ClientFlag, { label: string; color: string; bg: string; emoji: string }> = {
-  vip:       { label: "VIP",         color: "text-amber-600",   bg: "bg-amber-500/10",   emoji: "👑" },
+  vip:       { label: "مميز",        color: "text-amber-600",   bg: "bg-amber-500/10",   emoji: "👑" },
   new:       { label: "جديد",        color: "text-blue-500",    bg: "bg-blue-500/10",    emoji: "🆕" },
   loyal:     { label: "دائم",        color: "text-emerald-500", bg: "bg-emerald-500/10", emoji: "🤝" },
   urgent:    { label: "قضية حرجة",   color: "text-red-600",     bg: "bg-red-600/10",     emoji: "🔴" },
@@ -736,7 +736,7 @@ export default function ClientDetailPage() {
               )}
               <div className={`flex flex-wrap gap-4 text-[11px] ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
                 {client.phone && <span className="flex items-center gap-1"><Phone size={10} /> {client.phone}</span>}
-                {client.email && <span className="flex items-center gap-1 dir-ltr"><EnvelopeSimple size={10} /> {client.email}</span>}
+                {client.email && <span className="flex items-center gap-1"><EnvelopeSimple size={10} /> <span dir="ltr">{client.email}</span></span>}
                 {client.city && <span className="flex items-center gap-1"><MapPin size={10} /> {client.city}</span>}
                 {client.lastActivity && (
                   <span className="flex items-center gap-1"><CalendarBlank size={10} /> آخر نشاط: {formatDate(client.lastActivity)}</span>
@@ -971,7 +971,7 @@ export default function ClientDetailPage() {
               </div>
               <Link href={`${base}/cases?client=${clientId}`}
                 className={`text-[11px] font-semibold flex items-center gap-0.5 ${isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-400 hover:text-royal"}`}>
-                عرض الكل <ArrowRight size={10} />
+                عرض الكل <ArrowLeft size={10} />
               </Link>
             </div>
             {casesView === "loading" ? (
@@ -1005,7 +1005,7 @@ export default function ClientDetailPage() {
                         <p className={`text-[10px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{c.date}</p>
                       </div>
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${isDark ? "bg-white/[0.06]" : "bg-slate-100"} ${st.text}`}>{st.label}</span>
-                      <ArrowRight size={12} className={`flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ${isDark ? "text-zinc-500" : "text-slate-400"}`} />
+                      <ArrowLeft size={12} className={`flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ${isDark ? "text-zinc-500" : "text-slate-400"}`} />
                     </Link>
                   );
                 })}

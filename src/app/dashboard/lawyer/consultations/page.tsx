@@ -517,7 +517,7 @@ function BookingModal({ isDark, onClose, lawyerUserId, sessionLoading = false }:
             {stepIdx > 0 && (
               <button onClick={() => setStep(steps[stepIdx - 1])}
                 className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-[12px] font-semibold ${isDark ? "border-white/[0.06] text-zinc-400" : "border-slate-200 text-slate-500"}`}>
-                <ArrowLeft size={13} /> السابق
+                <ArrowRight size={13} /> السابق
               </button>
             )}
             <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
@@ -528,7 +528,7 @@ function BookingModal({ isDark, onClose, lawyerUserId, sessionLoading = false }:
               }}
               className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-[13px] font-bold text-[#C8A762] disabled:opacity-60 disabled:cursor-not-allowed">
               {/* «تأكيد الجدولة» only when there IS a slot to confirm (CODE-F31). */}
-              {step === "confirm" ? <><CheckCircle size={15} weight="fill" /> {submitting ? "جارٍ الحفظ..." : hasSlot ? "تأكيد الجدولة" : "حفظ كطلب غير مجدول"}</> : <>التالي <ArrowRight size={13} /></>}
+              {step === "confirm" ? <><CheckCircle size={15} weight="fill" /> {submitting ? "جارٍ الحفظ..." : hasSlot ? "تأكيد الجدولة" : "حفظ كطلب غير مجدول"}</> : <>التالي <ArrowLeft size={13} /></>}
             </motion.button>
           </div>
           {overlapWarning && (
@@ -946,7 +946,7 @@ export default function ConsultationsPage() {
                   <span className={`block text-[12px] font-bold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{tool.label}</span>
                   <span className={`block text-[10px] truncate ${isDark ? "text-zinc-500" : "text-slate-400"}`}>{tool.sub}</span>
                 </span>
-                <ArrowRight size={12} className={`flex-shrink-0 ${isDark ? "text-zinc-600" : "text-slate-300"}`} />
+                <ArrowLeft size={12} className={`flex-shrink-0 ${isDark ? "text-zinc-600" : "text-slate-300"}`} />
               </Link>
             );
           })}
