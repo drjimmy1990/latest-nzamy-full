@@ -1,7 +1,7 @@
 "use client";
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef } from "react";
-import { BookOpen, Plus, Check, X, MagnifyingGlass, Funnel, Eye, PencilSimple, Trash, ArrowUpRight, Lock, LockOpen } from "@phosphor-icons/react";
+import { BookOpen, MagnifyingGlass, Funnel, Trash, ArrowUpRight, Lock, LockOpen } from "@phosphor-icons/react";
 import { adminToast } from "@/components/admin/adminToast";
 
 // Must match the CATEGORY_MAP keys in src/app/api/v1/admin/library/route.ts.
@@ -231,9 +231,8 @@ export default function LibraryTab() {
             </button>
           ))}
         </div>
-        <button className="mr-auto flex items-center gap-2 rounded-xl bg-[#C8A762] px-4 py-2 text-[12px] font-bold text-black hover:bg-amber-400 transition-colors">
-          <Plus size={14} /> إضافة سجل جديد
-        </button>
+        {/* F-07 (audit 2026-12-10): no «add record» button — library records
+            are loaded by the library loader, not created from this tab. */}
       </div>
 
       {/* Table */}
@@ -308,23 +307,9 @@ export default function LibraryTab() {
                     <span className="text-[10px] text-zinc-600">{e.date}</span>
                   </td>
                   <td className="px-4 py-3">
+                    {/* F-07 (audit 2026-12-10): only the delete stays here — the
+                        library API approves, opens and edits no record. */}
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {e.status === "review" && (
-                        <>
-                          <button className="h-7 w-7 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400 hover:bg-emerald-500/20 transition-colors">
-                            <Check size={12} />
-                          </button>
-                          <button className="h-7 w-7 rounded-lg bg-red-500/10 flex items-center justify-center text-red-400 hover:bg-red-500/20 transition-colors">
-                            <X size={12} />
-                          </button>
-                        </>
-                      )}
-                      <button className="h-7 w-7 rounded-lg bg-white/[0.04] flex items-center justify-center text-zinc-400 hover:text-white transition-colors">
-                        <Eye size={12} />
-                      </button>
-                      <button className="h-7 w-7 rounded-lg bg-white/[0.04] flex items-center justify-center text-zinc-400 hover:text-white transition-colors">
-                        <PencilSimple size={12} />
-                      </button>
                       <button
                         onClick={() => handleDelete(e.id, e.category)}
                         className="h-7 w-7 rounded-lg bg-white/[0.04] flex items-center justify-center text-zinc-400 hover:text-red-400 transition-colors"

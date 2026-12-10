@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Money, MagnifyingGlass, DownloadSimple, Warning, ArrowClockwise } from "@phosphor-icons/react";
+import { Money, MagnifyingGlass, Warning, ArrowClockwise } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { listFailed, listFromApi, listOk, listViewState, itemsOf, type ListRead } from "@/lib/services/listRead";
 
@@ -203,9 +203,8 @@ export default function AdminPaymentsPage() {
               <MagnifyingGlass size={13} className={muted} />
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="بحث..." className={`bg-transparent outline-none text-sm w-28 ${isDark ? "text-gray-200 placeholder:text-gray-600" : "text-gray-800 placeholder:text-gray-400"}`} />
             </div>
-            <button className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold transition ${isDark ? "bg-white/5 text-gray-400 hover:bg-white/10" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>
-              <DownloadSimple size={14} /> تصدير
-            </button>
+            {/* F-08 (audit 2026-12-10): no export button — no route exports
+                the payments log, and a copy of the loaded page would be partial. */}
           </div>
         </div>
         {truncation && (

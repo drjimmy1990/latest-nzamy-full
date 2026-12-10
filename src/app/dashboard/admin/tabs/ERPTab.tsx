@@ -1,7 +1,7 @@
 "use client";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { UsersThree, Briefcase, ChartBar, Eye, MagnifyingGlass, Buildings, Scales, Star } from "@phosphor-icons/react";
+import { UsersThree, Briefcase, ChartBar, MagnifyingGlass, Buildings, Scales, Star } from "@phosphor-icons/react";
 import { erpTruncationNoteAr } from "@/lib/admin/erpOverview";
 
 const card = "bg-[#0f0f16] border border-white/[0.07] rounded-2xl";
@@ -152,9 +152,8 @@ export default function ERPTab() {
                     <p className="text-[18px] font-black text-[#C8A762]">{f.mrr.toLocaleString("ar-SA")}</p>
                     <p className="text-[9px] text-zinc-600">ر.س/شهر</p>
                   </div>
-                  <button className="flex items-center gap-1.5 rounded-xl border border-white/[0.08] px-4 py-2 text-[11px] font-bold text-zinc-400 hover:text-white hover:border-white/[0.15] transition-all">
-                    <Eye size={13} /> عرض ERP
-                  </button>
+                  {/* F-07 (audit 2026-12-10): no view button — no page opens
+                      one firm's workspace from the console. */}
                 </div>
               </div>
 
