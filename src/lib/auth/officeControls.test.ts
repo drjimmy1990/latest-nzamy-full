@@ -59,3 +59,18 @@ test("the case page locks the deadline add, the task quick add and time/expenses
   assert.match(section, /\{officeLocked \? \(/);
   assert.match(section, /href=\{OFFICE_PLAN_PRICING_HREF\}/);
 });
+
+test("free side: the case's time and expense rows stay readable, every write is withheld (GET is free; POST/PATCH refuse)", () => {
+  const section = read("components/dashboard/financeLedger/CaseTimeExpensesSection.tsx");
+  assert.match(section, /<TimeEntriesPanel isDark=\{isDark\} caseId=\{caseId\} compact readOnly=\{officeLocked\} \/>/);
+  assert.match(section, /<ExpensesPanel isDark=\{isDark\} caseId=\{caseId\} compact readOnly=\{officeLocked\} \/>/);
+  assert.equal(section.split("<TimeEntriesPanel").length - 1, 1, "the panels are drawn once, locked or not");
+  for (const panel of ["TimeEntriesPanel", "ExpensesPanel"]) {
+    const src = read(`components/dashboard/financeLedger/${panel}.tsx`);
+    assert.match(src, /readOnly = false/, `${panel}: readOnly defaults off (FinanceLedgerTabs keeps its full panels)`);
+    assert.match(src, /\{!readOnly && <button type="button" className=\{t\.primary\}/, `${panel}: no add button when read-only`);
+    assert.match(src, /\{formOpen && !readOnly && \(/, `${panel}: no form when read-only`);
+    assert.match(src, /\{!readOnly && !r\.voided && voidId !== r\.id && \(/, `${panel}: no void when read-only`);
+  }
+  assert.match(read("components/dashboard/financeLedger/ExpensesPanel.tsx"), /\{!readOnly && !r\.hasReceipt && r\.mine/);
+});

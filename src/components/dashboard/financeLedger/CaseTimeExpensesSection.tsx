@@ -8,9 +8,10 @@
  *
  * A-11 / A-12 (profile audit 2026-12-10): on the free side (`officeLocked`,
  * from the page's useOfficeGateFor("office")) time and expense entries are
- * «إدارة المكتب» — POST time-entries / expenses refuse them — so the panels
- * give way to a 🔒 link to the plans, and «بيان أتعاب القضية» (a locked
- * page) carries the plan chip.
+ * «إدارة المكتب» — POST and PATCH time-entries / expenses refuse them — so a
+ * 🔒 line links to the plans and the panels turn read-only (reading the rows
+ * stays free: a downgraded account keeps its history); «بيان أتعاب القضية»
+ * (a locked page) carries the plan chip.
  */
 
 import Link from "next/link";
@@ -40,20 +41,18 @@ export default function CaseTimeExpensesSection({
       {officeLocked ? (
         <p className={`flex flex-wrap items-center gap-1.5 text-[12px] ${t.muted}`}>
           <span aria-hidden="true">🔒</span>
-          {`تسجيل الوقت والمصروفات على القضايا متاح في ${officePlanPhraseAr(lockAudience)}.`}
+          {`تسجيل الوقت والمصروفات على القضايا متاح في ${officePlanPhraseAr(lockAudience)}؛ قيودك السابقة تبقى ظاهرة هنا.`}
           <Link href={OFFICE_PLAN_PRICING_HREF} className="font-bold text-[#C8A762] hover:underline">{OFFICE_PLAN_LINK_AR}</Link>
         </p>
       ) : (
-        <>
-          <p className={`text-[11px] ${t.muted}`}>
-            تظهر هنا قيودك أنت؛ ويرى مالك المكتب والشركاء والمدير المالي قيود المكتب كلها على هذه القضية.
-          </p>
-          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-            <TimeEntriesPanel isDark={isDark} caseId={caseId} compact />
-            <ExpensesPanel isDark={isDark} caseId={caseId} compact />
-          </div>
-        </>
+        <p className={`text-[11px] ${t.muted}`}>
+          تظهر هنا قيودك أنت؛ ويرى مالك المكتب والشركاء والمدير المالي قيود المكتب كلها على هذه القضية.
+        </p>
       )}
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+        <TimeEntriesPanel isDark={isDark} caseId={caseId} compact readOnly={officeLocked} />
+        <ExpensesPanel isDark={isDark} caseId={caseId} compact readOnly={officeLocked} />
+      </div>
     </section>
   );
 }
