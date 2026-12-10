@@ -44,7 +44,9 @@ async function contractsOfAccount(clientUserId: string): Promise<ListRead<Contra
 }
 
 export default function LinkedContractsList({ isDark, requestId, lawyerClientId, clientUserId, basePath = "/dashboard/lawyer", officeLocked = false, lockAudience = "lawyer" }: Props) {
-  const key = `${requestId ?? ""}|${lawyerClientId ?? ""}|${clientUserId ?? ""}`;
+  // A-42: «إعادة المحاولة» re-runs the read (a new key shows the loading line).
+  const [attempt, setAttempt] = useState(0);
+  const key = `${requestId ?? ""}|${lawyerClientId ?? ""}|${clientUserId ?? ""}|${attempt}`;
   const [read, setRead] = useState<{ key: string; result: ListRead<Contract> } | null>(null);
 
   useEffect(() => {
@@ -62,7 +64,7 @@ export default function LinkedContractsList({ isDark, requestId, lawyerClientId,
       if (!cancelled) setRead({ key, result });
     });
     return () => { cancelled = true; };
-  }, [key, requestId, lawyerClientId, clientUserId]);
+  }, [key, attempt, requestId, lawyerClientId, clientUserId]);
 
   if (!requestId && !lawyerClientId && !clientUserId) return null;
 
@@ -81,7 +83,13 @@ export default function LinkedContractsList({ isDark, requestId, lawyerClientId,
       {loading ? (
         <p className={`text-[12px] ${muted}`}>جارٍ تحميل العقود…</p>
       ) : !read.result.ok ? (
-        <p className="text-[12px] font-semibold text-red-500">تعذّر تحميل العقود — هذه ليست قائمة فارغة، بل قراءة لم تنجح.</p>
+        <p className="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-red-500">
+          تعذّر تحميل العقود — هذه ليست قائمة فارغة، بل قراءة لم تنجح.
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}
+            className={`font-bold hover:underline ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
+            إعادة المحاولة
+          </button>
+        </p>
       ) : read.result.items.length === 0 ? (
         <p className={`text-[12px] ${muted}`}>
           {requestId

@@ -68,7 +68,14 @@ export default function CaseArchivePanel({
 
   if (state === "error") {
     return (
-      <p className={`text-[11px] ${isDark ? "text-red-400" : "text-red-700"}`}>تعذّرت قراءة «المحذوفات» لهذه القضية.</p>
+      <p className={`flex flex-wrap items-center gap-2 text-[11px] ${isDark ? "text-red-400" : "text-red-700"}`}>
+        تعذّرت قراءة «المحذوفات» لهذه القضية.
+        {/* A-42: a failed read offers a retry. */}
+        <button type="button" onClick={load}
+          className={`inline-flex items-center gap-1 font-bold hover:underline ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
+          <ArrowCounterClockwise size={11} /> إعادة المحاولة
+        </button>
+      </p>
     );
   }
   if (state === "loading" || !view || !view.available) return null;

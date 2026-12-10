@@ -185,7 +185,7 @@ export default function AddTaskModal({ onClose, isDark }: Props) {
                 <label className={`block text-[12px] font-semibold mb-1.5 ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>الأولوية</label>
                 <select value={priority} disabled={saving} onChange={e => setPriority(e.target.value)} className={inputCls}>
                   <option value="high">عالية</option>
-                  <option value="normal">متوسطة</option>
+                  <option value="normal">عادية</option>
                   <option value="low">منخفضة</option>
                 </select>
               </div>
