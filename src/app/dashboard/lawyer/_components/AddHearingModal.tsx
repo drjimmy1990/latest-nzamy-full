@@ -21,7 +21,7 @@ import { riyadhToday } from "@/lib/riyadhDay";
 import { prepTaskDueDate, prepTaskTitle, prepTaskPriority } from "./hearingPrepTask";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { marketLinkableCases } from "@/lib/auth/officeControls";
-import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
+import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF, officeAudienceFor, officePlanPhraseAr } from "@/lib/auth/officePlan";
 
 interface Props {
   onClose: () => void;
@@ -231,7 +231,7 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
     }
     // A-11: on the free side a hearing belongs to a market case assigned to him.
     if (officeLimited && !caseRequestId && !linkedCaseId) {
-      setError("اختر قضية من قضايا السوق المسندة إليك؛ الموعد غير المرتبط بقضية من «إدارة المكتب».");
+      setError(`اختر قضية من قضايا السوق المسندة إليك؛ الموعد غير المرتبط بقضية متاح في ${officePlanPhraseAr(officeAudienceFor(user.userType))}.`);
       setStep(1);
       return;
     }
