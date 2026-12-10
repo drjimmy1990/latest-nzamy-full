@@ -57,7 +57,16 @@ export interface UseChatReturn {
   refreshRooms: () => Promise<void>;
 }
 
-export function useChat(): UseChatReturn {
+/**
+ * A-42 (profile audit 2026-12-10): what the hook returns — UseChatReturn plus
+ * a retry for the open room's messages.
+ */
+export type UseChatState = UseChatReturn & {
+  /** Read the open room's messages again (after `messagesState` 'unreadable'). */
+  retryMessages: () => void;
+};
+
+export function useChat(): UseChatState {
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [roomsRead, setRoomsRead] = useState<ListRead<ChatRoom> | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -65,6 +74,8 @@ export function useChat(): UseChatReturn {
   const [messagesRoomId, setMessagesRoomId] = useState<string | null>(null);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  // A-42: bumped by retryMessages() so the effect below reads the open room again.
+  const [messagesAttempt, setMessagesAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const channelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
 
@@ -160,7 +171,11 @@ export function useChat(): UseChatReturn {
     }
 
     return () => { cancelled = true; };
-  }, [activeRoomId]);
+  }, [activeRoomId, messagesAttempt]);
+
+  // A-42: a failed thread read can be asked again. The effect above clears the
+  // thread and re-subscribes (its cleanup drops the old channel first).
+  const retryMessages = useCallback(() => setMessagesAttempt((a) => a + 1), []);
 
   // ── Send message ────────────────────────────────────────────────────────────
   const sendMessageFn = useCallback(
@@ -217,5 +232,6 @@ export function useChat(): UseChatReturn {
     setActiveRoom,
     sendMessage: sendMessageFn,
     refreshRooms,
+    retryMessages,
   };
 }

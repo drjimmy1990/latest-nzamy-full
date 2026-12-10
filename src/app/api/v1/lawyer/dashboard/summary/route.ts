@@ -7,7 +7,9 @@ import {
   computeMonthRevenue, isMissingTable, isOfficeInvoice, riyadhMonthBounds,
   type CollectionRow, type InvoicePaymentRow,
 } from "@/lib/services/monthRevenue";
-import { CRITICAL_DEADLINE_DAYS, marketCaseFlag, marketCaseIdsOf, summaryCaseRows } from "./_summaryRules";
+import {
+  CRITICAL_DEADLINE_DAYS, MARKET_CASES_SECTION, marketCaseFlag, marketCaseIdsOf, recentCaseRowsOf, summaryCaseIds, summaryCaseRows,
+} from "./_summaryRules";
 
 /**
  * GET /api/v1/lawyer/dashboard/summary
@@ -135,7 +137,6 @@ interface WorkspaceRow {
   type: string | null;
   updated_at: string | null;
   metadata: Record<string, unknown> | null;
-  requester_user_id: string | null;
 }
 
 function readString(source: Record<string, unknown>, key: string): string | null {
@@ -198,7 +199,7 @@ export async function GET() {
       Promise.resolve(
         supabase
           .from("service_requests")
-          .select("id, title, status, type, updated_at, metadata, requester_user_id")
+          .select("id, title, status, type, updated_at, metadata")
           .eq("assigned_to", uid)
           .order("updated_at", { ascending: false })
           .limit(WORKSPACE_WINDOW),
@@ -439,12 +440,47 @@ export async function GET() {
     if (pendingConsultations === null) degraded.push("pendingConsultations");
     if (recentActivity === null) degraded.push("recentActivity");
 
-    // A-12: which cases reached him from the market — the ones a free-side
-    // case page opens. The workspace is every row assigned to him, so a case id
-    // outside it is not his market case; a failed or filled read is unknown.
-    const marketIds = workspace === null || workspace.length >= WORKSPACE_WINDOW
-      ? null
-      : marketCaseIdsOf(workspace.map((r) => ({ id: r.id, assigned_to: uid, requester_user_id: r.requester_user_id })), uid);
+    // A-12: which of the cases this summary returns reached him from the
+    // market — the ones a free-side case page opens. Classified by the case
+    // row itself (isMarketClaimedCase: he is the assignee, someone else filed
+    // it), the rule the case page locks by, in ONE read of exactly those
+    // cases through his own session — not from the workspace window, which a
+    // failed or filled read left unknown. A case that read does not return
+    // (RLS hides it) is not his market case: false, as the server's own
+    // exemption (marketCasesExempt) treats it. A failed read is `null` for
+    // every row and listed in `degraded`; the home says so and guesses
+    // neither way. Only the boolean leaves this route. The id list is small:
+    // at most 4 recent cases + 50 hearings + 10 deadlines.
+    const recentCaseRows = workspace !== null && workspace.length < WORKSPACE_WINDOW
+      ? recentCaseRowsOf(summaryCaseRows(workspace))
+      : [];
+    const classifyIds = summaryCaseIds([
+      recentCaseRows.map((c) => c.id),
+      (hearingRows ?? []).map((r) => r.case_request_id),
+      (deadlineRows ?? []).map((r) => r.case_request_id),
+    ]);
+    let marketIds: Set<string> | null = new Set();
+    if (classifyIds.length > 0) {
+      const classified = await Promise.resolve(
+        supabase
+          .from("service_requests")
+          .select("id, assigned_to, requester_user_id")
+          .in("id", classifyIds),
+      )
+        .then(({ data, error }) => {
+          if (error) {
+            console.error("[lawyer/dashboard/summary] market-case read failed:", error.message);
+            return null;
+          }
+          return (data ?? []) as { id: string; assigned_to: string | null; requester_user_id: string | null }[];
+        })
+        .catch((err) => {
+          console.error("[lawyer/dashboard/summary] market-case read threw:", err);
+          return null;
+        });
+      marketIds = marketCaseIdsOf(classified, uid);
+    }
+    if (marketIds === null) degraded.push(MARKET_CASES_SECTION);
 
     // ── Hearings: now their own read, independent of the workspace query ────
     // Phase 1 moved hearings off service_requests, so a workspace failure no
@@ -582,13 +618,10 @@ export async function GET() {
 
       activeCases = cases.filter((c) => c.status === "assigned" || c.status === "in_review").length;
 
-      recentCases = cases
-        .filter((c) =>
-          ["assigned", "pending_assignment", "in_review", "completed"].includes(c.status),
-        )
-        // The workspace read is already ordered by updated_at desc, so the
-        // first four here are the four most recently touched.
-        .slice(0, 4)
+      // The workspace read is already ordered by updated_at desc, so the
+      // first four live or completed cases are the four most recently touched
+      // (the same rows the market-case read above classified).
+      recentCases = recentCaseRowsOf(cases)
         // Whitelist, not `{...row}`: `metadata` on a client-raised request
         // carries `internalNotes`, the team's private note. Naming the four
         // fields the table renders means no future metadata key can leak

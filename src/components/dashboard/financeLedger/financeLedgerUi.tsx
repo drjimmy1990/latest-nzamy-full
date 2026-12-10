@@ -10,7 +10,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatSar } from "@/lib/financeLedger/financeLedgerRules";
 import { pickerTruncationNotice } from "@/lib/finance/ledgerPickerNotice";
-import { getCases } from "@/lib/services/casesService";
+import { getLawyerCaseOptions } from "@/lib/services/casesService";
+import { caseSearchNote, caseSearchTerm, withSelectedCase } from "@/lib/services/casesServicePicker";
 import { getLawyerClients } from "@/lib/services/lawyerClientsService";
 
 export const sar = (h: number) => `${formatSar(h)} ر.س`;
@@ -49,35 +50,156 @@ export function themeCls(isDark: boolean) {
 export interface PickOption { id: string; label: string }
 
 /**
+ * A-56: the case list's server-side search. Offered once the first page came
+ * back cut (the server holds more of his cases than it sent) or while a term
+ * is typed; each term is asked of the server, so any case stays reachable.
+ */
+export interface CaseSearch {
+  query: string;
+  setQuery: (q: string) => void;
+  /** The first page was cut: the search box is shown. */
+  offered: boolean;
+  /** A term is typed and its answer has not arrived yet. */
+  searching: boolean;
+  /** The last answer was itself cut. */
+  resultCut: boolean;
+  /** The name a case was listed under (for a picked case a later search did not return). */
+  labelOf: (id: string) => string | null;
+}
+
+/**
  * The caller's cases and client cards, for the add forms and the statement.
- * A-56: a list the server cut is said (`notice`, how many of how many);
+ * A-56: the cases are his own case rows (getLawyerCaseOptions — the ids the
+ * ledger stores), bounded; a cut list offers a server-side search
+ * (`caseSearch`, drawn by CaseSelect) instead of loading every case.
  * A-24: a failed read is said (`error`) and `retry` reads both again.
  */
 export function useFinancePickers(enabled: boolean) {
   const [cases, setCases] = useState<PickOption[] | null>(null);
   const [clients, setClients] = useState<PickOption[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [casesFailed, setCasesFailed] = useState(false);
+  const [clientsFailed, setClientsFailed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [caseQuery, setCaseQuery] = useState("");
+  // The term actually asked (normalised, debounced) and the term the shown
+  // list answers; they differ while a search is in flight.
+  const [caseTerm, setCaseTerm] = useState("");
+  const [casesFor, setCasesFor] = useState<string | null>(null);
+  const [offered, setOffered] = useState(false);
+  const [resultCut, setResultCut] = useState(false);
+  const [caseLabels, setCaseLabels] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const term = caseSearchTerm(caseQuery);
+    const timer = setTimeout(() => setCaseTerm(term), term ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [caseQuery]);
+
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    Promise.all([getCases({ limit: 200 }), getLawyerClients()]).then(([c, k]) => {
+    getLawyerClients().then((k) => {
       if (!alive) return;
-      if (c.ok) setCases(c.items.map((x) => ({ id: String(x.id), label: x.title || "قضية بلا عنوان" })));
-      else setCases([]);
       if (k.ok) setClients(k.items.map((x) => ({ id: String(x.id), label: x.name || "موكل" })));
       else setClients([]);
-      setError(!c.ok || !k.ok ? "تعذّر تحميل قائمة القضايا أو الموكلين كاملة." : null);
+      setClientsFailed(!k.ok);
+      // Only the client part here: a cut case list is said under its own
+      // picker, beside the search that reaches the rest (CaseSelect).
       setNotice(pickerTruncationNotice(
-        c.ok ? { ok: true, truncated: c.truncated, shown: c.items.length, total: c.total } : { ok: false },
+        { ok: false },
         k.ok ? { ok: true, truncated: k.truncated, shown: k.items.length, total: k.total } : { ok: false },
       ));
     });
     return () => { alive = false; };
   }, [enabled, attempt]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    // A slower answer to an older term never replaces the current list: the
+    // cleanup below marks it stale as soon as the term changes.
+    getLawyerCaseOptions({ q: caseTerm }).then((c) => {
+      if (!alive) return;
+      if (c.ok) {
+        setCaseLabels((prev) => ({ ...prev, ...Object.fromEntries(c.options.map((o) => [o.id, o.title])) }));
+        setCases(c.options.map((o) => ({ id: o.id, label: o.title })));
+        setResultCut(c.cut);
+        if (!caseTerm && c.cut) setOffered(true);
+      } else {
+        setCases([]);
+        setResultCut(false);
+      }
+      setCasesFailed(!c.ok);
+      setCasesFor(caseTerm);
+    });
+    return () => { alive = false; };
+  }, [enabled, attempt, caseTerm]);
+
+  const error = casesFailed || clientsFailed ? "تعذّر تحميل قائمة القضايا أو الموكلين كاملة." : null;
+  const labelOf = useCallback((id: string) => caseLabels[id] ?? null, [caseLabels]);
+  const caseSearch: CaseSearch = {
+    query: caseQuery,
+    setQuery: setCaseQuery,
+    offered,
+    searching: casesFor !== caseSearchTerm(caseQuery),
+    resultCut,
+    labelOf,
+  };
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
-  return { cases, clients, error, notice, retry };
+  // A-56 (Wave 4): `caseSearch` added beside the Wave 3 fields (pinned in
+  // ledgerAudit.w3.test.ts, updated with it).
+  return { cases, clients, error, notice, retry, caseSearch };
+}
+
+/**
+ * A-56: the case select of the ledger forms and the fee statement. When the
+ * list was cut it carries a search box that asks the server; a picked case
+ * stays listed even when a later search does not return it.
+ */
+export function CaseSelect({
+  isDark, pickers, value, onChange, emptyLabel,
+}: {
+  isDark: boolean;
+  pickers: { cases: PickOption[] | null; caseSearch?: CaseSearch };
+  value: string;
+  onChange: (v: string) => void;
+  emptyLabel: string;
+}) {
+  const t = themeCls(isDark);
+  const s = pickers.caseSearch;
+  const selected = value ? { id: value, label: s?.labelOf(value) ?? "القضية المختارة" } : null;
+  const options = withSelectedCase(pickers.cases ?? [], value, selected);
+  const showSearch = !!s && (s.offered || s.query !== "");
+  const note = s
+    ? caseSearchNote({
+        offered: showSearch,
+        query: s.query,
+        searching: s.searching,
+        resultCount: (pickers.cases ?? []).length,
+        resultCut: s.resultCut,
+      })
+    : null;
+  return (
+    <>
+      {showSearch && s && (
+        <input
+          type="search"
+          className={`${t.input} mb-1.5`}
+          value={s.query}
+          maxLength={80}
+          onChange={(e) => s.setQuery(e.target.value)}
+          placeholder="ابحث عن قضية بالعنوان أو اسم الموكل…"
+          aria-label="ابحث عن قضية"
+        />
+      )}
+      <select className={t.input} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{pickers.cases === null || s?.searching ? "جارٍ التحميل…" : emptyLabel}</option>
+        {options.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+      </select>
+      {note && <p className={`mt-1 text-[11px] ${t.muted}`}>{note}</p>}
+    </>
+  );
 }
 
 /** A-24 / A-56: the pickers' failed read (with a retry) and their "list cut" notice. */
@@ -131,7 +253,7 @@ export function TargetFields({
   isDark, pickers, caseId, clientId, onCase, onClient, fixedCase, requireClient,
 }: {
   isDark: boolean;
-  pickers: { cases: PickOption[] | null; clients: PickOption[] | null };
+  pickers: { cases: PickOption[] | null; clients: PickOption[] | null; caseSearch?: CaseSearch };
   caseId: string;
   clientId: string;
   onCase: (v: string) => void;
@@ -145,10 +267,7 @@ export function TargetFields({
       {!fixedCase && (
         <div>
           <label className={t.label}>القضية{requireClient ? " (اختياري)" : ""}</label>
-          <select className={t.input} value={caseId} onChange={(e) => onCase(e.target.value)}>
-            <option value="">{pickers.cases === null ? "جارٍ التحميل…" : "— بدون قضية —"}</option>
-            {(pickers.cases ?? []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </select>
+          <CaseSelect isDark={isDark} pickers={pickers} value={caseId} onChange={onCase} emptyLabel="— بدون قضية —" />
         </div>
       )}
       <div>

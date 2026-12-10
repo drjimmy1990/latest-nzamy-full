@@ -93,12 +93,15 @@ export function toDto(
  * every unassigned marketplace request — so the read here applies the same
  * own-work filter the case list applies (ownRequestsOrFilter), and the
  * returned title is what the hearing stores as its display name.
+ *
+ * A-39: `firmId` is the case's own firm (`service_requests.firm_id`, null on a
+ * solo case) — POST stamps the hearing from it through resolveCaseRowFirmId.
  */
 export async function resolveOwnCase(
   supabase: SupabaseClient,
   userId: string,
   caseRequestId: string,
-): Promise<{ ok: true; id: string; title: string } | { ok: false; error: string; status: number }> {
+): Promise<{ ok: true; id: string; title: string; firmId: string | null } | { ok: false; error: string; status: number }> {
   const { data: memberships } = await supabase
     .from("firm_members")
     .select("firm_id")
@@ -110,7 +113,7 @@ export async function resolveOwnCase(
 
   const { data, error } = await supabase
     .from("service_requests")
-    .select("id, title")
+    .select("id, title, firm_id")
     .eq("id", caseRequestId)
     .or(ownRequestsOrFilter({ uid: userId, firmIds, businessIds: [] }))
     .maybeSingle();
@@ -122,8 +125,8 @@ export async function resolveOwnCase(
   if (!data) {
     return { ok: false, error: "القضية المختارة غير موجودة ضمن قضاياك — لم يُحفظ شيء.", status: 400 };
   }
-  const row = data as { id: string; title: string | null };
-  return { ok: true, id: row.id, title: (row.title ?? "").trim() || "قضية بدون عنوان" };
+  const row = data as { id: string; title: string | null; firm_id?: string | null };
+  return { ok: true, id: row.id, title: (row.title ?? "").trim() || "قضية بدون عنوان", firmId: row.firm_id ?? null };
 }
 
 // ─── N01-18: the hearing's assignee («المحامي المُكلَّف بالجلسة») ─────────────

@@ -16,6 +16,7 @@ import {
 import { parseRequestIdInput } from "@/lib/services/contractCaseLink";
 import { assertLinkableAccount } from "../clients/_link";
 import { parseCounterpartyContact, mergeCounterpartyMetadata } from "@/lib/services/contractCounterparty";
+import { normalizeCaseSearch } from "@/lib/services/caseSearchFilter";
 
 /**
  * /api/v1/lawyer/contracts — Phase 3 (مدير العقود).
@@ -30,7 +31,7 @@ import { parseCounterpartyContact, mergeCounterpartyMetadata } from "@/lib/servi
 const COMMERCIAL_REGISTER_RE = /^[0-9]{10}$/;
 
 /**
- * GET /api/v1/lawyer/contracts?status=<ContractStatus>|all&limit[&requestId][&lawyerClientId]
+ * GET /api/v1/lawyer/contracts?status=<ContractStatus>|all&limit[&requestId][&lawyerClientId][&q]
  * RLS-scoped, ordered updated_at desc. Response: { data: Contract[], total }.
  * N01-7: `requestId` lists one case's contracts (cases/[id]), `lawyerClientId`
  * one client card's (clients/[id]) — both are plain equality filters on rows
@@ -62,6 +63,11 @@ export async function GET(request: NextRequest) {
     // A-21: a platform account with no card — its contracts by the account.
     const clientUserIdParam = searchParams.get("clientUserId");
     if (clientUserIdParam) query = query.eq("client_user_id", clientUserIdParam);
+    // A-56: `q` narrows by title (the finance form's contract search, for a
+    // contract past the capped list). Normalised like the case search: LIKE
+    // wildcards and quotes are dropped, so the term matches as a substring.
+    const q = normalizeCaseSearch(searchParams.get("q"));
+    if (q) query = query.ilike("title", `%${q}%`);
 
     const { data, error, count } = await query.order("updated_at", { ascending: false }).limit(limit);
     if (error) {
