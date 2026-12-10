@@ -84,3 +84,11 @@ test("E-10: the sidebar and the floating menu build with it", () => {
   assert.match(widget, /const user = menuGovernmentRole === sessionUser\.governmentRole\s*\? sessionUser\s*: \{ \.\.\.sessionUser, governmentRole: menuGovernmentRole \};/);
   assert.equal((widget.match(/\buseUser\(\)/g) ?? []).length, 1, "one session read");
 });
+
+test("E-10 (leftovers): the search palette builds with the same role as the sidebar", () => {
+  const search = read("../components/dashboard/GlobalSearch.tsx");
+  assert.match(search, /governmentRole: storedGovernmentRole, businessRole,/);
+  assert.match(search, /const governmentRole = useGovernmentMenuRole\(\{ loading: userLoading, userType: sessionUserType, userId, governmentRole: storedGovernmentRole \}\);/);
+  assert.match(search, /simId \? simId\.governmentRole : governmentRole, menuRoles\.businessRole,/);
+  assert.equal((search.match(/\bstoredGovernmentRole\b/g) ?? []).length, 2);
+});

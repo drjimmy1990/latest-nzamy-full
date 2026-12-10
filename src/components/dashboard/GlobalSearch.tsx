@@ -49,6 +49,8 @@ import { useAdminView } from "@/hooks/useAdminView";
 import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { simulatedNavIdentity } from "@/lib/nav/adminSimulation";
 import { menuEntityRoles, sessionAccessOf, withSessionMenuRules } from "@/lib/nav/sessionMenuAccess";
+import { withProviderSubRoleMenu } from "@/lib/nav/providerSubRoleMenu";
+import { useGovernmentMenuRole } from "@/hooks/useGovernmentMenuRole";
 import { SERVER_SHORTCUT_MODIFIER, platformOf, shortcutModifierFor } from "@/lib/nav/platformShortcut";
 
 // UX17: the hint prints the platform's own modifier — Ctrl on Windows, ⌘ on
@@ -98,7 +100,10 @@ function ContentTypeIcon({ type }: { type: PersonalContentKind }) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function GlobalSearch() {
   const { isDark, lang } = useTheme();
-  const { userType: sessionUserType, subRole, active_roles, governmentRole, businessRole, businessMembership, firmMembership, affiliation, isDemoBypass, country, practiceKind, staffRole, loading: userLoading } = useUser();
+  const { userType: sessionUserType, subRole, active_roles, governmentRole: storedGovernmentRole, businessRole, businessMembership, firmMembership, affiliation, isDemoBypass, country, practiceKind, staffRole, loading: userLoading, userId } = useUser();
+  // Profile review E-10 (leftovers): the same government role as SharedSidebar —
+  // the account's membership role when known, else the session's value.
+  const governmentRole = useGovernmentMenuRole({ loading: userLoading, userType: sessionUserType, userId, governmentRole: storedGovernmentRole });
   const pathname = usePathname() ?? "/";
   const isAr = lang === "ar";
   const router = useRouter();
@@ -148,7 +153,12 @@ export function GlobalSearch() {
   const shownGroups = userType === "firm" && sessionUserType === "lawyer" && practiceKind === "consultant"
     ? withoutConsultantBlockedItems(sessionGroups)
     : sessionGroups;
-  const allTools = extractTools(shownGroups, hasClientGroup);
+  // Profile review E-05 (leftovers): as SharedSidebar, a provider whose sub_role
+  // read failed finds only the rows every provider has.
+  const allTools = extractTools(
+    withProviderSubRoleMenu(shownGroups, { sessionUserType, menuUserType: userType, subRole, loading: userLoading }),
+    hasClientGroup,
+  );
 
   // ── The account's own content ─────────────────────────────────────────────
   // The vault page is taken from THIS user's own sidebar, so a document row

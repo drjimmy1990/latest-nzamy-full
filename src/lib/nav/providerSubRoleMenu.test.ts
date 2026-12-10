@@ -83,3 +83,9 @@ test("E-05: SharedSidebar applies it to the menu it draws, after every other ste
   assert.match(sidebar, /if \(!menuShown\.length\) return null;/);
   assert.match(sidebar, /\{menuShown\.map\(\(group, i\) => \(/);
 });
+
+test("E-05 (leftovers): the search palette finds only the rows the sidebar draws", () => {
+  const search = read("../../components/dashboard/GlobalSearch.tsx");
+  assert.match(search, /import \{ withProviderSubRoleMenu \} from "@\/lib\/nav\/providerSubRoleMenu";/);
+  assert.match(search, /const allTools = extractTools\(\s*withProviderSubRoleMenu\(shownGroups, \{ sessionUserType, menuUserType: userType, subRole, loading: userLoading \}\),\s*hasClientGroup,\s*\);/);
+});
