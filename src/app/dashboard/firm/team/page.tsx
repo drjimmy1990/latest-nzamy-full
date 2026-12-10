@@ -752,7 +752,7 @@ export default function FirmTeamPage() {
       )}
 
       {/* F7: invitation links (owner) and «مغادرة المكتب» (a member) */}
-      {canInviteLinks && <FirmInviteLinks isDark={isDark} card={card} />}
+      {canInviteLinks && <FirmInviteLinks isDark={isDark} card={card} canInviteManagingPartner={user.userType === "firm"} />}
       {!user.loading && user.isLoggedIn && user.userType !== "firm" && user.userType !== "admin" && (
         <LeaveFirmCard isDark={isDark} card={card} />
       )}

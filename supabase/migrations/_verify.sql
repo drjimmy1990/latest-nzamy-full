@@ -10594,3 +10594,16 @@ select 'outreach_auto_reply_media: outreach_settings.trigger_keywords (1..30, CH
                    from public.outreach_settings s
                   where s.id = 1), false) as ok;
 -- <<< verify:outreach_auto_reply_media
+-- >>> verify:firm_invite_mp_owner_only (profile review 2026-12-10: a managing_partner invitation by link is the firm owner's alone)
+-- Run 20270103_10 any time (the route of the same patch refuses first). Before it: f. After it: t.
+-- Docker: supabase/tests/rls/firm_invite_mp_owner_only.test.sql
+select 'firm_invite_mp_owner_only: create_firm_team_invitation refuses a managing_partner invitation unless the caller owns the firm; still SECURITY DEFINER, search_path empty, never anon (run 20270103_10)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, 'only the firm owner may invite a managing partner') > 0
+                    and pg_catalog.strpos(p.prosrc, 'fp.owner_user_id = v_uid') > 0
+                    and p.prosecdef
+                    and p.proconfig @> array['search_path=""']
+                    and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                    and pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.create_firm_team_invitation(uuid, text, text)')), false) as ok;
+-- <<< verify:firm_invite_mp_owner_only

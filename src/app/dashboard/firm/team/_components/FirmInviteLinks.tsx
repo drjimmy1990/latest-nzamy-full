@@ -28,7 +28,17 @@ function fullLink(path: string): string {
   return typeof window === "undefined" ? path : `${window.location.origin}${path}`;
 }
 
-export default function FirmInviteLinks({ isDark, card }: { isDark: boolean; card: string }) {
+export default function FirmInviteLinks({
+  isDark,
+  card,
+  canInviteManagingPartner,
+}: {
+  isDark: boolean;
+  card: string;
+  /** The managing-partner role is the firm owner's to give (the route and 20270103_10 refuse it to others). */
+  canInviteManagingPartner: boolean;
+}) {
+  const roleOptions = canInviteManagingPartner ? ROLE_OPTIONS : ROLE_OPTIONS.filter((r) => r !== "managing_partner");
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<FirmRole>("lawyer");
@@ -116,7 +126,7 @@ export default function FirmInviteLinks({ isDark, card }: { isDark: boolean; car
         <input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)}
           placeholder="name@example.com" aria-label="البريد الإلكتروني" className={`${input} flex-1`} />
         <select value={role} onChange={(e) => setRole(e.target.value as FirmRole)} aria-label="الدور" className={input}>
-          {ROLE_OPTIONS.map((r) => <option key={r} value={r}>{FIRM_ROLE_LABEL[r]}</option>)}
+          {roleOptions.map((r) => <option key={r} value={r}>{FIRM_ROLE_LABEL[r]}</option>)}
         </select>
         <button type="button" disabled={busy || !email.trim()} onClick={() => void create()}
           className="flex items-center justify-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 py-2 text-sm font-bold text-[#C8A762] disabled:opacity-50">

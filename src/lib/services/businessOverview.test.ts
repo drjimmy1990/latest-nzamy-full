@@ -9,6 +9,8 @@ import {
   vaultDocumentsPhraseAr,
   countVaultDocuments,
   businessIntakeNoticeAr,
+  filesForCompany,
+  personalIntakeNoticeAr,
 } from "./businessOverview.ts";
 
 // Every invisible character in this file is written as a \uXXXX escape, never
@@ -369,4 +371,49 @@ test("the panel reads the company through the API, never by owner_user_id", () =
   assert.match(src, /fetch\("\/api\/v1\/business\/profile"/);
   assert.doesNotMatch(src, /\.eq\("owner_user_id"/);
   assert.doesNotMatch(src, /from "@\/lib\/supabase\/client"/);
+});
+
+// ── filesForCompany (audit 2026-12-10 D-01) ─────────────────────────────────
+// The three company forms used to send `entityScope: "business"` for ANY
+// active membership. The server refuses an explicit company scope to a
+// compliance officer and a seconded counsel (l16 D-10), so those two could
+// file nothing at all — not even as themselves.
+
+const membership = { entityId: "b1", entityName: "شركة الأمثلة" };
+
+test("the seven company-request roles file in the company's name", () => {
+  for (const role of ["owner", "legal_manager", "legal_staff", "department_head", "hr_manager", "finance_manager", "employee"]) {
+    assert.equal(filesForCompany({ businessMembership: membership, businessRole: role }), true, role);
+  }
+});
+
+test("a compliance officer and a seconded counsel file as themselves", () => {
+  assert.equal(filesForCompany({ businessMembership: membership, businessRole: "compliance_officer" }), false);
+  assert.equal(filesForCompany({ businessMembership: membership, businessRole: "seconded" }), false);
+});
+
+test("no membership, or a role the session could not read, sends no company scope (the server decides)", () => {
+  assert.equal(filesForCompany({ businessMembership: null, businessRole: "owner" }), false);
+  assert.equal(filesForCompany({ businessMembership: undefined, businessRole: undefined }), false);
+  assert.equal(filesForCompany({ businessMembership: membership, businessRole: null }), false);
+});
+
+test("the personal notice says the request is filed in the member's own name", () => {
+  assert.match(personalIntakeNoticeAr("شركة الأمثلة"), /شركة الأمثلة/);
+  assert.match(personalIntakeNoticeAr("شركة الأمثلة"), /باسمك الشخصي/);
+  // a registration placeholder is never printed as a company name
+  assert.doesNotMatch(personalIntakeNoticeAr("شركة جديدة"), /شركة جديدة/);
+  assert.match(personalIntakeNoticeAr(null), /باسمك الشخصي/);
+});
+
+test("the three company forms ask filesForCompany, not the bare membership", () => {
+  for (const rel of [
+    "../../app/dashboard/client/requests/new/page.tsx",
+    "../../app/dashboard/client/consultation/new/page.tsx",
+    "../../app/dashboard/business/_components/AddCaseModal.tsx",
+  ]) {
+    const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /user\.businessMembership \? \{ entityScope: "business"/, rel);
+    assert.match(src, /filesForCompany\(user\) \? \{ entityScope: "business"/, rel);
+  }
 });

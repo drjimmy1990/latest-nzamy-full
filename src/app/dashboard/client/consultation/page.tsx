@@ -30,6 +30,7 @@ import {
 } from "@/constants/clientConsultationData";
 import TestAccountBadge from "@/components/ui/TestAccountBadge";
 import { isTestMetadata, isTestRow } from "@/lib/testAccounts/testRow";
+import { mergeConsultationSources } from "./_mergeConsultations";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -469,25 +470,29 @@ export default function ConsultationListPage() {
             serviceRes.items.map((sc): Consultation => {
               const scStatus = sc.status as ServiceConsultStatus;
               return {
-                id: sc.id,
-                // `sc.type` is a free-text column, so it is only trusted when
-                // it is one of the five channels this page can name.
-                channel: sc.type in CHANNEL_CONFIG ? (sc.type as ConsultChannel) : null,
+                // Audit 2026-12-10 C-01: keyed by the REQUEST id. The row's own id
+                // is a uuid the detail page cannot open, and keying by it is what
+                // listed every booking twice (see ./_mergeConsultations).
+                id: sc.request_id ?? sc.id,
+                // `mode` is the real column (20260518: ai | video | voice | text |
+                // in-person). "ai" is not taken from here — see toConsultation.
+                channel: sc.mode && sc.mode !== "ai" && sc.mode in CHANNEL_CONFIG ? (sc.mode as ConsultChannel) : null,
                 status: CONSULT_STATUS_BY_SERVICE_STATUS[scStatus] ?? "upcoming",
                 requestStatusLabel: SERVICE_STATUS_AR[scStatus] ?? "حالة غير معروفة",
-                title: sc.topic || sc.description || "طلب استشارة",
+                // The table has no topic/description columns; the request card carries them.
+                title: "طلب استشارة",
                 isTest: isTestRow(sc),
-                // `sc.lawyer_id` is a uuid. It was rendered straight into the
+                // The assignee (`lawyer_user_id`) is a uuid. It was rendered straight into the
                 // lawyer-name slot, so the card showed the client a raw
                 // identifier and called it their lawyer. We know one is
                 // assigned; we do not know the name, and this says exactly
                 // that much.
-                provider: sc.lawyer_id ? "محامٍ معيَّن" : "بانتظار تعيين المحامي",
+                provider: sc.lawyer_user_id ? "محامٍ معيَّن" : "بانتظار تعيين المحامي",
                 // No name column on this row at all — only a uuid or
                 // nothing. Never a placeholder; see the field comment.
                 providerName: null,
-                specialty: null,
-                topic: sc.description || "",
+                specialty: sc.specialty ?? null,
+                topic: "",
                 date: formatDate(sc.created_at),
                 // Date AND time, Riyadh wall clock, zone named (LIVE-F37 / UX10).
                 scheduledDate: formatRiyadhSlotAr(sc.scheduled_at) ?? "",
@@ -557,16 +562,11 @@ export default function ConsultationListPage() {
   const bothUnreadable = serviceView === "unreadable" && workflowView === "unreadable";
   const anyUnreadable = serviceView === "unreadable" || workflowView === "unreadable";
 
-  // Workflow requests first, then the consultations table, deduplicated by id —
-  // unchanged. itemsOf() answers [] for a source that failed, so a half-broken
+  // Workflow requests first; a consultations row folds onto its request card
+  // (C-01, ./_mergeConsultations). itemsOf() answers [] for a source that failed, so a half-broken
   // read shows the half that answered instead of nothing.
   const consultations = useMemo(() => {
-    const seen = new Set<string>();
-    return [...itemsOf(workflowRead), ...itemsOf(serviceRead)].filter((c) => {
-      if (seen.has(c.id)) return false;
-      seen.add(c.id);
-      return true;
-    });
+    return mergeConsultationSources(itemsOf(workflowRead), itemsOf(serviceRead));
   }, [workflowRead, serviceRead]);
 
   const filtered = consultations.filter(c => {

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import { assertRole } from "@/lib/auth/assertRole";
-import { resolveCallerFirm } from "@/lib/auth/firmMembershipAccess";
+import { resolveCallerFirm, teamWriteRefusal } from "@/lib/auth/firmMembershipAccess";
 import { createServiceClient } from "@/lib/supabase/server";
 import { escapeLikePattern } from "@/lib/services/likePattern";
 import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
@@ -165,6 +165,10 @@ export async function POST(request: NextRequest) {
     if (!email) return NextResponse.json({ error: "اكتب بريداً إلكترونياً صحيحاً." }, { status: 400 });
     if (!isFirmInviteRole(body.role)) return NextResponse.json({ error: "اختر دور العضو في المكتب." }, { status: 400 });
     const role = body.role;
+    // The managing-partner role is the owner's to give, by link as by role
+    // change (teamWriteRefusal; the SQL function has its own copy, 20270103_10).
+    const refusal = teamWriteRefusal({ caller: r.firm, callerUserId: auth.user.id, target: null, newRole: role });
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 403 });
 
     const { data, error } = await auth.supabase.rpc("create_firm_team_invitation", {
       p_firm: r.firm.id,

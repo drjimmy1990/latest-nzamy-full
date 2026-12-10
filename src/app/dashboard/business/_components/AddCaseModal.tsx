@@ -4,7 +4,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Buildings, CheckCircle, XCircle } from "@phosphor-icons/react";
 import { useUser } from "@/hooks/useUser";
-import { businessIntakeNoticeAr } from "@/lib/services/businessOverview";
+import { businessIntakeNoticeAr, filesForCompany, personalIntakeNoticeAr } from "@/lib/services/businessOverview";
 import { createWorkflowId, createWorkflowRequest } from "@/lib/clientWorkflowRepository";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
@@ -135,7 +135,7 @@ export default function AddCaseModal({ onClose, isDark, onCaseAdded }: Props) {
         // Sent only when the session actually HAS a business membership, so
         // the server's `unauthorized_scope` 403 can never be triggered by a
         // client that simply guessed wrong.
-        ...(user.businessMembership ? { entityScope: "business" as const } : {}),
+        ...(filesForCompany(user) ? { entityScope: "business" as const } : {}),
         // The cast mirrors the client form's (see its comment): the declared
         // `Record<string, string | number | boolean | null>` on
         // WorkflowRequest.metadata is stale rather than load-bearing — the
@@ -323,10 +323,10 @@ export default function AddCaseModal({ onClose, isDark, onCaseAdded }: Props) {
                       attachment is decided server-side from a proven
                       membership; this is the person pressing the button being
                       told which it is. */}
-                  {user.businessMembership && (
+                  {user.businessMembership && user.businessRole && (
                     <div className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-[12px] font-semibold leading-relaxed ${isDark ? "border-white/10 bg-white/5 text-zinc-300" : "border-slate-200 bg-slate-50 text-slate-700"}`}>
                       <Buildings size={14} weight="fill" className="mt-0.5 flex-shrink-0 text-[#0B3D2E] dark:text-[#C8A762]" />
-                      <span>{businessIntakeNoticeAr(user.businessMembership.entityName)}</span>
+                      <span>{(filesForCompany(user) ? businessIntakeNoticeAr : personalIntakeNoticeAr)(user.businessMembership.entityName)}</span>
                     </div>
                   )}
                   {/* A failed POST must say so on the same screen as the

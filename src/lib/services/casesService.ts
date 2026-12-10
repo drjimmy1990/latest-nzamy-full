@@ -73,6 +73,10 @@ export interface Consultation {
   request_id?: string;
   client_id: string;
   lawyer_id?: string;
+  /** The real assignee column (20260518). `lawyer_id` above is not a column. */
+  lawyer_user_id?: string | null;
+  /** Real column, filled by the booking trigger from metadata.specialty. */
+  specialty?: string | null;
   type: string;
   topic: string;
   description: string;
