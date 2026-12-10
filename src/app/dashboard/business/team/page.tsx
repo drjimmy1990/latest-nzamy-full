@@ -143,7 +143,7 @@ function AddMemberModal({
       setSubmitted(true);
       setTimeout(onClose, 1100);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذّرت إضافة العضو.");
+      setError(err instanceof Error ? err.message : "تعذّر إرسال الدعوة.");
     } finally {
       setSubmitting(false);
     }
@@ -169,8 +169,7 @@ function AddMemberModal({
               <UserPlus size={17} weight="duotone" className="text-[#0B3D2E] dark:text-emerald-400" />
             </div>
             <div>
-              <h2 className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>إضافة عضو</h2>
-              {/* Not «دعوة»: no e-mail is sent and there is nothing to accept. */}
+              <h2 className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>دعوة عضو</h2>
               <p className={`text-[11px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
                 يجب أن يملك الشخص حساباً على المنصّة بهذا البريد بالفعل
               </p>
@@ -239,7 +238,7 @@ function AddMemberModal({
                 disabled={submitting}
                 className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0B3D2E] text-white font-bold text-[13px] hover:bg-[#0d5238] transition-colors cursor-pointer shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <UserPlus size={15} /> {submitting ? "جارٍ الإضافة…" : "إضافة العضو"}
+                <UserPlus size={15} /> {submitting ? "جارٍ الإرسال…" : "إرسال الدعوة"}
               </motion.button>
               <button
                 onClick={onClose}
@@ -552,7 +551,7 @@ export default function BusinessTeamPage() {
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors cursor-pointer shadow-md"
           >
             <Plus size={15} weight="bold" />
-            إضافة عضو
+            دعوة عضو
           </motion.button>
         )}
       </motion.div>
@@ -595,8 +594,8 @@ export default function BusinessTeamPage() {
           <EmptyState
             icon={<Users />}
             title="لا يوجد أعضاء بعد"
-            description="أضِف زملاءك المسجَّلين على المنصّة إلى فريق الشركة."
-            action={canManage ? { label: "إضافة عضو", onClick: () => setShowAddModal(true) } : undefined}
+            description="ادعُ زملاءك المسجَّلين على المنصّة إلى فريق الشركة."
+            action={canManage ? { label: "دعوة عضو", onClick: () => setShowAddModal(true) } : undefined}
           />
         ) : (
           <EmptyState

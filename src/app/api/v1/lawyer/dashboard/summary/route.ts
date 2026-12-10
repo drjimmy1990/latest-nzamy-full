@@ -7,6 +7,7 @@ import {
   computeMonthRevenue, isMissingTable, isOfficeInvoice, riyadhMonthBounds,
   type CollectionRow, type InvoicePaymentRow,
 } from "@/lib/services/monthRevenue";
+import { CRITICAL_DEADLINE_DAYS, marketCaseFlag, marketCaseIdsOf, summaryCaseRows } from "./_summaryRules";
 
 /**
  * GET /api/v1/lawyer/dashboard/summary
@@ -87,6 +88,8 @@ interface RecentCaseRow {
   status: string;
   updated_at: string | null;
   type: string | null;
+  /** A-12: reached him from the market (free side opens it); null = unknown. */
+  marketCase: boolean | null;
 }
 
 interface UpcomingHearingRow {
@@ -104,6 +107,8 @@ interface UpcomingHearingRow {
   source: DashboardDateSource;
   caseId: string | null;
   href: string;
+  /** A-12: the linked case reached him from the market; null = no case or unknown. */
+  marketCase: boolean | null;
 }
 
 interface UrgentTaskRow {
@@ -130,6 +135,7 @@ interface WorkspaceRow {
   type: string | null;
   updated_at: string | null;
   metadata: Record<string, unknown> | null;
+  requester_user_id: string | null;
 }
 
 function readString(source: Record<string, unknown>, key: string): string | null {
@@ -170,9 +176,11 @@ export async function GET() {
     // from Intl.DateTimeFormat, never from user input — so this parse cannot
     // fail.
     const todayDate = parseIsoDate(today)!;
-    // Window for the deadlines read below: "the next 14 days", with no lower
-    // bound so an already-overdue deadline (due_date < today) is fetched too.
-    const deadlineWindowEnd = isoDate(addDays(todayDate, 14));
+    // A-58: the deadlines read below is «مواعيد حرجة» itself — overdue
+    // (no lower bound) or due within CRITICAL_DEADLINE_DAYS — so its rows and
+    // its exact count both mean "critical". It used to read 14 days and merge
+    // every one of them into the critical card and its count.
+    const criticalDeadlineEnd = isoDate(addDays(todayDate, CRITICAL_DEADLINE_DAYS));
 
     // Sections that could not be read. Empty = everything below is a real
     // statement about this lawyer's practice.
@@ -190,7 +198,7 @@ export async function GET() {
       Promise.resolve(
         supabase
           .from("service_requests")
-          .select("id, title, status, type, updated_at, metadata")
+          .select("id, title, status, type, updated_at, metadata, requester_user_id")
           .eq("assigned_to", uid)
           .order("updated_at", { ascending: false })
           .limit(WORKSPACE_WINDOW),
@@ -379,7 +387,7 @@ export async function GET() {
           .select("id, title, due_date, case_request_id", { count: "exact" })
           .eq("owner_user_id", uid)
           .eq("status", "open")
-          .lte("due_date", deadlineWindowEnd)
+          .lte("due_date", criticalDeadlineEnd)
           .order("due_date", { ascending: true })
           .limit(10),
       )
@@ -431,6 +439,13 @@ export async function GET() {
     if (pendingConsultations === null) degraded.push("pendingConsultations");
     if (recentActivity === null) degraded.push("recentActivity");
 
+    // A-12: which cases reached him from the market — the ones a free-side
+    // case page opens. The workspace is every row assigned to him, so a case id
+    // outside it is not his market case; a failed or filled read is unknown.
+    const marketIds = workspace === null || workspace.length >= WORKSPACE_WINDOW
+      ? null
+      : marketCaseIdsOf(workspace.map((r) => ({ id: r.id, assigned_to: uid, requester_user_id: r.requester_user_id })), uid);
+
     // ── Hearings: now their own read, independent of the workspace query ────
     // Phase 1 moved hearings off service_requests, so a workspace failure no
     // longer takes hearings down with it — and a hearings failure no longer
@@ -455,6 +470,7 @@ export async function GET() {
         source: "hearing",
         caseId: row.case_request_id,
         href: dashboardItemHref({ source: "hearing", caseId: row.case_request_id }),
+        marketCase: marketCaseFlag(row.case_request_id, marketIds),
       }));
       // Already ordered by the query (date asc, time asc), so slicing keeps
       // the soonest first. The count is the database's, not the list length.
@@ -495,22 +511,21 @@ export async function GET() {
         }
       }
 
-      // Critical = overdue, or due within 3 days. The read above fetches a
-      // wider 14-day window only so nothing near the edge is missed by a
-      // day-boundary race — it does not relax what counts as critical here.
-      const cutoff3 = isoDate(addDays(todayDate, 3));
+      // Critical = overdue, or due within CRITICAL_DEADLINE_DAYS — the read
+      // above asks for exactly that window (A-58), so every row is critical.
       const deadlineItems: UpcomingHearingRow[] = deadlineRows.map((row) => ({
         id: row.id,
         title: row.title || "موعد بدون عنوان",
         date: row.due_date,
         time: null,
         type: "deadline",
-        urgency: row.due_date <= cutoff3 ? "critical" : "normal",
+        urgency: "critical",
         location: null,
         caseName: row.case_request_id ? caseTitles.get(row.case_request_id) ?? null : null,
         source: "deadline",
         caseId: row.case_request_id,
         href: dashboardItemHref({ source: "deadline", caseId: row.case_request_id }),
+        marketCase: marketCaseFlag(row.case_request_id, marketIds),
       }));
 
       criticalDeadlinesCount = sumKnown(criticalDeadlinesCount, deadlineRead?.count ?? null);
@@ -560,22 +575,10 @@ export async function GET() {
       );
       degraded.push("cases", "revenue");
     } else {
-      const cases: WorkspaceRow[] = [];
-
-      for (const row of workspace) {
-        const meta = (row.metadata ?? {}) as Record<string, unknown>;
-        // A manually-added client (POST /api/v1/lawyer/clients) and a finance
-        // invoice (POST /api/v1/lawyer/finance) are both `type: "service"`
-        // rows assigned to this lawyer, so without these two markers the
-        // dashboard's cases table listed a client name or an invoice as if
-        // it were litigation. Tasks no longer pass through here at all
-        // (query 5, above), so the old `meta.task` branch is gone with them.
-        const isClient = meta.client === true;
-        const isInvoice = meta.invoice === true;
-        if (isClient || isInvoice) continue;
-
-        cases.push(row);
-      }
+      // A-27: the case list's own rule (isLawyerCaseRow) — `type: "service"`
+      // and none of the client / invoice / task / old-hearing markers. A
+      // consultation is not a case here: «الاستشارات المعلقة» counts it.
+      const cases = summaryCaseRows(workspace);
 
       activeCases = cases.filter((c) => c.status === "assigned" || c.status === "in_review").length;
 
@@ -597,6 +600,7 @@ export async function GET() {
           status: c.status,
           updated_at: c.updated_at,
           type: c.type,
+          marketCase: marketCaseFlag(c.id, marketIds),
         }));
 
       // ── Round 2: revenue, scoped through the ids we just read ─────────────

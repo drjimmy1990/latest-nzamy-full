@@ -413,7 +413,11 @@ function OfficeGraphCanvas({ base, isDark }: { base: "lawyer" | "firm"; isDark: 
   if (state === "error" || !graph || !read) {
     return (
       <div className={`${card} flex items-center gap-2 p-6 text-sm ${isDark ? "text-red-400" : "text-red-700"}`}>
-        <Warning size={16} /> تعذّرت قراءة خريطة القضايا. أعد تحميل الصفحة.
+        <Warning size={16} /> تعذّرت قراءة خريطة القضايا.
+        {/* A-42: the same read the «تحديث» button runs. */}
+        <button type="button" onClick={refresh} disabled={refreshing} className="ms-auto font-bold underline underline-offset-2 disabled:opacity-50">
+          {refreshing ? "جارٍ القراءة..." : "إعادة المحاولة"}
+        </button>
       </div>
     );
   }

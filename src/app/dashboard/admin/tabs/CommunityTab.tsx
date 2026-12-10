@@ -4,6 +4,9 @@ import { useState, useEffect } from "react";
 import { ChatTeardrop, Check, X, MagnifyingGlass, Flag, UsersThree } from "@phosphor-icons/react";
 import { adminToast } from "@/components/admin/adminToast";
 import { accountTypeLabelAr, baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
+import { useUser } from "@/hooks/useUser";
+import { staffMaySee } from "@/lib/auth/adminNavAccess";
+import { verificationCountsFrom, type VerificationCounts } from "@/app/api/v1/admin/verifications/verificationCounts";
 
 /**
  * l24 (owner item ١٤): a verification row's type in the console's one
@@ -27,10 +30,21 @@ const STATUS_CFG: Record<string, { cls: string; label: string }> = {
   rejected: { cls: "bg-red-500/15 border-red-500/30 text-red-400",             label: "مرفوض" },
 };
 
+// F-13 (audit 2026-12-10): one Arabic sentence for a failed read; the raw
+// error text is never shown.
+const LOAD_FAILED_AR = "تعذّر تحميل طلبات التحقق؛ هذه ليست قائمة فارغة.";
+
 export default function CommunityTab() {
+  const { staffRole } = useUser();
+  // F-09 (audit 2026-12-10): approve / reject go through
+  // PATCH /api/v1/admin/verifications/[id], which needs verifications.decide.
+  const canDecide = staffMaySee(staffRole, "verifications.decide");
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [verifications, setVerifications] = useState<any[]>([]);
+  // F-19: the queue's real totals from the route (head counts), not the
+  // rows on this page; null → «—».
+  const [counts, setCounts] = useState<VerificationCounts | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,13 +56,20 @@ export default function CommunityTab() {
       if (filter !== "all") queryParams.set("status", filter);
 
       const res = await fetch(`/api/v1/admin/verifications?${queryParams.toString()}`);
-      if (!res.ok) throw new Error("Failed to fetch verifications");
-      const data = await res.json();
-      setVerifications(data.verifications || []);
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (!res.ok || !Array.isArray(data?.verifications)) {
+        setVerifications([]);
+        setCounts(null);
+        setError(LOAD_FAILED_AR);
+        return;
+      }
+      setVerifications(data.verifications);
+      setCounts(verificationCountsFrom(data));
       setError(null);
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || "حدث خطأ أثناء جلب طلبات التحقق");
+    } catch {
+      setVerifications([]);
+      setCounts(null);
+      setError(LOAD_FAILED_AR);
     } finally {
       setLoading(false);
     }
@@ -79,11 +100,14 @@ export default function CommunityTab() {
     }
   };
 
+  // F-13 / F-19: a KPI reads «—» while loading, after a failed read, or when
+  // the totals could not be counted — never 0, never this page's rows.
+  const shown = (v: number | undefined) => (loading || error || v === undefined ? "—" : v);
   const stats = [
-    { label: "إجمالي طلبات التحقق", val: verifications.length, c: "text-blue-400" },
-    { label: "قيد الانتظار", val: verifications.filter((v) => v.status === "pending").length, c: "text-amber-400" },
-    { label: "مقبولة", val: verifications.filter((v) => v.status === "verified").length, c: "text-emerald-400" },
-    { label: "مرفوضة", val: verifications.filter((v) => v.status === "rejected").length, c: "text-red-400" },
+    { label: "إجمالي طلبات التحقق", val: shown(counts?.total), c: "text-blue-400" },
+    { label: "قيد الانتظار", val: shown(counts?.pending), c: "text-amber-400" },
+    { label: "مقبولة", val: shown(counts?.verified), c: "text-emerald-400" },
+    { label: "مرفوضة", val: shown(counts?.rejected), c: "text-red-400" },
   ];
 
   return (
@@ -215,7 +239,7 @@ export default function CommunityTab() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {e.status === "pending" && (
+                      {canDecide && e.status === "pending" && (
                         <>
                           <button
                             title="اعتماد"
@@ -242,7 +266,15 @@ export default function CommunityTab() {
         </table>
         </div>
         {loading && <div className="py-12 text-center text-zinc-500">جاري التحميل...</div>}
-        {!loading && verifications.length === 0 && (
+        {!loading && error && (
+          <div role="alert" className="py-12 flex flex-col items-center gap-3 text-center">
+            <p className="text-red-400">{error}</p>
+            <button type="button" onClick={() => void fetchData()} className="rounded-lg bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white">
+              إعادة المحاولة
+            </button>
+          </div>
+        )}
+        {!loading && !error && verifications.length === 0 && (
           <div className="py-12 text-center">
             <p className="text-zinc-600">لا توجد سجلات تحقق</p>
           </div>

@@ -6,10 +6,8 @@ import {
   Article,
   Archive,
   CheckCircle,
-  Clock,
   Eye,
   MagnifyingGlass,
-  MagicWand,
   PencilSimple,
   Plus,
   Trash,
@@ -17,6 +15,7 @@ import {
 } from "@phosphor-icons/react";
 import { motion } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
+import { apiErrorText } from "@/lib/services/apiErrorText";
 import {
   canSaveArticle,
   changedContentPatch,
@@ -44,6 +43,11 @@ const STATUS_LABEL: Record<ArticleStatus, string> = {
   review: "للمراجعة",
   archived: "مؤرشف",
 };
+
+// Audit 2026-12-10 (Wave 3): public.articles stores draft / published /
+// archived only. The editor, the filter and the counters offer those three;
+// a «review» choice used to be saved as a draft without a word.
+const EDITABLE_STATUSES: readonly ArticleStatus[] = ["draft", "published", "archived"];
 
 // F-05 (audit 2026-12-10): the list shows only what public.articles stores —
 // no SEO score or version number (the table has neither), and a failed read
@@ -95,6 +99,10 @@ export default function AdminArticlesPage() {
   const [loadedContent, setLoadedContent] = useState<ArticleContent>(EMPTY_CONTENT);
   const [contentLoad, setContentLoad] = useState<ArticleContentLoad>("ready");
   const editingIdRef = useRef<string | null>(null);
+  // Wave 3: a save in flight (no second click), and a refused save's reason,
+  // shown inside the editor that stays open.
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [toast, setToast] = useState("إدارة المقالات: القائمة تُقرأ من قاعدة البيانات.");
 
   // ── Load the articles from the database (no fallback list) ──
@@ -133,7 +141,6 @@ export default function AdminArticlesPage() {
     return {
       total: articles.length,
       published: articles.filter((article) => article.status === "published").length,
-      review: articles.filter((article) => article.status === "review").length,
       drafts: articles.filter((article) => article.status === "draft").length,
     };
   }, [articles]);
@@ -148,11 +155,13 @@ export default function AdminArticlesPage() {
     setContent(EMPTY_CONTENT);
     setLoadedContent(EMPTY_CONTENT);
     setContentLoad("ready");
+    setSaveError(null);
     setDraft({ ...EMPTY_ARTICLE, id });
   }
 
   function closeEditor() {
     editingIdRef.current = null;
+    setSaveError(null);
     setDraft(null);
     setContent(EMPTY_CONTENT);
     setLoadedContent(EMPTY_CONTENT);
@@ -172,6 +181,7 @@ export default function AdminArticlesPage() {
   // erasing the stored article.
   async function openEdit(article: ArticleListItem) {
     editingIdRef.current = article.id;
+    setSaveError(null);
     setDraft(article);
     setContent(EMPTY_CONTENT);
     setLoadedContent(EMPTY_CONTENT);
@@ -203,62 +213,67 @@ export default function AdminArticlesPage() {
     }
   }
 
+  // Wave 3 (audit 2026-12-10): the editor closes only when the server took
+  // the article. A refused or failed save keeps it open with the reason, and
+  // the list changes only by re-reading it after a success. The byline is not
+  // sent: neither admin article route writes author_name (it is shown
+  // read-only below).
   async function saveDraft() {
+    if (saving) return;
     if (!draft?.title.trim()) {
-      setToast("المقال يحتاج عنوان قبل تجهيزه للنشر.");
+      setSaveError("المقال يحتاج عنواناً قبل حفظه.");
       return;
     }
     if (!canSaveArticle({ isNew: isNewDraft(draft.id), load: contentLoad })) {
-      setToast("لا يُحفظ المقال قبل تحميل نصه كاملاً.");
+      setSaveError("لا يُحفظ المقال قبل تحميل نصه كاملاً.");
       return;
     }
     const current = draft;
     const currentContent = content;
     const baseline = loadedContent;
-    // Optimistic local update so the UI stays responsive.
-    const normalized = current;
-    setArticles((list) => {
-      const exists = list.some((article) => article.id === normalized.id);
-      return exists ? list.map((article) => (article.id === normalized.id ? normalized : article)) : [normalized, ...list];
-    });
-    closeEditor();
+    setSaving(true);
+    setSaveError(null);
     try {
+      let res: Response;
       if (isNewDraft(current.id)) {
-        const res = await fetch("/api/v1/admin/articles", {
+        res = await fetch("/api/v1/admin/articles", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             title: current.title.trim(),
             slug: currentContent.slug.trim() || slugify(current.title),
             status: toDbStatus(current.status),
-            author_name: current.author,
             cover: currentContent.cover || null,
             excerpt: currentContent.excerpt || null,
             category: currentContent.category || null,
             body: currentContent.body || null,
           }),
         });
-        if (!res.ok) throw new Error("create failed");
-        setToast(`تم إنشاء "${current.title}" في قاعدة البيانات.`);
       } else {
-        const res = await fetch(`/api/v1/admin/articles/${current.id}`, {
+        res = await fetch(`/api/v1/admin/articles/${current.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             title: current.title.trim(),
             status: toDbStatus(current.status),
-            author_name: current.author,
             // F-01: only the content fields the admin changed, diffed against
             // what was loaded — never the whole form.
             ...changedContentPatch(baseline, currentContent),
           }),
         });
-        if (!res.ok) throw new Error("update failed");
-        setToast(`تم حفظ التعديلات على "${current.title}".`);
       }
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setSaveError(apiErrorText(res.status, body, "تعذّر حفظ المقال في قاعدة البيانات. لم يُحفظ شيء؛ أعد المحاولة."));
+        return;
+      }
+      closeEditor();
+      setToast(isNewDraft(current.id) ? `تم إنشاء "${current.title}" في قاعدة البيانات.` : `تم حفظ التعديلات على "${current.title}".`);
       await fetchArticles();
     } catch {
-      setToast("تعذّر الحفظ في قاعدة البيانات — التغيير محلي فقط.");
+      setSaveError("تعذّر الاتصال بالخادم. لم يُحفظ المقال؛ أعد المحاولة.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -311,10 +326,8 @@ export default function AdminArticlesPage() {
           <p className={`text-sm ${muted}`}>تحرير مقالات المدونة ونشرها من قاعدة البيانات.</p>
         </div>
         <div className="flex gap-3">
-          <button onClick={() => setToast("توليد AI جاهز كمدخل واجهة فقط. التنفيذ ينتظر خدمة المحتوى والذكاء الاصطناعي.")} className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold border ${isDark ? "bg-white/5 border-white/10 text-gray-300 hover:bg-white/10" : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"}`}>
-            <MagicWand size={16} />
-            توليد بالذكاء الاصطناعي
-          </button>
+          {/* Wave 3: no AI-generate button — it only showed a notice; no
+              article is generated from this page. */}
           <button onClick={openNewArticle} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-[#0B3D2E] text-white hover:bg-[#0a3328]">
             <Plus size={16} weight="bold" />
             كتابة مقال
@@ -327,11 +340,11 @@ export default function AdminArticlesPage() {
         <span>{toast}</span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      {/* Wave 3: no review counter — the articles table has no review status. */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
           { label: "إجمالي المقالات", value: statValue(stats.total), icon: Article },
           { label: "منشورة", value: statValue(stats.published), icon: CheckCircle },
-          { label: "قيد المراجعة", value: statValue(stats.review), icon: Clock },
           { label: "مسودات", value: statValue(stats.drafts), icon: PencilSimple },
         ].map((stat) => (
           <div key={stat.label} className={`${card} p-5 flex items-center justify-between`}>
@@ -348,16 +361,18 @@ export default function AdminArticlesPage() {
 
       {draft && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`${card} p-5 space-y-4`}>
+          {/* Wave 3: no "coming soon" badge — this editor saves to the database. */}
           <div className="flex items-center justify-between">
             <h2 className={`font-black ${isDark ? "text-white" : "text-gray-900"}`}>تجهيز مقال</h2>
-            <span className="text-[11px] px-2 py-1 rounded-full border border-blue-500/25 bg-blue-500/10 text-blue-300 font-bold">قريباً</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Field label="العنوان"><input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} className={inputClass(isDark)} /></Field>
-            <Field label="الكاتب"><input value={draft.author} onChange={(event) => setDraft({ ...draft, author: event.target.value })} className={inputClass(isDark)} /></Field>
+            {/* The byline is shown, not edited: the admin article routes do not
+                write it, so a typed name was dropped on save. */}
+            <Field label="الكاتب"><input value={draft.author} readOnly title="اسم الكاتب لا يُعدَّل من هذه الصفحة." className={`${inputClass(isDark)} cursor-not-allowed opacity-70`} /></Field>
             <Field label="الحالة">
               <select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as ArticleStatus })} className={inputClass(isDark)}>
-                {Object.entries(STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {EDITABLE_STATUSES.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}
               </select>
             </Field>
           </div>
@@ -386,14 +401,19 @@ export default function AdminArticlesPage() {
           <Field label="المحتوى">
             <textarea value={content.body} onChange={(event) => setContent({ ...content, body: event.target.value })} rows={12} disabled={contentLoad !== "ready"} className={`${inputClass(isDark)} font-mono leading-6`} dir="auto" />
           </Field>
+          {saveError && (
+            <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-600 dark:text-red-300">
+              {saveError}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
-            <button onClick={closeEditor} className={`px-4 py-2 rounded-xl text-sm font-bold border ${isDark ? "border-white/10 text-gray-300 hover:bg-white/5" : "border-gray-200 text-gray-700 hover:bg-gray-50"}`}>إلغاء</button>
+            <button onClick={closeEditor} disabled={saving} className={`px-4 py-2 rounded-xl text-sm font-bold border disabled:opacity-50 ${isDark ? "border-white/10 text-gray-300 hover:bg-white/5" : "border-gray-200 text-gray-700 hover:bg-gray-50"}`}>إلغاء</button>
             <button
               onClick={saveDraft}
-              disabled={!canSaveArticle({ isNew: isNewDraft(draft.id), load: contentLoad })}
+              disabled={!canSaveArticle({ isNew: isNewDraft(draft.id), load: contentLoad }) || saving}
               className="px-4 py-2 rounded-xl text-sm font-bold bg-[#0B3D2E] text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
-              حفظ
+              {saving ? "جارٍ الحفظ…" : "حفظ"}
             </button>
           </div>
         </motion.div>
@@ -405,7 +425,7 @@ export default function AdminArticlesPage() {
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث عن مقال أو كاتب..." className={`w-full bg-transparent outline-none pr-11 pl-4 py-2.5 text-sm ${isDark ? "text-white placeholder:text-gray-600" : "text-gray-900 placeholder:text-gray-400"}`} />
         </div>
         <div className="flex gap-1 overflow-x-auto w-full md:w-auto">
-          {(["all", "published", "review", "draft", "archived"] as const).map((status) => (
+          {(["all", ...EDITABLE_STATUSES] as const).map((status) => (
             <button key={status} onClick={() => setSelectedStatus(status)} className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap ${selectedStatus === status ? (isDark ? "bg-white/10 text-white" : "bg-gray-100 text-gray-900") : muted}`}>
               {status === "all" ? "الكل" : STATUS_LABEL[status]}
             </button>

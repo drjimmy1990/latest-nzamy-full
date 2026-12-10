@@ -26,6 +26,13 @@ export interface ProviderHomeLink {
   tool?: "quick-answer";
 }
 
+/**
+ * Profile review E-03: the card line of a drafting row. A provider is outside
+ * the AI drafter's roles and the specialist modes have no AI kind, so every
+ * /ai/draft row on this home ends in an order the Nezamy team drafts.
+ */
+export const PROVIDER_DRAFT_ORDER_SUB = "يصوغه فريق نظامي بطلب منك";
+
 /** Menu rows that are not tools: they stay in the menu. */
 const MENU_ONLY = new Set(["/notifications", "/settings"]);
 
@@ -34,6 +41,23 @@ export const PROVIDER_HOME_EXTRA: readonly ProviderHomeLink[] = [
   { label: "السؤال القانوني السريع", sub: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", href: "/ai/assistant?mode=quick", tool: "quick-answer" },
   { label: "المكتبة القانونية", sub: "الأنظمة واللوائح ومَوادّها والمبادئ القضائية", href: "/laws" },
 ];
+
+/**
+ * Profile review E-05: provider_profiles.sub_role is NOT NULL with a CHECK
+ * (notary, arbitrator, bailiff), so a loaded provider session without one means
+ * the read failed. The home then draws no specialty cards — the generic menu is
+ * not this provider's — and this line with a retry. An admin viewing the home
+ * has no sub-role by design and is not «unread».
+ */
+export function providerSubRoleUnread(
+  userType: string | null | undefined,
+  subRole: string | null | undefined,
+  loading: boolean,
+): boolean {
+  return !loading && userType === "provider" && !subRole;
+}
+
+export const PROVIDER_SUB_ROLE_UNREAD_AR = "تعذّرت قراءة تخصّصك، فلا تظهر أدواته الآن.";
 
 /** The provider's specialty as the home's header says it (sub_role). */
 export function providerRoleLabel(subRole: string | null | undefined): string {
@@ -62,7 +86,11 @@ export function providerHomeLinks(
       if (item.external || item.divider || !item.href.startsWith("/")) continue;
       if (isDashboardHomeHref(item.href) || MENU_ONLY.has(item.href) || seen.has(item.href)) continue;
       seen.add(item.href);
-      out.push({ label: item.label, href: item.href, sub: group.title ?? "" });
+      out.push({
+        label: item.label,
+        href: item.href,
+        sub: item.href.startsWith("/ai/draft") ? PROVIDER_DRAFT_ORDER_SUB : group.title ?? "",
+      });
     }
   }
   for (const extra of PROVIDER_HOME_EXTRA) {

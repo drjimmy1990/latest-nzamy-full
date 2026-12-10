@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { sidebarItemActive } from "@/lib/nav/sidebarActive";
 import Link from "next/link";
 import {
   CaretDown,
@@ -138,6 +139,32 @@ export function GateBadgeSkeleton() {
       className={`h-[15px] w-9 rounded-full animate-pulse flex-shrink-0 ${
         isDark ? "bg-white/10" : "bg-slate-200"
       }`}
+    />
+  );
+}
+
+// ─── A row whose address carries a query ──────────────────────────────────────
+// Profile review E-08: /ai/draft?mode=notary is lit only when the address says
+// mode=notary, not on every /ai/draft row at once. useSearchParams is read here
+// only, and this component is always rendered inside <Suspense>; the fallback
+// draws the row unlit until the query is known.
+function QueryAwareSidebarLink({
+  item, pathname, isAr, gateReady, onLockedClick,
+}: {
+  item: SidebarItem;
+  pathname: string;
+  isAr: boolean;
+  gateReady: boolean;
+  onLockedClick?: (feature: string, opts?: LockedClickOptions) => void;
+}) {
+  const search = useSearchParams();
+  return (
+    <SidebarLink
+      item={item}
+      isActive={sidebarItemActive(item.href, pathname, search?.toString() ?? "")}
+      isAr={isAr}
+      gateReady={gateReady}
+      onLockedClick={onLockedClick}
     />
   );
 }
@@ -433,29 +460,32 @@ export function SidebarSection({
           >
             <div className="space-y-0.5">
               {visibleItems.map((item) => {
-                const itemPath = item.href.split("?")[0];
-                const exactMatch = pathname === itemPath;
-                const ROOT_EXACT_PATHS = [
-                  "/dashboard/business",
-                  "/dashboard/client",
-                  "/dashboard/lawyer",
-                  "/dashboard/firm",
-                  "/dashboard/provider",
-                  "/dashboard/micro",
-                  "/dashboard/admin",
-                  "/dashboard/government",
-                  "/dashboard/ngo",
-                  "/ai",
-                ];
-                const requiresExactMatch = ROOT_EXACT_PATHS.includes(itemPath);
-                const startsWithMatch = (
-                  !requiresExactMatch &&
-                  itemPath !== "/" &&
-                  itemPath !== "#recent" &&
-                  pathname.startsWith(itemPath + "/")
-                ) || pathname === itemPath;
-
-                const isActive = exactMatch || (!requiresExactMatch && !exactMatch && startsWithMatch);
+                // E-08: the path rule lives in lib/nav/sidebarActive.ts; a row
+                // with a query also compares the query (QueryAwareSidebarLink).
+                if (item.href.includes("?")) {
+                  return (
+                    <Suspense
+                      key={item.href}
+                      fallback={
+                        <SidebarLink
+                          item={item}
+                          isActive={sidebarItemActive(item.href, pathname, null)}
+                          isAr={isAr}
+                          gateReady={gateReady}
+                          onLockedClick={onLockedClick}
+                        />
+                      }>
+                      <QueryAwareSidebarLink
+                        item={item}
+                        pathname={pathname}
+                        isAr={isAr}
+                        gateReady={gateReady}
+                        onLockedClick={onLockedClick}
+                      />
+                    </Suspense>
+                  );
+                }
+                const isActive = sidebarItemActive(item.href, pathname, null);
 
                 return (
                   <SidebarLink

@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
+import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import type { AutoDeadlineResult, AutoDeadlineSummary, LinkedStageDeadline } from "@/lib/services/caseStagesService";
 import {
@@ -37,8 +38,8 @@ import {
  * codebase: `Case.degree` in `src/constants/lawyerCasesData.ts` (a single
  * heuristic — primary/labor/criminal/admin/appeal/supreme — guessed from the
  * free-text court name, used only to group the case LIST page into Kanban
- * columns) and `CASE_STAGES` in `lawyer/cases/[id]/page.tsx` (a 4-step
- * تقديم/قيد التداول/مراجعة/إغلاق workflow-progress bar derived from `status`).
+ * columns) and `FILE_STEPS` in `lawyer/cases/[id]/_caseHeaderFacts.ts` (a 3-step
+ * تقديم/قيد التداول/إغلاق file-progress bar derived from `status`).
  * Neither reads or writes `public.case_stages`; this route touches neither.
  *
  * caseId in the path is `case_request_id` (service_requests.id, text) — the
@@ -186,7 +187,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ca
     });
   } catch (err) {
     console.error("[lawyer/case-stages GET] Unexpected error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: "تعذّر إتمام العملية الآن. حاول مرة أخرى." }, { status: 500 });
   }
 }
 
@@ -230,28 +231,27 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
       return NextResponse.json({ error: `degree must be one of: ${VALID_UI_DEGREES.join(", ")}` }, { status: 400 });
     }
     if (openedOn && !/^\d{4}-\d{2}-\d{2}$/.test(openedOn)) {
-      return NextResponse.json({ error: "openedOn must be YYYY-MM-DD" }, { status: 400 });
+      return NextResponse.json({ error: "تاريخ فتح الدرجة غير صالح." }, { status: 400 });
     }
 
     const { data: caseRow, error: caseError } = await supabase
       .from("service_requests")
-      .select("id")
+      .select("id, firm_id")
       .eq("id", caseId)
       .maybeSingle();
-    if (caseError || !caseRow) {
-      return NextResponse.json({ error: "case not found" }, { status: 404 });
+    // A-33: a failed read is said as a failure, not as «not found».
+    if (caseError) {
+      console.error("[lawyer/case-stages POST] case lookup failed:", caseError.message, caseError.code);
+      return NextResponse.json({ error: "تعذّر التحقق من القضية الآن — لم يُحفظ شيء. أعد المحاولة." }, { status: 500 });
+    }
+    if (!caseRow) {
+      return NextResponse.json({ error: "القضية غير موجودة أو لا تملك صلاحية الوصول إليها." }, { status: 404 });
     }
 
-    const { data: membership, error: membershipError } = await supabase
-      .from("firm_members")
-      .select("firm_id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
-    if (membershipError) {
-      console.error("[lawyer/case-stages POST] firm_members lookup failed:", membershipError.message, membershipError.code);
-    }
+    // A-39: the stage follows the case's own firm (resolveCaseRowFirmId).
+    const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (caseRow as { firm_id: string | null }).firm_id);
+    if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+    const stageFirmId = rowFirm.firmId;
 
     const { data: maxPos } = await supabase
       .from("case_stages")
@@ -266,7 +266,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
       .from("case_stages")
       .insert({
         case_request_id: caseId,
-        firm_id: membership?.firm_id ?? null,
+        firm_id: stageFirmId,
         owner_user_id: user.id,
         degree: degreeToDb(degree as UiDegree),
         court_name: courtName?.trim() || "",
@@ -288,7 +288,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
       supabase,
       kind: RequestEvent.CASE_STAGE_ADDED,
       ownerUserId: user.id,
-      firmId: membership?.firm_id ?? null,
+      firmId: stageFirmId,
       actorUserId: user.id,
       caseRequestId: caseId,
       subjectTable: "case_stages",
@@ -299,7 +299,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     return NextResponse.json({ data: toDto(data as StageRow, null) });
   } catch (err) {
     console.error("[lawyer/case-stages POST] Unexpected error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: "تعذّر إتمام العملية الآن. حاول مرة أخرى." }, { status: 500 });
   }
 }
 
@@ -646,6 +646,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     // (and so this PATCH's statutory-deadline hook never runs for him).
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
+    // B-05: a firm role that does not open «جلسات المكتب» records no outcome either.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
+    if (firmRoleRefusal) return firmRoleRefusal;
     const { caseId } = await context.params;
 
     const body = await request.json();
@@ -655,7 +658,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
       /** Owner ٣٢: the «مستعجلة» tick (10-day objection instead of 30). */
       urgent?: boolean;
     };
-    if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+    if (!id) return NextResponse.json({ error: "معرّف الدرجة مطلوب." }, { status: 400 });
 
     const { data: storedRow, error: storedError } = await supabase
       .from("case_stages")
@@ -667,7 +670,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
       console.error("[lawyer/case-stages PATCH] stage read failed:", storedError.message, storedError.code);
       return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     }
-    if (!storedRow) return NextResponse.json({ error: "stage not found" }, { status: 404 });
+    if (!storedRow) return NextResponse.json({ error: "الدرجة غير موجودة." }, { status: 404 });
     const stored = storedRow as StageRow;
 
     // Every auto deadline of this stage, any status — a LIST: duplicates from
@@ -694,7 +697,30 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     // here too (resolveStagePatch compares against the stored metadata).
     const patch = { ...resolved.patch } as Record<string, unknown>;
     if (Object.keys(patch).length === 0 && !resolved.affectsDeadline) {
-      return NextResponse.json({ error: "nothing to update" }, { status: 400 });
+      return NextResponse.json({ error: "لا توجد تعديلات لحفظها." }, { status: 400 });
+    }
+
+    // A-39: the activity row and the statutory deadline follow the case's own
+    // firm (resolveCaseRowFirmId). Read before anything is written, so a read
+    // that fails refuses the whole change instead of saving half of it.
+    let firmId: string | null = null;
+    if (resolved.affectsDeadline) {
+      const { data: caseRow, error: caseError } = await supabase
+        .from("service_requests")
+        .select("firm_id")
+        .eq("id", caseId)
+        .maybeSingle();
+      if (caseError) {
+        console.error("[lawyer/case-stages PATCH] case lookup failed:", caseError.message, caseError.code);
+        return NextResponse.json({ error: "تعذّر التحقق من القضية الآن — لم يُحفظ شيء. أعد المحاولة." }, { status: 500 });
+      }
+      // A case the caller cannot read is not a solo case: nothing is filed
+      // under a firm then.
+      if (caseRow) {
+        const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (caseRow as { firm_id: string | null }).firm_id);
+        if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+        firmId = rowFirm.firmId;
+      }
     }
 
     let row = stored;
@@ -714,18 +740,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
 
     let autoDeadline: AutoDeadlineResult | null = null;
     if (resolved.affectsDeadline) {
-      const { data: membership, error: membershipError } = await supabase
-        .from("firm_members")
-        .select("firm_id")
-        .eq("user_id", user.id)
-        .eq("status", "active")
-        .limit(1)
-        .maybeSingle();
-      if (membershipError) {
-        console.error("[lawyer/case-stages PATCH] firm_members lookup failed:", membershipError.message, membershipError.code);
-      }
-      const firmId = membership?.firm_id ?? null;
-
       if (outcome !== undefined) {
         await recordActivity({
           supabase,
@@ -761,6 +775,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     return NextResponse.json({ data: toDto(row), autoDeadline, droppedForPending: resolved.droppedForPending });
   } catch (err) {
     console.error("[lawyer/case-stages PATCH] Unexpected error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: "تعذّر إتمام العملية الآن. حاول مرة أخرى." }, { status: 500 });
   }
 }

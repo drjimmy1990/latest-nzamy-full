@@ -9,6 +9,7 @@ import {
 
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
+import { firmRoleMayWriteCourtRows } from "@/lib/auth/firmCourtWrites";
 import { toArabicDigits, countPhraseAr, type ArabicCountForms } from "@/lib/services/arabicCount";
 import {
   listViewState, itemsOf, listOk, type ListRead,
@@ -58,6 +59,10 @@ const OPEN_COUNT_FORMS: ArabicCountForms = {
 function LawyerDeadlinesPage() {
   const { isDark } = useTheme();
   const user = useUser();
+  // B-05: a firm role that does not open «جلسات المكتب» adds and changes no
+  // deadline here either (the POST and PATCH routes refuse it).
+  const firmCourtOk = user.userType === "admin"
+    || firmRoleMayWriteCourtRows(user.affiliation?.entityType === "firm" ? user.affiliation.role : null);
 
   const [tab, setTab] = useState<DeadlineStatus | "all">("open");
   const [showAdd, setShowAdd] = useState(false);
@@ -203,12 +208,14 @@ function LawyerDeadlinesPage() {
             <p className={`text-[12px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>مواعيد الطعن والنهائيات المحسوبة من تاريخ الحدث</p>
           </div>
         </div>
+        {firmCourtOk && (
         <button
           onClick={() => setShowAdd(true)}
           className="flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-[13px] font-bold text-[#C8A762] hover:bg-[#092e22] transition"
         >
           <Plus size={15} /> إضافة مهلة
         </button>
+        )}
       </div>
 
       {/* ── Counters ── */}
@@ -282,9 +289,11 @@ function LawyerDeadlinesPage() {
         <div className={`${card} p-10 flex flex-col items-center justify-center text-center`}>
           <Timer size={32} className={`mb-3 ${isDark ? "text-zinc-700" : "text-slate-300"}`} />
           <p className={`text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>لا مهل مسجَّلة</p>
+          {firmCourtOk && (
           <p className={`text-[11px] mt-1 max-w-[320px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
             أضف الأولى، أو سجّل نتيجة درجة تقاضٍ في ملف القضية وستُحسب المهلة تلقائياً.
           </p>
+          )}
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -300,7 +309,8 @@ function LawyerDeadlinesPage() {
               isDark={isDark}
               busy={!!rowBusy[d.id]}
               error={rowError[d.id] ?? null}
-              onAction={(next, reason) => handleRowAction(d, next, reason)}
+              // No onAction → DeadlineCard shows no «تمّت / إلغاء» buttons.
+              onAction={firmCourtOk ? (next, reason) => handleRowAction(d, next, reason) : undefined}
             />
           ))}
         </div>

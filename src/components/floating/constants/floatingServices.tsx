@@ -572,7 +572,7 @@ function getProviderServices(user: ServiceSession): ServiceItem[] {
     return addSupport([
       { key: "provider-notary-requests", icon: <Stamp {...iconProps} />, label: "طلبات التوثيق", sub: "طلبات جديدة وجارية", href: "/dashboard/provider/notary/requests", badge: "قريباً" },
       { key: "provider-notary-drafts", icon: <PencilSimple {...iconProps} />, label: "مسودات التوثيق", sub: "عقود ووكالات وإقرارات", href: "/dashboard/provider/notary/drafts", badge: "قريباً" },
-      { key: "provider-notary-ai", icon: <Robot {...iconProps} />, label: "صائغ عقد التوثيق", sub: "مسودة أولية منظمة", href: "/ai/draft?mode=notary", badge: "AI" },
+      { key: "provider-notary-ai", icon: <PencilSimple {...iconProps} />, label: "صياغة عقد توثيق", sub: "يصوغه فريق نظامي بطلب منك", href: "/ai/draft?mode=notary" },
       { key: "provider-profile", icon: <SealCheck {...iconProps} />, label: "تقوية الملف", sub: "تخصصات وتراخيص وثقة", href: "/dashboard/provider/profile", badge: "قريباً" },
       providerQuick("notary", "دعم الموثق"),
     ], "دعم الموثّق");

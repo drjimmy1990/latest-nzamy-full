@@ -8,6 +8,8 @@ import {
   parseLibraryReaderDisplay,
   type LibraryReaderDisplay,
 } from "@/lib/library/readerDisplaySettings";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "./_settingsRead";
+import { SettingsLoadFailed } from "./_SettingsLoadFailed";
 
 /**
  * «عرض المكتبة» on the admin settings page (batch l12, lib-a): the reader's
@@ -23,23 +25,25 @@ export function LibraryReaderDisplaySettings({ isDark }: { isDark: boolean }) {
   const [value, setValue] = useState<LibraryReaderDisplay>(parseLibraryReaderDisplay(null));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  // F-14 (audit 2026-12-10): Save waits for the stored value; a failed read is said.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/admin/settings")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => {
-        if (cancelled) return;
-        const data = (body?.data ?? {}) as Record<string, unknown>;
-        setValue(parseLibraryReaderDisplay(data[LIBRARY_READER_DISPLAY_KEY]));
-      })
-      .catch(() => {
-        /* the defaults stay on screen */
-      });
+    void readAdminSettings().then((read) => {
+      if (cancelled) return;
+      if (!read.ok) {
+        setLoad("failed");
+        return;
+      }
+      setValue(parseLibraryReaderDisplay(read.data[LIBRARY_READER_DISPLAY_KEY]));
+      setLoad("ready");
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function save() {
     setSaving(true);
@@ -73,6 +77,7 @@ export function LibraryReaderDisplaySettings({ isDark }: { isDark: boolean }) {
       <p className={`text-xs mb-4 ${muted}`}>
         صفحات المراسيم المتاحة لغير المشترك، وصيغة اسم التشريع الفرعي تحت بطاقة النظام في صفحة المكتبة.
       </p>
+      {load === "failed" && <SettingsLoadFailed isDark={isDark} onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="block">
           <span className={label}>صفحات المرسوم أو القرار المتاحة لغير المشترك (٠ = للمشتركين فقط)</span>
@@ -107,7 +112,7 @@ export function LibraryReaderDisplaySettings({ isDark }: { isDark: boolean }) {
         <button
           type="button"
           onClick={save}
-          disabled={saving}
+          disabled={saving || !canSaveSettings(load)}
           className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-bold bg-[#0B3D2E] text-white hover:bg-[#0a3328] disabled:opacity-50 transition-colors"
         >
           {saving ? "جارٍ الحفظ…" : "حفظ"}

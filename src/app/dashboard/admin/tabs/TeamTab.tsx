@@ -27,6 +27,9 @@ const DEPT_STYLE: Record<string, { color: string; bg: string; border: string }> 
 
 const card = "bg-[#0f0f16] border border-white/[0.07] rounded-2xl";
 
+// F-13 (audit 2026-12-10): one Arabic sentence for a failed read.
+const LOAD_FAILED_AR = "تعذّر تحميل أعضاء الفريق؛ هذه ليست قائمة فارغة.";
+
 export default function TeamTab() {
   const [team, setTeam] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,14 +76,18 @@ export default function TeamTab() {
     setLoading(true);
     try {
       const res = await fetch("/api/v1/admin/teams");
-      if (!res.ok) throw new Error("Failed to fetch team data");
-      const data = await res.json();
-      setTeam(data.team || []);
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (!res.ok || !Array.isArray(data?.team)) {
+        setTeam([]);
+        setError(LOAD_FAILED_AR);
+        return;
+      }
+      setTeam(data.team);
       setRolesState(data.staffRolesError === true ? "error" : data.staffRolesReady === true ? "ready" : "missing");
       setError(null);
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || "حدث خطأ أثناء جلب أعضاء الفريق");
+    } catch {
+      setTeam([]);
+      setError(LOAD_FAILED_AR);
     } finally {
       setLoading(false);
     }
@@ -152,9 +159,11 @@ export default function TeamTab() {
     }
   };
 
+  // F-13: a KPI reads «—» while loading or after a failed read, never 0.
+  const shown = (v: number) => (loading || error ? "—" : v);
   const stats = [
-    { label: "أعضاء الفريق", val: team.length, c: "text-blue-400" },
-    { label: "الأقسام", val: new Set(team.map((t) => t.department)).size, c: "text-purple-400" },
+    { label: "أعضاء الفريق", val: shown(team.length), c: "text-blue-400" },
+    { label: "الأقسام", val: shown(new Set(team.map((t) => t.department)).size), c: "text-purple-400" },
     { label: "تذاكر مفتوحة", val: openTickets === null ? "—" : openTickets.toLocaleString("ar-SA"), c: "text-amber-400" },
   ];
 
@@ -378,6 +387,14 @@ export default function TeamTab() {
       </button>
       )}
       {loading && <div className="py-12 text-center text-zinc-500">جاري التحميل...</div>}
+      {!loading && error && (
+        <div role="alert" className="py-12 flex flex-col items-center gap-3 text-center">
+          <p className="text-red-400">{error}</p>
+          <button type="button" onClick={() => void fetchData()} className="rounded-lg bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white">
+            إعادة المحاولة
+          </button>
+        </div>
+      )}
     </motion.div>
   );
 }

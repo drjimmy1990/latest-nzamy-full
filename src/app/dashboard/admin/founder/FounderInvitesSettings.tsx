@@ -10,6 +10,8 @@ import {
   parseFounderInvites,
   type FounderInvitesSettings as Settings,
 } from "@/lib/founder/founderInvites";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "../settings/_settingsRead";
+import { SettingsLoadFailed } from "../settings/_SettingsLoadFailed";
 
 /**
  * «دعوات العضو المؤسس» (batch l13, owner Q144 أ; SQL 20261203_20) — the
@@ -28,7 +30,11 @@ const FIELDS: Array<{ key: "monthly" | "trialDays" | "points" | "validDays"; lab
 ];
 
 export default function FounderInvitesSettings() {
-  const [loaded, setLoaded] = useState(false);
+  // F-14 (audit 2026-12-10): a refused read used to show the defaults as if
+  // stored, and Save wrote them over the stored values. Save now waits for a
+  // read; a failed one is said, with a retry.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
   const [stored, setStored] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -36,23 +42,22 @@ export default function FounderInvitesSettings() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/admin/settings", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body: { data?: Record<string, unknown> } | null) => {
-        if (cancelled) return;
-        const raw = body?.data?.[FOUNDER_INVITES_KEY];
-        setStored(raw !== undefined && raw !== null);
-        const s = parseFounderInvites(raw);
-        setForm({ monthly: String(s.monthly), trialDays: String(s.trialDays), points: String(s.points), validDays: String(s.validDays) });
-        setLoaded(true);
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded(true);
-      });
+    void readAdminSettings().then((read) => {
+      if (cancelled) return;
+      if (!read.ok) {
+        setLoad("failed");
+        return;
+      }
+      const raw = read.data[FOUNDER_INVITES_KEY];
+      setStored(raw !== undefined && raw !== null);
+      const s = parseFounderInvites(raw);
+      setForm({ monthly: String(s.monthly), trialDays: String(s.trialDays), points: String(s.points), validDays: String(s.validDays) });
+      setLoad("ready");
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const draft: Settings = {
     monthly: Number(form.monthly),
@@ -87,7 +92,16 @@ export default function FounderInvitesSettings() {
     }
   }
 
-  if (!loaded) return null;
+  if (load === "loading") return null;
+
+  if (load === "failed") {
+    return (
+      <section className="rounded-2xl border border-white/[0.06] bg-zinc-900/60 p-5">
+        <h2 className="mb-1 text-sm font-bold text-white">دعوات العضو المؤسس</h2>
+        <SettingsLoadFailed onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-2xl border border-white/[0.06] bg-zinc-900/60 p-5">
@@ -118,7 +132,7 @@ export default function FounderInvitesSettings() {
       <button
         type="button"
         onClick={save}
-        disabled={busy}
+        disabled={busy || !canSaveSettings(load)}
         className="mt-4 rounded-xl bg-[#C8A762] px-4 py-2 text-xs font-bold text-[#0B3D2E] disabled:opacity-50"
       >
         {busy ? "جارٍ الحفظ…" : "حفظ"}

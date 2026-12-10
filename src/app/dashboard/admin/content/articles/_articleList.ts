@@ -40,7 +40,10 @@ const DB_STATUS: Record<string, ArticleStatus> = {
   review: "review",
 };
 
-export const DEFAULT_ARTICLE_AUTHOR = "فريق المحتوى";
+// Wave 3 (audit 2026-12-10): a row with no author_name shows the byline the
+// public blog prints for it (BLOG_FALLBACK_AUTHOR in
+// src/constants/platformContent.ts), so the admin sees the name readers see.
+export const DEFAULT_ARTICLE_AUTHOR = "فريق نظامي القانوني";
 
 export function rowToListItem(row: ArticleListRow): ArticleListItem {
   const item: ArticleListItem = {

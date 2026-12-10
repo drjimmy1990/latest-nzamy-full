@@ -6,9 +6,8 @@
  * «…وستُفتح لحسابات أخرى قريباً» notice). Their homes now read the same lock the
  * sidebar reads (useLibraryAccountLocked) and draw no library card while it is
  * locked or not yet answered — as the business and micro homes already do. The
- * government and NGO first-visit banners offer the library in their text and
- * their actions, so those two homes draw the banner only once the library is
- * known to be open.
+ * government and NGO first-visit banners no longer offer the library (Wave 3),
+ * so those two homes draw them whatever the lock says.
  *
  * Run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/app/dashboard/homesLibraryLock.test.ts
  */
@@ -38,12 +37,18 @@ test("E-01: each home reads the account's library lock and drops library links u
   assert.match(read("./provider/page.tsx"), /providerHomeLinks\(subRole, user\.active_roles \?\? \[\]\)/);
 });
 
-test("E-01: the government and NGO banners (which offer the library) are drawn only while it is open; the provider's is not tied to it", () => {
-  assert.match(read("./government/page.tsx"), /\{libraryOpen && <OnboardingBanner role="government" name=\{user\.name\} isDark=\{isDark\} \/>\}/);
-  assert.match(read("./ngo/page.tsx"), /\{libraryOpen && <OnboardingBanner role="ngo" name=\{user\.name\} isDark=\{isDark\} \/>\}/);
+// Wave 3 changed this pin on purpose: the government and NGO banners no longer
+// offer the library (OnboardingBanner.test.ts reads every role's text), so the
+// two homes draw them again — while the quick question, their one action, is
+// not switched off. No banner of these three accounts names the library.
+test("E-01: the government and NGO banners are no longer tied to the library lock; no provider/government/NGO banner offers the library", () => {
+  assert.match(read("./government/page.tsx"), /\{quickAnswerOpen && <OnboardingBanner role="government" name=\{user\.name\} isDark=\{isDark\} \/>\}/);
+  assert.match(read("./ngo/page.tsx"), /\{quickAnswerOpen && <OnboardingBanner role="ngo" name=\{user\.name\} isDark=\{isDark\} \/>\}/);
   assert.match(read("./provider/page.tsx"), /\n\s*<OnboardingBanner role="provider" name=\{user\.name\} isDark=\{isDark\} \/>/);
   const banner = read("../../components/OnboardingBanner.tsx");
-  const provider = /\n {2}provider: \{([\s\S]*?)\n {2}\},?/.exec(banner)?.[1] ?? "";
-  assert.ok(provider, "the provider banner block");
-  assert.doesNotMatch(provider, /\/laws|المكتبة/, "the provider banner does not offer the library");
+  for (const role of ["provider", "government", "ngo"]) {
+    const block = new RegExp(`\\n {2}${role}: \\{([\\s\\S]*?)\\n {2}\\},?`).exec(banner)?.[1] ?? "";
+    assert.ok(block, `the ${role} banner block`);
+    assert.doesNotMatch(block, /\/laws|المكتبة/, `the ${role} banner does not offer the library`);
+  }
 });

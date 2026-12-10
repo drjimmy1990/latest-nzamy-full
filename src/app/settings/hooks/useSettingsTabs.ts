@@ -7,6 +7,7 @@ import type { SettingsTabId } from "@/types/settingsBackendReady";
 import {
   INITIAL_SETTINGS_TAB_STATE,
   nextSettingsTab,
+  refusedSettingsTab,
   selectSettingsTab,
 } from "./settingsActiveTab";
 
@@ -121,6 +122,9 @@ export function useSettingsTabs() {
     membershipState === "unavailable";
 
   const [tabState, setTabState] = useState(INITIAL_SETTINGS_TAB_STATE);
+  // G-09: the refused deep link, shown until the user picks a tab.
+  const [refusedTab, setRefusedTab] = useState<string | null>(null);
+  const [tabChosen, setTabChosen] = useState(false);
 
   // ?tab=<id> is read here, after mount, from window.location — NOT through
   // useSearchParams(), which would force this statically rendered page under
@@ -134,12 +138,17 @@ export function useSettingsTabs() {
     setTabState((prev) =>
       nextSettingsTab(prev, { loading, isLoggedIn, uncertain, allowed: tabIds, requested }),
     );
+    if (!tabChosen) setRefusedTab(refusedSettingsTab({ loading, isLoggedIn, uncertain, allowed: tabIds, requested }));
     // tabKey stands in for tabIds: same content, stable across renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, isLoggedIn, uncertain, tabKey]);
 
   const selectTab = useCallback(
-    (tabId: string) => setTabState((prev) => selectSettingsTab(prev, tabId, tabIds)),
+    (tabId: string) => {
+      setTabChosen(true);
+      setRefusedTab(null);
+      setTabState((prev) => selectSettingsTab(prev, tabId, tabIds));
+    },
     [tabIds],
   );
 
@@ -147,6 +156,8 @@ export function useSettingsTabs() {
     /** False until the session has resolved once — render a skeleton. */
     ready: tabState.activeTab !== null,
     activeTab: tabState.activeTab,
+    /** G-09: a `?tab=` this role does not have, until a tab is chosen. */
+    refusedTab,
     selectTab,
     tabs,
     policy,

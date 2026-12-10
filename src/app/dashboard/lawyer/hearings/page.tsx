@@ -81,6 +81,16 @@ const TODAY_COUNT: ArabicCountForms = {
   few: "مواعيد اليوم",
   many: "موعداً اليوم",
 };
+
+/** A-45: the red alert above the list — counted in Arabic-Indic digits. */
+const DEADLINE_ALERT_COUNT: ArabicCountForms = {
+  zero: "لا مواعيد طعون أو تقديم نهائية قادمة",
+  one: "موعد طعن أو تقديم نهائي واحد قادم",
+  two: "موعدا طعن أو تقديم نهائي قادمان",
+  few: "مواعيد طعون وتقديم نهائية قادمة",
+  many: "موعداً قادماً للطعن والتقديم النهائي",
+  hundreds: "موعد قادم للطعن والتقديم النهائي",
+};
 import { getWorkflowRequestsByReceiver } from "@/lib/services/workflowService";
 import { hijriPartsOf, toArabicDigits } from "@/lib/services/hijri";
 import { isSupabaseMode } from "@/lib/services/api";
@@ -92,6 +102,7 @@ import { allowedHearingActions, HEARING_ACTION_LABEL_AR, type HearingAction } fr
 import HearingActionDialog from "./_HearingActionDialog";
 import type { WorkflowRequest } from "@/lib/workflowStore";
 import { useUser } from "@/hooks/useUser";
+import { firmRoleMayWriteCourtRows } from "@/lib/auth/firmCourtWrites";
 import AddHearingModal from "../_components/AddHearingModal";
 import ConsultantGate from "@/components/dashboard/ConsultantGate";
 import { formatTimeOfDayAr } from "./_timeOfDay";
@@ -957,7 +968,7 @@ function CalendarView({events,isDark,onAddOnDate}:{events:CalEvent[];isDark:bool
             return (
               <button key={day} onClick={()=>setSelectedDay(isSelected?null:day)}
                 onDoubleClick={()=>{setSelectedDay(day);onAddOnDate?.(localDayKey(gDate));}}
-                title="نقر مزدوج لإضافة موعد في هذا اليوم"
+                title={onAddOnDate ? "نقر مزدوج لإضافة موعد في هذا اليوم" : undefined}
                 className={`relative flex flex-col items-center py-1.5 px-0.5 rounded-xl transition-all ${
                   isSelected?"bg-[#0B3D2E] text-white":isToday(day)?isDark?"bg-zinc-700 text-zinc-100":"bg-slate-200 text-slate-800":isDark?"hover:bg-zinc-800 text-zinc-300":"hover:bg-slate-100 text-slate-600"
                 }`}>
@@ -1047,6 +1058,10 @@ export default function LawyerHearingsRoute() {
 function LawyerHearingsPage() {
   const {isDark} = useTheme();
   const user = useUser();
+  // B-05: a firm role that does not open «جلسات المكتب» adds and changes no
+  // hearing here either (the POST and PATCH routes refuse it).
+  const firmCourtOk = user.userType === "admin"
+    || firmRoleMayWriteCourtRows(user.affiliation?.entityType === "firm" ? user.affiliation.role : null);
   const searchParams = useSearchParams();
   const workspaceTab = searchParams.get("tab") === "deadlines" ? "deadlines" : "hearings";
   // The rows exactly as fetched. `events` below is this list with `dateSort`
@@ -1161,10 +1176,10 @@ function LawyerHearingsPage() {
     const out: CalEvent[] = [];
     for (const ev of rawEvents) {
       const dateSort = daysBetweenDays(todayKey, ev.date);
-      if (dateSort !== null) out.push({ ...ev, dateSort, displayState: hearingDisplayState(ev.status ?? "scheduled", ev.date, todayKey) });
+      if (dateSort !== null) out.push({ ...ev, dateSort, displayState: hearingDisplayState(ev.status ?? "scheduled", ev.date, todayKey), actionable: ev.actionable && firmCourtOk });
     }
     return out;
-  }, [rawEvents, todayKey]);
+  }, [rawEvents, todayKey, firmCourtOk]);
 
   const card = isDark?"rounded-3xl border border-white/[0.06] bg-zinc-900/50":"rounded-3xl border border-slate-100 bg-white shadow-sm";
 
@@ -1305,7 +1320,7 @@ function LawyerHearingsPage() {
           </div>
           <div>
             <p className={`text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>لا توجد مواعيد مسجّلة</p>
-            <p className={`text-[11px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>ابدأ بإضافة موعد من زر «موعد جديد» أدناه.</p>
+            {firmCourtOk && <p className={`text-[11px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>ابدأ بإضافة موعد من زر «موعد جديد» أدناه.</p>}
           </div>
         </motion.div>
       )}
@@ -1318,7 +1333,7 @@ function LawyerHearingsPage() {
           <div className="flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-xl bg-red-500/10 flex items-center justify-center flex-shrink-0"><Warning size={16} weight="fill" className="text-red-500"/></span>
             <div>
-              <p className="text-[13px] font-black text-red-600">{deadlineCount} مواعيد طعون وتقديم نهائية قادمة</p>
+              <p className="text-[13px] font-black text-red-600">{countPhraseAr(deadlineCount, DEADLINE_ALERT_COUNT)}</p>
               <p className={`text-[11px] ${isDark?"text-red-400/60":"text-red-400"}`}>مواعيد قانونية لا تقبل التأجيل</p>
             </div>
           </div>
@@ -1361,9 +1376,11 @@ function LawyerHearingsPage() {
           </div>
           
           <div className="flex items-center gap-2">
+            {firmCourtOk && (
             <button onClick={() => { setAddHearingDate(null); setShowAddHearing(true); }} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-bold bg-gradient-to-r from-[#0B3D2E] to-[#1a6b50] text-[#C8A762] shadow-md hover:shadow-lg transition-all">
               <Plus size={15} weight="bold"/>موعد جديد
             </button>
+            )}
             <div className={`flex items-center p-1 rounded-xl border ${isDark?"border-white/[0.06] bg-zinc-800":"border-slate-200 bg-slate-50"}`}>
               {([{k:"list"as const,icon:List},{k:"calendar"as const,icon:CalendarBlank}]).map(v=>(
                 <button key={v.k} onClick={()=>setViewMode(v.k)} className={`p-1.5 rounded-lg transition-all ${viewMode===v.k?isDark?"bg-zinc-700 text-white":"bg-white text-slate-800 shadow-sm":isDark?"text-zinc-500 hover:text-zinc-300":"text-slate-400 hover:text-slate-600"}`}>
@@ -1462,7 +1479,7 @@ function LawyerHearingsPage() {
                 <p className={`text-sm ${isDark?"text-zinc-500":"text-slate-400"}`}>لا توجد مواعيد مطابقة للفلتر المختار</p>
               </div>
             )}
-            <CalendarView events={filtered} isDark={isDark} onAddOnDate={(dateKey)=>{ setAddHearingDate(dateKey); setShowAddHearing(true); }}/>
+            <CalendarView events={filtered} isDark={isDark} onAddOnDate={firmCourtOk ? (dateKey)=>{ setAddHearingDate(dateKey); setShowAddHearing(true); } : undefined}/>
           </motion.div>
         ):(
           <motion.div key="list" initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="space-y-6">
@@ -1493,7 +1510,7 @@ function LawyerHearingsPage() {
                     <div className="flex items-center gap-2 flex-1">
                       {isDL?<Warning size={14} weight="fill" className="text-red-500"/>:<CalendarCheck size={14} weight="duotone" className={isDark?"text-zinc-500":"text-slate-400"}/>}
                       <h2 className={`text-[12px] font-black uppercase tracking-wider ${isDL?"text-red-500":isDark?"text-zinc-500":"text-slate-400"}`}>{groupLabel}</h2>
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isDL?"bg-red-500/10 text-red-500":isDark?"bg-white/[0.05] text-zinc-500":"bg-slate-100 text-slate-400"}`}>{events.length}</span>
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isDL?"bg-red-500/10 text-red-500":isDark?"bg-white/[0.05] text-zinc-500":"bg-slate-100 text-slate-400"}`}>{toArabicDigits(events.length)}</span>
                     </div>
                     <div className={`flex-1 h-px ${isDark?"bg-white/[0.06]":"bg-slate-100"}`}/>
                   </div>

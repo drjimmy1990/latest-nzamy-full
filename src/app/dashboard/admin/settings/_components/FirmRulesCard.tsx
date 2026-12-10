@@ -24,6 +24,8 @@ import {
   parseFirmCaseScope,
 } from "@/lib/firm/firmCaseScope";
 import { FOUNDER_STORAGE_KEY, parseFounderStorage } from "@/lib/membership/founderStorage";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "../_settingsRead";
+import { SettingsLoadFailed } from "../_SettingsLoadFailed";
 
 type Status = { key: string; ok: boolean; text: string } | null;
 
@@ -44,7 +46,9 @@ async function patchSetting(key: string, value: unknown): Promise<{ ok: boolean;
 
 export function FirmRulesCard() {
   const { isDark } = useTheme();
-  const [loaded, setLoaded] = useState(false);
+  // F-14 (audit 2026-12-10): Save waits for the stored values; a failed read is said.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
   const [stored, setStored] = useState<Record<string, boolean>>({});
   const [roles, setRoles] = useState<string[]>([...FIRM_CASE_OPTIONAL_SCOPED_ROLES]);
   const [financeNoCases, setFinanceNoCases] = useState(true);
@@ -55,11 +59,13 @@ export function FirmRulesCard() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/admin/settings", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body: { data?: Record<string, unknown> } | null) => {
+    void readAdminSettings().then((read) => {
         if (cancelled) return;
-        const s = body?.data ?? {};
+        if (!read.ok) {
+          setLoad("failed");
+          return;
+        }
+        const s = read.data;
         setStored({ [FIRM_CASE_SCOPE_KEY]: s[FIRM_CASE_SCOPE_KEY] !== undefined, [FOUNDER_STORAGE_KEY]: s[FOUNDER_STORAGE_KEY] !== undefined });
         const scope = parseFirmCaseScope(s[FIRM_CASE_SCOPE_KEY]);
         setRoles(scope.assignedOnlyRoles);
@@ -67,15 +73,12 @@ export function FirmRulesCard() {
         const storage = parseFounderStorage(s[FOUNDER_STORAGE_KEY]);
         setGb(String(storage.gb));
         setPct(String(storage.alertPct));
-        setLoaded(true);
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded(true);
-      });
+        setLoad("ready");
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function save(key: string, value: unknown) {
     setSaving(key);
@@ -105,7 +108,7 @@ export function FirmRulesCard() {
   const hint = `text-[12px] ${isDark ? "text-zinc-400" : "text-slate-500"}`;
   const input = `w-24 rounded-xl border px-3 py-2 text-[13px] ${isDark ? "border-white/10 bg-zinc-800 text-white" : "border-slate-200 bg-white text-slate-800"}`;
   const notStored = (key: string) =>
-    loaded && !stored[key] ? <span className={`ms-2 text-[11px] font-normal ${isDark ? "text-amber-300" : "text-amber-700"}`}>(القيمة الافتراضية — لم تُحفظ بعد)</span> : null;
+    load === "ready" && !stored[key] ? <span className={`ms-2 text-[11px] font-normal ${isDark ? "text-amber-300" : "text-amber-700"}`}>(القيمة الافتراضية — لم تُحفظ بعد)</span> : null;
   const note = (key: string) =>
     status?.key === key ? (
       <p role="status" className={`mt-2 text-[12px] ${status.ok ? (isDark ? "text-emerald-300" : "text-emerald-700") : isDark ? "text-red-300" : "text-red-700"}`}>
@@ -116,7 +119,7 @@ export function FirmRulesCard() {
     <button
       type="button"
       onClick={onClick}
-      disabled={!loaded || saving !== null}
+      disabled={!canSaveSettings(load) || saving !== null}
       className="flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 py-2 text-[12px] font-bold text-[#C8A762] disabled:opacity-50"
     >
       {saving === key ? <SpinnerGap size={14} className="animate-spin" /> : <FloppyDisk size={14} />} حفظ
@@ -131,6 +134,7 @@ export function FirmRulesCard() {
       </div>
 
       <div className="space-y-6 p-6">
+        {load === "failed" && <SettingsLoadFailed isDark={isDark} onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />}
         <section>
           <p className={label}>من يرى من أعضاء المكتب القضايا المسندة إليه وحدها{notStored(FIRM_CASE_SCOPE_KEY)}</p>
           <p className={`mt-1 ${hint}`}>

@@ -84,6 +84,17 @@ export function resolveBusinessProfileScope(reads: BusinessScopeReads): Business
 }
 
 /**
+ * True when a read failed and no company could be named: the caller may
+ * still belong to one. A route that lists company rows answers an error in
+ * this case rather than narrowing to the caller's own rows, because an empty
+ * or partial list would be read as «the company has nothing». When a company
+ * WAS proven (`businessId` set), the list is complete and this is false.
+ */
+export function companyScopeUnread(decision: BusinessScopeDecision): boolean {
+  return decision.readFailed && !decision.businessId;
+}
+
+/**
  * What the delegation lookup (`is_business_profile_editor`, 20261017_30)
  * answered for a member:
  *   - "delegate"     a live company_profile delegation;

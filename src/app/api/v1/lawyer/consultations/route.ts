@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { CONSULTATION_STATUSES, isConsultationStatus } from "@/lib/services/consultationVocabulary";
 import { CONSULTATION_SELECT, hydrateConsultations, toConsultationDto, type ConsultationRow } from "./_shared";
+import { withWalkInClients } from "./_walkInClient";
 
 /**
  * /api/v1/lawyer/consultations — Phase 3 (الاستشارات), lawyer/firm side.
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
     }
 
     const rows = (data ?? []) as unknown as ConsultationRow[];
-    const extras = await hydrateConsultations(supabase, rows);
+    const extras = await withWalkInClients(supabase, rows, await hydrateConsultations(supabase, rows));
     const dtos = rows.map((r) => toConsultationDto(r, extras.get(r.id)));
 
     return NextResponse.json({ data: dtos, total: count ?? dtos.length });

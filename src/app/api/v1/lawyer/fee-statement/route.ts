@@ -20,6 +20,9 @@ import { errorResponse, labelRows } from "../_financeLedger/server";
  * «بيان أتعاب» (owner TODO F3/F4): the billable, live, not-yet-billed time
  * entries and expenses of ONE case or ONE client card for a period, priced,
  * with what was left out counted (voided / not billable / already billed).
+ * The billable rows are chosen IN the query (A-25), so the page cap applies
+ * only to lines the statement can bill; what was left out is counted with
+ * exact head counts over the same subject and period.
  * Built from the rows RLS lets the caller read — a lawyer gets his own
  * entries, a firm finance role the firm's (restricted cases with their team);
  * `scope` says which, so the printed statement never pretends to be more.
@@ -70,27 +73,77 @@ export async function GET(request: NextRequest) {
       clientName = (data as { name: string | null } | null)?.name ?? null;
     }
 
-    let tq = supabase.from("time_entries").select(TIME_SELECT);
-    let eq = supabase.from("lawyer_expenses").select(EXPENSE_SELECT);
-    if (f.caseId) { tq = tq.eq("case_request_id", f.caseId); eq = eq.eq("case_request_id", f.caseId); }
-    if (f.clientId) { tq = tq.eq("lawyer_client_id", f.clientId); eq = eq.eq("lawyer_client_id", f.clientId); }
-    if (f.from) { tq = tq.gte("work_date", f.from); eq = eq.gte("spent_on", f.from); }
-    if (f.to) { tq = tq.lte("work_date", f.to); eq = eq.lte("spent_on", f.to); }
-    const [tr, er] = await Promise.all([
-      tq.order("work_date", { ascending: true }).limit(LIST_PAGE_SIZE + 1),
-      eq.order("spent_on", { ascending: true }).limit(LIST_PAGE_SIZE + 1),
+    // Every query shares the subject and the period.
+    const timeRowsQuery = () => {
+      let q = supabase.from("time_entries").select(TIME_SELECT);
+      if (f.caseId) q = q.eq("case_request_id", f.caseId);
+      if (f.clientId) q = q.eq("lawyer_client_id", f.clientId);
+      if (f.from) q = q.gte("work_date", f.from);
+      if (f.to) q = q.lte("work_date", f.to);
+      return q;
+    };
+    const expenseRowsQuery = () => {
+      let q = supabase.from("lawyer_expenses").select(EXPENSE_SELECT);
+      if (f.caseId) q = q.eq("case_request_id", f.caseId);
+      if (f.clientId) q = q.eq("lawyer_client_id", f.clientId);
+      if (f.from) q = q.gte("spent_on", f.from);
+      if (f.to) q = q.lte("spent_on", f.to);
+      return q;
+    };
+    const timeHead = () => {
+      let q = supabase.from("time_entries").select("id", { count: "exact", head: true });
+      if (f.caseId) q = q.eq("case_request_id", f.caseId);
+      if (f.clientId) q = q.eq("lawyer_client_id", f.clientId);
+      if (f.from) q = q.gte("work_date", f.from);
+      if (f.to) q = q.lte("work_date", f.to);
+      return q;
+    };
+    const expenseHead = () => {
+      let q = supabase.from("lawyer_expenses").select("id", { count: "exact", head: true });
+      if (f.caseId) q = q.eq("case_request_id", f.caseId);
+      if (f.clientId) q = q.eq("lawyer_client_id", f.clientId);
+      if (f.from) q = q.gte("spent_on", f.from);
+      if (f.to) q = q.lte("spent_on", f.to);
+      return q;
+    };
+    const [tr, er, tVoided, eVoided, tNotBillable, eNotBillable, tBilled, eBilled] = await Promise.all([
+      timeRowsQuery()
+        .is("voided_at", null).eq("billable", true).is("billed_payment_id", null)
+        .order("work_date", { ascending: true }).limit(LIST_PAGE_SIZE + 1),
+      expenseRowsQuery()
+        .is("voided_at", null).eq("billable", true).is("billed_payment_id", null)
+        .order("spent_on", { ascending: true }).limit(LIST_PAGE_SIZE + 1),
+      timeHead().not("voided_at", "is", null),
+      expenseHead().not("voided_at", "is", null),
+      timeHead().is("voided_at", null).eq("billable", false),
+      expenseHead().is("voided_at", null).eq("billable", false),
+      timeHead().is("voided_at", null).eq("billable", true).not("billed_payment_id", "is", null),
+      expenseHead().is("voided_at", null).eq("billable", true).not("billed_payment_id", "is", null),
     ]);
     if (tr.error) return errorResponse(tr.error, "lawyer/fee-statement time");
     if (er.error) return errorResponse(er.error, "lawyer/fee-statement expenses");
+    for (const c of [tVoided, eVoided, tNotBillable, eNotBillable, tBilled, eBilled]) {
+      if (c.error) return errorResponse(c.error, "lawyer/fee-statement counts");
+    }
     const timeRows = ((tr.data ?? []) as unknown as TimeRow[]).slice(0, LIST_PAGE_SIZE);
     const expenseRows = ((er.data ?? []) as unknown as ExpenseRow[]).slice(0, LIST_PAGE_SIZE);
     const names = await labelRows(supabase, [...timeRows, ...expenseRows]);
-    const statement = buildFeeStatement(
+    const built = buildFeeStatement(
       timeRows.map((r) => toTimeDto(r, user.id, names(r))),
       expenseRows.map((r) => toExpenseDto(r, user.id, names(r))),
       f.from,
       f.to,
     );
+    // The rows above are billable by construction; what was left out comes
+    // from the head counts, not from the rows the page happened to hold.
+    const statement = {
+      ...built,
+      excluded: {
+        voided: (tVoided.count ?? 0) + (eVoided.count ?? 0),
+        notBillable: (tNotBillable.count ?? 0) + (eNotBillable.count ?? 0),
+        alreadyBilled: (tBilled.count ?? 0) + (eBilled.count ?? 0),
+      },
+    };
     const othersIncluded = [...timeRows, ...expenseRows].some((r) => r.created_by !== user.id);
 
     return NextResponse.json({

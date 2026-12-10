@@ -15,7 +15,8 @@ const base = {
   court: "—",
   assignee: null,
   filedDate: "١ نوفمبر ٢٠٢٦",
-  stage: "قيد التداول",
+  fileStatus: "قيد التداول",
+  courtDegree: null as string | null,
   description: "سطر أول\n\nسطر ثانٍ",
   hearings: ["١ ديسمبر ٢٠٢٦ — جلسة مرافعة — المحكمة العمالية"],
   deadlines: [],
@@ -30,6 +31,19 @@ test("header facts skip empty and «—» values; the description is one paragra
   assert.ok(!facts.items.some((i) => i.startsWith("المحكمة")));
   assert.ok(!facts.items.some((i) => i.startsWith("المحامي")));
   assert.equal(b.filter((x) => x.kind === "para" && x.text.startsWith("سطر")).length, 2);
+});
+
+test("A-19: the file status and the court degree are two facts; an unread degree is left out", () => {
+  const facts = (b: ReturnType<typeof caseSummaryBlocks>) => {
+    const list = b[1];
+    return list.kind === "list" ? list.items : [];
+  };
+  const without = facts(caseSummaryBlocks(base));
+  assert.ok(without.includes("حالة الملف: قيد التداول"));
+  assert.ok(!without.some((i) => i.startsWith("درجة التقاضي")));
+  assert.ok(!without.some((i) => i.startsWith("المرحلة")), "the status is never printed as the stage");
+  const withDegree = facts(caseSummaryBlocks({ ...base, courtDegree: "استئناف — محكمة الاستئناف" }));
+  assert.ok(withDegree.includes("درجة التقاضي: استئناف — محكمة الاستئناف"));
 });
 
 test("a failed read says so; an empty one says none", () => {

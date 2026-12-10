@@ -224,6 +224,11 @@ export default function LawyerProfilePage() {
   // market), and /api/v1/lawyer/services is not his — no «الخدمات» tab, so no 403.
   const independentConsultant = isIndependentConsultantSession(user.userType, user.practiceKind, !!user.firmMembership);
   const shownTabs = independentConsultant ? TABS.filter((t) => t.id !== "services") : TABS;
+  // A-26: the lawyers' directory never lists a legal consultant (PATCH
+  // /api/v1/profile refuses turning visibility or intake on; the public page
+  // excludes practice_kind 'consultant'), so his profile shows no directory
+  // tiles, no directory notice and no public link.
+  const notInDirectory = user.practiceKind === "consultant";
 
   // ─── Services tab state (item 178) — honest states via listRead.ts, same
   // contract every other list on this dashboard follows. Loaded lazily, on
@@ -418,6 +423,7 @@ export default function LawyerProfilePage() {
     roleProfileReadFailed: profileData.roleProfileReadFailed,
     verificationStatus: profileData.verificationStatus,
     marketplaceVisible: profileData.marketplaceVisible,
+    practiceKind: user.practiceKind,
   };
   // For the read-only link row below; `origin` is "" until the mount effect runs.
   const linkPublished = profileShareState({ ...shareInput, origin }).kind === "published";
@@ -432,9 +438,10 @@ export default function LawyerProfilePage() {
       roleProfileReadFailed: profileData.roleProfileReadFailed,
       verificationStatus: profileData.verificationStatus,
       marketplaceVisible: profileData.marketplaceVisible,
+      practiceKind: user.practiceKind,
     }));
   }, [
-    user.userId, profileData.slug, profileData.hasRoleProfile, profileData.roleProfileReadFailed,
+    user.userId, user.practiceKind, profileData.slug, profileData.hasRoleProfile, profileData.roleProfileReadFailed,
     profileData.verificationStatus, profileData.marketplaceVisible,
   ]);
   const closeShareModal = useCallback(() => setShareState(null), []);
@@ -640,62 +647,27 @@ export default function LawyerProfilePage() {
               route says so in its own GET docstring. This page can only speak
               for what this account can see.
 
-              ABOUT THE «تعديل» LINK IN THE HEADER: it is not gated on any of
-              this, and this comment used to claim the opposite — that neither
-              branch offers it as the way out, because sending the lawyer there
-              would be a promise the page could not keep. The link was never
-              gated (it renders unconditionally about ten lines above), so that
-              described a screen that did not exist. The underlying fact still
-              holds — PATCH /api/v1/profile updates and does not insert
-              (src/app/api/v1/profile/route.ts:368-378), so the row cannot be
-              created from the editor either — but the editor now names these
-              same two states and disables Save in both, so the link leads to a
-              page that REPEATS this sentence rather than to a blank form that
-              contradicts it. Gating it would also take the retry button away —
-              from BOTH of these states, since the editor offers a re-read in
-              each. Hence: narrow the comment, keep the link.
-
-              Why creating the row is still deferred, and the single thing to
-              verify against production before anyone builds it, is recorded at
-              src/app/dashboard/lawyer/profile/edit/page.tsx in the branch that
-              sets the "no-row" banner. Read it before assuming an insert here
-              would work.
+              A-29 (profile audit 2026-12-10): the editor's «أنشئ سجلك المهني»
+              creates the missing row (POST /api/v1/lawyer/profile-row, the same
+              minimal row onboarding provisions; verification stays with the
+              administration), so the no-row sentence sends the lawyer there
+              instead of saying that nobody on the dashboard can create it.
             */
             <div className={`rounded-xl border p-3 mb-4 flex gap-2.5 ${isDark ? "border-amber-500/20 bg-amber-900/10" : "border-amber-200 bg-amber-50"}`}>
               <Warning size={15} weight="fill" className="flex-shrink-0 mt-0.5 text-amber-500" />
-              <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-amber-700/80"}`}>
-                {profileData.roleProfileReadFailed
-                  ? "تعذّر قراءة بياناتك المهنية (التخصصات، رقم الترخيص، حالة التوثيق، إعداد الظهور في الدليل). ما يظهر أعلاه هو بيانات حسابك فقط. لم نعرض قيماً بديلة عن الحقول التي لم تُقرأ."
-                  /*
-                    Scope, then mechanism, then stop.
-
-                    «من لوحة التحكم», not «من هذه الصفحة», stays: the editor one
-                    click away cannot create the row either, so scoping this to
-                    "this page" would let a lawyer bouncing between the two
-                    infer that some third page can.
-
-                    What went with it is «يرجى التواصل مع الدعم لإنشائه» — an
-                    instruction whose outcome no feature delivers. Re-verified
-                    for this round: nothing in the tree inserts into
-                    `lawyer_profiles` for an account that already exists. The
-                    single insert is in onboarding/account-type through a
-                    DYNAMIC `spec.table` (invisible to a `from("lawyer_profiles")`
-                    grep), and it refuses any caller whose `user_type` is
-                    already set; across the admin routes the table is only
-                    selected from, updated (`verification_status`,
-                    `credit_balance`), or dropped with the user.
-
-                    The row can still come to exist — but by a hand on the
-                    database, not by a request. The admin console says so to the
-                    only person who can do it (`newSectorRowNotes` in
-                    src/app/dashboard/admin/users/[id]/page.tsx: «أنشئ الصف
-                    يدويًا من قاعدة البيانات»). So the sentence names that
-                    mechanism and offers no step: describing how a row comes
-                    into being is not the same as telling a lawyer to go and ask
-                    for one.
-                  */
-                  : "لا يوجد سجل مهني مرتبط بحسابك حتى الآن (التخصصات، رقم الترخيص، حالة التوثيق، إعداد الظهور في الدليل). ما يظهر أعلاه هو بيانات حسابك فقط. ولا يمكن إنشاء هذا السجل من لوحة التحكم؛ يُنشئه فريق نظامي."}
-              </p>
+              <div className="min-w-0 space-y-2">
+                <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-amber-700/80"}`}>
+                  {profileData.roleProfileReadFailed
+                    ? "تعذّر قراءة بياناتك المهنية (التخصصات، رقم الترخيص، حالة التوثيق، إعداد الظهور في الدليل). ما يظهر أعلاه هو بيانات حسابك فقط. لم نعرض قيماً بديلة عن الحقول التي لم تُقرأ."
+                    : "لا يوجد سجل مهني مرتبط بحسابك حتى الآن (التخصصات، رقم الترخيص، حالة التوثيق، إعداد الظهور في الدليل). ما يظهر أعلاه هو بيانات حسابك فقط. أنشئه من صفحة التعديل، ثم املأ حقوله واحفظ."}
+                </p>
+                {!profileData.roleProfileReadFailed && (
+                  <Link href="/dashboard/lawyer/profile/edit"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-3 py-1.5 text-[11px] font-bold text-[#C8A762] hover:bg-[#0a3328] transition-colors print:hidden">
+                    أنشئ سجلك المهني
+                  </Link>
+                )}
+              </div>
             </div>
           ) : (
           <div className="grid grid-cols-1 gap-3 mb-4 sm:grid-cols-3">
@@ -712,6 +684,7 @@ export default function LawyerProfilePage() {
               </div>
             </div>
 
+            {!notInDirectory && (
             <div className={`${isDark ? "bg-white/[0.03] border border-white/[0.05]" : "bg-slate-50 border border-slate-100"} rounded-xl p-3 flex items-center gap-2.5`}>
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${profileData.marketplaceVisible ? "bg-emerald-500/10" : "bg-slate-400/10"}`}>
                 <VisibilityIcon size={15} weight="duotone" className={profileData.marketplaceVisible ? "text-emerald-500" : "text-slate-400"} />
@@ -723,6 +696,7 @@ export default function LawyerProfilePage() {
                 <p className={`text-[10px] mt-0.5 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>طلب الظهور في الدليل</p>
               </div>
             </div>
+            )}
 
             {/*
               owner ك‏١.5 — «قبول عملاء جدد», read back where the lawyer can see
@@ -735,6 +709,7 @@ export default function LawyerProfilePage() {
               flag is a `lawyer_profiles` column, and an unread column is not a
               fact about the lawyer.
             */}
+            {!notInDirectory && (
             <div className={`${isDark ? "bg-white/[0.03] border border-white/[0.05]" : "bg-slate-50 border border-slate-100"} rounded-xl p-3 flex items-center gap-2.5`}>
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${profileData.isAcceptingClients ? "bg-emerald-500/10" : "bg-slate-400/10"}`}>
                 <UserCircle size={15} weight="duotone" className={profileData.isAcceptingClients ? "text-emerald-500" : "text-slate-400"} />
@@ -746,6 +721,7 @@ export default function LawyerProfilePage() {
                 <p className={`text-[10px] mt-0.5 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>قبول عملاء جدد</p>
               </div>
             </div>
+            )}
 
             {profileData.yearsExp > 0 && (
               <div className={`${isDark ? "bg-white/[0.03] border border-white/[0.05]" : "bg-slate-50 border border-slate-100"} rounded-xl p-3 flex items-center gap-2.5`}>
@@ -782,7 +758,15 @@ export default function LawyerProfilePage() {
             screen whenever the professional row is missing — whether the read
             failed or there is genuinely no row.
           */}
-          {profileData.hasRoleProfile && (
+          {profileData.hasRoleProfile && notInDirectory && (
+          <div className={`rounded-xl border p-3 mb-4 flex gap-2.5 ${isDark ? "border-white/[0.06] bg-white/[0.02]" : "border-slate-200 bg-slate-50/60"}`}>
+            <Info size={15} weight="duotone" className="flex-shrink-0 mt-0.5 text-[#C8A762]" />
+            <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+              المستشار القانوني لا يظهر في دليل المحامين، فلا يُنشر له ملف عام ولا يستقبل موكلين منه.
+            </p>
+          </div>
+          )}
+          {profileData.hasRoleProfile && !notInDirectory && (
           <div className={`rounded-xl border p-3 mb-4 flex gap-2.5 ${isDark ? "border-white/[0.06] bg-white/[0.02]" : "border-slate-200 bg-slate-50/60"}`}>
             <Info size={15} weight="duotone" className="flex-shrink-0 mt-0.5 text-[#C8A762]" />
             <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
@@ -822,7 +806,7 @@ export default function LawyerProfilePage() {
             empty path is not a link to anything.
             print:hidden — a URL field is chrome, not part of the printed profile.
           */}
-          {profileData.slug && (
+          {profileData.slug && !notInDirectory && (
             <div className={`mt-3 rounded-xl border p-3 print:hidden ${isDark ? "border-white/[0.06] bg-white/[0.02]" : "border-slate-200 bg-slate-50/60"}`}>
               <label htmlFor="public-profile-link" className={`block text-[11px] font-bold mb-1.5 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
                 رابط ملفك العام

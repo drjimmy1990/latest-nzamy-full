@@ -82,6 +82,8 @@ import type { CaseMapMode } from "@/components/dashboard/caseBoard/caseMapMode";
 import ZipDownloadButton from "@/components/attachments/ZipDownloadButton";
 // Owner decision ١٩ — «ملخص احترافي»: degree, next hearing, final ruling.
 import { ClientCaseSummaryCard } from "@/components/cases/ClientCaseSummaryCard";
+import { requestTypeLabelAr } from "@/lib/services/requestTypeLabels";
+import { BRIEF_REVIEW_SHORT_LABEL_AR, isBriefReviewOrder } from "@/lib/services/briefReviewOrder";
 
 // ENH-15 «خريطة القضية» (l27): the lawyer and firm case files' shell, in company mode.
 const CaseMap = dynamic(() => import("@/components/dashboard/caseMap/CaseMap"), {
@@ -240,6 +242,8 @@ export default function BusinessCaseDetailPage() {
     .slice()
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   const documents = data.attachments ?? [];
+  // A memo review is stored as `ai_draft`; only its metadata tells it apart.
+  const typeLabel = isBriefReviewOrder(data.metadata) ? BRIEF_REVIEW_SHORT_LABEL_AR : requestTypeLabelAr(data.type);
 
   return (
     <div className={`min-h-screen pb-16 ${isDark ? "bg-zinc-950 text-zinc-100" : "bg-zinc-50/50 text-zinc-900"}`} dir="rtl">
@@ -266,7 +270,9 @@ export default function BusinessCaseDetailPage() {
                 <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border ${isDark ? "border-white/[0.08] bg-white/[0.04]" : "border-zinc-200 bg-zinc-50"}`}>
                   {statusLabel(data.status)}
                 </span>
-                {data.type && <span>{data.type}</span>}
+                {/* The type in Arabic, the same words as micro «طلباتي»; a type
+                    with no Arabic label prints nothing, never the raw value. */}
+                {typeLabel && <span>{typeLabel}</span>}
                 <span>أُنشئت: {formatDate(data.createdAt)}</span>
               </p>
             </div>

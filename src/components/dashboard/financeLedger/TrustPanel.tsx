@@ -17,7 +17,7 @@ import {
   TRUST_KIND_LABEL_AR, sarToHalalas, withRunningBalance, type TrustDto, type TrustKind,
 } from "@/lib/financeLedger/financeLedgerRules";
 import { TrustNegativeError, createTrustEntry, listTrust, voidTrustEntry } from "@/lib/services/financeLedgerService";
-import { TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
+import { PickersNotice, TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { latinAmountInput } from "@/lib/forms/latinDigits";
 
 export default function TrustPanel({ isDark, caseId }: { isDark: boolean; caseId?: string }) {
@@ -126,6 +126,8 @@ export default function TrustPanel({ isDark, caseId }: { isDark: boolean; caseId
           <button type="button" className={t.primary} onClick={() => setFormOpen((v) => !v)}><Plus size={14} /> حركة أمانة</button>
         </div>
       </div>
+      {/* A-24: the client filter above reads the same list — a failed or cut read is said here, not only inside the form. */}
+      <PickersNotice isDark={isDark} pickers={pickers} className="mt-2" />
 
       <p className={`mt-2 text-[11px] ${t.muted}`}>
         يسجّل الأمانةَ صاحبُ بطاقة الموكل، أو الشريك والمدير المالي في المكتب. الرصيد يجمع كل الحركات غير الملغاة للموكل.
@@ -182,7 +184,6 @@ export default function TrustPanel({ isDark, caseId }: { isDark: boolean; caseId
           <div className="sm:col-span-2">
             <button type="submit" className={t.primary} disabled={saving}>{saving ? "جارٍ الحفظ…" : "حفظ الحركة"}</button>
           </div>
-          {pickers.error && <p className={`sm:col-span-2 ${t.warn}`}>{pickers.error}</p>}
           {formError && <p className={`sm:col-span-2 ${t.error}`}>{formError}</p>}
         </form>
       )}

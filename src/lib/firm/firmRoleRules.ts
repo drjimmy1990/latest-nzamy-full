@@ -16,9 +16,12 @@
  *   firm statements     FIRM_FEE_STATEMENT_ROLES (20261201_40 policy);
  *   points per member   canViewMemberPoints (firm_member_points_usage);
  *   team roster         FIRM_TEAM_VIEW_ROLES (/api/v1/firm/members);
- *   invitations         FIRM_INVITE_ROLES — the check written inline in
- *                       /api/v1/firm/invitations (`isOwner || managing_partner`);
- *                       a source test keeps the two equal;
+ *   invitations         by link: FIRM_INVITE_ROLES — the check written inline in
+ *                       /api/v1/firm/invitations (`isOwner || managing_partner`),
+ *                       a source test keeps the two equal; by e-mail and the
+ *                       team writes: teamMemberWriteRefusal (/api/v1/firm/members,
+ *                       FIRM_TEAM_MANAGE_ROLES, the senior rows the database's
+ *                       firm_members_manager_guard keeps for the managing partner);
  *   letterhead          FIRM_LETTERHEAD_GRANTS (firmLetterheadPermissions.ts).
  * The firm owner's account holds every one of them (it counts as managing
  * partner everywhere: resolveCallerFirm, firmRoleMap).
@@ -41,7 +44,7 @@ import { FIRM_CASE_ASSIGN_ROLES, FIRM_CASE_ASSIGNEE_ROLES } from "../../app/api/
 import { FIRM_LETTERHEAD_GRANTS } from "../branding/firmLetterheadPermissions.ts";
 import { FIRM_FEE_STATEMENT_ROLES } from "../finance/firmFeeStatements.ts";
 import { canViewMemberPoints } from "../services/firmMemberPoints.ts";
-import { FIRM_TEAM_VIEW_ROLES } from "../auth/firmMembershipAccess.ts";
+import { FIRM_TEAM_MANAGE_ROLES, FIRM_TEAM_VIEW_ROLES } from "../auth/firmMembershipAccess.ts";
 
 /** Every value of the firm_members.role CHECK, in the order the screens list them. */
 export const FIRM_ROLE_ORDER = [
@@ -73,6 +76,7 @@ function opensSection(role: string, path: string): boolean {
 
 export type FirmRuleKey =
   | "cases"
+  | "casesPage"
   | "assign"
   | "assignee"
   | "hearings"
@@ -80,6 +84,7 @@ export type FirmRuleKey =
   | "firmStatements"
   | "memberPoints"
   | "team"
+  | "teamManage"
   | "invite"
   | "letterhead"
   | "branding";
@@ -94,6 +99,7 @@ export interface FirmRule {
 
 export const FIRM_RULE_LABEL: Record<FirmRuleKey, string> = {
   cases: "قضايا المكتب",
+  casesPage: "صفحة قضايا المكتب",
   assign: "إسناد القضايا إلى الأعضاء",
   assignee: "تُسند إليه القضايا",
   hearings: "جلسات المكتب",
@@ -101,6 +107,7 @@ export const FIRM_RULE_LABEL: Record<FirmRuleKey, string> = {
   firmStatements: "كشوف أتعاب أعضاء المكتب",
   memberPoints: "استهلاك النقاط لكل عضو",
   team: "فريق المكتب",
+  teamManage: "تعديل أدوار الأعضاء وإيقافهم",
   invite: "دعوة أعضاء جدد",
   letterhead: "طباعة ورق المكتب المروّس",
   branding: "إدارة هوية المكتب ومطبوعاته",
@@ -126,6 +133,9 @@ export function firmRoleRules(role: string, scope: FirmCaseScope = DEFAULT_FIRM_
           ? "لا يطّلع على ملفات القضايا، ويرى المالية والأتعاب"
           : seesCases ? "كل قضايا المكتب" : undefined,
     },
+    // Profile review B-09: whether the role opens the cases page at all — the
+    // trainee and the office roles read their assigned cases on other pages.
+    { key: "casesPage", label: FIRM_RULE_LABEL.casesPage, allowed: seesCases },
     { key: "assign", label: FIRM_RULE_LABEL.assign, allowed: FIRM_CASE_ASSIGN_ROLES.has(role) },
     { key: "assignee", label: FIRM_RULE_LABEL.assignee, allowed: FIRM_CASE_ASSIGNEE_ROLES.has(role) },
     { key: "hearings", label: FIRM_RULE_LABEL.hearings, allowed: opensSection(role, "/dashboard/firm/hearings") },
@@ -133,7 +143,25 @@ export function firmRoleRules(role: string, scope: FirmCaseScope = DEFAULT_FIRM_
     { key: "firmStatements", label: FIRM_RULE_LABEL.firmStatements, allowed: FIRM_FEE_STATEMENT_ROLES.includes(role) },
     { key: "memberPoints", label: FIRM_RULE_LABEL.memberPoints, allowed: canViewMemberPoints({ isOwner: false, role }) },
     { key: "team", label: FIRM_RULE_LABEL.team, allowed: FIRM_TEAM_VIEW_ROLES.has(role) },
-    { key: "invite", label: FIRM_RULE_LABEL.invite, allowed: FIRM_INVITE_ROLES.includes(role) },
+    // Profile review B-09: the members route's rule (teamMemberWriteRefusal).
+    // The managing partner changes every row but another managing partner's
+    // (the owner's); the HR manager none of the senior ones.
+    {
+      key: "teamManage",
+      label: FIRM_RULE_LABEL.teamManage,
+      allowed: FIRM_TEAM_MANAGE_ROLES.has(role),
+      note: role === "hr_manager" ? "دون الشريك المدير والشريك والمدير المالي ومدير الموارد البشرية" : undefined,
+    },
+    // B-09: by link, the managing partner (FIRM_INVITE_ROLES); by e-mail, the
+    // team managers — the HR manager below the senior roles.
+    {
+      key: "invite",
+      label: FIRM_RULE_LABEL.invite,
+      allowed: FIRM_INVITE_ROLES.includes(role) || FIRM_TEAM_MANAGE_ROLES.has(role),
+      note: !FIRM_INVITE_ROLES.includes(role) && FIRM_TEAM_MANAGE_ROLES.has(role)
+        ? "بالبريد فقط، دون الشريك والمدير المالي ومدير الموارد البشرية"
+        : undefined,
+    },
     {
       key: "letterhead",
       label: FIRM_RULE_LABEL.letterhead,
@@ -146,5 +174,34 @@ export function firmRoleRules(role: string, scope: FirmCaseScope = DEFAULT_FIRM_
     },
   ];
   return rules;
+}
+
+/** Profile review B-10: one access badge of the firm layout's header. */
+export interface FirmAccessBadge {
+  key: "finance" | "allCases";
+  allowed: boolean;
+}
+
+/**
+ * Profile review B-10: the firm layout's access badges for every role, from
+ * the rules the pages apply — not the demo role table:
+ *   finance   the role opens /dashboard/firm/finance;
+ *   allCases  it opens the cases page and is not limited to its assigned cases
+ *             under this case scope (the roles screen's «كل قضايا المكتب»).
+ * No «إضافة قضية» badge: adding a case has no per-role rule of its own, and the
+ * old badge read the demo table. Built for every role at once, so the layout
+ * picks its role's row by index.
+ */
+export function firmAccessBadgesByRole(scope: FirmCaseScope = DEFAULT_FIRM_CASE_SCOPE): Record<string, FirmAccessBadge[]> {
+  const out: Record<string, FirmAccessBadge[]> = {};
+  for (const role of FIRM_ROLE_ORDER) {
+    const casesPage = opensSection(role, "/dashboard/firm/cases");
+    const scoped = FIRM_CASE_SCOPED_ROLES.includes(role) || firmCaseScopedRoles(scope).includes(role);
+    out[role] = [
+      { key: "finance", allowed: opensSection(role, "/dashboard/firm/finance") },
+      { key: "allCases", allowed: casesPage && !scoped },
+    ];
+  }
+  return out;
 }
 

@@ -12,8 +12,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
+import { useToolUsable } from "@/hooks/useToolUsable";
 import { businessIntakeNoticeAr, filesForCompany, personalIntakeNoticeAr } from "@/lib/services/businessOverview";
-import { useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
+import { PRICE_PENDING_AR, useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
 import { createWorkflowId, createWorkflowRequest, WorkflowApiError } from "@/lib/clientWorkflowRepository";
 import { PROFILE_BOOKING_REFUSED_AR, isProfileBookingLink } from "@/lib/services/profileBooking";
 import type { ClientServiceCatalogItem } from "@/constants/clientServiceCatalog";
@@ -50,6 +51,8 @@ import {
 import { StepBar } from "@/components/consultation/ClientConsultationComponents";
 import { COMING_SOON_BADGE_AR, isTerminalToolHref } from "@/constants/betaGatedRoutes";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
+import { DASHBOARD_HOME_HREF, intakeDocumentsLink } from "../../_intakeLinks";
+import { PRICES_FALLBACK_AR, pricesFromFallback } from "../../_pricesNote";
 
 /**
  * l19 (owner ٢٣٤, his exact text): a consultation request stays free to SEND;
@@ -154,7 +157,9 @@ export default function NewConsultationPage() {
   const searchParams = useSearchParams();
   const { theme } = useTheme();
   const user = useUser();
-  const { catalog, source: pricingSource } = useClientPricingCatalog();
+  // C-16 (audit 2026-12-10): `pricesLoading` — the admin price list has not
+  // answered yet, so the session prices below wait for it.
+  const { catalog, source: pricingSource, loading: pricesLoading } = useClientPricingCatalog();
   const isDark = theme === "dark";
   const [selectedLawyer, setSelectedLawyer] = useState<LawyerProfile | null>(null);
   const urlLawyerId = searchParams.get("lawyer");
@@ -169,6 +174,17 @@ export default function NewConsultationPage() {
   // Only then is the lawyer named to the server; find-lawyer's bare ?lawyer=
   // stays an office booking (owner 2026-12-04: booking from the profile link only).
   const fromProfileLink = isProfileBookingLink(searchParams);
+  // C-18 (audit 2026-12-10): the lawyer the request is booked WITH — named on
+  // screen and in the request only for a profile link, the one booking the
+  // server assigns to him. A bare ?lawyer= (the finder cards) still prefills
+  // the specialty below, but the request goes to the نظامي team, so no screen
+  // and no brief may say it was made «مع» that lawyer.
+  const bookedLawyer = fromProfileLink ? selectedLawyer : null;
+  // D-11 (audit 2026-12-10): this wizard is shared with company and micro
+  // accounts, so its links go where THIS account may go — «لوحة التحكم» is
+  // /dashboard (each account's own home), and the file page is the account's
+  // own, or none when it has no open one.
+  const docsLink = intakeDocumentsLink(user.userType);
   const [prefillServiceTitleAr, setPrefillServiceTitleAr] = useState<string | null>(null);
   const modeConfig = useMemo(() => (
     Object.fromEntries(
@@ -196,6 +212,12 @@ export default function NewConsultationPage() {
   // that tool directly; the tool shows its points before it runs.
   const AI_QUICK_ANSWER_HREF = "/ai/assistant?mode=quick";
   const AI_QUICK_ANSWER_LINE = "سؤال قانوني سريع · تُعرض كلفته بالنقاط قبل التشغيل";
+  // C-17 (audit 2026-12-10): the admin's tool switch can keep the quick
+  // question closed for this account (null = not known yet). While it is
+  // closed, the AI card that would open it is not drawn — the same rule the
+  // client home applies to its quick-question box and card.
+  const quickAnswerOpen = useToolUsable("quick-answer");
+  const aiCardShown = !(aiConsultSoon && quickAnswerOpen === false);
 
   const [step, setStep] = useState(1);
   const [path, setPath] = useState<ConsultPath | null>(null);
@@ -416,8 +438,8 @@ export default function NewConsultationPage() {
         type: "consultation",
         title: path === "ai"
           ? `استشارة AI - ${specialty}`
-          : selectedLawyer
-            ? `حجز استشارة مع ${selectedLawyer.name}`
+          : bookedLawyer
+            ? `حجز استشارة مع ${bookedLawyer.name}`
             : `حجز استشارة — ${specialty}`,
         description: activeTopic,
         requester: {
@@ -469,8 +491,8 @@ export default function NewConsultationPage() {
           mode: path === "lawyer" ? mode : "ai",
           serviceId,
           quoteSource: pricingSource,
-          lawyerId: selectedLawyer?.id ?? null,
-          lawyerName: selectedLawyer?.name ?? null,
+          lawyerId: bookedLawyer?.id ?? null,
+          lawyerName: bookedLawyer?.name ?? null,
           attachmentCount: attachments.length,
           // The fulfilment brief (buildOrderPrompt, src/lib/services/orderPrompt.ts)
           // reads `metadata.intake` and NOTHING ELSE — the flat keys above are
@@ -494,7 +516,7 @@ export default function NewConsultationPage() {
             consultationType:
               path === "ai" ? "استشارة بالذكاء الاصطناعي" : `استشارة ${MODE_COPY[mode].label}`,
             specialty,
-            ...(selectedLawyer?.name ? { lawyerName: selectedLawyer.name } : {}),
+            ...(bookedLawyer?.name ? { lawyerName: bookedLawyer.name } : {}),
             // U5: only when the booking came in with a resolved
             // "?lawyer=&service=" pair — see the effect above. `urlServiceId`
             // is checked alongside the resolved title so a service id that
@@ -626,8 +648,8 @@ export default function NewConsultationPage() {
           <p className={`text-[13px] mb-2 ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
             {path === "ai"
               ? "تم حفظ طلب الاستشارة وسيتم فتح المساعد من هنا."
-              : selectedLawyer
-                ? `تم تسجيل طلبك مع ${selectedLawyer.name}. سيتم تأكيد الموعد من داخل المنصة.`
+              : bookedLawyer
+                ? `تم تسجيل طلبك مع ${bookedLawyer.name}. سيتم تأكيد الموعد من داخل المنصة.`
                 : `تم تسجيل طلبك. سيتم تعيين محام متخصص والتواصل معك لترتيب الموعد.`
             }
           </p>
@@ -674,15 +696,22 @@ export default function NewConsultationPage() {
                   clause is the truth about what that remedy does and does not
                   do — it must not promise an automatic re-attach. */}
               <p>
-                الطلب نفسه مسجَّل ولم يتأثر، ولا يمكن إعادة إرفاق هذه الملفات به من هذه الصفحة. لإرسالها ارفعها من صفحة «مستنداتي»، ثم اذكر رقم الطلب <strong dir="ltr">{orderReference(requestId) || requestId}</strong> عند التواصل — الملفات المرفوعة هناك تُحفظ في حسابك ولا تُربط بهذا الطلب تلقائياً.
+                الطلب نفسه مسجَّل ولم يتأثر، ولا يمكن إعادة إرفاق هذه الملفات به من هذه الصفحة.{" "}
+                {docsLink ? (
+                  <>لإرسالها ارفعها من صفحة «{docsLink.labelAr}»، ثم اذكر رقم الطلب <strong dir="ltr">{orderReference(requestId) || requestId}</strong> عند التواصل — الملفات المرفوعة هناك تُحفظ في حسابك ولا تُربط بهذا الطلب تلقائياً.</>
+                ) : (
+                  <>لإرسالها اذكر رقم الطلب <strong dir="ltr">{orderReference(requestId) || requestId}</strong> عند التواصل مع فريق نظامي.</>
+                )}
               </p>
-              <Link
-                href="/dashboard/client/documents"
-                className={`mt-2.5 inline-flex items-center gap-1.5 font-bold underline underline-offset-2 ${isDark ? "text-amber-200 hover:text-amber-100" : "text-amber-900 hover:text-amber-950"}`}
-              >
-                <Paperclip size={12} />
-                رفع الملفات من «مستنداتي»
-              </Link>
+              {docsLink && (
+                <Link
+                  href={docsLink.href}
+                  className={`mt-2.5 inline-flex items-center gap-1.5 font-bold underline underline-offset-2 ${isDark ? "text-amber-200 hover:text-amber-100" : "text-amber-900 hover:text-amber-950"}`}
+                >
+                  <Paperclip size={12} />
+                  رفع الملفات من «{docsLink.labelAr}»
+                </Link>
+              )}
             </div>
           )}
           {path === "lawyer" && (
@@ -713,7 +742,7 @@ export default function NewConsultationPage() {
               {path === "ai" ? "ابدأ الاستشارة" : "متابعة"}
             </button>
             <Link
-              href="/dashboard/client"
+              href={DASHBOARD_HOME_HREF}
               className={`text-[12px] text-center font-semibold ${isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-400 hover:text-slate-600"} transition-colors`}
             >
               العودة للوحة التحكم
@@ -731,7 +760,7 @@ export default function NewConsultationPage() {
     >
       {/* Breadcrumb */}
       <div className={`sticky top-0 z-40 border-b px-6 py-3 flex items-center gap-2 text-[12px] backdrop-blur-xl ${isDark ? "bg-[#0d1117]/80 border-white/[0.06] text-zinc-400" : "bg-white/80 border-slate-100 text-slate-500"}`}>
-        <Link href="/dashboard/client" className="hover:underline">لوحة التحكم</Link>
+        <Link href={DASHBOARD_HOME_HREF} className="hover:underline">لوحة التحكم</Link>
         <ArrowRight size={11} />
         <Link href="/dashboard/client/consultation" className="hover:underline">استشاراتي</Link>
         <ArrowRight size={11} />
@@ -752,6 +781,16 @@ export default function NewConsultationPage() {
         {/* Step bar */}
         <StepBar step={step} />
 
+        {/* C-16 (audit 2026-12-10): the admin price list was not read — the
+            prices on every step are the code catalogue's. */}
+        {pricesFromFallback(pricesLoading, pricingSource) && (
+          <p role="status" className={`mb-4 rounded-xl border px-3.5 py-2.5 text-[12px] leading-relaxed ${
+            isDark ? "border-amber-700/30 bg-amber-900/15 text-amber-300" : "border-amber-200 bg-amber-50 text-amber-800"
+          }`}>
+            {PRICES_FALLBACK_AR}
+          </p>
+        )}
+
         <AnimatePresence mode="wait">
 
           {/* ── Step 1: Type ── */}
@@ -761,8 +800,9 @@ export default function NewConsultationPage() {
                 كيف تريد استشارتك؟
               </p>
 
-              <div className="grid grid-cols-2 gap-4 mb-6">
-                {/* AI */}
+              <div className={`grid ${aiCardShown ? "grid-cols-2" : "grid-cols-1"} gap-4 mb-6`}>
+                {/* AI — not drawn while the quick question is closed (C-17) */}
+                {aiCardShown && (
                 <motion.button
                   whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
                   onClick={() => { if (aiConsultSoon) { router.push(AI_QUICK_ANSWER_HREF); return; } setPath("ai"); setStep(2); }}
@@ -797,6 +837,7 @@ export default function NewConsultationPage() {
                     بدون حجز
                   </span>
                 </motion.button>
+                )}
 
                 {/* Lawyer */}
                 <motion.button
@@ -814,7 +855,9 @@ export default function NewConsultationPage() {
                   <div className="text-right w-full">
                     <p className={`text-[14px] font-black ${isDark ? "text-white" : "text-zinc-900"}`}>مع محامٍ</p>
                     <p className={`text-[11px] mt-0.5 ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                      استشارة محامٍ معتمد · من {lowestConsultationPrice.toLocaleString("ar-SA")} ر.س (كتابية) أو {modeConfig.video.price.toLocaleString("ar-SA")} ر.س (مرئية)
+                      {pricesLoading
+                        ? `استشارة محامٍ معتمد · ${PRICE_PENDING_AR}`
+                        : `استشارة محامٍ معتمد · من ${lowestConsultationPrice.toLocaleString("ar-SA")} ر.س (كتابية) أو ${modeConfig.video.price.toLocaleString("ar-SA")} ر.س (مرئية)`}
                     </p>
                     <div className="flex flex-col gap-1 mt-2.5">
                       {[
@@ -834,13 +877,15 @@ export default function NewConsultationPage() {
                 </motion.button>
               </div>
 
-              {/* Comparison note */}
+              {/* Comparison note — only beside the AI card it compares */}
+              {aiCardShown && (
               <div className={`rounded-xl p-3.5 flex items-start gap-2.5 text-[11px] ${isDark ? "bg-white/[0.03] border border-white/[0.06]" : "bg-slate-50 border border-slate-200"}`}>
                 <Info size={13} className={isDark ? "text-zinc-500 flex-shrink-0 mt-0.5" : "text-slate-400 flex-shrink-0 mt-0.5"} />
                 <p className={isDark ? "text-zinc-500" : "text-slate-500"}>
                   الاستشارة مع ذكاء نظامي <strong>لا تُعدّ رأياً قانونياً رسمياً</strong> ولا تصلح أمام المحاكم. لو الموضوع حساس أو يتعلق بنزاع قضائي — نوصي باستشارة محامٍ معتمد.
                 </p>
               </div>
+              )}
             </motion.div>
           )}
 
@@ -896,7 +941,7 @@ export default function NewConsultationPage() {
                           <Icon size={16} />
                           <span>{cfg.label}</span>
                           <span className={`text-[10px] font-black ${mode === key ? "text-[#C8A762]" : isDark ? "text-zinc-600" : "text-slate-400"}`}>
-                            {cfg.price.toLocaleString("ar-SA")} ر.س
+                            {pricesLoading ? PRICE_PENDING_AR : `${cfg.price.toLocaleString("ar-SA")} ر.س`}
                           </span>
                         </motion.button>
                       );
@@ -1110,11 +1155,11 @@ export default function NewConsultationPage() {
                       <span className={`text-[13px] font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{specialty}</span>
                     </div>
                   )}
-                  {path === "lawyer" && (IS_BETA || selectedLawyer) && (
+                  {path === "lawyer" && (IS_BETA || bookedLawyer) && (
                     <div className="flex justify-between">
                       <span className={`text-[12px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>المحامي والموعد</span>
                       <span className={`text-[13px] font-bold ${isDark ? "text-amber-400" : "text-amber-600"}`}>
-                        {selectedLawyer ? selectedLawyer.name : "يحدد من قبل المنصة"}
+                        {bookedLawyer ? bookedLawyer.name : "يحدد من قبل المنصة"}
                       </span>
                     </div>
                   )}

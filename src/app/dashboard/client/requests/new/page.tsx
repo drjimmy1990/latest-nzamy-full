@@ -19,6 +19,7 @@ import { resolveClientService } from "@/lib/pricing/clientPricingAudience";
 import { SAUDI_CITIES, saudiCityLabelAr } from "@/constants/saudiCities";
 import MarketPriorityChoice from "@/components/marketplace/MarketPriorityChoice";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
+import { PRICES_FALLBACK_AR, pricesFromFallback } from "../../_pricesNote";
 
 /**
  * NewRequestWizard — the client's «طلب خدمة جديدة» form.
@@ -86,7 +87,7 @@ export default function NewRequestWizard() {
   // Owner س٢٣ (batch l16): «افتحه للجميع فوراً» — skips the Nezamy priority window.
   const [marketOpenNow, setMarketOpenNow] = useState(false);
 
-  const { catalog, source: pricingSource, audience, audienceLoading } = useClientPricingCatalog();
+  const { catalog, source: pricingSource, audience, audienceLoading, loading: catalogLoading } = useClientPricingCatalog();
   // Real uploads, identical to the four lawyer wizards. `attachments` holds
   // OrderAttachment[] — a documentId that exists server-side — not File
   // objects that never left the browser.
@@ -100,7 +101,8 @@ export default function NewRequestWizard() {
   const price = serviceInfo.requiresPayment ? serviceInfo.basePrice : 0;
   const serviceLabel = serviceInfo.label;
   // M4: no audience price until the session resolves (no 600 → 800 flash).
-  const estimateLabel = audienceLoading ? PRICE_PENDING_AR : formatClientServicePrice(serviceInfo);
+  // C-16 (audit 2026-12-10): nor until the admin price list has answered.
+  const estimateLabel = catalogLoading || audienceLoading ? PRICE_PENDING_AR : formatClientServicePrice(serviceInfo);
 
   const handleNext = () => {
     if (currentStep < STEPS.length - 1) setCurrentStep(c => c + 1);
@@ -130,6 +132,10 @@ export default function NewRequestWizard() {
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setSubmitError(null);
+    // C-14 (audit 2026-12-10): the required city, by its Arabic name, also in
+    // `intake` — the team's brief (buildOrderPrompt) prints the intake, and
+    // the top-level slug alone never reached it.
+    const cityLabel = saudiCityLabelAr(city);
     try {
       const requestId = createWorkflowId("REQ");
       const request = await createWorkflowRequest({
@@ -188,6 +194,7 @@ export default function NewRequestWizard() {
             service: serviceInfo.serviceId,
             subject,
             description,
+            ...(cityLabel ? { city: cityLabel } : {}),
           },
           // Verbatim, no remapping: route.ts reads `.documentId` off each
           // entry to bind the uploaded files to this order.
@@ -385,6 +392,10 @@ export default function NewRequestWizard() {
               </div>
               {!audienceLoading && serviceInfo.priceNote && (
                 <p className="text-xs leading-relaxed text-gray-600 dark:text-gray-400">{serviceInfo.priceNote}</p>
+              )}
+              {/* C-16 (audit 2026-12-10): the admin price list was not read. */}
+              {pricesFromFallback(catalogLoading, pricingSource) && (
+                <p role="status" className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">{PRICES_FALLBACK_AR}</p>
               )}
               <p className="pt-3 border-t border-gray-200 dark:border-white/10 text-xs leading-relaxed text-gray-600 dark:text-gray-400">
                 {price > 0

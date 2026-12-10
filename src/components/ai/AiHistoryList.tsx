@@ -97,6 +97,8 @@ export default function AiHistoryList({
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // A-42: «إعادة المحاولة» reads the first page again.
+  const [attempt, setAttempt] = useState(0);
 
   const fetchPage = useCallback(
     async (before: string | null) => {
@@ -128,7 +130,7 @@ export default function AiHistoryList({
     return () => {
       cancelled = true;
     };
-  }, [fetchPage, recent]);
+  }, [fetchPage, recent, attempt]);
 
   async function more() {
     const last = runs[runs.length - 1];
@@ -220,7 +222,10 @@ export default function AiHistoryList({
       {load.state === "loading" && <p className={`text-[13px] ${muted}`}>جارٍ التحميل…</p>}
       {load.state === "error" && (
         <p role="alert" className="text-[13px] text-red-600">
-          {load.message}
+          {load.message}{" "}
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className="font-bold underline underline-offset-2">
+            إعادة المحاولة
+          </button>
         </p>
       )}
       {load.state === "ready" && runs.length === 0 && (

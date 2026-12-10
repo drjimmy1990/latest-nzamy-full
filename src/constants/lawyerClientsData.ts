@@ -19,7 +19,7 @@ import type { ClientFlag } from "@/lib/services/clientIdentityRules";
 export type { ClientFlag };
 
 export const FLAG_CONFIG: Record<ClientFlag, { label: string; color: string; bg: string; emoji: string; desc: string }> = {
-  vip:       { label: "VIP", color: "text-amber-600",  bg: "bg-amber-500/10",  emoji: "👑", desc: "عميل مميز — يحظى بأولوية عالية" },
+  vip:       { label: "مميز", color: "text-amber-600",  bg: "bg-amber-500/10",  emoji: "👑", desc: "عميل مميز — يحظى بأولوية عالية" },
   new:       { label: "جديد", color: "text-blue-500",   bg: "bg-blue-500/10",   emoji: "🆕", desc: "عميل جديد انضم مؤخراً" },
   loyal:     { label: "دائم", color: "text-emerald-500",bg: "bg-emerald-500/10",emoji: "🤝", desc: "عميل متكرر وموثوق" },
   urgent:    { label: "قضية حرجة", color: "text-red-600",    bg: "bg-red-600/10",    emoji: "🔴", desc: "لديه موعد أو طعن حرج قريب" },

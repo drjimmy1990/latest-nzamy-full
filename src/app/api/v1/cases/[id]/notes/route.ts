@@ -116,7 +116,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         ? await resolveFirmVisibilityFirmId(supabase, user.id, id)
         : await resolveCaseTeamFirmId(supabase, user.id, id);
       if ("error" in resolved) {
-        return NextResponse.json({ error: resolved.error }, { status: 400 });
+        return NextResponse.json({ error: resolved.error }, { status: resolved.status ?? 400 }); // A-33: a failed read is 500
       }
       firmId = resolved.firmId;
     }

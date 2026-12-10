@@ -1,5 +1,7 @@
 import type { UserSession } from "@/hooks/useUser";
 import type { SettingsTabId } from "@/types/settingsBackendReady";
+// Relative and pure (a type-only import inside), so node tests load this file.
+import { BUSINESS_ROLE_LABEL } from "../lib/auth/businessMembershipAccess.ts";
 
 /**
  * The amber notice on the «صلاحياتي» tab — ONE render site, and it is the
@@ -303,7 +305,10 @@ export function getSettingsRolePolicy(user: UserSession): SettingsRolePolicy {
     const canManageTeam = isFirmManager(affiliationRole);
     const canManageBilling = isFirmBillingManager(affiliationRole);
     return {
-      roleLabel: affiliationRole ? "موظف مكتب محاماة" : "إدارة مكتب محاماة",
+      // Profile review G-10: a firm-type account is the firm's owner (the
+      // owned-firm read gives him managing_partner); no role read keeps him a
+      // manager here, as isFirmManager does.
+      roleLabel: !affiliationRole || affiliationRole === "managing_partner" ? "مالك الحساب — الشريك المدير" : "عضو مكتب محاماة",
       entityLabel: "مكتب/شركة محاماة",
       canManageEntity: canManageTeam,
       canManageTeam,
@@ -337,7 +342,8 @@ export function getSettingsRolePolicy(user: UserSession): SettingsRolePolicy {
     const roleUnavailable = !businessRole && membershipState !== undefined && membershipState !== "ok";
     return {
       roleUnavailable,
-      roleLabel: "موظف شركة تجارية",
+      // Profile review G-10: the company role, as the company team page names it.
+      roleLabel: (businessRole && (BUSINESS_ROLE_LABEL as Record<string, string>)[businessRole]) || "عضو شركة تجارية",
       entityLabel: "شركة تجارية",
       canManageEntity,
       canManageTeam: canManageEntity,
@@ -383,9 +389,13 @@ export function getSettingsRolePolicy(user: UserSession): SettingsRolePolicy {
   }
 
   if (userType === "government") {
-    const canManageEntity = governmentRole === "gov_counsel";
+    // Profile review G-07: onboarding and Google sign-up never write a
+    // government role; an unwritten one takes the default every other screen
+    // uses (gov_counsel), so the account can manage its own entity. G-10: the
+    // label names only a role the account has.
+    const canManageEntity = (governmentRole ?? "gov_counsel") === "gov_counsel";
     return {
-      roleLabel: governmentRole === "judge" ? "قاضي" : governmentRole === "prosecutor" ? "عضو نيابة/ادعاء" : governmentRole === "officer" ? "ضابط/محقق" : "مستشار حكومي",
+      roleLabel: governmentRole === "judge" ? "قاضي" : governmentRole === "prosecutor" ? "عضو نيابة/ادعاء" : governmentRole === "officer" ? "ضابط/محقق" : governmentRole === "gov_counsel" ? "مستشار حكومي" : "حساب جهة حكومية",
       entityLabel: "جهة حكومية",
       canManageEntity,
       canManageTeam: canManageEntity,

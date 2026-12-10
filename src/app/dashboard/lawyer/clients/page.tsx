@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   User, MagnifyingGlass, Plus, Phone, Clock,
   Buildings, Warning, Star, ArrowClockwise,
-  XCircle, SortAscending, ArrowRight,
+  XCircle, SortAscending, ArrowLeft,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import EmptyState from "@/components/ui/EmptyState";
@@ -405,7 +405,7 @@ export default function ClientsPage() {
                       </div>
                     </div>
                     <div className="flex-shrink-0">
-                      <ArrowRight size={16} aria-hidden="true" className={`opacity-0 group-hover:opacity-100 transition-all -translate-x-1 group-hover:translate-x-0 ${isDark ? "text-zinc-500" : "text-slate-400"}`} />
+                      <ArrowLeft size={16} aria-hidden="true" className={`opacity-0 group-hover:opacity-100 transition-all translate-x-1 group-hover:translate-x-0 ${isDark ? "text-zinc-500" : "text-slate-400"}`} />
                     </div>
                   </div>
                 </div>

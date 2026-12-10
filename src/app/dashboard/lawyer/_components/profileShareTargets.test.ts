@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
   buildProfileShareTargets,
@@ -87,6 +88,25 @@ test("an unread professional record, or no signed-in id → unknown, never a gue
   for (const userId of [null, undefined, "", "  "]) {
     assert.deepEqual(profileShareState({ ...BASE, userId }), { kind: "unknown" }, String(userId));
   }
+});
+
+// A-26 (profile audit 2026-12-10): the public lawyer page never lists a legal
+// consultant (GET /api/v1/lawyers/[id] excludes practice_kind = 'consultant'),
+// so his share state says so — never «enable visibility», which the server refuses.
+test("A-26: a legal consultant has no public profile — its own state", () => {
+  assert.deepEqual(profileShareState({ ...BASE, practiceKind: "consultant" }), { kind: "not_listed" });
+  assert.deepEqual(profileShareState({ ...BASE, practiceKind: "consultant", marketplaceVisible: false }), { kind: "not_listed" });
+  assert.deepEqual(profileShareState({ ...BASE, practiceKind: "consultant", hasRoleProfile: false }), { kind: "not_listed" });
+  assert.deepEqual(profileShareState({ ...BASE, practiceKind: "consultant", roleProfileReadFailed: true }), { kind: "unknown" });
+  assert.equal(profileShareState({ ...BASE, practiceKind: "advocate" }).kind, "published");
+  assert.equal(profileShareState({ ...BASE, practiceKind: null }).kind, "published");
+});
+
+test("A-26 wiring: both share buttons pass the practice kind; the modal has the consultant branch", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  assert.match(read("./ShareProfileModal.tsx"), /resolved\.kind === "not_listed"/);
+  assert.match(read("../profile/page.tsx"), /practiceKind: user\.practiceKind,/);
+  assert.match(read("../page.tsx"), /profileShareState\(\{ origin: window\.location\.origin, userId, practiceKind, \.\.\.shareInput \}\)/);
 });
 
 test("profileQrFileName names the PNG after the link's last segment", () => {

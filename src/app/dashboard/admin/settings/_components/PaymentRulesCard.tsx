@@ -39,6 +39,8 @@ import {
   type FounderBonusMode,
 } from "@/lib/payments/topupBonus";
 import { DRAFT_KIND_IDS, DRAFT_KINDS, DRAFT_PRICES_KEY, parseDraftPrices } from "@/lib/ai/draftKinds";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "../_settingsRead";
+import { SettingsLoadFailed } from "../_SettingsLoadFailed";
 
 /** «شحن ٥٠٠» for "topup-500" (the admin list only). */
 function packLabel(id: string): string {
@@ -77,7 +79,9 @@ async function patchSetting(key: string, value: unknown): Promise<{ ok: boolean;
 
 export function PaymentRulesCard() {
   const { isDark } = useTheme();
-  const [loaded, setLoaded] = useState(false);
+  // F-14 (audit 2026-12-10): Save waits for the stored values; a failed read is said.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
   const [stored, setStored] = useState<Record<string, boolean>>({});
   const [minTopup, setMinTopup] = useState<Record<string, string>>({});
   const [bpsPct, setBpsPct] = useState(String(FOUNDER_DISCOUNT_DEFAULT_BPS / 100));
@@ -95,11 +99,13 @@ export function PaymentRulesCard() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/admin/settings", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body: { data?: Record<string, unknown> } | null) => {
+    void readAdminSettings().then((read) => {
         if (cancelled) return;
-        const s = body?.data ?? {};
+        if (!read.ok) {
+          setLoad("failed");
+          return;
+        }
+        const s = read.data;
         setStored({
           [MIN_TOPUP_KEY]: s[MIN_TOPUP_KEY] !== undefined,
           [FOUNDER_DISCOUNT_SETTING_KEY]: s[FOUNDER_DISCOUNT_SETTING_KEY] !== undefined,
@@ -132,15 +138,12 @@ export function PaymentRulesCard() {
         const renewal = parseFounderRenewal(s[FOUNDER_RENEWAL_KEY]);
         setRenewOn(renewal.enabled);
         setRenewPrice(renewal.priceHalalas === null ? "" : String(renewal.priceHalalas / 100));
-        setLoaded(true);
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded(true);
-      });
+        setLoad("ready");
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function save(key: string, value: unknown) {
     setSaving(key);
@@ -237,9 +240,9 @@ export function PaymentRulesCard() {
       </p>
     ) : null;
   const notStored = (key: string) =>
-    loaded && !stored[key] ? <span className={`ms-2 ${hint}`}>(القيمة الافتراضية — لم تُحفظ بعد)</span> : null;
+    load === "ready" && !stored[key] ? <span className={`ms-2 ${hint}`}>(القيمة الافتراضية — لم تُحفظ بعد)</span> : null;
   const saveButton = (key: string, onClick: () => void) => (
-    <button type="button" className={btn} disabled={!loaded || saving !== null} onClick={onClick}>
+    <button type="button" className={btn} disabled={!canSaveSettings(load) || saving !== null} onClick={onClick}>
       {saving === key ? <SpinnerGap size={14} className="animate-spin" /> : <FloppyDisk size={14} />}
       حفظ
     </button>
@@ -258,6 +261,7 @@ export function PaymentRulesCard() {
       </div>
 
       <div className="space-y-6 p-6">
+        {load === "failed" && <SettingsLoadFailed isDark={isDark} onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />}
         <section>
           <p className={label}>
             الحد الأدنى للشحن لكل نوع حساب (ريال قبل الخصم والضريبة){notStored(MIN_TOPUP_KEY)}

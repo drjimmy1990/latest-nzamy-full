@@ -54,9 +54,14 @@ test("real modules are not listed as unfinished", () => {
   }
 });
 
-test("the NGO governance checker is said to be a temporary calculation (LIVE-F19 entry point)", () => {
+// Pin moved on purpose by profile review E-09 (2026-12-10): the compliance page
+// marks the governance checker «قريباً», so its note no longer explains how the
+// checker behaves; it says what the page itself does not do. The checker's own
+// page keeps the temporary-calculation line (app/ai/ngo/honesty.test.ts).
+test("the NGO compliance note says no assessment is kept, without describing the «قريباً» checker", () => {
   const gov = SECTOR_UNFINISHED.ngo.modules.find((m) => m.name.includes("الحوكمة"));
-  assert.ok(gov && gov.state.includes("حساب مؤقت"));
+  assert.ok(gov && gov.state.includes("لا يُحفظ أي تقييم"));
+  assert.doesNotMatch(gov.state, /مدقق الحوكمة|حساب مؤقت/);
 });
 
 test("a module page finds its entry by route; the micro wallet is real and not listed", () => {

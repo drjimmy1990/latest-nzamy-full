@@ -43,11 +43,15 @@ export function buildProfileShareTargets(url: string, text: string = PROFILE_SHA
  *   point to the editor.
  * - `unknown`    — the professional record was not read (failed, or no
  *   signed-in id): nothing may be asserted either way.
+ * - `not_listed` — a legal consultant (A-26): the public lawyer page never
+ *   lists one (GET /api/v1/lawyers/[id] excludes practice_kind 'consultant'),
+ *   so there is no link, and nothing he can switch on to get one.
  */
 export type ProfileShareState =
   | { kind: "published"; url: string }
   | { kind: "unpublished"; verified: boolean; visible: boolean }
   | { kind: "no_profile" }
+  | { kind: "not_listed" }
   | { kind: "unknown" };
 
 export interface ProfileShareInput {
@@ -60,6 +64,8 @@ export interface ProfileShareInput {
   roleProfileReadFailed: boolean;
   verificationStatus: string | null;
   marketplaceVisible: boolean;
+  /** The session's practice kind; "consultant" → `not_listed` (A-26). */
+  practiceKind?: string | null;
 }
 
 /**
@@ -72,6 +78,7 @@ export interface ProfileShareInput {
 export function profileShareState(input: ProfileShareInput): ProfileShareState {
   const userId = (input.userId ?? "").trim();
   if (!userId || input.roleProfileReadFailed) return { kind: "unknown" };
+  if (input.practiceKind === "consultant") return { kind: "not_listed" };
   if (!input.hasRoleProfile) return { kind: "no_profile" };
   const verified = input.verificationStatus === "verified";
   const visible = input.marketplaceVisible === true;

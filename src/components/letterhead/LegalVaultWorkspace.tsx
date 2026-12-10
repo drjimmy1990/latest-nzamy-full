@@ -77,7 +77,7 @@ export default function LegalVaultWorkspace({ scope, initialTab }: { scope: Bran
           <section className={`${card} max-w-2xl space-y-3 p-6`}>
             <h2 className={`text-[15px] font-bold ${tp}`}>مستنداتك المحفوظة</h2>
             <p className={`text-[13px] leading-7 ${ts}`}>
-              العقود والوكالات والصكوك ومستندات القضايا تُرفع وتُحفظ في «المستندات»: رفع متعدد، وحفظ قانوني يمنع الحذف، ومشاركة برابط، وسلة محذوفات.
+              العقود والوكالات والصكوك ومستندات القضايا تُرفع وتُحفظ في «المستندات»: رفع متعدد، وحجز قانوني يمنع الحذف، ومشاركة برابط، وسلة محذوفات.
             </p>
             <Link
               href="/dashboard/lawyer/documents"

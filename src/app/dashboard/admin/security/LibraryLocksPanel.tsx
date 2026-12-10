@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, LockSimple, LockSimpleOpen, Plus } from "@phosphor-icons/react";
 import type { LockDto } from "@/lib/library/securityLockAdmin";
-import { MONITOR_SETTINGS_DEFAULTS, type MonitorSettings } from "@/lib/library/monitorSettings";
+import type { MonitorSettings } from "@/lib/library/monitorSettings";
 import { useUser } from "@/hooks/useUser";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 
@@ -43,12 +43,18 @@ export default function LibraryLocksPanel({ isDark, card }: Props) {
   const [form, setForm] = useState({ email: "", note: "", until: "" });
   const [creating, setCreating] = useState(false);
   // The caps are editable in «نشاط المكتبة» (20261031_10): show the live ones.
-  const [caps, setCaps] = useState<MonitorSettings>({ ...MONITOR_SETTINGS_DEFAULTS });
+  // F-14 / F-22 (audit 2026-12-10): null until read, and a failed read is said
+  // — the built-in defaults are never shown as the live caps.
+  const [caps, setCaps] = useState<MonitorSettings | null>(null);
+  const [capsFailed, setCapsFailed] = useState(false);
   useEffect(() => {
     fetch("/api/v1/admin/library-monitor/settings", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((b) => { if (b?.settings) setCaps(b.settings as MonitorSettings); })
-      .catch(() => {});
+      .then((b) => {
+        if (b?.settings && typeof b.settings === "object") setCaps(b.settings as MonitorSettings);
+        else setCapsFailed(true);
+      })
+      .catch(() => setCapsFailed(true));
   }, []);
 
   const tp = isDark ? "text-white" : "text-slate-800";
@@ -130,11 +136,22 @@ export default function LibraryLocksPanel({ isDark, card }: Props) {
         <p className={`text-[13px] font-bold mb-1 ${tp}`}>قفل المكتبة — إيقاف القراءة فقط</p>
         <p className={`text-[11px] leading-relaxed ${ts}`}>
           القفل يوقف قراءة المكتبة القانونية وحدها؛ لا يجمّد الحساب ولا يحذفه، وبقية خدمات المنصة تعمل.{" "}
-          {Number(caps.lockAfterRefused) > 0
-            ? <>يُفتح تلقائياً إذا حاول القارئ فتح {String(caps.lockAfterRefused)} وثيقة مختلفة بعد بلوغ حده في اليوم نفسه</>
-            : <>الإيقاف التلقائي عند تجاوز الحد معطّل الآن</>}{" "}
-          (الحد: {String(caps.dailyDocs)} وثيقة للفرد، {String(caps.memberDailyDocs)} لعضو المكتب أو الشركة،{" "}
-          {String(caps.hourlyDocs)} في الساعة — تُعدّل من «نشاط المكتبة»)، أو عند المراجعة إذا اخترت ذلك هناك، أو بقرار منك هنا.
+          {caps === null ? (
+            <>
+              {capsFailed
+                ? "تعذّر قراءة الحدود الحالية للقراءة والإيقاف التلقائي؛ راجعها في «نشاط المكتبة»."
+                : "جارٍ قراءة الحدود الحالية…"}{" "}
+              ويُفتح القفل أيضاً عند المراجعة إذا اخترت ذلك هناك، أو بقرار منك هنا.
+            </>
+          ) : (
+            <>
+              {Number(caps.lockAfterRefused) > 0
+                ? <>يُفتح تلقائياً إذا حاول القارئ فتح {String(caps.lockAfterRefused)} وثيقة مختلفة بعد بلوغ حده في اليوم نفسه</>
+                : <>الإيقاف التلقائي عند تجاوز الحد معطّل الآن</>}{" "}
+              (الحد: {String(caps.dailyDocs)} وثيقة للفرد، {String(caps.memberDailyDocs)} لعضو المكتب أو الشركة،{" "}
+              {String(caps.hourlyDocs)} في الساعة — تُعدّل من «نشاط المكتبة»)، أو عند المراجعة إذا اخترت ذلك هناك، أو بقرار منك هنا.
+            </>
+          )}{" "}
           يرى المستخدم رقم المرجع ورابط «تواصل معنا».
         </p>
       </div>

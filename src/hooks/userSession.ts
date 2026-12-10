@@ -303,6 +303,53 @@ export async function readServerTier(
   }
 }
 
+export type GovernmentIdentityRead =
+  | { status: "found"; entityName: string | null; memberRole: string | null }
+  | { status: "unavailable" };
+
+/**
+ * Profile review E-10: the government entity this account belongs to, read
+ * under RLS — his own government_profiles row (the signup trigger writes it;
+ * no members row for the owner), else his active government_members row and
+ * its entity. Only the government home reads it; the chip text is
+ * governmentChipParts (governmentRole.ts).
+ */
+export async function readGovernmentIdentity(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+): Promise<GovernmentIdentityRead> {
+  try {
+    const own = await supabase
+      .from("government_profiles")
+      .select("entity_name_ar")
+      .eq("owner_user_id", userId)
+      .limit(1)
+      .maybeSingle();
+    if (own.error) return { status: "unavailable" };
+    if (own.data) {
+      const name = (own.data as { entity_name_ar?: unknown }).entity_name_ar;
+      return { status: "found", entityName: typeof name === "string" ? name : null, memberRole: null };
+    }
+    const member = await supabase
+      .from("government_members")
+      .select("role, government_profiles(entity_name_ar)")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .limit(1)
+      .maybeSingle();
+    if (member.error) return { status: "unavailable" };
+    if (!member.data) return { status: "found", entityName: null, memberRole: null };
+    const row = member.data as { role?: unknown; government_profiles?: unknown };
+    return {
+      status: "found",
+      entityName: relationName(row.government_profiles, "entity_name_ar") || null,
+      memberRole: typeof row.role === "string" ? row.role : null,
+    };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
 const PROVIDER_SUB_ROLES: ReadonlySet<string> = new Set(["notary", "arbitrator", "bailiff"]);
 
 /** A provider's own `provider_profiles.sub_role`; anything outside the CHECK list is null. */

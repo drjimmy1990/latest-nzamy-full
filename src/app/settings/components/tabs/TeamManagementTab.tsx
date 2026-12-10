@@ -192,7 +192,7 @@ export function TeamManagementTab() {
             </SectionTitle>
             <p className="text-xs leading-6 text-zinc-500 dark:text-zinc-400">
               {isCorporate
-                ? "هذه القائمة قراءة من أعضاء الشركة الفعليين. إضافة عضو وتغيير الأدوار وتعليق العضوية وإزالة الأعضاء كلها من صفحة الفريق، ومتاحة لمالك الحساب فقط."
+                ? "هذه القائمة قراءة من أعضاء الشركة الفعليين. دعوة عضو وتغيير الأدوار وتعليق العضوية وإزالة الأعضاء كلها من صفحة الفريق، ومتاحة لمالك الحساب فقط."
                 : "هذه القائمة قراءة من فريق المكتب الفعلي. دعوة عضو جديد وتغيير الأدوار وتعليق الحسابات وحذف الأعضاء كلها من صفحة الفريق."}
             </p>
           </div>
@@ -201,7 +201,7 @@ export function TeamManagementTab() {
             className="inline-flex flex-shrink-0 items-center gap-2 rounded-xl bg-royal px-4 py-2.5 text-sm font-semibold text-white shadow-[0_4px_14px_-4px_rgba(11,61,46,0.4)] transition-colors hover:bg-royal/90"
           >
             <ArrowSquareOut size={16} />
-            {isCorporate ? "فتح صفحة الفريق لإضافة عضو" : "فتح صفحة الفريق لدعوة عضو"}
+            {isCorporate ? "فتح صفحة الفريق لدعوة عضو" : "فتح صفحة الفريق لدعوة عضو"}
           </Link>
         </div>
       </div>

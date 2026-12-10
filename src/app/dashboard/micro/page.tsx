@@ -9,7 +9,7 @@ import {
   Robot, ChatCircle, Briefcase, ShieldStar,
   Percent, Buildings, Warning, CheckCircle, ArrowLeft,
   FileText, Scales, Users, Gavel,
-  Lightning, BookOpen, HandCoins, CalendarBlank,
+  Wallet, BookOpen, HandCoins, CalendarBlank,
   TrendUp, MagnifyingGlass, PencilSimple,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
@@ -116,8 +116,9 @@ export default function MicroDashboardPage() {
           className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold border transition-opacity hover:opacity-80 ${
             isDark ? "bg-[#0B3D2E]/30 text-emerald-400 border-[#0B3D2E]/40" : "bg-[#0B3D2E]/8 text-[#0B3D2E] border-[#0B3D2E]/12"
           }`}>
-          <Lightning size={12} weight="fill" />
-          {isAr ? "المنشأة الذكية" : "Smart Business"}
+          {/* It opens the wallet, so it is named the wallet (the sidebar's word). */}
+          <Wallet size={12} weight="fill" />
+          {isAr ? "محفظتي" : "My Wallet"}
         </Link>
       </motion.div>
 

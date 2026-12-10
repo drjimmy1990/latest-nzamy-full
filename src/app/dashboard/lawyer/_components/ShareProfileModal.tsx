@@ -302,6 +302,13 @@ export default function ShareProfileModal({ onClose, isDark, lawyerName, state, 
             تعذّر التحقق من حالة نشر ملفك المهني، فلا يُعرض رابط للمشاركة.
           </p>
         )}
+
+        {/* A-26: a legal consultant is not listed in the lawyers' directory, so there is no public page to share. */}
+        {resolved.kind === "not_listed" && (
+          <p className={`rounded-2xl border p-4 text-[12px] leading-relaxed ${isDark ? "border-white/[0.06] bg-white/[0.02] text-zinc-300" : "border-slate-200 bg-slate-50/60 text-slate-600"}`}>
+            المستشار القانوني لا يظهر في دليل المحامين، فلا يوجد ملف عام أو رابط لمشاركته.
+          </p>
+        )}
     </ModalShell>
   );
 }

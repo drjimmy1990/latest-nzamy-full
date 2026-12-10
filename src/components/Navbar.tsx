@@ -12,6 +12,7 @@ import {
 import Image from "next/image";
 import { useTheme } from "./ThemeProvider";
 import { useUser, logout } from "@/hooks/useUser";
+import { getSettingsRolePolicy } from "@/constants/settingsReadiness";
 import { getNavForSession, getDashboardRoute, getRoleLabel, isMegaMenu, type NavItem } from "@/constants/navigation";
 import { withJournalNavLink } from "@/constants/navigation.journal";
 import { useJournalStatus } from "@/lib/journal/useJournalStatus";
@@ -210,7 +211,7 @@ function NotificationsBell({ isAr }: { isAr: boolean }) {
 
 // ─── Avatar Dropdown ──────────────────────────────────────────────────────────
 function AvatarDropdown({
-  name, userType, dashboardHref, onClose, isAr, affiliationEntity,
+  name, userType, dashboardHref, onClose, isAr, affiliationEntity, showSubscriptionLink,
 }: {
   name: string;
   userType: ReturnType<typeof useUser>["userType"];
@@ -218,6 +219,8 @@ function AvatarDropdown({
   onClose: () => void;
   isAr: boolean;
   affiliationEntity?: string;
+  /** Profile review G-09: the account's settings have a subscription tab. */
+  showSubscriptionLink: boolean;
 }) {
   return (
     <motion.div
@@ -246,7 +249,9 @@ function AvatarDropdown({
       {[
         { href: dashboardHref,  icon: Layout,   label: isAr ? "لوحة التحكم"     : "Dashboard" },
         { href: "/settings",    icon: GearSix,  label: isAr ? "الملف الشخصي"   : "My Account" },
-        { href: "/settings?tab=subscription", icon: ChartBar, label: isAr ? "الاشتراك والباقة" : "Plan & Billing" },
+        // G-09: only when the account's settings have that tab; otherwise the
+        // link opened another tab without saying so.
+        ...(showSubscriptionLink ? [{ href: "/settings?tab=subscription", icon: ChartBar, label: isAr ? "الاشتراك والباقة" : "Plan & Billing" }] : []),
         // No «الإشعارات» row: the bell beside this menu is the one entry point,
         // and its own footer links to /notifications.
       ].map(({ href, icon: Icon, label }) => (
@@ -463,7 +468,11 @@ export default function Navbar() {
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const { theme, lang, toggleTheme, toggleLang } = useTheme();
-  const { isLoggedIn, userType, name, affiliation, practiceKind, firmMembership } = useUser();
+  const user = useUser();
+  const { isLoggedIn, userType, name, affiliation, practiceKind, firmMembership } = user;
+  // Profile review G-09: «الاشتراك والباقة» only for an account whose settings
+  // have the subscription tab (the same policy the settings page draws).
+  const showSubscriptionLink = getSettingsRolePolicy(user).visibleTabs.includes("subscription");
   const isAr = lang === "ar";
   const mobileSectionIds = useId();
 
@@ -716,6 +725,7 @@ export default function Navbar() {
                           onClose={() => setAvatarOpen(false)}
                           isAr={isAr}
                           affiliationEntity={affiliation?.entityName}
+                          showSubscriptionLink={showSubscriptionLink}
                         />
                       )}
                     </AnimatePresence>
@@ -909,6 +919,7 @@ export default function Navbar() {
                             <GearSix size={16} weight="duotone" />
                             {isAr ? "الملف الشخصي" : "My Account"}
                           </Link>
+                          {showSubscriptionLink && (
                           <Link
                             href="/settings?tab=subscription"
                             className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-ink-muted hover:bg-royal/5 hover:text-royal dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/5 transition-colors"
@@ -916,6 +927,7 @@ export default function Navbar() {
                             <ChartBar size={16} weight="duotone" />
                             {isAr ? "الاشتراك والباقة" : "Plan & Billing"}
                           </Link>
+                          )}
                         </div>
 
                         {/* Sign Out Button */}

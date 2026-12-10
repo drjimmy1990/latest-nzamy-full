@@ -8,6 +8,7 @@ import {
   CONSULTATION_SELECT, CONSULTATION_FORBIDDEN, hydrateConsultations, toConsultationDto,
   consultationDbErrorResponse, type ConsultationRow,
 } from "../../_shared";
+import { withWalkInClients } from "../../_walkInClient";
 import {
   buildConsultationLinkPatch, convertConsultation, planClientCard, cardNameFrom,
 } from "./convertConsultationCore";
@@ -320,7 +321,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: "تعذّر تحميل الاستشارة بعد التحويل." }, { status: 500 });
     }
     const updatedRow = finalRow as unknown as ConsultationRow;
-    const extras = await hydrateConsultations(supabase, [updatedRow]);
+    const extras = await withWalkInClients(supabase, [updatedRow], await hydrateConsultations(supabase, [updatedRow]));
     const extraInfo = extras.get(updatedRow.id);
 
     // Audit + notify — best-effort, and done by the call that WROTE the link

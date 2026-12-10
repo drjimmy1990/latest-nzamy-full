@@ -6,13 +6,15 @@ import { motion } from "framer-motion";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  User, Buildings, ArrowRight, Gavel, ChatDots,
+  User, Buildings, ArrowLeft, Gavel, ChatDots,
   CurrencyCircleDollar, Star, Phone, EnvelopeSimple, MapPin,
   Warning, ArrowClockwise, CalendarBlank, Scales, Notepad,
   CaretLeft, IdentificationCard, PencilSimple, FloppyDisk, X,
   LockKey, CheckCircle, Clock, LinkSimple, Archive, ArrowCounterClockwise,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
+import { firmScopeUnavailableReason } from "@/components/dashboard/caseNotes/noteScopeRules";
 import { apiGet, isSupabaseMode } from "@/lib/services/api";
 import { itemsOf, listFailed, listOk, listViewState, type ListRead } from "@/lib/services/listRead";
 import {
@@ -48,7 +50,7 @@ interface ConsultationRow {
 }
 
 const FLAG_CONFIG: Record<ClientFlag, { label: string; color: string; bg: string; emoji: string }> = {
-  vip:       { label: "VIP",         color: "text-amber-600",   bg: "bg-amber-500/10",   emoji: "👑" },
+  vip:       { label: "مميز",        color: "text-amber-600",   bg: "bg-amber-500/10",   emoji: "👑" },
   new:       { label: "جديد",        color: "text-blue-500",    bg: "bg-blue-500/10",    emoji: "🆕" },
   loyal:     { label: "دائم",        color: "text-emerald-500", bg: "bg-emerald-500/10", emoji: "🤝" },
   urgent:    { label: "قضية حرجة",   color: "text-red-600",     bg: "bg-red-600/10",     emoji: "🔴" },
@@ -369,6 +371,13 @@ export default function ClientDetailPage() {
   const [notesLoading, setNotesLoading] = useState(false);
   const [noteBody, setNoteBody] = useState("");
   const [noteVisibility, setNoteVisibility] = useState<NoteVisibility>("private");
+  // A-35: «للمكتب» is not offered to a lawyer with no active firm (the server refuses it).
+  const sessionUser = useUser();
+  const firmNoteReason = firmScopeUnavailableReason({
+    userType: sessionUser.userType,
+    membershipState: sessionUser.membershipState,
+    hasFirmMembership: !!sessionUser.firmMembership,
+  });
   const [addingNote, setAddingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
@@ -388,7 +397,8 @@ export default function ClientDetailPage() {
       .finally(() => setNotesLoading(false));
   }, [clientId]);
 
-  useEffect(() => { if (clientState === "ready") loadNotes(); }, [clientState, loadNotes]);
+  // A-21: notes live on a card — an account with no card has none to read.
+  useEffect(() => { if (clientState === "ready" && client?.source === "card") loadNotes(); }, [clientState, client?.source, loadNotes]);
 
   const notesView = listViewState(notesLoading, notesRead);
   const notes = itemsOf(notesRead);
@@ -614,6 +624,8 @@ export default function ClientDetailPage() {
   }
 
   // ── Ready ──────────────────────────────────────────────────────────────────
+  // A-22: the request counts could not be read — said «—», never 0.
+  const statsUnreadable = (client as LawyerClient & { statsUnreadable?: boolean }).statsUnreadable === true;
   const hasFees = client.feeTotalSar !== null;
   const outstanding = hasFees ? (client.feeTotalSar as number) - (client.feePaidSar ?? 0) : null;
   const payPct = hasFees && (client.feeTotalSar as number) > 0
@@ -724,7 +736,7 @@ export default function ClientDetailPage() {
               )}
               <div className={`flex flex-wrap gap-4 text-[11px] ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
                 {client.phone && <span className="flex items-center gap-1"><Phone size={10} /> {client.phone}</span>}
-                {client.email && <span className="flex items-center gap-1 dir-ltr"><EnvelopeSimple size={10} /> {client.email}</span>}
+                {client.email && <span className="flex items-center gap-1"><EnvelopeSimple size={10} /> <span dir="ltr">{client.email}</span></span>}
                 {client.city && <span className="flex items-center gap-1"><MapPin size={10} /> {client.city}</span>}
                 {client.lastActivity && (
                   <span className="flex items-center gap-1"><CalendarBlank size={10} /> آخر نشاط: {formatDate(client.lastActivity)}</span>
@@ -910,7 +922,7 @@ export default function ClientDetailPage() {
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 }}
         className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { icon: Gavel,    label: "طلبات نشطة", value: client.activeCount, color: "text-emerald-500", sub: `${client.closedCount} مغلقة` },
+          { icon: Gavel,    label: "طلبات نشطة", value: statsUnreadable ? "—" : client.activeCount, color: "text-emerald-500", sub: statsUnreadable ? "تعذّرت القراءة" : `${client.closedCount} مغلقة` },
           {
             icon: ChatDots,
             label: "الاستشارات",
@@ -959,7 +971,7 @@ export default function ClientDetailPage() {
               </div>
               <Link href={`${base}/cases?client=${clientId}`}
                 className={`text-[11px] font-semibold flex items-center gap-0.5 ${isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-400 hover:text-royal"}`}>
-                عرض الكل <ArrowRight size={10} />
+                عرض الكل <ArrowLeft size={10} />
               </Link>
             </div>
             {casesView === "loading" ? (
@@ -993,7 +1005,7 @@ export default function ClientDetailPage() {
                         <p className={`text-[10px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{c.date}</p>
                       </div>
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${isDark ? "bg-white/[0.06]" : "bg-slate-100"} ${st.text}`}>{st.label}</span>
-                      <ArrowRight size={12} className={`flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ${isDark ? "text-zinc-500" : "text-slate-400"}`} />
+                      <ArrowLeft size={12} className={`flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ${isDark ? "text-zinc-500" : "text-slate-400"}`} />
                     </Link>
                   );
                 })}
@@ -1051,7 +1063,10 @@ export default function ClientDetailPage() {
           </motion.div>
 
           {/* N01-7: عقود هذا الموكّل (contracts.lawyer_client_id) — read-only */}
-          <LinkedContractsList lawyerClientId={clientId} isDark={isDark} basePath={base} />
+          {/* A-21: an account with no card has its contracts by the account. */}
+          {client.source === "profile"
+            ? <LinkedContractsList clientUserId={client.clientUserId ?? clientId} isDark={isDark} basePath={base} />
+            : <LinkedContractsList lawyerClientId={clientId} isDark={isDark} basePath={base} />}
         </div>
 
         {/* Right column: Financial position + Notes */}
@@ -1102,7 +1117,25 @@ export default function ClientDetailPage() {
             )}
           </motion.div>
 
-          {/* Confidential notes */}
+          {/* Confidential notes. A-21: they are kept on a client card — an
+              account with no card is offered the card first. */}
+          {client.source === "profile" ? (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22 }}
+            className={`${card} p-4`}>
+            <div className="flex items-center gap-2 mb-2">
+              <Notepad size={15} className="text-amber-500" weight="duotone" />
+              <span className={`text-[13px] font-black ${isDark ? "text-zinc-200" : "text-slate-700"}`}>ملاحظات سرية</span>
+            </div>
+            <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
+              الملاحظات السرية تُحفظ على بطاقة الموكّل، وهذا الحساب بلا بطاقة بعد. أنشئ بطاقة أولاً، ثم أضف ملاحظاتك عليها.
+            </p>
+            <button onClick={createCardForProfile} disabled={creatingCard}
+              className="mt-3 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-bold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] disabled:opacity-50 transition-colors">
+              <IdentificationCard size={13} /> {creatingCard ? "جارٍ الإنشاء…" : "أنشئ بطاقة أولاً"}
+            </button>
+            {createCardError && <p className="mt-1.5 text-[10px] font-semibold text-red-500">{createCardError}</p>}
+          </motion.div>
+          ) : (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22 }}
             className={`${card} overflow-hidden`}>
             <div className={`flex items-center justify-between px-4 py-3 border-b ${isDark ? "border-white/[0.05]" : "border-slate-100"}`}>
@@ -1145,7 +1178,8 @@ export default function ClientDetailPage() {
                           : isDark ? "text-zinc-600" : "text-slate-400"
                       }`}>خاصة بي</button>
                     <button type="button" onClick={() => setNoteVisibility("firm")}
-                      className={`px-2 py-1 rounded-lg font-bold transition-colors ${
+                      disabled={firmNoteReason !== null} title={firmNoteReason ?? undefined}
+                      className={`px-2 py-1 rounded-lg font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                         noteVisibility === "firm"
                           ? isDark ? "bg-white/10 text-white" : "bg-slate-200 text-slate-700"
                           : isDark ? "text-zinc-600" : "text-slate-400"
@@ -1256,6 +1290,7 @@ export default function ClientDetailPage() {
               </div>
             </div>
           </motion.div>
+          )}
 
         </div>
       </div>
