@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import {
   MagnifyingGlass, MapPin, Briefcase,
-  ChatCircle,
   Headset, UserCircle,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
@@ -191,6 +190,11 @@ export default function MicroFindLawyerPage() {
           <p className={`text-[13px] mt-1 ${isDark ? "text-zinc-600" : "text-zinc-400"}`}>
             {fetchError ? "حاول تحديث الصفحة أو المحاولة لاحقاً" : "يتم التحقق من المحامين قبل ظهورهم في الدليل — سيتوفر محامون قريباً"}
           </p>
+          {/* D-14: never a dead end — the consultation form works with no lawyer chosen. */}
+          <Link href="/dashboard/client/consultation/new"
+            className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-[13px] font-bold text-white hover:bg-[#0a3328] transition-colors">
+            <Headset size={15} /> اطلب استشارة
+          </Link>
         </motion.div>
       ) : (
       <>
@@ -277,9 +281,12 @@ export default function MicroFindLawyerPage() {
               </div>
             )}
 
-            {/* Actions */}
+            {/* Actions — D-14 (audit 2026-12-10): «احجز استشارة» opens the
+                consultation form (the shared client intake, open to micro);
+                a bare ?lawyer= keeps it an office booking. No chat icon: this
+                account has no messages page to open. */}
             <div className="flex gap-2">
-              <Link href={`/dashboard/micro/requests?lawyer=${lawyer.id}&type=consult`} className="flex-1" onClick={e => e.stopPropagation()}>
+              <Link href={`/dashboard/client/consultation/new?lawyer=${encodeURIComponent(lawyer.id)}`} className="flex-1" onClick={e => e.stopPropagation()}>
                 {/* `isAcceptingClients` has THREE states and the old code had
                     two: an `undefined` (never answered) rendered as «غير متاح
                     الآن», telling the client this lawyer had declined when the
@@ -294,15 +301,6 @@ export default function MicroFindLawyerPage() {
                 >
                   <Headset size={13} />
                   {lawyer.isAcceptingClients === false ? "لا يستقبل موكلين حالياً" : "احجز استشارة"}
-                </motion.div>
-              </Link>
-              <Link href={`/dashboard/micro/requests?lawyer=${lawyer.id}&type=message`} onClick={e => e.stopPropagation()}>
-                <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
-                    isDark ? "bg-zinc-800 text-zinc-400 hover:text-emerald-400 hover:bg-zinc-700" : "bg-zinc-100 text-zinc-500 hover:text-royal hover:bg-royal/10"
-                  }`}
-                >
-                  <ChatCircle size={17} />
                 </motion.div>
               </Link>
             </div>
@@ -392,7 +390,7 @@ export default function MicroFindLawyerPage() {
                   );
                 })()}
                 <div className="flex gap-2 pt-2">
-                  <Link href={`/dashboard/micro/requests?lawyer=${selectedLawyer.id}&type=consult`} className="flex-1">
+                  <Link href={`/dashboard/client/consultation/new?lawyer=${encodeURIComponent(selectedLawyer.id)}`} className="flex-1">
                     <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}
                       className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-[13px] font-bold bg-[#0B3D2E] text-white cursor-pointer hover:bg-[#0d5238] transition-colors"
                     >

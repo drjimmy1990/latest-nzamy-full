@@ -1,13 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ChatCircle,
   PaperPlaneTilt,
   MagnifyingGlass,
-  Phone,
-  VideoCamera,
   Lock,
   SealCheck,
   Paperclip,
@@ -48,106 +46,13 @@ interface Thread {
   unread: number;
   status: ThreadStatus;
   closedReason?: string;
-  // Follow-up window: lawyer can grant X calls within Y hours after session ends
-  followUpWindow?: {
-    callsRemaining: number;   // how many calls left
-    expiresAt: string;        // human-readable expiry e.g. "غداً الساعة ٢ م"
-    isActive: boolean;        // computed: still within window?
-  };
   messages: Message[];
-  // Whether voice/video call buttons should be shown for this thread
-  // (direct/case rooms — not group/broadcast rooms).
-  supportsCalls?: boolean;
 }
 
-// ─── Call Modal ───────────────────────────────────────────────────────────────
-
-function CallModal({
-  type,
-  lawyerName,
-  caseId,
-  followUpWindow,
-  onClose,
-}: {
-  type: "voice" | "video";
-  lawyerName: string;
-  caseId: string;
-  followUpWindow?: Thread["followUpWindow"];
-  onClose: () => void;
-}) {
-  const hasActiveFollowUp = followUpWindow?.isActive && (followUpWindow.callsRemaining ?? 0) > 0;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <motion.div
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
-        className="bg-white dark:bg-[#1e2530] rounded-2xl shadow-xl p-6 w-full max-w-sm mx-4 text-center"
-        dir="rtl"
-      >
-        {hasActiveFollowUp ? (
-          /* ── Active follow-up window ── */
-          <>
-            <div className={`w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center ${type === "voice" ? "bg-emerald-100 dark:bg-emerald-900/40" : "bg-blue-100 dark:bg-blue-900/40"}`}>
-              {type === "voice"
-                ? <Phone size={28} weight="fill" className="text-emerald-600 dark:text-emerald-400" />
-                : <VideoCamera size={28} weight="fill" className="text-blue-600 dark:text-blue-400" />}
-            </div>
-            <h3 className="font-bold text-gray-900 dark:text-white mb-1">
-              {type === "voice" ? "مكالمة متابعة صوتية" : "مكالمة متابعة مرئية"}
-            </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
-              {`منح ${lawyerName} نافذة متابعة — تنتهي ${followUpWindow!.expiresAt}`}
-            </p>
-            <div className="flex items-center justify-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl px-3 py-2 mb-5">
-              <Phone size={12} />
-              <span>متبقي {followUpWindow!.callsRemaining} مكالمة من نافذة المتابعة</span>
-            </div>
-            <div className="flex gap-3">
-              <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-white/10 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                إلغاء
-              </button>
-              <button
-                onClick={onClose}
-                className={`flex-1 py-2.5 rounded-xl text-white text-sm font-bold transition-colors ${
-                  type === "voice" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-blue-600 hover:bg-blue-700"
-                }`}
-              >
-                {type === "voice" ? "اتصل الآن" : "ابدأ المكالمة"}
-              </button>
-            </div>
-          </>
-        ) : (
-          /* ── No active follow-up — prompt to book ── */
-          <>
-            <div className="w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center bg-gray-100 dark:bg-white/8">
-              <Lock size={28} className="text-gray-400" />
-            </div>
-            <h3 className="font-bold text-gray-900 dark:text-white mb-1">المكالمات المباشرة</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
-              لا تتوفر نافذة متابعة نشطة مع {lawyerName} حالياً.
-            </p>
-            <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 rounded-xl px-3 py-2 mb-5">
-              💡 المكالمات متاحة ضمن الاستشارات المدفوعة أو نافذة متابعة ممنوحة من المحامي.
-            </p>
-            <div className="flex gap-3">
-              <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-white/10 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                إلغاء
-              </button>
-              <Link
-                href={`/dashboard/client/consultation`}
-                className="flex-1 py-2.5 rounded-xl bg-[#0B3D2E] text-white text-sm font-bold hover:bg-[#0a3328] transition-colors"
-              >
-                احجز استشارة
-              </Link>
-            </div>
-          </>
-        )}
-      </motion.div>
-    </div>
-  );
-}
+// C-04 (audit 2026-12-10): no voice / video call buttons and no call dialog.
+// The platform has no calling feature, and the dialog's text about calls
+// "within paid consultations" described one that does not exist (the
+// consultation page removed its call buttons for the same reason).
 
 // ─── Closed Thread Banner ─────────────────────────────────────────────────────
 
@@ -208,7 +113,6 @@ export default function MessagesPage() {
       unread: room.unread_count || 0,
       status: "active" as ThreadStatus,
       messages: [],
-      supportsCalls: room.type !== "group",
     }));
     setThreads(mapped);
     setLoading(false);
@@ -235,7 +139,6 @@ export default function MessagesPage() {
   const [activeThreadId, setActiveThreadId] = useState<string>("");
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
-  const [callModal, setCallModal] = useState<null | "voice" | "video">(null);
   const [sendError, setSendError] = useState<string | null>(null);
 
   // Auto-select first thread when loaded
@@ -409,18 +312,6 @@ export default function MessagesPage() {
 
   return (
     <>
-      {/* ── Call Modal ── */}
-      <AnimatePresence>
-        {callModal && (
-          <CallModal
-            type={callModal}
-            lawyerName={activeThread.lawyerName}
-            caseId={activeThread.caseId}
-            followUpWindow={activeThread.followUpWindow}
-            onClose={() => setCallModal(null)}
-          />
-        )}
-      </AnimatePresence>
 
       <div className="flex h-[calc(100vh-4rem)] overflow-hidden" dir="rtl">
 
@@ -517,25 +408,6 @@ export default function MessagesPage() {
             </div>
 
             <div className="flex items-center gap-1">
-              {/* Call buttons — only for threads that support calls (not group/broadcast) */}
-              {!isClosed && activeThread.supportsCalls !== false && (
-                <>
-                  <button
-                    onClick={() => setCallModal("voice")}
-                    className="p-2 rounded-xl text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors"
-                    title="مكالمة صوتية"
-                  >
-                    <Phone size={17} />
-                  </button>
-                  <button
-                    onClick={() => setCallModal("video")}
-                    className="p-2 rounded-xl text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
-                    title="مكالمة مرئية"
-                  >
-                    <VideoCamera size={17} />
-                  </button>
-                </>
-              )}
               {/* The «⋮» overflow button stood here. It was a bare <button>
                   with no onClick and no menu component behind it anywhere in
                   the tree — the universal affordance for "more actions on this
