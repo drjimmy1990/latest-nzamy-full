@@ -27,7 +27,10 @@
 "use client";
 
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
-import { listOk, listFailed, type ListRead } from "@/lib/services/listRead";
+import { listOk, listFailed, type ApiListResponse, type ListRead } from "@/lib/services/listRead";
+import {
+  CASE_PICKER_LIMIT, caseOptionsFromList, caseSearchTerm, type CaseOptionsRead,
+} from "@/lib/services/casesServicePicker";
 import {
   SHARED_CASES,
   getActiveCases as getActiveCasesLocal,
@@ -122,6 +125,45 @@ export async function getCases(opts?: {
   } catch (error) {
     console.error('[Nzamy] getCases API failed:', error);
     return listFailed<SharedCase>();
+  }
+}
+
+/**
+ * A-56 (profile audit 2026-12-10): the lawyer's cases for the finance pickers —
+ * his own `service_requests` case rows (the ids the ledger stores), not the
+ * `cases` table `getCases` reads. Bounded (CASE_PICKER_LIMIT); `q` searches on
+ * the server, so a case past a cut list is still reachable. `cut` says the
+ * server holds more rows than it sent. Rules in casesServicePicker.ts.
+ */
+export async function getLawyerCaseOptions(opts?: {
+  q?: string;
+  /** One client card's cases (the issue form, once a client is picked). */
+  lawyerClientId?: string;
+  timeoutMs?: number;
+}): Promise<CaseOptionsRead> {
+  const term = caseSearchTerm(opts?.q);
+  if (!isSupabaseMode) {
+    // Demo: SHARED_CASES is the backend in that mode.
+    const options = SHARED_CASES
+      .filter((c) => !term || c.title.includes(term))
+      .map((c) => ({ id: String(c.id), title: c.title || "قضية بلا عنوان" }));
+    return { ok: true, options, cut: false };
+  }
+  try {
+    const body = await apiGet<ApiListResponse<Record<string, unknown>>>(
+      "/api/v1/service-requests",
+      {
+        receiver: "lawyer",
+        limit: CASE_PICKER_LIMIT,
+        ...(term ? { q: term } : {}),
+        ...(opts?.lawyerClientId ? { lawyer_client_id: opts.lawyerClientId } : {}),
+      },
+      opts?.timeoutMs ? { timeoutMs: opts.timeoutMs } : undefined,
+    );
+    return caseOptionsFromList(body);
+  } catch (error) {
+    console.error("[Nzamy] getLawyerCaseOptions failed:", error);
+    return { ok: false };
   }
 }
 

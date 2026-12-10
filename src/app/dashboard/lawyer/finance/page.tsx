@@ -23,6 +23,8 @@ import {
   type PickableClient,
 } from "@/lib/services/clientPickOptions";
 import { getContracts, getContract } from "@/lib/services/contractsService";
+import { getLawyerCaseOptions } from "@/lib/services/casesService";
+import { caseSearchNote, caseSearchTerm, withSelectedCase } from "@/lib/services/casesServicePicker";
 import { readInvoiceIntent, initialInvoiceAmount, INVOICE_PAGE } from "@/lib/services/invoiceFromContract";
 // N01-11..14 (owner 17-Nov, Q484): VAT, print on the letterhead, send, void.
 import {
@@ -123,7 +125,6 @@ type CrmClientRow = {
 };
 /** N01-8 / N01-10: a contract the fee statement can bill. */
 type ContractOption = { id: string; title: string; lawyerClientId: string | null; valueSar: number | null };
-type CaseRow = { id?: unknown; title?: unknown; type?: string; metadata?: Record<string, unknown> | null };
 type FinanceRead = {
   invoices?: any[];
   invoicesTotal?: number | null;
@@ -257,11 +258,23 @@ export default function FinancePage() {
   const [clientPickBusy, setClientPickBusy] = useState(false);
   // N01-8 / N01-10: the contract this statement bills (optional).
   const [crmContracts, setCrmContracts] = useState<ContractOption[] | null>(null);
+  // A-56: the contract list is bounded too; when it came back cut, picking a
+  // client reads all of that client's contracts from the server.
+  const [contractsCut, setContractsCut] = useState(false);
   const [newInvContractId, setNewInvContractId] = useState("");
   const [newInvClientId, setNewInvClientId] = useState("");
   const [newInvClientType, setNewInvClientType] = useState<"" | "individual" | "company">("");
   const [clientCases, setClientCases] = useState<Array<{ id: string; title: string }>>([]);
   const [newInvCaseId, setNewInvCaseId] = useState("");
+  // A-56: the case list is bounded. When it came back cut, a search box asks
+  // the server for the rest (`q`); a picked case keeps its title even when a
+  // later search does not return it (caseTitles).
+  const [caseQuery, setCaseQuery] = useState("");
+  const [casesCut, setCasesCut] = useState(false);
+  const [caseResultCut, setCaseResultCut] = useState(false);
+  const [casesSearching, setCasesSearching] = useState(false);
+  const [caseTitles, setCaseTitles] = useState<Record<string, string>>({});
+  const caseSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A-24: a read behind the issue form that failed — said in the form with a
   // retry. The list stays unread (null), so the retry or the next open reads
   // it again instead of keeping an empty picker that looks like "no clients".
@@ -400,6 +413,8 @@ export default function FinancePage() {
           const listed: ContractOption[] = read.items.map((k) => ({ id: k.id, title: k.title || "عقد بدون عنوان", lawyerClientId: k.lawyerClientId, valueSar: k.valueSar }));
           // A contract already put here (opened from «إصدار بيان أتعاب») stays.
           setCrmContracts((prev) => [...listed, ...(prev ?? []).filter((p) => !listed.some((k) => k.id === p.id))]);
+          setContractsCut(read.truncated);
+          if (read.truncated && newInvClientId) loadClientContracts(newInvClientId);
         })
         .catch((err) => {
           console.error("[finance] contracts read failed:", err);
@@ -408,39 +423,60 @@ export default function FinancePage() {
     }
   };
 
+  // A-56: one client card's contracts, read whole (the route filters by the
+  // card), merged into the list — used when the full list came back cut.
+  const loadClientContracts = (clientId: string) => {
+    if (!isSupabaseMode || !clientId) return;
+    void getContracts({ lawyerClientId: clientId, limit: 200 }).then((read) => {
+      if (!read.ok) {
+        setPickerFailed((f) => ({ ...f, contracts: true }));
+        return;
+      }
+      const listed: ContractOption[] = read.items.map((k) => ({ id: k.id, title: k.title || "عقد بدون عنوان", lawyerClientId: k.lawyerClientId, valueSar: k.valueSar }));
+      setCrmContracts((prev) => [...(prev ?? []), ...listed.filter((k) => !(prev ?? []).some((p) => p.id === k.id))]);
+    });
+  };
+
   const retryPickers = () => {
     const casesFailed = pickerFailed.cases === true;
     setPickerFailed({});
     loadPickers();
-    if (casesFailed) loadCases(newInvClientId);
+    if (casesFailed) loadCases(newInvClientId, caseQuery);
   };
 
   // ── قضايا المحامي (كلها، أو قضايا موكّل واحد) ──
+  // A-56: his case rows (getLawyerCaseOptions — the case list's own rule),
+  // bounded; `q` asks the server for a case past a cut list. A failed or
+  // degraded read is said (pickerFailed.cases), never shown as "no cases".
   const casesFor = useRef("");
-  const loadCases = (clientId: string) => {
+  const loadCases = (clientId: string, q = "") => {
     if (!isSupabaseMode) return;
-    casesFor.current = clientId;
+    const term = caseSearchTerm(q);
+    const key = `${clientId}\u0000${term}`;
+    casesFor.current = key;
     setPickerFailed((f) => ({ ...f, cases: false }));
-    apiGet<{ data?: CaseRow[] }>(
-      "/api/v1/service-requests",
-      { receiver: "lawyer", ...(clientId ? { lawyer_client_id: clientId } : {}), limit: 100 },
-      { timeoutMs: READ_TIMEOUT_MS },
-    )
-      .then((res) =>
-        // a slower answer for another client never replaces the current list
-        casesFor.current === clientId && setClientCases(
-          (res?.data ?? [])
-            .filter((r) => {
-              const m = r?.metadata ?? {};
-              return r?.type === "service" && m.task !== true && m.client !== true && m.invoice !== true && m.hearing !== true;
-            })
-            .map((r) => ({ id: String(r.id), title: String(r.title ?? "") })),
-        ),
-      )
-      .catch((err) => {
-        console.error("[finance] client cases read failed:", err);
-        if (casesFor.current === clientId) setPickerFailed((f) => ({ ...f, cases: true }));
-      });
+    setCasesSearching(true);
+    void getLawyerCaseOptions({ lawyerClientId: clientId || undefined, q: term, timeoutMs: READ_TIMEOUT_MS }).then((read) => {
+      // a slower answer for another client or term never replaces the current list
+      if (casesFor.current !== key) return;
+      setCasesSearching(false);
+      if (!read.ok) {
+        console.error("[finance] cases read failed");
+        setPickerFailed((f) => ({ ...f, cases: true }));
+        return;
+      }
+      setCaseTitles((prev) => ({ ...prev, ...Object.fromEntries(read.options.map((c) => [c.id, c.title])) }));
+      setClientCases(read.options);
+      setCaseResultCut(read.cut);
+      if (!term) setCasesCut(read.cut);
+    });
+  };
+
+  // A-56: the search box — debounced, then asked of the server.
+  const searchCases = (q: string) => {
+    setCaseQuery(q);
+    if (caseSearchTimer.current) clearTimeout(caseSearchTimer.current);
+    caseSearchTimer.current = setTimeout(() => loadCases(newInvClientId, q), caseSearchTerm(q) ? 300 : 0);
   };
 
   // ── اختيار موكّل من الدليل: تُقرأ قضاياه ليختار المحامي إحداها ──
@@ -448,7 +484,10 @@ export default function FinancePage() {
     setNewInvClientId(id);
     setNewInvCaseId("");
     setClientCases([]);
+    setCaseQuery("");
+    setCasesCut(false);
     loadCases(id);
+    if (contractsCut) loadClientContracts(id);
   };
 
   // A client the LAWYER picks: a contract of another client does not stay
@@ -549,7 +588,9 @@ export default function FinancePage() {
       setInvoiceError("حدّد نوع العميل: فرد أو شركة.");
       return;
     }
-    const pickedCase = clientCases.find((c) => c.id === newInvCaseId) ?? null;
+    // A-56: a case picked before a later search keeps its title (caseTitles).
+    const pickedCase = clientCases.find((c) => c.id === newInvCaseId)
+      ?? (newInvCaseId ? { id: newInvCaseId, title: caseTitles[newInvCaseId] ?? "" } : null);
 
     const feeNum = parseFloat(newInvFee);
     // قيمة سالبة أو صفرية كانت تمرّ إلى قاعدة البيانات (لا CHECK على
@@ -596,6 +637,8 @@ export default function FinancePage() {
         setNewInvCaseId("");
         setNewInvContractId("");
         setClientCases([]);
+        setCaseQuery("");
+        setCasesCut(false);
 
         // إطلاق كرات الاحتفال بالنجاح
         confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
@@ -1649,6 +1692,12 @@ export default function FinancePage() {
                               <option key={k.id} value={k.id}>{k.title}</option>
                             ))}
                         </select>
+                        {/* A-56: a cut list says where the rest are */}
+                        {contractsCut && !newInvClientId && (
+                          <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            تعرض القائمة أحدث العقود فقط — اختر الموكّل من الدليل لتظهر كل عقوده.
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -1702,9 +1751,23 @@ export default function FinancePage() {
                     )}
 
                     {/* قضية الموكّل المختار (CODE-F21): تُربط بالمعرّف، وعنوانها من القضية نفسها */}
-                    {clientCases.length > 0 && (
+                    {/* A-56: a cut list carries a search box that asks the server */}
+                    {(clientCases.length > 0 || casesCut || caseQuery !== "") && (
                       <div className="space-y-1.5">
                         <label htmlFor="inv-case" className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400">القضية (اختياري):</label>
+                        {(casesCut || caseQuery !== "") && (
+                          <input
+                            type="search"
+                            value={caseQuery}
+                            maxLength={80}
+                            onChange={(e) => searchCases(e.target.value)}
+                            placeholder="ابحث عن قضية بالعنوان أو اسم الموكل…"
+                            aria-label="ابحث عن قضية"
+                            className={`w-full rounded-2xl border px-4 py-2.5 text-[12px] outline-none focus:border-[#C8A762]/50 transition-all text-right ${
+                              isDark ? "border-white/[0.08] bg-zinc-900/60 text-zinc-200" : "border-slate-200 bg-slate-50 text-slate-700"
+                            }`}
+                          />
+                        )}
                         <select
                           id="inv-case"
                           value={newInvCaseId}
@@ -1713,11 +1776,25 @@ export default function FinancePage() {
                             isDark ? "border-white/[0.08] bg-zinc-900/60 text-zinc-200" : "border-slate-200 bg-slate-50 text-slate-700"
                           }`}
                         >
-                          <option value="">— بلا قضية محددة —</option>
-                          {clientCases.map((c) => (
+                          <option value="">{casesSearching ? "جارٍ التحميل…" : "— بلا قضية محددة —"}</option>
+                          {withSelectedCase(
+                            clientCases,
+                            newInvCaseId,
+                            newInvCaseId ? { id: newInvCaseId, title: caseTitles[newInvCaseId] ?? "القضية المختارة" } : null,
+                          ).map((c) => (
                             <option key={c.id} value={c.id}>{c.title}</option>
                           ))}
                         </select>
+                        {(() => {
+                          const note = caseSearchNote({
+                            offered: casesCut || caseQuery !== "",
+                            query: caseQuery,
+                            searching: casesSearching,
+                            resultCount: clientCases.length,
+                            resultCut: caseResultCut,
+                          });
+                          return note ? <p className="text-[11px] text-slate-500 dark:text-zinc-400">{note}</p> : null;
+                        })()}
                       </div>
                     )}
 
