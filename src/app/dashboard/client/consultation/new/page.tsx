@@ -12,7 +12,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
-import { businessIntakeNoticeAr } from "@/lib/services/businessOverview";
+import { businessIntakeNoticeAr, filesForCompany, personalIntakeNoticeAr } from "@/lib/services/businessOverview";
 import { useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
 import { createWorkflowId, createWorkflowRequest, WorkflowApiError } from "@/lib/clientWorkflowRepository";
 import { PROFILE_BOOKING_REFUSED_AR, isProfileBookingLink } from "@/lib/services/profileBooking";
@@ -455,7 +455,7 @@ export default function NewConsultationPage() {
         // `Number(payment.amount) > 0`) from refusing the request outright.
         payment: { amount: payableTotal, status: "not_required" },
         sourcePath: "/dashboard/client/consultation/new",
-        ...(user.businessMembership ? { entityScope: "business" as const } : {}),
+        ...(filesForCompany(user) ? { entityScope: "business" as const } : {}),
         // l26 (owner 2026-12-04): booked from the lawyer's own profile link
         // («اطلب استشارة» / «اطلب هذه الخدمة» there, `fromProfileLink`). The
         // id is sent as the link carried it, resolved or not: the SERVER
@@ -1062,12 +1062,12 @@ export default function NewConsultationPage() {
                   it afterwards. The submit payload says
                   `entityScope: "business"` explicitly; this says the same
                   thing to the person pressing the button. */}
-              {user.businessMembership && (
+              {user.businessMembership && user.businessRole && (
                 <div className={`flex items-start gap-2.5 p-3.5 rounded-xl mb-3 text-[12px] font-semibold leading-relaxed ${
                   isDark ? "bg-white/5 border border-white/10 text-zinc-300" : "bg-slate-50 border border-slate-200 text-slate-700"
                 }`}>
                   <Buildings size={15} weight="fill" className="flex-shrink-0 mt-0.5 text-[#0B3D2E] dark:text-[#C8A762]" />
-                  <span>{businessIntakeNoticeAr(user.businessMembership.entityName)}</span>
+                  <span>{(filesForCompany(user) ? businessIntakeNoticeAr : personalIntakeNoticeAr)(user.businessMembership.entityName)}</span>
                 </div>
               )}
 

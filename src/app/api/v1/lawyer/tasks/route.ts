@@ -17,6 +17,7 @@ import {
   type TaskSubtask,
 } from "@/lib/services/taskMetadata";
 import { readActiveFirmMemberIds, readCallerFirmId, readFirmMemberIdsAnyStatus, resolveDisplayNames } from "./_assignees";
+import { TASK_CHANGED_AR, taskEditDecision } from "./_editRights";
 
 /**
  * /api/v1/lawyer/tasks — Phase 1, step 2 (خطة_البناء_الكاملة §5).
@@ -365,6 +366,20 @@ export async function PATCH(request: NextRequest) {
     if (!taskId) {
       return NextResponse.json({ error: "taskId required" }, { status: 400 });
     }
+    // A-01 (audit 2026-12-10): the owner edits everything; the colleague the
+    // task is assigned to moves its status and ticks its steps; anyone else
+    // who can merely see it is refused — with a reason, before any write.
+    const { data: taskRow, error: readError } = await supabase
+      .from("tasks")
+      .select("owner_user_id, assignee_user_id")
+      .eq("id", taskId)
+      .maybeSingle();
+    if (readError) return dbErrorJson("lawyer/tasks PATCH read", readError);
+    const sentFields = Object.entries({ status, title, priority, category, dueDate, notes, subtasks, assigneeUserId })
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key);
+    const editRight = taskEditDecision({ row: taskRow, callerId: user.id, fields: sentFields });
+    if (!editRight.ok) return NextResponse.json({ error: editRight.error }, { status: editRight.status });
     // ق٢٦-٤: handing a task to a colleague is the paid team; the rest of an edit is free.
     if (taskNeedsOfficePlan({ assigneeUserId, callerId: user.id })) {
       const locked = await officePlanRefusal(supabase, "tasks", auth.userType);
@@ -450,12 +465,17 @@ export async function PATCH(request: NextRequest) {
         .from("tasks")
         .update(update)
         .eq("id", taskId)
-        .eq("owner_user_id", user.id)
+        .eq(editRight.as === "owner" ? "owner_user_id" : "assignee_user_id", user.id)
         .select("id, title, case_request_id, firm_id")
         .maybeSingle();
 
       if (error) {
         return dbErrorJson("lawyer/tasks PATCH", error);
+      }
+      // 0 rows: the task was reassigned or deleted between the read and the
+      // write. Say so — the old route answered success here (A-01).
+      if (!updated) {
+        return NextResponse.json({ error: TASK_CHANGED_AR }, { status: 409 });
       }
 
       if (status !== undefined && updated) {

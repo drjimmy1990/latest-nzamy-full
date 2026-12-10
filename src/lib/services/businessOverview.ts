@@ -34,6 +34,7 @@
 
 import type { LegalRepCapacity } from "@/app/register/client/components/_corporateIdentity";
 import { toArabicDigits } from "./clientDashboardCards.ts";
+import { BUSINESS_REQUEST_ROLES } from "../../constants/entityRouteAccess.ts";
 
 // ─── Company identity ─────────────────────────────────────────────────────────
 
@@ -358,4 +359,35 @@ export function businessIntakeNoticeAr(entityName: unknown): string {
   return name
     ? `سيُقدَّم هذا الطلب باسم ${name}`
     : "سيُقدَّم هذا الطلب باسم شركتك المسجَّلة، لا باسمك الشخصي";
+}
+
+/**
+ * Does this member file a request IN THE COMPANY'S NAME? (audit 2026-12-10, D-01)
+ *
+ * Only a role in BUSINESS_REQUEST_ROLES does (l16 D-10: a seconded counsel or
+ * a compliance officer files as himself). The three company forms used to send
+ * `entityScope: "business"` for ANY active membership; the server refuses an
+ * explicit company scope to those two roles with a 403, so they could file
+ * nothing at all — not even as themselves.
+ *
+ * A role the session could not read → false: no scope is sent and the server
+ * decides from its own, role-filtered membership read, which is the safe side.
+ */
+export function filesForCompany(member: {
+  businessMembership?: unknown;
+  businessRole?: string | null;
+}): boolean {
+  return (
+    Boolean(member.businessMembership) &&
+    typeof member.businessRole === "string" &&
+    (BUSINESS_REQUEST_ROLES as readonly string[]).includes(member.businessRole)
+  );
+}
+
+/** The notice for a member whose role files as himself (see filesForCompany). */
+export function personalIntakeNoticeAr(entityName: unknown): string {
+  const name = accountDisplayName(entityName);
+  return name
+    ? `دورك في ${name} لا يقدّم طلبات باسم الشركة؛ سيُقدَّم هذا الطلب باسمك الشخصي.`
+    : "دورك في الشركة لا يقدّم طلبات باسمها؛ سيُقدَّم هذا الطلب باسمك الشخصي.";
 }

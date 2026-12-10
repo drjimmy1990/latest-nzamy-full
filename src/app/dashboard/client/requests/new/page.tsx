@@ -8,7 +8,7 @@ import {
   Receipt, Paperclip, CaretLeft, PaperPlaneTilt, Info, X, Buildings
 } from "@phosphor-icons/react";
 import { useUser } from "@/hooks/useUser";
-import { businessIntakeNoticeAr } from "@/lib/services/businessOverview";
+import { businessIntakeNoticeAr, filesForCompany, personalIntakeNoticeAr } from "@/lib/services/businessOverview";
 import { PRICE_PENDING_AR, useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
 import { useTheme } from "@/components/ThemeProvider";
 import { useOrderAttachments } from "@/hooks/useOrderAttachments";
@@ -154,7 +154,7 @@ export default function NewRequestWizard() {
         payment: { amount: 0, status: "not_required" },
         sourcePath: "/dashboard/client/requests/new",
         city,
-        ...(user.businessMembership ? { entityScope: "business" as const } : {}),
+        ...(filesForCompany(user) ? { entityScope: "business" as const } : {}),
         // The cast is deliberate and narrow. `WorkflowRequest.metadata` is
         // still typed `Record<string, string | number | boolean | null>`, but
         // that type is stale rather than load-bearing: POST
@@ -351,10 +351,10 @@ export default function NewRequestWizard() {
                 can read it afterwards. The submit payload already says
                 `entityScope: "business"` explicitly; this says the same thing
                 to the person pressing the button. */}
-            {user.businessMembership && (
+            {user.businessMembership && user.businessRole && (
               <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs font-semibold leading-relaxed text-gray-700 dark:border-white/10 dark:bg-white/5 dark:text-gray-300 flex items-start gap-2">
                 <Buildings size={16} weight="fill" className="flex-shrink-0 mt-0.5 text-[#0B3D2E] dark:text-[#C8A762]" />
-                <span>{businessIntakeNoticeAr(user.businessMembership.entityName)}</span>
+                <span>{(filesForCompany(user) ? businessIntakeNoticeAr : personalIntakeNoticeAr)(user.businessMembership.entityName)}</span>
               </div>
             )}
 
