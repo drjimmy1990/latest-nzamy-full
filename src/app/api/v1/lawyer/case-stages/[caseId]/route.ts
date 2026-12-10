@@ -4,6 +4,7 @@ import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
+import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import type { AutoDeadlineResult, AutoDeadlineSummary, LinkedStageDeadline } from "@/lib/services/caseStagesService";
 import {
@@ -212,6 +213,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     // Art. 18: a legal consultant does not plead, so he records no court degree.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
+    // B-05: a firm role that does not open «جلسات المكتب» adds none of these rows.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
+    if (firmRoleRefusal) return firmRoleRefusal;
     const { caseId } = await context.params;
 
     const body = await request.json();

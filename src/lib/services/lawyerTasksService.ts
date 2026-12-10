@@ -55,6 +55,10 @@ export interface LawyerTask {
   assigneeUserId?: string | null;
   /** The assignee's profiles.display_name, resolved server-side; null when unknown. «المحامي المُكلَّف» (owner item 59). */
   assigneeName?: string | null;
+  /** tasks.owner_user_id — who created the task (A-09: a case page lists colleagues' tasks too). */
+  ownerUserId?: string | null;
+  /** The owner's display name when it is not the caller and the server could show it. */
+  ownerName?: string | null;
 }
 
 export interface CreateLawyerTaskInput {

@@ -3,6 +3,7 @@ import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
+import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { hijriLabelAr } from "@/lib/services/hijri";
 import {
@@ -215,6 +216,9 @@ export async function POST(request: NextRequest) {
     // Art. 18: the deadline radar is a court tool; a legal consultant does not plead.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
+    // B-05: a firm role that does not open «جلسات المكتب» adds none of these rows.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
+    if (firmRoleRefusal) return firmRoleRefusal;
     // Owner س٢١٢: court deadlines are «إدارة المكتب» — refused on the free side.
     const locked = await officePlanRefusal(supabase, "deadlines", auth.userType);
     if (locked) return locked;

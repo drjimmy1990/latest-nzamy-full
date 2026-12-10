@@ -52,6 +52,7 @@ const INVENTORY: Record<string, Why> = {
   "src/lib/ai/aiToolsConfig.ts": R("actor.userType from the staff-aware run routes / toolStatus"),
   "src/lib/library/accountAccess.ts": R("pure decision over the staff-aware type accountAccessServer passes"),
   "src/lib/auth/assertCaseWorker.ts": R(ASSERT_ROLE_TYPE),
+  "src/lib/auth/assertFirmCourtWrites.ts": R(ASSERT_ROLE_TYPE),
   "src/lib/auth/verifiedProvider.ts": R("pure decision over a passed type (assertCaseWorker / staff-aware run routes)"),
   "src/lib/auth/verifiedProviderRead.ts": R("type passed by ai/runs + tool-status (staff-aware) and licenceGate (checkout plans by type; no admin plan)"),
   "src/lib/auth/verifiedProviderServer.ts": R("requireVerifiedProvider(user.id, auth.userType) after assertCaseWorker / assertRole(['lawyer','firm'])"),

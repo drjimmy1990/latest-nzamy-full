@@ -16,6 +16,8 @@ import {
 import { useRiyadhToday } from "@/hooks/useRiyadhToday";
 import { hearingDisplayState, HEARING_DISPLAY_LABEL_AR, type HearingDisplayState } from "@/lib/services/hearingVocabulary";
 import { allowedHearingActions, HEARING_ACTION_LABEL_AR, type HearingAction } from "@/lib/services/hearingChange";
+import { caseRowRole, hearingActionsForRole } from "@/lib/services/caseRowRights";
+import { firmRoleMayWriteCourtRows } from "@/lib/auth/firmCourtWrites";
 import HearingActionDialog from "../../hearings/_HearingActionDialog";
 import { formatTimeOfDayAr } from "../../hearings/_timeOfDay";
 import {
@@ -254,6 +256,11 @@ interface CaseTask {
   notes?: string;
   /** metadata.subtasks — the checklist shown and ticked under the task here. */
   subtasks: LawyerSubtask[];
+  /** A-09: a case page lists colleagues' tasks too; these decide the row's controls. */
+  ownerUserId?: string | null;
+  assigneeUserId?: string | null;
+  /** The owner's name on a colleague's task; null for the viewer's own. */
+  ownerName: string | null;
 }
 
 function toCaseTask(t: LawyerTask): CaseTask {
@@ -265,6 +272,9 @@ function toCaseTask(t: LawyerTask): CaseTask {
     dueDate: t.dueDate ?? null,
     notes: t.notes,
     subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
+    ownerUserId: t.ownerUserId,
+    assigneeUserId: t.assigneeUserId ?? null,
+    ownerName: t.ownerName ?? null,
   };
 }
 
@@ -567,7 +577,12 @@ export default function CaseDetailPage() {
   // links into the court tools); a note says why. Both flags wait for the
   // session, so neither the controls nor the note show for a moment to the
   // wrong lawyer.
-  const courtWritesAllowed = !user.loading && user.practiceKind !== "consultant";
+  // B-05: a firm member whose role does not open «جلسات المكتب» adds no
+  // hearing, stage or deadline either (the three POST routes refuse him).
+  const firmRoleCourtOk = user.userType === "admin"
+    || firmRoleMayWriteCourtRows(user.affiliation?.entityType === "firm" ? user.affiliation.role : null);
+  const courtToolsAllowed = !user.loading && user.practiceKind !== "consultant";
+  const courtWritesAllowed = courtToolsAllowed && firmRoleCourtOk;
   const courtWritesRefused = !user.loading && user.practiceKind === "consultant";
   // Declared here (not beside loadCaseHearings further down) because the
   // `hearings` useMemo below reads it, and hooks below its own declaration
@@ -1397,7 +1412,7 @@ export default function CaseDetailPage() {
                 deadlines: deadlinesRead?.ok === false ? null : caseDeadlines.filter((d) => d.status === "open").map((d) => `${d.dueDate} — ${d.title}`),
               })}
             />
-            {courtWritesAllowed && (
+            {courtToolsAllowed && (
             <Link href="/ai/wargaming"
               className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
               <Robot size={14} />محاكي الخصم
@@ -1820,13 +1835,16 @@ export default function CaseDetailPage() {
                 <div className="space-y-2">
                   {visibleTasks.map((t, i) => {
                     const conf = TASK_STATUS[t.status];
+                    // A-09: a colleague's task on this case is read-only here (PATCH rule).
+                    const taskMovable = caseRowRole(t, user.userId) !== "viewer";
                     return (
                       <motion.div key={t.id}
                         initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
                         className={`${card} p-4 flex items-start gap-3`}>
                         <button onClick={() => cycleTaskStatus(t)}
-                          title="تغيير حالة المهمة"
-                          className={`mt-0.5 w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center border transition-colors ${
+                          disabled={!taskMovable}
+                          title={taskMovable ? "تغيير حالة المهمة" : "يغيّر حالتها صاحبها أو من أُسندت إليه"}
+                          className={`mt-0.5 w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center border transition-colors disabled:cursor-default ${
                             t.status === "done"
                               ? "border-emerald-400 bg-emerald-500/20"
                               : isDark ? "border-white/[0.14] hover:border-royal" : "border-slate-300 hover:border-royal"
@@ -1841,6 +1859,11 @@ export default function CaseDetailPage() {
                             <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${conf.color}`}>{conf.label}</span>
                             {t.priority === "urgent" && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-red-500/10 text-red-500">عاجلة</span>}
                             {t.priority === "high" && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-500">عالية</span>}
+                            {t.ownerName && (
+                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${isDark ? "bg-white/[0.06] text-zinc-400" : "bg-slate-100 text-slate-500"}`}>
+                                مهمة {t.ownerName}
+                              </span>
+                            )}
                           </div>
                           {t.notes && (
                             <p className={`text-[11px] mt-1 ${isDark ? "text-zinc-500" : "text-slate-400"}`}>{t.notes}</p>
@@ -1882,7 +1905,8 @@ export default function CaseDetailPage() {
                                 <div className="space-y-1">
                                   {t.subtasks.map(sub => (
                                     <button key={sub.id} onClick={() => toggleCaseSubtask(t, sub.id)}
-                                      title="تغيير حالة الخطوة"
+                                      disabled={!taskMovable}
+                                      title={taskMovable ? "تغيير حالة الخطوة" : "يغيّرها صاحب المهمة أو من أُسندت إليه"}
                                       className={`w-full flex items-center gap-2 rounded-lg px-1.5 py-1 text-start transition-colors ${
                                         isDark ? "hover:bg-white/[0.04]" : "hover:bg-slate-50"
                                       }`}>
@@ -1944,7 +1968,7 @@ export default function CaseDetailPage() {
                       {hearingsSortDesc ? "الأحدث أولاً" : "الأقرب أولاً"}
                     </button>
                   )}
-                  {courtWritesAllowed && (
+                  {courtToolsAllowed && (
                   <Link href="/dashboard/lawyer/hearings" title="فتح تقويم الجلسات العام"
                     className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] font-semibold border transition-colors ${isDark ? "border-white/10 text-zinc-400 hover:bg-white/5" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
                     <CalendarCheck size={13} />تقويم الجلسات
@@ -1995,9 +2019,10 @@ export default function CaseDetailPage() {
                   // was printed for a cancelled sitting as much as a held one.
                   const tone = HEARING_STATE_TONE[h.state];
                   const StateIcon = tone.icon;
-                  // N01-18: a hearing a colleague assigned to me — outcome actions only (the PATCH rule).
+                  // N01-18 + A-09: the PATCH rule — the owner does everything, the
+                  // assignee the outcome actions, a colleague on the case only reads.
                   const actions = courtWritesAllowed
-                    ? allowedHearingActions(h.source.status).filter(a => h.source.isOwn !== false || a === "complete" || a === "postpone" || a === "reopen")
+                    ? hearingActionsForRole(caseRowRole(h.source, user.userId), allowedHearingActions(h.source.status))
                     : [];
                   const lastReason = [...(h.source.history ?? [])].reverse().find(e => e.reason)?.reason;
                   return (
@@ -2015,6 +2040,9 @@ export default function CaseDetailPage() {
                         <p className={`text-[13px] font-bold ${h.state === "cancelled" ? "line-through" : ""} ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{h.date}</p>
                         {h.source.time && <span className={`text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>{formatTimeOfDayAr(h.source.time)}</span>}
                         <span className={`text-[10px] px-2 py-0.5 rounded-md ${isDark ? "bg-white/[0.04] text-zinc-500" : "bg-slate-100 text-slate-400"}`}>{h.court}</span>
+                        {h.source.ownerName && (
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${isDark ? "bg-white/[0.06] text-zinc-400" : "bg-slate-100 text-slate-500"}`}>جلسة {h.source.ownerName}</span>
+                        )}
                       </div>
                       <p className={`text-[12px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>{h.result}</p>
                       {lastReason && (
