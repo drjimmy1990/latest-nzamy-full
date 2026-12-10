@@ -4,6 +4,7 @@ import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
+import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import {
   type UiHearingType, type UiUrgency,
@@ -120,7 +121,7 @@ export async function GET(request: NextRequest) {
  *
  * `assigneeUserId` (N01-18, «المحامي المُكلَّف بالجلسة»): null / absent / the
  * caller = the caller attends. Anyone else must be an ACTIVE member of the
- * caller's firm in a pleading role (parseHearingAssignee) — 400 otherwise,
+ * hearing's firm in a pleading role (parseHearingAssignee) — 400 otherwise,
  * and a solo lawyer can name nobody else. The database checks the same
  * (trg_hearings_assignee_member). The assignee gets a notification.
  *
@@ -203,17 +204,6 @@ export async function POST(request: NextRequest) {
       if (refusal) return refusal;
     }
 
-    // Solo lawyer → no firm row → firm_id stays null, exactly what
-    // can_access_case_row's owner arm is for. A lawyer with more than one
-    // active membership gets the first; nothing in this product distinguishes
-    // between two firms for one lawyer today.
-    const firmId = await readCallerHearingFirmId(supabase, user.id);
-    const membership = firmId ? { firm_id: firmId } : null;
-
-    // N01-18: the assignee, bounded by THIS hearing's firm.
-    const parsedAssignee = await parseHearingAssignee(supabase, { assigneeId: assigneeUserId, ownerId: user.id, firmId });
-    if (!parsedAssignee.ok) return NextResponse.json({ error: parsedAssignee.error }, { status: 400 });
-
     // CODE-F17 / LIVE-F28: the link is the case ID, checked against the
     // caller's own cases — never the free text. An id that does not resolve is
     // refused (400), not saved as a silently unlinked hearing. A linked row's
@@ -221,20 +211,36 @@ export async function POST(request: NextRequest) {
     // unlinked row keeps the typed label, which the diary marks «غير مرتبط بقضية».
     const metadata: Record<string, unknown> = {};
     let linkedCaseId: string | null = null;
+    // A-39: a hearing on a case carries the CASE's firm, and only while the
+    // caller is an active member of it (resolveCaseRowFirmId — the rule case
+    // stages and deadlines follow); otherwise it is the owner's own row (null).
+    // A hearing with no case keeps the caller's own firm. On a case, a failed
+    // membership read refuses the write (500); no firm is guessed.
+    let firmId: string | null;
     if (typeof caseRequestId === "string" && caseRequestId.trim()) {
       const linked = await resolveOwnCase(supabase, user.id, caseRequestId.trim());
       if (!linked.ok) return NextResponse.json({ error: linked.error }, { status: linked.status });
       linkedCaseId = linked.id;
       metadata.caseName = linked.title;
-    } else if (caseName && caseName.trim()) {
-      metadata.caseName = caseName.trim();
+      const rowFirm = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
+      if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+      firmId = rowFirm.firmId;
+    } else {
+      if (caseName && caseName.trim()) metadata.caseName = caseName.trim();
+      // Solo lawyer → no firm row → firm_id stays null, exactly what
+      // can_access_case_row's owner arm is for.
+      firmId = await readCallerHearingFirmId(supabase, user.id);
     }
+
+    // N01-18: the assignee, bounded by THIS hearing's firm.
+    const parsedAssignee = await parseHearingAssignee(supabase, { assigneeId: assigneeUserId, ownerId: user.id, firmId });
+    if (!parsedAssignee.ok) return NextResponse.json({ error: parsedAssignee.error }, { status: 400 });
 
     const { data, error } = await supabase
       .from("hearings")
       .insert({
         case_request_id: linkedCaseId,
-        firm_id: membership?.firm_id ?? null,
+        firm_id: firmId,
         owner_user_id: user.id,
         kind: typeToKind(type as UiHearingType),
         title: title.trim(),
@@ -261,7 +267,7 @@ export async function POST(request: NextRequest) {
       supabase,
       kind: RequestEvent.HEARING_CREATED,
       ownerUserId: user.id,
-      firmId: membership?.firm_id ?? null,
+      firmId,
       actorUserId: user.id,
       caseRequestId: linkedCaseId,
       subjectTable: "hearings",
