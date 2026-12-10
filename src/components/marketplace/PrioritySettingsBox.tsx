@@ -22,7 +22,9 @@ interface PriorityData {
   installed: boolean;
 }
 
-export default function PrioritySettingsBox({ isDark }: { isDark: boolean }) {
+// F-09 (profile review 2026-12-10): saving needs settings.write; a role that may
+// only read the window (orders.manage) sees it without inputs or Save.
+export default function PrioritySettingsBox({ isDark, canWrite = true }: { isDark: boolean; canWrite?: boolean }) {
   const [data, setData] = useState<PriorityData | null>(null);
   const [draft, setDraft] = useState<PriorityData | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -83,7 +85,7 @@ export default function PrioritySettingsBox({ isDark }: { isDark: boolean }) {
       {!draft && !msg && <p className={`text-sm ${ts}`}>جارٍ التحميل…</p>}
       {draft && !draft.installed && <p className={`text-sm ${ts}`}>لم تُفعَّل بعد على قاعدة البيانات.</p>}
       {draft && draft.installed && (
-        <div className="space-y-3 text-sm">
+        <fieldset disabled={!canWrite} className="space-y-3 text-sm min-w-0 border-0 p-0 m-0 disabled:opacity-80">
           <label className={`flex flex-wrap items-center gap-2 ${tp}`}>
             المدة
             <select
@@ -139,16 +141,20 @@ export default function PrioritySettingsBox({ isDark }: { isDark: boolean }) {
           </div>
           {data && <p className={`text-xs ${ts}`}>الحالي: {data.minutes ? `${data.minutes.toLocaleString("ar-SA")} دقيقة` : "بلا نافذة"} — {workingHoursAr(data.workingHours)}. لا تُحتسب الإجازات الرسمية.</p>}
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void save()}
-              className="rounded-lg px-3 py-1.5 text-xs font-bold disabled:opacity-50 bg-emerald-600 text-white hover:bg-emerald-700"
-            >
-              حفظ نافذة الأولوية
-            </button>
+            {canWrite ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void save()}
+                className="rounded-lg px-3 py-1.5 text-xs font-bold disabled:opacity-50 bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                حفظ نافذة الأولوية
+              </button>
+            ) : (
+              <span className={`text-xs ${ts}`}>تعديل نافذة الأولوية لقيادة المنصة؛ تُعرض هنا للاطلاع.</span>
+            )}
           </div>
-        </div>
+        </fieldset>
       )}
       {msg && (
         <p role="status" className={`mt-2 text-xs ${msg.ok ? "text-emerald-600" : "text-red-600 dark:text-red-400"}`}>

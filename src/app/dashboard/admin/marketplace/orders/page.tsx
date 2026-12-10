@@ -365,7 +365,7 @@ export default function MarketplaceOrdersPage() {
           </fieldset>
         )}
         {/* l16 س٢٣: the Nezamy priority window (its own route). */}
-        <PrioritySettingsBox isDark={isDark} />
+        <PrioritySettingsBox isDark={isDark} canWrite={canWriteSettings} />
       </section>
 
       {/* 2. Asks */}

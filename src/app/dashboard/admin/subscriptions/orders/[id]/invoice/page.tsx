@@ -14,6 +14,9 @@ const BACK = "/dashboard/admin/subscriptions/orders";
 /** Staff view of any order's tax invoice / receipt (batch l7): the same document the buyer sees. */
 export default async function AdminOrderInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const gate = await requireStaff("payments.read");
+  // F-22 (profile review 2026-12-10): a role read that failed (5xx) is said as such;
+  // only a refusal (401/403) is answered as "not found".
+  if (!gate.ok && gate.response.status >= 500) return <DocumentShell compact backHref={BACK} backLabel="العودة إلى المدفوعات"><p>تعذّر التحقق من صلاحيتك الآن. حدّث الصفحة بعد قليل.</p></DocumentShell>;
   if (!gate.ok) notFound();
   const { id } = await params;
   let result: Awaited<ReturnType<typeof readOrderAsStaffWith>>;

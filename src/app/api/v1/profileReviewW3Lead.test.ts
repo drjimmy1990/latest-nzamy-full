@@ -53,3 +53,13 @@ test("D-13: the company members route calls a failed invite an invitation, not �
   assert.match(route, /addFailed: "تعذّر إرسال الدعوة\. حاول مرة أخرى\.",/);
   assert.doesNotMatch(route, /إضافة العضو/);
 });
+
+test("F-09: the priority window saves only for a role with settings.write; others read it", () => {
+  const box = src("components/marketplace/PrioritySettingsBox.tsx");
+  assert.match(box, /\{ isDark, canWrite = true \}: \{ isDark: boolean; canWrite\?: boolean \}/);
+  assert.match(box, /<fieldset disabled=\{!canWrite\}/);
+  assert.match(box, /\{canWrite \? \(\s*<button[\s\S]*?حفظ نافذة الأولوية[\s\S]*?\) : \(\s*<span[^>]*>تعديل نافذة الأولوية لقيادة المنصة/);
+  const page = src("app/dashboard/admin/marketplace/orders/page.tsx");
+  assert.match(page, /<PrioritySettingsBox isDark=\{isDark\} canWrite=\{canWriteSettings\} \/>/);
+  assert.match(page, /const canWriteSettings = staffMaySee\(staffRole, "settings\.write"\);/);
+});

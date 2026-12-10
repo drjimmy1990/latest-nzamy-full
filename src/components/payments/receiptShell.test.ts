@@ -87,7 +87,7 @@ test("the pages read and gate their documents as before; the beneficiary is read
 
   for (const [file, doc] of [["app/dashboard/admin/subscriptions/orders/[id]/invoice/page.tsx", "<InvoiceDocument view={view} order={result.order} beneficiary={beneficiary}"], ["app/dashboard/admin/subscriptions/orders/[id]/credit-note/page.tsx", "<CreditNoteDocument view={view} note={result.note} beneficiary={beneficiary}"]] as const) {
     const page = read(file);
-    assert.match(page, /const gate = await requireStaff\("payments\.read"\);\s*if \(!gate\.ok\) notFound\(\);/, file);
+    assert.match(page, /const gate = await requireStaff\("payments\.read"\);[\s\S]{0,400}?if \(!gate\.ok && gate\.response\.status >= 500\) return <DocumentShell[^\n]*تعذّر التحقق من صلاحيتك الآن[^\n]*\n\s*if \(!gate\.ok\) notFound\(\);/, file);
     assert.ok(page.includes(doc), file);
     assert.ok(page.indexOf("readOrderBeneficiaryWith(") > page.indexOf("if (!view)"), `${file}: the buyer only after the document`);
   }
