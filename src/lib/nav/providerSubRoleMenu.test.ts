@@ -54,7 +54,7 @@ test("E-05: every other account type's menu is the same array, whatever its sub-
     const built = menu(type);
     assert.ok(built.length > 0, `${type}: a menu was built`);
     for (const loading of [false, true]) {
-      assert.equal(withProviderSubRoleMenu(built, { sessionUserType: type, menuUserType: type, subRole: null, loading }), built, type);
+      assert.equal(withProviderSubRoleMenu(built, { sessionUserType: type, menuUserType: type, subRole: null, loading }), built, String(type));
     }
   }
   // A provider session drawn another type's menu is not touched either.
