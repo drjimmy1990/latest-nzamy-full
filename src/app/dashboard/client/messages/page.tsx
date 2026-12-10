@@ -106,7 +106,8 @@ export default function MessagesPage() {
       lawyerInitial: (room.name || "غ")[0],
       lawyerColor: room.type === "case" ? "bg-emerald-600" : "bg-indigo-600",
       specialty: "",
-      caseTitle: room.name || "",
+      // A-53: the request's own title when the room list carries it.
+      caseTitle: room.request_title?.trim() || room.name || "",
       caseId: room.related_id || "",
       lastMessage: room.last_message?.content || "",
       lastTime: room.last_message?.created_at || "",

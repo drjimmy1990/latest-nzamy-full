@@ -35,6 +35,8 @@ export interface ChatRoom {
   name: string | null;
   type: "direct" | "group" | "case";
   related_id?: string;
+  /** A-53: the title of the room's request, read by GET /api/v1/chat/rooms; null when unknown. */
+  request_title?: string | null;
   created_at: string;
   last_message?: {
     content: string;

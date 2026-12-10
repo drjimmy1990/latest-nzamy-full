@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { createClient } from "@/lib/supabase/server";
 import { isAuthUnavailable, authUnavailableResponse, frozenAccountResponse } from "@/lib/auth/apiAuth";
-import { createRoomError, parseCreateRoomBody, withRelatedId } from "./_createRoom";
+import { ROOM_TITLE_READ_MAX, createRoomError, parseCreateRoomBody, requestTitleOf, roomRequestIds, titlesById, withRelatedId } from "./_createRoom";
 
 /**
  * GET /api/v1/chat/rooms — List user's chat rooms with last message preview
@@ -65,6 +65,28 @@ export async function GET(request: NextRequest) {
     return dbErrorJson("chat/rooms GET", error);
   }
 
+  // A-53: each room's request title, read once for the whole page with the
+  // caller's own client — RLS decides which titles he may see. A request he
+  // cannot read, a room with no request, or a failed read leaves the title
+  // null (the screens keep their generic name); a failure is logged and does
+  // not fail the list.
+  // Capped like every `.in()` list here (PostgREST's URL ceiling); `limit` is
+  // the caller's, so a huge page names only its first rooms.
+  const requestIds = roomRequestIds(rooms ?? []).slice(0, ROOM_TITLE_READ_MAX);
+  let titles: Map<string, string> | null = new Map();
+  if (requestIds.length > 0) {
+    const { data: titleRows, error: titleError } = await supabase
+      .from("service_requests")
+      .select("id, title")
+      .in("id", requestIds);
+    if (titleError) {
+      console.error("[chat/rooms GET] request titles read failed:", titleError.message, titleError.code);
+      titles = null;
+    } else {
+      titles = titlesById(titleRows ?? []);
+    }
+  }
+
   // Fetch last message for each room.
   //
   // A failure here is deliberately NOT fatal — losing one room's preview line
@@ -92,7 +114,7 @@ export async function GET(request: NextRequest) {
         );
       }
 
-      return { ...withRelatedId(room), last_message: lastMessage };
+      return { ...withRelatedId(room), request_title: requestTitleOf(room, titles), last_message: lastMessage };
     }),
   );
 

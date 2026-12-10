@@ -17,12 +17,11 @@
  * Honest states only: a failed read says so; it is never shown as «لا رسائل».
  */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChatCircle, PaperPlaneTilt, Warning } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useChat } from "@/hooks/useChat";
-import { apiGet, isSupabaseMode } from "@/lib/services/api";
 import type { ChatRoom } from "@/lib/services/chatService";
 import { useUser } from "@/hooks/useUser";
 
@@ -40,26 +39,10 @@ export default function LawyerMessagesPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  // A-53: each room carries its request's id; the room is named after that
-  // request's own title, read once from his request list. A room whose
-  // request is not in that list keeps the generic name (its date stays below).
-  const [roomTitles, setRoomTitles] = useState<Map<string, string> | null>(null);
-  useEffect(() => {
-    if (!isSupabaseMode) return;
-    let alive = true;
-    apiGet<{ data?: Array<{ id?: unknown; title?: unknown }> }>("/api/v1/service-requests", { receiver: "lawyer", limit: 100 })
-      .then((res) => {
-        if (!alive) return;
-        const titles = new Map<string, string>();
-        for (const r of res?.data ?? []) {
-          if (typeof r?.id === "string" && typeof r.title === "string" && r.title.trim()) titles.set(r.id, r.title.trim());
-        }
-        setRoomTitles(titles);
-      })
-      .catch(() => { /* the rooms keep the generic name */ });
-    return () => { alive = false; };
-  }, []);
-  const roomTitle = (room: ChatRoom) => (room.related_id && roomTitles?.get(room.related_id)) || "محادثة طلب";
+  // A-53: the room list itself carries each room's request title
+  // (GET /api/v1/chat/rooms reads them with his own session). A room whose
+  // title is unknown keeps the generic name (its date stays below).
+  const roomTitle = (room: ChatRoom) => room.request_title?.trim() || "محادثة طلب";
 
   const card = isDark ? "rounded-2xl border border-white/[0.06] bg-zinc-900/60" : "rounded-2xl border border-slate-100 bg-white";
   const muted = isDark ? "text-zinc-400" : "text-slate-500";

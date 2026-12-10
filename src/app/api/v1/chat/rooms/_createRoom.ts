@@ -80,3 +80,38 @@ export function withRelatedId<T extends { request_id?: string | null; case_id?: 
 ): T & { related_id: string | null } {
   return { ...room, related_id: room.request_id ?? room.case_id ?? null };
 }
+
+// ─── A-53: a room is named after its request ────────────────────────────────
+
+/** The most request ids one title read names (an `.in()` list stays well under the URL ceiling). */
+export const ROOM_TITLE_READ_MAX = 300;
+
+/**
+ * The request ids whose titles name the listed rooms: each room's
+ * `request_id` once. A room tied only to a `case_id` has no request title.
+ */
+export function roomRequestIds(rooms: ReadonlyArray<{ request_id?: string | null; case_id?: string | null }>): string[] {
+  const ids = new Set<string>();
+  for (const r of rooms) {
+    if (typeof r.request_id === "string" && r.request_id.trim()) ids.add(r.request_id);
+  }
+  return [...ids];
+}
+
+/** id → title, from the rows the caller's own read returned (empty titles dropped). */
+export function titlesById(rows: ReadonlyArray<{ id?: unknown; title?: unknown }>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    if (typeof r.id === "string" && typeof r.title === "string" && r.title.trim()) out.set(r.id, r.title.trim());
+  }
+  return out;
+}
+
+/** A room's request title, or null (unknown: no request, not readable, or the read failed). */
+export function requestTitleOf(
+  room: { request_id?: string | null; case_id?: string | null },
+  titles: ReadonlyMap<string, string> | null,
+): string | null {
+  if (!titles || typeof room.request_id !== "string") return null;
+  return titles.get(room.request_id) ?? null;
+}
