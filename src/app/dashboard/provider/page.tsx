@@ -20,6 +20,8 @@ import { useUser } from "@/hooks/useUser";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
 import { isDemoMode } from "@/lib/runtimeMode";
+import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
+import { isLibraryHref } from "@/lib/library/accountAccess";
 import ProviderDashboardPageDemo from "./_demo";
 import { providerHomeLinks, providerRoleLabel } from "./homeLinks";
 
@@ -38,10 +40,15 @@ function ProviderHome() {
   // The quick question is a live tool that tool-status can switch off: no card then.
   const quickAnswerOpen = useToolUsable("quick-answer");
 
+  // E-01: no library card while the library is locked for this account (the
+  // default for providers) or before the lock is answered.
+  const libraryLock = useLibraryAccountLocked();
+  const libraryOpen = !libraryLock.loading && !libraryLock.locked;
+
   const subRole = user.userType === "provider" ? user.subRole : null;
   const roleLabel = providerRoleLabel(subRole);
   const links = providerHomeLinks(subRole, user.active_roles ?? []).filter(
-    (link) => link.tool !== "quick-answer" || quickAnswerOpen !== false,
+    (link) => (link.tool !== "quick-answer" || quickAnswerOpen !== false) && (libraryOpen || !isLibraryHref(link.href)),
   );
 
   const bg = isDark ? "bg-zinc-950" : "bg-slate-50";
