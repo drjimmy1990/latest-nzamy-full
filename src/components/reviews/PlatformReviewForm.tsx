@@ -10,7 +10,7 @@
  * sentence.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { SpinnerGap, Star } from "@phosphor-icons/react";
 import {
   PLATFORM_REVIEW_BODY_MAX,
@@ -32,33 +32,45 @@ export default function PlatformReviewForm({ isDark }: { isDark: boolean }) {
   const [mine, setMine] = useState<Mine | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  // A-59: a failed read of his current review is not "no review yet" — only
+  // an ok `{ review: null }` is. Showing the empty form would invite him to
+  // overwrite a review he may already have.
+  const [readFailed, setReadFailed] = useState(false);
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState("");
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const loadMine = useCallback(async (isAlive: () => boolean = () => true) => {
+    setReadFailed(false);
+    try {
+      const res = await fetch(PLATFORM_REVIEWS_MINE_ENDPOINT, { cache: "no-store" });
+      if (!res.ok) throw new Error(`mine ${res.status}`);
+      const j = (await res.json()) as { review?: Mine | null; unavailable?: boolean };
+      if (!isAlive()) return;
+      setUnavailable(j.unavailable === true);
+      const r = j.review ?? null;
+      setMine(r);
+      if (r) {
+        setRating(r.rating);
+        setBody(r.body);
+        setName(r.displayName ?? "");
+      }
+    } catch {
+      if (isAlive()) setReadFailed(true);
+    } finally {
+      if (isAlive()) setLoaded(true);
+    }
+  }, []);
+
   useEffect(() => {
     let alive = true;
-    fetch(PLATFORM_REVIEWS_MINE_ENDPOINT, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((j: { review?: Mine | null; unavailable?: boolean } | null) => {
-        if (!alive) return;
-        if (j?.unavailable) setUnavailable(true);
-        const r = j?.review ?? null;
-        setMine(r);
-        if (r) {
-          setRating(r.rating);
-          setBody(r.body);
-          setName(r.displayName ?? "");
-        }
-        setLoaded(true);
-      })
-      .catch(() => alive && setLoaded(true));
+    void loadMine(() => alive);
     return () => {
       alive = false;
     };
-  }, []);
+  }, [loadMine]);
 
   async function submit() {
     setSaving(true);
@@ -86,6 +98,27 @@ export default function PlatformReviewForm({ isDark }: { isDark: boolean }) {
   if (!loaded || unavailable) return null;
 
   const muted = isDark ? "text-zinc-400" : "text-slate-500";
+  if (readFailed) {
+    return (
+      <section
+        dir="rtl"
+        role="alert"
+        className={`rounded-2xl border p-6 ${isDark ? "border-white/[0.06] bg-zinc-900/60" : "border-slate-100 bg-white shadow-sm"}`}
+      >
+        <h2 className={`text-lg font-bold ${isDark ? "text-white" : "text-slate-800"}`}>رأيك في منصة نظامي</h2>
+        <p className={`mt-2 text-xs leading-relaxed ${muted}`}>
+          تعذّر قراءة رأيك الحالي، فلا نعرض النموذج حتى لا يُكتب فوق رأي سابق.
+        </p>
+        <button
+          type="button"
+          onClick={() => void loadMine()}
+          className="mt-3 rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-[#C8A762]"
+        >
+          إعادة المحاولة
+        </button>
+      </section>
+    );
+  }
   const field = `w-full rounded-xl border px-3 py-2 text-sm outline-none ${isDark ? "border-white/10 bg-[#0d1117] text-white" : "border-slate-200 bg-white text-slate-900"}`;
   return (
     <section
