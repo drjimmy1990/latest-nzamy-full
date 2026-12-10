@@ -31,7 +31,7 @@ async function statsForCard(
   supabase: SupabaseClient,
   uid: string,
   card: CardRow,
-): Promise<Stats> {
+): Promise<Stats | null> {
   const orClauses = [`lawyer_client_id.eq.${card.id}`];
   if (card.client_user_id) orClauses.push(`requester_user_id.eq.${card.client_user_id}`);
 
@@ -43,7 +43,8 @@ async function statsForCard(
 
   if (error) {
     console.error("[lawyer/clients/[id]] stats query failed:", error.message, error.code);
-    return zeroStats();
+    // A-22: a failed count is not «0 طلبات» — the caller marks it unreadable.
+    return null;
   }
 
   let stats = zeroStats();
@@ -82,7 +83,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
       const stats = await statsForCard(supabase, uid, card as CardRow);
       // Ticket S3: fees only for the author, partners and the finance manager.
       const feesVisible = canSeeClientFees(uid, card as CardRow, await readCallerFirmRoles(supabase, uid));
-      return NextResponse.json({ data: withFeesVisibleTo(cardToDto(card as CardRow, stats), feesVisible) });
+      const dto = withFeesVisibleTo(cardToDto(card as CardRow, stats ?? zeroStats()), feesVisible);
+      return NextResponse.json({ data: stats ? dto : { ...dto, statsUnreadable: true } });
     }
 
     // No card by this id — it may still be a "profile" client: a platform
@@ -367,7 +369,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     )[0];
     const linked = linkTargetUserId ? await propagateLink(supabase, updatedCard.id, linkTargetUserId) : null;
     const stats = await statsForCard(supabase, uid, updatedCard);
-    return NextResponse.json({ data: withFeesVisibleTo(cardToDto(updatedCard, stats), feesVisible), linked });
+    const dto = withFeesVisibleTo(cardToDto(updatedCard, stats ?? zeroStats()), feesVisible);
+    return NextResponse.json({ data: stats ? dto : { ...dto, statsUnreadable: true }, linked });
   } catch (err) {
     console.error("[lawyer/clients/[id] PATCH] Unexpected error:", err);
     return NextResponse.json({ error: "تعذّر حفظ التعديلات." }, { status: 500 });

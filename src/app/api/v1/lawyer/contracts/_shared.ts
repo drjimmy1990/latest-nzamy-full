@@ -277,11 +277,27 @@ export async function profileNames(ids: (string | null | undefined)[]): Promise<
  * earliest pending date. Two RLS-scoped queries; the caller's list is capped
  * (≤ 200) so the `.in()` ceiling (~396 ids) is never reached.
  */
+/** A-22: which of a contract's list counts could not be read. */
+export type UnreadableContractCount = "versions" | "obligations";
+type ListExtra = { versionsCount: number; pendingObligations: number; nextDueOn: string | null; countsUnreadable?: UnreadableContractCount[] };
+
+function markUnreadable(out: Map<string, ListExtra>, part: UnreadableContractCount): void {
+  for (const e of out.values()) e.countsUnreadable = [...(e.countsUnreadable ?? []), part];
+}
+
+/**
+ * A-22: the DTO with `countsUnreadable` when a count read failed, so the list
+ * says «—» instead of «لا نسخ مرفوعة». Unchanged when every count was read.
+ */
+export function withUnreadableCounts<T extends object>(dto: T, extra: { countsUnreadable?: UnreadableContractCount[] } | undefined): T & { countsUnreadable?: UnreadableContractCount[] } {
+  return extra?.countsUnreadable?.length ? { ...dto, countsUnreadable: extra.countsUnreadable } : dto;
+}
+
 export async function contractListExtras(
   supabase: SupabaseClient,
   contractIds: string[],
-): Promise<Map<string, Pick<ContractExtras, "versionsCount" | "pendingObligations" | "nextDueOn">>> {
-  const out = new Map<string, { versionsCount: number; pendingObligations: number; nextDueOn: string | null }>();
+): Promise<Map<string, Pick<ContractExtras, "versionsCount" | "pendingObligations" | "nextDueOn"> & { countsUnreadable?: UnreadableContractCount[] }>> {
+  const out = new Map<string, ListExtra>();
   for (const id of contractIds) out.set(id, { versionsCount: 0, pendingObligations: 0, nextDueOn: null });
   if (contractIds.length === 0) return out;
 
@@ -289,8 +305,14 @@ export async function contractListExtras(
     supabase.from("contract_versions").select("contract_id").in("contract_id", contractIds),
     supabase.from("contract_obligations").select("contract_id, due_on").eq("status", "pending").in("contract_id", contractIds),
   ]);
-  if (versions.error) console.error("[contracts/_shared] versions count failed:", versions.error.message, versions.error.code);
-  if (obligations.error) console.error("[contracts/_shared] obligations count failed:", obligations.error.message, obligations.error.code);
+  if (versions.error) {
+    console.error("[contracts/_shared] versions count failed:", versions.error.message, versions.error.code);
+    markUnreadable(out, "versions");
+  }
+  if (obligations.error) {
+    console.error("[contracts/_shared] obligations count failed:", obligations.error.message, obligations.error.code);
+    markUnreadable(out, "obligations");
+  }
 
   for (const v of (versions.data ?? []) as { contract_id: string }[]) {
     const e = out.get(v.contract_id); if (e) e.versionsCount += 1;

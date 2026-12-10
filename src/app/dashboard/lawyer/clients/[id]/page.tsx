@@ -624,6 +624,8 @@ export default function ClientDetailPage() {
   }
 
   // ── Ready ──────────────────────────────────────────────────────────────────
+  // A-22: the request counts could not be read — said «—», never 0.
+  const statsUnreadable = (client as LawyerClient & { statsUnreadable?: boolean }).statsUnreadable === true;
   const hasFees = client.feeTotalSar !== null;
   const outstanding = hasFees ? (client.feeTotalSar as number) - (client.feePaidSar ?? 0) : null;
   const payPct = hasFees && (client.feeTotalSar as number) > 0
@@ -920,7 +922,7 @@ export default function ClientDetailPage() {
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 }}
         className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { icon: Gavel,    label: "طلبات نشطة", value: client.activeCount, color: "text-emerald-500", sub: `${client.closedCount} مغلقة` },
+          { icon: Gavel,    label: "طلبات نشطة", value: statsUnreadable ? "—" : client.activeCount, color: "text-emerald-500", sub: statsUnreadable ? "تعذّرت القراءة" : `${client.closedCount} مغلقة` },
           {
             icon: ChatDots,
             label: "الاستشارات",

@@ -255,7 +255,11 @@ export default function LawyerContractsPage() {
         <div className="space-y-2.5">
           {filtered.map((c, i) => {
             const expiry = contractExpiryForStatus(c.status, c.endsOn);
-            const obligationsLine = c.pendingObligations > 0 ? countPhraseAr(c.pendingObligations, OBLIGATIONS_FORMS) : null;
+            // A-22: a count the server could not read is «—», never «لا نسخ مرفوعة».
+            const unreadableCounts = (c as Contract & { countsUnreadable?: string[] }).countsUnreadable ?? [];
+            const obligationsLine = unreadableCounts.includes("obligations")
+              ? "الالتزامات القائمة: —"
+              : c.pendingObligations > 0 ? countPhraseAr(c.pendingObligations, OBLIGATIONS_FORMS) : null;
             return (
               <motion.div key={c.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}>
                 <Link
@@ -286,7 +290,7 @@ export default function LawyerContractsPage() {
                       {c.counterpartyName && <span>{c.counterpartyName}</span>}
                       {c.valueSar !== null && <span className="font-bold text-[#C8A762]">{formatSarAr(c.valueSar)}</span>}
                       {c.endsOn && <span>حتى {formatGregorianAr(c.endsOn)}</span>}
-                      <span>{countPhraseAr(c.versionsCount, VERSIONS_FORMS)}</span>
+                      <span>{unreadableCounts.includes("versions") ? "النسخ: —" : countPhraseAr(c.versionsCount, VERSIONS_FORMS)}</span>
                     </div>
                     {obligationsLine && (
                       <p className={`mt-1.5 text-[11px] font-semibold ${isDark ? "text-amber-400" : "text-amber-600"}`}>
