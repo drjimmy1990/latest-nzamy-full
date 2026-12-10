@@ -139,3 +139,15 @@ test("the issue form: a cut contract list offers a title search and reads the pi
   assert.match(page, /if \(contractsCut && newInvClientId\) loadClientContracts\(newInvClientId\);/);
   assert.match(page, /لا توجد عقود مطابقة\./);
 });
+
+test("the issue form: a failed search is said under its own box, and its retry asks the same thing again", () => {
+  const page = read("app/dashboard/lawyer/finance/page.tsx");
+  assert.match(page, /onClick=\{\(\) => loadCaseSearch\(newInvClientId, caseSearchTerm\(caseQuery\)\)\}/);
+  assert.match(page, /onClick=\{\(\) => loadContractSearch\(caseSearchTerm\(contractQuery\)\)\}/);
+  assert.match(page, /onClick=\{\(\) => loadClientContracts\(newInvClientId\)\}/);
+  // the searches do not raise the form-wide flag, whose retry re-reads only the first lists
+  for (const fn of ["const loadCaseSearch = ", "const loadContractSearch = ", "const loadClientContracts = "]) {
+    const body = page.slice(page.indexOf(fn), page.indexOf("\n  };", page.indexOf(fn)));
+    assert.doesNotMatch(body, /setPickerFailed/, fn);
+  }
+});

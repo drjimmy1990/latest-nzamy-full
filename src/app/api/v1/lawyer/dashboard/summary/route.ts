@@ -449,7 +449,8 @@ export async function GET() {
     // (RLS hides it) is not his market case: false, as the server's own
     // exemption (marketCasesExempt) treats it. A failed read is `null` for
     // every row and listed in `degraded`; the home says so and guesses
-    // neither way. Only the boolean leaves this route.
+    // neither way. Only the boolean leaves this route. The id list is small:
+    // at most 4 recent cases + 50 hearings + 10 deadlines.
     const recentCaseRows = workspace !== null && workspace.length < WORKSPACE_WINDOW
       ? recentCaseRowsOf(summaryCaseRows(workspace))
       : [];

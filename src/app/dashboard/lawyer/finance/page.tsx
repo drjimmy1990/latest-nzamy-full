@@ -269,6 +269,9 @@ export default function FinancePage() {
   const [contractResultCut, setContractResultCut] = useState(false);
   const [contractsSearching, setContractsSearching] = useState(false);
   const contractSearchFor = useRef("");
+  // A-56: a failed search (or a failed read of one client's contracts) is said
+  // under its own box, with a retry that asks the same thing again.
+  const [searchFailed, setSearchFailed] = useState<{ cases?: boolean; contracts?: boolean; clientContracts?: boolean }>({});
   const contractSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [newInvContractId, setNewInvContractId] = useState("");
   const [newInvClientId, setNewInvClientId] = useState("");
@@ -435,9 +438,10 @@ export default function FinancePage() {
   // card), merged into the list — used when the full list came back cut.
   const loadClientContracts = (clientId: string) => {
     if (!isSupabaseMode || !clientId) return;
+    setSearchFailed((f) => ({ ...f, clientContracts: false }));
     void getContracts({ lawyerClientId: clientId, limit: 200 }).then((read) => {
       if (!read.ok) {
-        setPickerFailed((f) => ({ ...f, contracts: true }));
+        setSearchFailed((f) => ({ ...f, clientContracts: true }));
         return;
       }
       const listed: ContractOption[] = read.items.map((k) => ({ id: k.id, title: k.title || "عقد بدون عنوان", lawyerClientId: k.lawyerClientId, valueSar: k.valueSar }));
@@ -483,18 +487,19 @@ export default function FinancePage() {
   // A-56: a case past the latest 100 — asked of the server by title, client
   // name or court (getLawyerCaseOptions, the case list's own rule). It shares
   // `casesFor` with loadCases, so whichever read was asked last fills the
-  // list; a failed or degraded read is said (pickerFailed.cases).
+  // list; a failed or degraded read is said under the box (searchFailed).
   const loadCaseSearch = (clientId: string, term: string) => {
     if (!isSupabaseMode) return;
     const key = `${clientId}\u0000${term}`;
     casesFor.current = key;
-    setPickerFailed((f) => ({ ...f, cases: false }));
+    setSearchFailed((f) => ({ ...f, cases: false }));
     setCasesSearching(true);
     void getLawyerCaseOptions({ lawyerClientId: clientId || undefined, q: term, timeoutMs: READ_TIMEOUT_MS }).then((read) => {
       if (casesFor.current !== key) return;
       setCasesSearching(false);
       if (!read.ok) {
-        setPickerFailed((f) => ({ ...f, cases: true }));
+        setClientCases([]);
+        setSearchFailed((f) => ({ ...f, cases: true }));
         return;
       }
       setCaseTitles((prev) => ({ ...prev, ...Object.fromEntries(read.options.map((c) => [c.id, c.title])) }));
@@ -512,6 +517,7 @@ export default function FinancePage() {
       if (term) loadCaseSearch(newInvClientId, term);
       else {
         setCasesSearching(false);
+        setSearchFailed((f) => ({ ...f, cases: false }));
         loadCases(newInvClientId);
       }
     }, term ? 300 : 0);
@@ -523,6 +529,7 @@ export default function FinancePage() {
   const loadContractSearch = (term: string) => {
     if (!isSupabaseMode) return;
     contractSearchFor.current = term;
+    setSearchFailed((f) => ({ ...f, contracts: false }));
     setContractsSearching(true);
     void apiGet<ApiListResponse<Contract>>("/api/v1/lawyer/contracts", { q: term, limit: 200 }, { timeoutMs: READ_TIMEOUT_MS })
       .then((body) => listFromApi(body))
@@ -531,7 +538,8 @@ export default function FinancePage() {
         if (contractSearchFor.current !== term) return;
         setContractsSearching(false);
         if (!read.ok) {
-          setPickerFailed((f) => ({ ...f, contracts: true }));
+          setContractResults([]);
+          setSearchFailed((f) => ({ ...f, contracts: true }));
           return;
         }
         const listed: ContractOption[] = read.items.map((k) => ({ id: k.id, title: k.title || "عقد بدون عنوان", lawyerClientId: k.lawyerClientId, valueSar: k.valueSar }));
@@ -549,6 +557,7 @@ export default function FinancePage() {
       contractSearchFor.current = "";
       setContractsSearching(false);
       setContractResults(null);
+      setSearchFailed((f) => ({ ...f, contracts: false }));
       return;
     }
     contractSearchTimer.current = setTimeout(() => loadContractSearch(term), 300);
@@ -560,6 +569,7 @@ export default function FinancePage() {
     if (caseSearchTimer.current) clearTimeout(caseSearchTimer.current);
     setCaseQuery("");
     setCasesSearching(false);
+    setSearchFailed((f) => ({ ...f, cases: false, clientContracts: false }));
     if (contractsCut && newInvClientId) loadClientContracts(newInvClientId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newInvClientId]);
@@ -1799,7 +1809,19 @@ export default function FinancePage() {
                             تعرض القائمة أحدث العقود فقط — ابحث بعنوان العقد، أو اختر الموكّل من الدليل لتظهر كل عقوده.
                           </p>
                         )}
-                        {contractResults !== null && !contractsSearching && (contractResults.length === 0 || contractResultCut) && (
+                        {searchFailed.contracts && (
+                          <p role="alert" className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                            تعذّر البحث في العقود.
+                            <button type="button" onClick={() => loadContractSearch(caseSearchTerm(contractQuery))} className="underline underline-offset-2">إعادة المحاولة</button>
+                          </p>
+                        )}
+                        {searchFailed.clientContracts && (
+                          <p role="alert" className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                            تعذّر تحميل كل عقود هذا الموكّل.
+                            <button type="button" onClick={() => loadClientContracts(newInvClientId)} className="underline underline-offset-2">إعادة المحاولة</button>
+                          </p>
+                        )}
+                        {contractResults !== null && !contractsSearching && !searchFailed.contracts && (contractResults.length === 0 || contractResultCut) && (
                           <p className="text-[11px] text-slate-500 dark:text-zinc-400">
                             {contractResults.length === 0 ? "لا توجد عقود مطابقة." : "النتائج أكثر مما يُعرض — زد كلمات البحث."}
                           </p>
@@ -1895,7 +1917,13 @@ export default function FinancePage() {
                             <option key={c.id} value={c.id}>{c.title}</option>
                           ))}
                         </select>
-                        {caseQuery !== "" && (() => {
+                        {searchFailed.cases && (
+                          <p role="alert" className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                            تعذّر البحث في القضايا.
+                            <button type="button" onClick={() => loadCaseSearch(newInvClientId, caseSearchTerm(caseQuery))} className="underline underline-offset-2">إعادة المحاولة</button>
+                          </p>
+                        )}
+                        {caseQuery !== "" && !searchFailed.cases && (() => {
                           const note = caseSearchNote({
                             offered: true,
                             query: caseQuery,
