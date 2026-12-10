@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import {
-  MagnifyingGlass, Download,
+  MagnifyingGlass,
   SignIn, CreditCard, ShieldCheck, Robot,
   Warning, Eye, LockSimple, UserSwitch,
   ArrowSquareOut, CheckCircle, X, ArrowClockwise,
@@ -236,9 +236,8 @@ export default function AuditLogPage() {
           <h1 className={`text-xl font-bold mb-1 ${isDark?"text-white":"text-slate-800"}`}>سجل التدقيق</h1>
           <p className={`text-[12px] ${isDark?"text-zinc-500":"text-slate-400"}`}>كل إجراء في المنصة مسجّل بتوقيته ومنفّذه</p>
         </div>
-        <button className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold ${isDark?"bg-white/[0.04] text-zinc-400 hover:bg-white/[0.08]":"bg-slate-100 text-slate-500 hover:bg-slate-200"} transition-colors`}>
-          <Download size={13}/> تصدير CSV
-        </button>
+        {/* F-08 (audit 2026-12-10): no export button — no route exports the
+            log, and a copy of the loaded page would be a partial log. */}
       </motion.div>
 
       {/* KPI Strip */}

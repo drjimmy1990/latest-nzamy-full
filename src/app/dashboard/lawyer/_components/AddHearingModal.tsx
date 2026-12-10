@@ -19,6 +19,9 @@ import { assigneeOptionLabelAr, formatDurationAr, HEARING_DURATION_LABEL_AR, HEA
 import { createLawyerTask } from "@/lib/services/lawyerTasksService";
 import { riyadhToday } from "@/lib/riyadhDay";
 import { prepTaskDueDate, prepTaskTitle, prepTaskPriority } from "./hearingPrepTask";
+import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
+import { marketLinkableCases } from "@/lib/auth/officeControls";
+import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF, officeAudienceFor, officePlanPhraseAr } from "@/lib/auth/officePlan";
 
 interface Props {
   onClose: () => void;
@@ -60,7 +63,14 @@ const TYPE_OPTIONS: { value: string; label: string }[] = [
 ];
 
 /** A case the general add can link to — the same rows /dashboard/lawyer/cases lists. */
-export interface LinkableCase { id: string; title: string; client: string }
+export interface LinkableCase {
+  id: string;
+  title: string;
+  client: string;
+  /** A-11: who holds the case and who filed it — a market case is free on the free side. */
+  assignedTo?: string | null;
+  requesterUserId?: string | null;
+}
 
 /**
  * CODE-F17 / LIVE-F28: the cases the general add may link a hearing to.
@@ -78,7 +88,13 @@ export async function loadLinkableCases(): Promise<LinkableCase[]> {
   return (rows.data ?? [])
     .filter(isLawyerCaseRow)
     .filter(r => r.status !== "cancelled")
-    .map(r => ({ id: r.id, title: r.title || "قضية بدون عنوان", client: r.requester?.name || "" }));
+    .map(r => ({
+      id: r.id,
+      title: r.title || "قضية بدون عنوان",
+      client: r.requester?.name || "",
+      assignedTo: r.assignedTo ?? null,
+      requesterUserId: (r as { requester_user_id?: string | null }).requester_user_id ?? r.requester?.userId ?? null,
+    }));
 }
 
 export default function AddHearingModal({ onClose, isDark, user, caseRequestId, defaultCaseName, initialDate }: Props) {
@@ -127,7 +143,14 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
     getHearingAssigneeOptions().then(options => { if (!cancelled) setAssigneeOptions(options); });
     return () => { cancelled = true; };
   }, []);
-  const showAssignee = (assigneeOptions?.length ?? 0) > 1;
+  // A-11: on the free side (or while the gate loads) a hearing is free only
+  // on a market case assigned to him and kept to himself — no colleague, no
+  // prep task (a case task is «إدارة المكتب»), no unlinked appointment.
+  // POST /api/v1/lawyer/hearings and /tasks refuse the rest there.
+  const officeGate = useOfficeGateFor("office");
+  const officeLimited = officeGate.locked || officeGate.pending;
+  const showAssignee = !officeLimited && (assigneeOptions?.length ?? 0) > 1;
+  const wantsPrepTask = prepTask && !officeLimited;
   const [prepTaskOutcome, setPrepTaskOutcome] = useState<
     { kind: "created"; dueDate: string } | { kind: "failed" } | null
   >(null);
@@ -158,8 +181,9 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
   // First read: the state already starts at «loading» in the general add.
   useEffect(() => { if (!caseRequestId) void fetchCases(); }, [caseRequestId]);
 
-  const selectedCase = cases?.find(c => c.id === linkedCaseId) ?? null;
-  const visibleCases = (cases ?? []).filter(c => {
+  const linkableCases = marketLinkableCases(cases ?? [], user.userId, officeLimited);
+  const selectedCase = linkableCases.find(c => c.id === linkedCaseId) ?? null;
+  const visibleCases = linkableCases.filter(c => {
     const q = caseQuery.trim();
     return !q || c.title.includes(q) || c.client.includes(q) || c.id === linkedCaseId;
   });
@@ -205,6 +229,12 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
       setError("تعذّر تحديد حسابك. أعد تحميل الصفحة ثم حاول مرة أخرى.");
       return;
     }
+    // A-11: on the free side a hearing belongs to a market case assigned to him.
+    if (officeLimited && !caseRequestId && !linkedCaseId) {
+      setError(`اختر قضية من قضايا السوق المسندة إليك؛ الموعد غير المرتبط بقضية متاح في ${officePlanPhraseAr(officeAudienceFor(user.userType))}.`);
+      setStep(1);
+      return;
+    }
     setSaving(true);
     setError(null);
     setOverlapWarning(null);
@@ -245,7 +275,7 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
         });
         setSaved({ date: created.date, linked: !!created.caseRequestId, caseName: created.caseName });
 
-        if (prepTask && type === "hearing") {
+        if (wantsPrepTask && type === "hearing") {
           const dueDate = prepTaskDueDate(created.date, riyadhToday());
           if (dueDate) {
             try {
@@ -408,7 +438,7 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
                     <div className="space-y-2">
                       <div>
                         <label htmlFor="add-hearing-case" className={`block text-[12px] font-semibold mb-1.5 ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>ربط بقضية (اختياري)</label>
-                        {casesState === "ready" && (cases?.length ?? 0) > 8 && (
+                        {casesState === "ready" && linkableCases.length > 8 && (
                           <input type="search" value={caseQuery} onChange={e => setCaseQuery(e.target.value)}
                             aria-label="ابحث في قضاياك" placeholder="ابحث باسم القضية أو الموكل..." className={`${inputCls} mb-1.5`} />
                         )}
@@ -417,6 +447,7 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
                           <option value="">
                             {casesState === "loading" ? "جارٍ تحميل قضاياك…"
                               : casesState === "error" ? "تعذّر تحميل قضاياك"
+                              : officeLimited ? (linkableCases.length === 0 ? "لا توجد قضايا سوق مسندة إليك" : "— اختر قضية من قضايا السوق المسندة إليك —")
                               : (cases?.length ?? 0) === 0 ? "لا توجد لديك قضايا — موعد غير مرتبط"
                               : "— موعد غير مرتبط بقضية —"}
                           </option>
@@ -431,7 +462,13 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
                           </p>
                         )}
                       </div>
-                      {!linkedCaseId && (
+                      {officeGate.locked && (
+                        <p className={`text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                          في الباقة المجانية تُضاف الجلسات لقضايا السوق المسندة إليك فقط.{" "}
+                          <a href={OFFICE_PLAN_PRICING_HREF} className="font-bold underline">{OFFICE_PLAN_LINK_AR}</a>
+                        </p>
+                      )}
+                      {!linkedCaseId && !officeLimited && (
                         <div>
                           <label htmlFor="add-hearing-label" className={`block text-[12px] font-semibold mb-1.5 ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>وصف الموعد (اختياري)</label>
                           <input id="add-hearing-label" type="text" value={caseName} onChange={e => setCaseName(e.target.value)}
@@ -551,7 +588,7 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
                     <label className={`block text-[12px] font-semibold mb-1.5 ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>ملاحظات والتزامات</label>
                     <textarea rows={3} value={notes} onChange={e => setNotes(e.target.value)} placeholder="أي مستندات مطلوبة للصياغة؟" className={`${inputCls} resize-none`} />
                   </div>
-                  {isSupabaseMode && type === "hearing" && (
+                  {isSupabaseMode && type === "hearing" && !officeLimited && (
                     <label className={`flex items-center gap-2 text-[12px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
                       <input
                         type="checkbox"

@@ -6,6 +6,8 @@ import { useUser } from "@/hooks/useUser";
 import Link from "next/link";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
 import { isDemoMode } from "@/lib/runtimeMode";
+import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
+import { isLibraryHref } from "@/lib/library/accountAccess";
 import {
   ShieldCheck, ArrowLeft, CurrencyCircleDollar,
   ArrowUpRight, ShieldChevron,
@@ -73,12 +75,19 @@ export default function NGODashboard() {
   const complianceLog: typeof COMPLIANCE_LOG = isDemoMode ? COMPLIANCE_LOG : [];
   const donations: typeof RECENT_DONATIONS = isDemoMode ? RECENT_DONATIONS : [];
 
+  // E-01: the library is closed to NGO accounts by default. Its link goes
+  // while it is locked or not yet answered; so does the first-visit banner,
+  // whose text and actions offer the library.
+  const libraryLock = useLibraryAccountLocked();
+  const libraryOpen = !libraryLock.loading && !libraryLock.locked;
+  const sections = SECTIONS.filter((section) => libraryOpen || !isLibraryHref(section.href));
+
   return (
     <div className={`${bg} min-h-[100dvh] pb-20`} dir="rtl">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-10">
 
         {/* -- Onboarding Welcome (first-visit only) -- */}
-        <OnboardingBanner role="ngo" name={user.name} isDark={isDark} />
+        {libraryOpen && <OnboardingBanner role="ngo" name={user.name} isDark={isDark} />}
 
         {/* ── Asymmetric Header ─────────────────────────────────────────────── */}
         <motion.div
@@ -107,7 +116,7 @@ export default function NGODashboard() {
         <motion.div variants={container} initial="hidden" animate="show" className={`p-6 rounded-[2rem] border ${card}`}>
           <h2 className={`text-sm font-medium mb-4 ${muted}`}>أقسام الجمعية</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-            {SECTIONS.map((lnk) => (
+            {sections.map((lnk) => (
               <Link key={lnk.href} href={lnk.href}
                 className={`flex items-center justify-between w-full py-2.5 px-3 rounded-xl text-sm transition-colors ${
                   isDark ? "text-slate-400 hover:bg-white/5 hover:text-white" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"

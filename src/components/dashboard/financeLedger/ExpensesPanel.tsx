@@ -19,7 +19,7 @@ import { openPendingTab } from "@/lib/ui/pendingTab";
 import { TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { latinAmountInput } from "@/lib/forms/latinDigits";
 
-export default function ExpensesPanel({ isDark, caseId, compact = false }: { isDark: boolean; caseId?: string; compact?: boolean }) {
+export default function ExpensesPanel({ isDark, caseId, compact = false, readOnly = false }: { isDark: boolean; caseId?: string; compact?: boolean; /** Free side (A-11): the rows stay readable; adding, voiding and receipts are refused by the server, so they are not offered. */ readOnly?: boolean }) {
   const t = themeCls(isDark);
   const [rows, setRows] = useState<ExpenseDto[] | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -145,7 +145,7 @@ export default function ExpensesPanel({ isDark, caseId, compact = false }: { isD
             <input type="checkbox" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} /> إظهار الملغاة
           </label>
           <button type="button" className={t.ghost} onClick={load}><ArrowClockwise size={13} /> تحديث</button>
-          <button type="button" className={t.primary} onClick={() => setFormOpen((v) => !v)}><Plus size={14} /> مصروف</button>
+          {!readOnly && <button type="button" className={t.primary} onClick={() => setFormOpen((v) => !v)}><Plus size={14} /> مصروف</button>}
         </div>
       </div>
 
@@ -157,7 +157,7 @@ export default function ExpensesPanel({ isDark, caseId, compact = false }: { isD
         </div>
       )}
 
-      {formOpen && (
+      {formOpen && !readOnly && (
         <form onSubmit={submit} className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl p-3 ${isDark ? "bg-white/[0.03]" : "bg-slate-50"}`}>
           <TargetFields isDark={isDark} pickers={pickers} caseId={fCase} clientId={fClient} onCase={setFCase} onClient={setFClient} fixedCase={!!caseId} />
           <div>
@@ -223,14 +223,14 @@ export default function ExpensesPanel({ isDark, caseId, compact = false }: { isD
                   {r.hasReceipt && (
                     <button type="button" className={t.ghost} onClick={() => view(r.id)}><Eye size={13} /> الإيصال</button>
                   )}
-                  {!r.hasReceipt && r.mine && !r.voided && !r.billed && (
+                  {!readOnly && !r.hasReceipt && r.mine && !r.voided && !r.billed && (
                     <label className={`${t.ghost} cursor-pointer`}>
                       <Paperclip size={13} /> {busyId === r.id ? "جارٍ الرفع…" : "إرفاق إيصال"}
                       <input type="file" accept={LICENCE_ACCEPT} className="hidden" disabled={busyId === r.id}
                         onChange={(e) => attach(r.id, e.target.files?.[0] ?? null)} />
                     </label>
                   )}
-                  {!r.voided && voidId !== r.id && (
+                  {!readOnly && !r.voided && voidId !== r.id && (
                     <button type="button" className={t.ghost} onClick={() => setVoidId(r.id)}>إلغاء</button>
                   )}
                 </div>

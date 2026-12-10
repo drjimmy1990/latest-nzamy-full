@@ -23,6 +23,8 @@ import {
   type ConsultationStatus,
 } from "@/lib/services/consultationVocabulary";
 import ConsultationActionModal, { type ConsultationAction } from "./ConsultationActionModal";
+import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
+import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
 import { RequestZipDownloadButton } from "@/components/attachments/ZipDownloadButton";
 
 /**
@@ -84,6 +86,8 @@ function formatDateTimeAr(iso: string | null): string | null {
 
 export default function ConsultationDetail({ consultationId, isDark, basePath }: Props) {
   const user = useUser();
+  // A-12: the client card is a page OfficePlanGuard locks on the free side.
+  const officeGate = useOfficeGateFor("office");
 
   // ── The consultation itself ──
   const [consultation, setConsultation] = useState<LawyerConsultation | null>(null);
@@ -482,6 +486,7 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
                 className={`inline-flex items-center gap-1.5 mt-1 text-[11px] font-bold hover:underline ${isDark ? "text-emerald-300" : "text-emerald-700"}`}
               >
                 <IdentificationCard size={12} /> بطاقة الموكّل
+                {officeGate.locked && <OfficeLockChip plan={officeLockAudienceOf(user.userType)} />}
               </Link>
             )}
           </motion.div>

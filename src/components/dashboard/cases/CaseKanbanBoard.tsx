@@ -109,7 +109,8 @@ export default function CaseKanbanBoard({
     <div className="space-y-3">
       {/* Group selector */}
       <div className={`flex gap-1.5 flex-wrap p-1 rounded-2xl w-fit ${isDark ? "bg-zinc-800/60" : "bg-slate-100"}`}>
-        {GROUPS.map((g) => (
+        {/* «عضو الفريق» only when the list knows a team member (A-05). */}
+        {GROUPS.filter((g) => g.k !== "team" || teamMembers.length > 0).map((g) => (
           <button key={g.k} onClick={() => onGroupByChange(g.k)}
             className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all ${
               groupBy === g.k ? isDark ? "bg-zinc-700 text-white" : "bg-white text-[#0B3D2E] shadow-sm" : isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-400 hover:text-slate-600"

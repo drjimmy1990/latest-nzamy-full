@@ -611,8 +611,9 @@ export default function QuizPage() {
         {/* Top Header & Navigation Tabs */}
         {!isZenMode && (
           <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
-            <Link href="/academy" className={`flex items-center gap-2 text-sm font-bold transition-colors ${isDark ? "text-zinc-400 hover:text-white" : "text-zinc-500 hover:text-zinc-900"}`}>
-              <ArrowRight size={16} /> العودة للأكاديمية
+            {/* Profile review G-12: the academy is «قريباً»; the way back is the library. */}
+            <Link href="/laws" className={`flex items-center gap-2 text-sm font-bold transition-colors ${isDark ? "text-zinc-400 hover:text-white" : "text-zinc-500 hover:text-zinc-900"}`}>
+              <ArrowRight size={16} /> المكتبة القانونية
             </Link>
 
             {/* Master Tabs */}

@@ -24,6 +24,7 @@
 
 import { getFirmRouteDecision } from "../../../constants/entityRouteAccess.ts";
 import { isConsultantBlockedPath } from "../../../lib/auth/practiceKind.ts";
+import { firmRoleMayWriteCourtRows } from "../../../lib/auth/firmCourtWrites.ts";
 import type { AffiliationRole } from "@/hooks/useUser";
 
 export type QuickAddItemId = "case" | "hearing" | "client" | "task" | "deadline" | "note" | "ledger";
@@ -72,6 +73,11 @@ export interface QuickAddContext {
    * on his own lawyer dashboard he keeps the items minus the Art. 18 ones.
    */
   firmMember?: boolean;
+  /**
+   * Lawyer dashboard: the session's firm role when he is a firm member (B-05:
+   * a role that does not open «جلسات المكتب» adds no hearing or deadline).
+   */
+  memberFirmRole?: AffiliationRole | string | null;
 }
 
 export function visibleQuickAddItems(ctx: QuickAddContext): QuickAddItemDef[] {
@@ -82,12 +88,33 @@ export function visibleQuickAddItems(ctx: QuickAddContext): QuickAddItemDef[] {
   if (ctx.scope === "lawyer" && ctx.practiceKind === "consultant" && ctx.firmMember !== true) return [];
   return QUICK_ADD_ITEMS.filter((item) => {
     if (ctx.practiceKind === "consultant" && isConsultantBlockedPath(item.routes.lawyer)) return false;
+    if (ctx.scope === "lawyer" && (item.id === "hearing" || item.id === "deadline")
+      && !firmRoleMayWriteCourtRows(ctx.memberFirmRole ?? null)) return false;
     if (ctx.scope === "firm") {
       if (!getFirmRouteDecision(item.routes.firm, (ctx.firmRole ?? null) as AffiliationRole | null).allowed) return false;
       if (item.needsAddCase && !ctx.canAddCase) return false;
     }
     return true;
   });
+}
+
+/**
+ * A-07 (profile audit 2026-12-10): the items whose record the server refuses
+ * on the free side («إدارة المكتب», owner ق٢٦-٤ / ق٢٦-٥). A hearing (a market
+ * case's is free), a personal task and a note stay open.
+ */
+export const OFFICE_PLAN_QUICK_ADD: ReadonlySet<QuickAddItemId> = new Set<QuickAddItemId>(["case", "client", "deadline", "ledger"]);
+
+/**
+ * How the menu draws an item for the office gate (useOfficeGateFor("office")):
+ * "locked" — 🔒 with the plan's name, a link to the plans; "hidden" — not
+ * offered while the gate is still loading; "open" — the item's modal.
+ */
+export function quickAddItemState(id: QuickAddItemId, gate: { locked: boolean; pending: boolean }): "open" | "locked" | "hidden" {
+  if (!OFFICE_PLAN_QUICK_ADD.has(id)) return "open";
+  if (gate.locked) return "locked";
+  if (gate.pending) return "hidden";
+  return "open";
 }
 
 /**

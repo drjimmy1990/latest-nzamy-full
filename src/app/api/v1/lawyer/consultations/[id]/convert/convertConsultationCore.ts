@@ -116,10 +116,22 @@ export function planClientCard(input: {
   lawyerClientId: string | null;
   requesterUserId: string | null;
   callerId: string;
+  /** The consultation's lawyer: a walk-in he booked himself names no client account. */
+  lawyerUserId?: string | null;
 }): ClientCardPlan {
   if (input.lawyerClientId) return { kind: "keep", lawyerClientId: input.lawyerClientId };
   if (!input.requesterUserId || input.requesterUserId === input.callerId) return { kind: "none" };
+  if (isWalkInConsultation({ requesterUserId: input.requesterUserId, lawyerUserId: input.lawyerUserId ?? null })) return { kind: "none" };
   return { kind: "find_or_create", clientUserId: input.requesterUserId };
+}
+
+/**
+ * A-03: a consultation the lawyer booked himself (a walk-in) is stored with
+ * him as the requester; the client is the one typed into the booking
+ * (`service_requests.requester`), not his account.
+ */
+export function isWalkInConsultation(row: { requesterUserId: string | null; lawyerUserId: string | null }): boolean {
+  return !!row.requesterUserId && !!row.lawyerUserId && row.requesterUserId === row.lawyerUserId;
 }
 
 /** What hydrateConsultations shows when it knows no name — never a card name. */

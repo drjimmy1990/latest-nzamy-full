@@ -52,6 +52,7 @@ const INVENTORY: Record<string, Why> = {
   "src/lib/ai/aiToolsConfig.ts": R("actor.userType from the staff-aware run routes / toolStatus"),
   "src/lib/library/accountAccess.ts": R("pure decision over the staff-aware type accountAccessServer passes"),
   "src/lib/auth/assertCaseWorker.ts": R(ASSERT_ROLE_TYPE),
+  "src/lib/auth/assertFirmCourtWrites.ts": R(ASSERT_ROLE_TYPE),
   "src/lib/auth/verifiedProvider.ts": R("pure decision over a passed type (assertCaseWorker / staff-aware run routes)"),
   "src/lib/auth/verifiedProviderRead.ts": R("type passed by ai/runs + tool-status (staff-aware) and licenceGate (checkout plans by type; no admin plan)"),
   "src/lib/auth/verifiedProviderServer.ts": R("requireVerifiedProvider(user.id, auth.userType) after assertCaseWorker / assertRole(['lawyer','firm'])"),
@@ -92,6 +93,8 @@ const INVENTORY: Record<string, Why> = {
   "src/lib/auth/providerSpecialty.ts": R("renders a page shell; its data routes are gated on their own"),
   "src/lib/nav/adminSimulation.ts": R("UI: the admin's own view simulation"),
   "src/lib/nav/shellContext.ts": R("UI: which shell a page draws"),
+  "src/lib/nav/sessionMenuAccess.ts": R("UI: which menu rows a session is drawn; the admin's own menu is built by staff role, and the pages and routes decide"),
+  "src/lib/firm/leaveFirm.ts": R("restrictive UI: an admin is never offered «مغادرة المكتب»; the leave route decides"),
   "src/proxy.ts": R("page shells and the admin MFA redirect; a marketing account must reach /dashboard/admin; data stays with the routes"),
 };
 

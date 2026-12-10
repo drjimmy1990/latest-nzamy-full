@@ -7,6 +7,8 @@ import { Crown, ChartLine, CurrencyCircleDollar, Users, TrendDown, Warning, Tag,
 import { useTheme } from "@/components/ThemeProvider";
 import { TIER_LABELS_AR } from "@/hooks/featureAccess";
 import { ACCOUNT_KIND_SHORT_LABEL_AR, type AccountKindKey } from "@/lib/admin/accountTypeConvert";
+import { useUser } from "@/hooks/useUser";
+import { adminHrefVisible } from "@/lib/auth/adminNavAccess";
 
 /**
  * /dashboard/admin/subscriptions — the live subscriptions (C07, l16).
@@ -58,6 +60,8 @@ function tierLabel(tier: string): string {
 
 export default function AdminSubscriptionsPage() {
   const { isDark } = useTheme();
+  const { staffRole } = useUser();
+  const canEditPrices = adminHrefVisible("/dashboard/admin/pricing", staffRole);
   const [stats, setStats] = useState<Stats | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -115,10 +119,13 @@ export default function AdminSubscriptionsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/dashboard/admin/pricing"
-            className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-bold ${isDark ? "border-white/[0.08] text-zinc-300 hover:bg-zinc-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
-            <Tag size={14} /> إدارة الأسعار
-          </Link>
+          {/* F-11 (audit 2026-12-10): only for a role that may open the pricing page. */}
+          {canEditPrices && (
+            <Link href="/dashboard/admin/pricing"
+              className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-bold ${isDark ? "border-white/[0.08] text-zinc-300 hover:bg-zinc-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+              <Tag size={14} /> إدارة الأسعار
+            </Link>
+          )}
           <Link href="/dashboard/admin/users"
             className="flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-3 py-2 text-[12px] font-bold text-[#C8A762]">
             <UserList size={14} /> إدارة المشتركين

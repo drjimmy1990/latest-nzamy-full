@@ -452,12 +452,8 @@ export default function MicroRequestsPage() {
                 })}
               </div>
 
-              {/* Footer */}
-              <div className={`px-6 py-3 border-t text-center ${isDark ? "border-white/[0.07]" : "border-zinc-100"}`}>
-                <p className={`text-[11px] ${isDark ? "text-zinc-600" : "text-zinc-400"}`}>
-                  جميع الخدمات مضمونة — دفع بعد الرضا
-                </p>
-              </div>
+              {/* D-16 (audit 2026-12-10): no footer promise — no service is
+                  guaranteed and no payment waits for the client's approval. */}
             </motion.div>
           </motion.div>
         )}

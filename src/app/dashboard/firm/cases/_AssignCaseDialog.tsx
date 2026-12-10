@@ -27,9 +27,13 @@ export default function AssignCaseDialog({ caseId, caseTitle, isDark, onClose, o
   const [selected, setSelected] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // B-13: a failed read (the case or the firm's roster) is an error with a retry, never «no members».
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let live = true;
+    setState("loading");
+    setError("");
     getFirmCaseAssignment(caseId)
       .then(d => {
         if (!live) return;
@@ -43,7 +47,7 @@ export default function AssignCaseDialog({ caseId, caseTitle, isDark, onClose, o
         setState("error");
       });
     return () => { live = false; };
-  }, [caseId]);
+  }, [caseId, reload]);
 
   const save = async () => {
     if (!selected || saving) return;
@@ -125,6 +129,13 @@ export default function AssignCaseDialog({ caseId, caseTitle, isDark, onClose, o
         )}
 
         {error && <p className="text-[12px] text-red-500 flex items-center gap-1"><Warning size={12} /> {error}</p>}
+
+        {state === "error" && (
+          <button type="button" onClick={() => setReload(k => k + 1)}
+            className={`px-4 py-2 rounded-xl text-[12px] font-bold cursor-pointer ${isDark ? "bg-zinc-800 text-zinc-200" : "bg-zinc-100 text-zinc-700"}`}>
+            إعادة المحاولة
+          </button>
+        )}
 
         {state === "ready" && data?.assignable && data.canAssign && data.options.length > 0 && (
           <div className="flex gap-2 pt-1">

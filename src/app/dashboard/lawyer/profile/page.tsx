@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { isIndependentConsultantSession } from "@/lib/auth/consultantScope";
+import { practiceTitleAr } from "@/lib/auth/practiceKind";
 import { apiGet, isSupabaseMode } from "@/lib/services/api";
 import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
 import { OverviewTab } from "@/components/dashboard/LawyerProfileForms";
@@ -98,7 +99,7 @@ import ReviewsPanel from "../_components/profile/ReviewsPanel";
 // fields. `roleProfileReadFailed` below is what closes that gap.
 const EMPTY_PROFILE = {
   name: "",
-  title: "محامٍ ومستشار قانوني",
+  // No `title` here: it follows the session's practice kind (practiceTitleAr).
   specialty: "",
   city: "",
   phone: "",
@@ -571,7 +572,7 @@ export default function LawyerProfilePage() {
                   )}
                 </div>
                 <p className={`text-[13px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                  {profileData.title}{profileData.specialty ? ` · ${profileData.specialty}` : ""}
+                  {practiceTitleAr(user.practiceKind)}{profileData.specialty ? ` · ${profileData.specialty}` : ""}
                 </p>
                 {profileData.city && (
                   <div className="flex items-center gap-1 mt-1">

@@ -331,11 +331,13 @@ export default function RequestServicePage() {
         </p>
       </div>
 
-      {/* Pricing note */}
+      {/* Pricing note — C-05 (audit 2026-12-10): prices come from the
+          platform's price book and are confirmed before work starts; nothing
+          here says a lawyer sets a price or that a plan includes a service. */}
       <div className="flex items-start gap-2.5 mb-6 px-4 py-3 rounded-2xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-700/30">
         <Warning size={15} className="text-amber-500 flex-shrink-0 mt-0.5" />
         <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
-          <strong>تنبيه حول الأسعار:</strong> الأسعار المعروضة تقديرية. كل محامٍ يحدد سعره الخاص ويظهر في ملفه الشخصي. خدمات الذكاء الاصطناعي قد تكون مشمولة في باقتك.
+          <strong>تنبيه حول الأسعار:</strong> الأسعار المعروضة تقديرية وتُؤكَّد لك قبل بدء العمل.
         </p>
       </div>
 

@@ -64,6 +64,7 @@ async function resolveClientCard(
     lawyerClientId: row.lawyer_client_id,
     requesterUserId: row.requester_user_id,
     callerId,
+    lawyerUserId: row.lawyer_user_id,
   });
   if (plan.kind === "keep") return { id: plan.lawyerClientId, created: false };
   if (plan.kind === "none") return { id: null, created: false };

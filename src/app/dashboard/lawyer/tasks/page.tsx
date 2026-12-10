@@ -37,6 +37,7 @@ import {
 } from "./_components/taskFilters";
 import { createRowWriteQueue, revertFields, confirmFields } from "./_components/taskWrites";
 import AddTaskModal from "../_components/AddTaskModal";
+import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { toArabicDigits } from "@/lib/services/arabicCount";
 
 // No status translation here any more. Until 2026-09-03 this file carried a
@@ -213,6 +214,9 @@ export default function LawyerTasksPage() {
   // «المحامي المُكلَّف» picker options for every card's edit form, read once
   // here rather than once per card. null (not read, or failed) hides the picker.
   const [assigneeOptions, setAssigneeOptions] = useState<TaskAssigneeOption[] | null>(null);
+  // A-11: a task given to a colleague is «إدارة المكتب» (PATCH refuses it on the
+  // free side), so the cards offer no colleague picker there or while loading.
+  const officeGate = useOfficeGateFor("office");
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -450,7 +454,7 @@ export default function LawyerTasksPage() {
       onStatusChange={onStatusChange}
       onSubtaskToggle={onSubtaskToggle}
       onEditSave={onEditSave}
-      assigneeOptions={assigneeOptions}
+      assigneeOptions={officeGate.locked || officeGate.pending ? null : assigneeOptions}
       timeTracking={timerOpenOn === task.id ? { running: pomodoro.running } : null}
       onTrackTime={onTrackTime}
       draggable={extra?.draggable}

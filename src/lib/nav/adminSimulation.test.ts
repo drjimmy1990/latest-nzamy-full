@@ -202,7 +202,10 @@ test("S6-T17: the shells take the menu sub-role from simulatedNavIdentity, else 
     const c = code(readSrc(r));
     assert.match(c, /const simId = simulatedNavIdentity\(sessionUserType, adminSim, userType\);/, r);
     assert.match(c, /simId \? simId\.governmentRole : governmentRole/, r);
-    assert.match(c, /simId \? simId\.affiliationRole : affiliation\?\.role/, r);
+    // Profile review G-11 changed this pin on purpose: the user's own firm role
+    // reaches the menu through menuEntityRoles (the guard's default when unknown).
+    assert.match(c, /simId \? simId\.affiliationRole : menuRoles\.firmRole/, r);
+    assert.match(c, /const menuRoles = menuEntityRoles\(sessionUserType, businessRole, affiliation\?\.role\);/, r);
     assert.match(c, /simId \? simId\.practiceKind : practiceKind/, r);
   }
   assert.match(code(readSrc("app/dashboard/government/page.tsx")),

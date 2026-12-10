@@ -7,8 +7,6 @@ import {
   Buildings,
   CaretLeft,
   CheckCircle,
-  Database,
-  Gear,
   MagnifyingGlass,
   ShieldCheck,
   Storefront,
@@ -19,6 +17,8 @@ import {
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAdminSettings, type CompanyFeatures } from "@/hooks/useAdminSettings";
+import { useUser } from "@/hooks/useUser";
+import { adminHrefVisible } from "@/lib/auth/adminNavAccess";
 import { buildDefaultCompanyFeatures } from "@/hooks/useAdminSettingsHelper";
 import { isServerCompanyFlag, withServerFlags, type ServerCompanyFlag } from "./serverFlags";
 import {
@@ -107,6 +107,9 @@ function isDepartmentCompany(companySize: BusinessCompanySize) {
 export default function AdminBusinessProfilesPage() {
   const { isDark } = useTheme();
   const { features, updateCompanyFeatures } = useAdminSettings();
+  // F-11 (audit 2026-12-10): the pricing link only for a role that may open it.
+  const { staffRole } = useUser();
+  const canEditPrices = adminHrefVisible("/dashboard/admin/pricing", staffRole);
   const [search, setSearch] = useState("");
   const [companiesState, setCompaniesState] = useState<CompaniesState>({ status: "loading" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -223,17 +226,14 @@ export default function AdminBusinessProfilesPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/dashboard/admin/pricing" className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/[0.05]" : "border-zinc-200 text-zinc-700 hover:bg-zinc-50"}`}>
-            <Storefront size={15} />
-            التسعير والباقات
-          </Link>
-          <button
-            onClick={() => setToast("نموذج ملف الشركة جاهز للتوثيق فقط؛ التصدير والحفظ على الخادم لم يُبنيا بعد.")}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#C8A762] px-4 py-2.5 text-xs font-black text-[#0B3D2E]"
-          >
-            <Database size={15} />
-            معاينة العقد
-          </button>
+          {canEditPrices && (
+            <Link href="/dashboard/admin/pricing" className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/[0.05]" : "border-zinc-200 text-zinc-700 hover:bg-zinc-50"}`}>
+              <Storefront size={15} />
+              التسعير والباقات
+            </Link>
+          )}
+          {/* F-18 (audit 2026-12-10): no button that only prints a notice —
+              nothing exports or stores this profile on the server yet. */}
         </div>
       </div>
 
@@ -467,13 +467,6 @@ export default function AdminBusinessProfilesPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => setToast("ثُبّتت حالة الواجهة في هذا المتصفح فقط؛ الحفظ على الخادم وتسجيله في سجل الإدارة لم يُبنيا بعد.")}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-xs font-black text-[#C8A762]"
-              >
-                <Gear size={15} />
-                تثبيت واجهة محلية
-              </button>
               <Link href="/dashboard/business" className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/[0.05]" : "border-zinc-200 text-zinc-700 hover:bg-zinc-50"}`}>
                 <Buildings size={15} />
                 معاينة بروفيل الشركة
