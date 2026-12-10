@@ -19,6 +19,7 @@ import OfficePlanNotice from "@/components/limits/OfficePlanNotice";
 import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { officeLinkLocked } from "@/lib/auth/officeControls";
+import { caseLinkLocked, marketCaseOf } from "@/components/limits/caseLinkLock";
 import PendingInvitationsBanner from "@/components/dashboard/PendingInvitationsBanner";
 
 // ─── Subscription tiers — REMOVED ─────────────────────────────────────────────
@@ -259,6 +260,9 @@ function LawyerDashboardContent() {
   const officeGate = useOfficeGateFor("office");
   const lockAudience = officeLockAudienceOf(userType);
   const lockChipFor = (href: string) => officeLinkLocked(officeGate.locked, href) ? <OfficeLockChip plan={lockAudience} /> : null;
+  // A-12: a row that opens a case page — locked on the free side unless the
+  // case reached him from the market (the summary's `marketCase`; unknown → no chip).
+  const caseChipFor = (marketCase: boolean | null) => caseLinkLocked(officeGate.locked, marketCase) ? <OfficeLockChip plan={lockAudience} /> : null;
   const today = useRiyadhToday();
   // `activityTab` — REMOVED. It only ever held "all": the «نشاط AI» filter it
   // drove could not match a row, because nothing records AI-tool usage. See the
@@ -499,6 +503,7 @@ function LawyerDashboardContent() {
       date: c.updated_at ? relativeTime(c.updated_at) : null,
       // N06-20: the Arabic name of service_requests.type («خدمة»), never the raw "service".
       type: requestTypeLabelAr(c.type),
+      marketCase: marketCaseOf(c),
     }));
   }, [dashboardData]);
 
@@ -576,6 +581,7 @@ function LawyerDashboardContent() {
       time: h.time,
       typeLabel: h.type ? HEARING_TYPE_LABEL[h.type] ?? null : null,
       location: h.location,
+      marketCase: marketCaseOf(h),
       ...tone[(today ? dayUrgency(today, h.date) : null) ?? "unknown"],
     }));
   }, [dashboardData, isDark, today]);
@@ -603,6 +609,7 @@ function LawyerDashboardContent() {
         // CODE-F16: a deadline opens the deadline (its case's «المهل» tab or
         // the radar), a hearing opens the hearing — never the diary for both.
         href: d.href ?? dashboardItemHref({ source, caseId: d.caseId ?? null }),
+        marketCase: marketCaseOf(d),
       };
     });
   }, [dashboardData, today]);
@@ -741,6 +748,7 @@ function LawyerDashboardContent() {
               }`}
             >
               <Graph size={16} weight="duotone" /> جراف القضايا 🕸️
+              {caseChipFor(recentCases[0].marketCase)}
             </Link>
           ) : (
             <span className="inline-flex" title="لا توجد قضايا بعد لعرض خريطة القضية">
@@ -758,7 +766,7 @@ function LawyerDashboardContent() {
               isDark ? "border-[#C8A762]/30 text-[#C8A762] hover:bg-[#C8A762]/10" : "border-[#C8A762]/40 text-[#C8A762] hover:bg-[#C8A762]/5"
             }`}
           >
-            <Storefront size={16} weight="duotone" /> نشر في السوق
+            <Storefront size={16} weight="duotone" /> سوق الطلبات
           </Link>
           <Link href="/ai/draft"
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0B3D2E]/90 transition-colors"
@@ -866,6 +874,7 @@ function LawyerDashboardContent() {
             className="flex items-center gap-1 text-[12px] font-bold text-red-500 hover:underline flex-shrink-0"
           >
             {soonestUrgent.source === "deadline" ? "فتح المهلة" : "فتح الموعد"} <CaretLeft size={11} />
+            {lockChipFor(soonestUrgent.href)}{caseChipFor(soonestUrgent.marketCase)}
           </Link>
         </motion.div>
       )}
@@ -1131,7 +1140,7 @@ function LawyerDashboardContent() {
           <div className="space-y-2.5">
             {sectionFailed("hearings") ? readFailedBlock() : hearings.length === 0 ? (
               <div className={`text-center py-6 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-                <p className="text-xs">لا توجد جلسات قادمة</p>
+                <p className="text-xs">لا توجد مواعيد قادمة</p>
               </div>
             ) : hearings.map((h) => (
               <Link key={h.id} href={h.href} className={`block p-3.5 rounded-xl border hover:opacity-90 transition ${h.borderColor} ${h.bg}`}>
@@ -1142,6 +1151,7 @@ function LawyerDashboardContent() {
                   </span>
                   <span className="flex items-center gap-1.5">
                     {lockChipFor(h.href)}
+                    {caseChipFor(h.marketCase)}
                     <Gavel size={13} className={h.color} weight="duotone" />
                   </span>
                 </div>
@@ -1189,7 +1199,7 @@ function LawyerDashboardContent() {
                   className={`rounded-xl p-3.5 border ${cfg.border} ${cfg.bg}`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <Link href={d.href} className={`inline-flex items-center gap-1.5 text-[13px] font-bold hover:underline ${cfg.text}`}>{d.label}{lockChipFor(d.href)}</Link>
+                    <Link href={d.href} className={`inline-flex items-center gap-1.5 text-[13px] font-bold hover:underline ${cfg.text}`}>{d.label}{lockChipFor(d.href)}{caseChipFor(d.marketCase)}</Link>
                     {/* `daysLeft` is null only when the stored date will not
                         parse; then the countdown chip is omitted rather than
                         showing «٠ أيام», which would read as "today". */}
@@ -1375,9 +1385,10 @@ function LawyerDashboardContent() {
                     <td className={`py-3.5 text-[12px] ${isDark ? "text-zinc-500" : "text-slate-400"}`}>{c.date ?? ""}</td>
                     <td className="py-3.5 pl-2">
                       <Link href={`/dashboard/lawyer/cases/${c.id}`}
-                        className={`inline-flex items-center justify-center w-7 h-7 rounded-lg transition-all ${isDark ? "text-zinc-600 hover:bg-white/[0.06] hover:text-zinc-300" : "text-slate-300 hover:bg-royal hover:text-white"}`}
+                        className={`inline-flex items-center justify-center gap-1 min-w-7 h-7 rounded-lg transition-all ${isDark ? "text-zinc-600 hover:bg-white/[0.06] hover:text-zinc-300" : "text-slate-300 hover:bg-royal hover:text-white"}`}
                       >
                         <CaretLeft size={14} />
+                        {caseChipFor(c.marketCase)}
                       </Link>
                     </td>
                   </tr>
