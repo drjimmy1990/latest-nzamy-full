@@ -21,6 +21,7 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { isNavbarTransparent, isPastSolidThreshold } from "./navbarChrome";
 import { useAdminView } from "@/hooks/useAdminView";
 import { resolveNavbarUserType } from "@/lib/nav/shellContext";
+import { isDemoMode } from "@/lib/runtimeMode";
 import { navIcon } from "./navIcons";
 import { isHomeHref, isPlainPrimaryClick, markPublicHomeVisit, type ClickLike } from "./homeRedirect";
 
@@ -504,7 +505,11 @@ export default function Navbar() {
   // l21-journal: «المجلة التشريعية» joins the drop-down that lists the library while its switch is on.
   const journalStatus = useJournalStatus();
   const ACTIVE_NAV = withJournalNavLink(getNavForSession(isLoggedIn ? navUserType : null, independentConsultant), journalStatus.enabled);
-  const dashboardHref = getDashboardRoute(navUserType);
+  // Profile review G-14: a signed-in account's «لوحة التحكم» is /dashboard,
+  // which sends it to its own home (dashboard/route.ts) — a firm member to the
+  // firm dashboard. The admin keeps the dashboard of the view he is in, and a
+  // demo build (no server session for /dashboard to read) keeps the old link.
+  const dashboardHref = !isDemoMode && isLoggedIn && userType !== "admin" ? "/dashboard" : getDashboardRoute(navUserType);
 
   // ── Keyboard + click-away handlers ──
   useEffect(() => {

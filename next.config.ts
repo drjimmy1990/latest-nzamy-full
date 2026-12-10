@@ -418,10 +418,11 @@ const nextConfig: NextConfig = {
       { source: "/dashboard/lawyer/promotions", destination: "/dashboard/lawyer/profile", permanent: true },
       { source: "/dashboard/lawyer/promotions/:path*", destination: "/dashboard/lawyer/profile", permanent: true },
       // The provider carried a second copy of the same screen — and a working
-      // one, generating discount links off mock data. Same rule, same
-      // destination shape.
-      { source: "/dashboard/provider/promotions", destination: "/dashboard/provider/profile", permanent: true },
-      { source: "/dashboard/provider/promotions/:path*", destination: "/dashboard/provider/profile", permanent: true },
+      // one, generating discount links off mock data. Same rule. Profile
+      // review G-13 (= E-07): it lands on the provider's home, a working
+      // page (the provider profile page is «قريباً»).
+      { source: "/dashboard/provider/promotions", destination: "/dashboard/provider", permanent: true },
+      { source: "/dashboard/provider/promotions/:path*", destination: "/dashboard/provider", permanent: true },
 
       // ── T28-19 — /dashboard/corporate ────────────────────────────────────
       // The corporate account's dashboard lives at /dashboard/business (the
