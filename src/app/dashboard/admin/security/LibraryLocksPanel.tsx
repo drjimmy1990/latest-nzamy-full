@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, LockSimple, LockSimpleOpen, Plus } from "@phosphor-icons/react";
 import type { LockDto } from "@/lib/library/securityLockAdmin";
-import { MONITOR_SETTINGS_DEFAULTS, type MonitorSettings } from "@/lib/library/monitorSettings";
+import type { MonitorSettings } from "@/lib/library/monitorSettings";
 import { useUser } from "@/hooks/useUser";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 

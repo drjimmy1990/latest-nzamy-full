@@ -29,12 +29,12 @@ const a = (id: string, status: ArticleListItem["status"] = "draft"): ArticleList
   slug: `slug-${id}`,
   title: `t-${id}`,
   status,
-  author: "فريق المحتوى",
+  author: "فريق نظامي القانوني",
 });
 
 test("a database row maps to a list item with no invented SEO score or version", () => {
   const item = rowToListItem({ id: "u1", slug: "s1", title: "عنوان", status: "published", author_name: null, published_at: "2026-12-01" });
-  assert.deepEqual(item, { id: "u1", slug: "s1", title: "عنوان", status: "published", author: "فريق المحتوى", publishedAt: "2026-12-01" });
+  assert.deepEqual(item, { id: "u1", slug: "s1", title: "عنوان", status: "published", author: "فريق نظامي القانوني", publishedAt: "2026-12-01" });
   assert.equal("seoScore" in item, false);
   assert.equal("revision" in item, false);
   // an unknown status reads as a draft, as before

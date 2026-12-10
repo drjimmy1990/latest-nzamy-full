@@ -47,6 +47,15 @@ test("2. the byline is not sent (the routes do not write it) and is shown read-o
   assert.doesNotMatch(authorField, /onChange=/);
 });
 
+test("2. an article with no byline shows the public blog's fallback name", () => {
+  const list = readFileSync(join(import.meta.dirname, "_articleList.ts"), "utf8");
+  const pub = readFileSync(join(import.meta.dirname, "../../../../../constants/platformContent.ts"), "utf8");
+  const shown = /export const DEFAULT_ARTICLE_AUTHOR = "([^"]+)";/.exec(list)?.[1];
+  const blog = /export const BLOG_FALLBACK_AUTHOR = "([^"]+)";/.exec(pub)?.[1];
+  assert.ok(shown && blog, "fixture: both constants found");
+  assert.equal(shown, blog);
+});
+
 test("3. no «قريباً» badge on the working editor", () => {
   assert.doesNotMatch(page, /قريباً/);
 });
