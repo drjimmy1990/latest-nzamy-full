@@ -547,19 +547,23 @@ export default function ClientDashboard() {
   // sub-services in CLIENT_SERVICE_CATALOG (owner ٤٣٣), so no single badge is true for
   // the card. /dashboard/client/services prices each one where it is ordered.
   //
-  // Constant, so no useMemo: it closes over nothing.
+  // No useMemo: it closes over one boolean.
   // Owner ٤١٧ / ٤٤٣ (8 Nov 2026): «صياغة عقد» opened the contract drafter, a
   // lawyer and firm tool now, and «اسأل ذكاء نظامي · قريباً» (/ai/consult, the
   // beta gate) was a pending promise. The two cards are the general guidance
   // tools every account runs (tools.ts REGISTERED_ROLES).
+  //
+  // C-17 (audit 2026-12-10): the quick-question card follows the same tool
+  // switch as the box at the foot of the page — not drawn while the admin
+  // keeps the tool closed for this account (`=== false`; null is not known).
   const QUICK_SERVICES = [
-    {
+    ...(quickAnswerOpen === false ? [] : [{
       label: "سؤال قانوني سريع",
       href: "/ai/assistant?mode=quick",
       icon: Robot,
       color: "from-[#0B3D2E] to-[#1a6b50]",
       desc: "إجابة مستندة إلى الأنظمة",
-    },
+    }]),
     // Owner ١٢٢ (batch l12): the legal opinion is for lawyers and firms only;
     // a client asks a lawyer instead.
     {
@@ -1009,7 +1013,7 @@ export default function ClientDashboard() {
         {/* grid-cols-2, matching the two cards. It was lg:grid-cols-3 for
             «احجز استشارة» (q358) and grid-cols-4 before that for «ابحث عن
             محامٍ»; see the QUICK_SERVICES comment above. */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className={`grid ${QUICK_SERVICES.length > 1 ? "grid-cols-2" : "grid-cols-1"} gap-3`}>
           {QUICK_SERVICES.map((svc) => {
             const Icon = svc.icon;
             return (

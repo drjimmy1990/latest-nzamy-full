@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
+import { useToolUsable } from "@/hooks/useToolUsable";
 import { businessIntakeNoticeAr, filesForCompany, personalIntakeNoticeAr } from "@/lib/services/businessOverview";
 import { useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
 import { createWorkflowId, createWorkflowRequest, WorkflowApiError } from "@/lib/clientWorkflowRepository";
@@ -196,6 +197,12 @@ export default function NewConsultationPage() {
   // that tool directly; the tool shows its points before it runs.
   const AI_QUICK_ANSWER_HREF = "/ai/assistant?mode=quick";
   const AI_QUICK_ANSWER_LINE = "سؤال قانوني سريع · تُعرض كلفته بالنقاط قبل التشغيل";
+  // C-17 (audit 2026-12-10): the admin's tool switch can keep the quick
+  // question closed for this account (null = not known yet). While it is
+  // closed, the AI card that would open it is not drawn — the same rule the
+  // client home applies to its quick-question box and card.
+  const quickAnswerOpen = useToolUsable("quick-answer");
+  const aiCardShown = !(aiConsultSoon && quickAnswerOpen === false);
 
   const [step, setStep] = useState(1);
   const [path, setPath] = useState<ConsultPath | null>(null);
@@ -761,8 +768,9 @@ export default function NewConsultationPage() {
                 كيف تريد استشارتك؟
               </p>
 
-              <div className="grid grid-cols-2 gap-4 mb-6">
-                {/* AI */}
+              <div className={`grid ${aiCardShown ? "grid-cols-2" : "grid-cols-1"} gap-4 mb-6`}>
+                {/* AI — not drawn while the quick question is closed (C-17) */}
+                {aiCardShown && (
                 <motion.button
                   whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
                   onClick={() => { if (aiConsultSoon) { router.push(AI_QUICK_ANSWER_HREF); return; } setPath("ai"); setStep(2); }}
@@ -797,6 +805,7 @@ export default function NewConsultationPage() {
                     بدون حجز
                   </span>
                 </motion.button>
+                )}
 
                 {/* Lawyer */}
                 <motion.button
@@ -834,13 +843,15 @@ export default function NewConsultationPage() {
                 </motion.button>
               </div>
 
-              {/* Comparison note */}
+              {/* Comparison note — only beside the AI card it compares */}
+              {aiCardShown && (
               <div className={`rounded-xl p-3.5 flex items-start gap-2.5 text-[11px] ${isDark ? "bg-white/[0.03] border border-white/[0.06]" : "bg-slate-50 border border-slate-200"}`}>
                 <Info size={13} className={isDark ? "text-zinc-500 flex-shrink-0 mt-0.5" : "text-slate-400 flex-shrink-0 mt-0.5"} />
                 <p className={isDark ? "text-zinc-500" : "text-slate-500"}>
                   الاستشارة مع ذكاء نظامي <strong>لا تُعدّ رأياً قانونياً رسمياً</strong> ولا تصلح أمام المحاكم. لو الموضوع حساس أو يتعلق بنزاع قضائي — نوصي باستشارة محامٍ معتمد.
                 </p>
               </div>
+              )}
             </motion.div>
           )}
 

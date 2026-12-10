@@ -72,3 +72,19 @@ test("C-03: the home says a card could not be read instead of drawing it empty",
   assert.ok(guard > 0);
   assert.match(home.slice(guard, empty), /!appointmentUnavailable/);
 });
+
+test("C-17: a closed quick question is opened neither from the home card nor from the wizard", () => {
+  const home = read("app/dashboard/client/page.tsx");
+  assert.match(home, /const quickAnswerOpen = useToolUsable\("quick-answer"\);/);
+  assert.match(home, /\.\.\.\(quickAnswerOpen === false \? \[\] : \[\{\s*label: "سؤال قانوني سريع",\s*href: "\/ai\/assistant\?mode=quick"/);
+  // the box at the foot keeps its own gate
+  assert.match(home, /\{quickAnswerOpen !== false && \(/);
+  const wizard = read("app/dashboard/client/consultation/new/page.tsx");
+  assert.match(wizard, /const quickAnswerOpen = useToolUsable\("quick-answer"\);/);
+  assert.match(wizard, /const aiCardShown = !\(aiConsultSoon && quickAnswerOpen === false\);/);
+  // the AI card (the only push to the quick question) sits inside the gate
+  const gate = wizard.indexOf("{aiCardShown && (");
+  const push = wizard.indexOf("router.push(AI_QUICK_ANSWER_HREF)");
+  assert.ok(gate > 0 && push > gate, "the AI card is drawn only under aiCardShown");
+  assert.equal((wizard.match(/router\.push\(AI_QUICK_ANSWER_HREF\)/g) ?? []).length, 1);
+});
