@@ -65,7 +65,9 @@ test("the service client is created only AFTER the RLS-scoped membership check",
   // it and the team-manager gate all precede the invite lookup's key.
   const ownerCheck = routeSource.indexOf("await resolveManagedFirm(supabase, user.id)");
   const notFound = routeSource.indexOf("if (!firm) {");
-  const managerGate = routeSource.indexOf("teamWriteRefusal({ caller: firm, callerUserId: user.id, target: null, newRole: role })");
+  // Profile review B-07 (Wave 3) moved this pin on purpose: an invitation to
+  // a senior role is answered by teamMemberWriteRefusal before the insert.
+  const managerGate = routeSource.indexOf("teamMemberWriteRefusal({ caller: firm, callerUserId: user.id, target: null, newRole: role })");
   const planGate = routeSource.indexOf('officePlanRefusal(supabase, "team", auth.userType)');
   const postServiceCall = routeSource.lastIndexOf("const service = await createServiceClient();");
   assert.ok(ownerCheck > 0, "POST ownership check missing");
@@ -105,7 +107,8 @@ test("the [memberId] sibling uses the same client and the same projection", () =
   assert.match(memberRouteSource, /import \{ createServiceClient \} from "@\/lib\/supabase\/server";/);
   const owner = memberRouteSource.indexOf("await resolveCallerFirm(supabase, user.id)");
   const rowCheck = memberRouteSource.indexOf('.eq("firm_id", firm.id)');
-  const managerGate = memberRouteSource.indexOf("teamWriteRefusal({");
+  // B-07 (Wave 3): see the pin above.
+  const managerGate = memberRouteSource.indexOf("teamMemberWriteRefusal({");
   const service = firstServiceCallIndex(memberRouteSource);
   assert.ok(owner > 0, "firm check missing");
   assert.ok(rowCheck > owner, "the row-belongs-to-this-firm check runs before the firm check");

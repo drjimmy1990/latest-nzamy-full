@@ -96,7 +96,9 @@ test("the target row is scoped to the caller's OWN firm on both the read and the
 test("the service client is created only after BOTH authorization checks", () => {
   const owner = routeSource.indexOf("await resolveCallerFirm(supabase, user.id)");
   const rowCheck = routeSource.indexOf('.eq("firm_id", firm.id)');
-  const managerGate = routeSource.indexOf("teamWriteRefusal({");
+  // Profile review B-07 (Wave 3) moved this pin on purpose: the gate is
+  // teamMemberWriteRefusal (teamWriteRefusal + the senior-role rule).
+  const managerGate = routeSource.indexOf("teamMemberWriteRefusal({");
   const m = /const service = await createServiceClient\(\);/.exec(routeSource);
   assert.ok(m, "no createServiceClient() call found");
   assert.ok(owner > 0, "firm check missing");
@@ -111,6 +113,21 @@ test("`profiles` is read only through the narrow projection", () => {
   ].map((x) => x[1].trim());
   assert.deepEqual(projections, ['"id, display_name, email"']);
   assert.doesNotMatch(routeSource, /\.from\("profiles"\)[\s\S]{0,40}?\.select\("\*"\)/);
+});
+
+test("B-07: a write the database refuses a manager below the managing partner is answered first, in Arabic", () => {
+  // teamMemberWriteRefusal = the own-row / managing-partner rules + the senior
+  // rows (partner, finance manager, HR manager) that only the owner or an
+  // active managing partner writes — role changes, suspensions and removals
+  // alike, because the row's current role is passed as the target.
+  assert.match(routeSource, /import \{ resolveCallerFirm, teamMemberWriteRefusal \} from "@\/lib\/auth\/firmMembershipAccess";/);
+  assert.match(
+    routeSource,
+    /const refused = teamMemberWriteRefusal\(\{\s*caller: caller!,\s*callerUserId: user\.id,\s*target: \{ userId: existing\.user_id as string, role: \(existing as \{ role\?: string \}\)\.role \?\? "" \},\s*newRole: role,\s*\}\);\s*if \(refused\) return NextResponse\.json\(\{ error: refused \}, \{ status: 403 \}\);/,
+  );
+  assert.doesNotMatch(routeSource, /\bteamWriteRefusal\(/, "the narrower check is not used on its own any more");
+  // …before the update the database would refuse.
+  assert.ok(routeSource.indexOf("teamMemberWriteRefusal({") < routeSource.indexOf(".update(patch)"));
 });
 
 test("the Postgres error map is the repo's: 23514 → 400, 42501 → 403", () => {

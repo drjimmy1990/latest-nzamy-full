@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertRole } from "@/lib/auth/assertRole";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { FirmRole } from "@/types/firmBackendReady";
-import { FIRM_TEAM_VIEW_ROLES, resolveCallerFirm, teamWriteRefusal } from "@/lib/auth/firmMembershipAccess";
+import { FIRM_TEAM_VIEW_ROLES, resolveCallerFirm, teamMemberWriteRefusal } from "@/lib/auth/firmMembershipAccess";
 import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import { escapeLikePattern } from "@/lib/services/likePattern";
 import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
@@ -103,7 +103,7 @@ function toDto(row: FirmMemberRow, profile: ProfileLite | undefined, ownerUserId
  */
 /**
  * D-53 (batch l16): the firm the caller manages — his own (the owner account)
- * or the one where he is an ACTIVE member; teamWriteRefusal() then decides
+ * or the one where he is an ACTIVE member; teamMemberWriteRefusal() then decides
  * whether his role may write (owner, managing partner, HR manager). Both
  * reads are RLS-scoped: `resolveCallerFirm` (own row / own membership) and
  * the firm row, which "firm_profiles: owner, member or admin can read" admits.
@@ -229,7 +229,7 @@ export async function GET(_request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     // D-53: the owner account, or the firm's managing partner / HR manager
-    // (teamWriteRefusal below; the database holds the same rule).
+    // (teamMemberWriteRefusal below; the database holds the same rule).
     const auth = await assertRole();
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
@@ -255,7 +255,9 @@ export async function POST(request: NextRequest) {
     if (!firm) {
       return NextResponse.json({ error: "لا يوجد مكتب مرتبط بهذا الحساب." }, { status: 404 });
     }
-    const refused = teamWriteRefusal({ caller: firm, callerUserId: user.id, target: null, newRole: role });
+    // Profile review B-07: a manager below the managing partner does not
+    // invite a partner, finance manager or HR manager (the database's rule).
+    const refused = teamMemberWriteRefusal({ caller: firm, callerUserId: user.id, target: null, newRole: role });
     if (refused) return NextResponse.json({ error: refused }, { status: 403 });
     // Owner س٢١٢: the team and its seats are «إدارة المكتب».
     const locked = await officePlanRefusal(supabase, "team", auth.userType);
