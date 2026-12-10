@@ -12,7 +12,9 @@
  *     (lawyerOnlyTools.ts);
  *   - the firm and company pages read the member's role (EntityRouteGuard →
  *     entityRouteAccess.ts): no firm role known refuses every firm page, no
- *     company role known is read as employee.
+ *     company role known is read as employee;
+ *   - the settings entity tab (/settings?tab=entity, «بيانات المكتب») is the
+ *     firm account's own: a member keeps his own type, with no such tab (G-09).
  * The rule in force: a menu row, a search result or a shortcut is drawn only
  * when the session may open its page. The admin is answered first, as the
  * proxy and the guards answer him.
@@ -74,6 +76,14 @@ function isUnder(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
+/** /settings?tab=entity — the settings entity tab («بيانات المكتب» in the firm menu). */
+function isEntitySettingsHref(href: string): boolean {
+  const [beforeHash] = href.split("#");
+  const cut = beforeHash.indexOf("?");
+  if (cut === -1 || pathOf(href) !== "/settings") return false;
+  return new URLSearchParams(beforeHash.slice(cut + 1)).get("tab") === "entity";
+}
+
 /** May this session open `href`? External and anchor links: yes. */
 export function sessionMayOpen(href: string | null | undefined, session: SessionAccess): boolean {
   if (!href || !href.startsWith("/")) return true;
@@ -85,6 +95,10 @@ export function sessionMayOpen(href: string | null | undefined, session: Session
     if (!admitted) return false;
   }
   if (isLawyerOnlyAiHref(href) && !canSeeLawyerTools(session.userType)) return false;
+  // G-09: the settings entity tab is the session's OWN entity's. In the firm
+  // menu that is the firm's data for the firm account alone; a member keeps
+  // his own account type, whose settings have no such tab.
+  if (isEntitySettingsHref(href) && session.userType !== "firm") return false;
   if (isUnder(path, "/dashboard/firm")) return getFirmRouteDecision(path, session.firmRole ?? null).allowed;
   if (isUnder(path, "/dashboard/business")) return getBusinessRouteDecision(path, session.businessRole ?? null).allowed;
   return true;

@@ -14,6 +14,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Sparkle, X, ArrowLeft } from "@phosphor-icons/react";
 import Link from "next/link";
 import { COMING_SOON_BADGE_AR, isTerminalToolHref } from "@/constants/betaGatedRoutes";
+import { useToolUsable } from "@/hooks/useToolUsable";
+import { withoutQuickQuestionActions } from "@/lib/nav/quickQuestionActions";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -133,6 +135,11 @@ interface OnboardingBannerProps {
 export function OnboardingBanner({ role, name, isDark }: OnboardingBannerProps) {
   const [visible, setVisible] = useState(false);
   const content = ROLE_CONTENT[role];
+  // Profile review E-04: while tool-status says the quick question is switched
+  // off, no entry links to it (src/lib/nav/quickQuestionActions.ts); an entry
+  // left with no action shows its text alone.
+  const quickAnswerUsable = useToolUsable("quick-answer");
+  const actions = withoutQuickQuestionActions(content?.actions ?? [], quickAnswerUsable);
 
   // Only show on first visit per role
   useEffect(() => {
@@ -191,8 +198,9 @@ export function OnboardingBanner({ role, name, isDark }: OnboardingBannerProps) 
               </p>
 
               {/* Actions */}
+              {actions.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-3">
-                {content.actions.map((a) => (
+                {actions.map((a) => (
                   <Link
                     key={a.href}
                     href={a.href}
@@ -213,6 +221,7 @@ export function OnboardingBanner({ role, name, isDark }: OnboardingBannerProps) 
                   </Link>
                 ))}
               </div>
+              )}
             </div>
 
             {/* Dismiss */}

@@ -159,8 +159,12 @@ const fadeUp = {
  * be retried. Not PointsBalanceCard: its top-up button points at the price
  * list's packs, and the wallet links to none (l26) — its own card is below.
  */
-function WalletPointsCard({ isDark }: { isDark: boolean }) {
+function WalletPointsCard({ isDark, refreshKey = 0 }: { isDark: boolean; refreshKey?: number }) {
   const { state: points, reload: reloadPoints } = useBillingData();
+  // C-13: a code redeemed on this page (RedeemCodeBox onRedeemed) re-reads the balance.
+  useEffect(() => {
+    if (refreshKey > 0) reloadPoints();
+  }, [refreshKey, reloadPoints]);
   const shell = isDark
     ? "bg-zinc-900 border border-white/[0.06] rounded-2xl"
     : "bg-white border border-zinc-100 rounded-2xl shadow-sm";
@@ -292,6 +296,8 @@ export default function WalletPage() {
       .finally(() => setWalletLoading(false));
   }, []);
   const [activeTab, setActiveTab] = useState<"overview" | "codes" | "history">("overview");
+  // C-13: bumped by a redeemed code so the points card re-reads its balance.
+  const [redeemRound, setRedeemRound] = useState(0);
 
   // Arabic-Indic digits, so the page's own figures read the same way as every
   // amount the API formats for it (`amountAr`, `discount`).
@@ -441,7 +447,7 @@ export default function WalletPage() {
         </motion.div>
 
         {/* ── C-07 (audit 2026-12-10): the points balance the packs below fill ── */}
-        <WalletPointsCard isDark={isDark} />
+        <WalletPointsCard isDark={isDark} refreshKey={redeemRound} />
 
         {/* ── ق٢٦-٦ (l19): the individual's point packs (100 / 250) ── */}
         <IndividualTopupCard isDark={isDark} topup={topup} />
@@ -548,7 +554,7 @@ export default function WalletPage() {
                 page, filtered for the account by the server. */}
             {activeTab === "codes" && (
               <div className="space-y-3">
-                <RedeemCodeBox />
+                <RedeemCodeBox onRedeemed={() => setRedeemRound((n) => n + 1)} />
                 <Link
                   href="/dashboard/offers"
                   className={`${card} flex items-center justify-between gap-3 p-4 text-sm font-bold transition-colors ${

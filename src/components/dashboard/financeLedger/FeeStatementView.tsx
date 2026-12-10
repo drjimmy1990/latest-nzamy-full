@@ -20,7 +20,7 @@ import Link from "next/link";
 import { FileText, Printer, Receipt, Warning } from "@phosphor-icons/react";
 import { formatDuration, type FeeStatement } from "@/lib/financeLedger/financeLedgerRules";
 import { convertStatementToInvoice, getFeeStatement, type FeeStatementRead } from "@/lib/services/financeLedgerService";
-import { PickersNotice, riyadhTodayIso, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
+import { CaseSelect, PickersNotice, riyadhTodayIso, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { useIssuerVat } from "@/app/dashboard/lawyer/finance/_components/invoiceTools";
 import { VAT_LINE_AR, VAT_NOT_SUBJECT_AR } from "@/lib/finance/invoiceVat";
 import { statementConvertPreview } from "@/lib/finance/statementVatPreview";
@@ -152,10 +152,7 @@ export default function FeeStatementView({
           <div>
             <label className={t.label}>{mode === "case" ? "القضية" : "الموكل"}</label>
             {mode === "case" ? (
-              <select className={t.input} value={caseId} onChange={(e) => setCaseId(e.target.value)}>
-                <option value="">{pickers.cases === null ? "جارٍ التحميل…" : "اختر القضية"}</option>
-                {(pickers.cases ?? []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-              </select>
+              <CaseSelect isDark={isDark} pickers={pickers} value={caseId} onChange={setCaseId} emptyLabel="اختر القضية" />
             ) : (
               <select className={t.input} value={clientId} onChange={(e) => setClientId(e.target.value)}>
                 <option value="">{pickers.clients === null ? "جارٍ التحميل…" : "اختر الموكل"}</option>

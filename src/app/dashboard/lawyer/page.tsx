@@ -20,6 +20,7 @@ import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/Office
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { officeLinkLocked } from "@/lib/auth/officeControls";
 import { caseLinkLocked, marketCaseOf } from "@/components/limits/caseLinkLock";
+import { homeFailedSections, homeReadFailureNote } from "./_homeMarketCases";
 import PendingInvitationsBanner from "@/components/dashboard/PendingInvitationsBanner";
 
 // ─── Subscription tiers — REMOVED ─────────────────────────────────────────────
@@ -634,7 +635,10 @@ function LawyerDashboardContent() {
   // is therefore unknown). `degraded` = the fetch succeeded but the server
   // could not read these particular sections. Both must be visible; neither may
   // be allowed to reach the screen as an empty practice.
-  const failedSections = dashboardData?.degraded ?? [];
+  // A-12: "marketCases" = the server could not tell which case rows reached
+  // him from the market, so those rows carry no 🔒 chip. Said on the free side
+  // only (the paid side opens every case); never guessed either way.
+  const failedSections = homeFailedSections(dashboardData?.degraded ?? [], officeGate.locked);
   const sectionFailed = (key: string) => Boolean(loadError) || failedSections.includes(key);
   const anyReadFailed = Boolean(loadError) || failedSections.length > 0;
 
@@ -805,7 +809,7 @@ function LawyerDashboardContent() {
             <p className={`text-[11px] mt-0.5 ${isDark ? "text-zinc-400" : "text-amber-700/70"}`}>
               {loadError
                 ? `${loadError} لا تعتمد على ما يظهر هنا الآن — راجع جدول الجلسات مباشرة.`
-                : "الأقسام المعلَّمة أدناه لم تُقرأ، وليست فارغة. باقي الأرقام سليمة."}
+                : homeReadFailureNote(failedSections)}
             </p>
           </div>
           <button

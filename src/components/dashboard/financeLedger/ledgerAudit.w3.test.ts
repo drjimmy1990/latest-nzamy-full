@@ -38,7 +38,9 @@ test("A-56/A-24: the pickers hook reports a cut list and offers a retry", () => 
   const ui = read("components/dashboard/financeLedger/financeLedgerUi.tsx");
   assert.match(ui, /pickerTruncationNotice\(/);
   assert.match(ui, /const retry = useCallback\(\(\) => setAttempt\(\(a\) => a \+ 1\), \[\]\);/);
-  assert.match(ui, /return \{ cases, clients, error, notice, retry \};/);
+  // A-56 Wave 4: pin updated on purpose — the hook also returns the case
+  // list's server-side search (`caseSearch`, casesServicePicker.test.ts).
+  assert.match(ui, /return \{ cases, clients, error, notice, retry, caseSearch \};/);
   assert.match(ui, /export function PickersNotice\(/);
   for (const f of ["TimeEntriesPanel", "ExpensesPanel", "TrustPanel", "FeeStatementView"]) {
     const src = read(`components/dashboard/financeLedger/${f}.tsx`);

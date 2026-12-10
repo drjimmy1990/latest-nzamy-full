@@ -22,7 +22,10 @@ import {
   clientOptionValue, clientOptionLabel, parseClientOptionValue, orderPickable, ensureClientCard,
   type PickableClient,
 } from "@/lib/services/clientPickOptions";
-import { getContracts, getContract } from "@/lib/services/contractsService";
+import { getContracts, getContract, type Contract } from "@/lib/services/contractsService";
+import { getLawyerCaseOptions } from "@/lib/services/casesService";
+import { caseSearchNote, caseSearchTerm, withSelectedCase } from "@/lib/services/casesServicePicker";
+import { listFromApi, type ApiListResponse } from "@/lib/services/listRead";
 import { readInvoiceIntent, initialInvoiceAmount, INVOICE_PAGE } from "@/lib/services/invoiceFromContract";
 // N01-11..14 (owner 17-Nov, Q484): VAT, print on the letterhead, send, void.
 import {
@@ -257,11 +260,32 @@ export default function FinancePage() {
   const [clientPickBusy, setClientPickBusy] = useState(false);
   // N01-8 / N01-10: the contract this statement bills (optional).
   const [crmContracts, setCrmContracts] = useState<ContractOption[] | null>(null);
+  // A-56: the contract list is bounded too. When it came back cut, picking a
+  // client reads all of that client's contracts, and a search box asks the
+  // server by title (`q`) — so a contract with no client card is reachable.
+  const [contractsCut, setContractsCut] = useState(false);
+  const [contractQuery, setContractQuery] = useState("");
+  const [contractResults, setContractResults] = useState<string[] | null>(null);
+  const [contractResultCut, setContractResultCut] = useState(false);
+  const [contractsSearching, setContractsSearching] = useState(false);
+  const contractSearchFor = useRef("");
+  // A-56: a failed search (or a failed read of one client's contracts) is said
+  // under its own box, with a retry that asks the same thing again.
+  const [searchFailed, setSearchFailed] = useState<{ cases?: boolean; contracts?: boolean; clientContracts?: boolean }>({});
+  const contractSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [newInvContractId, setNewInvContractId] = useState("");
   const [newInvClientId, setNewInvClientId] = useState("");
   const [newInvClientType, setNewInvClientType] = useState<"" | "individual" | "company">("");
   const [clientCases, setClientCases] = useState<Array<{ id: string; title: string }>>([]);
   const [newInvCaseId, setNewInvCaseId] = useState("");
+  // A-56: the case list is bounded (latest 100). A search box asks the server
+  // for any other case (`q`); a picked case keeps its title even when a later
+  // search does not return it (caseTitles).
+  const [caseQuery, setCaseQuery] = useState("");
+  const [caseResultCut, setCaseResultCut] = useState(false);
+  const [casesSearching, setCasesSearching] = useState(false);
+  const [caseTitles, setCaseTitles] = useState<Record<string, string>>({});
+  const caseSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A-24: a read behind the issue form that failed — said in the form with a
   // retry. The list stays unread (null), so the retry or the next open reads
   // it again instead of keeping an empty picker that looks like "no clients".
@@ -357,7 +381,7 @@ export default function FinancePage() {
     setIsInvoiceModalOpen(true);
     loadPickers();
     // N01-8: القضايا تُعرض حتى قبل اختيار موكّل.
-    if (isSupabaseMode && !newInvClientId && clientCases.length === 0) loadCases("");
+    if (isSupabaseMode && !newInvClientId && clientCases.length === 0 && caseQuery === "") loadCases("");
   };
 
   // ── A-24: قراءات النموذج (الموكلون والعقود) — الفشل يُقال ولا يُعرض فراغاً ──
@@ -400,12 +424,29 @@ export default function FinancePage() {
           const listed: ContractOption[] = read.items.map((k) => ({ id: k.id, title: k.title || "عقد بدون عنوان", lawyerClientId: k.lawyerClientId, valueSar: k.valueSar }));
           // A contract already put here (opened from «إصدار بيان أتعاب») stays.
           setCrmContracts((prev) => [...listed, ...(prev ?? []).filter((p) => !listed.some((k) => k.id === p.id))]);
+          setContractsCut(read.truncated);
+          if (read.truncated && newInvClientId) loadClientContracts(newInvClientId);
         })
         .catch((err) => {
           console.error("[finance] contracts read failed:", err);
           setPickerFailed((f) => ({ ...f, contracts: true }));
         });
     }
+  };
+
+  // A-56: one client card's contracts, read whole (the route filters by the
+  // card), merged into the list — used when the full list came back cut.
+  const loadClientContracts = (clientId: string) => {
+    if (!isSupabaseMode || !clientId) return;
+    setSearchFailed((f) => ({ ...f, clientContracts: false }));
+    void getContracts({ lawyerClientId: clientId, limit: 200 }).then((read) => {
+      if (!read.ok) {
+        setSearchFailed((f) => ({ ...f, clientContracts: true }));
+        return;
+      }
+      const listed: ContractOption[] = read.items.map((k) => ({ id: k.id, title: k.title || "عقد بدون عنوان", lawyerClientId: k.lawyerClientId, valueSar: k.valueSar }));
+      setCrmContracts((prev) => [...(prev ?? []), ...listed.filter((k) => !(prev ?? []).some((p) => p.id === k.id))]);
+    });
   };
 
   const retryPickers = () => {
@@ -442,6 +483,96 @@ export default function FinancePage() {
         if (casesFor.current === clientId) setPickerFailed((f) => ({ ...f, cases: true }));
       });
   };
+
+  // A-56: a case past the latest 100 — asked of the server by title, client
+  // name or court (getLawyerCaseOptions, the case list's own rule). It shares
+  // `casesFor` with loadCases, so whichever read was asked last fills the
+  // list; a failed or degraded read is said under the box (searchFailed).
+  const loadCaseSearch = (clientId: string, term: string) => {
+    if (!isSupabaseMode) return;
+    const key = `${clientId}\u0000${term}`;
+    casesFor.current = key;
+    setSearchFailed((f) => ({ ...f, cases: false }));
+    setCasesSearching(true);
+    void getLawyerCaseOptions({ lawyerClientId: clientId || undefined, q: term, timeoutMs: READ_TIMEOUT_MS }).then((read) => {
+      if (casesFor.current !== key) return;
+      setCasesSearching(false);
+      if (!read.ok) {
+        setClientCases([]);
+        setSearchFailed((f) => ({ ...f, cases: true }));
+        return;
+      }
+      setCaseTitles((prev) => ({ ...prev, ...Object.fromEntries(read.options.map((c) => [c.id, c.title])) }));
+      setClientCases(read.options);
+      setCaseResultCut(read.cut);
+    });
+  };
+
+  // A-56: the case search box — debounced; an emptied box reads the list again.
+  const searchCases = (q: string) => {
+    setCaseQuery(q);
+    if (caseSearchTimer.current) clearTimeout(caseSearchTimer.current);
+    const term = caseSearchTerm(q);
+    caseSearchTimer.current = setTimeout(() => {
+      if (term) loadCaseSearch(newInvClientId, term);
+      else {
+        setCasesSearching(false);
+        setSearchFailed((f) => ({ ...f, cases: false }));
+        loadCases(newInvClientId);
+      }
+    }, term ? 300 : 0);
+  };
+
+  // A-56: a contract past the cut list — asked of the server by title. The
+  // answers join crmContracts (pickContract reads them there); the select
+  // shows them while the term stands.
+  const loadContractSearch = (term: string) => {
+    if (!isSupabaseMode) return;
+    contractSearchFor.current = term;
+    setSearchFailed((f) => ({ ...f, contracts: false }));
+    setContractsSearching(true);
+    void apiGet<ApiListResponse<Contract>>("/api/v1/lawyer/contracts", { q: term, limit: 200 }, { timeoutMs: READ_TIMEOUT_MS })
+      .then((body) => listFromApi(body))
+      .catch(() => ({ ok: false as const }))
+      .then((read) => {
+        if (contractSearchFor.current !== term) return;
+        setContractsSearching(false);
+        if (!read.ok) {
+          setContractResults([]);
+          setSearchFailed((f) => ({ ...f, contracts: true }));
+          return;
+        }
+        const listed: ContractOption[] = read.items.map((k) => ({ id: k.id, title: k.title || "عقد بدون عنوان", lawyerClientId: k.lawyerClientId, valueSar: k.valueSar }));
+        setCrmContracts((prev) => [...(prev ?? []), ...listed.filter((k) => !(prev ?? []).some((p) => p.id === k.id))]);
+        setContractResults(listed.map((k) => k.id));
+        setContractResultCut(read.truncated);
+      });
+  };
+
+  const searchContracts = (q: string) => {
+    setContractQuery(q);
+    if (contractSearchTimer.current) clearTimeout(contractSearchTimer.current);
+    const term = caseSearchTerm(q);
+    if (!term) {
+      contractSearchFor.current = "";
+      setContractsSearching(false);
+      setContractResults(null);
+      setSearchFailed((f) => ({ ...f, contracts: false }));
+      return;
+    }
+    contractSearchTimer.current = setTimeout(() => loadContractSearch(term), 300);
+  };
+
+  // A-56: another client card — the case search starts over (pickClient
+  // already reads his cases), and a cut contract list reads his contracts.
+  useEffect(() => {
+    if (caseSearchTimer.current) clearTimeout(caseSearchTimer.current);
+    setCaseQuery("");
+    setCasesSearching(false);
+    setSearchFailed((f) => ({ ...f, cases: false, clientContracts: false }));
+    if (contractsCut && newInvClientId) loadClientContracts(newInvClientId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newInvClientId]);
 
   // ── اختيار موكّل من الدليل: تُقرأ قضاياه ليختار المحامي إحداها ──
   const pickClient = (id: string) => {
@@ -549,7 +680,9 @@ export default function FinancePage() {
       setInvoiceError("حدّد نوع العميل: فرد أو شركة.");
       return;
     }
-    const pickedCase = clientCases.find((c) => c.id === newInvCaseId) ?? null;
+    // A-56: a case picked before a later search keeps its title (caseTitles).
+    const pickedCase = clientCases.find((c) => c.id === newInvCaseId)
+      ?? (newInvCaseId ? { id: newInvCaseId, title: caseTitles[newInvCaseId] ?? "" } : null);
 
     const feeNum = parseFloat(newInvFee);
     // قيمة سالبة أو صفرية كانت تمرّ إلى قاعدة البيانات (لا CHECK على
@@ -596,6 +729,9 @@ export default function FinancePage() {
         setNewInvCaseId("");
         setNewInvContractId("");
         setClientCases([]);
+        if (caseSearchTimer.current) clearTimeout(caseSearchTimer.current);
+        setCaseQuery("");
+        searchContracts("");
 
         // إطلاق كرات الاحتفال بالنجاح
         confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
@@ -1634,6 +1770,20 @@ export default function FinancePage() {
                     {crmContracts && crmContracts.length > 0 && (
                       <div className="space-y-1.5">
                         <label htmlFor="inv-contract" className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400">العقد (اختياري):</label>
+                        {/* A-56: a cut contract list carries a search by title that asks the server */}
+                        {(contractsCut || contractQuery !== "") && (
+                          <input
+                            type="search"
+                            value={contractQuery}
+                            maxLength={80}
+                            onChange={(e) => searchContracts(e.target.value)}
+                            placeholder="ابحث عن عقد بعنوانه…"
+                            aria-label="ابحث عن عقد"
+                            className={`w-full rounded-2xl border px-4 py-2.5 text-[12px] outline-none focus:border-[#C8A762]/50 transition-all text-right ${
+                              isDark ? "border-white/[0.08] bg-zinc-900/60 text-zinc-200" : "border-slate-200 bg-slate-50 text-slate-700"
+                            }`}
+                          />
+                        )}
                         <select
                           id="inv-contract"
                           value={newInvContractId}
@@ -1642,13 +1792,40 @@ export default function FinancePage() {
                             isDark ? "border-white/[0.08] bg-zinc-900/60 text-zinc-200" : "border-slate-200 bg-slate-50 text-slate-700"
                           }`}
                         >
-                          <option value="">— بلا عقد —</option>
-                          {crmContracts
+                          <option value="">{contractsSearching ? "جارٍ التحميل…" : "— بلا عقد —"}</option>
+                          {withSelectedCase(
+                            contractResults === null ? crmContracts : crmContracts.filter((k) => contractResults.includes(k.id)),
+                            newInvContractId,
+                            crmContracts.find((k) => k.id === newInvContractId) ?? null,
+                          )
                             .filter((k) => !newInvClientId || !k.lawyerClientId || k.lawyerClientId === newInvClientId || k.id === newInvContractId)
                             .map((k) => (
                               <option key={k.id} value={k.id}>{k.title}</option>
                             ))}
                         </select>
+                        {/* A-56: what the list is, then what the search found */}
+                        {contractsCut && contractQuery === "" && (
+                          <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            تعرض القائمة أحدث العقود فقط — ابحث بعنوان العقد، أو اختر الموكّل من الدليل لتظهر كل عقوده.
+                          </p>
+                        )}
+                        {searchFailed.contracts && (
+                          <p role="alert" className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                            تعذّر البحث في العقود.
+                            <button type="button" onClick={() => loadContractSearch(caseSearchTerm(contractQuery))} className="underline underline-offset-2">إعادة المحاولة</button>
+                          </p>
+                        )}
+                        {searchFailed.clientContracts && (
+                          <p role="alert" className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                            تعذّر تحميل كل عقود هذا الموكّل.
+                            <button type="button" onClick={() => loadClientContracts(newInvClientId)} className="underline underline-offset-2">إعادة المحاولة</button>
+                          </p>
+                        )}
+                        {contractResults !== null && !contractsSearching && !searchFailed.contracts && (contractResults.length === 0 || contractResultCut) && (
+                          <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            {contractResults.length === 0 ? "لا توجد عقود مطابقة." : "النتائج أكثر مما يُعرض — زد كلمات البحث."}
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -1702,22 +1879,60 @@ export default function FinancePage() {
                     )}
 
                     {/* قضية الموكّل المختار (CODE-F21): تُربط بالمعرّف، وعنوانها من القضية نفسها */}
-                    {clientCases.length > 0 && (
+                    {/* A-56: the list is his latest cases; the search box asks the server for any other */}
+                    {(clientCases.length > 0 || caseQuery !== "") && (
                       <div className="space-y-1.5">
                         <label htmlFor="inv-case" className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400">القضية (اختياري):</label>
+                        <input
+                          type="search"
+                          value={caseQuery}
+                          maxLength={80}
+                          onChange={(e) => searchCases(e.target.value)}
+                          placeholder="ابحث عن قضية بالعنوان أو اسم الموكل…"
+                          aria-label="ابحث عن قضية"
+                          className={`w-full rounded-2xl border px-4 py-2.5 text-[12px] outline-none focus:border-[#C8A762]/50 transition-all text-right ${
+                            isDark ? "border-white/[0.08] bg-zinc-900/60 text-zinc-200" : "border-slate-200 bg-slate-50 text-slate-700"
+                          }`}
+                        />
                         <select
                           id="inv-case"
                           value={newInvCaseId}
-                          onChange={(e) => setNewInvCaseId(e.target.value)}
+                          onChange={(e) => {
+                            // A-56: the picked case keeps its title when a later search hides it
+                            const id = e.target.value;
+                            const title = clientCases.find((c) => c.id === id)?.title;
+                            if (id && title !== undefined) setCaseTitles((prev) => ({ ...prev, [id]: title }));
+                            setNewInvCaseId(id);
+                          }}
                           className={`w-full rounded-2xl border px-4 py-3 text-[12px] outline-none focus:border-[#C8A762]/50 transition-all text-right font-bold ${
                             isDark ? "border-white/[0.08] bg-zinc-900/60 text-zinc-200" : "border-slate-200 bg-slate-50 text-slate-700"
                           }`}
                         >
-                          <option value="">— بلا قضية محددة —</option>
-                          {clientCases.map((c) => (
+                          <option value="">{casesSearching ? "جارٍ التحميل…" : "— بلا قضية محددة —"}</option>
+                          {withSelectedCase(
+                            clientCases,
+                            newInvCaseId,
+                            newInvCaseId ? { id: newInvCaseId, title: caseTitles[newInvCaseId] ?? "القضية المختارة" } : null,
+                          ).map((c) => (
                             <option key={c.id} value={c.id}>{c.title}</option>
                           ))}
                         </select>
+                        {searchFailed.cases && (
+                          <p role="alert" className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                            تعذّر البحث في القضايا.
+                            <button type="button" onClick={() => loadCaseSearch(newInvClientId, caseSearchTerm(caseQuery))} className="underline underline-offset-2">إعادة المحاولة</button>
+                          </p>
+                        )}
+                        {caseQuery !== "" && !searchFailed.cases && (() => {
+                          const note = caseSearchNote({
+                            offered: true,
+                            query: caseQuery,
+                            searching: casesSearching,
+                            resultCount: clientCases.length,
+                            resultCut: caseResultCut,
+                          });
+                          return note ? <p className="text-[11px] text-slate-500 dark:text-zinc-400">{note}</p> : null;
+                        })()}
                       </div>
                     )}
 

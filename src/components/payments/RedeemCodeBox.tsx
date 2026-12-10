@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Ticket } from "@phosphor-icons/react";
 import { redeemDoneAr } from "@/lib/payments/freeActivationView";
 import { accountRedeemDoneAr } from "@/lib/payments/accountCouponView";
 import { saveRequestCoupon } from "@/lib/payments/manualRequest";
+import { refreshUserSession } from "@/hooks/useUser";
 
 /**
  * RedeemCodeBox — «هل لديك كود هدية أو عرض؟» (batch l16, A-59; owner 25 Nov
@@ -36,7 +38,15 @@ function sessionStore(): Storage | null {
   }
 }
 
-export function RedeemCodeBox({ className = "" }: { className?: string }) {
+/**
+ * C-13 (profile review 2026-12-10): a code that activated something (points,
+ * library days, a free plan) refreshes what shows it — the session (plan
+ * tier), the server-rendered page (billing) and, through `onRedeemed`, a card
+ * the host page reads itself (the wallet's points). A discount code changes
+ * nothing until checkout, so it refreshes nothing.
+ */
+export function RedeemCodeBox({ className = "", onRedeemed }: { className?: string; onRedeemed?: () => void }) {
+  const router = useRouter();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
@@ -82,6 +92,9 @@ export function RedeemCodeBox({ className = "" }: { className?: string }) {
           receiptHref: body.redemptionId ? `/dashboard/billing/activation/${body.redemptionId}` : undefined,
         });
         setCode("");
+        void refreshUserSession();
+        router.refresh();
+        onRedeemed?.();
       }
     } catch {
       setResult({ ok: false, msg: "تعذّر الاتصال بالخادم" });
