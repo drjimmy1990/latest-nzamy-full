@@ -235,7 +235,7 @@ const INVITABLE_ACCOUNT_TYPES = ["individual", "lawyer", "corporate"] as const;
 
 const AR = {
   loadFailed: "تعذّر تحميل فريق الشركة.",
-  addFailed: "تعذّر إضافة العضو.",
+  addFailed: "تعذّر إرسال الدعوة. حاول مرة أخرى.",
   noBusiness: "لا توجد شركة مرتبطة بهذا الحساب.",
   notAMember: "غير مصرح — هذه القائمة متاحة لأعضاء الشركة فقط.",
   ownerOnly: "إدارة أعضاء الشركة متاحة لمالك الحساب فقط.",
@@ -245,7 +245,7 @@ const AR = {
   // Says what the firm route's 404 says — no eligible account carries this
   // address — without confirming or denying that the address exists at all.
   accountNotFound:
-    "لا يوجد حساب مؤهل بهذا البريد على المنصّة. تأكّد من البريد أو تواصل مع فريق نظامي لإضافة العضو.",
+    "لا يوجد حساب مؤهل بهذا البريد على المنصّة. تأكّد من البريد أو تواصل مع فريق نظامي لدعوة العضو.",
   alreadyMember: "هذا المستخدم عضو في الشركة مسبقاً أو لديه دعوة قائمة بانتظار الرد.",
 } as const;
 

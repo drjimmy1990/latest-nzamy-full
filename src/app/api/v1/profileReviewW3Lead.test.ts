@@ -47,3 +47,9 @@ test("A-34: the case-stages route answers in Arabic only", () => {
   assert.doesNotMatch(route, /error: "[A-Za-z]/, "no English error text reaches the lawyer");
   assert.match(route, /الدرجة غير موجودة\./);
 });
+
+test("D-13: the company members route calls a failed invite an invitation, not «إضافة»", () => {
+  const route = src("app/api/v1/business/members/route.ts");
+  assert.match(route, /addFailed: "تعذّر إرسال الدعوة\. حاول مرة أخرى\.",/);
+  assert.doesNotMatch(route, /إضافة العضو/);
+});
