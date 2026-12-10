@@ -21,6 +21,7 @@ import type { ClientPricingAudience, ClientServiceCatalogItem } from "@/constant
 import { resolveClientService } from "@/lib/pricing/clientPricingAudience";
 import { COMING_SOON_BADGE_AR, isTerminalToolHref } from "@/constants/betaGatedRoutes";
 import { categoryFromSearch } from "./_category-param";
+import { servicesCountAr } from "./_servicesCount";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -167,7 +168,7 @@ function CategoryCard({ cat, selected, onClick }: {
             {cat.desc}
           </p>
           <p className={`text-[11px] mt-2 font-bold ${selected ? "text-white/70" : "text-gray-400 dark:text-gray-500"}`}>
-            {cat.services.length} خدمات متاحة
+            {servicesCountAr(cat.services.length)}
           </p>
         </div>
         <ArrowLeft
@@ -216,7 +217,7 @@ function SubServiceCard({ svc }: { svc: SubService }) {
             )}
             {svc.aiPowered && (
               <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400">
-                <Sparkle size={9} weight="fill" /> AI
+                <Sparkle size={9} weight="fill" /> ذكاء اصطناعي
               </span>
             )}
             {svc.humanService && (
@@ -360,7 +361,7 @@ export default function RequestServicePage() {
                   animate={{ opacity: 1, height: "auto", scale: 1 }}
                   exit={{ opacity: 0, height: 0, scale: 0.98 }}
                   transition={{ duration: 0.25, ease: "easeInOut" }}
-                  className="overflow-hidden pr-4 lg:pr-12"
+                  className="overflow-hidden ps-4 lg:ps-12"
                 >
                   <div className="space-y-3 pt-4 pb-2">
                     {cat.services.map((svc, i) => (
