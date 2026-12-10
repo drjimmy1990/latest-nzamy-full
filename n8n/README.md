@@ -3,7 +3,7 @@
 > Saudi legal platform automation layer. This directory contains the **importable n8n workflow templates** (Phase 1 / Section A) plus the integration contract that binds them to the Next.js app.
 >
 > **Last Updated: 2026-11-03**
-> **Status:** Trigger layer is built on the Next.js side. The 7 workflows below are importable n8n template files; whether they are imported on the live instance (`https://n8n.asra3.com`) is not confirmed here. The generic trigger endpoint sends no outbound HTTP today. See §11.
+> **Status:** Trigger layer is built on the Next.js side. The 7 workflows below are importable n8n template files. They are **not** on the live instance (`https://n8n.nzamy.com` since 2026-12-10). Only WF 5.1, the journal, which was added later, runs there. The generic trigger endpoint sends no outbound HTTP today. See §11.
 
 ---
 
@@ -238,6 +238,6 @@ The Evolution API (WhatsApp) sends incoming messages directly to `/whatsapp-inco
 - **Last Updated: 2026-11-03**
 - **Trigger layer:** Built (`src/lib/events.ts`, `src/lib/n8n/payload.ts`; the generic `POST /api/v1/n8n/trigger` was removed 2026-11-09). **2026-06-29:** shared `namespaceEvent` helper now lives in `src/lib/events.ts` and is used by `POST /api/v1/service-requests/[id]/events` to namespace free-text client events → `service_request.created`, keeping the audit event stream consistent for n8n routing.
 - **AI→n8n route (code):** every AI tool, the library assistant included, runs through one route, `POST /api/v1/ai/runs` (`src/lib/ai/runCore.ts` → `callN8n`, configured by `N8N_AI_BASE_URL` + `NZAMY_AI_KEY`). It calls the workflows in `n8n/ai/` (see `n8n/ai/README.md`), and job results come back on `POST /api/v1/ai/callback`. The old free routes `/api/ai/library-chat` and `/api/ai/explain-article` are deleted (owner q374 / q379: library AI for points only), and their webhook env vars `N8N_LIBRARY_CHAT_WEBHOOK_URL` / `N8N_EXPLAIN_WEBHOOK_URL` are read by nothing.
-- **Workflows:** The 7 Phase 1 / Section A workflows are **importable template files** in `n8n/workflows/` (well-formed JSON). Import status of the Phase 1 templates on the live instance is not confirmed here.
-- **n8n hosting:** live at `https://n8n.asra3.com`. The AI tool workflows run there; their ids are in `n8n/ai/README.md`.
+- **Workflows:** The 7 Phase 1 / Section A workflows are **importable template files** in `n8n/workflows/` (well-formed JSON). They are not imported on n8n.nzamy.com. Only `wf-5.1` (the journal) runs there. n8n.asra3.com still holds six older, inactive NZAMY module workflows that nothing calls: «NZAMY · Onboarding & Verification», «Communication», «Service Requests», «Billing & Wallet», «Admin & Moderation» and «AI Legal Tools».
+- **n8n hosting (2026-12-10):** our own n8n, `https://n8n.nzamy.com`: Docker on the prod server (containers `n8n-n8n-1` + `n8n-postgresql-1`). The app reaches it at `http://127.0.0.1:5678/webhook`, and port 5678 is closed to the outside. Every NZAMY workflow runs there (the 23 AI workflows, Sayegh v2, the AI schedules, «NZAMY · scheduled jobs», WF 5.1 journal), with the ids they had on n8n.asra3.com; the ids are in `n8n/ai/README.md`. On n8n.asra3.com every NZAMY workflow is unpublished and renamed «OLD · … (moved to n8n.nzamy.com 2026-12-10)».
 - **Payments:** Admin-gated, real provider deferred to Phase 3.

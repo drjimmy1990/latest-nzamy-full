@@ -61,7 +61,7 @@ The app charges these; `src/lib/ai/tools.ts` and `src/lib/ai/draftKinds.ts` are 
 | `n8n/ai/<tool>.json` | The import file, written by `node scripts/n8n-ai-export.mjs` |
 | `src/lib/ai/n8nWorkflows.test.ts` | Runs every Code node against fake packages and fake model replies |
 
-On n8n.asra3.com (all created **inactive**):
+**Where they run (2026-12-10).** On our own n8n, **https://n8n.nzamy.com** (Docker on the prod server; the app calls it at `http://127.0.0.1:5678/webhook`, `N8N_AI_BASE_URL`), with the **same ids** they had on n8n.asra3.com. All of them are published there. The old copies on n8n.asra3.com are unpublished and renamed «OLD · … (moved to n8n.nzamy.com 2026-12-10)»; nothing calls them. To change a workflow: edit `workflows.mjs`, run `node scripts/n8n-ai-export.mjs`, then on the server `docker exec n8n-n8n-1 n8n import:workflow --input=<file> --projectId=ULWnN7oQX6jdpAi7` and `docker exec n8n-n8n-1 n8n publish:workflow --id=<id>` (back up first with `n8n export:workflow --id=<id>`). The n8n-mcp tools in Claude Code still point at n8n.asra3.com; use the n8n-nzamy MCP or the commands above for the live instance.
 
 | Tool | Workflow | Id | Webhook path |
 |---|---|---|---|
@@ -78,10 +78,21 @@ On n8n.asra3.com (all created **inactive**):
 | L10 محلل قوة الموقف (job) | `NZAMY · AI · analyze-strength (L10 محلل قوة الموقف)` | `MwONm9eg0IOGRRzt` | `nzamy-ai/analyze-strength` |
 | L11 محترف العقود المختصر (job) | `NZAMY · AI · contract-drafter (L11 محترف العقود المختصر)` | `r2s0JBMr8Q5Ti80O` | `nzamy-ai/contract-drafter` |
 | L13 محترف العقود (job, clause by clause) | `NZAMY · AI · contracts-pro (L13 محترف العقود)` | `mMekAog89HsgLz3o` | `nzamy-ai/contracts-pro` |
-| مراجع العقود (job), NOT on the live n8n yet, import after the deploy | `NZAMY · AI · contract-review (مراجع العقود)` | (none yet) | `nzamy-ai/contract-review` |
-| مفاوض العقود (job), NOT on the live n8n yet, import after the deploy | `NZAMY · AI · contract-negotiator (مفاوض العقود)` | (none yet) | `nzamy-ai/contract-negotiator` |
-| صائغ العقود المبسّط (job, l12), NOT on the live n8n yet, import after the deploy | `NZAMY · AI · simple-contract (صائغ العقود المبسّط)` | (none yet) | `nzamy-ai/simple-contract` |
-| ملخص الطلب المفتوح (app-internal, no points), NOT on the live n8n yet | `NZAMY · AI · request-summary (ملخص الطلب المفتوح)` | (none yet) | `nzamy-ai/request-summary` |
+| مراجع العقود (job) | `NZAMY · AI · contract-review (مراجع العقود)` | `dGl5rF6FgLHhMSRN` | `nzamy-ai/contract-review` |
+| مفاوض العقود (job) | `NZAMY · AI · contract-negotiator (مفاوض العقود)` | `I2bW9Pg8vF45E72j` | `nzamy-ai/contract-negotiator` |
+| صائغ العقود المبسّط (job, l12) | `NZAMY · AI · simple-contract (صائغ العقود المبسّط)` | `pKPw4s8gWnc6TkRB` | `nzamy-ai/simple-contract` |
+| ملخص الطلب المفتوح (app-internal, no points) | `NZAMY · AI · request-summary (ملخص الطلب المفتوح)` | `v6pPT2u12RTJzyhf` | `nzamy-ai/request-summary` |
+| L12 الرأي الفصل — استشارة (job) | `NZAMY · AI · legal-opinion-consult (L12 الرأي الفصل — استشارة)` | `jnejnjYKUcYwhNkR` | `nzamy-ai/legal-opinion-consult` |
+| L12 الرأي الفصل — خطاب (job) | `NZAMY · AI · legal-opinion-letter (L12 الرأي الفصل — خطاب)` | `wIdLCC7dIj64b6Rz` | `nzamy-ai/legal-opinion-letter` |
+| L14 الصائغ القانوني (job) | `NZAMY · AI · legal-drafter (L14 الصائغ القانوني)` | `hhmOLkcaPj3bojmh` | `nzamy-ai/legal-drafter` |
+| مراجعة المجتمع قبل النشر (app-internal) | `NZAMY · AI · community-review (مراجعة المجتمع قبل النشر)` | `vwXmpX3DtLcUHCKb` | `nzamy-ai/community-review` |
+| (wave 0 tests) | `NZAMY · AI · echo-fast (wave 0 test)` / `echo-job (wave 0 test)` | `m8vLkLlOrmWj6qeO` / `9qqzoHhFfhY3Esdj` | `nzamy-ai/echo-fast` / `nzamy-ai/echo-job` |
+| Sayegh v2 (staging, super admin only) | `NZAMY · AI · legal-drafter-v2 (staging)` | `uTz8wqoleqT1H6bc` | `nzamy-ai/legal-drafter-v2` |
+| (schedules) sweep 10 min + retention daily | `NZAMY · AI · schedules (sweep 10 min + retention daily)` | `8Skwnqn9WIPOxcml` | (schedule) |
+
+**Sayegh v2 on n8n.nzamy.com (2026-12-10).** It was never on n8n.asra3.com. The live copy (`uTz8wqoleqT1H6bc`) was built on n8n.nzamy.com through the n8n MCP at 03:39 Riyadh, not imported from `legal-drafter-v2.json`, and it differs from this repo's file. Its **Write** is Google's direct Gemini node, not the Agent + chat-model pair. Its «Next stage» takes the app's `model` only when it is a `models/gemini-*` name, otherwise it falls back to `models/gemini-3.5-flash-lite`. So Sayegh v2 still runs on **Gemini**, the one AI tool without the Claude switch. Export the live copy before regenerating this file over it.
+
+None of the three schedulers is built from this folder: the AI schedules row above, «NZAMY · scheduled jobs» (`uIJyxHM0wZh10JKo`) and «WF 5.1 — Journal monthly issue» (`XN0w9z0p0lUqv1MY`). Each was rebuilt on n8n.nzamy.com from its live n8n.asra3.com JSON. Export the live copy before changing one.
 
 **request-summary (owner ١٩).** The app calls it after a client creates an open request, and only when `REQUEST_SUMMARY_AI=on` is set with `N8N_AI_BASE_URL` and `NZAMY_AI_KEY` (src/lib/services/requestPublicSummaryModel.ts). It gets `{ tool, input: { type_label, text }, max_chars }`, where the text is already scrubbed of names, numbers and contacts, and it answers `200 { summary }`: one Arabic line. The app checks that line again and keeps its own fallback line on any failure. To switch it on:
 1. Workflows → Import from File, then pick `n8n/ai/request-summary.json`.
@@ -153,7 +164,7 @@ Wave 1 has no SQL and no new server variables.
    ```bash
    tail -f /root/deploy-wave1.log
    ```
-2. **n8n** (https://n8n.asra3.com): open each of the two workflows above and flip **Active** on. This needs the inbound key (wave-0 step 5, first row) but not the Anthropic key.
+2. **n8n** (https://n8n.nzamy.com since 2026-12-10; https://n8n.asra3.com at the time of wave 1): open each of the two workflows above and flip **Active** on. This needs the inbound key (wave-0 step 5, first row) but not the Anthropic key.
 3. **Switch the tools on for admins only** at `https://nezamy.sa/dashboard/admin/ai-usage` (as admin): set `communicate` and `najiz-optimizer` to **للمشرفين فقط**, then press **حفظ**.
    - In this mode only admin accounts can run the tools. Lawyers still get «هذه الأداة غير متاحة حالياً», so no lawyer's data goes to the AI provider before the notice (decision D10) is published.
    - **Don't choose مفعّلة yet.** That opens the tools to every lawyer, and while charging is off they would be free.
