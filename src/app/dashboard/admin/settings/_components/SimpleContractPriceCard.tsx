@@ -19,6 +19,8 @@ import {
   SIMPLE_CONTRACT_PRICE_MAX,
   simpleContractPriceFrom,
 } from "@/lib/ai/simpleContract";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "../_settingsRead";
+import { SettingsLoadFailed } from "../_SettingsLoadFailed";
 
 type Status = { ok: boolean; text: string } | null;
 
@@ -26,26 +28,29 @@ export function SimpleContractPriceCard() {
   const { isDark } = useTheme();
   const [points, setPoints] = useState(String(SIMPLE_CONTRACT_DEFAULT_PRICE));
   const [stored, setStored] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  // F-14 (audit 2026-12-10): Save waits for the stored value; a failed read is said.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<Status>(null);
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/v1/admin/settings", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { data?: Record<string, unknown> } | null) => {
-        if (!alive) return;
-        const value = simpleContractPriceFrom(body?.data?.[SIMPLE_CONTRACT_PRICE_KEY]);
-        if (value !== null) setPoints(String(value));
-        setStored(value !== null);
-        setLoaded(true);
-      })
-      .catch(() => alive && setLoaded(true));
+    void readAdminSettings().then((read) => {
+      if (!alive) return;
+      if (!read.ok) {
+        setLoad("failed");
+        return;
+      }
+      const value = simpleContractPriceFrom(read.data[SIMPLE_CONTRACT_PRICE_KEY]);
+      if (value !== null) setPoints(String(value));
+      setStored(value !== null);
+      setLoad("ready");
+    });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function save() {
     const raw = points.trim();
@@ -79,7 +84,7 @@ export function SimpleContractPriceCard() {
         <div>
           <p className={`text-sm font-bold ${isDark ? "text-zinc-100" : "text-slate-800"}`}>
             سعر صائغ العقود المبسّط (نقاط)
-            {loaded && !stored && <span className={`ms-2 text-[11px] font-normal ${muted}`}>(القيمة الافتراضية — لم تُحفظ بعد)</span>}
+            {load === "ready" && !stored && <span className={`ms-2 text-[11px] font-normal ${muted}`}>(القيمة الافتراضية — لم تُحفظ بعد)</span>}
           </p>
           <p className={`mt-1 text-[11px] leading-relaxed ${muted}`}>
             أداة للأفراد والمنشآت. السعر ١٠٠ نقطة حتى يُحفظ غيره. عدد صحيح من ١ إلى{" "}
@@ -87,6 +92,7 @@ export function SimpleContractPriceCard() {
           </p>
         </div>
       </div>
+      {load === "failed" && <SettingsLoadFailed isDark={isDark} onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />}
       <div className="flex items-center gap-3">
         <input
           className={`w-28 rounded-xl border px-3 py-2 font-mono text-sm outline-none ${isDark ? "border-white/10 bg-[#0d1117] text-white" : "border-gray-200 bg-white text-gray-900"}`}
@@ -97,7 +103,7 @@ export function SimpleContractPriceCard() {
         />
         <button
           type="button"
-          disabled={!loaded || saving}
+          disabled={!canSaveSettings(load) || saving}
           onClick={save}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-[#C8A762] disabled:opacity-60"
         >

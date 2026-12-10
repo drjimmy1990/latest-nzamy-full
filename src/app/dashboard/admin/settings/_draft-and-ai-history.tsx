@@ -8,6 +8,8 @@ import {
   parseDraftLimits,
 } from "@/lib/library/draftExport";
 import { AI_RETENTION_RANGE, AI_RETENTION_SETTING, parseRetentionMonths } from "@/lib/ai/aiHistory";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "./_settingsRead";
+import { SettingsLoadFailed } from "./_SettingsLoadFailed";
 
 /**
  * Batch l12 lib-draft: two platform_settings keys on the admin settings page,
@@ -26,26 +28,29 @@ export function DraftAndAiHistorySettings({ isDark }: { isDark: boolean }) {
   const [months, setMonths] = useState<number>(parseRetentionMonths(null));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  // F-14 (audit 2026-12-10): Save waits for the stored values; a failed read is said.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/admin/settings")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => {
-        if (cancelled) return;
-        const data = (body?.data ?? {}) as Record<string, unknown>;
-        const limits = parseDraftLimits(data[DRAFT_LIMITS_SETTING]);
-        setMaxItems(limits.maxItems);
-        setExcerpt(limits.shareExcerptChars);
-        setMonths(parseRetentionMonths(data[AI_RETENTION_SETTING]));
-      })
-      .catch(() => {
-        /* the defaults stay on screen */
-      });
+    void readAdminSettings().then((read) => {
+      if (cancelled) return;
+      if (!read.ok) {
+        setLoad("failed");
+        return;
+      }
+      const data = read.data;
+      const limits = parseDraftLimits(data[DRAFT_LIMITS_SETTING]);
+      setMaxItems(limits.maxItems);
+      setExcerpt(limits.shareExcerptChars);
+      setMonths(parseRetentionMonths(data[AI_RETENTION_SETTING]));
+      setLoad("ready");
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function patch(key: string, value: unknown): Promise<string | null> {
     const res = await fetch("/api/v1/admin/settings", {
@@ -87,6 +92,7 @@ export function DraftAndAiHistorySettings({ isDark }: { isDark: boolean }) {
         حدّ عناصر «نسخ المسودة كاملة» وملف Word، وطول المقتطف الذي تحمله المشاركة (مع العنوان والرابط فقط). ومدة حفظ أسئلة المستخدم
         وأجوبته في «سجلّي»، تُمسح بعدها ويبقى السعر والتاريخ.
       </p>
+      {load === "failed" && <SettingsLoadFailed isDark={isDark} onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />}
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block">
           <span className={label}>أقصى عدد عناصر للنسخ وملف Word</span>
@@ -110,7 +116,7 @@ export function DraftAndAiHistorySettings({ isDark }: { isDark: boolean }) {
         <button
           type="button"
           onClick={save}
-          disabled={saving || !valid}
+          disabled={saving || !valid || !canSaveSettings(load)}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-[#0B3D2E] text-white hover:bg-[#0a3328] disabled:opacity-50 transition-colors"
         >
           {saving ? "جارٍ الحفظ…" : "حفظ"}

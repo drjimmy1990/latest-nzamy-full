@@ -14,6 +14,8 @@ import { useEffect, useState } from "react";
 import { Certificate, FloppyDisk, SpinnerGap } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { LICENSE_ISSUER_KEY, LICENSE_NUMBER_KEY } from "@/lib/publicSeo/platformRegistry";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "../_settingsRead";
+import { SettingsLoadFailed } from "../_SettingsLoadFailed";
 
 type Status = { ok: boolean; text: string } | null;
 
@@ -36,26 +38,31 @@ export function PlatformLicenceCard() {
   const { isDark } = useTheme();
   const [number, setNumber] = useState("");
   const [issuer, setIssuer] = useState("");
-  const [loaded, setLoaded] = useState(false);
+  // F-14 (audit 2026-12-10): a refused read used to leave both fields empty
+  // and Save then wrote the empty strings over the stored licence. Save now
+  // waits for the stored values; a failed read is said, with a retry.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<Status>(null);
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/v1/admin/settings")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { data?: Record<string, unknown> } | null) => {
-        if (!alive) return;
-        const data = body?.data ?? {};
-        setNumber(typeof data[LICENSE_NUMBER_KEY] === "string" ? (data[LICENSE_NUMBER_KEY] as string) : "");
-        setIssuer(typeof data[LICENSE_ISSUER_KEY] === "string" ? (data[LICENSE_ISSUER_KEY] as string) : "");
-        setLoaded(true);
-      })
-      .catch(() => alive && setLoaded(true));
+    void readAdminSettings().then((read) => {
+      if (!alive) return;
+      if (!read.ok) {
+        setLoad("failed");
+        return;
+      }
+      const data = read.data;
+      setNumber(typeof data[LICENSE_NUMBER_KEY] === "string" ? (data[LICENSE_NUMBER_KEY] as string) : "");
+      setIssuer(typeof data[LICENSE_ISSUER_KEY] === "string" ? (data[LICENSE_ISSUER_KEY] as string) : "");
+      setLoad("ready");
+    });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function save() {
     setSaving(true);
@@ -85,13 +92,14 @@ export function PlatformLicenceCard() {
         </div>
         <button
           onClick={save}
-          disabled={!loaded || saving}
+          disabled={!canSaveSettings(load) || saving}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-[#0B3D2E] text-white hover:bg-[#0a3328] disabled:opacity-50 transition-colors"
         >
           {saving ? <SpinnerGap size={16} className="animate-spin" /> : <FloppyDisk size={16} />}
           حفظ
         </button>
       </div>
+      {load === "failed" && <SettingsLoadFailed isDark={isDark} onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label htmlFor="platform-licence-number" className={`text-xs font-bold block mb-1.5 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>

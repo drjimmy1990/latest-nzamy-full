@@ -18,6 +18,8 @@ import {
   SECTION_EDIT_MAX_PER_MEMO,
   sectionEditsIncludedFrom,
 } from "@/lib/ai/sectionEdits";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "../_settingsRead";
+import { SettingsLoadFailed } from "../_SettingsLoadFailed";
 
 type Status = { ok: boolean; text: string } | null;
 
@@ -25,27 +27,30 @@ export function DrafterRevisionsCard() {
   const { isDark } = useTheme();
   const [count, setCount] = useState(String(SECTION_EDITS_INCLUDED_DEFAULT));
   const [stored, setStored] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  // F-14 (audit 2026-12-10): Save waits for the stored value; a failed read is said.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<Status>(null);
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/v1/admin/settings", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { data?: Record<string, unknown> } | null) => {
-        if (!alive) return;
-        const raw = body?.data?.[SECTION_EDITS_SETTING_KEY];
-        const isSet = raw !== undefined && raw !== null;
-        if (isSet) setCount(String(sectionEditsIncludedFrom(raw)));
-        setStored(isSet);
-        setLoaded(true);
-      })
-      .catch(() => alive && setLoaded(true));
+    void readAdminSettings().then((read) => {
+      if (!alive) return;
+      if (!read.ok) {
+        setLoad("failed");
+        return;
+      }
+      const raw = read.data[SECTION_EDITS_SETTING_KEY];
+      const isSet = raw !== undefined && raw !== null;
+      if (isSet) setCount(String(sectionEditsIncludedFrom(raw)));
+      setStored(isSet);
+      setLoad("ready");
+    });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function save() {
     const raw = count.trim();
@@ -79,7 +84,7 @@ export function DrafterRevisionsCard() {
         <div>
           <p className={`text-sm font-bold ${isDark ? "text-zinc-100" : "text-slate-800"}`}>
             التعديلات المشمولة في سعر مذكرة الصائغ القانوني
-            {loaded && !stored && <span className={`ms-2 text-[11px] font-normal ${muted}`}>(القيمة الافتراضية — لم تُحفظ بعد)</span>}
+            {load === "ready" && !stored && <span className={`ms-2 text-[11px] font-normal ${muted}`}>(القيمة الافتراضية — لم تُحفظ بعد)</span>}
           </p>
           <p className={`mt-1 text-[11px] leading-relaxed ${muted}`}>
             عدد مرات «عدّل هذا القسم» في المذكرة الواحدة دون نقاط إضافية (حتى ٥). وبعد آخر تعديل مشمول لا يُقبل تعديل آخر على المذكرة نفسها. عدد صحيح من ٠ إلى{" "}
@@ -87,6 +92,7 @@ export function DrafterRevisionsCard() {
           </p>
         </div>
       </div>
+      {load === "failed" && <SettingsLoadFailed isDark={isDark} onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />}
       <div className="flex items-center gap-3">
         <input
           className={`w-28 rounded-xl border px-3 py-2 font-mono text-sm outline-none ${isDark ? "border-white/10 bg-[#0d1117] text-white" : "border-gray-200 bg-white text-gray-900"}`}
@@ -97,7 +103,7 @@ export function DrafterRevisionsCard() {
         />
         <button
           type="button"
-          disabled={!loaded || saving}
+          disabled={!canSaveSettings(load) || saving}
           onClick={save}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-[#C8A762] disabled:opacity-60"
         >
