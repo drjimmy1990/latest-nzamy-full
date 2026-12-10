@@ -5,6 +5,7 @@ import { ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
 import { ShieldWarning, ArrowLeft } from "@phosphor-icons/react";
 import { motion } from "framer-motion";
+import { BUSINESS_ROLE_LABEL } from "@/lib/auth/businessMembershipAccess";
 
 export function RoleGuard({
   allowedRoles,
@@ -55,15 +56,10 @@ export function RoleGuard({
   const isAdmin = userSession?.userType === "admin";
 
   if (!isAllowed && !isAdmin) {
+    // Profile review D-09: a company role is named as the company's team page
+    // names it (BUSINESS_ROLE_LABEL), the same words as EntityRouteGuard.
     const ROLE_LABELS: Record<string, string> = {
-      owner: "المالك",
-      legal_manager: "المدير القانوني",
-      department_head: "مدير الإدارة",
-      legal_staff: "المستشار القانوني الداخلي",
-      hr_manager: "مدير الموارد البشرية",
-      finance_manager: "المدير المالي",
-      employee: "موظف عام",
-      seconded: "مستشار منتدب",
+      ...BUSINESS_ROLE_LABEL,
       managing_partner: "الشريك المدير",
       partner: "شريك",
       senior_lawyer: "محام أول",

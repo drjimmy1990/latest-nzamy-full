@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, ShieldWarning } from "@phosphor-icons/react";
 import { useUser, type AffiliationRole } from "@/hooks/useUser";
 import { getEntityGuardDecision } from "@/constants/entityRouteAccess";
+import { BUSINESS_ROLE_LABEL } from "@/lib/auth/businessMembershipAccess";
 
 type EntityRouteGuardProps = {
   scope: "business" | "firm";
@@ -18,16 +19,11 @@ type EntityRouteGuardProps = {
   children: React.ReactNode;
 };
 
+// Profile review D-09: a company role is named as the company's team page
+// names it (BUSINESS_ROLE_LABEL); hr_manager and finance_manager read the same
+// for a firm. The firm roles follow.
 const ROLE_LABELS: Record<string, string> = {
-  owner: "مالك الشركة",
-  legal_manager: "مدير الشؤون القانونية",
-  legal_staff: "أخصائي قانوني",
-  compliance_officer: "مسؤول امتثال",
-  seconded: "مستشار منتدب",
-  department_head: "مدير قسم",
-  hr_manager: "مدير موارد بشرية",
-  finance_manager: "مدير مالي",
-  employee: "موظف عام",
+  ...BUSINESS_ROLE_LABEL,
   managing_partner: "شريك مدير",
   partner: "شريك",
   senior_lawyer: "محام أول",
@@ -91,7 +87,7 @@ export function EntityRouteGuard({ scope, simulatedRole, children }: EntityRoute
           <strong className="px-1 text-red-300">{currentRole}</strong>.
         </p>
         <p className="mb-8 text-sm leading-7 text-zinc-500">
-          الأدوار المسموح لها: {formatRoles(decision.allowedRoles)}. هذا منع واجهة محلي وجاهز للربط بالباك إند.
+          الأدوار المسموح لها: {formatRoles(decision.allowedRoles)}.
         </p>
         <Link
           href={dashboardHref}
