@@ -67,8 +67,12 @@ async function loadContext(supabase: Parameters<typeof resolveCallerFirm>[0], us
   return { callerFirm, row: row as CaseRow };
 }
 
-/** Active members of the firm in a legal role, with their names (service role: profiles RLS is own-row only). */
-async function readAssignees(firmId: string): Promise<{ userId: string; name: string | null }[]> {
+/**
+ * Active members of the firm in a legal role, with their names (service role:
+ * profiles RLS is own-row only). null = the roster could not be read (B-13):
+ * the caller answers 500, never «no active members».
+ */
+async function readAssignees(firmId: string): Promise<{ userId: string; name: string | null }[] | null> {
   const svc = await createServiceClient();
   const { data, error } = await svc
     .from("firm_members")
@@ -77,7 +81,7 @@ async function readAssignees(firmId: string): Promise<{ userId: string; name: st
     .eq("status", "active");
   if (error) {
     console.error("[firm/cases/assign] roster read failed:", error.message, error.code);
-    return [];
+    return null;
   }
   const ids = Array.from(new Set(
     ((data ?? []) as { user_id?: unknown; role?: unknown }[])
@@ -93,6 +97,8 @@ async function readAssignees(firmId: string): Promise<{ userId: string; name: st
   }
   return ids.map((userId) => ({ userId, name: names[userId] ?? null }));
 }
+
+const ROSTER_UNREADABLE_AR = "تعذّر قراءة فريق المكتب.";
 
 const NOT_FIRM_CASE_AR = "هذه القضية ليست مسجّلة باسم المكتب (وصلت من خارج المكتب أو أُنشئت قبل الانضمام إليه)، فلا تُسند من هنا.";
 
@@ -110,6 +116,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     const canAssign = auth.userType === "admin" || FIRM_CASE_ASSIGN_ROLES.has(callerFirm.role);
     const assignable = row.firm_id === callerFirm.id;
     const options = canAssign && assignable ? await readAssignees(callerFirm.id) : [];
+    if (options === null) return NextResponse.json({ error: ROSTER_UNREADABLE_AR }, { status: 500 });
 
     let assignee: { userId: string; name: string | null } | null = null;
     if (row.assigned_to) {
@@ -167,6 +174,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: NOT_FIRM_CASE_AR }, { status: 409 });
     }
     const options = await readAssignees(callerFirm.id);
+    if (options === null) return NextResponse.json({ error: ROSTER_UNREADABLE_AR }, { status: 500 });
     const target = options.find((o) => o.userId === assigneeUserId);
     if (!target) {
       return NextResponse.json({ error: "المحامي المختار ليس عضواً نشطاً في المكتب." }, { status: 400 });

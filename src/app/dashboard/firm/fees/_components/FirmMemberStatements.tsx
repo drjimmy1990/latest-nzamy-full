@@ -9,6 +9,7 @@ import {
   type FirmStatementDto,
   type FirmStatementFilter,
 } from "@/lib/finance/firmFeeStatements";
+import { FIRM_STATEMENTS_ROLE_AR } from "@/lib/firm/firmFeesView";
 
 /**
  * «كشوف أتعاب أعضاء المكتب» — O23 (batch l11).
@@ -19,6 +20,9 @@ import {
  * own statements stay on the page below. Read-only: sending, collecting and
  * voiding stay with the member who issued the statement.
  *
+ * B-03: `showRefusal` — on a page with nothing else to show (a member whose
+ * account is not a lawyer's), a 403 is drawn as a role message instead.
+ *
  * States: loading, failed (never shown as an empty list), not available yet
  * (the database update has not run), the table or its empty state. No sum is
  * printed: a page of rows is not the firm's total.
@@ -27,6 +31,7 @@ import {
 type LoadState =
   | { kind: "loading" }
   | { kind: "hidden" }
+  | { kind: "forbidden" }
   | { kind: "error" }
   | { kind: "unavailable" }
   | { kind: "ready"; rows: FirmStatementDto[]; total: number | null; members: Array<{ userId: string; name: string }> };
@@ -49,7 +54,7 @@ function formatDate(iso: string | null): string {
   }
 }
 
-export default function FirmMemberStatements() {
+export default function FirmMemberStatements({ showRefusal = false }: { showRefusal?: boolean } = {}) {
   const { isDark } = useTheme();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [filter, setFilter] = useState<FirmStatementFilter>("all");
@@ -68,7 +73,8 @@ export default function FirmMemberStatements() {
         credentials: "same-origin",
         cache: "no-store",
       });
-      if (res.status === 403 || res.status === 404 || res.status === 401) return { kind: "hidden" as const };
+      if (res.status === 403) return { kind: showRefusal ? "forbidden" as const : "hidden" as const };
+      if (res.status === 404 || res.status === 401) return { kind: "hidden" as const };
       if (!res.ok) return { kind: "error" as const };
       const body = (await res.json()) as {
         available?: boolean;
@@ -84,7 +90,7 @@ export default function FirmMemberStatements() {
         members: Array.isArray(body.members) ? body.members : [],
       };
     },
-    [filter, issuer],
+    [filter, issuer, showRefusal],
   );
 
   const load = useCallback(async () => {
@@ -118,6 +124,15 @@ export default function FirmMemberStatements() {
   };
 
   if (state.kind === "hidden") return null;
+  if (state.kind === "forbidden") {
+    return (
+      <p role="status" dir="rtl"
+        className={`flex items-start gap-2 rounded-2xl border px-4 py-3 text-xs leading-6 ${isDark ? "border-white/[0.06] bg-zinc-900/60 text-zinc-400" : "border-slate-200 bg-white text-slate-500"}`}>
+        <Receipt size={15} className="mt-1 flex-shrink-0 text-[#C8A762]" />
+        {FIRM_STATEMENTS_ROLE_AR}
+      </p>
+    );
+  }
 
   const card = isDark
     ? "rounded-2xl border border-white/[0.06] bg-zinc-900/60"

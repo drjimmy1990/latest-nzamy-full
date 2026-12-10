@@ -59,9 +59,8 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import FirmInviteLinks from "./_components/FirmInviteLinks";
-import { FIRM_TEAM_MANAGE_ROLES } from "@/lib/auth/firmMembershipAccess";
+import { FIRM_TEAM_MANAGE_ROLES, teamRoleChoices, teamRowAccess } from "@/lib/auth/firmMembershipAccess";
 import OfficePlanNotice from "@/components/limits/OfficePlanNotice";
-import LeaveFirmCard from "./_components/LeaveFirmCard";
 import EmptyState from "@/components/ui/EmptyState";
 import {
   getFirmMembers, addFirmMember, updateFirmMember,
@@ -70,23 +69,26 @@ import {
 import { type ListRead, listViewState, itemsOf } from "@/lib/services/listRead";
 import { toArabicDigits, countPhraseAr } from "@/lib/services/arabicCount";
 import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
+import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
+import { getEntityGuardDecision } from "@/constants/entityRouteAccess";
 
 // ─── Role & status presentation ────────────────────────────────────────────
+// B-15: role names come from FIRM_ROLE_LABEL (Arabic), as on every other firm screen.
 
 const ROLE_CONFIG: Record<FirmRole, { label: string; color: string; bg: string; icon: React.ElementType }> = {
-  managing_partner: { label: "الشريك المدير", color: "text-[#C8A762]", bg: "bg-[#C8A762]/10", icon: Star },
-  partner: { label: "شريك", color: "text-[#C8A762]", bg: "bg-[#C8A762]/10", icon: Star },
-  senior_lawyer: { label: "محام أول", color: "text-emerald-500", bg: "bg-emerald-500/10", icon: Gavel },
-  lawyer: { label: "محام", color: "text-royal", bg: "bg-royal/10", icon: Gavel },
-  trainee: { label: "متدرب", color: "text-blue-500", bg: "bg-blue-500/10", icon: Student },
-  legal_secretary: { label: "سكرتير قانوني", color: "text-pink-500", bg: "bg-pink-500/10", icon: Key },
-  office_admin: { label: "مدير مكتب", color: "text-purple-500", bg: "bg-purple-500/10", icon: Key },
-  finance_manager: { label: "مدير مالي", color: "text-emerald-500", bg: "bg-emerald-500/10", icon: Key },
-  hr_manager: { label: "HR", color: "text-cyan-500", bg: "bg-cyan-500/10", icon: Users },
-  compliance_manager: { label: "امتثال", color: "text-red-500", bg: "bg-red-500/10", icon: Warning },
-  external_of_counsel: { label: "Of Counsel", color: "text-orange-500", bg: "bg-orange-500/10", icon: Gavel },
-  legal_consultant: { label: "مستشار قانوني", color: "text-teal-500", bg: "bg-teal-500/10", icon: Users },
-  in_house_counsel: { label: "مستشار قانوني داخلي", color: "text-sky-500", bg: "bg-sky-500/10", icon: Users },
+  managing_partner: { label: FIRM_ROLE_LABEL.managing_partner, color: "text-[#C8A762]", bg: "bg-[#C8A762]/10", icon: Star },
+  partner: { label: FIRM_ROLE_LABEL.partner, color: "text-[#C8A762]", bg: "bg-[#C8A762]/10", icon: Star },
+  senior_lawyer: { label: FIRM_ROLE_LABEL.senior_lawyer, color: "text-emerald-500", bg: "bg-emerald-500/10", icon: Gavel },
+  lawyer: { label: FIRM_ROLE_LABEL.lawyer, color: "text-royal", bg: "bg-royal/10", icon: Gavel },
+  trainee: { label: FIRM_ROLE_LABEL.trainee, color: "text-blue-500", bg: "bg-blue-500/10", icon: Student },
+  legal_secretary: { label: FIRM_ROLE_LABEL.legal_secretary, color: "text-pink-500", bg: "bg-pink-500/10", icon: Key },
+  office_admin: { label: FIRM_ROLE_LABEL.office_admin, color: "text-purple-500", bg: "bg-purple-500/10", icon: Key },
+  finance_manager: { label: FIRM_ROLE_LABEL.finance_manager, color: "text-emerald-500", bg: "bg-emerald-500/10", icon: Key },
+  hr_manager: { label: FIRM_ROLE_LABEL.hr_manager, color: "text-cyan-500", bg: "bg-cyan-500/10", icon: Users },
+  compliance_manager: { label: FIRM_ROLE_LABEL.compliance_manager, color: "text-red-500", bg: "bg-red-500/10", icon: Warning },
+  external_of_counsel: { label: FIRM_ROLE_LABEL.external_of_counsel, color: "text-orange-500", bg: "bg-orange-500/10", icon: Gavel },
+  legal_consultant: { label: FIRM_ROLE_LABEL.legal_consultant, color: "text-teal-500", bg: "bg-teal-500/10", icon: Users },
+  in_house_counsel: { label: FIRM_ROLE_LABEL.in_house_counsel, color: "text-sky-500", bg: "bg-sky-500/10", icon: Users },
 };
 
 const ROLE_OPTIONS: { value: FirmRole; label: string }[] = (Object.keys(ROLE_CONFIG) as FirmRole[])
@@ -114,13 +116,17 @@ function formatDate(iso: string | null | undefined): string {
 
 interface AddMemberModalProps {
   isDark: boolean;
+  /** B-07: the roles this caller may invite (teamRoleChoices) — what the server and the database accept. */
+  roleOptions: { value: FirmRole; label: string }[];
   onClose: () => void;
   onAdd: (input: { email: string; role: FirmRole }) => Promise<void>;
 }
 
-function AddMemberModal({ isDark, onClose, onAdd }: AddMemberModalProps) {
+function AddMemberModal({ isDark, roleOptions, onClose, onAdd }: AddMemberModalProps) {
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<FirmRole>("lawyer");
+  const [role, setRole] = useState<FirmRole>(
+    roleOptions.some(o => o.value === "lawyer") ? "lawyer" : roleOptions[0]?.value ?? "lawyer",
+  );
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
@@ -222,7 +228,7 @@ function AddMemberModal({ isDark, onClose, onAdd }: AddMemberModalProps) {
                   className={`${inputCls} appearance-none cursor-pointer`}
                   disabled={submitting}
                 >
-                  {ROLE_OPTIONS.map(o => (
+                  {roleOptions.map(o => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>
@@ -347,14 +353,18 @@ interface MemberCardProps {
   m: FirmMember;
   isDark: boolean;
   card: string;
-  /** The firm owner (or an admin). Viewers (office_admin / hr_manager) get no controls — the API refuses them. */
-  canManage: boolean;
+  /**
+   * B-07: whether this row gets write controls and which roles its menu lists
+   * (teamRowAccess — the server's teamWriteRefusal plus the database's
+   * senior-role rule). A viewer (office_admin) never gets controls.
+   */
+  access: { editable: boolean; roleChoices: FirmRole[] };
   onChangeRole: (memberId: string, role: FirmRole) => Promise<void>;
   onToggleStatus: (memberId: string, next: "active" | "suspended" | "removed") => Promise<void>;
   onAskRemove: (m: FirmMember) => void;
 }
 
-function MemberCard({ m, isDark, card, canManage, onChangeRole, onToggleStatus, onAskRemove }: MemberCardProps) {
+function MemberCard({ m, isDark, card, access, onChangeRole, onToggleStatus, onAskRemove }: MemberCardProps) {
   const role = ROLE_CONFIG[m.role];
   const status = STATUS_STYLE[m.status];
   const RoleIcon = role?.icon ?? Users;
@@ -450,7 +460,7 @@ function MemberCard({ m, isDark, card, canManage, onChangeRole, onToggleStatus, 
       {/* An INVITED row is not a membership: the person has not answered, sees
           nothing of this office, and may still say no. The only control is
           withdrawing the invitation. */}
-      {canManage && !m.isOwner && m.status === "invited" && (
+      {access.editable && !m.isOwner && m.status === "invited" && (
         <div className="space-y-2">
           <p className={`text-[11px] leading-5 ${isDark ? "text-amber-400/80" : "text-amber-600"}`}>
             بانتظار قبول الدعوة — لا يطّلع هذا الحساب على شيء من بيانات المكتب قبل أن يقبل.
@@ -465,8 +475,10 @@ function MemberCard({ m, isDark, card, canManage, onChangeRole, onToggleStatus, 
         </div>
       )}
 
-      {/* Actions — never on the owner's own row, never on an invitation */}
-      {canManage && !m.isOwner && m.status !== "invited" && m.status !== "removed" && (
+      {/* Actions — never on the owner's own row, never on an invitation, never
+          on a row the server refuses this caller (own row, a managing partner,
+          a senior role for an HR manager) */}
+      {access.editable && !m.isOwner && m.status !== "invited" && m.status !== "removed" && (
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <select
@@ -477,8 +489,8 @@ function MemberCard({ m, isDark, card, canManage, onChangeRole, onToggleStatus, 
                 isDark ? "bg-zinc-800 border-white/[0.08] text-zinc-200" : "bg-zinc-50 border-zinc-200 text-zinc-700"
               }`}
             >
-              {ROLE_OPTIONS.map(o => (
-                <option key={o.value} value={o.value}>{o.label}</option>
+              {access.roleChoices.map(r => (
+                <option key={r} value={r}>{ROLE_CONFIG[r].label}</option>
               ))}
             </select>
             <CaretDown size={11} className="absolute top-1/2 left-2 -translate-y-1/2 pointer-events-none text-zinc-400" />
@@ -526,6 +538,47 @@ export default function FirmTeamPage() {
   const canManage = user.userType === "firm" || user.userType === "admin"
     || (memberRole !== null && FIRM_TEAM_MANAGE_ROLES.has(memberRole));
   const canInviteLinks = user.userType === "firm" || user.userType === "admin" || memberRole === "managing_partner";
+  // B-08: «الأدوار والصلاحيات» only for a role the roles page admits — the
+  // same decision EntityRouteGuard takes on that page (an HR manager opens
+  // this roster but not the roles page).
+  const canOpenRoles = getEntityGuardDecision({
+    scope: "firm",
+    pathname: "/dashboard/firm/team/roles",
+    isAdmin: user.userType === "admin",
+    firmRole: memberRole,
+  }).allowed;
+  // B-07: who writes, as the server sees him — the owner account (an admin
+  // keeps the owner's view), or a member in his firm role. Each row's controls
+  // and every role menu come from teamRowAccess / teamRoleChoices.
+  const teamCaller = useMemo(
+    () => (user.userType === "firm" || user.userType === "admin"
+      ? { isOwner: true, role: "managing_partner" }
+      : canManage && memberRole !== null ? { isOwner: false, role: memberRole } : null),
+    [user.userType, canManage, memberRole],
+  );
+  const callerUserId = user.userId ?? null;
+  const rowAccess = useCallback(
+    (m: FirmMember) => teamRowAccess({
+      caller: teamCaller,
+      callerUserId,
+      target: { userId: m.userId, role: m.role },
+      roles: ROLE_OPTIONS.map(o => o.value),
+    }),
+    [teamCaller, callerUserId],
+  );
+  const addRoleOptions = useMemo(
+    () => {
+      if (!teamCaller) return [];
+      const allowed = teamRoleChoices({
+        caller: teamCaller,
+        callerUserId: callerUserId ?? "",
+        target: null,
+        roles: ROLE_OPTIONS.map(o => o.value),
+      });
+      return ROLE_OPTIONS.filter(o => allowed.includes(o.value));
+    },
+    [teamCaller, callerUserId],
+  );
 
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<FirmRole | "all">("all");
@@ -619,10 +672,12 @@ export default function FirmTeamPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/dashboard/firm/team/roles" className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
-            <Key size={15} />
-            الأدوار والصلاحيات
-          </Link>
+          {canOpenRoles && (
+            <Link href="/dashboard/firm/team/roles" className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+              <Key size={15} />
+              الأدوار والصلاحيات
+            </Link>
+          )}
           {canManage && (
             <motion.button
               whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
@@ -711,7 +766,7 @@ export default function FirmTeamPage() {
                 m={m}
                 isDark={isDark}
                 card={card}
-                canManage={canManage}
+                access={rowAccess(m)}
                 onChangeRole={handleChangeRole}
                 onToggleStatus={handleToggleStatus}
                 onAskRemove={setRemoving}
@@ -751,11 +806,9 @@ export default function FirmTeamPage() {
         </div>
       )}
 
-      {/* F7: invitation links (owner) and «مغادرة المكتب» (a member) */}
+      {/* F7: invitation links (owner, managing partner). «مغادرة المكتب» is on
+          /settings, tab «الملف الشخصي», for every member (B-04). */}
       {canInviteLinks && <FirmInviteLinks isDark={isDark} card={card} canInviteManagingPartner={user.userType === "firm"} />}
-      {!user.loading && user.isLoggedIn && user.userType !== "firm" && user.userType !== "admin" && (
-        <LeaveFirmCard isDark={isDark} card={card} />
-      )}
 
       <AnimatePresence>
         {removing && canManage && (
@@ -773,6 +826,7 @@ export default function FirmTeamPage() {
         {showAddModal && canManage && (
           <AddMemberModal
             isDark={isDark}
+            roleOptions={addRoleOptions}
             onClose={() => setShowAddModal(false)}
             onAdd={handleAdd}
           />

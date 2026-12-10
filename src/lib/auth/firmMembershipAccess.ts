@@ -44,6 +44,62 @@ export function teamWriteRefusal(input: {
   return null;
 }
 
+/**
+ * B-07: the roles a team manager below the managing partner never grants,
+ * changes, suspends or removes — the `v_senior` list of
+ * public.firm_members_manager_guard (20261206_70). Only the owner or an active
+ * managing partner writes them.
+ */
+export const FIRM_SENIOR_ROLES: ReadonlySet<string> = new Set(["partner", "finance_manager", "hr_manager"]);
+export const FIRM_SENIOR_ROLE_AR =
+  "تعيين الشريك أو المدير المالي أو مدير الموارد البشرية أو تعديل عضويته لصاحب المكتب والشريك المدير.";
+
+/** teamWriteRefusal plus the database's senior-role rule: the full answer for a write on a membership. */
+export function teamMemberWriteRefusal(input: Parameters<typeof teamWriteRefusal>[0]): string | null {
+  const refused = teamWriteRefusal(input);
+  if (refused) return refused;
+  const { caller, target, newRole } = input;
+  if (caller.isOwner || caller.role === "managing_partner") return null;
+  const touchesSenior =
+    (newRole !== undefined && FIRM_SENIOR_ROLES.has(newRole)) || (target !== null && FIRM_SENIOR_ROLES.has(target.role));
+  return touchesSenior ? FIRM_SENIOR_ROLE_AR : null;
+}
+
+/**
+ * The roles `caller` may give `target` (null = a new invitation), in `roles`
+ * order. The target's current role stays listed so a role menu can show it.
+ */
+export function teamRoleChoices<R extends string>(input: {
+  caller: Pick<CallerFirm, "isOwner" | "role">;
+  callerUserId: string;
+  target: { userId: string; role: R } | null;
+  roles: readonly R[];
+}): R[] {
+  const { caller, callerUserId, target, roles } = input;
+  return roles.filter(
+    (r) => r === target?.role || teamMemberWriteRefusal({ caller, callerUserId, target, newRole: r }) === null,
+  );
+}
+
+/**
+ * B-07: whether a roster row gets write controls (role menu, suspend, remove,
+ * cancel invitation) and which roles its menu lists. No caller, or a
+ * non-owner whose own id is unknown (his own row cannot be told apart):
+ * no controls.
+ */
+export function teamRowAccess<R extends string>(input: {
+  caller: Pick<CallerFirm, "isOwner" | "role"> | null;
+  callerUserId: string | null | undefined;
+  target: { userId: string; role: R };
+  roles: readonly R[];
+}): { editable: boolean; roleChoices: R[] } {
+  const { caller, callerUserId, target, roles } = input;
+  if (!caller || (!caller.isOwner && !callerUserId)) return { editable: false, roleChoices: [] };
+  const userId = callerUserId ?? "";
+  if (teamMemberWriteRefusal({ caller, callerUserId: userId, target }) !== null) return { editable: false, roleChoices: [] };
+  return { editable: true, roleChoices: teamRoleChoices({ caller, callerUserId: userId, target, roles }) };
+}
+
 export interface CallerFirm {
   id: string;
   ownerUserId: string;

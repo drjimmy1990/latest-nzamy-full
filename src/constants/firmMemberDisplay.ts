@@ -16,21 +16,23 @@ import {
 } from "@phosphor-icons/react";
 import type { FirmRole } from "@/types/firmBackendReady";
 import type { FirmMemberStatus } from "@/lib/services/firmMembersService";
+// B-15: the platform's Arabic role names, the same ones the invitation and roles screens show.
+import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
 
 export const FIRM_ROLE_CONFIG: Record<FirmRole, { label: string; color: string; bg: string; icon: React.ElementType }> = {
-  managing_partner: { label: "الشريك المدير", color: "text-[#C8A762]", bg: "bg-[#C8A762]/10", icon: Star },
-  partner: { label: "شريك", color: "text-[#C8A762]", bg: "bg-[#C8A762]/10", icon: Star },
-  senior_lawyer: { label: "محام أول", color: "text-emerald-500", bg: "bg-emerald-500/10", icon: Gavel },
-  lawyer: { label: "محام", color: "text-royal", bg: "bg-royal/10", icon: Gavel },
-  trainee: { label: "متدرب", color: "text-blue-500", bg: "bg-blue-500/10", icon: Student },
-  legal_secretary: { label: "سكرتير قانوني", color: "text-pink-500", bg: "bg-pink-500/10", icon: Key },
-  office_admin: { label: "مدير مكتب", color: "text-purple-500", bg: "bg-purple-500/10", icon: Key },
-  finance_manager: { label: "مدير مالي", color: "text-emerald-500", bg: "bg-emerald-500/10", icon: Key },
-  hr_manager: { label: "HR", color: "text-cyan-500", bg: "bg-cyan-500/10", icon: Users },
-  compliance_manager: { label: "امتثال", color: "text-red-500", bg: "bg-red-500/10", icon: Warning },
-  external_of_counsel: { label: "Of Counsel", color: "text-orange-500", bg: "bg-orange-500/10", icon: Gavel },
-  legal_consultant: { label: "مستشار قانوني", color: "text-teal-500", bg: "bg-teal-500/10", icon: Users },
-  in_house_counsel: { label: "مستشار قانوني داخلي", color: "text-sky-500", bg: "bg-sky-500/10", icon: Users },
+  managing_partner: { label: FIRM_ROLE_LABEL.managing_partner, color: "text-[#C8A762]", bg: "bg-[#C8A762]/10", icon: Star },
+  partner: { label: FIRM_ROLE_LABEL.partner, color: "text-[#C8A762]", bg: "bg-[#C8A762]/10", icon: Star },
+  senior_lawyer: { label: FIRM_ROLE_LABEL.senior_lawyer, color: "text-emerald-500", bg: "bg-emerald-500/10", icon: Gavel },
+  lawyer: { label: FIRM_ROLE_LABEL.lawyer, color: "text-royal", bg: "bg-royal/10", icon: Gavel },
+  trainee: { label: FIRM_ROLE_LABEL.trainee, color: "text-blue-500", bg: "bg-blue-500/10", icon: Student },
+  legal_secretary: { label: FIRM_ROLE_LABEL.legal_secretary, color: "text-pink-500", bg: "bg-pink-500/10", icon: Key },
+  office_admin: { label: FIRM_ROLE_LABEL.office_admin, color: "text-purple-500", bg: "bg-purple-500/10", icon: Key },
+  finance_manager: { label: FIRM_ROLE_LABEL.finance_manager, color: "text-emerald-500", bg: "bg-emerald-500/10", icon: Key },
+  hr_manager: { label: FIRM_ROLE_LABEL.hr_manager, color: "text-cyan-500", bg: "bg-cyan-500/10", icon: Users },
+  compliance_manager: { label: FIRM_ROLE_LABEL.compliance_manager, color: "text-red-500", bg: "bg-red-500/10", icon: Warning },
+  external_of_counsel: { label: FIRM_ROLE_LABEL.external_of_counsel, color: "text-orange-500", bg: "bg-orange-500/10", icon: Gavel },
+  legal_consultant: { label: FIRM_ROLE_LABEL.legal_consultant, color: "text-teal-500", bg: "bg-teal-500/10", icon: Users },
+  in_house_counsel: { label: FIRM_ROLE_LABEL.in_house_counsel, color: "text-sky-500", bg: "bg-sky-500/10", icon: Users },
 };
 
 export const FIRM_STATUS_STYLE: Record<FirmMemberStatus, { label: string; dot: string; text: string }> = {
