@@ -17,7 +17,7 @@ function StatementPage() {
   const params = useSearchParams();
   return (
     <div className="mx-auto max-w-5xl space-y-4 pb-12" dir="rtl">
-      <Link href="/dashboard/lawyer/finance" className={`text-[12px] font-semibold ${isDark ? "text-zinc-400" : "text-slate-500"}`}>← المالية</Link>
+      <Link href="/dashboard/lawyer/finance" className={`text-[12px] font-semibold ${isDark ? "text-zinc-400" : "text-slate-500"}`}>→ المالية</Link>
       <FeeStatementView
         isDark={isDark}
         initialCaseId={params.get("caseId") ?? undefined}

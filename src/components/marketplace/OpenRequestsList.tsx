@@ -94,6 +94,7 @@ export default function OpenRequestsList() {
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ id: string; text: string; ok: boolean } | null>(null);
+  const [withdrawNotice, setWithdrawNotice] = useState<{ id: string; text: string; ok: boolean } | null>(null);
 
   const load = useCallback(async (p: number) => {
     setState({ kind: "loading" });
@@ -167,11 +168,19 @@ export default function OpenRequestsList() {
     }
   };
 
+  // A-31: the answer is said under the ask — a refusal (e.g. 409, the ask is
+  // no longer pending) used to be dropped — and the list is read again either
+  // way, so a status that changed meanwhile shows.
   const withdraw = async (askId: string) => {
     setBusy(askId);
+    setWithdrawNotice(null);
     try {
       const res = await fetch(`/api/v1/lawyer/market-requests/${encodeURIComponent(askId)}/withdraw`, { method: "POST" });
-      if (res.ok) void loadMine();
+      const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      setWithdrawNotice({ id: askId, text: res.ok ? (body.message || "سُحب طلبك.") : (body.error || "تعذّر سحب الطلب."), ok: res.ok });
+      void loadMine();
+    } catch {
+      setWithdrawNotice({ id: askId, text: "تعذّر الاتصال — حاول مجدداً.", ok: false });
     } finally {
       setBusy(null);
     }
@@ -378,6 +387,11 @@ export default function OpenRequestsList() {
                 >
                   اسحب الطلب
                 </button>
+              )}
+              {withdrawNotice?.id === a.id && (
+                <p role="status" className={`mt-1 text-xs ${withdrawNotice.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
+                  {withdrawNotice.text}
+                </p>
               )}
             </li>
           ))}

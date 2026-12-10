@@ -65,8 +65,8 @@ function apiDocToDoc(d: Document): Doc {
   const bytes = d.size_bytes ?? 0;
   const sizeStr = bytes
     ? bytes < 1024 * 1024
-      ? `${Math.round(bytes / 1024)} KB`
-      : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+      ? `${Math.round(bytes / 1024)} كيلوبايت`
+      : `${(bytes / (1024 * 1024)).toFixed(1)} ميجابايت`
     : "";
   return {
     id: String(d.id),

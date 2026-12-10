@@ -223,18 +223,24 @@ export function ShareButton({
   const totalMin = sessions.filter(s => s.mode === "focus").reduce((a, s) => a + s.durationMin, 0);
   const rank    = getRankLevel(total);
 
-  const [fields, setFields] = useState<ShareField[]>([
-    { key:"name",  label:"الاسم",             value: userName || "محامٍ نظامي",          hidden: false },
-    { key:"level", label:"المستوى",            value: `${rank.name} — المستوى ${rank.level}`, hidden: false },
-    { key:"total", label:"إجمالي التركيز",     value: `${Math.round(totalMin / 60)} ساعة تركيز`, hidden: false },
-    { key:"count", label:"فترات مكتملة",       value: `${total} فترة`,                  hidden: false },
-  ]);
+  // A-61: only the "hide this line" choices are state. The values are derived
+  // on every render, so the card and the copied text follow the sessions as
+  // they are now — not as they were when the button first mounted.
+  const [hiddenKeys, setHiddenKeys] = useState<string[]>([]);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
+  const fields: ShareField[] = [
+    { key:"name",  label:"الاسم",             value: userName || "محامٍ نظامي" },
+    { key:"level", label:"المستوى",            value: `${rank.name} — المستوى ${rank.level}` },
+    { key:"total", label:"إجمالي التركيز",     value: `${Math.round(totalMin / 60)} ساعة تركيز` },
+    { key:"count", label:"فترات مكتملة",       value: `${total} فترة` },
+  ].map((f) => ({ ...f, hidden: hiddenKeys.includes(f.key) }));
 
   function toggleHide(key: string) {
-    setFields(f => f.map(x => x.key === key ? { ...x, hidden: !x.hidden } : x));
+    setHiddenKeys(k => k.includes(key) ? k.filter(x => x !== key) : [...k, key]);
+    setCopyState("idle");
   }
 
-  function copyShareText() {
+  async function copyShareText() {
     const lines = [
       "💎 إنجازي على منصة نظامي",
       "",
@@ -242,7 +248,17 @@ export function ShareButton({
       "",
       "nezamy.sa",
     ];
-    navigator.clipboard?.writeText(lines.join("\n"));
+    const text = lines.join("\n");
+    // A-61: the copy is confirmed only when the clipboard accepted it; when it
+    // refuses (or is missing), the text is offered to copy by hand.
+    try {
+      if (!navigator.clipboard) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(text);
+      setCopyState("copied");
+    } catch {
+      setCopyState("manual");
+      window.prompt("انسخ نص المشاركة:", text);
+    }
   }
 
   return (
@@ -250,7 +266,7 @@ export function ShareButton({
       <motion.button
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.95 }}
-        onClick={() => setOpen(true)}
+        onClick={() => { setCopyState("idle"); setOpen(true); }}
         className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[11px] font-bold transition-all shadow-sm ${
           isDark
             ? "bg-white/[0.06] text-zinc-300 hover:bg-white/[0.10] border border-white/[0.05]"
@@ -330,10 +346,11 @@ export function ShareButton({
               <div className="flex gap-2 pt-2">
                 <motion.button
                   whileTap={{ scale: 0.95 }}
-                  onClick={copyShareText}
+                  onClick={() => void copyShareText()}
+                  aria-live="polite"
                   className="flex-1 py-3 rounded-xl bg-[#0B3D2E] text-[#C8A762] text-[13px] font-black shadow-[0_4px_14px_0_rgba(11,61,46,0.39)] hover:shadow-[0_6px_20px_rgba(11,61,46,0.23)] hover:bg-[#0a3328] transition-all"
                 >
-                  نسخ المشاركة
+                  {copyState === "copied" ? "نُسخ النص" : "نسخ المشاركة"}
                 </motion.button>
                 <motion.button
                   whileTap={{ scale: 0.95 }}

@@ -5,6 +5,7 @@ import { BookOpen, Star, Handshake, Storefront, LockSimple } from "@phosphor-ico
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { CONSULTANT_RESERVED_MESSAGE } from "@/lib/auth/practiceKind";
+import PendingInvitationsBanner from "@/components/dashboard/PendingInvitationsBanner";
 
 /**
  * The independent legal consultant's home (owner decision, 22–23 Nov 2026): the
@@ -27,6 +28,10 @@ export default function ConsultantHome() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6" dir="rtl">
+      {/* A-28: an invitation to a firm is his way to the lawyer's tools —
+          join-office says it shows «هنا وفي لوحتك». Renders nothing without one. */}
+      <PendingInvitationsBanner />
+
       <header>
         <h1 className={`text-xl font-extrabold ${isDark ? "text-white" : "text-slate-900"}`}>
           {name ? `أهلاً ${name}` : "أهلاً بك"} — لوحة المستشار القانوني

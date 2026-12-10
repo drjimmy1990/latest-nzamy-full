@@ -16,7 +16,7 @@ import {
 import { LICENCE_ACCEPT } from "@/lib/services/licenceUpload";
 import { createExpense, listExpenses, patchExpense, receiptUrl, uploadExpenseReceipt } from "@/lib/services/financeLedgerService";
 import { openPendingTab } from "@/lib/ui/pendingTab";
-import { TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
+import { PickersNotice, TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { latinAmountInput } from "@/lib/forms/latinDigits";
 
 export default function ExpensesPanel({ isDark, caseId, compact = false, readOnly = false }: { isDark: boolean; caseId?: string; compact?: boolean; /** Free side (A-11): the rows stay readable; adding, voiding and receipts are refused by the server, so they are not offered. */ readOnly?: boolean }) {
@@ -188,7 +188,7 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
           <div className="sm:col-span-2">
             <button type="submit" className={t.primary} disabled={saving}>{saving ? "جارٍ الحفظ…" : "حفظ المصروف"}</button>
           </div>
-          {pickers.error && <p className={`sm:col-span-2 ${t.warn}`}>{pickers.error}</p>}
+          <PickersNotice isDark={isDark} pickers={pickers} className="sm:col-span-2" />
           {formError && <p className={`sm:col-span-2 ${t.error}`}>{formError}</p>}
           {formNote && <p className={`sm:col-span-2 ${t.warn}`}>{formNote}</p>}
         </form>
@@ -198,7 +198,8 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
       {rowError && <p className={`mt-3 ${t.error}`}>{rowError}</p>}
       {rows === null && !loadError && <p className={`mt-4 text-[12px] ${t.muted}`}>جارٍ التحميل…</p>}
       {rows && rows.length === 0 && <p className={`mt-4 text-[12px] ${t.muted}`}>لا مصروفات مسجّلة بعد.</p>}
-      {truncated && <p className={`mt-3 ${t.warn}`}>تُعرض أحدث ٥٠٠ مصروف فقط — ضيّق البحث بقضية أو موكل.</p>}
+      {/* A-55: the note names a way that exists — the case page lists that case's expenses. */}
+      {truncated && <p className={`mt-3 ${t.warn}`}>{caseId ? "تُعرض أحدث ٥٠٠ مصروف لهذه القضية فقط." : "تُعرض أحدث ٥٠٠ مصروف فقط — مصروفات قضية بعينها في قسم «الوقت والمصروفات» في صفحة القضية."}</p>}
 
       {rows && rows.length > 0 && (
         <ul className="mt-3">

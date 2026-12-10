@@ -17,11 +17,13 @@
  * Honest states only: a failed read says so; it is never shown as «لا رسائل».
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChatCircle, PaperPlaneTilt, Warning } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useChat } from "@/hooks/useChat";
+import { apiGet, isSupabaseMode } from "@/lib/services/api";
+import type { ChatRoom } from "@/lib/services/chatService";
 import { useUser } from "@/hooks/useUser";
 
 function timeAr(iso: string | undefined): string {
@@ -38,6 +40,26 @@ export default function LawyerMessagesPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  // A-53: each room carries its request's id; the room is named after that
+  // request's own title, read once from his request list. A room whose
+  // request is not in that list keeps the generic name (its date stays below).
+  const [roomTitles, setRoomTitles] = useState<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!isSupabaseMode) return;
+    let alive = true;
+    apiGet<{ data?: Array<{ id?: unknown; title?: unknown }> }>("/api/v1/service-requests", { receiver: "lawyer", limit: 100 })
+      .then((res) => {
+        if (!alive) return;
+        const titles = new Map<string, string>();
+        for (const r of res?.data ?? []) {
+          if (typeof r?.id === "string" && typeof r.title === "string" && r.title.trim()) titles.set(r.id, r.title.trim());
+        }
+        setRoomTitles(titles);
+      })
+      .catch(() => { /* the rooms keep the generic name */ });
+    return () => { alive = false; };
+  }, []);
+  const roomTitle = (room: ChatRoom) => (room.related_id && roomTitles?.get(room.related_id)) || "محادثة طلب";
 
   const card = isDark ? "rounded-2xl border border-white/[0.06] bg-zinc-900/60" : "rounded-2xl border border-slate-100 bg-white";
   const muted = isDark ? "text-zinc-400" : "text-slate-500";
@@ -80,7 +102,10 @@ export default function LawyerMessagesPage() {
             <p className={`p-3 text-sm ${muted}`}>جارٍ تحميل المحادثات…</p>
           ) : chat.roomsState === "unreadable" ? (
             <p className="p-3 text-sm text-rose-500 flex items-center gap-1.5">
-              <Warning size={14} /> تعذّر تحميل المحادثات الآن. أعد تحميل الصفحة.
+              <Warning size={14} /> تعذّر تحميل المحادثات الآن.
+              <button type="button" onClick={() => void chat.refreshRooms()} className="font-bold underline underline-offset-2">
+                إعادة المحاولة
+              </button>
             </p>
           ) : chat.rooms.length === 0 ? (
             <p className={`p-3 text-sm ${muted}`}>لا توجد محادثات بعد. تظهر هنا حين يراسلك عميل من طلبه.</p>
@@ -98,7 +123,7 @@ export default function LawyerMessagesPage() {
                       }`}
                     >
                       <p className={`text-[13px] font-bold ${strong} flex items-center gap-1.5`}>
-                        <ChatCircle size={14} /> محادثة طلب
+                        <ChatCircle size={14} /> <span className="truncate">{roomTitle(room)}</span>
                       </p>
                       <p className={`mt-0.5 text-[12px] truncate ${muted}`}>
                         {room.last_message?.content ?? "لا رسائل فيها بعد"}

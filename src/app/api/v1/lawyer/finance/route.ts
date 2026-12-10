@@ -11,6 +11,7 @@ import {
   type FinanceReply,
 } from "@/lib/finance/invoiceFinanceCore";
 import { readInvoiceVat } from "@/lib/finance/invoiceVat";
+import { formatRiyadhDateAr, riyadhMonthYear } from "@/lib/finance/riyadhCalendar";
 
 // ─── Shape mappers ──────────────────────────────────────────────────────────
 // payments.status CHECK: not_required | requires_payment | paid | failed | refunded
@@ -51,18 +52,6 @@ function paymentStatusToInvoiceStatus(status: string): "paid" | "pending" | "ove
   }
 }
 
-function formatDateAr(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString("ar-SA", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-  } catch {
-    return iso;
-  }
-}
-
 /** payments row → the Invoice shape finance/page.tsx renders. */
 function mapPaymentToInvoice(p: Record<string, unknown>) {
   const meta = (p.metadata as Record<string, unknown> | null) ?? {};
@@ -77,8 +66,15 @@ function mapPaymentToInvoice(p: Record<string, unknown>) {
   // (ar-SA is Umm al-Qura, as it is on every other lawyer screen), so the page
   // spells the Gregorian year out in its chart axis labels rather than leaving
   // the reader to guess which calendar a bare month name belongs to.
-  const created = new Date(String(p.created_at));
-  const createdMonth = created.getMonth() + 1;
+  // A-57: both are read on the Riyadh calendar, not the server's time zone, so
+  // a statement issued late on the last day of a month lands in the month the
+  // lawyer saw it issued in. An unreadable timestamp falls back to the UTC
+  // fields (the previous behaviour), never to an invented month.
+  const createdIso = String(p.created_at);
+  const riyadh = riyadhMonthYear(createdIso);
+  const created = new Date(createdIso);
+  const createdMonth = riyadh?.month ?? created.getUTCMonth() + 1;
+  const createdYear = riyadh?.year ?? created.getUTCFullYear();
   return {
     id: String(p.id),
     client: String(meta.client ?? "عميل"),
@@ -102,10 +98,10 @@ function mapPaymentToInvoice(p: Record<string, unknown>) {
     paidAmount,
     feeType: meta.feeType === "partial" ? "partial" : "full",
     status,
-    date: formatDateAr(String(p.created_at)),
+    date: formatRiyadhDateAr(String(p.created_at)),
     month: createdMonth,
     quarter: Math.ceil(createdMonth / 3) as 1 | 2 | 3 | 4,
-    year: created.getFullYear(),
+    year: createdYear,
     provider: p.provider,
     createdAt: p.created_at,
   };
@@ -122,7 +118,7 @@ function mapVoidedInvoice(p: Record<string, unknown>) {
     status: "void" as const,
     voidReason: typeof p.void_reason === "string" ? p.void_reason : "",
     voidedAt: typeof p.voided_at === "string" ? p.voided_at : null,
-    voidedDate: typeof p.voided_at === "string" ? formatDateAr(p.voided_at) : "",
+    voidedDate: typeof p.voided_at === "string" ? formatRiyadhDateAr(p.voided_at) : "",
   };
 }
 
@@ -346,7 +342,7 @@ export async function GET() {
         desc: String(t.description ?? ""),
         amount: Number(t.amount ?? 0),
         kind: String(t.kind ?? ""),
-        date: formatDateAr(String(t.created_at)),
+        date: formatRiyadhDateAr(String(t.created_at)),
         createdAt: t.created_at,
       }),
     );

@@ -250,7 +250,8 @@ function toActivity(d:ActivityApiItem):Activity{
     // The request id was already in hand and thrown away — the row now opens
     // the order page lawyers already reach from /ai/orders. The route only
     // hands back an href when the request actually has one.
-    entityLabel: "عرض الطلب",
+    // A-43: a hearing/task row opens its case file — named so, not «الطلب».
+    entityLabel: d.requestHref?.startsWith("/dashboard/lawyer/cases/") ? "عرض القضية" : "عرض الطلب",
     entityHref: d.requestHref ?? undefined,
     timestamp: dayGroup==="today"||dayGroup==="yesterday"
       ? when.toLocaleTimeString("ar-SA",{hour:"2-digit",minute:"2-digit"})
@@ -282,6 +283,8 @@ function PersonalActivityFeed() {
   const [stats, setStats] = useState<ActivityStats | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  // A-41: an older page that could not be read — said beside the button, which stays.
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   // Which stat card is toggled on, and the id→{status,createdAt} index that
   // makes the four cards mean something. Null index = cards stay inert.
   const [cardFilter, setCardFilter] = useState<StatKey | null>(null);
@@ -364,16 +367,28 @@ function PersonalActivityFeed() {
   const loadMore = () => {
     if (!cursor || loadingMore) return;
     setLoadingMore(true);
+    setLoadMoreError(null);
     apiGet<ActivityApiResponse>("/api/v1/lawyer/activity", { before: cursor })
       .then((res) => {
+        // A-41: `degraded` is the route's 200-with-empty-list failure — the
+        // older rows were not read, which is not "there are none". The cursor
+        // stays, so the same button retries the same page.
+        if (res.degraded) {
+          setLoadMoreError("تعذّر تحميل الأنشطة الأقدم — هذه ليست نهاية السجل. أعد المحاولة.");
+          return;
+        }
         setActivities((prev) => {
           const seen = new Set(prev.map((a) => a.id));
           return [...prev, ...(res.items ?? []).filter((i) => !seen.has(i.id)).map(toActivity)];
         });
         setCursor(res.nextCursor);
       })
-      // a failed page retires the button rather than leaving it looping
-      .catch(() => setCursor(null))
+      // A-41: a failed page used to retire the button (cursor → null), which
+      // read as the end of the log. The cursor stays; the failure is said.
+      .catch((err) => {
+        console.error("[activity] older page failed:", err);
+        setLoadMoreError("تعذّر تحميل الأنشطة الأقدم — هذه ليست نهاية السجل. أعد المحاولة.");
+      })
       .finally(() => setLoadingMore(false));
   };
 
@@ -883,6 +898,9 @@ function PersonalActivityFeed() {
           has no server to page against, so the button stays hidden there. */}
       {cursor&&(
         <div className="text-center pb-4">
+          {loadMoreError && (
+            <p role="alert" className={`mb-2 text-[11px] font-semibold ${isDark?"text-amber-400":"text-amber-700"}`}>{loadMoreError}</p>
+          )}
           <button onClick={loadMore} disabled={loadingMore}
             className={`px-6 py-2.5 rounded-2xl text-[12px] font-semibold border transition-colors disabled:opacity-50 ${isDark?"border-white/[0.06] text-zinc-500 hover:text-zinc-300 hover:border-white/[0.12]":"border-slate-200 text-slate-400 hover:text-slate-600"}`}>
             {loadingMore?"جارٍ التحميل...":"تحميل أنشطة أقدم"}

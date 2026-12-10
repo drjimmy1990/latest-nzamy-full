@@ -15,6 +15,7 @@ import type {
   ExpenseDto, FeeStatement, TimeDto, TrustDto,
 } from "@/lib/financeLedger/financeLedgerRules";
 import { statementIdempotencyKey, statementInvoiceDescription } from "@/lib/financeLedger/financeLedgerRules";
+import { financeErrorAr } from "@/lib/finance/financeErrorAr";
 
 export interface ListFilter {
   caseId?: string;
@@ -128,7 +129,7 @@ export async function convertStatementToInvoice(read: FeeStatementRead): Promise
   const s = read.statement;
   const lines = [...s.timeLines, ...s.expenseLines];
   if (!read.invoiceClientId) throw new Error("لا موكل مرتبط بهذا البيان — اربط القضية ببطاقة موكل أولاً.");
-  if (lines.length === 0 || s.totalHalalas <= 0) throw new Error("لا مبالغ في البيان لتحويلها إلى فاتورة.");
+  if (lines.length === 0 || s.totalHalalas <= 0) throw new Error("لا مبالغ في البيان لإصدار بيان أتعاب بها.");
   const subject = read.subject.caseTitle ?? read.subject.clientName ?? "موكل";
   let created: { data: { id: string } };
   try {
@@ -145,12 +146,13 @@ export async function convertStatementToInvoice(read: FeeStatementRead): Promise
     // The invoice function (20261124_40) issues only for the case's assignee
     // who also owns the client card — say so instead of a bare "Forbidden".
     if (err instanceof Error && err.message === "Forbidden") {
-      throw new Error("تصدر الفاتورة باسم المحامي المسندة إليه القضية وصاحب بطاقة الموكل — اطلب منه التحويل، أو اطبع البيان.");
+      throw new Error("يصدر بيان الأتعاب باسم المحامي المسندة إليه القضية وصاحب بطاقة الموكل — اطلب منه الإصدار، أو اطبع البيان.");
     }
-    throw err;
+    // A-34: an English server sentence reaches the lawyer in Arabic.
+    throw new Error(financeErrorAr(err instanceof Error ? err.message : "", "تعذّر إصدار بيان الأتعاب."));
   }
   const invoiceId = String(created?.data?.id ?? "");
-  if (!invoiceId) throw new Error("صدرت الفاتورة لكن لم يصل رقمها — افتح «إدارة بيانات الأتعاب» للتحقق قبل إعادة المحاولة.");
+  if (!invoiceId) throw new Error("صدر بيان الأتعاب لكن لم يصل رقمه — افتح «إدارة بيانات الأتعاب» للتحقق قبل إعادة المحاولة.");
   const stamped = await apiMutate<{ data: { time: number; expenses: number; requested: number } }>(
     "/api/v1/lawyer/fee-statement/billed",
     "POST",
