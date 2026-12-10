@@ -26,6 +26,7 @@ import { caseEventLabel } from "@/lib/services/caseEventLabels";
 // ruling) from the fixed server projection /api/v1/client/cases/[id]/summary.
 import { ClientCaseSummaryCard } from "@/components/cases/ClientCaseSummaryCard";
 import ZipDownloadButton from "@/components/attachments/ZipDownloadButton";
+import { paidAmountOf } from "./_caseFee";
 
 // Where the REQUEST itself stands (service_requests.status), worded for the
 // client. This used to drive a five-step «مرفوعة / قيد التداول / جلسات / حكم /
@@ -123,10 +124,10 @@ function toCaseData(r: ServiceRequestDetail): CaseData {
     size: a.file_size ?? null,
   }));
 
-  // Payment
+  // Payment. C-11 (audit 2026-12-10): «مدفوع» is what the payment itself
+  // says was paid — a completed request is not a paid one.
   const amount = Number(r.payment?.amount ?? 0);
-  const paid =
-    r.payment?.status === "paid" || r.status === "completed" ? amount : 0;
+  const paid = paidAmountOf(r.payment);
 
   const urgent =
     String(meta.priority ?? "").toLowerCase() === "high" ||
@@ -166,12 +167,16 @@ export default function ClientCaseDetailPage() {
   const { isDark } = useTheme();
   const [liveCase, setLiveCase] = useState<CaseData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState<string | null>(null);
+  // C-09 (audit 2026-12-10): a 404 (getServiceRequestDetail → null) and a
+  // failed read (it throws) are different answers. Only the first may say
+  // the case was not found; the second says the read failed and can retry.
+  const [loadState, setLoadState] = useState<"ok" | "not_found" | "failed">("ok");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setFetchError(null);
+    setLoadState("ok");
     getServiceRequestDetail(params.id)
       .then((r) => {
         if (cancelled) return;
@@ -179,17 +184,18 @@ export default function ClientCaseDetailPage() {
           setLiveCase(toCaseData(r));
         } else {
           setLiveCase(null);
-          setFetchError("لم يتم العثور على القضية.");
+          setLoadState("not_found");
         }
       })
       .catch((e) => {
         if (cancelled) return;
         console.error("[client case detail] fetch failed:", e);
-        setFetchError("تعذّر تحميل بيانات القضية.");
+        setLiveCase(null);
+        setLoadState("failed");
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [params.id]);
+  }, [params.id, attempt]);
 
   const data = liveCase;
   const [showDocs, setShowDocs] = useState(false);
@@ -202,13 +208,29 @@ export default function ClientCaseDetailPage() {
     );
   }
 
-  if (fetchError || !data) {
+  if (loadState !== "ok" || !data) {
     return (
       <div className="max-w-3xl mx-auto py-20 text-center" dir="rtl">
         <div className={`inline-flex flex-col items-center gap-3 ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
           <Warning size={40} className={isDark ? "text-zinc-700" : "text-slate-300"} />
-          <p className="text-lg font-bold">{fetchError ?? "القضية غير موجودة"}</p>
-          <p className={`text-sm ${isDark ? "text-zinc-500" : "text-slate-400"}`}>لم يتم العثور على قضية بهذا المعرف، أو قد تكون محذوفة.</p>
+          {loadState === "failed" ? (
+            <>
+              <p className="text-lg font-bold" role="alert">تعذّر تحميل بيانات القضية.</p>
+              <p className={`text-sm ${isDark ? "text-zinc-500" : "text-slate-400"}`}>هذا لا يعني أن القضية غير موجودة — أعد المحاولة بعد قليل.</p>
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="mt-1 rounded-xl bg-[#0B3D2E] px-4 py-2 text-sm font-bold text-white hover:bg-[#0a3328]"
+              >
+                إعادة المحاولة
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-lg font-bold">{loadState === "not_found" ? "لم يتم العثور على القضية." : "القضية غير موجودة"}</p>
+              <p className={`text-sm ${isDark ? "text-zinc-500" : "text-slate-400"}`}>لم يتم العثور على قضية بهذا المعرف، أو قد تكون محذوفة.</p>
+            </>
+          )}
           <Link href="/dashboard/client/cases" className="mt-2 text-sm text-[#0B3D2E] dark:text-emerald-400 hover:underline">← العودة لقضاياي</Link>
         </div>
       </div>

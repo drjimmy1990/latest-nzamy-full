@@ -34,6 +34,7 @@ import {
 import { MODE_COPY } from "@/constants/clientConsultationData";
 import PendingInvitationsBanner from "@/components/dashboard/PendingInvitationsBanner";
 import { fadeUp } from "./_data";
+import { unavailableSections } from "./_summarySections";
 
 // ─── Row readers ──────────────────────────────────────────────────────────────
 //
@@ -85,18 +86,15 @@ const CONSULT_MODE_AR: Record<string, string> = {
  * Statuses that mean this row is NOT an appointment the client is still
  * waiting for.
  *
- * The summary route filters only on `scheduled_at > now()`, so a consultation
- * that was cancelled last week but was booked for next Tuesday still comes
- * back as the client's "next appointment". A deny-list rather than an
- * allow-list because two status vocabularies reach this column: the DDL
- * defaults it to `pending_assignment` (the service_requests words) while
- * casesService.ts:32 types these rows as requested/scheduled/completed/
- * cancelled. An unrecognised status therefore keeps the card — the row really
- * is a future booking — and only a word that positively means "closed" drops
- * it. The route is where this filter belongs; see the follow-up.
+ * The summary route now drops cancelled, completed and no-show rows itself
+ * (C-10, audit 2026-12-10 — the column's CHECK is requested/scheduled/
+ * completed/cancelled/no_show). This deny-list stays as the page's own guard
+ * for an older response. An unrecognised status keeps the card — the row
+ * really is a future booking — and only a word that positively means
+ * "closed" drops it.
  */
 const CLOSED_CONSULT_STATUSES = new Set([
-  "cancelled", "canceled", "completed", "rejected", "refunded",
+  "cancelled", "canceled", "completed", "no_show", "rejected", "refunded",
 ]);
 
 /**
@@ -132,7 +130,8 @@ function appointmentDayPillAr(value: unknown): string | null {
  * WHAT THE ROUTE SENDS. /api/v1/dashboard/summary query #2 (route.ts:63-73) is
  *   .from("consultations").select("*")
  *     .eq("requester_user_id", uid).gt("scheduled_at", now())
- *     .order("scheduled_at").limit(1).single()
+ *     .not("status", "in", "(cancelled,completed,no_show)")
+ *     .order("scheduled_at").limit(1).maybeSingle()
  * so this receives a RAW row: id, request_id, requester_user_id,
  * lawyer_user_id, mode, specialty, scheduled_at, status, metadata, created_at,
  * updated_at (20260518_client_workflow_backend_ready.sql:52-64 — the only later
@@ -231,6 +230,36 @@ const COMMUNITY_CATEGORY_AR: Record<string, string> = {
   other: "أخرى",
 };
 
+/**
+ * One summary section could not be read (C-03): the sentence says so and the
+ * button re-asks the summary — the same wording and retry as the page banner.
+ */
+function SectionUnreadable({ text, onRetry, isDark }: { text: string; onRetry: () => void; isDark: boolean }) {
+  return (
+    <div
+      role="alert"
+      className={`flex items-start gap-2 rounded-2xl p-4 text-[12px] ${
+        isDark
+          ? "bg-amber-900/20 border border-amber-700/30 text-amber-300"
+          : "bg-amber-50 border border-amber-200 text-amber-700"
+      }`}
+    >
+      <WarningCircle size={16} weight="fill" className="flex-shrink-0 mt-0.5" />
+      <span className="flex-1 leading-6">{text}</span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className={`flex-shrink-0 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-bold ${
+          isDark ? "border-amber-700/40 hover:bg-amber-900/30" : "border-amber-300 hover:bg-amber-100"
+        }`}
+      >
+        <ArrowClockwise size={12} weight="bold" />
+        إعادة المحاولة
+      </button>
+    </div>
+  );
+}
+
 export default function ClientDashboard() {
   const { isDark } = useTheme();
   const user = useUser();
@@ -297,6 +326,13 @@ export default function ClientDashboard() {
   // but 'ready', so no derived value below can be computed from a fixture.
   const summaryView = listViewState(loading, summaryRead);
   const summary = itemsOf(summaryRead)[0] ?? null;
+  // C-03 (audit 2026-12-10): the route answers 200 when one of its queries
+  // failed and names that section here. Its card then says it could not be
+  // read — never «لا يوجد…» over an answer nobody received.
+  const unread = unavailableSections(summary);
+  const casesUnavailable = unread.has("activeCases");
+  const appointmentUnavailable = unread.has("nextAppointment");
+  const planUnavailable = unread.has("subscription");
 
   // The documents card reads the same source the /dashboard/client/documents
   // page reads. getDocuments() THROWS on failure rather than returning [] (see
@@ -511,19 +547,23 @@ export default function ClientDashboard() {
   // sub-services in CLIENT_SERVICE_CATALOG (owner ٤٣٣), so no single badge is true for
   // the card. /dashboard/client/services prices each one where it is ordered.
   //
-  // Constant, so no useMemo: it closes over nothing.
+  // No useMemo: it closes over one boolean.
   // Owner ٤١٧ / ٤٤٣ (8 Nov 2026): «صياغة عقد» opened the contract drafter, a
   // lawyer and firm tool now, and «اسأل ذكاء نظامي · قريباً» (/ai/consult, the
   // beta gate) was a pending promise. The two cards are the general guidance
   // tools every account runs (tools.ts REGISTERED_ROLES).
+  //
+  // C-17 (audit 2026-12-10): the quick-question card follows the same tool
+  // switch as the box at the foot of the page — not drawn while the admin
+  // keeps the tool closed for this account (`=== false`; null is not known).
   const QUICK_SERVICES = [
-    {
+    ...(quickAnswerOpen === false ? [] : [{
       label: "سؤال قانوني سريع",
       href: "/ai/assistant?mode=quick",
       icon: Robot,
       color: "from-[#0B3D2E] to-[#1a6b50]",
       desc: "إجابة مستندة إلى الأنظمة",
-    },
+    }]),
     // Owner ١٢٢ (batch l12): the legal opinion is for lawyers and firms only;
     // a client asks a lawyer instead.
     {
@@ -806,7 +846,18 @@ export default function ClientDashboard() {
             renders when NEXT_APPOINTMENT exists; with no next appointment the
             third column used to sit empty beside the greeting card. This is
             the honest "nothing scheduled" state, not a fake countdown. */}
-        {!NEXT_APPOINTMENT && (
+        {!NEXT_APPOINTMENT && appointmentUnavailable && (
+        <motion.div variants={fadeUp} initial="hidden" animate="show" custom={1}
+          className={`${card} p-5 flex flex-col justify-center gap-3`}
+        >
+          <SectionUnreadable
+            text="تعذّرت قراءة موعدك القادم — هذا لا يعني أنه لا يوجد موعد."
+            onRetry={retrySummary}
+            isDark={isDark}
+          />
+        </motion.div>
+        )}
+        {!NEXT_APPOINTMENT && !appointmentUnavailable && (
         <motion.div variants={fadeUp} initial="hidden" animate="show" custom={1}
           className={`${card} p-5 flex flex-col items-center justify-center text-center gap-3`}
         >
@@ -824,6 +875,21 @@ export default function ClientDashboard() {
       </motion.div>
 
       {/* ══ Section 2 — My Cases ═══════════════════════════════════════════════════ */}
+      {/* C-03: the orders query failed — the section says so rather than
+          disappearing, which a client reads as «no cases». */}
+      {casesUnavailable && (
+      <motion.div variants={fadeUp} initial="hidden" animate="show" custom={2}>
+        <div className="flex items-center gap-2 mb-4">
+          <Gavel size={17} weight="fill" className="text-royal dark:text-emerald-400" />
+          <h2 className={`font-bold text-[16px] ${isDark ? "text-white" : "text-zinc-800"}`}>قضاياي</h2>
+        </div>
+        <SectionUnreadable
+          text="تعذّرت قراءة قضاياك — هذا لا يعني أنه لا توجد لديك قضايا."
+          onRetry={retrySummary}
+          isDark={isDark}
+        />
+      </motion.div>
+      )}
       {MY_CASES.length > 0 && (
       <motion.div variants={fadeUp} initial="hidden" animate="show" custom={2}>
         <div className="flex items-center justify-between mb-4">
@@ -891,6 +957,16 @@ export default function ClientDashboard() {
                   <p className={`text-[11px] mt-0.5 ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
                     اطّلع على باقات نظامي وما تشمله كل باقة.
                   </p>
+                  {/* C-03: the plan read failed — said once, with a retry. */}
+                  {planUnavailable && (
+                    <p className={`text-[11px] mt-1 flex items-center gap-1.5 ${isDark ? "text-amber-300" : "text-amber-700"}`}>
+                      <WarningCircle size={12} weight="fill" className="flex-shrink-0" />
+                      تعذّرت قراءة باقتك الآن.
+                      <button type="button" onClick={retrySummary} className="font-bold underline underline-offset-2">
+                        إعادة المحاولة
+                      </button>
+                    </p>
+                  )}
                 </>
               )}
             </div>
@@ -937,7 +1013,7 @@ export default function ClientDashboard() {
         {/* grid-cols-2, matching the two cards. It was lg:grid-cols-3 for
             «احجز استشارة» (q358) and grid-cols-4 before that for «ابحث عن
             محامٍ»; see the QUICK_SERVICES comment above. */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className={`grid ${QUICK_SERVICES.length > 1 ? "grid-cols-2" : "grid-cols-1"} gap-3`}>
           {QUICK_SERVICES.map((svc) => {
             const Icon = svc.icon;
             return (
@@ -1143,9 +1219,10 @@ export default function ClientDashboard() {
               محفظتي
             </p>
             {/* A description of the page behind the button, not a statement
-                about this client's balance or coupons. */}
+                about this client's balance or points (C-23: the coupons list
+                is now a code box). */}
             <p className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-500"}`}>
-              الرصيد والكوبونات وسجل المعاملات — في صفحة المحفظة.
+              الرصيد والنقاط وأكواد التفعيل وسجل المعاملات — في صفحة المحفظة.
             </p>
           </div>
 

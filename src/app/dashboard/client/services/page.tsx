@@ -21,6 +21,8 @@ import type { ClientPricingAudience, ClientServiceCatalogItem } from "@/constant
 import { resolveClientService } from "@/lib/pricing/clientPricingAudience";
 import { COMING_SOON_BADGE_AR, isTerminalToolHref } from "@/constants/betaGatedRoutes";
 import { categoryFromSearch } from "./_category-param";
+import { servicesCountAr } from "./_servicesCount";
+import { PRICES_FALLBACK_AR, pricesFromFallback } from "../_pricesNote";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -84,6 +86,9 @@ function buildCategories(
   catalog: ClientServiceCatalogItem[],
   audience: ClientPricingAudience,
   audienceLoading: boolean,
+  // C-16 (audit 2026-12-10): the admin price list has not answered yet — the
+  // code catalogue it starts from is not the price to show.
+  catalogLoading: boolean,
 ): ServiceCategory[] {
   return getClientServiceCategories({ includeBeta: true })
     .map((cat) => ({
@@ -117,8 +122,8 @@ function buildCategories(
           label: service.label,
           desc: service.description,
           // M4: no audience price until the session resolves.
-          price: soon ? COMING_SOON_BADGE_AR : audienceLoading ? PRICE_PENDING_AR : formatClientServicePrice(service),
-          priceNote: soon || audienceLoading ? undefined : service.priceNote,
+          price: soon ? COMING_SOON_BADGE_AR : catalogLoading || audienceLoading ? PRICE_PENDING_AR : formatClientServicePrice(service),
+          priceNote: soon || audienceLoading || catalogLoading ? undefined : service.priceNote,
           comingSoon: soon,
           icon: ICON_MAP[service.icon] ?? ShieldStar,
           href: service.route,
@@ -164,7 +169,7 @@ function CategoryCard({ cat, selected, onClick }: {
             {cat.desc}
           </p>
           <p className={`text-[11px] mt-2 font-bold ${selected ? "text-white/70" : "text-gray-400 dark:text-gray-500"}`}>
-            {cat.services.length} خدمات متاحة
+            {servicesCountAr(cat.services.length)}
           </p>
         </div>
         <ArrowLeft
@@ -213,7 +218,7 @@ function SubServiceCard({ svc }: { svc: SubService }) {
             )}
             {svc.aiPowered && (
               <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400">
-                <Sparkle size={9} weight="fill" /> AI
+                <Sparkle size={9} weight="fill" /> ذكاء اصطناعي
               </span>
             )}
             {svc.humanService && (
@@ -308,11 +313,11 @@ export default function RequestServicePage() {
   // menu's links, live check row 11) decides which category opens expanded.
   const [picked, setPicked] = useState<{ id: string | null } | null>(null);
   const search = useSyncExternalStore(noSubscription, () => window.location.search, () => "");
-  const { catalog, audience, audienceLoading } = useClientPricingCatalog();
+  const { catalog, audience, audienceLoading, source: pricingSource, loading: catalogLoading } = useClientPricingCatalog();
 
   const visibleCategories = useMemo(
-    () => buildCategories(catalog, audience, audienceLoading),
-    [catalog, audience, audienceLoading],
+    () => buildCategories(catalog, audience, audienceLoading, catalogLoading),
+    [catalog, audience, audienceLoading, catalogLoading],
   );
   const selectedCat = picked
     ? picked.id
@@ -338,6 +343,10 @@ export default function RequestServicePage() {
         <Warning size={15} className="text-amber-500 flex-shrink-0 mt-0.5" />
         <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
           <strong>تنبيه حول الأسعار:</strong> الأسعار المعروضة تقديرية وتُؤكَّد لك قبل بدء العمل.
+          {/* C-16: the admin price list was not read — the code catalogue stands in. */}
+          {pricesFromFallback(catalogLoading, pricingSource) && (
+            <> {PRICES_FALLBACK_AR}</>
+          )}
         </p>
       </div>
 
@@ -357,7 +366,7 @@ export default function RequestServicePage() {
                   animate={{ opacity: 1, height: "auto", scale: 1 }}
                   exit={{ opacity: 0, height: 0, scale: 0.98 }}
                   transition={{ duration: 0.25, ease: "easeInOut" }}
-                  className="overflow-hidden pr-4 lg:pr-12"
+                  className="overflow-hidden ps-4 lg:ps-12"
                 >
                   <div className="space-y-3 pt-4 pb-2">
                     {cat.services.map((svc, i) => (

@@ -6,57 +6,29 @@ import Link from "next/link";
 import {
   Wallet,
   Clock,
-  CheckCircle,
-  Copy,
+  Coins,
   Receipt,
   ArrowDown,
   ArrowUp,
   Tag,
   Info,
   ArrowUpRight,
-  UserCircle,
-  HourglassHigh
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { apiGet, isSupabaseMode } from "@/lib/services/api";
 import IndividualTopupCard from "@/components/payments/IndividualTopupCard";
 import { useIndividualTopup } from "@/hooks/useIndividualTopup";
 import { WALLET_TOPUP_BELOW_AR } from "@/lib/payments/individualTopup";
+import { RedeemCodeBox } from "@/components/payments/RedeemCodeBox";
+import { useBillingData } from "@/components/payments/useBillingData";
+import { arabicDigits, billingDateAr, pointsSummary } from "@/lib/payments/billingView";
+import { DASHBOARD_HOME_HREF } from "../_intakeLinks";
 
 // ─── Types & Data ─────────────────────────────────────────────────────────────
 // These are the shapes /api/v1/wallet sends. `descEn` is optional: the DB
 // stores a single Arabic description, so only the mock rows below carry one.
-
-interface Coupon {
-  code: string;
-  labelAr: string;
-  labelEn: string;
-  descAr: string;
-  descEn?: string;
-  discount: string;
-  expiry: string;
-  daysRemaining: number;
-  type: "admin" | "provider" | "referral";
-  providerName?: string;
-  /**
-   * THERE IS DELIBERATELY NO `used` FIELD, even though the route sends one.
-   *
-   * /api/v1/wallet computes it as `max_uses_per_user > 0 && usageCount >=
-   * max_uses_per_user`, counting rows in `coupon_usage`. That table is SELECTed
-   * in exactly one place in the entire tree — route.ts:149, the query that
-   * builds this very count — and INSERTed in none. Nothing on any page, in any
-   * route or in any trigger records a redemption, because nothing redeems a
-   * coupon at all (see the tab comment below). So the count is permanently 0
-   * and `used` is permanently false.
-   *
-   * Four branches on this page were keyed to it: a dimmed/greyed card border,
-   * a «مُستخدم» badge, and two `!c.used &&` guards around the days-remaining
-   * line and the code+copy block. A badge that cannot fire is a claim that we
-   * track redemptions; we do not. All four are gone. Restore them — and this
-   * field — the day something writes a `coupon_usage` row.
-   */
-  color: string;
-}
+// The route also sends `coupons: []` (nothing is listed there since P7); this
+// page no longer reads it — C-23, see the «أكواد وعروض» tab.
 
 interface TxRow {
   id: string;
@@ -98,49 +70,8 @@ interface WalletApiResponse {
     transactions?: TxRow[];
     /** كم حركة على الحساب فعلاً — لا طول القائمة المعروضة. */
     transactionsTotal?: number | null;
-    coupons?: Coupon[];
   };
 }
-
-const coupons: Coupon[] = [
-  {
-    code: "SAUD-CONSULT-20",
-    labelAr: "عرض محامي",
-    labelEn: "Lawyer Promo",
-    descAr: "٢٠٪ على استشارة",
-    descEn: "20% off a consultation",
-    discount: "20%",
-    expiry: "٣٠ يونيو ٢٠٢٦",
-    daysRemaining: 45,
-    type: "provider",
-    providerName: "المحامي سعود القحطاني",
-    color: "from-indigo-500 to-blue-400",
-  },
-  {
-    code: "REF-GOLD-20",
-    labelAr: "خصم إحالة",
-    labelEn: "Referral Discount",
-    descAr: "٢٠٪ على الاستشارة القادمة",
-    descEn: "20% off your next consultation",
-    discount: "20%",
-    expiry: "٣٠ أبريل ٢٠٢٦",
-    daysRemaining: 12,
-    type: "referral",
-    color: "from-amber-500 to-amber-400",
-  },
-  {
-    code: "WELCOME-50",
-    labelAr: "مكافأة المنصة",
-    labelEn: "Platform Reward",
-    descAr: "خصم ٥٠ ر.س على أول خدمة مدفوعة",
-    descEn: "50 SAR off your first paid service",
-    discount: "50 ر.س",
-    expiry: "٣١ مارس ٢٠٢٦",
-    daysRemaining: 0,
-    type: "admin",
-    color: "from-emerald-500 to-teal-400",
-  },
-];
 
 const transactions: TxRow[] = [
   {
@@ -216,6 +147,66 @@ const fadeUp = {
   }),
 };
 
+// ─── Points balance (C-07) ───────────────────────────────────────────────────
+
+/**
+ * The points balance on the wallet (profile audit 2026-12-10, C-07). The page
+ * sells point packs (IndividualTopupCard) but bought points showed only on
+ * /dashboard/billing and in Settings.
+ *
+ * Read from GET /api/v1/billing — the same own-rows read as the billing page.
+ * A number is printed only from a "ready" read; a failed one says so and can
+ * be retried. Not PointsBalanceCard: its top-up button points at the price
+ * list's packs, and the wallet links to none (l26) — its own card is below.
+ */
+function WalletPointsCard({ isDark }: { isDark: boolean }) {
+  const { state: points, reload: reloadPoints } = useBillingData();
+  const shell = isDark
+    ? "bg-zinc-900 border border-white/[0.06] rounded-2xl"
+    : "bg-white border border-zinc-100 rounded-2xl shadow-sm";
+  const muted = isDark ? "text-zinc-400" : "text-zinc-500";
+  const summary = points.status === "ready" ? pointsSummary(points.data) : null;
+  return (
+    <section aria-label="رصيد النقاط" className={`${shell} p-5`}>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${isDark ? "bg-[#C8A762]/10 text-[#C8A762]" : "bg-[#0B3D2E]/10 text-[#0B3D2E]"}`}>
+            <Coins size={22} weight="fill" />
+          </div>
+          <div>
+            <p className={`text-xs font-semibold ${muted}`}>رصيد النقاط</p>
+            {summary ? (
+              <>
+                <p className={`text-2xl font-extrabold ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>
+                  {arabicDigits(summary.balance)} <span className={`text-sm font-bold ${muted}`}>نقطة</span>
+                </p>
+                <p className={`mt-0.5 text-xs ${muted}`}>
+                  {summary.nearestExpiry ? `أقرب انتهاء: ${billingDateAr(summary.nearestExpiry)}` : "لا توجد نقاط صالحة للاستخدام حالياً."}
+                </p>
+              </>
+            ) : points.status === "error" ? (
+              <p role="status" className={`mt-0.5 text-sm ${isDark ? "text-amber-300" : "text-amber-700"}`}>
+                تعذّرت قراءة رصيد النقاط الآن.{" "}
+                <button type="button" onClick={reloadPoints} className="font-bold underline underline-offset-2">
+                  إعادة المحاولة
+                </button>
+              </p>
+            ) : (
+              <p className={`mt-0.5 text-sm ${muted}`}>جارٍ التحميل…</p>
+            )}
+          </div>
+        </div>
+        <Link
+          href="/dashboard/billing"
+          className={`text-xs font-bold hover:underline ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}
+        >
+          تفاصيل النقاط والفوترة
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 // ─── Page ──────────────────────────────────────────────────────────────────────
 
 export default function WalletPage() {
@@ -240,7 +231,6 @@ export default function WalletPage() {
    */
   const [balanceKnown, setBalanceKnown] = useState(false);
   // Live arrays start empty — mock data is only shown while `loading` is true.
-  const [liveCoupons, setLiveCoupons] = useState<Coupon[]>([]);
   const [liveTransactions, setLiveTransactions] = useState<TxRow[]>([]);
   /** كم حركة على الحساب فعلاً، أو null إن لم يُرسل الخادم عدداً. */
   const [transactionsTotal, setTransactionsTotal] = useState<number | null>(null);
@@ -285,7 +275,6 @@ export default function WalletPage() {
         setTransactionsTotal(
           typeof res.data?.transactionsTotal === "number" ? res.data.transactionsTotal : null,
         );
-        setLiveCoupons(res.data?.coupons ?? []);
       })
       .catch((err) => {
         console.error("[wallet] failed to load:", err);
@@ -299,12 +288,10 @@ export default function WalletPage() {
         setBalanceUncountable(false);
         setLiveTransactions([]);
         setTransactionsTotal(null);
-        setLiveCoupons([]);
       })
       .finally(() => setWalletLoading(false));
   }, []);
-  const [activeTab, setActiveTab] = useState<"overview" | "coupons" | "history">("overview");
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"overview" | "codes" | "history">("overview");
 
   // Arabic-Indic digits, so the page's own figures read the same way as every
   // amount the API formats for it (`amountAr`, `discount`).
@@ -316,31 +303,11 @@ export default function WalletPage() {
     ? "bg-zinc-900 border border-white/[0.06] rounded-2xl"
     : "bg-white border border-zinc-100 rounded-2xl shadow-sm";
 
-  function copyCode(code: string) {
-    navigator.clipboard.writeText(code).catch(() => {});
-    setCopiedCode(code);
-    setTimeout(() => setCopiedCode(null), 2000);
-  }
-
   const tabs = [
     { id: "overview" as const, labelAr: "نظرة عامة", icon: Wallet },
-    { id: "coupons" as const, labelAr: "كوبونات وعروض", icon: Tag },
+    { id: "codes" as const, labelAr: "أكواد وعروض", icon: Tag },
     { id: "history" as const, labelAr: "سجل المعاملات", icon: Receipt },
   ];
-
-  /**
-   * The one list the coupons tab renders — hoisted because THREE places used to
-   * re-derive it inline (`walletLoading && !isSupabaseMode ? coupons :
-   * liveCoupons`): the empty state, the map, and now the explanatory paragraph
-   * above them. Three copies of one expression is three chances for the
-   * paragraph to disagree with the list underneath it — which is the exact
-   * class of defect this pass is closing, at a smaller scale.
-   *
-   * `!isSupabaseMode` is kept verbatim: it is a module-level constant, so the
-   * mock branch is dead-code-eliminated from the production bundle and this
-   * reads as plain `liveCoupons` there.
-   */
-  const visibleCoupons = walletLoading && !isSupabaseMode ? coupons : liveCoupons;
 
   /**
    * هل «سجل المعاملات» هو كل السجل؟
@@ -357,7 +324,9 @@ export default function WalletPage() {
 
         {/* ── Breadcrumb ── */}
         <div className="flex items-center gap-2 text-xs text-zinc-400">
-          <Link href="/dashboard/client" className="hover:text-emerald-600 transition-colors">
+          {/* D-11: this page is also /dashboard/micro/wallet — /dashboard
+              sends each account to its own home. */}
+          <Link href={DASHBOARD_HOME_HREF} className="hover:text-emerald-600 transition-colors">
             لوحة التحكم
           </Link>
           <span>/</span>
@@ -449,24 +418,15 @@ export default function WalletPage() {
           <Info size={18} weight="fill" className="text-amber-500 mt-0.5 shrink-0" />
           <div className={`text-sm leading-relaxed ${isDark ? "text-amber-300" : "text-amber-800"}`}>
             {/*
-              The balance and the coupons are NOT the same kind of thing, and
-              this paragraph used to lump them together as «الرصيد والكوبونات
-              تبقى مسجّلة على حسابك». Half of that is true and half is not:
-
-               • the balance IS the client's — the route sums THIS user's own
-                 `wallet_transactions` rows (`.eq("user_id", user.id)`), and
-                 src/lib/entitlements.ts:212 is what writes a credit;
-               • a coupon is not owned by anybody. `coupons` has no owner
-                 column at all and the route asks only for `active = true`,
-                 so every client is shown the identical platform-wide list.
-
-              Saying «على حسابك» over both understated the first and invented
-              the second. They are stated separately now.
+              Only the balance is described here. The coupons clause that
+              followed it («أمّا الكوبونات فهي عروض عامة…») described a list
+              the route has not filled since P7; the «أكواد وعروض» tab now
+              holds the code box that really activates a code (C-23).
             */}
             <p>
               <strong>متى أستطيع استخدام الرصيد؟</strong> لا تخصم صفحة الدفع في المنصة من هذا الرصيد بعد؛
-              رصيدك يبقى مسجّلاً على حسابك وسيُتاح استخدامه فور ربطه بالدفع، أمّا الكوبونات فهي عروض عامة
-              على المنصة وليست مخصّصة لحسابك. طلباتك القانونية حتى ذلك الحين تُنسَّق مع فريق نظامي مباشرة.
+              رصيدك يبقى مسجّلاً على حسابك وسيُتاح استخدامه فور ربطه بالدفع. طلباتك القانونية حتى ذلك الحين
+              تُنسَّق مع فريق نظامي مباشرة.
             </p>
             <Link
               href="/dashboard/client/services"
@@ -479,6 +439,9 @@ export default function WalletPage() {
             </Link>
           </div>
         </motion.div>
+
+        {/* ── C-07 (audit 2026-12-10): the points balance the packs below fill ── */}
+        <WalletPointsCard isDark={isDark} />
 
         {/* ── ق٢٦-٦ (l19): the individual's point packs (100 / 250) ── */}
         <IndividualTopupCard isDark={isDark} topup={topup} />
@@ -577,168 +540,27 @@ export default function WalletPage() {
               </div>
             )}
 
-            {/* ── Coupons ── */}
-            {activeTab === "coupons" && (
+            {/* ── Codes and offers (C-23, audit 2026-12-10) ──
+                The coupons list this tab used to draw could only ever be
+                empty: /api/v1/wallet sends `coupons: []`. What a client can
+                really do with a code is activate it here, through the same
+                box as /dashboard/billing; the live offers have their own
+                page, filtered for the account by the server. */}
+            {activeTab === "codes" && (
               <div className="space-y-3">
-                {/*
-                  THESE COUPONS ARE NOT THIS CLIENT'S. Two rewrites have now
-                  been wrong about the same list, in opposite directions:
-
-                   • «انسخ الكود وأدخله في صفحة الدفع، أو سيُطبّق تلقائياً عند
-                     حجزك للخدمة المرتبطة به» — false about SPENDING one. There
-                     is no payment page to paste a code into and nothing redeems
-                     one at booking.
-                   • «هذه الكوبونات مسجّلة على حسابك» — false about OWNING one,
-                     which is what replaced it. Nothing scopes a coupon to a
-                     user: /api/v1/wallet:139 asks for `.from("coupons")
-                     .select("*").eq("active", true)` with no user predicate,
-                     because the table HAS no owner column
-                     (20260603_phase1_003_subscriptions_billing.sql:91-110), and
-                     its RLS policy at :213 is «anyone can read active coupons».
-                     Every client is shown the identical platform-wide list.
-
-                  There is a second, quieter falsehood in calling them the
-                  client's: `coupons` does carry `eligible_user_types`,
-                  `eligible_plan_tiers` and `min_order_amount`, and the route
-                  reads NONE of them. So the list CAN include an offer this
-                  particular client would not qualify for. Whether it does
-                  today is unread — nobody has looked at the live `coupons`
-                  rows, and the eligibility columns default to '{}', so an
-                  all-empty table would mis-show nothing. The copy is written
-                  to be true either way.
-
-                  What is left that is true, and all the copy now claims: these
-                  are offers currently live on the platform, and not one of them
-                  can be redeemed yet. The paragraph is also gated on there
-                  being something to describe — it used to render above the
-                  empty state, so a client with no coupons read a sentence about
-                  «هذه الكوبونات» immediately followed by «لا توجد كوبونات».
-                */}
-                {visibleCoupons.length > 0 && (
-                  <p className={`text-xs mb-4 leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-                    هذه عروض متاحة على المنصة حالياً وليست كوبونات مخصّصة لحسابك. لا يمكن استبدال أي منها
-                    بعد — لا توجد صفحة دفع تُطبَّق عليها، وقد لا ينطبق بعضها على حسابك عند تفعيل الاستبدال.
-                  </p>
-                )}
-                {visibleCoupons.length === 0 ? (
-                  <div className={`text-center text-sm py-10 ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-                    {/* «كوبونات» and not «عروض»: the tab is labelled «كوبونات
-                        وعروض» and the cards carry «مكافأة المنصة» / «عرض محامي»
-                        / «خصم إحالة», so renaming the thing only in its empty
-                        state would leave one screen using two words for it.
-                        The sentence claims no ownership either way. */}
-                    {walletLoading ? "جارٍ التحميل…" : "لا توجد كوبونات حالياً."}
-                  </div>
-                ) : null}
-                {visibleCoupons.map((c, i) => (
-                  <motion.div
-                    key={c.code}
-                    custom={i}
-                    variants={fadeUp}
-                    initial="hidden"
-                    animate="visible"
-                    className={`relative overflow-hidden rounded-2xl border ${
-                      isDark ? "border-white/10" : "border-zinc-200"
-                    } ${isDark ? "bg-zinc-900" : "bg-white"} shadow-sm`}
-                  >
-                    {/* Color stripe */}
-                    <div className={`absolute start-0 top-0 bottom-0 w-1.5 bg-gradient-to-b ${c.color} rounded-e-full`} />
-
-                    <div className="px-5 py-4 ms-2">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className={`text-xs font-bold px-2 py-0.5 rounded-full bg-gradient-to-r ${c.color} text-white`}>
-                              {c.labelAr}
-                            </span>
-                            {c.type === "provider" && c.providerName && (
-                              <span className={`flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${isDark ? "bg-white/10 text-indigo-300" : "bg-indigo-50 text-indigo-700"}`}>
-                                <UserCircle size={12} weight="fill" />
-                                {c.providerName}
-                              </span>
-                            )}
-                            {/* A «مُستخدم» badge stood here on `c.used`. See the
-                                `Coupon` interface: nothing in the tree ever
-                                writes a `coupon_usage` row, so the flag could
-                                only ever be false and the badge could only ever
-                                be dead markup claiming we track redemptions. */}
-                          </div>
-
-                          <p className={`text-sm font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>
-                            {c.descAr}
-                          </p>
-
-                          <div className={`flex flex-wrap items-center gap-3 mt-2`}>
-                            {c.expiry && (
-                              <p className={`text-xs flex items-center gap-1 ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-                                <Clock size={12} />
-                                ينتهي {c.expiry}
-                              </p>
-                            )}
-                            {c.daysRemaining > 0 && (
-                              <p className={`text-xs font-bold flex items-center gap-1 ${c.daysRemaining < 15 ? "text-rose-500" : isDark ? "text-amber-400" : "text-amber-600"}`}>
-                                <HourglassHigh size={12} weight="fill" />
-                                باقي {c.daysRemaining} يوماً
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="text-end flex-shrink-0">
-                          <div className={`text-2xl font-extrabold font-mono ${isDark ? "text-white" : "text-zinc-800"}`}>
-                            {c.discount}
-                          </div>
-                          <div className={`text-[10px] font-medium ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-                            خصم
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* The code + copy control. It used to sit behind
-                          `!c.used`; unconditional now, for the same reason the
-                          badge is gone. Copying still does something real — it
-                          puts the code on the clipboard — and the paragraph
-                          above says plainly that nothing redeems it yet, so
-                          this is a copy button that copies, not a redeem
-                          button that does not redeem. */}
-                      <div className={`mt-3 flex items-center gap-2 rounded-xl border px-3 py-2 ${
-                        isDark ? "bg-zinc-800/60 border-white/10" : "bg-zinc-50 border-zinc-200"
-                      }`}>
-                        <Tag size={13} className={isDark ? "text-zinc-500" : "text-zinc-400"} />
-                        <code className={`flex-1 text-sm font-mono font-bold ${isDark ? "text-emerald-400" : "text-emerald-700"}`}>
-                          {c.code}
-                        </code>
-                        <motion.button
-                          whileTap={{ scale: 0.9 }}
-                          onClick={() => copyCode(c.code)}
-                          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                            copiedCode === c.code
-                              ? "bg-emerald-500 text-white"
-                              : isDark
-                              ? "bg-emerald-800/50 text-emerald-400 hover:bg-emerald-700/50"
-                              : "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
-                          }`}
-                        >
-                          <AnimatePresence mode="wait">
-                            {copiedCode === c.code ? (
-                              <motion.span key="ok" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }}
-                                className="flex items-center gap-1">
-                                <CheckCircle size={12} weight="fill" />
-                                تم
-                              </motion.span>
-                            ) : (
-                              <motion.span key="copy" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0 }}
-                                className="flex items-center gap-1">
-                                <Copy size={12} />
-                                نسخ
-                              </motion.span>
-                            )}
-                          </AnimatePresence>
-                        </motion.button>
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
+                <RedeemCodeBox />
+                <Link
+                  href="/dashboard/offers"
+                  className={`${card} flex items-center justify-between gap-3 p-4 text-sm font-bold transition-colors ${
+                    isDark ? "text-zinc-200 hover:text-white" : "text-zinc-700 hover:text-[#0B3D2E]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Tag size={16} weight="duotone" className="text-emerald-500" />
+                    العروض الحالية على المنصة
+                  </span>
+                  <ArrowUpRight size={14} weight="bold" />
+                </Link>
               </div>
             )}
 

@@ -27,19 +27,25 @@ export default async function BillingPage() {
     if (result.status === 200) data = result.body as BillingData;
   } catch { /* The page keeps a useful unavailable state while configuration is missing. */ }
   const groups = data ? pointsByType(data.lots) : [];
-  // l16 (A-08 / س٢١٣): the user's free activations by code (his own rows; a failed read shows no section)
+  // l16 (A-08 / س٢١٣): the user's free activations by code (his own rows).
+  // C-12 (audit 2026-12-10): a failed read is named in one line — an empty
+  // list is shown only when the read answered with no rows.
   let activations: FreeActivationRow[] = [];
+  let activationsUnavailable = false;
   try {
     const { data: rows, error } = await supabase.from("coupon_redemptions").select(FREE_ACTIVATION_COLUMNS).eq("status", "granted").order("created_at", { ascending: false }).limit(50);
-    if (!error && Array.isArray(rows)) activations = rows as unknown as FreeActivationRow[];
-  } catch { activations = []; }
+    if (error || !Array.isArray(rows)) activationsUnavailable = true;
+    else activations = rows as unknown as FreeActivationRow[];
+  } catch { activationsUnavailable = true; }
   // l18 (owner ٢٣٩): professional plans paid before the licence approval —
-  // «بانتظار اعتماد التوثيق» (his own rows, 20261208_32; a failed read shows no section)
+  // «بانتظار اعتماد التوثيق» (his own rows, 20261208_32; a failed read is named, C-12)
   let heldPlans: Array<{ id: string; item_id: string; billing: string | null }> = [];
+  let heldPlansUnavailable = false;
   try {
     const { data: rows, error } = await supabase.rpc("my_licence_held_orders");
-    if (!error && Array.isArray(rows)) heldPlans = rows as Array<{ id: string; item_id: string; billing: string | null }>;
-  } catch { heldPlans = []; }
+    if (error || !Array.isArray(rows)) heldPlansUnavailable = true;
+    else heldPlans = rows as Array<{ id: string; item_id: string; billing: string | null }>;
+  } catch { heldPlansUnavailable = true; }
   // Live check row 12: the viewer's own dashboard sidebar, not the site navbar.
   return <AccountDashboardShell>
     <main dir="rtl" className="min-h-[75dvh] bg-zinc-50 px-4 pb-20 pt-8 text-zinc-900 dark:bg-[#0A0A0A] dark:text-zinc-100">
@@ -61,8 +67,14 @@ export default async function BillingPage() {
             <p className="mt-3 text-sm leading-7">{LICENCE_PENDING_SENTENCE_AR}</p>
           </section>
         )}
+        {heldPlansUnavailable && (
+          <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">تعذّرت قراءة الباقات المدفوعة بانتظار اعتماد التوثيق الآن. أعد تحميل الصفحة بعد قليل.</p>
+        )}
         {/* l16 (A-59, owner 25 Nov §7.7.3): «هل لديك كود خصم أو قسيمة؟» */}
         <RedeemCodeBox />
+        {activationsUnavailable && (
+          <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">تعذّرت قراءة التفعيلات المجانية بالأكواد الآن. أعد تحميل الصفحة بعد قليل.</p>
+        )}
         {activations.length > 0 && (
           <section className={PANEL} aria-label="التفعيلات المجانية بالأكواد">
             <h2 className="text-xl font-bold">التفعيلات المجانية بالأكواد</h2>
