@@ -17,6 +17,8 @@ import {
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAdminSettings, type CompanyFeatures } from "@/hooks/useAdminSettings";
+import { useUser } from "@/hooks/useUser";
+import { adminHrefVisible } from "@/lib/auth/adminNavAccess";
 import { buildDefaultCompanyFeatures } from "@/hooks/useAdminSettingsHelper";
 import { isServerCompanyFlag, withServerFlags, type ServerCompanyFlag } from "./serverFlags";
 import {
@@ -105,6 +107,9 @@ function isDepartmentCompany(companySize: BusinessCompanySize) {
 export default function AdminBusinessProfilesPage() {
   const { isDark } = useTheme();
   const { features, updateCompanyFeatures } = useAdminSettings();
+  // F-11 (audit 2026-12-10): the pricing link only for a role that may open it.
+  const { staffRole } = useUser();
+  const canEditPrices = adminHrefVisible("/dashboard/admin/pricing", staffRole);
   const [search, setSearch] = useState("");
   const [companiesState, setCompaniesState] = useState<CompaniesState>({ status: "loading" });
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -221,10 +226,12 @@ export default function AdminBusinessProfilesPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/dashboard/admin/pricing" className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/[0.05]" : "border-zinc-200 text-zinc-700 hover:bg-zinc-50"}`}>
-            <Storefront size={15} />
-            التسعير والباقات
-          </Link>
+          {canEditPrices && (
+            <Link href="/dashboard/admin/pricing" className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/[0.05]" : "border-zinc-200 text-zinc-700 hover:bg-zinc-50"}`}>
+              <Storefront size={15} />
+              التسعير والباقات
+            </Link>
+          )}
           {/* F-18 (audit 2026-12-10): no button that only prints a notice —
               nothing exports or stores this profile on the server yet. */}
         </div>
