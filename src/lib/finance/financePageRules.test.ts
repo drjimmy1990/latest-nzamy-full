@@ -84,6 +84,8 @@ test("R5-1 page: a degraded (HTTP 200) cases answer is a failed read, not «no c
   // a slower answer for another client is still dropped first
   const stale = fn.indexOf("if (casesFor.current !== clientId) return;");
   assert.ok(stale > 0 && stale < fn.indexOf("if (res?.degraded)"));
+  // a network failure clears the list too — never another client's cases under the notice
+  assert.match(fn, /if \(casesFor\.current === clientId\) \{\s*setClientCases\(\[\]\);\s*setPickerFailed\(\(f\) => \(\{ \.\.\.f, cases: true \}\)\);\s*\}/);
 });
 
 test("A-43 page: «بيان أتعاب» instead of «فاتورة/فواتير» in the visible labels", () => {

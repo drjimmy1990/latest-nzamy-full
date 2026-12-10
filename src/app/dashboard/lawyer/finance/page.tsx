@@ -489,7 +489,10 @@ export default function FinancePage() {
       })
       .catch((err) => {
         console.error("[finance] client cases read failed:", err);
-        if (casesFor.current === clientId) setPickerFailed((f) => ({ ...f, cases: true }));
+        if (casesFor.current === clientId) {
+          setClientCases([]);
+          setPickerFailed((f) => ({ ...f, cases: true }));
+        }
       });
   };
 
