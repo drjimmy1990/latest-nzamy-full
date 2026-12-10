@@ -284,7 +284,9 @@ test("S5-B7: OnboardingBanner computes the badge from the route, so it leaves wh
   const hrefs = [...banner.matchAll(/href: "([^"]+)"/g)].map((m) => m[1]);
   // Owner ٤٤٣ (8 Nov 2026): the welcome bar carries no pending promise, so no
   // action is terminal today; the badge code above stays for the day one is.
-  assert.ok(hrefs.length >= 20, "the banner's actions moved");
+  // Profile review E-01 (Wave 3) lowered this from 20 on purpose: the
+  // government and NGO bars no longer offer the library.
+  assert.ok(hrefs.length >= 18, "the banner's actions moved");
   assert.deepEqual(hrefs.filter(isTerminalToolHref), [], "a welcome-bar action opens a tool that is not live");
 });
 

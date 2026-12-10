@@ -8,6 +8,7 @@ import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { simulatedNavIdentity } from "@/lib/nav/adminSimulation";
 import Link from "next/link";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
+import { useToolUsable } from "@/hooks/useToolUsable";
 import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
 import { isLibraryHref } from "@/lib/library/accountAccess";
 import {
@@ -42,8 +43,10 @@ const ROLE_META: Record<GovRole, {
 // No KPI strip and no «آخر النشاطات» (N7, fix plan 2026-10-16): no government
 // case, hearing or activity table exists for them to come from.
 
+const QUICK_ANSWER_HREF = "/ai/assistant?mode=quick";
+
 const AVAILABLE: { label: string; sub: string; href: string; Icon: React.ElementType }[] = [
-  { label: "السؤال القانوني السريع", sub: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", href: "/ai/assistant?mode=quick", Icon: ChatCircleDots },
+  { label: "السؤال القانوني السريع", sub: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية", href: QUICK_ANSWER_HREF, Icon: ChatCircleDots },
   { label: "المكتبة القانونية",      sub: "الأنظمة واللوائح ومَوادّها والمبادئ القضائية", href: "/laws",             Icon: BookOpen },
 ];
 
@@ -75,11 +78,15 @@ export default function GovernmentDashboard() {
   const accent = isDark ? meta.accentDark : meta.accentLight;
 
   // E-01: the library is closed to government accounts by default. Its card
-  // goes while it is locked or not yet answered; so does the first-visit
-  // banner, whose text and actions offer the library.
+  // goes while it is locked or not yet answered. The first-visit banner offers
+  // the quick question only, so it follows that tool's switch (E-04), as the
+  // quick-question card does.
   const libraryLock = useLibraryAccountLocked();
   const libraryOpen = !libraryLock.loading && !libraryLock.locked;
-  const tools = AVAILABLE.filter((tool) => libraryOpen || !isLibraryHref(tool.href));
+  const quickAnswerOpen = useToolUsable("quick-answer") !== false;
+  const tools = AVAILABLE.filter(
+    (tool) => (libraryOpen || !isLibraryHref(tool.href)) && (quickAnswerOpen || tool.href !== QUICK_ANSWER_HREF),
+  );
 
   const bg    = isDark ? "bg-zinc-950"            : "bg-slate-50";
   const muted = isDark ? "text-slate-400"         : "text-slate-500";
@@ -90,7 +97,7 @@ export default function GovernmentDashboard() {
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-10">
 
         {/* -- Onboarding Welcome (first-visit only) -- */}
-        {libraryOpen && <OnboardingBanner role="government" name={user.name} isDark={isDark} />}
+        {quickAnswerOpen && <OnboardingBanner role="government" name={user.name} isDark={isDark} />}
 
         {/* ── Role-Adaptive Header ────────────────────────────────────────── */}
         <motion.div
@@ -111,6 +118,7 @@ export default function GovernmentDashboard() {
         </motion.div>
 
         {/* ── What this account can use today ─────────────────────────────── */}
+        {tools.length > 0 && (
         <motion.div variants={container} initial="hidden" animate="show" className="space-y-4">
           <h2 className={`text-xl font-semibold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>
             أدوات متاحة لحسابك
@@ -143,6 +151,7 @@ export default function GovernmentDashboard() {
             })}
           </div>
         </motion.div>
+        )}
       </div>
     </div>
   );

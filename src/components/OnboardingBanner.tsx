@@ -82,20 +82,20 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
   // provider's profile and requests, the requirements list), the parked
   // /marketplace, or the volunteer form that saves nothing yet; nor do they
   // describe those modules as working.
+  // Profile review E-01 (2026-12-10): the library is closed to government and
+  // NGO accounts by default, so their bars offer the quick question only.
   government: {
     headline: "منصة نظامي — الشريك القانوني للجهات الحكومية",
-    body: "اطرح سؤالك القانوني، وتصفّح الأنظمة واللوائح في المكتبة القانونية.",
+    body: "اطرح سؤالك القانوني، واحصل على إجابة مستندة إلى الأنظمة السعودية.",
     actions: [
       { label: "سؤال قانوني سريع", href: "/ai/assistant?mode=quick", primary: true },
-      { label: "المكتبة القانونية", href: "/laws" },
     ],
   },
   ngo: {
     headline: "أهلاً بك في منصة نظامي للمنظمات غير الربحية",
-    body: "اطرح سؤالك القانوني، وتصفّح الأنظمة واللوائح في المكتبة القانونية.",
+    body: "اطرح سؤالك القانوني، واحصل على إجابة مستندة إلى الأنظمة السعودية.",
     actions: [
       { label: "سؤال قانوني سريع", href: "/ai/assistant?mode=quick", primary: true },
-      { label: "المكتبة القانونية", href: "/laws" },
     ],
   },
   provider: {
