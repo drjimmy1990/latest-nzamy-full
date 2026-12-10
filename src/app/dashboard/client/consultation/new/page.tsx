@@ -14,7 +14,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { businessIntakeNoticeAr, filesForCompany, personalIntakeNoticeAr } from "@/lib/services/businessOverview";
-import { useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
+import { PRICE_PENDING_AR, useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
 import { createWorkflowId, createWorkflowRequest, WorkflowApiError } from "@/lib/clientWorkflowRepository";
 import { PROFILE_BOOKING_REFUSED_AR, isProfileBookingLink } from "@/lib/services/profileBooking";
 import type { ClientServiceCatalogItem } from "@/constants/clientServiceCatalog";
@@ -156,7 +156,9 @@ export default function NewConsultationPage() {
   const searchParams = useSearchParams();
   const { theme } = useTheme();
   const user = useUser();
-  const { catalog, source: pricingSource } = useClientPricingCatalog();
+  // C-16 (audit 2026-12-10): `pricesLoading` — the admin price list has not
+  // answered yet, so the session prices below wait for it.
+  const { catalog, source: pricingSource, loading: pricesLoading } = useClientPricingCatalog();
   const isDark = theme === "dark";
   const [selectedLawyer, setSelectedLawyer] = useState<LawyerProfile | null>(null);
   const urlLawyerId = searchParams.get("lawyer");
@@ -842,7 +844,9 @@ export default function NewConsultationPage() {
                   <div className="text-right w-full">
                     <p className={`text-[14px] font-black ${isDark ? "text-white" : "text-zinc-900"}`}>مع محامٍ</p>
                     <p className={`text-[11px] mt-0.5 ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                      استشارة محامٍ معتمد · من {lowestConsultationPrice.toLocaleString("ar-SA")} ر.س (كتابية) أو {modeConfig.video.price.toLocaleString("ar-SA")} ر.س (مرئية)
+                      {pricesLoading
+                        ? `استشارة محامٍ معتمد · ${PRICE_PENDING_AR}`
+                        : `استشارة محامٍ معتمد · من ${lowestConsultationPrice.toLocaleString("ar-SA")} ر.س (كتابية) أو ${modeConfig.video.price.toLocaleString("ar-SA")} ر.س (مرئية)`}
                     </p>
                     <div className="flex flex-col gap-1 mt-2.5">
                       {[
@@ -926,7 +930,7 @@ export default function NewConsultationPage() {
                           <Icon size={16} />
                           <span>{cfg.label}</span>
                           <span className={`text-[10px] font-black ${mode === key ? "text-[#C8A762]" : isDark ? "text-zinc-600" : "text-slate-400"}`}>
-                            {cfg.price.toLocaleString("ar-SA")} ر.س
+                            {pricesLoading ? PRICE_PENDING_AR : `${cfg.price.toLocaleString("ar-SA")} ر.س`}
                           </span>
                         </motion.button>
                       );

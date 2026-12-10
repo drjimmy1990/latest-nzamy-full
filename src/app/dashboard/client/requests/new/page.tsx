@@ -86,7 +86,7 @@ export default function NewRequestWizard() {
   // Owner س٢٣ (batch l16): «افتحه للجميع فوراً» — skips the Nezamy priority window.
   const [marketOpenNow, setMarketOpenNow] = useState(false);
 
-  const { catalog, source: pricingSource, audience, audienceLoading } = useClientPricingCatalog();
+  const { catalog, source: pricingSource, audience, audienceLoading, loading: catalogLoading } = useClientPricingCatalog();
   // Real uploads, identical to the four lawyer wizards. `attachments` holds
   // OrderAttachment[] — a documentId that exists server-side — not File
   // objects that never left the browser.
@@ -100,7 +100,8 @@ export default function NewRequestWizard() {
   const price = serviceInfo.requiresPayment ? serviceInfo.basePrice : 0;
   const serviceLabel = serviceInfo.label;
   // M4: no audience price until the session resolves (no 600 → 800 flash).
-  const estimateLabel = audienceLoading ? PRICE_PENDING_AR : formatClientServicePrice(serviceInfo);
+  // C-16 (audit 2026-12-10): nor until the admin price list has answered.
+  const estimateLabel = catalogLoading || audienceLoading ? PRICE_PENDING_AR : formatClientServicePrice(serviceInfo);
 
   const handleNext = () => {
     if (currentStep < STEPS.length - 1) setCurrentStep(c => c + 1);

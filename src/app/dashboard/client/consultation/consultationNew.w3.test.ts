@@ -61,3 +61,17 @@ test("D-11: the shared intake and wallet link only where the account may go", ()
   assert.doesNotMatch(wallet, /href="\/dashboard\/client"/);
   assert.match(wallet, /href=\{DASHBOARD_HOME_HREF\}/);
 });
+
+test("C-16: no catalogue price while the admin price list is still loading", () => {
+  const wizard = read(WIZARD);
+  assert.match(wizard, /const \{ catalog, source: pricingSource, loading: pricesLoading \} = useClientPricingCatalog\(\);/);
+  assert.match(wizard, /\{pricesLoading \? PRICE_PENDING_AR : `\$\{cfg\.price\.toLocaleString\("ar-SA"\)\} ر\.س`\}/);
+  assert.match(wizard, /pricesLoading\s*\?\s*`استشارة محامٍ معتمد · \$\{PRICE_PENDING_AR\}`/);
+  const services = read("app/dashboard/client/services/page.tsx");
+  assert.match(services, /loading: catalogLoading \} = useClientPricingCatalog\(\);/);
+  assert.match(services, /buildCategories\(catalog, audience, audienceLoading, catalogLoading\)/);
+  assert.match(services, /catalogLoading \|\| audienceLoading \? PRICE_PENDING_AR : formatClientServicePrice\(service\)/);
+  const form = read("app/dashboard/client/requests/new/page.tsx");
+  assert.match(form, /loading: catalogLoading \} = useClientPricingCatalog\(\);/);
+  assert.match(form, /const estimateLabel = catalogLoading \|\| audienceLoading \? PRICE_PENDING_AR : formatClientServicePrice\(serviceInfo\);/);
+});

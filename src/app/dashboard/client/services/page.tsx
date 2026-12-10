@@ -84,6 +84,9 @@ function buildCategories(
   catalog: ClientServiceCatalogItem[],
   audience: ClientPricingAudience,
   audienceLoading: boolean,
+  // C-16 (audit 2026-12-10): the admin price list has not answered yet — the
+  // code catalogue it starts from is not the price to show.
+  catalogLoading: boolean,
 ): ServiceCategory[] {
   return getClientServiceCategories({ includeBeta: true })
     .map((cat) => ({
@@ -117,8 +120,8 @@ function buildCategories(
           label: service.label,
           desc: service.description,
           // M4: no audience price until the session resolves.
-          price: soon ? COMING_SOON_BADGE_AR : audienceLoading ? PRICE_PENDING_AR : formatClientServicePrice(service),
-          priceNote: soon || audienceLoading ? undefined : service.priceNote,
+          price: soon ? COMING_SOON_BADGE_AR : catalogLoading || audienceLoading ? PRICE_PENDING_AR : formatClientServicePrice(service),
+          priceNote: soon || audienceLoading || catalogLoading ? undefined : service.priceNote,
           comingSoon: soon,
           icon: ICON_MAP[service.icon] ?? ShieldStar,
           href: service.route,
@@ -308,11 +311,11 @@ export default function RequestServicePage() {
   // menu's links, live check row 11) decides which category opens expanded.
   const [picked, setPicked] = useState<{ id: string | null } | null>(null);
   const search = useSyncExternalStore(noSubscription, () => window.location.search, () => "");
-  const { catalog, audience, audienceLoading } = useClientPricingCatalog();
+  const { catalog, audience, audienceLoading, loading: catalogLoading } = useClientPricingCatalog();
 
   const visibleCategories = useMemo(
-    () => buildCategories(catalog, audience, audienceLoading),
-    [catalog, audience, audienceLoading],
+    () => buildCategories(catalog, audience, audienceLoading, catalogLoading),
+    [catalog, audience, audienceLoading, catalogLoading],
   );
   const selectedCat = picked
     ? picked.id
