@@ -70,6 +70,12 @@ export const AI_FILE_MIMES: Readonly<Record<string, "pdf" | "image">> = {
 
 /** n8n downloads the files at once; the link outlives that by a wide margin. */
 export const SIGNED_URL_SECONDS = 15 * 60;
+/**
+ * One image, at most (10 Dec 2026). The tools read on Claude, which refuses an
+ * image over 10 MB once base64-encoded: 7.5 MiB of bytes. A PDF is read as a
+ * document and keeps only the tool's own caps.
+ */
+export const AI_IMAGE_MAX_BYTES = 7.5 * 1024 * 1024;
 const BUCKET = AI_FILES_BUCKET;
 // `attachments.id` is a bigserial: PostgREST hands it to the browser as a JSON
 // number (prod: 37, 38, 39…). A UUID is still taken, lower-cased, for any
@@ -96,6 +102,7 @@ export const FILE_COPY = {
   unreadableText: "تعذّر قراءة نص أحد الملفات (قد يكون تالفاً)",
   textTooLong: "نص أحد الملفات أطول مما تقرؤه الأداة في الطلب الواحد — قسّمه على ملفين",
   size: (mb: number) => `حجم الملفات أكبر من ${mb.toLocaleString("ar-SA")} ميغابايت`,
+  imageTooLarge: "حجم إحدى الصور أكبر من ٧٫٥ ميغابايت — صغّر حجمها أو أرفقها داخل ملف PDF",
   unreadable: "تعذّر قراءة أحد ملفات PDF (قد يكون محمياً بكلمة مرور أو تالفاً)",
   pages: (n: number) => `عدد الصفحات أكثر من ${n.toLocaleString("ar-SA")} صفحة — قسّم الملفات على طلبين`,
   unavailable: "تعذّر تجهيز الملفات الآن — حاول بعد قليل",
@@ -185,6 +192,9 @@ export async function resolveAiFiles(
   }
   const mb = Math.floor(rules.maxBytes / (1024 * 1024));
   // The recorded sizes first, so an obviously oversized request downloads nothing.
+  if (ordered.some((r, i) => kinds[i] === "image" && (r.size_bytes ?? 0) > AI_IMAGE_MAX_BYTES)) {
+    return { ok: false, error: FILE_COPY.imageTooLarge, code: "image_too_large" };
+  }
   if (ordered.reduce((s, r) => s + (r.size_bytes ?? 0), 0) > rules.maxBytes) {
     return { ok: false, error: FILE_COPY.size(mb), code: "files_too_large" };
   }
@@ -212,6 +222,10 @@ export async function resolveAiFiles(
       return { ok: false, error: FILE_COPY.missing, code: "file_not_found" };
     }
     const body = read.bytes;
+    // The recorded size is the client's word: the bytes decide.
+    if (kind === "image" && body.byteLength > AI_IMAGE_MAX_BYTES) {
+      return { ok: false, error: FILE_COPY.imageTooLarge, code: "image_too_large" };
+    }
     bytes += body.byteLength;
 
     if (kind !== "pdf" && kind !== "image") {
