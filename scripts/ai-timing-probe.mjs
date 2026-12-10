@@ -10,7 +10,10 @@
  * workflow active and the Anthropic key set in n8n. Each call costs a few
  * cents of Sonnet tokens.
  *
- *   node scripts/ai-timing-probe.mjs [--n 20] [--base https://n8n.asra3.com/webhook]
+ *   node scripts/ai-timing-probe.mjs [--n 20] [--base https://n8n.nzamy.com/webhook]
+ *
+ * The workflows run on n8n.nzamy.com since 2026-12-10 (the n8n.asra3.com copies are
+ * unpublished); on the server itself, --base http://127.0.0.1:5678/webhook.
  */
 import fs from "node:fs";
 
@@ -20,7 +23,7 @@ const opt = (name, dflt) => {
   return i >= 0 ? args[i + 1] : dflt;
 };
 const N = Number(opt("n", "20"));
-const BASE = opt("base", "https://n8n.asra3.com/webhook").replace(/\/+$/, "");
+const BASE = opt("base", "https://n8n.nzamy.com/webhook").replace(/\/+$/, "");
 
 const keys = fs.readFileSync(".env.ai-keys", "utf8");
 const key = /^NZAMY_AI_KEY=(.+)$/m.exec(keys)?.[1]?.trim();
