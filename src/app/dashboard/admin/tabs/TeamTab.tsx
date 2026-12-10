@@ -50,6 +50,25 @@ export default function TeamTab() {
   const [inviteStaffRole, setInviteStaffRole] = useState<StaffRole>(DEFAULT_INVITE_ROLE);
   const [inviting, setInviting] = useState(false);
 
+  // F-04 (audit 2026-12-10): the open support tickets, counted from the
+  // tickets API (status "open", as the tickets page's «مفتوح» chip). Null
+  // while loading or when the read fails — the tile then says «—».
+  const [openTickets, setOpenTickets] = useState<number | null>(null);
+
+  const fetchOpenTickets = async () => {
+    try {
+      const res = await fetch("/api/v1/admin/tickets?status=open", { cache: "no-store" });
+      if (!res.ok) {
+        setOpenTickets(null);
+        return;
+      }
+      const json = await res.json().catch(() => null);
+      setOpenTickets(Array.isArray(json?.data) ? json.data.length : null);
+    } catch {
+      setOpenTickets(null);
+    }
+  };
+
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -69,6 +88,7 @@ export default function TeamTab() {
 
   useEffect(() => {
     fetchData();
+    void fetchOpenTickets();
   }, []);
 
   const handleInvite = async (e: React.FormEvent) => {
@@ -135,8 +155,7 @@ export default function TeamTab() {
   const stats = [
     { label: "أعضاء الفريق", val: team.length, c: "text-blue-400" },
     { label: "الأقسام", val: new Set(team.map((t) => t.department)).size, c: "text-purple-400" },
-    { label: "تذاكر مفتوحة", val: "١٢", c: "text-amber-400" },
-    { label: "SLA الالتزام", val: "٩٤%", c: "text-emerald-400" },
+    { label: "تذاكر مفتوحة", val: openTickets === null ? "—" : openTickets.toLocaleString("ar-SA"), c: "text-amber-400" },
   ];
 
   const getKpiText = (m: any) => {
@@ -148,7 +167,7 @@ export default function TeamTab() {
   return (
     <motion.div key="team" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
       {/* Header KPIs */}
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         {stats.map((s, i) => (
           <div key={i} className={`${card} p-4 flex items-center gap-3`}>
             <UsersThree size={18} className={s.c} weight="duotone" />

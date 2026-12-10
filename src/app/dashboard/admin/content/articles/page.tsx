@@ -17,8 +17,6 @@ import {
 } from "@phosphor-icons/react";
 import { motion } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
-import { PLATFORM_BLOG_ARTICLES } from "@/constants/platformContent";
-import type { PlatformContentItem, PlatformContentStatus } from "@/types/adminBackendReady";
 import {
   canSaveArticle,
   changedContentPatch,
@@ -26,77 +24,52 @@ import {
   type ArticleContent,
   type ArticleContentLoad,
 } from "./_articlePatch";
+import {
+  articleListView,
+  DEFAULT_ARTICLE_AUTHOR,
+  restoreArticle,
+  rowToListItem,
+  statusOf,
+  withoutArticle,
+  withStatus,
+  type ArticleListItem,
+  type ArticleListLoad,
+  type ArticleListRow,
+  type ArticleStatus,
+} from "./_articleList";
 
-const STATUS_LABEL: Record<PlatformContentStatus, string> = {
+const STATUS_LABEL: Record<ArticleStatus, string> = {
   published: "منشور",
   draft: "مسودة",
   review: "للمراجعة",
   archived: "مؤرشف",
 };
 
-const INITIAL_ARTICLES: PlatformContentItem[] = PLATFORM_BLOG_ARTICLES.map((article, index) => ({
-  id: article.id,
-  type: "article",
-  title: article.title,
-  status: article.status,
-  seoScore: article.seoScore,
-  author: article.author.name,
-  revision: index + 1,
-  publishedAt: article.publishedDate,
-}));
-
-const EMPTY_ARTICLE: PlatformContentItem = {
+// F-05 (audit 2026-12-10): the list shows only what public.articles stores —
+// no SEO score or version number (the table has neither), and a failed read
+// is said on screen instead of being filled from the static blog catalogue.
+const EMPTY_ARTICLE: ArticleListItem = {
   id: "draft-article",
-  type: "article",
   title: "",
   status: "draft",
-  seoScore: 70,
-  author: "فريق المحتوى",
-  revision: 1,
+  author: DEFAULT_ARTICLE_AUTHOR,
 };
 
-// Rich content fields the CMS editor manages alongside the PlatformContentItem
+// Rich content fields the CMS editor manages alongside the list item
 // (cover image, excerpt, category, slug, markdown body) — see ./_articlePatch.
 const EMPTY_CONTENT: ArticleContent = EMPTY_ARTICLE_CONTENT;
 
-// ─── DB row → PlatformContentItem mapping ────────────────────────────────────
-interface ArticleRow {
-  id: string;
-  slug?: string;
-  title: string;
-  status?: string | null;
-  author_name?: string | null;
+// ─── DB row (the list maps it with rowToListItem, ./_articleList) ────────────
+interface ArticleRow extends ArticleListRow {
   views?: number | null;
-  published_at?: string | null;
   cover?: string | null;
   excerpt?: string | null;
   category?: string | null;
   body?: string | null;
 }
 
-const DB_STATUS_MAP: Record<string, PlatformContentStatus> = {
-  draft: "draft",
-  published: "published",
-  archived: "archived",
-  review: "review",
-};
-
-function rowToItem(row: ArticleRow, index: number): PlatformContentItem {
-  return {
-    id: row.id,
-    slug: row.slug || row.id,
-    type: "article",
-    title: row.title,
-    status: DB_STATUS_MAP[row.status ?? "draft"] ?? "draft",
-    seoScore: 80,
-    author: row.author_name || "فريق المحتوى",
-    revision: index + 1,
-    publishedAt: row.published_at ?? undefined,
-  };
-}
-
 // Map the admin UI status onto the DB's allowed statuses (no 'review' column).
-function toDbStatus(status: PlatformContentStatus): string {
+function toDbStatus(status: ArticleStatus): string {
   return status === "review" ? "draft" : status;
 }
 
@@ -111,38 +84,37 @@ function slugify(title: string): string {
 
 export default function AdminArticlesPage() {
   const { isDark } = useTheme();
-  const [articles, setArticles] = useState<PlatformContentItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [articles, setArticles] = useState<ArticleListItem[]>([]);
+  const [listLoad, setListLoad] = useState<ArticleListLoad>("loading");
   const [search, setSearch] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState<PlatformContentStatus | "all">("all");
-  const [draft, setDraft] = useState<PlatformContentItem | null>(null);
+  const [selectedStatus, setSelectedStatus] = useState<ArticleStatus | "all">("all");
+  const [draft, setDraft] = useState<ArticleListItem | null>(null);
   const [content, setContent] = useState<ArticleContent>(EMPTY_CONTENT);
   // F-01: what the server holds for the article being edited (the diff base),
   // and whether it has arrived. An existing article is never saved before.
   const [loadedContent, setLoadedContent] = useState<ArticleContent>(EMPTY_CONTENT);
   const [contentLoad, setContentLoad] = useState<ArticleContentLoad>("ready");
   const editingIdRef = useRef<string | null>(null);
-  const [toast, setToast] = useState("إدارة المقالات: مرتبطة بقاعدة البيانات عبر CMS API.");
+  const [toast, setToast] = useState("إدارة المقالات: القائمة تُقرأ من قاعدة البيانات.");
 
-  // ── Load articles from the CMS API (falls back to the static catalog) ──
+  // ── Load the articles from the database (no fallback list) ──
   const fetchArticles = useCallback(async () => {
     try {
       const res = await fetch("/api/v1/admin/articles", { cache: "no-store" });
-      if (!res.ok) {
-        // API failed — use static fallback only if still empty
-        setArticles((prev) => prev.length > 0 ? prev : INITIAL_ARTICLES);
-        return;
-      }
+      if (!res.ok) throw new Error(`articles read ${res.status}`);
       const json = (await res.json()) as { data?: ArticleRow[] };
-      const rows = Array.isArray(json.data) ? json.data : [];
-      setArticles(rows.length > 0 ? rows.map(rowToItem) : INITIAL_ARTICLES);
+      if (!Array.isArray(json.data)) throw new Error("articles read: no data");
+      setArticles(json.data.map(rowToListItem));
+      setListLoad("ready");
     } catch {
-      // keep the fallback catalog on failure
-      setArticles((prev) => prev.length > 0 ? prev : INITIAL_ARTICLES);
-    } finally {
-      setLoading(false);
+      setListLoad("failed");
     }
   }, []);
+
+  function retryArticles() {
+    setListLoad("loading");
+    void fetchArticles();
+  }
 
   useEffect(() => {
     void fetchArticles();
@@ -154,14 +126,18 @@ export default function AdminArticlesPage() {
     return matchesSearch && matchesStatus;
   });
 
+  const listView = articleListView(listLoad, articles.length, filteredArticles.length);
+
+  // Counted from the rows read; «—» while loading or after a failed read.
   const stats = useMemo(() => {
     return {
       total: articles.length,
       published: articles.filter((article) => article.status === "published").length,
       review: articles.filter((article) => article.status === "review").length,
-      seoReady: articles.filter((article) => (article.seoScore ?? 0) >= 85).length,
+      drafts: articles.filter((article) => article.status === "draft").length,
     };
   }, [articles]);
+  const statValue = (n: number) => (listLoad === "ready" ? n : "—");
 
   const card = `rounded-2xl border ${isDark ? "bg-[#0d1117] border-white/10" : "bg-white border-gray-200 shadow-sm"}`;
   const muted = isDark ? "text-gray-400" : "text-gray-500";
@@ -194,7 +170,7 @@ export default function AdminArticlesPage() {
   // التحميل» and Save stays disabled; a failed read is said on screen with a
   // retry. It used to keep EMPTY fields on failure and save them as nulls,
   // erasing the stored article.
-  async function openEdit(article: PlatformContentItem) {
+  async function openEdit(article: ArticleListItem) {
     editingIdRef.current = article.id;
     setDraft(article);
     setContent(EMPTY_CONTENT);
@@ -240,7 +216,7 @@ export default function AdminArticlesPage() {
     const currentContent = content;
     const baseline = loadedContent;
     // Optimistic local update so the UI stays responsive.
-    const normalized = { ...current, revision: current.revision + 1 };
+    const normalized = current;
     setArticles((list) => {
       const exists = list.some((article) => article.id === normalized.id);
       return exists ? list.map((article) => (article.id === normalized.id ? normalized : article)) : [normalized, ...list];
@@ -286,9 +262,11 @@ export default function AdminArticlesPage() {
     }
   }
 
-  async function setArticleStatus(id: string, status: PlatformContentStatus) {
-    setArticles((list) => list.map((article) => (article.id === id ? { ...article, status, revision: article.revision + 1 } : article)));
-    setToast(`تم تغيير حالة المقال إلى "${STATUS_LABEL[status]}".`);
+  // F-20 (audit 2026-12-10): the change shows at once, the success message
+  // waits for the server, and a refused change is undone on screen.
+  async function setArticleStatus(id: string, status: ArticleStatus) {
+    const previous = statusOf(articles, id);
+    setArticles((list) => withStatus(list, id, status));
     if (isNewDraft(id)) return;
     try {
       const res = await fetch(`/api/v1/admin/articles/${id}`, {
@@ -297,22 +275,26 @@ export default function AdminArticlesPage() {
         body: JSON.stringify({ status: toDbStatus(status) }),
       });
       if (!res.ok) throw new Error("status update failed");
+      setToast(`تم تغيير حالة المقال إلى "${STATUS_LABEL[status]}".`);
       await fetchArticles();
     } catch {
-      setToast("تعذّر تحديث الحالة في قاعدة البيانات — التغيير محلي فقط.");
+      if (previous) setArticles((list) => withStatus(list, id, previous));
+      setToast("تعذّر تحديث الحالة في قاعدة البيانات — لم يتغيّر شيء، وأُعيدت الحالة السابقة.");
     }
   }
 
   async function removeArticle(id: string) {
-    setArticles((list) => list.filter((article) => article.id !== id));
-    setToast("تم حذف المقال.");
+    const { list: without, removed } = withoutArticle(articles, id);
+    setArticles(without);
     if (isNewDraft(id)) return;
     try {
       const res = await fetch(`/api/v1/admin/articles/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("delete failed");
+      setToast("تم حذف المقال.");
       await fetchArticles();
     } catch {
-      setToast("تعذّر الحذف من قاعدة البيانات — أُزيل من الواجهة فقط.");
+      setArticles((list) => restoreArticle(list, removed));
+      setToast("تعذّر حذف المقال من قاعدة البيانات — لم يُحذف، وأُعيد إلى القائمة.");
     }
   }
 
@@ -326,7 +308,7 @@ export default function AdminArticlesPage() {
             </div>
             <h1 className={`text-3xl font-black ${isDark ? "text-white" : "text-gray-900"}`}>إدارة المقالات</h1>
           </div>
-          <p className={`text-sm ${muted}`}>واجهة تحرير ونشر محلية جاهزة لعقد PlatformContentItem.</p>
+          <p className={`text-sm ${muted}`}>تحرير مقالات المدونة ونشرها من قاعدة البيانات.</p>
         </div>
         <div className="flex gap-3">
           <button onClick={() => setToast("توليد AI جاهز كمدخل واجهة فقط. التنفيذ ينتظر خدمة المحتوى والذكاء الاصطناعي.")} className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold border ${isDark ? "bg-white/5 border-white/10 text-gray-300 hover:bg-white/10" : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"}`}>
@@ -347,10 +329,10 @@ export default function AdminArticlesPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {[
-          { label: "إجمالي المقالات", value: stats.total, icon: Article },
-          { label: "منشورة", value: stats.published, icon: CheckCircle },
-          { label: "قيد المراجعة", value: stats.review, icon: Clock },
-          { label: "SEO جاهز", value: stats.seoReady, icon: MagicWand },
+          { label: "إجمالي المقالات", value: statValue(stats.total), icon: Article },
+          { label: "منشورة", value: statValue(stats.published), icon: CheckCircle },
+          { label: "قيد المراجعة", value: statValue(stats.review), icon: Clock },
+          { label: "مسودات", value: statValue(stats.drafts), icon: PencilSimple },
         ].map((stat) => (
           <div key={stat.label} className={`${card} p-5 flex items-center justify-between`}>
             <div>
@@ -370,12 +352,11 @@ export default function AdminArticlesPage() {
             <h2 className={`font-black ${isDark ? "text-white" : "text-gray-900"}`}>تجهيز مقال</h2>
             <span className="text-[11px] px-2 py-1 rounded-full border border-blue-500/25 bg-blue-500/10 text-blue-300 font-bold">قريباً</span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Field label="العنوان"><input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} className={inputClass(isDark)} /></Field>
             <Field label="الكاتب"><input value={draft.author} onChange={(event) => setDraft({ ...draft, author: event.target.value })} className={inputClass(isDark)} /></Field>
-            <Field label="SEO Score"><input type="number" min={0} max={100} value={draft.seoScore ?? 0} onChange={(event) => setDraft({ ...draft, seoScore: Number(event.target.value) })} className={inputClass(isDark)} /></Field>
             <Field label="الحالة">
-              <select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as PlatformContentStatus })} className={inputClass(isDark)}>
+              <select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as ArticleStatus })} className={inputClass(isDark)}>
                 {Object.entries(STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </Field>
@@ -439,25 +420,21 @@ export default function AdminArticlesPage() {
               <tr className={`text-xs font-bold ${isDark ? "bg-[#161b22] text-gray-400 border-b border-white/10" : "bg-gray-50 text-gray-500 border-b border-gray-200"}`}>
                 <th className="px-6 py-4">عنوان المقال</th>
                 <th className="px-6 py-4">الكاتب</th>
-                <th className="px-6 py-4">SEO</th>
                 <th className="px-6 py-4">الحالة</th>
-                <th className="px-6 py-4">Revision</th>
                 <th className="px-6 py-4">إجراءات</th>
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {listView === "loading" ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={`skel-${i}`} className={`border-b last:border-0 animate-pulse ${isDark ? "border-white/5" : "border-gray-100"}`}>
                     <td className="px-6 py-5"><div className={`h-4 rounded w-48 mb-2 ${isDark ? "bg-white/[0.06]" : "bg-gray-200"}`} /><div className={`h-3 rounded w-32 ${isDark ? "bg-white/[0.04]" : "bg-gray-100"}`} /></td>
                     <td className="px-6 py-5"><div className={`h-3 rounded w-24 ${isDark ? "bg-white/[0.06]" : "bg-gray-200"}`} /></td>
-                    <td className="px-6 py-5"><div className={`w-16 h-1.5 rounded-full ${isDark ? "bg-white/10" : "bg-gray-200"}`} /></td>
                     <td className="px-6 py-5"><div className={`h-5 rounded-full w-14 ${isDark ? "bg-white/[0.06]" : "bg-gray-200"}`} /></td>
-                    <td className="px-6 py-5"><div className={`h-3 rounded w-8 ${isDark ? "bg-white/[0.04]" : "bg-gray-100"}`} /></td>
                     <td className="px-6 py-5"><div className="flex gap-1">{Array.from({ length: 4 }).map((_, j) => <div key={j} className={`w-8 h-8 rounded-lg ${isDark ? "bg-white/[0.04]" : "bg-gray-100"}`} />)}</div></td>
                   </tr>
                 ))
-              ) : (
+              ) : listView !== "rows" ? null : (
                 filteredArticles.map((article) => (
                   <tr key={article.id} className={`border-b last:border-0 ${isDark ? "border-white/5 hover:bg-white/[0.02]" : "border-gray-100 hover:bg-gray-50"}`}>
                     <td className="px-6 py-5">
@@ -465,19 +442,13 @@ export default function AdminArticlesPage() {
                       <p className={`text-xs font-mono ${muted}`}>{article.slug || article.id}</p>
                     </td>
                     <td className={`px-6 py-5 text-sm ${isDark ? "text-gray-300" : "text-gray-700"}`}>{article.author}</td>
-                    <td className="px-6 py-5">
-                      <div className={`w-16 h-1.5 rounded-full ${isDark ? "bg-white/10" : "bg-gray-200"}`}>
-                        <div className={`h-full rounded-full ${(article.seoScore ?? 0) >= 85 ? "bg-emerald-500" : "bg-amber-500"}`} style={{ width: `${article.seoScore ?? 0}%` }} />
-                      </div>
-                    </td>
                     <td className="px-6 py-5"><StatusBadge status={article.status} /></td>
-                    <td className={`px-6 py-5 text-xs font-mono ${muted}`}>v{article.revision}</td>
                     <td className="px-6 py-5">
                       <div className="flex gap-1">
                         <Link href={`/blog/${article.slug || article.id}`} title="معاينة" className={actionClass(isDark)}><Eye size={14} /></Link>
                         <button title="تعديل" onClick={() => openEdit(article)} className={actionClass(isDark)}><PencilSimple size={14} /></button>
                         <button title="أرشفة" onClick={() => setArticleStatus(article.id, "archived")} className={actionClass(isDark)}><Archive size={14} /></button>
-                        <button title="حذف محلي" onClick={() => removeArticle(article.id)} className={actionClass(isDark)}><Trash size={14} /></button>
+                        <button title="حذف" onClick={() => removeArticle(article.id)} className={actionClass(isDark)}><Trash size={14} /></button>
                       </div>
                     </td>
                   </tr>
@@ -485,14 +456,24 @@ export default function AdminArticlesPage() {
               )}
             </tbody>
           </table>
-          {!loading && filteredArticles.length === 0 && <div className={`p-12 text-center ${muted}`}>لا توجد نتائج مطابقة للبحش</div>}
+          {listView === "failed" && (
+            <div role="alert" className="p-12 flex flex-col items-center gap-3 text-center">
+              <p className={`text-sm font-bold ${isDark ? "text-zinc-200" : "text-zinc-800"}`}>تعذّر تحميل المقالات</p>
+              <p className={`text-xs ${muted}`}>هذه ليست قائمة فارغة — لم نتمكن من القراءة من قاعدة البيانات.</p>
+              <button type="button" onClick={retryArticles} className="rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white hover:bg-[#0a3328]">
+                إعادة المحاولة
+              </button>
+            </div>
+          )}
+          {listView === "empty" && <div className={`p-12 text-center ${muted}`}>لا توجد مقالات في قاعدة البيانات بعد.</div>}
+          {listView === "no-match" && <div className={`p-12 text-center ${muted}`}>لا توجد نتائج مطابقة للبحث</div>}
         </div>
       </div>
     </div>
   );
 }
 
-function StatusBadge({ status }: { status: PlatformContentStatus }) {
+function StatusBadge({ status }: { status: ArticleStatus }) {
   const className =
     status === "published" ? "bg-emerald-500/10 text-emerald-500" :
     status === "review" ? "bg-blue-500/10 text-blue-500" :
