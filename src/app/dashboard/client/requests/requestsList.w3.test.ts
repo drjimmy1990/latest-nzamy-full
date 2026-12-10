@@ -16,6 +16,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { submittedRequestFrom } from "./_submittedNotice.ts";
+import { checkOrderIntake, persistedRequestMetadata } from "../../../../lib/services/intakeGuard.ts";
+import { buildSummaryRows } from "../../../../lib/services/intakeValues.ts";
 
 const strip = (s: string) =>
   s.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -81,4 +83,11 @@ test("C-14: the required city reaches the team's brief, as its Arabic name", () 
   // intakeValues.ts prints the key under «المدينة»
   const labels = readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "lib", "services", "intakeValues.ts"), "utf8");
   assert.match(labels, /city: "المدينة",/);
+  // a catalogue service is not a wizard intake: stored as sent, and the brief prints the row
+  const md = { service: "general", intake: { service: "general", subject: "س", description: "و", city: "الرياض" } };
+  assert.equal(checkOrderIntake(md).kind, "pass");
+  assert.deepEqual((persistedRequestMetadata(md) as { intake: unknown }).intake, md.intake);
+  const row = buildSummaryRows(md.intake).find((r) => r.key === "city");
+  assert.equal(row?.label, "المدينة");
+  assert.deepEqual(row?.value, { kind: "text", text: "الرياض" });
 });
