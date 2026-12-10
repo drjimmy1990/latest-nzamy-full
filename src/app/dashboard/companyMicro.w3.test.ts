@@ -84,6 +84,15 @@ test("D-15: micro specialty chips come from the listed lawyers", () => {
   }
 });
 
+test("D-15 (leftovers): the micro list asks with an explicit limit and shows chips only over the whole directory", () => {
+  const finder = read("app/dashboard/micro/find-lawyer/page.tsx");
+  assert.doesNotMatch(finder, /getLawyers\(\)/, "getLawyers() sends no limit (route default: 20)");
+  assert.match(finder, /const FETCH_LIMIT = 200;/);
+  assert.match(finder, /apiGet<LawyerListResponse>\("\/api\/v1\/lawyers", \{ limit: FETCH_LIMIT \}\)/);
+  assert.match(finder, /setComplete\(typeof response\?\.total === "number" && rows\.length >= response\.total\);/);
+  assert.match(finder, /\{complete && specialtyOptions\.length > 1 && \(/);
+});
+
 test("D-17: the micro home pill that opens the wallet is named the wallet", () => {
   const page = read("app/dashboard/micro/page.tsx");
   assert.doesNotMatch(page, /المنشأة الذكية|Smart Business/);

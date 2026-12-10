@@ -8,8 +8,19 @@ import {
   Headset, UserCircle,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
-import { getLawyers } from "@/lib/services";
-import { directoryFacet, type DirectoryLawyer } from "@/lib/services/lawyerDirectory";
+import { apiGet } from "@/lib/services";
+import { directoryFacet, toDirectoryLawyers, type DirectoryLawyer, type DirectoryLawyerRow } from "@/lib/services/lawyerDirectory";
+
+// D-15 (profile review 2026-12-10, leftovers): getLawyers() sends no limit, so
+// the route answered its default first page of 20 and the chips were built from
+// it. As on the client directory, the page asks with an explicit limit and
+// compares the rows it got with the server's `total`; the specialty chips,
+// which describe the whole directory, show only when the list is complete.
+interface LawyerListResponse {
+  lawyers?: DirectoryLawyerRow[] | null;
+  total?: number | null;
+}
+const FETCH_LIMIT = 200;
 
 // ─── Specialty filter chips ────────────────────────────────────────────────
 // The chips are the specialisations the listed lawyers actually wrote
@@ -80,11 +91,15 @@ export default function MicroFindLawyerPage() {
   const [lawyers, setLawyers] = useState<LawyerCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
+  const [complete, setComplete] = useState(false);
 
   useEffect(() => {
-    getLawyers()
-      .then(data => {
-        setLawyers((data ?? []).map(toCard));
+    apiGet<LawyerListResponse>("/api/v1/lawyers", { limit: FETCH_LIMIT })
+      .then(response => {
+        const rows = Array.isArray(response?.lawyers) ? response.lawyers : [];
+        setLawyers(toDirectoryLawyers(rows).map(toCard));
+        // the raw row count, as on the client directory: a dropped row is not a missing page
+        setComplete(typeof response?.total === "number" && rows.length >= response.total);
         setFetchError(false);
       })
       .catch(() => {
@@ -140,7 +155,7 @@ export default function MicroFindLawyerPage() {
         </div>
         {/* Shown only when there is a choice to make: one option (or none)
             would be a filter that changes nothing. */}
-        {specialtyOptions.length > 1 && (
+        {complete && specialtyOptions.length > 1 && (
           <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
             {[null, ...specialtyOptions].map(s => (
               <button
