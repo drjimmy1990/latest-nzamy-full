@@ -11,7 +11,7 @@
  *                        rule POST /api/v1/lawyer/hearings applies.
  */
 
-import { isMarketClaimedCase } from "./officePages.ts";
+import { isMarketClaimedCase, officePageNeed } from "./officePages.ts";
 
 export function officeControlState(gate: { locked: boolean; pending: boolean }): "open" | "locked" | "hidden" {
   if (gate.locked) return "locked";
@@ -26,4 +26,12 @@ export function marketLinkableCases<T extends { assignedTo?: string | null; requ
 ): T[] {
   if (!limited) return [...cases];
   return cases.filter((c) => isMarketClaimedCase({ assigned_to: c.assignedTo, requester_user_id: c.requesterUserId }, userId));
+}
+
+/**
+ * A-12: a link into a page OfficePlanGuard locks on the lawyer side; on the
+ * free side it carries 🔒 and the plan's name (the href stays).
+ */
+export function officeLinkLocked(locked: boolean, href: string): boolean {
+  return locked && officePageNeed("lawyer", href) !== null;
 }

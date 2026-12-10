@@ -30,6 +30,7 @@ import type { WorkflowRequest } from "@/lib/workflowStore";
 import type { CaseStatus, CaseType, CourtDegree, Priority, ViewMode, KanbanGroupBy, Case } from "./_types";
 import AddCaseModal from "../_components/AddCaseModal";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
+import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
 import { OFFICE_MARKET_CASES_NOTE_AR, isMarketClaimedCase } from "@/lib/auth/officePages";
 import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
 import CaseStageBar from "../_components/CaseStageBar";
@@ -844,6 +845,7 @@ export default function CasesPage() {
           <Link href="/dashboard/lawyer/hearings"
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
             <CalendarCheck size={15} />الجلسات
+            {officeGate.locked && <OfficeLockChip plan={officeLockAudienceOf(user.userType)} />}
           </Link>
           )}
           {!marketOnly && (
