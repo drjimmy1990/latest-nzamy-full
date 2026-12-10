@@ -10,6 +10,7 @@ import { buildHearingIcs } from "@/lib/calendar/hearingIcs";
 import { deadlineIcsInput } from "@/lib/calendar/calendarFeed";
 import { deadlineIcsFilename, downloadIcsFile } from "@/lib/calendar/downloadIcs";
 import { deadlineActionRule, MAX_STATUS_REASON, type DeadlineAction } from "@/lib/services/deadlineStatusPolicy";
+import { deadlineRuleCaveat } from "@/lib/services/deadlineRuleRead";
 
 /**
  * DeadlineCard.tsx
@@ -97,6 +98,8 @@ export default function DeadlineCard({
   deadline, isDark, busy = false, error = null, showCaseLink = true, onAction,
 }: DeadlineCardProps) {
   const status = statusChip(deadline.status, isDark);
+  // A-06: an unverified rule, or one that could not be read, keeps the caveat.
+  const ruleCaveat = deadlineRuleCaveat(deadline);
   const days = daysLeftChip(deadline.daysLeft, isDark);
   const canAct = (deadline.status === "open" || deadline.status === "missed") && !!onAction;
   const canReopen = (deadline.status === "done" || deadline.status === "cancelled") && !!onAction;
@@ -145,12 +148,14 @@ export default function DeadlineCard({
               <Info size={11} /> رُحِّلت لأول يوم عمل بعد عطلة/عطلة نهاية الأسبوع
             </p>
           )}
-          {deadline.ruleTitleAr && (
+          {(deadline.ruleTitleAr || ruleCaveat) && (
             <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+              {deadline.ruleTitleAr && (
               <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${isDark ? "bg-white/[0.06] text-zinc-400" : "bg-slate-100 text-slate-600"}`}>
                 {deadline.ruleTitleAr}
               </span>
-              {deadline.ruleVerified === false && (
+              )}
+              {ruleCaveat && (
                 <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${isDark ? "bg-amber-500/10 text-amber-400" : "bg-amber-50 text-amber-700"}`}>
                   <SealWarning size={10} /> قاعدة افتراضية — تحتاج مراجعتك
                 </span>

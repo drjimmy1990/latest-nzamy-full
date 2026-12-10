@@ -20,6 +20,7 @@ import {
 import { type WorkflowRequest } from "@/lib/workflowStore";
 import type { CaseStatus, CaseType, CourtDegree, Priority, KanbanCol, Case } from "@/app/dashboard/lawyer/cases/_types";
 import { courtClassOf } from "@/app/dashboard/lawyer/_components/courtTypes";
+import { casePriorityOf, caseStageLineOf } from "@/app/dashboard/lawyer/cases/_caseCardFacts";
 import { isTestMetadata } from "@/lib/testAccounts/testRow";
 
 export function workflowTypeToCaseType(request: WorkflowRequest): CaseType {
@@ -78,11 +79,13 @@ export function workflowToCase(request: WorkflowRequest): Case {
     courtClass,
     type: workflowTypeToCaseType(request),
     status,
-    priority: request.payment.amount >= 800 ? "high" : "normal",
+    // A-05: the lawyer's own «مستوى الأهمية / الاستعجال» (metadata.priority).
+    priority: casePriorityOf(request.metadata),
     nextDate: String(request.metadata?.deadline ?? "بانتظار الإسناد"),
     filedDate: new Date(request.createdAt).toLocaleDateString("ar-SA"),
     degree: courtToDegree(courtClass),
-    stage: isAssigned ? "تم قبول الطلب" : "طلب وارد من منصة نظامي",
+    // A-05: the status in words — the same line for a market case and a case he filed.
+    stage: caseStageLineOf(request.status),
     kanbanCol: isCompleted ? "closed" : isAssigned ? "docs_prep" : "new",
     team: [],
     hasDeadline: Boolean(request.metadata?.deadline),

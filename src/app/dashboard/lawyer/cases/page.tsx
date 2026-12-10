@@ -1007,6 +1007,8 @@ export default function CasesPage() {
                     ))}
                   </div>
                 </div>
+                {/* A-05: no case row carries a team today, so the filter is offered only when one does. */}
+                {allTeam.length > 0 && (
                 <div>
                   <p className={`text-[10px] font-black uppercase tracking-widest mb-2 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>عضو الفريق</p>
                   <div className="flex flex-wrap gap-1">
@@ -1018,6 +1020,7 @@ export default function CasesPage() {
                     ))}
                   </div>
                 </div>
+                )}
               </div>
 
               {/* Reset */}
