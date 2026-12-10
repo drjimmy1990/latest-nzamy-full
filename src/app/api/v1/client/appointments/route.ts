@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { assertRole } from "@/lib/auth/assertRole";
 import { createServiceClient } from "@/lib/supabase/server";
 import { resolveCallerBusinessScope } from "@/lib/auth/businessCallerScope";
+import { companyScopeUnread } from "@/lib/auth/businessProfileScope";
 import { riyadhToday } from "@/lib/riyadhToday";
 import {
   CLIENT_HEARING_COLUMNS,
@@ -41,6 +42,11 @@ export async function GET() {
     const scope = await resolveCallerBusinessScope(supabase, user.id, "client/appointments", {
       withDelegation: false,
     });
+    // The company could not be read: its hearings would be missing from the
+    // list, so the screen gets its error-and-retry state, not a short list.
+    if (companyScopeUnread(scope)) {
+      return NextResponse.json({ error: AR.readFailed }, { status: 500 });
+    }
     const filter = scope.businessId
       ? `requester_user_id.eq.${user.id},business_id.eq.${scope.businessId}`
       : `requester_user_id.eq.${user.id}`;

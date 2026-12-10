@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import {
@@ -9,21 +9,13 @@ import {
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { getLawyers } from "@/lib/services";
-import type { DirectoryLawyer } from "@/lib/services/lawyerDirectory";
+import { directoryFacet, type DirectoryLawyer } from "@/lib/services/lawyerDirectory";
 
 // ─── Specialty filter chips ────────────────────────────────────────────────
-// `key` matches LawyerProfile.specialtyKey from the real API. "administrative"
-// has no backing category in the taxonomy yet — kept for UI parity, matches
-// zero results (same no-op behavior it had back when data was hardcoded).
-const SPECIALTIES: { key: string; label: string }[] = [
-  { key: "all", label: "الكل" },
-  { key: "labor", label: "عمالي" },
-  { key: "commercial", label: "تجاري" },
-  { key: "real-estate", label: "عقاري" },
-  { key: "family", label: "أحوال شخصية" },
-  { key: "criminal", label: "جنائي" },
-  { key: "administrative", label: "إداري" },
-];
+// The chips are the specialisations the listed lawyers actually wrote
+// (`directoryFacet`, as in the client directory), matched as exact text. A
+// fixed list of keys matched nothing: `specialties` is free text. `null` is
+// «الكل», so no text a lawyer types can collide with it.
 
 // ─── Card shape rendered by this page (mapped from the real LawyerProfile) ─
 /**
@@ -83,7 +75,7 @@ const fadeUp = {
 export default function MicroFindLawyerPage() {
   const { isDark } = useTheme();
   const [search, setSearch] = useState("");
-  const [specialty, setSpecialty] = useState("all");
+  const [specialty, setSpecialty] = useState<string | null>(null);
   const [selectedLawyer, setSelectedLawyer] = useState<LawyerCard | null>(null);
   const [lawyers, setLawyers] = useState<LawyerCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -109,9 +101,11 @@ export default function MicroFindLawyerPage() {
   // Every field is optional now, so every read is guarded — the old version
   // called .includes() on three values it assumed were strings, which is how
   // the client directory's search box came to throw on the first keystroke.
+  const specialtyOptions = useMemo(() => directoryFacet(lawyers, "specialties"), [lawyers]);
+
   const filtered = lawyers.filter(l => {
     const specialtyMatch =
-      specialty === "all" || l.specialties.some(s => s === specialty);
+      specialty === null || l.specialties.includes(specialty);
     if (!specialtyMatch) return false;
     const q = search.trim();
     if (!q) return true;
@@ -144,21 +138,25 @@ export default function MicroFindLawyerPage() {
             className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-zinc-400"
           />
         </div>
-        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-          {SPECIALTIES.map(s => (
-            <button
-              key={s.key}
-              onClick={() => setSpecialty(s.key)}
-              className={`flex-shrink-0 px-3 py-1.5 rounded-xl text-[12px] font-bold transition-all cursor-pointer ${
-                specialty === s.key
-                  ? "bg-[#0B3D2E] text-white"
-                  : isDark ? "bg-zinc-800 text-zinc-400 hover:bg-zinc-700" : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
+        {/* Shown only when there is a choice to make: one option (or none)
+            would be a filter that changes nothing. */}
+        {specialtyOptions.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+            {[null, ...specialtyOptions].map(s => (
+              <button
+                key={s ?? ""}
+                onClick={() => setSpecialty(s)}
+                className={`flex-shrink-0 px-3 py-1.5 rounded-xl text-[12px] font-bold transition-all cursor-pointer ${
+                  specialty === s
+                    ? "bg-[#0B3D2E] text-white"
+                    : isDark ? "bg-zinc-800 text-zinc-400 hover:bg-zinc-700" : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"
+                }`}
+              >
+                {s ?? "الكل"}
+              </button>
+            ))}
+          </div>
+        )}
       </motion.div>
 
       {/* Results */}

@@ -4,6 +4,7 @@ import {
   resolveBusinessProfileScope,
   canWriteBusinessProfile,
   applyDelegation,
+  companyScopeUnread,
 } from "./businessProfileScope.ts";
 
 const NO_READS = { ownedId: null, ownedFailed: false, memberId: null, memberFailed: false };
@@ -91,4 +92,28 @@ test("applyDelegation upgrades a member only, and only on a live delegation", ()
   assert.deepEqual(applyDelegation(owner, "failed"), owner);
   const none = { scope: "none" as const, businessId: null, readFailed: false };
   assert.deepEqual(applyDelegation(none, "delegate"), none);
+});
+
+test("companyScopeUnread: a failed read that leaves no company is an unknown, not «no company» (D-12)", () => {
+  // Both reads failed, or one failed and the other found nothing: the caller
+  // may belong to a company we could not name.
+  assert.equal(companyScopeUnread(resolveBusinessProfileScope({ ...NO_READS, ownedFailed: true })), true);
+  assert.equal(companyScopeUnread(resolveBusinessProfileScope({ ...NO_READS, memberFailed: true })), true);
+  assert.equal(
+    companyScopeUnread(resolveBusinessProfileScope({ ...NO_READS, ownedFailed: true, memberFailed: true })),
+    true,
+  );
+  // A company was proven, even though one read failed: it is known.
+  assert.equal(
+    companyScopeUnread(resolveBusinessProfileScope({ ...NO_READS, ownedFailed: true, memberId: "biz-1" })),
+    false,
+  );
+  // Plain client with no company, both reads answered: known, and none.
+  assert.equal(companyScopeUnread(resolveBusinessProfileScope(NO_READS)), false);
+  // Owner and member.
+  assert.equal(companyScopeUnread(resolveBusinessProfileScope({ ...NO_READS, ownedId: "biz-1" })), false);
+  assert.equal(companyScopeUnread(resolveBusinessProfileScope({ ...NO_READS, memberId: "biz-1" })), false);
+  // A failed delegation lookup keeps the company id, so it is still known.
+  const member = { scope: "member" as const, businessId: "biz-1", readFailed: false };
+  assert.equal(companyScopeUnread(applyDelegation(member, "failed")), false);
 });
