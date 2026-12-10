@@ -24,6 +24,8 @@ export interface Task {
   assigneeUserId?: string | null;
   /** That assignee's display name, resolved by the route. Undefined = none or unknown. */
   assigneeName?: string;
+  /** tasks.owner_user_id (R1-1): who created the task. Another user = it was assigned to the viewer. */
+  ownerUserId?: string | null;
   ownerId?: string;   // undefined = mine; set to team member id = team task
   notes?: string;
   subtasks?: { id: string; title: string; done: boolean }[];

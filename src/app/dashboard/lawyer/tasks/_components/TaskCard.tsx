@@ -15,6 +15,8 @@ import { PRIORITY_CONFIG, CATEGORY_CONFIG } from "../_data";
 import type { Task, TaskStatus } from "../_types";
 import { TASK_ASSIGNEE_LABEL_AR, assigneeLabelAr, assigneeOptionLabelAr } from "@/lib/services/item59Labels";
 import type { TaskAssigneeOption } from "@/lib/services/lawyerTasksService";
+import { TASK_ASSIGNEE_FIELDS_AR } from "@/app/api/v1/lawyer/tasks/_editRights";
+import { taskEditorMode, taskEditPatch } from "./taskEditMode";
 
 /**
  * A v4 uuid for a new checklist step. `task_steps.id` is a uuid column, so the
@@ -39,9 +41,11 @@ export function TaskCard({
   task, isDark, onToggle, onArchive, onStatusChange,
   draggable, onDragStart, onDragEnd,
   onSubtaskToggle, onEditSave, assigneeOptions,
-  timeTracking, onTrackTime,
+  timeTracking, onTrackTime, viewerId,
 }: {
   task: Task; isDark: boolean;
+  /** The signed-in user (R1-1): a task someone else owns opens the steps-only editor. */
+  viewerId?: string | null;
   onToggle: (id: string) => void;
   onArchive: (id: string) => void;
   onStatusChange: (id: string, s: TaskStatus) => void;
@@ -70,6 +74,10 @@ export function TaskCard({
   const [editSubtasks, setEditSubtasks] = useState(task.subtasks ? [...task.subtasks] : []);
   const [newSubInput, setNewSubInput]   = useState("");
   const [editAssignee, setEditAssignee] = useState(task.assigneeUserId ?? "");
+  // R1-1: the colleague a task was assigned to changes its steps only — the
+  // route refuses the rest from him, so the editor neither shows nor sends it.
+  const editMode = taskEditorMode(task, viewerId);
+  const stepsOnly = editMode === "steps";
 
   // The picker's options: the server's list, plus the task's current assignee
   // when they are no longer on it (e.g. left the firm), so the select shows
@@ -140,15 +148,15 @@ export function TaskCard({
     const picked = pickerOptions.find(o => o.userId === editAssignee);
     setSaving(true);
     setSaveError(null);
-    const ok = await onEditSave(task.id, {
+    const ok = await onEditSave(task.id, taskEditPatch(editMode, {
       title: editTitle,
       priority: editPriority,
       subtasks: editSubtasks,
       ...(editNotes !== undefined ? { notes: editNotes } : {}),
       ...(assigneeChanged
-        ? { assigneeUserId: editAssignee || null, assigneeName: picked?.name ?? undefined }
+        ? { assignee: { assigneeUserId: editAssignee || null, assigneeName: picked?.name ?? undefined } }
         : {}),
-    } as any);
+    }));
     setSaving(false);
     if (ok) setEditOpen(false);
     else setSaveError("تعذّر حفظ التعديلات — لم يتغيّر شيء على الخادم. ما كتبته باقٍ هنا؛ أعد المحاولة.");
@@ -351,10 +359,19 @@ export function TaskCard({
           changed draft (CODE-F12). z-[300] keeps it above the board. */}
       <AnimatePresence>
         {editOpen && (
-          <ModalShell title="تحرير المهمة" onClose={() => setEditOpen(false)} isDark={isDark}
+          <ModalShell title={stepsOnly ? "خطوات المهمة" : "تحرير المهمة"} onClose={() => setEditOpen(false)} isDark={isDark}
             busy={saving} dirty={editDirty} maxWidthClass="max-w-lg" zIndexClass="z-[300]">
               <div className="space-y-5">
 
+                {/* R1-1: assigned to him — the title read-only, the owner's fields left out. */}
+                {stepsOnly && (
+                  <div>
+                    <p className={`text-[14px] font-bold ${isDark ? "text-zinc-100" : "text-slate-800"}`}>{task.title}</p>
+                    <p role="note" className={`mt-1 text-[12px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>{TASK_ASSIGNEE_FIELDS_AR}</p>
+                  </div>
+                )}
+
+                {!stepsOnly && (<>
                 {/* Title */}
                 <div>
                   <label className={`block text-[11px] font-bold uppercase tracking-wider mb-2 ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>عنوان المهمة</label>
@@ -403,6 +420,8 @@ export function TaskCard({
                     })}
                   </div>
                 </div>
+
+                </>)}
 
                 {/* Subtasks */}
                 <div>

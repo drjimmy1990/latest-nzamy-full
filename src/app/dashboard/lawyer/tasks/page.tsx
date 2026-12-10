@@ -201,6 +201,7 @@ export default function LawyerTasksPage() {
         subtasks: d.subtasks || [],
         assigneeUserId: d.assigneeUserId || undefined,
         assigneeName: d.assigneeName || undefined,
+        ownerUserId: d.ownerUserId ?? undefined,
       }));
       confirmedRef.current = new Map(mapped.map(t => [t.id, t]));
       commitTasks(mapped);
@@ -450,7 +451,7 @@ export default function LawyerTasksPage() {
   }, [writeFields]);
 
   const renderCard = (task: Task, extra?: { draggable?: boolean }) => (
-    <TaskCard task={task} isDark={isDark}
+    <TaskCard task={task} isDark={isDark} viewerId={userId}
       onToggle={onToggle} onArchive={onArchive}
       onStatusChange={onStatusChange}
       onSubtaskToggle={onSubtaskToggle}
