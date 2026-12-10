@@ -390,8 +390,8 @@ function LawyerDashboardContent() {
   // Opens ShareProfileModal (T28-29b) with the published / unpublished state.
   const handleShareProfile = useCallback(() => {
     if (!canShareProfile || !userId) return;
-    setShareState(profileShareState({ origin: window.location.origin, userId, ...shareInput }));
-  }, [canShareProfile, userId, shareInput]);
+    setShareState(profileShareState({ origin: window.location.origin, userId, practiceKind, ...shareInput }));
+  }, [canShareProfile, userId, practiceKind, shareInput]);
   const closeShareModal = useCallback(() => setShareState(null), []);
 
   // One read of the saved quick tools. getPreferences() answers null on a

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowLeft, ArrowClockwise, CheckCircle, IdentificationCard, Info, Plus, SpinnerGap, Trash, UploadSimple, Warning } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
 import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
 import {
@@ -212,6 +213,13 @@ const BLOCKED_COPY: Record<
 
 export default function LawyerProfileEditPage() {
   const { isDark } = useTheme();
+  // A-26: the lawyers' directory never lists a legal consultant (PATCH
+  // /api/v1/profile answers 422 when he turns visibility or intake on, and the
+  // public page excludes practice_kind 'consultant'). So the editor offers him
+  // no directory toggles, hourly rate, consultation prices, courts or
+  // publishing steps — and never sends the two flags the server refuses.
+  const { practiceKind } = useUser();
+  const notInDirectory = practiceKind === "consultant";
   // Owner ٤٣٣: the consultation default prices and the band a lawyer will
   // price in — display only («قريباً»), read from the client catalogue.
   const { catalog: pricingCatalog } = useClientPricingCatalog();
@@ -420,6 +428,10 @@ export default function LawyerProfileEditPage() {
         is_accepting_clients: form.is_accepting_clients,
         show_contact: form.show_contact,
       };
+      if (notInDirectory) {
+        delete body.marketplace_visible;
+        delete body.is_accepting_clients;
+      }
       if (rateToggleAvailable) body.show_hourly_rate = form.show_hourly_rate;
       if (sectionTogglesAvailable) {
         body.show_services = form.show_services;
@@ -751,8 +763,10 @@ export default function LawyerProfileEditPage() {
             <input value={form.city} onChange={(e) => set("city", e.target.value)} className={input} /></div>
           <div><label className={label}>سنوات الخبرة</label>
             <input type="number" min="0" value={form.years_experience} onChange={(e) => set("years_experience", e.target.value)} className={input} /></div>
+          {!notInDirectory && (
           <div><label className={label}>سعر الساعة (ر.س)</label>
             <input type="text" inputMode="decimal" dir="ltr" value={form.hourly_rate} onChange={(e) => set("hourly_rate", latinAmountInput(e.target.value))} className={input} /></div>
+          )}
           <div><label className={label}>رقم الترخيص</label>
             <input value={form.license_number} onChange={(e) => set("license_number", e.target.value)} className={input} placeholder="رقم ترخيص المحاماة" /></div>
           <div><label className={label}>جهة الترخيص</label>
@@ -761,6 +775,7 @@ export default function LawyerProfileEditPage() {
 
         {/* Owner ٤٣٣ (3 Nov 2026): read-only. No lawyer sets a consultation
             price yet — clients see the platform's default prices. */}
+        {!notInDirectory && (
         <div className={`rounded-xl border p-3.5 ${isDark ? "border-white/[0.06] bg-zinc-800/40" : "border-slate-200 bg-slate-50"}`}>
           <div className="flex items-center justify-between mb-1">
             <p className={`text-[12px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>أسعار الاستشارات</p>
@@ -778,6 +793,7 @@ export default function LawyerProfileEditPage() {
             ))}
           </ul>
         </div>
+        )}
 
         {/* Second half of the same Phase-7 gate — the notice for a database
             without 20260907 is rendered once, above, not repeated here. */}
@@ -817,6 +833,7 @@ export default function LawyerProfileEditPage() {
           )}
         </div>
 
+        {!notInDirectory && (
         <div>
           <label className={label}>المحاكم</label>
           <div className="flex flex-wrap gap-2">
@@ -827,6 +844,7 @@ export default function LawyerProfileEditPage() {
             ))}
           </div>
         </div>
+        )}
 
         <div>
           <label className={label}>اللغات</label>
@@ -840,6 +858,14 @@ export default function LawyerProfileEditPage() {
         </div>
         </>}
 
+        {notInDirectory ? (
+        <div className={`rounded-xl border p-3 flex gap-2.5 ${isDark ? "border-white/[0.06] bg-white/[0.02]" : "border-slate-200 bg-slate-50/60"}`}>
+          <Info size={15} weight="duotone" className="flex-shrink-0 mt-0.5 text-[#C8A762]" />
+          <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+            المستشار القانوني لا يظهر في دليل المحامين ولا يُنشر له ملف عام، فلا تظهر هنا خيارات الظهور في الدليل واستقبال الموكلين وأسعار الاستشارات والمحاكم.
+          </p>
+        </div>
+        ) : (<>
         <div className="space-y-3 pt-2">
           {TOGGLES.map(({ key, label: lbl, hint }) => (
             <label key={key} className="flex items-start gap-2 cursor-pointer">
@@ -888,6 +914,7 @@ export default function LawyerProfileEditPage() {
             </ul>
           </div>
         </div>
+        </>)}
 
         {msg && (
           <div className={`text-[12px] font-bold px-3 py-2 rounded-xl flex items-start gap-2 ${msg.type === "ok" ? "bg-emerald-500/10 text-emerald-500" : "bg-red-500/10 text-red-500"}`}>
