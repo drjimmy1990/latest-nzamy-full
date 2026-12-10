@@ -39,7 +39,7 @@ test("QuickAdd draws a locked item as a 🔒 link to the plans", () => {
   assert.match(src, /const officeGate = useOfficeGateFor\("office"\);/);
   assert.match(src, /quickAddItemState\(item\.id, officeGate\)/);
   assert.match(src, /href=\{OFFICE_PLAN_PRICING_HREF\}/);
-  assert.match(src, /<OfficeLockChip audience=\{lockAudience\} \/>/);
+  assert.match(src, /<OfficeLockChip plan=\{lockAudience\} \/>/);
   assert.match(src, /const memberFirmRole = scope === "lawyer" && user\.affiliation\?\.entityType === "firm" \? user\.affiliation\.role : null;/);
   assert.match(src, /firmMember: !!user\.firmMembership, memberFirmRole,/);
 });

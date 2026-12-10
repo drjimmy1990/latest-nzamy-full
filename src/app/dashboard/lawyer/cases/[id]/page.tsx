@@ -18,6 +18,8 @@ import { hearingDisplayState, HEARING_DISPLAY_LABEL_AR, type HearingDisplayState
 import { allowedHearingActions, HEARING_ACTION_LABEL_AR, type HearingAction } from "@/lib/services/hearingChange";
 import { caseRowRole, hearingActionsForRole } from "@/lib/services/caseRowRights";
 import { firmRoleMayWriteCourtRows } from "@/lib/auth/firmCourtWrites";
+import { officeControlState } from "@/lib/auth/officeControls";
+import { OfficeLockChip, OfficeLockedAction, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
 import HearingActionDialog from "../../hearings/_HearingActionDialog";
 import { formatTimeOfDayAr } from "../../hearings/_timeOfDay";
 import {
@@ -571,6 +573,11 @@ export default function CaseDetailPage() {
   // Owner ق٢٦-٤: a case the lawyer filed himself is «إدارة المكتب»; a case
   // that came to him from the market stays open on the free side.
   const officeGate = useOfficeGateFor("office");
+  // A-11 / A-12: on the free side a write the server refuses there becomes a
+  // 🔒 link to the plans (hidden while the gate loads), and a link into a
+  // locked page carries the plan's name.
+  const officeWrites = officeControlState(officeGate);
+  const lockAudience = officeLockAudienceOf(user.userType);
   // Art. 18 (owner ١٧٣ / ٢١٩): a consultant may not plead or manage hearings,
   // and the hearing, stage and deadline writes refuse him with 403. His case
   // tabs keep everything they read and lose the controls that write (and the
@@ -1733,14 +1740,14 @@ export default function CaseDetailPage() {
           {/* ── N01-7: عقود هذه القضية (contracts.request_id) — read-only ── */}
           {activeTab === "overview" && (
             <div className="mt-5">
-              <LinkedContractsList requestId={id} isDark={isDark} />
+              <LinkedContractsList requestId={id} isDark={isDark} officeLocked={officeGate.locked} lockAudience={lockAudience} />
             </div>
           )}
 
           {/* ── l6-ledger (owner F3/F4): الوقت والمصروفات of this case ── */}
           {activeTab === "overview" && (
             <div className="mt-5">
-              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase="/dashboard/lawyer/finance/statement" />
+              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase="/dashboard/lawyer/finance/statement" officeLocked={officeGate.locked} lockAudience={lockAudience} />
             </div>
           )}
 
@@ -1775,6 +1782,11 @@ export default function CaseDetailPage() {
               {/* Quick-add — the case id is passed through so the task comes
                   back on this tab, and on the lawyer's Kanban, without a
                   second step. */}
+              {officeWrites === "locked" ? (
+                <div className={`${card} p-3 flex items-center gap-2`}>
+                  <OfficeLockedAction label="إضافة مهمة للقضية" plan={lockAudience} />
+                </div>
+              ) : officeWrites === "open" && (
               <div className={`${card} p-3 flex items-center gap-2`}>
                 <input
                   value={newTaskTitle}
@@ -1792,6 +1804,7 @@ export default function CaseDetailPage() {
                   {addingTask ? "جارٍ الإضافة..." : "إضافة مهمة"}
                 </button>
               </div>
+              )}
 
               {taskError && (
                 <div className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2.5 text-[11px] font-semibold text-red-500">
@@ -1972,6 +1985,7 @@ export default function CaseDetailPage() {
                   <Link href="/dashboard/lawyer/hearings" title="فتح تقويم الجلسات العام"
                     className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] font-semibold border transition-colors ${isDark ? "border-white/10 text-zinc-400 hover:bg-white/5" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
                     <CalendarCheck size={13} />تقويم الجلسات
+                    {officeGate.locked && <OfficeLockChip plan={lockAudience} />}
                   </Link>
                   )}
                   {/* Was `disabled title="قريباً"` — the hearings table did not
@@ -2172,12 +2186,14 @@ export default function CaseDetailPage() {
                 <p className={`text-[12px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
                   {deadlinesKnown ? countPhraseAr(caseDeadlines.length, DEADLINES_COUNT) : "المهل"}
                 </p>
-                {courtWritesAllowed && (
+                {courtWritesAllowed && officeWrites !== "hidden" && (officeWrites === "locked" ? (
+                  <OfficeLockedAction label="إضافة مهلة" plan={lockAudience} />
+                ) : (
                 <button onClick={() => setShowAddDeadline(true)}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#092e22] transition-colors">
                   <Plus size={12} weight="bold" />إضافة مهلة
                 </button>
-                )}
+                ))}
               </div>
               {courtWritesRefused && <ConsultantBlockedNote />}
               {deadlinesView === "loading" ? (

@@ -249,7 +249,7 @@ export function QuickAddProvider({ scope, firmRole, canAddCase, children }: Prov
                         <span className="min-w-0 flex-1">
                           <span className={`flex items-center gap-1.5 text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
                             {item.labelAr}
-                            <OfficeLockChip audience={lockAudience} />
+                            <OfficeLockChip plan={lockAudience} />
                           </span>
                           <span className={`block truncate text-[11px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>{OFFICE_PLAN_LINK_AR}</span>
                         </span>

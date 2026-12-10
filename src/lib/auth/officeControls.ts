@@ -1,0 +1,29 @@
+/**
+ * officeControls.ts — how a write control reads the office gate
+ * (useOfficeGateFor("office")) on a page the free side may open (A-11,
+ * profile audit 2026-12-10). Pure (relative imports), so `node --test`
+ * loads it.
+ *
+ *   officeControlState   "locked" → a 🔒 link to the plans; "hidden" → not
+ *                        offered while the gate loads; "open" → the control.
+ *   marketLinkableCases  on the free side a hearing links only to a market
+ *                        case assigned to him (owner ٢٤٩ / L20-06), the
+ *                        rule POST /api/v1/lawyer/hearings applies.
+ */
+
+import { isMarketClaimedCase } from "./officePages.ts";
+
+export function officeControlState(gate: { locked: boolean; pending: boolean }): "open" | "locked" | "hidden" {
+  if (gate.locked) return "locked";
+  if (gate.pending) return "hidden";
+  return "open";
+}
+
+export function marketLinkableCases<T extends { assignedTo?: string | null; requesterUserId?: string | null }>(
+  cases: readonly T[],
+  userId: string | null | undefined,
+  limited: boolean,
+): T[] {
+  if (!limited) return [...cases];
+  return cases.filter((c) => isMarketClaimedCase({ assigned_to: c.assignedTo, requester_user_id: c.requesterUserId }, userId));
+}

@@ -6,6 +6,8 @@ import { FileText } from "@phosphor-icons/react";
 import { getContracts, type Contract } from "@/lib/services/contractsService";
 import { CONTRACT_TYPE_AR, CONTRACT_STATUS_AR } from "@/lib/services/contractVocabulary";
 import type { ListRead } from "@/lib/services/listRead";
+import { OfficeLockChip } from "@/components/limits/OfficeLockChip";
+import type { OfficeLockAudience } from "@/constants/navigation.officeLock";
 
 /**
  * LinkedContractsList — N01-7 (owner 13-Nov): the contracts of ONE case
@@ -22,9 +24,12 @@ interface Props {
   lawyerClientId?: string;
   /** Where a contract opens (default the lawyer contracts manager). */
   basePath?: "/dashboard/lawyer" | "/dashboard/firm";
+  /** A-12: the free side — «مدير العقود» is a locked page, so its mention carries the plan chip. */
+  officeLocked?: boolean;
+  lockAudience?: OfficeLockAudience;
 }
 
-export default function LinkedContractsList({ isDark, requestId, lawyerClientId, basePath = "/dashboard/lawyer" }: Props) {
+export default function LinkedContractsList({ isDark, requestId, lawyerClientId, basePath = "/dashboard/lawyer", officeLocked = false, lockAudience = "lawyer" }: Props) {
   const key = `${requestId ?? ""}|${lawyerClientId ?? ""}`;
   const [read, setRead] = useState<{ key: string; result: ListRead<Contract> } | null>(null);
 
@@ -65,6 +70,7 @@ export default function LinkedContractsList({ isDark, requestId, lawyerClientId,
           {requestId
             ? "لا توجد عقود مربوطة بهذه القضية. اربط عقداً من «مدير العقود» عبر حقل «ربط بقضية قائمة»."
             : "لا توجد عقود مربوطة بهذا الموكّل."}
+          {requestId && officeLocked && <> <OfficeLockChip plan={lockAudience} /></>}
         </p>
       ) : (
         <ul className="space-y-2">

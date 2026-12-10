@@ -976,7 +976,7 @@ export default function FirmCaseDetailsPage() {
           {/* ── l6-ledger (owner F3/F4): الوقت والمصروفات of this case ── */}
           {activeTab === "overview" && (
             <div className="mt-4">
-              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase="/dashboard/firm/finance/statement" />
+              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase="/dashboard/firm/finance/statement" officeLocked={officeGate.locked} lockAudience="firm" />
             </div>
           )}
 
