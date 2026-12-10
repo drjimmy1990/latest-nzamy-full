@@ -11,6 +11,7 @@ import {
   CONSULTATION_SELECT, CONSULTATION_FORBIDDEN, hydrateConsultations, toConsultationDto,
   consultationDbErrorResponse, type ConsultationRow,
 } from "../_shared";
+import { withWalkInClients } from "../_walkInClient";
 import { overlapRefusal } from "../_scheduleGuard";
 import { DEFAULT_CONSULTATION_MINUTES, checkInstantSlot, pastSlotMessageAr } from "@/lib/services/consultationSchedule";
 
@@ -45,7 +46,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     if (!data) return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
 
     const row = data as unknown as ConsultationRow;
-    const extras = await hydrateConsultations(supabase, [row]);
+    const extras = await withWalkInClients(supabase, [row], await hydrateConsultations(supabase, [row]));
     return NextResponse.json({ data: toConsultationDto(row, extras.get(row.id)) });
   } catch (err) {
     console.error("[lawyer/consultations/[id] GET] Unexpected error:", err);
@@ -257,7 +258,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     const updatedRow = updated as unknown as ConsultationRow;
 
-    const extras = await hydrateConsultations(supabase, [updatedRow]);
+    const extras = await withWalkInClients(supabase, [updatedRow], await hydrateConsultations(supabase, [updatedRow]));
     const extraInfo = extras.get(updatedRow.id);
 
     const statusChanged = body.status !== undefined && body.status !== row.status;

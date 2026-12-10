@@ -7,6 +7,7 @@ import {
   CONSULTATION_SELECT, CONSULTATION_FORBIDDEN, hydrateConsultations, toConsultationDto,
   consultationDbErrorResponse, type ConsultationRow,
 } from "../../_shared";
+import { withWalkInClients } from "../../_walkInClient";
 
 /**
  * POST /api/v1/lawyer/consultations/[id]/opinion — deliver the written
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json(CONSULTATION_FORBIDDEN, { status: 403 });
     }
     const updatedRow = updated as unknown as ConsultationRow;
-    const extras = await hydrateConsultations(supabase, [updatedRow]);
+    const extras = await withWalkInClients(supabase, [updatedRow], await hydrateConsultations(supabase, [updatedRow]));
     const extraInfo = extras.get(updatedRow.id);
 
     // Side effects — best-effort, never fail the response. `{ count: "exact" }`
