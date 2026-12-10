@@ -19,7 +19,6 @@ import {
   type TaskAssigneeOption,
 } from "@/lib/services/lawyerTasksService";
 import { apiGet, isSupabaseMode } from "@/lib/services/api";
-import { SHARED_CASES } from "@/lib/casesStore";
 import { useUser } from "@/hooks/useUser";
 import { useRiyadhToday } from "@/hooks/useRiyadhToday";
 import ReactConfetti from "react-confetti";
@@ -120,6 +119,10 @@ export default function LawyerTasksPage() {
   // and sees 60" — raising the old silent 50-row cap is only half of that;
   // the other half is telling the lawyer when a limit was ever hit at all.
   const [truncated, setTruncated] = useState(false);
+  // A-40: the cases of these tasks that are closed or cancelled, read with the
+  // tasks (GET /api/v1/lawyer/tasks → closedCaseIds). Their tasks stay out of
+  // the active board. Unreadable (null) hides nothing.
+  const [closedCaseIds, setClosedCaseIds] = useState<ReadonlySet<string>>(() => new Set());
 
   // CODE-F10 / LIVE-F27 / UX09: every filter in one object, applied once by
   // `visibleTasks` below. The old `filter` status state (never set by any
@@ -174,11 +177,12 @@ export default function LawyerTasksPage() {
   const loadTasks = useCallback(async () => {
     if (!isSupabaseMode) return;
     try {
-      const res = await apiGet<{ data: LawyerTask[]; total?: number }>("/api/v1/lawyer/tasks", {
+      const res = await apiGet<{ data: LawyerTask[]; total?: number; closedCaseIds?: string[] | null }>("/api/v1/lawyer/tasks", {
         limit: TASKS_FETCH_LIMIT,
       });
       const data = res.data ?? [];
       setTruncated((res.total ?? data.length) > data.length);
+      setClosedCaseIds(new Set(res.closedCaseIds ?? []));
       const mapped = data.map((d): Task => ({
         id: d.id,
         title: d.title || "",
@@ -301,12 +305,9 @@ export default function LawyerTasksPage() {
   // counters and the result count are all cut from `visible`, so the list and
   // the kanban cannot disagree. While the day is not read yet, a date filter
   // (or the «الموعد» grouping) waits instead of showing everything.
-  const archivedCaseIds = new Set(
-    SHARED_CASES.filter(c => c.status === "archived" || c.status === "closed").map(c => c.id)
-  );
   const dayPending = dateFilterPending(filters, today) || (kanbanGroup === "due" && !today);
-  const visible = dayPending ? [] : visibleTasks(tasks, filters, { today, archivedCaseIds });
-  const poolCount = visibleTasks(tasks, { ...DEFAULT_TASK_FILTERS, showArchive: filters.showArchive }, { today, archivedCaseIds }).length;
+  const visible = dayPending ? [] : visibleTasks(tasks, filters, { today, archivedCaseIds: closedCaseIds });
+  const poolCount = visibleTasks(tasks, { ...DEFAULT_TASK_FILTERS, showArchive: filters.showArchive }, { today, archivedCaseIds: closedCaseIds }).length;
   const sections = groupTasks(visible, kanbanGroup, { today, archive: filters.showArchive });
   const filtersActive = activeFilterChips(filters).length > 0;
 
