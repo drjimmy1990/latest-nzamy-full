@@ -33,6 +33,7 @@ import { LetterheadSheet } from "@/components/letterhead/Letterhead";
 import { buildLetterheadIdentity, letterheadOrigin, type BrandingResponse, type LetterheadIdentity } from "@/lib/branding/letterheadIdentity";
 import { waitUntil } from "@/lib/docx/exportPolicy";
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
+import { financeErrorAr } from "@/lib/finance/financeErrorAr";
 import {
   computeInvoiceVat,
   formatSar,
@@ -102,7 +103,7 @@ export function useIssuerVat() {
         editable: r.editable === true,
       });
     } catch (e) {
-      setIssuer({ status: "error", message: e instanceof Error ? e.message : "تعذّرت قراءة بيانات جهة الإصدار" });
+      setIssuer({ status: "error", message: financeErrorAr(e instanceof Error ? e.message : "", "تعذّرت قراءة بيانات جهة الإصدار") });
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -123,6 +124,12 @@ export function IssuerVatCard({ issuer, onSaved, isDark }: { issuer: IssuerState
     return (
       <div className={box}>
         <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">{issuer.message || "تعذّرت قراءة بيانات جهة الإصدار"}</p>
+        {/* A-42: a failed read can be read again (onSaved re-reads the issuer). */}
+        {issuer.status === "error" && (
+          <button type="button" onClick={onSaved} className="mt-2 text-[11px] font-bold underline underline-offset-2 text-amber-700 dark:text-amber-300">
+            إعادة المحاولة
+          </button>
+        )}
       </div>
     );
   }
@@ -135,7 +142,7 @@ export function IssuerVatCard({ issuer, onSaved, isDark }: { issuer: IssuerState
       setEditing(false);
       onSaved();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذّر حفظ الرقم الضريبي");
+      setError(financeErrorAr(e instanceof Error ? e.message : "", "تعذّر حفظ الرقم الضريبي"));
     } finally {
       setBusy(false);
     }
@@ -501,7 +508,7 @@ export function InvoiceRowActions({
       } catch { /* the text is shown below instead */ }
       setSent({ summary: sendSummaryAr(r, copied), text: r.text });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذّر إرسال البيان");
+      setError(financeErrorAr(e instanceof Error ? e.message : "", "تعذّر إرسال البيان"));
     } finally {
       setBusy(null);
     }
@@ -516,7 +523,7 @@ export function InvoiceRowActions({
       setReason("");
       onVoided();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذّر إلغاء البيان");
+      setError(financeErrorAr(e instanceof Error ? e.message : "", "تعذّر إلغاء البيان"));
     } finally {
       setBusy(null);
     }
