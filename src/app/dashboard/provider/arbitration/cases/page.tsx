@@ -237,11 +237,13 @@ function ArbitrationCasesPageDemo() {
             <FileText size={22} weight="duotone" />
           </div>
           <div>
+            {/* Profile review E-03: /ai/draft?mode=arbitration is an order the
+                Nezamy team drafts, not an AI tool. */}
             <div className="text-sm font-semibold text-ink">
-              {isAr ? "صائغ حكم التحكيم (AI)" : "AI Arbitration Award Drafter"}
+              {isAr ? "صياغة حكم تحكيم" : "Arbitration Award Drafting"}
             </div>
             <div className="text-xs text-ink-muted dark:text-gray-400">
-              {isAr ? "أنشئ مسودة حكم تحكيم في ثوانٍ باستخدام الذكاء الاصطناعي" : "Draft an award in seconds using AI assistance"}
+              {isAr ? "اطلب صياغة الحكم، ويصوغه فريق نظامي" : "Request the award; the Nezamy team drafts it"}
             </div>
           </div>
         </div>

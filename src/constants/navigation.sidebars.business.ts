@@ -236,13 +236,15 @@ export const PROVIDER_SIDEBAR: SidebarGroup[] = [
     ],
   },
   {
-    title: "مساعد الصياغة", titleEn: "Drafting Assistant",
+    // Profile review E-03: each row is an order the Nezamy team drafts (a
+    // specialist /ai/draft mode); «مذكرة رد» is the court memo type it opens.
+    title: "طلبات الصياغة", titleEn: "Drafting Requests",
     collapsible: true,
     defaultOpen: false,
     items: [
       { label: "صياغة تقرير",  labelEn: "Draft Report",  href: "/ai/draft?mode=report",   icon: "FileArrowUp" },
       { label: "صياغة محضر",   labelEn: "Draft Minutes", href: "/ai/draft?mode=minutes",  icon: "Note" },
-      { label: "رد احترافي",    labelEn: "Smart Reply",   href: "/ai/draft?mode=reply",    icon: "ChatDots" },
+      { label: "مذكرة رد",      labelEn: "Reply Memo",    href: "/ai/draft?mode=reply",    icon: "ChatDots" },
     ],
   },
   {

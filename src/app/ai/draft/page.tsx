@@ -46,12 +46,14 @@ import {
 } from "@/lib/membership/freeMemo";
 
 // Labels shown as badge in wizard header when ?mode= param is present
+// Profile review E-03: the specialist modes are orders the Nezamy team drafts,
+// so the header names the document, not a drafter; «مذكرة رد» is the type.
 const MODE_BADGE_LABELS: Record<string, string> = {
-  arbitration: "صائغ حكم التحكيم",
-  notary:      "صائغ عقد التوثيق",
+  arbitration: "صياغة حكم تحكيم",
+  notary:      "صياغة عقد توثيق",
   report:      "صياغة تقرير",
   minutes:     "صياغة محضر",
-  reply:       "رد احترافي",
+  reply:       "مذكرة رد",
 };
 
 /**

@@ -26,6 +26,13 @@ export interface ProviderHomeLink {
   tool?: "quick-answer";
 }
 
+/**
+ * Profile review E-03: the card line of a drafting row. A provider is outside
+ * the AI drafter's roles and the specialist modes have no AI kind, so every
+ * /ai/draft row on this home ends in an order the Nezamy team drafts.
+ */
+export const PROVIDER_DRAFT_ORDER_SUB = "يصوغه فريق نظامي بطلب منك";
+
 /** Menu rows that are not tools: they stay in the menu. */
 const MENU_ONLY = new Set(["/notifications", "/settings"]);
 
@@ -62,7 +69,11 @@ export function providerHomeLinks(
       if (item.external || item.divider || !item.href.startsWith("/")) continue;
       if (isDashboardHomeHref(item.href) || MENU_ONLY.has(item.href) || seen.has(item.href)) continue;
       seen.add(item.href);
-      out.push({ label: item.label, href: item.href, sub: group.title ?? "" });
+      out.push({
+        label: item.label,
+        href: item.href,
+        sub: item.href.startsWith("/ai/draft") ? PROVIDER_DRAFT_ORDER_SUB : group.title ?? "",
+      });
     }
   }
   for (const extra of PROVIDER_HOME_EXTRA) {

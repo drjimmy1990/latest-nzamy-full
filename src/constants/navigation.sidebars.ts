@@ -78,7 +78,9 @@ export const GOV_REVIEWER_SIDEBAR: SidebarGroup[] = [
     ],
   },
   {
-    title: "أدوات المراجع الذكية", titleEn: "Reviewer AI Tools",
+    // Profile review E-03: «صياغة تقرير» below is an order the Nezamy team
+    // drafts (a specialist /ai/draft mode), so the group is not titled as AI.
+    title: "أدوات المراجع", titleEn: "Reviewer Tools",
     collapsible: true,
     defaultOpen: true,
     items: [
@@ -128,11 +130,13 @@ export const ARBITRATOR_SIDEBAR: SidebarGroup[] = [
     ],
   },
   {
-    title: "أدوات AI للمحكّم", titleEn: "Arbitrator AI Tools",
+    // Profile review E-03: the award is an order the Nezamy team drafts (a
+    // specialist /ai/draft mode), not an AI tool.
+    title: "أدوات المحكّم", titleEn: "Arbitrator Tools",
     collapsible: true,
     defaultOpen: true,
     items: [
-      { label: "صائغ حكم التحكيم",  labelEn: "Award Drafter",      href: "/ai/draft?mode=arbitration",  icon: "Robot",          badge: "AI" },
+      { label: "صياغة حكم تحكيم",  labelEn: "Draft Arb. Award",   href: "/ai/draft?mode=arbitration",  icon: "PencilSimple" },
       { label: "ملخّص المذكرات",     labelEn: "Memo Summarizer",    href: "/ai/analyze?mode=memo",       icon: "Scan", badge: "قريباً" },
       { label: "باحث المبادئ",       labelEn: "Principle Search",   href: "/ai/gov/judicial-search",     icon: "MagnifyingGlass", badge: "قريباً" },
       { label: "مدقق الاختصاص",     labelEn: "Jurisdiction Check", href: "/ai/gov/jurisdiction-analyzer",icon: "TreeStructure", badge: "قريباً" },
@@ -175,7 +179,7 @@ export const NOTARY_ADDON_SECTIONS: SidebarGroup[] = [
     items: [
       { label: "طلبات التوثيق",    labelEn: "Notary Requests",    href: "/dashboard/provider/notary/requests",  icon: "Stamp",        badge: "قريباً" },
       { label: "مسودات التوثيق",   labelEn: "Notary Drafts",      href: "/dashboard/provider/notary/drafts",   icon: "PencilSimple",  badge: "قريباً" },
-      { label: "صائغ عقد التوثيق",labelEn: "Notary Drafter",    href: "/ai/draft?mode=notary",                icon: "Robot",         badge: "AI" },
+      { label: "صياغة عقد توثيق", labelEn: "Draft Notary Deed", href: "/ai/draft?mode=notary",                icon: "PencilSimple" },
     ],
   },
 ];
@@ -203,7 +207,7 @@ export const ARBITRATOR_ADDON_SECTIONS: SidebarGroup[] = [
     items: [
       { label: "قضايا التحكيم",     labelEn: "Arb. Cases",        href: "/dashboard/provider/arbitration/cases",    icon: "Gavel",       badge: "قريباً" },
       { label: "جلسات التحكيم",    labelEn: "Arb. Hearings",     href: "/dashboard/provider/arbitration/hearings", icon: "CalendarCheck",  badge: "قريباً" },
-      { label: "صياغة حكم تحكيم",   labelEn: "Draft Arb. Award",  href: "/ai/draft?mode=arbitration",                icon: "Robot",         badge: "AI" },
+      { label: "صياغة حكم تحكيم",   labelEn: "Draft Arb. Award",  href: "/ai/draft?mode=arbitration",                icon: "PencilSimple" },
     ],
   },
 ];
