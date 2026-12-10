@@ -41,8 +41,10 @@ export function TaskCard({
   task, isDark, onToggle, onArchive, onStatusChange,
   draggable, onDragStart, onDragEnd,
   onSubtaskToggle, onEditSave, assigneeOptions,
-  timeTracking, onTrackTime, viewerId,
+  timeTracking, onTrackTime, viewerId, caseClosed,
 }: {
+  /** R4-6: the task's case is closed — it sits in the archive view, marked. */
+  caseClosed?: boolean;
   task: Task; isDark: boolean;
   /** The signed-in user (R1-1): a task someone else owns opens the steps-only editor. */
   viewerId?: string | null;
@@ -232,6 +234,11 @@ export function TaskCard({
                 className={`text-[11px] flex items-center gap-1 mt-0.5 transition-colors hover:underline ${isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-400 hover:text-royal"}`}>
                 <Scales size={10} /> {task.caseRef}
               </Link>
+            )}
+            {caseClosed && task.status !== "archived" && (
+              <p className={`mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${isDark ? "bg-amber-500/10 text-amber-300" : "bg-amber-50 text-amber-700"}`}>
+                القضية مغلقة — أنجز المهمة أو أرشفها
+              </p>
             )}
             {task.caseRef && !task.caseId && (
               <p className={`text-[11px] flex items-center gap-1 mt-0.5 ${isDark ? "text-zinc-500" : "text-slate-400"}`}>

@@ -100,10 +100,50 @@ function matchesSearch(task: Task, query: string): boolean {
 }
 
 /**
+ * R4-6: a task hanging off a closed (completed / cancelled) case, whatever its
+ * own status. It leaves the active board and is listed in the archive view,
+ * marked «القضية مغلقة», so it can still be ticked or archived from /tasks —
+ * before, an unfinished one was in neither view while the header counted it.
+ */
+export function isOnClosedCase(t: Task, closedCaseIds: ReadonlySet<string> | undefined): boolean {
+  return !!t.caseId && !!closedCaseIds && closedCaseIds.has(t.caseId);
+}
+
+export interface TaskBoardCounts {
+  /** On the active board: not archived, not on a closed case. */
+  all: number;
+  todo: number;
+  in_progress: number;
+  done: number;
+  /** Archived themselves. */
+  archived: number;
+  /** Not archived, but on a closed case (they sit in the archive view). */
+  onClosedCases: number;
+  /** What the archive view lists: archived + onClosedCases. */
+  archiveView: number;
+}
+
+/** The header and «الأرشيف» counters, cut by the same rule as visibleTasks. */
+export function taskBoardCounts(tasks: readonly Task[], closedCaseIds: ReadonlySet<string> | undefined): TaskBoardCounts {
+  const board = tasks.filter(t => t.status !== "archived" && !isOnClosedCase(t, closedCaseIds));
+  const archived = tasks.filter(t => t.status === "archived").length;
+  const onClosedCases = tasks.filter(t => t.status !== "archived" && isOnClosedCase(t, closedCaseIds)).length;
+  return {
+    all: board.length,
+    todo: board.filter(t => t.status === "todo").length,
+    in_progress: board.filter(t => t.status === "in_progress").length,
+    done: board.filter(t => t.status === "done").length,
+    archived,
+    onClosedCases,
+    archiveView: archived + onClosedCases,
+  };
+}
+
+/**
  * The ONE filtered list. `archivedCaseIds`: tasks hanging off a closed or
- * archived case stay out of the active board (they still show in the archive
- * view only if archived themselves). Sorted by priority, then due day
- * (earliest first, undated last), stable otherwise.
+ * archived case leave the active board and are listed in the archive view
+ * (R4-6, isOnClosedCase). Sorted by priority, then due day (earliest first,
+ * undated last), stable otherwise.
  */
 export function visibleTasks(
   tasks: readonly Task[],
@@ -111,10 +151,9 @@ export function visibleTasks(
   ctx: { today: string; archivedCaseIds?: ReadonlySet<string> },
 ): Task[] {
   const query = filters.search.trim().toLowerCase();
-  const archivedCases = ctx.archivedCaseIds ?? new Set<string>();
   const pool = filters.showArchive
-    ? tasks.filter(t => t.status === "archived")
-    : tasks.filter(t => t.status !== "archived" && (!t.caseId || !archivedCases.has(t.caseId)));
+    ? tasks.filter(t => t.status === "archived" || isOnClosedCase(t, ctx.archivedCaseIds))
+    : tasks.filter(t => t.status !== "archived" && !isOnClosedCase(t, ctx.archivedCaseIds));
 
   const out = pool
     .filter(t => filters.category === "all" || t.category === filters.category)
