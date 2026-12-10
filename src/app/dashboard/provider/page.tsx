@@ -12,18 +12,21 @@
  * (_demo.tsx).
  */
 
+import { useState } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, ChatCircleDots, Robot, SealCheck } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowLeft, BookOpen, ChatCircleDots, Robot, SealCheck, Warning } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
-import { useUser } from "@/hooks/useUser";
+import { refreshUserSession, useUser } from "@/hooks/useUser";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
 import { isDemoMode } from "@/lib/runtimeMode";
 import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
 import { isLibraryHref } from "@/lib/library/accountAccess";
 import ProviderDashboardPageDemo from "./_demo";
-import { providerHomeLinks, providerRoleLabel } from "./homeLinks";
+import {
+  PROVIDER_HOME_EXTRA, PROVIDER_SUB_ROLE_UNREAD_AR, providerHomeLinks, providerRoleLabel, providerSubRoleUnread,
+} from "./homeLinks";
 
 const spring = { type: "spring" as const, stiffness: 100, damping: 20 };
 const container = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { staggerChildren: 0.06 } } };
@@ -47,7 +50,14 @@ function ProviderHome() {
 
   const subRole = user.userType === "provider" ? user.subRole : null;
   const roleLabel = providerRoleLabel(subRole);
-  const links = providerHomeLinks(subRole, user.active_roles ?? []).filter(
+  // E-05: a failed sub-role read draws no specialty cards, and says so.
+  const subRoleUnread = providerSubRoleUnread(user.userType, user.subRole, user.loading);
+  const [retrying, setRetrying] = useState(false);
+  const retrySubRole = () => {
+    setRetrying(true);
+    void refreshUserSession().finally(() => setRetrying(false));
+  };
+  const links = (subRoleUnread ? [...PROVIDER_HOME_EXTRA] : providerHomeLinks(subRole, user.active_roles ?? [])).filter(
     (link) => (link.tool !== "quick-answer" || quickAnswerOpen !== false) && (libraryOpen || !isLibraryHref(link.href)),
   );
 
@@ -77,6 +87,22 @@ function ProviderHome() {
             لوحة {roleLabel} في منصة نظامي.
           </p>
         </motion.div>
+
+        {subRoleUnread && (
+          <div className={`flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-3 text-sm ${isDark ? "border-white/10 bg-zinc-900/40 text-zinc-300" : "border-slate-200 bg-white text-slate-600"}`}>
+            <Warning size={16} weight="fill" className="shrink-0 text-amber-500" />
+            <span className="flex-1 min-w-0">{PROVIDER_SUB_ROLE_UNREAD_AR}</span>
+            <button
+              type="button"
+              onClick={retrySubRole}
+              disabled={retrying}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition disabled:opacity-60 ${isDark ? "border-white/[0.12] text-zinc-200 hover:bg-white/[0.06]" : "border-slate-300 text-slate-700 hover:bg-slate-50"}`}
+            >
+              <ArrowClockwise size={13} weight="bold" />
+              إعادة المحاولة
+            </button>
+          </div>
+        )}
 
         <motion.div variants={container} initial="hidden" animate="show" className="space-y-4">
           <h2 className={`text-xl font-semibold tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>

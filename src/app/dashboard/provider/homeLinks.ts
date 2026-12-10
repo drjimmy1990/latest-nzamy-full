@@ -42,6 +42,23 @@ export const PROVIDER_HOME_EXTRA: readonly ProviderHomeLink[] = [
   { label: "المكتبة القانونية", sub: "الأنظمة واللوائح ومَوادّها والمبادئ القضائية", href: "/laws" },
 ];
 
+/**
+ * Profile review E-05: provider_profiles.sub_role is NOT NULL with a CHECK
+ * (notary, arbitrator, bailiff), so a loaded provider session without one means
+ * the read failed. The home then draws no specialty cards — the generic menu is
+ * not this provider's — and this line with a retry. An admin viewing the home
+ * has no sub-role by design and is not «unread».
+ */
+export function providerSubRoleUnread(
+  userType: string | null | undefined,
+  subRole: string | null | undefined,
+  loading: boolean,
+): boolean {
+  return !loading && userType === "provider" && !subRole;
+}
+
+export const PROVIDER_SUB_ROLE_UNREAD_AR = "تعذّرت قراءة تخصّصك، فلا تظهر أدواته الآن.";
+
 /** The provider's specialty as the home's header says it (sub_role). */
 export function providerRoleLabel(subRole: string | null | undefined): string {
   switch (subRole) {
