@@ -13,6 +13,8 @@ import {
   LockKey, CheckCircle, Clock, LinkSimple, Archive, ArrowCounterClockwise,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
+import { firmScopeUnavailableReason } from "@/components/dashboard/caseNotes/noteScopeRules";
 import { apiGet, isSupabaseMode } from "@/lib/services/api";
 import { itemsOf, listFailed, listOk, listViewState, type ListRead } from "@/lib/services/listRead";
 import {
@@ -369,6 +371,13 @@ export default function ClientDetailPage() {
   const [notesLoading, setNotesLoading] = useState(false);
   const [noteBody, setNoteBody] = useState("");
   const [noteVisibility, setNoteVisibility] = useState<NoteVisibility>("private");
+  // A-35: «للمكتب» is not offered to a lawyer with no active firm (the server refuses it).
+  const sessionUser = useUser();
+  const firmNoteReason = firmScopeUnavailableReason({
+    userType: sessionUser.userType,
+    membershipState: sessionUser.membershipState,
+    hasFirmMembership: !!sessionUser.firmMembership,
+  });
   const [addingNote, setAddingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
@@ -1145,7 +1154,8 @@ export default function ClientDetailPage() {
                           : isDark ? "text-zinc-600" : "text-slate-400"
                       }`}>خاصة بي</button>
                     <button type="button" onClick={() => setNoteVisibility("firm")}
-                      className={`px-2 py-1 rounded-lg font-bold transition-colors ${
+                      disabled={firmNoteReason !== null} title={firmNoteReason ?? undefined}
+                      className={`px-2 py-1 rounded-lg font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                         noteVisibility === "firm"
                           ? isDark ? "bg-white/10 text-white" : "bg-slate-200 text-slate-700"
                           : isDark ? "text-zinc-600" : "text-slate-400"
