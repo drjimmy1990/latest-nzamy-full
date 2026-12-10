@@ -71,6 +71,7 @@ import { type ListRead, listViewState, itemsOf } from "@/lib/services/listRead";
 import { toArabicDigits, countPhraseAr } from "@/lib/services/arabicCount";
 import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
 import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
+import { getEntityGuardDecision } from "@/constants/entityRouteAccess";
 
 // ─── Role & status presentation ────────────────────────────────────────────
 // B-15: role names come from FIRM_ROLE_LABEL (Arabic), as on every other firm screen.
@@ -538,6 +539,15 @@ export default function FirmTeamPage() {
   const canManage = user.userType === "firm" || user.userType === "admin"
     || (memberRole !== null && FIRM_TEAM_MANAGE_ROLES.has(memberRole));
   const canInviteLinks = user.userType === "firm" || user.userType === "admin" || memberRole === "managing_partner";
+  // B-08: «الأدوار والصلاحيات» only for a role the roles page admits — the
+  // same decision EntityRouteGuard takes on that page (an HR manager opens
+  // this roster but not the roles page).
+  const canOpenRoles = getEntityGuardDecision({
+    scope: "firm",
+    pathname: "/dashboard/firm/team/roles",
+    isAdmin: user.userType === "admin",
+    firmRole: memberRole,
+  }).allowed;
   // B-07: who writes, as the server sees him — the owner account (an admin
   // keeps the owner's view), or a member in his firm role. Each row's controls
   // and every role menu come from teamRowAccess / teamRoleChoices.
@@ -663,10 +673,12 @@ export default function FirmTeamPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href="/dashboard/firm/team/roles" className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
-            <Key size={15} />
-            الأدوار والصلاحيات
-          </Link>
+          {canOpenRoles && (
+            <Link href="/dashboard/firm/team/roles" className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+              <Key size={15} />
+              الأدوار والصلاحيات
+            </Link>
+          )}
           {canManage && (
             <motion.button
               whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}
