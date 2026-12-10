@@ -19,11 +19,13 @@ interface DraftPreStepProps {
 
 // Mode labels for the context banner
 const MODE_LABELS: Record<string, { label: string; desc: string; color: string }> = {
-  arbitration: { label: "صائغ حكم التحكيم",  desc: "سيبدأ الصائغ في وضع حكم التحكيم التجاري مباشرةً",  color: "indigo" },
-  notary:      { label: "صائغ عقد التوثيق",   desc: "سيبدأ الصائغ في وضع عقد التوثيق الرسمي مباشرةً",    color: "emerald" },
-  report:      { label: "صياغة تقرير",         desc: "سيبدأ الصائغ في وضع تقرير احترافي مباشرةً",         color: "blue" },
-  minutes:     { label: "صياغة محضر",          desc: "سيبدأ الصائغ في وضع محضر اجتماع مباشرةً",           color: "amber" },
-  reply:       { label: "رد احترافي",           desc: "سيبدأ الصائغ في صياغة رد قانوني احترافي مباشرةً",    color: "rose" },
+  // E-03 (profile review 2026-12-10): the four specialist modes are team orders
+  // (draftKindFromMemo → null), so they say the Nezamy team drafts them.
+  arbitration: { label: "صياغة حكم تحكيم",  desc: "يصوغ فريق نظامي حكم التحكيم التجاري بطلب منك",  color: "indigo" },
+  notary:      { label: "صياغة عقد توثيق",   desc: "يصوغ فريق نظامي عقد التوثيق الرسمي بطلب منك",    color: "emerald" },
+  report:      { label: "صياغة تقرير",         desc: "يصوغ فريق نظامي التقرير بطلب منك",         color: "blue" },
+  minutes:     { label: "صياغة محضر",          desc: "يصوغ فريق نظامي محضر الاجتماع بطلب منك",           color: "amber" },
+  reply:       { label: "مذكرة رد",           desc: "سيبدأ الصائغ في صياغة مذكرة الرد مباشرةً",    color: "rose" },
 };
 
 export function DraftPreStep({ onStartDraft, initialMode = "", onOpenReview }: DraftPreStepProps) {

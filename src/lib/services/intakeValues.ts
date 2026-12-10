@@ -69,8 +69,8 @@ export const INTAKE_VALUE_AR: Record<string, string> = {
   // is under src/hooks, not next to the other draft files), so the label the
   // client actually saw is the entry card's:
   // src/components/draft/DraftPreStep.tsx:51-54.
-  "memoType:arbitration": "صائغ حكم التحكيم",
-  "memoType:notary": "صائغ عقد التوثيق",
+  "memoType:arbitration": "صياغة حكم تحكيم",
+  "memoType:notary": "صياغة عقد توثيق",
   "memoType:report": "صياغة تقرير",
   "memoType:minutes": "صياغة محضر",
 

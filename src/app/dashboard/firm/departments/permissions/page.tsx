@@ -18,7 +18,11 @@ import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
 import { FIRM_ROLE_ORDER, FIRM_RULE_LABEL, firmRoleRules, type FirmRuleKey } from "@/lib/firm/firmRoleRules";
 import { useFirmCaseScope } from "@/hooks/useFirmCaseScope";
 
-const COLUMNS: FirmRuleKey[] = ["cases", "assign", "hearings", "clientFees", "firmStatements", "memberPoints", "team", "invite", "letterhead"];
+// B-09 (profile review 2026-12-10): «صفحة قضايا المكتب» and «تعديل أدوار الأعضاء
+// وإيقافهم» are columns too, and a team right limited for the HR manager is
+// marked «بقيود» with its limit underneath.
+const COLUMNS: FirmRuleKey[] = ["cases", "casesPage", "assign", "hearings", "clientFees", "firmStatements", "memberPoints", "team", "teamManage", "invite", "letterhead"];
+const LIMITED_KEYS: ReadonlySet<FirmRuleKey> = new Set(["teamManage", "invite"]);
 
 export default function FirmDepartmentPermissionsPage() {
   const { isDark } = useTheme();
@@ -79,12 +83,14 @@ export default function FirmDepartmentPermissionsPage() {
                                 ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-500"
                                 : isDark ? "border-white/[0.06] bg-white/[0.02] text-zinc-500" : "border-slate-100 bg-slate-50 text-slate-400"
                             }`}
-                            title={`${FIRM_ROLE_LABEL[role]} — ${FIRM_RULE_LABEL[key]}`}
+                            title={`${FIRM_ROLE_LABEL[role]} — ${FIRM_RULE_LABEL[key]}${rule?.note ? ` (${rule.note})` : ""}`}
                           >
                             {allowed
                               ? (rule?.note === "المسندة إليه فقط"
                                 ? <span className="text-[10px] font-bold">المسندة فقط</span>
-                                : <Check size={14} weight="bold" aria-label="مسموح" />)
+                                : rule?.note && LIMITED_KEYS.has(key)
+                                  ? <span className="text-[10px] font-bold">بقيود</span>
+                                  : <Check size={14} weight="bold" aria-label="مسموح" />)
                               : <X size={14} aria-label="غير مسموح" />}
                           </span>
                         </td>
@@ -96,6 +102,9 @@ export default function FirmDepartmentPermissionsPage() {
             </tbody>
           </table>
         </div>
+        <p className={`text-xs leading-6 ${muted}`}>
+          «بقيود»: مدير الموارد البشرية يدعو بالبريد ويعدّل أدوار الأعضاء ويوقفهم، دون الشريك المدير والشريك والمدير المالي ومدير الموارد البشرية.
+        </p>
       </div>
     </SubscriptionGuard>
   );

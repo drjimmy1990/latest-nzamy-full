@@ -63,3 +63,30 @@ test("F-09: the priority window saves only for a role with settings.write; other
   assert.match(page, /<PrioritySettingsBox isDark=\{isDark\} canWrite=\{canWriteSettings\} \/>/);
   assert.match(page, /const canWriteSettings = staffMaySee\(staffRole, "settings\.write"\);/);
 });
+
+test("E-03: the draft pre-step names the specialist modes as team orders, not as a drafter", () => {
+  const pre = src("components/draft/DraftPreStep.tsx");
+  const labels = /const MODE_LABELS[\s\S]*?\n\};/.exec(pre)?.[0] ?? "";
+  assert.ok(labels, "MODE_LABELS");
+  assert.doesNotMatch(labels, /صائغ حكم|صائغ عقد|رد احترافي/);
+  for (const mode of ["arbitration", "notary", "report", "minutes"]) {
+    assert.match(labels, new RegExp(String.raw`${mode}:\s*\{[^}]*desc: "يصوغ فريق نظامي`), mode);
+  }
+  assert.match(labels, /reply:\s*\{ label: "مذكرة رد"/);
+  const intake = src("lib/services/intakeValues.ts");
+  assert.match(intake, /"memoType:arbitration": "صياغة حكم تحكيم",/);
+  assert.match(intake, /"memoType:notary": "صياغة عقد توثيق",/);
+});
+
+test("B-09: the firm permissions matrix shows the cases-page and team-management columns, with the HR limits", () => {
+  const page = src("app/dashboard/firm/departments/permissions/page.tsx");
+  assert.match(page, /const COLUMNS: FirmRuleKey\[\] = \["cases", "casesPage", "assign", "hearings", "clientFees", "firmStatements", "memberPoints", "team", "teamManage", "invite", "letterhead"\];/);
+  assert.match(page, /rule\?\.note && LIMITED_KEYS\.has\(key\)\s*\? <span className="text-\[10px\] font-bold">بقيود<\/span>/);
+  assert.match(page, /«بقيود»: مدير الموارد البشرية يدعو بالبريد/);
+});
+
+test("D-13: the settings team tab calls adding a company member an invitation", () => {
+  const tab = src("app/settings/components/tabs/TeamManagementTab.tsx");
+  assert.doesNotMatch(tab, /إضافة عضو|لإضافة عضو/);
+  assert.match(tab, /"فتح صفحة الفريق لدعوة عضو"/);
+});
