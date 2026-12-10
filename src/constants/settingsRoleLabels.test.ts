@@ -39,10 +39,10 @@ test("G-10: the government label names a known role and invents none", () => {
 });
 
 test("G-10: a firm's owner (managing partner, or no role read) is not labelled an employee", () => {
-  const mp = getSettingsRolePolicy(session({ userType: "firm", affiliation: { entityId: "f", entityName: "م", role: "managing_partner" } as UserSession["affiliation"] }));
+  const mp = getSettingsRolePolicy(session({ userType: "firm", affiliation: { entityType: "firm", entityId: "f", entityName: "م", role: "managing_partner" } as UserSession["affiliation"] }));
   assert.equal(mp.roleLabel, "مالك الحساب — الشريك المدير");
   assert.equal(getSettingsRolePolicy(session({ userType: "firm" })).roleLabel, "مالك الحساب — الشريك المدير");
-  const lawyer = getSettingsRolePolicy(session({ userType: "firm", affiliation: { entityId: "f", entityName: "م", role: "lawyer" } as UserSession["affiliation"] }));
+  const lawyer = getSettingsRolePolicy(session({ userType: "firm", affiliation: { entityType: "firm", entityId: "f", entityName: "م", role: "lawyer" } as UserSession["affiliation"] }));
   assert.equal(lawyer.roleLabel, "عضو مكتب محاماة");
   assert.doesNotMatch(mp.roleLabel + lawyer.roleLabel, /موظف/);
 });
