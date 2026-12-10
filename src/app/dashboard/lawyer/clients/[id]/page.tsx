@@ -397,7 +397,8 @@ export default function ClientDetailPage() {
       .finally(() => setNotesLoading(false));
   }, [clientId]);
 
-  useEffect(() => { if (clientState === "ready") loadNotes(); }, [clientState, loadNotes]);
+  // A-21: notes live on a card — an account with no card has none to read.
+  useEffect(() => { if (clientState === "ready" && client?.source === "card") loadNotes(); }, [clientState, client?.source, loadNotes]);
 
   const notesView = listViewState(notesLoading, notesRead);
   const notes = itemsOf(notesRead);
@@ -1060,7 +1061,10 @@ export default function ClientDetailPage() {
           </motion.div>
 
           {/* N01-7: عقود هذا الموكّل (contracts.lawyer_client_id) — read-only */}
-          <LinkedContractsList lawyerClientId={clientId} isDark={isDark} basePath={base} />
+          {/* A-21: an account with no card has its contracts by the account. */}
+          {client.source === "profile"
+            ? <LinkedContractsList clientUserId={client.clientUserId ?? clientId} isDark={isDark} basePath={base} />
+            : <LinkedContractsList lawyerClientId={clientId} isDark={isDark} basePath={base} />}
         </div>
 
         {/* Right column: Financial position + Notes */}
@@ -1111,7 +1115,25 @@ export default function ClientDetailPage() {
             )}
           </motion.div>
 
-          {/* Confidential notes */}
+          {/* Confidential notes. A-21: they are kept on a client card — an
+              account with no card is offered the card first. */}
+          {client.source === "profile" ? (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22 }}
+            className={`${card} p-4`}>
+            <div className="flex items-center gap-2 mb-2">
+              <Notepad size={15} className="text-amber-500" weight="duotone" />
+              <span className={`text-[13px] font-black ${isDark ? "text-zinc-200" : "text-slate-700"}`}>ملاحظات سرية</span>
+            </div>
+            <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
+              الملاحظات السرية تُحفظ على بطاقة الموكّل، وهذا الحساب بلا بطاقة بعد. أنشئ بطاقة أولاً، ثم أضف ملاحظاتك عليها.
+            </p>
+            <button onClick={createCardForProfile} disabled={creatingCard}
+              className="mt-3 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-bold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] disabled:opacity-50 transition-colors">
+              <IdentificationCard size={13} /> {creatingCard ? "جارٍ الإنشاء…" : "أنشئ بطاقة أولاً"}
+            </button>
+            {createCardError && <p className="mt-1.5 text-[10px] font-semibold text-red-500">{createCardError}</p>}
+          </motion.div>
+          ) : (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.22 }}
             className={`${card} overflow-hidden`}>
             <div className={`flex items-center justify-between px-4 py-3 border-b ${isDark ? "border-white/[0.05]" : "border-slate-100"}`}>
@@ -1266,6 +1288,7 @@ export default function ClientDetailPage() {
               </div>
             </div>
           </motion.div>
+          )}
 
         </div>
       </div>

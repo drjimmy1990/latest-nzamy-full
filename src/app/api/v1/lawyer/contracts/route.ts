@@ -59,6 +59,9 @@ export async function GET(request: NextRequest) {
     if (requestIdParam) query = query.eq("request_id", requestIdParam);
     const lawyerClientIdParam = searchParams.get("lawyerClientId");
     if (lawyerClientIdParam) query = query.eq("lawyer_client_id", lawyerClientIdParam);
+    // A-21: a platform account with no card — its contracts by the account.
+    const clientUserIdParam = searchParams.get("clientUserId");
+    if (clientUserIdParam) query = query.eq("client_user_id", clientUserIdParam);
 
     const { data, error, count } = await query.order("updated_at", { ascending: false }).limit(limit);
     if (error) {
