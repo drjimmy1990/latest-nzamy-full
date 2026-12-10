@@ -178,13 +178,15 @@ const item = $input.first();
 const keys = String(item.json.fields || '').split(',').map((k) => k.trim()).filter(Boolean);
 const sent = Array.isArray(b.files) ? b.files : [];
 const IMAGE = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-const typeOf = (s) => String(s || '').toLowerCase().split(';')[0].trim();
+const typeOf = (s) => { const t = String(s || '').toLowerCase().split(';')[0].trim(); return t === 'image/jpg' ? 'image/jpeg' : t; };
+const readable = (m) => m === 'application/pdf' || IMAGE.includes(m) || m.startsWith('text/');
 const blocks = [];
 for (let i = 0; i < keys.length; i++) {
   const key = keys[i];
   const bin = item.binary && item.binary[key] ? item.binary[key] : {};
   const f = sent[i] && typeof sent[i] === 'object' ? sent[i] : {};
-  const mime = typeOf(f.mime) || typeOf(bin.mimeType);
+  // The type the app sent wins (a storage download can be octet-stream); one Claude cannot open falls back to the download's.
+  const mime = readable(typeOf(f.mime)) ? typeOf(f.mime) : typeOf(bin.mimeType) || typeOf(f.mime);
   const title = String(f.name || bin.fileName || key).slice(0, 200);
   const buf = await this.helpers.getBinaryDataBuffer(0, key);
   if (mime === 'application/pdf') blocks.push({ type: 'document', title, source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') } });

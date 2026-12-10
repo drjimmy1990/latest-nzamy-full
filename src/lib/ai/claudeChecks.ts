@@ -132,6 +132,43 @@ export function geminiBodyFromClaude(reply: unknown): unknown {
 
 export type ClaudeCallResult = { ok: true; status: number; body: unknown } | { ok: false; stage: "call"; detail: string };
 
+/** Claude refuses one image over 10 MB once base64-encoded (seen live, 10 Dec 2026). */
+export const CLAUDE_IMAGE_MAX_BASE64 = 10 * 1024 * 1024;
+/** Claude reads an image at 2576 px on its long edge at most, so a photo shrunk to it loses nothing Claude would see. */
+const CLAUDE_IMAGE_LONG_EDGE = 2576;
+
+/**
+ * Shrinks, in place, each image too big for Claude (a facts check takes up to 14 MB).
+ * False when one cannot be made to fit or cannot be decoded. sharp loads only then.
+ */
+async function fitImagesForClaude(request: MessageCreateParamsNonStreaming): Promise<boolean> {
+  for (const message of request.messages) {
+    if (!Array.isArray(message.content)) continue;
+    for (const block of message.content) {
+      if (block.type !== "image" || block.source.type !== "base64" || block.source.data.length <= CLAUDE_IMAGE_MAX_BASE64) continue;
+      try {
+        const { default: sharp } = await import("sharp");
+        const original = Buffer.from(block.source.data, "base64");
+        let data = "";
+        for (const quality of [85, 70]) {
+          const out = await sharp(original)
+            .rotate()
+            .resize({ width: CLAUDE_IMAGE_LONG_EDGE, height: CLAUDE_IMAGE_LONG_EDGE, fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality })
+            .toBuffer();
+          data = out.toString("base64");
+          if (data.length <= CLAUDE_IMAGE_MAX_BASE64) break;
+        }
+        if (data.length > CLAUDE_IMAGE_MAX_BASE64) return false;
+        block.source = { type: "base64", media_type: "image/jpeg", data };
+      } catch {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 /** One Messages call for one check, inside one time budget, never retried. */
 export async function claudeGenerateContent(input: {
   model: string;
@@ -144,6 +181,7 @@ export async function claudeGenerateContent(input: {
   if (!apiKey) return { ok: false, stage: "call", detail: "anthropic_key_missing" };
   const translated = claudeRequestFromGemini(input.request, input.model);
   if (!translated.ok) return { ok: false, stage: "call", detail: translated.detail };
+  if (!(await fitImagesForClaude(translated.request))) return { ok: false, stage: "call", detail: "image_too_large" };
   // The address is fixed: an ANTHROPIC_BASE_URL in the environment would otherwise receive the key.
   const client = new Anthropic({
     apiKey,

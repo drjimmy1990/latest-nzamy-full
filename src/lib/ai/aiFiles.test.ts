@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { strToU8, zipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
-import { countPages, FILE_COPY, parseFileIds, resolveAiFiles, SIGNED_URL_SECONDS } from "./aiFiles.ts";
+import { AI_IMAGE_MAX_BYTES, countPages, FILE_COPY, parseFileIds, resolveAiFiles, SIGNED_URL_SECONDS } from "./aiFiles.ts";
 import { READ_LINK_SECONDS } from "../attachments/cappedRead.ts";
 import { FILE_TEXT_TTL_MS, verifyFileTextToken } from "./fileTextToken.ts";
 import { aiTextFilesConfig } from "./textFilesConfig.ts";
@@ -367,4 +367,28 @@ test("a .docx past the text cap keeps today's refusal, whichever way the walk en
   const objects = { "u-1/37.bin": docx("س".repeat(500_000)) };
   const got = await on(fakeAdmin([row(37, DOCX)], objects).admin, [37]);
   assert.deepEqual(got, { ok: false, error: FILE_COPY.pages(RULES.maxPages), code: "too_many_pages" });
+});
+
+// 10 Dec 2026: the tools read on Claude, which refuses one image over 10 MB once
+// base64-encoded (7.5 MiB raw). A bigger photo is refused here, before the charge,
+// with what to do — never sent on to fail at the model.
+test("Claude (10 Dec): an image over 7.5 MiB is refused before the charge, by the recorded or the real size", async () => {
+  const max = AI_IMAGE_MAX_BYTES;
+  assert.equal(max, 7.5 * 1024 * 1024);
+  assert.ok(Math.ceil(max / 3) * 4 <= 10 * 1024 * 1024, "the cap encodes within Claude's 10 MB");
+  const refused = { ok: false, error: FILE_COPY.imageTooLarge, code: "image_too_large" };
+
+  const recorded = fakeAdmin([row(40, "image/jpeg", max + 1, "صورة.jpg")], { "u-1/40.bin": new Uint8Array(10) });
+  assert.deepEqual(await resolveAiFiles(recorded.admin as never, "u-1", [40], RULES), refused);
+
+  const lied = fakeAdmin([row(41, "image/jpeg", 100, "صورة.jpg")], { "u-1/41.bin": new Uint8Array(max + 1) });
+  assert.deepEqual(await resolveAiFiles(lied.admin as never, "u-1", [41], RULES), refused);
+
+  const atCap = fakeAdmin([row(42, "image/jpeg", max, "صورة.jpg")], { "u-1/42.bin": new Uint8Array(max) });
+  const ok = await resolveAiFiles(atCap.admin as never, "u-1", [42], RULES);
+  assert.ok(ok.ok, JSON.stringify(ok));
+
+  // A PDF is not an image block: its own caps only.
+  const pdfBig = fakeAdmin([row(43, "application/pdf", max + 1)], { "u-1/43.bin": await pdf(1) });
+  assert.ok((await resolveAiFiles(pdfBig.admin as never, "u-1", [43], RULES)).ok);
 });

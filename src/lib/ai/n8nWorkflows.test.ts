@@ -1818,3 +1818,24 @@ test("Claude (10 Dec): a file type Claude cannot open fails the read instead of 
   const item = { json: { ready: true, prompt: "P", fields: "file0" }, binary: { file0: { mimeType: "application/zip" } } };
   await assert.rejects(runFilesCode(files.parameters.jsCode, body, item, { file0: Buffer.from("PK") }), /application\/zip/);
 });
+
+test("Claude (10 Dec): image/jpg (the app's list accepts it) goes as image/jpeg; a type Claude cannot open falls back to the downloaded file's type", async () => {
+  const files = wfOf("analyze-strength").nodes.find((n) => n.name === "Claude files · Read")!;
+  const body = {
+    model: "models/claude-haiku-5-5",
+    files: [
+      { name: "photo.jpg", mime: "image/jpg" },
+      { name: "scan", mime: "application/octet-stream" },
+    ],
+  };
+  const item = {
+    json: { ready: true, prompt: "P", fields: "file0,file1" },
+    binary: { file0: { mimeType: "image/jpeg" }, file1: { mimeType: "image/png" } },
+  };
+  const out = await runFilesCode(files.parameters.jsCode, body, item, { file0: Buffer.from("J"), file1: Buffer.from("P") });
+  const content = (out[0].json.claude as { messages: Array<{ content: Array<{ type: string; source?: { media_type?: string } }> }> }).messages[0].content;
+  assert.deepEqual(
+    content.map((b) => `${b.type}:${b.source?.media_type ?? ""}`),
+    ["image:image/jpeg", "image:image/png", "text:"],
+  );
+});

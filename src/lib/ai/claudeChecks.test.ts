@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { claudeRequestFromGemini, geminiBodyFromClaude, isClaudeModel, jsonSchemaFromGemini } from "./claudeChecks.ts";
+import { CLAUDE_IMAGE_MAX_BASE64, claudeRequestFromGemini, geminiBodyFromClaude, isClaudeModel, jsonSchemaFromGemini } from "./claudeChecks.ts";
 import { geminiGenerateContent } from "./geminiChecks.ts";
 import { reviewAiOutcomeFrom, reviewAiRequestBody } from "../reviews/reviewAiCheck.ts";
 import { journalAiOutcomeFrom, journalAiRequestBody } from "../journal/journalAiReview.ts";
@@ -264,4 +264,37 @@ test("a Gemini model still goes to Google, even with an Anthropic key set", asyn
   assert.match(calls[0].url, /generativelanguage\.googleapis\.com/);
   assert.equal(calls[0].headers.get("x-api-key"), null);
   assert.equal(calls[0].headers.get("authorization"), null);
+});
+
+// 10 Dec 2026, live: Claude refuses one image over 10 MB once base64-encoded
+// (a 10 MB phone photo came back 400). The facts check takes up to 14 MB, so a
+// bigger photo is shrunk before it goes — Claude reads at most 2576 px anyway.
+test("Claude: an image over Claude's 10 MB is shrunk to fit before it is sent; a small one goes as it is", async () => {
+  const { default: sharp } = await import("sharp");
+  const big = await sharp({ create: { width: 4032, height: 3024, channels: 3, background: { r: 128, g: 128, b: 128 }, noise: { type: "gaussian", mean: 128, sigma: 90 } } })
+    .jpeg({ quality: 100 })
+    .toBuffer();
+  const bigB64 = big.toString("base64");
+  assert.ok(bigB64.length > CLAUDE_IMAGE_MAX_BASE64, `fixture is ${bigB64.length} base64 chars`);
+  const small = "/9j/4A==";
+
+  const { calls, fetchImpl } = fakeFetch(claudeReply("وقائع"));
+  const got = await geminiGenerateContent({
+    backend: STUDIO,
+    model: "claude-haiku-5-5",
+    request: filesFactsRequest([{ mime: "image/jpeg", data: bigB64 }, { mime: "image/png", data: small }], "claude-haiku-5-5"),
+    timeoutMs: 30000,
+    fetchImpl,
+    anthropicKey: "sk-ant-test",
+  });
+  assert.ok(got.ok, JSON.stringify(got));
+  const sent = calls[0].body as { messages: Array<{ content: Array<{ type: string; source?: { media_type?: string; data?: string } }> }> };
+  const blocks = sent.messages[0].content;
+  const [shrunk, kept] = blocks.filter((b) => b.type === "image");
+  assert.equal(shrunk.source!.media_type, "image/jpeg");
+  assert.ok(shrunk.source!.data!.length <= CLAUDE_IMAGE_MAX_BASE64, String(shrunk.source!.data!.length));
+  const meta = await sharp(Buffer.from(shrunk.source!.data!, "base64")).metadata();
+  assert.ok(Math.max(meta.width!, meta.height!) <= 2576, `${meta.width}x${meta.height}`);
+  assert.equal(Math.round((meta.width! / meta.height!) * 100), Math.round((4032 / 3024) * 100), "the shape is kept");
+  assert.deepEqual(kept.source, { type: "base64", media_type: "image/png", data: small });
 });
