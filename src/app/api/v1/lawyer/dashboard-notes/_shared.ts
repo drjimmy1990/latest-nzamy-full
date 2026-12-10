@@ -8,7 +8,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { resolveCaseTeamFirmId, resolveFirmVisibilityFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { resolveCaseTeamFirmId, resolveFirmVisibilityFirmId, type FirmRefusal } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { firmForCaselessNote, type NoteVisibility } from "@/lib/dashboardNotes/notesInput";
 
 export async function resolveNoteFirmId(
@@ -16,7 +16,7 @@ export async function resolveNoteFirmId(
   userId: string,
   visibility: NoteVisibility,
   caseRequestId: string | null,
-): Promise<{ firmId: string | null } | { error: string }> {
+): Promise<{ firmId: string | null } | FirmRefusal> {
   if (visibility === "private") return { firmId: null };
   if (visibility === "case_team") {
     if (!caseRequestId) return { error: "ملاحظة فريق القضية تحتاج قضية مرتبطة." };
@@ -32,7 +32,8 @@ export async function resolveNoteFirmId(
     .limit(5);
   if (error) {
     console.error("[dashboard-notes] firm_members lookup failed:", error.message, error.code);
-    return { error: "تعذّر التحقق من عضويتك في المكتب." };
+    // A-33: a failed read is a failure (500), never a refusal of the note.
+    return { error: "تعذّر التحقق من عضويتك في المكتب.", status: 500 };
   }
   return firmForCaselessNote(((data ?? []) as Array<{ firm_id: string }>).map((r) => r.firm_id));
 }

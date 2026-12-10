@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
     const input = parsed.value;
 
     const firm = await resolveNoteFirmId(supabase, user.id, input.visibility, input.caseRequestId);
-    if ("error" in firm) return NextResponse.json({ error: firm.error }, { status: 400 });
+    if ("error" in firm) return NextResponse.json({ error: firm.error }, { status: firm.status ?? 400 });
 
     const { data, error } = await supabase
       .from("dashboard_notes")

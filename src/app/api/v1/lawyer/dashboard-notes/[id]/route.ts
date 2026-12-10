@@ -58,7 +58,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         return NextResponse.json({ error: "ملاحظة فريق القضية تحتاج قضية مرتبطة." }, { status: 400 });
       }
       const firm = await resolveNoteFirmId(supabase, user.id, visibility, caseRequestId);
-      if ("error" in firm) return NextResponse.json({ error: firm.error }, { status: 400 });
+      if ("error" in firm) return NextResponse.json({ error: firm.error }, { status: firm.status ?? 400 });
       update.visibility = visibility;
       update.case_request_id = caseRequestId;
       update.firm_id = firm.firmId;

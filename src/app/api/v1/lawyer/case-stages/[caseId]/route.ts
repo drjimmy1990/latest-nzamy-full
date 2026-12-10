@@ -187,7 +187,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ca
     });
   } catch (err) {
     console.error("[lawyer/case-stages GET] Unexpected error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: "تعذّر إتمام العملية الآن. حاول مرة أخرى." }, { status: 500 });
   }
 }
 
@@ -231,7 +231,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
       return NextResponse.json({ error: `degree must be one of: ${VALID_UI_DEGREES.join(", ")}` }, { status: 400 });
     }
     if (openedOn && !/^\d{4}-\d{2}-\d{2}$/.test(openedOn)) {
-      return NextResponse.json({ error: "openedOn must be YYYY-MM-DD" }, { status: 400 });
+      return NextResponse.json({ error: "تاريخ فتح الدرجة غير صالح." }, { status: 400 });
     }
 
     const { data: caseRow, error: caseError } = await supabase
@@ -245,7 +245,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
       return NextResponse.json({ error: "تعذّر التحقق من القضية الآن — لم يُحفظ شيء. أعد المحاولة." }, { status: 500 });
     }
     if (!caseRow) {
-      return NextResponse.json({ error: "case not found" }, { status: 404 });
+      return NextResponse.json({ error: "القضية غير موجودة أو لا تملك صلاحية الوصول إليها." }, { status: 404 });
     }
 
     // A-39: the stage follows the case's own firm (resolveCaseRowFirmId).
@@ -299,7 +299,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     return NextResponse.json({ data: toDto(data as StageRow, null) });
   } catch (err) {
     console.error("[lawyer/case-stages POST] Unexpected error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: "تعذّر إتمام العملية الآن. حاول مرة أخرى." }, { status: 500 });
   }
 }
 
@@ -658,7 +658,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
       /** Owner ٣٢: the «مستعجلة» tick (10-day objection instead of 30). */
       urgent?: boolean;
     };
-    if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+    if (!id) return NextResponse.json({ error: "معرّف الدرجة مطلوب." }, { status: 400 });
 
     const { data: storedRow, error: storedError } = await supabase
       .from("case_stages")
@@ -670,7 +670,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
       console.error("[lawyer/case-stages PATCH] stage read failed:", storedError.message, storedError.code);
       return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     }
-    if (!storedRow) return NextResponse.json({ error: "stage not found" }, { status: 404 });
+    if (!storedRow) return NextResponse.json({ error: "الدرجة غير موجودة." }, { status: 404 });
     const stored = storedRow as StageRow;
 
     // Every auto deadline of this stage, any status — a LIST: duplicates from
@@ -697,7 +697,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     // here too (resolveStagePatch compares against the stored metadata).
     const patch = { ...resolved.patch } as Record<string, unknown>;
     if (Object.keys(patch).length === 0 && !resolved.affectsDeadline) {
-      return NextResponse.json({ error: "nothing to update" }, { status: 400 });
+      return NextResponse.json({ error: "لا توجد تعديلات لحفظها." }, { status: 400 });
     }
 
     // A-39: the activity row and the statutory deadline follow the case's own
@@ -775,6 +775,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     return NextResponse.json({ data: toDto(row), autoDeadline, droppedForPending: resolved.droppedForPending });
   } catch (err) {
     console.error("[lawyer/case-stages PATCH] Unexpected error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json({ error: "تعذّر إتمام العملية الآن. حاول مرة أخرى." }, { status: 500 });
   }
 }

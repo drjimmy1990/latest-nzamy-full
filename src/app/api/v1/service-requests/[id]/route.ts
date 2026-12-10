@@ -415,11 +415,20 @@ export async function GET(
     metadata: stripInternalNotes(rawMetadata, isAdmin),
   };
 
+  // A-17 (profile review 2026-12-10): a timeline or document list that could
+  // not be read is named, so the case page says so (unreadablePartsOf) instead
+  // of showing an empty section.
+  const unreadable = [
+    ...(eventsError || activityError ? ["events"] : []),
+    ...(attachmentsError ? ["attachments"] : []),
+  ];
+
   return NextResponse.json({
     data: {
       ...toWorkflowRequest(sanitizedRequest),
       events: mergedEvents,
       attachments,
+      ...(unreadable.length > 0 ? { unreadable } : {}),
       ...(assignedToId && namesById[assignedToId] ? { assignedToName: namesById[assignedToId] } : {}),
     },
   });
