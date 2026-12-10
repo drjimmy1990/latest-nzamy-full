@@ -20,7 +20,9 @@ export default function ProviderDashboardLayout({
   }, []);
 
   return (
-    <UserTypeGuard allowedTypes={["provider", "lawyer", "admin"]}>
+    // Profile review E-06: the same account types the edge admits to
+    // /dashboard/provider (routeAccess.ts), plus admin.
+    <UserTypeGuard allowedTypes={["provider", "admin"]}>
       <div className="min-h-[100dvh] bg-surface dark:bg-dark-bg" dir="rtl" suppressHydrationWarning>
         <SharedSidebar />
         <div className="print-main lg:mr-64 pt-[calc(env(safe-area-inset-top)+60px)] lg:pt-0 min-h-[100dvh]">

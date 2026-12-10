@@ -112,7 +112,6 @@ export default function NGOCompliancePage() {
           <div className={`${card} p-5 space-y-2 text-sm leading-relaxed ${muted}`}>
             <p className={`font-bold ${isDark ? "text-white" : "text-gray-900"}`}>هذه الوحدة لم تكتمل بعد.</p>
             <p>لا تُقرأ حالة امتثال جمعيتك من أي جهة، ولا يُحفظ أي تقييم في هذه الصفحة، فلا تعرض حالتك الفعلية.</p>
-            <p>مدقق الحوكمة حساب مؤقت: تظهر النسبة أثناء استخدامه فقط، ولا تُحفظ إجاباتك، وتضيع عند تحديث الصفحة.</p>
           </div>
         )}
       </div>

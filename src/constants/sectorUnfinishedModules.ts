@@ -83,7 +83,8 @@ export const SECTOR_UNFINISHED: Record<UnfinishedSector, SectorUnfinishedCopy> =
       { name: "البرامج", state: "قريباً — لا تُعرض بيانات حتى تُربط ببياناتك الفعلية.", hrefs: ["/dashboard/ngo/programs"] },
       { name: "العقود", state: "قريباً — لا تُعرض بيانات حتى تُربط ببياناتك الفعلية.", hrefs: ["/dashboard/ngo/contracts"] },
       { name: "المالية", state: "قريباً — لا تُعرض بيانات حتى تُربط ببياناتك الفعلية.", hrefs: ["/dashboard/ngo/finance"] },
-      { name: "الامتثال والحوكمة", state: "لا يُحفظ التقييم — مدقق الحوكمة حساب مؤقت يضيع عند تحديث الصفحة.", hrefs: ["/dashboard/ngo/compliance"] },
+      // Profile review E-09: the governance checker is marked «قريباً» on that page.
+      { name: "الامتثال والحوكمة", state: "لا يُحفظ أي تقييم، ولا تُقرأ حالة امتثال جمعيتك.", hrefs: ["/dashboard/ngo/compliance"] },
       { name: "التقارير الدورية", state: "قريباً — لا تُعرض بيانات حتى تُربط ببياناتك الفعلية.", hrefs: ["/dashboard/ngo/reports"] },
       { name: "الأوقاف ومجلس الإدارة", state: "قريباً.", hrefs: ["/dashboard/ngo/awqaf", "/dashboard/ngo/board"] },
     ],
