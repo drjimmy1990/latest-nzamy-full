@@ -16,6 +16,7 @@ import { X, List, Bell, SignOut } from "@phosphor-icons/react";
 
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser, logout } from "@/hooks/useUser";
+import { useGovernmentMenuRole } from "@/hooks/useGovernmentMenuRole";
 import { useAdminSettings } from "@/hooks/useAdminSettings";
 import { useClientGroupMembership } from "@/hooks/useClientGroupMembership";
 import { getSidebarByUserType, getRoleLabel, withoutConsultantBlockedItems } from "@/constants/navigation";
@@ -42,6 +43,7 @@ import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { resolveNavUserType, adminViewSuffix, switchCurrentView } from "@/lib/nav/shellContext";
 import { adminBypassesUiGates, simulatedNavIdentity } from "@/lib/nav/adminSimulation";
 import { menuEntityRoles, sessionAccessOf, withSessionMenuRules } from "@/lib/nav/sessionMenuAccess";
+import { withProviderSubRoleMenu } from "@/lib/nav/providerSubRoleMenu";
 
 import {
   SidebarSection,
@@ -53,10 +55,15 @@ export default function SharedSidebar() {
   const { isDark, lang } = useTheme();
   const {
     userType: sessionUserType, subRole, name, credits, creditsMax,
-    active_roles, governmentRole, businessRole,
+    active_roles, governmentRole: storedGovernmentRole, businessRole,
     affiliation, businessMembership, firmMembership, isDemoBypass, country, loading, isLoggedIn,
-    practiceKind, staffRole,
+    practiceKind, staffRole, userId,
   } = useUser();
+  // Profile review E-10: a government account's menu is built with its own
+  // role read under RLS (government_members, as the home's chip), not the
+  // user-written signup value; until that read answers, or if it fails, the
+  // session's value. Every other account gets its session value, unread.
+  const governmentRole = useGovernmentMenuRole({ loading, userType: sessionUserType, userId, governmentRole: storedGovernmentRole });
 
   // Whether the two inputs `useSubscription().can()` reads have settled.
   //
@@ -187,7 +194,13 @@ export default function SharedSidebar() {
   // second tab is the live monitor) and the business menu gains it. Off,
   // loading or a failed read → the menu as written.
   const journalStatus = useJournalStatus(isSupabaseMode);
-  const menuShown = withJournalMenuRow(groups, journalStatus.enabled, userType);
+  // Profile review E-05: a provider whose sub_role read failed (the column is
+  // required, so none means the read failed) keeps only the rows every provider
+  // has — no specialty rows that may not be his. His home says so and retries.
+  const menuShown = withProviderSubRoleMenu(
+    withJournalMenuRow(groups, journalStatus.enabled, userType),
+    { sessionUserType, menuUserType: userType, subRole, loading },
+  );
   
   const showCredits = false; // user requested to remove any mention of credits
 

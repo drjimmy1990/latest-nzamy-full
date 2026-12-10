@@ -8,6 +8,7 @@ import { useTheme } from "../ThemeProvider";
 import type { UserCategory } from "./types";
 import { useWhatsAppFlow } from "./hooks/useWhatsAppFlow";
 import { useUser } from "@/hooks/useUser";
+import { useGovernmentMenuRole } from "@/hooks/useGovernmentMenuRole";
 import {
   buildSupportWhatsAppHref,
   createQuickWhatsAppWorkflow,
@@ -227,7 +228,15 @@ export default function WhatsAppWidget({
   const { lang, theme } = useTheme();
   const isRTL = lang === "ar";
   const isDark = theme === "dark";
-  const user = useUser();
+  const sessionUser = useUser();
+  // Profile review E-10: a government account's services, role label and
+  // request details use its own role read under RLS (useGovernmentMenuRole),
+  // as its sidebar does; until that read answers, or if it fails, the
+  // session's value. Every other account is the session as it is.
+  const menuGovernmentRole = useGovernmentMenuRole(sessionUser);
+  const user = menuGovernmentRole === sessionUser.governmentRole
+    ? sessionUser
+    : { ...sessionUser, governmentRole: menuGovernmentRole };
   const sourcePath = usePathname() ?? "/";
   const [workflowReceipt, setWorkflowReceipt] = useState<WhatsAppWorkflowReceipt | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);

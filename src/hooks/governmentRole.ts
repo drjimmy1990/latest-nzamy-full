@@ -68,3 +68,22 @@ export function governmentChipParts(input: {
   const name = typeof input.entityName === "string" ? input.entityName.trim() : "";
   return { role, entityName: name && name !== GOVERNMENT_ENTITY_PLACEHOLDER ? name : null };
 }
+
+/**
+ * Profile review E-10, the menus: the government role the sidebar and the
+ * floating menu are built with.
+ *   identity null — the account's own government row is not read yet, the
+ *                   read failed, or the account is not a government one: the
+ *                   role the session already carries, unchanged;
+ *   identity read — the role the home's chip names (governmentChipParts): his
+ *                   government_members role when he is a member, else the role
+ *                   chosen at signup. None (a database role the app has no
+ *                   menu for) is `undefined`, so the menu's own default applies.
+ */
+export function governmentMenuRole(input: {
+  declaredRole: GovernmentRole | null | undefined;
+  identity: { memberRole: unknown } | null;
+}): GovernmentRole | undefined {
+  if (!input.identity) return input.declaredRole ?? undefined;
+  return governmentChipParts({ memberRole: input.identity.memberRole, declaredRole: input.declaredRole, entityName: null }).role ?? undefined;
+}

@@ -64,8 +64,17 @@ test("sessionMayOpen: the edge table for the session's own type, membership, law
   assert.equal(sessionMayOpen("/dashboard/client/services", { userType: "lawyer", businessMember: true, businessRole: "employee" }), true, "shared intake via membership");
   assert.equal(sessionMayOpen("/ai/corp/hr", { userType: "individual", businessMember: true, businessRole: "hr_manager" }), false, "company tools are the corporate type's");
 
+  // G-09: the settings entity tab («بيانات المكتب») is drawn for a firm-type session only.
+  assert.equal(sessionMayOpen("/settings?tab=entity", { userType: "firm", firmMember: true, firmRole: "managing_partner" }), true);
+  assert.equal(sessionMayOpen("/settings?tab=entity", { userType: "lawyer", firmMember: true, firmRole: "managing_partner" }), false);
+  assert.equal(sessionMayOpen("/settings?tab=entity", { userType: "individual", firmMember: true, firmRole: "managing_partner" }), false);
+  assert.equal(sessionMayOpen("/settings?tab=entity", { userType: null }), false, "an unknown type gets the least");
+  assert.equal(sessionMayOpen("/settings", { userType: "lawyer", firmMember: true, firmRole: "managing_partner" }), true, "the settings themselves stay");
+  assert.equal(sessionMayOpen("/settings?tab=profile", { userType: "individual" }), true);
+
   // The admin is answered first; external and anchor links are never refused.
   assert.equal(sessionMayOpen("/dashboard/firm/team/workload", { userType: "admin" }), true);
+  assert.equal(sessionMayOpen("/settings?tab=entity", { userType: "admin" }), true, "the admin's views are drawn as built");
   assert.equal(sessionMayOpen("https://example.com", { userType: "individual" }), true);
   assert.equal(sessionMayOpen("#top", { userType: "individual" }), true);
 });
@@ -115,11 +124,19 @@ test("an owned firm and an owned company reach the rule as managing partner and 
 
 // ─── G-01: the firm menu drawn for each kind of session ──────────────────────
 
+// Profile review G-09 (Wave 4) changed the two pins below on purpose: «بيانات
+// المكتب» (/settings?tab=entity, on the managing partner's list) opens the
+// SESSION's own settings entity tab, which only a firm-type account has; a
+// member keeps his own type and landed on «هذا التبويب غير متاح لحسابك». The
+// G-01 rule still holds — the menu follows the session's account type, and the
+// firm owner's menu is whole (next test, and the firm-type no-op test below).
+const FIRM_ENTITY_ROW = "/settings?tab=entity";
+
 test("G-01: an individual firm member's menu has no lawyer-only tool and keeps every firm row, for every role", () => {
   for (const role of FIRM_ROLES) {
     const menu = firmMenu(role);
     const drawn = hrefs(withSessionMenuRules(menu, { userType: "individual", firmMember: true, firmRole: role }));
-    const expected = hrefs(menu).filter((h) => !LAWYER_ONLY_PATHS.has(pathOf(h)));
+    const expected = hrefs(menu).filter((h) => !LAWYER_ONLY_PATHS.has(pathOf(h)) && h !== FIRM_ENTITY_ROW);
     assert.deepEqual(drawn, expected, role);
     assert.ok(drawn.includes("/dashboard/firm"), `${role}: the firm home stays`);
   }
@@ -133,11 +150,17 @@ test("G-01: an individual firm member's menu has no lawyer-only tool and keeps e
   for (const gone of LAWYER_ONLY_PATHS) assert.equal(partner.some((h) => pathOf(h) === gone), false, gone);
 });
 
-test("G-01: a lawyer member's and the firm owner's menus are unchanged", () => {
+test("G-01: a lawyer member's menus are unchanged but for «بيانات المكتب» (G-09); the firm owner's is whole", () => {
   for (const role of FIRM_ROLES) {
     const menu = firmMenu(role);
-    assert.deepEqual(withSessionMenuRules(menu, { userType: "lawyer", firmMember: true, firmRole: role }), menu, role);
+    const drawn = withSessionMenuRules(menu, { userType: "lawyer", firmMember: true, firmRole: role });
+    if (hrefs(menu).includes(FIRM_ENTITY_ROW)) {
+      assert.deepEqual(hrefs(drawn), hrefs(menu).filter((h) => h !== FIRM_ENTITY_ROW), role);
+    } else {
+      assert.deepEqual(drawn, menu, role);
+    }
   }
+  assert.ok(hrefs(firmMenu("managing_partner")).includes(FIRM_ENTITY_ROW), "the pin above saw the row");
   const owner = firmMenu("managing_partner", false);
   assert.deepEqual(withSessionMenuRules(owner, { userType: "firm", firmMember: true, firmRole: "managing_partner" }), owner);
   assert.deepEqual(withSessionMenuRules(firmMenu(null), { userType: "admin" }), firmMenu(null), "the admin's view");
@@ -178,6 +201,39 @@ test("G-11: an unknown role takes the guards' default — employee for a company
   const firm = hrefs(withSessionMenuRules(firmMenu(firmRoles.firmRole as AffiliationRole), { userType: "firm", firmRole: null }));
   assert.deepEqual(firm, ["/ai/draft", "/ai/procedures", "/ai/fee-calculator", "/laws", "/notifications", "/settings"]);
   assert.equal(firm.some((h) => h.startsWith("/dashboard/firm")), false, "the guard refuses every firm page without a role");
+});
+
+// ─── G-09: «بيانات المكتب» ───────────────────────────────────────────────────
+
+test("G-09: «بيانات المكتب» is drawn for the firm account only; a managing-partner member is not drawn it", () => {
+  const owner = firmMenu("managing_partner", false);
+  const ownerDrawn = withSessionMenuRules(owner, { userType: "firm", firmMember: true, firmRole: "managing_partner" });
+  assert.ok(hrefs(ownerDrawn).includes(FIRM_ENTITY_ROW), "the firm account keeps it");
+  for (const memberType of ["lawyer", "individual"]) {
+    const drawn = hrefs(withSessionMenuRules(firmMenu("managing_partner"), { userType: memberType, firmMember: true, firmRole: "managing_partner" }));
+    assert.equal(drawn.includes(FIRM_ENTITY_ROW), false, memberType);
+    assert.ok(drawn.includes("/settings"), `${memberType}: his own settings row stays`);
+  }
+  assert.deepEqual(withSessionMenuRules(firmMenu(null), { userType: "admin" }), firmMenu(null), "the admin's view is drawn as built");
+});
+
+test("G-09: the firm menu's «بيانات المكتب» is the only menu row that opens the settings entity tab", () => {
+  const rows: string[] = [];
+  const scan = (label: string, groups: SidebarGroup[]) => {
+    for (const g of groups) for (const i of g.items.flatMap((x) => [x, ...(x.children ?? [])])) {
+      if (pathOf(i.href) === "/settings" && /[?&]tab=entity\b/.test(i.href)) rows.push(`${label}: ${i.label}`);
+    }
+  };
+  const built = (type: Parameters<typeof getSidebarByUserType>[0], args: { subRole?: string | null; gov?: "judge" | "prosecutor" | "officer" | "gov_counsel" | null; biz?: BusinessRole | null; firm?: AffiliationRole | null }) =>
+    getSidebarByUserType(type, "full", args.subRole ?? null, [], args.gov ?? null, args.biz ?? null, args.firm ?? null, false, "SA", null, null, null, false, true);
+  for (const type of ["lawyer", "individual", "micro", "ngo", "admin"] as const) scan(type, built(type, {}));
+  for (const subRole of [null, "notary", "arbitrator", "bailiff"]) scan(`provider/${subRole}`, built("provider", { subRole }));
+  for (const gov of ["judge", "prosecutor", "officer", "gov_counsel"] as const) scan(`government/${gov}`, built("government", { gov }));
+  for (const biz of [...BUSINESS_ROLES, null]) scan(`corporate/${biz}`, built("corporate", { biz }));
+  // The firm menus: the managing partner's list (also the firm account's) carries it, no other role's.
+  for (const firm of [...FIRM_ROLES, null]) scan(`firm/${firm}`, built("firm", { firm }));
+  assert.deepEqual(rows.filter((r) => !r.startsWith("firm/")), [], "another account's menu names the entity tab: check the G-09 rule fits it");
+  assert.deepEqual(rows.filter((r) => r.startsWith("firm/")), ["firm/managing_partner: بيانات المكتب", "firm/null: بيانات المكتب"]);
 });
 
 // ─── B-12: shortcuts ─────────────────────────────────────────────────────────

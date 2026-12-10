@@ -489,6 +489,7 @@ const SAFE_CALLEES = new Set([
   "adminToolsShown", // l12 N2: the pure boolean behind the admin AI display (src/lib/ai/adminAiTools.ts), sends nothing
   "withJournalMenuRow", // l21-journal: the pure menu transform (src/constants/navigation.journal.ts) — swaps one static row for the static journal row, sends nothing
   "adminViewSuffix", // l26 م/١٨: the pure header label (src/lib/nav/shellContext.ts) — returns «وضع المستشار القانوني (م/١٨)» or null, sends nothing
+  "withProviderSubRoleMenu", // profile review E-05: the pure menu filter (src/lib/nav/providerSubRoleMenu.ts) — returns a subset of the menu for a provider session only (never an admin's view), sends nothing
 ]);
 /** Built-in methods that cannot send anything; the binding they produce stays tainted, so the later sink is still checked. */
 const PURE_METHODS = new Set([
