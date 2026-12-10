@@ -748,7 +748,8 @@ export default function ConsultationsPage() {
   const requestedCount = items.filter((c) => c.status === "requested").length;
   const scheduledCount = items.filter((c) => c.status === "scheduled").length;
   const completedCount = items.filter((c) => c.status === "completed").length;
-  const todayCount = todayYMD === null ? 0 : items.filter((c) => c.scheduledAt && localYMD(c.scheduledAt) === todayYMD).length;
+  // A-49: only a booking still on the calendar counts for «اليوم».
+  const todayCount = todayYMD === null ? 0 : items.filter((c) => c.status === "scheduled" && c.scheduledAt && localYMD(c.scheduledAt) === todayYMD).length;
 
   // «الاستشارة القادمة» — the earliest scheduled slot still ahead of now.
   // "Now" is likewise read inside an effect, never at render time.
