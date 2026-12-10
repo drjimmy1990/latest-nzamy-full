@@ -71,3 +71,14 @@ test("C-20: no physical left/right sides in this RTL page", () => {
   assert.match(page, /absolute top-1\/2 -translate-y-1\/2 start-3\.5/);
   assert.match(page, /ps-10 pe-4/);
 });
+
+test("C-14: the required city reaches the team's brief, as its Arabic name", () => {
+  const cityLabel = "const cityLabel = saudiCityLabelAr(city);";
+  assert.ok(form.includes(cityLabel));
+  assert.match(form, /intake: \{\s*service: serviceInfo\.serviceId,\s*subject,\s*description,\s*\.\.\.\(cityLabel \? \{ city: cityLabel \} : \{\}\),\s*\}/);
+  // the top-level slug the open-request preview reads is unchanged
+  assert.match(form, /sourcePath: "\/dashboard\/client\/requests\/new",\s*city,/);
+  // intakeValues.ts prints the key under «المدينة»
+  const labels = readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "lib", "services", "intakeValues.ts"), "utf8");
+  assert.match(labels, /city: "المدينة",/);
+});

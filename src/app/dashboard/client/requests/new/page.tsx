@@ -131,6 +131,10 @@ export default function NewRequestWizard() {
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setSubmitError(null);
+    // C-14 (audit 2026-12-10): the required city, by its Arabic name, also in
+    // `intake` — the team's brief (buildOrderPrompt) prints the intake, and
+    // the top-level slug alone never reached it.
+    const cityLabel = saudiCityLabelAr(city);
     try {
       const requestId = createWorkflowId("REQ");
       const request = await createWorkflowRequest({
@@ -189,6 +193,7 @@ export default function NewRequestWizard() {
             service: serviceInfo.serviceId,
             subject,
             description,
+            ...(cityLabel ? { city: cityLabel } : {}),
           },
           // Verbatim, no remapping: route.ts reads `.documentId` off each
           // entry to bind the uploaded files to this order.
