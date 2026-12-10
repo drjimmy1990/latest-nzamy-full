@@ -170,6 +170,12 @@ export default function NewConsultationPage() {
   // Only then is the lawyer named to the server; find-lawyer's bare ?lawyer=
   // stays an office booking (owner 2026-12-04: booking from the profile link only).
   const fromProfileLink = isProfileBookingLink(searchParams);
+  // C-18 (audit 2026-12-10): the lawyer the request is booked WITH — named on
+  // screen and in the request only for a profile link, the one booking the
+  // server assigns to him. A bare ?lawyer= (the finder cards) still prefills
+  // the specialty below, but the request goes to the نظامي team, so no screen
+  // and no brief may say it was made «مع» that lawyer.
+  const bookedLawyer = fromProfileLink ? selectedLawyer : null;
   const [prefillServiceTitleAr, setPrefillServiceTitleAr] = useState<string | null>(null);
   const modeConfig = useMemo(() => (
     Object.fromEntries(
@@ -423,8 +429,8 @@ export default function NewConsultationPage() {
         type: "consultation",
         title: path === "ai"
           ? `استشارة AI - ${specialty}`
-          : selectedLawyer
-            ? `حجز استشارة مع ${selectedLawyer.name}`
+          : bookedLawyer
+            ? `حجز استشارة مع ${bookedLawyer.name}`
             : `حجز استشارة — ${specialty}`,
         description: activeTopic,
         requester: {
@@ -476,8 +482,8 @@ export default function NewConsultationPage() {
           mode: path === "lawyer" ? mode : "ai",
           serviceId,
           quoteSource: pricingSource,
-          lawyerId: selectedLawyer?.id ?? null,
-          lawyerName: selectedLawyer?.name ?? null,
+          lawyerId: bookedLawyer?.id ?? null,
+          lawyerName: bookedLawyer?.name ?? null,
           attachmentCount: attachments.length,
           // The fulfilment brief (buildOrderPrompt, src/lib/services/orderPrompt.ts)
           // reads `metadata.intake` and NOTHING ELSE — the flat keys above are
@@ -501,7 +507,7 @@ export default function NewConsultationPage() {
             consultationType:
               path === "ai" ? "استشارة بالذكاء الاصطناعي" : `استشارة ${MODE_COPY[mode].label}`,
             specialty,
-            ...(selectedLawyer?.name ? { lawyerName: selectedLawyer.name } : {}),
+            ...(bookedLawyer?.name ? { lawyerName: bookedLawyer.name } : {}),
             // U5: only when the booking came in with a resolved
             // "?lawyer=&service=" pair — see the effect above. `urlServiceId`
             // is checked alongside the resolved title so a service id that
@@ -633,8 +639,8 @@ export default function NewConsultationPage() {
           <p className={`text-[13px] mb-2 ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
             {path === "ai"
               ? "تم حفظ طلب الاستشارة وسيتم فتح المساعد من هنا."
-              : selectedLawyer
-                ? `تم تسجيل طلبك مع ${selectedLawyer.name}. سيتم تأكيد الموعد من داخل المنصة.`
+              : bookedLawyer
+                ? `تم تسجيل طلبك مع ${bookedLawyer.name}. سيتم تأكيد الموعد من داخل المنصة.`
                 : `تم تسجيل طلبك. سيتم تعيين محام متخصص والتواصل معك لترتيب الموعد.`
             }
           </p>
@@ -1121,11 +1127,11 @@ export default function NewConsultationPage() {
                       <span className={`text-[13px] font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{specialty}</span>
                     </div>
                   )}
-                  {path === "lawyer" && (IS_BETA || selectedLawyer) && (
+                  {path === "lawyer" && (IS_BETA || bookedLawyer) && (
                     <div className="flex justify-between">
                       <span className={`text-[12px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>المحامي والموعد</span>
                       <span className={`text-[13px] font-bold ${isDark ? "text-amber-400" : "text-amber-600"}`}>
-                        {selectedLawyer ? selectedLawyer.name : "يحدد من قبل المنصة"}
+                        {bookedLawyer ? bookedLawyer.name : "يحدد من قبل المنصة"}
                       </span>
                     </div>
                   )}
