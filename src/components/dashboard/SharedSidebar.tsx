@@ -16,6 +16,7 @@ import { X, List, Bell, SignOut } from "@phosphor-icons/react";
 
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser, logout } from "@/hooks/useUser";
+import { useGovernmentMenuRole } from "@/hooks/useGovernmentMenuRole";
 import { useAdminSettings } from "@/hooks/useAdminSettings";
 import { useClientGroupMembership } from "@/hooks/useClientGroupMembership";
 import { getSidebarByUserType, getRoleLabel, withoutConsultantBlockedItems } from "@/constants/navigation";
@@ -54,10 +55,15 @@ export default function SharedSidebar() {
   const { isDark, lang } = useTheme();
   const {
     userType: sessionUserType, subRole, name, credits, creditsMax,
-    active_roles, governmentRole, businessRole,
+    active_roles, governmentRole: storedGovernmentRole, businessRole,
     affiliation, businessMembership, firmMembership, isDemoBypass, country, loading, isLoggedIn,
-    practiceKind, staffRole,
+    practiceKind, staffRole, userId,
   } = useUser();
+  // Profile review E-10: a government account's menu is built with its own
+  // role read under RLS (government_members, as the home's chip), not the
+  // user-written signup value; until that read answers, or if it fails, the
+  // session's value. Every other account gets its session value, unread.
+  const governmentRole = useGovernmentMenuRole({ loading, userType: sessionUserType, userId, governmentRole: storedGovernmentRole });
 
   // Whether the two inputs `useSubscription().can()` reads have settled.
   //
