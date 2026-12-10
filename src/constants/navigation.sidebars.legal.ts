@@ -144,7 +144,9 @@ export const LAWYER_SIDEBAR: SidebarGroup[] = [
       // replaces it. The page behind it was a «قريباً» template carrying a
       // false «جديد» badge; /dashboard/lawyer/promotions now redirects
       // permanently to «الملف المهني» above.
-      { label: "طلباتي في السوق",   labelEn: "My Requests",  href: "/dashboard/lawyer/marketplace", icon: "Storefront",      badge: "جديد" },
+      // Profile review A-43: the page's own name (OpenRequestsList heading);
+      // «طلباتي في السوق» is the section below it. labelEn stays (allow-list key).
+      { label: "سوق الطلبات",       labelEn: "My Requests",  href: "/dashboard/lawyer/marketplace", icon: "Storefront",      badge: "جديد" },
       { label: "تصفح السوق",         labelEn: "Browse",       href: "/marketplace",                   icon: "MagnifyingGlass" },
       { label: "تعاون مباشر",        labelEn: "Collaborate",  href: "/marketplace/collaborate",       icon: "Handshake",       badge: "جديد" },
     ],
@@ -343,7 +345,8 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
     collapsible: true,
     defaultOpen: true,
     items: [
-      { label: "طلباتي في السوق",   labelEn: "My Requests",   href: "/dashboard/firm/marketplace",  icon: "Storefront",      badge: "جديد", gateKey: "firm-marketplace" },
+      // Profile review A-43: named as the page it opens (OpenRequestsList).
+      { label: "سوق الطلبات",       labelEn: "My Requests",   href: "/dashboard/firm/marketplace",  icon: "Storefront",      badge: "جديد", gateKey: "firm-marketplace" },
       { label: "تصفح السوق",         labelEn: "Browse Market", href: "/marketplace",                  icon: "MagnifyingGlass", gateKey: "firm-marketplace" },
       { label: "انشر طلباً جديداً", labelEn: "Post Request",   href: "/marketplace/post",             icon: "PencilSimple", gateKey: "firm-marketplace" },
       { label: "تعاون مباشر",        labelEn: "Collaborate",   href: "/marketplace/collaborate",      icon: "Handshake",       badge: "جديد", gateKey: "firm-marketplace" },
