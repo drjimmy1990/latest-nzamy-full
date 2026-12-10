@@ -9,6 +9,7 @@ import type { AdminGraphRagStatusPayload } from "@/lib/ai/adminGraphRagCore";
 import { sarText, type CostWindow } from "@/lib/ai/aiCost";
 import { adminToolLabelAr, aiRunErrorLabelAr, isTestTool, runPointsLabelAr } from "@/lib/ai/aiAdminLabels";
 import { aiModelLabel } from "@/lib/ai/aiModel";
+import { aiToolsSaveBlocked } from "@/lib/ai/aiToolsSave";
 
 /**
  * /dashboard/admin/ai-usage — «تشغيلات الذكاء الاصطناعي» (AI wave 0, plan §5).
@@ -78,6 +79,9 @@ const STATUS_TONE: Record<string, string> = {
 
 export default function AdminAIUsagePage() {
   const [tools, setTools] = useState<ToolRow[]>([]);
+  // R7-1: true only once the stored `ai_tools` was read — «حفظ» writes the
+  // whole setting from this table, so it waits for a real read.
+  const [toolsLoaded, setToolsLoaded] = useState(false);
   const [runs, setRuns] = useState<RunRow[]>([]);
   // Owner note 6 (8 Dec): unknown until read — no «متوقف» flashing before «مفعّل».
   const [charging, setCharging] = useState<boolean | null>(null);
@@ -97,6 +101,7 @@ export default function AdminAIUsagePage() {
   const [aiModel, setAiModel] = useState<ModelChoices | null>(null);
   const [modelChoice, setModelChoice] = useState("");
   const run = useAiRun();
+  const toolsSaveBlocked = aiToolsSaveBlocked({ toolsLoaded, saving, loading, rows: tools.length });
   // l21 (owner file 01 §1): the legal graph controls are the library administration —
   // asked for only once the role is known and holds library.admin (never for partner_ops).
   const { staffRole, loading: userLoading } = useUser();
@@ -123,6 +128,7 @@ export default function AdminAIUsagePage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "تعذّر تحميل التشغيلات");
       setTools(json.tools ?? []);
+      setToolsLoaded(Array.isArray(json.tools) && json.tools.length > 0);
       setRuns(json.runs ?? []);
       setCharging(json.charging === true);
       setSchemaMissing(json.schemaMissing === true);
@@ -177,6 +183,7 @@ export default function AdminAIUsagePage() {
   }, [run.phase, load]);
 
   async function save(next: ToolRow[]) {
+    if (aiToolsSaveBlocked({ toolsLoaded, saving, loading, rows: next.length })) return;
     setSaving(true);
     setToast(null);
     const value = Object.fromEntries(next.map((t) => [t.id, { mode: t.mode, daily_limit: t.dailyLimit }]));
@@ -304,7 +311,7 @@ export default function AdminAIUsagePage() {
           </table>
         </div>
         {canWrite ? (
-          <button disabled={saving || loading} onClick={() => save(tools)}
+          <button disabled={toolsSaveBlocked} onClick={() => save(tools)}
             className="mt-3 rounded-xl bg-[#C8A762] px-4 py-2 text-[12px] font-black text-black disabled:opacity-50">
             {saving ? "جارٍ الحفظ…" : "حفظ"}
           </button>
@@ -522,7 +529,7 @@ export default function AdminAIUsagePage() {
             </label>
           ))}
           {canWrite && (
-            <button disabled={saving || loading} onClick={() => save(tools)}
+            <button disabled={toolsSaveBlocked} onClick={() => save(tools)}
               className="rounded-xl border border-zinc-700 px-3 py-1 text-[12px] font-bold text-zinc-200 disabled:opacity-50">
               {saving ? "جارٍ الحفظ…" : "حفظ"}
             </button>
