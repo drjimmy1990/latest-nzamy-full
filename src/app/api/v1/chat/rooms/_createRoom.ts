@@ -83,8 +83,8 @@ export function withRelatedId<T extends { request_id?: string | null; case_id?: 
 
 // ─── A-53: a room is named after its request ────────────────────────────────
 
-/** The most request ids one title read names (an `.in()` list stays well under the URL ceiling). */
-export const ROOM_TITLE_READ_MAX = 300;
+/** The most request ids one title read names — the 150 the other request-id `.in()` reads use (URL ceiling); the pages ask for 20 rooms. */
+export const ROOM_TITLE_READ_MAX = 150;
 
 /**
  * The request ids whose titles name the listed rooms: each room's

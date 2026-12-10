@@ -35,8 +35,6 @@ export interface ChatRoom {
   name: string | null;
   type: "direct" | "group" | "case";
   related_id?: string;
-  /** A-53: the title of the room's request, read by GET /api/v1/chat/rooms; null when unknown. */
-  request_title?: string | null;
   created_at: string;
   last_message?: {
     content: string;
@@ -102,6 +100,16 @@ function mapRoom(room: ChatRoomRow): ChatRoom {
         }
       : undefined,
   };
+}
+
+/**
+ * A-53 (profile audit 2026-12-10): the title of the room's request, as
+ * GET /api/v1/chat/rooms sends it (`request_title`, kept by mapRoom's spread);
+ * null when the room has no request or the title could not be read.
+ */
+export function roomRequestTitle(room: ChatRoom): string | null {
+  const title = (room as ChatRoom & { request_title?: unknown }).request_title;
+  return typeof title === "string" && title.trim() ? title.trim() : null;
 }
 
 export async function getChatRooms(): Promise<ListRead<ChatRoom>> {

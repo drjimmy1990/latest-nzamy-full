@@ -22,7 +22,7 @@ import Link from "next/link";
 import { ArrowRight, ChatCircle, PaperPlaneTilt, Warning } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useChat } from "@/hooks/useChat";
-import type { ChatRoom } from "@/lib/services/chatService";
+import { roomRequestTitle, type ChatRoom } from "@/lib/services/chatService";
 import { useUser } from "@/hooks/useUser";
 
 function timeAr(iso: string | undefined): string {
@@ -42,7 +42,7 @@ export default function LawyerMessagesPage() {
   // A-53: the room list itself carries each room's request title
   // (GET /api/v1/chat/rooms reads them with his own session). A room whose
   // title is unknown keeps the generic name (its date stays below).
-  const roomTitle = (room: ChatRoom) => room.request_title?.trim() || "محادثة طلب";
+  const roomTitle = (room: ChatRoom) => roomRequestTitle(room) ?? "محادثة طلب";
 
   const card = isDark ? "rounded-2xl border border-white/[0.06] bg-zinc-900/60" : "rounded-2xl border border-slate-100 bg-white";
   const muted = isDark ? "text-zinc-400" : "text-slate-500";

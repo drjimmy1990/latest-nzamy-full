@@ -19,6 +19,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useChat } from "@/hooks/useChat";
+import { roomRequestTitle } from "@/lib/services/chatService";
 import { SkeletonThreadList, SkeletonMessages } from "../_components/DashboardSkeleton";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -107,7 +108,7 @@ export default function MessagesPage() {
       lawyerColor: room.type === "case" ? "bg-emerald-600" : "bg-indigo-600",
       specialty: "",
       // A-53: the request's own title when the room list carries it.
-      caseTitle: room.request_title?.trim() || room.name || "",
+      caseTitle: roomRequestTitle(room) || room.name || "",
       caseId: room.related_id || "",
       lastMessage: room.last_message?.content || "",
       lastTime: room.last_message?.created_at || "",

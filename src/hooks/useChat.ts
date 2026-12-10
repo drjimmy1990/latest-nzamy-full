@@ -55,11 +55,18 @@ export interface UseChatReturn {
   setActiveRoom: (roomId: string) => void;
   sendMessage: (content: string, type?: "text" | "file") => Promise<void>;
   refreshRooms: () => Promise<void>;
-  /** A-42: read the open room's messages again (after `messagesState` 'unreadable'). */
-  retryMessages: () => void;
 }
 
-export function useChat(): UseChatReturn {
+/**
+ * A-42 (profile audit 2026-12-10): what the hook returns — UseChatReturn plus
+ * a retry for the open room's messages.
+ */
+export type UseChatState = UseChatReturn & {
+  /** Read the open room's messages again (after `messagesState` 'unreadable'). */
+  retryMessages: () => void;
+};
+
+export function useChat(): UseChatState {
   const [rooms, setRooms] = useState<ChatRoom[]>([]);
   const [roomsRead, setRoomsRead] = useState<ListRead<ChatRoom> | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);

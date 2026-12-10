@@ -65,14 +65,12 @@ test("the service reads the lawyer's case list route, bounded, with q only when 
   assert.match(fn, /return caseOptionsFromList\(/);
 });
 
-test("the ledger pickers and the issue form read cases through it (not the unwritten `cases` table)", () => {
+test("the ledger pickers and the issue form's search read cases through it (not the unwritten `cases` table)", () => {
   const ui = read("components/dashboard/financeLedger/financeLedgerUi.tsx");
   assert.doesNotMatch(ui, /getCases\(/);
   assert.match(ui, /getLawyerCaseOptions\(/);
   const page = read("app/dashboard/lawyer/finance/page.tsx");
   assert.match(page, /getLawyerCaseOptions\(/);
-  const load = page.slice(page.indexOf("const loadCases = "), page.indexOf("const pickClient = "));
-  assert.doesNotMatch(load, /\/api\/v1\/service-requests/);
 });
 
 test("the note under a cut picker: what the list is, then what the search found", () => {
@@ -98,20 +96,46 @@ test("the ledger hook searches on the server, debounced, and keeps its Wave 3 co
   assert.match(read("components/dashboard/financeLedger/FeeStatementView.tsx"), /<CaseSelect isDark=\{isDark\} pickers=\{pickers\} value=\{caseId\} onChange=\{setCaseId\}/);
 });
 
-test("the issue form: a cut case list offers the server search; a picked case keeps its title", () => {
+test("the issue form: a search box asks the server for any case; a picked case keeps its title", () => {
   const page = read("app/dashboard/lawyer/finance/page.tsx");
   assert.match(page, /onChange=\{\(e\) => searchCases\(e\.target\.value\)\}/);
-  assert.match(page, /caseSearchTimer\.current = setTimeout\(\(\) => loadCases\(newInvClientId, q\), caseSearchTerm\(q\) \? 300 : 0\);/);
+  assert.match(page, /if \(term\) loadCaseSearch\(newInvClientId, term\);/);
   assert.match(page, /getLawyerCaseOptions\(\{ lawyerClientId: clientId \|\| undefined, q: term, timeoutMs: READ_TIMEOUT_MS \}\)/);
+  // one guard for both reads: whichever was asked last fills the list
+  assert.match(page, /const key = `\$\{clientId\}\\u0000\$\{term\}`;\s*casesFor\.current = key;/);
   assert.match(page, /if \(casesFor\.current !== key\) return;/);
+  assert.match(page, /if \(id && title !== undefined\) setCaseTitles\(\(prev\) => \(\{ \.\.\.prev, \[id\]: title \}\)\);/);
   assert.match(page, /\?\? \(newInvCaseId \? \{ id: newInvCaseId, title: caseTitles\[newInvCaseId\] \?\? "" \} : null\);/);
   assert.match(page, /withSelectedCase\(\s*clientCases,/);
+  // a zero-result search is not undone by reopening the form
+  assert.match(page, /clientCases\.length === 0 && caseQuery === ""\) loadCases\(""\);/);
 });
 
-test("the issue form: a cut contract list reads the picked client's contracts from the server", () => {
+test("the issue form: loadCases and pickClient (HIGH in GitNexus) keep their Wave 3 bodies", () => {
+  const page = read("app/dashboard/lawyer/finance/page.tsx").replace(/\r\n/g, "\n");
+  assert.match(page, /const pickClient = \(id: string\) => \{\n    setNewInvClientId\(id\);\n    setNewInvCaseId\(""\);\n    setClientCases\(\[\]\);\n    loadCases\(id\);\n  \};/);
+  const load = page.slice(page.indexOf("const loadCases = "), page.indexOf("const loadCaseSearch = "));
+  assert.match(load, /const loadCases = \(clientId: string\) => \{/);
+  assert.match(load, /limit: 100 \},/);
+  assert.match(page, /if \(casesFailed\) loadCases\(newInvClientId\);/);
+});
+
+test("the contracts list route takes `q` (title, normalised like the case search)", () => {
+  const route = read("app/api/v1/lawyer/contracts/route.ts");
+  const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
+  assert.match(get, /const q = normalizeCaseSearch\(searchParams\.get\("q"\)\);/);
+  assert.match(get, /if \(q\) query = query\.ilike\("title", `%\$\{q\}%`\);/);
+  assert.match(get, /Math\.min\(limitParam, 200\)/);
+});
+
+test("the issue form: a cut contract list offers a title search and reads the picked client's contracts", () => {
   const page = read("app/dashboard/lawyer/finance/page.tsx");
   assert.match(page, /setContractsCut\(read\.truncated\);/);
+  assert.match(page, /\{\(contractsCut \|\| contractQuery !== ""\) && \(/);
+  assert.match(page, /onChange=\{\(e\) => searchContracts\(e\.target\.value\)\}/);
+  assert.match(page, /apiGet<ApiListResponse<Contract>>\("\/api\/v1\/lawyer\/contracts", \{ q: term, limit: 200 \}/);
+  assert.match(page, /if \(contractSearchFor\.current !== term\) return;/);
   assert.match(page, /getContracts\(\{ lawyerClientId: clientId, limit: 200 \}\)/);
-  assert.match(page, /if \(contractsCut\) loadClientContracts\(id\);/);
-  assert.match(page, /تعرض القائمة أحدث العقود فقط — اختر الموكّل من الدليل لتظهر كل عقوده\./);
+  assert.match(page, /if \(contractsCut && newInvClientId\) loadClientContracts\(newInvClientId\);/);
+  assert.match(page, /لا توجد عقود مطابقة\./);
 });

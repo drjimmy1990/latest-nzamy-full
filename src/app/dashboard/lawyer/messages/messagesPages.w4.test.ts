@@ -2,6 +2,9 @@
  * Profile audit 2026-12-10, Wave 4 — the lawyer's and the client's messages pages.
  *   A-53  a room is named after its request: the room list carries
  *         `request_title`; an unknown title keeps «محادثة طلب».
+ *   A-42  a thread whose messages failed to load offers a retry.
+ * ChatRoom and UseChatReturn are HIGH in GitNexus and stay as they were: the
+ * title is read through roomRequestTitle(), the retry rides on UseChatState.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,24 +16,33 @@ const read = (p: string) => readFileSync(join(SRC, p), "utf8");
 
 test("A-53: the lawyer's rooms are named from the room list's request_title, not his latest 100 requests", () => {
   const page = read("app/dashboard/lawyer/messages/page.tsx");
-  assert.match(page, /const roomTitle = \(room: ChatRoom\) => room\.request_title\?\.trim\(\) \|\| "محادثة طلب";/);
+  assert.match(page, /const roomTitle = \(room: ChatRoom\) => roomRequestTitle\(room\) \?\? "محادثة طلب";/);
   assert.doesNotMatch(page, /\/api\/v1\/service-requests/);
   assert.doesNotMatch(page, /setRoomTitles/);
 });
 
 test("A-53: the client's thread shows its request's title when known", () => {
   const page = read("app/dashboard/client/messages/page.tsx");
-  assert.match(page, /caseTitle: room\.request_title\?\.trim\(\) \|\| room\.name \|\| "",/);
+  assert.match(page, /caseTitle: roomRequestTitle\(room\) \|\| room\.name \|\| "",/);
 });
 
-test("A-53: ChatRoom carries request_title; mapRoom still maps body to content", () => {
+test("A-53: roomRequestTitle reads the route's request_title; ChatRoom and mapRoom unchanged", () => {
   const svc = read("lib/services/chatService.ts");
-  assert.match(svc, /request_title\?: string \| null;/);
+  const iface = svc.slice(svc.indexOf("export interface ChatRoom {"), svc.indexOf("}", svc.indexOf("export interface ChatRoom {")));
+  assert.doesNotMatch(iface, /request_title/);
+  assert.match(svc, /export function roomRequestTitle\(room: ChatRoom\): string \| null \{/);
+  assert.match(svc, /return typeof title === "string" && title\.trim\(\) \? title\.trim\(\) : null;/);
+  // mapRoom spreads the row, so request_title reaches the page; body → content kept.
+  assert.match(svc, /return \{\s*\.\.\.room,/);
   assert.match(svc, /content: room\.last_message\.body,/);
 });
 
 test("A-42: useChat re-reads the open room's messages on retryMessages()", () => {
   const hook = read("hooks/useChat.ts");
+  const iface = hook.slice(hook.indexOf("export interface UseChatReturn {"), hook.indexOf("export type UseChatState"));
+  assert.doesNotMatch(iface, /retryMessages/);
+  assert.match(hook, /export type UseChatState = UseChatReturn & \{/);
+  assert.match(hook, /export function useChat\(\): UseChatState \{/);
   assert.match(hook, /retryMessages: \(\) => void;/);
   assert.match(hook, /const \[messagesAttempt, setMessagesAttempt\] = useState\(0\);/);
   assert.match(hook, /\}, \[activeRoomId, messagesAttempt\]\);/);
