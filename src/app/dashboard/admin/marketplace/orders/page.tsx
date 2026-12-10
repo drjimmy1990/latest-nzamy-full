@@ -91,6 +91,7 @@ export default function MarketplaceOrdersPage() {
   const [assignFor, setAssignFor] = useState<string | null>(null);
   const [lawyerQuery, setLawyerQuery] = useState("");
   const [lawyers, setLawyers] = useState<Array<{ id: string; name: string; account_type_label?: string }>>([]);
+  const [lawyersFailed, setLawyersFailed] = useState(false);
 
   const loadAll = useCallback(async () => {
     setError(null);
@@ -124,12 +125,26 @@ export default function MarketplaceOrdersPage() {
   useEffect(() => {
     if (!assignFor || lawyerQuery.trim().length < 2) {
       setLawyers([]);
+      setLawyersFailed(false);
       return;
     }
+    // F-15 (audit 2026-12-10): a refused or failed search is said, never
+    // shown as «لا محامٍ موثَّقاً بهذا الاسم».
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/v1/admin/marketplace/lawyers?q=${encodeURIComponent(lawyerQuery.trim())}`, { cache: "no-store" });
-      const body = await readJson<{ data?: Array<{ id: string; name: string; account_type_label?: string }> }>(res);
-      setLawyers(Array.isArray(body.data) ? body.data : []);
+      try {
+        const res = await fetch(`/api/v1/admin/marketplace/lawyers?q=${encodeURIComponent(lawyerQuery.trim())}`, { cache: "no-store" });
+        const body = await readJson<{ data?: Array<{ id: string; name: string; account_type_label?: string }> }>(res);
+        if (!res.ok || !Array.isArray(body.data)) {
+          setLawyers([]);
+          setLawyersFailed(true);
+          return;
+        }
+        setLawyers(body.data);
+        setLawyersFailed(false);
+      } catch {
+        setLawyers([]);
+        setLawyersFailed(true);
+      }
     }, 300);
     return () => clearTimeout(t);
   }, [assignFor, lawyerQuery]);
@@ -511,7 +526,11 @@ export default function MarketplaceOrdersPage() {
                       </ul>
                     )}
                     {lawyerQuery.trim().length >= 2 && lawyers.length === 0 && (
-                      <p className={`text-xs ${ts}`}>لا محامٍ موثَّقاً بهذا الاسم.</p>
+                      lawyersFailed ? (
+                        <p role="alert" className="text-xs text-red-600 dark:text-red-400">تعذّر البحث عن المحامين الآن؛ غيّر حرفاً لإعادة المحاولة.</p>
+                      ) : (
+                        <p className={`text-xs ${ts}`}>لا محامٍ موثَّقاً بهذا الاسم.</p>
+                      )
                     )}
                   </div>
                 )}

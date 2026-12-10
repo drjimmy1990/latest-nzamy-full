@@ -13,6 +13,13 @@ import {
   licencePhotoOnFile,
   readLicencePhotoUsers,
 } from "@/lib/lawyerSignup/licencePhoto";
+import {
+  sumVerificationCounts,
+  VERIFICATION_COUNT_KEYS,
+  VERIFICATION_TABLES,
+  type HeadCount,
+  type VerificationCounts,
+} from "./verificationCounts";
 
 /**
  * GET /api/v1/admin/verifications — List verification requests
@@ -36,6 +43,11 @@ import {
  *     photo is stored (true / false; null when that could not be read). The
  *     «رخصة محاماة» badge needs it with the number.
  * Firm and provider rows carry licenceImageUrl: null.
+ *
+ * `counts` (audit 2026-12-10, F-19): the queue's real totals across the three
+ * tables — total and per status (pending / verified / rejected), from head
+ * counts, not from the rows returned (at most `limit` per table). null when
+ * any count could not be read. `total` stays the number of rows returned.
  */
 export async function GET(request: NextRequest) {
   // ── Staff gate (l16 C34): every staff role may read; writes keep their own action ──
@@ -247,7 +259,37 @@ export async function GET(request: NextRequest) {
   // Sort by date (newest first — already sorted per-table, now merge-sort)
   result.sort((a, b) => b.id.localeCompare(a.id));
 
-  return NextResponse.json({ verifications: result, total: result.length });
+  const counts = await readVerificationCounts(adminClient);
+
+  return NextResponse.json({ verifications: result, total: result.length, counts });
+}
+
+/**
+ * Head counts per table: all rows, then one per status. Never throws and never
+ * fails the queue: any error → null, and the tab reads «—».
+ */
+async function readVerificationCounts(
+  adminClient: Awaited<ReturnType<typeof createServiceClient>>,
+): Promise<VerificationCounts | null> {
+  try {
+    const byKey: Partial<Record<(typeof VERIFICATION_COUNT_KEYS)[number], HeadCount[]>> = {};
+    await Promise.all(
+      VERIFICATION_COUNT_KEYS.map(async (key) => {
+        byKey[key] = await Promise.all(
+          VERIFICATION_TABLES.map(async (table) => {
+            let q = adminClient.from(table).select("*", { count: "exact", head: true });
+            if (key !== "total") q = q.eq("verification_status", key);
+            const { count, error } = await q;
+            return { count, error };
+          }),
+        );
+      }),
+    );
+    return sumVerificationCounts(byKey);
+  } catch (err) {
+    console.error("[admin/verifications GET] counts threw:", err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

@@ -56,6 +56,9 @@ export default function AdminEntitlementsPage() {
   const [results, setResults] = useState<AdminUserRow[]>([]);
   const [selected, setSelected] = useState<AdminUserRow | null>(null);
   const [loading, setLoading] = useState(false);
+  // F-15 (audit 2026-12-10): a refused or failed search is said, never shown
+  // as «ابحث عن مستخدم».
+  const [searchFailed, setSearchFailed] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const [tier, setTier] = useState<string>("pro");
@@ -72,13 +75,20 @@ export default function AdminEntitlementsPage() {
   async function runSearch() {
     if (!search.trim()) return;
     setLoading(true);
+    setSearchFailed(false);
     try {
       lastSearch.current = search;
       const res = await fetch(`/api/v1/admin/users?search=${encodeURIComponent(search)}&limit=10`);
-      const json = (await res.json()) as { data?: AdminUserRow[] };
-      setResults(json.data ?? []);
+      const json = (await res.json().catch(() => null)) as { data?: AdminUserRow[] } | null;
+      if (!res.ok) {
+        setResults([]);
+        setSearchFailed(true);
+        return;
+      }
+      setResults(Array.isArray(json?.data) ? json.data : []);
     } catch {
-      setToast({ ok: false, msg: "تعذّر البحث" });
+      setResults([]);
+      setSearchFailed(true);
     } finally {
       setLoading(false);
     }
@@ -94,6 +104,7 @@ export default function AdminEntitlementsPage() {
     if (!term) return null;
     try {
       const res = await fetch(`/api/v1/admin/users?search=${encodeURIComponent(term)}&limit=100`);
+      if (!res.ok) return null;
       const json = (await res.json()) as { data?: AdminUserRow[] };
       const found = (json.data ?? []).find((u) => u.id === id) ?? null;
       if (found) {
@@ -243,7 +254,15 @@ export default function AdminEntitlementsPage() {
                 </span>
               </button>
             ))}
-            {!loading && results.length === 0 && (
+            {!loading && searchFailed && (
+              <div role="alert" className="flex flex-col items-center gap-2 py-8 text-center">
+                <p className="text-[12px] font-bold text-red-400">تعذّر البحث عن المستخدمين؛ هذه ليست نتيجة فارغة.</p>
+                <button type="button" onClick={runSearch} className="rounded-lg bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white">
+                  إعادة المحاولة
+                </button>
+              </div>
+            )}
+            {!loading && !searchFailed && results.length === 0 && (
               <p className="text-center text-[12px] text-zinc-600 py-8">ابحث عن مستخدم لبدء المنح</p>
             )}
           </div>

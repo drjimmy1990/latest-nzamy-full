@@ -66,6 +66,7 @@ export default function AdminEntitlementRequestsPage() {
   const [status, setStatus] = useState<string>("pending");
   const [rows, setRows] = useState<RequestRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tierFor, setTierFor] = useState<Record<string, string>>({});
   const [daysFor, setDaysFor] = useState<Record<string, string>>({});
@@ -73,14 +74,23 @@ export default function AdminEntitlementRequestsPage() {
   const { staffRole } = useUser();
   const canGrantFree = staffMaySee(staffRole, "entitlements.grant");
 
+  // F-15 (audit 2026-12-10): a refused or failed read is said with a retry,
+  // never shown as «لا توجد طلبات في هذه الحالة».
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await fetch(`/api/v1/admin/entitlements/requests?status=${status}`);
-      const json = (await res.json()) as { data?: RequestRow[] };
-      setRows(json.data ?? []);
+      const json = (await res.json().catch(() => null)) as { data?: RequestRow[] } | null;
+      if (!res.ok || !Array.isArray(json?.data)) {
+        setRows([]);
+        setLoadFailed(true);
+        return;
+      }
+      setRows(json.data);
     } catch {
-      setToast({ ok: false, msg: "تعذّر تحميل الطلبات" });
+      setRows([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -165,7 +175,15 @@ export default function AdminEntitlementRequestsPage() {
 
       <div className="space-y-2.5">
         {loading && <p className="text-center text-[12px] text-zinc-600 py-10">جارٍ التحميل…</p>}
-        {!loading && rows.length === 0 && (
+        {!loading && loadFailed && (
+          <div role="alert" className="flex flex-col items-center gap-3 py-14 text-center">
+            <p className="text-[13px] font-bold text-red-400">تعذّر تحميل الطلبات؛ هذه ليست قائمة فارغة.</p>
+            <button type="button" onClick={() => void load()} className="rounded-xl bg-white/[0.04] px-4 py-2 text-[12px] font-bold text-zinc-300 hover:text-white">
+              إعادة المحاولة
+            </button>
+          </div>
+        )}
+        {!loading && !loadFailed && rows.length === 0 && (
           <div className="flex flex-col items-center py-14 text-center">
             <Tray size={38} weight="thin" className="text-zinc-700 mb-2" />
             <p className="text-[13px] text-zinc-600">لا توجد طلبات في هذه الحالة</p>

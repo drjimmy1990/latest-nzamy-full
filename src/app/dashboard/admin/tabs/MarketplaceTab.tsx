@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { Storefront, MagnifyingGlass, Money, Warning, User, Buildings, Scales } from "@phosphor-icons/react";
 import { baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
+import { monthCommission } from "./_marketplaceMonth";
 
 const card = "bg-[#0f0f16] border border-white/[0.07] rounded-2xl";
 const STATUS_CFG: Record<string, { cls: string; label: string }> = {
@@ -30,24 +31,35 @@ function clientTypeLabel(r: { clientType?: string; clientTypeLabel?: string }): 
   return r.clientTypeLabel || baseAccountTypeLabelAr(r.clientType);
 }
 
+// F-13 (audit 2026-12-10): one Arabic sentence for a failed read.
+const LOAD_FAILED_AR = "تعذّر تحميل طلبات السوق؛ هذه ليست قائمة فارغة.";
+
 export default function MarketplaceTab() {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [requests, setRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // F-16: "this month" is taken when the list is read, in the browser — never
+  // at render, which the server would bake into cached HTML.
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/v1/admin/marketplace");
-      if (!res.ok) throw new Error("Failed to fetch marketplace data");
-      const data = await res.json();
-      setRequests(data.requests || []);
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (!res.ok || !Array.isArray(data?.requests)) {
+        setRequests([]);
+        setError(LOAD_FAILED_AR);
+        return;
+      }
+      setRequests(data.requests);
+      setLoadedAt(new Date());
       setError(null);
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || "حدث خطأ أثناء جلب طلبات السوق");
+    } catch {
+      setRequests([]);
+      setError(LOAD_FAILED_AR);
     } finally {
       setLoading(false);
     }
@@ -67,27 +79,37 @@ export default function MarketplaceTab() {
     return matchesFilter && matchesSearch;
   });
 
-  const totalCommission = requests
-    .filter((r) => r.status === "completed" || r.status === "active")
-    .reduce((s, r) => s + Number(r.commission || 0), 0);
+  // F-16 (audit 2026-12-10): the commission of deals completed this month
+  // (Riyadh time), «—» when there is none — not every active or completed
+  // deal of any month.
+  const totalCommission = loadedAt ? monthCommission(requests, loadedAt) : null;
   const pending = requests.filter((r) => r.status === "pending").length;
   const disputes = requests.filter((r) => r.status === "dispute" || r.status === "disputed").length;
+  // F-13: a KPI reads «—» while loading or after a failed read, never 0.
+  const shown = (v: number | string | null) => (loading || error || v === null ? "—" : v);
 
   return (
     <motion.div key="mkt" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
       {/* KPIs */}
       <div className="grid grid-cols-4 gap-3">
         {[
-          { label: "عمولات الشهر", val: `${totalCommission.toLocaleString("ar-SA")} ر.س`, c: "text-emerald-400", icon: Money },
-          { label: "طلبات معلّقة", val: pending, c: "text-amber-400", icon: Warning },
-          { label: "إجمالي الطلبات", val: requests.length, c: "text-blue-400", icon: Storefront },
-          { label: "نزاعات مفتوحة", val: disputes, c: "text-red-400", icon: Warning },
+          {
+            label: "عمولات الشهر",
+            val: shown(totalCommission === null ? null : `${totalCommission.toLocaleString("ar-SA")} ر.س`),
+            hint: "صفقات مكتملة هذا الشهر؛ تقدير من نسبة العمولة، ليس مبلغاً محصَّلاً",
+            c: "text-emerald-400",
+            icon: Money,
+          },
+          { label: "طلبات معلّقة", val: shown(pending), c: "text-amber-400", icon: Warning },
+          { label: "إجمالي الطلبات", val: shown(requests.length), c: "text-blue-400", icon: Storefront },
+          { label: "نزاعات مفتوحة", val: shown(disputes), c: "text-red-400", icon: Warning },
         ].map((s, i) => (
           <div key={i} className={`${card} p-4 flex items-center gap-3`}>
             <s.icon size={18} className={s.c} weight="duotone" />
             <div>
               <p className="text-[10px] text-zinc-500">{s.label}</p>
               <p className={`text-[18px] font-black ${s.c}`}>{s.val}</p>
+              {"hint" in s && s.hint && <p className="text-[9px] text-zinc-600">{s.hint}</p>}
             </div>
           </div>
         ))}
@@ -211,7 +233,15 @@ export default function MarketplaceTab() {
         </table>
         </div>
         {loading && <div className="py-12 text-center text-zinc-500">جاري التحميل...</div>}
-        {!loading && filtered.length === 0 && (
+        {!loading && error && (
+          <div role="alert" className="py-12 flex flex-col items-center gap-3 text-center">
+            <p className="text-red-400">{error}</p>
+            <button type="button" onClick={() => void fetchData()} className="rounded-lg bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white">
+              إعادة المحاولة
+            </button>
+          </div>
+        )}
+        {!loading && !error && filtered.length === 0 && (
           <div className="py-12 text-center">
             <p className="text-zinc-600">لا توجد نتائج</p>
           </div>

@@ -2,6 +2,10 @@
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { Buildings, ToggleRight, ToggleLeft, MagnifyingGlass, CheckCircle, Warning } from "@phosphor-icons/react";
+import { adminToast } from "@/components/admin/adminToast";
+import { useUser } from "@/hooks/useUser";
+import { staffMaySee } from "@/lib/auth/adminNavAccess";
+import { apiErrorText } from "@/lib/services/apiErrorText";
 
 const card = "bg-[#0f0f16] border border-white/[0.07] rounded-2xl";
 
@@ -20,7 +24,16 @@ interface Company {
   features: CompanyFeatures;
 }
 
+// F-13 (audit 2026-12-10): one Arabic sentence for a failed read; the raw
+// error text is never shown.
+const LOAD_FAILED_AR = "تعذّر تحميل بيانات الشركات؛ الأرقام والقائمة غير متاحة الآن.";
+
 export default function CorporateTab() {
+  const { staffRole } = useUser();
+  // F-10 (audit 2026-12-10): the feature switches write through
+  // PATCH /api/v1/admin/corporates, which only a role that may grant
+  // entitlements passes. Other roles see the state, not a switch.
+  const canGrant = staffMaySee(staffRole, "entitlements.grant");
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -32,13 +45,15 @@ export default function CorporateTab() {
       setError(null);
       const res = await fetch("/api/v1/admin/corporates");
       if (!res.ok) {
-        throw new Error("Failed to fetch companies");
+        setCompanies([]);
+        setError(LOAD_FAILED_AR);
+        return;
       }
       const data = await res.json();
-      setCompanies(data.companies || []);
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || "حدث خطأ أثناء تحميل بيانات الشركات");
+      setCompanies(Array.isArray(data?.companies) ? data.companies : []);
+    } catch {
+      setCompanies([]);
+      setError(LOAD_FAILED_AR);
     } finally {
       setLoading(false);
     }
@@ -49,6 +64,7 @@ export default function CorporateTab() {
   }, []);
 
   const toggleFeature = async (companyId: string, feature: keyof CompanyFeatures) => {
+    if (!canGrant) return;
     const company = companies.find(c => c.id === companyId);
     if (!company) return;
 
@@ -85,12 +101,16 @@ export default function CorporateTab() {
       });
 
       if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error || "Failed to update features");
+        const errorData = await res.json().catch(() => null);
+        revert();
+        adminToast(apiErrorText(res.status, errorData, "تعذّر حفظ خاصية الشركة؛ أُعيدت إلى حالتها السابقة."));
       }
-    } catch (err) {
-      console.error(err);
-      // Revert on error
+    } catch {
+      revert();
+      adminToast("تعذّر الاتصال بالخادم؛ أُعيدت خاصية الشركة إلى حالتها السابقة.");
+    }
+
+    function revert() {
       setCompanies(prev =>
         prev.map(c =>
           c.id === companyId
@@ -107,6 +127,9 @@ export default function CorporateTab() {
     }
   };
 
+  // F-13: a KPI reads «—» while loading or after a failed read, never 0.
+  const shown = (v: number | string) => (loading || error ? "—" : v);
+
   const filtered = companies.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) || c.id.toLowerCase().includes(search.toLowerCase()));
 
   return (
@@ -114,8 +137,8 @@ export default function CorporateTab() {
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { label: "الشركات التجارية", val: companies.length, c: "text-blue-400" },
-          { label: "إجمالي الإيراد", val: `${companies.reduce((a,b)=>a+b.mrr,0)} ر.س`, c: "text-emerald-400" },
+          { label: "الشركات التجارية", val: shown(companies.length), c: "text-blue-400" },
+          { label: "إجمالي الإيراد", val: shown(`${companies.reduce((a,b)=>a+b.mrr,0)} ر.س`), c: "text-emerald-400" },
         ].map((s,i)=>(
           <div key={i} className={`${card} p-4 flex items-center gap-3`}>
             <div className={`h-10 w-10 flex items-center justify-center rounded-xl bg-white/[0.04] ${s.c}`}>
@@ -140,7 +163,14 @@ export default function CorporateTab() {
       {/* Grid */}
       <div className="grid grid-cols-1 gap-4">
         {loading && <div className="py-12 text-center text-zinc-500">جاري التحميل...</div>}
-        {error && <div className="py-12 text-center text-red-400">{error}</div>}
+        {!loading && error && (
+          <div role="alert" className="py-12 flex flex-col items-center gap-3 text-center">
+            <p className="text-red-400">{error}</p>
+            <button type="button" onClick={() => void fetchCompanies()} className="rounded-lg bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white">
+              إعادة المحاولة
+            </button>
+          </div>
+        )}
         {!loading && !error && filtered.map((c, i) => {
           const compFeatures = c.features;
           if (!compFeatures) return null;
@@ -177,7 +207,12 @@ export default function CorporateTab() {
                         <flag.icon size={16} weight="fill" className={flag.active ? "text-emerald-400" : "text-zinc-600"} />
                         <span className="text-[12px] text-zinc-300">{flag.label}</span>
                       </div>
-                      <button onClick={() => toggleFeature(c.id, flag.key as keyof CompanyFeatures)} className="transition-all">
+                      <button
+                        onClick={() => toggleFeature(c.id, flag.key as keyof CompanyFeatures)}
+                        disabled={!canGrant}
+                        title={canGrant ? undefined : "تغيير خصائص الشركة لقيادة المنصة فقط"}
+                        className="transition-all disabled:cursor-not-allowed disabled:opacity-60"
+                      >
                         {flag.active ? (
                           <ToggleRight size={28} className="text-emerald-400" weight="fill" />
                         ) : (
