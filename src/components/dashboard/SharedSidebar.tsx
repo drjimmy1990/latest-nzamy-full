@@ -42,6 +42,7 @@ import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { resolveNavUserType, adminViewSuffix, switchCurrentView } from "@/lib/nav/shellContext";
 import { adminBypassesUiGates, simulatedNavIdentity } from "@/lib/nav/adminSimulation";
 import { menuEntityRoles, sessionAccessOf, withSessionMenuRules } from "@/lib/nav/sessionMenuAccess";
+import { withProviderSubRoleMenu } from "@/lib/nav/providerSubRoleMenu";
 
 import {
   SidebarSection,
@@ -187,7 +188,13 @@ export default function SharedSidebar() {
   // second tab is the live monitor) and the business menu gains it. Off,
   // loading or a failed read → the menu as written.
   const journalStatus = useJournalStatus(isSupabaseMode);
-  const menuShown = withJournalMenuRow(groups, journalStatus.enabled, userType);
+  // Profile review E-05: a provider whose sub_role read failed (the column is
+  // required, so none means the read failed) keeps only the rows every provider
+  // has — no specialty rows that may not be his. His home says so and retries.
+  const menuShown = withProviderSubRoleMenu(
+    withJournalMenuRow(groups, journalStatus.enabled, userType),
+    { sessionUserType, menuUserType: userType, subRole, loading },
+  );
   
   const showCredits = false; // user requested to remove any mention of credits
 
