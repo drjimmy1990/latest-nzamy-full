@@ -48,6 +48,7 @@ import { resolveNavUserType } from "@/lib/nav/shellContext";
 import { useAdminView } from "@/hooks/useAdminView";
 import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { simulatedNavIdentity } from "@/lib/nav/adminSimulation";
+import { menuEntityRoles, sessionAccessOf, withSessionMenuRules } from "@/lib/nav/sessionMenuAccess";
 import { SERVER_SHORTCUT_MODIFIER, platformOf, shortcutModifierFor } from "@/lib/nav/platformShortcut";
 
 // UX17: the hint prints the platform's own modifier — Ctrl on Windows, ⌘ on
@@ -133,16 +134,20 @@ export function GlobalSearch() {
   // null for every non-admin session, which keeps its own values.
   const adminSim = useAdminSimulation(!userLoading && sessionUserType === "admin");
   const simId = simulatedNavIdentity(sessionUserType, adminSim, userType);
+  // Profile review G-01 / G-11: the same session rule and default roles as
+  // SharedSidebar (src/lib/nav/sessionMenuAccess.ts).
+  const menuRoles = menuEntityRoles(sessionUserType, businessRole, affiliation?.role);
   const groups = getSidebarByUserType(userType, "full", subRole, active_roles ?? [],
-    simId ? simId.governmentRole : governmentRole, businessRole,
-    simId ? simId.affiliationRole : affiliation?.role, isDemoBypass, country,
+    simId ? simId.governmentRole : governmentRole, menuRoles.businessRole,
+    simId ? simId.affiliationRole : menuRoles.firmRole, isDemoBypass, country,
     simId ? simId.practiceKind : practiceKind, staffRole,
     null, simId ? false : !!firmMembership,
   );
+  const sessionGroups = withSessionMenuRules(groups, sessionAccessOf({ userType: sessionUserType, affiliation, businessRole, firmMembership, businessMembership }));
   // Art. 18: the same consultant filter SharedSidebar applies to a firm-drawn menu.
   const shownGroups = userType === "firm" && sessionUserType === "lawyer" && practiceKind === "consultant"
-    ? withoutConsultantBlockedItems(groups)
-    : groups;
+    ? withoutConsultantBlockedItems(sessionGroups)
+    : sessionGroups;
   const allTools = extractTools(shownGroups, hasClientGroup);
 
   // ── The account's own content ─────────────────────────────────────────────

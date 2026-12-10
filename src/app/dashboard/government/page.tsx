@@ -8,6 +8,8 @@ import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { simulatedNavIdentity } from "@/lib/nav/adminSimulation";
 import Link from "next/link";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
+import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
+import { isLibraryHref } from "@/lib/library/accountAccess";
 import {
   Gavel, Warning, ShieldCheck, Lightbulb,
   ChatCircleDots, BookOpen, ArrowLeft,
@@ -72,6 +74,13 @@ export default function GovernmentDashboard() {
   const RoleIcon = meta.iconEl;
   const accent = isDark ? meta.accentDark : meta.accentLight;
 
+  // E-01: the library is closed to government accounts by default. Its card
+  // goes while it is locked or not yet answered; so does the first-visit
+  // banner, whose text and actions offer the library.
+  const libraryLock = useLibraryAccountLocked();
+  const libraryOpen = !libraryLock.loading && !libraryLock.locked;
+  const tools = AVAILABLE.filter((tool) => libraryOpen || !isLibraryHref(tool.href));
+
   const bg    = isDark ? "bg-zinc-950"            : "bg-slate-50";
   const muted = isDark ? "text-slate-400"         : "text-slate-500";
   const dim   = isDark ? "text-slate-600"         : "text-slate-400";
@@ -81,7 +90,7 @@ export default function GovernmentDashboard() {
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-10">
 
         {/* -- Onboarding Welcome (first-visit only) -- */}
-        <OnboardingBanner role="government" name={user.name} isDark={isDark} />
+        {libraryOpen && <OnboardingBanner role="government" name={user.name} isDark={isDark} />}
 
         {/* ── Role-Adaptive Header ────────────────────────────────────────── */}
         <motion.div
@@ -107,7 +116,7 @@ export default function GovernmentDashboard() {
             أدوات متاحة لحسابك
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {AVAILABLE.map((tool) => {
+            {tools.map((tool) => {
               const Icon = tool.Icon;
               return (
                 <Link href={tool.href} key={tool.href}>

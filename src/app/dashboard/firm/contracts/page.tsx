@@ -22,6 +22,8 @@ import {
 } from "@phosphor-icons/react";
 
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
+import { sessionMayOpen } from "@/lib/nav/sessionMenuAccess";
 import EmptyState from "@/components/ui/EmptyState";
 import { listViewState, itemsOf, type ListRead } from "@/lib/services/listRead";
 import { toArabicDigits, countPhraseAr, type ArabicCountForms } from "@/lib/services/arabicCount";
@@ -72,6 +74,7 @@ const STATUS_CHIPS: (ContractStatus | "all")[] = ["all", ...CONTRACT_STATUSES];
 
 export default function FirmContractsPage() {
   const { isDark } = useTheme();
+  const { userType } = useUser();
   const router = useRouter();
 
   const [read, setRead] = useState<ListRead<Contract> | null>(null);
@@ -129,12 +132,16 @@ export default function FirmContractsPage() {
           <h1 className={`text-[18px] font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>مدير العقود</h1>
         </div>
         <div className="flex gap-2">
-          <Link
-            href="/ai/contracts"
-            className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] font-medium transition-colors ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
-          >
-            <Robot size={15} /> محترف العقود AI
-          </Link>
+          {/* B-12: /ai/contracts is the lawyers' and firms' tool; this page
+              also admits an individual-type member (the secretary). */}
+          {sessionMayOpen("/ai/contracts", { userType }) && (
+            <Link
+              href="/ai/contracts"
+              className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] font-medium transition-colors ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            >
+              <Robot size={15} /> محترف العقود AI
+            </Link>
+          )}
           <button
             onClick={() => setShowAdd(true)}
             className="flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-[13px] font-bold text-[#C8A762] hover:bg-[#092e22] transition"

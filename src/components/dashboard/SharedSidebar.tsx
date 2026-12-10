@@ -41,6 +41,7 @@ import { useAdminView } from "@/hooks/useAdminView";
 import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { resolveNavUserType, adminViewSuffix, switchCurrentView } from "@/lib/nav/shellContext";
 import { adminBypassesUiGates, simulatedNavIdentity } from "@/lib/nav/adminSimulation";
+import { menuEntityRoles, sessionAccessOf, withSessionMenuRules } from "@/lib/nav/sessionMenuAccess";
 
 import {
   SidebarSection,
@@ -121,12 +122,19 @@ export default function SharedSidebar() {
     : userType ? getRoleLabel(userType, isAr) : "";
   const headerLabel = firmName ? `${roleLabel} · ${firmName}` : roleLabel;
 
+  // Profile review G-01 / G-11 (src/lib/nav/sessionMenuAccess.ts): the rows
+  // are those the SESSION may open, and a company or firm role that could not
+  // be read takes the guards' own default (employee / no firm page), never
+  // the owner's. The admin's views pass through unchanged.
+  const sessionAccess = sessionAccessOf({ userType: sessionUserType, affiliation, businessRole, firmMembership, businessMembership });
+  const menuRoles = menuEntityRoles(sessionUserType, businessRole, affiliation?.role);
+
   // practiceKind (Art. 18): a consultant's sidebar has no pleading or hearings tools.
   // staffRole (owner ٢١٠): an admin sees only the tools of their staff role.
   const menuArgs = [
     userType, "full", subRole, active_roles ?? [],
-    simId ? simId.governmentRole : governmentRole, businessRole,
-    simId ? simId.affiliationRole : affiliation?.role, isDemoBypass, country,
+    simId ? simId.governmentRole : governmentRole, menuRoles.businessRole,
+    simId ? simId.affiliationRole : menuRoles.firmRole, isDemoBypass, country,
     simId ? simId.practiceKind : practiceKind, staffRole,
   ] as const;
   // A consultant who is an active firm member is not the independent one
@@ -147,11 +155,14 @@ export default function SharedSidebar() {
   const roleGroups = userType === "firm" && sessionUserType === "lawyer" && practiceKind === "consultant"
     ? withoutConsultantBlockedItems(menuGroups)
     : menuGroups;
+  // G-01: e.g. an individual-type firm member drawn the firm menu keeps its
+  // firm rows (his membership opens them) but not the lawyer-only tools.
+  const sessionGroups = withSessionMenuRules(roleGroups, sessionAccess);
   // Owner item 9 (batch l8): the library row is hidden while the library is
   // locked for the SESSION's account (the server's answer, not the menu's
   // type: a lawyer member drawn the firm menu keeps it).
   const libraryLock = useLibraryAccountLocked(isSupabaseMode && !loading && isLoggedIn);
-  const libraryGroups = libraryLock.locked ? withoutLibraryItems(roleGroups) : roleGroups;
+  const libraryGroups = libraryLock.locked ? withoutLibraryItems(sessionGroups) : sessionGroups;
   // Owner ق٢٦-١ / ق٢٦-٥: a paid office row shows 🔒 while the database says
   // this account is on the free side (my_office_plan_level 'none', which is
   // my_office_features_locked) — and a firm on «مكتب المحاماة» sees its

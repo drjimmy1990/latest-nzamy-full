@@ -9,6 +9,7 @@ import type { WaStep, UserCategory } from "../types";
 import type { WhatsAppQuickRequestDefinition } from "../whatsappWorkflow";
 import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
 import { shortcutUserType, withoutDeadShortcuts } from "../deadShortcuts";
+import { sessionAccessOf, withSessionShortcuts } from "@/lib/nav/sessionMenuAccess";
 import {
   AddressBook,
   BookOpen,
@@ -347,7 +348,8 @@ function getFirmServices(user: ServiceSession): ServiceItem[] {
   if (role === "legal_secretary" || role === "office_admin") {
     return addSupport([
       // The hearings route admits legal_secretary, not office_admin (entityRouteAccess.ts).
-      ...(role === "legal_secretary" ? [{ key: "firm-admin-hearings", icon: <CalendarCheck {...iconProps} />, label: "جلسات اليوم", sub: "مواعيد وتنبيهات ومحاضر", href: "/dashboard/firm/hearings", badge: "قريباً" }] : []),
+      // B-16: the hearings page is live, so the shortcut carries no «قريباً» badge (which hides it).
+      ...(role === "legal_secretary" ? [{ key: "firm-admin-hearings", icon: <CalendarCheck {...iconProps} />, label: "جلسات اليوم", sub: "مواعيد وتنبيهات ومحاضر", href: "/dashboard/firm/hearings" }] : []),
       { key: "firm-admin-clients", icon: <AddressBook {...iconProps} />, label: "العملاء والاستشارات", sub: "مواعيد وبيانات تواصل", href: "/dashboard/firm/clients" },
       { key: "firm-admin-docs", icon: <FileText {...iconProps} />, label: "المستندات والأرشيف", sub: "رفع وفرز ومتابعة", href: "/dashboard/firm/documents", badge: "قريباً" },
       { key: "firm-admin-secretary", icon: <Robot {...iconProps} />, label: "السكرتير الذكي", sub: "قريباً — غير متاح بعد", badge: "قريباً", href: "/ai/secretary" },
@@ -633,11 +635,19 @@ const ADMIN_SERVICES: ServiceItem[] = [
  * Owner item ١٧ (1 Dec 2026): the menu a visitor or an account is drawn has no
  * shortcut to a page that cannot work yet (../deadShortcuts.ts). The lists
  * above keep their rows and badges; the admin's staff menu is left as it is.
+ * Profile review B-12: nor one the signed-in session may not open — its own
+ * account type, the lawyer-only tools and the firm / company page guards for
+ * its real role (src/lib/nav/sessionMenuAccess.ts). A visitor has no session
+ * to check: the category chooser is answered by the login.
  */
 export function getServicesForSession(cat: UserCategory | "guest", user?: ServiceSession): ServiceItem[] {
   const services = servicesForSession(cat, user);
   if (user?.isLoggedIn && cat === "admin") return services;
-  return withoutDeadShortcuts(services, shortcutUserType(cat, !!user?.isLoggedIn), BETA_MONOPOLY_MODE);
+  if (!user?.isLoggedIn) return withoutDeadShortcuts(services, shortcutUserType(cat, false), BETA_MONOPOLY_MODE);
+  return withSessionShortcuts(
+    withoutDeadShortcuts(services, shortcutUserType(cat, true), BETA_MONOPOLY_MODE),
+    sessionAccessOf(user),
+  );
 }
 
 function servicesForSession(cat: UserCategory | "guest", user?: ServiceSession): ServiceItem[] {

@@ -150,6 +150,7 @@ test("wiring: the client shows the lock before any library page, /laws/subscribe
   const open = guard.indexOf("if (alwaysOpen) return <>{children}</>;");
   assert.ok(lock > 0 && open > lock, "the account lock is checked before the always-open paths");
   assert.match(read("../../app/api/v1/library/status/route.ts"), /accountLock: accountLocked \? \{ message: LIBRARY_ACCOUNT_LOCKED_AR \} : null/);
-  assert.match(read("../../components/dashboard/SharedSidebar.tsx"), /libraryLock\.locked \? withoutLibraryItems\(roleGroups\) : roleGroups/);
+  // Profile review G-01: the library filter now runs on the session-filtered menu.
+  assert.match(read("../../components/dashboard/SharedSidebar.tsx"), /libraryLock\.locked \? withoutLibraryItems\(sessionGroups\) : sessionGroups/);
   assert.match(read("../../components/LegalLibraryBanner.tsx"), /libraryLock\.loading \|\| libraryLock\.locked\) return null/);
 });

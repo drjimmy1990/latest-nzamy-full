@@ -7,7 +7,7 @@ import {
   PencilSimple, Sword, ChartLine, Robot,
   FileText, MagnifyingGlass, Headset, ArrowLeft,
   Check, CheckCircle, Lightning, Brain,
-  Lock, Clock, ShieldCheck, Users,
+  Lock, Clock, ShieldCheck,
 } from "@phosphor-icons/react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -117,7 +117,7 @@ const ROLES = [
     stats: [
       { val: "شاشة واحدة", label: "قضايا المكتب ومهامه وفواتيره في لوحة واحدة" },
       { val: "توزيع المهام", label: "أسنِد القضية لعضو الفريق وتابع ما أُنجز" },
-      { val: "بوابة العميل", label: "يتابع موكّلك حالة قضيته دون اتصال هاتفي" },
+      // Profile review G-02: no client-portal stat or tile — that page is «قريباً».
     ],
     tools: [
       {
@@ -128,15 +128,6 @@ const ROLES = [
         badge: "روح المكتب",
         hot: true,
         features: ["التوزيع الآلي للقضايا", "ضبط الفواتير", "تقارير إيرادات وأداء"],
-      },
-      {
-        href: "/dashboard/firm/client-portal",
-        icon: Users,
-        labelAr: "بوابة العملاء الذكية",
-        descAr: "تخلص من المكالمات المتكررة. امنح موكليك واجهة خاصة يتابعون منها مستجدات قضاياهم ومستنداتهم.",
-        badge: "يبني الثقة الفورية",
-        hot: true,
-        features: ["متابعة مستجدات القضية", "مشاركة آمنة للملفات", "تقليل العبء الهاتفي"],
       },
       {
         href: "/ai/contracts",
@@ -186,28 +177,19 @@ const ROLES = [
       { val: "بلا إعادة كتابة", label: "بيانات الأطراف تُدخَل مرة واحدة في المستند" },
       { val: "تذكير المراجعين", label: "إشعار بالمستندات الناقصة قبل الموعد" },
     ],
+    // Profile review G-03: a notary signs up as a provider (/join), so the
+    // tiles are tools a provider account opens. The contract and legal-opinion
+    // tools are the lawyers' and firms'. No «منسق المراجعين» tile (owner ١١٥):
+    // it linked the secretary, which is «قريباً».
     tools: [
       {
-        href: "/ai/contracts",
-        icon: FileText,
-        labelAr: "الصياغة التوثيقية الآلية",
-        descAr: "نظام ينتج الإفراغات وعقود الشركات والوكالات الخاصة بدقة توافق اشتراطات وزارة العدل بدقائق.",
-        // No «الأكثر إنجازاً» badge (owner, Q164, 2026-10-03): an
-        // unsupported superlative — no usage data ranks this tool.
-        badge: null,
-        hot: false,
-        features: ["عقود نقل ملكية", "وكالات الورثة", "عقود التأسيس"],
-      },
-      // No «منسق المراجعين» tile (owner ١١٥): it linked the secretary, which
-      // is «قريباً».
-      {
-        href: "/ai/legal-opinion",
+        href: "/ai/assistant?mode=quick",
         icon: MagnifyingGlass,
-        labelAr: "دليل التوثيق والتعاميم",
-        descAr: "لا تبحث طويلاً، اسأل النظام وسيوافيك بتعاميم الوزارة الحديثة واشتراطات كل إجراء توثيقي فوراً.",
+        labelAr: "السؤال القانوني السريع",
+        descAr: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية.",
         badge: null,
         hot: false,
-        features: ["تعاميم وأنظمة العدل", "نظام الشركات", "اشتراطات الإفراغ"],
+        features: ["سؤال واحد محدد", "إجابة مستندة إلى الأنظمة"],
       },
     ],
     cta: { href: "/join", labelAr: "ارفع كفاءة التوثيق لديك الآن" },
@@ -240,14 +222,16 @@ const ROLES = [
         hot: false,
         features: ["مذكرات عارضة", "طلبات الإمهال", "مخاطبات تنظيمية"],
       },
+      // G-03: the court reviewer is a provider account too — the quick
+      // question, not the lawyers' legal-opinion tool.
       {
-        href: "/ai/legal-opinion",
+        href: "/ai/assistant?mode=quick",
         icon: MagnifyingGlass,
-        labelAr: "كشاف الإجراءات",
-        descAr: "تأكد من استيفاء كافة الشروط الورقية والنظامية قبل التوجه للدوائر أو التقدم عبر ناجز لضمان القبول.",
+        labelAr: "السؤال القانوني السريع",
+        descAr: "سؤال محدد وإجابة مستندة إلى الأنظمة السعودية.",
         badge: null,
         hot: false,
-        features: ["دليل الإجراءات العدلية", "متطلبات التنفيذ", "اشتراطات المحاكم"],
+        features: ["سؤال واحد محدد", "إجابة مستندة إلى الأنظمة"],
       },
     ],
     cta: { href: "/join", labelAr: "نظّم مراجعاتك" },

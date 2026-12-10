@@ -17,6 +17,7 @@ import { readWorkflowRequestsByReceiver, type WorkflowRequest } from "@/lib/work
 import { isDemoMode } from "@/lib/runtimeMode";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
 import StickyNotesWall from "@/components/dashboard/notes/StickyNotesWall";
+import { sessionMayOpen } from "@/lib/nav/sessionMenuAccess";
 
 // ─── Mock KPIs ────────────────────────────────────────────────────────────────
 const STATS = [
@@ -81,9 +82,22 @@ function LockedCard({ isDark, labelAr, labelEn, isAr }: { isDark: boolean; label
   );
 }
 
+// ─── AI quick access ──────────────────────────────────────────────────────────
+// Profile review G-01 / B-12: a tile is drawn only when the SESSION's account
+// type may open its page (sessionMayOpen) — /ai/wargaming is the lawyers' and
+// firms', so an individual-type firm member does not get it.
+const AI_QUICK_ACCESS = [
+  { href: "/ai/draft",            labelAr: "صياغة مذكرة",     labelEn: "Draft Memo",      icon: FileText,   color: "text-royal"         },
+  // l26 (owner B6): the same name as the firm sidebar's row.
+  { href: "/ai/wargaming",        labelAr: "المحاكي الشامل للقضايا", labelEn: "Litigation Studio", icon: Gavel, color: "text-purple-500"    },
+  // No secretary tile (owner ١١٥): it is «قريباً», like the lawyer tile.
+  // No report-generator tile (Wave 1 task 6): it ends at the beta
+  // gate (betaGatedRoutes.ts); the firm sidebar row says «قريباً».
+];
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function FirmDashboardPage() {
-  const { name } = useUser();
+  const { name, userType } = useUser();
   const { isDark, lang } = useTheme();
   const role = useFirmRole();
   const isAr = lang === "ar";
@@ -285,14 +299,7 @@ export default function FirmDashboardPage() {
           {isAr ? "الوصول السريع لأدوات AI" : "AI Quick Access"}
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {[
-            { href: "/ai/draft",            labelAr: "صياغة مذكرة",     labelEn: "Draft Memo",      icon: FileText,   color: "text-royal"         },
-            // l26 (owner B6): the same name as the firm sidebar's row.
-            { href: "/ai/wargaming",        labelAr: "المحاكي الشامل للقضايا", labelEn: "Litigation Studio", icon: Gavel, color: "text-purple-500"    },
-            // No secretary tile (owner ١١٥): it is «قريباً», like the lawyer tile.
-            // No report-generator tile (Wave 1 task 6): it ends at the beta
-            // gate (betaGatedRoutes.ts); the firm sidebar row says «قريباً».
-          ].map((action) => {
+          {AI_QUICK_ACCESS.filter((action) => sessionMayOpen(action.href, { userType })).map((action) => {
             const Icon = action.icon;
             return (
               <Link key={action.href} href={action.href}
