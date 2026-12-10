@@ -178,7 +178,7 @@ export function firmRoleRules(role: string, scope: FirmCaseScope = DEFAULT_FIRM_
 
 /** Profile review B-10: one access badge of the firm layout's header. */
 export interface FirmAccessBadge {
-  key: "finance" | "allCases" | "addCase";
+  key: "finance" | "allCases";
   allowed: boolean;
 }
 
@@ -187,9 +187,10 @@ export interface FirmAccessBadge {
  * the rules the pages apply — not the demo role table:
  *   finance   the role opens /dashboard/firm/finance;
  *   allCases  it opens the cases page and is not limited to its assigned cases
- *             under this case scope (the roles screen's «كل قضايا المكتب»);
- *   addCase   it opens the cases page, which offers «قضية جديدة».
- * Built for every role at once, so the layout picks its role's row by index.
+ *             under this case scope (the roles screen's «كل قضايا المكتب»).
+ * No «إضافة قضية» badge: adding a case has no per-role rule of its own, and the
+ * old badge read the demo table. Built for every role at once, so the layout
+ * picks its role's row by index.
  */
 export function firmAccessBadgesByRole(scope: FirmCaseScope = DEFAULT_FIRM_CASE_SCOPE): Record<string, FirmAccessBadge[]> {
   const out: Record<string, FirmAccessBadge[]> = {};
@@ -199,7 +200,6 @@ export function firmAccessBadgesByRole(scope: FirmCaseScope = DEFAULT_FIRM_CASE_
     out[role] = [
       { key: "finance", allowed: opensSection(role, "/dashboard/firm/finance") },
       { key: "allCases", allowed: casesPage && !scoped },
-      { key: "addCase", allowed: casesPage },
     ];
   }
   return out;

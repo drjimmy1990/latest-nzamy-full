@@ -22,7 +22,6 @@ import { firmAccessBadgesByRole, type FirmAccessBadge } from "@/lib/firm/firmRol
 const ACCESS_BADGE_LABEL: Record<FirmAccessBadge["key"], { ar: string; en: string }> = {
   finance: { ar: "الماليات", en: "Financials" },
   allCases: { ar: "كل القضايا", en: "All Cases" },
-  addCase: { ar: "إضافة قضية", en: "Add Case" },
 };
 
 // No firm role known (no membership, or the read failed): the least-privileged

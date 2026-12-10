@@ -8,7 +8,8 @@
  *       - «صفحة قضايا المكتب»: whether the role opens the cases page at all,
  *         beside «قضايا المكتب» (which rows it may read).
  * B-10  the firm layout's access badges come from the route rules and the case
- *       scope, not from the demo role table; the «التحليلات» badge is gone.
+ *       scope, not from the demo role table; the «التحليلات» and «إضافة قضية»
+ *       badges are gone (neither has a per-role rule of its own).
  *
  * Run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/firm/firmAccessRules.test.ts
  */
@@ -62,13 +63,11 @@ test("B-10: every badge is the route rule and the case scope, for every role and
     for (const role of FIRM_ROLE_ORDER) {
       const badges = Object.fromEntries(byRole[role].map((b) => [b.key, b.allowed]));
       const casesPage = getFirmRouteDecision("/dashboard/firm/cases", role).allowed;
-      assert.deepEqual(Object.keys(badges), ["finance", "allCases", "addCase"], role);
+      assert.deepEqual(Object.keys(badges), ["finance", "allCases"], role);
       assert.equal(badges.finance, getFirmRouteDecision("/dashboard/firm/finance", role).allowed, `${role} finance`);
       // «كل القضايا»: the cases page, and not limited to assigned cases under this scope.
       assert.equal(badges.allCases, casesPage && !firmRoleSeesAssignedCasesOnly(role, scope), `${role} all cases`);
       assert.equal(badges.allCases, firmRoleRules(role, scope).find((r) => r.key === "cases")?.note === "كل قضايا المكتب", `${role} matches the roles screen`);
-      // «قضية جديدة» is on the cases page for whoever opens it.
-      assert.equal(badges.addCase, casesPage, `${role} add case`);
     }
   }
   const d = firmAccessBadgesByRole(DEFAULT_FIRM_CASE_SCOPE);
@@ -78,16 +77,15 @@ test("B-10: every badge is the route rule and the case scope, for every role and
   assert.equal(of("office_admin", "allCases"), false, "/cases refuses the office administrator");
   assert.equal(of("legal_secretary", "allCases"), false, "assigned only");
   assert.equal(of("lawyer", "allCases"), true);
-  assert.equal(of("legal_secretary", "addCase"), true);
 });
 
-test("B-10: the layout draws those badges, reads the case scope, and has no analytics badge", () => {
+test("B-10: the layout draws those badges, reads the case scope, and has no analytics or add-case badge", () => {
   const layout = readFileSync(new URL("../../app/dashboard/firm/layout.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.match(layout, /const caseScope = useFirmCaseScope\(\);/);
   assert.match(layout, /const accessBadges = useMemo\(\(\) => firmAccessBadgesByRole\(caseScope\), \[caseScope\]\);/);
   assert.match(layout, /\(accessBadges\[effectiveRole\] \?\? \[\]\)\.map\(/);
   assert.doesNotMatch(layout, /roleConfig\.can\.(viewFinancials|viewAllCases|viewAnalytics|addNewCase)/);
-  assert.doesNotMatch(layout, /"التحليلات"|"Analytics"/);
+  assert.doesNotMatch(layout, /"التحليلات"|"Analytics"|"إضافة قضية"|"Add Case"/);
   // Quick add keeps the session role's own switch.
   assert.match(layout, /canAddCase=\{sessionRoleConfig\.can\.addNewCase\}/);
 });
