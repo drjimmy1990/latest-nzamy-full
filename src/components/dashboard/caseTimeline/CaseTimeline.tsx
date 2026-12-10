@@ -14,6 +14,8 @@ import type { TimelineItem } from "@/lib/caseTimeline/buildCaseTimeline";
 import { getCaseTimeline, LEDGER_EVENT } from "@/lib/services/ledgerService";
 import { DASHBOARD_NOTES_EVENT } from "@/lib/services/dashboardNotesService";
 import LedgerEntryModal from "@/components/dashboard/ledger/LedgerEntryModal";
+import { OfficeLockedAction } from "@/components/limits/OfficeLockChip";
+import type { OfficeLockAudience } from "@/constants/navigation.officeLock";
 
 const DAY_AR = new Intl.DateTimeFormat("ar-EG", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const HEARING_STATUS_AR: Record<string, string> = { scheduled: "مجدولة", held: "انعقدت", adjourned: "مؤجلة", cancelled: "ملغاة" };
@@ -42,7 +44,17 @@ function iconFor(item: TimelineItem) {
   return Scales;
 }
 
-export default function CaseTimeline({ caseId, isDark }: { caseId: string; isDark: boolean }) {
+export default function CaseTimeline({ caseId, isDark, officeWrites, lockAudience }: {
+  caseId: string;
+  isDark: boolean;
+  /**
+   * R3-1 (A-11): the case page's office state. The ledger route refuses a new
+   * entry on the free side, so there the add is a 🔒 link to the plans, it is
+   * hidden while the gate loads, and the button shows only when open.
+   */
+  officeWrites: "open" | "locked" | "hidden";
+  lockAudience: OfficeLockAudience;
+}) {
   const [items, setItems] = useState<TimelineItem[]>([]);
   const [partial, setPartial] = useState(false);
   const [state, setState] = useState<"loading" | "error" | "ready">("loading");
@@ -85,10 +97,14 @@ export default function CaseTimeline({ caseId, isDark }: { caseId: string; isDar
           <ClockCounterClockwise size={18} weight="duotone" className="text-[#C8A762]" aria-hidden="true" />
           السجل الزمني للقضية
         </h2>
-        <button type="button" onClick={() => setAdding(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-bold bg-[#0B3D2E] text-white hover:bg-[#092e22] dark:bg-[#C8A762] dark:text-[#0B3D2E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A762]">
-          <Plus size={13} weight="bold" aria-hidden="true" /> إضافة قيد صادر / وارد
-        </button>
+        {officeWrites === "locked" ? (
+          <OfficeLockedAction label="إضافة قيد صادر / وارد" plan={lockAudience} />
+        ) : officeWrites === "open" && (
+          <button type="button" onClick={() => setAdding(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-bold bg-[#0B3D2E] text-white hover:bg-[#092e22] dark:bg-[#C8A762] dark:text-[#0B3D2E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A762]">
+            <Plus size={13} weight="bold" aria-hidden="true" /> إضافة قيد صادر / وارد
+          </button>
+        )}
       </div>
 
       {partial && state === "ready" && (
@@ -141,7 +157,9 @@ export default function CaseTimeline({ caseId, isDark }: { caseId: string; isDar
       )}
 
       <AnimatePresence>
-        {adding && <LedgerEntryModal isDark={isDark} caseRequestId={caseId} onClose={() => setAdding(false)} />}
+        {officeWrites === "open" && adding && (
+          <LedgerEntryModal isDark={isDark} caseRequestId={caseId} onClose={() => setAdding(false)} />
+        )}
       </AnimatePresence>
     </div>
   );

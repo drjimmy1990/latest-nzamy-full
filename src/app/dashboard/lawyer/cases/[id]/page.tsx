@@ -2403,7 +2403,7 @@ export default function CaseDetailPage() {
           )}
 
           {/* ── السجل الزمني (N3.7) — its own component and route ── */}
-          {activeTab === "timeline" && <CaseTimeline caseId={id} isDark={isDark} />}
+          {activeTab === "timeline" && <CaseTimeline caseId={id} isDark={isDark} officeWrites={officeWrites} lockAudience={lockAudience} />}
 
           {/* ── Notes ── */}
           {activeTab === "notes" && (

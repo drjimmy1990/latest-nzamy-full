@@ -38,7 +38,8 @@ test("the ledger tab filters by direction, channel and case, and archives instea
 test("the case file has the timeline tab with «إضافة قيد صادر / وارد»", () => {
   const page = read("app/dashboard/lawyer/cases/[id]/page.tsx");
   assert.match(page, /\{ id: "timeline",\s+label: "السجل الزمني"/);
-  assert.match(page, /activeTab === "timeline" && <CaseTimeline caseId=\{id\} isDark=\{isDark\} \/>/);
+  // R3-1: the timeline also gets the page's office state (the add is 🔒 on the free side).
+  assert.match(page, /activeTab === "timeline" && <CaseTimeline caseId=\{id\} isDark=\{isDark\} officeWrites=\{officeWrites\} lockAudience=\{lockAudience\} \/>/);
   assert.match(read("components/dashboard/caseTimeline/CaseTimeline.tsx"), /إضافة قيد صادر \/ وارد/);
 });
 
