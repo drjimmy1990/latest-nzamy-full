@@ -20,7 +20,7 @@ import Link from "next/link";
 import { FileText, Printer, Receipt, Warning } from "@phosphor-icons/react";
 import { formatDuration, type FeeStatement } from "@/lib/financeLedger/financeLedgerRules";
 import { convertStatementToInvoice, getFeeStatement, type FeeStatementRead } from "@/lib/services/financeLedgerService";
-import { riyadhTodayIso, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
+import { PickersNotice, riyadhTodayIso, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { useIssuerVat } from "@/app/dashboard/lawyer/finance/_components/invoiceTools";
 import { VAT_LINE_AR, VAT_NOT_SUBJECT_AR } from "@/lib/finance/invoiceVat";
 import { statementConvertPreview } from "@/lib/finance/statementVatPreview";
@@ -110,12 +110,12 @@ export default function FeeStatementView({
     try {
       const r = await convertStatementToInvoice(read);
       setDone(r.stamped === r.requested
-        ? "صدرت الفاتورة ورُبطت بها قيود البيان كلها."
-        : `صدرت الفاتورة، ورُبط بها ${r.stamped} من ${r.requested} قيداً — الباقي تغيّر أو أُلغي في الأثناء، فراجعه.`);
+        ? "صدر بيان الأتعاب ورُبطت به القيود كلها."
+        : `صدر بيان الأتعاب، ورُبط به ${r.stamped} من ${r.requested} قيداً — الباقي تغيّر أو أُلغي في الأثناء، فراجعه.`);
       setConfirming(false);
       await build();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذّر التحويل إلى فاتورة.");
+      setError(err instanceof Error ? err.message : "تعذّر إصدار بيان الأتعاب.");
     } finally {
       setConverting(false);
     }
@@ -175,7 +175,7 @@ export default function FeeStatementView({
         <div className="mt-3">
           <button type="button" className={t.primary} onClick={() => void build()} disabled={loading}>{loading ? "جارٍ الإعداد…" : "إعداد البيان"}</button>
         </div>
-        {pickers.error && <p className={`mt-3 ${t.warn}`}>{pickers.error}</p>}
+        <PickersNotice isDark={isDark} pickers={pickers} className="mt-3" />
         {error && <p className={`mt-3 ${t.error}`}>{error}</p>}
         {done && (
           <p className={`mt-3 rounded-xl px-3 py-2 text-[12px] ${isDark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-800"}`}>
@@ -200,13 +200,14 @@ export default function FeeStatementView({
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={t.ghost} onClick={print} disabled={empty}><Printer size={14} /> طباعة</button>
-              <button type="button" className={t.primary} onClick={() => setConfirming(true)} disabled={empty || s.totalHalalas <= 0 || converting}>
-                <Receipt size={14} /> تحويل إلى فاتورة
+              {/* A-25: a cut statement (more than one page of billable rows) is not issued. */}
+              <button type="button" className={t.primary} onClick={() => setConfirming(true)} disabled={empty || s.totalHalalas <= 0 || converting || read.truncated}>
+                <Receipt size={14} /> إصدار بيان أتعاب
               </button>
             </div>
           </div>
 
-          {read.truncated && <p className={`mt-3 ${t.warn}`}>القيود كثيرة وقُطع بعضها — ضيّق الفترة قبل الطباعة أو التحويل.</p>}
+          {read.truncated && <p className={`mt-3 ${t.warn}`}>القيود القابلة للفوترة كثيرة وقُطع بعضها — ضيّق الفترة قبل الطباعة أو الإصدار.</p>}
           {s.unpricedTimeCount > 0 && (
             <p className={`mt-3 ${t.warn}`}><Warning size={13} className="inline" /> {s.unpricedTimeCount} من قيود الوقت بلا سعر ساعة (مبلغها صفر) — سعّرها أو ألغها قبل التحويل.</p>
           )}
@@ -291,7 +292,7 @@ function ConvertConfirm({ s, read, t, converting, onConfirm, onCancel }: {
   const preview = statementConvertPreview(s.totalHalalas, issuer);
   return (
     <div className={`mt-4 ${t.warn}`}>
-      <p className="font-bold">إصدار بيان أتعاب (فاتورة) {read.subject.clientName ? `للموكل ${read.subject.clientName}` : ""}؟</p>
+      <p className="font-bold">إصدار بيان أتعاب {read.subject.clientName ? `للموكل ${read.subject.clientName}` : ""}؟</p>
       {preview.kind === "ready" && (
         <div className="mt-2 space-y-0.5">
           <p className="flex justify-between gap-3"><span>الأتعاب قبل الضريبة</span><span className="font-bold">{sar(preview.subtotalHalalas)}</span></p>
@@ -305,7 +306,7 @@ function ConvertConfirm({ s, read, t, converting, onConfirm, onCancel }: {
       {preview.kind === "wait" && <p className="mt-1">جارٍ التحقق من بيانات الضريبة لجهة الإصدار…</p>}
       {preview.kind === "blocked" && <p className="mt-1 font-bold">{preview.message}</p>}
       {!read.invoiceClientId && <p className="mt-1">لا موكل مرتبط بهذه القضية — اربطها ببطاقة موكل أولاً.</p>}
-      <p className="mt-1">بعد الإصدار تُعلَّم قيود البيان «مفوتر» ولا تعود تظهر فيه. إعادة الضغط بعد انقطاع لا تُصدر فاتورة ثانية.</p>
+      <p className="mt-1">بعد الإصدار تُعلَّم قيود البيان «مفوتر» ولا تعود تظهر فيه. إعادة الضغط بعد انقطاع لا تُصدر بياناً ثانياً.</p>
       <div className="mt-2 flex gap-2">
         <button type="button" className={t.primary} onClick={onConfirm} disabled={converting || !read.invoiceClientId || preview.kind !== "ready"}>
           {converting ? "جارٍ الإصدار…" : "تأكيد الإصدار"}

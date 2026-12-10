@@ -19,7 +19,7 @@ import { formatDuration, sarToHalalas, timeAmountHalalas, type TimeDto } from "@
 import {
   createTimeEntry, listRecentFocusSessions, listTimeEntries, patchTimeEntry, type RecentSession,
 } from "@/lib/services/financeLedgerService";
-import { TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
+import { PickersNotice, TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { latinAmountInput, latinDigitsOnly } from "@/lib/forms/latinDigits";
 
 export default function TimeEntriesPanel({ isDark, caseId, compact = false, readOnly = false }: { isDark: boolean; caseId?: string; compact?: boolean; /** Free side (A-11): the rows stay readable; adding, voiding and receipts are refused by the server, so they are not offered. */ readOnly?: boolean }) {
@@ -209,7 +209,7 @@ export default function TimeEntriesPanel({ isDark, caseId, compact = false, read
               ))}
             </div>
           )}
-          {pickers.error && <p className={`sm:col-span-2 ${t.warn}`}>{pickers.error}</p>}
+          <PickersNotice isDark={isDark} pickers={pickers} className="sm:col-span-2" />
           {formError && <p className={`sm:col-span-2 ${t.error}`}>{formError}</p>}
         </form>
       )}
@@ -218,7 +218,8 @@ export default function TimeEntriesPanel({ isDark, caseId, compact = false, read
       {rowError && <p className={`mt-3 ${t.error}`}>{rowError}</p>}
       {rows === null && !loadError && <p className={`mt-4 text-[12px] ${t.muted}`}>جارٍ التحميل…</p>}
       {rows && rows.length === 0 && <p className={`mt-4 text-[12px] ${t.muted}`}>لا قيود وقت بعد.</p>}
-      {truncated && <p className={`mt-3 ${t.warn}`}>تُعرض أحدث ٥٠٠ قيد فقط — ضيّق البحث بقضية أو موكل.</p>}
+      {/* A-55: the note names a way that exists — the case page lists that case's entries. */}
+      {truncated && <p className={`mt-3 ${t.warn}`}>{caseId ? "تُعرض أحدث ٥٠٠ قيد لهذه القضية فقط." : "تُعرض أحدث ٥٠٠ قيد فقط — قيود قضية بعينها في قسم «الوقت والمصروفات» في صفحة القضية."}</p>}
 
       {rows && rows.length > 0 && (
         <ul className="mt-3">

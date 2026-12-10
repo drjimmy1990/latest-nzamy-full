@@ -7,8 +7,9 @@
  * no text-gray-100/200 (they are dark SURFACES in this app).
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { formatSar } from "@/lib/financeLedger/financeLedgerRules";
+import { pickerTruncationNotice } from "@/lib/finance/ledgerPickerNotice";
 import { getCases } from "@/lib/services/casesService";
 import { getLawyerClients } from "@/lib/services/lawyerClientsService";
 
@@ -47,11 +48,17 @@ export function themeCls(isDark: boolean) {
 
 export interface PickOption { id: string; label: string }
 
-/** The caller's cases and client cards, for the add forms and the statement. Loaded once. */
+/**
+ * The caller's cases and client cards, for the add forms and the statement.
+ * A-56: a list the server cut is said (`notice`, how many of how many);
+ * A-24: a failed read is said (`error`) and `retry` reads both again.
+ */
 export function useFinancePickers(enabled: boolean) {
   const [cases, setCases] = useState<PickOption[] | null>(null);
   const [clients, setClients] = useState<PickOption[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
@@ -61,11 +68,39 @@ export function useFinancePickers(enabled: boolean) {
       else setCases([]);
       if (k.ok) setClients(k.items.map((x) => ({ id: String(x.id), label: x.name || "موكل" })));
       else setClients([]);
-      if (!c.ok || !k.ok) setError("تعذّر تحميل قائمة القضايا أو الموكلين كاملة — أعد فتح الصفحة.");
+      setError(!c.ok || !k.ok ? "تعذّر تحميل قائمة القضايا أو الموكلين كاملة." : null);
+      setNotice(pickerTruncationNotice(
+        c.ok ? { ok: true, truncated: c.truncated, shown: c.items.length, total: c.total } : { ok: false },
+        k.ok ? { ok: true, truncated: k.truncated, shown: k.items.length, total: k.total } : { ok: false },
+      ));
     });
     return () => { alive = false; };
-  }, [enabled]);
-  return { cases, clients, error };
+  }, [enabled, attempt]);
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
+  return { cases, clients, error, notice, retry };
+}
+
+/** A-24 / A-56: the pickers' failed read (with a retry) and their "list cut" notice. */
+export function PickersNotice({
+  isDark, pickers, className = "",
+}: {
+  isDark: boolean;
+  pickers: { error: string | null; notice: string | null; retry: () => void };
+  className?: string;
+}) {
+  const t = themeCls(isDark);
+  if (!pickers.error && !pickers.notice) return null;
+  return (
+    <>
+      {pickers.error && (
+        <p role="alert" className={`${className} ${t.warn}`}>
+          {pickers.error}{" "}
+          <button type="button" className="font-bold underline underline-offset-2" onClick={pickers.retry}>إعادة المحاولة</button>
+        </p>
+      )}
+      {pickers.notice && <p className={`${className} ${t.warn}`}>{pickers.notice}</p>}
+    </>
+  );
 }
 
 /** The void-with-reason box: the reason is required (3+ characters), never a confirm() click. */
