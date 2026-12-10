@@ -16,7 +16,7 @@ import CorporateTab   from "./tabs/CorporateTab";
 import Link           from "next/link";
 import AdminMfaOffBanner from "@/components/admin/AdminMfaOffBanner";
 import { useUser } from "@/hooks/useUser";
-import { staffMaySee } from "@/lib/auth/adminNavAccess";
+import { adminHrefVisible, staffMaySee } from "@/lib/auth/adminNavAccess";
 
 // ─── Shortcuts ────────────────────────────────────────────────────────────────
 // The overview, «المستخدمون», «الإيرادات» and «مدير AI» tabs were literals
@@ -123,8 +123,10 @@ export default function AdminDashboard() {
           </p>
         </div>
 
+        {/* F-11 (audit 2026-12-10): only the shortcuts this staff role may
+            open (adminHrefVisible, the admin nav's own rule). */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {ADMIN_SHORTCUTS.map((a)=>(
+          {ADMIN_SHORTCUTS.filter((a) => adminHrefVisible(a.href, staffRole)).map((a)=>(
             <Link key={a.href} href={a.href}
               className={`${card} h-32 flex flex-col items-center justify-center gap-3 hover:border-white/30 transition-all group`}>
               <div className={`flex h-12 w-12 items-center justify-center rounded-[1.25rem] bg-white/5 group-hover:bg-white/10 transition-colors shadow-inner ${a.color}`}>

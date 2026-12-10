@@ -428,7 +428,7 @@ export default function MyGroupPage() {
                     <UsersThree size={16} weight="fill" className={isDark ? "text-emerald-400" : "text-emerald-600"} />
                     <p className={`text-sm font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>إنشاء المجموعة</p>
                   </div>
-                  <p className={`text-xs leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>ستحصل على رابط الدعوة فوراً لدعوة باقي الأعضاء. نظام الفوترة والتناوب غير مفعَّل بعد — لن يتم سحب أي مبلغ الآن.</p>
+                  <p className={`text-xs leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>ستحصل على كود الدعوة فوراً لدعوة باقي الأعضاء. نظام الفوترة والتناوب غير مفعَّل بعد — لن يتم سحب أي مبلغ الآن.</p>
                 </div>
 
                 {createError && (
@@ -515,10 +515,12 @@ export default function MyGroupPage() {
     );
   }
 
-  const inviteLink = typeof window !== 'undefined' ? `${window.location.origin}/group/join/${inviteCode || ''}` : '';
-
-  const copyLink = () => {
-    navigator.clipboard.writeText(inviteLink).catch(() => {});
+  // G-04 (audit 2026-12-10): invite LINKS open with «ربعي», which stays
+  // «قريباً» (owner question ح١٤, default (ب)); until then the member shares
+  // the group's code, which «انضم بكود دعوة» on this page accepts.
+  const copyCode = () => {
+    if (!inviteCode) return;
+    navigator.clipboard.writeText(inviteCode).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -535,7 +537,7 @@ export default function MyGroupPage() {
       setShowInvite(true);
     } catch (err) {
       console.error("[my-group] invite failed:", err);
-      setInviteError("تعذّر إنشاء رابط الدعوة. حاول مرة أخرى لاحقاً.");
+      setInviteError("تعذّر إنشاء كود الدعوة. حاول مرة أخرى لاحقاً.");
     } finally {
       setInviteLoading(false);
     }
@@ -600,24 +602,27 @@ export default function MyGroupPage() {
             <motion.div initial={{ opacity:0, height:0 }} animate={{ opacity:1, height:"auto" }} exit={{ opacity:0, height:0 }}
               className={`${card} p-4`}>
               <div className="flex items-center justify-between mb-3">
-                <p className={`text-sm font-medium ${isDark ? "text-white" : "text-zinc-800"}`}>رابط دعوة المجموعة</p>
+                <p className={`text-sm font-medium ${isDark ? "text-white" : "text-zinc-800"}`}>كود دعوة المجموعة</p>
                 <button onClick={() => setShowInvite(false)} className={`transition-colors ${isDark ? "text-zinc-500 hover:text-white" : "text-zinc-400 hover:text-zinc-800"}`}><X size={16} /></button>
               </div>
-              {/* NO LINK WITHOUT A CODE. `inviteLink` was built as
-                  `${origin}/group/join/${inviteCode || ''}`, so whenever the
-                  join_code had not been read — which is every time getGroups()
-                  failed, and every time this banner was opened from the «أضف
-                  عضواً جديداً» slot rather than from «دعوة عضو» — the box
-                  displayed a URL ending in a slash and «نسخ» copied it. A
-                  client would have sent that to a relative. */}
+              {/* NO CODE BOX WITHOUT A CODE: when the join_code could not be
+                  read (getGroups() failed, or the banner was opened from the
+                  «أضف عضواً جديداً» slot), nothing is offered for copying.
+                  G-04: the code, not a link — invite links stay off while
+                  «ربعي» is «قريباً». */}
               {inviteCode ? (
+                <div className="space-y-2">
                 <div className="flex gap-2">
-                  <div className={`flex-1 rounded-xl border px-4 py-2.5 text-sm font-mono truncate ${isDark ? "border-white/10 bg-white/5 text-zinc-400" : "border-zinc-200 bg-zinc-50 text-zinc-600"}`}>{inviteLink}</div>
-                  <motion.button onClick={copyLink} whileTap={{ scale:0.95 }} transition={sp}
+                  <div className={`flex-1 rounded-xl border px-4 py-2.5 text-sm font-mono truncate ${isDark ? "border-white/10 bg-white/5 text-zinc-300" : "border-zinc-200 bg-zinc-50 text-zinc-600"}`} dir="ltr">{inviteCode}</div>
+                  <motion.button onClick={copyCode} whileTap={{ scale:0.95 }} transition={sp}
                     className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors ${isDark ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20" : "bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100"}`}>
                     {copied ? <CheckCircle size={16} weight="fill" /> : <Copy size={16} />}
                     {copied ? "تم" : "نسخ"}
                   </motion.button>
+                </div>
+                <p className={`text-xs ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                  أرسل هذا الكود إلى من تدعوه؛ يُدخله من «انضم بكود دعوة» في صفحة المجموعة. روابط الدعوة غير مفعّلة حالياً.
+                </p>
                 </div>
               ) : (
                 <p className={`text-xs ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>

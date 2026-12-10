@@ -1,7 +1,7 @@
 "use client";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { Storefront, Check, X, Eye, MagnifyingGlass, Money, Warning, User, Buildings, Scales } from "@phosphor-icons/react";
+import { Storefront, MagnifyingGlass, Money, Warning, User, Buildings, Scales } from "@phosphor-icons/react";
 import { baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 
 const card = "bg-[#0f0f16] border border-white/[0.07] rounded-2xl";
@@ -132,7 +132,7 @@ export default function MarketplaceTab() {
           <table className="w-full text-right">
           <thead>
             <tr className="border-b border-white/[0.06]">
-              {["الطلب", "العميل", "الخدمة", "المزود", "القيمة", "العمولة", "الحالة", "تاريخ", "إجراءات"].map((h) => (
+              {["الطلب", "العميل", "الخدمة", "المزود", "القيمة", "العمولة", "الحالة", "تاريخ"].map((h) => (
                 <th key={h} className="px-3 py-3 text-[10px] font-bold text-zinc-600 uppercase">
                   {h}
                 </th>
@@ -202,23 +202,8 @@ export default function MarketplaceTab() {
                   <td className="px-3 py-3">
                     <span className="text-[10px] text-zinc-600">{r.date}</span>
                   </td>
-                  <td className="px-3 py-3">
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {r.status === "pending" && (
-                        <>
-                          <button className="h-7 w-7 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-400 hover:bg-emerald-500/20 transition-colors">
-                            <Check size={12} />
-                          </button>
-                          <button className="h-7 w-7 rounded-lg bg-red-500/10 flex items-center justify-center text-red-400 hover:bg-red-500/20 transition-colors">
-                            <X size={12} />
-                          </button>
-                        </>
-                      )}
-                      <button className="h-7 w-7 rounded-lg bg-white/[0.04] flex items-center justify-center text-zinc-400 hover:text-white transition-colors">
-                        <Eye size={12} />
-                      </button>
-                    </div>
-                  </td>
+                  {/* F-07 (audit 2026-12-10): no approve / reject / view
+                      buttons — no admin route changes or opens a listing. */}
                 </motion.tr>
               );
             })}

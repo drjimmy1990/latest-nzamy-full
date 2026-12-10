@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Users, MagnifyingGlass, Check, X, Warning, Question,
   Clock, CheckCircle, Pencil, Trash, Crown, User, ArrowCounterClockwise,
-  Buildings, Gavel, Robot, ArrowsDownUp, Plus, CaretDown,
+  Buildings, Gavel, Robot, ArrowsDownUp, CaretDown,
   SealCheck, LockSimple, DotsThree, Eye, SpinnerGap, ShieldCheck,
   Scales, Storefront, Bank, Handshake, Stamp
 } from "@phosphor-icons/react";
@@ -814,9 +814,8 @@ export default function AdminUsersPage() {
             {countPhraseAr(stats.total, USERS_COUNT)} · {countTileAr(stats.active)} نشط · {countTileAr(stats.pending)} بانتظار التحقق
           </p>
         </div>
-        <button className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors">
-          <Plus size={15} weight="bold" /> مستخدم جديد
-        </button>
+        {/* F-06 (audit 2026-12-10): no account-creation button — accounts are
+            created by signing up; no console route creates one. */}
       </motion.div>
 
       {/* KPI Strip */}
