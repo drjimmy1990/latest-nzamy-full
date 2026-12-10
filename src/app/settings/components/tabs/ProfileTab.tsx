@@ -27,6 +27,8 @@ import DisabledReason from "@/components/ui/DisabledReason";
 import DensityToggle from "@/components/DensityToggle";
 import { PhoneTakenNotice } from "@/components/auth/PhoneTakenNotice";
 import { isPhoneTakenText } from "@/lib/phoneOtp/confirmedPhone";
+import LeaveFirmCard from "@/components/dashboard/firm/LeaveFirmCard";
+import { canLeaveFirm } from "@/lib/firm/leaveFirm";
 
 // ── The server envelope (GET/PATCH /api/v1/profile) — only the fields this tab reads ──
 interface ProfileServerRow {
@@ -68,7 +70,7 @@ function arabicProfileError(err: unknown): string {
 
 // ── Component ─────────────────────────────────────────────────────────
 export function ProfileTab() {
-  const { lang, theme, calendarType, setTheme, setLang, setCalendarType } = useTheme();
+  const { lang, theme, calendarType, setTheme, setLang, setCalendarType, isDark } = useTheme();
   const user = useUser();
   const { userType, loading, isLoggedIn } = user;
 
@@ -597,6 +599,16 @@ export function ProfileTab() {
         {saving ? "جاري الحفظ..." : saved ? "تم الحفظ" : "حفظ التغييرات"}
       </motion.button>
       </DisabledReason>
+
+      {/* B-04: «مغادرة المكتب» for every active non-owner firm member — this
+          tab is in every account's settings and sits outside the firm
+          dashboard's route and office-plan locks. */}
+      {canLeaveFirm(user) && (
+        <LeaveFirmCard
+          isDark={isDark}
+          card="bg-white/80 dark:bg-[#161b22]/80 rounded-[2rem] border border-slate-200/50 dark:border-white/[0.06]"
+        />
+      )}
     </div>
   );
 }

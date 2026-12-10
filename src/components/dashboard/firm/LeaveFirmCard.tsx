@@ -2,9 +2,11 @@
 
 /**
  * «مغادرة المكتب» — F7, the member's own exit (POST /api/v1/me/firm/leave,
- * public.leave_firm, migration 20261125_40). Shown to accounts that are not a
- * firm account; the API answers 404 for someone with no active membership and
- * 403 for the firm owner, and both are shown as said.
+ * public.leave_firm, migration 20261125_40). B-04: drawn on /settings, tab
+ * «الملف الشخصي», for every active non-owner member (canLeaveFirm,
+ * src/lib/firm/leaveFirm.ts) — outside the firm dashboard's route and
+ * office-plan locks. The API answers 404 for someone with no active
+ * membership and 403 for the firm owner, and both are shown as said.
  *
  * The confirmation names what really moves: trg_firm_members_removed_transfer
  * (20261026_70) hands the member's rows of this firm to the firm owner — the
