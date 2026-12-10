@@ -14,6 +14,14 @@ export function toPracticeKind(v: unknown): PracticeKind {
   return v === "consultant" ? "consultant" : "advocate";
 }
 
+/**
+ * The professional title on the lawyer's own profile (screen and printed
+ * copy). Art. 18: a consultant is «مستشار قانوني», never «محامٍ».
+ */
+export function practiceTitleAr(v: unknown): string {
+  return toPracticeKind(v) === "consultant" ? "مستشار قانوني" : "محامٍ ومستشار قانوني";
+}
+
 export const CONSULTANT_BLOCKED_PREFIXES = [
   "/dashboard/lawyer/hearings",
   "/dashboard/lawyer/deadlines",
