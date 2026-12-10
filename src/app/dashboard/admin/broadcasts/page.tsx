@@ -135,6 +135,7 @@ export default function AdminBroadcastsPage() {
 
   const startEdit = (b: Broadcast) => {
     if (typeof b.id !== "string") return; // only persisted rows have a uuid
+    if (b.status === "مُرسل") return; // a sent message is never edited
     setActionErr("");
     setEditingId(b.id);
     setForm({ title: b.title, body: b.body, audience: b.audience });
@@ -264,7 +265,7 @@ export default function AdminBroadcastsPage() {
                   type="button"
                   onClick={cancelEdit}
                   disabled={saving}
-                  className={`px-4 py-2.5 rounded-xl text-sm font-bold border transition disabled:opacity-50 ${isDark ? "border-[#2d3748] text-gray-300 hover:bg-white/5" : "border-gray-200 text-gray-700 hover:bg-gray-50"}`}
+                  className={`px-4 py-2.5 rounded-xl text-sm font-bold border transition disabled:opacity-50 ${isDark ? "border-[#2d3748] text-zinc-300 hover:bg-white/5" : "border-zinc-200 text-zinc-700 hover:bg-zinc-50"}`}
                 >
                   إلغاء
                 </button>

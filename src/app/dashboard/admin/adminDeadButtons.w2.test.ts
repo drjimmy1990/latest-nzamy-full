@@ -73,6 +73,12 @@ test("F-08: the broadcast pencil edits the draft through the existing PATCH rout
   const page = read("broadcasts", "page.tsx");
   assertEveryButtonActs("broadcasts", page);
   assert.match(page, /onClick=\{\(\) => startEdit\(b\)\}/);
+  // a sent message is never edited: the pencil sits behind the not-sent
+  // check and startEdit refuses a sent row as well
+  assert.match(page, /if \(b\.status === "مُرسل"\) return;/);
+  const pencilAt = page.indexOf("startEdit(b)");
+  const guardAt = page.lastIndexOf('b.status !== "مُرسل" && (', pencilAt);
+  assert.ok(guardAt > -1 && pencilAt - guardAt < 600, "the pencil renders only for a message not yet sent");
   assert.match(page, /broadcastSaveRequest\(editingId, \{ title, body: form\.body, audience: form\.audience \}\)/);
   const route = readFileSync(join(import.meta.dirname, "..", "..", "api", "v1", "admin", "broadcasts", "[id]", "route.ts"), "utf8");
   assert.match(route, /export async function PATCH/);
