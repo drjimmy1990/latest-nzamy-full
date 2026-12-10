@@ -51,6 +51,7 @@ import {
 import { StepBar } from "@/components/consultation/ClientConsultationComponents";
 import { COMING_SOON_BADGE_AR, isTerminalToolHref } from "@/constants/betaGatedRoutes";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
+import { DASHBOARD_HOME_HREF, intakeDocumentsLink } from "../../_intakeLinks";
 
 /**
  * l19 (owner ٢٣٤, his exact text): a consultation request stays free to SEND;
@@ -176,6 +177,11 @@ export default function NewConsultationPage() {
   // the specialty below, but the request goes to the نظامي team, so no screen
   // and no brief may say it was made «مع» that lawyer.
   const bookedLawyer = fromProfileLink ? selectedLawyer : null;
+  // D-11 (audit 2026-12-10): this wizard is shared with company and micro
+  // accounts, so its links go where THIS account may go — «لوحة التحكم» is
+  // /dashboard (each account's own home), and the file page is the account's
+  // own, or none when it has no open one.
+  const docsLink = intakeDocumentsLink(user.userType);
   const [prefillServiceTitleAr, setPrefillServiceTitleAr] = useState<string | null>(null);
   const modeConfig = useMemo(() => (
     Object.fromEntries(
@@ -687,15 +693,22 @@ export default function NewConsultationPage() {
                   clause is the truth about what that remedy does and does not
                   do — it must not promise an automatic re-attach. */}
               <p>
-                الطلب نفسه مسجَّل ولم يتأثر، ولا يمكن إعادة إرفاق هذه الملفات به من هذه الصفحة. لإرسالها ارفعها من صفحة «مستنداتي»، ثم اذكر رقم الطلب <strong dir="ltr">{orderReference(requestId) || requestId}</strong> عند التواصل — الملفات المرفوعة هناك تُحفظ في حسابك ولا تُربط بهذا الطلب تلقائياً.
+                الطلب نفسه مسجَّل ولم يتأثر، ولا يمكن إعادة إرفاق هذه الملفات به من هذه الصفحة.{" "}
+                {docsLink ? (
+                  <>لإرسالها ارفعها من صفحة «{docsLink.labelAr}»، ثم اذكر رقم الطلب <strong dir="ltr">{orderReference(requestId) || requestId}</strong> عند التواصل — الملفات المرفوعة هناك تُحفظ في حسابك ولا تُربط بهذا الطلب تلقائياً.</>
+                ) : (
+                  <>لإرسالها اذكر رقم الطلب <strong dir="ltr">{orderReference(requestId) || requestId}</strong> عند التواصل مع فريق نظامي.</>
+                )}
               </p>
-              <Link
-                href="/dashboard/client/documents"
-                className={`mt-2.5 inline-flex items-center gap-1.5 font-bold underline underline-offset-2 ${isDark ? "text-amber-200 hover:text-amber-100" : "text-amber-900 hover:text-amber-950"}`}
-              >
-                <Paperclip size={12} />
-                رفع الملفات من «مستنداتي»
-              </Link>
+              {docsLink && (
+                <Link
+                  href={docsLink.href}
+                  className={`mt-2.5 inline-flex items-center gap-1.5 font-bold underline underline-offset-2 ${isDark ? "text-amber-200 hover:text-amber-100" : "text-amber-900 hover:text-amber-950"}`}
+                >
+                  <Paperclip size={12} />
+                  رفع الملفات من «{docsLink.labelAr}»
+                </Link>
+              )}
             </div>
           )}
           {path === "lawyer" && (
@@ -726,7 +739,7 @@ export default function NewConsultationPage() {
               {path === "ai" ? "ابدأ الاستشارة" : "متابعة"}
             </button>
             <Link
-              href="/dashboard/client"
+              href={DASHBOARD_HOME_HREF}
               className={`text-[12px] text-center font-semibold ${isDark ? "text-zinc-500 hover:text-zinc-300" : "text-slate-400 hover:text-slate-600"} transition-colors`}
             >
               العودة للوحة التحكم
@@ -744,7 +757,7 @@ export default function NewConsultationPage() {
     >
       {/* Breadcrumb */}
       <div className={`sticky top-0 z-40 border-b px-6 py-3 flex items-center gap-2 text-[12px] backdrop-blur-xl ${isDark ? "bg-[#0d1117]/80 border-white/[0.06] text-zinc-400" : "bg-white/80 border-slate-100 text-slate-500"}`}>
-        <Link href="/dashboard/client" className="hover:underline">لوحة التحكم</Link>
+        <Link href={DASHBOARD_HOME_HREF} className="hover:underline">لوحة التحكم</Link>
         <ArrowRight size={11} />
         <Link href="/dashboard/client/consultation" className="hover:underline">استشاراتي</Link>
         <ArrowRight size={11} />

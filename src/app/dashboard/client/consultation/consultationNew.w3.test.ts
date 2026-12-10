@@ -16,6 +16,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isRouteAllowedFor } from "../../../../lib/auth/routeAccess.ts";
+import { DASHBOARD_HOME_HREF, intakeDocumentsLink } from "../_intakeLinks.ts";
 
 const SRC = join(import.meta.dirname, "..", "..", "..", "..");
 const strip = (s: string) =>
@@ -35,4 +37,27 @@ test("C-18: only a profile link books «مع» a named lawyer", () => {
   assert.match(wizard, /\{bookedLawyer \? bookedLawyer\.name : "يحدد من قبل المنصة"\}/);
   // the server is still named the lawyer only for a profile link (unchanged)
   assert.match(wizard, /\.\.\.\(path === "lawyer" && urlLawyerId && fromProfileLink \? \{ lawyer: urlLawyerId \} : \{\}\),/);
+});
+
+test("D-11: the shared intake and wallet link only where the account may go", () => {
+  for (const t of ["individual", "corporate", "micro"]) {
+    assert.equal(isRouteAllowedFor(DASHBOARD_HOME_HREF, t), true, `/dashboard × ${t}`);
+    assert.equal(isRouteAllowedFor("/dashboard/client/consultation/new", t), true, t);
+    const docs = intakeDocumentsLink(t);
+    if (docs) assert.equal(isRouteAllowedFor(docs.href, t), true, `${docs.href} × ${t}`);
+  }
+  assert.deepEqual(intakeDocumentsLink("individual"), { href: "/dashboard/client/documents", labelAr: "مستنداتي" });
+  assert.deepEqual(intakeDocumentsLink("corporate"), { href: "/dashboard/business/documents", labelAr: "خزنة وثائق الشركة" });
+  // micro has no open documents page yet (mockPagesHonesty GATED), and a loading session names none
+  assert.equal(intakeDocumentsLink("micro"), null);
+  assert.equal(intakeDocumentsLink(undefined), null);
+  const wizard = read(WIZARD);
+  assert.doesNotMatch(wizard, /href="\/dashboard\/client"/);
+  assert.doesNotMatch(wizard, /href="\/dashboard\/client\/documents"/);
+  assert.equal((wizard.match(/href=\{DASHBOARD_HOME_HREF\}/g) ?? []).length, 2, "the breadcrumb and «العودة للوحة التحكم»");
+  assert.match(wizard, /const docsLink = intakeDocumentsLink\(user\.userType\);/);
+  assert.match(wizard, /href=\{docsLink\.href\}/);
+  const wallet = read("app/dashboard/client/wallet/page.tsx");
+  assert.doesNotMatch(wallet, /href="\/dashboard\/client"/);
+  assert.match(wallet, /href=\{DASHBOARD_HOME_HREF\}/);
 });

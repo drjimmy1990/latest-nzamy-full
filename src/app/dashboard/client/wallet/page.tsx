@@ -22,6 +22,7 @@ import { apiGet, isSupabaseMode } from "@/lib/services/api";
 import IndividualTopupCard from "@/components/payments/IndividualTopupCard";
 import { useIndividualTopup } from "@/hooks/useIndividualTopup";
 import { WALLET_TOPUP_BELOW_AR } from "@/lib/payments/individualTopup";
+import { DASHBOARD_HOME_HREF } from "../_intakeLinks";
 
 // ─── Types & Data ─────────────────────────────────────────────────────────────
 // These are the shapes /api/v1/wallet sends. `descEn` is optional: the DB
@@ -357,7 +358,9 @@ export default function WalletPage() {
 
         {/* ── Breadcrumb ── */}
         <div className="flex items-center gap-2 text-xs text-zinc-400">
-          <Link href="/dashboard/client" className="hover:text-emerald-600 transition-colors">
+          {/* D-11: this page is also /dashboard/micro/wallet — /dashboard
+              sends each account to its own home. */}
+          <Link href={DASHBOARD_HOME_HREF} className="hover:text-emerald-600 transition-colors">
             لوحة التحكم
           </Link>
           <span>/</span>
