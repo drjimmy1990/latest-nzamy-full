@@ -30,6 +30,8 @@ import {
   InvoicePrintDocument, VoidedInvoicesList, type FinanceInvoice,
 } from "./_components/invoiceTools";
 import { LedgerTabBody } from "@/components/dashboard/financeLedger/FinanceLedgerTabs";
+import { statementReference } from "@/lib/finance/invoiceMessage";
+import { invoiceMatchesSearch, vatIncludedRiyals } from "@/lib/finance/financePageRules";
 import { latinAmountInput } from "@/lib/forms/latinDigits";
 
 /** Owner ٤٣٠: the label every fee statement carries (not a ZATCA e-invoice). DB/API names stay «invoice». */
@@ -198,7 +200,7 @@ export default function FinancePage() {
       })
       .catch((err: any) => {
         console.error("[finance] load failed:", err);
-        setLoadError("تعذّرت قراءة بياناتك المالية من الخادم، فلا تُعرض أي أرقام على هذه الشاشة. هذا عطل في القراءة وليس معناه أنك لم تُصدر فواتير — أعد المحاولة.");
+        setLoadError("تعذّرت قراءة بياناتك المالية من الخادم، فلا تُعرض أي أرقام على هذه الشاشة. هذا عطل في القراءة وليس معناه أنك لم تُصدر بيانات أتعاب — أعد المحاولة.");
         // القراءة فشلت فلا عدد معلوماً: تُمسح الأعداد كما تبقى القوائم فارغة،
         // حتى لا يبقى «من ٧٤٠» من قراءة سابقة معلّقاً فوق شاشة لا تعرض شيئاً.
         setInvoicesTotal(null);
@@ -260,6 +262,10 @@ export default function FinancePage() {
   const [newInvClientType, setNewInvClientType] = useState<"" | "individual" | "company">("");
   const [clientCases, setClientCases] = useState<Array<{ id: string; title: string }>>([]);
   const [newInvCaseId, setNewInvCaseId] = useState("");
+  // A-24: a read behind the issue form that failed — said in the form with a
+  // retry. The list stays unread (null), so the retry or the next open reads
+  // it again instead of keeping an empty picker that looks like "no clients".
+  const [pickerFailed, setPickerFailed] = useState<{ clients?: boolean; contracts?: boolean; cases?: boolean }>({});
 
   // نافذة تسجيل التحصيل (نقداً أو تحويل بنكي) — الفاتورة المستهدفة وحالتها
   const [collectTarget, setCollectTarget] = useState<any | null>(null);
@@ -291,6 +297,9 @@ export default function FinancePage() {
   // يخلط أتعاباً كاملة مع «متبقي» الفواتير الجزئية في مقام واحد، فيعلن نسبة
   // تحصيل تخالف بطاقة المؤشر التي تبعد عنها عشرين بكسلاً.
   const totalAll         = useMemo(() => invoices.reduce((s, b) => s + (Number(b.totalFee) || 0), 0), [invoices]);
+  // A-23: totalFee is what the client owes, VAT included where the statement
+  // carries it; this is that VAT, from each statement's own snapshot.
+  const vatIncluded = useMemo(() => vatIncludedRiyals(invoices), [invoices]);
   const totalCollected   = useMemo(() => invoices.reduce((s, b) => s + (Number(b.paidAmount) || 0), 0), [invoices]);
   const pendingRemainder = useMemo(() => invoices.filter(i => i.status === "pending").reduce((s, b) => s + remainderOf(b), 0), [invoices]);
   const partialRemainder = useMemo(() => invoices.filter(i => i.status === "partial").reduce((s, b) => s + remainderOf(b), 0), [invoices]);
@@ -323,8 +332,8 @@ export default function FinancePage() {
 
   const chartData = period === "quarterly" ? quarterlyData : period === "annual" ? annualData : monthlyData;
   const chartScopeLabel =
-    period === "quarterly" ? "آخر أربعة أرباع فيها فواتير"
-    : period === "annual"  ? "آخر خمس سنوات فيها فواتير"
+    period === "quarterly" ? "آخر أربعة أرباع فيها بيانات أتعاب"
+    : period === "annual"  ? "آخر خمس سنوات فيها بيانات أتعاب"
     : "آخر ستة أشهر";
 
   // ── تصفية الفواتير ──
@@ -333,7 +342,8 @@ export default function FinancePage() {
   const filteredInvoices = useMemo(() =>
     invoices.filter(inv => {
       const ms = filter === "all" || inv.status === filter;
-      const mq = !search || inv.client.includes(search) || inv.desc.includes(search) || inv.id.includes(search);
+      // A-54: also the reference the client receives, in any letter case.
+      const mq = invoiceMatchesSearch(inv, search);
       return ms && mq;
     }).sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? ""))),
   [invoices, filter, search]);
@@ -345,7 +355,15 @@ export default function FinancePage() {
     // بعد انقطاع رد يبقى المفتاح نفسه؛ وإلا نموذج جديد بمفتاح جديد.
     if (!createUncertain || !createKey) setCreateKey(newCollectKey());
     setIsInvoiceModalOpen(true);
+    loadPickers();
+    // N01-8: القضايا تُعرض حتى قبل اختيار موكّل.
+    if (isSupabaseMode && !newInvClientId && clientCases.length === 0) loadCases("");
+  };
+
+  // ── A-24: قراءات النموذج (الموكلون والعقود) — الفشل يُقال ولا يُعرض فراغاً ──
+  const loadPickers = () => {
     if (isSupabaseMode && crmClients === null) {
+      setPickerFailed((f) => ({ ...f, clients: false }));
       apiGet<{ data?: CrmClientRow[] }>("/api/v1/lawyer/clients", undefined, { timeoutMs: READ_TIMEOUT_MS })
         .then((res) =>
           setCrmClients(
@@ -368,20 +386,33 @@ export default function FinancePage() {
         )
         .catch((err) => {
           console.error("[finance] CRM clients read failed:", err);
-          setCrmClients([]);
+          setPickerFailed((f) => ({ ...f, clients: true }));
         });
     }
     if (isSupabaseMode && crmContracts === null) {
-      getContracts({ limit: 200 }).then((read) => {
-        const listed: ContractOption[] = read.ok
-          ? read.items.map((k) => ({ id: k.id, title: k.title || "عقد بدون عنوان", lawyerClientId: k.lawyerClientId, valueSar: k.valueSar }))
-          : [];
-        // A contract already put here (opened from «إصدار بيان أتعاب») stays.
-        setCrmContracts((prev) => [...listed, ...(prev ?? []).filter((p) => !listed.some((k) => k.id === p.id))]);
-      });
+      setPickerFailed((f) => ({ ...f, contracts: false }));
+      getContracts({ limit: 200 })
+        .then((read) => {
+          if (!read.ok) {
+            setPickerFailed((f) => ({ ...f, contracts: true }));
+            return;
+          }
+          const listed: ContractOption[] = read.items.map((k) => ({ id: k.id, title: k.title || "عقد بدون عنوان", lawyerClientId: k.lawyerClientId, valueSar: k.valueSar }));
+          // A contract already put here (opened from «إصدار بيان أتعاب») stays.
+          setCrmContracts((prev) => [...listed, ...(prev ?? []).filter((p) => !listed.some((k) => k.id === p.id))]);
+        })
+        .catch((err) => {
+          console.error("[finance] contracts read failed:", err);
+          setPickerFailed((f) => ({ ...f, contracts: true }));
+        });
     }
-    // N01-8: القضايا تُعرض حتى قبل اختيار موكّل.
-    if (isSupabaseMode && !newInvClientId && clientCases.length === 0) loadCases("");
+  };
+
+  const retryPickers = () => {
+    const casesFailed = pickerFailed.cases === true;
+    setPickerFailed({});
+    loadPickers();
+    if (casesFailed) loadCases(newInvClientId);
   };
 
   // ── قضايا المحامي (كلها، أو قضايا موكّل واحد) ──
@@ -389,6 +420,7 @@ export default function FinancePage() {
   const loadCases = (clientId: string) => {
     if (!isSupabaseMode) return;
     casesFor.current = clientId;
+    setPickerFailed((f) => ({ ...f, cases: false }));
     apiGet<{ data?: CaseRow[] }>(
       "/api/v1/service-requests",
       { receiver: "lawyer", ...(clientId ? { lawyer_client_id: clientId } : {}), limit: 100 },
@@ -405,7 +437,10 @@ export default function FinancePage() {
             .map((r) => ({ id: String(r.id), title: String(r.title ?? "") })),
         ),
       )
-      .catch((err) => console.error("[finance] client cases read failed:", err));
+      .catch((err) => {
+        console.error("[finance] client cases read failed:", err);
+        if (casesFor.current === clientId) setPickerFailed((f) => ({ ...f, cases: true }));
+      });
   };
 
   // ── اختيار موكّل من الدليل: تُقرأ قضاياه ليختار المحامي إحداها ──
@@ -765,7 +800,7 @@ export default function FinancePage() {
                   ? "تجريبي — لا خصم حقيقي"
                   : "غير متاحة لحسابك حالياً",
             tone: payments.status === "live" ? "emerald" : "amber",
-            text: "الدفع الإلكتروني لباقات نظامي عبر ميسّر. منفصل تماماً عن فواتير موكليك.",
+            text: "الدفع الإلكتروني لباقات نظامي عبر ميسّر. منفصل تماماً عن بيانات أتعاب موكليك.",
           },
           {
             icon: Wallet,
@@ -1039,10 +1074,10 @@ export default function FinancePage() {
                         داخلاً) كأنها مصروفات، والثانية تطرحها من الأرباح. */}
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                       {[
-                        { label: "إجمالي الأتعاب المفوترة", value: totalAll, icon: ChartLine, color: "text-emerald-500", bg: "bg-emerald-500/10 dark:bg-emerald-500/25" },
+                        { label: "إجمالي الأتعاب المفوترة (شاملة الضريبة)", value: totalAll, icon: ChartLine, color: "text-emerald-500", bg: "bg-emerald-500/10 dark:bg-emerald-500/25" },
                         { label: "المبالغ المحصّلة فعلياً", value: totalCollected, icon: TrendUp, color: "text-[#C8A762]", bg: "bg-[#C8A762]/10 dark:bg-[#C8A762]/20", pct: `${collectedPct}% التحصيل`, pulse: true },
                         { label: "متبقٍ تحت التحصيل", value: pendingRemainder + partialRemainder, icon: Clock, color: "text-amber-500", bg: "bg-amber-500/10 dark:bg-amber-500/20" },
-                        { label: "متبقٍ على فواتير متأخرة", value: overdueRemainder, icon: Warning, color: "text-red-500", bg: "bg-red-500/10 dark:bg-red-500/20" },
+                        { label: "متبقٍ على بيانات أتعاب متأخرة", value: overdueRemainder, icon: Warning, color: "text-red-500", bg: "bg-red-500/10 dark:bg-red-500/20" },
                       ].map((k, i) => {
                         const Icon = k.icon;
                         return (
@@ -1082,14 +1117,14 @@ export default function FinancePage() {
                     <div className={`${cardCls} p-6 space-y-4`}>
                       <div className="space-y-1">
                         <p className={`text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>توزيع الأتعاب حسب طبيعة السداد</p>
-                        <p className={`text-[10px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>نِسَب من إجمالي الأتعاب المفوترة ({totalAll.toLocaleString()} ر.س)</p>
+                        <p className={`text-[10px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>نِسَب من إجمالي الأتعاب المفوترة شاملة الضريبة ({totalAll.toLocaleString()} ر.س)</p>
                       </div>
                       <div className="space-y-4 pt-2">
                         {[
                           { label: "أتعاب محصّلة فعلياً", value: totalCollected, color: "bg-emerald-500" },
-                          { label: "متبقٍ على فواتير مسدّدة جزئياً", value: partialRemainder, color: "bg-blue-400" },
-                          { label: "متبقٍ على فواتير معلقة", value: pendingRemainder, color: "bg-amber-400" },
-                          { label: "متبقٍ على فواتير متأخرة", value: overdueRemainder, color: "bg-red-500" },
+                          { label: "متبقٍ على بيانات أتعاب مسدّدة جزئياً", value: partialRemainder, color: "bg-blue-400" },
+                          { label: "متبقٍ على بيانات أتعاب معلقة", value: pendingRemainder, color: "bg-amber-400" },
+                          { label: "متبقٍ على بيانات أتعاب متأخرة", value: overdueRemainder, color: "bg-red-500" },
                         ].map(row => {
                           const pct = totalAll > 0 ? Math.round((row.value / totalAll) * 100) : 0;
                           return (
@@ -1130,7 +1165,7 @@ export default function FinancePage() {
                           <div className="space-y-0.5">
                             <p className={`text-[13px] font-bold ${isDark ? "text-zinc-200" : "text-slate-800"}`}>مستحقات متأخرة معلقة</p>
                             <p className={`text-[11px] ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-                              متبقٍ على فواتير متأخرة بقيمة <strong className="font-mono text-xs">{overdueRemainder.toLocaleString()} ر.س</strong>. متابعة العميل تتم خارج المنصة — لا تُرسل المنصة تذكيرات سداد.
+                              متبقٍ على بيانات أتعاب متأخرة بقيمة <strong className="font-mono text-xs">{overdueRemainder.toLocaleString()} ر.س</strong>. متابعة العميل تتم خارج المنصة — لا تُرسل المنصة تذكيرات سداد.
                             </p>
                           </div>
                         </div>
@@ -1215,7 +1250,7 @@ export default function FinancePage() {
                       >
                         {/* التمييز مهم: «لا توجد نتائج للفلتر» غير «لم تُصدر فاتورة قط». */}
                         {hasInvoices
-                          ? "لا توجد فواتير مطابقة لمعايير البحث والتصفية المحددة."
+                          ? "لا توجد بيانات أتعاب مطابقة لمعايير البحث والتصفية المحددة."
                           : "لم يصدر أي بيان أتعاب بعد."}
                       </motion.div>
                     ) : (
@@ -1263,7 +1298,7 @@ export default function FinancePage() {
                                       )}
                                       <span className="flex items-center gap-1"><CalendarBlank size={11} /> {inv.date}</span>
                                       <span>·</span>
-                                      <span className="font-mono">{inv.id}</span>
+                                      <span className="font-mono" title={inv.id}>{statementReference(inv.id)}</span>
                                     </div>
 
                                     {inv.status === "partial" && (
@@ -1408,7 +1443,7 @@ export default function FinancePage() {
                 className="space-y-6"
               >
                 {!hasInvoices ? (
-                  <EmptyCard cardCls={cardCls} text="لا توجد فواتير لتلخيصها بعد." />
+                  <EmptyCard cardCls={cardCls} text="لا توجد بيانات أتعاب لتلخيصها بعد." />
                 ) : (
                   <div className={`${cardCls} p-6 md:p-8 space-y-6 shadow-xl shadow-slate-200/20 dark:shadow-none`}>
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-zinc-200/50 dark:border-white/[0.06] pb-4">
@@ -1430,10 +1465,11 @@ export default function FinancePage() {
 
                     <div className="space-y-2">
                       {[
-                        { label: "إجمالي الأتعاب المقيدة في بيانات الأتعاب", value: totalAll, indent: false, muted: false },
+                        { label: "إجمالي الأتعاب المقيدة في بيانات الأتعاب (شاملة الضريبة)", value: totalAll, indent: false, muted: false, highlight: false },
+                        ...(vatIncluded > 0 ? [{ label: "منها ضريبة القيمة المضافة", value: vatIncluded, indent: true, muted: true, highlight: false }] : []),
                         { label: "الأتعاب المحصلة فعلياً (نقداً أو تحويلاً بنكياً)", value: totalCollected, indent: true, muted: false, highlight: true },
-                        { label: "المتبقي على فواتير معلقة وجزئية", value: pendingRemainder + partialRemainder, indent: true, muted: true },
-                        { label: "المتبقي على فواتير متأخرة", value: overdueRemainder, indent: true, muted: true },
+                        { label: "المتبقي على بيانات أتعاب معلقة وجزئية", value: pendingRemainder + partialRemainder, indent: true, muted: true },
+                        { label: "المتبقي على بيانات أتعاب متأخرة", value: overdueRemainder, indent: true, muted: true },
                       ].map(row => (
                         <div key={row.label} className={`flex items-center justify-between py-2.5 ${row.indent ? "ps-5 border-dashed" : ""} border-b ${isDark ? "border-white/[0.03]" : "border-slate-50"} ${row.highlight ? "bg-emerald-500/[0.02] dark:bg-emerald-500/[0.04] px-2 rounded-xl" : ""}`}>
                           <span className={`text-[12px] ${row.highlight ? "font-bold text-emerald-500" : row.muted ? isDark ? "text-zinc-500" : "text-slate-400" : isDark ? "text-zinc-300" : "text-slate-700"}`}>{row.label}</span>
@@ -1448,8 +1484,9 @@ export default function FinancePage() {
                     }`}>
                       <Warning size={14} weight="fill" className="flex-shrink-0 mt-0.5" />
                       <span>
-                        هذا ملخص تحصيل وليس قائمة أرباح وخسائر: المنصة لا تسجّل مصروفات المكتب ولا ضريبة القيمة المضافة،
-                        فلا يمكن احتساب صافي ربح أو هامش منها. احتساب الأرباح والإقرار الضريبي يتمّان في دفاتر مكتبك.
+                        هذا ملخص تحصيل وليس قائمة أرباح وخسائر: المبالغ أعلاه شاملة ضريبة القيمة المضافة كما صدرت في كل بيان أتعاب،
+                        ومصروفات المكتب تُسجَّل في تبويب «المصروفات» ولا تُطرح منها، فلا يُحتسب هنا صافي ربح ولا هامش.
+                        احتساب الأرباح والإقرار الضريبي يتمّان في دفاتر مكتبك.
                       </span>
                     </div>
                   </div>
@@ -1550,6 +1587,21 @@ export default function FinancePage() {
                     onSubmit={handleCreateInvoice}
                     className="space-y-4"
                   >
+                    {/* A-24: قائمة لم تُقرأ لا تُعرض فارغة كأنها لا شيء */}
+                    {(pickerFailed.clients || pickerFailed.contracts || pickerFailed.cases) && (
+                      <div role="alert" className={`flex flex-wrap items-center gap-2 rounded-2xl border px-4 py-3 text-[11px] font-bold ${
+                        isDark ? "border-amber-500/20 bg-amber-900/10 text-amber-400" : "border-amber-200 bg-amber-50 text-amber-700"
+                      }`}>
+                        <Warning size={14} weight="fill" className="flex-shrink-0" />
+                        <span className="flex-1 min-w-0">
+                          تعذّر تحميل {[pickerFailed.clients && "دليل الموكلين", pickerFailed.contracts && "العقود", pickerFailed.cases && "القضايا"].filter(Boolean).join(" و")}، فلا تظهر في القوائم أدناه.
+                        </span>
+                        <button type="button" onClick={retryPickers} className="underline underline-offset-2">
+                          إعادة المحاولة
+                        </button>
+                      </div>
+                    )}
+
                     {/* الموكّل من الدليل (CODE-F21): الاسم والنوع يقرؤهما الخادم من البطاقة */}
                     {crmClients && crmClients.length > 0 && (
                       <div className="space-y-1.5">
@@ -1831,7 +1883,7 @@ export default function FinancePage() {
                   <div className={`rounded-2xl border p-4 space-y-2 ${isDark ? "border-white/[0.06] bg-zinc-900/50" : "border-slate-200 bg-slate-50"}`}>
                     <div className="flex items-center justify-between gap-3">
                       <span className={`text-[12px] font-black truncate ${isDark ? "text-zinc-200" : "text-slate-800"}`}>{liveCollectTarget.client}</span>
-                      <span className={`text-[9px] font-mono ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{liveCollectTarget.id}</span>
+                      <span className={`text-[9px] font-mono ${isDark ? "text-zinc-600" : "text-slate-400"}`} title={liveCollectTarget.id}>{statementReference(liveCollectTarget.id)}</span>
                     </div>
                     <div className={`flex items-center justify-between text-[11px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
                       <span>إجمالي بيان الأتعاب</span>
