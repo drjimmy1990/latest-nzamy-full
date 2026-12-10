@@ -42,13 +42,15 @@ export default function PlatformReviewForm({ isDark }: { isDark: boolean }) {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // A failed read stays said until a read succeeds, so a retry never flashes
+  // the empty form while it waits.
   const loadMine = useCallback(async (isAlive: () => boolean = () => true) => {
-    setReadFailed(false);
     try {
       const res = await fetch(PLATFORM_REVIEWS_MINE_ENDPOINT, { cache: "no-store" });
       if (!res.ok) throw new Error(`mine ${res.status}`);
       const j = (await res.json()) as { review?: Mine | null; unavailable?: boolean };
       if (!isAlive()) return;
+      setReadFailed(false);
       setUnavailable(j.unavailable === true);
       const r = j.review ?? null;
       setMine(r);

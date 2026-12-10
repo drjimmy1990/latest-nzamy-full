@@ -28,6 +28,9 @@ test("A-59: a failed read of my platform review shows an error and retry, never 
   assert.match(src, /if \(!res\.ok\) throw new Error/);
   assert.match(src, /setReadFailed\(true\);/);
   assert.match(src, /if \(readFailed\) \{/);
+  // the failure stays on screen until a read succeeds (no empty-form flash on retry)
+  const load = src.slice(src.indexOf("const loadMine = useCallback"), src.indexOf("void loadMine(() => alive)"));
+  assert.ok(load.length > 0 && load.indexOf("setReadFailed(false)") > load.indexOf("await res.json()"), "cleared only after a good answer");
   assert.match(src, /تعذّر قراءة رأيك الحالي/);
   assert.match(src, /onClick=\{\(\) => void loadMine\(\)\}/);
 });

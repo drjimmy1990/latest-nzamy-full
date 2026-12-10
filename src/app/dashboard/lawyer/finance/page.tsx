@@ -1074,7 +1074,7 @@ export default function FinancePage() {
                         داخلاً) كأنها مصروفات، والثانية تطرحها من الأرباح. */}
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                       {[
-                        { label: "إجمالي الأتعاب المفوترة (شاملة الضريبة)", value: totalAll, icon: ChartLine, color: "text-emerald-500", bg: "bg-emerald-500/10 dark:bg-emerald-500/25" },
+                        { label: vatIncluded > 0 ? "إجمالي الأتعاب المفوترة (شاملة الضريبة)" : "إجمالي الأتعاب المفوترة", value: totalAll, icon: ChartLine, color: "text-emerald-500", bg: "bg-emerald-500/10 dark:bg-emerald-500/25" },
                         { label: "المبالغ المحصّلة فعلياً", value: totalCollected, icon: TrendUp, color: "text-[#C8A762]", bg: "bg-[#C8A762]/10 dark:bg-[#C8A762]/20", pct: `${collectedPct}% التحصيل`, pulse: true },
                         { label: "متبقٍ تحت التحصيل", value: pendingRemainder + partialRemainder, icon: Clock, color: "text-amber-500", bg: "bg-amber-500/10 dark:bg-amber-500/20" },
                         { label: "متبقٍ على بيانات أتعاب متأخرة", value: overdueRemainder, icon: Warning, color: "text-red-500", bg: "bg-red-500/10 dark:bg-red-500/20" },
@@ -1117,7 +1117,7 @@ export default function FinancePage() {
                     <div className={`${cardCls} p-6 space-y-4`}>
                       <div className="space-y-1">
                         <p className={`text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>توزيع الأتعاب حسب طبيعة السداد</p>
-                        <p className={`text-[10px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>نِسَب من إجمالي الأتعاب المفوترة شاملة الضريبة ({totalAll.toLocaleString()} ر.س)</p>
+                        <p className={`text-[10px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>نِسَب من إجمالي الأتعاب المفوترة{vatIncluded > 0 ? " شاملة الضريبة" : ""} ({totalAll.toLocaleString()} ر.س)</p>
                       </div>
                       <div className="space-y-4 pt-2">
                         {[
@@ -1465,7 +1465,7 @@ export default function FinancePage() {
 
                     <div className="space-y-2">
                       {[
-                        { label: "إجمالي الأتعاب المقيدة في بيانات الأتعاب (شاملة الضريبة)", value: totalAll, indent: false, muted: false, highlight: false },
+                        { label: vatIncluded > 0 ? "إجمالي الأتعاب المقيدة في بيانات الأتعاب (شاملة الضريبة)" : "إجمالي الأتعاب المقيدة في بيانات الأتعاب", value: totalAll, indent: false, muted: false, highlight: false },
                         ...(vatIncluded > 0 ? [{ label: "منها ضريبة القيمة المضافة", value: vatIncluded, indent: true, muted: true, highlight: false }] : []),
                         { label: "الأتعاب المحصلة فعلياً (نقداً أو تحويلاً بنكياً)", value: totalCollected, indent: true, muted: false, highlight: true },
                         { label: "المتبقي على بيانات أتعاب معلقة وجزئية", value: pendingRemainder + partialRemainder, indent: true, muted: true },

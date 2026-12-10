@@ -58,11 +58,12 @@ test("A-54 page: the filter uses the helper and rows show the client's reference
   assert.match(page, /title=\{liveCollectTarget\.id\}>\{statementReference\(liveCollectTarget\.id\)\}<\/span>/);
 });
 
-test("A-23 page: totals say they include VAT and the VAT line is shown", () => {
+test("A-23 page: totals say they include VAT only when they do, and the VAT line is shown", () => {
   assert.match(page, /const vatIncluded = useMemo\(\(\) => vatIncludedRiyals\(invoices\), \[invoices\]\);/);
-  assert.match(page, /label: "إجمالي الأتعاب المفوترة \(شاملة الضريبة\)"/);
-  assert.match(page, /label: "إجمالي الأتعاب المقيدة في بيانات الأتعاب \(شاملة الضريبة\)"/);
-  assert.match(page, /label: "منها ضريبة القيمة المضافة"/);
+  assert.match(page, /label: vatIncluded > 0 \? "إجمالي الأتعاب المفوترة \(شاملة الضريبة\)" : "إجمالي الأتعاب المفوترة"/);
+  assert.match(page, /label: vatIncluded > 0 \? "إجمالي الأتعاب المقيدة في بيانات الأتعاب \(شاملة الضريبة\)" : "إجمالي الأتعاب المقيدة في بيانات الأتعاب"/);
+  assert.match(page, /\{vatIncluded > 0 \? " شاملة الضريبة" : ""\}/);
+  assert.match(page, /\.\.\.\(vatIncluded > 0 \? \[\{ label: "منها ضريبة القيمة المضافة"/);
   assert.doesNotMatch(page, /المنصة لا تسجّل مصروفات المكتب ولا ضريبة القيمة المضافة/);
 });
 
