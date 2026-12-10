@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import {
@@ -42,6 +42,15 @@ import ReviewForm from "@/components/reviews/ReviewForm";
 // tooltip and the copy button in the detail modal.
 import { orderReference } from "@/lib/services/orderReference";
 import MarketPriorityStatus from "@/components/marketplace/MarketPriorityStatus";
+import { submittedRequestFrom } from "./_submittedNotice";
+
+// The query string never changes under this page without a navigation, so the
+// store has nothing to subscribe to; the server snapshot is "" (no notice).
+// The same read /dashboard/client/services uses for `?cat=`.
+const noSubscription = () => () => {};
+
+/** C-21: the one sentence a copy button shows when the clipboard refused. */
+const COPY_FAILED_AR = "تعذّر النسخ — انسخ النص يدوياً.";
 
 // ─── Status config ────────────────────────────────────────────────────────────
 const STATUS_CFG: Record<WorkflowRequestStatus, {
@@ -171,13 +180,19 @@ function RequestCard({
   onCancel,
   onSelect,
   cancelling,
+  highlighted,
 }: {
   req: WorkflowRequest;
   onCancel: (id: string) => void;
   onSelect: (req: WorkflowRequest) => void;
   /** A cancel for THIS request is in flight — the button says so and refuses a second click. */
   cancelling: boolean;
+  /** C-15: the request the form just sent — its card is marked. */
+  highlighted: boolean;
 }) {
+  // C-08 (audit 2026-12-10): a client cannot undo a cancel, so the first
+  // press only asks — the same two steps as /ai/orders/[id] (OrderActions).
+  const [confirming, setConfirming] = useState(false);
   const status = statusCfg(req.status);
   const type   = typeCfg(req.type, req.metadata);
   const CatIcon    = type.icon;
@@ -189,7 +204,11 @@ function RequestCard({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       onClick={() => onSelect(req)}
-      className="bg-white dark:bg-[#161b22] rounded-2xl border border-gray-100 dark:border-white/8 p-5 hover:shadow-md transition-all cursor-pointer hover:border-[#0B3D2E]/30 dark:hover:border-emerald-500/30 group"
+      className={`bg-white dark:bg-[#161b22] rounded-2xl border p-5 hover:shadow-md transition-all cursor-pointer hover:border-[#0B3D2E]/30 dark:hover:border-emerald-500/30 group ${
+        highlighted
+          ? "border-emerald-400 ring-2 ring-emerald-400/30 dark:border-emerald-500/60"
+          : "border-gray-100 dark:border-white/8"
+      }`}
     >
       <div className="flex items-start gap-4">
         {/* Type icon */}
@@ -261,15 +280,36 @@ function RequestCard({
               <StatusIcon size={12} weight="fill" /> {status.label}
             </span>
             {(req.status === "pending_assignment" || req.status === "pending_payment" || req.status === "draft") ? (
-              <button
-                onClick={(e) => { e.stopPropagation(); onCancel(req.id); }}
-                disabled={cancelling}
-                className="text-xs text-red-500 hover:text-red-600 dark:hover:text-red-400 transition-colors mr-auto font-bold border border-red-100 dark:border-red-900/30 px-3 py-1 rounded-xl bg-red-50/50 dark:bg-red-900/10 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {cancelling ? "جارٍ الإلغاء…" : "إلغاء الطلب"}
-              </button>
+              confirming && !cancelling ? (
+                <div className="ms-auto flex flex-wrap items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                  <span className="text-[11px] text-red-600 dark:text-red-400">لا يمكن التراجع عن الإلغاء بعد تأكيده.</span>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setConfirming(false); onCancel(req.id); }}
+                    className="text-xs font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1 rounded-xl"
+                  >
+                    تأكيد الإلغاء
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setConfirming(false); }}
+                    className="text-xs font-bold text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 px-3 py-1 rounded-xl"
+                  >
+                    تراجع
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setConfirming(true); }}
+                  disabled={cancelling}
+                  className="text-xs text-red-500 hover:text-red-600 dark:hover:text-red-400 transition-colors ms-auto font-bold border border-red-100 dark:border-red-900/30 px-3 py-1 rounded-xl bg-red-50/50 dark:bg-red-900/10 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {cancelling ? "جارٍ الإلغاء…" : "إلغاء الطلب"}
+                </button>
+              )
             ) : (
-              <span className="text-xs text-[#0B3D2E] dark:text-emerald-400 font-bold opacity-70 group-hover:opacity-100 transition-all mr-auto flex items-center gap-1 bg-[#0B3D2E]/5 dark:bg-emerald-500/10 px-3 py-1 rounded-xl hover:scale-105 active:scale-95">
+              <span className="text-xs text-[#0B3D2E] dark:text-emerald-400 font-bold opacity-70 group-hover:opacity-100 transition-all ms-auto flex items-center gap-1 bg-[#0B3D2E]/5 dark:bg-emerald-500/10 px-3 py-1 rounded-xl hover:scale-105 active:scale-95">
                 معاينة <ArrowLeft size={12} className="rtl:rotate-180" />
               </span>
             )}
@@ -294,6 +334,10 @@ interface RequestDetailModalProps {
 function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewed, isDark }: RequestDetailModalProps) {
   const [copied, setCopied] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
+  /** C-21: which copy the clipboard refused, if any — never shown as «تم». */
+  const [copyFailed, setCopyFailed] = useState<"text" | "ref" | null>(null);
+  /** C-08: «إلغاء هذا الطلب» asks once before it cancels. */
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
   if (!req) return null;
 
@@ -302,10 +346,17 @@ function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewe
   const CatIcon = type.icon;
   const premium = isPremiumServiceOrder(req);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(req.description || "");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  // C-21 (audit 2026-12-10): writeText is a promise the browser may reject
+  // (no permission, no secure context). «تم» follows the copy, not the click.
+  const handleCopy = async () => {
+    setCopyFailed(null);
+    try {
+      await navigator.clipboard.writeText(req.description || "");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopyFailed("text");
+    }
   };
 
   // Copies the SHORT reference, not the UUID — the same choice
@@ -314,10 +365,15 @@ function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewe
   // (matchesOrderReference), so copying the 36-character id would hand them
   // the string this change exists to stop showing.
   const reference = orderReference(req.id) || req.id;
-  const handleCopyRef = () => {
-    navigator.clipboard.writeText(reference);
-    setCopiedRef(true);
-    setTimeout(() => setCopiedRef(false), 2000);
+  const handleCopyRef = async () => {
+    setCopyFailed(null);
+    try {
+      await navigator.clipboard.writeText(reference);
+      setCopiedRef(true);
+      setTimeout(() => setCopiedRef(false), 2000);
+    } catch {
+      setCopyFailed("ref");
+    }
   };
 
   // The 1200 ms `setTimeout` that used to wrap this, and the `downloading`
@@ -378,7 +434,7 @@ function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewe
           {/* Close button */}
           <button
             onClick={onClose}
-            className="absolute top-4 left-4 p-2 rounded-full hover:bg-gray-100 dark:hover:bg-white/5 text-gray-400 hover:text-gray-600 dark:hover:text-white transition-colors"
+            className="absolute top-4 end-4 p-2 rounded-full hover:bg-gray-100 dark:hover:bg-white/5 text-gray-400 hover:text-gray-600 dark:hover:text-white transition-colors"
           >
             <X size={18} weight="bold" />
           </button>
@@ -418,6 +474,9 @@ function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewe
                       : <Copy size={12} weight="bold" />}
                   </button>
                 </p>
+                {copyFailed === "ref" && (
+                  <p role="alert" className="mt-1 text-[11px] text-red-600 dark:text-red-400">{COPY_FAILED_AR}</p>
+                )}
               </div>
             </div>
 
@@ -530,6 +589,9 @@ function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewe
                   </motion.button>
                 </div>
               )}
+              {copyFailed === "text" && (
+                <p role="alert" className="mt-2 text-[11px] text-red-600 dark:text-red-400">{COPY_FAILED_AR}</p>
+              )}
             </div>
 
             {/* Audit Trail Timeline.
@@ -547,11 +609,11 @@ function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewe
                 سجل النشاط والتحديثات
               </h3>
 
-              <div className="relative border-r-2 border-gray-100 dark:border-white/5 mr-3 space-y-4">
+              <div className="relative border-s-2 border-gray-100 dark:border-white/5 ms-3 space-y-4">
                 {req.auditTrail.map((event, index) => (
-                  <div key={index} className="relative pr-6">
+                  <div key={index} className="relative ps-6">
                     {/* Circle bullet */}
-                    <span className={`absolute -right-[7px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#161b22] ${
+                    <span className={`absolute -start-[7px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-[#161b22] ${
                       index === 0 ? "bg-[#0B3D2E] dark:bg-emerald-400 animate-pulse" : "bg-gray-300 dark:bg-gray-700"
                     }`} />
                     
@@ -589,17 +651,39 @@ function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewe
             )}
 
             {/* Bottom Actions */}
-            <div className="flex items-center gap-3 pt-6 mt-6 border-t border-gray-100 dark:border-white/5">
+            <div className="flex flex-wrap items-center gap-3 pt-6 mt-6 border-t border-gray-100 dark:border-white/5">
               {(req.status === "pending_assignment" || req.status === "pending_payment" || req.status === "draft") && (
-                <button
-                  onClick={() => {
-                    onCancel(req.id);
-                    onClose();
-                  }}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-red-200 dark:border-red-500/20 hover:border-transparent bg-red-50/50 dark:bg-red-500/10 hover:bg-red-500 text-red-600 dark:text-red-400 hover:text-white text-xs font-bold transition-all"
-                >
-                  إلغاء هذا الطلب
-                </button>
+                confirmingCancel ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-red-600 dark:text-red-400">لا يمكن التراجع عن الإلغاء بعد تأكيده.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmingCancel(false);
+                        onCancel(req.id);
+                        onClose();
+                      }}
+                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-all"
+                    >
+                      تأكيد الإلغاء
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingCancel(false)}
+                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 text-xs font-bold transition-all"
+                    >
+                      تراجع
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingCancel(true)}
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-red-200 dark:border-red-500/20 hover:border-transparent bg-red-50/50 dark:bg-red-500/10 hover:bg-red-500 text-red-600 dark:text-red-400 hover:text-white text-xs font-bold transition-all"
+                  >
+                    إلغاء هذا الطلب
+                  </button>
+                )
               )}
 
               {/*
@@ -622,7 +706,7 @@ function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewe
 
               <button
                 onClick={onClose}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B3D2E] text-white hover:bg-[#0a3328] text-xs font-bold transition-all mr-auto shadow-sm"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B3D2E] text-white hover:bg-[#0a3328] text-xs font-bold transition-all ms-auto shadow-sm"
               >
                 إغلاق المعاينة
               </button>
@@ -666,6 +750,19 @@ export default function MyRequestsPage() {
   const [truncatedAt, setTruncatedAt] = useState<number | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  // C-15 (audit 2026-12-10): the request form lands here with
+  // ?success=1&id=<id> once the server stored the request. Said once, with the
+  // card marked; dismissing it also drops the marker from the address so a
+  // reload does not announce it again.
+  const search = useSyncExternalStore(noSubscription, () => window.location.search, () => "");
+  const submittedId = submittedRequestFrom(search);
+  const [submittedDismissed, setSubmittedDismissed] = useState(false);
+  const dismissSubmitted = useCallback(() => {
+    setSubmittedDismissed(true);
+    try {
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+    } catch { /* the notice is hidden either way */ }
+  }, []);
 
   // Item 192 (U4). Read independently of the main list — a completed request
   // stays in `requests` forever, but it drops out of THIS list the moment it
@@ -912,14 +1009,35 @@ export default function MyRequestsPage() {
         </div>
       )}
 
+      {/* C-15: the request the form just sent. */}
+      {submittedId && !submittedDismissed && (
+        <div
+          role="status"
+          className="flex items-start gap-2 mb-4 rounded-xl border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50 dark:bg-emerald-900/15 px-4 py-3 text-xs font-bold text-emerald-800 dark:text-emerald-300"
+        >
+          <CheckCircle size={16} weight="fill" className="flex-shrink-0 mt-0.5" />
+          <span className="flex-1">
+            تم استلام طلبك — رقم الطلب <span dir="ltr">{orderReference(submittedId) || submittedId}</span>. يظهر في القائمة أدناه وتتابع حالته من هنا.
+          </span>
+          <button
+            type="button"
+            onClick={dismissSubmitted}
+            aria-label="إخفاء التنبيه"
+            className="flex-shrink-0 p-0.5 rounded-md hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
+          >
+            <X size={14} weight="bold" />
+          </button>
+        </div>
+      )}
+
       {/* Search */}
       <div className="relative mb-4">
-        <MagnifyingGlass size={15} className="absolute top-1/2 -translate-y-1/2 right-3.5 text-gray-400" />
+        <MagnifyingGlass size={15} className="absolute top-1/2 -translate-y-1/2 start-3.5 text-gray-400" />
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
           placeholder="ابحث في طلباتك..."
-          className="w-full rounded-xl bg-white dark:bg-[#161b22] border border-gray-200 dark:border-white/8 text-sm pr-10 pl-4 py-2.5 outline-none focus:ring-2 focus:ring-[#0B3D2E]/20 text-gray-900 dark:text-white placeholder:text-gray-400"
+          className="w-full rounded-xl bg-white dark:bg-[#161b22] border border-gray-200 dark:border-white/8 text-sm ps-10 pe-4 py-2.5 outline-none focus:ring-2 focus:ring-[#0B3D2E]/20 text-gray-900 dark:text-white placeholder:text-gray-400"
         />
       </div>
 
@@ -1051,6 +1169,7 @@ export default function MyRequestsPage() {
                 onCancel={handleCancel}
                 onSelect={setSelectedRequest}
                 cancelling={cancellingId === r.id}
+                highlighted={r.id === submittedId}
               />
             ))
           )}
@@ -1058,6 +1177,7 @@ export default function MyRequestsPage() {
       </div>
 
       <RequestDetailModal
+        key={selectedRequest?.id ?? "none"}
         req={selectedRequest}
         onClose={() => setSelectedRequest(null)}
         onCancel={handleCancel}
