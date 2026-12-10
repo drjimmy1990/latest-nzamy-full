@@ -2,6 +2,7 @@ import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
+import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { hijriLabelAr } from "@/lib/services/hijri";
 import { parseIsoDate, daysUntil } from "@/lib/services/deadlineEngine";
@@ -116,6 +117,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // Art. 18: the deadline radar is a court tool; a legal consultant does not plead.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
+    // B-05: a firm role that does not open «جلسات المكتب» changes no deadline either.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
+    if (firmRoleRefusal) return firmRoleRefusal;
     const { id } = await context.params;
 
     const { data: existing, error: fetchError } = await supabase

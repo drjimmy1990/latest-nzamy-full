@@ -646,6 +646,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     // (and so this PATCH's statutory-deadline hook never runs for him).
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
+    // B-05: a firm role that does not open «جلسات المكتب» records no outcome either.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
+    if (firmRoleRefusal) return firmRoleRefusal;
     const { caseId } = await context.params;
 
     const body = await request.json();
