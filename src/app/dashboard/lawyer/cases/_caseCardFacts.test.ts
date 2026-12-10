@@ -26,8 +26,8 @@ test("priority comes from metadata.priority; anything else is normal", () => {
 
 test("the stage line is the status in words — one per backend status", () => {
   assert.equal(caseStageLineOf("draft"), "مسودة");
-  assert.equal(caseStageLineOf("pending_payment"), "بانتظار الدفع");
-  assert.equal(caseStageLineOf("pending_assignment"), "بانتظار الإسناد");
+  assert.equal(caseStageLineOf("pending_payment"), "بانتظار السداد");
+  assert.equal(caseStageLineOf("pending_assignment"), "بانتظار التوجيه");
   assert.equal(caseStageLineOf("assigned"), "قيد العمل");
   assert.equal(caseStageLineOf("in_review"), "قيد المراجعة");
   assert.equal(caseStageLineOf("completed"), "مكتملة");

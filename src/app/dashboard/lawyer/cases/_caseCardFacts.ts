@@ -19,8 +19,8 @@ export function casePriorityOf(metadata: Record<string, unknown> | null | undefi
 
 const STAGE_LINE_AR: Readonly<Record<string, string>> = Object.freeze({
   draft: "مسودة",
-  pending_payment: "بانتظار الدفع",
-  pending_assignment: "بانتظار الإسناد",
+  pending_payment: "بانتظار السداد",
+  pending_assignment: "بانتظار التوجيه",
   assigned: "قيد العمل",
   in_review: "قيد المراجعة",
   completed: "مكتملة",
