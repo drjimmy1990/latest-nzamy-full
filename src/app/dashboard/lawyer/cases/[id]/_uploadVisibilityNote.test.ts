@@ -14,7 +14,10 @@ test("Q316: the upload note is said only where the client can see the file", () 
   const at = page.indexOf("الموكّل يرى هذا الملف");
   assert.ok(at > 0, "the note is on the case page");
   const before = page.slice(Math.max(0, at - 700), at);
-  assert.match(before, /requester_user_id\?: string \| null \} \| null\)\?\.requester_user_id !== user\.userId && \(/);
+  // A-36 (Wave 3): the rule moved into clientSeesCaseFiles (./_caseHeaderFacts.ts),
+  // which still starts from requester_user_id !== the viewer.
+  assert.match(before, /\{clientSeesUploads && \(/);
+  assert.match(page, /requesterUserId: \(caseData as \{ requester_user_id\?: string \| null \}\)\.requester_user_id,/);
   assert.ok(page.indexOf("الموكّل يرى هذا الملف", at + 1) === -1, "said once");
 });
 

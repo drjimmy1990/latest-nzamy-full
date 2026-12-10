@@ -165,7 +165,7 @@ test("the lawyer list renders the shared board with the same moves — no second
   assert.doesNotMatch(lawyerList, /function KanbanView\(/);
   assert.doesNotMatch(lawyerList, /draggable=/, "the drag markup lives in the board only");
   assert.match(lawyerList, /<CaseKanbanBoard\s/);
-  assert.match(lawyerList, /canDrag=\{canDragAny\}/);
+  assert.match(lawyerList, /canDrag=\{canDragCase\}/); // A-15: assigned cases only
   assert.match(lawyerList, /onMove=\{onKanbanMove\}/);
   assert.match(lawyerList, /deadlineOf=\{deadlineOf\}/);
   assert.match(lawyerList, /teamMembers=\{allTeam\}/, "team columns keep the whole list's order");
@@ -202,4 +202,16 @@ test("the firm board shows closed cases (its «مغلقة» column) and a move n
   const mv = firmList.slice(firmList.indexOf("const onKanbanMove = useCallback("), firmList.indexOf("}, []);", firmList.indexOf("const onKanbanMove = useCallback(")));
   assert.ok(mv.length > 0, "the move handler is found");
   assert.doesNotMatch(mv, /dispatchEvent/);
+});
+
+test("A-15: the lawyer board drags only a case assigned to the viewer (live data)", () => {
+  const list = readFileSync(join(import.meta.dirname, "page.tsx"), "utf8");
+  assert.ok(!list.includes("useCallback(() => true, [])"), "no always-true drag rule");
+  assert.match(list, /!isSupabaseMode \|\| canMoveCaseOnBoard\(clientKeysById\[c\.id\]\?\.assigned_to, user\.userId\)/);
+  assert.match(list, /canDrag=\{canDragCase\}/);
+});
+
+test("A-45: the archive counter uses Arabic-Indic digits", () => {
+  const list = readFileSync(join(import.meta.dirname, "page.tsx"), "utf8");
+  assert.match(list, /\{toArabicDigits\(filtered\.length\)\}\{q \? ` \/ \$\{toArabicDigits\(allArchived\.length\)\}` : ""\}/);
 });

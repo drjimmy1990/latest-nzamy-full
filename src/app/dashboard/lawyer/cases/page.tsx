@@ -23,7 +23,7 @@ import { getLawyerClient } from "@/lib/services/lawyerClientsService";
 import type { ListRead } from "@/lib/services/listRead";
 import {
   isLawyerCaseRow, matchesClientFilter, summarizeOpenDeadlines, isDeadlineSoon, deadlineSortKey,
-  CASE_STATUS_MOVES, isCaseStatusMove,
+  CASE_STATUS_MOVES, isCaseStatusMove, canMoveCaseOnBoard,
   type CaseClientKeys, type CaseDeadlineSummary,
 } from "./_caseListRules";
 import type { WorkflowRequest } from "@/lib/workflowStore";
@@ -276,7 +276,13 @@ export default function CasesPage() {
   // in the shared board, src/components/dashboard/cases/CaseKanbanBoard.tsx
   // (batch l26); drag is only enabled in "status" mode where the column keys
   // are active/pending/closed. Here: the write, optimistic and reverted.
-  const canDragAny = useCallback(() => true, []);
+  // A-15: only a case assigned to the viewer moves — the status PATCH refuses a
+  // colleague's firm case (same rule as the firm board). The demo store has no
+  // assignee to compare, so it keeps every card movable there.
+  const canDragCase = useCallback(
+    (c: Case) => !isSupabaseMode || canMoveCaseOnBoard(clientKeysById[c.id]?.assigned_to, user.userId),
+    [clientKeysById, user.userId],
+  );
   const onKanbanMove = useCallback((caseId: string, col: string) => {
     // Capture the original column + status BEFORE the optimistic update so the
     // .catch() revert restores the real prior values. Reading them inside
@@ -712,7 +718,7 @@ export default function CasesPage() {
           <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-full ${
             isDark ? "bg-purple-500/15 text-purple-400" : "bg-purple-100 text-purple-600"
           }`}>
-            {filtered.length}{q ? ` / ${allArchived.length}` : ""}
+            {toArabicDigits(filtered.length)}{q ? ` / ${toArabicDigits(allArchived.length)}` : ""}
           </span>
         </div>
 
@@ -1146,7 +1152,7 @@ export default function CasesPage() {
                   cases={filtered}
                   groupBy={kanbanGroup}
                   onGroupByChange={setKanbanGroup}
-                  canDrag={canDragAny}
+                  canDrag={canDragCase}
                   onMove={onKanbanMove}
                   deadlineOf={deadlineOf}
                   today={today}

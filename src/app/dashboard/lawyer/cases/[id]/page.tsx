@@ -6,7 +6,7 @@ import { useParams, useSearchParams, useRouter, usePathname } from "next/navigat
 import Link from "next/link";
 import {
   Gavel, ArrowRight, CalendarCheck, Clock, User, Buildings,
-  FileText, ChatDots, ChartLine, Plus, Download, UploadSimple,
+  FileText, ChatDots, ChartLine, Plus, UploadSimple,
   ArrowUpRight, CheckCircle, Warning, PencilSimple, Scales,
   MapPin, MoneyWavy, Robot, FolderOpen, Eye, CheckSquare,
   Graph, UsersThree, Circle, DotsThree,
@@ -72,10 +72,14 @@ import {
   CASE_STATUS_MOVES,
   CASE_STATUS_MOVE_LABEL_AR,
   CASE_STATUS_MOVE_ORDER,
+  canMoveCaseOnBoard,
   caseStatusMoveOf,
   isCaseStatusMove,
   type CaseStatusMove,
 } from "../_caseListRules";
+import {
+  FILE_STEPS, fileStepIndex, courtDegreeLine, clientSeesCaseFiles, caseClientIsCompany, caseOpponentName, unreadablePartsOf,
+} from "./_caseHeaderFacts";
 import {
   uploadDocumentFile,
   getDocumentFileUrl,
@@ -143,6 +147,14 @@ const DOCUMENTS_COUNT: ArabicCountForms = {
   many: "مستنداً",
 };
 
+const STAGES_COUNT: ArabicCountForms = {
+  zero: "لا درجات تقاضٍ مسجّلة",
+  one: "درجة تقاضٍ واحدة",
+  two: "درجتا تقاضٍ",
+  few: "درجات تقاضٍ",
+  many: "درجة تقاضٍ",
+};
+
 const DEADLINES_COUNT: ArabicCountForms = {
   zero: "لا مهل مسجَّلة",
   one: "مهلة واحدة مسجَّلة",
@@ -182,12 +194,6 @@ interface HearingRow {
   source: HearingDto;
 }
 
-interface NoteRow {
-  author: string;
-  text: string;
-  date: string;
-}
-
 interface TimelineRow {
   event: string;
   date: string;
@@ -197,8 +203,9 @@ interface TimelineRow {
 
 // ─── Config ────────────────────────────────────────────────────────────────────
 
-/** The four stages of the file, in order. `stageIdx` indexes into this. */
-const CASE_STAGES = ["تقديم", "قيد التداول", "مراجعة", "إغلاق"] as const;
+// The file's own progress bar is FILE_STEPS (./_caseHeaderFacts): «تقديم /
+// قيد التداول / إغلاق», read from the status. The court degree is a different
+// fact, from public.case_stages (A-19).
 
 // Arabic labels for `service_requests.type`: REQUEST_TYPE_LABELS_AR
 // (src/lib/services/requestTypeLabels.ts), shared with the lawyer dashboard.
@@ -620,12 +627,9 @@ export default function CaseDetailPage() {
 
   const status: CaseStatus = useMemo(() => mapStatus(caseData?.status), [caseData?.status]);
   const statusConf = STATUS_CONFIG[status];
-  // One list, one index — read by the caption and by the bar. They used to be
-  // an inline literal and a ternary recomputed on every stage of the map.
-  const stageIdx =
-    status === "active" ? 1 :
-    status === "pending" ? 0 :
-    status === "closed" ? 3 : 1;
+  // One list, one index — read by the caption and by the bar (A-19: the
+  // file's progress, FILE_STEPS; no step that no status reaches).
+  const fileStep = fileStepIndex(status);
 
   // ── Derived: hearings, from the real table now (Phase 1) ──
   // Was `caseData.metadata.hearings` (an array nothing wrote) with a fallback
@@ -678,22 +682,9 @@ export default function CaseDetailPage() {
       }));
   }, [caseData]);
 
-  // ── Derived: notes from events (case.note* or metadata.text) ──
-  const notes: NoteRow[] = useMemo(() => {
-    if (!caseData?.events) return [];
-    return caseData.events
-      .filter((e) => {
-        const ev = (e.event || "").toLowerCase();
-        const hasText = !!((e.metadata as any)?.text);
-        return ev.startsWith("case.note") || ev.startsWith("service_request.note") || ev === "note_added" || hasText;
-      })
-      .map((e) => ({
-        author: e.actor_name || "—",
-        text: String((e.metadata as any)?.text ?? caseEventLabel(e.event)),
-        date: formatDate(e.created_at),
-      }))
-      .reverse();
-  }, [caseData]);
+  // A-17: the parts the detail read says it could not load — said on their
+  // tab, never drawn as an empty list.
+  const unreadableParts = unreadablePartsOf(caseData);
 
   // ── Case notes (public.case_notes, this case) ──
   const loadCaseNotes = useCallback(() => {
@@ -832,6 +823,11 @@ export default function CaseDetailPage() {
         nameKnown: true,
       });
     }
+    // A-37: the opponent typed into «إضافة قضية» (metadata.opponentName).
+    const opponentName = caseOpponentName(caseData.metadata);
+    if (opponentName) {
+      members.push({ name: opponentName, role: "الخصم", avatar: opponentName.charAt(0), nameKnown: true });
+    }
     return members;
   }, [caseData]);
 
@@ -917,6 +913,10 @@ export default function CaseDetailPage() {
 
   const stagesView = listViewState(stagesLoading, stagesRead);
   const caseStages = itemsOf(stagesRead);
+  // A-32: a count is printed only over a read that finished — never «لا …
+  // مسجّلة» while loading or after a failure.
+  const stagesKnown = stagesView === "ready" || stagesView === "empty";
+  const hearingsKnown = hearingsView === "ready" || hearingsView === "empty";
 
   // UX11 pinned summary — each value says when it could not be read rather
   // than printing a «none» it does not know.
@@ -1089,30 +1089,6 @@ export default function CaseDetailPage() {
     }
   };
 
-  // ── Notes composer: REMOVED, not re-implemented, and not merely disabled. ──
-  //
-  // `saveNote` and the textarea it sat under both stood here. The disabled
-  // «حفظ الملاحظة · قريباً» button and its amber caption were honest about
-  // the button; the still-live, still-editable textarea beside it was not —
-  // an empty composer waiting for text is the one shape every interface on
-  // earth uses to mean "type here, this will be kept", regardless of what a
-  // 10px pill beside it says. There is nowhere for that text to go, so the
-  // composer itself had to go, not just the button.
-  //
-  // Checked before removing (per the owner's item): no `case_notes` /
-  // `lawyer_case_notes` table exists, no /api/v1/cases/[id]/notes (or
-  // equivalent) route exists, and the Phase 1 case-tables migration
-  // (20260903_phase1_case_tables.sql) adds none. The one candidate write path
-  // is the POST in src/app/api/v1/service-requests/[id]/events/route.ts, and
-  // it cannot carry a note today at two levels, not one: the route forwards
-  // only `{ event, actorName }` into `recordEvent`, AND `recordEvent`'s own
-  // header (src/lib/events.ts) states `request_events` has NO `metadata`
-  // column at all — forwarding the field would still have nowhere to land
-  // without a migration. Real note-taking needs a table and a route; neither
-  // is this file's to add. The read side stays: `notes` above still maps
-  // `metadata.text` off any event that does carry it, so a note recorded any
-  // other way (support tooling, a future write path) keeps showing up here.
-
   // ── Document upload: wire to documentService.uploadDocumentFile ──
   const handleUpload = async (file: File) => {
     if (!file) return;
@@ -1250,12 +1226,22 @@ export default function CaseDetailPage() {
     ? "rounded-2xl border border-white/[0.06] bg-zinc-900/60"
     : "rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_-4px_rgba(0,0,0,0.06)]";
 
+  // A-37: the account types a company files under (corporate, micro), plus
+  // «company» as the consultation booking writes it.
   const clientType: "individual" | "corporate" =
-    String(caseData.requester?.role ?? "").toLowerCase().includes("company") ||
-    String(caseData.requester?.role ?? "").toLowerCase().includes("business") ||
-    String((caseData.metadata as any)?.clientType ?? "").toLowerCase() === "corporate"
+    caseClientIsCompany(caseData.requester?.role, (caseData.metadata as Record<string, unknown> | null)?.clientType)
       ? "corporate"
       : "individual";
+  // A-36: the upload note only where a client account can see the file.
+  const clientSeesUploads = clientSeesCaseFiles({
+    requesterUserId: (caseData as { requester_user_id?: string | null }).requester_user_id,
+    requesterRole: caseData.requester?.role,
+    caseFirmId: (caseData as { firm_id?: unknown }).firm_id,
+    viewerId: user.userId,
+  });
+  // A-15: «تغيير الحالة» only for the lawyer the case is assigned to — the
+  // PATCH refuses a colleague (same rule as the firm board's canMoveCaseOnBoard).
+  const mayChangeStatus = canMoveCaseOnBoard(caseData.assignedTo, user.userId);
 
   const court = String((caseData.metadata as any)?.court ?? "—");
   const valueRaw = (caseData.metadata as any)?.value;
@@ -1328,7 +1314,7 @@ export default function CaseDetailPage() {
               </span>
               {/* BUG-05: change the status here, with the list's own moves. A
                   cancelled case is not moved (the list cannot move it either). */}
-              {currentMove && (
+              {currentMove && mayChangeStatus && (
                 <label className={`inline-flex items-center gap-1.5 text-[11px] ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
                   <span>تغيير الحالة</span>
                   <select
@@ -1396,10 +1382,13 @@ export default function CaseDetailPage() {
                 </p>
               </div>
             )}
+            {/* A-38: pleadings are refused to a consultant (Art. 18) on /ai/draft too. */}
+            {courtToolsAllowed && (
             <Link href="/ai/draft"
               className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors">
               <PencilSimple size={14} />صياغة مذكرة
             </Link>
+            )}
             {/* P1-37: the case summary on the lawyer's own letterhead (lawyers
                 and firms only — the bar shows nothing to anyone else). */}
             <LetterheadExportBar
@@ -1413,7 +1402,9 @@ export default function CaseDetailPage() {
                 court,
                 assignee: assigneeName || null,
                 filedDate,
-                stage: status === "cancelled" ? "ملغاة" : CASE_STAGES[stageIdx] ?? null,
+                // A-19: the file's status and the court degree are two facts.
+                fileStatus: status === "cancelled" ? "ملغاة" : FILE_STEPS[fileStep] ?? null,
+                courtDegree: stagesView === "ready" ? courtDegreeLine(stageNow?.stage, stageNow?.open ?? true) : null,
                 description: caseData.description,
                 hearings: hearingsRead?.ok === false ? null : hearings.map((h) => [h.date, h.result, h.court].filter((v) => v && v !== "—").join(" — ")),
                 deadlines: deadlinesRead?.ok === false ? null : caseDeadlines.filter((d) => d.status === "open").map((d) => `${d.dueDate} — ${d.title}`),
@@ -1428,19 +1419,14 @@ export default function CaseDetailPage() {
           </div>
         </div>
 
-        {/* Stage bar — derived from status (no mock stage string) */}
+        {/* File bar — derived from status (no mock stage string). A-19: it is
+            «حالة الملف», the file's own progress; «المرحلة الحالية» in the
+            pinned summary below is the court degree (public.case_stages). The
+            caption names the same word that lights up beneath it. */}
         <div className={`mt-4 pt-4 border-t ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
-          {/* Was «الحالة الحالية» + `statusConf.label` — so the caption said
-              «انتظار» while the four stages drawn directly beneath it are
-              «تقديم / قيد التداول / مراجعة / إغلاق». Two vocabularies for one
-              position, one above the other, and «انتظار» is not among the four
-              — a lawyer reading the card cannot tell which stage the case is
-              in. The status itself is already a chip in the header of this same
-              card (line ~743), so this row was also saying it twice.
-              It now names the STAGE — the same word that lights up below it. */}
           <div className="flex items-center justify-between text-[12px] mb-1.5">
-            <span className={isDark ? "text-zinc-500" : "text-slate-400"}>المرحلة الحالية</span>
-            <span className={`font-medium ${isDark ? "text-zinc-300" : "text-slate-600"}`}>{CASE_STAGES[stageIdx]}</span>
+            <span className={isDark ? "text-zinc-500" : "text-slate-400"}>حالة الملف</span>
+            <span className={`font-medium ${isDark ? "text-zinc-300" : "text-slate-600"}`}>{FILE_STEPS[fileStep]}</span>
           </div>
           {/* القضية الملغاة لا تُعرض على شريط المراحل: الشريط يقول «كم قطعت هذه
               القضية من طريقها»، وطيّ `cancelled` في "closed" كان يملؤه حتى «إغلاق»
@@ -1452,11 +1438,11 @@ export default function CaseDetailPage() {
             </p>
           ) : (
           <div className="flex items-center gap-1">
-            {CASE_STAGES.map((s, i) => {
+            {FILE_STEPS.map((s, i) => {
               return (
                 <div key={s} className="flex-1 flex flex-col items-center">
-                  <div className={`h-1.5 w-full rounded-full ${i <= stageIdx ? "bg-royal" : isDark ? "bg-white/[0.06]" : "bg-slate-100"}`} />
-                  <p className={`text-[9px] mt-1 text-center ${i <= stageIdx ? "text-royal" : isDark ? "text-zinc-700" : "text-slate-300"}`}>{s}</p>
+                  <div className={`h-1.5 w-full rounded-full ${i <= fileStep ? "bg-royal" : isDark ? "bg-white/[0.06]" : "bg-slate-100"}`} />
+                  <p className={`text-[9px] mt-1 text-center ${i <= fileStep ? "text-royal" : isDark ? "text-zinc-700" : "text-slate-300"}`}>{s}</p>
                 </div>
               );
             })}
@@ -1670,7 +1656,16 @@ export default function CaseDetailPage() {
                   <h2 className={`text-sm font-bold mb-3 flex items-center gap-2 ${isDark ? "text-zinc-200" : "text-slate-700"}`}>
                     <ChartLine size={14} className="text-royal" />المخطط الزمني
                   </h2>
-                  {timeline.length === 0 ? (
+                  {unreadableParts.has("events") ? (
+                    <div className="text-center py-6">
+                      <Warning size={22} weight="duotone" className="mx-auto mb-2 text-red-500" />
+                      <p className={`text-[11px] font-semibold ${isDark ? "text-zinc-400" : "text-slate-600"}`}>تعذّرت قراءة الأحداث — هذا لا يعني أنه لا أحداث.</p>
+                      <button onClick={refreshCaseDetail}
+                        className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-bold text-royal hover:underline">
+                        <ArrowClockwise size={12} /> إعادة المحاولة
+                      </button>
+                    </div>
+                  ) : timeline.length === 0 ? (
                     <div className="text-center py-8">
                       <ChartLine size={24} className={`mx-auto mb-2 ${isDark ? "text-zinc-700" : "text-slate-300"}`} />
                       <p className={`text-[11px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>لا توجد أحداث مسجّلة بعد</p>
@@ -1696,31 +1691,37 @@ export default function CaseDetailPage() {
                 </div>
 
                 {/* آخر الملاحظات — a peek, not the full log; «الملاحظات» tab
-                    has that. Closes the other half of the cockpit the header
-                    card doesn't. Still the EVENT-derived feed specifically
-                    (`caseData.events`, unchanged by owner item 65) — the real
-                    saved public.case_notes rows the tab now also shows have
-                    no cockpit peek of their own yet. */}
+                    has that. A-16: the saved public.case_notes rows the tab
+                    shows (newest first), with the same three states. */}
                 <div className={`${card} p-5`}>
                   <div className="flex items-center justify-between mb-3">
                     <h2 className={`text-sm font-bold flex items-center gap-2 ${isDark ? "text-zinc-200" : "text-slate-700"}`}>
                       <ChatDots size={14} className="text-royal" />آخر الملاحظات
                     </h2>
-                    {notes.length > 0 && (
+                    {caseNotesItems.length > 0 && (
                       <button onClick={() => setActiveTab("notes")} className="text-[11px] font-semibold text-royal hover:underline">
                         عرض الكل
                       </button>
                     )}
                   </div>
-                  {notes.length === 0 ? (
+                  {caseNotesView === "loading" ? (
+                    <p className={`text-[11px] text-center py-4 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>جارٍ قراءة الملاحظات…</p>
+                  ) : caseNotesView === "unreadable" ? (
+                    <div className="text-center py-3">
+                      <p className="text-[11px] font-semibold text-amber-500">تعذّرت قراءة الملاحظات.</p>
+                      <button onClick={loadCaseNotes} className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-royal hover:underline">
+                        <ArrowClockwise size={12} /> إعادة المحاولة
+                      </button>
+                    </div>
+                  ) : caseNotesItems.length === 0 ? (
                     <p className={`text-[11px] text-center py-4 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>لا توجد ملاحظات بعد</p>
                   ) : (
                     <div className="space-y-1">
-                      {notes.slice(0, 3).map((n, i) => (
-                        <button key={i} onClick={() => setActiveTab("notes")} title="فتح في تبويب الملاحظات"
+                      {caseNotesItems.slice(0, 3).map((n) => (
+                        <button key={n.id} onClick={() => setActiveTab("notes")} title="فتح في تبويب الملاحظات"
                           className={`w-full text-start rounded-xl px-2.5 py-2 transition-colors ${isDark ? "hover:bg-white/[0.05]" : "hover:bg-slate-50"}`}>
-                          <p className={`text-[10px] font-semibold ${isDark ? "text-zinc-500" : "text-slate-400"}`}>{n.author} · {n.date}</p>
-                          <p className={`text-[12px] mt-0.5 line-clamp-2 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>{n.text}</p>
+                          <p className={`text-[10px] font-semibold ${isDark ? "text-zinc-500" : "text-slate-400"}`}>{n.authorName} · {formatDate(n.createdAt)}</p>
+                          <p className={`text-[12px] mt-0.5 line-clamp-2 ${isDark ? "text-zinc-300" : "text-slate-600"}`}>{n.body}</p>
                         </button>
                       ))}
                     </div>
@@ -1966,7 +1967,7 @@ export default function CaseDetailPage() {
                       used the plural for every count — «0 جلسات» and
                       «1 جلسات» both. Arabic agreement has five branches, and
                       they live in one place now. */}
-                  {countPhraseAr(hearings.length, HEARINGS_COUNT)}
+                  {hearingsKnown ? countPhraseAr(hearings.length, HEARINGS_COUNT) : "الجلسات"}
                 </p>
                 <div className="flex items-center gap-2">
                   {/* No sort, no filter, and no link out to the standalone
@@ -2042,7 +2043,7 @@ export default function CaseDetailPage() {
                   return (
                   <motion.div key={h.id}
                     initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-                    className={`${card} p-4 flex items-start gap-4 ${h.state === "upcoming" ? "border-l-4 border-l-royal" : ""} ${h.state === "cancelled" ? "opacity-70" : ""}`}>
+                    className={`${card} p-4 flex items-start gap-4 ${h.state === "upcoming" ? "border-s-4 border-s-royal" : ""} ${h.state === "cancelled" ? "opacity-70" : ""}`}>
                     <div className={`w-14 h-12 rounded-2xl flex flex-col items-center justify-center flex-shrink-0 ${isDark ? tone.dark : tone.light}`}>
                       <StateIcon size={18} weight="duotone" className={tone.text} aria-hidden="true" />
                       <span className={`text-[9px] font-bold mt-0.5 text-center leading-tight ${tone.text}`}>
@@ -2088,7 +2089,7 @@ export default function CaseDetailPage() {
             <div className="space-y-3">
               <div className="flex justify-between items-center">
                 <p className={`text-[12px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-                  {caseStages.length === 0 ? "لا درجات تقاضٍ مسجّلة" : `${toArabicDigits(caseStages.length)} درجة تقاضٍ`}
+                  {stagesKnown ? countPhraseAr(caseStages.length, STAGES_COUNT) : "درجات التقاضي"}
                 </p>
                 {courtWritesAllowed && (
                 <button onClick={() => setShowAddStage(true)}
@@ -2246,7 +2247,7 @@ export default function CaseDetailPage() {
           {activeTab === "documents" && (
             <div className="space-y-3">
               <div className="flex justify-between items-center">
-                <p className={`text-[12px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{countPhraseAr(documents.length, DOCUMENTS_COUNT)}</p>
+                <p className={`text-[12px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{unreadableParts.has("attachments") ? "المستندات" : countPhraseAr(documents.length, DOCUMENTS_COUNT)}</p>
                 <div className="flex items-center gap-2">
                 {/* «تحميل الكل (ZIP)» (owner ٢٥٦) — the same live list this tab shows. */}
                 <ZipDownloadButton scope="case" id={id} sizes={documents.map((d) => d.file_size)} isDark={isDark} />
@@ -2256,8 +2257,9 @@ export default function CaseDetailPage() {
                     Only where it is true: attachments_select_policy shows a
                     file to the case's requester and assignee, so a client sees
                     it on a case the CLIENT filed — not on the lawyer's own case
-                    (requester = the lawyer). Unknown requester ⇒ warn. */}
-                {(caseData as { requester_user_id?: string | null } | null)?.requester_user_id !== user.userId && (
+                    (requester = the lawyer). A-36: nor on an office case a
+                    colleague filed. Unknown requester ⇒ warn. */}
+                {clientSeesUploads && (
                 <span role="note" className={`flex items-center gap-1 text-[11px] font-semibold ${isDark ? "text-amber-400" : "text-amber-700"}`}>
                   <Eye size={12} aria-hidden="true" /> الموكّل يرى هذا الملف
                 </span>
@@ -2296,7 +2298,19 @@ export default function CaseDetailPage() {
                   <button onClick={() => setDownloadError(null)} className="opacity-70 hover:opacity-100 font-semibold">إخفاء</button>
                 </div>
               )}
-              {documents.length === 0 ? (
+              {unreadableParts.has("attachments") ? (
+                <div className={`${card} p-10 flex flex-col items-center justify-center`}>
+                  <Warning size={32} weight="duotone" className="mb-3 text-red-500" />
+                  <p className={`text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>تعذّرت قراءة المستندات</p>
+                  <p className={`text-[11px] mt-1 text-center ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
+                    هذه ليست قائمة فارغة — قد تكون لهذه القضية مستندات لم تُقرأ.
+                  </p>
+                  <button onClick={refreshCaseDetail}
+                    className="mt-3 flex items-center gap-1.5 text-[12px] font-bold text-royal hover:underline">
+                    <ArrowClockwise size={13} /> إعادة المحاولة
+                  </button>
+                </div>
+              ) : documents.length === 0 ? (
                 <div className={`${card} p-10 flex flex-col items-center justify-center`}>
                   <FolderOpen size={32} className={`mb-3 ${isDark ? "text-zinc-700" : "text-slate-300"}`} />
                   <p className={`text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>لا توجد مستندات</p>
@@ -2330,12 +2344,12 @@ export default function CaseDetailPage() {
                     <span className={`hidden sm:inline-block flex-shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg ${isDark ? "bg-white/[0.04] text-zinc-500" : "bg-slate-100 text-slate-400"}`}>
                       {fileTypeLabel(doc.mime_type)}
                     </span>
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => handleDownload(doc)} title="عرض/تحميل"
-                        className={`p-2 rounded-xl ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-slate-100 text-slate-500"}`}><Eye size={14} /></button>
-                      <button onClick={() => handleDownload(doc)} title="تحميل"
-                        className={`p-2 rounded-xl ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-slate-100 text-slate-500"}`}><Download size={14} /></button>
-                    </div>
+                    {/* A-18: one button, always visible (touch, keyboard focus):
+                        both old buttons opened the same new tab. */}
+                    <button onClick={() => handleDownload(doc)} aria-label={`فتح «${doc.name || "المستند"}»`}
+                      className={`flex-shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-slate-100 text-slate-500"}`}>
+                      <Eye size={14} aria-hidden="true" />فتح
+                    </button>
                   </motion.div>
                 ))
               )}
@@ -2347,7 +2361,7 @@ export default function CaseDetailPage() {
             <div className="space-y-3">
               <div className="flex justify-between items-center">
                 <p className={`text-[12px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-                  أطراف القضية: {team.length}
+                  أطراف القضية: {toArabicDigits(team.length)}
                 </p>
               </div>
               {team.length === 0 ? (
@@ -2522,42 +2536,6 @@ export default function CaseDetailPage() {
                 reloadKey={archiveKey}
                 onRestored={(kind) => { if (kind === "note") loadCaseNotes(); else refreshCaseDetail(); }}
               />
-
-              {/* ── ملاحظات من سجل الأحداث — a DIFFERENT feed from the real,
-                  saved notes above: this one is derived read-only from
-                  `caseData.events` (case.note* / metadata.text) and existed
-                  before public.case_notes did. Kept under its own label so
-                  the two are never mistaken for one list. ── */}
-              <div className="pt-1">
-                <p className={`text-[11px] font-bold uppercase tracking-wider mb-2.5 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-                  ملاحظات من سجل الأحداث
-                </p>
-                <div className="space-y-3">
-                  {notes.length === 0 ? (
-                    <div className={`${card} p-8 text-center`}>
-                      <ChatDots size={24} className={`mx-auto mb-2 ${isDark ? "text-zinc-700" : "text-slate-300"}`} />
-                      <p className={`text-[12px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>لا توجد ملاحظات في سجل الأحداث</p>
-                    </div>
-                  ) : (
-                    notes.map((note, i) => (
-                      <motion.div key={i}
-                        initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-                        className={`${card} p-4`}>
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-xl bg-royal/10 flex items-center justify-center">
-                              <span className="text-[11px] font-bold text-royal">{note.author.charAt(0)}</span>
-                            </div>
-                            <p className={`text-[12px] font-semibold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>{note.author}</p>
-                          </div>
-                          <p className={`text-[11px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{note.date}</p>
-                        </div>
-                        <p className={`text-[13px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-600"}`}>{note.text}</p>
-                      </motion.div>
-                    ))
-                  )}
-                </div>
-              </div>
             </div>
           )}
         </motion.div>
