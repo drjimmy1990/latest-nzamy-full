@@ -15,6 +15,8 @@ import {
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
+import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import {
   DB_USER_TYPES,
   isAssignableUserType,
@@ -635,6 +637,17 @@ function SectorNotes({ notes, tone }: { notes: SectorNote[]; tone: string }) {
 /* ── Page ──────────────────────────────────────────────────────────────────── */
 export default function UserProfilePage() {
   const { isDark } = useTheme();
+  // F-09 (audit 2026-12-10): each control only for a role its route accepts
+  // (the routes check the same actions): the demo flag and the account type
+  // need users.change_type, plans subscriptions.write, credits
+  // credits.adjust, verifying verifications.decide, suspending, lifting and
+  // the appeal decision users.suspend.
+  const { staffRole } = useUser();
+  const canChangeType = staffMaySee(staffRole, "users.change_type");
+  const canWritePlan = staffMaySee(staffRole, "subscriptions.write");
+  const canAdjustCredits = staffMaySee(staffRole, "credits.adjust");
+  const canVerify = staffMaySee(staffRole, "verifications.decide");
+  const canSuspend = staffMaySee(staffRole, "users.suspend");
   const params = useParams();
   const userId = params.id as string;
 
@@ -1150,31 +1163,33 @@ export default function UserProfilePage() {
               </Link>
               )}
               {/* l16 C11: never offered on a staff account (the route refuses it too). */}
-              {U.user_type !== "admin" && (
+              {canChangeType && U.user_type !== "admin" && (
               <button onClick={handleDemoToggle} disabled={demoLoading}
                 title="الحساب التجريبي: لا يكتب في الأقسام العامة، لا يدفع ولا يحجز مقعد المؤسس، وحدوده ٥ قضايا و٥ استشارات و١٠ موكلين"
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-sky-500/10 border border-sky-500/20 text-sky-400 hover:bg-sky-500/20 transition-colors disabled:opacity-50">
                 {U.is_demo === true ? "إلغاء وضع الحساب التجريبي" : "تحويل إلى حساب تجريبي"}
               </button>
               )}
+              {canWritePlan && (
               <button onClick={() => { setTab("subscription"); setChangingPlan(true); }}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-purple-500/10 border border-purple-500/20 text-purple-400 hover:bg-purple-500/20 transition-colors">
                 <Crown size={13}/> ترقية الباقة
               </button>
-              {statusKey === "pending" && (
+              )}
+              {canVerify && statusKey === "pending" && (
                 <button onClick={handleVerify}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20 transition-colors">
                   <ShieldCheck size={13}/> تحقق من الحساب
                 </button>
               )}
               {/* l16 C11: an admin account cannot be suspended (the server refuses it too). */}
-              {statusKey !== "suspended" && U.user_type !== "admin" && (
+              {canSuspend && statusKey !== "suspended" && U.user_type !== "admin" && (
                 <button onClick={handleSuspend}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-colors">
                   <Prohibit size={13}/> إيقاف الحساب
                 </button>
               )}
-              {statusKey === "suspended" && (
+              {canSuspend && statusKey === "suspended" && (
                 <button onClick={handleReactivate}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20 transition-colors">
                   <CheckCircle size={13}/> رفع الإيقاف
@@ -1234,7 +1249,7 @@ export default function UserProfilePage() {
                             className="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] font-bold text-zinc-400">إلغاء</button>
                         </div>
                       </div>
-                    ) : (
+                    ) : !canSuspend ? null : (
                       <div className="flex flex-wrap gap-2">
                         <button onClick={handleReactivate} disabled={actionLoading}
                           className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 text-[11px] font-bold text-emerald-400 disabled:opacity-50">قبول الاعتراض ورفع الإيقاف</button>
@@ -1355,7 +1370,7 @@ export default function UserProfilePage() {
 
                 {/* Change Plan */}
                 <div className="flex items-center gap-2 flex-wrap">
-                  {!changingPlan ? (
+                  {!canWritePlan ? null : !changingPlan ? (
                     <button onClick={() => { setChangingPlan(true); setPlanActionMsg(null); }}
                       className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-purple-500/10 border border-purple-500/20 text-purple-400 hover:bg-purple-500/20 transition-colors">
                       <Crown size={13}/> تغيير الباقة
@@ -1386,7 +1401,7 @@ export default function UserProfilePage() {
                   )}
 
                   {/* Grant Credits */}
-                  {!showCredits ? (
+                  {!canAdjustCredits ? null : !showCredits ? (
                     <button onClick={() => { setShowCredits(true); setCreditMsg(null); }}
                       className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-amber-500/10 border border-amber-500/20 text-amber-500 hover:bg-amber-500/20 transition-colors">
                       <Plus size={13}/> منح رصيد
@@ -1436,7 +1451,7 @@ export default function UserProfilePage() {
                     {planActionMsg.text}
                   </div>
                 )}
-                {!changingPlan ? (
+                {!canWritePlan ? null : !changingPlan ? (
                   <button onClick={() => { setChangingPlan(true); setPlanActionMsg(null); }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-[11px] font-bold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors">
                     <Plus size={13}/> تعيين باقة جديدة للمستخدم
@@ -1578,7 +1593,7 @@ export default function UserProfilePage() {
               </p>
             ) : (
               <div className="mt-3">
-                {!changingType ? (
+                {!canChangeType ? null : !changingType ? (
                   <button onClick={() => { setChangingType(true); setTypeMsg(null); }}
                     className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-purple-500/10 border border-purple-500/20 text-purple-400 hover:bg-purple-500/20 transition-colors">
                     <UserSwitch size={13}/> تغيير نوع الحساب

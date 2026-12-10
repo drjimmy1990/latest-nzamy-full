@@ -44,9 +44,10 @@ export const ADMIN_BACKEND_READINESS: AdminBackendReadinessSurface[] = [
     route: "/dashboard/admin/team",
     status: "working",
     contract: "AdminTeamMember",
-    // Owner answer ٢١٠ (Task 3.4): three staff roles in platform_staff
-    // (20261019_30), enforced on every admin write by requireStaff.
-    note: "الدعوات وتعيين الأدوار (مشرف رئيسي / عمليات / مراجع) تُحفظ فعلاً، ويُتحقَّق من دور الموظف في كل إجراء إداري.",
+    // The five staff roles in platform_staff (owner ٢١٠, l21 partner_ops,
+    // outreach marketing — STAFF_ROLE_LABELS_AR), enforced on every admin
+    // write by requireStaff.
+    note: "الدعوات وتعيين الأدوار (مشرف رئيسي / عمليات / مراجع / شريك تنفيذي / تسويق) تُحفظ فعلاً، ويُتحقَّق من دور الموظف في كل إجراء إداري.",
   },
   {
     id: "business-profiles",
@@ -89,17 +90,6 @@ export const ADMIN_BACKEND_READINESS: AdminBackendReadinessSurface[] = [
     note: "تعديل الأنظمة والمواد من هذه الصفحة لم يُربط بعد؛ المكتبة تُحمَّل بأداة التحميل المعتمدة بعد مراجعة المصادر.",
   },
   {
-    id: "pricing",
-    title: "التسعير ورسوم المنصة",
-    route: "/dashboard/admin/pricing",
-    status: "no_save",
-    contract: "AdminPricingCatalogRow",
-    // S6-T7/T8: the client services' prices go through
-    // /api/v1/admin/pricing-catalog (requireStaff settings.write, audited);
-    // commission rates in src/lib/pricing/commission.ts (owner ٤٢١).
-    note: "أسعار خدمات العملاء تُحفظ على الخادم لمن يملك صلاحية تعديل الإعدادات، وكل تعديل يُسجَّل في سجل الإدارة. الباقات والشحن من جدول الأسعار المعتمد وتتغيّر مع تحديث المنصة، والسوق قريباً؛ نسب عمولته: ٥٪ للمؤسسين وشركات المحاماة المتكاملة، و٧٪ للمشتركين، و١٥٪ للحسابات المجانية (قرار المالك ٤٢١).",
-  },
-  {
     id: "feature-flags",
     title: "مفاتيح الميزات",
     route: "/dashboard/admin/features",
@@ -117,12 +107,17 @@ export const ADMIN_BACKEND_READINESS: AdminBackendReadinessSurface[] = [
     note: "قرارات الاعتماد والرفض والتصعيد تُحفظ فعلاً، وإعدادات الإشراف تُعدَّل من الصفحة نفسها.",
   },
   {
+    // F-21 (audit 2026-12-10): one pricing entry (it was listed twice). The
+    // client services' prices go through /api/v1/admin/pricing-catalog
+    // (requireStaff settings.write, audited); commission rates in
+    // src/lib/pricing/commission.ts (owner ٤٢١), shown on the market
+    // settings as display-only.
     id: "pricing",
     title: "التسعير والباقات ورسوم المنصة",
     route: "/dashboard/admin/pricing",
     status: "no_save",
     contract: "AdminPricingCatalogRow",
-    note: "أسعار خدمات العملاء تُحفظ على الخادم وتظهر للعملاء فور الحفظ؛ الباقات والشحن للقراءة فقط من جدول الأسعار المعتمد، ورسوم المنصة قريباً.",
+    note: "أسعار خدمات العملاء تُحفظ على الخادم لمن يملك صلاحية تعديل الإعدادات، وتظهر للعملاء فور الحفظ، وكل تعديل يُسجَّل في سجل الإدارة. الباقات والشحن للقراءة فقط من جدول الأسعار المعتمد. نسب عمولة السوق: ٥٪ للمؤسسين وشركات المحاماة المتكاملة، و٧٪ للمشتركين، و١٥٪ للحسابات المجانية (قرار المالك ٤٢١)، وهي للعرض ولا تُحصَّل الآن.",
   },
   {
     id: "audit-log",

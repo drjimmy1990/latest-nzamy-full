@@ -5,17 +5,24 @@ import { UsersThree, Briefcase, ChartBar, MagnifyingGlass, Buildings, Scales, St
 import { erpTruncationNoteAr } from "@/lib/admin/erpOverview";
 
 const card = "bg-[#0f0f16] border border-white/[0.07] rounded-2xl";
-const STATUS_CFG: Record<string, { cls: string; label: string }> = {
-  excellent: { cls: "bg-emerald-500/15 border-emerald-500/30 text-emerald-400", label: "ممتاز" },
-  good:      { cls: "bg-blue-500/15 border-blue-500/30 text-blue-400",          label: "جيد" },
-  average:   { cls: "bg-amber-500/15 border-amber-500/30 text-amber-400",       label: "متوسط" },
-  warning:   { cls: "bg-red-500/15 border-red-500/30 text-red-400",             label: "تحذير" },
+// F-17 (audit 2026-12-10): the badge is the firm's verification status from
+// firm_profiles; no grade is made up from the firm's size, and a firm with no
+// known status shows no badge.
+const VERIFICATION_CFG: Record<string, { cls: string; label: string }> = {
+  verified:  { cls: "bg-emerald-500/15 border-emerald-500/30 text-emerald-400", label: "موثّق" },
+  pending:   { cls: "bg-amber-500/15 border-amber-500/30 text-amber-400",       label: "بانتظار التوثيق" },
+  rejected:  { cls: "bg-red-500/15 border-red-500/30 text-red-400",             label: "مرفوض" },
+  suspended: { cls: "bg-zinc-500/15 border-zinc-500/30 text-zinc-300",          label: "موقوف" },
 };
+
+// F-13 (audit 2026-12-10): one Arabic sentence for a failed read.
+const LOAD_FAILED_AR = "تعذّر تحميل بيانات المكاتب؛ الأرقام والقائمة غير متاحة الآن.";
+const EMPTY_SUMMARY = { totalMRR: 0, totalLawyers: 0, totalCases: 0, totalFirms: 0 };
 
 export default function ERPTab() {
   const [search, setSearch] = useState("");
   const [firms, setFirms] = useState<any[]>([]);
-  const [summary, setSummary] = useState<any>({ totalMRR: 0, totalLawyers: 0, totalCases: 0, totalFirms: 0 });
+  const [summary, setSummary] = useState<any>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,14 +30,20 @@ export default function ERPTab() {
     setLoading(true);
     try {
       const res = await fetch("/api/v1/admin/erp");
-      if (!res.ok) throw new Error("Failed to fetch ERP data");
-      const data = await res.json();
-      setFirms(data.firms || []);
-      setSummary(data.summary || { totalMRR: 0, totalLawyers: 0, totalCases: 0, totalFirms: 0 });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (!res.ok || !Array.isArray(data?.firms) || !data?.summary) {
+        setFirms([]);
+        setSummary(EMPTY_SUMMARY);
+        setError(LOAD_FAILED_AR);
+        return;
+      }
+      setFirms(data.firms);
+      setSummary(data.summary);
       setError(null);
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || "حدث خطأ أثناء جلب سجلات الـ ERP");
+    } catch {
+      setFirms([]);
+      setSummary(EMPTY_SUMMARY);
+      setError(LOAD_FAILED_AR);
     } finally {
       setLoading(false);
     }
@@ -41,16 +54,18 @@ export default function ERPTab() {
   }, []);
 
   const filtered = firms.filter((f) => (f.name ?? "").includes(search) || (f.city ?? "").includes(search));
+  // F-13: a KPI reads «—» while loading or after a failed read, never 0.
+  const shown = (v: number | string) => (loading || error ? "—" : v);
 
   return (
     <motion.div key="erp" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
       {/* KPIs */}
       <div className="grid grid-cols-4 gap-3">
         {[
-          { label: "مكاتب المحاماة", val: summary.totalFirms, c: "text-blue-400", icon: Buildings },
-          { label: "إجمالي المحامين", val: summary.totalLawyers, c: "text-purple-400", icon: Scales },
-          { label: "القضايا النشطة", val: summary.totalCases, c: "text-emerald-400", icon: Briefcase },
-          { label: "إيراد المكاتب", val: `${summary.totalMRR.toLocaleString("ar-SA")} ر.س`, c: "text-[#C8A762]", icon: ChartBar },
+          { label: "مكاتب المحاماة", val: shown(summary.totalFirms), c: "text-blue-400", icon: Buildings },
+          { label: "إجمالي المحامين", val: shown(summary.totalLawyers), c: "text-purple-400", icon: Scales },
+          { label: "القضايا النشطة", val: shown(summary.totalCases), c: "text-emerald-400", icon: Briefcase },
+          { label: "إيراد المكاتب", val: shown(`${Number(summary.totalMRR ?? 0).toLocaleString("ar-SA")} ر.س`), c: "text-[#C8A762]", icon: ChartBar },
         ].map((s, i) => (
           <div key={i} className={`${card} p-4 flex items-center gap-3`}>
             <s.icon size={18} className={s.c} weight="duotone" />
@@ -84,10 +99,7 @@ export default function ERPTab() {
       {/* Firms Grid */}
       <div className="grid grid-cols-1 gap-3">
         {filtered.map((f, i) => {
-          const sc = STATUS_CFG[f.status] || {
-            cls: "bg-zinc-500/15 border-zinc-500/30 text-zinc-400",
-            label: f.status || "نشط",
-          };
+          const sc = f.verificationStatus ? VERIFICATION_CFG[f.verificationStatus] : undefined;
           const ratio = f.lawyers > 0 ? Math.round(f.activeCases / f.lawyers) : f.activeCases;
           const ratioPct = f.lawyers > 0 ? Math.min((f.activeCases / f.lawyers / 15) * 100, 100) : 0;
           return (
@@ -107,9 +119,11 @@ export default function ERPTab() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-0.5">
                       <p className="text-[14px] font-black text-white">{f.name}</p>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${sc.cls}`}>
-                        {sc.label}
-                      </span>
+                      {sc && (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${sc.cls}`}>
+                          {sc.label}
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 text-[11px] text-zinc-500">
                       {/* N05-E2: no city or rating is shown for a firm that never gave one. */}
@@ -179,7 +193,15 @@ export default function ERPTab() {
         })}
       </div>
       {loading && <div className="py-12 text-center text-zinc-500">جاري التحميل...</div>}
-      {!loading && filtered.length === 0 && (
+      {!loading && error && (
+        <div role="alert" className="py-12 flex flex-col items-center gap-3 text-center">
+          <p className="text-red-400">{error}</p>
+          <button type="button" onClick={() => void fetchData()} className="rounded-lg bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-zinc-300 hover:text-white">
+            إعادة المحاولة
+          </button>
+        </div>
+      )}
+      {!loading && !error && filtered.length === 0 && (
         <div className="py-12 text-center">
           <p className="text-zinc-600">لا توجد نتائج</p>
         </div>

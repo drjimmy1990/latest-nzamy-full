@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, Eye, Gift, Pause, PencilSimple, Play, Plus, X } from "@phosphor-icons/react";
 import { OfferCard } from "@/components/offers/OfferCard";
+import { useUser } from "@/hooks/useUser";
+import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import Lawyer30Card from "./_components/Lawyer30Card";
 import { OFFER_GUIDE_STEPS_AR, OFFER_GUIDE_TITLE_AR } from "@/lib/offers/offerGuide";
 import {
@@ -167,6 +169,10 @@ const input = "w-full rounded-lg border border-white/10 bg-zinc-950 px-3 py-2 te
 const label = "mb-1 block text-[11px] font-bold text-zinc-400";
 
 export default function AdminOffersPage() {
+  // F-09 (audit 2026-12-10): creating, saving, pausing and activating an
+  // offer go through routes that need settings.write; other roles read.
+  const { staffRole } = useUser();
+  const canWrite = staffMaySee(staffRole, "settings.write");
   const [data, setData] = useState<ListReply | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -260,7 +266,7 @@ export default function AdminOffersPage() {
           <button type="button" onClick={() => void load()} className="flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-[12px] text-zinc-300 hover:bg-white/5">
             <ArrowClockwise size={14} /> تحديث
           </button>
-          {data && !data.migrationMissing ? (
+          {canWrite && data && !data.migrationMissing ? (
             <button type="button" onClick={startCreate} className="flex items-center gap-1 rounded-lg bg-[#C8A762] px-3 py-2 text-[12px] font-bold text-[#0B3D2E]">
               <Plus size={14} weight="bold" /> عرض جديد
             </button>
@@ -400,7 +406,9 @@ export default function AdminOffersPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => void save()} className="rounded-lg bg-[#C8A762] px-4 py-2 text-[13px] font-bold text-[#0B3D2E] disabled:opacity-50">حفظ</button>
+            {canWrite && (
+              <button type="button" disabled={busy} onClick={() => void save()} className="rounded-lg bg-[#C8A762] px-4 py-2 text-[13px] font-bold text-[#0B3D2E] disabled:opacity-50">حفظ</button>
+            )}
             <button type="button" onClick={() => setPreview(true)} className="flex items-center gap-1 rounded-lg border border-white/10 px-4 py-2 text-[13px] text-zinc-200 hover:bg-white/5">
               <Eye size={14} /> معاينة
             </button>
@@ -448,9 +456,11 @@ export default function AdminOffersPage() {
                   <td className={td}>{o.stats.purchases === null ? "—" : o.stats.purchases}</td>
                   <td className={`${td} whitespace-nowrap`}>
                     <div className="flex gap-1">
-                      <button type="button" onClick={() => startEdit(o)} title="تعديل" aria-label="تعديل" className="rounded-lg p-1.5 text-zinc-300 hover:bg-white/5"><PencilSimple size={15} /></button>
+                      {canWrite && (
+                        <button type="button" onClick={() => startEdit(o)} title="تعديل" aria-label="تعديل" className="rounded-lg p-1.5 text-zinc-300 hover:bg-white/5"><PencilSimple size={15} /></button>
+                      )}
                       <button type="button" onClick={() => { startEdit(o); setPreview(true); }} title="معاينة" aria-label="معاينة" className="rounded-lg p-1.5 text-zinc-300 hover:bg-white/5"><Eye size={15} /></button>
-                      {o.status === "active" ? (
+                      {!canWrite ? null : o.status === "active" ? (
                         <button type="button" disabled={busy} onClick={() => void setStatus(o, "paused")} className="flex items-center gap-1 rounded-lg bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-300 disabled:opacity-50">
                           <Pause size={12} /> إيقاف فوري
                         </button>

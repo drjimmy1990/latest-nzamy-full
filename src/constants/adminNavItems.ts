@@ -76,7 +76,7 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavSection[] = [
       { href: "/dashboard/admin/subscriptions", label: "الاشتراكات", labelEn: "Subscriptions", icon: "CreditCard" },
       { href: "/dashboard/admin/subscriptions/orders", label: "عمليات الدفع والاسترداد", labelEn: "Payments and Refunds", icon: "CreditCard" },
       { href: "/dashboard/admin/subscriptions/payments", label: "سجل المدفوعات", labelEn: "Payment History", icon: "Money" },
-      // l20 (L20-08): super admin only (ADMIN_PAGE_ACTION → payments.refund).
+      // l20 (L20-08): ADMIN_PAGE_ACTION → payment_links.write (super admin and partner_ops).
       { href: "/dashboard/admin/payment-links", label: "روابط السداد المباشرة", labelEn: "Payment Links", icon: "Money" },
       { href: "/dashboard/admin/pricing", label: "إدارة الأسعار", labelEn: "Pricing Manager", icon: "Coins" },
       { href: "/dashboard/admin/subscriptions/coupons", label: "الكوبونات", labelEn: "Coupons", icon: "Tag" },

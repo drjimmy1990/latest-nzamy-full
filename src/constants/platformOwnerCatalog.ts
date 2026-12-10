@@ -59,11 +59,13 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     titleEn: "Legal Blog",
     publicRoutes: ["/blog", "/blog/wrongful-termination-rights"],
     adminRoutes: ["/dashboard/admin/content/articles", "/dashboard/admin/platform"],
-    sourceOfTruth: "src/constants/platformContent.ts",
-    status: "backend-ready",
-    ownerControl: "admin-mock",
-    betaNotes: "القائمة والتفاصيل والأدمن يقرأون من كتالوج واحد؛ النشر الحقيقي مؤجل للباك اند.",
-    backendBoundary: "المطلوب لاحقاً CMS articles/authors/tags/seo/revisions.",
+    // F-21 (audit 2026-12-10): the blog reads public.articles; the admin
+    // articles page creates, edits, archives and deletes them.
+    sourceOfTruth: "public.articles + src/app/blog/*",
+    status: "live",
+    ownerControl: "admin-live",
+    betaNotes: "المقالات تُقرأ من قاعدة البيانات، وتُنشأ وتُعدَّل وتُؤرشف وتُحذف من صفحة المقالات في الإدارة.",
+    backendBoundary: "اسم الكاتب لا يُعدَّل من صفحة المقالات بعد.",
   },
   {
     id: "academy",
@@ -98,11 +100,13 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     titleEn: "Legal Community",
     publicRoutes: ["/community", "/community/ask", "/community/public", "/community/lawyers"],
     adminRoutes: ["/dashboard/admin/community/moderation", "/dashboard/admin/platform", "/dashboard/admin"],
-    sourceOfTruth: "src/lib/communityStore.ts + community pages",
-    status: "backend-ready",
-    ownerControl: "admin-mock",
-    betaNotes: "الواجهة موجودة ومرتبطة بتخزين محلي، ومعها طابور إشراف أدمن Backend-ready بلا moderation backend.",
-    backendBoundary: "posts/comments/reports/moderation queue تحتاج API وRBAC خادمي.",
+    // F-21 (audit 2026-12-10): posts and answers are on the server
+    // (/api/v1/community/*), moderated through /api/v1/admin/community/*.
+    sourceOfTruth: "src/app/api/v1/community/* + src/app/api/v1/admin/community/*",
+    status: "live",
+    ownerControl: "admin-live",
+    betaNotes: "الأسئلة والإجابات محفوظة على الخادم، وطابور الإشراف يعتمد ويرفض ويصعّد ويحذف، والمراجعة قبل النشر تُفعَّل من صفحة الإشراف.",
+    backendBoundary: "قرارات الإشراف لمن يملك صلاحية الإشراف على المجتمع، وإعداداته لمن يملك صلاحية تعديل الإعدادات.",
   },
   {
     id: "marketplace",
@@ -110,7 +114,8 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     title: "سوق المهنيين والتعاون",
     titleEn: "Marketplace and Collaboration",
     publicRoutes: ["/marketplace", "/marketplace/post", "/marketplace/collaborate"],
-    adminRoutes: ["/dashboard/admin/marketplace/orders", "/dashboard/admin/disputes", "/dashboard/admin/platform"],
+    // F-21: no disputes link — that admin page is not open yet.
+    adminRoutes: ["/dashboard/admin/marketplace/orders", "/dashboard/admin/platform"],
     sourceOfTruth: "src/app/marketplace/* + src/types/lawyerWorkflow.ts",
     status: "backend-ready",
     ownerControl: "admin-mock",

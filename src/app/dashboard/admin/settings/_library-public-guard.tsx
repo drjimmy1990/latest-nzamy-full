@@ -10,6 +10,8 @@ import {
   type LibraryPublicProtection,
   type PublicRulingsSetting,
 } from "@/lib/library/publicGuard";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "./_settingsRead";
+import { SettingsLoadFailed } from "./_SettingsLoadFailed";
 
 /**
  * «حماية المكتبة العامة» on the admin settings page (owner message 18 Nov,
@@ -26,25 +28,28 @@ export function LibraryPublicGuardSettings({ isDark }: { isDark: boolean }) {
   const [feqhPages, setFeqhPages] = useState<number>(parseFeqhFreePages(null));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  // F-14 (audit 2026-12-10): Save waits for the stored values; a failed read is said.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/admin/settings")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => {
-        const data = (body?.data ?? {}) as Record<string, unknown>;
-        if (cancelled) return;
-        setProtection(parseLibraryPublicProtection(data.library_public_protection));
-        setRulings(parsePublicRulings(data.public_full_rulings_per_collection));
-        setFeqhPages(parseFeqhFreePages(data.library_feqh_free_pages));
-      })
-      .catch(() => {
-        /* the defaults stay on screen */
-      });
+    void readAdminSettings().then((read) => {
+      if (cancelled) return;
+      if (!read.ok) {
+        setLoad("failed");
+        return;
+      }
+      const data = read.data;
+      setProtection(parseLibraryPublicProtection(data.library_public_protection));
+      setRulings(parsePublicRulings(data.public_full_rulings_per_collection));
+      setFeqhPages(parseFeqhFreePages(data.library_feqh_free_pages));
+      setLoad("ready");
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   async function patch(key: string, value: unknown): Promise<string | null> {
     const res = await fetch("/api/v1/admin/settings", {
@@ -88,6 +93,7 @@ export function LibraryPublicGuardSettings({ isDark }: { isDark: boolean }) {
         حدود التصفح للزائر والجلسة، والتحقق البشري (Turnstile) بعد العتبة، وعمق التصفح لغير المشترك، وما يُعرض مجاناً من الأحكام والفقه.
         حدود القراءة للنص الكامل (التحذير daily_full_read_limit، والحد اليومي الصلب daily_full_read_hard_cap، والحد الأسبوعي weekly_full_read_limit) في صفحة «نشاط المكتبة».
       </p>
+      {load === "failed" && <SettingsLoadFailed isDark={isDark} onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {LIBRARY_PUBLIC_PROTECTION_FIELDS.map((f) => (
           <label key={f.key} className="block">
@@ -120,7 +126,7 @@ export function LibraryPublicGuardSettings({ isDark }: { isDark: boolean }) {
         <button
           type="button"
           onClick={save}
-          disabled={saving}
+          disabled={saving || !canSaveSettings(load)}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-[#0B3D2E] text-white hover:bg-[#0a3328] disabled:opacity-50 transition-colors"
         >
           {saving ? "جارٍ الحفظ…" : "حفظ"}

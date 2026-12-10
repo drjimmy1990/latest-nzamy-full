@@ -10,6 +10,8 @@ import {
 } from "@/lib/ai/freeQuestion";
 import { arabicVoices, LISTEN_VOICE_DEFAULT, LISTEN_VOICE_SETTING, parseListenVoice, pickVoice } from "@/lib/ai/listenVoice";
 import { parseSummaryStatusCount, summaryStatusLines, summaryStatusWarning, type SummaryStatusCounts } from "@/lib/library/summaryStatusCounts";
+import { canSaveSettings, readAdminSettings, type SettingsLoad } from "./_settingsRead";
+import { SettingsLoadFailed } from "./_SettingsLoadFailed";
 
 /**
  * «قواعد المكتبة والأسئلة المجانية» on the admin settings page (batch l12
@@ -51,24 +53,27 @@ export function LibraryRulesSettings({ isDark }: { isDark: boolean }) {
     };
   }, []);
 
+  // F-14 (audit 2026-12-10): Save waits for the stored values; a failed read is said.
+  const [load, setLoad] = useState<SettingsLoad>("loading");
+  const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/v1/admin/settings")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => {
-        const data = (body?.data ?? {}) as Record<string, unknown>;
-        if (cancelled) return;
-        setReviewedOnly(parseSummariesReviewedOnly(data[SUMMARIES_REVIEWED_ONLY_KEY]));
-        setTool(parseIndividualFreeQuestionTool(data[FREE_QUESTION_TOOL_SETTING]));
-        setVoice(parseListenVoice(data[LISTEN_VOICE_SETTING]));
-      })
-      .catch(() => {
-        /* the defaults stay on screen */
-      });
+    void readAdminSettings().then((read) => {
+      if (cancelled) return;
+      if (!read.ok) {
+        setLoad("failed");
+        return;
+      }
+      const data = read.data;
+      setReviewedOnly(parseSummariesReviewedOnly(data[SUMMARIES_REVIEWED_ONLY_KEY]));
+      setTool(parseIndividualFreeQuestionTool(data[FREE_QUESTION_TOOL_SETTING]));
+      setVoice(parseListenVoice(data[LISTEN_VOICE_SETTING]));
+      setLoad("ready");
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   // Q182: this browser's Arabic voices (the list fills in after `voiceschanged`).
   useEffect(() => {
@@ -128,6 +133,7 @@ export function LibraryRulesSettings({ isDark }: { isDark: boolean }) {
   return (
     <div dir="rtl">
       <h3 className={`text-sm font-bold mb-1 ${isDark ? "text-zinc-200" : "text-slate-700"}`}>قواعد المكتبة والأسئلة المجانية والاستماع</h3>
+      {load === "failed" && <SettingsLoadFailed isDark={isDark} onRetry={() => { setLoad("loading"); setReloadKey((k) => k + 1); }} />}
       <label className="mt-3 flex items-start gap-2">
         <input type="checkbox" className="mt-1" checked={reviewedOnly} onChange={(e) => setReviewedOnly(e.target.checked)} />
         <span>
@@ -187,7 +193,7 @@ export function LibraryRulesSettings({ isDark }: { isDark: boolean }) {
         <button
           type="button"
           onClick={save}
-          disabled={saving}
+          disabled={saving || !canSaveSettings(load)}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-[#0B3D2E] text-white hover:bg-[#0a3328] disabled:opacity-50 transition-colors"
         >
           {saving ? "جارٍ الحفظ…" : "حفظ"}

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Users, CreditCard, Buildings, CheckCircle, Ticket, Database, ShieldCheck,
   Money, Star, Gear, ChartBar, ArrowClockwise, Tray,
@@ -50,6 +50,12 @@ type ActiveTab = "overview"|"system"|"library"|"community"|"marketplace"|"erp"|"
 export default function AdminDashboard() {
   const card = "relative overflow-hidden bg-[#111418]/80 backdrop-blur-2xl border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] rounded-[2rem]";
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
+  // F-22 (audit 2026-12-10): today's date is set in the browser. Rendered on
+  // the server it was baked into the cached HTML and could show a past day.
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => {
+    setToday(new Date().toLocaleDateString("ar-SA",{weekday:"long",year:"numeric",month:"long",day:"numeric"}));
+  }, []);
   // l21 (owner file 01 §1): the library tab is the library administration — not for partner_ops.
   const { staffRole } = useUser();
   const libraryArea = staffMaySee(staffRole, "library.admin");
@@ -79,8 +85,8 @@ export default function AdminDashboard() {
             <h1 className="text-[22px] font-black text-white">لوحة تحكم المنصة</h1>
             <span className="text-[10px] font-bold bg-red-500/15 border border-red-500/30 text-red-400 rounded-full px-2 py-0.5">أدمن</span>
           </div>
-          <p className="text-[13px] text-zinc-500">
-            {new Date().toLocaleDateString("ar-SA",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}
+          <p className="text-[13px] text-zinc-500 min-h-[1.25rem]">
+            {today ?? ""}
           </p>
         </div>
         <div className="flex items-center gap-2">

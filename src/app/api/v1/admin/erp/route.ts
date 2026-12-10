@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     // subscriptions scoped to those firms by id, in URL-safe chunks.
     const firmsRes = await adminClient
       .from("firm_profiles")
-      .select("id, owner_user_id, name_ar, size, verification_status, rating:metadata->rating, city:metadata->>city", { count: "exact" })
+      .select("id, owner_user_id, name_ar, verification_status, rating:metadata->rating, city:metadata->>city", { count: "exact" })
       .order("created_at", { ascending: false })
       .limit(ERP_FIRMS_MAX);
     if (firmsRes.error) throw firmsRes.error;
@@ -86,17 +86,12 @@ export async function GET(request: NextRequest) {
       const rating = Number.isFinite(ratingNum) ? ratingNum : null;
       const city = typeof firm.city === "string" && firm.city.trim() !== "" ? firm.city.trim() : null;
 
-      // Map status matching ERPTab.tsx keys: 'excellent' | 'good' | 'average' | 'warning'
-      let status = "good";
-      const size = firm.size || "small";
-      if (size === "enterprise" || size === "large") status = "excellent";
-      else if (size === "medium") status = "good";
-      else if (size === "small") status = "average";
-      else if (size === "solo") status = "warning";
-
-      if (firm.verification_status === "suspended" || firm.verification_status === "rejected") {
-        status = "warning";
-      }
+      // F-17 (audit 2026-12-10): the badge is the firm's stored verification
+      // status (pending / verified / rejected / suspended), not a grade made
+      // up from its size. null when the column holds anything else.
+      const verificationStatus = ["pending", "verified", "rejected", "suspended"].includes(firm.verification_status)
+        ? (firm.verification_status as string)
+        : null;
 
       return {
         id: firm.id,
@@ -107,7 +102,7 @@ export async function GET(request: NextRequest) {
         plan,
         mrr: Math.round(mrr * 100) / 100, // round to 2 decimal places
         rating,
-        status
+        verificationStatus
       };
     });
 
