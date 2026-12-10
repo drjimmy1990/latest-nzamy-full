@@ -55,6 +55,8 @@ export interface UseChatReturn {
   setActiveRoom: (roomId: string) => void;
   sendMessage: (content: string, type?: "text" | "file") => Promise<void>;
   refreshRooms: () => Promise<void>;
+  /** A-42: read the open room's messages again (after `messagesState` 'unreadable'). */
+  retryMessages: () => void;
 }
 
 export function useChat(): UseChatReturn {
@@ -65,6 +67,8 @@ export function useChat(): UseChatReturn {
   const [messagesRoomId, setMessagesRoomId] = useState<string | null>(null);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  // A-42: bumped by retryMessages() so the effect below reads the open room again.
+  const [messagesAttempt, setMessagesAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const channelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
 
@@ -160,7 +164,11 @@ export function useChat(): UseChatReturn {
     }
 
     return () => { cancelled = true; };
-  }, [activeRoomId]);
+  }, [activeRoomId, messagesAttempt]);
+
+  // A-42: a failed thread read can be asked again. The effect above clears the
+  // thread and re-subscribes (its cleanup drops the old channel first).
+  const retryMessages = useCallback(() => setMessagesAttempt((a) => a + 1), []);
 
   // ── Send message ────────────────────────────────────────────────────────────
   const sendMessageFn = useCallback(
@@ -217,5 +225,6 @@ export function useChat(): UseChatReturn {
     setActiveRoom,
     sendMessage: sendMessageFn,
     refreshRooms,
+    retryMessages,
   };
 }

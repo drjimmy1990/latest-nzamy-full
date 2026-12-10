@@ -154,6 +154,12 @@ export default function MessagesPage() {
 
   const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
   const isClosed = activeThread?.status === "closed";
+  // A-42: the open thread's own message read failed (not another room's, not
+  // "nothing written yet") — said in the thread, with a retry.
+  const threadUnreadable =
+    chat.activeRoomId === activeThread?.id
+    && chat.messagesRoomId === chat.activeRoomId
+    && chat.messagesState === "unreadable";
 
   // Auto-scroll to bottom on new messages or thread switch
   useEffect(() => {
@@ -435,6 +441,20 @@ export default function MessagesPage() {
 
           {/* Messages */}
           <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
+            {threadUnreadable ? (
+              <div role="alert" className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                <Warning size={14} weight="fill" className="flex-shrink-0" />
+                <span>تعذّر تحميل الرسائل.</span>
+                <button
+                  type="button"
+                  onClick={chat.retryMessages}
+                  className="inline-flex items-center gap-1 font-bold underline underline-offset-2"
+                >
+                  <ArrowClockwise size={12} weight="bold" />
+                  إعادة المحاولة
+                </button>
+              </div>
+            ) : null}
             {activeThread.messages.map((msg) => (
               <motion.div
                 key={msg.id}

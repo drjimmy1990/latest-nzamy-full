@@ -28,3 +28,29 @@ test("A-53: ChatRoom carries request_title; mapRoom still maps body to content",
   assert.match(svc, /request_title\?: string \| null;/);
   assert.match(svc, /content: room\.last_message\.body,/);
 });
+
+test("A-42: useChat re-reads the open room's messages on retryMessages()", () => {
+  const hook = read("hooks/useChat.ts");
+  assert.match(hook, /retryMessages: \(\) => void;/);
+  assert.match(hook, /const \[messagesAttempt, setMessagesAttempt\] = useState\(0\);/);
+  assert.match(hook, /\}, \[activeRoomId, messagesAttempt\]\);/);
+  assert.match(hook, /const retryMessages = useCallback\(\(\) => setMessagesAttempt\(\(a\) => a \+ 1\), \[\]\);/);
+  assert.match(hook, /\n    retryMessages,\r?\n/);
+});
+
+test("A-42: the lawyer's thread says «تعذّر تحميل الرسائل» with «إعادة المحاولة»", () => {
+  const page = read("app/dashboard/lawyer/messages/page.tsx");
+  const branch = page.slice(page.indexOf('chat.messagesState === "unreadable"'), page.indexOf('thread.length === 0'));
+  assert.match(branch, /تعذّر تحميل الرسائل/);
+  assert.match(branch, /onClick=\{chat\.retryMessages\}/);
+  assert.match(branch, /إعادة المحاولة/);
+});
+
+test("A-42: the client's thread says it too, only for the open room's own failed read", () => {
+  const page = read("app/dashboard/client/messages/page.tsx");
+  assert.match(page, /const threadUnreadable =\s*chat\.activeRoomId === activeThread\?\.id\s*&& chat\.messagesRoomId === chat\.activeRoomId\s*&& chat\.messagesState === "unreadable";/);
+  const branch = page.slice(page.indexOf("{threadUnreadable ? ("), page.indexOf("activeThread.messages.map("));
+  assert.match(branch, /تعذّر تحميل الرسائل/);
+  assert.match(branch, /onClick=\{chat\.retryMessages\}/);
+  assert.match(branch, /إعادة المحاولة/);
+});

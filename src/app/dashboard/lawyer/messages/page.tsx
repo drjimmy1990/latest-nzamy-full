@@ -130,8 +130,12 @@ export default function LawyerMessagesPage() {
                 {chat.messagesState === "loading" ? (
                   <p className={`text-sm ${muted}`}>جارٍ تحميل الرسائل…</p>
                 ) : chat.messagesState === "unreadable" ? (
-                  <p className="text-sm text-rose-500 flex items-center gap-1.5">
-                    <Warning size={14} /> تعذّر تحميل رسائل هذه المحادثة الآن.
+                  // A-42: a failed thread read is said, with a retry.
+                  <p role="alert" className="text-sm text-rose-500 flex items-center gap-1.5">
+                    <Warning size={14} /> تعذّر تحميل الرسائل.
+                    <button type="button" onClick={chat.retryMessages} className="font-bold underline underline-offset-2">
+                      إعادة المحاولة
+                    </button>
                   </p>
                 ) : thread.length === 0 ? (
                   <p className={`text-sm ${muted}`}>لا رسائل في هذه المحادثة بعد.</p>
