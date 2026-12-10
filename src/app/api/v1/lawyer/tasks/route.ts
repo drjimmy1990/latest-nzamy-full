@@ -46,6 +46,8 @@ import { TASK_CHANGED_AR, taskEditDecision } from "./_editRights";
 
 interface TaskRow {
   id: string;
+  /** A-09: a case page lists colleagues' tasks too, named by their owner. */
+  owner_user_id: string | null;
   case_request_id: string | null;
   title: string;
   description: string;
@@ -68,7 +70,13 @@ const VALID_STATUSES = new Set(["todo", "in_progress", "done", "archived"]);
  * `resolveDisplayNames` in ./_assignees); null when the task has no assignee
  * or the name could not be resolved, never guessed.
  */
-function toDto(row: TaskRow, steps: TaskSubtask[], assigneeName: string | null = null) {
+function toDto(
+  row: TaskRow,
+  steps: TaskSubtask[],
+  assigneeName: string | null = null,
+  viewerId?: string,
+  ownerName: string | null = null,
+) {
   const meta = row.metadata ?? {};
   return {
     id: row.id,
@@ -83,6 +91,9 @@ function toDto(row: TaskRow, steps: TaskSubtask[], assigneeName: string | null =
     subtasks: steps,
     assigneeUserId: row.assignee_user_id ?? null,
     assigneeName: row.assignee_user_id ? assigneeName : null,
+    ownerUserId: row.owner_user_id ?? null,
+    // A-09: a colleague's task on a case page shows whose it is.
+    ownerName: row.owner_user_id && row.owner_user_id !== viewerId ? ownerName : null,
     createdAt: row.created_at,
     created_at: row.created_at,
     updatedAt: row.updated_at,
@@ -90,7 +101,7 @@ function toDto(row: TaskRow, steps: TaskSubtask[], assigneeName: string | null =
 }
 
 const TASK_SELECT =
-  "id, case_request_id, title, description, status, priority, category, due_date, completed_at, assignee_user_id, metadata, created_at, updated_at";
+  "id, owner_user_id, case_request_id, title, description, status, priority, category, due_date, completed_at, assignee_user_id, metadata, created_at, updated_at";
 
 /**
  * GET /api/v1/lawyer/tasks
@@ -117,13 +128,16 @@ export async function GET(request: NextRequest) {
 
     // N01-18 (owner package 13 Nov): a task handed to me is mine too. RLS
     // already lets the assignee read it ("tasks readable by owner firm or
-    // assignee", 20260903); the list used to filter it out.
+    // assignee", 20260903). The board (no caseId) lists own and assigned
+    // tasks; a case page (A-09) lists every task RLS lets the caller read on
+    // that case, each with its owner's name — PATCH still limits who may act
+    // (_editRights).
     let query = supabase
       .from("tasks")
-      .select(TASK_SELECT, { count: "exact" })
-      .or(`owner_user_id.eq.${user.id},assignee_user_id.eq.${user.id}`);
+      .select(TASK_SELECT, { count: "exact" });
 
     if (caseId) query = query.eq("case_request_id", caseId);
+    else query = query.or(`owner_user_id.eq.${user.id},assignee_user_id.eq.${user.id}`);
 
     const { data, error, count } = await query
       .order("created_at", { ascending: false })
@@ -170,8 +184,13 @@ export async function GET(request: NextRequest) {
     // service role, so an unfiltered lookup would leak private names. The
     // roster (any status) is read only when someone other than the caller is
     // named.
+    // A-09: the owners of colleagues' tasks on a case page are named the same way.
     const assigneeIds = Array.from(
-      new Set(rows.map((r) => r.assignee_user_id).filter((v): v is string => typeof v === "string" && v.length > 0)),
+      new Set(
+        rows
+          .flatMap((r) => [r.assignee_user_id, r.owner_user_id])
+          .filter((v): v is string => typeof v === "string" && v.length > 0),
+      ),
     );
     const firmMemberIds = assigneeIds.some((id) => id !== user.id)
       ? await readFirmMemberIdsAnyStatus(supabase, await readCallerFirmId(supabase, user.id))
@@ -181,7 +200,13 @@ export async function GET(request: NextRequest) {
     );
 
     const tasks = rows.map((row) =>
-      toDto(row, stepsByTask.get(row.id) ?? [], row.assignee_user_id ? namesById[row.assignee_user_id] ?? null : null),
+      toDto(
+        row,
+        stepsByTask.get(row.id) ?? [],
+        row.assignee_user_id ? namesById[row.assignee_user_id] ?? null : null,
+        user.id,
+        row.owner_user_id ? namesById[row.owner_user_id] ?? null : null,
+      ),
     );
     return NextResponse.json({ data: tasks, total: count ?? tasks.length });
   } catch (err) {

@@ -76,3 +76,20 @@ test("only the exact value 'consultant' is a consultant", () => {
 test("the message cites Art. 18 in Arabic", () => {
   assert.match(CONSULTANT_BLOCKED_MESSAGE, /المادة ١٨ من نظام المحاماة/);
 });
+
+// A-10 (profile audit 2026-12-10): the profile title follows the practice kind.
+test("the profile title: a consultant is «مستشار قانوني», never «محامٍ»", async () => {
+  const { practiceTitleAr } = await import("./practiceKind.ts");
+  assert.equal(practiceTitleAr("consultant"), "مستشار قانوني");
+  assert.doesNotMatch(practiceTitleAr("consultant"), /محام/);
+  assert.equal(practiceTitleAr("advocate"), "محامٍ ومستشار قانوني");
+  assert.equal(practiceTitleAr(null), "محامٍ ومستشار قانوني", "unknown reads as advocate (toPracticeKind)");
+});
+
+test("the lawyer profile page prints the title from the session's practice kind", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const page = readFileSync(join(import.meta.dirname, "../../app/dashboard/lawyer/profile/page.tsx"), "utf8");
+  assert.match(page, /\{practiceTitleAr\(user\.practiceKind\)\}/);
+  assert.doesNotMatch(page, /title: "محامٍ ومستشار قانوني"/, "no hard-coded advocate title in the empty profile");
+});

@@ -190,3 +190,31 @@ test("N01-1 wiring: the card is resolved before the case insert, which carries i
   // its firm is the caller's own active membership
   assert.match(src, /\.from\("firm_members"\)\s*\.select\("firm_id"\)\s*\.eq\("user_id", callerId\)\s*\.eq\("status", "active"\)/);
 });
+
+// ── A-03 (profile audit 2026-12-10): a walk-in booking's requester is the lawyer ──
+
+test("A-03 plan: a walk-in (requester = the consultation's lawyer) files no card, whoever converts it", () => {
+  assert.deepEqual(
+    planClientCard({ lawyerClientId: null, requesterUserId: "lawyer-a", callerId: "colleague-b", lawyerUserId: "lawyer-a" }),
+    { kind: "none" },
+  );
+  assert.deepEqual(
+    planClientCard({ lawyerClientId: null, requesterUserId: "client-1", callerId: "colleague-b", lawyerUserId: "lawyer-a" }),
+    { kind: "find_or_create", clientUserId: "client-1" },
+  );
+});
+
+test("A-03: isWalkInConsultation — the requester is the consultation's own lawyer", async () => {
+  const { isWalkInConsultation } = await import("./convertConsultationCore.ts");
+  assert.equal(isWalkInConsultation({ requesterUserId: "lawyer-a", lawyerUserId: "lawyer-a" }), true);
+  assert.equal(isWalkInConsultation({ requesterUserId: "client-1", lawyerUserId: "lawyer-a" }), false);
+  assert.equal(isWalkInConsultation({ requesterUserId: null, lawyerUserId: "lawyer-a" }), false);
+  assert.equal(isWalkInConsultation({ requesterUserId: "lawyer-a", lawyerUserId: null }), false);
+});
+
+test("A-03: the convert route passes the consultation's lawyer to planClientCard", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const src = readFileSync(join(import.meta.dirname, "route.ts"), "utf8");
+  assert.match(src, /lawyerUserId: row\.lawyer_user_id,/);
+});

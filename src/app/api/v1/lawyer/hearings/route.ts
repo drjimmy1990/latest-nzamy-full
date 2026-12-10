@@ -3,6 +3,7 @@ import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/ass
 import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
+import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import {
   type UiHearingType, type UiUrgency,
@@ -82,14 +83,17 @@ export async function GET(request: NextRequest) {
     const limitParam = Number(searchParams.get("limit"));
     const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 500) : 200;
 
-    // N01-18: owner OR assignee. `user.id` is the session's own uuid, never
-    // request input, so it is safe inside the PostgREST `or` string.
+    // The diary (no caseId) lists the caller's own and assigned hearings
+    // (N01-18). A case page (A-09) lists every hearing RLS lets him read on
+    // that case, each with its owner's name; PATCH still limits who may act.
+    // `user.id` is the session's own uuid, never request input, so it is safe
+    // inside the PostgREST `or` string.
     let query = supabase
       .from("hearings")
-      .select(HEARINGS_SELECT, { count: "exact" })
-      .or(`owner_user_id.eq.${user.id},assignee_user_id.eq.${user.id}`);
+      .select(HEARINGS_SELECT, { count: "exact" });
 
     if (caseId) query = query.eq("case_request_id", caseId);
+    else query = query.or(`owner_user_id.eq.${user.id},assignee_user_id.eq.${user.id}`);
 
     const { data, error, count } = await query
       .order("hearing_date", { ascending: true })
@@ -141,6 +145,9 @@ export async function POST(request: NextRequest) {
     // Art. 18: a legal consultant does not manage hearings.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
+    // B-05: a firm role that does not open «جلسات المكتب» adds none of these rows.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
+    if (firmRoleRefusal) return firmRoleRefusal;
     // Owner س٢١٢: hearings are «إدارة المكتب» — refused on the free side.
     const planLocked = await officePlanRefusal(supabase, "hearings", auth.userType);
 

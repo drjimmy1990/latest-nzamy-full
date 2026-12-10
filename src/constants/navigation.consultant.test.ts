@@ -185,6 +185,11 @@ const CASE_PAGE = readFileSync(
 
 test("the lawyer case page reads practiceKind and gates its court controls", () => {
   assert.match(CASE_PAGE, /user\.practiceKind === "consultant"/);
+  // B-05: the two links out need only the consultant rule; every write also
+  // needs a firm role the hearings page admits.
+  assert.match(CASE_PAGE, /const courtToolsAllowed = !user\.loading && user\.practiceKind !== "consultant";/);
+  assert.match(CASE_PAGE, /const courtWritesAllowed = courtToolsAllowed && firmRoleCourtOk;/);
+  const links = new Set(['href="/dashboard/lawyer/hearings"', 'href="/ai/wargaming"']);
   const triggers = [
     "setShowAddHearing(true)",
     'href="/dashboard/lawyer/hearings"',
@@ -199,7 +204,8 @@ test("the lawyer case page reads practiceKind and gates its court controls", () 
     assert.ok(at > 0, `${trigger} not found on the case page`);
     assert.equal(CASE_PAGE.indexOf(trigger, at + 1), -1, `${trigger} appears twice; gate every one`);
     const before = CASE_PAGE.slice(Math.max(0, at - 400), at);
-    assert.match(before, /courtWritesAllowed/, `${trigger} is not behind courtWritesAllowed`);
+    if (links.has(trigger)) assert.match(before, /courtToolsAllowed/, `${trigger} is not behind courtToolsAllowed`);
+    else assert.match(before, /courtWritesAllowed/, `${trigger} is not behind courtWritesAllowed`);
   }
 });
 

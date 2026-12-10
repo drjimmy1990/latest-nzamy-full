@@ -48,7 +48,7 @@ export default function AddTaskModal({ onClose, isDark }: Props) {
   // and the colleague picker (both «إدارة المكتب») are not offered — the
   // server refuses them there too (taskNeedsOfficePlan).
   const officeGate = useOfficeGateFor("office");
-  const freeSide = officeGate.locked;
+  const freeSide = officeGate.locked || officeGate.pending; // A-11: no colleague or case link until the gate answers
   const showAssignee = !freeSide && (assigneeOptions?.length ?? 0) >= 1;
 
   const inputCls = `w-full rounded-xl border px-3 py-2.5 text-[13px] outline-none disabled:opacity-50 ${

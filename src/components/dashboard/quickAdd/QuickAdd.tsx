@@ -15,9 +15,12 @@
  * Which items appear is decided in quickAddItems.ts from the session alone
  * (Art. 18 practice kind, the firm route rules of the session role). Every
  * item opens the existing modal for that record; nothing here writes data.
+ * A-07: on the free side (useOfficeGateFor("office")) the «إدارة المكتب»
+ * items show 🔒 with the plan's name and lead to the plans instead.
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Plus, Scales, CalendarCheck, UserPlus, CheckSquare, Hourglass, X, Lightning, Note, ArrowsDownUp,
@@ -32,12 +35,16 @@ import AddDeadlineModal from "@/app/dashboard/lawyer/_components/AddDeadlineModa
 import AddClientModal from "@/components/dashboard/lawyer/AddClientModal";
 import NoteEditorModal from "@/components/dashboard/notes/NoteEditorModal";
 import LedgerEntryModal from "@/components/dashboard/ledger/LedgerEntryModal";
+import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
+import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
+import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
 import {
   QUICK_ADD_ARIA_SHORTCUT,
   QUICK_ADD_SHORTCUT_LABEL,
   isQuickAddShortcut,
   isTypingTarget,
   quickAddEnabledFor,
+  quickAddItemState,
   visibleQuickAddItems,
   type QuickAddItemDef,
   type QuickAddItemId,
@@ -83,12 +90,23 @@ export function QuickAddProvider({ scope, firmRole, canAddCase, children }: Prov
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState<QuickAddItemId | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const itemRefs = useRef<(HTMLElement | null)[]>([]);
+  // A-07: one gate read for the whole menu.
+  const officeGate = useOfficeGateFor("office");
+  const lockAudience = officeLockAudienceOf(user.userType, scope);
 
   const enabled = !user.loading && quickAddEnabledFor(user);
+  const memberFirmRole = scope === "lawyer" && user.affiliation?.entityType === "firm" ? user.affiliation.role : null;
+  const allItems = useMemo(
+    () => (enabled ? visibleQuickAddItems({
+      scope, practiceKind: user.practiceKind, firmRole, canAddCase, firmMember: !!user.firmMembership, memberFirmRole,
+    }) : []),
+    [enabled, scope, user.practiceKind, firmRole, canAddCase, user.firmMembership, memberFirmRole],
+  );
+  // While the gate loads, the «إدارة المكتب» items are not offered.
   const items = useMemo(
-    () => (enabled ? visibleQuickAddItems({ scope, practiceKind: user.practiceKind, firmRole, canAddCase, firmMember: !!user.firmMembership }) : []),
-    [enabled, scope, user.practiceKind, firmRole, canAddCase, user.firmMembership],
+    () => allItems.filter((item) => quickAddItemState(item.id, officeGate) !== "hidden"),
+    [allItems, officeGate],
   );
   const available = items.length > 0;
 
@@ -213,6 +231,31 @@ export function QuickAddProvider({ scope, firmRole, canAddCase, children }: Prov
                 </div>
                 {items.map((item: QuickAddItemDef, i: number) => {
                   const ItemIcon = ICONS[item.id];
+                  if (quickAddItemState(item.id, officeGate) === "locked") {
+                    return (
+                      <Link
+                        key={item.id}
+                        ref={(el) => { itemRefs.current[i] = el; }}
+                        href={OFFICE_PLAN_PRICING_HREF}
+                        role="menuitem"
+                        onClick={() => closeMenu(false)}
+                        className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal dark:focus-visible:ring-gold ${
+                          isDark ? "hover:bg-white/[0.05] focus:bg-white/[0.05]" : "hover:bg-slate-50 focus:bg-slate-50"
+                        }`}
+                      >
+                        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl opacity-60 ${isDark ? "bg-white/[0.05] text-zinc-400" : "bg-slate-100 text-slate-500"}`}>
+                          <ItemIcon size={16} weight="duotone" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className={`flex items-center gap-1.5 text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
+                            {item.labelAr}
+                            <OfficeLockChip plan={lockAudience} />
+                          </span>
+                          <span className={`block truncate text-[11px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>{OFFICE_PLAN_LINK_AR}</span>
+                        </span>
+                      </Link>
+                    );
+                  }
                   return (
                     <button
                       key={item.id}

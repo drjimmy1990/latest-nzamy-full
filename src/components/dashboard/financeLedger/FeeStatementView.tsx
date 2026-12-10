@@ -21,6 +21,9 @@ import { FileText, Printer, Receipt, Warning } from "@phosphor-icons/react";
 import { formatDuration, type FeeStatement } from "@/lib/financeLedger/financeLedgerRules";
 import { convertStatementToInvoice, getFeeStatement, type FeeStatementRead } from "@/lib/services/financeLedgerService";
 import { riyadhTodayIso, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
+import { useIssuerVat } from "@/app/dashboard/lawyer/finance/_components/invoiceTools";
+import { VAT_LINE_AR, VAT_NOT_SUBJECT_AR } from "@/lib/finance/invoiceVat";
+import { statementConvertPreview } from "@/lib/finance/statementVatPreview";
 
 const STATEMENT_LABEL = "بيان أتعاب — ليست فاتورة ضريبية إلكترونية";
 
@@ -255,20 +258,60 @@ export default function FeeStatementView({
           )}
 
           {confirming && (
-            <div className={`mt-4 ${t.warn}`}>
-              <p className="font-bold">إصدار بيان أتعاب (فاتورة) بمبلغ {sar(s.totalHalalas)} {read.subject.clientName ? `للموكل ${read.subject.clientName}` : ""}؟</p>
-              {!read.invoiceClientId && <p className="mt-1">لا موكل مرتبط بهذه القضية — اربطها ببطاقة موكل أولاً.</p>}
-              <p className="mt-1">بعد الإصدار تُعلَّم قيود البيان «مفوتر» ولا تعود تظهر فيه. إعادة الضغط بعد انقطاع لا تُصدر فاتورة ثانية.</p>
-              <div className="mt-2 flex gap-2">
-                <button type="button" className={t.primary} onClick={() => void convert()} disabled={converting || !read.invoiceClientId}>
-                  {converting ? "جارٍ الإصدار…" : "تأكيد الإصدار"}
-                </button>
-                <button type="button" className={t.ghost} onClick={() => setConfirming(false)} disabled={converting}>تراجع</button>
-              </div>
-            </div>
+            <ConvertConfirm
+              s={s}
+              read={read}
+              t={t}
+              converting={converting}
+              onConfirm={() => void convert()}
+              onCancel={() => setConfirming(false)}
+            />
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+/**
+ * A-04 (part): the confirm box shows the fees before VAT, the VAT and the
+ * total the client owes — computeInvoiceVat with the issuer's registration,
+ * the same answer the invoice is issued on. Mounted only while confirming,
+ * so the issuer is read only then; the button waits for that answer.
+ */
+function ConvertConfirm({ s, read, t, converting, onConfirm, onCancel }: {
+  s: FeeStatementRead["statement"];
+  read: FeeStatementRead;
+  t: ReturnType<typeof themeCls>;
+  converting: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const issuer = useIssuerVat().issuer;
+  const preview = statementConvertPreview(s.totalHalalas, issuer);
+  return (
+    <div className={`mt-4 ${t.warn}`}>
+      <p className="font-bold">إصدار بيان أتعاب (فاتورة) {read.subject.clientName ? `للموكل ${read.subject.clientName}` : ""}؟</p>
+      {preview.kind === "ready" && (
+        <div className="mt-2 space-y-0.5">
+          <p className="flex justify-between gap-3"><span>الأتعاب قبل الضريبة</span><span className="font-bold">{sar(preview.subtotalHalalas)}</span></p>
+          <p className="flex justify-between gap-3">
+            <span>{preview.registered ? VAT_LINE_AR : "ضريبة القيمة المضافة"}</span>
+            <span className="font-bold">{preview.registered ? sar(preview.vatHalalas) : VAT_NOT_SUBJECT_AR}</span>
+          </p>
+          <p className="flex justify-between gap-3 font-black"><span>الإجمالي المستحق على الموكّل</span><span>{sar(preview.totalHalalas)}</span></p>
+        </div>
+      )}
+      {preview.kind === "wait" && <p className="mt-1">جارٍ التحقق من بيانات الضريبة لجهة الإصدار…</p>}
+      {preview.kind === "blocked" && <p className="mt-1 font-bold">{preview.message}</p>}
+      {!read.invoiceClientId && <p className="mt-1">لا موكل مرتبط بهذه القضية — اربطها ببطاقة موكل أولاً.</p>}
+      <p className="mt-1">بعد الإصدار تُعلَّم قيود البيان «مفوتر» ولا تعود تظهر فيه. إعادة الضغط بعد انقطاع لا تُصدر فاتورة ثانية.</p>
+      <div className="mt-2 flex gap-2">
+        <button type="button" className={t.primary} onClick={onConfirm} disabled={converting || !read.invoiceClientId || preview.kind !== "ready"}>
+          {converting ? "جارٍ الإصدار…" : "تأكيد الإصدار"}
+        </button>
+        <button type="button" className={t.ghost} onClick={onCancel} disabled={converting}>تراجع</button>
+      </div>
     </div>
   );
 }

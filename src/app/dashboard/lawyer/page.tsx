@@ -16,6 +16,9 @@ import Link from "next/link";
 import { LawyerDashboardSkeleton } from "@/components/ui";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
 import OfficePlanNotice from "@/components/limits/OfficePlanNotice";
+import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
+import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
+import { officeLinkLocked } from "@/lib/auth/officeControls";
 import PendingInvitationsBanner from "@/components/dashboard/PendingInvitationsBanner";
 
 // ─── Subscription tiers — REMOVED ─────────────────────────────────────────────
@@ -251,6 +254,11 @@ function LawyerDashboardContent() {
   // among his quick tools.
   const isConsultant = practiceKind === "consultant";
   const { isDark } = useTheme();
+  // A-12: on the free side a link into a page OfficePlanGuard locks carries
+  // 🔒 and the plan's name, as the sidebar row does; the href stays.
+  const officeGate = useOfficeGateFor("office");
+  const lockAudience = officeLockAudienceOf(userType);
+  const lockChipFor = (href: string) => officeLinkLocked(officeGate.locked, href) ? <OfficeLockChip plan={lockAudience} /> : null;
   const today = useRiyadhToday();
   // `activityTab` — REMOVED. It only ever held "all": the «نشاط AI» filter it
   // drove could not match a row, because nothing records AI-tool usage. See the
@@ -971,6 +979,7 @@ function LawyerDashboardContent() {
                 <Link key={item.label} href={item.href} className={base}>
                   <Icon size={14} weight="duotone" />
                   {item.label}
+                  {lockChipFor(item.href)}
                 </Link>
               );
             }
@@ -1117,7 +1126,7 @@ function LawyerDashboardContent() {
             <h2 className={`text-sm font-bold flex items-center gap-2 ${isDark ? "text-zinc-200" : "text-slate-700"}`}>
               <CalendarCheck size={15} className="text-blue-500" weight="duotone" /> المواعيد القادمة
             </h2>
-            <Link href="/dashboard/lawyer/hearings" className="text-xs text-royal hover:underline">الجدول الكامل</Link>
+            <Link href="/dashboard/lawyer/hearings" className="inline-flex items-center gap-1 text-xs text-royal hover:underline">الجدول الكامل{lockChipFor("/dashboard/lawyer/hearings")}</Link>
           </div>
           <div className="space-y-2.5">
             {sectionFailed("hearings") ? readFailedBlock() : hearings.length === 0 ? (
@@ -1131,7 +1140,10 @@ function LawyerDashboardContent() {
                     {/* UX05: the time is Riyadh wall-clock time, and says so. */}
                     {h.dateLabel}{h.time ? ` · ${formatTimeOfDayAr(h.time)} بتوقيت الرياض` : ""}
                   </span>
-                  <Gavel size={13} className={h.color} weight="duotone" />
+                  <span className="flex items-center gap-1.5">
+                    {lockChipFor(h.href)}
+                    <Gavel size={13} className={h.color} weight="duotone" />
+                  </span>
                 </div>
                 <p className={`text-[12px] font-semibold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{h.title}</p>
                 {(h.typeLabel || h.location) && (
@@ -1154,7 +1166,7 @@ function LawyerDashboardContent() {
             <h2 className={`text-sm font-bold flex items-center gap-2 ${isDark ? "text-zinc-200" : "text-slate-700"}`}>
               <Flag size={15} className="text-red-500" weight="fill" /> مواعيد حرجة
             </h2>
-            <Link href="/dashboard/lawyer/deadlines" className="text-xs text-royal hover:underline">رادار المهل</Link>
+            <Link href="/dashboard/lawyer/deadlines" className="inline-flex items-center gap-1 text-xs text-royal hover:underline">رادار المهل{lockChipFor("/dashboard/lawyer/deadlines")}</Link>
           </div>
           <div className="space-y-2">
             {sectionFailed("hearings") || sectionFailed("deadlines") ? readFailedBlock() : criticalDeadlines.length === 0 ? (
@@ -1177,7 +1189,7 @@ function LawyerDashboardContent() {
                   className={`rounded-xl p-3.5 border ${cfg.border} ${cfg.bg}`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <Link href={d.href} className={`text-[13px] font-bold hover:underline ${cfg.text}`}>{d.label}</Link>
+                    <Link href={d.href} className={`inline-flex items-center gap-1.5 text-[13px] font-bold hover:underline ${cfg.text}`}>{d.label}{lockChipFor(d.href)}</Link>
                     {/* `daysLeft` is null only when the stored date will not
                         parse; then the countdown chip is omitted rather than
                         showing «٠ أيام», which would read as "today". */}
@@ -1210,13 +1222,13 @@ function LawyerDashboardContent() {
               <Link href={moreCriticalLink}
                 className={`block text-center text-[11px] font-bold pt-1 text-royal hover:underline`}
               >
-                تعذّر عدّ المواعيد الحرجة — قد يوجد غيرها
+                تعذّر عدّ المواعيد الحرجة — قد يوجد غيرها {lockChipFor(moreCriticalLink)}
               </Link>
             ) : hiddenCriticalCount > 0 && (
               <Link href={moreCriticalLink}
                 className={`block text-center text-[11px] font-bold pt-1 text-royal hover:underline`}
               >
-                و{toArabicDigits(hiddenCriticalCount)} موعد حرج آخر — عرض الكل
+                و{toArabicDigits(hiddenCriticalCount)} موعد حرج آخر — عرض الكل {lockChipFor(moreCriticalLink)}
               </Link>
             )}
           </div>

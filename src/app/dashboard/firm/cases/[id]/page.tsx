@@ -47,6 +47,8 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { OfficePlanTeaser, useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { isMarketClaimedCase } from "@/lib/auth/officePages";
+import { caseRowRole } from "@/lib/services/caseRowRights";
+import { firmRoleMayWriteCourtRows } from "@/lib/auth/firmCourtWrites";
 import { orderReference } from "@/lib/services/orderReference";
 import { caseEventLabel } from "@/lib/services/caseEventLabels";
 import { countPhraseAr, type ArabicCountForms } from "@/lib/services/arabicCount";
@@ -133,6 +135,8 @@ interface HearingRow {
   court: string;
   result: string;
   status: "done" | "upcoming";
+  /** A-09: a colleague's hearing on this case names its owner; null for the viewer's own. */
+  ownerName: string | null;
 }
 
 interface TimelineRow {
@@ -150,6 +154,11 @@ interface CaseTask {
   dueDate?: string | null;
   notes?: string;
   subtasks: { id: string; title: string; done: boolean }[];
+  /** A-09: a case page lists colleagues' tasks too; these decide the row's controls. */
+  ownerUserId?: string | null;
+  assigneeUserId?: string | null;
+  /** The owner's name on a colleague's task; null for the viewer's own. */
+  ownerName: string | null;
 }
 
 // ─── Config — copied verbatim from the lawyer case file so both screens
@@ -248,6 +257,9 @@ function toCaseTask(t: LawyerTask): CaseTask {
     dueDate: t.dueDate ?? null,
     notes: t.notes,
     subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
+    ownerUserId: t.ownerUserId,
+    assigneeUserId: t.assigneeUserId ?? null,
+    ownerName: t.ownerName ?? null,
   };
 }
 
@@ -335,6 +347,12 @@ export default function FirmCaseDetailsPage() {
   // N03-40: «إسناد» for the «توزيع القضايا» roles; the server re-checks.
   const canAssignCase = user.userType === "admin"
     || getFirmRouteDecision("/dashboard/firm/cases/assign", user.affiliation?.entityType === "firm" ? user.affiliation.role : undefined).allowed;
+  // B-05 + Art. 18: hearings, litigation stages and deadlines are added by the
+  // roles that open «جلسات المكتب», never by a consultant; the POST routes
+  // refuse the rest.
+  const firmRole = user.affiliation?.entityType === "firm" ? user.affiliation.role : null;
+  const courtWritesAllowed = !user.loading && user.practiceKind !== "consultant"
+    && (user.userType === "admin" || firmRoleMayWriteCourtRows(firmRole));
 
   const [request, setRequest] = useState<ServiceRequestDetail | null>(null);
   const [detailState, setDetailState] = useState<"loading" | "unreadable" | "notfound" | "ready">("loading");
@@ -476,6 +494,7 @@ export default function FirmCaseDetailsPage() {
       court: h.location || "—",
       result: h.title,
       status: h.status === "scheduled" && h.date >= todayIso() ? "upcoming" : "done",
+      ownerName: h.ownerName ?? null,
     }));
   }, [caseHearings]);
 
@@ -957,7 +976,7 @@ export default function FirmCaseDetailsPage() {
           {/* ── l6-ledger (owner F3/F4): الوقت والمصروفات of this case ── */}
           {activeTab === "overview" && (
             <div className="mt-4">
-              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase="/dashboard/firm/finance/statement" />
+              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase="/dashboard/firm/finance/statement" officeLocked={officeGate.locked} lockAudience="firm" />
             </div>
           )}
 
@@ -1030,13 +1049,16 @@ export default function FirmCaseDetailsPage() {
                 <div className="space-y-2">
                   {tasks.map((t, i) => {
                     const conf = TASK_STATUS[t.status];
+                    // A-09: a colleague's task on this case is read-only here (PATCH rule).
+                    const taskMovable = caseRowRole(t, user.userId) !== "viewer";
                     return (
                       <motion.div key={t.id}
                         initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
                         className={`${card} p-4 flex items-start gap-3`}>
                         <button onClick={() => cycleTaskStatus(t)}
-                          title="تغيير حالة المهمة"
-                          className={`mt-0.5 w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center border transition-colors ${
+                          disabled={!taskMovable}
+                          title={taskMovable ? "تغيير حالة المهمة" : "يغيّر حالتها صاحبها أو من أُسندت إليه"}
+                          className={`mt-0.5 w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center border transition-colors disabled:cursor-default ${
                             t.status === "done"
                               ? "border-emerald-400 bg-emerald-500/20"
                               : isDark ? "border-white/[0.14] hover:border-royal" : "border-slate-300 hover:border-royal"
@@ -1051,6 +1073,11 @@ export default function FirmCaseDetailsPage() {
                             <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${conf.color}`}>{conf.label}</span>
                             {t.priority === "urgent" && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-red-500/10 text-red-500">عاجلة</span>}
                             {t.priority === "high" && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-500">عالية</span>}
+                            {t.ownerName && (
+                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${isDark ? "bg-white/[0.06] text-zinc-400" : "bg-slate-100 text-slate-500"}`}>
+                                مهمة {t.ownerName}
+                              </span>
+                            )}
                           </div>
                           {t.notes && (
                             <p className={`text-[11px] mt-1 ${isDark ? "text-zinc-500" : "text-slate-400"}`}>{t.notes}</p>
@@ -1099,10 +1126,12 @@ export default function FirmCaseDetailsPage() {
                 <p className={`text-[12px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
                   {countPhraseAr(hearings.length, HEARINGS_COUNT)}
                 </p>
+                {courtWritesAllowed && (
                 <button onClick={() => setShowAddHearing(true)}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#092e22] transition-colors">
                   <Plus size={12} weight="bold" />إضافة جلسة
                 </button>
+                )}
               </div>
               {hearingsView === "loading" ? (
                 <div className={`${card} p-10 flex items-center justify-center gap-2`}>
@@ -1144,6 +1173,9 @@ export default function FirmCaseDetailsPage() {
                       <div className="flex items-center gap-2 mb-1">
                         <p className={`text-[13px] font-bold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{h.date}</p>
                         <span className={`text-[10px] px-2 py-0.5 rounded-md ${isDark ? "bg-white/[0.04] text-zinc-500" : "bg-slate-100 text-slate-400"}`}>{h.court}</span>
+                        {h.ownerName && (
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${isDark ? "bg-white/[0.06] text-zinc-400" : "bg-slate-100 text-slate-500"}`}>جلسة {h.ownerName}</span>
+                        )}
                       </div>
                       <p className={`text-[12px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>{h.result}</p>
                     </div>
@@ -1160,10 +1192,12 @@ export default function FirmCaseDetailsPage() {
                 <p className={`text-[12px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
                   {countPhraseAr(caseStages.length, STAGES_COUNT)}
                 </p>
+                {courtWritesAllowed && (
                 <button onClick={() => setShowAddStage(true)}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#092e22] transition-colors">
                   <Plus size={12} weight="bold" />إضافة درجة تقاضٍ
                 </button>
+                )}
               </div>
               {stagesView === "loading" ? (
                 <div className={`${card} p-10 flex items-center justify-center gap-2`}>
@@ -1209,10 +1243,12 @@ export default function FirmCaseDetailsPage() {
                         </div>
                         <div className="flex flex-col items-end gap-1.5 shrink-0">
                           <span className={`text-[10px] font-bold px-2 py-1 rounded-lg border whitespace-nowrap ${outcome.color}`}>{outcome.label}</span>
+                          {courtWritesAllowed && (
                           <button onClick={() => setOutcomeStage(s)}
                             className={`text-[10.5px] font-bold hover:underline ${isDark ? "text-emerald-300" : "text-emerald-700"}`}>
                             {s.outcome ? "تعديل النتيجة" : "تسجيل النتيجة"}
                           </button>
+                          )}
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px]">
@@ -1249,10 +1285,12 @@ export default function FirmCaseDetailsPage() {
                 <p className={`text-[12px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
                   {deadlinesKnown ? countPhraseAr(caseDeadlines.length, DEADLINES_COUNT) : "المهل"}
                 </p>
+                {courtWritesAllowed && (
                 <button onClick={() => setShowAddDeadline(true)}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#092e22] transition-colors">
                   <Plus size={12} weight="bold" />إضافة مهلة
                 </button>
+                )}
               </div>
               {deadlinesView === "loading" ? (
                 <div className={`${card} p-10 flex items-center justify-center gap-2`}>
@@ -1289,7 +1327,7 @@ export default function FirmCaseDetailsPage() {
                       showCaseLink={false}
                       busy={!!deadlineRowBusy[d.id]}
                       error={deadlineRowError[d.id] ?? null}
-                      onAction={(next, reason) => handleDeadlineRowAction(d, next, reason)}
+                      onAction={courtWritesAllowed ? (next, reason) => handleDeadlineRowAction(d, next, reason) : undefined}
                     />
                   ))}
                 </div>

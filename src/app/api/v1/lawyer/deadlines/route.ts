@@ -3,12 +3,14 @@ import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
+import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { hijriLabelAr } from "@/lib/services/hijri";
 import {
   parseIsoDate, daysUntil, resolveHolidayDates, computeDueDate, type HolidayRule,
 } from "@/lib/services/deadlineEngine";
 import { enqueueDeadlineReminders } from "@/lib/deadlineReminders";
+import { DEADLINE_INPUTS_UNAVAILABLE_AR, ruleDeadlineInputs } from "@/lib/services/deadlineRuleRead";
 
 /**
  * /api/v1/lawyer/deadlines — Phase 5 (رادار المهل).
@@ -114,9 +116,12 @@ async function hydrate(supabase: SupabaseClient, rows: DeadlineRow[]) {
     }
   }
 
+  // A-06: a rule that could not be read stays out of the map, so its rows
+  // carry ruleVerified null and the card keeps the "unverified rule" caveat.
   const rules = new Map<string, { titleAr: string; verified: boolean }>();
   if (ruleIds.length > 0) {
-    const { data } = await supabase.from("deadline_rules").select("id, title_ar, verified_by_owner").in("id", ruleIds);
+    const { data, error } = await supabase.from("deadline_rules").select("id, title_ar, verified_by_owner").in("id", ruleIds);
+    if (error) console.error("[lawyer/deadlines] rule labels read failed:", error.message, error.code);
     for (const r of (data ?? []) as { id: string; title_ar: string; verified_by_owner: boolean }[]) {
       rules.set(r.id, { titleAr: r.title_ar, verified: r.verified_by_owner });
     }
@@ -211,6 +216,9 @@ export async function POST(request: NextRequest) {
     // Art. 18: the deadline radar is a court tool; a legal consultant does not plead.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
+    // B-05: a firm role that does not open «جلسات المكتب» adds none of these rows.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
+    if (firmRoleRefusal) return firmRoleRefusal;
     // Owner س٢١٢: court deadlines are «إدارة المكتب» — refused on the free side.
     const locked = await officePlanRefusal(supabase, "deadlines", auth.userType);
     if (locked) return locked;
@@ -269,9 +277,6 @@ export async function POST(request: NextRequest) {
       if (ruleError) {
         console.error("[lawyer/deadlines POST] rule lookup failed:", ruleError.message, ruleError.code);
       }
-      if (!rule) {
-        return NextResponse.json({ error: "القاعدة غير موجودة" }, { status: 404 });
-      }
 
       const { data: holidayRows, error: holidayError } = await supabase
         .from("court_holidays")
@@ -279,6 +284,15 @@ export async function POST(request: NextRequest) {
         .eq("active", true);
       if (holidayError) {
         console.error("[lawyer/deadlines POST] holidays lookup failed:", holidayError.message, holidayError.code);
+      }
+      // A-06: a statutory date is computed only from a rule and a holiday
+      // calendar that were both read — otherwise nothing is stored (503).
+      const inputs = ruleDeadlineInputs({ ruleError, rule, holidayError });
+      if (inputs === "unavailable") {
+        return NextResponse.json({ error: DEADLINE_INPUTS_UNAVAILABLE_AR }, { status: 503 });
+      }
+      if (inputs === "rule_missing" || !rule) {
+        return NextResponse.json({ error: "القاعدة غير موجودة" }, { status: 404 });
       }
       const holidayRules: HolidayRule[] = ((holidayRows ?? []) as Array<Record<string, unknown>>).map((h) => ({
         id: h.id as string,
