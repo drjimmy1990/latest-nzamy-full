@@ -462,25 +462,37 @@ export default function FinancePage() {
     if (!isSupabaseMode) return;
     casesFor.current = clientId;
     setPickerFailed((f) => ({ ...f, cases: false }));
-    apiGet<{ data?: CaseRow[] }>(
+    apiGet<{ data?: CaseRow[]; degraded?: boolean }>(
       "/api/v1/service-requests",
       { receiver: "lawyer", ...(clientId ? { lawyer_client_id: clientId } : {}), limit: 100 },
       { timeoutMs: READ_TIMEOUT_MS },
     )
-      .then((res) =>
+      .then((res) => {
         // a slower answer for another client never replaces the current list
-        casesFor.current === clientId && setClientCases(
+        if (casesFor.current !== clientId) return;
+        // R5-1 (A-24): on a database error the route answers 200 with
+        // `degraded: true` and no rows — a failed read, said with a retry,
+        // not an empty picker that looks like "no cases".
+        if (res?.degraded) {
+          setClientCases([]);
+          setPickerFailed((f) => ({ ...f, cases: true }));
+          return;
+        }
+        setClientCases(
           (res?.data ?? [])
             .filter((r) => {
               const m = r?.metadata ?? {};
               return r?.type === "service" && m.task !== true && m.client !== true && m.invoice !== true && m.hearing !== true;
             })
             .map((r) => ({ id: String(r.id), title: String(r.title ?? "") })),
-        ),
-      )
+        );
+      })
       .catch((err) => {
         console.error("[finance] client cases read failed:", err);
-        if (casesFor.current === clientId) setPickerFailed((f) => ({ ...f, cases: true }));
+        if (casesFor.current === clientId) {
+          setClientCases([]);
+          setPickerFailed((f) => ({ ...f, cases: true }));
+        }
       });
   };
 

@@ -32,6 +32,7 @@ import TaskFilterBar from "./_components/TaskFilterBar";
 import { usePomodoroEngine, usePomodoroClock, type PomodoroEngine } from "./_components/_pomodoro/usePomodoroEngine";
 import {
   DEFAULT_TASK_FILTERS, visibleTasks, groupTasks, dateFilterPending, activeFilterChips,
+  isOnClosedCase, taskBoardCounts,
   type TaskFilters, type DueSection,
 } from "./_components/taskFilters";
 import { createRowWriteQueue, revertFields, confirmFields } from "./_components/taskWrites";
@@ -201,6 +202,7 @@ export default function LawyerTasksPage() {
         subtasks: d.subtasks || [],
         assigneeUserId: d.assigneeUserId || undefined,
         assigneeName: d.assigneeName || undefined,
+        ownerUserId: d.ownerUserId ?? undefined,
       }));
       confirmedRef.current = new Map(mapped.map(t => [t.id, t]));
       commitTasks(mapped);
@@ -274,15 +276,9 @@ export default function LawyerTasksPage() {
     ? "rounded-2xl border border-white/[0.06] bg-zinc-900/60"
     : "rounded-2xl border border-slate-100 bg-white shadow-[0_2px_12px_-4px_rgba(0,0,0,0.06)]";
 
-  const active   = tasks.filter(t => t.status !== "archived");
-  const archived = tasks.filter(t => t.status === "archived");
-  const counts = {
-    all: active.length,
-    todo: active.filter(t => t.status === "todo").length,
-    in_progress: active.filter(t => t.status === "in_progress").length,
-    done: active.filter(t => t.status === "done").length,
-    archived: archived.length,
-  };
+  // R4-6: cut by the same rule as the lists — a task on a closed case is not on
+  // the board (it is in the archive view), so it is not counted as «معلقة».
+  const counts = taskBoardCounts(tasks, closedCaseIds);
 
   /**
    * True only when there is a board behind these numbers.
@@ -450,7 +446,8 @@ export default function LawyerTasksPage() {
   }, [writeFields]);
 
   const renderCard = (task: Task, extra?: { draggable?: boolean }) => (
-    <TaskCard task={task} isDark={isDark}
+    <TaskCard task={task} isDark={isDark} viewerId={userId}
+      caseClosed={isOnClosedCase(task, closedCaseIds)}
       onToggle={onToggle} onArchive={onArchive}
       onStatusChange={onStatusChange}
       onSubtaskToggle={onSubtaskToggle}
@@ -589,6 +586,7 @@ export default function LawyerTasksPage() {
                 : <>
                     {toArabicDigits(counts.todo)} معلقة · {toArabicDigits(counts.in_progress)} قيد التنفيذ · {toArabicDigits(counts.done)} مكتملة
                     {counts.archived > 0 && ` · ${toArabicDigits(counts.archived)} مؤرشفة`}
+                    {counts.onClosedCases > 0 && ` · ${toArabicDigits(counts.onClosedCases)} على قضايا مغلقة`}
                   </>}
           </p>
         </div>
@@ -707,7 +705,7 @@ export default function LawyerTasksPage() {
           onGroupChange={setKanbanGroup}
           resultCount={loadState === "ready" && !dayPending ? visible.length : null}
           poolCount={loadState === "ready" && !dayPending ? poolCount : null}
-          archivedCount={countsKnown ? counts.archived : null}
+          archivedCount={countsKnown ? counts.archiveView : null}
           isDark={isDark}
         />
       </motion.div>

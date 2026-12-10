@@ -35,10 +35,20 @@ export async function GET(request: NextRequest) {
 
   try {
     const admin = await createServiceClient();
-    const { data: settings } = await admin
+    const { data: settings, error: settingsError } = await admin
       .from("platform_settings")
       .select("key, value")
       .in("key", ["ai_tools", "points_enforcement", AI_MODEL_SETTING]);
+    // R7-1: a failed read is not «nothing stored». Answering each tool at its
+    // default here put those defaults on screen as if saved, and the page's
+    // «حفظ» then wrote them over the real setting.
+    if (settingsError) {
+      console.error("[admin/ai-runs] platform_settings read failed:", settingsError.message, settingsError.code);
+      return NextResponse.json(
+        { error: "تعذّرت قراءة إعدادات الأدوات الآن، فلم تُعرض حتى لا يُحفظ فوقها شيء. أعد المحاولة بعد قليل." },
+        { status: 503 },
+      );
+    }
     const byKey = new Map((settings ?? []).map((s: { key: string; value: unknown }) => [s.key, s.value]));
     const aiTools = byKey.get("ai_tools") ?? null;
     const model = {

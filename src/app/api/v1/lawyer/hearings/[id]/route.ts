@@ -3,11 +3,12 @@ import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
+import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { appendHearingHistory, planHearingChange } from "@/lib/services/hearingChange";
 import { riyadhToday } from "@/lib/riyadhDay";
 import { recordNotification } from "@/lib/notify";
-import { HEARINGS_SELECT, hearingNamesFor, parseHearingAssignee, resolveOwnCase, toDto, type HearingRow } from "../_shared";
+import { HEARINGS_SELECT, hearingNamesFor, parseHearingAssignee, readCallerHearingFirmId, resolveOwnCase, toDto, type HearingRow } from "../_shared";
 
 /**
  * N01-18: what the hearing's ASSIGNEE (a colleague the owner named) may do —
@@ -106,14 +107,49 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       if (officeLocked) return officeLocked;
     }
 
-    // N01-18: re-assigning is part of the owner's edit, bounded by the row's own firm.
+    // R9-1 (A-39, edit half): moving a hearing to another case moves it to that
+    // case's firm, by POST's rule — the case's firm while the caller is an
+    // active member of it, else his own row (null); unlinked, his own firm. It
+    // used to keep the old firm_id, so a hearing moved onto firm B's case stayed
+    // readable by firm A's colleagues and hidden from firm B's. planHearingChange
+    // sets caseRequestId only when the case really changes.
+    let nextFirmId: string | null = current.firm_id ?? null;
+    let linkedCaseTitle: string | null = null;
+    if (change.caseRequestId !== undefined) {
+      if (change.caseRequestId !== null) {
+        const linked = await resolveOwnCase(supabase, user.id, change.caseRequestId);
+        if (!linked.ok) return NextResponse.json({ error: linked.error }, { status: linked.status });
+        linkedCaseTitle = linked.title;
+        const rowFirm = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
+        if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+        nextFirmId = rowFirm.firmId;
+      } else {
+        nextFirmId = await readCallerHearingFirmId(supabase, user.id);
+      }
+    }
+    const firmMoved = nextFirmId !== (current.firm_id ?? null);
+
+    // N01-18: re-assigning is part of the owner's edit, bounded by the firm the
+    // hearing will have after this change (R9-1), not the one it had.
     let assigneeUpdate: { assignee_user_id: string | null } | null = null;
     if (isOwner && action === "edit" && assigneeField !== undefined) {
       const parsed = await parseHearingAssignee(supabase, {
-        assigneeId: assigneeField, ownerId: user.id, firmId: current.firm_id ?? null,
+        assigneeId: assigneeField, ownerId: user.id, firmId: nextFirmId,
       });
       if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
       if (parsed.value !== (current.assignee_user_id ?? null)) assigneeUpdate = { assignee_user_id: parsed.value };
+    } else if (firmMoved && current.assignee_user_id) {
+      // An assignee kept across the move must be on the new firm's roster; he is
+      // not dropped silently.
+      const kept = await parseHearingAssignee(supabase, {
+        assigneeId: current.assignee_user_id, ownerId: user.id, firmId: nextFirmId,
+      });
+      if (!kept.ok) {
+        return NextResponse.json(
+          { error: "المحامي المُكلَّف بهذا الموعد ليس من فريق مكتب القضية الجديدة؛ أسنده إلى غيره أو ألغِ الإسناد في التعديل نفسه." },
+          { status: 400 },
+        );
+      }
     }
 
     // q357: overlap check on the row as it will be after this change.
@@ -150,10 +186,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       if (change.caseRequestId === null) {
         // Unlinked: the stored name was the case's title — keep it as a plain
         // label so the card still says what the appointment was about.
-      } else {
-        const linked = await resolveOwnCase(supabase, user.id, change.caseRequestId);
-        if (!linked.ok) return NextResponse.json({ error: linked.error }, { status: linked.status });
-        metadata.caseName = linked.title;
+      } else if (linkedCaseTitle !== null) {
+        metadata.caseName = linkedCaseTitle;
       }
     }
     metadata = appendHearingHistory(metadata, { ...change.history, at: new Date().toISOString(), by: user.id });
@@ -162,7 +196,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // nothing, and the lawyer is told to reload rather than overwrite it.
     const { data: updated, error: updateError } = await supabase
       .from("hearings")
-      .update({ ...change.update, ...(assigneeUpdate ?? {}), metadata })
+      .update({ ...change.update, ...(assigneeUpdate ?? {}), ...(firmMoved ? { firm_id: nextFirmId } : {}), metadata })
       .eq("id", id)
       .eq("owner_user_id", current.owner_user_id ?? user.id)
       .eq("updated_at", current.updated_at)

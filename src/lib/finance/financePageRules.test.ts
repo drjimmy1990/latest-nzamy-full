@@ -75,6 +75,19 @@ test("A-24 page: a failed picker read keeps null, is said, and can be retried", 
   assert.match(page, /onClick=\{retryPickers\}/);
 });
 
+test("R5-1 page: a degraded (HTTP 200) cases answer is a failed read, not «no cases»", () => {
+  const start = page.indexOf("const loadCases = (clientId: string) => {");
+  const fn = page.slice(start, page.indexOf("// A-56: a case past the latest 100", start));
+  assert.ok(start > 0 && fn.length > 0);
+  assert.match(fn, /apiGet<\{ data\?: CaseRow\[\]; degraded\?: boolean \}>/);
+  assert.match(fn, /if \(res\?\.degraded\) \{\s*setClientCases\(\[\]\);\s*setPickerFailed\(\(f\) => \(\{ \.\.\.f, cases: true \}\)\);\s*return;\s*\}/);
+  // a slower answer for another client is still dropped first
+  const stale = fn.indexOf("if (casesFor.current !== clientId) return;");
+  assert.ok(stale > 0 && stale < fn.indexOf("if (res?.degraded)"));
+  // a network failure clears the list too — never another client's cases under the notice
+  assert.match(fn, /if \(casesFor\.current === clientId\) \{\s*setClientCases\(\[\]\);\s*setPickerFailed\(\(f\) => \(\{ \.\.\.f, cases: true \}\)\);\s*\}/);
+});
+
 test("A-43 page: «بيان أتعاب» instead of «فاتورة/فواتير» in the visible labels", () => {
   for (const old of [
     "متبقٍ على فواتير متأخرة",

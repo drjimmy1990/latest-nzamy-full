@@ -73,8 +73,9 @@ test("ai-usage: tool, model and graph writes need settings.write; «التفاص
   const src = read("ai-usage/page.tsx");
   assert.match(src, /const canWrite = staffMaySee\(staffRole, "settings\.write"\);/);
   assert.equal((src.match(/onClick=\{\(\) => save\(tools\)\}/g) ?? []).length, 2);
-  assert.match(src, /\{canWrite \? \(\s*<button disabled=\{saving \|\| loading\} onClick=\{\(\) => save\(tools\)\}/);
-  assert.match(src, /\{canWrite && \(\s*<button disabled=\{saving \|\| loading\} onClick=\{\(\) => save\(tools\)\}/);
+  // R7-1: both tools Save buttons also wait for a good read of ai_tools (toolsSaveBlocked).
+  assert.match(src, /\{canWrite \? \(\s*<button disabled=\{toolsSaveBlocked\} onClick=\{\(\) => save\(tools\)\}/);
+  assert.match(src, /\{canWrite && \(\s*<button disabled=\{toolsSaveBlocked\} onClick=\{\(\) => save\(tools\)\}/);
   assert.match(src, /\{canWrite && \(\s*<button disabled=\{saving \|\| loading \|\| \(modelChoice/);
   assert.match(src, /\{canWrite && \(\s*<button\s+disabled=\{graphBusy \|\| graphStatus\.schemaMissing\}/);
   assert.match(src, /\{canWrite && \(\s*<button\s+disabled=\{graphBusy \|\| selectedModelId/);
