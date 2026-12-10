@@ -1219,9 +1219,10 @@ export default function ClientDashboard() {
               محفظتي
             </p>
             {/* A description of the page behind the button, not a statement
-                about this client's balance or coupons. */}
+                about this client's balance or points (C-23: the coupons list
+                is now a code box). */}
             <p className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-500"}`}>
-              الرصيد والكوبونات وسجل المعاملات — في صفحة المحفظة.
+              الرصيد والنقاط وأكواد التفعيل وسجل المعاملات — في صفحة المحفظة.
             </p>
           </div>
 
