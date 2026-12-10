@@ -78,7 +78,9 @@ export const GOV_REVIEWER_SIDEBAR: SidebarGroup[] = [
     ],
   },
   {
-    title: "أدوات المراجع الذكية", titleEn: "Reviewer AI Tools",
+    // Profile review E-03: «صياغة تقرير» below is an order the Nezamy team
+    // drafts (a specialist /ai/draft mode), so the group is not titled as AI.
+    title: "أدوات المراجع", titleEn: "Reviewer Tools",
     collapsible: true,
     defaultOpen: true,
     items: [
@@ -128,11 +130,13 @@ export const ARBITRATOR_SIDEBAR: SidebarGroup[] = [
     ],
   },
   {
-    title: "أدوات AI للمحكّم", titleEn: "Arbitrator AI Tools",
+    // Profile review E-03: the award is an order the Nezamy team drafts (a
+    // specialist /ai/draft mode), not an AI tool.
+    title: "أدوات المحكّم", titleEn: "Arbitrator Tools",
     collapsible: true,
     defaultOpen: true,
     items: [
-      { label: "صائغ حكم التحكيم",  labelEn: "Award Drafter",      href: "/ai/draft?mode=arbitration",  icon: "Robot",          badge: "AI" },
+      { label: "صياغة حكم تحكيم",  labelEn: "Draft Arb. Award",   href: "/ai/draft?mode=arbitration",  icon: "PencilSimple" },
       { label: "ملخّص المذكرات",     labelEn: "Memo Summarizer",    href: "/ai/analyze?mode=memo",       icon: "Scan", badge: "قريباً" },
       { label: "باحث المبادئ",       labelEn: "Principle Search",   href: "/ai/gov/judicial-search",     icon: "MagnifyingGlass", badge: "قريباً" },
       { label: "مدقق الاختصاص",     labelEn: "Jurisdiction Check", href: "/ai/gov/jurisdiction-analyzer",icon: "TreeStructure", badge: "قريباً" },
@@ -175,7 +179,7 @@ export const NOTARY_ADDON_SECTIONS: SidebarGroup[] = [
     items: [
       { label: "طلبات التوثيق",    labelEn: "Notary Requests",    href: "/dashboard/provider/notary/requests",  icon: "Stamp",        badge: "قريباً" },
       { label: "مسودات التوثيق",   labelEn: "Notary Drafts",      href: "/dashboard/provider/notary/drafts",   icon: "PencilSimple",  badge: "قريباً" },
-      { label: "صائغ عقد التوثيق",labelEn: "Notary Drafter",    href: "/ai/draft?mode=notary",                icon: "Robot",         badge: "AI" },
+      { label: "صياغة عقد توثيق", labelEn: "Draft Notary Deed", href: "/ai/draft?mode=notary",                icon: "PencilSimple" },
     ],
   },
 ];
@@ -203,7 +207,7 @@ export const ARBITRATOR_ADDON_SECTIONS: SidebarGroup[] = [
     items: [
       { label: "قضايا التحكيم",     labelEn: "Arb. Cases",        href: "/dashboard/provider/arbitration/cases",    icon: "Gavel",       badge: "قريباً" },
       { label: "جلسات التحكيم",    labelEn: "Arb. Hearings",     href: "/dashboard/provider/arbitration/hearings", icon: "CalendarCheck",  badge: "قريباً" },
-      { label: "صياغة حكم تحكيم",   labelEn: "Draft Arb. Award",  href: "/ai/draft?mode=arbitration",                icon: "Robot",         badge: "AI" },
+      { label: "صياغة حكم تحكيم",   labelEn: "Draft Arb. Award",  href: "/ai/draft?mode=arbitration",                icon: "PencilSimple" },
     ],
   },
 ];
@@ -304,16 +308,22 @@ function filterSidebarByLabels(groups: SidebarGroup[], allowedLabels: Set<string
 // "My Requests" already means «طلباتي في السوق» (the marketplace section) in
 // four of these lists. Reusing the string would silently re-open a section the
 // 26 August ruling closed.
+//
+// Profile review 2026-12-10: "Company Documents" (D-04) is in the lists of the
+// same seven roles BUSINESS_ROUTE_RULES admits to /dashboard/business/documents,
+// and "Team" (D-05) in the lists of the three it admits to /dashboard/business/team
+// (owner, legal_manager, hr_manager = public.business_roster_reader).
+// navigation.corporateRoles.test.ts builds every role's menu against those rules.
 const CORP_ROLE_ALLOWED_ITEMS: Record<string, string[]> = {
   owner: ["Overview", "Company Data", "Delegations", "Company Contracts", "Appointments", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "All Cases", "Circuits & Emails", "Departments", "Team", "Kanban", "HR Contracts", "Reports", "Our Plan", "Contract Drafter", "Deal Intelligence", "Corp Advisor", "Compliance", "Risk Assessment", "Debt Collection", "LegalMail", "HR Advisor", "CorpMind", "Law Monitor", "Doc Analyzer", "Health Check 360°", "Governance", "Governance Matrix", "New Review", "Dept Reviews", "Seconded Counsel", "My Requests", "Browse Market", "Post Request", "Legal Blog", "Notifications", "Settings"],
-  legal_manager: ["Overview", "Company Data", "Delegations", "Company Contracts", "Appointments", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "All Cases", "Circuits & Emails", "Departments", "Kanban", "Contract Drafter", "Corp Advisor", "Compliance", "Risk Assessment", "LegalMail", "CorpMind", "Law Monitor", "Doc Analyzer", "Health Check 360°", "Governance", "Governance Matrix", "New Review", "Dept Reviews", "Seconded Counsel", "Browse Market", "Legal Blog", "Notifications", "Settings"],
-  legal_staff: ["Overview", "Company Data", "Delegations", "Company Contracts", "Appointments", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "All Cases", "Circuits & Emails", "Kanban", "Contract Drafter", "LegalMail", "Doc Analyzer", "New Review", "Dept Reviews", "Legal Blog", "Notifications", "Settings"],
-  department_head: ["Overview", "Company Data", "Delegations", "Company Contracts", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "Departments", "Kanban", "Contract Drafter", "New Review", "Dept Reviews", "My Requests", "Notifications", "Settings"],
-  hr_manager: ["Overview", "Company Data", "Delegations", "Company Contracts", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "Team", "Kanban", "HR Contracts", "Reports", "HR Advisor", "CorpMind", "My Requests", "Notifications", "Settings"],
-  finance_manager: ["Overview", "Company Data", "Delegations", "Company Contracts", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "Reports", "Our Plan", "Deal Intelligence", "Debt Collection", "My Requests", "Notifications", "Settings"],
+  legal_manager: ["Overview", "Company Documents", "Team", "Company Data", "Delegations", "Company Contracts", "Appointments", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "All Cases", "Circuits & Emails", "Departments", "Kanban", "Contract Drafter", "Corp Advisor", "Compliance", "Risk Assessment", "LegalMail", "CorpMind", "Law Monitor", "Doc Analyzer", "Health Check 360°", "Governance", "Governance Matrix", "New Review", "Dept Reviews", "Seconded Counsel", "Browse Market", "Legal Blog", "Notifications", "Settings"],
+  legal_staff: ["Overview", "Company Documents", "Company Data", "Delegations", "Company Contracts", "Appointments", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "All Cases", "Circuits & Emails", "Kanban", "Contract Drafter", "LegalMail", "Doc Analyzer", "New Review", "Dept Reviews", "Legal Blog", "Notifications", "Settings"],
+  department_head: ["Overview", "Company Documents", "Company Data", "Delegations", "Company Contracts", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "Departments", "Kanban", "Contract Drafter", "New Review", "Dept Reviews", "My Requests", "Notifications", "Settings"],
+  hr_manager: ["Overview", "Company Documents", "Company Data", "Delegations", "Company Contracts", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "Team", "Kanban", "HR Contracts", "Reports", "HR Advisor", "CorpMind", "My Requests", "Notifications", "Settings"],
+  finance_manager: ["Overview", "Company Documents", "Company Data", "Delegations", "Company Contracts", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "Reports", "Our Plan", "Deal Intelligence", "Debt Collection", "My Requests", "Notifications", "Settings"],
   compliance_officer: ["Overview", "Company Data", "Delegations", "Company Contracts", "Appointments", "All Cases", "Reports", "Compliance", "Risk Assessment", "Law Monitor", "Doc Analyzer", "Health Check 360°", "Governance", "Governance Matrix", "Dept Reviews", "Legal Blog", "Notifications", "Settings"],
   seconded: ["Overview", "Company Data", "Delegations", "Company Contracts", "Appointments", "All Cases", "Seconded Counsel", "Contract Drafter", "Doc Analyzer", "Notifications", "Settings"],
-  employee: ["Overview", "Company Data", "Delegations", "Company Contracts", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "Kanban", "My Requests", "Notifications", "Settings"],
+  employee: ["Overview", "Company Documents", "Company Data", "Delegations", "Company Contracts", "Request a Service", "My Orders", "Consultations", "Simple Contract Drafter", "Kanban", "My Requests", "Notifications", "Settings"],
 };
 
 function getCorporateSidebar(businessRole?: string | null): SidebarGroup[] {

@@ -5,6 +5,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import Link from "next/link";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
+import { useToolUsable } from "@/hooks/useToolUsable";
 import { isDemoMode } from "@/lib/runtimeMode";
 import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
 import { isLibraryHref } from "@/lib/library/accountAccess";
@@ -26,8 +27,10 @@ import {
 // «روابط غير حافظة»; UNFINISHED_PAGE_ROUTES in navigation.deadRoutes.ts). What
 // a society can open today is listed below; the sample compliance log and
 // donations feed stay in a demo build only.
+const QUICK_ANSWER_HREF = "/ai/assistant?mode=quick";
+
 const SECTIONS = [
-  { label: "السؤال القانوني السريع",   href: "/ai/assistant?mode=quick" },
+  { label: "السؤال القانوني السريع",   href: QUICK_ANSWER_HREF },
   { label: "المكتبة القانونية",        href: "/laws" },
 ];
 
@@ -76,18 +79,22 @@ export default function NGODashboard() {
   const donations: typeof RECENT_DONATIONS = isDemoMode ? RECENT_DONATIONS : [];
 
   // E-01: the library is closed to NGO accounts by default. Its link goes
-  // while it is locked or not yet answered; so does the first-visit banner,
-  // whose text and actions offer the library.
+  // while it is locked or not yet answered. The first-visit banner offers the
+  // quick question only, so it follows that tool's switch (E-04), as the
+  // quick-question link does.
   const libraryLock = useLibraryAccountLocked();
   const libraryOpen = !libraryLock.loading && !libraryLock.locked;
-  const sections = SECTIONS.filter((section) => libraryOpen || !isLibraryHref(section.href));
+  const quickAnswerOpen = useToolUsable("quick-answer") !== false;
+  const sections = SECTIONS.filter(
+    (section) => (libraryOpen || !isLibraryHref(section.href)) && (quickAnswerOpen || section.href !== QUICK_ANSWER_HREF),
+  );
 
   return (
     <div className={`${bg} min-h-[100dvh] pb-20`} dir="rtl">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-10">
 
         {/* -- Onboarding Welcome (first-visit only) -- */}
-        {libraryOpen && <OnboardingBanner role="ngo" name={user.name} isDark={isDark} />}
+        {quickAnswerOpen && <OnboardingBanner role="ngo" name={user.name} isDark={isDark} />}
 
         {/* ── Asymmetric Header ─────────────────────────────────────────────── */}
         <motion.div
@@ -113,6 +120,7 @@ export default function NGODashboard() {
         </motion.div>
 
         {/* ── The sections a society can open today ───────────────────────── */}
+        {sections.length > 0 && (
         <motion.div variants={container} initial="hidden" animate="show" className={`p-6 rounded-[2rem] border ${card}`}>
           <h2 className={`text-sm font-medium mb-4 ${muted}`}>أقسام الجمعية</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
@@ -128,6 +136,7 @@ export default function NGODashboard() {
             ))}
           </div>
         </motion.div>
+        )}
 
         {/* ── KPI Metrics — 4-col borderless strip (demo mode only, LIVE-F07) ── */}
         {isDemoMode && (

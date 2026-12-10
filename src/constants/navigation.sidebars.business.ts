@@ -69,11 +69,12 @@ import type { SidebarGroup } from "./navigation.types";
 // invented people and a fake `https://nezamy.sa/invite/x7k2m9p` link — it
 // reads and writes `public.business_members` through /api/v1/business/members.
 // The route re-opens simply by being listed here; nothing else is needed, and
-// nothing else was re-added. labelEn "Team" is already in
-// CORP_ROLE_ALLOWED_ITEMS for `owner` and `hr_manager`
-// (navigation.sidebars.ts:293,297), which is the right audience: the API and
-// RLS allow an active member to READ the roster and only the owner to change
-// it, and the page hides its write controls on the server's own `canManage`.
+// nothing else was re-added. labelEn "Team" is in CORP_ROLE_ALLOWED_ITEMS
+// (navigation.sidebars.ts) for `owner`, `legal_manager` and `hr_manager` — the
+// roles BUSINESS_ROUTE_RULES admits to the roster and RLS lets read it
+// (public.business_roster_reader, 20261129_10; legal_manager added by profile
+// review D-05). Only the owner changes it, and the page hides its write
+// controls on the server's own `canManage`.
 //
 // OWNER DECISION ٥ (answers of 2026-10-06, built 2026-10-17): «تفعيل الأقسام
 // الأساسية الخمسة أولاً (العقود، القضايا، المواعيد، التفويض، والفريق) وإبقاء
@@ -235,13 +236,15 @@ export const PROVIDER_SIDEBAR: SidebarGroup[] = [
     ],
   },
   {
-    title: "مساعد الصياغة", titleEn: "Drafting Assistant",
+    // Profile review E-03: each row is an order the Nezamy team drafts (a
+    // specialist /ai/draft mode); «مذكرة رد» is the court memo type it opens.
+    title: "طلبات الصياغة", titleEn: "Drafting Requests",
     collapsible: true,
     defaultOpen: false,
     items: [
       { label: "صياغة تقرير",  labelEn: "Draft Report",  href: "/ai/draft?mode=report",   icon: "FileArrowUp" },
       { label: "صياغة محضر",   labelEn: "Draft Minutes", href: "/ai/draft?mode=minutes",  icon: "Note" },
-      { label: "رد احترافي",    labelEn: "Smart Reply",   href: "/ai/draft?mode=reply",    icon: "ChatDots" },
+      { label: "مذكرة رد",      labelEn: "Reply Memo",    href: "/ai/draft?mode=reply",    icon: "ChatDots" },
     ],
   },
   {

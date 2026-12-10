@@ -4,7 +4,7 @@ import { assertRole } from "@/lib/auth/assertRole";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { FirmRole } from "@/types/firmBackendReady";
 import { limitRefusal, limitRefusalBody } from "@/lib/api/dbErrorCore";
-import { resolveCallerFirm, teamWriteRefusal } from "@/lib/auth/firmMembershipAccess";
+import { resolveCallerFirm, teamMemberWriteRefusal } from "@/lib/auth/firmMembershipAccess";
 
 /**
  * /api/v1/firm/members/[memberId] — Phase 2, sibling of `../route.ts`. See
@@ -62,7 +62,7 @@ interface FirmMemberRow {
 export async function PATCH(request: NextRequest, context: { params: Promise<{ memberId: string }> }) {
   try {
     // D-53: the owner account, or the firm's managing partner / HR manager
-    // (teamWriteRefusal below; the database holds the same rule).
+    // (teamMemberWriteRefusal below; the database holds the same rule).
     const auth = await assertRole();
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
@@ -122,7 +122,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
     if (existing.user_id === firm.owner_user_id) {
       return NextResponse.json({ error: "لا يمكن تعديل عضوية صاحب المكتب." }, { status: 403 });
     }
-    const refused = teamWriteRefusal({
+    // Profile review B-07: the database's own rule (firm_members_manager_guard)
+    // answered here first, in Arabic — the owner's row, the managing partner's,
+    // the caller's own, and the partner / finance manager / HR manager rows a
+    // manager below the managing partner never changes, suspends or removes.
+    const refused = teamMemberWriteRefusal({
       caller: caller!,
       callerUserId: user.id,
       target: { userId: existing.user_id as string, role: (existing as { role?: string }).role ?? "" },

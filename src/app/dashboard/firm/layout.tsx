@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import SharedSidebar from "@/components/dashboard/SharedSidebar";
 import { EntityRouteGuard } from "@/components/dashboard/EntityRouteGuard";
 import { useTheme } from "@/components/ThemeProvider";
@@ -15,6 +15,14 @@ import type { FirmRole } from "@/types/firmBackendReady";
 import { FIRM_ROLES, FirmRoleContext } from "./firmRoleContext";
 import { useAdminSimulation } from "@/hooks/useAdminSimulation";
 import { simulatedFirmRole } from "@/lib/nav/adminSimulation";
+import { useFirmCaseScope } from "@/hooks/useFirmCaseScope";
+import { firmAccessBadgesByRole, type FirmAccessBadge } from "@/lib/firm/firmRoleRules";
+
+// Profile review B-10: the header badges, one per rule the pages apply.
+const ACCESS_BADGE_LABEL: Record<FirmAccessBadge["key"], { ar: string; en: string }> = {
+  finance: { ar: "الماليات", en: "Financials" },
+  allCases: { ar: "كل القضايا", en: "All Cases" },
+};
 
 // No firm role known (no membership, or the read failed): the least-privileged
 // view, not the managing partner's (ticket S4). An admin keeps the full view;
@@ -74,6 +82,10 @@ export default function FirmDashboardLayout({
   // Quick add reads the SESSION role, never the demo switcher's.
   const sessionRoleConfig = FIRM_ROLES.find((r) => r.role === sessionRole)!;
   const RoleIcon = roleConfig.icon;
+  // Profile review B-10: the badges come from the route rules and the case
+  // scope (firmRoleRules.ts), built for every role; the shown role picks its row.
+  const caseScope = useFirmCaseScope();
+  const accessBadges = useMemo(() => firmAccessBadgesByRole(caseScope), [caseScope]);
 
   return (
     <UserTypeGuard allowedTypes={["firm", "admin"]}>
@@ -182,14 +194,13 @@ export default function FirmDashboardLayout({
 
             {/* Access summary badge */}
             <div className={`hidden sm:flex items-center gap-4 text-[11px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-              {[
-                { label: isAr ? "الماليات" : "Financials", allowed: roleConfig.can.viewFinancials },
-                { label: isAr ? "كل القضايا" : "All Cases", allowed: roleConfig.can.viewAllCases },
-                { label: isAr ? "التحليلات" : "Analytics",  allowed: roleConfig.can.viewAnalytics },
-                { label: isAr ? "إضافة قضية" : "Add Case",  allowed: roleConfig.can.addNewCase },
-              ].map((p) => (
+              {(accessBadges[effectiveRole] ?? []).map((badge) => ({
+                key: badge.key,
+                label: isAr ? ACCESS_BADGE_LABEL[badge.key].ar : ACCESS_BADGE_LABEL[badge.key].en,
+                allowed: badge.allowed,
+              })).map((p) => (
                 <span
-                  key={p.label}
+                  key={p.key}
                   className={`flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium ${
                     p.allowed
                       ? isDark ? "border-emerald-500/20 bg-emerald-500/8 text-emerald-400" : "border-emerald-300 bg-emerald-50 text-emerald-700"

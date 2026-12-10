@@ -46,3 +46,25 @@ export function normalizeGovernmentRole(raw: unknown): GovernmentRole | undefine
 export function resolveGovernmentRole(raw: unknown): GovernmentRole {
   return normalizeGovernmentRole(raw) ?? "gov_counsel";
 }
+
+/** The signup trigger's stand-in when no entity name was given (handle_new_user). */
+export const GOVERNMENT_ENTITY_PLACEHOLDER = "جهة حكومية جديدة";
+
+/**
+ * Profile review E-10: what the government home's chip may say.
+ *   role       — government_members.role when the account is a member (a
+ *                database role the app has no screen for gives none), else the
+ *                role chosen at signup; null when neither names one — never a
+ *                default;
+ *   entityName — the entity's own name, never the signup stand-in.
+ */
+export function governmentChipParts(input: {
+  memberRole: unknown;
+  declaredRole: unknown;
+  entityName: unknown;
+}): { role: GovernmentRole | null; entityName: string | null } {
+  const hasMemberRole = typeof input.memberRole === "string" && input.memberRole.trim() !== "";
+  const role = (hasMemberRole ? normalizeGovernmentRole(input.memberRole) : normalizeGovernmentRole(input.declaredRole)) ?? null;
+  const name = typeof input.entityName === "string" ? input.entityName.trim() : "";
+  return { role, entityName: name && name !== GOVERNMENT_ENTITY_PLACEHOLDER ? name : null };
+}

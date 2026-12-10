@@ -134,7 +134,7 @@ export default function NewVolunteerPage() {
           className={`${card} p-6 space-y-4`}>
           <div>
             <label className={`text-[11px] font-semibold uppercase tracking-wide mb-2 block ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-              <IdentificationCard size={12} className="inline ml-1" />الاسم الكامل *
+              <IdentificationCard size={12} className="inline me-1" />الاسم الكامل *
             </label>
             <input value={form.name} onChange={e => set("name", e.target.value)}
               placeholder="محمد عبدالله الأحمدي" className={input} />
@@ -151,7 +151,7 @@ export default function NewVolunteerPage() {
           </div>
           <div>
             <label className={`text-[11px] font-semibold uppercase tracking-wide mb-2 block ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-              <Phone size={12} className="inline ml-1" />رقم الجوال *
+              <Phone size={12} className="inline me-1" />رقم الجوال *
             </label>
             <input value={form.phone} onChange={e => set("phone", e.target.value)} dir="ltr" type="tel"
               placeholder="05xxxxxxxx" className={input} aria-invalid={!!phoneIssue} />
@@ -159,7 +159,7 @@ export default function NewVolunteerPage() {
           </div>
           <div>
             <label className={`text-[11px] font-semibold uppercase tracking-wide mb-2 block ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-              <EnvelopeSimple size={12} className="inline ml-1" />البريد الإلكتروني
+              <EnvelopeSimple size={12} className="inline me-1" />البريد الإلكتروني
             </label>
             <input value={form.email} onChange={e => set("email", e.target.value)}
               placeholder="example@domain.com" type="email" dir="ltr" className={input} aria-invalid={!!emailIssue} />
@@ -167,7 +167,7 @@ export default function NewVolunteerPage() {
           </div>
           <div>
             <label className={`text-[11px] font-semibold uppercase tracking-wide mb-2 block ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-              <MapPin size={12} className="inline ml-1" />المدينة
+              <MapPin size={12} className="inline me-1" />المدينة
             </label>
             <input value={form.city} onChange={e => set("city", e.target.value)}
               placeholder="الرياض" className={input} />
@@ -185,7 +185,7 @@ export default function NewVolunteerPage() {
           className={`${card} p-6 space-y-4`}>
           <div>
             <label className={`text-[11px] font-semibold uppercase tracking-wide mb-2 block ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-              <Briefcase size={12} className="inline ml-1" />التخصص / مجال العمل التطوعي *
+              <Briefcase size={12} className="inline me-1" />التخصص / مجال العمل التطوعي *
             </label>
             <div className="grid grid-cols-2 gap-2">
               {SPECIALTIES.map(sp => (
@@ -202,7 +202,7 @@ export default function NewVolunteerPage() {
           </div>
           <div>
             <label className={`text-[11px] font-semibold uppercase tracking-wide mb-2 block ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-              <CalendarBlank size={12} className="inline ml-1" />تاريخ بدء التطوع *
+              <CalendarBlank size={12} className="inline me-1" />تاريخ بدء التطوع *
             </label>
             <input value={form.startDate} onChange={e => set("startDate", e.target.value)}
               type="date" className={input} />

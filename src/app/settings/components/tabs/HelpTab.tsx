@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { BookOpen, Headset, Question, CheckCircle, WarningCircle, ArrowClockwise, Clock } from "@phosphor-icons/react";
+import Link from "next/link";
+import { Headset, Question, CheckCircle, WarningCircle, ArrowClockwise, Clock } from "@phosphor-icons/react";
 import {
   submitTicket, getMyTickets,
   TICKET_CATEGORIES, TICKET_CATEGORY_AR,
@@ -67,14 +68,16 @@ export function HelpTab() {
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* Profile review G-06: each card opens a page that exists; the help
+          centre had none and is gone. The ticket form below stays. */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {[
-          { icon: <BookOpen size={24} weight="fill" />, title: "مركز المساعدة", desc: "مقالات وأدلة مفصلة", color: "text-royal bg-royal/10 dark:text-emerald-400 dark:bg-emerald-400/10" },
-          { icon: <Headset size={24} weight="fill" />, title: "تواصل مع الدعم", desc: "أحد – خميس ٨ص – ١٠م، والجمعة والسبت ٩ص – ٥م", color: "text-gold bg-gold/10" },
-          { icon: <Question size={24} weight="fill" />, title: "الأسئلة الشائعة", desc: "أجوبة للأسئلة الأكثر طرحاً", color: "text-purple-400 bg-purple-400/10" },
+          { icon: <Headset size={24} weight="fill" />, title: "تواصل مع الدعم", desc: "أحد – خميس ٨ص – ١٠م، والجمعة والسبت ٩ص – ٥م", href: "/contact", color: "text-gold bg-gold/10" },
+          { icon: <Question size={24} weight="fill" />, title: "الأسئلة الشائعة", desc: "أجوبة للأسئلة الأكثر طرحاً", href: "/faq", color: "text-purple-400 bg-purple-400/10" },
         ].map((card) => (
-          <button
+          <Link
             key={card.title}
+            href={card.href}
             className="flex flex-col items-center gap-3 p-5 bg-white dark:bg-dark-card border border-gray-100 dark:border-gray-800 rounded-2xl hover:border-gray-200 dark:hover:border-gray-700 hover:shadow-md transition-all text-center"
           >
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${card.color}`}>
@@ -84,7 +87,7 @@ export function HelpTab() {
               <p className="text-sm font-semibold text-gray-800 dark:text-gray-300">{card.title}</p>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{card.desc}</p>
             </div>
-          </button>
+          </Link>
         ))}
       </div>
 

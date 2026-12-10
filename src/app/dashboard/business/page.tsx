@@ -16,6 +16,7 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { BUSINESS_REQUEST_ROLES } from "@/constants/entityRouteAccess";
+import { sessionAccessOf, sessionMayOpen } from "@/lib/nav/sessionMenuAccess";
 import AddCaseModal from "./_components/AddCaseModal";
 import { BusinessProfileReadinessPanel } from "@/components/dashboard/business/BusinessProfileReadinessPanel";
 import { listMyServiceOrders } from "@/lib/services/serviceOrders";
@@ -192,6 +193,10 @@ export default function BusinessOverviewPage() {
   // requests in the company's name (the server files them as personal ones).
   const canRequestForCompany =
     !user.businessRole || (BUSINESS_REQUEST_ROLES as readonly string[]).includes(user.businessRole);
+  // Profile review D-06: the vault card (and its links) only for a role the
+  // vault's own route rule admits — the guard refuses the compliance officer
+  // and the seconded counsel.
+  const canOpenVault = sessionMayOpen("/dashboard/business/documents", sessionAccessOf(user));
 
   const [ordersRead, setOrdersRead] = useState<ListRead<ClientCase> | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(true);
@@ -475,6 +480,7 @@ export default function BusinessOverviewPage() {
         </motion.div>
 
         {/* ── Document vault ─────────────────────────────────────────────── */}
+        {canOpenVault && (
         <motion.div
           variants={fadeUp}
           initial="hidden"
@@ -580,6 +586,7 @@ export default function BusinessOverviewPage() {
             </div>
           )}
         </motion.div>
+        )}
       </div>
 
       {/* ── The legal library, linked plainly ────────────────────────────────

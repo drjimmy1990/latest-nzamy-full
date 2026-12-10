@@ -28,6 +28,7 @@ import Footer from "@/components/Footer";
 import LicenceExpiryBanner from "@/components/dashboard/LicenceExpiryBanner";
 import { useTheme } from "@/components/ThemeProvider";
 import { useSettingsTabs } from "./hooks/useSettingsTabs";
+import { REFUSED_SETTINGS_TAB_AR } from "./hooks/settingsActiveTab";
 import type { TabIconKey } from "./hooks/useSettingsTabs";
 import { logout } from "@/hooks/useUser";
 import { useRouter } from "next/navigation";
@@ -167,7 +168,7 @@ export default function SettingsPage() {
   // at that moment, and is reset afterwards only when the resolved role
   // genuinely lacks it — never during a session reload, a sign-out or a
   // degraded role read. Rules and tests: hooks/settingsActiveTab(.test).ts.
-  const { tabs, policy, ready, activeTab, selectTab } = useSettingsTabs();
+  const { tabs, policy, ready, activeTab, selectTab, refusedTab } = useSettingsTabs();
 
   const handleLogout = () => {
     logout();
@@ -218,6 +219,15 @@ export default function SettingsPage() {
         {ready && policy.personalOnlyNotice && (
           <div className="mb-5 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-6 text-sky-800 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-200">
             {policy.personalOnlyNotice}
+          </div>
+        )}
+
+        {/* Profile review G-09: a deep link to a tab this account does not
+            have says so, instead of another tab opening without a word. */}
+        {ready && refusedTab && (
+          <div role="status" className="mb-5 flex items-start gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-xs leading-6 font-semibold text-zinc-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
+            <Warning size={15} weight="fill" className="mt-0.5 shrink-0 text-amber-500" />
+            <span>{REFUSED_SETTINGS_TAB_AR}</span>
           </div>
         )}
 
