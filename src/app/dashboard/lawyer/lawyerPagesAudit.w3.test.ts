@@ -64,6 +64,47 @@ test("A-43 activity: a row that opens a case file says «عرض القضية»",
   assert.match(src, /entityLabel: d\.requestHref\?\.startsWith\("\/dashboard\/lawyer\/cases\/"\) \? "عرض القضية" : "عرض الطلب",/);
 });
 
+test("A-42: the office graph, the rooms list and the AI history offer a retry", () => {
+  const graph = read("components/dashboard/officeGraph/OfficeGraphView.tsx");
+  assert.doesNotMatch(graph, /تعذّرت قراءة خريطة القضايا\. أعد تحميل الصفحة\./);
+  assert.match(graph, /onClick=\{refresh\} disabled=\{refreshing\}/);
+  const messages = read("app/dashboard/lawyer/messages/page.tsx");
+  assert.match(messages, /onClick=\{\(\) => void chat\.refreshRooms\(\)\}/);
+  const history = read("components/ai/AiHistoryList.tsx");
+  assert.match(history, /const \[attempt, setAttempt\] = useState\(0\);/);
+  assert.match(history, /\}, \[fetchPage, recent, attempt\]\);/);
+  assert.match(history, /onClick=\{\(\) => setAttempt\(\(a\) => a \+ 1\)\}/);
+});
+
+test("A-53: each room is named after its request when its title is known", () => {
+  const src = read("app/dashboard/lawyer/messages/page.tsx");
+  assert.match(src, /const roomTitle = \(room: ChatRoom\) =>/);
+  assert.match(src, /\{roomTitle\(room\)\}/);
+  assert.doesNotMatch(src, /<ChatCircle size=\{14\} \/> محادثة طلب/);
+});
+
+test("A-46: sizes and chart amounts are written in Arabic", () => {
+  const docs = read("app/dashboard/lawyer/documents/page.tsx");
+  assert.doesNotMatch(docs, / KB`/);
+  assert.doesNotMatch(docs, / MB`/);
+  assert.match(docs, /كيلوبايت/);
+  assert.match(docs, /ميجابايت/);
+  const charts = read("components/dashboard/lawyer/FinanceCharts.tsx");
+  assert.doesNotMatch(charts, /toFixed\(1\)\}k`/);
+  assert.match(charts, /toFixed\(1\)\} ألف`/);
+});
+
+test("A-47: the statement pages' back link points right", () => {
+  assert.match(read("app/dashboard/lawyer/finance/statement/page.tsx"), />→ المالية</);
+  assert.match(read("app/dashboard/firm/finance/statement/page.tsx"), />→ مالية المكتب</);
+});
+
+test("A-43: the vault and the documents page both say «حجز قانوني»", () => {
+  const vault = read("components/letterhead/LegalVaultWorkspace.tsx");
+  assert.doesNotMatch(vault, /حفظ قانوني/);
+  assert.match(vault, /حجز قانوني يمنع الحذف/);
+});
+
 test("A-28: ConsultantHome renders the pending-invitations banner", () => {
   const src = read("app/dashboard/lawyer/_components/ConsultantHome.tsx");
   assert.match(src, /import PendingInvitationsBanner from "@\/components\/dashboard\/PendingInvitationsBanner";/);

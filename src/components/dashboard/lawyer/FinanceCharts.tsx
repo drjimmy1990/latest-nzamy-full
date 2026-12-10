@@ -36,7 +36,7 @@ export function AreaBarChart({ data, isDark }: { data: { label: string; paid: nu
   const barH = (v: number) => (v > 0 && scale > 0 ? Math.max(v * scale, 2) : 0);
   const barY = (v: number) => H - PAD.b - barH(v);
 
-  const formatMoney = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)}k` : Math.round(v);
+  const formatMoney = (v: number) => v >= 1000 ? `${(v / 1000).toFixed(1)} ألف` : Math.round(v);
 
   // Catmull-Rom smoothing
   const paidPoints = data.map((d, i) => ({ x: barX(i) + barW / 2, y: barY(d.paid) }));
