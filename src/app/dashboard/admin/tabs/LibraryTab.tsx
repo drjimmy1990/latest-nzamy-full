@@ -3,6 +3,8 @@ import { motion } from "framer-motion";
 import { useState, useEffect, useRef } from "react";
 import { BookOpen, MagnifyingGlass, Funnel, Trash, ArrowUpRight, Lock, LockOpen } from "@phosphor-icons/react";
 import { adminToast } from "@/components/admin/adminToast";
+import { useUser } from "@/hooks/useUser";
+import { staffMaySee } from "@/lib/auth/adminNavAccess";
 
 // Must match the CATEGORY_MAP keys in src/app/api/v1/admin/library/route.ts.
 const CATS = [
@@ -34,6 +36,12 @@ function getCategoryType(category: string): "law" | "decree" | "principle" | "fe
 const PAGE_SIZE = 50;
 
 export default function LibraryTab() {
+  // F-09 (audit 2026-12-10): the free/restricted switch saves with
+  // settings.write and the delete needs library.delete (both checked again by
+  // /api/v1/admin/library). Other roles see the state only.
+  const { staffRole } = useUser();
+  const canSetFree = staffMaySee(staffRole, "settings.write");
+  const canDelete = staffMaySee(staffRole, "library.delete");
   const [cat, setCat] = useState("الكل");
   // `searchInput` is what the box shows; `search` is what is fetched, set
   // 350ms after the last keystroke. A principles substring search scans every
@@ -285,6 +293,16 @@ export default function LibraryTab() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
+                    {!canSetFree ? (
+                      <span
+                        className={`h-7 w-7 rounded-lg flex items-center justify-center ${
+                          isItemFree(e.id, e.category) ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"
+                        }`}
+                        title={isItemFree(e.id, e.category) ? "مجاني" : "مقيّد"}
+                      >
+                        {isItemFree(e.id, e.category) ? <LockOpen size={14} weight="bold" /> : <Lock size={14} weight="bold" />}
+                      </span>
+                    ) : (
                     <button
                       onClick={() => handleToggleFree(e.id, e.category)}
                       disabled={togglingId === e.id}
@@ -297,6 +315,7 @@ export default function LibraryTab() {
                     >
                       {isItemFree(e.id, e.category) ? <LockOpen size={14} weight="bold" /> : <Lock size={14} weight="bold" />}
                     </button>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span className="text-[12px] font-bold text-zinc-300">
@@ -310,13 +329,15 @@ export default function LibraryTab() {
                     {/* F-07 (audit 2026-12-10): only the delete stays here — the
                         library API approves, opens and edits no record. */}
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        onClick={() => handleDelete(e.id, e.category)}
-                        className="h-7 w-7 rounded-lg bg-white/[0.04] flex items-center justify-center text-zinc-400 hover:text-red-400 transition-colors"
-                        title="حذف"
-                      >
-                        <Trash size={12} />
-                      </button>
+                      {canDelete && (
+                        <button
+                          onClick={() => handleDelete(e.id, e.category)}
+                          className="h-7 w-7 rounded-lg bg-white/[0.04] flex items-center justify-center text-zinc-400 hover:text-red-400 transition-colors"
+                          title="حذف"
+                        >
+                          <Trash size={12} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </motion.tr>

@@ -20,6 +20,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Storefront, ArrowClockwise, CheckCircle, XCircle, Warning, EyeSlash, UserPlus } from "@phosphor-icons/react";
 import { baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
+import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import IntermediaryNotice from "@/components/marketplace/IntermediaryNotice";
 import { formatArabicDate } from "@/lib/services/clientDashboardCards";
 import { toArabicDigits } from "@/lib/marketplace/marketSettings";
@@ -78,6 +80,10 @@ async function readJson<T>(res: Response): Promise<T> {
 
 export default function MarketplaceOrdersPage() {
   const { isDark } = useTheme();
+  // F-09 (audit 2026-12-10): the market settings save with settings.write
+  // (PATCH /api/v1/admin/marketplace/settings); other roles read them.
+  const { staffRole } = useUser();
+  const canWriteSettings = staffMaySee(staffRole, "settings.write");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [draft, setDraft] = useState<Settings | null>(null);
   const [settingsMsg, setSettingsMsg] = useState<{ text: string; ok: boolean } | null>(null);
@@ -266,7 +272,7 @@ export default function MarketplaceOrdersPage() {
           <p className={`text-sm ${ts}`}>إعدادات السوق غير مفعّلة بعد على قاعدة البيانات (ملف SQL ‏20261202_70).</p>
         )}
         {draft && draft.installed && (
-          <div className="space-y-4">
+          <fieldset disabled={!canWriteSettings} className="space-y-4 min-w-0 border-0 p-0 m-0 disabled:opacity-80">
             <label className={`flex items-center gap-2 text-sm ${tp}`}>
               <input
                 type="checkbox"
@@ -338,21 +344,25 @@ export default function MarketplaceOrdersPage() {
               ))}
             </div>
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                disabled={busy === "settings"}
-                onClick={() => void saveSettings()}
-                className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`}
-              >
-                حفظ الإعدادات
-              </button>
+              {canWriteSettings ? (
+                <button
+                  type="button"
+                  disabled={busy === "settings"}
+                  onClick={() => void saveSettings()}
+                  className={`${btn} bg-emerald-600 text-white hover:bg-emerald-700`}
+                >
+                  حفظ الإعدادات
+                </button>
+              ) : (
+                <span className={`text-xs ${ts}`}>تعديل إعدادات السوق لقيادة المنصة؛ تُعرض هنا للاطلاع.</span>
+              )}
               {settingsMsg && (
                 <span role="status" className={`text-xs ${settingsMsg.ok ? "text-emerald-600" : "text-red-600 dark:text-red-400"}`}>
                   {settingsMsg.text}
                 </span>
               )}
             </div>
-          </div>
+          </fieldset>
         )}
         {/* l16 س٢٣: the Nezamy priority window (its own route). */}
         <PrioritySettingsBox isDark={isDark} />

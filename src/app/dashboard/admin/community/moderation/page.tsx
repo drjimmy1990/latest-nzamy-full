@@ -29,6 +29,8 @@ import {
   XCircle,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
+import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import { toArabicDigits } from "@/lib/services/arabicCount";
 import type { ModerationUiStatus } from "@/lib/community/review";
 
@@ -82,6 +84,12 @@ function whenAr(iso: string): string {
 
 export default function AdminCommunityModerationPage() {
   const { isDark } = useTheme();
+  // F-09 (audit 2026-12-10): the two review switches save through
+  // /api/v1/admin/community/settings (settings.write); a decision on a post
+  // or answer needs community.moderate. Other roles read the queue.
+  const { staffRole } = useUser();
+  const canSetReview = staffMaySee(staffRole, "settings.write");
+  const canModerate = staffMaySee(staffRole, "community.moderate");
   const [kind, setKind] = useState<Kind>("post");
   const [filter, setFilter] = useState<StatusFilter>("pending");
   const [search, setSearch] = useState("");
@@ -249,7 +257,7 @@ export default function AdminCommunityModerationPage() {
                 : "موقوفة: الجديد يُنشر فوراً. التعديل على منشور معتمد لا يعود إلى المراجعة."}
           </p>
         </div>
-        {review !== null && (
+        {canSetReview && review !== null && (
           <button
             type="button"
             disabled={busy === "setting"}
@@ -275,7 +283,7 @@ export default function AdminCommunityModerationPage() {
                 : "موقوفة: كل ما ينتظر المراجعة يُعتمد من هذه الصفحة."}
           </p>
         </div>
-        {ai !== null && ai.enabled !== null && (
+        {canSetReview && ai !== null && ai.enabled !== null && (
           <button
             type="button"
             disabled={busy === "ai-setting"}
@@ -451,7 +459,7 @@ export default function AdminCommunityModerationPage() {
                     </button>
                   </div>
                 </div>
-              ) : (
+              ) : !canModerate ? null : (
                 <div className="flex flex-wrap gap-2">
                   {item.status !== "approved" && (
                     <button type="button" disabled={busy === item.id} onClick={() => void decide(item, "approve")} className={actionClass(isDark)}>

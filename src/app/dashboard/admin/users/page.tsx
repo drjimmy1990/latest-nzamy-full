@@ -323,6 +323,13 @@ function UserRow({
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  // F-09 (audit 2026-12-10): each control only for a role its route accepts —
+  // verifying needs verifications.decide, suspending users.suspend, a plan
+  // change subscriptions.write (PATCH /api/v1/admin/users/[id] and the
+  // subscription routes check the same actions).
+  const canVerify = staffMaySee(staffRole, "verifications.decide");
+  const canSuspend = staffMaySee(staffRole, "users.suspend");
+  const canChangePlan = staffMaySee(staffRole, "subscriptions.write");
 
   const uStatus = statusOf(user);
   const role    = roleCfgFor(user);
@@ -430,7 +437,7 @@ function UserRow({
           nothing to batch on a row that already has no verification to do.
           A blank spacer keeps every other row's avatar aligned to the same
           column instead of shifting left by one checkbox width. */}
-      {uStatus === "pending" ? (
+      {uStatus === "pending" && canVerify ? (
         <input type="checkbox" checked={selected} onChange={() => onToggleSelect(user.id)}
           aria-label="تحديد للتحقق الجماعي"
           className="w-4 h-4 flex-shrink-0 rounded border-slate-300 accent-emerald-500 cursor-pointer" />
@@ -490,19 +497,19 @@ function UserRow({
           <SpinnerGap size={14} className="animate-spin text-zinc-400" />
         ) : (
           <>
-            {uStatus === "pending" && (
+            {uStatus === "pending" && canVerify && (
               <button onClick={handleVerify}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-500 text-[11px] font-bold border border-emerald-500/20 hover:bg-emerald-500/20">
                 <Check size={11} weight="bold" /> تحقق
               </button>
             )}
-            {uStatus !== "suspended" && user.user_type !== "admin" && (
+            {canSuspend && uStatus !== "suspended" && user.user_type !== "admin" && (
               <button onClick={handleSuspend}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-500 text-[11px] font-bold border border-red-500/20 hover:bg-red-500/20">
                 <LockSimple size={11} /> إيقاف
               </button>
             )}
-            {uStatus === "suspended" && (
+            {canSuspend && uStatus === "suspended" && (
               <button onClick={handleUnsuspend}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-500 text-[11px] font-bold border border-emerald-500/20 hover:bg-emerald-500/20">
                 <CheckCircle size={11} /> رفع الإيقاف
@@ -521,7 +528,9 @@ function UserRow({
                 className={`absolute left-0 top-9 z-10 min-w-[140px] rounded-xl border shadow-xl overflow-hidden ${isDark ? "bg-zinc-800 border-white/[0.08]" : "bg-white border-slate-200"}`}>
                 {[
                   { label: "عرض الملف", icon: Eye, onClick: () => router.push(`/dashboard/admin/users/${user.id}`) },
-                  { label: "تعديل الخطة", icon: Crown, onClick: () => router.push(`/dashboard/admin/users/${user.id}?tab=subscription`) },
+                  ...(canChangePlan
+                    ? [{ label: "تعديل الخطة", icon: Crown, onClick: () => router.push(`/dashboard/admin/users/${user.id}?tab=subscription`) }]
+                    : []),
                   // Owner ٢١٠: deleting a user is a super_admin action.
                   ...(staffMaySee(staffRole, "users.delete")
                     ? [
@@ -561,6 +570,8 @@ export default function AdminUsersPage() {
   // Owner ٢١٠: read once here and handed to every row (each useUser() call
   // makes its own reads).
   const { staffRole } = useUser();
+  // F-09: bulk verification is for a role that may decide verifications.
+  const canVerify = staffMaySee(staffRole, "verifications.decide");
   const [search, setSearch]         = useState("");
   const [roleFilter, setRoleFilter] = useState<ChipValue>("all");
   const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
@@ -982,6 +993,7 @@ export default function AdminUsersPage() {
                 Same rule this file already applies to `scopeNotice`: with
                 `hasMore` true, «loaded» rows are not the whole queue, so the
                 button says exactly that instead of promising «الكل». */}
+            {canVerify && (
             <button onClick={() => {
               // l24: the status control now re-fetches (server-side), and a
               // fresh list clears the selection — so when the filter changes,
@@ -997,6 +1009,7 @@ export default function AdminUsersPage() {
               className="px-3 py-1.5 rounded-xl bg-royal/10 text-royal text-[11px] font-bold border border-royal/20 hover:bg-royal/20">
               {hasMore ? "تحديد المُحمَّل للتحقق الجماعي" : "تحديد الكل للتحقق الجماعي"}
             </button>
+            )}
           </div>
         </div>
       )}
@@ -1004,7 +1017,7 @@ export default function AdminUsersPage() {
       {/* Bulk verify bar — appears once a checkbox is ticked on a pending
           row (or via «تحديد الكل» above). Owner item ٦٦: the only action the
           verification queue offered was one account at a time. */}
-      {selected.size > 0 && (
+      {canVerify && selected.size > 0 && (
         <div className={`${card} p-3 flex items-center justify-between gap-3 border-emerald-500/20 bg-emerald-500/[0.03]`}>
           <p className={`text-[12px] font-semibold ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
             تم تحديد {countTileAr(selected.size)} {selected.size === 1 ? "حساب" : "حسابات"} للتحقق

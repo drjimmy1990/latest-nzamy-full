@@ -101,6 +101,9 @@ export default function AdminAIUsagePage() {
   // asked for only once the role is known and holds library.admin (never for partner_ops).
   const { staffRole, loading: userLoading } = useUser();
   const libraryArea = !userLoading && staffMaySee(staffRole, "library.admin");
+  // F-09 (audit 2026-12-10): the tool, model and graph settings save through
+  // routes that need settings.write; other roles read this page only.
+  const canWrite = staffMaySee(staffRole, "settings.write");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -278,8 +281,8 @@ export default function AdminAIUsagePage() {
                   <td>{t.class === "fast" ? "فوري" : "مهمة"}</td>
                   <td>{t.priceLabel} نقطة</td>
                   <td>
-                    <select value={t.mode} onChange={(e) => update(t.id, { mode: e.target.value as ToolRow["mode"] })}
-                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100">
+                    <select value={t.mode} disabled={!canWrite} onChange={(e) => update(t.id, { mode: e.target.value as ToolRow["mode"] })}
+                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100 disabled:opacity-60">
                       {(["off", "staff", "live"] as const).map((m) => (
                         <option key={m} value={m}>{m === "staff" && t.legacyMode === "review" ? LEGACY_REVIEW_LABEL : MODE_LABEL[m]}</option>
                       ))}
@@ -291,7 +294,7 @@ export default function AdminAIUsagePage() {
                     )}
                   </td>
                   <td>
-                    <input type="number" min={0} max={1000} value={t.dailyLimit}
+                    <input type="number" min={0} max={1000} value={t.dailyLimit} disabled={!canWrite}
                       onChange={(e) => update(t.id, { dailyLimit: Math.max(0, Math.min(1000, Math.trunc(Number(e.target.value) || 0))) })}
                       className="w-20 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100" />
                   </td>
@@ -300,10 +303,14 @@ export default function AdminAIUsagePage() {
             </tbody>
           </table>
         </div>
-        <button disabled={saving || loading} onClick={() => save(tools)}
-          className="mt-3 rounded-xl bg-[#C8A762] px-4 py-2 text-[12px] font-black text-black disabled:opacity-50">
-          {saving ? "جارٍ الحفظ…" : "حفظ"}
-        </button>
+        {canWrite ? (
+          <button disabled={saving || loading} onClick={() => save(tools)}
+            className="mt-3 rounded-xl bg-[#C8A762] px-4 py-2 text-[12px] font-black text-black disabled:opacity-50">
+            {saving ? "جارٍ الحفظ…" : "حفظ"}
+          </button>
+        ) : (
+          <p className="mt-3 text-[11px] text-zinc-500">تعديل إعدادات الأدوات والنموذج والجراف لقيادة المنصة؛ تُعرض هنا للاطلاع.</p>
+        )}
       </section>
 
       {aiModel && (
@@ -313,16 +320,18 @@ export default function AdminAIUsagePage() {
             النموذج الذي تعمل به كل الأدوات. القائمة تضم النماذج التي لها سعر مضبوط فقط، فتُحسب تكلفة كل تشغيل بسعر النموذج الذي عمل به.
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <select value={modelChoice} onChange={(e) => setModelChoice(e.target.value)}
-              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-[12px] text-zinc-100">
+            <select value={modelChoice} disabled={!canWrite} onChange={(e) => setModelChoice(e.target.value)}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-[12px] text-zinc-100 disabled:opacity-60">
               {aiModel.choices.map((c) => (
                 <option key={c.name} value={c.name}>{c.label ?? aiModelLabel(c.name)}</option>
               ))}
             </select>
-            <button disabled={saving || loading || (modelChoice === aiModel.current && !aiModel.retiredNote)} onClick={saveModel}
-              className="rounded-xl bg-[#C8A762] px-4 py-2 text-[12px] font-black text-black disabled:opacity-50">
-              {saving ? "جارٍ الحفظ…" : "حفظ النموذج"}
-            </button>
+            {canWrite && (
+              <button disabled={saving || loading || (modelChoice === aiModel.current && !aiModel.retiredNote)} onClick={saveModel}
+                className="rounded-xl bg-[#C8A762] px-4 py-2 text-[12px] font-black text-black disabled:opacity-50">
+                {saving ? "جارٍ الحفظ…" : "حفظ النموذج"}
+              </button>
+            )}
           </div>
           {aiModel.retiredNote && (
             <p className="mt-2 text-[11px] text-amber-300">{aiModel.retiredNote}</p>
@@ -358,13 +367,15 @@ export default function AdminAIUsagePage() {
               >
                 <Graph size={14} /> فتح المستكشف
               </a>
-              <button
-                disabled={graphBusy || graphStatus.schemaMissing}
-                onClick={() => runGraphAction({ action: "trigger_sync" }, "طُلبت مزامنة الجراف القانوني فوراً")}
-                className="flex items-center gap-1.5 rounded-xl border border-[#C8A762]/40 px-3 py-1.5 text-[12px] font-bold text-[#C8A762] disabled:opacity-50"
-              >
-                <Lightning size={14} weight="fill" /> طلب مزامنة فورية
-              </button>
+              {canWrite && (
+                <button
+                  disabled={graphBusy || graphStatus.schemaMissing}
+                  onClick={() => runGraphAction({ action: "trigger_sync" }, "طُلبت مزامنة الجراف القانوني فوراً")}
+                  className="flex items-center gap-1.5 rounded-xl border border-[#C8A762]/40 px-3 py-1.5 text-[12px] font-bold text-[#C8A762] disabled:opacity-50"
+                >
+                  <Lightning size={14} weight="fill" /> طلب مزامنة فورية
+                </button>
+              )}
             </div>
           </div>
 
@@ -438,8 +449,9 @@ export default function AdminAIUsagePage() {
                   <span className="text-[12px] text-zinc-400">نموذج التضمين النشط:</span>
                   <select
                     value={selectedModelId}
+                    disabled={!canWrite}
                     onChange={(e) => setSelectedModelId(e.target.value)}
-                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[12px] text-zinc-100 font-mono"
+                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[12px] text-zinc-100 font-mono disabled:opacity-60"
                   >
                     {graphStatus.models.map((m) => (
                       <option key={m.model_id} value={m.model_id}>
@@ -448,24 +460,26 @@ export default function AdminAIUsagePage() {
                       </option>
                     ))}
                   </select>
-                  <button
-                    disabled={graphBusy || selectedModelId === graphStatus.default_model_id}
-                    onClick={() =>
-                      runGraphAction(
-                        { action: "switch_model", modelId: selectedModelId },
-                        `فُعِّل النموذج ${selectedModelId} ورُبطت الخزنة تلقائياً`,
-                      )
-                    }
-                    className="rounded-xl bg-[#C8A762] px-3 py-1.5 text-[12px] font-black text-black disabled:opacity-40"
-                  >
-                    تفعيل النموذج
-                  </button>
+                  {canWrite && (
+                    <button
+                      disabled={graphBusy || selectedModelId === graphStatus.default_model_id}
+                      onClick={() =>
+                        runGraphAction(
+                          { action: "switch_model", modelId: selectedModelId },
+                          `فُعِّل النموذج ${selectedModelId} ورُبطت الخزنة تلقائياً`,
+                        )
+                      }
+                      className="rounded-xl bg-[#C8A762] px-3 py-1.5 text-[12px] font-black text-black disabled:opacity-40"
+                    >
+                      تفعيل النموذج
+                    </button>
+                  )}
                 </div>
 
                 <label className="flex items-center gap-2 text-[12px] text-zinc-300">
                   <input
                     type="checkbox"
-                    disabled={graphBusy}
+                    disabled={graphBusy || !canWrite}
                     checked={graphStatus.sync_state?.include_feqh_vectors === true}
                     onChange={(e) =>
                       runGraphAction(
@@ -499,18 +513,20 @@ export default function AdminAIUsagePage() {
           {tools.filter((t) => isTestTool(t.id)).map((t) => (
             <label key={t.id} className="flex items-center gap-2 text-[12px] text-zinc-300">
               {adminToolLabelAr(t.id)}
-              <select value={t.mode} onChange={(e) => update(t.id, { mode: e.target.value as ToolRow["mode"] })}
-                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100">
+              <select value={t.mode} disabled={!canWrite} onChange={(e) => update(t.id, { mode: e.target.value as ToolRow["mode"] })}
+                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100 disabled:opacity-60">
                 {(["off", "staff", "live"] as const).map((m) => (
                   <option key={m} value={m}>{MODE_LABEL[m]}</option>
                 ))}
               </select>
             </label>
           ))}
-          <button disabled={saving || loading} onClick={() => save(tools)}
-            className="rounded-xl border border-zinc-700 px-3 py-1 text-[12px] font-bold text-zinc-200 disabled:opacity-50">
-            {saving ? "جارٍ الحفظ…" : "حفظ"}
-          </button>
+          {canWrite && (
+            <button disabled={saving || loading} onClick={() => save(tools)}
+              className="rounded-xl border border-zinc-700 px-3 py-1 text-[12px] font-bold text-zinc-200 disabled:opacity-50">
+              {saving ? "جارٍ الحفظ…" : "حفظ"}
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <input value={testText} onChange={(e) => setTestText(e.target.value)} maxLength={500}
@@ -571,7 +587,8 @@ export default function AdminAIUsagePage() {
                           refund (super admin only; the route answers 403 to any other role).
                           Owner file 03 ل11 (l12): the answer text itself is shown only for a
                           test account's run, never a real user's. */}
-                      {r.status === "review" && (
+                      {/* F-22 (audit 2026-12-10): shown only to a role that may open it. */}
+                      {r.status === "review" && canWrite && (
                         <a href={`/api/v1/admin/ai-runs/${r.id}`} target="_blank" rel="noopener noreferrer"
                           className="ms-2 text-[11px] text-[#C8A762] underline">التفاصيل</a>
                       )}
