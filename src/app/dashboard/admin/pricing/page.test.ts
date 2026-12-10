@@ -70,7 +70,8 @@ test("S6 M7: no bare amount for a mode whose customer string prints none", () =>
 test("S6 M10: the platform readiness list no longer says pricing is local-only", () => {
   const readiness = readFileSync(new URL("../../../../constants/adminBackendReadiness.ts", import.meta.url), "utf8");
   const pricing = [...readiness.matchAll(/id: "pricing",[\s\S]*?note: "[^"]*",/g)].map((m) => m[0]);
-  assert.equal(pricing.length, 2, "fixture: both pricing entries found");
+  // F-21 (audit 2026-12-10): pricing is listed once now.
+  assert.equal(pricing.length, 1, "fixture: the pricing entry found");
   for (const entry of pricing) {
     // S5-4 (l11-misc): the note is plain Arabic — it says the prices are saved
     // on the server, without naming the route (pricing-catalog stays in the
@@ -85,7 +86,7 @@ test("S6 M10: the platform readiness list no longer says pricing is local-only",
 test("S5-4: the readiness list shows plain Arabic only (titles and notes), and the page prints no code names", () => {
   const readiness = readFileSync(new URL("../../../../constants/adminBackendReadiness.ts", import.meta.url), "utf8");
   const shown = [...readiness.matchAll(/(?:title|note): "([^"]*)"/g)].map((m) => m[1]);
-  assert.ok(shown.length >= 26, `fixture: ${shown.length} titles + notes`);
+  assert.ok(shown.length >= 24, `fixture: ${shown.length} titles + notes`);
   for (const text of shown) assert.doesNotMatch(text, /[A-Za-z]/, `«${text}»`);
   const page = readFileSync(new URL("../platform/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(page, /\{surface\.contract\}/);
