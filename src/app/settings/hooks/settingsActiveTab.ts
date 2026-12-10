@@ -105,6 +105,20 @@ export function nextSettingsTab(
   return { activeTab: firstAllowed(allowed), deepLinkConsumed: true };
 }
 
+/**
+ * Profile review G-09: a `?tab=` deep link the resolved role does not have.
+ * The page names it instead of opening another tab without a word. Null while
+ * the session is unresolved, signed out or uncertain (a degraded role read is
+ * not a refusal), and for no deep link or an allowed one.
+ */
+export function refusedSettingsTab(input: SettingsTabInput): string | null {
+  const { loading, isLoggedIn, uncertain, allowed, requested } = input;
+  if (requested === null || loading || !isLoggedIn || uncertain || allowed.length === 0) return null;
+  return allowed.includes(requested) ? null : requested;
+}
+
+export const REFUSED_SETTINGS_TAB_AR = "هذا التبويب غير متاح لحسابك، فعُرض أول تبويب متاح له.";
+
 /** A click on a tab button. Ignored for an id the role does not show. */
 export function selectSettingsTab(
   state: SettingsTabState,
