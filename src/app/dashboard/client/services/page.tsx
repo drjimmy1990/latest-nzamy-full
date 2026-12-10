@@ -22,6 +22,7 @@ import { resolveClientService } from "@/lib/pricing/clientPricingAudience";
 import { COMING_SOON_BADGE_AR, isTerminalToolHref } from "@/constants/betaGatedRoutes";
 import { categoryFromSearch } from "./_category-param";
 import { servicesCountAr } from "./_servicesCount";
+import { PRICES_FALLBACK_AR, pricesFromFallback } from "../_pricesNote";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -312,7 +313,7 @@ export default function RequestServicePage() {
   // menu's links, live check row 11) decides which category opens expanded.
   const [picked, setPicked] = useState<{ id: string | null } | null>(null);
   const search = useSyncExternalStore(noSubscription, () => window.location.search, () => "");
-  const { catalog, audience, audienceLoading, loading: catalogLoading } = useClientPricingCatalog();
+  const { catalog, audience, audienceLoading, source: pricingSource, loading: catalogLoading } = useClientPricingCatalog();
 
   const visibleCategories = useMemo(
     () => buildCategories(catalog, audience, audienceLoading, catalogLoading),
@@ -342,6 +343,10 @@ export default function RequestServicePage() {
         <Warning size={15} className="text-amber-500 flex-shrink-0 mt-0.5" />
         <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
           <strong>تنبيه حول الأسعار:</strong> الأسعار المعروضة تقديرية وتُؤكَّد لك قبل بدء العمل.
+          {/* C-16: the admin price list was not read — the code catalogue stands in. */}
+          {pricesFromFallback(catalogLoading, pricingSource) && (
+            <> {PRICES_FALLBACK_AR}</>
+          )}
         </p>
       </div>
 

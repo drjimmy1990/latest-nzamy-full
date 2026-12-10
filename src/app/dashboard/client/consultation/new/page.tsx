@@ -52,6 +52,7 @@ import { StepBar } from "@/components/consultation/ClientConsultationComponents"
 import { COMING_SOON_BADGE_AR, isTerminalToolHref } from "@/constants/betaGatedRoutes";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 import { DASHBOARD_HOME_HREF, intakeDocumentsLink } from "../../_intakeLinks";
+import { PRICES_FALLBACK_AR, pricesFromFallback } from "../../_pricesNote";
 
 /**
  * l19 (owner ٢٣٤, his exact text): a consultation request stays free to SEND;
@@ -779,6 +780,16 @@ export default function NewConsultationPage() {
 
         {/* Step bar */}
         <StepBar step={step} />
+
+        {/* C-16 (audit 2026-12-10): the admin price list was not read — the
+            prices on every step are the code catalogue's. */}
+        {pricesFromFallback(pricesLoading, pricingSource) && (
+          <p role="status" className={`mb-4 rounded-xl border px-3.5 py-2.5 text-[12px] leading-relaxed ${
+            isDark ? "border-amber-700/30 bg-amber-900/15 text-amber-300" : "border-amber-200 bg-amber-50 text-amber-800"
+          }`}>
+            {PRICES_FALLBACK_AR}
+          </p>
+        )}
 
         <AnimatePresence mode="wait">
 

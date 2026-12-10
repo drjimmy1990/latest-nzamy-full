@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRouteAllowedFor } from "../../../../lib/auth/routeAccess.ts";
 import { DASHBOARD_HOME_HREF, intakeDocumentsLink } from "../_intakeLinks.ts";
+import { PRICES_FALLBACK_AR, pricesFromFallback } from "../_pricesNote.ts";
 
 const SRC = join(import.meta.dirname, "..", "..", "..", "..");
 const strip = (s: string) =>
@@ -74,4 +75,19 @@ test("C-16: no catalogue price while the admin price list is still loading", () 
   const form = read("app/dashboard/client/requests/new/page.tsx");
   assert.match(form, /loading: catalogLoading \} = useClientPricingCatalog\(\);/);
   assert.match(form, /const estimateLabel = catalogLoading \|\| audienceLoading \? PRICE_PENDING_AR : formatClientServicePrice\(serviceInfo\);/);
+});
+
+test("C-16: when the admin price list was not read, the three screens say the prices are indicative", () => {
+  assert.equal(pricesFromFallback(true, "admin-seed"), false, "still loading: the pending mark, no note");
+  assert.equal(pricesFromFallback(false, "backend"), false, "the admin list was read");
+  assert.equal(pricesFromFallback(false, "admin-seed"), true, "the code catalogue stood in");
+  assert.doesNotMatch(PRICES_FALLBACK_AR, /[0-9٠-٩]/);
+  const wizard = read(WIZARD);
+  assert.match(wizard, /\{pricesFromFallback\(pricesLoading, pricingSource\) && \(/);
+  const services = read("app/dashboard/client/services/page.tsx");
+  assert.match(services, /source: pricingSource, loading: catalogLoading \} = useClientPricingCatalog\(\);/);
+  assert.match(services, /\{pricesFromFallback\(catalogLoading, pricingSource\) && \(/);
+  const form = read("app/dashboard/client/requests/new/page.tsx");
+  assert.match(form, /\{pricesFromFallback\(catalogLoading, pricingSource\) && \(/);
+  for (const src of [wizard, services, form]) assert.match(src, /\{PRICES_FALLBACK_AR\}/);
 });

@@ -19,6 +19,7 @@ import { resolveClientService } from "@/lib/pricing/clientPricingAudience";
 import { SAUDI_CITIES, saudiCityLabelAr } from "@/constants/saudiCities";
 import MarketPriorityChoice from "@/components/marketplace/MarketPriorityChoice";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
+import { PRICES_FALLBACK_AR, pricesFromFallback } from "../../_pricesNote";
 
 /**
  * NewRequestWizard — the client's «طلب خدمة جديدة» form.
@@ -391,6 +392,10 @@ export default function NewRequestWizard() {
               </div>
               {!audienceLoading && serviceInfo.priceNote && (
                 <p className="text-xs leading-relaxed text-gray-600 dark:text-gray-400">{serviceInfo.priceNote}</p>
+              )}
+              {/* C-16 (audit 2026-12-10): the admin price list was not read. */}
+              {pricesFromFallback(catalogLoading, pricingSource) && (
+                <p role="status" className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">{PRICES_FALLBACK_AR}</p>
               )}
               <p className="pt-3 border-t border-gray-200 dark:border-white/10 text-xs leading-relaxed text-gray-600 dark:text-gray-400">
                 {price > 0
