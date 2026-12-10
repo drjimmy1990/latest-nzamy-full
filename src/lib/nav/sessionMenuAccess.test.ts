@@ -22,6 +22,7 @@ import {
 } from "./sessionMenuAccess.ts";
 import { FIRM_ROLE_ALLOWED_HREFS, getSidebarByUserType } from "../../constants/navigation.sidebars.ts";
 import { getBusinessRouteDecision, getFirmRouteDecision } from "../../constants/entityRouteAccess.ts";
+import { mergeMembershipReads } from "../auth/entityMembership.ts";
 import type { SidebarGroup } from "../../constants/navigation.types.ts";
 import type { AffiliationRole, BusinessRole } from "../../hooks/useUser.ts";
 
@@ -79,6 +80,37 @@ test("sessionAccessOf reads the firm role exactly as EntityRouteGuard does", () 
     { userType: "corporate", firmMember: false, businessMember: true, firmRole: null, businessRole: "hr_manager" },
   );
   assert.equal(sessionAccessOf({ userType: "lawyer", affiliation: { entityType: "corporate", role: "lawyer" } }).firmRole, null);
+});
+
+test("an owned firm and an owned company reach the rule as managing partner and owner (the session's own shape)", () => {
+  const none = { failed: false, summary: null };
+  const merged = mergeMembershipReads({
+    firmMember: none,
+    ownedFirm: { failed: false, summary: { entityId: "f1", entityName: "مكتب", role: "managing_partner" } },
+    businessMember: none,
+    ownedBusiness: { failed: false, summary: { entityId: "b1", entityName: "شركة", role: "owner" } },
+  });
+  assert.equal(merged.status, "found");
+  const memberships = merged.status === "found" ? merged.memberships : {};
+  // userSession.ts builds affiliation and businessRole from these reads, as pinned below.
+  const session = sessionAccessOf({
+    userType: "firm",
+    affiliation: memberships.firm ? { entityType: "firm", role: memberships.firm.role } : undefined,
+    firmMembership: memberships.firm,
+    businessRole: memberships.business?.role,
+    businessMembership: memberships.business,
+  });
+  assert.equal(session.firmRole, "managing_partner");
+  assert.equal(session.businessRole, "owner");
+  const owner = firmMenu("managing_partner", false);
+  assert.deepEqual(withSessionMenuRules(owner, session), owner, "the firm owner's menu is whole");
+  assert.deepEqual(menuEntityRoles("firm", session.businessRole, session.firmRole), { businessRole: "owner", firmRole: "managing_partner" });
+
+  const builder = read("../../hooks/userSession.ts");
+  assert.match(builder, /affiliation: memberships\.firm\s*\?\s*\{\s*entityName: memberships\.firm\.entityName,\s*entityType: "firm",\s*role: memberships\.firm\.role as AffiliationRole,/);
+  assert.match(builder, /businessRole: memberships\.business\?\.role as BusinessRole \| undefined,/);
+  assert.match(builder, /role: "managing_partner",/);
+  assert.match(builder, /role: "owner",/);
 });
 
 // ─── G-01: the firm menu drawn for each kind of session ──────────────────────
