@@ -754,8 +754,8 @@ export default function MyRequestsPage() {
   // ?success=1&id=<id> once the server stored the request. Said once, with the
   // card marked; dismissing it also drops the marker from the address so a
   // reload does not announce it again.
-  const search = useSyncExternalStore(noSubscription, () => window.location.search, () => "");
-  const submittedId = submittedRequestFrom(search);
+  const locationSearch = useSyncExternalStore(noSubscription, () => window.location.search, () => "");
+  const submittedId = submittedRequestFrom(locationSearch);
   const [submittedDismissed, setSubmittedDismissed] = useState(false);
   const dismissSubmitted = useCallback(() => {
     setSubmittedDismissed(true);

@@ -36,7 +36,7 @@ test("C-15: the form's redirect is read back as the id of the request just sent"
 });
 
 test("C-15: the list says the request arrived and marks its card", () => {
-  assert.match(page, /submittedRequestFrom\(search\)/);
+  assert.match(page, /submittedRequestFrom\(locationSearch\)/);
   assert.match(page, /تم استلام طلبك/);
   assert.match(page, /highlighted=\{r\.id === submittedId\}/);
   assert.doesNotMatch(page, /useSearchParams/, "no Suspense boundary needed: the query is read like services/page.tsx reads it");
