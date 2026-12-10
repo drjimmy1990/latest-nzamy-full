@@ -40,7 +40,9 @@ test("the profile tab is in every member's settings, and /settings is no office-
   }
   assert.equal(officePageNeed("firm", "/settings"), null);
   assert.equal(officePageNeed("lawyer", "/settings"), null);
-  assert.doesNotMatch(read("../../app/settings/page.tsx"), /OfficePlanGuard|EntityRouteGuard/);
+  for (const file of ["../../app/settings/page.tsx", "../../app/settings/layout.tsx"]) {
+    assert.doesNotMatch(read(file), /OfficePlanGuard|EntityRouteGuard|UserTypeGuard|SubscriptionGuard/, file);
+  }
 });
 
 test("the profile tab renders the card for canLeaveFirm(user)", () => {

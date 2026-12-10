@@ -10,7 +10,8 @@
 
 export function canLeaveFirm(user: {
   userType?: string | null;
-  affiliation?: { entityType?: string | null } | null;
+  /** The session's Affiliation; `role` is not read — every role may leave. */
+  affiliation?: { entityType?: string | null; role?: string | null } | null;
 }): boolean {
   if (user.userType === "firm" || user.userType === "admin") return false;
   return user.affiliation?.entityType === "firm";
