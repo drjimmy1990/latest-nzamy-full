@@ -1,8 +1,9 @@
 /**
  * n8n/ai/workflows.mjs — the AI tool workflows as code (plan
  * docs/plans/2026-10-26-ai-services-n8n-plan.md §4.3). One self-contained
- * workflow per tool, no sub-workflows: the workflows move from n8n.asra3.com to
- * our own n8n, where workflow ids change.
+ * workflow per tool, no sub-workflows. They run on our own n8n,
+ * https://n8n.nzamy.com (the app calls http://127.0.0.1:5678/webhook), moved
+ * from n8n.asra3.com on 2026-12-10 with the same workflow and credential ids.
  *
  *   Webhook (Header Auth «NZAMY AI · inbound», respond with node)
  *    → Build prompt (Code) → Write (Google Gemini «Message a model», error output) → Parse → Respond 200
@@ -21,8 +22,9 @@
  *   src/lib/ai/n8nWorkflows.test.ts    runs every Code node against fake data
  *
  * The code strings are String.raw so their escapes reach n8n unchanged.
- * Credential ids are the ones on n8n.asra3.com; after an import into another
- * instance, re-select the credentials on the Webhook and Model nodes.
+ * Credential ids are the ones on n8n.nzamy.com (the same as on n8n.asra3.com);
+ * after an import into another instance, re-select the credentials on the
+ * Webhook and Model nodes.
  */
 
 export const CREDENTIALS = {
