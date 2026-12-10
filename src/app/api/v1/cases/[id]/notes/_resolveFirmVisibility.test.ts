@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { resolveCaseTeamFirmId, resolveFirmVisibilityFirmId } from "./_resolveFirmVisibility.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { FIRM_CHECK_FAILED_AR, resolveCaseRowFirmId, resolveCaseTeamFirmId, resolveFirmVisibilityFirmId } from "./_resolveFirmVisibility.ts";
 
 /**
  * Stubs the two-query shape `resolveFirmVisibilityFirmId` issues:
@@ -199,4 +201,91 @@ test("resolveCaseTeamFirmId: case unreadable -> refused (fail closed)", async ()
 
   const result = await resolveCaseTeamFirmId(supabase, "user-1", "case-1");
   assert.ok("error" in result);
+});
+
+// ── Profile audit 2026-12-10, Wave 3: A-33 (a failed read is not «not a member») ──
+
+test("A-33: a failed membership read is a 500 failure, not «لست عضوًا»", async () => {
+  const { supabase } = makeStub({
+    serviceRequests: { data: { firm_id: "firm-A" }, error: null },
+    firmMembers: () => ({ data: null, error: { message: "boom", code: "500" } }),
+  });
+  const firm = await resolveFirmVisibilityFirmId(supabase, "user-1", "case-1");
+  assert.ok("error" in firm);
+  assert.equal(firm.status, 500);
+  assert.equal(firm.error, FIRM_CHECK_FAILED_AR);
+  const team = await resolveCaseTeamFirmId(supabase, "user-1", "case-1");
+  assert.ok("error" in team);
+  assert.equal(team.status, 500);
+});
+
+test("A-33: a case read that errored is 500; a case that is simply not there stays a 400 refusal", async () => {
+  const errored = makeStub({
+    serviceRequests: { data: null, error: { message: "boom", code: "500" } },
+    firmMembers: () => { throw new Error("not reached"); },
+  });
+  const a = await resolveFirmVisibilityFirmId(errored.supabase, "user-1", "case-1");
+  assert.ok("error" in a && a.status === 500);
+  const hidden = makeStub({
+    serviceRequests: { data: null, error: null },
+    firmMembers: () => { throw new Error("not reached"); },
+  });
+  const b = await resolveFirmVisibilityFirmId(hidden.supabase, "user-1", "case-1");
+  assert.ok("error" in b && b.status === undefined);
+});
+
+// ── A-39: a court row on a case follows the case's firm ──
+
+test("A-39: case in firm A, caller active in A and B → A (filtered by the case's firm)", async () => {
+  const { supabase, calls } = makeStub({
+    serviceRequests: { data: null, error: null },
+    firmMembers: (eq) => (eq.some(([c, v]) => c === "firm_id" && v === "firm-A")
+      ? { data: { firm_id: "firm-A" }, error: null }
+      : { data: { firm_id: "firm-B" }, error: null }),
+  });
+  assert.deepEqual(await resolveCaseRowFirmId(supabase, "user-1", "firm-A"), { firmId: "firm-A" });
+  assert.ok(calls[0].eqCalls.some(([c, v]) => c === "firm_id" && v === "firm-A"));
+});
+
+test("A-39: case in firm A, caller not active in A → the owner's own row (null), never another firm", async () => {
+  const { supabase } = makeStub({
+    serviceRequests: { data: null, error: null },
+    firmMembers: (eq) => (eq.some(([c]) => c === "firm_id") ? { data: null, error: null } : { data: { firm_id: "firm-B" }, error: null }),
+  });
+  assert.deepEqual(await resolveCaseRowFirmId(supabase, "user-1", "firm-A"), { firmId: null });
+});
+
+test("A-39: a case with no firm keeps the caller's own first active membership", async () => {
+  const { supabase, calls } = makeStub({
+    serviceRequests: { data: null, error: null },
+    firmMembers: () => ({ data: { firm_id: "firm-B" }, error: null }),
+  });
+  assert.deepEqual(await resolveCaseRowFirmId(supabase, "user-1", null), { firmId: "firm-B" });
+  assert.ok(!calls[0].eqCalls.some(([c]) => c === "firm_id"));
+});
+
+test("A-39: a failed membership read refuses the write (500), no firm guessed", async () => {
+  const { supabase } = makeStub({
+    serviceRequests: { data: null, error: null },
+    firmMembers: () => ({ data: null, error: { message: "boom", code: "500" } }),
+  });
+  assert.deepEqual(await resolveCaseRowFirmId(supabase, "user-1", "firm-A"), { error: FIRM_CHECK_FAILED_AR, status: 500 });
+});
+
+test("A-33 / A-39: the stage and deadline writes use the case's firm and say a failed read", () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+  const stages = read("src/app/api/v1/lawyer/case-stages/[caseId]/route.ts");
+  const deadlines = read("src/app/api/v1/lawyer/deadlines/route.ts");
+  const deadlinePatch = read("src/app/api/v1/lawyer/deadlines/[id]/route.ts");
+  for (const src of [stages, deadlines]) {
+    assert.ok(!/from\("firm_members"\)[\s\S]{0,120}\.limit\(1\)/.test(src), "no first-membership pick in the route");
+    assert.match(src, /resolveCaseRowFirmId\(supabase, user\.id, /);
+  }
+  assert.equal((stages.match(/resolveCaseRowFirmId\(/g) ?? []).length, 2, "POST and PATCH");
+  assert.match(stages, /if \(caseError\) \{[\s\S]{0,400}status: 500/);
+  assert.match(deadlines, /if \(caseError\) \{[\s\S]{0,400}status: 500/);
+  assert.match(deadlinePatch, /if \(fetchError\) \{[\s\S]{0,300}status: 500/);
+  for (const p of ["src/app/api/v1/cases/[id]/notes/route.ts", "src/app/api/v1/cases/[id]/notes/[noteId]/route.ts"]) {
+    assert.match(read(p), /\{ status: resolved\.status \?\? 400 \}/, p);
+  }
 });

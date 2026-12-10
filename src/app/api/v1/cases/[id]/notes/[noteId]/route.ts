@@ -58,7 +58,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           ? await resolveFirmVisibilityFirmId(supabase, user.id, id)
           : await resolveCaseTeamFirmId(supabase, user.id, id);
         if ("error" in resolved) {
-          return NextResponse.json({ error: resolved.error }, { status: 400 });
+          return NextResponse.json({ error: resolved.error }, { status: resolved.status ?? 400 }); // A-33: a failed read is 500
         }
         patch.firm_id = resolved.firmId;
       } else {

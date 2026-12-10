@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
+import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import type { AutoDeadlineResult, AutoDeadlineSummary, LinkedStageDeadline } from "@/lib/services/caseStagesService";
 import {
@@ -37,8 +38,8 @@ import {
  * codebase: `Case.degree` in `src/constants/lawyerCasesData.ts` (a single
  * heuristic — primary/labor/criminal/admin/appeal/supreme — guessed from the
  * free-text court name, used only to group the case LIST page into Kanban
- * columns) and `CASE_STAGES` in `lawyer/cases/[id]/page.tsx` (a 4-step
- * تقديم/قيد التداول/مراجعة/إغلاق workflow-progress bar derived from `status`).
+ * columns) and `FILE_STEPS` in `lawyer/cases/[id]/_caseHeaderFacts.ts` (a 3-step
+ * تقديم/قيد التداول/إغلاق file-progress bar derived from `status`).
  * Neither reads or writes `public.case_stages`; this route touches neither.
  *
  * caseId in the path is `case_request_id` (service_requests.id, text) — the
@@ -235,23 +236,22 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
 
     const { data: caseRow, error: caseError } = await supabase
       .from("service_requests")
-      .select("id")
+      .select("id, firm_id")
       .eq("id", caseId)
       .maybeSingle();
-    if (caseError || !caseRow) {
+    // A-33: a failed read is said as a failure, not as «not found».
+    if (caseError) {
+      console.error("[lawyer/case-stages POST] case lookup failed:", caseError.message, caseError.code);
+      return NextResponse.json({ error: "تعذّر التحقق من القضية الآن — لم يُحفظ شيء. أعد المحاولة." }, { status: 500 });
+    }
+    if (!caseRow) {
       return NextResponse.json({ error: "case not found" }, { status: 404 });
     }
 
-    const { data: membership, error: membershipError } = await supabase
-      .from("firm_members")
-      .select("firm_id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
-    if (membershipError) {
-      console.error("[lawyer/case-stages POST] firm_members lookup failed:", membershipError.message, membershipError.code);
-    }
+    // A-39: the stage follows the case's own firm (resolveCaseRowFirmId).
+    const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (caseRow as { firm_id: string | null }).firm_id);
+    if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+    const stageFirmId = rowFirm.firmId;
 
     const { data: maxPos } = await supabase
       .from("case_stages")
@@ -266,7 +266,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
       .from("case_stages")
       .insert({
         case_request_id: caseId,
-        firm_id: membership?.firm_id ?? null,
+        firm_id: stageFirmId,
         owner_user_id: user.id,
         degree: degreeToDb(degree as UiDegree),
         court_name: courtName?.trim() || "",
@@ -288,7 +288,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
       supabase,
       kind: RequestEvent.CASE_STAGE_ADDED,
       ownerUserId: user.id,
-      firmId: membership?.firm_id ?? null,
+      firmId: stageFirmId,
       actorUserId: user.id,
       caseRequestId: caseId,
       subjectTable: "case_stages",
@@ -700,6 +700,29 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
       return NextResponse.json({ error: "nothing to update" }, { status: 400 });
     }
 
+    // A-39: the activity row and the statutory deadline follow the case's own
+    // firm (resolveCaseRowFirmId). Read before anything is written, so a read
+    // that fails refuses the whole change instead of saving half of it.
+    let firmId: string | null = null;
+    if (resolved.affectsDeadline) {
+      const { data: caseRow, error: caseError } = await supabase
+        .from("service_requests")
+        .select("firm_id")
+        .eq("id", caseId)
+        .maybeSingle();
+      if (caseError) {
+        console.error("[lawyer/case-stages PATCH] case lookup failed:", caseError.message, caseError.code);
+        return NextResponse.json({ error: "تعذّر التحقق من القضية الآن — لم يُحفظ شيء. أعد المحاولة." }, { status: 500 });
+      }
+      // A case the caller cannot read is not a solo case: nothing is filed
+      // under a firm then.
+      if (caseRow) {
+        const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (caseRow as { firm_id: string | null }).firm_id);
+        if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+        firmId = rowFirm.firmId;
+      }
+    }
+
     let row = stored;
     if (Object.keys(patch).length > 0) {
       const { data, error } = await supabase
@@ -717,18 +740,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
 
     let autoDeadline: AutoDeadlineResult | null = null;
     if (resolved.affectsDeadline) {
-      const { data: membership, error: membershipError } = await supabase
-        .from("firm_members")
-        .select("firm_id")
-        .eq("user_id", user.id)
-        .eq("status", "active")
-        .limit(1)
-        .maybeSingle();
-      if (membershipError) {
-        console.error("[lawyer/case-stages PATCH] firm_members lookup failed:", membershipError.message, membershipError.code);
-      }
-      const firmId = membership?.firm_id ?? null;
-
       if (outcome !== undefined) {
         await recordActivity({
           supabase,

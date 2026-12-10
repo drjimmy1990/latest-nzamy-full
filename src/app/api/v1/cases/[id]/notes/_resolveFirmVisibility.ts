@@ -11,6 +11,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
+ * A-33: a membership or case read that FAILED is said as a failure (status
+ * 500), never as «لست عضوًا» — the route maps `status` and keeps 400 for the
+ * real refusals.
+ */
+export const FIRM_CHECK_FAILED_AR = "تعذّر التحقق من عضويتك في المكتب الآن — لم يُحفظ شيء. أعد المحاولة.";
+export type FirmRefusal = { error: string; status?: 500 };
+
+/**
  * Resolves the `firm_id` a `visibility: "firm"` note should carry.
  *
  * A note's firm scope must match the CASE's own firm
@@ -41,7 +49,7 @@ export async function resolveFirmVisibilityFirmId(
   supabase: SupabaseClient,
   userId: string,
   caseId: string,
-): Promise<{ firmId: string } | { error: string }> {
+): Promise<{ firmId: string } | FirmRefusal> {
   const { data: caseRow, error: caseError } = await supabase
     .from("service_requests")
     .select("firm_id")
@@ -51,6 +59,7 @@ export async function resolveFirmVisibilityFirmId(
   if (caseError || !caseRow) {
     if (caseError) {
       console.error("[cases/notes] service_requests firm lookup failed:", caseError.message, caseError.code);
+      return { error: "لا يمكن مشاركة الملاحظة مع المكتب — تعذّر التحقق من القضية.", status: 500 };
     }
     return { error: "لا يمكن مشاركة الملاحظة مع المكتب — تعذّر التحقق من القضية." };
   }
@@ -68,6 +77,7 @@ export async function resolveFirmVisibilityFirmId(
   const { data: membership, error: membershipError } = await membershipQuery.limit(1).maybeSingle();
   if (membershipError) {
     console.error("[cases/notes] firm_members lookup failed:", membershipError.message, membershipError.code);
+    return { error: FIRM_CHECK_FAILED_AR, status: 500 };
   }
 
   if (!membership?.firm_id) {
@@ -95,7 +105,7 @@ export async function resolveCaseTeamFirmId(
   supabase: SupabaseClient,
   userId: string,
   caseId: string,
-): Promise<{ firmId: string } | { error: string }> {
+): Promise<{ firmId: string } | FirmRefusal> {
   const { data: caseRow, error: caseError } = await supabase
     .from("service_requests")
     .select("firm_id")
@@ -105,6 +115,7 @@ export async function resolveCaseTeamFirmId(
   if (caseError || !caseRow) {
     if (caseError) {
       console.error("[cases/notes] service_requests firm lookup failed:", caseError.message, caseError.code);
+      return { error: "لا يمكن مشاركة الملاحظة مع فريق القضية — تعذّر التحقق من القضية.", status: 500 };
     }
     return { error: "لا يمكن مشاركة الملاحظة مع فريق القضية — تعذّر التحقق من القضية." };
   }
@@ -124,9 +135,42 @@ export async function resolveCaseTeamFirmId(
     .maybeSingle();
   if (membershipError) {
     console.error("[cases/notes] firm_members lookup failed:", membershipError.message, membershipError.code);
+    return { error: FIRM_CHECK_FAILED_AR, status: 500 };
   }
   if (!membership?.firm_id) {
     return { error: "لا يمكن مشاركة الملاحظة مع فريق القضية لأنك لست عضوًا نشطًا في مكتب هذه القضية." };
   }
   return { firmId: membership.firm_id };
+}
+
+/**
+ * A-39: the `firm_id` a court row on a case (a stage, a deadline) carries.
+ *
+ * The row follows the CASE's firm (`service_requests.firm_id`, read by the
+ * caller and passed in), and only while the caller is an active member of
+ * that firm; otherwise the row is the owner's own (null). A firm is never
+ * written that the caller is not an active member of. A case with no firm —
+ * or a row with no case — keeps the caller's own first active membership,
+ * as the stage and deadline writes always did.
+ *
+ * A failed membership read refuses the write (status 500): no firm is guessed.
+ */
+export async function resolveCaseRowFirmId(
+  supabase: SupabaseClient,
+  userId: string,
+  caseFirmId: string | null,
+): Promise<{ firmId: string | null } | { error: string; status: 500 }> {
+  let query = supabase
+    .from("firm_members")
+    .select("firm_id")
+    .eq("user_id", userId)
+    .eq("status", "active");
+  if (caseFirmId) query = query.eq("firm_id", caseFirmId);
+  const { data, error } = await query.limit(1).maybeSingle();
+  if (error) {
+    console.error("[case rows] firm_members lookup failed:", error.message, error.code);
+    return { error: FIRM_CHECK_FAILED_AR, status: 500 };
+  }
+  const firmId = (data as { firm_id?: string | null } | null)?.firm_id ?? null;
+  return { firmId: firmId || null };
 }

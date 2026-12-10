@@ -129,6 +129,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       .maybeSingle();
     if (fetchError) {
       console.error("[lawyer/deadlines PATCH] lookup failed:", fetchError.message, fetchError.code);
+      // A-33: a failed read is said as a failure, not as «غير موجودة».
+      return NextResponse.json({ error: "تعذّرت قراءة المهلة الآن — لم يُحفظ شيء. أعد المحاولة." }, { status: 500 });
     }
     if (!existing) {
       return NextResponse.json({ error: "المهلة غير موجودة" }, { status: 404 });
