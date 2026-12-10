@@ -43,7 +43,9 @@ test("C-07: the wallet shows the points balance it read, and links to billing", 
 });
 
 test("C-23: a code box and the offers link replace the coupons tab that could never list one", () => {
-  assert.match(page, /<RedeemCodeBox \/>/);
+  // C-13 (leftovers): the wallet's box reloads the points card after a redeem.
+  assert.match(page, /<RedeemCodeBox onRedeemed=\{\(\) => setRedeemRound\(\(n\) => n \+ 1\)\} \/>/);
+  assert.match(page, /<WalletPointsCard isDark=\{isDark\} refreshKey=\{redeemRound\} \/>/);
   assert.match(page, /href="\/dashboard\/offers"/);
   for (const t of ["individual", "micro"]) assert.equal(isRouteAllowedFor("/dashboard/offers", t), true, t);
   assert.match(page, /\{ id: "codes" as const, labelAr: "أكواد وعروض", icon: Tag \}/);
