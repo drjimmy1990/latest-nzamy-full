@@ -81,6 +81,16 @@ const TODAY_COUNT: ArabicCountForms = {
   few: "مواعيد اليوم",
   many: "موعداً اليوم",
 };
+
+/** A-45: the red alert above the list — counted in Arabic-Indic digits. */
+const DEADLINE_ALERT_COUNT: ArabicCountForms = {
+  zero: "لا مواعيد طعون أو تقديم نهائية قادمة",
+  one: "موعد طعن أو تقديم نهائي واحد قادم",
+  two: "موعدا طعن أو تقديم نهائي قادمان",
+  few: "مواعيد طعون وتقديم نهائية قادمة",
+  many: "موعداً قادماً للطعن والتقديم النهائي",
+  hundreds: "موعد قادم للطعن والتقديم النهائي",
+};
 import { getWorkflowRequestsByReceiver } from "@/lib/services/workflowService";
 import { hijriPartsOf, toArabicDigits } from "@/lib/services/hijri";
 import { isSupabaseMode } from "@/lib/services/api";
@@ -1323,7 +1333,7 @@ function LawyerHearingsPage() {
           <div className="flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-xl bg-red-500/10 flex items-center justify-center flex-shrink-0"><Warning size={16} weight="fill" className="text-red-500"/></span>
             <div>
-              <p className="text-[13px] font-black text-red-600">{deadlineCount} مواعيد طعون وتقديم نهائية قادمة</p>
+              <p className="text-[13px] font-black text-red-600">{countPhraseAr(deadlineCount, DEADLINE_ALERT_COUNT)}</p>
               <p className={`text-[11px] ${isDark?"text-red-400/60":"text-red-400"}`}>مواعيد قانونية لا تقبل التأجيل</p>
             </div>
           </div>
@@ -1500,7 +1510,7 @@ function LawyerHearingsPage() {
                     <div className="flex items-center gap-2 flex-1">
                       {isDL?<Warning size={14} weight="fill" className="text-red-500"/>:<CalendarCheck size={14} weight="duotone" className={isDark?"text-zinc-500":"text-slate-400"}/>}
                       <h2 className={`text-[12px] font-black uppercase tracking-wider ${isDL?"text-red-500":isDark?"text-zinc-500":"text-slate-400"}`}>{groupLabel}</h2>
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isDL?"bg-red-500/10 text-red-500":isDark?"bg-white/[0.05] text-zinc-500":"bg-slate-100 text-slate-400"}`}>{events.length}</span>
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isDL?"bg-red-500/10 text-red-500":isDark?"bg-white/[0.05] text-zinc-500":"bg-slate-100 text-slate-400"}`}>{toArabicDigits(events.length)}</span>
                     </div>
                     <div className={`flex-1 h-px ${isDark?"bg-white/[0.06]":"bg-slate-100"}`}/>
                   </div>

@@ -54,3 +54,12 @@ test("the hearings diary and the deadline radar hide add and row actions for a r
   const addDeadline = panel.indexOf("إضافة مهلة");
   assert.match(panel.slice(Math.max(0, addDeadline - 500), addDeadline), /\{firmCourtOk && \(/);
 });
+
+// ── Profile audit 2026-12-10, A-45: Arabic-Indic digits on the hearings page ──
+test("A-45: the deadline alert and the group chips count in Arabic-Indic digits", () => {
+  const src = readFileSync(join(process.cwd(), "src/app/dashboard/lawyer/hearings/page.tsx"), "utf8");
+  assert.ok(!src.includes("{deadlineCount} مواعيد طعون"), "no bare Western count in the alert");
+  assert.match(src, /\{countPhraseAr\(deadlineCount, DEADLINE_ALERT_COUNT\)\}/);
+  assert.match(src, /\{toArabicDigits\(events\.length\)\}<\/span>/);
+  assert.ok(!/>\{events\.length\}<\/span>/.test(src));
+});
