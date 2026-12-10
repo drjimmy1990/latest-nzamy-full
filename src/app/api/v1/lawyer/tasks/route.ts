@@ -18,6 +18,7 @@ import {
 } from "@/lib/services/taskMetadata";
 import { readActiveFirmMemberIds, readCallerFirmId, readFirmMemberIdsAnyStatus, resolveDisplayNames } from "./_assignees";
 import { TASK_CHANGED_AR, taskEditDecision } from "./_editRights";
+import { closedCaseIdsOf } from "./_closedCases";
 
 /**
  * /api/v1/lawyer/tasks — Phase 1, step 2 (خطة_البناء_الكاملة §5).
@@ -208,7 +209,27 @@ export async function GET(request: NextRequest) {
         row.owner_user_id ? namesById[row.owner_user_id] ?? null : null,
       ),
     );
-    return NextResponse.json({ data: tasks, total: count ?? tasks.length });
+
+    // A-40: the board keeps a closed or cancelled case's tasks out of the
+    // active list — from the case rows themselves. null = could not be read
+    // (the board then hides nothing rather than guess).
+    const caseIds = Array.from(
+      new Set(rows.map((r) => r.case_request_id).filter((v): v is string => typeof v === "string" && v.length > 0)),
+    );
+    let closedCaseIds: string[] | null = [];
+    if (caseIds.length > 0) {
+      const { data: caseRows, error: caseError } = await supabase
+        .from("service_requests")
+        .select("id, status")
+        .in("id", caseIds);
+      if (caseError) {
+        console.error("[lawyer/tasks GET] case status read failed:", caseError.message, caseError.code);
+        closedCaseIds = null;
+      } else {
+        closedCaseIds = closedCaseIdsOf(caseRows as { id?: unknown; status?: unknown }[] | null);
+      }
+    }
+    return NextResponse.json({ data: tasks, total: count ?? tasks.length, closedCaseIds });
   } catch (err) {
     console.error("[lawyer/tasks GET] Unexpected error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

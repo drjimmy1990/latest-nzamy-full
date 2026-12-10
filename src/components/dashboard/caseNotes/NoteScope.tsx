@@ -18,6 +18,8 @@
 import { useState } from "react";
 import { Lock, UsersThree, Buildings, Plus, X, Spinner, ArrowClockwise } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
+import { firmScopeUnavailableReason } from "./noteScopeRules";
 import type { CaseNoteVisibility } from "@/lib/services/caseNotesService";
 import type { CaseTeamDto, CaseTeamPerson } from "@/lib/services/caseTeamService";
 
@@ -72,10 +74,17 @@ export function NoteScopePicker({
 }) {
   const { isDark } = useTheme();
   const teamReason = caseTeamUnavailableReason(team);
+  // A-35: «كل المكتب» is not offered to a writer with no active firm.
+  const user = useUser();
+  const firmReason = firmScopeUnavailableReason({
+    userType: user.userType,
+    membershipState: user.membershipState,
+    hasFirmMembership: !!user.firmMembership,
+  });
   const options: { scope: CaseNoteVisibility; icon: React.ElementType; reason: string | null }[] = [
     { scope: "private", icon: Lock, reason: null },
     { scope: "case_team", icon: UsersThree, reason: teamReason },
-    { scope: "firm", icon: Buildings, reason: null },
+    { scope: "firm", icon: Buildings, reason: firmReason },
   ];
   return (
     <div className="flex items-center gap-1 text-[10px]" role="radiogroup" aria-label="من يرى هذه الملاحظة">

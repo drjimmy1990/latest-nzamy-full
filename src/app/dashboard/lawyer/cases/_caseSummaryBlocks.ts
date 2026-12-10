@@ -18,7 +18,10 @@ export interface CaseSummaryInput {
   court: string | null;
   assignee: string | null;
   filedDate: string | null;
-  stage: string | null;
+  /** A-19: the file's progress («تقديم / قيد التداول / إغلاق», or «ملغاة»). */
+  fileStatus: string | null;
+  /** A-19: the court degree from public.case_stages; null when none was read. */
+  courtDegree: string | null;
   description: string | null;
   /** null = the read failed; [] = none. Already worded, one line each. */
   hearings: string[] | null;
@@ -38,7 +41,8 @@ export function caseSummaryBlocks(c: CaseSummaryInput): DocBlock[] {
     ["المحكمة", c.court],
     ["المحامي المكلّف", c.assignee],
     ["تاريخ التقديم", c.filedDate],
-    ["المرحلة", c.stage],
+    ["حالة الملف", c.fileStatus],
+    ["درجة التقاضي", c.courtDegree],
   ]
     .map(([k, v]) => [k, clean(v)] as const)
     .filter((kv): kv is readonly [string, string] => kv[1] !== null)

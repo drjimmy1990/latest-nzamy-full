@@ -2,6 +2,7 @@ import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/ass
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
+import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { appendHearingHistory, planHearingChange } from "@/lib/services/hearingChange";
 import { riyadhToday } from "@/lib/riyadhDay";
@@ -61,6 +62,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // Art. 18: a legal consultant does not manage hearings.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
+    // B-05: a firm role that does not open «جلسات المكتب» changes none of these rows.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
+    if (firmRoleRefusal) return firmRoleRefusal;
 
     const body = await request.json().catch(() => null);
     const { id } = await context.params;

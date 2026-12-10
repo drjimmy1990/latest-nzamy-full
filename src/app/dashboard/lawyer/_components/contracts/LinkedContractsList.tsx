@@ -5,7 +5,8 @@ import Link from "next/link";
 import { FileText } from "@phosphor-icons/react";
 import { getContracts, type Contract } from "@/lib/services/contractsService";
 import { CONTRACT_TYPE_AR, CONTRACT_STATUS_AR } from "@/lib/services/contractVocabulary";
-import type { ListRead } from "@/lib/services/listRead";
+import { apiGet, isSupabaseMode } from "@/lib/services/api";
+import { listFailed, listFromApi, listOk, type ApiListResponse, type ListRead } from "@/lib/services/listRead";
 import { OfficeLockChip } from "@/components/limits/OfficeLockChip";
 import type { OfficeLockAudience } from "@/constants/navigation.officeLock";
 
@@ -22,6 +23,8 @@ interface Props {
   isDark: boolean;
   requestId?: string;
   lawyerClientId?: string;
+  /** A-21: a platform account with no card — its contracts by `contracts.client_user_id`. */
+  clientUserId?: string;
   /** Where a contract opens (default the lawyer contracts manager). */
   basePath?: "/dashboard/lawyer" | "/dashboard/firm";
   /** A-12: the free side — «مدير العقود» is a locked page, so its mention carries the plan chip. */
@@ -29,25 +32,41 @@ interface Props {
   lockAudience?: OfficeLockAudience;
 }
 
-export default function LinkedContractsList({ isDark, requestId, lawyerClientId, basePath = "/dashboard/lawyer", officeLocked = false, lockAudience = "lawyer" }: Props) {
-  const key = `${requestId ?? ""}|${lawyerClientId ?? ""}`;
+/** A-21: one account's contracts (getContracts has no account filter). */
+async function contractsOfAccount(clientUserId: string): Promise<ListRead<Contract>> {
+  if (!isSupabaseMode) return listOk([]);
+  try {
+    return listFromApi(await apiGet<ApiListResponse<Contract>>("/api/v1/lawyer/contracts", { status: "all", limit: 50, clientUserId }));
+  } catch (error) {
+    console.error("[LinkedContractsList] account contracts read failed:", error);
+    return listFailed<Contract>();
+  }
+}
+
+export default function LinkedContractsList({ isDark, requestId, lawyerClientId, clientUserId, basePath = "/dashboard/lawyer", officeLocked = false, lockAudience = "lawyer" }: Props) {
+  // A-42: «إعادة المحاولة» re-runs the read (a new key shows the loading line).
+  const [attempt, setAttempt] = useState(0);
+  const key = `${requestId ?? ""}|${lawyerClientId ?? ""}|${clientUserId ?? ""}|${attempt}`;
   const [read, setRead] = useState<{ key: string; result: ListRead<Contract> } | null>(null);
 
   useEffect(() => {
-    if (!requestId && !lawyerClientId) return;
+    if (!requestId && !lawyerClientId && !clientUserId) return;
     let cancelled = false;
-    getContracts({
-      status: "all",
-      limit: 50,
-      ...(requestId ? { requestId } : {}),
-      ...(lawyerClientId ? { lawyerClientId } : {}),
-    }).then((result) => {
+    const reading = !requestId && !lawyerClientId && clientUserId
+      ? contractsOfAccount(clientUserId)
+      : getContracts({
+          status: "all",
+          limit: 50,
+          ...(requestId ? { requestId } : {}),
+          ...(lawyerClientId ? { lawyerClientId } : {}),
+        });
+    reading.then((result) => {
       if (!cancelled) setRead({ key, result });
     });
     return () => { cancelled = true; };
-  }, [key, requestId, lawyerClientId]);
+  }, [key, attempt, requestId, lawyerClientId, clientUserId]);
 
-  if (!requestId && !lawyerClientId) return null;
+  if (!requestId && !lawyerClientId && !clientUserId) return null;
 
   const loading = !read || read.key !== key;
   const muted = isDark ? "text-zinc-500" : "text-slate-500";
@@ -64,7 +83,13 @@ export default function LinkedContractsList({ isDark, requestId, lawyerClientId,
       {loading ? (
         <p className={`text-[12px] ${muted}`}>جارٍ تحميل العقود…</p>
       ) : !read.result.ok ? (
-        <p className="text-[12px] font-semibold text-red-500">تعذّر تحميل العقود — هذه ليست قائمة فارغة، بل قراءة لم تنجح.</p>
+        <p className="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-red-500">
+          تعذّر تحميل العقود — هذه ليست قائمة فارغة، بل قراءة لم تنجح.
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}
+            className={`font-bold hover:underline ${isDark ? "text-zinc-300" : "text-slate-700"}`}>
+            إعادة المحاولة
+          </button>
+        </p>
       ) : read.result.items.length === 0 ? (
         <p className={`text-[12px] ${muted}`}>
           {requestId

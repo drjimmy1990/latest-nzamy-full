@@ -57,6 +57,10 @@ interface Props {
 
 const DURATIONS = [30, 45, 60, 90, 120] as const;
 
+// A-50: a re-schedule offers what a booking offers — «ai» is the AI-workspace
+// channel, never a mode a lawyer books (consultations/page.tsx BOOKING_MODES).
+const RESCHEDULE_MODES: ConsultationMode[] = CONSULTATION_MODES.filter((m) => m !== "ai");
+
 // deliverConsultationOpinion always completes the consultation as a side
 // effect — "opinion_delivered" and "converted_to_case" are outcomes the
 // PLATFORM sets from those two dedicated actions, never something a lawyer
@@ -222,7 +226,7 @@ export default function ConsultationActionModal({ consultation, action, isDark, 
 
   const canSave = (() => {
     if (transitionIssue) return false;
-    if (action === "schedule") return !!scheduledAtIso && !pastSlotIssue && !!duration && !!mode;
+    if (action === "schedule") return !!scheduledAtIso && !pastSlotIssue && !!duration && !!mode && mode !== "ai";
     if (action === "complete") return !!outcome && feeValid;
     if (action === "cancel") return true;
     if (action === "no_show") return true;
@@ -377,7 +381,7 @@ export default function ConsultationActionModal({ consultation, action, isDark, 
               <div>
                 <label className={labelCls}>طريقة الاستشارة</label>
                 <div className="grid grid-cols-3 gap-2">
-                  {CONSULTATION_MODES.map((m) => chip(mode === m, CONSULTATION_MODE_AR[m], () => setMode(m), m))}
+                  {RESCHEDULE_MODES.map((m) => chip(mode === m, CONSULTATION_MODE_AR[m], () => setMode(m), m))}
                 </div>
               </div>
             </>

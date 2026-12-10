@@ -10,7 +10,7 @@ import {
 } from "@/lib/services/contractVocabulary";
 import { ensureRenewalObligation } from "./_obligations";
 import {
-  CONTRACT_SELECT, ISO_DATE_RE, dbErrorResponse, toContractDto, profileNames, contractListExtras,
+  CONTRACT_SELECT, ISO_DATE_RE, dbErrorResponse, toContractDto, profileNames, contractListExtras, withUnreadableCounts,
   resolveCaseLink, type ContractRow,
 } from "./_shared";
 import { parseRequestIdInput } from "@/lib/services/contractCaseLink";
@@ -59,6 +59,9 @@ export async function GET(request: NextRequest) {
     if (requestIdParam) query = query.eq("request_id", requestIdParam);
     const lawyerClientIdParam = searchParams.get("lawyerClientId");
     if (lawyerClientIdParam) query = query.eq("lawyer_client_id", lawyerClientIdParam);
+    // A-21: a platform account with no card — its contracts by the account.
+    const clientUserIdParam = searchParams.get("clientUserId");
+    if (clientUserIdParam) query = query.eq("client_user_id", clientUserIdParam);
 
     const { data, error, count } = await query.order("updated_at", { ascending: false }).limit(limit);
     if (error) {
@@ -74,11 +77,11 @@ export async function GET(request: NextRequest) {
     ]);
 
     const dtos = rows.map((r) =>
-      toContractDto(r, {
+      withUnreadableCounts(toContractDto(r, {
         ownerName: r.owner_user_id ? names.get(r.owner_user_id) ?? null : null,
         clientName: r.client_user_id ? names.get(r.client_user_id) ?? null : null,
         ...(extrasMap.get(r.id) ?? { versionsCount: 0, pendingObligations: 0, nextDueOn: null }),
-      }),
+      }), extrasMap.get(r.id)),
     );
 
     return NextResponse.json({ data: dtos, total: count ?? dtos.length });
@@ -416,11 +419,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(
       {
-        data: toContractDto(row, {
+        data: withUnreadableCounts(toContractDto(row, {
           ownerName: row.owner_user_id ? names.get(row.owner_user_id) ?? null : null,
           clientName: row.client_user_id ? names.get(row.client_user_id) ?? null : null,
           ...(extrasMap.get(row.id) ?? { versionsCount: 0, pendingObligations: 0, nextDueOn: null }),
-        }),
+        }), extrasMap.get(row.id)),
       },
       { status: 201 },
     );

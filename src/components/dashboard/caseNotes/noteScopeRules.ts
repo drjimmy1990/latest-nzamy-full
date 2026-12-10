@@ -1,0 +1,23 @@
+/**
+ * noteScopeRules.ts — when the «كل المكتب» / «للمكتب» note scope can be
+ * picked (profile audit 2026-12-10, A-35). Pure, relative imports only, so
+ * `node --test` loads it directly.
+ *
+ * The server refuses a firm-scoped note from a writer with no active firm
+ * membership (`_resolveFirmVisibility.ts`, `clients/[id]/notes/route.ts`), so
+ * the picker does not offer it then. It is blocked only when the session's
+ * membership reads all answered (`membershipState === "ok"`): an undercount
+ * is not a reason to hide a scope — the server still decides.
+ */
+
+export const FIRM_SCOPE_SOLO_REASON_AR = "لست عضوًا نشطًا في مكتب، فلا مكتب تشاركه الملاحظة.";
+
+export function firmScopeUnavailableReason(input: {
+  userType: string | null | undefined;
+  membershipState: "ok" | "degraded" | "unavailable" | undefined;
+  hasFirmMembership: boolean;
+}): string | null {
+  if (input.userType === "firm") return null;
+  if (input.membershipState !== "ok") return null;
+  return input.hasFirmMembership ? null : FIRM_SCOPE_SOLO_REASON_AR;
+}

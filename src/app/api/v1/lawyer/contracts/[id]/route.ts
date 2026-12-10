@@ -5,7 +5,7 @@ import { isoDate, parseIsoDate } from "@/lib/services/deadlineEngine";
 import { isContractStatus, isContractType, contractTransitionIssue, type ContractStatus } from "@/lib/services/contractVocabulary";
 import { ensureRenewalObligation } from "../_obligations";
 import {
-  CONTRACT_SELECT, ISO_DATE_RE, dbErrorResponse, toContractDto, profileNames, contractListExtras,
+  CONTRACT_SELECT, ISO_DATE_RE, dbErrorResponse, toContractDto, profileNames, contractListExtras, withUnreadableCounts,
   loadContractDetail, resolveCaseLink, type ContractRow,
 } from "../_shared";
 import { parseRequestIdInput } from "@/lib/services/contractCaseLink";
@@ -312,11 +312,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     ]);
 
     return NextResponse.json({
-      data: toContractDto(updatedRow, {
+      data: withUnreadableCounts(toContractDto(updatedRow, {
         ownerName: updatedRow.owner_user_id ? names.get(updatedRow.owner_user_id) ?? null : null,
         clientName: updatedRow.client_user_id ? names.get(updatedRow.client_user_id) ?? null : null,
         ...(extrasMap.get(updatedRow.id) ?? { versionsCount: 0, pendingObligations: 0, nextDueOn: null }),
-      }),
+      }), extrasMap.get(updatedRow.id)),
     });
   } catch (err) {
     console.error("[lawyer/contracts PATCH] Unexpected error:", err);

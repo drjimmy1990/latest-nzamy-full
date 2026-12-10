@@ -555,6 +555,11 @@ export default function LegalLibraryPage() {
       
       const savedActiveType = sessionStorage.getItem("nzamy_search_activeType");
       if (savedActiveType !== null) setActiveType(savedActiveType as any);
+      // A-51: a link that names a section («/laws?tab=precedents», from the
+      // consultations page and the precedents hub) opens it; it wins over the
+      // saved tab. An unknown value is ignored.
+      const tabParam = new URLSearchParams(window.location.search).get("tab");
+      if (tabParam && CONTENT_TYPES.some((t) => t.id === tabParam)) setActiveType(tabParam as ContentType);
       
       const savedLayoutMode = sessionStorage.getItem("nzamy_search_layoutMode");
       if (savedLayoutMode !== null) setLayoutMode(savedLayoutMode as any);

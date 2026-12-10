@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
+import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { hijriLabelAr } from "@/lib/services/hijri";
 import {
@@ -242,24 +243,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: `kind يجب أن يكون أحد: ${[...VALID_KIND].join(", ")}` }, { status: 400 });
     }
 
+    let caseFirmId: string | null = null;
     if (caseRequestId) {
-      const { data: caseRow } = await supabase.from("service_requests").select("id").eq("id", caseRequestId).maybeSingle();
+      const { data: caseRow, error: caseError } = await supabase
+        .from("service_requests").select("id, firm_id").eq("id", caseRequestId).maybeSingle();
+      // A-33: a failed read is said as a failure, not as «غير موجودة».
+      if (caseError) {
+        console.error("[lawyer/deadlines POST] case lookup failed:", caseError.message, caseError.code);
+        return NextResponse.json({ error: "تعذّر التحقق من القضية الآن — لم يُحفظ شيء. أعد المحاولة." }, { status: 500 });
+      }
       if (!caseRow) {
         return NextResponse.json({ error: "القضية غير موجودة أو لا يمكن الوصول إليها." }, { status: 400 });
       }
+      caseFirmId = (caseRow as { firm_id: string | null }).firm_id;
     }
 
-    const { data: membership, error: membershipError } = await supabase
-      .from("firm_members")
-      .select("firm_id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
-    if (membershipError) {
-      console.error("[lawyer/deadlines POST] firm_members lookup failed:", membershipError.message, membershipError.code);
-    }
-    const firmId = membership?.firm_id ?? null;
+    // A-39: a deadline on a case follows the case's own firm; one with no
+    // case keeps the caller's own (resolveCaseRowFirmId).
+    const rowFirm = await resolveCaseRowFirmId(supabase, user.id, caseFirmId);
+    if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+    const firmId = rowFirm.firmId;
 
     let insertRow: Record<string, unknown>;
     let computation: {

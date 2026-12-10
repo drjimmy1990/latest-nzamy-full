@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { motion } from "framer-motion";
 import {
-  Buildings, Gavel, ArrowRight, ListChecks, X, Warning, Star, User,
+  Buildings, Gavel, ArrowLeft, ListChecks, X, Warning, Star, User,
   LinkSimple, IdentificationCard,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -94,38 +94,43 @@ export default function ClientDrawer({ client, isDark, onClose }: { client: Lawy
   // A "card" client is a public.lawyer_clients row — service-requests are
   // linked to it via lawyer_client_id (migration 20260903_phase2). A "profile"
   // client has no card yet; its `id` IS the platform account's user id, so its
-  // requests are found by requester_user_id instead. A card linked to a real
-  // account (clientUserId set) sends both, so a request filed before the card
-  // existed is still found.
+  // requests are found by requester_user_id instead. A-20: a card linked to a
+  // real account (clientUserId set) is read TWICE — by card and by account —
+  // and merged by id, the same as the client file (clients/[id]/page.tsx): the
+  // list route applies every filter it is given together (AND), so one read
+  // with both keys finds only requests that carry both.
   const [linked, setLinked] = useState<LinkedRequest[] | null>(null);
   const [linkedError, setLinkedError] = useState<string | null>(null);
 
   const loadLinked = useCallback(() => {
-    const params: Record<string, string | number> = { limit: 100 };
-    if (client.source === "card") params.lawyer_client_id = client.id;
-    if (client.clientUserId) params.requester_user_id = client.clientUserId;
+    const reads: Record<string, string | number>[] = [];
+    if (client.source === "card") reads.push({ limit: 100, lawyer_client_id: client.id });
+    if (client.clientUserId) reads.push({ limit: 100, requester_user_id: client.clientUserId });
 
     // Neither key set is not a real state today (every card or profile row
     // carries at least one), but if it ever happens there is nothing to ask
     // the endpoint — querying with no filter would return every request the
     // lawyer can see, attributed to this one client.
-    if (!params.lawyer_client_id && !params.requester_user_id) {
+    if (reads.length === 0) {
       setLinked([]);
       return;
     }
 
     setLinkedError(null);
     setLinked(null);
-    apiGet<{ data: LinkedRequest[]; degraded?: boolean }>("/api/v1/service-requests", params)
-      .then((res) => {
+    Promise.all(reads.map((params) => apiGet<{ data: LinkedRequest[]; degraded?: boolean }>("/api/v1/service-requests", params)))
+      .then((results) => {
         // /api/v1/service-requests answers a failed query with HTTP 200 and
         // { data: [], degraded: true }. Without this check a database fault
-        // renders as "this client has no requests".
-        if (res?.degraded) {
+        // renders as "this client has no requests". Either leg failing makes
+        // the merged list untrustworthy.
+        if (results.some((res) => !res || res.degraded || !Array.isArray(res.data))) {
           setLinkedError("تعذّر تحميل الطلبات المرتبطة.");
           return;
         }
-        setLinked(Array.isArray(res?.data) ? res.data : []);
+        const byId = new Map<string, LinkedRequest>();
+        for (const res of results) for (const r of res.data) byId.set(String(r.id), r);
+        setLinked([...byId.values()].sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? ""))));
       })
       .catch((e) => {
         console.error("[ClientDrawer] linked requests fetch failed:", e);
@@ -146,7 +151,7 @@ export default function ClientDrawer({ client, isDark, onClose }: { client: Lawy
         onClick={onClose} />
 
       {/* Panel */}
-      <motion.div initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
+      <motion.div initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }}
         transition={{ type: "spring", stiffness: 300, damping: 32 }}
         className="fixed inset-y-0 left-0 z-50 w-full max-w-sm overflow-y-auto"
         style={{ backgroundColor: isDark ? "#18181b" : "#ffffff" }}
@@ -298,7 +303,7 @@ export default function ClientDrawer({ client, isDark, onClose }: { client: Lawy
               found the page reachable only by typing the URL. First button. */}
           <Link href={`/dashboard/lawyer/clients/${encodeURIComponent(client.id)}`}
             className="flex items-center justify-center gap-2 p-3 rounded-xl text-[12px] font-bold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#092e22] transition-colors">
-            <User size={14} weight="duotone" /> ملف الموكّل الكامل <ArrowRight size={11} className="opacity-70" />
+            <User size={14} weight="duotone" /> ملف الموكّل الكامل <ArrowLeft size={11} className="opacity-70" />
           </Link>
 
           {/* Quick actions — plain navigation, no per-client filter promised:
@@ -310,7 +315,7 @@ export default function ClientDrawer({ client, isDark, onClose }: { client: Lawy
             </Link>
             <Link href="/dashboard/lawyer/cases"
               className={`flex items-center gap-2 p-3 rounded-xl border text-[11px] font-bold transition-colors ${isDark ? "border-white/[0.06] text-zinc-400 hover:bg-white/[0.04]" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
-              <Gavel size={14} /> القضايا <ArrowRight size={11} className="opacity-60" />
+              <Gavel size={14} /> القضايا <ArrowLeft size={11} className="opacity-60" />
             </Link>
           </div>
 
