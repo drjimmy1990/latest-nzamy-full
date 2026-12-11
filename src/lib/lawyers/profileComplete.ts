@@ -114,3 +114,21 @@ export function profileCompletionNotice(gaps: readonly ProfileGap[]): ProfileCom
     hrefLabel: "أكمل ملفك",
   };
 }
+
+/**
+ * The lawyer dashboard's own GET /api/v1/profile reply → the gaps, read the
+ * way the directory reads them (profiles.city, lawyer_profiles.specialties /
+ * years_experience). Null when either record could not be read or is absent:
+ * no notice rather than a wrong one.
+ */
+export function profileGapsFromReply(reply: unknown): ProfileGap[] | null {
+  if (typeof reply !== "object" || reply === null || Array.isArray(reply)) return null;
+  const r = reply as { profile?: unknown; roleProfile?: unknown; roleProfileReadFailed?: unknown };
+  if (r.roleProfileReadFailed === true) return null;
+  const profile = r.profile;
+  const role = r.roleProfile;
+  if (typeof profile !== "object" || profile === null || typeof role !== "object" || role === null) return null;
+  const p = profile as { city?: unknown };
+  const lp = role as { specialties?: unknown; years_experience?: unknown };
+  return lawyerProfileGaps({ city: p.city, specialties: lp.specialties, yearsExperience: lp.years_experience });
+}

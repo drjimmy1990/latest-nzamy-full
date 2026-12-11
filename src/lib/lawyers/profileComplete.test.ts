@@ -20,6 +20,7 @@ import {
   lawyerProfileGaps,
   onlyCompleteProfiles,
   profileCompletionNotice,
+  profileGapsFromReply,
   type ProfileGap,
 } from "./profileComplete.ts";
 
@@ -116,4 +117,38 @@ test("wiring: the directory route and the city read filter in the query and re-c
   const pure = read("src/lib/lawyers/cityPages.ts");
   assert.match(pure, /import \{ directoryRowComplete \} from "\.\/profileComplete\.ts";/);
   assert.match(pure, /if \(!directoryRowComplete\(r\)\) return null;/);
+});
+
+test("the dashboard reads its own profile reply: the gaps, or nothing when the record could not be read", () => {
+  const full = { profile: { city: "الرياض" }, roleProfile: { specialties: ["تجاري"], years_experience: 5 } };
+  assert.deepEqual(profileGapsFromReply(full), []);
+  // a new lawyer after L-36: nothing filled yet
+  assert.deepEqual(
+    profileGapsFromReply({ profile: { city: null }, roleProfile: { specialties: [], years_experience: 0 } }),
+    ["city", "specialties", "experience"],
+  );
+  // the directory's city is profiles.city — lawyer_profiles.city alone does not count
+  assert.deepEqual(
+    profileGapsFromReply({ profile: { city: "" }, roleProfile: { city: "جدة", specialties: ["تجاري"], years_experience: 3 } }),
+    ["city"],
+  );
+  // a failed or missing read claims nothing (no notice rather than a wrong one)
+  assert.equal(profileGapsFromReply({ ...full, roleProfileReadFailed: true }), null);
+  assert.equal(profileGapsFromReply({ profile: { city: "الرياض" }, roleProfile: null }), null);
+  assert.equal(profileGapsFromReply({ roleProfile: full.roleProfile }), null, "no profiles row read");
+  for (const bad of [null, undefined, "x", 3, []]) assert.equal(profileGapsFromReply(bad), null, String(bad));
+});
+
+test("wiring: the lawyer dashboard shows the notice from its one profile read, never to a consultant", () => {
+  const page = read("src/app/dashboard/lawyer/page.tsx");
+  assert.match(page, /import ProfileCompletionNotice from "\.\/_components\/ProfileCompletionNotice";/);
+  assert.match(page, /setProfileGaps\(profileGapsFromReply\(res\)\);/);
+  assert.match(page, /\{!isConsultant && <ProfileCompletionNotice gaps=\{profileGaps\} \/>\}/);
+  // after the onboarding welcome, before the header
+  assert.ok(page.indexOf("<OnboardingBanner") < page.indexOf("<ProfileCompletionNotice"));
+  const notice = read("src/app/dashboard/lawyer/_components/ProfileCompletionNotice.tsx");
+  assert.match(notice, /profileCompletionNotice\(gaps \?\? \[\]\)/);
+  assert.match(notice, /<Link href=\{notice\.href\}/);
+  // the dark-mode trap: gray-50/100/200 are dark surfaces in this app
+  assert.doesNotMatch(notice, /\bgray-(50|100|200)\b/);
 });
