@@ -16,6 +16,9 @@
  * while online payment is on, else /pricing), else the account's home (the
  * wizard if unfinished, else its dashboard). A plan waits for the wizard when
  * the home is the wizard (a Google sign-up still chooses its role there).
+ * Owner 11-Dec: after the plan, the choice a sign-up page kept before an
+ * interruption (src/lib/auth/keptChoice.ts — a new tab, a closed tab), with
+ * the same wizard rule; used once.
  */
 
 import { useCallback, useMemo } from "react";
@@ -25,6 +28,7 @@ import { safePhoneNext } from "@/lib/phoneOtp/phoneOtpRules";
 import { clearPendingPlan, readPendingPlanChoice, sessionStorageOrNull } from "@/lib/pricing/pendingPlan";
 import { pendingPlanHref } from "@/lib/pricing/signupPlan";
 import { gatewayAllowsCheckout } from "@/lib/payments/checkoutView";
+import { forgetKeptChoice, forgetKeptChoiceAt, localStorageOrNull, readKeptChoice } from "@/lib/auth/keptChoice";
 
 /** The payment gateway as the now-confirmed account sees it; off when it cannot be read. */
 async function gatewayOnNow(): Promise<boolean> {
@@ -54,6 +58,7 @@ export default function VerifyPhonePage() {
     async (home: string) => {
       // A full load: the proxy reads the confirmed account afresh.
       if (next) {
+        forgetKeptChoiceAt(localStorageOrNull(), next);
         window.location.assign(next);
         return;
       }
@@ -61,7 +66,9 @@ export default function VerifyPhonePage() {
       const choice = home && home !== "/onboarding" ? readPendingPlanChoice(storage) : null;
       const planHref = choice ? pendingPlanHref(choice, await gatewayOnNow()) : null;
       if (planHref) clearPendingPlan(storage);
-      window.location.assign(planHref ?? home ?? "/");
+      const kept = !planHref && home && home !== "/onboarding" ? readKeptChoice(localStorageOrNull()) : null;
+      if (kept) forgetKeptChoice(localStorageOrNull());
+      window.location.assign(planHref ?? kept ?? home ?? "/");
     },
     [next],
   );

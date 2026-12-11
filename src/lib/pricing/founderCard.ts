@@ -96,7 +96,18 @@ export const FOUNDER_GUEST_LOGIN_HREF = `/login?next=${encodeURIComponent(CHECKO
   .replace(/%3F/g, "?")
   .replace(/%3D/g, "=")}`;
 
-export const FOUNDER_REGISTER_HREF = `/register/provider?plan=${FOUNDER_PLAN_ID}`;
+/**
+ * Owner 11-Dec («keep the choice through sign-up»): the lawyer card, and the
+ * founder checkout as `next`, written like FOUNDER_GUEST_LOGIN_HREF. It was
+ * `?plan=lawyer-founder-2026`, a plan the provider form does not sell
+ * (providerPlanFromParams): the form opened on step 1 with nothing chosen and
+ * the seat was forgotten after sign-up. The licence panel now sends the
+ * verified lawyer to `next` (afterVerify.ts).
+ */
+export const FOUNDER_REGISTER_HREF = `/register/provider?type=lawyer&next=${encodeURIComponent(CHECKOUT_PATH)
+  .replace(/%2F/g, "/")
+  .replace(/%3F/g, "?")
+  .replace(/%3D/g, "=")}`;
 
 /** The lawyer's licence upload (POST /api/v1/lawyer/licence-image) — what an admin verifies. */
 export const FOUNDER_VERIFY_HREF = "/dashboard/lawyer/profile/edit#licence-image";

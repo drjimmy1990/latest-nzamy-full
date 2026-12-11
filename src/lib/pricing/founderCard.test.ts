@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { providerQueryChoice } from "../../app/register/provider/queryStart.ts";
+import { signupNextFrom } from "../lawyerSignup/afterVerify.ts";
 import { postLoginPath } from "../auth/postLoginPath.ts";
 import { stashablePostLoginPath } from "../auth/postLoginCookie.ts";
 import { FOUNDER_CAMPAIGN_ID, FOUNDER_CREDITS, FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
@@ -192,7 +194,14 @@ test("founderCta: a guest signs in, then lands on the founder checkout", () => {
   const cta = founderCta({ ...lawyer, signedIn: false, userType: null, practiceKind: null, verification: "loading", member: "loading" });
   assert.equal(cta.kind, "guest");
   assert.equal(FOUNDER_GUEST_LOGIN_HREF, "/login?next=/checkout?item=lawyer-founder-2026%26billing=once");
-  assert.equal(FOUNDER_REGISTER_HREF, "/register/provider?plan=lawyer-founder-2026");
+  // Owner 11-Dec: «أنشئ حساب محامٍ» used to be /register/provider?plan=lawyer-founder-2026 —
+  // a plan the provider form does not sell, so it opened on step 1 with no card and no
+  // plan, and the seat was gone after sign-up. It now names the lawyer card and carries
+  // the founder checkout as next (the verification panel sends him there once verified).
+  assert.equal(FOUNDER_REGISTER_HREF, "/register/provider?type=lawyer&next=/checkout?item=lawyer-founder-2026%26billing=once");
+  const reg = FOUNDER_REGISTER_HREF.slice(FOUNDER_REGISTER_HREF.indexOf("?"));
+  assert.equal(providerQueryChoice(new URLSearchParams(reg)).role, "lawyer");
+  assert.equal(signupNextFrom(reg), CHECKOUT);
   if (cta.kind !== "guest") return;
   assert.equal(cta.href, FOUNDER_GUEST_LOGIN_HREF);
   assert.equal(cta.registerHref, FOUNDER_REGISTER_HREF);

@@ -56,7 +56,7 @@ import {
   captchaSubmitError,
   withSignupCaptcha,
 } from "@/lib/auth/captcha";
-import { translateAuthError } from "@/lib/auth/translateAuthError";
+import { isAccountExistsMessage, translateAuthError } from "@/lib/auth/translateAuthError";
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { SignupPhoneCheckBox, useSignupPhoneCheck } from "@/components/auth/SignupPhoneCheck";
@@ -76,6 +76,10 @@ import {
 import { clearPendingPlan, savePendingPlanChoice, sessionStorageOrNull } from "@/lib/pricing/pendingPlan";
 import type { Cycle } from "@/lib/pricing/priceBook";
 import SignupPlanNextStep from "@/components/pricing/SignupPlanNextStep";
+// Owner 11-Dec: the visitor's choice (`?next=`) survives the sign-up.
+import { nextForPlan, signInHrefForNext, verifyPhoneHrefForNext, withNext } from "@/lib/auth/signupNext";
+import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
+import { keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
 
 // `?type=` from a /pricing CTA (e.g. /register/provider?type=consultant)
 // preselects that card. A value that names no card (the other provider CTAs
@@ -143,6 +147,17 @@ export default function RegisterProviderPage() {
   // /laws-offer), kept for the verify page. Read once; it is only shown on
   // step 5, never in the server-rendered step 1.
   const [signupNext] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
+  // Owner 11-Dec: the links that leave this form (chooser, client form,
+  // sign-in) carry the same next; the sign-in link, with no next, the
+  // checkout of a /pricing plan (nextForPlan). Set after mount: step 1 is
+  // server-rendered with the bare links.
+  const [linkNext, setLinkNext] = useState<{ next: string | null; signIn: string | null }>({ next: null, signIn: null });
+  useEffect(() => {
+    // Kept too, for an interrupted sign-up (keptChoice.ts).
+    keepChoice(localStorageOrNull(), signupNext);
+    const params = new URLSearchParams(window.location.search);
+    setLinkNext({ next: signupNext, signIn: signupNext ?? nextForPlan(params.get("plan"), params.get("billing")) });
+  }, [signupNext]);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   // OWNER-SEC-01: GoTrue's captcha check covers /signup too, so signUp sends
@@ -215,6 +230,17 @@ export default function RegisterProviderPage() {
       );
       setGoogleLoading(false);
     };
+    // Owner 11-Dec: next rides the short-lived cookie /login's Google sign-in
+    // uses (postLoginCookie.ts); /auth/callback lands an existing account on
+    // it. redirectTo stays bare. Best-effort.
+    const stash = stashablePostLoginPath(signupNext);
+    if (stash) {
+      try {
+        document.cookie = postLoginCookieAssignment(stash, window.location.protocol === "https:");
+      } catch {
+        // Cookies blocked: sign up anyway.
+      }
+    }
     try {
       const supabase = createClient();
       const { error } = await supabase.auth.signInWithOAuth({
@@ -470,7 +496,7 @@ export default function RegisterProviderPage() {
           {/* Bottom */}
           <div className="relative z-10 text-sm text-white/40">
             {isAr ? "طالب خدمة؟" : "Looking for services?"}{" "}
-            <a href="/register/client" className="text-gold hover:underline">{isAr ? "سجّل كعميل" : "Register as client"}</a>
+            <a href={withNext("/register/client", linkNext.next)} className="text-gold hover:underline">{isAr ? "سجّل كعميل" : "Register as client"}</a>
           </div>
         </div>
 
@@ -587,7 +613,7 @@ export default function RegisterProviderPage() {
                       {isAr ? "السابق" : "Back"}
                     </button>
                   ) : (
-                    <a href="/register" className="flex items-center gap-2 text-sm text-ink-muted hover:text-royal transition-colors dark:text-gray-400 dark:hover:text-gold">
+                    <a href={withNext("/register", linkNext.next)} className="flex items-center gap-2 text-sm text-ink-muted hover:text-royal transition-colors dark:text-gray-400 dark:hover:text-gold">
                       {isAr ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
                       {isAr ? "تغيير نوع المستخدم" : "Change user type"}
                     </a>
@@ -731,7 +757,9 @@ export default function RegisterProviderPage() {
                               // cleared once he confirms here.
                               if (selectedBilling) savePendingPlanChoice(sessionStorageOrNull(), selectedPlan, selectedBilling);
                               if (!needsLicenceProofFor(providerType)) {
-                                window.location.assign("/verify-phone");
+                                // Owner 11-Dec: with the choice the visitor
+                                // came with (a firm plan's checkout and its code).
+                                window.location.assign(verifyPhoneHrefForNext(signupNext));
                                 return;
                               }
                               setPhoneStepPending(true);
@@ -829,6 +857,10 @@ export default function RegisterProviderPage() {
               {authError && step === 4 && (
                 <div className="mt-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-3 text-sm text-red-700 dark:text-red-300">
                   {authError}
+                  {/* Owner 11-Dec: an existing account is offered sign-in, the choice kept. */}
+                  {isAccountExistsMessage(authError) && (
+                    <a href={signInHrefForNext(linkNext.signIn)} className="ms-2 font-semibold text-royal hover:underline dark:text-gold">{isAr ? "سجّل دخولك" : "Sign in"}</a>
+                  )}
                 </div>
               )}
 
@@ -978,7 +1010,7 @@ export default function RegisterProviderPage() {
               {step === 1 && (
                 <p className="mt-5 text-center text-xs text-ink-muted dark:text-gray-400">
                   {isAr ? "لديك حساب بالفعل؟" : "Already have an account?"}{" "}
-                  <a href="/login" className="font-semibold text-royal hover:underline dark:text-gold">{isAr ? "سجّل دخولك" : "Sign in"}</a>
+                  <a href={signInHrefForNext(linkNext.signIn)} className="font-semibold text-royal hover:underline dark:text-gold">{isAr ? "سجّل دخولك" : "Sign in"}</a>
                 </p>
               )}
             </div>

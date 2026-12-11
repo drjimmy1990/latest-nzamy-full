@@ -15,14 +15,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  BANNER_REFETCH_GAP_MS,
   CONTACT_HREF,
+  bannerRefetchDue,
   heldBackSentence,
   pendingBanner,
   pendingBannerFromReply,
   pendingBannerStage,
+  unreadableBanner,
   type PendingBannerInput,
 } from "./pendingBanner.ts";
-import { LICENCE_VERIFY_PATH, REVIEW_TITLE_AR } from "./afterVerify.ts";
+import { LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const read = (rel: string) => readFileSync(join(ROOT, ...rel.split("/")), "utf8").replace(/\r\n/g, "\n");
@@ -31,6 +34,7 @@ const base: PendingBannerInput = {
   verificationStatus: "pending",
   practiceKind: "advocate",
   decision: null,
+  decisionReadFailed: false,
   licenceUploaded: false,
   lawyer30Open: true,
 };
@@ -38,7 +42,7 @@ const base: PendingBannerInput = {
 test("the stage, from what is stored", () => {
   const s = (o: Partial<PendingBannerInput>) => pendingBannerStage({ ...base, ...o });
   assert.equal(s({ verificationStatus: "verified" }), null, "verified → nothing");
-  assert.equal(s({ verificationStatus: null }), null, "unreadable profile → nothing, never a guess");
+  assert.equal(s({ verificationStatus: null }), "unreadable", "B-08: an unread profile says so — never a guess");
   assert.equal(s({ verificationStatus: "rejected", decision: "review" }), "rejected");
   assert.equal(s({ verificationStatus: "suspended" }), "suspended");
   assert.equal(s({ decision: "review", licenceUploaded: true }), "review");
@@ -94,7 +98,7 @@ test("the strip: words, links and tone per stage; no internal word", () => {
   }
   assert.equal(pendingBanner({ ...base, verificationStatus: "suspended" })!.title, "حسابك موقوف", "a suspension is not «لم يُعتمد»");
   assert.equal(pendingBanner({ ...base, verificationStatus: "verified" }), null);
-  for (const b of [review, upload, steps]) {
+  for (const b of [review, upload, steps, unreadableBanner()]) {
     const text = [b.title, b.body, b.heldBack, b.hrefLabel].join(" ");
     assert.doesNotMatch(text, /gemini|vertex|google|يدوياً|الذكاء|آلي|n8n|registry|السجل/i, text);
   }
@@ -132,4 +136,84 @@ test("lawyer sessions only, mounted under the expiry strip, no faint text", () =
   const expiry = layout.indexOf("<LicenceExpiryBanner />");
   const pending = layout.indexOf("<LicencePendingBanner />");
   assert.ok(expiry > 0 && pending > expiry && pending < layout.indexOf("<Day3FreeMemoPopup />"));
+});
+
+// ── B-08 (owner package 12-11): the strip disagreed with the verify page ──
+
+test("B-08: a failed read says so — «تعذّر التحقق», never «ارفع صورة الترخيص»", () => {
+  const s = (o: Partial<PendingBannerInput>) => pendingBannerStage({ ...base, ...o });
+  for (const licenceUploaded of [true, false, null]) {
+    assert.equal(s({ decisionReadFailed: true, licenceUploaded }), "unreadable", `decision unread, photo ${licenceUploaded}`);
+  }
+  assert.equal(s({ verificationStatus: null }), "unreadable", "the profile row could not be read");
+  assert.equal(s({ verificationStatus: "verified", decisionReadFailed: true }), null, "verified needs no decision");
+  assert.equal(s({ verificationStatus: "rejected", decisionReadFailed: true }), "rejected", "a stored refusal does not wait on the decision read");
+  assert.equal(s({ verificationStatus: "suspended", decisionReadFailed: true }), "suspended");
+  assert.equal(s({ decision: null, decisionReadFailed: false, licenceUploaded: false }), "upload", "no row (nothing recorded yet) is not a failed read");
+
+  const u = unreadableBanner();
+  assert.equal(u.stage, "unreadable");
+  assert.equal(u.title, "تعذّر التحقق من حالة التوثيق الآن");
+  assert.equal(u.hrefLabel, "أعد المحاولة");
+  assert.equal(u.heldBack, null, "the practice kind may be unknown: nothing named");
+  assert.equal(u.tone, "amber");
+  assert.equal(u.href, LICENCE_VERIFY_PATH, "one of the two links the browser accepts");
+  assert.match(u.body ?? "", /لا يعني هذا أن صورة ترخيصك غير مرفوعة/, "owner item 4: not reading a document is not «no document»");
+  assert.doesNotMatch([u.title, u.body, u.hrefLabel].join(" "), /ارفع|بانتظار رفع/);
+  assert.deepEqual(pendingBanner({ ...base, decisionReadFailed: true, licenceUploaded: true }), u, "the photo on file no longer falls through to «steps»");
+  assert.deepEqual(pendingBanner({ ...base, decisionReadFailed: true, licenceUploaded: false }), u, "nor to «upload»");
+  assert.deepEqual(pendingBanner({ ...base, verificationStatus: null }), u);
+  assert.deepEqual(pendingBannerFromReply(JSON.parse(JSON.stringify({ banner: u }))), u, "the browser accepts the new stage");
+});
+
+test("B-08: review stays ahead of upload — a stored «review» or «approved» always beats «no photo»", () => {
+  const s = (o: Partial<PendingBannerInput>) => pendingBannerStage({ ...base, ...o });
+  for (const decision of ["review", "approved"]) {
+    for (const licenceUploaded of [true, false, null]) {
+      assert.equal(s({ decision, licenceUploaded }), "review", `${decision}, photo ${licenceUploaded}`);
+    }
+  }
+});
+
+test("B-08: refetch spacing — about 15 s between focus refetches; a new page always reads again", () => {
+  assert.equal(BANNER_REFETCH_GAP_MS, 15_000);
+  assert.equal(bannerRefetchDue(null, 1_000), true, "never fetched");
+  assert.equal(bannerRefetchDue(100_000, 114_999), false, "under 15 s: skipped");
+  assert.equal(bannerRefetchDue(100_000, 115_000), true);
+  assert.equal(bannerRefetchDue(100_000, 100_001, true), true, "the pathname changed");
+});
+
+test("B-08: the status route keeps «read failed» apart from «no row»", () => {
+  const r = read("src/app/api/v1/lawyer/signup-verification/status/route.ts");
+  const code = r.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.ok(code.includes("const UNREADABLE = () => NextResponse.json({ banner: unreadableBanner() }, { headers: NO_STORE });"));
+  assert.ok(code.includes("if (lpError) return UNREADABLE();"), "the profile read failed");
+  assert.ok(code.includes("if (!lp) return NONE();"), "no profile row: no strip");
+  assert.ok(code.includes("const decisionReadFailed = Boolean(rowError);"), "the decision read failed");
+  assert.ok(code.includes("pendingBanner({ verificationStatus, practiceKind, decision, decisionReadFailed, licenceUploaded, lawyer30Open })"));
+  assert.doesNotMatch(code, /rowError \? null/, "a failed read is no longer folded into «no row»");
+  assert.match(code, /catch \(err\) \{[\s\S]*?return UNREADABLE\(\);\s*\}/, "a thrown read: «تعذّر التحقق», not silence");
+});
+
+test("B-08: the strip refreshes whenever it could be stale; «أعد المحاولة» refetches in place", () => {
+  const c = read("src/components/lawyerSignup/LicencePendingBanner.tsx");
+  assert.ok(c.includes('import { usePathname } from "next/navigation";'));
+  assert.ok(c.includes("const pathname = usePathname();"));
+  assert.ok(c.includes('window.addEventListener("focus", again);'), "focus");
+  assert.ok(c.includes('document.addEventListener("visibilitychange", again);'), "visible again");
+  assert.ok(c.includes('window.removeEventListener("focus", again);'));
+  assert.ok(c.includes('document.removeEventListener("visibilitychange", again);'));
+  assert.ok(c.includes("bannerRefetchDue(lastAt.current, Date.now())"), "no request storm on focus");
+  assert.match(c, /\}, \[loading, userType, pathname, load\]\);/, "a pathname change inside the dashboard reads again (the layout stays mounted)");
+  assert.ok(c.includes('cache: "no-store"'));
+  assert.ok(c.includes("if (mine === seq.current) setBanner(pendingBannerFromReply(b));"), "an older reply never overwrites a newer one");
+  assert.match(c, /\.catch\(\(\) => \{\s*if \(mine === seq\.current\) setBanner\(null\);/, "a failed refetch clears the strip, never keeps a stale «ارفع»");
+  assert.match(c, /banner\.stage === "unreadable" \? \(\s*<button type="button" onClick=\{load\}/, "the retry is a button that refetches, not a link");
+});
+
+test("B-08 (owner 12-11 item 3): under review with a photo on file, the strip says the photo is received — the verify page's words", () => {
+  const base = { verificationStatus: "pending", practiceKind: "advocate" as const, decision: "review", decisionReadFailed: false, lawyer30Open: true };
+  assert.equal(pendingBanner({ ...base, licenceUploaded: true })?.body, REVIEW_BODY_UPLOADED_AR);
+  assert.equal(pendingBanner({ ...base, licenceUploaded: false })?.body, REVIEW_BODY_AR);
+  assert.equal(pendingBanner({ ...base, licenceUploaded: null })?.body, REVIEW_BODY_AR, "an unread photo claims nothing");
 });
