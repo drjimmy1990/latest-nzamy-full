@@ -17,10 +17,12 @@ import {
   cardCodeBox,
   choiceFromEntry,
   choiceName,
+  choiceWaits,
   codeBoxFor,
   effectiveNext,
   firmTeamLabel,
   guestCodeNote,
+  isCodeOnly,
   nextForChoice,
   optionLabel,
   optionPrice,
@@ -174,6 +176,62 @@ test("nextForChoice: the checkout of the option, the code carried only where it 
   assert.equal(nextForChoice("lawyer", pick("lawyer", "lawyer-pro", "yearly", "a b")), "/checkout?item=lawyer-pro&billing=yearly", "a malformed code is dropped");
   assert.equal(nextForChoice("lawyer", NO_PLANS_CHOICE), null, "free: no next");
   assert.equal(nextForChoice("lawyer", { card: "office", option: null, coupon: null }), null, "incomplete: no next");
+  assert.equal(nextForChoice("lawyer", { card: "office", option: null, coupon: "ABC1" }), null, "a card without its option is not code-only");
+});
+
+// ── owner update (11 Dec): the code box at the bottom, a code with no plan ───
+
+const codeOnly = (coupon: string | null): PlansChoice => ({ card: null, option: null, coupon });
+
+test("code only: LAWYER30 goes to its activation, any other code to /redeem once the account exists", () => {
+  assert.equal(nextForChoice("lawyer", codeOnly("lawyer30")), LIBRARY_TRIAL_ACTIVATE_HREF, "the advocate's free month, as the offer link");
+  assert.equal(nextForChoice("lawyer", codeOnly(" abc1 ")), "/redeem?code=ABC1");
+  assert.equal(nextForChoice("firm", codeOnly("FIRM10")), "/redeem?code=FIRM10");
+  assert.equal(nextForChoice("firm", codeOnly("LAWYER30")), null, "LAWYER30 is not a firm's: no hand-off, the box says why");
+  assert.equal(nextForChoice("lawyer", codeOnly("a b")), null, "a malformed code is no code: free");
+  assert.equal(nextForChoice("lawyer", codeOnly(null)), null, "neither plan nor code: free");
+  // (a) a plan only and (b) a plan + a code stay as they were
+  assert.equal(nextForChoice("lawyer", pick("lawyer", "lib-q1", "once")), "/checkout?item=lib-q1&billing=once");
+  assert.equal(nextForChoice("lawyer", pick("lawyer", "lib-q1", "once", "ABC1")), "/checkout?item=lib-q1&billing=once&coupon=ABC1");
+  // a plan that takes no code (points) + a code: the plan alone; the box offers «تابع بالكود وحده»
+  assert.equal(nextForChoice("firm", pick("firm", "topup-500", "once", "ABC1")), "/checkout?item=topup-500&billing=once");
+  assert.equal(isCodeOnly(codeOnly("ABC1")), true);
+  assert.equal(isCodeOnly(codeOnly("a b")), false);
+  assert.equal(isCodeOnly(pick("lawyer", "lib-q1", "once", "ABC1")), false);
+  assert.equal(isCodeOnly({ card: "library", option: null, coupon: "ABC1" }), false);
+  assert.equal(plansChoiceReady(codeOnly("ABC1")), true, "a code with no plan finishes the step");
+  assert.equal(choiceName("lawyer", codeOnly("abc1"), "ar"), "الكود ABC1");
+  assert.equal(choiceName("firm", codeOnly("abc1"), "en"), "Code ABC1");
+});
+
+test("code only: the hand-off is kept and survives every hop; nothing is spent on the way", () => {
+  const next = nextForChoice("lawyer", codeOnly("ABC1"))!;
+  assert.equal(carriedNext(next), next);
+  const storage = memoryStorage();
+  assert.equal(keepChoice(storage, next, 1_000), true, "an interrupted sign-up still ends on the code's own page");
+  assert.equal(readKeptChoice(storage, 2_000), next);
+  assert.equal(signupFormForNext(next), null);
+  // the entry round-trips: a reload or a sign-in link that carries it
+  assert.deepEqual(choiceFromEntry("lawyer", { next, plan: null, billing: null }), codeOnly("ABC1"));
+  assert.deepEqual(choiceFromEntry("firm", { next: "/redeem?code=firm10", plan: null, billing: null }), codeOnly("FIRM10"));
+  assert.equal(choiceFromEntry("lawyer", { next: "/redeem", plan: null, billing: null }), null);
+  assert.equal(choiceFromEntry("lawyer", { next: "/redeem?code=a%20b", plan: null, billing: null }), null);
+  // the module only builds links: no fetch, no write
+  const src = readFileSync(join(process.cwd(), "src/lib/pricing/plansStep.ts"), "utf8");
+  assert.doesNotMatch(src, /fetch\(|\.insert\(|\.update\(|\.rpc\(/);
+});
+
+test("choiceWaits: a code-only or paid choice the URL's next does not carry waits for step 5", () => {
+  assert.equal(choiceWaits(null, codeOnly("ABC1"), null), true);
+  assert.equal(choiceWaits("/redeem?code=ABC1", codeOnly("ABC1"), codeOnly("ABC1")), false, "the next already carries it");
+  assert.equal(choiceWaits("/laws-offer", codeOnly("ABC1"), choiceFromEntry("lawyer", { next: "/laws-offer", plan: null, billing: null })), true);
+  assert.equal(choiceWaits(null, pick("lawyer", "lib-q1", "once"), null), true);
+  assert.equal(choiceWaits(null, NO_PLANS_CHOICE, null), false);
+  assert.equal(choiceWaits(null, { card: "office", option: null, coupon: "ABC1" }, null), false);
+  assert.equal(waitingBilling(null, codeOnly("ABC1"), null), null, "a code has no billing: nothing is saved as a pending plan");
+  const entry = choiceFromEntry("lawyer", { next: "/laws-offer", plan: null, billing: null });
+  assert.equal(effectiveNext("/laws-offer", codeOnly("ABC1"), entry, "lawyer"), "/redeem?code=ABC1");
+  assert.equal(effectiveNext("/redeem?code=ABC1", codeOnly("abc1"), codeOnly("ABC1"), "lawyer"), "/redeem?code=ABC1");
 });
 
 test("the hand-off survives every hop: carriedNext, the kept choice, and the form it names", () => {
@@ -183,6 +241,7 @@ test("the hand-off survives every hop: carriedNext, the kept choice, and the for
     ["lawyer", pick("lawyer", "topup-500", "once"), null],
     ["firm", pick("firm", "firm-basic", "yearly"), "firm"],
     ["firm", pick("firm", "lib-annual", "once"), null],
+    ["lawyer", { card: null, option: null, coupon: "LAWYER30" }, "lawyer"],
   ];
   for (const [c, choice, form] of cases) {
     const next = nextForChoice(c, choice)!;
@@ -280,6 +339,19 @@ test("guestCodeNote: LAWYER30 explained on the screen, any other code checked af
   assert.equal(guestCodeNote("firm", pick("firm", "lib-q1", "once", "LAWYER30"), "live"), "lawyer30-lawyers-only");
   assert.equal(guestCodeNote("firm", pick("firm", "firm-basic", "yearly", "FIRM10"), "live"), "checked-later");
   assert.equal(guestCodeNote("lawyer", pick("lawyer", "lawyer-pro", "yearly"), "live"), "none");
-  assert.match(PLANS_CODE_NOTE_AR["lawyer30-applies"], /عند استيفاء الشروط/, "never an unconditional promise");
-  assert.equal(PLANS_CODE_NOTE_AR["checked-later"], "نتحقق من الكود وأثره فور إنشاء حسابك، قبل أي دفع.");
+  // owner update (11 Dec): the box stands alone — a code with no plan, or before a duration
+  const only = (coupon: string): PlansChoice => ({ card: null, option: null, coupon });
+  assert.equal(guestCodeNote("lawyer", only("LAWYER30"), "live"), "lawyer30-applies");
+  assert.equal(guestCodeNote("lawyer", only("LAWYER30"), "unknown"), "checked-later");
+  assert.equal(guestCodeNote("lawyer", only("ABC1"), "live"), "checked-later");
+  assert.equal(guestCodeNote("firm", only("LAWYER30"), "live"), "lawyer30-lawyers-only");
+  assert.equal(guestCodeNote("lawyer", { card: "library", option: null, coupon: "LAWYER30" }, "live"), "lawyer30-applies", "no duration yet: the code's own effect");
+  assert.equal(guestCodeNote("lawyer", pick("lawyer", "topup-500", "once", "LAWYER30"), "live"), "lawyer30-goto");
+  assert.equal(guestCodeNote("firm", pick("firm", "topup-500", "once", "ABC1"), "live"), "code-not-for-option", "points take no code: said, and «تابع بالكود وحده» offered");
+  assert.equal(guestCodeNote("lawyer", only("a b"), "live"), "none");
+  // the owner's sentences, word for word
+  assert.ok(PLANS_CODE_NOTE_AR["lawyer30-applies"].startsWith("المكتبة شهراً مجاناً بعد اعتماد رخصتك"));
+  assert.match(PLANS_CODE_NOTE_AR["lawyer30-applies"], /مرة واحدة/, "never an unconditional promise");
+  assert.equal(PLANS_CODE_NOTE_AR["checked-later"], "سيُتحقق من الكود بعد إنشاء حسابك مباشرة.");
+  assert.match(PLANS_CODE_NOTE_AR["code-not-for-option"], /النقاط/);
 });

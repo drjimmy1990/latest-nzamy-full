@@ -26,6 +26,12 @@
  *     which checks it once the account exists. LAWYER30 is explained on the
  *     screen (guestCodeNote), with a go-to to the library month in place. No
  *     new public "describe a code" API.
+ *   - Owner update (11 Dec, overrides the plan's §4.3 / §7 Q1 where they
+ *     differ): the code box stands alone at the bottom, and the step finishes
+ *     three ways — (a) a plan, (b) a plan + a code, (c) a code with no plan
+ *     (isCodeOnly). (c) hands on LAWYER30's activation for the lawyer, else
+ *     REDEEM_PATH?code=, the signed-in page that resolves the code once the
+ *     account exists (src/app/redeem/page.tsx). Nothing is spent on the way.
  *
  * Pure: relative imports only, so `node --test` loads it (plansStep.test.ts).
  */
@@ -284,8 +290,9 @@ export function firmTeamLabel(planId: string, lang: "ar" | "en"): string {
   return `${name} — ${toArabicDigits(seats)} ${seats <= 10 ? "مقاعد" : "مقعداً"}`;
 }
 
-/** «إدارة المكتب · ٣ أشهر» — the choice as the summary and step 5 name it; null for free. */
+/** «إدارة المكتب · ٣ أشهر» (or «الكود ABC1» for a code with no plan) — the choice as the summary and step 5 name it; null for free. */
 export function choiceName(category: PlansCategory, choice: PlansChoice, lang: "ar" | "en"): string | null {
+  if (isCodeOnly(choice)) return `${lang === "ar" ? "الكود" : "Code"} ${normalizeCouponCode(choice.coupon)}`;
   const c = plansCard(category, choice.card);
   if (!c) return null;
   const title = lang === "ar" ? c.titleAr : c.titleEn;
@@ -348,38 +355,54 @@ export function lawyer30State(campaign: LibraryTrialCampaign | null | "loading")
   return campaign.state === "live" ? "live" : campaign.state === "ended" ? "ended" : "unknown";
 }
 
-export type GuestCodeNote = "none" | "lawyer30-applies" | "lawyer30-goto" | "lawyer30-ended" | "lawyer30-lawyers-only" | "checked-later";
+export type GuestCodeNote =
+  | "none"
+  | "lawyer30-applies"
+  | "lawyer30-goto"
+  | "lawyer30-ended"
+  | "lawyer30-lawyers-only"
+  | "code-not-for-option"
+  | "checked-later";
 
 /**
- * What the code box says to a guest (no account yet, so no server check):
- * LAWYER30 locally — its conditional effect on the lawyer's library month, a
- * go-to from any other lawyer choice, the lawyers-only line on a firm — and
- * for any other code, that it is checked once the account exists.
+ * What the code box says to a guest (no account yet, so no server check).
+ * Owner update (11 Dec): the box stands alone at the bottom — a code with no
+ * plan, before a duration, or with a plan. LAWYER30 locally: its conditional
+ * effect (the library month after the licence is approved) with no plan,
+ * before a duration or on the month itself; a go-to from any other lawyer
+ * option; the lawyers-only line on a firm. A plan whose checkout takes no
+ * code (the point packs): said, and «تابع بالكود وحده» offered. Any other
+ * code: checked as soon as the account exists.
  */
 export function guestCodeNote(category: PlansCategory, choice: PlansChoice, campaign: Lawyer30State): GuestCodeNote {
   const code = normalizeCouponCode(choice.coupon);
-  if (!code || !choice.card) return "none";
-  if (code !== LIBRARY_TRIAL_COUPON) return "checked-later";
-  if (category !== "lawyer") return "lawyer30-lawyers-only";
-  if (campaign === "ended") return "lawyer30-ended";
-  if (campaign !== "live") return "checked-later";
-  return choice.option?.itemId === LIBRARY_TRIAL_PLAN ? "lawyer30-applies" : "lawyer30-goto";
+  if (!code) return "none";
+  if (code === LIBRARY_TRIAL_COUPON) {
+    if (category !== "lawyer") return "lawyer30-lawyers-only";
+    if (campaign === "ended") return "lawyer30-ended";
+    if (campaign !== "live") return "checked-later";
+    return !choice.option || choice.option.itemId === LIBRARY_TRIAL_PLAN ? "lawyer30-applies" : "lawyer30-goto";
+  }
+  if (choice.option && !codeBoxFor(category, choice.option.itemId)) return "code-not-for-option";
+  return "checked-later";
 }
 
 export const PLANS_CODE_NOTE_AR: Readonly<Record<Exclude<GuestCodeNote, "none">, string>> = Object.freeze({
-  "lawyer30-applies": "كود LAWYER30: شهر المكتبة مجاني عند استيفاء الشروط — ترخيص محاماة معتمد، ومقعد متاح في العرض، ومرة واحدة لكل محامٍ.",
+  "lawyer30-applies": "المكتبة شهراً مجاناً بعد اعتماد رخصتك — مرة واحدة لكل محامٍ، ما دامت مقاعد العرض متاحة.",
   "lawyer30-goto": "كود LAWYER30 لشهر المكتبة المجاني، ولا ينطبق على هذا الاختيار.",
   "lawyer30-ended": "انتهت موجة الشهر المجاني لكود LAWYER30.",
   "lawyer30-lawyers-only": "كود LAWYER30 مخصّص للمحامين المرخّصين الممارسين، ولا ينطبق على حساب المكتب.",
-  "checked-later": "نتحقق من الكود وأثره فور إنشاء حسابك، قبل أي دفع.",
+  "code-not-for-option": "لا تُستخدم الأكواد مع شحن النقاط. تابع بالكود وحده، أو اشحن النقاط دون كود.",
+  "checked-later": "سيُتحقق من الكود بعد إنشاء حسابك مباشرة.",
 });
 
 export const PLANS_CODE_NOTE_EN: Readonly<Record<Exclude<GuestCodeNote, "none">, string>> = Object.freeze({
-  "lawyer30-applies": "LAWYER30: the library month is free once the conditions are met — an approved law licence, a seat left in the offer, once per lawyer.",
+  "lawyer30-applies": "The library free for a month once your licence is approved — once per lawyer, while the offer's seats last.",
   "lawyer30-goto": "LAWYER30 is for the free library month; it does not apply to this choice.",
   "lawyer30-ended": "The LAWYER30 free-month wave has ended.",
   "lawyer30-lawyers-only": "LAWYER30 is for licensed practising lawyers only; it does not apply to an office account.",
-  "checked-later": "We check the code and its effect as soon as your account exists, before any payment.",
+  "code-not-for-option": "Codes do not apply to point top-ups. Continue with the code alone, or top up without a code.",
+  "checked-later": "The code is checked as soon as your account exists.",
 });
 
 /** The go-to of «lawyer30-goto»: the lawyer's library month, the code kept (owner decision D4: in place). */
@@ -391,10 +414,41 @@ export function lawyer30Choice(): PlansChoice {
 // ── the hand-off ────────────────────────────────────────────────────────────
 
 /**
- * The next a choice hands on: the option's checkout (checkoutHref, as is) plus
- * the carried code; null for free or a card whose option is not picked yet.
+ * Owner update (11 Dec): the signed-in page that resolves a code given with
+ * no plan, once the account exists (src/app/redeem/page.tsx) — its activation,
+ * its one product's checkout, or the plans it discounts. Reads only.
+ */
+export const REDEEM_PATH = "/redeem";
+
+/** A code with no plan (owner update, 11 Dec): no card, a well-formed code. */
+export function isCodeOnly(choice: PlansChoice): boolean {
+  return choice.card === null && normalizeCouponCode(choice.coupon) !== null;
+}
+
+/**
+ * The next a code with no plan hands on: LAWYER30 for the lawyer → its
+ * activation (LIBRARY_TRIAL_ACTIVATE_HREF, which waits for the licence as
+ * today); LAWYER30 for the firm → nothing (it is not a firm's; the box says
+ * so); any other code → /redeem?code=, resolved once the account exists.
+ */
+function codeOnlyNext(category: PlansCategory, code: string): string | null {
+  if (code === LIBRARY_TRIAL_COUPON) {
+    if (category !== "lawyer") return null;
+    const found = findOption("lawyer", LIBRARY_TRIAL_PLAN, "once", true);
+    const href = found ? checkoutHref(found.option.itemId, found.option.billing, true, true) : null;
+    return href ? `${href}&coupon=${encodeURIComponent(code)}` : null;
+  }
+  return `${REDEEM_PATH}?code=${encodeURIComponent(code)}`;
+}
+
+/**
+ * The next a choice hands on: (a) a plan → its checkout (checkoutHref, as is);
+ * (b) a plan and a code → the same, with the code where it can apply; (c) a
+ * code with no plan → codeOnlyNext. null for free or a card whose option is
+ * not picked yet.
  */
 export function nextForChoice(category: PlansCategory, choice: PlansChoice): string | null {
+  if (isCodeOnly(choice)) return codeOnlyNext(category, normalizeCouponCode(choice.coupon)!);
   if (!choice.option) return null;
   const href = checkoutHref(choice.option.itemId, choice.option.billing, true, true);
   if (!href) return null;
@@ -441,12 +495,16 @@ function choiceFromNext(category: PlansCategory, next: string): PlansChoice | nu
     const found = findOption(category, url.searchParams.get("plan") ?? "", "once", true);
     return found ? { card: found.card, option: found.option, coupon: null } : null;
   }
+  if (path === REDEEM_PATH) {
+    const code = normalizeCouponCode(url.searchParams.get("code"));
+    return code ? { card: null, option: null, coupon: code } : null;
+  }
   return null;
 }
 
 /**
  * The choice a sign-up link names for this category, or null: its `next`
- * first (a checkout, the lawyers' offer, a library plan), else /pricing's
+ * first (a checkout, the lawyers' offer, a library plan, /redeem's code), else /pricing's
  * `?plan=` (and `?billing=`; a cycle not sold falls back to yearly).
  */
 export function choiceFromEntry(category: PlansCategory, entry: PlansEntry): PlansChoice | null {
@@ -503,6 +561,17 @@ export function waitingBilling(entryNext: string | null, choice: PlansChoice, en
   if (!choice.option) return null;
   if (entryNext !== null && sameChoice(choice, entryChoice ?? NO_PLANS_CHOICE)) return null;
   return choice.option.billing;
+}
+
+/**
+ * Whether the choice waits for step 5's «أكمل اختيارك»: a picked option or a
+ * code with no plan that the URL's `next` does not already carry. (A code has
+ * no billing, so waitingBilling stays null for it and nothing is saved as a
+ * pending plan.)
+ */
+export function choiceWaits(entryNext: string | null, choice: PlansChoice, entryChoice: PlansChoice | null): boolean {
+  if (!choice.option && !isCodeOnly(choice)) return false;
+  return !(entryNext !== null && sameChoice(choice, entryChoice ?? NO_PLANS_CHOICE));
 }
 
 /** False while a card is picked without its level-2 option («أرسل الطلب» waits, and the step says why). */
