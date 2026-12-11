@@ -11,8 +11,8 @@ export const BASE_URL = "https://nezamy.sa";
 /** The brand in a page title and og:site_name: the Arabic name (owner Q128: «نظامي» in Arabic, «Nezamy» in English). */
 export const SITE_NAME = "نظامي";
 export const DEFAULT_OG = `${BASE_URL}/og-image.png`;
-/** public/og-image.png is 1024×1024 (the root layout's own declaration). */
-export const DEFAULT_OG_SIZE = { width: 1024, height: 1024 } as const;
+/** public/og-image.png is the owner's 1200×630 picture (L-01, owner package 12-10; seo.test.ts reads the file). */
+export const DEFAULT_OG_SIZE = { width: 1200, height: 630 } as const;
 
 interface SeoOptions {
   titleAr: string;

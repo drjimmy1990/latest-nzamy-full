@@ -111,7 +111,7 @@ test("an older address with a quote, comma, bracket, backslash or control charac
 
 /* ── The article head ─────────────────────────────────────────────────── */
 
-test("the article head: «<title> | نظامي», site name نظامي, the default image at 1024×1024, a cover with no guessed size", () => {
+test("the article head: «<title> | نظامي», site name نظامي, the default image at its real size (DEFAULT_OG_SIZE), a cover with no guessed size", () => {
   const page = strip(read("./[slug]/page.tsx"));
   const meta = page.slice(page.indexOf("export async function generateMetadata"), page.indexOf("export default"));
   assert.match(page, /import \{ DEFAULT_OG, DEFAULT_OG_SIZE, SITE_NAME, pageTitle \} from "@\/lib\/seo";/);
@@ -123,7 +123,8 @@ test("the article head: «<title> | نظامي», site name نظامي, the defa
   assert.match(meta, /row\.cover \? \{ url: row\.cover, alt: title \} : \{ url: DEFAULT_OG, \.\.\.DEFAULT_OG_SIZE, alt: title \}/);
   const seo = read("../../lib/seo.ts");
   assert.match(seo, /export const SITE_NAME = "نظامي";/);
-  assert.match(seo, /export const DEFAULT_OG_SIZE = \{ width: 1024, height: 1024 \} as const;/);
+  // L-01 (owner package 12-10): public/og-image.png is the owner's 1200×630 picture now.
+  assert.match(seo, /export const DEFAULT_OG_SIZE = \{ width: 1200, height: 630 \} as const;/);
 });
 
 /* ── Canonical-only lists ─────────────────────────────────────────────── */

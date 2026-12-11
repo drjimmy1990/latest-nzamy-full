@@ -5,7 +5,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildLibraryFallbackMetadata, buildLibraryMetadata, buildMetadata, pageTitle } from "./seo.ts";
+import { readFileSync } from "node:fs";
+import { DEFAULT_OG_SIZE, buildLibraryFallbackMetadata, buildLibraryMetadata, buildMetadata, pageTitle } from "./seo.ts";
 
 const FORBIDDEN = [/م\s*\/\s*[0-9٠-٩]/u, /١٤٤٢|1442/u, /رمضان/u, /gov\.sa/i, /www\./i, /boe/i];
 
@@ -50,7 +51,9 @@ test("og-image.png is kept in openGraph and twitter (a child replaces the root's
   const meta = buildLibraryMetadata({ kind: "book", id: "المغني", name: "المغني", description: "كتاب في الفقه الحنبلي المقارن." });
   const og = meta.openGraph as { images?: Array<{ url: string; width: number; height: number }> };
   assert.equal(og.images?.[0]?.url, "https://nezamy.sa/og-image.png");
-  assert.equal(og.images?.[0]?.width, 1024);
+  // L-01 (owner package 12-10): the owner's 1200×630 picture.
+  assert.equal(og.images?.[0]?.width, 1200);
+  assert.equal(og.images?.[0]?.height, 630);
   assert.deepEqual((meta.twitter as { images?: string[] }).images, ["https://nezamy.sa/og-image.png"]);
 });
 
@@ -117,10 +120,38 @@ test("seo1: og and twitter titles are the page title; og:url is the page's own; 
   assert.deepEqual((m.alternates as { canonical?: string }).canonical, "https://nezamy.sa/pricing");
 });
 
-test("seo1: the og image keeps its real size (1024×1024), as the library and root heads say", () => {
+test("seo1: the og image keeps its real size (1200×630 since L-01), as the library and root heads say", () => {
   const m = buildMetadata({ titleAr: "من نحن", descriptionAr: "وصف", path: "/about" });
-  assert.equal(og(m).images?.[0]?.width, 1024);
-  assert.equal(og(m).images?.[0]?.height, 1024);
+  assert.equal(og(m).images?.[0]?.width, 1200);
+  assert.equal(og(m).images?.[0]?.height, 630);
+});
+
+/* ── L-01 (owner package 12-10): the owner's link-preview picture ─────── */
+// Negative control: on ac25579a public/og-image.png is the old 1024×1024
+// picture (482,255 bytes) and DEFAULT_OG_SIZE says 1024×1024, so both fail.
+
+/** Width and height from a PNG's IHDR chunk (signature, length, "IHDR", then two uint32BE). */
+function pngSize(buf: Buffer): { width: number; height: number } {
+  assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], "a PNG signature");
+  assert.equal(buf.subarray(12, 16).toString("latin1"), "IHDR");
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+test("L-01: public/og-image.png is the owner's 1200×630 picture, and DEFAULT_OG_SIZE says so", () => {
+  const file = readFileSync(new URL("../../public/og-image.png", import.meta.url));
+  assert.deepEqual(pngSize(file), { width: 1200, height: 630 });
+  assert.equal(file.length, 157_228, "the owner's file, byte for byte");
+  assert.deepEqual({ ...DEFAULT_OG_SIZE }, pngSize(file));
+});
+
+test("L-01: every head that names og-image.png with a size says 1200×630", () => {
+  for (const rel of ["../app/layout.tsx", "../app/page.tsx"]) {
+    const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+    const sized = [...src.matchAll(/og-image\.png",\s*width:\s*(\d+),\s*height:\s*(\d+)/g)];
+    assert.ok(sized.length > 0, `${rel} names the picture with its size`);
+    for (const m of sized) assert.deepEqual([m[1], m[2]], ["1200", "630"], rel);
+    assert.doesNotMatch(src, /width:\s*1024|height:\s*1024/, rel);
+  }
 });
 
 // Negative control: on the ends-with-only rule (bd9a84f5) the brand-word
