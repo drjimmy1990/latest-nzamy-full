@@ -16,7 +16,7 @@ import { GRANT_CODE_AT_CHECKOUT_CODE } from "@/lib/payments/couponRules";
 import { redeemDoneAr } from "@/lib/payments/freeActivationView";
 import { accountRedeemDoneAr } from "@/lib/payments/accountCouponView";
 import { useCheckoutActivation } from "@/components/payments/CheckoutActivation";
-import { LIBRARY_TRIAL_NOTE_AR } from "@/lib/library/libraryTrialCore";
+import { freeActivationNoteFor, type FreeActivationNotes } from "@/lib/payments/freeActivationNote";
 import { checkoutHrefWithCoupon, pageCouponToPreview } from "@/lib/payments/checkoutCouponUrl";
 import { useTheme } from "@/components/ThemeProvider";
 import { useTurnstile } from "@/components/auth/useTurnstile";
@@ -27,7 +27,6 @@ import {
   checkoutRequestBody,
   COUPON_REPLACES_FOUNDER_AR,
   FREE_ACTIVATION_BUTTON_AR,
-  FREE_ACTIVATION_NOTE_AR,
   freeActivationReceiptHref,
   freeActivationSuccess,
   parseFreeActivation,
@@ -303,6 +302,7 @@ export default function MoyasarCheckout({
   founderTermsVersion = null,
   captchaRequired = false,
   refusedAr = null,
+  freeActivationNotes = null,
 }: {
   /** l20: a code from the page's `&coupon=` (the free month's one-click link), applied once on arrival. */
   initialCoupon?: string | null;
@@ -321,6 +321,13 @@ export default function MoyasarCheckout({
    * answer «downgrade», and this component (and its state) stays mounted.
    */
   refusedAr?: string | null;
+  /**
+   * v3 §8 row 7 (12-11): the note under a free activation's figures for this
+   * account — what the server will answer (the free month's licence and
+   * Article 18; a gated plan's free code). Null → the note without the
+   * account (freeActivationNoteFor): never «فوراً» for the month.
+   */
+  freeActivationNotes?: FreeActivationNotes | null;
 }) {
   const router = useRouter();
   const { theme } = useTheme();
@@ -677,6 +684,8 @@ export default function MoyasarCheckout({
     return attachLatinDigitsCapture(el);
   }, [ready]);
 
+  // v3 §8 row 7: the free activation's note is the server's answer for this account, not a blanket «فوراً»
+  const freeNote = freeActivationNoteFor(coupon, freeActivationNotes);
   const couponBox = couponsEnabled ? (
     <div className="rounded-2xl border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-700 dark:bg-zinc-900">
       <label htmlFor="nz-coupon" className="block font-semibold text-zinc-800 dark:text-zinc-200">
@@ -749,8 +758,15 @@ export default function MoyasarCheckout({
           </button>
         </div>
       )}
-      {coupon?.freeActivation && phase.kind !== "ready" ? (
-        <p className="mt-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">{coupon.trial ? LIBRARY_TRIAL_NOTE_AR : FREE_ACTIVATION_NOTE_AR}</p>
+      {freeNote && phase.kind !== "ready" ? (
+        <div className="mt-2 text-xs font-semibold">
+          <p className={freeNote.now ? "text-emerald-800 dark:text-emerald-300" : "text-amber-800 dark:text-amber-300"}>{freeNote.text}</p>
+          {freeNote.verifyHref ? (
+            <Link href={freeNote.verifyHref} className="mt-1 inline-block font-bold text-[#0B3D2E] underline underline-offset-2 dark:text-[#C8A762]">
+              إكمال توثيق الرخصة
+            </Link>
+          ) : null}
+        </div>
       ) : null}
       {couponPricingHref ? (
         <Link href={couponPricingHref} className="mt-2 inline-block text-xs font-bold text-[#0B3D2E] underline underline-offset-2 dark:text-[#C8A762]">
