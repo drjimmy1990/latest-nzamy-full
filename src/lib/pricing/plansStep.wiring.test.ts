@@ -1,0 +1,92 @@
+/**
+ * plansStep.wiring.test.ts — L-31 phase 1b (owner package 12-11): the plans
+ * step on /register/provider step 4 for a lawyer and a law firm, and its
+ * hand-off. Source-pinning: the page and the components are client code with
+ * `@/` imports, which `node --test` cannot load. The rules themselves are
+ * tested on the pure module (plansStep.test.ts).
+ *
+ * Run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/pricing/plansStep.wiring.test.ts
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8").replace(/\r\n/g, "\n");
+const code = (p: string) => read(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\{\s*\}/g, "{}");
+
+const PAGE = "src/app/register/provider/page.tsx";
+const STEPS = "src/app/register/provider/components/Steps.tsx";
+const STEP = "src/components/pricing/PlansStep.tsx";
+
+test("page: the lawyer and the firm get the plans step; the other roles keep the old step 4", () => {
+  const page = code(PAGE);
+  assert.match(page, /const plansCategory = plansCategoryFor\(providerType\);/);
+  assert.match(page, /\{step === 4 && !plansCategory && <Step4 key="s4" isAr=\{isAr\} providerType=\{providerType\} selectedPlan=\{selectedPlan\} onSelect=\{setSelectedPlan\} cycle=\{planCycle\} onCycle=\{setPlanCycle\} \/>\}/);
+  assert.match(page, /\{step === 4 && plansCategory && plansChoice && <Step4Plans key=\{`s4-\$\{plansCategory\}`\} isAr=\{isAr\} category=\{plansCategory\} choice=\{plansChoice\} entryChoice=\{plansEntryChoice\} onChoice=\{choosePlans\} \/>\}/);
+});
+
+test("page: the link's choice is preselected, and its next passes on unchanged until the choice changes", () => {
+  const page = code(PAGE);
+  assert.match(page, /const \[entryNext\] = useState<string \| null>\(\(\) => \(typeof window === "undefined" \? null : signupNextFrom\(window\.location\.search\)\)\);/);
+  assert.match(page, /const plansEntryChoice = plansCategory \? choiceFromEntry\(plansCategory, \{ next: entryNext, \.\.\.plansEntry \}\) : null;/);
+  assert.match(page, /plansEntryFrom\(window\.location\.search\)/);
+  assert.match(page, /const plansChoice = plansCategory \? \(plansPicked\?\.category === plansCategory \? plansPicked\.choice : plansEntryChoice \?\? NO_PLANS_CHOICE\) : null;/);
+  assert.match(page, /const signupNext = plansCategory && plansChoice \? effectiveNext\(entryNext, plansChoice, plansEntryChoice, plansCategory\) : entryNext;/);
+  // Every hop reads the effective next: the kept choice, the links, the code page, the licence page.
+  assert.match(page, /keepChoice\(localStorageOrNull\(\), signupNext\)/);
+  assert.match(page, /forgetKeptChoice\(localStorageOrNull\(\)\)/, "a choice changed to free drops the kept one");
+  assert.match(page, /window\.location\.assign\(verifyPhoneHrefForNext\(signupNext\)\)/);
+  assert.match(page, /href=\{verifyHrefWithNext\(signupNext\)\}/);
+});
+
+test("page: a paid choice that waits keeps the licence panel from redirecting, and step 5 continues it", () => {
+  const page = code(PAGE);
+  assert.match(page, /const plansWaiting = plansCategory && plansChoice \? waitingBilling\(entryNext, plansChoice, plansEntryChoice\) : null;/);
+  assert.match(page, /const selectedBilling = plansChoice \? plansWaiting : selectedPlan === FREE_SIGNUP_PLAN \? null : planCycleFor\(selectedPlan, planCycle\);/);
+  assert.ok(page.includes("autoRedirect={!selectedBilling}"));
+  assert.match(page, /\{!plansCategory && step === 5 && signupHasSession && !phoneStepPending && selectedBilling && \(/, "the old card for the other roles only");
+  assert.match(page, /\{plansCategory && plansChoice && step === 5 && signupHasSession && !phoneStepPending && selectedBilling && plansContinueHref && \(/);
+  assert.match(page, /const plansContinueHref = plansCategory && plansChoice \? nextForChoice\(plansCategory, plansChoice\) : null;/);
+  assert.match(page, /<PlansChoiceContinue href=\{plansContinueHref\} name=\{choiceName\(plansCategory, plansChoice, isAr \? "ar" : "en"\) \?\? ""\} isAr=\{isAr\} \/>/);
+});
+
+test("page: «أرسل الطلب» waits for a picked card's level 2", () => {
+  assert.match(code(PAGE), /if \(step === 4\) return !!selectedPlan && \(!plansChoice \|\| plansChoiceReady\(plansChoice\)\) && termsAccepted;/);
+});
+
+test("Steps: Step4Plans wraps the plans step; step 5 names a library pass by its book name", () => {
+  const steps = code(STEPS);
+  assert.match(steps, /export function Step4Plans\(/);
+  assert.match(steps, /<PlansStep category=\{category\} isAr=\{isAr\} choice=\{choice\} entryChoice=\{entryChoice\} onChoice=\{onChoice\} \/>/);
+  assert.match(steps, /\?\? \(isAr \? bookEntry\(planId\)\?\.labelAr : undefined\) \?\? planId/);
+});
+
+test("PlansStep: prices, VAT and the LAWYER30 state come from the book and the server", () => {
+  const step = code(STEP);
+  assert.match(step, /useLibraryTrial\(category === "lawyer"\)/, "the campaign is read for the lawyer only");
+  assert.match(step, /const launch = useLaunchPrices\(\);/);
+  assert.match(step, /useVatRegistered\(\)/);
+  assert.match(step, /<VatNoticeText /);
+  assert.match(step, /cardTotalWithVat\(\{ id: choice\.option\.itemId \}, optionCycle\(choice\.option\), launch, lang, vatRegistered\)/);
+  assert.match(step, /optionPrice\(/);
+  assert.match(step, /l30 === "live" && category === "lawyer" && o\.itemId === LIBRARY_TRIAL_PLAN/, "«مجاناً بالكود» only while live, only for the advocate");
+  // A price-like figure: Arabic-Indic digits, or Latin ones outside a class token (slate-300 is a colour).
+  assert.doesNotMatch(step, /[٠-٩]{3,}|(?<![\w\-./[])\d{3,}/, "no price typed in the component");
+  assert.doesNotMatch(step, /checkoutHref\(|OffersList/);
+});
+
+test("PlansStep: the guest code box, the in-place go-to, the free path and the entry summary", () => {
+  const step = code(STEP);
+  assert.match(step, /guestCodeNote\(category, choice, l30\)/);
+  assert.match(step, /normalizeCouponCode\(codeInput\)/);
+  assert.match(step, /onChoice\(lawyer30Choice\(\)\)/);
+  assert.match(step, /انتقل لعرض المكتبة/);
+  assert.match(step, /أو ابدأ مجاناً الآن/);
+  assert.match(step, /تغيير الباقة/);
+  assert.match(step, /cardCodeBox\(category, active\)/);
+  assert.match(read(STEP), /\{\/\* L-33 \(phase 2\): the gold offer strip/, "the offer strip's slot is marked (a comment)");
+  assert.match(step, /export function PlansChoiceContinue\(/);
+  assert.match(step, /أكمل اختيارك/);
+  assert.match(step, /saleGatewayPaused\(payments\)/);
+});

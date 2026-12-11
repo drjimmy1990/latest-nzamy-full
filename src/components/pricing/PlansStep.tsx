@@ -1,0 +1,442 @@
+"use client";
+
+/**
+ * PlansStep — the plans step of a sign-up, two levels (L-31 / L-35, owner
+ * package 12-11). Phase 1: a lawyer and a law firm on /register/provider
+ * step 4, before the account exists (a guest), so it has no button of its
+ * own: the host page's «أرسل الطلب» continues, and the choice leaves as the
+ * sign-up's `next` (src/lib/pricing/plansStep.ts).
+ *
+ *   - Level 1: the category's cards; nothing paid is picked by default.
+ *     Level 2: the picked card's durations, team sizes or point packs, each
+ *     priced by the book (the launch price only from the server's map), then
+ *     a summary with the VAT total (cardTotalWithVat, the server's VAT answer)
+ *     and what the option includes (the /pricing card's own lines).
+ *   - The code box (guest): the code is recorded and rides to checkout, which
+ *     checks it once the account exists; LAWYER30 is explained here, with a
+ *     go-to to the library month in place (owner decision D4).
+ *   - An entry that already names a choice (an offer, a plan link) opens as
+ *     its summary, with «تغيير الباقة».
+ *   - PlansChoiceContinue: step 5's «أكمل اختيارك» for a choice that waits.
+ */
+
+import { useState } from "react";
+import { ArrowLeft, ArrowRight, Check } from "@phosphor-icons/react";
+import { getPlanList } from "@/constants/pricingData";
+import { useLibraryTrial } from "@/components/marketing/useLibraryTrial";
+import { useLaunchPrices } from "@/hooks/useLaunchPrices";
+import { useVatRegistered } from "@/hooks/useVatRegistered";
+import { usePaymentsStatus } from "@/hooks/usePaymentsStatus";
+import { VatNoticeText } from "@/components/pricing/VatNoticeText";
+import { cardTotalWithVat } from "@/lib/pricing/cardPrice";
+import { bookEntry } from "@/lib/pricing/priceBook";
+import { normalizeCouponCode } from "@/lib/payments/couponRules";
+import { SALE_PAUSED_LINE_AR, saleGatewayPaused } from "@/lib/payments/checkoutView";
+import { LAWS_OFFER_ITEM_ID } from "@/lib/campaigns/lawsOfferStage";
+import { LIBRARY_TRIAL_PLAN } from "@/lib/campaigns/libraryTrialOffer";
+import {
+  NO_PLANS_CHOICE,
+  PLANS_CODE_NOTE_AR,
+  PLANS_CODE_NOTE_EN,
+  PLANS_CONFIG,
+  cardCodeBox,
+  cardFromPrice,
+  choiceName,
+  firmTeamLabel,
+  guestCodeNote,
+  lawyer30Choice,
+  lawyer30State,
+  optionCycle,
+  optionLabel,
+  optionPrice,
+  plansCard,
+  sameChoice,
+  type PlansCard,
+  type PlansCategory,
+  type PlansChoice,
+} from "@/lib/pricing/plansStep";
+
+// The provider step 4 card classes (Steps.tsx), so light and dark match.
+const CARD = "relative w-full rounded-2xl border p-4 text-start transition-all";
+const CARD_ON = "border-royal/40 bg-royal/5 ring-1 ring-royal/30 dark:bg-royal/20";
+const CARD_OFF = "border-slate-200/70 bg-white hover:border-slate-300 dark:border-white/10 dark:bg-dark-card";
+const PILL = "w-full rounded-xl border px-3 py-2.5 text-start text-xs transition-all";
+const BOX = "rounded-2xl border border-slate-200/70 bg-white p-4 dark:border-white/10 dark:bg-dark-card";
+const INPUT =
+  "w-full rounded-xl border border-slate-200 bg-white py-2.5 px-4 text-sm text-ink placeholder:text-ink-faint outline-none focus:border-royal focus:ring-2 focus:ring-royal/10 transition-all dark:border-white/10 dark:bg-dark-card dark:placeholder:text-gray-600 dark:focus:border-gold dark:focus:ring-gold/10";
+const LINK = "text-xs font-semibold text-royal underline-offset-2 hover:underline dark:text-gold";
+const GOLD_TAG = "rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-royal dark:text-gold";
+
+/** What the picked option includes: the /pricing card's own lines (lawyers', firms' or the library's tab). */
+function includedLines(category: PlansCategory, itemId: string, isAr: boolean): string[] {
+  const lists = [getPlanList(category === "firm" ? "firms" : "lawyers", isAr), getPlanList("lawyers", isAr, { libraryMode: true })];
+  for (const list of lists) {
+    const plan = list.find((p) => p.id === itemId);
+    if (plan) {
+      return [...plan.features.ai, ...plan.features.platform, ...plan.features.support].filter(
+        (f): f is string => typeof f === "string" && f.trim() !== "",
+      );
+    }
+  }
+  return [];
+}
+
+function Radio({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${on ? "border-royal bg-royal" : "border-slate-300 dark:border-white/20"}`}
+    >
+      {on && <Check size={9} weight="bold" className="text-white" />}
+    </span>
+  );
+}
+
+export default function PlansStep({
+  category,
+  isAr,
+  choice,
+  entryChoice,
+  onChoice,
+}: {
+  category: PlansCategory;
+  isAr: boolean;
+  choice: PlansChoice;
+  /** The choice the sign-up link named (preselected), or null. */
+  entryChoice: PlansChoice | null;
+  onChoice: (choice: PlansChoice) => void;
+}) {
+  const lang = isAr ? "ar" : "en";
+  const sar = isAr ? "ر.س" : "SAR";
+  const launch = useLaunchPrices();
+  const vatRegistered = useVatRegistered();
+  // LAWYER30 is an advocate's offer: the campaign is read for the lawyer only.
+  const trial = useLibraryTrial(category === "lawyer");
+  const l30 = category === "lawyer" ? lawyer30State(trial.campaign) : "unknown";
+  const fromEntry = entryChoice !== null && entryChoice.option !== null && sameChoice(choice, entryChoice);
+  const [expanded, setExpanded] = useState(!fromEntry);
+  const [team, setTeam] = useState<string | null>(choice.card === "office" ? (choice.option?.itemId ?? null) : null);
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState(false);
+
+  const cards = PLANS_CONFIG[category].cards;
+  const active = plansCard(category, choice.card);
+  const applied = normalizeCouponCode(choice.coupon);
+  const note = guestCodeNote(category, choice, l30);
+
+  const pickCard = (c: PlansCard) => {
+    if (c.key === choice.card) return;
+    setTeam(null);
+    onChoice({ card: c.key, option: null, coupon: choice.coupon });
+  };
+  const applyCode = () => {
+    const code = normalizeCouponCode(codeInput);
+    if (!code) {
+      setCodeError(true);
+      return;
+    }
+    setCodeError(false);
+    setCodeInput("");
+    onChoice({ ...choice, coupon: code });
+  };
+
+  // ── an entry that named a choice: its summary, until «تغيير الباقة» ──
+  if (!expanded && fromEntry && choice.option) {
+    const viaOffer = choice.via === "laws-offer";
+    const price = viaOffer ? null : optionPrice(choice.option, launch, lang);
+    const name = viaOffer
+      ? isAr
+        ? (bookEntry(LAWS_OFFER_ITEM_ID)?.labelAr ?? "عرض المكتبة الترحيبي للمحامين")
+        : "The lawyers' welcome library offer"
+      : choiceName(category, choice, lang);
+    return (
+      <div className={`${CARD} ${CARD_ON}`}>
+        <div className="text-xs text-ink-muted dark:text-gray-400">{isAr ? "اختيارك" : "Your choice"}</div>
+        <div className="mt-1 text-sm font-bold text-ink">{name}</div>
+        {price && (
+          <div className="mt-1 text-sm font-extrabold text-royal dark:text-gold">
+            {price.original && <span className="me-2 text-xs font-normal text-ink-faint line-through dark:text-gray-500">{price.original}</span>}
+            {price.price} {sar}
+          </div>
+        )}
+        {applied && !viaOffer && (
+          <div className="mt-1 text-xs text-ink-muted dark:text-gray-400">
+            {isAr ? "الكود: " : "Code: "}
+            <span dir="ltr" className="font-mono font-bold">{applied}</span>
+          </div>
+        )}
+        <p className="mt-2 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
+          {viaOffer
+            ? isAr
+              ? "تكمل العرض نفسه بعد إنشاء حسابك وتوثيق ترخيصك."
+              : "You continue the same offer once your account exists and your licence is verified."
+            : isAr
+              ? "تكمل هذا الاختيار بعد إنشاء حسابك، ولا يُخصم شيء قبل صفحة الدفع."
+              : "You continue this choice once your account exists; nothing is charged before the payment page."}
+        </p>
+        <button type="button" onClick={() => setExpanded(true)} className={`mt-3 ${LINK}`}>
+          {isAr ? "تغيير الباقة" : "Change plan"}
+        </button>
+      </div>
+    );
+  }
+
+  const teamPicked = active?.teamSizes ? (team ?? (choice.option?.itemId ?? null)) : null;
+  const shownOptions = active ? (active.teamSizes ? active.options.filter((o) => o.itemId === teamPicked) : active.options) : [];
+  const level2 = active ? (isAr ? active.level2Ar : active.level2En) : "";
+  const picked = choice.option;
+  const pickedPrice = picked ? optionPrice(picked, launch, lang) : null;
+  const total = choice.option ? cardTotalWithVat({ id: choice.option.itemId }, optionCycle(choice.option), launch, lang, vatRegistered) : null;
+  const included = picked ? includedLines(category, picked.itemId, isAr) : [];
+
+  return (
+    <div>
+      {/* L-33 (phase 2): the gold offer strip (PlansOfferStrip — LAWYER30,
+          the founder offer, guest offers) goes here, above level 1. */}
+
+      {/* Level 1 */}
+      <div className="text-sm font-semibold text-ink">{isAr ? "ماذا تريد؟" : "What would you like?"}</div>
+      <div role="radiogroup" aria-label={isAr ? "الباقات" : "Plans"} className="mt-3 grid grid-cols-2 gap-3">
+        {cards.map((c) => {
+          const on = choice.card === c.key;
+          const from = cardFromPrice(c, lang);
+          return (
+            <button key={c.key} type="button" role="radio" aria-checked={on} onClick={() => pickCard(c)} className={`${CARD} ${on ? CARD_ON : CARD_OFF}`}>
+              <div className="flex items-start gap-2">
+                <span className="mt-0.5"><Radio on={on} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold text-ink">{isAr ? c.titleAr : c.titleEn}</div>
+                  <div className="mt-0.5 text-[11px] leading-snug text-ink-muted dark:text-gray-400">{isAr ? c.descAr : c.descEn}</div>
+                  {from && (
+                    <div className="mt-1.5 text-[11px] font-semibold text-royal dark:text-gold">
+                      {isAr ? `من ${from} ${sar}` : `From ${sar} ${from}`}
+                    </div>
+                  )}
+                  {l30 === "live" && category === "lawyer" && c.key === "library" && (
+                    <span className={`mt-1.5 inline-block ${GOLD_TAG}`}>{isAr ? "شهر مجاناً بالكود" : "A free month with the code"}</span>
+                  )}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {choice.card ? (
+        <button type="button" onClick={() => onChoice(NO_PLANS_CHOICE)} className={`mt-3 ${LINK}`}>
+          {isAr ? "أو ابدأ مجاناً الآن" : "Or start free now"}
+        </button>
+      ) : (
+        <p className="mt-3 text-xs text-ink-muted dark:text-gray-400">
+          {isAr ? "لم تختر باقة: يبدأ حسابك مجانياً، ويمكنك الاشتراك لاحقاً." : "No plan picked: your account starts free; you can subscribe later."}
+        </p>
+      )}
+
+      {/* Level 2 — the picked card only */}
+      {active && (
+        <div className="mt-5">
+          {active.teamSizes && (
+            <>
+              <div className="text-sm font-semibold text-ink">{isAr ? "حجم الفريق" : "Team size"}</div>
+              <div role="radiogroup" aria-label={isAr ? "حجم الفريق" : "Team size"} className="mt-2 grid grid-cols-1 gap-2">
+                {active.teamSizes.map((id) => {
+                  const on = teamPicked === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => {
+                        setTeam(id);
+                        const keep = active.options.find((o) => o.itemId === id && o.billing === choice.option?.billing) ?? null;
+                        onChoice({ ...choice, option: keep });
+                      }}
+                      className={`${PILL} ${on ? CARD_ON : CARD_OFF}`}
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-ink"><Radio on={on} />{firmTeamLabel(id, lang)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {shownOptions.length > 0 && (
+            <>
+              <div className={`${active.teamSizes ? "mt-4 " : ""}text-sm font-semibold text-ink`}>{level2}</div>
+              <div role="radiogroup" aria-label={level2} className="mt-2 grid grid-cols-2 gap-2">
+                {shownOptions.map((o) => {
+                  const on = picked?.itemId === o.itemId && picked.billing === o.billing;
+                  const price = optionPrice(o, launch, lang);
+                  return (
+                    <button
+                      key={`${o.itemId}:${o.billing}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => onChoice({ ...choice, option: o })}
+                      className={`${PILL} ${on ? CARD_ON : CARD_OFF}`}
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-ink"><Radio on={on} />{optionLabel(o, lang)}</span>
+                      {price && (
+                        <span className="mt-1 block font-bold text-royal dark:text-gold">
+                          {price.original && <span className="me-1.5 font-normal text-ink-faint line-through dark:text-gray-500">{price.original}</span>}
+                          {price.price} {sar}
+                        </span>
+                      )}
+                      {/* Ruling 3: the month keeps its book price; «مجاناً بالكود» only while LAWYER30 is live, only for the advocate. */}
+                      {l30 === "live" && category === "lawyer" && o.itemId === LIBRARY_TRIAL_PLAN && (
+                        <span className={`mt-1 inline-block ${GOLD_TAG}`}>{isAr ? "مجاناً بكود LAWYER30" : "Free with LAWYER30"}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {!picked && (
+            <p role="status" aria-live="polite" className="mt-2 text-xs text-amber-800 dark:text-amber-300">
+              {active.teamSizes && !teamPicked
+                ? isAr
+                  ? "اختر حجم الفريق ثم المدة لإكمال اختيارك، أو ابدأ مجاناً."
+                  : "Pick the team size, then the duration, to complete your choice — or start free."
+                : isAr
+                  ? `اختر ${level2} لإكمال اختيارك، أو ابدأ مجاناً.`
+                  : `Pick the ${level2.toLowerCase()} to complete your choice — or start free.`}
+            </p>
+          )}
+
+          {/* The summary: the price, the VAT total, and what it includes. */}
+          {picked && pickedPrice && (
+            <div className={`mt-4 ${BOX} p-3 text-xs`}>
+              <div className="font-semibold text-ink">
+                {isAr ? "اخترت: " : "You chose: "}
+                {choiceName(category, choice, lang)} — {pickedPrice.price} {sar}
+              </div>
+              {total && <div className="mt-1 text-ink-muted dark:text-gray-400">{total}</div>}
+              <VatNoticeText lang={lang} className="mt-1 block text-[11px] text-ink-faint dark:text-gray-500" />
+              {included.length > 0 && (
+                <details className="mt-2">
+                  <summary className={`cursor-pointer ${LINK}`}>{isAr ? "ماذا يشمل؟" : "What is included?"}</summary>
+                  <ul className="mt-1.5 space-y-1">
+                    {included.map((line) => (
+                      <li key={line} className="flex items-start gap-1.5 text-ink-muted dark:text-gray-400">
+                        <Check size={10} weight="bold" className="mt-0.5 shrink-0 text-royal dark:text-gold" />
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )}
+
+          {/* The code box (L-35): only where a code can apply (never points). */}
+          {cardCodeBox(category, active) && (
+            <div className={`mt-4 ${BOX}`}>
+              <label htmlFor="plans-code" className="text-sm font-semibold text-ink">{isAr ? "هل لديك كود؟" : "Have a code?"}</label>
+              {applied ? (
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span dir="ltr" className="font-mono text-sm font-bold text-ink">{applied}</span>
+                  <button type="button" onClick={() => onChoice({ ...choice, coupon: null })} className={LINK}>
+                    {isAr ? "إزالة" : "Remove"}
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-2 flex gap-2">
+                  <input
+                    id="plans-code"
+                    dir="ltr"
+                    value={codeInput}
+                    onChange={(e) => {
+                      setCodeInput(e.target.value);
+                      setCodeError(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        applyCode();
+                      }
+                    }}
+                    placeholder={isAr ? "الكود" : "Code"}
+                    autoComplete="off"
+                    className={INPUT}
+                  />
+                  <button
+                    type="button"
+                    onClick={applyCode}
+                    disabled={codeInput.trim() === ""}
+                    className="shrink-0 rounded-xl border border-royal px-4 text-sm font-semibold text-royal transition-colors hover:bg-royal/5 disabled:opacity-40 dark:border-gold dark:text-gold dark:hover:bg-gold/10"
+                  >
+                    {isAr ? "تطبيق" : "Apply"}
+                  </button>
+                </div>
+              )}
+              {codeError && (
+                <p className="mt-2 text-xs text-red-600 dark:text-red-400">
+                  {isAr ? "صيغة الكود غير صحيحة: حروف إنجليزية وأرقام فقط." : "Invalid code format: Latin letters and digits only."}
+                </p>
+              )}
+              {note !== "none" && (
+                <p role="status" aria-live="polite" className="mt-2 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
+                  {isAr ? PLANS_CODE_NOTE_AR[note] : PLANS_CODE_NOTE_EN[note]}
+                </p>
+              )}
+              {note === "lawyer30-goto" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTeam(null);
+                    onChoice(lawyer30Choice());
+                  }}
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-royal px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-royal-light"
+                >
+                  {isAr ? "انتقل لعرض المكتبة" : "Go to the library offer"}
+                  {isAr ? <ArrowLeft size={12} /> : <ArrowRight size={12} />}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Secondary: a team library or extra seats are sold by sales (the catalog's link), in a new tab so the form is kept. */}
+          {active.salesLine && (
+            <a href={active.salesLine.href} target="_blank" rel="noopener" className={`mt-3 inline-block ${LINK}`}>
+              {isAr ? active.salesLine.ar : active.salesLine.en}
+            </a>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Step 5's «أكمل اختيارك» for a choice made on the plans step that waits on
+ * this page (its checkout, with the code). Mounted only once the mobile is
+ * confirmed, so the payment-status read is never refused. While online
+ * payment is off it says so; the checkout page says the rest.
+ */
+export function PlansChoiceContinue({ href, name, isAr }: { href: string; name: string; isAr: boolean }) {
+  const payments = usePaymentsStatus();
+  const paused = saleGatewayPaused(payments);
+  return (
+    <div className="rounded-2xl border-2 border-royal bg-royal/5 p-4 text-start dark:bg-royal/20">
+      <div className="text-sm font-bold text-royal dark:text-gold">{isAr ? `اختيارك: «${name}»` : `Your choice: ${name}`}</div>
+      <p className="mt-1.5 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
+        {paused
+          ? isAr
+            ? SALE_PAUSED_LINE_AR
+            : "Sale is paused: online payment is not switched on yet."
+          : isAr
+            ? "أكمل اختيارك من صفحة الدفع؛ حسابك مجاني حتى ذلك الحين."
+            : "Finish your choice on the payment page; your account is free until then."}
+      </p>
+      <a
+        href={href}
+        className="mt-3 inline-flex items-center gap-2 rounded-xl bg-royal px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-royal-light"
+      >
+        {isAr ? "أكمل اختيارك" : "Continue your choice"}
+        {isAr ? <ArrowLeft size={14} /> : <ArrowRight size={14} />}
+      </a>
+    </div>
+  );
+}

@@ -29,7 +29,7 @@ import { useTheme } from "@/components/ThemeProvider";
 
 import { ProviderType, Step } from "./types";
 import { trackEventOnce } from "@/lib/analytics/track";
-import { StepIndicator, Step1, Step2, Step3, Step4, Step5, needsLicenceProofFor, signupPlanName } from "./components/Steps";
+import { StepIndicator, Step1, Step2, Step3, Step4, Step4Plans, Step5, needsLicenceProofFor, signupPlanName } from "./components/Steps";
 // L-17 (owner package 12-10): step 2 names what it still lacks.
 import { STEP2_MISSING_TITLE_AR, STEP2_MISSING_TITLE_EN, step2GapLabel, step2Missing } from "./step2Missing";
 // S1-a (owner package 12-10): step 3 too.
@@ -79,7 +79,22 @@ import SignupPlanNextStep from "@/components/pricing/SignupPlanNextStep";
 // Owner 11-Dec: the visitor's choice (`?next=`) survives the sign-up.
 import { nextForPlan, signInHrefForNext, verifyPhoneHrefForNext, withNext } from "@/lib/auth/signupNext";
 import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
-import { keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
+import { forgetKeptChoice, keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
+// L-31 (owner package 12-11): a lawyer's or a law firm's plans step, two levels.
+import {
+  NO_PLANS_CHOICE,
+  choiceFromEntry,
+  choiceName,
+  effectiveNext,
+  nextForChoice,
+  plansCategoryFor,
+  plansChoiceReady,
+  plansEntryFrom,
+  waitingBilling,
+  type PlansCategory,
+  type PlansChoice,
+} from "@/lib/pricing/plansStep";
+import { PlansChoiceContinue } from "@/components/pricing/PlansStep";
 
 // `?type=` from a /pricing CTA (e.g. /register/provider?type=consultant)
 // preselects that card. A value that names no card (the other provider CTAs
@@ -121,8 +136,10 @@ export default function RegisterProviderPage() {
   const [step, setStep] = useState<Step>(1);
   const [providerType, setProviderType] = useState<ProviderType>(null);
   // LIVE-03 (batch l18): the free card is the default — nothing paid is
-  // preselected; a plan from /pricing (?plan=) preselects itself.
-  const [selectedPlan, setSelectedPlan] = useState<string>(FREE_SIGNUP_PLAN);
+  // preselected; a plan from /pricing (?plan=) preselects itself. The old
+  // step 4's pick (the roles other than lawyer and firm); `selectedPlan`
+  // below is what the sign-up records for every role.
+  const [pickedPlan, setSelectedPlan] = useState<string>(FREE_SIGNUP_PLAN);
   const [planCycle, setPlanCycle] = useState<Cycle>("yearly");
   const [selectedSpecs, setSelectedSpecs] = useState<string[]>([]); // lifted state
   const [formData, setFormData] = useState<Record<string, string>>({});
@@ -146,18 +163,38 @@ export default function RegisterProviderPage() {
   // l24 (owner ١٣): `?next=` (the library-trial register link sends
   // /laws-offer), kept for the verify page. Read once; it is only shown on
   // step 5, never in the server-rendered step 1.
-  const [signupNext] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
+  const [entryNext] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
+  // L-31 (owner package 12-11): a lawyer or a law firm chooses on the plans
+  // step (src/lib/pricing/plansStep.ts). The link's own choice (its next, or
+  // /pricing's ?plan=) is preselected, and its next passes on unchanged until
+  // the visitor changes the choice; a change becomes that choice's checkout
+  // (with its code), and free drops it. Kept per card: another card starts
+  // from the link again.
+  const plansCategory = plansCategoryFor(providerType);
+  const [plansEntry] = useState<{ plan: string | null; billing: string | null }>(() =>
+    typeof window === "undefined" ? { plan: null, billing: null } : plansEntryFrom(window.location.search),
+  );
+  const plansEntryChoice = plansCategory ? choiceFromEntry(plansCategory, { next: entryNext, ...plansEntry }) : null;
+  const [plansPicked, setPlansPicked] = useState<{ category: PlansCategory; choice: PlansChoice } | null>(null);
+  const plansChoice = plansCategory ? (plansPicked?.category === plansCategory ? plansPicked.choice : plansEntryChoice ?? NO_PLANS_CHOICE) : null;
+  const choosePlans = (choice: PlansChoice) => {
+    if (plansCategory) setPlansPicked({ category: plansCategory, choice });
+  };
+  // The next this sign-up hands on: the code page, the licence page, the
+  // kept choice and the links below all read it.
+  const signupNext = plansCategory && plansChoice ? effectiveNext(entryNext, plansChoice, plansEntryChoice, plansCategory) : entryNext;
   // Owner 11-Dec: the links that leave this form (chooser, client form,
   // sign-in) carry the same next; the sign-in link, with no next, the
   // checkout of a /pricing plan (nextForPlan). Set after mount: step 1 is
   // server-rendered with the bare links.
   const [linkNext, setLinkNext] = useState<{ next: string | null; signIn: string | null }>({ next: null, signIn: null });
   useEffect(() => {
-    // Kept too, for an interrupted sign-up (keptChoice.ts).
-    keepChoice(localStorageOrNull(), signupNext);
+    // Kept too, for an interrupted sign-up (keptChoice.ts). L-31: a choice
+    // changed to free on the plans step drops the one the link kept.
+    if (!keepChoice(localStorageOrNull(), signupNext) && signupNext === null && entryNext !== null) forgetKeptChoice(localStorageOrNull());
     const params = new URLSearchParams(window.location.search);
     setLinkNext({ next: signupNext, signIn: signupNext ?? nextForPlan(params.get("plan"), params.get("billing")) });
-  }, [signupNext]);
+  }, [signupNext, entryNext]);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   // OWNER-SEC-01: GoTrue's captcha check covers /signup too, so signUp sends
@@ -177,8 +214,17 @@ export default function RegisterProviderPage() {
     setSelectedPlan(planId);
     if (cycle) setPlanCycle(cycle);
   }, []);
+  // L-31: a paid choice on the plans step that the URL's next does not carry
+  // waits on this page (step 5's «أكمل اختيارك»); one the next carries goes on
+  // through it, as before.
+  const plansWaiting = plansCategory && plansChoice ? waitingBilling(entryNext, plansChoice, plansEntryChoice) : null;
+  // The plan the sign-up records (selected_plan) and step 5 names: the waiting
+  // choice on the plans step, else the old step 4's card.
+  const selectedPlan = plansChoice ? (plansWaiting && plansChoice.option ? plansChoice.option.itemId : FREE_SIGNUP_PLAN) : pickedPlan;
   // The billing the chosen plan is bought in (null for the free card).
-  const selectedBilling = selectedPlan === FREE_SIGNUP_PLAN ? null : planCycleFor(selectedPlan, planCycle);
+  const selectedBilling = plansChoice ? plansWaiting : selectedPlan === FREE_SIGNUP_PLAN ? null : planCycleFor(selectedPlan, planCycle);
+  // Step 5's «أكمل اختيارك» on the plans step: the choice's checkout, with its code.
+  const plansContinueHref = plansCategory && plansChoice ? nextForChoice(plansCategory, plansChoice) : null;
 
   // A consultant registers in Saudi Arabia only (owner answer ٢١٩). Someone
   // who chose another country on step 2 and came back for the consultant card
@@ -406,7 +452,8 @@ export default function RegisterProviderPage() {
     // S1-a: a shaped, non-throwaway e-mail, a Saudi mobile and 8+ characters
     // of password — the rule is step3Missing() (./step3Missing.ts), unchanged.
     if (step === 3) return step3Gaps.length === 0;
-    if (step === 4) return !!selectedPlan && termsAccepted;
+    // L-31: a card picked on the plans step waits for its duration (or team, or pack).
+    if (step === 4) return !!selectedPlan && (!plansChoice || plansChoiceReady(plansChoice)) && termsAccepted;
     return true;
   };
 
@@ -540,7 +587,8 @@ export default function RegisterProviderPage() {
                 {step === 1 && <Step1 key="s1" isAr={isAr} selected={providerType} onSelect={selectProviderType} />}
                 {step === 2 && <Step2 key="s2" isAr={isAr} providerType={providerType} data={formData} onChange={handleChange} selectedSpecs={selectedSpecs} setSelectedSpecs={setSelectedSpecs} licenceFile={licenceFile} onLicenceFile={setLicenceFile} />}
                 {step === 3 && <Step3 key="s3" isAr={isAr} data={formData} onChange={handleChange} providerType={providerType} />}
-                {step === 4 && <Step4 key="s4" isAr={isAr} providerType={providerType} selectedPlan={selectedPlan} onSelect={setSelectedPlan} cycle={planCycle} onCycle={setPlanCycle} />}
+                {step === 4 && !plansCategory && <Step4 key="s4" isAr={isAr} providerType={providerType} selectedPlan={selectedPlan} onSelect={setSelectedPlan} cycle={planCycle} onCycle={setPlanCycle} />}
+                {step === 4 && plansCategory && plansChoice && <Step4Plans key={`s4-${plansCategory}`} isAr={isAr} category={plansCategory} choice={plansChoice} entryChoice={plansEntryChoice} onChoice={choosePlans} />}
                 {step === 5 && <Step5 key="s5" isAr={isAr} providerType={providerType} selectedPlan={selectedPlan} verificationOwnsStatus={needsLicenceProofFor(providerType) && signupHasSession} />}
               </AnimatePresence>
 
@@ -578,9 +626,16 @@ export default function RegisterProviderPage() {
                   page while online payment is off). Mounted only then, so the
                   payment-status read is never refused for an unconfirmed
                   mobile. */}
-              {step === 5 && signupHasSession && !phoneStepPending && selectedBilling && (
+              {!plansCategory && step === 5 && signupHasSession && !phoneStepPending && selectedBilling && (
                 <div className="mt-6">
                   <SignupPlanNextStep planId={selectedPlan} planName={signupPlanName(providerType, selectedPlan, isAr)} billing={selectedBilling} isAr={isAr} />
+                </div>
+              )}
+              {/* L-31: the same for a choice on the plans step — its checkout,
+                  with the code it carries. */}
+              {plansCategory && plansChoice && step === 5 && signupHasSession && !phoneStepPending && selectedBilling && plansContinueHref && (
+                <div className="mt-6">
+                  <PlansChoiceContinue href={plansContinueHref} name={choiceName(plansCategory, plansChoice, isAr ? "ar" : "en") ?? ""} isAr={isAr} />
                 </div>
               )}
 

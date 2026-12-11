@@ -27,7 +27,10 @@ import { providerTypes, specializations, freeCardFor } from "../data";
 import { EXPERIENCE_OPTIONS, optionLabel, zipOptions } from "../stableOptions";
 import { getPlanList } from "@/constants/pricingData";
 import { cardLaunch, cardPrice, type LaunchPriceMap } from "@/lib/pricing/cardPrice";
-import { BILLING_LABEL_AR, BILLING_LABEL_EN, type Cycle } from "@/lib/pricing/priceBook";
+import { BILLING_LABEL_AR, BILLING_LABEL_EN, bookEntry, type Cycle } from "@/lib/pricing/priceBook";
+// L-31 (owner package 12-11): the lawyer's and the firm's plans step, two levels.
+import PlansStep from "@/components/pricing/PlansStep";
+import type { PlansCategory, PlansChoice } from "@/lib/pricing/plansStep";
 import {
   FREE_SIGNUP_PLAN,
   planCycleFor,
@@ -587,10 +590,13 @@ function signupCards(providerType: ProviderType, isAr: boolean, cycle: Cycle, la
   return cards;
 }
 
-/** The name step 5 shows for the chosen card (the plan's name on /pricing). */
+/**
+ * The name step 5 shows for the chosen card (the plan's name on /pricing).
+ * L-31: a library pass is on no role's /pricing tab — its book name.
+ */
 export function signupPlanName(providerType: ProviderType, planId: string, isAr: boolean): string {
   if (planId === FREE_SIGNUP_PLAN || !providerType) return freeCardFor(providerType, isAr).name;
-  return getPlanList(providerPlanAudience(providerType), isAr).find((p) => p.id === planId)?.name ?? planId;
+  return getPlanList(providerPlanAudience(providerType), isAr).find((p) => p.id === planId)?.name ?? (isAr ? bookEntry(planId)?.labelAr : undefined) ?? planId;
 }
 
 export function Step4({
@@ -707,6 +713,41 @@ export function Step4({
         })}
       </div>
       <p className="mt-3 text-center text-xs text-ink-faint dark:text-gray-500">
+        {isAr ? "لا يلزم بطاقة ائتمانية للحساب المجاني" : "No credit card required for the free account"}
+      </p>
+    </motion.div>
+  );
+}
+
+// ─── Step 4 (lawyer, law firm): the plans step ────────────────────────────────
+// L-31 (owner package 12-11): two levels — what he wants, then its duration,
+// team size or point pack — and the guest code box (src/lib/pricing/plansStep.ts,
+// src/components/pricing/PlansStep.tsx). The other roles keep Step4 above.
+export function Step4Plans({
+  isAr,
+  category,
+  choice,
+  entryChoice,
+  onChoice,
+}: {
+  isAr: boolean;
+  category: PlansCategory;
+  choice: PlansChoice;
+  entryChoice: PlansChoice | null;
+  onChoice: (choice: PlansChoice) => void;
+}) {
+  return (
+    <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ type: "spring", stiffness: 300, damping: 28 }}>
+      <h2 className="font-brand text-2xl font-bold text-ink">
+        {isAr ? "اختر باقتك" : "Choose Your Plan"}
+      </h2>
+      <p className="mt-2 mb-5 text-sm text-ink-muted dark:text-gray-400">
+        {isAr
+          ? "يبدأ حسابك مجانيًا، ويبدأ اشتراك الباقة المدفوعة بعد إتمام الدفع"
+          : "Your account starts free; a paid plan starts once it is paid"}
+      </p>
+      <PlansStep category={category} isAr={isAr} choice={choice} entryChoice={entryChoice} onChoice={onChoice} />
+      <p className="mt-4 text-center text-xs text-ink-faint dark:text-gray-500">
         {isAr ? "لا يلزم بطاقة ائتمانية للحساب المجاني" : "No credit card required for the free account"}
       </p>
     </motion.div>
