@@ -252,13 +252,14 @@ type RedeemResult =
   | "signed-out";
 
 /** l18 (LIVE-13): POST /api/v1/coupons/redeem — the same box as /dashboard/billing (RedeemCodeBox). */
-async function redeemCode(code: string): Promise<RedeemResult> {
+// L-30 (owner package 12-10): the page's item and billing ride along, so a code for another product is named, not activated
+async function redeemCode(code: string, itemId: string, billing: Billing): Promise<RedeemResult> {
   let res: Response;
   try {
     res = await fetch("/api/v1/coupons/redeem", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, itemId, billing }),
       cache: "no-store",
     });
   } catch {
@@ -515,7 +516,7 @@ export default function MoyasarCheckout({
     setCouponChecking(true);
     redeemInFlight.current = true;
     try {
-      const result = await redeemCode(grantCode);
+      const result = await redeemCode(grantCode, itemId, billing);
       if (activated.current) return;
       if (result === "signed-out") {
         router.push(loginHref());

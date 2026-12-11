@@ -47,6 +47,7 @@ import {
 } from "@/lib/payments/founderDiscount";
 import { FOUNDER_TERMS_VERSION } from "@/lib/founder/founderTerms";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
+import { libraryPurchaseRefusedBy, libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, GATED_LIBRARY_PLAN_REFS } from "@/lib/library/pointsGate";
 import { readLibraryMinPoints } from "@/lib/library/pointsGateServer";
 import { aiToolPointRange } from "@/lib/ai/toolPointsDisplay";
@@ -267,6 +268,21 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       console.warn("[checkout] reading the library grants threw");
     }
   }
+  // L-08 (owner package 12-10): a library pass bought while a library grant
+  // runs starts when the latest one ends (library_grant_access stacks it) —
+  // said before paying. Not for a shorter pass (the POST refuses it) nor the
+  // laws offer. A failed read shows nothing extra: the POST decides.
+  let libraryStacksAfter: string | null = null;
+  if (item.kind === "library" && !isLawsOffer) {
+    try {
+      const lib = await readFreeLibraryHolds(await createServiceClient(), user.id, new Date());
+      if (lib.ok && libraryPurchaseRefusedBy(lib.holds, item.libraryDays ?? Number.NaN) === null) {
+        libraryStacksAfter = libraryStacksAfterAr(lib.latestEndsAt);
+      }
+    } catch {
+      console.warn("[checkout] reading the library grants for the start date threw");
+    }
+  }
   const itemNotes = checkoutItemNotes(item, {
     libraryMinPoints,
     libraryQuestionPoints: aiToolPointRange("library-assistant")[1],
@@ -368,6 +384,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             {founderDiscountLabelAr(founderBps)}: − {formatHalalas(founderHalalas)}
           </p>
         ) : null}
+        {libraryStacksAfter ? (
+          <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+            {libraryStacksAfter}
+          </p>
+        ) : null}
 
         {notes.length > 0 ? (
           <ul className="mt-5 space-y-2 text-sm text-zinc-700 dark:text-zinc-300">
@@ -383,6 +404,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
 
         <div className="mt-7">
           <MoyasarCheckout
+            key={`${parsed.itemId}|${parsed.billing}|${initialCoupon ?? ""}`}
             itemId={parsed.itemId}
             billing={parsed.billing}
             couponsEnabled={couponFieldShown(item, couponsReady)}

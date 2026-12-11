@@ -429,6 +429,14 @@ const PLAN50_ROW = {
   excluded_kinds: ["topup"],
 };
 const NEWCLIENT_ROW = { ...PLAN50_ROW, code: "NEWCLIENT", discount_value: 75, min_order_amount: 300, excluded_kinds: ["plan", "library", "topup"] };
+/** L-30 (owner package 12-10): the not-for-item answer carries a link — the one kind a code is left for, else /pricing. */
+const NOT_FOR_ITEM_BODY = { error: "كود الخصم لا ينطبق على هذا المنتج", href: "/pricing", hrefLabel: "اذهب إلى الباقات" };
+const SERVICES_ONLY_BODY = {
+  error: "هذا الكود لا ينطبق على هذا المنتج، وهو مخصّص لـ«الخدمات». لم يُستهلك الكود، ويمكنك استخدامه هناك.",
+  code: "coupon_wrong_place",
+  href: "/services",
+  hrefLabel: "اذهب إلى «الخدمات»",
+};
 /** Owner ٤٣٦: NZAMY50 after 20261107_50 — single services only. */
 const NZAMY50_ROW = { ...PLAN50_ROW, code: "NZAMY50", excluded_kinds: ["topup", "plan", "library"] };
 
@@ -608,7 +616,9 @@ test("coupon: never on a point top-up, and NEWCLIENT / NZAMY50 (single services,
       input({ itemId, billing, couponCode: row.code }),
     );
     assert.equal(r.status, 400, itemId);
-    assert.deepEqual(r.body, { error: "كود الخصم لا ينطبق على هذا المنتج" }, itemId);
+    // L-30 (owner package 12-10): a services-only code names «الخدمات» and links there;
+    // PLAN50 (three kinds open) keeps the generic sentence, now with the /pricing link
+    assert.deepEqual(r.body, row === PLAN50_ROW ? NOT_FOR_ITEM_BODY : SERVICES_ONLY_BODY, itemId);
     assert.equal(inserts(log).length, 0, itemId);
     assert.equal(m.intents.length, 0, itemId);
   }
@@ -626,7 +636,7 @@ test("coupon: ٢٧٩ no stacking — an item at a RUNNING launch price takes no 
       input({ itemId: "ind-preventive", billing: "yearly", couponCode: "PLAN50" }),
     );
     assert.equal(r.status, 400);
-    assert.deepEqual(r.body, { error: "كود الخصم لا ينطبق على هذا المنتج" });
+    assert.deepEqual(r.body, NOT_FOR_ITEM_BODY);
     assert.equal(inserts(log).length, 0);
   }
   for (const now of [NOW, AFTER_LAUNCH]) {
@@ -830,7 +840,7 @@ test("S6: excluded_items — the named item is refused (400 «لا ينطبق ع
       input({ itemId: "ind-preventive", billing: "yearly", couponCode: "PLAN50" }),
     );
     assert.equal(r.status, 400);
-    assert.deepEqual(r.body, { error: "كود الخصم لا ينطبق على هذا المنتج" });
+    assert.deepEqual(r.body, NOT_FOR_ITEM_BODY);
     assert.equal(inserts(log).length, 0);
     assert.equal(m.intents.length, 0);
   }

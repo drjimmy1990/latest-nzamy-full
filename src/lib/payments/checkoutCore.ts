@@ -160,15 +160,16 @@ import {
   staleOrderClosable,
   type OpenCouponOrderRow,
 } from "./couponServer.ts";
-import { applyDiscount, COUPON_INVALID_AR, COUPON_NOT_FOR_ITEM_AR, COUPONS_UNAVAILABLE_AR } from "./couponRules.ts";
+import { applyDiscount, COUPON_INVALID_AR, COUPONS_UNAVAILABLE_AR } from "./couponRules.ts";
 import { isFullDiscount } from "./fullDiscount.ts";
+import { trialWrongPlaceReply } from "./couponWrongPlace.ts";
 import {
   ALREADY_ENTITLED_CODE,
   alreadyEntitledLibraryAr,
   alreadyEntitledPlanAr,
   grantedPlanHeld,
-  libraryPurchaseBlockedBy,
-  longerLibraryPassOnSale,
+  libraryPassAtLeastOnSale,
+  libraryPurchaseRefusedBy,
   readFreeLibraryHolds,
 } from "./alreadyEntitled.ts";
 import { activateFullDiscountWith, testAccountActivationRefusal, type FreeActivationResponse } from "./freeActivationCore.ts";
@@ -624,7 +625,8 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     const trial = await findLibraryTrialCampaign(admin, input.couponCode);
     if (trial.failed) return fail(503, LIBRARY_TRIAL_UNAVAILABLE_AR);
     if (trial.row) {
-      if (known.id !== trial.row.plan_ref || input.billing !== LIBRARY_TRIAL_BILLING) return fail(400, COUPON_NOT_FOR_ITEM_AR);
+      // L-23 (owner package 12-10): name the campaign's plan and link to it — nothing redeemed
+      if (known.id !== trial.row.plan_ref || input.billing !== LIBRARY_TRIAL_BILLING) return trialWrongPlaceReply(trial.row);
       if (userType !== "lawyer") return libraryTrialArticle18Reply(userType);
       if (deps.libraryAccountAllowed) {
         let open = false;
@@ -725,11 +727,15 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // not LONGER than that grant: refused before any price or write. A longer
   // pass is an upgrade and is sold at once; a paid grant still renews early
   // (stacking is deliberate, decision 2).
+  // L-08 (owner package 12-10): only a SHORTER pass is refused now; the same
+  // length is sold too and, like a longer one, starts when the grant ends
+  // (library_grant_access stacks it). The double activation of the same free
+  // code stays refused at 3b (already_redeemed) and in the box.
   if (known.kind === "library" && known.id !== LAWS_OFFER_ITEM_ID) {
     const lib = await readFreeLibraryHolds(admin, user.id, deps.now?.() ?? new Date());
     if (!lib.ok) return fail(503, CHECKOUT_FAILED_AR);
-    const blocked = libraryPurchaseBlockedBy(lib.holds, known.libraryDays ?? Number.NaN);
-    if (blocked) return alreadyEntitledReply(alreadyEntitledLibraryAr(blocked.endsAt, longerLibraryPassOnSale(blocked.days, catalog)));
+    const blocked = libraryPurchaseRefusedBy(lib.holds, known.libraryDays ?? Number.NaN);
+    if (blocked) return alreadyEntitledReply(alreadyEntitledLibraryAr(blocked.endsAt, libraryPassAtLeastOnSale(blocked.days, catalog)));
   }
 
   // 3. the price — on the request's clock, so a launch price (owner ٣٠٣) is

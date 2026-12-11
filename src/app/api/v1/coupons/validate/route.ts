@@ -7,6 +7,7 @@ import { validateCouponWith } from "@/lib/payments/couponServer";
 import { readVatRegistered } from "@/lib/payments/vatStatus";
 import { quote, vatPercentFor } from "@/lib/payments/catalog";
 import { findLibraryTrialCampaign, libraryTrialPreview } from "@/lib/library/libraryTrialCore";
+import { trialWrongPlaceReply } from "@/lib/payments/couponWrongPlace";
 import { COUPON_INVALID_AR, COUPONS_UNAVAILABLE_AR, normalizeCouponCode } from "@/lib/payments/couponRules";
 
 /**
@@ -98,6 +99,8 @@ export async function POST(request: NextRequest) {
       userType: typeof userType === "string" ? userType : null,
       listNet: q.ok ? q.netHalalas : null,
       now,
+      // L-23: another item names the campaign's plan, with its one-click checkout
+      notForItem: trialWrongPlaceReply(trial.row).body,
     });
     return reply(preview.body, preview.status);
   }

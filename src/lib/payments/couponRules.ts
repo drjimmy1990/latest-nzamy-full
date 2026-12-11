@@ -160,10 +160,14 @@ const MAX_PCT = 100;
 /** The column's default (owner ١٥٥) — used when a row's cap cannot be read. */
 const DEFAULT_PCT = 25;
 
-/** l18 (LIVE-13): a free-plan / points code a buyer could redeem now — active, dated, uses left, his account type. */
+/**
+ * l18 (LIVE-13): a free-plan / points code a buyer could redeem now — active,
+ * dated, uses left, his account type. L-30 (owner package 12-10): a
+ * library-days / days + points code too (the gift box redeems them).
+ */
 export function grantCodeOpen(row: CouponRow | null | undefined, ctx: { userType: string | null; now: Date }): boolean {
   if (!row || row.active !== true) return false;
-  if (row.discount_type !== "plan_upgrade" && row.discount_type !== "points_grant") return false;
+  if (!["plan_upgrade", "points_grant", "library_days", "bundle_grant"].includes(row.discount_type)) return false;
   const now = ctx.now.getTime();
   if (row.valid_from && Date.parse(row.valid_from) > now) return false;
   if (row.valid_until && Date.parse(row.valid_until) < now) return false;

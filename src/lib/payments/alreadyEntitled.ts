@@ -44,6 +44,21 @@
  * that stands "same" or "lower" against it is refused: 409 {code:
  * already_entitled, already_entitled: true}, nothing written, no intent.
  *
+ * L-08 (owner package 12-10; his directive of 2026-12-09, line 35 — it
+ * replaces decision 1 for LIBRARY passes): any subscriber (a gift, the
+ * LAWYER30 month, the founder year, a paid pass) may buy a library pass of
+ * the SAME length or longer at will; it stacks after the current end
+ * (library_grant_access: the latest end of every live grant). So checkout's
+ * step 2e refuses only a SHORTER pass (libraryPurchaseRefusedBy) — «مساويةً
+ * في المستوى أو أطول». Plans are unchanged (grantedPlanHeld): the decision
+ * speaks of «باقة مكتبة» only. libraryPurchaseBlockedBy keeps the older
+ * "same or shorter" rule for ONE caller: the supersede after a box
+ * activation (supersedeAfterActivation.ts, review I2) still closes an order
+ * of the same pass opened BEFORE the free code — the accidental double of
+ * the D2 incident, which the owner keeps refused. The buyer is told before
+ * paying when the new pass starts (libraryStacksAfterAr, the latest end that
+ * readFreeLibraryHolds reads in the same query).
+ *
  * Kept on purpose:
  *   - inside the last RENEWAL_WINDOW_DAYS the free grant may be renewed: the
  *     purchase stacks after it (library_grant_access / planWindow), the same
@@ -78,16 +93,27 @@ const WINDOW_MS = RENEWAL_WINDOW_DAYS * DAY_MS;
 export const FOUNDER_LIBRARY_PLAN_REF = "lib-founder";
 
 /**
- * The library refusal. `canBuyLonger`: a longer pass is on sale than the
- * grant that refuses (decision 1) — said only when it is true.
+ * The library refusal of a SHORTER pass (L-08). `canBuySameOrLonger`: a pass
+ * at least as long as the grant that refuses is on sale
+ * (libraryPassAtLeastOnSale) — said only when it is true.
  */
-export function alreadyEntitledLibraryAr(endsAt: string, canBuyLonger = true): string {
+export function alreadyEntitledLibraryAr(endsAt: string, canBuySameOrLonger = true): string {
   const date = libraryEndsAtAr(endsAt);
   const until = date ? ` حتى ${date}` : "";
-  const open = canBuyLonger
-    ? "ويمكنك الآن شراء اشتراك أطول مدة، أو التجديد خلال الأيام السبعة الأخيرة قبل انتهائه."
+  const open = canBuySameOrLonger
+    ? "ويمكنك الآن شراء اشتراك بالمدة نفسها أو أطول، فيبدأ بعد انتهاء اشتراكك الحالي، أو التجديد خلال الأيام السبعة الأخيرة قبل انتهائه."
     : "ويمكنك التجديد خلال الأيام السبعة الأخيرة قبل انتهائه.";
-  return `اشتراكك في المكتبة القانونية مفعّل بالفعل${until}، فلا حاجة إلى شراء اشتراك بالمدة نفسها أو أقصر الآن. ${open}`;
+  return `اشتراكك في المكتبة القانونية مفعّل بالفعل${until}، فلا يُباع الآن اشتراك أقصر منه. ${open}`;
+}
+
+/**
+ * L-08: before paying, when the new pass starts — after the end of his
+ * current library (`latestEndsAt`, readFreeLibraryHolds). Null without a
+ * readable date (nothing is said).
+ */
+export function libraryStacksAfterAr(latestEndsAt: string | null | undefined): string | null {
+  const date = libraryEndsAtAr(latestEndsAt);
+  return date ? `يبدأ هذا الاشتراك بعد انتهاء اشتراكك الحالي في المكتبة، في ${date}، وتُضاف مدته كاملة.` : null;
 }
 
 export function alreadyEntitledPlanAr(endsAt: string): string {
@@ -197,6 +223,52 @@ export function libraryPurchaseBlockedBy(holds: readonly FreeLibraryHold[], boug
   return best ? { endsAt: best.hold.endsAt, days: best.hold.days } : null;
 }
 
+/**
+ * L-08 — checkout's step 2e: the hold that refuses a pass of `boughtDays`
+ * only when the pass is SHORTER than it (stands "lower"); the same length and
+ * longer are sold and stack. Among the refusing holds, the one that ends
+ * last; null = the pass may be sold. An unknown `boughtDays` is never guessed
+ * long enough: every hold refuses it. Pure.
+ */
+export function libraryPurchaseRefusedBy(holds: readonly FreeLibraryHold[], boughtDays: number): FreeLibraryHold | null {
+  let best: { ms: number; hold: FreeLibraryHold } | null = null;
+  for (const h of holds) {
+    const standing = purchaseStanding({ line: "library", days: boughtDays }, { line: "library", days: h.days });
+    if (standing === "higher" || standing === "same") continue;
+    const ms = Date.parse(h.endsAt);
+    if (!best || ms > best.ms) best = { ms, hold: h };
+  }
+  return best ? { endsAt: best.hold.endsAt, days: best.hold.days } : null;
+}
+
+/** L-08: is a library pass at least `days` long on sale (the refusal's «بالمدة نفسها أو أطول» line)? */
+export function libraryPassAtLeastOnSale(
+  days: number,
+  catalog: Readonly<Record<string, PayableItem>> = PAYABLE_ITEMS,
+): boolean {
+  return Object.values(catalog).some(
+    (i) => i.kind === "library" && i.onSale && i.id !== LAWS_OFFER_ITEM_ID && typeof i.libraryDays === "number" && i.libraryDays >= days,
+  );
+}
+
+/**
+ * L-08: where a new library grant starts — the latest end among the user's
+ * live grants (not revoked, ending after `now`), of ANY source and whether
+ * running or stacked: library_grant_access's own rule (20261030_65,
+ * stackedGrantWindow). Null when none. Pure.
+ */
+export function libraryStackStartsAt(rows: readonly FreeLibraryGrantRow[] | null | undefined, now: Date): string | null {
+  const t = now.getTime();
+  let best: { ms: number; endsAt: string } | null = null;
+  for (const r of rows ?? []) {
+    if (!r || r.revoked_at || typeof r.ends_at !== "string") continue;
+    const e = Date.parse(r.ends_at);
+    if (!Number.isFinite(e) || e <= t) continue;
+    if (!best || e > best.ms) best = { ms: e, endsAt: r.ends_at };
+  }
+  return best ? best.endsAt : null;
+}
+
 /** Is a library pass LONGER than `days` on sale (the refusal's «اشترِ أطول» line)? */
 export function longerLibraryPassOnSale(
   days: number,
@@ -209,15 +281,16 @@ export function longerLibraryPassOnSale(
 
 /**
  * The IO half for a library pass: the user's live grants (not revoked, not
- * ended), as holds. {ok: false} = could not tell — the caller answers 503
- * rather than guess. A missing library_access_grants table (20261019_10 not
- * run) is no grant.
+ * ended), as holds, and (L-08) where a new pass would start — the latest end
+ * among them all (libraryStackStartsAt). {ok: false} = could not tell — the
+ * caller answers 503 rather than guess. A missing library_access_grants
+ * table (20261019_10 not run) is no grant.
  */
 export async function readFreeLibraryHolds(
   admin: SupabaseClient,
   userId: string,
   now: Date,
-): Promise<{ ok: true; holds: FreeLibraryHold[] } | { ok: false }> {
+): Promise<{ ok: true; holds: FreeLibraryHold[]; latestEndsAt: string | null } | { ok: false }> {
   const { data, error } = await admin
     .from("library_access_grants")
     .select("id, source, plan_ref, starts_at, ends_at, revoked_at")
@@ -226,12 +299,12 @@ export async function readFreeLibraryHolds(
     .gt("ends_at", now.toISOString())
     .limit(50);
   if (error) {
-    if (isMissingLibraryGrantsTable(error.code)) return { ok: true, holds: [] };
+    if (isMissingLibraryGrantsTable(error.code)) return { ok: true, holds: [], latestEndsAt: null };
     console.error("[payments/checkout] reading the library grants failed:", error.code);
     return { ok: false };
   }
   const rows = Array.isArray(data) ? (data as FreeLibraryGrantRow[]) : [];
-  return { ok: true, holds: freeLibraryHolds(rows, now) };
+  return { ok: true, holds: freeLibraryHolds(rows, now), latestEndsAt: libraryStackStartsAt(rows, now) };
 }
 
 // ── plans ────────────────────────────────────────────────────────────────────

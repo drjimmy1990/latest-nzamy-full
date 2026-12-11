@@ -188,7 +188,8 @@ test("review I3: a late reply never leaves the success state — every await in 
   assert.match(start, /await startCheckout\([^)]*\);\s*if \(activated\.current\) return;/);
   // the code box's redeem and preview: the same after their await
   const redeem = fnBody("async function onRedeemGrantCode()", "const ready =");
-  assert.match(redeem, /await redeemCode\(grantCode\);\s*if \(activated\.current\) return;/);
+  // L-30: the page's item and billing ride along (couponWrongPlace.test.ts)
+  assert.match(redeem, /await redeemCode\(grantCode, itemId, billing\);\s*if \(activated\.current\) return;/);
   const apply = fnBody("async function onApplyCoupon(", "function onRemoveCoupon");
   assert.match(apply, /await checkCoupon\(code, itemId, billing\);\s*if \(activated\.current\) return;/);
   // the intent refresh after its await, and a late Moyasar failure (idle) after an activation
