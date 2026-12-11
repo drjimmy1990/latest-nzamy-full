@@ -167,8 +167,8 @@ import {
   alreadyEntitledLibraryAr,
   alreadyEntitledPlanAr,
   grantedPlanHeld,
-  libraryPurchaseBlockedBy,
-  longerLibraryPassOnSale,
+  libraryPassAtLeastOnSale,
+  libraryPurchaseRefusedBy,
   readFreeLibraryHolds,
 } from "./alreadyEntitled.ts";
 import { activateFullDiscountWith, testAccountActivationRefusal, type FreeActivationResponse } from "./freeActivationCore.ts";
@@ -725,11 +725,15 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // not LONGER than that grant: refused before any price or write. A longer
   // pass is an upgrade and is sold at once; a paid grant still renews early
   // (stacking is deliberate, decision 2).
+  // L-08 (owner package 12-10): only a SHORTER pass is refused now; the same
+  // length is sold too and, like a longer one, starts when the grant ends
+  // (library_grant_access stacks it). The double activation of the same free
+  // code stays refused at 3b (already_redeemed) and in the box.
   if (known.kind === "library" && known.id !== LAWS_OFFER_ITEM_ID) {
     const lib = await readFreeLibraryHolds(admin, user.id, deps.now?.() ?? new Date());
     if (!lib.ok) return fail(503, CHECKOUT_FAILED_AR);
-    const blocked = libraryPurchaseBlockedBy(lib.holds, known.libraryDays ?? Number.NaN);
-    if (blocked) return alreadyEntitledReply(alreadyEntitledLibraryAr(blocked.endsAt, longerLibraryPassOnSale(blocked.days, catalog)));
+    const blocked = libraryPurchaseRefusedBy(lib.holds, known.libraryDays ?? Number.NaN);
+    if (blocked) return alreadyEntitledReply(alreadyEntitledLibraryAr(blocked.endsAt, libraryPassAtLeastOnSale(blocked.days, catalog)));
   }
 
   // 3. the price — on the request's clock, so a launch price (owner ٣٠٣) is
