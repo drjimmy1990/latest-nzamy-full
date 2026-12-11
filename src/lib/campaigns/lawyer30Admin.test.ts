@@ -175,6 +175,11 @@ test("before the start, after the end, in the paid stages, and with no campaign 
   assert.match(paid.stageAr, /١٥٠/);
   assert.match(paid.stageAr, /٣٠٠/);
   assert.match(paid.stageAr, /١٨ يناير ٢٠٢٧/);
+  // l30 (owner package v3 12-11): paid150 with no paid300 date set — no end, no promise of «ثم ٣٠٠»
+  const open150 = lawyer30PhaseView(null, { stage: "paid150", startsAt: CAMPAIGN.startsAt, endsAt: null }).stageAr;
+  assert.match(open150, /^المرحلة الحالية: .*١٥٠/);
+  assert.match(open150, /، ولم يُحدَّد بعد موعد الانتقال إلى .*٣٠٠/);
+  assert.doesNotMatch(open150, /حتى|، ثم /);
   assert.match(lawyer30PhaseView(null, { stage: "paid300", startsAt: CAMPAIGN.startsAt, endsAt: null }).stageAr, /٣٠٠/);
   assert.match(lawyer30PhaseView(null, { stage: "legacy", startsAt: null, endsAt: null }).codeAr, /غير مُعدّة/);
   assert.match(lawyer30PhaseView(null, { stage: "legacy", startsAt: null, endsAt: null }).stageAr, /لم يُحدَّد/);

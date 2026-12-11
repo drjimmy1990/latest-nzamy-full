@@ -29,8 +29,10 @@ test("reads the campaign by its slug constant, never a literal code, and writes 
   assert.match(ROUTE, /\.in\("id", grantIds\.slice\(i, i \+ GRANT_CHUNK\)\)/);
 });
 
-test("review I4: the stage-1 start is read here and a failed read is a 503, never «not set yet»", () => {
-  assert.match(ROUTE, /from\("platform_settings"\)\s*\.select\("value"\)\s*\.eq\("key", LAWS_OFFER_STAGE1_SETTING_KEY\)/);
+test("review I4: the stage dates are read here and a failed read is a 503, never «not set yet»", () => {
+  // l30 (owner package v3 12-11): the three keys — stage-1 start, paid150 start, paid300 start — in one read
+  assert.match(ROUTE, /from\("platform_settings"\)\s*\.select\("key, value"\)\s*\.in\("key", \[\.\.\.LAWS_OFFER_STAGE_SETTING_KEYS\]\)/);
+  assert.match(ROUTE, /lawsOfferStageFromSetting\(lawsOfferStageSettingsFromRows\(setting\.data\), now\)/);
   assert.match(ROUTE, /if \(setting\.error\) return NextResponse\.json\(\{ error: UNAVAILABLE \}, \{ status: 503 \}\);/);
   assert.match(ROUTE, /lawsOfferStageFromSetting\(/);
   assert.doesNotMatch(ROUTE, /readLawsOfferStage\(/);

@@ -5,11 +5,11 @@
  *
  *   legacy   → null everywhere: the pages render exactly as before l28.
  *   free     → the page as today (LAWYER30, 0 SAR) plus the price-rise line
- *              and the countdown's label (lawsOfferFreeStageCopy). The owner's
- *              «لمدة ١٠ أيام فقط» only once stage 1 has begun; before that the
- *              free month already runs (since 1 Dec) and the countdown shows
- *              more than ten days, so the line names the last day instead.
- *   paid150  → the owner's stage-2 hero, CTA to checkout, countdown label;
+ *              and the countdown's label (lawsOfferFreeStageCopy), naming the
+ *              free stage's last day (l30, owner package v3 12-11: the stage
+ *              lengths are gone — free until 31 Dec 2026, an admin setting).
+ *   paid150  → the owner's stage-2 hero, CTA to checkout, and — only once the
+ *              admin set the paid300 date — its end and countdown label;
  *   paid300  → the owner's stage-3 hero and CTA, no countdown.
  *
  * Every amount comes from the price book (catalog.quoteLawsOffer — the price
@@ -111,6 +111,10 @@ export interface LawsOfferFreeStageCopy {
  * Fix round 1 (review M3): `vatPercent` (readLawsOfferVatPercent / the stage
  * API's) — 0 says the bare price, anything else «… + الضريبة» (as quote():
  * unknown is 15), so the line never promises less than checkout charges.
+ * l30 (owner package v3 12-11): the stage lengths are gone — the free end is
+ * the admin's paid150 start (31 Dec 2026 inclusive), not «١٠ أيام», and paid150
+ * has no length until the 300 date is set — so the line is always the dated
+ * one, whatever the day. `nowMs` stays for the callers; it no longer decides.
  */
 export function lawsOfferFreeStageCopy(
   info: LawsOfferStageInfo,
@@ -124,19 +128,11 @@ export function lawsOfferFreeStageCopy(
   const next = net && vatPercent !== 0 ? `${net} + الضريبة` : net;
   const fixed = stageNetAr("paid300", catalog);
   if (!next || !fixed) return null;
-  const started = nowMs >= Date.parse(info.startsAt);
   const until = freeLastDayAr ? `حتى نهاية يوم ${freeLastDayAr} بتوقيت الرياض` : "لفترة محدودة";
   const faq = {
     q: LAWS_OFFER_FAQ_PRICE_Q,
-    a: `العرض اليوم بـ ٠ ر.س ${until}، ثم ${net} قبل الضريبة لمدة شهر واحد، ثم يثبت السعر على ${fixed} قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.`,
+    a: `العرض اليوم بـ ٠ ر.س ${until}، ثم ${net} قبل الضريبة، ثم يثبت السعر على ${fixed} قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.`,
   };
-  if (started) {
-    return {
-      heroLineAr: `المرحلة الترحيبية الأولى: سارٍ مجاناً لمدة ١٠ أيام فقط — يرتفع السعر بعدها تلقائياً إلى ${next}`,
-      countdownLabelAr: `المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ${next}`,
-      faq,
-    };
-  }
   return {
     heroLineAr: `المرحلة الترحيبية الأولى: سارٍ مجاناً ${until} — يرتفع السعر بعدها تلقائياً إلى ${next}`,
     countdownLabelAr: `المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ${next}`,
@@ -390,9 +386,10 @@ export function lawsOfferPaidCopy(input: LawsOfferPaidCopyInput): LawsOfferPaidC
     badgeAr: is150 ? null : "السعر الترحيبي الثابت (متاح لمرة واحدة عند التسجيل لكل محامٍ مرخّص جديد)",
     headlineAr,
     leadAr: is150
-      ? `عرض المرحلة الثانية لمدة شهر واحد (٣٠ يوماً)، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ${fixed}.`
+      ? `عرض المرحلة الثانية${until}، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ${fixed}.`
       : "عرض ثابت لمرة واحدة فقط عند التسجيل للمحامي المرخّص: تشمل صياغة مذكرة كاملة عبر الصائغ القانوني + اشتراك ٣٠ يوماً في المكتبة القانونية بلا تجديد تلقائي.",
-    countdownLabelAr: is150 ? `المرحلة ٢ (سعر ${priceAr} لمدة شهر واحد): متبقٍ على التثبيت الدائم بسعر ${fixed}` : null,
+    // l30: paid150 ends only at the admin's paid300 date — no date set, no countdown
+    countdownLabelAr: is150 && until ? `المرحلة ٢ (سعر ${priceAr}): متبقٍ على التثبيت الدائم بسعر ${fixed}` : null,
     ctaAr: is150 ? `اشترك بالعرض الترحيبي (${priceAr}) الآن` : `فعّل الباقة الترحيبية (${priceAr}) الآن`,
     ctaHref: LAWS_OFFER_CHECKOUT_HREF,
     stepAr: {

@@ -146,7 +146,9 @@ export function lawyer30PhaseView(campaign: LibraryTrialCampaign | null, info: L
   const p300 = stagePriceAr("paid300") ?? "المرحلة المدفوعة الثانية";
   let stageAr: string;
   if (info.stage === "free") stageAr = `المرحلة الحالية: مجانية بالكود${until ? ` حتى ${until}` : ""}، ثم ${p150}`;
-  else if (info.stage === "paid150") stageAr = `المرحلة الحالية: ${p150}${until ? ` حتى ${until}` : ""}، ثم ${p300}`;
+  // l30 (owner package v3 12-11): no automatic 300 — with no paid300 date set, say so instead of «ثم ٣٠٠»
+  else if (info.stage === "paid150")
+    stageAr = until ? `المرحلة الحالية: ${p150} حتى ${until}، ثم ${p300}` : `المرحلة الحالية: ${p150}، ولم يُحدَّد بعد موعد الانتقال إلى ${p300}`;
   else if (info.stage === "paid300") stageAr = `المرحلة الحالية: ${p300}`;
   else stageAr = "لم يُحدَّد موعد بدء مراحل العرض بعد";
   return { codeAr, codeOpen, stageAr };
