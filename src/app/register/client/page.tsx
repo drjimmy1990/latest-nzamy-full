@@ -55,6 +55,9 @@ import { pendingBillingOrNull, savePendingPlanChoice, sessionStorageOrNull } fro
 // Batch l15: a new account confirms its mobile by WhatsApp before anything else.
 import { phoneOtpRequiredNow } from "@/lib/phoneOtp/phoneOtpClient";
 import { trackEventOnce } from "@/lib/analytics/track";
+// Owner 11-Dec: the visitor's choice (`?next=`) survives the sign-up.
+import { nextForPlan, nextFromSearch, signInHrefForNext, verifyPhoneHrefForNext, withNext } from "@/lib/auth/signupNext";
+import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
 
 // The /pricing audience whose plans a given account type can sign up for.
 const AUDIENCE_BY_CLIENT_TYPE: Record<NonNullable<ClientType>, AudienceTab> = {
@@ -89,6 +92,11 @@ export default function RegisterClientPage() {
   const [planParam, setPlanParam] = useState<string | null>(null);
   // LIVE-04 (batch l18): the cycle /pricing showed (?billing=), kept with the plan.
   const [billingParam, setBillingParam] = useState<string | null>(null);
+  // Owner 11-Dec: `?next=` — the choice the visitor came with (the checkout
+  // with item, billing and code, from /login or the chooser). It goes on to
+  // /verify-phone, to the sign-in links and back to the chooser, and is where
+  // a signed-in new account lands (signupNext.ts). It used to be dropped here.
+  const [nextParam, setNextParam] = useState<string | null>(null);
   // Whether signUp returned a live session. With email confirmation on it
   // does not, and an entitlement request would be refused (401) — Step4 then
   // says how to finish instead of offering a button that cannot work.
@@ -102,6 +110,7 @@ export default function RegisterClientPage() {
     const params = new URLSearchParams(window.location.search);
     setPlanParam(params.get("plan"));
     setBillingParam(pendingBillingOrNull(params.get("billing")));
+    setNextParam(nextFromSearch(window.location.search));
     const type = params.get("type") as ClientType;
     // "micro" was missing from this list while being a live option in Step1
     // (data.ts) and a live branch in the signup metadata below — so
@@ -122,6 +131,10 @@ export default function RegisterClientPage() {
   );
 
   const handleChange = (key: string, val: string) => setFormData((d) => ({ ...d, [key]: val }));
+
+  // «سجّل دخولك» for a visitor who already has an account: the choice, or —
+  // from a /pricing card, which names a plan and no next — the plan's checkout.
+  const signInHref = signInHrefForNext(nextParam ?? nextForPlan(planParam, billingParam));
 
   // UAT-REG-001. Same shape as register/provider/page.tsx:222 — the truthy-only
   // `formData.email` check that used to live below let `not-an-email` walk from
@@ -218,7 +231,7 @@ export default function RegisterClientPage() {
           {/* Bottom */}
           <div className="relative z-10 text-sm text-white/40">
             {isAr ? "مسجّل بالفعل؟" : "Already registered?"}{" "}
-            <a href="/login" className="text-gold hover:underline">{isAr ? "سجّل دخولك" : "Sign in"}</a>
+            <a href={signInHref} className="text-gold hover:underline">{isAr ? "سجّل دخولك" : "Sign in"}</a>
           </div>
         </div>
 
@@ -284,6 +297,7 @@ export default function RegisterClientPage() {
                     requestedPlan={BACKEND_MODE === "supabase" ? requestedPlan : null /* demo mode has no backend */}
                     canRequestNow={signupHasSession}
                     billing={billingParam}
+                    next={nextParam}
                   />
                 )}
               </AnimatePresence>
@@ -318,7 +332,7 @@ export default function RegisterClientPage() {
                     </button>
                   ) : (
                     <a
-                      href="/register"
+                      href={withNext("/register", nextParam)}
                       className="flex items-center gap-2 text-sm text-ink-muted hover:text-royal transition-colors dark:text-gray-400 dark:hover:text-gold"
                     >
                       {isAr ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
@@ -488,7 +502,17 @@ export default function RegisterClientPage() {
                             if (signUpData.session && (await phoneOtpRequiredNow())) {
                               // LIVE-04: /verify-phone sends the plan on to payment.
                               savePendingPlanChoice(sessionStorageOrNull(), requestedPlan?.id ?? planParam, billingParam);
-                              window.location.assign("/verify-phone");
+                              // Owner 11-Dec: …and the choice the visitor came with
+                              // (/verify-phone sends `next` on once the code is in).
+                              window.location.assign(verifyPhoneHrefForNext(nextParam));
+                              return;
+                            }
+
+                            // Owner 11-Dec: signed in, no code due — straight back
+                            // to the choice. Without a session (e-mail first) the
+                            // last step offers it («أكمل اختيارك»).
+                            if (signUpData.session && nextParam) {
+                              window.location.assign(nextParam);
                               return;
                             }
 
@@ -565,6 +589,18 @@ export default function RegisterClientPage() {
                         // for the onboarding wizard. Best-effort — sign-in goes
                         // ahead whether or not it was saved.
                         savePendingPlanChoice(sessionStorageOrNull(), planParam, billingParam);
+                        // Owner 11-Dec: the choice (`next`) rides the same
+                        // short-lived cookie as /login's Google sign-in
+                        // (postLoginCookie.ts); /auth/callback lands an
+                        // existing account on it. Best-effort.
+                        const stash = stashablePostLoginPath(nextParam);
+                        if (stash) {
+                          try {
+                            document.cookie = postLoginCookieAssignment(stash, window.location.protocol === "https:");
+                          } catch {
+                            // Cookies blocked: sign in anyway.
+                          }
+                        }
                         const supabase = createClient();
                         await supabase.auth.signInWithOAuth({
                           provider: "google",
@@ -584,7 +620,7 @@ export default function RegisterClientPage() {
                   </button>
                   <p className="mt-4 text-center text-xs text-ink-muted dark:text-gray-400">
                     {isAr ? "لديك حساب؟" : "Already have an account?"}{" "}
-                    <a href="/login" className="font-semibold text-royal hover:underline dark:text-gold">{isAr ? "سجّل دخولك" : "Sign in"}</a>
+                    <a href={signInHref} className="font-semibold text-royal hover:underline dark:text-gold">{isAr ? "سجّل دخولك" : "Sign in"}</a>
                   </p>
                 </div>
               )}

@@ -24,6 +24,7 @@
  */
 import { postLoginPath } from "./postLoginPath.ts";
 import { bookEntry } from "../pricing/priceBook.ts";
+import { pendingPlanHref } from "../pricing/signupPlan.ts";
 
 const BASE = "https://same-origin.invalid";
 const VERIFY_PHONE_PATH = "/verify-phone";
@@ -105,6 +106,20 @@ export function chooserHrefs(next: string | null): { client: string; provider: s
     client: withNext(form?.form === "client" ? `/register/client?type=${form.type}` : "/register/client", next),
     provider: withNext(form?.form === "provider" ? `/register/provider?type=${form.type}` : "/register/provider", next),
   };
+}
+
+/**
+ * A sign-up form opened from /pricing names a plan (`?plan=` / `?billing=`),
+ * not a next. Its «سجّل دخولك» link (a visitor who already has an account)
+ * used to lose it: the plan's checkout is that link's next. pendingPlanHref
+ * with the gateway taken as on — the checkout page itself says when payment
+ * is off. null for the free card, an unknown id, or no plan.
+ */
+export function nextForPlan(plan: string | null | undefined, billing: string | null | undefined): string | null {
+  const id = typeof plan === "string" ? plan.trim() : "";
+  if (!id) return null;
+  const href = pendingPlanHref({ plan: id, billing: billing ?? null }, true);
+  return href && href.startsWith("/checkout?") ? href : null;
 }
 
 /** A sign-up page's «سجّل دخولك». */

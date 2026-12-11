@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import {
   carriedNext,
   chooserHrefs,
+  nextForPlan,
   nextFromSearch,
   signInHrefForNext,
   signupFormForNext,
@@ -138,6 +139,16 @@ test("a sign-up page's «سجّل دخولك» and the code page carry next", ()
   assert.equal(verifyPhoneHrefForNext(null), "/verify-phone");
 });
 
+test("a plan from /pricing (no next) gives the sign-in link its checkout; nothing for the free card or an unknown id", () => {
+  assert.equal(nextForPlan("ind-ai", "yearly"), "/checkout?item=ind-ai&billing=yearly");
+  assert.equal(nextForPlan("lawyer-pro", "quarterly"), "/checkout?item=lawyer-pro&billing=quarterly");
+  assert.equal(nextForPlan("topup-100", null), "/checkout?item=topup-100&billing=once");
+  assert.equal(nextForPlan("free", null), null);
+  assert.equal(nextForPlan("no-such-plan", "yearly"), null);
+  assert.equal(nextForPlan(null, null), null);
+  assert.equal(nextForPlan("  ", "yearly"), null);
+});
+
 // ── the whole chain: checkout → sign-in → sign-up → code → the same checkout ──
 
 /** What src/app/checkout/page.tsx sends a guest to (pinned below). */
@@ -221,4 +232,22 @@ test("/register: the cards and the sign-in link carry next", () => {
   assert.match(page, /chooserHrefs\(/);
   assert.match(page, /signInHrefForNext\(/);
   assert.doesNotMatch(page, /href="\/register\/client"|href="\/register\/provider"|href="\/login"/);
+});
+
+test("/register/client: reads next, sends it to /verify-phone, to its sign-in links and back to the chooser", () => {
+  const page = read("../../app/register/client/page.tsx");
+  assert.match(page, /nextFromSearch\(/);
+  assert.match(page, /window\.location\.assign\(verifyPhoneHrefForNext\(nextParam\)\)/);
+  assert.doesNotMatch(page, /assign\("\/verify-phone"\)/);
+  assert.doesNotMatch(page, /href="\/login"|href="\/register"/);
+  // Signed in at once with no code due: straight back to the choice.
+  assert.match(page, /if \(signUpData\.session && nextParam\) \{\s*window\.location\.assign\(nextParam\);/);
+  // Signed out (e-mail first): the last step offers «أكمل اختيارك».
+  assert.match(page, /next=\{nextParam\}/);
+  const steps = read("../../app/register/client/components/Steps.tsx");
+  assert.match(steps, /أكمل اختيارك/);
+  // A /pricing plan (no next) still reaches the sign-in link as its checkout.
+  assert.match(page, /nextParam \?\? nextForPlan\(planParam, billingParam\)/);
+  // Google: the stash cookie, redirectTo still bare (pendingPlan.test.ts pins it)
+  assert.match(page, /postLoginCookieAssignment\(/);
 });
