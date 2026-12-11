@@ -1,7 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { getBillingWith, deleteCardWith, readReceiptWith, CARD_MODE_MISMATCH_AR, logBillingError } from "./billingCore.ts";
+import { getBillingWith, deleteCardWith, readReceiptWith, readOrderAsStaffWith, CARD_MODE_MISMATCH_AR, logBillingError } from "./billingCore.ts";
 import { fakeDb, has } from "./fakeDb.test-helper.ts";
 
 const USER = "user-a";
@@ -127,7 +127,7 @@ test("card lookup failures and thrown errors are logged once by code", async (t)
   logBillingError("TEST_ROUTE_1");
   assert.equal(logged(log).split("TEST_ROUTE_1").length - 1, 1);
 });
-test("receipt: the order through RLS, then only metadata->payment_method through the service client", async () => {
+test("receipt: the order through RLS, then only metadata->payment_method and ->seller_snapshot through the service client", async () => {
   const rls = fakeDb(() => ({ data: { id: CARD, status: "paid" } }));
   const admin = fakeDb(q => ({ data: q.table === "payment_orders" ? { payment_method: { last_four: "1111", type: "creditcard" } } : { value: {} } }));
   const result = await readReceiptWith(rls.client, admin.client, USER, CARD);
@@ -136,7 +136,7 @@ test("receipt: the order through RLS, then only metadata->payment_method through
   assert.ok(has(rls.log[0], "eq", "user_id", USER) && has(rls.log[0], "eq", "id", CARD));
   assert.ok(rls.log[0].columns && !/\bmetadata\b/.test(rls.log[0].columns));
   const meta = admin.log.find(q => q.table === "payment_orders");
-  assert.equal(meta?.columns, "payment_method:metadata->payment_method");
+  assert.equal(meta?.columns, "payment_method:metadata->payment_method,seller_snapshot:metadata->seller_snapshot");
   assert.ok(meta && has(meta, "eq", "user_id", USER) && has(meta, "eq", "id", CARD));
   assert.ok(admin.log.some(q => q.table === "platform_settings"));
   assert.ok(result.order);
@@ -221,4 +221,35 @@ test("l7: the lots carry their wallet; before 20261127_40 (42703) they are read 
   const r2 = await getBillingWith(before.client, USER);
   assert.equal(r2.status, 200);
   assert.equal((r2.body as { lots: unknown[] }).lots.length, 1);
+});
+
+// Review note S1-d: the invoice shows the seller it was issued with
+// (metadata.seller_snapshot, 20270106_20), today's settings only without one.
+const SNAP_A = { company: { legal_name_ar: "شركة أ", cr_number: "1010000001", vat_number: "300000000000003", address_ar: "الرياض" }, taken_at: "2026-12-11T10:00:00Z" };
+const NOW_B = { legal_name_ar: "شركة ب", cr_number: "1010000002", vat_number: "300000000000013", address_ar: "جدة" };
+test("S1-d: the user's receipt shows the order's seller snapshot, not today's billing_company", async () => {
+  const rls = fakeDb(() => ({ data: { id: CARD, status: "paid" } }));
+  const admin = fakeDb(q => ({ data: q.table === "payment_orders" ? { payment_method: { last_four: "1111" }, seller_snapshot: SNAP_A } : { value: NOW_B } }));
+  const r = await readReceiptWith(rls.client, admin.client, USER, CARD);
+  assert.deepEqual(r.company, SNAP_A.company);
+  assert.ok(r.order && !("seller_snapshot" in r.order), "the snapshot never rides on the order object");
+  // issued with no seller data: stays without one
+  const none = fakeDb(q => ({ data: q.table === "payment_orders" ? { seller_snapshot: { company: null, taken_at: "x" } } : { value: NOW_B } }));
+  assert.equal((await readReceiptWith(rls.client, none.client, USER, CARD)).company, null);
+});
+test("S1-d: an invoice with no snapshot (issued before 20270106_20) shows today's billing_company, as before", async () => {
+  const rls = fakeDb(() => ({ data: { id: CARD, status: "paid" } }));
+  const admin = fakeDb(q => ({ data: q.table === "payment_orders" ? { payment_method: null, seller_snapshot: null } : { value: NOW_B } }));
+  assert.deepEqual((await readReceiptWith(rls.client, admin.client, USER, CARD)).company, NOW_B);
+});
+test("S1-d: the staff invoice shows the order's seller snapshot too, read in the same service query", async () => {
+  const admin = fakeDb(q => ({ data: q.table === "payment_orders" ? { id: CARD, status: "paid", payment_method: { last_four: "2222" }, seller_snapshot: SNAP_A } : { value: NOW_B } }));
+  const r = await readOrderAsStaffWith(admin.client, CARD);
+  assert.deepEqual(r.company, SNAP_A.company);
+  assert.equal(r.order?.last_four, "2222");
+  assert.ok(r.order && !("seller_snapshot" in r.order) && !("payment_method" in r.order));
+  const q = admin.log.find(x => x.table === "payment_orders");
+  assert.match(q?.columns ?? "", /,seller_snapshot:metadata->seller_snapshot$/);
+  const before = fakeDb(x => ({ data: x.table === "payment_orders" ? { id: CARD, status: "paid", seller_snapshot: null } : { value: NOW_B } }));
+  assert.deepEqual((await readOrderAsStaffWith(before.client, CARD)).company, NOW_B);
 });

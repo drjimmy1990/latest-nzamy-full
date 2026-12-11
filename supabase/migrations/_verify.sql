@@ -10660,3 +10660,31 @@ select 'years_experience_from_signup: signup_experience_years maps ٧-١٥ سن�
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.signup_experience_years(text)')), false) as ok;
 -- <<< verify:years_experience_from_signup
+-- >>> verify:invoice_seller_snapshot (review note S1-d: a platform tax invoice keeps the seller it was issued with)
+-- Run 20270106_20 any time (the code reads the snapshot when there is one, the settings otherwise). Before it: f. After it: t.
+-- f again after it: the trigger was dropped or disabled, OR a platform invoice was numbered after the first snapshot
+--   without one (the trigger's WARNING «claimed without a seller snapshot»: billing_company could not be read) — find it with
+--   select id, receipt_number, paid_at from public.payment_orders where merchant = 'platform' and receipt_number is not null
+--     and not (metadata ? 'seller_snapshot') order by paid_at desc limit 20;
+-- Docker: supabase/tests/rls/invoice_seller_snapshot.test.sql
+select 'invoice_seller_snapshot: trg_payment_orders_seller_snapshot is an enabled BEFORE INSERT OR UPDATE row trigger on a SECURITY DEFINER function with an empty search_path and no anon / authenticated EXECUTE; every platform invoice numbered since the first snapshot carries one (run 20270106_20)' as check,
+       coalesce((select p.prosecdef
+                    and p.proconfig @> array['search_path=""']
+                    and pg_catalog.strpos(p.prosrc, 'seller_snapshot') > 0
+                    and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                    and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                    and exists (select 1 from pg_catalog.pg_trigger t
+                                 where t.tgrelid = to_regclass('public.payment_orders')
+                                   and t.tgname = 'trg_payment_orders_seller_snapshot'
+                                   and not t.tgisinternal and t.tgenabled <> 'D'
+                                   and (t.tgtype & 31) = 23
+                                   and t.tgfoid = p.oid)
+                    and not exists (select 1 from public.payment_orders o
+                                     where o.merchant = 'platform' and o.receipt_number is not null
+                                       and not (o.metadata ? 'seller_snapshot')
+                                       and o.paid_at > (select pg_catalog.min((x.metadata #>> '{seller_snapshot,taken_at}')::timestamptz)
+                                                          from public.payment_orders x
+                                                         where x.metadata ? 'seller_snapshot'))
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.payment_orders_seller_snapshot()')), false) as ok;
+-- <<< verify:invoice_seller_snapshot
