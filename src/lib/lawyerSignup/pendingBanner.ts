@@ -30,7 +30,7 @@
  *     verified advocate only (a consultant is never listed, verified or not).
  */
 
-import { LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
+import { LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
 
 export type PendingStage = "upload" | "steps" | "review" | "rejected" | "suspended" | "unreadable";
 
@@ -130,7 +130,9 @@ export function pendingBanner(i: PendingBannerInput): PendingBanner | null {
   }
   const heldBack = heldBackSentence(i.practiceKind, i.lawyer30Open);
   if (stage === "review") {
-    return { stage, title: REVIEW_TITLE_AR, body: REVIEW_BODY_AR, heldBack, href: LICENCE_VERIFY_PATH, hrefLabel: "عرض حالة التوثيق", tone: "amber" };
+    // B-08 item 3: the verify page's words when the photo is on file
+    const body = i.licenceUploaded === true ? REVIEW_BODY_UPLOADED_AR : REVIEW_BODY_AR;
+    return { stage, title: REVIEW_TITLE_AR, body, heldBack, href: LICENCE_VERIFY_PATH, hrefLabel: "عرض حالة التوثيق", tone: "amber" };
   }
   if (stage === "upload") {
     return {
