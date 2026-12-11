@@ -163,7 +163,8 @@ test("LIVE-04 wiring: the plan survives the code and is offered afterwards", () 
   const verify = code("src/app/verify-phone/page.tsx");
   assert.match(verify, /home && home !== "\/onboarding" \? readPendingPlanChoice\(storage\) : null/, "a Google sign-up keeps its plan for the wizard");
   assert.match(verify, /pendingPlanHref\(choice, await gatewayOnNow\(\)\)/);
-  assert.match(verify, /window\.location\.assign\(planHref \?\? home \?\? "\/"\)/);
+  // Owner 11-Dec: then the choice kept across an interruption (keptChoice.ts).
+  assert.match(verify, /window\.location\.assign\(planHref \?\? kept \?\? home \?\? "\/"\)/);
   const client = code("src/app/register/client/page.tsx");
   // Owner 11-Dec: the code page also gets the choice the visitor came with (`next`).
   assert.match(client, /savePendingPlanChoice\(sessionStorageOrNull\(\), requestedPlan\?\.id \?\? planParam, billingParam\);(?:\s*\/\/[^\n]*)*\s*window\.location\.assign\(verifyPhoneHrefForNext\(nextParam\)\);/);

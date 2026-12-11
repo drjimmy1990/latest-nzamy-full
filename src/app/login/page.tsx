@@ -34,6 +34,16 @@ import { staffMfaUrlFor } from "@/lib/auth/staffMfa";
 import { firmLandingFor, FIRM_DASHBOARD_PATH } from "@/lib/auth/firmLanding";
 import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
 import { carriedNext, signupHrefForNext } from "@/lib/auth/signupNext";
+import {
+  KEPT_CHOICE_FORGET_AR,
+  KEPT_CHOICE_FORGET_EN,
+  KEPT_CHOICE_NOTICE_AR,
+  KEPT_CHOICE_NOTICE_EN,
+  forgetKeptChoice,
+  forgetKeptChoiceAt,
+  localStorageOrNull,
+  readKeptChoice,
+} from "@/lib/auth/keptChoice";
 import { createClient } from "@/lib/supabase/client";
 import { isDemoUiEnabled, BACKEND_MODE } from "@/lib/runtimeMode";
 import {
@@ -222,8 +232,15 @@ export default function LoginPage() {
   // to, or to the chooser (src/lib/auth/signupNext.ts). Set after mount: the
   // server-rendered link is the bare /register.
   const [signupHref, setSignupHref] = useState("/register");
+  // …and when the URL names none, the choice a sign-up page kept before an
+  // interruption (the tab closed before the WhatsApp code, the e-mail
+  // confirmation opened in another tab — src/lib/auth/keptChoice.ts): the
+  // sign-in lands on it, and a line says so, with «تجاهله».
+  const [keptNext, setKeptNext] = useState<string | null>(null);
   useEffect(() => {
-    setSignupHref(signupHrefForNext(carriedNext(nextFromUrl())));
+    const kept = nextFromUrl() ? null : readKeptChoice(localStorageOrNull());
+    setKeptNext(kept);
+    setSignupHref(signupHrefForNext(carriedNext(nextFromUrl()) ?? kept));
   }, []);
   const [loading, setLoading] = useState(false);
   // OWNER-SEC-01: one Turnstile token per sign-in attempt. GoTrue verifies it
@@ -388,7 +405,7 @@ export default function LoginPage() {
         const dest =
           typeof session.userType === "string" && isDbUserType(session.userType)
             ? postLoginPath(
-                nextFromUrl(),
+                nextFromUrl() ?? keptNext,
                 session.defaultDashboardPath === FIRM_DASHBOARD_PATH
                   ? FIRM_DASHBOARD_PATH
                   : getDashboardRoute(session.userType),
@@ -402,6 +419,8 @@ export default function LoginPage() {
         const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
         const finalDest =
           aal?.nextLevel === "aal2" && aal.currentLevel !== "aal2" ? staffMfaUrlFor(dest) : dest;
+        // Owner 11-Dec: a kept choice is used once.
+        forgetKeptChoiceAt(localStorageOrNull(), dest);
 
         // A FULL document load, not router.push: the next request has to reach
         // the server carrying the cookies so SSR and src/proxy.ts see the same
@@ -427,10 +446,12 @@ export default function LoginPage() {
       // Keep ?next= / ?from= across the Google round trip without touching
       // redirectTo (src/lib/auth/postLoginCookie.ts). Best-effort: a blocked
       // cookie only means landing on the dashboard, as before.
-      const stash = stashablePostLoginPath(nextFromUrl());
+      const stash = stashablePostLoginPath(nextFromUrl() ?? keptNext);
       if (stash) {
         try {
           document.cookie = postLoginCookieAssignment(stash, window.location.protocol === "https:");
+          // Owner 11-Dec: the kept choice now rides the cookie; used once.
+          forgetKeptChoiceAt(localStorageOrNull(), stash);
         } catch {
           // Cookies blocked: sign in anyway.
         }
@@ -787,6 +808,28 @@ export default function LoginPage() {
                   >
                     <CheckCircle size={16} weight="fill" className="flex-shrink-0" />
                     {isAr ? LOGIN_RESET_DONE_AR : LOGIN_RESET_DONE_EN}
+                  </div>
+                )}
+
+                {/* Owner 11-Dec: a choice kept before an interruption. */}
+                {keptNext && !error && (
+                  <div
+                    role="status"
+                    className="mb-4 flex items-center gap-2 rounded-xl border border-royal/15 dark:border-gold/25 bg-royal/5 dark:bg-gold/10 px-4 py-3 text-[13px] font-medium text-royal dark:text-gold"
+                  >
+                    <Info size={16} weight="fill" className="flex-shrink-0" />
+                    <span className="flex-1">{isAr ? KEPT_CHOICE_NOTICE_AR : KEPT_CHOICE_NOTICE_EN}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        forgetKeptChoice(localStorageOrNull());
+                        setKeptNext(null);
+                        setSignupHref(signupHrefForNext(carriedNext(nextFromUrl())));
+                      }}
+                      className="flex-shrink-0 text-xs font-semibold underline underline-offset-2"
+                    >
+                      {isAr ? KEPT_CHOICE_FORGET_AR : KEPT_CHOICE_FORGET_EN}
+                    </button>
                   </div>
                 )}
 

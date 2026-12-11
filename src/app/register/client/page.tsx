@@ -58,6 +58,7 @@ import { trackEventOnce } from "@/lib/analytics/track";
 // Owner 11-Dec: the visitor's choice (`?next=`) survives the sign-up.
 import { nextForPlan, nextFromSearch, signInHrefForNext, verifyPhoneHrefForNext, withNext } from "@/lib/auth/signupNext";
 import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
+import { forgetKeptChoiceAt, keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
 
 // The /pricing audience whose plans a given account type can sign up for.
 const AUDIENCE_BY_CLIENT_TYPE: Record<NonNullable<ClientType>, AudienceTab> = {
@@ -110,7 +111,11 @@ export default function RegisterClientPage() {
     const params = new URLSearchParams(window.location.search);
     setPlanParam(params.get("plan"));
     setBillingParam(pendingBillingOrNull(params.get("billing")));
-    setNextParam(nextFromSearch(window.location.search));
+    // Kept too, for an interrupted sign-up (keptChoice.ts: a closed tab, the
+    // e-mail confirmation in another tab).
+    const carried = nextFromSearch(window.location.search);
+    keepChoice(localStorageOrNull(), carried);
+    setNextParam(carried);
     const type = params.get("type") as ClientType;
     // "micro" was missing from this list while being a live option in Step1
     // (data.ts) and a live branch in the signup metadata below — so
@@ -513,6 +518,7 @@ export default function RegisterClientPage() {
                             // last step offers it («أكمل اختيارك»).
                             if (signUpData.session && nextParam) {
                               window.location.assign(nextParam);
+                              forgetKeptChoiceAt(localStorageOrNull(), nextParam);
                               return;
                             }
 

@@ -79,6 +79,7 @@ import SignupPlanNextStep from "@/components/pricing/SignupPlanNextStep";
 // Owner 11-Dec: the visitor's choice (`?next=`) survives the sign-up.
 import { nextForPlan, signInHrefForNext, verifyPhoneHrefForNext, withNext } from "@/lib/auth/signupNext";
 import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
+import { keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
 
 // `?type=` from a /pricing CTA (e.g. /register/provider?type=consultant)
 // preselects that card. A value that names no card (the other provider CTAs
@@ -152,6 +153,8 @@ export default function RegisterProviderPage() {
   // server-rendered with the bare links.
   const [linkNext, setLinkNext] = useState<{ next: string | null; signIn: string | null }>({ next: null, signIn: null });
   useEffect(() => {
+    // Kept too, for an interrupted sign-up (keptChoice.ts).
+    keepChoice(localStorageOrNull(), signupNext);
     const params = new URLSearchParams(window.location.search);
     setLinkNext({ next: signupNext, signIn: signupNext ?? nextForPlan(params.get("plan"), params.get("billing")) });
   }, [signupNext]);

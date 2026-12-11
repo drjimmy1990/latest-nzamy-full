@@ -26,6 +26,7 @@ import { useTheme } from "@/components/ThemeProvider";
 // l24 (owner ١٧): a partner chip whose page is still «قريباً» (/media, /academy) is not drawn.
 import { isDeadHref } from "@/constants/navigation.deadRoutes";
 import { chooserHrefs, nextFromSearch, signInHrefForNext } from "@/lib/auth/signupNext";
+import { keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
 
 const t = {
   ar: {
@@ -267,10 +268,13 @@ export default function RegisterPage() {
   // Owner 11-Dec: the visitor's choice (`?next=`, e.g. the checkout with its
   // code, from /login's «إنشاء حساب») goes on with both cards and the sign-in
   // link; the card the price book names gets its type (signupNext.ts). Read
-  // after mount: the server renders the bare links.
+  // after mount: the server renders the bare links. Kept too, for an
+  // interrupted sign-up (keptChoice.ts).
   const [next, setNext] = useState<string | null>(null);
   useEffect(() => {
-    setNext(nextFromSearch(window.location.search));
+    const carried = nextFromSearch(window.location.search);
+    keepChoice(localStorageOrNull(), carried);
+    setNext(carried);
   }, []);
   const cardHref = chooserHrefs(next);
 
