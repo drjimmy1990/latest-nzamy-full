@@ -16,6 +16,7 @@ import JsonLd from "@/components/seo/JsonLd";
 import { loadPlatformRegistry } from "@/lib/publicSeo/platformRegistryServer";
 import { loadOfficialProfiles } from "@/lib/publicSeo/officialProfilesServer";
 import { sameAsUrls } from "@/lib/publicSeo/officialProfiles";
+import { shareMetadata } from "@/lib/seo";
 
 // Owner ٢٥٩ (batch seo2): what the platform has today, with no rank claim or figure.
 const HOME_DESCRIPTION =
@@ -43,12 +44,15 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "https://nezamy.sa",
   },
-  openGraph: {
+  // L-02 (owner package 12-10): the page's own openGraph replaces the root's
+  // whole (Next's merge is shallow), so og:type, site name and locale were
+  // lost here; shareMetadata sets them all, and a twitter card to match.
+  ...shareMetadata({
     title: "نظامي | منصة الخدمات القانونية الذكية في السعودية",
     description: "استشارات قانونية فورية، صياغة عقود بالذكاء الاصطناعي، وتمثيل قضائي — كل ما تحتاجه في منصة واحدة.",
-    url: "https://nezamy.sa",
-    images: [{ url: "https://nezamy.sa/og-image.png", width: 1024, height: 1024, alt: "نظامي - المنصة القانونية الذكية" }],
-  },
+    path: "",
+    imageAlt: "نظامي - المنصة القانونية الذكية",
+  }),
 };
 
 import HomeRedirectGuard from "@/components/HomeRedirectGuard";

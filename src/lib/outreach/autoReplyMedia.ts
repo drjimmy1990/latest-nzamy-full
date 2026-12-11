@@ -44,11 +44,16 @@ export type TrackReply = {
 
 /**
  * The defaults — the owner's links (package 2026-12-07 §3.1). The migration
- * 20270101_20 seeds the same values (autoReplyMedia.test.ts compares them).
+ * 20270101_20 seeds the same values (autoReplyMedia.test.ts compares them),
+ * except the founder video: since L-03 (owner package 12-10) it is the
+ * compressed WhatsApp cut (854×480, 4.1 MB), not the /founder page's 720p
+ * player file. The webhook sends the STORED row (outreach_settings.
+ * auto_replies), not these defaults: an admin changes the stored link in
+ * «الإعدادات».
  */
 export const DEFAULT_AUTO_REPLIES: Readonly<Record<AutoReplyTrack, TrackReply>> = Object.freeze({
   founder: Object.freeze({
-    video_url: "https://nezamy.sa/media/founder/founder-promo-v6-16x9-720p.mp4",
+    video_url: "https://nezamy.sa/media/founder/founder-promo-v6-16x9-wa.mp4",
     document_url: "https://nezamy.sa/media/founder/founder-brochure.pdf",
     document_name: "بروشور باقة المحامي المؤسس - نظامي.pdf",
     link_url: "https://nezamy.sa/founder",

@@ -74,7 +74,14 @@ const dynamicSupabasePattern = supabaseStorageRemotePattern();
 //   challenges.cloudflare.com Turnstile (src/components/auth/useTurnstile.ts):
 //                            script, frame, fetch
 //   pay.google.com, applepay.cdn-apple.com, img.mpay.samsung.com
-//                            wallet SDKs moyasar-payment-form injects
+//                            wallet SDKs moyasar-payment-form injects (and the
+//                            Apple Pay button's font, L-12)
+//   static.cloudflareinsights.com / cloudflareinsights.com
+//                            Cloudflare Web Analytics, injected by Cloudflare
+//                            into every page: the beacon script and its posts
+//                            (L-12, owner package 12-10: production reports)
+//   https://nezamy.sa        the site's own origin, beside 'self' in
+//                            connect-src and manifest-src (L-12 / L-13)
 //   api.moyasar.com          the Moyasar form's API calls (base_url)
 //   appsignal-endpoint.net   the Moyasar form's error reporting
 //   fonts.googleapis.com / fonts.gstatic.com
@@ -126,6 +133,9 @@ function supabaseCspOrigins(): string[] {
   }
 }
 
+/** The site's own origin, named beside 'self' where a report showed it blocked (L-12 / L-13). */
+const SITE_ORIGIN = "https://nezamy.sa";
+
 function contentSecurityPolicyReportOnly(): string {
   const [supabaseHttp, supabaseWs] = supabaseCspOrigins();
   const supabase = supabaseHttp ? [supabaseHttp] : [];
@@ -137,16 +147,27 @@ function contentSecurityPolicyReportOnly(): string {
       "'self'", "'unsafe-inline'", ...devEval,
       "https://challenges.cloudflare.com",
       "https://pay.google.com", "https://applepay.cdn-apple.com", "https://img.mpay.samsung.com",
+      // L-12 (owner package 12-10): Cloudflare Web Analytics' beacon, which
+      // Cloudflare injects into every page (1,148 reports on production).
+      "https://static.cloudflareinsights.com",
       ...analytics.script,
     ],
     "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-    "font-src": ["'self'", "data:", "https://fonts.gstatic.com"],
+    // L-12: the Apple Pay button of Moyasar's form loads its font from Apple.
+    "font-src": ["'self'", "data:", "https://fonts.gstatic.com", "https://applepay.cdn-apple.com"],
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "media-src": ["'self'", "blob:", ...supabase],
     "connect-src": [
-      "'self'", ...supabase, ...(supabaseWs ? [supabaseWs] : []),
+      // L-12: the site's own origin beside 'self'. Production reported
+      // https://nezamy.sa/dashboard blocked from documents ON https://nezamy.sa,
+      // so 'self' already matched: the likely cause is a redirect of /dashboard
+      // to another host (CSP reports the first address). Not settled; re-read
+      // the reports before the policy is ever enforced.
+      "'self'", SITE_ORIGIN, ...supabase, ...(supabaseWs ? [supabaseWs] : []),
       "https://api.moyasar.com", "https://appsignal-endpoint.net",
       "https://challenges.cloudflare.com", "https://pay.google.com",
+      // L-12: where the Cloudflare Insights beacon posts.
+      "https://cloudflareinsights.com",
       ...analytics.connect,
     ],
     "frame-src": [
@@ -155,7 +176,9 @@ function contentSecurityPolicyReportOnly(): string {
       "https://challenges.cloudflare.com", "https://pay.google.com",
     ],
     "worker-src": ["'self'", "blob:"],
-    "manifest-src": ["'self'"],
+    // L-13 (owner package 12-10): one report showed the site's own origin
+    // blocked here; the origin is named beside 'self'. Cause not settled.
+    "manifest-src": ["'self'", SITE_ORIGIN],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'", "https://api.moyasar.com"],

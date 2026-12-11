@@ -4,6 +4,7 @@ import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import DashboardComingSoon from "@/components/ui/DashboardComingSoon";
+import { buildMetadata } from "@/lib/seo";
 import {
   LAWYER_DIRECTORY_CLOSED_DESCRIPTION_AR,
   LAWYER_DIRECTORY_CLOSED_TITLE_AR,
@@ -26,9 +27,18 @@ import {
  * lawyer's own profile page; it is scoped to the directory so a lawyer's
  * shared profile link (/lawyers/[slug]) opens.
  */
+// L-02 (owner package 12-10): its own og:url and canonical — it showed the
+// /lawyers layout's (an address that only redirects). The same title and
+// description as that layout's.
+const directoryHead = buildMetadata({
+  titleAr: "تصفح المحامين السعوديين المعتمدين",
+  descriptionAr: "ابحث عن محامين سعوديين متخصصين في مجالك القانوني وتواصل مباشرة",
+  path: "/lawyers/browse",
+  keywords: ["محامين سعوديين", "محامي", "مستشار قانوني"],
+});
 export const metadata: Metadata = PUBLIC_LAWYER_DIRECTORY_OPEN
-  ? {}
-  : { robots: { index: false, follow: true } };
+  ? directoryHead
+  : { ...directoryHead, robots: { index: false, follow: true } };
 
 export default function LawyersBrowseLayout({ children }: { children: React.ReactNode }) {
   if (!PUBLIC_LAWYER_DIRECTORY_OPEN) {

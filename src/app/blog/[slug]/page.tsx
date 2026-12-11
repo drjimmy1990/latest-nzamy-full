@@ -290,7 +290,7 @@ export async function generateMetadata({
   // The route's own address — or another published article's, checked
   // (../_articleUrl.ts); never a stored address unchecked.
   const url = load.canonical;
-  // A real cover's size is unknown, so none is declared; the default image is 1024×1024.
+  // A real cover's size is unknown, so none is declared; the default image's is DEFAULT_OG_SIZE.
   const image = row.cover ? { url: row.cover, alt: title } : { url: DEFAULT_OG, ...DEFAULT_OG_SIZE, alt: title };
   const headTitle = pageTitle(title);
   return {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { issuePaths, pdfConfigured } from "@/lib/journal/journal";
-import { renderIssueHtml } from "@/lib/journal/journalRender";
+import { issueShare, renderIssueHtml } from "@/lib/journal/journalRender";
 import { currentUserId, issueViewFor } from "@/lib/journal/journalServer";
 
 /**
@@ -46,6 +46,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     pdfHref: pdfConfigured() ? issuePaths(view.issue.id).pdf : null,
     preview: view.preview,
     coverPath: view.issue.cover_path ?? null,
+    // L-02 (owner package 12-10): the link preview (og:*, twitter:*); the page stays noindex.
+    share: issueShare(view.issue),
   });
   return new NextResponse(html, { status: 200, headers: HEADERS });
 }

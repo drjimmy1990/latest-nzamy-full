@@ -105,3 +105,32 @@ test("batch l9 (file 15 row 43): the report-only policy reports to our endpoint;
   assert.equal(valueOf(g, "Reporting-Endpoints"), 'csp-endpoint="/api/v1/security/csp-report"');
   assert.equal(valueOf(g, "Content-Security-Policy"), undefined, "owner register 24: report-only until the payment test + a clean week");
 });
+
+test("L-13 (owner package 12-10): manifest-src names the site's own origin as well as 'self'", async () => {
+  const csp = valueOf((await rules())[0], "Content-Security-Policy-Report-Only") ?? "";
+  const directive = (name: string) => csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "";
+  // A report showed https://nezamy.sa blocked under manifest-src 'self' (a
+  // document whose origin was not exactly the site's). Naming it allows it.
+  assert.equal(directive("manifest-src"), "manifest-src 'self' https://nezamy.sa");
+  assert.equal(valueOf((await rules())[0], "Content-Security-Policy"), undefined, "still report-only");
+});
+
+test("L-12 (owner package 12-10): the policy covers what production reported — Cloudflare Insights, the Apple Pay font, the site's own origin; still Report-Only", async () => {
+  const g = (await rules())[0];
+  const csp = valueOf(g, "Content-Security-Policy-Report-Only") ?? "";
+  const list = (name: string) => (csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "").split(" ").slice(1);
+  // Cloudflare Web Analytics: the beacon script and where it posts
+  assert.ok(list("script-src").includes("https://static.cloudflareinsights.com"));
+  assert.ok(list("connect-src").includes("https://cloudflareinsights.com"));
+  // Moyasar's Apple Pay button loads its font from Apple's CDN
+  assert.ok(list("font-src").includes("https://applepay.cdn-apple.com"));
+  // the site's own origin beside 'self' (reported blocked under connect-src)
+  assert.ok(list("connect-src").includes("'self'"));
+  assert.ok(list("connect-src").includes("https://nezamy.sa"));
+  // nothing broader slipped in
+  for (const d of ["script-src", "connect-src", "font-src"]) {
+    assert.ok(!list(d).some((v) => v === "*" || v === "https:" || v.startsWith("https://*.cloudflare")), d);
+  }
+  // the owner asked to enforce it too: NOT done here — that is the user's later decision
+  assert.equal(valueOf(g, "Content-Security-Policy"), undefined, "still report-only");
+});
