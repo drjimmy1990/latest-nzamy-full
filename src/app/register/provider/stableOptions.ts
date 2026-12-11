@@ -41,3 +41,36 @@ export function optionLabel(option: StableOption, isAr: boolean): string {
 export function zipOptions(ar: readonly string[], en: readonly string[]): StableOption[] {
   return ar.map((value, i) => ({ value, en: en[i] ?? value }));
 }
+
+/**
+ * Review note S2-b: the lawyer specialties — the sign-up chips (data.ts
+ * `specializations`, Steps.tsx) and the list of the lawyer's specialties
+ * editor (/settings «المهنة», ProfessionTab.tsx). One list, so a value chosen
+ * at sign-up is one of the editor's own options. The Arabic text is stored in
+ * lawyer_profiles.specialties.
+ */
+export const LAWYER_SPECIALTIES_AR: readonly string[] = Object.freeze([
+  "عمالي", "تجاري", "أحوال شخصية", "جنائي", "إداري", "عقاري", "ملكية فكرية", "بنكي/مالي", "شركات", "تنفيذ",
+]);
+export const LAWYER_SPECIALTIES_EN: readonly string[] = Object.freeze([
+  "Labor", "Commercial", "Family", "Criminal", "Administrative", "Real Estate", "IP", "Banking/Finance", "Corporate", "Enforcement",
+]);
+
+/**
+ * An editor's specialty chips: the canonical list first, then every stored
+ * value it does not hold (an older vocabulary, an English label), in stored
+ * order, once each and as stored — so a save never drops or rewrites one.
+ */
+export function specialtyChoices(
+  stored: readonly string[],
+  canonical: readonly StableOption[] = zipOptions(LAWYER_SPECIALTIES_AR, LAWYER_SPECIALTIES_EN),
+): StableOption[] {
+  const out = [...canonical];
+  const seen = new Set(out.map((o) => o.value));
+  for (const v of stored) {
+    if (typeof v !== "string" || !v.trim() || seen.has(v)) continue;
+    seen.add(v);
+    out.push({ value: v, en: v });
+  }
+  return out;
+}

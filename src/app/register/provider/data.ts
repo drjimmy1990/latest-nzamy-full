@@ -1,5 +1,6 @@
 import { Gavel, Buildings, Stamp, Shield, Scales, Briefcase } from "@phosphor-icons/react";
 import { ProviderType } from "./types";
+import { LAWYER_SPECIALTIES_AR, LAWYER_SPECIALTIES_EN } from "./stableOptions";
 
 export const providerTypes = {
   ar: [
@@ -23,9 +24,11 @@ export const providerTypes = {
   ],
 };
 
+// Review note S2-b: one list with the lawyer's specialties editor
+// (/settings «المهنة»); it lives in stableOptions.ts.
 export const specializations = {
-  ar: ["عمالي", "تجاري", "أحوال شخصية", "جنائي", "إداري", "عقاري", "ملكية فكرية", "بنكي/مالي", "شركات", "تنفيذ"],
-  en: ["Labor", "Commercial", "Family", "Criminal", "Administrative", "Real Estate", "IP", "Banking/Finance", "Corporate", "Enforcement"],
+  ar: [...LAWYER_SPECIALTIES_AR],
+  en: [...LAWYER_SPECIALTIES_EN],
 };
 
 /**

@@ -33,18 +33,17 @@ import { motion } from "framer-motion";
 import { Briefcase, CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { useUser } from "@/hooks/useUser";
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
+import { specialtyChoices } from "@/app/register/provider/stableOptions";
 import { EmptyPanel, SectionTitle, ToggleRow } from "./_shared";
 
 // lawyer_profiles.specialties is `text[]`, free text — not an enum (see the
 // same fact noted next to SPECIALTY_HUE in src/app/lawyers/browse/page.tsx).
-// This is a curated set of common ones to tap instead of typing; any value
-// already saved on the account that is not in this list is folded in below
-// so a save from here never silently drops a specialty the account already
-// had.
-const SUGGESTED_SPECIALTIES = [
-  "قانون تجاري", "ملكية فكرية", "قانون العمل", "منازعات إدارية",
-  "عقارات", "جنائي", "أحوال شخصية", "قانون دولي",
-];
+// Review note S2-b: the chips are the sign-up list itself (stableOptions.ts
+// LAWYER_SPECIALTIES_AR — «عمالي»، «تجاري»…; this tab had its own «قانون
+// تجاري»، «قانون العمل»… and a save could mix the two). Any value already
+// saved on the account that is not in the list is folded in after it
+// (specialtyChoices), so a save from here never silently drops a specialty
+// the account already had.
 
 interface RoleProfileFields {
   marketplace_visible?: boolean | null;
@@ -242,7 +241,7 @@ export function ProfessionTab() {
     );
   }
 
-  const specialtyOptions = Array.from(new Set([...SUGGESTED_SPECIALTIES, ...selected]));
+  const specialtyOptions = specialtyChoices(selected);
 
   return (
     <div className="space-y-8">
@@ -314,18 +313,18 @@ export function ProfessionTab() {
         <SectionTitle>التخصصات ({selected.length} مختار)</SectionTitle>
         <div className="bg-white dark:bg-dark-card rounded-2xl border border-gray-100 dark:border-white/[0.06] p-5">
           <div className="flex flex-wrap gap-2">
-            {specialtyOptions.map((s) => (
+            {specialtyOptions.map((o) => (
               <button
-                key={s}
+                key={o.value}
                 type="button"
-                onClick={() => toggleSpecialty(s)}
+                onClick={() => toggleSpecialty(o.value)}
                 className={`px-4 py-2 rounded-full text-sm font-medium transition-all border ${
-                  selected.includes(s)
+                  selected.includes(o.value)
                     ? "bg-royal text-white border-transparent"
                     : "bg-white dark:bg-dark-bg border-gray-200 dark:border-white/[0.08] text-zinc-600 dark:text-zinc-400 hover:border-royal/30"
                 }`}
               >
-                {s}
+                {o.value}
               </button>
             ))}
           </div>
