@@ -20,7 +20,7 @@ import { ARBITRATOR_SIDEBAR, GOV_REVIEWER_SIDEBAR } from "./navigation.sidebars.
 import { PROVIDER_SIDEBAR } from "./navigation.sidebars.business.ts";
 import type { SidebarGroup } from "./navigation.types.ts";
 import { providerRoleLabel } from "../app/dashboard/provider/homeLinks.ts";
-import { CONVERT_TARGET_LABEL_AR } from "../lib/admin/accountTypeConvert.ts";
+import { CONVERT_TARGET_LABEL_AR, accountTypeLabelAr, baseAccountTypeLabelAr } from "../lib/admin/accountTypeConvert.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -68,4 +68,9 @@ test("ح١٩: the bailiff sub-role keeps «مراجع حكومي»", () => {
   assert.equal(CONVERT_TARGET_LABEL_AR.bailiff, "مراجع حكومي");
   assert.match(read("../components/floating/roleContext.ts"), /bailiff: "مراجع حكومي",/);
   assert.match(read("../components/dashboard/SharedSidebar.tsx"), /r === "bailiff"\s+\? "مراجع حكومي" :/);
+});
+
+test("ح١٩: the admin screens and receipts name the ngo account type «جمعية خيرية» too", () => {
+  assert.equal(baseAccountTypeLabelAr("ngo"), "جمعية خيرية");
+  assert.equal(accountTypeLabelAr("ngo", null), "جمعية خيرية");
 });
