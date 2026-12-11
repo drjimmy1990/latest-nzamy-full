@@ -42,9 +42,10 @@ import {
   CONSULTANT_COUNTRY,
   providerSignupMetadata,
   firmKindMetadata,
-  signupCountry,
   type ProviderTypeId,
 } from "./signupMetadata";
+// L-36 (owner package 12-11): the name and profile part of the sign-up.
+import { signupProfileMetadata } from "./signupProfile";
 import { setDemoSession, getPermissions } from "@/hooks/useUser";
 import type { UserSession, UserType } from "@/hooks/useUser";
 import { createClient } from "@/lib/supabase/client";
@@ -614,8 +615,8 @@ export default function RegisterProviderPage() {
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 text-start text-sm text-ink dark:border-white/10 dark:bg-dark-card dark:text-gray-300">
                       <p>
                         {isAr
-                          ? "أكّد بريدك الإلكتروني من الرسالة التي وصلتك، ثم سجّل الدخول وأكمل توثيق ترخيصك (سنطلب صورة الترخيص مرة أخرى هناك)."
-                          : "Confirm your e-mail from the message we sent, then sign in and finish verifying your licence (we will ask for the licence photo again there)."}
+                          ? "أكّد بريدك الإلكتروني من الرسالة التي وصلتك، ثم سجّل الدخول وارفع صورة الترخيص لإكمال التوثيق."
+                          : "Confirm your e-mail from the message we sent, then sign in and upload your licence photo to complete verification."}
                       </p>
                       <a href={verifyHrefWithNext(signupNext)} className="mt-3 inline-block font-semibold text-royal underline-offset-2 hover:underline dark:text-gold">
                         {isAr ? "إكمال توثيق الترخيص" : "Finish licence verification"}
@@ -692,8 +693,13 @@ export default function RegisterProviderPage() {
                         const signupMeta = providerSignupMetadata(providerType);
                         const userType: UserType = signupMeta.user_type;
                         const subRole = signupMeta.sub_role;
-                        const country = signupCountry(providerType, formData.country);
-                        const displayName = formData.firmName || `${formData.firstName || ""} ${formData.lastName || ""}`.trim() || "شريك نظامي";
+                        // L-36: the display name (the lawyer's from his four-part
+                        // name), the country, the licence and the four-part name;
+                        // the lawyer sends no city, years or specialties
+                        // (./signupProfile.ts).
+                        const profileMeta = signupProfileMetadata({ providerType, data: formData, selectedSpecs, needsProof: needsLicenceProofFor(providerType) });
+                        const country = profileMeta.country_code;
+                        const displayName = profileMeta.display_name;
                         // LIVE-03: nothing is bought at sign-up — every account
                         // starts free (the server decides the tier from what is
                         // paid; the chosen plan is only remembered below).
@@ -726,12 +732,9 @@ export default function RegisterProviderPage() {
                                   ...signupMeta,
                                   // R9: «مكتب استشارات مرخص (م١٨)» only; nothing for a law firm.
                                   ...firmKindMetadata(providerType, formData.firmKind),
-                                  display_name: displayName,
-                                  full_name: displayName,
+                                  ...profileMeta,
                                   tier,
                                   phone: normalizedPhone,
-                                  country_code: country,
-                                  city: formData.city || null,
                                   credit_balance: 0,
                                   credits_max: 0,
                                   display_mode: "full",
@@ -742,18 +745,9 @@ export default function RegisterProviderPage() {
                                   // already (onboardingGate.ts).
                                   onboarding_completed: true,
                                   provider_type: providerType,
-                                  provider_specialties: selectedSpecs,
                                   verification_docs: formData.verification_docs
                                     ? formData.verification_docs.split(", ")
                                     : [],
-                                  license_number: formData.licenseNumber?.trim(),
-                                  // Owner ٢٠: the four-part name as on the
-                                  // licence; the verification compares it with
-                                  // the registry (no trigger reads it).
-                                  ...(needsLicenceProofFor(providerType) && formData.registryFullName?.trim()
-                                    ? { registry_full_name: formData.registryFullName.trim().slice(0, 160) }
-                                    : {}),
-                                  experience_years: formData.experience,
                                   // LIVE-04: the price-book id chosen on step 4 ("free"
                                   // for the free card) and its cycle — a reminder only;
                                   // nothing reads it to grant anything.

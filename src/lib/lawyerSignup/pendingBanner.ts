@@ -30,7 +30,7 @@
  *     verified advocate only (a consultant is never listed, verified or not).
  */
 
-import { LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
+import { LICENCE_STILL_NEEDED_AR, LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
 
 export type PendingStage = "upload" | "steps" | "review" | "rejected" | "suspended" | "unreadable";
 
@@ -138,7 +138,8 @@ export function pendingBanner(i: PendingBannerInput): PendingBanner | null {
     return {
       stage,
       title: "حسابك غير موثّق بعد — بانتظار رفع صورة الترخيص",
-      body: null,
+      // L-36 (owner v3): the sign-up no longer asks it — say it is still needed.
+      body: LICENCE_STILL_NEEDED_AR,
       heldBack,
       href: LICENCE_VERIFY_PATH,
       hrefLabel: "ارفع صورة الترخيص",

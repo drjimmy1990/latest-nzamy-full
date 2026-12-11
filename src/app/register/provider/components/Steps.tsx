@@ -43,7 +43,7 @@ import { signupCountry } from "../signupMetadata";
 import { BACKEND_MODE } from "@/lib/runtimeMode";
 import { LawyerRegistryLookup } from "./LawyerRegistryLookup";
 import { LICENCE_ACCEPT, LICENCE_MAX_BYTES, LICENCE_MIME_TYPES } from "@/lib/services/licenceUpload";
-import { signupNameOk } from "../step2Missing";
+import { signupNameOk, step2AsksLicencePhoto, step2AsksProfile } from "../step2Missing";
 import { latinLicenceInput } from "@/lib/forms/latinDigits";
 import { licenceFormatIssue } from "@/lib/lawyerSignup/licenceFormat";
 import { isThrowawayEmail, THROWAWAY_EMAIL_AR } from "@/lib/lawyerSignup/throwawayEmail";
@@ -161,6 +161,12 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
   const arbitratorSpecs = zipOptions(["تجاري","عقاري","عمالي","بنكي","شركات","دولي"], ["Commercial","Real Estate","Labor","Banking","Corporate","International"]);
   const activeSpecs = providerType === "notary" ? notarySpecs : providerType === "tracker" ? trackerSpecs : providerType === "arbitrator" ? arbitratorSpecs : specs;
   const needsLicenceProof = needsLicenceProofFor(providerType);
+  // L-36 (owner package 12-11, owner v3): the lawyer's step 2 is one name
+  // field — the four-part name, in both modes — and the licence number. The
+  // photo is asked once the account exists; the years, the country, the city
+  // and the specialties in «أكمل ملفك» (../step2Missing.ts, ../signupProfile.ts).
+  const asksFourPartName = needsLicenceProof || providerType === "lawyer";
+  const asksProfile = step2AsksProfile(providerType);
   const nameTouched = Boolean(data.registryFullName);
   const nameOk = signupNameOk(data);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -204,7 +210,7 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
               )}
             </fieldset>
           </div>
-        ) : (
+        ) : providerType !== "lawyer" ? (
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">{isAr ? "الاسم الأول" : "First Name"}</label>
@@ -215,12 +221,13 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
               <input type="text" placeholder={isAr ? "الأحمدي" : "Smith"} value={data.lastName || ""} onChange={e => onChange("lastName", e.target.value)} className={inputBase} />
             </div>
           </div>
-        )}
+        ) : null}
 
         {/* Owner decision ٢٠: the four-part name exactly as on the licence
             (lawyer and consultant, Supabase mode). Compared with the lawyers'
-            registry on the server after signup. */}
-        {needsLicenceProof && (
+            registry on the server after signup. L-36: the lawyer's only name
+            field, so it is shown to him in demo mode too. */}
+        {asksFourPartName && (
           <div>
             <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">{isAr ? "الاسم الرباعي كما في الترخيص" : "Four-part name as on the licence"}</label>
             <input
@@ -263,8 +270,10 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
 
         {/* Owner decision ٢٠: a photo of the licence is mandatory. Kept in
             memory and uploaded to the private bucket right after the account
-            is created (or on /register/provider/verify after sign-in). */}
-        {needsLicenceProof && (
+            is created (or on /register/provider/verify after sign-in).
+            L-36 (owner v3): the consultant's only — the lawyer picks his
+            photo in the verification step, once the account exists. */}
+        {step2AsksLicencePhoto(providerType, needsLicenceProof) && (
           <div>
             <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">
               {isAr ? "صورة الترخيص (إلزامية)" : "Licence photo (required)"}
@@ -342,6 +351,19 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
           </div>
         )}
 
+        {/* L-36 (owner package 12-11): where the lawyer's moved fields went. */}
+        {!asksProfile && (
+          <p className="rounded-xl border border-slate-200 bg-white p-3 text-xs leading-6 text-ink-muted dark:border-white/10 dark:bg-dark-card dark:text-gray-400">
+            {isAr
+              ? "ستُطلب صورة الترخيص بعد إنشاء الحساب لإكمال التوثيق. المدينة والتخصصات وسنوات الخبرة تُضاف من «أكمل ملفك» في لوحة التحكم، ولا يظهر ملفك في دليل المحامين قبل إكمالها."
+              : "The licence photo is asked once the account is created, to complete verification. The city, specialties and years of experience are added under “Complete your profile” in the dashboard; your profile is not listed in the lawyers' directory until they are."}
+          </p>
+        )}
+
+        {/* L-36: the years, the country, the city and the specialties — every
+            card but the lawyer's (step2AsksProfile). */}
+        {asksProfile && (
+          <>
         <div>
           <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">{isAr ? "سنوات الخبرة" : "Years of Experience"}</label>
           <select value={data.experience || ""} onChange={e => onChange("experience", e.target.value)} className={`${inputBase} cursor-pointer`}>
@@ -434,6 +456,8 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
             })}
           </div>
         </div>
+        )}
+          </>
         )}
       </div>
     </motion.div>

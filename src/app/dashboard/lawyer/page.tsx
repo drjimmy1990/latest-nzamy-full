@@ -76,6 +76,8 @@ import { profileShareState, type ProfileShareState } from "./_components/profile
 import ShareProfileModal from "./_components/ShareProfileModal";
 import FounderMembershipCard from "./_components/FounderMembershipCard";
 import FounderCampaignNotice from "./_components/FounderCampaignNotice";
+import ProfileCompletionNotice from "./_components/ProfileCompletionNotice";
+import { profileGapsFromReply, type ProfileGap } from "@/lib/lawyers/profileComplete";
 import StickyNotesWall from "@/components/dashboard/notes/StickyNotesWall";
 import { formatTimeOfDayAr } from "./hearings/_timeOfDay";
 import { useRiyadhToday } from "@/hooks/useRiyadhToday";
@@ -292,6 +294,9 @@ function LawyerDashboardContent() {
   // visibility), read once from GET /api/v1/profile. Until that read answers,
   // the button stays off (`shareReady`), so the modal never answers early.
   const [shareReady, setShareReady] = useState(false);
+  // L-36: what «أكمل ملفك» still lacks (city / specialties / years), from the
+  // same read; null until it answers or when it fails — then no notice.
+  const [profileGaps, setProfileGaps] = useState<ProfileGap[] | null>(null);
   const [shareInput, setShareInput] = useState({
     slug: "",
     hasRoleProfile: false,
@@ -364,11 +369,19 @@ function LawyerDashboardContent() {
     if (!isSupabaseMode || !userId || userType !== "lawyer") return;
     let cancelled = false;
     apiGet<{
-      roleProfile?: { slug?: string | null; verification_status?: string | null; marketplace_visible?: boolean | null } | null;
+      profile?: { city?: string | null } | null;
+      roleProfile?: {
+        slug?: string | null;
+        verification_status?: string | null;
+        marketplace_visible?: boolean | null;
+        specialties?: string[] | null;
+        years_experience?: number | null;
+      } | null;
       roleProfileReadFailed?: boolean;
     }>("/api/v1/profile")
       .then((res) => {
         if (cancelled) return;
+        setProfileGaps(profileGapsFromReply(res));
         const r = res.roleProfile ?? null;
         setShareInput({
           slug: r?.slug?.trim() || "",
@@ -691,6 +704,9 @@ function LawyerDashboardContent() {
 
       {/* ── Onboarding Welcome (first-visit only) ── */}
       <OnboardingBanner role="lawyer" name={name} isDark={isDark} />
+
+      {/* ── L-36: the profile the directory needs (city, specialties, years) ── */}
+      {!isConsultant && <ProfileCompletionNotice gaps={profileGaps} />}
 
       {/* ── س٢١٢: what the free account holds, and what «إدارة المكتب» adds ── */}
       <OfficePlanNotice isDark={isDark} />

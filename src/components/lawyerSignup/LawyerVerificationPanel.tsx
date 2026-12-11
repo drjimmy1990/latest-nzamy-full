@@ -51,6 +51,8 @@ import {
   LAWYER_DASHBOARD_HREF,
   LICENCE_ON_PROFILE_ONLY_AR,
   LICENCE_ON_PROFILE_ONLY_EN,
+  LICENCE_STILL_NEEDED_AR,
+  LICENCE_STILL_NEEDED_EN,
   REVIEW_BODY_AR,
   REVIEW_BODY_EN,
   REVIEW_BODY_UPLOADED_AR,
@@ -452,7 +454,7 @@ export function LawyerVerificationPanel({
             <p className="text-sm text-ink-muted dark:text-gray-400">
               {state.licenceOnProfileOnly
                 ? (isAr ? LICENCE_ON_PROFILE_ONLY_AR : LICENCE_ON_PROFILE_ONLY_EN)
-                : isAr ? "ارفع صورة واضحة لترخيص المحاماة (إلزامي)." : "Upload a clear photo of your licence (required)."}
+                : (isAr ? LICENCE_STILL_NEEDED_AR : LICENCE_STILL_NEEDED_EN)}
             </p>
             <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 p-5 hover:border-royal/30 dark:border-white/10 dark:hover:border-gold/30">
               <UploadSimple size={22} className="text-ink-faint dark:text-gray-500" />

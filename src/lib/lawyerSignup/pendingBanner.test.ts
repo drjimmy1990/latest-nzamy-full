@@ -25,7 +25,7 @@ import {
   unreadableBanner,
   type PendingBannerInput,
 } from "./pendingBanner.ts";
-import { LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
+import { LICENCE_STILL_NEEDED_AR, LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const read = (rel: string) => readFileSync(join(ROOT, ...rel.split("/")), "utf8").replace(/\r\n/g, "\n");
@@ -88,6 +88,9 @@ test("the strip: words, links and tone per stage; no internal word", () => {
   const upload = pendingBanner(base)!;
   assert.equal(upload.title, "حسابك غير موثّق بعد — بانتظار رفع صورة الترخيص");
   assert.equal(upload.hrefLabel, "ارفع صورة الترخيص");
+  // L-36 (owner v3): the lawyer's sign-up no longer asks the photo, so the strip says it is still needed
+  assert.equal(upload.body, LICENCE_STILL_NEEDED_AR);
+  assert.equal(LICENCE_STILL_NEEDED_AR, "ارفع صورة الترخيص لإكمال التوثيق؛ لا يُعتمد الحساب بدونها.");
   const steps = pendingBanner({ ...base, licenceUploaded: true })!;
   assert.equal(steps.title, "حسابك غير موثّق بعد — بقيت خطوة لإكمال التوثيق");
   for (const st of ["rejected", "suspended"] as const) {
