@@ -158,8 +158,11 @@ function contentSecurityPolicyReportOnly(): string {
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "media-src": ["'self'", "blob:", ...supabase],
     "connect-src": [
-      // L-12: the site's own origin beside 'self' — production reported it
-      // blocked (a document whose origin was not exactly https://nezamy.sa).
+      // L-12: the site's own origin beside 'self'. Production reported
+      // https://nezamy.sa/dashboard blocked from documents ON https://nezamy.sa,
+      // so 'self' already matched: the likely cause is a redirect of /dashboard
+      // to another host (CSP reports the first address). Not settled; re-read
+      // the reports before the policy is ever enforced.
       "'self'", SITE_ORIGIN, ...supabase, ...(supabaseWs ? [supabaseWs] : []),
       "https://api.moyasar.com", "https://appsignal-endpoint.net",
       "https://challenges.cloudflare.com", "https://pay.google.com",
@@ -173,9 +176,8 @@ function contentSecurityPolicyReportOnly(): string {
       "https://challenges.cloudflare.com", "https://pay.google.com",
     ],
     "worker-src": ["'self'", "blob:"],
-    // L-13 (owner package 12-10): a report showed the site's own origin
-    // blocked under 'self' (a document whose origin was not exactly it —
-    // www., a translation proxy); naming it allows the manifest anyway.
+    // L-13 (owner package 12-10): one report showed the site's own origin
+    // blocked here; the origin is named beside 'self'. Cause not settled.
     "manifest-src": ["'self'", SITE_ORIGIN],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
