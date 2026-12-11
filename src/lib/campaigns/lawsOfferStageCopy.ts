@@ -131,7 +131,8 @@ export function lawsOfferFreeStageCopy(
   const until = freeLastDayAr ? `حتى نهاية يوم ${freeLastDayAr} بتوقيت الرياض` : "لفترة محدودة";
   const faq = {
     q: LAWS_OFFER_FAQ_PRICE_Q,
-    a: `العرض اليوم بـ ٠ ر.س ${until}، ثم ${net} قبل الضريبة، ثم يثبت السعر على ${fixed} قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.`,
+    // N-07 (owner package v3): the 300 date is not decided, so 300 comes «في موعد يُعلن لاحقاً»
+    a: `العرض اليوم بـ ٠ ر.س ${until}، ثم ${net} قبل الضريبة، ثم ${fixed} قبل الضريبة في موعد يُعلن لاحقاً. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.`,
   };
   return {
     heroLineAr: `المرحلة الترحيبية الأولى: سارٍ مجاناً ${until} — يرتفع السعر بعدها تلقائياً إلى ${next}`,

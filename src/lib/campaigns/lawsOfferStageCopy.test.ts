@@ -112,9 +112,11 @@ test("free stage, start set and reached (l30): the dated line from the settings,
     countdownLabelAr: "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة",
     faq: {
       q: "كم سعر الباقة الترحيبية ومدة المرحلة الحالية؟",
-      a: "العرض اليوم بـ ٠ ر.س حتى نهاية يوم ٣١ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر.س قبل الضريبة، ثم يثبت السعر على ٣٠٠ ر.س قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.",
+      // N-07 (owner package v3): the 300 date is not decided — 300 comes on a date announced later
+      a: "العرض اليوم بـ ٠ ر.س حتى نهاية يوم ٣١ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر.س قبل الضريبة، ثم ٣٠٠ ر.س قبل الضريبة في موعد يُعلن لاحقاً. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.",
     },
   });
+  assert.doesNotMatch(c!.faq.a, /يثبت السعر/);
   // VAT 0 (before the VAT number is saved, test mode): no VAT wording on the price-rise line
   const noVat = lawsOfferFreeStageCopy(info, START + 3_600_000, "٣١ ديسمبر ٢٠٢٦", 0)!;
   assert.equal(noVat.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً حتى نهاية يوم ٣١ ديسمبر ٢٠٢٦ بتوقيت الرياض — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
