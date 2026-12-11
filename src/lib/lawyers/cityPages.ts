@@ -7,8 +7,9 @@
  * `lawyer` account whose licence the platform verified
  * (`verification_status = 'verified'`), who chose to be listed
  * (`marketplace_visible = true` — his own consent, default off) and who is an
- * advocate, not an independent consultant (`practice_kind <> 'consultant'`).
- * The query applies the rules (../../app/lawyers/in/_cityData.ts) and
+ * advocate, not an independent consultant (`practice_kind <> 'consultant'`),
+ * and — since L-36 — whose profile is complete (a city, a specialty, years
+ * of experience > 0: ./profileComplete.ts). The query applies the rules (../../app/lawyers/in/_cityData.ts) and
  * publicCityLawyer() below applies them again on every row, so a projection
  * typo cannot list anyone. Only public columns: name, city, profile link,
  * specialties, years of experience — never a licence number, a rate, a phone
@@ -37,6 +38,7 @@
  * Pure: relative imports only, so `node --test` loads it.
  */
 import { SAUDI_CITIES } from "../../constants/saudiCities.ts";
+import { directoryRowComplete } from "./profileComplete.ts";
 
 export const CITY_PAGES_BASE = "/lawyers/in";
 const SITE = "https://nezamy.sa";
@@ -154,6 +156,8 @@ export function publicCityLawyer(row: unknown): CityLawyer | null {
   if (lp.verification_status !== "verified") return null;
   if (lp.marketplace_visible !== true) return null;
   if (typeof lp.practice_kind !== "string" || lp.practice_kind === "consultant") return null;
+  // L-36: a complete profile only — city, a specialty, years > 0 (profileComplete.ts).
+  if (!directoryRowComplete(r)) return null;
   const id = clean(r.id);
   if (!id) return null;
   const city = cityValueOfProfile(r.city);
