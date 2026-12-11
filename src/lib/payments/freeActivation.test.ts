@@ -273,14 +273,27 @@ test("preview: a code that covers the price → 200 freeActivation, listNet → 
 
 // ── LIVE-13: a free-plan / points code in the checkout's box ─────────────────
 
-test("LIVE-13: a free-plan or points code at checkout → 409 grant_code (activate it here), not «غير صالح»; a closed one stays the generic sentence", async () => {
+test("LIVE-13: a free-plan code at ITS plan's checkout → 409 grant_code (activate it here), not «غير صالح»; on another plan it names its own (L-30); a closed one stays the generic sentence", async () => {
   const grant = { ...FULL, code: "FREE-VIP1", discount_type: "plan_upgrade", discount_value: "0", plan_granted: "lawyer-pro", metadata: { grant_billing: "yearly" } };
+  const own = db({ row: grant, userType: "lawyer" });
+  const ownR = await validateCouponWith(
+    { admin: own.client, now: () => NOW, catalog: CATALOG, book: BOOK, attempts: createCouponAttemptBudget() },
+    { userId: USER, code: "FREE-VIP1", itemId: "lawyer-pro", billing: "yearly", vatPercent: 15 },
+  );
+  assert.deepEqual(ownR, { status: 409, body: { error: GRANT_CODE_AT_CHECKOUT_AR, code: GRANT_CODE_AT_CHECKOUT_CODE } });
+  // L-30 (owner package 12-10): on another plan the code names its plan and links to it, consuming nothing
   const { client } = db({ row: grant });
   const r = await validateCouponWith(
     { admin: client, now: () => NOW, catalog: CATALOG, book: BOOK, attempts: createCouponAttemptBudget() },
     { userId: USER, code: "FREE-VIP1", itemId: "ind-preventive", billing: "yearly", vatPercent: 15 },
   );
-  assert.deepEqual(r, { status: 409, body: { error: GRANT_CODE_AT_CHECKOUT_AR, code: GRANT_CODE_AT_CHECKOUT_CODE } });
+  assert.equal(r.status, 400);
+  assert.deepEqual(r.body, {
+    error: "هذا الكود لا ينطبق على هذا المنتج، وهو مخصّص لـ«إدارة المكتب». لم يُستهلك الكود، ويمكنك استخدامه هناك.",
+    code: "coupon_wrong_place",
+    href: "/checkout?item=lawyer-pro&billing=yearly&coupon=FREE-VIP1",
+    hrefLabel: "اذهب إلى «إدارة المكتب»",
+  });
   for (const closed of [{ ...grant, active: false }, { ...grant, valid_until: "2026-01-01T00:00:00Z" }, { ...grant, eligible_user_types: ["firm"] }, { ...grant, max_uses: 1, used_count: 1 }]) {
     const c = db({ row: closed });
     const r2 = await validateCouponWith(

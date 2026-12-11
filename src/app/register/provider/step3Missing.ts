@@ -1,0 +1,45 @@
+/**
+ * step3Missing.ts — S1-a (owner package 12-10): what step 3 of
+ * /register/provider («الحساب والوثائق») still lacks, so «التالي» is never
+ * disabled with no word (the same pattern as step2Missing.ts, L-17). Pure
+ * (relative imports only), so `node --test` loads it.
+ *
+ * The rule is the page's old canNext() for step 3, unchanged:
+ *   - an e-mail of the shape a@b.c, not on a throwaway domain (owner ٢١);
+ *   - a Saudi mobile (normalizeSaudiMobile);
+ *   - a password of at least 8 characters.
+ * The page's canNext() for step 3 is "this list is empty", so the list and
+ * the button cannot disagree.
+ */
+
+import { isThrowawayEmail } from "../../../lib/lawyerSignup/throwawayEmail.ts";
+import { normalizeSaudiMobile } from "../../../lib/services/saudiMobile.ts";
+
+export type Step3Gap = "email" | "emailThrowaway" | "phone" | "password";
+
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_MIN = 8;
+
+/** What is still missing or wrong, in the order of the fields on screen; empty = «التالي» is enabled. */
+export function step3Missing(data: Record<string, string>): Step3Gap[] {
+  const gaps: Step3Gap[] = [];
+  if (!EMAIL_SHAPE.test(data.email || "")) gaps.push("email");
+  else if (isThrowawayEmail(data.email)) gaps.push("emailThrowaway");
+  if (!normalizeSaudiMobile(data.phone).ok) gaps.push("phone");
+  if ((data.password?.length ?? 0) < PASSWORD_MIN) gaps.push("password");
+  return gaps;
+}
+
+/** One line of the list under «التالي». */
+export function step3GapLabel(gap: Step3Gap, isAr: boolean): string {
+  switch (gap) {
+    case "email":
+      return isAr ? "بريد إلكتروني صحيح (مثال: name@firm.com)" : "A valid e-mail address (e.g. name@firm.com)";
+    case "emailThrowaway":
+      return isAr ? "بريد إلكتروني دائم، لا بريد مؤقت" : "A permanent e-mail address, not a throwaway one";
+    case "phone":
+      return isAr ? "رقم جوال سعودي صحيح (مثال: 0512345678)" : "A valid Saudi mobile number (e.g. 0512345678)";
+    case "password":
+      return isAr ? "كلمة مرور من ٨ أحرف على الأقل" : "A password of at least 8 characters";
+  }
+}

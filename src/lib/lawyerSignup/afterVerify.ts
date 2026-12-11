@@ -37,6 +37,14 @@ export const REVIEW_BODY_UPLOADED_AR = `تم رفع صورة الترخيص، و
 export const REVIEW_BODY_AR = `سجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق ${CONTACT_CHANNEL_AR}.`;
 export const REVIEW_BODY_UPLOADED_EN = `Your licence photo is uploaded; we have recorded your details and will contact you ${CONTACT_CHANNEL_EN} once the verification is approved.`;
 export const REVIEW_BODY_EN = `We have recorded your details and will contact you ${CONTACT_CHANNEL_EN} once the verification is approved.`;
+/**
+ * S1-c (owner package 12-10): the upload step when the licence photo is on file
+ * only from the profile page. The decision counts only the sign-up photo (the
+ * one the AI checks), so it is still asked for, but he is told his upload was
+ * not lost.
+ */
+export const LICENCE_ON_PROFILE_ONLY_AR = "صورة ترخيصك موجودة في ملفك الشخصي، لكن التوثيق يحتاج رفعها هنا لتُفحص تلقائياً.";
+export const LICENCE_ON_PROFILE_ONLY_EN = "Your licence photo is on your profile, but verification needs it uploaded here so it can be checked automatically.";
 /** The panel's hold line (a service fault, the e-mail channel off…) — with the channel (L-18). */
 export const HOLD_WITH_CHANNEL_AR = `سجّلنا بياناتك وسنتواصل معك ${CONTACT_CHANNEL_AR}.`;
 export const HOLD_WITH_CHANNEL_EN = `We have recorded your details and will contact you ${CONTACT_CHANNEL_EN}.`;

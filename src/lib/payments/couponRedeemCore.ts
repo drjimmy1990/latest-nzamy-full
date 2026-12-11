@@ -83,7 +83,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buyerAllowed, resolveItem, PAYABLE_ITEMS, type Billing, type PayableItem } from "./catalog.ts";
-import { COUPON_INVALID_AR, isFirstOrderCoupon, normalizeCouponCode } from "./couponRules.ts";
+import { COUPON_INVALID_AR, grantCodeOpen, isFirstOrderCoupon, normalizeCouponCode, type CouponRow } from "./couponRules.ts";
+import { couponGoToAr, discountCodeNoteAr, discountCodePlace, grantCodeWrongPlace, trialWrongPlaceReply } from "./couponWrongPlace.ts";
 import { NOT_FOR_SALE_AR } from "./checkoutRules.ts";
 import { alreadyUsed, hasEarlierPaidOrder } from "./couponServer.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, createCouponAttemptBudget, type CouponAttemptBudget } from "./couponAttempts.ts";
@@ -201,6 +202,16 @@ interface CouponRedeemRow {
   /** l20 (20261215_30): absent before that file ran. */
   library_days_granted?: number | null;
   gift_points_valid_days?: number | null;
+  /** L-30: the uses left (the activation button's open check) and the kinds a discount code is left for. */
+  max_uses?: number | null;
+  used_count?: number | null;
+  excluded_kinds?: readonly string[] | null;
+}
+
+/** L-30: the page's item, sent by the activation button at /checkout (never by the billing gift box). */
+export interface RedeemContext {
+  itemId: string;
+  billing: Billing;
 }
 
 const fail = (status: 400 | 403 | 409 | 410 | 429 | 503, error: string, link?: { href: string; hrefLabel: string }): RedeemReply => ({
@@ -208,7 +219,8 @@ const fail = (status: 400 | 403 | 409 | 410 | 429 | 503, error: string, link?: {
   body: link ? { error, ...link } : { error },
 });
 
-const COUPON_BASE_COLUMNS = "id, code, discount_type, plan_granted, points_granted, active, valid_from, valid_until, eligible_user_types, metadata";
+const COUPON_BASE_COLUMNS =
+  "id, code, discount_type, plan_granted, points_granted, active, valid_from, valid_until, eligible_user_types, metadata, max_uses, used_count, excluded_kinds";
 /** l20 (20261215_30): read when there; the read runs again without them before that file ran. */
 const COUPON_L20_COLUMNS = ["library_days_granted", "gift_points_valid_days"] as const;
 
@@ -229,7 +241,7 @@ function insideDates(row: CouponRedeemRow, now: Date): boolean {
   return true;
 }
 
-export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string; code: unknown }): Promise<RedeemReply> {
+export async function redeemCouponWith(deps: RedeemDeps, input: { userId: string; code: unknown; context?: RedeemContext }): Promise<RedeemReply> {
   const attempts = deps.attempts ?? COUPON_ATTEMPTS;
   const failures = deps.failures ?? REDEEM_FAILURES;
   // 0. the try budget — every call spends a try, as the preview does (the answer is an oracle);
@@ -354,7 +366,7 @@ async function redeemCampaignTrial(
   return reply;
 }
 
-async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unknown }): Promise<RedeemReply> {
+async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unknown; context?: RedeemContext }): Promise<RedeemReply> {
   const { admin } = deps;
   const catalog = deps.catalog ?? PAYABLE_ITEMS;
   const now = deps.now?.() ?? new Date();
@@ -373,7 +385,12 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
   // A missing campaign table (20261215_10 not run) → the ordinary coupons.
   const campaign = await findLibraryTrialCampaign(admin, code);
   if (campaign.failed) return fail(503, REDEEM_UNAVAILABLE_AR);
-  if (campaign.row) return redeemCampaignTrial(deps, { userId: input.userId, userType, code, campaign: campaign.row, catalog });
+  if (campaign.row) {
+    // L-30: the activation button with another item — the campaign's plan is named, nothing redeemed
+    const ctx = input.context;
+    if (ctx && (ctx.itemId !== campaign.row.plan_ref || ctx.billing !== LIBRARY_TRIAL_BILLING)) return trialWrongPlaceReply(campaign.row);
+    return redeemCampaignTrial(deps, { userId: input.userId, userType, code, campaign: campaign.row, catalog });
+  }
 
   // 2. the coupon
   const { data, error } = await readCoupon(admin, code);
@@ -394,6 +411,16 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
   const audience = Array.isArray(row.eligible_user_types) ? row.eligible_user_types : [];
   if (audience.length > 0 && !(userType !== null && audience.includes(userType))) return fail(400, COUPON_INVALID_AR);
 
+  // L-30 (owner package 12-10): the activation button sends the page's item —
+  // an open grant code for another product (another plan or billing; points
+  // or library days, whose place is this gift box) is named and linked
+  // before anything is opened; a used-up one stays «غير صالح».
+  if (input.context && isGrantCouponType(row.discount_type)) {
+    if (!grantCodeOpen(row as unknown as CouponRow, { userType, now })) return fail(400, COUPON_INVALID_AR);
+    const wrong = grantCodeWrongPlace(row, input.context);
+    if (wrong) return { status: 400, body: wrong.body };
+  }
+
   // 3. a discount code applies at checkout (or rides on the request) — said
   // only when this buyer could use it: not used before, and a first-order
   // code only before his first paid order (the same sentence otherwise)
@@ -406,6 +433,11 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
       const earlier = await hasEarlierPaidOrder(admin, input.userId);
       if (earlier === null) return fail(503, REDEEM_UNAVAILABLE_AR);
       if (earlier) return fail(400, COUPON_INVALID_AR);
+    }
+    // L-30: a code left for one kind names it and links to its page (still 200: saved for the request, no failure spent)
+    const place = discountCodePlace(row);
+    if (place) {
+      return { status: 200, body: { kind: "discount", code: row.code, note: discountCodeNoteAr(place.labelAr), href: place.href, hrefLabel: couponGoToAr(place.labelAr) } };
     }
     return { status: 200, body: { kind: "discount", code: row.code, note: DISCOUNT_CODE_NOTE_AR, href: PRICING_HREF, hrefLabel: PRICING_LINK_AR } };
   }

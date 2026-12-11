@@ -192,17 +192,26 @@ const checkoutWith = (client: ReturnType<typeof db>["client"], m: CheckoutDeps["
     { vatPercent: 15, user: { id: USER }, itemId: "lib-q2", billing: "once", origin: "https://nezamy.sa", publishableKey: "pk_test_x", couponCode: "DRASHRAF99" },
   );
 
-test("D3 checkout (review m3): his live library code at checkout → 409 already_entitled from 2e (before the code), nothing written", async () => {
+test("L-08: his live library code at checkout of the SAME pass — 2e now sells the same length, so 3b answers «لقد فعّلت هذا الكود من قبل — اشتراكك نشط الآن» with his receipt; the code is never activated twice, nothing written", async () => {
   const { client, log } = db({ redemption: { id: RED, library_grant_id: GRANT } });
   const { m, intents } = checkoutClient();
   const r = await checkoutWith(client, m);
-  assert.deepEqual(r, {
+  assert.deepEqual(r, { status: 409, body: alreadyRedeemedBody({ redemptionId: RED, active: true }) });
+  assert.equal((r.body as { error: string }).error, REDEEMED_ACTIVE_AR);
+  assert.equal(rpcs(log, "coupon_redeem_open").length, 0, "never re-opened");
+  assert.equal(log.filter((q) => q.table === "payment_orders" && q.op === "insert").length, 0);
+  assert.equal(intents.length, 0);
+  // a SHORTER pass is still answered by 2e, before the code
+  const shorter = db({ redemption: { id: RED, library_grant_id: GRANT } });
+  const s = await startCheckoutWith(
+    { admin: shorter.client, client: checkoutClient().m, now: () => NOW, attempts: createCouponAttemptBudget() },
+    { vatPercent: 15, user: { id: USER }, itemId: "lib-q1", billing: "once", origin: "https://nezamy.sa", publishableKey: "pk_test_x", couponCode: "DRASHRAF99" },
+  );
+  assert.deepEqual(s, {
     status: 409,
     body: { error: alreadyEntitledLibraryAr(LIVE_GRANT.ends_at), code: ALREADY_ENTITLED_CODE, already_entitled: true },
   });
-  assert.equal(log.filter((q) => q.table === "coupons").length, 0, "the code is never read: the item answered first");
-  assert.equal(log.filter((q) => q.table === "payment_orders" && q.op === "insert").length, 0);
-  assert.equal(intents.length, 0);
+  assert.equal(shorter.log.filter((q) => q.table === "coupons").length, 0, "the item answered first");
 });
 
 test("D3 checkout 3b (review m3): the grant has ended → «لقد فعّلت هذا الكود من قبل» with his receipt, nothing written", async () => {

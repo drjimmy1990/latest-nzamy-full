@@ -16,9 +16,20 @@ import { safeLocalPath } from "./safeLocalPath.ts";
 
 const SIGN_IN_FLOW = ["/login", "/register", "/auth", "/onboarding"];
 
+/**
+ * L-26 (owner package 12-10): under /register but not a sign-up page — the
+ * licence verify page of a signed-in lawyer (LICENCE_VERIFY_PATH in
+ * src/lib/lawyerSignup/afterVerify.ts). Its «تسجيل الدخول» link sends
+ * /login?next=/register/provider/verify?next=…; refused, the lawyer landed on
+ * his dashboard and lost the page and its `next` (/laws-offer). Exact path
+ * only; the proxy does not send a signed-in visitor away from it.
+ */
+const AFTER_SIGN_IN_PAGES = ["/register/provider/verify"];
+
 export function postLoginPath(next: string | null | undefined, fallback: string): string {
   const path = safeLocalPath(next, "");
   if (!path) return fallback;
+  if (AFTER_SIGN_IN_PAGES.includes(path.split(/[?#]/)[0])) return path;
   const pathname = path.split(/[?#]/)[0].toLowerCase();
   if (SIGN_IN_FLOW.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return fallback;
   return path;
