@@ -83,5 +83,6 @@ test("S1-c: the panel shows the line in the upload step instead of the bare ask"
     /\{state\.licenceOnProfileOnly\s*\?\s*\(isAr \? LICENCE_ON_PROFILE_ONLY_AR : LICENCE_ON_PROFILE_ONLY_EN\)/.test(step.slice(0, 900)),
     "the profile line inside the upload step",
   );
-  assert.ok(step.slice(0, 900).includes("ارفع صورة واضحة لترخيص المحاماة (إلزامي)."), "the usual ask otherwise");
+  // L-36 (owner v3): the usual ask otherwise — the photo is still needed to complete verification
+  assert.ok(step.slice(0, 900).includes("(isAr ? LICENCE_STILL_NEEDED_AR : LICENCE_STILL_NEEDED_EN)"), "the usual ask otherwise");
 });
