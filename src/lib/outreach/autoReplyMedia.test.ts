@@ -42,7 +42,8 @@ test("resolveTrack: the campaign's own choice first, else the template's name", 
 test("DEFAULT_AUTO_REPLIES: the owner's links, a real PDF per campaign with its Arabic name, the campaign page", () => {
   assert.deepEqual([...AUTO_REPLY_TRACKS], ["founder", "library"]);
   const f = DEFAULT_AUTO_REPLIES.founder;
-  assert.equal(f.video_url, "https://nezamy.sa/media/founder/founder-promo-v6-16x9-720p.mp4");
+  // L-03 (owner package 12-10): the compressed WhatsApp cut, not the /founder page's 720p player file.
+  assert.equal(f.video_url, "https://nezamy.sa/media/founder/founder-promo-v6-16x9-wa.mp4");
   assert.equal(f.document_url, "https://nezamy.sa/media/founder/founder-brochure.pdf");
   assert.equal(f.document_name, "بروشور باقة المحامي المؤسس - نظامي.pdf");
   assert.equal(f.link_url, "https://nezamy.sa/founder");
@@ -56,13 +57,37 @@ test("DEFAULT_AUTO_REPLIES: the owner's links, a real PDF per campaign with its 
   }
 });
 
-test("the migration seeds exactly the code's defaults", () => {
+// L-03 (owner package 12-10): the founder video moved to the compressed
+// WhatsApp cut AFTER 20270101_20 ran on production. That applied migration is
+// not edited: it still seeds the 720p file, and the stored row (which is what
+// the webhook sends — DEFAULT_AUTO_REPLIES is not read at run time) is changed
+// by an admin in «الإعدادات» or by the one-line UPDATE in the L-03 report.
+const SEEDED_FOUNDER_VIDEO = "https://nezamy.sa/media/founder/founder-promo-v6-16x9-720p.mp4";
+
+test("the migration seeds the code's defaults, except the founder video replaced by L-03", () => {
   const sql = readFileSync(new URL("../../../supabase/migrations/20270101_20_outreach_auto_reply_media.sql", import.meta.url), "utf8");
+  assert.ok(sql.includes(SEEDED_FOUNDER_VIDEO), "the applied seed keeps its 720p founder video");
+  assert.notEqual(DEFAULT_AUTO_REPLIES.founder.video_url, SEEDED_FOUNDER_VIDEO);
   for (const t of AUTO_REPLY_TRACKS) {
     const r = DEFAULT_AUTO_REPLIES[t];
-    for (const v of [r.video_url, r.document_url, r.document_name, r.link_url]) assert.ok(sql.includes(String(v)), `${t}: ${v}`);
+    const links = t === "founder" ? [r.document_url, r.document_name, r.link_url] : [r.video_url, r.document_url, r.document_name, r.link_url];
+    for (const v of links) assert.ok(sql.includes(String(v)), `${t}: ${v}`);
     for (const line of r.text.split("\n")) assert.ok(sql.includes(line), `${t}: text line «${line}»`);
   }
+});
+
+test("L-03: the founder's WhatsApp video is the owner's compressed v6 file, an MP4 WhatsApp accepts", () => {
+  const name = DEFAULT_AUTO_REPLIES.founder.video_url?.replace("https://nezamy.sa/", "") ?? "";
+  assert.equal(name, "media/founder/founder-promo-v6-16x9-wa.mp4");
+  const url = new URL(`../../../public/${name}`, import.meta.url);
+  // ISO-BMFF: a box size, then "ftyp" at byte 4.
+  assert.equal(readFileSync(url).subarray(4, 8).toString("latin1"), "ftyp");
+  const size = statSync(url).size;
+  assert.equal(size, 4_111_212, "the owner's file, byte for byte");
+  assert.ok(size <= 16 * 1024 * 1024, "WhatsApp videos ≤ 16 MB");
+  // The /founder page keeps its own 720p player file (l21-landing.test.ts pins it).
+  const founderPage = readFileSync(new URL("../../app/founder/page.tsx", import.meta.url), "utf8");
+  assert.match(founderPage, /const PROMO_VIDEO_SRC = "\/media\/founder\/founder-promo-v6-16x9-720p\.mp4";/);
 });
 
 test("the two brochures are real PDFs at the owner's fixed addresses", () => {
