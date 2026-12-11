@@ -24,6 +24,27 @@ test("the sign-in flow's own pages are refused (no redirect loop)", () => {
   assert.equal(postLoginPath("/loginhelp", DASHBOARD), "/loginhelp");
 });
 
+// L-26 (owner package 12-10): the licence verify page is where a signed-in
+// lawyer goes (its «تسجيل الدخول» link sends /login?next=/register/provider/verify…),
+// so it is not refused with the sign-up pages around it — exactly that path only.
+test("the licence verify page is a landing after sign-in, with its own next; no other /register page", () => {
+  assert.equal(postLoginPath("/register/provider/verify", DASHBOARD), "/register/provider/verify");
+  assert.equal(postLoginPath("/register/provider/verify?next=%2Flaws-offer", DASHBOARD), "/register/provider/verify?next=%2Flaws-offer");
+  for (const v of [
+    "/register",
+    "/register/provider",
+    "/register/provider?type=lawyer",
+    "/register/client?plan=x",
+    "/register/provider/verify/x",
+    "/register/provider/verifyx",
+    "/register/provider/verify/",
+    "/Register/Provider/Verify",
+    "//register/provider/verify",
+  ]) {
+    assert.equal(postLoginPath(v, DASHBOARD), DASHBOARD, v);
+  }
+});
+
 // N5 (fix plan 2026-10-16): /login ignored ?next=, so a guest sent to sign in
 // from /laws/subscribe came back to a dashboard and lost the plan.
 test("/login reads ?next= through postLoginPath on every success path", () => {

@@ -86,7 +86,9 @@ test("the page builds user_type / sub_role / practice_kind from this module, not
   const page = read("./page.tsx");
   assert.match(page, /from "\.\/signupMetadata"/);
   assert.match(page, /providerSignupMetadata\(/);
-  assert.match(page, /parseProviderTypeParam\(/);
+  // L-26: ?type= is read through ./queryStart.ts, which parses it with this module.
+  assert.match(page, /providerQueryChoice\(params\)/);
+  assert.match(read("./queryStart.ts"), /parseProviderTypeParam\(params\.get\("type"\)\)/);
   assert.doesNotMatch(page, /providerType === "tracker" \? "bailiff"/);
   assert.doesNotMatch(page, /practice_kind:/, "practice_kind travels only inside the module's result");
 });
