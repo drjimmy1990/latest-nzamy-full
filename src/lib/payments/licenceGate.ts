@@ -50,6 +50,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PayableItem } from "./catalog.ts";
 import { LICENCE_VERIFY_HREF, verifiedProviderDecision, type VerifiedProviderFacts } from "../auth/verifiedProvider.ts";
 import { readVerifiedProviderFacts } from "../auth/verifiedProviderRead.ts";
+import { readLicencePhotoOnFile } from "../lawyerSignup/licencePhoto.ts";
 
 export const LICENCE_PURCHASE_CODE = "licence_not_verified";
 
@@ -89,8 +90,10 @@ export function licenceGatedPurchase(item: Pick<PayableItem, "kind" | "buyers">,
 
 /**
  * The facts the licence rule reads: verifiedProvider's, plus (l18 review)
- *   licenceSubmitted  the lawyer's own licence image was uploaded
- *                     (lawyer_profiles.licence_image_path); undefined → not
+ *   licenceSubmitted  the lawyer's own licence image is on file — the profile
+ *                     upload (lawyer_profiles.licence_image_path) or, L-20,
+ *                     a sign-up photo (lawyer_licence_images): the admin
+ *                     queue's rule (readLicencePhotoOnFile); undefined → not
  *                     read, taken as submitted.
  * (l19, owner ٢٤١: the licence's expiry date is no longer one of them.)
  */
@@ -195,16 +198,11 @@ export function licenceFreeCodeDecision(userType: string, facts: LicenceFacts | 
 export async function readLicenceFacts(admin: SupabaseClient, userId: string, userType: string): Promise<LicenceFacts | null> {
   const base = await readVerifiedProviderFacts(admin, userId, userType);
   if (!base || userType !== "lawyer") return base;
-  try {
-    const { data, error } = await admin.from("lawyer_profiles").select("licence_image_path").eq("user_id", userId).maybeSingle();
-    if (error) {
-      console.error("[licenceGate] reading the licence failed:", error.code ?? "no-code");
-      return null;
-    }
-    const row = data as { licence_image_path?: unknown } | null;
-    return { ...base, licenceSubmitted: typeof row?.licence_image_path === "string" && row.licence_image_path !== "" };
-  } catch (err) {
-    console.error("[licenceGate] the licence read threw:", err instanceof Error ? err.name : "error");
+  // L-20: the profile upload OR a sign-up photo — the admin queue's rule.
+  const onFile = await readLicencePhotoOnFile(admin, userId);
+  if (onFile === null) {
+    console.error("[licenceGate] reading the licence photo failed");
     return null;
   }
+  return { ...base, licenceSubmitted: onFile };
 }
