@@ -25,6 +25,7 @@
 import { postLoginPath } from "./postLoginPath.ts";
 import { bookEntry } from "../pricing/priceBook.ts";
 import { pendingPlanHref } from "../pricing/signupPlan.ts";
+import { LIBRARY_TRIAL_COUPON } from "../campaigns/libraryTrialOffer.ts";
 
 const BASE = "https://same-origin.invalid";
 const VERIFY_PHONE_PATH = "/verify-phone";
@@ -76,7 +77,10 @@ const FORM_BY_BUYER: Readonly<Record<string, SignupForm>> = Object.freeze({
  * whose item the price book sells to exactly one account type decides it
  * (lawyer-pro → the lawyer card, firm-basic → the firm card, ind-ai → the
  * individual card). Several buyers (the library, consultant-independent, the
- * professional top-ups), an unknown item or any other page: null.
+ * professional top-ups), an unknown item or any other page: null — except
+ * the LAWYER30 link (owner 11-Dec: «رابط حملة مثل LAWYER30 … تحديد نوع الحساب
+ * تلقائياً»): the lawyers' library month, whose checkout gate admits a
+ * practising lawyer only, names the lawyer card the item (lib-m1) alone does not.
  */
 export function signupFormForNext(next: string | null | undefined): SignupForm | null {
   if (!next) return null;
@@ -89,8 +93,13 @@ export function signupFormForNext(next: string | null | undefined): SignupForm |
   if (url.origin !== BASE || url.pathname.toLowerCase().replace(/\/$/, "") !== "/checkout") return null;
   const item = url.searchParams.get("item");
   const entry = item ? bookEntry(item) : undefined;
-  if (!entry || entry.buyers === "any" || entry.buyers.length !== 1) return null;
-  return Object.hasOwn(FORM_BY_BUYER, entry.buyers[0]) ? FORM_BY_BUYER[entry.buyers[0]] : null;
+  if (!entry) return null;
+  if (entry.buyers !== "any" && entry.buyers.length === 1) {
+    return Object.hasOwn(FORM_BY_BUYER, entry.buyers[0]) ? FORM_BY_BUYER[entry.buyers[0]] : null;
+  }
+  const coupon = (url.searchParams.get("coupon") ?? "").trim().toUpperCase();
+  if (coupon === LIBRARY_TRIAL_COUPON && (entry.buyers === "any" || entry.buyers.includes("lawyer"))) return FORM_BY_BUYER.lawyer;
+  return null;
 }
 
 /** /login's «إنشاء حساب»: the decided form (with its card), else the chooser — next on both. */

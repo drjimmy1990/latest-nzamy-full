@@ -90,6 +90,20 @@ test("a checkout of an item sold to one account type opens that type's form", ()
   assert.deepEqual(signupFormForNext("/checkout?item=topup-100&billing=once"), { form: "client", type: "individual" });
 });
 
+test("the LAWYER30 link (the lawyers' library month) opens the lawyer card: the campaign is sold to lawyers only", () => {
+  // libraryTrialOffer.ts LIBRARY_TRIAL_ACTIVATE_HREF; the item alone (lib-m1) has several buyers.
+  assert.deepEqual(signupFormForNext("/checkout?item=lib-m1&billing=once&coupon=LAWYER30"), { form: "provider", type: "lawyer" });
+  assert.deepEqual(signupFormForNext("/checkout?item=lib-m1&billing=once&coupon=lawyer30"), { form: "provider", type: "lawyer" });
+  // Another code, or the code on an item no lawyer buys: no pick.
+  assert.equal(signupFormForNext("/checkout?item=lib-m1&billing=once&coupon=OTHER"), null);
+  assert.equal(signupFormForNext("/checkout?item=ind-ai&billing=yearly&coupon=LAWYER30")?.type, "individual", "the item decides first");
+  // The whole way: sign-in → the lawyer card on step 2 → verified → the same link, code included.
+  const link = "/checkout?item=lib-m1&billing=once&coupon=LAWYER30";
+  const signup = signupHrefForNext(nextFromSearch(`?next=${encodeURIComponent(link)}`));
+  assert.equal(providerQueryChoice(new URLSearchParams(new URL(signup, BASE).search)).role, "lawyer");
+  assert.equal(afterVerifiedHref(signupNextFrom(new URL(signup, BASE).search)), link);
+});
+
 test("no pick when the catalog does not decide it: several buyers, an unknown item, or not a checkout", () => {
   for (const v of [
     "/checkout?item=lib-q1&billing=once", // the library: several professional types

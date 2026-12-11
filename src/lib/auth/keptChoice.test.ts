@@ -39,6 +39,12 @@ test("a kept choice reads back as it was, code included, until it expires", () =
   assert.equal(readKeptChoice(s, T0 - 1), null, "from the future");
 });
 
+test("only the return path and its time are stored — no password, code, OTP or card field", () => {
+  const s = memory();
+  keepChoice(s, CHECKOUT, T0);
+  assert.deepEqual(Object.keys(JSON.parse(s.data.get(KEPT_CHOICE_KEY)!)).sort(), ["at", "next"]);
+});
+
 test("an outside URL or a sign-in page is never kept, and never read back", () => {
   const s = memory();
   for (const v of ["https://evil.example", "//evil.example", "/\\evil.example", "/login", "/register/client", "/verify-phone", "", null]) {
