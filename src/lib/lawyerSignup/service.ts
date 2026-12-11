@@ -31,6 +31,8 @@ import { readLicenceWithGemini } from "./geminiLicence.ts";
 import { resolveGeminiChecksBackend } from "../ai/geminiChecks.ts";
 import { resendEmailAdapter, type OtpChannelAdapter } from "./channels.ts";
 import { approveLawyerInstantly } from "./approve.ts";
+import { correctableHold, licenceCorrectionValue, LICENCE_CHANGE_CLOSED_AR } from "./licenceCorrection.ts";
+import { normaliseLicence } from "./licenceFormat.ts";
 import type { NameMatch } from "./nameLicence.ts";
 
 type Svc = Awaited<ReturnType<typeof createServiceClient>>;
@@ -56,6 +58,13 @@ export type PublicState = {
    * offer the e-mail code, which this mobile stands in for.
    */
   phoneVerified: boolean;
+  /**
+   * L-18: held because his name or licence number is missing or does not
+   * match (licenceCorrection.ts) — his own typed values, to correct and send
+   * again with the photo. Never a reason, never anything from the registry.
+   * null otherwise.
+   */
+  correction: { fullName: string | null; licenceNumber: string | null } | null;
   /** The e-mail code — the one code of the signup (decision ٢٧). */
   email: {
     masked: string | null;
@@ -232,12 +241,78 @@ export async function evaluate(svc: Svc, user: User, opts: { fullName?: string |
     practiceKind,
     licenceUploaded: image !== null,
     phoneVerified,
+    correction: status === "review" && correctableHold(reasons)
+      ? { fullName: name, licenceNumber: typeof profile.license_number === "string" ? profile.license_number : null }
+      : null,
     email: {
       masked: maskEmail(user.email),
       verified: emailVerified,
       available: emailAvailable,
       throwaway,
       lastSentAt: lastEmail?.created_at ?? null,
+    },
+  };
+}
+
+// ── L-18: the licence number corrected with the photo ───────────────────────
+
+export type LicenceNumberOutcome =
+  | { ok: true; revert: () => Promise<void> }
+  | { ok: false; status: number; error: string };
+
+const NO_REVERT = async () => {};
+
+/**
+ * The licence number sent with a corrected photo (licence POST, field
+ * `licenceNumber`). Blank / absent → nothing changes. Otherwise the profile's
+ * own rule (an advocate's number is digits with the registry's separators),
+ * written to lawyer_profiles.license_number — only while the account waits
+ * (verification_status 'pending'), never a verified, rejected or suspended
+ * licence. Called BEFORE storeLicenceImage, whose registry check and photo
+ * check then read the corrected number; `revert` puts the old one back when
+ * the photo is not stored, so an old photo verdict never counts for it.
+ */
+export async function correctLicenceNumber(svc: Svc, user: User, raw: unknown): Promise<LicenceNumberOutcome> {
+  if (typeof raw !== "string" || raw.trim() === "") return { ok: true, revert: NO_REVERT };
+  const { data, error } = await svc
+    .from("lawyer_profiles")
+    .select("license_number, practice_kind, verification_status")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (error) {
+    if (isMissingSchema(error)) throw new SignupUnavailable("schema");
+    console.error("[lawyerSignup] licence read failed:", error.code);
+    return { ok: false, status: 503, error: "تعذّر حفظ رقم الترخيص. أعد المحاولة." };
+  }
+  if (!data) throw new SignupUnavailable("no_profile");
+  const row = data as { license_number?: unknown; practice_kind?: unknown; verification_status?: unknown };
+  const fix = licenceCorrectionValue(raw, toPracticeKind(row.practice_kind));
+  if (fix.kind === "invalid") return { ok: false, status: 422, error: fix.error };
+  if (fix.kind === "none") return { ok: true, revert: NO_REVERT };
+  const before = typeof row.license_number === "string" ? row.license_number : null;
+  if (normaliseLicence(before) === normaliseLicence(fix.value)) return { ok: true, revert: NO_REVERT };
+  if ((row.verification_status ?? "pending") !== "pending") return { ok: false, status: 409, error: LICENCE_CHANGE_CLOSED_AR };
+
+  const { data: written, error: writeErr } = await svc
+    .from("lawyer_profiles")
+    .update({ license_number: fix.value })
+    .eq("user_id", user.id)
+    .eq("verification_status", "pending")
+    .select("user_id");
+  if (writeErr) {
+    console.error("[lawyerSignup] licence write failed:", writeErr.code);
+    return { ok: false, status: 503, error: "تعذّر حفظ رقم الترخيص. أعد المحاولة." };
+  }
+  if (!Array.isArray(written) || written.length === 0) return { ok: false, status: 409, error: LICENCE_CHANGE_CLOSED_AR };
+  return {
+    ok: true,
+    revert: async () => {
+      const { error: backErr } = await svc
+        .from("lawyer_profiles")
+        .update({ license_number: before })
+        .eq("user_id", user.id)
+        .eq("verification_status", "pending");
+      if (backErr) console.error("[lawyerSignup] licence revert failed:", backErr.code);
     },
   };
 }

@@ -25,11 +25,21 @@ export const ENTER_DASHBOARD_WHILE_PENDING_EN = "Enter the dashboard for now, wh
 /** The one waiting card (status «review»): one title, one sentence. */
 export const REVIEW_TITLE_AR = "طلب توثيق ترخيصك قيد المراجعة";
 export const REVIEW_TITLE_EN = "Your licence verification is under review";
-/** Keeps the hold sentence of decision ٢١ («سجّلنا بياناتك وسنتواصل معك»). */
-export const REVIEW_BODY_UPLOADED_AR = "تم رفع صورة الترخيص، وسجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق.";
-export const REVIEW_BODY_AR = "سجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق.";
-export const REVIEW_BODY_UPLOADED_EN = "Your licence photo is uploaded; we have recorded your details and will contact you once the verification is approved.";
-export const REVIEW_BODY_EN = "We have recorded your details and will contact you once the verification is approved.";
+/**
+ * L-18 (owner package 12-10): the channel, in the owner's words, instead of a
+ * bare «سنتواصل معك». (What the code itself sends on a decision is the in-app
+ * notice and the n8n hook; WhatsApp / e-mail is how the team reaches him.)
+ */
+export const CONTACT_CHANNEL_AR = "عبر واتساب على رقمك المؤكَّد، وإلا فبالبريد";
+export const CONTACT_CHANNEL_EN = "on WhatsApp at your confirmed number, otherwise by e-mail";
+/** Keeps the hold sentence of decision ٢١ («سجّلنا بياناتك وسنتواصل معك»), with the channel (L-18). */
+export const REVIEW_BODY_UPLOADED_AR = `تم رفع صورة الترخيص، وسجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق ${CONTACT_CHANNEL_AR}.`;
+export const REVIEW_BODY_AR = `سجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق ${CONTACT_CHANNEL_AR}.`;
+export const REVIEW_BODY_UPLOADED_EN = `Your licence photo is uploaded; we have recorded your details and will contact you ${CONTACT_CHANNEL_EN} once the verification is approved.`;
+export const REVIEW_BODY_EN = `We have recorded your details and will contact you ${CONTACT_CHANNEL_EN} once the verification is approved.`;
+/** The panel's hold line (a service fault, the e-mail channel off…) — with the channel (L-18). */
+export const HOLD_WITH_CHANNEL_AR = `سجّلنا بياناتك وسنتواصل معك ${CONTACT_CHANNEL_AR}.`;
+export const HOLD_WITH_CHANNEL_EN = `We have recorded your details and will contact you ${CONTACT_CHANNEL_EN}.`;
 
 const LOOP_PREFIXES = ["/register", "/login", "/signup", "/auth", "/verify-phone", "/reset-password", "/forgot-password"];
 
