@@ -185,16 +185,19 @@ test("L-23 wiring: the validate route hands the campaign's named refusal to the 
 
 // ── the client renders the link and lands on the right plan in one click ─────
 
-test("L-23 client: a refused preview or start shows the server's link; /checkout remounts the form for a new item, billing or code", () => {
+test("L-23 client: a refused preview or start shows the server's link; /checkout remounts the form for a new item or billing, and previews a new code", () => {
   const form = codeOnly(read("components", "payments", "MoyasarCheckout.tsx"));
   assert.match(form, /return \{ ok: false, message, link: safeLink\(body\) \};/, "the preview's refusal keeps the link");
   assert.match(form, /\{couponMessage && couponLink \? \(\s*<Link href=\{couponLink\.href\}/);
   assert.match(form, /link: safeLink\(body\),/, "the start's refusal keeps the link");
   assert.match(form, /\{phase\.link \? \(\s*<Link\s+href=\{phase\.link\.href\}/);
-  // a same-route link (/checkout?item=lib-m1…) must not keep the old item's state,
-  // nor skip the &coupon= preview (initialApplied): the form is keyed on all three
+  // a same-route link (/checkout?item=lib-m1…) must not keep the old item's state:
+  // the form is keyed on the item and billing. v3 §8 (12-11): not on the code —
+  // the form writes its own code to `coupon=`; a new code from a link is still
+  // previewed (pageCouponToPreview, checkoutCouponUrl.test.ts)
   const page = codeOnly(read("app", "checkout", "page.tsx"));
-  assert.match(page, /<MoyasarCheckout\s+key=\{`\$\{parsed\.itemId\}\|\$\{parsed\.billing\}\|\$\{initialCoupon \?\? ""\}`\}/);
+  assert.match(page, /<MoyasarCheckout\s+key=\{`\$\{parsed\.itemId\}\|\$\{parsed\.billing\}`\}/);
+  assert.match(form, /pageCoupon: couponsEnabled \? initialCoupon : null,/);
 });
 
 // ═══ L-30 — a code in the wrong place: name the right product, link it, consume nothing ═══

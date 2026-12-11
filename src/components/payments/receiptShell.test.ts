@@ -61,7 +61,8 @@ test("the sheet escapes globals.css's print hiding and bg-white reset: no header
 
 test("TaxDocuments draws every document on the shell; the QR is the view's payload, drawn on the server", () => {
   assert.match(docs, /import \{ NezamyReceiptShell \} from "@\/components\/payments\/NezamyReceiptShell"/);
-  assert.match(docs, /const model = invoiceShell\(view, order, beneficiary\);\s*return <>\s*<NezamyReceiptShell model=\{model\} qrSvg=\{await receiptQrSvg\(model\.qr\?\.payload\)\} \/>/);
+  // L-09 (v3 12-11): the order's discount is handed to the shell (receiptDiscountLine.test.ts)
+  assert.match(docs, /const model = invoiceShell\(view, order, beneficiary, discount \?\? null\);\s*return <>\s*<NezamyReceiptShell model=\{model\} qrSvg=\{await receiptQrSvg\(model\.qr\?\.payload\)\} \/>/);
   assert.match(docs, /const model = creditNoteShell\(view, note, beneficiary\);\s*return <>\s*<NezamyReceiptShell model=\{model\} qrSvg=\{null\} \/>/);
   assert.match(docs, /const model = freeActivationShell\(view, row, company, beneficiary\);[\s\S]*?<NezamyReceiptShell model=\{model\} qrSvg=\{await receiptQrSvg\(model\.qr\?\.payload\)\} \/>/);
   // screen-only links stay off the paper

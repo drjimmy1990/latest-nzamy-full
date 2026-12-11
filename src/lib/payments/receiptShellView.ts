@@ -16,8 +16,15 @@
  * the amount in words (tafqit), and which QR the sheet carries.
  *
  * Nothing is printed that was not read: no licence number, no payment
- * reference, no validity end date and no discount on a paid order (none of
- * them is in the rows the pages read) — the cell then says what is known.
+ * reference, no validity end date (none of them is in the rows the pages
+ * read) — the cell then says what is known.
+ *
+ * L-09 (owner, v3 12-11): «إخفاء سطر الخصم إذا لم يوجد خصم». The «الخصم /
+ * المنحة» column stays; a line with no discount reads 0.00 (the template's
+ * paid mode), never «—»; the discount row in the totals appears only for a
+ * real discount — the free activation's grant, or a paid order's coupon /
+ * founder discount (orderDiscount.ts, read beside the card digits and
+ * printed only when it adds up to the order's net).
  *
  * Pure: relative imports only, so `node --test` loads it.
  */
@@ -28,6 +35,7 @@ import { LEGAL_NAME_AR } from "../../constants/legalIdentity.ts";
 import { isBillingCompanyComplete } from "./moyasarConfig.ts";
 import type { BillingCompany, BillingCreditNote, BillingOrder, creditNoteView, receiptView } from "./billingView.ts";
 import type { FreeActivationRow, freeActivationView } from "./freeActivationView.ts";
+import { checkedOrderDiscount, orderDiscountLabelAr, type OrderDiscount } from "./orderDiscount.ts";
 
 type InvoiceView = NonNullable<ReturnType<typeof receiptView>>;
 type NoteView = NonNullable<ReturnType<typeof creditNoteView>>;
@@ -218,7 +226,7 @@ export function freeActivationShell(view: FreeView | null, row: FreeActivationRo
   if (points && row.kind !== "points" && row.kind !== "bundle") {
     lines.push({
       index: "2", main: `رصيد النقاط الذكية الممنوحة مع الكود ${code}`, sub: "رصيد استخدام أدوات الذكاء الاصطناعي والصياغة القانونية مضاف تلقائياً للحساب",
-      qty: pointsAr(points), unit: "مشمول", discount: DASH, vat: showVat ? zero : null, total: zero,
+      qty: pointsAr(points), unit: "مشمول", discount: zero, vat: showVat ? zero : null, total: zero,
     });
   }
   return {
@@ -262,8 +270,12 @@ export function freeActivationShell(view: FreeView | null, row: FreeActivationRo
 export const TAX_INVOICE_LEGAL_AR =
   "صدرت هذه الفاتورة الضريبية المبسطة إلكترونياً وفقاً لمتطلبات لائحة الفوترة الإلكترونية الصادرة عن هيئة الزكاة والضريبة والجمارك بالمملكة العربية السعودية (المرحلة الأولى)، وتشمل ضريبة القيمة المضافة بنسبة 15% وفق الأنظمة المعمول بها.";
 
-/** Mode 2 of the template (tax invoice), or the same sheet as a receipt with receiptView's reason. */
-export function invoiceShell(view: InvoiceView, order: BillingOrder, person: ReceiptBeneficiary | null): ReceiptShellModel {
+/**
+ * Mode 2 of the template (tax invoice), or the same sheet as a receipt with
+ * receiptView's reason. `discount` (L-09): the order's own discount, shown
+ * only when it adds up to the order's net.
+ */
+export function invoiceShell(view: InvoiceView, order: BillingOrder, person: ReceiptBeneficiary | null, discount: OrderDiscount | null = null): ReceiptShellModel {
   const seller = issuerOf(view.company);
   const showVat = !view.noVat;
   const billing = view.billing;
@@ -271,9 +283,19 @@ export function invoiceShell(view: InvoiceView, order: BillingOrder, person: Rec
   const lastFour = typeof order.last_four === "string" && /^\d{4}$/.test(order.last_four) ? order.last_four : null;
   const credited = typeof order.credited_points === "number" && order.credited_points > 0 ? order.credited_points : 0;
   const paidInFull = order.status === "paid";
-  const totals: ShellTotalRow[] = showVat
-    ? [{ label: "المبلغ قبل الضريبة", value: sarText(order.net_halalas) }, { label: VAT_ROW_AR, value: sarText(order.vat_halalas) }]
-    : [];
+  const off = checkedOrderDiscount(discount, order.net_halalas);
+  const totals: ShellTotalRow[] = [
+    // L-09: the discount row only for a real discount
+    ...(off
+      ? [
+          { label: "المجموع قبل الخصم والضريبة", value: sarText(off.listNetHalalas) },
+          { label: orderDiscountLabelAr(off), value: sarText(-off.discountHalalas), tone: "discount" as const },
+        ]
+      : []),
+    ...(showVat
+      ? [{ label: "المبلغ قبل الضريبة", value: sarText(order.net_halalas) }, { label: VAT_ROW_AR, value: sarText(order.vat_halalas) }]
+      : []),
+  ];
   const notes: string[] = [];
   if (order.refunded_halalas > 0) {
     totals.push({ label: "المبلغ المسترد", value: sarText(-order.refunded_halalas), tone: "discount" });
@@ -300,7 +322,8 @@ export function invoiceShell(view: InvoiceView, order: BillingOrder, person: Rec
     showVat,
     lines: [{
       index: "1", main: item, sub: billing ? `مدة الاشتراك: ${billing}` : null, qty: billing ?? "1",
-      unit: sarAmount(order.net_halalas), discount: DASH, vat: showVat ? sarAmount(order.vat_halalas) : null, total: sarAmount(order.total_halalas),
+      unit: sarAmount(off ? off.listNetHalalas : order.net_halalas), discount: sarAmount(off ? -off.discountHalalas : 0),
+      vat: showVat ? sarAmount(order.vat_halalas) : null, total: sarAmount(order.total_halalas),
     }],
     totals,
     grand: showVat
@@ -344,7 +367,7 @@ export function creditNoteShell(view: NoteView, note: BillingCreditNote, person:
     showVat,
     lines: [{
       index: "1", main: item, sub: view.reason, qty: view.billing ?? "1",
-      unit: sarAmount(note.net_halalas), discount: DASH, vat: showVat ? sarAmount(note.vat_halalas) : null, total: sarAmount(note.total_halalas),
+      unit: sarAmount(note.net_halalas), discount: sarAmount(0), vat: showVat ? sarAmount(note.vat_halalas) : null, total: sarAmount(note.total_halalas),
     }],
     totals: showVat
       ? [{ label: "المبلغ المسترد قبل الضريبة", value: sarText(note.net_halalas) }, { label: `${VAT_ROW_AR} المستردة`, value: sarText(note.vat_halalas) }]
