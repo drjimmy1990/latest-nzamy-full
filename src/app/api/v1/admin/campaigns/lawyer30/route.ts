@@ -5,7 +5,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { selectAllPages } from "@/lib/supabase/selectAllPages";
 import { LIBRARY_TRIAL_CAMPAIGN_SLUG } from "@/lib/campaigns/libraryTrialOffer";
 import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignServer";
-import { LAWS_OFFER_STAGE1_SETTING_KEY, lawsOfferStageFromSetting } from "@/lib/campaigns/lawsOfferStage";
+import { LAWS_OFFER_STAGE_SETTING_KEYS, lawsOfferStageFromSetting, lawsOfferStageSettingsFromRows } from "@/lib/campaigns/lawsOfferStage";
 import {
   lawyer30PhaseView,
   lawyer30Stats,
@@ -25,7 +25,8 @@ import { readTestAccountIds } from "@/lib/testAccounts/testAccountIds";
  *
  * Every read that fails is a 503, never a smaller number or a stage the code
  * cannot know (review I4: the stage-1 start is read here, not through
- * readLawsOfferStage, which turns a failed read into «legacy»). Redemptions
+ * readLawsOfferStage, which turns a failed read into «legacy»; l30: with the
+ * paid150 and paid300 starts, in one read). Redemptions
  * and claims are read in pages past PostgREST's 1,000-row cap (review I2).
  *
  * Not under /admin/library…: a first segment starting with «library» is the
@@ -44,12 +45,12 @@ export async function GET() {
     const admin = await createServiceClient();
     const [campaign, setting, row] = await Promise.all([
       readLibraryTrialCampaign(now),
-      admin.from("platform_settings").select("value").eq("key", LAWS_OFFER_STAGE1_SETTING_KEY).maybeSingle(),
+      admin.from("platform_settings").select("key, value").in("key", [...LAWS_OFFER_STAGE_SETTING_KEYS]),
       admin.from("verified_library_trial_campaign").select("id").eq("slug", LIBRARY_TRIAL_CAMPAIGN_SLUG).maybeSingle(),
     ]);
     if (setting.error) return NextResponse.json({ error: UNAVAILABLE }, { status: 503 });
     if (row.error && !MISSING_TABLE.has(row.error.code ?? "")) return NextResponse.json({ error: UNAVAILABLE }, { status: 503 });
-    const stage = lawsOfferStageFromSetting((setting.data as { value?: unknown } | null)?.value, now);
+    const stage = lawsOfferStageFromSetting(lawsOfferStageSettingsFromRows(setting.data), now);
     const phase = lawyer30PhaseView(campaign, stage);
     const campaignId = (row.data as { id?: string } | null)?.id ?? null;
 

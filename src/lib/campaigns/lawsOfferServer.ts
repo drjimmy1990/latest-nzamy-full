@@ -4,7 +4,12 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { getMoyasarConfig } from "@/lib/access-control";
 import { publicVatAnswer, readVatRegistered } from "@/lib/payments/vatStatus";
 import { vatPercentFor } from "@/lib/payments/catalog";
-import { LAWS_OFFER_STAGE1_SETTING_KEY, lawsOfferStageFromSetting, type LawsOfferStageInfo } from "@/lib/campaigns/lawsOfferStage";
+import {
+  LAWS_OFFER_STAGE_SETTING_KEYS,
+  lawsOfferStageFromSetting,
+  lawsOfferStageSettingsFromRows,
+  type LawsOfferStageInfo,
+} from "@/lib/campaigns/lawsOfferStage";
 import { LAWS_OFFER_PAID_CHECK_RPC, parseLawsOfferGate, type LawsOfferGate } from "@/lib/campaigns/lawsOfferCheckout";
 
 /**
@@ -14,6 +19,10 @@ import { LAWS_OFFER_PAID_CHECK_RPC, parseLawsOfferGate, type LawsOfferGate } fro
  *   raw jsonb value (undefined when absent). A failed read is logged once and
  *   answers undefined: the surfaces then show `legacy` (what they show
  *   today); checkout never relies on it (it asks laws_offer_paid_check).
+ *   l30 (owner package v3, 11 Dec 2026): with the paid150 and paid300 starts
+ *   (laws_offer_stage2_starts_at / laws_offer_stage3_starts_at), in ONE
+ *   query — the three raw values (LawsOfferStageSettings), which
+ *   lawsOfferStageFromSetting reads; a failed read is still undefined.
  * readLawsOfferStage — the stage on `now` from that value.
  * readLawsOfferGate — checkout's gates (laws_offer_paid_check, service role):
  *   the parsed answer, or null on an RPC error / an unexpected answer (→ 503).
@@ -29,17 +38,16 @@ export async function readLawsOfferSetting(admin?: SupabaseClient): Promise<unkn
     const db = admin ?? (await createServiceClient());
     const { data, error } = await db
       .from("platform_settings")
-      .select("value")
-      .eq("key", LAWS_OFFER_STAGE1_SETTING_KEY)
-      .maybeSingle();
+      .select("key, value")
+      .in("key", [...LAWS_OFFER_STAGE_SETTING_KEYS]);
     if (error) {
       if (!settingFailureLogged) {
         settingFailureLogged = true;
-        console.error("[laws-offer stage] reading the stage-1 start failed:", error.code, error.message);
+        console.error("[laws-offer stage] reading the stage dates failed:", error.code, error.message);
       }
       return undefined;
     }
-    return (data as { value?: unknown } | null)?.value;
+    return lawsOfferStageSettingsFromRows(data);
   } catch (err) {
     if (!settingFailureLogged) {
       settingFailureLogged = true;

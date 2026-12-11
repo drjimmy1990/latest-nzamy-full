@@ -9734,10 +9734,18 @@ select 'l21 points (P-02): LAWYER30 library_30d_launch_v3 exists, and when activ
                             and c.ends_at in ('2026-12-31 23:59:59+03'::timestamptz, '2027-01-31 23:59:59+03'::timestamptz) -- l24: extended by 20261224_10
                             and c.plan_ref = 'lib-m1')
                         -- l28 (20261229_10): after laws_offer_set_stage1_start the row is the free stage, [least(1 Dec, start), start + 240 h)
+                        -- (l30: only while no paid150 start is stored)
                         or (c.plan_ref = 'lib-m1' and c.starts_at <= c.ends_at - 240 * interval '1 hour'
+                            and not exists (select 1 from public.platform_settings p2
+                                             where p2.key = 'laws_offer_stage2_starts_at' and pg_catalog.jsonb_typeof(p2.value) = 'string')
                             and exists (select 1 from public.platform_settings ps
                                          where ps.key = 'laws_offer_stage1_starts_at' and pg_catalog.jsonb_typeof(ps.value) = 'string'
                                            and ps.value #>> '{}' = pg_catalog.to_char((c.ends_at - 240 * interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
+                        -- l30 (20270107_30): with the paid150 start stored, the row is the free stage and ends exactly at it
+                        or (c.plan_ref = 'lib-m1' and c.starts_at < c.ends_at
+                            and exists (select 1 from public.platform_settings ps
+                                         where ps.key = 'laws_offer_stage2_starts_at' and pg_catalog.jsonb_typeof(ps.value) = 'string'
+                                           and ps.value #>> '{}' = pg_catalog.to_char(c.ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
                    from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
 -- <<< verify:l21_lawyer30_open
 -- >>> verify:l21_quick_answer_live — batch l21 «points» (owner P-01 / ٢٥١): quick-answer open, never with charging off
@@ -10165,11 +10173,20 @@ select 'l24_offer: LAWYER30 open 2026-12-01 00:00+03 → 2027-01-31 23:59:59+03 
                             and c.ends_at = '2027-01-31 23:59:59+03'::timestamptz
                             and c.plan_ref = 'lib-m1' and c.coupon_code = 'LAWYER30' and c.trial_days = 30)
                         -- l28 (20261229_10): after laws_offer_set_stage1_start the row is the free stage, [least(1 Dec, start), start + 240 h)
+                        -- (l30: only while no paid150 start is stored)
                         or (c.plan_ref = 'lib-m1' and c.coupon_code = 'LAWYER30' and c.trial_days = 30
                             and c.starts_at <= c.ends_at - 240 * interval '1 hour'
+                            and not exists (select 1 from public.platform_settings p2
+                                             where p2.key = 'laws_offer_stage2_starts_at' and pg_catalog.jsonb_typeof(p2.value) = 'string')
                             and exists (select 1 from public.platform_settings ps
                                          where ps.key = 'laws_offer_stage1_starts_at' and pg_catalog.jsonb_typeof(ps.value) = 'string'
                                            and ps.value #>> '{}' = pg_catalog.to_char((c.ends_at - 240 * interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
+                        -- l30 (20270107_30): with the paid150 start stored, the row is the free stage and ends exactly at it
+                        or (c.plan_ref = 'lib-m1' and c.coupon_code = 'LAWYER30' and c.trial_days = 30
+                            and c.starts_at < c.ends_at
+                            and exists (select 1 from public.platform_settings ps
+                                         where ps.key = 'laws_offer_stage2_starts_at' and pg_catalog.jsonb_typeof(ps.value) = 'string'
+                                           and ps.value #>> '{}' = pg_catalog.to_char(c.ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
                    from public.verified_library_trial_campaign c where c.slug = 'library_30d_launch_v3'), false) as ok;
 -- <<< verify:l24_offer
 
@@ -10394,7 +10411,8 @@ select 'l27 request limit: trg_03_service_requests_request_limit (BEFORE INSERT,
 -- Fix round 1: the redeem function also refuses in paid150 / paid300 whatever the row says
 -- (f after a stray re-run of 20261220_20, which drops that guard and the claim insert).
 -- Docker: supabase/tests/rls/l28_laws_offer.test.sql + l28_laws_offer_stray_rerun.test.sql
-select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stage / paid check / paid grant / switch functions SECURITY DEFINER with an empty search_path and service role only, the LAWYER30 redemption writes the claim and is closed in the paid stages, and once the stage-1 key is set the LAWYER30 row exists and ends 240 h after it (run 20261229_10)' as check,
+-- l30 (20270107_30): once a paid150 start is stored (laws_offer_stage2_starts_at), the row ends exactly at it instead.
+select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stage / paid check / paid grant / switch functions SECURITY DEFINER with an empty search_path and service role only, the LAWYER30 redemption writes the claim and is closed in the paid stages, and once the stage-1 key is set the LAWYER30 row exists and ends at the free end — the stored paid150 start (l30), else 240 h after the start (run 20261229_10)' as check,
        coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.laws_offer_claims')), false)
        and not coalesce(pg_catalog.has_table_privilege('authenticated', to_regclass('public.laws_offer_claims')::oid, 'INSERT'), true)
        and not coalesce(pg_catalog.has_table_privilege('anon', to_regclass('public.laws_offer_claims')::oid, 'SELECT'), true)
@@ -10414,12 +10432,55 @@ select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stag
        and coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.redeem_verified_lawyer_trial_coupon(uuid, text, text, text, text)')),
                                       'public.laws_offer_stage(now()) in (''paid150'', ''paid300'')') > 0, false)
        -- no key: nothing to match; a key: its LAWYER30 row must exist (an inner join — a missing row is f, never t)
+       -- and end at the free end: the stored paid150 start (l30, 'laws_offer_stage2_starts_at'), else 240 h after the start
        and (not exists (select 1 from public.platform_settings ps where ps.key = 'laws_offer_stage1_starts_at')
-            or coalesce((select ps.value #>> '{}' = pg_catalog.to_char((c.ends_at - 240 * interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+            or coalesce((select case when pg_catalog.jsonb_typeof(s2.value) = 'string'
+                                     then s2.value #>> '{}' = pg_catalog.to_char(c.ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+                                     else ps.value #>> '{}' = pg_catalog.to_char((c.ends_at - 240 * interval '1 hour') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') end
                            from public.platform_settings ps
                            join public.verified_library_trial_campaign c on c.slug = 'library_30d_launch_v3'
+                           left join public.platform_settings s2 on s2.key = 'laws_offer_stage2_starts_at'
                           where ps.key = 'laws_offer_stage1_starts_at'), false)) as ok;
 -- <<< verify:l28_laws_offer
+-- >>> verify:l30_laws_offer_dates (owner package v3 12-11, item 5: LAWYER30 free until 31 Dec 2026, 150 from 1 Jan 2027, no automatic 300)
+-- Run 20270107_30 right after the code deploy, before 2026-12-20 00:00 Riyadh. Before it: f. After it: t.
+-- f again after it: a re-run of 20261229_10 (it puts back the l28 laws_offer_stage — free 10 days, 150 for 30 days,
+--   then 300 automatically — and the old stage-1 setter) → re-run 20270107_30; or the LAWYER30 row does not end at
+--   the stored paid150 start → select public.laws_offer_set_stage_dates(<paid150 start>, <paid300 start or null>);
+--   or a paid300 start not after the paid150 start.
+-- Docker: supabase/tests/rls/l30_laws_offer_dates.test.sql
+select 'l30 laws-offer dates: laws_offer_stage reads laws_offer_stage_between over the three keys, the stage-1 setter keeps the stored paid150 start, laws_offer_stage2_start / laws_offer_stage3_start / laws_offer_set_stage_dates SECURITY DEFINER with an empty search_path and service role only, the paid150 start stored (ISO) and the paid300 start null or after it, and the LAWYER30 row ends exactly at the paid150 start (run 20270107_30)' as check,
+       to_regprocedure('public.laws_offer_stage_between(timestamp with time zone, timestamp with time zone, timestamp with time zone, timestamp with time zone)') is not null
+       and coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.laws_offer_stage(timestamp with time zone)')),
+                                      'laws_offer_stage_between') > 0, false)
+       and coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.laws_offer_set_stage1_start(timestamp with time zone, boolean)')),
+                                      'laws_offer_stage2_start') > 0, false)
+       and coalesce((select pg_catalog.bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                                                and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                                                and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                                and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                            and pg_catalog.count(*) = 3
+                       from pg_catalog.pg_proc p
+                      where p.oid in (to_regprocedure('public.laws_offer_stage2_start()'),
+                                      to_regprocedure('public.laws_offer_stage3_start()'),
+                                      to_regprocedure('public.laws_offer_set_stage_dates(timestamp with time zone, timestamp with time zone, boolean)'))), false)
+       -- the stored keys, in the setter's format («YYYY-MM-DDTHH:MI:SS.US Z»), compared as text: an unreadable value is f, never an error
+       and exists (select 1 from public.platform_settings ps
+                     where ps.key = 'laws_offer_stage2_starts_at' and pg_catalog.jsonb_typeof(ps.value) = 'string'
+                       and ps.value #>> '{}' ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$')
+       and exists (select 1 from public.platform_settings p3
+                     join public.platform_settings p2 on p2.key = 'laws_offer_stage2_starts_at'
+                    where p3.key = 'laws_offer_stage3_starts_at'
+                      and (pg_catalog.jsonb_typeof(p3.value) = 'null'
+                           or (pg_catalog.jsonb_typeof(p3.value) = 'string'
+                               and p3.value #>> '{}' ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$'
+                               and p3.value #>> '{}' > p2.value #>> '{}')))
+       -- the LAWYER30 row ends exactly at the paid150 start (an inner join — a missing row is f)
+       and coalesce((select ps.value #>> '{}' = pg_catalog.to_char(c.ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+                       from public.platform_settings ps
+                       join public.verified_library_trial_campaign c on c.slug = 'library_30d_launch_v3'
+                      where ps.key = 'laws_offer_stage2_starts_at'), false) as ok;
+-- <<< verify:l30_laws_offer_dates
 -- >>> verify:outreach (feature 2026-12-07 «حملات واتساب للمحامين»: the outreach tables, bucket and functions, the marketing staff role, is_admin() without it)
 -- Run 20261230_10 BEFORE the deploy. Before it: f. After it: t.
 -- A later re-run of 20261127_50 (admin MFA) or 20261220_30 (partner_ops) puts back is_admin() / the role check

@@ -430,16 +430,34 @@ test("buildLawsOfferStageReply: the stage, its end, the price with VAT on the se
   assert.deepEqual(buildLawsOfferStageReply(OWNER_START, at("2026-12-12T00:00:00+03:00"), 15), {
     stage: "free", endsAt: "2026-12-19T21:00:00.000Z", net: 0, vatPercent: 15, total: 0, serverNow: "2026-12-11T21:00:00.000Z",
   });
+  // l30: the start alone — paid150 from +10 days with no end, never an automatic paid300
   assert.deepEqual(buildLawsOfferStageReply(OWNER_START, at("2026-12-20T00:00:00+03:00"), 15), {
-    stage: "paid150", endsAt: "2027-01-18T21:00:00.000Z", net: 15000, vatPercent: 15, total: 17250, serverNow: "2026-12-19T21:00:00.000Z",
+    stage: "paid150", endsAt: null, net: 15000, vatPercent: 15, total: 17250, serverNow: "2026-12-19T21:00:00.000Z",
   });
   assert.deepEqual(buildLawsOfferStageReply(OWNER_START, at("2027-01-19T00:00:00+03:00"), 0), {
-    stage: "paid300", endsAt: null, net: 30000, vatPercent: 0, total: 30000, serverNow: "2027-01-18T21:00:00.000Z",
+    stage: "paid150", endsAt: null, net: 15000, vatPercent: 0, total: 15000, serverNow: "2027-01-18T21:00:00.000Z",
+  });
+  // l30: the owner's decision of 11 Dec — free until 31 Dec, paid150 from 1 Jan; paid300 only once its start is set
+  const decision = { stage1: OWNER_START, stage2: "2026-12-31T21:00:00.000000Z", stage3: null };
+  assert.deepEqual(buildLawsOfferStageReply(decision, at("2026-12-25T00:00:00+03:00"), 15), {
+    stage: "free", endsAt: "2026-12-31T21:00:00.000Z", net: 0, vatPercent: 15, total: 0, serverNow: "2026-12-24T21:00:00.000Z",
+  });
+  assert.deepEqual(buildLawsOfferStageReply(decision, at("2027-06-01T00:00:00+03:00"), 15), {
+    stage: "paid150", endsAt: null, net: 15000, vatPercent: 15, total: 17250, serverNow: "2027-05-31T21:00:00.000Z",
+  });
+  const withPaid300 = { ...decision, stage3: "2027-01-31T21:00:00.000000Z" };
+  assert.deepEqual(buildLawsOfferStageReply(withPaid300, at("2027-01-05T00:00:00+03:00"), 15), {
+    stage: "paid150", endsAt: "2027-01-31T21:00:00.000Z", net: 15000, vatPercent: 15, total: 17250, serverNow: "2027-01-04T21:00:00.000Z",
+  });
+  assert.deepEqual(buildLawsOfferStageReply(withPaid300, at("2027-02-02T00:00:00+03:00"), 0), {
+    stage: "paid300", endsAt: null, net: 30000, vatPercent: 0, total: 30000, serverNow: "2027-02-01T21:00:00.000Z",
   });
   // every answer passes the browser's own reader
-  for (const iso of ["2026-12-01T00:00:00Z", "2026-12-25T00:00:00Z", "2027-03-01T00:00:00Z"]) {
-    const r = buildLawsOfferStageReply(OWNER_START, at(iso), 15);
-    assert.deepEqual(parseLawsOfferStageReply(r), r, iso);
+  for (const setting of [OWNER_START, decision, withPaid300]) {
+    for (const iso of ["2026-12-01T00:00:00Z", "2026-12-25T00:00:00Z", "2027-01-05T00:00:00Z", "2027-03-01T00:00:00Z"]) {
+      const r = buildLawsOfferStageReply(setting, at(iso), 15);
+      assert.deepEqual(parseLawsOfferStageReply(r), r, iso);
+    }
   }
 });
 

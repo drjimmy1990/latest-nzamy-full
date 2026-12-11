@@ -20,7 +20,7 @@ import test from "node:test";
 
 import { PAYABLE_ITEMS, type PayableItem } from "../payments/catalog.ts";
 import { lawsOfferSaving } from "./lawsOfferV4.ts";
-import { lawsOfferStageAt, LAWS_OFFER_ITEM_ID } from "./lawsOfferStage.ts";
+import { lawsOfferStageAt, lawsOfferStageBetween, LAWS_OFFER_ITEM_ID } from "./lawsOfferStage.ts";
 import {
   LAWS_OFFER_CHECKOUT_HREF,
   LAWS_OFFER_PAID_PAGE_AR,
@@ -103,22 +103,24 @@ test("lawsOfferPaidPrice: paid stages from the book + VAT; free and legacy have 
   assert.equal(lawsOfferPaidPrice("paid150", 0)?.vatPercent, 0);
 });
 
-test("free stage, start set and reached: the owner's two lines word for word (fix round 1, review M3: «+ الضريبة» with VAT)", () => {
-  const info = lawsOfferStageAt(START, START + 3_600_000);
-  const c = lawsOfferFreeStageCopy(info, START + 3_600_000, "١٩ ديسمبر ٢٠٢٦", 15);
+test("free stage, start set and reached (l30): the dated line from the settings, never a stage length (fix round 1, review M3: «+ الضريبة» with VAT)", () => {
+  // owner package v3 12-11: free until 31 Dec 2026 — the free end is the stored paid150 start, not start + 10 days
+  const info = lawsOfferStageBetween(START, Date.parse("2027-01-01T00:00:00+03:00"), null, START + 3_600_000);
+  const c = lawsOfferFreeStageCopy(info, START + 3_600_000, "٣١ ديسمبر ٢٠٢٦", 15);
   assert.deepEqual(c, {
-    heroLineAr: "المرحلة الترحيبية الأولى: سارٍ مجاناً لمدة ١٠ أيام فقط — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س + الضريبة",
-    countdownLabelAr: "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة",
+    heroLineAr: "المرحلة الترحيبية الأولى: سارٍ مجاناً حتى نهاية يوم ٣١ ديسمبر ٢٠٢٦ بتوقيت الرياض — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س + الضريبة",
+    countdownLabelAr: "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة",
     faq: {
       q: "كم سعر الباقة الترحيبية ومدة المرحلة الحالية؟",
-      a: "العرض اليوم بـ ٠ ر.س حتى نهاية يوم ١٩ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر.س قبل الضريبة لمدة شهر واحد، ثم يثبت السعر على ٣٠٠ ر.س قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.",
+      a: "العرض اليوم بـ ٠ ر.س حتى نهاية يوم ٣١ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر.س قبل الضريبة، ثم يثبت السعر على ٣٠٠ ر.س قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.",
     },
   });
   // VAT 0 (before the VAT number is saved, test mode): no VAT wording on the price-rise line
-  const noVat = lawsOfferFreeStageCopy(info, START + 3_600_000, "١٩ ديسمبر ٢٠٢٦", 0)!;
-  assert.equal(noVat.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً لمدة ١٠ أيام فقط — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
-  assert.equal(noVat.countdownLabelAr, "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س");
+  const noVat = lawsOfferFreeStageCopy(info, START + 3_600_000, "٣١ ديسمبر ٢٠٢٦", 0)!;
+  assert.equal(noVat.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً حتى نهاية يوم ٣١ ديسمبر ٢٠٢٦ بتوقيت الرياض — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
+  assert.equal(noVat.countdownLabelAr, "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س");
   assert.doesNotMatch(noVat.heroLineAr + noVat.countdownLabelAr, /الضريبة/);
+  assert.doesNotMatch(allStrings(c).join("\n") + allStrings(noVat).join("\n"), /١٠ أيام|لمدة شهر واحد/);
 });
 
 test("free stage before the start (free since 1 Dec): dated, never «١٠ أيام فقط» (the count shows more)", () => {
@@ -156,11 +158,12 @@ test("paid150: the owner's stage-2 words, amounts from the book and VAT", () => 
   assert.deepEqual(c.value, { prefixAr: "بدلاً من حتى", amountAr: "٢٬٦٩٩ ر.س", struck: true });
   assert.equal(c.badgeAr, null);
   assert.equal(c.headlineAr, "احصل على شهر في المكتبة القانونية + مذكرة قانونية متكاملة بـ ١٥٠ ر.س فقط");
+  // l30: the stage's end is the admin's paid300 date (here a set one), never a typed length
   assert.equal(
     c.leadAr,
-    "عرض المرحلة الثانية لمدة شهر واحد (٣٠ يوماً)، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ٣٠٠ ر.س.",
+    "عرض المرحلة الثانية حتى نهاية يوم ١٨ يناير ٢٠٢٧ بتوقيت الرياض، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ٣٠٠ ر.س.",
   );
-  assert.equal(c.countdownLabelAr, "المرحلة ٢ (سعر ١٥٠ ر.س لمدة شهر واحد): متبقٍ على التثبيت الدائم بسعر ٣٠٠ ر.س");
+  assert.equal(c.countdownLabelAr, "المرحلة ٢ (سعر ١٥٠ ر.س): متبقٍ على التثبيت الدائم بسعر ٣٠٠ ر.س");
   assert.equal(c.ctaAr, "اشترك بالعرض الترحيبي (١٥٠ ر.س) الآن");
   assert.equal(c.ctaHref, LAWS_OFFER_CHECKOUT_HREF);
   assert.equal(LAWS_OFFER_CHECKOUT_HREF, "/checkout?item=laws-offer&billing=once");
@@ -192,6 +195,19 @@ test("paid copy never says free, ٠ ر.س, LAWYER30 or the old 31-Jan end", () =
     assert.doesNotMatch(text, /بلا بطاقة|دون بطاقة|بدون بطاقة/, stage);
     assert.doesNotMatch(text, /٣١ يناير/, stage);
   }
+});
+
+test("paid150 with no paid300 date set (l30, owner package v3 12-11): no end date, no stage length, no countdown", () => {
+  const c = lawsOfferPaidCopy({ stage: "paid150", vatPercent: 15, saving: SAVING, stageLastDayAr: null });
+  assert.ok(c);
+  assert.equal(
+    c.leadAr,
+    "عرض المرحلة الثانية، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ٣٠٠ ر.س.",
+  );
+  assert.equal(c.countdownLabelAr, null);
+  const text = allStrings(c).join("\n");
+  assert.doesNotMatch(text, /حتى نهاية يوم|لمدة شهر واحد|متبقٍ على التثبيت/);
+  assert.match(text, /٣٠٠ ر\.س/); // the fixed price is still named, without a date
 });
 
 test("paid copy with no saving names no value; VAT 0 names no percentage", () => {
@@ -339,15 +355,16 @@ test("lawsOfferGateWire: the viewer route sends the gate in the SQL's own shape,
 
 test("freeCountdownLabel: from the stage API, only in the free stage and only when it counts to the same end", () => {
   const now = START + 3_600_000;
-  const reply = { stage: "free" as const, endsAt: "2026-12-19T21:00:00.000Z", net: 0, vatPercent: 15, total: 0, serverNow: new Date(now).toISOString() };
+  // l30: the free end is the stored paid150 start (1 Jan 2027 00:00 Riyadh), the LAWYER30 row ends with it
+  const reply = { stage: "free" as const, endsAt: "2026-12-31T21:00:00.000Z", net: 0, vatPercent: 15, total: 0, serverNow: new Date(now).toISOString() };
   assert.equal(
-    freeCountdownLabel({ reply, campaignEndsAt: "2026-12-20T00:00:00+03:00", nowMs: now, lastDayAr: "١٩ ديسمبر ٢٠٢٦" }),
-    "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة",
+    freeCountdownLabel({ reply, campaignEndsAt: "2027-01-01T00:00:00+03:00", nowMs: now, lastDayAr: "٣١ ديسمبر ٢٠٢٦" }),
+    "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة",
   );
   // fix round 1 (review M3): the stage API's own VAT read — 0 → no VAT wording
   assert.equal(
     freeCountdownLabel({ reply: { ...reply, vatPercent: 0 }, campaignEndsAt: reply.endsAt, nowMs: now, lastDayAr: null }),
-    "المرحلة ١ (مجاناً لمدة ١٠ أيام فقط): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س",
+    "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س",
   );
   const before = Date.parse("2026-12-07T12:00:00+03:00");
   assert.equal(
