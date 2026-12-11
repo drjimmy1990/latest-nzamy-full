@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MoyasarClient } from "./moyasarClient.ts";
 import { CREDIT_NOTE_COLUMNS, type BillingCreditNote, type BillingData, type BillingLot, type BillingOrder } from "./billingView.ts";
 import { sellerAtIssue } from "./invoiceSeller.ts";
+import { orderDiscountFromMetadata, type OrderDiscount } from "./orderDiscount.ts";
 
 export const BILLING_ORDER_COLUMNS = "id,item_id,billing,net_halalas,vat_halalas,total_halalas,currency,status,receipt_number,paid_at,refunded_halalas,created_at,live";
 export const BILLING_CARD_COLUMNS = "id,merchant,brand,last_four,exp_month,exp_year,status,created_at";
@@ -164,14 +165,15 @@ export async function deleteCardWith(deps: CardDeleteDeps, userId: string, cardI
  * billing_company only when there is none). Metadata itself is never granted
  * to authenticated and never reaches React.
  */
-export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient, userId: string, orderId: string): Promise<{ order: BillingOrder | null; company: unknown; unavailable?: boolean }> {
+export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient, userId: string, orderId: string): Promise<{ order: BillingOrder | null; company: unknown; unavailable?: boolean; discount?: OrderDiscount | null }> {
   if (!UUID.test(orderId)) return { order: null, company: null };
   try {
     // merchant (granted to authenticated): only a platform order is the platform's tax invoice (l7)
     const result = await rls.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},merchant`).eq("id", orderId).eq("user_id", userId).maybeSingle();
     if (result.error) { logBillingError(`receipt_order:${result.error.code}`); return { order: null, company: null, unavailable: true }; }
     if (!result.data) return { order: null, company: null };
-    const masked = await admin.from("payment_orders").select("payment_method:metadata->payment_method,seller_snapshot:metadata->seller_snapshot").eq("id", orderId).eq("user_id", userId).maybeSingle();
+    // L-09 (v3 12-11): the order's discount (metadata.coupon / .founder_discount) beside the card digits
+    const masked = await admin.from("payment_orders").select("payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,seller_snapshot:metadata->seller_snapshot").eq("id", orderId).eq("user_id", userId).maybeSingle();
     // A failed read shows «تفاصيل البطاقة غير متاحة» rather than failing the
     // receipt; the seller then falls back to today's settings (the pre-S1-d page).
     if (masked.error) logBillingError(`receipt_payment_method:${masked.error.code}`);
@@ -187,6 +189,8 @@ export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient
     return {
       order: { ...row, last_four: lastFour, ...(credited.has(row.id) ? { credited_points: credited.get(row.id) } : {}), ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) },
       company: sellerAtIssue(snapshot, company.error ? null : company.data?.value ?? null),
+      // only the code and the halalas, and only when they add up to the order's net (orderDiscount.ts)
+      discount: orderDiscountFromMetadata(masked.error ? null : masked.data, row.net_halalas),
     };
   } catch (err) { logBillingError(`receipt_exception:${errorName(err)}`); return { order: null, company: null, unavailable: true }; }
 }
@@ -222,16 +226,21 @@ export async function readCreditNoteWith(client: SupabaseClient, admin: Supabase
 }
 
 /** l7: any order's invoice for staff (service client; the page gates with requireStaff first). */
-export async function readOrderAsStaffWith(admin: SupabaseClient, orderId: string): Promise<{ order: BillingOrder | null; company: unknown; unavailable?: boolean }> {
+export async function readOrderAsStaffWith(admin: SupabaseClient, orderId: string): Promise<{ order: BillingOrder | null; company: unknown; unavailable?: boolean; discount?: OrderDiscount | null }> {
   if (!UUID.test(orderId)) return { order: null, company: null };
   try {
-    const result = await admin.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},merchant,payment_method:metadata->payment_method,seller_snapshot:metadata->seller_snapshot`).eq("id", orderId).maybeSingle();
+    const result = await admin.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},merchant,payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,seller_snapshot:metadata->seller_snapshot`).eq("id", orderId).maybeSingle();
     if (result.error) { logBillingError(`staff_receipt:${result.error.code}`); return { order: null, company: null, unavailable: true }; }
     if (!result.data) return { order: null, company: null };
-    const { payment_method: method, seller_snapshot: snapshot, ...row } = result.data as unknown as BillingOrder & { payment_method?: { last_four?: unknown } | null; seller_snapshot?: unknown };
+    const { payment_method: method, seller_snapshot: snapshot, coupon, founder_discount: founderDiscount, ...row } = result.data as unknown as BillingOrder & { payment_method?: { last_four?: unknown } | null; seller_snapshot?: unknown; coupon?: unknown; founder_discount?: unknown };
     const lastFour = typeof method?.last_four === "string" && /^\d{4}$/.test(method.last_four) ? method.last_four : null;
     const notes = REVERSED.has(row.status) ? await creditNotesByOrder(admin, [row.id], null) : new Map<string, string>();
     // S1-d: the seller the invoice was issued with; today's settings only without a snapshot
-    return { order: { ...row, last_four: lastFour, ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) }, company: sellerAtIssue(snapshot, await readCompany(admin)) };
+    return {
+      order: { ...row, last_four: lastFour, ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) },
+      company: sellerAtIssue(snapshot, await readCompany(admin)),
+      // L-09: the discount, as on the user's receipt
+      discount: orderDiscountFromMetadata({ coupon, founder_discount: founderDiscount }, row.net_halalas),
+    };
   } catch (err) { logBillingError(`staff_receipt_exception:${errorName(err)}`); return { order: null, company: null, unavailable: true }; }
 }

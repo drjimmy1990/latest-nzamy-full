@@ -210,7 +210,7 @@ test("paid tax invoice: the template's mode 2 — net, 15 % VAT, total, the ZATC
   assert.equal(m.beneficiary.at(-1)?.value, "بطاقة تنتهي بـ 4242");
   assert.equal(m.showVat, true);
   assert.equal(m.lines.length, 1);
-  assert.deepEqual([m.lines[0].unit, m.lines[0].discount, m.lines[0].vat, m.lines[0].total], ["3,790.00", "—", "568.50", "4,358.50"]);
+  assert.deepEqual([m.lines[0].unit, m.lines[0].discount, m.lines[0].vat, m.lines[0].total], ["3,790.00", "0.00", "568.50", "4,358.50"]); // L-09 (v3 12-11): no «—»
   assert.equal(rowValue(m, /^المبلغ قبل الضريبة$/), "3,790.00 SAR");
   assert.equal(rowValue(m, /^ضريبة القيمة المضافة \(15% VAT\)$/), "568.50 SAR");
   assert.deepEqual(m.grand, { label: "الإجمالي الشامل للضريبة · Incl. VAT", value: "4,358.50 SAR" });

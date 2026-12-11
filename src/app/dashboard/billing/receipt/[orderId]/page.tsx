@@ -40,6 +40,6 @@ export default async function ReceiptPage({ params }: { params: Promise<{ orderI
   if (!view) notFound();
   const beneficiary = await readBeneficiaryWith(supabase, user.id);
   return <><ScreenNavbar /><DocumentShell backHref="/dashboard/billing" backLabel="العودة إلى الفوترة">
-    <InvoiceDocument view={view} order={result.order} beneficiary={beneficiary} creditNoteHref={view.creditNoteNumber ? `/dashboard/billing/credit-note/${result.order.id}` : null} />
+    <InvoiceDocument view={view} order={result.order} beneficiary={beneficiary} discount={result.discount ?? null} creditNoteHref={view.creditNoteNumber ? `/dashboard/billing/credit-note/${result.order.id}` : null} />
   </DocumentShell></>;
 }
