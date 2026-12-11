@@ -45,6 +45,13 @@ export const REVIEW_BODY_EN = `We have recorded your details and will contact yo
  */
 export const LICENCE_ON_PROFILE_ONLY_AR = "صورة ترخيصك موجودة في ملفك الشخصي، لكن التوثيق يحتاج رفعها هنا لتُفحص تلقائياً.";
 export const LICENCE_ON_PROFILE_ONLY_EN = "Your licence photo is on your profile, but verification needs it uploaded here so it can be checked automatically.";
+/**
+ * L-36 (owner v3, 12-11): the lawyer's sign-up no longer asks the licence
+ * photo; the verification step and the dashboard strip say it is still
+ * needed — the approval reads it (decision.ts, unchanged).
+ */
+export const LICENCE_STILL_NEEDED_AR = "ارفع صورة الترخيص لإكمال التوثيق؛ لا يُعتمد الحساب بدونها.";
+export const LICENCE_STILL_NEEDED_EN = "Upload your licence photo to complete verification; the account is not approved without it.";
 /** The panel's hold line (a service fault, the e-mail channel off…) — with the channel (L-18). */
 export const HOLD_WITH_CHANNEL_AR = `سجّلنا بياناتك وسنتواصل معك ${CONTACT_CHANNEL_AR}.`;
 export const HOLD_WITH_CHANNEL_EN = `We have recorded your details and will contact you ${CONTACT_CHANNEL_EN}.`;

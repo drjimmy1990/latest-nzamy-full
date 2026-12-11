@@ -34,8 +34,10 @@ export const KEPT_CHOICE_FORGET_EN = "Dismiss";
  * The pages a choice is made on or finished at (owner 11-Dec 01 §2: item,
  * billing, code, offer). A sign-in back to the dashboard or Settings is not a
  * choice: it still rides in the URL, but is not kept across an interruption.
+ * L-31 owner update (11 Dec): /redeem too — a code given at sign-up with no
+ * plan, resolved once the account exists (src/app/redeem/page.tsx).
  */
-const CHOICE_PATHS: ReadonlySet<string> = new Set(["/checkout", "/laws-offer", "/laws/subscribe"]);
+const CHOICE_PATHS: ReadonlySet<string> = new Set(["/checkout", "/laws-offer", "/laws/subscribe", "/redeem"]);
 
 /** carriedNext, and only when it opens one of CHOICE_PATHS. */
 function choiceNext(next: string | null | undefined): string | null {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { withholdHiddenRate } from "@/lib/lawyers/publicRate";
+import { directoryRowComplete, onlyCompleteProfiles } from "@/lib/lawyers/profileComplete";
 
 /**
  * GET /api/v1/lawyers — List verified lawyers (public)
@@ -87,6 +88,12 @@ export async function GET(request: NextRequest) {
     .neq("lawyer_profiles.practice_kind", "consultant")
     .range(offset, offset + limit - 1);
 
+  // L-36 (the user's decision, 12-11): listed only once the profile is
+  // complete — a city, a specialty and years of experience > 0
+  // (src/lib/lawyers/profileComplete.ts). In the query, so `total` counts
+  // the same rows.
+  query = onlyCompleteProfiles(query);
+
   if (specialty) {
     query = query.contains("lawyer_profiles.specialties", [specialty]);
   }
@@ -125,7 +132,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "تعذّر تحميل دليل المحامين." }, { status: 500 });
   }
 
-  const rows = (data ?? []) as unknown as Record<string, unknown>[];
+  // L-36: the rule again on every row — the filters cannot see a blank
+  // specialty entry or a city of spaces only.
+  const rows = ((data ?? []) as unknown as Record<string, unknown>[]).filter(directoryRowComplete);
 
   // Phase 7 (item 192): review stats are a SEPARATE query — `lawyer_review_stats`
   // is a view PostgREST cannot embed via the `lawyer_profiles!inner(...)` join

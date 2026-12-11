@@ -16,6 +16,7 @@
 import { isLawsOfferStage, lawsOfferStageFromSetting, type LawsOfferStage, type LawsOfferStageReply } from "./lawsOfferStage.ts";
 import { LIBRARY_TRIAL_VERIFY_HREF, libraryTrialArticle18Reply } from "../library/libraryTrialCore.ts";
 import { PAYABLE_ITEMS, VAT_PERCENT, quoteLawsOffer, type PayableItem } from "../payments/catalog.ts";
+import { statusWithLicencePhoto } from "../lawyerSignup/licencePhoto.ts";
 
 /** The SQL function that answers the gates (service role only). */
 export const LAWS_OFFER_PAID_CHECK_RPC = "laws_offer_paid_check";
@@ -100,6 +101,23 @@ export function parseLawsOfferGate(data: unknown): LawsOfferGate | null {
 export function lawsOfferGateForDisplay(gate: LawsOfferGate): LawsOfferGate {
   if (gate.ok || gate.error !== "order_pending" || gate.orderStatus === "paid" || !gate.stage) return gate;
   return { ok: true, stage: gate.stage };
+}
+
+/** Merge review I-3: the one refusal whose wording depends on a licence photo being on file. */
+export function lawsOfferGateAsksPhoto(gate: LawsOfferGate): boolean {
+  return !gate.ok && gate.error === "license_verification_required" && gate.verificationStatus === "pending";
+}
+
+/**
+ * Merge review I-3: a licence «pending» with no photo on file reads as "none"
+ * (statusWithLicencePhoto), so checkout, its POST and the /laws-offer card ask
+ * for the photo with the verify link instead of «قيد المراجعة». A photo on
+ * file, or one that could not be read (null), leaves the gate as it is.
+ */
+export function lawsOfferGateWithLicencePhoto(gate: LawsOfferGate, photoOnFile: boolean | null): LawsOfferGate {
+  if (gate.ok || !lawsOfferGateAsksPhoto(gate)) return gate;
+  const status = statusWithLicencePhoto(gate.verificationStatus, photoOnFile);
+  return status === gate.verificationStatus ? gate : { ...gate, verificationStatus: status };
 }
 
 /**
