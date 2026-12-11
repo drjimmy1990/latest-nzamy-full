@@ -107,7 +107,7 @@ export default function NGODashboard() {
               isDark ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400" : "border-emerald-200 bg-emerald-50 text-emerald-700"
             }`}>
               <ShieldChevron size={14} weight="duotone" />
-              منظمة غير ربحية
+              جمعية خيرية
             </div>
 
             <h1 className={`text-4xl md:text-5xl font-bold tracking-tighter leading-none mb-3 ${isDark ? "text-white" : "text-slate-900"}`}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { Check, ArrowRight, ArrowLeft } from "@phosphor-icons/react";
@@ -28,6 +28,9 @@ import LibraryToolRefusalNote from "@/components/ai/LibraryToolRefusalNote";
 import { CONSULTANT_BLOCKED_MESSAGE } from "@/lib/auth/practiceKind";
 import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
 import BriefReviewTab from "./_BriefReviewTab";
+import AILoading from "../loading";
+import { LicenceRequiredNotice, useToolLicenceGate } from "@/components/ai/LicenceRequiredNotice";
+import { drafterLicenceTool } from "./_licence";
 import { DRAFT_TABS, DRAFT_TAB_LABELS_AR, draftTabFor, draftTabHref, type DraftTab } from "./_tab";
 import { splitAiReadable } from "@/components/ai/aiReadable";
 import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
@@ -120,7 +123,9 @@ export default function AIDraftPage() {
         aria-labelledby={tabsShown ? "draft-tab-draft" : undefined}
         className={tab === "draft" ? undefined : "hidden"}
       >
-        <AIDrafter onOpenReview={reviewOffered ? () => selectTab("review") : undefined} />
+        <DrafterLicenceGate>
+          <AIDrafter onOpenReview={reviewOffered ? () => selectTab("review") : undefined} />
+        </DrafterLicenceGate>
       </div>
       {reviewMounted && (
         <div role="tabpanel" id="draft-panel-review" aria-labelledby="draft-tab-review" className={tab === "review" ? undefined : "hidden"}>
@@ -129,6 +134,24 @@ export default function AIDraftPage() {
       )}
     </>
   );
+}
+
+/**
+ * Owner package v3, §8 row 5: a lawyer or a firm whose licence is not verified
+ * reads «وثّق رخصتك» when the drafter tab opens — the notice /ai/contracts and
+ * /ai/legal-opinion show — not after the wizard's three steps. Every other
+ * account, the team-order modes and the review tab are untouched (./_licence.ts).
+ */
+function DrafterLicenceGate({ children }: { children: ReactNode }) {
+  const user = useUser();
+  const searchParams = useSearchParams();
+  const licence = useToolLicenceGate(drafterLicenceTool(searchParams.get("mode")), user.userType, !user.loading && user.isLoggedIn);
+  // Wait for the account first, as the review tab's gate does: drawing the drafter and then swapping
+  // it out once a lawyer's licence check starts would mount it twice and flash the wizard.
+  if (user.loading) return <AILoading />;
+  if (licence.state === "required") return <LicenceRequiredNotice verifyHref={licence.verifyHref} userType={user.userType} />;
+  if (licence.state === "unknown") return <AILoading />;
+  return <>{children}</>;
 }
 
 /** «صياغة مذكرة جديدة»: the drafter as it was before l28 (the pre-step, the wizard, the integrated studio). */

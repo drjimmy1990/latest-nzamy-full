@@ -57,7 +57,7 @@ export function setBetaMonopolyModeForTests(on: boolean): void {
 export const GOV_REVIEWER_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "لوحة التحكم",   labelEn: "Overview",     href: "/dashboard/provider",              icon: "SquaresFour" },
+      { label: "لوحة التحكم",   labelEn: "Dashboard",    href: "/dashboard/provider",              icon: "SquaresFour" },
     ],
   },
   {
@@ -110,7 +110,7 @@ export const GOV_REVIEWER_SIDEBAR: SidebarGroup[] = [
 export const ARBITRATOR_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "نظرة عامة",      labelEn: "Overview",   href: "/dashboard/provider",                        icon: "SquaresFour" },
+      { label: "لوحة التحكم",    labelEn: "Dashboard",  href: "/dashboard/provider",                        icon: "SquaresFour" },
     ],
   },
   {

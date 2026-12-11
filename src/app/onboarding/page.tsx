@@ -121,7 +121,7 @@ const userTypeOptions = {
     { id: "company",    icon: Buildings,   label: "شركة / مؤسسة",   desc: "شركة تجارية أو مؤسسة خاصة" },
     { id: "micro",      icon: Storefront,  label: "مؤسسة / منشأة",    desc: "محل تجاري أو مؤسسة فردية أو مطعم" },
     { id: "government", icon: Bank,        label: "جهة حكومية",      desc: "وزارة أو هيئة أو مؤسسة حكومية" },
-    { id: "ngo",        icon: Handshake,   label: "جمعية / منظمة",   desc: "منظمة غير ربحية أو جمعية أهلية" },
+    { id: "ngo",        icon: Handshake,   label: "جمعية خيرية",   desc: "جمعية خيرية أو أهلية" },
     { id: "lawyer",     icon: Gavel,       label: "محامي / مستشار",   desc: "ممارس قانوني مرخّص" },
     { id: "firm",       icon: Scales,      label: "شركة محاماة",     desc: "مكتب أو شركة محاماة" },
     // The three service-provider kinds. Labels and descriptions are the ones

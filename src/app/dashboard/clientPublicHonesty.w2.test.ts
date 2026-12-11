@@ -6,8 +6,8 @@
  *   - G-04: the group invite page names no inviter or group and joins
  *     nothing; group invitations open with «ربعي», which stays «قريباً»
  *     (owner question ح١٤, default (ب)), so «مجموعتي» no longer builds an
- *     invite link — it shows the group's code for the page's own
- *     «انضم بكود دعوة».
+ *     invite link. Owner package v3 (ح١٤) then closed the code too: the page
+ *     creates, joins and invites nothing (src/lib/groups/groupsClosed.test.ts).
  *   - D-14: micro «احجز استشارة» opens the consultation form (shared client
  *     intake, open to micro), and the chat icon that led nowhere is gone.
  *   - D-16: no «guaranteed, pay after satisfaction» promise on micro requests.
@@ -42,9 +42,9 @@ test("G-04: «مجموعتي» builds no invite link while «ربعي» is «ق�
   const myGroup = read("app/dashboard/client/my-group/page.tsx");
   assert.doesNotMatch(myGroup, /\/group\/join\//);
   assert.doesNotMatch(myGroup, /inviteLink/);
-  // the code itself is still shown, for the page's own «انضم بكود دعوة»
-  assert.match(myGroup, /navigator\.clipboard\.writeText\(inviteCode\)/);
-  assert.match(myGroup, /joinGroup\(joinCode\.trim\(\)\)/);
+  // Owner package v3 (ح١٤): no code to share and no «انضم بكود دعوة» either —
+  // the page creates, joins and invites nothing (groupsClosed.test.ts).
+  assert.doesNotMatch(myGroup, /inviteCode|joinGroup|inviteToGroup|createGroup/);
 });
 
 test("D-14: micro «احجز استشارة» opens the consultation form; no dead chat icon", () => {

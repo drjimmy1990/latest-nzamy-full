@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { createClient } from "@/lib/supabase/server";
+import { GROUPS_OPEN, groupsClosedBody } from "@/lib/groups/groupsClosed";
 import { isAuthUnavailable, authUnavailableResponse, frozenAccountResponse } from "@/lib/auth/apiAuth";
 
 /**
@@ -12,6 +13,8 @@ import { isAuthUnavailable, authUnavailableResponse, frozenAccountResponse } fro
  * authenticated user into `group_members` as an active member.
  */
 export async function POST(request: NextRequest) {
+  // ح١٤ (owner package v3): «ربعي» is «قريباً» — nothing is created, joined or invited.
+  if (!GROUPS_OPEN) return NextResponse.json(groupsClosedBody(), { status: 403 });
   const supabase = await createClient();
   const {
     data: { user },
