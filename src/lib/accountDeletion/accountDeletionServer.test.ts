@@ -41,6 +41,10 @@ interface World {
   /** Objects in the branding-files bucket (uploaded stationery, 20261030_12), keyed by folder. */
   brandingFiles?: Record<string, Array<{ name: string; id: string | null }>>;
   brandingFilesListError?: string;
+  /** L-21: objects in the lawyer-licences bucket (sign-up licence photos, 20261124_70), keyed by folder ("<id>"). */
+  licences?: Record<string, Array<{ name: string; id: string | null }>>;
+  licencesListError?: string;
+  licencesRemoveError?: string;
 }
 
 function harness(world: World) {
@@ -91,12 +95,15 @@ function harness(world: World) {
           events.push(`list:${bucket}:${folder}:${opts.offset}`);
           if (bucket === "branding" && world.brandingListError) return { data: null, error: { message: world.brandingListError } };
           if (bucket === "branding-files" && world.brandingFilesListError) return { data: null, error: { message: world.brandingFilesListError } };
+          if (bucket === "lawyer-licences" && world.licencesListError) return { data: null, error: { message: world.licencesListError } };
           const all = bucket === "branding" ? (world.branding?.[folder] ?? [])
-            : bucket === "branding-files" ? (world.brandingFiles?.[folder] ?? []) : [];
+            : bucket === "branding-files" ? (world.brandingFiles?.[folder] ?? [])
+            : bucket === "lawyer-licences" ? (world.licences?.[folder] ?? []) : [];
           return { data: all.slice(opts.offset, opts.offset + opts.limit), error: null };
         },
         async remove(paths: string[]) {
           events.push(`remove:${bucket}:${paths.join(",")}`);
+          if (bucket === "lawyer-licences" && world.licencesRemoveError) return { data: null, error: { message: world.licencesRemoveError } };
           return { data: null, error: null };
         },
       };
@@ -119,6 +126,7 @@ test("purge: prepare → deleteUser → the file list → remove → finish purg
     `remove:documents:${USER}/1-vault.pdf,${USER}/9-orphan.pdf`,
     `list:branding:u/${USER}:0`,
     `list:branding-files:u/${USER}:0`,
+    `list:lawyer-licences:${USER}:0`,
     "rpc:account_purge_finish",
   ]);
   assert.equal(finishOf(h.log)[0].p_outcome, "purged");
@@ -274,4 +282,67 @@ test("purge: no branding-files bucket yet (20261030_12 not run) is nothing to cl
   const h2 = harness({ paths: [], brandingFilesListError: "gateway timeout" });
   await purgeAccountWith(h2.admin, { requestId: REQ, userId: USER });
   assert.equal((finishOf(h2.log)[0].p_report as Record<string, unknown>).branding_failed, "list_failed");
+});
+
+// ─── L-21 (owner package 12-10): the sign-up licence photos go with the account ───
+// The rows of lawyer_licence_images cascade with deleteUser; their files in the
+// private lawyer-licences bucket (<id>/…) did not. The profile upload
+// (documents, licences/<id>/…) is already listed by account_purge_storage_paths.
+const photos = [{ name: "1733-aaaa.jpg", id: "p1" }, { name: "1734-bbbb.pdf", id: "p2" }];
+
+test("L-21 purge: the sign-up licence photos (lawyer-licences, <id>/) are removed after the delete and recorded", async () => {
+  const h = harness({ paths: [], licences: { [USER]: photos, ["22222222-0000-0000-0000-000000000002"]: [{ name: "other.jpg", id: "x" }] } });
+  const run = await purgeAccountWith(h.admin, { requestId: REQ, userId: USER });
+  assert.equal(run.outcome, "purged");
+  assert.equal(run.storageRemoved, 2);
+  const removeAt = h.events.indexOf(`remove:lawyer-licences:${USER}/1733-aaaa.jpg,${USER}/1734-bbbb.pdf`);
+  assert.ok(removeAt > h.events.indexOf(`deleteUser:${USER}`), "only after the account is deleted");
+  assert.ok(removeAt < h.events.indexOf("rpc:account_purge_finish"), "before the request is finished");
+  assert.equal(h.events.some((e) => e.includes("other.jpg")), false, "never another account's folder");
+  const report = finishOf(h.log)[0].p_report as Record<string, unknown>;
+  assert.equal(report.licence_photos_removed, 2);
+  assert.deepEqual(report.licence_photos_failed, []);
+});
+
+test("L-21 purge: a refused delete keeps the licence photos (the frozen account can still be restored)", async () => {
+  const h = harness({ deleteError: "Database error deleting user", licences: { [USER]: photos } });
+  await purgeAccountWith(h.admin, { requestId: REQ, userId: USER });
+  assert.equal(h.events.some((e) => e.includes("lawyer-licences")), false);
+});
+
+test("L-21 purge: a failed removal is logged and recorded on the request; the purge still ends purged", async (t) => {
+  const errors: unknown[][] = [];
+  t.mock.method(console, "error", (...a: unknown[]) => { errors.push(a); });
+  const h = harness({ paths: [], licences: { [USER]: photos }, licencesRemoveError: "storage down" });
+  const run = await purgeAccountWith(h.admin, { requestId: REQ, userId: USER });
+  assert.equal(run.outcome, "purged");
+  assert.equal(run.storageFailed, 2);
+  const report = finishOf(h.log)[0].p_report as Record<string, unknown>;
+  assert.deepEqual(report.licence_photos_failed, [`${USER}/1733-aaaa.jpg`, `${USER}/1734-bbbb.pdf`]);
+  assert.ok(errors.some((a) => a.join(" ").includes("lawyer-licences") && a.join(" ").includes(REQ)), "a log line naming the bucket and the request");
+});
+
+test("L-21 purge: no lawyer-licences bucket (20261124_70 not run) is nothing to clear; a failed list is list_failed", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const h = harness({ paths: [], licencesListError: "Bucket not found" });
+  await purgeAccountWith(h.admin, { requestId: REQ, userId: USER });
+  assert.deepEqual((finishOf(h.log)[0].p_report as Record<string, unknown>).licence_photos_failed, []);
+  const h2 = harness({ paths: [], licencesListError: "gateway timeout" });
+  await purgeAccountWith(h2.admin, { requestId: REQ, userId: USER });
+  assert.equal((finishOf(h2.log)[0].p_report as Record<string, unknown>).licence_photos_failed, "list_failed");
+});
+
+test("L-21 purge: a failed documents list still removes the licence photos", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const h = harness({ licences: { [USER]: photos } });
+  const c = h.admin as unknown as { rpc: (fn: string, a: unknown) => unknown };
+  const realRpc = c.rpc.bind(c);
+  c.rpc = (fn: string, a: unknown) =>
+    fn === "account_purge_storage_paths" ? Promise.resolve({ data: null, error: { code: "57014", message: "timeout" } }) : realRpc(fn, a);
+  const run = await purgeAccountWith(h.admin, { requestId: REQ, userId: USER });
+  assert.equal(run.outcome, "purged");
+  assert.ok(h.events.includes(`remove:lawyer-licences:${USER}/1733-aaaa.jpg,${USER}/1734-bbbb.pdf`));
+  const report = finishOf(h.log)[0].p_report as Record<string, unknown>;
+  assert.equal(report.storage_failed, "list_failed");
+  assert.equal(report.licence_photos_removed, 2);
 });

@@ -60,6 +60,8 @@ export const DELETION_SCHEMA_MISSING_AR =
   "تجميد الحساب غير متاح بعد: لم يُنفَّذ ملف قاعدة البيانات 20261026_70 (حذف الحساب).";
 
 const STORAGE_BUCKET = "documents";
+/** L-21: the sign-up licence photos' private bucket (20261124_70). */
+const LICENCE_PHOTOS_BUCKET = "lawyer-licences";
 const REMOVE_CHUNK = 100;
 const BRANDING_LIST_PAGE = 100;
 
@@ -284,6 +286,53 @@ async function removeBrandingFolderWith(
 }
 
 /**
+ * L-21 (owner package 12-10): after the account is gone, every object under
+ * `<userId>/` in the private `lawyer-licences` bucket — the sign-up licence
+ * photos (20261124_70; LICENCE_BUCKET in lawyerSignup/service.ts). Their
+ * lawyer_licence_images rows cascade with deleteUser, the files did not. (The
+ * profile upload, `documents/licences/<id>/…`, is already listed by
+ * account_purge_storage_paths.) Lists the whole folder first, then removes
+ * it, like the letterhead folder. No bucket yet (20261124_70 not run) is
+ * nothing to clear. Every failure is logged here with the request id, and the
+ * caller records it on the request (licence_photos_failed) for a hand clean-up.
+ */
+export async function removeLicencePhotosWith(
+  admin: SupabaseClient,
+  requestId: string,
+  userId: string,
+): Promise<{ removed: number; failed: string[] | "list_failed" }> {
+  const bucket = admin.storage.from(LICENCE_PHOTOS_BUCKET);
+  const folder = userId.toLowerCase();
+  const paths: string[] = [];
+  for (let offset = 0; ; offset += BRANDING_LIST_PAGE) {
+    const { data, error } = await bucket.list(folder, { limit: BRANDING_LIST_PAGE, offset });
+    if (error) {
+      if (/bucket/i.test(error.message ?? "") && /not found/i.test(error.message ?? "")) return { removed: 0, failed: [] };
+      console.error("[accountDeletion] listing the licence photos failed — left in lawyer-licences:", requestId, folder, error.message);
+      return { removed: 0, failed: "list_failed" };
+    }
+    const page = (data ?? []) as Array<{ name?: unknown; id?: unknown }>;
+    for (const entry of page) {
+      if (typeof entry.name === "string" && entry.name && entry.id !== null) paths.push(`${folder}/${entry.name}`);
+    }
+    if (page.length < BRANDING_LIST_PAGE) break;
+  }
+  let removed = 0;
+  const failed: string[] = [];
+  for (let i = 0; i < paths.length; i += REMOVE_CHUNK) {
+    const chunk = paths.slice(i, i + REMOVE_CHUNK);
+    const { error } = await bucket.remove(chunk);
+    if (error) {
+      console.error("[accountDeletion] licence photos remove failed — left in lawyer-licences:", requestId, chunk.length, error.message);
+      failed.push(...chunk);
+    } else {
+      removed += chunk.length;
+    }
+  }
+  return { removed, failed };
+}
+
+/**
  * One claimed request (status `purging`). Idempotent: a re-run after a crash
  * re-prepares (the keep rules are idempotent) and deleteUser of a user who is
  * already gone counts as purged.
@@ -325,6 +374,9 @@ export async function purgeAccountWith(
     const branding = await removeLawyerBrandingWith(admin, args.userId);
     run.storageRemoved += branding.removed;
     run.storageFailed += Array.isArray(branding.failed) ? branding.failed.length : 0;
+    const licences = await removeLicencePhotosWith(admin, args.requestId, args.userId);
+    run.storageRemoved += licences.removed;
+    run.storageFailed += Array.isArray(licences.failed) ? licences.failed.length : 0;
     await finish(
       admin,
       args.requestId,
@@ -335,6 +387,8 @@ export async function purgeAccountWith(
         storage_failed: "list_failed",
         branding_removed: branding.removed,
         branding_failed: branding.failed,
+        licence_photos_removed: licences.removed,
+        licence_photos_failed: licences.failed,
       },
       null,
     );
@@ -362,6 +416,10 @@ export async function purgeAccountWith(
   run.storageRemoved += branding.removed;
   run.storageFailed += Array.isArray(branding.failed) ? branding.failed.length : 0;
 
+  const licences = await removeLicencePhotosWith(admin, args.requestId, args.userId);
+  run.storageRemoved += licences.removed;
+  run.storageFailed += Array.isArray(licences.failed) ? licences.failed.length : 0;
+
   await finish(
     admin,
     args.requestId,
@@ -372,6 +430,8 @@ export async function purgeAccountWith(
       storage_failed: failed,
       branding_removed: branding.removed,
       branding_failed: branding.failed,
+      licence_photos_removed: licences.removed,
+      licence_photos_failed: licences.failed,
     },
     null,
   );
