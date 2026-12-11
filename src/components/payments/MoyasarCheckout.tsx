@@ -534,6 +534,8 @@ export default function MoyasarCheckout({
     setCouponInput("");
     setCouponMessage(null);
     setCouponLink(null);
+    // v3 §8.2: out of the address too, so a refresh does not bring it back
+    keepCouponInUrl(null);
     dropHeldCheckout();
   }
 

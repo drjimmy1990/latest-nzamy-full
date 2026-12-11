@@ -123,6 +123,27 @@ test("wiring §8.1: only an ACCEPTED preview writes its code; a refusal leaves t
   assert.equal([...apply.matchAll(/keepCouponInUrl\(/g)].length, 1);
 });
 
+test("wiring §8.2: removing the code takes it out of the address too", () => {
+  const remove = fnBody("function onRemoveCoupon(", "async function onRedeemGrantCode(");
+  assert.match(remove, /setCoupon\(null\);[\s\S]*?keepCouponInUrl\(null\);/);
+  // not while a checkout starts (the early return stays first)
+  assert.ok(remove.indexOf('if (phase.kind === "starting") return;') < remove.indexOf("keepCouponInUrl(null);"));
+});
+
+test("v3 §8.1 + §8.2 both directions: apply → refresh keeps it; remove → refresh keeps it off", () => {
+  // apply: the address gains the code; a reload mounts a fresh form (no last page code, nothing applied) and previews it
+  const applied = checkoutHrefWithCoupon("/checkout?item=lib-q2&billing=semiannual", "testcode10");
+  assert.equal(applied, "/checkout?item=lib-q2&billing=semiannual&coupon=TESTCODE10");
+  const afterApplyReload = new URL(applied!, "https://nezamy.sa").searchParams.get("coupon");
+  assert.equal(pageCouponToPreview({ ...base, pageCoupon: afterApplyReload }), "TESTCODE10");
+  // remove: the address loses it; the same render and a later reload preview nothing
+  const removed = checkoutHrefWithCoupon(applied!, null);
+  assert.equal(removed, "/checkout?item=lib-q2&billing=semiannual");
+  const afterRemove = new URL(removed!, "https://nezamy.sa").searchParams.get("coupon");
+  assert.equal(pageCouponToPreview({ ...base, pageCoupon: afterRemove, lastPageCoupon: "TESTCODE10" }), null);
+  assert.equal(pageCouponToPreview({ ...base, pageCoupon: afterRemove }), null);
+});
+
 test("wiring: a free activation takes the used code out of the address (a reload never offers it again)", () => {
   const finish = fnBody("function finishActivated(", "async function onStart");
   assert.match(finish, /keepCouponInUrl\(null\);\s*router\.refresh\(\);/);
