@@ -33,6 +33,7 @@ import { postLoginPath } from "@/lib/auth/postLoginPath";
 import { staffMfaUrlFor } from "@/lib/auth/staffMfa";
 import { firmLandingFor, FIRM_DASHBOARD_PATH } from "@/lib/auth/firmLanding";
 import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
+import { carriedNext, signupHrefForNext } from "@/lib/auth/signupNext";
 import { createClient } from "@/lib/supabase/client";
 import { isDemoUiEnabled, BACKEND_MODE } from "@/lib/runtimeMode";
 import {
@@ -215,6 +216,14 @@ export default function LoginPage() {
         if (prefill) setIdentifier(prefill);
       }
     } catch { /* no window */ }
+  }, []);
+  // Owner 11-Dec: «إنشاء حساب» carries the visitor's choice (`next` /
+  // `from`, e.g. the checkout with its code) to the sign-up form it belongs
+  // to, or to the chooser (src/lib/auth/signupNext.ts). Set after mount: the
+  // server-rendered link is the bare /register.
+  const [signupHref, setSignupHref] = useState("/register");
+  useEffect(() => {
+    setSignupHref(signupHrefForNext(carriedNext(nextFromUrl())));
   }, []);
   const [loading, setLoading] = useState(false);
   // OWNER-SEC-01: one Turnstile token per sign-in attempt. GoTrue verifies it
@@ -858,7 +867,7 @@ export default function LoginPage() {
                   {txt.noAccount}{" "}
                 </span>
                 <a
-                  href="/register"
+                  href={signupHref}
                   className="text-sm font-semibold text-royal dark:text-gold hover:underline transition-colors"
                 >
                   {txt.signUp}
