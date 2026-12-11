@@ -10634,3 +10634,29 @@ select 'l27_frozen_identity_release: account_deletion_requests.released_identity
                                        and r.requested_by = 'admin'
                                        and pg_catalog.jsonb_typeof(pg_catalog.to_jsonb(r) -> 'released_identity') is distinct from 'object')), false) as ok;
 -- <<< verify:l27_frozen_identity_release
+-- >>> verify:years_experience_from_signup (review note S2-a: the sign-up experience band reaches lawyer_profiles.years_experience; «٧-١٥ سنة» is 10, not 15)
+-- Run 20270106_10 any time (no code changes with it). Before it: f. After it: t.
+-- f again after it: the trigger was dropped or disabled, or the mapping changed — run 20270106_10 again.
+-- Docker: supabase/tests/rls/years_experience_signup.test.sql
+select 'years_experience_from_signup: signup_experience_years maps ٧-١٥ سنة → 10 (and أكثر من ١٥ سنة → 15) by exact match; trg_lawyer_profiles_experience_from_signup is an enabled BEFORE INSERT row trigger on a SECURITY DEFINER function; both functions have an empty search_path and no anon / authenticated EXECUTE (run 20270106_10)' as check,
+       coalesce((select p.prosrc ~ '''٧-١٥ سنة''\s+then 10\M'
+                    and p.prosrc ~ '''أكثر من ١٥ سنة''\s+then 15\M'
+                    and p.prosrc !~* '\mlike\M'
+                    and p.proconfig @> array['search_path=""']
+                    and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                    and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                    and exists (select 1 from pg_catalog.pg_proc f
+                                 where f.oid = to_regprocedure('public.lawyer_profile_experience_from_signup()')
+                                   and f.prosecdef
+                                   and f.proconfig @> array['search_path=""']
+                                   and not pg_catalog.has_function_privilege('anon', f.oid, 'EXECUTE')
+                                   and not pg_catalog.has_function_privilege('authenticated', f.oid, 'EXECUTE'))
+                    and exists (select 1 from pg_catalog.pg_trigger t
+                                 where t.tgrelid = to_regclass('public.lawyer_profiles')
+                                   and t.tgname = 'trg_lawyer_profiles_experience_from_signup'
+                                   and not t.tgisinternal and t.tgenabled <> 'D'
+                                   and (t.tgtype & 31) = 7
+                                   and t.tgfoid = to_regprocedure('public.lawyer_profile_experience_from_signup()'))
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.signup_experience_years(text)')), false) as ok;
+-- <<< verify:years_experience_from_signup

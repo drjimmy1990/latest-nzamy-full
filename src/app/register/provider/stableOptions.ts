@@ -9,8 +9,9 @@
  * (step2Missing: a non-empty value) still counted it complete, and the chips
  * looked unticked — ticking them again sent both languages in
  * provider_specialties. The value is now the Arabic text — what an Arabic
- * screen has always sent, and what the sign-up trigger parses for
- * experience_years (20260614_auto_create_role_profiles.sql) — and only the
+ * screen has always sent, and what the sign-up trigger maps for
+ * experience_years (20270106_10_years_experience_from_signup.sql, review note
+ * S2-a; experienceYearsSql.test.ts pins the two together) — and only the
  * text shown follows the language.
  *
  * Pure, no imports: `node --test` loads it (stableOptions.test.ts).
