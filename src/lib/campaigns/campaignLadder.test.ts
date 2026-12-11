@@ -23,6 +23,7 @@ import {
   ladderOwnsFounder,
   ladderView,
   parseLadderReply,
+  visibleLadderItems,
   welcomeOfferFactsFromRows,
   type LadderFacts,
   type LadderReply,
@@ -515,4 +516,19 @@ test("the module is pure: relative imports only (node --test loads it, the brows
   const src = readFileSync(join(import.meta.dirname, "campaignLadder.ts"), "utf8");
   for (const m of src.matchAll(/^import[^"']*["']([^"']+)["']/gm)) assert.match(m[1], /^\.\.?\//, m[1]);
   assert.doesNotMatch(src, /server-only|@supabase|next\//);
+});
+
+// ── /dashboard/offers (T4) ──────────────────────────────────────────────────
+
+test("on «العروض» the offer-backed steps are dropped at RENDER time: the current card and the fallback still come from the full ladder", () => {
+  // LAWYER30 current: the founder line goes (OffersList shows the founder card below)
+  const v1 = ladderView(ladder(facts(DEC_12)));
+  assert.ok(v1);
+  assert.deepEqual(visibleLadderItems(v1, "offers").map((i) => [i.kind, i.step.key]), [["current", WELCOME_STEP_KEY]]);
+  assert.deepEqual(visibleLadderItems(v1, "dashboard").map((i) => i.kind), ["current", "secondary"]);
+  // founder current (step 1 used): only the used line here, and NO «اشترك في المكتبة» above the founder card
+  const v2 = ladderView(ladder(facts(DEC_12, { gate: { ok: false, error: "already_claimed" }, claimed: true })));
+  assert.ok(v2);
+  assert.deepEqual(visibleLadderItems(v2, "offers").map((i) => [i.kind, i.step.key]), [["line", WELCOME_STEP_KEY]]);
+  assert.equal(v2.fallback, null);
 });

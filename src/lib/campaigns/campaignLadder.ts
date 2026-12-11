@@ -351,6 +351,17 @@ export function ladderView(reply: LadderReply | null | undefined): LadderView | 
 }
 
 /**
+ * The items a surface renders. «العروض» (`offers`) lists the offers rows
+ * itself (OffersList), so a step that IS an offers row is dropped there — at
+ * render time: the current card, the secondary lines and the fallback were
+ * already picked from the whole ladder (review), so founder being current
+ * never makes «اشترك في المكتبة» appear above the founder card.
+ */
+export function visibleLadderItems(view: LadderView, variant: "dashboard" | "offers"): LadderItem[] {
+  return variant === "offers" ? view.items.filter((i) => i.step.offerId === null) : view.items;
+}
+
+/**
  * The offers popup (one offer by priority) must not push an offer whose
  * ladder step is not the current one while an earlier step is: e.g. the
  * founder popup while LAWYER30 is current. An offer the ladder does not
