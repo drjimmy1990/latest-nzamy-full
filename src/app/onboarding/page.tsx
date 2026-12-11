@@ -71,6 +71,7 @@ import {
   readPendingPlan,
   sessionStorageOrNull,
 } from "@/lib/pricing/pendingPlan";
+import { forgetKeptChoice, localStorageOrNull, readKeptChoice } from "@/lib/auth/keptChoice";
 
 type UserType = DbUserType | null;
 type Step = 1 | 2 | 3 | 4 | 5;
@@ -777,10 +778,19 @@ function S5({
   hasLawyer,
   typeWasNotChanged,
   requestedPlan,
+  keptNext = null,
 }: {
   isAr: boolean;
   userType: UserType;
   hasLawyer: boolean | null;
+  /**
+   * Owner 11-Dec: the choice a NEW Google account started from (checkout,
+   * offer, library plan), kept in localStorage before Google — the auth
+   * callback sends such an account here, not to it (src/lib/auth/keptChoice.ts,
+   * vetted by readKeptChoice). Offered, never forced: the page it opens
+   * re-checks the buyer on the server (checkout: buyerAllowed).
+   */
+  keptNext?: string | null;
   /**
    * The plan a Google sign-up was started for on /register/client, resolved
    * against this account's own plan list; null when there is none (see
@@ -836,6 +846,15 @@ function S5({
           className="mx-auto mb-6 block max-w-[320px] rounded-xl border border-royal/20 bg-royal/5 px-4 py-3 text-xs font-semibold text-royal dark:border-gold/25 dark:bg-gold/10 dark:text-gold"
         >
           {isAr ? "وثّق ترخيصك الآن: صورة الترخيص والتحقق من السجل ←" : "Verify your licence now: licence photo and registry check →"}
+        </a>
+      )}
+      {keptNext && (
+        <a
+          href={keptNext}
+          className="mx-auto mb-6 flex max-w-[320px] items-center justify-center gap-2 rounded-xl bg-royal px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-royal/90"
+        >
+          {isAr ? "أكمل اختيارك" : "Continue your choice"}
+          {isAr ? <ArrowLeft size={14} /> : <ArrowRight size={14} />}
         </a>
       )}
       {/* Signed in through OAuth, so the request can be sent right away. */}
@@ -952,9 +971,16 @@ export default function OnboardingPage() {
   const planAudience = planAudienceForUserType(finalUserType);
   const requestedPlan =
     pendingPlanId && planAudience ? resolveRequestedPlan(pendingPlanId, getPlanList(planAudience, true)) : null;
-  // Shown once: the last step clears it, so a later visit does not offer it again.
+  // Owner 11-Dec: the choice a new Google account started from (see S5).
+  const [keptNext] = useState<string | null>(() =>
+    isSupabaseMode ? readKeptChoice(localStorageOrNull()) : null,
+  );
+  // Shown once: the last step clears both, so a later visit does not offer them again.
   useEffect(() => {
-    if (step === 5) clearPendingPlan(sessionStorageOrNull());
+    if (step === 5) {
+      clearPendingPlan(sessionStorageOrNull());
+      forgetKeptChoice(localStorageOrNull());
+    }
   }, [step]);
 
   useEffect(() => {
@@ -1340,6 +1366,7 @@ export default function OnboardingPage() {
                       resolvedUserType !== null && pickerId !== null && resolvedUserType !== toDbUserType(pickerId)
                     }
                     requestedPlan={requestedPlan}
+                    keptNext={keptNext}
                   />
                 )}
               </AnimatePresence>

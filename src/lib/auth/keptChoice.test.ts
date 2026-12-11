@@ -145,6 +145,27 @@ test("/login lands on the kept choice when its URL has no next, says so, and can
   assert.match(page, /KEPT_CHOICE_NOTICE_AR/);
 });
 
+test("a NEW Google account: the choice kept before Google is what /onboarding offers at the end", () => {
+  // /login?next=<checkout> keeps it; the auth callback sends a needsOnboarding
+  // account to /onboarding and clears the cookie — localStorage still has it.
+  const s = memory();
+  keepChoice(s, CHECKOUT, T0);
+  assert.equal(readKeptChoice(s, T0 + 60_000), CHECKOUT);
+  // A page that is not a choice (or a foreign one) is never offered.
+  s.data.set(KEPT_CHOICE_KEY, JSON.stringify({ next: "https://evil.example/checkout", at: T0 }));
+  assert.equal(readKeptChoice(s, T0 + 1), null);
+});
+
+test("/onboarding: reads the kept choice once, offers «أكمل اختيارك» on the last step, then forgets it", () => {
+  const page = read("../../app/onboarding/page.tsx");
+  assert.match(page, /useState<string \| null>\(\(\) =>\s*isSupabaseMode \? readKeptChoice\(localStorageOrNull\(\)\) : null,?\s*\)/);
+  assert.match(page, /if \(step === 5\) \{\s*clearPendingPlan\(sessionStorageOrNull\(\)\);\s*forgetKeptChoice\(localStorageOrNull\(\)\);/);
+  assert.match(page, /keptNext=\{keptNext\}/);
+  // S5 links to the kept path as read (vetted by readKeptChoice); /checkout re-checks the buyer.
+  assert.match(page, /\{keptNext && \(\s*<a\s+href=\{keptNext\}/);
+  assert.match(page, /isAr \? "أكمل اختيارك" : "Continue your choice"/);
+});
+
 test("/verify-phone: its own next first, then the plan of this tab, then the kept choice", () => {
   const page = read("../../app/verify-phone/page.tsx");
   const next = page.indexOf("if (next)");
