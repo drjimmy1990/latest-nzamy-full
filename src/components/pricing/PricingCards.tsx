@@ -10,6 +10,8 @@ import {
 import type { Plan, AudienceTab, Billing } from "@/constants/pricingData";
 import { lawyerServicesTable, LAWYER_ARCHIVE_NOTE } from "@/constants/pricing/pricing.lawyers";
 import { aiToolPointsLabel, aiToolPriceUnit } from "@/lib/ai/toolPointsDisplay";
+import { pricingRowSoonLabel } from "@/lib/ai/aiToolsLive";
+import { useAiToolsLive } from "./useAiToolsLive";
 import { useUser } from "@/hooks/useUser";
 import { withSignupBilling } from "@/lib/pricing/signupPlan";
 import { usePaymentsStatus } from "@/hooks/usePaymentsStatus";
@@ -475,6 +477,9 @@ function LawyerCreditsLayout({ planList, billing, isAr, links, onSubscribe }: { 
 // ─── Lawyer Services Catalog ──────────────────────────────────────────────────
 function LawyerServicesTable({ isAr }: { isAr: boolean }) {
   const [open, setOpen] = useState(true); // Open by default!
+  // W-08 follow-up («لا تُباع ميزة «قريباً»»): which tools customers can run now
+  // (the run path's mode, GET /api/v1/public/ai-tools-live); null until it answers.
+  const live = useAiToolsLive();
   // l26: the list is drawn as it finally looks — no fade-in from opacity 0,
   // and the open list starts open (AnimatePresence initial={false}); a click
   // still animates it closed and open again.
@@ -520,8 +525,8 @@ function LawyerServicesTable({ isAr }: { isAr: boolean }) {
                     this page cannot see it. So the copy is true in both states:
                     it states the price, never when deduction starts. Nor does
                     it say an unlisted tool has no price: quick-answer,
-                    case-brief, analyze-strength, contract-drafter, communicate
-                    and canvas-card are charged and are not rows here. */}
+                    case-brief, analyze-strength, communicate and canvas-card
+                    are charged and are not rows here. */}
                 <span className="font-bold">{isAr ? "كيف تقرأ الجدول؟" : "How to read this table"}</span><br/>
                 {isAr
                   ? "هذا الجدول قائمة أسعار أدوات المحامي بالنقاط: تكلفة كل تشغيل للأداة."
@@ -550,7 +555,10 @@ function LawyerServicesTable({ isAr }: { isAr: boolean }) {
                         // An AI row prints what the registry charges (Wave 1
                         // task 4); a row with no backend says «قريباً», no number.
                         const aiTool = typeof item.price === "object" ? item.price.aiTool : null;
-                        const note = [item.note, aiTool && aiToolPriceUnit(aiTool, "ar")].filter(Boolean).join(" · ");
+                        // A contract row whose tool is not live for customers keeps its
+                        // catalog price and says «قريباً» (pricingRowSoonLabel).
+                        const soon = aiTool && pricingRowSoonLabel(aiTool, live);
+                        const note = [soon, item.note, aiTool && aiToolPriceUnit(aiTool, "ar")].filter(Boolean).join(" · ");
                         return (
                         <tr key={ii} className={`border-b border-slate-50 dark:border-white/5 ${
                           item.price === "free" ? "bg-emerald-50/40 dark:bg-emerald-500/5" :

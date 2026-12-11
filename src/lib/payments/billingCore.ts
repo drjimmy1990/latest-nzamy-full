@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MoyasarClient } from "./moyasarClient.ts";
 import { CREDIT_NOTE_COLUMNS, type BillingCreditNote, type BillingData, type BillingLot, type BillingOrder } from "./billingView.ts";
+import { sellerAtIssue } from "./invoiceSeller.ts";
 
 export const BILLING_ORDER_COLUMNS = "id,item_id,billing,net_halalas,vat_halalas,total_halalas,currency,status,receipt_number,paid_at,refunded_halalas,created_at,live";
 export const BILLING_CARD_COLUMNS = "id,merchant,brand,last_four,exp_month,exp_year,status,created_at";
@@ -158,8 +159,10 @@ export async function deleteCardWith(deps: CardDeleteDeps, userId: string, cardI
 
 /**
  * The order through the user's RLS client; then a service read of only
- * metadata->payment_method (the masked last four). Metadata itself is never
- * granted to authenticated and never reaches React.
+ * metadata->payment_method (the masked last four) and metadata->seller_snapshot
+ * (S1-d: the seller the invoice was issued with, 20270106_20; today's
+ * billing_company only when there is none). Metadata itself is never granted
+ * to authenticated and never reaches React.
  */
 export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient, userId: string, orderId: string): Promise<{ order: BillingOrder | null; company: unknown; unavailable?: boolean }> {
   if (!UUID.test(orderId)) return { order: null, company: null };
@@ -168,10 +171,12 @@ export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient
     const result = await rls.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},merchant`).eq("id", orderId).eq("user_id", userId).maybeSingle();
     if (result.error) { logBillingError(`receipt_order:${result.error.code}`); return { order: null, company: null, unavailable: true }; }
     if (!result.data) return { order: null, company: null };
-    const masked = await admin.from("payment_orders").select("payment_method:metadata->payment_method").eq("id", orderId).eq("user_id", userId).maybeSingle();
-    // A failed read shows «تفاصيل البطاقة غير متاحة» rather than failing the receipt.
+    const masked = await admin.from("payment_orders").select("payment_method:metadata->payment_method,seller_snapshot:metadata->seller_snapshot").eq("id", orderId).eq("user_id", userId).maybeSingle();
+    // A failed read shows «تفاصيل البطاقة غير متاحة» rather than failing the
+    // receipt; the seller then falls back to today's settings (the pre-S1-d page).
     if (masked.error) logBillingError(`receipt_payment_method:${masked.error.code}`);
     const method = (masked.data as { payment_method?: { last_four?: unknown } } | null)?.payment_method;
+    const snapshot = (masked.data as { seller_snapshot?: unknown } | null)?.seller_snapshot;
     const lastFour = typeof method?.last_four === "string" && /^\d{4}$/.test(method.last_four) ? method.last_four : null;
     const company = await admin.from("platform_settings").select("value").eq("key", "billing_company").maybeSingle();
     // A failed company read produces the explicit incomplete-company notice.
@@ -181,7 +186,7 @@ export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient
     const notes = REVERSED.has(row.status) ? await creditNotesByOrder(rls, [row.id], userId) : new Map<string, string>();
     return {
       order: { ...row, last_four: lastFour, ...(credited.has(row.id) ? { credited_points: credited.get(row.id) } : {}), ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) },
-      company: company.error ? null : company.data?.value ?? null,
+      company: sellerAtIssue(snapshot, company.error ? null : company.data?.value ?? null),
     };
   } catch (err) { logBillingError(`receipt_exception:${errorName(err)}`); return { order: null, company: null, unavailable: true }; }
 }
@@ -220,12 +225,13 @@ export async function readCreditNoteWith(client: SupabaseClient, admin: Supabase
 export async function readOrderAsStaffWith(admin: SupabaseClient, orderId: string): Promise<{ order: BillingOrder | null; company: unknown; unavailable?: boolean }> {
   if (!UUID.test(orderId)) return { order: null, company: null };
   try {
-    const result = await admin.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},merchant,payment_method:metadata->payment_method`).eq("id", orderId).maybeSingle();
+    const result = await admin.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},merchant,payment_method:metadata->payment_method,seller_snapshot:metadata->seller_snapshot`).eq("id", orderId).maybeSingle();
     if (result.error) { logBillingError(`staff_receipt:${result.error.code}`); return { order: null, company: null, unavailable: true }; }
     if (!result.data) return { order: null, company: null };
-    const { payment_method: method, ...row } = result.data as unknown as BillingOrder & { payment_method?: { last_four?: unknown } | null };
+    const { payment_method: method, seller_snapshot: snapshot, ...row } = result.data as unknown as BillingOrder & { payment_method?: { last_four?: unknown } | null; seller_snapshot?: unknown };
     const lastFour = typeof method?.last_four === "string" && /^\d{4}$/.test(method.last_four) ? method.last_four : null;
     const notes = REVERSED.has(row.status) ? await creditNotesByOrder(admin, [row.id], null) : new Map<string, string>();
-    return { order: { ...row, last_four: lastFour, ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) }, company: await readCompany(admin) };
+    // S1-d: the seller the invoice was issued with; today's settings only without a snapshot
+    return { order: { ...row, last_four: lastFour, ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) }, company: sellerAtIssue(snapshot, await readCompany(admin)) };
   } catch (err) { logBillingError(`staff_receipt_exception:${errorName(err)}`); return { order: null, company: null, unavailable: true }; }
 }

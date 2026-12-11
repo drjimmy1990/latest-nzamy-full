@@ -8,7 +8,9 @@
  * says whether an article exists.
  */
 import { Warning, SealWarning, Lightbulb } from "@phosphor-icons/react";
+import AiResultActions from "@/components/AiResultActions";
 import CitationCheckList, { asCitationVerdicts, type CitationVerdict } from "@/components/ai/CitationCheckList";
+import { BRIEF_CHECK_EXPORT_TITLE, briefCheckReportText } from "./_briefCheckExport";
 
 export interface BriefFinding {
   /** null: the review gave no severity (owner ١٧٤ — never a made-up «متوسطة»). */
@@ -87,6 +89,18 @@ export default function BriefCheckReportView({ report, isDark, chargedPoints }: 
         تقرير آلي مبدئي؛ القرار للمحامي. حالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.
         {chargedPoints > 0 && <> · خُصمت {chargedPoints.toLocaleString("ar-SA")} نقطة</>}
       </p>
+
+      {/* W-11 (owner package 12-10): Word and print like the other tools — on the
+          lawyer's letterhead through the shared bar, or plain with a note when
+          there is none to print (LetterheadToggleExport / letterheadExportChoice). */}
+      <AiResultActions
+        text={briefCheckReportText(report)}
+        filename="nzamy-brief-check"
+        title={BRIEF_CHECK_EXPORT_TITLE}
+        collectorSource="other"
+        className="justify-start"
+        letterhead={{ title: BRIEF_CHECK_EXPORT_TITLE }}
+      />
     </div>
   );
 }
