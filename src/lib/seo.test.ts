@@ -145,10 +145,11 @@ test("L-01: public/og-image.png is the owner's 1200×630 picture, and DEFAULT_OG
 });
 
 test("L-01: every head that names og-image.png with a size says 1200×630", () => {
+  // The root layout names the file; the home page takes it from shareMetadata (L-02).
   for (const rel of ["../app/layout.tsx", "../app/page.tsx"]) {
     const src = readFileSync(new URL(rel, import.meta.url), "utf8");
     const sized = [...src.matchAll(/og-image\.png",\s*width:\s*(\d+),\s*height:\s*(\d+)/g)];
-    assert.ok(sized.length > 0, `${rel} names the picture with its size`);
+    if (rel.endsWith("layout.tsx")) assert.ok(sized.length > 0, `${rel} names the picture with its size`);
     for (const m of sized) assert.deepEqual([m[1], m[2]], ["1200", "630"], rel);
     assert.doesNotMatch(src, /width:\s*1024|height:\s*1024/, rel);
   }

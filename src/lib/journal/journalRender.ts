@@ -19,6 +19,7 @@ import {
   type PublicJournalEntry,
 } from "./journal.ts";
 import { itemsCountAr, riyadhDateTimeAr } from "./journalAuto.ts";
+import { BASE_URL, DEFAULT_OG, DEFAULT_OG_SIZE, SITE_NAME } from "../seo.ts";
 
 // ── the issue as a print-ready page (also the PDF's source) ─────────────────
 
@@ -43,6 +44,52 @@ export interface IssueHtmlInput {
   mediaSrc?: (path: string) => string | null;
   /** l21: a /laws/… path → the link to print (absolute in the PDF). */
   siteHref?: (path: string) => string;
+  /** L-02: the page's link-preview tags (og:*, twitter:*) — the page route only, never the PDF. */
+  share?: IssueShare | null;
+}
+
+/** What a shared link to an issue shows (L-02, owner package 12-10). */
+export interface IssueShare {
+  /** the page's own absolute address */
+  url: string;
+  description: string;
+  /** absolute; the size only when it is known (the site's default picture) */
+  image: { url: string; width?: number; height?: number };
+}
+
+/**
+ * The share tags of an issue's page: its own address, a line built from the
+ * period only (no item field), and its share card (social_path, a hosted
+ * /journal/… picture) — else the site's picture at its known size.
+ */
+export function issueShare(issue: { id: string; period_month: string; social_path?: string | null }): IssueShare {
+  const social = cleanMediaPath(issue.social_path);
+  return {
+    url: `${BASE_URL}/journal/issues/${encodeURIComponent(issue.id)}`,
+    description: `العدد الشهري — ${periodLabelAr(issue.period_month)} — من المجلة التشريعية في منصة نظامي.`,
+    image: social ? { url: `${BASE_URL}${social}` } : { url: DEFAULT_OG, ...DEFAULT_OG_SIZE },
+  };
+}
+
+/** og:* and twitter:* <meta> tags, every value escaped. */
+function shareTagsHtml(title: string, share: IssueShare): string {
+  const e = escapeHtml;
+  const og = (k: string, v: string | number) => `<meta property="og:${k}" content="${e(v)}">`;
+  const tw = (k: string, v: string) => `<meta name="twitter:${k}" content="${e(v)}">`;
+  return [
+    og("type", "article"),
+    og("site_name", SITE_NAME),
+    og("locale", "ar_SA"),
+    og("title", title),
+    og("description", share.description),
+    og("url", share.url),
+    og("image", share.image.url),
+    ...(share.image.width && share.image.height ? [og("image:width", share.image.width), og("image:height", share.image.height)] : []),
+    tw("card", "summary_large_image"),
+    tw("title", title),
+    tw("description", share.description),
+    tw("image", share.image.url),
+  ].join("");
 }
 
 /**
@@ -108,6 +155,7 @@ export function renderIssueHtml(input: IssueHtmlInput): string {
     `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<meta name="robots" content="noindex">` +
+    (input.share && !input.forPdf ? shareTagsHtml(input.title, input.share) : "") +
     `<title>${e(input.title)}</title><style>` +
     `@page{size:A4;margin:18mm 16mm}` +
     `body{font-family:Tahoma,"Segoe UI","Noto Naskh Arabic","Noto Sans Arabic",Arial,sans-serif;color:#111;background:#fff;margin:0;padding:24px;line-height:1.8}` +

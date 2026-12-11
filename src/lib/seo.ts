@@ -91,6 +91,46 @@ export function buildMetadata({
   };
 }
 
+/**
+ * og:* and twitter:* for a page that keeps its own hand-written title and
+ * description (L-02, owner package 12-10) — the home page. Next merges
+ * metadata shallowly: a page's own openGraph replaces the root layout's
+ * whole, so url, type, site name, locale and the picture are all set here,
+ * and twitter repeats the same title, description and picture.
+ * `path` is "" for the home page (https://nezamy.sa).
+ */
+export function shareMetadata({
+  title,
+  description,
+  path,
+  type = "website",
+  imageAlt,
+}: {
+  title: string;
+  description: string;
+  path: string;
+  type?: "website" | "article";
+  imageAlt?: string;
+}): Pick<Metadata, "openGraph" | "twitter"> {
+  return {
+    openGraph: {
+      title,
+      description,
+      url: `${BASE_URL}${path}`,
+      siteName: SITE_NAME,
+      locale: "ar_SA",
+      type,
+      images: [{ url: DEFAULT_OG, ...DEFAULT_OG_SIZE, alt: imageAlt ?? title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [DEFAULT_OG],
+    },
+  };
+}
+
 /* ── Library documents (owner note ١٤, phase 1) ──────────────────────────── */
 
 export interface LibraryMetadataInput {

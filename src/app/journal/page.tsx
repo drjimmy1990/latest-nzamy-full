@@ -4,6 +4,7 @@ import Footer from "@/components/Footer";
 import JournalView from "./JournalView";
 import { currentUserId, journalPageAccess, journalViewerFor, loadPublicJournal } from "@/lib/journal/journalServer";
 import type { JournalViewer } from "@/lib/journal/journal";
+import { buildMetadata } from "@/lib/seo";
 
 /**
  * /journal — «المجلة التشريعية» (owner Q190–Q195, batch l13; the approved
@@ -25,10 +26,14 @@ import type { JournalViewer } from "@/lib/journal/journal";
  */
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "المجلة التشريعية | نظامي",
-  description: "أحدث الأخبار التشريعية في المملكة العربية السعودية، والعدد الشهري لمجلة نظامي التشريعية.",
-};
+// L-02 (owner package 12-10): its own openGraph and twitter (it showed the
+// site's generic tags and no og:url). The same title and description:
+// buildMetadata prints «المجلة التشريعية | نظامي».
+export const metadata: Metadata = buildMetadata({
+  titleAr: "المجلة التشريعية",
+  descriptionAr: "أحدث الأخبار التشريعية في المملكة العربية السعودية، والعدد الشهري لمجلة نظامي التشريعية.",
+  path: "/journal",
+});
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
