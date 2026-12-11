@@ -24,28 +24,37 @@
  * LAWYER30, the founder year, the admin…) may buy a pass of the SAME length
  * or longer, and it stacks after the current end. Only a SHORTER pass stays
  * refused («مساويةً في المستوى أو أطول»). Plans are unchanged.
+ *
+ * D2 (owner decisions of 2026-12-11, 1 and 2 — they replace L-08's «same or
+ * longer»): ANY library pass, shorter, the same or longer, is sold at any
+ * time, with no 7-day condition, while a library grant runs; it is added in
+ * full after the current end (library_grant_access). «ألغِ المنع والرسالة
+ * التي تقول إن الأقصر لا يباع الآن». The checkout no longer reads the grants
+ * for a library pass at all. Kept: the same free code twice (3b
+ * already_redeemed, couponAlreadyRedeemed.test.ts), the supersede after a box
+ * activation (buyWhileGranted.test.ts pins it), and every PLAN rule below
+ * («لا تُستنتج سياسة تمديد واحدة لمنتجات مختلفة من قرار مدد المكتبة»).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { fakeDb, has, RANKS, type FakeHandler, type FakeQuery } from "./fakeDb.test-helper.ts";
+import { fakeDb, RANKS, type FakeHandler, type FakeQuery } from "./fakeDb.test-helper.ts";
 import { startCheckoutWith, CHECKOUT_FAILED_AR, type CheckoutDeps, type CheckoutInput } from "./checkoutCore.ts";
 import {
   ALREADY_ENTITLED_CODE,
   RENEWAL_WINDOW_DAYS,
-  alreadyEntitledLibraryAr,
   freeLibraryHolds,
   grantLengthDays,
   grantedPlanHeld,
   isGrantedLibraryRow,
   isPaidPlanRow,
-  libraryPassAtLeastOnSale,
   libraryPurchaseBlockedBy,
-  libraryPurchaseRefusedBy,
   longerLibraryPassOnSale,
   purchaseStanding,
 } from "./alreadyEntitled.ts";
 import { PAYABLE_ITEMS } from "./catalog.ts";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
 import { FOUNDER_TERMS_VERSION } from "../founder/founderTerms.ts";
 
@@ -153,20 +162,15 @@ function assertSold(r: Awaited<ReturnType<typeof startCheckoutWith>>, log: FakeQ
   assert.equal(intents.length, 1, `${label}: one intent`);
 }
 
-test("L-08: the D2 grant (lib-q2, 180 days) — the same pass is sold now (it stacks after the grant); a shorter one is still refused, no order, no intent", async () => {
-  {
-    const { r, log, intents } = await buy([freeGrant()], "lib-q2");
-    assertSold(r, log, intents, "lib-q2", "the same length");
-    const read = log.find((q) => q.table === "library_access_grants")!;
-    assert.ok(has(read, "eq", "user_id", USER) && has(read, "is", "revoked_at", null));
-    assert.match(read.columns ?? "", /plan_ref/, "the founder year is told apart by its plan_ref");
+test("D2 (12-11): the D2 grant (lib-q2, 180 days) — the same pass AND a shorter one are sold now (both stack after the grant); the grants are never read", async () => {
+  for (const itemId of ["lib-q2", "lib-q1", "lib-m1"]) {
+    const { r, log, intents } = await buy([freeGrant()], itemId);
+    assertSold(r, log, intents, itemId, `${itemId} under the 180-day grant`);
+    assert.equal(log.filter((q) => q.table === "library_access_grants").length, 0, `${itemId}: no library gate reads the grants`);
   }
-  const { r, log, intents } = await buy([freeGrant()], "lib-q1");
-  assertRefused(r, log, intents, "lib-q1 (90) under 180 days");
-  assert.equal(log.filter((q) => q.table === "coupon_redemptions").length, 0, "decision 3: every non-purchase grant counts, linked or not");
 });
 
-test("decision 3 + L-08: a grant from the admin, an invite, a request or the founder offer refuses a SHORTER pass exactly like a coupon grant", async () => {
+test("D2 (12-11): a grant from the admin, an invite, a request or the founder offer sells a SHORTER pass too (it stacks after the grant)", async () => {
   const cases: Array<[string, Grant, string]> = [
     ["admin grant (no coupon behind it)", freeGrant({ source: "admin", plan_ref: "lib-q2" }), "lib-q1"],
     ["admin library_days code (lib-admin, 90 days)", freeGrant({ source: "admin", plan_ref: "lib-admin", ends_at: at(90) }), "lib-m1"],
@@ -179,7 +183,7 @@ test("decision 3 + L-08: a grant from the admin, an invite, a request or the fou
   ];
   for (const [label, grant, itemId] of cases) {
     const { r, log, intents } = await buy([grant], itemId);
-    assertRefused(r, log, intents, label);
+    assertSold(r, log, intents, itemId, label);
   }
 });
 
@@ -200,18 +204,21 @@ test("L-08: every kind of running grant sells a pass of the SAME length (it stac
   }
 });
 
-test("decision 3 kept: a shorter pass is refused (a lower plan) — lib-m1 / lib-q1 under a 180-day grant, every shorter pass under the founder year", async () => {
-  for (const itemId of ["lib-m1", "lib-q1"]) {
-    const { r, log, intents } = await buy([freeGrant()], itemId);
-    assertRefused(r, log, intents, itemId);
-  }
-  for (const itemId of ["lib-m1", "lib-q1", "lib-q2"]) {
+test("D2 (12-11): every pass length is sold under the founder year and under the LAWYER30 month — shorter, the same or longer, any day of it", async () => {
+  for (const itemId of ["lib-m1", "lib-q1", "lib-q2", "lib-annual"]) {
     const { r, log, intents } = await buy([freeGrant({ source: "purchase", plan_ref: "lib-founder", ends_at: at(365) })], itemId);
-    assertRefused(r, log, intents, `founder year: ${itemId}`);
+    assertSold(r, log, intents, itemId, `founder year: ${itemId}`);
   }
-  // L-08: the founder's own year length is sold (it starts when the founder year ends)
-  const { r, log, intents } = await buy([freeGrant({ source: "purchase", plan_ref: "lib-founder", ends_at: at(365) })], "lib-annual");
-  assertSold(r, log, intents, "lib-annual", "founder year: lib-annual");
+  // a 400-day admin grant: every pass on sale is shorter than it, and every one is sold
+  for (const itemId of ["lib-m1", "lib-annual"]) {
+    const { r, log, intents } = await buy([freeGrant({ plan_ref: "lib-admin", ends_at: at(400) })], itemId);
+    assertSold(r, log, intents, itemId, `400-day grant: ${itemId}`);
+  }
+  // the LAWYER30 month on day 1 (29 days left): no 7-day condition
+  for (const itemId of ["lib-m1", "lib-q1"]) {
+    const { r, log, intents } = await buy([lawyer30({ starts_at: at(-1), ends_at: at(29) })], itemId);
+    assertSold(r, log, intents, itemId, `LAWYER30 day 1: ${itemId}`);
+  }
 });
 
 test("decision 3: an upgrade stays open — a longer pass than the granted one is sold at once", async () => {
@@ -269,23 +276,26 @@ test("decision 1 kept: inside the last 7 days the free grant may be renewed with
   assert.equal(r.status, 200);
 });
 
-test("L-08: the refusal says only a SHORTER pass is refused and what is open — the same length or longer now (stacked), or renewing in the last 7 days; no «same or longer» line when none is sold", async () => {
-  const grant90 = freeGrant({ plan_ref: "lib-admin", ends_at: at(90) });
-  const { r } = await buy([grant90], "lib-m1");
-  const text = (r.body as { error: string }).error;
-  assert.equal(text, alreadyEntitledLibraryAr(at(90), true));
-  assert.match(text, /أقصر/);
-  assert.match(text, /بالمدة نفسها أو أطول/);
-  assert.doesNotMatch(text, /بالمدة نفسها أو أقصر/, "the old «same or shorter» sentence is gone");
-  // the founder year: lib-annual (365) is on sale, so the line is said
-  const founder = await buy([freeGrant({ source: "purchase", plan_ref: "lib-founder", ends_at: at(365) })], "lib-q2");
-  assert.equal((founder.r.body as { error: string }).error, alreadyEntitledLibraryAr(at(365), true));
-  // a 400-day admin grant: nothing as long is sold — only the renewal line
-  const long = await buy([freeGrant({ plan_ref: "lib-admin", ends_at: at(400) })], "lib-annual");
-  const longText = (long.r.body as { error: string }).error;
-  assert.equal(longText, alreadyEntitledLibraryAr(at(400), false));
-  assert.doesNotMatch(longText, /أطول/);
-  assert.match(longText, /السبعة الأخيرة/);
+const SRC = join(import.meta.dirname, "..", "..");
+function sourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...sourceFiles(p));
+    else if (/\.(ts|tsx)$/.test(name) && !/\.test\.ts$|\.test-helper\.ts$/.test(name)) out.push(p);
+  }
+  return out;
+}
+
+test("D2 (12-11): the old refusal is gone — no source tells the buyer a shorter library pass is not sold now, and the helpers that said it are removed", async () => {
+  const offenders = sourceFiles(SRC).filter((f) => /لا يُباع الآن اشتراك أقصر|فلا يُباع الآن اشتراك/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(offenders, []);
+  const mod = (await import("./alreadyEntitled.ts")) as Record<string, unknown>;
+  for (const gone of ["alreadyEntitledLibraryAr", "libraryPurchaseRefusedBy", "libraryPassAtLeastOnSale"]) {
+    assert.equal(mod[gone], undefined, `${gone} is removed`);
+  }
+  // the plan refusal is kept as it is (decision 3: no one extension policy for different products)
+  assert.equal(typeof mod.alreadyEntitledPlanAr, "function");
 });
 
 // ── decision 2: a PAID pass renews early ────────────────────────────────────
@@ -319,34 +329,30 @@ test("review I1: a 30-day gift stacked after a paid annual pass does not block r
     assert.equal(r.status, 200, itemId);
     assert.equal(inserts(log).length, 1, itemId);
   }
-  // a 90-day gift once it runs (the paid pass over): a shorter pass is refused, «until» its end;
-  // L-08: the same 90 days are sold (stacked after it)
+  // a 90-day gift once it runs (the paid pass over): D2 (12-11) — a shorter pass and the
+  // same 90 days are both sold (stacked after it)
   const running = freeGrant({ plan_ref: "lib-admin", starts_at: at(-1), ends_at: at(89) });
   const { r, log, intents } = await buy([running], "lib-m1");
-  assertRefused(r, log, intents, "running gift");
+  assertSold(r, log, intents, "lib-m1", "running gift: a shorter pass");
   const same = await buy([running], "lib-q1");
   assertSold(same.r, same.log, same.intents, "lib-q1", "running gift: the same 90 days");
 });
 
-test("a failed grant read is 503 (never a guess), nothing written; a missing table reads as no grant", async () => {
+test("D2 (12-11): a library pass no longer depends on reading the grants — a read that would fail (57014) or a missing table changes nothing", async () => {
   {
     const { r, log, intents } = await buy([], "lib-q2");
     assert.equal(r.status, 200);
     assert.equal(inserts(log).length, 1);
     assert.equal(intents.length, 1);
   }
-  {
-    const { client: admin, log } = db({ grants: { code: "57014" } });
+  for (const code of ["57014", "42P01"]) {
+    const { client: admin, log } = db({ grants: { code } });
     const m = moyasar();
     const r = await startCheckoutWith({ admin, client: m.client, now: () => NOW }, input());
-    assert.deepEqual(r, { status: 503, body: { error: CHECKOUT_FAILED_AR } });
-    assert.equal(inserts(log).length, 0);
-    assert.equal(m.intents.length, 0);
-  }
-  {
-    const { client: admin } = db({ grants: { code: "42P01" } });
-    const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => NOW }, input());
-    assert.equal(r.status, 200);
+    assert.equal(r.status, 200, code);
+    assert.notDeepEqual(r.body, { error: CHECKOUT_FAILED_AR }, code);
+    assert.equal(inserts(log).length, 1, code);
+    assert.equal(m.intents.length, 1, code);
   }
 });
 
@@ -514,27 +520,6 @@ test("freeLibraryHolds + libraryPurchaseBlockedBy: running granted grants past t
   assert.deepEqual(libraryPurchaseBlockedBy(two, 90), { endsAt: at(100), days: 180 });
   assert.equal(libraryPurchaseBlockedBy(two, 365), null);
   assert.deepEqual(libraryPurchaseBlockedBy(holds, Number.NaN), { endsAt: at(25), days: 30 }, "an unknown length is refused, never guessed longer");
-});
-
-test("L-08 libraryPurchaseRefusedBy (checkout): only a SHORTER pass is refused; the same length and longer are sold; an unknown length is still refused", () => {
-  const holds = freeLibraryHolds([lawyer30()], NOW);
-  assert.equal(libraryPurchaseRefusedBy(holds, 30), null, "the same 30 days");
-  assert.equal(libraryPurchaseRefusedBy(holds, 90), null);
-  assert.equal(libraryPurchaseRefusedBy([], 30), null);
-  const two = [{ endsAt: at(25), days: 30 }, { endsAt: at(100), days: 180 }];
-  assert.deepEqual(libraryPurchaseRefusedBy(two, 90), { endsAt: at(100), days: 180 }, "shorter than the 180-day hold");
-  assert.equal(libraryPurchaseRefusedBy(two, 180), null, "the same as the longest hold");
-  assert.deepEqual(libraryPurchaseRefusedBy(holds, Number.NaN), { endsAt: at(25), days: 30 }, "never guessed long enough");
-  // the supersede after a box activation keeps the older rule (same or shorter): an order
-  // opened BEFORE the grant is closed, never paid into a duplicate (review I2 / D2)
-  assert.deepEqual(libraryPurchaseBlockedBy(holds, 30), { endsAt: at(25), days: 30 });
-});
-
-test("L-08 libraryPassAtLeastOnSale: a pass at least as long as the grant is on sale (the refusal's «same or longer» line)", () => {
-  assert.equal(libraryPassAtLeastOnSale(30), true);
-  assert.equal(libraryPassAtLeastOnSale(365), true, "lib-annual");
-  assert.equal(libraryPassAtLeastOnSale(366), false);
-  assert.equal(libraryPassAtLeastOnSale(400), false);
 });
 
 test("isPaidPlanRow / grantedPlanHeld: a row is paid only when an order (not a coupon redemption) bought it", () => {

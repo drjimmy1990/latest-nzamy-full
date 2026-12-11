@@ -47,7 +47,7 @@ import {
 } from "@/lib/payments/founderDiscount";
 import { FOUNDER_TERMS_VERSION } from "@/lib/founder/founderTerms";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
-import { libraryPurchaseRefusedBy, libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
+import { libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, GATED_LIBRARY_PLAN_REFS } from "@/lib/library/pointsGate";
 import { readLibraryMinPoints } from "@/lib/library/pointsGateServer";
 import { aiToolPointRange } from "@/lib/ai/toolPointsDisplay";
@@ -270,15 +270,15 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   }
   // L-08 (owner package 12-10): a library pass bought while a library grant
   // runs starts when the latest one ends (library_grant_access stacks it) —
-  // said before paying. Not for a shorter pass (the POST refuses it) nor the
-  // laws offer. A failed read shows nothing extra: the POST decides.
+  // said before paying. D2 (owner 12-11): for every length, a shorter pass
+  // too, with its start AND end dates. Never the laws offer. A failed read
+  // shows nothing extra.
   let libraryStacksAfter: string | null = null;
   if (item.kind === "library" && !isLawsOffer) {
     try {
-      const lib = await readFreeLibraryHolds(await createServiceClient(), user.id, new Date());
-      if (lib.ok && libraryPurchaseRefusedBy(lib.holds, item.libraryDays ?? Number.NaN) === null) {
-        libraryStacksAfter = libraryStacksAfterAr(lib.latestEndsAt);
-      }
+      const stackNow = new Date();
+      const lib = await readFreeLibraryHolds(await createServiceClient(), user.id, stackNow);
+      if (lib.ok) libraryStacksAfter = libraryStacksAfterAr(lib.latestEndsAt, item.libraryDays ?? Number.NaN, stackNow);
     } catch {
       console.warn("[checkout] reading the library grants for the start date threw");
     }
