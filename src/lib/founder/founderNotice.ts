@@ -21,6 +21,7 @@ import { countPhraseAr } from "../services/arabicCount.ts";
 import { FOUNDER_PAGE_PATH } from "./landingCopy.ts";
 import { durationAr, type PhaseView } from "./founderWindow.ts";
 import type { FounderOfferCopy } from "../offers/offerRules.ts";
+import { founderSeatsShown } from "../marketing/libraryCounter.ts";
 
 export type NoticePhase = "pre" | "live";
 
@@ -47,6 +48,14 @@ export interface FounderNoticeInput {
    * Absent / null (before 20261128_50) → the built-in words.
    */
   copy?: FounderOfferCopy | null;
+  /**
+   * v3 §8.3 (owner س٣٥, 12-11): the founder counter (GET
+   * /api/v1/public/library-counter) — the seats shown are founderSeatsShown's,
+   * the number the offers card, /pricing and /founder show. Absent / null →
+   * no seat number (owner س٢٥), never the real seats. Display only: the phase
+   * (open, sold out) stays on the real seats.
+   */
+  counter?: { count: number; cap: number } | null;
 }
 
 const NONE: FounderNoticeView = Object.freeze({ kind: "none" }) as FounderNoticeView;
@@ -78,7 +87,8 @@ export function founderNoticeView(i: FounderNoticeInput): FounderNoticeView {
 
   if (i.view.phase === "live") {
     if (i.dismissed.has("live") || i.inviteShown) return NONE;
-    const seats = i.view.seatsLeft === null ? null : countPhraseAr(i.view.seatsLeft, SEATS);
+    const shown = founderSeatsShown(i.counter ?? null, { seatsLeft: i.view.seatsLeft, seatsTotal: i.view.seatsTotal });
+    const seats = shown === null ? null : countPhraseAr(shown.left, SEATS);
     return {
       kind: "join",
       phase: "live",
