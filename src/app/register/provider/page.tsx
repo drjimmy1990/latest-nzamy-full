@@ -85,7 +85,9 @@ import {
   NO_PLANS_CHOICE,
   choiceFromEntry,
   choiceName,
+  choiceWaits,
   effectiveNext,
+  isCodeOnly,
   nextForChoice,
   plansCategoryFor,
   plansChoiceReady,
@@ -223,8 +225,11 @@ export default function RegisterProviderPage() {
   const selectedPlan = plansChoice ? (plansWaiting && plansChoice.option ? plansChoice.option.itemId : FREE_SIGNUP_PLAN) : pickedPlan;
   // The billing the chosen plan is bought in (null for the free card).
   const selectedBilling = plansChoice ? plansWaiting : selectedPlan === FREE_SIGNUP_PLAN ? null : planCycleFor(selectedPlan, planCycle);
-  // Step 5's «أكمل اختيارك» on the plans step: the choice's checkout, with its code.
+  // Step 5's «أكمل اختيارك» on the plans step: the choice's checkout, with its
+  // code — or, for a code with no plan (owner update, 11 Dec), the code's own
+  // page. A code has no billing: it is never saved as a pending plan.
   const plansContinueHref = plansCategory && plansChoice ? nextForChoice(plansCategory, plansChoice) : null;
+  const plansWaits = plansCategory && plansChoice ? choiceWaits(entryNext, plansChoice, plansEntryChoice) : false;
 
   // A consultant registers in Saudi Arabia only (owner answer ٢١٩). Someone
   // who chose another country on step 2 and came back for the consultant card
@@ -632,10 +637,10 @@ export default function RegisterProviderPage() {
                 </div>
               )}
               {/* L-31: the same for a choice on the plans step — its checkout,
-                  with the code it carries. */}
-              {plansCategory && plansChoice && step === 5 && signupHasSession && !phoneStepPending && selectedBilling && plansContinueHref && (
+                  with the code it carries, or a code's own page. */}
+              {plansCategory && plansChoice && step === 5 && signupHasSession && !phoneStepPending && plansWaits && plansContinueHref && (
                 <div className="mt-6">
-                  <PlansChoiceContinue href={plansContinueHref} name={choiceName(plansCategory, plansChoice, isAr ? "ar" : "en") ?? ""} isAr={isAr} />
+                  <PlansChoiceContinue href={plansContinueHref} name={choiceName(plansCategory, plansChoice, isAr ? "ar" : "en") ?? ""} codeOnly={isCodeOnly(plansChoice)} isAr={isAr} />
                 </div>
               )}
 

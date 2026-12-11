@@ -15,6 +15,10 @@
  *   - The code box (guest): the code is recorded and rides to checkout, which
  *     checks it once the account exists; LAWYER30 is explained here, with a
  *     go-to to the library month in place (owner decision D4).
+ *   - Owner update (11 Dec): «عندك كود؟» sits at the bottom, ALWAYS — under
+ *     the entry summary too — and is not tied to a product: a code with no
+ *     plan finishes the step (plansStep.isCodeOnly → LAWYER30's activation or
+ *     /redeem once the account exists), and leaving a plan keeps the code.
  *   - An entry that already names a choice (an offer, a plan link) opens as
  *     its summary, with «تغيير الباقة».
  *   - PlansChoiceContinue: step 5's «أكمل اختيارك» for a choice that waits.
@@ -35,11 +39,9 @@ import { SALE_PAUSED_LINE_AR, saleGatewayPaused } from "@/lib/payments/checkoutV
 import { LAWS_OFFER_ITEM_ID } from "@/lib/campaigns/lawsOfferStage";
 import { LIBRARY_TRIAL_PLAN } from "@/lib/campaigns/libraryTrialOffer";
 import {
-  NO_PLANS_CHOICE,
   PLANS_CODE_NOTE_AR,
   PLANS_CODE_NOTE_EN,
   PLANS_CONFIG,
-  cardCodeBox,
   cardFromPrice,
   choiceName,
   firmTeamLabel,
@@ -51,6 +53,7 @@ import {
   optionPrice,
   plansCard,
   sameChoice,
+  type GuestCodeNote,
   type PlansCard,
   type PlansCategory,
   type PlansChoice,
@@ -116,8 +119,6 @@ export default function PlansStep({
   const fromEntry = entryChoice !== null && entryChoice.option !== null && sameChoice(choice, entryChoice);
   const [expanded, setExpanded] = useState(!fromEntry);
   const [team, setTeam] = useState<string | null>(choice.card === "office" ? (choice.option?.itemId ?? null) : null);
-  const [codeInput, setCodeInput] = useState("");
-  const [codeError, setCodeError] = useState(false);
 
   const cards = PLANS_CONFIG[category].cards;
   const active = plansCard(category, choice.card);
@@ -129,16 +130,24 @@ export default function PlansStep({
     setTeam(null);
     onChoice({ card: c.key, option: null, coupon: choice.coupon });
   };
-  const applyCode = () => {
-    const code = normalizeCouponCode(codeInput);
-    if (!code) {
-      setCodeError(true);
-      return;
-    }
-    setCodeError(false);
-    setCodeInput("");
-    onChoice({ ...choice, coupon: code });
+  // Leaving the plan keeps the code (owner update, 11 Dec): no code → free; a code → the code alone.
+  const leavePlan = () => {
+    setTeam(null);
+    onChoice({ card: null, option: null, coupon: choice.coupon });
   };
+  const codeBox = (
+    <PlansCodeBox
+      isAr={isAr}
+      choice={choice}
+      note={note}
+      onChoice={onChoice}
+      onLeavePlan={leavePlan}
+      onGoto={() => {
+        setTeam(null);
+        onChoice(lawyer30Choice());
+      }}
+    />
+  );
 
   // ── an entry that named a choice: its summary, until «تغيير الباقة» ──
   if (!expanded && fromEntry && choice.option) {
@@ -150,6 +159,7 @@ export default function PlansStep({
         : "The lawyers' welcome library offer"
       : choiceName(category, choice, lang);
     return (
+      <div>
       <div className={`${CARD} ${CARD_ON}`}>
         <div className="text-xs text-ink-muted dark:text-gray-400">{isAr ? "اختيارك" : "Your choice"}</div>
         <div className="mt-1 text-sm font-bold text-ink">{name}</div>
@@ -177,6 +187,8 @@ export default function PlansStep({
         <button type="button" onClick={() => setExpanded(true)} className={`mt-3 ${LINK}`}>
           {isAr ? "تغيير الباقة" : "Change plan"}
         </button>
+      </div>
+      {codeBox}
       </div>
     );
   }
@@ -222,12 +234,18 @@ export default function PlansStep({
         })}
       </div>
       {choice.card ? (
-        <button type="button" onClick={() => onChoice(NO_PLANS_CHOICE)} className={`mt-3 ${LINK}`}>
-          {isAr ? "أو ابدأ مجاناً الآن" : "Or start free now"}
+        <button type="button" onClick={leavePlan} className={`mt-3 ${LINK}`}>
+          {applied ? (isAr ? "أو تابع بالكود وحده، دون باقة" : "Or continue with the code alone, no plan") : isAr ? "أو ابدأ مجاناً الآن" : "Or start free now"}
         </button>
       ) : (
         <p className="mt-3 text-xs text-ink-muted dark:text-gray-400">
-          {isAr ? "لم تختر باقة: يبدأ حسابك مجانياً، ويمكنك الاشتراك لاحقاً." : "No plan picked: your account starts free; you can subscribe later."}
+          {applied
+            ? isAr
+              ? "لم تختر باقة: تكمل بالكود وحده، ويُوجَّه إلى ما يخصّه بعد إنشاء حسابك."
+              : "No plan picked: you continue with the code alone; it is taken where it belongs once your account exists."
+            : isAr
+              ? "لم تختر باقة: يبدأ حسابك مجانياً، ويمكنك الاشتراك لاحقاً."
+              : "No plan picked: your account starts free; you can subscribe later."}
         </p>
       )}
 
@@ -297,11 +315,11 @@ export default function PlansStep({
             <p role="status" aria-live="polite" className="mt-2 text-xs text-amber-800 dark:text-amber-300">
               {active.teamSizes && !teamPicked
                 ? isAr
-                  ? "اختر حجم الفريق ثم المدة لإكمال اختيارك، أو ابدأ مجاناً."
-                  : "Pick the team size, then the duration, to complete your choice — or start free."
+                  ? `اختر حجم الفريق ثم المدة لإكمال اختيارك، ${applied ? "أو تابع بالكود وحده" : "أو ابدأ مجاناً"}.`
+                  : `Pick the team size, then the duration, to complete your choice — ${applied ? "or continue with the code alone" : "or start free"}.`
                 : isAr
-                  ? `اختر ${level2} لإكمال اختيارك، أو ابدأ مجاناً.`
-                  : `Pick the ${level2.toLowerCase()} to complete your choice — or start free.`}
+                  ? `اختر ${level2} لإكمال اختيارك، ${applied ? "أو تابع بالكود وحده" : "أو ابدأ مجاناً"}.`
+                  : `Pick the ${level2.toLowerCase()} to complete your choice — ${applied ? "or continue with the code alone" : "or start free"}.`}
             </p>
           )}
 
@@ -330,73 +348,6 @@ export default function PlansStep({
             </div>
           )}
 
-          {/* The code box (L-35): only where a code can apply (never points). */}
-          {cardCodeBox(category, active) && (
-            <div className={`mt-4 ${BOX}`}>
-              <label htmlFor="plans-code" className="text-sm font-semibold text-ink">{isAr ? "هل لديك كود؟" : "Have a code?"}</label>
-              {applied ? (
-                <div className="mt-2 flex items-center justify-between gap-2">
-                  <span dir="ltr" className="font-mono text-sm font-bold text-ink">{applied}</span>
-                  <button type="button" onClick={() => onChoice({ ...choice, coupon: null })} className={LINK}>
-                    {isAr ? "إزالة" : "Remove"}
-                  </button>
-                </div>
-              ) : (
-                <div className="mt-2 flex gap-2">
-                  <input
-                    id="plans-code"
-                    dir="ltr"
-                    value={codeInput}
-                    onChange={(e) => {
-                      setCodeInput(e.target.value);
-                      setCodeError(false);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        applyCode();
-                      }
-                    }}
-                    placeholder={isAr ? "الكود" : "Code"}
-                    autoComplete="off"
-                    className={INPUT}
-                  />
-                  <button
-                    type="button"
-                    onClick={applyCode}
-                    disabled={codeInput.trim() === ""}
-                    className="shrink-0 rounded-xl border border-royal px-4 text-sm font-semibold text-royal transition-colors hover:bg-royal/5 disabled:opacity-40 dark:border-gold dark:text-gold dark:hover:bg-gold/10"
-                  >
-                    {isAr ? "تطبيق" : "Apply"}
-                  </button>
-                </div>
-              )}
-              {codeError && (
-                <p className="mt-2 text-xs text-red-600 dark:text-red-400">
-                  {isAr ? "صيغة الكود غير صحيحة: حروف إنجليزية وأرقام فقط." : "Invalid code format: Latin letters and digits only."}
-                </p>
-              )}
-              {note !== "none" && (
-                <p role="status" aria-live="polite" className="mt-2 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
-                  {isAr ? PLANS_CODE_NOTE_AR[note] : PLANS_CODE_NOTE_EN[note]}
-                </p>
-              )}
-              {note === "lawyer30-goto" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTeam(null);
-                    onChoice(lawyer30Choice());
-                  }}
-                  className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-royal px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-royal-light"
-                >
-                  {isAr ? "انتقل لعرض المكتبة" : "Go to the library offer"}
-                  {isAr ? <ArrowLeft size={12} /> : <ArrowRight size={12} />}
-                </button>
-              )}
-            </div>
-          )}
-
           {/* Secondary: a team library or extra seats are sold by sales (the catalog's link), in a new tab so the form is kept. */}
           {active.salesLine && (
             <a href={active.salesLine.href} target="_blank" rel="noopener" className={`mt-3 inline-block ${LINK}`}>
@@ -404,6 +355,118 @@ export default function PlansStep({
             </a>
           )}
         </div>
+      )}
+
+      {/* Owner update (11 Dec): «عندك كود؟» at the bottom, always. */}
+      {codeBox}
+    </div>
+  );
+}
+
+/**
+ * «عندك كود؟» (L-35; owner update, 11 Dec): always shown, not tied to a
+ * product. The code is recorded only (a guest has no account to check it
+ * against): LAWYER30 is explained here, any other code is checked as soon as
+ * the account exists (plansStep.guestCodeNote). A plan whose checkout takes no
+ * code (the point packs) offers «تابع بالكود وحده».
+ */
+function PlansCodeBox({
+  isAr,
+  choice,
+  note,
+  onChoice,
+  onLeavePlan,
+  onGoto,
+}: {
+  isAr: boolean;
+  choice: PlansChoice;
+  note: GuestCodeNote;
+  onChoice: (choice: PlansChoice) => void;
+  onLeavePlan: () => void;
+  onGoto: () => void;
+}) {
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState(false);
+  const applied = normalizeCouponCode(choice.coupon);
+  const applyCode = () => {
+    const code = normalizeCouponCode(codeInput);
+    if (!code) {
+      setCodeError(true);
+      return;
+    }
+    setCodeError(false);
+    setCodeInput("");
+    onChoice({ ...choice, coupon: code });
+  };
+  return (
+    <div className={`mt-5 ${BOX}`}>
+      <label htmlFor="plans-code" className="text-sm font-semibold text-ink">{isAr ? "عندك كود؟" : "Have a code?"}</label>
+      {applied ? (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span dir="ltr" className="font-mono text-sm font-bold text-ink">{applied}</span>
+          <button type="button" onClick={() => onChoice({ ...choice, coupon: null })} className={LINK}>
+            {isAr ? "إزالة" : "Remove"}
+          </button>
+        </div>
+      ) : (
+        <div className="mt-2 flex gap-2">
+          <input
+            id="plans-code"
+            dir="ltr"
+            value={codeInput}
+            onChange={(e) => {
+              setCodeInput(e.target.value);
+              setCodeError(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                applyCode();
+              }
+            }}
+            placeholder={isAr ? "الكود" : "Code"}
+            autoComplete="off"
+            className={INPUT}
+          />
+          <button
+            type="button"
+            onClick={applyCode}
+            disabled={codeInput.trim() === ""}
+            className="shrink-0 rounded-xl border border-royal px-4 text-sm font-semibold text-royal transition-colors hover:bg-royal/5 disabled:opacity-40 dark:border-gold dark:text-gold dark:hover:bg-gold/10"
+          >
+            {isAr ? "تطبيق" : "Apply"}
+          </button>
+        </div>
+      )}
+      {codeError && (
+        <p className="mt-2 text-xs text-red-600 dark:text-red-400">
+          {isAr ? "صيغة الكود غير صحيحة: حروف إنجليزية وأرقام فقط." : "Invalid code format: Latin letters and digits only."}
+        </p>
+      )}
+      {note !== "none" && (
+        <p role="status" aria-live="polite" className="mt-2 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
+          {isAr ? PLANS_CODE_NOTE_AR[note] : PLANS_CODE_NOTE_EN[note]}
+        </p>
+      )}
+      {note === "lawyer30-goto" && (
+        <button
+          type="button"
+          onClick={onGoto}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-royal px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-royal-light"
+        >
+          {isAr ? "انتقل لعرض المكتبة" : "Go to the library offer"}
+          {isAr ? <ArrowLeft size={12} /> : <ArrowRight size={12} />}
+        </button>
+      )}
+      {note === "code-not-for-option" && (
+        <button
+          type="button"
+          onClick={onLeavePlan}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-royal px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-royal-light"
+        >
+          {isAr ? "تابع بالكود وحده" : "Continue with the code alone"}
+          {isAr ? <ArrowLeft size={12} /> : <ArrowRight size={12} />}
+        </button>
       )}
     </div>
   );
@@ -415,9 +478,10 @@ export default function PlansStep({
  * confirmed, so the payment-status read is never refused. While online
  * payment is off it says so; the checkout page says the rest.
  */
-export function PlansChoiceContinue({ href, name, isAr }: { href: string; name: string; isAr: boolean }) {
+export function PlansChoiceContinue({ href, name, codeOnly = false, isAr }: { href: string; name: string; codeOnly?: boolean; isAr: boolean }) {
   const payments = usePaymentsStatus();
-  const paused = saleGatewayPaused(payments);
+  // A grant code (/redeem) needs no online payment; a checkout does (the LAWYER30 month's included).
+  const paused = saleGatewayPaused(payments) && href.startsWith("/checkout");
   return (
     <div className="rounded-2xl border-2 border-royal bg-royal/5 p-4 text-start dark:bg-royal/20">
       <div className="text-sm font-bold text-royal dark:text-gold">{isAr ? `اختيارك: «${name}»` : `Your choice: ${name}`}</div>
@@ -426,9 +490,13 @@ export function PlansChoiceContinue({ href, name, isAr }: { href: string; name: 
           ? isAr
             ? SALE_PAUSED_LINE_AR
             : "Sale is paused: online payment is not switched on yet."
-          : isAr
-            ? "أكمل اختيارك من صفحة الدفع؛ حسابك مجاني حتى ذلك الحين."
-            : "Finish your choice on the payment page; your account is free until then."}
+          : codeOnly
+            ? isAr
+              ? "نتحقق من الكود الآن ونوجّهك إلى ما يخصّه، دون استهلاكه قبل التفعيل أو الدفع."
+              : "We check the code now and take you where it belongs; it is not spent before activation or payment."
+            : isAr
+              ? "أكمل اختيارك من صفحة الدفع؛ حسابك مجاني حتى ذلك الحين."
+              : "Finish your choice on the payment page; your account is free until then."}
       </p>
       <a
         href={href}

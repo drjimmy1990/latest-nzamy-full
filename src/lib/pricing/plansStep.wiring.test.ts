@@ -46,9 +46,11 @@ test("page: a paid choice that waits keeps the licence panel from redirecting, a
   assert.match(page, /const selectedBilling = plansChoice \? plansWaiting : selectedPlan === FREE_SIGNUP_PLAN \? null : planCycleFor\(selectedPlan, planCycle\);/);
   assert.ok(page.includes("autoRedirect={!selectedBilling}"));
   assert.match(page, /\{!plansCategory && step === 5 && signupHasSession && !phoneStepPending && selectedBilling && \(/, "the old card for the other roles only");
-  assert.match(page, /\{plansCategory && plansChoice && step === 5 && signupHasSession && !phoneStepPending && selectedBilling && plansContinueHref && \(/);
+  // owner update (11 Dec): a code with no plan waits too (choiceWaits), with no billing — nothing saved as a pending plan
+  assert.match(page, /const plansWaits = plansCategory && plansChoice \? choiceWaits\(entryNext, plansChoice, plansEntryChoice\) : false;/);
+  assert.match(page, /\{plansCategory && plansChoice && step === 5 && signupHasSession && !phoneStepPending && plansWaits && plansContinueHref && \(/);
   assert.match(page, /const plansContinueHref = plansCategory && plansChoice \? nextForChoice\(plansCategory, plansChoice\) : null;/);
-  assert.match(page, /<PlansChoiceContinue href=\{plansContinueHref\} name=\{choiceName\(plansCategory, plansChoice, isAr \? "ar" : "en"\) \?\? ""\} isAr=\{isAr\} \/>/);
+  assert.match(page, /<PlansChoiceContinue href=\{plansContinueHref\} name=\{choiceName\(plansCategory, plansChoice, isAr \? "ar" : "en"\) \?\? ""\} codeOnly=\{isCodeOnly\(plansChoice\)\} isAr=\{isAr\} \/>/);
 });
 
 test("page: «أرسل الطلب» waits for a picked card's level 2", () => {
@@ -84,7 +86,14 @@ test("PlansStep: the guest code box, the in-place go-to, the free path and the e
   assert.match(step, /انتقل لعرض المكتبة/);
   assert.match(step, /أو ابدأ مجاناً الآن/);
   assert.match(step, /تغيير الباقة/);
-  assert.match(step, /cardCodeBox\(category, active\)/);
+  // owner update (11 Dec): «عندك كود؟» at the bottom, always — the entry summary too — not tied to a product
+  assert.match(step, /عندك كود؟/);
+  assert.equal((step.match(/\{codeBox\}/g) ?? []).length, 2, "under the entry summary and under the two levels");
+  assert.match(step, /const codeBox = \(\s*<PlansCodeBox/);
+  assert.doesNotMatch(step, /cardCodeBox\(/);
+  assert.match(step, /تابع بالكود وحده/);
+  assert.match(step, /onChoice\(\{ card: null, option: null, coupon: choice\.coupon \}\)/, "leaving the plan keeps the code");
+  assert.match(step, /note === "code-not-for-option"/);
   assert.match(read(STEP), /\{\/\* L-33 \(phase 2\): the gold offer strip/, "the offer strip's slot is marked (a comment)");
   assert.match(step, /export function PlansChoiceContinue\(/);
   assert.match(step, /أكمل اختيارك/);
