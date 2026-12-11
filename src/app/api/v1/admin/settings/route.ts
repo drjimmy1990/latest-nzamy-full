@@ -22,6 +22,8 @@ import { AI_TOOLS } from "@/lib/ai/tools";
 import { SIMPLE_CONTRACT_PRICE_KEY, simpleContractPriceIssue } from "@/lib/ai/simpleContract";
 import { SECTION_EDITS_SETTING_KEY, sectionEditsIncludedIssue } from "@/lib/ai/sectionEdits";
 import {
+  SAMPLE_VAT_LIVE_SAVE_AR,
+  billingCompanyHasSampleVat,
   billingCompanySettingIssue,
   isBillingCompanyComplete,
   paymentsGatewaySettingIssue,
@@ -198,6 +200,10 @@ interface SettingValidatorContext {
   billingCompanyComplete: () => Promise<boolean>;
   /** l16 (A-22): the writer's role, verified factor and aal2 session — read only when "live" is asked for. */
   liveActor: () => Promise<LiveGatewayActor>;
+  /** L-00: the stored billing_company carries the sample VAT number (true on a read error). */
+  billingVatIsSample: () => Promise<boolean>;
+  /** L-00: the stored payments_gateway status is "live" (true on a read error). */
+  gatewayLive: () => Promise<boolean>;
 }
 
 type SettingValidator = (
@@ -235,10 +241,19 @@ const SETTINGS_VALUE_VALIDATORS: Record<string, SettingValidator> = {
     return paymentsGatewaySettingIssue(value, {
       stubAllowed,
       billingCompanyComplete: wantsLive ? await ctx.billingCompanyComplete() : false,
+      // L-00: live is refused while the saved VAT number is the sample one.
+      billingVatIsSample: wantsLive ? await ctx.billingVatIsSample() : false,
       liveActor: wantsLive ? await ctx.liveActor() : undefined,
     });
   },
-  billing_company: billingCompanySettingIssue,
+  // The shape check, then (L-00) the sample VAT number is refused while the
+  // SAVED gateway is live — test mode keeps accepting it. The gateway is read
+  // only when the value carries the sample.
+  billing_company: async (value, ctx) => {
+    const shapeIssue = billingCompanySettingIssue(value);
+    if (shapeIssue) return shapeIssue;
+    return billingCompanyHasSampleVat(value) && (await ctx.gatewayLive()) ? SAMPLE_VAT_LIVE_SAVE_AR : null;
+  },
   points_enforcement: (value) =>
     typeof value === "boolean" ? null : "قيمة points_enforcement يجب أن تكون true أو false",
   // A malformed date reads as "campaign off" in founder_campaign_active(), so a
@@ -321,6 +336,47 @@ async function readBillingCompanyComplete(): Promise<boolean> {
   } catch (err) {
     console.error("[admin/settings] billing_company read failed; live stays refused", err);
     return false;
+  }
+}
+
+/** L-00: does the stored billing_company carry the sample VAT number? A read error counts as yes, so live stays refused. */
+async function readBillingVatIsSample(): Promise<boolean> {
+  try {
+    const adminClient = await createServiceClient();
+    const { data, error } = await adminClient
+      .from("platform_settings")
+      .select("value")
+      .eq("key", "billing_company")
+      .maybeSingle();
+    if (error) {
+      console.error("[admin/settings] billing_company read failed; live stays refused", error.message);
+      return true;
+    }
+    return billingCompanyHasSampleVat(data?.value);
+  } catch (err) {
+    console.error("[admin/settings] billing_company read failed; live stays refused", err);
+    return true;
+  }
+}
+
+/** L-00: is the stored payments_gateway live? A read error counts as live, so the sample VAT number stays refused. */
+async function readGatewayLive(): Promise<boolean> {
+  try {
+    const adminClient = await createServiceClient();
+    const { data, error } = await adminClient
+      .from("platform_settings")
+      .select("value")
+      .eq("key", "payments_gateway")
+      .maybeSingle();
+    if (error) {
+      console.error("[admin/settings] payments_gateway read failed; the sample VAT number stays refused", error.message);
+      return true;
+    }
+    const value = data?.value;
+    return typeof value === "object" && value !== null && (value as { status?: unknown }).status === "live";
+  } catch (err) {
+    console.error("[admin/settings] payments_gateway read failed; the sample VAT number stays refused", err);
+    return true;
   }
 }
 
@@ -463,6 +519,9 @@ export async function PATCH(request: NextRequest) {
       billingCompanyComplete: readBillingCompanyComplete,
       // l16 (A-22): role + verified factor + aal2 (liveGatewayActorServer.ts)
       liveActor: () => readLiveGatewayActor(gate.role),
+      // L-00: the sample VAT number in live mode (both doors)
+      billingVatIsSample: readBillingVatIsSample,
+      gatewayLive: readGatewayLive,
     });
     if (invalid) {
       return NextResponse.json({ error: invalid }, { status: 400 });
