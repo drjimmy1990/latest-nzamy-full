@@ -8,9 +8,12 @@
  * The stage, from what is STORED (lawyer_profiles.verification_status, the
  * last recorded decision, whether a licence photo exists):
  *   verified            → nothing;
+ *   profile unread      → «تعذّر التحقق من حالة التوثيق الآن» + «أعد المحاولة»
+ *                         (B-08: a failed read is never «no photo»);
  *   rejected            → «لم يُعتمد توثيق ترخيصك» + contact (not the verify
  *                         page: it would show a held card, not a refusal);
  *   suspended           → «حسابك موقوف» + contact;
+ *   decision unread     → «تعذّر التحقق …» (as the profile unread);
  *   decision «review»   → «قيد المراجعة» (the same title as the waiting card);
  *   no licence photo    → «بانتظار رفع صورة الترخيص»;
  *   otherwise           → «بقيت خطوة لإكمال التوثيق».
@@ -29,14 +32,16 @@
 
 import { LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
 
-export type PendingStage = "upload" | "steps" | "review" | "rejected" | "suspended";
+export type PendingStage = "upload" | "steps" | "review" | "rejected" | "suspended" | "unreadable";
 
 export interface PendingBannerInput {
-  /** lawyer_profiles.verification_status; null when the row could not be read. */
+  /** lawyer_profiles.verification_status; null when the row could not be read (→ «unreadable»). */
   verificationStatus: string | null;
   practiceKind: "advocate" | "consultant";
   /** lawyer_signup_verifications.decision (his last visit to the verify page); null without a row. */
   decision: string | null;
+  /** B-08: the decision read FAILED — not «no row» (nothing recorded yet), which is decision: null. */
+  decisionReadFailed: boolean;
   /** A licence photo on file; null when that read failed. */
   licenceUploaded: boolean | null;
   /** The LAWYER30 campaign is live now (false on a failed read). */
@@ -56,11 +61,44 @@ export interface PendingBanner {
 
 export const CONTACT_HREF = "/contact";
 
-export function pendingBannerStage(i: Pick<PendingBannerInput, "verificationStatus" | "decision" | "licenceUploaded">): PendingStage | null {
+/**
+ * B-08 (owner package 12-11): the browser reads the strip again on focus /
+ * visibility at most this often; a pathname change always reads again.
+ */
+export const BANNER_REFETCH_GAP_MS = 15_000;
+
+export function bannerRefetchDue(lastAt: number | null, now: number, pathChanged = false): boolean {
+  if (pathChanged || lastAt === null) return true;
+  return now - lastAt >= BANNER_REFETCH_GAP_MS;
+}
+
+/**
+ * B-08 (owner item 4: «فرّق بين عدم وجود مستند وبين فشل قراءته»): the profile
+ * or the decision could not be read — say so, with a retry in place, rather
+ * than guess «upload» / «steps». No «until verified» sentence: the practice
+ * kind may be unknown.
+ */
+export function unreadableBanner(): PendingBanner {
+  return {
+    stage: "unreadable",
+    title: "تعذّر التحقق من حالة التوثيق الآن",
+    body: "لا يعني هذا أن صورة ترخيصك غير مرفوعة.",
+    heldBack: null,
+    href: LICENCE_VERIFY_PATH,
+    hrefLabel: "أعد المحاولة",
+    tone: "amber",
+  };
+}
+
+export function pendingBannerStage(
+  i: Pick<PendingBannerInput, "verificationStatus" | "decision" | "decisionReadFailed" | "licenceUploaded">,
+): PendingStage | null {
   const status = i.verificationStatus;
-  if (status === null || status === "verified") return null;
+  if (status === "verified") return null;
+  if (status === null) return "unreadable";
   if (status === "rejected") return "rejected";
   if (status === "suspended") return "suspended";
+  if (i.decisionReadFailed) return "unreadable";
   if (i.decision === "review" || i.decision === "approved") return "review";
   if (i.licenceUploaded === false) return "upload";
   return "steps";
@@ -78,6 +116,7 @@ export function heldBackSentence(practiceKind: "advocate" | "consultant", lawyer
 export function pendingBanner(i: PendingBannerInput): PendingBanner | null {
   const stage = pendingBannerStage(i);
   if (stage === null) return null;
+  if (stage === "unreadable") return unreadableBanner();
   if (stage === "rejected" || stage === "suspended") {
     return {
       stage,
@@ -115,7 +154,7 @@ export function pendingBanner(i: PendingBannerInput): PendingBanner | null {
   };
 }
 
-const STAGES: ReadonlySet<string> = new Set(["upload", "steps", "review", "rejected", "suspended"]);
+const STAGES: ReadonlySet<string> = new Set(["upload", "steps", "review", "rejected", "suspended", "unreadable"]);
 const HREFS: ReadonlySet<string> = new Set([LICENCE_VERIFY_PATH, CONTACT_HREF]);
 
 /** The status route's answer, read defensively in the browser: anything odd → nothing. */

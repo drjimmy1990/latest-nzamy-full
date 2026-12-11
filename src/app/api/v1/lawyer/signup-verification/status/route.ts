@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { NO_STORE, signupGate } from "@/lib/lawyerSignup/routeGate";
-import { pendingBanner } from "@/lib/lawyerSignup/pendingBanner";
+import { pendingBanner, unreadableBanner } from "@/lib/lawyerSignup/pendingBanner";
 import { readLicencePhotoOnFile } from "@/lib/lawyerSignup/licencePhoto";
 import { toPracticeKind } from "@/lib/auth/practiceKind";
 import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignServer";
@@ -12,13 +12,17 @@ import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignSe
  * the registry check or an approval (the verify page's GET does that), so a
  * dashboard visit changes nothing.
  *
- * Answers { banner: PendingBanner | null }. Any read it cannot make leaves the
- * strip out rather than guess (null), except the photo / decision reads,
- * which only narrow the wording («بقيت خطوة» covers both).
+ * Answers { banner: PendingBanner | null }. B-08 (owner package 12-11): a
+ * failed profile or decision read answers the «unreadable» strip
+ * («تعذّر التحقق من حالة التوثيق الآن» + «أعد المحاولة»), never a guess —
+ * before, a failed decision read counted as «no row» and, with a photo on
+ * file, fell through to «بقيت خطوة». «No row» (nothing recorded yet) stays
+ * decision: null. A failed photo read (null) still narrows nothing.
  */
 export const dynamic = "force-dynamic";
 
 const NONE = () => NextResponse.json({ banner: null }, { headers: NO_STORE });
+const UNREADABLE = () => NextResponse.json({ banner: unreadableBanner() }, { headers: NO_STORE });
 
 export async function GET(request: NextRequest) {
   const gate = await signupGate(request, "status", { perUser: 120, perIp: 240, windowMs: 10 * 60_000 });
@@ -30,7 +34,8 @@ export async function GET(request: NextRequest) {
       .select("verification_status, practice_kind")
       .eq("user_id", user.id)
       .maybeSingle();
-    if (lpError || !lp) return NONE();
+    if (lpError) return UNREADABLE();
+    if (!lp) return NONE();
     const profile = lp as { verification_status?: unknown; practice_kind?: unknown };
     const verificationStatus = typeof profile.verification_status === "string" ? profile.verification_status : "pending";
     if (verificationStatus === "verified") return NONE();
@@ -41,8 +46,10 @@ export async function GET(request: NextRequest) {
       .select("decision")
       .eq("user_id", user.id)
       .maybeSingle();
-    // No row yet, or the table missing (before 20261124_70): no decision recorded.
-    const recorded = rowError ? null : (row as { decision?: unknown } | null)?.decision;
+    // B-08: no row → no decision recorded yet (null); a failed read (any error —
+    // the table is live since 20261124_70) → «unreadable», never «no row».
+    const decisionReadFailed = Boolean(rowError);
+    const recorded = (row as { decision?: unknown } | null)?.decision;
     const decision = typeof recorded === "string" ? recorded : null;
 
     // L-20: the same «photo on file» as the payment gate and the admin queue —
@@ -53,11 +60,11 @@ export async function GET(request: NextRequest) {
       practiceKind === "advocate" ? (await readLibraryTrialCampaign(new Date()))?.state === "live" : false;
 
     return NextResponse.json(
-      { banner: pendingBanner({ verificationStatus, practiceKind, decision, licenceUploaded, lawyer30Open }) },
+      { banner: pendingBanner({ verificationStatus, practiceKind, decision, decisionReadFailed, licenceUploaded, lawyer30Open }) },
       { headers: NO_STORE },
     );
   } catch (err) {
     console.error("[lawyer/signup-verification status]", err instanceof Error ? err.message : err);
-    return NONE();
+    return UNREADABLE();
   }
 }
