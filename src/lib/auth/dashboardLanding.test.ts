@@ -40,7 +40,7 @@ test("never /dashboard itself (no loop), never a path built from the type", () =
 test("GET /dashboard is a route handler (a real 307, not a page streamed under loading.tsx), with the caller's own RLS reads", () => {
   const route = readFileSync(new URL("../../app/dashboard/route.ts", import.meta.url), "utf8");
   assert.throws(() => readFileSync(new URL("../../app/dashboard/page.tsx", import.meta.url)), "no page beside it");
-  assert.match(route, /export async function GET\(req: NextRequest\)/);
+  assert.match(route, /export async function GET\(\)/);
   assert.match(route, /export const dynamic = "force-dynamic";/);
   assert.match(route, /import \{ createClient \} from "@\/lib\/supabase\/server";/);
   assert.doesNotMatch(route, /createServiceClient|service_role/);
