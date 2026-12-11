@@ -1,3 +1,8 @@
+-- SUPERSEDED (owner v3 12-11): 20270107_40 reverses L-27 — a freeze keeps the
+-- mobile and the licence. This file proves 20270105_10 ALONE; with 20270107_40
+-- in its chain it fails at P1 by design. The current behaviour is proved by
+-- l27rev_freeze_keeps_identity.test.sql.
+--
 -- l27_frozen_identity_release.test.sql — proves 20270105_10 (owner package
 -- 12-10, L-27): an account the ADMIN froze no longer holds its mobile or its
 -- licence number, so the same person signs up again; the admin's restore puts
