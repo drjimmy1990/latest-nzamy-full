@@ -573,6 +573,7 @@ export function Step4({
   requestedPlan,
   canRequestNow = false,
   billing = null,
+  next = null,
 }: {
   isAr: boolean;
   clientType: ClientType;
@@ -582,6 +583,12 @@ export function Step4({
   canRequestNow?: boolean;
   /** LIVE-04: the cycle chosen on /pricing (?billing=). */
   billing?: string | null;
+  /**
+   * Owner 11-Dec: the choice the visitor came with (`?next=`, e.g. the
+   * checkout with its code), vetted by nextFromSearch. Shown first; a
+   * visitor still to confirm his e-mail signs in on the way.
+   */
+  next?: string | null;
 }) {
   const typeLabel = {
     individual: isAr ? "فرد" : "Individual",
@@ -624,6 +631,15 @@ export function Step4({
       </p>
 
       <div className="mt-8 space-y-3">
+        {next && (
+          <a
+            href={next}
+            className="flex items-center justify-center gap-2 rounded-2xl bg-royal px-4 py-3.5 text-sm font-semibold text-white transition-all hover:bg-royal-light"
+          >
+            {isAr ? "أكمل اختيارك" : "Continue your choice"}
+            <ArrowLeft size={14} />
+          </a>
+        )}
         {/* The retired «shield» (٣٦٥ / «عرض التأسيس ٢٩٦») and «group» (٧٥٠)
             cards that sat here are gone: neither plan is sold any more
             (pricingApprovals.test.ts), and the micro CTA's old `plan=shield`

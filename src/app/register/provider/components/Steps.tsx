@@ -23,6 +23,8 @@ import {
 } from "@phosphor-icons/react";
 import { ProviderType, Step } from "../types";
 import { providerTypes, specializations, freeCardFor } from "../data";
+// L-34: pick-list values that do not change with the language.
+import { EXPERIENCE_OPTIONS, optionLabel, zipOptions } from "../stableOptions";
 import { getPlanList } from "@/constants/pricingData";
 import { cardLaunch, cardPrice, type LaunchPriceMap } from "@/lib/pricing/cardPrice";
 import { BILLING_LABEL_AR, BILLING_LABEL_EN, type Cycle } from "@/lib/pricing/priceBook";
@@ -130,7 +132,8 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
   // country is SA and its select is disabled, whatever the form holds.
   const isConsultant = providerType === "consultant";
   const country = signupCountry(providerType, data.country);
-  const specs = isAr ? specializations.ar : specializations.en;
+  // L-34: the chip's value is its Arabic text in both languages (stableOptions.ts).
+  const specs = zipOptions(specializations.ar, specializations.en);
 
   const toggleSpec = (spec: string) => {
     setSelectedSpecs(prev => prev.includes(spec) ? prev.filter(s => s !== spec) : [...prev, spec]);
@@ -150,9 +153,9 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
   const lc = licenseMap[providerType ?? "lawyer"] ?? licenseMap.lawyer;
 
   // Type-specific specialisation chips
-  const notarySpecs     = isAr ? ["عقود بيع","وكالات","إقرارات","عقود زواج","وصايا","توثيق تجاري"] : ["Sale Contracts","POA","Declarations","Marriage","Wills","Commercial"];
-  const trackerSpecs    = isAr ? ["تسجيل عقارات","استخراج وثائق","الجوازات","الأحوال المدنية","التأمينات","وزارة العمل"] : ["Real Estate","Documents","Passports","Civil Affairs","Insurance","Labor"];
-  const arbitratorSpecs = isAr ? ["تجاري","عقاري","عمالي","بنكي","شركات","دولي"] : ["Commercial","Real Estate","Labor","Banking","Corporate","International"];
+  const notarySpecs     = zipOptions(["عقود بيع","وكالات","إقرارات","عقود زواج","وصايا","توثيق تجاري"], ["Sale Contracts","POA","Declarations","Marriage","Wills","Commercial"]);
+  const trackerSpecs    = zipOptions(["تسجيل عقارات","استخراج وثائق","الجوازات","الأحوال المدنية","التأمينات","وزارة العمل"], ["Real Estate","Documents","Passports","Civil Affairs","Insurance","Labor"]);
+  const arbitratorSpecs = zipOptions(["تجاري","عقاري","عمالي","بنكي","شركات","دولي"], ["Commercial","Real Estate","Labor","Banking","Corporate","International"]);
   const activeSpecs = providerType === "notary" ? notarySpecs : providerType === "tracker" ? trackerSpecs : providerType === "arbitrator" ? arbitratorSpecs : specs;
   const needsLicenceProof = needsLicenceProofFor(providerType);
   const nameTouched = Boolean(data.registryFullName);
@@ -340,8 +343,9 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
           <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">{isAr ? "سنوات الخبرة" : "Years of Experience"}</label>
           <select value={data.experience || ""} onChange={e => onChange("experience", e.target.value)} className={`${inputBase} cursor-pointer`}>
             <option value="">{isAr ? "اختر" : "Select"}</option>
-            {[isAr ? "أقل من سنة" : "Less than 1 year", isAr ? "١-٣ سنوات" : "1-3 years", isAr ? "٣-٧ سنوات" : "3-7 years", isAr ? "٧-١٥ سنة" : "7-15 years", isAr ? "أكثر من ١٥ سنة" : "15+ years"].map(opt => (
-              <option key={opt} value={opt}>{opt}</option>
+            {/* L-34: a fixed value, so a language switch never empties the select. */}
+            {EXPERIENCE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{optionLabel(o, isAr)}</option>
             ))}
           </select>
         </div>
@@ -410,18 +414,18 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
           </label>
           <div className="flex flex-wrap gap-2">
             {activeSpecs.map(spec => {
-              const active = selectedSpecs.includes(spec);
+              const active = selectedSpecs.includes(spec.value);
               return (
                 <button
-                  key={spec}
+                  key={spec.value}
                   type="button"
-                  onClick={() => toggleSpec(spec)}
+                  onClick={() => toggleSpec(spec.value)}
                   className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-all ${
                     active ? "border-royal/30 bg-royal/5 text-royal dark:border-gold/30 dark:bg-gold/10 dark:text-gold" :
                     "border-slate-200 bg-white text-ink-muted hover:border-royal/20 dark:border-white/10 dark:bg-dark-card dark:text-gray-400"
                   }`}
                 >
-                  {spec}
+                  {optionLabel(spec, isAr)}
                 </button>
               );
             })}

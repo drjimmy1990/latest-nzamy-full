@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Scales,
@@ -25,6 +25,8 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 // l24 (owner ١٧): a partner chip whose page is still «قريباً» (/media, /academy) is not drawn.
 import { isDeadHref } from "@/constants/navigation.deadRoutes";
+import { chooserHrefs, nextFromSearch, signInHrefForNext } from "@/lib/auth/signupNext";
+import { keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
 
 const t = {
   ar: {
@@ -263,6 +265,18 @@ export default function RegisterPage() {
 
   const [hoveredSeeker, setHoveredSeeker] = useState(false);
   const [hoveredProvider, setHoveredProvider] = useState(false);
+  // Owner 11-Dec: the visitor's choice (`?next=`, e.g. the checkout with its
+  // code, from /login's «إنشاء حساب») goes on with both cards and the sign-in
+  // link; the card the price book names gets its type (signupNext.ts). Read
+  // after mount: the server renders the bare links. Kept too, for an
+  // interrupted sign-up (keptChoice.ts).
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => {
+    const carried = nextFromSearch(window.location.search);
+    keepChoice(localStorageOrNull(), carried);
+    setNext(carried);
+  }, []);
+  const cardHref = chooserHrefs(next);
 
   return (
     <div
@@ -363,7 +377,7 @@ export default function RegisterPage() {
             isAr={isAr}
             isHovered={hoveredSeeker}
             onHover={setHoveredSeeker}
-            href="/register/client"
+            href={cardHref.client}
             index={0}
           />
           <TypeCard
@@ -372,7 +386,7 @@ export default function RegisterPage() {
             isAr={isAr}
             isHovered={hoveredProvider}
             onHover={setHoveredProvider}
-            href="/register/provider"
+            href={cardHref.provider}
             index={1}
           />
         </div>
@@ -434,7 +448,7 @@ export default function RegisterPage() {
             {txt.alreadyHave}{" "}
           </span>
           <a
-            href="/login"
+            href={signInHrefForNext(next)}
             className="text-sm font-semibold text-royal dark:text-gold hover:underline transition-colors"
           >
             {txt.signIn}

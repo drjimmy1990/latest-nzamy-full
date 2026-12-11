@@ -256,3 +256,14 @@ export function translateAuthError(err: unknown, opts: { context: AuthErrorConte
   if (typeof e.status === "number" && e.status >= 500) return pick(MESSAGES.server, isAr);
   return pick(FALLBACK[context], isAr);
 }
+
+/**
+ * Owner 11-Dec (01 §1 «وجود حساب سابق أثناء التسجيل»): true when a sign-up
+ * form shows the e-mail- or number-already-registered sentence, in either
+ * language — the form then offers «سجّل دخولك» with the visitor's choice
+ * kept, instead of a dead end.
+ */
+export function isAccountExistsMessage(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return [MESSAGES.emailExists, MESSAGES.phoneExists].some((m) => text === m.ar || text === m.en);
+}

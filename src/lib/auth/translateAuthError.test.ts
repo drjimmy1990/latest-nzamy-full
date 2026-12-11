@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MIN_PASSWORD_LENGTH, translateAuthError } from "./translateAuthError.ts";
+import { MIN_PASSWORD_LENGTH, isAccountExistsMessage, translateAuthError } from "./translateAuthError.ts";
 
 const hasLatin = (s: string) => /[A-Za-z]/.test(s);
 const signupAr = (err: unknown) => translateAuthError(err, { context: "signup", isAr: true });
@@ -110,4 +110,23 @@ test("sign-in, Settings and the reset page go through the same translator", () =
   assert.match(read("../../app/login/page.tsx"), /translateAuthError\(authError, \{ context: "login", isAr \}\)/);
   assert.match(read("../../app/settings/components/tabs/_securityFields.ts"), /translateAuthError\(err, \{ context: "password"/);
   assert.match(read("./passwordRecovery.ts"), /translateAuthError\(error, \{ context: "password", isAr \}\)/);
+});
+
+// ── Owner 11-Dec (01 §1): an existing account met during sign-up is offered sign-in ──
+
+test("isAccountExistsMessage: the e-mail or number already registered, in either language, and nothing else", () => {
+  for (const isAr of [true, false]) {
+    assert.ok(isAccountExistsMessage(translateAuthError({ code: "user_already_exists", message: "User already registered" }, { context: "signup", isAr })));
+    assert.ok(isAccountExistsMessage(translateAuthError({ code: "phone_exists", message: "Phone number already registered" }, { context: "signup", isAr })));
+    assert.ok(!isAccountExistsMessage(translateAuthError({ code: "weak_password", message: "weak", reasons: ["length"] }, { context: "signup", isAr })));
+  }
+  assert.ok(!isAccountExistsMessage(null));
+  assert.ok(!isAccountExistsMessage(""));
+});
+
+test("both registration forms offer «سجّل دخولك» with the choice inside the error when the account exists", () => {
+  const client = read("../../app/register/client/page.tsx");
+  assert.match(client, /isAccountExistsMessage\(authError\) && \(\s*<a href=\{signInHref\}/);
+  const provider = read("../../app/register/provider/page.tsx");
+  assert.match(provider, /isAccountExistsMessage\(authError\) && \(\s*<a href=\{signInHrefForNext\(linkNext\.signIn\)\}/);
 });
