@@ -34,6 +34,7 @@ import { approveLawyerInstantly } from "./approve.ts";
 import { correctableHold, licenceCorrectionValue, LICENCE_CHANGE_CLOSED_AR } from "./licenceCorrection.ts";
 import { normaliseLicence } from "./licenceFormat.ts";
 import { signupPhotoInput } from "./photoVerdict.ts";
+import { licenceOnProfileOnly } from "./licencePhoto.ts";
 import type { NameMatch } from "./nameLicence.ts";
 
 type Svc = Awaited<ReturnType<typeof createServiceClient>>;
@@ -53,6 +54,13 @@ export type PublicState = {
   holdMessage: string | null;
   practiceKind: "advocate" | "consultant";
   licenceUploaded: boolean;
+  /**
+   * S1-c (owner package 12-10): no sign-up photo, but one uploaded on the
+   * profile page is on file (lawyer_profiles.licence_image_path). The panel
+   * says so in the upload step. Text only: the decision counts the sign-up
+   * photo alone (the AI-checked one).
+   */
+  licenceOnProfileOnly: boolean;
   /**
    * L-19: the mobile was confirmed by the WhatsApp code (profiles.phone_verified_at,
    * the same read as the decision's phoneOtpVerified). The panel then does not
@@ -245,6 +253,7 @@ export async function evaluate(svc: Svc, user: User, opts: { fullName?: string |
     holdMessage: status === "review" ? HOLD_MESSAGE_AR : null,
     practiceKind,
     licenceUploaded: photo.uploaded,
+    licenceOnProfileOnly: licenceOnProfileOnly(image !== null, profile.licence_image_path),
     phoneVerified,
     correction: status === "review" && correctableHold(reasons)
       ? { fullName: name, licenceNumber: typeof profile.license_number === "string" ? profile.license_number : null }
