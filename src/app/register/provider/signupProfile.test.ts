@@ -29,6 +29,38 @@ test("first and last name are the first and the last word of the four-part name"
   assert.deepEqual(fourPartNameParts(undefined), { firstName: "", lastName: "" });
 });
 
+test("merge review I-4: compound Saudi first and family names keep their parts", () => {
+  const cases: [string, string, string][] = [
+    // «عبد» / «أبو» open the first name with the next word
+    ["عبد الله محمد سعد القحطاني", "عبد الله", "القحطاني"],
+    ["عبدالله محمد سعد القحطاني", "عبدالله", "القحطاني"],
+    ["عبد الرحمن خالد فهد العتيبي", "عبد الرحمن", "العتيبي"],
+    ["عبدال رحمن خالد فهد العتيبي", "عبدال رحمن", "العتيبي"],
+    ["أبو بكر سالم أحمد الحربي", "أبو بكر", "الحربي"],
+    ["ابو بكر سالم أحمد الحربي", "ابو بكر", "الحربي"],
+    ["أبو عبد الله محمد سعد القحطاني", "أبو عبد الله", "القحطاني"],
+    // the family name keeps its particle
+    ["فهد محمد عبد العزيز آل سعود", "فهد", "آل سعود"],
+    ["محمد بن سلمان بن عبد العزيز آل سعود", "محمد", "آل سعود"],
+    ["سارة أحمد علي ال الشيخ", "سارة", "ال الشيخ"],
+    ["أسامة محمد عوض بن لادن", "أسامة", "بن لادن"],
+    ["عمر خالد سعيد ابن خلدون", "عمر", "ابن خلدون"],
+    ["عائشة عبد الرحمن علي بنت الشاطئ", "عائشة", "بنت الشاطئ"],
+    ["خالد سعد عبد الرحمن أبو زيد", "خالد", "أبو زيد"],
+    ["محمد علي حسن عبد الله", "محمد", "عبد الله"],
+    ["فيصل محمد سعد بن عبد العزيز", "فيصل", "بن عبد العزيز"],
+    // both at once, and never overlapping
+    ["عبد الله فهد محمد آل الشيخ", "عبد الله", "آل الشيخ"],
+    ["عبد الله آل سعود", "عبد الله", "آل سعود"],
+    ["عبد الله", "عبد الله", ""],
+    ["عبد", "عبد", ""],
+  ];
+  for (const [full, firstName, lastName] of cases) {
+    assert.deepEqual(fourPartNameParts(full), { firstName, lastName }, full);
+    assert.equal(signupDisplayName("lawyer", { registryFullName: full }), `${firstName} ${lastName}`.trim(), full);
+  }
+});
+
 test("the display name: the lawyer's from the four-part name; the other cards as before", () => {
   assert.equal(signupDisplayName("lawyer", { registryFullName: NAME }), "سالم الاختباري");
   // first/last left in the form (a registry lookup, another card) are not the lawyer's name any more

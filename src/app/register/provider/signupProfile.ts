@@ -5,7 +5,8 @@
  *
  * The lawyer's step 2 is now one name field — «الاسم الرباعي كما في
  * الترخيص» — the licence number and the licence photo. His first and last
- * name are the first and the last word of the four-part name, and they make
+ * name are the first and the last word of the four-part name (with their
+ * compound parts: «عبد الله», «آل سعود» — fourPartNameParts), and they make
  * the display name as «الاسم الأول + اسم العائلة» did before. The years of
  * experience, the country, the city and the specialties are filled in «أكمل
  * ملفك» (step2AsksProfile, ./step2Missing.ts), so they are not sent for him:
@@ -33,11 +34,36 @@ import { step2AsksProfile } from "./step2Missing.ts";
 /** The display name when the form gives none (as before). */
 export const SIGNUP_DISPLAY_NAME_FALLBACK = "شريك نظامي";
 
-/** The first and the last word of the four-part name. */
+/**
+ * Merge review I-4: words that open a compound first name with the word after
+ * them — «عبد الله», «عبدال رحمن», «أبو بكر», «ابو عبد الله».
+ */
+const FIRST_NAME_JOINERS: ReadonlySet<string> = new Set(["عبد", "عبدال", "أبو", "ابو"]);
+/**
+ * …and the particles a family name keeps before its last word — «آل سعود»
+ * («ال الشيخ» typed without the madda), «بن لادن», «ابن خلدون», «بنت
+ * الشاطئ», and a family name that is itself «عبد الله» / «أبو زيد».
+ */
+const FAMILY_NAME_PARTICLES: ReadonlySet<string> = new Set(["آل", "ال", "بن", "ابن", "إبن", "بنت", "عبد", "عبدال", "أبو", "ابو"]);
+/** At most this many words joined on either side («أبو عبد الله», «بن عبد العزيز»). */
+const MAX_JOINED = 2;
+
+/**
+ * The first name and the family name of the four-part name: the first word
+ * and the last word, each with its compound part (merge review I-4: the bare
+ * first + last word made «عبد الله … القحطاني» «عبد القحطاني» and «… آل
+ * سعود» «سعود»). The two never overlap.
+ */
 export function fourPartNameParts(full: string | null | undefined): { firstName: string; lastName: string } {
   const words = String(full ?? "").trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return { firstName: "", lastName: "" };
-  return { firstName: words[0], lastName: words.length > 1 ? words[words.length - 1] : "" };
+  let firstEnd = 0;
+  while (firstEnd < MAX_JOINED && firstEnd < words.length - 1 && FIRST_NAME_JOINERS.has(words[firstEnd])) firstEnd++;
+  const firstName = words.slice(0, firstEnd + 1).join(" ");
+  let familyStart = words.length - 1;
+  if (familyStart <= firstEnd) return { firstName, lastName: "" };
+  while (familyStart - 1 > firstEnd && words.length - familyStart <= MAX_JOINED && FAMILY_NAME_PARTICLES.has(words[familyStart - 1])) familyStart--;
+  return { firstName, lastName: words.slice(familyStart).join(" ") };
 }
 
 /**
