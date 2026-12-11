@@ -17,6 +17,7 @@ import { redeemDoneAr } from "@/lib/payments/freeActivationView";
 import { accountRedeemDoneAr } from "@/lib/payments/accountCouponView";
 import { useCheckoutActivation } from "@/components/payments/CheckoutActivation";
 import { LIBRARY_TRIAL_NOTE_AR } from "@/lib/library/libraryTrialCore";
+import { checkoutHrefWithCoupon, pageCouponToPreview } from "@/lib/payments/checkoutCouponUrl";
 import { useTheme } from "@/components/ThemeProvider";
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
@@ -341,14 +342,25 @@ export default function MoyasarCheckout({
   const [grantCode, setGrantCode] = useState<string | null>(null);
   /** l20 (Article 18): where a refused free-month code sends the account. */
   const [couponPricingHref, setCouponPricingHref] = useState<string | null>(null);
-  /** l20: the page's `&coupon=` (the free month's one-click link) is applied once, on arrival. */
-  const initialApplied = useRef(false);
+  /**
+   * l20: the page's `&coupon=` (the free month's one-click link) is previewed
+   * on arrival. v3 §8 (12-11): the form writes its own code there too
+   * (keepCouponInUrl), so the prop also changes after a preview or a removal —
+   * only a new code that is not the applied one is previewed (pageCouponToPreview).
+   */
+  const lastPageCoupon = useRef<string | null>(null);
   useEffect(() => {
-    if (initialApplied.current || !couponsEnabled || !initialCoupon) return;
-    initialApplied.current = true;
-    setCouponInput(initialCoupon);
-    void onApplyCoupon(initialCoupon);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+    const code = pageCouponToPreview({
+      pageCoupon: couponsEnabled ? initialCoupon : null,
+      lastPageCoupon: lastPageCoupon.current,
+      appliedCode: coupon?.code ?? null,
+      activated: activated.current,
+    });
+    lastPageCoupon.current = initialCoupon;
+    if (!code) return;
+    setCouponInput(code);
+    void onApplyCoupon(code);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on a new page code only
   }, [couponsEnabled, initialCoupon]);
   const [redeemed, setRedeemed] = useState<{ message: string; receiptHref: string | null } | null>(null);
   /** D3: the server's link beside the code box's refusal (his receipt, his invoices). */
@@ -396,6 +408,8 @@ export default function MoyasarCheckout({
     setCouponLink(null);
     setPhase({ kind: "done", success });
     activation?.markActivated();
+    // v3 §8: the used code leaves the address, so a reload never offers it again
+    keepCouponInUrl(null);
     router.refresh();
   }
 
@@ -464,6 +478,18 @@ export default function MoyasarCheckout({
     setNotice(COUPON_CHANGED_AR);
   }
 
+  /**
+   * v3 §8 rows 1–2 (owner package 12-11): the code box's code in the page's
+   * `coupon=` (checkoutCouponUrl.ts) — an accepted code is written, so a
+   * refresh previews it again (the server checks it again); a removed or used
+   * one is taken out, so a refresh never brings it back. router.replace: the
+   * same history entry; the form stays mounted (keyed on item and billing).
+   */
+  function keepCouponInUrl(code: string | null) {
+    const href = checkoutHrefWithCoupon(`${window.location.pathname}${window.location.search}${window.location.hash}`, code);
+    if (href) router.replace(href, { scroll: false });
+  }
+
   async function onApplyCoupon(typed?: string) {
     const code = (typed ?? couponInput).trim().toUpperCase();
     if (!code || couponChecking || (phase.kind !== "idle" && phase.kind !== "ready")) return;
@@ -492,6 +518,8 @@ export default function MoyasarCheckout({
       // l11 O8: when the founder discount wins, the code is not sent — the
       // charge is the founder discount's, exactly the figures shown
       couponCode.current = checked.preview.founderWins ? null : checked.preview.code;
+      // v3 §8.1: a refresh previews it again (only an accepted code is written)
+      keepCouponInUrl(checked.preview.code);
       dropHeldCheckout();
     } finally {
       setCouponChecking(false);

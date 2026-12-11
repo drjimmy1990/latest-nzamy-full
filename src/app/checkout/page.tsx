@@ -146,7 +146,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   const item = (isLawsOffer ? resolveItem(parsed.itemId) : sellableItem(parsed.itemId))!;
   // l20 (LAWYER30 v3.4): `&coupon=` pre-fills the code box and applies it once
   // (the one-click link of the free month, libraryTrialCheckoutHref); kept
-  // through the sign-in redirect. Only a well-formed code is read.
+  // through the sign-in redirect. Only a well-formed code is read. v3 §8
+  // (12-11): the form writes an accepted code here and takes a removed or
+  // used one out (checkoutCouponUrl.ts), so a refresh keeps the box as it was.
   const initialCoupon = normalizeCouponCode(typeof sp.coupon === "string" ? sp.coupon : null);
   const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}`;
 
@@ -403,8 +405,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         </HideWhenActivated>
 
         <div className="mt-7">
+          {/* v3 §8 (12-11): keyed on the item and billing only — the form writes its own
+              code to `coupon=`, and a new code from a link is a new prop it previews */}
           <MoyasarCheckout
-            key={`${parsed.itemId}|${parsed.billing}|${initialCoupon ?? ""}`}
+            key={`${parsed.itemId}|${parsed.billing}`}
             itemId={parsed.itemId}
             billing={parsed.billing}
             couponsEnabled={couponFieldShown(item, couponsReady)}

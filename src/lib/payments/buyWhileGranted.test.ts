@@ -198,8 +198,9 @@ test("L-08 / D2: the checkout POST is sent only from «متابعة الدفع»
 });
 
 test("L-08 / D2: the arrival effect (&coupon=) only previews the code; the preview never starts a checkout or activates anything", () => {
-  const effect = body("const initialApplied = useRef(false);", "const [redeemed, setRedeemed]");
-  assert.match(effect, /void onApplyCoupon\(initialCoupon\);/);
+  // v3 §8 (12-11): the page code it previews is pageCouponToPreview's (checkoutCouponUrl.test.ts)
+  const effect = body("const lastPageCoupon = useRef<string | null>(null);", "const [redeemed, setRedeemed]");
+  assert.match(effect, /void onApplyCoupon\(code\);/);
   assert.doesNotMatch(effect, /onStart|startCheckout|redeemCode|onRedeemGrantCode/);
   const apply = body("async function onApplyCoupon(", "function onRemoveCoupon");
   assert.doesNotMatch(apply, /onStart|startCheckout\(|redeemCode\(|onRedeemGrantCode/);
