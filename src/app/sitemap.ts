@@ -9,6 +9,8 @@ import { isPrivatePath } from "../lib/publicSeo/privatePages.ts";
 import { sitemapReadFailed } from "../lib/publicSeo/sitemapRead.ts";
 import { lawyerCitySitemapPaths } from "./lawyers/in/_cityData";
 import { PUBLIC_LAWYER_DIRECTORY_OPEN } from "@/lib/lawyers/directoryStatus";
+import { journalEnabled } from "@/lib/journal/journalServer";
+import { journalSitemapEntries } from "../lib/journal/journalSitemap.ts";
 
 const BASE_URL = "https://nezamy.sa";
 
@@ -230,5 +232,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // (src/lib/lawyers/cityPages.ts citySitemapPathsFor).
   const cityEntries: MetadataRoute.Sitemap = (await lawyerCitySitemapPaths()).map((path) => ({ url: `${BASE_URL}${path}` }));
 
-  return [...staticEntries, ...cityEntries, ...(await getBlogSitemapEntries())];
+  // L-11 (owner package 12-10): /journal while its switch is on — the page's
+  // own gate (journalEnabled); off, it is the «قيد التفعيل» notice. No issue
+  // page: /journal/issues/<id> is noindex (src/lib/journal/journalSitemap.ts).
+  const journalEntries: MetadataRoute.Sitemap = journalSitemapEntries(await journalEnabled(), BASE_URL);
+
+  return [...staticEntries, ...journalEntries, ...cityEntries, ...(await getBlogSitemapEntries())];
 }
