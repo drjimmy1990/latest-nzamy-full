@@ -6,6 +6,10 @@
  * current end. Only the accidental double activation of the same free code
  * stays refused.
  *
+ * D2 (owner decisions of 2026-12-11, 1 and 2): a SHORTER pass too, at any
+ * time — «ألغِ المنع والرسالة التي تقول إن الأقصر لا يباع الآن» — and the
+ * start AND the end date are shown before paying.
+ *
  * checkoutAlreadyEntitled.test.ts holds the checkout rule itself (step 2e).
  * Here:
  *   - the new pass really stacks: paid fulfilment → library_grant_access,
@@ -27,6 +31,7 @@ import { join } from "node:path";
 import { fakeDb, RANKS } from "./fakeDb.test-helper.ts";
 import {
   freeLibraryHolds,
+  libraryPurchaseBlockedBy,
   libraryStackStartsAt,
   libraryStacksAfterAr,
   readFreeLibraryHolds,
@@ -130,21 +135,29 @@ test("L-08 readFreeLibraryHolds: one read gives step 2e its holds AND the stacki
   assert.ok(missing.ok && missing.latestEndsAt === null && missing.holds.length === 0);
 });
 
-test("L-08 libraryStacksAfterAr: short Arabic — the new pass starts after the current one ends, on that date", () => {
-  const text = libraryStacksAfterAr(at(364));
-  assert.ok(text);
-  assert.ok(text!.includes(libraryEndsAtAr(at(364))!), "the date, as the library card writes it");
-  assert.match(text!, /بعد انتهاء اشتراكك الحالي/);
-  assert.equal(libraryStacksAfterAr(null), null);
-  assert.equal(libraryStacksAfterAr("garbage"), null);
+test("D2 (12-11) libraryStacksAfterAr: short Arabic — the new pass starts after the current one ends AND ends that start plus its days, in the library card's date style", () => {
+  // a 30-day pass bought under the founder year (a SHORTER pass): from day 364 to day 394
+  const text = libraryStacksAfterAr(at(364), 30, NOW);
+  assert.equal(
+    text,
+    `يبدأ هذا الاشتراك بعد انتهاء اشتراكك الحالي في المكتبة، في ${libraryEndsAtAr(at(364))}، وينتهي في ${libraryEndsAtAr(at(394))}، وتُضاف مدته كاملة.`,
+  );
+  // the end is the SQL's (library_grant_access: start + days × 24 h), through its TypeScript twin
+  assert.ok(text!.includes(libraryEndsAtAr(stackedGrantWindow(30, NOW, at(364))!.endsAt)!));
+  // a year after a 25-day LAWYER30 rest
+  assert.ok(libraryStacksAfterAr(at(25), 365, NOW)!.includes(`وينتهي في ${libraryEndsAtAr(at(390))}`));
+  assert.equal(libraryStacksAfterAr(null, 30, NOW), null, "no running library: nothing to say");
+  assert.equal(libraryStacksAfterAr("garbage", 30, NOW), null);
+  assert.equal(libraryStacksAfterAr(at(364), Number.NaN, NOW), null, "no length: no end to state");
 });
 
-test("L-08 wiring: /checkout states the start date for a library pass (never the laws offer), before «متابعة الدفع», hidden after a free activation", () => {
+test("D2 (12-11) wiring: /checkout states the start AND end dates for EVERY library pass length (never the laws offer), before «متابعة الدفع», hidden after a free activation", () => {
   const page = codeOnly(read("app", "checkout", "page.tsx"));
   assert.match(page, /readFreeLibraryHolds\(/);
   assert.match(page, /item\.kind === "library" && !isLawsOffer/);
-  // never for a shorter pass, which the POST refuses
-  assert.match(page, /libraryPurchaseRefusedBy\(lib\.holds, item\.libraryDays \?\? Number\.NaN\) === null/);
+  // no length filter any more: a shorter pass is sold and told its dates too
+  assert.doesNotMatch(page, /libraryPurchaseRefusedBy|libraryPurchaseBlockedBy/);
+  assert.match(page, /if \(lib\.ok\) libraryStacksAfter = libraryStacksAfterAr\(lib\.latestEndsAt, item\.libraryDays \?\? Number\.NaN, stackNow\);/);
   const line = page.indexOf("{libraryStacksAfter}");
   assert.ok(line > -1);
   const open = page.lastIndexOf("<HideWhenActivated", line);
@@ -203,6 +216,31 @@ test("L-08 / review I2 kept: after a code activates a library pass, an order of 
   assert.deepEqual(items.sort(), ["lib-m1", "lib-q1", "lib-q2"]);
 });
 
+test("D2 (owner 12-11) pin: the supersede after a box activation is NOT a purchase rule — what it closes is unchanged by the new «any length» sale", async () => {
+  const held = async (grants: FreeLibraryGrantRow[], body = { kind: "plan", itemId: "lib-q2" }) => {
+    const { client } = fakeDb((q) => (q.table === "library_access_grants" ? { data: grants } : { data: null }));
+    return (await itemsHeldAfterActivation({ admin: client, client: null, ranks: RANKS, now: NOW }, USER, body)).sort();
+  };
+  const cases: Array<[string, FreeLibraryGrantRow[], string[]]> = [
+    ["a 180-day admin grant", [row({ source: "admin", plan_ref: "lib-q2", starts_at: at(0), ends_at: at(180) })], ["lib-m1", "lib-q1", "lib-q2"]],
+    ["the LAWYER30 month on day 5", [row({ source: "campaign_trial", plan_ref: "lib-m1", starts_at: at(-5), ends_at: at(25) })], ["lib-m1"]],
+    ["the founder year", [row({ source: "purchase", plan_ref: "lib-founder", starts_at: at(-1), ends_at: at(364) })], ["lib-annual", "lib-m1", "lib-q1", "lib-q2"]],
+    ["a paid pass only", [row({ source: "purchase", plan_ref: "lib-q2", starts_at: at(-10), ends_at: at(170) })], []],
+    ["a gift with 7 days left (the renew window)", [row({ source: "admin", plan_ref: "lib-q2", starts_at: at(-173), ends_at: at(7) })], []],
+    ["a gift stacked after a paid pass, not running yet", [row({ source: "admin", plan_ref: "lib-admin", starts_at: at(20), ends_at: at(200) })], []],
+    ["no grant", [], []],
+  ];
+  for (const [label, grants, expected] of cases) assert.deepEqual(await held(grants), expected, label);
+  // library-days / bundle / LAWYER30 activations read the same way; points and discount codes close nothing
+  const lawyer30 = [row({ source: "campaign_trial", plan_ref: "lib-m1", starts_at: at(-5), ends_at: at(25) })];
+  assert.deepEqual(await held(lawyer30, { kind: "library_trial" } as never), ["lib-m1"]);
+  assert.deepEqual(await held(lawyer30, { kind: "library_days" } as never), ["lib-m1"]);
+  assert.deepEqual(await held(lawyer30, { kind: "points" } as never), []);
+  // an unknown pass length is never guessed longer (libraryPurchaseBlockedBy, unchanged)
+  assert.deepEqual(libraryPurchaseBlockedBy([{ endsAt: at(25), days: 30 }], Number.NaN), { endsAt: at(25), days: 30 });
+  assert.equal(libraryPurchaseBlockedBy([{ endsAt: at(25), days: 30 }], 90), null);
+});
+
 // ── no UI gate hides the buy button while a grant runs ──────────────────────
 
 test("L-08 UI gates: the library card's renew link follows showRenew only (the 7-day window styles it), /laws/subscribe never gates on a grant, /checkout has no grant refusal of its own", () => {
@@ -213,5 +251,5 @@ test("L-08 UI gates: the library card's renew link follows showRenew only (the 7
   const handle = subscribe.slice(subscribe.indexOf("function handleSubscribe"), subscribe.indexOf("function handleSubscribe") + 2500);
   assert.doesNotMatch(handle, /\.grant\b|grantNeedsRenewal|hasFullAccess/, "a running grant never stops «اشترك الآن»");
   const page = codeOnly(read("app", "checkout", "page.tsx"));
-  assert.doesNotMatch(page, /alreadyEntitledLibraryAr|libraryPurchaseBlockedBy|upgradeRefusal = .*librar/i, "the POST alone refuses a shorter pass");
+  assert.doesNotMatch(page, /alreadyEntitledLibraryAr|libraryPurchaseBlockedBy|upgradeRefusal = .*librar/i, "no library pass is refused on the page (D2, 12-11)");
 });

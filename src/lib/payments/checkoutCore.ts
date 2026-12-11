@@ -163,15 +163,7 @@ import {
 import { applyDiscount, COUPON_INVALID_AR, COUPONS_UNAVAILABLE_AR } from "./couponRules.ts";
 import { isFullDiscount } from "./fullDiscount.ts";
 import { trialWrongPlaceReply } from "./couponWrongPlace.ts";
-import {
-  ALREADY_ENTITLED_CODE,
-  alreadyEntitledLibraryAr,
-  alreadyEntitledPlanAr,
-  grantedPlanHeld,
-  libraryPassAtLeastOnSale,
-  libraryPurchaseRefusedBy,
-  readFreeLibraryHolds,
-} from "./alreadyEntitled.ts";
+import { ALREADY_ENTITLED_CODE, alreadyEntitledPlanAr, grantedPlanHeld } from "./alreadyEntitled.ts";
 import { activateFullDiscountWith, testAccountActivationRefusal, type FreeActivationResponse } from "./freeActivationCore.ts";
 import {
   findLibraryTrialCampaign,
@@ -720,23 +712,13 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     }
   }
 
-  // 2e (D2, owner emergency package 2026-12-07; owner reply 2026-12-08
-  // decisions 1 and 3 — alreadyEntitled.ts). A library pass while a GRANTED
-  // library grant (a code, the admin, a request, an invite, the founder offer,
-  // the LAWYER30 month) runs more than the 7-day renew window, when the pass is
-  // not LONGER than that grant: refused before any price or write. A longer
-  // pass is an upgrade and is sold at once; a paid grant still renews early
-  // (stacking is deliberate, decision 2).
-  // L-08 (owner package 12-10): only a SHORTER pass is refused now; the same
-  // length is sold too and, like a longer one, starts when the grant ends
-  // (library_grant_access stacks it). The double activation of the same free
-  // code stays refused at 3b (already_redeemed) and in the box.
-  if (known.kind === "library" && known.id !== LAWS_OFFER_ITEM_ID) {
-    const lib = await readFreeLibraryHolds(admin, user.id, deps.now?.() ?? new Date());
-    if (!lib.ok) return fail(503, CHECKOUT_FAILED_AR);
-    const blocked = libraryPurchaseRefusedBy(lib.holds, known.libraryDays ?? Number.NaN);
-    if (blocked) return alreadyEntitledReply(alreadyEntitledLibraryAr(blocked.endsAt, libraryPassAtLeastOnSale(blocked.days, catalog)));
-  }
+  // 2e — removed (D2, owner decisions of 2026-12-11, 1 and 2 —
+  // alreadyEntitled.ts). A library pass of ANY length (shorter, the same or
+  // longer) is sold while a library grant runs, with no 7-day condition; it
+  // starts when the latest grant ends (library_grant_access stacks it) and
+  // /checkout states its start and end before paying. Kept: the same free
+  // code twice (3b already_redeemed, and the box), the supersede after a box
+  // activation, and the PLAN rule at 3a (grantedPlanHeld).
 
   // 3. the price — on the request's clock, so a launch price (owner ٣٠٣) is
   // charged while its campaign runs and never after

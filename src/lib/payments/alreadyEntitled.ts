@@ -59,6 +59,18 @@
  * paying when the new pass starts (libraryStacksAfterAr, the latest end that
  * readFreeLibraryHolds reads in the same query).
  *
+ * D2 (owner decisions of 2026-12-11, 1 and 2 — they replace L-08's «same or
+ * longer»): ANY library pass — shorter, the same or longer — is sold at any
+ * time while a library grant runs, with no 7-day condition, and is added in
+ * full after the current end. «ألغِ المنع والرسالة التي تقول إن الأقصر لا يباع
+ * الآن». So checkout has no library step 2e any more, and the shorter-pass
+ * refusal (its helper and its sentence) is removed. The buyer is told the
+ * start AND the end before paying (libraryStacksAfterAr). Unchanged: the
+ * same free code twice (checkout 3b / the box: already_redeemed), the
+ * supersede after a box activation (libraryPurchaseBlockedBy, above — not a
+ * purchase rule), and every PLAN rule (grantedPlanHeld): «لا تُستنتج سياسة
+ * تمديد واحدة لمنتجات مختلفة من قرار مدد المكتبة».
+ *
  * Kept on purpose:
  *   - inside the last RENEWAL_WINDOW_DAYS the free grant may be renewed: the
  *     purchase stacks after it (library_grant_access / planWindow), the same
@@ -74,7 +86,7 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isMissingLibraryGrantsTable, libraryEndsAtAr } from "../libraryAccess.ts";
+import { isMissingLibraryGrantsTable, libraryEndsAtAr, stackedGrantWindow } from "../libraryAccess.ts";
 import { planEndsAtMs, tierRank, type TierRankTable } from "../entitlementGrantRules.ts";
 import type { HeldPlanRow } from "./upgradeProration.ts";
 import { ALREADY_ENTITLED_CODE } from "./checkoutRules.ts";
@@ -93,27 +105,19 @@ const WINDOW_MS = RENEWAL_WINDOW_DAYS * DAY_MS;
 export const FOUNDER_LIBRARY_PLAN_REF = "lib-founder";
 
 /**
- * The library refusal of a SHORTER pass (L-08). `canBuySameOrLonger`: a pass
- * at least as long as the grant that refuses is on sale
- * (libraryPassAtLeastOnSale) — said only when it is true.
+ * L-08 / D2 (12-11): before paying, when the new pass of `days` starts —
+ * after the end of his current library (`latestEndsAt`, readFreeLibraryHolds)
+ * — and when it ends: that start plus its days (stackedGrantWindow, the
+ * TypeScript twin of library_grant_access), in the library card's date
+ * style. For every length, a shorter pass too. Null without a readable end
+ * or a length (nothing is said).
  */
-export function alreadyEntitledLibraryAr(endsAt: string, canBuySameOrLonger = true): string {
-  const date = libraryEndsAtAr(endsAt);
-  const until = date ? ` حتى ${date}` : "";
-  const open = canBuySameOrLonger
-    ? "ويمكنك الآن شراء اشتراك بالمدة نفسها أو أطول، فيبدأ بعد انتهاء اشتراكك الحالي، أو التجديد خلال الأيام السبعة الأخيرة قبل انتهائه."
-    : "ويمكنك التجديد خلال الأيام السبعة الأخيرة قبل انتهائه.";
-  return `اشتراكك في المكتبة القانونية مفعّل بالفعل${until}، فلا يُباع الآن اشتراك أقصر منه. ${open}`;
-}
-
-/**
- * L-08: before paying, when the new pass starts — after the end of his
- * current library (`latestEndsAt`, readFreeLibraryHolds). Null without a
- * readable date (nothing is said).
- */
-export function libraryStacksAfterAr(latestEndsAt: string | null | undefined): string | null {
-  const date = libraryEndsAtAr(latestEndsAt);
-  return date ? `يبدأ هذا الاشتراك بعد انتهاء اشتراكك الحالي في المكتبة، في ${date}، وتُضاف مدته كاملة.` : null;
+export function libraryStacksAfterAr(latestEndsAt: string | null | undefined, days: number, now: Date): string | null {
+  if (!libraryEndsAtAr(latestEndsAt)) return null;
+  const window = stackedGrantWindow(days, now, latestEndsAt ?? null);
+  const start = libraryEndsAtAr(window?.startsAt);
+  const end = libraryEndsAtAr(window?.endsAt);
+  return start && end ? `يبدأ هذا الاشتراك بعد انتهاء اشتراكك الحالي في المكتبة، في ${start}، وينتهي في ${end}، وتُضاف مدته كاملة.` : null;
 }
 
 export function alreadyEntitledPlanAr(endsAt: string): string {
@@ -221,34 +225,6 @@ export function libraryPurchaseBlockedBy(holds: readonly FreeLibraryHold[], boug
     if (!best || ms > best.ms) best = { ms, hold: h };
   }
   return best ? { endsAt: best.hold.endsAt, days: best.hold.days } : null;
-}
-
-/**
- * L-08 — checkout's step 2e: the hold that refuses a pass of `boughtDays`
- * only when the pass is SHORTER than it (stands "lower"); the same length and
- * longer are sold and stack. Among the refusing holds, the one that ends
- * last; null = the pass may be sold. An unknown `boughtDays` is never guessed
- * long enough: every hold refuses it. Pure.
- */
-export function libraryPurchaseRefusedBy(holds: readonly FreeLibraryHold[], boughtDays: number): FreeLibraryHold | null {
-  let best: { ms: number; hold: FreeLibraryHold } | null = null;
-  for (const h of holds) {
-    const standing = purchaseStanding({ line: "library", days: boughtDays }, { line: "library", days: h.days });
-    if (standing === "higher" || standing === "same") continue;
-    const ms = Date.parse(h.endsAt);
-    if (!best || ms > best.ms) best = { ms, hold: h };
-  }
-  return best ? { endsAt: best.hold.endsAt, days: best.hold.days } : null;
-}
-
-/** L-08: is a library pass at least `days` long on sale (the refusal's «بالمدة نفسها أو أطول» line)? */
-export function libraryPassAtLeastOnSale(
-  days: number,
-  catalog: Readonly<Record<string, PayableItem>> = PAYABLE_ITEMS,
-): boolean {
-  return Object.values(catalog).some(
-    (i) => i.kind === "library" && i.onSale && i.id !== LAWS_OFFER_ITEM_ID && typeof i.libraryDays === "number" && i.libraryDays >= days,
-  );
 }
 
 /**
