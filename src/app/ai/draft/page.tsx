@@ -146,6 +146,9 @@ function DrafterLicenceGate({ children }: { children: ReactNode }) {
   const user = useUser();
   const searchParams = useSearchParams();
   const licence = useToolLicenceGate(drafterLicenceTool(searchParams.get("mode")), user.userType, !user.loading && user.isLoggedIn);
+  // Wait for the account first, as the review tab's gate does: drawing the drafter and then swapping
+  // it out once a lawyer's licence check starts would mount it twice and flash the wizard.
+  if (user.loading) return <AILoading />;
   if (licence.state === "required") return <LicenceRequiredNotice verifyHref={licence.verifyHref} userType={user.userType} />;
   if (licence.state === "unknown") return <AILoading />;
   return <>{children}</>;

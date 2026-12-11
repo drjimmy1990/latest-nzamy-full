@@ -39,6 +39,9 @@ test("§8.5: the drafter tab is wrapped in the licence gate when the page opens"
   const page = read("./page.tsx");
   assert.match(page, /<DrafterLicenceGate>\s*<AIDrafter onOpenReview=\{reviewOffered \? \(\) => selectTab\("review"\) : undefined\} \/>\s*<\/DrafterLicenceGate>/);
   assert.match(page, /const licence = useToolLicenceGate\(drafterLicenceTool\(searchParams\.get\("mode"\)\), user\.userType, !user\.loading && user\.isLoggedIn\);/);
+  // While the account loads, nothing: drawing the drafter first and swapping it for the notice
+  // (or AILoading) a moment later would mount it twice and flash the wizard to an unverified lawyer.
+  assert.match(page, /\);\n(?:\s*\/\/.*\n)*\s+if \(user\.loading\) return <AILoading \/>;\n\s+if \(licence\.state === "required"\)/);
   assert.match(page, /if \(licence\.state === "required"\) return <LicenceRequiredNotice verifyHref=\{licence\.verifyHref\} userType=\{user\.userType\} \/>;/);
   assert.match(page, /if \(licence\.state === "unknown"\) return <AILoading \/>;/);
 });
