@@ -574,6 +574,24 @@ export function choiceWaits(entryNext: string | null, choice: PlansChoice, entry
   return !(entryNext !== null && sameChoice(choice, entryChoice ?? NO_PLANS_CHOICE));
 }
 
+/**
+ * Merge review I-1 (L-31 + L-36): where the licence panel on step 5 goes once
+ * the account is verified — the choice step 4 left, never the link's
+ * abandoned next. A choice that waits → its own continuation (the checkout
+ * with its code, or the code's page): the same link as «أكمل اختيارك».
+ * Otherwise the hand-off: the link's next while untouched; null (free) → the
+ * dashboard (afterVerifiedHref).
+ */
+export function licencePanelNext(
+  entryNext: string | null,
+  choice: PlansChoice,
+  entryChoice: PlansChoice | null,
+  category: PlansCategory,
+): string | null {
+  const waiting = choiceWaits(entryNext, choice, entryChoice) ? nextForChoice(category, choice) : null;
+  return waiting ?? effectiveNext(entryNext, choice, entryChoice, category);
+}
+
 /** False while a card is picked without its level-2 option («أرسل الطلب» waits, and the step says why). */
 export function plansChoiceReady(choice: PlansChoice): boolean {
   return choice.card === null || choice.option !== null;

@@ -23,6 +23,7 @@ import {
   firmTeamLabel,
   guestCodeNote,
   isCodeOnly,
+  licencePanelNext,
   nextForChoice,
   optionLabel,
   optionPrice,
@@ -40,6 +41,7 @@ import { bookEntry, isOnSale, offeredBillings } from "./priceBook.ts";
 import { LIBRARY_TRIAL_ACTIVATE_HREF } from "../campaigns/libraryTrialOffer.ts";
 import { carriedNext, signupFormForNext } from "../auth/signupNext.ts";
 import { keepChoice, readKeptChoice, type ChoiceStorage } from "../auth/keptChoice.ts";
+import { LAWYER_DASHBOARD_HREF, afterVerifiedHref, signupNextFrom } from "../lawyerSignup/afterVerify.ts";
 
 const ROOT = process.cwd();
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8").replace(/\r\n/g, "\n");
@@ -354,4 +356,35 @@ test("guestCodeNote: LAWYER30 explained on the screen, any other code checked af
   assert.match(PLANS_CODE_NOTE_AR["lawyer30-applies"], /مرة واحدة/, "never an unconditional promise");
   assert.equal(PLANS_CODE_NOTE_AR["checked-later"], "سيُتحقق من الكود بعد إنشاء حسابك مباشرة.");
   assert.match(PLANS_CODE_NOTE_AR["code-not-for-option"], /النقاط/);
+});
+
+// ── merge review I-1: the licence panel's exit follows the step-4 choice ─────
+
+test("licencePanelNext: the licence panel leaves for the choice step 4 left, never the link's abandoned next", () => {
+  const lawsOffer = choiceFromEntry("lawyer", { next: "/laws-offer", plan: null, billing: null });
+  const cases: [string, string | null, PlansChoice, PlansChoice | null, PlansCategory, string | null][] = [
+    // a code alone, no link next: the code's own page (LAWYER30: its activation)
+    ["LAWYER30 alone", null, codeOnly("LAWYER30"), null, "lawyer", LIBRARY_TRIAL_ACTIVATE_HREF],
+    ["another code alone", null, codeOnly("abc1"), null, "lawyer", "/redeem?code=ABC1"],
+    ["a firm's code alone", null, codeOnly("FIRM10"), null, "firm", "/redeem?code=FIRM10"],
+    // came by /laws-offer, then changed: the new choice, not /laws-offer
+    ["/laws-offer → a code", "/laws-offer", codeOnly("ABC1"), lawsOffer, "lawyer", "/redeem?code=ABC1"],
+    ["/laws-offer → another plan", "/laws-offer", pick("lawyer", "lawyer-pro", "quarterly"), lawsOffer, "lawyer", "/checkout?item=lawyer-pro&billing=quarterly"],
+    ["/laws-offer → free", "/laws-offer", NO_PLANS_CHOICE, lawsOffer, "lawyer", null],
+    // untouched: the link's next, as before
+    ["/laws-offer untouched", "/laws-offer", lawsOffer!, lawsOffer, "lawyer", "/laws-offer"],
+    // /pricing's ?plan= (no next): the plan waiting below, the same href as «أكمل اختيارك»
+    ["?plan= untouched", null, pick("lawyer", "lawyer-pro", "quarterly"), pick("lawyer", "lawyer-pro", "quarterly"), "lawyer", "/checkout?item=lawyer-pro&billing=quarterly"],
+    ["nothing chosen", null, NO_PLANS_CHOICE, null, "lawyer", null],
+  ];
+  for (const [name, entryNext, choice, entryChoice, category, want] of cases) {
+    const next = licencePanelNext(entryNext, choice, entryChoice, category);
+    assert.equal(next, want, name);
+    // the panel goes there once verified; null → the dashboard
+    assert.equal(afterVerifiedHref(next), want ?? LAWYER_DASHBOARD_HREF, name);
+    // a waiting choice: the panel's «المتابعة» and «أكمل اختيارك» are one link
+    if (choiceWaits(entryNext, choice, entryChoice)) assert.equal(next, nextForChoice(category, choice), name);
+    // the verify page (no session at sign-up) reads it back from ?next= unchanged
+    if (next) assert.equal(signupNextFrom(`?next=${encodeURIComponent(next)}`), next, name);
+  }
 });

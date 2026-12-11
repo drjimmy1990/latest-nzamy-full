@@ -89,6 +89,7 @@ import {
   choiceWaits,
   effectiveNext,
   isCodeOnly,
+  licencePanelNext,
   nextForChoice,
   plansCategoryFor,
   plansChoiceReady,
@@ -231,6 +232,10 @@ export default function RegisterProviderPage() {
   // page. A code has no billing: it is never saved as a pending plan.
   const plansContinueHref = plansCategory && plansChoice ? nextForChoice(plansCategory, plansChoice) : null;
   const plansWaits = plansCategory && plansChoice ? choiceWaits(entryNext, plansChoice, plansEntryChoice) : false;
+  // Merge review I-1: the licence panel's exit once verified follows the
+  // step-4 choice (the same link as «أكمل اختيارك» while one waits), not the
+  // link's own ?next= the visitor may have changed.
+  const licenceNext = plansCategory && plansChoice ? licencePanelNext(entryNext, plansChoice, plansEntryChoice, plansCategory) : entryNext;
 
   // A consultant registers in Saudi Arabia only (owner answer ٢١٩). Someone
   // who chose another country on step 2 and came back for the consultant card
@@ -610,7 +615,7 @@ export default function RegisterProviderPage() {
                     <PhoneOtpPanel showSignOut={false} onDone={onPhoneDone} />
                   ) : signupHasSession ? (
                     // l24 (owner ١٣): no redirect while a chosen paid plan's payment waits below.
-                    <LawyerVerificationPanel isAr={isAr} initialFile={licenceFile} fullName={formData.registryFullName?.trim() || null} autoRedirect={!selectedBilling} onPhoneUnverified={onPhoneUnverified} />
+                    <LawyerVerificationPanel isAr={isAr} initialFile={licenceFile} fullName={formData.registryFullName?.trim() || null} autoRedirect={!selectedBilling} next={licenceNext} onPhoneUnverified={onPhoneUnverified} />
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 text-start text-sm text-ink dark:border-white/10 dark:bg-dark-card dark:text-gray-300">
                       <p>

@@ -99,3 +99,16 @@ test("PlansStep: the guest code box, the in-place go-to, the free path and the e
   assert.match(step, /أكمل اختيارك/);
   assert.match(step, /saleGatewayPaused\(payments\)/);
 });
+
+test("merge review I-1: the licence panel on step 5 is handed the step-4 choice's next; the verify page still reads its own URL", () => {
+  const page = code(PAGE);
+  assert.match(page, /const licenceNext = plansCategory && plansChoice \? licencePanelNext\(entryNext, plansChoice, plansEntryChoice, plansCategory\) : entryNext;/);
+  assert.match(page, /<LawyerVerificationPanel isAr=\{isAr\} initialFile=\{licenceFile\} [^>]*next=\{licenceNext\}[^>]*onPhoneUnverified=\{onPhoneUnverified\} \/>/);
+  const panel = code("src/components/lawyerSignup/LawyerVerificationPanel.tsx");
+  // undefined (the verify page passes none) → the URL's ?next=; null → no next (the dashboard)
+  assert.match(panel, /next: nextProp,/);
+  assert.match(panel, /next\?: string \| null;/);
+  assert.match(panel, /const \[urlNext\] = useState<string \| null>\(\(\) => \(typeof window === "undefined" \? null : signupNextFrom\(window\.location\.search\)\)\);/);
+  assert.match(panel, /const next = nextProp === undefined \? urlNext : nextProp;/);
+  assert.match(code("src/app/register/provider/verify/page.tsx"), /<LawyerVerificationPanel isAr=\{isAr\} \/>/);
+});

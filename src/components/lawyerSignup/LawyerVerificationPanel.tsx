@@ -104,6 +104,7 @@ export function LawyerVerificationPanel({
   initialFile = null,
   fullName = null,
   autoRedirect = true,
+  next: nextProp,
   onPhoneUnverified,
 }: {
   isAr: boolean;
@@ -115,6 +116,13 @@ export function LawyerVerificationPanel({
    */
   autoRedirect?: boolean;
   /**
+   * Merge review I-1 (L-31 + L-36): where to go once verified. The sign-up
+   * passes its step-4 choice (plansStep.licencePanelNext), which may differ
+   * from the link's `?next=`; null = no next (the dashboard). Absent (the
+   * verify page) = this page's own `?next=`.
+   */
+  next?: string | null;
+  /**
    * l16 review: the signup page passes this — a phone_unverified refusal
    * then switches its inline WhatsApp step back on (the picked licence photo
    * stays in the page) instead of leaving for /verify-phone.
@@ -123,7 +131,8 @@ export function LawyerVerificationPanel({
 }) {
   // l24: the page's own `?next=` (read once; the first render is «loading»,
   // the same on the server, so nothing that depends on it is hydrated).
-  const [next] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
+  const [urlNext] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
+  const next = nextProp === undefined ? urlNext : nextProp;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
