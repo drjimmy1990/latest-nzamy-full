@@ -57,7 +57,8 @@ export const metadata: Metadata = {
   title: "نظامي - المنصة القانونية الذكية في السعودية",
   description:
     "المنصة القانونية الذكية في السعودية: استشارات، عقود، تمثيل قضائي، توثيق، وذكاء اصطناعي قانوني متقدم.",
-  manifest: "/manifest.json",
+  // No `manifest` here: src/app/manifest.ts serves /manifest.webmanifest and
+  // Next links it from every page (L-13). public/manifest.json stays for sw.js.
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

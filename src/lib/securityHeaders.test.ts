@@ -105,3 +105,12 @@ test("batch l9 (file 15 row 43): the report-only policy reports to our endpoint;
   assert.equal(valueOf(g, "Reporting-Endpoints"), 'csp-endpoint="/api/v1/security/csp-report"');
   assert.equal(valueOf(g, "Content-Security-Policy"), undefined, "owner register 24: report-only until the payment test + a clean week");
 });
+
+test("L-13 (owner package 12-10): manifest-src names the site's own origin as well as 'self'", async () => {
+  const csp = valueOf((await rules())[0], "Content-Security-Policy-Report-Only") ?? "";
+  const directive = (name: string) => csp.split("; ").find((d) => d.startsWith(`${name} `)) ?? "";
+  // A report showed https://nezamy.sa blocked under manifest-src 'self' (a
+  // document whose origin was not exactly the site's). Naming it allows it.
+  assert.equal(directive("manifest-src"), "manifest-src 'self' https://nezamy.sa");
+  assert.equal(valueOf((await rules())[0], "Content-Security-Policy"), undefined, "still report-only");
+});

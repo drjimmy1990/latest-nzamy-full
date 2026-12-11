@@ -126,6 +126,9 @@ function supabaseCspOrigins(): string[] {
   }
 }
 
+/** The site's own origin, named beside 'self' where a report showed it blocked (L-12 / L-13). */
+const SITE_ORIGIN = "https://nezamy.sa";
+
 function contentSecurityPolicyReportOnly(): string {
   const [supabaseHttp, supabaseWs] = supabaseCspOrigins();
   const supabase = supabaseHttp ? [supabaseHttp] : [];
@@ -155,7 +158,10 @@ function contentSecurityPolicyReportOnly(): string {
       "https://challenges.cloudflare.com", "https://pay.google.com",
     ],
     "worker-src": ["'self'", "blob:"],
-    "manifest-src": ["'self'"],
+    // L-13 (owner package 12-10): a report showed the site's own origin
+    // blocked under 'self' (a document whose origin was not exactly it —
+    // www., a translation proxy); naming it allows the manifest anyway.
+    "manifest-src": ["'self'", SITE_ORIGIN],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'", "https://api.moyasar.com"],
