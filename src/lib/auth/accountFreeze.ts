@@ -133,10 +133,12 @@ export function deletionErrorAr(message: string | null | undefined): string {
 }
 
 /**
- * L-27 (owner package 12-10, 20270105_10): the admin's freeze releases the
- * account's mobile and licence number so its owner can sign up again; the
- * restore puts them back, and is refused (nothing changes) when a new account
- * took one of them meanwhile.
+ * L-27 (owner package 12-10, 20270105_10) released a frozen account's mobile
+ * and licence number; owner v3 (12-11, 20270107_40) reversed it — a freeze
+ * keeps them, and 20270107_40 gave the released ones back. A row it had to
+ * skip (another account took the number or the licence meanwhile) still holds
+ * them: the admin's restore puts them back, and is refused (nothing changes)
+ * while the collision lasts. These words answer that refusal.
  */
 export const RESTORE_PHONE_TAKEN_AR =
   "لم يُستعد الحساب: رقم الجوال نفسه صار لحساب آخر سُجّل بعد التجميد، فبقي الحساب مجمّداً ولم يتغير شيء.";
@@ -148,6 +150,33 @@ export function isRestoreTakenError(message: string | null | undefined): boolean
   const m = typeof message === "string" ? message : "";
   return m.includes("ACCOUNT_RESTORE_PHONE_TAKEN") || m.includes("ACCOUNT_RESTORE_LICENCE_TAKEN");
 }
+
+/**
+ * Owner v3 (11 Dec 2026), L-27 reversed (20270107_40): a freeze KEEPS the
+ * account's e-mail, mobile and licence reserved; only the permanent delete
+ * frees them. A sign-up refused on an identifier shows this under the refusal
+ * (src/components/auth/FrozenHeldNote.tsx). The same words for every holder:
+ * the screen never learns, so never says, whether the account holding a typed
+ * number is frozen — the next steps are given either way.
+ */
+export const FROZEN_HELD_PHONE_AR =
+  "إن كان هذا الرقم لحسابٍ مجمَّد فهو محجوز له، ولا يتحرر إلا بحذف ذلك الحساب نهائياً. لاستعادة الحساب أو تحرير الرقم تواصل مع الدعم، أو استعمل رقماً آخر.";
+export const FROZEN_HELD_PHONE_EN =
+  "If this number belongs to a frozen account, it stays reserved to it until that account is permanently deleted. To restore the account or release the number, contact support — or use another number.";
+/** The same, under GoTrue's «already registered» (the e-mail or the mobile). */
+export const FROZEN_HELD_ACCOUNT_AR =
+  "إن كان هذا البريد أو الرقم لحسابٍ مجمَّد فهو محجوز له، ولا يتحرر إلا بحذف ذلك الحساب نهائياً. لاستعادة الحساب أو تحرير بياناته تواصل مع الدعم، أو استعمل بريداً أو رقماً آخر.";
+export const FROZEN_HELD_ACCOUNT_EN =
+  "If this e-mail or number belongs to a frozen account, it stays reserved to it until that account is permanently deleted. To restore the account or release its details, contact support — or use another e-mail or number.";
+
+/** The admin's two actions, in the owner's words (L-27 request, kept by v3). */
+export const ADMIN_FREEZE_ACTION_AR = "تجميد ٦٠ يوماً — لا يتيح التسجيل من جديد";
+export const ADMIN_PURGE_ACTION_AR = "حذف نهائي — يحرر البريد والجوال والترخيص";
+/** In the freeze's confirm: what the freeze keeps. */
+export const ADMIN_FREEZE_KEEPS_IDS_AR =
+  "يبقى بريده وجواله ورقم ترخيصه محجوزة له طوال التجميد حتى الحذف النهائي، فلا يُسجَّل بها حساب جديد.";
+/** In the permanent delete's prompt: what it frees. */
+export const ADMIN_PURGE_FREES_IDS_AR = "ويتحرر بريده وجواله ورقم ترخيصه، فيمكن التسجيل بها من جديد.";
 
 /**
  * Owner ٣٠٧: the entity kinds whose ownership blocks the owner's deletion

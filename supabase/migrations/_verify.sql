@@ -10668,11 +10668,14 @@ select 'firm_invite_mp_owner_only: create_firm_team_invitation refuses a managin
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.create_firm_team_invitation(uuid, text, text)')), false) as ok;
 -- <<< verify:firm_invite_mp_owner_only
--- >>> verify:l27_frozen_identity_release (owner package 12-10, L-27: an admin freeze no longer holds the mobile or the licence number)
+-- >>> verify:l27_frozen_identity_release (owner package 12-10, L-27 — REVERSED by owner v3 12-11 / 20270107_40: a freeze keeps the mobile and the licence number)
 -- Run 20270105_10 any time (the app words the refused restore either way). Before it: f. After it: t.
--- f again after it: an open ADMIN freeze still holds its mobile / licence (the trigger was dropped or disabled) — run 20270105_10 again.
--- Docker: supabase/tests/rls/l27_frozen_identity_release.test.sql (+ prelude_l27_frozen_before.sql)
-select 'l27_frozen_identity_release: account_deletion_requests.released_identity exists; trg_account_deletion_requests_identity is enabled; release / reclaim / the trigger function are SECURITY DEFINER, empty search_path, service role only; no open admin freeze is left unreleased (run 20270105_10)' as check,
+-- Since 20270107_40 this entry checks only the column, the trigger and the grants; it no longer asks an open admin
+--   freeze to hold a released_identity (a freeze keeps its identifiers now — see l27rev_freeze_keeps_identity).
+-- f after 20270107_40: the trigger or a function was dropped — run 20270107_40 again. NEVER re-run 20270105_10 alone:
+--   its backfill would release every open admin freeze again.
+-- Docker: supabase/tests/rls/l27_frozen_identity_release.test.sql (+ prelude_l27_frozen_before.sql; without 20270107_40)
+select 'l27_frozen_identity_release: account_deletion_requests.released_identity exists; trg_account_deletion_requests_identity is enabled; release / reclaim / the trigger function are SECURITY DEFINER, empty search_path, service role only (run 20270107_40)' as check,
        coalesce((select exists (select 1 from pg_catalog.pg_attribute a
                                  where a.attrelid = to_regclass('public.account_deletion_requests')
                                    and a.attname = 'released_identity' and not a.attisdropped)
@@ -10689,11 +10692,7 @@ select 'l27_frozen_identity_release: account_deletion_requests.released_identity
                             and p.prosecdef
                             and p.proconfig @> array['search_path=""']
                             and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
-                            and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE'))
-                    and not exists (select 1 from public.account_deletion_requests r
-                                     where r.status in ('requested', 'purging', 'blocked')
-                                       and r.requested_by = 'admin'
-                                       and pg_catalog.jsonb_typeof(pg_catalog.to_jsonb(r) -> 'released_identity') is distinct from 'object')), false) as ok;
+                            and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE'))), false) as ok;
 -- <<< verify:l27_frozen_identity_release
 -- >>> verify:years_experience_from_signup (review note S2-a: the sign-up experience band reaches lawyer_profiles.years_experience; «٧-١٥ سنة» is 10, not 15)
 -- Run 20270106_10 any time (no code changes with it). Before it: f. After it: t.
@@ -10749,3 +10748,45 @@ select 'invoice_seller_snapshot: trg_payment_orders_seller_snapshot is an enable
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.payment_orders_seller_snapshot()')), false) as ok;
 -- <<< verify:invoice_seller_snapshot
+-- >>> verify:l27rev_freeze_keeps_identity (owner package v3 12-11, L-27 reversed: an admin freeze keeps the e-mail, the mobile and the licence number reserved; only the permanent delete frees them)
+-- Run 20270107_40 any time (the app reads the same columns either way). Before it: f. After it: t,
+--   unless a row was skipped by its give-back (a collision — its NOTICE names the request id).
+-- f after it: (a) the trigger function releases again (20270105_10 was re-run) or was dropped — run 20270107_40 again; or
+--   (b) an open request still holds a released_identity: the frozen account's mobile / licence are not back on it.
+--   Find them (ids only): select id, status from public.account_deletion_requests
+--     where status in ('requested', 'purging', 'blocked') and released_identity is not null;
+--   then the admin's «استعادة» (refused while the collision lasts) or a purge resolves each one.
+-- Docker: supabase/tests/rls/l27rev_freeze_keeps_identity.test.sql (+ prelude_l27rev_released.sql)
+select 'l27rev_freeze_keeps_identity: account_deletion_identity_hold() no longer calls account_identity_release, still calls account_identity_reclaim, and is the enabled trg_account_deletion_requests_identity; no open request still holds a released_identity (run 20270107_40)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, 'account_identity_release') = 0
+                    and pg_catalog.strpos(p.prosrc, 'account_identity_reclaim') > 0
+                    and p.prosecdef
+                    and p.proconfig @> array['search_path=""']
+                    and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                    and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                    and exists (select 1 from pg_catalog.pg_trigger t
+                                 where t.tgrelid = to_regclass('public.account_deletion_requests')
+                                   and t.tgname = 'trg_account_deletion_requests_identity'
+                                   and not t.tgisinternal and t.tgenabled <> 'D'
+                                   and t.tgfoid = p.oid)
+                    and not exists (select 1 from public.account_deletion_requests r
+                                     where r.status in ('requested', 'purging', 'blocked')
+                                       and pg_catalog.to_jsonb(r) -> 'released_identity' is not null
+                                       and pg_catalog.jsonb_typeof(pg_catalog.to_jsonb(r) -> 'released_identity') <> 'null')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.account_deletion_identity_hold()')), false) as ok;
+-- <<< verify:l27rev_freeze_keeps_identity
+-- >>> verify:l27rev_admin_frozen_filter (owner L-27 request, kept by v3 12-11: «المجمَّدون» on the admin users list)
+-- Run 20270107_40 any time (until it runs, only «المجمَّدون» answers «needs a database update», 503). Before it: f. After it: t.
+-- f again after it: admin_user_frozen was dropped or opened to a user role — run 20270107_40 again.
+-- Docker: supabase/tests/rls/l27rev_freeze_keeps_identity.test.sql (F1–F2)
+select 'l27rev_admin_frozen_filter: admin_user_frozen(profiles) is a STABLE SECURITY DEFINER computed field with an empty search_path over the open deletion requests, no anon / authenticated EXECUTE (run 20270107_40)' as check,
+       coalesce((select p.prosecdef
+                    and p.provolatile = 's'
+                    and p.proconfig @> array['search_path=""']
+                    and pg_catalog.strpos(p.prosrc, 'account_deletion_requests') > 0
+                    and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                    and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.admin_user_frozen(public.profiles)')), false) as ok;
+-- <<< verify:l27rev_admin_frozen_filter

@@ -45,6 +45,7 @@ import { isAccountExistsMessage, translateAuthError } from "@/lib/auth/translate
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { SignupPhoneCheckBox, useSignupPhoneCheck } from "@/components/auth/SignupPhoneCheck";
+import { FrozenHeldNote } from "@/components/auth/FrozenHeldNote";
 import { signupFailureNext } from "@/lib/phoneOtp/signupPhoneCheck";
 import TermsConsentCheckbox from "@/components/legal/TermsConsentCheckbox";
 import { CURRENT_TERMS_VERSION } from "@/lib/legal/termsVersion";
@@ -577,6 +578,8 @@ export default function RegisterClientPage() {
                   {isAccountExistsMessage(authError) && (
                     <a href={signInHref} className="ms-2 font-semibold text-royal hover:underline dark:text-gold">{isAr ? "سجّل دخولك" : "Sign in"}</a>
                   )}
+                  {/* owner v3 (L-27 reversed): a frozen account keeps its e-mail and number — say so, with the next steps */}
+                  {isAccountExistsMessage(authError) && <FrozenHeldNote kind="account" isAr={isAr} className="mt-2" />}
                 </div>
               )}
 

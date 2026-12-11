@@ -37,6 +37,16 @@ export type LawyerKindFilter = (typeof LAWYER_KIND_FILTERS)[number];
 /** The PostgREST computed fields (20261224_50). */
 export const PLAN_KEY_FIELD = "admin_user_plan_key";
 export const STATUS_KEY_FIELD = "admin_user_status_key";
+/**
+ * Owner L-27 (kept by v3, 12-11): «المجمَّدون» — the accounts with an open
+ * deletion request (a freeze; 20270107_40's computed field). `frozen=1`.
+ */
+export const FROZEN_KEY_FIELD = "admin_user_frozen";
+
+/** `frozen=1` → only the frozen accounts; anything else → no such filter. */
+export function parseFrozenFilter(params: { get(name: string): string | null }): boolean {
+  return params.get("frozen") === "1";
+}
 
 export function isPlanTier(v: unknown): v is PlanTier {
   return typeof v === "string" && (PLAN_TIERS as readonly string[]).includes(v);

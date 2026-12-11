@@ -138,7 +138,7 @@ export const REASON_AR: Record<ReasonCode, string> = {
   registry_unavailable: "السجل غير متاح وقت الفحص",
   registry_not_checked: "لم يُفحص السجل بعد",
   name_mismatch: "الاسم المُدخل لا يطابق اسم السجل",
-  licence_claimed: "رقم الترخيص نفسه لحساب محامٍ آخر موثّق",
+  licence_claimed: "رقم الترخيص نفسه لحساب محامٍ آخر موثّق (ولو كان مجمَّداً: يبقى الرقم محجوزاً له حتى يُحذف نهائياً)",
   licence_fake_test: "رقم ترخيص اختبار وهمي (1448-LAW-) — لا يُوثَّق أبداً",
   mobile_change: "طلب قديم «رقمي تغيّر» (قبل التوثيق بالبريد) — يُراجع يدوياً",
   throwaway_email: "بريد من نطاق مؤقت",

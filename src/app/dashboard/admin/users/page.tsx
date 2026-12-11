@@ -26,7 +26,13 @@ import { useUser } from "@/hooks/useUser";
 import type { StaffRole } from "@/lib/auth/staffRoles";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import { apiErrorText } from "@/lib/services/apiErrorText";
-import { ADMIN_PURGE_CONFIRM_AR } from "@/lib/auth/accountFreeze";
+import {
+  ADMIN_FREEZE_ACTION_AR,
+  ADMIN_FREEZE_KEEPS_IDS_AR,
+  ADMIN_PURGE_ACTION_AR,
+  ADMIN_PURGE_CONFIRM_AR,
+  ADMIN_PURGE_FREES_IDS_AR,
+} from "@/lib/auth/accountFreeze";
 import { adminToast } from "@/components/admin/adminToast";
 import SuspendAccountDialog from "./SuspendAccountDialog";
 import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
@@ -403,7 +409,8 @@ function UserRow({
   };
 
   const handleDelete = async () => {
-    if (!confirm("تجميد الحساب بقرار من الإدارة ثم حذفه نهائياً بعد ٦٠ يوماً؟ يُخفى ملفه العام فوراً. لا يستطيع صاحبه رفع هذا التجميد بنفسه (يرى «تم تجميد الحساب بقرار من الإدارة — تواصل مع الدعم»)؛ تُرفعه الإدارة فقط بـ«استعادة حساب مجمّد» خلال المهلة. ملفات المكتب تنتقل لصاحبه والفواتير الضريبية تبقى. وصاحب مكتب أو شركة أو جهة فيها أعضاء آخرون يُجمَّد فقط: حذفه النهائي موقوف حتى نقل الملكية، ولا شاشة لنقل الملكية بعد.")) return;
+    // Owner v3 (L-27 reversed, 20270107_40): the freeze keeps the e-mail, mobile and licence reserved.
+    if (!confirm(`تجميد الحساب بقرار من الإدارة ثم حذفه نهائياً بعد ٦٠ يوماً؟ يُخفى ملفه العام فوراً، و${ADMIN_FREEZE_KEEPS_IDS_AR} لا يستطيع صاحبه رفع هذا التجميد بنفسه (يرى «تم تجميد الحساب بقرار من الإدارة — تواصل مع الدعم»)؛ تُرفعه الإدارة فقط بـ«استعادة حساب مجمّد» خلال المهلة. ملفات المكتب تنتقل لصاحبه والفواتير الضريبية تبقى. وصاحب مكتب أو شركة أو جهة فيها أعضاء آخرون يُجمَّد فقط: حذفه النهائي موقوف حتى نقل الملكية، ولا شاشة لنقل الملكية بعد.`)) return;
     await deletionCall("freeze", undefined, "فشل تجميد الحساب");
   };
 
@@ -413,7 +420,7 @@ function UserRow({
   };
 
   const handlePurgeNow = async () => {
-    const typed = prompt(`⚠️ حذف نهائي فوري لا يمكن التراجع عنه. ملفات المكتب تنتقل لصاحبه والفواتير الضريبية تبقى، وكل ما سواها يُحذف. صاحب كيان فيه أعضاء آخرون لا يُحذف قبل نقل الملكية. إن تعذّر الحذف يبقى الحساب مجمّداً بقرار الإدارة.
+    const typed = prompt(`⚠️ حذف نهائي فوري لا يمكن التراجع عنه. ملفات المكتب تنتقل لصاحبه والفواتير الضريبية تبقى، وكل ما سواها يُحذف، ${ADMIN_PURGE_FREES_IDS_AR} صاحب كيان فيه أعضاء آخرون لا يُحذف قبل نقل الملكية. إن تعذّر الحذف يبقى الحساب مجمّداً بقرار الإدارة ومعرّفاته محجوزة.
 اكتب «${ADMIN_PURGE_CONFIRM_AR}» للتأكيد:`);
     if (typed === null) return;
     await deletionCall("purge", { confirm: typed }, "فشل حذف المستخدم");
@@ -534,10 +541,11 @@ function UserRow({
                   // Owner ٢١٠: deleting a user is a super_admin action.
                   ...(staffMaySee(staffRole, "users.delete")
                     ? [
-                        { label: "تجميد ثم حذف بعد ٦٠ يوماً", icon: Trash, danger: true, onClick: handleDelete },
+                        // Owner L-27 labels (kept by v3, 12-11): what each does to the e-mail, mobile and licence.
+                        { label: ADMIN_FREEZE_ACTION_AR, icon: Trash, danger: true, onClick: handleDelete },
                         { label: "استعادة حساب مجمّد", icon: ArrowCounterClockwise, onClick: handleRestore },
                         ...(staffRole === "super_admin" || staffRole === null
-                          ? [{ label: "حذف نهائي الآن", icon: Trash, danger: true, onClick: handlePurgeNow }]
+                          ? [{ label: ADMIN_PURGE_ACTION_AR, icon: Trash, danger: true, onClick: handlePurgeNow }]
                           : []),
                       ]
                     : []),
@@ -574,7 +582,8 @@ export default function AdminUsersPage() {
   const canVerify = staffMaySee(staffRole, "verifications.decide");
   const [search, setSearch]         = useState("");
   const [roleFilter, setRoleFilter] = useState<ChipValue>("all");
-  const [statusFilter, setStatusFilter] = useState<UserStatus | "all">("all");
+  // «frozen» (owner L-27, kept by v3): an option of the same control; it sends frozen=1, not a status.
+  const [statusFilter, setStatusFilter] = useState<UserStatus | "all" | "frozen">("all");
   const [planFilter, setPlanFilter] = useState<PlanFilter>("all");
 
   const [users, setUsers]           = useState<PlatformUser[]>([]);
@@ -641,7 +650,8 @@ export default function AdminUsersPage() {
       const chip = chipParams(roleFilter);
       if (chip.role) params.set("role", chip.role);
       if (chip.kind) params.set("kind", chip.kind);
-      if (statusFilter !== "all") params.set("status", statusFilter);
+      if (statusFilter === "frozen") params.set("frozen", "1");
+      else if (statusFilter !== "all") params.set("status", statusFilter);
       if (planFilter !== "all") params.set("tier", planFilter);
       // Counts are for the chip bar, which is not paginated — asking for them
       // again on "load more" would be nine redundant COUNT(*)s for numbers that
@@ -873,13 +883,14 @@ export default function AdminUsersPage() {
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="بحث بالاسم أو البريد أو الجوال..."
               className={`flex-1 bg-transparent text-sm outline-none ${isDark ? "text-zinc-200 placeholder:text-zinc-600" : "text-slate-700 placeholder:text-slate-400"}`} />
           </div>
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as UserStatus | "all")}
+          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as UserStatus | "all" | "frozen")}
             className={`px-3 py-2 rounded-xl border text-[11px] font-bold outline-none cursor-pointer ${isDark ? "bg-zinc-900 border-white/[0.06] text-zinc-400" : "bg-white border-slate-100 text-slate-500"}`}>
             <option value="all">الحالة: الكل</option>
             <option value="active">نشط</option>
             <option value="pending">انتظار تحقق</option>
             <option value="trial">تجربة</option>
             <option value="suspended">موقوف</option>
+            <option value="frozen">المجمَّدون</option>
           </select>
           {/* Owner item ٣٤ — the plan filter. The screen had a `planFilter`
               state and shipped it to the server as `?tier=`; what it never had

@@ -10,9 +10,11 @@ import { readAccountFacts } from "@/lib/admin/accountFactsServer";
 import { accountTypeLabelAr, type AccountKindInput } from "@/lib/admin/accountTypeConvert";
 import {
   LIST_STATUSES,
+  FROZEN_KEY_FIELD,
   applyUserListFilters,
   embeddedOne,
   isFilterFieldMissing,
+  parseFrozenFilter,
   parseUserListFilters,
   pickCurrentSubscription,
   userCountSelect,
@@ -28,6 +30,8 @@ const searchClause = adminUserSearchClause;
 
 /** 20261224_50 not run yet: the plan / status filters cannot be applied. */
 const FILTERS_NOT_INSTALLED_AR = "تصفية الخطة والحالة غير متاحة بعد — تحتاج تحديثاً في قاعدة البيانات. بقية القائمة تعمل.";
+/** 20270107_40 not run yet: «المجمَّدون» cannot be applied. */
+const FROZEN_FILTER_NOT_INSTALLED_AR = "تصفية «المجمَّدون» غير متاحة بعد — تحتاج تحديثاً في قاعدة البيانات. بقية القائمة تعمل.";
 
 /**
  * GET /api/v1/admin/users — List all users with subscription info
@@ -44,6 +48,8 @@ const FILTERS_NOT_INSTALLED_AR = "تصفية الخطة والحالة غير م
  *                     subscription's tier; computed field admin_user_plan_key)
  *   - status         (active | pending | trial | suspended — computed field
  *                     admin_user_status_key)
+ *   - frozen         (`1` → only the frozen accounts — an open deletion request;
+ *                     computed field admin_user_frozen, 20270107_40; owner L-27)
  *   - include_counts (`1` → also return the per-type, per-kind and per-status counts)
  *   - page           (default 1)
  *   - limit          (default 20)
@@ -81,6 +87,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
   const filters = parsed.value;
+  // «المجمَّدون» (owner L-27, kept by v3 12-11): narrows the list and every count.
+  const frozenOnly = parseFrozenFilter(searchParams);
 
   const adminClient = await createServiceClient();
 
@@ -97,6 +105,7 @@ export async function GET(request: NextRequest) {
     if (orClause) {
       query = query.or(orClause);
     }
+    if (frozenOnly) query = query.eq(FROZEN_KEY_FIELD, true);
 
     // ── Counts for the filter bar and the KPI tiles ──────────────────────────
     //
@@ -120,17 +129,21 @@ export async function GET(request: NextRequest) {
     const base = { role: null, kind: null, tier: filters.tier, status: filters.status } as const;
     const headCount = (kind: Parameters<typeof userCountSelect>[0]) =>
       adminClient.from("profiles").select(userCountSelect(kind), { count: "exact", head: true });
-    const withSearch = <Q extends { or(c: string): Q }>(q: Q): Q => (orClause ? q.or(orClause) : q);
+    // search, and «المجمَّدون» when asked — the same predicates as the list
+    const narrow = <Q extends { or(c: string): Q; eq(c: string, v: boolean): Q }>(q: Q): Q => {
+      const searched = orClause ? q.or(orClause) : q;
+      return frozenOnly ? searched.eq(FROZEN_KEY_FIELD, true) : searched;
+    };
 
     const countsPromise = includeCounts
       ? Promise.all([
-          Promise.all(DB_USER_TYPES.map((t) => withSearch(applyUserListFilters(headCount(null), base).eq("user_type", t)))),
+          Promise.all(DB_USER_TYPES.map((t) => narrow(applyUserListFilters(headCount(null), base).eq("user_type", t)))),
           Promise.all(
-            (["advocate", "consultant"] as const).map((k) => withSearch(applyUserListFilters(headCount(k), { ...base, kind: k }))),
+            (["advocate", "consultant"] as const).map((k) => narrow(applyUserListFilters(headCount(k), { ...base, kind: k }))),
           ),
           Promise.all(
             LIST_STATUSES.map((st) =>
-              withSearch(applyUserListFilters(headCount(filters.kind), { ...filters, status: st })),
+              narrow(applyUserListFilters(headCount(filters.kind), { ...filters, status: st })),
             ),
           ),
         ])
@@ -142,6 +155,10 @@ export async function GET(request: NextRequest) {
     const { data, error, count } = await query;
 
     if (error) {
+      // «المجمَّدون» before 20270107_40: said, never "everyone".
+      if (frozenOnly && typeof error.message === "string" && error.message.includes(FROZEN_KEY_FIELD)) {
+        return NextResponse.json({ error: FROZEN_FILTER_NOT_INSTALLED_AR, code: "filters_not_installed" }, { status: 503 });
+      }
       // The plan / status filters before 20261224_50: said, never "everyone".
       if (isFilterFieldMissing(error)) {
         return NextResponse.json({ error: FILTERS_NOT_INSTALLED_AR, code: "filters_not_installed" }, { status: 503 });
