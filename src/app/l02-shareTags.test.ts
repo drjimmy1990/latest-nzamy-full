@@ -50,6 +50,8 @@ const EXTRA_ROUTES = [
   "/laws/books",
   "/laws/orders",
   "/precedents",
+  "/laws/subscribe",
+  "/book/consultation",
 ];
 
 /** The public page families with an id in the address (no literal path to compare). */
