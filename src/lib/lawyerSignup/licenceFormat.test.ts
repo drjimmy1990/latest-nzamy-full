@@ -50,7 +50,10 @@ test("R9a: PATCH /api/v1/profile refuses a changed malformed advocate licence (4
   assert.match(profile, /practice_kind !== "consultant"/);
   assert.match(profile, /status: 422/);
   const page = readFileSync(join(ROOT, "src/app/register/provider/page.tsx"), "utf8");
-  assert.match(page, /licenceShapeOk/);
+  // L-17 (owner package 12-10): the step-2 rule moved to step2Missing.ts; the page's canNext() uses it.
+  assert.match(page, /step2Missing\(/);
+  const step2 = readFileSync(join(ROOT, "src/app/register/provider/step2Missing.ts"), "utf8");
+  assert.match(step2, /i\.providerType === "lawyer" && licenceFormatIssue\(d\.licenseNumber\) !== null/);
   const steps = readFileSync(join(ROOT, "src/app/register/provider/components/Steps.tsx"), "utf8");
   assert.match(steps, /providerType === "lawyer" && licenceFormatIssue\(data\.licenseNumber\)/);
 });
