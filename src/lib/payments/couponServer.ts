@@ -88,9 +88,11 @@ import {
 import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { isFullDiscount } from "./fullDiscount.ts";
 import { alreadyRedeemedBody, readOwnRedemption, usedInOrderBody } from "./ownRedemption.ts";
+import { discountNotForItemReply, grantCodeWrongPlace } from "./couponWrongPlace.ts";
+import { isGrantCouponType } from "./couponGrantRules.ts";
 
 export const COUPON_COLUMNS =
-  "id, code, discount_type, discount_value, min_order_amount, eligible_user_types, max_uses, used_count, valid_from, valid_until, active, max_discount_pct, excluded_kinds, metadata";
+  "id, code, discount_type, discount_value, min_order_amount, eligible_user_types, max_uses, used_count, valid_from, valid_until, active, max_discount_pct, excluded_kinds, metadata, plan_granted";
 
 type DbError = { code?: string; message?: string } | null | undefined;
 
@@ -377,11 +379,15 @@ export async function priceWithCoupon(admin: SupabaseClient, input: CouponPricin
   const own = await readOwnRedemption(admin, input.userId, row.id, input.now);
   if (!own.ok) return unavailable();
   if (own.found) return { ok: false, status: 409, ...alreadyRedeemedBody(own.found) };
-  // l18 (LIVE-13): a free-plan / points code is activated by the code box, not priced
-  if (row.discount_type === "plan_upgrade" || row.discount_type === "points_grant") {
-    return grantCodeOpen(row, { userType: input.userType, now: input.now })
-      ? { ok: false, status: 409, error: GRANT_CODE_AT_CHECKOUT_AR, code: GRANT_CODE_AT_CHECKOUT_CODE }
-      : { ok: false, status: 400, error: COUPON_INVALID_AR };
+  // l18 (LIVE-13): a free-plan / points code is activated by the code box, not priced.
+  // L-30 (owner package 12-10): an open grant code used for another product —
+  // a free plan on another plan or billing, a points / library-days code on
+  // any checkout — names where it belongs and links there, consuming nothing.
+  if (isGrantCouponType(row.discount_type)) {
+    if (!grantCodeOpen(row, { userType: input.userType, now: input.now })) return { ok: false, status: 400, error: COUPON_INVALID_AR };
+    const wrong = grantCodeWrongPlace(row as CouponRow & { plan_granted?: unknown }, { itemId: input.item.id, billing: input.billing });
+    if (wrong) return { ok: false, status: 400, ...wrong.body };
+    return { ok: false, status: 409, error: GRANT_CODE_AT_CHECKOUT_AR, code: GRANT_CODE_AT_CHECKOUT_CODE };
   }
 
   const used = await alreadyUsed(admin, row.id, input.userId);
@@ -402,7 +408,11 @@ export async function priceWithCoupon(admin: SupabaseClient, input: CouponPricin
     itemId: input.item.id,
     now: input.now,
   });
-  if (!decision.ok) return { ok: false, status: 400, error: couponRefusalAr(decision, formatHalalas) };
+  if (!decision.ok) {
+    // L-30: not for this item — the one kind the code is left for, else /pricing
+    if (decision.reason === "not_for_item") return { ok: false, status: 400, ...discountNotForItemReply(row, input.item.kind) };
+    return { ok: false, status: 400, error: couponRefusalAr(decision, formatHalalas) };
+  }
 
   const pending = await otherOpenOrders(admin, {
     couponId: row.id,

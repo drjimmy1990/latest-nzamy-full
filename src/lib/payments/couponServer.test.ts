@@ -377,7 +377,8 @@ test("validate: unknown code, wrong audience item and top-up answer refusals; no
   {
     const { client } = previewDb();
     const r = await validateCouponWith({ admin: client, now: () => NOW }, { userId: USER, code: "PLAN50", itemId: "topup-250", billing: "once", vatPercent: 15 });
-    assert.deepEqual(r, { status: 400, body: { error: "كود الخصم لا ينطبق على هذا المنتج" } });
+    // L-30 (owner package 12-10): the generic sentence now links to /pricing (L-28 owns the item lists)
+    assert.deepEqual(r, { status: 400, body: { error: "كود الخصم لا ينطبق على هذا المنتج", href: "/pricing", hrefLabel: "اذهب إلى الباقات" } });
   }
   {
     const { client } = fakeDb(() => ({ data: null }));
@@ -395,7 +396,8 @@ test("validate ٣٠٣: during the launch campaign a launch-priced cycle takes no
       { admin: client, now: () => new Date("2026-12-01T09:00:00Z") },
       { userId: USER, code: "PLAN50", itemId: "firm-basic", billing: "yearly", vatPercent: 15 },
     );
-    assert.deepEqual(r, { status: 400, body: { error: "كود الخصم لا ينطبق على هذا المنتج" } });
+    // L-30 (owner package 12-10): the generic sentence now links to /pricing (L-28 owns the item lists)
+    assert.deepEqual(r, { status: 400, body: { error: "كود الخصم لا ينطبق على هذا المنتج", href: "/pricing", hrefLabel: "اذهب إلى الباقات" } });
   }
   {
     const { client } = previewDb(ROW_NO_MIN, "firm");

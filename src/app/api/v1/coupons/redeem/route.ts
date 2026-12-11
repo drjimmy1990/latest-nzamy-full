@@ -8,6 +8,7 @@ import { readLicenceFacts } from "@/lib/payments/licenceGate";
 import { readLibraryAccountAccess } from "@/lib/library/accountAccessServer";
 import { recordNotification } from "@/lib/notify";
 import { createMoyasarClient, type MoyasarClient } from "@/lib/payments/moyasarClient";
+import { parseCheckoutBody } from "@/lib/payments/checkoutRules";
 
 /**
  * POST /api/v1/coupons/redeem — «تفعيل كود» (batch l16, A-08 / A-59 / E-12;
@@ -42,7 +43,12 @@ export async function POST(request: NextRequest) {
   } catch {
     raw = null;
   }
-  const code = typeof raw === "object" && raw !== null ? (raw as { code?: unknown }).code : undefined;
+  const body = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const code = body.code;
+  // L-30 (owner package 12-10): the activation button at /checkout sends the
+  // page's item and billing, so a code for another product is named, not
+  // activated; the billing gift box sends the code alone.
+  const place = parseCheckoutBody({ itemId: body.itemId, billing: body.billing });
 
   let admin: Awaited<ReturnType<typeof createServiceClient>>;
   try {
@@ -83,7 +89,7 @@ export async function POST(request: NextRequest) {
         notify: (n) => recordNotification(n),
         client,
       },
-      { userId: user.id, code },
+      { userId: user.id, code, ...(place.ok ? { context: { itemId: place.itemId, billing: place.billing } } : {}) },
     );
     return reply(result.body, result.status);
   } catch (err) {

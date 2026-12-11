@@ -5,6 +5,20 @@
  *          answer the generic «كود الخصم لا ينطبق على هذا المنتج». It now names
  *          the campaign's plan (the catalog label of its plan_ref) and links to
  *          that plan's checkout with the code: one click to the right plan.
+ *   L-30 — any code in the wrong place, at the checkout's code box (preview
+ *          and start), the billing gift box and the activation button:
+ *            - a free-plan code: its plan (plan_granted, metadata.grant_billing)
+ *              — that plan's checkout with the code, where it is activated;
+ *            - a points / library-days / days + points code: the gift box in
+ *              the billing page, where those are activated (owner 12-10 test
+ *              table: a points code on a plan checkout is refused);
+ *            - a discount code whose excluded kinds leave exactly ONE of
+ *              plan / library / service open: that kind's page;
+ *            - otherwise the generic sentence + /pricing (partial until L-28,
+ *              which owns the item lists).
+ *          Only for a code that passed the checks the old answer needed
+ *          (active, dated, uses left, this account type): a closed code keeps
+ *          «غير صالح».
  *
  * The refusal writes nothing and consumes nothing: the code stays good for the
  * right product. A product is named only where the row makes it knowable;
@@ -18,7 +32,9 @@
 
 import { PAYABLE_ITEMS, type Billing } from "./catalog.ts";
 import { checkoutHref } from "./checkoutView.ts";
-import { COUPON_NOT_FOR_ITEM_AR } from "./couponRules.ts";
+import { COUPON_NOT_FOR_ITEM_AR, type CouponRow } from "./couponRules.ts";
+import { grantablePlan, isLibraryDaysCouponType } from "./couponGrantRules.ts";
+import { PRICING_HREF, PRICING_LINK_AR } from "./accountCouponView.ts";
 import type { LibraryTrialCampaignRow } from "../library/libraryTrialCore.ts";
 import { LIBRARY_TRIAL_BILLING } from "../library/libraryTrialCore.ts";
 
@@ -72,4 +88,78 @@ export function trialWrongPlaceReply(
   campaign: Pick<LibraryTrialCampaignRow, "coupon_code" | "plan_ref">,
 ): { status: 400; body: WrongPlaceBody | { error: string } } {
   return wrongPlaceCheckoutReply(campaign.coupon_code, campaign.plan_ref, LIBRARY_TRIAL_BILLING) ?? { status: 400, body: { error: COUPON_NOT_FOR_ITEM_AR } };
+}
+
+// ── L-30 ────────────────────────────────────────────────────────────────────
+
+/** Where points, library-days and days + points codes are activated: the gift box («كود الهدية») of the billing page. */
+export const GIFT_BOX_HREF = "/dashboard/billing";
+export const POINTS_PLACE_AR = "رصيد النقاط";
+export const LIBRARY_PLACE_AR = "المكتبة القانونية";
+
+/** The refusal that sends a gift code to the billing page's gift box. */
+export function wrongPlaceBoxReply(labelAr: string): { status: 400; body: WrongPlaceBody } {
+  return { status: 400, body: { error: couponMeantForAr(labelAr), code: COUPON_WRONG_PLACE_CODE, href: GIFT_BOX_HREF, hrefLabel: couponGoToAr("كود الهدية") } };
+}
+
+type GrantRowFields = Pick<CouponRow, "code" | "discount_type" | "metadata"> & { plan_granted?: unknown };
+
+/**
+ * A grant code (free plan, points, library days, days + points) used at the
+ * checkout of `here`: the refusal naming where it belongs, or null when it is
+ * in its place (its own plan in its billing — the activation stays) or its
+ * plan is unreadable (the caller answers as before). The caller has checked
+ * the code is open (grantCodeOpen).
+ */
+export function grantCodeWrongPlace(row: GrantRowFields, here: { itemId: string; billing: string }): { status: 400; body: WrongPlaceBody } | null {
+  if (row.discount_type === "plan_upgrade") {
+    const billing = row.metadata?.grant_billing;
+    const plan = grantablePlan(row.plan_granted, billing);
+    if (!plan || typeof billing !== "string") return null;
+    if (plan.id === here.itemId && billing === here.billing) return null;
+    return wrongPlaceCheckoutReply(row.code, plan.id, billing) ?? wrongPlaceBoxReply(plan.labelAr);
+  }
+  if (row.discount_type === "points_grant") return wrongPlaceBoxReply(POINTS_PLACE_AR);
+  if (isLibraryDaysCouponType(row.discount_type)) return wrongPlaceBoxReply(LIBRARY_PLACE_AR);
+  return null;
+}
+
+/**
+ * The kinds a discount code may be left for, named as the admin coupons page
+ * names them (EXCLUDABLE_KINDS) and the page each is bought on.
+ */
+export const DISCOUNT_KIND_PLACES: Readonly<Record<"plan" | "library" | "service", { labelAr: string; href: string }>> = Object.freeze({
+  plan: Object.freeze({ labelAr: "الباقات", href: PRICING_HREF }),
+  library: Object.freeze({ labelAr: "المكتبة", href: "/laws/subscribe" }),
+  service: Object.freeze({ labelAr: "الخدمات", href: "/services" }),
+});
+
+/** The one kind a discount code's excluded_kinds leave open, or null (none, or more than one). */
+export function discountCodePlace(row: { excluded_kinds?: CouponRow["excluded_kinds"] }): { labelAr: string; href: string } | null {
+  const excluded = new Set(row.excluded_kinds ?? []);
+  const open = (Object.keys(DISCOUNT_KIND_PLACES) as Array<keyof typeof DISCOUNT_KIND_PLACES>).filter((k) => !excluded.has(k));
+  return open.length === 1 ? DISCOUNT_KIND_PLACES[open[0]] : null;
+}
+
+/**
+ * A discount code refused as not for this item (couponRules.evaluateCoupon
+ * «not_for_item»): the one kind it is left for when that is not this item's
+ * kind; otherwise (a launch price, an item excluded by id, several kinds
+ * open) the generic sentence and /pricing — partial until L-28.
+ */
+export function discountNotForItemReply(
+  row: { excluded_kinds?: CouponRow["excluded_kinds"] },
+  itemKind: string,
+): WrongPlaceBody | { error: string; href: string; hrefLabel: string } {
+  const place = discountCodePlace(row);
+  const kindOpen = Object.entries(DISCOUNT_KIND_PLACES).some(([k, p]) => p === place && k === itemKind);
+  if (place && !kindOpen) {
+    return { error: couponMeantForAr(place.labelAr), code: COUPON_WRONG_PLACE_CODE, href: place.href, hrefLabel: couponGoToAr(place.labelAr) };
+  }
+  return { error: COUPON_NOT_FOR_ITEM_AR, href: PRICING_HREF, hrefLabel: PRICING_LINK_AR };
+}
+
+/** The gift box's note for a discount code left for one kind (it is used when paying there). */
+export function discountCodeNoteAr(labelAr: string): string {
+  return `هذا كود خصم شراء مخصّص لـ«${labelAr}» — استخدمه عند الدفع هناك.`;
 }
