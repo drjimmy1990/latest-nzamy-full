@@ -10443,7 +10443,7 @@ select 'l28 laws-offer: laws_offer_claims (RLS on, sessions read only), the stag
                           where ps.key = 'laws_offer_stage1_starts_at'), false)) as ok;
 -- <<< verify:l28_laws_offer
 -- >>> verify:l30_laws_offer_dates (owner package v3 12-11, item 5: LAWYER30 free until 31 Dec 2026, 150 from 1 Jan 2027, no automatic 300)
--- Run 20270107_30 any time before 2026-12-20 00:00 Riyadh (before or after the deploy). Before it: f. After it: t.
+-- Run 20270107_30 right after the code deploy, before 2026-12-20 00:00 Riyadh. Before it: f. After it: t.
 -- f again after it: a re-run of 20261229_10 (it puts back the l28 laws_offer_stage — free 10 days, 150 for 30 days,
 --   then 300 automatically — and the old stage-1 setter) → re-run 20270107_30; or the LAWYER30 row does not end at
 --   the stored paid150 start → select public.laws_offer_set_stage_dates(<paid150 start>, <paid300 start or null>);

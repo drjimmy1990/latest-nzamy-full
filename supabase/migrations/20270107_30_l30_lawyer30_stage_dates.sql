@@ -63,9 +63,11 @@
 -- Not touched: coupons (LAWYER30 is not a coupons row — campaignCodeClash
 -- refuses one), the claims, the grants, the redemptions, any price.
 --
--- HOW TO RUN (any time before 2026-12-20 00:00 Riyadh; before or after the
--- deploy — the new code reads the same three keys, and with the two new keys
--- absent it behaves as today until 1 Jan):
+-- HOW TO RUN — right AFTER the code deploy, both before 2026-12-20 00:00 Riyadh.
+-- (The new code without these keys behaves as today until 20 Dec — the free
+-- end falls back to start + 240 h — and then never moves to 300 by itself.
+-- The old code with this file would still name 19 Dec on /laws-offer while the
+-- row and the SQL say 31 Dec. If only one can land before 20 Dec, run THIS.)
 --   docker exec -i supabase-db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/20270107_30_l30_lawyer30_stage_dates.sql
 --   Expect: NOTICE  20270107_30: keys written: 2 … LAWYER30 row moved …: 1
 --           NOTICE  l30_laws_offer_dates verify: OK … and a row with `t`.
