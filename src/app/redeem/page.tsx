@@ -7,12 +7,13 @@ import { RedeemCodeActivate } from "@/components/payments/RedeemCodeActivate";
 import { VatNoticeText } from "@/components/pricing/VatNoticeText";
 import { ACCOUNT_FROZEN_PATH, freezeStateFromUser } from "@/lib/auth/accountFreeze";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
-import { COUPONS_UNAVAILABLE_AR, COUPON_INVALID_AR, isFirstOrderCoupon, normalizeCouponCode, type CouponRow } from "@/lib/payments/couponRules";
+import { COUPONS_UNAVAILABLE_AR, isFirstOrderCoupon, normalizeCouponCode, type CouponRow } from "@/lib/payments/couponRules";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR } from "@/lib/payments/couponAttempts";
 import { COUPON_COLUMNS, alreadyUsed, hasEarlierPaidOrder } from "@/lib/payments/couponServer";
 import { findLibraryTrialCampaign } from "@/lib/library/libraryTrialCore";
 import {
   ACTIVATE_NOTE_AR,
+  CODE_INVALID_AR,
   PICK_PRICE_NOTE_AR,
   campaignCodeDestination,
   couponCodeDestination,
@@ -143,7 +144,7 @@ export default async function RedeemPage({ searchParams }: { searchParams: Searc
   } = await supabase.auth.getUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(selfHref)}`);
   if (freezeStateFromUser(user).frozen) redirect(ACCOUNT_FROZEN_PATH);
-  if (!code) return <Notice title={COUPON_INVALID_AR} />;
+  if (!code) return <Notice title={CODE_INVALID_AR} />;
 
   // The answer tells whether a code exists: one try of the buyer's coupon budget, as the preview.
   if (!COUPON_ATTEMPTS.check(user.id).ok) return <Notice title={RATE_LIMITED_AR} />;

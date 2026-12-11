@@ -28,7 +28,7 @@
  */
 import { PAYABLE_ITEMS, buyerAllowed, formatHalalas, quote, type Billing, type PayableItem } from "./catalog.ts";
 import { checkoutHref } from "./checkoutView.ts";
-import { COUPON_INVALID_AR, evaluateCoupon, grantCodeOpen, sarToHalalas, type CouponRow } from "./couponRules.ts";
+import { evaluateCoupon, grantCodeOpen, sarToHalalas, type CouponRow } from "./couponRules.ts";
 import { grantablePlan, isGrantCouponType } from "./couponGrantRules.ts";
 import { itemIsDiscounted } from "./couponServer.ts";
 import { DISCOUNT_KIND_PLACES, trialWrongPlaceReply } from "./couponWrongPlace.ts";
@@ -74,7 +74,13 @@ export interface DestinationFacts {
   book?: Readonly<Record<string, BookEntry>>;
 }
 
-const INVALID: CodeDestination = Object.freeze({ kind: "refused", messageAr: COUPON_INVALID_AR });
+/**
+ * Merge review M-8: /redeem takes gift codes as well as discount codes, so its
+ * «invalid» sentence names neither (checkout's COUPON_INVALID_AR says «كود الخصم»).
+ */
+export const CODE_INVALID_AR = "الكود غير صالح أو منتهي الصلاحية.";
+
+const INVALID: CodeDestination = Object.freeze({ kind: "refused", messageAr: CODE_INVALID_AR });
 
 function withCode(href: string, code: string): string {
   return `${href}&coupon=${encodeURIComponent(code)}`;

@@ -139,3 +139,19 @@ test("merge review I-3: on step 5 the licence photo comes first; «أكمل اخ
   assert.match(panel, /const licenceOnFile = verifiedNow \|\| state\?\.licenceUploaded === true;/);
   assert.match(panel, /onLicenceOnFileRef\.current\?\.\(licenceOnFile\);/);
 });
+
+test("merge review minors: step 5's sentence, the LAWYER30 go-to, bidi, step 2's subtitle, a consultant's photo", () => {
+  const steps = code(STEPS);
+  // M-2: a point pack or the free month is not «a subscription that starts once paid»
+  assert.doesNotMatch(steps, /ويبدأ اشتراكها بعد إتمام الدفع/);
+  assert.match(steps, /واخترت «\$\{planLabel\}» ويُفعَّل بعد إتمام الطلب/);
+  // M-11: the lawyer's step 2 (four-part name + licence number) is not shown to clients
+  assert.match(steps, /asksProfile \? "هذه المعلومات ستظهر في ملفك الشخصي للعملاء" : "نتحقق بهذه البيانات من رخصتك، ولا تظهر للعملاء\."/);
+  // M-11: a photo picked on the consultant card is not uploaded as the lawyer's
+  assert.match(code(PAGE), /if \(t === "lawyer"\) setLicenceFile\(null\);/);
+  // M-6: no non-null assertion that would crash the page if lib-m1 left the sale
+  const pure = code("src/lib/pricing/plansStep.ts");
+  assert.doesNotMatch(pure, /findOption\("lawyer", LIBRARY_TRIAL_PLAN, "once", true\)!/);
+  // M-7: the Latin code inside «…» is isolated
+  assert.match(code(STEP), /اختيارك: «<bdi>\{name\}<\/bdi>»/);
+});

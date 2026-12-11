@@ -253,6 +253,9 @@ export default function RegisterProviderPage() {
     if (t === "consultant") {
       setFormData(d => (d.country && d.country !== CONSULTANT_COUNTRY ? { ...d, country: CONSULTANT_COUNTRY, city: "" } : d));
     }
+    // Merge review M-11: the lawyer's photo is asked on step 5; one picked on
+    // the consultant card is not uploaded as his.
+    if (t === "lawyer") setLicenceFile(null);
   }, []);
 
   // L-26 (owner package 12-10): the card a link named (the /laws-offer button

@@ -484,7 +484,7 @@ export function PlansChoiceContinue({ href, name, codeOnly = false, isAr }: { hr
   const paused = saleGatewayPaused(payments) && href.startsWith("/checkout");
   return (
     <div className="rounded-2xl border-2 border-royal bg-royal/5 p-4 text-start dark:bg-royal/20">
-      <div className="text-sm font-bold text-royal dark:text-gold">{isAr ? `اختيارك: «${name}»` : `Your choice: ${name}`}</div>
+      <div className="text-sm font-bold text-royal dark:text-gold">{isAr ? <>اختيارك: «<bdi>{name}</bdi>»</> : <>Your choice: <bdi>{name}</bdi></>}</div>
       <p className="mt-1.5 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
         {paused
           ? isAr

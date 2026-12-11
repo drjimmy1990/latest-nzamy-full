@@ -177,7 +177,10 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
         {isAr ? "معلوماتك المهنية" : "Your Professional Information"}
       </h2>
       <p className="mt-2 text-sm text-ink-muted dark:text-gray-400">
-        {isAr ? "هذه المعلومات ستظهر في ملفك الشخصي للعملاء" : "This information will appear in your public profile for clients"}
+        {/* Merge review M-11: the lawyer's step 2 (four-part name, licence number) is for the licence check, not his public profile. */}
+        {isAr
+          ? (asksProfile ? "هذه المعلومات ستظهر في ملفك الشخصي للعملاء" : "نتحقق بهذه البيانات من رخصتك، ولا تظهر للعملاء.")
+          : asksProfile ? "This information will appear in your public profile for clients" : "We check your licence with these details; clients do not see them."}
       </p>
       <div className="mt-8 space-y-4">
         {isFirm ? (
@@ -795,8 +798,9 @@ export function Step5({ isAr, providerType, selectedPlan, verificationOwnsStatus
   const planLabel = signupPlanName(providerType, selectedPlan, isAr);
   const paidChosen = selectedPlan !== FREE_SIGNUP_PLAN;
   // A paid plan is chosen, not bought: it starts once it is paid.
-  const planSentenceAr = paidChosen ? `، واخترت «${planLabel}» ويبدأ اشتراكها بعد إتمام الدفع` : " بالحساب المجاني";
-  const planSentenceEn = paidChosen ? `; you chose «${planLabel}», which starts once it is paid` : " on the free account";
+  // Merge review M-2: neutral — a point pack or the free library month is not a subscription.
+  const planSentenceAr = paidChosen ? `، واخترت «${planLabel}» ويُفعَّل بعد إتمام الطلب` : " بالحساب المجاني";
+  const planSentenceEn = paidChosen ? `; you chose «${planLabel}», activated once the order is complete` : " on the free account";
 
   // Smart redirect: go to the correct dashboard based on provider type
   const dashboardHref: Record<string, string> = {

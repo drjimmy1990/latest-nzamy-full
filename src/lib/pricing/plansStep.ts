@@ -407,7 +407,9 @@ export const PLANS_CODE_NOTE_EN: Readonly<Record<Exclude<GuestCodeNote, "none">,
 
 /** The go-to of «lawyer30-goto»: the lawyer's library month, the code kept (owner decision D4: in place). */
 export function lawyer30Choice(): PlansChoice {
-  const found = findOption("lawyer", LIBRARY_TRIAL_PLAN, "once", true)!;
+  const found = findOption("lawyer", LIBRARY_TRIAL_PLAN, "once", true);
+  // Merge review M-6: lib-m1 off sale → the code alone (its activation page says why), never a crash.
+  if (!found) return { card: null, option: null, coupon: LIBRARY_TRIAL_COUPON };
   return { card: found.card, option: found.option, coupon: LIBRARY_TRIAL_COUPON };
 }
 

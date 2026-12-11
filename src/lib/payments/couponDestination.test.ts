@@ -13,6 +13,7 @@ import { join } from "node:path";
 
 import {
   CODE_FOR_NOTHING_HERE_AR,
+  CODE_INVALID_AR,
   campaignCodeDestination,
   couponCodeDestination,
   type CodeDestination,
@@ -71,10 +72,10 @@ test("a grant code (free plan, points, library days, days + points) goes to its 
   assert.equal(plan.kind, "activate");
   assert.match((plan as Extract<CodeDestination, { kind: "activate" }>).whatAr, new RegExp(PAYABLE_ITEMS["lawyer-pro"].labelAr));
   // a closed grant code: the one «invalid» sentence (never which codes exist)
-  assert.deepEqual(couponCodeDestination(row({ discount_type: "points_grant", active: false }), lawyer), { kind: "refused", messageAr: COUPON_INVALID_AR });
+  assert.deepEqual(couponCodeDestination(row({ discount_type: "points_grant", active: false }), lawyer), { kind: "refused", messageAr: CODE_INVALID_AR });
   assert.deepEqual(couponCodeDestination(row({ discount_type: "points_grant", eligible_user_types: ["client"] }), lawyer), {
     kind: "refused",
-    messageAr: COUPON_INVALID_AR,
+    messageAr: CODE_INVALID_AR,
   });
 });
 
@@ -114,16 +115,16 @@ test("a discount code that leaves one product: its checkout, with the code", () 
 });
 
 test("a discount code that cannot be used: the same sentences checkout gives, nothing named, nothing spent", () => {
-  assert.deepEqual(couponCodeDestination(null, lawyer), { kind: "refused", messageAr: COUPON_INVALID_AR });
-  assert.deepEqual(couponCodeDestination(row({ active: false }), lawyer), { kind: "refused", messageAr: COUPON_INVALID_AR });
-  assert.deepEqual(couponCodeDestination(row({ valid_until: "2030-01-01T00:00:00Z" }), lawyer), { kind: "refused", messageAr: COUPON_INVALID_AR });
-  assert.deepEqual(couponCodeDestination(row({ eligible_user_types: ["client"] }), lawyer), { kind: "refused", messageAr: COUPON_INVALID_AR });
-  assert.deepEqual(couponCodeDestination(row(), { ...lawyer, alreadyUsed: true }), { kind: "refused", messageAr: COUPON_INVALID_AR });
+  assert.deepEqual(couponCodeDestination(null, lawyer), { kind: "refused", messageAr: CODE_INVALID_AR });
+  assert.deepEqual(couponCodeDestination(row({ active: false }), lawyer), { kind: "refused", messageAr: CODE_INVALID_AR });
+  assert.deepEqual(couponCodeDestination(row({ valid_until: "2030-01-01T00:00:00Z" }), lawyer), { kind: "refused", messageAr: CODE_INVALID_AR });
+  assert.deepEqual(couponCodeDestination(row({ eligible_user_types: ["client"] }), lawyer), { kind: "refused", messageAr: CODE_INVALID_AR });
+  assert.deepEqual(couponCodeDestination(row(), { ...lawyer, alreadyUsed: true }), { kind: "refused", messageAr: CODE_INVALID_AR });
   assert.deepEqual(couponCodeDestination(row({ metadata: { first_paid_order_only: true } }), { ...lawyer, hasEarlierPaidOrder: true }), {
     kind: "refused",
-    messageAr: COUPON_INVALID_AR,
+    messageAr: CODE_INVALID_AR,
   });
-  assert.deepEqual(couponCodeDestination(row({ discount_type: "mystery" }), lawyer), { kind: "refused", messageAr: COUPON_INVALID_AR });
+  assert.deepEqual(couponCodeDestination(row({ discount_type: "mystery" }), lawyer), { kind: "refused", messageAr: CODE_INVALID_AR });
   // a good code for nothing this account buys: said, with the plans page
   const none = couponCodeDestination(row({ excluded_kinds: ["plan", "library", "service"] }), lawyer);
   assert.deepEqual(none, { kind: "refused", messageAr: CODE_FOR_NOTHING_HERE_AR, href: "/pricing", hrefLabel: "اذهب إلى الباقات" });
@@ -133,4 +134,13 @@ test("the module only decides: no read, no write, no spend, and no code named", 
   const src = readFileSync(join(process.cwd(), "src/lib/payments/couponDestination.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   assert.doesNotMatch(src, /fetch\(|\.from\(|\.insert\(|\.update\(|\.rpc\(|\.spend\(/);
   assert.doesNotMatch(src, /LAWYER30/i);
+});
+
+test("merge review M-8: /redeem's «invalid» sentence fits a gift code too (no «كود الخصم»)", () => {
+  assert.equal(CODE_INVALID_AR, "الكود غير صالح أو منتهي الصلاحية.");
+  assert.doesNotMatch(CODE_INVALID_AR, /الخصم/);
+  assert.notEqual(CODE_INVALID_AR, COUPON_INVALID_AR);
+  const page = readFileSync(join(process.cwd(), "src/app/redeem/page.tsx"), "utf8");
+  assert.match(page, /if \(!code\) return <Notice title=\{CODE_INVALID_AR\} \/>;/);
+  assert.doesNotMatch(page, /COUPON_INVALID_AR/);
 });
