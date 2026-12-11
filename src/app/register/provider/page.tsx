@@ -56,7 +56,7 @@ import {
   captchaSubmitError,
   withSignupCaptcha,
 } from "@/lib/auth/captcha";
-import { translateAuthError } from "@/lib/auth/translateAuthError";
+import { isAccountExistsMessage, translateAuthError } from "@/lib/auth/translateAuthError";
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { SignupPhoneCheckBox, useSignupPhoneCheck } from "@/components/auth/SignupPhoneCheck";
@@ -857,6 +857,10 @@ export default function RegisterProviderPage() {
               {authError && step === 4 && (
                 <div className="mt-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-3 text-sm text-red-700 dark:text-red-300">
                   {authError}
+                  {/* Owner 11-Dec: an existing account is offered sign-in, the choice kept. */}
+                  {isAccountExistsMessage(authError) && (
+                    <a href={signInHrefForNext(linkNext.signIn)} className="ms-2 font-semibold text-royal hover:underline dark:text-gold">{isAr ? "سجّل دخولك" : "Sign in"}</a>
+                  )}
                 </div>
               )}
 
