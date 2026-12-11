@@ -54,7 +54,8 @@ test("/login reads ?next= through postLoginPath on every success path", () => {
   // sign-in any more (ticket S13): it sends the user to /demo-login.
   // N01-25/26/27: the fallback is the firm dashboard for an active firm
   // member, else getDashboardRoute — `?next=` still wins on both paths.
-  assert.equal((src.match(/postLoginPath\(\s*nextFromUrl\(\),/g) || []).length, 2);
+  // Owner 11-Dec: the password sign-in falls back to the kept choice (keptChoice.ts) when the URL has no next.
+  assert.equal((src.match(/postLoginPath\(\s*nextFromUrl\(\)(?: \?\? keptNext)?,/g) || []).length, 2);
   assert.match(src, /firmLandingFor\(user\.userType, hasFirmMembership\) \?\? getDashboardRoute\(user\.userType\)/);
   assert.match(src, /session\.defaultDashboardPath === FIRM_DASHBOARD_PATH\s*\?\s*FIRM_DASHBOARD_PATH\s*:\s*getDashboardRoute\(session\.userType\)/);
   assert.match(src, /router\.push\("\/demo-login"\);/);
