@@ -520,8 +520,8 @@ function LawyerServicesTable({ isAr }: { isAr: boolean }) {
                     this page cannot see it. So the copy is true in both states:
                     it states the price, never when deduction starts. Nor does
                     it say an unlisted tool has no price: quick-answer,
-                    case-brief, analyze-strength, contract-drafter, communicate
-                    and canvas-card are charged and are not rows here. */}
+                    case-brief, analyze-strength, communicate and canvas-card
+                    are charged and are not rows here. */}
                 <span className="font-bold">{isAr ? "كيف تقرأ الجدول؟" : "How to read this table"}</span><br/>
                 {isAr
                   ? "هذا الجدول قائمة أسعار أدوات المحامي بالنقاط: تكلفة كل تشغيل للأداة."

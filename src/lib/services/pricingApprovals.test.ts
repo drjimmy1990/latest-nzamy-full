@@ -205,7 +205,11 @@ test("task 4: the /pricing price list prints the registry's charge, «قريبا
   // The owner's catalogue keeps every row (owner ٢١٦); only the numbers moved.
   const expected: Array<[string, string[] | "soon" | "free"]> = [
     ["الصائغ القانوني: المذكرات ومذكرات الدفاع واللوائح الاعتراضية", ["legal-drafter"]],
-    ["صياغة العقود وتدقيقها ومصفوفة المخاطر", ["contracts-pro"]],
+    // W-08 (owner package 12-10): one row per contract tool, under its catalog name.
+    ["محترف العقود", ["contracts-pro"]],
+    ["محترف العقود المختصر", ["contract-drafter"]],
+    ["مراجعة العقد بالذكاء الاصطناعي", ["contract-review"]],
+    ["صائغ العقود المبسّط", ["simple-contract"]],
     ["الصياغة من نموذج", "soon"],
     ["فحص المذكرة الشكلي والموضوعي", ["brief-check"]],
     ["مولّد أسئلة الاستجواب", "soon"],
@@ -244,6 +248,39 @@ test("task 4: the /pricing price list prints the registry's charge, «قريبا
   assert.match(pricingCards, /aiToolPriceUnit\(aiTool, "ar"\)/);
   assert.match(pricingCards, /item\.price === "soon"[\s\S]{0,200}قريباً/);
   assert.doesNotMatch(pricingCards, /item\.points|item\.pointsLabel/);
+});
+
+test("W-08: the contract tools' rows are the catalog's names and prices; the negotiator is not sold", async () => {
+  const { AI_TOOL_LABELS_AR } = await import("../ai/toolLabels.ts");
+  const rows = serviceRows();
+  // The owner's list (owner package 12-10, W-08), against the registry the
+  // admin's ai-usage table reads (registryPointsLabel). A repricing fails here
+  // on purpose: the owner's figures are checked, never changed, by this item.
+  const owner: Array<[string, number]> = [
+    ["contracts-pro", 1000],
+    ["contract-drafter", 500],
+    ["contract-review", 250],
+    ["simple-contract", 100],
+  ];
+  for (const [id, points] of owner) {
+    const mine = rows.filter((r) => r.aiTool.includes(id));
+    assert.equal(mine.length, 1, `${id}: one row, and only one`);
+    const [row] = mine;
+    assert.deepEqual(row.aiTool, [id], `${id}: a row of its own, not shared with another tool`);
+    assert.equal(row.name, AI_TOOL_LABELS_AR[id], `${id}: the row is named as the catalog names the tool`);
+    assert.deepEqual(serverRange([id]), [points, points], `${id}: the registry charges the owner's figure`);
+    assert.equal(display.aiToolPointsLabel(id as display.PricedAiToolId, "ar"), points.toLocaleString("ar-SA"), `${id}: the cell`);
+    assert.equal(display.registryPointsLabel(id, "en"), points.toLocaleString("en-US"), `${id}: the ai-usage table`);
+  }
+  // simple-contract is the individual's and the business's tool: the lawyers' list says so.
+  assert.equal(rows.find((r) => r.aiTool.includes("simple-contract"))?.note, "للأفراد والمنشآت");
+  // contract-negotiator: the owner had it removed; its return is open (W-07).
+  assert.ok(!rows.some((r) => r.aiTool.includes("contract-negotiator")), "the negotiator is not sold on /pricing");
+  assert.ok(!rows.some((r) => r.name.includes("مفاوض")), "no negotiator row by name either");
+  const table = lawyers.slice(lawyers.indexOf("export const lawyerServicesTable"), lawyers.indexOf("export const comparisonLawyers"));
+  assert.match(table, /contract-negotiator[^\n]*W-07/, "the table says why the negotiator is left out");
+  // The old one-line «صياغة العقود وتدقيقها …» row is gone from the list (review is its own row).
+  assert.ok(!rows.some((r) => r.name.startsWith("صياغة العقود وتدقيقها")));
 });
 
 test("٢١٦: the comparator and the translator are not priced (both still return canned output)", () => {
