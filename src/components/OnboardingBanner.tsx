@@ -94,7 +94,7 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
     ],
   },
   ngo: {
-    headline: "أهلاً بك في منصة نظامي للمنظمات غير الربحية",
+    headline: "أهلاً بك في منصة نظامي للجمعيات الخيرية",
     body: "اطرح سؤالك القانوني، واحصل على إجابة مستندة إلى الأنظمة السعودية.",
     actions: [
       { label: "سؤال قانوني سريع", href: "/ai/assistant?mode=quick", primary: true },

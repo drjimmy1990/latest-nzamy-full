@@ -145,7 +145,7 @@ const ACCOUNT_BADGE: Record<string, { label: string; cls: string }> = {
   micro:      { label: "منشأة صغيرة",  cls: "bg-amber-500/10 text-amber-600" },
   provider:   { label: "مزوّد خدمة",   cls: "bg-fuchsia-500/10 text-fuchsia-500" },
   government: { label: "جهة حكومية",   cls: "bg-violet-500/10 text-violet-500" },
-  ngo:        { label: "جهة غير ربحية", cls: "bg-violet-500/10 text-violet-500" },
+  ngo:        { label: "جمعية خيرية", cls: "bg-violet-500/10 text-violet-500" },
   guest:      { label: "زائر غير مسجَّل", cls: "bg-slate-500/10 text-slate-500" },
 };
 
