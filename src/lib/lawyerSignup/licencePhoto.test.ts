@@ -138,6 +138,16 @@ test("GET /api/v1/admin/verifications: the badges and licencePhotoOnFile come fr
   assert.ok(!/licencePhotoOnFile[^\n]*licenceImageUrl/.test(src), "never from the signed link");
 });
 
+test("L-20: one source for «licence photo on file» — the payment gate and the dashboard strip read readLicencePhotoOnFile", () => {
+  const gate = read("src/lib/payments/licenceGate.ts");
+  assert.match(gate, /import \{ readLicencePhotoOnFile \} from "\.\.\/lawyerSignup\/licencePhoto\.ts";/);
+  assert.match(gate, /const onFile = await readLicencePhotoOnFile\(admin, userId\);/);
+  assert.ok(!/\.select\("licence_image_path"\)/.test(gate), "no second copy of the rule in the gate");
+  const strip = read("src/app/api/v1/lawyer/signup-verification/status/route.ts");
+  assert.match(strip, /const licenceUploaded = await readLicencePhotoOnFile\(svc, user\.id\);/);
+  assert.ok(!/from\("lawyer_licence_images"\)/.test(strip), "the strip no longer reads the sign-up table alone");
+});
+
 test("PATCH /api/v1/admin/verifications/[id]: approve refuses a lawyer with no photo (422), an unread one (503)", () => {
   const src = read("src/app/api/v1/admin/verifications/[id]/route.ts");
   const approve = src.slice(src.indexOf('if (action === "approve") {'), src.indexOf("// ── Try to update across all profile tables"));

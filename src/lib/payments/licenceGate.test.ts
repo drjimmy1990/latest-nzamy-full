@@ -21,7 +21,9 @@ import {
   licenceFreeCodeDecision,
   licenceGatedPurchase,
   licenceStanding,
+  readLicenceFacts,
 } from "./licenceGate.ts";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const item = (id: string) => PAYABLE_ITEMS[id];
 const facts = (over: Partial<{ userType: string; lawyerStatus: string | null; ownedFirmStatuses: string[]; memberFirmStatuses: string[] }> = {}) => ({
@@ -108,4 +110,56 @@ test("a free activation needs a verified licence (nothing paid to hold): pending
   assert.equal(licenceFreeCodeDecision("lawyer", null).ok, false);
   // l18 review: not submitted stays refused for a free activation (nothing paid to hold)
   assert.equal(licenceFreeCodeDecision("lawyer", facts({ lawyerStatus: null })).ok, false);
+});
+
+// ── L-20 (owner package 12-10): the gate reads the licence photo the way the
+// admin queue does — the profile upload OR a sign-up photo (lawyer_licence_images).
+type FakeRes = { data: unknown; error: { code?: string; message?: string } | null };
+function fakeSvc(tables: Record<string, FakeRes>): SupabaseClient {
+  return {
+    from(table: string) {
+      const res = (): FakeRes => tables[table] ?? { data: null, error: null };
+      const b: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "in", "limit", "order"]) b[m] = () => b;
+      b.maybeSingle = () => Promise.resolve(res());
+      b.then = (ok: (v: FakeRes) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(res()).then(ok, ko);
+      return b;
+    },
+  } as unknown as SupabaseClient;
+}
+const pendingLawyer = (licenceImagePath: string | null, images: FakeRes) =>
+  fakeSvc({
+    lawyer_profiles: { data: { verification_status: "pending", licence_image_path: licenceImagePath }, error: null },
+    firm_profiles: { data: [], error: null },
+    firm_members: { data: [], error: null },
+    lawyer_licence_images: images,
+  });
+const founder = item("lawyer-founder-2026");
+
+test("L-20: a lawyer whose licence photo came with the sign-up is PENDING at checkout — the founder plan goes held", async () => {
+  assert.ok(founder && founder.kind === "membership");
+  const f = await readLicenceFacts(pendingLawyer(null, { data: [{ user_id: "u1" }], error: null }), "u1", "lawyer");
+  assert.equal(f?.licenceSubmitted, true, "the sign-up photo counts");
+  assert.equal(licenceDetail(f), "pending");
+  assert.deepEqual(licenceCheckoutDecision("lawyer", f, { itemKind: founder.kind }), { ok: true, held: true });
+});
+
+test("L-20: the profile upload still counts; no photo anywhere stays «none» (٢٣٩: the founder plan refused)", async () => {
+  const profile = await readLicenceFacts(pendingLawyer("licences/u1/a.jpg", { data: [], error: null }), "u1", "lawyer");
+  assert.equal(profile?.licenceSubmitted, true);
+  const none = await readLicenceFacts(pendingLawyer(null, { data: [], error: null }), "u1", "lawyer");
+  assert.equal(none?.licenceSubmitted, false);
+  assert.equal(licenceDetail(none), "none");
+  const refused = licenceCheckoutDecision("lawyer", none, { itemKind: "membership" });
+  assert.equal(refused.ok, false);
+  if (!refused.ok) assert.equal(refused.error, LICENCE_UNVERIFIED_PURCHASE_AR);
+  // before 20261124_70 the sign-up table is missing: nobody has a sign-up photo
+  const missing = await readLicenceFacts(pendingLawyer(null, { data: null, error: { code: "42P01" } }), "u1", "lawyer");
+  assert.equal(missing?.licenceSubmitted, false);
+});
+
+test("L-20: the sign-up photos unread → the facts are unread (503), never «no licence»", async () => {
+  const f = await readLicenceFacts(pendingLawyer(null, { data: null, error: { code: "XX000", message: "boom" } }), "u1", "lawyer");
+  assert.equal(f, null);
+  assert.deepEqual(licenceCheckoutDecision("lawyer", f, { itemKind: "membership" }), { ok: false, status: 503, error: LICENCE_CHECK_FAILED_AR });
 });
