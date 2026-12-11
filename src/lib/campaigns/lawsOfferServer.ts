@@ -5,7 +5,14 @@ import { getMoyasarConfig } from "@/lib/access-control";
 import { publicVatAnswer, readVatRegistered } from "@/lib/payments/vatStatus";
 import { vatPercentFor } from "@/lib/payments/catalog";
 import { LAWS_OFFER_STAGE1_SETTING_KEY, lawsOfferStageFromSetting, type LawsOfferStageInfo } from "@/lib/campaigns/lawsOfferStage";
-import { LAWS_OFFER_PAID_CHECK_RPC, parseLawsOfferGate, type LawsOfferGate } from "@/lib/campaigns/lawsOfferCheckout";
+import {
+  LAWS_OFFER_PAID_CHECK_RPC,
+  lawsOfferGateAsksPhoto,
+  lawsOfferGateWithLicencePhoto,
+  parseLawsOfferGate,
+  type LawsOfferGate,
+} from "@/lib/campaigns/lawsOfferCheckout";
+import { readLicencePhotoOnFile } from "@/lib/lawyerSignup/licencePhoto";
 
 /**
  * Server reads of the /laws-offer stages (batch l28, Track O).
@@ -17,6 +24,9 @@ import { LAWS_OFFER_PAID_CHECK_RPC, parseLawsOfferGate, type LawsOfferGate } fro
  * readLawsOfferStage — the stage on `now` from that value.
  * readLawsOfferGate — checkout's gates (laws_offer_paid_check, service role):
  *   the parsed answer, or null on an RPC error / an unexpected answer (→ 503).
+ *   Merge review I-3: a «pending» licence with no photo on file reads as
+ *   "none" (lawsOfferGateWithLicencePhoto), so all three callers ask for the
+ *   photo with the verify link instead of «قيد المراجعة».
  * readLawsOfferVatPercent — the VAT the paid stages show (15 once the VAT
  *   number is saved — always in live mode — else 0; an unreadable state shows
  *   15, never a lower price than checkout may charge). The stage API and the
@@ -80,5 +90,8 @@ export async function readLawsOfferGate(admin: SupabaseClient, userId: string): 
     console.error("[payments/checkout] laws_offer_paid_check failed:", error.code);
     return null;
   }
-  return parseLawsOfferGate(data);
+  const gate = parseLawsOfferGate(data);
+  if (!gate) return null;
+  if (!lawsOfferGateAsksPhoto(gate)) return gate;
+  return lawsOfferGateWithLicencePhoto(gate, await readLicencePhotoOnFile(admin, userId).catch(() => null));
 }

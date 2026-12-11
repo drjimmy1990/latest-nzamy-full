@@ -119,3 +119,23 @@ test("merge review I-2: the page forgets the kept choice when a picked plan or c
   assert.match(page, /if \(!keepChoice\(localStorageOrNull\(\), signupNext\) && dropsKeptChoice\(signupNext, entryNext, plansTouched\)\) forgetKeptChoice\(localStorageOrNull\(\)\);/);
   assert.match(page, /\}, \[signupNext, entryNext, plansTouched\]\);/);
 });
+
+test("merge review I-3: on step 5 the licence photo comes first; «أكمل اختيارك» waits until a photo is on file", () => {
+  const page = code(PAGE);
+  assert.match(page, /const \[licenceOnFile, setLicenceOnFile\] = useState\(false\);/);
+  assert.match(page, /<LawyerVerificationPanel isAr=\{isAr\} initialFile=\{licenceFile\} [^>]*onLicenceOnFile=\{setLicenceOnFile\}[^>]*onPhoneUnverified=\{onPhoneUnverified\} \/>/);
+  // the order on the page: the WhatsApp code, the licence panel, then the choice
+  const phone = page.indexOf("<PhoneOtpPanel");
+  const licence = page.indexOf("<LawyerVerificationPanel isAr={isAr}");
+  const card = page.indexOf("<PlansChoiceContinue href={plansContinueHref}");
+  assert.ok(phone > 0 && licence > phone && card > licence, "phone, then licence, then the choice");
+  // a lawyer without a photo on file sees the choice kept, and no button out yet
+  const block = page.slice(page.indexOf("plansWaits && plansContinueHref && ("), card);
+  assert.match(block, /\{needsLicenceProofFor\(providerType\) && !licenceOnFile \? \(/);
+  assert.match(block, /ارفع صورة الترخيص أعلاه أولاً/);
+  assert.match(block, /<bdi>/, "the choice's name (a Latin code) is isolated");
+  const panel = code("src/components/lawyerSignup/LawyerVerificationPanel.tsx");
+  assert.match(panel, /onLicenceOnFile\?: \(onFile: boolean\) => void;/);
+  assert.match(panel, /const licenceOnFile = verifiedNow \|\| state\?\.licenceUploaded === true;/);
+  assert.match(panel, /onLicenceOnFileRef\.current\?\.\(licenceOnFile\);/);
+});

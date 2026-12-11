@@ -51,6 +51,18 @@ export function licencePhotoOnFile(profilePath: unknown, signupPhoto: boolean | 
   return signupPhoto;
 }
 
+/**
+ * Merge review I-3 (L-36 moved the sign-up photo after the account): every
+ * new lawyer starts at 'pending' with no photo. A licence «pending» with NO
+ * photo on file has nothing under review, so it reads as "none" — the rule of
+ * licenceGate.licenceDetail — and the LAWYER30 / welcome-month replies ask
+ * for the photo with the verify link instead of «رخصتك قيد المراجعة». An
+ * unread photo (null) keeps "pending" (B-08: never a guessed «no photo»).
+ */
+export function statusWithLicencePhoto<T extends string | null | undefined>(status: T, photoOnFile: boolean | null): T | "none" {
+  return status === "pending" && photoOnFile === false ? "none" : status;
+}
+
 /** The lawyer's document badges in the queue (moved from the GET route, l27). */
 export function buildLawyerDocs(lp: Record<string, unknown>, licencePhoto: boolean | null): string[] {
   const docs: string[] = [];

@@ -152,6 +152,9 @@ export default function RegisterProviderPage() {
   // account exists) and whether signUp gave a session (e-mail confirmation
   // off) — with one, the verification panel runs right on the last step.
   const [licenceFile, setLicenceFile] = useState<File | null>(null);
+  // Merge review I-3: the licence panel says once a photo is on file; until
+  // then step 5 keeps the plans-step choice but offers no way out to it.
+  const [licenceOnFile, setLicenceOnFile] = useState(false);
   const [signupHasSession, setSignupHasSession] = useState(false);
   // A-10 / E-15 (batch l16): the WhatsApp step of a lawyer runs inline on the
   // last step, so the photo above survives it (a page change lost it before).
@@ -618,7 +621,7 @@ export default function RegisterProviderPage() {
                     <PhoneOtpPanel showSignOut={false} onDone={onPhoneDone} />
                   ) : signupHasSession ? (
                     // l24 (owner ١٣): no redirect while a chosen paid plan's payment waits below.
-                    <LawyerVerificationPanel isAr={isAr} initialFile={licenceFile} fullName={formData.registryFullName?.trim() || null} autoRedirect={!selectedBilling} next={licenceNext} onPhoneUnverified={onPhoneUnverified} />
+                    <LawyerVerificationPanel isAr={isAr} initialFile={licenceFile} fullName={formData.registryFullName?.trim() || null} autoRedirect={!selectedBilling} next={licenceNext} onLicenceOnFile={setLicenceOnFile} onPhoneUnverified={onPhoneUnverified} />
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 text-start text-sm text-ink dark:border-white/10 dark:bg-dark-card dark:text-gray-300">
                       <p>
@@ -649,7 +652,18 @@ export default function RegisterProviderPage() {
                   with the code it carries, or a code's own page. */}
               {plansCategory && plansChoice && step === 5 && signupHasSession && !phoneStepPending && plansWaits && plansContinueHref && (
                 <div className="mt-6">
-                  <PlansChoiceContinue href={plansContinueHref} name={choiceName(plansCategory, plansChoice, isAr ? "ar" : "en") ?? ""} codeOnly={isCodeOnly(plansChoice)} isAr={isAr} />
+                  {needsLicenceProofFor(providerType) && !licenceOnFile ? (
+                    // Merge review I-3: the licence photo first — a button here would invite leaving before it.
+                    <p className="rounded-2xl border border-dashed border-royal/40 p-4 text-start text-xs leading-relaxed text-ink-muted dark:border-gold/30 dark:text-gray-400">
+                      {isAr ? (
+                        <>اختيارك «<bdi>{choiceName(plansCategory, plansChoice, "ar")}</bdi>» محفوظ: ارفع صورة الترخيص أعلاه أولاً، ثم يظهر هنا زر إكماله.</>
+                      ) : (
+                        <>Your choice «<bdi>{choiceName(plansCategory, plansChoice, "en")}</bdi>» is kept: upload your licence photo above first, then the button to finish it appears here.</>
+                      )}
+                    </p>
+                  ) : (
+                    <PlansChoiceContinue href={plansContinueHref} name={choiceName(plansCategory, plansChoice, isAr ? "ar" : "en") ?? ""} codeOnly={isCodeOnly(plansChoice)} isAr={isAr} />
+                  )}
                 </div>
               )}
 

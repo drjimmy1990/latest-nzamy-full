@@ -105,6 +105,7 @@ export function LawyerVerificationPanel({
   fullName = null,
   autoRedirect = true,
   next: nextProp,
+  onLicenceOnFile,
   onPhoneUnverified,
 }: {
   isAr: boolean;
@@ -122,6 +123,11 @@ export function LawyerVerificationPanel({
    * verify page) = this page's own `?next=`.
    */
   next?: string | null;
+  /**
+   * Merge review I-3: told whether a licence photo is on file (or the account
+   * is verified) — the sign-up offers «أكمل اختيارك» only after the photo.
+   */
+  onLicenceOnFile?: (onFile: boolean) => void;
   /**
    * l16 review: the signup page passes this — a phone_unverified refusal
    * then switches its inline WhatsApp step back on (the picked licence photo
@@ -149,6 +155,10 @@ export function LawyerVerificationPanel({
   useEffect(() => {
     onPhoneUnverifiedRef.current = onPhoneUnverified;
   }, [onPhoneUnverified]);
+  const onLicenceOnFileRef = useRef(onLicenceOnFile);
+  useEffect(() => {
+    onLicenceOnFileRef.current = onLicenceOnFile;
+  }, [onLicenceOnFile]);
 
   const applyResponse = useCallback(async (res: Response) => {
     if (res.status === 401) return setLoad({ kind: "signin" });
@@ -225,6 +235,11 @@ export function LawyerVerificationPanel({
   // l24 (owner ١٣): verified or just approved → «تم توثيق حسابك», then on to
   // `?next=` or the dashboard (not while a paid plan's payment waits below).
   const verifiedNow = state?.status === "verified" || state?.status === "approved";
+  // Merge review I-3: a photo on file (or verified) — the sign-up's choice card waits for it.
+  const licenceOnFile = verifiedNow || state?.licenceUploaded === true;
+  useEffect(() => {
+    onLicenceOnFileRef.current?.(licenceOnFile);
+  }, [licenceOnFile]);
   useEffect(() => {
     if (!verifiedNow || !autoRedirect) return;
     const timer = window.setTimeout(() => window.location.assign(afterVerifiedHref(next)), VERIFIED_REDIRECT_MS);
