@@ -35,6 +35,7 @@ import { createClient } from "@/lib/supabase/client";
 import { normalizeSaudiMobile, saudiMobileMessage } from "@/lib/services/saudiMobile";
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
 import { PhoneTakenNotice } from "@/components/auth/PhoneTakenNotice";
+import { FrozenHeldNote } from "@/components/auth/FrozenHeldNote";
 import { isPhoneTakenText } from "@/lib/phoneOtp/confirmedPhone";
 import TermsConsentCheckbox from "@/components/legal/TermsConsentCheckbox";
 import { CURRENT_TERMS_VERSION } from "@/lib/legal/termsVersion";
@@ -1382,6 +1383,8 @@ export default function OnboardingPage() {
                 <div className="mt-8">
                   {/* Owner ٢٣٥ (batch l19): the mobile is used on another account — his sentence and its three links. */}
                   {saveError && isPhoneTakenText(saveError) && <PhoneTakenNotice isAr={isAr} className="mb-4" />}
+                  {/* owner v3 (L-27 reversed): a frozen account keeps its number — say so, with the next steps */}
+                  {saveError && isPhoneTakenText(saveError) && <FrozenHeldNote kind="phone" isAr={isAr} className="mb-4" />}
                   {saveError && !isPhoneTakenText(saveError) && (
                     <div
                       role="alert"
