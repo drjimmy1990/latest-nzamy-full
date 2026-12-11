@@ -251,3 +251,13 @@ test("/register/client: reads next, sends it to /verify-phone, to its sign-in li
   // Google: the stash cookie, redirectTo still bare (pendingPlan.test.ts pins it)
   assert.match(page, /postLoginCookieAssignment\(/);
 });
+
+test("/register/provider: a non-lawyer's WhatsApp code page keeps next; its links and Google carry it", () => {
+  const page = read("../../app/register/provider/page.tsx");
+  assert.match(page, /window\.location\.assign\(verifyPhoneHrefForNext\(signupNext\)\)/);
+  assert.doesNotMatch(page, /assign\("\/verify-phone"\)/);
+  assert.doesNotMatch(page, /href="\/login"|href="\/register"|href="\/register\/client"/);
+  assert.match(page, /postLoginCookieAssignment\(/);
+  // A /pricing plan (no next) reaches the sign-in link as its checkout, as on /register/client.
+  assert.match(page, /signInHrefForNext\(linkNext\.signIn\)/);
+});
