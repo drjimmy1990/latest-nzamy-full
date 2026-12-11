@@ -75,6 +75,29 @@ export function licenceUploadReply(status: number): "apply" | "error" {
   return "error";
 }
 
+/**
+ * L-19 (owner package 12-10): is the e-mail card shown on the verification
+ * panel? The card is the main step when the server asks for the code
+ * (next = "email_otp"), and a fact when the address is confirmed or on a
+ * throwaway domain. Otherwise it was offered to every account not verified
+ * yet while the e-mail channel was on — so a lawyer whose mobile the
+ * WhatsApp code had confirmed was still asked «أرسل الرمز», though that
+ * mobile stands in for the e-mail code (decision.ts, batch l15). No longer:
+ * a confirmed mobile is not offered the code. A reply without phoneVerified
+ * (an older server) reads as not confirmed — the card as before.
+ */
+export function emailCardShown(s: {
+  done: boolean;
+  next: "upload_licence" | "email_otp" | null;
+  phoneVerified?: boolean;
+  email: { verified: boolean; available: boolean; throwaway: boolean };
+}): boolean {
+  if (s.done) return false;
+  if (s.next === "email_otp") return true;
+  if (s.email.verified || s.email.throwaway) return true;
+  return s.email.available && s.phoneVerified !== true;
+}
+
 /** Sign in, then back to the verify page (with its `next`). */
 export function verifyLoginHref(next: string | null): string {
   return `/login?next=${next ? encodeURIComponent(verifyHrefWithNext(next)) : LICENCE_VERIFY_PATH}`;

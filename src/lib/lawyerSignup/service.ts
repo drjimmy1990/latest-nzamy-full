@@ -50,6 +50,12 @@ export type PublicState = {
   holdMessage: string | null;
   practiceKind: "advocate" | "consultant";
   licenceUploaded: boolean;
+  /**
+   * L-19: the mobile was confirmed by the WhatsApp code (profiles.phone_verified_at,
+   * the same read as the decision's phoneOtpVerified). The panel then does not
+   * offer the e-mail code, which this mobile stands in for.
+   */
+  phoneVerified: boolean;
   /** The e-mail code — the one code of the signup (decision ٢٧). */
   email: {
     masked: string | null;
@@ -225,6 +231,7 @@ export async function evaluate(svc: Svc, user: User, opts: { fullName?: string |
     holdMessage: status === "review" ? HOLD_MESSAGE_AR : null,
     practiceKind,
     licenceUploaded: image !== null,
+    phoneVerified,
     email: {
       masked: maskEmail(user.email),
       verified: emailVerified,

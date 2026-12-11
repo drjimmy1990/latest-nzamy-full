@@ -42,6 +42,7 @@ import {
   REVIEW_TITLE_EN,
   VERIFIED_REDIRECT_MS,
   afterVerifiedHref,
+  emailCardShown,
   licenceUploadReply,
   signupNextFrom,
   verifyLoginHref,
@@ -56,6 +57,8 @@ type State = {
   next: "upload_licence" | "email_otp" | null;
   practiceKind: "advocate" | "consultant";
   licenceUploaded: boolean;
+  /** L-19: absent from an older server = not confirmed. */
+  phoneVerified?: boolean;
   email: { masked: string | null; verified: boolean; available: boolean; throwaway: boolean; lastSentAt: string | null };
 };
 
@@ -307,8 +310,9 @@ export function LawyerVerificationPanel({
   const held = state.status === "review";
   const emailStep = state.next === "email_otp";
   // The e-mail card: the main step when the server asks for it; also offered
-  // to a held account (the reviewer then sees a confirmed address).
-  const showEmail = !done && (emailStep || state.email.verified || state.email.throwaway || state.email.available);
+  // to a held account (the reviewer then sees a confirmed address) — but not
+  // to one whose mobile WhatsApp confirmed (L-19, afterVerify.ts).
+  const showEmail = emailCardShown({ done, next: state.next, phoneVerified: state.phoneVerified, email: state.email });
 
   return (
     <div className="space-y-4">
