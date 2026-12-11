@@ -25,7 +25,7 @@ import {
   unreadableBanner,
   type PendingBannerInput,
 } from "./pendingBanner.ts";
-import { LICENCE_VERIFY_PATH, REVIEW_TITLE_AR } from "./afterVerify.ts";
+import { LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const read = (rel: string) => readFileSync(join(ROOT, ...rel.split("/")), "utf8").replace(/\r\n/g, "\n");
@@ -209,4 +209,11 @@ test("B-08: the strip refreshes whenever it could be stale; «أعد المحا�
   assert.ok(c.includes("if (mine === seq.current) setBanner(pendingBannerFromReply(b));"), "an older reply never overwrites a newer one");
   assert.match(c, /\.catch\(\(\) => \{\s*if \(mine === seq\.current\) setBanner\(null\);/, "a failed refetch clears the strip, never keeps a stale «ارفع»");
   assert.match(c, /banner\.stage === "unreadable" \? \(\s*<button type="button" onClick=\{load\}/, "the retry is a button that refetches, not a link");
+});
+
+test("B-08 (owner 12-11 item 3): under review with a photo on file, the strip says the photo is received — the verify page's words", () => {
+  const base = { verificationStatus: "pending", practiceKind: "advocate" as const, decision: "review", lawyer30Open: true };
+  assert.equal(pendingBanner({ ...base, licenceUploaded: true })?.body, REVIEW_BODY_UPLOADED_AR);
+  assert.equal(pendingBanner({ ...base, licenceUploaded: false })?.body, REVIEW_BODY_AR);
+  assert.equal(pendingBanner({ ...base, licenceUploaded: null })?.body, REVIEW_BODY_AR, "an unread photo claims nothing");
 });
