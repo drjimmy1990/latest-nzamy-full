@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTurnstile, type TurnstileControl } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { PhoneTakenNotice } from "@/components/auth/PhoneTakenNotice";
+import { FrozenHeldNote } from "@/components/auth/FrozenHeldNote";
 import { canSubmitWithCaptcha, captchaMessage, captchaSubmitError } from "@/lib/auth/captcha";
 import { translateAuthError } from "@/lib/auth/translateAuthError";
 import { normalizeSaudiMobile } from "@/lib/services/saudiMobile";
@@ -172,6 +173,8 @@ export function SignupPhoneCheckBox({ control, isAr, phone }: { control: SignupP
       <TurnstileWidget control={control.captcha} isAr={isAr} />
       {/* A guest has no session: plain links (nothing to sign out of). */}
       {takenNow && <PhoneTakenNotice isAr={isAr} signOutFirst={false} />}
+      {/* owner v3 (L-27 reversed): a frozen account keeps its number — say so, with the next steps */}
+      {takenNow && <FrozenHeldNote kind="phone" isAr={isAr} />}
       {control.rechecking && (
         <p role="status" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
           {isAr ? "تعذّر إنشاء الحساب — نتحقق الآن من رقم الجوال…" : "The account could not be created — checking the mobile number…"}

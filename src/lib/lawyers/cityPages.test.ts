@@ -147,9 +147,14 @@ test("the gate in code: verified + listed + advocate + lawyer + a known city, pu
   // Nameless → null name (the page prints «محامٍ موثّق»); English name as fallback.
   assert.equal(publicCityLawyer(row({ display_name: " " }))?.name, null);
   assert.equal(publicCityLawyer(row({ display_name: "", display_name_en: "A. Lawyer" }))?.name, "A. Lawyer");
-  // Zero / missing experience is "not recorded".
-  assert.equal(publicCityLawyer(row({}, { years_experience: 0 }))?.yearsExperience, 0);
-  assert.equal(publicCityLawyer(row({}, { years_experience: null }))?.yearsExperience, 0);
+  // L-36 (the user's decision, 12-11): an incomplete profile is not listed —
+  // no years of experience (0 / missing is «not stated»), no specialty, or a
+  // blank city (profileComplete.ts). Before L-36 these were listed with 0.
+  assert.equal(publicCityLawyer(row({}, { years_experience: 0 })), null);
+  assert.equal(publicCityLawyer(row({}, { years_experience: null })), null);
+  assert.equal(publicCityLawyer(row({}, { specialties: [] })), null);
+  assert.equal(publicCityLawyer(row({}, { specialties: null })), null);
+  assert.equal(publicCityLawyer(row({ city: "  " })), null);
 });
 
 test("groupLawyersByCity drops every row the gate refuses", () => {

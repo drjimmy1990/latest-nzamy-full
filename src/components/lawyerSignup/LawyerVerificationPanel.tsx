@@ -51,6 +51,8 @@ import {
   LAWYER_DASHBOARD_HREF,
   LICENCE_ON_PROFILE_ONLY_AR,
   LICENCE_ON_PROFILE_ONLY_EN,
+  LICENCE_STILL_NEEDED_AR,
+  LICENCE_STILL_NEEDED_EN,
   REVIEW_BODY_AR,
   REVIEW_BODY_EN,
   REVIEW_BODY_UPLOADED_AR,
@@ -102,6 +104,8 @@ export function LawyerVerificationPanel({
   initialFile = null,
   fullName = null,
   autoRedirect = true,
+  next: nextProp,
+  onLicenceOnFile,
   onPhoneUnverified,
 }: {
   isAr: boolean;
@@ -113,6 +117,18 @@ export function LawyerVerificationPanel({
    */
   autoRedirect?: boolean;
   /**
+   * Merge review I-1 (L-31 + L-36): where to go once verified. The sign-up
+   * passes its step-4 choice (plansStep.licencePanelNext), which may differ
+   * from the link's `?next=`; null = no next (the dashboard). Absent (the
+   * verify page) = this page's own `?next=`.
+   */
+  next?: string | null;
+  /**
+   * Merge review I-3: told whether a licence photo is on file (or the account
+   * is verified) — the sign-up offers «أكمل اختيارك» only after the photo.
+   */
+  onLicenceOnFile?: (onFile: boolean) => void;
+  /**
    * l16 review: the signup page passes this — a phone_unverified refusal
    * then switches its inline WhatsApp step back on (the picked licence photo
    * stays in the page) instead of leaving for /verify-phone.
@@ -121,7 +137,8 @@ export function LawyerVerificationPanel({
 }) {
   // l24: the page's own `?next=` (read once; the first render is «loading»,
   // the same on the server, so nothing that depends on it is hydrated).
-  const [next] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
+  const [urlNext] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
+  const next = nextProp === undefined ? urlNext : nextProp;
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +155,10 @@ export function LawyerVerificationPanel({
   useEffect(() => {
     onPhoneUnverifiedRef.current = onPhoneUnverified;
   }, [onPhoneUnverified]);
+  const onLicenceOnFileRef = useRef(onLicenceOnFile);
+  useEffect(() => {
+    onLicenceOnFileRef.current = onLicenceOnFile;
+  }, [onLicenceOnFile]);
 
   const applyResponse = useCallback(async (res: Response) => {
     if (res.status === 401) return setLoad({ kind: "signin" });
@@ -214,6 +235,11 @@ export function LawyerVerificationPanel({
   // l24 (owner ١٣): verified or just approved → «تم توثيق حسابك», then on to
   // `?next=` or the dashboard (not while a paid plan's payment waits below).
   const verifiedNow = state?.status === "verified" || state?.status === "approved";
+  // Merge review I-3: a photo on file (or verified) — the sign-up's choice card waits for it.
+  const licenceOnFile = verifiedNow || state?.licenceUploaded === true;
+  useEffect(() => {
+    onLicenceOnFileRef.current?.(licenceOnFile);
+  }, [licenceOnFile]);
   useEffect(() => {
     if (!verifiedNow || !autoRedirect) return;
     const timer = window.setTimeout(() => window.location.assign(afterVerifiedHref(next)), VERIFIED_REDIRECT_MS);
@@ -452,7 +478,7 @@ export function LawyerVerificationPanel({
             <p className="text-sm text-ink-muted dark:text-gray-400">
               {state.licenceOnProfileOnly
                 ? (isAr ? LICENCE_ON_PROFILE_ONLY_AR : LICENCE_ON_PROFILE_ONLY_EN)
-                : isAr ? "ارفع صورة واضحة لترخيص المحاماة (إلزامي)." : "Upload a clear photo of your licence (required)."}
+                : (isAr ? LICENCE_STILL_NEEDED_AR : LICENCE_STILL_NEEDED_EN)}
             </p>
             <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 p-5 hover:border-royal/30 dark:border-white/10 dark:hover:border-gold/30">
               <UploadSimple size={22} className="text-ink-faint dark:text-gray-500" />

@@ -128,6 +128,8 @@ interface Opts {
   campaign?: object | null;
   campaignRead?: { error: { code: string } };
   testAccount?: boolean;
+  /** Merge review I-3: a licence photo on file (default yes — a licence «pending» is then under review). */
+  licencePhoto?: boolean;
 }
 
 function db(o: Opts = {}, over?: FakeHandler) {
@@ -148,6 +150,7 @@ function db(o: Opts = {}, over?: FakeHandler) {
     }
     if (q.op === "rpc" && q.table === TRIAL_REDEEM_FN) return o.trial ?? { data: { ok: false, error: "campaign_closed_or_invalid_coupon" } };
     if (q.op === "rpc" && q.table === "is_test_account") return { data: o.testAccount === true };
+    if (q.table === "lawyer_licence_images") return { data: o.licencePhoto === false ? [] : [{ user_id: USER }] };
     return { data: null };
   });
 }
@@ -358,6 +361,9 @@ test("l20 fixer (review L-1): every refusal of the trial function answers in the
     assert.deepEqual(r, viaCampaign, JSON.stringify(answer));
     assert.equal(notices.length, 0);
   }
+  // merge review I-3: «pending» with no licence photo on file asks for the photo, with the link
+  const noPhoto = await runTrial({ trial: { data: { ok: false, error: "license_verification_required", verification_status: "pending" } }, licencePhoto: false });
+  assert.deepEqual(noPhoto.r, { status: 403, body: { error: LIBRARY_TRIAL_VERIFY_AR, href: LIBRARY_TRIAL_VERIFY_HREF, hrefLabel: TRIAL_VERIFY_LINK_AR } });
   // negative control (run before the fix): the old box answered «invalid» (400) for closed / full / library active
   assert.notEqual(LIBRARY_TRIAL_FULL_AR, COUPON_INVALID_AR);
   // the box's Article 18 words are the campaign's (kept literal for the client box)

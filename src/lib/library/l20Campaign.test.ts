@@ -46,6 +46,8 @@ import {
   LIBRARY_TRIAL_ARTICLE18_AR,
   LIBRARY_TRIAL_CLOSED_AR,
   LIBRARY_TRIAL_UNAVAILABLE_AR,
+  LIBRARY_TRIAL_VERIFY_AR,
+  LIBRARY_TRIAL_VERIFY_HREF,
   LIBRARY_TRIAL_VERIFY_PENDING_AR,
   pickShownCampaign,
   redeemLibraryTrialWith,
@@ -462,4 +464,34 @@ test("checkout step 2t sits before the ordinary coupon (3b) and the audience che
   const at3b = src.indexOf("const priced = await priceWithCoupon(admin, {");
   const atAudience = src.indexOf("if (!buyerAllowed(known, userType)) return fail(403, AUDIENCE_REFUSED_AR);");
   assert.ok(at2t > 0 && at2t < at3b && at2t < atAudience);
+});
+
+test("merge review I-3: a LAWYER30 refusal for a licence «pending» with no photo asks for the photo, with the verify link", async () => {
+  const run = async (photo: { path?: string | null; signup?: boolean; profileError?: boolean }, answer: Record<string, unknown> = { ok: false, error: "license_verification_required", verification_status: "pending" }) => {
+    const calls: FakeQuery[] = [];
+    const admin = fakeDb((q) => {
+      calls.push(q);
+      if (q.op === "rpc" && q.table === "redeem_verified_lawyer_trial_coupon") return { data: answer };
+      if (q.table === "lawyer_profiles") return photo.profileError ? { error: { code: "08006" } } : { data: { licence_image_path: photo.path ?? null } };
+      if (q.table === "lawyer_licence_images") return { data: photo.signup ? [{ user_id: USER }] : [] };
+      return undefined;
+    }).client;
+    const r = await redeemLibraryTrialWith({ admin }, { userId: USER, userType: "lawyer", code: "TRIALCODE30", campaign: CAMPAIGN, labelAr: "x", listNet: 119_900 });
+    return { r, photoReads: calls.filter((q) => q.table === "lawyer_profiles" || q.table === "lawyer_licence_images").length };
+  };
+  // no photo yet: nothing is under review — the upload sentence and the verify link
+  const none = await run({});
+  assert.equal(none.r.status, 403);
+  assert.equal((none.r.body as { error: string }).error, LIBRARY_TRIAL_VERIFY_AR);
+  assert.equal((none.r.body as { verifyHref?: string }).verifyHref, LIBRARY_TRIAL_VERIFY_HREF);
+  // a photo on file (the sign-up photo or the profile one): under review, as before
+  for (const photo of [{ signup: true }, { path: "u/licence.png" }]) {
+    const held = await run(photo);
+    assert.equal((held.r.body as { error: string }).error, LIBRARY_TRIAL_VERIFY_PENDING_AR, JSON.stringify(photo));
+    assert.equal((held.r.body as { verifyHref?: string }).verifyHref, undefined);
+  }
+  // the photo could not be read: «pending» kept, never a guessed «no photo»
+  assert.equal(((await run({ profileError: true })).r.body as { error: string }).error, LIBRARY_TRIAL_VERIFY_PENDING_AR);
+  // any other answer reads no photo
+  assert.equal((await run({}, { ok: false, error: "already_redeemed" })).photoReads, 0);
 });

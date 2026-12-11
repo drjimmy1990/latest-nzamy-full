@@ -23,6 +23,7 @@ import {
 } from "@/lib/founder/founderNotice";
 import { founderDashboardCardView } from "./founderMembershipCardView";
 import { founderOfferCopyFromApi } from "@/lib/offers/offerRules";
+import { LIBRARY_COUNTER_ENDPOINT, parseLibraryCounter, type LibraryCounterReply } from "@/lib/marketing/libraryCounter";
 
 /**
  * The founder campaign card at the top of the lawyer dashboard (owner item
@@ -32,7 +33,9 @@ import { founderOfferCopyFromApi } from "@/lib/offers/offerRules";
  * and — during the campaign — the licence verification, to step aside when
  * «عضويتي المؤسسة» already shows its invite) and remembers a dismissal per
  * phase in localStorage. Loading and failed reads render nothing; demo mode
- * reads nothing.
+ * reads nothing. v3 §8.3 (owner س٣٥, 12-11): during the campaign it also
+ * reads the founder counter (GET /api/v1/public/library-counter) beside the
+ * profile, so its seats are the number the offers card and /pricing show.
  */
 
 const PRICED = founderPriceLine() !== null;
@@ -65,6 +68,8 @@ export default function FounderCampaignNotice({
   const [campaignBody, setCampaignBody] = useState<unknown>(null);
   const [offset, setOffset] = useState(0);
   const [verification, setVerification] = useState<FounderVerification>("loading");
+  // The founder counter (display only); null = not read → no seat number.
+  const [counter, setCounter] = useState<LibraryCounterReply["founder"]>(null);
   const [now, setNow] = useState<number | null>(null);
   // Read once on the client (this component renders nothing on the server).
   const [dismissed, setDismissed] = useState<Set<NoticePhase>>(() =>
@@ -99,9 +104,15 @@ export default function FounderCampaignNotice({
         setRead(w);
 
         if (w.kind === "window" && w.state === "live") {
+          const counterRead = fetch(LIBRARY_COUNTER_ENDPOINT, { headers: { Accept: "application/json" }, signal })
+            .then(async (res) => (res.ok ? parseLibraryCounter(await res.json().catch(() => null)).founder : null))
+            .catch(() => null);
           const p = await fetch("/api/v1/profile", { cache: "no-store", signal });
           const pBody: unknown = await p.json().catch(() => null);
+          const nextCounter = await counterRead;
           if (signal.aborted) return;
+          // Together, so the card appears once, already with its seat number.
+          setCounter(nextCounter);
           setVerification(founderVerificationFromProfile(pBody));
         }
       } catch {
@@ -145,6 +156,7 @@ export default function FounderCampaignNotice({
     inviteShown,
     dismissed,
     copy,
+    counter,
   });
   if (notice.kind === "none") return null;
 

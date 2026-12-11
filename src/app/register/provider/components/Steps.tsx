@@ -27,7 +27,10 @@ import { providerTypes, specializations, freeCardFor } from "../data";
 import { EXPERIENCE_OPTIONS, optionLabel, zipOptions } from "../stableOptions";
 import { getPlanList } from "@/constants/pricingData";
 import { cardLaunch, cardPrice, type LaunchPriceMap } from "@/lib/pricing/cardPrice";
-import { BILLING_LABEL_AR, BILLING_LABEL_EN, type Cycle } from "@/lib/pricing/priceBook";
+import { BILLING_LABEL_AR, BILLING_LABEL_EN, bookEntry, type Cycle } from "@/lib/pricing/priceBook";
+// L-31 (owner package 12-11): the lawyer's and the firm's plans step, two levels.
+import PlansStep from "@/components/pricing/PlansStep";
+import type { PlansCategory, PlansChoice } from "@/lib/pricing/plansStep";
 import {
   FREE_SIGNUP_PLAN,
   planCycleFor,
@@ -40,7 +43,7 @@ import { signupCountry } from "../signupMetadata";
 import { BACKEND_MODE } from "@/lib/runtimeMode";
 import { LawyerRegistryLookup } from "./LawyerRegistryLookup";
 import { LICENCE_ACCEPT, LICENCE_MAX_BYTES, LICENCE_MIME_TYPES } from "@/lib/services/licenceUpload";
-import { signupNameOk } from "../step2Missing";
+import { signupNameOk, step2AsksLicencePhoto, step2AsksProfile } from "../step2Missing";
 import { latinLicenceInput } from "@/lib/forms/latinDigits";
 import { licenceFormatIssue } from "@/lib/lawyerSignup/licenceFormat";
 import { isThrowawayEmail, THROWAWAY_EMAIL_AR } from "@/lib/lawyerSignup/throwawayEmail";
@@ -158,6 +161,12 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
   const arbitratorSpecs = zipOptions(["تجاري","عقاري","عمالي","بنكي","شركات","دولي"], ["Commercial","Real Estate","Labor","Banking","Corporate","International"]);
   const activeSpecs = providerType === "notary" ? notarySpecs : providerType === "tracker" ? trackerSpecs : providerType === "arbitrator" ? arbitratorSpecs : specs;
   const needsLicenceProof = needsLicenceProofFor(providerType);
+  // L-36 (owner package 12-11, owner v3): the lawyer's step 2 is one name
+  // field — the four-part name, in both modes — and the licence number. The
+  // photo is asked once the account exists; the years, the country, the city
+  // and the specialties in «أكمل ملفك» (../step2Missing.ts, ../signupProfile.ts).
+  const asksFourPartName = needsLicenceProof || providerType === "lawyer";
+  const asksProfile = step2AsksProfile(providerType);
   const nameTouched = Boolean(data.registryFullName);
   const nameOk = signupNameOk(data);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -168,7 +177,10 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
         {isAr ? "معلوماتك المهنية" : "Your Professional Information"}
       </h2>
       <p className="mt-2 text-sm text-ink-muted dark:text-gray-400">
-        {isAr ? "هذه المعلومات ستظهر في ملفك الشخصي للعملاء" : "This information will appear in your public profile for clients"}
+        {/* Merge review M-11: the lawyer's step 2 (four-part name, licence number) is for the licence check, not his public profile. */}
+        {isAr
+          ? (asksProfile ? "هذه المعلومات ستظهر في ملفك الشخصي للعملاء" : "نتحقق بهذه البيانات من رخصتك، ولا تظهر للعملاء.")
+          : asksProfile ? "This information will appear in your public profile for clients" : "We check your licence with these details; clients do not see them."}
       </p>
       <div className="mt-8 space-y-4">
         {isFirm ? (
@@ -201,7 +213,7 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
               )}
             </fieldset>
           </div>
-        ) : (
+        ) : providerType !== "lawyer" ? (
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">{isAr ? "الاسم الأول" : "First Name"}</label>
@@ -212,12 +224,13 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
               <input type="text" placeholder={isAr ? "الأحمدي" : "Smith"} value={data.lastName || ""} onChange={e => onChange("lastName", e.target.value)} className={inputBase} />
             </div>
           </div>
-        )}
+        ) : null}
 
         {/* Owner decision ٢٠: the four-part name exactly as on the licence
             (lawyer and consultant, Supabase mode). Compared with the lawyers'
-            registry on the server after signup. */}
-        {needsLicenceProof && (
+            registry on the server after signup. L-36: the lawyer's only name
+            field, so it is shown to him in demo mode too. */}
+        {asksFourPartName && (
           <div>
             <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">{isAr ? "الاسم الرباعي كما في الترخيص" : "Four-part name as on the licence"}</label>
             <input
@@ -260,8 +273,10 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
 
         {/* Owner decision ٢٠: a photo of the licence is mandatory. Kept in
             memory and uploaded to the private bucket right after the account
-            is created (or on /register/provider/verify after sign-in). */}
-        {needsLicenceProof && (
+            is created (or on /register/provider/verify after sign-in).
+            L-36 (owner v3): the consultant's only — the lawyer picks his
+            photo in the verification step, once the account exists. */}
+        {step2AsksLicencePhoto(providerType, needsLicenceProof) && (
           <div>
             <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">
               {isAr ? "صورة الترخيص (إلزامية)" : "Licence photo (required)"}
@@ -339,6 +354,19 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
           </div>
         )}
 
+        {/* L-36 (owner package 12-11): where the lawyer's moved fields went. */}
+        {!asksProfile && (
+          <p className="rounded-xl border border-slate-200 bg-white p-3 text-xs leading-6 text-ink-muted dark:border-white/10 dark:bg-dark-card dark:text-gray-400">
+            {isAr
+              ? "ستُطلب صورة الترخيص بعد إنشاء الحساب لإكمال التوثيق. المدينة والتخصصات وسنوات الخبرة تُضاف من «أكمل ملفك» في لوحة التحكم، ولا يظهر ملفك في دليل المحامين قبل إكمالها."
+              : "The licence photo is asked once the account is created, to complete verification. The city, specialties and years of experience are added under “Complete your profile” in the dashboard; your profile is not listed in the lawyers' directory until they are."}
+          </p>
+        )}
+
+        {/* L-36: the years, the country, the city and the specialties — every
+            card but the lawyer's (step2AsksProfile). */}
+        {asksProfile && (
+          <>
         <div>
           <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">{isAr ? "سنوات الخبرة" : "Years of Experience"}</label>
           <select value={data.experience || ""} onChange={e => onChange("experience", e.target.value)} className={`${inputBase} cursor-pointer`}>
@@ -431,6 +459,8 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
             })}
           </div>
         </div>
+        )}
+          </>
         )}
       </div>
     </motion.div>
@@ -587,10 +617,13 @@ function signupCards(providerType: ProviderType, isAr: boolean, cycle: Cycle, la
   return cards;
 }
 
-/** The name step 5 shows for the chosen card (the plan's name on /pricing). */
+/**
+ * The name step 5 shows for the chosen card (the plan's name on /pricing).
+ * L-31: a library pass is on no role's /pricing tab — its book name.
+ */
 export function signupPlanName(providerType: ProviderType, planId: string, isAr: boolean): string {
   if (planId === FREE_SIGNUP_PLAN || !providerType) return freeCardFor(providerType, isAr).name;
-  return getPlanList(providerPlanAudience(providerType), isAr).find((p) => p.id === planId)?.name ?? planId;
+  return getPlanList(providerPlanAudience(providerType), isAr).find((p) => p.id === planId)?.name ?? (isAr ? bookEntry(planId)?.labelAr : undefined) ?? planId;
 }
 
 export function Step4({
@@ -713,6 +746,41 @@ export function Step4({
   );
 }
 
+// ─── Step 4 (lawyer, law firm): the plans step ────────────────────────────────
+// L-31 (owner package 12-11): two levels — what he wants, then its duration,
+// team size or point pack — and the guest code box (src/lib/pricing/plansStep.ts,
+// src/components/pricing/PlansStep.tsx). The other roles keep Step4 above.
+export function Step4Plans({
+  isAr,
+  category,
+  choice,
+  entryChoice,
+  onChoice,
+}: {
+  isAr: boolean;
+  category: PlansCategory;
+  choice: PlansChoice;
+  entryChoice: PlansChoice | null;
+  onChoice: (choice: PlansChoice) => void;
+}) {
+  return (
+    <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ type: "spring", stiffness: 300, damping: 28 }}>
+      <h2 className="font-brand text-2xl font-bold text-ink">
+        {isAr ? "اختر باقتك" : "Choose Your Plan"}
+      </h2>
+      <p className="mt-2 mb-5 text-sm text-ink-muted dark:text-gray-400">
+        {isAr
+          ? "يبدأ حسابك مجانيًا، ويبدأ اشتراك الباقة المدفوعة بعد إتمام الدفع"
+          : "Your account starts free; a paid plan starts once it is paid"}
+      </p>
+      <PlansStep category={category} isAr={isAr} choice={choice} entryChoice={entryChoice} onChoice={onChoice} />
+      <p className="mt-4 text-center text-xs text-ink-faint dark:text-gray-500">
+        {isAr ? "لا يلزم بطاقة ائتمانية للحساب المجاني" : "No credit card required for the free account"}
+      </p>
+    </motion.div>
+  );
+}
+
 // ─── Step 5: Success ──────────────────────────────────────────────────────────
 export function Step5({ isAr, providerType, selectedPlan, verificationOwnsStatus = false }: { isAr: boolean; providerType: ProviderType; selectedPlan: string; verificationOwnsStatus?: boolean }) {
   const typeLabel = {
@@ -730,8 +798,9 @@ export function Step5({ isAr, providerType, selectedPlan, verificationOwnsStatus
   const planLabel = signupPlanName(providerType, selectedPlan, isAr);
   const paidChosen = selectedPlan !== FREE_SIGNUP_PLAN;
   // A paid plan is chosen, not bought: it starts once it is paid.
-  const planSentenceAr = paidChosen ? `، واخترت «${planLabel}» ويبدأ اشتراكها بعد إتمام الدفع` : " بالحساب المجاني";
-  const planSentenceEn = paidChosen ? `; you chose «${planLabel}», which starts once it is paid` : " on the free account";
+  // Merge review M-2: neutral — a point pack or the free library month is not a subscription.
+  const planSentenceAr = paidChosen ? `، واخترت «${planLabel}» ويُفعَّل بعد إتمام الطلب` : " بالحساب المجاني";
+  const planSentenceEn = paidChosen ? `; you chose «${planLabel}», activated once the order is complete` : " on the free account";
 
   // Smart redirect: go to the correct dashboard based on provider type
   const dashboardHref: Record<string, string> = {

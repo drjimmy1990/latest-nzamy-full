@@ -10,6 +10,7 @@ import {
   refusedSettingsTab,
   selectSettingsTab,
 } from "./settingsActiveTab";
+import { builtSettingsTabs } from "./settingsBuiltTabs";
 
 // ── Tab definition ────────────────────────────────────────────────────
 export interface SettingsTabDef {
@@ -103,12 +104,14 @@ export function useSettingsTabs() {
     [userType, tier, subRole, businessRole, governmentRole, affiliationRole, membershipState],
   );
 
+  // ح٢٢ (owner package v3): a tab whose panel is not built is not shown
+  // (settingsBuiltTabs.ts); a ?tab= link to one opens the first shown tab.
   const tabs = useMemo(
     () =>
-      policy.visibleTabs
+      builtSettingsTabs(policy.visibleTabs, userType)
         .map((id) => SETTINGS_TABS[id])
         .filter((tab): tab is SettingsTabDef => Boolean(tab)),
-    [policy],
+    [policy, userType],
   );
   const tabIds = useMemo(() => tabs.map((tab) => tab.id as string), [tabs]);
   const tabKey = tabIds.join("|");

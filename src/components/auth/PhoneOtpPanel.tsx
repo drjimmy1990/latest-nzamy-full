@@ -28,6 +28,7 @@ import { createClient } from "@/lib/supabase/client";
 import { PHONE_SEND_FAILED_AR } from "@/lib/phoneOtp/phoneOtpRules";
 import { PHONE_TAKEN_CODE } from "@/lib/phoneOtp/confirmedPhone";
 import { PhoneTakenNotice } from "@/components/auth/PhoneTakenNotice";
+import { FrozenHeldNote } from "@/components/auth/FrozenHeldNote";
 import { sanitizePhoneDigits } from "@/lib/services/saudiMobile";
 
 type Status = {
@@ -358,6 +359,8 @@ export function PhoneOtpPanel({
             )}
 
             {message?.taken && <PhoneTakenNotice isAr={isAr} />}
+            {/* owner v3 (L-27 reversed): a frozen account keeps its number — say so, with the next steps */}
+            {message?.taken && <FrozenHeldNote kind="phone" isAr={isAr} />}
 
             {message && !message.taken && (
               <p

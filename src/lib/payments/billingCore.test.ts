@@ -127,7 +127,7 @@ test("card lookup failures and thrown errors are logged once by code", async (t)
   logBillingError("TEST_ROUTE_1");
   assert.equal(logged(log).split("TEST_ROUTE_1").length - 1, 1);
 });
-test("receipt: the order through RLS, then only metadata->payment_method and ->seller_snapshot through the service client", async () => {
+test("receipt: the order through RLS, then only metadata->payment_method, ->coupon, ->founder_discount and ->seller_snapshot through the service client", async () => {
   const rls = fakeDb(() => ({ data: { id: CARD, status: "paid" } }));
   const admin = fakeDb(q => ({ data: q.table === "payment_orders" ? { payment_method: { last_four: "1111", type: "creditcard" } } : { value: {} } }));
   const result = await readReceiptWith(rls.client, admin.client, USER, CARD);
@@ -136,12 +136,47 @@ test("receipt: the order through RLS, then only metadata->payment_method and ->s
   assert.ok(has(rls.log[0], "eq", "user_id", USER) && has(rls.log[0], "eq", "id", CARD));
   assert.ok(rls.log[0].columns && !/\bmetadata\b/.test(rls.log[0].columns));
   const meta = admin.log.find(q => q.table === "payment_orders");
-  assert.equal(meta?.columns, "payment_method:metadata->payment_method,seller_snapshot:metadata->seller_snapshot");
+  // L-09 (v3 12-11): the order's discount (coupon / founder) beside the card digits, never the whole metadata
+  assert.equal(meta?.columns, "payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,seller_snapshot:metadata->seller_snapshot");
   assert.ok(meta && has(meta, "eq", "user_id", USER) && has(meta, "eq", "id", CARD));
   assert.ok(admin.log.some(q => q.table === "platform_settings"));
   assert.ok(result.order);
   assert.equal(result.order.last_four, "1111");
   assert.ok(!JSON.stringify(result).includes("creditcard"));
+});
+test("L-09: the receipt carries the order's discount as numbers and the code only — never the coupon id or other metadata", async () => {
+  const COUPON_ID = "33333333-3333-4333-8333-333333333333";
+  const rls = fakeDb(() => ({ data: { id: CARD, status: "paid", net_halalas: 341100 } }));
+  const admin = fakeDb(q => ({
+    data: q.table === "payment_orders"
+      ? { payment_method: { last_four: "1111" }, coupon: { id: COUPON_ID, code: "TESTCODE10", discount_halalas: 37900, list_net_halalas: 379000 }, user_email: "x@example.test" }
+      : { value: {} },
+  }));
+  const r = await readReceiptWith(rls.client, admin.client, USER, CARD);
+  assert.deepEqual(r.discount, { kind: "coupon", code: "TESTCODE10", listNetHalalas: 379000, discountHalalas: 37900 });
+  assert.ok(r.order && !("coupon" in r.order) && !("founder_discount" in r.order), "the discount never rides on the order object");
+  assert.ok(!JSON.stringify(r).includes(COUPON_ID) && !JSON.stringify(r).includes("x@example.test"));
+  // a failed masked read: no discount (and the receipt still shows)
+  const broken = fakeDb(q => q.table === "payment_orders" ? { error: { code: "TEST_META_2" } } : { data: { value: {} } });
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const b = await readReceiptWith(rls.client, broken.client, USER, CARD);
+    assert.ok(b.order);
+    assert.equal(b.discount, null);
+  } finally {
+    console.error = quiet;
+  }
+  // the staff invoice reads it in its one service query
+  const staff = fakeDb(q => ({
+    data: q.table === "payment_orders"
+      ? { id: CARD, status: "paid", net_halalas: 322150, founder_discount: { pct: 15, discount_halalas: 56850, list_net_halalas: 379000 }, coupon: null }
+      : { value: {} },
+  }));
+  const s = await readOrderAsStaffWith(staff.client, CARD);
+  assert.deepEqual(s.discount, { kind: "founder", code: null, listNetHalalas: 379000, discountHalalas: 56850 });
+  assert.ok(s.order && !("coupon" in s.order) && !("founder_discount" in s.order));
+  assert.match(staff.log.find(x => x.table === "payment_orders")?.columns ?? "", /,coupon:metadata->coupon,founder_discount:metadata->founder_discount,seller_snapshot:metadata->seller_snapshot$/);
 });
 test("receipt: an absent order stops at the RLS read; a failed card-details read degrades, not fails", async (t) => {
   const log = errors(t);

@@ -24,9 +24,11 @@ import {
   LICENCE_HELD_SUBMIT_FIRM_NOTE_AR,
   LICENCE_HELD_SUBMIT_NOTE_AR,
   licenceCheckoutDecision,
+  licenceFreeCodeDecision,
   licenceGatedPurchase,
   readLicenceFacts,
 } from "@/lib/payments/licenceGate";
+import { freeCodeNoteFromDecision, libraryTrialNoteFor, type FreeActivationNote } from "@/lib/payments/freeActivationNote";
 import { readConsultantStanding } from "@/lib/auth/consultantScopeServer";
 import { buyerAllowed, formatHalalas, quote, quoteLawsOffer, resolveItem, sellableItem, vatPercentFor } from "@/lib/payments/catalog";
 import { LAWS_OFFER_ITEM_ID, isPaidStage, type LawsOfferPaidStage } from "@/lib/campaigns/lawsOfferStage";
@@ -146,7 +148,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   const item = (isLawsOffer ? resolveItem(parsed.itemId) : sellableItem(parsed.itemId))!;
   // l20 (LAWYER30 v3.4): `&coupon=` pre-fills the code box and applies it once
   // (the one-click link of the free month, libraryTrialCheckoutHref); kept
-  // through the sign-in redirect. Only a well-formed code is read.
+  // through the sign-in redirect. Only a well-formed code is read. v3 §8
+  // (12-11): the form writes an accepted code here and takes a removed or
+  // used one out (checkoutCouponUrl.ts), so a refresh keeps the box as it was.
   const initialCoupon = normalizeCouponCode(typeof sp.coupon === "string" ? sp.coupon : null);
   const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}`;
 
@@ -217,6 +221,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // approval; an unverified one is sent to verify first (the POST's rule,
   // checkoutCore step 2d); a failed read refuses too, never a guess.
   let licenceHeldNote: string | null = null;
+  // v3 §8 row 7: what a 100 % code would get here (licenceFreeCodeDecision, the activation's rule)
+  let freeCodeNote: FreeActivationNote | null = null;
   if (userType && licenceGatedPurchase(item, userType)) {
     let facts: Awaited<ReturnType<typeof readLicenceFacts>> = null;
     try {
@@ -232,6 +238,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         ? userType === "firm" ? LICENCE_HELD_SUBMIT_FIRM_NOTE_AR : LICENCE_HELD_SUBMIT_NOTE_AR
         : LICENCE_HELD_NOTE_AR;
     }
+    freeCodeNote = freeCodeNoteFromDecision(licenceFreeCodeDecision(userType, facts));
   }
 
   // The price the POST will charge now: the launch price while its campaign
@@ -344,6 +351,28 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     }
   }
 
+  // v3 §8 row 7 (12-11): the free month's note in the code box is the redemption's own answer for
+  // this account — verified: now; under review: after the approval; not submitted: the step and its
+  // link; not a practising lawyer: Article 18. A failed read: the condition only (freeActivationNoteFor).
+  let trialNote: FreeActivationNote | null = null;
+  if (userType && item.kind === "library" && couponFieldShown(item, couponsReady)) {
+    if (userType !== "lawyer") {
+      trialNote = libraryTrialNoteFor(userType, null);
+    } else {
+      try {
+        const { data: lawyerRow, error: lawyerErr } = await (await createServiceClient())
+          .from("lawyer_profiles")
+          .select("practice_kind, verification_status")
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (lawyerErr) console.warn("[checkout] reading the licence for the free month's note failed:", lawyerErr.code);
+        else trialNote = libraryTrialNoteFor(userType, lawyerRow as { practice_kind?: unknown; verification_status?: unknown } | null);
+      } catch {
+        trialNote = null;
+      }
+    }
+  }
+
   return (
     <Shell>
       {/* l9 (owner register 14 item 20, file 16): the active offer at the top
@@ -403,8 +432,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         </HideWhenActivated>
 
         <div className="mt-7">
+          {/* v3 §8 (12-11): keyed on the item and billing only — the form writes its own
+              code to `coupon=`, and a new code from a link is a new prop it previews */}
           <MoyasarCheckout
-            key={`${parsed.itemId}|${parsed.billing}|${initialCoupon ?? ""}`}
+            key={`${parsed.itemId}|${parsed.billing}`}
             itemId={parsed.itemId}
             billing={parsed.billing}
             couponsEnabled={couponFieldShown(item, couponsReady)}
@@ -412,6 +443,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             founderTermsVersion={item.kind === "membership" ? FOUNDER_TERMS_VERSION : null}
             captchaRequired={item.kind === "membership"}
             refusedAr={upgradeRefusal}
+            freeActivationNotes={{ trial: trialNote, code: freeCodeNote }}
           />
         </div>
 

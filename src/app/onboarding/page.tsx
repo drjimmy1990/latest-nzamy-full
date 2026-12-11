@@ -35,6 +35,7 @@ import { createClient } from "@/lib/supabase/client";
 import { normalizeSaudiMobile, saudiMobileMessage } from "@/lib/services/saudiMobile";
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
 import { PhoneTakenNotice } from "@/components/auth/PhoneTakenNotice";
+import { FrozenHeldNote } from "@/components/auth/FrozenHeldNote";
 import { isPhoneTakenText } from "@/lib/phoneOtp/confirmedPhone";
 import TermsConsentCheckbox from "@/components/legal/TermsConsentCheckbox";
 import { CURRENT_TERMS_VERSION } from "@/lib/legal/termsVersion";
@@ -120,7 +121,7 @@ const userTypeOptions = {
     { id: "company",    icon: Buildings,   label: "شركة / مؤسسة",   desc: "شركة تجارية أو مؤسسة خاصة" },
     { id: "micro",      icon: Storefront,  label: "مؤسسة / منشأة",    desc: "محل تجاري أو مؤسسة فردية أو مطعم" },
     { id: "government", icon: Bank,        label: "جهة حكومية",      desc: "وزارة أو هيئة أو مؤسسة حكومية" },
-    { id: "ngo",        icon: Handshake,   label: "جمعية / منظمة",   desc: "منظمة غير ربحية أو جمعية أهلية" },
+    { id: "ngo",        icon: Handshake,   label: "جمعية خيرية",   desc: "جمعية خيرية أو أهلية" },
     { id: "lawyer",     icon: Gavel,       label: "محامي / مستشار",   desc: "ممارس قانوني مرخّص" },
     { id: "firm",       icon: Scales,      label: "شركة محاماة",     desc: "مكتب أو شركة محاماة" },
     // The three service-provider kinds. Labels and descriptions are the ones
@@ -1382,6 +1383,8 @@ export default function OnboardingPage() {
                 <div className="mt-8">
                   {/* Owner ٢٣٥ (batch l19): the mobile is used on another account — his sentence and its three links. */}
                   {saveError && isPhoneTakenText(saveError) && <PhoneTakenNotice isAr={isAr} className="mb-4" />}
+                  {/* owner v3 (L-27 reversed): a frozen account keeps its number — say so, with the next steps */}
+                  {saveError && isPhoneTakenText(saveError) && <FrozenHeldNote kind="phone" isAr={isAr} className="mb-4" />}
                   {saveError && !isPhoneTakenText(saveError) && (
                     <div
                       role="alert"

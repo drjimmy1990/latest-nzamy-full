@@ -2,6 +2,12 @@
 -- Migration: 20270105_10_l27_frozen_identity_release.sql
 --            (owner package 12-10, L-27; verify id: l27_frozen_identity_release)
 -- =============================================================================
+-- SUPERSEDED by 20270107_40_l27_freeze_keeps_identity.sql (owner v3 12-11, L-27
+--   reversed): a freeze KEEPS the mobile and the licence number. NEVER re-run
+--   this file after 20270107_40 — its trigger and its backfill would release
+--   every open admin freeze again. Kept for history and for fresh databases
+--   (20270107_40 needs its column and functions).
+-- =============================================================================
 -- PURPOSE
 --   The admin's «حذف» is a 60-day freeze (20261026_70). The frozen account kept
 --   its mobile and its licence number reserved, so the same person could not

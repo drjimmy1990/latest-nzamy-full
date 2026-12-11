@@ -42,7 +42,7 @@ const BASE_LABEL_AR: Record<string, string> = {
   micro: "منشأة صغيرة",
   provider: "مزوّد خدمة",
   government: "جهة حكومية",
-  ngo: "منظمة غير ربحية",
+  ngo: "جمعية خيرية", // owner-approved label (ح١٩, package v3 12-11)
   admin: "مسؤول",
 };
 

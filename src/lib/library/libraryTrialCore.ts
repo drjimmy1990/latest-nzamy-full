@@ -35,6 +35,7 @@ import { COUPON_INVALID_AR, COUPON_NOT_FOR_ITEM_AR } from "../payments/couponRul
 import { USER_TYPE_TO_AUDIENCE } from "../pricing/audienceForUserType.ts";
 import { LICENCE_VERIFY_HREF } from "../auth/verifiedProvider.ts";
 import { isPaidStage, type LawsOfferStage } from "../campaigns/lawsOfferStage.ts";
+import { readLicencePhotoOnFile, statusWithLicencePhoto } from "../lawyerSignup/licencePhoto.ts";
 
 /** The campaign's plan — the only item the code applies to (spec §2.1). */
 export const LIBRARY_TRIAL_PLAN_REF = "lib-m1";
@@ -385,7 +386,14 @@ export async function redeemLibraryTrialWith(deps: LibraryTrialDeps, input: Libr
       if (!MISSING.has(error.code ?? "")) console.error("[library-trial] redeem failed:", error.code);
       return fail(503, LIBRARY_TRIAL_UNAVAILABLE_AR);
     }
-    return libraryTrialReplyFromAnswer(data, { userType: input.userType, labelAr: input.labelAr, listNet: input.listNet });
+    // Merge review I-3: «pending» with no licence photo on file asks for the
+    // photo (with the verify link), not «قيد المراجعة» (statusWithLicencePhoto).
+    const a = data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
+    const answer =
+      a && a.error === "license_verification_required" && a.verification_status === "pending"
+        ? { ...a, verification_status: statusWithLicencePhoto("pending", await readLicencePhotoOnFile(deps.admin, input.userId).catch(() => null)) }
+        : data;
+    return libraryTrialReplyFromAnswer(answer, { userType: input.userType, labelAr: input.labelAr, listNet: input.listNet });
   } catch {
     return fail(503, LIBRARY_TRIAL_UNAVAILABLE_AR);
   }

@@ -29,7 +29,7 @@ import { useTheme } from "@/components/ThemeProvider";
 
 import { ProviderType, Step } from "./types";
 import { trackEventOnce } from "@/lib/analytics/track";
-import { StepIndicator, Step1, Step2, Step3, Step4, Step5, needsLicenceProofFor, signupPlanName } from "./components/Steps";
+import { StepIndicator, Step1, Step2, Step3, Step4, Step4Plans, Step5, needsLicenceProofFor, signupPlanName } from "./components/Steps";
 // L-17 (owner package 12-10): step 2 names what it still lacks.
 import { STEP2_MISSING_TITLE_AR, STEP2_MISSING_TITLE_EN, step2GapLabel, step2Missing } from "./step2Missing";
 // S1-a (owner package 12-10): step 3 too.
@@ -42,9 +42,10 @@ import {
   CONSULTANT_COUNTRY,
   providerSignupMetadata,
   firmKindMetadata,
-  signupCountry,
   type ProviderTypeId,
 } from "./signupMetadata";
+// L-36 (owner package 12-11): the name and profile part of the sign-up.
+import { signupProfileMetadata } from "./signupProfile";
 import { setDemoSession, getPermissions } from "@/hooks/useUser";
 import type { UserSession, UserType } from "@/hooks/useUser";
 import { createClient } from "@/lib/supabase/client";
@@ -60,6 +61,7 @@ import { isAccountExistsMessage, translateAuthError } from "@/lib/auth/translate
 import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { SignupPhoneCheckBox, useSignupPhoneCheck } from "@/components/auth/SignupPhoneCheck";
+import { FrozenHeldNote } from "@/components/auth/FrozenHeldNote";
 import { signupFailureNext } from "@/lib/phoneOtp/signupPhoneCheck";
 import TermsConsentCheckbox from "@/components/legal/TermsConsentCheckbox";
 import { CURRENT_TERMS_VERSION } from "@/lib/legal/termsVersion";
@@ -79,7 +81,26 @@ import SignupPlanNextStep from "@/components/pricing/SignupPlanNextStep";
 // Owner 11-Dec: the visitor's choice (`?next=`) survives the sign-up.
 import { nextForPlan, signInHrefForNext, verifyPhoneHrefForNext, withNext } from "@/lib/auth/signupNext";
 import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
-import { keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
+import { forgetKeptChoice, keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
+// L-31 (owner package 12-11): a lawyer's or a law firm's plans step, two levels.
+import {
+  NO_PLANS_CHOICE,
+  choiceFromEntry,
+  choiceName,
+  choiceWaits,
+  dropsKeptChoice,
+  effectiveNext,
+  isCodeOnly,
+  licencePanelNext,
+  nextForChoice,
+  plansCategoryFor,
+  plansChoiceReady,
+  plansEntryFrom,
+  waitingBilling,
+  type PlansCategory,
+  type PlansChoice,
+} from "@/lib/pricing/plansStep";
+import { PlansChoiceContinue } from "@/components/pricing/PlansStep";
 
 // `?type=` from a /pricing CTA (e.g. /register/provider?type=consultant)
 // preselects that card. A value that names no card (the other provider CTAs
@@ -121,8 +142,10 @@ export default function RegisterProviderPage() {
   const [step, setStep] = useState<Step>(1);
   const [providerType, setProviderType] = useState<ProviderType>(null);
   // LIVE-03 (batch l18): the free card is the default — nothing paid is
-  // preselected; a plan from /pricing (?plan=) preselects itself.
-  const [selectedPlan, setSelectedPlan] = useState<string>(FREE_SIGNUP_PLAN);
+  // preselected; a plan from /pricing (?plan=) preselects itself. The old
+  // step 4's pick (the roles other than lawyer and firm); `selectedPlan`
+  // below is what the sign-up records for every role.
+  const [pickedPlan, setSelectedPlan] = useState<string>(FREE_SIGNUP_PLAN);
   const [planCycle, setPlanCycle] = useState<Cycle>("yearly");
   const [selectedSpecs, setSelectedSpecs] = useState<string[]>([]); // lifted state
   const [formData, setFormData] = useState<Record<string, string>>({});
@@ -130,6 +153,9 @@ export default function RegisterProviderPage() {
   // account exists) and whether signUp gave a session (e-mail confirmation
   // off) — with one, the verification panel runs right on the last step.
   const [licenceFile, setLicenceFile] = useState<File | null>(null);
+  // Merge review I-3: the licence panel says once a photo is on file; until
+  // then step 5 keeps the plans-step choice but offers no way out to it.
+  const [licenceOnFile, setLicenceOnFile] = useState(false);
   const [signupHasSession, setSignupHasSession] = useState(false);
   // A-10 / E-15 (batch l16): the WhatsApp step of a lawyer runs inline on the
   // last step, so the photo above survives it (a page change lost it before).
@@ -146,18 +172,40 @@ export default function RegisterProviderPage() {
   // l24 (owner ١٣): `?next=` (the library-trial register link sends
   // /laws-offer), kept for the verify page. Read once; it is only shown on
   // step 5, never in the server-rendered step 1.
-  const [signupNext] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
+  const [entryNext] = useState<string | null>(() => (typeof window === "undefined" ? null : signupNextFrom(window.location.search)));
+  // L-31 (owner package 12-11): a lawyer or a law firm chooses on the plans
+  // step (src/lib/pricing/plansStep.ts). The link's own choice (its next, or
+  // /pricing's ?plan=) is preselected, and its next passes on unchanged until
+  // the visitor changes the choice; a change becomes that choice's checkout
+  // (with its code), and free drops it. Kept per card: another card starts
+  // from the link again.
+  const plansCategory = plansCategoryFor(providerType);
+  const [plansEntry] = useState<{ plan: string | null; billing: string | null }>(() =>
+    typeof window === "undefined" ? { plan: null, billing: null } : plansEntryFrom(window.location.search),
+  );
+  const plansEntryChoice = plansCategory ? choiceFromEntry(plansCategory, { next: entryNext, ...plansEntry }) : null;
+  const [plansPicked, setPlansPicked] = useState<{ category: PlansCategory; choice: PlansChoice } | null>(null);
+  const plansChoice = plansCategory ? (plansPicked?.category === plansCategory ? plansPicked.choice : plansEntryChoice ?? NO_PLANS_CHOICE) : null;
+  const choosePlans = (choice: PlansChoice) => {
+    if (plansCategory) setPlansPicked({ category: plansCategory, choice });
+  };
+  // The next this sign-up hands on: the code page, the licence page, the
+  // kept choice and the links below all read it.
+  const signupNext = plansCategory && plansChoice ? effectiveNext(entryNext, plansChoice, plansEntryChoice, plansCategory) : entryNext;
   // Owner 11-Dec: the links that leave this form (chooser, client form,
   // sign-in) carry the same next; the sign-in link, with no next, the
   // checkout of a /pricing plan (nextForPlan). Set after mount: step 1 is
   // server-rendered with the bare links.
   const [linkNext, setLinkNext] = useState<{ next: string | null; signIn: string | null }>({ next: null, signIn: null });
+  const plansTouched = plansPicked !== null;
   useEffect(() => {
-    // Kept too, for an interrupted sign-up (keptChoice.ts).
-    keepChoice(localStorageOrNull(), signupNext);
+    // Kept too, for an interrupted sign-up (keptChoice.ts). L-31: a choice
+    // changed to free on the plans step drops the one the link kept; merge
+    // review I-2: so does a plan or a code picked here and then dropped.
+    if (!keepChoice(localStorageOrNull(), signupNext) && dropsKeptChoice(signupNext, entryNext, plansTouched)) forgetKeptChoice(localStorageOrNull());
     const params = new URLSearchParams(window.location.search);
     setLinkNext({ next: signupNext, signIn: signupNext ?? nextForPlan(params.get("plan"), params.get("billing")) });
-  }, [signupNext]);
+  }, [signupNext, entryNext, plansTouched]);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   // OWNER-SEC-01: GoTrue's captcha check covers /signup too, so signUp sends
@@ -177,8 +225,24 @@ export default function RegisterProviderPage() {
     setSelectedPlan(planId);
     if (cycle) setPlanCycle(cycle);
   }, []);
+  // L-31: a paid choice on the plans step that the URL's next does not carry
+  // waits on this page (step 5's «أكمل اختيارك»); one the next carries goes on
+  // through it, as before.
+  const plansWaiting = plansCategory && plansChoice ? waitingBilling(entryNext, plansChoice, plansEntryChoice) : null;
+  // The plan the sign-up records (selected_plan) and step 5 names: the waiting
+  // choice on the plans step, else the old step 4's card.
+  const selectedPlan = plansChoice ? (plansWaiting && plansChoice.option ? plansChoice.option.itemId : FREE_SIGNUP_PLAN) : pickedPlan;
   // The billing the chosen plan is bought in (null for the free card).
-  const selectedBilling = selectedPlan === FREE_SIGNUP_PLAN ? null : planCycleFor(selectedPlan, planCycle);
+  const selectedBilling = plansChoice ? plansWaiting : selectedPlan === FREE_SIGNUP_PLAN ? null : planCycleFor(selectedPlan, planCycle);
+  // Step 5's «أكمل اختيارك» on the plans step: the choice's checkout, with its
+  // code — or, for a code with no plan (owner update, 11 Dec), the code's own
+  // page. A code has no billing: it is never saved as a pending plan.
+  const plansContinueHref = plansCategory && plansChoice ? nextForChoice(plansCategory, plansChoice) : null;
+  const plansWaits = plansCategory && plansChoice ? choiceWaits(entryNext, plansChoice, plansEntryChoice) : false;
+  // Merge review I-1: the licence panel's exit once verified follows the
+  // step-4 choice (the same link as «أكمل اختيارك» while one waits), not the
+  // link's own ?next= the visitor may have changed.
+  const licenceNext = plansCategory && plansChoice ? licencePanelNext(entryNext, plansChoice, plansEntryChoice, plansCategory) : entryNext;
 
   // A consultant registers in Saudi Arabia only (owner answer ٢١٩). Someone
   // who chose another country on step 2 and came back for the consultant card
@@ -190,6 +254,9 @@ export default function RegisterProviderPage() {
     if (t === "consultant") {
       setFormData(d => (d.country && d.country !== CONSULTANT_COUNTRY ? { ...d, country: CONSULTANT_COUNTRY, city: "" } : d));
     }
+    // Merge review M-11: the lawyer's photo is asked on step 5; one picked on
+    // the consultant card is not uploaded as his.
+    if (t === "lawyer") setLicenceFile(null);
   }, []);
 
   // L-26 (owner package 12-10): the card a link named (the /laws-offer button
@@ -406,7 +473,8 @@ export default function RegisterProviderPage() {
     // S1-a: a shaped, non-throwaway e-mail, a Saudi mobile and 8+ characters
     // of password — the rule is step3Missing() (./step3Missing.ts), unchanged.
     if (step === 3) return step3Gaps.length === 0;
-    if (step === 4) return !!selectedPlan && termsAccepted;
+    // L-31: a card picked on the plans step waits for its duration (or team, or pack).
+    if (step === 4) return !!selectedPlan && (!plansChoice || plansChoiceReady(plansChoice)) && termsAccepted;
     return true;
   };
 
@@ -540,7 +608,8 @@ export default function RegisterProviderPage() {
                 {step === 1 && <Step1 key="s1" isAr={isAr} selected={providerType} onSelect={selectProviderType} />}
                 {step === 2 && <Step2 key="s2" isAr={isAr} providerType={providerType} data={formData} onChange={handleChange} selectedSpecs={selectedSpecs} setSelectedSpecs={setSelectedSpecs} licenceFile={licenceFile} onLicenceFile={setLicenceFile} />}
                 {step === 3 && <Step3 key="s3" isAr={isAr} data={formData} onChange={handleChange} providerType={providerType} />}
-                {step === 4 && <Step4 key="s4" isAr={isAr} providerType={providerType} selectedPlan={selectedPlan} onSelect={setSelectedPlan} cycle={planCycle} onCycle={setPlanCycle} />}
+                {step === 4 && !plansCategory && <Step4 key="s4" isAr={isAr} providerType={providerType} selectedPlan={selectedPlan} onSelect={setSelectedPlan} cycle={planCycle} onCycle={setPlanCycle} />}
+                {step === 4 && plansCategory && plansChoice && <Step4Plans key={`s4-${plansCategory}`} isAr={isAr} category={plansCategory} choice={plansChoice} entryChoice={plansEntryChoice} onChoice={choosePlans} />}
                 {step === 5 && <Step5 key="s5" isAr={isAr} providerType={providerType} selectedPlan={selectedPlan} verificationOwnsStatus={needsLicenceProofFor(providerType) && signupHasSession} />}
               </AnimatePresence>
 
@@ -556,13 +625,13 @@ export default function RegisterProviderPage() {
                     <PhoneOtpPanel showSignOut={false} onDone={onPhoneDone} />
                   ) : signupHasSession ? (
                     // l24 (owner ١٣): no redirect while a chosen paid plan's payment waits below.
-                    <LawyerVerificationPanel isAr={isAr} initialFile={licenceFile} fullName={formData.registryFullName?.trim() || null} autoRedirect={!selectedBilling} onPhoneUnverified={onPhoneUnverified} />
+                    <LawyerVerificationPanel isAr={isAr} initialFile={licenceFile} fullName={formData.registryFullName?.trim() || null} autoRedirect={!selectedBilling} next={licenceNext} onLicenceOnFile={setLicenceOnFile} onPhoneUnverified={onPhoneUnverified} />
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 text-start text-sm text-ink dark:border-white/10 dark:bg-dark-card dark:text-gray-300">
                       <p>
                         {isAr
-                          ? "أكّد بريدك الإلكتروني من الرسالة التي وصلتك، ثم سجّل الدخول وأكمل توثيق ترخيصك (سنطلب صورة الترخيص مرة أخرى هناك)."
-                          : "Confirm your e-mail from the message we sent, then sign in and finish verifying your licence (we will ask for the licence photo again there)."}
+                          ? "أكّد بريدك الإلكتروني من الرسالة التي وصلتك، ثم سجّل الدخول وارفع صورة الترخيص لإكمال التوثيق."
+                          : "Confirm your e-mail from the message we sent, then sign in and upload your licence photo to complete verification."}
                       </p>
                       <a href={verifyHrefWithNext(signupNext)} className="mt-3 inline-block font-semibold text-royal underline-offset-2 hover:underline dark:text-gold">
                         {isAr ? "إكمال توثيق الترخيص" : "Finish licence verification"}
@@ -578,9 +647,27 @@ export default function RegisterProviderPage() {
                   page while online payment is off). Mounted only then, so the
                   payment-status read is never refused for an unconfirmed
                   mobile. */}
-              {step === 5 && signupHasSession && !phoneStepPending && selectedBilling && (
+              {!plansCategory && step === 5 && signupHasSession && !phoneStepPending && selectedBilling && (
                 <div className="mt-6">
                   <SignupPlanNextStep planId={selectedPlan} planName={signupPlanName(providerType, selectedPlan, isAr)} billing={selectedBilling} isAr={isAr} />
+                </div>
+              )}
+              {/* L-31: the same for a choice on the plans step — its checkout,
+                  with the code it carries, or a code's own page. */}
+              {plansCategory && plansChoice && step === 5 && signupHasSession && !phoneStepPending && plansWaits && plansContinueHref && (
+                <div className="mt-6">
+                  {needsLicenceProofFor(providerType) && !licenceOnFile ? (
+                    // Merge review I-3: the licence photo first — a button here would invite leaving before it.
+                    <p className="rounded-2xl border border-dashed border-royal/40 p-4 text-start text-xs leading-relaxed text-ink-muted dark:border-gold/30 dark:text-gray-400">
+                      {isAr ? (
+                        <>اختيارك «<bdi>{choiceName(plansCategory, plansChoice, "ar")}</bdi>» محفوظ: ارفع صورة الترخيص أعلاه أولاً، ثم يظهر هنا زر إكماله.</>
+                      ) : (
+                        <>Your choice «<bdi>{choiceName(plansCategory, plansChoice, "en")}</bdi>» is kept: upload your licence photo above first, then the button to finish it appears here.</>
+                      )}
+                    </p>
+                  ) : (
+                    <PlansChoiceContinue href={plansContinueHref} name={choiceName(plansCategory, plansChoice, isAr ? "ar" : "en") ?? ""} codeOnly={isCodeOnly(plansChoice)} isAr={isAr} />
+                  )}
                 </div>
               )}
 
@@ -632,8 +719,13 @@ export default function RegisterProviderPage() {
                         const signupMeta = providerSignupMetadata(providerType);
                         const userType: UserType = signupMeta.user_type;
                         const subRole = signupMeta.sub_role;
-                        const country = signupCountry(providerType, formData.country);
-                        const displayName = formData.firmName || `${formData.firstName || ""} ${formData.lastName || ""}`.trim() || "شريك نظامي";
+                        // L-36: the display name (the lawyer's from his four-part
+                        // name), the country, the licence and the four-part name;
+                        // the lawyer sends no city, years or specialties
+                        // (./signupProfile.ts).
+                        const profileMeta = signupProfileMetadata({ providerType, data: formData, selectedSpecs, needsProof: needsLicenceProofFor(providerType) });
+                        const country = profileMeta.country_code;
+                        const displayName = profileMeta.display_name;
                         // LIVE-03: nothing is bought at sign-up — every account
                         // starts free (the server decides the tier from what is
                         // paid; the chosen plan is only remembered below).
@@ -666,12 +758,9 @@ export default function RegisterProviderPage() {
                                   ...signupMeta,
                                   // R9: «مكتب استشارات مرخص (م١٨)» only; nothing for a law firm.
                                   ...firmKindMetadata(providerType, formData.firmKind),
-                                  display_name: displayName,
-                                  full_name: displayName,
+                                  ...profileMeta,
                                   tier,
                                   phone: normalizedPhone,
-                                  country_code: country,
-                                  city: formData.city || null,
                                   credit_balance: 0,
                                   credits_max: 0,
                                   display_mode: "full",
@@ -682,18 +771,9 @@ export default function RegisterProviderPage() {
                                   // already (onboardingGate.ts).
                                   onboarding_completed: true,
                                   provider_type: providerType,
-                                  provider_specialties: selectedSpecs,
                                   verification_docs: formData.verification_docs
                                     ? formData.verification_docs.split(", ")
                                     : [],
-                                  license_number: formData.licenseNumber?.trim(),
-                                  // Owner ٢٠: the four-part name as on the
-                                  // licence; the verification compares it with
-                                  // the registry (no trigger reads it).
-                                  ...(needsLicenceProofFor(providerType) && formData.registryFullName?.trim()
-                                    ? { registry_full_name: formData.registryFullName.trim().slice(0, 160) }
-                                    : {}),
-                                  experience_years: formData.experience,
                                   // LIVE-04: the price-book id chosen on step 4 ("free"
                                   // for the free card) and its cycle — a reminder only;
                                   // nothing reads it to grant anything.
@@ -861,6 +941,8 @@ export default function RegisterProviderPage() {
                   {isAccountExistsMessage(authError) && (
                     <a href={signInHrefForNext(linkNext.signIn)} className="ms-2 font-semibold text-royal hover:underline dark:text-gold">{isAr ? "سجّل دخولك" : "Sign in"}</a>
                   )}
+                  {/* owner v3 (L-27 reversed): a frozen account keeps its e-mail and number — say so, with the next steps */}
+                  {isAccountExistsMessage(authError) && <FrozenHeldNote kind="account" isAr={isAr} className="mt-2" />}
                 </div>
               )}
 

@@ -31,7 +31,16 @@ import {
 export type LicenceGate = { state: "unknown" | "ok" } | { state: "required"; verifyHref: string | null };
 
 export function useLicenceGate(pathname: string, userType: string | null | undefined, enabled: boolean): LicenceGate {
-  const tool = enabled && (userType === "lawyer" || userType === "firm") ? lawyerOnlyAiTool(pathname) : null;
+  return useToolLicenceGate(lawyerOnlyAiTool(pathname), userType, enabled);
+}
+
+/**
+ * The same gate for a named tool (owner package v3, §8 row 5): the drafter tab
+ * of /ai/draft, a page every account keeps, checks legal-drafter when it opens
+ * (src/app/ai/draft/_licence.ts). Lawyer and firm only; null tool → "ok".
+ */
+export function useToolLicenceGate(toolId: string | null, userType: string | null | undefined, enabled: boolean): LicenceGate {
+  const tool = enabled && (userType === "lawyer" || userType === "firm") ? toolId : null;
   const [answer, setAnswer] = useState<{ tool: string; gate: LicenceGate } | null>(null);
 
   useEffect(() => {

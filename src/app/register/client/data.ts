@@ -38,8 +38,8 @@ export const clientTypes = {
     {
       id: "ngo" as ClientType,
       icon: Handshake,
-      label: "جمعية / منظمة",
-      desc: "دعم قانوني للمنظمات غير الربحية",
+      label: "جمعية خيرية",
+      desc: "دعم قانوني للجمعيات الخيرية",
       color: "bg-emerald-50 text-emerald-600",
       borderActive: "border-emerald-300/30 bg-emerald-50",
     },

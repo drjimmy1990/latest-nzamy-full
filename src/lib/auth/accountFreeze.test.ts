@@ -26,6 +26,14 @@ import {
   phraseMatches,
   RESTORE_LICENCE_TAKEN_AR,
   RESTORE_PHONE_TAKEN_AR,
+  ADMIN_FREEZE_ACTION_AR,
+  ADMIN_FREEZE_KEEPS_IDS_AR,
+  ADMIN_PURGE_ACTION_AR,
+  ADMIN_PURGE_FREES_IDS_AR,
+  FROZEN_HELD_ACCOUNT_AR,
+  FROZEN_HELD_ACCOUNT_EN,
+  FROZEN_HELD_PHONE_AR,
+  FROZEN_HELD_PHONE_EN,
 } from "./accountFreeze.ts";
 
 test("only app_metadata.account_deletion.status === 'frozen' freezes", () => {
@@ -116,7 +124,50 @@ test("L-27: a restore refused because a new account took the mobile / the licenc
   const sql = readFileSync(join(import.meta.dirname, "..", "..", "..", "supabase", "migrations", "20270105_10_l27_frozen_identity_release.sql"), "utf8");
   assert.match(sql, /errcode = '23505',\s+message = 'ACCOUNT_RESTORE_PHONE_TAKEN: /);
   assert.match(sql, /errcode = '23505',\s+message = 'ACCOUNT_RESTORE_LICENCE_TAKEN: /);
-  assert.match(sql, /if new\.requested_by = 'admin' and new\.released_identity is null then/, "only the administration's freeze releases");
+  // owner v3 (12-11): the release on freeze is gone (20270107_40), but a row
+  // released before it is still reclaimed on the admin's restore — the
+  // tokens above can still reach the app, so the mapping stays.
+  const rev = readFileSync(join(import.meta.dirname, "..", "..", "..", "supabase", "migrations", "20270107_40_l27_freeze_keeps_identity.sql"), "utf8");
+  const hold = rev.slice(rev.indexOf("create or replace function public.account_deletion_identity_hold()"));
+  const body = hold.slice(0, hold.indexOf("$fn$;"));
+  assert.ok(body.length > 0, "20270107_40 replaces the trigger function");
+  assert.doesNotMatch(body, /account_identity_release/, "a freeze never releases again");
+  assert.match(body, /perform public\.account_identity_reclaim\(new\.user_id, old\.released_identity\)/, "the restore of a row released before still reclaims");
+});
+
+// ── owner v3 (12-11), L-27 reversed: a freeze KEEPS the identifiers ─────────
+test("L-27 reversed: a sign-up that hits an identifier says a frozen account keeps it, without naming any account", () => {
+  for (const [ar, en] of [
+    [FROZEN_HELD_PHONE_AR, FROZEN_HELD_PHONE_EN],
+    [FROZEN_HELD_ACCOUNT_AR, FROZEN_HELD_ACCOUNT_EN],
+  ] as const) {
+    // conditional — the same words whoever holds it, so a typed number never tells whether ITS account is frozen
+    assert.match(ar, /^إن كان /);
+    assert.match(ar, /لحسابٍ مجمَّد/);
+    assert.match(ar, /محجوز له/);
+    assert.match(ar, /لا يتحرر إلا بحذف ذلك الحساب نهائياً/, "only the permanent delete frees it");
+    assert.match(ar, /تواصل مع الدعم/, "the next step: support restores or frees it");
+    assert.match(en, /^If this /);
+    assert.match(en, /frozen account/);
+    assert.match(en, /permanently deleted/);
+    assert.match(en, /contact support/);
+    for (const word of ["محامي", "عميل", "موثّق", "lawyer", "client"]) assert.ok(!ar.includes(word) && !en.includes(word), `no account kind: ${word}`);
+  }
+  assert.match(FROZEN_HELD_PHONE_AR, /هذا الرقم/);
+  assert.match(FROZEN_HELD_PHONE_AR, /أو استعمل رقماً آخر/, "or another number");
+  assert.match(FROZEN_HELD_ACCOUNT_AR, /هذا البريد أو الرقم/);
+  assert.match(FROZEN_HELD_ACCOUNT_AR, /أو استعمل بريداً أو رقماً آخر/);
+});
+
+test("L-27 reversed: the admin's two actions say what they do to the e-mail, mobile and licence (owner's labels)", () => {
+  assert.equal(ADMIN_FREEZE_ACTION_AR, "تجميد ٦٠ يوماً — لا يتيح التسجيل من جديد");
+  assert.equal(ADMIN_PURGE_ACTION_AR, "حذف نهائي — يحرر البريد والجوال والترخيص");
+  // the freeze's confirm keeps them; it never says a freeze frees anything
+  assert.match(ADMIN_FREEZE_KEEPS_IDS_AR, /يبقى بريده وجواله ورقم ترخيصه محجوزة له/);
+  assert.match(ADMIN_FREEZE_KEEPS_IDS_AR, /حتى الحذف النهائي/);
+  for (const s of [ADMIN_FREEZE_ACTION_AR, ADMIN_FREEZE_KEEPS_IDS_AR]) assert.doesNotMatch(s, /يحرر|يتحرر|يُحرَّر|تحرير/, s);
+  // the permanent delete frees them
+  assert.match(ADMIN_PURGE_FREES_IDS_AR, /يتحرر بريده وجواله ورقم ترخيصه/);
 });
 
 test("an admin freeze is the administration's: only requested_by 'admin' counts, and the copy says so", () => {

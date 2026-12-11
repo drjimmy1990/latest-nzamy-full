@@ -62,10 +62,10 @@ test("an outside URL or a sign-in page is never kept, and never read back", () =
 
 test("only a choice is kept — a checkout, the lawyers' offer, a library plan — not any page a sign-in returns to", () => {
   const s = memory();
-  for (const v of [CHECKOUT, "/laws-offer", "/laws/subscribe?plan=lib-m1", "/checkout/"]) {
+  for (const v of [CHECKOUT, "/laws-offer", "/laws/subscribe?plan=lib-m1", "/checkout/", "/redeem?code=ABC1"]) {
     assert.equal(keepChoice(s, v, T0), true, v);
   }
-  for (const v of ["/dashboard/client", "/settings", "/", "/checkouts", "/laws", "/laws-offer-old"]) {
+  for (const v of ["/dashboard/client", "/settings", "/", "/checkouts", "/laws", "/laws-offer-old", "/redeemed"]) {
     assert.equal(keepChoice(s, v, T0), false, v);
   }
   // A page stored by an older build is not read back either.

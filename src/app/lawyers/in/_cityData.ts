@@ -33,6 +33,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { supabaseServerOptions } from "@/lib/supabase/serverRoute";
 import { isBuildPhase, sitemapReadFailed } from "@/lib/publicSeo/sitemapRead";
 import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
+import { onlyCompleteProfiles } from "@/lib/lawyers/profileComplete";
 import {
   CITY_LAWYERS_READ_CAP,
   CITY_PAGES_REVALIDATE,
@@ -65,13 +66,17 @@ function serviceClient() {
 const readListedLawyers = (host: string): Promise<unknown[]> =>
   unstable_cache(
     async (): Promise<unknown[]> => {
-      const { data, error } = await serviceClient()
-        .from("profiles")
-        .select(CITY_LAWYER_COLUMNS)
-        .eq("user_type", "lawyer")
-        .eq("lawyer_profiles.verification_status", "verified")
-        .eq("lawyer_profiles.marketplace_visible", true)
-        .neq("lawyer_profiles.practice_kind", "consultant")
+      // L-36: and only a complete profile (profileComplete.ts) — the same
+      // filters as GET /api/v1/lawyers; publicCityLawyer() re-checks the rule.
+      const { data, error } = await onlyCompleteProfiles(
+        serviceClient()
+          .from("profiles")
+          .select(CITY_LAWYER_COLUMNS)
+          .eq("user_type", "lawyer")
+          .eq("lawyer_profiles.verification_status", "verified")
+          .eq("lawyer_profiles.marketplace_visible", true)
+          .neq("lawyer_profiles.practice_kind", "consultant"),
+      )
         .order("id")
         .limit(CITY_LAWYERS_READ_CAP);
       if (error) throw new Error(`[lawyer cities] read: ${error.message}`);

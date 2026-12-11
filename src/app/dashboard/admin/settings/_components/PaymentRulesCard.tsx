@@ -56,7 +56,7 @@ const TYPE_LABELS: ReadonlyArray<[string, string]> = [
   ["corporate", "منشأة"],
   ["micro", "منشأة صغيرة"],
   ["government", "جهة حكومية"],
-  ["ngo", "جهة غير ربحية"],
+  ["ngo", "جمعية خيرية"],
   ["provider", "مقدّم خدمة"],
 ];
 

@@ -5,6 +5,7 @@ import { NezamyReceiptShell } from "@/components/payments/NezamyReceiptShell";
 import type { BillingCreditNote, BillingOrder, creditNoteView, receiptView } from "@/lib/payments/billingView";
 import type { FreeActivationRow, freeActivationView } from "@/lib/payments/freeActivationView";
 import { creditNoteShell, freeActivationShell, invoiceShell, type ReceiptBeneficiary } from "@/lib/payments/receiptShellView";
+import type { OrderDiscount } from "@/lib/payments/orderDiscount";
 
 /**
  * The printable platform documents, all on <NezamyReceiptShell /> (owner
@@ -41,8 +42,9 @@ export function DocumentShell({ backHref, backLabel, compact = false, children }
   </main>;
 }
 
-export async function InvoiceDocument({ view, order, beneficiary, creditNoteHref }: { view: InvoiceView; order: BillingOrder; beneficiary: ReceiptBeneficiary | null; creditNoteHref: string | null }) {
-  const model = invoiceShell(view, order, beneficiary);
+export async function InvoiceDocument({ view, order, beneficiary, discount, creditNoteHref }: { view: InvoiceView; order: BillingOrder; beneficiary: ReceiptBeneficiary | null; discount?: OrderDiscount | null; creditNoteHref: string | null }) {
+  // L-09 (v3 12-11): the order's discount line, only when there is one
+  const model = invoiceShell(view, order, beneficiary, discount ?? null);
   return <>
     <NezamyReceiptShell model={model} qrSvg={await receiptQrSvg(model.qr?.payload)} />
     {creditNoteHref ? <p className="mt-4 text-sm print:hidden"><Link href={creditNoteHref} className={SCREEN_LINK}>عرض الإشعار الدائن</Link></p> : null}

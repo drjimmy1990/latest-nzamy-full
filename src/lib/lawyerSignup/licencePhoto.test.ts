@@ -30,6 +30,7 @@ import {
   isIncompleteLicenceDoc,
   licencePhotoOnFile,
   readLicencePhotoUsers,
+  statusWithLicencePhoto,
 } from "./licencePhoto.ts";
 
 const root = join(import.meta.dirname, "..", "..", "..");
@@ -179,4 +180,13 @@ test("the admin screen: «اعتماد» disabled with the reason in sight; inco
   }
   assert.match(mocks, /LICENCE_NUMBER_ONLY_AR/);
   assert.match(svc, /approveBlockedReason\(req\)/, "the demo approval refuses like the server");
+});
+
+test("merge review I-3: «pending» with no photo on file is nothing under review — read as «none»; an unread photo keeps «pending»", () => {
+  assert.equal(statusWithLicencePhoto("pending", false), "none");
+  assert.equal(statusWithLicencePhoto("pending", true), "pending");
+  assert.equal(statusWithLicencePhoto("pending", null), "pending", "B-08: a failed read is never «no photo»");
+  for (const other of ["verified", "rejected", "suspended", "none", undefined, null] as const) {
+    assert.equal(statusWithLicencePhoto(other, false), other, String(other));
+  }
 });

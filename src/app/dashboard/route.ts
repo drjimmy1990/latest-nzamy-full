@@ -1,7 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { dashboardLandingFor } from "@/lib/auth/dashboardLanding";
 import { FALLBACK_DASHBOARD_PATH } from "@/lib/auth/userTypes";
+import { relativeRedirect } from "@/lib/http/relativeRedirect";
 
 /**
  * GET /dashboard — not a screen: it sends each account to its own home (owner
@@ -20,18 +20,20 @@ import { FALLBACK_DASHBOARD_PATH } from "@/lib/auth/userTypes";
  */
 export const dynamic = "force-dynamic";
 
-function go(req: NextRequest, path: string) {
-  const res = NextResponse.redirect(new URL(path, req.url));
+// A relative Location: behind nginx the request's own URL names the server's
+// inside address (localhost:3055), not nezamy.sa (owner package v3, 11-Dec).
+function go(path: string) {
+  const res = relativeRedirect(path);
   res.headers.set("Cache-Control", "private, no-store");
   return res;
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return go(req, "/login?from=%2Fdashboard");
+  if (!user) return go("/login?from=%2Fdashboard");
 
   const [profileRead, membershipRead] = await Promise.all([
     supabase.from("profiles").select("user_type, phone, onboarding_completed").eq("id", user.id).maybeSingle(),
@@ -39,12 +41,11 @@ export async function GET(req: NextRequest) {
   ]);
   if (profileRead.error) {
     console.error("[dashboard] profile read failed:", profileRead.error.code);
-    return go(req, FALLBACK_DASHBOARD_PATH);
+    return go(FALLBACK_DASHBOARD_PATH);
   }
   const profile = profileRead.data as { user_type?: string | null; phone?: unknown; onboarding_completed?: unknown } | null;
 
   return go(
-    req,
     dashboardLandingFor({
       userType: profile?.user_type,
       onboardingCompleted: profile?.onboarding_completed,

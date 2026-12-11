@@ -30,6 +30,6 @@ export default async function AdminOrderInvoicePage({ params }: { params: Promis
   let beneficiary: Awaited<ReturnType<typeof readOrderBeneficiaryWith>> = null;
   try { beneficiary = await readOrderBeneficiaryWith(await createServiceClient(), result.order.id); } catch { beneficiary = null; }
   return <DocumentShell compact backHref={BACK} backLabel="العودة إلى المدفوعات">
-    <InvoiceDocument view={view} order={result.order} beneficiary={beneficiary} creditNoteHref={view.creditNoteNumber ? `${BACK}/${result.order.id}/credit-note` : null} />
+    <InvoiceDocument view={view} order={result.order} beneficiary={beneficiary} discount={result.discount ?? null} creditNoteHref={view.creditNoteNumber ? `${BACK}/${result.order.id}/credit-note` : null} />
   </DocumentShell>;
 }
