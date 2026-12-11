@@ -60,6 +60,19 @@ test("an outside URL or a sign-in page is never kept, and never read back", () =
   assert.equal(readKeptChoice(s, T0), null, "no time stamp");
 });
 
+test("only a choice is kept — a checkout, the lawyers' offer, a library plan — not any page a sign-in returns to", () => {
+  const s = memory();
+  for (const v of [CHECKOUT, "/laws-offer", "/laws/subscribe?plan=lib-m1", "/checkout/"]) {
+    assert.equal(keepChoice(s, v, T0), true, v);
+  }
+  for (const v of ["/dashboard/client", "/settings", "/", "/checkouts", "/laws", "/laws-offer-old"]) {
+    assert.equal(keepChoice(s, v, T0), false, v);
+  }
+  // A page stored by an older build is not read back either.
+  s.data.set(KEPT_CHOICE_KEY, JSON.stringify({ next: "/dashboard/client", at: T0 }));
+  assert.equal(readKeptChoice(s, T0 + 1), null);
+});
+
 test("forget removes it; a newer choice replaces the older", () => {
   const s = memory();
   keepChoice(s, "/laws-offer", T0);
@@ -109,6 +122,18 @@ test("the sign-up pages keep the choice they carry", () => {
   for (const p of ["../../app/register/page.tsx", "../../app/register/client/page.tsx", "../../app/register/provider/page.tsx"]) {
     assert.match(read(p), /keepChoice\(localStorageOrNull\(\)/, p);
   }
+});
+
+test("/login keeps the choice its own URL carries (a guest checkout starts here)", () => {
+  assert.match(read("../../app/login/page.tsx"), /keepChoice\(localStorageOrNull\(\), carriedNext\(nextFromUrl\(\)\)\)/);
+});
+
+test("/login's Google start does not forget the kept choice (a new Google account lands on /onboarding, not on it)", () => {
+  const page = read("../../app/login/page.tsx");
+  const start = page.indexOf("async function handleGoogleSignIn(");
+  const google = page.slice(start, page.indexOf("signInWithOAuth(", start));
+  assert.ok(start > 0 && google.length > 0);
+  assert.doesNotMatch(google, /forgetKeptChoice/);
 });
 
 test("/login lands on the kept choice when its URL has no next, says so, and can forget it", () => {

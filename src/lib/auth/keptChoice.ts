@@ -11,8 +11,9 @@
  *
  * Best-effort, like pendingPlan.ts: no storage or a storage that throws keeps
  * and reads nothing. A value is vetted on the way in and again on the way out
- * (carriedNext: this site only, never a sign-in page), and expires after
- * KEPT_CHOICE_TTL_MS.
+ * (carriedNext: this site only, never a sign-in page; and a CHOICE — a
+ * checkout, the lawyers' offer or a library plan, CHOICE_PATHS — not any page
+ * a sign-in returns to), and expires after KEPT_CHOICE_TTL_MS.
  *
  * Relative `.ts` imports only: `node --test` loads it (keptChoice.test.ts).
  */
@@ -28,6 +29,21 @@ export const KEPT_CHOICE_NOTICE_AR = "لديك اختيار لم يكتمل، و
 export const KEPT_CHOICE_NOTICE_EN = "You have an unfinished choice; we will continue it after you sign in.";
 export const KEPT_CHOICE_FORGET_AR = "تجاهله";
 export const KEPT_CHOICE_FORGET_EN = "Dismiss";
+
+/**
+ * The pages a choice is made on or finished at (owner 11-Dec 01 §2: item,
+ * billing, code, offer). A sign-in back to the dashboard or Settings is not a
+ * choice: it still rides in the URL, but is not kept across an interruption.
+ */
+const CHOICE_PATHS: ReadonlySet<string> = new Set(["/checkout", "/laws-offer", "/laws/subscribe"]);
+
+/** carriedNext, and only when it opens one of CHOICE_PATHS. */
+function choiceNext(next: string | null | undefined): string | null {
+  const path = carriedNext(next);
+  if (!path) return null;
+  const pathname = (path.split(/[?#]/, 1)[0] ?? "").replace(/\/+$/, "").toLowerCase();
+  return CHOICE_PATHS.has(pathname) ? path : null;
+}
 
 /** The slice of the Web Storage API used here. */
 export interface ChoiceStorage {
@@ -47,7 +63,7 @@ export function localStorageOrNull(): ChoiceStorage | null {
 
 /** Keeps `next` when it is worth carrying. Returns whether it was kept. */
 export function keepChoice(storage: ChoiceStorage | null | undefined, next: string | null | undefined, now: number = Date.now()): boolean {
-  const path = carriedNext(next);
+  const path = choiceNext(next);
   if (!storage || !path) return false;
   try {
     storage.setItem(KEPT_CHOICE_KEY, JSON.stringify({ next: path, at: now }));
@@ -77,7 +93,7 @@ export function readKeptChoice(storage: ChoiceStorage | null | undefined, now: n
   const { next, at } = parsed as { next?: unknown; at?: unknown };
   if (typeof next !== "string" || typeof at !== "number" || !Number.isFinite(at)) return null;
   if (now < at || now - at > KEPT_CHOICE_TTL_MS) return null;
-  return carriedNext(next);
+  return choiceNext(next);
 }
 
 export function forgetKeptChoice(storage: ChoiceStorage | null | undefined): void {

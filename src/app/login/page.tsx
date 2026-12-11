@@ -41,6 +41,7 @@ import {
   KEPT_CHOICE_NOTICE_EN,
   forgetKeptChoice,
   forgetKeptChoiceAt,
+  keepChoice,
   localStorageOrNull,
   readKeptChoice,
 } from "@/lib/auth/keptChoice";
@@ -238,6 +239,8 @@ export default function LoginPage() {
   // sign-in lands on it, and a line says so, with «تجاهله».
   const [keptNext, setKeptNext] = useState<string | null>(null);
   useEffect(() => {
+    // A guest checkout starts here (/checkout → /login?next=): keep it too.
+    keepChoice(localStorageOrNull(), carriedNext(nextFromUrl()));
     const kept = nextFromUrl() ? null : readKeptChoice(localStorageOrNull());
     setKeptNext(kept);
     setSignupHref(signupHrefForNext(carriedNext(nextFromUrl()) ?? kept));
@@ -450,8 +453,8 @@ export default function LoginPage() {
       if (stash) {
         try {
           document.cookie = postLoginCookieAssignment(stash, window.location.protocol === "https:");
-          // Owner 11-Dec: the kept choice now rides the cookie; used once.
-          forgetKeptChoiceAt(localStorageOrNull(), stash);
+          // The kept choice is NOT forgotten here: a new Google account lands
+          // on /onboarding, not on the cookie's path (src/app/auth/callback).
         } catch {
           // Cookies blocked: sign in anyway.
         }
