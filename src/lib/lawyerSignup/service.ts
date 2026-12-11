@@ -33,6 +33,7 @@ import { resendEmailAdapter, type OtpChannelAdapter } from "./channels.ts";
 import { approveLawyerInstantly } from "./approve.ts";
 import { correctableHold, licenceCorrectionValue, LICENCE_CHANGE_CLOSED_AR } from "./licenceCorrection.ts";
 import { normaliseLicence } from "./licenceFormat.ts";
+import { signupPhotoInput } from "./photoVerdict.ts";
 import type { NameMatch } from "./nameLicence.ts";
 
 type Svc = Awaited<ReturnType<typeof createServiceClient>>;
@@ -105,12 +106,12 @@ async function lastChallenge(svc: Svc, userId: string, purpose: OtpPurpose) {
 async function latestImage(svc: Svc, userId: string) {
   const { data } = await svc
     .from("lawyer_licence_images")
-    .select("id, ai_status, purpose, created_at")
+    .select("id, ai_status, ai_result, purpose, created_at")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  return (data as { id: string; ai_status: AiStatus; purpose: string } | null) ?? null;
+  return (data as { id: string; ai_status: AiStatus; ai_result: unknown; purpose: string } | null) ?? null;
 }
 
 function typedName(user: User, row: Row, override?: string | null): string | null {
@@ -174,6 +175,10 @@ export async function evaluate(svc: Svc, user: User, opts: { fullName?: string |
   const throwaway = isThrowawayEmail(user.email);
   const row = (await readRow(svc, user.id)) ?? {};
   const image = await latestImage(svc, user.id);
+  // S1-b (owner package 12-10): a photo verdict counts only for the licence
+  // number it was checked against. A number changed since (profile page,
+  // correction) asks for a fresh photo; the old verdict never approves it.
+  const photo = signupPhotoInput(image, reg.licence);
   const lastEmail = await lastChallenge(svc, user.id, "email");
 
   const emailVerified = row.email_otp_verified_at != null;
@@ -190,8 +195,8 @@ export async function evaluate(svc: Svc, user: User, opts: { fullName?: string |
     registryStatus: reg.status,
     nameMatch: reg.nameMatch,
     otherVerifiedClaims: reg.otherVerifiedClaims,
-    licenceImageUploaded: image !== null,
-    aiStatus: image?.ai_status ?? null,
+    licenceImageUploaded: photo.uploaded,
+    aiStatus: photo.aiStatus,
     emailOtpVerified: emailVerified,
     phoneOtpVerified: phoneVerified,
     emailChannelAvailable: emailAvailable,
@@ -239,7 +244,7 @@ export async function evaluate(svc: Svc, user: User, opts: { fullName?: string |
     next: decision.next,
     holdMessage: status === "review" ? HOLD_MESSAGE_AR : null,
     practiceKind,
-    licenceUploaded: image !== null,
+    licenceUploaded: photo.uploaded,
     phoneVerified,
     correction: status === "review" && correctableHold(reasons)
       ? { fullName: name, licenceNumber: typeof profile.license_number === "string" ? profile.license_number : null }
