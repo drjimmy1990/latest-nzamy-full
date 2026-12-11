@@ -58,3 +58,12 @@ test("the hook: one shared request to the ladder route, aborted after a timeout;
   assert.match(HOOK, /setTimeout\(\(\) => ctrl\.abort\(\), LADDER_TIMEOUT_MS\)/);
   assert.match(HOOK, /catch \{\s*return null;/);
 });
+
+test("the offers popup holds an offer whose ladder step is not the current one (founder while LAWYER30 is current) — before it is marked seen", () => {
+  const POPUP = code(read("components/offers/OfferPopup.tsx"));
+  assert.match(POPUP, /import \{ fetchCampaignLadder \} from "\.\/useCampaignLadder";/);
+  assert.match(POPUP, /const ladder = await fetchCampaignLadder\(\);\s*if \(!live \|\| ladderHoldsPopup\(ladder, card\.id\)\) return;/);
+  const hold = POPUP.indexOf("ladderHoldsPopup(");
+  assert.ok(hold > POPUP.indexOf("if (!card) return;"), "the ladder is read only when a popup would show");
+  assert.ok(hold < POPUP.indexOf("markSeen(reply.sessionKey)"), "a held popup is not marked seen and records no impression");
+});
