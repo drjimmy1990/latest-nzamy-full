@@ -5,6 +5,13 @@
  * public.laws_offer_stage_at is held to the SAME boundaries by
  * supabase/tests/rls/l28_laws_offer.test.sql.
  *
+ * l30 (owner package v3, 11 Dec 2026, item 5): the stages follow explicit
+ * instants — the paid150 start (= the free end) and the paid300 start, two
+ * more platform_settings keys. No paid300 start = paid150 with no end: never
+ * an automatic 300. lawsOfferStageBetween's twin is
+ * public.laws_offer_stage_between (20270107_30), pinned row for row by
+ * src/app/l30-lawyer30-dates.test.ts.
+ *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/campaigns/lawsOfferStage.test.ts
  */
 import assert from "node:assert/strict";
@@ -13,9 +20,14 @@ import {
   LAWS_OFFER_FREE_DAYS,
   LAWS_OFFER_PAID150_UNTIL_DAY,
   LAWS_OFFER_STAGE1_SETTING_KEY,
+  LAWS_OFFER_STAGE2_SETTING_KEY,
+  LAWS_OFFER_STAGE3_SETTING_KEY,
+  LAWS_OFFER_STAGE_SETTING_KEYS,
   isPaidStage,
   lawsOfferStageAt,
+  lawsOfferStageBetween,
   lawsOfferStageFromSetting,
+  lawsOfferStageSettingsFromRows,
   parseLawsOfferStageReply,
   parseStage1Start,
 } from "./lawsOfferStage.ts";
@@ -26,6 +38,16 @@ test("the setting key and the windows are the plan's", () => {
   assert.equal(LAWS_OFFER_STAGE1_SETTING_KEY, "laws_offer_stage1_starts_at");
   assert.equal(LAWS_OFFER_FREE_DAYS, 10);
   assert.equal(LAWS_OFFER_PAID150_UNTIL_DAY, 40);
+});
+
+test("l30: the paid150 and paid300 starts are two more keys, read together with the stage-1 start", () => {
+  assert.equal(LAWS_OFFER_STAGE2_SETTING_KEY, "laws_offer_stage2_starts_at");
+  assert.equal(LAWS_OFFER_STAGE3_SETTING_KEY, "laws_offer_stage3_starts_at");
+  assert.deepEqual([...LAWS_OFFER_STAGE_SETTING_KEYS], [
+    "laws_offer_stage1_starts_at",
+    "laws_offer_stage2_starts_at",
+    "laws_offer_stage3_starts_at",
+  ]);
 });
 
 test("legacy: no stored start (absent, null, empty, not a timestamp) → everything as today", () => {
@@ -45,7 +67,7 @@ test("the stored value is an ISO instant with a zone (what the SQL setter writes
 // The owner's start (coordinator, 7 Dec 2026, corrected): stage 1 starts 2026-12-10 00:00 Riyadh.
 const OWNER_START = "2026-12-09T21:00:00.000000Z";
 
-test("the owner's start 2026-12-10 00:00+03: free until 20 Dec 00:00, paid150 [20 Dec, 19 Jan 00:00), paid300 from 19 Jan", () => {
+test("the owner's start alone (no paid150 / paid300 key): free until start + 10 days, then paid150 with no end — never an automatic paid300 (l30)", () => {
   const s = (iso: string) => lawsOfferStageFromSetting(OWNER_START, at(iso));
   const free = { stage: "free", startsAt: "2026-12-09T21:00:00.000Z", endsAt: "2026-12-19T21:00:00.000Z" };
   // before the start (the key is set a day or two early): already free, counting to start + 10 days
@@ -54,12 +76,84 @@ test("the owner's start 2026-12-10 00:00+03: free until 20 Dec 00:00, paid150 [2
   // free
   assert.deepEqual(s("2026-12-10T00:00:00+03:00"), free);
   assert.equal(s("2026-12-19T23:59:59.999+03:00").stage, "free");
-  // paid150 — exactly +10 days
-  assert.deepEqual(s("2026-12-20T00:00:00+03:00"), { stage: "paid150", startsAt: "2026-12-09T21:00:00.000Z", endsAt: "2027-01-18T21:00:00.000Z" });
-  assert.equal(s("2027-01-18T23:59:59.999+03:00").stage, "paid150");
-  // paid300 — exactly +40 days, no end
-  assert.deepEqual(s("2027-01-19T00:00:00+03:00"), { stage: "paid300", startsAt: "2026-12-09T21:00:00.000Z", endsAt: null });
-  assert.equal(s("2030-01-01T00:00:00+03:00").stage, "paid300");
+  // paid150 — exactly +10 days, and no end while no paid300 start is set
+  const paid150 = { stage: "paid150", startsAt: "2026-12-09T21:00:00.000Z", endsAt: null };
+  assert.deepEqual(s("2026-12-20T00:00:00+03:00"), paid150);
+  assert.deepEqual(s("2027-01-19T00:00:00+03:00"), paid150, "the old +40-day boundary moves nothing");
+  assert.deepEqual(s("2030-01-01T00:00:00+03:00"), paid150);
+});
+
+// ── l30: the owner's decision of 11 Dec 2026 (package v3, item 5) ────────────
+
+const DECISION = { stage1: OWNER_START, stage2: "2026-12-31T21:00:00.000000Z", stage3: null };
+
+test("l30 decision: free until 31 Dec 2026 (end 2027-01-01 00:00 +03), paid150 from 1 Jan 2027 with no end, no paid300", () => {
+  const s = (iso: string) => lawsOfferStageFromSetting(DECISION, at(iso));
+  const free = { stage: "free", startsAt: "2026-12-09T21:00:00.000Z", endsAt: "2026-12-31T21:00:00.000Z" };
+  assert.deepEqual(s("2026-12-20T00:00:00+03:00"), free, "20 Dec is no longer an end");
+  assert.deepEqual(s("2026-12-25T00:00:00+03:00"), free);
+  assert.deepEqual(s("2026-12-31T23:59:59.999+03:00"), free);
+  const paid150 = { stage: "paid150", startsAt: "2026-12-09T21:00:00.000Z", endsAt: null };
+  assert.deepEqual(s("2027-01-01T00:00:00+03:00"), paid150);
+  assert.deepEqual(s("2027-01-05T00:00:00+03:00"), paid150);
+  assert.deepEqual(s("2027-06-01T00:00:00+03:00"), paid150, "still paid150 while paid300 is null");
+});
+
+test("l30: once the admin sets paid300 (2027-02-01 00:00 +03), paid150 ends there and paid300 follows", () => {
+  const set = { ...DECISION, stage3: "2027-01-31T21:00:00.000000Z" };
+  const s = (iso: string) => lawsOfferStageFromSetting(set, at(iso));
+  assert.deepEqual(s("2027-01-05T00:00:00+03:00"), { stage: "paid150", startsAt: "2026-12-09T21:00:00.000Z", endsAt: "2027-01-31T21:00:00.000Z" });
+  assert.equal(s("2027-01-31T23:59:59.999+03:00").stage, "paid150");
+  assert.deepEqual(s("2027-02-01T00:00:00+03:00"), { stage: "paid300", startsAt: "2026-12-09T21:00:00.000Z", endsAt: null });
+  assert.equal(s("2027-02-02T00:00:00+03:00").stage, "paid300");
+});
+
+test("l30: unreadable paid150 / paid300 values count as unset; an empty stage-1 start is legacy whatever the others say", () => {
+  for (const bad of [undefined, null, "", "2027-01-01", "2027-01-01 00:00:00+03", 5, {}, []]) {
+    const s = lawsOfferStageFromSetting({ stage1: OWNER_START, stage2: bad, stage3: bad }, at("2026-12-25T00:00:00+03:00"));
+    assert.deepEqual(s, { stage: "paid150", startsAt: "2026-12-09T21:00:00.000Z", endsAt: null }, JSON.stringify(bad));
+  }
+  for (const v of [undefined, null, "nope"]) {
+    assert.deepEqual(lawsOfferStageFromSetting({ ...DECISION, stage1: v }, at("2026-12-25T00:00:00+03:00")), { stage: "legacy", startsAt: null, endsAt: null });
+  }
+});
+
+test("lawsOfferStageSettingsFromRows: platform_settings rows (key, value) → the three raw values; anything else reads as unset", () => {
+  assert.deepEqual(
+    lawsOfferStageSettingsFromRows([
+      { key: "laws_offer_stage3_starts_at", value: null },
+      { key: "laws_offer_stage1_starts_at", value: OWNER_START },
+      { key: "other", value: "x" },
+      { key: "laws_offer_stage2_starts_at", value: "2026-12-31T21:00:00.000000Z" },
+    ]),
+    DECISION,
+  );
+  assert.deepEqual(lawsOfferStageSettingsFromRows([{ key: "laws_offer_stage1_starts_at", value: OWNER_START }]), {
+    stage1: OWNER_START,
+    stage2: undefined,
+    stage3: undefined,
+  });
+  for (const v of [null, undefined, "x", {}, [null, 1, "a"]]) {
+    assert.deepEqual(lawsOfferStageSettingsFromRows(v), { stage1: undefined, stage2: undefined, stage3: undefined }, JSON.stringify(v));
+  }
+});
+
+test("lawsOfferStageBetween: the pure twin — null paid150 start = start + 10 days; null paid300 start = no paid300", () => {
+  const S = Date.parse("2026-12-10T00:00:00+03:00");
+  const E = Date.parse("2027-01-01T00:00:00+03:00");
+  const T = Date.parse("2027-02-01T00:00:00+03:00");
+  assert.equal(lawsOfferStageBetween(S, E, null, E - 1).stage, "free");
+  assert.equal(lawsOfferStageBetween(S, E, null, E).stage, "paid150");
+  assert.equal(lawsOfferStageBetween(S, E, T, T - 1).endsAt, new Date(T).toISOString());
+  assert.equal(lawsOfferStageBetween(S, E, T, T).stage, "paid300");
+  assert.equal(lawsOfferStageBetween(S, null, null, S + 10 * 86_400_000).stage, "paid150");
+  assert.equal(lawsOfferStageBetween(S, null, null, S + 10 * 86_400_000 - 1).endsAt, new Date(S + 10 * 86_400_000).toISOString());
+  // a paid300 start at or before the free end: free to its end, then straight to 300 (the setter refuses this order)
+  assert.equal(lawsOfferStageBetween(S, E, E - 86_400_000, E - 1).stage, "free");
+  assert.equal(lawsOfferStageBetween(S, E, E - 86_400_000, E).stage, "paid300");
+  assert.equal(lawsOfferStageBetween(null, E, T, E).stage, "legacy");
+  assert.equal(lawsOfferStageBetween(Number.NaN, E, T, E).stage, "legacy");
+  assert.equal(lawsOfferStageBetween(S, E, T, Number.NaN).stage, "legacy");
 });
 
 test("boundaries are whole 24-hour days from the start (Riyadh has no daylight saving); before the start it is already free", () => {
@@ -89,9 +183,12 @@ test("parseLawsOfferStageReply: the stage API's answer read defensively in the b
   assert.deepEqual(parseLawsOfferStageReply(ok), ok);
   assert.deepEqual(parseLawsOfferStageReply({ ...ok, stage: "paid300", endsAt: null, net: 30000, total: 34500 }), { ...ok, stage: "paid300", endsAt: null, net: 30000, total: 34500 });
   assert.deepEqual(parseLawsOfferStageReply({ ...ok, vatPercent: 0, total: 15000 }), { ...ok, vatPercent: 0, total: 15000 });
-  for (const bad of [null, [], "x", { ...ok, stage: "paid200" }, { ...ok, net: -1 }, { ...ok, total: 1.5 }, { ...ok, endsAt: "nope" }, { ...ok, serverNow: null }, { ...ok, vatPercent: 7 }, { ...ok, endsAt: null }]) {
+  for (const bad of [null, [], "x", { ...ok, stage: "paid200" }, { ...ok, net: -1 }, { ...ok, total: 1.5 }, { ...ok, endsAt: "nope" }, { ...ok, serverNow: null }, { ...ok, vatPercent: 7 }, { ...ok, endsAt: 5 }]) {
     assert.equal(parseLawsOfferStageReply(bad), null, JSON.stringify(bad));
   }
+  // l30: paid150 has no end while no paid300 start is set
+  assert.deepEqual(parseLawsOfferStageReply({ ...ok, endsAt: null }), { ...ok, endsAt: null });
+  assert.equal(parseLawsOfferStageReply({ ...ok, stage: "paid300", endsAt: "2027-02-01T00:00:00.000Z", net: 30000, total: 34500 }), null, "paid300 never has an end");
   // free has an end, legacy has none
   assert.equal(parseLawsOfferStageReply({ ...ok, stage: "free", endsAt: null, net: 0, total: 0 }), null);
   assert.deepEqual(parseLawsOfferStageReply({ ...ok, stage: "legacy", endsAt: null, net: 0, total: 0 }), { ...ok, stage: "legacy", endsAt: null, net: 0, total: 0 });
