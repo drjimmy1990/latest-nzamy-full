@@ -137,12 +137,18 @@ test("cron: fails closed on CRON_SECRET, and the purge deletes the account befor
   // listing is the branding bucket's u/<id>/ folder (final review, item 3):
   // it holds only that lawyer's own vault logos, whose row cascades with him
   // (63's CHECK ties a vault's logo_path to its owner's folder); f/<firm>/ is never listed.
+  // L-21 (owner package 12-10): a second listing, the private lawyer-licences
+  // bucket's <id>/ folder — only that account's sign-up licence photos, whose
+  // lawyer_licence_images rows cascade with him.
   const lists = [...lib.matchAll(/\.list\(/g)];
-  assert.equal(lists.length, 1, "one listing only");
+  assert.equal(lists.length, 2, "two listings only: the branding folder and the licence photos folder");
   assert.equal(/storage\.from\(STORAGE_BUCKET\)\.list\(/.test(lib), false, "the documents bucket is never listed");
   assert.ok(lib.includes("const folder = `u/${userId.toLowerCase()}`;"), "the listing is the lawyer's own branding folder");
   assert.ok(lib.includes("admin.storage.from(BRANDING_BUCKET)"), "on the branding bucket");
   assert.ok(lib.indexOf("removeLawyerBrandingWith(admin, args.userId)") > deleteAt, "and only after the account is deleted");
+  assert.ok(lib.includes('const LICENCE_PHOTOS_BUCKET = "lawyer-licences";') && lib.includes("admin.storage.from(LICENCE_PHOTOS_BUCKET)"));
+  assert.ok(lib.includes("const folder = userId.toLowerCase();"), "the licence listing is the account's own folder");
+  assert.ok(lib.indexOf("removeLicencePhotosWith(admin, args.requestId, args.userId)") > deleteAt, "the licence photos only after the delete");
   // a prepare error the database answered is blocked, never re-claimed daily
   const prepErr = lib.slice(lib.indexOf("if (prep.error) {"), lib.indexOf("const prepared ="));
   assert.ok(prepErr.includes('prep.error.code ? "blocked" : "retry"'), "a coded prepare error is terminal");

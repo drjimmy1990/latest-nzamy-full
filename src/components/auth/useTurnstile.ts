@@ -81,6 +81,12 @@ function loadTurnstile(): Promise<TurnstileApi> {
 
 export interface TurnstileControl {
   state: CaptchaState;
+  /**
+   * The box is on screen (api.render returned an id). "loading" stays until a
+   * token arrives, so this is what tells "still loading" from "waiting for the
+   * visitor" — the line under the box (turnstileView.ts, L-22).
+   */
+  rendered: boolean;
   /** The token for THIS attempt, or undefined (captcha off / not ready). */
   token: string | undefined;
   /**
@@ -112,6 +118,17 @@ export function useTurnstile({
   const [container, containerRef] = useState<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const [renderNonce, setRenderNonce] = useState(0);
+  const [rendered, setRendered] = useState(false);
+
+  // L-22: the look (theme, language) and the action are read when the box is
+  // drawn, not watched. A theme or language switch used to remove and redraw
+  // the box, throwing away a token the visitor had already earned. Now the box
+  // keeps it and takes the new look at its next draw (a retry, or the step
+  // that shows it again). One token per call still: spend() is unchanged.
+  const lookRef = useRef({ isAr, theme, action });
+  useEffect(() => {
+    lookRef.current = { isAr, theme, action };
+  }, [isAr, theme, action]);
 
   useEffect(() => {
     const siteKey = TURNSTILE_SITE_KEY;
@@ -124,25 +141,33 @@ export function useTurnstile({
     loadTurnstile().then(
       (api) => {
         if (cancelled) return;
+        const look = lookRef.current;
         try {
-          widgetIdRef.current =
-            api.render(container, {
-              sitekey: siteKey,
-              action,
-              theme,
-              language: isAr ? "ar" : "en",
-              size: "flexible",
-              "refresh-expired": "auto",
-              callback: (token) => {
-                if (!cancelled) dispatch({ type: "token", token });
-              },
-              "expired-callback": () => {
-                if (!cancelled) dispatch({ type: "expired" });
-              },
-              "error-callback": () => fail("challenge"),
-              "timeout-callback": () => fail("timeout"),
-              "unsupported-callback": () => fail("unsupported"),
-            }) ?? null;
+          const id = api.render(container, {
+            sitekey: siteKey,
+            action: look.action,
+            theme: look.theme,
+            language: look.isAr ? "ar" : "en",
+            size: "flexible",
+            "refresh-expired": "auto",
+            callback: (token) => {
+              if (!cancelled) dispatch({ type: "token", token });
+            },
+            "expired-callback": () => {
+              if (!cancelled) dispatch({ type: "expired" });
+            },
+            "error-callback": () => fail("challenge"),
+            "timeout-callback": () => fail("timeout"),
+            "unsupported-callback": () => fail("unsupported"),
+          });
+          // L-22: no id means no box — say so (retry + help) instead of
+          // staying in "loading" for ever.
+          if (id) {
+            widgetIdRef.current = id;
+            setRendered(true);
+          } else {
+            fail("challenge");
+          }
         } catch {
           fail("challenge");
         }
@@ -151,6 +176,7 @@ export function useTurnstile({
     );
     return () => {
       cancelled = true;
+      setRendered(false);
       const id = widgetIdRef.current;
       widgetIdRef.current = null;
       if (id && window.turnstile) {
@@ -161,7 +187,7 @@ export function useTurnstile({
         }
       }
     };
-  }, [container, isAr, theme, action, renderNonce]);
+  }, [container, renderNonce]);
 
   const spend = useCallback(() => {
     dispatch({ type: "spent" });
@@ -177,5 +203,5 @@ export function useTurnstile({
 
   const retry = useCallback(() => setRenderNonce((n) => n + 1), []);
 
-  return { state, token: captchaTokenFor(state), containerRef, spend, retry };
+  return { state, rendered, token: captchaTokenFor(state), containerRef, spend, retry };
 }

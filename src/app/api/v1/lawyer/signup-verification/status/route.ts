@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { NO_STORE, signupGate } from "@/lib/lawyerSignup/routeGate";
 import { pendingBanner } from "@/lib/lawyerSignup/pendingBanner";
+import { readLicencePhotoOnFile } from "@/lib/lawyerSignup/licencePhoto";
 import { toPracticeKind } from "@/lib/auth/practiceKind";
 import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignServer";
 
@@ -44,13 +45,9 @@ export async function GET(request: NextRequest) {
     const recorded = rowError ? null : (row as { decision?: unknown } | null)?.decision;
     const decision = typeof recorded === "string" ? recorded : null;
 
-    const { data: image, error: imageError } = await svc
-      .from("lawyer_licence_images")
-      .select("id")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle();
-    const licenceUploaded = imageError ? null : image !== null;
+    // L-20: the same «photo on file» as the payment gate and the admin queue —
+    // the profile upload or a sign-up photo; null (unread) narrows nothing.
+    const licenceUploaded = await readLicencePhotoOnFile(svc, user.id);
 
     const lawyer30Open =
       practiceKind === "advocate" ? (await readLibraryTrialCampaign(new Date()))?.state === "live" : false;

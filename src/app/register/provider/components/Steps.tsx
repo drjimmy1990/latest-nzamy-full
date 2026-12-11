@@ -38,7 +38,7 @@ import { signupCountry } from "../signupMetadata";
 import { BACKEND_MODE } from "@/lib/runtimeMode";
 import { LawyerRegistryLookup } from "./LawyerRegistryLookup";
 import { LICENCE_ACCEPT, LICENCE_MAX_BYTES, LICENCE_MIME_TYPES } from "@/lib/services/licenceUpload";
-import { isFourPartName } from "@/lib/lawyerSignup/nameLicence";
+import { signupNameOk } from "../step2Missing";
 import { latinLicenceInput } from "@/lib/forms/latinDigits";
 import { licenceFormatIssue } from "@/lib/lawyerSignup/licenceFormat";
 import { isThrowawayEmail, THROWAWAY_EMAIL_AR } from "@/lib/lawyerSignup/throwawayEmail";
@@ -121,11 +121,8 @@ export function needsLicenceProofFor(providerType: ProviderType): boolean {
   return BACKEND_MODE === "supabase" && (providerType === "lawyer" || providerType === "consultant");
 }
 
-/** Four Arabic words, or exactly the name the registry lookup filled in. */
-export function signupNameOk(data: Record<string, string>): boolean {
-  const n = (data.registryFullName ?? "").trim();
-  return isFourPartName(n) || (n !== "" && n === (data.registryNameFromLookup ?? "").trim());
-}
+/** L-17: the name rule lives in ../step2Missing.ts (with the rest of step 2's rule). */
+export { signupNameOk };
 
 export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSelectedSpecs, licenceFile = null, onLicenceFile }: { isAr: boolean; providerType: ProviderType; data: Record<string, string>; onChange: (k: string, v: string) => void; selectedSpecs: string[]; setSelectedSpecs: React.Dispatch<React.SetStateAction<string[]>>; licenceFile?: File | null; onLicenceFile?: (f: File | null) => void }) {
   const isFirm = providerType === "firm";

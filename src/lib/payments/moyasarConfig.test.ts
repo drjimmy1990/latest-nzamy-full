@@ -181,7 +181,8 @@ test("source contract: the admin route, the status route and access-control are 
   const settings = read("../../app/api/v1/admin/settings/route.ts");
   assert.match(settings, /"billing_company",/);
   assert.match(settings, /"points_enforcement",/);
-  assert.match(settings, /billing_company:\s*billingCompanySettingIssue/);
+  // L-00: the shape check still runs first; the sample-VAT-in-live check follows (sampleVatLive.test.ts).
+  assert.match(settings, /billing_company: async \(value, ctx\) => \{\s*const shapeIssue = billingCompanySettingIssue\(value\);/);
   assert.match(settings, /points_enforcement:/);
   assert.match(settings, /return paymentsGatewaySettingIssue\(value,/);
   // P3 Task 8: the value validated is `toStore` (founder_campaign merges into the stored value first).

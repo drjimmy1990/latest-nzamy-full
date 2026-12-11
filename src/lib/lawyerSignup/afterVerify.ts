@@ -25,11 +25,21 @@ export const ENTER_DASHBOARD_WHILE_PENDING_EN = "Enter the dashboard for now, wh
 /** The one waiting card (status «review»): one title, one sentence. */
 export const REVIEW_TITLE_AR = "طلب توثيق ترخيصك قيد المراجعة";
 export const REVIEW_TITLE_EN = "Your licence verification is under review";
-/** Keeps the hold sentence of decision ٢١ («سجّلنا بياناتك وسنتواصل معك»). */
-export const REVIEW_BODY_UPLOADED_AR = "تم رفع صورة الترخيص، وسجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق.";
-export const REVIEW_BODY_AR = "سجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق.";
-export const REVIEW_BODY_UPLOADED_EN = "Your licence photo is uploaded; we have recorded your details and will contact you once the verification is approved.";
-export const REVIEW_BODY_EN = "We have recorded your details and will contact you once the verification is approved.";
+/**
+ * L-18 (owner package 12-10): the channel, in the owner's words, instead of a
+ * bare «سنتواصل معك». (What the code itself sends on a decision is the in-app
+ * notice and the n8n hook; WhatsApp / e-mail is how the team reaches him.)
+ */
+export const CONTACT_CHANNEL_AR = "عبر واتساب على رقمك المؤكَّد، وإلا فبالبريد";
+export const CONTACT_CHANNEL_EN = "on WhatsApp at your confirmed number, otherwise by e-mail";
+/** Keeps the hold sentence of decision ٢١ («سجّلنا بياناتك وسنتواصل معك»), with the channel (L-18). */
+export const REVIEW_BODY_UPLOADED_AR = `تم رفع صورة الترخيص، وسجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق ${CONTACT_CHANNEL_AR}.`;
+export const REVIEW_BODY_AR = `سجّلنا بياناتك وسنتواصل معك فور اعتماد التوثيق ${CONTACT_CHANNEL_AR}.`;
+export const REVIEW_BODY_UPLOADED_EN = `Your licence photo is uploaded; we have recorded your details and will contact you ${CONTACT_CHANNEL_EN} once the verification is approved.`;
+export const REVIEW_BODY_EN = `We have recorded your details and will contact you ${CONTACT_CHANNEL_EN} once the verification is approved.`;
+/** The panel's hold line (a service fault, the e-mail channel off…) — with the channel (L-18). */
+export const HOLD_WITH_CHANNEL_AR = `سجّلنا بياناتك وسنتواصل معك ${CONTACT_CHANNEL_AR}.`;
+export const HOLD_WITH_CHANNEL_EN = `We have recorded your details and will contact you ${CONTACT_CHANNEL_EN}.`;
 
 const LOOP_PREFIXES = ["/register", "/login", "/signup", "/auth", "/verify-phone", "/reset-password", "/forgot-password"];
 
@@ -73,6 +83,29 @@ export function licenceUploadReply(status: number): "apply" | "error" {
   if (status >= 200 && status < 300) return "apply";
   if (status === 401 || status === 403) return "apply";
   return "error";
+}
+
+/**
+ * L-19 (owner package 12-10): is the e-mail card shown on the verification
+ * panel? The card is the main step when the server asks for the code
+ * (next = "email_otp"), and a fact when the address is confirmed or on a
+ * throwaway domain. Otherwise it was offered to every account not verified
+ * yet while the e-mail channel was on — so a lawyer whose mobile the
+ * WhatsApp code had confirmed was still asked «أرسل الرمز», though that
+ * mobile stands in for the e-mail code (decision.ts, batch l15). No longer:
+ * a confirmed mobile is not offered the code. A reply without phoneVerified
+ * (an older server) reads as not confirmed — the card as before.
+ */
+export function emailCardShown(s: {
+  done: boolean;
+  next: "upload_licence" | "email_otp" | null;
+  phoneVerified?: boolean;
+  email: { verified: boolean; available: boolean; throwaway: boolean };
+}): boolean {
+  if (s.done) return false;
+  if (s.next === "email_otp") return true;
+  if (s.email.verified || s.email.throwaway) return true;
+  return s.email.available && s.phoneVerified !== true;
 }
 
 /** Sign in, then back to the verify page (with its `next`). */

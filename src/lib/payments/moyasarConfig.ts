@@ -173,6 +173,33 @@ export function billingCompanySettingIssue(value: unknown): string | null {
   return null;
 }
 
+// ─── L-00: the sample VAT number in live mode ────────────────────────────────
+
+/**
+ * Owner package 12-10, L-00: billing_company held 300000000000003 — a sample
+ * number that passes the shape check above — while the gateway was live, so
+ * every new invoice carried it. In TEST mode it stays accepted (test fixtures
+ * and a first set-up use it); in LIVE mode it is refused at both doors:
+ *   - switching payments_gateway to live while it is saved (paymentsGatewaySettingIssue);
+ *   - saving it while the saved gateway is live (the admin settings route).
+ * A small explicit list on purpose: a real number is never guessed at.
+ */
+export const SAMPLE_VAT_NUMBERS: readonly string[] = ["300000000000003"];
+
+export function isSampleVatNumber(value: unknown): boolean {
+  return typeof value === "string" && SAMPLE_VAT_NUMBERS.includes(value.trim());
+}
+
+/** Does this billing_company value carry a sample VAT number? */
+export function billingCompanyHasSampleVat(value: unknown): boolean {
+  return isPlainObject(value) && isSampleVatNumber(value.vat_number);
+}
+
+export const SAMPLE_VAT_LIVE_SAVE_AR =
+  "الرقم الضريبي المدخل رقم تجريبي، ولا يُقبل والدفع الحقيقي (live) مفعّل — أدخل الرقم الضريبي الرسمي كما في شهادة التسجيل الضريبي.";
+export const SAMPLE_VAT_LIVE_SWITCH_AR =
+  "لا يمكن تفعيل الدفع الحقيقي (live) والرقم الضريبي المحفوظ في بيانات المنشأة رقم تجريبي — أدخل الرقم الضريبي الرسمي كما في شهادة التسجيل الضريبي أولاً.";
+
 // ─── payments_gateway (admin write check) ────────────────────────────────────
 
 export interface PaymentsGatewayWriteContext {
@@ -180,6 +207,11 @@ export interface PaymentsGatewayWriteContext {
   stubAllowed: boolean;
   /** isBillingCompanyComplete() of the stored billing_company. */
   billingCompanyComplete: boolean;
+  /**
+   * L-00: the stored billing_company carries a sample VAT number
+   * (billingCompanyHasSampleVat). Only "live" reads it; true → refused.
+   */
+  billingVatIsSample?: boolean;
   /**
    * Batch l16 (A-22, owner 25 Nov §1.5.1): who asks for "live". Only a
    * super admin with a verified two-step factor, signed in with it in this
@@ -218,9 +250,10 @@ export function liveGatewayActorIssue(actor: LiveGatewayActor | undefined): stri
  * - {status:"disabled", provider: null | absent | "moyasar"} — always;
  * - {status:"test", provider:"stub"} — only where the stub is allowed (unchanged);
  * - {status:"test", provider:"moyasar"} — always (the keys gate it at runtime);
- * - {status:"live", provider:"moyasar"} — only with a complete billing_company,
- *   and (l16, A-22) only from a super admin with a verified two-step factor
- *   signed in with it (liveGatewayActorIssue).
+ * - {status:"live", provider:"moyasar"} — only with a complete billing_company
+ *   whose VAT number is not a sample (L-00), and (l16, A-22) only from a
+ *   super admin with a verified two-step factor signed in with it
+ *   (liveGatewayActorIssue).
  */
 export function paymentsGatewaySettingIssue(
   value: unknown,
@@ -244,6 +277,7 @@ export function paymentsGatewaySettingIssue(
       if (!ctx.billingCompanyComplete) {
         return "لا يمكن تفعيل الدفع الحقيقي (live) قبل اكتمال بيانات المنشأة في billing_company: الاسم النظامي، السجل التجاري، الرقم الضريبي، العنوان";
       }
+      if (ctx.billingVatIsSample === true) return SAMPLE_VAT_LIVE_SWITCH_AR;
       return liveGatewayActorIssue(ctx.liveActor);
     }
   }

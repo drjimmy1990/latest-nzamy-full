@@ -17,6 +17,7 @@ import { join } from "node:path";
 
 import {
   ENTER_DASHBOARD_WHILE_PENDING_AR,
+  emailCardShown,
   REVIEW_BODY_AR,
   REVIEW_BODY_UPLOADED_AR,
   REVIEW_TITLE_AR,
@@ -141,4 +142,38 @@ test("panel: the upload maps its reply with licenceUploadReply, and a failed aut
   assert.ok(/if \(licenceUploadReply\(res\.status\) === "error"\) \{[\s\S]*?setError\([\s\S]*?return;\s*\}\s*await applyResponse\(res\);/.test(fn), "a failed upload shows its error and returns before the shared reply handler");
   // the auto-upload keeps the File in the form, so «رفع الصورة» retries without a re-pick
   assert.ok(/autoUploaded\.current = true;\s*setFile\(initialFile\);\s*void upload\(initialFile\);/.test(p), "the auto-upload seeds the form with the picked photo");
+});
+
+// ── L-19 (owner package 12-10): a confirmed mobile is not asked for an e-mail code ──
+// decision.ts never answers next="email_otp" once profiles.phone_verified_at is
+// set, but the panel offered the e-mail card («أرسل الرمز») to EVERY account
+// that was not verified yet whenever the e-mail channel was on — a held
+// lawyer whose mobile WhatsApp had confirmed was still asked for the code.
+test("e-mail card: never offered to a confirmed mobile unless the server asks for the code", () => {
+  const email = { verified: false, available: true, throwaway: false };
+  // the case of L-19: held (review) or still uploading, mobile confirmed → no card
+  for (const next of [null, "upload_licence"] as const) {
+    assert.equal(emailCardShown({ done: false, next, phoneVerified: true, email }), false, String(next));
+  }
+  // the mobile not confirmed (an account older than the WhatsApp code): offered as before
+  assert.equal(emailCardShown({ done: false, next: null, phoneVerified: false, email }), true);
+  assert.equal(emailCardShown({ done: false, next: null, email }), true, "an older reply without the field reads as not confirmed");
+  // the server asks for it → always shown
+  assert.equal(emailCardShown({ done: false, next: "email_otp", phoneVerified: true, email }), true);
+  // facts, not requests: a confirmed address, a throwaway domain
+  assert.equal(emailCardShown({ done: false, next: null, phoneVerified: true, email: { ...email, verified: true } }), true);
+  assert.equal(emailCardShown({ done: false, next: null, phoneVerified: true, email: { ...email, throwaway: true } }), true);
+  // the channel off and nothing to say, or the account verified → nothing
+  assert.equal(emailCardShown({ done: false, next: null, phoneVerified: false, email: { ...email, available: false } }), false);
+  assert.equal(emailCardShown({ done: true, next: "email_otp", phoneVerified: false, email }), false);
+});
+
+test("L-19: the state carries phoneVerified (the field decision.ts reads) and the panel decides the card with emailCardShown", () => {
+  const svc = read("src/lib/lawyerSignup/service.ts");
+  assert.ok(svc.includes("phoneVerified: boolean;"), "PublicState.phoneVerified");
+  assert.match(svc, /phoneOtpVerified: phoneVerified,/);
+  assert.match(svc, /\n    phoneVerified,\n/, "returned to the browser");
+  const p = read("src/components/lawyerSignup/LawyerVerificationPanel.tsx");
+  assert.match(p, /const showEmail = emailCardShown\(\{ done, next: state\.next, phoneVerified: state\.phoneVerified, email: state\.email \}\);/);
+  assert.ok(p.includes("{showEmail && ("));
 });

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { evaluate, storeLicenceImage } from "@/lib/lawyerSignup/service";
+import { correctLicenceNumber, evaluate, storeLicenceImage } from "@/lib/lawyerSignup/service";
 import { MULTIPART_ALLOWANCE, NO_STORE, signupFailure, signupGate } from "@/lib/lawyerSignup/routeGate";
 import { LICENCE_ERRORS, LICENCE_MAX_BYTES } from "@/lib/services/licenceUpload";
 import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
@@ -9,6 +9,12 @@ import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
  * (decision ٢٠: mandatory). multipart/form-data: `file` (JPG/PNG/WEBP/PDF,
  * ≤ 5 MB, checked by its first bytes) and optional `fullName` (the four-part
  * name as on the licence).
+ *
+ * L-18 (owner package 12-10): optional `licenceNumber` — a held lawyer's
+ * correction, sent with the photo again. Written to his profile (only while
+ * the account waits) BEFORE the photo is stored, so the registry check and the
+ * photo check run against it; put back when the photo is not stored.
+ * 422 malformed · 409 the account no longer waits.
  *
  * The file goes through the server to the PRIVATE bucket lawyer-licences
  * (<uid>/…, service role). The AI pre-check runs when switched on
@@ -44,8 +50,19 @@ export async function POST(request: NextRequest) {
     // No shape check here: the form asks for four Arabic words (or the
     // registry's own spelling), and the database compares the name with the
     // registry — a name that does not match only holds the account.
-    const stored = await storeLicenceImage(gate.svc, gate.user, file, "signup", fullName);
-    if (!stored.ok) return NextResponse.json({ error: stored.error }, { status: stored.status, headers: NO_STORE });
+    const licence = await correctLicenceNumber(gate.svc, gate.user, form.get("licenceNumber"));
+    if (!licence.ok) return NextResponse.json({ error: licence.error }, { status: licence.status, headers: NO_STORE });
+    let stored: Awaited<ReturnType<typeof storeLicenceImage>>;
+    try {
+      stored = await storeLicenceImage(gate.svc, gate.user, file, "signup", fullName);
+    } catch (err) {
+      await licence.revert();
+      throw err;
+    }
+    if (!stored.ok) {
+      await licence.revert();
+      return NextResponse.json({ error: stored.error }, { status: stored.status, headers: NO_STORE });
+    }
     const state = await evaluate(gate.svc, gate.user, { fullName });
     // An instant approval is a change to the city pages' read (/lawyers/in).
     if (state.status === "approved") revalidateLawyerCityPages();

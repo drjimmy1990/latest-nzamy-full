@@ -94,3 +94,27 @@ export async function readLicencePhotoUsers(svc: SupabaseClient, userIds: string
     return null;
   }
 }
+
+/**
+ * L-20 (owner package 12-10): the one answer to «is this lawyer's licence
+ * photo on file», for one account — the same rule as the admin queue
+ * (licencePhotoOnFile): the profile upload, else any sign-up photo. The
+ * payment gate (licenceGate.ts) and the dashboard strip read it, so they can
+ * no longer disagree. Service client. true / false; null when it could not be
+ * read (the callers then answer 503 / leave the wording open). Never throws.
+ */
+export async function readLicencePhotoOnFile(svc: SupabaseClient, userId: string): Promise<boolean | null> {
+  try {
+    const { data, error } = await svc.from("lawyer_profiles").select("licence_image_path").eq("user_id", userId).maybeSingle();
+    if (error) {
+      console.error("[licencePhoto] reading the profile licence path failed:", error.code ?? "no-code");
+      return null;
+    }
+    if (hasProfileLicencePath((data as { licence_image_path?: unknown } | null)?.licence_image_path)) return true;
+  } catch (err) {
+    console.error("[licencePhoto] the profile licence path read threw:", err instanceof Error ? err.message : err);
+    return null;
+  }
+  const users = await readLicencePhotoUsers(svc, [userId]);
+  return licencePhotoOnFile(null, users === null ? null : users.has(userId));
+}

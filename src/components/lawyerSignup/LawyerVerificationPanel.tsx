@@ -29,10 +29,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle, Info, SpinnerGap, UploadSimple, EnvelopeSimple, HourglassMedium } from "@phosphor-icons/react";
 import { LICENCE_ACCEPT, LICENCE_MAX_BYTES, LICENCE_MIME_TYPES, LICENCE_ERRORS } from "@/lib/services/licenceUpload";
-import { latinDigitsOnly } from "@/lib/forms/latinDigits";
+import { latinDigitsOnly, latinLicenceInput } from "@/lib/forms/latinDigits";
+import { licenceFormatIssue } from "@/lib/lawyerSignup/licenceFormat";
+import {
+  CORRECTION_BODY_AR,
+  CORRECTION_BODY_EN,
+  CORRECTION_NAME_ERROR_AR,
+  CORRECTION_NAME_ERROR_EN,
+  CORRECTION_SUBMIT_AR,
+  CORRECTION_SUBMIT_EN,
+  CORRECTION_TITLE_AR,
+  CORRECTION_TITLE_EN,
+  correctionNameOk,
+  correctionReady,
+} from "@/lib/lawyerSignup/licenceCorrection";
 import {
   ENTER_DASHBOARD_WHILE_PENDING_AR,
   ENTER_DASHBOARD_WHILE_PENDING_EN,
+  HOLD_WITH_CHANNEL_AR,
+  HOLD_WITH_CHANNEL_EN,
   LAWYER_DASHBOARD_HREF,
   REVIEW_BODY_AR,
   REVIEW_BODY_EN,
@@ -42,20 +57,26 @@ import {
   REVIEW_TITLE_EN,
   VERIFIED_REDIRECT_MS,
   afterVerifiedHref,
+  emailCardShown,
   licenceUploadReply,
   signupNextFrom,
   verifyLoginHref,
 } from "@/lib/lawyerSignup/afterVerify";
 
 const API = "/api/v1/lawyer/signup-verification";
-const HOLD_AR = "سجّلنا بياناتك وسنتواصل معك";
-const HOLD_EN = "We have recorded your details and will contact you.";
+// L-18 (owner package 12-10): the hold line names the channel.
+const HOLD_AR = HOLD_WITH_CHANNEL_AR;
+const HOLD_EN = HOLD_WITH_CHANNEL_EN;
 
 type State = {
   status: "verified" | "approved" | "pending" | "review";
   next: "upload_licence" | "email_otp" | null;
   practiceKind: "advocate" | "consultant";
   licenceUploaded: boolean;
+  /** L-19: absent from an older server = not confirmed. */
+  phoneVerified?: boolean;
+  /** L-18: his own typed values when the hold is one he can correct; null / absent otherwise. */
+  correction?: { fullName: string | null; licenceNumber: string | null } | null;
   email: { masked: string | null; verified: boolean; available: boolean; throwaway: boolean; lastSentAt: string | null };
 };
 
@@ -105,6 +126,9 @@ export function LawyerVerificationPanel({
   const [emailSent, setEmailSent] = useState(false);
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailMsg, setEmailMsg] = useState<string | null>(null);
+  // L-18: the corrected name / licence number (null = the server's value).
+  const [fixName, setFixName] = useState<string | null>(null);
+  const [fixLicence, setFixLicence] = useState<string | null>(null);
   const autoUploaded = useRef(false);
   const onPhoneUnverifiedRef = useRef(onPhoneUnverified);
   useEffect(() => {
@@ -140,7 +164,7 @@ export function LawyerVerificationPanel({
   }, [refresh]);
 
   const upload = useCallback(
-    async (f: File) => {
+    async (f: File, correction?: { fullName: string; licenceNumber: string }) => {
       const bad = clientFileError(f, isAr);
       if (bad) return setError(bad);
       setBusy(true);
@@ -148,7 +172,11 @@ export function LawyerVerificationPanel({
       try {
         const form = new FormData();
         form.append("file", f);
-        if (fullName) form.append("fullName", fullName);
+        // L-18: a correction sends the corrected name and licence number with
+        // the photo again, so both checks run against them (licenceCorrection.ts).
+        const name = correction ? correction.fullName.trim() : fullName;
+        if (name) form.append("fullName", name);
+        if (correction) form.append("licenceNumber", correction.licenceNumber);
         const res = await fetch(`${API}/licence`, { method: "POST", body: form });
         // l26: a 503 here stored no file, so it shows the error and keeps the
         // upload step (it used to end in the hold card).
@@ -305,10 +333,23 @@ export function LawyerVerificationPanel({
 
   const done = verifiedNow;
   const held = state.status === "review";
+  // L-18: what the correction form shows — what he typed now, else his own values on file.
+  const fixNameValue = fixName ?? state.correction?.fullName ?? fullName ?? "";
+  const fixLicenceValue = fixLicence ?? state.correction?.licenceNumber ?? "";
+  const fixLicenceIssue = state.practiceKind === "advocate" ? licenceFormatIssue(fixLicenceValue) : null;
+  const fixNameBad = fixNameValue.trim() !== "" && !correctionNameOk(fixNameValue, state.correction?.fullName);
+  const fixReady = correctionReady({
+    fullName: fixNameValue,
+    storedName: state.correction?.fullName,
+    licenceNumber: fixLicenceValue,
+    hasFile: file !== null,
+    practiceKind: state.practiceKind,
+  });
   const emailStep = state.next === "email_otp";
   // The e-mail card: the main step when the server asks for it; also offered
-  // to a held account (the reviewer then sees a confirmed address).
-  const showEmail = !done && (emailStep || state.email.verified || state.email.throwaway || state.email.available);
+  // to a held account (the reviewer then sees a confirmed address) — but not
+  // to one whose mobile WhatsApp confirmed (L-19, afterVerify.ts).
+  const showEmail = emailCardShown({ done, next: state.next, phoneVerified: state.phoneVerified, email: state.email });
 
   return (
     <div className="space-y-4">
@@ -346,6 +387,50 @@ export function LawyerVerificationPanel({
             <p className="mt-1.5 ps-[26px] text-sm leading-6">
               {state.licenceUploaded ? (isAr ? REVIEW_BODY_UPLOADED_AR : REVIEW_BODY_UPLOADED_EN) : isAr ? REVIEW_BODY_AR : REVIEW_BODY_EN}
             </p>
+          </div>
+        )}
+
+        {/* L-18 (owner package 12-10): held because his name or licence number
+            is missing or does not match — he corrects both here and sends the
+            photo again; the same checks run (licenceCorrection.ts). Nothing
+            from the registry is shown. */}
+        {held && state.correction && (
+          <div className="mt-3 space-y-3 rounded-xl border border-slate-200 p-4 dark:border-white/10">
+            <div>
+              <p className="text-sm font-semibold text-ink dark:text-gray-300">{isAr ? CORRECTION_TITLE_AR : CORRECTION_TITLE_EN}</p>
+              <p className="mt-1 text-xs leading-5 text-ink-muted dark:text-gray-400">{isAr ? CORRECTION_BODY_AR : CORRECTION_BODY_EN}</p>
+            </div>
+            <label className="block text-xs font-medium text-ink dark:text-gray-300">
+              {isAr ? "الاسم الرباعي كما في الترخيص" : "Four-part name as on the licence"}
+              <input type="text" value={fixNameValue} onChange={(e) => setFixName(e.target.value)} maxLength={120} aria-invalid={fixNameBad} className={`${input} mt-1`} />
+            </label>
+            {fixNameBad && (
+              <p className="text-xs text-red-700 dark:text-red-300">{isAr ? CORRECTION_NAME_ERROR_AR : CORRECTION_NAME_ERROR_EN}</p>
+            )}
+            <label className="block text-xs font-medium text-ink dark:text-gray-300">
+              {isAr ? "رقم الترخيص" : "Licence number"}
+              <input type="text" dir="ltr" value={fixLicenceValue} onChange={(e) => setFixLicence(latinLicenceInput(e.target.value))} maxLength={64} className={`${input} mt-1`} />
+            </label>
+            {fixLicenceIssue && (
+              <p className="text-xs text-red-700 dark:text-red-300">{isAr ? fixLicenceIssue : "The licence number is digits only; it may include a slash (/)."}</p>
+            )}
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 p-4 hover:border-royal/30 dark:border-white/10 dark:hover:border-gold/30">
+              <UploadSimple size={20} className="text-ink-faint dark:text-gray-500" />
+              {file ? <CheckCircle size={18} weight="fill" className="text-emerald-600 dark:text-emerald-400" /> : null}
+              <span className={`text-xs ${file ? "font-semibold text-emerald-800 dark:text-emerald-300" : "text-ink-muted dark:text-gray-400"}`} dir={file ? "ltr" : undefined}>
+                {file ? `${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB` : isAr ? "اختر صورة الترخيص" : "Choose the licence photo"}
+              </span>
+              <input type="file" accept={LICENCE_ACCEPT} className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            </label>
+            <button
+              type="button"
+              className={btn}
+              disabled={busy || !fixReady}
+              onClick={() => file && upload(file, { fullName: fixNameValue, licenceNumber: fixLicenceValue })}
+            >
+              {busy ? <SpinnerGap size={16} className="animate-spin" /> : <UploadSimple size={16} />}
+              {busy ? (isAr ? "جارٍ التحقق…" : "Checking…") : isAr ? CORRECTION_SUBMIT_AR : CORRECTION_SUBMIT_EN}
+            </button>
           </div>
         )}
 
