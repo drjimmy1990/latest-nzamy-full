@@ -218,7 +218,19 @@ export const lawyerServicesTable: ServiceCategory[] = [
     items: [
       // The drafter's price is per kind (draftKinds.ts), so the cell is a range.
       { name: "الصائغ القانوني: المذكرات ومذكرات الدفاع واللوائح الاعتراضية", price: { aiTool: "legal-drafter" }, tools: ["ai:draft"] },
-      { name: "صياغة العقود وتدقيقها ومصفوفة المخاطر", price: { aiTool: "contracts-pro" }, tools: ["ai:contracts"] },
+      // W-08 (owner package 12-10): one row per contract tool, as the admin's
+      // ai-usage table lists them — the name is the tool's (AI_TOOL_LABELS_AR in
+      // src/lib/ai/toolLabels.ts), the points are the registry's charge. This
+      // replaces the one row «صياغة العقود وتدقيقها ومصفوفة المخاطر», which read as
+      // if the review came with contracts-pro's 1,000. simple-contract is the
+      // individual's and the business's tool (SIMPLE_CONTRACT_ROLES), so its row
+      // says so; the cell is its default price (the admin setting
+      // simple_contract_price, when saved, is read by its own page only).
+      // NOT LISTED ON PURPOSE: contract-negotiator — the owner had it removed, and whether it returns is his open question (W-07).
+      { name: "محترف العقود", price: { aiTool: "contracts-pro" }, tools: ["ai:contracts"] },
+      { name: "محترف العقود المختصر", price: { aiTool: "contract-drafter" }, tools: ["ai:contract-drafter"] },
+      { name: "مراجعة العقد بالذكاء الاصطناعي", price: { aiTool: "contract-review" } },
+      { name: "صائغ العقود المبسّط", price: { aiTool: "simple-contract" }, note: "للأفراد والمنشآت" },
       { name: "الصياغة من نموذج", price: "soon" },
     ],
   },

@@ -30,8 +30,9 @@ export const PRICED_AI_TOOL_IDS = [
   "contracts-pro",
   "legal-drafter",
   "sayegh-v2",
-  // Listed for the checks and the admin table only. No screen prices them before
-  // they are usable (q296), and they stay out of /pricing and the hub badges.
+  // The hub badges and the contract pages price them only once tool-status says
+  // they are usable (q296). /pricing: W-08 (owner package 12-10) lists the review
+  // with the other contract tools; the negotiator stays out (W-07, owner question).
   "contract-review",
   "contract-negotiator",
   // l12 simpledraft (owner ١٢٣): its price is an admin setting (simple_contract_price);

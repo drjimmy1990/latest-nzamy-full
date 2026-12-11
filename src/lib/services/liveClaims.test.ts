@@ -47,8 +47,8 @@ test("debt collection: no notice calls itself an accredited legal instrument", (
 
 test("/pricing disclaimer: no «unlisted tools have no price» and no deduction-start claim", () => {
   const cards = src("components/pricing/PricingCards.tsx");
-  // Six charged tools are not rows of the table (quick-answer, case-brief,
-  // analyze-strength, contract-drafter, communicate, canvas-card).
+  // Five charged tools are not rows of the table (quick-answer, case-brief,
+  // analyze-strength, communicate, canvas-card), nor is the negotiator (W-07).
   assert.doesNotMatch(cards, /غير المذكورة|لم تُحدَّد تكلفتها|not listed|no price yet/i);
   // Deduction follows platform_settings.points_enforcement (ai_start_run),
   // not the e-payment launch, and the page cannot see that switch.
@@ -65,8 +65,10 @@ test("/pricing disclaimer: the unlisted tools really are charged and really are 
   );
   assert.ok(listed.size >= 8, `parsed only ${listed.size} priced rows`);
   const unlisted = PRICED_AI_TOOL_IDS.filter((id) => !listed.has(id));
-  // l12: simple-contract is the individual's / business's tool, never a row of the lawyers' table.
-  assert.deepEqual([...unlisted].sort(), ["analyze-strength", "canvas-card", "case-brief", "communicate", "contract-drafter", "contract-negotiator", "contract-review", "quick-answer", "sayegh-v2", "simple-contract"]);
+  // W-08 (owner package 12-10): every contract tool has its row now, simple-contract
+  // (the individual's / business's tool, l12) with a note saying whose it is; the
+  // negotiator stays out until the owner rules on it (W-07).
+  assert.deepEqual([...unlisted].sort(), ["analyze-strength", "canvas-card", "case-brief", "communicate", "contract-negotiator", "quick-answer", "sayegh-v2"]);
 });
 
 // ── item B: no comparative-law tool exists ───────────────────────────────────
