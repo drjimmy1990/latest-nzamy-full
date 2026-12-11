@@ -592,6 +592,17 @@ export function licencePanelNext(
   return waiting ?? effectiveNext(entryNext, choice, entryChoice, category);
 }
 
+/**
+ * Merge review I-2: the kept choice (keptChoice.ts, replayed by /verify-phone
+ * and /login) is dropped when the sign-up hands on no next and either the
+ * link had one (changed to free) or the visitor picked on the plans step and
+ * then dropped it (a plan or a code removed). A page nobody touched leaves an
+ * earlier guest checkout's kept choice alone.
+ */
+export function dropsKeptChoice(signupNext: string | null, entryNext: string | null, picked: boolean): boolean {
+  return signupNext === null && (entryNext !== null || picked);
+}
+
 /** False while a card is picked without its level-2 option («أرسل الطلب» waits, and the step says why). */
 export function plansChoiceReady(choice: PlansChoice): boolean {
   return choice.card === null || choice.option !== null;

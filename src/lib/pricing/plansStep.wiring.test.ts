@@ -112,3 +112,10 @@ test("merge review I-1: the licence panel on step 5 is handed the step-4 choice'
   assert.match(panel, /const next = nextProp === undefined \? urlNext : nextProp;/);
   assert.match(code("src/app/register/provider/verify/page.tsx"), /<LawyerVerificationPanel isAr=\{isAr\} \/>/);
 });
+
+test("merge review I-2: the page forgets the kept choice when a picked plan or code is dropped", () => {
+  const page = code(PAGE);
+  assert.match(page, /const plansTouched = plansPicked !== null;/);
+  assert.match(page, /if \(!keepChoice\(localStorageOrNull\(\), signupNext\) && dropsKeptChoice\(signupNext, entryNext, plansTouched\)\) forgetKeptChoice\(localStorageOrNull\(\)\);/);
+  assert.match(page, /\}, \[signupNext, entryNext, plansTouched\]\);/);
+});

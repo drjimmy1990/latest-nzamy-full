@@ -87,6 +87,7 @@ import {
   choiceFromEntry,
   choiceName,
   choiceWaits,
+  dropsKeptChoice,
   effectiveNext,
   isCodeOnly,
   licencePanelNext,
@@ -192,13 +193,15 @@ export default function RegisterProviderPage() {
   // checkout of a /pricing plan (nextForPlan). Set after mount: step 1 is
   // server-rendered with the bare links.
   const [linkNext, setLinkNext] = useState<{ next: string | null; signIn: string | null }>({ next: null, signIn: null });
+  const plansTouched = plansPicked !== null;
   useEffect(() => {
     // Kept too, for an interrupted sign-up (keptChoice.ts). L-31: a choice
-    // changed to free on the plans step drops the one the link kept.
-    if (!keepChoice(localStorageOrNull(), signupNext) && signupNext === null && entryNext !== null) forgetKeptChoice(localStorageOrNull());
+    // changed to free on the plans step drops the one the link kept; merge
+    // review I-2: so does a plan or a code picked here and then dropped.
+    if (!keepChoice(localStorageOrNull(), signupNext) && dropsKeptChoice(signupNext, entryNext, plansTouched)) forgetKeptChoice(localStorageOrNull());
     const params = new URLSearchParams(window.location.search);
     setLinkNext({ next: signupNext, signIn: signupNext ?? nextForPlan(params.get("plan"), params.get("billing")) });
-  }, [signupNext, entryNext]);
+  }, [signupNext, entryNext, plansTouched]);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   // OWNER-SEC-01: GoTrue's captcha check covers /signup too, so signUp sends

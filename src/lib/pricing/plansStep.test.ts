@@ -19,6 +19,7 @@ import {
   choiceName,
   choiceWaits,
   codeBoxFor,
+  dropsKeptChoice,
   effectiveNext,
   firmTeamLabel,
   guestCodeNote,
@@ -40,7 +41,7 @@ import { couponFieldShown } from "../payments/checkoutView.ts";
 import { bookEntry, isOnSale, offeredBillings } from "./priceBook.ts";
 import { LIBRARY_TRIAL_ACTIVATE_HREF } from "../campaigns/libraryTrialOffer.ts";
 import { carriedNext, signupFormForNext } from "../auth/signupNext.ts";
-import { keepChoice, readKeptChoice, type ChoiceStorage } from "../auth/keptChoice.ts";
+import { forgetKeptChoice, keepChoice, readKeptChoice, type ChoiceStorage } from "../auth/keptChoice.ts";
 import { LAWYER_DASHBOARD_HREF, afterVerifiedHref, signupNextFrom } from "../lawyerSignup/afterVerify.ts";
 
 const ROOT = process.cwd();
@@ -387,4 +388,36 @@ test("licencePanelNext: the licence panel leaves for the choice step 4 left, nev
     // the verify page (no session at sign-up) reads it back from ?next= unchanged
     if (next) assert.equal(signupNextFrom(`?next=${encodeURIComponent(next)}`), next, name);
   }
+});
+
+// ── merge review I-2: a dropped choice is not replayed after the code / sign-in ──
+
+test("dropsKeptChoice: a plan or a code picked and then dropped clears the kept choice; an untouched page keeps an earlier one", () => {
+  // the page's effect, as written: keep the next, else forget when the choice was dropped
+  const effect = (storage: ChoiceStorage, signupNext: string | null, entryNext: string | null, picked: boolean, now: number) => {
+    if (!keepChoice(storage, signupNext, now) && dropsKeptChoice(signupNext, entryNext, picked)) forgetKeptChoice(storage);
+  };
+  // the review's case: a firm with no link next picks «إدارة المكتب · ٣ أشهر», then «ابدأ مجاناً»
+  const firm = memoryStorage();
+  const plan = nextForChoice("firm", pick("firm", "firm-basic", "quarterly"))!;
+  effect(firm, plan, null, true, 1_000);
+  assert.equal(readKeptChoice(firm, 2_000), plan, "kept while chosen");
+  effect(firm, null, null, true, 3_000);
+  assert.equal(readKeptChoice(firm, 4_000), null, "dropped: /verify-phone and /login replay nothing");
+  // a code applied, then removed: /redeem is not replayed (nor a coupon try spent)
+  const code = memoryStorage();
+  effect(code, nextForChoice("lawyer", codeOnly("ABC1")), null, true, 1_000);
+  effect(code, null, null, true, 2_000);
+  assert.equal(readKeptChoice(code, 3_000), null);
+  // the link's next changed to free: dropped, as before
+  const link = memoryStorage();
+  effect(link, "/laws-offer", "/laws-offer", false, 1_000);
+  effect(link, null, "/laws-offer", true, 2_000);
+  assert.equal(readKeptChoice(link, 3_000), null);
+  // nobody touched the step: an earlier guest checkout's kept choice stays
+  const earlier = memoryStorage();
+  keepChoice(earlier, "/checkout?item=lib-q1&billing=once", 1_000);
+  effect(earlier, null, null, false, 2_000);
+  assert.equal(readKeptChoice(earlier, 3_000), "/checkout?item=lib-q1&billing=once");
+  assert.equal(dropsKeptChoice("/checkout?item=lib-q1&billing=once", null, true), false, "a choice handed on is kept, not dropped");
 });
