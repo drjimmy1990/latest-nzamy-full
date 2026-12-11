@@ -54,4 +54,8 @@ test("RedeemCodeActivate: the existing redeem route, on a click only", () => {
   assert.match(activate, /fetch\("\/api\/v1\/coupons\/redeem"/);
   assert.match(activate, /onClick=\{activate\}/);
   assert.doesNotMatch(activate, /useEffect/, "nothing is sent when the page opens");
+  // a granted plan code changes the plan tier: the session is refreshed (as the gift box, C-13),
+  // but the server page is NOT re-rendered — every render of /redeem spends a coupon try
+  assert.match(activate, /void refreshUserSession\(\);/);
+  assert.doesNotMatch(activate, /router\.refresh\(|useRouter/);
 });

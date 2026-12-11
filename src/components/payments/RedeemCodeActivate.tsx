@@ -7,12 +7,16 @@
  * /api/v1/coupons/redeem — the same route, gates and answers as the gift box
  * (RedeemCodeBox, which this does not change) — only when the button is
  * pressed: nothing is sent when the page opens, so arriving spends nothing.
+ * A granted code refreshes the session (a free plan changes the tier, as the
+ * gift box does, C-13) but never re-renders this server page: each render of
+ * /redeem spends a coupon try.
  */
 
 import { useState } from "react";
 import Link from "next/link";
 import { redeemDoneAr } from "@/lib/payments/freeActivationView";
 import { accountRedeemDoneAr } from "@/lib/payments/accountCouponView";
+import { refreshUserSession } from "@/hooks/useUser";
 
 type Result = { ok: boolean; msg: string; receiptHref?: string; href?: string; hrefLabel?: string };
 
@@ -62,6 +66,7 @@ export function RedeemCodeActivate({ code }: { code: string }) {
           msg: account ?? redeemDoneAr({ kind, points: body.points, labelAr: body.labelAr, billing: body.billing, receiptNumber: body.receiptNumber }),
           receiptHref: body.redemptionId ? `/dashboard/billing/activation/${body.redemptionId}` : undefined,
         });
+        void refreshUserSession();
       }
     } catch {
       setResult({ ok: false, msg: "تعذّر الاتصال بالخادم" });
