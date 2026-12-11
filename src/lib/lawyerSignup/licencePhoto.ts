@@ -35,6 +35,16 @@ export function hasProfileLicencePath(path: unknown): boolean {
   return typeof path === "string" && path.trim() !== "";
 }
 
+/**
+ * S1-c (owner package 12-10): no sign-up photo, but the one uploaded on the
+ * profile page is on file — the verification panel says so instead of a bare
+ * «upload». Only the panel's text: the decision still counts the sign-up photo
+ * alone (the AI-checked one).
+ */
+export function licenceOnProfileOnly(signupPhoto: boolean, profilePath: unknown): boolean {
+  return !signupPhoto && hasProfileLicencePath(profilePath);
+}
+
 /** true / false, or null when the sign-up photos could not be read (and no profile photo). */
 export function licencePhotoOnFile(profilePath: unknown, signupPhoto: boolean | null): boolean | null {
   if (hasProfileLicencePath(profilePath)) return true;

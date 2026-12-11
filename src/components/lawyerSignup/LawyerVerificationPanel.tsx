@@ -49,6 +49,8 @@ import {
   HOLD_WITH_CHANNEL_AR,
   HOLD_WITH_CHANNEL_EN,
   LAWYER_DASHBOARD_HREF,
+  LICENCE_ON_PROFILE_ONLY_AR,
+  LICENCE_ON_PROFILE_ONLY_EN,
   REVIEW_BODY_AR,
   REVIEW_BODY_EN,
   REVIEW_BODY_UPLOADED_AR,
@@ -73,6 +75,8 @@ type State = {
   next: "upload_licence" | "email_otp" | null;
   practiceKind: "advocate" | "consultant";
   licenceUploaded: boolean;
+  /** S1-c: the photo is on file only from the profile page; absent from an older server = false. */
+  licenceOnProfileOnly?: boolean;
   /** L-19: absent from an older server = not confirmed. */
   phoneVerified?: boolean;
   /** L-18: his own typed values when the hold is one he can correct; null / absent otherwise. */
@@ -443,8 +447,12 @@ export function LawyerVerificationPanel({
 
         {state.next === "upload_licence" && (
           <div className="mt-3">
+            {/* S1-c (owner package 12-10): a photo uploaded only on the profile
+                page is not lost — he is told where it is and why it is asked here. */}
             <p className="text-sm text-ink-muted dark:text-gray-400">
-              {isAr ? "ارفع صورة واضحة لترخيص المحاماة (إلزامي)." : "Upload a clear photo of your licence (required)."}
+              {state.licenceOnProfileOnly
+                ? (isAr ? LICENCE_ON_PROFILE_ONLY_AR : LICENCE_ON_PROFILE_ONLY_EN)
+                : isAr ? "ارفع صورة واضحة لترخيص المحاماة (إلزامي)." : "Upload a clear photo of your licence (required)."}
             </p>
             <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 p-5 hover:border-royal/30 dark:border-white/10 dark:hover:border-gold/30">
               <UploadSimple size={22} className="text-ink-faint dark:text-gray-500" />
