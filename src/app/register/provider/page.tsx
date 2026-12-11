@@ -29,8 +29,9 @@ import { useTheme } from "@/components/ThemeProvider";
 
 import { ProviderType, Step } from "./types";
 import { trackEventOnce } from "@/lib/analytics/track";
-import { StepIndicator, Step1, Step2, Step3, Step4, Step5, needsLicenceProofFor, signupNameOk, signupPlanName } from "./components/Steps";
-import { licenceFormatIssue } from "@/lib/lawyerSignup/licenceFormat";
+import { StepIndicator, Step1, Step2, Step3, Step4, Step5, needsLicenceProofFor, signupPlanName } from "./components/Steps";
+// L-17 (owner package 12-10): step 2 names what it still lacks.
+import { STEP2_MISSING_TITLE_AR, STEP2_MISSING_TITLE_EN, step2GapLabel, step2Missing } from "./step2Missing";
 import { LawyerVerificationPanel } from "@/components/lawyerSignup/LawyerVerificationPanel";
 import { signupNextFrom, verifyHrefWithNext } from "@/lib/lawyerSignup/afterVerify";
 import { isThrowawayEmail } from "@/lib/lawyerSignup/throwawayEmail";
@@ -338,6 +339,15 @@ export default function RegisterProviderPage() {
   const googleSignUpWorks = providerType !== null && providerType !== "consultant";
   const emailSignUpWorks = providerType !== null;
 
+  // L-17: what step 2 still lacks — the same rule canNext() applies below,
+  // listed under «التالي» so the button is never disabled with no word.
+  const step2Gaps = step2Missing({
+    providerType,
+    needsProof: needsLicenceProofFor(providerType),
+    data: formData,
+    hasLicenceFile: licenceFile !== null,
+  });
+
   const canNext = () => {
     // Step 1 is gated on more than "a role is selected". For موثّق, معقّب and
     // محكّم the EMAIL submit at step 4 cannot succeed in Supabase mode (see
@@ -352,11 +362,8 @@ export default function RegisterProviderPage() {
     // A licence of spaces only is not a licence (BUG-09). R9a (l11): an
     // advocate's number must also look like one — digits with the registry's
     // separators (soft; the exact format still waits on owner question ١١٠).
-    if (step === 2) {
-      const proofOk = !needsLicenceProofFor(providerType) || (signupNameOk(formData) && licenceFile !== null);
-      const licenceShapeOk = providerType !== "lawyer" || licenceFormatIssue(formData.licenseNumber) === null;
-      return !!(formData.licenseNumber?.trim() && formData.experience && formData.city) && proofOk && licenceShapeOk;
-    }
+    // L-17: the rule is step2Missing() (./step2Missing.ts), unchanged.
+    if (step === 2) return step2Gaps.length === 0;
     if (step === 3) {
       const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email || "");
       return emailValid && !isThrowawayEmail(formData.email) && normalizeSaudiMobile(formData.phone).ok && (formData.password?.length ?? 0) >= 8;
@@ -757,6 +764,7 @@ export default function RegisterProviderPage() {
                       }
                     }}
                     disabled={!canNext() || authLoading || phoneCheck.checking}
+                    aria-describedby={step === 2 && step2Gaps.length > 0 ? "step2-missing" : undefined}
                     className="flex-1 rounded-xl bg-royal py-3.5 text-sm font-semibold text-white shadow-[0_4px_16px_-4px_rgba(11,61,46,0.4)] transition-all disabled:opacity-40 hover:bg-royal-light hover:shadow-[0_8px_24px_-4px_rgba(11,61,46,0.5)]"
                   >
                     {authLoading
@@ -765,6 +773,24 @@ export default function RegisterProviderPage() {
                         ? (isAr ? "أرسل الطلب" : "Submit Application")
                         : (isAr ? "التالي" : "Next")}
                   </motion.button>
+                </div>
+              )}
+
+              {/* L-17 (owner package 12-10): «التالي» is disabled until step 2
+                  is complete — say what is still missing, right under it. */}
+              {step === 2 && step2Gaps.length > 0 && (
+                <div
+                  id="step2-missing"
+                  role="status"
+                  aria-live="polite"
+                  className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-200"
+                >
+                  <p className="font-semibold">{isAr ? STEP2_MISSING_TITLE_AR : STEP2_MISSING_TITLE_EN}</p>
+                  <ul className="mt-1 list-disc space-y-0.5 ps-5">
+                    {step2Gaps.map((gap) => (
+                      <li key={gap}>{step2GapLabel(gap, providerType, isAr)}</li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
