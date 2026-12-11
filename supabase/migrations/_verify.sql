@@ -10607,3 +10607,30 @@ select 'firm_invite_mp_owner_only: create_firm_team_invitation refuses a managin
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.create_firm_team_invitation(uuid, text, text)')), false) as ok;
 -- <<< verify:firm_invite_mp_owner_only
+-- >>> verify:l27_frozen_identity_release (owner package 12-10, L-27: an admin freeze no longer holds the mobile or the licence number)
+-- Run 20270105_10 any time (the app words the refused restore either way). Before it: f. After it: t.
+-- f again after it: an open ADMIN freeze still holds its mobile / licence (the trigger was dropped or disabled) — run 20270105_10 again.
+-- Docker: supabase/tests/rls/l27_frozen_identity_release.test.sql (+ prelude_l27_frozen_before.sql)
+select 'l27_frozen_identity_release: account_deletion_requests.released_identity exists; trg_account_deletion_requests_identity is enabled; release / reclaim / the trigger function are SECURITY DEFINER, empty search_path, service role only; no open admin freeze is left unreleased (run 20270105_10)' as check,
+       coalesce((select exists (select 1 from pg_catalog.pg_attribute a
+                                 where a.attrelid = to_regclass('public.account_deletion_requests')
+                                   and a.attname = 'released_identity' and not a.attisdropped)
+                    and exists (select 1 from pg_catalog.pg_trigger t
+                                 where t.tgrelid = to_regclass('public.account_deletion_requests')
+                                   and t.tgname = 'trg_account_deletion_requests_identity'
+                                   and not t.tgisinternal and t.tgenabled <> 'D'
+                                   and t.tgfoid = to_regprocedure('public.account_deletion_identity_hold()'))
+                    and (select pg_catalog.count(*) = 3
+                           from pg_catalog.pg_proc p
+                          where p.oid in (to_regprocedure('public.account_identity_release(uuid)'),
+                                          to_regprocedure('public.account_identity_reclaim(uuid, jsonb)'),
+                                          to_regprocedure('public.account_deletion_identity_hold()'))
+                            and p.prosecdef
+                            and p.proconfig @> array['search_path=""']
+                            and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                            and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+                    and not exists (select 1 from public.account_deletion_requests r
+                                     where r.status in ('requested', 'purging', 'blocked')
+                                       and r.requested_by = 'admin'
+                                       and pg_catalog.jsonb_typeof(pg_catalog.to_jsonb(r) -> 'released_identity') is distinct from 'object')), false) as ok;
+-- <<< verify:l27_frozen_identity_release

@@ -21,8 +21,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fakeDb, type FakeQuery } from "../payments/fakeDb.test-helper.ts";
-import { purgeAccountWith, purgeNowWith } from "./accountDeletionServer.ts";
-import { ACCOUNT_FREEZE_KEY } from "../auth/accountFreeze.ts";
+import { cancelAccountFreezeWith, purgeAccountWith, purgeNowWith } from "./accountDeletionServer.ts";
+import { ACCOUNT_FREEZE_KEY, RESTORE_LICENCE_TAKEN_AR, RESTORE_PHONE_TAKEN_AR } from "../auth/accountFreeze.ts";
 
 const USER = "11111111-0000-0000-0000-000000000001";
 const ACTOR = "aaaaaaaa-0000-0000-0000-00000000000a";
@@ -345,4 +345,23 @@ test("L-21 purge: a failed documents list still removes the licence photos", asy
   const report = finishOf(h.log)[0].p_report as Record<string, unknown>;
   assert.equal(report.storage_failed, "list_failed");
   assert.equal(report.licence_photos_removed, 2);
+});
+
+// ─── L-27 (owner package 12-10): a restore that would collide is refused ───
+test("L-27 admin restore: the database's ACCOUNT_RESTORE_*_TAKEN is a 409 with its own words, and the account stays frozen", async () => {
+  for (const [token, want] of [
+    ["ACCOUNT_RESTORE_PHONE_TAKEN", RESTORE_PHONE_TAKEN_AR],
+    ["ACCOUNT_RESTORE_LICENCE_TAKEN", RESTORE_LICENCE_TAKEN_AR],
+  ] as const) {
+    const h = harness({ activeAfter: "requested" });
+    const c = h.admin as unknown as { rpc: (fn: string, a: unknown) => unknown };
+    const realRpc = c.rpc.bind(c);
+    c.rpc = (fn: string, a: unknown) =>
+      fn === "account_deletion_cancel_for"
+        ? Promise.resolve({ data: null, error: { code: "23505", message: `${token}: taken while frozen — not restored (20270105_10)` } })
+        : realRpc(fn, a);
+    const res = await cancelAccountFreezeWith(h.admin, { userId: USER, actorId: ACTOR });
+    assert.deepEqual(res, { ok: false, status: 409, error: want });
+    assert.equal(h.events.some((e) => e.startsWith("metadata:")), false, "the frozen copy is not lifted");
+  }
 });

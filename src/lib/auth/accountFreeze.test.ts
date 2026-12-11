@@ -6,6 +6,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   ACCOUNT_FREEZE_KEY,
   ACCOUNT_FROZEN_PATH,
@@ -20,7 +22,10 @@ import {
   frozenUntilAr,
   isAdminFreeze,
   isMissingAccountDeletionSchema,
+  isRestoreTakenError,
   phraseMatches,
+  RESTORE_LICENCE_TAKEN_AR,
+  RESTORE_PHONE_TAKEN_AR,
 } from "./accountFreeze.ts";
 
 test("only app_metadata.account_deletion.status === 'frozen' freezes", () => {
@@ -93,6 +98,25 @@ test("database refusals become Arabic", () => {
   assert.match(deletionErrorAr(undefined), /تعذّر/);
   assert.match(deletionErrorAr("ACCOUNT_DELETION_NO_USER"), /غير موجود/);
   assert.match(deletionErrorAr("ACCOUNT_DELETE_FIRM_ASSETS_LEFT: account …"), /لم يتغير شيء/);
+});
+
+test("L-27: a restore refused because a new account took the mobile / the licence says so, and that the account stays frozen", () => {
+  const phone = deletionErrorAr("ACCOUNT_RESTORE_PHONE_TAKEN: another account took this mobile number while the account was frozen — not restored (20270105_10)");
+  assert.equal(phone, RESTORE_PHONE_TAKEN_AR);
+  assert.match(phone, /رقم الجوال/);
+  assert.match(phone, /بقي الحساب مجمّداً/);
+  const licence = deletionErrorAr("ACCOUNT_RESTORE_LICENCE_TAKEN: another verified lawyer took this licence number …");
+  assert.equal(licence, RESTORE_LICENCE_TAKEN_AR);
+  assert.match(licence, /رقم الترخيص/);
+  assert.match(licence, /بقي الحساب مجمّداً/);
+  assert.equal(isRestoreTakenError("ACCOUNT_RESTORE_PHONE_TAKEN: …"), true);
+  assert.equal(isRestoreTakenError("ACCOUNT_RESTORE_LICENCE_TAKEN: …"), true);
+  for (const m of ["ACCOUNT_PURGE_IN_PROGRESS", "confirmed_phone_taken", null, undefined]) assert.equal(isRestoreTakenError(m), false, String(m));
+  // the tokens are the ones the database raises (Docker: supabase/tests/rls/l27_frozen_identity_release.test.sql)
+  const sql = readFileSync(join(import.meta.dirname, "..", "..", "..", "supabase", "migrations", "20270105_10_l27_frozen_identity_release.sql"), "utf8");
+  assert.match(sql, /errcode = '23505',\s+message = 'ACCOUNT_RESTORE_PHONE_TAKEN: /);
+  assert.match(sql, /errcode = '23505',\s+message = 'ACCOUNT_RESTORE_LICENCE_TAKEN: /);
+  assert.match(sql, /if new\.requested_by = 'admin' and new\.released_identity is null then/, "only the administration's freeze releases");
 });
 
 test("an admin freeze is the administration's: only requested_by 'admin' counts, and the copy says so", () => {

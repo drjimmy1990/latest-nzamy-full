@@ -127,7 +127,26 @@ export function deletionErrorAr(message: string | null | undefined): string {
   if (m.includes("ACCOUNT_DELETE_FIRM_ASSETS_LEFT")) {
     return "لم يُحذف الحساب: بقيت سجلات مكتب لم يمكن نقلها لصاحب المكتب، فلم يتغير شيء.";
   }
+  if (m.includes("ACCOUNT_RESTORE_PHONE_TAKEN")) return RESTORE_PHONE_TAKEN_AR;
+  if (m.includes("ACCOUNT_RESTORE_LICENCE_TAKEN")) return RESTORE_LICENCE_TAKEN_AR;
   return "تعذّر تنفيذ طلب حذف الحساب الآن. أعد المحاولة بعد قليل.";
+}
+
+/**
+ * L-27 (owner package 12-10, 20270105_10): the admin's freeze releases the
+ * account's mobile and licence number so its owner can sign up again; the
+ * restore puts them back, and is refused (nothing changes) when a new account
+ * took one of them meanwhile.
+ */
+export const RESTORE_PHONE_TAKEN_AR =
+  "لم يُستعد الحساب: رقم الجوال نفسه صار لحساب آخر سُجّل بعد التجميد، فبقي الحساب مجمّداً ولم يتغير شيء.";
+export const RESTORE_LICENCE_TAKEN_AR =
+  "لم يُستعد الحساب: رقم الترخيص نفسه صار لحساب محامٍ موثّق آخر سُجّل بعد التجميد، فبقي الحساب مجمّداً ولم يتغير شيء.";
+
+/** The database refused a restore because a new account took the mobile or the licence (20270105_10). */
+export function isRestoreTakenError(message: string | null | undefined): boolean {
+  const m = typeof message === "string" ? message : "";
+  return m.includes("ACCOUNT_RESTORE_PHONE_TAKEN") || m.includes("ACCOUNT_RESTORE_LICENCE_TAKEN");
 }
 
 /**

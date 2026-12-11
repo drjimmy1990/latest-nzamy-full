@@ -49,6 +49,7 @@ import {
   freezeStateFromUser,
   frozenAppMetadata,
   isMissingAccountDeletionSchema,
+  isRestoreTakenError,
   normalizeOwnerBlock,
   type EntityOwnerBlock,
   type PurgeOutcome,
@@ -189,7 +190,9 @@ export async function cancelAccountFreezeWith(
 ): Promise<DeletionResult & { cancelled?: boolean }> {
   const { data, error } = await admin.rpc("account_deletion_cancel_for", { p_user: args.userId, p_actor: args.actorId });
   if (error && !isMissingAccountDeletionSchema(error.code)) {
-    return { ok: false, status: 500, error: deletionErrorAr(error.message) };
+    // L-27 (20270105_10): a new account took the released mobile / licence —
+    // the restore rolled back, the account stays frozen (the copy is untouched).
+    return { ok: false, status: isRestoreTakenError(error.message) ? 409 : 500, error: deletionErrorAr(error.message) };
   }
   const still = error ? null : await readActiveRequest(admin, args.userId);
   if (still && still.ok && still.request) {
