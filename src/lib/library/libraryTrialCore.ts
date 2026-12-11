@@ -400,11 +400,19 @@ export async function redeemLibraryTrialWith(deps: LibraryTrialDeps, input: Libr
  */
 export function libraryTrialPreview(
   campaign: LibraryTrialCampaignRow,
-  ctx: { itemId: string; billing: string; userType: string | null; listNet: number | null; now: Date },
+  ctx: {
+    itemId: string;
+    billing: string;
+    userType: string | null;
+    listNet: number | null;
+    now: Date;
+    /** L-23: the caller's refusal naming the campaign's plan (couponWrongPlace.trialWrongPlaceReply); else the generic sentence. */
+    notForItem?: { error: string; code?: string; href?: string; hrefLabel?: string };
+  },
 ):
   | { status: 200; body: { code: string; quote: { listNet: number; discount: number; net: number; vat: number; total: number }; freeActivation: true; trial: true } }
-  | { status: 400 | 403 | 409 | 503; body: { error: string; code?: string; pricingHref?: string } } {
-  if (ctx.itemId !== campaign.plan_ref || ctx.billing !== LIBRARY_TRIAL_BILLING) return { status: 400, body: { error: COUPON_NOT_FOR_ITEM_AR } };
+  | { status: 400 | 403 | 409 | 503; body: { error: string; code?: string; pricingHref?: string; href?: string; hrefLabel?: string } } {
+  if (ctx.itemId !== campaign.plan_ref || ctx.billing !== LIBRARY_TRIAL_BILLING) return { status: 400, body: ctx.notForItem ?? { error: COUPON_NOT_FOR_ITEM_AR } };
   if (!libraryTrialCampaignOpen(campaign, ctx.now)) return { status: 409, body: { error: LIBRARY_TRIAL_CLOSED_AR, code: "trial_closed" } };
   if (ctx.userType !== "lawyer") {
     return { status: 403, body: { error: LIBRARY_TRIAL_ARTICLE18_AR, code: LIBRARY_TRIAL_ARTICLE18_CODE, pricingHref: libraryTrialPricingHref(ctx.userType) } };

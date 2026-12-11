@@ -160,8 +160,9 @@ import {
   staleOrderClosable,
   type OpenCouponOrderRow,
 } from "./couponServer.ts";
-import { applyDiscount, COUPON_INVALID_AR, COUPON_NOT_FOR_ITEM_AR, COUPONS_UNAVAILABLE_AR } from "./couponRules.ts";
+import { applyDiscount, COUPON_INVALID_AR, COUPONS_UNAVAILABLE_AR } from "./couponRules.ts";
 import { isFullDiscount } from "./fullDiscount.ts";
+import { trialWrongPlaceReply } from "./couponWrongPlace.ts";
 import {
   ALREADY_ENTITLED_CODE,
   alreadyEntitledLibraryAr,
@@ -624,7 +625,8 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     const trial = await findLibraryTrialCampaign(admin, input.couponCode);
     if (trial.failed) return fail(503, LIBRARY_TRIAL_UNAVAILABLE_AR);
     if (trial.row) {
-      if (known.id !== trial.row.plan_ref || input.billing !== LIBRARY_TRIAL_BILLING) return fail(400, COUPON_NOT_FOR_ITEM_AR);
+      // L-23 (owner package 12-10): name the campaign's plan and link to it — nothing redeemed
+      if (known.id !== trial.row.plan_ref || input.billing !== LIBRARY_TRIAL_BILLING) return trialWrongPlaceReply(trial.row);
       if (userType !== "lawyer") return libraryTrialArticle18Reply(userType);
       if (deps.libraryAccountAllowed) {
         let open = false;

@@ -22,6 +22,7 @@ import { buildCatalog, quote } from "../payments/catalog.ts";
 import { PRICE_BOOK, offeredBillings } from "../pricing/priceBook.ts";
 import { createCouponAttemptBudget } from "../payments/couponAttempts.ts";
 import { COUPON_INVALID_AR, COUPON_NOT_FOR_ITEM_AR, evaluateCoupon } from "../payments/couponRules.ts";
+import { trialWrongPlaceReply } from "../payments/couponWrongPlace.ts";
 import { parseCouponPreview, parseTrialActivation, trialActivationDoneAr } from "../payments/checkoutView.ts";
 import { DEFAULT_LIBRARY_PLAN_POINTS, libraryPlanPointsIssue } from "../points/pointsSettings.ts";
 import { LIBRARY_PLAN_DAYS } from "../libraryAccess.ts";
@@ -321,12 +322,14 @@ test("T-LIB30-02 checkout: the campaign code on lib-m1 → 201 {trialActivation}
   assert.equal(rpcs(log, "is_test_account").length, 1, "the test-account rule runs first (live mode)");
 });
 
-test("T-LIB30-04 checkout: the campaign code on lib-q1 / lib-annual → «لا ينطبق على هذا المنتج», nothing redeemed; on the founder plan → no coupon at all", async () => {
+test("T-LIB30-04 checkout: the campaign code on lib-q1 / lib-annual → «لا ينطبق على هذا المنتج» naming the campaign's plan (L-23), nothing redeemed; on the founder plan → no coupon at all", async () => {
   for (const itemId of ["lib-q1", "lib-annual"]) {
     const { client, log } = db();
     const r = await startCheckoutWith(deps(client), input({ itemId }));
     assert.equal(r.status, 400, itemId);
-    assert.equal((r.body as { error: string }).error, COUPON_NOT_FOR_ITEM_AR);
+    // L-23 (owner package 12-10): the plan is named and linked (couponWrongPlace.test.ts)
+    assert.deepEqual(r.body, trialWrongPlaceReply(CAMPAIGN).body);
+    assert.match((r.body as { error: string }).error, /لا ينطبق على هذا المنتج/);
     assert.equal(rpcs(log, "redeem_verified_lawyer_trial_coupon").length, 0);
   }
   const { client, log } = db();

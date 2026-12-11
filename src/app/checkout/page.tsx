@@ -404,6 +404,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
 
         <div className="mt-7">
           <MoyasarCheckout
+            key={`${parsed.itemId}|${parsed.billing}|${initialCoupon ?? ""}`}
             itemId={parsed.itemId}
             billing={parsed.billing}
             couponsEnabled={couponFieldShown(item, couponsReady)}
