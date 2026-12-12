@@ -1,9 +1,12 @@
 /**
  * progressRead.ts — a run's progress for its owner (20261103_31).
  *
- *   by id    through the session's RLS client. The "own ai runs" and "own progress
- *            events" policies hold the rows; user_id on progress_events is not
- *            granted to a session, so that query must not name it.
+ *   by id    through the service client: since 20270110_10 a session may not read
+ *            progress_events at all (an individual must not reach the titles of
+ *            the texts his answer found through /rest/v1, release 7's G-R1).
+ *            The run and its events are read inside the verified user's own
+ *            rows, and both queries say so: with RLS bypassed, that filter is
+ *            the only guard.
  *   by key   through the service client, because idempotency_key is not granted
  *            to a session. The key is only ever looked up inside the session
  *            user's own rows, and both queries say so.
@@ -44,9 +47,12 @@ type Reply = { status: number; body: Record<string, unknown> };
 
 const UNAVAILABLE: Reply = { status: 503, body: { error: "تعذّر تحميل الطلب" } };
 
-async function readEvents(client: SupabaseClient, runId: string, after: number, ownerFilter: string | null): Promise<ProgressRow[]> {
-  const base = client.from("progress_events").select("id, kind, label").eq("run_id", runId);
-  const { data, error } = await (ownerFilter ? base.eq("user_id", ownerFilter) : base)
+async function readEvents(admin: SupabaseClient, runId: string, after: number, userId: string): Promise<ProgressRow[]> {
+  const { data, error } = await admin
+    .from("progress_events")
+    .select("id, kind, label")
+    .eq("run_id", runId)
+    .eq("user_id", userId)
     .gt("id", after)
     .order("id", { ascending: true })
     .limit(PAGE);
@@ -59,9 +65,9 @@ async function readEvents(client: SupabaseClient, runId: string, after: number, 
   return ((data ?? []) as ProgressRow[]).map(({ id, kind, label }) => ({ id, kind, label }));
 }
 
-/** GET /api/v1/ai/runs/<id>/events: the RLS client, and a run that is the viewer's own. */
-export async function readProgressById(supabase: SupabaseClient, userId: string, runId: string, after: number): Promise<Reply> {
-  const { data, error } = await supabase
+/** GET /api/v1/ai/runs/<id>/events: the service client, inside the verified viewer's own rows. */
+export async function readProgressById(admin: SupabaseClient, userId: string, runId: string, after: number): Promise<Reply> {
+  const { data, error } = await admin
     .from("ai_runs")
     .select("id, status, progress_step")
     .eq("id", runId)
@@ -73,7 +79,7 @@ export async function readProgressById(supabase: SupabaseClient, userId: string,
   }
   const run = data as RunRow | null;
   if (!run) return { status: 404, body: { error: "غير موجود" } };
-  const events = await readEvents(supabase, run.id, after, null);
+  const events = await readEvents(admin, run.id, after, userId);
   return { status: 200, body: { status: run.status, step: run.progress_step, events, final: run.status !== "running" } };
 }
 

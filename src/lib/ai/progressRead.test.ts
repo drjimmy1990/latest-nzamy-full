@@ -1,7 +1,8 @@
 /**
- * progressRead.test.ts — reading a run's progress (S2 E5): by id through the
- * session's RLS client, by idempotency key through the service client, and in
- * both only the viewer's own run and only the id, kind and label of its events.
+ * progressRead.test.ts — reading a run's progress (S2 E5): by id or by
+ * idempotency key, both through the service client since 20270110_10 (a session
+ * may no longer read progress_events), and in both only the viewer's own run
+ * and only the id, kind and label of its events.
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/ai/progressRead.test.ts
  */
@@ -63,10 +64,11 @@ test("by id: the run is read as the viewer's own, and events are read past the c
   assert.ok(has(ev, "gt", "id", 2));
 });
 
-test("by id: the session read never filters on user_id, a column a session may not read (RLS holds it)", async () => {
+test("by id: the events are read inside the caller's own rows too (the service client bypasses RLS, 20270110_10)", async () => {
   const { client, log } = db({ id: RUN, status: "running", progress_step: null });
   await readProgressById(client, "u-1", RUN, 0);
-  assert.equal(has(query(log, "progress_events"), "eq", "user_id"), false);
+  assert.ok(has(query(log, "progress_events"), "eq", "user_id", "u-1"));
+  assert.ok(has(query(log, "ai_runs"), "eq", "user_id", "u-1"));
 });
 
 test("by id: someone else's run or no run is a 404 and reads no events", async () => {
@@ -149,11 +151,13 @@ function routeSource(...segs: string[]): string {
   return readFileSync(p, "utf8");
 }
 
-test("the by-id route reads through the session's RLS client, never the service client", () => {
+test("the by-id route signs the user in first, then reads with the service client for that user (20270110_10)", () => {
   const src = routeSource("[id]", "events");
-  assert.doesNotMatch(src, /createServiceClient/);
-  assert.match(src, /requireApiUser\(/);
-  assert.match(src, /readProgressById\(supabase, auth\.user\.id, id, /);
+  const signedIn = src.indexOf("requireApiUser(");
+  const service = src.indexOf("createServiceClient()");
+  assert.ok(signedIn > 0 && service > signedIn, "no service client before the session check");
+  assert.match(src, /readProgressById\(await createServiceClient\(\), auth\.user\.id, id, /);
+  assert.doesNotMatch(src, /searchParams\.get\("user/);
   assert.match(src, /private, no-store/);
   assert.match(src, /force-dynamic/);
   assert.doesNotMatch(src, /export async function (POST|PUT|PATCH|DELETE)/);

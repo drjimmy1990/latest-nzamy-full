@@ -20,8 +20,10 @@ import { readViewerPresentation, sourcePreviewAllowedFor } from "@/lib/ai/answer
  * this viewer may read (src/lib/ai/sourcePreview.ts has the rules).
  *
  *   - signed in, and the text must be cited in one of the caller's OWN runs
- *     (ai_runs read through RLS, jsonb containment on `citations`) — or, l27,
- *     a principle such a run was given and did not cite (`output.consulted_sources`): else 404;
+ *     (jsonb containment on `citations`) — or, l27, a principle such a run was
+ *     given and did not cite (`output.consulted_sources`): else 404. Both
+ *     lookups use the service client inside the caller's own rows: a session
+ *     may not read output / citations, not even in a filter (20270110_10);
  *   - full text only with full library access (or a whitelisted law), and only
  *     on an authorised device (owner ٤٢٧) — a refused device gets the preview,
  *     never an error that hides the title;
@@ -59,7 +61,11 @@ export async function GET(request: NextRequest) {
     if (auth instanceof NextResponse) return auth;
     const userId = auth.user.id;
 
-    const cited = await supabase
+    // A session may not read citations / output (20270110_10): the verified
+    // user's own rows, through the service client. The same client reads the
+    // article and principle text below, which is server-only too.
+    const serverOnly = await createServiceClient();
+    const cited = await serverOnly
       .from("ai_runs")
       .select("id, tool")
       .eq("user_id", userId)
@@ -73,8 +79,8 @@ export async function GET(request: NextRequest) {
     if (runs.length === 0) {
       // l27 P1 (owner ٥.٣): a court principle the caller's own run was given and
       // did not cite (runCore.consultedSources, kept on the output) — the same
-      // RLS read of his own runs, the same paywall below.
-      const consulted = await supabase
+      // read of his own runs, the same paywall below.
+      const consulted = await serverOnly
         .from("ai_runs")
         .select("id, tool")
         .eq("user_id", userId)
@@ -102,7 +108,6 @@ export async function GET(request: NextRequest) {
     }
 
     // Article and principle text is server-only (20260929_01): this read is the paywall.
-    const serverOnly = await createServiceClient();
     // O26 (batch l11): the probe below reuses these reads.
     const accessMemo = libraryAccessMemo(userId);
     const isSubscriber = await hasFullLibraryAccess(userId, accessMemo);
