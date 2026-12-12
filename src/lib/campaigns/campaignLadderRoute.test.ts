@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const SRC = join(import.meta.dirname, "..", "..");
@@ -64,10 +64,12 @@ test("the one function it calls through readLawsOfferGate, laws_offer_paid_check
   const fn = sql.slice(start, end).toLowerCase();
   assert.match(fn, /\n\s*stable\n/);
   assert.doesNotMatch(fn, /\b(insert into|update public\.|delete from|perform public\.)/);
-  // no later migration re-creates it
-  for (const later of ["20270107_30_l30_lawyer30_stage_dates.sql"]) {
-    assert.doesNotMatch(read(`../supabase/migrations/${later}`), /function public\.laws_offer_paid_check/);
-  }
+  // no other migration (re)defines it: this file is its only definition
+  const dir = join(SRC, "..", "supabase", "migrations");
+  const defining = readdirSync(dir)
+    .filter((f) => f.endsWith(".sql"))
+    .filter((f) => /function public\.laws_offer_paid_check\b/i.test(readFileSync(join(dir, f), "utf8")));
+  assert.deepEqual(defining, ["20261229_10_l28_laws_offer_stages.sql"]);
 });
 
 test("the facts are the session's own: every table read is filtered to the user id", () => {

@@ -540,3 +540,21 @@ test("a founder seat (active or awaiting the licence) is never told to buy the l
   assert.equal(seat.fallback, null);
   assert.deepEqual(seat.items.map((i) => [i.kind, i.step.key]), [["line", WELCOME_STEP_KEY]]);
 });
+
+test("legacy stage (no stage settings: the row decides) and a free stage with no end: eligible from the row, no invalid date, no throw", () => {
+  const legacy = facts(DEC_12);
+  legacy.welcome.stage = lawsOfferStageBetween(null, null, null, DEC_12);
+  assert.equal(legacy.welcome.stage.stage, "legacy");
+  const s1 = step(ladder(legacy), WELCOME_STEP_KEY);
+  assert.equal(s1.state, "eligible");
+  assert.equal(s1.cta?.href, "/checkout?item=lib-m1&billing=once&coupon=LAWYER30");
+  // the row closed in legacy → ended, never a guess
+  const closed = facts(DEC_12, { rows: [{ ...ROW, ends_at: "2026-12-01T00:00:00.000Z" }] });
+  closed.welcome.stage = lawsOfferStageBetween(null, null, null, DEC_12);
+  assert.equal(step(ladder(closed), WELCOME_STEP_KEY).state, "ended");
+  const open = facts(DEC_12);
+  open.welcome.stage = { stage: "free", startsAt: "2026-11-30T21:00:00.000Z", endsAt: null };
+  const s2 = step(ladder(open), WELCOME_STEP_KEY);
+  assert.equal(s2.state, "eligible");
+  for (const s of [s1, s2]) assert.doesNotMatch(strings(s), /Invalid|NaN|undefined/);
+});
