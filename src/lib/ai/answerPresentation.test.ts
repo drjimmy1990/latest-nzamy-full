@@ -15,6 +15,7 @@ import {
   practicalProgressEvents,
   practicalRunView,
   practicalText,
+  progressBodyFor,
   presentRunFor,
   presentationFromProfileRead,
   readViewerPresentation,
@@ -155,4 +156,43 @@ test("sourcePreviewAllowedFor: a practical viewer previews only what the library
   assert.equal(sourcePreviewAllowedFor([{ tool: "quick-answer" }, { tool: "library-assistant" }], "practical"), true);
   assert.equal(sourcePreviewAllowedFor([{ tool: "quick-answer" }], "full"), true);
   assert.equal(sourcePreviewAllowedFor([], "full"), false);
+});
+
+test("progressBodyFor: a practical viewer's waiting screen loses the found texts' titles, a library run keeps them", async () => {
+  const body = () => ({
+    status: "running",
+    events: [
+      { id: 1, kind: "query", label: "فسخ عقد" },
+      { id: 2, kind: "law", label: "نظام العمل — المادة ٨٠" },
+      { id: 3, kind: "principle", label: "مبدأ ٩" },
+    ],
+  });
+  const db = (userType: string | null, tool: string | null, toolError = false) =>
+    fakeDb((q) => {
+      if (q.table === "profiles") return { data: userType ? { user_type: userType } : null };
+      if (q.table === "ai_runs") return toolError ? { error: { code: "500", message: "x" } } : { data: tool ? { tool } : null };
+      return {};
+    });
+  const ind = db("individual", "quick-answer");
+  const out = await progressBodyFor(ind.client, "u-1", "r-1", body());
+  assert.deepEqual((out.events as Array<{ id: number }>).map((e) => e.id), [1]);
+  assert.equal(out.status, "running");
+  const runRead = ind.log.find((q) => q.table === "ai_runs")!;
+  assert.deepEqual(runRead.filters, [["eq", "id", "r-1"], ["eq", "user_id", "u-1"]], "only his own run");
+
+  const lawyerBody = body();
+  assert.equal(await progressBodyFor(db("lawyer", "quick-answer").client, "u-1", "r-1", lawyerBody), lawyerBody);
+  const libBody = body();
+  assert.equal(await progressBodyFor(db("individual", "library-assistant").client, "u-1", "r-1", libBody), libBody, "the library item");
+  const failed = await progressBodyFor(db("individual", null, true).client, "u-1", "r-1", body());
+  assert.deepEqual((failed.events as unknown[]).length, 1, "a failed tool read hides them");
+  const noProfile = await progressBodyFor(db(null, "quick-answer").client, "u-1", null, body());
+  assert.deepEqual((noProfile.events as unknown[]).length, 1, "no profile, no run id: hidden");
+
+  const quiet = { status: "running", events: [{ id: 1, kind: "step", label: "يكتب" }] };
+  const none = db("individual", "quick-answer");
+  assert.equal(await progressBodyFor(none.client, "u-1", "r-1", quiet), quiet);
+  assert.equal(none.log.length, 0, "no title to hide: no read at all");
+  const refusal = { error: "غير موجود" };
+  assert.equal(await progressBodyFor(none.client, "u-1", "r-1", refusal), refusal);
 });

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { requireApiUser } from "@/lib/auth/apiAuth";
 import { parseAfter, readProgressById } from "@/lib/ai/progressRead";
+import { progressBodyFor } from "@/lib/ai/answerPresentation";
 
 /**
  * GET /api/v1/ai/runs/<id>/events?after=N — one run's progress for its owner:
@@ -26,7 +27,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const after = parseAfter(request.nextUrl.searchParams.get("after"));
     const reply = await readProgressById(supabase, auth.user.id, id, after);
-    return NextResponse.json(reply.body, { status: reply.status, headers: NO_STORE });
+    // Owner v3 (09 item 3): an individual's waiting screen lists no found article or principle titles.
+    const body = await progressBodyFor(supabase, auth.user.id, id, reply.body);
+    return NextResponse.json(body, { status: reply.status, headers: NO_STORE });
   } catch (err) {
     console.error("[ai/runs/:id/events] threw:", (err as { name?: string } | null)?.name ?? "error");
     return NextResponse.json({ error: "تعذّر تحميل الطلب" }, { status: 503, headers: NO_STORE });

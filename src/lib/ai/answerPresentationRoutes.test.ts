@@ -129,3 +129,10 @@ test("the citation sheet (source-preview): a practical viewer is answered 404 fo
   const refuse = src.indexOf("sourcePreviewAllowedFor(runs, presentation)");
   assert.ok(refuse > 0 && refuse < src.indexOf("libraryAccountGate()") && refuse < src.indexOf('.from("articles")'), "refused before any text is read");
 });
+
+test("the waiting screen: both progress reads pass their reply through progressBodyFor (his own run only)", () => {
+  const byKey = read("ai/runs/progress/route.ts");
+  assert.match(byKey, /progressBodyFor\(admin, auth\.user\.id, reply\.body\.runId, reply\.body\)/);
+  const byId = read("ai/runs/[id]/events/route.ts");
+  assert.match(byId, /progressBodyFor\(supabase, auth\.user\.id, id, reply\.body\)/);
+});

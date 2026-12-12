@@ -145,13 +145,46 @@ export function isPracticalOutput(output: unknown): boolean {
   return isPlainObject(output) && output.practical === true;
 }
 
+const isFoundText = (e: unknown): boolean => {
+  const kind = isPlainObject(e) ? e.kind : null;
+  return kind === "law" || kind === "principle";
+};
+
 /**
  * The waiting screen's events for this viewer: a practical viewer does not
  * get the titles of the texts that were found (kinds `law` / `principle`).
  */
 export function practicalProgressEvents<T extends { kind?: unknown }>(events: T[], presentation: AnswerPresentation): T[] {
   if (presentation === "full") return events;
-  return events.filter((e) => e.kind !== "law" && e.kind !== "principle");
+  return events.filter((e) => !isFoundText(e));
+}
+
+/**
+ * A progress reply (GET /api/v1/ai/runs/progress, /runs/<id>/events) as this
+ * viewer gets it. Nothing to hide → the same body, no read. Otherwise the
+ * viewer's type and the run's tool (his own run only) are read: a practical
+ * viewer loses the `law` / `principle` titles, unless the run is the library's
+ * own assistant. A failed read hides them.
+ */
+export async function progressBodyFor(
+  client: SupabaseClient,
+  userId: string,
+  runId: unknown,
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const events = body.events;
+  if (!Array.isArray(events) || !events.some(isFoundText)) return body;
+  const presentation = await readViewerPresentation(client, userId);
+  if (presentation === "full") return body;
+  if (typeof runId === "string" && runId) {
+    try {
+      const run = await client.from("ai_runs").select("tool").eq("id", runId).eq("user_id", userId).maybeSingle();
+      if (!run.error && isLibraryAiTool((run.data as { tool?: unknown } | null)?.tool)) return body;
+    } catch {
+      // hidden below
+    }
+  }
+  return { ...body, events: practicalProgressEvents(events as Array<{ kind?: unknown }>, presentation) };
 }
 
 /**
