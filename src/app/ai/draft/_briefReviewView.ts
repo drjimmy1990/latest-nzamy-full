@@ -53,3 +53,10 @@ export interface BriefReviewRetryState {
 export function briefReviewRetryOffered(s: BriefReviewRetryState): boolean {
   return s.phase === "error" && !s.reopened && s.inputsReady && !(s.code !== null && NO_RETRY_CODES.has(s.code));
 }
+
+/**
+ * The one line when tool-status says no (the tool's mode, the account, or a
+ * reply the page could not read): no form, no price, and no team to send the
+ * memo to instead (owner package v3, memo review).
+ */
+export const BRIEF_REVIEW_UNAVAILABLE_AR = "مراجعة المذكرة بالذكاء الاصطناعي غير متاحة لحسابك الآن.";

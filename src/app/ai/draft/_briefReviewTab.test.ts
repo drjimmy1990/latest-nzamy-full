@@ -10,7 +10,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { BRIEF_REVIEW_RETRY_AR, briefFindingsHeadingAr, briefReviewRetryOffered } from "./_briefReviewView.ts";
+import {
+  BRIEF_REVIEW_RETRY_AR, BRIEF_REVIEW_UNAVAILABLE_AR, briefFindingsHeadingAr, briefReviewRetryOffered,
+} from "./_briefReviewView.ts";
 import { RUN_REOPEN_FAILED_CODE, RUN_REOPEN_UNAVAILABLE_CODE, RUN_STILL_RUNNING_CODE } from "../../../lib/ai/aiRunClient.ts";
 import { INSUFFICIENT_POINTS_CODE } from "../../../lib/payments/topUpDraft.ts";
 import { UNVERIFIED_PROVIDER_CODE } from "../../../lib/auth/verifiedProvider.ts";
@@ -117,4 +119,22 @@ test("T2: the tab shows the error, then «أعد المحاولة» that runs th
   assert.doesNotMatch(CODE, /setMemoPaste\(""\)|setClientRole\(""\)|setNotes\(""\)/);
   // The run stays saved and reopenable: the history list is kept.
   assert.ok(CODE.includes('<AiHistoryList isDark={isDark} tool="brief-check" recent />'));
+});
+
+test("T3: not usable → one clear line and no form, no price, no team fallback; unknown → a checking line", () => {
+  assert.equal(BRIEF_REVIEW_UNAVAILABLE_AR, "مراجعة المذكرة بالذكاء الاصطناعي غير متاحة لحسابك الآن.");
+  assert.ok(CODE.includes('const aiUsable = useToolUsable("brief-check");'));
+  assert.match(CODE, /\{signedIn && aiUsable === null && \(\s*<p[^>]*>جارٍ التحقق من إتاحة المراجعة لحسابك…<\/p>/);
+  assert.match(CODE, /\{signedIn && aiUsable === false && \(\s*<p role="status"[^>]*>\{BRIEF_REVIEW_UNAVAILABLE_AR\}<\/p>/);
+  // The form — memo, capacity, price, button — only when the server said yes.
+  const form = CODE.indexOf("{signedIn && aiUsable === true && (");
+  assert.ok(form > 0, "the form is behind aiUsable === true");
+  for (const inside of ["accept={MEMO_FILE_ACCEPT}", "{BRIEF_CLIENT_ROLES.map(r =>", "<ToolPointsAvailable", "onClick={runAiReport}"]) {
+    assert.ok(CODE.indexOf(inside) > form, inside);
+  }
+  // A run reopened from the history and the history itself stay outside the gate.
+  const history = CODE.indexOf('<AiHistoryList isDark={isDark} tool="brief-check" recent />');
+  const reportView = CODE.indexOf("{report && <BriefCheckReportView");
+  assert.ok(history > form && reportView > form);
+  assert.equal((CODE.match(/aiUsable === (true|false|null)/g) ?? []).length, 3, "no other aiUsable branch (no team fallback)");
 });

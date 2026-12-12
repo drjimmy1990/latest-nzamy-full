@@ -24,6 +24,10 @@ import AiHistoryList from "@/components/ai/AiHistoryList";
  * the file. The findings now come from the run, and the articles from the
  * library (citationCheck.ts on the server).
  *
+ * The form shows only once tool-status says the account may run brief-check
+ * (useToolUsable); until then «جارٍ التحقق…», and when it may not, the one
+ * line BRIEF_REVIEW_UNAVAILABLE_AR — no team to send the memo to instead.
+ *
  * Each run is saved in ai_runs: the tool's last runs are listed under the form
  * (AiHistoryList) and reopen here. A failed run is refunded (ai_fail_run) and
  * shows its error with «أعد المحاولة», which runs the same form again — never
@@ -60,7 +64,7 @@ import { LicenceRequiredNotice, useLicenceGate } from "@/components/ai/LicenceRe
 import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
 import AILoading from "../loading";
 import { BRIEF_REVIEW_HREF } from "./_tab";
-import { BRIEF_REVIEW_RETRY_AR, briefReviewRetryOffered } from "./_briefReviewView";
+import { BRIEF_REVIEW_RETRY_AR, BRIEF_REVIEW_UNAVAILABLE_AR, briefReviewRetryOffered } from "./_briefReviewView";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { useOrderAttachments } from "@/hooks/useOrderAttachments";
 import type { OrderAttachment } from "@/lib/services/orderIntake";
@@ -245,7 +249,14 @@ function AIBriefCheckPage() {
         </div>
       )}
 
-      {signedIn && (
+      {/* tool-status first: no form and no price while unknown, one line when not usable. */}
+      {signedIn && aiUsable === null && (
+        <p className={hint}>جارٍ التحقق من إتاحة المراجعة لحسابك…</p>
+      )}
+      {signedIn && aiUsable === false && (
+        <p role="status" className={`${card} p-5 text-[13px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{BRIEF_REVIEW_UNAVAILABLE_AR}</p>
+      )}
+      {signedIn && aiUsable === true && (
         <div className={`${card} p-5 md:p-6 shadow-sm space-y-6`}>
 
           {/* ١ — the memo */}
@@ -364,38 +375,33 @@ function AIBriefCheckPage() {
               placeholder="ملاحظات للمراجعة — مثلاً: ما الذي يقلقك في المذكرة، أو موعد الجلسة" className={`${input} leading-relaxed`} />
           </div>
 
-          {aiUsable === false && (
-            <p role="status" className={hint}>مراجعة المذكرة بالذكاء الاصطناعي غير متاحة لحسابك الآن.</p>
-          )}
-          {aiUsable === true && (
-            <div className={`rounded-2xl border p-4 space-y-2 ${isDark ? "border-[#C8A762]/20 bg-[#C8A762]/[0.04]" : "border-[#0B3D2E]/15 bg-[#0B3D2E]/[0.03]"}`}>
-              <p className={hint}>
-                يقرأ المذكرة الآن ويعرض ثغراتها هنا، وتتحقق المنصة من كل مادة تستشهد بها في مكتبة الأنظمة · {BRIEF_CHECK_PRICE.toLocaleString("ar-SA")} نقطة<ToolPointsAvailable tool="brief-check" price={BRIEF_CHECK_PRICE} leading=" · " /> · {AI_TEXT_FILES_ON ? "PDF أو Word (.docx) أو نص ملصق" : "PDF فقط"} ·
-                تُرسل نسخة من المذكرة إلى مزوّد ذكاء اصطناعي خارج المملكة لقراءتها.
-              </p>
+          <div className={`rounded-2xl border p-4 space-y-2 ${isDark ? "border-[#C8A762]/20 bg-[#C8A762]/[0.04]" : "border-[#0B3D2E]/15 bg-[#0B3D2E]/[0.03]"}`}>
+            <p className={hint}>
+              يقرأ المذكرة الآن ويعرض ثغراتها هنا، وتتحقق المنصة من كل مادة تستشهد بها في مكتبة الأنظمة · {BRIEF_CHECK_PRICE.toLocaleString("ar-SA")} نقطة<ToolPointsAvailable tool="brief-check" price={BRIEF_CHECK_PRICE} leading=" · " /> · {AI_TEXT_FILES_ON ? "PDF أو Word (.docx) أو نص ملصق" : "PDF فقط"} ·
+              تُرسل نسخة من المذكرة إلى مزوّد ذكاء اصطناعي خارج المملكة لقراءتها.
+            </p>
+            <button
+              onClick={runAiReport}
+              disabled={!canRunAi}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-6 py-3 text-[13px] font-bold text-white shadow-md disabled:opacity-40"
+            >
+              <Sparkle size={14} weight="fill" />
+              {ai.busy ? "جارٍ قراءة المذكرة… (دقيقة أو أكثر)" : "راجع المذكرة الآن"}
+            </button>
+            {!ai.busy && aiBlocked && <p className="text-[11px] text-amber-500">{aiBlocked}</p>}
+            {!ai.reopened && ai.phase === "error" && ai.error && <p role="alert" className="text-[11px] text-red-500">{ai.error}</p>}
+            {retryOffered && (
               <button
+                type="button"
                 onClick={runAiReport}
-                disabled={!canRunAi}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-6 py-3 text-[13px] font-bold text-white shadow-md disabled:opacity-40"
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[12px] font-bold ${isDark ? "border-[#C8A762]/40 text-[#C8A762]" : "border-[#0B3D2E]/30 text-[#0B3D2E]"}`}
               >
-                <Sparkle size={14} weight="fill" />
-                {ai.busy ? "جارٍ قراءة المذكرة… (دقيقة أو أكثر)" : "راجع المذكرة الآن"}
+                <ArrowClockwise size={13} /> {BRIEF_REVIEW_RETRY_AR}
               </button>
-              {!ai.busy && aiBlocked && <p className="text-[11px] text-amber-500">{aiBlocked}</p>}
-              {!ai.reopened && ai.phase === "error" && ai.error && <p role="alert" className="text-[11px] text-red-500">{ai.error}</p>}
-              {retryOffered && (
-                <button
-                  type="button"
-                  onClick={runAiReport}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[12px] font-bold ${isDark ? "border-[#C8A762]/40 text-[#C8A762]" : "border-[#0B3D2E]/30 text-[#0B3D2E]"}`}
-                >
-                  <ArrowClockwise size={13} /> {BRIEF_REVIEW_RETRY_AR}
-                </button>
-              )}
-              {!ai.reopened && ai.phase === "review" && <p role="status" className={hint}>{RUN_HELD_MESSAGE_AR}</p>}
-              <AiThinkingStage run={ai} isDark={isDark} toolLabel={aiToolLabelAr("brief-check")} />
-            </div>
-          )}
+            )}
+            {!ai.reopened && ai.phase === "review" && <p role="status" className={hint}>{RUN_HELD_MESSAGE_AR}</p>}
+            <AiThinkingStage run={ai} isDark={isDark} toolLabel={aiToolLabelAr("brief-check")} />
+          </div>
         </div>
       )}
 
