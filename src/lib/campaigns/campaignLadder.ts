@@ -11,11 +11,13 @@
  *   ended          closed / not running for him, never used (nothing shown)
  *   used           his one grant is spent and over (one past-tense line, never an invite)
  *
- * The view (ladderView) shows the FIRST step that is step_required or
- * eligible as the current card; a later step that is eligible right now
- * stays visible as a secondary line with its link («never hide a purchase
- * right»); active and used steps are compact lines; with nothing current and
- * no library open, the plain paid library link.
+ * The view (ladderView) shows the first LEADING step that is step_required
+ * or eligible as the current card (a step leads unless it says otherwise:
+ * the welcome offer at a paid price yields to an open founder offer); every
+ * other step that is eligible right now stays visible as a secondary line
+ * with its link («never hide a purchase right»); active and used steps are
+ * compact lines; with nothing current, nothing active and no library open,
+ * the plain paid library link.
  *
  * ── adding a campaign ─────────────────────────────────────────────────────
  * One adapter (server facts → LadderStep: state + Arabic copy + CTA href)
@@ -125,6 +127,12 @@ export interface LadderStep {
   line: string | null;
   /** The offers row this step IS (the popup and «العروض» list it too); null for a step of its own. */
   offerId: string | null;
+  /**
+   * May take the current slot ahead of a LATER open step (fix pass F1, R19). The welcome offer
+   * leads while it is free (or still needs a step); eligible in a PAID stage it does not — then
+   * an open founder offer is the current card and the welcome offer its secondary line.
+   */
+  lead: boolean;
 }
 
 export type LadderReply =
@@ -209,7 +217,7 @@ export function welcomeOfferFactsFromRows(
 // ── the adapters ────────────────────────────────────────────────────────────
 
 function mk(key: string, title: string, state: LadderState, reason: string, extra: Partial<LadderStep> = {}): LadderStep {
-  return { key, state, reason, title, text: null, note: null, cta: null, line: null, offerId: null, ...extra };
+  return { key, state, reason, title, text: null, note: null, cta: null, line: null, offerId: null, lead: true, ...extra };
 }
 
 const welcome = (state: LadderState, reason: string, extra: Partial<LadderStep> = {}) => mk(WELCOME_STEP_KEY, WELCOME_STEP_TITLE_AR, state, reason, extra);
@@ -254,7 +262,9 @@ export function welcomeStep(facts: LadderFacts): LadderStep | null {
   const line = secondaryLineAr(WELCOME_STEP_TITLE_AR);
   if (paidCopy) {
     // review: only these fields — the paid150 lead / FAQ / terms name an undated 300
+    // fix pass F1 (R19): nothing is free any more — a later open offer takes the current slot
     return welcome("eligible", f.stage.stage, {
+      lead: false,
       text: paidCopy.headlineAr,
       note: paidCopy.totalLineAr,
       cta: { label: paidCopy.ctaAr, href: paidCopy.ctaHref },
@@ -334,20 +344,30 @@ export interface LadderView {
 
 const isCurrent = (s: LadderStep) => s.state === "step_required" || s.state === "eligible";
 
-/** What the card shows; null for no ladder (loading, failed, not a lawyer account) — the card renders nothing. */
+/** The current step: the first LEADING step_required / eligible one, else the first step_required / eligible one (R19). */
+function currentStep(steps: readonly LadderStep[]): LadderStep | undefined {
+  return steps.find((s) => isCurrent(s) && s.lead) ?? steps.find(isCurrent);
+}
+
+/**
+ * What the card shows; null for no ladder (loading, failed, not a lawyer account) — the card renders nothing.
+ * Items: the current step, then the other open steps as secondary lines, then the active / used
+ * lines (ladder order within each group, R21).
+ */
 export function ladderView(reply: LadderReply | null | undefined): LadderView | null {
   if (!reply || !reply.applies) return null;
-  const at = reply.steps.findIndex(isCurrent);
-  const items: LadderItem[] = [];
-  reply.steps.forEach((s, i) => {
-    if (i === at) items.push({ kind: "current", step: s });
-    else if (at >= 0 && i > at && s.state === "eligible" && s.cta && s.line) items.push({ kind: "secondary", step: s });
-    else if ((s.state === "active" || s.state === "used") && s.line) items.push({ kind: "line", step: s });
-  });
+  const current = currentStep(reply.steps);
+  const secondary = current ? reply.steps.filter((s) => s !== current && s.state === "eligible" && s.cta && s.line) : [];
+  const lines = reply.steps.filter((s) => (s.state === "active" || s.state === "used") && s.line);
+  const items: LadderItem[] = [
+    ...(current ? [{ kind: "current" as const, step: current }] : []),
+    ...secondary.map((step) => ({ kind: "secondary" as const, step })),
+    ...lines.map((step) => ({ kind: "line" as const, step })),
+  ];
   return {
     items,
     fallback:
-      at < 0 && !reply.libraryOpen && !reply.steps.some((s) => s.state === "active")
+      !current && !reply.libraryOpen && !reply.steps.some((s) => s.state === "active")
         ? { label: LIBRARY_SUBSCRIBE_AR, href: LIBRARY_SUBSCRIBE_HREF }
         : null,
   };
@@ -365,15 +385,16 @@ export function visibleLadderItems(view: LadderView, variant: "dashboard" | "off
 }
 
 /**
- * The offers popup (one offer by priority) must not push an offer whose
- * ladder step is not the current one while an earlier step is: e.g. the
- * founder popup while LAWYER30 is current. An offer the ladder does not
- * cover, or no ladder, leaves the popup as it is.
+ * The offers popup (one offer by priority) must not push a later ladder offer while the FREE
+ * month is open to him (owner row ١٩: the free offer first): held only while the current step is
+ * eligible AND leads (the free / legacy LAWYER30 month) and the popup's offer is another ladder
+ * step. A step still required (licence, review, a paid order), any paid stage, an offer the
+ * ladder does not cover, or no ladder: the popup as it is (fix pass F1, R20).
  */
 export function ladderHoldsPopup(reply: LadderReply | null | undefined, popupOfferId: string): boolean {
   if (!reply || !reply.applies) return false;
-  const current = reply.steps.find(isCurrent);
-  if (!current) return false;
+  const current = currentStep(reply.steps);
+  if (!current || current.state !== "eligible" || !current.lead) return false;
   const holder = reply.steps.find((s) => s.offerId !== null && s.offerId === popupOfferId);
   return holder !== undefined && holder !== current;
 }
@@ -398,17 +419,17 @@ const strOrNull = (v: unknown): v is string | null => v === null || typeof v ===
 
 function stepFromApi(v: unknown): LadderStep | null {
   if (!isObject(v)) return null;
-  const { key, state, reason, title, text, note, cta, line, offerId } = v;
+  const { key, state, reason, title, text, note, cta, line, offerId, lead } = v;
   if (typeof key !== "string" || !key || typeof state !== "string" || !(LADDER_STATES as readonly string[]).includes(state)) return null;
   if (typeof reason !== "string" || typeof title !== "string") return null;
-  if (!strOrNull(text) || !strOrNull(note) || !strOrNull(line) || !strOrNull(offerId)) return null;
+  if (!strOrNull(text) || !strOrNull(note) || !strOrNull(line) || !strOrNull(offerId) || typeof lead !== "boolean") return null;
   let c: LadderCta | null = null;
   if (cta !== null) {
     if (!isObject(cta) || typeof cta.label !== "string" || !cta.label.trim() || !isSameSitePath(cta.href)) return null;
     c = { label: cta.label, href: cta.href };
   }
   if (c && (state === "used" || state === "ended" || state === "active" || state === "not_eligible")) return null;
-  return { key, state: state as LadderState, reason, title, text, note, cta: c, line, offerId };
+  return { key, state: state as LadderState, reason, title, text, note, cta: c, line, offerId, lead };
 }
 
 /** GET /api/v1/campaigns/ladder, read defensively: anything unexpected → null (the card shows nothing). */

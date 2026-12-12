@@ -272,9 +272,15 @@ test("a never-claimed verified lawyer on 1–5 Jan 2027 (server clock) is ELIGIB
     assert.equal(s.note, "(١٧٢٫٥٠ ر.س شاملة الضريبة ١٥٪) · لمرة واحدة");
     // review: never the undated 300, never the free month's words
     assert.doesNotMatch(strings(s), /٣٠٠|LAWYER30|مجاناً/);
+    // fix pass F1: nothing is free any more, so an open founder offer is the CURRENT card and the
+    // welcome offer at 150 its secondary line — neither hidden
     const v = ladderView(r);
-    assert.equal(v?.items[0]?.kind, "current");
-    assert.equal(v?.items[0]?.step.key, WELCOME_STEP_KEY);
+    assert.deepEqual(v?.items.map((i) => [i.kind, i.step.key]), [["current", FOUNDER_STEP_KEY], ["secondary", WELCOME_STEP_KEY]]);
+    assert.equal(v?.items[1]?.step.line, "متاح لحسابك أيضاً: عرض المكتبة الترحيبي");
+    assert.equal(v?.items[1]?.step.cta?.label, "اشترك بالعرض الترحيبي (١٥٠ ر.س) الآن");
+    // no founder open → the welcome offer at 150 is the current card
+    const alone = ladderView(ladder(facts(t, { campaign: { ...LIVE, state: "ended" } as CampaignState })));
+    assert.deepEqual(alone?.items.map((i) => [i.kind, i.step.key]), [["current", WELCOME_STEP_KEY]]);
   }
   // the instant before is still the free stage
   const lastFree = step(ladder(facts(Date.parse("2026-12-31T23:59:59+03:00"))), WELCOME_STEP_KEY);
@@ -370,10 +376,10 @@ test("the founder offer becomes the current card once step 1 is active, used, en
     assert.equal(current?.step.offerId, FOUNDER_ROW.id);
     assert.equal(v.items.some((i) => i.kind === "secondary"), false);
   }
-  // active and used keep their one compact line, in ladder order (before the founder card)
+  // active and used keep their one compact line — after the current card (fix pass R21)
   const usedView = ladderView(ladder(facts(DEC_12, cases[1][1])));
-  assert.deepEqual(usedView?.items.map((i) => [i.kind, i.step.key]), [["line", WELCOME_STEP_KEY], ["current", FOUNDER_STEP_KEY]]);
-  assert.equal(usedView?.items[0]?.step.line, LAWS_OFFER_ALREADY_AR);
+  assert.deepEqual(usedView?.items.map((i) => [i.kind, i.step.key]), [["current", FOUNDER_STEP_KEY], ["line", WELCOME_STEP_KEY]]);
+  assert.equal(usedView?.items[1]?.step.line, LAWS_OFFER_ALREADY_AR);
 });
 
 test("never hide a purchase right: while LAWYER30 is current, an open founder offer is a secondary LINE with its link, not a competing card", () => {
@@ -462,6 +468,36 @@ test("the popup does not push founder while LAWYER30 is current; it may once fou
   assert.equal(ladderHoldsPopup(null, FOUNDER_ROW.id), false);
   assert.equal(ladderHoldsPopup(undefined, FOUNDER_ROW.id), false);
   assert.equal(ladderHoldsPopup({ applies: false }, FOUNDER_ROW.id), false);
+});
+
+test("fix pass F1: the popup is held ONLY while the FREE month is eligible — never for a step still required, never in a paid stage", () => {
+  // held: the free stage, and the legacy stage (the LAWYER30 row decides: the free month)
+  assert.equal(ladderHoldsPopup(ladder(facts(DEC_12)), FOUNDER_ROW.id), true);
+  const legacy = facts(DEC_12);
+  legacy.welcome.stage = lawsOfferStageBetween(null, null, null, DEC_12);
+  assert.equal(ladderHoldsPopup(ladder(legacy), FOUNDER_ROW.id), true);
+  // not held: step 1 still needs the licence / its review / a paid order — the card keeps that step current
+  const required: Array<[string, LawsOfferGate]> = [
+    ["review", { ok: false, error: "license_verification_required", verificationStatus: "pending" }],
+    ["licence", { ok: false, error: "license_verification_required", verificationStatus: "unverified" }],
+    ["order_pending", { ok: false, error: "order_pending", orderStatus: "paid" }],
+  ];
+  for (const [reason, gate] of required) {
+    const r = ladder(facts(DEC_12, { gate, viewer: PENDING }));
+    assert.equal(step(r, WELCOME_STEP_KEY).reason, reason);
+    assert.equal(ladderView(r)?.items[0]?.step.key, WELCOME_STEP_KEY, reason);
+    assert.equal(ladderHoldsPopup(r, FOUNDER_ROW.id), false, reason);
+  }
+  // not held: paid150 (founder is the current card) and paid300
+  const jan2 = Date.parse("2027-01-02T08:00:00+03:00");
+  assert.equal(ladderHoldsPopup(ladder(facts(jan2)), FOUNDER_ROW.id), false);
+  const p300 = facts(jan2, { gate: { ok: true, stage: "paid300" } });
+  p300.welcome.stage = lawsOfferStageBetween(STAGE1, STAGE2, Date.parse("2027-01-01T21:00:00.000Z"), jan2);
+  assert.equal(p300.welcome.stage.stage, "paid300");
+  const r300 = ladder(p300);
+  assert.equal(step(r300, WELCOME_STEP_KEY).state, "eligible");
+  assert.equal(ladderHoldsPopup(r300, FOUNDER_ROW.id), false);
+  assert.equal(ladderView(r300)?.items[0]?.step.key, FOUNDER_STEP_KEY);
 });
 
 test("the founder notice / invite step aside only when the ladder ANSWERED and shows the founder (fail open)", () => {
