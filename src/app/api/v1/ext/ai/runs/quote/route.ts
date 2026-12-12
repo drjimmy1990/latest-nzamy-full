@@ -3,11 +3,13 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { staffAwareUserTypeOf } from "@/lib/access-control";
 import { practiceKindFromRead } from "@/lib/auth/courtPracticeDecision";
 import { getAiTool } from "@/lib/ai/tools";
-import { resolveToolRuntime, toolAvailability, toolRoleRefusal } from "@/lib/ai/aiToolsConfig";
+import { resolveToolRuntime, toolAvailability, toolNeedsLicence, toolRoleRefusal } from "@/lib/ai/aiToolsConfig";
 import { readAiToolsSetting } from "@/lib/ai/runCore";
 import { sayeghV2StaffRefusedWith } from "@/lib/ai/sayeghV2Platform";
 import { pointsShort } from "@/lib/ai/pointsStanding";
 import { CONSULTANT_BLOCKED_MESSAGE } from "@/lib/auth/practiceKind";
+import { licenceRefusalBody, verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
+import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
 import { parseExtRunRequest } from "@/lib/ext/extRuns";
 import { extError, extJson, requireExtCaller } from "../../../_extAuth";
 
@@ -17,7 +19,7 @@ import { extError, extJson, requireExtCaller } from "../../../_extAuth";
  * Read-only: it never calls ai_start_run, never reserves, never writes. The price is the
  * registry's own (spec.price over the validated input, the turn counted from this user's own
  * runs of the conversation), so nothing here knows a number. It refuses what the run would
- * refuse first (role, Art. 18, tool off, bad input), so a quote that says "can afford" is
+ * refuse first (role, Art. 18, licence, tool off, bad input), so a quote that says "can afford" is
  * not followed by a refusal the lawyer could have been told about.
  * Not answered: daily_remaining is null (the day's count lives in ai_start_run); the run's
  * own `quota_exceeded` is the authority.
@@ -50,6 +52,16 @@ export async function POST(request: NextRequest) {
     const refused = toolRoleRefusal(spec, { userType, practiceKind });
     if (refused === "role") return extError(403, "role_refused", "هذه الأداة غير متاحة لنوع حسابك", rid);
     if (refused === "consultant_blocked") return extError(403, "consultant_blocked", CONSULTANT_BLOCKED_MESSAGE, rid);
+    // Owner س٢١٤ (l16): the run refuses a drafting tool before the verified licence (runCore,
+    // right after the role); the quote says the same instead of quoting a price (review 2026-12-12).
+    if (!isAdmin && toolNeedsLicence(spec)) {
+      const licence = verifiedProviderDecision(await readVerifiedProviderFacts(admin, caller.userId, userType));
+      if (!licence.ok) {
+        if (licence.status !== 403) return extError(503, "unavailable", licence.error, rid);
+        const refusal = licenceRefusalBody(userType);
+        return extError(403, refusal.code, refusal.error, rid);
+      }
+    }
     const runtimeCfg = resolveToolRuntime(spec, await readAiToolsSetting(admin));
     if (toolAvailability(runtimeCfg.mode, isAdmin) === "tool_off") return extError(423, "tool_off", "هذه الأداة غير متاحة حالياً", rid);
     // l23 (owner س١٢): the run path's super_admin rule for sayegh-v2 (runCore), the same answer here.

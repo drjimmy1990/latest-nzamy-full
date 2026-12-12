@@ -100,8 +100,8 @@ export const LAWYER_AI_TOOLS: readonly LawyerAiTool[] = [
     href: "/ai/draft?tab=review",
     // Was «فاحص المذكرات» / "Brief Auditor" — the name of an automatic
     // checker that never existed (the page showed five fixed findings after a
-    // timer). /ai/brief-check now places an order the TEAM fulfils (owner
-    // decision Q77), under the owner's own name for the service.
+    // timer). The tab now runs the AI review (brief-check; owner package v3
+    // ended the team order of Q77), under the owner's own name for the service.
     titleAr: "مراجعة وتدقيق مذكرة",
     titleEn: "Brief Review",
     // The registry charges every run (src/lib/ai/tools.ts), so the hub shows

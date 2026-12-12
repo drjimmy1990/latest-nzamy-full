@@ -20,6 +20,7 @@ import {
   citationVerdictAr,
 } from "./_briefCheckExport.ts";
 import { BRIEF_REVIEW_SCOPES } from "../../../lib/services/briefReviewOrder.ts";
+import { briefFindingsHeadingAr } from "./_briefReviewView.ts";
 import { letterheadExportChoice, LETTERHEAD_EMPTY_AR, LETTERHEAD_FALLBACK_AR } from "../../../lib/docx/exportPolicy.ts";
 import { resultBlocks } from "../../../lib/docx/plainDocx.ts";
 
@@ -53,7 +54,9 @@ test("the report as text: the summary, the gaps by severity, the library's verdi
   const text = briefCheckReportText(REPORT);
   const parts = text.split("\n\n");
   assert.equal(parts[0], `الخلاصة\n${REPORT.summary}`);
-  assert.equal(parts[1], "الثغرات (٤)");
+  // fix pass H4: the screen's heading (briefFindingsHeadingAr), not «الثغرات (n)»
+  assert.equal(parts[1], "أهم ما يحتاج معالجتك (٤)");
+  assert.equal(parts[1], briefFindingsHeadingAr(REPORT.findings.length));
   // High first, then medium, then low, then the unrated one — as the screen orders them.
   assert.equal(parts[2], "خطيرة — الدفع الثاني\nلا سند نظامي للدفع.\nالتصحيح: أضف المادة المنظمة.");
   assert.equal(parts[3], "متوسطة — الوقائع\nتسلسل الوقائع مضطرب.\nالتصحيح: رتّبها زمنياً.");
@@ -101,6 +104,9 @@ test("the words are the screen's: the severity labels, the verdicts, the heading
   for (const s of ["المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة", "لا تستشهد المذكرة بمواد نظامية مرقّمة.", "لم تُرصد ثغرات."]) {
     assert.ok(reportView.includes(s), s);
   }
+  // fix pass H4: one heading for the gaps, on the screen and in Word / print / copy
+  assert.ok(reportView.includes("{briefFindingsHeadingAr(findings.length)}"), "the screen's heading");
+  assert.ok(read("./_briefCheckExport.ts").includes("const head = briefFindingsHeadingAr(findings.length);"), "the export's heading");
   assert.ok(reportView.replace(/\s+/g, " ").includes(BRIEF_CHECK_DISCLAIMER_AR), "the disclaimer is the one under the report");
 });
 

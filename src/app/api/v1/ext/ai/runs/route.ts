@@ -7,6 +7,8 @@ import { embedQueryWithin, graphRagEnabled } from "@/lib/ai/graphRagSwitch";
 import { retrieveLibrary } from "@/lib/ai/retrieval";
 import { withGraphCallLog } from "@/lib/ai/graphCallLog";
 import { startRunWith, type RunActor } from "@/lib/ai/runCore";
+import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
+import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
 import { progressSink } from "@/lib/ai/progressEvents";
 import { namespacedKey, parseExtRunRequest, toExtStartReply } from "@/lib/ext/extRuns";
 import { extError, extJson, requireExtCaller } from "../../_extAuth";
@@ -16,7 +18,7 @@ import { extLibraryAccess } from "../../_extLibraryAccess";
  * POST /api/v1/ext/ai/runs — start a run for a bearer-token caller (the MCP server).
  *
  * A thin adapter over startRunWith, the path the website uses: the same role / Art. 18 /
- * tool-mode / daily-limit / charge / refund / n8n steps. No second pipeline, no price here.
+ * licence / tool-mode / daily-limit / charge / refund / n8n steps. No second pipeline, no price here.
  * Differences from /api/v1/ai/runs, all deliberate: token auth (_extAuth), the library gate
  * keyed by the token's user (_extLibraryAccess), an allowlist of tools (extRuns.ts), no files
  * and no case loader (v1), the idempotency key namespaced by token, and the contract's flat
@@ -68,6 +70,10 @@ export async function POST(request: NextRequest) {
           retrieveLibrary(admin, queries, limits, pin, undefined, graphOn ? withGraphCallLog(opts ?? { useGraph: true }, admin, "ai_run") : undefined),
         progress: progressSink(admin, (work) => after(work)),
         defer: (task) => after(task),
+        // Owner س٢١٤ (l16): every tool this door runs is a drafting tool that waits for the
+        // verified licence. runCore checks it only when this is passed — the website's
+        // /api/v1/ai/runs always passed it; this door did not (review 2026-12-12).
+        verifiedProvider: async (userId, type) => verifiedProviderDecision(await readVerifiedProviderFacts(admin, userId, type)),
       },
       actor,
       {

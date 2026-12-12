@@ -128,6 +128,10 @@ test("س٢١٤: an unverified lawyer is told why (reason licence + link); a firm
   assert.equal(seen.length, 0, "an admin is never asked");
   // An analysis tool (the case brief) is never gated.
   assert.deepEqual(await run("lawyer", refuse, OPEN), { usable: true });
+  // Owner package v3 (memo review, fix pass H2): the memo review waits for the licence too.
+  assert.deepEqual(await run("lawyer", refuse, BLOCKED), { usable: false, reason: "licence", verifyHref: "/register/provider/verify" });
+  assert.deepEqual(await run("firm", refuse, BLOCKED), { usable: false, reason: "licence", verifyHref: null });
+  assert.deepEqual(await run("firm", pass, BLOCKED), { usable: true });
   // A tool open to individuals too (the library assistant) is never gated.
   const lib = AI_TOOLS["library-assistant"];
   const { rls, admin } = clients({ userType: "lawyer", mode: "live", tool: lib.id });

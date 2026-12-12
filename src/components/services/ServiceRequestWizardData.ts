@@ -46,7 +46,6 @@ export const REGIONS = [
 
 export const LAWYER_SERVICE_TYPES = [
   { value: "session_attendance", label: "حضور جلسة", labelEn: "Session Attendance" },
-  { value: "brief_review", label: "مراجعة مذكرة", labelEn: "Brief Review" },
   { value: "specialist_consult", label: "استشارة تخصصية", labelEn: "Specialist Consultation" },
 ];
 
