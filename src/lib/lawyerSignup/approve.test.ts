@@ -39,3 +39,16 @@ test("the same n8n event, and no admin audit row", () => {
   assert.ok(!code.includes("logAdminAction"));
   assert.ok(!code.includes("admin_audit_events"));
 });
+
+test("profiles.verified_at is stamped as the admin approval stamps it, only once the row moved to verified", () => {
+  // 2026-12-12: two lawyers approved instantly kept profiles.verified_at empty,
+  // so the admin users list showed them «pending» while their tools were open
+  // (_verify «lawyer_verified_at_sync» turned f). The admin route stamps it.
+  assert.match(adminRoute, /if \(newStatus === "verified"\) await stampProfileVerifiedAt\(adminClient, userId\);/);
+  assert.match(approve, /import \{ stampProfileVerifiedAt \} from "@\/lib\/auth\/profileVerifiedStamp";/);
+  const code = approve.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const moved = code.indexOf('if (!data) return "not_pending";');
+  const stamp = code.indexOf("await stampProfileVerifiedAt(svc, userId);");
+  assert.ok(moved > 0 && stamp > moved, "the stamp runs only after the update moved a pending row");
+  assert.ok(stamp < code.indexOf("recordNotification("), "stamped before the notification, as one approval");
+});
