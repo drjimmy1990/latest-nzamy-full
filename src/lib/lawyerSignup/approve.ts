@@ -6,6 +6,9 @@
  * (PATCH /api/v1/admin/verifications/[id], the lawyer_profiles branch):
  *   - lawyer_profiles.verification_status = 'verified', updated_at = now,
  *     with the service client;
+ *   - profiles.verified_at stamped when empty (profileVerifiedStamp.ts), so
+ *     the admin users list does not show the lawyer «pending» (2026-12-12:
+ *     two instant approvals had left it empty);
  *   - the same in-app notification «تم اعتماد حسابك» to the lawyer;
  *   - the same n8n verification event (inert while N8N_WEBHOOK_BASE_URL is unset).
  * approve.test.ts pins the two texts and the update to that route's.
@@ -24,6 +27,7 @@
 
 import type { createServiceClient } from "@/lib/supabase/server";
 import { recordNotification } from "@/lib/notify";
+import { stampProfileVerifiedAt } from "@/lib/auth/profileVerifiedStamp";
 import { settleFounderSeatAfterDecision } from "@/lib/membership/founderVerificationServer";
 import { settleHeldPlansAfterDecision } from "@/lib/payments/heldPlanActivationServer";
 import { dispatchVerificationToN8n } from "@/lib/n8n/dispatch";
@@ -52,6 +56,8 @@ export async function approveLawyerInstantly(svc: Svc, userId: string): Promise<
   }
   if (!data) return "not_pending";
 
+  // As the admin approval: keep profiles.verified_at in step. Never throws.
+  await stampProfileVerifiedAt(svc, userId);
   const { data: p } = await svc.from("profiles").select("display_name").eq("id", userId).maybeSingle();
   await recordNotification({ userId, title: APPROVED_TITLE, body: APPROVED_BODY, href: "/dashboard" });
   await dispatchVerificationToN8n({
