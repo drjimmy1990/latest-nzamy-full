@@ -37,13 +37,13 @@ test("the owner's line for a contract case, the general line otherwise", () => {
 
   const general = invitationFor({ tool: "floating", question: "ما مدة الإجازة السنوية للعامل؟", runId: RUN });
   assert.equal(general.line, GENERAL_INVITATION_AR);
-  assert.equal(general.serviceType, "written-opinion");
+  assert.equal(general.serviceType, "general");
   assert.equal(invitationFor({}).line, GENERAL_INVITATION_AR, "nothing known: the general line");
 });
 
 // G3 (fix pass): «عقد» alone is not a contract-review case — a dismissal "before the
 // contract ended" or a marriage contract is a case to study, not a contract to amend.
-test("G3: «عقد» without a review or drafting cue gets the general line and a consultation", () => {
+test("G3: «عقد» without a review or drafting cue gets the general line and the general request (consent kept)", () => {
   for (const q of [
     "فصلني صاحب العمل قبل انتهاء العقد",
     "هل يحق للزوجة فسخ عقد الزواج؟",
@@ -54,8 +54,8 @@ test("G3: «عقد» without a review or drafting cue gets the general line and 
     assert.equal(isContractCase("quick-answer", q), false, q);
     const inv = invitationFor({ tool: "quick-answer", question: q, runId: RUN });
     assert.equal(inv.line, GENERAL_INVITATION_AR, q);
-    assert.equal(inv.serviceType, "written-opinion", q);
-    assert.equal(inv.href, "/dashboard/client/consultation/new?type=written-opinion", q);
+    assert.equal(inv.serviceType, "general", q);
+    assert.equal(inv.href, `/dashboard/client/requests/new?type=general&fromRun=${RUN}`, q);
   }
 });
 
@@ -93,19 +93,15 @@ test("the button goes to the existing client request form with the service pre-s
   assert.equal(invitationHref("contract-review", "not-a-run"), "/dashboard/client/requests/new?type=contract-review", "a bad id is dropped");
   assert.equal(invitationHref("contract-review", null), "/dashboard/client/requests/new?type=contract-review");
   assert.doesNotMatch(href, /%D8|عقد|question|answer/, "no text of his in the URL");
-  // G3: the consultation form does not read fromRun, so its link carries none.
-  assert.equal(invitationHref("written-opinion", RUN), "/dashboard/client/consultation/new?type=written-opinion");
+  // The general request goes to the same form, which reads fromRun: the consent box is offered in every case.
+  assert.equal(invitationHref("general", RUN), `/dashboard/client/requests/new?type=general&fromRun=${RUN}`);
   // Both services exist in the catalog the forms read.
-  for (const id of ["contract-review", "written-opinion"] as const) {
+  for (const id of ["contract-review", "general"] as const) {
     const entry = CLIENT_SERVICE_CATALOG.find((s) => (s as { serviceId?: string }).serviceId === id) as { route?: string; categoryId?: string } | undefined;
     assert.ok(entry, id);
     // The catalogue's own route for the service: the button bypasses no flow.
     assert.equal(entry!.route, invitationHref(id, null), id);
   }
-  assert.equal(
-    (CLIENT_SERVICE_CATALOG.find((s) => (s as { serviceId?: string }).serviceId === "written-opinion") as { categoryId?: string }).categoryId,
-    "consultation",
-  );
   // The form is the existing wizard reading ?type=.
   const form = readFileSync(join(import.meta.dirname, "../../app/dashboard/client/requests/new/page.tsx"), "utf8");
   assert.match(form, /searchParams\?\.get\("type"\)/);

@@ -11,14 +11,12 @@
  *                   العقد» or a marriage contract is not that) → the owner's
  *                   own line + «مراجعة من محام متخصص» (`contract-review`) on
  *                   the request form (/dashboard/client/requests/new);
- *   anything else → a general line + «رأي قانوني مكتوب» (`written-opinion`,
- *                   category consultation) on the consultation form
- *                   (/dashboard/client/consultation/new).
+ *   anything else → a general line + «طلب عام» (`general`) on the same
+ *                   request form, so the consent box is offered in every
+ *                   case (the consultation form does not read `fromRun`).
  *
- * The request-form link carries the run id only (`fromRun`), never his
- * question or the answer: that form reads his own run back and asks before
- * attaching anything. The consultation form does not read it, so its link
- * carries none.
+ * The link carries the run id only (`fromRun`), never his question or the
+ * answer: the form reads his own run back and asks before attaching anything.
  *
  * Pure: no I/O, no framework imports — `node --test` runs it directly.
  */
@@ -29,7 +27,7 @@ export const CONTRACT_INVITATION_AR = "استعن بمحامٍ من نظامي �
 export const GENERAL_INVITATION_AR = "استعن بمحامٍ من نظامي لدراسة حالتك وتحديد الخطوة المناسبة";
 export const INVITATION_BUTTON_AR = "اطلب الخدمة";
 
-export type InvitationService = "contract-review" | "written-opinion";
+export type InvitationService = "contract-review" | "general";
 
 export interface LawyerInvitation {
   line: string;
@@ -41,7 +39,7 @@ export interface LawyerInvitation {
 /** Each service's catalogue route (clientServiceCatalog.ts), and whether that form reads `fromRun`. */
 const SERVICE_ROUTES: Readonly<Record<InvitationService, { route: string; readsRun: boolean }>> = {
   "contract-review": { route: "/dashboard/client/requests/new?type=contract-review", readsRun: true },
-  "written-opinion": { route: "/dashboard/client/consultation/new?type=written-opinion", readsRun: false },
+  general: { route: "/dashboard/client/requests/new?type=general", readsRun: true },
 };
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Tools whose result IS a contract. */
@@ -79,7 +77,7 @@ export function invitationHref(serviceType: InvitationService, runId: unknown): 
 /** The invitation that closes a practical answer. */
 export function invitationFor(input: { tool?: unknown; question?: unknown; runId?: unknown }): LawyerInvitation {
   const contract = isContractCase(input.tool, input.question);
-  const serviceType: InvitationService = contract ? "contract-review" : "written-opinion";
+  const serviceType: InvitationService = contract ? "contract-review" : "general";
   return {
     line: contract ? CONTRACT_INVITATION_AR : GENERAL_INVITATION_AR,
     serviceType,
