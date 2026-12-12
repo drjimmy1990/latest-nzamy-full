@@ -5756,11 +5756,8 @@ begin
   if has_any_column_privilege('anon', 'public.progress_events', 'SELECT') then
     raise exception '_verify: 20261103_31 — anon reads public.progress_events: run 20261103_31_progress_events.sql (BEFORE the deploy)';
   end if;
-  foreach c in array array['id', 'run_id', 'kind', 'label', 'created_at'] loop
-    if not has_column_privilege('authenticated', 'public.progress_events', c, 'SELECT') then
-      raise exception '_verify: 20261103_31 — authenticated cannot read progress_events.%: the waiting screen stays empty. Run 20261103_31_progress_events.sql (BEFORE the deploy)', c;
-    end if;
-  end loop;
+  -- Since 20270110_10 no session reads progress_events at all: the waiting
+  -- screen reads it with the service client (verify:ai_runs_sources_server_only).
   if not has_table_privilege('service_role', 'public.progress_events', 'INSERT') then
     raise exception '_verify: 20261103_31 — service_role cannot write public.progress_events: run 20261103_31_progress_events.sql (BEFORE the deploy)';
   end if;
@@ -5778,7 +5775,7 @@ begin
   if not has_function_privilege('service_role', 'public.progress_events_prune()', 'EXECUTE') then
     raise exception '_verify: 20261103_31 — service_role cannot run progress_events_prune(): run 20261103_31_progress_events.sql (BEFORE the deploy)';
   end if;
-  raise notice '_verify: 20261103_31 OK — progress_events: own rows through granted columns, service role writes, prune service role only';
+  raise notice '_verify: 20261103_31 OK — progress_events: no session writes or reads the owner column, service role writes, prune service role only';
 end $$;
 -- <<< verify:progress_events
 
@@ -10824,3 +10821,24 @@ select 'service_requests_session_insert_guard: trg_00_service_requests_session_i
                     and t.tgname = 'trg_00_service_requests_session_insert_guard'
                     and not t.tgisinternal), false) as ok;
 -- <<< verify:service_requests_session_insert_guard
+
+-- >>> verify:ai_runs_sources_server_only (release 7's G-R1: an individual cannot reach his answers' sources through /rest/v1)
+-- Run 20270110_10 AFTER the deploy (the code before it reads these columns with the session). Before it: f. After it: t.
+-- f again after it: 20261027_10 or 20261103_31 was re-run and granted them back — run 20270110_10 again.
+-- Docker: supabase/tests/rls/ai_runs_sources_server_only.test.sql
+select 'ai_runs_sources_server_only: no session reads ai_runs.output / ai_runs.citations or any column of progress_events, the service role reads all three (run 20270110_10)' as check,
+       (to_regclass('public.ai_runs') is not null and to_regclass('public.progress_events') is not null
+        and not has_column_privilege('authenticated', 'public.ai_runs', 'output', 'SELECT')
+        and not has_column_privilege('authenticated', 'public.ai_runs', 'citations', 'SELECT')
+        and not has_column_privilege('anon', 'public.ai_runs', 'output', 'SELECT')
+        and not has_column_privilege('anon', 'public.ai_runs', 'citations', 'SELECT')
+        and not has_any_column_privilege('authenticated', 'public.progress_events', 'SELECT')
+        and not has_any_column_privilege('anon', 'public.progress_events', 'SELECT')
+        and has_column_privilege('service_role', 'public.ai_runs', 'output', 'SELECT')
+        and has_column_privilege('service_role', 'public.ai_runs', 'citations', 'SELECT')
+        and has_table_privilege('service_role', 'public.progress_events', 'SELECT')) as ok;
+select 'ai_runs_sources_server_only: the owner still reads his run''s status and step (the activity pages and the polls'' other columns)' as check,
+       (to_regclass('public.ai_runs') is not null
+        and has_column_privilege('authenticated', 'public.ai_runs', 'status', 'SELECT')
+        and has_column_privilege('authenticated', 'public.ai_runs', 'progress_step', 'SELECT')) as ok;
+-- <<< verify:ai_runs_sources_server_only

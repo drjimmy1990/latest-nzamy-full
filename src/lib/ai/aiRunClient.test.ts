@@ -488,7 +488,10 @@ test("the read routes the client calls still look inside the session user's own 
   const route = readFileSync(join(process.cwd(), "src", "app", "api", "v1", "ai", "runs", "progress", "route.ts"), "utf8");
   assert.match(route, /readProgressByKey\(admin, auth\.user\.id, key, after\)/);
   const events = readFileSync(join(process.cwd(), "src", "app", "api", "v1", "ai", "runs", "[id]", "events", "route.ts"), "utf8");
-  assert.match(events, /readProgressById\(supabase, auth\.user\.id, id, after\)/);
+  // 20270110_10: a session may not read progress_events, so the by-id route reads with the
+  // service client, and the events too stay inside the session user's own rows
+  assert.match(events, /readProgressById\(await createServiceClient\(\), auth\.user\.id, id, after\)/);
+  assert.match(read, /\.eq\("run_id", runId\)\n\s*\.eq\("user_id", userId\)/);
 });
 
 // ── A POST cut at the gateway ───────────────────────────────────────────────

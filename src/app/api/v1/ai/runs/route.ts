@@ -329,8 +329,12 @@ export async function GET(request: NextRequest) {
     // l28 Track H: a run the user deleted from «سجلّي» is gone from this list
     // too, as from GET /runs/<id>. Before 20261202_40 there is no column: the
     // list is read without the filter.
+    // The session proved who asks; the rows are read with the service client
+    // inside that user's own rows, because a session may not read output /
+    // citations (20270110_10, release 7's REST bypass).
+    const admin = await createServiceClient();
     const list = (skipHidden: boolean) => {
-      let q = supabase
+      let q = admin
         .from("ai_runs")
         .select(RUN_COLUMNS)
         .eq("user_id", auth.user.id)

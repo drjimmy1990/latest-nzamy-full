@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireApiUser } from "@/lib/auth/apiAuth";
 import { runForViewer, viewerIsAdmin } from "@/lib/ai/runVisibility";
 import { isMissingHiddenColumn } from "@/lib/ai/aiHistory";
@@ -8,9 +8,12 @@ import { presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentati
 /**
  * GET /api/v1/ai/runs/<id> — one run of the signed-in user (the job tools'
  * poll): status, the step n8n reported, the output and citations once it
- * succeeded, and what was charged. Read through RLS, which shows a user only
- * their own rows and never input / usage / model / source_ids (20261027_10).
- * Someone else's run, or no run, is 404.
+ * succeeded, and what was charged. The session proves who asks; the row is
+ * read with the service client by its id AND that user's id, because a session
+ * may not read output / citations (20270110_10: an individual must not reach
+ * his answers' sources through /rest/v1). The columns below are the reply;
+ * input / usage / model / source_ids never leave. Someone else's run, or no
+ * run, is 404.
  *
  * A "review" row (stored before review mode was retired; Wave 3 releases or
  * refunds them) keeps its output from its owner, never from an admin.
@@ -32,8 +35,9 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
     // L11-log (l12): a run the user deleted from «سجلّي» is gone for him (404).
     // Before 20261202_40 runs there is no column: read without the filter.
+    const admin = await createServiceClient();
     const read = (skipHidden: boolean) => {
-      let q = supabase
+      let q = admin
         .from("ai_runs")
         .select(
           "id, tool, variant, class, status, price_points, charged_points, charged, output, citations, error_code, progress_step, created_at, finished_at, refunded_at",
