@@ -95,6 +95,12 @@ export function welcomeActiveLineAr(untilAr: string): string {
   return `${WELCOME_STEP_TITLE_AR} مفعّل حتى ${untilAr}`;
 }
 
+/** F2: the founder offer to an advocate whose licence is not verified (the card's line, under its title). */
+export const FOUNDER_AFTER_LICENCE_AR = "تُتاح بعد اعتماد توثيق رخصتك.";
+export function founderAfterLicenceLineAr(title: string): string {
+  return `${title} — تُتاح بعد اعتماد رخصتك`;
+}
+
 /** A later step open to him right now, while an earlier one is the current card. */
 export function secondaryLineAr(title: string): string {
   return `متاح لحسابك أيضاً: ${title}`;
@@ -288,6 +294,13 @@ export function welcomeStep(facts: LadderFacts): LadderStep | null {
  * pending advocate is admitted — buyers) and offerAvailability (status,
  * window, the campaign, its real seats). Before the opening: not eligible
  * (FounderCampaignNotice keeps its countdown).
+ *
+ * Fix pass F2 (R22): an advocate the offer would admit but for his licence
+ * (none / unverified / rejected — founderAudienceAdmits lets only a PENDING
+ * one in) gets a licence step while the sale is open: a line pointing to
+ * /founder, never the join card. offerRules are not widened (nothing more
+ * can be bought), and the step is not an offers row for him (offerId null:
+ * «العروض» does not list it to him).
  */
 export function founderStep(facts: LadderFacts): LadderStep | null {
   const f = facts.founder;
@@ -296,12 +309,24 @@ export function founderStep(facts: LadderFacts): LadderStep | null {
   const step = (state: LadderState, reason: string, extra: Partial<LadderStep> = {}) => mk(FOUNDER_STEP_KEY, title, state, reason, extra);
   if (!offer) return step("ended", "no_offer");
   if (f.viewer.founderSeat || (offer.plan_ref !== null && f.viewer.boughtPlanRefs.has(offer.plan_ref))) return step("active", "member");
-  if (!offerMatchesViewer(offer, f.viewer)) return step("not_eligible", "audience");
+  const admitted = offerMatchesViewer(offer, f.viewer);
+  // R22: read as unverified (never an unread null), not the pending advocate offerRules already admit
+  const licenceOnly =
+    !admitted && f.viewer.verified === false && f.viewer.pendingVerification !== true && offerMatchesViewer(offer, { ...f.viewer, verified: true });
+  if (!admitted && !licenceOnly) return step("not_eligible", "audience");
   const a = offerAvailability(offer, facts.nowMs, { purchases: 0, campaign: f.campaign });
   // before the opening (the row's own start, or the campaign still `pre`): not yet — never `ended`
   const notYet = !a.open && (a.reason === "not_started" || (a.reason === "campaign_closed" && f.campaign?.state === "pre"));
   if (!a.open) return notYet ? step("not_eligible", "not_started") : step("ended", a.reason);
   const card = offerCardDto(offer, offer.campaign_id ? withFounderCounterSeats(a, f.counter) : a);
+  if (licenceOnly) {
+    return step("step_required", "licence", {
+      title: card.title,
+      text: FOUNDER_AFTER_LICENCE_AR,
+      cta: { label: card.ctaLabel, href: card.ctaHref },
+      line: founderAfterLicenceLineAr(card.title),
+    });
+  }
   return step("eligible", "open", {
     title: card.title,
     text: card.body.trim() ? card.body : null,
@@ -357,7 +382,7 @@ function currentStep(steps: readonly LadderStep[]): LadderStep | undefined {
 export function ladderView(reply: LadderReply | null | undefined): LadderView | null {
   if (!reply || !reply.applies) return null;
   const current = currentStep(reply.steps);
-  const secondary = current ? reply.steps.filter((s) => s !== current && s.state === "eligible" && s.cta && s.line) : [];
+  const secondary = current ? reply.steps.filter((s) => s !== current && isCurrent(s) && s.cta && s.line) : [];
   const lines = reply.steps.filter((s) => (s.state === "active" || s.state === "used") && s.line);
   const items: LadderItem[] = [
     ...(current ? [{ kind: "current" as const, step: current }] : []),
@@ -402,14 +427,16 @@ export function ladderHoldsPopup(reply: LadderReply | null | undefined, popupOff
 /**
  * The dashboard's founder cards step aside only when the ladder ANSWERED and
  * says the founder itself: FounderCampaignNotice when the founder step is
- * eligible (the ladder shows it) or active (a seat — never «انضم»);
+ * eligible (the ladder shows it), active (a seat — never «انضم») or
+ * step_required (an unverified advocate: the ladder's licence line, F2);
  * FounderMembershipCard only when it is eligible (then he holds no seat, so
- * only its invite line is replaced). Anything else: both as before.
+ * only its invite line is replaced). Anything else — before the opening (the
+ * countdown), closed, not for him, no ladder — both as before.
  */
 export function ladderOwnsFounder(reply: LadderReply | null | undefined): { notice: boolean; invite: boolean } {
   if (!reply || !reply.applies) return { notice: false, invite: false };
   const s = reply.steps.find((x) => x.key === FOUNDER_STEP_KEY);
-  return { notice: s?.state === "eligible" || s?.state === "active", invite: s?.state === "eligible" };
+  return { notice: s?.state === "eligible" || s?.state === "active" || s?.state === "step_required", invite: s?.state === "eligible" };
 }
 
 // ── the wire ────────────────────────────────────────────────────────────────

@@ -46,7 +46,7 @@ import {
   LIBRARY_TRIAL_VERIFY_PENDING_AR,
   type LibraryTrialCampaignRow,
 } from "../library/libraryTrialCore.ts";
-import type { CampaignState, OfferRow, OfferViewer } from "../offers/offerRules.ts";
+import { offerMatchesViewer, type CampaignState, type OfferRow, type OfferViewer } from "../offers/offerRules.ts";
 
 // ── fixtures: release 5's live dates ────────────────────────────────────────
 
@@ -455,6 +455,49 @@ test("nothing current and no library open → the plain paid library link; a run
   assert.deepEqual(running?.items.map((i) => i.kind), ["line"]);
 });
 
+// ── fix pass F2: an unverified advocate (no photo / rejected) ────────────────
+
+const UNVERIFIED: OfferViewer = { ...VERIFIED, verified: false, pendingVerification: false };
+const LICENCE_NONE: LawsOfferGate = { ok: false, error: "license_verification_required", verificationStatus: "none" };
+
+test("F2: an advocate the founder offer would admit but for his licence gets a founder LICENCE step — a line, never a second card", () => {
+  for (const verificationStatus of ["none", "unverified", "rejected"]) {
+    const r = ladder(facts(DEC_12, { gate: { ok: false, error: "license_verification_required", verificationStatus }, viewer: UNVERIFIED }));
+    const f = step(r, FOUNDER_STEP_KEY);
+    assert.equal(f.state, "step_required", verificationStatus);
+    assert.equal(f.reason, "licence");
+    assert.equal(f.title, "باقة المحامي المؤسس");
+    assert.equal(f.text, "تُتاح بعد اعتماد توثيق رخصتك.");
+    assert.equal(f.line, "باقة المحامي المؤسس — تُتاح بعد اعتماد رخصتك");
+    assert.deepEqual(f.cta, { label: "اعرف التفاصيل", href: "/founder" });
+    // «العروض» does not list the offer to him, so the step is not an offers row there
+    assert.equal(f.offerId, null);
+    const v = ladderView(r);
+    assert.deepEqual(v?.items.map((i) => [i.kind, i.step.key]), [["current", WELCOME_STEP_KEY], ["secondary", FOUNDER_STEP_KEY]]);
+    assert.deepEqual(visibleLadderItems(v!, "offers").map((i) => i.step.key), [WELCOME_STEP_KEY, FOUNDER_STEP_KEY]);
+    assert.equal(ladderHoldsPopup(r, FOUNDER_ROW.id), false);
+  }
+  // purchase rights unchanged: offerRules still keep him outside the offer
+  assert.equal(offerMatchesViewer(FOUNDER_ROW, UNVERIFIED), false);
+  // nothing current before it (the welcome offer closed) → the founder licence step is the card
+  const alone = ladderView(ladder(facts(DEC_12, { gate: LICENCE_NONE, viewer: UNVERIFIED, rows: [] })));
+  assert.deepEqual(alone?.items.map((i) => [i.kind, i.step.key]), [["current", FOUNDER_STEP_KEY]]);
+});
+
+test("F2: the licence step only where the offer would admit him — not a consultant, not an unread verification, not a closed sale", () => {
+  const consultant = ladder(facts(DEC_12, { gate: { ok: false, error: "not_advocate_lawyer" }, viewer: { ...UNVERIFIED, audience: "consultant" } }));
+  assert.equal(step(consultant, FOUNDER_STEP_KEY).state, "not_eligible");
+  const unread = ladder(facts(DEC_12, { gate: LICENCE_NONE, viewer: { ...UNVERIFIED, verified: null } }));
+  assert.equal(step(unread, FOUNDER_STEP_KEY).state, "not_eligible");
+  const ended = ladder(facts(DEC_12, { gate: LICENCE_NONE, viewer: UNVERIFIED, campaign: { ...LIVE, state: "ended" } as CampaignState }));
+  assert.equal(step(ended, FOUNDER_STEP_KEY).state, "ended");
+  const pre = ladder(facts(DEC_12, { gate: LICENCE_NONE, viewer: UNVERIFIED, campaign: { ...LIVE, state: "pre" } as CampaignState }));
+  assert.equal(step(pre, FOUNDER_STEP_KEY).state, "not_eligible");
+  assert.deepEqual(ladderOwnsFounder(pre), { notice: false, invite: false });
+  // a pending advocate is admitted by offerRules (l9): eligible, as before
+  assert.equal(step(ladder(facts(DEC_12, { viewer: PENDING })), FOUNDER_STEP_KEY).state, "eligible");
+});
+
 // ── the popup and the founder notice ────────────────────────────────────────
 
 test("the popup does not push founder while LAWYER30 is current; it may once founder is the current step", () => {
@@ -508,6 +551,10 @@ test("the founder notice / invite step aside only when the ladder ANSWERED and s
   assert.deepEqual(ladderOwnsFounder(closed), { notice: false, invite: false });
   const pre = ladder(facts(DEC_12, { campaign: { ...LIVE, state: "pre" } as CampaignState }));
   assert.deepEqual(ladderOwnsFounder(pre), { notice: false, invite: false });
+  // fix pass F2: an unverified advocate — the ladder carries the founder offer as a licence step, so
+  // the notice's «انضم إلى المؤسسين» card no longer competes with it (the invite is a verified member's)
+  const unverified = ladder(facts(DEC_12, { gate: LICENCE_NONE, viewer: UNVERIFIED }));
+  assert.deepEqual(ladderOwnsFounder(unverified), { notice: true, invite: false });
   for (const r of [null, undefined, { applies: false } as const]) assert.deepEqual(ladderOwnsFounder(r), { notice: false, invite: false });
 });
 
