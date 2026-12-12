@@ -15,6 +15,7 @@ import {
   isRunId,
   type AiHistoryItem,
 } from "@/lib/ai/aiHistory";
+import { presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
 
 /**
  * /api/v1/ai/history — «سجلّي» (L11-log, owner file 03 ل11, batch l12).
@@ -97,7 +98,10 @@ export async function GET(request: NextRequest) {
       console.error("[ai/history] read failed:", error.code, error.message);
       return NextResponse.json({ error: "تعذّر تحميل السجل" }, { status: 503, headers: NO_STORE });
     }
-    const rows = (Array.isArray(data) ? data : []) as unknown as Array<Record<string, unknown>>;
+    const stored = (Array.isArray(data) ? data : []) as unknown as Array<Record<string, unknown>>;
+    // Owner v3 (09 item 3): an individual's whole answer (?id=) and its clip carry no [S…] markers (fails closed).
+    const presentation = await readViewerPresentation(supabase, userId);
+    const rows = stored.map((r) => presentRunFor(r, r.tool, presentation));
     if (one) {
       const run = rows.length > 0 ? historyDetail(rows[0]) : null;
       if (!run) return NextResponse.json({ error: "غير موجود" }, { status: 404, headers: NO_STORE });

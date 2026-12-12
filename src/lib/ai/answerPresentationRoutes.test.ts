@@ -1,0 +1,103 @@
+/**
+ * answerPresentationRoutes.test.ts — owner v3 (09 item 3): every route that
+ * hands a run to its owner runs it through presentRunFor with the viewer's
+ * presentation, so an individual never GETS markers, citations or source lists
+ * (hiding them on the screen alone is not enough), while the stored row keeps
+ * them for the background check. A professional's reply is unchanged.
+ *
+ * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/ai/answerPresentationRoutes.test.ts
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { answerPresentationFor, presentRunFor } from "./answerPresentation.ts";
+import { runForViewer } from "./runVisibility.ts";
+import { historyDetail, historyItem } from "./aiHistory.ts";
+
+const API = join(import.meta.dirname, "../../app/api/v1");
+const read = (rel: string) => readFileSync(join(API, rel), "utf8");
+
+const OLD_ROW = () => ({
+  id: "11111111-2222-4333-8444-555555555555",
+  tool: "quick-answer",
+  status: "succeeded",
+  charged: true,
+  charged_points: 5,
+  created_at: "2026-11-01T10:00:00.000Z",
+  input: { question: "متى يحق للمؤجر فسخ عقد الإيجار؟" },
+  output: { answer: "يحق للمؤجر الفسخ عند التأخر في السداد [S1] بعد الإنذار [S2، S3]." },
+  citations: [
+    { sid: "S1", kind: "article", id: "rent__art-12", title: "نظام الإيجار — المادة ١٢", url: "/laws/rent#rent__art-12" },
+    { sid: "S2", kind: "principle", id: "p-4", title: "مبدأ ٤", url: "/precedents/c#p-4" },
+  ],
+});
+
+const LEAK = /\[S\d|【S|rent__art|\/laws\/|\/precedents\/|مبدأ ٤/;
+
+test("POST /api/v1/ai/runs: the fast reply goes through presentRunFor with the caller's type and the tool asked", () => {
+  const src = read("ai/runs/route.ts");
+  assert.match(src, /from "@\/lib\/ai\/answerPresentation"/);
+  assert.match(src, /presentRunFor\(reply\.body, requestedTool\(body\), answerPresentationFor\(userType\)\)/);
+  assert.match(src, /NextResponse\.json\(presented, \{ status: reply\.status/);
+});
+
+test("GET /api/v1/ai/runs, /runs/<id> and «سجلّي» read the viewer's presentation and strip every row", () => {
+  const list = read("ai/runs/route.ts");
+  assert.match(list, /readViewerPresentation\(supabase, auth\.user\.id\)/);
+  assert.match(list, /runForViewer\(presentRunFor\(r, r\.tool, presentation\), isAdmin\)/);
+  const one = read("ai/runs/[id]/route.ts");
+  assert.match(one, /readViewerPresentation\(supabase, auth\.user\.id\)/);
+  assert.match(one, /presentRunFor\(data, data\.tool, presentation\)/);
+  const history = read("ai/history/route.ts");
+  assert.match(history, /readViewerPresentation\(supabase, userId\)/);
+  assert.match(history, /presentRunFor\(r, r\.tool, presentation\)/);
+});
+
+test("the read routes never write the run: the stored citations stay for the background check", () => {
+  for (const rel of ["ai/runs/[id]/route.ts"]) {
+    assert.doesNotMatch(read(rel), /\.update\(|\.delete\(/, rel);
+  }
+  const list = read("ai/runs/route.ts");
+  const get = list.slice(list.indexOf("export async function GET"));
+  assert.doesNotMatch(get, /\.update\(|\.delete\(/);
+});
+
+test("an old individual run with sources stored, read through the run page's server path, carries none", () => {
+  const row = OLD_ROW();
+  const before = JSON.stringify(row);
+  const served = runForViewer(presentRunFor(row, row.tool, answerPresentationFor("individual")), false);
+  assert.equal(JSON.stringify(row), before, "the stored row still has them");
+  assert.match(before, LEAK, "the fixture really carries sources and markers");
+  assert.doesNotMatch(JSON.stringify(served), LEAK);
+  assert.deepEqual(served.citations, []);
+  assert.equal((served.output as Record<string, unknown>).practical, true);
+});
+
+test("the same row for a lawyer, a firm or a business is the stored row, unchanged", () => {
+  for (const t of ["lawyer", "firm", "corporate"]) {
+    const row = OLD_ROW();
+    assert.equal(runForViewer(presentRunFor(row, row.tool, answerPresentationFor(t)), false), row, t);
+  }
+});
+
+test("«سجلّي» ?id=: the whole answer kept its markers before; through the helper it has none", () => {
+  const row = OLD_ROW();
+  assert.match(historyDetail(row)!.answer, /\[S1\]/, "the leak this closes");
+  const p = answerPresentationFor("individual");
+  assert.doesNotMatch(historyDetail(presentRunFor(row, row.tool, p))!.answer, /\[S|【S/);
+  assert.doesNotMatch(historyItem(presentRunFor(row, row.tool, p))!.answer, /\[S|【S/);
+  assert.equal(historyDetail(presentRunFor(row, row.tool, p))!.question, row.input.question, "the question is his own text, kept");
+});
+
+test("a fast POST reply body for an individual: no citations, no markers; a job's 202 and a refusal are untouched", () => {
+  const body = { runId: "r-1", status: "succeeded", output: OLD_ROW().output, citations: OLD_ROW().citations, chargedPoints: 5 };
+  const p = answerPresentationFor("individual");
+  const out = presentRunFor(body, "floating", p);
+  assert.doesNotMatch(JSON.stringify(out), LEAK);
+  assert.equal(out.chargedPoints, 5);
+  const accepted = { runId: "r-2", status: "running", chargedPoints: 100 };
+  assert.deepEqual(presentRunFor(accepted, "simple-contract", p), accepted);
+  const lib = { runId: "r-3", status: "succeeded", output: { reply: "نص [S1]" }, citations: [{ sid: "S1" }] };
+  assert.equal(presentRunFor(lib, "library-assistant", p), lib, "the library assistant is its own item");
+});
