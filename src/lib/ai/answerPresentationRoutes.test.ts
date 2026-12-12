@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { answerPresentationFor, presentRunFor } from "./answerPresentation.ts";
 import { runForViewer } from "./runVisibility.ts";
 import { historyDetail, historyItem } from "./aiHistory.ts";
+import { toExtRunResponse, toExtStartReply } from "../ext/extRuns.ts";
 
 const API = join(import.meta.dirname, "../../app/api/v1");
 const read = (rel: string) => readFileSync(join(API, rel), "utf8");
@@ -100,4 +101,21 @@ test("a fast POST reply body for an individual: no citations, no markers; a job'
   assert.deepEqual(presentRunFor(accepted, "simple-contract", p), accepted);
   const lib = { runId: "r-3", status: "succeeded", output: { reply: "نص [S1]" }, citations: [{ sid: "S1" }] };
   assert.equal(presentRunFor(lib, "library-assistant", p), lib, "the library assistant is its own item");
+});
+
+test("the external API (MCP server / Word add-in): GET /ext/ai/runs/<id> strips by the token owner's type; POST never returns output", () => {
+  const one = read("ext/ai/runs/[id]/route.ts");
+  assert.match(one, /from "@\/lib\/ai\/answerPresentation"/);
+  assert.match(one, /readViewerPresentation\(admin, caller\.userId\)/);
+  assert.match(one, /toExtRunResponse\(presentRunFor\(row, row\.tool, presentation\)/);
+  // POST's reply is built by toExtStartReply: run id, status and points only — no output, no citations.
+  const start = toExtStartReply({ status: 200, body: { runId: "r-1", status: "succeeded", output: OLD_ROW().output, citations: OLD_ROW().citations } }, "q-1");
+  assert.doesNotMatch(JSON.stringify(start), LEAK);
+});
+
+test("the external run reply of an individual's stored run carries no sources; a lawyer's keeps them", () => {
+  const ind = toExtRunResponse(presentRunFor(OLD_ROW(), "quick-answer", answerPresentationFor("individual")) as never, "q-1");
+  assert.doesNotMatch(JSON.stringify(ind), LEAK);
+  const law = toExtRunResponse(presentRunFor(OLD_ROW(), "quick-answer", answerPresentationFor("lawyer")) as never, "q-1");
+  assert.match(JSON.stringify(law), /rent__art-12/);
 });
