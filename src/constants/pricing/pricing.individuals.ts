@@ -106,7 +106,8 @@ export const plansIndividuals: { ar: Plan[]; en: Plan[] } = {
           "المجيب القانوني السريع: ٥ أسئلة شهرياً",
           "صائغ العقود المبسّط: عقدان مبسّطان شهرياً (قيد التفعيل)",
           "لا يُرحَّل غير المستخدم إلى الشهر التالي، وما زاد يُدفع بالنقاط (شحن ١٠٠ أو ٢٥٠)",
-          "استشهاد مباشر وفوري بمواد الأنظمة واللوائح السعودية",
+          // Owner v3 (09 item 3): an individual gets a practical answer, not article texts.
+          "إجابات عملية مبسّطة مبنية على الأنظمة السعودية، مع دعوة لمحامٍ عند الحاجة",
           "حاسبة الرسوم القضائية ومحدد مدد التقادم النظامية",
         ],
         platform: [
@@ -193,7 +194,7 @@ export const plansIndividuals: { ar: Plan[]; en: Plan[] } = {
           "Quick legal answer: 5 questions a month",
           "Simplified contract drafter: 2 simplified contracts a month (coming soon)",
           "Unused questions do not carry over; beyond them you pay in points (top-up 100 or 250)",
-          "Direct citations from Saudi statutory laws",
+          "Practical, simplified answers based on Saudi laws, with an invitation to a lawyer when needed",
           "Court fees & limitation period calculators",
         ],
         platform: [
@@ -240,7 +241,7 @@ export const comparisonIndividuals: { ar: ComparisonCategory[]; en: ComparisonCa
       icon: Brain,
       rows: [
         { feature: "الذكاء الاصطناعي القانوني",   "pay-per-piece": "محدود",          "ind-ai": "٥ أسئلة شهرياً + عقدان مبسّطان (قيد التفعيل)" },
-        { feature: "الاستشهاد بالمواد النظامية",  "pay-per-piece": true,            "ind-ai": true },
+        { feature: "إجابة عملية مبسّطة",          "pay-per-piece": true,            "ind-ai": true },
         // l19 review (pay S3): the 10 % is not built yet; the letters row is gone
         // (the letters page is a template every individual has — no plan difference).
         { feature: "فحص وتدقيق العقود",          "pay-per-piece": "حسب قائمة الخدمات", "ind-ai": "خصم ١٠٪ (قيد التفعيل)" },
@@ -279,7 +280,7 @@ export const comparisonIndividuals: { ar: ComparisonCategory[]; en: ComparisonCa
       icon: Brain,
       rows: [
         { feature: "Legal AI Queries",            "pay-per-piece": "Limited",       "ind-ai": "5 questions a month + 2 simplified contracts (coming soon)" },
-        { feature: "Statutory Article Citations", "pay-per-piece": true,            "ind-ai": true },
+        { feature: "Practical simplified answer", "pay-per-piece": true,            "ind-ai": true },
         { feature: "Contract Audit & Review",     "pay-per-piece": "Per the service list","ind-ai": "10% off (coming soon)" },
       ],
     },
