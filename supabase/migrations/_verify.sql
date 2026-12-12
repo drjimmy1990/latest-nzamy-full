@@ -10790,3 +10790,25 @@ select 'l27rev_admin_frozen_filter: admin_user_frozen(profiles) is a STABLE SECU
                    from pg_catalog.pg_proc p
                   where p.oid = to_regprocedure('public.admin_user_frozen(public.profiles)')), false) as ok;
 -- <<< verify:l27rev_admin_frozen_filter
+
+-- >>> verify:service_requests_session_insert_guard (review 2026-12-12: a session's own insert into service_requests stores no more than POST /api/v1/service-requests would)
+-- Run 20270109_10 any time (the route already writes only rows that pass). Before it: f. After it: t.
+-- f again after it: the trigger was dropped or disabled, or the function lost its trusted-role pass, its empty search_path or became SECURITY DEFINER — run 20270109_10 again.
+-- Docker: supabase/tests/rls/service_requests_session_insert_guard.test.sql (P1–P10 pass, N1–N19 refused, T trusted roles)
+select 'service_requests_session_insert_guard: trg_00_service_requests_session_insert_guard is an enabled BEFORE INSERT row trigger on service_requests, its function SECURITY INVOKER with an empty search_path that lets postgres / service_role / supabase_admin pass (run 20270109_10)' as check,
+       coalesce((select t.tgenabled = 'O'
+                    and (t.tgtype & 1) = 1
+                    and (t.tgtype & 2) = 2
+                    and (t.tgtype & 4) = 4
+                    and (t.tgtype & 8) = 0
+                    and (t.tgtype & 16) = 0
+                    and not p.prosecdef
+                    and p.proconfig @> array['search_path=""']
+                    and pg_catalog.strpos(p.prosrc, '''service_role''') > 0
+                    and pg_catalog.strpos(p.prosrc, 'service_requests session insert:') > 0
+                   from pg_catalog.pg_trigger t
+                   join pg_catalog.pg_proc p on p.oid = t.tgfoid
+                  where t.tgrelid = to_regclass('public.service_requests')
+                    and t.tgname = 'trg_00_service_requests_session_insert_guard'
+                    and not t.tgisinternal), false) as ok;
+-- <<< verify:service_requests_session_insert_guard
