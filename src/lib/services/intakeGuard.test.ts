@@ -317,7 +317,7 @@ test("POST /api/v1/service-requests inserts persistedRequestMetadata, after the 
   const check = src.indexOf("const intakeCheck = checkOrderIntake(requestData.metadata);");
   const insert = src.search(/\.from\("service_requests"\)\s*\.insert\(/);
   // S6-T5 (P13): the server's estimate stamp wraps the guard's output.
-  const stored = src.indexOf("metadata: stampServiceEstimate(persistedRequestMetadata(requestData.metadata), estimateAudience, estimateCatalog),");
+  const stored = src.indexOf("metadata: stampServiceEstimate(persistedRequestMetadata(requestData.metadata, { allowAiContext: aiContextAllowedForScope({ firmId, businessId }) }), estimateAudience, estimateCatalog),");
   assert.ok(check > 0 && insert > check && stored > insert, "check → insert(persistedRequestMetadata)");
   assert.doesNotMatch(src, /metadata: requestData\.metadata \?\? \{\}/);
 });

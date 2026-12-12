@@ -11,6 +11,7 @@ import { dispatchToN8n } from "@/lib/n8n/dispatch";
 import { buildWebhookPayload } from "@/lib/n8n/payload";
 import { recordNotification } from "@/lib/notify";
 import { stripInternalNotes } from "@/lib/services/internalNotes";
+import { aiContextAllowedForScope, carriesAiContext, stripAiContextFor } from "@/lib/services/requestAiContext";
 import { isKnownReceiver, ownRequestsOrFilter } from "@/lib/services/ownRequestsFilter";
 import { withCaseSearch } from "@/lib/services/caseSearchFilter";
 import { checkOrderIntake, intakeErrorMessageAr, persistedRequestMetadata } from "@/lib/services/intakeGuard";
@@ -294,8 +295,14 @@ export async function GET(request: NextRequest) {
       const m = row.metadata;
       return !!m && typeof m === "object" && "internalNotes" in (m as Record<string, unknown>);
     });
+    // G1 (fix pass): the AI summary an individual attached (metadata.ai_context)
+    // is for him, his assigned lawyer and platform staff only — never his
+    // company's readers. Staff is the same resolution, still once per page.
+    const anyForeignAiContext = rows.some((row) =>
+      carriesAiContext(row.metadata) && row.requester_user_id !== user.id && row.assigned_to !== user.id,
+    );
     let isAdmin = false;
-    if (anyInternalNotes) {
+    if (anyInternalNotes || anyForeignAiContext) {
       const { data: callerProfile } = await supabase
         .from("profiles")
         .select("user_type")
@@ -308,7 +315,10 @@ export async function GET(request: NextRequest) {
     const mapped = rows.map((row) =>
       toWorkflowRequest({
         ...row,
-        metadata: stripInternalNotes(row.metadata as Record<string, unknown> | null | undefined, isAdmin),
+        metadata: stripAiContextFor(
+          stripInternalNotes(row.metadata as Record<string, unknown> | null | undefined, isAdmin),
+          { viewerId: user.id, requesterId: row.requester_user_id, assignedTo: row.assigned_to, isStaff: isAdmin },
+        ),
       }),
     );
     return NextResponse.json({ data: mapped, total: count ?? 0 });
@@ -741,7 +751,9 @@ export async function POST(request: NextRequest) {
         // The validated intake and an allow-listed courtClass, not the raw
         // body (intakeGuard.persistedRequestMetadata). The S6 estimate stamp
         // WRAPS the guard's output, so tightening the guard cannot strip it.
-        metadata: stampServiceEstimate(persistedRequestMetadata(requestData.metadata), estimateAudience, estimateCatalog),
+        // G1 (fix pass): his AI summary is kept only on a request filed as
+        // himself — a company or office request is read by its members.
+        metadata: stampServiceEstimate(persistedRequestMetadata(requestData.metadata, { allowAiContext: aiContextAllowedForScope({ firmId, businessId }) }), estimateAudience, estimateCatalog),
         // Phase 2 columns, sent ONLY when they carry a value. Both exist on
         // production only after migration 20260903_phase2 has been run; a solo
         // lawyer or a request with no picked client inserts exactly the column

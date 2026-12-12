@@ -7,6 +7,7 @@ import { dispatchToN8n } from "@/lib/n8n/dispatch";
 import { buildWebhookPayload } from "@/lib/n8n/payload";
 import { recordNotification } from "@/lib/notify";
 import { stripInternalNotes } from "@/lib/services/internalNotes";
+import { carriesAiContext, stripAiContextFor, withoutForeignAiContext } from "@/lib/services/requestAiContext";
 import { openLogRpcOutcome, shouldLogRestrictedOpen } from "@/lib/firm/restrictedCaseOpenLog";
 import { canRequesterCancel } from "@/lib/services/orderTransitions";
 import { FREE_MEMO_CANCEL_BY_TEAM_AR, isFreeMemoRequest } from "@/lib/membership/freeMemo";
@@ -399,8 +400,13 @@ export async function GET(
   const rawMetadata = (serviceRequest as Record<string, unknown>).metadata as
     | Record<string, unknown>
     | null;
+  // G1 (fix pass): the AI summary an individual attached (metadata.ai_context)
+  // goes to him, his assigned lawyer and platform staff only — not to a company
+  // member RLS lets read the row. Staff is the same resolution as above.
+  const row = serviceRequest as Record<string, unknown>;
+  const ownRow = row.requester_user_id === user.id || row.assigned_to === user.id;
   let isAdmin = false;
-  if (rawMetadata && typeof rawMetadata === "object" && "internalNotes" in rawMetadata) {
+  if (rawMetadata && typeof rawMetadata === "object" && (("internalNotes" in rawMetadata) || (carriesAiContext(rawMetadata) && !ownRow))) {
     const { data: callerProfile } = await supabase
       .from("profiles")
       .select("user_type")
@@ -412,7 +418,12 @@ export async function GET(
   }
   const sanitizedRequest = {
     ...(serviceRequest as Record<string, unknown>),
-    metadata: stripInternalNotes(rawMetadata, isAdmin),
+    metadata: stripAiContextFor(stripInternalNotes(rawMetadata, isAdmin), {
+      viewerId: user.id,
+      requesterId: row.requester_user_id,
+      assignedTo: row.assigned_to,
+      isStaff: isAdmin,
+    }),
   };
 
   // A-17 (profile review 2026-12-10): a timeline or document list that could
@@ -1187,7 +1198,9 @@ export async function PATCH(
     }
   }
 
-  return NextResponse.json({ data: toWorkflowRequest(data as unknown as Record<string, unknown>) });
+  // G1 (fix pass): the updated row goes back to whoever moved it; the AI summary
+  // only to its requester or assignee.
+  return NextResponse.json({ data: toWorkflowRequest(withoutForeignAiContext(data as unknown as Record<string, unknown>, user.id)) });
 }
 
 /**

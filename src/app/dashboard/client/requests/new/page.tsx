@@ -21,7 +21,7 @@ import MarketPriorityChoice from "@/components/marketplace/MarketPriorityChoice"
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 import { PRICES_FALLBACK_AR, pricesFromFallback } from "../../_pricesNote";
 import { isRunId } from "@/lib/ai/aiHistory";
-import { AI_CONTEXT_CONSENT_AR, AI_CONTEXT_KEY, aiContextForRequest } from "@/lib/services/requestAiContext";
+import { AI_CONTEXT_CONSENT_AR, AI_CONTEXT_KEY, AI_CONTEXT_PERSONAL_ONLY_AR, aiContextForRequest } from "@/lib/services/requestAiContext";
 
 /**
  * NewRequestWizard — the client's «طلب خدمة جديدة» form.
@@ -114,7 +114,10 @@ export default function NewRequestWizard() {
       live = false;
     };
   }, [fromRunParam]);
-  const aiContext = aiContextForRequest(attachAiContext, fromRun);
+  // G1 (fix pass): a request filed in the company's name is read by the company's
+  // members, so the box is not offered there (the server drops it too).
+  const companyFiling = filesForCompany(user);
+  const aiContext = companyFiling ? null : aiContextForRequest(attachAiContext, fromRun);
 
   const { catalog, source: pricingSource, audience, audienceLoading, loading: catalogLoading } = useClientPricingCatalog();
   // Real uploads, identical to the four lawyer wizards. `attachments` holds
@@ -472,7 +475,12 @@ export default function NewRequestWizard() {
             </div>
 
             {/* Owner v3 (09 item 3): the AI answer he came from — attached only if he ticks this. */}
-            {fromRun && (
+            {fromRun && companyFiling && (
+              <p className="rounded-2xl border border-gray-200 bg-white px-5 py-4 text-xs leading-relaxed text-gray-600 dark:border-white/10 dark:bg-[#161b22] dark:text-gray-400">
+                {AI_CONTEXT_PERSONAL_ONLY_AR}
+              </p>
+            )}
+            {fromRun && !companyFiling && (
               <label className="flex items-start gap-3 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-white/10 rounded-2xl p-5 cursor-pointer">
                 <input
                   type="checkbox"

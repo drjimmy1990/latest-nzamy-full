@@ -69,6 +69,64 @@ export function aiContextForRequest(
   return sanitizeAiContext({ question: run.question, answer: run.answer, tool: run.tool, run_id: run.id });
 }
 
+// ── G1 (fix pass): the summary is his and the assigned lawyer's, not his company's ──
+//
+// A company can invite an individual as a member. A request he files in the
+// company's name carries `business_id`, and «business members read business
+// service requests» then hands the whole row — metadata included — to the
+// company's owner and legal staff. So: (1) the summary is stored only on a
+// request filed as himself (no firm_id, no business_id); (2) both
+// service-requests GETs drop it for anyone but the requester, the assignee and
+// platform staff, whatever RLS let through.
+
+/** The form's note where the box would be, when he files in the company's name. */
+export const AI_CONTEXT_PERSONAL_ONLY_AR = "يُرفق ملخص سؤالك وإجابته بالطلبات الشخصية فقط، وهذا الطلب يُقدَّم باسم الشركة.";
+
+/** True only for a request filed as himself: no office and no company on it. */
+export function aiContextAllowedForScope(scope: { firmId?: string | null; businessId?: string | null }): boolean {
+  return !scope.firmId && !scope.businessId;
+}
+
+/** True when a stored metadata carries a summary at all. */
+export function carriesAiContext(metadata: unknown): boolean {
+  return isRecord(metadata) && AI_CONTEXT_KEY in metadata;
+}
+
+export interface AiContextViewer {
+  viewerId: string;
+  requesterId: unknown;
+  assignedTo: unknown;
+  /** Platform staff, as the route already resolves it (admin + two-step + platform staff). */
+  isStaff: boolean;
+}
+
+/** The metadata a GET may return to this viewer: the summary only for the requester, the assignee or staff. */
+export function stripAiContextFor<T>(metadata: T, viewer: AiContextViewer): T {
+  if (!carriesAiContext(metadata) || viewer.isStaff) return metadata;
+  const own =
+    typeof viewer.viewerId === "string" &&
+    viewer.viewerId !== "" &&
+    (viewer.requesterId === viewer.viewerId || viewer.assignedTo === viewer.viewerId);
+  if (own) return metadata;
+  const copy = { ...(metadata as Record<string, unknown>) };
+  delete copy[AI_CONTEXT_KEY];
+  return copy as T;
+}
+
+/** A whole row (the status PATCH's reply): the same rule from its own columns, staff not assumed. */
+export function withoutForeignAiContext(row: Record<string, unknown>, viewerId: string): Record<string, unknown> {
+  if (!carriesAiContext(row.metadata)) return row;
+  return {
+    ...row,
+    metadata: stripAiContextFor(row.metadata, {
+      viewerId,
+      requesterId: row.requester_user_id,
+      assignedTo: row.assigned_to,
+      isStaff: false,
+    }),
+  };
+}
+
 /** The assigned lawyer's view of a stored request's metadata: the question and the answer, or null. */
 export function aiContextForAssignee(metadata: unknown): { question: string; answer: string } | null {
   if (!isRecord(metadata)) return null;
