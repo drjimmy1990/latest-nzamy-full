@@ -22,6 +22,7 @@ import {
   BRIEF_REVIEW_ROLE_REFUSAL_AR,
   BRIEF_REVIEW_SERVICE,
   briefReviewOrderAllowed,
+  briefReviewOrderRefusal,
 } from "@/lib/services/briefReviewOrder";
 import { validateServiceRequestCreate } from "@/lib/services/serviceRequestIntake";
 import { consultationBookingRefusal } from "@/app/api/v1/lawyer/consultations/_scheduleGuard";
@@ -424,6 +425,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: shape.error }, { status: shape.status });
     }
 
+    // Owner package v3 (memo review): the memo review is the AI review only — a NEW team
+    // order for it is refused here (410), before anything is read, charged or written.
+    const briefReviewRefused = briefReviewOrderRefusal(requestData.metadata);
+    if (briefReviewRefused) return NextResponse.json(briefReviewRefused.body, { status: briefReviewRefused.status });
+
     // l26 task 14 (owner 2026-12-04): a booking made from a lawyer's own shared
     // profile link names him as `lawyer`. No other caller sends that key, and
     // without it nothing below changes. The server decides (profileBooking.ts):
@@ -577,6 +583,8 @@ export async function POST(request: NextRequest) {
     // is a lawyer, a firm or the admin (profiles.user_type, as the edge read
     // it; an unread profile is refused, never assumed), and never a
     // consultant (Art. 18 — the tab's ConsultantGate is the screen's half).
+    // Owner package v3 (memo review): a new one is refused above (briefReviewOrderRefusal);
+    // this rule stays as the second fence.
     if (intakeCheck.kind === "ok" && intakeCheck.service === BRIEF_REVIEW_SERVICE) {
       // Marketing role (2026-12-07): an admin passes as one only while it acts
       // as platform staff; a marketing account has no type here, as a
