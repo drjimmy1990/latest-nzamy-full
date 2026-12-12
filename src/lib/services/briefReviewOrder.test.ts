@@ -54,7 +54,7 @@ test("a new memo-review order is refused: 410, an Arabic message pointing to the
   assert.equal(refusal.body.error, BRIEF_REVIEW_AI_ONLY_AR);
   assert.equal(
     BRIEF_REVIEW_AI_ONLY_AR,
-    "أصبحت مراجعة المذكرات بالذكاء الاصطناعي، ولا تُرسل إلى فريق نظامي — راجع مذكرتك من «الصائغ القانوني»، تبويب «مراجعة وفحص ثغرات مذكرة PDF».",
+    "تتم مراجعة المذكرات الآن بالذكاء الاصطناعي، ولا تُرسل إلى فريق نظامي — راجع مذكرتك من «الصائغ القانوني»، تبويب «مراجعة وفحص ثغرات مذكرة PDF».",
   );
   assert.ok(BRIEF_REVIEW_AI_ONLY_AR.includes(`«${DRAFT_TAB_LABELS_AR.review}»`), "names the tab by its own label");
 });

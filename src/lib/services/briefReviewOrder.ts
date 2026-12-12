@@ -104,7 +104,7 @@ export function memoFileRejection(fileName: string): string | null {
  */
 export const BRIEF_REVIEW_AI_ONLY_CODE = "brief_review_ai_only" as const;
 export const BRIEF_REVIEW_AI_ONLY_AR =
-  "أصبحت مراجعة المذكرات بالذكاء الاصطناعي، ولا تُرسل إلى فريق نظامي — راجع مذكرتك من «الصائغ القانوني»، تبويب «مراجعة وفحص ثغرات مذكرة PDF».";
+  "تتم مراجعة المذكرات الآن بالذكاء الاصطناعي، ولا تُرسل إلى فريق نظامي — راجع مذكرتك من «الصائغ القانوني»، تبويب «مراجعة وفحص ثغرات مذكرة PDF».";
 
 export function briefReviewOrderRefusal(
   metadata: unknown,
