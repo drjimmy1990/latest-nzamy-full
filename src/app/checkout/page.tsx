@@ -29,6 +29,7 @@ import {
   readLicenceFacts,
 } from "@/lib/payments/licenceGate";
 import { freeCodeNoteFromDecision, libraryTrialNoteFor, type FreeActivationNote } from "@/lib/payments/freeActivationNote";
+import { readWelcomeOfferFacts } from "@/lib/campaigns/campaignLadderServer";
 import { readConsultantStanding } from "@/lib/auth/consultantScopeServer";
 import { buyerAllowed, formatHalalas, quote, quoteLawsOffer, resolveItem, sellableItem, vatPercentFor } from "@/lib/payments/catalog";
 import { LAWS_OFFER_ITEM_ID, isPaidStage, type LawsOfferPaidStage } from "@/lib/campaigns/lawsOfferStage";
@@ -354,19 +355,25 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // v3 §8 row 7 (12-11): the free month's note in the code box is the redemption's own answer for
   // this account — verified: now; under review: after the approval; not submitted: the step and its
   // link; not a practising lawyer: Article 18. A failed read: the condition only (freeActivationNoteFor).
+  // v3b (owner package v3, N-07): and once per lawyer — the welcome offer already taken, or a running
+  // library, is told so (never «فوراً»); a failed read of those facts: the condition only.
   let trialNote: FreeActivationNote | null = null;
   if (userType && item.kind === "library" && couponFieldShown(item, couponsReady)) {
     if (userType !== "lawyer") {
       trialNote = libraryTrialNoteFor(userType, null);
     } else {
       try {
-        const { data: lawyerRow, error: lawyerErr } = await (await createServiceClient())
-          .from("lawyer_profiles")
-          .select("practice_kind, verification_status")
-          .eq("user_id", user.id)
-          .maybeSingle();
+        const admin = await createServiceClient();
+        const [{ data: lawyerRow, error: lawyerErr }, welcomeFacts] = await Promise.all([
+          admin
+            .from("lawyer_profiles")
+            .select("practice_kind, verification_status")
+            .eq("user_id", user.id)
+            .maybeSingle(),
+          readWelcomeOfferFacts(admin, user.id, new Date()),
+        ]);
         if (lawyerErr) console.warn("[checkout] reading the licence for the free month's note failed:", lawyerErr.code);
-        else trialNote = libraryTrialNoteFor(userType, lawyerRow as { practice_kind?: unknown; verification_status?: unknown } | null);
+        else trialNote = libraryTrialNoteFor(userType, lawyerRow as { practice_kind?: unknown; verification_status?: unknown } | null, welcomeFacts);
       } catch {
         trialNote = null;
       }

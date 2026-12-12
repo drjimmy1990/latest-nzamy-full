@@ -76,6 +76,9 @@ import { profileShareState, type ProfileShareState } from "./_components/profile
 import ShareProfileModal from "./_components/ShareProfileModal";
 import FounderMembershipCard from "./_components/FounderMembershipCard";
 import FounderCampaignNotice from "./_components/FounderCampaignNotice";
+import StagedOffersCard from "@/components/offers/StagedOffersCard";
+import { useCampaignLadder } from "@/components/offers/useCampaignLadder";
+import { ladderOwnsFounder } from "@/lib/campaigns/campaignLadderView";
 import ProfileCompletionNotice from "./_components/ProfileCompletionNotice";
 import { profileGapsFromReply, type ProfileGap } from "@/lib/lawyers/profileComplete";
 import StickyNotesWall from "@/components/dashboard/notes/StickyNotesWall";
@@ -258,6 +261,11 @@ function LawyerDashboardContent() {
   // among his quick tools.
   const isConsultant = practiceKind === "consultant";
   const { isDark } = useTheme();
+  // N-07 (owner package v3): the staged offers — one ladder read for a lawyer session. The founder
+  // cards step aside only when it ANSWERED and shows the founder itself (ladderOwnsFounder): a
+  // loading or failed read leaves both exactly as before, and neither waits for it.
+  const ladder = useCampaignLadder(!userLoading && userType === "lawyer");
+  const founderOwned = ladderOwnsFounder(ladder);
   // A-12: on the free side a link into a page OfficePlanGuard locks carries
   // 🔒 and the plan's name, as the sidebar row does; the href stays.
   const officeGate = useOfficeGateFor("office");
@@ -899,28 +907,43 @@ function LawyerDashboardContent() {
         </motion.div>
       )}
 
+      {/* ── Staged offers (owner package v3, N-07 / priority #19) ──
+          The lawyer's campaign ladder: the welcome library offer (LAWYER30,
+          then the paid stage), then the founder offer — the current step,
+          an open later offer as a line, active / used steps as lines.
+          Nothing while loading or on a failed read. */}
+      <StagedOffersCard reply={ladder} />
+
       {/* ── Founder campaign notice (owner item 0.4, 17 Nov package) ──
           Before the opening a countdown, during the campaign a join card
           linking to /founder (unless the invite below already shows),
           nothing after it or for anyone but a non-member advocate lawyer.
-          Dismissible; the dismissal is remembered per phase. */}
-      <FounderCampaignNotice
-        isDark={isDark}
-        userLoading={userLoading}
-        userType={userType ?? null}
-        practiceKind={practiceKind ?? null}
-      />
+          Dismissible; the dismissal is remembered per phase.
+          N-07: steps aside when the ladder shows the founder offer (or his
+          seat) — the same offer is never said twice or two ways. */}
+      {!founderOwned.notice && (
+        <FounderCampaignNotice
+          isDark={isDark}
+          userLoading={userLoading}
+          userType={userType ?? null}
+          practiceKind={practiceKind ?? null}
+        />
+      )}
 
       {/* ── «عضويتي المؤسسة» (P3 Task 9) ──
           A paid founder sees his membership; a verified lawyer who is not
           one sees a one-line invite to the founder card while the sale is
-          open; everyone else, and every loading or failed read, nothing. */}
-      <FounderMembershipCard
-        isDark={isDark}
-        userLoading={userLoading}
-        userType={userType ?? null}
-        practiceKind={practiceKind ?? null}
-      />
+          open; everyone else, and every loading or failed read, nothing.
+          N-07: while the ladder shows the founder offer as eligible he holds
+          no seat, so only the invite line steps aside — a member's card never. */}
+      {!founderOwned.invite && (
+        <FounderMembershipCard
+          isDark={isDark}
+          userLoading={userLoading}
+          userType={userType ?? null}
+          practiceKind={practiceKind ?? null}
+        />
+      )}
 
       {/* ── Quick Actions Bar ── */}
       <motion.div

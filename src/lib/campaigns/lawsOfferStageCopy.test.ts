@@ -23,6 +23,7 @@ import { lawsOfferSaving } from "./lawsOfferV4.ts";
 import { lawsOfferStageAt, lawsOfferStageBetween, LAWS_OFFER_ITEM_ID } from "./lawsOfferStage.ts";
 import {
   LAWS_OFFER_CHECKOUT_HREF,
+  LAWS_OFFER_FAQ_PRICE_Q,
   LAWS_OFFER_PAID_PAGE_AR,
   LAWS_OFFER_REFRESH_DELAY_MS,
   LAWS_OFFER_REFRESH_RETRY_MS,
@@ -112,9 +113,11 @@ test("free stage, start set and reached (l30): the dated line from the settings,
     countdownLabelAr: "المرحلة ١ (مجاناً): فعّل قبل انتهاء العدّاد — يرتفع السعر بعدها إلى ١٥٠ ر.س + الضريبة",
     faq: {
       q: "كم سعر الباقة الترحيبية ومدة المرحلة الحالية؟",
-      a: "العرض اليوم بـ ٠ ر.س حتى نهاية يوم ٣١ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر.س قبل الضريبة، ثم يثبت السعر على ٣٠٠ ر.س قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.",
+      // N-07 (owner package v3): the 300 date is not decided — 300 comes on a date announced later
+      a: "العرض اليوم بـ ٠ ر.س حتى نهاية يوم ٣١ ديسمبر ٢٠٢٦ بتوقيت الرياض، ثم ١٥٠ ر.س قبل الضريبة، ثم ٣٠٠ ر.س قبل الضريبة في موعد يُعلن لاحقاً. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.",
     },
   });
+  assert.doesNotMatch(c!.faq.a, /يثبت السعر/);
   // VAT 0 (before the VAT number is saved, test mode): no VAT wording on the price-rise line
   const noVat = lawsOfferFreeStageCopy(info, START + 3_600_000, "٣١ ديسمبر ٢٠٢٦", 0)!;
   assert.equal(noVat.heroLineAr, "المرحلة الترحيبية الأولى: سارٍ مجاناً حتى نهاية يوم ٣١ ديسمبر ٢٠٢٦ بتوقيت الرياض — يرتفع السعر بعدها تلقائياً إلى ١٥٠ ر.س");
@@ -202,12 +205,39 @@ test("paid150 with no paid300 date set (l30, owner package v3 12-11): no end dat
   assert.ok(c);
   assert.equal(
     c.leadAr,
-    "عرض المرحلة الثانية، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ٣٠٠ ر.س.",
+    "عرض المرحلة الثانية، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ٣٠٠ ر.س في موعد يُعلن لاحقاً.",
   );
   assert.equal(c.countdownLabelAr, null);
   const text = allStrings(c).join("\n");
   assert.doesNotMatch(text, /حتى نهاية يوم|لمدة شهر واحد|متبقٍ على التثبيت/);
   assert.match(text, /٣٠٠ ر\.س/); // the fixed price is still named, without a date
+});
+
+// N-07 fix pass F3 (owner package v3): with no paid300 date, 300 comes «في موعد يُعلن لاحقاً» — never an
+// undated «then 300» that lapses on 1 Jan; with the date set, the dated wording stays.
+test("paid150 with no paid300 date: the lead, the price FAQ and the terms say 300 comes on a date announced later", () => {
+  const c = lawsOfferPaidCopy({ stage: "paid150", vatPercent: 15, saving: SAVING, stageLastDayAr: null });
+  assert.ok(c);
+  const price = c.faq.find((x) => x.q === LAWS_OFFER_FAQ_PRICE_Q);
+  assert.ok(price);
+  assert.equal(
+    price.a,
+    "في المرحلة الحالية ١٥٠ ر.س قبل الضريبة (١٧٢٫٥٠ ر.س شاملة ضريبة القيمة المضافة ١٥٪) تُدفع مرة واحدة، ثم يثبت السعر على ٣٠٠ ر.س قبل الضريبة في موعد يُعلن لاحقاً للمحامي المرخّص عند تسجيله. ويسري عليك السعر الظاهر في صفحة الدفع وقت الشراء.",
+  );
+  assert.equal(
+    c.termsPriceAr,
+    "سعر العرض في المرحلة الحالية ١٥٠ ر.س قبل الضريبة (١٧٢٫٥٠ ر.س شاملة ضريبة القيمة المضافة ١٥٪)، ثم ٣٠٠ ر.س قبل الضريبة في موعد يُعلن لاحقاً. يسري عليك السعر الظاهر في صفحة الدفع وقت الشراء.",
+  );
+  // no string of the stage names 300 without «في موعد يُعلن لاحقاً»
+  for (const t of allStrings(c).filter((x) => /٣٠٠ ر\.س/.test(x))) assert.match(t, /٣٠٠ ر\.س[^.]*في موعد يُعلن لاحقاً/, t);
+});
+
+test("paid150 with the paid300 date set: the dated wording, never «يُعلن لاحقاً»", () => {
+  const c = paid("paid150");
+  for (const t of [c.leadAr, c.termsPriceAr, ...c.faq.map((x) => x.a)].filter((x) => /٣٠٠ ر\.س/.test(x))) {
+    assert.match(t, /حتى نهاية يوم ١٨ يناير ٢٠٢٧ بتوقيت الرياض/, t);
+    assert.doesNotMatch(t, /يُعلن لاحقاً/, t);
+  }
 });
 
 test("paid copy with no saving names no value; VAT 0 names no percentage", () => {

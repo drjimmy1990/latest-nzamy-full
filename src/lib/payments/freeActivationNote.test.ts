@@ -24,6 +24,7 @@ import {
   libraryTrialNoteFor,
 } from "./freeActivationNote.ts";
 import {
+  LIBRARY_TRIAL_ACTIVE_AR,
   LIBRARY_TRIAL_ARTICLE18_AR,
   LIBRARY_TRIAL_NOTE_AR,
   LIBRARY_TRIAL_VERIFY_AR,
@@ -32,6 +33,7 @@ import {
   libraryTrialReplyFromAnswer,
 } from "../library/libraryTrialCore.ts";
 import { FREE_ACTIVATION_NOTE_AR } from "./checkoutView.ts";
+import { LAWS_OFFER_ALREADY_AR } from "../campaigns/lawsOfferCheckout.ts";
 import {
   LICENCE_FREE_CODE_PENDING_AR,
   LICENCE_UNVERIFIED_FIRM_PURCHASE_AR,
@@ -46,8 +48,35 @@ const NOW_WORD = /فوراً|فورًا|فورا/;
 // ── the free library month (LAWYER30) ───────────────────────────────────────
 
 test("§8.7: a verified advocate keeps the free month's note — activated now", () => {
-  const n = libraryTrialNoteFor("lawyer", { practice_kind: "advocate", verification_status: "verified" });
+  const n = libraryTrialNoteFor("lawyer", { practice_kind: "advocate", verification_status: "verified" }, { claimed: false, libraryOpen: false });
   assert.deepEqual(n, { text: LIBRARY_TRIAL_NOTE_AR, verifyHref: null, now: true });
+});
+
+// v3b (owner package v3, N-07): «يُفعَّل فوراً» only to whom the redemption will grant it — the
+// redemption's order after the licence: once per lawyer (a LAWYER30 redemption or the paid claim), then
+// a running library.
+test("v3b: a verified advocate who already used the welcome offer is told so — never «فوراً»", () => {
+  const verified = { practice_kind: "advocate", verification_status: "verified" };
+  const used = libraryTrialNoteFor("lawyer", verified, { claimed: true, libraryOpen: false });
+  assert.deepEqual(used, { text: LAWS_OFFER_ALREADY_AR, verifyHref: null, now: false });
+  // his welcome month still running: still «once», not «you have a library»
+  assert.deepEqual(libraryTrialNoteFor("lawyer", verified, { claimed: true, libraryOpen: true }), used);
+  const subscriber = libraryTrialNoteFor("lawyer", verified, { claimed: false, libraryOpen: true });
+  assert.deepEqual(subscriber, { text: LIBRARY_TRIAL_ACTIVE_AR, verifyHref: null, now: false });
+  for (const n of [used, subscriber]) assert.doesNotMatch(n.text, NOW_WORD);
+});
+
+test("v3b: without the claim facts (a failed read) a verified advocate gets the condition only", () => {
+  const verified = { practice_kind: "advocate", verification_status: "verified" };
+  for (const facts of [null, undefined]) {
+    assert.deepEqual(libraryTrialNoteFor("lawyer", verified, facts), { text: LIBRARY_TRIAL_CONDITION_AR, verifyHref: null, now: false });
+  }
+});
+
+test("v3b: Article 18 and the licence come first, as in the redemption — a claim never hides them", () => {
+  const claimed = { claimed: true, libraryOpen: true };
+  assert.equal(libraryTrialNoteFor("lawyer", { practice_kind: "consultant", verification_status: "verified" }, claimed).text, LIBRARY_TRIAL_ARTICLE18_AR);
+  assert.equal(libraryTrialNoteFor("lawyer", { practice_kind: "advocate", verification_status: "pending" }, claimed).text, LIBRARY_TRIAL_VERIFY_PENDING_AR);
 });
 
 test("§8.7: a licence under review is told it activates after the approval — no «فوراً», no link (nothing to do but wait)", () => {
@@ -174,4 +203,13 @@ test("wiring: /checkout reads the licence the free month needs only for a lawyer
   assert.match(guard, /item\.kind === "library" && couponFieldShown\(item, couponsReady\)/);
   assert.match(page, /freeCodeNote = freeCodeNoteFromDecision\(licenceFreeCodeDecision\(userType, facts\)\);/);
   assert.match(page, /freeActivationNotes=\{\{ trial: trialNote, code: freeCodeNote \}\}/);
+});
+
+test("v3b wiring: /checkout reads the welcome offer's claim facts with the licence and passes them to the note", () => {
+  assert.match(page, /import \{ readWelcomeOfferFacts \} from "@\/lib\/campaigns\/campaignLadderServer";/);
+  assert.match(page, /readWelcomeOfferFacts\(admin, user\.id, new Date\(\)\)/);
+  assert.match(page, /libraryTrialNoteFor\(userType, lawyerRow as \{[^}]*\} \| null, welcomeFacts\)/);
+  // the facts are read only where the licence is (a lawyer, a library item with the code field)
+  const at = page.indexOf("readWelcomeOfferFacts(admin");
+  assert.ok(at > page.indexOf('item.kind === "library" && couponFieldShown(item, couponsReady)'));
 });

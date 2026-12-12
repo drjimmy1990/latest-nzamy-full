@@ -131,7 +131,8 @@ export function lawsOfferFreeStageCopy(
   const until = freeLastDayAr ? `حتى نهاية يوم ${freeLastDayAr} بتوقيت الرياض` : "لفترة محدودة";
   const faq = {
     q: LAWS_OFFER_FAQ_PRICE_Q,
-    a: `العرض اليوم بـ ٠ ر.س ${until}، ثم ${net} قبل الضريبة، ثم يثبت السعر على ${fixed} قبل الضريبة. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.`,
+    // N-07 (owner package v3): the 300 date is not decided, so 300 comes «في موعد يُعلن لاحقاً»
+    a: `العرض اليوم بـ ٠ ر.س ${until}، ثم ${net} قبل الضريبة، ثم ${fixed} قبل الضريبة في موعد يُعلن لاحقاً. والعرض مرة واحدة لكل محامٍ مرخّص، دون تجديد تلقائي.`,
   };
   return {
     heroLineAr: `المرحلة الترحيبية الأولى: سارٍ مجاناً ${until} — يرتفع السعر بعدها تلقائياً إلى ${next}`,
@@ -366,6 +367,9 @@ export function lawsOfferPaidCopy(input: LawsOfferPaidCopyInput): LawsOfferPaidC
       : `${priceAr} قبل الضريبة (${price.totalAr} ر.س شاملة ضريبة القيمة المضافة ${price.vatAr}٪)`;
   const saving = input.saving;
   const until = input.stageLastDayAr ? ` حتى نهاية يوم ${input.stageLastDayAr} بتوقيت الرياض` : "";
+  // N-07 fix pass (owner package v3): no paid300 date set → 300 comes «في موعد يُعلن لاحقاً», never an
+  // undated «then 300»; with the date, `until` already names when this stage ends.
+  const fixedWhen = until ? "" : " في موعد يُعلن لاحقاً";
   const is150 = stage === "paid150";
 
   const headlineAr = is150
@@ -386,7 +390,7 @@ export function lawsOfferPaidCopy(input: LawsOfferPaidCopyInput): LawsOfferPaidC
     badgeAr: is150 ? null : "السعر الترحيبي الثابت (متاح لمرة واحدة عند التسجيل لكل محامٍ مرخّص جديد)",
     headlineAr,
     leadAr: is150
-      ? `عرض المرحلة الثانية${until}، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ${fixed}.`
+      ? `عرض المرحلة الثانية${until}، ويُمنح لمرة واحدة فقط عند التسجيل للمحامي المرخّص قبل تثبيت السعر النهائي على ${fixed}${fixedWhen}.`
       : "عرض ثابت لمرة واحدة فقط عند التسجيل للمحامي المرخّص: تشمل صياغة مذكرة كاملة عبر الصائغ القانوني + اشتراك ٣٠ يوماً في المكتبة القانونية بلا تجديد تلقائي.",
     // l30: paid150 ends only at the admin's paid300 date — no date set, no countdown
     countdownLabelAr: is150 && until ? `المرحلة ٢ (سعر ${priceAr}): متبقٍ على التثبيت الدائم بسعر ${fixed}` : null,
@@ -408,7 +412,7 @@ export function lawsOfferPaidCopy(input: LawsOfferPaidCopyInput): LawsOfferPaidC
       {
         q: LAWS_OFFER_FAQ_PRICE_Q,
         a: is150
-          ? `في المرحلة الحالية ${withVatFaq} تُدفع مرة واحدة${until}، ثم يثبت السعر على ${fixed} قبل الضريبة للمحامي المرخّص عند تسجيله. ويسري عليك السعر الظاهر في صفحة الدفع وقت الشراء.`
+          ? `في المرحلة الحالية ${withVatFaq} تُدفع مرة واحدة${until}، ثم يثبت السعر على ${fixed} قبل الضريبة${fixedWhen} للمحامي المرخّص عند تسجيله. ويسري عليك السعر الظاهر في صفحة الدفع وقت الشراء.`
           : `سعر الباقة الترحيبية ثابت: ${withVatFaq} تُدفع مرة واحدة، للمحامي المرخّص عند تسجيله.`,
       },
       {
@@ -427,7 +431,7 @@ export function lawsOfferPaidCopy(input: LawsOfferPaidCopyInput): LawsOfferPaidC
       },
     ],
     termsPriceAr: is150
-      ? `سعر العرض في المرحلة الحالية ${withVatFaq}${until}، ثم ${fixed} قبل الضريبة. يسري عليك السعر الظاهر في صفحة الدفع وقت الشراء.`
+      ? `سعر العرض في المرحلة الحالية ${withVatFaq}${until}، ثم ${fixed} قبل الضريبة${fixedWhen}. يسري عليك السعر الظاهر في صفحة الدفع وقت الشراء.`
       : `سعر العرض ${withVatFaq}، سعر ثابت يُدفع مرة واحدة.`,
   };
 }
