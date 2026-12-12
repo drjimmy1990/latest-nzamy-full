@@ -46,6 +46,8 @@ import { stripCitationMarkers } from "@/lib/ai/citationMarkers";
 import { libraryToolRefusal } from "@/lib/ai/libraryToolRefusal";
 import { createAiRunClient } from "@/lib/ai/aiRunClient";
 import ListenButton from "@/components/ai/ListenButton";
+import PracticalInvitation from "@/components/ai/PracticalInvitation";
+import { isPracticalOutput } from "@/lib/ai/answerPresentation";
 
 const NAME_AR = "مساعد نظامي";
 const MAX_LEN = 400;
@@ -68,8 +70,16 @@ type Msg =
       suggestions: string[];
       /** Q181: a question the visitor may send as one of his free legal questions. */
       ask?: { question: string; label: string };
-      /** Q181: an AI legal answer (sources, «استمع للإجابة», the count line). */
-      legal?: { sources: Link_[]; note: string | null; ungrounded: boolean };
+      /**
+       * Q181: an AI legal answer (sources, «استمع للإجابة», the count line). Owner v3 (09 item 3):
+       * a practical answer (an individual's) has no sources and ends with the invitation.
+       */
+      legal?: {
+        sources: Link_[];
+        note: string | null;
+        ungrounded: boolean;
+        invitation: { question: string; runId: string | null } | null;
+      };
     };
 
 /** null: not asked yet; "guest": not signed in; else the server's count (null inside = none). */
@@ -268,14 +278,16 @@ export default function SiteAssistantWidget() {
         const answer = run.phase === "done" && typeof run.output?.answer === "string" ? run.output.answer : null;
         const after = statusOf(await refreshFree());
         if (answer) {
+          const practical = isPracticalOutput(run.output);
           pushBot({
             text: stripCitationMarkers(answer).trim(),
             links: [],
             suggestions: [],
             legal: {
-              sources: answerSources(run.citations),
+              sources: practical ? [] : answerSources(run.citations),
               ungrounded: run.output?.ungrounded === true,
               note: after ? FREE_QUESTION_COPY.floatingLeft(after.left, after.total) : null,
+              invitation: practical ? { question: question.trim(), runId: run.runId } : null,
             },
           });
           return;
@@ -375,6 +387,11 @@ export default function SiteAssistantWidget() {
                         </div>
                       )}
                       <p className="mt-2 text-[11.5px] text-zinc-500 dark:text-zinc-400">{LEGAL_COPY.guidance}</p>
+                      {m.legal.invitation && (
+                        <div className="mt-2" onClick={() => setOpen(false)}>
+                          <PracticalInvitation tool="floating" question={m.legal.invitation.question} runId={m.legal.invitation.runId} />
+                        </div>
+                      )}
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         {/* Q182: free — read aloud in the browser, nothing charged. */}
                         <ListenButton text={m.text} className="dark:border-white/15 dark:text-zinc-300" />

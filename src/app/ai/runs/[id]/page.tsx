@@ -11,6 +11,8 @@ import AiResultActions from "@/components/AiResultActions";
 import { FOLLOWUPS_LABEL_AR, isUngroundedRun, UNGROUNDED_LABEL_AR, withUngroundedLabel } from "@/lib/ai/runOutputBlocks";
 import { memoExportRefusal } from "@/lib/ai/memoBlanks";
 import SayeghV2RunView from "@/components/ai/sayegh/SayeghV2RunView";
+import PracticalInvitation from "@/components/ai/PracticalInvitation";
+import { isPracticalOutput } from "@/lib/ai/answerPresentation";
 
 /**
  * /ai/runs/<id> — one AI run of the signed-in user, in plain reading: the tool,
@@ -123,6 +125,9 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   const notCourtReady = view.kind === "output" && !sayeghMemo ? memoExportRefusal(run.output) : null;
   // Owner ٤١٣ option A (review I-4): a general answer with no library text behind it keeps its label here too.
   const ungrounded = view.kind === "output" && isUngroundedRun(run.output);
+  // Owner v3 (09 item 3): the server stamped an individual's run practical (GET /api/v1/ai/runs/<id>
+  // stripped it): plain text, no chips, no «المصادر», and the invitation to a Nezamy lawyer.
+  const practical = view.kind === "output" && isPracticalOutput(run.output);
   // The answer as one text for «حفظ في القضية», copy, Word and print (the suggested questions are not part of it;
   // the ungrounded label goes first, as on the quick-answer page).
   const resultText = withUngroundedLabel(
@@ -192,13 +197,17 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
           {view.blocks.map((b, i) => (
             <section key={i} className="space-y-1.5">
               {b.heading && <h2 className={`text-[13px] font-black ${heading}`}>{b.heading}</h2>}
-              {b.paragraphs.map((p, j) => (
-                <CitedText key={j} text={p} cites={cites} isDark={isDark} className={`text-[13px] leading-relaxed ${body}`} />
-              ))}
+              {b.paragraphs.map((p, j) =>
+                practical ? (
+                  <p key={j} className={`whitespace-pre-wrap text-[13px] leading-relaxed ${body}`}>{p}</p>
+                ) : (
+                  <CitedText key={j} text={p} cites={cites} isDark={isDark} className={`text-[13px] leading-relaxed ${body}`} />
+                ),
+              )}
               {b.items.length > 0 && (
                 <ul className={`list-disc space-y-1 pr-5 text-[13px] leading-relaxed ${body}`}>
                   {b.items.map((it, j) => (
-                    <li key={j}><CitedText text={it} cites={cites} isDark={isDark} /></li>
+                    <li key={j}>{practical ? it : <CitedText text={it} cites={cites} isDark={isDark} />}</li>
                   ))}
                 </ul>
               )}
@@ -227,7 +236,9 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
         />
       )}
 
-      {cites.length > 0 && (
+      {practical && <PracticalInvitation tool={run.tool} runId={run.id} isDark={isDark} />}
+
+      {!practical && cites.length > 0 && (
         <div className={`${card} space-y-2`}>
           <h2 className={`text-[13px] font-black ${heading}`}>المصادر</h2>
           <SourceList cites={cites} isDark={isDark} />
