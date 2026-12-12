@@ -213,12 +213,16 @@ export async function callRoute(
   route: Record<string, unknown>,
   method: string,
   url: string,
-  opts: { params?: Record<string, string>; headers?: Record<string, string> } = {},
+  opts: { params?: Record<string, string>; headers?: Record<string, string>; body?: unknown } = {},
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const { NextRequest } = (await import("next/server")) as unknown as { NextRequest: new (u: string, i?: RequestInit) => Request };
   const handler = route[method] as Handler;
   if (typeof handler !== "function") throw new Error(`route harness: no ${method} handler`);
-  const req = new NextRequest(url, { method, headers: opts.headers });
+  // A JSON body for POST / PATCH handlers (request.json()); none for GET.
+  const init: RequestInit = opts.body === undefined
+    ? { method, headers: opts.headers }
+    : { method, headers: { "content-type": "application/json", ...opts.headers }, body: JSON.stringify(opts.body) };
+  const req = new NextRequest(url, init);
   const res = await handler(req, opts.params ? { params: Promise.resolve(opts.params) } : undefined);
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
