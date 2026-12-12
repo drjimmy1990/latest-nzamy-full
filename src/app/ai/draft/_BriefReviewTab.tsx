@@ -24,6 +24,11 @@ import AiHistoryList from "@/components/ai/AiHistoryList";
  * the file. The findings now come from the run, and the articles from the
  * library (citationCheck.ts on the server).
  *
+ * Each run is saved in ai_runs: the tool's last runs are listed under the form
+ * (AiHistoryList) and reopen here. A failed run is refunded (ai_fail_run) and
+ * shows its error with «أعد المحاولة», which runs the same form again — never
+ * for a reopened run, whose memo may not be in the form (briefReviewRetryOffered).
+ *
  * The upload goes through useOrderAttachments (uploadDocumentFile with no
  * requestId) when the file is picked; its documentId is the run's fileIds.
  *
@@ -34,7 +39,7 @@ import AiHistoryList from "@/components/ai/AiHistoryList";
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  FileMagnifyingGlass, CloudArrowUp, X, SignIn, Paperclip, Sparkle,
+  FileMagnifyingGlass, CloudArrowUp, X, SignIn, Paperclip, Sparkle, ArrowClockwise,
 } from "@phosphor-icons/react";
 import { useAiRun } from "@/hooks/useAiRun";
 import { useToolDraft } from "@/hooks/useToolDraft";
@@ -55,6 +60,7 @@ import { LicenceRequiredNotice, useLicenceGate } from "@/components/ai/LicenceRe
 import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
 import AILoading from "../loading";
 import { BRIEF_REVIEW_HREF } from "./_tab";
+import { BRIEF_REVIEW_RETRY_AR, briefReviewRetryOffered } from "./_briefReviewView";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { useOrderAttachments } from "@/hooks/useOrderAttachments";
 import type { OrderAttachment } from "@/lib/services/orderIntake";
@@ -175,7 +181,11 @@ function AIBriefCheckPage() {
   const pasting = AI_TEXT_FILES_ON && memoMode === "paste";
   const paste = pasteState(memoPaste, { min: BRIEF_CHECK_PASTE_MIN, max: BRIEF_CHECK_PASTE_MAX });
   const memoIsReadable = !!memo && isAiReadable(memo.name, AI_TEXT_FILES_ON);
-  const canRunAi = (pasting ? paste.ok : memoIsReadable) && !!capacity && !uploading && !ai.busy;
+  const inputsReady = (pasting ? paste.ok : memoIsReadable) && !!capacity && !uploading;
+  const canRunAi = inputsReady && !ai.busy;
+  // A failed run: «أعد المحاولة» runs the same form again (it is never emptied), unless a
+  // second run would be charged twice or refused the same way (_briefReviewView.ts).
+  const retryOffered = briefReviewRetryOffered({ phase: ai.phase, code: ai.code, reopened: ai.reopened, inputsReady });
   // A greyed button with no reason read as broken (owner's live test 29 Oct): say what is missing.
   const memoMissing = pasting
     ? paste.tooLong ? "النص الملصق أطول من ٦٠٬٠٠٠ حرف — ارفعه ملفاً." : !paste.ok ? "الصق المذكرة كاملة (٢٠٠ حرف على الأقل)." : null
@@ -373,6 +383,15 @@ function AIBriefCheckPage() {
               </button>
               {!ai.busy && aiBlocked && <p className="text-[11px] text-amber-500">{aiBlocked}</p>}
               {!ai.reopened && ai.phase === "error" && ai.error && <p role="alert" className="text-[11px] text-red-500">{ai.error}</p>}
+              {retryOffered && (
+                <button
+                  type="button"
+                  onClick={runAiReport}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[12px] font-bold ${isDark ? "border-[#C8A762]/40 text-[#C8A762]" : "border-[#0B3D2E]/30 text-[#0B3D2E]"}`}
+                >
+                  <ArrowClockwise size={13} /> {BRIEF_REVIEW_RETRY_AR}
+                </button>
+              )}
               {!ai.reopened && ai.phase === "review" && <p role="status" className={hint}>{RUN_HELD_MESSAGE_AR}</p>}
               <AiThinkingStage run={ai} isDark={isDark} toolLabel={aiToolLabelAr("brief-check")} />
             </div>

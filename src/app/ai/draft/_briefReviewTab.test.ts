@@ -10,7 +10,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { briefFindingsHeadingAr } from "./_briefReviewView.ts";
+import { BRIEF_REVIEW_RETRY_AR, briefFindingsHeadingAr, briefReviewRetryOffered } from "./_briefReviewView.ts";
+import { RUN_REOPEN_FAILED_CODE, RUN_REOPEN_UNAVAILABLE_CODE, RUN_STILL_RUNNING_CODE } from "../../../lib/ai/aiRunClient.ts";
+import { INSUFFICIENT_POINTS_CODE } from "../../../lib/payments/topUpDraft.ts";
+import { UNVERIFIED_PROVIDER_CODE } from "../../../lib/auth/verifiedProvider.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 /** The code without its comments: a comment may tell the old story, the screen may not. */
@@ -36,7 +39,7 @@ test("T1: the AI review is the one action — the two-option scope is gone", () 
   assert.ok(!CODE.includes("تنقيح"), "no «مراجعة وتنقيح كاملة»");
   assert.ok(!CODE.includes("أو: تقرير فوري"), "not offered beside something else any more");
   assert.ok(CODE.includes('ai.start("brief-check"'));
-  assert.match(CODE, /const canRunAi = [^;]*!!capacity[^;]*;/, "the client's capacity is required");
+  assert.match(CODE, /const (canRunAi|inputsReady) = [^;]*!!capacity[^;]*;/, "the client's capacity is required");
 });
 
 test("T1: the inputs stay — memo file or paste, capacity, court, case type and notes", () => {
@@ -78,4 +81,40 @@ test("T1: the report heads its gaps «أهم ما يحتاج معالجتك», m
   assert.ok(REPORT.includes("const order = { high: 0, medium: 1, low: 2 } as const;"));
   assert.ok(REPORT.includes("(a.severity ? order[a.severity] : 3) - (b.severity ? order[b.severity] : 3)"));
   assert.ok(REPORT.includes("{findings.length === 0 && <p"), "the empty line stays");
+});
+
+test("T2: «أعد المحاولة» after a failed run, only when a second run is right and the inputs are in the form", () => {
+  assert.equal(BRIEF_REVIEW_RETRY_AR, "أعد المحاولة");
+  const failed = { phase: "error", code: "timeout", reopened: false, inputsReady: true } as const;
+  assert.equal(briefReviewRetryOffered(failed), true);
+  // A run that failed after it started (refunded), a lost reply, a passing outage.
+  for (const code of [null, "tool_failed", "bad_reply", "internal", "store_failed", "output_blocked", "no_sources", "unavailable", "not_ready", "not_found"]) {
+    assert.equal(briefReviewRetryOffered({ ...failed, code }), true, String(code));
+  }
+  for (const phase of ["idle", "starting", "running", "done", "review"]) {
+    assert.equal(briefReviewRetryOffered({ ...failed, phase }), false, phase);
+  }
+  // A run reopened from the history may have no file in the form: the user just runs again.
+  assert.equal(briefReviewRetryOffered({ ...failed, reopened: true }), false);
+  assert.equal(briefReviewRetryOffered({ ...failed, inputsReady: false }), false);
+  // A second run would charge twice (still running, the same key), or is refused the same way again.
+  for (const code of [
+    RUN_STILL_RUNNING_CODE, "duplicate", INSUFFICIENT_POINTS_CODE, UNVERIFIED_PROVIDER_CODE, "daily_limit", "tool_off", "role",
+    "consultant_blocked", "price_changed", "invalid_input", "files_required", "files_not_accepted", "too_many_files",
+    "too_many_pages", "paste_unavailable", RUN_REOPEN_FAILED_CODE, RUN_REOPEN_UNAVAILABLE_CODE,
+  ]) {
+    assert.equal(briefReviewRetryOffered({ ...failed, code }), false, code);
+  }
+});
+
+test("T2: the tab shows the error, then «أعد المحاولة» that runs the form again; the form is never emptied", () => {
+  assert.match(CODE, /const inputsReady = \(pasting \? paste\.ok : memoIsReadable\) && !!capacity && !uploading;/);
+  assert.ok(CODE.includes("const canRunAi = inputsReady && !ai.busy;"));
+  assert.ok(CODE.includes("const retryOffered = briefReviewRetryOffered({ phase: ai.phase, code: ai.code, reopened: ai.reopened, inputsReady });"));
+  assert.match(CODE, /\{retryOffered && \(\s*<button[^>]*onClick=\{runAiReport\}[\s\S]*?\{BRIEF_REVIEW_RETRY_AR\}/);
+  assert.equal(CODE.split('useAiRun("brief-check")').length - 1, 1, "one run state: the retry is the same run client");
+  assert.equal(CODE.split("setMemo(null)").length - 1, 1, "only «إزالة المذكرة» drops the memo");
+  assert.doesNotMatch(CODE, /setMemoPaste\(""\)|setClientRole\(""\)|setNotes\(""\)/);
+  // The run stays saved and reopenable: the history list is kept.
+  assert.ok(CODE.includes('<AiHistoryList isDark={isDark} tool="brief-check" recent />'));
 });
