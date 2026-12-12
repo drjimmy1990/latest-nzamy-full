@@ -96,8 +96,10 @@ export function memoFileRejection(fileName: string): string | null {
  * (the brief-check run on /ai/draft?tab=review). POST /api/v1/service-requests
  * calls this right after its shape check and answers a NEW order that names
  * `brief_review` — in `metadata.service` or `metadata.intake.service`, the two
- * places checkOrderIntake reads — with 410 and this message, before anything
- * is read, charged or written. The orders that exist are untouched: reading
+ * places checkOrderIntake reads, or in `metadata.serviceType`, the services
+ * wizard's key (servicesWizardRequest.ts; its «مراجعة مذكرة» option is gone) —
+ * with 410 and this message, before anything is read, charged or written.
+ * Only that exact value: every other service type passes. The orders that exist are untouched: reading
  * them, the admin queue, status changes and delivery go through other routes.
  */
 export const BRIEF_REVIEW_AI_ONLY_CODE = "brief_review_ai_only" as const;
@@ -109,7 +111,10 @@ export function briefReviewOrderRefusal(
 ): { status: 410; body: { error: string; code: typeof BRIEF_REVIEW_AI_ONLY_CODE } } | null {
   if (!isRecord(metadata)) return null;
   const intake = metadata.intake;
-  const named = metadata.service === BRIEF_REVIEW_SERVICE || (isRecord(intake) && intake.service === BRIEF_REVIEW_SERVICE);
+  const named =
+    metadata.service === BRIEF_REVIEW_SERVICE ||
+    (isRecord(intake) && intake.service === BRIEF_REVIEW_SERVICE) ||
+    metadata.serviceType === BRIEF_REVIEW_SERVICE;
   return named ? { status: 410, body: { error: BRIEF_REVIEW_AI_ONLY_AR, code: BRIEF_REVIEW_AI_ONLY_CODE } } : null;
 }
 

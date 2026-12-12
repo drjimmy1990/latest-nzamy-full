@@ -59,24 +59,33 @@ test("a new memo-review order is refused: 410, an Arabic message pointing to the
   assert.ok(BRIEF_REVIEW_AI_ONLY_AR.includes(`«${DRAFT_TAB_LABELS_AR.review}»`), "names the tab by its own label");
 });
 
-test("the refusal reads both places a memo review is named (as checkOrderIntake does)", () => {
+test("the refusal reads every place a memo review is named: checkOrderIntake's two and the services wizard's", () => {
   for (const metadata of [
     { service: "brief_review" },
     { intake: { service: "brief_review" } },
     { service: "something_else", intake: { service: "brief_review" } },
     { service: "brief_review", intake: { service: "something_else" } },
     { ...OLD_ORDER.metadata, attachments: [] },
+    // fix pass H3: ServiceRequestWizard's key (servicesWizardRequest.ts metadata.serviceType); its «مراجعة مذكرة» option is gone
+    { serviceType: "brief_review" },
+    { serviceId: "x", userRole: "lawyer", serviceType: "brief_review", intake: { description: "d" } },
   ]) {
     assert.equal(briefReviewOrderRefusal(metadata)?.status, 410, JSON.stringify(metadata));
   }
 });
 
 test("every other order passes the refusal untouched", () => {
+  // the wizard's service types today (ServiceRequestWizardData.ts LAWYER_SERVICE_TYPES); the file loads the icons, so read it
+  const wizard = readFileSync(new URL("../../components/services/ServiceRequestWizardData.ts", import.meta.url), "utf8");
+  const typesBlock = wizard.slice(wizard.indexOf("export const LAWYER_SERVICE_TYPES"), wizard.indexOf("];", wizard.indexOf("export const LAWYER_SERVICE_TYPES")));
+  const wizardTypes = [...typesBlock.matchAll(/value: "([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(wizardTypes, ["session_attendance", "specialist_consult"]);
   for (const metadata of [
     undefined, null, "brief_review", [], {}, { service: "draft" }, { service: "contracts", intake: { service: "contracts" } },
     { service: "something_else", intake: { service: "something_else" } },
-    // ServiceRequestWizard's own key (a request to a lawyer, not to the team); its «مراجعة مذكرة» option is gone.
-    { serviceType: "brief_review" },
+    ...wizardTypes.map((serviceType) => ({ serviceType })),
+    { serviceType: "" }, { serviceType: null }, { serviceType: "brief_review_x" }, { serviceType: ["brief_review"] },
+    { intake: { serviceType: "brief_review" } },
     { court: "المحكمة العامة بالرياض", caseNumber: "1" },
   ]) {
     assert.equal(briefReviewOrderRefusal(metadata), null, JSON.stringify(metadata));
