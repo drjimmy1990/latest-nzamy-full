@@ -8,7 +8,8 @@ import { fetchTermsStatus } from "@/lib/legal/termsAcceptanceClient";
 import { POPUP_SESSION_PREFIX, popupAllowedOnPath, type OfferCardDto } from "@/lib/offers/offerRules";
 import { fetchOffers, forgetOffers, reportOfferEvent } from "./useOffers";
 import { fetchCampaignLadder } from "./useCampaignLadder";
-import { ladderHoldsPopup } from "@/lib/campaigns/campaignLadder";
+import { ladderHoldsPopup } from "@/lib/campaigns/campaignLadderView";
+import { useUser } from "@/hooks/useUser";
 import { OfferCard } from "./OfferCard";
 
 /**
@@ -29,6 +30,8 @@ import { OfferCard } from "./OfferCard";
  *     staged offers while an earlier step is current (the founder offer while
  *     LAWYER30 is) is held — not shown, not marked seen; the staged card
  *     shows it as a secondary line. A failed ladder read holds nothing.
+ *     The ladder is the lawyer's: another account (known from the shared
+ *     session, no request) never reads it (fix pass F4).
  *
  * Mounted once in src/app/dashboard/layout.tsx.
  */
@@ -61,6 +64,13 @@ export default function OfferPopup() {
   const [offer, setOffer] = useState<OfferCardDto | null>(null);
   const attempted = useRef(false);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  // F4: the staged offers are the lawyer's — read the ladder for a lawyer session, or while the
+  // session is still loading (then the hold stays as it was); never for any other account.
+  const { userType, loading: userLoading } = useUser();
+  const ladderWanted = useRef(true);
+  useEffect(() => {
+    ladderWanted.current = userLoading || userType === "lawyer";
+  }, [userLoading, userType]);
 
   useEffect(() => {
     if (!allowed || attempted.current) return;
@@ -74,7 +84,7 @@ export default function OfferPopup() {
       if (seen(reply.sessionKey)) return;
       const card = reply.offers.find((o) => o.id === reply.popupId);
       if (!card) return;
-      const ladder = await fetchCampaignLadder();
+      const ladder = ladderWanted.current ? await fetchCampaignLadder() : null;
       if (!live || ladderHoldsPopup(ladder, card.id)) return;
       markSeen(reply.sessionKey);
       setOffer(card);

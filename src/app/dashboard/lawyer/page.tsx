@@ -78,7 +78,7 @@ import FounderMembershipCard from "./_components/FounderMembershipCard";
 import FounderCampaignNotice from "./_components/FounderCampaignNotice";
 import StagedOffersCard from "@/components/offers/StagedOffersCard";
 import { useCampaignLadder } from "@/components/offers/useCampaignLadder";
-import { ladderOwnsFounder } from "@/lib/campaigns/campaignLadder";
+import { ladderOwnsFounder } from "@/lib/campaigns/campaignLadderView";
 import ProfileCompletionNotice from "./_components/ProfileCompletionNotice";
 import { profileGapsFromReply, type ProfileGap } from "@/lib/lawyers/profileComplete";
 import StickyNotesWall from "@/components/dashboard/notes/StickyNotesWall";

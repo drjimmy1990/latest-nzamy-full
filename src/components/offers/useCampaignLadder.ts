@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { isSupabaseMode } from "@/lib/services/api";
-import { LADDER_ENDPOINT, parseLadderReply, type LadderReply } from "@/lib/campaigns/campaignLadder";
+import { LADDER_ENDPOINT, parseLadderReply, type LadderReply } from "@/lib/campaigns/campaignLadderView";
 
 /**
  * GET /api/v1/campaigns/ladder for the browser (owner package v3, N-07): the

@@ -62,8 +62,29 @@ test("the hook: one shared request to the ladder route, aborted after a timeout;
 test("the offers popup holds an offer whose ladder step is not the current one (founder while LAWYER30 is current) — before it is marked seen", () => {
   const POPUP = code(read("components/offers/OfferPopup.tsx"));
   assert.match(POPUP, /import \{ fetchCampaignLadder \} from "\.\/useCampaignLadder";/);
-  assert.match(POPUP, /const ladder = await fetchCampaignLadder\(\);\s*if \(!live \|\| ladderHoldsPopup\(ladder, card\.id\)\) return;/);
+  assert.match(POPUP, /const ladder = ladderWanted\.current \? await fetchCampaignLadder\(\) : null;\s*if \(!live \|\| ladderHoldsPopup\(ladder, card\.id\)\) return;/);
   const hold = POPUP.indexOf("ladderHoldsPopup(");
   assert.ok(hold > POPUP.indexOf("if (!card) return;"), "the ladder is read only when a popup would show");
   assert.ok(hold < POPUP.indexOf("markSeen(reply.sessionKey)"), "a held popup is not marked seen and records no impression");
+});
+
+// ── fix pass F4: the cost for every account type ────────────────────────────
+
+test("F4: the client surfaces import the copy-free view module, never the adapters (and their copy graph)", () => {
+  const POPUP = code(read("components/offers/OfferPopup.tsx"));
+  for (const [name, src] of [["page", PAGE], ["card", CARD], ["hook", HOOK], ["popup", POPUP]] as const) {
+    assert.match(src, /from "@\/lib\/campaigns\/campaignLadderView";/, name);
+    assert.doesNotMatch(src, /from "@\/lib\/campaigns\/campaignLadder";/, name);
+  }
+  const VIEW = read("lib/campaigns/campaignLadderView.ts");
+  const imports = [...VIEW.matchAll(/^import[^"']*["']([^"']+)["']/gm)].map((m) => m[1]);
+  assert.deepEqual(imports, ["../offers/offerRules.ts"]);
+  assert.doesNotMatch(VIEW, /Date\.now\s*\(|new Date\(\s*\)/);
+});
+
+test("F4: the popup reads the ladder only for a lawyer session (or while the session is still loading) — never for other accounts", () => {
+  const POPUP = code(read("components/offers/OfferPopup.tsx"));
+  assert.match(POPUP, /const \{ userType, loading: userLoading \} = useUser\(\);/);
+  assert.match(POPUP, /ladderWanted\.current = userLoading \|\| userType === "lawyer";/);
+  assert.equal((POPUP.match(/fetchCampaignLadder\(\)/g) ?? []).length, 1);
 });

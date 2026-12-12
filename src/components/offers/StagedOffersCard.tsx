@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { BookOpen, CaretLeft, CheckCircle, Gift, Info } from "@phosphor-icons/react";
-import { ladderView, visibleLadderItems, type LadderItem, type LadderReply } from "@/lib/campaigns/campaignLadder";
+import { ladderView, visibleLadderItems, type LadderItem, type LadderReply } from "@/lib/campaigns/campaignLadderView";
 import { useCampaignLadder } from "./useCampaignLadder";
 
 /**
@@ -11,7 +11,7 @@ import { useCampaignLadder } from "./useCampaignLadder";
  * its one action), a later offer open to him right now as a secondary line
  * with its link, active / used steps as compact lines, and the plain library
  * link when nothing is current and no library is open. Every decision and
- * every word is campaignLadder.ts's (ladderView); loading, a failed read and
+ * every word is the route's (campaignLadder.ts, laid out by campaignLadderView.ts's ladderView); loading, a failed read and
  * an account the ladder is not for render nothing.
  *
  *   dashboard — /dashboard/lawyer, `reply` read by the page (which also
