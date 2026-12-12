@@ -92,7 +92,7 @@ test("T2: «أعد المحاولة» after a failed run, only when a second run
   const failed = { phase: "error", code: "timeout", reopened: false, inputsReady: true } as const;
   assert.equal(briefReviewRetryOffered(failed), true);
   // A run that failed after it started (refunded), a lost reply, a passing outage.
-  for (const code of [null, "tool_failed", "bad_reply", "internal", "store_failed", "output_blocked", "no_sources", "unavailable", "not_ready", "not_found"]) {
+  for (const code of [null, "tool_failed", "bad_reply", "internal", "store_failed", "output_blocked", "no_sources", "unavailable", "not_ready"]) {
     assert.equal(briefReviewRetryOffered({ ...failed, code }), true, String(code));
   }
   for (const phase of ["idle", "starting", "running", "done", "review"]) {
@@ -106,6 +106,8 @@ test("T2: «أعد المحاولة» after a failed run, only when a second run
     RUN_STILL_RUNNING_CODE, "duplicate", INSUFFICIENT_POINTS_CODE, UNVERIFIED_PROVIDER_CODE, "daily_limit", "tool_off", "role",
     "consultant_blocked", "price_changed", "invalid_input", "files_required", "files_not_accepted", "too_many_files",
     "too_many_pages", "paste_unavailable", RUN_REOPEN_FAILED_CODE, RUN_REOPEN_UNAVAILABLE_CODE,
+    // The page lost a run it had started (a 404 while following it): whether it ran and was charged is unknown.
+    "not_found",
   ]) {
     assert.equal(briefReviewRetryOffered({ ...failed, code }), false, code);
   }

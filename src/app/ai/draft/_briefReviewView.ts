@@ -29,6 +29,8 @@ export const BRIEF_REVIEW_RETRY_AR = "أعد المحاولة";
  *   - the server would refuse the same form the same way (the points: the top-up
  *     modal answers that; the day's limit; the tool's mode; the account; the
  *     licence; a price that moved; the input or the files themselves);
+ *   - the page lost a run it had started (`not_found`: a 404 while following
+ *     it) — whether it ran and was charged is not known;
  *   - a stored run reopened from the history (no form behind it).
  * Every other failure — a run that failed after it started (refunded, see
  * ai_fail_run), a lost reply, a passing outage — may be run again.
@@ -37,7 +39,7 @@ const NO_RETRY_CODES: ReadonlySet<string> = new Set([
   "still_running", "duplicate",
   "insufficient_points", "daily_limit", "tool_off", "role", "consultant_blocked", "provider_not_verified", "price_changed",
   "invalid_input", "invalid_key", "files_required", "files_not_accepted", "too_many_files", "too_many_pages", "paste_unavailable",
-  "reopen_failed", "reopen_unavailable",
+  "reopen_failed", "reopen_unavailable", "not_found",
 ]);
 
 export interface BriefReviewRetryState {
