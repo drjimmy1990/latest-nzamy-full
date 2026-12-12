@@ -347,9 +347,11 @@ test("tool-status before the form and price: communicate and assistant whole-pag
 
   // l28 item F (owner ٩): the review tab of «الصائغ القانوني» (the old /ai/brief-check page, moved whole).
   const brief = src("app/ai/draft/_BriefReviewTab.tsx");
-  assert.ok(brief.includes('const aiUsable = useToolUsable("brief-check");'));
+  // Owner package v3 (memo review, fix pass H1): tool-status with its reason (useToolAccess), so a
+  // failed read says «تعذّر التحقق» with «أعد المحاولة», never «غير متاحة لحسابك».
+  assert.ok(brief.includes('const { access, retry: retryAccess } = useToolAccess("brief-check");'));
   // Owner package v3 (memo review): the AI review is the tab's one action, so the whole form waits for tool-status.
-  assert.ok(brief.includes("{signedIn && aiUsable === true && ("));
+  assert.ok(brief.includes('{signedIn && accessView === "open" && ('));
   assert.ok(brief.indexOf("<ConsultantGate>") < brief.indexOf("function AIBriefCheckPage"), "inside the consultant lock");
 
   const war = src("app/ai/wargaming/page.tsx");

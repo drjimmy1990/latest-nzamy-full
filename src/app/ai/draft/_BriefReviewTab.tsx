@@ -25,8 +25,10 @@ import AiHistoryList from "@/components/ai/AiHistoryList";
  * library (citationCheck.ts on the server).
  *
  * The form shows only once tool-status says the account may run brief-check
- * (useToolUsable); until then «جارٍ التحقق…», and when it may not, the one
- * line BRIEF_REVIEW_UNAVAILABLE_AR — no team to send the memo to instead.
+ * (useToolAccess); until then «جارٍ التحقق…», and when it may not, one line
+ * for the server's reason (briefReviewAccessView): the tool off, the account,
+ * the licence, or «تعذّر التحقق» with «أعد المحاولة» when the answer could not
+ * be read — no team to send the memo to instead.
  *
  * Each run is saved in ai_runs: the tool's last runs are listed under the form
  * (AiHistoryList) and reopen here. A failed run is refunded (ai_fail_run) and
@@ -64,8 +66,11 @@ import { LicenceRequiredNotice, useLicenceGate } from "@/components/ai/LicenceRe
 import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
 import AILoading from "../loading";
 import { BRIEF_REVIEW_HREF } from "./_tab";
-import { BRIEF_REVIEW_RETRY_AR, BRIEF_REVIEW_UNAVAILABLE_AR, briefReviewRetryOffered } from "./_briefReviewView";
-import { useToolUsable } from "@/hooks/useToolUsable";
+import {
+  BRIEF_REVIEW_CHECK_FAILED_AR, BRIEF_REVIEW_RETRY_AR, BRIEF_REVIEW_TOOL_OFF_AR, BRIEF_REVIEW_UNAVAILABLE_AR,
+  briefReviewAccessView, briefReviewRetryOffered,
+} from "./_briefReviewView";
+import { useToolAccess } from "@/hooks/useToolAccess";
 import { useOrderAttachments } from "@/hooks/useOrderAttachments";
 import type { OrderAttachment } from "@/lib/services/orderIntake";
 import {
@@ -151,8 +156,10 @@ function AIBriefCheckPage() {
   });
   const ai = useAiRun("brief-check");
   const report = ai.phase === "done" ? asBriefCheckReport(ai.output) : null;
-  // tool-status before the price and the run (owner ٤١٧, 8 Nov: lawyers and firms; the mode still decides).
-  const aiUsable = useToolUsable("brief-check");
+  // tool-status before the price and the run (owner ٤١٧, 8 Nov: lawyers and firms; the mode still decides),
+  // with its reason (fix pass H1): a reply the page could not read is «تعذّر التحقق» + «أعد المحاولة».
+  const { access, retry: retryAccess } = useToolAccess("brief-check");
+  const accessView = briefReviewAccessView(access);
 
   // Uploading and running both need a session. `loading` is its own state:
   // treating "not yet known" as signed out would flash the sign-in prompt at
@@ -250,13 +257,29 @@ function AIBriefCheckPage() {
       )}
 
       {/* tool-status first: no form and no price while unknown, one line when not usable. */}
-      {signedIn && aiUsable === null && (
+      {signedIn && accessView === "checking" && (
         <p className={hint}>جارٍ التحقق من إتاحة المراجعة لحسابك…</p>
       )}
-      {signedIn && aiUsable === false && (
+      {signedIn && accessView === "tool_off" && (
+        <p role="status" className={`${card} p-5 text-[13px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{BRIEF_REVIEW_TOOL_OFF_AR}</p>
+      )}
+      {signedIn && accessView === "account" && (
         <p role="status" className={`${card} p-5 text-[13px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{BRIEF_REVIEW_UNAVAILABLE_AR}</p>
       )}
-      {signedIn && aiUsable === true && (
+      {signedIn && accessView === "check_failed" && (
+        <div role="status" className={`${card} p-5 space-y-3`}>
+          <p className={`text-[13px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{BRIEF_REVIEW_CHECK_FAILED_AR}</p>
+          <button
+            type="button"
+            onClick={retryAccess}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-[12px] font-bold ${isDark ? "border-[#C8A762]/40 text-[#C8A762]" : "border-[#0B3D2E]/30 text-[#0B3D2E]"}`}
+          >
+            <ArrowClockwise size={13} /> {BRIEF_REVIEW_RETRY_AR}
+          </button>
+        </div>
+      )}
+      {signedIn && accessView === "licence" && <LicenceRequiredNotice verifyHref={access?.verifyHref ?? null} userType={user.userType} />}
+      {signedIn && accessView === "open" && (
         <div className={`${card} p-5 md:p-6 shadow-sm space-y-6`}>
 
           {/* ١ — the memo */}

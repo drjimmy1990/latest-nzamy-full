@@ -11,7 +11,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
-  BRIEF_REVIEW_RETRY_AR, BRIEF_REVIEW_UNAVAILABLE_AR, briefFindingsHeadingAr, briefReviewRetryOffered,
+  BRIEF_REVIEW_CHECK_FAILED_AR, BRIEF_REVIEW_RETRY_AR, BRIEF_REVIEW_TOOL_OFF_AR, BRIEF_REVIEW_UNAVAILABLE_AR,
+  briefFindingsHeadingAr, briefReviewAccessView, briefReviewRetryOffered,
 } from "./_briefReviewView.ts";
 import { RUN_REOPEN_FAILED_CODE, RUN_REOPEN_UNAVAILABLE_CODE, RUN_STILL_RUNNING_CODE } from "../../../lib/ai/aiRunClient.ts";
 import { INSUFFICIENT_POINTS_CODE } from "../../../lib/payments/topUpDraft.ts";
@@ -125,14 +126,42 @@ test("T2: the tab shows the error, then «أعد المحاولة» that runs th
   assert.ok(CODE.includes('<AiHistoryList isDark={isDark} tool="brief-check" recent />'));
 });
 
-test("T3: not usable → one clear line and no form, no price, no team fallback; unknown → a checking line", () => {
+test("fix pass H1: tool-status's reason decides the line — «can't check» is never «not for your account»", () => {
+  assert.equal(briefReviewAccessView(null), "checking");
+  assert.equal(briefReviewAccessView({ usable: true, reason: null }), "open");
+  assert.equal(briefReviewAccessView({ usable: false, reason: "tool_off" }), "tool_off");
+  // a 5xx, a second 429, a network error, a broken body (readToolAccess: unavailable), a 401
+  for (const reason of ["unavailable", "signed_out", null]) {
+    assert.equal(briefReviewAccessView({ usable: false, reason }), "check_failed", String(reason));
+  }
+  // the account itself: the outer gates answer these first; the line stays if one slips through
+  assert.equal(briefReviewAccessView({ usable: false, reason: "role" }), "account");
+  assert.equal(briefReviewAccessView({ usable: false, reason: "consultant_blocked" }), "account");
+  assert.equal(briefReviewAccessView({ usable: false, reason: "licence" }), "licence");
+
+  assert.equal(BRIEF_REVIEW_TOOL_OFF_AR, "مراجعة المذكرة بالذكاء الاصطناعي غير متاحة الآن.");
+  assert.equal(BRIEF_REVIEW_CHECK_FAILED_AR, "تعذّر التحقق من إتاحة المراجعة الآن");
   assert.equal(BRIEF_REVIEW_UNAVAILABLE_AR, "مراجعة المذكرة بالذكاء الاصطناعي غير متاحة لحسابك الآن.");
-  assert.ok(CODE.includes('const aiUsable = useToolUsable("brief-check");'));
-  assert.match(CODE, /\{signedIn && aiUsable === null && \(\s*<p[^>]*>جارٍ التحقق من إتاحة المراجعة لحسابك…<\/p>/);
-  assert.match(CODE, /\{signedIn && aiUsable === false && \(\s*<p role="status"[^>]*>\{BRIEF_REVIEW_UNAVAILABLE_AR\}<\/p>/);
+  for (const line of [BRIEF_REVIEW_TOOL_OFF_AR, BRIEF_REVIEW_CHECK_FAILED_AR]) assert.ok(!line.includes("لحسابك"), line);
+});
+
+test("T3 + fix pass H1: one line per reason and no form, no price, no team fallback; unknown → a checking line", () => {
+  assert.ok(CODE.includes('const { access, retry: retryAccess } = useToolAccess("brief-check");'));
+  assert.ok(CODE.includes("const accessView = briefReviewAccessView(access);"));
+  assert.doesNotMatch(CODE, /useToolUsable\(/, "the reason is read, not a yes/no");
+  assert.match(CODE, /\{signedIn && accessView === "checking" && \(\s*<p[^>]*>جارٍ التحقق من إتاحة المراجعة لحسابك…<\/p>/);
+  assert.match(CODE, /\{signedIn && accessView === "tool_off" && \(\s*<p role="status"[^>]*>\{BRIEF_REVIEW_TOOL_OFF_AR\}<\/p>/);
+  assert.match(CODE, /\{signedIn && accessView === "account" && \(\s*<p role="status"[^>]*>\{BRIEF_REVIEW_UNAVAILABLE_AR\}<\/p>/);
+  // can't check → the line and «أعد المحاولة», which asks tool-status again (useToolAccess's retry)
+  assert.match(
+    CODE,
+    /\{signedIn && accessView === "check_failed" && \(\s*<div role="status"[^>]*>\s*<p[^>]*>\{BRIEF_REVIEW_CHECK_FAILED_AR\}<\/p>\s*<button\s+type="button"\s+onClick=\{retryAccess\}[^>]*>\s*<ArrowClockwise size=\{13\} \/> \{BRIEF_REVIEW_RETRY_AR\}\s*<\/button>/,
+  );
+  // the licence: the same notice as the outer gate (whose read reads a failed reply as "ok")
+  assert.match(CODE, /\{signedIn && accessView === "licence" && <LicenceRequiredNotice verifyHref=\{access\?\.verifyHref \?\? null\} userType=\{user\.userType\} \/>\}/);
   // The form — memo, capacity, price, button — only when the server said yes.
-  const form = CODE.indexOf("{signedIn && aiUsable === true && (");
-  assert.ok(form > 0, "the form is behind aiUsable === true");
+  const form = CODE.indexOf('{signedIn && accessView === "open" && (');
+  assert.ok(form > 0, "the form is behind accessView open");
   for (const inside of ["accept={MEMO_FILE_ACCEPT}", "{BRIEF_CLIENT_ROLES.map(r =>", "<ToolPointsAvailable", "onClick={runAiReport}"]) {
     assert.ok(CODE.indexOf(inside) > form, inside);
   }
@@ -140,7 +169,9 @@ test("T3: not usable → one clear line and no form, no price, no team fallback;
   const history = CODE.indexOf('<AiHistoryList isDark={isDark} tool="brief-check" recent />');
   const reportView = CODE.indexOf("{report && <BriefCheckReportView");
   assert.ok(history > form && reportView > form);
-  assert.equal((CODE.match(/aiUsable === (true|false|null)/g) ?? []).length, 3, "no other aiUsable branch (no team fallback)");
+  assert.equal((CODE.match(/accessView === "/g) ?? []).length, 6, "one branch per view, no other (no team fallback)");
+  // the outer gates are kept: Art. 18, lawyers and firms, the licence
+  assert.match(CODE, /<ConsultantGate>\s*<LawyerReviewGate>\s*<AIBriefCheckPage \/>\s*<\/LawyerReviewGate>\s*<\/ConsultantGate>/);
 });
 
 test("T5: no screen promises a team memo review any more — the hub card, the drafter's card B, the quick tile, the services wizard", () => {

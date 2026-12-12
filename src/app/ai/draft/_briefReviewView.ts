@@ -57,8 +57,36 @@ export function briefReviewRetryOffered(s: BriefReviewRetryState): boolean {
 }
 
 /**
- * The one line when tool-status says no (the tool's mode, the account, or a
- * reply the page could not read): no form, no price, and no team to send the
- * memo to instead (owner package v3, memo review).
+ * When tool-status says no, one line and no form, no price, and no team to send
+ * the memo to instead (owner package v3, memo review). The line follows the
+ * server's reason (useToolAccess; the owner's 8-Dec «real reason» rule):
+ *   - the account itself (`role`, `consultant_blocked`): BRIEF_REVIEW_UNAVAILABLE_AR.
+ *     The outer gates (ConsultantGate, LawyerReviewGate) answer these first;
+ *   - the tool switched off (`tool_off`): BRIEF_REVIEW_TOOL_OFF_AR, without «لحسابك»;
+ *   - a reply the page could not read (a 5xx, a second 429, a network error, a
+ *     broken body, a 401): BRIEF_REVIEW_CHECK_FAILED_AR with «أعد المحاولة»;
+ *   - the licence: the «وثّق رخصتك» notice (LicenceRequiredNotice).
  */
 export const BRIEF_REVIEW_UNAVAILABLE_AR = "مراجعة المذكرة بالذكاء الاصطناعي غير متاحة لحسابك الآن.";
+export const BRIEF_REVIEW_TOOL_OFF_AR = "مراجعة المذكرة بالذكاء الاصطناعي غير متاحة الآن.";
+export const BRIEF_REVIEW_CHECK_FAILED_AR = "تعذّر التحقق من إتاحة المراجعة الآن";
+
+export type BriefReviewAccessView = "checking" | "open" | "tool_off" | "check_failed" | "licence" | "account";
+
+/** useToolAccess's answer (null until the server answers) → what the tab shows. */
+export function briefReviewAccessView(access: { usable: boolean; reason: string | null } | null): BriefReviewAccessView {
+  if (access === null) return "checking";
+  if (access.usable) return "open";
+  switch (access.reason) {
+    case "tool_off":
+      return "tool_off";
+    case "licence":
+      return "licence";
+    case "role":
+    case "consultant_blocked":
+      return "account";
+    default:
+      // `unavailable`, `signed_out` (a 401 on a page that thinks it is signed in), no reason
+      return "check_failed";
+  }
+}
