@@ -14,8 +14,11 @@ import { readLadderFacts } from "@/lib/campaigns/campaignLadderServer";
  *   { applies: false }  an account that is not a lawyer
  *   { applies: true, steps, libraryOpen, serverNow }
  *
- * A display read only: it writes nothing (the actions are /checkout's and
- * /founder's). Per viewer, never cached.
+ * A display read: it changes no offer, order or grant (the actions are
+ * /checkout's and /founder's). The founder seat line reads the shared public
+ * counter, whose RPC may advance the time-based display tick at most once a
+ * minute per process — the same tick GET /api/v1/offers already triggers
+ * (ruling R24). Per viewer, never cached.
  */
 
 export const dynamic = "force-dynamic";
