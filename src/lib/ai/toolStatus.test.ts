@@ -100,7 +100,7 @@ test("the route: signed in, per caller, no-store, and it answers nothing but the
   assert.match(route, /if \(auth instanceof NextResponse\) return auth;/);
   assert.match(route, /"Cache-Control": "private, no-store"/);
   assert.match(route, /status: 400/);
-  assert.match(route, /toolStatusWith\(supabase, admin, auth\.user\.id, spec, \{ licence \}\)/);
+  assert.match(route, /toolStatusWith\(supabase, admin, auth\.user\.id, spec, \{ licence, officeLocked \}\)/);
   // Owner س٢١٤ (l16): the licence check is the run path's own rule.
   assert.match(route, /verifiedProviderDecision\(await readVerifiedProviderFacts\(admin, userId, userType\)\)/);
   assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)/);
@@ -185,4 +185,24 @@ test("owner 2026-12-08 note 1: the library assistant, live, for every library ro
 test("owner 2026-12-08 note 1: the sayegh-v2 super_admin rule refuses as tool_off", async () => {
   const src = readFileSync(join(process.cwd(), "src/lib/ai/toolStatus.ts"), "utf8").replace(/\r\n/g, "\n");
   assert.match(src, /sayeghV2StaffRefusedWith\([^)]*\)\) return \{ usable: false, reason: "tool_off" \}/);
+});
+
+// ── 2026-12-13 (user decision, reversing owner ق٢٦-٥ for AI): the free office ─
+
+test("2026-12-13: a free office is told why (office_plan + the prices link); a paid one, a lawyer, the admin and the advisor tools pass", async () => {
+  const run = async (userType: string, gate: "locked" | "allow" | "unavailable", spec = OPEN) => {
+    const { rls, admin } = clients({ userType, mode: "live", tool: spec.id });
+    return toolStatusWith(rls.client as never, admin.client as never, "u-1", spec, { officeLocked: async () => gate });
+  };
+  assert.deepEqual(await run("firm", "locked"), { usable: false, reason: "office_plan", linkHref: "/pricing" });
+  assert.deepEqual(await run("firm", "allow"), { usable: true });
+  assert.deepEqual(await run("firm", "unavailable"), { usable: false, reason: "unavailable" });
+  assert.deepEqual(await run("lawyer", "locked"), { usable: true });
+  assert.deepEqual(await run("admin", "locked"), { usable: true });
+  assert.deepEqual(await run("firm", "locked", AI_TOOLS["quick-answer"]), { usable: true });
+  const { rls, admin } = clients({ userType: "firm", mode: "live", tool: OPEN.id });
+  assert.deepEqual(
+    await toolStatusWith(rls.client as never, admin.client as never, "u-1", OPEN, { officeLocked: async () => { throw new Error("down"); } }),
+    { usable: false, reason: "unavailable" },
+  );
 });

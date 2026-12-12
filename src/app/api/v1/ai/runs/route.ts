@@ -29,6 +29,7 @@ import { assistantGuardState } from "@/lib/ai/assistantGuard";
 import { loadAssistantCase, type CaseReader } from "@/lib/ai/assistantCase";
 import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
 import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
+import { readOfficeAiGate } from "@/lib/ai/officeAiGate";
 import { enforceLibraryDevice } from "@/lib/library/deviceLimitServer";
 import { answerPresentationFor, presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
 
@@ -301,6 +302,8 @@ export async function POST(request: NextRequest) {
         // licence — the contracts / invoices rule (verifiedProvider.ts), read
         // with the service client for the id requireApiUser verified.
         verifiedProvider: async (userId, type) => verifiedProviderDecision(await readVerifiedProviderFacts(admin, userId, type)),
+        // 2026-12-13: a free office's professional tools wait for a paid office plan.
+        officeLocked: (userId) => readOfficeAiGate(admin, userId),
       },
       actor,
       body,

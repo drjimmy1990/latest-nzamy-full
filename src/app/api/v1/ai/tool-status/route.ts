@@ -5,6 +5,7 @@ import { getAiTool } from "@/lib/ai/tools";
 import { toolStatusWith } from "@/lib/ai/toolStatus";
 import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
 import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
+import { readOfficeAiGate } from "@/lib/ai/officeAiGate";
 
 /**
  * GET /api/v1/ai/tool-status?tool=<id> — may the signed-in caller run this tool
@@ -41,7 +42,9 @@ export async function GET(request: NextRequest) {
     // Owner س٢١٤ (batch l16): the run path's licence check, so the screen agrees with it.
     const licence = async (userId: string, userType: string) =>
       verifiedProviderDecision(await readVerifiedProviderFacts(admin, userId, userType));
-    return NextResponse.json(await toolStatusWith(supabase, admin, auth.user.id, spec, { licence }), { headers: NO_STORE });
+    // 2026-12-13: the run path's office check (a free office's professional tools).
+    const officeLocked = (userId: string) => readOfficeAiGate(admin, userId);
+    return NextResponse.json(await toolStatusWith(supabase, admin, auth.user.id, spec, { licence, officeLocked }), { headers: NO_STORE });
   } catch (err) {
     console.error("[ai/tool-status] GET failed:", err);
     return NextResponse.json({ usable: false }, { headers: NO_STORE });

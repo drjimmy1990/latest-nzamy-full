@@ -20,6 +20,8 @@ import { practiceKindFromRead } from "../auth/courtPracticeDecision.ts";
 import { readConsultantStanding } from "../auth/consultantScopeServer.ts";
 import { resolveToolRuntime, toolAvailability, toolNeedsLicence, toolRoleRefusal } from "./aiToolsConfig.ts";
 import { licenceRefusalBody, type VerifiedProviderDecision } from "../auth/verifiedProvider.ts";
+import { officePlanRefusalBody, type OfficeGateDecision } from "../auth/officePlan.ts";
+import { toolNeedsOfficePlan } from "./officeAiGate.ts";
 import { staffAwareUserTypeWith } from "../auth/platformStaff.ts";
 import { readAiToolsSetting } from "./runCore.ts";
 import type { AiToolSpec } from "./tools.ts";
@@ -34,22 +36,29 @@ import { sayeghV2StaffRefusedWith } from "./sayeghV2Platform.ts";
  *   licence             — owner س٢١٤ (batch l16): the account's licence is not
  *                         verified yet (`verifyHref`: the lawyer's own step,
  *                         null for a firm);
+ *   office_plan         — 2026-12-13 (user decision, reversing ق٢٦-٥ for AI):
+ *                         an office with no paid office plan, on a tool
+ *                         outside its free plan (`linkHref`: the prices);
  *   tool_off            — switched off / staff-only / in review (the only
  *                         case that is really «قيد التفعيل»);
  *   unavailable         — a read failed: try again, never a verdict.
  */
-export type ToolRefusalReason = "role" | "consultant_blocked" | "licence" | "tool_off" | "unavailable";
+export type ToolRefusalReason = "role" | "consultant_blocked" | "licence" | "office_plan" | "tool_off" | "unavailable";
 
 export interface ToolStatus {
   usable: boolean;
   /** Set on every refusal (ToolRefusalReason); absent when usable. */
   reason?: ToolRefusalReason;
   verifyHref?: string | null;
+  /** With `office_plan` only: where the plans are. */
+  linkHref?: string;
 }
 
 export interface ToolStatusOptions {
   /** The run path's licence check (StartRunDeps.verifiedProvider). Absent → not asked. */
   licence?: (userId: string, userType: string) => Promise<VerifiedProviderDecision>;
+  /** The run path's office check (StartRunDeps.officeLocked). Absent → not asked. */
+  officeLocked?: (userId: string) => Promise<OfficeGateDecision>;
 }
 
 export async function toolStatusWith(
@@ -83,6 +92,12 @@ export async function toolStatusWith(
           ? { usable: false, reason: "licence", verifyHref: licenceRefusalBody(userType).verifyHref }
           : { usable: false, reason: "unavailable" };
       }
+    }
+    // 2026-12-13: the run path's order — the office plan after the licence, before the mode.
+    if (userType !== "admin" && opts.officeLocked && toolNeedsOfficePlan(spec.id, userType)) {
+      const gate = await opts.officeLocked(userId);
+      if (gate === "locked") return { usable: false, reason: "office_plan", linkHref: officePlanRefusalBody("ai", "firm").linkHref };
+      if (gate === "unavailable") return { usable: false, reason: "unavailable" };
     }
 
     const runtime = resolveToolRuntime(spec, await readAiToolsSetting(admin));

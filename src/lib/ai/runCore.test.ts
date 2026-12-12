@@ -1892,3 +1892,53 @@ test("l26: library-assistant and assistant still refund a reply citing no source
     assert.equal(failCalls(log).length, 0, tool);
   }
 });
+
+// ── 2026-12-13 (user decision, reversing owner ق٢٦-٥ for AI): an office's professional tools need a paid office plan ──
+
+const FIRM: RunActor = { ...LAWYER, userType: "firm" };
+
+test("free office: a professional tool is refused 403 office_plan_required (link to the prices), uncharged, before the mode", async () => {
+  const { client, log } = db();
+  const seen: unknown[] = [];
+  const asked: string[] = [];
+  const r = await startRunWith(client as never, { ...deps(okReply(), seen), officeLocked: async (id) => (asked.push(id), "locked") }, FIRM, body());
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, "office_plan_required");
+  assert.equal(r.body.linkHref, "/pricing");
+  assert.match(String(r.body.error), /«مكتب المحاماة» أو «شركة المحاماة»/);
+  assert.deepEqual(asked, ["u-1"]);
+  assert.deepEqual(rpcs(log), [], "no money function ran");
+  assert.equal(log.filter((q) => q.table === "platform_settings").length, 0, "refused before the mode is read");
+  assert.equal(seen.length, 0, "n8n was not called");
+});
+
+test("free office gate: a paid office and a missing function go on; a failed read or a throw is 503; lawyers, the admin and the free tools are never asked", async () => {
+  for (const gate of ["allow", "not_installed"] as const) {
+    const { client } = db();
+    const r = await startRunWith(client as never, { ...deps(okReply()), officeLocked: async () => gate }, FIRM, body());
+    assert.equal(r.status, 200, gate);
+  }
+  for (const officeLocked of [
+    async () => "unavailable" as const,
+    async () => {
+      throw new Error("down");
+    },
+  ]) {
+    const { client, log } = db();
+    const r = await startRunWith(client as never, { ...deps(okReply()), officeLocked }, FIRM, body());
+    assert.equal(r.status, 503);
+    assert.deepEqual(rpcs(log), []);
+  }
+  let asked = 0;
+  const count = async () => (asked++, "locked" as const);
+  for (const actor of [LAWYER, { ...LAWYER, userType: "admin" }]) {
+    const { client } = db();
+    await startRunWith(client as never, { ...deps(okReply()), officeLocked: count }, actor, body());
+  }
+  for (const tool of ["quick-answer", "assistant", "library-assistant"]) {
+    const { client } = db({ setting: { [tool]: { mode: "live" } } });
+    const r = await startRunWith(client as never, { ...deps(okReply()), officeLocked: count }, FIRM, body({ tool }));
+    assert.notEqual(r.body.code, "office_plan_required", tool);
+  }
+  assert.equal(asked, 0);
+});
