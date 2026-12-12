@@ -59,7 +59,10 @@ test("the button goes to the existing client request form with the service pre-s
   assert.doesNotMatch(href, /%D8|عقد|question|answer/, "no text of his in the URL");
   // Both services exist in the catalog the form reads (resolveClientService falls back to «طلب عام» otherwise).
   for (const id of ["contract-review", "general"]) {
-    assert.ok(CLIENT_SERVICE_CATALOG.some((s) => (s as { serviceId?: string }).serviceId === id), id);
+    const entry = CLIENT_SERVICE_CATALOG.find((s) => (s as { serviceId?: string }).serviceId === id) as { route?: string } | undefined;
+    assert.ok(entry, id);
+    // The catalogue's own route for the service is this same form: the button bypasses no flow.
+    assert.equal(entry!.route, invitationHref(id as "general", null), id);
   }
   // The form is the existing wizard reading ?type=.
   const form = readFileSync(join(import.meta.dirname, "../../app/dashboard/client/requests/new/page.tsx"), "utf8");

@@ -137,3 +137,11 @@ test("the waiting screen: both progress reads pass their reply through progressB
   const byId = read("ai/runs/[id]/events/route.ts");
   assert.match(byId, /progressBodyFor\(supabase, auth\.user\.id, id, reply\.body\)/);
 });
+
+test("the fast reply carries sources only in `output` and `citations`, the two keys the strip handles", () => {
+  // If runCore ever adds a top-level key to the 200 / 202 / 409 bodies, check it is not a source before passing this.
+  const core = readFileSync(join(import.meta.dirname, "runCore.ts"), "utf8");
+  assert.match(core, /body: \{ runId: run\.run_id, status: settled\.status, output: settled\.output, citations: settled\.citations, \.\.\.charged \}/);
+  assert.match(core, /const chargedBody = \(run: StartedRun, conversationId: string \| null\) => \(\{\r?\n  chargedPoints: run\.charged_points,\r?\n  creditUsed: run\.credit_used === true,\r?\n  \.\.\.\(conversationId \? \{ conversationId \} : \{\}\),\r?\n\}\);/);
+  assert.match(core, /code: "duplicate", runId: run\.run_id, status: run\.status \}/);
+});
