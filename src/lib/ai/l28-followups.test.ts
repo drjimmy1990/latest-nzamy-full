@@ -91,7 +91,9 @@ test("the three tools ask for the trailer; the floating window and every other w
   assert.deepEqual(floatingIn, { ok: true, input: { question: "هل يحق لصاحب العمل خصم راتبي دون إذني؟", no_followups: true } });
   const floatingSystem = runCode(def("quick-answer").build, pkg("floating", (floatingIn as { input: Record<string, unknown> }).input, "individual"))[0].json.system as string;
   assert.ok(!floatingSystem.includes(FOLLOWUPS_RULE) && !floatingSystem.includes("أسئلة_مقترحة"), "floating: no rule");
-  assert.equal(floatingSystem, systems[0][1].replace(`\n${FOLLOWUPS_RULE}`, ""), "floating: quick-answer's prompt without the rule, nothing else");
+  // Same account type on both sides: an individual's quick answer also carries the practical-answer line (owner v3 09/3).
+  const quickIndividual = runCode(def("quick-answer").build, pkg("quick-answer", { question: "س" }, "individual"))[0].json.system as string;
+  assert.equal(floatingSystem, quickIndividual.replace(`\n${FOLLOWUPS_RULE}`, ""), "floating: quick-answer's prompt without the rule, nothing else");
   // A client cannot switch the rule off for quick-answer: its checker drops the flag.
   assert.deepEqual(AI_TOOLS["quick-answer"].validateInput({ question: "هل يحق لصاحب العمل خصم راتبي؟", no_followups: true }), { ok: true, input: { question: "هل يحق لصاحب العمل خصم راتبي؟" } });
   const followupsTools = new Set(["quick-answer", "library-assistant", "assistant"]);
