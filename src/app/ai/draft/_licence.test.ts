@@ -7,7 +7,8 @@
  * /ai/contracts and /ai/legal-opinion instead of the wizard. Unchanged:
  *   - every other account (a client, a company…) keeps the drafter: the gate is
  *     lawyer/firm only and /ai/draft is still not a lawyer-only page;
- *   - the review tab (brief-check is not a licence tool) keeps its own gates;
+ *   - the review tab keeps its own gates (brief-check is a licence tool too
+ *     since owner package v3, memo review: its LawyerReviewGate asks for it);
  *   - the team-order modes (?mode=arbitration|notary|report|minutes) never run
  *     legal-drafter, so they are not gated.
  *
