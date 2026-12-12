@@ -147,7 +147,8 @@ test("the page: two tabs from the URL, the drafter kept mounted, the review body
   assert.ok(tab.includes('useToolDraft("brief-check"'));
   assert.ok(tab.includes('ai.start("brief-check"'));
   assert.ok(tab.includes('<AiHistoryList isDark={isDark} tool="brief-check" recent />'));
-  assert.ok(tab.includes("buildBriefReviewOrderBody("), "the team order came with it");
+  // Owner package v3 (memo review): the AI review only — the team order is gone from the tab.
+  assert.ok(!tab.includes("buildBriefReviewOrderBody("), "no team order");
 
   // «مراجعة وتدقيق مذكرة» on the chooser switches tabs, for the same accounts as before.
   const pre = read("components/draft/DraftPreStep.tsx");

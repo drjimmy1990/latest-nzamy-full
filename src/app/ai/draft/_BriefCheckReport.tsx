@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * The AI gaps report (plan §5 L8) under the team-order form: the findings by
- * severity, and every article the memo cites with the LIBRARY's verdict on it
+ * The AI gaps report (plan §5 L8) under the review form: the findings by
+ * severity, the most serious first under «أهم ما يحتاج معالجتك» (owner package
+ * v3, memo review: briefFindingsHeadingAr), and every article the memo cites
+ * with the LIBRARY's verdict on it
  * (citationCheck.ts on the server: in force / amended / repealed / not in the
  * library / not checked). The model reports what the memo cites; it never
  * says whether an article exists.
@@ -11,6 +13,7 @@ import { Warning, SealWarning, Lightbulb } from "@phosphor-icons/react";
 import AiResultActions from "@/components/AiResultActions";
 import CitationCheckList, { asCitationVerdicts, type CitationVerdict } from "@/components/ai/CitationCheckList";
 import { BRIEF_CHECK_EXPORT_TITLE, briefCheckReportText } from "./_briefCheckExport";
+import { briefFindingsHeadingAr } from "./_briefReviewView";
 
 export interface BriefFinding {
   /** null: the review gave no severity (owner ١٧٤ — never a made-up «متوسطة»). */
@@ -59,7 +62,7 @@ export default function BriefCheckReportView({ report, isDark, chargedPoints }: 
       </div>
 
       <div className={`${card} p-5 shadow-sm space-y-3`}>
-        <p className={head}>الثغرات ({findings.length.toLocaleString("ar-SA")})</p>
+        <p className={head}>{briefFindingsHeadingAr(findings.length)}</p>
         {findings.length === 0 && <p className={`text-[12px] ${body}`}>لم تُرصد ثغرات.</p>}
         {findings.map((f, i) => {
           const s = (f.severity && SEVERITY[f.severity]) || UNRATED;
