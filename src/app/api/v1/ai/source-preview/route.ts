@@ -10,6 +10,7 @@ import { articleDisplayLabel } from "@/app/api/library/laws/[slug]/_article-labe
 import { citedStatus } from "@/lib/ai/citationStatus";
 import { citedByFilter, consultedByFilter, parsePreviewQuery, previewExcerpt } from "@/lib/ai/sourcePreview";
 import { apiSlug } from "@/utils/apiSlug";
+import { readViewerPresentation, sourcePreviewAllowedFor } from "@/lib/ai/answerPresentation";
 
 /**
  * GET /api/v1/ai/source-preview?kind=article|principle&id=<library id>
@@ -86,6 +87,13 @@ export async function GET(request: NextRequest) {
       runs = (consulted.data ?? []) as Array<{ tool?: unknown }>;
     }
     if (runs.length === 0) return NOT_FOUND();
+    // Owner v3 (09 item 3): an individual (any practical viewer, fails closed) never gets the
+    // text of an article or a principle his practical answers cited — 404, as if not cited.
+    // What the library's own assistant cited is the separate library item: only those runs
+    // count for him, so the library's per-account lock below still applies.
+    const presentation = await readViewerPresentation(supabase, userId);
+    if (!sourcePreviewAllowedFor(runs, presentation)) return NOT_FOUND();
+    if (presentation === "practical") runs = runs.filter((r) => isLibraryAiTool(r.tool));
     // N11: the per-account lock only when every run that cited it is the
     // library's own AI (the drafter / legal opinion preview skips it).
     if (!runs.some((r) => !isLibraryAiTool(r.tool))) {

@@ -30,6 +30,8 @@ import {
   isUngroundedAnswer, quickAnswerExportText, quickAnswerRefusalText,
 } from "./_quickAnswer";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import PracticalInvitation from "@/components/ai/PracticalInvitation";
+import { answerPresentationFor, isPracticalOutput } from "@/lib/ai/answerPresentation";
 
 /**
  * l28 Track M item A (owner ٩): the «سؤال سريع» mode of «المستشار القانوني
@@ -76,7 +78,7 @@ export function QuickAnswerMode() {
     return (
       <DashboardComingSoon
         title="سؤال قانوني سريع — قريباً"
-        description="سؤال محدد وإجابة مختصرة من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي، مع رابط كل نص. لم يُتح بعد لحسابك."
+        description="سؤال محدد وإجابة مختصرة من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي. لم يُتح بعد لحسابك."
         backHref="/ai"
       />
     );
@@ -87,6 +89,8 @@ export function QuickAnswerMode() {
 function QuickAnswerTool() {
   const { isDark } = useTheme();
   const [question, setQuestion] = useState("");
+  // Owner v3 (09 item 3): the question this answer is for, so the invitation fits his case.
+  const [askedQuestion, setAskedQuestion] = useState<string | null>(null);
   const user = useUser();
   const run = useAiRun("quick-answer");
   // l6-pay: back from an in-place top-up, the refused question is still here
@@ -136,7 +140,10 @@ function QuickAnswerTool() {
     return () => { live = false; };
   }, [freeHere, asking, run.phase]);
   const answer = run.phase === "done" && typeof run.output?.answer === "string" ? run.output.answer : null;
-  const cites = asCitations(run.citations);
+  // Owner v3 (09 item 3): the server stamped an individual's answer practical — no texts, no
+  // sources (its citations are already []), no chips; it ends with the invitation to a Nezamy lawyer.
+  const practical = isPracticalOutput(run.output);
+  const cites = practical ? [] : asCitations(run.citations);
   const ungrounded = isUngroundedAnswer(run.output);
   // Owner ٤١٧: open to every account (general guidance), but the library's AI tier still gates it.
   const libraryRefusal = run.phase === "error" ? libraryToolRefusal(run.code, "سؤال قانوني سريع", user.userType, true) : null;
@@ -151,6 +158,7 @@ function QuickAnswerTool() {
   function ask() {
     const q = question.trim();
     if (q.length < 8 || asking) return;
+    setAskedQuestion(q);
     void run.start("quick-answer", { question: q });
   }
 
@@ -167,7 +175,9 @@ function QuickAnswerTool() {
   return (
     <div className={`max-w-3xl mx-auto p-5 md:p-8 space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
       <p className={`text-[13px] ${muted}`}>
-        سؤال محدد ← إجابة مختصرة من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي، مع رابط كل نص استندت إليه.
+        {answerPresentationFor(user.userType) === "full"
+          ? "سؤال محدد ← إجابة مختصرة من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي، مع رابط كل نص استندت إليه."
+          : "سؤال محدد ← إجابة عملية مبسّطة مبنية على أنظمة المملكة ومبادئ القضاء."}
       </p>
 
       {/* ── Question ── */}
@@ -284,12 +294,16 @@ function QuickAnswerTool() {
                 {QUICK_ANSWER_UNGROUNDED_LABEL}
               </p>
             )}
-            <CitedText
-              text={answer}
-              cites={cites}
-              isDark={isDark}
-              className={`text-[14px] leading-loose ${isDark ? "text-zinc-200" : "text-zinc-800"}`}
-            />
+            {practical ? (
+              <p className={`whitespace-pre-wrap text-[14px] leading-loose ${isDark ? "text-zinc-200" : "text-zinc-800"}`}>{answer}</p>
+            ) : (
+              <CitedText
+                text={answer}
+                cites={cites}
+                isDark={isDark}
+                className={`text-[14px] leading-loose ${isDark ? "text-zinc-200" : "text-zinc-800"}`}
+              />
+            )}
 
             {cites.length > 0 && (
             <div>
@@ -316,6 +330,8 @@ function QuickAnswerTool() {
               className="justify-start"
               letterhead={{ title: "إجابة قانونية مختصرة" }}
             />
+
+            {practical && <PracticalInvitation tool="quick-answer" question={askedQuestion} runId={run.runId} isDark={isDark} />}
 
             {/* l28 Track F: the model's suggested next questions; a click fills «سؤالك» and sends nothing. */}
             <FollowupChips
@@ -347,7 +363,9 @@ function QuickAnswerTool() {
             )}
 
             <p className={`text-[11px] leading-relaxed ${muted}`}>
-              إجابة آلية من نصوص المكتبة وحدها؛ راجع النص الرسمي لكل مصدر قبل الاعتماد عليه.
+              {practical
+                ? "إجابة آلية إرشادية، وليست استشارة قانونية."
+                : "إجابة آلية من نصوص المكتبة وحدها؛ راجع النص الرسمي لكل مصدر قبل الاعتماد عليه."}
               {run.chargedPoints > 0 && <> · خُصمت {run.chargedPoints} نقطة</>}
             </p>
           </div>

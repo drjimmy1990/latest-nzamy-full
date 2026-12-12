@@ -83,7 +83,7 @@ const chatDemo = [
 ];
 
 const techPillars = [
-  { icon: Brain, titleAr: "النماذج اللغوية المتقدمة", titleEn: "Advanced Language Models", descAr: "نماذج لغوية متقدمة تعتمد نصوص الأنظمة السعودية مصدراً وتستشهد بها.", descEn: "Advanced language models that take Saudi statutory texts as their source and cite them." },
+  { icon: Brain, titleAr: "النماذج اللغوية المتقدمة", titleEn: "Advanced Language Models", descAr: "نماذج لغوية متقدمة تعتمد نصوص الأنظمة السعودية مصدراً.", descEn: "Advanced language models that take Saudi statutory texts as their source." },
   // «أكثر من ٥٠٠٠ نظام … محدّث بشكل دوري وآني» كان خطأً في شقّيه وقتها (كانت
   // المكتبة ٣٨٦ وثيقة)، ولا شيء يراقب صدور التشريعات — المكتبة تُحمَّل ببرنامج
   // تعبئة. لا رقم مكتوباً هنا (٢٠٢٦-٠٩-٢٥): الشيفرة نفسها تعمل على قاعدة السحابة

@@ -30,6 +30,7 @@ import { loadAssistantCase, type CaseReader } from "@/lib/ai/assistantCase";
 import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
 import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
 import { enforceLibraryDevice } from "@/lib/library/deviceLimitServer";
+import { answerPresentationFor, presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
 
 /**
  * /api/v1/ai/runs — the AI tools (docs/plans/2026-10-26-ai-services-n8n-plan.md
@@ -132,6 +133,12 @@ async function founderLibraryCredit(admin: Awaited<ReturnType<typeof createServi
     return false;
   }
   return Array.isArray(data) && data.length > 0;
+}
+
+/** The tool the body asked for (the library assistant's reply is its own item), or null. */
+function requestedTool(body: unknown): string | null {
+  const tool = typeof body === "object" && body !== null ? (body as { tool?: unknown }).tool : null;
+  return typeof tool === "string" ? tool : null;
 }
 
 /** «نشاط المكتبة»: a library-AI call is tallied once its run is created (task 2 review M1). */
@@ -298,7 +305,11 @@ export async function POST(request: NextRequest) {
       actor,
       body,
     );
-    return NextResponse.json(reply.body, { status: reply.status, headers: NO_STORE });
+    // Owner v3 (09 item 3): an individual (and any type not positively read as
+    // professional) gets the practical answer — no markers, no citations, no
+    // source lists; the run row keeps them for the background check.
+    const presented = presentRunFor(reply.body, requestedTool(body), answerPresentationFor(userType));
+    return NextResponse.json(presented, { status: reply.status, headers: NO_STORE });
   } catch (err) {
     console.error("[ai/runs] POST failed:", (err as { name?: string } | null)?.name ?? "error");
     return NextResponse.json({ error: "تعذّر بدء الأداة الآن — حاول بعد قليل" }, { status: 503, headers: NO_STORE });
@@ -340,7 +351,9 @@ export async function GET(request: NextRequest) {
     // profile is read only when such a row is there, and fails closed.
     const rows = data ?? [];
     const isAdmin = rows.some((r) => r.status === "review") && (await viewerIsAdmin(supabase, auth.user.id));
-    const runs = rows.map((r) => runForViewer(r, isAdmin));
+    // Owner v3 (09 item 3): an individual's rows, old ones included, carry no sources (fails closed).
+    const presentation = await readViewerPresentation(supabase, auth.user.id);
+    const runs = rows.map((r) => runForViewer(presentRunFor(r, r.tool, presentation), isAdmin));
     return NextResponse.json({ runs }, { headers: NO_STORE });
   } catch (err) {
     console.error("[ai/runs] GET threw:", err);

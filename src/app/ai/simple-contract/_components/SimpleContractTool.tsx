@@ -28,6 +28,8 @@ import { contractTypes, type ContractType } from "@/app/ai/contract-drafter/_com
 import { asContractDraft, contractBlocks, contractDraftFields } from "@/app/ai/contract-drafter/_components/contractDraft";
 import type { SimpleContractAudience } from "../_audience";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import PracticalInvitation from "@/components/ai/PracticalInvitation";
+import { isPracticalOutput } from "@/lib/ai/answerPresentation";
 
 /**
  * «صائغ العقود المبسّط» (owner ١٢٣): one screen — the contract's type, its
@@ -171,6 +173,8 @@ function SimpleContractForm({ price }: { price: number | null }) {
           runId={run.runId}
           letterhead={{ title: draft.title, blocks: contractBlocks(draft) }}
         />
+        {/* Owner v3 (09 item 3): an individual's draft has no article list (the server dropped it) and ends with the invitation. */}
+        {isPracticalOutput(run.output) && <PracticalInvitation tool="simple-contract" runId={run.runId} isDark={isDark} />}
         <button
           type="button"
           onClick={restart}

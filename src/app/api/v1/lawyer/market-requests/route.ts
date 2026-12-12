@@ -3,6 +3,7 @@ import { assertRole } from "@/lib/auth/assertRole";
 import { createServiceClient } from "@/lib/supabase/server";
 import { MARKET_SQL_MISSING_AR, acceptanceStatusAr, isMarketSqlMissing } from "@/lib/marketplace/marketSettings";
 import { toOpenRequestItem } from "@/lib/services/openRequestsView";
+import { aiContextForAssignee } from "@/lib/services/requestAiContext";
 
 /**
  * GET /api/v1/lawyer/market-requests — the lawyer's side of the market
@@ -16,6 +17,8 @@ import { toOpenRequestItem } from "@/lib/services/openRequestsView";
  *             «لا يظهر النص الكامل ولا اسم العميل إلا للمحامي المُسنَد إليه»).
  *             Read with his own session (RLS: the assignee reads the row); the
  *             name is read with the service role for those rows only.
+ *             Owner v3 (09 item 3): the AI summary the client consented to
+ *             attach (metadata.ai_context) is shown here, on his rows, only.
  */
 export async function GET() {
   try {
@@ -39,7 +42,7 @@ export async function GET() {
 
     const { data: assignedRows, error: assignedError } = await supabase
       .from("service_requests")
-      .select("id, type, title, description, city, public_summary, status, created_at, requester_user_id")
+      .select("id, type, title, description, city, public_summary, status, created_at, requester_user_id, metadata")
       .eq("assigned_to", user.id)
       .eq("receiver", "ai_workspace")
       // his own order that he assigned to himself is not a market request
@@ -97,6 +100,7 @@ export async function GET() {
         status: r.status ?? null,
         createdAt: r.created_at ?? null,
         clientName: (typeof r.requester_user_id === "string" && names.get(r.requester_user_id)) || null,
+        aiContext: aiContextForAssignee(r.metadata),
         card: toOpenRequestItem(r),
       })),
     });

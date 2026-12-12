@@ -33,6 +33,7 @@ import { validateWargamingIntake } from "./orderIntake.wargaming.ts";
 import { validateLegalOpinionIntake } from "./orderIntake.legalOpinion.ts";
 import { BRIEF_REVIEW_SERVICE, validateBriefReviewMetadata } from "./briefReviewOrder.ts";
 import { COURT_CHOICES } from "../../app/dashboard/lawyer/_components/courtTypes.ts";
+import { AI_CONTEXT_KEY, sanitizeAiContext } from "./requestAiContext.ts";
 
 export type IntakeGuardResult =
   /** No AI intake on this request — legacy/non-AI orders pass through. */
@@ -147,9 +148,16 @@ function extrasOf(service: ServiceKey, intake: Record<string, unknown>): Record<
  *   - `courtClass` is kept only when it is one of the 14 classifications
  *     (COURT_CHOICES) and dropped otherwise (Wave 1 task 10 re-review), as
  *     courtClassOf already ignores it on read.
+ *   - `ai_context` (owner v3, 09 item 3: the AI summary he consented to attach)
+ *     is kept as its four plain fields, markers stripped and clipped
+ *     (requestAiContext.ts), and dropped when it is anything else. It is kept
+ *     ONLY when the caller says the request is filed as himself
+ *     (`allowAiContext`, from aiContextAllowedForScope): a company or office
+ *     request is read by the entity's members, so the summary is dropped there,
+ *     and a caller that says nothing drops it too (fail closed).
  * A `metadata` that is not an object is returned unchanged, `{}` for none.
  */
-export function persistedRequestMetadata(metadata: unknown): unknown {
+export function persistedRequestMetadata(metadata: unknown, opts: { allowAiContext?: boolean } = {}): unknown {
   if (!isRecord(metadata)) return metadata ?? {};
   const out: Record<string, unknown> = { ...metadata };
   // A memo-review order (briefReviewOrder.ts) is not a wizard intake: as sent.
@@ -161,6 +169,11 @@ export function persistedRequestMetadata(metadata: unknown): unknown {
   }
   if ("courtClass" in out && !(typeof out.courtClass === "string" && (COURT_CHOICES as readonly string[]).includes(out.courtClass))) {
     delete out.courtClass;
+  }
+  if (AI_CONTEXT_KEY in out) {
+    const ctx = opts.allowAiContext === true ? sanitizeAiContext(out[AI_CONTEXT_KEY]) : null;
+    if (ctx) out[AI_CONTEXT_KEY] = ctx;
+    else delete out[AI_CONTEXT_KEY];
   }
   return out;
 }

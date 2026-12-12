@@ -1359,7 +1359,7 @@ export default function ClientDashboard() {
             <div>
               <p className={`text-[14px] font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>لديك سؤال قانوني؟</p>
               <p className={`text-[12px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-                اسأل بالكلام العادي — إجابة مختصرة من نصوص الأنظمة مع رابط كل نص
+                اسأل بالكلام العادي — إجابة عملية مبسّطة مبنية على الأنظمة
               </p>
             </div>
           </div>

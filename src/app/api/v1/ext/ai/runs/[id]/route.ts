@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { toExtRunResponse, type ExtRunRow } from "@/lib/ext/extRuns";
 import { outputWithFill } from "@/lib/ai/memoBlankFill";
+import { presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
 import { extError, extJson, requireExtCaller } from "../../../_extAuth";
 
 /**
@@ -43,7 +44,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       if (!fill.error && fill.data) row.output = outputWithFill(row.output, fill.data as { filled?: unknown });
     }
     // A stored "review" row (mode retired) stays held back: it reads as still running, output hidden.
-    return extJson(200, toExtRunResponse(data as ExtRunRow, rid), rid);
+    // Owner v3 (09 item 3): the token owner's type decides, as on the site — an individual's run
+    // reaches the add-in with no markers, no citations and no source lists (fails closed).
+    const presentation = await readViewerPresentation(admin, caller.userId);
+    return extJson(200, presentRunFor(toExtRunResponse(data as ExtRunRow, rid), row.tool, presentation), rid);
   } catch (err) {
     console.error("[ext/ai/runs/:id] threw:", (err as { name?: string } | null)?.name ?? "error");
     return extError(503, "unavailable", "تعذّر تحميل التشغيل الآن — حاول بعد قليل.", rid);
