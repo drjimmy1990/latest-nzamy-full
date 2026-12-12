@@ -30,6 +30,7 @@ import { formatArabicDate } from "@/lib/services/clientDashboardCards";
 import type { OpenRequestItem } from "@/lib/services/openRequestsView";
 import IntermediaryNotice from "@/components/marketplace/IntermediaryNotice";
 import { toArabicDigits } from "@/lib/marketplace/marketSettings";
+import { AI_CONTEXT_HEADING_AR } from "@/lib/services/requestAiContext";
 
 interface MarketInfo {
   installed: boolean;
@@ -67,6 +68,8 @@ interface AssignedRow {
   description: string;
   createdAt: string | null;
   clientName: string | null;
+  /** Owner v3 (09 item 3): the AI summary the client consented to attach — on his assigned rows only. */
+  aiContext?: { question: string; answer: string } | null;
   card: OpenRequestItem | null;
 }
 
@@ -349,6 +352,13 @@ export default function OpenRequestsList() {
               {r.title && <p className={`text-sm font-bold ${tp}`}>{r.title}</p>}
               {r.clientName && <p className={`text-xs mt-0.5 ${ts}`}>العميل: {r.clientName}</p>}
               {r.description && <p className={`text-sm leading-relaxed mt-2 whitespace-pre-line ${tp}`}>{r.description}</p>}
+              {r.aiContext && (
+                <div className={`mt-3 rounded-xl border p-3 ${card}`}>
+                  <p className={`text-xs font-bold mb-1 ${ts}`}>{AI_CONTEXT_HEADING_AR}</p>
+                  <p className={`text-sm font-semibold whitespace-pre-line ${tp}`}>{r.aiContext.question}</p>
+                  <p className={`text-sm leading-relaxed mt-1 whitespace-pre-line ${tp}`}>{r.aiContext.answer}</p>
+                </div>
+              )}
               <p className={`text-xs mt-2 ${ts}`}>تنسّق إدارة المنصة التواصل بينك وبين العميل.</p>
               <IntermediaryNotice withPayment className="mt-1" />
             </li>

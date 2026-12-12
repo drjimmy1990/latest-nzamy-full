@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -20,6 +20,8 @@ import { SAUDI_CITIES, saudiCityLabelAr } from "@/constants/saudiCities";
 import MarketPriorityChoice from "@/components/marketplace/MarketPriorityChoice";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 import { PRICES_FALLBACK_AR, pricesFromFallback } from "../../_pricesNote";
+import { isRunId } from "@/lib/ai/aiHistory";
+import { AI_CONTEXT_CONSENT_AR, AI_CONTEXT_KEY, aiContextForRequest } from "@/lib/services/requestAiContext";
 
 /**
  * NewRequestWizard — the client's «طلب خدمة جديدة» form.
@@ -86,6 +88,33 @@ export default function NewRequestWizard() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   // Owner س٢٣ (batch l16): «افتحه للجميع فوراً» — skips the Nezamy priority window.
   const [marketOpenNow, setMarketOpenNow] = useState(false);
+  // Owner v3 (09 item 3): «اطلب الخدمة» under a practical AI answer opens this form with
+  // ?fromRun=<his run id> (never his text in the URL). His own run is read back through
+  // «سجلّي» (already practical for him); it is attached ONLY if he ticks the box, which
+  // starts unticked, and it goes in metadata.ai_context — never the description, whose
+  // AI summary every verified lawyer sees before assignment (requestAiContext.ts).
+  const fromRunParam = searchParams?.get("fromRun") ?? null;
+  const [fromRun, setFromRun] = useState<{ id: string; tool: string; question: string; answer: string } | null>(null);
+  const [attachAiContext, setAttachAiContext] = useState(false);
+  useEffect(() => {
+    if (!isRunId(fromRunParam)) return;
+    let live = true;
+    fetch(`/api/v1/ai/history?id=${encodeURIComponent(fromRunParam)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: unknown) => {
+        const run = (j as { run?: Record<string, unknown> } | null)?.run;
+        if (!live || !run || typeof run.id !== "string" || typeof run.question !== "string" || typeof run.answer !== "string") return;
+        if (!run.question.trim() || !run.answer.trim()) return;
+        setFromRun({ id: run.id, tool: typeof run.tool === "string" ? run.tool : "", question: run.question, answer: run.answer });
+      })
+      .catch(() => {
+        // nothing to offer: the form works as before
+      });
+    return () => {
+      live = false;
+    };
+  }, [fromRunParam]);
+  const aiContext = aiContextForRequest(attachAiContext, fromRun);
 
   const { catalog, source: pricingSource, audience, audienceLoading, loading: catalogLoading } = useClientPricingCatalog();
   // Real uploads, identical to the four lawyer wizards. `attachments` holds
@@ -202,6 +231,8 @@ export default function NewRequestWizard() {
           // Owner س٢٣ (batch l16): the database stamps the market release
           // moment from this (20261206_40); sent only when chosen.
           ...(marketOpenNow ? { marketOpenNow: true } : {}),
+          // Owner v3 (09 item 3): only when he ticked the box (sanitised again on the server).
+          ...(attachAiContext && aiContext ? { [AI_CONTEXT_KEY]: aiContext } : {}),
         } as unknown as Record<string, string | number | boolean | null>,
         auditEvent: "client_request_created",
       });
@@ -439,6 +470,27 @@ export default function NewRequestWizard() {
                 )}
               </div>
             </div>
+
+            {/* Owner v3 (09 item 3): the AI answer he came from — attached only if he ticks this. */}
+            {fromRun && (
+              <label className="flex items-start gap-3 bg-white dark:bg-[#161b22] border border-gray-200 dark:border-white/10 rounded-2xl p-5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={attachAiContext}
+                  onChange={(e) => setAttachAiContext(e.target.checked)}
+                  className="mt-1 h-4 w-4 flex-shrink-0 accent-[#0B3D2E]"
+                />
+                <span className="min-w-0 space-y-2">
+                  <span className="block text-sm font-bold text-gray-900 dark:text-white">{AI_CONTEXT_CONSENT_AR}</span>
+                  {aiContext && (
+                    <span className="block space-y-1 text-xs leading-relaxed text-gray-600 dark:text-gray-400">
+                      <span className="block font-bold whitespace-pre-wrap break-words">{aiContext.question}</span>
+                      <span className="block whitespace-pre-wrap break-words">{aiContext.answer}</span>
+                    </span>
+                  )}
+                </span>
+              </label>
+            )}
 
           </motion.div>
         );
