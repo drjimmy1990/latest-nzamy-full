@@ -16,6 +16,8 @@ import {
 import { RUN_REOPEN_FAILED_CODE, RUN_REOPEN_UNAVAILABLE_CODE, RUN_STILL_RUNNING_CODE } from "../../../lib/ai/aiRunClient.ts";
 import { INSUFFICIENT_POINTS_CODE } from "../../../lib/payments/topUpDraft.ts";
 import { UNVERIFIED_PROVIDER_CODE } from "../../../lib/auth/verifiedProvider.ts";
+import { LEGACY_AI_TOOLS } from "../_hub/hubCards.ts";
+import { LAWYER_QUICK_TOOLS } from "../../../lib/lawyerQuickTools.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 /** The code without its comments: a comment may tell the old story, the screen may not. */
@@ -137,4 +139,30 @@ test("T3: not usable → one clear line and no form, no price, no team fallback;
   const reportView = CODE.indexOf("{report && <BriefCheckReportView");
   assert.ok(history > form && reportView > form);
   assert.equal((CODE.match(/aiUsable === (true|false|null)/g) ?? []).length, 3, "no other aiUsable branch (no team fallback)");
+});
+
+test("T5: no screen promises a team memo review any more — the hub card, the drafter's card B, the quick tile, the services wizard", () => {
+  const card = LEGACY_AI_TOOLS.find((c) => c.id === "ai:brief-check");
+  assert.ok(card);
+  assert.equal(card.descAr, "ارفع مذكرتك ليراجعها الذكاء الاصطناعي: الثغرات مع تصحيح مقترح، والتحقق من كل مادة تستشهد بها");
+  assert.equal(card.descEn, "Upload your brief for an AI review: its gaps with a suggested fix, and every cited article checked in the library");
+  assert.equal(card.titleAr, "مراجعة وتدقيق مذكرة", "the owner's name for the service stays");
+
+  const pre = codeOf(read("../../../components/draft/DraftPreStep.tsx"));
+  const cardB = pre.slice(pre.indexOf("{onOpenReview && ("));
+  assert.ok(cardB.includes("ارفع مذكرتك ليراجعها الذكاء الاصطناعي: الثغرات مع تصحيح مقترح، والتحقق من كل مادة تستشهد بها"));
+  assert.ok(cardB.includes('{["رفع المذكرة", "تحديد صفة الموكل", "الثغرات مع تصحيح مقترح", "التحقق من المواد في المكتبة"].map('));
+  assert.ok(!cardB.includes("فريق"), "card B: no team");
+  assert.ok(!cardB.includes("تنقيح"), "card B: no full revision");
+
+  const tile = LAWYER_QUICK_TOOLS.find((t) => t.id === "brief-check");
+  assert.equal(tile?.desc, "يراجعها الذكاء الاصطناعي");
+
+  const wizard = read("../../../components/services/ServiceRequestWizardData.ts");
+  assert.ok(!wizard.includes('value: "brief_review"'), "the wizard no longer offers «مراجعة مذكرة» to the team queue");
+  assert.ok(wizard.includes('value: "session_attendance"') && wizard.includes('value: "specialist_consult"'), "its other choices stay");
+
+  // The tab's own header: no fix promised for every gap (a finding's fix may be empty).
+  assert.ok(CODE.includes("مع تصحيح مقترح،"));
+  assert.ok(!CODE.includes("لكل ثغرة"));
 });

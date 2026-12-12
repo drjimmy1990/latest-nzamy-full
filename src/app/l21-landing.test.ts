@@ -455,7 +455,8 @@ test("TC-29: «يدوياً» is gone from the campaign pages and the memo path,
   assert.deepEqual(leaks, []);
   // the l21 rewordings stay (each was a leak before)
   assert.ok(read("components/draft/DraftPreStep.tsx").includes('"صياغة محكّمة وفق منهجية الصائغ القانوني"'));
-  assert.ok(read("components/draft/DraftPreStep.tsx").includes('"مراجعة محكّمة من فريق نظامي"'));
+  // Owner package v3 (memo review): card B is the AI review now — «مراجعة محكّمة من فريق نظامي» gave way to this.
+  assert.ok(read("components/draft/DraftPreStep.tsx").includes('"التحقق من المواد في المكتبة"'));
   for (const rel of ADMIN_ONLY) {
     const users = files(SRC).filter((p) => !/\.test\.ts$/.test(p) && readFileSync(p, "utf8").includes(rel.split("/").pop()!.replace(/\.tsx$/, "")) && relOf(p) !== rel);
     assert.ok(users.length > 0 && users.every((p) => /^app\/dashboard\/admin\//.test(relOf(p))), `${rel}: mounted by the admin area only`);

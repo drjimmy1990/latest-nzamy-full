@@ -12,7 +12,7 @@ import AiHistoryList from "@/components/ai/AiHistoryList";
  *
  * Owner package v3 (memo review): «مراجع المذكرات AI وفق قرار المالك». The
  * review is the AI review only — the `brief-check` job (BRIEF_CHECK_PRICE
- * points): the memo's gaps with a suggested fix for each, and the library's
+ * points): the memo's gaps, each with the suggested fix it carries, and the library's
  * verdict on every article it cites (_BriefCheckReport.tsx). The team order
  * this tab used to place (registry Q77, «إرسال الطلب» with a two-option scope
  * and a consent to send the memo to the team) is gone, and POST
@@ -225,7 +225,7 @@ function AIBriefCheckPage() {
       <div>
         <h1 className={`text-xl font-bold mb-1 ${isDark ? "text-white" : "text-zinc-900"}`}>مراجعة وتدقيق مذكرة</h1>
         <p className={`text-[13px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-          ارفع مذكرتك ليراجعها الذكاء الاصطناعي: يعرض ثغراتها في الأسانيد والتسلسل والدفوع والطلبات والوقائع مع تصحيح مقترح لكل ثغرة،
+          ارفع مذكرتك ليراجعها الذكاء الاصطناعي: يعرض ثغراتها في الأسانيد والتسلسل والدفوع والطلبات والوقائع مع تصحيح مقترح،
           وتتحقق المنصة من كل مادة تستشهد بها في مكتبة الأنظمة. تُحفظ كل مراجعة في سجلّك أسفل الصفحة.
         </p>
       </div>
