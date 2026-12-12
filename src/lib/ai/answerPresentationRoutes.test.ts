@@ -119,3 +119,13 @@ test("the external run reply of an individual's stored run carries no sources; a
   const law = toExtRunResponse(presentRunFor(OLD_ROW(), "quick-answer", answerPresentationFor("lawyer")) as never, "q-1");
   assert.match(JSON.stringify(law), /rent__art-12/);
 });
+
+test("the citation sheet (source-preview): a practical viewer is answered 404 for a text his practical answers cited", () => {
+  const src = read("ai/source-preview/route.ts");
+  assert.match(src, /const presentation = await readViewerPresentation\(supabase, userId\);/);
+  assert.match(src, /if \(!sourcePreviewAllowedFor\(runs, presentation\)\) return NOT_FOUND\(\);/);
+  // Only the library assistant's runs count for him, so the library's per-account lock still applies.
+  assert.match(src, /if \(presentation === "practical"\) runs = runs\.filter\(\(r\) => isLibraryAiTool\(r\.tool\)\);/);
+  const refuse = src.indexOf("sourcePreviewAllowedFor(runs, presentation)");
+  assert.ok(refuse > 0 && refuse < src.indexOf("libraryAccountGate()") && refuse < src.indexOf('.from("articles")'), "refused before any text is read");
+});
