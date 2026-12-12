@@ -32,7 +32,10 @@
 --           NOTICE  brief_check_live verify: OK — brief-check live, points_enforcement on
 --   A NOTICE «nothing written» says why; a second run says «already live».
 --
--- RUN ORDER: AFTER the deploy of this release (the review tab without the team order).
+-- RUN ORDER: BEFORE the deploy of this release, or together with it — never long after:
+-- the release refuses the team order, so between the deploy and this file no
+-- account but an admin can get a memo review. It needs nothing from the new code:
+-- on the old tab, live only shows the AI report beside the team order (as before).
 --
 -- ROLLBACK: update public.platform_settings
 --             set value = pg_catalog.jsonb_set(value, '{brief-check,mode}', '"off"'), updated_at = pg_catalog.now()

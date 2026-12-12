@@ -10791,7 +10791,7 @@ select 'l27rev_admin_frozen_filter: admin_user_frozen(profiles) is a STABLE SECU
                   where p.oid = to_regprocedure('public.admin_user_frozen(public.profiles)')), false) as ok;
 -- <<< verify:l27rev_admin_frozen_filter
 -- >>> verify:brief_check_live — owner package v3 (memo review, «مراجع المذكرات AI وفق قرار المالك»): the memo review is the AI review only
--- Run 20270108_10 after the deploy. Before it: the first check f (brief-check off: the review tab says the review is unavailable). After it: t, t.
+-- Run 20270108_10 before the deploy or with it (the release refuses the team order). Before it: the first check f (brief-check off: the review tab says the review is unavailable). After it: t, t.
 -- First check f after it: the run's NOTICE says why nothing was written (no ai_tools row, no brief-check entry, not a JSON object), or an
 --   admin set the tool to off / staff since — there is no team order to fall back on: set it live in /dashboard/admin/ai-usage.
 -- Second check: the l21 invariant (as quick-answer's) — never live while points_enforcement is off (20270108_10 refuses to write then).
