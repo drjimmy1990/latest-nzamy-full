@@ -25,7 +25,7 @@ export const AI_CONTEXT_KEY = "ai_context";
 /** The checkbox, verbatim from the brief. */
 export const AI_CONTEXT_CONSENT_AR = "أرفق ملخص سؤالي وإجابته بطلبي ليطّلع عليه المحامي";
 /** The assignee's heading over it. */
-export const AI_CONTEXT_HEADING_AR = "ملخص سؤال العميل وإجابته (أرفقه بموافقته)";
+export const AI_CONTEXT_HEADING_AR = "ملخص سؤال العميل وإجابته (أُرفق بموافقة العميل)";
 export const AI_CONTEXT_QUESTION_MAX = 1000;
 export const AI_CONTEXT_ANSWER_MAX = 3000;
 

@@ -37,3 +37,18 @@ test("the client dashboard's question box and the assistant page's description p
   assert.doesNotMatch(source("app/dashboard/client/page.tsx"), /رابط كل نص/);
   assert.doesNotMatch(source("app/ai/assistant/layout.tsx"), /رابط كل نص/);
 });
+
+// ── G4 (fix pass) ────────────────────────────────────────────────────────────
+
+test("G4: the AI hub (seen by individuals) no longer promises that the models cite the texts", () => {
+  const hub = source("app/ai/_hub/AiHub.tsx");
+  assert.doesNotMatch(hub, /تستشهد|يستشهد|and cite them/);
+  assert.match(hub, /descAr: "نماذج لغوية متقدمة تعتمد نصوص الأنظمة السعودية مصدراً\."/);
+  assert.match(hub, /descEn: "Advanced language models that take Saudi statutory texts as their source\."/);
+});
+
+test("G4: the assignee's heading over the summary says the client consented, in the brief's words", () => {
+  const ctx = source("lib/services/requestAiContext.ts");
+  assert.match(ctx, /export const AI_CONTEXT_HEADING_AR = "ملخص سؤال العميل وإجابته \(أُرفق بموافقة العميل\)";/);
+  assert.doesNotMatch(ctx, /أرفقه بموافقته/);
+});
