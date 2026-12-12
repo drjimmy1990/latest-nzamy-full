@@ -17,6 +17,7 @@ import { LIB_QUERIES_TIMEOUT_MS } from "./runCore.ts";
 import { REQUEST_SUMMARY_PATH, REQUEST_SUMMARY_TIMEOUT_MS } from "../services/requestPublicSummaryModel.ts";
 import { COMMUNITY_REVIEW_PATH, COMMUNITY_REVIEW_TIMEOUT_MS, readAiVerdict } from "../community/aiReview.ts";
 import { toLegalDrafterV2Workflow } from "../../../n8n/ai/legalDrafterV2.mjs";
+import { FULL_ANSWER_TYPES } from "./answerPresentation.ts";
 
 type Item = { json: Record<string, any> };
 type Node = Record<string, any>;
@@ -1838,4 +1839,34 @@ test("Claude (10 Dec): image/jpg (the app's list accepts it) goes as image/jpeg;
     content.map((b) => `${b.type}:${b.source?.media_type ?? ""}`),
     ["image:image/jpeg", "image:image/png", "text:"],
   );
+});
+
+// Owner v3 (09 item 3): the app shows anyone who is not positively a FULL_ANSWER_TYPES
+// account a practical answer with no article or principle text. The quick answer and
+// the simplified contract tell the model the same, so it does not quote a text inline
+// (the app strips markers and sources, but cannot tell a quoted article from other words).
+const NO_QUOTE = /لا تنقل[^.؛]*نص أي مادة[^.؛]*حرفياً/;
+test("owner v3 09/3: quick-answer and simple-contract ask for no quoted text exactly where the app shows the practical answer", () => {
+  const qa = (actor: unknown) => runCode(def("quick-answer").build, { ...pkg("quick-answer", { question: "س" }), actor })[0].json.system as string;
+  const sc = (actor: unknown) =>
+    runCode(def("simple-contract").build, { ...pkg("simple-contract", { type: "rent", fields: [{ label: "المؤجر", value: "أ" }] }), actor })[0].json.content as string;
+  for (const actor of [{ role: "individual" }, { role: "" }, { role: null }, {}, undefined, { role: "visitor" }]) {
+    const label = JSON.stringify(actor ?? null);
+    assert.match(qa(actor), NO_QUOTE, `quick-answer ${label}`);
+    assert.match(qa(actor), /إجابة عملية مبسّطة/, `quick-answer ${label}`);
+    assert.match(sc(actor), NO_QUOTE, `simple-contract ${label}`);
+  }
+  // The same list as the app: every type that keeps the texts gets the prompt unchanged.
+  for (const role of FULL_ANSWER_TYPES) {
+    assert.doesNotMatch(qa({ role, practice_kind: null, display_name: null }), NO_QUOTE, `quick-answer ${role}`);
+    assert.doesNotMatch(sc({ role, practice_kind: null, display_name: null }), NO_QUOTE, `simple-contract ${role}`);
+  }
+  // The rest of each prompt stays: the quick answer still cites [S#] (the app keeps them in the background).
+  assert.match(qa({ role: "individual" }), /ضع معرّف مصدره بين قوسين مربعين/);
+  assert.match(sc({ role: "individual" }), /cited/);
+  // Both exported files carry it.
+  for (const tool of ["quick-answer", "simple-contract"]) {
+    const file = readFileSync(new URL(`../../../n8n/ai/${tool}.json`, import.meta.url), "utf8");
+    assert.ok(file.includes("نص أي مادة"), `${tool}.json is exported with the rule`);
+  }
 });
