@@ -10,6 +10,11 @@
  *     submitted;
  *   - a 100 % code on a licence-gated plan: licenceFreeCodeDecision refuses a
  *     held licence (pending or not submitted).
+ *   - v3b (owner package v3, N-07): the month is once per lawyer — the
+ *     redemption refuses a lawyer who already took the welcome offer (a
+ *     LAWYER30 redemption or the paid claim) and one with a running library;
+ *     the page passes those facts (readWelcomeOfferFacts), and without them
+ *     (a failed read) the note is the condition, never «فوراً».
  * So the note is the server's own answer for this account: the promise only
  * to whom it will be granted, else the condition and the step (and the
  * verification link where there is one). The server rules are unchanged; the
@@ -19,6 +24,7 @@
  * `node --test` loads it and the browser bundle stays free of server reads.
  */
 import {
+  LIBRARY_TRIAL_ACTIVE_AR,
   LIBRARY_TRIAL_ARTICLE18_AR,
   LIBRARY_TRIAL_NOTE_AR,
   LIBRARY_TRIAL_VERIFY_AR,
@@ -27,6 +33,7 @@ import {
   libraryTrialState,
 } from "../library/libraryTrialCore.ts";
 import { FREE_ACTIVATION_NOTE_AR } from "./checkoutView.ts";
+import { LAWS_OFFER_ALREADY_AR } from "../campaigns/lawsOfferCheckout.ts";
 import type { LicencePurchaseDecision } from "./licenceGate.ts";
 
 /** One note: its words, the verification step's link (or null), and whether it activates now. */
@@ -48,13 +55,24 @@ export const LIBRARY_TRIAL_CONDITION_AR =
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
+/** The welcome offer's claim facts the note needs (campaignLadder WelcomeOfferFacts). */
+export interface WelcomeClaimFacts {
+  /** A LAWYER30 redemption or a laws_offer_claims row: the offer is once per lawyer. */
+  claimed: boolean;
+  /** A running library grant of any kind. */
+  libraryOpen: boolean;
+}
+
 /**
  * The free month's note for this account (its lawyer_profiles row, or null
- * when it has none) — the redemption's order: Article 18, then the licence.
+ * when it has none) — the redemption's order: Article 18, then the licence,
+ * then once per lawyer, then a running library. `welcome` null / absent
+ * (not read, or the read failed): the condition, never «فوراً».
  */
 export function libraryTrialNoteFor(
   userType: string | null,
   lawyer: { practice_kind?: unknown; verification_status?: unknown } | null,
+  welcome?: WelcomeClaimFacts | null,
 ): FreeActivationNote {
   const status = str(lawyer?.verification_status);
   const state = libraryTrialState(
@@ -68,6 +86,9 @@ export function libraryTrialNoteFor(
       ? { text: LIBRARY_TRIAL_VERIFY_PENDING_AR, verifyHref: null, now: false }
       : { text: LIBRARY_TRIAL_VERIFY_AR, verifyHref: LIBRARY_TRIAL_VERIFY_HREF, now: false };
   }
+  if (!welcome) return { text: LIBRARY_TRIAL_CONDITION_AR, verifyHref: null, now: false };
+  if (welcome.claimed) return { text: LAWS_OFFER_ALREADY_AR, verifyHref: null, now: false };
+  if (welcome.libraryOpen) return { text: LIBRARY_TRIAL_ACTIVE_AR, verifyHref: null, now: false };
   return { text: LIBRARY_TRIAL_NOTE_AR, verifyHref: null, now: true };
 }
 
