@@ -328,7 +328,7 @@ export interface LadderItem {
 export interface LadderView {
   /** In ladder order. */
   items: LadderItem[];
-  /** The plain paid library link: nothing current and no library open. */
+  /** The plain paid library link: nothing current, nothing active (a founder seat includes the library) and no library open. */
   fallback: LadderCta | null;
 }
 
@@ -346,7 +346,10 @@ export function ladderView(reply: LadderReply | null | undefined): LadderView | 
   });
   return {
     items,
-    fallback: at < 0 && !reply.libraryOpen ? { label: LIBRARY_SUBSCRIBE_AR, href: LIBRARY_SUBSCRIBE_HREF } : null,
+    fallback:
+      at < 0 && !reply.libraryOpen && !reply.steps.some((s) => s.state === "active")
+        ? { label: LIBRARY_SUBSCRIBE_AR, href: LIBRARY_SUBSCRIBE_HREF }
+        : null,
   };
 }
 

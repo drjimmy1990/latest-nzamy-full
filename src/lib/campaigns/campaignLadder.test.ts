@@ -532,3 +532,11 @@ test("on «العروض» the offer-backed steps are dropped at RENDER time: the
   assert.deepEqual(visibleLadderItems(v2, "offers").map((i) => [i.kind, i.step.key]), [["line", WELCOME_STEP_KEY]]);
   assert.equal(v2.fallback, null);
 });
+
+test("a founder seat (active or awaiting the licence) is never told to buy the library: no fallback link while any step is active", () => {
+  const seat = ladderView(ladder(facts(DEC_12, { gate: { ok: false, error: "already_claimed" }, claimed: true, viewer: { ...VERIFIED, founderSeat: true } })));
+  assert.ok(seat);
+  assert.equal(step(ladder(facts(DEC_12, { viewer: { ...VERIFIED, founderSeat: true } })), FOUNDER_STEP_KEY).state, "active");
+  assert.equal(seat.fallback, null);
+  assert.deepEqual(seat.items.map((i) => [i.kind, i.step.key]), [["line", WELCOME_STEP_KEY]]);
+});
