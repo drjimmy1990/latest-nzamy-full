@@ -67,7 +67,10 @@ export type OfficeFeature =
   | "invoices"
   | "reports"
   | "contracts"
-  | "finance";
+  | "finance"
+  // 2026-12-13 (user decision, reversing ق٢٦-٥ for AI): an office's professional
+  // AI tools (src/lib/ai/officeAiGate.ts) — refused by the run path, not a write.
+  | "ai";
 
 const FEATURE_AR: Readonly<Record<OfficeFeature, string>> = Object.freeze({
   team: "إدارة الفريق والمقاعد",
@@ -81,6 +84,7 @@ const FEATURE_AR: Readonly<Record<OfficeFeature, string>> = Object.freeze({
   reports: "التقارير وكشوف الأتعاب",
   contracts: "العقود",
   finance: "الحسابات المالية للمكتب",
+  ai: "أدوات الذكاء الاصطناعي المهنية",
 });
 
 /** The plan phrase for an audience: «باقة «إدارة المكتب»» / the firm plans / both. */

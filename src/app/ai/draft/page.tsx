@@ -29,7 +29,7 @@ import { CONSULTANT_BLOCKED_MESSAGE } from "@/lib/auth/practiceKind";
 import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
 import BriefReviewTab from "./_BriefReviewTab";
 import AILoading from "../loading";
-import { LicenceRequiredNotice, useToolLicenceGate } from "@/components/ai/LicenceRequiredNotice";
+import { LicenceRequiredNotice, OfficePlanAiNotice, useToolLicenceGate } from "@/components/ai/LicenceRequiredNotice";
 import { drafterLicenceTool } from "./_licence";
 import { DRAFT_TABS, DRAFT_TAB_LABELS_AR, draftTabFor, draftTabHref, type DraftTab } from "./_tab";
 import { splitAiReadable } from "@/components/ai/aiReadable";
@@ -150,6 +150,7 @@ function DrafterLicenceGate({ children }: { children: ReactNode }) {
   // it out once a lawyer's licence check starts would mount it twice and flash the wizard.
   if (user.loading) return <AILoading />;
   if (licence.state === "required") return <LicenceRequiredNotice verifyHref={licence.verifyHref} userType={user.userType} />;
+  if (licence.state === "office_plan") return <OfficePlanAiNotice linkHref={licence.linkHref} />;
   if (licence.state === "unknown") return <AILoading />;
   return <>{children}</>;
 }

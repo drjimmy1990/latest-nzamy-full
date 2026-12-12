@@ -11,6 +11,7 @@ import {
   LICENCE_REQUIRED_TOOLS_AR,
   LICENCE_VERIFY_HREF,
 } from "@/lib/auth/verifiedProvider";
+import { officePlanRefusalBody } from "@/lib/auth/officePlan";
 
 /**
  * Owner س٢١٤ (25 Nov 2026, batch l16): a lawyer's or a firm's drafting AI
@@ -28,7 +29,11 @@ import {
  * (useAiRun → LICENCE_REQUIRED_EVENT).
  */
 
-export type LicenceGate = { state: "unknown" | "ok" } | { state: "required"; verifyHref: string | null };
+export type LicenceGate =
+  | { state: "unknown" | "ok" }
+  | { state: "required"; verifyHref: string | null }
+  // 2026-12-13 (user decision): an office with no paid office plan, on a tool outside its free plan.
+  | { state: "office_plan"; linkHref: string };
 
 export function useLicenceGate(pathname: string, userType: string | null | undefined, enabled: boolean): LicenceGate {
   return useToolLicenceGate(lawyerOnlyAiTool(pathname), userType, enabled);
@@ -48,7 +53,14 @@ export function useToolLicenceGate(toolId: string | null, userType: string | nul
     let live = true;
     void readToolStatus(tool).then((status) => {
       if (!live) return;
-      setAnswer({ tool, gate: status.licence ? { state: "required", verifyHref: status.licence.verifyHref } : { state: "ok" } });
+      setAnswer({
+        tool,
+        gate: status.licence
+          ? { state: "required", verifyHref: status.licence.verifyHref }
+          : status.officePlan
+            ? { state: "office_plan", linkHref: status.officePlan.linkHref }
+            : { state: "ok" },
+      });
     });
     return () => {
       live = false;
@@ -91,6 +103,38 @@ export function LicenceRequiredNotice({ verifyHref, userType }: { verifyHref: st
     <div dir="rtl" className="p-5 md:p-7 max-w-2xl mx-auto">
       <div className={`rounded-2xl border p-6 space-y-3 ${isDark ? "bg-zinc-900 border-white/[0.06]" : "bg-white border-zinc-200/70"}`}>
         <Body verifyHref={verifyHref} firm={userType === "firm"} isDark={isDark} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 2026-12-13 (user decision, reversing owner ق٢٦-٥ for AI): an office with no
+ * paid office plan keeps the advisor (quick answer + assistant) and the library
+ * assistant; the other professional tools say why, with the prices link.
+ * Display only — the run path refuses either way (runCore officeLocked).
+ */
+export function OfficePlanAiNotice({ linkHref }: { linkHref: string }) {
+  const { isDark } = useTheme();
+  const refusal = officePlanRefusalBody("ai", "firm");
+  return (
+    <div dir="rtl" className="p-5 md:p-7 max-w-2xl mx-auto">
+      <div className={`rounded-2xl border p-6 space-y-3 ${isDark ? "bg-zinc-900 border-white/[0.06]" : "bg-white border-zinc-200/70"}`}>
+        <p role="status" className={`text-[15px] font-bold ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>
+          هذه الأداة ضمن باقة المكتب
+        </p>
+        <p className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{refusal.error}</p>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Link href={linkHref} className="inline-flex items-center rounded-xl bg-[#0B3D2E] px-4 py-2 text-[12px] font-bold text-white">
+            {refusal.linkLabel}
+          </Link>
+          <Link
+            href="/ai/assistant?mode=quick"
+            className={`inline-flex items-center rounded-xl border px-4 py-2 text-[12px] font-bold ${isDark ? "border-white/[0.1] text-zinc-300" : "border-zinc-200 text-zinc-700"}`}
+          >
+            سؤال قانوني سريع
+          </Link>
+        </div>
       </div>
     </div>
   );

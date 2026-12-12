@@ -42,11 +42,17 @@ export async function readToolUsable(
 export interface ToolStatusAnswer {
   usable: boolean;
   licence: { verifyHref: string | null } | null;
+  /**
+   * 2026-12-13: set only when the server said the account is an office with no
+   * paid office plan (reason office_plan) — with the prices link (a foreign or
+   * missing link falls back to /pricing). Absent otherwise.
+   */
+  officePlan?: { linkHref: string };
 }
 
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 type Waiter = (ms: number) => Promise<void>;
-type StatusBody = { usable?: unknown; reason?: unknown; verifyHref?: unknown } | null;
+type StatusBody = { usable?: unknown; reason?: unknown; verifyHref?: unknown; linkHref?: unknown } | null;
 
 /** The route's reply: its HTTP status and parsed body (one more ask after a 429). Throws on a network error. */
 async function fetchToolStatus(tool: string, fetchImpl: Fetcher, wait: Waiter): Promise<{ status: number; body: StatusBody }> {
@@ -75,6 +81,7 @@ export async function readToolStatus(
     if (status !== 200) return no;
     if (body?.usable === true) return { usable: true, licence: null };
     if (body?.reason === "licence") return { usable: false, licence: { verifyHref: sameSiteHref(body.verifyHref) } };
+    if (body?.reason === "office_plan") return { usable: false, licence: null, officePlan: { linkHref: sameSiteHref(body.linkHref) ?? "/pricing" } };
     return no;
   } catch {
     return no;
@@ -90,7 +97,7 @@ export async function readToolStatus(
  * `unavailable` — never a verdict about the tool. `verifyHref` only with the
  * licence reason, and only a same-site path.
  */
-export type ToolAccessReason = "role" | "consultant_blocked" | "licence" | "tool_off" | "unavailable" | "signed_out";
+export type ToolAccessReason = "role" | "consultant_blocked" | "licence" | "office_plan" | "tool_off" | "unavailable" | "signed_out";
 
 export interface ToolAccess {
   usable: boolean;
@@ -98,7 +105,7 @@ export interface ToolAccess {
   verifyHref: string | null;
 }
 
-const SERVER_REASONS: ReadonlySet<string> = new Set(["role", "consultant_blocked", "licence", "tool_off", "unavailable"]);
+const SERVER_REASONS: ReadonlySet<string> = new Set(["role", "consultant_blocked", "licence", "office_plan", "tool_off", "unavailable"]);
 
 export async function readToolAccess(
   tool: string,

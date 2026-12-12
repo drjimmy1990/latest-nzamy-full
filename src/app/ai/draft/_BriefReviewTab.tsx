@@ -62,7 +62,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import ConsultantGate from "@/components/dashboard/ConsultantGate";
 import LawyerOnlyToolNotice from "@/components/ai/LawyerOnlyToolNotice";
-import { LicenceRequiredNotice, useLicenceGate } from "@/components/ai/LicenceRequiredNotice";
+import { LicenceRequiredNotice, OfficePlanAiNotice, useLicenceGate } from "@/components/ai/LicenceRequiredNotice";
 import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
 import AILoading from "../loading";
 import { BRIEF_REVIEW_HREF } from "./_tab";
@@ -109,6 +109,7 @@ function LawyerReviewGate({ children }: { children: ReactNode }) {
   if (user.loading) return <AILoading />;
   if (lawyerOnlyRefused) return <LawyerOnlyToolNotice userType={user.userType} />;
   if (licence.state === "required") return <LicenceRequiredNotice verifyHref={licence.verifyHref} userType={user.userType} />;
+  if (licence.state === "office_plan") return <OfficePlanAiNotice linkHref={licence.linkHref} />;
   if (licence.state === "unknown") return <AILoading />;
   return <>{children}</>;
 }

@@ -150,3 +150,24 @@ test("note 1: readToolUsable / readToolStatus answer exactly as before (the othe
   assert.deepEqual(await readToolStatus("library-assistant", reply(200, { usable: false, reason: "tool_off" })), { usable: false, licence: null });
   assert.equal(await readToolUsable("library-assistant", reply(200, { usable: false, reason: "role" })), false);
 });
+
+// ── 2026-12-13: the free office's reason ─────────────────────────────────────
+
+test("2026-12-13: the office reason comes through with the prices link (a foreign link falls back to it)", async () => {
+  const { readToolStatus, readToolAccess } = await import("./toolStatusClient.ts");
+  assert.deepEqual(await readToolStatus("case-brief", reply(200, { usable: false, reason: "office_plan", linkHref: "/pricing" })), {
+    usable: false,
+    licence: null,
+    officePlan: { linkHref: "/pricing" },
+  });
+  assert.deepEqual((await readToolStatus("case-brief", reply(200, { usable: false, reason: "office_plan", linkHref: "https://evil.example" }))).officePlan, {
+    linkHref: "/pricing",
+  });
+  assert.deepEqual(await readToolStatus("case-brief", reply(403, { usable: false, reason: "office_plan" })), { usable: false, licence: null });
+  const noWait = async () => {};
+  assert.deepEqual(await readToolAccess("brief-check", reply(200, { usable: false, reason: "office_plan", linkHref: "/pricing" }), noWait), {
+    usable: false,
+    reason: "office_plan",
+    verifyHref: null,
+  });
+});

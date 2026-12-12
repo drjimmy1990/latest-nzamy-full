@@ -51,6 +51,8 @@ import { CONSULTANT_BLOCKED_MESSAGE, CONSULTANT_RESERVED_MESSAGE, type PracticeK
 import { CONSULTANT_PLEADING_TOOL_IDS } from "../auth/consultantScope.ts";
 import { resolveToolRuntime, toolAvailability, toolNeedsLicence, toolRoleRefusal } from "./aiToolsConfig.ts";
 import { licenceRefusalBody, type VerifiedProviderDecision } from "../auth/verifiedProvider.ts";
+import { officePlanRefusalBody, OFFICE_PLAN_UNAVAILABLE_AR, type OfficeGateDecision } from "../auth/officePlan.ts";
+import { toolNeedsOfficePlan } from "./officeAiGate.ts";
 import type { N8nCall, N8nOutcome } from "./n8nClient.ts";
 import {
   cleanQueries,
@@ -273,6 +275,17 @@ export interface StartRunDeps {
    * is the 503.
    */
   verifiedProvider?: (userId: string, userType: string) => Promise<VerifiedProviderDecision>;
+  /**
+   * 2026-12-13 (user decision, reversing owner ق٢٦-٥ for AI): has this office
+   * no paid office plan? Asked only for an office account (user_type firm) and
+   * a tool outside its free plan (officeAiGate.toolNeedsOfficePlan), after the
+   * licence and before the mode, the input and any charge. The routes pass
+   * officeAiGate.readOfficeAiGate (office_features_locked, service client).
+   * "locked" is 403 office_plan_required with the prices link; "unavailable"
+   * or a throw is 503 — fail closed; a missing function is allowed, as the
+   * office write gate.
+   */
+  officeLocked?: (userId: string) => Promise<OfficeGateDecision>;
 }
 
 export type ProgressReporter = (runId: string, userId: string, events: ProgressEvent[]) => void;
@@ -899,6 +912,17 @@ export async function startRunWith(
         ? { status: 403, body: licenceRefusalBody(actor.userType) }
         : { status: 503, body: { error: decision.error, code: "unavailable" } };
     }
+  }
+  // 2026-12-13: an office's professional tools wait for a paid office plan.
+  if (!isAdmin && deps.officeLocked && toolNeedsOfficePlan(spec.id, actor.userType)) {
+    let gate: OfficeGateDecision;
+    try {
+      gate = await deps.officeLocked(actor.userId);
+    } catch {
+      gate = "unavailable";
+    }
+    if (gate === "locked") return { status: 403, body: officePlanRefusalBody("ai", "firm") };
+    if (gate === "unavailable") return { status: 503, body: { error: OFFICE_PLAN_UNAVAILABLE_AR, code: "unavailable" } };
   }
 
   const runtime = resolveToolRuntime(spec, await readAiToolsSetting(admin));

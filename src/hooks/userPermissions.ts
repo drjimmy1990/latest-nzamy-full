@@ -50,8 +50,11 @@ const PERMISSIONS: Record<string, Record<UserTier, UserPermission[]>> = {
     ai:         ["ai:consult", "ai:quick-answer", "ai:draft", "ai:contracts", "ai:analyze", "ai:brief-check", "ai:fee-calculator", "dashboard:team"],
     pro:        ["ai:consult", "ai:quick-answer", "ai:draft", "ai:contracts", "ai:analyze", "ai:brief-check", "ai:fee-calculator", "ai:wargaming", "ai:analyze-strength", "ai:legal-opinion", "ai:monitor", "ai:procedures", "ai:secretary", "ai:report-generator", "ai:corp:clm", "ai:corp:compliance", "ai:corp:advisor", "ai:corp:hr", "dashboard:team", "dashboard:finance", "dashboard:analytics", "dashboard:hrm", "cases:assign"],
     max:        ["ai:consult", "ai:quick-answer", "ai:draft", "ai:contracts", "ai:analyze", "ai:brief-check", "ai:fee-calculator", "ai:wargaming", "ai:analyze-strength", "ai:legal-opinion", "ai:monitor", "ai:procedures", "ai:secretary", "ai:report-generator", "ai:corp:clm", "ai:corp:compliance", "ai:corp:advisor", "ai:corp:hr", "dashboard:team", "dashboard:finance", "dashboard:analytics", "dashboard:hrm", "cases:assign"],
-    corp:       [],
-    enterprise: [],
+    // 2026-12-13: the plans an office buys today — firm-basic «مكتب المحاماة» (tier corp)
+    // and firm-enterprise «شركة المحاماة» (tier enterprise) — were empty here, so a paying
+    // office saw almost no AI card. AI cards only: the office pages keep their own gate.
+    corp:       LAWYER_AI_PERMISSIONS,
+    enterprise: LAWYER_AI_PERMISSIONS,
   },
   corporate: {
     free:       ["ai:consult"],

@@ -19,7 +19,7 @@ import MicroDashboardLayout from "@/app/dashboard/micro/layout";
 import ProviderDashboardLayout from "@/app/dashboard/provider/layout";
 import LawyerOnlyToolNotice from "@/components/ai/LawyerOnlyToolNotice";
 import AdminToolsNotice from "@/components/ai/AdminToolsNotice";
-import { LicenceRequiredBanner, LicenceRequiredNotice, useLicenceGate } from "@/components/ai/LicenceRequiredNotice";
+import { LicenceRequiredBanner, LicenceRequiredNotice, OfficePlanAiNotice, useLicenceGate } from "@/components/ai/LicenceRequiredNotice";
 import { canSeeLawyerTools, isLawyerOnlyAiHref } from "@/lib/ai/lawyerOnlyTools";
 import TermsReacceptGate from "@/components/legal/TermsReacceptGate";
 import TopUpModalHost from "@/components/payments/TopUpModalHost";
@@ -117,6 +117,8 @@ function AIShell({ children: content }: { children: React.ReactNode }) {
     <LawyerOnlyToolNotice userType={user.userType} />
   ) : licence.state === "required" ? (
     <LicenceRequiredNotice verifyHref={licence.verifyHref} userType={user.userType} />
+  ) : licence.state === "office_plan" ? (
+    <OfficePlanAiNotice linkHref={licence.linkHref} />
   ) : licence.state === "unknown" ? (
     <AILoading />
   ) : (
