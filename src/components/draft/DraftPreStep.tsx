@@ -69,8 +69,9 @@ export function DraftPreStep({ onStartDraft, initialMode = "", onOpenReview }: D
             items ٨٧/٨٨) because it showed a fake "processing" delay over
             MOCK_PARAS as an AI reading of the client's memo. It is back as the
             way into the review tab of this page (l28 item F; the old
-            /ai/brief-check), which places a real order the TEAM fulfils (owner
-            decision, registry Q77) — no delay, no mock output. */}
+            /ai/brief-check), the AI review only since owner package v3 (the
+            brief-check run; the team order of registry Q77 is gone) — no delay,
+            no mock output. */}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
 
           {/* A — صياغة جديدة */}
@@ -150,13 +151,13 @@ export function DraftPreStep({ onStartDraft, initialMode = "", onOpenReview }: D
             <div className="relative space-y-2">
               <p className={`font-bold text-[17px] ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>مراجعة وتدقيق مذكرة</p>
               <p className={`text-[13px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-                ارفع مذكرتك ويراجعها فريق نظامي: تقرير بالثغرات أو تنقيح كامل
+                ارفع مذكرتك ليراجعها الذكاء الاصطناعي: الثغرات مع تصحيح مقترح، والتحقق من كل مادة تستشهد بها
               </p>
             </div>
 
             {/* Features */}
             <div className="relative flex flex-wrap gap-2 mt-5">
-              {["رفع المذكرة", "تحديد صفة الموكل", "تقرير بالثغرات أو تنقيح كامل", "مراجعة محكّمة من فريق نظامي"].map(f => (
+              {["رفع المذكرة", "تحديد صفة الموكل", "الثغرات مع تصحيح مقترح", "التحقق من المواد في المكتبة"].map(f => (
                 <span key={f} className={`text-[10px] font-semibold px-2.5 py-1 rounded-full border ${
                   isDark
                     ? "border-amber-700/30 text-amber-400 bg-amber-900/20"

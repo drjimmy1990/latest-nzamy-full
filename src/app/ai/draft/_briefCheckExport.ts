@@ -6,10 +6,12 @@
  * (_BriefCheckReport.tsx, CitationCheckList.tsx); _briefCheckExport.test.ts
  * holds the two together. The points charged stay on the screen, off the paper.
  *
- * Pure and import-free (types only), so `node --test` runs it.
+ * Pure: its one runtime import is _briefReviewView.ts (pure and import-free,
+ * the screen's heading), so `node --test` runs it.
  */
 import type { BriefCheckReport } from "./_BriefCheckReport";
 import type { CitationVerdict } from "../../../components/ai/CitationCheckList";
+import { briefFindingsHeadingAr } from "./_briefReviewView.ts";
 
 /** The screen's own name for the gaps report (BRIEF_REVIEW_SCOPES gaps_report `short`). */
 export const BRIEF_CHECK_EXPORT_TITLE = "تقرير بثغرات المذكرة";
@@ -44,7 +46,8 @@ export function briefCheckReportText(report: BriefCheckReport): string {
     (a, b) => (a.severity ? ORDER[a.severity] : 3) - (b.severity ? ORDER[b.severity] : 3),
   );
   const parts = [`الخلاصة\n${report.summary}`];
-  const head = `الثغرات (${findings.length.toLocaleString("ar-SA")})`;
+  // The screen's heading (owner package v3, memo review; fix pass H4): «أهم ما يحتاج معالجتك (n)».
+  const head = briefFindingsHeadingAr(findings.length);
   if (findings.length === 0) parts.push(`${head}\nلم تُرصد ثغرات.`);
   else {
     parts.push(head);

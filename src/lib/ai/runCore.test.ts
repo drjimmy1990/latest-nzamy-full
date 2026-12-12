@@ -1689,10 +1689,11 @@ test("س٢١٤: a verified lawyer goes on to the next check; a failed or thrown 
   }
 });
 
-test("س٢١٤: which tools wait for the licence — the drafting tools only; never an analysis tool or one a client may run too", async () => {
+test("س٢١٤: which tools wait for the licence — the drafting tools and the memo review; never one a client may run too", async () => {
   const { toolNeedsLicence } = await import("./aiToolsConfig.ts");
   const gated = Object.values(AI_TOOLS).filter((t) => toolNeedsLicence(t)).map((t) => t.id).sort();
   assert.deepEqual(gated, [
+    "brief-check", // owner package v3 (memo review): «لا تجاوز لشرط الرخصة» — the one analysis tool that waits for it
     "communicate",
     "contract-drafter",
     "contract-negotiator",

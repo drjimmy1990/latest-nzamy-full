@@ -2,7 +2,8 @@
  * l28 Track M item F (owner ٩): «الصائغ القانوني» has two tabs —
  *   - «صياغة مذكرة جديدة»: the drafter, as it was;
  *   - «مراجعة وفحص ثغرات مذكرة PDF»: what /ai/brief-check was — the brief-check
- *     report (tool id brief-check, unchanged) and the team's memo-review order.
+ *     report (tool id brief-check, unchanged) — the AI review only since owner
+ *     package v3 (the team's memo-review order is refused by the route).
  * ?tab=review opens the second; anything else, the first. /ai/brief-check answers
  * 308 to BRIEF_REVIEW_HREF (next.config.ts), its query kept.
  *
@@ -18,7 +19,7 @@ export const DRAFT_TAB_LABELS_AR: Readonly<Record<DraftTab, string>> = {
   review: "مراجعة وفحص ثغرات مذكرة PDF",
 };
 
-/** The review tab's address: the hub card, the quick tile, the order's sourcePath and the redirect's target. */
+/** The review tab's address: the hub card, the quick tile, the sign-in return and the redirect's target. */
 export const BRIEF_REVIEW_HREF = "/ai/draft?tab=review";
 
 export function draftTabFor(param: string | null | undefined): DraftTab {

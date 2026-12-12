@@ -73,8 +73,9 @@ export interface AiToolSpec {
    * output is a document the lawyer files, signs or sends (a pleading, a
    * contract, an opinion, a formal letter). It runs only once the account's
    * licence is verified (aiToolsConfig.toolNeedsLicence, runCore). The
-   * analysis tools (case brief, simulator, strength, memo check, assistant,
-   * board card) do not carry it. Never on a tool open to individuals.
+   * analysis tools (case brief, simulator, strength, assistant, board card) do
+   * not carry it — except the memo review (brief-check), by the owner's rule in
+   * package v3 (memo review). Never on a tool open to individuals.
    */
   licenceRequired?: true;
   /**
@@ -2329,6 +2330,9 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     roles: LAWYER_FIRM_ROLES,
     // CONSULTANT_BLOCKED_PREFIXES has /ai/brief-check (Art. 18).
     consultantBlocked: true,
+    // Owner package v3 (memo review): «المطلوب فحص الأهلية قبل إدخال البيانات… لا
+    // تجاوز لشرط الرخصة» — the review tab's LawyerReviewGate and the run path ask for it.
+    licenceRequired: true,
     price: () => BRIEF_CHECK_PRICE,
     dailyLimit: 5,
     defaultMode: "off",

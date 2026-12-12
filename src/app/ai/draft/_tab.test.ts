@@ -23,7 +23,6 @@ import { LAWYER_ONLY_AI_PAGES, canSeeLawyerTools, isLawyerOnlyAiHref, lawyerOnly
 import { CONSULTANT_BLOCKED_PREFIXES, isConsultantBlockedPath } from "../../../lib/auth/practiceKind.ts";
 import {
   BRIEF_REVIEW_ROLE_REFUSAL_AR,
-  BRIEF_REVIEW_SOURCE_PATH,
   briefReviewOrderAllowed,
 } from "../../../lib/services/briefReviewOrder.ts";
 import { hubCardsFor, type HubUser } from "../_hub/hubCards.ts";
@@ -52,9 +51,9 @@ test("switching tabs keeps the rest of the query (?mode=, ?from=, ?use=)", () =>
   assert.equal(draftTabHref("draft", "?use=free-memo&tab=review"), "/ai/draft?use=free-memo");
 });
 
-test("the tool id stays brief-check: its page, the order's sourcePath and the external clients", () => {
+test("the tool id stays brief-check: its page and the external clients", () => {
   assert.equal(AI_TOOL_PAGES["brief-check"], BRIEF_REVIEW_HREF);
-  assert.equal(BRIEF_REVIEW_SOURCE_PATH, BRIEF_REVIEW_HREF, "new orders name the new address; old rows are untouched");
+  // Owner package v3 (memo review): no new team order names a sourcePath any more (briefReviewOrderRefusal).
   assert.ok(read("lib/ext/extRuns.ts").includes('new Set(["brief-check"])'));
   assert.ok(readFileSync(join(process.cwd(), "mcp/nezamy-client/src/schemas.ts"), "utf8").includes('"brief-check"'));
 });
@@ -147,7 +146,8 @@ test("the page: two tabs from the URL, the drafter kept mounted, the review body
   assert.ok(tab.includes('useToolDraft("brief-check"'));
   assert.ok(tab.includes('ai.start("brief-check"'));
   assert.ok(tab.includes('<AiHistoryList isDark={isDark} tool="brief-check" recent />'));
-  assert.ok(tab.includes("buildBriefReviewOrderBody("), "the team order came with it");
+  // Owner package v3 (memo review): the AI review only — the team order is gone from the tab.
+  assert.ok(!tab.includes("buildBriefReviewOrderBody("), "no team order");
 
   // «مراجعة وتدقيق مذكرة» on the chooser switches tabs, for the same accounts as before.
   const pre = read("components/draft/DraftPreStep.tsx");
