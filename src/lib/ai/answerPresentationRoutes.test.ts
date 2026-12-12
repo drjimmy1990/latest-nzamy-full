@@ -107,16 +107,17 @@ test("the external API (MCP server / Word add-in): GET /ext/ai/runs/<id> strips 
   const one = read("ext/ai/runs/[id]/route.ts");
   assert.match(one, /from "@\/lib\/ai\/answerPresentation"/);
   assert.match(one, /readViewerPresentation\(admin, caller\.userId\)/);
-  assert.match(one, /toExtRunResponse\(presentRunFor\(row, row\.tool, presentation\)/);
+  assert.match(one, /presentRunFor\(toExtRunResponse\(data as ExtRunRow, rid\), row\.tool, presentation\)/);
   // POST's reply is built by toExtStartReply: run id, status and points only — no output, no citations.
   const start = toExtStartReply({ status: 200, body: { runId: "r-1", status: "succeeded", output: OLD_ROW().output, citations: OLD_ROW().citations } }, "q-1");
   assert.doesNotMatch(JSON.stringify(start), LEAK);
 });
 
 test("the external run reply of an individual's stored run carries no sources; a lawyer's keeps them", () => {
-  const ind = toExtRunResponse(presentRunFor(OLD_ROW(), "quick-answer", answerPresentationFor("individual")) as never, "q-1");
+  const ind = presentRunFor(toExtRunResponse(OLD_ROW() as never, "q-1"), "quick-answer", answerPresentationFor("individual"));
   assert.doesNotMatch(JSON.stringify(ind), LEAK);
-  const law = toExtRunResponse(presentRunFor(OLD_ROW(), "quick-answer", answerPresentationFor("lawyer")) as never, "q-1");
+  assert.deepEqual(ind.citations, []);
+  const law = presentRunFor(toExtRunResponse(OLD_ROW() as never, "q-1"), "quick-answer", answerPresentationFor("lawyer"));
   assert.match(JSON.stringify(law), /rent__art-12/);
 });
 

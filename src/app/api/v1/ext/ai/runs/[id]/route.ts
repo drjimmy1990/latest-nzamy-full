@@ -47,7 +47,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // Owner v3 (09 item 3): the token owner's type decides, as on the site — an individual's run
     // reaches the add-in with no markers, no citations and no source lists (fails closed).
     const presentation = await readViewerPresentation(admin, caller.userId);
-    return extJson(200, toExtRunResponse(presentRunFor(row, row.tool, presentation) as ExtRunRow, rid), rid);
+    return extJson(200, presentRunFor(toExtRunResponse(data as ExtRunRow, rid), row.tool, presentation), rid);
   } catch (err) {
     console.error("[ext/ai/runs/:id] threw:", (err as { name?: string } | null)?.name ?? "error");
     return extError(503, "unavailable", "تعذّر تحميل التشغيل الآن — حاول بعد قليل.", rid);
