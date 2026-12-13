@@ -6,6 +6,7 @@ import {
   LIBRARY_ACCOUNT_LOCKED_AR,
   LIBRARY_ACCOUNT_KEYS,
   LIBRARY_ACCOUNT_LABELS_AR,
+  LIBRARY_INDIVIDUAL_LOCKED_AR,
   LIBRARY_INDIVIDUAL_NEVER_OPEN_AR,
   LIBRARY_KEYS_NEVER_OPEN,
   type LibraryAccessMap,
@@ -244,7 +245,7 @@ export default function AdminLibraryAccessPage() {
           <section className="mb-6 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-5">
             <h2 className="mb-1 text-[14px] font-bold text-white">مفاتيح الأنواع</h2>
             <p className="mb-4 text-[11px] text-zinc-500">
-              رسالة الحساب المغلق: «{LIBRARY_ACCOUNT_LOCKED_AR}». المحامي العضو في مكتب يتبع نوع حسابه (محامٍ). المدير مفتوح دائماً.
+              رسالة الحساب المغلق: «{LIBRARY_ACCOUNT_LOCKED_AR}»، وللفرد: «{LIBRARY_INDIVIDUAL_LOCKED_AR}». المحامي العضو في مكتب يتبع نوع حسابه (محامٍ). المدير مفتوح دائماً.
             </p>
             <ul className="divide-y divide-white/[0.06]">
               {LIBRARY_ACCOUNT_KEYS.map((key) => {

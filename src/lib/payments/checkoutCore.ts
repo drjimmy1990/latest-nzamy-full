@@ -148,7 +148,7 @@ import {
 import { checkMinTopup } from "./minTopup.ts";
 import { readConsultantStanding } from "../auth/consultantScopeServer.ts";
 import { CONSULTANT_REFUSED_PLAN_ID_LIST } from "../pricing/audienceForUserType.ts";
-import { LIBRARY_ACCOUNT_LOCKED_AR, LIBRARY_ACCOUNT_LOCKED_CODE } from "../library/accountAccess.ts";
+import { LIBRARY_ACCOUNT_LOCKED_CODE, libraryAccountLockedMessageForUserType } from "../library/accountAccess.ts";
 import { isMissingPaymentsObject } from "./fulfillDecision.ts";
 import { MOYASAR_DISABLED_MESSAGE_AR } from "./moyasarConfig.ts";
 import {
@@ -627,7 +627,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
         } catch {
           open = false;
         }
-        if (!open) return { status: 403, body: { error: LIBRARY_ACCOUNT_LOCKED_AR, code: LIBRARY_ACCOUNT_LOCKED_CODE } };
+        if (!open) return { status: 403, body: { error: libraryAccountLockedMessageForUserType(userType), code: LIBRARY_ACCOUNT_LOCKED_CODE } };
       }
       // the listed net it is worth (no launch price exists on a library pass; nothing is charged)
       if (!known.onSale) return fail(410, NOT_FOR_SALE_AR);
@@ -673,7 +673,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     } catch {
       open = false;
     }
-    if (!open) return { status: 403, body: { error: LIBRARY_ACCOUNT_LOCKED_AR, code: LIBRARY_ACCOUNT_LOCKED_CODE } };
+    if (!open) return { status: 403, body: { error: libraryAccountLockedMessageForUserType(userType), code: LIBRARY_ACCOUNT_LOCKED_CODE } };
   }
   if (!buyerAllowed(known, userType)) return fail(403, AUDIENCE_REFUSED_AR);
   // 2c (l14 integration, owner 23 Nov: «المستشار المستقل = المكتبة فقط»). An

@@ -156,7 +156,7 @@ export function clampLibraryAccessDecision(decision: LibraryAccessDecision): Lib
 
 /** v3: an exception that would open the library to an individual is refused (null = may be saved). */
 export function overrideRefusalFor(userType: unknown, allowed: boolean): string | null {
-  return allowed && userType === "individual" ? LIBRARY_INDIVIDUAL_NEVER_OPEN_AR : null;
+  return allowed && libraryAccountKey(userType, null) === "individual" ? LIBRARY_INDIVIDUAL_NEVER_OPEN_AR : null;
 }
 
 /**
@@ -192,6 +192,17 @@ export function overrideEndFromRow(row: unknown): OverrideEnd {
 /** The body of a locked answer (403); the individual gets his own message (v3). */
 export function libraryAccountLockedBody(accountKey?: unknown): { error: string; code: string; libraryAccountLocked: true } {
   return { error: libraryAccountLockedMessage(accountKey), code: LIBRARY_ACCOUNT_LOCKED_CODE, libraryAccountLocked: true };
+}
+
+/** The lock message for a profile's user_type (where only the type is at hand: checkout, coupons). */
+export function libraryAccountLockedMessageForUserType(userType: unknown): string {
+  return libraryAccountLockedMessage(libraryAccountKey(userType, null));
+}
+
+/** A locked refusal's own message (the server's, for the account's type), else the owner's sentence. */
+export function lockedRefusalMessage(body: unknown): string {
+  const e = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+  return typeof e === "string" && e.trim() !== "" ? e : LIBRARY_ACCOUNT_LOCKED_AR;
 }
 
 /** True for a JSON body the server sent for a locked account. */

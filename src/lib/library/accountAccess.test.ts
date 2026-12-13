@@ -241,3 +241,23 @@ test("v3: the access body's lock message is read only when it is a non-empty str
   assert.equal(parseLibraryAccountLockMessage(true, { accountLocked: true, accountLockMessage: "  " }), null);
   assert.equal(parseLibraryAccountLockMessage(true, null), null);
 });
+
+test("v3: every other refusal an individual can meet names his own message (checkout, coupons, insert-from-library)", async () => {
+  const m = await import("./accountAccess.ts");
+  assert.equal(m.libraryAccountLockedMessageForUserType("individual"), m.LIBRARY_INDIVIDUAL_LOCKED_AR);
+  for (const other of ["business", "corporate", "provider", null, undefined, 7]) {
+    assert.equal(m.libraryAccountLockedMessageForUserType(other), LIBRARY_ACCOUNT_LOCKED_AR);
+  }
+  const overrides = read("./accountAccess.ts");
+  assert.match(overrides, /return allowed && libraryAccountKey\(userType, null\) === "individual" \? LIBRARY_INDIVIDUAL_NEVER_OPEN_AR : null;/);
+  const checkout = read("../payments/checkoutCore.ts");
+  assert.equal(checkout.match(/body: \{ error: libraryAccountLockedMessageForUserType\(userType\), code: LIBRARY_ACCOUNT_LOCKED_CODE \}/g)?.length, 2);
+  assert.doesNotMatch(checkout, /error: LIBRARY_ACCOUNT_LOCKED_AR/);
+  const coupons = read("../payments/couponRedeemCore.ts");
+  assert.match(coupons, /if \(!open\) return fail\(403, libraryAccountLockedMessageForUserType\(input\.userType\)\);/);
+  assert.match(coupons, /if \(!open\) return fail\(403, libraryAccountLockedMessageForUserType\(userType\)\);/);
+  assert.match(coupons, /return redeemLibraryDays\(deps, input\.userId, userType, row, now, catalog\);/);
+  assert.doesNotMatch(coupons, /LIBRARY_ACCOUNT_LOCKED_AR/);
+  const insert = read("../../components/library/InsertFromLibraryButton.tsx");
+  assert.match(insert, /message: lockedRefusalMessage\(refusal\)/);
+});
