@@ -130,3 +130,65 @@ test("L11-log (l12 integration): /privacy states the AI history retention the se
   const sql = readFileSync(new URL("../../../supabase/migrations/20261202_40_l12_ai_history_draft_limits.sql", import.meta.url), "utf8");
   assert.match(sql, /v_months int := 12;/, "the SQL default the page states");
 });
+
+// ── v3 item 3 follow-up (13 Dec 2026): a contract-draft run's question and answer ──
+// «صائغ العقد المبسّط» stores {type, fields:[{label,value}]} and answers {title, preamble, sections}. The
+// summary attached to a request (?id=) carried the English type id as the question and the title as the answer.
+
+const CONTRACT_RUN = {
+  id: "11111111-1111-4111-8111-111111111111",
+  tool: "simple-contract",
+  created_at: "2026-12-13T00:00:00Z",
+  status: "succeeded",
+  input: { type: "rent", fields: [{ label: "المؤجر", value: "أحمد" }, { label: "المستأجر", value: "سالم" }, { label: "مدة الإيجار", value: "سنة" }] },
+  output: {
+    title: "عقد إيجار شقة سكنية",
+    preamble: "إنه في يوم ... اتفق الطرفان",
+    sections: [{ heading: "البند الأول", body: "يؤجر الطرف الأول الشقة" }, { heading: "البند الثاني", body: "الأجرة السنوية" }],
+    notice: "سطر الإرشاد",
+    practical: true,
+  },
+};
+
+test("a contract-draft run: the request in words (type name + every field) and the contract's text, not the id or the title alone", async () => {
+  const m = await import("./aiHistory.ts");
+  const d = m.historyDetail(CONTRACT_RUN);
+  assert.ok(d);
+  assert.equal(d.question, "صياغة عقد إيجار\nالمؤجر: أحمد\nالمستأجر: سالم\nمدة الإيجار: سنة");
+  assert.equal(d.answer, "عقد إيجار شقة سكنية\n\nإنه في يوم ... اتفق الطرفان\n\nالبند الأول\nيؤجر الطرف الأول الشقة\n\nالبند الثاني\nالأجرة السنوية");
+  assert.doesNotMatch(d.answer, /سطر الإرشاد/);
+  // The list's excerpts follow the same text.
+  const item = m.historyItem(CONTRACT_RUN);
+  assert.ok(item && item.question.startsWith("صياغة عقد إيجار المؤجر: أحمد"));
+  assert.ok(item && item.answer.startsWith("عقد إيجار شقة سكنية إنه في يوم"));
+  // A run still running has no answer yet; any other tool keeps the old rule.
+  assert.equal(m.historyDetail({ ...CONTRACT_RUN, status: "running" })?.answer, "");
+  assert.equal(m.historyDetail({ ...CONTRACT_RUN, tool: "quick-answer", input: { question: "سؤال" }, output: { answer: "جواب" } })?.question, "سؤال");
+  // An unknown type or a broken shape falls back to the old rule (never throws).
+  assert.equal(m.runQuestion({ type: "martian", fields: [] }), "martian");
+  assert.equal(m.runAnswer({ title: "عنوان", sections: "x" }), "عنوان");
+});
+
+test("the contract types' Arabic names match the drafter's own list (contractTypes.ts)", async () => {
+  const m = await import("./aiHistory.ts");
+  const src = readFileSync(join(APP, "ai/contract-drafter/_components/contractTypes.ts"), "utf8");
+  const pairs = [...src.matchAll(/id: "([a-z]+)",\s*\n\s*icon: \w+,\s*\n\s*labelAr: "([^"]+)"/g)].map((x) => [x[1], x[2]]);
+  assert.equal(pairs.length, 6);
+  assert.deepEqual(Object.fromEntries(pairs), { ...m.CONTRACT_TYPE_NAMES_AR });
+});
+
+test("the request summary he consents to attach carries the contract's details and its text (the form's path, ?id= → aiContextForRequest)", async () => {
+  const m = await import("./aiHistory.ts");
+  const ctx = await import("../services/requestAiContext.ts");
+  const d = m.historyDetail(CONTRACT_RUN);
+  assert.ok(d);
+  const attached = ctx.aiContextForRequest(true, d);
+  assert.ok(attached);
+  assert.match(attached.question, /^صياغة عقد إيجار\nالمؤجر: أحمد\n/);
+  assert.match(attached.answer, /البند الأول\nيؤجر الطرف الأول الشقة/);
+  assert.equal(ctx.aiContextForRequest(false, d), null);
+  // A long contract is cut at the summary's limit, never refused.
+  const long = { ...CONTRACT_RUN, output: { ...CONTRACT_RUN.output, sections: Array.from({ length: 30 }, (_, i) => ({ heading: `البند ${i + 1}`, body: "نص ".repeat(60) })) } };
+  const cut = ctx.aiContextForRequest(true, m.historyDetail(long));
+  assert.ok(cut && cut.answer.length <= ctx.AI_CONTEXT_ANSWER_MAX + 1 && cut.answer.endsWith("…"));
+});

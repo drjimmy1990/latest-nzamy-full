@@ -108,14 +108,61 @@ function firstText(obj: unknown, keys: readonly string[]): string {
   return "";
 }
 
+/**
+ * «صائغ العقود المبسّط» and «صائغ العقود» (contractTypes.ts, which imports
+ * icons, so it is not read here): each contract type's name. A test keeps the
+ * two lists equal.
+ */
+export const CONTRACT_TYPE_NAMES_AR: Readonly<Record<string, string>> = Object.freeze({
+  rent: "عقد إيجار",
+  service: "عقد خدمات",
+  employment: "عقد عمل",
+  partnership: "اتفاقية شراكة",
+  sale: "عقد بيع",
+  other: "عقد مخصص",
+});
+
+/**
+ * v3 item 3 follow-up (13 Dec 2026): a contract-draft run's input
+ * ({type, fields:[{label, value}]}, tools.ts contractDraftInput) as the request
+ * in words — the contract's name, then every field on its own line. Without it
+ * the first string found was the type's English id. null for any other input.
+ */
+function contractDraftQuestion(input: unknown): string | null {
+  if (!isObj(input) || typeof input.type !== "string" || !Array.isArray(input.fields)) return null;
+  if (!Object.prototype.hasOwnProperty.call(CONTRACT_TYPE_NAMES_AR, input.type)) return null;
+  const lines = input.fields.flatMap((f) =>
+    isObj(f) && typeof f.label === "string" && typeof f.value === "string" && f.value.trim() ? [`${f.label.trim()}: ${f.value.trim()}`] : [],
+  );
+  return [`صياغة ${CONTRACT_TYPE_NAMES_AR[input.type]}`, ...lines].join("\n");
+}
+
+/**
+ * The same runs' draft ({title, preamble, sections:[{heading, body}]}) as the
+ * contract's text — without the app's guidance line. Without it the first
+ * string found was the title alone. null for any other output.
+ */
+function contractDraftAnswer(output: unknown): string | null {
+  if (!isObj(output) || typeof output.title !== "string" || !Array.isArray(output.sections)) return null;
+  const sections = output.sections.flatMap((x) =>
+    isObj(x) && typeof x.heading === "string" && typeof x.body === "string" ? [`${x.heading.trim()}\n${x.body.trim()}`] : [],
+  );
+  if (sections.length === 0) return null;
+  const preamble = typeof output.preamble === "string" ? output.preamble.trim() : "";
+  return [output.title.trim(), preamble, ...sections].filter((p) => p).join("\n\n");
+}
+
+const questionText = (input: unknown): string => contractDraftQuestion(input) ?? firstText(input, QUESTION_KEYS);
+const answerText = (output: unknown): string => contractDraftAnswer(output) ?? firstText(output, ANSWER_KEYS);
+
 /** What the user asked, as one line (≤ 300 characters), or "" when the run kept none. */
 export function runQuestion(input: unknown): string {
-  return clip(firstText(input, QUESTION_KEYS), AI_HISTORY_QUESTION_MAX);
+  return clip(questionText(input), AI_HISTORY_QUESTION_MAX);
 }
 
 /** The start of the answer (≤ 400 characters), or "" (the full run is behind its link). */
 export function runAnswer(output: unknown): string {
-  return clip(firstText(output, ANSWER_KEYS), AI_HISTORY_ANSWER_MAX);
+  return clip(answerText(output), AI_HISTORY_ANSWER_MAX);
 }
 
 export interface AiHistoryItem {
@@ -178,8 +225,8 @@ export function historyDetail(row: Record<string, unknown>): AiHistoryItem | nul
   if (!item) return null;
   return {
     ...item,
-    question: whole(firstText(row.input, QUESTION_KEYS)),
-    answer: item.status === "succeeded" ? whole(firstText(row.output, ANSWER_KEYS)) : "",
+    question: whole(questionText(row.input)),
+    answer: item.status === "succeeded" ? whole(answerText(row.output)) : "",
   };
 }
 
