@@ -21,6 +21,14 @@ import {
 } from "@/lib/clientWorkflowRepository";
 import type { WorkflowRequest, WorkflowRequestStatus } from "@/lib/workflowStore";
 import {
+  AI_CONTEXT_ATTACHED_NOTE_AR,
+  AI_CONTEXT_KEY,
+  AI_CONTEXT_WITHDRAW_AR,
+  AI_CONTEXT_WITHDRAW_CONFIRM_AR,
+  AI_CONTEXT_WITHDRAWN_AR,
+  carriesAiContext,
+} from "@/lib/services/requestAiContext";
+import {
   listOk,
   listFailed,
   listViewState,
@@ -328,18 +336,50 @@ interface RequestDetailModalProps {
    * (or is no longer) reviewable — never derived from `req.status` alone. */
   reviewableEntry: ReviewableRequest | null;
   onReviewed: (requestId: string) => void;
+  /** The attached AI summary was withdrawn: the page drops it from this window and reloads. */
+  onAiContextWithdrawn: () => void;
   isDark: boolean;
 }
 
-function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewed, isDark }: RequestDetailModalProps) {
+const AI_CONTEXT_WITHDRAW_FAILED_AR = "تعذّر سحب الملخص الآن. حاول مجدداً.";
+
+function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewed, onAiContextWithdrawn, isDark }: RequestDetailModalProps) {
   const [copied, setCopied] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
   /** C-21: which copy the clipboard refused, if any — never shown as «تم». */
   const [copyFailed, setCopyFailed] = useState<"text" | "ref" | null>(null);
   /** C-08: «إلغاء هذا الطلب» asks once before it cancels. */
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  /** Owner v3 (09 item 3): «سحب الملخص من الطلب» asks once too — it cannot be undone. */
+  const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+  const [withdrawn, setWithdrawn] = useState(false);
 
   if (!req) return null;
+
+  // DELETE …/ai-context → the definer function checks he is the requester and
+  // drops metadata.ai_context only (20270111_10). Before that SQL runs the
+  // route answers 503 with its own Arabic line, shown here as is.
+  const handleWithdrawAiContext = async () => {
+    setWithdrawing(true);
+    setWithdrawError(null);
+    try {
+      const res = await fetch(`/api/v1/service-requests/${encodeURIComponent(req.id)}/ai-context`, { method: "DELETE" });
+      const body = (await res.json().catch(() => ({}))) as { error?: unknown };
+      if (!res.ok) {
+        setWithdrawError(typeof body.error === "string" ? body.error : AI_CONTEXT_WITHDRAW_FAILED_AR);
+        return;
+      }
+      setConfirmingWithdraw(false);
+      setWithdrawn(true);
+      onAiContextWithdrawn();
+    } catch {
+      setWithdrawError(AI_CONTEXT_WITHDRAW_FAILED_AR);
+    } finally {
+      setWithdrawing(false);
+    }
+  };
 
   const status = statusCfg(req.status);
   const type = typeCfg(req.type, req.metadata);
@@ -521,6 +561,48 @@ function RequestDetailModal({ req, onClose, onCancel, reviewableEntry, onReviewe
                 </div>
               )}
             </div>
+
+            {/* Owner v3 (09 item 3): the summary he consented to attach — and taking it back. */}
+            {carriesAiContext(req.metadata) && (
+              <div className="mb-6 rounded-xl border border-emerald-200 dark:border-emerald-500/20 bg-emerald-50/60 dark:bg-emerald-500/5 p-4">
+                <p className="text-xs font-semibold text-gray-700 dark:text-gray-300">{AI_CONTEXT_ATTACHED_NOTE_AR}</p>
+                {confirmingWithdraw ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-red-600 dark:text-red-400">{AI_CONTEXT_WITHDRAW_CONFIRM_AR}</span>
+                    <button
+                      type="button"
+                      disabled={withdrawing}
+                      onClick={handleWithdrawAiContext}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-bold transition-all"
+                    >
+                      {withdrawing ? "جارٍ السحب…" : "تأكيد السحب"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={withdrawing}
+                      onClick={() => setConfirmingWithdraw(false)}
+                      className="flex items-center gap-2 px-4 py-2 rounded-xl border border-zinc-200 dark:border-white/10 text-zinc-600 dark:text-zinc-300 text-xs font-bold transition-all"
+                    >
+                      تراجع
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => { setWithdrawError(null); setConfirmingWithdraw(true); }}
+                    className="mt-3 px-4 py-2 rounded-xl border border-red-200 dark:border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 text-xs font-bold transition-all"
+                  >
+                    {AI_CONTEXT_WITHDRAW_AR}
+                  </button>
+                )}
+                {withdrawError && (
+                  <p role="alert" className="mt-2 text-[11px] text-red-600 dark:text-red-400">{withdrawError}</p>
+                )}
+              </div>
+            )}
+            {withdrawn && !carriesAiContext(req.metadata) && (
+              <p role="status" className="mb-6 text-xs font-semibold text-emerald-700 dark:text-emerald-400">{AI_CONTEXT_WITHDRAWN_AR}</p>
+            )}
 
             {/* Owner س٢٣ (batch l16): still with the Nezamy team? until when, and «افتحه للجميع فوراً». */}
             {req.receiver === "ai_workspace" && (
@@ -867,6 +949,18 @@ export default function MyRequestsPage() {
     setReviewable((prev) => prev.filter((r) => r.requestId !== requestId));
   }, []);
 
+  // The open window holds a copy of the row: drop the summary from it at once,
+  // then reload the list so the card agrees with the server.
+  const handleAiContextWithdrawn = useCallback(() => {
+    setSelectedRequest((cur) => {
+      if (!cur?.metadata || !(AI_CONTEXT_KEY in cur.metadata)) return cur;
+      const metadata = { ...cur.metadata };
+      delete metadata[AI_CONTEXT_KEY];
+      return { ...cur, metadata };
+    });
+    void load();
+  }, [load]);
+
   const view = listViewState(loading, read);
   // itemsOf() is [] on every branch but 'ready', which is exactly what the
   // filter and the counts below are entitled to see.
@@ -1183,6 +1277,7 @@ export default function MyRequestsPage() {
         onCancel={handleCancel}
         reviewableEntry={selectedRequest ? reviewable.find((r) => r.requestId === selectedRequest.id) ?? null : null}
         onReviewed={handleReviewed}
+        onAiContextWithdrawn={handleAiContextWithdrawn}
         isDark={isDark}
       />
     </div>
