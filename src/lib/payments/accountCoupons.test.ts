@@ -656,6 +656,6 @@ test("source contract: the box's owner title, the route's notice, the admin page
   assert.match(patch, /accountGrantPatchFields\(priorType, body\)/);
   assert.match(patch, /patchScopeFlag\(prevMeta, audienceRules\.scope\)/);
   // the box stays on both pages (l16)
-  assert.match(read("../../app/settings/components/tabs/SubscriptionTab.tsx"), /<RedeemCodeBox \/>/);
+  assert.match(read("../../app/settings/components/tabs/SubscriptionTab.tsx"), /<RedeemCodeBox onRedeemed=\{/); // R6-1
   assert.match(read("../../app/dashboard/billing/page.tsx"), /<RedeemCodeBox \/>/);
 });

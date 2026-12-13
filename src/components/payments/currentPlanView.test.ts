@@ -52,7 +52,7 @@ const read = (rel: string) => readFileSync(join(import.meta.dirname, rel), "utf8
 test("Settings and /dashboard/billing draw the same «باقتك الحالية» card", () => {
   const tab = read("../../app/settings/components/tabs/SubscriptionTab.tsx");
   const billing = read("../../app/dashboard/billing/page.tsx");
-  assert.match(tab, /<CurrentPlanCard plansHref=/);
+  assert.match(tab, /<CurrentPlanCard key=\{`plan-\$\{redeemRound\}`\} plansHref=/); // R6-1: remounts after a code
   assert.doesNotMatch(tab, /function CurrentPlanPanel/, "no second copy of the panel");
   assert.match(billing, /<CurrentPlanCard plansHref=/);
   const card = read("./CurrentPlanCard.tsx");

@@ -44,7 +44,7 @@ test("A-59: the recognised discount code is kept for the tab, shape-checked both
 
 test("source contract: the box sits on the subscription tab and the billing page; a request carries the kept code", () => {
   const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
-  assert.match(read("../../app/settings/components/tabs/SubscriptionTab.tsx"), /<RedeemCodeBox \/>/);
+  assert.match(read("../../app/settings/components/tabs/SubscriptionTab.tsx"), /<RedeemCodeBox onRedeemed=\{/); // R6-1
   const billing = read("../../app/dashboard/billing/page.tsx");
   assert.match(billing, /<RedeemCodeBox \/>/);
   assert.match(billing, /from\("coupon_redemptions"\)\.select\(FREE_ACTIVATION_COLUMNS\)/);

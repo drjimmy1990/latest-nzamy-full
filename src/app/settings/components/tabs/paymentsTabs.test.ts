@@ -53,7 +53,7 @@ test("«المدفوعات» shows the member's real cards, latest orders and po
 });
 
 test("«الخطة والحدود» shows «رصيد النقاط» only after a successful read, above the account's plans", () => {
-  assert.match(subscription, /const \{ state: billingRead \} = useBillingData\(\);/);
+  assert.match(subscription, /const \{ state: billingRead, reload: reloadBilling \} = useBillingData\(\);/); // R6-1: re-read after a code
   assert.match(subscription, /\{billingRead\.status === "ready" \? \(\s*<div>\s*<SectionTitle>رصيد النقاط<\/SectionTitle>\s*<PointsBalanceCard data=\{billingRead\.data\} \/>/);
   assert.ok(subscription.indexOf("رصيد النقاط") < subscription.indexOf("الباقات المتاحة لحسابك"));
 });

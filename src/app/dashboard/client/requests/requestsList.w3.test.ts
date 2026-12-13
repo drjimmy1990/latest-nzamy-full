@@ -44,6 +44,21 @@ test("C-15: the list says the request arrived and marks its card", () => {
   assert.doesNotMatch(page, /useSearchParams/, "no Suspense boundary needed: the query is read like services/page.tsx reads it");
 });
 
+// R6-2 (our 12-11 notes): «يظهر في القائمة أدناه» — the notice sits right
+// above the list it points at, after the search, the filter tabs and the notes
+// about the list itself, not up by the page heading.
+test("R6-2: the arrival notice sits right above the list", () => {
+  // `page` has its comments stripped, so the anchors are code
+  const notice = page.indexOf("{submittedId && !submittedDismissed && (");
+  const list = page.indexOf("{filtered.length === 0 ? (");
+  assert.ok(notice > 0 && list > 0);
+  for (const before of ['placeholder="ابحث في طلباتك..."', "onClick={() => setFilter(f.key)}", '{view === "unreadable" && (', "{truncatedAt !== null && ("]) {
+    const at = page.indexOf(before);
+    assert.ok(at > 0 && at < notice, `${before} comes before the notice`);
+  }
+  assert.ok(notice < list, "the notice comes before the list");
+});
+
 test("C-08: a cancel is confirmed first, on the card and in the details window", () => {
   // the card: the first press only opens the confirmation
   assert.match(page, /onClick=\{\(e\) => \{ e\.stopPropagation\(\); setConfirming\(true\); \}\}/);
