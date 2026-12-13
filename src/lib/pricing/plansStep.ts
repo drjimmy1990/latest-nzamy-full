@@ -100,7 +100,7 @@ export interface PlansCard {
   readonly salesLine?: { readonly ar: string; readonly en: string; readonly href: string };
   /** Shown «قريباً» and never picked: no option, no price (owner v3, 08: ربعي is not for sale yet). */
   readonly soon?: true;
-  /** An add-on under the main choices, not a main choice (owner v3, 09 item 5: the point packs). */
+  /** Under the main choices, not a main choice (owner v3, 09 item 5: the point packs); picking it replaces the plan. */
   readonly addon?: true;
   /** A choice with no product: once the account exists, the sign-up goes on to this page. */
   readonly href?: string;

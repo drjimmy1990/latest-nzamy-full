@@ -272,7 +272,7 @@ export default function PlansStep({
           );
         })}
       </div>
-      {/* Phase 2: the add-on (point packs) and one service, under the main cards. */}
+      {/* Phase 2: the point packs and one service, under the main cards — each replaces the plan (one item to checkout). */}
       {extraCards.length > 0 && (
         <div role="radiogroup" aria-label={isAr ? "خيارات أخرى" : "Other options"} className="mt-3 space-y-2">
           {extraCards.map((c) => {
@@ -283,7 +283,7 @@ export default function PlansStep({
                 <span className="flex items-center gap-2">
                   <Radio on={on} />
                   <span className="font-semibold text-ink">
-                    {c.addon ? (isAr ? "إضافة: " : "Add-on: ") : isAr ? "أو " : "Or "}
+                    {isAr ? "أو " : "Or "}
                     {isAr ? c.titleAr : c.titleEn}
                   </span>
                   <span className="text-ink-muted dark:text-gray-400">· {isAr ? c.descAr : c.descEn}</span>

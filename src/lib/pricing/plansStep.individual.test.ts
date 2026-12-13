@@ -159,3 +159,16 @@ test("picking a card: its only option comes picked (the smart plan is yearly onl
     assert.equal(pickedCardChoice(c, null).option, null, `phase 1 unchanged: ${c.key} has ${c.options.length} options`);
   }
 });
+
+test("a link's next that is not a plan (a lawyer's page, a request) survives a free or untouched plans step", () => {
+  for (const next of ["/lawyers/x", "/dashboard/client/services", "/laws/some-article"]) {
+    const entry = choiceFromEntry("individual", { next, plan: null, billing: null });
+    assert.equal(entry, null, next);
+    // Untouched and «ابدأ مجاناً» clicked are the same choice (free, no code): the link's next goes on.
+    assert.equal(plansHandoffNext(next, { card: null, option: null, coupon: null }, entry, "individual"), next, next);
+    // A paid choice, the service or a code replaces it.
+    assert.equal(plansHandoffNext(next, { card: "smart", option: { itemId: "ind-ai", billing: "yearly" }, coupon: null }, entry, "individual"), "/checkout?item=ind-ai&billing=yearly");
+    assert.equal(plansHandoffNext(next, { card: "service", option: null, coupon: null }, entry, "individual"), "/dashboard/client/services");
+    assert.equal(plansHandoffNext(next, { card: null, option: null, coupon: "gift1" }, entry, "individual"), "/redeem?code=GIFT1");
+  }
+});

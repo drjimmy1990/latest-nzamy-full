@@ -84,6 +84,7 @@ test("page: the kept choice follows the plans step (KC-1, merge review I-2)", ()
 
 test("page: the progress reads the order («خطوة ٣ من ٤» for the individual)", () => {
   assert.match(page, /const stepPos = stepPosition\(step, stepOrder\);/);
+  assert.match(page, /isAr \? `خطوة \$\{toArabicDigits\(stepPos\)\} من \$\{toArabicDigits\(stepTotal\)\}`/);
   assert.match(page, /<StepIndicator step=\{stepPos\} total=\{stepTotal\} \/>/);
   assert.match(page, /const stepLabels = clientStepLabels\(plansCategory !== null, isAr\);/);
 });
@@ -103,6 +104,9 @@ test("PlansStep.tsx: the free card, the «قريباً» card, the add-on row an
   assert.match(plansStep, /\{isAr \? "قريباً" : "Coming soon"\}/);
   assert.match(plansStep, /if \(c\.soon \|\| c\.key === choice\.card\) return;/, "ربعي is never picked");
   assert.match(plansStep, /onChoice\(pickedCardChoice\(c, choice\.coupon\)\);/, "a sole option comes picked");
+  // Picking points or the service replaces the plan: both rows read «أو …», never «إضافة» (one item goes to checkout).
+  assert.doesNotMatch(plansStep, /إضافة/);
+  assert.match(plansStep, /\{isAr \? "أو " : "Or "\}\s*\{isAr \? c\.titleAr : c\.titleEn\}/);
   assert.match(plansStep, /category === "individual" \? "individuals"/, "«ماذا يشمل؟» reads the individuals' /pricing cards");
   assert.match(plansStep, /\{active && !active\.href && \(/, "no level 2 for the service choice");
   // With the free card on the step, «ابدأ مجاناً» is that card: the line under the cards is for a code only.

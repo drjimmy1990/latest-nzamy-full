@@ -317,7 +317,7 @@ export default function RegisterClientPage() {
                   <div className="mb-4 flex items-center justify-between">
                     <StepIndicator step={stepPos} total={stepTotal} />
                     <span className="text-xs text-ink-faint dark:text-gray-500">
-                      {isAr ? `خطوة ${stepPos} من ${toArabicDigits(stepTotal)}` : `Step ${stepPos} of ${stepTotal}`}
+                      {isAr ? `خطوة ${toArabicDigits(stepPos)} من ${toArabicDigits(stepTotal)}` : `Step ${stepPos} of ${stepTotal}`}
                     </span>
                   </div>
                 </div>
