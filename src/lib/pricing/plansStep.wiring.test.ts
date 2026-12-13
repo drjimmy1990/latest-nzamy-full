@@ -94,7 +94,7 @@ test("PlansStep: the guest code box, the in-place go-to, the free path and the e
   assert.match(step, /تابع بالكود وحده/);
   assert.match(step, /onChoice\(\{ card: null, option: null, coupon: choice\.coupon \}\)/, "leaving the plan keeps the code");
   assert.match(step, /note === "code-not-for-option"/);
-  assert.match(read(STEP), /\{\/\* L-33 \(phase 2\): the gold offer strip/, "the offer strip's slot is marked (a comment)");
+  assert.match(step, /const offerStrip = \(\s*<PlansOfferStrip/, "the offer strip fills its slot (L-33; plansOfferStrip.wiring.test.ts)");
   assert.match(step, /export function PlansChoiceContinue\(/);
   assert.match(step, /أكمل اختيارك/);
   assert.match(step, /saleGatewayPaused\(payments\)/);

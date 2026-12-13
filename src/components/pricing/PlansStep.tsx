@@ -36,6 +36,7 @@ import { useLaunchPrices } from "@/hooks/useLaunchPrices";
 import { useVatRegistered } from "@/hooks/useVatRegistered";
 import { usePaymentsStatus } from "@/hooks/usePaymentsStatus";
 import { VatNoticeText } from "@/components/pricing/VatNoticeText";
+import PlansOfferStrip from "@/components/pricing/PlansOfferStrip";
 import { cardTotalWithVat } from "@/lib/pricing/cardPrice";
 import { bookEntry } from "@/lib/pricing/priceBook";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
@@ -43,6 +44,8 @@ import { SALE_PAUSED_LINE_AR, saleGatewayPaused } from "@/lib/payments/checkoutV
 import { LAWS_OFFER_ITEM_ID } from "@/lib/campaigns/lawsOfferStage";
 import { LIBRARY_TRIAL_PLAN } from "@/lib/campaigns/libraryTrialOffer";
 import {
+  PLANS_CODE_CHECKED_NEXT_AR,
+  PLANS_CODE_CHECKED_NEXT_EN,
   PLANS_CODE_NOTE_AR,
   PLANS_CODE_NOTE_EN,
   PLANS_CONFIG,
@@ -107,6 +110,7 @@ export default function PlansStep({
   choice,
   entryChoice,
   onChoice,
+  signedIn = false,
 }: {
   category: PlansCategory;
   isAr: boolean;
@@ -114,6 +118,8 @@ export default function PlansStep({
   /** The choice the sign-up link named (preselected), or null. */
   entryChoice: PlansChoice | null;
   onChoice: (choice: PlansChoice) => void;
+  /** The account already exists (onboarding's last step): no «بعد إنشاء حسابك». */
+  signedIn?: boolean;
 }) {
   const lang = isAr ? "ar" : "en";
   const sar = isAr ? "ر.س" : "SAR";
@@ -157,11 +163,25 @@ export default function PlansStep({
       isAr={isAr}
       choice={choice}
       note={note}
+      signedIn={signedIn}
       onChoice={onChoice}
       onLeavePlan={leavePlan}
       onGoto={() => {
         setTeam(null);
         onChoice(lawyer30Choice());
+      }}
+    />
+  );
+  // L-31 (أ) / L-33: the gold offer strip, at the top of the step (on for the individual).
+  const offerStrip = (
+    <PlansOfferStrip
+      category={category}
+      isAr={isAr}
+      coupon={choice.coupon}
+      keepForm={!signedIn}
+      onChoice={(c) => {
+        setTeam(null);
+        onChoice(c);
       }}
     />
   );
@@ -177,6 +197,7 @@ export default function PlansStep({
       : choiceName(category, choice, lang);
     return (
       <div>
+      {offerStrip}
       <div className={`${CARD} ${CARD_ON}`}>
         <div className="text-xs text-ink-muted dark:text-gray-400">{isAr ? "اختيارك" : "Your choice"}</div>
         <div className="mt-1 text-sm font-bold text-ink">{name}</div>
@@ -220,8 +241,7 @@ export default function PlansStep({
 
   return (
     <div>
-      {/* L-33 (phase 2): the gold offer strip (PlansOfferStrip — LAWYER30,
-          the founder offer, guest offers) goes here, above level 1. */}
+      {offerStrip}
 
       {/* Level 1 */}
       <div className="text-sm font-semibold text-ink">{isAr ? "ماذا تريد؟" : "What would you like?"}</div>
@@ -302,11 +322,11 @@ export default function PlansStep({
         <p className="mt-3 text-xs text-ink-muted dark:text-gray-400">
           {applied
             ? isAr
-              ? "لم تختر باقة: تكمل بالكود وحده، ويُوجَّه إلى ما يخصّه بعد إنشاء حسابك."
-              : "No plan picked: you continue with the code alone; it is taken where it belongs once your account exists."
+              ? signedIn ? "لم تختر باقة: تكمل بالكود وحده، ويُوجَّه إلى ما يخصّه." : "لم تختر باقة: تكمل بالكود وحده، ويُوجَّه إلى ما يخصّه بعد إنشاء حسابك."
+              : signedIn ? "No plan picked: you continue with the code alone; it is taken where it belongs." : "No plan picked: you continue with the code alone; it is taken where it belongs once your account exists."
             : isAr
-              ? "لم تختر باقة: يبدأ حسابك مجانياً، ويمكنك الاشتراك لاحقاً."
-              : "No plan picked: your account starts free; you can subscribe later."}
+              ? signedIn ? "لم تختر باقة: يبقى حسابك مجانياً، ويمكنك الاشتراك لاحقاً." : "لم تختر باقة: يبدأ حسابك مجانياً، ويمكنك الاشتراك لاحقاً."
+              : signedIn ? "No plan picked: your account stays free; you can subscribe later." : "No plan picked: your account starts free; you can subscribe later."}
         </p>
       ))}
 
@@ -314,8 +334,8 @@ export default function PlansStep({
       {active?.href && (
         <p className={`mt-4 ${BOX} p-3 text-xs leading-relaxed text-ink-muted dark:text-gray-400`}>
           {isAr
-            ? "بعد إنشاء حسابك تختار الخدمة من قائمة الخدمات، ويظهر سعرها قبل الطلب. ليست اشتراكاً."
-            : "Once your account exists you pick the service from the list; its price shows before you order. Not a subscription."}
+            ? signedIn ? "تختار الخدمة من قائمة الخدمات، ويظهر سعرها قبل الطلب. ليست اشتراكاً." : "بعد إنشاء حسابك تختار الخدمة من قائمة الخدمات، ويظهر سعرها قبل الطلب. ليست اشتراكاً."
+            : signedIn ? "You pick the service from the list; its price shows before you order. Not a subscription." : "Once your account exists you pick the service from the list; its price shows before you order. Not a subscription."}
         </p>
       )}
 
@@ -444,6 +464,7 @@ function PlansCodeBox({
   isAr,
   choice,
   note,
+  signedIn,
   onChoice,
   onLeavePlan,
   onGoto,
@@ -451,6 +472,8 @@ function PlansCodeBox({
   isAr: boolean;
   choice: PlansChoice;
   note: GuestCodeNote;
+  /** The account exists: «checked-later» says the next step checks it. */
+  signedIn: boolean;
   onChoice: (choice: PlansChoice) => void;
   onLeavePlan: () => void;
   onGoto: () => void;
@@ -515,7 +538,9 @@ function PlansCodeBox({
       )}
       {note !== "none" && (
         <p role="status" aria-live="polite" className="mt-2 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
-          {isAr ? PLANS_CODE_NOTE_AR[note] : PLANS_CODE_NOTE_EN[note]}
+          {signedIn && note === "checked-later"
+            ? isAr ? PLANS_CODE_CHECKED_NEXT_AR : PLANS_CODE_CHECKED_NEXT_EN
+            : isAr ? PLANS_CODE_NOTE_AR[note] : PLANS_CODE_NOTE_EN[note]}
         </p>
       )}
       {note === "lawyer30-goto" && (
