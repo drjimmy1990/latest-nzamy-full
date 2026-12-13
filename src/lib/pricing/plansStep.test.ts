@@ -48,7 +48,7 @@ const ROOT = process.cwd();
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8").replace(/\r\n/g, "\n");
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
-const BUYER: Record<PlansCategory, string> = { lawyer: "lawyer", firm: "firm" };
+const BUYER: Record<PlansCategory, string> = { lawyer: "lawyer", firm: "firm", individual: "individual" };
 const CATEGORIES: PlansCategory[] = ["lawyer", "firm"];
 
 function memoryStorage(): ChoiceStorage & { map: Map<string, string> } {
@@ -70,7 +70,7 @@ test("level 1: the lawyer's four cards and the firm's three (the firm bundle has
   assert.deepEqual(PLANS_CONFIG.lawyer.cards.map((c) => c.key), ["library", "office", "bundle", "points"]);
   assert.deepEqual(PLANS_CONFIG.firm.cards.map((c) => c.key), ["library", "office", "points"]);
   assert.ok(MISSING_PRICES.some((m) => m.id === "C-1" && /المكتبة \+ إدارة المكتب/.test(m.nameAr)), "the firm bundle is listed as missing a price");
-  assert.equal(MISSING_PRICES.length, 4);
+  assert.equal(MISSING_PRICES.length, 5); // + C-5 «ربعي» (phase 2, the individual)
 });
 
 test("every option is on sale in its billing and sold to the card's account type", () => {

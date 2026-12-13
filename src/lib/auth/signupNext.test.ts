@@ -251,13 +251,15 @@ test("/register: the cards and the sign-in link carry next", () => {
 test("/register/client: reads next, sends it to /verify-phone, to its sign-in links and back to the chooser", () => {
   const page = read("../../app/register/client/page.tsx");
   assert.match(page, /nextFromSearch\(/);
-  assert.match(page, /window\.location\.assign\(verifyPhoneHrefForNext\(nextParam\)\)/);
+  // L-31 phase 2: handoffNext — nextParam itself for every type but the individual, whose plans step may change it.
+  assert.match(page, /const handoffNext = plansCategory && plansChoice \? plansHandoffNext\(nextParam, plansChoice, plansEntryChoice, plansCategory\) : nextParam;/);
+  assert.match(page, /window\.location\.assign\(verifyPhoneHrefForNext\(handoffNext\)\)/);
   assert.doesNotMatch(page, /assign\("\/verify-phone"\)/);
   assert.doesNotMatch(page, /href="\/login"|href="\/register"/);
   // Signed in at once with no code due: straight back to the choice.
-  assert.match(page, /if \(signUpData\.session && nextParam\) \{\s*window\.location\.assign\(nextParam\);/);
+  assert.match(page, /if \(signUpData\.session && handoffNext\) \{\s*window\.location\.assign\(handoffNext\);/);
   // Signed out (e-mail first): the last step offers «أكمل اختيارك».
-  assert.match(page, /next=\{nextParam\}/);
+  assert.match(page, /next=\{handoffNext\}/);
   const steps = read("../../app/register/client/components/Steps.tsx");
   assert.match(steps, /أكمل اختيارك/);
   // A /pricing plan (no next) still reaches the sign-in link as its checkout.

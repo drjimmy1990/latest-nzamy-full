@@ -19,18 +19,21 @@ import {
   Globe,
   User,
 } from "@phosphor-icons/react";
-import { ClientType, Step } from "../types";
+import { ClientType } from "../types";
 import { clientTypes } from "../data";
 import { LEGAL_REP_CAPACITIES, crNumberHint } from "./_corporateIdentity";
 import { normalizeSaudiMobile, sanitizePhoneDigits, saudiMobileMessage } from "@/lib/services/saudiMobile";
 import PlanRequestCard from "@/components/pricing/PlanRequestCard";
+import PlansStep from "@/components/pricing/PlansStep";
+import type { PlansCategory, PlansChoice } from "@/lib/pricing/plansStep";
 
 // UAT-REG-001 — same regex the page-level canNext() and
 // register/provider/page.tsx:222 use, so the inline hint and the «التالي»
 // button never disagree.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function StepIndicator({ step, total }: { step: Step; total: number }) {
+/** `step` is the place in the type's order (clientSteps.stepPosition), not the step's value. */
+export function StepIndicator({ step, total }: { step: number; total: number }) {
   return (
     <div className="flex items-center gap-2">
       {Array.from({ length: total }).map((_, i) => (
@@ -562,6 +565,41 @@ export function Step3({
             TermsConsentCheckbox): it gates «إنشاء الحساب» and is recorded.
             The unwired checkbox that stood here did neither. */}
       </div>
+    </motion.div>
+  );
+}
+
+// Plans (L-31 phase 2, an individual): between «بياناتك» and «كلمة المرور».
+// The provider form's step-4 heading (register/provider Step4Plans) over the
+// shared two-level step (src/components/pricing/PlansStep.tsx); the choice
+// leaves as the sign-up's next (src/lib/pricing/plansStep.ts).
+export function StepPlans({
+  isAr,
+  category,
+  choice,
+  entryChoice,
+  onChoice,
+}: {
+  isAr: boolean;
+  category: PlansCategory;
+  choice: PlansChoice;
+  entryChoice: PlansChoice | null;
+  onChoice: (choice: PlansChoice) => void;
+}) {
+  return (
+    <motion.div initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ type: "spring", stiffness: 300, damping: 28 }}>
+      <h2 className="font-brand text-2xl font-bold text-ink">
+        {isAr ? "اختر باقتك" : "Choose Your Plan"}
+      </h2>
+      <p className="mt-2 mb-5 text-sm text-ink-muted dark:text-gray-400">
+        {isAr
+          ? "يبدأ حسابك مجانيًا، ويبدأ اشتراك الباقة المدفوعة بعد إتمام الدفع"
+          : "Your account starts free; a paid plan starts once it is paid"}
+      </p>
+      <PlansStep category={category} isAr={isAr} choice={choice} entryChoice={entryChoice} onChoice={onChoice} />
+      <p className="mt-4 text-center text-xs text-ink-faint dark:text-gray-500">
+        {isAr ? "لا يلزم بطاقة ائتمانية للحساب المجاني" : "No credit card required for the free account"}
+      </p>
     </motion.div>
   );
 }

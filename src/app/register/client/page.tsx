@@ -24,7 +24,8 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 
 import { ClientType, Step } from "./types";
-import { StepIndicator, Step1, Step2, Step3, Step4 } from "./components/Steps";
+import { StepIndicator, Step1, Step2, Step3, Step4, StepPlans } from "./components/Steps";
+import { clientStepLabels, clientStepOrder, nextClientStep, prevClientStep, stepPosition } from "./clientSteps";
 import { setDemoSession, getPermissions } from "@/hooks/useUser";
 import type { UserSession, UserType } from "@/hooks/useUser";
 import { createClient } from "@/lib/supabase/client";
@@ -59,7 +60,18 @@ import { trackEventOnce } from "@/lib/analytics/track";
 // Owner 11-Dec: the visitor's choice (`?next=`) survives the sign-up.
 import { nextForPlan, nextFromSearch, signInHrefForNext, verifyPhoneHrefForNext, withNext } from "@/lib/auth/signupNext";
 import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
-import { forgetKeptChoiceAt, keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
+import { forgetKeptChoice, forgetKeptChoiceAt, keepChoice, localStorageOrNull } from "@/lib/auth/keptChoice";
+// L-31 phase 2: the individual's plans step (owner v3, 11 Dec).
+import {
+  NO_PLANS_CHOICE,
+  choiceFromEntry,
+  clientPlansCategoryFor,
+  dropsKeptChoice,
+  plansChoiceReady,
+  plansHandoffNext,
+  type PlansChoice,
+} from "@/lib/pricing/plansStep";
+import { toArabicDigits } from "@/lib/services/arabicCount";
 
 // The /pricing audience whose plans a given account type can sign up for.
 const AUDIENCE_BY_CLIENT_TYPE: Record<NonNullable<ClientType>, AudienceTab> = {
@@ -138,9 +150,34 @@ export default function RegisterClientPage() {
 
   const handleChange = (key: string, val: string) => setFormData((d) => ({ ...d, [key]: val }));
 
+  // L-31 phase 2 (owner v3, 11 Dec — 08 line 16, 09 items 4–5): an individual
+  // chooses on a plans step between «بياناتك» and «كلمة المرور»
+  // (src/lib/pricing/plansStep.ts, clientSteps.ts). The link's own choice (its
+  // next, or /pricing's ?plan=) is preselected, and the step's choice is the
+  // one hand-off — handoffNext — that every exit below carries (the verify
+  // page, the signed-in landing, «أكمل اختيارك», the sign-in links, Google).
+  // The other client types are unchanged: their handoffNext is nextParam.
+  const plansCategory = clientPlansCategoryFor(clientType);
+  const stepOrder = clientStepOrder(plansCategory !== null);
+  const plansEntryChoice = useMemo(
+    () => (plansCategory ? choiceFromEntry(plansCategory, { next: nextParam, plan: planParam, billing: billingParam }) : null),
+    [plansCategory, nextParam, planParam, billingParam],
+  );
+  const [plansPicked, setPlansPicked] = useState<PlansChoice | null>(null);
+  const plansChoice = plansCategory ? (plansPicked ?? plansEntryChoice ?? NO_PLANS_CHOICE) : null;
+  const plansTouched = plansPicked !== null;
+  const handoffNext = plansCategory && plansChoice ? plansHandoffNext(nextParam, plansChoice, plansEntryChoice, plansCategory) : nextParam;
+  useEffect(() => {
+    if (!plansCategory) return;
+    // Kept for an interrupted sign-up (keptChoice.ts); a choice dropped on the
+    // plans step drops the kept one too (merge review I-2).
+    if (!keepChoice(localStorageOrNull(), handoffNext) && dropsKeptChoice(handoffNext, nextParam, plansTouched)) forgetKeptChoice(localStorageOrNull());
+  }, [plansCategory, handoffNext, nextParam, plansTouched]);
+
   // «سجّل دخولك» for a visitor who already has an account: the choice, or —
   // from a /pricing card, which names a plan and no next — the plan's checkout.
-  const signInHref = signInHrefForNext(nextParam ?? nextForPlan(planParam, billingParam));
+  // An individual: the plans step's hand-off (free → none).
+  const signInHref = signInHrefForNext(plansCategory ? handoffNext : nextParam ?? nextForPlan(planParam, billingParam));
 
   // UAT-REG-001. Same shape as register/provider/page.tsx:222 — the truthy-only
   // `formData.email` check that used to live below let `not-an-email` walk from
@@ -167,13 +204,15 @@ export default function RegisterClientPage() {
       if (clientType === "micro" && !(formData.companyName || "").trim()) return false;
       return true;
     }
+    if (step === "plans") return !!plansChoice && plansChoiceReady(plansChoice);
     if (step === 3) return !!(formData.password && formData.password === formData.confirmPassword && formData.password.length >= 8) && termsAccepted;
     return true;
   };
 
-  const stepLabels = isAr
-    ? ["نوع الحساب", "بياناتك", "كلمة المرور", "مكتمل"]
-    : ["Account Type", "Your Info", "Password", "Done"];
+  const stepLabels = clientStepLabels(plansCategory !== null, isAr);
+  // The place in the type's order: «خطوة ٣ من ٤» on the individual's plans step.
+  const stepPos = stepPosition(step, stepOrder);
+  const stepTotal = stepOrder.length - 1;
 
   return (
     <div dir={dir} className="min-h-screen bg-surface font-body dark:bg-dark-bg transition-colors duration-300">
@@ -222,11 +261,11 @@ export default function RegisterClientPage() {
               {stepLabels.map((label, i) => (
                 <div key={i} className="flex items-center gap-3">
                   <div className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold transition-colors ${
-                    i + 1 < step ? "bg-gold text-white" : i + 1 === step ? "bg-white text-royal" : "bg-white/10 text-white/40"
+                    i + 1 < stepPos ? "bg-gold text-white" : i + 1 === stepPos ? "bg-white text-royal" : "bg-white/10 text-white/40"
                   }`}>
-                    {i + 1 < step ? <Check size={12} weight="bold" /> : i + 1}
+                    {i + 1 < stepPos ? <Check size={12} weight="bold" /> : i + 1}
                   </div>
-                  <span className={`text-sm transition-colors ${i + 1 === step ? "font-semibold text-white" : i + 1 < step ? "text-white/70" : "text-white/30"}`}>
+                  <span className={`text-sm transition-colors ${i + 1 === stepPos ? "font-semibold text-white" : i + 1 < stepPos ? "text-white/70" : "text-white/30"}`}>
                     {label}
                   </span>
                 </div>
@@ -273,12 +312,12 @@ export default function RegisterClientPage() {
           <div className="flex flex-1 items-start justify-center px-5 py-10 md:py-12 md:px-12">
             <div className="w-full max-w-[480px]">
               {/* Progress */}
-              {step < 4 && (
+              {step !== 4 && (
                 <div className="mb-8">
                   <div className="mb-4 flex items-center justify-between">
-                    <StepIndicator step={step} total={3} />
+                    <StepIndicator step={stepPos} total={stepTotal} />
                     <span className="text-xs text-ink-faint dark:text-gray-500">
-                      {isAr ? `خطوة ${step} من ٣` : `Step ${step} of 3`}
+                      {isAr ? `خطوة ${toArabicDigits(stepPos)} من ${toArabicDigits(stepTotal)}` : `Step ${stepPos} of ${stepTotal}`}
                     </span>
                   </div>
                 </div>
@@ -292,6 +331,9 @@ export default function RegisterClientPage() {
                 {step === 2 && (
                   <Step2 key="s2" isAr={isAr} clientType={clientType} data={formData} onChange={handleChange} />
                 )}
+                {step === "plans" && plansCategory && plansChoice && (
+                  <StepPlans key="splans" isAr={isAr} category={plansCategory} choice={plansChoice} entryChoice={plansEntryChoice} onChoice={setPlansPicked} />
+                )}
                 {step === 3 && (
                   <Step3 key="s3" isAr={isAr} data={formData} onChange={handleChange} />
                 )}
@@ -300,10 +342,10 @@ export default function RegisterClientPage() {
                     key="s4"
                     isAr={isAr}
                     clientType={clientType}
-                    requestedPlan={BACKEND_MODE === "supabase" ? requestedPlan : null /* demo mode has no backend */}
+                    requestedPlan={BACKEND_MODE === "supabase" && !plansCategory ? requestedPlan : null /* demo mode has no backend; an individual's choice rides handoffNext */}
                     canRequestNow={signupHasSession}
                     billing={billingParam}
-                    next={nextParam}
+                    next={handoffNext}
                   />
                 )}
               </AnimatePresence>
@@ -326,11 +368,11 @@ export default function RegisterClientPage() {
               )}
 
               {/* Navigation */}
-              {step < 4 && (
+              {step !== 4 && (
                 <div className="mt-8 flex items-center justify-between gap-3">
-                  {step > 1 ? (
+                  {step !== 1 ? (
                     <button
-                      onClick={() => setStep((s) => (s - 1) as Step)}
+                      onClick={() => setStep((s) => prevClientStep(s, stepOrder))}
                       className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-ink-muted transition-all hover:border-royal/20 hover:text-royal dark:border-white/10 dark:bg-dark-card dark:text-gray-400 dark:hover:text-gold"
                     >
                       {isAr ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
@@ -507,19 +549,20 @@ export default function RegisterClientPage() {
                             // nothing changes: «تحقّق من بريدك» as before.
                             if (signUpData.session && (await phoneOtpRequiredNow())) {
                               // LIVE-04: /verify-phone sends the plan on to payment.
-                              savePendingPlanChoice(sessionStorageOrNull(), requestedPlan?.id ?? planParam, billingParam);
+                              // An individual's choice rides handoffNext instead (L-31 phase 2).
+                              if (!plansCategory) savePendingPlanChoice(sessionStorageOrNull(), requestedPlan?.id ?? planParam, billingParam);
                               // Owner 11-Dec: …and the choice the visitor came with
                               // (/verify-phone sends `next` on once the code is in).
-                              window.location.assign(verifyPhoneHrefForNext(nextParam));
+                              window.location.assign(verifyPhoneHrefForNext(handoffNext));
                               return;
                             }
 
                             // Owner 11-Dec: signed in, no code due — straight back
                             // to the choice. Without a session (e-mail first) the
                             // last step offers it («أكمل اختيارك»).
-                            if (signUpData.session && nextParam) {
-                              window.location.assign(nextParam);
-                              forgetKeptChoiceAt(localStorageOrNull(), nextParam);
+                            if (signUpData.session && handoffNext) {
+                              window.location.assign(handoffNext);
+                              forgetKeptChoiceAt(localStorageOrNull(), handoffNext);
                               return;
                             }
 
@@ -555,7 +598,7 @@ export default function RegisterClientPage() {
                       } else {
                         // LIVE-29-01: a number taken by another account stops here.
                         if (step === 2 && !(await phoneCheck.check(formData.phone ?? ""))) return;
-                        setStep((s) => (s + 1) as Step);
+                        setStep((s) => nextClientStep(s, stepOrder));
                       }
                     }}
                     disabled={!canNext() || authLoading || phoneCheck.checking}
@@ -606,7 +649,7 @@ export default function RegisterClientPage() {
                         // short-lived cookie as /login's Google sign-in
                         // (postLoginCookie.ts); /auth/callback lands an
                         // existing account on it. Best-effort.
-                        const stash = stashablePostLoginPath(nextParam);
+                        const stash = stashablePostLoginPath(handoffNext);
                         if (stash) {
                           try {
                             document.cookie = postLoginCookieAssignment(stash, window.location.protocol === "https:");
