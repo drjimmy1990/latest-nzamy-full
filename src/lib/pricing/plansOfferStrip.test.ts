@@ -1,0 +1,70 @@
+/**
+ * L-31 (أ) / L-33 / L-35: the gold offer strip at the top of the plans step,
+ * and (L-31 phase «بعد الدخول», the individual) the plans on a Google
+ * sign-up's last onboarding step.
+ *
+ *   - A live offer comes from the server only (its audience, window and end
+ *     date are the server's); a proposed one (owner L-35: «عروض المؤسس
+ *     المقترحة … بإطار ذهبي متقطع حتى يعتمدها المالك») never carries a link or
+ *     a price.
+ *   - The strip is on for the individual; the lawyer's and the firm's strip
+ *     (LAWYER30, the founder offer) is not built yet, so their screens do not
+ *     change.
+ *   - «استخدم العرض» picks the offer's plan in place when this category sells it.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { PLANS_OFFER_STRIP, offerChoiceFor, stripShown } from "./plansOfferStrip.ts";
+import { onboardingPlansCategory } from "./plansStep.ts";
+
+test("the individual's strip: live offers on, and the proposed founding-client offer (owner 08 preview)", () => {
+  const s = PLANS_OFFER_STRIP.individual;
+  assert.equal(s.live, true);
+  assert.equal(s.proposed.length, 1);
+  assert.equal(s.proposed[0].titleAr, "عرض العميل المؤسس");
+  assert.equal(s.proposed[0].lineAr, "سنة أولى بسعر خاص");
+  assert.equal(stripShown("individual"), true);
+});
+
+test("a proposed offer never carries a link, a price or a button", () => {
+  for (const cfg of Object.values(PLANS_OFFER_STRIP)) {
+    for (const p of cfg.proposed) {
+      assert.deepEqual(Object.keys(p).sort(), ["id", "lineAr", "lineEn", "titleAr", "titleEn"]);
+      assert.doesNotMatch(`${p.titleAr} ${p.lineAr}`, /[0-9٠-٩]|ر\.س|https?:|\//, "no figure, currency or link");
+    }
+  }
+});
+
+test("the lawyer's and the firm's screens keep no strip (not built for them yet)", () => {
+  for (const c of ["lawyer", "firm"] as const) {
+    assert.equal(PLANS_OFFER_STRIP[c].live, false);
+    assert.equal(PLANS_OFFER_STRIP[c].proposed.length, 0);
+    assert.equal(stripShown(c), false);
+  }
+});
+
+test("«استخدم العرض» picks the offer's plan in place when the category sells it, the code kept", () => {
+  assert.deepEqual(offerChoiceFor("individual", { planRef: "ind-ai" }, "ABC1"), {
+    card: "smart",
+    option: { itemId: "ind-ai", billing: "yearly" },
+    coupon: "ABC1",
+  });
+  assert.deepEqual(offerChoiceFor("individual", { planRef: "topup-250" }, null)?.option, { itemId: "topup-250", billing: "once" });
+  assert.equal(offerChoiceFor("individual", { planRef: "topup-250" }, null)?.card, "points");
+});
+
+test("an offer about no plan, or one the category does not sell, opens its own page instead", () => {
+  assert.equal(offerChoiceFor("individual", { planRef: null }, null), null);
+  assert.equal(offerChoiceFor("individual", { planRef: "lawyer-pro" }, null), null);
+  assert.equal(offerChoiceFor("individual", { planRef: "" }, null), null);
+});
+
+test("onboarding's last step offers the plans to an individual with nothing waiting", () => {
+  assert.equal(onboardingPlansCategory("individual", false, false), "individual");
+  assert.equal(onboardingPlansCategory("individual", true, false), null, "a kept choice: «أكمل اختيارك» only");
+  assert.equal(onboardingPlansCategory("individual", false, true), null, "a requested plan: its request card only");
+  for (const t of ["lawyer", "firm", "corporate", "ngo", "government", "provider", null, undefined, ""]) {
+    assert.equal(onboardingPlansCategory(t, false, false), null, String(t));
+  }
+});

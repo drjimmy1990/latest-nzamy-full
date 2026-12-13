@@ -336,6 +336,21 @@ export function clientPlansCategoryFor(clientType: unknown): PlansCategory | nul
   return clientType === "individual" ? "individual" : null;
 }
 
+/**
+ * L-31 («بعد الدخول لمن لم يشترك»), the Google path: a Google sign-up skips
+ * the form's plans step and finishes on onboarding's last step, so that step
+ * offers the plans to an individual — unless a choice already waits there (a
+ * kept choice → «أكمل اختيارك»; a requested plan → its request card).
+ */
+export function onboardingPlansCategory(
+  userType: unknown,
+  hasKeptChoice: boolean,
+  hasRequestedPlan: boolean,
+): PlansCategory | null {
+  if (hasKeptChoice || hasRequestedPlan) return null;
+  return clientPlansCategoryFor(userType);
+}
+
 export function plansCard(category: PlansCategory, key: PlansCardKey | null): PlansCard | null {
   return PLANS_CONFIG[category].cards.find((c) => c.key === key) ?? null;
 }
@@ -500,6 +515,10 @@ export const PLANS_CODE_NOTE_EN: Readonly<Record<Exclude<GuestCodeNote, "none">,
   "code-not-for-service": "A code does not apply to a single service request. Continue with the code alone, or request the service without a code.",
   "checked-later": "The code is checked as soon as your account exists.",
 });
+
+/** «checked-later» once the account exists (onboarding's last step): the checkout or the code's page checks it. */
+export const PLANS_CODE_CHECKED_NEXT_AR = "يُتحقق من الكود في الخطوة التالية، قبل أي دفع.";
+export const PLANS_CODE_CHECKED_NEXT_EN = "The code is checked on the next step, before any payment.";
 
 /** The go-to of «lawyer30-goto»: the lawyer's library month, the code kept (owner decision D4: in place). */
 export function lawyer30Choice(): PlansChoice {

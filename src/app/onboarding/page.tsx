@@ -57,6 +57,8 @@ import {
   type DbUserType,
 } from "@/lib/auth/userTypes";
 import PlanRequestCard from "@/components/pricing/PlanRequestCard";
+import PlansStep from "@/components/pricing/PlansStep";
+import { nextForChoice, onboardingPlansCategory, plansChoiceReady, type PlansCategory, type PlansChoice } from "@/lib/pricing/plansStep";
 import {
   FIRM_KIND_OPTIONS_AR,
   PRACTICE_KIND_OPTIONS_AR,
@@ -780,6 +782,7 @@ function S5({
   typeWasNotChanged,
   requestedPlan,
   keptNext = null,
+  plansFor = null,
 }: {
   isAr: boolean;
   userType: UserType;
@@ -792,6 +795,12 @@ function S5({
    * re-checks the buyer on the server (checkout: buyerAllowed).
    */
   keptNext?: string | null;
+  /**
+   * L-31 («بعد الدخول لمن لم يشترك»): a Google sign-up skips the form's plans
+   * step, so an individual with nothing waiting gets the plans here, signed
+   * in (onboardingPlansCategory). Optional: «اذهب للوحة التحكم» stays free.
+   */
+  plansFor?: PlansCategory | null;
   /**
    * The plan a Google sign-up was started for on /register/client, resolved
    * against this account's own plan list; null when there is none (see
@@ -811,6 +820,10 @@ function S5({
   // for `corporate` and `individual`, so those links bounced their own owners
   // straight back out.
   const base = userType ? dashboardPathFor(userType) : "/";
+  // L-31: the plans (signed in). Free is the default; a plan, the points, one
+  // service or a code alone gets «أكمل اختيارك» to its page (nextForChoice).
+  const [plansChoice, setPlansChoice] = useState<PlansChoice>({ card: null, option: null, coupon: null });
+  const plansNext = plansFor && plansChoiceReady(plansChoice) ? nextForChoice(plansFor, plansChoice) : null;
   // ?mode=service is read by the corporate dashboard itself
   // (src/app/dashboard/business/page.tsx:95); it stays inside the same prefix,
   // so it cannot fall foul of the rule above.
@@ -848,6 +861,28 @@ function S5({
         >
           {isAr ? "وثّق ترخيصك الآن: صورة الترخيص والتحقق من السجل ←" : "Verify your licence now: licence photo and registry check →"}
         </a>
+      )}
+      {plansFor && (
+        <div className="mb-6 text-start">
+          <h3 className="mb-3 text-sm font-bold text-ink">{isAr ? "اختر باقتك" : "Choose your plan"}</h3>
+          <PlansStep
+            category={plansFor}
+            isAr={isAr}
+            choice={plansChoice}
+            entryChoice={null}
+            onChoice={setPlansChoice}
+            signedIn
+          />
+          {plansNext && (
+            <a
+              href={plansNext}
+              className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-royal px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-royal/90"
+            >
+              {isAr ? "أكمل اختيارك" : "Continue your choice"}
+              {isAr ? <ArrowLeft size={14} /> : <ArrowRight size={14} />}
+            </a>
+          )}
+        </div>
       )}
       {keptNext && (
         <a
@@ -976,6 +1011,8 @@ export default function OnboardingPage() {
   const [keptNext] = useState<string | null>(() =>
     isSupabaseMode ? readKeptChoice(localStorageOrNull()) : null,
   );
+  // L-31: a Google individual with nothing waiting gets the plans on the last step.
+  const plansFor = onboardingPlansCategory(resolvedUserType ?? userType, keptNext !== null, requestedPlan !== null);
   // Shown once: the last step clears both, so a later visit does not offer them again.
   useEffect(() => {
     if (step === 5) {
@@ -1368,6 +1405,7 @@ export default function OnboardingPage() {
                     }
                     requestedPlan={requestedPlan}
                     keptNext={keptNext}
+                    plansFor={plansFor}
                   />
                 )}
               </AnimatePresence>
