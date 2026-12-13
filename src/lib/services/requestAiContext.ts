@@ -133,3 +133,40 @@ export function aiContextForAssignee(metadata: unknown): { question: string; ans
   const ctx = sanitizeAiContext(metadata[AI_CONTEXT_KEY]);
   return ctx ? { question: ctx.question, answer: ctx.answer } : null;
 }
+
+// ── Withdrawing it (owner v3, 09 item 3 — release 7 left «لا يستطيع سحب موافقته») ──
+// DELETE /api/v1/service-requests/<id>/ai-context → the definer function
+// public.withdraw_service_request_ai_context (20270111_10): the requester only,
+// at any status; it removes metadata.ai_context and nothing else.
+
+/** Under the summary in the client's request window. */
+export const AI_CONTEXT_ATTACHED_NOTE_AR = "أرفقتَ ملخص سؤالك وإجابته بهذا الطلب ليطّلع عليه المحامي.";
+export const AI_CONTEXT_WITHDRAW_AR = "سحب الملخص من الطلب";
+export const AI_CONTEXT_WITHDRAW_CONFIRM_AR = "سيُحذف الملخص من هذا الطلب ولن يراه المحامي بعد ذلك. لا يمكن التراجع عن ذلك.";
+export const AI_CONTEXT_WITHDRAWN_AR = "سُحب الملخص من طلبك، ولم يعد يظهر للمحامي.";
+export const AI_CONTEXT_NONE_AR = "لا يوجد ملخص مرفق بهذا الطلب.";
+export const AI_CONTEXT_WITHDRAW_UNAVAILABLE_AR = "سحب الملخص غير متاح الآن. حاول لاحقاً.";
+const AI_CONTEXT_WITHDRAW_FAILED_AR = "تعذّر سحب الملخص الآن. حاول مجدداً.";
+
+/** PGRST202 / 42883: 20270111_10 has not run yet. */
+function withdrawFunctionMissing(code: unknown): boolean {
+  return code === "PGRST202" || code === "42883";
+}
+
+/** The route's reply for the function's answer: true removed, false nothing there, or its refusal. */
+export function withdrawAiContextReply(result: { data: unknown; error: unknown }): {
+  status: number;
+  body: Record<string, unknown>;
+} {
+  const { data, error } = result;
+  if (error) {
+    const e = isRecord(error) ? error : {};
+    if (withdrawFunctionMissing(e.code)) return { status: 503, body: { error: AI_CONTEXT_WITHDRAW_UNAVAILABLE_AR } };
+    if (e.message === "not_owner") return { status: 403, body: { error: "لا يمكن سحب الملخص من طلب لم تقدّمه بنفسك." } };
+    if (e.message === "not_found") return { status: 404, body: { error: "الطلب غير موجود." } };
+    return { status: 500, body: { error: AI_CONTEXT_WITHDRAW_FAILED_AR } };
+  }
+  return data === true
+    ? { status: 200, body: { removed: true, message: AI_CONTEXT_WITHDRAWN_AR } }
+    : { status: 200, body: { removed: false, message: AI_CONTEXT_NONE_AR } };
+}

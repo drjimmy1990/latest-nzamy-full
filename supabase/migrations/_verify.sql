@@ -10842,3 +10842,14 @@ select 'ai_runs_sources_server_only: the owner still reads his run''s status and
         and has_column_privilege('authenticated', 'public.ai_runs', 'status', 'SELECT')
         and has_column_privilege('authenticated', 'public.ai_runs', 'progress_step', 'SELECT')) as ok;
 -- <<< verify:ai_runs_sources_server_only
+
+-- >>> verify:service_request_ai_context_withdraw (owner v3, 09 item 3: the individual withdraws the AI summary he attached)
+-- Run 20270111_10 any time (the route answers «غير متاح الآن» until it does). Before it: f. After it: t.
+-- Docker: supabase/tests/rls/service_request_ai_context_withdraw.test.sql
+select 'service_request_ai_context_withdraw: withdraw_service_request_ai_context(text) is SECURITY DEFINER with search_path '''', authenticated may run it, anon may not (run 20270111_10)' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.withdraw_service_request_ai_context(text)'))
+                and has_function_privilege('authenticated', 'public.withdraw_service_request_ai_context(text)', 'EXECUTE')
+                and not has_function_privilege('anon', 'public.withdraw_service_request_ai_context(text)', 'EXECUTE'), false) as ok;
+-- <<< verify:service_request_ai_context_withdraw
