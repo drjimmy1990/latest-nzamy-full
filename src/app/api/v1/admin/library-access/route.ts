@@ -9,6 +9,7 @@ import {
   LIBRARY_ACCOUNT_LABELS_AR,
   overrideEndFromRow,
   overrideInForce,
+  overrideRefusalFor,
   parseLibraryAccessMap,
   parseLibraryAccessPatch,
   parseOverrideInput,
@@ -237,6 +238,9 @@ export async function POST(request: NextRequest) {
       );
     }
     const userId = String(found.user.id);
+    // v3 (13 Dec 2026): no exception opens the library to an individual.
+    const refusal = overrideRefusalFor(found.user.user_type, input.allowed);
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });
 
     const prev = await service
       .from("library_access_user_overrides")

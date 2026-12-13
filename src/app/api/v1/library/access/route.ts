@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { libraryFullAccessState } from "@/lib/access-control";
 import { isAuthUnavailable, authUnavailableResponse } from "@/lib/auth/apiAuth";
 import { readLibraryAccountAccess } from "@/lib/library/accountAccessServer";
+import { libraryAccountLockedMessage } from "@/lib/library/accountAccess";
 
 /**
  * GET /api/v1/library/access — does THIS caller have the full library?
@@ -58,6 +59,8 @@ export async function GET() {
       {
         hasFullAccess: full.hasFullAccess && !accountLocked,
         accountLocked,
+        /** v3: the message for this account's type (the individual's promises nothing), or null. */
+        accountLockMessage: accountLocked && account ? libraryAccountLockedMessage(account.accountKey) : null,
         pointsLock: accountLocked ? null : full.pointsLock,
       },
       { headers: NO_STORE },

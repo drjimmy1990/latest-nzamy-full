@@ -24,8 +24,10 @@ import { hasActiveLibraryGrant } from "@/lib/libraryAccessServer";
 import { staffAwareUserTypeWith } from "@/lib/auth/platformStaff";
 import {
   LIBRARY_ACCESS_SETTING_KEY,
+  clampLibraryAccessDecision,
   libraryAccessDecision,
   libraryAccountLockedBody,
+  libraryAccountLockedMessage,
   overrideEndFromRow,
   overrideInForce,
   type LibraryAccessDecision,
@@ -99,7 +101,8 @@ export async function readLibraryAccountAccess(userId: string): Promise<LibraryA
     if (!row || typeof row.allowed !== "boolean") return CLOSED;
     const key = typeof row.account_key === "string" && KEYS.has(row.account_key) ? (row.account_key as LibraryAccountKey | "admin") : null;
     const via = row.via === "admin" || row.via === "override" || row.via === "no_profile" ? row.via : "type";
-    return { allowed: row.allowed, accountKey: key, via };
+    // v3 (13 Dec 2026): a stored switch or exception never opens an individual.
+    return clampLibraryAccessDecision({ allowed: row.allowed, accountKey: key, via });
   } catch (err) {
     console.error("[library account access] failed:", err instanceof Error ? err.message : "error");
     return CLOSED;
@@ -107,8 +110,8 @@ export async function readLibraryAccountAccess(userId: string): Promise<LibraryA
 }
 
 /** The 403 a locked account gets from every library entry point. */
-export function libraryAccountLockedResponse(): NextResponse {
-  return NextResponse.json(libraryAccountLockedBody(), {
+export function libraryAccountLockedResponse(accountKey?: unknown): NextResponse {
+  return NextResponse.json(libraryAccountLockedBody(accountKey), {
     status: 403,
     headers: { "Cache-Control": "private, no-store" },
   });
@@ -141,12 +144,16 @@ export async function libraryAccountGate(): Promise<NextResponse | null> {
   const userId = await sessionUserId();
   if (!userId) return null;
   const decision = await readLibraryAccountAccess(userId);
-  return decision.allowed ? null : libraryAccountLockedResponse();
+  return decision.allowed ? null : libraryAccountLockedResponse(decision.accountKey);
 }
 
-/** For a status read: true only for a signed-in account whose library is locked. */
-export async function viewerLibraryAccountLocked(): Promise<boolean> {
+/**
+ * For a status read: the lock (with the message for this account's type, v3)
+ * only for a signed-in account whose library is locked; else null.
+ */
+export async function viewerLibraryAccountLock(): Promise<{ message: string } | null> {
   const userId = await sessionUserId();
-  if (!userId) return false;
-  return !(await readLibraryAccountAccess(userId)).allowed;
+  if (!userId) return null;
+  const decision = await readLibraryAccountAccess(userId);
+  return decision.allowed ? null : { message: libraryAccountLockedMessage(decision.accountKey) };
 }

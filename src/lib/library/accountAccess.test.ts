@@ -36,8 +36,8 @@ test("owner ق٢٦-٢: the defaults — lawyer, consultant and firm open, every 
     lawyer: true, consultant: true, firm: true, individual: false, business: false, provider: false,
   });
   assert.deepEqual(parseLibraryAccessMap(null), { ...LIBRARY_ACCESS_DEFAULTS });
-  assert.deepEqual(parseLibraryAccessMap({ firm: "yes", individual: true, extra: true }), {
-    ...LIBRARY_ACCESS_DEFAULTS, individual: true,
+  assert.deepEqual(parseLibraryAccessMap({ firm: "yes", business: true, extra: true }), {
+    ...LIBRARY_ACCESS_DEFAULTS, business: true,
   });
 });
 
@@ -49,7 +49,8 @@ test("the decision: admin always, an exception wins both ways, else the switch; 
     { allowed: true, accountKey: "firm", via: "override" });
   assert.deepEqual(libraryAccessDecision({ userType: "lawyer", practiceKind: null, map, override: false }),
     { allowed: false, accountKey: "lawyer", via: "override" });
-  assert.equal(libraryAccessDecision({ userType: "individual", practiceKind: null, map, override: null }).allowed, true);
+  // v3 (13 Dec 2026): the individual stays closed even with the switch on (the test below).
+  assert.equal(libraryAccessDecision({ userType: "individual", practiceKind: null, map, override: null }).allowed, false);
   // ق٢٦-٢: an unsaved firm / consultant key reads as the new default (open); a saved false stays closed.
   assert.equal(libraryAccessDecision({ userType: "firm", practiceKind: null, map, override: null }).allowed, true);
   assert.equal(libraryAccessDecision({ userType: "firm", practiceKind: null, map: { firm: false }, override: null }).allowed, false);
@@ -149,8 +150,94 @@ test("wiring: the client shows the lock before any library page, /laws/subscribe
   const lock = guard.indexOf("if (lib.accountLock)");
   const open = guard.indexOf("if (alwaysOpen) return <>{children}</>;");
   assert.ok(lock > 0 && open > lock, "the account lock is checked before the always-open paths");
-  assert.match(read("../../app/api/v1/library/status/route.ts"), /accountLock: accountLocked \? \{ message: LIBRARY_ACCOUNT_LOCKED_AR \} : null/);
+  // v3 (13 Dec 2026): the message is now the one for the account's type (the test "v3 wiring" below).
+  assert.match(read("../../app/api/v1/library/status/route.ts"), /viewerLibraryAccountLock\(\)\.catch\(\(\) => null\)/);
   // Profile review G-01: the library filter now runs on the session-filtered menu.
   assert.match(read("../../components/dashboard/SharedSidebar.tsx"), /libraryLock\.locked \? withoutLibraryItems\(sessionGroups\) : sessionGroups/);
   assert.match(read("../../components/LegalLibraryBanner.tsx"), /libraryLock\.loading \|\| libraryLock\.locked\) return null/);
+});
+
+// ── owner package v3 (file 09) + the user's decision of 13 Dec 2026: the individual never gets the library ──
+// «الفرد لا يحصل على نصوص المواد أو المبادئ عبر أدواته أو واجهاته أو التصدير»; his guidance requests are
+// «ليست… فتحاً للباحث المهني». No switch, no exception, no stored value opens it.
+
+test("v3: the individual is never opened — not by the switch, not by an exception, not by a stored true", async () => {
+  const m = await import("./accountAccess.ts");
+  assert.deepEqual([...m.LIBRARY_KEYS_NEVER_OPEN], ["individual"]);
+  assert.deepEqual(m.libraryAccessDecision({ userType: "individual", practiceKind: null, map: { individual: true }, override: null }),
+    { allowed: false, accountKey: "individual", via: "type" });
+  assert.deepEqual(m.libraryAccessDecision({ userType: "individual", practiceKind: null, map: { individual: true }, override: true }),
+    { allowed: false, accountKey: "individual", via: "type" });
+  // Every other type keeps the switch and the exception as before.
+  assert.equal(m.libraryAccessDecision({ userType: "corporate", practiceKind: null, map: null, override: true }).allowed, true);
+  assert.equal(m.libraryAccessDecision({ userType: "provider", practiceKind: null, map: { provider: true }, override: null }).allowed, true);
+  assert.equal(m.parseLibraryAccessMap({ individual: true }).individual, false);
+  assert.equal(m.parseLibraryAccessMap({ business: true }).business, true);
+  // The database's own answer is clamped the same way.
+  assert.deepEqual(m.clampLibraryAccessDecision({ allowed: true, accountKey: "individual", via: "override" }),
+    { allowed: false, accountKey: "individual", via: "type" });
+  const lawyer = { allowed: true, accountKey: "lawyer" as const, via: "type" as const };
+  assert.equal(m.clampLibraryAccessDecision(lawyer), lawyer);
+});
+
+test("v3: the admin cannot open it — the switch save and an open exception for an individual are refused", async () => {
+  const m = await import("./accountAccess.ts");
+  const refused = m.parseLibraryAccessPatch({ map: { individual: true } });
+  assert.deepEqual(refused, { ok: false, error: m.LIBRARY_INDIVIDUAL_NEVER_OPEN_AR });
+  assert.match(m.LIBRARY_INDIVIDUAL_NEVER_OPEN_AR, /للأفراد/);
+  assert.deepEqual(m.parseLibraryAccessPatch({ map: { individual: false, firm: true } }), { ok: true, patch: { individual: false, firm: true } });
+  assert.equal(m.overrideRefusalFor("individual", true), m.LIBRARY_INDIVIDUAL_NEVER_OPEN_AR);
+  assert.equal(m.overrideRefusalFor("individual", false), null);
+  assert.equal(m.overrideRefusalFor("corporate", true), null);
+  assert.equal(m.overrideRefusalFor("lawyer", true), null);
+});
+
+test("v3: the individual's lock message promises nothing; every other closed account keeps the owner's sentence", async () => {
+  const m = await import("./accountAccess.ts");
+  assert.equal(m.libraryAccountLockedMessage("individual"), m.LIBRARY_INDIVIDUAL_LOCKED_AR);
+  assert.doesNotMatch(m.LIBRARY_INDIVIDUAL_LOCKED_AR, /قريباً|ستُفتح/);
+  assert.match(m.LIBRARY_INDIVIDUAL_LOCKED_AR, /للمحامين والمستشارين القانونيين ومكاتب المحاماة/);
+  for (const other of ["business", "provider", null, undefined, "corporate"]) assert.equal(m.libraryAccountLockedMessage(other), LIBRARY_ACCOUNT_LOCKED_AR);
+  assert.equal(m.libraryAccountLockedBody("individual").error, m.LIBRARY_INDIVIDUAL_LOCKED_AR);
+  assert.equal(m.libraryAccountLockedBody().error, LIBRARY_ACCOUNT_LOCKED_AR);
+  assert.equal(m.libraryAccountLockedBody("individual").code, LIBRARY_ACCOUNT_LOCKED_CODE);
+});
+
+test("v3 wiring: the server clamps, the admin routes refuse, the extension door locks, the screens say it", () => {
+  const server = read("./accountAccessServer.ts");
+  assert.match(server, /return clampLibraryAccessDecision\(\{ allowed: row\.allowed, accountKey: key, via \}\);/);
+  assert.match(server, /return decision\.allowed \? null : libraryAccountLockedResponse\(decision\.accountKey\);/);
+  const admin = read("../../app/api/v1/admin/library-access/route.ts");
+  assert.match(admin, /const refusal = overrideRefusalFor\(found\.user\.user_type, input\.allowed\);/);
+  const ext = read("../../app/api/v1/ext/_extReadAccess.ts");
+  assert.match(ext, /const account = await readLibraryAccountAccess\(userId\);/);
+  assert.match(ext, /if \(!account\.allowed\) return extError\(403, LIBRARY_ACCOUNT_LOCKED_CODE, libraryAccountLockedMessage\(account\.accountKey\), rid\);/);
+  const page = read("../../app/dashboard/admin/library-access/page.tsx");
+  assert.match(page, /const neverOpen = LIBRARY_KEYS_NEVER_OPEN\.includes\(key\);/);
+  assert.match(page, /disabled=\{saving !== null \|\| neverOpen\}/);
+  // The screens take the message from the server (the page notice via /api/v1/library/status, the
+  // inline note via /api/v1/library/access), so the individual never reads «ستُفتح… قريباً».
+  assert.match(server, /export async function viewerLibraryAccountLock\(\): Promise<\{ message: string \} \| null>/);
+  assert.match(server, /return decision\.allowed \? null : \{ message: libraryAccountLockedMessage\(decision\.accountKey\) \};/);
+  const status = read("../../app/api/v1/library/status/route.ts");
+  assert.match(status, /accountLock,\r?\n/);
+  assert.match(status, /viewerLibraryAccountLock\(\)\.catch\(\(\) => null\)/);
+  const access = read("../../app/api/v1/library/access/route.ts");
+  assert.match(access, /accountLockMessage: accountLocked && account \? libraryAccountLockedMessage\(account\.accountKey\) : null,/);
+  const hook = read("./useLibraryFullAccess.ts");
+  assert.match(hook, /accountLockMessage: parseLibraryAccountLockMessage\(res\.ok, body\)/);
+  const card = read("../../components/library/LibrarySubscribeCard.tsx");
+  assert.match(card, /if \(locked\) return <AccountLockedLine message=\{lockMessage\} className=\{className\} \/>;/);
+  assert.match(card, /if \(accountLocked\) return <AccountLockedLine message=\{accountLockMessage\} className=\{className\} \/>;/);
+});
+
+test("v3: the access body's lock message is read only when it is a non-empty string", async () => {
+  const { parseLibraryAccountLockMessage } = await import("./libraryFullAccess.ts");
+  const m = await import("./accountAccess.ts");
+  assert.equal(parseLibraryAccountLockMessage(true, { accountLocked: true, accountLockMessage: m.LIBRARY_INDIVIDUAL_LOCKED_AR }), m.LIBRARY_INDIVIDUAL_LOCKED_AR);
+  assert.equal(parseLibraryAccountLockMessage(true, { accountLocked: true }), null);
+  assert.equal(parseLibraryAccountLockMessage(true, { accountLocked: false, accountLockMessage: "x" }), null);
+  assert.equal(parseLibraryAccountLockMessage(false, { accountLocked: true, accountLockMessage: "x" }), null);
+  assert.equal(parseLibraryAccountLockMessage(true, { accountLocked: true, accountLockMessage: "  " }), null);
+  assert.equal(parseLibraryAccountLockMessage(true, null), null);
 });

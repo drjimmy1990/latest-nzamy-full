@@ -24,12 +24,12 @@ import { LIBRARY_TOPUP_LABEL_AR, libraryPointsLockedMessageAr } from "@/lib/libr
  * and any read error keep the card (the server is the enforcement).
  */
 
-/** The owner's item-9 sentence, inline (no price, no button, no banner). */
-function AccountLockedLine({ className = "" }: { className?: string }) {
+/** The owner's item-9 sentence, inline (no price, no button, no banner); v3: the server's message for the type when sent. */
+function AccountLockedLine({ message, className = "" }: { message?: string | null; className?: string }) {
   return (
     <div role="note" dir="rtl" data-library-account-locked className={`flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-bold text-slate-700 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300 ${className}`}>
       <Lock size={14} weight="fill" className="flex-shrink-0 text-[#C8A762]" />
-      <span>{LIBRARY_ACCOUNT_LOCKED_AR}</span>
+      <span>{message || LIBRARY_ACCOUNT_LOCKED_AR}</span>
     </div>
   );
 }
@@ -60,9 +60,9 @@ function useFounderCampaign(): Campaign | null {
 }
 
 export function LibrarySubscribeCard({ title, onClose, className = "" }: { title?: string; onClose?: () => void; className?: string }) {
-  const { locked } = useLibraryAccountLocked();
+  const { locked, message: lockMessage } = useLibraryAccountLocked();
   const founder = useFounderCampaign();
-  if (locked) return <AccountLockedLine className={className} />;
+  if (locked) return <AccountLockedLine message={lockMessage} className={className} />;
   const price = bookPriceText("lib-annual", "once", "ar");
   return (
     <section
@@ -126,8 +126,8 @@ export function LibrarySubscribeCard({ title, onClose, className = "" }: { title
  */
 export function LibraryLockedNote({ message, className = "" }: { message: string; className?: string }) {
   const [open, setOpen] = useState(false);
-  const { accountLocked, pointsLock, topupHref } = useLibraryLockNoteState();
-  if (accountLocked) return <AccountLockedLine className={className} />;
+  const { accountLocked, accountLockMessage, pointsLock, topupHref } = useLibraryLockNoteState();
+  if (accountLocked) return <AccountLockedLine message={accountLockMessage} className={className} />;
   if (pointsLock) {
     return (
       <div
