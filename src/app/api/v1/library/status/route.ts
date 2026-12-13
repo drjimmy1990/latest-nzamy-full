@@ -51,8 +51,7 @@ import { LIBRARY_LOCK_SUPPORT_PATH, LIBRARY_READ_QUOTA, libraryLockMessageAr } f
 import { libraryFullAccessState, staffMayActAsPlatformStaff } from "@/lib/access-control";
 import { libraryPointsLow, libraryPointsLowBeforeQuestion, type LibraryPointsLock, type LibraryPointsLow } from "@/lib/library/pointsGate";
 import { aiToolPointRange } from "@/lib/ai/toolPointsDisplay";
-import { viewerLibraryAccountLocked } from "@/lib/library/accountAccessServer";
-import { LIBRARY_ACCOUNT_LOCKED_AR } from "@/lib/library/accountAccess";
+import { viewerLibraryAccountLock } from "@/lib/library/accountAccessServer";
 
 /** The library assistant's price for one question (the registry's highest, never a typed number); null if unknown. */
 function libraryQuestionPoints(): number | null {
@@ -124,11 +123,12 @@ async function callerReadState() {
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const [state, readState, accountLocked] = await Promise.all([
+  const [state, readState, accountLock] = await Promise.all([
     getLibraryStatus(),
     callerReadState(),
-    viewerLibraryAccountLocked().catch(() => false),
+    viewerLibraryAccountLock().catch(() => null),
   ]);
+  const accountLocked = accountLock !== null;
 
   // Admins keep access while closed, so the client needs to know that the
   // server would let THIS caller through — otherwise an admin sees the public
@@ -152,8 +152,8 @@ export async function GET() {
       securityLock: readState.securityLock,
       /** Owner note ١٣ C07: this caller's distinct documents today, or null. */
       readQuota: readState.readQuota,
-      /** Owner item 9: this account's library is locked for its type, or null. */
-      accountLock: accountLocked ? { message: LIBRARY_ACCOUNT_LOCKED_AR } : null,
+      /** Owner item 9: this account's library is locked for its type (the message for its type, v3), or null. */
+      accountLock,
       /** Register 14 item 48: this subscriber's balance is below the library minimum, or null. */
       pointsLock: accountLocked ? null : readState.pointsLock,
       /** 06 ج6 (l12): one library-assistant question away from the lock, or null. */

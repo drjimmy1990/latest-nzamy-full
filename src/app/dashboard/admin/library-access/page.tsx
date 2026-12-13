@@ -6,6 +6,9 @@ import {
   LIBRARY_ACCOUNT_LOCKED_AR,
   LIBRARY_ACCOUNT_KEYS,
   LIBRARY_ACCOUNT_LABELS_AR,
+  LIBRARY_INDIVIDUAL_LOCKED_AR,
+  LIBRARY_INDIVIDUAL_NEVER_OPEN_AR,
+  LIBRARY_KEYS_NEVER_OPEN,
   type LibraryAccessMap,
   type LibraryAccountKey,
 } from "@/lib/library/accountAccess";
@@ -242,20 +245,26 @@ export default function AdminLibraryAccessPage() {
           <section className="mb-6 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-5">
             <h2 className="mb-1 text-[14px] font-bold text-white">مفاتيح الأنواع</h2>
             <p className="mb-4 text-[11px] text-zinc-500">
-              رسالة الحساب المغلق: «{LIBRARY_ACCOUNT_LOCKED_AR}». المحامي العضو في مكتب يتبع نوع حسابه (محامٍ). المدير مفتوح دائماً.
+              رسالة الحساب المغلق: «{LIBRARY_ACCOUNT_LOCKED_AR}»، وللفرد: «{LIBRARY_INDIVIDUAL_LOCKED_AR}». المحامي العضو في مكتب يتبع نوع حسابه (محامٍ). المدير مفتوح دائماً.
             </p>
             <ul className="divide-y divide-white/[0.06]">
               {LIBRARY_ACCOUNT_KEYS.map((key) => {
-                const on = state.map[key];
+                // v3 (13 Dec 2026): the individual's switch is locked closed, with the reason under it.
+                const neverOpen = LIBRARY_KEYS_NEVER_OPEN.includes(key);
+                const on = state.map[key] && !neverOpen;
                 return (
                   <li key={key} className="flex items-center justify-between gap-4 py-3">
-                    <span className="text-[13px] text-zinc-200">{LIBRARY_ACCOUNT_LABELS_AR[key]}</span>
+                    <span className="text-[13px] text-zinc-200">
+                      {LIBRARY_ACCOUNT_LABELS_AR[key]}
+                      {neverOpen && <span className="mt-0.5 block text-[11px] text-zinc-500">{LIBRARY_INDIVIDUAL_NEVER_OPEN_AR}</span>}
+                    </span>
                     <button
                       type="button"
                       role="switch"
                       aria-checked={on}
                       aria-label={`المكتبة لـ${LIBRARY_ACCOUNT_LABELS_AR[key]}`}
-                      disabled={saving !== null}
+                      disabled={saving !== null || neverOpen}
+                      title={neverOpen ? LIBRARY_INDIVIDUAL_NEVER_OPEN_AR : undefined}
                       onClick={() => void toggle(key)}
                       className={`min-w-[96px] rounded-xl border px-3 py-1.5 text-[12px] font-bold transition-colors disabled:opacity-50 ${
                         on ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-zinc-500/30 bg-zinc-500/10 text-zinc-300"

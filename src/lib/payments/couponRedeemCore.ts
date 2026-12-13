@@ -97,7 +97,7 @@ import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { auditRedemption, finishRedemption as finish, grantRedeemedItem, testAccountActivationRefusal } from "./freeActivationCore.ts";
 import { licenceFreeCodeDecision, licenceGatedPurchase } from "./licenceGate.ts";
 import type { LicenceFacts } from "./licenceGate.ts";
-import { LIBRARY_ACCOUNT_LOCKED_AR } from "../library/accountAccess.ts";
+import { libraryAccountLockedMessageForUserType } from "../library/accountAccess.ts";
 import { isMissingColumnError } from "../library/optionalColumn.ts";
 import {
   ARTICLE_18_LINK_AR,
@@ -338,7 +338,7 @@ async function redeemCampaignTrial(
     } catch {
       open = false;
     }
-    if (!open) return fail(403, LIBRARY_ACCOUNT_LOCKED_AR);
+    if (!open) return fail(403, libraryAccountLockedMessageForUserType(input.userType));
   }
   const item = resolveItem(input.campaign.plan_ref, input.catalog);
   // l20 re-review N1: checkout's step 2t refuses a campaign plan that is off
@@ -443,7 +443,7 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
   }
 
   // l20 (L20-09): extra library days, or days + points — one transaction in the database
-  if (isLibraryDaysCouponType(row.discount_type)) return redeemLibraryDays(deps, input.userId, row, now, catalog);
+  if (isLibraryDaysCouponType(row.discount_type)) return redeemLibraryDays(deps, input.userId, userType, row, now, catalog);
 
   // 4. a free-plan code: the plan, then checkout's gates for it
   let plan: { item: PayableItem; billing: Billing; listNet: number } | null = null;
@@ -466,7 +466,7 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
       } catch {
         open = false;
       }
-      if (!open) return fail(403, LIBRARY_ACCOUNT_LOCKED_AR);
+      if (!open) return fail(403, libraryAccountLockedMessageForUserType(userType));
     }
     if (!buyerAllowed(item, userType)) return fail(403, REDEEM_AUDIENCE_AR);
     if (userType === "lawyer" && CONSULTANT_REFUSED_PLAN_ID_LIST.includes(item.id)) {
@@ -573,6 +573,7 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
 async function redeemLibraryDays(
   deps: RedeemDeps,
   userId: string,
+  userType: string | null,
   row: CouponRedeemRow,
   now: Date,
   catalog: Readonly<Record<string, PayableItem>>,
@@ -590,7 +591,7 @@ async function redeemLibraryDays(
     } catch {
       open = false;
     }
-    if (!open) return fail(403, LIBRARY_ACCOUNT_LOCKED_AR);
+    if (!open) return fail(403, libraryAccountLockedMessageForUserType(userType));
   }
   if (deps.gatewayMode !== undefined) {
     const refused = await testAccountActivationRefusal(admin, userId, deps.gatewayMode);

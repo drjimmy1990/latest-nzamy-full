@@ -1618,3 +1618,18 @@ test("l16 A-01: with no VAT number saved (rate 0) the order and the intent carry
   assert.equal(body.quote.vat, 0);
   assert.equal(body.quote.total, withVat.netHalalas);
 });
+
+test("v3 (13 Dec 2026): an individual refused a library plan reads his own message — nothing promised, nothing written", async () => {
+  const { LIBRARY_INDIVIDUAL_LOCKED_AR } = await import("../library/accountAccess.ts");
+  for (const itemId of ["lib-q1", "lib-annual"]) {
+    const { client: admin, log } = db("individual");
+    const m = moyasar();
+    const r = await startCheckoutWith(
+      { admin, client: m.client, now: () => NOW, libraryAccountAllowed: async () => false },
+      input({ itemId, billing: "once" }),
+    );
+    assert.deepEqual(r, { status: 403, body: { error: LIBRARY_INDIVIDUAL_LOCKED_AR, code: "library_account_locked" } }, itemId);
+    assert.equal(inserts(log).length, 0, itemId);
+    assert.equal(m.intents.length, 0, itemId);
+  }
+});

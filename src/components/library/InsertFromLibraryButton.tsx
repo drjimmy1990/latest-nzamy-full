@@ -11,7 +11,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { BookmarkSimple, X } from "@phosphor-icons/react";
 import { cartItems, fitsLimit, folderItems, insertAtCursor, type InsertableItem } from "@/lib/library/insertFromLibrary";
-import { isLibraryAccountLockedBody, LIBRARY_ACCOUNT_LOCKED_AR } from "@/lib/library/accountAccess";
+import { isLibraryAccountLockedBody, lockedRefusalMessage } from "@/lib/library/accountAccess";
 
 interface Props {
   isDark: boolean;
@@ -49,7 +49,7 @@ export default function InsertFromLibraryButton({ isDark, targetRef, value, onCh
         if (res.status === 403) {
           const refusal = await res.json().catch(() => null);
           if (isLibraryAccountLockedBody(refusal)) {
-            if (!cancelled) setLists((prev) => ({ ...prev, [s]: { status: "locked", message: LIBRARY_ACCOUNT_LOCKED_AR } }));
+            if (!cancelled) setLists((prev) => ({ ...prev, [s]: { status: "locked", message: lockedRefusalMessage(refusal) } }));
             return;
           }
         }

@@ -19,6 +19,7 @@ import {
   LIBRARY_ACCESS_ENDPOINT,
   parseLibraryAccessResponse,
   parseLibraryAccountLocked,
+  parseLibraryAccountLockMessage,
   parseLibraryPointsLock,
   type LibraryAccessPointsLock,
 } from "./libraryFullAccess";
@@ -51,19 +52,23 @@ export function useLibraryFullAccess(): LibraryFullAccessState {
  * the enforcement; this only tidies the menu and hides the library banner).
  * `enabled: false` (a signed-out viewer) asks nothing.
  */
-export function useLibraryAccountLocked(enabled = true): { locked: boolean; loading: boolean } {
-  const [state, setState] = useState({ locked: false, loading: enabled });
+export function useLibraryAccountLocked(enabled = true): { locked: boolean; loading: boolean; message: string | null } {
+  const [state, setState] = useState<{ locked: boolean; loading: boolean; message: string | null }>({ locked: false, loading: enabled, message: null });
   useEffect(() => {
     if (!enabled) {
-      setState({ locked: false, loading: false });
+      setState({ locked: false, loading: false, message: null });
       return;
     }
     let alive = true;
     fetch(LIBRARY_ACCESS_ENDPOINT, { headers: { Accept: "application/json" }, cache: "no-store" })
-      .then(async (res) => parseLibraryAccountLocked(res.ok, await res.json().catch(() => null)))
-      .catch(() => false)
-      .then((locked) => {
-        if (alive) setState({ locked, loading: false });
+      .then(async (res) => {
+        const body = await res.json().catch(() => null);
+        // v3: the server's message for this account's type (null → the owner's sentence).
+        return { locked: parseLibraryAccountLocked(res.ok, body), message: parseLibraryAccountLockMessage(res.ok, body) };
+      })
+      .catch(() => ({ locked: false, message: null }))
+      .then(({ locked, message }) => {
+        if (alive) setState({ locked, loading: false, message });
       });
     return () => { alive = false; };
   }, [enabled]);
@@ -81,6 +86,8 @@ export function useLibraryAccountLocked(enabled = true): { locked: boolean; load
 export interface LibraryLockNoteState {
   /** The library is locked for this account's type (owner item 9). */
   accountLocked: boolean;
+  /** v3: the server's message for this account's type, or null (the owner's sentence). */
+  accountLockMessage: string | null;
   /** A subscriber below the points minimum: the top-up notice replaces the subscribe button. */
   pointsLock: LibraryAccessPointsLock | null;
   /** Where «اشحن نقاطك» goes (set with pointsLock). */
@@ -98,8 +105,9 @@ function readLockNoteState(): Promise<Omit<LibraryLockNoteState, "loading">> {
     .then(async (res) => {
       const body = await res.json().catch(() => null);
       const accountLocked = parseLibraryAccountLocked(res.ok, body);
+      const lock = { accountLocked, accountLockMessage: parseLibraryAccountLockMessage(res.ok, body) };
       const pointsLock = parseLibraryPointsLock(res.ok, body);
-      if (!pointsLock) return { accountLocked, pointsLock: null, topupHref: null };
+      if (!pointsLock) return { ...lock, pointsLock: null, topupHref: null };
       const checkout = await fetch("/api/v1/payments/status", { cache: "no-store" })
         .then(async (r) => {
           if (!r.ok) return false;
@@ -111,15 +119,15 @@ function readLockNoteState(): Promise<Omit<LibraryLockNoteState, "loading">> {
           });
         })
         .catch(() => false);
-      return { accountLocked, pointsLock, topupHref: checkout ? libraryTopupHref(true) : pointsLock.topupHref };
+      return { ...lock, pointsLock, topupHref: checkout ? libraryTopupHref(true) : pointsLock.topupHref };
     })
-    .catch(() => ({ accountLocked: false, pointsLock: null, topupHref: null }));
+    .catch(() => ({ accountLocked: false, accountLockMessage: null, pointsLock: null, topupHref: null }));
   noteRead = { at: now, promise };
   return promise;
 }
 
 export function useLibraryLockNoteState(): LibraryLockNoteState {
-  const [state, setState] = useState<LibraryLockNoteState>({ accountLocked: false, pointsLock: null, topupHref: null, loading: true });
+  const [state, setState] = useState<LibraryLockNoteState>({ accountLocked: false, accountLockMessage: null, pointsLock: null, topupHref: null, loading: true });
   useEffect(() => {
     let alive = true;
     readLockNoteState().then((answer) => {

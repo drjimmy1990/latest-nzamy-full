@@ -25,6 +25,13 @@
  * means the preview + the free questions; the full text needs a library plan
  * and the points floor as before.
  *
+ * Owner package v3 (file 09) + the user's decision of 13 Dec 2026: the
+ * individual is NEVER opened — «الفرد لا يحصل على نصوص المواد أو المبادئ عبر
+ * أدواته أو واجهاته أو التصدير», and his guidance requests are «ليست… فتحاً
+ * للباحث المهني». No switch, no exception and no stored value opens it
+ * (LIBRARY_KEYS_NEVER_OPEN): the admin routes refuse to save one, and the
+ * database's answer is clamped (clampLibraryAccessDecision).
+ *
  * Pure: no imports, so node --test loads it.
  */
 
@@ -43,6 +50,16 @@ export const LIBRARY_ACCESS_DEFAULTS: Readonly<LibraryAccessMap> = Object.freeze
   provider: false,
 });
 
+/** v3 (13 Dec 2026): the account keys no switch or exception may open. */
+export const LIBRARY_KEYS_NEVER_OPEN: readonly LibraryAccountKey[] = Object.freeze(["individual"]);
+
+/** The admin's refusal when he tries to open the library to an individual. */
+export const LIBRARY_INDIVIDUAL_NEVER_OPEN_AR = "لا تُفتح المكتبة القانونية للأفراد (قرار المالك في الحزمة v3: الفرد يحصل على إجابة عملية دون نصوص المواد).";
+
+function neverOpen(key: unknown): boolean {
+  return (LIBRARY_KEYS_NEVER_OPEN as readonly unknown[]).includes(key);
+}
+
 /** The admin page's names for the switches. */
 export const LIBRARY_ACCOUNT_LABELS_AR: Readonly<Record<LibraryAccountKey, string>> = Object.freeze({
   lawyer: "محامٍ",
@@ -60,6 +77,14 @@ export const LIBRARY_ACCOUNT_LABELS_AR: Readonly<Record<LibraryAccountKey, strin
  */
 export const LIBRARY_ACCOUNT_LOCKED_AR = "المكتبة القانونية متاحة حالياً للمحامين والمستشارين القانونيين ومكاتب المحاماة، وستُفتح لحسابات أخرى قريباً";
 export const LIBRARY_ACCOUNT_LOCKED_CODE = "library_account_locked";
+
+/** v3: the individual's lock message — the owner's sentence without «ستُفتح… قريباً», which is no longer true for him. */
+export const LIBRARY_INDIVIDUAL_LOCKED_AR = "المكتبة القانونية متاحة للمحامين والمستشارين القانونيين ومكاتب المحاماة.";
+
+/** The lock message for this account key (from libraryAccountKey or a stored decision). */
+export function libraryAccountLockedMessage(accountKey: unknown): string {
+  return accountKey === "individual" ? LIBRARY_INDIVIDUAL_LOCKED_AR : LIBRARY_ACCOUNT_LOCKED_AR;
+}
 
 const BUSINESS_TYPES: ReadonlySet<string> = new Set(["corporate", "micro", "government", "ngo"]);
 
@@ -88,6 +113,7 @@ export function parseLibraryAccessMap(value: unknown): LibraryAccessMap {
   for (const key of LIBRARY_ACCOUNT_KEYS) {
     if (typeof v[key] === "boolean") out[key] = v[key] as boolean;
   }
+  for (const key of LIBRARY_KEYS_NEVER_OPEN) out[key] = false;
   return out;
 }
 
@@ -112,9 +138,25 @@ export function libraryAccessDecision(input: {
   const accountKey = libraryAccountKey(input.userType, input.practiceKind);
   if (accountKey === "admin") return { allowed: true, accountKey, via: "admin" };
   if (typeof input.userType !== "string") return { allowed: false, accountKey: null, via: "no_profile" };
+  // v3: before the exception — no exception opens an individual.
+  if (neverOpen(accountKey)) return { allowed: false, accountKey: accountKey as LibraryAccountKey, via: "type" };
   if (typeof input.override === "boolean") return { allowed: input.override, accountKey, via: "override" };
   if (accountKey === null) return { allowed: false, accountKey, via: "type" };
   return { allowed: parseLibraryAccessMap(input.map)[accountKey], accountKey, via: "type" };
+}
+
+/**
+ * v3: the database's answer (public.library_access_for) clamped to the same
+ * rule, so a stored switch or exception never opens an individual. Any other
+ * decision is returned as it is.
+ */
+export function clampLibraryAccessDecision(decision: LibraryAccessDecision): LibraryAccessDecision {
+  return decision.allowed && neverOpen(decision.accountKey) ? { allowed: false, accountKey: decision.accountKey, via: "type" } : decision;
+}
+
+/** v3: an exception that would open the library to an individual is refused (null = may be saved). */
+export function overrideRefusalFor(userType: unknown, allowed: boolean): string | null {
+  return allowed && libraryAccountKey(userType, null) === "individual" ? LIBRARY_INDIVIDUAL_NEVER_OPEN_AR : null;
 }
 
 /**
@@ -147,9 +189,20 @@ export function overrideEndFromRow(row: unknown): OverrideEnd {
   };
 }
 
-/** The body of a locked answer (403). */
-export function libraryAccountLockedBody(): { error: string; code: string; libraryAccountLocked: true } {
-  return { error: LIBRARY_ACCOUNT_LOCKED_AR, code: LIBRARY_ACCOUNT_LOCKED_CODE, libraryAccountLocked: true };
+/** The body of a locked answer (403); the individual gets his own message (v3). */
+export function libraryAccountLockedBody(accountKey?: unknown): { error: string; code: string; libraryAccountLocked: true } {
+  return { error: libraryAccountLockedMessage(accountKey), code: LIBRARY_ACCOUNT_LOCKED_CODE, libraryAccountLocked: true };
+}
+
+/** The lock message for a profile's user_type (where only the type is at hand: checkout, coupons). */
+export function libraryAccountLockedMessageForUserType(userType: unknown): string {
+  return libraryAccountLockedMessage(libraryAccountKey(userType, null));
+}
+
+/** A locked refusal's own message (the server's, for the account's type), else the owner's sentence. */
+export function lockedRefusalMessage(body: unknown): string {
+  const e = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+  return typeof e === "string" && e.trim() !== "" ? e : LIBRARY_ACCOUNT_LOCKED_AR;
 }
 
 /** True for a JSON body the server sent for a locked account. */
@@ -170,6 +223,7 @@ export function parseLibraryAccessPatch(
   for (const [k, v] of Object.entries(map as Record<string, unknown>)) {
     if (!(LIBRARY_ACCOUNT_KEYS as readonly string[]).includes(k)) return { ok: false, error: `نوع حساب غير معروف: ${k.slice(0, 40)}` };
     if (typeof v !== "boolean") return { ok: false, error: "قيمة المفتاح يجب أن تكون تشغيلاً أو إيقافاً" };
+    if (v && neverOpen(k)) return { ok: false, error: LIBRARY_INDIVIDUAL_NEVER_OPEN_AR };
     patch[k as LibraryAccountKey] = v;
   }
   if (Object.keys(patch).length === 0) return { ok: false, error: "لم يُرسل أي تغيير" };

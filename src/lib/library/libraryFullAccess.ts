@@ -32,6 +32,13 @@ export function parseLibraryAccountLocked(ok: boolean, body: unknown): boolean {
   return (body as { accountLocked?: unknown }).accountLocked === true;
 }
 
+/** v3: the server's lock message for this account's type (`accountLockMessage`), or null. */
+export function parseLibraryAccountLockMessage(ok: boolean, body: unknown): string | null {
+  if (!parseLibraryAccountLocked(ok, body)) return null;
+  const m = (body as { accountLockMessage?: unknown }).accountLockMessage;
+  return typeof m === "string" && m.trim() !== "" ? m : null;
+}
+
 /** Register 14 item 48: a library subscriber below the points minimum (the route's `pointsLock`). */
 export interface LibraryAccessPointsLock {
   message: string;
