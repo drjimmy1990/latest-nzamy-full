@@ -1103,27 +1103,6 @@ export default function MyRequestsPage() {
         </div>
       )}
 
-      {/* C-15: the request the form just sent. */}
-      {submittedId && !submittedDismissed && (
-        <div
-          role="status"
-          className="flex items-start gap-2 mb-4 rounded-xl border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50 dark:bg-emerald-900/15 px-4 py-3 text-xs font-bold text-emerald-800 dark:text-emerald-300"
-        >
-          <CheckCircle size={16} weight="fill" className="flex-shrink-0 mt-0.5" />
-          <span className="flex-1">
-            تم استلام طلبك — رقم الطلب <span dir="ltr">{orderReference(submittedId) || submittedId}</span>. يظهر في القائمة أدناه وتتابع حالته من هنا.
-          </span>
-          <button
-            type="button"
-            onClick={dismissSubmitted}
-            aria-label="إخفاء التنبيه"
-            className="flex-shrink-0 p-0.5 rounded-md hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
-          >
-            <X size={14} weight="bold" />
-          </button>
-        </div>
-      )}
-
       {/* Search */}
       <div className="relative mb-4">
         <MagnifyingGlass size={15} className="absolute top-1/2 -translate-y-1/2 start-3.5 text-gray-400" />
@@ -1216,6 +1195,28 @@ export default function MyRequestsPage() {
           <span>
             يتم عرض أحدث {truncatedAt.toLocaleString("ar-SA")} طلب فقط. توجد طلبات أقدم لم يتم تحميلها في هذه القائمة.
           </span>
+        </div>
+      )}
+
+      {/* C-15: the request the form just sent. R6-2: right above the list it
+          points at («يظهر في القائمة أدناه»), after the search and the filters. */}
+      {submittedId && !submittedDismissed && (
+        <div
+          role="status"
+          className="flex items-start gap-2 mb-4 rounded-xl border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50 dark:bg-emerald-900/15 px-4 py-3 text-xs font-bold text-emerald-800 dark:text-emerald-300"
+        >
+          <CheckCircle size={16} weight="fill" className="flex-shrink-0 mt-0.5" />
+          <span className="flex-1">
+            تم استلام طلبك — رقم الطلب <span dir="ltr">{orderReference(submittedId) || submittedId}</span>. يظهر في القائمة أدناه وتتابع حالته من هنا.
+          </span>
+          <button
+            type="button"
+            onClick={dismissSubmitted}
+            aria-label="إخفاء التنبيه"
+            className="flex-shrink-0 p-0.5 rounded-md hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
+          >
+            <X size={14} weight="bold" />
+          </button>
         </div>
       )}
 

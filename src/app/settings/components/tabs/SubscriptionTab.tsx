@@ -73,16 +73,21 @@ const PLANS_ANCHOR = "account-plans";
 export function SubscriptionTab() {
   const { userType, practiceKind, firmMembership, loading } = useUser();
   const audience = loading ? null : audienceForUserType(userType);
-  const { state: billingRead } = useBillingData();
+  const { state: billingRead, reload: reloadBilling } = useBillingData();
+  // R6-1 (our 12-11 notes): these three cards read their own data, so a code
+  // activated here (RedeemCodeBox onRedeemed) re-reads them, as the wallet does
+  // (C-13): the plan card's founder read and the library card remount, and the
+  // points balance reads again.
+  const [redeemRound, setRedeemRound] = useState(0);
 
   return (
     <div className="space-y-8">
       <div>
         <SectionTitle>باقتك الحالية</SectionTitle>
-        <CurrentPlanCard plansHref={audience ? `#${PLANS_ANCHOR}` : "/pricing"} />
+        <CurrentPlanCard key={`plan-${redeemRound}`} plansHref={audience ? `#${PLANS_ANCHOR}` : "/pricing"} />
         {/* The library-only subscription is its own grant, not a tier (owner
             note ١٨ C05): its end date, or nothing when there is no grant. */}
-        <LibraryGrantStatusCard className="mt-4" />
+        <LibraryGrantStatusCard key={`grant-${redeemRound}`} className="mt-4" />
       </div>
 
       {billingRead.status === "ready" ? (
@@ -95,7 +100,7 @@ export function SubscriptionTab() {
       {/* l16 (A-59, owner 25 Nov §7.7.3): «هل لديك كود خصم أو قسيمة؟» */}
       <div>
         <SectionTitle>تفعيل كود</SectionTitle>
-        <RedeemCodeBox />
+        <RedeemCodeBox onRedeemed={() => { setRedeemRound((n) => n + 1); reloadBilling(); }} />
       </div>
 
       {/* l16 (A-62): clear of the fixed Navbar when opened at #account-plans */}

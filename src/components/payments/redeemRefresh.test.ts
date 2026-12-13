@@ -27,8 +27,19 @@ test("C-13: an activated code refreshes the session, the page and the host's own
   assert.equal(box.split("onRedeemed?.()").length - 1, 1);
 });
 
-test("C-13: the other hosts keep the plain box", () => {
-  for (const rel of ["../../app/dashboard/billing/page.tsx", "../../app/settings/components/tabs/SubscriptionTab.tsx"]) {
-    assert.match(read(rel), /<RedeemCodeBox \/>/, rel);
-  }
+test("C-13: billing keeps the plain box (router.refresh re-renders that server page)", () => {
+  assert.match(read("../../app/dashboard/billing/page.tsx"), /<RedeemCodeBox \/>/);
+});
+
+// R6-1 (our 12-11 notes): the settings tab's three cards read their own data —
+// the plan card (the founder read), the library subscription card and the
+// points balance. An activated code re-reads all three, as the wallet does.
+test("R6-1: a code activated in settings re-reads the plan, library and points cards", () => {
+  const tab = read("../../app/settings/components/tabs/SubscriptionTab.tsx").replace(/\r\n/g, "\n");
+  assert.match(tab, /const \{ state: billingRead, reload: reloadBilling \} = useBillingData\(\);/);
+  assert.match(tab, /const \[redeemRound, setRedeemRound\] = useState\(0\);/);
+  assert.match(tab, /<CurrentPlanCard key=\{`plan-\$\{redeemRound\}`\} /);
+  assert.match(tab, /<LibraryGrantStatusCard key=\{`grant-\$\{redeemRound\}`\} /);
+  assert.match(tab, /<RedeemCodeBox onRedeemed=\{\(\) => \{ setRedeemRound\(\(n\) => n \+ 1\); reloadBilling\(\); \}\} \/>/);
+  assert.doesNotMatch(tab, /<RedeemCodeBox \/>/);
 });

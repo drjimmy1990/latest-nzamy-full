@@ -17,6 +17,9 @@ import {
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { isDemoMode } from "@/lib/runtimeMode";
+import { useUser } from "@/hooks/useUser";
+import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
+import { quizBackLink } from "./quizBackLink";
 import confetti from "canvas-confetti";
 import { ACADEMY_CATEGORIES } from "@/data/academy/categories";
 import { ACADEMY_QUESTIONS } from "@/data/academy/questions";
@@ -304,6 +307,10 @@ const playSound = (type: "correct" | "wrong" | "finish" | "gameover") => {
 
 export default function QuizPage() {
   const { isDark } = useTheme();
+  // R2-2: the library is the way back only where it opens (quizBackLink.ts).
+  const user = useUser();
+  const libraryLock = useLibraryAccountLocked(user.isLoggedIn);
+  const back = quizBackLink({ signedIn: user.isLoggedIn, libraryLocked: libraryLock.locked });
 
   // Master Active Tab (Challenges vs. Leaderboard)
   const [activeTab, setActiveTab] = useState<"quiz" | "leaderboard">("quiz");
@@ -611,9 +618,10 @@ export default function QuizPage() {
         {/* Top Header & Navigation Tabs */}
         {!isZenMode && (
           <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
-            {/* Profile review G-12: the academy is «قريباً»; the way back is the library. */}
-            <Link href="/laws" className={`flex items-center gap-2 text-sm font-bold transition-colors ${isDark ? "text-zinc-400 hover:text-white" : "text-zinc-500 hover:text-zinc-900"}`}>
-              <ArrowRight size={16} /> المكتبة القانونية
+            {/* Profile review G-12: the academy is «قريباً»; the way back is the library —
+                or, R2-2, the account's dashboard where the library is locked for its type. */}
+            <Link href={back.href} className={`flex items-center gap-2 text-sm font-bold transition-colors ${isDark ? "text-zinc-400 hover:text-white" : "text-zinc-500 hover:text-zinc-900"}`}>
+              <ArrowRight size={16} /> {back.label}
             </Link>
 
             {/* Master Tabs */}
