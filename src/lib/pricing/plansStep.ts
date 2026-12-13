@@ -33,7 +33,16 @@
  *     REDEEM_PATH?code=, the signed-in page that resolves the code once the
  *     account exists (src/app/redeem/page.tsx). Nothing is spent on the way.
  *
- * Pure: relative imports only, so `node --test` loads it (plansStep.test.ts).
+ *   - Phase 2, the individual (owner v3, 11 Dec: 08 line 16, 09 items 4–5):
+ *     on the client form, between «بياناتك» and «كلمة المرور». Main choices
+ *     «ابدأ مجاناً» (freeCard), «الباقة الذكية» and «ربعي» — shown «قريباً»
+ *     (soon), never picked: no price or benefits yet (08, MISSING_PRICES C-5).
+ *     The point packs are an add-on (addon), not a main choice; one paid
+ *     service is a choice with no product (href: the services list once the
+ *     account exists). The protection membership is not on the screen.
+ *
+ * Pure: relative imports only, so `node --test` loads it (plansStep.test.ts,
+ * plansStep.individual.test.ts).
  */
 import { checkoutHref, couponFieldShown } from "../payments/checkoutView.ts";
 import { buyerAllowed, sellableItem } from "../payments/catalog.ts";
@@ -64,10 +73,10 @@ import { toArabicDigits } from "../services/arabicCount.ts";
 
 // ── types ───────────────────────────────────────────────────────────────────
 
-/** The account types with a plans step so far (phase 1). */
-export type PlansCategory = "lawyer" | "firm";
+/** The account types with a plans step so far (phase 1: lawyer, firm; phase 2: individual). */
+export type PlansCategory = "lawyer" | "firm" | "individual";
 
-export type PlansCardKey = "library" | "office" | "bundle" | "points";
+export type PlansCardKey = "library" | "office" | "bundle" | "points" | "smart" | "group" | "service";
 
 /** One level-2 choice: a price-book id and the billing it is bought in. */
 export interface PlansOption {
@@ -89,12 +98,27 @@ export interface PlansCard {
   readonly options: readonly PlansOption[];
   /** A line that links to sales instead of quoting a price (the catalog's own link). */
   readonly salesLine?: { readonly ar: string; readonly en: string; readonly href: string };
+  /** Shown «قريباً» and never picked: no option, no price (owner v3, 08: ربعي is not for sale yet). */
+  readonly soon?: true;
+  /** An add-on under the main choices, not a main choice (owner v3, 09 item 5: the point packs). */
+  readonly addon?: true;
+  /** A choice with no product: once the account exists, the sign-up goes on to this page. */
+  readonly href?: string;
+}
+
+/** «ابدأ مجاناً» as a main card (the individual: owner v3, 08 / 09); the other categories keep the link under the cards. */
+export interface PlansFreeCard {
+  readonly titleAr: string;
+  readonly titleEn: string;
+  readonly descAr: string;
+  readonly descEn: string;
 }
 
 export interface PlansCategoryConfig {
   /** profiles.user_type of the account this form creates. */
   readonly buyer: string;
   readonly cards: readonly PlansCard[];
+  readonly freeCard?: PlansFreeCard;
 }
 
 /** What the step holds: a card (null = free), its option (null = not picked yet) and an applied code. */
@@ -162,7 +186,7 @@ function libraryCard(buyer: string, passes: string[], extra: Partial<Omit<PlansC
   });
 }
 
-function pointsCard(buyer: string): PlansCard {
+function pointsCard(buyer: string, extra: Partial<Omit<PlansCard, "options">> = {}): PlansCard {
   return card(buyer, {
     key: "points",
     titleAr: "نقاط الذكاء الاصطناعي",
@@ -172,7 +196,16 @@ function pointsCard(buyer: string): PlansCard {
     level2Ar: "الكمية",
     level2En: "Amount",
     options: pointPacks(buyer),
+    ...extra,
   });
+}
+
+/** The page one paid service is requested from (the /pricing «الدفع بالعمل» card's own link), once the account exists. */
+export const SERVICE_REQUEST_PATH = "/dashboard/client/services";
+
+/** Every cycle of a plan id; the book keeps only the ones it still sells (soldTo). */
+function anyCycleOf(itemId: string): PlansOption[] {
+  return (Object.keys(CYCLE_MONTHS) as Cycle[]).map((billing) => ({ itemId, billing }));
 }
 
 const FIRM_TEAM_SIZES = Object.keys(FIRM_PLAN_SEATS) as (keyof typeof FIRM_PLAN_SEATS)[];
@@ -229,6 +262,55 @@ export const PLANS_CONFIG: Readonly<Record<PlansCategory, PlansCategoryConfig>> 
       pointsCard("firm"),
     ]),
   }),
+  // Phase 2 (owner v3, 11 Dec — 08 line 16, 09 items 4–5; these supersede the
+  // 10-Dec preview): free · the smart plan · ربعي, then the point packs as an
+  // add-on and one service as a link. No protection card (09 item 5).
+  individual: Object.freeze({
+    buyer: "individual",
+    freeCard: Object.freeze({
+      titleAr: "ابدأ مجاناً",
+      titleEn: "Start free",
+      descAr: "حساب مجاني، وتشترك متى شئت",
+      descEn: "A free account; subscribe whenever you like",
+    }),
+    cards: Object.freeze([
+      // The book sells ind-ai yearly only (its other cycles are retired); the price is the book's (owner decision on 365 pending).
+      card("individual", {
+        key: "smart",
+        titleAr: "الباقة الذكية",
+        titleEn: "Smart plan",
+        descAr: "الذكاء الذاتي: إجابات عملية وأدوات ذكية",
+        descEn: "AI self-service: practical answers and smart tools",
+        level2Ar: "الاشتراك",
+        level2En: "Subscription",
+        options: anyCycleOf("ind-ai"),
+      }),
+      // 08: ربعي stays a main choice, not for sale before its price, benefits and delivery (MISSING_PRICES C-5).
+      Object.freeze({
+        key: "group" as const,
+        titleAr: "ربعي",
+        titleEn: "Rubʿi",
+        descAr: "اشتراك جماعي للأفراد",
+        descEn: "A group subscription for individuals",
+        level2Ar: "",
+        level2En: "",
+        soon: true as const,
+        options: Object.freeze([]),
+      }),
+      pointsCard("individual", { titleAr: "شحن نقاط", titleEn: "Top up points", descAr: "بلا اشتراك", descEn: "No subscription", addon: true }),
+      Object.freeze({
+        key: "service" as const,
+        titleAr: "طلب خدمة واحدة",
+        titleEn: "One service",
+        descAr: "بالدفع، ليست اشتراكاً",
+        descEn: "Paid per service, not a subscription",
+        level2Ar: "",
+        level2En: "",
+        href: SERVICE_REQUEST_PATH,
+        options: Object.freeze([]),
+      }),
+    ]),
+  }),
 });
 
 /**
@@ -241,11 +323,17 @@ export const MISSING_PRICES: readonly { readonly id: string; readonly nameAr: st
   { id: "C-2", nameAr: "عرض العميل المؤسس", why: "a proposal (مقترح), not for sale" },
   { id: "C-3", nameAr: "عرض الشركة المؤسسة", why: "a proposal (مقترح), not for sale" },
   { id: "C-4", nameAr: "عرض الجمعية المؤسسة", why: "a proposal (مقترح), not for sale" },
+  { id: "C-5", nameAr: "ربعي", why: "owner v3 (08): a main choice for individuals, not for sale before its price, benefits and delivery; shown «قريباً»" },
 ]);
 
 /** The provider form's card → its plans category, or null (the other roles keep the old step 4 until phase 4). */
 export function plansCategoryFor(providerType: unknown): PlansCategory | null {
   return providerType === "lawyer" || providerType === "firm" ? providerType : null;
+}
+
+/** The client form's card → its plans category, or null (company, small business, NGO and government come in a later part of phase 2). */
+export function clientPlansCategoryFor(clientType: unknown): PlansCategory | null {
+  return clientType === "individual" ? "individual" : null;
 }
 
 export function plansCard(category: PlansCategory, key: PlansCardKey | null): PlansCard | null {
@@ -327,7 +415,7 @@ export function cardFromPrice(c: PlansCard, lang: "ar" | "en"): string | null {
 
 // ── the code box (L-35) ─────────────────────────────────────────────────────
 
-const CODE_BOX_CATEGORIES: ReadonlySet<PlansCategory> = new Set(["lawyer", "firm"]);
+const CODE_BOX_CATEGORIES: ReadonlySet<PlansCategory> = new Set(["lawyer", "firm", "individual"]);
 
 /** Whether the code box shows for this item: the L-35 categories, and checkout's own rule (couponFieldShown). */
 export function codeBoxFor(category: PlansCategory, itemId: string): boolean {
@@ -361,7 +449,9 @@ export type GuestCodeNote =
   | "lawyer30-goto"
   | "lawyer30-ended"
   | "lawyer30-lawyers-only"
+  | "lawyer30-individual"
   | "code-not-for-option"
+  | "code-not-for-service"
   | "checked-later";
 
 /**
@@ -378,11 +468,13 @@ export function guestCodeNote(category: PlansCategory, choice: PlansChoice, camp
   const code = normalizeCouponCode(choice.coupon);
   if (!code) return "none";
   if (code === LIBRARY_TRIAL_COUPON) {
+    if (category === "individual") return "lawyer30-individual";
     if (category !== "lawyer") return "lawyer30-lawyers-only";
     if (campaign === "ended") return "lawyer30-ended";
     if (campaign !== "live") return "checked-later";
     return !choice.option || choice.option.itemId === LIBRARY_TRIAL_PLAN ? "lawyer30-applies" : "lawyer30-goto";
   }
+  if (plansCard(category, choice.card)?.href) return "code-not-for-service";
   if (choice.option && !codeBoxFor(category, choice.option.itemId)) return "code-not-for-option";
   return "checked-later";
 }
@@ -392,7 +484,9 @@ export const PLANS_CODE_NOTE_AR: Readonly<Record<Exclude<GuestCodeNote, "none">,
   "lawyer30-goto": "كود LAWYER30 لشهر المكتبة المجاني، ولا ينطبق على هذا الاختيار.",
   "lawyer30-ended": "انتهت موجة الشهر المجاني لكود LAWYER30.",
   "lawyer30-lawyers-only": "كود LAWYER30 مخصّص للمحامين المرخّصين الممارسين، ولا ينطبق على حساب المكتب.",
+  "lawyer30-individual": "كود LAWYER30 مخصّص للمحامين المرخّصين الممارسين، ولا ينطبق على حساب الفرد.",
   "code-not-for-option": "لا تُستخدم الأكواد مع شحن النقاط. تابع بالكود وحده، أو اشحن النقاط دون كود.",
+  "code-not-for-service": "لا يُستخدم الكود مع طلب خدمة واحدة. تابع بالكود وحده، أو اطلب الخدمة دون كود.",
   "checked-later": "سيُتحقق من الكود بعد إنشاء حسابك مباشرة.",
 });
 
@@ -401,7 +495,9 @@ export const PLANS_CODE_NOTE_EN: Readonly<Record<Exclude<GuestCodeNote, "none">,
   "lawyer30-goto": "LAWYER30 is for the free library month; it does not apply to this choice.",
   "lawyer30-ended": "The LAWYER30 free-month wave has ended.",
   "lawyer30-lawyers-only": "LAWYER30 is for licensed practising lawyers only; it does not apply to an office account.",
+  "lawyer30-individual": "LAWYER30 is for licensed practising lawyers only; it does not apply to an individual account.",
   "code-not-for-option": "Codes do not apply to point top-ups. Continue with the code alone, or top up without a code.",
+  "code-not-for-service": "A code does not apply to a single service request. Continue with the code alone, or request the service without a code.",
   "checked-later": "The code is checked as soon as your account exists.",
 });
 
@@ -451,6 +547,9 @@ function codeOnlyNext(category: PlansCategory, code: string): string | null {
  */
 export function nextForChoice(category: PlansCategory, choice: PlansChoice): string | null {
   if (isCodeOnly(choice)) return codeOnlyNext(category, normalizeCouponCode(choice.coupon)!);
+  // A choice with no product (one service): its page, with no code (the box says so).
+  const page = plansCard(category, choice.card)?.href;
+  if (page) return page;
   if (!choice.option) return null;
   const href = checkoutHref(choice.option.itemId, choice.option.billing, true, true);
   if (!href) return null;
@@ -595,6 +694,21 @@ export function licencePanelNext(
 }
 
 /**
+ * Phase 2 (the client form, an individual): where the sign-up goes on to —
+ * a choice that waits (its checkout with its code, the code's page), else the
+ * hand-off (the link's next while untouched, the new choice's once changed,
+ * null for free). The same rule as the licence panel's exit, with no licence.
+ */
+export function plansHandoffNext(
+  entryNext: string | null,
+  choice: PlansChoice,
+  entryChoice: PlansChoice | null,
+  category: PlansCategory,
+): string | null {
+  return licencePanelNext(entryNext, choice, entryChoice, category);
+}
+
+/**
  * Merge review I-2: the kept choice (keptChoice.ts, replayed by /verify-phone
  * and /login) is dropped when the sign-up hands on no next and either the
  * link had one (changed to free) or the visitor picked on the plans step and
@@ -605,7 +719,20 @@ export function dropsKeptChoice(signupNext: string | null, entryNext: string | n
   return signupNext === null && (entryNext !== null || picked);
 }
 
-/** False while a card is picked without its level-2 option («أرسل الطلب» waits, and the step says why). */
+/**
+ * The choice once a card is picked: the code kept, and its only option picked
+ * with it (the individual's smart plan is sold yearly only — nothing to choose
+ * at level 2). A card with several options waits for level 2.
+ */
+export function pickedCardChoice(card: PlansCard, coupon: string | null): PlansChoice {
+  return { card: card.key, option: card.options.length === 1 ? card.options[0] : null, coupon };
+}
+
+/**
+ * False while a card is picked without its level-2 option («أرسل الطلب» waits,
+ * and the step says why). One service has no option: ready as soon as picked.
+ * ربعي («قريباً») is never ready.
+ */
 export function plansChoiceReady(choice: PlansChoice): boolean {
-  return choice.card === null || choice.option !== null;
+  return choice.card === null || choice.option !== null || choice.card === "service";
 }

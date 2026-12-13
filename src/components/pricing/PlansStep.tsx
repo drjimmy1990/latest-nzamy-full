@@ -22,6 +22,10 @@
  *   - An entry that already names a choice (an offer, a plan link) opens as
  *     its summary, with «تغيير الباقة».
  *   - PlansChoiceContinue: step 5's «أكمل اختيارك» for a choice that waits.
+ *   - Phase 2, the individual (the client form, owner v3 11 Dec): «ابدأ مجاناً»
+ *     is a main card (freeCard); «ربعي» shows «قريباً» and is never picked
+ *     (soon); the point packs are an add-on row and one service a choice with
+ *     no product (addon / href), under the main cards.
  */
 
 import { useState } from "react";
@@ -50,6 +54,7 @@ import {
   lawyer30State,
   optionCycle,
   optionLabel,
+  pickedCardChoice,
   optionPrice,
   plansCard,
   sameChoice,
@@ -70,9 +75,10 @@ const INPUT =
 const LINK = "text-xs font-semibold text-royal underline-offset-2 hover:underline dark:text-gold";
 const GOLD_TAG = "rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text-royal dark:text-gold";
 
-/** What the picked option includes: the /pricing card's own lines (lawyers', firms' or the library's tab). */
+/** What the picked option includes: the /pricing card's own lines (lawyers', firms', individuals' or the library's tab). */
 function includedLines(category: PlansCategory, itemId: string, isAr: boolean): string[] {
-  const lists = [getPlanList(category === "firm" ? "firms" : "lawyers", isAr), getPlanList("lawyers", isAr, { libraryMode: true })];
+  const tab = category === "firm" ? "firms" : category === "individual" ? "individuals" : "lawyers";
+  const lists = [getPlanList(tab, isAr), getPlanList("lawyers", isAr, { libraryMode: true })];
   for (const list of lists) {
     const plan = list.find((p) => p.id === itemId);
     if (plan) {
@@ -111,6 +117,9 @@ export default function PlansStep({
 }) {
   const lang = isAr ? "ar" : "en";
   const sar = isAr ? "ر.س" : "SAR";
+  // «من» only when the card has several prices (the smart plan is sold yearly only: its one price).
+  const fromLabel = (c: PlansCard, from: string) =>
+    c.options.length > 1 ? (isAr ? `من ${from} ${sar}` : `From ${sar} ${from}`) : isAr ? `${from} ${sar}` : `${sar} ${from}`;
   const launch = useLaunchPrices();
   const vatRegistered = useVatRegistered();
   // LAWYER30 is an advocate's offer: the campaign is read for the lawyer only.
@@ -121,14 +130,22 @@ export default function PlansStep({
   const [team, setTeam] = useState<string | null>(choice.card === "office" ? (choice.option?.itemId ?? null) : null);
 
   const cards = PLANS_CONFIG[category].cards;
+  const freeCard = PLANS_CONFIG[category].freeCard;
+  // Phase 2 (owner v3, 09 item 5): the add-on (point packs) and the no-product
+  // choice (one service) sit under the main cards, not among them.
+  const mainCards = cards.filter((c) => !c.addon && !c.href);
+  const extraCards = cards.filter((c) => c.addon || c.href);
   const active = plansCard(category, choice.card);
   const applied = normalizeCouponCode(choice.coupon);
+  // With the free card on the step (the individual), «ابدأ مجاناً» is that card: the line under the cards is for a code only.
+  const showLeave = !freeCard || !!applied;
   const note = guestCodeNote(category, choice, l30);
 
   const pickCard = (c: PlansCard) => {
-    if (c.key === choice.card) return;
+    // «ربعي» («قريباً», owner v3 08) is never picked.
+    if (c.soon || c.key === choice.card) return;
     setTeam(null);
-    onChoice({ card: c.key, option: null, coupon: choice.coupon });
+    onChoice(pickedCardChoice(c, choice.coupon));
   };
   // Leaving the plan keeps the code (owner update, 11 Dec): no code → free; a code → the code alone.
   const leavePlan = () => {
@@ -209,9 +226,31 @@ export default function PlansStep({
       {/* Level 1 */}
       <div className="text-sm font-semibold text-ink">{isAr ? "ماذا تريد؟" : "What would you like?"}</div>
       <div role="radiogroup" aria-label={isAr ? "الباقات" : "Plans"} className="mt-3 grid grid-cols-2 gap-3">
-        {cards.map((c) => {
+        {/* Phase 2: «ابدأ مجاناً» as a main card (the individual) — no plan, the code (if any) kept. */}
+        {freeCard && (
+          <button type="button" role="radio" aria-checked={choice.card === null} onClick={leavePlan} className={`${CARD} ${choice.card === null ? CARD_ON : CARD_OFF}`}>
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5"><Radio on={choice.card === null} /></span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-bold text-ink">{isAr ? freeCard.titleAr : freeCard.titleEn}</div>
+                <div className="mt-0.5 text-[11px] leading-snug text-ink-muted dark:text-gray-400">{isAr ? freeCard.descAr : freeCard.descEn}</div>
+              </div>
+            </div>
+          </button>
+        )}
+        {mainCards.map((c) => {
           const on = choice.card === c.key;
           const from = cardFromPrice(c, lang);
+          // Owner v3 (08): shown as a main choice, not for sale yet — no price, no button.
+          if (c.soon) {
+            return (
+              <div key={c.key} aria-disabled="true" className={`${CARD} border-dashed border-slate-300 bg-slate-50/60 dark:border-white/15 dark:bg-white/[0.03]`}>
+                <div className="text-sm font-bold text-ink-muted dark:text-gray-300">{isAr ? c.titleAr : c.titleEn}</div>
+                <div className="mt-0.5 text-[11px] leading-snug text-ink-muted dark:text-gray-400">{isAr ? c.descAr : c.descEn}</div>
+                <span className={`mt-1.5 inline-block ${GOLD_TAG}`}>{isAr ? "قريباً" : "Coming soon"}</span>
+              </div>
+            );
+          }
           return (
             <button key={c.key} type="button" role="radio" aria-checked={on} onClick={() => pickCard(c)} className={`${CARD} ${on ? CARD_ON : CARD_OFF}`}>
               <div className="flex items-start gap-2">
@@ -221,7 +260,7 @@ export default function PlansStep({
                   <div className="mt-0.5 text-[11px] leading-snug text-ink-muted dark:text-gray-400">{isAr ? c.descAr : c.descEn}</div>
                   {from && (
                     <div className="mt-1.5 text-[11px] font-semibold text-royal dark:text-gold">
-                      {isAr ? `من ${from} ${sar}` : `From ${sar} ${from}`}
+                      {fromLabel(c, from)}
                     </div>
                   )}
                   {l30 === "live" && category === "lawyer" && c.key === "library" && (
@@ -233,7 +272,29 @@ export default function PlansStep({
           );
         })}
       </div>
-      {choice.card ? (
+      {/* Phase 2: the add-on (point packs) and one service, under the main cards. */}
+      {extraCards.length > 0 && (
+        <div role="radiogroup" aria-label={isAr ? "خيارات أخرى" : "Other options"} className="mt-3 space-y-2">
+          {extraCards.map((c) => {
+            const on = choice.card === c.key;
+            const from = cardFromPrice(c, lang);
+            return (
+              <button key={c.key} type="button" role="radio" aria-checked={on} onClick={() => pickCard(c)} className={`${PILL} ${on ? CARD_ON : CARD_OFF}`}>
+                <span className="flex items-center gap-2">
+                  <Radio on={on} />
+                  <span className="font-semibold text-ink">
+                    {c.addon ? (isAr ? "إضافة: " : "Add-on: ") : isAr ? "أو " : "Or "}
+                    {isAr ? c.titleAr : c.titleEn}
+                  </span>
+                  <span className="text-ink-muted dark:text-gray-400">· {isAr ? c.descAr : c.descEn}</span>
+                  {from && <span className="ms-auto font-semibold text-royal dark:text-gold">{fromLabel(c, from)}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {showLeave && (choice.card ? (
         <button type="button" onClick={leavePlan} className={`mt-3 ${LINK}`}>
           {applied ? (isAr ? "أو تابع بالكود وحده، دون باقة" : "Or continue with the code alone, no plan") : isAr ? "أو ابدأ مجاناً الآن" : "Or start free now"}
         </button>
@@ -247,10 +308,19 @@ export default function PlansStep({
               ? "لم تختر باقة: يبدأ حسابك مجانياً، ويمكنك الاشتراك لاحقاً."
               : "No plan picked: your account starts free; you can subscribe later."}
         </p>
+      ))}
+
+      {/* Phase 2: one service — no product, no level 2; its price shows on the services list. */}
+      {active?.href && (
+        <p className={`mt-4 ${BOX} p-3 text-xs leading-relaxed text-ink-muted dark:text-gray-400`}>
+          {isAr
+            ? "بعد إنشاء حسابك تختار الخدمة من قائمة الخدمات، ويظهر سعرها قبل الطلب. ليست اشتراكاً."
+            : "Once your account exists you pick the service from the list; its price shows before you order. Not a subscription."}
+        </p>
       )}
 
       {/* Level 2 — the picked card only */}
-      {active && (
+      {active && !active.href && (
         <div className="mt-5">
           {active.teamSizes && (
             <>
