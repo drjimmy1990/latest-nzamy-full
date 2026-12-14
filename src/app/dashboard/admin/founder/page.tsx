@@ -200,7 +200,7 @@ export default function FounderCampaignPage() {
         { label: "محجوزة الآن", value: String(summary.reserved) },
         // l7 (decision 1): paid, waiting for the licence check — counted
         { label: "مدفوعة بانتظار التوثيق", value: String(summary.pending) },
-        { label: "المتبقية", value: String(summary.seatsLeft) },
+        { label: "المتبقية فعلياً (المبيعات الحقيقية)", value: String(summary.seatsLeft) },
         // l7 (decision 2): every paid buyer is honoured; the public counter stops at 0
         { label: "مباعة فوق العدد", value: String(summary.overflow) },
         // l7 (decision 3): test accounts / test-mode payments — never counted
@@ -282,6 +282,12 @@ export default function FounderCampaignPage() {
                 </div>
               ))}
             </div>
+            {/* Owner v6 (QA13-19): why the public seats line is lower than the real one above. */}
+            {summary && (
+              <p data-founder-counter-note className="mt-3 text-[12px] leading-relaxed text-zinc-400">
+                عدّاد المقاعد في صفحات الموقع (/founder وبطاقة المؤسس في التسعير) عدّاد عرض: رقم أساس وخطوات صغيرة مع المبيعات الحقيقية حتى حدّ التحوّل، ثم المبيعات الحقيقية وحدها. لذلك يظهر للزوار متبقٍّ أقل من الرقم هنا. الحجز ونفاد المقاعد يتبعان الرقم الفعلي هنا لا عدّاد العرض. ضبطه من الإعدادات ← عدّاد المؤسسين.
+              </p>
+            )}
 
             {data.canManage && summary ? (
               <div className="mt-4 flex flex-wrap items-end gap-3">

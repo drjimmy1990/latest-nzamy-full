@@ -85,7 +85,7 @@ export default function BriefCheckReportView({ report, isDark, chargedPoints }: 
         items={report.citation_check}
         isDark={isDark}
         title="المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة"
-        empty="لا تستشهد المذكرة بمواد نظامية مرقّمة."
+        empty="لم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة."
       />
 
       <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>

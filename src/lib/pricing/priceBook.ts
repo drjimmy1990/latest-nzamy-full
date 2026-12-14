@@ -361,7 +361,7 @@ function membership(id: string, labelAr: string, sar: number, buyers: readonly s
  * enforced at checkout and in SQL (founder_reserve_seat), not by a launch
  * price here. There is no client or business founder plan.
  * Owner package of 1 Nov 2026 (§6.2.1, q329 — Wave 1 task 5): individuals
- * buy yearly only. ind-ai is sold yearly at 249 with no launch price;
+ * buy yearly only. ind-ai is sold yearly at 365 before VAT (owner, 13 Dec 2026), with no launch price;
  * ind-preventive and ind-litigation are retired in every cycle.
  * Batch l14 (owner 23 Nov 2026, package 01 §عاشرًا and §حادي عشر #1 / #2):
  *   - «إدارة المكتب» (the doc's ERP, `erp-q1` / `erp-q2` / `erp-annual`) IS
@@ -421,13 +421,12 @@ export const PRICE_BOOK: Readonly<Record<string, BookEntry>> = Object.freeze({
     [{ campaignId: "launch-2026", prices: { yearly: 12665 } }],
   ),
   // Owner package of 1 Nov 2026 §6.2.1 (q329): individuals subscribe yearly
-  // only. ind-ai keeps its yearly 249 (before VAT, as today — whether 249
-  // includes VAT is an open owner question) and loses the 199 launch price;
-  // its monthly, quarterly and half-yearly cycles are retired.
+  // only. Owner, 13 Dec 2026: ind-ai is 365 SAR yearly BEFORE VAT.
+  // Retired cycles stay resolvable for historical orders, but are not sold.
   "ind-ai": plan(
     "ind-ai",
     "الباقة الذكية",
-    { monthly: 29, quarterly: 79, semiannual: 149, yearly: 249 },
+    { monthly: 29, quarterly: 79, semiannual: 149, yearly: 365 },
     "ai",
     ["individual"],
     ["monthly", "quarterly", "semiannual"],

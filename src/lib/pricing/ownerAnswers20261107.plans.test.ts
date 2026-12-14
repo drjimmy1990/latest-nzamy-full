@@ -12,34 +12,21 @@ import { resolveRequestedPlan } from "./planRequest.ts";
 
 const src = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
-test("٤١٩: the smart plan badge is the yearly 249 over 12 months, on /pricing and /services/individuals", () => {
-  assert.equal(bookSar("ind-ai", "yearly") / 12, 20.75);
+test("٤١٩: the smart plan badge is the owner-updated yearly 365 over 12 months, on /pricing and /services/individuals", () => {
+  assert.equal(Math.round(bookSar("ind-ai", "yearly") / 12 * 100) / 100, 30.42);
   for (const rel of ["constants/pricing/pricing.individuals.ts", "lib/pricing/plans.ts"]) {
     const text = src(rel);
-    assert.ok(text.includes("ما يعادل ٢٠٫٧٥ ر.س شهرياً تُدفع سنوياً"), `${rel}: Arabic badge`);
-    assert.ok(text.includes("≈ SAR 20.75/month, billed yearly"), `${rel}: English badge`);
+    assert.ok(text.includes("نحو ٣٠٫٤٢ ر.س شهرياً تُدفع سنوياً"), `${rel}: Arabic badge`);
+    assert.ok(text.includes("≈ SAR 30.42/month, billed yearly"), `${rel}: English badge`);
     assert.doesNotMatch(text, /٠٫٦٨|0\.68/, `${rel}: the old per-day figure`);
   }
 });
 
-test("٤٢٠: «عضوية الحماية القانونية» is a «قريباً» card — no price, no signup link, never requestable", () => {
+test("owner 11 Dec: standalone protection placeholder is removed, and it remains unrequestable", () => {
   const text = src("constants/pricing/pricing.individuals.ts");
-  for (const [lang, name] of [["ar", "عضوية الحماية القانونية"], ["en", "Legal Protection Membership"]] as const) {
-    const at = text.indexOf(`id: "ind-protection", name: "${name}"`);
-    assert.ok(at > 0, `${lang}: card missing`);
-    const card = text.slice(at, text.indexOf("features:", at));
-    assert.match(card, /comingSoon: true/, lang);
-    assert.doesNotMatch(card, /priceMonthly|priceYearly|\/register\//, `${lang}: no price, no signup link (question ٤٥٣)`);
-  }
-  assert.ok(text.includes("حماية قانونية سنوية للأفراد — تُفتح قريباً"));
-  // a crafted ?plan= never resolves to it, even with a signup-looking href
+  assert.doesNotMatch(text, /id: "ind-protection"/);
   const plans = [{ id: "ind-protection", name: "x", ctaHref: "/register/client?type=individual&plan=ind-protection", comingSoon: true }];
   assert.equal(resolveRequestedPlan("ind-protection", plans), null);
-  // the card renders a disabled «قريباً» button, not the subscribe link
-  const cards = src("components/pricing/PricingCards.tsx");
-  assert.match(cards, /comingSoon \? \(\s*<button\s+type="button"\s+disabled/);
-  assert.match(cards, /const badgeText = comingSoon \? soonText : plan\.badge;/);
-  assert.match(cards, /\{comingSoon \? soonText : price\}/);
 });
 
 test("٤٣٧: every corporate card carries «بعض المزايا قريباً» and no unbuilt feature line is ticked ✅", () => {

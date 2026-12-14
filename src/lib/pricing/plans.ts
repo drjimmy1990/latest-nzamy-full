@@ -12,7 +12,7 @@
  *      replaced it — gap analysis 2026-10-16 §2. No plan offers it.)
  * 
  * 2. Individuals Pricing Pyramid (owner package of 1 Nov 2026 §6.2.1, q329):
- *    - AI Self-Service (الباقة الذكية) = 249 SAR a year, yearly only; the
+ *    - AI Self-Service (الباقة الذكية) = 365 SAR a year, yearly only; the
  *      29 / 79 / 149 cycles and the 199 launch price are retired.
  *    - «الباقة الوقائية» (149 / 1,490) and «التأمين القانوني» (399 / 3,990)
  *      are retired in the price book: no plan here. The 365 legal-protection
@@ -203,8 +203,8 @@ export const INDIVIDUALS_PYRAMID_PLANS: Record<string, PricingPlan> = {
     periodYearlyAr: "ر.س / سنة",
     periodMonthlyEn: "SAR / month",
     periodYearlyEn: "SAR / year",
-    badgeAr: "ما يعادل ٢٠٫٧٥ ر.س شهرياً تُدفع سنوياً",
-    badgeEn: "≈ SAR 20.75/month, billed yearly",
+    badgeAr: "نحو ٣٠٫٤٢ ر.س شهرياً تُدفع سنوياً",
+    badgeEn: "≈ SAR 30.42/month, billed yearly",
     descAr: "مستشارك القانوني الذكي — ٥ أسئلة شهرياً وعقدان مبسّطان (قيد التفعيل) وفق سياسة الاستخدام العادل",
     descEn: "Your AI legal assistant — 5 questions a month and 2 simplified contracts (coming soon) under the fair-use policy",
     featuresAr: [

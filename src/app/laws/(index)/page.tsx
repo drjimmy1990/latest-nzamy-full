@@ -1877,8 +1877,12 @@ export default function LegalLibraryPage() {
 
           {/* ROW 2: Category section tabs */}
           {activeType === "laws" && (
-            <div className="mb-8 overflow-x-auto scrollbar-none w-full">
-              <div className={`inline-flex items-center p-1.5 rounded-2xl border whitespace-nowrap ${isDark ? "bg-[#161b22] border-[#2d3748]" : "bg-white border-gray-200"}`}>
+            <div className="mb-8 w-full">
+              {/* Owner video (13 Dec 2026): the tabs scroll in their own inner box;
+                  «أخرى» sits beside it, outside any overflow box — an overflow-x
+                  scroller clipped its absolute menu to a one-item sliver. */}
+              <div className={`flex w-fit max-w-full items-center p-1.5 rounded-2xl border ${isDark ? "bg-[#161b22] border-[#2d3748]" : "bg-white border-gray-200"}`}>
+                <div className="flex min-w-0 items-center overflow-x-auto scrollbar-none whitespace-nowrap">
                 {MAIN_CATEGORIES.filter(cat => cat.id === "all" || lawSectionExists(cat.id)).map(cat => {
                   const isActive = activeCat === cat.id;
                   const Icon     = cat.icon;
@@ -1907,9 +1911,10 @@ export default function LegalLibraryPage() {
                     </button>
                   );
                 })}
+                </div>
 
                 {/* Other dropdown */}
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button onClick={() => setOtherMenuOpen(!otherMenuOpen)} aria-haspopup="true" aria-expanded={otherMenuOpen} aria-label={isRTL ? "فئات أخرى" : "Other categories"}
                     className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-royal dark:focus-visible:ring-gold ${
                       isLawOtherActive
@@ -1925,7 +1930,7 @@ export default function LegalLibraryPage() {
                       <motion.div
                         initial={{ opacity: 0, y: 10, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 10, scale: 0.95 }} transition={{ duration: 0.15 }}
-                        className={`absolute top-full mt-2 w-56 rounded-2xl border shadow-xl z-30 p-2 ${isRTL ? "right-0" : "left-0"} ${isDark ? "bg-[#161b22] border-[#2d3748]" : "bg-white border-gray-200"}`}
+                        className={`absolute top-full mt-2 w-56 max-h-[min(420px,60vh)] overflow-y-auto rounded-2xl border shadow-xl z-30 p-2 ${isRTL ? "left-0" : "right-0"} ${isDark ? "bg-[#161b22] border-[#2d3748]" : "bg-white border-gray-200"}`}
                       >
                         {lawOtherCategories.map(cat => {
                           const isSelect = activeCat === cat.id;

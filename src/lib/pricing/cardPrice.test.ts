@@ -30,7 +30,7 @@ const card = (id: string, extra: Partial<CardPriceFields> = {}): CardPriceFields
 test("a book card's price is the book's, in each cycle it is sold", () => {
   assert.deepEqual(cardPrice(card("lawyer-pro"), "yearly", "ar"), { price: "٣٬٩٩٠", period: "ر.س / سنة" });
   assert.equal(cardPrice(card("lawyer-pro"), "monthly", "ar"), null, "the professionals' monthly cycle is retired");
-  assert.deepEqual(cardPrice(card("ind-ai", { periodYearly: "SAR / year" }), "yearly", "en"), { price: "249", period: "SAR / year" });
+  assert.deepEqual(cardPrice(card("ind-ai", { periodYearly: "SAR / year" }), "yearly", "en"), { price: "365", period: "SAR / year" });
   // q329 (owner package of 1 Nov 2026): no card in a cycle checkout refuses
   for (const cycle of ["monthly", "quarterly", "semiannual"] as Cycle[]) {
     assert.equal(cardPrice(card("ind-ai"), cycle, "ar"), null, `ind-ai ${cycle} is retired`);
@@ -199,7 +199,7 @@ test("٣٠٣: the card never decides the date — no clock in cardPrice or the c
 // ── UX14: the VAT-inclusive total and the cycle next to the button ─────────────
 
 test("UX14: the total with VAT is checkout's own arithmetic, in the card's billing", () => {
-  assert.equal(cardTotalWithVat({ id: "ind-ai" }, "yearly", null, "ar"), "الإجمالي شامل الضريبة ٢٨٦٫٣٥ ر.س · سنوي");
+  assert.equal(cardTotalWithVat({ id: "ind-ai" }, "yearly", null, "ar"), "الإجمالي شامل الضريبة ٤١٩٫٧٥ ر.س · سنوي");
   assert.equal(cardTotalWithVat({ id: "ind-ai" }, "monthly", null, "ar"), null, "q329: not sold monthly");
   assert.equal(cardTotalWithVat({ id: "lawyer-pro" }, "yearly", null, "en"), "Total incl. VAT: SAR 4,588.50 · Yearly");
   assert.equal(cardTotalWithVat({ id: "lib-annual" }, "monthly", null, "en"), "Total incl. VAT: SAR 8,038.50 · One payment");
@@ -229,7 +229,7 @@ test("UX14: every book card's total equals catalog.quote's total, with and witho
   }
 });
 
-test("owner ٤٢٠: the «قريباً» protection card survives every cycle; an unpriced ordinary card does not", () => {
+test("coming-soon renderer remains generic; the owner-removed protection card is absent from the catalog", () => {
   // The card as pricing.individuals.ts declares it (that file imports React
   // icons, which node:test cannot load; ownerAnswers20261107.plans.test.ts
   // holds the source to these fields).
@@ -246,5 +246,5 @@ test("owner ٤٢٠: the «قريباً» protection card survives every cycle; a
   const src = readFileSync(new URL("../../components/pricing/PricingCards.tsx", import.meta.url), "utf8");
   assert.match(src, /const shownPlans = shownCards\(planList, billing, isAr \? "ar" : "en"\);/);
   const ind = readFileSync(new URL("../../constants/pricing/pricing.individuals.ts", import.meta.url), "utf8");
-  assert.equal((ind.match(/id: "ind-protection", name: "[^"]+", badge: null, comingSoon: true,\s*periodMonthly: "", periodYearly: "",/g) ?? []).length, 2);
+  assert.equal((ind.match(/id: "ind-protection", name: "[^"]+", badge: null, comingSoon: true,\s*periodMonthly: "", periodYearly: "",/g) ?? []).length, 0);
 });

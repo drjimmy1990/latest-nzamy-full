@@ -66,7 +66,7 @@ test("owner package 30 Oct 2026 (٢٩٩–٣٠٢): the book holds the revised do
     "firm-basic": { monthly: 990, quarterly: 2990, semiannual: 5490, yearly: 9900 },
     "firm-enterprise": { monthly: 1490, quarterly: 4490, semiannual: 8190, yearly: 14900 },
     // ٣٠١: 29 / 79 / 149 / 249 (39 is replaced by 29)
-    "ind-ai": { monthly: 29, quarterly: 79, semiannual: 149, yearly: 249 },
+    "ind-ai": { monthly: 29, quarterly: 79, semiannual: 149, yearly: 365 },
     "ind-preventive": { monthly: 149, yearly: 1490 },
     "ind-litigation": { monthly: 399, yearly: 3990 },
     // l9 (owner register 14 item 1): 1,990 / 3,790 / 6,990 before VAT
@@ -177,10 +177,10 @@ test("the professionals' monthly cycle (owner, 26 Oct: 399/month cancelled) is n
   }
 });
 
-test("q329 (owner package of 1 Nov 2026): ind-ai is sold yearly at 249 only, with no launch price; ind-preventive and ind-litigation are sold in no cycle", () => {
+test("q329 (owner package of 1 Nov 2026): ind-ai is sold yearly at 365 only, with no launch price; ind-preventive and ind-litigation are sold in no cycle", () => {
   const ai = PRICE_BOOK["ind-ai"];
   assert.deepEqual(offeredBillings(ai), ["yearly"]);
-  assert.equal(offeredSar(ai, "yearly"), 249, "249 before VAT, as before — the VAT question is the owner's");
+  assert.equal(offeredSar(ai, "yearly"), 365, "365 before VAT, owner decision of 13 Dec 2026");
   assert.equal(ai.launchPrices, undefined, "the 199 launch price is retired");
   assert.equal(activeLaunchPrice(ai, "yearly", new Date("2026-12-01T09:00:00Z")), null);
   for (const id of ["ind-preventive", "ind-litigation"]) {
@@ -210,7 +210,7 @@ test("q329: every retired individual (id, cycle) resolves for the renewal lookup
       assert.throws(() => bookSar(id, cycle as Cycle), `${id} ${cycle}`);
     }
   }
-  assert.deepEqual(renewalPrice("ind-ai", "yearly"), { status: "sold", sar: 249 });
+  assert.deepEqual(renewalPrice("ind-ai", "yearly"), { status: "sold", sar: 365 });
 });
 
 test("quarterly / half-yearly prices only on ind-ai (listed, retired), the two firm plans and (l14) «إدارة المكتب» and its bundle (the DB accepts them since 20261026_10)", () => {
@@ -412,7 +412,7 @@ test("formatSarAmount: Arabic digits with «٬», English with commas", () => {
 test("bookPriceText / bookSar read a sold price and throw for anything else", () => {
   assert.equal(bookPriceText("lawyer-pro", "yearly", "ar"), "٣٬٩٩٠");
   assert.equal(bookPriceText("lib-q2", "once", "en"), "3,790");
-  assert.equal(bookSar("ind-ai", "yearly"), 249);
+  assert.equal(bookSar("ind-ai", "yearly"), 365);
   assert.throws(() => bookSar("ind-ai", "monthly"), "q329: individuals are not sold monthly");
   // l14: lawyer-pro («إدارة المكتب») is sold quarterly now
   assert.equal(bookPriceText("lawyer-pro", "quarterly", "ar"), "١٬٢٠٠");

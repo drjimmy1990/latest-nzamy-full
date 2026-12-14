@@ -91,7 +91,9 @@ const techPillars = [
   // أرضياتٍ (withLibraryCounts أدناه)، والنص أدناه بلا أرقام يظهر أثناء التحميل
   // وعند الفشل. لا تستبدله بتقدير.
   { icon: Database, titleAr: "قاعدة الأنظمة السعودية", titleEn: "Saudi Law Database", descAr: "الأنظمة واللوائح ومَوادّها والمبادئ القضائية، بحثٌ بالنص الكامل فيها جميعاً.", descEn: "Saudi laws, regulations, their articles and judicial principles, all full-text searchable.", withLibraryCounts: true },
-  { icon: UserCheck, titleAr: "مراجعة المحامين المرخّصين", titleEn: "Licensed Lawyer Review", descAr: "كل مخرجات AI تمر بمرحلة تحقق إضافية من محامين سعوديين مرخّصين لضمان الدقة والموثوقية.", descEn: "All AI outputs pass through an additional verification stage by licensed Saudi lawyers to ensure accuracy and reliability." },
+  // Owner v6 (QA13-11): no run goes to a lawyer on its own (the tools' notes say
+  // «لم يراجعها محامٍ»); a lawyer's view is a separate, priced request.
+  { icon: UserCheck, titleAr: "محامٍ مرخّص عند الحاجة", titleEn: "A licensed lawyer when you need one", descAr: "إجابات الذكاء الاصطناعي آلية ولا يراجعها محامٍ تلقائياً. وإن أردت رأي محامٍ فاطلب استشارة من محامٍ مرخّص، خدمةً مستقلة يظهر سعرها قبل الطلب.", descEn: "AI answers are automatic and not reviewed by a lawyer on their own. For a lawyer's view, request a consultation with a licensed lawyer — a separate service whose price shows before you request it." },
 ];
 
 // أُزيلت هنا ثلاث "إحصاءات" مُختلَقة: «١٢ مليون سؤال أُجيب»، «٩٨٫٤٪ دقة

@@ -115,7 +115,8 @@ export const ADMIN_BACKEND_READINESS: AdminBackendReadinessSurface[] = [
     id: "pricing",
     title: "التسعير والباقات ورسوم المنصة",
     route: "/dashboard/admin/pricing",
-    status: "no_save",
+    // Owner v6 (QA13-17): the services' prices save; the plans are read-only by design.
+    status: "working",
     contract: "AdminPricingCatalogRow",
     note: "أسعار خدمات العملاء تُحفظ على الخادم لمن يملك صلاحية تعديل الإعدادات، وتظهر للعملاء فور الحفظ، وكل تعديل يُسجَّل في سجل الإدارة. الباقات والشحن للقراءة فقط من جدول الأسعار المعتمد. نسب عمولة السوق: ٥٪ للمؤسسين وشركات المحاماة المتكاملة، و٧٪ للمشتركين، و١٥٪ للحسابات المجانية (قرار المالك ٤٢١)، وهي للعرض ولا تُحصَّل الآن.",
   },

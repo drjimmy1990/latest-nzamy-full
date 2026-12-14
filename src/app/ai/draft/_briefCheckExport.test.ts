@@ -87,7 +87,7 @@ test("an empty report says so, in the screen's words", () => {
   assert.deepEqual(text.split("\n\n"), [
     "الخلاصة\nلا ملاحظات.",
     "الثغرات (٠)\nلم تُرصد ثغرات.",
-    "المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة\nلا تستشهد المذكرة بمواد نظامية مرقّمة.",
+    "المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة\nلم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة.",
     BRIEF_CHECK_DISCLAIMER_AR,
   ]);
 });
@@ -101,7 +101,7 @@ test("the words are the screen's: the severity labels, the verdicts, the heading
     assert.ok(citationList.includes(`"${citationVerdictAr({ status })}"`), status);
   }
   assert.ok(citationList.includes(`c.missing === "law" ? "${citationVerdictAr({ status: "not_found", missing: "law" })}" : "${citationVerdictAr({ status: "not_found", missing: "article" })}"`));
-  for (const s of ["المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة", "لا تستشهد المذكرة بمواد نظامية مرقّمة.", "لم تُرصد ثغرات."]) {
+  for (const s of ["المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة", "لم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة.", "لم تُرصد ثغرات."]) {
     assert.ok(reportView.includes(s), s);
   }
   // fix pass H4: one heading for the gaps, on the screen and in Word / print / copy
@@ -137,4 +137,20 @@ test("no letterhead on file: the export goes out plain, and the screen says so (
   const unread = letterheadExportChoice({ toggleOn: true, status: "error", identity: null });
   assert.equal(unread.use, "plain");
   assert.ok(unread.note?.endsWith(LETTERHEAD_FALLBACK_AR));
+});
+// Owner v6 (QA13-15): an empty extracted list is not proof the memo cites no
+// article — the review once named article 999999 while this section said
+// «لا تستشهد المذكرة بمواد نظامية مرقّمة». Neither the screen nor Word / print /
+// copy says that any more.
+test("an empty citation list never claims the memo cites no article", () => {
+  const text = briefCheckReportText({ summary: "س", findings: [], citation_check: [] });
+  assert.doesNotMatch(text, /لا تستشهد المذكرة/);
+  assert.ok(!reportView.includes("لا تستشهد المذكرة"), "the screen");
+});
+
+test("the contract drafter's empty list does not claim the contract cites no article either", () => {
+  const drafter = read("../contract-drafter/_components/StepContractResult.tsx");
+  assert.ok(!drafter.includes("لا يستند العقد إلى مواد نظامية مرقّمة"), "AR");
+  assert.ok(!drafter.includes("The contract cites no numbered articles."), "EN");
+  assert.ok(drafter.includes("لم تُرفق المسودة قائمة بمواد نظامية يستند إليها العقد؛ إن كان نص العقد يذكر مواد فراجعها في مكتبة الأنظمة."));
 });
