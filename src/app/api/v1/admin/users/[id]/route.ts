@@ -43,6 +43,7 @@ import {
 import { revokeLibraryDevice } from "@/lib/library/deviceLimitServer";
 import { isTestAccountForViewAs } from "@/lib/admin/viewAsTestOnly";
 import { fullAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
 import {
   ensureEntityRowWith,
   entityRowFailedAr,
@@ -701,7 +702,8 @@ export async function DELETE(
     if (!target) {
       const { data: authUser, error: authUserError } = await adminClient.auth.admin.getUserById(userId);
       if (authUser?.user) {
-        target = { email: authUser.user.email ?? null, display_name: null, user_type: null, no_profile: true };
+        // release 18: the audit row never records the no-email placeholder
+        target = { email: realEmailOrNull(authUser.user.email), display_name: null, user_type: null, no_profile: true };
       } else if (authUserError && !/not.?found/i.test(authUserError.message ?? "") && authUserError.status !== 404) {
         console.error("[admin/users/[id]] DELETE: reading the auth user failed:", authUserError.message);
         return NextResponse.json({ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 });

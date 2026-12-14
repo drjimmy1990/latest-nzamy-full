@@ -14,6 +14,7 @@ import type { User } from "@supabase/supabase-js";
 import type { createClient } from "../lib/supabase/client.ts";
 import { getPermissions } from "./userPermissions.ts";
 import { isDbUserType } from "../lib/auth/userTypes.ts";
+import { realEmailOrNull } from "../lib/auth/noEmail.ts";
 import { mergeMembershipReads } from "../lib/auth/entityMembership.ts";
 import type { ActiveEntityMemberships } from "../lib/auth/entityMembership.ts";
 import { normalizeGovernmentRole } from "./governmentRole.ts";
@@ -474,7 +475,9 @@ export function mapSupabaseUser(
     profileState,
     membershipState,
     subRole,
-    name:          meta.display_name ?? meta.full_name ?? user.email ?? "",
+    // release 18: an e-mail-less lawyer's session e-mail is the no-email
+    // placeholder (<uuid>@no-email.invalid) — never a name; "" as for no e-mail.
+    name:          meta.display_name ?? meta.full_name ?? realEmailOrNull(user.email) ?? "",
     fullName:      typeof meta.full_name === "string" ? meta.full_name : undefined,
     avatar:        meta.avatar_url,
     tier,

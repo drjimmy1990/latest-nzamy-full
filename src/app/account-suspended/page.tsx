@@ -6,6 +6,7 @@ import { Prohibit, SignOut, PaperPlaneTilt } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
 import { ACCOUNT_SUSPENDED_AR, suspensionUntil } from "@/lib/auth/accountSuspension";
 import { APPEAL_MESSAGE_MAX, formatSuspensionEndAr, parseAppeal } from "@/lib/auth/suspensionTerms";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
 
 /**
  * /account-suspended — TODO 3.5 (owner package 17 Nov, real suspension).
@@ -41,7 +42,9 @@ export default function AccountSuspendedPage() {
         const user = data.session?.user;
         if (!user) return;
         setUntil(suspensionUntil(user));
-        if (user.email) setEmail((current) => current || user.email || "");
+        // release 18: never prefill the no-email placeholder of an e-mail-less account
+        const real = realEmailOrNull(user.email);
+        if (real) setEmail((current) => current || real);
       })
       .catch(() => {});
     return () => {

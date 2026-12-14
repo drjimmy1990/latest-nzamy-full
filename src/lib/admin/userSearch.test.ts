@@ -30,19 +30,20 @@ test("the clause keeps the three name/e-mail arms and adds the phone arm only fo
   assert.equal(adminUserSearchClause("   "), null);
   assert.equal(
     adminUserSearchClause("أحمد"),
-    "display_name.ilike.%أحمد%,display_name_en.ilike.%أحمد%,email.ilike.%أحمد%",
+    "display_name.ilike.%أحمد%,display_name_en.ilike.%أحمد%,and(email.ilike.%أحمد%,email.not.ilike.%@no-email.invalid)",
   );
   assert.equal(
     adminUserSearchClause("0551234567"),
-    "display_name.ilike.%0551234567%,display_name_en.ilike.%0551234567%,email.ilike.%0551234567%,phone.ilike.%551234567%",
+    "display_name.ilike.%0551234567%,display_name_en.ilike.%0551234567%,and(email.ilike.%0551234567%,email.not.ilike.%@no-email.invalid),phone.ilike.%551234567%",
   );
   assert.match(adminUserSearchClause("+966 55 123 4567") ?? "", /,phone\.ilike\.%551234567%$/);
 });
 
 test("characters that break a PostgREST or() token never reach the clause", () => {
   const c = adminUserSearchClause('a,b(c)d\\e"f') ?? "";
-  assert.equal(c, "display_name.ilike.%abcdef%,display_name_en.ilike.%abcdef%,email.ilike.%abcdef%");
-  for (const ch of [",", "(", ")", "\\", '"']) assert.equal(c.split(",").length, 3, ch);
+  assert.equal(c, "display_name.ilike.%abcdef%,display_name_en.ilike.%abcdef%,and(email.ilike.%abcdef%,email.not.ilike.%@no-email.invalid)");
+  // 4 = the two name arms + the e-mail and(…) arm, whose own comma is the only extra one (release 18)
+  for (const ch of [",", "(", ")", "\\", '"']) assert.equal(c.split(",").length, 4, ch);
 });
 
 test("the admin users route builds its search from this module (both the page and the counts)", () => {

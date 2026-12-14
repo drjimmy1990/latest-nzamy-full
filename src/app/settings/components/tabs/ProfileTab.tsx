@@ -29,6 +29,7 @@ import { PhoneTakenNotice } from "@/components/auth/PhoneTakenNotice";
 import { isPhoneTakenText } from "@/lib/phoneOtp/confirmedPhone";
 import LeaveFirmCard from "@/components/dashboard/firm/LeaveFirmCard";
 import { canLeaveFirm } from "@/lib/firm/leaveFirm";
+import { NO_EMAIL_LABEL_AR, realEmailOrNull } from "@/lib/auth/noEmail";
 
 // ── The server envelope (GET/PATCH /api/v1/profile) — only the fields this tab reads ──
 interface ProfileServerRow {
@@ -340,6 +341,12 @@ export function ProfileTab() {
               const val = formValues[field.key] ?? "";
               const readOnly = isReadOnlyProfileField(field);
               const fieldError = fieldErrors[field.key] ?? "";
+              // Release 18: the e-mail shows only a real address — never the
+              // no-email placeholder — and an account with none (an e-mail-less
+              // lawyer: profiles.email NULL) reads «بلا بريد — يدخل برقم الجوال»,
+              // only once the signed-in read finished and never over a failed one.
+              const shownVal = field.key === "email" ? realEmailOrNull(val) ?? "" : val;
+              const noEmail = field.key === "email" && ready && isLoggedIn && !loadFailed && shownVal === "";
 
               return (
                 <div key={field.key} className={field.span === 2 ? "sm:col-span-2" : ""}>
@@ -350,7 +357,7 @@ export function ProfileTab() {
                     <textarea
                       rows={3}
                       placeholder={field.placeholder}
-                      value={val}
+                      value={shownVal}
                       maxLength={field.maxLength}
                       disabled={readOnly}
                       onChange={(e) => handleChange(field.key, e.target.value)}
@@ -360,7 +367,7 @@ export function ProfileTab() {
                     <input
                       type={field.type ?? "text"}
                       placeholder={field.placeholder}
-                      value={val}
+                      value={shownVal}
                       maxLength={field.maxLength}
                       disabled={readOnly}
                       onChange={(e) => handleChange(field.key, e.target.value)}
@@ -374,7 +381,7 @@ export function ProfileTab() {
                   )}
                   {readOnly && (
                     <p className="mt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
-                      {field.key === "email" ? "البريد الإلكتروني مرتبط بحساب الدخول ولا يُعدَّل من هنا." : "يُعرض للاطلاع فقط ولا يُعدَّل من هذه الصفحة حالياً."}
+                      {field.key === "email" ? (noEmail ? NO_EMAIL_LABEL_AR : "البريد الإلكتروني مرتبط بحساب الدخول ولا يُعدَّل من هنا.") : "يُعرض للاطلاع فقط ولا يُعدَّل من هذه الصفحة حالياً."}
                     </p>
                   )}
                   {fieldError && (

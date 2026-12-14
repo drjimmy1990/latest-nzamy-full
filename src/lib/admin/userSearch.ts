@@ -13,6 +13,7 @@
  * Pure (relative imports only): `node --test` loads it.
  */
 import { toAsciiDigits } from "../services/saudiMobile.ts";
+import { NO_EMAIL_DOMAIN } from "../auth/noEmail.ts";
 
 /** Fewer digits than this are not treated as a phone search (too many hits). */
 export const PHONE_SEARCH_MIN_DIGITS = 4;
@@ -46,6 +47,12 @@ export function phoneSearchDigits(raw: string): string | null {
  *
  * Used twice by the route — the page of users and the per-type counts — so the
  * two can never disagree about what "search" means.
+ *
+ * Release 18: the e-mail arm never matches the no-email placeholder
+ * (`<uuid>@no-email.invalid`, ../auth/noEmail.ts) — «no-email» or part of a uuid
+ * must not list e-mail-less accounts by their hidden address. profiles.email is
+ * NULL for them (20270113_10), so this is the second wall; the name and mobile
+ * arms still find them.
  */
 export function adminUserSearchClause(search: string | null | undefined): string | null {
   const term = (search ?? "").replace(/[,()\\"]/g, "").trim();
@@ -53,7 +60,7 @@ export function adminUserSearchClause(search: string | null | undefined): string
   const arms = [
     `display_name.ilike.%${term}%`,
     `display_name_en.ilike.%${term}%`,
-    `email.ilike.%${term}%`,
+    `and(email.ilike.%${term}%,email.not.ilike.%@${NO_EMAIL_DOMAIN})`,
   ];
   const digits = phoneSearchDigits(term);
   if (digits) arms.push(`phone.ilike.%${digits}%`);

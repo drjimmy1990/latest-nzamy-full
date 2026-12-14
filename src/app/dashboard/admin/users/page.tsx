@@ -23,6 +23,7 @@ const USERS_COUNT: ArabicCountForms = {
 };
 import { DB_USER_TYPES, isDbUserType, type DbUserType } from "@/lib/auth/userTypes";
 import { useUser } from "@/hooks/useUser";
+import { NO_EMAIL_LABEL_AR, realEmailOrNull } from "@/lib/auth/noEmail";
 import type { StaffRole } from "@/lib/auth/staffRoles";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import { apiErrorText } from "@/lib/services/apiErrorText";
@@ -484,7 +485,8 @@ function UserRow({
         </div>
         {/* Owner answer ٢٣٥ §4 (27 Nov): name + e-mail + mobile for every member. */}
         <p className={`text-[11px] truncate ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-          <span>{user.email || "—"}</span>
+          {/* release 18: an e-mail-less account (no real address) reads the label */}
+          <span>{realEmailOrNull(user.email) ?? NO_EMAIL_LABEL_AR}</span>
           <span className="mx-1.5">·</span>
           <span>الجوال: </span>
           <span dir="ltr" className="font-mono">{user.phone || "—"}</span>

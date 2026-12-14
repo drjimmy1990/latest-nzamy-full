@@ -22,6 +22,14 @@ import { PHONE_SIGN_IN_SINK_DOMAIN } from "./phoneSignIn.ts";
 /** The reserved domain of the no-email placeholder. */
 export const NO_EMAIL_DOMAIN = "no-email.invalid";
 
+/**
+ * What a display shows in place of an e-mail when realEmailOrNull is null —
+ * the settings profile tab and the admin users list / detail (Task 5). A
+ * copied value (a prefill, payment metadata, an audit row) gets nothing, never
+ * this label.
+ */
+export const NO_EMAIL_LABEL_AR = "بلا بريد — يدخل برقم الجوال";
+
 /** The placeholder for an account with no e-mail: pass crypto.randomUUID(). */
 export function noEmailAddress(randomId: string): string {
   const id = String(randomId).toLowerCase().replace(/[^0-9a-f-]/g, "");

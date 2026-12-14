@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { isPlainEmail } from "../email/emailAddress.ts";
 import { PHONE_SIGN_IN_SINK_DOMAIN } from "./phoneSignIn.ts";
 import { NO_EMAIL_DOMAIN, isNoEmailAddress, noEmailAddress, realEmailOrNull } from "./noEmail.ts";
+import * as noEmail from "./noEmail.ts";
 
 const PLACEHOLDER = "6f1c2a9e-1b2c-4d3e-9f00-aa11bb22cc33@no-email.invalid";
 
@@ -80,4 +81,8 @@ test("realEmailOrNull: a real address comes back trimmed, its case kept", () => 
 test("drift guard: no sender accepts a generated placeholder (isPlainEmail)", () => {
   assert.equal(isPlainEmail(noEmailAddress(randomUUID())), false);
   assert.equal(isPlainEmail(noEmailAddress(randomUUID()).toUpperCase()), false);
+});
+
+test("NO_EMAIL_LABEL_AR: the admin and settings label of an e-mail-less account (Task 5), exact", () => {
+  assert.equal((noEmail as Record<string, unknown>).NO_EMAIL_LABEL_AR, "بلا بريد — يدخل برقم الجوال");
 });

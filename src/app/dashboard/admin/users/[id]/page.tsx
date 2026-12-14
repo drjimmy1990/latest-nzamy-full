@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
+import { NO_EMAIL_LABEL_AR, realEmailOrNull } from "@/lib/auth/noEmail";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import {
   DB_USER_TYPES,
@@ -1143,7 +1144,7 @@ export default function UserProfilePage() {
               {U.is_demo === true && <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400">حساب تجريبي</span>}
             </div>
             <p className={`text-[12px] ${isDark?"text-zinc-500":"text-slate-400"}`}>
-              {fullTypeLabel} · {U.email} · {U.id.slice(0,8)}
+              {fullTypeLabel} · {realEmailOrNull(U.email) ?? NO_EMAIL_LABEL_AR} · {U.id.slice(0,8)}
             </p>
           </div>
         </div>
@@ -1551,7 +1552,7 @@ export default function UserProfilePage() {
             {[
               { label:"تاريخ التسجيل", val: formatDate(U.created_at) },
               { label:"آخر تسجيل دخول", val: U.last_sign_in_at ? timeAgo(U.last_sign_in_at) : "—" },
-              { label:"البريد الإلكتروني", val: U.email },
+              { label:"البريد الإلكتروني", val: realEmailOrNull(U.email) ?? NO_EMAIL_LABEL_AR },
               { label:"رقم الهاتف", val: U.phone || "غير مسجل" },
               { label:"المدينة", val: U.city || "غير محدد" },
             ].map((r,i)=>(
