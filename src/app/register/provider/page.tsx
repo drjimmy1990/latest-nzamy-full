@@ -34,6 +34,16 @@ import { StepIndicator, Step1, Step2, Step3, Step4, Step4Plans, Step5, needsLice
 import { STEP2_MISSING_TITLE_AR, STEP2_MISSING_TITLE_EN, step2GapLabel, step2Missing } from "./step2Missing";
 // S1-a (owner package 12-10): step 3 too.
 import { step3GapLabel, step3Missing } from "./step3Missing";
+// L-36 / QA13-01 (release 18): the lawyer's e-mail is optional while WhatsApp sign-up is on.
+import {
+  NO_EMAIL_NOTICE_AR,
+  NO_EMAIL_NOTICE_EN,
+  NO_EMAIL_SIGNUP_REFUSED_AR,
+  NO_EMAIL_SIGNUP_REFUSED_EN,
+  emailOptionalFor,
+  signupEmailFor,
+} from "./signupEmail";
+import { SIGNUP_OPTIONS_API, lawyerEmailOptionalFrom } from "@/lib/auth/signupOptions";
 import { LawyerVerificationPanel } from "@/components/lawyerSignup/LawyerVerificationPanel";
 import { signupNextFrom, verifyHrefWithNext } from "@/lib/lawyerSignup/afterVerify";
 // L-26 (owner package 12-10): what the link names, and the step it opens on.
@@ -62,7 +72,7 @@ import { useTurnstile } from "@/components/auth/useTurnstile";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { SignupPhoneCheckBox, useSignupPhoneCheck } from "@/components/auth/SignupPhoneCheck";
 import { FrozenHeldNote } from "@/components/auth/FrozenHeldNote";
-import { signupFailureNext } from "@/lib/phoneOtp/signupPhoneCheck";
+import { isDatabaseSignupError, signupFailureNext } from "@/lib/phoneOtp/signupPhoneCheck";
 import TermsConsentCheckbox from "@/components/legal/TermsConsentCheckbox";
 import { CURRENT_TERMS_VERSION } from "@/lib/legal/termsVersion";
 import { recordTermsAcceptance } from "@/lib/legal/termsAcceptanceClient";
@@ -157,6 +167,9 @@ export default function RegisterProviderPage() {
   // then step 5 keeps the plans-step choice but offers no way out to it.
   const [licenceOnFile, setLicenceOnFile] = useState(false);
   const [signupHasSession, setSignupHasSession] = useState(false);
+  // L-36 (release 18): the account was created with the no-email placeholder —
+  // step 5 and the no-session note then promise no e-mail.
+  const [signupNoEmail, setSignupNoEmail] = useState(false);
   // A-10 / E-15 (batch l16): the WhatsApp step of a lawyer runs inline on the
   // last step, so the photo above survives it (a page change lost it before).
   const [phoneStepPending, setPhoneStepPending] = useState(false);
@@ -443,6 +456,29 @@ export default function RegisterProviderPage() {
   const googleSignUpWorks = providerType !== null && providerType !== "consultant";
   const emailSignUpWorks = providerType !== null;
 
+  // L-36 / QA13-01 (release 18): the lawyer card may leave the e-mail empty
+  // while the WhatsApp sign-up switch is on (GET /api/v1/auth/signup-options;
+  // the database guard 20270113_10 reads the same switch). Read once; any
+  // failure keeps the e-mail required. `emailOptional` is the ONE constant the
+  // step-3 rule, the label and the placeholder at signUp all read.
+  const [lawyerEmailOptional, setLawyerEmailOptional] = useState(false);
+  useEffect(() => {
+    if (BACKEND_MODE !== "supabase") return;
+    let live = true;
+    fetch(SIGNUP_OPTIONS_API, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (live) setLawyerEmailOptional(lawyerEmailOptionalFrom(body));
+      })
+      .catch(() => {
+        // The e-mail stays required.
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const emailOptional = emailOptionalFor(providerType, lawyerEmailOptional);
+
   // L-17: what step 2 still lacks — the same rule canNext() applies below,
   // listed under «التالي» so the button is never disabled with no word.
   const step2Gaps = step2Missing({
@@ -452,7 +488,8 @@ export default function RegisterProviderPage() {
     hasLicenceFile: licenceFile !== null,
   });
   // S1-a: the same for step 3 (e-mail, mobile, password) — ./step3Missing.ts.
-  const step3Gaps = step3Missing(formData);
+  // L-36: the e-mail may be empty for the lawyer card while the option is on.
+  const step3Gaps = step3Missing(formData, { emailOptional });
 
   const canNext = () => {
     // Step 1 is gated on more than "a role is selected". For موثّق, معقّب and
@@ -471,7 +508,8 @@ export default function RegisterProviderPage() {
     // L-17: the rule is step2Missing() (./step2Missing.ts), unchanged.
     if (step === 2) return step2Gaps.length === 0;
     // S1-a: a shaped, non-throwaway e-mail, a Saudi mobile and 8+ characters
-    // of password — the rule is step3Missing() (./step3Missing.ts), unchanged.
+    // of password — the rule is step3Missing() (./step3Missing.ts), unchanged
+    // (L-36: the lawyer card may leave the e-mail empty while the option is on).
     if (step === 3) return step3Gaps.length === 0;
     // L-31: a card picked on the plans step waits for its duration (or team, or pack).
     if (step === 4) return !!selectedPlan && (!plansChoice || plansChoiceReady(plansChoice)) && termsAccepted;
@@ -607,10 +645,10 @@ export default function RegisterProviderPage() {
               <AnimatePresence mode="wait">
                 {step === 1 && <Step1 key="s1" isAr={isAr} selected={providerType} onSelect={selectProviderType} />}
                 {step === 2 && <Step2 key="s2" isAr={isAr} providerType={providerType} data={formData} onChange={handleChange} selectedSpecs={selectedSpecs} setSelectedSpecs={setSelectedSpecs} licenceFile={licenceFile} onLicenceFile={setLicenceFile} />}
-                {step === 3 && <Step3 key="s3" isAr={isAr} data={formData} onChange={handleChange} providerType={providerType} />}
+                {step === 3 && <Step3 key="s3" isAr={isAr} data={formData} onChange={handleChange} providerType={providerType} emailOptional={emailOptional} />}
                 {step === 4 && !plansCategory && <Step4 key="s4" isAr={isAr} providerType={providerType} selectedPlan={selectedPlan} onSelect={setSelectedPlan} cycle={planCycle} onCycle={setPlanCycle} />}
                 {step === 4 && plansCategory && plansChoice && <Step4Plans key={`s4-${plansCategory}`} isAr={isAr} category={plansCategory} choice={plansChoice} entryChoice={plansEntryChoice} onChoice={choosePlans} />}
-                {step === 5 && <Step5 key="s5" isAr={isAr} providerType={providerType} selectedPlan={selectedPlan} verificationOwnsStatus={needsLicenceProofFor(providerType) && signupHasSession} />}
+                {step === 5 && <Step5 key="s5" isAr={isAr} providerType={providerType} selectedPlan={selectedPlan} verificationOwnsStatus={needsLicenceProofFor(providerType) && signupHasSession} noEmail={signupNoEmail} />}
               </AnimatePresence>
 
               {/* Owner decisions ٢٠–٢١ and ٢٧: licence photo + the e-mail
@@ -629,9 +667,14 @@ export default function RegisterProviderPage() {
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-5 text-start text-sm text-ink dark:border-white/10 dark:bg-dark-card dark:text-gray-300">
                       <p>
-                        {isAr
-                          ? "أكّد بريدك الإلكتروني من الرسالة التي وصلتك، ثم سجّل الدخول وارفع صورة الترخيص لإكمال التوثيق."
-                          : "Confirm your e-mail from the message we sent, then sign in and upload your licence photo to complete verification."}
+                        {/* L-36 (release 18): no e-mail to confirm for an e-mail-less sign-up. */}
+                        {signupNoEmail
+                          ? (isAr
+                              ? `سجّل الدخول برقم جوالك وكلمة المرور، ثم ارفع صورة الترخيص لإكمال التوثيق. ${NO_EMAIL_NOTICE_AR}`
+                              : `Sign in with your mobile number and password, then upload your licence photo to complete verification. ${NO_EMAIL_NOTICE_EN}`)
+                          : isAr
+                            ? "أكّد بريدك الإلكتروني من الرسالة التي وصلتك، ثم سجّل الدخول وارفع صورة الترخيص لإكمال التوثيق."
+                            : "Confirm your e-mail from the message we sent, then sign in and upload your licence photo to complete verification."}
                       </p>
                       <a href={verifyHrefWithNext(signupNext)} className="mt-3 inline-block font-semibold text-royal underline-offset-2 hover:underline dark:text-gold">
                         {isAr ? "إكمال توثيق الترخيص" : "Finish licence verification"}
@@ -751,8 +794,17 @@ export default function RegisterProviderPage() {
                               setAuthLoading(false);
                               return;
                             }
+                            // L-36 / QA13-01 (release 18): the lawyer card with the
+                            // option on and an empty (or spaces-only) e-mail sends a
+                            // fresh no-email placeholder, made here from a random id
+                            // and nothing else (./signupEmail.ts); a typed e-mail, or
+                            // any other card, is sent exactly as before.
+                            const { email: signupEmail, noEmail: signupWithoutEmail } = signupEmailFor(
+                              { typed: formData.email, emailOptional, mobileOk: phoneResult.ok },
+                              () => crypto.randomUUID(),
+                            );
                             const { data: signUpData, error } = await supabase.auth.signUp({
-                              email: formData.email,
+                              email: signupEmail,
                               password: formData.password,
                               options: withSignupCaptcha({
                                   ...signupMeta,
@@ -797,6 +849,17 @@ export default function RegisterProviderPage() {
                             // attempt gets a fresh challenge.
                             captcha.spend();
 
+                            // L-36: the database refused an e-mail-less account (the
+                            // 20270113_10 guard: switch off, number on another account,
+                            // …) — GoTrue says only «Database error saving new user».
+                            // One fixed line; other errors (Turnstile, password, rate
+                            // limit) are translated below as before.
+                            if (error && signupWithoutEmail && isDatabaseSignupError(error)) {
+                              setAuthError(isAr ? NO_EMAIL_SIGNUP_REFUSED_AR : NO_EMAIL_SIGNUP_REFUSED_EN);
+                              setAuthLoading(false);
+                              return;
+                            }
+
                             // l20 fixer (review F3): the database refused the account — the
                             // 20261215_41 phone guard among the causes. Ask the number once
                             // more (fresh token): taken → the owner's ٢٣٥ notice, else the
@@ -814,6 +877,7 @@ export default function RegisterProviderPage() {
                               setAuthLoading(false);
                               return;
                             }
+                            setSignupNoEmail(signupWithoutEmail);
 
                             // R7: record the acceptance now when signUp gave a
                             // session. Best-effort — a failure is healed by the

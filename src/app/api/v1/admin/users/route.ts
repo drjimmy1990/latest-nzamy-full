@@ -6,6 +6,7 @@ import { requireStaff } from "@/lib/access-control";
 import { readAdminBalances } from "@/lib/payments/pointsAdmin";
 import { readPendingAppealIds, readSuspendedIds } from "@/lib/accountSuspension/suspensionServer";
 import { adminUserSearchClause } from "@/lib/admin/userSearch";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
 import { readAccountFacts } from "@/lib/admin/accountFactsServer";
 import { accountTypeLabelAr, type AccountKindInput } from "@/lib/admin/accountTypeConvert";
 import {
@@ -39,7 +40,8 @@ const FROZEN_FILTER_NOT_INSTALLED_AR = "تصفية «المجمَّدون» غي
  * Query params (src/lib/admin/userListFilters.ts reads and checks them; an
  * unknown value is a 400, never an empty 200):
  *   - search         (display_name / display_name_en / email / phone — a
- *                     Saudi mobile in any spelling, src/lib/admin/userSearch.ts)
+ *                     Saudi mobile in any spelling, src/lib/admin/userSearch.ts;
+ *                     the e-mail arm never matches a no-email placeholder)
  *   - role           (`profiles.user_type`, one of the nine `DB_USER_TYPES`;
  *                     `role=lawyer` alone = every lawyer, both kinds — as before)
  *   - kind           (l24, owner item ١٤: advocate | consultant | unclassified
@@ -220,7 +222,8 @@ export async function GET(request: NextRequest) {
         id: row.id,
         display_name: row.display_name,
         display_name_en: row.display_name_en,
-        email: row.email,
+        // release 18: an address or null, never the no-email placeholder (the page shows the label)
+        email: realEmailOrNull(row.email),
         phone: row.phone,
         user_type: row.user_type,
         practice_kind: row.user_type === "lawyer" ? practiceKind : null,

@@ -37,6 +37,7 @@ import { hashOtpCode, hashOtpTarget } from "../lawyerSignup/otpCode.ts";
 import { MAX_PASSWORD_BYTES, PASSWORD_TOO_LONG_AR, validateNewPassword } from "../../app/settings/components/tabs/_securityFields.ts";
 import { resetPasswordProblem } from "../auth/passwordRecovery.ts";
 import { PASSWORD_CHANGED_MAIL_BODY_AR } from "./passwordResetRules.ts";
+import { noEmailAddress, realEmailOrNull } from "../auth/noEmail.ts";
 
 const PEPPER = "p".repeat(40);
 const USER = "00000000-0000-0000-0000-0000000017a1";
@@ -71,7 +72,7 @@ function world(opts: {
   /** Codes stored by issue(): their hashes, as the database would keep them. */
   stored?: string[];
   setPasswordFails?: boolean;
-  notify?: "sent" | "failed" | "throws";
+  notify?: "sent" | "failed" | "throws" | "no_address";
 }) {
   const calls: Calls = { lookups: [], phoneLookups: [], allowKeys: [], issued: [], sent: [], verified: [], passwords: [], revoked: [], audits: 0, notices: [], logs: [], sleeps: [] };
   const stored = opts.stored ?? [];
@@ -323,13 +324,15 @@ test("verify: the Settings / reset-page password rule, checked before anything i
   assert.match(forgot, /resetPasswordProblem\(waPassword, waConfirm, isAr\)/, "the WhatsApp form uses the same rule");
 });
 
-// ── 5. the switch ───────────────────────────────────────────────────────────
-test("the WhatsApp choice: on only with the switch, Zernio and the pepper; the page hides it otherwise", () => {
-  assert.equal(whatsappResetAvailable({ switchOn: true, zernioReady: true, pepperReady: true }), true);
+// ── 5. the WhatsApp choice ──────────────────────────────────────────────────
+// Release 18 (D-2): the sign-up switch no longer decides it — an e-mail-less
+// lawyer keeps the WhatsApp reset after the switch is turned off.
+test("the WhatsApp choice: on with Zernio and the pepper; the page hides it otherwise", () => {
+  assert.equal(whatsappResetAvailable({ zernioReady: true, pepperReady: true }), true);
   for (const off of [
-    { switchOn: false, zernioReady: true, pepperReady: true },
-    { switchOn: true, zernioReady: false, pepperReady: true },
-    { switchOn: true, zernioReady: true, pepperReady: false },
+    { zernioReady: false, pepperReady: true },
+    { zernioReady: true, pepperReady: false },
+    { zernioReady: false, pepperReady: false },
   ]) assert.equal(whatsappResetAvailable(off), false);
   assert.equal(whatsappFromStatus({ whatsapp: true }), true);
   for (const v of [null, undefined, {}, { whatsapp: "true" }, { whatsapp: 1 }, "x"]) assert.equal(whatsappFromStatus(v), false);
@@ -467,6 +470,45 @@ test("status: the choice is off when the security check of start is not configur
   const server = readFileSync(new URL("./whatsappResetServer.ts", import.meta.url), "utf8");
   const fn = server.slice(server.indexOf("export async function whatsappResetIsAvailable"));
   assert.match(fn, /if \(turnstilePolicy\(process\.env\.TURNSTILE_SECRET_KEY, process\.env\.NODE_ENV\) === "misconfigured"\) return false;/);
+});
+
+// ── release 18 (Task 4): recovery by mobile, whatever the sign-up switch says ──
+const codeOnly = (s: string) => s.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+test("release 18: the reset is offered while WhatsApp sending works, the sign-up switch on or off", () => {
+  // A stray switch value from an old caller is ignored: Zernio and the pepper decide.
+  assert.equal(whatsappResetAvailable({ switchOn: false, zernioReady: true, pepperReady: true } as never), true);
+  const server = codeOnly(readFileSync(new URL("./whatsappResetServer.ts", import.meta.url), "utf8"));
+  assert.doesNotMatch(server, /loadSignupPhoneOtpSetting|phoneGateServer|switchOn/, "the reset path never reads the sign-up switch");
+  const fn = server.slice(server.indexOf("export async function whatsappResetIsAvailable"), server.indexOf("async function lookup("));
+  assert.match(fn, /return whatsappResetAvailable\(\{\s*zernioReady: readZernioConfig\(process\.env\)\.ready,\s*pepperReady: otpPepper\(process\.env\.LAWYER_OTP_PEPPER\) !== null,\s*\}\);/);
+  // the security check of «start» still turns it off first
+  assert.ok(fn.indexOf('=== "misconfigured") return false;') > 0 && fn.indexOf('=== "misconfigured") return false;') < fn.indexOf("return whatsappResetAvailable("));
+  const rules = codeOnly(readFileSync(new URL("./passwordResetRules.ts", import.meta.url), "utf8"));
+  assert.doesNotMatch(rules, /switchOn/);
+});
+
+test("release 18: the «password changed» notice is never addressed to a no-email placeholder", () => {
+  const server = codeOnly(readFileSync(new URL("./whatsappResetServer.ts", import.meta.url), "utf8"));
+  assert.match(server, /import \{ realEmailOrNull \} from "@\/lib\/auth\/noEmail";/);
+  const notify = server.slice(server.indexOf("notify: async"), server.indexOf("log: (message)"));
+  assert.match(notify, /const to = !error \? realEmailOrNull\(data\?\.user\?\.email\) : null;\s*if \(!to\) return "no_address";/);
+  assert.ok(notify.indexOf("realEmailOrNull(") < notify.indexOf("sendEmail("), "checked before the sender is called");
+  assert.match(notify, /return sendEmail\(\{\s*to,/);
+  // the pure helper: no address for the placeholder, the real address otherwise
+  assert.equal(realEmailOrNull(noEmailAddress("6f1c2a9e-1b2c-4d3e-9f00-aa11bb22cc33")), null);
+  assert.equal(realEmailOrNull(" reset.ok@example.test "), "reset.ok@example.test");
+});
+
+test("release 18: an e-mail-less account's reset completes with no notice (no address)", async () => {
+  const w = world({ accounts: { "reset.ok@example.test": target }, notify: "no_address" });
+  const code = await sentCode(w, "reset.ok@example.test");
+  const out = await verifyWhatsAppReset(w.deps, { email: "reset.ok@example.test", code, password: GOOD_PASSWORD, confirm: GOOD_PASSWORD });
+  assert.equal(out.status, 200);
+  assert.deepEqual(out.body, { ok: true });
+  await assert.doesNotReject(async () => out.background?.());
+  assert.equal(w.calls.passwords.length, 1, "the password is set");
+  assert.deepEqual(w.calls.notices, [USER]);
 });
 
 // ── 6. batch l18 (LIVE-06): the confirmed mobile in place of the e-mail ─────

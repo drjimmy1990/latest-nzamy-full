@@ -3,7 +3,7 @@ import { requireStaff } from "@/lib/access-control";
 import { staffCan } from "@/lib/auth/staffRoles";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { createServiceClient } from "@/lib/supabase/server";
-import { TEST_BATCH_ERRORS_AR, validBatchId } from "@/lib/testBatches/testBatches";
+import { TEST_BATCH_ERRORS_AR, overviewWithRealEmails, validBatchId } from "@/lib/testBatches/testBatches";
 
 /**
  * /api/v1/admin/test-batches — «دفعات الاختبار» (owner file 19 §1ج, batch
@@ -69,7 +69,8 @@ export async function GET() {
     return NextResponse.json(
       {
         ready: true,
-        overview,
+        // release 18: never the no-email placeholder of an e-mail-less test account
+        overview: overviewWithRealEmails(overview),
         audit: audit.error ? null : (audit.data ?? []),
         mail: !canReadMail || mail.error ? null : (mail.data ?? []),
         mailHidden: !canReadMail,

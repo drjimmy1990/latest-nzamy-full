@@ -40,6 +40,8 @@ import {
 } from "@/lib/pricing/signupPlan";
 import { useLaunchPrices } from "@/hooks/useLaunchPrices";
 import { signupCountry } from "../signupMetadata";
+// L-36 / QA13-01 (release 18): the lawyer's optional e-mail (../signupEmail.ts).
+import { EMAIL_OPTIONAL_HINT_AR, EMAIL_OPTIONAL_HINT_EN, EMAIL_OPTIONAL_LABEL_AR, EMAIL_OPTIONAL_LABEL_EN, NO_EMAIL_NOTICE_AR, NO_EMAIL_NOTICE_EN } from "../signupEmail";
 import { BACKEND_MODE } from "@/lib/runtimeMode";
 import { LawyerRegistryLookup } from "./LawyerRegistryLookup";
 import { LICENCE_ACCEPT, LICENCE_MAX_BYTES, LICENCE_MIME_TYPES } from "@/lib/services/licenceUpload";
@@ -468,7 +470,9 @@ export function Step2({ isAr, providerType, data, onChange, selectedSpecs, setSe
 }
 
 // ─── Step 3: Account & documents ─────────────────────────────────────────────
-export function Step3({ isAr, data, onChange, providerType = null }: { isAr: boolean; data: Record<string, string>; onChange: (k: string, v: string) => void; providerType?: ProviderType }) {
+// L-36 (release 18): `emailOptional` — the lawyer card while the WhatsApp
+// sign-up is on (the page's one constant, ../signupEmail.ts emailOptionalFor).
+export function Step3({ isAr, data, onChange, providerType = null, emailOptional = false }: { isAr: boolean; data: Record<string, string>; onChange: (k: string, v: string) => void; providerType?: ProviderType; emailOptional?: boolean }) {
   // Owner decision ٢١: no throwaway e-mail domains (the server refuses them too).
   const throwaway = isThrowawayEmail(data.email);
   const [show, setShow] = useState(false);
@@ -486,13 +490,16 @@ export function Step3({ isAr, data, onChange, providerType = null }: { isAr: boo
       </p>
       <div className="mt-8 space-y-4">
         <div>
-          <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">{isAr ? "البريد الإلكتروني المهني" : "Professional Email"}</label>
+          <label className="mb-1.5 block text-sm font-medium text-ink dark:text-gray-300">{emailOptional ? (isAr ? EMAIL_OPTIONAL_LABEL_AR : EMAIL_OPTIONAL_LABEL_EN) : (isAr ? "البريد الإلكتروني المهني" : "Professional Email")}</label>
           <div className="relative">
             <EnvelopeSimple size={18} className={`absolute top-1/2 -translate-y-1/2 text-ink-faint dark:text-gray-500 pointer-events-none ${isAr ? "right-3.5" : "left-3.5"}`} />
             <input type="email" dir="ltr" placeholder="name@firm.com" value={data.email || ""} onChange={e => onChange("email", e.target.value)} aria-invalid={throwaway} className={`${inputBase} ${isAr ? "pr-10 pl-4" : "pl-10 pr-4"} ${throwaway ? "border-red-400 dark:border-red-500/60" : ""}`} />
           </div>
           {throwaway && (
             <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{isAr ? THROWAWAY_EMAIL_AR : "This is a throwaway e-mail domain. Use a permanent address."}</p>
+          )}
+          {emailOptional && !throwaway && (
+            <p className="mt-1.5 text-xs text-ink-faint dark:text-gray-500">{isAr ? EMAIL_OPTIONAL_HINT_AR : EMAIL_OPTIONAL_HINT_EN}</p>
           )}
         </div>
         <div>
@@ -782,7 +789,9 @@ export function Step4Plans({
 }
 
 // ─── Step 5: Success ──────────────────────────────────────────────────────────
-export function Step5({ isAr, providerType, selectedPlan, verificationOwnsStatus = false }: { isAr: boolean; providerType: ProviderType; selectedPlan: string; verificationOwnsStatus?: boolean }) {
+// L-36 (release 18): `noEmail` — the sign-up used the no-email placeholder, so
+// nothing here promises an e-mail.
+export function Step5({ isAr, providerType, selectedPlan, verificationOwnsStatus = false, noEmail = false }: { isAr: boolean; providerType: ProviderType; selectedPlan: string; verificationOwnsStatus?: boolean; noEmail?: boolean }) {
   const typeLabel = {
     lawyer: isAr ? "محامي" : "Lawyer",
     firm: isAr ? "شركة محاماة" : "Law Firm",
@@ -801,6 +810,9 @@ export function Step5({ isAr, providerType, selectedPlan, verificationOwnsStatus
   // Merge review M-2: neutral — a point pack or the free library month is not a subscription.
   const planSentenceAr = paidChosen ? `، واخترت «${planLabel}» ويُفعَّل بعد إتمام الطلب` : " بالحساب المجاني";
   const planSentenceEn = paidChosen ? `; you chose «${planLabel}», activated once the order is complete` : " on the free account";
+  // L-36: an e-mail-less sign-up is told the dashboard and WhatsApp, never its e-mail.
+  const reviewNoticeAr = noEmail ? `سيتم مراجعة وثائقك خلال ٢٤ ساعة. ${NO_EMAIL_NOTICE_AR}` : "سيتم مراجعة وثائقك خلال ٢٤ ساعة وإشعارك على بريدك.";
+  const reviewNoticeEn = noEmail ? `Your documents will be reviewed within 24 hours. ${NO_EMAIL_NOTICE_EN}` : "Your documents will be reviewed within 24 hours.";
 
   // Smart redirect: go to the correct dashboard based on provider type
   const dashboardHref: Record<string, string> = {
@@ -836,8 +848,8 @@ export function Step5({ isAr, providerType, selectedPlan, verificationOwnsStatus
               ? `سجّلنا حسابك كـ${typeLabel}${planSentenceAr}. أكمل توثيق ترخيصك أدناه.`
               : `Your ${typeLabel} account is created${planSentenceEn}. Finish verifying your licence below.`)
           : (isAr
-              ? `تم استلام طلبك كـ${typeLabel}${planSentenceAr}. سيتم مراجعة وثائقك خلال ٢٤ ساعة وإشعارك على بريدك.`
-              : `Your application as ${typeLabel} has been received${planSentenceEn}. Your documents will be reviewed within 24 hours.`)}
+              ? `تم استلام طلبك كـ${typeLabel}${planSentenceAr}. ${reviewNoticeAr}`
+              : `Your application as ${typeLabel} has been received${planSentenceEn}. ${reviewNoticeEn}`)}
       </p>
 
       {/* Review steps — the verification panel below owns the status for a

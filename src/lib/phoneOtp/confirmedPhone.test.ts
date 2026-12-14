@@ -131,6 +131,37 @@ test("PATCH /profile refuses a CHANGE to a number confirmed elsewhere, with the 
   assert.match(route, /return NextResponse\.json\(\{ error: VERIFIED_PHONE_PROFILE_REFUSAL_AR, field: "phone", code: PHONE_TAKEN_CODE \}, \{ status: 409 \}\);/);
 });
 
+// Release 18, final-review finding 1: 20270113_10 trg_profiles_no_email_phone_change
+// refuses an e-mail-less account moving onto a number another account holds
+// (23505, «confirmed_phone_taken: …») — on every writer, the profile route's
+// session update included. That refusal is the owner's sentence (409), not a 500.
+test("PATCH /profile maps the database's confirmed_phone_taken refusal to the 409 phone_taken answer, before the 500", () => {
+  const route = read("src/app/api/v1/profile/route.ts");
+  assert.match(route, /import \{[^}]*\bisConfirmedPhoneDbError\b[^}]*\} from "@\/lib\/phoneOtp\/confirmedPhone";/);
+  const from = route.indexOf(".update(profileUpdates)");
+  const update = route.slice(from, route.indexOf("profile = data;", from));
+  assert.ok(from > 0 && update.length > 0, "the profiles update is found");
+  assert.match(update, /if \(isConfirmedPhoneDbError\(error\)\) \{\n\s+return NextResponse\.json\(\{ error: PHONE_TAKEN_AR, field: "phone", code: PHONE_TAKEN_CODE \}, \{ status: 409 \}\);/);
+  assert.ok(update.indexOf("isConfirmedPhoneDbError(error)") < update.indexOf("AR.saveFailed"), "mapped before the generic 500");
+});
+
+test("the phone-change guard's error is read by the app's matchers: isConfirmedPhoneDbError, and startPhoneOtp's 23505 → phone_taken", () => {
+  const sql = read("supabase/migrations/20270113_10_lawyer_no_email_signup.sql");
+  const from = sql.indexOf("create or replace function public.profiles_no_email_phone_change()");
+  const fn = sql.slice(from, sql.indexOf("$fn$;", from));
+  assert.ok(from > 0, "20270113_10 defines the phone-change guard");
+  const raised = /raise exception '(confirmed_phone_taken: [^']*)'\n\s+using errcode = '23505'/.exec(fn);
+  assert.ok(raised, "it raises 23505 with a confirmed_phone_taken message");
+  assert.equal(isConfirmedPhoneDbError({ code: "23505", message: raised[1] }), true);
+  assert.equal(isConfirmedPhoneDbError({ code: "P0001", message: raised[1] }), false, "the code must be 23505");
+  // «تغيير الرقم» on /verify-phone: any 23505 from the move is the neutral phone_taken
+  const svc = read("src/lib/phoneOtp/service.ts");
+  const start = svc.slice(svc.indexOf("export async function startPhoneOtp"), svc.indexOf("export type VerifyOutcome"));
+  const move = start.indexOf(".update({ phone: parsed.e164 })");
+  assert.ok(move > 0);
+  assert.match(start.slice(move), /if \(error\.code === "23505"\) \{\n\s+return \{ ok: false, reason: "phone_taken", error: PHONE_TAKEN_AR \};/);
+});
+
 test("the verify screen opens the number field on a taken number and shows the owner's notice (l19)", () => {
   const panel = read("src/components/auth/PhoneOtpPanel.tsx");
   assert.equal((panel.match(/if \(body\?\.reason === PHONE_TAKEN_CODE\) \{\n\s+setChanging\(true\);/g) ?? []).length, 2);

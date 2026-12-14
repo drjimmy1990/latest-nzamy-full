@@ -10874,3 +10874,71 @@ select 'seeded_coupons_riyadh_end: no seeded code ends at 23:59:59 UTC on 31 Dec
                     where code in ('NEWCLIENT', 'NZAMY50')
                       and valid_until = timestamptz '2027-12-31 23:59:59+00') as ok;
 -- <<< verify:seeded_coupons_riyadh_end
+
+-- >>> verify:lawyer_no_email_signup (release 18, the optional lawyer e-mail: a lawyer signs up with a mobile and no e-mail)
+-- Run 20270113_10 BEFORE the deploy (after 20261208_20 and 20261215_41). Before it: f. After it: t.
+-- f again after it: 20261208_20 was re-run and put the old resolver back — run 20270113_10 again.
+-- Docker: supabase/tests/rls/lawyer_no_email_signup.test.sql
+select 'lawyer_no_email_signup: is_no_email and profiles_no_email_signup are SECURITY DEFINER with an empty search_path, no session may run them; trg_profiles_no_email_signup (BEFORE INSERT on profiles) takes the per-number lock (run 20270113_10)' as check,
+       coalesce((select count(*) = 2
+                        and bool_and(p.prosecdef
+                                     and p.proconfig @> array['search_path=""']
+                                     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                     and not has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.is_no_email(text)'),
+                                  to_regprocedure('public.profiles_no_email_signup()'))), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_trigger tg
+                             where tg.tgrelid = 'public.profiles'::regclass and tg.tgname = 'trg_profiles_no_email_signup'
+                               and tg.tgenabled <> 'D' and not tg.tgisinternal and (tg.tgtype & 7) = 7
+                               and tg.tgfoid = to_regprocedure('public.profiles_no_email_signup()')), false)
+       and coalesce(position('pg_advisory_xact_lock' in pg_catalog.pg_get_functiondef(to_regprocedure('public.profiles_no_email_signup()'))) > 0, false) as ok;
+select 'lawyer_no_email_signup: phone_sign_in_target also finds the one e-mail-less account holding a mobile unconfirmed, and keeps the exactly-one rule (run 20270113_10)' as check,
+       coalesce(position('public.is_no_email(' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_sign_in_target(text)'))) > 0
+                and position('''shared''' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_sign_in_target(text)'))) > 0
+                and position('phone_verified_at is not null' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_sign_in_target(text)'))) > 0, false) as ok;
+select 'lawyer_no_email_signup: an e-mail-less account cannot change onto a number another account holds — trg_profiles_no_email_phone_change (BEFORE UPDATE row trigger on profiles) runs profiles_no_email_phone_change, SECURITY DEFINER with an empty search_path, no session may run it, per-number lock, 23505 confirmed_phone_taken (run 20270113_10)' as check,
+       coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.profiles_no_email_phone_change()')), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_trigger tg
+                             where tg.tgrelid = 'public.profiles'::regclass and tg.tgname = 'trg_profiles_no_email_phone_change'
+                               and tg.tgenabled <> 'D' and not tg.tgisinternal and (tg.tgtype & 19) = 19
+                               and tg.tgfoid = to_regprocedure('public.profiles_no_email_phone_change()')), false)
+       and coalesce(position('pg_advisory_xact_lock' in pg_catalog.pg_get_functiondef(to_regprocedure('public.profiles_no_email_phone_change()'))) > 0
+                and position('confirmed_phone_taken' in pg_catalog.pg_get_functiondef(to_regprocedure('public.profiles_no_email_phone_change()'))) > 0, false) as ok;
+-- <<< verify:lawyer_no_email_signup
+
+-- >>> verify:account_email_add (release 18, the «مؤجل» half: an e-mail-less lawyer adds an e-mail later, confirmed by a code)
+-- Run 20270113_20 BEFORE the deploy (after 20270113_10). Before it: f. After it: t.
+-- Docker: supabase/tests/rls/account_email_add.test.sql
+select 'account_email_add: email_add_challenges is server-only — RLS on, no policy, no privilege for anon / authenticated, service_role reads and writes it (run 20270113_20)' as check,
+       coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.email_add_challenges'))
+                and not exists (select 1 from pg_catalog.pg_policy pol where pol.polrelid = to_regclass('public.email_add_challenges'))
+                and not has_table_privilege('anon', to_regclass('public.email_add_challenges'), 'SELECT')
+                and not has_table_privilege('authenticated', to_regclass('public.email_add_challenges'), 'SELECT')
+                and not has_table_privilege('authenticated', to_regclass('public.email_add_challenges'), 'INSERT')
+                and not has_table_privilege('authenticated', to_regclass('public.email_add_challenges'), 'UPDATE')
+                and has_table_privilege('service_role', to_regclass('public.email_add_challenges'), 'UPDATE'), false) as ok;
+select 'account_email_add: email_add_issue / email_add_verify / email_add_taken are SECURITY DEFINER with an empty search_path, service_role only (run 20270113_20)' as check,
+       coalesce((select count(*) = 3
+                        and bool_and(p.prosecdef
+                                     and p.proconfig @> array['search_path=""']
+                                     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                     and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                     and has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.email_add_issue(uuid, text, text)'),
+                                  to_regprocedure('public.email_add_verify(uuid, text)'),
+                                  to_regprocedure('public.email_add_taken(text)'))), false) as ok;
+select 'account_email_add: only an e-mail-less account (is_no_email), 3 sends an hour, 10 minutes, 5 attempts, one use (run 20270113_20)' as check,
+       coalesce(position('public.is_no_email(' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_issue(uuid, text, text)'))) > 0
+                and position('sent_count >= 3' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_issue(uuid, text, text)'))) > 0
+                and position('''10 minutes''' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_issue(uuid, text, text)'))) > 0
+                and position('public.is_no_email(' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_verify(uuid, text)'))) > 0
+                and position('attempts >= 5' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_verify(uuid, text)'))) > 0
+                and position('code_hash = null' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_verify(uuid, text)'))) > 0, false) as ok;
+-- <<< verify:account_email_add

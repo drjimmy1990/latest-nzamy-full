@@ -44,6 +44,8 @@
  *      an intent (checkoutRules.ts says why). Best-effort.
  *   5. A new payment_orders row: status 'created', the quote's amounts,
  *      metadata {user_email} (user_id is set null if the account is deleted),
+ *      user_email through realEmailOrNull: null for an e-mail-less account
+ *      (release 18 — its session e-mail is the no-email placeholder),
  *      plus metadata.attribution when the buyer's browser carries the F13
  *      first-touch utm cookie (any item; the route reads and re-validates it).
  *   6. The intent: the quote's total, «NEZAMY — <labelAr>», callback
@@ -147,6 +149,7 @@ import {
 } from "../campaigns/lawsOfferCheckout.ts";
 import { checkMinTopup } from "./minTopup.ts";
 import { readConsultantStanding } from "../auth/consultantScopeServer.ts";
+import { realEmailOrNull } from "../auth/noEmail.ts";
 import { CONSULTANT_REFUSED_PLAN_ID_LIST } from "../pricing/audienceForUserType.ts";
 import { LIBRARY_ACCOUNT_LOCKED_CODE, libraryAccountLockedMessageForUserType } from "../library/accountAccess.ts";
 import { isMissingPaymentsObject } from "./fulfillDecision.ts";
@@ -910,7 +913,8 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     status: "created",
     source: "checkout",
     metadata: {
-      user_email: user.email ?? null,
+      // release 18: never the no-email placeholder (or the phone sign-in sink)
+      user_email: realEmailOrNull(user.email),
       ...(couponMeta ? { coupon: couponMeta } : {}),
       ...(founderMeta ? { founder_discount: founderMeta } : {}),
       ...(topupMeta ? { topup: topupMeta } : {}),

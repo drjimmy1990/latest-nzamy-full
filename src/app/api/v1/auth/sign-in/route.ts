@@ -12,6 +12,7 @@ import {
   type LoginIdentifier,
 } from "@/lib/auth/loginLockout";
 import { loginLockKey } from "@/lib/auth/loginLockoutKey";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
 import {
   PHONE_SIGN_IN_REFUSAL_FLOOR_MS,
   phoneSignInLockKeys,
@@ -116,7 +117,11 @@ async function record(service: Rpc, key: string, id: LoginIdentifier, ok: boolea
   }
 }
 
-/** The lock e-mail, once per lock, to the account's own address (if there is an account). True when it went out. */
+/**
+ * The lock e-mail, once per lock, to the account's own address (if there is an
+ * account). True when it went out. Release 18: an e-mail-less account's
+ * address is the no-email placeholder — no mail, and nothing for the sender.
+ */
 async function notifyOnce(service: Rpc, key: string, id: LoginIdentifier, until: string | null): Promise<boolean> {
   try {
     const { data, error } = await service.rpc("auth_login_claim_notice", { p_key: key, ...idArgs(id) });
@@ -124,12 +129,13 @@ async function notifyOnce(service: Rpc, key: string, id: LoginIdentifier, until:
       logRpcError("claim notice", error);
       return false;
     }
-    if (typeof data !== "string" || !data.includes("@")) return false;
+    const to = realEmailOrNull(data);
+    if (!to) return false;
     const ms = until ? Date.parse(until) - Date.now() : NaN;
     const minutes = Number.isFinite(ms) && ms > 0 ? Math.ceil(ms / 60_000) : null;
     const span = minutes === null ? "مدةً قصيرة" : minutes <= 10 ? `لمدة ${toArabicDigits(String(minutes))} دقائق` : `لمدة ${toArabicDigits(String(minutes))} دقيقة`;
     const mail = loginLockedEmail(span);
-    await sendEmail({ to: data, subject: mail.subject, text: mail.text, tag: "login_locked" });
+    await sendEmail({ to, subject: mail.subject, text: mail.text, tag: "login_locked" });
     return true;
   } catch {
     console.error("[auth/sign-in] lock e-mail failed");

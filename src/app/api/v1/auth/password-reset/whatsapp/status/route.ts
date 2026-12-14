@@ -4,8 +4,9 @@ import { whatsappResetIsAvailable } from "@/lib/passwordReset/whatsappResetServe
 /**
  * GET /api/v1/auth/password-reset/whatsapp/status → { whatsapp: boolean }
  * (batch l17). true only while WhatsApp sending is configured (Zernio + the
- * code pepper) AND the sign-up WhatsApp switch is on; /forgot-password shows
- * «أرسل رمزًا إلى واتساب» only then. Nothing about any account.
+ * code pepper) — release 18: whatever the sign-up WhatsApp switch says;
+ * /forgot-password shows «أرسل رمزًا إلى واتساب» only then. Nothing about any
+ * account.
  */
 export const dynamic = "force-dynamic";
 

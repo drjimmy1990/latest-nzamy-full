@@ -25,6 +25,9 @@ import { readSignupProviderConfig, type SignupProviderConfig } from "./providerC
 import { decideLawyerSignup, HOLD_MESSAGE_AR, type AiStatus, type Decision, type RegistryStatus } from "./decision.ts";
 import { generateOtpCode, hashOtpCode, hashOtpTarget, OTP_RESEND_SECONDS, OTP_TTL_MINUTES, type OtpPurpose } from "./otpCode.ts";
 import { isThrowawayEmail } from "./throwawayEmail.ts";
+// L-36 / QA13-01 (release 18): an e-mail-less lawyer (the no-email placeholder).
+import { emailCodeChannelAvailable } from "./emailCodeChannel.ts";
+import { isNoEmailAddress } from "../auth/noEmail.ts";
 import { maskEmail } from "./mask.ts";
 import { compareExtracted } from "./aiLicenceCheck.ts";
 import { readLicenceWithGemini } from "./geminiLicence.ts";
@@ -190,7 +193,9 @@ export async function evaluate(svc: Svc, user: User, opts: { fullName?: string |
   const lastEmail = await lastChallenge(svc, user.id, "email");
 
   const emailVerified = row.email_otp_verified_at != null;
-  const emailAvailable = config.email && !throwaway;
+  // L-36 (release 18): off for the no-email placeholder too, so an e-mail-less
+  // lawyer is never asked for the e-mail code — his confirmed mobile is the path.
+  const emailAvailable = emailCodeChannelAvailable(config.email, user.email);
   // Batch l15: a mobile confirmed by the WhatsApp sign-up code stands in for
   // the e-mail code (the user changed decision ٢٧). A failed read counts as
   // not confirmed — the e-mail step is then asked as before.
@@ -259,7 +264,8 @@ export async function evaluate(svc: Svc, user: User, opts: { fullName?: string |
       ? { fullName: name, licenceNumber: typeof profile.license_number === "string" ? profile.license_number : null }
       : null,
     email: {
-      masked: maskEmail(user.email),
+      // L-36: the placeholder is never shown, not even masked.
+      masked: maskEmail(isNoEmailAddress(user.email) ? null : user.email),
       verified: emailVerified,
       available: emailAvailable,
       throwaway,
@@ -463,6 +469,9 @@ export async function startEmailOtp(svc: Svc, user: User): Promise<StartOutcome>
   const config = cfg();
   const email = (user.email ?? "").trim();
   if (!email) return { ok: false, reason: "unavailable" };
+  // Release 18: an e-mail-less lawyer's account e-mail is the no-email
+  // placeholder — no channel (as with no address): no challenge, nothing sent.
+  if (isNoEmailAddress(email)) return { ok: false, reason: "unavailable" };
   if (isThrowawayEmail(email)) return { ok: false, reason: "throwaway" };
   const row = await readRow(svc, user.id);
   if (row?.email_otp_verified_at) return { ok: false, reason: "already" };

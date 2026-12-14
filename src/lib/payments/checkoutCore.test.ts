@@ -906,6 +906,29 @@ test("coupon: no couponCode — nothing reads the coupon tables and the order is
   assert.deepEqual((inserts(log)[0].payload as { metadata: unknown }).metadata, { user_email: "buyer@example.test" });
 });
 
+// release 18 (Task 5): an e-mail-less lawyer's session e-mail is the placeholder
+// <uuid>@no-email.invalid — the order never stores it (realEmailOrNull).
+test("order row: a no-email placeholder (or the phone sign-in sink) is stored as user_email null", async () => {
+  for (const email of ["3f2b1c4d-1111-4222-8333-444455556666@no-email.invalid", " 3F2B1C4D-1111-4222-8333-444455556666@NO-EMAIL.INVALID ", "966551234567@phone-sign-in.invalid"]) {
+    const { client: admin, log } = couponDb("individual");
+    const r = await startCheckoutWith(
+      { admin, client: moyasar().client, now: () => NOW },
+      input({ itemId: "ind-preventive", billing: "yearly", user: { id: USER, email } }),
+    );
+    assert.equal(r.status, 200, email);
+    assert.deepEqual((inserts(log)[0].payload as { metadata: unknown }).metadata, { user_email: null }, email);
+  }
+  {
+    const { client: admin, log } = couponDb("individual");
+    const r = await startCheckoutWith(
+      { admin, client: moyasar().client, now: () => NOW },
+      input({ itemId: "ind-preventive", billing: "yearly", user: { id: USER, email: "  buyer@example.test " } }),
+    );
+    assert.equal(r.status, 200);
+    assert.deepEqual((inserts(log)[0].payload as { metadata: unknown }).metadata, { user_email: "buyer@example.test" }, "a real address, trimmed");
+  }
+});
+
 // ── P7 review, finding 1: one code, one open order ──────────────────────────
 
 const NZ_INPUT = { itemId: "ind-preventive", billing: "yearly" as const, couponCode: "PLAN50" };

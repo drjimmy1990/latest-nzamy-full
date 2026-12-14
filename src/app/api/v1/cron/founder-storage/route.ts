@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { cronSecretMatches } from "@/lib/payments/fulfillDecision";
 import { recordNotification } from "@/lib/notify";
 import { renderEmailAr, sendEmail } from "@/lib/email/sendEmail";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
 import {
   FOUNDER_STORAGE_KEY,
   capBytes,
@@ -93,7 +94,8 @@ export async function POST(request: NextRequest) {
     await recordNotification({ userId: f.userId, title: notice.title, body: notice.body });
     try {
       const { data: auth } = await admin.auth.admin.getUserById(f.userId);
-      const to = auth?.user?.email ?? null;
+      // Release 18: the no-email placeholder is no address (the in-app notice above is enough).
+      const to = realEmailOrNull(auth?.user?.email);
       if (to) {
         const rendered = renderEmailAr({ heading: notice.title, paragraphs: [notice.body], action: null });
         await sendEmail({

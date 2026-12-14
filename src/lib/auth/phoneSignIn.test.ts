@@ -23,7 +23,9 @@ import {
   UNIFORM_CREDENTIALS_REFUSAL,
 } from "./phoneSignIn.ts";
 import { isCredentialFailure } from "./loginLockout.ts";
+import { loginLockKey } from "./loginLockoutKey.ts";
 import { translateAuthError } from "./translateAuthError.ts";
+import { noEmailAddress, realEmailOrNull } from "./noEmail.ts";
 
 const TARGET = { userId: "00000000-0000-0000-0000-0000000018a1", email: "phone.one@example.test" };
 const WRONG = { message: "Invalid login credentials", code: "invalid_credentials", status: 400 };
@@ -118,6 +120,43 @@ test("phoneSignInLockKeys: the typed key, plus the account address's key when th
   assert.deepEqual(phoneSignInLockKeys("i:phone", null), ["i:phone"]);
   assert.deepEqual(phoneSignInLockKeys("i:phone", "i:mail"), ["i:phone", "i:mail"]);
   assert.deepEqual(phoneSignInLockKeys("i:mail", "i:mail"), ["i:mail"]);
+});
+
+// Release 18 (Task 4): an e-mail-less lawyer (GoTrue holds the no-email
+// placeholder) signs in with mobile + password; the lock e-mail never goes to
+// the placeholder.
+test("release 18: an e-mail-less account named by its mobile signs in with the placeholder address", () => {
+  const userId = "00000000-0000-0000-0000-0000000018b1";
+  const placeholder = noEmailAddress("6F1C2A9E-1B2C-4D3E-9F00-AA11BB22CC33");
+  // public.phone_sign_in_target (Task 2) answers the placeholder for that account.
+  const target = phoneTargetFromRpc({ ok: true, user_id: userId, email: placeholder });
+  assert.deepEqual(target, { userId, email: placeholder }, "the placeholder has an «@», so it is a target");
+  assert.deepEqual(phoneSignInVerdict({ target, error: null, signedInUserId: userId }), { ok: true });
+  // a wrong password is the one wrong-password answer, counted, as for any account
+  const wrong = phoneSignInVerdict({ target, error: WRONG, signedInUserId: null });
+  assert.deepEqual(wrong, { ok: false, error: { ...UNIFORM_CREDENTIALS_REFUSAL }, undo: false });
+  // a session on another account is still undone
+  assert.deepEqual(phoneSignInVerdict({ target, error: null, signedInUserId: TARGET.userId }), { ok: false, error: { ...UNIFORM_CREDENTIALS_REFUSAL }, undo: true });
+  // one lockout budget per account: the typed number's key plus the placeholder's key
+  const typed = loginLockKey({ kind: "phone", value: "+966500001801" });
+  const account = loginLockKey({ kind: "email", value: placeholder });
+  assert.deepEqual(phoneSignInLockKeys(typed, account), [typed, account]);
+});
+
+test("release 18: the lock e-mail is never addressed to a no-email placeholder (or the sink)", () => {
+  const codeOnly = (s: string) => s.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const route = codeOnly(readFileSync(join(import.meta.dirname, "..", "..", "app", "api", "v1", "auth", "sign-in", "route.ts"), "utf8"));
+  assert.match(route, /import \{ realEmailOrNull \} from "@\/lib\/auth\/noEmail";/);
+  const fn = route.slice(route.indexOf("async function notifyOnce("), route.indexOf("type LockAnswer"));
+  assert.match(fn, /const to = realEmailOrNull\(data\);\s*if \(!to\) return false;/);
+  assert.doesNotMatch(fn, /data\.includes\("@"\)/);
+  assert.match(fn, /await sendEmail\(\{ to, subject: mail\.subject, text: mail\.text, tag: "login_locked" \}\);/);
+  assert.ok(fn.indexOf("realEmailOrNull(data)") < fn.indexOf("sendEmail("), "checked before the sender is called");
+  // the pure helper the route relies on
+  assert.equal(realEmailOrNull(noEmailAddress(crypto.randomUUID())), null);
+  assert.equal(realEmailOrNull(phoneSignInSinkAddress(crypto.randomUUID())), null);
+  assert.equal(realEmailOrNull(null), null);
+  assert.equal(realEmailOrNull("phone.one@example.test"), "phone.one@example.test");
 });
 
 // l18 review S3: every refusal on the mobile path waits out the same floor.

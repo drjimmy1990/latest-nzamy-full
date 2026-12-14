@@ -107,7 +107,9 @@ test("wiring: the login page signs in through the route; the route checks the lo
   }
   assert.match(page, /signInRes\.status === 503/);
   assert.match(route, /options: \{ captchaToken: body\.captchaToken \}/);
-  assert.match(route, /sendEmail\(\{ to: data, subject: mail\.subject, text: mail\.text, tag: "login_locked" \}\)/);
+  // release 18: the recipient is the claimed address after realEmailOrNull (never the no-email placeholder)
+  assert.match(route, /const to = realEmailOrNull\(data\);/);
+  assert.match(route, /sendEmail\(\{ to, subject: mail\.subject, text: mail\.text, tag: "login_locked" \}\)/);
   const settings = src("app", "api", "v1", "admin", "settings", "route.ts");
   assert.match(settings, /auth_login_lockout: loginLockoutSettingIssue,/);
   const limits = src("lib", "rateLimitRoutes.ts");

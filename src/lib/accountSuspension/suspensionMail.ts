@@ -7,6 +7,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { renderEmailAr, sendEmail, siteLink, type EmailSendResult } from "@/lib/email/sendEmail";
 import type { SuspensionMail } from "@/lib/auth/suspensionTerms";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
 
 /** The page a suspended account appeals from. */
 export const APPEAL_PATH = "/account-suspended";
@@ -17,7 +18,9 @@ export async function sendSuspensionMail(
 ): Promise<EmailSendResult | "no_address"> {
   try {
     const { data } = await admin.auth.admin.getUserById(args.userId);
-    const to = data?.user?.email ?? null;
+    // Release 18: an e-mail-less lawyer's GoTrue e-mail is the no-email
+    // placeholder — no address, quietly (never handed to the sender).
+    const to = realEmailOrNull(data?.user?.email);
     if (!to) return "no_address";
     const href = args.withAppealLink ? siteLink(APPEAL_PATH) : null;
     const rendered = renderEmailAr({

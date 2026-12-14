@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { cronSecretMatches } from "@/lib/payments/fulfillDecision";
 import { recordNotification } from "@/lib/notify";
 import { renderEmailAr, sendEmail } from "@/lib/email/sendEmail";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
 import { founderDiscountBps } from "@/lib/payments/founderDiscount";
 import { FOUNDER_CAMPAIGN_ID } from "@/lib/membership/founderPlan";
 import {
@@ -107,7 +108,8 @@ export async function POST(request: NextRequest) {
     let emailStatus: string = "no_address";
     try {
       const { data: auth } = await admin.auth.admin.getUserById(seat.user_id);
-      const to = auth?.user?.email ?? null;
+      // Release 18: the no-email placeholder is no address (email_status stays no_address).
+      const to = realEmailOrNull(auth?.user?.email);
       if (to) {
         const mail = renewalEmailAr({ ...notice, siteOrigin });
         const rendered = renderEmailAr(mail);

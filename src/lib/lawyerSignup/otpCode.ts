@@ -18,8 +18,11 @@ import { createHmac, randomInt } from "node:crypto";
  * "phone": the WhatsApp sign-up code of every new account (batch l15, src/lib/phoneOtp/).
  * "password_reset": the WhatsApp password-reset code (batch l17, src/lib/passwordReset/) —
  * a different purpose, so its hash can never equal a sign-up code's.
+ * "email_add": the code to a new address of an e-mail-less account (release 18,
+ * src/lib/account/emailAdd.ts; public.email_add_challenges) — its own purpose,
+ * never the sign-up e-mail check's.
  */
-export type OtpPurpose = "identity" | "email" | "phone" | "password_reset";
+export type OtpPurpose = "identity" | "email" | "phone" | "password_reset" | "email_add";
 export type OtpChannel = "whatsapp" | "sms" | "email";
 
 export const OTP_LENGTH = 6;

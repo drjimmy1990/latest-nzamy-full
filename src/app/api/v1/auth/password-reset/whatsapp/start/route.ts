@@ -18,7 +18,8 @@ import { WHATSAPP_UNAVAILABLE_AR } from "@/lib/passwordReset/passwordResetRules"
  *       mobile or not, staff, suspended, over a limit. The code (if any) goes
  *       out after the answer (after()), to the account's confirmed mobile.
  *   400 { code: "invalid_email" | "invalid_phone" } · 403 { code: "captcha" } · 503 { code:
- *       "unavailable" } (WhatsApp sending or the switch off, or the security
+ *       "unavailable" } (WhatsApp sending off — release 18: not the sign-up
+ *       switch — or the security
  *       check not configured in production — the status route then answers
  *       { whatsapp: false } too). None of these depends on the account.
  * The proxy's per-visitor / per-IP bucket (rateLimitRoutes.ts,

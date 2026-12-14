@@ -17,8 +17,9 @@
  *   exactly until it, the copy carries it as `until`, and the terms (end,
  *   template, reason) are written on the open freeze row
  *   (recordSuspensionTermsWith), where the automatic lift finds them
- *   (readDueSuspensionsWith). Appeals: insertAppealWith / readAppealsWith /
- *   closeAppealsWith.
+ *   (readDueSuspensionsWith). Appeals: insertAppealWith (by e-mail) /
+ *   insertAppealByPhoneWith (by mobile, release 18) → insertAppealForUser;
+ *   readAppealsWith / closeAppealsWith.
  *
  * No `next/*` or `@/` imports, so `node --test` loads it with a fake client.
  */
@@ -254,6 +255,8 @@ export function isMissingTermsSchema(code: unknown): boolean {
 }
 
 type Db = Pick<SupabaseClient, "from">;
+/** The appeal by mobile also asks public.phone_sign_in_target. */
+type DbWithRpc = Pick<SupabaseClient, "from" | "rpc">;
 
 /** What writing the terms on the open freeze did. */
 export type TermsOutcome =
@@ -404,7 +407,7 @@ export type AppealInsertOutcome =
   | { state: "recorded" }
   /** Three appeals for this suspension are already waiting. */
   | { state: "already_pending" }
-  /** The e-mail is not an account, or the account has no open suspension. */
+  /** The e-mail / mobile is not one account, or the account has no open suspension. */
   | { state: "no_suspension" }
   | { state: "migration_missing" }
   | { state: "failed"; error: string };
@@ -413,10 +416,7 @@ export type AppealInsertOutcome =
  * Records an appeal for the account with this e-mail when it has an open
  * suspension. The address is matched without regard to case (an account
  * stored as «Ahmed@…» is found from «ahmed@…»), as a literal — `%`, `_`, `*`
- * and `\` are escaped. Up to three waiting appeals per suspension, each its
- * own row (the database answers 23505 beyond that → already_pending), so an
- * appeal filed first by someone else who knows the address never blocks the
- * account's own. Never throws.
+ * and `\` are escaped. The rest is insertAppealForUser. Never throws.
  */
 export async function insertAppealWith(db: Db, args: { email: string; message: string }): Promise<AppealInsertOutcome> {
   try {
@@ -429,7 +429,48 @@ export async function insertAppealWith(db: Db, args: { email: string; message: s
     if (profileError) return { state: "failed", error: profileError.code ?? profileError.message ?? "error" };
     const userId = (profile as { id?: unknown } | null)?.id;
     if (typeof userId !== "string") return { state: "no_suspension" };
+    return await insertAppealForUser(db, { userId, message: args.message });
+  } catch (err) {
+    return { state: "failed", error: err instanceof Error ? err.message : "error" };
+  }
+}
 
+/**
+ * Release 18 (optional lawyer e-mail): records an appeal for the account this
+ * Saudi mobile (E.164) names — so a lawyer with no e-mail (profiles.email is
+ * NULL) can appeal too. public.phone_sign_in_target (20261208_20 +
+ * 20270113_10, service_role) names exactly one account that has the number
+ * confirmed, or the single e-mail-less account holding it unconfirmed; only
+ * its user_id is used. Any other answer (none, shared, SSO, malformed) is
+ * no_suspension with nothing more read; a failed lookup is `failed`. The rest
+ * is insertAppealForUser. Never throws.
+ */
+export async function insertAppealByPhoneWith(
+  db: DbWithRpc,
+  args: { phone: string; message: string },
+): Promise<AppealInsertOutcome> {
+  try {
+    const { data, error } = await db.rpc("phone_sign_in_target", { p_phone: args.phone });
+    if (error) return { state: "failed", error: error.code ?? error.message ?? "error" };
+    const target = data as { ok?: unknown; user_id?: unknown } | null;
+    const isObject = typeof target === "object" && target !== null && !Array.isArray(target);
+    if (!isObject || target.ok !== true || typeof target.user_id !== "string") return { state: "no_suspension" };
+    return await insertAppealForUser(db, { userId: target.user_id, message: args.message });
+  } catch (err) {
+    return { state: "failed", error: err instanceof Error ? err.message : "error" };
+  }
+}
+
+/**
+ * Records an appeal for this account when it has an open suspension — the
+ * shared tail of the e-mail and the mobile lookups. Up to three waiting
+ * appeals per suspension, each its own row (the database answers 23505 beyond
+ * that → already_pending), so an appeal filed first by someone else who knows
+ * the address or the number never blocks the account's own. Never throws.
+ */
+export async function insertAppealForUser(db: Db, args: { userId: string; message: string }): Promise<AppealInsertOutcome> {
+  try {
+    const userId = args.userId;
     const { data: freeze, error: freezeError } = await db
       .from("account_suspension_freezes")
       .select("id")

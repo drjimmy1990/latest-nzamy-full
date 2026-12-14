@@ -27,12 +27,12 @@
 import type { createServiceClient } from "@/lib/supabase/server";
 import { otpPepper } from "@/lib/lawyerSignup/otpCode";
 import { readZernioConfig, sendWhatsAppCode } from "@/lib/phoneOtp/zernioWhatsApp";
-import { loadSignupPhoneOtpSetting } from "@/lib/phoneOtp/phoneGateServer";
 import { normalizeSaudiMobile } from "@/lib/services/saudiMobile";
 import { rateLimit } from "@/lib/rateLimit";
 import { turnstilePolicy } from "@/lib/auth/turnstileServer";
 import { FORGOT_PASSWORD_PATH } from "@/lib/auth/passwordRecovery";
 import { renderEmailAr, sendEmail, siteLink } from "@/lib/email/sendEmail";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
 import {
   PASSWORD_CHANGED_MAIL_ACTION_AR,
   PASSWORD_CHANGED_MAIL_BODY_AR,
@@ -48,14 +48,13 @@ type Svc = Awaited<ReturnType<typeof createServiceClient>>;
  * Is the WhatsApp choice on right now? Never throws (off on any error). Off
  * as well when the security check of «start» is not configured in production
  * (turnstilePolicy "misconfigured"): a button every press of which would
- * answer 503 is not shown.
+ * answer 503 is not shown. Release 18 (D-2): the sign-up WhatsApp switch is
+ * not read — an e-mail-less lawyer keeps this recovery after it is turned off.
  */
 export async function whatsappResetIsAvailable(): Promise<boolean> {
   try {
     if (turnstilePolicy(process.env.TURNSTILE_SECRET_KEY, process.env.NODE_ENV) === "misconfigured") return false;
-    const setting = await loadSignupPhoneOtpSetting();
     return whatsappResetAvailable({
-      switchOn: setting.enabled,
       zernioReady: readZernioConfig(process.env).ready,
       pepperReady: otpPepper(process.env.LAWYER_OTP_PEPPER) !== null,
     });
@@ -169,7 +168,9 @@ export function serverResetDeps(svc: Svc, captcha: ResetDeps["captcha"]): ResetD
     },
     notify: async (userId) => {
       const { data, error } = await svc.auth.admin.getUserById(userId);
-      const to = !error ? data?.user?.email ?? null : null;
+      // Release 18: an e-mail-less account holds the no-email placeholder —
+      // no address, so nothing is handed to the sender.
+      const to = !error ? realEmailOrNull(data?.user?.email) : null;
       if (!to) return "no_address";
       const href = siteLink(FORGOT_PASSWORD_PATH);
       const rendered = renderEmailAr({
