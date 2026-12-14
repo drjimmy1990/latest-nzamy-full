@@ -60,7 +60,7 @@ export function briefCheckReportText(report: BriefCheckReport): string {
   const citations = "المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة";
   parts.push(
     report.citation_check.length === 0
-      ? `${citations}\nلا تستشهد المذكرة بمواد نظامية مرقّمة.`
+      ? `${citations}\nلم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة.`
       : [citations, ...report.citation_check.map((c) => `- ${c.cited}: ${citationVerdictAr(c)}`)].join("\n"),
   );
   parts.push(BRIEF_CHECK_DISCLAIMER_AR);
