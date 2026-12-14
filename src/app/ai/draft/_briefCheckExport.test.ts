@@ -152,5 +152,5 @@ test("the contract drafter's empty list does not claim the contract cites no art
   const drafter = read("../contract-drafter/_components/StepContractResult.tsx");
   assert.ok(!drafter.includes("لا يستند العقد إلى مواد نظامية مرقّمة"), "AR");
   assert.ok(!drafter.includes("The contract cites no numbered articles."), "EN");
-  assert.ok(drafter.includes("لم يستخرج التحقق قائمة بمواد نظامية يستند إليها هذا العقد؛ إن كان يذكر مواد فراجعها في مكتبة الأنظمة."));
+  assert.ok(drafter.includes("لم تُرفق المسودة قائمة بمواد نظامية يستند إليها العقد؛ إن كان نص العقد يذكر مواد فراجعها في مكتبة الأنظمة."));
 });

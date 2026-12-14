@@ -10867,3 +10867,10 @@ select 'owner_ind_ai_365: ind-ai lists 365 a year (before VAT) and keeps 29 / 79
                 where id = 'ind-ai' and price_yearly = 365
                   and price_monthly = 29 and price_quarterly = 79 and price_semiannual = 149) as ok;
 -- <<< verify:owner_ind_ai_365
+-- >>> verify:seeded_coupons_riyadh_end (owner v6, 13 Dec 2026: NEWCLIENT ends 31 Dec 2027, Riyadh time)
+-- Before 20270112_20: f. After it: t. Docker: supabase/tests/rls/coupons_riyadh_end.test.sql
+select 'seeded_coupons_riyadh_end: no seeded code ends at 23:59:59 UTC on 31 Dec 2027 (run 20270112_20)' as check,
+       not exists (select 1 from public.coupons
+                    where code in ('NEWCLIENT', 'NZAMY50')
+                      and valid_until = timestamptz '2027-12-31 23:59:59+00') as ok;
+-- <<< verify:seeded_coupons_riyadh_end
