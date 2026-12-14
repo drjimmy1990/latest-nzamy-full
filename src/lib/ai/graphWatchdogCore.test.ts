@@ -12,6 +12,8 @@ import {
   FAILURE_BACKOFF_MIN_MS,
   embedConcurrencyFrom,
   isEmbeddingQuotaError,
+  articleIdBatches,
+  graphPageRead,
   missingVectorsFrom,
   nextFailureBackoffMs,
   nextQuotaBackoffMs,
@@ -946,4 +948,50 @@ test("a pass turns the owner's links into SUPERSEDES_LAW and AMENDS_ARTICLE edge
   assert.equal(stats.links, 4, "two law links + two decree links read");
   assert.equal(stats.edges, 2);
   assert.equal(stats.notFound, 1, "the decree's unknown law");
+});
+
+test("an unreachable embedding service is told from a real failure (14-Dec: the sync stayed dirty for two days)", async () => {
+  const { isEmbeddingUnreachableError } = await import("./graphWatchdogCore.ts");
+  assert.equal(isEmbeddingUnreachableError(new TypeError("fetch failed")), true);
+  assert.equal(isEmbeddingUnreachableError(new Error("Embedding HTTP 503: unavailable")), true);
+  assert.equal(isEmbeddingUnreachableError(new Error("Embedding HTTP 401: bad key")), false);
+  assert.equal(isEmbeddingUnreachableError(new Error("graph_rag_store_embeddings: dimension mismatch")), false);
+});
+
+test("database failures cannot be reported as provider pauses", async () => {
+  for (const at of ["fetchMissingEmbeddings", "storeEmbeddings", "provider"]) {
+    const { backend, finishes } = quotaBackend(1);
+    const fail = async (): Promise<never> => { throw new TypeError("fetch failed"); };
+    if (at === "fetchMissingEmbeddings") backend.fetchMissingEmbeddings = fail;
+    if (at === "storeEmbeddings") backend.storeEmbeddings = fail;
+    const result = await runGraphSyncPass(backend, {
+      embedOnly: true, env: { GEMINI_EMBEDDING_API_KEY: "fake-key" },
+      embedFn: at === "provider" ? fail : async () => [[1, 0, 0, 0]],
+    });
+    assert.equal(result.status, at === "provider" ? "succeeded" : "failed", at);
+    assert.equal(finishes[0].status, result.status);
+    assert.equal(Boolean(result.quotaPaused), at === "provider");
+  }
+});
+
+test("library page reads retry transient failures only, then fail with the stage", async () => {
+  const waits: number[] = [];
+  const pause = async (ms: number) => { waits.push(ms); };
+  const failure = { error: { message: "TypeError: fetch failed", details: "ECONNRESET" } };
+  let n = 0;
+  const result = await graphPageRead("articles", async () => ++n < 3 ? failure : { error: null }, pause);
+  assert.equal(result.error, null);
+  assert.deepEqual(waits, [500, 1000]);
+  const schema = { error: { message: "missing link_basis" } };
+  assert.equal(await graphPageRead("regs", async () => schema, pause), schema);
+  assert.equal(waits.length, 2);
+  await assert.rejects(graphPageRead("articles offset=500", async () => failure, pause), /articles offset=500.*ECONNRESET/);
+});
+
+test("amendment filters preserve every ID and bound encoded query length", () => {
+  const ids = Array.from({ length: 405 }, (_, i) => "المادة".repeat(12) + i);
+  const batches = articleIdBatches(ids);
+  assert.deepEqual(batches.flat(), ids);
+  assert.ok(batches.every((batch) => encodeURIComponent(batch.join(",")).length <= 5000));
+  assert.deepEqual(articleIdBatches([]), []);
 });

@@ -11,8 +11,9 @@
  *   - A question that names a law («… في نظام الضمان الاجتماعي») is searched
  *     inside that law first.
  *
- * Pure: no imports, so `node --test` runs it.
+ * Pure: the one import is pure too, so `node --test` runs it.
  */
+import { ARTICLE_NOUN_RE, readArticleNumbers } from "../library/articleMentions.ts";
 
 /** «أ إ آ» → «ا», «ى» → «ي», «ة» → «ه», no tatweel or diacritics: the shape the lists below are keyed on. */
 function fold(s: string): string {
@@ -60,77 +61,157 @@ export function articleNumber(words: readonly string[]): { n: number; used: numb
 }
 
 /** Words that end a law's name in a question. */
-const NAME_STOP = new Set(["في", "عن", "علي", "الي", "اذا", "هل", "متي", "ما", "ماذا", "كيف", "لماذا", "التي", "الذي", "حول", "بشان", "وما", "او", "ثم"]);
-const NAME_START = /^(?:ال)?(?:نظام|لائحه|اللائحه|النظام)$/;
-const MAX_NAME_WORDS = 6;
-/** «المادة», «مادة», and the same after «و» («… والمادة الثانية»). */
-const MADDA = new Set(["الماده", "ماده", "والماده", "وماده"]);
+const NAME_STOP = new Set([
+  "في", "عن", "علي", "الي", "اذا", "هل", "متي", "ما", "ماذا", "كيف", "لماذا", "التي", "الذي", "حول", "بشان", "وما", "او", "ثم",
+  "تقول", "تنص", "ينص", "وهل", "ام", "بين", "لكن", "من", "مع",
+  // Politeness and filler after a name («… من نظام العمل لو تكرمت وشكرا»).
+  "لو", "شكرا", "وشكرا", "رجاء", "ارجو", "يا", "فضلك", "الجديد", "الحالي", "الساري", "النافذ", "كامله", "بالكامل", "بالنص",
+]);
+/** «نظام», «لائحة», «قانون», also with a particle («بنظام», «ونظام», «لنظام»). */
+const NAME_START = /^[وب]?(?:ال|ل|لل)?(?:نظام|لائحه|قانون)$/;
+/** A law called without «نظام» after «من» / «في» («المادة 1 من المرافعات الشرعية»). */
+const BARE_LAW = new Set(["المرافعات", "الاثبات", "المعاملات", "الاحوال", "التنفيذ", "الافلاس", "الشركات", "المرور"]);
+const MAX_NAME_WORDS = 7;
+/** «م 81 عمل»: the short names lawyers write after a number (folded, without «ال»). */
+const SHORT_NAMES: Record<string, string> = {
+  عمل: "نظام العمل", مرافعات: "نظام المرافعات الشرعية", اثبات: "نظام الإثبات", تنفيذ: "نظام التنفيذ",
+  شركات: "نظام الشركات", افلاس: "نظام الإفلاس", مرور: "نظام المرور",
+};
+/** How far past a number list or before «المادة» a law name may sit. */
+const MAX_REFS = 10;
 
-function words(text: string): string[] {
-  return text.replace(/[؟?!.,،:;«»"“”()[\]{}]/g, " ").split(/\s+/).filter(Boolean);
+/**
+ * The text as the article parser reads it: ASCII digits, «ماده» spelled «مادة»,
+ * the particle split from «بنظام», and «م/81 من نظام …» read as «المادة 81 …»
+ * (never after «مرسوم»: «المرسوم الملكي م/51» is a decree).
+ */
+function normalizeForRefs(text: string): string {
+  return toAsciiDigits(String(text ?? ""))
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, "")
+    .replace(/(^|[\s*#_(\[])((?:[وب]|لل)?(?:ال)?)ماد[هة](?=\s|$|\d|[(:_\-])/g, "$1$2مادة")
+    .replace(/_/g, " ")
+    // «المادة: (81)», «المادة رقم: 81»: a colon here is not the end of the reference.
+    .replace(/(مادة|المواد|المادتين|رقم)\s*[:：]\s*/g, "$1 ")
+    // «م (81) من نظام …», «نظام العمل، م 81»: the lawyers' «م», only beside a law's name, never a year's «م».
+    .replace(/(?<!\d\s?)(^|[\s،,\-(])م\s*\(?\s*(\d{1,4})\s*\)?(?=(?:[\s\S]*)$)/g, (all, lead: string, n: string, at: number, whole: string) =>
+      /نظام|قانون/.test(whole) && !/مرسوم|ملكي/.test(whole) ? `${lead}المادة ${n}` : all,
+    )
+    .replace(/(?<!مرسوم\s|ملكي\s|رقم\s|\()(?<![\p{L}])م\s*\/\s*(\d{1,4})(?=\s+من\s+(?:نظام|قانون))/gu, "المادة $1");
 }
 
-/** A law's name starting at word `i` («نظام العمل»), up to the first stop word; null when it is just «النظام». */
-function nameAt(ws: readonly string[], i: number): string | null {
-  if (!NAME_START.test(fold(ws[i] ?? ""))) return null;
-  const out = [ws[i]];
-  for (let j = i + 1; j < ws.length && out.length < MAX_NAME_WORDS; j++) {
-    const f = fold(ws[j]);
-    if (NAME_STOP.has(f) || /^\d/.test(toAsciiDigits(ws[j])) || MADDA.has(f)) break;
-    out.push(ws[j]);
+interface LawMention {
+  /** Word index where the name starts, and where the text after it starts. */
+  from: number;
+  to: number;
+  name: string;
+  year?: number;
+}
+
+/** The law names in a word list, in order: «نظام العمل», «قانون العمل» → «نظام العمل», «… السعودي لعام 1437» → the name and the year. */
+function lawMentions(ws: readonly string[]): LawMention[] {
+  const out: LawMention[] = [];
+  for (let i = 0; i < ws.length; i++) {
+    let head = ws[i];
+    let f = fold(head);
+    let bare = false;
+    if (!NAME_START.test(f)) {
+      const prev = fold(ws[i - 1] ?? "");
+      if (!BARE_LAW.has(f) || (prev !== "من" && prev !== "في")) continue;
+      bare = true;
+    }
+    if (!bare) head = head.replace(/^[وب](?=ال|نظام|لا|قانون)/, "").replace(/^لل/, "ال").replace(/^ل(?=نظام|قانون)/, "").replace(/قانون$/, "نظام");
+    const name = bare ? ["نظام", head] : [head];
+    let j = i + 1;
+    let year: number | undefined;
+    for (; j < ws.length && name.length < MAX_NAME_WORDS; j++) {
+      f = fold(ws[j]);
+      if (f === "لعام" || f === "لسنه" || f === "عام") {
+        const y = /^(1[34]\d\d)/.exec(ws[j + 1] ?? "");
+        if (y) {
+          year = Number(y[1]);
+          j += 2;
+        }
+        break;
+      }
+      // «اللائحة التنفيذية لنظام العمل» is one name; «المادة 1 من نظام …» ends it.
+      if (NAME_STOP.has(f) || /^\d/.test(ws[j]) || /^[وفبل]?(?:ال|ل)?(?:ماده|مادتين|مادتان|مواد)$/.test(f)) break;
+      name.push(ws[j]);
+    }
+    while (name.length > 1 && /^(?:ال)?سعودي(?:ه)?$/.test(fold(name[name.length - 1]))) name.pop();
+    if (name.length > 1) out.push({ from: i, to: j, name: name.join(" "), ...(year ? { year } : {}) });
+    i = Math.max(i, j - 1);
   }
-  return out.length > 1 ? out.join(" ") : null;
+  return out;
 }
 
 export interface ArticleRef {
   law: string;
   article: number;
-}
-
-/** «المادة الأولى من نظام العمل», «المادة (٧٧) من نظام العمل»: each article named with its law, at most `max`. */
-export function articleRefs(text: string, max = 2): ArticleRef[] {
-  const ws = words(String(text ?? ""));
-  const out: ArticleRef[] = [];
-  for (let i = 0; i < ws.length && out.length < max; i++) {
-    const f = fold(ws[i]);
-    if (!MADDA.has(f)) continue;
-    const num = articleNumber(ws.slice(i + 1, i + 3));
-    if (!num) continue;
-    let j = i + 1 + num.used;
-    if (fold(ws[j] ?? "") === "من") j++;
-    const law = nameAt(ws, j);
-    if (law && !out.some((r) => r.law === law && r.article === num.n)) out.push({ law, article: num.n });
-  }
-  return out;
+  /** «… لعام 1437»: the edition asked for. */
+  year?: number;
 }
 
 /**
- * «المادة الأولى» with no law after it, at most `max`: on a law page it means
- * that law's article («ما هي المادة الأولى؟» asked on نظام العمل).
+ * Every article the text names, with the law it belongs to (null when the text
+ * names no law). The law is the one right after the numbers («المادة 81 من / في
+ * نظام العمل»), else the one right before («نظام العمل المادة 81»), else the
+ * next one named («المادة 80 والمادة 81 من نظام العمل»), else the last one.
  */
-export function bareArticleNumbers(text: string, max = 2): number[] {
-  const ws = words(String(text ?? ""));
-  const out: number[] = [];
-  for (let i = 0; i < ws.length && out.length < max; i++) {
-    if (!MADDA.has(fold(ws[i]))) continue;
-    const num = articleNumber(ws.slice(i + 1, i + 3));
-    if (!num) continue;
-    let j = i + 1 + num.used;
-    if (fold(ws[j] ?? "") === "من") j++;
-    if (!nameAt(ws, j) && !out.includes(num.n)) out.push(num.n);
+function allRefs(text: string): Array<{ article: number; law: LawMention | null }> {
+  const src = normalizeForRefs(text);
+  const out: Array<{ article: number; law: LawMention | null }> = [];
+  const nouns = [...src.matchAll(ARTICLE_NOUN_RE)];
+  for (const m of nouns) {
+    const after = src.slice((m.index ?? 0) + m[0].length);
+    const { numbers, end } = readArticleNumbers(after);
+    if (numbers.length === 0) continue;
+    const before = words(src.slice(0, m.index ?? 0));
+    const ws = [...before, "مادة", ...words(after)];
+    const afterStart = before.length + 1 + words(after.slice(0, end)).length;
+    const mentions = lawMentions(ws);
+    const law =
+      mentions.find((x) => x.from >= afterStart && x.from <= afterStart + 2) ??
+      mentions.filter((x) => x.from < before.length && x.to >= before.length - 1).pop() ??
+      mentions.find((x) => x.from > before.length) ??
+      mentions.filter((x) => x.from < before.length).pop() ??
+      null;
+    // «المادة 81 عمل»: the law's short name, when it is all that follows the number.
+    const tail = words(after.slice(end));
+    const key = !law && tail.length === 1 ? fold(tail[0]).replace(/^ال/, "") : "";
+    const short = Object.hasOwn(SHORT_NAMES, key) ? SHORT_NAMES[key] : undefined;
+    const named = law ?? (short ? { from: 0, to: 0, name: short } : null);
+    for (const n of numbers) {
+      if (!out.some((r) => r.article === n && r.law?.name === named?.name)) out.push({ article: n, law: named });
+    }
   }
   return out;
+}
+
+/** «المادة الأولى من نظام العمل», «المواد 74 و75 من نظام العمل»: each article named with its law, at most `max`. */
+export function articleRefs(text: string, max = MAX_REFS): ArticleRef[] {
+  return allRefs(text)
+    .filter((r) => r.law)
+    .slice(0, max)
+    .map((r) => ({ law: r.law!.name, article: r.article, ...(r.law!.year ? { year: r.law!.year } : {}) }));
+}
+
+/**
+ * «المادة الأولى» with no law named, at most `max`: on a law page it means
+ * that law's article («ما هي المادة الأولى؟» asked on نظام العمل).
+ */
+export function bareArticleNumbers(text: string, max = MAX_REFS): number[] {
+  return allRefs(text).filter((r) => !r.law).slice(0, max).map((r) => r.article);
 }
 
 /** The laws a question names («… في نظام الضمان الاجتماعي»), in order, at most `max`. */
 export function lawNames(text: string, max = 2): string[] {
-  const ws = words(String(text ?? ""));
-  const out: string[] = [];
-  for (let i = 0; i < ws.length && out.length < max; i++) {
-    const name = nameAt(ws, i);
-    if (name && !out.includes(name)) out.push(name);
-  }
-  return out;
+  const names = lawMentions(words(normalizeForRefs(text))).map((m) => m.name);
+  return [...new Set(names)].slice(0, max);
+}
+
+/** The words only: punctuation, dashes, emoji and markdown are never part of a name or a number. */
+function words(text: string): string[] {
+  return text.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").split(/\s+/).filter(Boolean);
 }
 
 /** Words that frame a question but never appear in the text that answers it. */

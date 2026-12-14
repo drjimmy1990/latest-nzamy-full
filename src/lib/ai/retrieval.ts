@@ -30,12 +30,29 @@ import type { createServiceClient } from "../supabase/server.ts";
 import { parseSearchQuery, stripTashkeel } from "../../utils/normalizeArabic.ts";
 import { articleDisplayLabel } from "../../app/api/library/laws/[slug]/_article-label.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
+import { libraryDocPath } from "../library/libraryMetadata.ts";
 import { stripArticleAuditNotes } from "../library/lawPreambleBlocks.ts";
 import { parseArabicArticleNumber } from "../library/articleMentions.ts";
 import { articleBodyFromGraphText, articleRowBody } from "./graphBuilder.ts";
 import { coreTitle, lawNamePattern, rankLaws } from "./citationCheck.ts";
 import { citedStatus, type CitedStatus } from "./citationStatus.ts";
 import { articleRefs, bareArticleNumbers, lawNames, stripFraming } from "./questionRefs.ts";
+import {
+  anyQuery,
+  anyTwoQuery,
+  cleanSourceText,
+  concepts,
+  coverage,
+  decreeAsked,
+  enough,
+  enoughElsewhere,
+  isStatuteTitle,
+  isWholeDocument,
+  looksLegal,
+  principleNumberAsked,
+  subjectLaws,
+  type Concept,
+} from "./questionSearch.ts";
 
 /** The service-role client: the relevance functions and the article text are service-role only. */
 type ServiceClient = Awaited<ReturnType<typeof createServiceClient>>;
@@ -207,7 +224,10 @@ export function interleave(lists: Row[][], limit: number): Row[] {
 
 const STATUS_NOTE: Record<string, string> = { repealed: "مادة ملغاة", amended: "مادة معدّلة" };
 
-const clip = (s: string) => (s.length > SOURCE_TEXT_MAX ? `${s.slice(0, SOURCE_TEXT_MAX)}…` : s);
+const clip = (raw: string) => {
+  const s = cleanSourceText(raw);
+  return s.length > SOURCE_TEXT_MAX ? `${s.slice(0, SOURCE_TEXT_MAX)}…` : s;
+};
 
 /** Rows and law titles → the package texts and the run's source map, S1… in order. */
 export function buildSources(
@@ -432,36 +452,67 @@ async function rankedRows(
  */
 const ARTICLE_COLUMNS = "id, number, number_text, status, text, original_text, law_slug";
 
-/** Articles a named reference resolves to, at most this many. */
-const DIRECT_REFS_MAX = 2;
+/** Articles a named reference resolves to, at most this many («المواد من 80 إلى 83»). */
+const DIRECT_REFS_MAX = 10;
+
+type NamedLaw = { slug: string; title: string; status: string | null; issue_date_hijri?: string | null };
+
+/** «الجرائم المعلوماتية» finds «جرائم المعلوماتية»: each word without «ال», its alef / ta / ya spellings open. */
+function loosePattern(name: string): string {
+  const parts = name.split(/\s+/).map((w) => w.replace(/^ال/, "").replace(/[%_\\]/g, "").replace(/[أإآاةهىي]/g, "_"));
+  return `%${parts.filter(Boolean).join("%")}%`;
+}
+
+/**
+ * The law to read among those matching a name. A year asked for («لعام 1437»)
+ * wins. Otherwise the one in force: among equally good titles (owner item ١٥),
+ * and also «… ولائحته التنفيذية» in force over the bare title that is repealed
+ * (backtest 14-Dec: «المرافعات الشرعية» read the 1421 law).
+ */
+function pickLaw(candidate: string, ranked: NamedLaw[], year: number | undefined): NamedLaw {
+  const want = coreTitle(candidate);
+  const tier = (l: NamedLaw) => {
+    const t = coreTitle(l.title);
+    return t === want ? 0 : t.startsWith(want) ? 1 : 2;
+  };
+  if (year) {
+    const y = String(year);
+    const dated = ranked.find((l) => tier(l) < 2 && (l.title.includes(y) || String(l.issue_date_hijri ?? "").startsWith(y)));
+    if (dated) return dated;
+  }
+  const sameTier = ranked.find((l) => tier(l) === tier(ranked[0]) && !isRepealed(l.status));
+  if (sameTier) return sameTier;
+  const merged = ranked.find((l) => !isRepealed(l.status) && /^\s*(ولائح|وللائح)/.test(coreTitle(l.title).slice(want.length)) && tier(l) === 1);
+  return merged ?? ranked[0];
+}
 
 /** A law's slug from its name in a question, longest name first («نظام العمل والعمال» → «نظام العمل»), or null. */
-async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSignal): Promise<string | null> {
+async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSignal, year?: number): Promise<string | null> {
   const ws = name.split(/\s+/);
-  for (let n = ws.length; n >= 2; n--) {
-    const candidate = ws.slice(0, n).join(" ");
+  const read = async (pattern: string): Promise<NamedLaw[] | null> => {
     const { data, error } = await admin
       .schema("library")
       .from("laws")
-      .select("slug, title, status")
-      .ilike("title", lawNamePattern(candidate))
+      .select("slug, title, status, issue_date_hijri")
+      .ilike("title", pattern)
       .abortSignal(signal)
       .limit(25);
     if (error) {
       if (!signal.aborted) console.warn("[ai/retrieval] law by name", error.code, error.message);
       return null;
     }
-    const ranked = rankLaws(candidate, (data ?? []) as Array<{ slug: string; title: string; status: string | null }>);
-    if (ranked.length === 0) continue;
-    // Owner item ١٥: of two laws that match the name equally well (an old one
-    // repealed, its replacement in force), the one in force is searched.
-    const want = coreTitle(candidate);
-    const tier = (l: { title: string }) => {
-      const t = coreTitle(l.title);
-      return t === want ? 0 : t.startsWith(want) ? 1 : 2;
-    };
-    const best = ranked.find((l) => tier(l) === tier(ranked[0]) && !isRepealed(l.status)) ?? ranked[0];
-    return best.slug;
+    return (data ?? []) as NamedLaw[];
+  };
+  for (const loose of [false, true]) {
+    for (let n = ws.length; n >= 2; n--) {
+      const candidate = ws.slice(0, n).join(" ");
+      // The looser spelling only for the whole name: a shortened one would match anything.
+      if (loose && n < Math.min(ws.length, 3)) break;
+      const data = await read(loose ? loosePattern(candidate) : lawNamePattern(candidate));
+      if (data === null) return null;
+      const ranked = loose ? [...data].sort((a, b) => a.title.length - b.title.length) : rankLaws(candidate, data);
+      if (ranked.length > 0) return pickLaw(candidate, ranked, year).slug;
+    }
   }
   return null;
 }
@@ -543,14 +594,15 @@ export function questionRefLookups(
   // «المادة الأولى» with no law named, asked on a law page: that law's article.
   const onPage = wantArticles && lawSlug ? bareArticleNumbers(question, DIRECT_REFS_MAX) : [];
   const slugs = new Map<string, Promise<string | null>>();
-  const slugOf = (name: string) => {
-    if (!slugs.has(name)) slugs.set(name, lawSlugByName(admin, name, signal));
-    return slugs.get(name) as Promise<string | null>;
+  const slugOf = (name: string, year?: number) => {
+    const key = year ? `${name}|${year}` : name;
+    if (!slugs.has(key)) slugs.set(key, lawSlugByName(admin, name, signal, year));
+    return slugs.get(key) as Promise<string | null>;
   };
   const scopeName = lawSlug ? null : (refs[0]?.law ?? lawNames(question, 1)[0] ?? null);
   const direct = Promise.all([
     ...refs.map(async (r) => {
-      const slug = await slugOf(r.law);
+      const slug = await slugOf(r.law, r.year);
       return slug ? articleByNumber(admin, slug, r.article, signal) : null;
     }),
     ...onPage.map((n) => articleByNumber(admin, lawSlug as string, n, signal)),
@@ -559,7 +611,7 @@ export function questionRefLookups(
   return {
     direct,
     namesArticles: refs.length + onPage.length > 0,
-    scopeSlug: () => (scope ??= lawSlug ? Promise.resolve(lawSlug) : scopeName ? slugOf(scopeName) : Promise.resolve(null)),
+    scopeSlug: () => (scope ??= lawSlug ? Promise.resolve(lawSlug) : scopeName ? slugOf(scopeName, refs[0]?.year) : Promise.resolve(null)),
   };
 }
 
@@ -597,6 +649,7 @@ interface GraphRpcHit {
 
 interface GraphRpcResult {
   ready?: boolean;
+  dirty?: boolean;
   routing?: unknown;
   articles?: GraphRpcHit[];
   principles?: GraphRpcHit[];
@@ -669,6 +722,152 @@ async function callGraphRpc(
   }
 }
 
+/** «مبدأ رقم 48 الصادر من …»: the principles with that number, the issuer's words deciding among collections. */
+async function principlesByNumber(admin: ServiceClient, question: string, limit: number, signal: AbortSignal): Promise<Row[]> {
+  const number = principleNumberAsked(question);
+  if (!number || limit <= 0) return [];
+  const { data, error } = await admin
+    .schema("library")
+    .from("principles")
+    .select("id, principle_number, issuing_body, year_hijri, text, judicial_collections(id, court)")
+    .eq("principle_number", number)
+    .abortSignal(signal)
+    .limit(100);
+  if (error) {
+    if (!signal.aborted) console.warn("[ai/retrieval] principle by number", error.code, error.message);
+    return [];
+  }
+  const asked = concepts(question);
+  const scored = ((data ?? []) as Row[]).map((r) => {
+    const col = (r.judicial_collections ?? {}) as Row;
+    return { r, score: coverage(`${str(r.issuing_body)} ${str(col.court)}`, asked).words };
+  });
+  return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((x) => x.r);
+}
+
+/**
+ * Royal decrees and circulars asked for by number, or as «the decree that
+ * issued نظام …» (read from the law's own issuing_instrument). The keyword
+ * search never returned any (backtest 14-Dec).
+ */
+async function decreesAsked(admin: ServiceClient, question: string, lawSlug: Promise<string | null>, limit: number, signal: AbortSignal): Promise<Row[]> {
+  const ask = decreeAsked(question);
+  if (!ask || limit <= 0) return [];
+  let ref = ask.ref;
+  let date = "";
+  const slug = await lawSlug;
+  if (!ref && ask.issuing && slug) {
+    const { data } = await admin.schema("library").from("laws").select("issuing_instrument").eq("slug", slug).abortSignal(signal).limit(1);
+    const written = str(((data ?? []) as Row[])[0]?.issuing_instrument);
+    ref = /\(?\s*(م\s*\/\s*\d+|\d+)\s*\)?/.exec(written)?.[1]?.replace(/\s+/g, "") ?? null;
+    date = /(1[34]\d\d)/.exec(written)?.[1] ?? "";
+  }
+  if (!ref) return [];
+  const { data, error } = await admin
+    .schema("library")
+    .from("decrees_circulars")
+    .select("id, title, type, issuer, ref, date, summary, summary_brief, preamble, instrument_ar")
+    .eq("ref", ref)
+    .abortSignal(signal)
+    .limit(50);
+  if (error) {
+    if (!signal.aborted) console.warn("[ai/retrieval] decree by number", error.code, error.message);
+    return [];
+  }
+  const asked = concepts(question);
+  const score = (d: Row) => coverage(str(d.title), asked).words * 10 + (date && str(d.date).startsWith(date) ? 25 : 0);
+  return ((data ?? []) as Row[]).sort((a, b) => score(b) - score(a)).slice(0, limit);
+}
+
+/** Appends decrees to the built sources. */
+function addDecrees(out: Retrieved, decrees: Row[]): Retrieved {
+  let n = out.sources.length;
+  for (const d of decrees) {
+    const id = str(d.id);
+    const title = str(d.title) || id;
+    const body = [title, str(d.issuer), str(d.date), str(d.summary) || str(d.summary_brief) || str(d.preamble)].filter(Boolean).join("\n");
+    const sid = `S${++n}`;
+    out.sources.push({ sid, kind: "decree", title, text: clip(body) });
+    out.map[sid] = { kind: "decree", id, title, url: libraryDocPath("order", id) };
+  }
+  return out;
+}
+
+/** Candidates read for a sentence question, beside the strict searches. */
+const WIDE_FETCH = { library: 30, law: 400, principles: 20 };
+/** The library-wide any-two search: its deadline, and how many of the question's words it pairs. */
+const LIBRARY_WIDE_MS = 1800;
+const LIBRARY_WORDS = 4;
+
+/**
+ * The wider candidates. First inside the laws the question is about (fast; the
+ * filter goes in the URL, so it is the short «a | b | c», never the pairs).
+ * Only when they do not hold enough is the whole library asked, for any two of
+ * the first words, under its own short deadline: that ranking is the slow part
+ * (2–4 s with many pairs, measured 14-Dec).
+ */
+async function widerArticles(
+  admin: ServiceClient,
+  list: readonly Concept[],
+  laws: readonly string[],
+  wanted: number,
+  signal: AbortSignal,
+): Promise<{ inLaws: Row[]; library: Row[] }> {
+  const scopedQuery = anyQuery(list);
+  const inLaws = (
+    await Promise.all(laws.map((slug) => lawScopedRows(admin, slug, scopedQuery, WIDE_FETCH.law, signal).catch(() => [] as Row[])))
+  ).flat();
+  const good = inLaws.filter((r) => coverage(str(r.text), list).words >= enough(list)).length;
+  const pairs = anyTwoQuery(list.slice(0, LIBRARY_WORDS));
+  if (good >= wanted || !pairs) return { inLaws, library: [] };
+  const library = await rankedRows(
+    admin,
+    "search_law_articles_relevance",
+    pairs,
+    WIDE_FETCH.library,
+    AbortSignal.any([signal, AbortSignal.timeout(LIBRARY_WIDE_MS)]),
+  );
+  return { inLaws, library };
+}
+
+/**
+ * The strict hits and the wider candidates in one order: the words a text
+ * holds, how close together, a statute before a form or a guide, the law the
+ * question is about, a whole document last. A wider candidate must hold most
+ * of the words; a strict hit is always kept. Ties keep the order they had.
+ */
+function orderByAnswer(
+  strict: readonly Row[],
+  wider: { inLaws: Row[]; library: Row[] },
+  list: readonly Concept[],
+  laws: ReadonlySet<string>,
+  titles: ReadonlyMap<string, string>,
+): Row[] {
+  const min = enough(list);
+  const seen = new Set<string>();
+  const scored: Array<{ row: Row; score: number }> = [];
+  const add = (rows: readonly Row[], isStrict: boolean) => {
+    for (const row of rows) {
+      const id = str(row.id);
+      if (!id || seen.has(id)) continue;
+      const slug = str(row.law_slug);
+      const title = titles.get(slug) ?? "";
+      const c = coverage(`${str(row.text)} ${str(row.original_text)}`, list);
+      const about = laws.has(slug);
+      // «of most of the words»: fewer are asked of the law the question is about.
+      if (!isStrict && c.words < (about ? Math.max(1, min - 1) : enoughElsewhere(list))) continue;
+      seen.add(id);
+      const score =
+        c.words * 10 + c.near * 8 + (about ? 14 : 0) + (isStatuteTitle(title) ? 8 : 0) + (isStrict ? 6 : 0) - (isWholeDocument(row.number_text) ? 25 : 0);
+      scored.push({ row, score });
+    }
+  };
+  add(strict, true);
+  add(wider.inLaws, false);
+  add(wider.library, false);
+  return scored.sort((a, b) => b.score - a.score).map((x) => x.row);
+}
+
 export async function retrieveLibrary(
   admin: ServiceClient,
   queries: string[],
@@ -690,9 +889,13 @@ export async function retrieveLibrary(
       })
       .filter(Boolean);
     const question = pin.question ?? "";
+    // What the question is about: its own words, or the searches when only they were sent.
+    const sentence = question || queries.join(" ");
     const textDedupe = options?.textDedupe !== false;
     const named = questionRefLookups(admin, question, pin.lawSlug, limits.laws > 0, ctrl.signal);
     const direct = named.direct;
+
+    const numberedP = principlesByNumber(admin, sentence, limits.principles, ctrl.signal);
 
     // Fetched once, shared by both paths.
     const pinnedP: Promise<Row | null> = pin.articleId ? pinnedArticle(admin, pin.articleId, ctrl.signal) : Promise.resolve(null);
@@ -714,6 +917,7 @@ export async function retrieveLibrary(
     const canCallGraphRpc =
       Boolean(options?.useGraph) && typeof (admin as unknown as { rpc?: unknown }).rpc === "function";
 
+    let refreshed: Row[] = [];
     if (canCallGraphRpc) {
       const resolvedScopeSlug = await named.scopeSlug();
       // The articles the question names (and the open article) seed the graph
@@ -766,7 +970,25 @@ export async function retrieveLibrary(
         graphArgs,
       };
 
-      if (graphOutcome && graphUsable) {
+      if (graphOutcome?.dirty) {
+        // A live sync writes nodes in place. Use only its ranking, never
+        // cached text, titles, links or statuses. Fill gaps with live FTS.
+        const ids = graphOutcome.ready && limits.laws > 0
+          ? [...new Set((graphOutcome.articles ?? []).map((h) => h?.id).filter(Boolean))].slice(0, graphArticleFetch(limits.laws))
+          : [];
+        if (ids.length) {
+          const { data, error } = await admin.schema("library").from("articles")
+            .select(ARTICLE_COLUMNS).in("id", ids).abortSignal(ctrl.signal);
+          if (!error && data) {
+            const byId = new Map((data as Row[]).map((row) => [str(row.id), row]));
+            for (const id of ids) {
+              const row = byId.get(id);
+              if (row) refreshed.push(row);
+            }
+          }
+        }
+        graphTrace.graphMiss = refreshed.length ? null : "no_hits";
+      } else if (graphOutcome && graphUsable) {
         const [pinned, directRows] = await Promise.all([pinnedP, direct]);
         const leadSeen = new Set<string>();
         const leadRows: Row[] = [];
@@ -783,7 +1005,7 @@ export async function retrieveLibrary(
         const facts = await lawFacts(admin, factSlugs);
         const leadTitles = facts.titles;
 
-        const builtLead = buildSources(leadRows, [], leadTitles, pinned ? str(pinned.id) : null);
+        const builtLead = buildSources(leadRows, await numberedP, leadTitles, pinned ? str(pinned.id) : null);
         const sources: PackageSource[] = [...builtLead.sources];
         const map: Record<string, SourceRef> = { ...builtLead.map };
         let n = sources.length;
@@ -833,8 +1055,14 @@ export async function retrieveLibrary(
             : graphInForce,
           limits.laws,
         );
-        const graphPrinciples = (graphOutcome.principles ?? []).filter((h): h is GraphRpcHit => Boolean(h));
-        appendGraphHits(textDedupe ? dedupeSourcesByText(graphPrinciples) : graphPrinciples, limits.principles);
+        const principleIds = new Set(Object.values(map).filter((s) => s.kind === "principle").map((s) => s.id));
+        const remaining = Math.max(0, limits.principles - principleIds.size);
+        const graphPrinciples = (graphOutcome.principles ?? []).filter((h) => {
+          if (!h?.id || !h.text?.trim() || principleIds.has(h.id)) return false;
+          principleIds.add(h.id);
+          return true;
+        });
+        appendGraphHits(textDedupe ? dedupeSourcesByText(graphPrinciples) : graphPrinciples, remaining);
         appendGraphHits(graphOutcome.decrees, decreeLimit);
         appendGraphHits(graphOutcome.feqh, feqhLimit);
 
@@ -878,27 +1106,59 @@ export async function retrieveLibrary(
     // ones (inForceFirst); with no repealed hit the cut is exactly what it was
     // (interleave keeps its prefix, and the law's own hits still go first).
     const every = (lists: Row[][]) => interleave(lists, lists.reduce((n, l) => n + l.length, 0));
-    const searched = [...every(scopedLists), ...every(lawLists)].filter(
+    const searched = [...refreshed, ...every(scopedLists), ...every(lawLists)].filter(
       (a) => !seen.has(str(a.id)) && (seen.add(str(a.id)), true),
     );
-    const facts = await lawFacts(admin, [...new Set([...lead, ...searched].map((a) => str(a.law_slug)).filter(Boolean))]);
-    // Resolved already by the law's own search whenever there is a hit.
-    const scopeSlug = searched.length > 0 ? await named.scopeSlug() : null;
+    // A sentence («ما مدة الإجازة السنوية؟») rarely matches with every word
+    // ANDed: any two of its words, in the law it is about and the whole library.
+    const asked = limits.laws > 0 ? concepts(sentence) : [];
+    const scopeSlug = searched.length > 0 || asked.length > 0 ? await named.scopeSlug() : null;
+    const aboutLaws = scopeSlug ? [scopeSlug] : subjectLaws(sentence);
+    // graphService supplies the user's sentence even for a queries-only request.
+    // Keep generated tool searches on their original bounded RPC budget.
+    // A subject the laws are known by («ساعات العمل») is a legal question without a legal word.
+    const widen = asked.length > 0 && question !== "" && (looksLegal(question) || subjectLaws(question).length > 0);
+    const wider = widen ? await widerArticles(admin, asked, aboutLaws, limits.laws, ctrl.signal) : { inLaws: [], library: [] };
+    const facts = await lawFacts(
+      admin,
+      [...new Set([...lead, ...searched, ...wider.inLaws, ...wider.library].map((a) => str(a.law_slug)).filter(Boolean))],
+    );
+    const candidates = widen ? orderByAnswer(searched, wider, asked, new Set(aboutLaws), facts.titles).filter((a) => !seen.has(str(a.id)) || searched.includes(a)) : searched;
     // The named articles stay first (articleByNumber already takes the version in force).
     // l26: one place per article (number + body), before the cut — a copy of a
     // lead article or of a hit above it is dropped, and the next text takes its
     // place; a repealed lead article keeps its in-force twin.
-    const ranked = inForceFirst(searched, facts.repealed, scopeSlug);
+    const ranked = inForceFirst(candidates, facts.repealed, scopeSlug);
     const articles = [...lead, ...(textDedupe ? dedupeSourcesByText(ranked, lead, { repealedLaws: facts.repealed }) : ranked)].slice(
       0,
       limits.laws + (pinned ? 1 : 0),
     );
-    const principles = textDedupe
+    const strictPrinciples = textDedupe
       ? dedupeSourcesByText(every(principleLists)).slice(0, limits.principles)
       : interleave(principleLists, limits.principles);
+    const wanted = concepts(sentence);
+    let widerPrinciples: Row[] = [];
+    if (limits.principles > 0 && strictPrinciples.length < limits.principles && wanted.length > 0 && looksLegal(question)) {
+      const rows = await rankedRows(
+        admin,
+        "search_principles_relevance",
+        anyTwoQuery(wanted.slice(0, LIBRARY_WORDS)),
+        WIDE_FETCH.principles,
+        AbortSignal.any([ctrl.signal, AbortSignal.timeout(LIBRARY_WIDE_MS)]),
+      );
+      widerPrinciples = rows
+        .map((row) => ({ row, c: coverage(str(row.text), wanted) }))
+        .filter((x) => x.c.words >= enoughElsewhere(wanted))
+        .sort((a, b) => b.c.words * 10 + b.c.near * 8 - (a.c.words * 10 + a.c.near * 8))
+        .map((x) => x.row);
+    }
+    const principles = interleave([[...(await numberedP), ...strictPrinciples, ...widerPrinciples]], limits.principles);
+    const decrees = await decreesAsked(admin, sentence, named.scopeSlug(), Math.max(0, limits.decrees ?? 0), ctrl.signal);
 
-    trace({ path: "keyword", ...graphTrace });
-    return buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null);
+    const fromGraph = refreshed.some((r) => articles.includes(r));
+    trace({ ...graphTrace, path: fromGraph ? "graph" : "keyword",
+      graphMiss: !fromGraph && refreshed.length ? "no_hits" : graphTrace.graphMiss });
+    return addDecrees(buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null), decrees);
   } finally {
     clearTimeout(timer);
   }
