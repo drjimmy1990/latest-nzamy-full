@@ -85,6 +85,19 @@ test("emailOptional: a throwaway domain is still a gap", () => {
   assert.deepEqual(step3Missing({ ...FULL, email: "salem@firm.sa" }, { emailOptional: true }), []);
 });
 
+// L-36 review: a typed address on the reserved no-email domain is never a
+// usable e-mail (Task 1: isPlainEmail refuses it). Without this, a consultant
+// (user_type 'lawyer') could type one and the 20270113_10 guard would make him
+// e-mail-less — the option is the lawyer card's only, and only empty.
+test("a typed no-email placeholder address is a gap on every card, with or without the option", () => {
+  for (const typed of ["abc@no-email.invalid", "6f1c2a9e-1b2c-4d3e-9f00-aa11bb22cc33@No-Email.Invalid"]) {
+    for (const opts of [undefined, { emailOptional: false }, { emailOptional: true }]) {
+      assert.deepEqual(step3Missing({ ...FULL, email: typed }, opts), ["email"], `${typed} ${JSON.stringify(opts)}`);
+    }
+  }
+  assert.deepEqual(step3Missing({ ...FULL, email: "abc@no-email.invalid.com" }), [], "the exact domain only");
+});
+
 test("emailOptional false, or absent: unchanged — empty list ⇔ the old canNext()", () => {
   const emails = ["", "   ", "a", "a@b", "a@b.c", "salem@firm.sa", "x@mailinator.com", "a b@c.d"];
   const phones = ["", "0512345678", "05123"];

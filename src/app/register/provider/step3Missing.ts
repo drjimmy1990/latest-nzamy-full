@@ -15,11 +15,16 @@
  * while the WhatsApp sign-up is on — ./signupEmail.ts) an empty or spaces-only
  * e-mail is not a gap: the sign-up sends the no-email placeholder instead. A
  * typed address is still checked exactly as above. Without the option (the
- * default), the rule is unchanged.
+ * default), the rule is unchanged — but for one address: a typed one on the
+ * reserved no-email domain (`…@no-email.invalid`, src/lib/auth/noEmail.ts) is
+ * an "email" gap on every card. It can never receive mail, and the database
+ * guard would otherwise make any `lawyer` account (the consultant card too)
+ * e-mail-less from it.
  */
 
 import { isThrowawayEmail } from "../../../lib/lawyerSignup/throwawayEmail.ts";
 import { normalizeSaudiMobile } from "../../../lib/services/saudiMobile.ts";
+import { isNoEmailAddress } from "../../../lib/auth/noEmail.ts";
 
 export type Step3Gap = "email" | "emailThrowaway" | "phone" | "password";
 
@@ -36,7 +41,7 @@ export function step3Missing(data: Record<string, string>, opts: Step3Options = 
   const gaps: Step3Gap[] = [];
   const emailLeftEmpty = opts.emailOptional === true && (data.email || "").trim() === "";
   if (!emailLeftEmpty) {
-    if (!EMAIL_SHAPE.test(data.email || "")) gaps.push("email");
+    if (!EMAIL_SHAPE.test(data.email || "") || isNoEmailAddress(data.email)) gaps.push("email");
     else if (isThrowawayEmail(data.email)) gaps.push("emailThrowaway");
   }
   if (!normalizeSaudiMobile(data.phone).ok) gaps.push("phone");
