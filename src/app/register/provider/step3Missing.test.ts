@@ -61,6 +61,46 @@ test("the rule is unchanged: empty list ⇔ the old canNext() for step 3", () =>
   assert.equal(step3Missing({ email: undefined as unknown as string }).includes("email"), true, "a missing field is a gap, not a crash");
 });
 
+// L-36 / QA13-01 (release 18): the lawyer card while the WhatsApp sign-up is
+// on — the e-mail may be left empty (a placeholder is made at sign-up), but a
+// typed address is still checked exactly as before.
+test("emailOptional: an empty or spaces-only e-mail is not a gap", () => {
+  for (const email of ["", "   ", " \t "]) {
+    assert.deepEqual(step3Missing({ ...FULL, email }, { emailOptional: true }), [], JSON.stringify(email));
+  }
+  assert.deepEqual(step3Missing({ ...FULL, email: undefined as unknown as string }, { emailOptional: true }), [], "a missing field too");
+  assert.deepEqual(step3Missing({ email: "" }, { emailOptional: true }), ["phone", "password"], "the mobile and the password are still required");
+});
+
+test("emailOptional: a typed bad address is still a gap", () => {
+  for (const bad of ["salem", "salem@firm", "salem@ firm.sa", "@firm.sa", "salem@firm.", " salem@firm.sa"]) {
+    assert.deepEqual(step3Missing({ ...FULL, email: bad }, { emailOptional: true }), ["email"], bad);
+  }
+});
+
+test("emailOptional: a throwaway domain is still a gap", () => {
+  for (const t of ["x@mailinator.com", "x@MOHMAL.COM", "x@inbox.yopmail.com"]) {
+    assert.deepEqual(step3Missing({ ...FULL, email: t }, { emailOptional: true }), ["emailThrowaway"], t);
+  }
+  assert.deepEqual(step3Missing({ ...FULL, email: "salem@firm.sa" }, { emailOptional: true }), []);
+});
+
+test("emailOptional false, or absent: unchanged — empty list ⇔ the old canNext()", () => {
+  const emails = ["", "   ", "a", "a@b", "a@b.c", "salem@firm.sa", "x@mailinator.com", "a b@c.d"];
+  const phones = ["", "0512345678", "05123"];
+  const passwords = ["", "12345678"];
+  for (const email of emails)
+    for (const phone of phones)
+      for (const password of passwords) {
+        const d = { email, phone, password };
+        assert.deepEqual(step3Missing(d, { emailOptional: false }), step3Missing(d), JSON.stringify(d));
+        assert.deepEqual(step3Missing(d, {}), step3Missing(d), JSON.stringify(d));
+        assert.equal(step3Missing(d, { emailOptional: false }).length === 0, oldRule(d), JSON.stringify(d));
+      }
+  assert.deepEqual(step3Missing({ ...FULL, email: "" }, { emailOptional: false }), ["email"]);
+  assert.deepEqual(step3Missing({ ...FULL, email: "   " }), ["email"]);
+});
+
 test("every gap has a short label in both languages", () => {
   const gaps: Step3Gap[] = ["email", "emailThrowaway", "phone", "password"];
   for (const g of gaps) {
@@ -78,7 +118,8 @@ test("every gap has a short label in both languages", () => {
 test("page: canNext() for step 3 is step3Missing(...) being empty, and the list sits under the button", () => {
   const page = read("./page.tsx");
   assert.match(page, /if \(step === 3\) return step3Gaps\.length === 0;/);
-  assert.match(page, /const step3Gaps = step3Missing\(formData\);/);
+  // L-36 (release 18): the e-mail is optional for the lawyer card while WhatsApp sign-up is on
+  assert.match(page, /const step3Gaps = step3Missing\(formData, \{ emailOptional \}\);/);
   // the pinned disabled rule is untouched (l20WhatsAppSendGuard.test.ts)
   assert.match(page, /disabled=\{!canNext\(\) \|\| authLoading \|\| phoneCheck\.checking\}/);
   const button = page.indexOf("disabled={!canNext() || authLoading || phoneCheck.checking}");
