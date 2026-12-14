@@ -46,6 +46,12 @@ import { LIBRARY_TRIAL_PLAN } from "@/lib/campaigns/libraryTrialOffer";
 import {
   PLANS_CODE_CHECKED_NEXT_AR,
   PLANS_CODE_CHECKED_NEXT_EN,
+  PLANS_CODE_PRICE_BEFORE_AR,
+  PLANS_CODE_PRICE_BEFORE_EN,
+  PLANS_CODE_SAVE_NOTE_AR,
+  PLANS_CODE_SAVE_NOTE_EN,
+  PLANS_CODE_SAVE_NOTE_SIGNED_IN_AR,
+  PLANS_CODE_SAVE_NOTE_SIGNED_IN_EN,
   PLANS_CODE_NOTE_AR,
   PLANS_CODE_NOTE_EN,
   PLANS_CONFIG,
@@ -494,6 +500,20 @@ function PlansCodeBox({
   return (
     <div className={`mt-5 ${BOX}`}>
       <label htmlFor="plans-code" className="text-sm font-semibold text-ink">{isAr ? "عندك كود؟" : "Have a code?"}</label>
+      {/* Owner v6: the box saves a code — when it is checked, before one is saved;
+          once saved, the «checked-later» note below says it again. */}
+      {!applied && (
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
+          {signedIn
+            ? isAr ? PLANS_CODE_SAVE_NOTE_SIGNED_IN_AR : PLANS_CODE_SAVE_NOTE_SIGNED_IN_EN
+            : isAr ? PLANS_CODE_SAVE_NOTE_AR : PLANS_CODE_SAVE_NOTE_EN}
+        </p>
+      )}
+      {applied && choice.option && (
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
+          {isAr ? PLANS_CODE_PRICE_BEFORE_AR : PLANS_CODE_PRICE_BEFORE_EN}
+        </p>
+      )}
       {applied ? (
         <div className="mt-2 flex items-center justify-between gap-2">
           <span dir="ltr" className="font-mono text-sm font-bold text-ink">{applied}</span>
@@ -527,13 +547,13 @@ function PlansCodeBox({
             disabled={codeInput.trim() === ""}
             className="shrink-0 rounded-xl border border-royal px-4 text-sm font-semibold text-royal transition-colors hover:bg-royal/5 disabled:opacity-40 dark:border-gold dark:text-gold dark:hover:bg-gold/10"
           >
-            {isAr ? "تطبيق" : "Apply"}
+            {isAr ? "حفظ الكود" : "Save code"}
           </button>
         </div>
       )}
       {codeError && (
         <p className="mt-2 text-xs text-red-600 dark:text-red-400">
-          {isAr ? "صيغة الكود غير صحيحة: حروف إنجليزية وأرقام فقط." : "Invalid code format: Latin letters and digits only."}
+          {isAr ? "صيغة الكود غير صحيحة: استخدم الحروف الإنجليزية والأرقام والشرطة أو الشرطة السفلية." : "Invalid code format: use Latin letters, digits, hyphens or underscores."}
         </p>
       )}
       {note !== "none" && (

@@ -111,14 +111,14 @@ test("q329 (owner package of 1 Nov 2026): checkout refuses every cancelled indiv
   assert.deepEqual(quote("ind-preventive", "semiannual"), { ok: false, error: "not_for_sale" });
 });
 
-test("٢٥٨ / q329: ind-ai yearly is VAT-exclusive at 249 — no launch price during the campaign", () => {
+test("٢٥٨ / q329: ind-ai yearly is VAT-exclusive at 365 — no launch price during the campaign", () => {
   for (const now of [undefined, new Date("2026-12-01T09:00:00Z")]) {
     const q = quote("ind-ai", "yearly", undefined, now);
     assert.ok(q.ok);
     assert.equal(q.vatMode, "exclusive");
-    assert.equal(q.netHalalas, 24900);
-    assert.equal(q.vatHalalas, 3735);
-    assert.equal(q.totalHalalas, 28635);
+    assert.equal(q.netHalalas, 36500);
+    assert.equal(q.vatHalalas, 5475);
+    assert.equal(q.totalHalalas, 41975);
     assert.equal(q.launch, null, "the 199 launch price is retired");
   }
 });
@@ -232,7 +232,7 @@ test("prices and grants as the owner set them (net halalas)", () => {
     "consultant-independent": { prices: { yearly: 399000 },   tier: "pro", retiredMonthly: 39900 },
     "firm-basic":             { prices: { quarterly: 299000, semiannual: 549000, yearly: 990000 },    tier: "corp", retiredMonthly: 99000 },
     "firm-enterprise":        { prices: { quarterly: 449000, semiannual: 819000, yearly: 1490000 },   tier: "enterprise", retiredMonthly: 149000 },
-    "ind-ai":                 { prices: { yearly: 24900 }, tier: "ai", retiredMonthly: 2900, retired: { quarterly: 7900, semiannual: 14900 } },
+    "ind-ai":                 { prices: { yearly: 36500 }, tier: "ai", retiredMonthly: 2900, retired: { quarterly: 7900, semiannual: 14900 } },
     "ind-preventive":         { prices: {},   tier: "pro", retiredMonthly: 14900, retired: { yearly: 149000 } },
     "ind-litigation":         { prices: {},   tier: "max", retiredMonthly: 39900, retired: { yearly: 399000 } },
     "lib-m1":                 { prices: { once: 119900 } },
@@ -533,7 +533,7 @@ test("formatHalalas refuses anything that is not a non-negative integer of halal
 // ─── subscription_plans (20261022_10 §6, repriced by 20261030_16, then by
 // 20261204_20 — batch l14, the latest) mirrors the book ───
 
-test("20261204_20 (the latest repricing) sets every plan's subscription_plans prices to the book's listed price per cycle", () => {
+test("20261204_20 plus owner 13-Dec override match every plan price in the book", () => {
   const sql = readFileSync(new URL("../../../supabase/migrations/20261204_20_l14_pricing.sql", import.meta.url), "utf8");
   const at = sql.search(/^update public\.subscription_plans p\s*\r?\n\s*set price_monthly/m);
   assert.ok(at > -1);
@@ -552,6 +552,9 @@ test("20261204_20 (the latest repricing) sets every plan's subscription_plans pr
     assert.equal(col(m), item.listedPrices.monthly, `${id} monthly`);
     assert.equal(col(q), item.listedPrices.quarterly, `${id} quarterly`);
     assert.equal(col(h), item.listedPrices.semiannual, `${id} semiannual`);
-    assert.equal(col(y), item.listedPrices.yearly, `${id} yearly`);
+    const override = readFileSync(new URL("../../../supabase/migrations/20270112_10_owner_ind_ai_365.sql", import.meta.url), "utf8");
+    assert.match(override, /set price_yearly = 365/);
+    assert.match(override, /where id = 'ind-ai' and price_yearly = 249/);
+    assert.equal(id === "ind-ai" ? 36500 : col(y), item.listedPrices.yearly, `${id} yearly`);
   }
 });

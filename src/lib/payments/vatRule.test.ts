@@ -111,9 +111,9 @@ test("notices and cards: the 15 % sentence only when registered, the owner's lin
   assert.equal(listedVatNotice({} as never, null), null);
   assert.equal(quoteVatNotice("exclusive", 0), VAT_UNREGISTERED_NOTICE.ar);
   assert.equal(quoteVatNotice("exclusive", 100), VAT_NOTICE.exclusive.ar);
-  assert.equal(cardTotalWithVat({ id: "ind-ai" }, "yearly", null, "ar", false), "الإجمالي ٢٤٩ ر.س · سنوي");
+  assert.equal(cardTotalWithVat({ id: "ind-ai" }, "yearly", null, "ar", false), "الإجمالي ٣٦٥ ر.س · سنوي");
   assert.equal(cardTotalWithVat({ id: "ind-ai" }, "yearly", null, "ar", null), null);
-  assert.equal(cardTotalWithVat({ id: "ind-ai" }, "yearly", null, "ar", true), "الإجمالي شامل الضريبة ٢٨٦٫٣٥ ر.س · سنوي");
+  assert.equal(cardTotalWithVat({ id: "ind-ai" }, "yearly", null, "ar", true), "الإجمالي شامل الضريبة ٤١٩٫٧٥ ر.س · سنوي");
 });
 
 test("vatCallSites: every server quote / applyDiscount that charges or previews passes its VAT rate", () => {

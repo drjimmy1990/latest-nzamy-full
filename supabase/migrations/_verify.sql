@@ -5150,10 +5150,14 @@ begin
   if exists (select 1 from public.subscription_plans where id = 'ind-ai' and price_monthly = 39) then
     raise notice '_verify: 20261030_16 is not applied yet — ind-ai still lists 39 a month (the admin MRR reads the old price; checkout charges the book)'; return;
   end if;
+  -- 20270112_10 (owner v6, 13 Dec 2026) moves ind-ai's yearly 249 to 365 before
+  -- VAT; until it runs the row still holds 249 (checked by verify:owner_ind_ai_365).
   select string_agg(p.id, ', ') into bad
     from public.subscription_plans p
     join (values
-      ('ind-ai',                 29::numeric,  79::numeric,  149::numeric,  249::numeric),
+      ('ind-ai',                 29::numeric,  79::numeric,  149::numeric,
+       case when exists (select 1 from public.subscription_plans where id = 'ind-ai' and price_yearly = 249)
+            then 249::numeric else 365::numeric end),
       ('ind-preventive',         149,          null,         null,          1490),
       ('ind-litigation',         399,          null,         null,          3990),
       ('lawyer-pro',             399,          case when l14 then 1200::numeric end, case when l14 then 2190::numeric end, 3990),
@@ -10853,3 +10857,13 @@ select 'service_request_ai_context_withdraw: withdraw_service_request_ai_context
                 and has_function_privilege('authenticated', 'public.withdraw_service_request_ai_context(text)', 'EXECUTE')
                 and not has_function_privilege('anon', 'public.withdraw_service_request_ai_context(text)', 'EXECUTE'), false) as ok;
 -- <<< verify:service_request_ai_context_withdraw
+
+-- >>> verify:owner_ind_ai_365 (owner v6, 13 Dec 2026: the smart plan for individuals is 365 a year before VAT)
+-- Run 20270112_10 WITH the deploy (checkout charges the code's 365 from the deploy on; this row is what
+-- the admin's subscriptions / revenue / stats read). Before it: f. After it: t.
+-- Docker: supabase/tests/rls/owner_ind_ai_365.test.sql
+select 'owner_ind_ai_365: ind-ai lists 365 a year (before VAT) and keeps 29 / 79 / 149 (run 20270112_10)' as check,
+       exists (select 1 from public.subscription_plans
+                where id = 'ind-ai' and price_yearly = 365
+                  and price_monthly = 29 and price_quarterly = 79 and price_semiannual = 149) as ok;
+-- <<< verify:owner_ind_ai_365

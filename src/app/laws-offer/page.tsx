@@ -469,7 +469,7 @@ export default async function LawsOfferPage() {
               <li className={card}>
                 <b className="font-brand text-2xl text-[#C8A762]">٠١</b>
                 <h3 className="mt-1 font-bold">سجّل حساب محامٍ مرخّص</h3>
-                <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">أنشئ حسابك باختيار «محامٍ» وأكّد بريدك وجوالك.</p>
+                <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">أنشئ حسابك باختيار «محامٍ» وأكّد رقم جوالك، ثم أكمل توثيق رخصتك.</p>
               </li>
               <li className={card}>
                 <b className="font-brand text-2xl text-[#C8A762]">٠٢</b>
@@ -796,7 +796,7 @@ function PaidOfferPage({ paid, endsAt }: { paid: LawsOfferPaidCopy; endsAt: stri
               <li className={card}>
                 <b className="font-brand text-2xl text-[#C8A762]">٠١</b>
                 <h3 className="mt-1 font-bold">سجّل حساب محامٍ مرخّص</h3>
-                <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">أنشئ حسابك باختيار «محامٍ» وأكّد بريدك وجوالك.</p>
+                <p className="mt-1 text-[15px] text-[#4B6158] dark:text-zinc-400">أنشئ حسابك باختيار «محامٍ» وأكّد رقم جوالك، ثم أكمل توثيق رخصتك.</p>
               </li>
               <li className={card}>
                 <b className="font-brand text-2xl text-[#C8A762]">٠٢</b>

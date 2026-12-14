@@ -520,6 +520,20 @@ export const PLANS_CODE_NOTE_EN: Readonly<Record<Exclude<GuestCodeNote, "none">,
 export const PLANS_CODE_CHECKED_NEXT_AR = "يُتحقق من الكود في الخطوة التالية، قبل أي دفع.";
 export const PLANS_CODE_CHECKED_NEXT_EN = "The code is checked on the next step, before any payment.";
 
+/**
+ * Owner package v6 (13 Dec 2026, file 12): the code box SAVES a code; it never
+ * applies or validates it. Shown before a code is saved: a guest's code is
+ * checked once the account exists; on onboarding's last step (signed in) the
+ * checkout or the code's page checks it.
+ */
+export const PLANS_CODE_SAVE_NOTE_AR = "يُحفظ الكود مع اختيارك، ويجري التحقق من صلاحيته وأهليتك بعد إنشاء الحساب؛ لا يُفعّل هنا ولا يُستهلك.";
+export const PLANS_CODE_SAVE_NOTE_EN = "Your code is saved with your choice and checked for validity and eligibility after your account is created; it is not activated or consumed here.";
+export const PLANS_CODE_SAVE_NOTE_SIGNED_IN_AR = "يُحفظ الكود مع اختيارك، ويجري التحقق من صلاحيته وأهليتك في الخطوة التالية قبل أي دفع؛ لا يُفعّل هنا ولا يُستهلك.";
+export const PLANS_CODE_SAVE_NOTE_SIGNED_IN_EN = "Your code is saved with your choice and checked for validity and eligibility on the next step, before any payment; it is not activated or consumed here.";
+/** Owner v6: once a code is saved next to a priced option, the shown price is before the check. */
+export const PLANS_CODE_PRICE_BEFORE_AR = "السعر المعروض قبل التحقق من الكود؛ تظهر نتيجة تطبيقه والسعر النهائي قبل التفعيل أو الدفع.";
+export const PLANS_CODE_PRICE_BEFORE_EN = "The displayed price is before code verification; its effect and the final price are shown before activation or payment.";
+
 /** The go-to of «lawyer30-goto»: the lawyer's library month, the code kept (owner decision D4: in place). */
 export function lawyer30Choice(): PlansChoice {
   const found = findOption("lawyer", LIBRARY_TRIAL_PLAN, "once", true);

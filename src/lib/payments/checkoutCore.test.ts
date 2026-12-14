@@ -546,7 +546,7 @@ test("coupon: below the minimum (a 149 SAR monthly plan, PLAN50 needs 200) is re
   assert.equal(m.intents.length, 0);
 });
 
-test("coupon: the cap — a 500 SAR coupon on the 249 SAR plan takes 25 % (62.25), never more", async () => {
+test("coupon: the cap — a 500 SAR coupon on the 365 SAR plan takes 25 % (91.25), never more", async () => {
   const { client: admin, log } = couponDb("individual", { row: { ...PLAN50_ROW, discount_value: 500, min_order_amount: 0 } });
   const r = await startCheckoutWith(
     { admin, client: moyasar().client, now: () => NOW },
@@ -554,8 +554,8 @@ test("coupon: the cap — a 500 SAR coupon on the 249 SAR plan takes 25 % (62.25
   );
   assert.equal(r.status, 200);
   const p = inserts(log)[0].payload as Record<string, number>;
-  assert.equal(p.net_halalas, 24900 - 6225);
-  assert.equal(p.vat_halalas, Math.round((24900 - 6225) * 0.15));
+  assert.equal(p.net_halalas, 36500 - 9125);
+  assert.equal(p.vat_halalas, Math.round((36500 - 9125) * 0.15));
   assert.equal(p.total_halalas, p.net_halalas + p.vat_halalas);
 });
 
@@ -716,18 +716,18 @@ test("q329: the real book refuses every cancelled individual plan and cycle with
   }
 });
 
-test("q329: ind-ai yearly still sells at 249 before VAT, and during the campaign too (its 199 launch price is retired)", async () => {
+test("q329: ind-ai yearly still sells at 365 before VAT, and during the campaign too (its 199 launch price is retired)", async () => {
   for (const now of [NOW, IN_LAUNCH]) {
     const { client: admin, log } = db("individual");
     const m = moyasar();
     const r = await startCheckoutWithBook({ admin, client: m.client, now: () => now }, input({ itemId: "ind-ai", billing: "yearly" }));
     assert.equal(r.status, 200, now.toISOString());
     const p = inserts(log)[0].payload as Record<string, unknown>;
-    assert.equal(p.net_halalas, 24900);
-    assert.equal(p.vat_halalas, 3735);
-    assert.equal(p.total_halalas, 28635);
+    assert.equal(p.net_halalas, 36500);
+    assert.equal(p.vat_halalas, 5475);
+    assert.equal(p.total_halalas, 41975);
     assert.equal((p.metadata as Record<string, unknown>).launch, undefined);
-    assert.equal(m.intents[0].amountHalalas, 28635);
+    assert.equal(m.intents[0].amountHalalas, 41975);
   }
 });
 

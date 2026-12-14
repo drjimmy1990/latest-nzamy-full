@@ -416,7 +416,7 @@ test("validate ٣٠٣: during the launch campaign a launch-priced cycle takes no
       { userId: USER, code: "PLAN50", itemId: "ind-ai", billing: "yearly", vatPercent: 15 },
     );
     assert.equal(r.status, 200);
-    assert.equal((r.body as { quote: { listNet: number } }).quote.listNet, 24900);
+    assert.equal((r.body as { quote: { listNet: number } }).quote.listNet, 36500);
   }
 });
 
