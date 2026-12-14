@@ -178,6 +178,22 @@ test("the login handshake sends the new-login alert for staff only, after the an
   assert.match(login, /staffMfaUrlFor\(dest\)/);
 });
 
+// Release 18 (Task 4): both staff mails read the session's GoTrue address;
+// a no-email placeholder is skipped before the sender (no refusal logged).
+test("release 18: the staff mails are never addressed to a no-email placeholder", () => {
+  const codeOnly = (s: string) => s.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const server = codeOnly(src("src/lib/auth/staffMfaServer.ts"));
+  assert.match(server, /import \{ realEmailOrNull \} from "@\/lib\/auth\/noEmail";/);
+  const login = server.slice(server.indexOf("export async function recordStaffLogin("), server.indexOf("export async function sendStaffSecurityNotice("));
+  assert.match(login, /const email = realEmailOrNull\(input\.user\.email\);\s*if \(!email\) return;/);
+  assert.ok(login.indexOf('admin.rpc("admin_login_seen"') < login.indexOf("realEmailOrNull("), "the login row is still written");
+  assert.ok(login.indexOf("realEmailOrNull(") < login.indexOf("sendEmail("), "checked before the sender is called");
+  const notice = server.slice(server.indexOf("export async function sendStaffSecurityNotice("));
+  assert.match(notice, /const to = realEmailOrNull\(email\);\s*if \(!to\) return;/);
+  assert.match(notice, /await sendEmail\(\{ to, subject: heading, text, html, tag: "admin_mfa_change" \}\);/);
+  assert.ok(notice.indexOf("realEmailOrNull(") < notice.indexOf("sendEmail("));
+});
+
 test("the 2FA page uses GoTrue TOTP and never renders the QR as markup", () => {
   const page = src("src/app/auth/mfa/page.tsx");
   assert.match(page, /mfa\.enroll\(\{\s*factorType: "totp"/);

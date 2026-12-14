@@ -5,8 +5,9 @@
  *
  * The flow:
  *   1. GET  /api/v1/auth/password-reset/whatsapp/status → { whatsapp } — the
- *      choice is offered only while WhatsApp sending is configured AND the
- *      sign-up WhatsApp switch is on. Otherwise the page is the e-mail page.
+ *      choice is offered while WhatsApp sending is configured (release 18:
+ *      whatever the sign-up WhatsApp switch says). Otherwise the page is the
+ *      e-mail page.
  *   2. POST …/start  { email | phone, turnstileToken } → always the same 200 answer
  *      (WHATSAPP_START_SENT_AR) once the address is well formed and the
  *      security check passed; the code goes out, if at all, after the answer.
@@ -61,11 +62,13 @@ export const LOGIN_PREFILL_EMAIL_KEY = "nzamy:login-prefill-email";
 export const LOGIN_AFTER_RESET_PATH = `/login?reason=${LOGIN_RESET_REASON}`;
 
 /**
- * Whether the WhatsApp choice is offered: the sign-up switch is on, Zernio
- * is configured and the code pepper is set. Any one missing → e-mail only.
+ * Whether the WhatsApp choice is offered: Zernio is configured and the code
+ * pepper is set. Either one missing → e-mail only. Release 18 (D-2): the
+ * sign-up WhatsApp switch is no longer read here — an e-mail-less lawyer
+ * keeps recovery by mobile after the switch is turned off.
  */
-export function whatsappResetAvailable(input: { switchOn: boolean; zernioReady: boolean; pepperReady: boolean }): boolean {
-  return input.switchOn === true && input.zernioReady === true && input.pepperReady === true;
+export function whatsappResetAvailable(input: { zernioReady: boolean; pepperReady: boolean }): boolean {
+  return input.zernioReady === true && input.pepperReady === true;
 }
 
 /** The status answer, read defensively by the page: anything but `true` is off. */

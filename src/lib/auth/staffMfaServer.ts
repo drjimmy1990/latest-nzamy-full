@@ -23,6 +23,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/server";
 import { resolveClientIp } from "@/lib/rateLimit";
 import { sendEmail, renderEmailAr } from "@/lib/email/sendEmail";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
 import {
   aalFromAccessToken,
   adminMfaMode,
@@ -126,7 +127,8 @@ export async function recordStaffLogin(input: {
     seenSessions.add(sessionId);
     if (data !== true) return; // already recorded by another process
 
-    const email = input.user.email;
+    // Release 18: never the no-email placeholder (the row above is still written).
+    const email = realEmailOrNull(input.user.email);
     if (!email) return;
     const when = riyadhTime(new Date());
     const { html, text } = renderEmailAr({
@@ -162,7 +164,8 @@ export async function sendStaffSecurityNotice(
   heading: string,
   paragraph: string,
 ): Promise<void> {
-  if (!email) return;
+  const to = realEmailOrNull(email);
+  if (!to) return;
   try {
     let device = "جهاز غير معروف";
     let ip: string | null = null;
@@ -184,7 +187,7 @@ export async function sendStaffSecurityNotice(
       ],
       footer: ["أُرسلت هذه الرسالة تلقائياً لأن الحساب حساب إدارة."],
     });
-    await sendEmail({ to: email, subject: heading, text, html, tag: "admin_mfa_change" });
+    await sendEmail({ to, subject: heading, text, html, tag: "admin_mfa_change" });
   } catch (err) {
     console.error(`${LOG} security notice threw:`, err instanceof Error ? err.message : err);
   }
