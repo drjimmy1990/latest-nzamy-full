@@ -3,12 +3,15 @@
 -- placeholder (<uuid>@no-email.invalid) is allowed only for a lawyer, with a
 -- Saudi mobile no other account holds, while the WhatsApp sign-up switch is
 -- on; its profile keeps e-mail NULL; and the mobile + password sign-in finds
--- that account before its mobile is confirmed. N16 (final-review finding 1):
--- a CHANGE of number cannot move an e-mail-less account onto a number any
--- other account holds (trg_profiles_no_email_phone_change, 23505
+-- that account before its mobile is confirmed. N16 (final-review finding 1,
+-- narrowed by the coordinator's ruling): a CHANGE of number cannot move an
+-- e-mail-less account onto a number ANOTHER e-mail-less account holds
+-- UNCONFIRMED (trg_profiles_no_email_phone_change, 23505
 -- confirmed_phone_taken) — on the service path and from the account's own
--- session (the PostgREST PATCH); a free number, an unchanged number and every
--- e-mail account's move still pass.
+-- session (the PostgREST PATCH); a free number, an unchanged number, a number
+-- an e-mail account holds unconfirmed, a number confirmed elsewhere (no
+-- database guard refuses a plain change onto it; the resolver still answers
+-- its confirmed holder) and every e-mail account's move still pass.
 --
 -- The real sign-up path runs: insert auth.users → on_auth_user_created →
 -- handle_new_user (20260921_04) → insert public.profiles → the BEFORE INSERT
@@ -265,6 +268,9 @@ reset role;
 -- e-mail-less victim holds unconfirmed → the resolver would answer 'shared'
 -- and the victim (no e-mail, no WhatsApp reset before confirming, D-5) could
 -- no longer sign in. The victim here is N1b (+966512345601, unconfirmed).
+-- Only that holder (another e-mail-less account, unconfirmed — the one the
+-- resolver's unconfirmed case counts) is refused, so a refusal reveals
+-- nothing about any other holder (coordinator ruling).
 select pg_temp.expect('N16 setup: the mover, an e-mail-less lawyer on a free number (+966512345616)',
   pg_temp.signup('e1000000-0000-4000-8000-000000000016', 'e1000000-0000-4000-8000-000000000016@no-email.invalid',
                  pg_temp.lawyer('+966512345616')), 'ok');
@@ -308,14 +314,42 @@ set role service_role;
 select pg_temp.expect('N16d … and the mover signs in by its new number',
   (select public.phone_sign_in_target('+966512345618') ->> 'user_id'), 'e1000000-0000-4000-8000-000000000016');
 reset role;
--- the other holders also count, as in the sign-up guard: an e-mail account
--- holding it unconfirmed, or any account holding it confirmed
-select pg_temp.expect('N16a a number an e-mail account holds unconfirmed is refused too',
-  pg_temp.try_state($q$update public.profiles set phone = '+966512345605' where id = 'e1000000-0000-4000-8000-000000000016'$q$),
-  'refused:23505:confirmed_phone_taken');
-select pg_temp.expect('N16a a number confirmed on another account is refused too',
-  pg_temp.try_state($q$update public.profiles set phone = '+966512345606' where id = 'e1000000-0000-4000-8000-000000000016'$q$),
-  'refused:23505:confirmed_phone_taken');
+-- (f) the other holders are not this guard's business (and are not revealed by
+-- it): a number an e-mail account holds UNCONFIRMED is allowed — the resolver
+-- ignores that holder, so it then answers the mover alone
+select pg_temp.expect('N16f an e-mail-less account moving onto a number an e-mail account holds unconfirmed is allowed',
+  pg_temp.try_state($q$update public.profiles set phone = '+966512345605' where id = 'e1000000-0000-4000-8000-000000000016'$q$), 'ok');
+select pg_temp.expect('N16f … the number is changed, and the e-mail account keeps it too',
+  (select string_agg(id::text || '=' || phone, ',' order by id) from public.profiles where phone = '+966512345605'),
+  'e1000000-0000-4000-8000-000000000016=+966512345605,e1000000-0000-4000-8000-000000000051=+966512345605');
+set role service_role;
+select pg_temp.expect('N16f … and the resolver answers the mover (the only e-mail-less unconfirmed holder)',
+  (select public.phone_sign_in_target('+966512345605') ->> 'user_id'), 'e1000000-0000-4000-8000-000000000016');
+reset role;
+-- (g) a number CONFIRMED on another account: NO database guard refuses a plain
+-- change of number onto it — trg_phone_verified_guard (20261205_10) clears the
+-- mover's confirmation first, so trg_phone_verified_unique (20261208_50) and
+-- its index never see a second confirmation (l18_confirmed_phone_unique C4).
+-- The app refuses this move before it writes (confirmedPhoneTakenElsewhere in
+-- phone-otp start and PATCH /profile, confirmedPhone.test.ts). A direct PATCH
+-- lands harmlessly: the mover is unconfirmed, the resolver's confirmed search
+-- still answers the confirmed holder, and no code can confirm it for the mover.
+set role authenticated;
+select set_config('test.uid', 'e1000000-0000-4000-8000-000000000016', false);
+select pg_temp.expect('N16g from the mover''s own session, a number confirmed elsewhere is not refused by the database (as before)',
+  pg_temp.try_state($q$update public.profiles set phone = '+966512345606' where id = 'e1000000-0000-4000-8000-000000000016'$q$), 'ok');
+reset role;
+select set_config('test.uid', '', false);
+select pg_temp.expect('N16g … the mover holds it UNCONFIRMED',
+  (select phone || '|' || coalesce(phone_verified_at::text, '<null>') from public.profiles
+    where id = 'e1000000-0000-4000-8000-000000000016'), '+966512345606|<null>');
+set role service_role;
+select pg_temp.expect('N16g … and the resolver still answers the confirmed holder (nobody is locked out)',
+  (select public.phone_sign_in_target('+966512345606') ->> 'user_id'), 'e1000000-0000-4000-8000-000000000052');
+reset role;
+-- back to a free number for the cases below
+select pg_temp.expect('N16 the mover returns to a free number',
+  pg_temp.try_state($q$update public.profiles set phone = '+966512345618' where id = 'e1000000-0000-4000-8000-000000000016'$q$), 'ok');
 -- (c) an e-mail account moving onto the victim's number: unchanged, allowed
 select pg_temp.expect('N16c an e-mail account moving onto the number an e-mail-less account holds is still allowed',
   pg_temp.try_state($q$update public.profiles set phone = '+966512345601' where id = 'e1000000-0000-4000-8000-000000000061'$q$), 'ok');
@@ -445,10 +479,15 @@ alter table public.profiles disable trigger user;
 alter table auth.users disable trigger user;
 insert into auth.users (id, email) values
   ('e1000000-0000-4000-8000-000000000071', 'legacy.zero@example.test'),
-  ('e1000000-0000-4000-8000-000000000072', 'legacy.nine@example.test');
+  ('e1000000-0000-4000-8000-000000000072', 'legacy.nine@example.test'),
+  ('e1000000-0000-4000-8000-000000000073', 'e1000000-0000-4000-8000-000000000073@no-email.invalid'),
+  ('e1000000-0000-4000-8000-000000000074', 'e1000000-0000-4000-8000-000000000074@no-email.invalid');
 insert into public.profiles (id, user_type, display_name, email, phone) values
   ('e1000000-0000-4000-8000-000000000071', 'individual', 'ل', 'legacy.zero@example.test', '0512345671'),
-  ('e1000000-0000-4000-8000-000000000072', 'individual', 'ل', 'legacy.nine@example.test', '966512345672');
+  ('e1000000-0000-4000-8000-000000000072', 'individual', 'ل', 'legacy.nine@example.test', '966512345672'),
+  -- N16a: e-mail-less holders in the legacy spellings
+  ('e1000000-0000-4000-8000-000000000073', 'lawyer', 'ل', null, '0512345673'),
+  ('e1000000-0000-4000-8000-000000000074', 'lawyer', 'ل', null, '966512345674');
 alter table auth.users enable trigger user;
 alter table public.profiles enable trigger user;
 select pg_temp.expect('N5c a number stored as 05… elsewhere: refused',
@@ -458,11 +497,13 @@ select pg_temp.expect('N5c a number stored as 9665… elsewhere: refused',
   pg_temp.signup('e1000000-0000-4000-8000-000000000007', 'e1000000-0000-4000-8000-000000000007@no-email.invalid',
                  pg_temp.lawyer('+966512345672')), 'refused:no_email_signup_refused');
 select pg_temp.expect('N5c … and no account is created', pg_temp.account('e1000000-0000-4000-8000-000000000007'), 'absent');
-select pg_temp.expect('N16a an e-mail-less account moving onto a number stored as 05… elsewhere: refused',
-  pg_temp.try_state($q$update public.profiles set phone = '+966512345671' where id = 'e1000000-0000-4000-8000-000000000016'$q$),
+select pg_temp.expect('N16a an e-mail-less account moving onto a number another e-mail-less account stores as 05…: refused',
+  pg_temp.try_state($q$update public.profiles set phone = '+966512345673' where id = 'e1000000-0000-4000-8000-000000000016'$q$),
   'refused:23505:confirmed_phone_taken');
-select pg_temp.expect('N16a … stored as 9665… elsewhere: refused',
-  pg_temp.try_state($q$update public.profiles set phone = '+966512345672' where id = 'e1000000-0000-4000-8000-000000000016'$q$),
+select pg_temp.expect('N16a … stored as 9665…: refused',
+  pg_temp.try_state($q$update public.profiles set phone = '+966512345674' where id = 'e1000000-0000-4000-8000-000000000016'$q$),
   'refused:23505:confirmed_phone_taken');
+select pg_temp.expect('N16f … but an e-mail account''s legacy spelling (05…) is not this guard''s business',
+  pg_temp.try_state($q$update public.profiles set phone = '+966512345671' where id = 'e1000000-0000-4000-8000-000000000016'$q$), 'ok');
 
 do $$ begin raise notice 'lawyer_no_email_signup: ALL PASS'; end $$;

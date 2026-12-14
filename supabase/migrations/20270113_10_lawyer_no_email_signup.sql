@@ -41,8 +41,10 @@
 --      public.profiles (final-review finding 1: the guard above covers INSERT
 --      only). When an E-MAIL-LESS account (its auth.users e-mail is the
 --      placeholder) changes to a non-empty number, under the same per-number
---      lock, the number (folded to +9665…) must be on NO other profile, in any
---      of its three stored spellings, confirmed or not — otherwise raise 23505
+--      lock, the number (folded to +9665…) must not be held, in any of its
+--      three stored spellings, by ANOTHER e-mail-less account that has it
+--      UNCONFIRMED — exactly the holder the resolver's unconfirmed case counts
+--      (deleted accounts included, as there) — otherwise raise 23505
 --      «confirmed_phone_taken: …» (the app's existing matchers answer it with
 --      the neutral «phone_taken»: phone-otp «تغيير الرقم» maps any 23505, the
 --      profile route maps isConfirmedPhoneDbError → 409). It closes: sign up
@@ -51,9 +53,15 @@
 --      UPDATE grant on profiles.phone, 20261016_02) onto the number an
 --      e-mail-less victim holds unconfirmed → the resolver would answer
 --      'shared' and the victim (no e-mail, no WhatsApp reset before
---      confirming, D-5) could no longer sign in. NOT refused: a change to a
---      free number (the only fix for a mistyped one), an unchanged number, a
---      cleared number, and every move by an account with a real e-mail.
+--      confirming, D-5) could no longer sign in. Coordinator ruling: ONLY that
+--      holder, so a refusal reveals nothing about other holders. NOT refused
+--      here: a free number (the only fix for a mistyped one), an unchanged or
+--      cleared number, a number an e-mail account holds unconfirmed (the
+--      resolver ignores it), a number CONFIRMED elsewhere (the resolver's
+--      confirmed search answers its holder first; the app refuses that move
+--      before writing — confirmedPhoneTakenElsewhere; no database guard
+--      refuses a plain change onto it, 20261208_50 C4), and every move by an
+--      account with a real e-mail.
 --   3. public.phone_sign_in_target(text) — re-created; the whole body of
 --      20261208_20 is carried forward. ONE new case, only after the confirmed
 --      search found no account: a profile holding the number UNCONFIRMED whose
@@ -245,15 +253,19 @@ begin
     v := '+966' || pg_catalog.substr(v, 2);
   end if;
 
-  -- the number on no other account, confirmed or not, in any of its three spellings
-  -- (a value that is not a Saudi mobile is compared as written; the E.164 CHECK refuses it anyway)
+  -- refused only when ANOTHER e-mail-less account holds it UNCONFIRMED, in any of its three
+  -- spellings: the one holder the resolver's unconfirmed case counts (deleted ones too), so a
+  -- second one would make it answer 'shared'. Other holders are not revealed by this guard.
+  -- (A value that is not a Saudi mobile is compared as written; the E.164 CHECK refuses it anyway.)
   if exists (select 1
                from public.profiles p
               where p.id <> new.id
+                and p.phone_verified_at is null
                 and (p.phone = v
                      or (v ~ '^\+9665[0-9]{8}$'
-                         and p.phone in (pg_catalog.substr(v, 2), '0' || pg_catalog.substr(v, 5))))) then
-    raise exception 'confirmed_phone_taken: this mobile number is already on another account (an e-mail-less account cannot share it)'
+                         and p.phone in (pg_catalog.substr(v, 2), '0' || pg_catalog.substr(v, 5))))
+                and exists (select 1 from auth.users u where u.id = p.id and public.is_no_email(u.email))) then
+    raise exception 'confirmed_phone_taken: this mobile number is already on another account (two e-mail-less accounts cannot share it)'
       using errcode = '23505', constraint = 'no_email_phone_unique';
   end if;
   return new;
@@ -261,7 +273,7 @@ end
 $fn$;
 
 comment on function public.profiles_no_email_phone_change() is
-  '20270113_10 (release 18, final-review finding 1): BEFORE UPDATE OF phone on profiles (trg_profiles_no_email_phone_change) — an e-mail-less account (auth.users e-mail is the no-email placeholder) may not move onto a number any other profile holds, confirmed or not (+9665… / 9665… / 05… alike); raises 23505 confirmed_phone_taken. Unchanged, cleared and free numbers pass; accounts with a real e-mail are untouched. Under the per-number advisory lock; must stay VOLATILE.';
+  '20270113_10 (release 18, final-review finding 1): BEFORE UPDATE OF phone on profiles (trg_profiles_no_email_phone_change) — an e-mail-less account (auth.users e-mail is the no-email placeholder) may not move onto a number another e-mail-less account holds UNCONFIRMED (+9665… / 9665… / 05… alike) — the one holder the sign-in resolver''s unconfirmed case counts; raises 23505 confirmed_phone_taken. Other holders are not revealed; unchanged, cleared and free numbers pass; accounts with a real e-mail are untouched. Under the per-number advisory lock; must stay VOLATILE.';
 
 drop trigger if exists trg_profiles_no_email_phone_change on public.profiles;
 create trigger trg_profiles_no_email_phone_change
@@ -438,7 +450,7 @@ begin
   if missing <> '' then
     raise exception 'lawyer_no_email_signup verify FAILED:%', missing;
   end if;
-  raise notice 'lawyer_no_email_signup verify: OK — a placeholder sign-up is a lawyer with a free Saudi mobile while signup_phone_otp is on (profiles.email NULL); an e-mail-less account cannot change onto a number another account holds; an e-mail-less unconfirmed mobile signs in; all service_role only';
+  raise notice 'lawyer_no_email_signup verify: OK — a placeholder sign-up is a lawyer with a free Saudi mobile while signup_phone_otp is on (profiles.email NULL); an e-mail-less account cannot change onto a number another e-mail-less account holds unconfirmed; an e-mail-less unconfirmed mobile signs in; all service_role only';
 end
 $verify$;
 
