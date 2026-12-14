@@ -21,6 +21,11 @@ import { realEmailOrNull } from "@/lib/auth/noEmail";
  * suspended account cannot sign in. The suspension e-mail links here. The
  * answer never says whether the e-mail is an account.
  *
+ * Release 18 (optional lawyer e-mail): the one field takes the e-mail OR the
+ * mobile on file («البريد الإلكتروني أو رقم الجوال», read as /login reads it),
+ * so a lawyer with no e-mail can appeal too. A text input: type="email" would
+ * block a number before sendAppeal runs. The state keeps its `email` name.
+ *
  * Not a PROTECTED prefix, so the proxy never redirects it (no loop).
  */
 export default function AccountSuspendedPage() {
@@ -65,7 +70,7 @@ export default function AccountSuspendedPage() {
   const sendAppeal = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
-    const check = parseAppeal({ email, message });
+    const check = parseAppeal({ identifier: email, message });
     if (!check.ok) {
       setNotice({ ok: false, text: check.error });
       return;
@@ -75,7 +80,7 @@ export default function AccountSuspendedPage() {
       const res = await fetch("/api/v1/suspension-appeal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: check.email, message: check.message }),
+        body: JSON.stringify({ identifier: check.kind === "email" ? check.email : check.phone, message: check.message }),
       });
       const json = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
       if (!res.ok) {
@@ -132,13 +137,14 @@ export default function AccountSuspendedPage() {
             إن رأيت أن الإيقاف في غير محله فاكتب اعتراضك، وستراجعه الإدارة وتردّ عليك على بريد حسابك.
           </p>
           <label className="block text-[13px] font-semibold text-slate-700 dark:text-zinc-300">
-            بريد الحساب الإلكتروني
+            البريد الإلكتروني أو رقم الجوال
             <input
-              type="email"
+              type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               dir="ltr"
-              autoComplete="email"
+              autoComplete="username"
+              inputMode="email"
               className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100"
             />
           </label>

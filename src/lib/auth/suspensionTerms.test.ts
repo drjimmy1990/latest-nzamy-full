@@ -127,6 +127,7 @@ test("isSuspendedUser: a copy whose `until` has passed no longer suspends; one w
 test("parseAppeal: an e-mail (lower-cased) and 10..3000 characters", () => {
   assert.deepEqual(parseAppeal({ email: " A@B.co ", message: "  أعترض على الإيقاف لأنه خطأ  " }), {
     ok: true,
+    kind: "email", // release 18: the result is a union (email | phone); this body's rules are unchanged
     email: "a@b.co",
     message: "أعترض على الإيقاف لأنه خطأ",
   });

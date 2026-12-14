@@ -7,9 +7,12 @@
  * same `until`, and /api/v1/cron/suspension-lift lifts it (and gives the
  * frozen days back) once it has passed.
  *
- * Pure, with no imports, so the routes, the admin dialog (a client component)
- * and `node --test` share one copy of the rules.
+ * Pure, so the routes, the admin dialog (a client component) and
+ * `node --test` share one copy of the rules. Its only imports (release 18) are
+ * the pure, client-safe login-field and no-email helpers, as relative ".ts".
  */
+import { classifyLoginInput, loginInputMessage } from "./loginIdentifierInput.ts";
+import { isNoEmailAddress } from "./noEmail.ts";
 
 export type SuspensionTemplate = "72h" | "14d" | "7d" | "custom";
 
@@ -144,18 +147,52 @@ export const APPEAL_AR = {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type AppealResult = { ok: true; email: string; message: string } | { ok: false; error: string };
+export type AppealResult =
+  | { ok: true; kind: "email"; email: string; message: string }
+  /** A Saudi mobile in E.164 (+9665XXXXXXXX). */
+  | { ok: true; kind: "phone"; phone: string; message: string }
+  | { ok: false; error: string };
 
-/** `{ email, message }` from the public appeal form. The e-mail is lower-cased. */
+/** The message rules (10..3000 characters, trimmed): the error, or null. */
+function appealMessageError(message: string): string | null {
+  if (message.length < APPEAL_MESSAGE_MIN) return APPEAL_AR.short;
+  if (message.length > APPEAL_MESSAGE_MAX) return APPEAL_AR.long;
+  return null;
+}
+
+/**
+ * The public appeal form's body. Release 18 (optional lawyer e-mail): the
+ * form sends ONE «البريد الإلكتروني أو رقم الجوال» value as `identifier` — an
+ * e-mail (lower-cased) or a Saudi mobile (E.164), read by classifyLoginInput
+ * exactly as /login reads it — so a lawyer with no e-mail can appeal with the
+ * mobile on file; a refusal there uses the login field's sentences. The older
+ * `{ email, message }` body keeps its old rules and sentences unchanged. On
+ * both, the no-email placeholder (`…@no-email.invalid`) is refused as a bad
+ * e-mail: it is never an account's real address.
+ */
 export function parseAppeal(input: unknown): AppealResult {
   const src = isRecord(input) ? input : {};
-  const email = typeof src.email === "string" ? src.email.trim().toLowerCase() : "";
   const message = typeof src.message === "string" ? src.message.trim() : "";
+  if (typeof src.identifier === "string") {
+    const typed = classifyLoginInput(src.identifier);
+    if (!typed.ok) return { ok: false, error: loginInputMessage(typed, true) };
+    if (typed.kind === "email" && isNoEmailAddress(typed.value)) {
+      return { ok: false, error: loginInputMessage({ ok: false, reason: "email" }, true) };
+    }
+    const messageError = appealMessageError(message);
+    if (messageError) return { ok: false, error: messageError };
+    return typed.kind === "email"
+      ? { ok: true, kind: "email", email: typed.value, message }
+      : { ok: true, kind: "phone", phone: typed.value, message };
+  }
+  const email = typeof src.email === "string" ? src.email.trim().toLowerCase() : "";
   if (!email || !message) return { ok: false, error: APPEAL_AR.required };
-  if (email.length > 320 || !EMAIL_RE.test(email)) return { ok: false, error: APPEAL_AR.badEmail };
-  if (message.length < APPEAL_MESSAGE_MIN) return { ok: false, error: APPEAL_AR.short };
-  if (message.length > APPEAL_MESSAGE_MAX) return { ok: false, error: APPEAL_AR.long };
-  return { ok: true, email, message };
+  if (email.length > 320 || !EMAIL_RE.test(email) || isNoEmailAddress(email)) {
+    return { ok: false, error: APPEAL_AR.badEmail };
+  }
+  const messageError = appealMessageError(message);
+  if (messageError) return { ok: false, error: messageError };
+  return { ok: true, kind: "email", email, message };
 }
 
 export type AppealStatus = "new" | "rejected" | "lifted" | "ended";
