@@ -25,6 +25,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { isPhoneGatedApiPath } from "../phoneOtp/phoneOtpRules.ts";
+
 const SRC = join(import.meta.dirname, "..", "..");
 
 /** Block comments, JSX comments and whole-line `//` comments out. */
@@ -163,4 +165,11 @@ test("ProfileTab: the Task 5 e-mail field is unchanged (read-only, the no-email 
   const s = read("app/settings/components/tabs/ProfileTab.tsx");
   assert.match(s, /const shownVal = field\.key === "email" \? realEmailOrNull\(val\) \?\? "" : val;/);
   assert.match(s, /noEmail \? NO_EMAIL_LABEL_AR/);
+});
+
+// ── the phone gate ──────────────────────────────────────────────────────────
+test("both routes are held by the phone gate: only an account with a confirmed mobile reaches them", () => {
+  for (const path of ["/api/v1/account/email/start", "/api/v1/account/email/verify"]) {
+    assert.equal(isPhoneGatedApiPath(path), true, path);
+  }
 });
