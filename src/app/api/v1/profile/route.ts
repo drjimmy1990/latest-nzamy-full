@@ -34,7 +34,7 @@ import { normalizeCrNumber, isLegalRepCapacity } from "@/app/register/client/com
 import { isAuthUnavailable, authUnavailableResponse, frozenAccountResponse } from "@/lib/auth/apiAuth";
 import { profilePhoneDecision } from "./_phone";
 import { isVerifiedPhoneDbError, VERIFIED_PHONE_PROFILE_REFUSAL_AR } from "@/lib/lawyerSignup/verifiedPhone";
-import { confirmedPhoneTakenElsewhere, PHONE_TAKEN_AR, PHONE_TAKEN_CODE, PROFILE_PHONE_CHANGE_LIMIT } from "@/lib/phoneOtp/confirmedPhone";
+import { confirmedPhoneTakenElsewhere, isConfirmedPhoneDbError, PHONE_TAKEN_AR, PHONE_TAKEN_CODE, PROFILE_PHONE_CHANGE_LIMIT } from "@/lib/phoneOtp/confirmedPhone";
 import { rateLimit } from "@/lib/rateLimit";
 import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 import { licenceFormatIssue, normaliseLicence } from "@/lib/lawyerSignup/licenceFormat";
@@ -912,6 +912,12 @@ export async function PATCH(request: Request) {
       // another verified account holds.
       if (isVerifiedPhoneDbError(error)) {
         return NextResponse.json({ error: VERIFIED_PHONE_PROFILE_REFUSAL_AR, field: "phone", code: PHONE_TAKEN_CODE }, { status: 409 });
+      }
+      // Release 18 (20270113_10 trg_profiles_no_email_phone_change): an
+      // e-mail-less account moving onto a number another account holds — or a
+      // second confirmation (20261208_50). The same neutral answer, not a 500.
+      if (isConfirmedPhoneDbError(error)) {
+        return NextResponse.json({ error: PHONE_TAKEN_AR, field: "phone", code: PHONE_TAKEN_CODE }, { status: 409 });
       }
       console.error("[api/v1/profile] profiles update failed:", error.message);
       return NextResponse.json({ error: AR.saveFailed }, { status: 500 });

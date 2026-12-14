@@ -10897,6 +10897,19 @@ select 'lawyer_no_email_signup: phone_sign_in_target also finds the one e-mail-l
        coalesce(position('public.is_no_email(' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_sign_in_target(text)'))) > 0
                 and position('''shared''' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_sign_in_target(text)'))) > 0
                 and position('phone_verified_at is not null' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_sign_in_target(text)'))) > 0, false) as ok;
+select 'lawyer_no_email_signup: an e-mail-less account cannot change onto a number another account holds — trg_profiles_no_email_phone_change (BEFORE UPDATE row trigger on profiles) runs profiles_no_email_phone_change, SECURITY DEFINER with an empty search_path, no session may run it, per-number lock, 23505 confirmed_phone_taken (run 20270113_10)' as check,
+       coalesce((select p.prosecdef
+                        and p.proconfig @> array['search_path=""']
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.profiles_no_email_phone_change()')), false)
+       and coalesce(exists (select 1 from pg_catalog.pg_trigger tg
+                             where tg.tgrelid = 'public.profiles'::regclass and tg.tgname = 'trg_profiles_no_email_phone_change'
+                               and tg.tgenabled <> 'D' and not tg.tgisinternal and (tg.tgtype & 19) = 19
+                               and tg.tgfoid = to_regprocedure('public.profiles_no_email_phone_change()')), false)
+       and coalesce(position('pg_advisory_xact_lock' in pg_catalog.pg_get_functiondef(to_regprocedure('public.profiles_no_email_phone_change()'))) > 0
+                and position('confirmed_phone_taken' in pg_catalog.pg_get_functiondef(to_regprocedure('public.profiles_no_email_phone_change()'))) > 0, false) as ok;
 -- <<< verify:lawyer_no_email_signup
 
 -- >>> verify:account_email_add (release 18, the «مؤجل» half: an e-mail-less lawyer adds an e-mail later, confirmed by a code)

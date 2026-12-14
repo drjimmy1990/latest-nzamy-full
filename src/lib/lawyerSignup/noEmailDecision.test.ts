@@ -95,3 +95,18 @@ test("service.ts: evaluate() uses the channel rule, and the masked placeholder n
   assert.match(s, /import \{ emailCodeChannelAvailable \} from "\.\/emailCodeChannel\.ts";/);
   assert.match(s, /import \{ isNoEmailAddress \} from "\.\.\/auth\/noEmail\.ts";/);
 });
+
+// Final-review finding 3: a hand-made POST to the e-mail-code start must not
+// create a challenge for the placeholder either (the panel never offers it).
+test("service.ts: startEmailOtp refuses the placeholder early — 'unavailable', no challenge row, nothing sent", () => {
+  const s = code("src/lib/lawyerSignup/service.ts");
+  const from = s.indexOf("export async function startEmailOtp");
+  const fn = s.slice(from, s.indexOf("export type VerifyOutcome", from));
+  assert.ok(from > 0 && fn.length > 0, "startEmailOtp is found");
+  assert.match(fn, /if \(isNoEmailAddress\(email\)\) return \{ ok: false, reason: "unavailable" \};/);
+  const check = fn.indexOf("isNoEmailAddress(email)");
+  assert.ok(check < fn.indexOf("readRow("), "before the row is read");
+  assert.ok(check < fn.indexOf("issueAndSend("), "before a challenge is issued or anything is sent");
+  // the same outcome as an account with no address / the channel off
+  assert.match(fn, /if \(!email\) return \{ ok: false, reason: "unavailable" \};/);
+});

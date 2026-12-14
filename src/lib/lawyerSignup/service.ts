@@ -469,6 +469,9 @@ export async function startEmailOtp(svc: Svc, user: User): Promise<StartOutcome>
   const config = cfg();
   const email = (user.email ?? "").trim();
   if (!email) return { ok: false, reason: "unavailable" };
+  // Release 18: an e-mail-less lawyer's account e-mail is the no-email
+  // placeholder — no channel (as with no address): no challenge, nothing sent.
+  if (isNoEmailAddress(email)) return { ok: false, reason: "unavailable" };
   if (isThrowawayEmail(email)) return { ok: false, reason: "throwaway" };
   const row = await readRow(svc, user.id);
   if (row?.email_otp_verified_at) return { ok: false, reason: "already" };

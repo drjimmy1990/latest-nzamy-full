@@ -37,6 +37,23 @@
 --      trg_signup_phone_guard, so it takes the lock itself (twice in one
 --      transaction is harmless). Two e-mail-less sign-ups with one number at
 --      the same moment: the second waits on the lock, then sees the first.
+--   2b. trg_profiles_no_email_phone_change — BEFORE UPDATE OF phone on
+--      public.profiles (final-review finding 1: the guard above covers INSERT
+--      only). When an E-MAIL-LESS account (its auth.users e-mail is the
+--      placeholder) changes to a non-empty number, under the same per-number
+--      lock, the number (folded to +9665…) must be on NO other profile, in any
+--      of its three stored spellings, confirmed or not — otherwise raise 23505
+--      «confirmed_phone_taken: …» (the app's existing matchers answer it with
+--      the neutral «phone_taken»: phone-otp «تغيير الرقم» maps any 23505, the
+--      profile route maps isConfirmedPhoneDbError → 409). It closes: sign up
+--      e-mail-less with a free number, then move (phone-otp, the profile
+--      route, or a direct PostgREST PATCH — authenticated holds the column
+--      UPDATE grant on profiles.phone, 20261016_02) onto the number an
+--      e-mail-less victim holds unconfirmed → the resolver would answer
+--      'shared' and the victim (no e-mail, no WhatsApp reset before
+--      confirming, D-5) could no longer sign in. NOT refused: a change to a
+--      free number (the only fix for a mistyped one), an unchanged number, a
+--      cleared number, and every move by an account with a real e-mail.
 --   3. public.phone_sign_in_target(text) — re-created; the whole body of
 --      20261208_20 is carried forward. ONE new case, only after the confirmed
 --      search found no account: a profile holding the number UNCONFIRMED whose
@@ -52,9 +69,10 @@
 --      unconfirmed number never gets a reset — pw_reset_target still answers
 --      no_confirmed_phone for it.
 --   4. Verify block — RAISES unless all of the above holds.
---   All three functions: SECURITY DEFINER, empty search_path; no session
+--   All four functions: SECURITY DEFINER, empty search_path; no session
 --   (anon / authenticated) may execute them; the service role keeps the
---   resolver and is_no_email.
+--   resolver and is_no_email. Both guards stay VOLATILE: after the lock, the
+--   next statement takes a fresh snapshot and sees a first racer's row.
 --
 -- ⚠ Re-running 20261208_20 after this file puts the old resolver back and the
 --   e-mail-less lawyer can no longer sign in by mobile before confirming it.
@@ -73,6 +91,8 @@
 -- DATA: none. No row is read for change, changed or deleted.
 -- SAFE TO RE-RUN: yes (create or replace / drop trigger if exists).
 -- ROLLBACK (re-run 20261208_20 for the old resolver):
+--   drop trigger if exists trg_profiles_no_email_phone_change on public.profiles;
+--   drop function if exists public.profiles_no_email_phone_change();
 --   drop trigger if exists trg_profiles_no_email_signup on public.profiles;
 --   drop function if exists public.profiles_no_email_signup();
 --   -- then run 20261208_20_phone_sign_in_resolver.sql again, and only then:
@@ -138,6 +158,7 @@ comment on function public.is_no_email(text) is
 create or replace function public.profiles_no_email_signup()
 returns trigger
 language plpgsql
+volatile
 security definer
 set search_path = ''
 as $fn$
@@ -147,6 +168,7 @@ begin
   if not public.is_no_email(new.email) then
     return new;
   end if;
+  -- Must stay VOLATILE: its race safety needs a fresh snapshot after the lock (a second racer then sees the first's row).
   -- one lock per number whatever its spelling (the same key as signup_phone_guard, 20261215_41)
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('confirmed_phone:' || pg_catalog.right(pg_catalog.btrim(new.phone), 9), 0));
 
@@ -191,6 +213,60 @@ drop trigger if exists trg_profiles_no_email_signup on public.profiles;
 create trigger trg_profiles_no_email_signup
   before insert on public.profiles
   for each row execute function public.profiles_no_email_signup();
+
+-- ── 2b. the guard on a change of number ─────────────────────────────────────
+create or replace function public.profiles_no_email_phone_change()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $fn$
+declare
+  v text;
+begin
+  -- the number did not change, or was cleared: nothing to guard
+  if new.phone is not distinct from old.phone or coalesce(pg_catalog.btrim(new.phone), '') = '' then
+    return new;
+  end if;
+  -- only an e-mail-less account (its GoTrue address is the no-email placeholder)
+  if not exists (select 1 from auth.users u where u.id = new.id and public.is_no_email(u.email)) then
+    return new;
+  end if;
+  -- Must stay VOLATILE: its race safety needs a fresh snapshot after the lock (a second racer then sees the first's row).
+  -- one lock per number whatever its spelling (the same key as the sign-up guard above and signup_phone_guard)
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('confirmed_phone:' || pg_catalog.right(pg_catalog.btrim(new.phone), 9), 0));
+
+  -- fold the three spellings to +9665XXXXXXXX, as the sign-up guard does
+  v := pg_catalog.btrim(new.phone);
+  if v ~ '^9665[0-9]{8}$' then
+    v := '+' || v;
+  elsif v ~ '^05[0-9]{8}$' then
+    v := '+966' || pg_catalog.substr(v, 2);
+  end if;
+
+  -- the number on no other account, confirmed or not, in any of its three spellings
+  -- (a value that is not a Saudi mobile is compared as written; the E.164 CHECK refuses it anyway)
+  if exists (select 1
+               from public.profiles p
+              where p.id <> new.id
+                and (p.phone = v
+                     or (v ~ '^\+9665[0-9]{8}$'
+                         and p.phone in (pg_catalog.substr(v, 2), '0' || pg_catalog.substr(v, 5))))) then
+    raise exception 'confirmed_phone_taken: this mobile number is already on another account (an e-mail-less account cannot share it)'
+      using errcode = '23505', constraint = 'no_email_phone_unique';
+  end if;
+  return new;
+end
+$fn$;
+
+comment on function public.profiles_no_email_phone_change() is
+  '20270113_10 (release 18, final-review finding 1): BEFORE UPDATE OF phone on profiles (trg_profiles_no_email_phone_change) — an e-mail-less account (auth.users e-mail is the no-email placeholder) may not move onto a number any other profile holds, confirmed or not (+9665… / 9665… / 05… alike); raises 23505 confirmed_phone_taken. Unchanged, cleared and free numbers pass; accounts with a real e-mail are untouched. Under the per-number advisory lock; must stay VOLATILE.';
+
+drop trigger if exists trg_profiles_no_email_phone_change on public.profiles;
+create trigger trg_profiles_no_email_phone_change
+  before update of phone on public.profiles
+  for each row execute function public.profiles_no_email_phone_change();
 
 -- ── 3. the resolver: one new case after the confirmed search ────────────────
 create or replace function public.phone_sign_in_target(p_phone text)
@@ -273,6 +349,7 @@ begin
   foreach f in array array[
     'public.is_no_email(text)',
     'public.profiles_no_email_signup()',
+    'public.profiles_no_email_phone_change()',
     'public.phone_sign_in_target(text)'] loop
     execute pg_catalog.format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
@@ -287,11 +364,13 @@ declare
   missing text := '';
   f text;
   v_guard text;
+  v_move text;
   v_resolver text;
 begin
   foreach f in array array[
     'public.is_no_email(text)',
     'public.profiles_no_email_signup()',
+    'public.profiles_no_email_phone_change()',
     'public.phone_sign_in_target(text)'] loop
     if to_regprocedure(f) is null then
       raise exception 'lawyer_no_email_signup verify FAILED: % is missing', f;
@@ -333,6 +412,21 @@ begin
     missing := missing || ' the guard does not take the per-number lock before its checks;';
   end if;
 
+  -- the guard on a change of number: a BEFORE UPDATE row trigger (19 = ROW | BEFORE | UPDATE)
+  if not exists (select 1 from pg_catalog.pg_trigger
+                  where tgrelid = 'public.profiles'::regclass and tgname = 'trg_profiles_no_email_phone_change'
+                    and tgenabled <> 'D' and not tgisinternal and (tgtype & 19) = 19
+                    and tgfoid = to_regprocedure('public.profiles_no_email_phone_change()')) then
+    missing := missing || ' trg_profiles_no_email_phone_change is not a BEFORE UPDATE row trigger on public.profiles;';
+  end if;
+  v_move := pg_catalog.pg_get_functiondef('public.profiles_no_email_phone_change()'::regprocedure);
+  if position('pg_advisory_xact_lock' in v_move) = 0
+     or position('pg_advisory_xact_lock' in v_move) > position('confirmed_phone_taken' in v_move)
+     or position('public.is_no_email(' in v_move) = 0
+     or position('23505' in v_move) = 0 then
+    missing := missing || ' the phone-change guard does not take the per-number lock before refusing 23505 confirmed_phone_taken for an e-mail-less account;';
+  end if;
+
   v_resolver := pg_catalog.pg_get_functiondef('public.phone_sign_in_target(text)'::regprocedure);
   if position('public.is_no_email(' in v_resolver) = 0 then
     missing := missing || ' phone_sign_in_target lacks the e-mail-less unconfirmed case;';
@@ -344,7 +438,7 @@ begin
   if missing <> '' then
     raise exception 'lawyer_no_email_signup verify FAILED:%', missing;
   end if;
-  raise notice 'lawyer_no_email_signup verify: OK — a placeholder sign-up is a lawyer with a free Saudi mobile while signup_phone_otp is on (profiles.email NULL); an e-mail-less unconfirmed mobile signs in; all service_role only';
+  raise notice 'lawyer_no_email_signup verify: OK — a placeholder sign-up is a lawyer with a free Saudi mobile while signup_phone_otp is on (profiles.email NULL); an e-mail-less account cannot change onto a number another account holds; an e-mail-less unconfirmed mobile signs in; all service_role only';
 end
 $verify$;
 
