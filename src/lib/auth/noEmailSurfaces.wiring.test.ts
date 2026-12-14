@@ -76,6 +76,15 @@ test("ProfileTab: the e-mail field reads through realEmailOrNull and shows the l
   );
 });
 
+// Moved here from src/lib/account/emailAdd.wiring.test.ts (Task 6 fix round 1):
+// the add-e-mail card (release 18, «مؤجل») sits beside this field and must
+// leave it exactly as Task 5 made it — read-only, never the placeholder.
+test("ProfileTab: the add-e-mail card leaves the read-only e-mail field as Task 5 made it", () => {
+  const s = read("app/settings/components/tabs/ProfileTab.tsx");
+  assert.match(s, /const shownVal = field\.key === "email" \? realEmailOrNull\(val\) \?\? "" : val;/);
+  assert.match(s, /noEmail \? NO_EMAIL_LABEL_AR/);
+});
+
 // ── admin › users list (API) ────────────────────────────────────────────────
 test("admin/users GET: the row's e-mail goes out through realEmailOrNull", () => {
   const s = read("app/api/v1/admin/users/route.ts");

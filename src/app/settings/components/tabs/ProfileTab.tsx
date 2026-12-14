@@ -104,6 +104,16 @@ function AddEmailCard({ onAdded }: { onAdded: (email: string) => void }) {
   const [message, setMessage] = useState<string | null>(null);
   const [added, setAdded] = useState("");
 
+  // The login e-mail is the new address now (or already was): a fresh token
+  // carries it, every useUser() caller re-reads the session, «done».
+  const finish = async (email: string) => {
+    await createClient().auth.refreshSession().catch(() => null);
+    await refreshUserSession().catch(() => undefined);
+    setAdded(email);
+    setStep("done");
+    onAdded(email);
+  };
+
   // Also the «إعادة إرسال الرمز» link: a new code to the same address.
   const sendCode = async () => {
     if (busy) return;
@@ -115,7 +125,13 @@ function AddEmailCard({ onAdded }: { onAdded: (email: string) => void }) {
     setBusy(true);
     setMessage(null);
     try {
-      await apiMutate<{ ok: boolean }>("/api/v1/account/email/start", "POST", { email: typed });
+      const res = await apiMutate<{ ok: boolean; email?: string }>("/api/v1/account/email/start", "POST", { email: typed });
+      // Fix round 1 (I2): the login e-mail was already real and the server
+      // only repaired profiles.email — nothing to confirm, the card is done.
+      if (typeof res?.email === "string" && res.email) {
+        await finish(res.email);
+        return;
+      }
       setCode("");
       setStep("code");
     } catch (err) {
@@ -131,14 +147,7 @@ function AddEmailCard({ onAdded }: { onAdded: (email: string) => void }) {
     setMessage(null);
     try {
       const res = await apiMutate<{ ok: boolean; email?: string }>("/api/v1/account/email/verify", "POST", { code });
-      const email = typeof res?.email === "string" && res.email ? res.email : address.trim().toLowerCase();
-      // The login e-mail changed on the server: a fresh token carries it, and
-      // every useUser() caller re-reads the session.
-      await createClient().auth.refreshSession().catch(() => null);
-      await refreshUserSession().catch(() => undefined);
-      setAdded(email);
-      setStep("done");
-      onAdded(email);
+      await finish(typeof res?.email === "string" && res.email ? res.email : address.trim().toLowerCase());
     } catch (err) {
       setMessage(arabicOr(err, EMAIL_ADD_FAILED_AR));
     } finally {

@@ -9,7 +9,11 @@
  *     e-mail is never touched;
  *   - ANY error from the login e-mail update → 409 when the address is taken
  *     now, else 500 — and profiles.email is never written;
- *   - success writes profiles.email after the login e-mail, never before.
+ *   - success writes profiles.email after the login e-mail, never before;
+ *   - fix round 1: an update that errored but LANDED on the user's own GoTrue
+ *     row is a success (never «taken by another account»); a session whose
+ *     GoTrue e-mail is already real while profiles.email is NULL is repaired
+ *     (start and verify both), so nobody is stuck behind a 403.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -72,6 +76,16 @@ function fakeDeps(over: Partial<EmailAddDeps> = {}): { deps: EmailAddDeps; calls
       calls.push({ kind: "writeProfileEmail", args: [userId, email] });
       return true;
     },
+    // GoTrue's own row of the user: still the placeholder unless a test says otherwise.
+    loginEmailOf: async (userId) => {
+      calls.push({ kind: "loginEmailOf", args: userId });
+      return PLACEHOLDER;
+    },
+    // profiles.email of the user: NULL (the e-mail-less state) unless a test says otherwise.
+    profileEmailOf: async (userId) => {
+      calls.push({ kind: "profileEmailOf", args: userId });
+      return null;
+    },
     log: (m) => logs.push(m),
     ...over,
   };
@@ -107,13 +121,25 @@ test("cleanNewEmail: trimmed and lower-cased; the placeholder, the phone sink, a
 });
 
 // ── start ───────────────────────────────────────────────────────────────────
-test("start: an account that has an e-mail is 403 and nothing is called", async () => {
-  for (const email of ["lawyer@example.com", null, undefined, ""]) {
+test("start: an account that has an e-mail (profiles too) is 403; only its profile e-mail is read", async () => {
+  const { deps, calls } = fakeDeps({
+    profileEmailOf: async (userId) => {
+      calls.push({ kind: "profileEmailOf", args: userId });
+      return "lawyer@example.com";
+    },
+  });
+  const r = await startEmailAdd(deps, { id: USER, email: "lawyer@example.com" }, "new.a@example.com");
+  assert.equal(r.status, 403);
+  assert.equal(r.body.ok, false);
+  assert.match(String(r.body.error), /[؀-ۿ]/);
+  assert.deepEqual(kinds(calls), ["profileEmailOf"]);
+});
+
+test("start: a session without a usable e-mail (and not the placeholder) is 403 and nothing is called", async () => {
+  for (const email of [null, undefined, "", "x@phone-sign-in.invalid"]) {
     const { deps, calls } = fakeDeps();
     const r = await startEmailAdd(deps, { id: USER, email }, "new.a@example.com");
     assert.equal(r.status, 403, String(email));
-    assert.equal(r.body.ok, false);
-    assert.match(String(r.body.error), /[؀-ۿ]/);
     assert.deepEqual(calls, []);
   }
 });
@@ -225,11 +251,16 @@ test("start: a failed send → 503 «تعذّر إرسال الرمز…»; the 
 });
 
 // ── verify ──────────────────────────────────────────────────────────────────
-test("verify: an account that has an e-mail is 403 and nothing is called", async () => {
-  const { deps, calls } = fakeDeps();
+test("verify: an account that has an e-mail (profiles too) is 403; only its profile e-mail is read", async () => {
+  const { deps, calls } = fakeDeps({
+    profileEmailOf: async (userId) => {
+      calls.push({ kind: "profileEmailOf", args: userId });
+      return "lawyer@example.com";
+    },
+  });
   const r = await verifyEmailAdd(deps, { id: USER, email: "lawyer@example.com" }, CODE);
   assert.equal(r.status, 403);
-  assert.deepEqual(calls, []);
+  assert.deepEqual(kinds(calls), ["profileEmailOf"]);
 });
 
 test("verify: not six digits → 400 «الرمز ستة أرقام», nothing called; Arabic digits accepted", async () => {
@@ -283,7 +314,7 @@ test("verify: an address taken before the update → 409 «هذا البريد �
   assert.deepEqual(kinds(calls), ["verify", "taken"]);
 });
 
-test("verify: ANY update error → 409 when the address is taken now, else 500; profiles.email never written", async () => {
+test("verify: ANY update error, own row still the placeholder → 409 when taken now (another account), else 500; profiles.email never written", async () => {
   for (const takenNow of [true, false]) {
     for (const failure of ["returns", "throws"] as const) {
       let takenAsked = 0;
@@ -304,7 +335,7 @@ test("verify: ANY update error → 409 when the address is taken now, else 500; 
       assert.equal(r.body.ok, false);
       if (takenNow) assert.equal(r.body.error, EMAIL_TAKEN_AR);
       else assert.match(String(r.body.error), /[؀-ۿ]/);
-      assert.deepEqual(kinds(calls), ["verify", "taken", "updateLoginEmail", "taken"]);
+      assert.deepEqual(kinds(calls), ["verify", "taken", "updateLoginEmail", "loginEmailOf", "taken"]);
     }
   }
 });
@@ -360,6 +391,7 @@ test("verify: profiles.email failing after the login e-mail changed → retried 
   assert.equal(writes, 2);
   assert.equal(logs.length, 1);
   assert.ok(!logs[0].includes("new.a@example.com"));
+  assert.ok(logs[0].includes(USER), "the log names the user (never the address)");
 });
 
 test("verify: a stored address that is no longer usable is never handed to GoTrue (500)", async () => {
@@ -368,3 +400,133 @@ test("verify: a stored address that is no longer usable is never handed to GoTru
   assert.equal(r.status, 500);
   assert.ok(!kinds(calls).includes("updateLoginEmail"));
 });
+
+// ── fix round 1, I1: the update errored but committed on the user's own row ──
+test("I1 verify: update errored (returned or thrown) but landed on OUR row → 200, profiles.email written, never «taken»", async () => {
+  for (const failure of ["returns", "throws"] as const) {
+    let takenAsked = 0;
+    const { deps, calls } = fakeDeps({
+      // email_add_taken has no self-exclusion: once OUR row holds the address it says true
+      taken: async (email) => {
+        calls.push({ kind: "taken", args: email });
+        takenAsked += 1;
+        return takenAsked > 1;
+      },
+      updateLoginEmail: async (userId, email) => {
+        calls.push({ kind: "updateLoginEmail", args: [userId, email] });
+        if (failure === "throws") throw new Error("fetch failed");
+        return { ok: false, code: "504" }; // a gateway timeout after GoTrue committed
+      },
+      loginEmailOf: async (userId) => {
+        calls.push({ kind: "loginEmailOf", args: userId });
+        return " New.A@Example.com "; // GoTrue's row holds the new address
+      },
+    });
+    const r = await verifyEmailAdd(deps, EMAILLESS, CODE);
+    assert.equal(r.status, 200, failure);
+    assert.deepEqual(r.body, { ok: true, email: "new.a@example.com" });
+    assert.deepEqual(kinds(calls), ["verify", "taken", "updateLoginEmail", "loginEmailOf", "writeProfileEmail"]);
+    assert.deepEqual(calls[4].args, [USER, "new.a@example.com"]);
+  }
+});
+
+test("I1 verify: update errored and ANOTHER account holds the address → 409 «هذا البريد مسجّل لحساب آخر.», nothing written", async () => {
+  let takenAsked = 0;
+  const { deps, calls } = fakeDeps({
+    taken: async (email) => {
+      calls.push({ kind: "taken", args: email });
+      takenAsked += 1;
+      return takenAsked > 1;
+    },
+    updateLoginEmail: async () => ({ ok: false, code: "unexpected_failure" }),
+    loginEmailOf: async (userId) => {
+      calls.push({ kind: "loginEmailOf", args: userId });
+      return PLACEHOLDER;
+    },
+  });
+  const r = await verifyEmailAdd(deps, EMAILLESS, CODE);
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, EMAIL_TAKEN_AR);
+  assert.ok(!kinds(calls).includes("writeProfileEmail"));
+});
+
+test("I1 verify: update errored and our own row cannot be read → 500 (never a guessed «taken»), nothing written", async () => {
+  const { deps, calls } = fakeDeps({
+    taken: async (email) => {
+      calls.push({ kind: "taken", args: email });
+      return calls.filter((c) => c.kind === "taken").length > 1; // would say taken if asked again
+    },
+    updateLoginEmail: async (userId, email) => {
+      calls.push({ kind: "updateLoginEmail", args: [userId, email] });
+      return { ok: false, code: "500" };
+    },
+    loginEmailOf: async (userId) => {
+      calls.push({ kind: "loginEmailOf", args: userId });
+      throw new Error("getUserById failed: 500");
+    },
+  });
+  const r = await verifyEmailAdd(deps, EMAILLESS, CODE);
+  assert.equal(r.status, 500);
+  assert.notEqual(r.body.error, EMAIL_TAKEN_AR);
+  assert.deepEqual(kinds(calls), ["verify", "taken", "updateLoginEmail", "loginEmailOf"]);
+});
+
+test("Minor: a thrown login e-mail update is logged as «threw», never its message", async () => {
+  const { deps, logs } = fakeDeps({
+    updateLoginEmail: async () => {
+      throw new Error("duplicate key new.a@example.com");
+    },
+  });
+  await verifyEmailAdd(deps, EMAILLESS, CODE);
+  assert.ok(logs.some((l) => l.includes("threw")), logs.join(" | "));
+  for (const line of logs) assert.ok(!line.includes("new.a@example.com") && !line.includes("duplicate key"), line);
+});
+
+// ── fix round 1, I2: the login e-mail is real but profiles.email is NULL ─────
+for (const [name, run] of [
+  ["start", (deps: EmailAddDeps) => startEmailAdd(deps, { id: USER, email: "New.A@example.com" }, "other@example.com")],
+  ["verify", (deps: EmailAddDeps) => verifyEmailAdd(deps, { id: USER, email: "New.A@example.com" }, CODE)],
+] as const) {
+  test(`I2 ${name}: a real login e-mail with profiles.email NULL is repaired → 200 { ok, email }, no code involved`, async () => {
+    const { deps, calls } = fakeDeps();
+    const r = await run(deps);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.ok, true);
+    assert.equal(r.body.email, "New.A@example.com");
+    assert.deepEqual(kinds(calls), ["profileEmailOf", "writeProfileEmail"]);
+    assert.deepEqual(calls[1].args, [USER, "New.A@example.com"]);
+  });
+
+  test(`I2 ${name}: an empty profiles.email is repaired too; a stored one is not touched (403)`, async () => {
+    {
+      const { deps, calls } = fakeDeps({ profileEmailOf: async () => "   " });
+      assert.equal((await run(deps)).status, 200);
+      assert.ok(kinds(calls).includes("writeProfileEmail"));
+    }
+    {
+      const { deps, calls } = fakeDeps({ profileEmailOf: async () => "older@example.com" });
+      assert.equal((await run(deps)).status, 403);
+      assert.ok(!kinds(calls).includes("writeProfileEmail"));
+    }
+  });
+
+  test(`I2 ${name}: the repair write failing → 500 and a log with the user id, never the address`, async () => {
+    const { deps, logs } = fakeDeps({ writeProfileEmail: async () => false });
+    const r = await run(deps);
+    assert.equal(r.status, 500);
+    assert.match(String(r.body.error), /[؀-ۿ]/);
+    assert.ok(logs.some((l) => l.includes(USER)), logs.join(" | "));
+    for (const line of logs) assert.ok(!line.toLowerCase().includes("new.a@example.com"), line);
+  });
+
+  test(`I2 ${name}: the profile read failing → 500, nothing written`, async () => {
+    const { deps, calls } = fakeDeps({
+      profileEmailOf: async () => {
+        throw new Error("profiles read failed: 57014");
+      },
+    });
+    const r = await run(deps);
+    assert.equal(r.status, 500);
+    assert.ok(!kinds(calls).includes("writeProfileEmail"));
+  });
+}

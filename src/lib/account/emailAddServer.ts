@@ -20,6 +20,11 @@
  *                     identity's e-mail, sends no mail; the placeholder stops
  *                     signing in.
  *   writeProfileEmail profiles.email — the address every sender reads.
+ *   loginEmailOf      auth.admin.getUserById: the user's OWN GoTrue e-mail,
+ *                     read after a failed update (fix round 1, I1 — did it
+ *                     land anyway?).
+ *   profileEmailOf    the user's OWN profiles.email (fix round 1, I2 — the
+ *                     self-repair of a profile write that failed earlier).
  *
  * Nothing here logs an address or a code.
  */
@@ -116,6 +121,17 @@ export function serverEmailAddDeps(svc: Svc): EmailAddDeps {
     writeProfileEmail: async (userId, email) => {
       const { error } = await svc.from("profiles").update({ email }).eq("id", userId);
       return !error;
+    },
+    loginEmailOf: async (userId) => {
+      const { data, error } = await svc.auth.admin.getUserById(userId);
+      if (error) throw new Error(`getUserById failed: ${String((error as { status?: unknown }).status ?? "error")}`);
+      return typeof data?.user?.email === "string" ? data.user.email : null;
+    },
+    profileEmailOf: async (userId) => {
+      const { data, error } = await svc.from("profiles").select("email").eq("id", userId).maybeSingle();
+      if (error) throw new Error(`profiles read failed: ${error.code ?? "error"}`);
+      const email = (data as { email?: unknown } | null)?.email;
+      return typeof email === "string" ? email : null;
     },
     log: (message) => console.error(message),
   };

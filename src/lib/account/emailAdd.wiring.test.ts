@@ -22,7 +22,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { isPhoneGatedApiPath } from "../phoneOtp/phoneOtpRules.ts";
@@ -100,7 +100,17 @@ test("emailAddServer: GoTrue gets { email, email_confirm: true }; profiles.email
   assert.match(s, /\.from\("profiles"\)\.update\(\{ email \}\)\.eq\("id", userId\)/);
   // one place each
   assert.equal(s.match(/updateUserById\(/g)?.length, 1);
-  assert.equal(s.match(/\.from\("profiles"\)/g)?.length, 1);
+  assert.equal(s.match(/\.from\("profiles"\)\.update\(/g)?.length, 1);
+});
+
+test("emailAddServer (fix round 1): reads the user's OWN GoTrue row and OWN profile e-mail, by id", () => {
+  const s = squash(read("lib/account/emailAddServer.ts"));
+  // I1: after a failed update — did it land on our row?
+  assert.match(s, /loginEmailOf: async \(userId\) => \{ const \{ data, error \} = await svc\.auth\.admin\.getUserById\(userId\);/);
+  // I2: the self-repair reads profiles.email of this user only
+  assert.match(s, /profileEmailOf: async \(userId\) => \{ const \{ data, error \} = await svc\.from\("profiles"\)\.select\("email"\)\.eq\("id", userId\)\.maybeSingle\(\);/);
+  assert.equal(s.match(/getUserById\(/g)?.length, 1);
+  assert.equal(s.match(/\.from\("profiles"\)/g)?.length, 2, "one read, one write");
 });
 
 test("emailAddServer: mails through sendEmail with the sink ids; gated on emailConfigured; pepper from env; never the sign-up adapter", () => {
@@ -142,17 +152,23 @@ test("ProfileTab: the card «أضف بريدك الإلكتروني» shows only
 
 test("ProfileTab: the card posts to the two routes, refreshes the session, and sets the shown AND loaded e-mail", () => {
   const s = squash(read("app/settings/components/tabs/ProfileTab.tsx"));
-  assert.match(s, /apiMutate<[^>]*>\("\/api\/v1\/account\/email\/start", "POST", \{ email: /);
-  assert.match(s, /apiMutate<[^>]*>\("\/api\/v1\/account\/email\/verify", "POST", \{ code \}\)/);
   assert.ok(importsNamed(s, "createClient", "@/lib/supabase/client"), "imports createClient");
   assert.ok(importsNamed(s, "refreshUserSession", "@/hooks/useUser"), "imports refreshUserSession");
 
-  const verifyAt = s.indexOf('"/api/v1/account/email/verify"');
-  const refreshAt = s.indexOf("createClient().auth.refreshSession()");
-  const userAt = s.indexOf("refreshUserSession()");
-  const addedAt = s.indexOf("onAdded(");
-  assert.ok(verifyAt > 0 && refreshAt > verifyAt && userAt > refreshAt && addedAt > userAt,
-    "verify → refreshSession → refreshUserSession → onAdded");
+  // one ending for both routes: refreshSession → refreshUserSession → «done» → onAdded
+  const finish = s.match(/const finish = async \(email: string\) => \{(.*?)\};/);
+  assert.ok(finish, "const finish = async (email: string) => { … };");
+  const f = finish[1];
+  const at = ["createClient().auth.refreshSession()", "refreshUserSession()", 'setStep("done")', "onAdded(email)"].map((x) => f.indexOf(x));
+  assert.ok(at.every((i, k) => i >= 0 && (k === 0 || i > at[k - 1])), `finish order: ${at.join(",")}`);
+
+  // verify → finish
+  assert.match(s, /apiMutate<[^>]*>\("\/api\/v1\/account\/email\/verify", "POST", \{ code \}\); await finish\(/);
+  // fix round 1 (I2): a start answer that carries the e-mail (the server repaired profiles.email) is «done» too
+  assert.match(
+    s,
+    /const res = await apiMutate<[^>]*>\("\/api\/v1\/account\/email\/start", "POST", \{ email: typed \}\); if \(typeof res\?\.email === "string" && res\.email\) \{ await finish\(res\.email\); return; \}/,
+  );
 
   const handler = s.match(/const handleEmailAdded = \(email: string\) => \{(.*?)\};/);
   assert.ok(handler, "const handleEmailAdded = (email: string) => { … };");
@@ -161,15 +177,10 @@ test("ProfileTab: the card posts to the two routes, refreshes the session, and s
   assert.match(handler[1], /setAddedEmail\(email\)/);
 });
 
-test("ProfileTab: the Task 5 e-mail field is unchanged (read-only, the no-email label)", () => {
-  const s = read("app/settings/components/tabs/ProfileTab.tsx");
-  assert.match(s, /const shownVal = field\.key === "email" \? realEmailOrNull\(val\) \?\? "" : val;/);
-  assert.match(s, /noEmail \? NO_EMAIL_LABEL_AR/);
-});
-
 // ── the phone gate ──────────────────────────────────────────────────────────
-test("both routes are held by the phone gate: only an account with a confirmed mobile reaches them", () => {
+test("both routes exist and are held by the phone gate: only an account with a confirmed mobile reaches them", () => {
   for (const path of ["/api/v1/account/email/start", "/api/v1/account/email/verify"]) {
+    assert.ok(existsSync(join(SRC, "app", ...path.replace(/^\/api/, "api").split("/"), "route.ts")), `${path}/route.ts exists`);
     assert.equal(isPhoneGatedApiPath(path), true, path);
   }
 });

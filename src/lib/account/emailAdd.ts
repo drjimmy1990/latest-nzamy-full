@@ -31,10 +31,24 @@
  *           500 / Postgres 23505, not a clean code — is 409 when the address
  *           is taken now, else 500, and nothing else is written. Only after
  *           GoTrue said yes is profiles.email written.
- *           If that last write fails, the login e-mail has already changed
- *           (a retry would be refused: the account is no longer e-mail-less),
+ *           If that last write fails, the login e-mail has already changed,
  *           so the answer is still ok — the write is retried once and the
- *           failure logged without the address.
+ *           failure logged with the user id (never the address); the repair
+ *           below heals it on the next start / verify.
+ *
+ * Fix round 1 (task review):
+ *   I1  an update that ERRORED but committed (a gateway timeout, a thrown
+ *       fetch) leaves the address on the user's OWN GoTrue row, and
+ *       email_add_taken has no self-exclusion — so after any update error the
+ *       user's own row is read first (loginEmailOf): it holds the address →
+ *       a success (profiles.email written, 200); it does not → taken now means
+ *       ANOTHER account (409), else 500; it cannot be read → 500, never a
+ *       guessed «taken».
+ *   I2  self-repair, in start AND verify: a session whose GoTrue e-mail is
+ *       already a real address while its own profiles.email is NULL (or
+ *       empty) gets that address written into profiles.email and answers
+ *       200 { ok, email } — the card then shows «done». A stored profile
+ *       e-mail keeps the old 403.
  *
  * Nothing here logs an address or a code. Pure apart from node:crypto (the
  * code and its HMAC, ../lawyerSignup/otpCode.ts); relative ".ts" imports
@@ -115,6 +129,10 @@ export interface EmailAddDeps {
   updateLoginEmail(userId: string, email: string): Promise<{ ok: true } | { ok: false; code: string }>;
   /** profiles.email through the service client; true when written. */
   writeProfileEmail(userId: string, email: string): Promise<boolean>;
+  /** The user's own GoTrue e-mail now (auth.admin.getUserById); throws when it cannot be read. */
+  loginEmailOf(userId: string): Promise<string | null>;
+  /** The user's own profiles.email now; throws when it cannot be read. */
+  profileEmailOf(userId: string): Promise<string | null>;
   log(message: string): void;
   /** Tests only. */
   generateCode?: () => string;
@@ -134,6 +152,8 @@ export interface EmailAddReplyBody {
   expiresInSec?: number;
   retryAfterSec?: number;
   attemptsLeft?: number;
+  /** The login e-mail was already real; only profiles.email was written (fix round 1, I2). */
+  repaired?: boolean;
 }
 export interface EmailAddReply {
   status: number;
@@ -147,9 +167,45 @@ const refuse = (status: number, reason: string, error: string, extra: Partial<Em
 const hasEmail = () => refuse(403, "has_email", ALREADY_HAS_EMAIL_AR);
 const errCode = (err: unknown) => (err instanceof Error ? err.message : "error");
 
+/** profiles.email, twice at most; true when written. */
+async function writeProfileTwice(deps: EmailAddDeps, userId: string, email: string): Promise<boolean> {
+  for (let i = 0; i < 2; i++) {
+    try {
+      if (await deps.writeProfileEmail(userId, email)) return true;
+    } catch {
+      // tried again below
+    }
+  }
+  return false;
+}
+
+/**
+ * The session is not e-mail-less (fix round 1, I2). Its GoTrue e-mail is a
+ * real address while its own profiles.email is NULL / empty — a profile write
+ * failed after an earlier add — → write that address there and answer
+ * 200 { ok, email }. A stored profile e-mail, or no usable login e-mail → 403.
+ */
+async function repairOrRefuse(deps: EmailAddDeps, account: SessionAccount, step: "start" | "verify"): Promise<EmailAddReply> {
+  const login = realEmailOrNull(account.email);
+  if (!login) return hasEmail();
+  let stored: string | null;
+  try {
+    stored = await deps.profileEmailOf(account.id);
+  } catch (err) {
+    deps.log(`[account/email ${step}] profile e-mail read failed (user ${account.id}): ${errCode(err)}`);
+    return refuse(500, "error", EMAIL_ADD_FAILED_AR);
+  }
+  if (typeof stored === "string" && stored.trim() !== "") return hasEmail();
+  if (!(await writeProfileTwice(deps, account.id, login))) {
+    deps.log(`[account/email ${step}] profiles.email repair failed (user ${account.id})`);
+    return refuse(500, "error", EMAIL_ADD_FAILED_AR);
+  }
+  return reply(200, { ok: true, email: login, repaired: true });
+}
+
 // ── start ───────────────────────────────────────────────────────────────────
 export async function startEmailAdd(deps: EmailAddDeps, account: SessionAccount, rawEmail: unknown): Promise<EmailAddReply> {
-  if (!isNoEmailAddress(account.email)) return hasEmail();
+  if (!isNoEmailAddress(account.email)) return repairOrRefuse(deps, account, "start");
 
   const clean = cleanNewEmail(rawEmail);
   if (!clean.ok) {
@@ -203,7 +259,7 @@ export async function startEmailAdd(deps: EmailAddDeps, account: SessionAccount,
 
 // ── verify ──────────────────────────────────────────────────────────────────
 export async function verifyEmailAdd(deps: EmailAddDeps, account: SessionAccount, rawCode: unknown): Promise<EmailAddReply> {
-  if (!isNoEmailAddress(account.email)) return hasEmail();
+  if (!isNoEmailAddress(account.email)) return repairOrRefuse(deps, account, "verify");
 
   const code = cleanOtpInput(rawCode);
   if (!code) return refuse(400, "format", CODE_FORMAT_AR);
@@ -249,33 +305,44 @@ export async function verifyEmailAdd(deps: EmailAddDeps, account: SessionAccount
   let updated: { ok: true } | { ok: false; code: string };
   try {
     updated = await deps.updateLoginEmail(account.id, email);
-  } catch (err) {
-    updated = { ok: false, code: errCode(err) };
+  } catch {
+    // a fixed token: a thrown message can echo the address
+    updated = { ok: false, code: "threw" };
   }
   if (!updated.ok) {
-    // Any error: taken now (another account got it in between) → 409, else 500.
-    // Nothing else is written either way.
-    let takenNow = false;
+    // An error is not proof that nothing happened (a gateway timeout after
+    // GoTrue committed): read OUR row first. It holds the address → success.
+    let own: string | null = null;
+    let ownKnown = true;
     try {
-      takenNow = await deps.taken(email);
+      own = await deps.loginEmailOf(account.id);
     } catch {
-      takenNow = false;
+      ownKnown = false;
     }
-    deps.log(`[account/email verify] login e-mail update failed: ${updated.code}${takenNow ? " (taken)" : ""}`);
-    return takenNow ? refuse(409, "taken", EMAIL_TAKEN_AR) : refuse(500, "error", EMAIL_ADD_FAILED_AR);
+    if (ownKnown && typeof own === "string" && own.trim().toLowerCase() === email) {
+      deps.log(`[account/email verify] login e-mail update answered ${updated.code} but landed (user ${account.id})`);
+    } else {
+      // Our row does not hold it: taken now → ANOTHER account got it (409),
+      // else 500. Our row unreadable → 500, never a guessed «taken». Nothing
+      // else is written either way.
+      let takenNow = false;
+      if (ownKnown) {
+        try {
+          takenNow = await deps.taken(email);
+        } catch {
+          takenNow = false;
+        }
+      }
+      deps.log(
+        `[account/email verify] login e-mail update failed: ${updated.code}${takenNow ? " (taken)" : ""}${ownKnown ? "" : " (own row unreadable)"}`,
+      );
+      return takenNow ? refuse(409, "taken", EMAIL_TAKEN_AR) : refuse(500, "error", EMAIL_ADD_FAILED_AR);
+    }
   }
 
   // Only now: the profile row the senders and the settings read.
-  let written = false;
-  for (let i = 0; i < 2 && !written; i++) {
-    try {
-      written = await deps.writeProfileEmail(account.id, email);
-    } catch {
-      written = false;
-    }
-  }
-  if (!written) {
-    deps.log("[account/email verify] profiles.email was not written after the login e-mail changed");
+  if (!(await writeProfileTwice(deps, account.id, email))) {
+    deps.log(`[account/email verify] profiles.email was not written after the login e-mail changed (user ${account.id})`);
   }
   return reply(200, { ok: true, email });
 }

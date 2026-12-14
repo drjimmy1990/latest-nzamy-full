@@ -8,7 +8,9 @@ import { accountEmailGate, NO_STORE, readJsonBody, serverEmailAddDeps } from "@/
  * new address the account's login e-mail (GoTrue, confirmed), then
  * profiles.email. The account is the session's.
  *
- * 200 { ok: true, email } · 400 not six digits / wrong (attemptsLeft) /
+ * 200 { ok: true, email } (also when the update errored but landed on the
+ * user's own row, and { repaired } when only profiles.email was empty) ·
+ * 400 not six digits / wrong (attemptsLeft) /
  * expired, used or dead (ask a new code) · 401 no session · 403 the account
  * has an e-mail · 409 «هذا البريد مسجّل لحساب آخر.» (before the update, or
  * after any failed update when the address is taken now) · 500 the update

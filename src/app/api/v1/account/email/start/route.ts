@@ -8,8 +8,10 @@ import { accountEmailGate, NO_STORE, readJsonBody, serverEmailAddDeps } from "@/
  * account (its GoTrue e-mail is the no-email placeholder). The account is the
  * session's — never the body, never profiles.
  *
- * 200 { ok, expiresInSec } · 400 invalid / throwaway address · 401 no session ·
- * 403 the account has an e-mail · 429 3 sends an hour (+ the per-process
+ * 200 { ok, expiresInSec } · 200 { ok, email, repaired } when the login e-mail
+ * is already real and only profiles.email was empty (written now) · 400
+ * invalid / throwaway address · 401 no session · 403 the account has an
+ * e-mail · 429 3 sends an hour (+ the per-process
  * limits) · 503 «تعذّر إرسال الرمز الآن، حاول لاحقاً.» (e-mail or the pepper
  * not set up — nothing stored — or the mail failed). src/lib/account/emailAdd.ts.
  */
