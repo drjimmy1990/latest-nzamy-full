@@ -96,10 +96,11 @@ export class SyncStoppedError extends Error {
   }
 }
 
-/** True for a provider rate-limit / quota failure (HTTP 429, RESOURCE_EXHAUSTED, "exceeded your quota"). */
+/** Vertex reports a project spend cap as 403. Other permission failures must still fail. */
 export function isEmbeddingQuotaError(err: unknown): boolean {
   if (err === null || err === undefined) return false;
   const msg = err instanceof Error ? err.message : String(err);
+  if (/Embedding HTTP 403\b/i.test(msg)) return /Spend cap breached for project\b/i.test(msg);
   return /Embedding HTTP 429\b|RESOURCE_EXHAUSTED|exceeded (?:your )?(?:current )?quota|rate limit/i.test(msg);
 }
 

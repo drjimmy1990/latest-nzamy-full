@@ -341,6 +341,9 @@ test("isEmbeddingQuotaError recognises Gemini/OpenAI rate-limit and quota failur
   assert.equal(isEmbeddingQuotaError(new Error('Embedding HTTP 429: {"error":{"status":"RESOURCE_EXHAUSTED"}}')), true);
   assert.equal(isEmbeddingQuotaError(new Error("You exceeded your current quota, please check your plan")), true);
   assert.equal(isEmbeddingQuotaError("RESOURCE_EXHAUSTED"), true);
+  assert.equal(isEmbeddingQuotaError(new Error('Embedding HTTP 403: {"message":"Spend cap breached for project example for service: aiplatform.googleapis.com."}')), true);
+  assert.equal(isEmbeddingQuotaError(new Error("Embedding HTTP 403: PERMISSION_DENIED")), false);
+  assert.equal(isEmbeddingQuotaError(new Error("Embedding HTTP 403: permission denied to view rate limits")), false);
   assert.equal(isEmbeddingQuotaError(new Error("Embedding HTTP 400: invalid argument")), false);
   assert.equal(isEmbeddingQuotaError(new Error("library.laws read failed: timeout")), false);
   assert.equal(isEmbeddingQuotaError(null), false);
