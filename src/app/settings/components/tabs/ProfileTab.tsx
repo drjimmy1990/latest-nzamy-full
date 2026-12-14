@@ -11,7 +11,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
-import { useUser, setDemoSession } from "@/hooks/useUser";
+import { useUser, setDemoSession, refreshUserSession } from "@/hooks/useUser";
 import { DEMO_ACCOUNTS } from "@/constants/demoAccountsData";
 import { isDemoUiEnabled } from "@/lib/runtimeMode";
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
@@ -30,6 +30,18 @@ import { isPhoneTakenText } from "@/lib/phoneOtp/confirmedPhone";
 import LeaveFirmCard from "@/components/dashboard/firm/LeaveFirmCard";
 import { canLeaveFirm } from "@/lib/firm/leaveFirm";
 import { NO_EMAIL_LABEL_AR, realEmailOrNull } from "@/lib/auth/noEmail";
+import { isPlainEmail } from "@/lib/email/emailAddress";
+import { createClient } from "@/lib/supabase/client";
+// Release 18 («مؤجل»): the words only — the flow module (emailAdd.ts) reaches
+// node:crypto and stays on the server.
+import {
+  ADD_EMAIL_BODY_AR,
+  ADD_EMAIL_TITLE_AR,
+  EMAIL_ADDED_AR,
+  EMAIL_ADD_FAILED_AR,
+  EMAIL_INVALID_AR,
+  EMAIL_SEND_UNAVAILABLE_AR,
+} from "@/lib/account/emailAddCopy";
 
 // ── The server envelope (GET/PATCH /api/v1/profile) — only the fields this tab reads ──
 interface ProfileServerRow {
@@ -69,6 +81,174 @@ function arabicProfileError(err: unknown): string {
   return /[؀-ۿ]/.test(raw) ? raw : "تعذّر حفظ التعديلات. تحقق من اتصالك وحاول مرة أخرى.";
 }
 
+// ── Release 18 («مؤجل»): an e-mail-less account adds an e-mail later ──────
+//
+// Address → a six-digit code by e-mail → the code. The routes
+// (src/app/api/v1/account/email/start|verify, src/lib/account/emailAdd.ts)
+// decide everything — who may, the limits, a taken address; this card only
+// walks the three steps and, after the code, refreshes the session so its
+// e-mail is the new address (its token still carries the placeholder).
+type AddEmailStep = "address" | "code" | "done";
+
+/** The route's Arabic error, else the fallback (never «API error: 409»). */
+function arabicOr(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : "";
+  return /[؀-ۿ]/.test(raw) ? raw : fallback;
+}
+
+function AddEmailCard({ onAdded }: { onAdded: (email: string) => void }) {
+  const [step, setStep] = useState<AddEmailStep>("address");
+  const [address, setAddress] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [added, setAdded] = useState("");
+
+  // Also the «إعادة إرسال الرمز» link: a new code to the same address.
+  const sendCode = async () => {
+    if (busy) return;
+    const typed = address.trim();
+    if (!isPlainEmail(typed)) {
+      setMessage(EMAIL_INVALID_AR);
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      await apiMutate<{ ok: boolean }>("/api/v1/account/email/start", "POST", { email: typed });
+      setCode("");
+      setStep("code");
+    } catch (err) {
+      setMessage(arabicOr(err, EMAIL_SEND_UNAVAILABLE_AR));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmCode = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await apiMutate<{ ok: boolean; email?: string }>("/api/v1/account/email/verify", "POST", { code });
+      const email = typeof res?.email === "string" && res.email ? res.email : address.trim().toLowerCase();
+      // The login e-mail changed on the server: a fresh token carries it, and
+      // every useUser() caller re-reads the session.
+      await createClient().auth.refreshSession().catch(() => null);
+      await refreshUserSession().catch(() => undefined);
+      setAdded(email);
+      setStep("done");
+      onAdded(email);
+    } catch (err) {
+      setMessage(arabicOr(err, EMAIL_ADD_FAILED_AR));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const inputClass =
+    "w-full flex-1 px-5 py-3 rounded-2xl border border-slate-200/60 dark:border-white/[0.06] bg-white/50 dark:bg-white/[0.02] text-zinc-800 dark:text-zinc-200 text-sm placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-[#0B3D2E]/20 transition-all shadow-inner disabled:opacity-60";
+  const buttonClass =
+    "shrink-0 px-6 py-3 bg-[#0B3D2E] hover:bg-[#0a3328] text-white rounded-2xl font-bold text-[13.5px] transition-all shadow-[0_4px_14px_0_rgba(11,61,46,0.3)] disabled:opacity-70";
+
+  return (
+    <div>
+      <SectionTitle>{ADD_EMAIL_TITLE_AR}</SectionTitle>
+      <div className="bg-white/80 dark:bg-[#161b22]/80 backdrop-blur-xl rounded-[2rem] border border-slate-200/50 dark:border-white/[0.06] p-7 shadow-[0_20px_40px_-15px_rgba(11,61,46,0.04)] space-y-4">
+        <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-300">{ADD_EMAIL_BODY_AR}</p>
+
+        {step === "address" && (
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <input
+              type="email"
+              dir="ltr"
+              autoComplete="email"
+              aria-label="البريد الإلكتروني"
+              placeholder="name@example.com"
+              value={address}
+              disabled={busy}
+              onChange={(e) => {
+                setAddress(e.target.value);
+                setMessage(null);
+              }}
+              className={inputClass}
+            />
+            <button type="button" onClick={sendCode} disabled={busy || address.trim() === ""} className={buttonClass}>
+              {busy ? "جارٍ الإرسال…" : "أرسل الرمز"}
+            </button>
+          </div>
+        )}
+
+        {step === "code" && (
+          <div className="space-y-3">
+            <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-300">
+              أرسلنا رمزاً من ستة أرقام إلى{" "}
+              <span dir="ltr" className="font-semibold text-zinc-800 dark:text-zinc-100">{address.trim()}</span>
+              . أدخله هنا خلال 10 دقائق.
+            </p>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                dir="ltr"
+                aria-label="رمز التأكيد"
+                maxLength={12}
+                value={code}
+                disabled={busy}
+                onChange={(e) => {
+                  setCode(e.target.value);
+                  setMessage(null);
+                }}
+                className={inputClass}
+              />
+              <button type="button" onClick={confirmCode} disabled={busy || code.trim() === ""} className={buttonClass}>
+                {busy ? "جارٍ التأكيد…" : "تأكيد"}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-4 text-xs">
+              <button
+                type="button"
+                onClick={sendCode}
+                disabled={busy}
+                className="font-semibold text-[#0B3D2E] dark:text-emerald-400 hover:underline disabled:opacity-60"
+              >
+                إعادة إرسال الرمز
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep("address");
+                  setCode("");
+                  setMessage(null);
+                }}
+                disabled={busy}
+                className="text-zinc-500 dark:text-zinc-400 hover:underline disabled:opacity-60"
+              >
+                تغيير البريد
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === "done" && (
+          <p role="status" className="flex flex-wrap items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+            <CheckCircle size={18} />
+            {EMAIL_ADDED_AR}
+            <span dir="ltr">{added}</span>
+          </p>
+        )}
+
+        {message && (
+          <p role="alert" className="text-[12px] font-semibold text-rose-600 dark:text-rose-400">
+            {message}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── Component ─────────────────────────────────────────────────────────
 export function ProfileTab() {
   const { lang, theme, calendarType, setTheme, setLang, setCalendarType, isDark } = useTheme();
@@ -100,6 +280,11 @@ export function ProfileTab() {
   // supabase build), and every localStorage touch it makes is INSIDE that
   // same guard so none of it executes in production either.
   const [activeDemoKey, setActiveDemoKey] = useState("");
+
+  // Release 18 («مؤجل»): the address an e-mail-less account just added from
+  // the card — keeps the card on its «done» step once the e-mail field has
+  // taken the new address.
+  const [addedEmail, setAddedEmail] = useState<string | null>(null);
 
   // ── Load ────────────────────────────────────────────────────────────
   //
@@ -316,6 +501,27 @@ export function ProfileTab() {
     }
   };
 
+  // Release 18 («مؤجل»): the «أضف بريدك الإلكتروني» card — only for an
+  // e-mail-less account (the e-mail field's «بلا بريد — يدخل برقم الجوال»
+  // condition: a finished, successful signed-in read with no real e-mail),
+  // only against the real server. The routes refuse any other account (403).
+  const showAddEmail =
+    isSupabaseMode &&
+    fields.some((f) => f.key === "email") &&
+    ready &&
+    isLoggedIn &&
+    !loadFailed &&
+    realEmailOrNull(formValues.email ?? "") === null;
+
+  // The new address becomes the shown AND the loaded value: the card's
+  // condition turns false, and the next Save does not see the e-mail as a
+  // change (it is read-only; the PATCH never sends it).
+  const handleEmailAdded = (email: string) => {
+    setAddedEmail(email);
+    setFormValues((prev) => ({ ...prev, email }));
+    setLoadedValues((prev) => ({ ...prev, email }));
+  };
+
   // Extract first letter for avatar
   const avatarLetter = formValues.displayName?.charAt(0) || "م";
 
@@ -415,6 +621,9 @@ export function ProfileTab() {
           </p>
         </div>
       </div>
+
+      {/* Release 18 («مؤجل»): an e-mail-less account adds an e-mail later. */}
+      {(showAddEmail || addedEmail) && <AddEmailCard onAdded={handleEmailAdded} />}
 
       {/* Preferences — device-local by design (task S1's own rule): the
           theme, language and calendar type are NOT server fields; they live

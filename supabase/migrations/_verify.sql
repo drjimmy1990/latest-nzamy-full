@@ -10898,3 +10898,34 @@ select 'lawyer_no_email_signup: phone_sign_in_target also finds the one e-mail-l
                 and position('''shared''' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_sign_in_target(text)'))) > 0
                 and position('phone_verified_at is not null' in pg_catalog.pg_get_functiondef(to_regprocedure('public.phone_sign_in_target(text)'))) > 0, false) as ok;
 -- <<< verify:lawyer_no_email_signup
+
+-- >>> verify:account_email_add (release 18, the «مؤجل» half: an e-mail-less lawyer adds an e-mail later, confirmed by a code)
+-- Run 20270113_20 BEFORE the deploy (after 20270113_10). Before it: f. After it: t.
+-- Docker: supabase/tests/rls/account_email_add.test.sql
+select 'account_email_add: email_add_challenges is server-only — RLS on, no policy, no privilege for anon / authenticated, service_role reads and writes it (run 20270113_20)' as check,
+       coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.email_add_challenges'))
+                and not exists (select 1 from pg_catalog.pg_policy pol where pol.polrelid = to_regclass('public.email_add_challenges'))
+                and not has_table_privilege('anon', to_regclass('public.email_add_challenges'), 'SELECT')
+                and not has_table_privilege('authenticated', to_regclass('public.email_add_challenges'), 'SELECT')
+                and not has_table_privilege('authenticated', to_regclass('public.email_add_challenges'), 'INSERT')
+                and not has_table_privilege('authenticated', to_regclass('public.email_add_challenges'), 'UPDATE')
+                and has_table_privilege('service_role', to_regclass('public.email_add_challenges'), 'UPDATE'), false) as ok;
+select 'account_email_add: email_add_issue / email_add_verify / email_add_taken are SECURITY DEFINER with an empty search_path, service_role only (run 20270113_20)' as check,
+       coalesce((select count(*) = 3
+                        and bool_and(p.prosecdef
+                                     and p.proconfig @> array['search_path=""']
+                                     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                     and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                     and has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.email_add_issue(uuid, text, text)'),
+                                  to_regprocedure('public.email_add_verify(uuid, text)'),
+                                  to_regprocedure('public.email_add_taken(text)'))), false) as ok;
+select 'account_email_add: only an e-mail-less account (is_no_email), 3 sends an hour, 10 minutes, 5 attempts, one use (run 20270113_20)' as check,
+       coalesce(position('public.is_no_email(' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_issue(uuid, text, text)'))) > 0
+                and position('sent_count >= 3' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_issue(uuid, text, text)'))) > 0
+                and position('''10 minutes''' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_issue(uuid, text, text)'))) > 0
+                and position('public.is_no_email(' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_verify(uuid, text)'))) > 0
+                and position('attempts >= 5' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_verify(uuid, text)'))) > 0
+                and position('code_hash = null' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_verify(uuid, text)'))) > 0, false) as ok;
+-- <<< verify:account_email_add
