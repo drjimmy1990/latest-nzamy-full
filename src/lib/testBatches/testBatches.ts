@@ -5,12 +5,33 @@
  * wording. Relative / type-only imports only — `node --test` loads it.
  */
 import { accessTokenClaims } from "../auth/staffMfa.ts";
+import { realEmailOrNull } from "../auth/noEmail.ts";
 
 /** The batch id format the database checks too («qa-2026-11-19-a»). */
 export const TEST_BATCH_RE = /^[a-z0-9][a-z0-9-]{2,63}$/;
 
 export function validBatchId(v: unknown): v is string {
   return typeof v === "string" && TEST_BATCH_RE.test(v);
+}
+
+/**
+ * test_batch_overview (20261129_90) lists the test accounts with
+ * auth.users.email — for an e-mail-less lawyer that is the no-email
+ * placeholder (release 18). Every account's e-mail goes through
+ * realEmailOrNull before the overview leaves the server, so the page shows the
+ * account id instead (`a.email ?? a.user_id`). Any other shape is returned
+ * untouched.
+ */
+export function overviewWithRealEmails(overview: unknown): unknown {
+  if (!overview || typeof overview !== "object") return overview;
+  const accounts = (overview as { accounts?: unknown }).accounts;
+  if (!Array.isArray(accounts)) return overview;
+  return {
+    ...(overview as Record<string, unknown>),
+    accounts: accounts.map((a) =>
+      a && typeof a === "object" ? { ...(a as Record<string, unknown>), email: realEmailOrNull((a as { email?: unknown }).email) } : a,
+    ),
+  };
 }
 
 // ── the TOTP re-check ────────────────────────────────────────────────────────

@@ -27,6 +27,7 @@ import type { User } from "@supabase/supabase-js";
 import { noEmailAddress } from "./noEmail.ts";
 import { mapSupabaseUser } from "../../hooks/userSession.ts";
 import { adminUserSearchClause } from "../admin/userSearch.ts";
+import * as testBatches from "../testBatches/testBatches.ts";
 
 const SRC = join(import.meta.dirname, "..", "..");
 
@@ -164,6 +165,36 @@ test("account-suspended: the appeal form is prefilled only with a real e-mail, n
   assert.match(s, /const real\s*=\s*realEmailOrNull\(\s*user\.email\s*\)\s*;/);
   assert.match(s, /if\s*\(real\)\s*setEmail\(\s*\(current\)\s*=>\s*current\s*\|\|\s*real\s*\)/);
   assert.equal(/current\s*\|\|\s*user\.email/.test(s), false, "no raw session e-mail in the prefill");
+});
+
+// ── admin › test batches (found by the sweep; SQL test_batch_overview reads auth.users.email) ─
+test("test-batches: the overview's account e-mails go out through realEmailOrNull", () => {
+  const lib = read("lib/testBatches/testBatches.ts");
+  assert.ok(importsNamed(lib, "realEmailOrNull", "../auth/noEmail.ts"), "testBatches.ts imports realEmailOrNull");
+  const route = read("app/api/v1/admin/test-batches/route.ts");
+  assert.ok(importsNamed(route, "overviewWithRealEmails", "@/lib/testBatches/testBatches"), "the route imports the helper");
+  assert.ok(route.indexOf('service.rpc("test_batch_overview")') > -1, "anchor: the overview read");
+  assert.match(route, /overview:\s*overviewWithRealEmails\(\s*overview\s*\)\s*,/);
+  assert.equal(/^\s*overview,\s*$/m.test(route), false, "the raw overview is no longer returned");
+
+  const fn = (testBatches as Record<string, unknown>).overviewWithRealEmails as ((o: unknown) => unknown) | undefined;
+  assert.equal(typeof fn, "function", "overviewWithRealEmails is exported");
+  const out = fn!({
+    rows_by_batch: { "qa-a": 3 },
+    tables: 7,
+    accounts: [
+      { user_id: "u1", email: PLACEHOLDER, batch: "qa-a", since: "2026-12-14" },
+      { user_id: "u2", email: " tester@nzamy.test ", batch: "qa-a", since: "2026-12-14" },
+      { user_id: "u3", email: null, batch: "qa-a", since: "2026-12-14" },
+    ],
+  }) as { accounts: Array<{ user_id: string; email: string | null; batch: string }>; rows_by_batch: unknown; tables: unknown };
+  assert.deepEqual(out.accounts.map((a) => a.email), [null, "tester@nzamy.test", null]);
+  assert.deepEqual(out.accounts.map((a) => a.batch), ["qa-a", "qa-a", "qa-a"], "the other fields stay");
+  assert.deepEqual(out.rows_by_batch, { "qa-a": 3 });
+  assert.equal(out.tables, 7);
+  // anything that is not the expected shape passes through untouched
+  assert.equal(fn!(null), null);
+  assert.deepEqual(fn!({ accounts: "x" }), { accounts: "x" });
 });
 
 // ── listed, no edit needed: they read profiles.email (NULL for these accounts) ─
