@@ -11,12 +11,12 @@
  *   - A proposed offer is a title and one line: no link, no price, no button.
  *     The founding-client offer is the owner's preview wording (v3, «معاينة
  *     الباقات»: «عرض العميل المؤسس» / «سنة أولى بسعر خاص»), shown «قريباً».
- *   - On for the individual. The lawyer's and the firm's strip (LAWYER30, the
- *     founder offer) is not built yet: off, so their screens do not change.
+ *   - Advocates use their dedicated campaign endpoints. Firms have no offer.
  *
  * Pure: relative imports only, so `node --test` loads it.
  */
 
+import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
 import { PLANS_CONFIG, type PlansCategory, type PlansChoice } from "./plansStep.ts";
 
 export interface ProposedOffer {
@@ -51,7 +51,7 @@ export const PLANS_OFFER_STRIP: Readonly<Record<PlansCategory, PlansStripConfig>
 /** Whether the category's plans step carries the strip at all. */
 export function stripShown(category: PlansCategory): boolean {
   const cfg = PLANS_OFFER_STRIP[category];
-  return cfg.live || cfg.proposed.length > 0;
+  return category === "lawyer" || cfg.live || cfg.proposed.length > 0;
 }
 
 /**
@@ -67,6 +67,9 @@ export function offerChoiceFor(
 ): PlansChoice | null {
   const ref = offer.planRef?.trim();
   if (!ref) return null;
+  if (ref === FOUNDER_PLAN_ID) {
+    return category === "lawyer" ? { card: "founder", option: { itemId: ref, billing: "once" }, coupon: null } : null;
+  }
   const found: PlansChoice[] = [];
   for (const card of PLANS_CONFIG[category].cards) {
     if (card.soon) continue;

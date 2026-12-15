@@ -616,6 +616,7 @@ async function main() {
           batchDelayMs,
           embedOnly,
           skipEmbedding: quotaPaused,
+          recoveringProvider: quotaBackoffMs > 0 && !quotaPaused,
           onProgress: (m) => console.log(m),
         });
         console.log("[graph-watchdog] Pass finished:", JSON.stringify(res));
@@ -624,7 +625,7 @@ async function main() {
           quotaBackoffMs = nextQuotaBackoffMs(quotaBackoffMs);
           quotaPausedUntil = Date.now() + quotaBackoffMs;
           console.log(
-            `[graph-watchdog] Embedding provider unavailable or rate limited — pausing API calls for ${Math.round(quotaBackoffMs / 60000)} min (until ${new Date(quotaPausedUntil).toISOString()}).`,
+            `[graph-watchdog] Embedding paused by provider limits or availability — deferring API calls for ${Math.round(quotaBackoffMs / 60000)} min (until ${new Date(quotaPausedUntil).toISOString()}).`,
           );
         } else if (res.status === "succeeded" && !quotaPaused) {
           quotaBackoffMs = 0;

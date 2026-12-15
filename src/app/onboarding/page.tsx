@@ -288,7 +288,7 @@ type ProfileEnvelope = {
 };
 
 /** The 200 body of POST /api/v1/onboarding/account-type. */
-type AccountTypeClaimResult = { ok?: boolean; userType?: string; subRole?: string | null };
+type AccountTypeClaimResult = { ok?: boolean; userType?: string; subRole?: string | null; practiceKind?: PracticeKind | null; firmKind?: FirmKind | null };
 
 // ── Helper: step indicator ───────────────────────────────────────────────────
 function StepDots({ step, total }: { step: number; total: number }) {
@@ -797,7 +797,7 @@ function S5({
   keptNext?: string | null;
   /**
    * L-31 («بعد الدخول لمن لم يشترك»): a Google sign-up skips the form's plans
-   * step, so an individual with nothing waiting gets the plans here, signed
+   * step, so eligible accounts with nothing waiting get the plans here, signed
    * in (onboardingPlansCategory). Optional: «اذهب للوحة التحكم» stays free.
    */
   plansFor?: PlansCategory | null;
@@ -953,6 +953,7 @@ export default function OnboardingPage() {
    * bounced straight back out by ROUTE_ACCESS (src/lib/auth/routeAccess.ts).
    */
   const [resolvedUserType, setResolvedUserType] = useState<DbUserType | null>(null);
+  const [confirmedProvider, setConfirmedProvider] = useState<"advocate" | "firm" | null>(null);
   const [services, setServices] = useState<string[]>([]);
   const [phone, setPhone] = useState("");
   const [city, setCity] = useState("");
@@ -1011,8 +1012,8 @@ export default function OnboardingPage() {
   const [keptNext] = useState<string | null>(() =>
     isSupabaseMode ? readKeptChoice(localStorageOrNull()) : null,
   );
-  // L-31: a Google individual with nothing waiting gets the plans on the last step.
-  const plansFor = onboardingPlansCategory(resolvedUserType ?? userType, keptNext !== null, requestedPlan !== null);
+  // Only offer provider plans after this wizard successfully claimed the matching role.
+  const plansFor = onboardingPlansCategory(finalUserType, keptNext !== null, requestedPlan !== null, confirmedProvider);
   // Shown once: the last step clears both, so a later visit does not offer them again.
   useEffect(() => {
     if (step === 5) {
@@ -1189,6 +1190,10 @@ export default function OnboardingPage() {
         // only if the response does not name a type this app knows.
         const claimed = claim?.userType ?? "";
         finalType = isDbUserType(claimed) ? claimed : wanted;
+        if (claim?.ok && claimed === pickerId) {
+          if (claimed === "lawyer" && claim.practiceKind === "advocate") setConfirmedProvider("advocate");
+          if (claimed === "firm" && claim.firmKind) setConfirmedProvider("firm");
+        }
         setExistingUserType(finalType);
       } else if (isDbUserType(currentType) && currentType !== "individual") {
         // Already had a type. Preserve it, and say so on the success screen

@@ -62,6 +62,7 @@ import {
   type Cycle,
 } from "./priceBook.ts";
 import { cardLaunch, type LaunchPriceMap } from "./cardPrice.ts";
+import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
 import { FIRM_PLAN_SEATS } from "./firmSeats.ts";
 import {
   LAWS_OFFER_PATH,
@@ -76,7 +77,7 @@ import { toArabicDigits } from "../services/arabicCount.ts";
 /** The account types with a plans step so far (phase 1: lawyer, firm; phase 2: individual). */
 export type PlansCategory = "lawyer" | "firm" | "individual";
 
-export type PlansCardKey = "library" | "office" | "bundle" | "points" | "smart" | "group" | "service";
+export type PlansCardKey = "library" | "office" | "bundle" | "points" | "smart" | "group" | "service" | "founder";
 
 /** One level-2 choice: a price-book id and the billing it is bought in. */
 export interface PlansOption {
@@ -339,15 +340,18 @@ export function clientPlansCategoryFor(clientType: unknown): PlansCategory | nul
 /**
  * L-31 («بعد الدخول لمن لم يشترك»), the Google path: a Google sign-up skips
  * the form's plans step and finishes on onboarding's last step, so that step
- * offers the plans to an individual — unless a choice already waits there (a
+ * offers plans to an individual or a newly confirmed provider — unless a choice already waits there (a
  * kept choice → «أكمل اختيارك»; a requested plan → its request card).
  */
 export function onboardingPlansCategory(
   userType: unknown,
   hasKeptChoice: boolean,
   hasRequestedPlan: boolean,
+  confirmedProvider?: "advocate" | "firm" | null,
 ): PlansCategory | null {
   if (hasKeptChoice || hasRequestedPlan) return null;
+  if (userType === "lawyer" && confirmedProvider === "advocate") return "lawyer";
+  if (userType === "firm" && confirmedProvider === "firm") return "firm";
   return clientPlansCategoryFor(userType);
 }
 
@@ -395,6 +399,7 @@ export function firmTeamLabel(planId: string, lang: "ar" | "en"): string {
 
 /** «إدارة المكتب · ٣ أشهر» (or «الكود ABC1» for a code with no plan) — the choice as the summary and step 5 name it; null for free. */
 export function choiceName(category: PlansCategory, choice: PlansChoice, lang: "ar" | "en"): string | null {
+  if (choice.card === "founder" && category === "lawyer") return lang === "ar" ? "باقة المحامي المؤسس" : "Founding lawyer membership";
   if (isCodeOnly(choice)) return `${lang === "ar" ? "الكود" : "Code"} ${normalizeCouponCode(choice.coupon)}`;
   const c = plansCard(category, choice.card);
   if (!c) return null;
@@ -579,6 +584,11 @@ function codeOnlyNext(category: PlansCategory, code: string): string | null {
  * not picked yet.
  */
 export function nextForChoice(category: PlansCategory, choice: PlansChoice): string | null {
+  if (choice.card === "founder" || choice.option?.itemId === FOUNDER_PLAN_ID) {
+    return category === "lawyer" && choice.card === "founder" && choice.option?.itemId === FOUNDER_PLAN_ID && choice.option.billing === "once"
+      ? checkoutHref(FOUNDER_PLAN_ID, "once", true, true)
+      : null;
+  }
   if (isCodeOnly(choice)) return codeOnlyNext(category, normalizeCouponCode(choice.coupon)!);
   // A choice with no product (one service): its page, with no code (the box says so).
   const page = plansCard(category, choice.card)?.href;

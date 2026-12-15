@@ -479,6 +479,8 @@ export async function runGraphSyncPass(
     batchDelayMs?: number;
     /** Embedding calls sent at once per round (default: GRAPH_RAG_EMBED_CONCURRENCY, else 1). */
     embedConcurrency?: number;
+    /** After a provider pause, send one normal batch before resuming parallel work. */
+    recoveringProvider?: boolean;
     /** Catch-up mode: the graph is current, so skip every library stream and only embed missing vectors. */
     embedOnly?: boolean;
     /** Quota pause: rebuild the graph (+ $0 vault relink) but call no embedding API. */
@@ -892,7 +894,8 @@ export async function runGraphSyncPass(
         while (apiEmbedded < maxEmbed) {
           checkStop();
           // One round: up to `concurrency` calls' worth of missing rows (the DB hands out ≤250 per page).
-          const want = Math.min(pageSize * concurrency, maxEmbed - apiEmbedded);
+          const width = options.recoveringProvider && apiEmbedded === 0 ? 1 : concurrency;
+          const want = Math.min(pageSize * width, maxEmbed - apiEmbedded);
           const missingBatch: Awaited<ReturnType<GraphWatchdogBackend["fetchMissingEmbeddings"]>> = [];
           let exhausted = false;
           while (missingBatch.length < want) {
@@ -987,10 +990,13 @@ export async function runGraphSyncPass(
         const cause = String((embedErr as { cause?: { code?: unknown } } | null)?.cause?.code ?? "");
         const http = /Embedding HTTP \d{3}/.exec(String(embedErr))?.[0];
         const reason = http ?? (/^[A-Z0-9_]{2,48}$/.test(cause) ? cause : "provider request failed");
-        pauseReason = unreachable
+        const spendCap = /Spend cap breached for project\b/i.test(String(embedErr));
+        pauseReason = spendCap
+          ? "Embedding paused because the provider project reached its spending cap. Stored vectors are kept and retries back off."
+          : unreachable
           ? `Embedding service unreachable (${reason}); the graph is synced and embedding resumes automatically.`
           : "";
-        log(`[graph-watchdog] Embedding ${unreachable ? "service unreachable" : "quota reached"} after +${apiEmbedded} vectors; pausing (stored vectors are kept). Provider said: ${reason}`);
+        log(`[graph-watchdog] Embedding ${spendCap ? "spending cap reached" : unreachable ? "service unreachable" : "quota reached"} after +${apiEmbedded} vectors; pausing (stored vectors are kept). Provider said: ${reason}`);
       }
     } else if (missingAfterRelink > 0 && !canEmbed) {
       log(

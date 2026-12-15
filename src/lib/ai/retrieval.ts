@@ -538,16 +538,18 @@ async function articleByNumber(admin: ServiceClient, slug: string, number: numbe
 }
 
 /** One search inside one law: its matching articles in the law's own order (definitions first), no ranking needed inside one law. */
-async function lawScopedRows(admin: ServiceClient, slug: string, tsquery: string, fetch: number, signal: AbortSignal): Promise<Row[]> {
-  const { data, error } = await admin
+async function lawScopedRows(admin: ServiceClient, slug: string, tsquery: string, fetch: number, signal: AbortSignal, offset?: number): Promise<Row[]> {
+  const query = admin
     .schema("library")
     .from("articles")
     .select(ARTICLE_COLUMNS)
     .eq("law_slug", slug)
     .textSearch("fts", tsquery, { config: "simple" })
     .order("number", { ascending: true })
-    .abortSignal(signal)
-    .limit(fetch);
+    .abortSignal(signal);
+  const { data, error } = await (offset === undefined
+    ? query.limit(fetch)
+    : query.order("id").range(offset, offset + fetch - 1));
   if (error) {
     if (!signal.aborted) console.warn("[ai/retrieval] law-scoped search", error.code, error.message);
     return [];
@@ -814,10 +816,27 @@ async function widerArticles(
   signal: AbortSignal,
 ): Promise<{ inLaws: Row[]; library: Row[] }> {
   const scopedQuery = anyQuery(list);
-  const inLaws = (
-    await Promise.all(laws.map((slug) => lawScopedRows(admin, slug, scopedQuery, WIDE_FETCH.law, signal).catch(() => [] as Row[])))
-  ).flat();
-  const good = inLaws.filter((r) => coverage(str(r.text), list).words >= enough(list)).length;
+  // Discard weak matches page by page, using the same threshold and original
+  // wording as orderByAnswer. Keep the library fallback's text-only count.
+  const min = enough(list);
+  const pageSize = 100;
+  const batches = await Promise.all(laws.map(async (slug) => {
+    const rows: Row[] = [];
+    let good = 0;
+    for (let start = 0; start < WIDE_FETCH.law && !signal.aborted; start += pageSize) {
+      const size = Math.min(pageSize, WIDE_FETCH.law - start);
+      const page = await lawScopedRows(admin, slug, scopedQuery, size, signal, start).catch(() => []);
+      for (const row of page) {
+        const words = coverage(str(row.text), list).words;
+        if (words >= min) good++;
+        if (words >= Math.max(1, min - 1) || str(row.original_text)) rows.push(row);
+      }
+      if (page.length < size) break;
+    }
+    return { rows, good };
+  }));
+  const inLaws = batches.flatMap((b) => b.rows);
+  const good = batches.reduce((sum, b) => sum + b.good, 0);
   const pairs = anyTwoQuery(list.slice(0, LIBRARY_WORDS));
   if (good >= wanted || !pairs) return { inLaws, library: [] };
   const library = await rankedRows(

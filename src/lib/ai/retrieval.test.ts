@@ -19,6 +19,48 @@ test("cleanQueries keeps 1–4 distinct short searches and strips the search ope
   assert.deepEqual(cleanQueries("not an array"), []);
 });
 
+test("wide law search ranks late matches and stops after four stable pages", async () => {
+  for (const [count, firstMatch] of [[225, 201], [460, 301]]) {
+    const rows = Array.from({ length: count }, (_, i) => ({
+      id: `a${i + 1}`, law_slug: "labor-law", number: i + 1, status: "active",
+      text: i + 1 >= firstMatch ? "مدة الإجازة السنوية للعامل" : "الإجازة",
+    }));
+    const ranges: number[][] = [];
+    const orders: string[] = [];
+    const admin = {
+      schema() {
+        return {
+          from(table: string) {
+            if (table === "laws") return {
+              select() { return this; },
+              async in() { return { data: [{ slug: "labor-law", title: "نظام العمل", status: "active" }], error: null }; },
+            };
+            return {
+              select() { return this; },
+              eq() { return this; },
+              textSearch() { return this; },
+              order(key: string) { orders.push(key); return this; },
+              abortSignal() { return this; },
+              async range(start: number, end: number) {
+                ranges.push([start, end]);
+                return { data: rows.slice(start, end + 1), error: null };
+              },
+            };
+          },
+          rpc() { throw new Error("unexpected library fallback"); },
+        };
+      },
+    };
+    const out = await retrieveLibrary(admin as never, [], { laws: 3, principles: 0 }, {
+      lawSlug: "labor-law", question: "ما مدة الإجازة السنوية للعامل؟",
+    });
+    const pages = count === 225 ? 3 : 4;
+    assert.deepEqual(ranges, Array.from({ length: pages }, (_, i) => [i * 100, i * 100 + 99]));
+    assert.deepEqual(orders, ranges.flatMap(() => ["number", "id"]));
+    assert.equal(out.map.S1.id, `a${firstMatch}`);
+  }
+});
+
 test("interleave takes every search's first hit before any second hit, without repeats", () => {
   const a = [{ id: "a1" }, { id: "a2" }, { id: "a3" }];
   const b = [{ id: "b1" }, { id: "a1" }, { id: "b2" }];

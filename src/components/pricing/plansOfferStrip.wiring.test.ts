@@ -47,7 +47,10 @@ test("PlansOfferStrip: server offers with their end date and «استخدم ال
 
 test("onboarding: an individual with nothing waiting gets the plans on the last step", () => {
   assert.match(onboarding, /import PlansStep from "@\/components\/pricing\/PlansStep"/);
-  assert.match(onboarding, /onboardingPlansCategory\(resolvedUserType \?\? userType, keptNext !== null, requestedPlan !== null\)/);
+  assert.match(onboarding, /onboardingPlansCategory\(finalUserType, keptNext !== null, requestedPlan !== null, confirmedProvider\)/);
+  assert.match(onboarding, /claim\?\.ok && claimed === pickerId/);
+  assert.match(onboarding, /claimed === "lawyer" && claim\.practiceKind === "advocate"/);
+  assert.match(onboarding, /claimed === "firm" && claim\.firmKind/);
   assert.match(onboarding, /<PlansStep\s+category=\{plansFor\}[\s\S]{0,200}entryChoice=\{null\}[\s\S]{0,120}signedIn\s/);
   assert.match(onboarding, /plansFor && plansChoiceReady\(plansChoice\) \? nextForChoice\(plansFor, plansChoice\) : null/);
   assert.match(onboarding, /plansFor=\{plansFor\}/);
