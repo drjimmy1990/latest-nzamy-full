@@ -53,7 +53,7 @@ test("the registry entry: a 1,000-point job, off by default, no files, lawyers a
   assert.equal(t.price({}, { pages: 0 }), 1000);
   assert.equal(t.defaultMode, "off");
   assert.equal(t.files, undefined);
-  assert.equal(t.retrieval, undefined, "no library gate: the cited articles are checked after, as in L11");
+  assert.equal(t.retrieval?.optional, true);
   assert.deepEqual([...t.roles], ["lawyer", "firm"]);
 });
 
