@@ -13,7 +13,7 @@
 
 import { orderLibrarySources } from "./libraryIntent.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
-import { foldWord, looksLegal, subjectLaws } from "./questionSearch.ts";
+import { arabicPhrase, foldWord, looksLegal, subjectLaws } from "./questionSearch.ts";
 import type { createServiceClient } from "../supabase/server.ts";
 import { embedQueryText, rerankCandidates, resolveEmbeddingModelProfile } from "./embeddingClient.ts";
 import { embedQueryWithin, graphRagEnabled, QUERY_EMBED_DEADLINE_MS } from "./graphRagSwitch.ts";
@@ -128,6 +128,10 @@ export interface SearchLegalGraphDeps {
   enabled?: boolean;
 }
 
+// Do not accept the preposition ب here: بوصفه means "in his capacity as".
+const RECIPE_REQUEST = arabicPhrase(/(?:ال)?طريقه (?:عمل|تحضير)|(?:ال)?وصفه|كيف (?:اطبخ|اطهو)/, false);
+const FOOD_TERM = arabicPhrase(/لحم|دجاج|ارز|طبخ|طعام|وجبه|طهي|حلوي/);
+
 export async function searchLegalGraphWith(
   admin: ServiceClient,
   req: GraphRetrieveRequest,
@@ -145,10 +149,10 @@ export async function searchLegalGraphWith(
   const semanticSeed = (req.question || req.queries?.join(" ") || "").trim();
   // A recipe's «عمل» is not a labour-law question. Keep legal food and
   // licensing questions, explicit references and searches within a law.
-  const folded = foldWord(semanticSeed);
+  const folded = foldWord(semanticSeed).replace(/\s+/g, " ");
   if (!req.lawSlug && !req.articleId &&
-      /(?:طريقه (?:عمل|تحضير)|وصفه|كيف (?:اطبخ|اطهو))/.test(folded) &&
-      /(?:لحم|دجاج|ارز|طبخ|طعام|وجبه|طهي|حلوي)/.test(folded) &&
+      RECIPE_REQUEST.test(folded) &&
+      FOOD_TERM.test(folded) &&
       !looksLegal(semanticSeed) && !subjectLaws(semanticSeed).length) {
     return { sources: [], map: {} };
   }

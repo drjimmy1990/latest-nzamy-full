@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { libraryScopeLimits } from "./tools.ts";
-import { libraryIntent } from "./libraryIntent.ts";
+import { libraryIntent, orderLibrarySources } from "./libraryIntent.ts";
 import { retrieveLibrary } from "./retrieval.ts";
 import { searchLegalGraphWith } from "./graphService.ts";
 
@@ -9,7 +9,8 @@ test("statutory language, explicit case requests, and chips", () => {
   for (const message of ["ما حكم الفصل؟", "ما أحكام نظام العمل؟", "هات أحكام نظام الإثبات", "نص المادة ٨٠ وما يدعمها من أحكام"]) {
     assert.equal(libraryScopeLimits({ message }), null, message);
   }
-  for (const message of ["عايز الأحكام اللي تخص الفصل", "أحكام قضائية عن الفصل", "سوابق قضائية في الإيجار"]) {
+  for (const message of ["أحكام قضائية عن الفصل", "سوابق قضائية في الإيجار", "أحكام المحاكم", "هات المبادئ القضائية",
+    "عايز الأحكام القضائية اللي تخص الفصل", "حكم المحكمة العليا", "سوابق"]) {
     assert.deepEqual(libraryScopeLimits({ message }), { laws: 0, principles: 6 });
     assert.deepEqual(libraryScopeLimits({ message, scope: "laws" }), { laws: 8, principles: 0 });
   }
@@ -19,6 +20,20 @@ test("statutory language, explicit case requests, and chips", () => {
     { laws: 0, principles: 0, decrees: 3, feqh: 3 });
   assert.equal(libraryIntent("رأي الفقه الشرعي").bookType, "sharia");
   assert.equal(libraryIntent("رأي الفقه الوضعي").bookType, "wadi");
+});
+
+for (const message of [
+  "ما الأحكام التي تنظم إجازة الوضع؟",
+  "ما هي الأحكام التي تخص فسخ عقد الإيجار؟",
+  "ما الأحكام في نظام العمل بشأن الفصل؟",
+  "ما المبادئ التي يقوم عليها نظام الحكم؟",
+  "عايز الأحكام اللي تخص الفصل",
+]) test("ambiguous wording keeps both source types, legislation first: " + message, () => {
+  assert.equal(libraryScopeLimits({ message }), null);
+  assert.equal(libraryScopeLimits({ message, scope: "all" }), null);
+  assert.deepEqual(orderLibrarySources([{ kind: "principle" }, { kind: "article" }], message)
+    .map(s => s.kind), ["article", "principle"]);
+  assert.deepEqual(libraryScopeLimits({ message, scope: "principles" }), { laws: 0, principles: 6 });
 });
 
 test("reranking preserves the requested type and citation identity", async () => {
