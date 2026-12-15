@@ -46,6 +46,7 @@ import { RelatedLawsModal } from "./_related-laws-modal";
 import { readRelatedLegislation, relatedLawsButtonLabel } from "./_related-laws";
 import { READER_TABS_FAB_CLEARANCE } from "./_reader-fab-clearance";
 import { GeneralRegulationsSection, hasGeneralRegulationsBlock } from "./_general-regulations";
+import { mergedSelection } from "@/lib/library/mergedSearch";
 import { regulationOptions } from "./_regulation-options";
 import { buildChapterTree } from "./_chapter-tree";
 import { READER_SCROLL_MARGIN_TOP, buildRegulationAnchors, jumpToReaderAnchor, regulationCardId } from "./_reader-anchors";
@@ -812,6 +813,12 @@ function LawSystemPageContent() {
   // الفرعية» tab only, its merged (and locked) regulations — never «عرض الكل»
   // or «النظام فقط», never a linked file (the header's «تشريعات مرتبطة (N)»
   // lists those). null = no row.
+  const arrivalRegulation = searchParams?.get("regulation") ?? "";
+  useEffect(() => {
+    const target = mergedSelection(arrivalRegulation, regOptions);
+    setSelectedRegName(target?.kind === "merged" ? target.key : null);
+    if (target?.kind === "locked") setShowPaywall(true);
+  }, [arrivalRegulation, regOptions]);
   const regBarOptions = useMemo(() => subLegislationBarOptions(viewMode, regOptions), [viewMode, regOptions]);
   // Each chip's dot: its instrument's colour (a locked one has no key: no dot).
   const regOptionDot = useCallback(

@@ -11,10 +11,6 @@
  * files): it mounts this component and passes `scope` to askLibrary — see the
  * l11-ai report for the exact lines.
  *
- * Owner package 1–2 Dec, item ١٥: only the kinds the search serves today are
- * shown (tools.ts LIBRARY_SCOPES_LIVE: «أنظمة»، «مبادئ»). The «أوامر» and «فقه»
- * chips, marked as coming soon, are gone; a kind comes back the day it is added to that list.
- * The server still refuses a kind it does not serve.
  */
 import { LIBRARY_SCOPES_LIVE, type LibraryScope } from "@/lib/ai/tools";
 
@@ -23,8 +19,8 @@ export type LibraryScopeChoice = LibraryScope | "all";
 export const LIBRARY_SCOPE_LABELS_AR: Readonly<Record<LibraryScopeChoice, string>> = {
   all: "الكل",
   laws: "أنظمة",
-  principles: "مبادئ",
-  orders: "أوامر",
+  principles: "مبادئ وأحكام",
+  orders: "أوامر وتعاميم",
   fiqh: "فقه",
 };
 

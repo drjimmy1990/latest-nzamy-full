@@ -457,6 +457,7 @@ export async function POST(request: Request) {
         const [{ res: base, viaRpc, order }, title] = await Promise.all([
           lawWindow(),
           fetchLawTitleHitsChecked(supabase, {
+            mergedClient: serverOnly, hasFullAccess,
             ftsQuery,
             rawQuery: parsed.raw,
             terms: parsed.plainTerms,
@@ -513,14 +514,15 @@ export async function POST(request: Request) {
         const lawTitleItems: SearchResultItem[] = titleHits.map((law) => {
           const isFree = isFreeLibraryItem({ contentType: 'laws', itemId: law.slug, hasFullAccess, freeItemsByType, whitelistedLawSlugs: whitelistedSlugs });
           return {
-            id: `law:${law.slug}`,
+            id: law.parentTitle ? `merged:${law.slug}:${law.title}` : `law:${law.slug}`,
             section: 'laws',
             title: law.title,
             // Owner ٣١٩: a non-subscriber's text carries no decree number or issue date.
-            snippet: truncateWithHighlight(summaryForViewer(law.description || '', hasFullAccess), parsed.plainTerms, snippetLen(isFree)),
+            snippet: law.parentTitle ? `تشريع فرعي ضمن ${law.parentTitle}` : truncateWithHighlight(summaryForViewer(law.description || '', hasFullAccess), parsed.plainTerms, snippetLen(isFree)),
             locked: !isFree,
             meta: {
               kind: 'law',
+              ...(law.parentTitle ? { regulation: law.title, parentTitle: law.parentTitle } : {}),
               lawTitle: law.title,
               lawSlug: law.slug,
               lawType: law.type,

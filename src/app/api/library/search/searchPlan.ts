@@ -493,6 +493,7 @@ export function combineSearchOutcomes(
 // ─── Law title ranking (LIB-11, PostgREST-only) ──────────────────────────────
 
 export interface LawTitleCandidate {
+  parentTitle?: string;
   slug: string;
   title: string;
   type?: string | null;
@@ -665,7 +666,11 @@ export function rankLawTitleCandidates(
   if (termWords.length === 0 || termWords.every((w) => w.length <= 2)) return [];
 
   const bySlug = new Map<string, LawTitleCandidate>();
-  for (const c of candidates) if (c && c.slug && c.title && !bySlug.has(c.slug)) bySlug.set(c.slug, c);
+  for (const c of candidates) {
+    if (!c?.slug || !c.title) continue;
+    const key = c.parentTitle ? c.slug + '\0' + dedupeTitleKey(c.title) : c.slug;
+    if (!bySlug.has(key)) bySlug.set(key, c);
+  }
 
   const scored: Array<{ c: LawTitleCandidate; score: number }> = [];
   for (const c of bySlug.values()) {

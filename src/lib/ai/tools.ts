@@ -41,6 +41,7 @@ import {
   type SectionEditCounts,
 } from "./sectionEdits.ts";
 import { LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
+import { libraryIntent } from "./libraryIntent.ts";
 import { withFollowups } from "./followups.ts";
 
 export type AiToolClass = "fast" | "job";
@@ -476,21 +477,10 @@ export const LIBRARY_MESSAGES_PER_CONVERSATION = 30;
 const ARTICLE_ID = /^[\p{L}\p{N}_.\-]{1,200}$/u;
 const LAW_SLUG = /^[\p{L}\p{N}_.\-]{1,200}$/u;
 
-/**
- * T14-Q485 (batch l11): the library assistant's type chips — الكل / أنظمة /
- * مبادئ / أوامر / فقه. «الكل» sends no scope (today's search, unchanged).
- * The others search only that kind: articles or principles.
- *
- * «أوامر» and «فقه» are «قريباً»: decrees and fiqh reach the AI through the
- * legal graph only (retrieval.ts, NZAMY_GRAPH_RAG), and the graph path counts
- * a hit only for an article or a principle (graphHitCount), so a search
- * narrowed to them would always come back empty and be refunded. Their limits
- * are written below for the day the retrieval serves them; until then the
- * input refuses them (LIBRARY_SCOPES_LIVE) and the chips show «قريباً».
- */
+/** Explicit chips override inferred intent. All four have keyword fallback. */
 export const LIBRARY_SCOPES = ["laws", "principles", "orders", "fiqh"] as const;
 export type LibraryScope = (typeof LIBRARY_SCOPES)[number];
-export const LIBRARY_SCOPES_LIVE: readonly LibraryScope[] = ["laws", "principles"];
+export const LIBRARY_SCOPES_LIVE: readonly LibraryScope[] = LIBRARY_SCOPES;
 const LIBRARY_SCOPE_LIMITS: Readonly<Record<LibraryScope, RetrievalLimits>> = {
   laws: { laws: 8, principles: 0 },
   principles: { laws: 0, principles: 6 },
@@ -501,6 +491,16 @@ const LIBRARY_SCOPE_LIMITS: Readonly<Record<LibraryScope, RetrievalLimits>> = {
 /** The retrieval limits of a library-assistant input with a scope, or null for «الكل». */
 export function libraryScopeLimits(input: Record<string, unknown>): RetrievalLimits | null {
   const scope = input.scope;
+  if ((!scope || scope === "all") && typeof input.message === "string") {
+    const intent = libraryIntent(input.message);
+    if (intent.only === "principle") return LIBRARY_SCOPE_LIMITS.principles;
+    if (intent.only === "decree") return LIBRARY_SCOPE_LIMITS.orders;
+    if (intent.only === "feqh") return LIBRARY_SCOPE_LIMITS.fiqh;
+    if (intent.decree || intent.fiqh) return {
+      laws: intent.laws ? 6 : 0, principles: intent.principles || intent.laws ? 3 : 0,
+      ...(intent.decree ? { decrees: 3 } : {}), ...(intent.fiqh ? { feqh: 3 } : {}),
+    };
+  }
   return typeof scope === "string" && (LIBRARY_SCOPES as readonly string[]).includes(scope) ? LIBRARY_SCOPE_LIMITS[scope as LibraryScope] : null;
 }
 
@@ -513,7 +513,6 @@ function libraryAssistantInput(raw: unknown): InputCheck {
   let scope: LibraryScope | null = null;
   if (raw.scope !== undefined && raw.scope !== null && raw.scope !== "" && raw.scope !== "all") {
     if (typeof raw.scope !== "string" || !(LIBRARY_SCOPES as readonly string[]).includes(raw.scope)) return { ok: false, error: "نوع البحث غير صالح" };
-    if (!(LIBRARY_SCOPES_LIVE as readonly string[]).includes(raw.scope)) return { ok: false, error: "البحث في هذا النوع قريباً — اختر «الكل» أو «أنظمة» أو «مبادئ»" };
     scope = raw.scope as LibraryScope;
   }
   // l28 Track H: the research studio marks its questions (libraryHistory.LIBRARY_RESEARCH_ORIGIN),

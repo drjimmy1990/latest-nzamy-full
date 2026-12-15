@@ -17,7 +17,7 @@
 const ARTICLE_PREFIX = /^المادة\s+(?:(?!\sمن\s).)+?\s+من\s+/;
 
 /** A word that marks a regulation-type instrument. */
-const REGULATION_WORD = /(?:^|\s)(?:ال)?(?:لائحة|لوائح|قواعد|ضوابط|نظام|تعليمات|إجراءات|قرار|دليل|معايير|اشتراطات|تنظيم)/;
+const REGULATION_WORD = /(?:^|\s)(?:ال)?(?:لائحة|لوائح|قواعد|ضوابط|نظام|تعليمات|إجراءات|قرار|دليل|[أا]دلة|آلية|معايير|اشتراطات|تنظيم)/;
 
 export function regulationNameOf(ref: unknown): string {
   if (typeof ref !== "string") return "";

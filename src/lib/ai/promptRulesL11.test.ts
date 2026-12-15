@@ -62,15 +62,14 @@ test("L6 is written once in the source and recorded in the principles doc", () =
   assert.match(doc, /الخاص يقدَّم على العام/);
 });
 
-test("T14-Q485 input: «الكل» sends no scope; أنظمة / مبادئ pass; أوامر / فقه are «قريباً»; anything else is refused", () => {
+test("T14-Q485 input: «الكل» sends no scope; all four source filters pass; anything else is refused", () => {
   const v = AI_TOOLS["library-assistant"].validateInput;
   assert.deepEqual(v({ message: "سؤال" }), { ok: true, input: { message: "سؤال", article_id: null, law_slug: null } });
   assert.deepEqual(v({ message: "سؤال", scope: "all" }), { ok: true, input: { message: "سؤال", article_id: null, law_slug: null } });
-  assert.deepEqual([...LIBRARY_SCOPES_LIVE], ["laws", "principles"]);
+  assert.deepEqual([...LIBRARY_SCOPES_LIVE], ["laws", "principles", "orders", "fiqh"]);
   for (const scope of LIBRARY_SCOPES) {
     const r = v({ message: "سؤال", scope });
-    if (LIBRARY_SCOPES_LIVE.includes(scope)) assert.deepEqual(r, { ok: true, input: { message: "سؤال", article_id: null, law_slug: null, scope } });
-    else assert.match(r.ok ? "" : r.error, /قريباً/, scope);
+    assert.deepEqual(r, { ok: true, input: { message: "سؤال", article_id: null, law_slug: null, scope } });
   }
   const chips = readFileSync("src/components/ai/LibraryScopeChips.tsx", "utf8");
   // Owner 1–2 Dec, item ١٥ (l24): the chips show only the kinds served; no «(قريباً)» chip.

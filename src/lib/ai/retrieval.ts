@@ -30,6 +30,7 @@ import type { createServiceClient } from "../supabase/server.ts";
 import { parseSearchQuery, stripTashkeel } from "../../utils/normalizeArabic.ts";
 import { articleDisplayLabel } from "../../app/api/library/laws/[slug]/_article-label.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
+import { libraryIntent, orderLibrarySources } from "./libraryIntent.ts";
 import { libraryDocPath } from "../library/libraryMetadata.ts";
 import { stripArticleAuditNotes } from "../library/lawPreambleBlocks.ts";
 import { parseArabicArticleNumber } from "../library/articleMentions.ts";
@@ -51,6 +52,8 @@ import {
   looksLegal,
   principleNumberAsked,
   subjectLaws,
+  subjectTerms,
+  principleConcepts,
   type Concept,
 } from "./questionSearch.ts";
 
@@ -662,10 +665,11 @@ interface GraphRpcResult {
 /** The graph call's own deadline: past it the keyword search still has most of the budget. */
 export const GRAPH_BUDGET_MS = 2500;
 
-/** Article + principle hits with text: zero means the graph found nothing usable. */
-function graphHitCount(r: GraphRpcResult): number {
+/** Requested source kinds with text: zero means the graph found nothing usable. */
+function graphHitCount(r: GraphRpcResult, limits: RetrievalLimits): number {
   const usable = (hits: GraphRpcHit[] | undefined) => (hits ?? []).filter((h) => h && h.id && h.text?.trim()).length;
-  return usable(r.articles) + usable(r.principles);
+  return (limits.laws ? usable(r.articles) : 0) + (limits.principles ? usable(r.principles) : 0)
+    + (limits.decrees ? usable(r.decrees) : 0) + (limits.feqh ? usable(r.feqh) : 0);
 }
 
 /** A graph call's outcome: the answer, or why there is none (a PostgREST / Postgres code, "timeout", "error"). */
@@ -795,6 +799,38 @@ function addDecrees(out: Retrieved, decrees: Row[]): Retrieved {
   return out;
 }
 
+function addBooks(out: Retrieved, blocks: Row[], type: string | null, limit: number): Retrieved {
+  let added = 0;
+  for (const block of blocks) {
+    if (added >= limit) break;
+    const chapter = (block.feqh_sections as Row)?.feqh_chapters as Row;
+    const book = chapter?.feqh_books as Row;
+    const id = str(block.id);
+    const bookId = str(book?.id);
+    const text = [str(block.matn), str(block.sharh)].filter(Boolean).join("\n");
+    if (!id || !bookId || !text.trim() || (type && book.type !== type)) continue;
+    const title = [str(book.title), str(block.topic)].filter(Boolean).join(" — ");
+    const sid = `S${out.sources.length + 1}`;
+    const label = book.type === "sharia" ? "فقه شرعي" : book.type === "wadi" ? "فقه وضعي" : "فقه";
+    out.sources.push({ sid, kind: "feqh", title: `${label} · ${title}`, text: clip(text) });
+    out.map[sid] = { kind: "feqh", id, title, url: `${libraryDocPath("book", bookId)}#${encodeURIComponent(id)}` };
+    added++;
+  }
+  return out;
+}
+
+function lawsFirst(result: Retrieved): Retrieved {
+  const ordered = orderLibrarySources(result.sources, "");
+  if (ordered.every((s, i) => s === result.sources[i])) return result;
+  const map: Retrieved["map"] = {};
+  const sources = ordered.map((s, i) => {
+    const sid = `S${i + 1}`;
+    map[sid] = result.map[s.sid];
+    return { ...s, sid };
+  });
+  return { sources, map };
+}
+
 /** Candidates read for a sentence question, beside the strict searches. */
 const WIDE_FETCH = { library: 30, law: 400, principles: 20 };
 /** The library-wide any-two search: its deadline, and how many of the question's words it pairs. */
@@ -917,7 +953,7 @@ export async function retrieveLibrary(
     const numberedP = principlesByNumber(admin, sentence, limits.principles, ctrl.signal);
 
     // Fetched once, shared by both paths.
-    const pinnedP: Promise<Row | null> = pin.articleId ? pinnedArticle(admin, pin.articleId, ctrl.signal) : Promise.resolve(null);
+    const pinnedP: Promise<Row | null> = limits.laws > 0 && pin.articleId ? pinnedArticle(admin, pin.articleId, ctrl.signal) : Promise.resolve(null);
 
     const trace = (t: RetrieveTrace) => {
       try {
@@ -932,8 +968,13 @@ export async function retrieveLibrary(
     // Only when the caller asked for it (the NZAMY_GRAPH_RAG switch, read by
     // the route). The graph gets its own short deadline so Path B keeps most
     // of the budget, and any miss — error, timeout, graph not ready, or no
-    // article/principle hit — falls through to Path B.
-    const canCallGraphRpc =
+    // usable hit in a requested section — falls through to Path B.
+    const intent = libraryIntent(sentence);
+    // The graph projection has no book type or instrument type. For a
+    // subtype request use the joined RPC rows, never guess from similarity.
+    const typedBooks = Boolean(limits.feqh && intent.bookType);
+    const circularsOnly = Boolean(limits.decrees && intent.circular);
+    const canCallGraphRpc = !typedBooks && !circularsOnly &&
       Boolean(options?.useGraph) && typeof (admin as unknown as { rpc?: unknown }).rpc === "function";
 
     let refreshed: Row[] = [];
@@ -951,8 +992,7 @@ export async function retrieveLibrary(
               [] as string[],
             )
           : [];
-      // Decrees and fiqh blocks only when a caller asks for them: the answer
-      // screens and the citation check know articles and principles.
+      // Decrees and fiqh blocks only when a caller asks for them.
       const decreeLimit = Math.max(0, limits.decrees ?? 0);
       const feqhLimit = Math.max(0, limits.feqh ?? 0);
       const baseArgs = {
@@ -960,7 +1000,7 @@ export async function retrieveLibrary(
         p_query_embedding: options?.queryEmbedding ?? null,
         p_model_id: options?.modelId ?? null,
         p_law_slug: resolvedScopeSlug,
-        p_limit_laws: textDedupe ? graphArticleFetch(limits.laws) : limits.laws + 2,
+        p_limit_laws: !limits.laws ? 0 : textDedupe ? graphArticleFetch(limits.laws) : limits.laws + 2,
         p_limit_principles: limits.principles,
         p_limit_decrees: decreeLimit,
         p_limit_feqh: feqhLimit,
@@ -979,7 +1019,7 @@ export async function retrieveLibrary(
         call = await callGraphRpc(admin, graphFn, graphArgs, ctrl.signal, deadlineAt - Date.now());
       }
       const graphOutcome = call.result;
-      const graphUsable = Boolean(graphOutcome && graphOutcome.ready === true && graphHitCount(graphOutcome) > 0);
+      const graphUsable = Boolean(graphOutcome && graphOutcome.ready === true && graphHitCount(graphOutcome, limits) > 0);
       graphTrace = {
         graphFn,
         graphMs: Date.now() - graphStarted,
@@ -1018,10 +1058,33 @@ export async function retrieveLibrary(
           }
         }
 
-        // One query: the lead's law titles, and which laws of the graph's article hits are repealed.
         const graphArticles = (graphOutcome.articles ?? []).filter((h): h is GraphRpcHit => Boolean(h));
-        const factSlugs = [...new Set([...leadRows.map((a) => str(a.law_slug)), ...graphArticles.map((h) => str(h.law_slug))].filter(Boolean))];
+        // A graph hit can be a form or a tangential link. For a recognised
+        // subject, recover up to two strong matches in the relevant statute.
+        // Never displace pinned or numbered articles, or issue a global RPC.
+        const primary = limits.laws && !leadRows.length && !named.namesArticles && question
+          ? resolvedScopeSlug ?? subjectLaws(sentence)[0] : null;
+        const factSlugs = [...new Set([
+          ...leadRows.map((a) => str(a.law_slug)), ...graphArticles.map((h) => str(h.law_slug)), str(primary),
+        ].filter(Boolean))];
         const facts = await lawFacts(admin, factSlugs);
+        let supplemented = false;
+        if (primary && !facts.repealed.has(primary) && (subjectTerms(sentence) || !graphArticles.some((h) => h.law_slug === primary))) {
+          const terms = concepts(sentence);
+          const relevant = (text: string) => coverage(text, terms).words >= Math.max(2, enough(terms));
+          if (terms.length >= 2 && !graphArticles.slice(0, 3).some((h) => h.law_slug === primary && relevant(h.text))) {
+            const local = await widerArticles(admin, terms, [primary], 0,
+              AbortSignal.any([ctrl.signal, AbortSignal.timeout(LIBRARY_WIDE_MS)]));
+            const ranked = orderByAnswer([], local, terms, new Set([primary]), facts.titles);
+            for (const row of textDedupe ? dedupeSourcesByText(ranked) : ranked) {
+              if (isRepealed(row.status) || str(row.law_slug) !== primary || !relevant(str(row.text))) continue;
+              supplemented = true;
+              leadRows.push(row);
+              leadSeen.add(str(row.id));
+              if (leadRows.length >= Math.min(2, limits.laws)) break;
+            }
+          }
+        }
         const leadTitles = facts.titles;
 
         const builtLead = buildSources(leadRows, await numberedP, leadTitles, pinned ? str(pinned.id) : null);
@@ -1085,9 +1148,9 @@ export async function retrieveLibrary(
         appendGraphHits(graphOutcome.decrees, decreeLimit);
         appendGraphHits(graphOutcome.feqh, feqhLimit);
 
-        if (sources.length > builtLead.sources.length) {
+        if (sources.length > builtLead.sources.length || (supplemented && sources.length > 0)) {
           trace({ path: "graph", ...graphTrace });
-          return { sources, map };
+          return lawsFirst({ sources, map });
         }
         // Only the named articles came back: the keyword search adds more.
         graphTrace = { ...graphTrace, graphMiss: "no_hits" };
@@ -1100,7 +1163,9 @@ export async function retrieveLibrary(
       const slug = await named.scopeSlug();
       return slug ? Promise.all(parsed.map((t) => lawScopedRows(admin, slug, t, FETCH_PER_QUERY.laws, ctrl.signal))) : [];
     })();
-    const [pinned, directRows, scopedLists, lawLists, principleLists] = await Promise.all([
+    const extraRows = (fn: string, limit: number, typed: boolean) =>
+      limit > 0 ? Promise.all(parsed.map(t => rankedRows(admin, fn, t, typed ? 40 : limit, ctrl.signal))) : [];
+    const [pinned, directRows, scopedLists, lawLists, principleLists, orders, books] = await Promise.all([
       pinnedP,
       direct,
       scoped,
@@ -1110,6 +1175,8 @@ export async function retrieveLibrary(
       limits.principles > 0
         ? Promise.all(parsed.map((t) => rankedRows(admin, "search_principles_relevance", t, FETCH_PER_QUERY.principles, ctrl.signal)))
         : Promise.resolve([] as Row[][]),
+      extraRows("search_decrees_relevance", limits.decrees ?? 0, circularsOnly),
+      extraRows("search_feqh_relevance", limits.feqh ?? 0, typedBooks),
     ]);
     // The open article, then the articles the question names, then the law's
     // own hits, then the whole library's: each once (the law's hits all go
@@ -1155,7 +1222,7 @@ export async function retrieveLibrary(
     const strictPrinciples = textDedupe
       ? dedupeSourcesByText(every(principleLists)).slice(0, limits.principles)
       : interleave(principleLists, limits.principles);
-    const wanted = concepts(sentence);
+    const wanted = principleConcepts(sentence);
     let widerPrinciples: Row[] = [];
     if (limits.principles > 0 && strictPrinciples.length < limits.principles && wanted.length > 0 && looksLegal(question)) {
       const rows = await rankedRows(
@@ -1177,7 +1244,12 @@ export async function retrieveLibrary(
     const fromGraph = refreshed.some((r) => articles.includes(r));
     trace({ ...graphTrace, path: fromGraph ? "graph" : "keyword",
       graphMiss: !fromGraph && refreshed.length ? "no_hits" : graphTrace.graphMiss });
-    return addDecrees(buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null), decrees);
+    const extra = interleave(orders, 120);
+    const matches = [...decrees, ...extra].filter(row => !circularsOnly ||
+      /تعميم|تعاميم/.test(str(row.type) + " " + str(row.title)));
+    const out = buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null);
+    addDecrees(out, interleave([matches], limits.decrees ?? 0));
+    return addBooks(out, interleave(books, 120), intent.bookType, limits.feqh ?? 0);
   } finally {
     clearTimeout(timer);
   }

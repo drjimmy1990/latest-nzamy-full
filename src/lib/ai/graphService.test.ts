@@ -48,6 +48,66 @@ test("parseGraphRetrieveRequest accepts colloquial question, explicit queries, o
   assert.equal(parseGraphRetrieveRequest(null).ok, false);
 });
 
+test("explicit law scope filters articles before reranking and preserves other source types", async () => {
+  const result = await searchLegalGraphWith({} as never, {
+    question: "التعويض", lawSlug: "labor-law", limits: { laws: 3, principles: 1 },
+  }, {
+    enabled: false,
+    retrieve: async () => ({
+      sources: [
+        { sid: "S1", kind: "article", text: "old", title: "old" },
+        { sid: "S2", kind: "article", text: "current", title: "current" },
+        { sid: "S3", kind: "principle", text: "case", title: "case" },
+      ],
+      map: {
+        S1: { kind: "article", id: "old", title: "old", url: "/laws/labor-law-old#a" },
+        S2: { kind: "article", id: "current", title: "current", url: "/laws/labor-law#b" },
+        S3: { kind: "principle", id: "case", title: "case", url: "/precedents/c" },
+      },
+    }),
+    rerank: async (_, docs) => {
+      assert.deepEqual(docs.map((s) => s.text), ["current", "case"]);
+      return [1, 0];
+    },
+  });
+  assert.deepEqual(result.sources.map((s) => [s.sid, result.map[s.sid].id]), [["S1", "current"], ["S2", "case"]]);
+});
+
+test("a Unicode law filter accepts encoded and plain citation slugs", async () => {
+  const slug = "نظام-العمل";
+  const req = parseGraphRetrieveRequest({ law_slug: slug, question: "الإجازات" });
+  assert.ok(req.ok);
+  const result = await searchLegalGraphWith({} as never, req.value, {
+    enabled: false,
+    retrieve: async () => ({
+      sources: [
+        { sid: "S1", kind: "article", title: "أ", text: "أ" },
+        { sid: "S2", kind: "article", title: "ب", text: "ب" },
+      ],
+      map: {
+        S1: { kind: "article", title: "أ", id: "a", url: `/laws/${encodeURIComponent(slug)}#a` },
+        S2: { kind: "article", title: "ب", id: "b", url: `/laws/${slug}#b` },
+      },
+    }),
+    rerank: async () => [0, 1],
+  });
+  assert.deepEqual(Object.values(result.map).map((s) => s.id), ["a", "b"]);
+});
+
+test("a recipe skips embedding while a food licensing question still searches", async () => {
+  let embedded = 0;
+  let searched = 0;
+  for (const question of ["طريقة تحضير الأرز باللحم", "ما ترخيص نشاط تحضير الأرز باللحم؟"]) {
+    await searchLegalGraphWith({} as never, { question, limits: { laws: 3, principles: 0 } }, {
+      enabled: true,
+      embedQuery: async () => { embedded++; return null; },
+      retrieve: async () => { searched++; return { sources: [], map: {} }; },
+    });
+  }
+  assert.equal(embedded, 1);
+  assert.equal(searched, 1);
+});
+
 test("searchLegalGraphWith embeds question, invokes retrieveLibrary with useGraph, and optionally reranks", async () => {
   let receivedOpts: Record<string, unknown> | undefined;
   const out = await searchLegalGraphWith(

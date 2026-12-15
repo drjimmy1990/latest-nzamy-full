@@ -19,6 +19,37 @@ test("cleanQueries keeps 1–4 distinct short searches and strips the search ope
   assert.deepEqual(cleanQueries("not an array"), []);
 });
 
+test("an unrelated graph result cannot hide the statute behind a colloquial hours question", async () => {
+  const admin = {
+    rpc() {
+      return { abortSignal: async () => ({ error: null, data: {
+        ready: true, articles: [{ id: "other", kind: "article", title: "دليل", text: "نماذج", law_slug: "guide", url: "/laws/guide#other" }],
+      } }) };
+    },
+    schema() {
+      return {
+        from(table: string) {
+          return {
+            select() { return this; }, order() { return this; }, abortSignal() { return this; },
+            textSearch() { return this; }, eq() { return this; },
+            async in() { return { data: [{ slug: "labor-law", title: "نظام العمل", status: "active" }], error: null }; },
+            async range() {
+              assert.equal(table, "articles");
+              return { data: [
+                { id: "wrong", law_slug: "labor-law", number: 3, text: "مواعيد", status: "active" },
+                { id: "hours", law_slug: "labor-law", number: 98, text: "تشغيل العامل ثماني ساعات في اليوم", status: "active" },
+              ], error: null };
+            },
+          };
+        },
+      };
+    },
+  };
+  const out = await retrieveLibrary(admin as never, [], { laws: 2, principles: 0 },
+    { question: "المفروض اشتغل كام ساعة في اليوم؟" }, 6000, { useGraph: true });
+  assert.deepEqual(Object.values(out.map).map((s) => s.id), ["hours", "other"]);
+});
+
 test("wide law search ranks late matches and stops after four stable pages", async () => {
   for (const [count, firstMatch] of [[225, 201], [460, 301]]) {
     const rows = Array.from({ length: count }, (_, i) => ({

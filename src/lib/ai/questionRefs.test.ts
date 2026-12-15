@@ -80,12 +80,37 @@ test("articleRefs: the shapes the 14-Dec backtest found unread", () => {
   assert.deepEqual(one("المواد من 80 إلى 82 من نظام العمل"), ["نظام العمل|80", "نظام العمل|81", "نظام العمل|82"]);
   assert.deepEqual(one("المادتين 74 و75 من نظام العمل"), ["نظام العمل|74", "نظام العمل|75"]);
   assert.equal(articleRefs("المادة 3 من نظام الشركات لعام 1437")[0].year, 1437);
+  assert.deepEqual(one("م/٣٨ من النظام الأساسي للحكم"), ["النظام الأساسي للحكم|38"]);
   assert.deepEqual(one("ما المرسوم الملكي م/51"), []);
+  assert.deepEqual(one("مرسوم ملكي م/38 من النظام الأساسي للحكم"), []);
+});
+
+test("topic routing recognises statutory terms across paraphrases without selecting article numbers", async () => {
+  const { concepts, coverage, subjectLaws, principleConcepts, MAX_CONCEPTS } = await import("./questionSearch.ts");
+  for (const [q, slug, relevant] of [
+    ["هل للموظف مكافأة عند نهاية الخدمة؟", "labor-law", "مكافأة عن مدة خدمة العامل"],
+    ["How many hours may an employee work?", "labor-law", "تشغيل العامل ساعات العمل"],
+    ["من يتحمل عبء الإثبات في النزاع؟", "evidence-law-qadha-edition", "البينة على المدعي"],
+    ["إلغاء العقد بإرادة منفردة", "civil-transactions-law", "العقد ونقضه أو تعديله"],
+    ["هل معالجة بياناتي الشخصية مسموحة؟", "personal-data-protection-law", "معالجة البيانات الشخصية"],
+    ["ميعاد الاعتراض أمام ديوان المظالم", "grievance-board-litigation-law", "مدة الاعتراض على الحكم"],
+    ["نزاع من اختصاص المحاكم التجارية بين الشركاء", "commercial-courts-law", "تختص المحكمة بالمنازعات"],
+    ["ما عقوبة التزوير؟", "forgery-crimes-penal-law", "عقوبة تزوير محرر"],
+    ["متى يعتبر النشاط تستر تجاري؟", "anti-concealment-law", "التستر وممارسة النشاط"],
+    ["إفشاء وثائق سرية", "classified-documents-disclosure-penalties-law", "إفشاء الوثائق السرية"],
+  ]) {
+    assert.equal(subjectLaws(q)[0], slug, q);
+    assert.ok(concepts(q).length <= MAX_CONCEPTS);
+    assert.ok(coverage(relevant, concepts(q)).words >= 2, q);
+  }
+  assert.equal(coverage("عقوبة الشتم", principleConcepts("أريد مبادئ قضائية عن الشتيمة")).words, 1);
 });
 
 test("a subject asked in two words is searched without the joined «ل» and framing words", async () => {
   const { concepts, subjectLaws } = await import("./questionSearch.ts");
   const words = concepts("ما الحد الأقصى لساعات العمل؟").map((c) => c.words[0]);
-  assert.deepEqual(words, ["ساعات", "العمل"]);
+  assert.deepEqual(words.slice(0, 2), ["ساعات", "العمل"]);
+  assert.ok(!words.includes("الحد") && !words.includes("الأقصى"));
+  assert.ok(words.includes("تشغيل"));
   assert.deepEqual(subjectLaws("ساعات العمل"), ["labor-law"]);
 });

@@ -96,7 +96,7 @@ function normalizeForRefs(text: string): string {
     .replace(/(?<!\d\s?)(^|[\s،,\-(])م\s*\(?\s*(\d{1,4})\s*\)?(?=(?:[\s\S]*)$)/g, (all, lead: string, n: string, at: number, whole: string) =>
       /نظام|قانون/.test(whole) && !/مرسوم|ملكي/.test(whole) ? `${lead}المادة ${n}` : all,
     )
-    .replace(/(?<!مرسوم\s|ملكي\s|رقم\s|\()(?<![\p{L}])م\s*\/\s*(\d{1,4})(?=\s+من\s+(?:نظام|قانون))/gu, "المادة $1");
+    .replace(/(?<!مرسوم\s|ملكي\s|رقم\s|\()(?<![\p{L}])م\s*\/\s*(\d{1,4})(?=\s+من\s+(?:ال)?(?:نظام|قانون)(?=\s|$))/gu, "المادة $1");
 }
 
 interface LawMention {

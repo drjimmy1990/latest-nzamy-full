@@ -26,6 +26,7 @@ import { ClampedSummary } from "./ClampedSummary";
 import { lawCardSummaryText } from "./summaryClamp";
 import { CARD_SUB_NAMES_SHOWN, cardSubLegislationNames, lawCardDates, mergedFileBadge, subLegislationCountLabel, subNameFormOf, unnamedSubLegislationCount } from "../catalogueCardLabels";
 import { withSearchQuery } from "@/lib/search/multiColorSearch";
+import { mergedReaderHref } from "@/lib/library/mergedSearch";
 import { apiSlug } from "@/utils/apiSlug";
 import { Hl } from "@/components/search/MultiColorHighlight";
 import { deepHitHref, resultHref, groupFeqhSearchCards, groupPrincipleSearchCards, type FeqhHitLike, type PrincipleHitLike } from "../searchHitGroups";
@@ -382,8 +383,15 @@ export function LawsTabContent({
                   : [];
                 // Owner note ٠٤: «حفظ في مجلد» (a <button>: the card's click handler skips it).
                 const saveButton = <SaveToFolderButton doc={lawSaveDoc(sys)} onSave={onSaveToFolder} isDark={isDark} />;
+                const mergedHref = sys.regulation ? withSearchQuery(mergedReaderHref(sys.slug, sys.regulation), searchQ) : "";
                 const openLaw = () =>
-                  router.push(withSearchQuery(`/laws/${sys.slug}${getDocAnchorPrefix(docSubType) ? `?fromType=${encodeURIComponent(docSubType)}` : ""}`, searchQ));
+                  router.push(mergedHref || withSearchQuery(`/laws/${sys.slug}${getDocAnchorPrefix(docSubType) ? `?fromType=${encodeURIComponent(docSubType)}` : ""}`, searchQ));
+                const cardTitle = mergedHref ? (
+                  <a href={mergedHref} className="hover:underline">
+                    {sys.title}
+                    <span className="block text-xs font-normal">{isRTL ? "تشريع فرعي ضمن" : "Included in"} {sys.parentTitle}</span>
+                  </a>
+                ) : isRTL ? sys.title : sys.titleEn;
                 const freePreviewHint = (
                   <span className={`px-2 py-0.5 text-[9px] font-bold rounded-lg flex items-center gap-1 border ${
                     isDark ? "bg-[#C8A762]/10 border-[#C8A762]/25 text-[#C8A762]" : "bg-amber-50 border-amber-200 text-amber-800"
@@ -599,7 +607,7 @@ export function LawsTabContent({
                       </div>
 
                       <h3 className={`text-base font-black mb-2 group-hover:text-[#0B3D2E] dark:group-hover:text-[#C8A762] transition-colors leading-snug ${titleClass}`}>
-                        {isRTL ? sys.title : sys.titleEn}
+                        {cardTitle}
                       </h3>
                       {mergedIncludesRow}
                       {isRepealedLaw && repealedNote}
@@ -714,7 +722,7 @@ export function LawsTabContent({
                         </div>
 
                         <h3 className={`text-sm font-black mb-1.5 group-hover:text-[#0B3D2E] dark:group-hover:text-[#C8A762] transition-colors leading-snug ${titleClass}`}>
-                          {isRTL ? sys.title : sys.titleEn}
+                          {cardTitle}
                         </h3>
                         {mergedIncludesRow}
                         {isRepealedLaw && repealedNote}
