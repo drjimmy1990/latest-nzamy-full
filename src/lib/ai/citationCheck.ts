@@ -19,6 +19,7 @@
  */
 import type { createServiceClient } from "../supabase/server.ts";
 import { normalizeSearch } from "../../utils/normalizeArabic.ts";
+import { articleRefs } from "./questionRefs.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 
 /** The service-role client (the alias library-column-lock.test.ts recognises). */
@@ -140,7 +141,12 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
         for (const c of refs) results.set(c, base(c));
         return;
       }
-      const candidates = rankLaws(name, (laws.data ?? []) as LawRow[]).slice(0, CANDIDATES_PER_LAW);
+      // A decision mentioning a law, or another law with a longer name,
+      // cannot supply an article missing from the cited law.
+      const wanted = coreTitle(name);
+      const candidates = rankLaws(name, (laws.data ?? []) as LawRow[])
+        .filter(l => wanted && coreTitle(l.title) === wanted)
+        .slice(0, CANDIDATES_PER_LAW);
       if (candidates.length === 0) {
         for (const c of refs) results.set(c, { ...base(c), status: "not_found", missing: "law" });
         return;
@@ -179,8 +185,44 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
   return cited.map((c) => results.get(c) ?? { cited: c.as_written, law: c.law, article: c.article, status: "unchecked" as const });
 }
 
-/** The job's validated output → what is stored: the model's `cited` list replaced by the library's verdict on it. */
-export async function enrichBriefCheck(admin: ServiceClient, output: Record<string, unknown>): Promise<Record<string, unknown>> {
+/** Use local sentences: a bare number in one paragraph must never
+ * borrow the law in another. Bound the work on a large pasted brief. */
+export function documentRefs(texts: readonly string[]): CitedRef[] {
+  const refs: CitedRef[] = [];
+  const seen = new Set<string>();
+  for (const text of texts) {
+    for (const line of text.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").split(/[.؛!؟\n]+/u)) {
+      if (!/ماد|مواد|م\s*[/(\d٠-٩۰-۹]/u.test(line)) continue;
+      // Arabic comma before an explanation ends the title, not a list of numbers.
+      const sentence = line.replace(/،\s*(?=[^\s\d٠-٩(])/gu, "، ")
+        .replace(/، (?!و?(?:الماد|المواد|م\s*[/(\d٠-٩۰-۹]|[٠-٩\d(]))/gu, "؛");
+      for (const part of sentence.split("؛")) {
+        for (const match of part.matchAll(/.{1,1200}/gu)) {
+          const fragment = match[0].replace(/\s+(?:يحق|يجوز|يلزم|فإن|وبالتالي|وذلك|المنصوص|بأن|والتي|والصادر|حيث|نطلب|نلتمس)\s.*$/u, m => /ماد|مواد/.test(m) ? m : "");
+          for (const ref of articleRefs(fragment, MAX_CITATIONS + 1)) {
+            const key = coreTitle(ref.law) + ":" + ref.article;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            refs.push({ law: ref.law, article: ref.article, as_written: "المادة " + ref.article + " من " + ref.law });
+            if (refs.length > MAX_CITATIONS) return refs;
+          }
+        }
+      }
+    }
+  }
+  return refs;
+}
+
+/** Prefer references recovered from the actual text. A model list is supplementary. */
+export async function enrichBriefCheck(
+  admin: ServiceClient, output: Record<string, unknown>, texts: readonly string[] = [],
+): Promise<Record<string, unknown>> {
   const { cited, ...rest } = output;
-  return { ...rest, citation_check: await checkCitations(admin, cleanCited(cited)) };
+  const found = documentRefs(texts);
+  const listed = Array.isArray(cited) ? cited : [];
+  const refs = cleanCited([...found, ...listed]);
+  const checks = await checkCitations(admin, refs);
+  const skipped = found.length > MAX_CITATIONS || listed.length > MAX_CITATIONS || cleanCited(listed).some(c =>
+    !refs.some(r => r.article === c.article && coreTitle(r.law) === coreTitle(c.law)));
+  return { ...rest, citation_check: checks, ...(skipped ? { citation_limit_reached: true } : {}) };
 }
