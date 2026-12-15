@@ -172,10 +172,10 @@ export interface HearingAssigneeOption {
  * his firm. `null` for a solo lawyer (no firm — nobody else to name) and on a
  * failed read, so the form hides the picker and the hearing stays the caller's.
  */
-export async function getHearingAssigneeOptions(): Promise<HearingAssigneeOption[] | null> {
+export async function getHearingAssigneeOptions(caseId?: string): Promise<HearingAssigneeOption[] | null> {
   if (isDemoMode) return null;
   try {
-    const res = await apiGet<{ data?: HearingAssigneeOption[]; firm?: boolean }>("/api/v1/lawyer/hearings/assignees");
+    const res = await apiGet<{ data?: HearingAssigneeOption[]; firm?: boolean }>("/api/v1/lawyer/hearings/assignees" + (caseId ? "?caseId=" + encodeURIComponent(caseId) : ""));
     const options = Array.isArray(res.data) ? res.data : [];
     return res.firm === true && options.length > 1 ? options : null;
   } catch {

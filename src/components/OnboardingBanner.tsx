@@ -54,9 +54,9 @@ const ROLE_CONTENT: Record<RoleKey, RoleContent> = {
   },
   firm: {
     headline: "مرحباً بك في لوحة تحكم مكتبك القانوني",
-    body: "أضف أعضاء فريقك، وعيّن القضايا، وتابع الأداء من مكان واحد.",
+    body: "تابع العمل من لوحة المكتب حسب الصلاحيات المتاحة لدورك.",
     actions: [
-      { label: "أضف عضو في الفريق", href: "/dashboard/firm/team", primary: true },
+      { label: "دعوة عضو للفريق", href: "/dashboard/firm/team", primary: true },
       { label: "إنشاء قضية", href: "/dashboard/firm/cases" },
       { label: "إعدادات المكتب", href: "/settings" },
     ],
@@ -127,19 +127,26 @@ function storageKey(role: RoleKey) {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 interface OnboardingBannerProps {
+  firmActions?: { invite: boolean; create: boolean; settings: boolean };
+  hearingLock?: React.ReactNode;
   role: RoleKey;
   name?: string;
   isDark: boolean;
 }
 
-export function OnboardingBanner({ role, name, isDark }: OnboardingBannerProps) {
+export function OnboardingBanner({ role, name, isDark, firmActions, hearingLock }: OnboardingBannerProps) {
   const [visible, setVisible] = useState(false);
   const content = ROLE_CONTENT[role];
   // Profile review E-04: while tool-status says the quick question is switched
   // off, no entry links to it (src/lib/nav/quickQuestionActions.ts); an entry
   // left with no action shows its text alone.
   const quickAnswerUsable = useToolUsable("quick-answer");
-  const actions = withoutQuickQuestionActions(content?.actions ?? [], quickAnswerUsable);
+  const actions = withoutQuickQuestionActions(content?.actions ?? [], quickAnswerUsable).filter(a => {
+    if (role !== "firm") return true;
+    if (a.href === "/dashboard/firm/team") return firmActions?.invite;
+    if (a.href === "/dashboard/firm/cases") return firmActions?.create;
+    return firmActions?.settings;
+  });
 
   // Only show on first visit per role
   useEffect(() => {
@@ -213,7 +220,7 @@ export function OnboardingBanner({ role, name, isDark }: OnboardingBannerProps) 
                           : "border border-slate-200 text-slate-600 hover:bg-slate-100"
                     }`}
                   >
-                    {a.label}
+                    {a.label}{a.href === "/dashboard/lawyer/hearings" && hearingLock}
                     {isTerminalToolHref(a.href) && (
                       <span className="rounded-full border border-current px-1.5 py-0.5 text-[10px] font-bold opacity-80">{COMING_SOON_BADGE_AR}</span>
                     )}

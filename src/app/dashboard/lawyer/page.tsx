@@ -263,7 +263,7 @@ function LawyerDashboardContent() {
   const { isDark } = useTheme();
   // N-07 (owner package v3): the staged offers — one ladder read for a lawyer session. The founder
   // cards step aside only when it ANSWERED and shows the founder itself (ladderOwnsFounder): a
-  // loading or failed read leaves both exactly as before, and neither waits for it.
+  // loading defers both legacy cards. A failed read restores the fallback.
   const ladder = useCampaignLadder(!userLoading && userType === "lawyer");
   const founderOwned = ladderOwnsFounder(ladder);
   // A-12: on the free side a link into a page OfficePlanGuard locks carries
@@ -711,7 +711,7 @@ function LawyerDashboardContent() {
       <PendingInvitationsBanner />
 
       {/* ── Onboarding Welcome (first-visit only) ── */}
-      <OnboardingBanner role="lawyer" name={name} isDark={isDark} />
+      <OnboardingBanner role="lawyer" name={name} isDark={isDark} hearingLock={lockChipFor("/dashboard/lawyer/hearings")} />
 
       {/* ── L-36: the profile the directory needs (city, specialties, years) ── */}
       {!isConsultant && <ProfileCompletionNotice gaps={profileGaps} />}

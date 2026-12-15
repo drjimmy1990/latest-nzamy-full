@@ -44,7 +44,7 @@ test("E-01: every role's banner is read, and the government and NGO ones neither
 
 test("E-01: the text change stops at the government and NGO entries (props and the other roles untouched)", () => {
   const banner = read("./OnboardingBanner.tsx");
-  assert.match(banner, /interface OnboardingBannerProps \{\n {2}role: RoleKey;\n {2}name\?: string;\n {2}isDark: boolean;\n\}/);
+  assert.match(banner, /interface OnboardingBannerProps \{\n {2}firmActions\?: \{ invite: boolean; create: boolean; settings: boolean \};\n {2}hearingLock\?: React\.ReactNode;\n {2}role: RoleKey;\n {2}name\?: string;\n {2}isDark: boolean;\n\}/);
   const blocks = roleBlocks();
   assert.match(blocks.get("provider") ?? "", /\{ label: "صياغة تقرير", href: "\/ai\/draft\?mode=report", primary: true \}/);
   assert.match(blocks.get("micro") ?? "", /\{ label: "استشارة سريعة", href: "\/ai\/assistant\?mode=quick" \}/);

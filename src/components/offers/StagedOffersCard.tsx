@@ -1,5 +1,8 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
+import { NOTICE_DISMISS_KEY_PREFIX } from "@/lib/founder/founderNotice";
+import { FOUNDER_STEP_KEY } from "@/lib/campaigns/campaignLadderView";
 import Link from "next/link";
 import { BookOpen, CaretLeft, CheckCircle, Gift, Info } from "@phosphor-icons/react";
 import { ladderView, visibleLadderItems, type LadderItem, type LadderReply } from "@/lib/campaigns/campaignLadderView";
@@ -65,6 +68,20 @@ function ItemRow({ item }: { item: LadderItem }) {
   );
 }
 
+function watchDismissal(notify: () => void) {
+  window.addEventListener("storage", notify);
+  window.addEventListener("founder-dismissed", notify);
+  return () => {
+    window.removeEventListener("storage", notify);
+    window.removeEventListener("founder-dismissed", notify);
+  };
+}
+
+function liveDismissed() {
+  try { return localStorage.getItem(NOTICE_DISMISS_KEY_PREFIX + "live") === "1"; }
+  catch { return false; }
+}
+
 export default function StagedOffersCard({
   reply,
   variant = "dashboard",
@@ -73,8 +90,12 @@ export default function StagedOffersCard({
   reply: LadderReply | null | undefined;
   variant?: "dashboard" | "offers";
 }) {
-  const view = ladderView(reply);
-  if (!view) return null;
+  const dismissed = useSyncExternalStore(watchDismissal, liveDismissed, () => false);
+  const visible = variant === "dashboard" && dismissed && reply?.applies
+    ? { ...reply, steps: reply.steps.filter(step => step.key !== FOUNDER_STEP_KEY || step.state === "active") }
+    : reply;
+  const view = ladderView(visible);
+  if (!view || (visible !== reply && visible?.applies && !visible.steps.length)) return null;
   const items = visibleLadderItems(view, variant);
   if (items.length === 0 && !view.fallback) return null;
   return (

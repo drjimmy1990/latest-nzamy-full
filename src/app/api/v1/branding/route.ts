@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
     const [{ data: p }, lp] = await Promise.all([
       service.from("profiles").select("display_name, email, phone").eq("id", user.id).maybeSingle(),
       service.from("lawyer_profiles")
-        .select("license_number, verification_status, slug, marketplace_visible")
+        .select("license_number, verification_status, slug, marketplace_visible, practice_kind")
         .eq("user_id", user.id).maybeSingle(),
     ]);
     defaults = {
@@ -101,7 +101,8 @@ export async function GET(request: NextRequest) {
       hasRoleProfile: !!lp.data,
       readFailed: !!lp.error,
       verificationStatus: (lp.data?.verification_status as string | null) ?? null,
-      marketplaceVisible: lp.data?.marketplace_visible === true,
+      // Public lawyer pages exclude independent consultants, even for older visible rows.
+      marketplaceVisible: lp.data?.practice_kind !== "consultant" && lp.data?.marketplace_visible === true,
     };
   } else {
     const { data: f } = await service

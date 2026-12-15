@@ -113,6 +113,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       patch.status = body.status;
     }
 
+    if (body.mode === "ai" || ((body.status === "scheduled" || body.scheduledAt != null) && (body.mode ?? row.mode) === "ai")) {
+      return NextResponse.json({ error: "اختر طريقة تواصل مع المحامي لجدولة الاستشارة. لا يمكن حجز موعد مع الذكاء الاصطناعي." }, { status: 400 });
+    }
     if (body.mode !== undefined) {
       if (!isConsultationMode(body.mode)) {
         return NextResponse.json({ error: "قيمة mode غير صالحة." }, { status: 400 });

@@ -27,7 +27,7 @@ test("the dashboard reads the ladder once, for a lawyer session only, and shows 
   assert.ok(PAGE.indexOf("<StagedOffersCard") < PAGE.indexOf("<FounderCampaignNotice"));
 });
 
-test("the founder cards step aside only when the ladder ANSWERED and shows the founder (fail open, nothing waits)", () => {
+test("the founder cards step aside while loading and when the ladder shows the founder (fallback on failure)", () => {
   assert.match(PAGE, /const founderOwned = ladderOwnsFounder\(ladder\);/);
   assert.match(PAGE, /\{!founderOwned\.notice && \(\s*<FounderCampaignNotice/);
   assert.match(PAGE, /\{!founderOwned\.invite && \(\s*<FounderMembershipCard/);
@@ -36,8 +36,8 @@ test("the founder cards step aside only when the ladder ANSWERED and shows the f
 });
 
 test("the card renders only the pure view: nothing on loading / failure / no ladder, and «العروض» drops the offer-backed steps", () => {
-  assert.match(CARD, /const view = ladderView\(reply\);/);
-  assert.match(CARD, /if \(!view\) return null;/);
+  assert.match(CARD, /const view = ladderView\(visible\);/);
+  assert.match(CARD, /if \(!view \|\| \(visible !== reply && visible\?\.applies && !visible\.steps\.length\)\) return null;/);
   assert.match(CARD, /visibleLadderItems\(view, variant\)/);
   assert.match(CARD, /if \(items\.length === 0 && !view\.fallback\) return null;/);
   // a button only where the step has one (eligible / step_required — never used or ended)

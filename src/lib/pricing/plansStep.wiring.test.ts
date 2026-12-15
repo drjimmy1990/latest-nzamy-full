@@ -88,7 +88,7 @@ test("PlansStep: the guest code box, the in-place go-to, the free path and the e
   assert.match(step, /تغيير الباقة/);
   // owner update (11 Dec): «عندك كود؟» at the bottom, always — the entry summary too — not tied to a product
   assert.match(step, /عندك كود؟/);
-  assert.equal((step.match(/\{codeBox\}/g) ?? []).length, 2, "under the entry summary and under the two levels");
+  assert.equal((step.match(/\{category !== "provider" && codeBox\}/g) ?? []).length, 2, "under the entry summary and under the two levels");
   assert.match(step, /const codeBox = choice\.card === "founder" \? null : \(\s*<PlansCodeBox/);
   assert.doesNotMatch(step, /cardCodeBox\(/);
   assert.match(step, /تابع بالكود وحده/);

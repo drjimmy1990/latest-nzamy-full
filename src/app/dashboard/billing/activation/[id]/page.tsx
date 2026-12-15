@@ -35,7 +35,7 @@ export default async function FreeActivationPage({ params }: { params: Promise<{
   if (!view || !row) notFound();
   // A failed company read shows «بيانات المنشأة غير مكتملة», never a blank or made-up issuer.
   let company: unknown = null;
-  try { company = await readCompany(await createServiceClient()); } catch { company = null; }
+  try { company = await readCompany(await createServiceClient(), { kind: "activation", id: row.id }); } catch { company = null; }
   const beneficiary = await readBeneficiaryWith(supabase, user.id);
   return <><div className="print:hidden"><Navbar /></div><DocumentShell backHref="/dashboard/billing" backLabel="العودة إلى الفوترة">
     <FreeActivationDocument view={view} row={row} company={company} beneficiary={beneficiary} />

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { resolveDisplayNames } from "../../tasks/_assignees";
-import { readCallerHearingFirmId, readHearingAssignableIds } from "../_shared";
+import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { resolveOwnCase, readCallerHearingFirmId, readHearingAssignableIds } from "../_shared";
 
 /**
  * GET /api/v1/lawyer/hearings/assignees — the «المحامي المُكلَّف بالجلسة»
@@ -15,13 +16,23 @@ import { readCallerHearingFirmId, readHearingAssignableIds } from "../_shared";
  * Display only: POST/PATCH /api/v1/lawyer/hearings re-read the same roster
  * through the same helper (parseHearingAssignee) and refuse anyone else.
  */
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
 
-    const firmId = await readCallerHearingFirmId(supabase, user.id);
+    const caseId = new URL(request.url).searchParams.get("caseId")?.trim();
+    let firmId: string | null;
+    if (caseId) {
+      const linked = await resolveOwnCase(supabase, user.id, caseId);
+      if (!linked.ok) return NextResponse.json({ error: linked.error }, { status: linked.status });
+      const scope = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
+      if ("error" in scope) return NextResponse.json({ error: scope.error }, { status: scope.status });
+      firmId = scope.firmId;
+    } else {
+      firmId = await readCallerHearingFirmId(supabase, user.id);
+    }
     const memberIds = await readHearingAssignableIds(supabase, firmId);
     const ids = [user.id, ...memberIds.filter((id) => id !== user.id)];
     const names = await resolveDisplayNames(ids);

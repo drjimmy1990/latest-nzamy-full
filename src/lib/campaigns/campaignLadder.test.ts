@@ -555,7 +555,8 @@ test("the founder notice / invite step aside only when the ladder ANSWERED and s
   // the notice's «انضم إلى المؤسسين» card no longer competes with it (the invite is a verified member's)
   const unverified = ladder(facts(DEC_12, { gate: LICENCE_NONE, viewer: UNVERIFIED }));
   assert.deepEqual(ladderOwnsFounder(unverified), { notice: true, invite: false });
-  for (const r of [null, undefined, { applies: false } as const]) assert.deepEqual(ladderOwnsFounder(r), { notice: false, invite: false });
+  assert.deepEqual(ladderOwnsFounder(undefined), { notice: true, invite: true });
+  for (const r of [null, { applies: false } as const]) assert.deepEqual(ladderOwnsFounder(r), { notice: false, invite: false });
 });
 
 // ── failed reads, the wire, the clock ───────────────────────────────────────

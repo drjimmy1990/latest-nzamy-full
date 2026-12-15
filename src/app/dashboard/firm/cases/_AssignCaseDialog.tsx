@@ -169,6 +169,7 @@ export function CaseAssigneePanel({ caseId, caseTitle, isDark, card, canAssign }
   const [state, setState] = useState<"loading" | "error" | "ready">("loading");
   const [data, setData] = useState<FirmCaseAssignment | null>(null);
   const [open, setOpen] = useState(false);
+  const [readError, setReadError] = useState("");
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -176,7 +177,11 @@ export function CaseAssigneePanel({ caseId, caseTitle, isDark, card, canAssign }
     setState("loading");
     getFirmCaseAssignment(caseId)
       .then(d => { if (live) { setData(d); setState("ready"); } })
-      .catch(() => { if (live) setState("error"); });
+      .catch(e => {
+        if (!live) return;
+        setReadError(e instanceof Error && e.message.includes("فريق المكتب") ? "تعذّر قراءة فريق المكتب." : "تعذّرت قراءة إسناد القضية.");
+        setState("error");
+      });
     return () => { live = false; };
   }, [caseId, reload]);
 
@@ -191,7 +196,7 @@ export function CaseAssigneePanel({ caseId, caseTitle, isDark, card, canAssign }
         <UserSwitch size={15} className="text-royal flex-shrink-0" />
         <span className={`text-[12px] font-bold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>المحامي المسؤول:</span>
         <span className={`text-[12px] truncate ${state === "ready" ? (isDark ? "text-zinc-300" : "text-slate-600") : muted}`}>
-          {state === "loading" ? "جارٍ التحميل…" : state === "error" ? "تعذّرت القراءة" : firmAssigneeLabelAr(data?.assignee)}
+          {state === "loading" ? "جارٍ التحميل…" : state === "error" ? readError : firmAssigneeLabelAr(data?.assignee)}
         </span>
       </div>
       {state === "ready" && canAssign && data?.canAssign && (

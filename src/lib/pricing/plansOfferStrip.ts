@@ -44,6 +44,8 @@ const FOUNDING_CLIENT: ProposedOffer = Object.freeze({
 
 export const PLANS_OFFER_STRIP: Readonly<Record<PlansCategory, PlansStripConfig>> = Object.freeze({
   lawyer: Object.freeze({ live: false, proposed: Object.freeze([]) }),
+  provider: Object.freeze({ live: false, proposed: Object.freeze([]) }),
+  consultant: Object.freeze({ live: false, proposed: Object.freeze([]) }),
   firm: Object.freeze({ live: false, proposed: Object.freeze([]) }),
   individual: Object.freeze({ live: true, proposed: Object.freeze([FOUNDING_CLIENT]) }),
 });

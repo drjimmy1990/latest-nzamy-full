@@ -75,9 +75,9 @@ import { toArabicDigits } from "../services/arabicCount.ts";
 // ── types ───────────────────────────────────────────────────────────────────
 
 /** The account types with a plans step so far (phase 1: lawyer, firm; phase 2: individual). */
-export type PlansCategory = "lawyer" | "firm" | "individual";
+export type PlansCategory = "lawyer" | "firm" | "individual" | "consultant" | "provider";
 
-export type PlansCardKey = "library" | "office" | "bundle" | "points" | "smart" | "group" | "service" | "founder";
+export type PlansCardKey = "library" | "office" | "bundle" | "points" | "smart" | "group" | "service" | "founder" | "provider-pro" | "provider-elite" | "independent";
 
 /** One level-2 choice: a price-book id and the billing it is bought in. */
 export interface PlansOption {
@@ -212,6 +212,27 @@ function anyCycleOf(itemId: string): PlansOption[] {
 const FIRM_TEAM_SIZES = Object.keys(FIRM_PLAN_SEATS) as (keyof typeof FIRM_PLAN_SEATS)[];
 
 export const PLANS_CONFIG: Readonly<Record<PlansCategory, PlansCategoryConfig>> = Object.freeze({
+  consultant: Object.freeze({
+    buyer: "lawyer",
+    cards: Object.freeze([
+      libraryCard("lawyer", ["lib-q1", "lib-q2", "lib-annual"]),
+      card("lawyer", {
+        key: "independent", titleAr: "المستشار المستقل", titleEn: "Independent consultant",
+        descAr: "اشتراك سنوي", descEn: "Annual subscription",
+        level2Ar: DURATION_AR, level2En: DURATION_EN, options: cyclesOf("consultant-independent"),
+      }),
+      pointsCard("lawyer"),
+    ]),
+  }),
+  provider: Object.freeze({
+    buyer: "provider",
+    cards: Object.freeze((["provider-pro", "provider-elite"] as const).map(key => Object.freeze({
+      key, titleAr: key === "provider-pro" ? "احترافي" : "نخبة",
+      titleEn: key === "provider-pro" ? "Professional" : "Elite",
+      descAr: "طلب اشتراك سنوي", descEn: "Annual plan request",
+      level2Ar: "", level2En: "", options: Object.freeze([]), href: "/plans?plan=" + key,
+    }))),
+  }),
   lawyer: Object.freeze({
     buyer: "lawyer",
     cards: Object.freeze([
@@ -329,7 +350,8 @@ export const MISSING_PRICES: readonly { readonly id: string; readonly nameAr: st
 
 /** The provider form's card → its plans category, or null (the other roles keep the old step 4 until phase 4). */
 export function plansCategoryFor(providerType: unknown): PlansCategory | null {
-  return providerType === "lawyer" || providerType === "firm" ? providerType : null;
+  if (providerType === "notary" || providerType === "tracker" || providerType === "arbitrator") return "provider";
+  return providerType === "lawyer" || providerType === "firm" || providerType === "consultant" ? providerType : null;
 }
 
 /** The client form's card → its plans category, or null (company, small business, NGO and government come in a later part of phase 2). */
@@ -347,9 +369,11 @@ export function onboardingPlansCategory(
   userType: unknown,
   hasKeptChoice: boolean,
   hasRequestedPlan: boolean,
-  confirmedProvider?: "advocate" | "firm" | null,
+  confirmedProvider?: "advocate" | "firm" | "consultant" | "provider" | null,
 ): PlansCategory | null {
   if (hasKeptChoice || hasRequestedPlan) return null;
+  if (userType === "provider" && confirmedProvider === "provider") return "provider";
+  if (userType === "lawyer" && confirmedProvider === "consultant") return "consultant";
   if (userType === "lawyer" && confirmedProvider === "advocate") return "lawyer";
   if (userType === "firm" && confirmedProvider === "firm") return "firm";
   return clientPlansCategoryFor(userType);
@@ -435,7 +459,7 @@ export function cardFromPrice(c: PlansCard, lang: "ar" | "en"): string | null {
 
 // ── the code box (L-35) ─────────────────────────────────────────────────────
 
-const CODE_BOX_CATEGORIES: ReadonlySet<PlansCategory> = new Set(["lawyer", "firm", "individual"]);
+const CODE_BOX_CATEGORIES: ReadonlySet<PlansCategory> = new Set(["lawyer", "firm", "individual", "consultant"]);
 
 /** Whether the code box shows for this item: the L-35 categories, and checkout's own rule (couponFieldShown). */
 export function codeBoxFor(category: PlansCategory, itemId: string): boolean {
@@ -503,7 +527,7 @@ export const PLANS_CODE_NOTE_AR: Readonly<Record<Exclude<GuestCodeNote, "none">,
   "lawyer30-applies": "المكتبة شهراً مجاناً بعد اعتماد رخصتك — مرة واحدة لكل محامٍ، ما دامت مقاعد العرض متاحة.",
   "lawyer30-goto": "كود LAWYER30 لشهر المكتبة المجاني، ولا ينطبق على هذا الاختيار.",
   "lawyer30-ended": "انتهت موجة الشهر المجاني لكود LAWYER30.",
-  "lawyer30-lawyers-only": "كود LAWYER30 مخصّص للمحامين المرخّصين الممارسين، ولا ينطبق على حساب المكتب.",
+  "lawyer30-lawyers-only": "كود LAWYER30 مخصّص للمحامين المرخّصين الممارسين، ولا ينطبق على هذا الحساب.",
   "lawyer30-individual": "كود LAWYER30 مخصّص للمحامين المرخّصين الممارسين، ولا ينطبق على حساب الفرد.",
   "code-not-for-option": "لا تُستخدم الأكواد مع شحن النقاط. تابع بالكود وحده، أو اشحن النقاط دون كود.",
   "code-not-for-service": "لا يُستخدم الكود مع طلب خدمة واحدة. تابع بالكود وحده، أو اطلب الخدمة دون كود.",
@@ -514,7 +538,7 @@ export const PLANS_CODE_NOTE_EN: Readonly<Record<Exclude<GuestCodeNote, "none">,
   "lawyer30-applies": "The library free for a month once your licence is approved — once per lawyer, while the offer's seats last.",
   "lawyer30-goto": "LAWYER30 is for the free library month; it does not apply to this choice.",
   "lawyer30-ended": "The LAWYER30 free-month wave has ended.",
-  "lawyer30-lawyers-only": "LAWYER30 is for licensed practising lawyers only; it does not apply to an office account.",
+  "lawyer30-lawyers-only": "LAWYER30 is for licensed practising lawyers only; it does not apply to this account.",
   "lawyer30-individual": "LAWYER30 is for licensed practising lawyers only; it does not apply to an individual account.",
   "code-not-for-option": "Codes do not apply to point top-ups. Continue with the code alone, or top up without a code.",
   "code-not-for-service": "A code does not apply to a single service request. Continue with the code alone, or request the service without a code.",
@@ -584,6 +608,7 @@ function codeOnlyNext(category: PlansCategory, code: string): string | null {
  * not picked yet.
  */
 export function nextForChoice(category: PlansCategory, choice: PlansChoice): string | null {
+  if (category === "provider") return plansCard(category, choice.card)?.href ?? null;
   if (choice.card === "founder" || choice.option?.itemId === FOUNDER_PLAN_ID) {
     return category === "lawyer" && choice.card === "founder" && choice.option?.itemId === FOUNDER_PLAN_ID && choice.option.billing === "once"
       ? checkoutHref(FOUNDER_PLAN_ID, "once", true, true)
@@ -594,6 +619,7 @@ export function nextForChoice(category: PlansCategory, choice: PlansChoice): str
   const page = plansCard(category, choice.card)?.href;
   if (page) return page;
   if (!choice.option) return null;
+  if (!plansCard(category, choice.card)?.options.some(o => o.itemId === choice.option?.itemId && o.billing === choice.option.billing)) return null;
   const href = checkoutHref(choice.option.itemId, choice.option.billing, true, true);
   if (!href) return null;
   const code = carriedCoupon(category, choice);
@@ -654,7 +680,13 @@ function choiceFromNext(category: PlansCategory, next: string): PlansChoice | nu
 export function choiceFromEntry(category: PlansCategory, entry: PlansEntry): PlansChoice | null {
   const fromNext = entry.next ? choiceFromNext(category, entry.next) : null;
   if (fromNext) return fromNext;
-  const plan = entry.plan?.trim();
+  const raw = entry.plan?.trim();
+  if (category === "provider") {
+    const key = raw === "pro" || raw === "elite" ? "provider-" + raw : raw;
+    const c = PLANS_CONFIG.provider.cards.find(item => item.key === key);
+    return c ? pickedCardChoice(c, null) : null;
+  }
+  const plan = category === "consultant" && raw === "independent" ? "consultant-independent" : raw;
   if (!plan) return null;
   const found = findOption(category, plan, isBilling(entry.billing) ? entry.billing : null, false);
   return found ? { card: found.card, option: found.option, coupon: null } : null;
@@ -714,7 +746,7 @@ export function waitingBilling(entryNext: string | null, choice: PlansChoice, en
  * pending plan.)
  */
 export function choiceWaits(entryNext: string | null, choice: PlansChoice, entryChoice: PlansChoice | null): boolean {
-  if (!choice.option && !isCodeOnly(choice)) return false;
+  if (!choice.option && !choice.card?.startsWith("provider-") && !isCodeOnly(choice)) return false;
   return !(entryNext !== null && sameChoice(choice, entryChoice ?? NO_PLANS_CHOICE));
 }
 
@@ -777,5 +809,5 @@ export function pickedCardChoice(card: PlansCard, coupon: string | null): PlansC
  * ربعي («قريباً») is never ready.
  */
 export function plansChoiceReady(choice: PlansChoice): boolean {
-  return choice.card === null || choice.option !== null || choice.card === "service";
+  return choice.card === null || choice.option !== null || choice.card === "service" || choice.card === "provider-pro" || choice.card === "provider-elite";
 }

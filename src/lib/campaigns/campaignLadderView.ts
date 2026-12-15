@@ -95,7 +95,12 @@ export function ladderView(reply: LadderReply | null | undefined): LadderView | 
   const lines = reply.steps.filter((s) => (s.state === "active" || s.state === "used") && s.line);
   const items: LadderItem[] = [
     ...(current ? [{ kind: "current" as const, step: current }] : []),
-    ...secondary.map((step) => ({ kind: "secondary" as const, step })),
+    ...secondary.map((step) => ({
+      kind: "secondary" as const,
+      step: !current?.cta && step.line?.startsWith("متاح لحسابك أيضاً:")
+        ? { ...step, line: step.line.replace("متاح لحسابك أيضاً:", "متاح لحسابك:") }
+        : step,
+    })),
     ...lines.map((step) => ({ kind: "line" as const, step })),
   ];
   return {
@@ -143,6 +148,8 @@ export function ladderHoldsPopup(reply: LadderReply | null | undefined, popupOff
  * countdown), closed, not for him, no ladder — both as before.
  */
 export function ladderOwnsFounder(reply: LadderReply | null | undefined): { notice: boolean; invite: boolean } {
+  // Defer the old cards only until the ladder answers. null still falls back.
+  if (reply === undefined) return { notice: true, invite: true };
   if (!reply || !reply.applies) return { notice: false, invite: false };
   const s = reply.steps.find((x) => x.key === FOUNDER_STEP_KEY);
   return { notice: s?.state === "eligible" || s?.state === "active" || s?.state === "step_required", invite: s?.state === "eligible" };
