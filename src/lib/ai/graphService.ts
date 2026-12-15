@@ -147,7 +147,8 @@ export async function searchLegalGraphWith(
     req.queries ?? [],
     req.limits,
     {
-      question: req.question,
+      // A caller that sent only searches is still asking in its own words.
+      question: req.question ?? req.queries?.join(" "),
       articleId: req.articleId ?? undefined,
       lawSlug: req.lawSlug ?? undefined,
     },

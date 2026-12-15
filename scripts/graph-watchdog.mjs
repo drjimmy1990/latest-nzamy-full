@@ -24,6 +24,8 @@ import {
   resolveEmbeddingModelProfile,
 } from "../src/lib/ai/embeddingClient.ts";
 import {
+  articleIdBatches,
+  graphPageRead,
   missingVectorsFrom,
   nextFailureBackoffMs,
   nextQuotaBackoffMs,
@@ -95,12 +97,12 @@ const admin = createSupabaseClient(supabaseUrl, serviceKey, {
 });
 
 /** Paginates any `library.*` query cleanly in small chunks so memory never spikes. */
-async function fetchAllPages(buildQuery, pageSize = 500) {
+async function fetchAllPages(stage, buildQuery, pageSize = 500) {
   const rows = [];
   let from = 0;
   for (;;) {
-    const { data, error } = await buildQuery().range(from, from + pageSize - 1);
-    if (error) throw new Error(error.message);
+    const { data, error } = await graphPageRead(`${stage} offset=${from}`, () => buildQuery().range(from, from + pageSize - 1));
+    if (error) throw new Error(`${stage}: ${error.message}`);
     if (!data || data.length === 0) break;
     rows.push(...data);
     if (data.length < pageSize) break;
@@ -179,7 +181,7 @@ function createSupabaseWatchdogBackend() {
       ownerLinkColumns = true;
       regulationLinkBasisColumn = true;
       const readRegulations = (slug) =>
-        fetchAllPages(() =>
+        fetchAllPages("library.article_regulations", () =>
           admin
             .schema("library")
             .from("article_regulations")
@@ -208,18 +210,18 @@ function createSupabaseWatchdogBackend() {
             .select(ownerLinkColumns ? LAW_COLS + LAW_OWNER_COLS : LAW_COLS)
             .order("slug", { ascending: true })
             .range(lawOffset, lawOffset + lawsPageSize - 1);
-        let { data: laws, error } = await readLaws();
+        let { data: laws, error } = await graphPageRead(`library.laws offset=${lawOffset}`, readLaws);
         if (error && ownerLinkColumns && isMissingColumn(error)) {
           ownerLinkColumns = false;
           console.warn("[graph-watchdog] library.laws has no owner_links yet (run 20261118_10): the owner's links are skipped this pass.");
-          ({ data: laws, error } = await readLaws());
+          ({ data: laws, error } = await graphPageRead(`library.laws offset=${lawOffset}`, readLaws));
         }
         if (error) throw new Error(`library.laws read failed: ${error.message}`);
         if (!laws || laws.length === 0) break;
 
         for (const law of laws) {
           const [chapters, articles, regs] = await Promise.all([
-            fetchAllPages(() =>
+            fetchAllPages("library.chapters", () =>
               admin
                 .schema("library")
                 .from("chapters")
@@ -228,7 +230,7 @@ function createSupabaseWatchdogBackend() {
                 .order("order_index", { ascending: true })
                 .order("id", { ascending: true }),
             ),
-            fetchAllPages(() =>
+            fetchAllPages("library.articles", () =>
               admin
                 .schema("library")
                 .from("articles")
@@ -248,12 +250,10 @@ function createSupabaseWatchdogBackend() {
             regulationsByArticleId.set(r.article_id, list);
           }
 
-          // Fetch amendments in 200-ID chunks for articles in this law
+          // Bound the encoded URL as well as the number of IDs.
           const amendmentsByArticleId = new Map();
-          for (let i = 0; i < articles.length; i += 200) {
-            const ids = articles.slice(i, i + 200).map((a) => a.id);
-            if (ids.length === 0) continue;
-            const amends = await fetchAllPages(() =>
+          for (const ids of articleIdBatches(articles.map((a) => a.id))) {
+            const amends = await fetchAllPages("library.article_amendments", () =>
               admin
                 .schema("library")
                 .from("article_amendments")
@@ -288,7 +288,7 @@ function createSupabaseWatchdogBackend() {
     },
 
     async *streamPrincipleBundles() {
-      const collections = await fetchAllPages(() =>
+      const collections = await fetchAllPages("library.judicial_collections", () =>
         admin
           .schema("library")
           .from("judicial_collections")
@@ -337,7 +337,7 @@ function createSupabaseWatchdogBackend() {
         if (!decrees || decrees.length === 0) break;
 
         const ids = decrees.map((d) => d.id);
-        const pages = await fetchAllPages(() =>
+        const pages = await fetchAllPages("library.decree_pages", () =>
           admin
             .schema("library")
             .from("decree_pages")
@@ -366,7 +366,7 @@ function createSupabaseWatchdogBackend() {
     },
 
     async *streamFeqhBundles() {
-      const books = await fetchAllPages(() =>
+      const books = await fetchAllPages("library.feqh_books", () =>
         admin
           .schema("library")
           .from("feqh_books")
@@ -375,7 +375,7 @@ function createSupabaseWatchdogBackend() {
       );
 
       for (const book of books) {
-        const chapters = await fetchAllPages(() =>
+        const chapters = await fetchAllPages("library.feqh_chapters", () =>
           admin
             .schema("library")
             .from("feqh_chapters")
@@ -390,7 +390,7 @@ function createSupabaseWatchdogBackend() {
         for (let i = 0; i < chapterIds.length; i += 150) {
           const slice = chapterIds.slice(i, i + 150);
           if (slice.length === 0) continue;
-          const secs = await fetchAllPages(() =>
+          const secs = await fetchAllPages("library.feqh_sections", () =>
             admin
               .schema("library")
               .from("feqh_sections")
@@ -568,6 +568,8 @@ async function main() {
   // instead of restreaming the whole library on every poll.
   let failurePausedUntil = 0;
   let failureBackoffMs = 0;
+  let failingSince = 0;
+  let warned = false;
   // Vector links (20261116_10): GRAPH_RAG_SIMILARITY=off turns the step off.
   let similarityEnabled = (process.env.GRAPH_RAG_SIMILARITY ?? "").trim().toLowerCase() !== "off";
   let lastSimilaritySkip;
@@ -576,6 +578,10 @@ async function main() {
   let skipSleep = false;
   while (!shuttingDown) {
     try {
+      if (failingSince && !warned && Date.now() - failingSince >= 3_600_000) {
+        console.error("[graph-watchdog] ALERT: sync failing for over an hour, first failure:", new Date(failingSince).toISOString());
+        warned = true;
+      }
       if (Date.now() < failurePausedUntil) {
         await new Promise((r) => setTimeout(r, 1000));
         continue;
@@ -618,7 +624,7 @@ async function main() {
           quotaBackoffMs = nextQuotaBackoffMs(quotaBackoffMs);
           quotaPausedUntil = Date.now() + quotaBackoffMs;
           console.log(
-            `[graph-watchdog] Embedding quota reached — pausing API calls for ${Math.round(quotaBackoffMs / 60000)} min (until ${new Date(quotaPausedUntil).toISOString()}).`,
+            `[graph-watchdog] Embedding provider unavailable or rate limited — pausing API calls for ${Math.round(quotaBackoffMs / 60000)} min (until ${new Date(quotaPausedUntil).toISOString()}).`,
           );
         } else if (res.status === "succeeded" && !quotaPaused) {
           quotaBackoffMs = 0;
@@ -626,6 +632,7 @@ async function main() {
 
         const stuck = res.status === "succeeded" && embedOnly && !res.quotaPaused && res.apiEmbedded === 0;
         if ((res.status === "failed" && !shuttingDown) || stuck) {
+          failingSince ||= Date.now();
           failureBackoffMs = nextFailureBackoffMs(failureBackoffMs);
           failurePausedUntil = Date.now() + failureBackoffMs;
           console.log(
@@ -633,6 +640,8 @@ async function main() {
           );
         } else if (res.status === "succeeded") {
           failureBackoffMs = 0;
+          failingSince = 0;
+          warned = false;
         }
       } else if (similarityEnabled && !st.sync_state?.dirty) {
         // Quiet poll: the vector links (similar articles and principles, the current
@@ -675,6 +684,7 @@ async function main() {
         }
       }
     } catch (err) {
+      failingSince ||= Date.now();
       console.error("[graph-watchdog] Poll error:", err instanceof Error ? err.message : err);
     }
 

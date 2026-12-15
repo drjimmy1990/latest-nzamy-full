@@ -40,7 +40,8 @@ test("articleRefs: no law named, no number, or a bare «النظام» → nothi
 
 test("articleRefs: at most `max`, each once", () => {
   const q = "قارن المادة 1 من نظام العمل والمادة 2 من نظام العمل والمادة 3 من نظام العمل";
-  assert.equal(articleRefs(q).length, 2);
+  assert.equal(articleRefs(q, 2).length, 2);
+  assert.equal(articleRefs(q).length, 3);
   assert.equal(articleRefs("المادة 1 من نظام العمل ثم المادة 1 من نظام العمل").length, 1);
 });
 
@@ -68,4 +69,23 @@ test("stripFraming: the owner's «تعريف عقد البيع» → «عقد ا
   assert.equal(stripFraming("تعريف"), "");
   // Words that carry meaning stay.
   assert.equal(stripFraming("فسخ عقد العمل"), "فسخ عقد العمل");
+});
+
+test("articleRefs: the shapes the 14-Dec backtest found unread", () => {
+  const one = (q: string) => articleRefs(q).map((r) => `${r.law}|${r.article}`);
+  for (const q of ["المادة 81 في نظام العمل", "نظام العمل المادة 81", "مادة رقم 81 من نظام العمل", "نص المادة 81 بنظام العمل", "م/81 من نظام العمل", "المادة 81 من قانون العمل السعودي", "المَادَّةُ 81 مِنْ نِظَامِ العَمَلِ"]) {
+    assert.deepEqual(one(q), ["نظام العمل|81"], q);
+  }
+  assert.deepEqual(one("المادة التاسعة بعد المائة من نظام العمل"), ["نظام العمل|109"]);
+  assert.deepEqual(one("المواد من 80 إلى 82 من نظام العمل"), ["نظام العمل|80", "نظام العمل|81", "نظام العمل|82"]);
+  assert.deepEqual(one("المادتين 74 و75 من نظام العمل"), ["نظام العمل|74", "نظام العمل|75"]);
+  assert.equal(articleRefs("المادة 3 من نظام الشركات لعام 1437")[0].year, 1437);
+  assert.deepEqual(one("ما المرسوم الملكي م/51"), []);
+});
+
+test("a subject asked in two words is searched without the joined «ل» and framing words", async () => {
+  const { concepts, subjectLaws } = await import("./questionSearch.ts");
+  const words = concepts("ما الحد الأقصى لساعات العمل؟").map((c) => c.words[0]);
+  assert.deepEqual(words, ["ساعات", "العمل"]);
+  assert.deepEqual(subjectLaws("ساعات العمل"), ["labor-law"]);
 });

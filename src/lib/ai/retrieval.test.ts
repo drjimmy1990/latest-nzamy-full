@@ -432,6 +432,47 @@ function graphOverFts(graphRpc: () => unknown) {
   return { admin, calls, graphCalls: () => graphCalls };
 }
 
+test("dirty graph uses live article rows only, removes deletions and supplements them with keywords", async () => {
+  const { admin } = graphOverFts(() => ({
+    abortSignal: async () => ({ data: { ready: true, dirty: true,
+      articles: [{ id: "gone", text: "deleted" }, { id: "kept", text: "obsolete" }],
+      principles: [{ kind: "principle", id: "old", text: "old" }] }, error: null }),
+  }));
+  const client = { ...admin, schema(name: string) {
+    const db = admin.schema(name);
+    return { ...db, from: (table: string) => table !== "articles" ? db.from(table) : {
+      select: () => ({ in: (_column: string, ids: string[]) => ({
+        abortSignal: async () => {
+          assert.deepEqual(ids, ["gone", "kept"]);
+          return { data: [{ id: "kept", number: 8, text: "current", law_slug: "labor", status: "amended" }], error: null };
+        },
+      }) }),
+    } };
+  } };
+  const out = await retrieveLibrary(client as never, ["تعويض"], { laws: 3, principles: 1 }, {}, 6000, { useGraph: true });
+  assert.deepEqual(Object.values(out.map).map((s) => s.id), ["kept", "labor__art-77"]);
+  assert.equal(out.sources[0].text, "current");
+  assert.equal(out.map.S1.status, "amended");
+});
+
+test("numbered principles share the graph cap and never repeat an ID", async () => {
+  const { admin } = graphOverFts(() => ({
+    abortSignal: async () => ({ data: { ready: true,
+      principles: ["p1", "p2", "p3"].map((id) => ({ kind: "principle", id, text: id, title: id })) }, error: null }),
+  }));
+  const client = { ...admin, schema(name: string) {
+    const db = admin.schema(name);
+    return { ...db, from: (table: string) => table !== "principles" ? db.from(table) : {
+      select: () => ({ eq: () => ({ abortSignal: () => ({
+        limit: async () => ({ data: [{ id: "p1", principle_number: 13, text: "direct" }], error: null }),
+      }) }) }),
+    } };
+  } };
+  const out = await retrieveLibrary(client as never, ["مبدأ رقم 13"], { laws: 0, principles: 2 }, {}, 6000, { useGraph: true });
+  assert.deepEqual(Object.values(out.map).map((s) => s.id), ["p1", "p2"]);
+  assert.equal(out.sources[0].text, "direct");
+});
+
 test("GraphRAG: a ready graph that finds nothing falls back to the keyword search", async () => {
   const { admin, graphCalls } = graphOverFts(() => ({
     abortSignal: () => Promise.resolve({ data: { ready: true, articles: [], principles: [], decrees: [], feqh: [] }, error: null }),

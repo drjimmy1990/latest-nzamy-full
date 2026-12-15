@@ -118,7 +118,10 @@ test("every literal decrees_circulars read in src runs on the service client", (
     for (let m = re.exec(src); m; m = re.exec(src)) {
       const before = src.slice(0, m.index);
       const decls = [...before.matchAll(new RegExp(String.raw`(?:const|let|var)\s+${m[1]}\s*=\s*(?:await\s+)?(\w+)\(`, "g"))];
-      const ctor = decls.at(-1)?.[1] ?? "unknown";
+      // A helper that receives the client: a parameter typed «ServiceClient», the
+      // alias of createServiceClient's return (library-column-lock.test.ts reads it the same way).
+      const param = new RegExp(String.raw`[(,]\s*${m[1]}\s*:\s*ServiceClient\b`).test(before) && /type ServiceClient = Awaited<ReturnType<typeof createServiceClient>>/.test(src);
+      const ctor = decls.at(-1)?.[1] ?? (param ? "createServiceClient" : "unknown");
       reads.push(`${f}: ${m[1]} (${ctor})`);
       assert.equal(ctor, "createServiceClient", `${f}: library.decrees_circulars read through "${m[1]}" (${ctor}) — the request client may read only ${ALLOWED.join(", ")}`);
     }

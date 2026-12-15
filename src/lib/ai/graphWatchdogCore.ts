@@ -96,11 +96,23 @@ export class SyncStoppedError extends Error {
   }
 }
 
-/** True for a provider rate-limit / quota failure (HTTP 429, RESOURCE_EXHAUSTED, "exceeded your quota"). */
+/** Vertex reports a project spend cap as 403. Other permission failures must still fail. */
 export function isEmbeddingQuotaError(err: unknown): boolean {
   if (err === null || err === undefined) return false;
   const msg = err instanceof Error ? err.message : String(err);
+  if (/Embedding HTTP 403\b/i.test(msg)) return /Spend cap breached for project\b/i.test(msg);
   return /Embedding HTTP 429\b|RESOURCE_EXHAUSTED|exceeded (?:your )?(?:current )?quota|rate limit/i.test(msg);
+}
+
+/**
+ * Classify only errors from an embedding request. A library read can fail
+ * with the same message while the graph is still incomplete.
+ */
+export function isEmbeddingUnreachableError(err: unknown): boolean {
+  if (err === null || err === undefined) return false;
+  const e = err as { name?: unknown; message?: unknown; cause?: { code?: unknown } };
+  const msg = `${typeof e.name === "string" ? e.name : ""} ${typeof e.message === "string" ? e.message : String(err)} ${String(e.cause?.code ?? "")}`;
+  return /fetch failed|Embedding HTTP 5\d\d\b|Embedding request failed|AbortError|aborted|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|UND_ERR/i.test(msg);
 }
 
 /** The next pause after a quota error: 15 min, then doubling, capped at 6 h. */
@@ -417,6 +429,42 @@ export function embedConcurrencyFrom(raw: string | number | undefined): number {
   return Number.isFinite(n) && n > 1 ? Math.min(n, MAX_EMBED_CONCURRENCY) : 1;
 }
 
+/** Bound encoded PostgREST filters even for long Arabic article IDs. */
+export function articleIdBatches(ids: string[]): string[][] {
+  const batches: string[][] = [];
+  let size = 0;
+  for (const id of ids) {
+    const bytes = encodeURIComponent(id).length + 9;
+    if (!size || size + bytes > 5000 || batches[batches.length - 1].length >= 200) {
+      batches.push([]);
+      size = 0;
+    }
+    batches[batches.length - 1].push(id);
+    size += bytes;
+  }
+  return batches;
+}
+
+/** Retry only idempotent reads. Never advance a failed page or expose its URL. */
+export async function graphPageRead<T extends { error?: { message: string; details?: string } | null; status?: number }>(
+  stage: string, read: () => PromiseLike<T>, pause = sleep,
+): Promise<T> {
+  const transient = /fetch failed|ECONNRESET|ETIMEDOUT/i;
+  for (let attempt = 0; ; attempt++) {
+    let reason = "network";
+    try {
+      const result = await read();
+      if (!result.error) return result;
+      if (![502, 503, 504].includes(result.status ?? 0) && !transient.test(result.error.message)) return result;
+      reason = result.error.details?.match(/\b(?:E[A-Z_]{3,30}|UND_ERR_[A-Z_]+)\b/)?.[0] ?? String(result.status || "network");
+    } catch (err) {
+      if (!transient.test(String(err))) throw err;
+    }
+    if (attempt >= 2) throw new Error(`${stage}: fetch failed (${reason}) after 3 attempts`);
+    await pause(500 * 2 ** attempt);
+  }
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -525,6 +573,7 @@ export async function runGraphSyncPass(
     // embedOnly (catch-up): the graph is already current, so embed until the missing-vector cursor is empty.
     let missingAfterRelink = Number.POSITIVE_INFINITY;
     let quotaPaused = false;
+    let pauseReason = "";
     let pruneSkipped = false;
 
     if (options.embedOnly) {
@@ -838,6 +887,7 @@ export async function runGraphSyncPass(
       const concurrency = embedConcurrencyFrom(options.embedConcurrency ?? env.GRAPH_RAG_EMBED_CONCURRENCY);
       let cursor = "";
 
+      let providerFailure = false;
       try {
         while (apiEmbedded < maxEmbed) {
           checkStop();
@@ -889,7 +939,11 @@ export async function runGraphSyncPass(
           let callError: unknown = null;
           settled.forEach((result, callIdx) => {
             if (result.status === "rejected") {
-              callError ??= result.reason;
+              // A transient error must not hide a permanent error in a sibling call.
+              const reason = result.reason ?? new Error("Embedding call rejected without a reason");
+              if (callError === null || (!isEmbeddingQuotaError(reason) && !isEmbeddingUnreachableError(reason))) {
+                callError = reason;
+              }
               return;
             }
             calls[callIdx].forEach((sha, idx) => {
@@ -911,7 +965,12 @@ export async function runGraphSyncPass(
           if (toStore.length > 0) {
             log(`[graph-watchdog] Embedded +${toStore.length} vectors (total apiEmbedded=${apiEmbedded})...`);
           }
-          if (callError !== null) throw callError;
+          if (callError !== null) {
+            // The surrounding loop also reads and writes Supabase. Only a
+            // rejection from the provider can defer vectors without failing sync.
+            providerFailure = true;
+            throw callError;
+          }
           if (exhausted) break;
 
           if (delayMs > 0) {
@@ -919,10 +978,19 @@ export async function runGraphSyncPass(
           }
         }
       } catch (embedErr) {
-        if (!isEmbeddingQuotaError(embedErr)) throw embedErr;
+        if (!providerFailure) throw embedErr;
+        checkStop();
+        const unreachable = !isEmbeddingQuotaError(embedErr) && isEmbeddingUnreachableError(embedErr);
+        if (!unreachable && !isEmbeddingQuotaError(embedErr)) throw embedErr;
+        // Same pause and backoff as a quota: stored vectors are kept, the rest wait.
         quotaPaused = true;
-        const reason = (embedErr instanceof Error ? embedErr.message : String(embedErr)).replace(/\s+/g, " ").slice(0, 220);
-        log(`[graph-watchdog] Embedding quota reached after +${apiEmbedded} vectors; pausing (stored vectors are kept). Provider said: ${reason}`);
+        const cause = String((embedErr as { cause?: { code?: unknown } } | null)?.cause?.code ?? "");
+        const http = /Embedding HTTP \d{3}/.exec(String(embedErr))?.[0];
+        const reason = http ?? (/^[A-Z0-9_]{2,48}$/.test(cause) ? cause : "provider request failed");
+        pauseReason = unreachable
+          ? `Embedding service unreachable (${reason}); the graph is synced and embedding resumes automatically.`
+          : "";
+        log(`[graph-watchdog] Embedding ${unreachable ? "service unreachable" : "quota reached"} after +${apiEmbedded} vectors; pausing (stored vectors are kept). Provider said: ${reason}`);
       }
     } else if (missingAfterRelink > 0 && !canEmbed) {
       log(
@@ -940,7 +1008,7 @@ export async function runGraphSyncPass(
       vault_relinked: vaultRelinked,
       api_embedded: apiEmbedded,
       ...(quotaPaused
-        ? { error_message: "Embedding quota/rate limit reached; vectors so far are kept and embedding resumes automatically." }
+        ? { error_message: pauseReason || "Embedding quota/rate limit reached; vectors so far are kept and embedding resumes automatically." }
         : {}),
       details: {
         include_feqh_vectors: includeFeqhVectors,
