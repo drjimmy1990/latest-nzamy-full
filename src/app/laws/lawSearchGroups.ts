@@ -89,7 +89,7 @@ export function groupLawSearchCards<T extends LawSearchCardLike>(
   for (const card of cards) {
     if (!card || typeof card !== "object") continue;
     const slug = text(card.slug);
-    const key = slug ? `law:${slug}` : `row:${card.id}`;
+    const key = slug && !text(card.id).startsWith("merged:") ? `law:${slug}` : `row:${card.id}`;
     let group = groups.get(key);
     if (!group) {
       group = { key, lawHit: null, articles: [], seen: new Set() };

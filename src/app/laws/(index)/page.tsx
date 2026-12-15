@@ -1196,7 +1196,7 @@ export default function LegalLibraryPage() {
         slug: r.meta?.lawSlug || r.id,
         title: r.title,
         titleEn: '',
-        desc: stripMarkdownMarks(r.snippet),
+        desc: r.meta?.regulation ? "" : stripMarkdownMarks(r.snippet),
         descEn: '',
         // Preserve the server's per-result entitlement: a locked hit is not free.
         free: !r.locked,
@@ -1218,6 +1218,8 @@ export default function LegalLibraryPage() {
         status: typeof r.meta?.lawStatus === 'string' ? r.meta.lawStatus : '',
         // Grouping keys (lawSearchGroups.ts): one card per law.
         hitKind: r.meta?.kind,
+        regulation: r.meta?.regulation,
+        parentTitle: r.meta?.parentTitle,
         lawTitle: r.meta?.lawTitle,
         articleLabel: r.meta?.articleLabel,
         _isSearchResult: true,

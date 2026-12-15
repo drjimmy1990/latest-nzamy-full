@@ -46,10 +46,43 @@ export interface Concept {
 
 export const MAX_CONCEPTS = 7;
 
+// Prefer the vocabulary of the statute over conversational framing. Keep the
+// original words for strict search and for the rest of the bounded concept list.
+export function subjectTerms(text: string): string {
+  const t = foldWord(text).replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ");
+  if (/\b(?:employee|labou?r law|employment)\b/i.test(t)) {
+    const terms = ["العامل العمل"];
+    if (/\b(?:dismiss\w*|terminat\w*|leave work|quit|resign\w*)\b/i.test(t)) terms.push("ترك");
+    if (/\bnotice\b/i.test(t)) terms.push("إشعار");
+    if (/\bhours?\b/i.test(t)) terms.push("ساعات تشغيل");
+    if (/\b(?:salary|wages?)\b/i.test(t)) terms.push("الأجر");
+    return terms.join(" ");
+  }
+  if (/فتره التجربه|مده التجربه/.test(t)) return "التجربة مدة العامل عقد";
+  if (/زواج|اجوز|اتجوز/.test(t) && /قاصر|سن الزواج|توثيق|بنتي|ابني|دون سن/.test(t)) return "توثيق عقد الزواج تأذن المحكمة";
+  if (/نهايه الخدمه/.test(t)) return "مكافأة مدة خدمة أجر";
+  if (/اوفر تايم|ساعات (?:العمل )?الاضافيه/.test(t)) return "أجر إضافي ساعات العمل";
+  if (/ساع(?:ه|ات)/.test(t) && /اشتغل|دوام|ساعات العمل|ساعات الشغل/.test(t) && !/اضافي|رمضان|اسبوع|ليلي/.test(t)) {
+    return /اليوم|يوميا|اليومي/.test(t) ? "ساعات تشغيل العامل اليومي" : "ساعات العمل تشغيل فعليا المعيار";
+  }
+  if (/عبء الاثبات|(?:يثبت|اثبات).*المدعي|البينه علي/.test(t)) return "البينة المدعي اليمين إثبات ادعى";
+  if (/الفعل الضار|المسؤوليه التقصيريه/.test(t)) return "خطأ سبب ضرر للغير تعويض";
+  if (/نقض العقد|القوه الملزمه للعقد/.test(t) || (/الغي|الغاء|فسخ/.test(t) && /عقد/.test(t) && /لوحد|منفرد/.test(t))) return "العقد نقضه تعديله الاتفاق";
+  if (/اشعار.*انهاء.*(?:العقد|عمل)|انهاء.*عقد العمل.*اشعار/.test(t)) return "إنهاء العقد إشعار الطرف";
+  if (/بيانات(?:ي|ه|ها)? الشخصيه/.test(t)) return "البيانات الشخصية معالجة";
+  if (/ديوان المظالم/.test(t) && /اعتراض|ميعاد|مده|قرار/.test(t)) return "الاعتراض مدة الحكم القرار";
+  if (/التزوير|تزوير المحرر/.test(t)) return "تزوير محرر عقوبة";
+  if (/تستر تجاري|التستر التجاري/.test(t)) return "التستر ممارسة نشاط";
+  if (/محكمه|اختصاص/.test(t) && /شريك|شركاء|الشركات/.test(t)) return "تختص المحكمة المنازعات الشركات";
+  if (/محاضر|وثائق/.test(t) && /سريه|الاسرار/.test(t)) return "وثائق سرية إفشاء نشر";
+  return "";
+}
+
 export function concepts(text: string): Concept[] {
   const out: Concept[] = [];
   const seen = new Set<string>();
-  for (const raw of String(text ?? "").replace(/[^\p{L}\p{M}\s]/gu, " ").split(/\s+/)) {
+  const input = String(text ?? "");
+  for (const raw of `${subjectTerms(input)} ${input}`.replace(/[^\p{L}\p{M}\s]/gu, " ").split(/\s+/)) {
     const f = foldWord(raw);
     if (f.length < 3 || STOP.has(f) || STOP.has(f.replace(/^[وف]/, "")) || STOP.has(f.replace(/^(?:وال|ال)/, ""))) continue;
     const keyWord = Object.hasOwn(SYNONYMS, f) ? f : f.replace(/^(?:وال|ال|و|لل|ب)/, "");
@@ -64,6 +97,16 @@ export function concepts(text: string): Concept[] {
     if (out.length >= MAX_CONCEPTS) break;
   }
   return out;
+}
+
+/** A request for case law can include a whole narrative. Search the legal
+ * description, not the opening words of the quoted conversation. */
+export function principleConcepts(sentence: string): Concept[] {
+  const t = foldWord(sentence);
+  if (/مبادئ|احكام|قضائي/.test(t) && /سبه|شتيمه|السباب|الشتم/.test(t)) {
+    return [{ words: ["السب", "الشتم", "شتيمة", "القذف"] }];
+  }
+  return concepts(sentence);
 }
 
 function conceptQuery(c: Concept): string {
@@ -124,6 +167,13 @@ export function enoughElsewhere(list: readonly Concept[]): number {
 
 /** Subject words → the statute they are governed by. Adds that law to the search; never restricts to it. */
 const SUBJECTS: Array<[RegExp, string]> = [
+  [/ديوان المظالم|القضاء الاداري/, "grievance-board-litigation-law"],
+  [/التزوير|تزوير محرر|تزوير المحرر/, "forgery-crimes-penal-law"],
+  [/التستر التجاري|تستر تجاري/, "anti-concealment-law"],
+  [/بيانات(?:ي|ه|ها)? الشخصيه/, "personal-data-protection-law"],
+  [/(?:محكمه|اختصاص).*(?:شريك|شركاء|الشركات)|المحاكم التجاريه/, "commercial-courts-law"],
+  [/(?:محاضر|وثائق).*سريه|افشاء الاسرار/, "classified-documents-disclosure-penalties-law"],
+  [/\b(?:employee|labou?r law|employment)\b|اشتغل.*ساع|ساعات (?:الشغل|الدوام)|اوفر تايم|اشعار.*انهاء.*العقد/i, "labor-law"],
   [/عامل|صاحب العمل|صاحب الشغل|الاجر|اجازه|نهايه الخدمه|فتره التجربه|عقد العمل|ساعات العمل|الشغل/, "labor-law"],
   [/حضانه|طلاق|خلع|نفقه|زواج|الخاطب|اجوز|ميراث/, "personal-status-law"],
   [/شيك|كمبياله|سند لامر|السند لامر/, "commercial-papers-law"],
@@ -139,8 +189,8 @@ const SUBJECTS: Array<[RegExp, string]> = [
 export const SUBJECT_LAWS_MAX = 3;
 
 export function subjectLaws(text: string): string[] {
-  const t = foldWord(String(text ?? ""));
-  return SUBJECTS.filter(([re]) => re.test(t)).map(([, slug]) => slug).slice(0, SUBJECT_LAWS_MAX);
+  const t = foldWord(String(text ?? "")).replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ");
+  return [...new Set(SUBJECTS.filter(([re]) => re.test(t)).map(([, slug]) => slug))].slice(0, SUBJECT_LAWS_MAX);
 }
 
 /** Words that make a question a legal one. Without any, the any-two-words search is not run: it answers anything. */

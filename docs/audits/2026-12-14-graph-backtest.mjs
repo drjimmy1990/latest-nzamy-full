@@ -94,20 +94,22 @@ many('تكرار لفظ المادة', 'المادة 74 من نظام العمل
 many('مقارنة', 'ما الفرق بين المادة 80 والمادة 81 من نظام العمل؟', [80, 81]);
 
 // D. questions by subject (expected = the article(s) holding the phrase)
+// Optional fifth field: fixed reference for the separate eight-question
+// supplement. It never changes the original phrase-based benchmark.
 const SUBJECT = [
-  ['labor-law', ['دون مكافأة', 'إشعار العامل'], 'متى يحق لصاحب العمل فسخ العقد دون مكافأة أو إشعار؟', 'صاحب الشغل ممكن يمشيني من غير مكافأة امتى؟'],
+  ['labor-law', ['دون مكافأة', 'إشعار العامل'], 'متى يحق لصاحب العمل فسخ العقد دون مكافأة أو إشعار؟', 'صاحب الشغل ممكن يمشيني من غير مكافأة امتى؟', 80],
   ['labor-law', ['أن يترك العمل', 'دون إشعار'], 'متى يحق للعامل ترك العمل دون إشعار مع احتفاظه بحقوقه؟', 'ينفع اسيب الشغل فجأة وآخد حقوقي؟'],
   ['labor-law', ['مكافأة', 'عن مدة خدمته'], 'كيف تحسب مكافأة نهاية الخدمة؟', 'نهاية الخدمة بتتحسب ازاي؟'],
   ['labor-law', ['فترة التجربة'], 'ما أقصى مدة لفترة التجربة؟', 'فترة التجربة كام شهر؟'],
   ['labor-law', ['إجازة سنوية', 'واحد وعشرين'], 'ما مدة الإجازة السنوية للعامل؟', 'ليا كام يوم اجازة في السنة؟'],
   ['labor-law', ['إجازة وضع'], 'ما مدة إجازة الوضع للمرأة العاملة؟', 'اجازة الولادة قد ايه؟'],
   ['labor-law', ['ساعات', 'ثماني ساعات'], 'ما الحد الأقصى لساعات العمل اليومية؟', 'المفروض اشتغل كام ساعة في اليوم؟'],
-  ['labor-law', ['أجرا إضافيا'], 'ما أجر ساعات العمل الإضافية؟', 'الأوفر تايم بيتحسب بكام؟'],
+  ['labor-law', ['أجرا إضافيا'], 'ما أجر ساعات العمل الإضافية؟', 'الأوفر تايم بيتحسب بكام؟', 107],
   ['civil-transactions-law', ['لم يجز نقضه'], 'هل يجوز لأحد المتعاقدين نقض العقد بإرادته المنفردة؟', 'ينفع ألغي العقد لوحدي؟'],
-  ['civil-transactions-law', ['البيع', 'تمليك'], 'تعريف عقد البيع', 'يعني ايه عقد بيع؟'],
+  ['civil-transactions-law', ['البيع', 'تمليك'], 'تعريف عقد البيع', 'يعني ايه عقد بيع؟', 307],
   ['civil-transactions-law', ['كل خطأ', 'ضرر'], 'ما أساس المسؤولية عن الفعل الضار والتعويض؟', 'حد أضرني بغلطه، ليا تعويض؟'],
   ['basic-law-of-governance', ['العقوبة شخصية'], 'هل العقوبة شخصية وما مبدأ شرعية الجرائم؟', 'ينفع حد يتعاقب على جريمة مش منصوص عليها؟'],
-  ['personal-status-law', ['دون الثامنة عشرة'], 'ما حكم توثيق زواج من دون الثامنة عشرة؟', 'ينفع أجوز بنتي وهي ١٦ سنة؟'],
+  ['personal-status-law', ['دون الثامنة عشرة'], 'ما حكم توثيق زواج من دون الثامنة عشرة؟', 'ينفع أجوز بنتي وهي ١٦ سنة؟', 9],
   ['evidence-law-qadha-edition', ['البينة', 'المدعي'], 'على من يقع عبء الإثبات؟', 'مين المطلوب منه يثبت المدعي ولا المدعى عليه؟'],
 ];
 const skipped = [];
@@ -243,6 +245,20 @@ async function score(c) {
 const results = [];
 for (const c of cases) { const r = await score(c); if (r) results.push(r); }   // one at a time: the site answered 502 during a parallel run
 
+// Explicit opt-in only: these are additional retrieval calls. Keep both the
+// results and denominator independent of the original release-19 score.
+const supplemental = [];
+if (process.env.GRAPH_EXTRA_CASES === '1') {
+  for (const [law, , formal, colloquial, number] of SUBJECT) {
+    if (!number) continue;
+    for (const question of [formal, colloquial]) {
+      const r = await score({ cat: 'D حالات إضافية ثابتة', name: question, body: { question }, expect: { law, numbers: [number] } });
+      if (r) supplemental.push(r);
+    }
+  }
+  console.log('supplemental', supplemental.filter((r) => r.ok).length, '/', supplemental.length);
+}
+
 const http = [];
 for (const [name, key, raw, want] of local ? [] : [['بدون مفتاح', '', '{"question":"x"}', 401], ['مفتاح خطأ', 'x'.repeat(64), '{"question":"x"}', 401], ['JSON تالف', undefined, '{bad', 400], ['طلب فارغ', undefined, '{}', 400]]) {
   const r = await call(null, key, raw);
@@ -261,4 +277,4 @@ const numbered = results.filter((r) => r.expect.numbers);
 const first = numbered.filter((r) => r.rank?.includes(1)).length;
 const ranking = { first, numbered: numbered.length, skipped };
 console.log('correct first article', first, '/', numbered.length, '| skipped', skipped.length);
-fs.writeFileSync(process.argv[2] || 'graph-backtest-results.json', JSON.stringify({ at: new Date().toISOString(), url: local ? 'local' : URL_, by, ranking, http, serverErrors, results }, null, 1));
+fs.writeFileSync(process.argv[2] || 'graph-backtest-results.json', JSON.stringify({ at: new Date().toISOString(), url: local ? 'local' : URL_, by, ranking, http, serverErrors, results, supplemental }, null, 1));

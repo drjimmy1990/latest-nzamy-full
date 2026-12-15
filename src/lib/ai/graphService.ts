@@ -11,6 +11,9 @@
  * Pure relative `.ts` imports so `node --test` executes it natively.
  */
 
+import { orderLibrarySources } from "./libraryIntent.ts";
+import { apiSlug } from "../../utils/apiSlug.ts";
+import { foldWord, looksLegal, subjectLaws } from "./questionSearch.ts";
 import type { createServiceClient } from "../supabase/server.ts";
 import { embedQueryText, rerankCandidates, resolveEmbeddingModelProfile } from "./embeddingClient.ts";
 import { embedQueryWithin, graphRagEnabled, QUERY_EMBED_DEADLINE_MS } from "./graphRagSwitch.ts";
@@ -140,9 +143,18 @@ export async function searchLegalGraphWith(
   const retrieveFn = deps.retrieve ?? retrieveLibrary;
 
   const semanticSeed = (req.question || req.queries?.join(" ") || "").trim();
+  // A recipe's «عمل» is not a labour-law question. Keep legal food and
+  // licensing questions, explicit references and searches within a law.
+  const folded = foldWord(semanticSeed);
+  if (!req.lawSlug && !req.articleId &&
+      /(?:طريقه (?:عمل|تحضير)|وصفه|كيف (?:اطبخ|اطهو))/.test(folded) &&
+      /(?:لحم|دجاج|ارز|طبخ|طعام|وجبه|طهي|حلوي)/.test(folded) &&
+      !looksLegal(semanticSeed) && !subjectLaws(semanticSeed).length) {
+    return { sources: [], map: {} };
+  }
   const queryEmbedding = enabled && semanticSeed ? await embedFn(semanticSeed, req.modelId).catch(() => null) : null;
 
-  const retrieved = await retrieveFn(
+  const raw = await retrieveFn(
     admin,
     req.queries ?? [],
     req.limits,
@@ -156,25 +168,33 @@ export async function searchLegalGraphWith(
     enabled ? { queryEmbedding, modelId: req.modelId ?? null, useGraph: true } : undefined,
   );
 
+  // In the search API an explicit law is a filter. A reader's open page,
+  // passed separately to retrieveLibrary, remains a ranking hint.
+  const scope = req.lawSlug ? apiSlug(req.lawSlug) : null;
+  const retrieved = scope ? reindexRetrieved(raw.sources.filter((s) => {
+    if (s.kind !== "article") return true;
+    const segment = /^\/laws\/([^/?#]+)\/?(?:[?#]|$)/.exec(raw.map[s.sid]?.url ?? "")?.[1];
+    return apiSlug(segment) === scope;
+  }), raw.map) : raw;
+
   if (retrieved.sources.length <= 1 || !semanticSeed) {
     return retrieved;
   }
 
-  // Optional Cross-Encoder Reranking (custom hook OR `RERANKER_PROVIDER=jina|cohere`)
+  // Rerank within each requested source type. Renumber once, with
+  // citations following their original rows even after scope filtering.
+  let ranked = retrieved.sources;
   if (deps.rerank) {
-    const order = await deps.rerank(semanticSeed, retrieved.sources).catch(() => null);
-    if (order && order.length === retrieved.sources.length) {
-      return reindexRetrieved(
-        order.map((idx) => retrieved.sources[idx]).filter((s): s is PackageSource => Boolean(s)),
-        retrieved.map,
-      );
+    const order = await deps.rerank(semanticSeed, ranked).catch(() => null);
+    if (order && order.length === ranked.length && new Set(order).size === ranked.length &&
+        order.every(i => Number.isInteger(i) && i >= 0 && i < ranked.length)) {
+      ranked = order.map(i => ranked[i]);
     }
-    return retrieved;
+  } else {
+    const result = await rerankCandidates(semanticSeed, ranked);
+    if (result.reranked) ranked = result.items;
   }
-
-  const reranked = await rerankCandidates(semanticSeed, retrieved.sources);
-  if (!reranked.reranked) return retrieved;
-  return reindexRetrieved(reranked.items, retrieved.map);
+  return reindexRetrieved(orderLibrarySources(ranked, semanticSeed), retrieved.map);
 }
 
 function reindexRetrieved(

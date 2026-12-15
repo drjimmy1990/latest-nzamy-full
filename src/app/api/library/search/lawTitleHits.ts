@@ -1,4 +1,5 @@
-import type { createClient } from '@/lib/supabase/server';
+import { mergedNamesForViewer, mergedNamesFromDetails } from '@/lib/library/mergedRegulationNames';
+import type { createClient, createServiceClient } from '@/lib/supabase/server';
 import { LIBRARY_FTS_CONFIG } from '@/utils/normalizeArabic';
 import {
   nizamTitleFor,
@@ -25,6 +26,8 @@ const LAW_TITLE_COLUMNS = 'slug, title, type, description, section_code, status'
 export interface LawTitleHitOptions {
   /** The string handed to textSearch (a tsquery for search, raw words for autocomplete). */
   ftsQuery: string;
+  mergedClient?: Awaited<ReturnType<typeof createServiceClient>>;
+  hasFullAccess?: boolean;
   /** 'plain' → plainto_tsquery (autocomplete); undefined → raw tsquery (search). */
   ftsType?: 'plain';
   rawQuery: string;
@@ -43,14 +46,59 @@ export interface LawTitleHitOptions {
   broadSingleTermMax?: number;
 }
 
+type TitleHit = LawTitleCandidate & { parentType?: string | null };
+
+// Search and autocomplete run together on each keystroke. Cache only the
+// reduced name catalogue, separately per access tier, never raw references.
+const catalogue = new Map<boolean, { expires: number; pending: Promise<TitleHit[]> }>();
+
 export interface LawTitleHitsResult {
-  hits: LawTitleCandidate[];
+  hits: TitleHit[];
   /**
    * false when a lookup failed or the broad-word count is unknown: `hits` may
    * then differ from what the same request returns next time. section=laws
    * pages 2+ need the same hit count as page 1, so they fail on this.
    */
   complete: boolean;
+}
+
+// Same viewer-safe catalogue metadata as /init. Read only merged parents,
+// in stable pages, never the article bodies.
+async function mergedTitles(client: NonNullable<LawTitleHitOptions['mergedClient']>, opts: LawTitleHitOptions): Promise<TitleHit[]> {
+  const subscriber = opts.hasFullAccess === true;
+  let entry = catalogue.get(subscriber);
+  if (!entry || entry.expires <= Date.now()) {
+    const pending = loadMergedNames(client, subscriber);
+    entry = { expires: Date.now() + 60_000, pending };
+    catalogue.set(subscriber, entry);
+    pending.catch(() => {
+      if (catalogue.get(subscriber)?.pending === pending) catalogue.delete(subscriber);
+    });
+  }
+  return (await entry.pending).filter(hit =>
+    (!opts.sectionCode || hit.section_code === opts.sectionCode) &&
+    (!opts.lawType || opts.lawType === hit.type || opts.lawType === hit.parentType));
+}
+
+async function loadMergedNames(client: NonNullable<LawTitleHitOptions['mergedClient']>, subscriber: boolean): Promise<TitleHit[]> {
+  const hits: TitleHit[] = [];
+  // A cancelled autocomplete request must not cancel the search it shares with the results page.
+  const signal = AbortSignal.timeout(3000);
+  for (let offset = 0; ; offset += 250) {
+    const { data, error } = await client.schema('library').from('laws')
+      .select('slug,title,type,status,section_code,merged_regulations,merged_regulation_names')
+      .eq('has_merged_regulation', true)
+      .order('slug').range(offset, offset + 249).abortSignal(signal);
+    if (error || !data) throw error ?? new Error('Missing merged titles');
+    for (const row of data) {
+      const names = mergedNamesFromDetails(row.merged_regulations, subscriber);
+      for (const title of new Set([...names, ...mergedNamesForViewer(row.merged_regulation_names, subscriber)])) {
+        hits.push({ slug: row.slug, title, parentTitle: row.title, parentType: row.type, type: 'لائحة تنفيذية',
+          section_code: row.section_code, status: row.status });
+      }
+    }
+    if (data.length < 250) return hits;
+  }
 }
 
 /**
@@ -136,7 +184,10 @@ export async function fetchLawTitleHitsChecked(
     }
   }
 
-  const settled = await Promise.allSettled(lookups);
+  const [settled, merged] = await Promise.all([
+    Promise.allSettled(lookups),
+    opts.mergedClient ? mergedTitles(opts.mergedClient, opts).catch(() => null) : [],
+  ]);
 
   if (guardBroad) {
     let totalTitleCount = 0;
@@ -164,7 +215,8 @@ export async function fetchLawTitleHitsChecked(
     }
     if (Array.isArray(s.value.data)) candidates.push(...(s.value.data as unknown as LawTitleCandidate[]));
   }
-  return { hits: rankLawTitleCandidates(candidates, opts.rawQuery, opts.terms, opts.max), complete };
+  const hits = rankLawTitleCandidates([...candidates, ...(merged ?? [])], opts.rawQuery, opts.terms, opts.max);
+  return { hits, complete: complete && merged !== null };
 }
 
 /**

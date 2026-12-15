@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient, createServiceClient } from '@/lib/supabase/server';
 import { libraryGate } from '@/lib/library-gate';
 import { LIBRARY_FTS_CONFIG, parseAutocompleteQuery } from '@/utils/normalizeArabic';
+import { mergedReaderHref } from '@/lib/library/mergedSearch';
 import { fetchLawTitleHits } from '../search/lawTitleHits';
 import { fetchBookTitleHits } from '../search/bookTitleHits';
 import { fetchCollectionTitleHits } from '../search/collectionTitleHits';
@@ -164,6 +165,7 @@ export async function GET(request: Request) {
       // falling back to full-text matches when no title carries the query.
       (async (): Promise<FacetResult<Record<string, unknown>>> => {
         const ranked = await fetchLawTitleHits(supabase, {
+          mergedClient: serverOnly, hasFullAccess: (await accessPromise)?.hasFullAccess === true,
           ftsQuery,
           rawQuery: titleQuery,
           terms: plainTerms,
@@ -211,6 +213,7 @@ export async function GET(request: Request) {
       title: law.title as string,
       section: 'laws',
       slug: law.slug as string,
+      ...(law.parentTitle ? { href: mergedReaderHref(String(law.slug), String(law.title)), snippet: String(law.parentTitle) } : {}),
       lawType: typeof law.type === 'string' ? law.type : undefined,
     }));
     const collectionMatches: TopMatch[] = topCollections.hits.map((col) => ({
