@@ -64,6 +64,10 @@ import {
 } from "./retrieval.ts";
 import type { AiFile, FileRules, FilesCheck } from "./aiFiles.ts";
 import type { FilesFactsResult } from "./filesFacts.ts";
+import { answerPresentationFor } from "./answerPresentation.ts";
+import { needsPracticalRewrite } from "./practicalAnswer.ts";
+import { DOCUMENT_TOOLS, documentQuestion, documentStrings, unsupportedCitation } from "./draftingSources.ts";
+import { attachmentText } from "./fileTextServe.ts";
 import { enrichBriefCheck } from "./citationCheck.ts";
 import { articleRefs, bareArticleNumbers } from "./questionRefs.ts";
 import { creditKindForRun, FOUNDER_LIBRARY_TOOL } from "../membership/founderPlan.ts";
@@ -120,7 +124,7 @@ import {
  * Tools whose result the app completes from its own data before storing it.
  * L8, L9, L10: the library decides each cited article's status, never the model.
  */
-const OUTPUT_ENRICHERS: Readonly<Record<string, (admin: SupabaseClient, output: Record<string, unknown>) => Promise<Record<string, unknown>>>> = {
+const OUTPUT_ENRICHERS: Readonly<Partial<Record<string, (admin: SupabaseClient, output: Record<string, unknown>) => Promise<Record<string, unknown>>>>> = {
   "brief-check": (admin, output) => enrichBriefCheck(admin as never, output),
   wargaming: (admin, output) => enrichBriefCheck(admin as never, output),
   "analyze-strength": (admin, output) => enrichBriefCheck(admin as never, output),
@@ -617,6 +621,7 @@ export async function settleRunWith(
     sources: SourceMap;
     input: Record<string, unknown>;
     /** Owner ١٥٦ (l13): tokens already spent on this run (the library search writer), added to the reply's. */
+    memoFiles?: { userId: string; ids: string[] };
     priorUsage?: unknown;
   },
   raw: unknown,
@@ -704,9 +709,45 @@ export async function settleRunWith(
   }
   const enrich = OUTPUT_ENRICHERS[ctx.spec.id];
   let output = checked;
-  if (enrich) {
+  const strict = DOCUMENT_TOOLS.has(ctx.spec.id);
+  if (strict && (unsupportedCitation(checked, rawCitations, ctx.sources) ||
+      (isPlainObject(rawOutput) && unsupportedCitation({ cited: rawOutput.cited }, [], ctx.sources)))) {
+    return fail("ungrounded", "a reference is malformed or was not supplied to this run");
+  }
+  if (strict || enrich) {
     try {
-      output = await enrich(admin, checked);
+      if (ctx.spec.id === "brief-check") {
+        const texts = typeof ctx.input.memo_text === "string" ? [ctx.input.memo_text] : [];
+        let partial = false;
+        for (const id of ctx.memoFiles?.ids ?? []) {
+          const body = await attachmentText(admin, { a: id, u: ctx.memoFiles!.userId }).catch(() => null);
+          if (body) texts.push(body);
+          else partial = true;
+        }
+        // PDF/image passages assist extraction, never substitute for the library verdict.
+        if (partial && isPlainObject(raw.output) && Array.isArray(raw.output.citation_passages)) {
+          for (const line of raw.output.citation_passages.slice(0, 40)) {
+            if (typeof line === "string") texts.push(line.slice(0, 600));
+          }
+        }
+        output = await enrichBriefCheck(admin as never, checked, texts);
+        if (partial || output.citation_limit_reached) {
+          const reason = partial ? "تعذّرت القراءة النصية المستقلة لبعض المرفقات." : "تجاوزت المراجع حدّ الفحص.";
+          output.summary = String(output.summary) + "\n" + reason + " راجع بقية الإحالات في الأصل.";
+        }
+      } else if (strict) {
+        // Validators may discard a supplementary list. Check it before delivery too.
+        const draft = isPlainObject(rawOutput) && Array.isArray(rawOutput.cited)
+          ? { ...checked, cited: rawOutput.cited } : checked;
+        const verified = await enrichBriefCheck(admin as never, draft, documentStrings(checked));
+        const checks = verified.citation_check as Array<{ status: string }>;
+        if (verified.citation_limit_reached || checks.some(c => c.status === "not_found" || c.status === "unchecked")) {
+          return fail("ungrounded", "an article could not be verified in the library");
+        }
+        output = checks.length || enrich ? verified : checked;
+      } else if (enrich) {
+        output = await enrich(admin, checked);
+      }
     } catch (err) {
       console.error("[ai] enriching the result failed for", ctx.runId, errorName(err));
       return fail("store_failed", "the result could not be completed");
@@ -1484,7 +1525,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     const limits = limitsFor?.(checked.input) ?? { laws: spec.retrieval.laws, principles: spec.retrieval.principles };
     const pinned = pinFrom ? checked.input[pinFrom] : null;
     const scope = scopeFrom ? checked.input[scopeFrom] : null;
-    let question = String(checked.input[from] ?? "");
+    let question = documentQuestion(spec.id, checked.input, String(checked.input[from] ?? ""));
     // l27 P0 (owner item ٢): facts only in the files were searched with the branch
     // and the memo kind alone («عمالي لائحة دعوى») and failed ungrounded — the
     // files' facts lead the search now. Never a refusal: on failure it is as before.
@@ -1666,7 +1707,31 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
 
   // A job tool must answer 202; callN8n never returns a result for async.
   // Nothing is held for review (a stored "review" runs as "staff"; Wave 3).
-  const settled = await settleRunWith(admin, { spec, runId: run.run_id, sources, input: checked.input, priorUsage: searchUsage }, outcome.result);
+  let finalResult = outcome.result;
+  const needsRewrite = (value: unknown) => isPlainObject(value) && value.run_id === run.run_id &&
+    value.status === "succeeded" && isPlainObject(value.output) && typeof value.output.answer === "string" &&
+    needsPracticalRewrite(value.output.answer, pkgSources);
+  if ((spec.id === "quick-answer" || spec.id === "floating") &&
+      answerPresentationFor(actor.userType) === "practical" && needsRewrite(finalResult)) {
+    // One regeneration inside this charged run; never send the copied answer back.
+    const remaining = deadline.getTime() - (deps.now?.() ?? new Date()).getTime();
+    const budget = Math.min(remaining - POLLED_DEADLINE_MARGIN_MS,
+      ctx.polled ? FAST_TIMEOUT_MS : FAST_TIMEOUT_MS - (clock() - startedAt));
+    if (budget >= 4000) {
+      const retry = await deps.n8n({
+        path: spec.n8nPath, mode: "sync", timeoutMs: budget,
+        body: { ...pkg, input: { ...pkgInput, practical_rewrite: true } },
+      }).catch(() => null);
+      if (retry?.kind === "result") {
+        if (isPlainObject(finalResult)) searchUsage = mergeUsage(searchUsage, sanitizeUsage(finalResult.usage));
+        finalResult = retry.result;
+      }
+    }
+    if (needsRewrite(finalResult) && isPlainObject(finalResult)) {
+      finalResult = { run_id: run.run_id, status: "failed", usage: finalResult.usage, error: { code: "model_error" } };
+    }
+  }
+  const settled = await settleRunWith(admin, { spec, runId: run.run_id, sources, input: checked.input, priorUsage: searchUsage }, finalResult);
   if (settled.kind === "succeeded") {
     const verified = verifyEvent(settled.output);
     if (verified) report(deps.progress, run.run_id, actor.userId, [verified]);
@@ -1703,7 +1768,7 @@ export async function callbackWith(
   const runId = body.run_id;
   const { data, error } = await admin
     .from("ai_runs")
-    .select("id, user_id, tool, status, class, source_ids, input, usage")
+    .select("id, user_id, tool, status, class, source_ids, input, usage, file_ids")
     .eq("id", runId)
     .maybeSingle();
   if (error) {
@@ -1711,7 +1776,7 @@ export async function callbackWith(
     return { status: 503, body: { error: "unavailable" } };
   }
   const run = data as
-    | { id: string; user_id: string; tool: string; status: string; class: string; source_ids: unknown; input: unknown; usage?: unknown }
+    | { id: string; user_id: string; tool: string; status: string; class: string; source_ids: unknown; input: unknown; file_ids?: unknown; usage?: unknown }
     | null;
   if (!run) return { status: 404, body: { error: "unknown run" } };
 
@@ -1761,7 +1826,10 @@ export async function callbackWith(
   const sources = (isPlainObject(run.source_ids) ? run.source_ids : {}) as SourceMap;
   const input = (isPlainObject(run.input) ? run.input : {}) as Record<string, unknown>;
   // Owner ١٥٦ (l13): the search writer's tokens stored at dispatch join the job's own.
-  const settled = await settleRunWith(admin, { spec, runId, sources, input, priorUsage: run.usage ?? null }, body);
+  const memoFiles = spec.id === "brief-check" && Array.isArray(run.file_ids)
+    ? { userId: run.user_id, ids: run.file_ids.filter((id): id is string => typeof id === "string").slice(0, spec.files?.max) }
+    : undefined;
+  const settled = await settleRunWith(admin, { spec, runId, sources, input, memoFiles, priorUsage: run.usage ?? null }, body);
   if (settled.kind === "succeeded") {
     const verified = verifyEvent(settled.output);
     if (verified) report(deps.progress, runId, run.user_id, [verified]);

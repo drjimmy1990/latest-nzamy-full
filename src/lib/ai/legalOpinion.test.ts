@@ -4,7 +4,7 @@
  *   legal-opinion-consult  a 100-point job (owner ٤١٠) that answers from library texts
  *                          (the library gate before the charge, the searches
  *                          after it, refunded when the answer cites none);
- *   legal-opinion-letter   a 50-point job (owner ٤١٠) with no retrieval, signed by the
+ *   legal-opinion-letter   a 50-point job (owner ٤١٠) with optional retrieval, signed by the
  *                          sender the user typed, its articles replaced by the
  *                          library's verdict on the callback.
  *
@@ -97,7 +97,7 @@ test("the registry: two jobs (100 / 50), off by default, no files, lawyers and f
     assert.deepEqual([...t.roles], ["lawyer", "firm"]);
   }
   assert.deepEqual(AI_TOOLS["legal-opinion-consult"].retrieval, { from: "question", laws: 8, principles: 4 });
-  assert.equal(AI_TOOLS["legal-opinion-letter"].retrieval, undefined, "a letter is not refunded for citing no library text");
+  assert.equal(AI_TOOLS["legal-opinion-letter"].retrieval?.optional, true);
   assert.deepEqual(AI_OPINION_TOOL, { consult: "legal-opinion-consult", letter: "legal-opinion-letter" });
 });
 
@@ -186,11 +186,11 @@ test("consult callback: an answer citing a text it was sent is stored with the c
   const stored: Array<Record<string, unknown>> = [];
   const failed: Array<Record<string, unknown>> = [];
   const ok = await callbackWith(callbackDb("legal-opinion-consult", { question: QUESTION }, stored, failed) as never, {
-    run_id: RUN, status: "succeeded", output: ANSWER, citations: ["S1", "S9"],
+    run_id: RUN, status: "succeeded", output: ANSWER, citations: ["S1"],
   });
   assert.equal(ok.body.final, "succeeded");
   const row = stored.find((s) => s.output)!;
-  assert.deepEqual(row.citations, [{ sid: "S1", ...FOUND.map.S1 }], "S9 was never sent");
+  assert.deepEqual(row.citations, [{ sid: "S1", ...FOUND.map.S1 }], "the citation resolves to this run");
   assert.ok(!("citation_check" in (row.output as Record<string, unknown>)), "no enricher: the sources are the grounding");
 
   const stored2: Array<Record<string, unknown>> = [];
@@ -200,6 +200,17 @@ test("consult callback: an answer citing a text it was sent is stored with the c
   });
   assert.equal(bad.body.final, "failed");
   assert.equal(failed2[0].p_code, "ungrounded", "ai_fail_run refunds the points");
+});
+
+test("consult callback rejects a fabricated marker even alongside a valid one", async () => {
+  const stored: Array<Record<string, unknown>> = [];
+  const failed: Array<Record<string, unknown>> = [];
+  const result = await callbackWith(callbackDb("legal-opinion-consult", { question: QUESTION }, stored, failed) as never, {
+    run_id: RUN, status: "succeeded", output: ANSWER, citations: ["S1", "S9"],
+  });
+  assert.equal(result.body.final, "failed");
+  assert.equal(failed[0].p_code, "ungrounded");
+  assert.ok(!stored.some(row => row.output));
 });
 
 test("letter input: the form's facts, the deadline only from the offered list, over-long fields refused never cut", () => {
@@ -232,15 +243,15 @@ test("letter output: a title and the full text; cited kept for the citation chec
   assert.deepEqual((v({ title: "t", body: "b" }, {}) as Record<string, any>).cited, []);
 });
 
-test("letter start: 50 points, no searches, and the package carries no account name", async () => {
+test("letter start: 50 points, optional library search, and the package carries no account name", async () => {
   const { client, log } = db();
   const calls: Call[] = [];
   const r = await startRunWith(client as never, deps(calls), INDIVIDUAL, { tool: "legal-opinion-letter", input: LETTER, idempotencyKey: "key-abcdef04" });
   assert.equal(r.status, 202);
   assert.equal((log.find((q) => q.table === "ai_start_run")!.payload as Record<string, unknown>).p_price, 50);
-  assert.deepEqual(calls.map((c) => c.path), ["nzamy-ai/legal-opinion-letter"]);
-  assert.equal((calls[0].body.actor as Record<string, unknown>).display_name, null);
-  assert.deepEqual(calls[0].body.sources, []);
+  assert.deepEqual(calls.map((c) => c.path), [LIB_QUERIES_PATH, "nzamy-ai/legal-opinion-letter"]);
+  assert.equal((calls[1].body.actor as Record<string, unknown>).display_name, null);
+  assert.deepEqual(calls[1].body.sources, FOUND.sources);
 });
 
 test("letter callback: the library's citation_check replaces the model's cited list", async () => {

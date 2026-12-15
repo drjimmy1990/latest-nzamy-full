@@ -380,13 +380,13 @@ test("the callback: the [S…] markers kept as citations, the articles replaced 
           : { select: () => ({ in: () => ({ in: async () => ({ data: [{ id: "labor__art-77", number: 77, status: "active", law_slug: "labor" }], error: null }) }) }) },
     }),
   });
-  const r = await callbackWith(admin as never, { run_id: RUN, status: "succeeded", output: pleading, citations: ["S1", "S9"] });
+  const r = await callbackWith(admin as never, { run_id: RUN, status: "succeeded", output: pleading, citations: ["S1"] });
   assert.deepEqual(r.body, { ok: true, final: "succeeded" });
   const done = stored.find((u) => u.output) as Record<string, unknown>;
   const out = done.output as Record<string, unknown>;
   assert.equal(out.cited, undefined);
   assert.deepEqual((out.citation_check as Array<{ article: number; status: string }>).map((c) => [c.article, c.status]), [[77, "ok"]]);
-  assert.deepEqual((done.citations as Array<{ id: string }>).map((c) => c.id), ["labor__art-77"], "an unknown marker is dropped");
+  assert.deepEqual((done.citations as Array<{ id: string }>).map((c) => c.id), ["labor__art-77"], "the source was sent with the request");
 });
 
 test("B9: no branch and the facts in the files: the search falls back to the kind's name, with no stray space", () => {
