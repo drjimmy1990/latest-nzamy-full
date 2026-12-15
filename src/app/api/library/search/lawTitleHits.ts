@@ -19,6 +19,7 @@ import {
  * stay under anon's statement_timeout.
  */
 type LibraryClient = Awaited<ReturnType<typeof createClient>>;
+type ServiceClient = Awaited<ReturnType<typeof createServiceClient>>;
 
 const CANDIDATES_PER_QUERY = 25;
 const LAW_TITLE_COLUMNS = 'slug, title, type, description, section_code, status';
@@ -26,7 +27,7 @@ const LAW_TITLE_COLUMNS = 'slug, title, type, description, section_code, status'
 export interface LawTitleHitOptions {
   /** The string handed to textSearch (a tsquery for search, raw words for autocomplete). */
   ftsQuery: string;
-  mergedClient?: Awaited<ReturnType<typeof createServiceClient>>;
+  mergedClient?: ServiceClient;
   hasFullAccess?: boolean;
   /** 'plain' → plainto_tsquery (autocomplete); undefined → raw tsquery (search). */
   ftsType?: 'plain';
@@ -64,7 +65,7 @@ export interface LawTitleHitsResult {
 
 // Same viewer-safe catalogue metadata as /init. Read only merged parents,
 // in stable pages, never the article bodies.
-async function mergedTitles(client: NonNullable<LawTitleHitOptions['mergedClient']>, opts: LawTitleHitOptions): Promise<TitleHit[]> {
+async function mergedTitles(client: ServiceClient, opts: LawTitleHitOptions): Promise<TitleHit[]> {
   const subscriber = opts.hasFullAccess === true;
   let entry = catalogue.get(subscriber);
   if (!entry || entry.expires <= Date.now()) {
@@ -75,12 +76,16 @@ async function mergedTitles(client: NonNullable<LawTitleHitOptions['mergedClient
       if (catalogue.get(subscriber)?.pending === pending) catalogue.delete(subscriber);
     });
   }
-  return (await entry.pending).filter(hit =>
-    (!opts.sectionCode || hit.section_code === opts.sectionCode) &&
-    (!opts.lawType || opts.lawType === hit.type || opts.lawType === hit.parentType));
+  const matches: TitleHit[] = [];
+  for (const hit of await entry.pending) {
+    if (opts.sectionCode && hit.section_code !== opts.sectionCode) continue;
+    if (opts.lawType && opts.lawType !== hit.type && opts.lawType !== hit.parentType) continue;
+    matches.push(hit);
+  }
+  return matches;
 }
 
-async function loadMergedNames(client: NonNullable<LawTitleHitOptions['mergedClient']>, subscriber: boolean): Promise<TitleHit[]> {
+async function loadMergedNames(client: ServiceClient, subscriber: boolean): Promise<TitleHit[]> {
   const hits: TitleHit[] = [];
   // A cancelled autocomplete request must not cancel the search it shares with the results page.
   const signal = AbortSignal.timeout(3000);

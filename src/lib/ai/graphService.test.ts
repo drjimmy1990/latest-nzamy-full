@@ -176,3 +176,27 @@ test("POST /api/v1/ai/graph-retrieve enforces X-Nzamy-Key timing-safe auth for n
   assert.ok(src.includes("NZAMY_AI_CALLBACK_KEY"));
   assert.ok(src.includes("searchLegalGraph("));
 });
+
+test("words containing recipe fragments do not suppress legal retrieval", async () => {
+  for (const question of ["ما الحماية المقررة للطفل بوصفه قاصراً؟", "حماية الطفل بوصفه محتاجاً للطعام", "وصفة الحماية"]) {
+    const result = await searchLegalGraphWith({} as never, { question, limits: { laws: 3, principles: 0 } }, {
+      enabled: false,
+      retrieve: async () => ({
+        sources: [{ sid: "S1", kind: "article", title: "حماية الطفل", text: "نص" }],
+        map: { S1: { kind: "article", id: "child", title: "حماية الطفل", url: "/laws/child" } },
+      }),
+    });
+    assert.equal(result.map.S1?.id, "child", question);
+  }
+});
+
+test("actual recipes still skip retrieval", async () => {
+  for (const question of ["وصفة دجاج", "كيف أطبخ اللحم؟", "طريقة تحضير الأرز باللحم"]) {
+    let called = false;
+    await searchLegalGraphWith({} as never, { question, limits: { laws: 3, principles: 0 } }, {
+      enabled: false,
+      retrieve: async () => { called = true; return { sources: [], map: {} }; },
+    });
+    assert.equal(called, false, question);
+  }
+});

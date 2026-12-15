@@ -166,31 +166,40 @@ export function enoughElsewhere(list: readonly Concept[]): number {
 }
 
 /** Subject words → the statute they are governed by. Adds that law to the search; never restricts to it. */
+/** Match a whole expression, including common Arabic clitics on the first word.
+ * Use explicit separators because JavaScript word boundaries are ASCII-based. */
+export function arabicPhrase(pattern: RegExp, prefixes = true): RegExp {
+  const prefix = prefixes ? "و?(?:ب?ال|لل|ب|ل)?" : "";
+  return new RegExp("(?:^|[^\\p{L}\\p{N}])" + prefix + "(?:" + pattern.source + ")(?=$|[^\\p{L}\\p{N}])", "iu");
+}
+
 const SUBJECTS: Array<[RegExp, string]> = [
-  [/ديوان المظالم|القضاء الاداري/, "grievance-board-litigation-law"],
-  [/التزوير|تزوير محرر|تزوير المحرر/, "forgery-crimes-penal-law"],
-  [/التستر التجاري|تستر تجاري/, "anti-concealment-law"],
+  [/ديوان المظالم|قضاء (?:ال)?اداري/, "grievance-board-litigation-law"],
+  [/تزوير/, "forgery-crimes-penal-law"],
+  [/تستر (?:ال)?تجاري/, "anti-concealment-law"],
   [/بيانات(?:ي|ه|ها)? الشخصيه/, "personal-data-protection-law"],
-  [/(?:محكمه|اختصاص).*(?:شريك|شركاء|الشركات)|المحاكم التجاريه/, "commercial-courts-law"],
-  [/(?:محاضر|وثائق).*سريه|افشاء الاسرار/, "classified-documents-disclosure-penalties-law"],
-  [/\b(?:employee|labou?r law|employment)\b|اشتغل.*ساع|ساعات (?:الشغل|الدوام)|اوفر تايم|اشعار.*انهاء.*العقد/i, "labor-law"],
-  [/عامل|صاحب العمل|صاحب الشغل|الاجر|اجازه|نهايه الخدمه|فتره التجربه|عقد العمل|ساعات العمل|الشغل/, "labor-law"],
-  [/حضانه|طلاق|خلع|نفقه|زواج|الخاطب|اجوز|ميراث/, "personal-status-law"],
-  [/شيك|كمبياله|سند لامر|السند لامر/, "commercial-papers-law"],
+  [/(?:محكمه|اختصاص)(?: \p{L}+){0,12}? و?(?:ب?ال|لل|ب|ل)?(?:شريك|شركاء|شركات)|محاكم (?:ال)?تجاريه/u, "commercial-courts-law"],
+  [/(?:محاضر|وثائق)(?: \p{L}+){0,12}? (?:ال)?سريه|افشاء الاسرار/u, "classified-documents-disclosure-penalties-law"],
+  [/employee|labou?r law|employment|اشتغل(?: \p{L}+){0,12}? (?:ال)?ساع(?:ه|ات)|ساعات (?:الشغل|الدوام)|اوفر تايم|اشعار(?: \p{L}+){0,12}? ب?انهاء(?: \p{L}+){0,12}? العقد/u, "labor-law"],
+  [/عامل(?:ه|ين|ون)?|عمال|صاحب العمل|صاحب الشغل|اجر(?:ي|ها)?|اجور|اجازه|اجازات|اجازتي|نهايه الخدمه|فتره التجربه|عقد العمل|ساعات العمل|شغل/, "labor-law"],
+  [/حضانه|طلاق|خلع|نفقه|زواج|خاطب|اتجوز|اتزوج|ميراث/, "personal-status-law"],
+  [/شيك(?:ات)?|كمبياله|سند لامر/, "commercial-papers-law"],
   [/افلاس|تصفيه المدين|اعاده التنظيم المالي/, "bankruptcy-law"],
-  [/المدعي العام|المتهم|التوقيف|النيابه|الحكم الجزائي/, "criminal-procedure-law"],
-  [/استئناف|الاعتراض|سبق الفصل|صك الحكم|صحيفه الدعوي|التبليغ/, "sharia-pleading-law-qadha-edition"],
-  [/عبء الاثبات|البينه|الشهود|اليمين|يثبت/, "evidence-law-qadha-edition"],
-  [/عقد|العقد|المتعاقدين|الفعل الضار|التعويض|اضرني|بيع|البيع|ايجار|الاجره|المقاوله/, "civil-transactions-law"],
-  [/محضر تنفيذ|السند التنفيذي|الحجز التنفيذي|قاضي التنفيذ/, "execution-law-qadha-edition"],
-  [/جريمه|العقوبه شخصيه|المتعاقب|يتعاقب|عقاب/, "basic-law-of-governance"],
+  [/مدعي العام|متهم|توقيف|نيابه|حكم الجزائي/, "criminal-procedure-law"],
+  [/استئناف|اعتراض|سبق الفصل|صك الحكم|صحيفه الدعوي|تبليغ/, "sharia-pleading-law-qadha-edition"],
+  [/عبء الاثبات|بينه|شهود|يمين|يثبت/, "evidence-law-qadha-edition"],
+  [/عقد|عقود|متعاقدين|فعل الضار|تعويض|اضرني|بيع|ايجار|اجره|مقاوله|معاملات (?:ال)?مدنيه/, "civil-transactions-law"],
+  [/محضر تنفيذ|سند التنفيذي|حجز التنفيذي|قاضي التنفيذ/, "execution-law-qadha-edition"],
+  [/نظام الاساسي للحكم|عقوبه شخصيه|لا جريمه (?:ولا عقوبه )?الا بنص|شرعيه الجرائم والعقوبات/, "basic-law-of-governance"],
 ];
+
+const SUBJECT_PATTERNS = SUBJECTS.map(([pattern, slug]) => [arabicPhrase(pattern), slug] as const);
 
 export const SUBJECT_LAWS_MAX = 3;
 
 export function subjectLaws(text: string): string[] {
   const t = foldWord(String(text ?? "")).replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ");
-  return [...new Set(SUBJECTS.filter(([re]) => re.test(t)).map(([, slug]) => slug))].slice(0, SUBJECT_LAWS_MAX);
+  return [...new Set(SUBJECT_PATTERNS.filter(([re]) => re.test(t)).map(([, slug]) => slug))].slice(0, SUBJECT_LAWS_MAX);
 }
 
 /** Words that make a question a legal one. Without any, the any-two-words search is not run: it answers anything. */
