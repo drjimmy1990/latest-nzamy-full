@@ -129,7 +129,7 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     sourceOfTruth: "src/app/marketplace/* + src/types/lawyerWorkflow.ts",
     status: "backend-ready",
     ownerControl: "admin-mock",
-    betaNotes: "نسب العمولة المعروضة ٥٪ و٧٪ و١٥٪ بحسب نوع الحساب. تحصيل العمولة والضمان المالي غير مفعّلين.",
+    betaNotes: "نسب العمولة المعروضة ٥٪ و٧٪ و١٥٪ بحسب نوع الحساب. تحصيل العمولة غير مفعّل.",
     backendBoundary: "orders/offers/escrow/commission/disputes تحتاج باك اند ومعالج دفع.",
   },
   {
