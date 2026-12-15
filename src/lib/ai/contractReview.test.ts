@@ -59,13 +59,13 @@ const output = (over: Record<string, unknown> = {}) => ({
 
 // ── the registry entry ───────────────────────────────────────────────────────
 
-test("the registry entry: 250 points at any page count, one file up to 15 pages, optional retrieval, off by default", () => {
+test("the registry entry: 250 points at any page count, one file up to 15 pages, no retrieval, off by default", () => {
   assert.equal(CONTRACT_REVIEW_PRICE, 250);
   for (const pages of [1, 15]) assert.equal(TOOL.price({}, { pages, turn: 0 }), 250);
   assert.equal(TOOL.files!.max, 1);
   assert.equal(TOOL.files!.maxPages, 15);
   assert.equal(TOOL.files!.maxBytes, 22 * 1024 * 1024);
-  assert.equal(TOOL.retrieval?.optional, true);
+  assert.equal(TOOL.retrieval, undefined, "no library gate (٤١٧)");
   assert.equal(TOOL.defaultMode, "off");
   assert.equal(TOOL.class, "job");
   assert.equal(TOOL.tier, "deep");
@@ -203,7 +203,7 @@ test("٤٤٠: percentsOutsideInput — verbatim passes, a different rate fails, 
 
 test("٤٤٠: the review output — a rate the pasted contract states passes; another, or no pasted contract, fails", () => {
   const pasted = { ...input, contract_text: `عقد إيجار. ${"ن".repeat(120)} البند الخامس: غرامة تأخير ٥٪ من الأجرة.` };
-  const quoting = output({ cited: [], clauses: [clause({ quote: "غرامة تأخير ٥٪ من الأجرة", issue: "غرامة 5 % بلا سقف" })] });
+  const quoting = output({ clauses: [clause({ quote: "غرامة تأخير ٥٪ من الأجرة", issue: "غرامة 5 % بلا سقف" })] });
   assert.notEqual(TOOL.validateOutput(quoting, pasted), null, "verbatim passes");
   const different = output({ clauses: [clause({ quote: "غرامة تأخير ٥٪ من الأجرة", defensive_edit: "تخفض إلى ٢٪" })] });
   assert.equal(TOOL.validateOutput(different, pasted), null, "a rate the contract does not state fails");
@@ -545,7 +545,7 @@ test("an output with a percentage, or that breaks the shape, fails and is refund
 
 test("owner ٤٤٠ on the callback: the run row's pasted contract_text decides — its own rate is stored, another rate is refunded", async () => {
   const runInput = { ...input, contract_text: `عقد إيجار. ${"ن".repeat(120)} البند الخامس: غرامة تأخير ٥٪ من الأجرة.` };
-  const quoting = output({ cited: [], clauses: [clause({ quote: "غرامة تأخير ٥٪ من الأجرة", issue: "غرامة 5% بلا سقف" })] });
+  const quoting = output({ clauses: [clause({ quote: "غرامة تأخير ٥٪ من الأجرة", issue: "غرامة 5% بلا سقف" })] });
   const ok = settling("running", runInput);
   const r = await callbackWith(ok.admin as never, { run_id: RUN, status: "succeeded", output: quoting, citations: [] });
   assert.deepEqual(r.body, { ok: true, final: "succeeded" });
@@ -557,7 +557,7 @@ test("owner ٤٤٠ on the callback: the run row's pasted contract_text decides �
   assert.equal(other.stored.length, 0);
 });
 
-test("a missing article rejects the generated result and refunds it", async () => {
+test("the library decides each cited article, not the model: the stored result has citation_check, not cited", async () => {
   const { admin, log, stored } = settling();
   const r = await callbackWith(admin as never, {
     run_id: RUN,
@@ -565,9 +565,11 @@ test("a missing article rejects the generated result and refunds it", async () =
     output: output({ cited: [{ law: "نظام العمل", article: 80, as_written: "المادة (80)" }, { law: "نظام العمل", article: 999 }] }),
     citations: [],
   });
-  assert.equal(r.body.final, "failed");
-  assert.deepEqual(rpcs(log), ["ai_fail_run"]);
-  assert.equal(stored.length, 0);
+  assert.deepEqual(r.body, { ok: true, final: "succeeded" });
+  assert.deepEqual(rpcs(log), []);
+  const out = stored[0].output as Record<string, unknown>;
+  assert.equal(out.cited, undefined);
+  assert.deepEqual((out.citation_check as Array<{ article: number; status: string }>).map((c) => [c.article, c.status]), [[80, "ok"], [999, "not_found"]]);
 });
 
 test("a risk the model wrote differently is normalised: case, spaces, and the three Arabic words; anything else still refuses", () => {

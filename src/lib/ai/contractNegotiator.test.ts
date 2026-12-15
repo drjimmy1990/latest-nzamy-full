@@ -1,8 +1,8 @@
 /**
  * contractNegotiator.test.ts — the negotiator job: 150 points for lawyers and firms,
- * off until an admin opens it, no file and optional retrieval. An output that does not
+ * off until an admin opens it, no file and no retrieval. An output that does not
  * answer the clauses it was given, in their order, fails the run and is refunded; an
- * article it cites and the library does not hold rejects the generated answer.
+ * article it cites and the library does not hold is stored as not_found.
  *
  * The money tests assert the exact refusal, not only that nothing was charged: an
  * unknown tool is not charged either, so "no charge" alone would pass with no code.
@@ -43,7 +43,7 @@ const output = (over: Record<string, unknown> = {}) => ({
 
 // ── the registry entry ───────────────────────────────────────────────────────
 
-test("the registry entry: 150 points, lawyers and firms only (owner ٤١٧, 8 Nov), off by default, no files, optional retrieval", () => {
+test("the registry entry: 150 points, lawyers and firms only (owner ٤١٧, 8 Nov), off by default, no files, no retrieval", () => {
   assert.equal(CONTRACT_NEGOTIATOR_PRICE, 150);
   assert.equal(NEGOTIATOR_CLAUSES_MAX, 10);
   assert.equal(TOOL.price({}, { pages: 0, turn: 0 }), 150);
@@ -56,7 +56,7 @@ test("the registry entry: 150 points, lawyers and firms only (owner ٤١٧, 8 No
   assert.equal(TOOL.defaultMode, "off");
   assert.equal(TOOL.jobDeadlineSeconds, 15 * 60);
   assert.equal(TOOL.files, undefined);
-  assert.equal(TOOL.retrieval?.optional, true);
+  assert.equal(TOOL.retrieval, undefined);
 });
 
 test("a founder credit never pays for it", () => {
@@ -347,7 +347,7 @@ test("an output naming a clause the input did not have, or a percentage, is refu
   }
 });
 
-test("a missing article rejects the generated result and refunds it", async () => {
+test("a cited article the library does not hold is stored as not_found, and the model's list is gone", async () => {
   const { admin, log, stored } = settling();
   const r = await callbackWith(admin as never, {
     run_id: RUN,
@@ -355,9 +355,11 @@ test("a missing article rejects the generated result and refunds it", async () =
     output: output({ cited: [{ law: "نظام العمل", article: 80, as_written: "المادة (80)" }, { law: "نظام العمل", article: 999 }] }),
     citations: [],
   });
-  assert.equal(r.body.final, "failed");
-  assert.deepEqual(rpcs(log), ["ai_fail_run"]);
-  assert.equal(stored.length, 0);
+  assert.deepEqual(r.body, { ok: true, final: "succeeded" });
+  assert.deepEqual(rpcs(log), []);
+  const out = stored[0].output as Record<string, unknown>;
+  assert.equal(out.cited, undefined);
+  assert.deepEqual((out.citation_check as Array<{ article: number; status: string }>).map((c) => [c.article, c.status]), [[80, "ok"], [999, "not_found"]]);
 });
 
 test("a risk the model wrote differently is normalised here too; anything else still refuses", () => {

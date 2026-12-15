@@ -27,7 +27,7 @@ import { getAiTool } from "./tools.ts";
 
 export type FileTextReply = { status: 200; text: string } | { status: 404 } | { status: 503 };
 
-export async function attachmentText(admin: SupabaseClient, claim: { a: string; u: string }): Promise<string | null> {
+async function attachmentText(admin: SupabaseClient, claim: { a: string; u: string }): Promise<string | null> {
   const { data, error } = await admin
     .from("attachments")
     .select("file_name, storage_path, mime_type")

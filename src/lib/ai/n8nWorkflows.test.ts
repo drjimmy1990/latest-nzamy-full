@@ -1315,7 +1315,7 @@ test("l26: a tool the app sends no library texts never gets the rule or the no-a
     assert.equal(file.includes(PARTIAL_RULE), has, `${d.tool}: the rule ${has ? "missing" : "where no <sources> is sent"}`);
     if (!AI_TOOLS[d.tool]?.retrieval) assert.ok(!file.includes(LIBRARY_NO_ANSWER), `${d.tool}: no library texts, so no «no answer» sentence`);
   }
-  for (const tool of ["communicate", "wargaming"]) {
+  for (const tool of ["communicate", "wargaming", "contract-drafter", "simple-contract", "legal-opinion-letter"]) {
     assert.equal(AI_TOOLS[tool]?.retrieval, undefined, `${tool} is sent no library texts`);
   }
 });
@@ -1869,26 +1869,4 @@ test("owner v3 09/3: quick-answer and simple-contract ask for no quoted text exa
     const file = readFileSync(new URL(`../../../n8n/ai/${tool}.json`, import.meta.url), "utf8");
     assert.ok(file.includes("نص أي مادة"), `${tool}.json is exported with the rule`);
   }
-});
-
-test("release 22 sends library text to contract and opinion prompts", () => {
-  for (const tool of ["contract-drafter", "simple-contract", "contract-negotiator", "legal-opinion-letter", "contract-review"]) {
-    const body = {
-      ...pkg(tool, { type: "rent", fields: [], clauses: [], contract_text: "عقد" }),
-      sources: [{ sid: "S1", kind: "article", title: "نظام تجريبي", text: "عبارة المكتبة التجريبية" }],
-    };
-    const prompt = tool === "contract-review"
-      ? runAll(def(tool).prepare, { ...body, files: [{ url: "test" }] }, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json.prompt
-      : runCode(def(tool).build, body)[0].json.content;
-    assert.match(prompt, /عبارة المكتبة التجريبية/, tool);
-  }
-});
-
-test("rewrite instructions appear only on the individual retry", () => {
-  const prompt = (role: string, retry: boolean) => runCode(def("quick-answer").build, {
-    ...pkg("quick-answer", { question: "س", practical_rewrite: retry }), actor: { role },
-  })[0].json.system;
-  assert.match(prompt("individual", true), /أعد صياغة الجواب/);
-  assert.doesNotMatch(prompt("individual", false), /أعد صياغة الجواب/);
-  assert.doesNotMatch(prompt("lawyer", true), /أعد صياغة الجواب/);
 });

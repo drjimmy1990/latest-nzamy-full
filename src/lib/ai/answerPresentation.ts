@@ -29,15 +29,14 @@
  *                           The library's own assistant is exempt: it belongs
  *                           to the separate «المكتبة للمهنيين فقط» item.
  *
- * Dispatch checks practical answers against their sources. Earlier runs
- * have only source links, so remove explicitly labelled quotes on read.
+ * What it cannot do: an answer whose words QUOTE an article inline (n8n writes
+ * them; «…» cannot be told apart from any other quote) keeps those words.
  * Plain names and numbers («وفق المادة ٨٠ من نظام العمل») are allowed.
  *
  * Pure: relative imports only (type-only for Supabase), so `node --test` runs it.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeCitationMarkers, stripCitationMarkers } from "./citationMarkers.ts";
-import { legacyPracticalAnswer } from "./practicalAnswer.ts";
 import { isLibraryAiTool } from "../library/readQuota.ts";
 
 export type AnswerPresentation = "practical" | "full";
@@ -107,7 +106,7 @@ function stripValue(value: unknown, depth: number): unknown {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
       if (SOURCE_KEYS.has(k)) continue;
-      out[k] = k === "answer" && typeof v === "string" ? legacyPracticalAnswer(practicalText(v)) : stripValue(v, depth + 1);
+      out[k] = stripValue(v, depth + 1);
     }
     return out;
   }
@@ -126,7 +125,7 @@ export function practicalRunView<T extends object>(run: T): T {
   if (Object.prototype.hasOwnProperty.call(r, "citations")) out.citations = [];
   if (Object.prototype.hasOwnProperty.call(r, "output")) {
     if (isPlainObject(r.output)) out.output = { ...(stripValue(r.output, 1) as Record<string, unknown>), practical: true };
-    else if (typeof r.output === "string") out.output = legacyPracticalAnswer(practicalText(r.output));
+    else if (typeof r.output === "string") out.output = practicalText(r.output);
   }
   return out as T;
 }
