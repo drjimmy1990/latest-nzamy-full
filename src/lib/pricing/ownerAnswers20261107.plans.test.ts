@@ -51,7 +51,7 @@ test("٤٣٧ fix round 1: no card desc, quota line or comparison cell sells an u
   // cases, fee discounts, request counts, a department's annual points,
   // contract-expiry alerts) and the unbuilt modules.
   const untracked = /^(استشار|مراجعة عقود|ترافع|خصم|طلبات|تنبيهات انتهاء العقود)|نقطة سنوية|^(Lawyer consultation|Consultations|Lawyer contract review|Contract review|Litigation|Requests|Legal requests|Contract expiry alerts)|% off additional|annual points/;
-  const module = /Kanban|حوكمة|انتداب|HR|API|SSO|سوق|حدود صرف|تقارير|تنبيهات العقود|[Gg]overnance|[Ss]econdment|[Mm]arketplace|[Ss]pending limits|reports|contract alerts|[Pp]oints|نقاط|محفظة|[Ww]allet/;
+  const unbuiltModulePattern = /Kanban|حوكمة|انتداب|HR|API|SSO|سوق|حدود صرف|تقارير|تنبيهات العقود|[Gg]overnance|[Ss]econdment|[Mm]arketplace|[Ss]pending limits|reports|contract alerts|[Pp]oints|نقاط|محفظة|[Ww]allet/;
   for (const rel of ["constants/pricing/pricing.companies.ts", "constants/pricing/pricing.companies.legaldept.ts"]) {
     const text = src(rel);
     const segments = [...text.matchAll(/(?:ai|platform|support): \[([\s\S]*?)\]/g)]
@@ -63,12 +63,12 @@ test("٤٣٧ fix round 1: no card desc, quota line or comparison cell sells an u
     const descs = [...text.matchAll(/desc: "([^"]*)"/g)].map((m) => m[1]);
     assert.equal(descs.length, 18, rel);
     for (const d of descs) {
-      if (!module.test(d)) continue;
+      if (!unbuiltModulePattern.test(d)) continue;
       // every unbuilt module named in a desc sits after «قريباً:» / "coming soon:"
       const soonAt = d.search(/قريباً:|[Cc]oming soon:/);
       assert.ok(soonAt >= 0, `${rel}: desc «${d}»`);
       const before = d.slice(0, soonAt);
-      assert.doesNotMatch(before, module, `${rel}: desc «${d}» names an unbuilt module before «قريباً»`);
+      assert.doesNotMatch(before, unbuiltModulePattern, `${rel}: desc «${d}» names an unbuilt module before «قريباً»`);
     }
   }
   const table = src("constants/pricing/pricing.companies.comparison.ts");

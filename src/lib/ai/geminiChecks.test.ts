@@ -10,6 +10,7 @@
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/ai/geminiChecks.test.ts
  */
 import assert from "node:assert/strict";
+import { stalledFetch } from "../stalledFetch.test-helper.ts";
 import test from "node:test";
 import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -162,9 +163,7 @@ test("Vertex: a refused login, a rejected token, a slow login and a slow call al
   assert.equal(logins, 2, "a rejected Vertex token is dropped and the next call logs in again");
 
   resetVertexTokenCache();
-  const hang = ((_u: string, i: RequestInit) =>
-    new Promise((_resolve, rejectP) => i.signal?.addEventListener("abort", () => rejectP(i.signal?.reason)))) as unknown as typeof fetch;
-  assert.deepEqual(await geminiGenerateContent({ backend, model: "m", request: {}, timeoutMs: 30, fetchImpl: hang }), {
+  assert.deepEqual(await geminiGenerateContent({ backend, model: "m", request: {}, timeoutMs: 30, fetchImpl: stalledFetch }), {
     ok: false,
     stage: "login",
     detail: "timeout",
@@ -173,7 +172,7 @@ test("Vertex: a refused login, a rejected token, a slow login and a slow call al
   resetVertexTokenCache();
   const slowCall = (async (u: string, i: RequestInit) => {
     if (u.includes("oauth2")) return new Response(JSON.stringify({ access_token: "t", expires_in: 3600 }), { status: 200 });
-    return new Promise((_resolve, rejectP) => i.signal?.addEventListener("abort", () => rejectP(i.signal?.reason)));
+    return stalledFetch(u, i);
   }) as unknown as typeof fetch;
   assert.deepEqual(await geminiGenerateContent({ backend, model: "m", request: {}, timeoutMs: 40, fetchImpl: slowCall }), {
     ok: false,

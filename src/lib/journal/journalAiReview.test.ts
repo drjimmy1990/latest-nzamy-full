@@ -12,6 +12,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { stalledFetch } from "../stalledFetch.test-helper.ts";
 import {
   JOURNAL_AI_INSTRUCTIONS,
   JOURNAL_AI_TIMEOUT_MS,
@@ -197,10 +198,7 @@ test("one call: the key in the header, never the URL; the timeout is an error", 
     entry: ENTRY,
     laws: LAWS,
     timeoutMs: 20,
-    fetchImpl: ((_u: string, i: RequestInit) =>
-      new Promise((_r, reject) => {
-        i.signal?.addEventListener("abort", () => reject(i.signal?.reason));
-      })) as unknown as typeof fetch,
+    fetchImpl: stalledFetch,
   });
   assert.deepEqual(slow, { kind: "error", detail: "timeout" });
 });
