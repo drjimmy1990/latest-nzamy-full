@@ -30,7 +30,6 @@ import {
   type LadderStep,
 } from "./campaignLadder.ts";
 import {
-  LAWS_OFFER_ALREADY_AR,
   LAWS_OFFER_FREE_NOW_AR,
   LAWS_OFFER_PENDING_AR,
   LAWS_OFFER_VERIFY_AR,
@@ -213,7 +212,7 @@ test("step 1 active: his welcome grant runs → «مفعّل حتى <date>», no
 test("step 1 used: claimed once, benefit over → the once-per-lawyer line, never an invite", () => {
   const s = step(ladder(facts(DEC_12, { gate: { ok: false, error: "already_claimed" }, claimed: true })), WELCOME_STEP_KEY);
   assert.equal(s.state, "used");
-  assert.equal(s.line, LAWS_OFFER_ALREADY_AR);
+  assert.equal(s.line, "استفدت من عرض المكتبة الترحيبي من قبل. يُتاح العرض مرة واحدة لكل محامٍ.");
   assert.equal(s.cta, null);
   assert.doesNotMatch(strings(s), /فعّل/);
   // the gate's own «already_claimed» without our claim facts is still `used`, never `eligible`
@@ -379,7 +378,7 @@ test("the founder offer becomes the current card once step 1 is active, used, en
   // active and used keep their one compact line — after the current card (fix pass R21)
   const usedView = ladderView(ladder(facts(DEC_12, cases[1][1])));
   assert.deepEqual(usedView?.items.map((i) => [i.kind, i.step.key]), [["current", FOUNDER_STEP_KEY], ["line", WELCOME_STEP_KEY]]);
-  assert.equal(usedView?.items[1]?.step.line, LAWS_OFFER_ALREADY_AR);
+  assert.equal(usedView?.items[1]?.step.line, "استفدت من عرض المكتبة الترحيبي من قبل. يُتاح العرض مرة واحدة لكل محامٍ.");
 });
 
 test("never hide a purchase right: while LAWYER30 is current, an open founder offer is a secondary LINE with its link, not a competing card", () => {

@@ -61,20 +61,20 @@ function markSeen(key: string): void {
 export default function OfferPopup() {
   const pathname = usePathname();
   const allowed = isSupabaseMode && popupAllowedOnPath(pathname);
-  const [offer, setOffer] = useState<OfferCardDto | null>(null);
-  const attempted = useRef(false);
+  const [shown, setOffer] = useState<{ userId: string; card: OfferCardDto } | null>(null);
+  const attempted = useRef<string | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   // F4: the staged offers are the lawyer's — read the ladder for a lawyer session, or while the
   // session is still loading (then the hold stays as it was); never for any other account.
-  const { userType, loading: userLoading } = useUser();
+  const { userType, userId, loading: userLoading } = useUser();
+  const offer = !userLoading && shown && shown.userId === userId ? shown.card : null;
   const ladderWanted = useRef(true);
   useEffect(() => {
     ladderWanted.current = userLoading || userType === "lawyer";
   }, [userLoading, userType]);
 
   useEffect(() => {
-    if (!allowed || attempted.current) return;
-    attempted.current = true;
+    if (!allowed || userLoading || !userId || attempted.current === userId) return;
     let live = true;
     void (async () => {
       const terms = await fetchTermsStatus();
@@ -84,16 +84,17 @@ export default function OfferPopup() {
       if (seen(reply.sessionKey)) return;
       const card = reply.offers.find((o) => o.id === reply.popupId);
       if (!card) return;
-      const ladder = ladderWanted.current ? await fetchCampaignLadder() : null;
+      const ladder = ladderWanted.current ? await fetchCampaignLadder(userId) : null;
       if (!live || ladderHoldsPopup(ladder, card.id)) return;
+      attempted.current = userId;
       markSeen(reply.sessionKey);
-      setOffer(card);
+      setOffer({ userId, card });
       reportOfferEvent(card.id, "impression");
     })();
     return () => {
       live = false;
     };
-  }, [allowed]);
+  }, [allowed, userId, userLoading]);
 
   const dismiss = () => {
     if (!offer) return;

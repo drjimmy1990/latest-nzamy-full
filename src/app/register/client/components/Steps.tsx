@@ -592,7 +592,9 @@ export function StepPlans({
         {isAr ? "اختر باقتك" : "Choose Your Plan"}
       </h2>
       <p className="mt-2 mb-5 text-sm text-ink-muted dark:text-gray-400">
-        {isAr
+        {category === "government" || category === "ngo"
+          ? (isAr ? "حسابك مجاني. تقدر تطلب عرض سعر بعد التسجيل من غير تفعيل اشتراك." : "Start free. You can request a quote after registration without activating a subscription.")
+          : isAr
           ? "يبدأ حسابك مجانيًا، ويبدأ اشتراك الباقة المدفوعة بعد إتمام الدفع"
           : "Your account starts free; a paid plan starts once it is paid"}
       </p>

@@ -30,6 +30,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Check } from "@phosphor-icons/react";
+import { getComparisonList } from "@/constants/pricing/pricing.common";
 import { getPlanList } from "@/constants/pricingData";
 import { useLibraryTrial } from "@/components/marketing/useLibraryTrial";
 import { useLaunchPrices } from "@/hooks/useLaunchPrices";
@@ -216,6 +217,36 @@ export default function PlansStep({
   );
 
   // ── an entry that named a choice: its summary, until «تغيير الباقة» ──
+  if (category === "ngo" || category === "government") {
+    const plans = getPlanList(category, isAr);
+    const selectedId = choice.card ?? (category === "ngo" ? "ngo-free" : "gov-eval");
+    const selected = plans.find(p => p.id === selectedId);
+    const limit = category === "ngo" ? getComparisonList(category, isAr)
+      .flatMap(group => group.rows)
+      .find(row => row.feature === (isAr ? "إدارة المتطوعين" : "Volunteer Management"))?.[selectedId] : null;
+    return (
+      <div>
+        <div role="radiogroup" aria-label={isAr ? "الباقات" : "Plans"} className="grid gap-3 sm:grid-cols-3">
+          {plans.map(plan => {
+            const card = cards.find(c => c.key === plan.id);
+            if (!card && plan.id !== (category === "ngo" ? "ngo-free" : "gov-eval")) return null;
+            const on = plan.id === selectedId;
+            return <button type="button" role="radio" key={plan.id} aria-checked={on}
+              onClick={() => card ? pickCard(card) : leavePlan()} className={CARD + " " + (on ? CARD_ON : CARD_OFF)}>
+              <Radio on={on} /> <strong>{plan.name}</strong>
+              <span className="mt-2 block text-xs">{card ? (isAr ? card.descAr : card.descEn) : plan.priceYearly}</span>
+            </button>;
+          })}
+        </div>
+        {selected && <div aria-live="polite" className="mt-3 rounded-xl bg-royal/5 p-4 text-sm">
+          <p>{selected.name} · {selected.priceYearly} {selected.periodYearly}</p>
+          {typeof limit === "string" && <p>{isAr ? "إدارة المتطوعين" : "Volunteer management"} · {limit}</p>}
+          {active && <p>{isAr ? "يمكنك مراجعة طلب عرض السعر قبل إرساله. اختيار الباقة لا يفعّل اشتراكاً." : "Review the quote request before sending. Selecting a plan does not activate a subscription."}</p>}
+        </div>}
+      </div>
+    );
+  }
+
   if (!expanded && fromEntry && choice.option) {
     const viaOffer = choice.via === "laws-offer";
     const price = viaOffer ? null : optionPrice(choice.option, launch, lang);
@@ -627,12 +658,13 @@ function PlansCodeBox({
 export function PlansChoiceContinue({ href, name, codeOnly = false, isAr }: { href: string; name: string; codeOnly?: boolean; isAr: boolean }) {
   const payments = usePaymentsStatus();
   // A grant code (/redeem) needs no online payment; a checkout does (the LAWYER30 month's included).
+  const quote = href.startsWith("/contact?");
   const paused = saleGatewayPaused(payments) && href.startsWith("/checkout");
   return (
     <div className="rounded-2xl border-2 border-royal bg-royal/5 p-4 text-start dark:bg-royal/20">
       <div className="text-sm font-bold text-royal dark:text-gold">{isAr ? <>اختيارك: «<bdi>{name}</bdi>»</> : <>Your choice: <bdi>{name}</bdi></>}</div>
       <p className="mt-1.5 text-xs leading-relaxed text-ink-muted dark:text-gray-400">
-        {paused
+        {quote ? (isAr ? "راجع بيانات الطلب في صفحة التواصل قبل الإرسال." : "Review your request on the contact page before sending.") : paused
           ? isAr
             ? SALE_PAUSED_LINE_AR
             : "Sale is paused: online payment is not switched on yet."
@@ -648,7 +680,7 @@ export function PlansChoiceContinue({ href, name, codeOnly = false, isAr }: { hr
         href={href}
         className="mt-3 inline-flex items-center gap-2 rounded-xl bg-royal px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-royal-light"
       >
-        {isAr ? "أكمل اختيارك" : "Continue your choice"}
+        {quote ? (isAr ? "اطلب عرض سعر" : "Request a quote") : isAr ? "أكمل اختيارك" : "Continue your choice"}
         {isAr ? <ArrowLeft size={14} /> : <ArrowRight size={14} />}
       </a>
     </div>

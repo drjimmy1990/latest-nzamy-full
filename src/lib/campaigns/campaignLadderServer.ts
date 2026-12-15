@@ -104,7 +104,7 @@ export async function readLadderFacts(admin: SupabaseClient, userId: string, now
     const linked = Boolean(offer?.campaign_id);
     const [viewer, campaign, counter, vatPercent] = await Promise.all([
       readViewer(admin, userId, offer?.plan_ref ? [offer.plan_ref] : [], linked),
-      linked ? readFounderCampaignState(admin, now) : Promise.resolve(null),
+      linked ? readFounderCampaignState(admin, now, true) : Promise.resolve(null),
       linked ? readFounderCounter().catch(() => null) : Promise.resolve(null),
       stage.stage === "legacy" ? Promise.resolve(15) : readLawsOfferVatPercent(admin),
     ]);

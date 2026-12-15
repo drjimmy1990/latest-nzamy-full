@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { PLANS_CONFIG } from "@/lib/pricing/plansStep";
 import { useEffect, useState } from "react";
 import {
   WhatsappLogo,
@@ -66,6 +67,17 @@ function useOfficialSocialLinks() {
 export default function ContactPage() {
   const { isRTL, isDark } = useTheme();
   const [form, setForm] = useState<FormState>({ name: "", email: "", phone: "", subject: "", message: "" });
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sector = params.get("type");
+    if (sector !== "government" && sector !== "ngo") return;
+    const plan = PLANS_CONFIG[sector].cards.find(c => c.key.split("-")[1] === params.get("plan"));
+    if (!plan) return;
+    setForm(prev => prev.subject || prev.message ? prev : {
+      ...prev, subject: isRTL ? "أخرى" : "Other",
+      message: isRTL ? "أرغب في عرض سعر لباقة " + plan.titleAr : "Please send me a quote for " + plan.titleEn,
+    });
+  }, [isRTL]);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

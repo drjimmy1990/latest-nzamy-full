@@ -84,7 +84,12 @@ test("onboarding's last step offers the plans to an individual with nothing wait
   assert.equal(onboardingPlansCategory("individual", false, false), "individual");
   assert.equal(onboardingPlansCategory("individual", true, false), null, "a kept choice: «أكمل اختيارك» only");
   assert.equal(onboardingPlansCategory("individual", false, true), null, "a requested plan: its request card only");
-  for (const t of ["lawyer", "firm", "corporate", "ngo", "government", "provider", null, undefined, ""]) {
+  for (const sector of ["ngo", "government"]) {
+    assert.equal(onboardingPlansCategory(sector, false, false), sector);
+    assert.equal(onboardingPlansCategory(sector, true, false), null);
+    assert.equal(onboardingPlansCategory(sector, false, true), null);
+  }
+  for (const t of ["lawyer", "firm", "corporate", "provider", null, undefined, ""]) {
     assert.equal(onboardingPlansCategory(t, false, false), null, String(t));
   }
 });

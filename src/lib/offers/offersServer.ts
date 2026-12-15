@@ -56,15 +56,17 @@ type Db = SupabaseClient;
 // ── the founder campaign (read only) ────────────────────────────────────────
 
 /** The founder campaign now, or null when it is not configured or could not be read. */
-export async function readFounderCampaignState(db: Db, now: Date): Promise<CampaignState | null> {
+export async function readFounderCampaignState(db: Db, now: Date, strictRead = false): Promise<CampaignState | null> {
   if (!FOUNDER_MEMBERSHIP_ON_SALE) return null;
   const { data, error } = await db.from("platform_settings").select("value").eq("key", "founder_campaign").maybeSingle();
+  if (error && strictRead) throw new OffersReadError("Founder settings unavailable");
   if (error) return null;
   const value = (data as { value?: unknown } | null)?.value ?? null;
   if (!founderWindow(value, null, now, FOUNDER_MEMBERSHIP_ON_SALE)) return null;
   let summary: FounderSeatSummary | null = null;
   const rpc = await db.rpc("founder_seat_summary");
   if (!rpc.error) summary = founderSummaryFromRpc(rpc.data);
+  if (strictRead && !summary) throw new OffersReadError("Founder seats unavailable");
   const w = founderWindow(value, summary, now, FOUNDER_MEMBERSHIP_ON_SALE);
   if (!w) return null;
   return { state: w.state, seatsLeft: w.seatsLeft, capacity: w.seatsTotal, endsAtExclusive: w.endsAtExclusive };

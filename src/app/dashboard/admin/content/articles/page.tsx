@@ -299,6 +299,13 @@ export default function AdminArticlesPage() {
   }
 
   async function removeArticle(id: string) {
+    const article = articles.find(item => item.id === id);
+    if (!article) return;
+    const label = article.title.trim() || "بلا عنوان";
+    const message = isNewDraft(id)
+      ? "هل تريد تجاهل مسودة «" + label + "»؟"
+      : "هل تريد حذف مقال «" + label + "» نهائيًا؟ لا يمكن التراجع عن الحذف.";
+    if (!window.confirm(message)) return;
     const { list: without, removed } = withoutArticle(articles, id);
     setArticles(without);
     if (isNewDraft(id)) return;

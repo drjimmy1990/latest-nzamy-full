@@ -87,7 +87,7 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     sourceOfTruth: "src/app/academy/*",
     status: "mock",
     ownerControl: "static-only",
-    betaNotes: "مكتملة كواجهة تعليمية، لكن إدارة الدورات والتقدم والشهادات Mock.",
+    betaNotes: "واجهة تعليمية ببيانات توضيحية. إدارة الدورات والتقدم والشهادات قيد التفعيل.",
     backendBoundary: "courses/lessons/enrollments/certificates تحتاج مخطط Backend.",
   },
   {
@@ -100,7 +100,7 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     sourceOfTruth: "src/app/media/data.ts",
     status: "mock",
     ownerControl: "static-only",
-    betaNotes: "المحتوى مقسوم مجاني/مدفوع؛ الاشتراك الإعلامي غير مربوط ببيلنغ حقيقي.",
+    betaNotes: "المحتوى مجاني ومدفوع. تحصيل قيمة الاشتراك الإعلامي غير مفعّل.",
     backendBoundary: "media catalog/subscription entitlement/watch progress لاحقاً.",
   },
   {
@@ -129,7 +129,7 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     sourceOfTruth: "src/app/marketplace/* + src/types/lawyerWorkflow.ts",
     status: "backend-ready",
     ownerControl: "admin-mock",
-    betaNotes: "التعاون موثق، ونسب العمولة من src/lib/pricing/commission.ts (٥٪ / ٧٪ / ١٥٪ — المالك ٤٢١)، والتنفيذ المالي/الضمان Mock.",
+    betaNotes: "نسب العمولة المعروضة ٥٪ و٧٪ و١٥٪ بحسب نوع الحساب. تحصيل العمولة والضمان المالي غير مفعّلين.",
     backendBoundary: "orders/offers/escrow/commission/disputes تحتاج باك اند ومعالج دفع.",
   },
   {
@@ -143,7 +143,7 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     sourceOfTruth: "src/lib/pricing/priceBook.ts (what checkout charges) + public.admin_pricing_catalog (client services)",
     status: "live",
     ownerControl: "admin-live",
-    betaNotes: "أسعار خدمات العملاء تُعدَّل وتُحفظ من صفحة التسعير في الإدارة وتُسجَّل في سجل الإدارة. الباقات والشحن من جدول الأسعار المعتمد، والدفع يحصِّلها منه.",
+    betaNotes: "يمكن تعديل أسعار خدمات العملاء من صفحة التسعير، وتُسجّل التعديلات في سجل الإدارة. أسعار الباقات وشحن النقاط للعرض من جدول الأسعار المعتمد.",
     backendBoundary: "الباقات والشحن تتغير بتحديث الكود؛ لا تُعدَّل من الإدارة.",
   },
   {
@@ -156,7 +156,7 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     sourceOfTruth: "static trust pages + admin security/audit screens",
     status: "live",
     ownerControl: "static-only",
-    betaNotes: "صفحات الثقة موجودة، لكن إدارة الإصدارات القانونية ليست CMS.",
+    betaNotes: "صفحات الثقة متاحة للقراءة. إدارة إصدارات الوثائق القانونية من لوحة الإدارة قيد التفعيل.",
     backendBoundary: "policy versions, consent log, and audit export need backend tables.",
   },
   {
@@ -169,7 +169,7 @@ export const PLATFORM_OWNER_SURFACES: PlatformOwnerSurface[] = [
     sourceOfTruth: "src/app/sitemap.ts + src/lib/publicSeo/robotsTxt.ts + metadata",
     status: "live",
     ownerControl: "backend-ready",
-    betaNotes: "الفهرسة تمنع الداشبورد والـ API، وتغطي أهم الصفحات العامة.",
+    betaNotes: "تشمل الفهرسة الصفحات العامة الرئيسية وتستثني لوحة التحكم ومسارات الخدمات الداخلية.",
     backendBoundary: "dynamic sitemap for CMS content when backend lands.",
   },
 ];

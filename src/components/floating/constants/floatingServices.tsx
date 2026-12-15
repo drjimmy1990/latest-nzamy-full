@@ -598,13 +598,12 @@ function getProviderServices(user: ServiceSession): ServiceItem[] {
     ], "دعم المحكّم");
   }
 
-  return addSupport([
-    { key: "provider-requests", icon: <Storefront {...iconProps} />, label: "الطلبات المتاحة", sub: "فرص جديدة في السوق", href: "/dashboard/provider/requests", badge: "قريباً" },
-    { key: "provider-active", icon: <Timer {...iconProps} />, label: "عروضي الجارية", sub: "متابعة العروض والمواعيد", href: "/dashboard/provider/requests?tab=active", badge: "قريباً" },
-    { key: "provider-profile", icon: <SealCheck {...iconProps} />, label: "تقوية الملف", sub: "اعتمادات وتخصصات", href: "/dashboard/provider/profile", badge: "قريباً" },
-    { key: "provider-report", icon: <FileText {...iconProps} />, label: "صياغة تقرير", sub: "تقرير مهني سريع", href: "/ai/draft?mode=report" },
-    providerQuick("provider"),
-  ], "دعم مقدم الخدمة");
+  // A missing specialty must not substitute another provider's shortcuts.
+  return [
+    { key: "provider-home", icon: <Storefront {...iconProps} />, label: "لوحة مقدم الخدمة", sub: "أعد تحميل التخصص من لوحة التحكم", href: "/dashboard/provider" },
+    { key: "provider-notifications", icon: <FileText {...iconProps} />, label: "الإشعارات", sub: "متابعة التنبيهات", href: "/notifications" },
+    { key: "provider-settings", icon: <SealCheck {...iconProps} />, label: "الإعدادات", sub: "إعدادات حسابك", href: "/settings" },
+  ];
 }
 
 const ADMIN_SERVICES: ServiceItem[] = [
