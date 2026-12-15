@@ -13,7 +13,7 @@
  *   --batch-delay-ms=400                         # Optional pacing delay between embedding batches (free-tier friendly)
  *   --interval-sec=30                            # Poll interval in --watch mode (default: 30s)
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
@@ -29,6 +29,7 @@ import {
   missingVectorsFrom,
   nextFailureBackoffMs,
   nextQuotaBackoffMs,
+  QUOTA_BACKOFF_MAX_MS,
   runGraphSyncPass,
   runSimilarityStep,
   shouldTriggerSync,
@@ -564,6 +565,33 @@ async function main() {
   // embedding API for 15 min (doubling up to 6 h). Library changes still rebuild the graph.
   let quotaPausedUntil = 0;
   let quotaBackoffMs = 0;
+  // PM2 reloads this daemon on deploy. Keep only timing data across restarts.
+  const pauseFile = join(ROOT, "logs", "graph-embedding-pause.json");
+  const savePause = () => {
+    try {
+      mkdirSync(dirname(pauseFile), { recursive: true });
+      writeFileSync(pauseFile + ".tmp", JSON.stringify({ quotaPausedUntil, quotaBackoffMs }), { mode: 0o600 });
+      renameSync(pauseFile + ".tmp", pauseFile);
+    } catch {
+      console.warn("[graph-watchdog] Could not persist embedding pause; the in-memory timer still applies.");
+    }
+  };
+  if (existsSync(pauseFile)) {
+    try {
+      const saved = JSON.parse(readFileSync(pauseFile, "utf8"));
+      const now = Date.now();
+      if (Number.isSafeInteger(saved.quotaPausedUntil) && saved.quotaPausedUntil > 0 &&
+          saved.quotaPausedUntil <= now + QUOTA_BACKOFF_MAX_MS &&
+          Number.isSafeInteger(saved.quotaBackoffMs) && saved.quotaBackoffMs > 0 &&
+          saved.quotaBackoffMs <= QUOTA_BACKOFF_MAX_MS) {
+        quotaPausedUntil = saved.quotaPausedUntil;
+        quotaBackoffMs = saved.quotaBackoffMs;
+        console.log("[graph-watchdog] Restored embedding pause until", new Date(quotaPausedUntil).toISOString());
+      }
+    } catch {
+      console.warn("[graph-watchdog] Could not read previous embedding pause.");
+    }
+  }
   // A failed pass (or an embed-only pass that stored nothing) waits 1 min, doubling to 1 h,
   // instead of restreaming the whole library on every poll.
   let failurePausedUntil = 0;
@@ -616,6 +644,7 @@ async function main() {
           batchDelayMs,
           embedOnly,
           skipEmbedding: quotaPaused,
+          recoveringProvider: quotaBackoffMs > 0 && !quotaPaused,
           onProgress: (m) => console.log(m),
         });
         console.log("[graph-watchdog] Pass finished:", JSON.stringify(res));
@@ -623,11 +652,14 @@ async function main() {
         if (res.quotaPaused) {
           quotaBackoffMs = nextQuotaBackoffMs(quotaBackoffMs);
           quotaPausedUntil = Date.now() + quotaBackoffMs;
+          savePause();
           console.log(
-            `[graph-watchdog] Embedding provider unavailable or rate limited — pausing API calls for ${Math.round(quotaBackoffMs / 60000)} min (until ${new Date(quotaPausedUntil).toISOString()}).`,
+            `[graph-watchdog] Embedding paused by provider limits or availability — deferring API calls for ${Math.round(quotaBackoffMs / 60000)} min (until ${new Date(quotaPausedUntil).toISOString()}).`,
           );
-        } else if (res.status === "succeeded" && !quotaPaused) {
+        } else if (res.status === "succeeded" && !quotaPaused && quotaBackoffMs > 0 && (res.apiEmbedded > 0 || missingVecs === 0)) {
           quotaBackoffMs = 0;
+          quotaPausedUntil = 0;
+          savePause();
         }
 
         const stuck = res.status === "succeeded" && embedOnly && !res.quotaPaused && res.apiEmbedded === 0;

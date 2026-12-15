@@ -393,6 +393,21 @@ test("a quota error mid-embedding keeps the vectors already stored and pauses in
   assert.match(String(finishes[0]?.error_message ?? ""), /quota/i);
 });
 
+test("a project spending cap is distinguished without logging provider identifiers", async () => {
+  const { backend, finishes } = quotaBackend(1);
+  const logs: string[] = [];
+  const result = await runGraphSyncPass(backend, {
+    embedOnly: true,
+    env: { GEMINI_EMBEDDING_API_KEY: "fake-key" },
+    onProgress: (line) => logs.push(line),
+    embedFn: async () => { throw new Error("Embedding HTTP 403: Spend cap breached for project private-example"); },
+  });
+  assert.equal(result.quotaPaused, true);
+  assert.match(String(finishes[0]?.error_message), /spending cap/i);
+  assert.match(logs.join(" "), /spending cap/i);
+  assert.doesNotMatch(JSON.stringify([logs, finishes]), /private-example/);
+});
+
 test("skipEmbedding rebuilds the graph while the quota is paused, without calling the embedding API", async () => {
   const { backend, embedded, calls } = quotaBackend(50);
   let apiCalls = 0;
@@ -475,6 +490,42 @@ test("GRAPH_RAG_EMBED_CONCURRENCY sends several embedding calls at once and stor
   assert.equal(maxInFlight, 4, "four calls in flight per round");
   assert.ok(callSizes.every((n) => n <= 100), "each call stays within 100 texts");
   assert.ok(fetchLimits.every((n) => n <= 250), "the DB is asked for at most 250 rows at a time");
+});
+
+test("after backoff only one batch is sent if the project is still capped", async () => {
+  const { backend } = quotaBackend(400);
+  let calls = 0;
+  const result = await runGraphSyncPass(backend, {
+    embedOnly: true,
+    recoveringProvider: true,
+    embedConcurrency: 8,
+    embedFn: async () => {
+      calls++;
+      throw new Error("Embedding HTTP 403: Spend cap breached for project example");
+    },
+  });
+  assert.equal(calls, 1);
+  assert.equal(result.quotaPaused, true);
+  assert.equal(result.apiEmbedded, 0);
+});
+
+test("after backoff a successful first batch restores parallel work", async () => {
+  const { backend } = quotaBackend(400);
+  const starts: number[] = [];
+  let finished = 0;
+  const result = await runGraphSyncPass(backend, {
+    embedOnly: true,
+    recoveringProvider: true,
+    embedConcurrency: 4,
+    embedFn: async (texts) => {
+      starts.push(finished);
+      await Promise.resolve();
+      finished++;
+      return texts.map(() => [1, 0, 0, 0]);
+    },
+  });
+  assert.deepEqual(starts, [0, 1, 1, 1]);
+  assert.equal(result.apiEmbedded, 400);
 });
 
 test("with concurrency, a quota error in one call keeps the round's other vectors and pauses", async () => {

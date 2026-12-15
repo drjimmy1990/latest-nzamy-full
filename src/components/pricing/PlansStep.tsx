@@ -28,7 +28,7 @@
  *     no product (addon / href), under the main cards.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Check } from "@phosphor-icons/react";
 import { getPlanList } from "@/constants/pricingData";
 import { useLibraryTrial } from "@/components/marketing/useLibraryTrial";
@@ -42,7 +42,7 @@ import { bookEntry } from "@/lib/pricing/priceBook";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
 import { SALE_PAUSED_LINE_AR, saleGatewayPaused } from "@/lib/payments/checkoutView";
 import { LAWS_OFFER_ITEM_ID } from "@/lib/campaigns/lawsOfferStage";
-import { LIBRARY_TRIAL_PLAN } from "@/lib/campaigns/libraryTrialOffer";
+import { LIBRARY_TRIAL_COUPON, LIBRARY_TRIAL_PLAN } from "@/lib/campaigns/libraryTrialOffer";
 import {
   PLANS_CODE_CHECKED_NEXT_AR,
   PLANS_CODE_CHECKED_NEXT_EN,
@@ -136,7 +136,25 @@ export default function PlansStep({
   const vatRegistered = useVatRegistered();
   // LAWYER30 is an advocate's offer: the campaign is read for the lawyer only.
   const trial = useLibraryTrial(category === "lawyer");
-  const l30 = category === "lawyer" ? lawyer30State(trial.campaign) : "unknown";
+  const campaign = trial.campaign;
+  const trialEnd = campaign && campaign !== "loading" && campaign.state === "live"
+    ? Date.parse(campaign.endsAt) - trial.offsetMs : null;
+  const [expiredAt, setExpiredAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (trialEnd === null) return;
+    let timer: number;
+    const schedule = () => {
+      const delay = trialEnd - Date.now();
+      timer = window.setTimeout(() => {
+        if (Date.now() >= trialEnd) setExpiredAt(trialEnd);
+        else schedule();
+      }, Math.max(0, Math.min(delay, 2_147_483_647)));
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, [trialEnd]);
+  const l30 = category !== "lawyer" || (campaign && campaign !== "loading" && campaign.couponCode !== LIBRARY_TRIAL_COUPON)
+    ? "unknown" : trialEnd !== null && trialEnd === expiredAt ? "ended" : lawyer30State(campaign);
   const fromEntry = entryChoice !== null && entryChoice.option !== null && sameChoice(choice, entryChoice);
   const [expanded, setExpanded] = useState(!fromEntry);
   const [team, setTeam] = useState<string | null>(choice.card === "office" ? (choice.option?.itemId ?? null) : null);
@@ -164,7 +182,7 @@ export default function PlansStep({
     setTeam(null);
     onChoice({ card: null, option: null, coupon: choice.coupon });
   };
-  const codeBox = (
+  const codeBox = choice.card === "founder" ? null : (
     <PlansCodeBox
       isAr={isAr}
       choice={choice}
@@ -178,13 +196,15 @@ export default function PlansStep({
       }}
     />
   );
-  // L-31 (أ) / L-33: the gold offer strip, at the top of the step (on for the individual).
+  // L-31 (أ) / L-33: the gold offer strip, at the top of the step.
   const offerStrip = (
     <PlansOfferStrip
       category={category}
       isAr={isAr}
       coupon={choice.coupon}
       keepForm={!signedIn}
+      trial={l30 === "live" ? trial : { ...trial, campaign: null }}
+      founderSelected={choice.card === "founder"}
       onChoice={(c) => {
         setTeam(null);
         onChoice(c);

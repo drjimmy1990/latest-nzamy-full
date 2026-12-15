@@ -58,6 +58,27 @@ export async function register() {
     throw new Error(`[startup] Missing required env vars: ${missing.join(', ')}`);
   }
 
+  // PM2 restarts on total RSS. Sample only aggregate counters so we can
+  // distinguish JS heap growth from buffers and native memory across restarts.
+  const mib = (bytes: number) => Math.round(bytes / 1048576);
+  let lastSample = 0;
+  let high = false;
+  setInterval(() => {
+    const now = Date.now();
+    const rss = mib(process.memoryUsage.rss());
+    const crossing = !high && rss >= 450;
+    if (rss < 420) high = false;
+    if (!crossing && now - lastSample < 300_000) return;
+    if (crossing) high = true;
+    lastSample = now;
+    const { heapUsed, heapTotal, external, arrayBuffers } = process.memoryUsage();
+    console.info('[memory MiB]', JSON.stringify({
+      rss, heapUsed: mib(heapUsed), heapTotal: mib(heapTotal),
+      external: mib(external), arrayBuffers: mib(arrayBuffers),
+      uptimeSeconds: Math.round(process.uptime()),
+    }));
+  }, 15_000).unref();
+
   // ── Can this runtime actually REACH Auth? (UAT-ENV-001) ──────────────────
   // The env vars being present says nothing about the network between this
   // process and Supabase. An intercepting proxy with an untrusted root CA —
