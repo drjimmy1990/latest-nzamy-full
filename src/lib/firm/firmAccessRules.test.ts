@@ -41,7 +41,7 @@ test("B-09: a team-management row for the roles that change, suspend and remove 
     assert.equal(rule(role, "teamManage")?.allowed, FIRM_TEAM_MANAGE_ROLES.has(role), role);
   }
   assert.match(rule("hr_manager", "teamManage")?.note ?? "", /الشريك المدير/);
-  assert.equal(rule("managing_partner", "teamManage")?.note, undefined);
+  assert.match(rule("managing_partner", "teamManage")?.note ?? "", /لصاحب المكتب وحده/);
 });
 
 test("B-09: «صفحة قضايا المكتب» says whether the role opens the cases page; the assigned-only note is unchanged", () => {

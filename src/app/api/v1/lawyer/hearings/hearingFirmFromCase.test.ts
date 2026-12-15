@@ -48,7 +48,9 @@ test("A-39: readCallerHearingFirmId itself is unchanged (HIGH: three callers)", 
   assert.match(fn, /\.eq\("status", "active"\)\s*\.limit\(1\)\s*\.maybeSingle\(\);/);
   assert.match(fn, /return \(data\?\.firm_id as string \| undefined\) \?\? null;/);
   const assignees = read("assignees/route.ts");
-  assert.match(assignees, /const firmId = await readCallerHearingFirmId\(supabase, user\.id\);/);
+  assert.match(assignees, /resolveOwnCase\(supabase, user\.id, caseId\)/);
+  assert.match(assignees, /resolveCaseRowFirmId\(supabase, user\.id, linked\.firmId\)/);
+  assert.match(assignees, /firmId = scope\.firmId;\s*\} else \{\s*firmId = await readCallerHearingFirmId\(supabase, user\.id\);/);
 });
 
 test("A-39 / B-05: the firm-role check still runs before the POST writes", () => {

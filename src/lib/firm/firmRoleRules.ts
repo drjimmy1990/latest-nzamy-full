@@ -150,7 +150,7 @@ export function firmRoleRules(role: string, scope: FirmCaseScope = DEFAULT_FIRM_
       key: "teamManage",
       label: FIRM_RULE_LABEL.teamManage,
       allowed: FIRM_TEAM_MANAGE_ROLES.has(role),
-      note: role === "hr_manager" ? "دون الشريك المدير والشريك والمدير المالي ومدير الموارد البشرية" : undefined,
+      note: role === "managing_partner" ? "إدارة دور الشريك المدير ودعواته لصاحب المكتب وحده" : role === "hr_manager" ? "دون الشريك المدير والشريك والمدير المالي ومدير الموارد البشرية" : undefined,
     },
     // B-09: by link, the managing partner (FIRM_INVITE_ROLES); by e-mail, the
     // team managers — the HR manager below the senior roles.

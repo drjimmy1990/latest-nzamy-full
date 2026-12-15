@@ -380,6 +380,7 @@ export default function ConsultationActionModal({ consultation, action, isDark, 
               </div>
               <div>
                 <label className={labelCls}>طريقة الاستشارة</label>
+                {mode === "ai" && <p role="status" className="mb-2 text-xs text-amber-700 dark:text-amber-300">لا يمكن حجز موعد مع الذكاء الاصطناعي. اختر وسيلة تواصل مع المحامي لإكمال الجدولة.</p>}
                 <div className="grid grid-cols-3 gap-2">
                   {RESCHEDULE_MODES.map((m) => chip(mode === m, CONSULTATION_MODE_AR[m], () => setMode(m), m))}
                 </div>

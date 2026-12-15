@@ -1892,7 +1892,7 @@ export default function FinancePage() {
 
                     {/* قضية الموكّل المختار (CODE-F21): تُربط بالمعرّف، وعنوانها من القضية نفسها */}
                     {/* A-56: the list is his latest cases; the search box asks the server for any other */}
-                    {(clientCases.length > 0 || caseQuery !== "") && (
+                    {isSupabaseMode && (
                       <div className="space-y-1.5">
                         <label htmlFor="inv-case" className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400">القضية (اختياري):</label>
                         <input

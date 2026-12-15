@@ -166,6 +166,7 @@ export default function FounderCampaignNotice({
     } catch {
       // Storage blocked: hidden for this visit only.
     }
+    window.dispatchEvent(new Event("founder-dismissed"));
     setDismissed((prev) => new Set(prev).add(notice.phase));
   };
 

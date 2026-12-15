@@ -17,7 +17,7 @@ export function firmFeesShowsOwnStatements(userType: string | null | undefined):
 
 /** Shown above the members' statements to a member whose account is not a lawyer's. */
 export const FIRM_FEES_MEMBER_NOTE_AR =
-  "إصدار بيانات الأتعاب وإرسالها وإلغاؤها من حسابات المحامين. حسابك في المكتب ليس حساب محامٍ، فتعرض هذه الصفحة كشوف أتعاب أعضاء المكتب فقط.";
+  "يصدر المحامون بيانات الأتعاب من حساباتهم. عرض كشوف أعضاء المكتب متاح لصاحب المكتب والشريك المدير والمدير المالي فقط.";
 
 /** The members' statements refused (403): who reads them. */
 export const FIRM_STATEMENTS_ROLE_AR =

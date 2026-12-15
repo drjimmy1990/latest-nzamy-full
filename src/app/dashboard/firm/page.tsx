@@ -12,7 +12,8 @@ import {
   Lock, Plus, ArrowLeft,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
-import { useFirmRole } from "./firmRoleContext";
+import { FIRM_TEAM_MANAGE_ROLES } from "@/lib/auth/firmMembershipAccess";
+import { FIRM_ROLES, useFirmRole } from "./firmRoleContext";
 import { readWorkflowRequestsByReceiver, type WorkflowRequest } from "@/lib/workflowStore";
 import { isDemoMode } from "@/lib/runtimeMode";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
@@ -97,7 +98,9 @@ const AI_QUICK_ACCESS = [
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export default function FirmDashboardPage() {
-  const { name, userType } = useUser();
+  const { name, userType, firmMembership, affiliation } = useUser();
+  const memberRole = firmMembership?.role ?? (affiliation?.entityType === "firm" ? affiliation.role : null);
+  const member = FIRM_ROLES.find(entry => entry.role === memberRole);
   const { isDark, lang } = useTheme();
   const role = useFirmRole();
   const isAr = lang === "ar";
@@ -127,7 +130,11 @@ export default function FirmDashboardPage() {
     <div className="max-w-[1400px] mx-auto space-y-6" dir={isAr ? "rtl" : "ltr"}>
 
       {/* ── Onboarding Welcome (first-visit only) ── */}
-      <OnboardingBanner role="firm" name={name} isDark={isDark} />
+      <OnboardingBanner role="firm" name={name} isDark={isDark} firmActions={{
+        invite: userType === "firm" || (!!memberRole && FIRM_TEAM_MANAGE_ROLES.has(memberRole)),
+        create: userType === "firm" || member?.can.addNewCase === true,
+        settings: userType === "firm",
+      }} />
       {/* Owner item ١٧ (1 Dec 2026, batch l24): no panel of unfinished modules
           here any more («غير مكتملة» / «قريباً» rows); each such module's own
           page still says so (UnfinishedModuleNote or the «قريباً» gate). */}

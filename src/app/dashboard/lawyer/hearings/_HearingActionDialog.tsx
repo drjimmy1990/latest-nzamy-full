@@ -81,9 +81,9 @@ export default function HearingActionDialog({
   useEffect(() => {
     if (action !== "edit") return;
     let live = true;
-    getHearingAssigneeOptions().then(options => { if (live) setAssigneeOptions(options); });
+    getHearingAssigneeOptions(caseId).then(options => { if (live) setAssigneeOptions(options); });
     return () => { live = false; };
-  }, [action]);
+  }, [action, caseId]);
 
   useEffect(() => {
     if (action !== "edit") return;
@@ -92,7 +92,7 @@ export default function HearingActionDialog({
       .then(list => { if (live) { setCases(list); setCasesState("ready"); } })
       .catch(() => { if (live) setCasesState("error"); });
     return () => { live = false; };
-  }, [action]);
+  }, [action, caseId]);
 
   const needsReason = actionNeedsReason(action);
   // Reopening a row whose day has passed needs a new day (server rule too).
@@ -107,7 +107,7 @@ export default function HearingActionDialog({
     if (location.trim() !== (hearing.location ?? "")) editChanges.location = location.trim();
     if (notes.trim() !== (hearing.notes ?? "")) editChanges.notes = notes.trim();
     if (caseId !== (hearing.caseId ?? "")) editChanges.caseRequestId = caseId || null;
-    if (assigneeOptions && assigneeId !== (hearing.assigneeUserId ?? "")) editChanges.assigneeUserId = assigneeId || null;
+    if ((assigneeOptions || caseId !== (hearing.caseId ?? "")) && assigneeId !== (hearing.assigneeUserId ?? "")) editChanges.assigneeUserId = assigneeId || null;
   }
   const dirty = !!reason.trim() || (action === "edit" ? Object.keys(editChanges).length > 0
     : showDate ? date !== (action === "postpone" ? hearing.date : "") || (time || "") !== (hearing.time ?? "") : false);
@@ -164,7 +164,7 @@ export default function HearingActionDialog({
             </div>
             <div>
               <label htmlFor="ha-case" className={labelCls}>القضية المرتبطة</label>
-              <select id="ha-case" value={caseId} onChange={e => setCaseId(e.target.value)} disabled={casesState !== "ready"} className={`${inputCls} disabled:opacity-60`}>
+              <select id="ha-case" value={caseId} onChange={e => { setAssigneeId(""); setAssigneeOptions(null); setCaseId(e.target.value); }} disabled={casesState !== "ready"} className={`${inputCls} disabled:opacity-60`}>
                 <option value="">{casesState === "loading" ? "جارٍ تحميل قضاياك…" : casesState === "error" ? "تعذّر تحميل قضاياك" : "— موعد غير مرتبط بقضية —"}</option>
                 {hearing.caseId && !(cases ?? []).some(c => c.id === hearing.caseId) && (
                   <option value={hearing.caseId}>{hearing.caseName || "القضية الحالية"}</option>

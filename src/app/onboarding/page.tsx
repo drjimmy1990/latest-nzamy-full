@@ -57,6 +57,7 @@ import {
   type DbUserType,
 } from "@/lib/auth/userTypes";
 import PlanRequestCard from "@/components/pricing/PlanRequestCard";
+import { specialtyChoices, optionLabel } from "@/app/register/provider/stableOptions";
 import PlansStep from "@/components/pricing/PlansStep";
 import { nextForChoice, onboardingPlansCategory, plansChoiceReady, type PlansCategory, type PlansChoice } from "@/lib/pricing/plansStep";
 import {
@@ -169,16 +170,7 @@ const serviceOptions = {
 };
 
 // ── Step 3: specialties (for lawyers) ────────────────────────────────────────
-const specialtyOptions = [
-  { ar: "قانون الشركات والأعمال", en: "Corporate & Business Law" },
-  { ar: "قانون العقارات",         en: "Real Estate Law" },
-  { ar: "القانون الجنائي",        en: "Criminal Law" },
-  { ar: "قانون العمل",              en: "Labor Law" },
-  { ar: "قانون الأسرة",            en: "Family Law" },
-  { ar: "القانون الإداري",         en: "Administrative Law" },
-  { ar: "قانون الملكية الفكرية",   en: "Intellectual Property" },
-  { ar: "فض النزاعات والتحكيم",    en: "Dispute Resolution & Arbitration" },
-];
+const specialtyOptions = specialtyChoices([]);
 
 // ── Step 4: notifications pref ───────────────────────────────────────────────
 //
@@ -279,6 +271,7 @@ function arabicError(err: unknown): string {
 
 /** The shape this page reads from GET/PATCH /api/v1/profile. */
 type ProfileEnvelope = {
+  roleProfile?: { specialties?: string[] | null } | null;
   profile: {
     user_type?: string | null;
     phone?: string | null;
@@ -670,12 +663,12 @@ function S3({
             </label>
             <div className="grid grid-cols-2 gap-2">
               {specialtyOptions.map((s, i) => {
-                const label = isAr ? s.ar : s.en;
-                const active = specialties.includes(s.en);
+                const label = optionLabel(s, isAr);
+                const active = specialties.includes(s.value);
                 return (
                   <button
                     key={i}
-                    onClick={() => onToggleSpec(s.en)}
+                    onClick={() => onToggleSpec(s.value)}
                     className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-start text-xs font-medium transition-all ${
                       active ? "border-royal/30 bg-royal/5 text-royal dark:border-gold/30 dark:bg-royal/15 dark:text-gold" : "border-slate-200 bg-white text-ink-muted dark:border-white/10 dark:bg-dark-card dark:text-gray-400"
                     }`}
@@ -953,7 +946,7 @@ export default function OnboardingPage() {
    * bounced straight back out by ROUTE_ACCESS (src/lib/auth/routeAccess.ts).
    */
   const [resolvedUserType, setResolvedUserType] = useState<DbUserType | null>(null);
-  const [confirmedProvider, setConfirmedProvider] = useState<"advocate" | "firm" | null>(null);
+  const [confirmedProvider, setConfirmedProvider] = useState<"advocate" | "firm" | "consultant" | "provider" | null>(null);
   const [services, setServices] = useState<string[]>([]);
   const [phone, setPhone] = useState("");
   const [city, setCity] = useState("");
@@ -1190,7 +1183,9 @@ export default function OnboardingPage() {
         // only if the response does not name a type this app knows.
         const claimed = claim?.userType ?? "";
         finalType = isDbUserType(claimed) ? claimed : wanted;
+        if (claim?.ok && claimed === "provider" && subRole && claim.subRole === subRole) setConfirmedProvider("provider");
         if (claim?.ok && claimed === pickerId) {
+          if (claimed === "lawyer" && claim.practiceKind === "consultant") setConfirmedProvider("consultant");
           if (claimed === "lawyer" && claim.practiceKind === "advocate") setConfirmedProvider("advocate");
           if (claimed === "firm" && claim.firmKind) setConfirmedProvider("firm");
         }
@@ -1227,6 +1222,14 @@ export default function OnboardingPage() {
       if (!termsAlreadyAccepted && termsAccepted) {
         const recorded = await recordTermsAcceptance("signup");
         if (recorded.ok) setTermsAlreadyAccepted(true);
+      }
+
+      // An existing professional profile can contain custom entries. Keep them on retry.
+      if (wanted === "lawyer" && finalType === "lawyer" && specialties.length) {
+        const current = await apiGet<ProfileEnvelope>("/api/v1/profile");
+        if (!current.roleProfile) throw new Error("تعذّر قراءة الملف المهني لحفظ التخصصات.");
+        const selected = [...new Set([...(current.roleProfile.specialties ?? []), ...specialties])];
+        await apiMutate("/api/v1/profile", "PATCH", { specialties: selected });
       }
 
       // ── 4. Commit: the wizard is finished ──────────────────────────────────

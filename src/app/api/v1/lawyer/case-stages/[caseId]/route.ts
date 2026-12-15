@@ -228,7 +228,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     };
 
     if (!degree || !(VALID_UI_DEGREES as readonly string[]).includes(degree)) {
-      return NextResponse.json({ error: `degree must be one of: ${VALID_UI_DEGREES.join(", ")}` }, { status: 400 });
+      return NextResponse.json({ error: "اختر درجة تقاضٍ صحيحة من القائمة." }, { status: 400 });
     }
     if (openedOn && !/^\d{4}-\d{2}-\d{2}$/.test(openedOn)) {
       return NextResponse.json({ error: "تاريخ فتح الدرجة غير صالح." }, { status: 400 });

@@ -48,7 +48,7 @@ const ROOT = process.cwd();
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8").replace(/\r\n/g, "\n");
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
-const BUYER: Record<PlansCategory, string> = { lawyer: "lawyer", firm: "firm", individual: "individual" };
+const BUYER: Record<PlansCategory, string> = { consultant: "lawyer", provider: "provider", lawyer: "lawyer", firm: "firm", individual: "individual" };
 const CATEGORIES: PlansCategory[] = ["lawyer", "firm"];
 
 function memoryStorage(): ChoiceStorage & { map: Map<string, string> } {
@@ -329,7 +329,9 @@ test("plansChoiceReady and plansCategoryFor", () => {
   assert.equal(plansChoiceReady(pick("lawyer", "lib-q1", "once")), true);
   assert.equal(plansCategoryFor("lawyer"), "lawyer");
   assert.equal(plansCategoryFor("firm"), "firm");
-  for (const other of ["consultant", "notary", "tracker", "arbitrator", null]) assert.equal(plansCategoryFor(other), null, String(other));
+  assert.equal(plansCategoryFor("consultant"), "consultant");
+  for (const type of ["notary", "tracker", "arbitrator"]) assert.equal(plansCategoryFor(type), "provider");
+  assert.equal(plansCategoryFor(null), null);
 });
 
 test("guestCodeNote: LAWYER30 explained on the screen, any other code checked after the account exists", () => {

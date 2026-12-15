@@ -270,7 +270,9 @@ test("the sidebar and the search palette both apply the session's rule and the g
 test("B-12: the firm home's AI tiles and the contracts page's AI link follow the session's type", () => {
   const home = read("../../app/dashboard/firm/page.tsx");
   assert.match(home, /AI_QUICK_ACCESS\.filter\(\(action\) => sessionMayOpen\(action\.href, \{ userType \}\)\)/);
-  assert.match(home, /const \{ name, userType \} = useUser\(\);/);
+  assert.match(home, /const \{ name, userType, firmMembership, affiliation \} = useUser\(\);/);
+  assert.match(home, /invite: userType === "firm" \|\| \(!!memberRole && FIRM_TEAM_MANAGE_ROLES\.has\(memberRole\)\)/);
+  assert.match(home, /create: userType === "firm" \|\| member\?\.can\.addNewCase === true/);
   const contracts = read("../../app/dashboard/firm/contracts/page.tsx");
   assert.match(contracts, /\{sessionMayOpen\("\/ai\/contracts", \{ userType \}\) && \(\s*<Link\s+href="\/ai\/contracts"/);
 });

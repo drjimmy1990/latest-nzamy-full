@@ -126,6 +126,9 @@ export default function PricingPage() {
   return (
     <>
       <Navbar />
+      {isLoggedIn && !userLoading && ["provider", "individual", "firm", "lawyer"].includes(userType ?? "") && (
+        <a className="block text-center pt-24 font-bold text-royal dark:text-gold" href="/plans">{isAr ? "قارن باقات حسابك وعاين الكود" : "Compare your plans"}</a>
+      )}
       <div className="bg-surface dark:bg-dark-bg transition-colors duration-300">
 
         {/* Hero + audience tabs + billing toggle + company filters */}

@@ -255,13 +255,13 @@ test("A-39: case in firm A, caller not active in A → the owner's own row (null
   assert.deepEqual(await resolveCaseRowFirmId(supabase, "user-1", "firm-A"), { firmId: null });
 });
 
-test("A-39: a case with no firm keeps the caller's own first active membership", async () => {
+test("A-39: a personal case never inherits an unrelated membership", async () => {
   const { supabase, calls } = makeStub({
     serviceRequests: { data: null, error: null },
     firmMembers: () => ({ data: { firm_id: "firm-B" }, error: null }),
   });
-  assert.deepEqual(await resolveCaseRowFirmId(supabase, "user-1", null), { firmId: "firm-B" });
-  assert.ok(!calls[0].eqCalls.some(([c]) => c === "firm_id"));
+  assert.deepEqual(await resolveCaseRowFirmId(supabase, "user-1", null), { firmId: null });
+  assert.equal(calls.length, 0);
 });
 
 test("A-39: a failed membership read refuses the write (500), no firm guessed", async () => {

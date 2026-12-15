@@ -140,9 +140,9 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
   useEffect(() => {
     if (!isSupabaseMode) return;
     let cancelled = false;
-    getHearingAssigneeOptions().then(options => { if (!cancelled) setAssigneeOptions(options); });
+    getHearingAssigneeOptions(caseRequestId ?? linkedCaseId).then(options => { if (!cancelled) setAssigneeOptions(options); });
     return () => { cancelled = true; };
-  }, []);
+  }, [caseRequestId, linkedCaseId]);
   // A-11: on the free side (or while the gate loads) a hearing is free only
   // on a market case assigned to him and kept to himself — no colleague, no
   // prep task (a case task is «إدارة المكتب»), no unlinked appointment.
@@ -442,7 +442,7 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
                           <input type="search" value={caseQuery} onChange={e => setCaseQuery(e.target.value)}
                             aria-label="ابحث في قضاياك" placeholder="ابحث باسم القضية أو الموكل..." className={`${inputCls} mb-1.5`} />
                         )}
-                        <select id="add-hearing-case" value={linkedCaseId} onChange={e => setLinkedCaseId(e.target.value)}
+                        <select id="add-hearing-case" value={linkedCaseId} onChange={e => { setAssigneeId(""); setAssigneeOptions(null); setLinkedCaseId(e.target.value); }}
                           disabled={casesState !== "ready"} className={`${inputCls} disabled:opacity-60`}>
                           <option value="">
                             {casesState === "loading" ? "جارٍ تحميل قضاياك…"

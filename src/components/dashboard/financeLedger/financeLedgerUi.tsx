@@ -55,6 +55,7 @@ export interface PickOption { id: string; label: string }
  * is typed; each term is asked of the server, so any case stays reachable.
  */
 export interface CaseSearch {
+  failed: boolean;
   query: string;
   setQuery: (q: string) => void;
   /** The first page was cut: the search box is shown. */
@@ -139,6 +140,7 @@ export function useFinancePickers(enabled: boolean) {
   const error = casesFailed || clientsFailed ? "تعذّر تحميل قائمة القضايا أو الموكلين كاملة." : null;
   const labelOf = useCallback((id: string) => caseLabels[id] ?? null, [caseLabels]);
   const caseSearch: CaseSearch = {
+    failed: casesFailed,
     query: caseQuery,
     setQuery: setCaseQuery,
     offered,
@@ -171,7 +173,7 @@ export function CaseSelect({
   const selected = value ? { id: value, label: s?.labelOf(value) ?? "القضية المختارة" } : null;
   const options = withSelectedCase(pickers.cases ?? [], value, selected);
   const showSearch = !!s && (s.offered || s.query !== "");
-  const note = s
+  const note = s && !s.failed
     ? caseSearchNote({
         offered: showSearch,
         query: s.query,

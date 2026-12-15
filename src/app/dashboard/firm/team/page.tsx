@@ -177,7 +177,7 @@ function AddMemberModal({ isDark, roleOptions, onClose, onAdd }: AddMemberModalP
               <UserPlus size={17} weight="duotone" className="text-[#0B3D2E] dark:text-emerald-400" />
             </div>
             <div>
-              <h2 className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>إضافة عضو</h2>
+              <h2 className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>دعوة عضو</h2>
               <p className={`text-[11px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>يجب أن يملك المحامي حسابًا على المنصّة بهذا البريد بالفعل</p>
             </div>
           </div>
@@ -685,7 +685,7 @@ export default function FirmTeamPage() {
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors cursor-pointer shadow-md"
             >
               <Plus size={15} weight="bold" />
-              إضافة عضو
+              دعوة عضو
             </motion.button>
           )}
         </div>
@@ -747,7 +747,7 @@ export default function FirmTeamPage() {
             icon={<Users />}
             title="لا يوجد أعضاء بعد"
             description="أضِف زملاءك المحامين المسجَّلين على المنصّة إلى فريق المكتب."
-            action={canManage ? { label: "إضافة عضو", onClick: () => setShowAddModal(true) } : undefined}
+            action={canManage ? { label: "دعوة عضو", onClick: () => setShowAddModal(true) } : undefined}
           />
         ) : (
           <EmptyState

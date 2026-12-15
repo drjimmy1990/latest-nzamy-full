@@ -11,6 +11,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { stalledFetch } from "../stalledFetch.test-helper.ts";
 import {
   DEFAULT_GEMINI_REVIEW_MODEL,
   REVIEW_AI_INSTRUCTIONS,
@@ -113,10 +114,7 @@ test("call: the key in x-goog-api-key (never the URL); HTTP error, network error
     body: BODY,
     displayName: null,
     timeoutMs: 20,
-    fetchImpl: ((_u: string, i: RequestInit) =>
-      new Promise((_resolve, reject) => {
-        i.signal?.addEventListener("abort", () => reject(i.signal?.reason));
-      })) as unknown as typeof fetch,
+    fetchImpl: stalledFetch,
   });
   assert.deepEqual(slow, { kind: "error", detail: "timeout" });
 });

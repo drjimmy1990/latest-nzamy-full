@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { stalledFetch } from "../stalledFetch.test-helper.ts";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { CLIENT_SERVICE_CATALOG } from "../../constants/clientServiceCatalog.ts";
@@ -229,11 +230,10 @@ test("fix round 1 (M6): a hung catalogue read times out to the code catalogue (3
   await withEnv(async () => {
     let signal: AbortSignal | undefined;
     // Never answers; rejects only when the signal aborts (as real fetch does).
-    const hung = ((_u: unknown, init?: RequestInit) =>
-      new Promise<Response>((_resolve, reject) => {
-        signal = init?.signal ?? undefined;
-        signal?.addEventListener("abort", () => reject(signal?.reason));
-      })) as typeof fetch;
+    const hung: typeof fetch = (url, init) => {
+      signal = init?.signal ?? undefined;
+      return stalledFetch(url, init);
+    };
     const started = Date.now();
     const out = await loadClientPricingCatalog(hung, 30);
     assert.ok(signal, "the loader passes an AbortSignal");

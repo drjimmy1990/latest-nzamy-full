@@ -11,6 +11,7 @@
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/lawyerSignup/licenceAiVertex.test.ts
  */
 import assert from "node:assert/strict";
+import { stalledFetch } from "../stalledFetch.test-helper.ts";
 import test from "node:test";
 import { generateKeyPairSync } from "node:crypto";
 
@@ -126,8 +127,7 @@ test("off or failing → skipped / error (the photo goes to a human), never a th
       bytes: PHOTO,
       mime: "image/png",
       timeoutMs: 20,
-      fetchImpl: ((_u: string, i: RequestInit) =>
-        new Promise((_r, reject) => i.signal?.addEventListener("abort", () => reject(i.signal?.reason)))) as unknown as typeof fetch,
+      fetchImpl: stalledFetch,
     }),
     { kind: "error", detail: "timeout" },
   );

@@ -149,9 +149,7 @@ export async function resolveCaseTeamFirmId(
  * The row follows the CASE's firm (`service_requests.firm_id`, read by the
  * caller and passed in), and only while the caller is an active member of
  * that firm; otherwise the row is the owner's own (null). A firm is never
- * written that the caller is not an active member of. A case with no firm —
- * or a row with no case — keeps the caller's own first active membership,
- * as the stage and deadline writes always did.
+ * written that the caller is not an active member of. A case without a firm remains personal.
  *
  * A failed membership read refuses the write (status 500): no firm is guessed.
  */
@@ -160,13 +158,14 @@ export async function resolveCaseRowFirmId(
   userId: string,
   caseFirmId: string | null,
 ): Promise<{ firmId: string | null } | { error: string; status: 500 }> {
-  let query = supabase
+  if (!caseFirmId) return { firmId: null };
+  const query = supabase
     .from("firm_members")
     .select("firm_id")
     .eq("user_id", userId)
     .eq("status", "active");
-  if (caseFirmId) query = query.eq("firm_id", caseFirmId);
-  const { data, error } = await query.limit(1).maybeSingle();
+
+  const { data, error } = await query.eq("firm_id", caseFirmId).limit(1).maybeSingle();
   if (error) {
     console.error("[case rows] firm_members lookup failed:", error.message, error.code);
     return { error: FIRM_CHECK_FAILED_AR, status: 500 };

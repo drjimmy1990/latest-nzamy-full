@@ -86,7 +86,7 @@ const GOLD_TAG = "rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-bold text
 
 /** What the picked option includes: the /pricing card's own lines (lawyers', firms', individuals' or the library's tab). */
 function includedLines(category: PlansCategory, itemId: string, isAr: boolean): string[] {
-  const tab = category === "firm" ? "firms" : category === "individual" ? "individuals" : "lawyers";
+  const tab = category === "consultant" ? "providers" : category === "firm" ? "firms" : category === "individual" ? "individuals" : "lawyers";
   const lists = [getPlanList(tab, isAr), getPlanList("lawyers", isAr, { libraryMode: true })];
   for (const list of lists) {
     const plan = list.find((p) => p.id === itemId);
@@ -117,6 +117,7 @@ export default function PlansStep({
   entryChoice,
   onChoice,
   signedIn = false,
+  libraryLocked = false,
 }: {
   category: PlansCategory;
   isAr: boolean;
@@ -126,6 +127,7 @@ export default function PlansStep({
   onChoice: (choice: PlansChoice) => void;
   /** The account already exists (onboarding's last step): no «بعد إنشاء حسابك». */
   signedIn?: boolean;
+  libraryLocked?: boolean;
 }) {
   const lang = isAr ? "ar" : "en";
   const sar = isAr ? "ر.س" : "SAR";
@@ -159,7 +161,8 @@ export default function PlansStep({
   const [expanded, setExpanded] = useState(!fromEntry);
   const [team, setTeam] = useState<string | null>(choice.card === "office" ? (choice.option?.itemId ?? null) : null);
 
-  const cards = PLANS_CONFIG[category].cards;
+  const cards = PLANS_CONFIG[category].cards.filter(c => !libraryLocked || (c.key !== "library" && c.key !== "bundle"));
+  const providerPlans = category === "provider" ? getPlanList("providers", isAr) : [];
   const freeCard = PLANS_CONFIG[category].freeCard;
   // Phase 2 (owner v3, 09 item 5): the add-on (point packs) and the no-product
   // choice (one service) sit under the main cards, not among them.
@@ -252,7 +255,7 @@ export default function PlansStep({
           {isAr ? "تغيير الباقة" : "Change plan"}
         </button>
       </div>
-      {codeBox}
+      {category !== "provider" && codeBox}
       </div>
     );
   }
@@ -319,9 +322,16 @@ export default function PlansStep({
         })}
       </div>
       {/* Phase 2: the point packs and one service, under the main cards — each replaces the plan (one item to checkout). */}
+      {category === "provider" && (
+        <p className="mt-3 text-sm">{isAr ? "أساسي مجاناً بعمولة " : "Free basic plan with commission "}
+          {providerPlans.find(p => p.id === "provider-free")?.commissionPct}%
+          {isAr ? " عند التنفيذ. الاشتراك المدفوع بطلب يراجعه الفريق بعد التسجيل." : ". Paid requests are reviewed after registration."}
+        </p>
+      )}
       {extraCards.length > 0 && (
         <div role="radiogroup" aria-label={isAr ? "خيارات أخرى" : "Other options"} className="mt-3 space-y-2">
           {extraCards.map((c) => {
+            const provider = providerPlans.find(p => p.id === c.key);
             const on = choice.card === c.key;
             const from = cardFromPrice(c, lang);
             return (
@@ -333,6 +343,7 @@ export default function PlansStep({
                     {isAr ? c.titleAr : c.titleEn}
                   </span>
                   <span className="text-ink-muted dark:text-gray-400">· {isAr ? c.descAr : c.descEn}</span>
+                  {provider && <span className="ms-auto">{provider.priceYearly} {provider.periodYearly} · {provider.desc}</span>}
                   {from && <span className="ms-auto font-semibold text-royal dark:text-gold">{fromLabel(c, from)}</span>}
                 </span>
               </button>
@@ -357,7 +368,7 @@ export default function PlansStep({
       ))}
 
       {/* Phase 2: one service — no product, no level 2; its price shows on the services list. */}
-      {active?.href && (
+      {active?.href && category !== "provider" && (
         <p className={`mt-4 ${BOX} p-3 text-xs leading-relaxed text-ink-muted dark:text-gray-400`}>
           {isAr
             ? signedIn ? "تختار الخدمة من قائمة الخدمات، ويظهر سعرها قبل الطلب. ليست اشتراكاً." : "بعد إنشاء حسابك تختار الخدمة من قائمة الخدمات، ويظهر سعرها قبل الطلب. ليست اشتراكاً."
@@ -474,7 +485,7 @@ export default function PlansStep({
       )}
 
       {/* Owner update (11 Dec): «عندك كود؟» at the bottom, always. */}
-      {codeBox}
+      {category !== "provider" && codeBox}
     </div>
   );
 }

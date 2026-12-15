@@ -196,7 +196,23 @@ export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient
 }
 
 /** platform_settings.billing_company (service client), or null on a read error. Also the free-activation receipt's issuer card (2026-12-07 §2). */
-export async function readCompany(admin: SupabaseClient): Promise<unknown> {
+export async function readCompany(
+  admin: SupabaseClient,
+  document?: { kind: "credit" | "activation"; id: string },
+): Promise<unknown> {
+  // Called only after reading the authorised document. Older deployments
+  // have no snapshot column yet. Other errors must not change the issuer.
+  if (document) {
+    const row = document.kind === "credit"
+      ? await admin.from("payment_credit_notes").select("seller_snapshot").eq("order_id", document.id).maybeSingle()
+      : await admin.from("coupon_redemptions").select("seller_snapshot").eq("id", document.id).maybeSingle();
+    if (row.error && !["42703", "PGRST204"].includes(row.error.code)) {
+      logBillingError("issuer:" + row.error.code);
+      return null;
+    }
+    if (!row.error && !row.data) return null;
+    if (row.data?.seller_snapshot != null) return sellerAtIssue(row.data.seller_snapshot, null);
+  }
   const company = await admin.from("platform_settings").select("value").eq("key", "billing_company").maybeSingle();
   if (company.error) { logBillingError(`company:${company.error.code}`); return null; }
   return company.data?.value ?? null;
@@ -221,7 +237,7 @@ export async function readCreditNoteWith(client: SupabaseClient, admin: Supabase
       return { note: null, company: null, unavailable: true };
     }
     if (!result.data) return { note: null, company: null };
-    return { note: result.data as unknown as BillingCreditNote, company: await readCompany(admin) };
+    return { note: result.data as unknown as BillingCreditNote, company: await readCompany(admin, { kind: "credit", id: orderId }) };
   } catch (err) { logBillingError(`credit_note_exception:${errorName(err)}`); return { note: null, company: null, unavailable: true }; }
 }
 

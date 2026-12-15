@@ -87,9 +87,9 @@ test("E-04: the banner draws the filtered actions, asks tool-status for the quic
   assert.match(banner, /const quickAnswerUsable = useToolUsable\("quick-answer"\);/);
   // The hook runs before the early return (hooks run on every render).
   assert.ok(banner.indexOf('useToolUsable("quick-answer")') < banner.indexOf("if (!content) return null;"));
-  assert.match(banner, /const actions = withoutQuickQuestionActions\(content\?\.actions \?\? \[\], quickAnswerUsable\);/);
+  assert.match(banner, /const actions = withoutQuickQuestionActions\(content\?\.actions \?\? \[\], quickAnswerUsable\)\.filter\(a => \{/);
   assert.match(banner, /\{actions\.length > 0 && \(\s*<div className="flex flex-wrap gap-2 mt-3">\s*\{actions\.map\(\(a\) => \(/);
   assert.doesNotMatch(banner, /content\.actions\.map\(/, "the unfiltered list is never drawn");
   // Props unchanged.
-  assert.match(banner, /interface OnboardingBannerProps \{\n {2}role: RoleKey;\n {2}name\?: string;\n {2}isDark: boolean;\n\}/);
+  assert.match(banner, /interface OnboardingBannerProps \{\n {2}firmActions\?: \{ invite: boolean; create: boolean; settings: boolean \};\n {2}hearingLock\?: React\.ReactNode;\n {2}role: RoleKey;\n {2}name\?: string;\n {2}isDark: boolean;\n\}/);
 });
