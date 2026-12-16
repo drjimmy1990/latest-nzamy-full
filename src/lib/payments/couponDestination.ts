@@ -31,6 +31,7 @@ import { checkoutHref } from "./checkoutView.ts";
 import { evaluateCoupon, grantCodeOpen, sarToHalalas, type CouponRow } from "./couponRules.ts";
 import { grantablePlan, isGrantCouponType } from "./couponGrantRules.ts";
 import { itemIsDiscounted } from "./couponServer.ts";
+import { SERVICES_SCOPE, storedScope } from "./couponProducts.ts";
 import { DISCOUNT_KIND_PLACES, trialWrongPlaceReply } from "./couponWrongPlace.ts";
 import { PRICING_HREF, PRICING_LINK_AR } from "./accountCouponView.ts";
 import type { LibraryTrialCampaignRow } from "../library/libraryTrialCore.ts";
@@ -59,7 +60,7 @@ export interface PickOption {
 export type CodeDestination =
   | { kind: "go"; href: string }
   | { kind: "activate"; code: string; whatAr: string }
-  | { kind: "pick"; code: string; whatAr: string; options: PickOption[] }
+  | { kind: "pick"; code: string; whatAr: string; options: PickOption[]; services?: boolean }
   | { kind: "refused"; messageAr: string; href?: string; hrefLabel?: string };
 
 export interface DestinationFacts {
@@ -174,6 +175,11 @@ export function couponCodeDestination(row: (CouponRow & { plan_granted?: unknown
         href: withCode(href, row.code),
       });
     }
+  }
+  if (usable && storedScope(row.metadata)?.includes(SERVICES_SCOPE) && !row.excluded_kinds?.includes("service") && Number(row.max_discount_pct) < 100) {
+    if (!options.length) return { kind: "go", href: DISCOUNT_KIND_PLACES.service.href };
+    kinds.add("service");
+    return { kind: "pick", code: row.code, whatAr: discountWhatAr(row, kinds), options, services: true };
   }
   if (options.length === 1) return { kind: "go", href: options[0].href };
   if (options.length > 1) return { kind: "pick", code: row.code, whatAr: discountWhatAr(row, kinds), options };

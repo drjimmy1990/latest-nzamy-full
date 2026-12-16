@@ -15,6 +15,8 @@ import { parseGraphRetrieveRequest, searchLegalGraph } from "@/lib/ai/graphServi
  * comparison via `cronSecretMatches`, identical to `/api/v1/ai/callback`).
  */
 
+import { beginSearchActivity } from "@/lib/searchActivity";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -37,10 +39,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsed.error }, { status: 400, headers: NO_STORE });
   }
 
+  const finish = beginSearchActivity("graph");
+  let success = false;
   try {
     const admin = await createServiceClient();
     const result = await searchLegalGraph(admin, parsed.value);
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         ok: true,
         sources: result.sources,
@@ -48,8 +52,12 @@ export async function POST(request: NextRequest) {
       },
       { headers: NO_STORE },
     );
+    success = true;
+    return response;
   } catch (err) {
     console.error("[ai/graph-retrieve] threw:", (err as { name?: string } | null)?.name ?? "error");
     return NextResponse.json({ error: "unavailable" }, { status: 503, headers: NO_STORE });
+  } finally {
+    finish(success);
   }
 }

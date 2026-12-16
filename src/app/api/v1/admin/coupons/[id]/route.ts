@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidServiceCap, productScopeWrite, SERVICE_CAP_AR, storedScope } from "@/lib/payments/couponProducts";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
@@ -127,6 +128,9 @@ export async function PATCH(
       return NextResponse.json({ error: "الكوبون غير موجود" }, { status: 404 });
     }
     const prior = existing as Record<string, unknown>;
+    const scope = productScopeWrite(prior.discount_type, body, prior);
+    if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: 400 });
+    if (scope.fields) body = { ...body, ...scope.fields };
 
     const updateData: Record<string, unknown> = {};
 
@@ -226,7 +230,7 @@ export async function PATCH(
 
     // One metadata build: the stored keys, the rule flags, then the status.
     const prevMeta = (prior.metadata as Record<string, unknown> | null) ?? {};
-    const flags = adminCouponMetadataPatch(prevMeta, body);
+    const flags = adminCouponMetadataPatch(scope.products ? { ...prevMeta, allowed_items: scope.products } : prevMeta, body);
     if (!flags.ok) {
       return NextResponse.json({ error: flags.error }, { status: 400 });
     }
@@ -244,6 +248,9 @@ export async function PATCH(
     // l16 (س٢١٣ ب): a cap that ends at 100 % never reaches a service
     if ("max_discount_pct" in updateData || "excluded_kinds" in updateData) {
       const cap = "max_discount_pct" in updateData ? updateData.max_discount_pct : prior.max_discount_pct;
+      if (invalidServiceCap(scope.products ?? storedScope(prevMeta), cap)) {
+        return NextResponse.json({ error: SERVICE_CAP_AR }, { status: 400 });
+      }
       const kinds = Array.isArray(updateData.excluded_kinds)
         ? (updateData.excluded_kinds as string[])
         : Array.isArray(prior.excluded_kinds)
