@@ -47,6 +47,7 @@ export interface AdminCoupon {
   firstPaidOrderOnly?: boolean;
   /** منتجات دفتر الأسعار المستثناة (metadata.excluded_items) — S6-T12 */
   excludedItems?: string[];
+  allowedItems?: string[];
   /** «الغرض» (coupons.purpose، إلزامي لكل كود جديد) — l14، 20261204_60 */
   purpose?: string;
   /** coupons.updated_at as loaded — sent back as expectedUpdatedAt (review M1) */

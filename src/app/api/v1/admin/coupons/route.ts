@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidServiceCap, productScopeWrite, SERVICE_CAP_AR } from "@/lib/payments/couponProducts";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
@@ -170,6 +171,9 @@ export async function POST(request: NextRequest) {
     // (l20: library_days / bundle_grant too). D4: the form calls the same
     // function, so it judges the audience against the type stored here.
     const dbDiscountType = adminCouponDbType(couponType, discountType);
+    const scope = productScopeWrite(dbDiscountType, body, null);
+    if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: 400 });
+    if (scope.fields) body = { ...body, ...scope.fields };
 
     // status → active flag. Only "disabled" (or "expired") means active=false.
     const status = typeof body.status === "string" ? body.status : "active";
@@ -196,6 +200,7 @@ export async function POST(request: NextRequest) {
     if (!expiresAt.ok) return NextResponse.json({ error: expiresAt.error }, { status: 400 });
 
     const baseMetadata: Record<string, unknown> = {
+      ...(scope.products ? { allowed_items: scope.products } : {}),
       coupon_type: couponType,
       created_by_admin: gate.userId,
       status,
@@ -217,6 +222,9 @@ export async function POST(request: NextRequest) {
     });
     if (!discount.ok) {
       return NextResponse.json({ error: discount.error }, { status: 400 });
+    }
+    if (invalidServiceCap(scope.products, discount.fields.max_discount_pct)) {
+      return NextResponse.json({ error: SERVICE_CAP_AR }, { status: 400 });
     }
 
     const usageLimitRaw = Number(body.usageLimit);

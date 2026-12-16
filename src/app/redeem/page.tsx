@@ -111,6 +111,7 @@ function Destination({ dest }: { dest: Exclude<CodeDestination, { kind: "go" }> 
           عليها؛ يبقى الكود مُدخلاً في صفحة الدفع.
         </p>
         <ul className="mt-5 space-y-2">
+          {dest.services && <li><Link className="block rounded-xl border px-4 py-3 font-semibold" href="/services">الخدمات الفردية · أدخل الكود عند طلب الخدمة</Link></li>}
           {dest.options.map((o) => (
             <li key={`${o.itemId}:${o.billing}`}>
               <Link

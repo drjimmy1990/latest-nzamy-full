@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { beginSearchActivity } from '@/lib/searchActivity';
 import { createClient, createServiceClient } from '@/lib/supabase/server';
 import { getLibraryAccessForUser } from '@/lib/access-control';
 import { articleDisplayLabel } from '../laws/[slug]/_article-label';
@@ -225,6 +226,8 @@ export async function POST(request: Request) {
   const gate = await libraryGate();
   if (gate) return gate;
 
+  let finish: ReturnType<typeof beginSearchActivity> | undefined;
+  let success = false;
   try {
     const requestValidation = validateSearchRequest(await request.json());
     if (!requestValidation.ok) {
@@ -242,6 +245,7 @@ export async function POST(request: Request) {
       );
     }
 
+    finish = beginSearchActivity("library");
     let parsed;
     try {
       parsed = parseSearchQuery(query);
@@ -1044,12 +1048,16 @@ export async function POST(request: Request) {
     const lawsOk = outcomes.laws?.ok === true;
     // Tier-shaped (snippet length and `locked` depend on the caller): never
     // from a shared cache.
-    return NextResponse.json(
+    const response = NextResponse.json(
       { ...combined.body, lawTitleHits: lawsOk ? lawTitleHitCount : 0 },
       { headers: { 'Cache-Control': TIER_SHAPED_CACHE_CONTROL } },
     );
+    success = true;
+    return response;
   } catch (error) {
     console.error('[Search] Unexpected error:', error);
     return searchUnavailableResponse(500);
+  } finally {
+    finish?.(success);
   }
 }

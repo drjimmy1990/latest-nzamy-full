@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { privateRobotsHeaderRules } from "./src/lib/publicSeo/privatePages.ts";
 import { CSP_REPORT_GROUP, CSP_REPORT_PATH } from "./src/lib/security/cspReport.ts";
+import { stagedCspHeaders } from "./src/lib/security/cspRollout.ts";
 
 // ── Supabase Storage host, derived from the runtime env ─────────────────────
 // Blog cover images (and any other public Storage object) are served from
@@ -212,6 +213,7 @@ const SECURITY_HEADERS = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
   { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicyReportOnly() },
+  ...stagedCspHeaders(process.env.NZAMY_CSP_STAGE, contentSecurityPolicyReportOnly()),
   // The endpoint group the policy's report-to names (Reporting API v1).
   { key: "Reporting-Endpoints", value: `${CSP_REPORT_GROUP}="${CSP_REPORT_PATH}"` },
 ];

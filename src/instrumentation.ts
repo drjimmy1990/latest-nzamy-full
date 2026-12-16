@@ -13,6 +13,7 @@
  * item 3). That probe logs and never throws — see src/lib/auth/startupProbe.ts.
  */
 import { describeAuthProbeResult } from '@/lib/auth/startupProbe';
+import { sampleSearchActivity } from './lib/searchActivity';
 
 export async function register() {
   // ── Backend mode ─────────────────────────────────────────────────────────
@@ -76,6 +77,7 @@ export async function register() {
       rss, heapUsed: mib(heapUsed), heapTotal: mib(heapTotal),
       external: mib(external), arrayBuffers: mib(arrayBuffers),
       uptimeSeconds: Math.round(process.uptime()),
+      search: sampleSearchActivity(),
     }));
   }, 15_000).unref();
 

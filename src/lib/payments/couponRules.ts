@@ -202,6 +202,13 @@ export function evaluateCoupon(row: CouponRow | null | undefined, ctx: CouponCon
   // lower-cased (every price-book id is lower-case), so a hand-edited "IND-AI"
   // or " ind-ai" still excludes ind-ai: the match fails closed, never open.
   const itemKey = ctx.itemId.trim().toLowerCase();
+  if (row.metadata && Object.hasOwn(row.metadata, "allowed_items")) {
+    const ids = row.metadata.allowed_items;
+    const key = ctx.kind === "service" ? "kind:service" : itemKey;
+    if (!Array.isArray(ids) || !ids.every(id => typeof id === "string") || !ids.includes(key)) {
+      return { ok: false, reason: "not_for_item" };
+    }
+  }
   if (excludedItemsOf(row).some((id) => id.trim().toLowerCase() === itemKey)) return { ok: false, reason: "not_for_item" };
 
   const net = ctx.netHalalas;

@@ -33,6 +33,7 @@ import {
 } from "@/lib/payments/couponAdminRules";
 import { couponPatchRequest, otherFirstOrderCodes } from "@/lib/payments/couponAdminDiff";
 import { excludedItemsOf } from "@/lib/payments/couponRules";
+import { couponProducts, PICK_PRODUCTS_AR, previewProducts, productPickerEnabled, SERVICES_SCOPE, storedScope } from "@/lib/payments/couponProducts";
 import { BILLING_LABEL_AR, isOnSale, PRICE_BOOK } from "@/lib/pricing/priceBook";
 import { COUPON_USAGE_LIMIT, couponUsageDateAr, type CouponUsageView } from "@/lib/payments/couponUsageView";
 import { grantablePlans, LIBRARY_DAYS_PRESETS, MAX_COUPON_LIBRARY_DAYS, MAX_GIFT_POINTS_VALID_DAYS, newCouponDates, NEW_COUPON_MIN_ORDER_SAR } from "@/lib/payments/couponGrantRules";
@@ -143,6 +144,7 @@ function mapRowToCoupon(row: Record<string, unknown>): AdminCoupon {
     excludedKinds: Array.isArray(row.excluded_kinds) ? (row.excluded_kinds as unknown[]).map(String) : undefined,
     firstPaidOrderOnly: metadata?.first_paid_order_only === true,
     excludedItems: excludedItemsOf({ metadata }),
+    allowedItems: storedScope(metadata),
     // l14: «الغرض» (null on a code saved before 20261204_60)
     purpose: typeof row.purpose === "string" ? row.purpose : "",
     createdAt: toDateInput(row.created_at),
@@ -358,6 +360,16 @@ export default function AdminCouponsPage() {
     }
 
     const normalized = { ...draft, code };
+    if (draft.couponType === "discount" && (draft.allowedItems !== undefined || (!editingId && productPickerEnabled))) {
+      if (!draft.allowedItems?.length) {
+        setToast(PICK_PRODUCTS_AR);
+        return;
+      }
+      delete normalized.excludedKinds;
+      delete normalized.excludedItems;
+    } else {
+      delete normalized.allowedItems;
+    }
     // D4: the audience the server would refuse for this type — said here, nothing sent.
     // An edit is judged on its stored type (the PATCH route reads that one).
     const audienceIssue = draftAudienceIssue(
@@ -494,7 +506,7 @@ export default function AdminCouponsPage() {
     setDraft({ ...draft, eligibleRoles: nextRoles.length ? nextRoles : [role] });
   }
 
-  function toggleListValue(key: "excludedKinds" | "excludedItems", value: string) {
+  function toggleListValue(key: "excludedKinds" | "excludedItems" | "allowedItems", value: string) {
     if (!draft) return;
     const current = draft[key] ?? [];
     const next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
@@ -526,6 +538,24 @@ export default function AdminCouponsPage() {
             كوبون جديد
           </button>
         </div>
+
+        {countsKnown && coupons.some(c => c.couponType === "discount") && (
+          <details className={`rounded-2xl border p-4 ${card}`}>
+            <summary className="cursor-pointer text-sm font-bold">مراجعة نطاق كوبونات الخصم</summary>
+            <p className={`my-3 text-xs leading-6 ${muted}`}>تُعرض المنتجات المطروحة حاليًا حسب قيود كل كوبون. تبقى شروط الحساب والمدة والحد الأدنى سارية. هذه المعاينة لا تغيّر الأكواد.</p>
+            <ul className="divide-y divide-current/10 text-sm">
+              {coupons.filter(c => c.couponType === "discount").map(c => {
+                const products = c.allowedItems ?? previewProducts(c.excludedKinds, c.excludedItems);
+                return <li key={c.code} className="grid gap-1 py-3">
+                  <div><bdi className="font-mono font-bold">{c.code}</bdi> · {c.allowedItems ? "قائمة محددة" : "معاينة قبل التحويل"}</div>
+                  <p className={`text-xs leading-6 ${muted}`}>{products.length ? products.map(id =>
+                    id === SERVICES_SCOPE ? "الخدمات الفردية" : couponProducts.find(item => item.id === id)?.labelAr ?? "منتج غير متاح"
+                  ).join("، ") : "لا يوجد منتج متاح. راجع القيود قبل التحويل."}</p>
+                </li>;
+              })}
+            </ul>
+          </details>
+        )}
 
         {/* Only rendered when a write actually said something. It used to be
             permanent, and its default text («جارٍ تحميل الكوبونات…») was the
@@ -748,6 +778,27 @@ export default function AdminCouponsPage() {
                     تنبيه: {otherFirstOrderCodes(coupons, draft.code).join("، ")} يحمل هذا الشرط أيضاً — قيد «مرة واحدة» لكل كوبون على حدة، فقد يُستخدم كوبونان منها في طلبين يُفتحان معاً قبل اكتمال الدفع الأول.
                   </p>
                 )}
+                {(draft.allowedItems !== undefined || (!editingId && productPickerEnabled)) ? (
+                  <fieldset className="space-y-2">
+                    <legend className="font-bold text-sm">يصلح له · اختر منتجًا واحدًا على الأقل</legend>
+                    <p className={`text-xs ${muted}`}>الشحن مستثنى دائماً. لا يجتمع الخصم مع سعر عرض. الخدمات غير متاحة مع سقف ١٠٠٪.</p>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {[...couponProducts, { id: SERVICES_SCOPE, labelAr: "الخدمات الفردية" }].map(item => (
+                        <label key={item.id} className="flex gap-2 items-center text-xs p-2 rounded-lg border">
+                          <input type="checkbox" checked={draft.allowedItems?.includes(item.id) ?? false}
+                            onChange={() => toggleListValue("allowedItems", item.id)} />
+                          {item.labelAr}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                ) : <>
+                {productPickerEnabled && editingId && (
+                  <button type="button" className="text-xs font-bold underline" onClick={() =>
+                    setDraft({ ...draft, allowedItems: previewProducts(draft.excludedKinds, draft.excludedItems) })}>
+                    معاينة التحويل إلى «يصلح له» · راجع المنتجات قبل الحفظ
+                  </button>
+                )}
                 {draft.excludedKinds !== undefined && (
                   <div>
                     <p className={`text-xs font-bold mb-2 ${muted}`}>أنواع الطلبات المستثناة</p>
@@ -777,6 +828,7 @@ export default function AdminCouponsPage() {
                     ))}
                   </div>
                 </div>
+                </>}
               </div>
             )}
             <div className="flex justify-end gap-2">

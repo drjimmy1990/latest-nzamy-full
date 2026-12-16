@@ -31,6 +31,7 @@
  */
 
 import { PAYABLE_ITEMS, type Billing } from "./catalog.ts";
+import { couponProducts, SERVICES_SCOPE, storedScope } from "./couponProducts.ts";
 import { checkoutHref } from "./checkoutView.ts";
 import { COUPON_NOT_FOR_ITEM_AR, type CouponRow } from "./couponRules.ts";
 import { grantablePlan, isLibraryDaysCouponType } from "./couponGrantRules.ts";
@@ -135,8 +136,20 @@ export const DISCOUNT_KIND_PLACES: Readonly<Record<"plan" | "library" | "service
 });
 
 /** The one kind a discount code's excluded_kinds leave open, or null (none, or more than one). */
-export function discountCodePlace(row: { excluded_kinds?: CouponRow["excluded_kinds"] }): { labelAr: string; href: string } | null {
+type ScopeRow = Partial<Pick<CouponRow, "excluded_kinds" | "metadata" | "code">>;
+
+export function discountCodePlace(row: ScopeRow): { labelAr: string; href: string } | null {
   const excluded = new Set(row.excluded_kinds ?? []);
+  const scope = storedScope(row.metadata);
+  if (scope !== undefined) {
+    const service = scope.includes(SERVICES_SCOPE) && !excluded.has("service");
+    const items = couponProducts.filter(p => scope.includes(p.id) && !excluded.has(p.kind));
+    if (!items.length) return service ? DISCOUNT_KIND_PLACES.service : null;
+    if (!row.code) return null;
+    const names = [...new Set(items.map(p => p.labelAr))];
+    if (service) names.push(DISCOUNT_KIND_PLACES.service.labelAr);
+    return { labelAr: names.length > 3 ? "المنتجات المحددة للكود" : names.join("، "), href: "/redeem?code=" + encodeURIComponent(row.code) };
+  }
   const open = (Object.keys(DISCOUNT_KIND_PLACES) as Array<keyof typeof DISCOUNT_KIND_PLACES>).filter((k) => !excluded.has(k));
   return open.length === 1 ? DISCOUNT_KIND_PLACES[open[0]] : null;
 }
@@ -148,10 +161,14 @@ export function discountCodePlace(row: { excluded_kinds?: CouponRow["excluded_ki
  * open) the generic sentence and /pricing — partial until L-28.
  */
 export function discountNotForItemReply(
-  row: { excluded_kinds?: CouponRow["excluded_kinds"] },
+  row: ScopeRow,
   itemKind: string,
 ): WrongPlaceBody | { error: string; href: string; hrefLabel: string } {
   const place = discountCodePlace(row);
+  if (place?.href.startsWith("/redeem?")) {
+    return { error: "لا ينطبق الكود على هذا الاختيار. نطاقه: " + place.labelAr + ". لم يُستهلك الكود.",
+      code: COUPON_WRONG_PLACE_CODE, href: place.href, hrefLabel: "عرض الخيارات المتاحة لحسابك" };
+  }
   const kindOpen = Object.entries(DISCOUNT_KIND_PLACES).some(([k, p]) => p === place && k === itemKind);
   if (place && !kindOpen) {
     return { error: couponMeantForAr(place.labelAr), code: COUPON_WRONG_PLACE_CODE, href: place.href, hrefLabel: couponGoToAr(place.labelAr) };
