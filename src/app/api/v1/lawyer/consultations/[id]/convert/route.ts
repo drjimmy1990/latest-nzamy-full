@@ -10,7 +10,7 @@ import {
 } from "../../_shared";
 import { withWalkInClients } from "../../_walkInClient";
 import {
-  buildConsultationLinkPatch, convertConsultation, planClientCard, cardNameFrom,
+  buildConsultationLinkPatch, convertConsultation, planClientCard, cardNameFrom, isWalkInConsultation,
 } from "./convertConsultationCore";
 import { propagateLink } from "../../../clients/_link";
 import { checkSaudiPhone, checkOptionalEmail } from "@/lib/services/contactFieldRules";
@@ -239,7 +239,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
               requester: requesterJson,
               payment: { amount: 0, status: "not_required" },
               source_path: `/dashboard/lawyer/consultations/${id}`,
-              metadata: { convertedFromConsultationId: id, convertedFromRequestId: row.request_id },
+              metadata: {
+                convertedFromConsultationId: id, convertedFromRequestId: row.request_id,
+                walkInConsultation: !row.requester_user_id || isWalkInConsultation({
+                  requesterUserId: row.requester_user_id, lawyerUserId: row.lawyer_user_id,
+                }),
+              },
               ...(row.firm_id ? { firm_id: row.firm_id } : {}),
               ...(cardId ? { lawyer_client_id: cardId } : {}),
               source_consultation_id: id,

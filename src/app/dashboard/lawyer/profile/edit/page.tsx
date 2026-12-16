@@ -1,5 +1,6 @@
 "use client";
 
+import { specialtyChoices } from "@/app/register/provider/stableOptions";
 import { useEffect, useState, useCallback } from "react";
 import { latinAmountInput } from "@/lib/forms/latinDigits";
 import { useRouter } from "next/navigation";
@@ -226,6 +227,7 @@ export default function LawyerProfileEditPage() {
   const consultationPriceRows = lawyerPriceRangeRows(pricingCatalog, "ar");
   const router = useRouter();
   const [form, setForm] = useState<Form>(EMPTY);
+  const selectedSpecialties = form.specialties.split(/[،,]/).map(s => s.trim()).filter(Boolean);
   // Always true at first render. NOT `useState(isSupabaseMode)`: that constant
   // reads `typeof window` (src/lib/services/api.ts:15-20), so it is FALSE
   // during SSR and true in the browser — the server would ship the empty form
@@ -757,8 +759,21 @@ export default function LawyerProfileEditPage() {
         </>}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div><label className={label}>التخصصات (افصل بفاصلة)</label>
-            <input value={form.specialties} onChange={(e) => set("specialties", e.target.value)} className={input} placeholder="قانون تجاري، قانون عمل" /></div>
+          <fieldset>
+            <legend className={label}>التخصصات</legend>
+            <div className="mb-3 flex flex-wrap gap-2">
+              {specialtyChoices(selectedSpecialties).map(({ value }) => {
+                const on = selectedSpecialties.includes(value);
+                return <button key={value} type="button" aria-pressed={on}
+                  className="rounded-full border px-3 py-1 text-sm aria-pressed:bg-royal aria-pressed:text-white"
+                  onClick={() => set("specialties", (on ? selectedSpecialties.filter(s => s !== value) : [...selectedSpecialties, value]).join("، "))}>
+                  {value}
+                </button>;
+              })}
+            </div>
+            <label className={label} htmlFor="profile-specialties">يمكنك أيضاً كتابة التخصصات وفصلها بفاصلة</label>
+            <input id="profile-specialties" value={form.specialties} onChange={(e) => set("specialties", e.target.value)} className={input} placeholder="تجاري، عمالي" />
+          </fieldset>
           <div><label className={label}>المدينة</label>
             <input value={form.city} onChange={(e) => set("city", e.target.value)} className={input} /></div>
           <div><label className={label}>سنوات الخبرة</label>

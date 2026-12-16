@@ -199,8 +199,8 @@ function isCorporateComplianceManager(role?: string): boolean {
   return role ? ["owner", "legal_manager", "compliance_officer"].includes(role) : false;
 }
 
-export function getSettingsRolePolicy(user: UserSession): SettingsRolePolicy {
-  const { userType, tier, subRole, businessRole, governmentRole, affiliation, membershipState } = user;
+export function getSettingsRolePolicy(user: UserSession, verifiedGovernment?: { role?: UserSession["governmentRole"]; isOwner: boolean }): SettingsRolePolicy {
+  const { userType, tier, subRole, businessRole, affiliation, membershipState } = user;
   const affiliationRole = affiliation?.role;
 
   if (userType === "admin") {
@@ -389,11 +389,9 @@ export function getSettingsRolePolicy(user: UserSession): SettingsRolePolicy {
   }
 
   if (userType === "government") {
-    // Profile review G-07: onboarding and Google sign-up never write a
-    // government role; an unwritten one takes the default every other screen
-    // uses (gov_counsel), so the account can manage its own entity. G-10: the
-    // label names only a role the account has.
-    const canManageEntity = (governmentRole ?? "gov_counsel") === "gov_counsel";
+    // Management follows ownership or active membership, never signup metadata.
+    const governmentRole = verifiedGovernment?.role;
+    const canManageEntity = verifiedGovernment?.isOwner === true || governmentRole === "gov_counsel";
     return {
       roleLabel: governmentRole === "judge" ? "قاضي" : governmentRole === "prosecutor" ? "عضو نيابة/ادعاء" : governmentRole === "officer" ? "ضابط/محقق" : governmentRole === "gov_counsel" ? "مستشار حكومي" : "حساب جهة حكومية",
       entityLabel: "جهة حكومية",

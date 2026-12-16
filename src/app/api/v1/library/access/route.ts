@@ -67,6 +67,6 @@ export async function GET() {
     );
   } catch (err) {
     console.error("[library access] full-access read failed:", err instanceof Error ? err.message : err);
-    return NextResponse.json({ hasFullAccess: false, accountLocked: false, pointsLock: null }, { headers: NO_STORE });
+    return NextResponse.json({ hasFullAccess: false, pointsLock: null }, { status: 503, headers: NO_STORE });
   }
 }

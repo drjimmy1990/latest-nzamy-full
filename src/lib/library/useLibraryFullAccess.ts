@@ -17,6 +17,7 @@
 import { useEffect, useState } from "react";
 import {
   LIBRARY_ACCESS_ENDPOINT,
+  libraryMenuAccess,
   parseLibraryAccessResponse,
   parseLibraryAccountLocked,
   parseLibraryAccountLockMessage,
@@ -48,15 +49,14 @@ export function useLibraryFullAccess(): LibraryFullAccessState {
 
 /**
  * Owner item 9 (batch l8): is the library locked for the signed-in account's
- * type? `locked` stays false while loading and on any error (the server is
- * the enforcement; this only tidies the menu and hides the library banner).
+ * type? Hide shortcuts until an explicit answer arrives, including after errors.
  * `enabled: false` (a signed-out viewer) asks nothing.
  */
 export function useLibraryAccountLocked(enabled = true): { locked: boolean; loading: boolean; message: string | null } {
-  const [state, setState] = useState<{ locked: boolean; loading: boolean; message: string | null }>({ locked: false, loading: enabled, message: null });
+  const [state, setState] = useState<{ locked: boolean; loading: boolean; message: string | null }>({ locked: enabled, loading: enabled, message: null });
   useEffect(() => {
     if (!enabled) {
-      setState({ locked: false, loading: false, message: null });
+      setState({ locked: true, loading: true, message: null });
       return;
     }
     let alive = true;
@@ -64,15 +64,15 @@ export function useLibraryAccountLocked(enabled = true): { locked: boolean; load
       .then(async (res) => {
         const body = await res.json().catch(() => null);
         // v3: the server's message for this account's type (null → the owner's sentence).
-        return { locked: parseLibraryAccountLocked(res.ok, body), message: parseLibraryAccountLockMessage(res.ok, body) };
+        return libraryMenuAccess(res.ok, body);
       })
-      .catch(() => ({ locked: false, message: null }))
+      .catch(() => libraryMenuAccess(false, null))
       .then(({ locked, message }) => {
         if (alive) setState({ locked, loading: false, message });
       });
     return () => { alive = false; };
   }, [enabled]);
-  return state;
+  return enabled ? state : { locked: false, loading: false, message: null };
 }
 
 // ─── LIVE-10 (batch l19): the locked-item note's one read per page ───────────

@@ -165,9 +165,9 @@ export const FROZEN_HELD_PHONE_EN =
   "If this number belongs to a frozen account, it stays reserved to it until that account is permanently deleted. To restore the account or release the number, contact support — or use another number.";
 /** The same, under GoTrue's «already registered» (the e-mail or the mobile). */
 export const FROZEN_HELD_ACCOUNT_AR =
-  "إن كان هذا البريد أو الرقم لحسابٍ مجمَّد فهو محجوز له، ولا يتحرر إلا بحذف ذلك الحساب نهائياً. لاستعادة الحساب أو تحرير بياناته تواصل مع الدعم، أو استعمل بريداً أو رقماً آخر.";
+  "إن كان هذا البريد أو الرقم لحسابٍ مجمَّد فهو محجوز له، ولا يتحرر إلا بحذف ذلك الحساب نهائياً. ويظل رقم الترخيص المرتبط بالحساب محجوزاً أيضاً إن وُجد. لاستعادة الحساب أو تحرير بياناته تواصل مع الدعم، أو استعمل بريداً أو رقماً آخر.";
 export const FROZEN_HELD_ACCOUNT_EN =
-  "If this e-mail or number belongs to a frozen account, it stays reserved to it until that account is permanently deleted. To restore the account or release its details, contact support — or use another e-mail or number.";
+  "If this e-mail or number belongs to a frozen account, it and any associated licence number stay reserved until that account is permanently deleted. To restore the account or release its details, contact support — or use another e-mail or number.";
 
 /** The admin's two actions, in the owner's words (L-27 request, kept by v3). */
 export const ADMIN_FREEZE_ACTION_AR = "تجميد ٦٠ يوماً — لا يتيح التسجيل من جديد";

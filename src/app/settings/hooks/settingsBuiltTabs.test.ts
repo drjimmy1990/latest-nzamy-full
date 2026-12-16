@@ -38,7 +38,7 @@ test("ح٢٢: each account type sees only the tabs that are built", () => {
   assert.deepEqual(shown({ userType: "firm" }), ["profile", "role-scope", "entity", "team", "signature", "payments", "subscription", ...PERSONAL, "help"]);
   assert.deepEqual(shown({ userType: "corporate", businessRole: "owner" }), ["profile", "role-scope", "entity", "team", "delegation", "payments", "subscription", ...PERSONAL, "help"]);
   assert.deepEqual(shown({ userType: "micro" }), ["profile", "entity", ...PERSONAL, "payments", "subscription", "help"]);
-  assert.deepEqual(shown({ userType: "government" }), ["profile", "role-scope", "entity", ...PERSONAL, "help"]);
+  assert.deepEqual(shown({ userType: "government" }), ["profile", "role-scope", ...PERSONAL, "help"]);
   assert.deepEqual(shown({ userType: "ngo" }), ["profile", "role-scope", "entity", "subscription", ...PERSONAL, "help"]);
   assert.deepEqual(shown({ userType: "admin" }), ["profile", ...PERSONAL, "help"]);
 });

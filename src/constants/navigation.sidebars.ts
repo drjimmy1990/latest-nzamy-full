@@ -267,7 +267,9 @@ const GOVERNMENT_ROLE_LEGAL_ITEMS: Record<GovernmentRole, string[]> = {
 };
 
 function getGovernmentSidebar(governmentRole?: GovernmentRole | null): SidebarGroup[] {
-  const role = governmentRole ?? "gov_counsel";
+  if (!governmentRole) return GOVERNMENT_SIDEBAR.filter(group =>
+    group.titleEn !== "Legal Management" && !GOVERNMENT_ROLE_TOOL_SECTIONS.has(group.titleEn ?? ""));
+  const role = governmentRole;
   const allowedToolSection = GOVERNMENT_ROLE_TOOL_SECTION[role];
   const allowedLegalItems = new Set(GOVERNMENT_ROLE_LEGAL_ITEMS[role]);
 

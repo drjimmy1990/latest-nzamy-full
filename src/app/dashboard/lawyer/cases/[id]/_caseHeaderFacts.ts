@@ -44,8 +44,10 @@ export function clientSeesCaseFiles(input: {
   requesterUserId: string | null | undefined;
   requesterRole: unknown;
   caseFirmId: unknown;
+  walkInConsultation?: boolean;
   viewerId: string | null | undefined;
 }): boolean {
+  if (input.walkInConsultation) return false;
   if (input.requesterUserId && input.viewerId && input.requesterUserId === input.viewerId) return false;
   const role = typeof input.requesterRole === "string" ? input.requesterRole.trim().toLowerCase() : "";
   const officeCase = typeof input.caseFirmId === "string" && input.caseFirmId !== "";
