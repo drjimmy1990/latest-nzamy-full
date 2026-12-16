@@ -363,6 +363,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l16 C14: the account-type converter. The audit row is written by the SQL function itself, in the
   // same transaction as the conversion (20261206_80), so the route holds no logAdminAction.
   { file: "users/[id]/account-type/route.ts", method: "POST", action: "users.change_type", logs: 0 },
+  // The RPC records the audit event in the same transaction as confirmation.
+  { file: "users/[id]/verify-phone/route.ts", method: "POST", action: "staff.manage", logs: 0 },
   { file: "receipts/route.ts", method: "POST", action: "orders.manage", logs: 1 },
   { file: "tickets/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
   { file: "tickets/[id]/route.ts", method: "PATCH", action: "tickets.manage", logs: 1 },
