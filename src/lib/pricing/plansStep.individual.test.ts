@@ -38,7 +38,8 @@ const card = (key: string) => IND.cards.find((c) => c.key === key);
 test("individual: the account type of the client form's «فرد» card", () => {
   assert.equal(IND.buyer, "individual");
   assert.equal(clientPlansCategoryFor("individual"), "individual");
-  for (const other of ["company", "micro", "government", "ngo", null, undefined, "lawyer"]) {
+  for (const sector of ["ngo", "government"]) assert.equal(clientPlansCategoryFor(sector), sector);
+  for (const other of ["company", "micro", null, undefined, "lawyer"]) {
     assert.equal(clientPlansCategoryFor(other), null, String(other));
   }
 });

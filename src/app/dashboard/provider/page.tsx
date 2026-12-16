@@ -73,7 +73,7 @@ function ProviderHome() {
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-10">
 
         {/* -- Onboarding Welcome (first-visit only) -- */}
-        <OnboardingBanner role="provider" name={user.name} isDark={isDark} />
+        {!user.loading && !subRoleUnread && <OnboardingBanner role="provider" name={user.name} isDark={isDark} />}
 
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
           <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border mb-4 ${accent}`}>

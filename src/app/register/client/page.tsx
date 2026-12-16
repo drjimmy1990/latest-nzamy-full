@@ -326,7 +326,7 @@ export default function RegisterClientPage() {
               {/* Step content */}
               <AnimatePresence mode="wait">
                 {step === 1 && (
-                  <Step1 key="s1" isAr={isAr} selected={clientType} onSelect={setClientType} />
+                  <Step1 key="s1" isAr={isAr} selected={clientType} onSelect={next => { if (next !== clientType) setPlansPicked(null); setClientType(next); }} />
                 )}
                 {step === 2 && (
                   <Step2 key="s2" isAr={isAr} clientType={clientType} data={formData} onChange={handleChange} />

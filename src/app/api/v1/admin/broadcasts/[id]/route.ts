@@ -76,12 +76,14 @@ export async function PATCH(
     }
 
     const admin = await createServiceClient();
+    // Check at write time: another editor may already have sent it.
     const { data, error } = await admin
       .from("broadcasts")
       .update(update)
       .eq("id", id)
+      .in("status", ["draft", "scheduled"])
       .select("*")
-      .single();
+      .maybeSingle();
 
     if (error) {
       console.error("[admin/broadcasts PATCH] Supabase error:", error.message, error.details, error.hint, error.code);
@@ -89,6 +91,11 @@ export async function PATCH(
     }
 
     if (!data) {
+      const current = await admin.from("broadcasts").select("status").eq("id", id).maybeSingle();
+      if (current.error) return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
+      if (current.data) {
+        return NextResponse.json({ error: "لم تعد الرسالة قابلة للتعديل أو إعادة الإرسال. حدّث القائمة." }, { status: 409 });
+      }
       return NextResponse.json({ error: "الرسالة غير موجودة" }, { status: 404 });
     }
 

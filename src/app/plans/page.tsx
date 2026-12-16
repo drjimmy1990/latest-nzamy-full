@@ -43,7 +43,7 @@ function Preview({ choice, code, ar }: { choice: PlansChoice; code: string; ar: 
 function Compare({ category, ar }: { category: PlansCategory; ar: boolean }) {
   const lock = useLibraryAccountLocked(true);
   const [entry] = useState(() => choiceFromEntry(category, {
-    next: null, billing: null, plan: category !== "provider" || typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("plan"),
+    next: null, billing: null, plan: !["provider", "ngo", "government"].includes(category) || typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("plan"),
   }));
   const [picked, setChoice] = useState<PlansChoice>(entry ?? NO_PLANS_CHOICE);
   const choice = lock.locked && (picked.card === "library" || picked.card === "bundle") ? NO_PLANS_CHOICE : picked;
@@ -65,7 +65,7 @@ export default function PlansPage() {
   const ar = lang === "ar";
 
   const category = userType === "lawyer" ? (practiceKind === "consultant" ? (firmMembership ? null : "consultant") : "lawyer")
-    : userType === "firm" || userType === "individual" || userType === "provider" ? userType : null;
+    : userType === "firm" || userType === "individual" || userType === "provider" || userType === "ngo" || userType === "government" ? userType : null;
   return <main dir={ar ? "rtl" : "ltr"} className="mx-auto max-w-3xl space-y-6 px-5 py-12 text-ink dark:text-white">
     <Link href="/pricing" className="text-royal dark:text-gold">{ar ? "جميع الأسعار" : "Pricing"}</Link>
     <h1 className="text-2xl font-bold">{ar ? "قارن باقات حسابك" : "Compare plans for your account"}</h1>

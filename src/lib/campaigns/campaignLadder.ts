@@ -41,7 +41,6 @@
  * steps, and the client half is campaignLadderView.ts (fix pass F4).
  */
 import {
-  LAWS_OFFER_ALREADY_AR,
   LAWS_OFFER_FREE_NOW_AR,
   LAWS_OFFER_PENDING_AR,
   LAWS_OFFER_VERIFY_AR,
@@ -202,7 +201,7 @@ export function welcomeStep(facts: LadderFacts): LadderStep | null {
   if (f.claimed || refused?.error === "already_claimed") {
     const end = f.welcomeGrantEndsAt ? Date.parse(f.welcomeGrantEndsAt) : Number.NaN;
     const until = Number.isFinite(end) && end > facts.nowMs ? riyadhDateAr(end) : null;
-    return until ? welcome("active", "running", { line: welcomeActiveLineAr(until) }) : welcome("used", "claimed", { line: LAWS_OFFER_ALREADY_AR });
+    return until ? welcome("active", "running", { line: welcomeActiveLineAr(until) }) : welcome("used", "claimed", { line: "استفدت من عرض المكتبة الترحيبي من قبل. يُتاح العرض مرة واحدة لكل محامٍ." });
   }
   if (f.libraryOpen || refused?.error === "library_active") return welcome("not_eligible", "library_open");
 

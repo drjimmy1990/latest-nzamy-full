@@ -75,9 +75,9 @@ import { toArabicDigits } from "../services/arabicCount.ts";
 // ── types ───────────────────────────────────────────────────────────────────
 
 /** The account types with a plans step so far (phase 1: lawyer, firm; phase 2: individual). */
-export type PlansCategory = "lawyer" | "firm" | "individual" | "consultant" | "provider";
+export type PlansCategory = "lawyer" | "firm" | "individual" | "consultant" | "provider" | "government" | "ngo";
 
-export type PlansCardKey = "library" | "office" | "bundle" | "points" | "smart" | "group" | "service" | "founder" | "provider-pro" | "provider-elite" | "independent";
+export type PlansCardKey = "library" | "office" | "bundle" | "points" | "smart" | "group" | "service" | "founder" | "provider-pro" | "provider-elite" | "independent" | "ngo-impact" | "ngo-institutional" | "gov-department" | "gov-enterprise";
 
 /** One level-2 choice: a price-book id and the billing it is bought in. */
 export interface PlansOption {
@@ -224,6 +224,30 @@ export const PLANS_CONFIG: Readonly<Record<PlansCategory, PlansCategoryConfig>> 
       pointsCard("lawyer"),
     ]),
   }),
+  ngo: {
+    buyer: "ngo",
+    freeCard: { titleAr: "جمعية ناشئة", titleEn: "Emerging NGO", descAr: "مجاني", descEn: "Free" },
+    cards: [
+      { key: "ngo-impact", titleAr: "الأثر المستدام", titleEn: "Sustainable Impact",
+        descAr: "اطلب عرض سعر", descEn: "Request a quote", level2Ar: "", level2En: "", options: [],
+        href: "/contact?type=ngo&plan=impact" },
+      { key: "ngo-institutional", titleAr: "التميز المؤسسي", titleEn: "Institutional Excellence",
+        descAr: "اطلب عرض سعر", descEn: "Request a quote", level2Ar: "", level2En: "", options: [],
+        href: "/contact?type=ngo&plan=institutional" },
+    ],
+  } as const,
+  government: {
+    buyer: "government",
+    freeCard: { titleAr: "تقييم حكومي", titleEn: "Government Evaluation", descAr: "مجاني", descEn: "Free" },
+    cards: [
+      { key: "gov-department", titleAr: "الإدارة القانونية", titleEn: "Legal Department",
+        descAr: "اطلب عرض سعر", descEn: "Request a quote", level2Ar: "", level2En: "", options: [],
+        href: "/contact?type=government&plan=department" },
+      { key: "gov-enterprise", titleAr: "الترخيص المؤسسي", titleEn: "Enterprise License",
+        descAr: "اطلب عرض سعر", descEn: "Request a quote", level2Ar: "", level2En: "", options: [],
+        href: "/contact?type=government&plan=enterprise" },
+    ],
+  } as const,
   provider: Object.freeze({
     buyer: "provider",
     cards: Object.freeze((["provider-pro", "provider-elite"] as const).map(key => Object.freeze({
@@ -354,9 +378,9 @@ export function plansCategoryFor(providerType: unknown): PlansCategory | null {
   return providerType === "lawyer" || providerType === "firm" || providerType === "consultant" ? providerType : null;
 }
 
-/** The client form's card → its plans category, or null (company, small business, NGO and government come in a later part of phase 2). */
+/** The client form's card → its plans category, or null (company and small business are deferred). */
 export function clientPlansCategoryFor(clientType: unknown): PlansCategory | null {
-  return clientType === "individual" ? "individual" : null;
+  return clientType === "individual" || clientType === "ngo" || clientType === "government" ? clientType : null;
 }
 
 /**
@@ -608,7 +632,7 @@ function codeOnlyNext(category: PlansCategory, code: string): string | null {
  * not picked yet.
  */
 export function nextForChoice(category: PlansCategory, choice: PlansChoice): string | null {
-  if (category === "provider") return plansCard(category, choice.card)?.href ?? null;
+  if (category === "provider" || category === "ngo" || category === "government") return plansCard(category, choice.card)?.href ?? null;
   if (choice.card === "founder" || choice.option?.itemId === FOUNDER_PLAN_ID) {
     return category === "lawyer" && choice.card === "founder" && choice.option?.itemId === FOUNDER_PLAN_ID && choice.option.billing === "once"
       ? checkoutHref(FOUNDER_PLAN_ID, "once", true, true)
@@ -678,9 +702,13 @@ function choiceFromNext(category: PlansCategory, next: string): PlansChoice | nu
  * `?plan=` (and `?billing=`; a cycle not sold falls back to yearly).
  */
 export function choiceFromEntry(category: PlansCategory, entry: PlansEntry): PlansChoice | null {
+  const raw = entry.plan?.trim();
+  if (category === "ngo" || category === "government") {
+    const card = PLANS_CONFIG[category].cards.find(c => c.key === raw || c.key.split("-")[1] === raw);
+    return card ? pickedCardChoice(card, null) : null;
+  }
   const fromNext = entry.next ? choiceFromNext(category, entry.next) : null;
   if (fromNext) return fromNext;
-  const raw = entry.plan?.trim();
   if (category === "provider") {
     const key = raw === "pro" || raw === "elite" ? "provider-" + raw : raw;
     const c = PLANS_CONFIG.provider.cards.find(item => item.key === key);
@@ -745,8 +773,12 @@ export function waitingBilling(entryNext: string | null, choice: PlansChoice, en
  * no billing, so waitingBilling stays null for it and nothing is saved as a
  * pending plan.)
  */
+const REQUEST_KEYS = new Set<PlansCardKey>(
+  [...PLANS_CONFIG.provider.cards, ...PLANS_CONFIG.ngo.cards, ...PLANS_CONFIG.government.cards].map(c => c.key),
+);
+
 export function choiceWaits(entryNext: string | null, choice: PlansChoice, entryChoice: PlansChoice | null): boolean {
-  if (!choice.option && !choice.card?.startsWith("provider-") && !isCodeOnly(choice)) return false;
+  if (!choice.option && !(choice.card && REQUEST_KEYS.has(choice.card)) && !isCodeOnly(choice)) return false;
   return !(entryNext !== null && sameChoice(choice, entryChoice ?? NO_PLANS_CHOICE));
 }
 
@@ -780,6 +812,20 @@ export function plansHandoffNext(
   entryChoice: PlansChoice | null,
   category: PlansCategory,
 ): string | null {
+  if (category === "ngo" || category === "government") {
+    if (choice.card) return nextForChoice(category, choice);
+    if (!entryNext || entryChoice) return null;
+    // A previous account type's payment or quote must not follow the free choice.
+    try {
+      const url = new URL(entryNext, BASE);
+      const path = url.pathname.toLowerCase().replace(/\/+$/, "");
+      if (url.origin !== BASE || ["/checkout", LAWS_OFFER_PATH, REDEEM_PATH, "/plans"].includes(path)
+        || (path === "/contact" && url.searchParams.has("plan"))) return null;
+    } catch {
+      return null;
+    }
+    return entryNext;
+  }
   return licencePanelNext(entryNext, choice, entryChoice, category);
 }
 
@@ -809,5 +855,5 @@ export function pickedCardChoice(card: PlansCard, coupon: string | null): PlansC
  * ربعي («قريباً») is never ready.
  */
 export function plansChoiceReady(choice: PlansChoice): boolean {
-  return choice.card === null || choice.option !== null || choice.card === "service" || choice.card === "provider-pro" || choice.card === "provider-elite";
+  return choice.card === null || choice.option !== null || choice.card === "service" || REQUEST_KEYS.has(choice.card);
 }

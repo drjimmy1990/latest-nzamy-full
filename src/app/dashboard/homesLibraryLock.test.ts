@@ -44,7 +44,7 @@ test("E-01: each home reads the account's library lock and drops library links u
 test("E-01: the government and NGO banners are no longer tied to the library lock; no provider/government/NGO banner offers the library", () => {
   assert.match(read("./government/page.tsx"), /\{quickAnswerOpen && <OnboardingBanner role="government" name=\{user\.name\} isDark=\{isDark\} \/>\}/);
   assert.match(read("./ngo/page.tsx"), /\{quickAnswerOpen && <OnboardingBanner role="ngo" name=\{user\.name\} isDark=\{isDark\} \/>\}/);
-  assert.match(read("./provider/page.tsx"), /\n\s*<OnboardingBanner role="provider" name=\{user\.name\} isDark=\{isDark\} \/>/);
+  assert.match(read("./provider/page.tsx"), /\{!user\.loading && !subRoleUnread && <OnboardingBanner role="provider" name=\{user\.name\} isDark=\{isDark\} \/>\}/);
   const banner = read("../../components/OnboardingBanner.tsx");
   for (const role of ["provider", "government", "ngo"]) {
     const block = new RegExp(`\\n {2}${role}: \\{([\\s\\S]*?)\\n {2}\\},?`).exec(banner)?.[1] ?? "";

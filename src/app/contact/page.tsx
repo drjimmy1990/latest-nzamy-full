@@ -1,7 +1,8 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { PLANS_CONFIG } from "@/lib/pricing/plansStep";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   WhatsappLogo,
   Envelope,
@@ -63,9 +64,27 @@ function useOfficialSocialLinks() {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+function subscribeToLocation(notify: () => void) {
+  window.addEventListener("popstate", notify);
+  return () => window.removeEventListener("popstate", notify);
+}
+
 export default function ContactPage() {
   const { isRTL, isDark } = useTheme();
-  const [form, setForm] = useState<FormState>({ name: "", email: "", phone: "", subject: "", message: "" });
+  const search = useSyncExternalStore(subscribeToLocation, () => window.location.search, () => "");
+  const params = new URLSearchParams(search);
+  const sector = params.get("type");
+  const plan = sector === "government" || sector === "ngo"
+    ? PLANS_CONFIG[sector].cards.find(c => c.key.split("-")[1] === params.get("plan"))
+    : undefined;
+  // A user edit (including an explicitly emptied field) wins over the suggested quote.
+  const [edits, setForm] = useState<Partial<FormState>>({});
+  const form: FormState = {
+    name: "", email: "", phone: "",
+    subject: plan ? (isRTL ? "أخرى" : "Other") : "",
+    message: plan ? (isRTL ? "أرغب في عرض سعر لباقة " + plan.titleAr : "Please send me a quote for " + plan.titleEn) : "",
+    ...edits,
+  };
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

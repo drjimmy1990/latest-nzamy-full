@@ -63,7 +63,7 @@ export const ADMIN_BACKEND_READINESS: AdminBackendReadinessSurface[] = [
     route: "/dashboard/admin/provider-verification/firms",
     status: "no_save",
     contract: "FirmProfileContract + FirmPlanContract + FirmPointsWallet",
-    note: "الاشتراك السنوي والمقاعد والنقاط والأدوار تُعرض هنا ولا تُعدَّل من هذه الصفحة بعد.",
+    note: "إدارة الباقات والمقاعد قيد التفعيل. لتوثيق مكتب، افتح صفحة «تحقق المزودين».",
   },
   {
     id: "sector-profiles",
@@ -71,7 +71,15 @@ export const ADMIN_BACKEND_READINESS: AdminBackendReadinessSurface[] = [
     route: "/dashboard/admin/sector-profiles",
     status: "no_save",
     contract: "GovernmentProfileContract + NgoProfileContract + MicroProfileContract + SectorPlanContract",
-    note: "تُعرض هنا للاطلاع فقط؛ لم تُفعَّل لهذه الجهات بعد الفوترة ولا الصلاحيات ولا الدخول الموحَّد.",
+    note: "إدارة ملفات هذه الجهات قيد التفعيل. لا تعرض الصفحة سجلات الجهات حالياً.",
+  },
+  {
+    id: "broadcasts",
+    title: "رسائل البث",
+    route: "/dashboard/admin/broadcasts",
+    status: "working",
+    contract: "Broadcast",
+    note: "يمكن تعديل المسودة والرسالة المجدولة قبل الإرسال. بعد الإرسال لا يمكن تعديل الرسالة أو إعادة إرسالها من السجل نفسه.",
   },
   {
     id: "articles",
@@ -79,7 +87,7 @@ export const ADMIN_BACKEND_READINESS: AdminBackendReadinessSurface[] = [
     route: "/dashboard/admin/content/articles",
     status: "working",
     contract: "PlatformContentItem",
-    note: "إنشاء المقالات وتعديلها وأرشفتها وحذفها تُحفظ فعلاً وتظهر في المدونة.",
+    note: "يمكن حفظ المسودات ونشر المقالات وأرشفتها. يظهر المقال المنشور للزوار، ويتطلب الحذف تأكيداً.",
   },
   {
     id: "laws",

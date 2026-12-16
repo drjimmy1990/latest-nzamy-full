@@ -48,7 +48,7 @@ const ROOT = process.cwd();
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8").replace(/\r\n/g, "\n");
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
-const BUYER: Record<PlansCategory, string> = { consultant: "lawyer", provider: "provider", lawyer: "lawyer", firm: "firm", individual: "individual" };
+const BUYER: Record<PlansCategory, string> = { ngo: "ngo", government: "government", consultant: "lawyer", provider: "provider", lawyer: "lawyer", firm: "firm", individual: "individual" };
 const CATEGORIES: PlansCategory[] = ["lawyer", "firm"];
 
 function memoryStorage(): ChoiceStorage & { map: Map<string, string> } {

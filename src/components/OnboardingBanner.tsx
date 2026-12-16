@@ -141,6 +141,13 @@ export function OnboardingBanner({ role, name, isDark, firmActions, hearingLock 
   // off, no entry links to it (src/lib/nav/quickQuestionActions.ts); an entry
   // left with no action shows its text alone.
   const quickAnswerUsable = useToolUsable("quick-answer");
+  const offlineCopy: Partial<Record<RoleKey, string>> = {
+    client: "قدّم طلب خدمة قانونية أو احجز استشارة.",
+    provider: "استخدم أدوات الصياغة لإعداد تقاريرك ومحاضرك.",
+    micro: "اطلب خدمة قانونية لمنشأتك وتابع طلباتك.",
+    government: "تابع خدمات جهتك من لوحة التحكم.",
+    ngo: "تابع خدمات جمعيتك من لوحة التحكم.",
+  };
   const actions = withoutQuickQuestionActions(content?.actions ?? [], quickAnswerUsable).filter(a => {
     if (role !== "firm") return true;
     if (a.href === "/dashboard/firm/team") return firmActions?.invite;
@@ -201,7 +208,7 @@ export function OnboardingBanner({ role, name, isDark, firmActions, hearingLock 
                 {name ? `${content.headline}، ${name}` : content.headline}
               </p>
               <p className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                {content.body}
+                {quickAnswerUsable === false ? (offlineCopy[role] ?? content.body) : content.body}
               </p>
 
               {/* Actions */}
