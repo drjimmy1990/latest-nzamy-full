@@ -16,6 +16,7 @@
  */
 
 import type { User } from "@supabase/supabase-js";
+import { recordSignupDelivery } from "./signupDelivery";
 import type { createServiceClient } from "@/lib/supabase/server";
 import {
   generateOtpCode,
@@ -235,7 +236,15 @@ export async function startPhoneOtp(
     return { ok: false, reason, error: reason === "failed" ? PHONE_SEND_FAILED_AR : LIMIT_AR, retryAfterSec };
   }
 
-  const sent = await sendWhatsAppCode({ e164: phone.e164, code, env: process.env, fetchImpl: fetch });
+  const sent = await sendWhatsAppCode({ e164: phone.e164, code, env: process.env, fetchImpl: fetch, trackSignup: true });
+  if (sent.fingerprint) {
+    try {
+      await recordSignupDelivery(svc, sent.fingerprint, "accepted", j.id, null);
+    } catch {
+      // Never retry a WhatsApp send because tracking is unavailable.
+      console.warn("[phone-otp] delivery tracking unavailable");
+    }
+  }
   await svc
     .from("phone_otp_challenges")
     .update(sent.result === "sent" ? { delivery: "sent" } : { delivery: "failed", consumed_at: new Date().toISOString() })

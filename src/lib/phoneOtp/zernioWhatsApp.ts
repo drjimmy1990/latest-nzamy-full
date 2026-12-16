@@ -33,6 +33,8 @@
  * Relative / type-only imports and an injected fetch: `node --test` loads it.
  */
 
+import { acceptedFingerprint } from "./signupDelivery.ts";
+
 export const ZERNIO_SEND_URL = "https://zernio.com/api/v1/inbox/conversations";
 export const ZERNIO_DEFAULT_TEMPLATE = "nezamy_otp";
 export const ZERNIO_DEFAULT_TEMPLATE_LANG = "ar";
@@ -82,7 +84,7 @@ type FetchLike = (
   init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal },
 ) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
 
-export type WhatsAppSendOutcome = { result: WhatsAppSendResult; httpStatus: number | null };
+export type WhatsAppSendOutcome = { result: WhatsAppSendResult; httpStatus: number | null; fingerprint?: string };
 
 export async function sendWhatsAppCode(input: {
   e164: string;
@@ -92,6 +94,7 @@ export async function sendWhatsAppCode(input: {
   timeoutMs?: number;
   /** l18 (٢٣١): "reset" picks ZERNIO_RESET_OTP_TEMPLATE; default "signup". */
   purpose?: ZernioPurpose;
+  trackSignup?: boolean;
 }): Promise<WhatsAppSendOutcome> {
   const config = readZernioConfig(input.env, input.purpose ?? "signup");
   if (!config.ready) return { result: "unavailable", httpStatus: null };
@@ -125,7 +128,8 @@ export async function sendWhatsAppCode(input: {
       body = null;
     }
     const saysFailed = !!body && typeof body === "object" && (body as { success?: unknown }).success === false;
-    return { result: saysFailed ? "failed" : "sent", httpStatus: res.status };
+    const fingerprint = input.trackSignup && !saysFailed && input.purpose !== "reset" ? acceptedFingerprint(body) : undefined;
+    return { result: saysFailed ? "failed" : "sent", httpStatus: res.status, ...(fingerprint ? { fingerprint } : {}) };
   } catch {
     return { result: "failed", httpStatus: null };
   } finally {

@@ -33,6 +33,8 @@ import { apiErrorText } from "@/lib/services/apiErrorText";
 import { cyclePrice, cycleUnitAr, subscriptionCycleAr } from "@/lib/payments/planRowPrice";
 import UserLibraryDevicesCard from "./UserLibraryDevicesCard";
 import AccountTypeConverterCard from "./AccountTypeConverterCard";
+import ManualPhoneVerification from "./ManualPhoneVerification";
+import SignupDeliveryHistory from "./SignupDeliveryHistory";
 import { adminToast } from "@/components/admin/adminToast";
 import SuspendAccountDialog from "../SuspendAccountDialog";
 import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
@@ -1273,6 +1275,13 @@ export default function UserProfilePage() {
       <div className={`rounded-2xl border p-4 ${isDark ? "border-white/[0.06] bg-white/[0.02]" : "border-slate-100 bg-white"}`}>
         <p className={`text-[12px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>الجوال والدخول والمكتبة والرصيد</p>
         <AccountFactsPanel phone={U.phone} facts={U.facts} variant="card" />
+        {staffRole === "super_admin" && <SignupDeliveryHistory key={U.id} id={U.id} />}
+        {staffRole === "super_admin" && U.user_type !== "admin" && U.phone &&
+          U.suspension?.suspended === false && U.facts && !U.facts.phoneVerifiedAt && (
+          U.facts.phoneSharedWith > 0
+            ? <p className="mt-2 text-sm">لا يمكن توثيق الجوال يدويًا لأن الرقم مشترك بين عدة حسابات.</p>
+            : <ManualPhoneVerification key={U.id + U.phone} id={U.id} phone={U.phone} onDone={fetchUser} />
+        )}
       </div>
 
       {/* KPI Strip */}

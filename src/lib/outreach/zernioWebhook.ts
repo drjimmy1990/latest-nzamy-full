@@ -84,6 +84,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { deliveryErrorCode, messageFingerprint, recordSignupDelivery } from "../phoneOtp/signupDelivery.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { eventTime, greetingName, maskPhone, maskPhonesInText, verifyZernioSignature, WEBHOOK_REPLY_TIMEOUT_MS } from "./zernioOutreach.ts";
 
@@ -364,6 +365,7 @@ export interface WebhookStore {
   releaseEvent(eventId: string): Promise<void>;
   /** outreach_apply_status; true when one of our messages carries this id. Throws on failure. */
   applyStatus(wamid: string, status: DeliveryStatus, at: string, error: string | null): Promise<boolean>;
+  recordReceipt?(key: string, status: DeliveryStatus, code: string | null): Promise<void>;
   findContact(phone: string | null, conversationId: string | null): Promise<WebhookContact | null>;
   /** The contact's most recently sent outreach message, for outreach_replies.message_id. Throws on failure. */
   latestMessageId(contactId: string): Promise<string | null>;
@@ -483,6 +485,13 @@ export async function handleZernioWebhook(
         if (await store.applyStatus(id, ev.status, at, ev.status === "failed" ? ev.error ?? "failed" : null)) {
           matched = true;
           break;
+        }
+      }
+      if (!matched && store.recordReceipt) {
+        const code = ev.status === "failed" ? deliveryErrorCode(body) : null;
+        for (const id of ids) {
+          const key = messageFingerprint(id);
+          if (key) await store.recordReceipt(key, ev.status, code);
         }
       }
       result = { status: ev.status, matched };
@@ -734,6 +743,7 @@ export function supabaseWebhookStore(admin: SupabaseClient): WebhookStore {
         .eq("state", "processing");
       if (error) throw new Error(`event release: ${error.code ?? "?"}`);
     },
+    recordReceipt: (key, status, code) => recordSignupDelivery(admin, key, status, null, code),
     async applyStatus(wamid, status, at, error) {
       const { data, error: rpcError } = await admin.rpc("outreach_apply_status", {
         p_wamid: wamid,
