@@ -1,9 +1,7 @@
 /**
  * settingsRoleLabels.test.ts — profile review 2026-12-10, items G-07 and G-10.
  *
- *   G-07  a government account whose role was never written (onboarding and
- *         Google sign-up never ask) gets the same default every other screen
- *         uses (gov_counsel), so it can manage its entity in settings;
+ *   G-07  confirmed ownership permits management even without a professional role.
  *   G-10  «صلاحياتي» names the account holder's own role: a firm's owner is
  *         not «موظف», a company's owner is not «موظف شركة», and an unknown
  *         government role is not named «مستشار حكومي».
@@ -20,21 +18,22 @@ function session(over: Partial<UserSession>): UserSession {
   return { userType: "individual", tier: "free", membershipState: "ok", ...over } as UserSession;
 }
 
-test("G-07: a government account with no role written can manage its entity, as with gov_counsel", () => {
-  const unknown = getSettingsRolePolicy(session({ userType: "government", governmentRole: undefined }));
-  const counsel = getSettingsRolePolicy(session({ userType: "government", governmentRole: "gov_counsel" }));
-  assert.equal(unknown.canManageEntity, true);
-  assert.deepEqual(unknown.visibleTabs, counsel.visibleTabs);
-  for (const tab of ["entity", "team", "delegation", "compliance"] as const) assert.ok(unknown.visibleTabs.includes(tab), tab);
-  // A named role other than counsel keeps its narrower list.
-  const judge = getSettingsRolePolicy(session({ userType: "government", governmentRole: "judge" }));
-  assert.equal(judge.canManageEntity, false);
-  assert.ok(!judge.visibleTabs.includes("entity"));
+test("G-07: only a confirmed owner or a verified counsel manages the entity", () => {
+  const user = session({ userType: "government", governmentRole: "gov_counsel" });
+  const owner = getSettingsRolePolicy(user, { isOwner: true });
+  const counsel = getSettingsRolePolicy(user, { role: "gov_counsel", isOwner: false });
+  assert.deepEqual(owner.visibleTabs, counsel.visibleTabs);
+  for (const tab of ["entity", "team", "delegation", "compliance"] as const) {
+    assert.ok(owner.visibleTabs.includes(tab));
+    assert.ok(!getSettingsRolePolicy(user).visibleTabs.includes(tab));
+  }
+  assert.equal(getSettingsRolePolicy(user).canManageEntity, false);
+  assert.equal(getSettingsRolePolicy(user, { role: "judge", isOwner: false }).canManageEntity, false);
 });
 
 test("G-10: the government label names a known role and invents none", () => {
-  assert.equal(getSettingsRolePolicy(session({ userType: "government", governmentRole: "judge" })).roleLabel, "قاضي");
-  assert.equal(getSettingsRolePolicy(session({ userType: "government", governmentRole: "gov_counsel" })).roleLabel, "مستشار حكومي");
+  assert.equal(getSettingsRolePolicy(session({ userType: "government", governmentRole: undefined }), { role: "judge", isOwner: false }).roleLabel, "قاضي");
+  assert.equal(getSettingsRolePolicy(session({ userType: "government", governmentRole: undefined }), { role: "gov_counsel", isOwner: false }).roleLabel, "مستشار حكومي");
   assert.equal(getSettingsRolePolicy(session({ userType: "government", governmentRole: undefined })).roleLabel, "حساب جهة حكومية");
 });
 

@@ -305,7 +305,7 @@ export async function readServerTier(
 }
 
 export type GovernmentIdentityRead =
-  | { status: "found"; entityName: string | null; memberRole: string | null }
+  | { status: "found"; entityName: string | null; memberRole: string | null; isOwner?: true }
   | { status: "unavailable" };
 
 /**
@@ -322,14 +322,21 @@ export async function readGovernmentIdentity(
   try {
     const own = await supabase
       .from("government_profiles")
-      .select("entity_name_ar")
+      .select("id, entity_name_ar")
       .eq("owner_user_id", userId)
       .limit(1)
       .maybeSingle();
     if (own.error) return { status: "unavailable" };
     if (own.data) {
-      const name = (own.data as { entity_name_ar?: unknown }).entity_name_ar;
-      return { status: "found", entityName: typeof name === "string" ? name : null, memberRole: null };
+      const { entity_name_ar: name, id } = own.data as { entity_name_ar?: unknown; id?: unknown };
+      // Ownership grants entity management, but professional tools require
+      // an active membership in that same entity.
+      const membership = typeof id === "string" && id ? await supabase
+        .from("government_members").select("role").eq("gov_id", id)
+        .eq("user_id", userId).eq("status", "active").limit(1).maybeSingle() : null;
+      const role = membership && !membership.error ? membership.data?.role : null;
+      return { status: "found", entityName: typeof name === "string" ? name : null,
+        memberRole: typeof role === "string" ? role : null, isOwner: true };
     }
     const member = await supabase
       .from("government_members")

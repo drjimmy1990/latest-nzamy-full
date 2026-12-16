@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { NO_EMAIL_LABEL_AR, realEmailOrNull } from "@/lib/auth/noEmail";
+import { staffCan } from "@/lib/auth/staffRoles";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import {
   DB_USER_TYPES,
@@ -1156,7 +1157,7 @@ export default function UserProfilePage() {
           ) : (
             <>
               {/* Owner ١٠٨ (l12): offered for a test account only; the route refuses any other. */}
-              {U.view_as_allowed === true && (
+              {U.view_as_allowed === true && staffCan(staffRole, "users.view_as") && (
               <Link href={`/dashboard/admin/users/${encodeURIComponent(userId)}/view-as`}
                 title="عرض للقراءة فقط لما يراه هذا الحساب التجريبي، وتُسجَّل كل صفحة في سجل التدقيق"
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-amber-500/10 border border-amber-500/20 text-amber-500 hover:bg-amber-500/20 transition-colors">

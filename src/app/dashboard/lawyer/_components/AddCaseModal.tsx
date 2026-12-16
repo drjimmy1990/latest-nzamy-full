@@ -187,6 +187,9 @@ export default function AddCaseModal({ onClose, isDark, user }: Props) {
       // Demo mode is excluded because there is no cards API there at all
       // (createLawyerClient throws by design, lawyerClientsService.ts:146-147);
       // that branch keeps the local store, which is its real backend.
+      const caseClientType = selectedClientId
+        ? clientCards.find(card => card.id === selectedClientId)?.clientType
+        : clientType;
       let lawyerClientId = selectedClientId;
       if (!lawyerClientId && isSupabaseMode) {
         try {
@@ -237,6 +240,7 @@ export default function AddCaseModal({ onClose, isDark, user }: Props) {
         // by nothing; the case is the current user's (`assignedTo` below).
         // CODE-F30: no court chosen = no court saved, not a guessed one.
         metadata: {
+          ...(caseClientType ? { clientType: caseClientType } : {}),
           ...(courtResolved.court ? { court: courtResolved.court } : {}),
           ...(savedCourtClass ? { courtClass: savedCourtClass } : {}),
           ...(opponentName.trim() ? { opponentName: opponentName.trim().slice(0, 200) } : {}),

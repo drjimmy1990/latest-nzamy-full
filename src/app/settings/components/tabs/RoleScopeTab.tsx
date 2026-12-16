@@ -10,6 +10,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { SETTINGS_BACKEND_READY_MESSAGE, getSettingsRolePolicy } from "@/constants/settingsReadiness";
+import { useGovernmentMenuIdentity } from "@/hooks/useGovernmentMenuRole";
 import { useUser } from "@/hooks/useUser";
 import { BackendReadyNotice, SectionTitle } from "./_shared";
 
@@ -29,7 +30,8 @@ const SCOPE_LABELS: Record<string, string> = {
 
 export function RoleScopeTab() {
   const user = useUser();
-  const policy = getSettingsRolePolicy(user);
+  const { role: verifiedRole, isOwner } = useGovernmentMenuIdentity(user);
+  const policy = getSettingsRolePolicy(user, { role: verifiedRole, isOwner });
   const capabilities = CAPABILITY_LABELS.map((item) => ({
     ...item,
     enabled: policy[item.key],

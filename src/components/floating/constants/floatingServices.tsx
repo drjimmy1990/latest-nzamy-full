@@ -486,7 +486,7 @@ function getCorporateServices(user: ServiceSession): ServiceItem[] {
 // ─── Government / NGO ───────────────────────────────────────────────────────
 
 function getGovernmentServices(user: ServiceSession): ServiceItem[] {
-  const role = user?.governmentRole ?? "gov_counsel";
+  const role = user?.governmentRole;
   const byRole: Record<string, ServiceItem[]> = {
     judge: [
       { key: "gov-judge-weigher", icon: <Scales {...iconProps} />, label: "مُرجّح الأحكام", sub: "تحليل اتجاهات وأسانيد", href: "/ai/gov/judgment-weigher", badge: "قريباً" },
@@ -511,7 +511,7 @@ function getGovernmentServices(user: ServiceSession): ServiceItem[] {
   };
 
   return addSupport([
-    ...(byRole[role] ?? byRole.gov_counsel),
+    ...(role ? byRole[role] ?? [] : []),
     { key: "gov-cases", icon: <Gavel {...iconProps} />, label: "قضايا الجهة", sub: "نزاعات وعقود ومخاطر", href: "/dashboard/government/cases", badge: "قريباً" },
     { key: "gov-external-counsel", icon: <AddressBook {...iconProps} />, label: "مستشارون خارجيون", sub: "ربط منطقي مع مزودي الخدمة", href: "/dashboard/government/external-counsel", badge: "قريباً" },
     {
@@ -525,7 +525,7 @@ function getGovernmentServices(user: ServiceSession): ServiceItem[] {
         // and stays in metadata; the brief is Arabic.
         "جهة حكومية مشتركة في نظامي تطلب دعماً — صلاحيات مستخدمين أو مراجعة عقد أو تكامل مع أنظمة الجهة. لم يحدد الطالب التفاصيل في هذه الشاشة؛ يلزم التواصل معه.",
         "service",
-        { governmentRole: role },
+        role ? { governmentRole: role } : {},
       ),
     },
   ], "دعم الجهة");

@@ -1,9 +1,7 @@
 /**
  * governmentMenuRole.test.ts — profile review 2026-12-10, item E-10, the
  * menus: a government account's sidebar and floating menu are built with the
- * role the home's chip names (his government_members role when he is a
- * member), not the user-written signup value. Until the read answers, or when
- * it fails, the menus keep the session's value. No other account is read.
+ * active membership. Missing or unavailable membership supplies no professional tools.
  *
  * Run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/hooks/governmentMenuRole.test.ts
  */
@@ -22,29 +20,20 @@ const govMenuSections = (role: GovernmentRole | undefined) =>
   getSidebarByUserType("government", "full", null, [], role ?? null, null, null, false, "SA", null, null, null, false, true)
     .map((g) => g.titleEn ?? "");
 
-test("E-10: not read yet, failed, or not a government account — the session's role as it is", () => {
-  for (const declared of [...GOVERNMENT_ROLES, undefined, null]) {
-    assert.equal(governmentMenuRole({ declaredRole: declared, identity: null }), declared ?? undefined, String(declared));
+test("unavailable or absent membership never grants the declared tools", () => {
+  for (const declaredRole of [...GOVERNMENT_ROLES, undefined, null]) {
+    for (const identity of [null, { memberRole: null }, { memberRole: "" }, { memberRole: "clerk" }]) {
+      assert.equal(governmentMenuRole({ declaredRole, identity }), undefined);
+    }
   }
+  assert.ok(!govMenuSections(undefined).includes("Counsel Tools"));
 });
 
-test("E-10: once read, a member's own role decides; with no membership role, the signup role", () => {
-  assert.equal(governmentMenuRole({ declaredRole: "gov_counsel", identity: { memberRole: "judge" } }), "judge");
-  assert.equal(governmentMenuRole({ declaredRole: "judge", identity: { memberRole: "counsel" } }), "gov_counsel", "the database's name for gov_counsel");
-  assert.equal(governmentMenuRole({ declaredRole: "judge", identity: { memberRole: null } }), "judge", "the entity's owner (no members row)");
-  assert.equal(governmentMenuRole({ declaredRole: undefined, identity: { memberRole: null } }), undefined);
-  // A database role the app has no menu for: none, so the menu's own default applies — never the signup claim.
-  assert.equal(governmentMenuRole({ declaredRole: "judge", identity: { memberRole: "clerk" } }), undefined);
-});
-
-test("E-10: the menus and the home's chip name the same role", () => {
-  for (const memberRole of [null, "", "judge", "prosecutor", "officer", "counsel", "gov_counsel", "clerk", "admin"]) {
+test("the active member role determines the professional menu", () => {
+  for (const memberRole of [...GOVERNMENT_ROLES, "counsel"]) {
     for (const declaredRole of [...GOVERNMENT_ROLES, undefined]) {
-      assert.equal(
-        governmentMenuRole({ declaredRole, identity: { memberRole } }) ?? null,
-        governmentChipParts({ memberRole, declaredRole, entityName: null }).role,
-        `${memberRole} / ${declaredRole}`,
-      );
+      assert.equal(governmentMenuRole({ declaredRole, identity: { memberRole } }),
+        governmentChipParts({ memberRole, declaredRole, entityName: null }).role);
     }
   }
 });
@@ -62,9 +51,9 @@ test("E-10: the hook reads only a government session's own row, once per user, a
   assert.match(hook, /const enabled = isSupabaseMode && !session\.loading && session\.userType === "government" && !!userId;/);
   assert.match(hook, /if \(!enabled \|\| !userId\) return;/);
   assert.match(hook, /readGovernmentIdentity\(createClient\(\), userId\)/);
-  assert.match(hook, /if \(answer\.status !== "found"\) identityReads\.delete\(userId\);/);
+  assert.match(hook, /\.finally\(\(\) => \{\s*identityReads\.delete\(userId\);/);
   assert.match(hook, /const known = enabled && identity !== null && identity\.userId === userId \? identity : null;/);
-  assert.match(hook, /return governmentMenuRole\(\{ declaredRole: session\.governmentRole, identity: known \}\);/);
+  assert.match(hook, /const role = governmentMenuRole\(\{ declaredRole: session\.governmentRole, identity: known \}\);/);
   // The shared session is hydrated as before, for every account.
   assert.match(read("./userSession.ts"), /governmentRole: {5}normalizeGovernmentRole\(meta\.government_role\),/);
 });

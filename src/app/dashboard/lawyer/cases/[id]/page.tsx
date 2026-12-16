@@ -1233,7 +1233,10 @@ export default function CaseDetailPage() {
       ? "corporate"
       : "individual";
   // A-36: the upload note only where a client account can see the file.
+  const conversion = caseData.metadata as Record<string, unknown> | null;
+  const unconfirmedConversion = !!conversion?.convertedFromConsultationId && typeof conversion.walkInConsultation !== "boolean";
   const clientSeesUploads = clientSeesCaseFiles({
+    walkInConsultation: !!conversion?.convertedFromConsultationId && conversion.walkInConsultation === true,
     requesterUserId: (caseData as { requester_user_id?: string | null }).requester_user_id,
     requesterRole: caseData.requester?.role,
     caseFirmId: (caseData as { firm_id?: unknown }).firm_id,
@@ -2261,7 +2264,7 @@ export default function CaseDetailPage() {
                     colleague filed. Unknown requester ⇒ warn. */}
                 {clientSeesUploads && (
                 <span role="note" className={`flex items-center gap-1 text-[11px] font-semibold ${isDark ? "text-amber-400" : "text-amber-700"}`}>
-                  <Eye size={12} aria-hidden="true" /> الموكّل يرى هذا الملف
+                  <Eye size={12} aria-hidden="true" /> {unconfirmedConversion ? "تحقّق من صلاحية الموكّل قبل رفع الملف" : "الموكّل يرى هذا الملف"}
                 </span>
                 )}
                 <label className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${uploading ? "opacity-60 pointer-events-none" : ""} ${isDark ? "border-white/[0.06] text-zinc-500 hover:text-zinc-300" : "border-slate-100 text-slate-500 hover:border-royal/20 hover:text-royal"}`}>

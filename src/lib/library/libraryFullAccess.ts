@@ -24,12 +24,19 @@ export function parseLibraryAccessResponse(ok: boolean, body: unknown): boolean 
 /**
  * Owner item 9 (batch l8): true only for a 2xx whose body says
  * `accountLocked: true` — the library is locked for this account's type. A
- * failed read is false (the menu keeps its library row; the pages themselves
- * show the lock, and the server enforces it).
+ * failed read is not proof of a type lock. Menus handle it via libraryMenuAccess.
  */
 export function parseLibraryAccountLocked(ok: boolean, body: unknown): boolean {
   if (!ok || typeof body !== "object" || body === null) return false;
   return (body as { accountLocked?: unknown }).accountLocked === true;
+}
+
+/** Menu links require an explicit account decision. A failed read is temporary. */
+export function libraryMenuAccess(ok: boolean, body: unknown) {
+  if (!ok || !body || typeof body !== "object" || typeof (body as { accountLocked?: unknown }).accountLocked !== "boolean") {
+    return { locked: true, message: "تعذّر التحقق من إتاحة المكتبة. أعد تحميل الصفحة للمحاولة مرة أخرى." };
+  }
+  return { locked: parseLibraryAccountLocked(ok, body), message: parseLibraryAccountLockMessage(ok, body) };
 }
 
 /** v3: the server's lock message for this account's type (`accountLockMessage`), or null. */

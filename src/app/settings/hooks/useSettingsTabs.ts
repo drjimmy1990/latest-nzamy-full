@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useGovernmentMenuIdentity } from "@/hooks/useGovernmentMenuRole";
 import { useUser } from "@/hooks/useUser";
 import { getSettingsRolePolicy } from "@/constants/settingsReadiness";
 import type { SettingsTabId } from "@/types/settingsBackendReady";
@@ -85,8 +86,9 @@ const SETTINGS_TABS: Partial<Record<SettingsTabId, SettingsTabDef>> = {
 // userType maps to the eight-tab client policy — never reaches the screen.
 export function useSettingsTabs() {
   const user = useUser();
+  const { role: verifiedRole, isOwner } = useGovernmentMenuIdentity(user);
   const {
-    loading, isLoggedIn, userType, tier, subRole, businessRole, governmentRole,
+    loading, isLoggedIn, userType, tier, subRole, businessRole,
     membershipState, profileState,
   } = user;
   const affiliationRole = user.affiliation?.role;
@@ -99,9 +101,9 @@ export function useSettingsTabs() {
   // object is rebuilt on every profile re-read even when nothing changed.
   // If getSettingsRolePolicy() ever reads another session field, add it here.
   const policy = useMemo(
-    () => getSettingsRolePolicy(user),
+    () => getSettingsRolePolicy(user, { role: verifiedRole, isOwner }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [userType, tier, subRole, businessRole, governmentRole, affiliationRole, membershipState],
+    [userType, tier, subRole, businessRole, verifiedRole, isOwner, affiliationRole, membershipState],
   );
 
   // ح٢٢ (owner package v3): a tab whose panel is not built is not shown

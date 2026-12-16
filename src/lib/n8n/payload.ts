@@ -278,6 +278,10 @@ export function buildWebhookPayload(
   const actorRole =
     actor && typeof actor.user_type === "string" ? actor.user_type : undefined;
 
+  // Personal AI summaries stay in the application for every recipient.
+  const metadata = { ...stripInternalNotes((request.metadata as Record<string, unknown> | null | undefined) ?? {}, false) };
+  delete metadata.ai_context;
+
   const data: Record<string, unknown> = {
     title: request.title ?? "",
     description: request.description ?? "",
@@ -287,7 +291,7 @@ export function buildWebhookPayload(
     // module doc comment above. This stays where it is: the ai_workspace
     // allow-list below would also drop internalNotes, but every OTHER
     // receiver still depends on this one call.
-    metadata: stripInternalNotes((request.metadata as Record<string, unknown> | null | undefined) ?? {}, false),
+    metadata,
     receiver: request.receiver ?? null,
     assignedTo: request.assigned_to ?? null,
     requester: request.requester ?? null,

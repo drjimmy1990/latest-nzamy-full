@@ -52,9 +52,20 @@ function fakeSupabase(answers: Record<string, { data: unknown; error: unknown }>
 
 test("E-10: the owner's entity is read from his own government_profiles row", async () => {
   const { client, calls } = fakeSupabase({ government_profiles: { data: { entity_name_ar: "ديوان المظالم" }, error: null } });
-  assert.deepEqual(await readGovernmentIdentity(client, "u1"), { status: "found", entityName: "ديوان المظالم", memberRole: null });
+  assert.deepEqual(await readGovernmentIdentity(client, "u1"), { status: "found", entityName: "ديوان المظالم", memberRole: null, isOwner: true });
   assert.ok(calls.includes("government_profiles.eq(owner_user_id,u1)"));
   assert.ok(!calls.some((c) => c.startsWith("government_members")), "an owner needs no membership read");
+});
+
+test("a confirmed owner can also hold a verified role in the same entity", async () => {
+  const { client, calls } = fakeSupabase({
+    government_profiles: { data: { id: "g1", entity_name_ar: "جهة" }, error: null },
+    government_members: { data: { role: "judge" }, error: null },
+  });
+  assert.deepEqual(await readGovernmentIdentity(client, "u"), { status: "found", entityName: "جهة", isOwner: true, memberRole: "judge" });
+  assert.ok(calls.includes("government_members.eq(gov_id,g1)"));
+  assert.ok(calls.includes("government_members.eq(user_id,u)"));
+  assert.ok(calls.includes("government_members.eq(status,active)"));
 });
 
 test("E-10: a member's entity and role come from his active government_members row", async () => {
