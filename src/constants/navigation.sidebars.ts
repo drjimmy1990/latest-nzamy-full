@@ -63,6 +63,9 @@ export const GOV_REVIEWER_SIDEBAR: SidebarGroup[] = [
   {
     title: "الطلبات والمعاملات", titleEn: "Requests & Transactions",
     items: [
+      // Owner v9 (16 Dec 2026), rule ح١٨: what customers gave him, apart from what he ordered himself.
+      { label: "طلبات العملاء",  labelEn: "Customer Requests", href: "/dashboard/provider/requests",  icon: "Storefront" },
+      { label: "طلباتي",         labelEn: "My Orders",         href: "/dashboard/provider/my-orders", icon: "ListChecks" },
       { label: "طلبات جديدة",     labelEn: "New Requests",    href: "/dashboard/provider/bailiff/requests",           icon: "Storefront", badge: "قريباً" },
       { label: "معاملات جارية",    labelEn: "In Progress",     href: "/dashboard/provider/bailiff/requests?status=active", icon: "ClipboardText", badge: "قريباً" },
       { label: "معاملات مكتملة",   labelEn: "Completed",       href: "/dashboard/provider/bailiff/requests?status=done",   icon: "CheckCircle", badge: "قريباً" },
@@ -111,6 +114,14 @@ export const ARBITRATOR_SIDEBAR: SidebarGroup[] = [
   {
     items: [
       { label: "لوحة التحكم",    labelEn: "Dashboard",  href: "/dashboard/provider",                        icon: "SquaresFour" },
+    ],
+  },
+  {
+    // Owner v9 (16 Dec 2026), rule ح١٨: what customers gave him, apart from what he ordered himself.
+    title: "الطلبات", titleEn: "Requests",
+    items: [
+      { label: "طلبات العملاء",  labelEn: "Customer Requests", href: "/dashboard/provider/requests",  icon: "Storefront" },
+      { label: "طلباتي",         labelEn: "My Orders",         href: "/dashboard/provider/my-orders", icon: "ListChecks" },
     ],
   },
   {
