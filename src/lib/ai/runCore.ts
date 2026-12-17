@@ -1675,7 +1675,9 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     model,
     locale: "ar",
     actor: {
-      role: actor.userType,
+      // Owner v9 (16 Dec 2026): the workflow writes for a practical reader on this word, so every
+      // account that gets the practical answer carries it, whatever its own type.
+      role: answerPresentationFor(actor.userType) === "practical" ? "individual" : actor.userType,
       practice_kind: actor.practiceKind,
       display_name: spec.sendsDisplayName ? actor.displayName : null,
     },

@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useUser } from "@/hooks/useUser";
 import { invitationFor } from "@/lib/ai/lawyerInvitation";
 
 /**
- * Owner v3 (09 item 3): the line that closes an individual's practical answer —
- * an invitation to a Nezamy lawyer that fits his case — and «اطلب الخدمة», a
- * link to the existing client request form with the service pre-selected
+ * Owner v3 (09 item 3), v9 (OWN16-09): the line that closes a practical answer —
+ * an invitation to a licensed Nezamy lawyer — and «اطلب الخدمة», a link to the
+ * existing client request form with the service pre-selected, or the contact
+ * page for an account that form is closed to
  * (src/lib/ai/lawyerInvitation.ts). The link carries the run id only; the form
  * asks before attaching anything of his.
  */
@@ -22,7 +24,8 @@ export default function PracticalInvitation({
   /** The page's theme; left out where the page styles by the `dark:` class (the floating window). */
   isDark?: boolean;
 }) {
-  const invitation = invitationFor({ tool, question, runId });
+  const user = useUser();
+  const invitation = invitationFor({ tool, question, runId, userType: user.userType });
   const box =
     isDark === undefined
       ? "border-[#0B3D2E]/15 bg-[#0B3D2E]/[0.04] dark:border-[#C8A762]/20 dark:bg-[#C8A762]/[0.06]"

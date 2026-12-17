@@ -532,10 +532,11 @@ if (/['{}\\\n]/.test(FOLLOWUPS_RULE)) throw new Error("FOLLOWUPS_RULE must stay 
 // charges it and the page labels it «إجابة عامة بلا سند مرجعي — تحقق منها».
 // The no-answer sentence stays for a question it cannot answer at all, and the
 // app still refunds that (tools.ts isLibraryNoAnswer).
-// Owner v3 (09 item 3): the app shows anyone who is not positively one of these
-// account types a practical answer with no article or principle text
-// (FULL_ANSWER_TYPES in src/lib/ai/answerPresentation.ts; n8nWorkflows.test.ts
-// keeps the two lists equal). The quick answer and the simplified contract ask
+// Owner v3 (09 item 3): a practical reader gets an answer with no article or
+// principle text. Owner v9 (16 Dec 2026): the app decides who that is
+// (FULL_ANSWER_TYPES in src/lib/ai/answerPresentation.ts) and sends everyone
+// else as role "individual" (runCore.ts), so this wider list needs no change
+// and no re-import. The quick answer and the simplified contract ask
 // the model the same, since the app cannot tell a quoted article from other words.
 const PRACTICAL_JS = String.raw`const practical = !['lawyer', 'firm', 'admin', 'corporate', 'micro', 'government', 'ngo', 'provider'].includes(String((b.actor || {}).role || ''));`;
 

@@ -22,11 +22,11 @@ import {
   sourcePreviewAllowedFor,
 } from "./answerPresentation.ts";
 
-test("policy: only a positively read professional (and the types the owner did not name) gets full", () => {
-  for (const t of ["lawyer", "firm", "admin", "corporate", "micro", "government", "ngo", "provider"]) {
-    assert.equal(answerPresentationFor(t), "full", t);
+test("policy (owner v9, 16 Dec 2026, OWN16-09): only a lawyer, a law firm and the staff get full", () => {
+  for (const t of ["lawyer", "firm", "admin"]) assert.equal(answerPresentationFor(t), "full", t);
+  for (const t of ["individual", "corporate", "micro", "government", "ngo", "provider"]) {
+    assert.equal(answerPresentationFor(t), "practical", t);
   }
-  assert.equal(answerPresentationFor("individual"), "practical");
 });
 
 test("policy fails closed: guest, null, empty, unknown and odd values are all practical", () => {

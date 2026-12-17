@@ -1856,7 +1856,8 @@ test("owner v3 09/3: quick-answer and simple-contract ask for no quoted text exa
     assert.match(qa(actor), /إجابة عملية مبسّطة/, `quick-answer ${label}`);
     assert.match(sc(actor), NO_QUOTE, `simple-contract ${label}`);
   }
-  // The same list as the app: every type that keeps the texts gets the prompt unchanged.
+  // Every type that keeps the texts gets the prompt unchanged; the app sends everyone else as "individual"
+  // (owner v9; practicalPolicyV9.test.ts holds the package to it).
   for (const role of FULL_ANSWER_TYPES) {
     assert.doesNotMatch(qa({ role, practice_kind: null, display_name: null }), NO_QUOTE, `quick-answer ${role}`);
     assert.doesNotMatch(sc({ role, practice_kind: null, display_name: null }), NO_QUOTE, `simple-contract ${role}`);
