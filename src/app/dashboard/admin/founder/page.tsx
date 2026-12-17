@@ -25,6 +25,7 @@ import {
 } from "@/lib/membership/founderSaleStats";
 import TestSeatsRelease from "./TestSeatsRelease";
 import FounderInvitesSettings from "./FounderInvitesSettings";
+import FounderPlansPanel from "./FounderPlansPanel";
 
 /**
  * «حملة المؤسس» (P3 Task 10) — the founder campaign at a glance and its two
@@ -32,6 +33,9 @@ import FounderInvitesSettings from "./FounderInvitesSettings";
  *   GET   /api/v1/admin/founder/overview
  *   PATCH /api/v1/admin/founder/sale                  { salePaused } or { capacity } (R25)
  *   POST  /api/v1/admin/founder/orders/[id]/activate  «إعادة محاولة التفعيل»
+ * Release 30 (owner v9, 16 Dec 2026): FounderPlansPanel shows the three founder
+ * plans' seats apart and runs the client's and the company's campaigns; the
+ * rest of this page is the lawyer's, as before.
  */
 
 interface Overview {
@@ -255,10 +259,12 @@ export default function FounderCampaignPage() {
             </p>
           ) : null}
 
+          <FounderPlansPanel lawyer={summary} lawyerState={saleStateAr(summary, data.codeSwitchOn)} />
+
           <section className={`${card} p-5`}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-[13px] text-zinc-300">
-                حالة البيع: <span className="font-bold text-white">{saleStateAr(summary, data.codeSwitchOn)}</span>
+                باقة المحامي المؤسس — حالة البيع: <span className="font-bold text-white">{saleStateAr(summary, data.codeSwitchOn)}</span>
               </p>
               {data.canManage && summary ? (
                 <button
