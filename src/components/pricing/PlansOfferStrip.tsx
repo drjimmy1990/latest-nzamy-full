@@ -11,18 +11,18 @@
  *     beside the form on a sign-up (keepForm), so nothing typed is lost.
  *   - A proposed offer: a dashed gold frame with «قريباً» and one line, and no
  *     link, price or button until the owner approves it.
+ *   - A founder plan on sale (release 30): a solid gold line to its own page.
  *   - Nothing while loading or on a failed read (no guess), and nothing at all
  *     for a category whose strip is off.
  */
 
-import { useEffect, useState } from "react";
 import type { LibraryTrialRead } from "@/components/marketing/useLibraryTrial";
-import { LIBRARY_TRIAL_COUPON } from "@/lib/campaigns/libraryTrialOffer";
-import { quote } from "@/lib/payments/catalog";
 import { FOUNDER_PLAN_ID } from "@/lib/membership/founderPlan";
-import { readFounderWindow } from "@/lib/founder/founderWindow";
-import { FOUNDER_CARD_TITLE, founderEndsLine, founderOfferFromApi, founderPriceLine } from "@/lib/pricing/founderCard";
+import { FOUNDER_PLAN_CAMPAIGNS, type FounderPlanCampaignId } from "@/lib/membership/founderCampaigns";
 import { lawyer30Choice } from "@/lib/pricing/plansStep";
+import { useFounderPlanOffers } from "@/hooks/useFounderPlanOffers";
+import { useAdvocateOffers } from "./useAdvocateOffers";
+import { founderPlanStripLine } from "./pricingSections";
 import { offerEndsLineAr } from "@/lib/offers/offerRules";
 import { PLANS_OFFER_STRIP, offerChoiceFor } from "@/lib/pricing/plansOfferStrip";
 import type { PlansCategory, PlansChoice } from "@/lib/pricing/plansStep";
@@ -38,56 +38,13 @@ function AdvocateOffers({ trial, selected, isAr, onChoice }: {
   isAr: boolean;
   onChoice: (choice: PlansChoice) => void;
 }) {
-  const [founder, setFounder] = useState<{ end: string; expires: number } | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const ctrl = new AbortController();
-    const timeout = window.setTimeout(() => ctrl.abort(), 8000);
-    void fetch("/api/v1/campaigns/active", { signal: ctrl.signal })
-      .then(async (res) => {
-        if (!res.ok) return;
-        const body = await res.json();
-        const offer = founderOfferFromApi(body);
-        const w = readFounderWindow(body, { date: res.headers.get("date"), age: res.headers.get("age") });
-        if (ctrl.signal.aborted || offer.state !== "open" || w.kind !== "window" || w.source !== "api" || w.state !== "live") return;
-        const end = founderEndsLine(offer.endsOn);
-        if (end && w.serverNowMs >= w.startsAtMs && w.serverNowMs < w.endsAtMs) {
-          setFounder({ end: isAr ? end : `Last day: ${offer.endsOn}`, expires: Date.now() + (w.endsAtMs - w.serverNowMs) });
-        }
-      })
-      .catch(() => undefined)
-      .finally(() => window.clearTimeout(timeout));
-    return () => { ctrl.abort(); window.clearTimeout(timeout); };
-  }, [isAr]);
-
-  const c = trial.campaign;
-  const library = c && c !== "loading" && c.state === "live" && c.couponCode === LIBRARY_TRIAL_COUPON ? c : null;
-  const trialEnd = library ? Date.parse(library.endsAt) - trial.offsetMs : 0;
-  const founderEnd = founder?.expires ?? 0;
-  useEffect(() => {
-    const next = Math.min(...[trialEnd, founderEnd].filter((t) => t > now));
-    if (!Number.isFinite(next)) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(2_147_483_647, Math.max(1, next - Date.now())));
-    return () => window.clearTimeout(timer);
-  }, [trialEnd, founderEnd, now]);
-
+  // Release 30 (track F): the lines are useAdvocateOffers', shared with /pricing's gold strip.
+  const lines = useAdvocateOffers(trial, isAr);
   const offers: { title: string; detail: string; choice: PlansChoice; expires: number }[] = [];
-  if (library && trialEnd > now) {
-    const pick = lawyer30Choice();
-    if (pick.option) offers.push({
-      title: isAr ? `المكتبة مجاناً لمدة ${library.trialDays} يوماً بكود LAWYER30` : `Free library access for ${library.trialDays} days with LAWYER30`,
-      detail: isAr ? ["بعد اعتماد الترخيص", offerEndsLineAr(library.endsAt)].filter(Boolean).join(" · ") : `After licence approval · Ends ${new Date(Date.parse(library.endsAt) - 1).toLocaleDateString("en-GB", { timeZone: "Asia/Riyadh" })}`,
-      choice: pick, expires: trialEnd,
-    });
+  for (const line of lines) {
+    const pick = line.key === "lawyer30" ? lawyer30Choice() : offerChoiceFor("lawyer", { planRef: FOUNDER_PLAN_ID }, null);
+    if (pick?.option) offers.push({ title: line.title, detail: line.detail, choice: pick, expires: line.expires });
   }
-  const pick = offerChoiceFor("lawyer", { planRef: FOUNDER_PLAN_ID }, null);
-  const q = quote(FOUNDER_PLAN_ID, "once");
-  const price = isAr ? founderPriceLine() : q.ok ? `SAR ${(q.totalHalalas / 100).toFixed(2)} total` : null;
-  if (founder && founderEnd > now && pick && price) offers.push({
-    title: isAr ? FOUNDER_CARD_TITLE : "Founding lawyer membership",
-    detail: isAr ? `${price} · ${founder.end} · حتى نفاد المقاعد` : `${price} · ${founder.end} · Subject to seat availability`,
-    choice: pick, expires: founderEnd,
-  });
 
   if (!offers.length && !selected) return null;
   return (
@@ -111,6 +68,29 @@ function AdvocateOffers({ trial, selected, isAr, onChoice }: {
         <p role="status">{isAr ? "اخترت باقة المحامي المؤسس. يُراجَع توفرها عند المتابعة." : "Founding lawyer membership selected. Availability is checked at checkout."}</p>
       )}
     </section>
+  );
+}
+
+/**
+ * Release 30 (owner v9, 16 Dec 2026, file 10): a founder plan on sale (the
+ * client founder for an individual) — its name, the server's seats left and
+ * last day, and «استخدم العرض» to its own page (beside a sign-up form). Gone
+ * while it loads, and by itself once the sale is not open.
+ */
+function FounderPlanLine({ id, isAr, keepForm }: { id: FounderPlanCampaignId; isAr: boolean; keepForm: boolean }) {
+  const offers = useFounderPlanOffers();
+  const line = founderPlanStripLine(id, offers ? offers[id] : null);
+  if (!line || !isAr) return null;
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border-2 border-gold bg-gold/5 px-4 py-2.5 dark:bg-gold/10">
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-bold text-ink">{line.title}</div>
+        {line.detail && <div className="mt-0.5 text-[11px] font-semibold text-[#8a6d2b] dark:text-gold">{line.detail}</div>}
+      </div>
+      <a href={FOUNDER_PLAN_CAMPAIGNS[id].path} target={keepForm ? "_blank" : undefined} rel={keepForm ? "noopener" : undefined} className={USE_BTN}>
+        استخدم العرض
+      </a>
+    </div>
   );
 }
 
@@ -139,9 +119,10 @@ export default function PlansOfferStrip({
   if (category === "lawyer") {
     return <AdvocateOffers trial={trial} selected={founderSelected} isAr={isAr} onChoice={onChoice} />;
   }
-  if (live.length === 0 && cfg.proposed.length === 0) return null;
+  if (live.length === 0 && cfg.proposed.length === 0 && !cfg.founderPlan) return null;
   return (
-    <section aria-label={isAr ? "العروض" : "Offers"} className="mb-5 space-y-2">
+    <section aria-label={isAr ? "العروض" : "Offers"} className="mb-5 space-y-2 empty:hidden">
+      {cfg.founderPlan && <FounderPlanLine id={cfg.founderPlan} isAr={isAr} keepForm={keepForm} />}
       {live.map((o) => {
         const inPlace = offerChoiceFor(category, o, coupon);
         const ends = offerEndsLineAr(o.endsAt);

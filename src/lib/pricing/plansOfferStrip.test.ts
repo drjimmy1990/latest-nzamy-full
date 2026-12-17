@@ -16,13 +16,18 @@ import assert from "node:assert/strict";
 import { PLANS_OFFER_STRIP, offerChoiceFor, stripShown } from "./plansOfferStrip.ts";
 import { onboardingPlansCategory, nextForChoice, choiceName, lawyer30Choice } from "./plansStep.ts";
 
-test("the individual's strip: live offers on, and the proposed founding-client offer (owner 08 preview)", () => {
+// Owner v9 (16 Dec 2026, file 10): the client founder plan is on sale — the
+// «قريباً» preview line gives way to the live plan (its sale state and seats
+// are the server's: GET /api/v1/campaigns/founder-plans).
+test("the individual's strip: live offers on, and the client founder plan live — no «قريباً» preview any more", () => {
   const s = PLANS_OFFER_STRIP.individual;
   assert.equal(s.live, true);
-  assert.equal(s.proposed.length, 1);
-  assert.equal(s.proposed[0].titleAr, "عرض العميل المؤسس");
-  assert.equal(s.proposed[0].lineAr, "سنة أولى بسعر خاص");
+  assert.equal(s.proposed.length, 0);
+  assert.equal(s.founderPlan, "client-founder-2026");
   assert.equal(stripShown("individual"), true);
+  for (const c of ["lawyer", "firm", "ngo", "government", "provider", "consultant"] as const) {
+    assert.equal(PLANS_OFFER_STRIP[c].founderPlan, undefined, `${c}: no client founder line`);
+  }
 });
 
 test("a proposed offer never carries a link, a price or a button", () => {
