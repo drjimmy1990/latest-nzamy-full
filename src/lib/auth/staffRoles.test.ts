@@ -65,7 +65,6 @@ const PARTNER_OPS_ROW: StaffAction[] = [
   "read",
   "payments.read",
   "payment_links.write",
-  "payments.refund",
   "users.suspend",
 ];
 
@@ -84,10 +83,10 @@ test("the staff matrix includes the two payment actions", () => {
   assert.equal(staffCan("operations", "users.view_as"), false);
   assert.equal(staffCan("auditor", "users.view_as"), false);
 });
-test("only the super admin and partner_ops can refund; every staff role but marketing may read payments", () => {
+test("only the super admin can refund or issue credit notes; every staff role but marketing may read payments", () => {
   for (const role of ROLES) {
     assert.equal(staffCan(role,"payments.read"),role !== "marketing");
-    assert.equal(staffCan(role,"payments.refund"),role === "super_admin" || role === "partner_ops");
+    assert.equal(staffCan(role,"payments.refund"),role === "super_admin");
     assert.equal(staffCan(role,"payment_links.write"),role === "super_admin" || role === "partner_ops");
   }
 });

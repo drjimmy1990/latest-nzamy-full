@@ -202,7 +202,7 @@ export const STAFF_MATRIX: Readonly<Record<StaffRole, ReadonlySet<StaffAction>>>
       "read",
       "payments.read",
       "payment_links.write",
-      "payments.refund",
+      // v9 ح٢١ reserves refunds and credit notes to super_admin.
       "users.suspend",
     ]),
     // Outreach (reports/outreach-PLAN.md, "Role and navigation"): the
