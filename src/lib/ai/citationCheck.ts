@@ -20,6 +20,7 @@
 import type { createServiceClient } from "../supabase/server.ts";
 import { normalizeSearch } from "../../utils/normalizeArabic.ts";
 import { articleRefs } from "./questionRefs.ts";
+import { lawKey, longLawName, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 
 /** The service-role client (the alias library-column-lock.test.ts recognises). */
@@ -29,6 +30,8 @@ export interface CitedRef {
   law: string;
   article: number;
   as_written: string;
+  /** The name as the text goes on («نظام الحماية» → «نظام الحماية من الإيذاء»), looked up first; only documentRefs sets it. */
+  long?: string;
 }
 
 export type CitationStatus = "ok" | "amended" | "repealed" | "not_found" | "unchecked";
@@ -95,6 +98,11 @@ export function rankLaws(name: string, laws: LawRow[]): LawRow[] {
   return [...laws].sort((a, b) => score(a) - score(b) || a.title.length - b.title.length);
 }
 
+/** Two names of one law have one key (citationNames.ts lawKey). */
+export const sameLawKey = (name: string): string => lawKey(coreTitle(name));
+
+const inForceFirst = (l: LawRow): number => (String(l.status ?? "").trim() === "repealed" ? 1 : 0);
+
 const STATUS_RANK: Record<string, number> = { active: 0, amended: 1, repealed: 2 };
 
 /** One law's article number → its status: in force if any version is, then amended, then repealed. */
@@ -125,7 +133,7 @@ export function cleanCited(raw: unknown): CitedRef[] {
 export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): Promise<CitationResult[]> {
   const byLaw = new Map<string, CitedRef[]>();
   for (const c of cited) {
-    const key = coreTitle(c.law);
+    const key = sameLawKey(c.long ?? c.law);
     if (!byLaw.has(key) && byLaw.size >= MAX_LAWS) continue;
     byLaw.set(key, [...(byLaw.get(key) ?? []), c]);
   }
@@ -133,20 +141,28 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
   const results = new Map<CitedRef, CitationResult>();
   await Promise.all(
     [...byLaw.values()].map(async (refs) => {
-      const name = refs[0].law;
       const base = (c: CitedRef): CitationResult => ({ cited: c.as_written, law: c.law, article: c.article, status: "unchecked" });
-      const laws = await admin.schema("library").from("laws").select("slug, title, status").ilike("title", lawNamePattern(name)).limit(LAW_TITLES_READ);
-      if (laws.error) {
-        console.warn("[ai/citations] laws", laws.error.code, laws.error.message);
-        for (const c of refs) results.set(c, base(c));
-        return;
+      let candidates: LawRow[] = [];
+      let name = refs[0].law;
+      for (const tried of refs[0].long ? [refs[0].long, name] : [name]) {
+        const wanted = sameLawKey(tried);
+        const laws = await admin.schema("library").from("laws").select("slug, title, status").ilike("title", lawNamePattern(wanted)).limit(LAW_TITLES_READ);
+        if (laws.error) {
+          console.warn("[ai/citations] laws", laws.error.code, laws.error.message);
+          for (const c of refs) results.set(c, base(c));
+          return;
+        }
+        // A decision mentioning a law, or another law with a longer name,
+        // cannot supply an article missing from the cited law.
+        candidates = rankLaws(tried, (laws.data ?? []) as LawRow[])
+          .filter((l) => wanted && sameLawKey(l.title) === wanted)
+          .sort((a, b) => inForceFirst(a) - inForceFirst(b))
+          .slice(0, CANDIDATES_PER_LAW);
+        if (candidates.length > 0) {
+          name = tried;
+          break;
+        }
       }
-      // A decision mentioning a law, or another law with a longer name,
-      // cannot supply an article missing from the cited law.
-      const wanted = coreTitle(name);
-      const candidates = rankLaws(name, (laws.data ?? []) as LawRow[])
-        .filter(l => wanted && coreTitle(l.title) === wanted)
-        .slice(0, CANDIDATES_PER_LAW);
       if (candidates.length === 0) {
         for (const c of refs) results.set(c, { ...base(c), status: "not_found", missing: "law" });
         return;
@@ -187,11 +203,12 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
 
 /** Use local sentences: a bare number in one paragraph must never
  * borrow the law in another. Bound the work on a large pasted brief. */
-export function documentRefs(texts: readonly string[]): CitedRef[] {
+export function documentRefs(texts: readonly string[], opts: { contract?: boolean } = {}): CitedRef[] {
   const refs: CitedRef[] = [];
   const seen = new Set<string>();
   for (const text of texts) {
-    for (const line of text.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").split(/[.؛!؟\n]+/u)) {
+    for (const raw of text.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").split(/[.؛!؟\n]+/u)) {
+      const line = opts.contract || /ماد|مواد/u.test(raw) ? withoutOwnClauses(raw, opts.contract === true) : raw;
       if (!/ماد|مواد|م\s*[/(\d٠-٩۰-۹]/u.test(line)) continue;
       // Arabic comma before an explanation ends the title, not a list of numbers.
       const sentence = line.replace(/،\s*(?=[^\s\d٠-٩(])/gu, "، ")
@@ -200,10 +217,12 @@ export function documentRefs(texts: readonly string[]): CitedRef[] {
         for (const match of part.matchAll(/.{1,1200}/gu)) {
           const fragment = match[0].replace(/\s+(?:يحق|يجوز|يلزم|فإن|وبالتالي|وذلك|المنصوص|بأن|والتي|والصادر|حيث|نطلب|نلتمس)\s.*$/u, m => /ماد|مواد/.test(m) ? m : "");
           for (const ref of articleRefs(fragment, MAX_CITATIONS + 1)) {
-            const key = coreTitle(ref.law) + ":" + ref.article;
+            const law = shortLawName(ref.law);
+            const long = longLawName(ref.law, fragment);
+            const key = sameLawKey(long ?? law) + ":" + ref.article;
             if (seen.has(key)) continue;
             seen.add(key);
-            refs.push({ law: ref.law, article: ref.article, as_written: "المادة " + ref.article + " من " + ref.law });
+            refs.push({ law, article: ref.article, as_written: "المادة " + ref.article + " من " + law, ...(long ? { long } : {}) });
             if (refs.length > MAX_CITATIONS) return refs;
           }
         }
