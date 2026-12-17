@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ENTITY_LEVEL_ANSWER, ENTITY_LEVEL_DONE_AR, ENTITY_LEVEL_OWNER_NOTICE_AR, VERIFIABLE_ENTITY_TYPES, entityLevelNotice, parseEntityLevelBody } from "./entityAnswerLevel.ts";
 
@@ -64,9 +64,16 @@ test("the mark is the team's: one route writes it, behind the verification permi
   const post = route.slice(route.indexOf("export async function POST"));
   assert.ok(post.indexOf("requireStaff(") < post.indexOf("createServiceClient()"));
   assert.ok(post.includes("p_actor: gate.userId"));
-  for (const rel of ["src/app/api/v1/profile/route.ts", "src/app/api/v1/business/profile/route.ts", "src/lib/services/profileEntityFields.ts"]) {
-    assert.ok(!read(rel).includes("full_answers"), rel);
-  }
+  // in the whole app, the switch is called from that route alone and no file writes the column
+  // itself (the guard trigger stops sessions; a write with the server's key would pass it)
+  const files = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
+  assert.ok(files.length > 1000, `only ${files.length} files read`);
+  const naming = (word: string) => files.map((f) => `src/${f.replaceAll("\\", "/")}`).filter((f) => read(f).includes(word)).sort();
+  assert.deepEqual(naming('rpc("entity_full_answers_set"'), ["src/app/api/v1/admin/users/[id]/full-answers/route.ts"]);
+  assert.deepEqual(naming("full_answers_verified_at"), ["src/lib/ai/answerPresentation.ts"], "named in a comment only");
+  // a company's own save goes through named fields
+  const fields = read("src/lib/services/profileEntityFields.ts");
+  assert.doesNotMatch(fields.slice(fields.indexOf("export function validateBusinessProfilePatch")), /\.\.\.value|patch\[/);
 });
 
 test("the caller asks for his own level only, and the screens use it for words alone", () => {
