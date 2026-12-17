@@ -14,7 +14,7 @@ const OTHER = "22222222-2222-4222-8222-222222222222";
 const NOW = new Date("2026-12-17T09:00:00Z");
 const DISCOUNT = {
   id: "c1", code: "NZ-ONE", discount_type: "percentage", discount_value: 20, min_order_amount: 0, eligible_user_types: [], max_uses: 1, used_count: 0,
-  valid_from: null, valid_until: null, active: true, max_discount_pct: 25, excluded_kinds: ["topup"], metadata: { only_accounts: [MINE] },
+  valid_from: null, valid_until: null, active: true, max_discount_pct: 25, excluded_kinds: ["topup"], metadata: { only_accounts: [MINE], allowed_items: ["ind-ai"] },
 };
 const POINTS = { ...DISCOUNT, id: "c2", discount_type: "points_grant", points_granted: 50, valid_until: "2026-12-31T20:59:59Z" };
 

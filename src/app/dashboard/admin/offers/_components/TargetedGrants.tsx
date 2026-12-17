@@ -17,7 +17,7 @@ import {
 } from "@/lib/offers/targetedOffers";
 import type { AdminTargetedOffer } from "@/lib/offers/targetedOffersServer";
 import { grantablePlans } from "@/lib/payments/couponGrantRules";
-import { SERVICES_SCOPE, couponProducts, productPickerEnabled } from "@/lib/payments/couponProducts";
+import { SERVICES_SCOPE, couponProducts } from "@/lib/payments/couponProducts";
 import { BILLING_LABEL_AR } from "@/lib/pricing/priceBook";
 import { apiErrorText } from "@/lib/services/apiErrorText";
 import { toArabicDigits } from "@/lib/services/arabicCount";
@@ -229,7 +229,7 @@ function GrantForm({
   const mayBeDirect = !!account && (kind === "library_days" || kind === "points");
   const isDirect = mayBeDirect && (direct || !canOffer);
   const plan = PLANS.find((p) => p.id === planId);
-  const needsItems = kind === "discount" && productPickerEnabled;
+  const needsItems = kind === "discount";
 
   const submit = async () => {
     setError(null);
