@@ -93,6 +93,8 @@ test("level 2: durations, team sizes and point packs as the book sells them", ()
   const lib = (c: PlansCategory) => PLANS_CONFIG[c].cards.find((x) => x.key === "library")!.options.map((o) => o.itemId);
   assert.deepEqual(lib("lawyer"), ["lib-m1", "lib-q1", "lib-q2", "lib-annual"]);
   assert.deepEqual(lib("firm"), ["lib-q1", "lib-q2", "lib-annual"], "the firm: 3 / 6 / 12 months (ruling 2)");
+  // Owner v9 (16 Dec 2026, OWN16-26): the Article 18 consultant buys the library at the lawyer's prices — the same four passes as /pricing.
+  assert.deepEqual(lib("consultant"), lib("lawyer"), "the consultant's library is the lawyer's");
   const office = PLANS_CONFIG.lawyer.cards.find((x) => x.key === "office")!;
   assert.deepEqual(office.options.map((o) => `${o.itemId}:${o.billing}`), ["lawyer-pro:quarterly", "lawyer-pro:semiannual", "lawyer-pro:yearly"]);
   const bundle = PLANS_CONFIG.lawyer.cards.find((x) => x.key === "bundle")!;

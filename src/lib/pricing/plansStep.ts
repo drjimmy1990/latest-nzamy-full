@@ -223,7 +223,9 @@ export const PLANS_CONFIG: Readonly<Record<PlansCategory, PlansCategoryConfig>> 
   consultant: Object.freeze({
     buyer: "lawyer",
     cards: Object.freeze([
-      libraryCard("lawyer", ["lib-q1", "lib-q2", "lib-annual"]),
+      // Owner v9 (16 Dec 2026, OWN16-26): the lawyer's library at the lawyer's
+      // prices — the month too, as /pricing's library section shows it.
+      libraryCard("lawyer", ["lib-m1", "lib-q1", "lib-q2", "lib-annual"]),
       card("lawyer", {
         key: "independent", titleAr: "المستشار المستقل", titleEn: "Independent consultant",
         descAr: "اشتراك سنوي", descEn: "Annual subscription",
