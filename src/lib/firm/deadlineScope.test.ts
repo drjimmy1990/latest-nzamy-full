@@ -78,3 +78,10 @@ test("the radar asks for «مهلي»; the firm's list is the server's decision;
   assert.ok(panel.includes("مهل المكتب") && panel.includes("مهلي"));
   assert.ok(panel.includes("openRead?.ok && openRead.canSeeFirm") || panel.includes("canSeeFirm &&"));
 });
+
+test("after review: the dashboard counts the same «مهلي» as the radar", () => {
+  const summary = read("../../app/api/v1/lawyer/dashboard/summary/route.ts");
+  const block = summary.slice(summary.indexOf("// 6. Critical deadlines"), summary.indexOf("// 7. CODE-F14"));
+  assert.ok(block.includes('supabase.rpc("my_deadlines", {}, { count: "exact" })'), "my_deadlines(), as the radar");
+  assert.ok(block.includes('"PGRST202"') && block.includes('"42883"'), "his own alone until the function is there");
+});
