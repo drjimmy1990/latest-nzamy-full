@@ -4,6 +4,7 @@
  * decides each read: this list only says what to offer.
  */
 import { stripCitationMarkers } from "../ai/citationMarkers.ts";
+import { marginsAr, type PdfMargins } from "../branding/letterheadMargins.ts";
 import type { DocBlock } from "./ooxml.ts";
 
 /**
@@ -56,6 +57,24 @@ export function letterheadExportChoice(v: {
   if (v.status === "error") return { use: "plain", note: `${LETTERHEAD_UNREAD_AR}؛ ${LETTERHEAD_FALLBACK_AR}` };
   if (!letterheadIdentityUsable(v.identity)) return { use: "plain", note: `${LETTERHEAD_EMPTY_AR}؛ ${LETTERHEAD_FALLBACK_AR}` };
   return { use: "letterhead", note: null };
+}
+
+/**
+ * W-11 (owner v9 decision 4, 16 Dec 2026): what the PDF button writes on when
+ * the office uploaded a PDF letterhead, and the sentence beside it. A
+ * letterhead whose margins are not set yet keeps the generated header, as
+ * before. Word cannot carry a PDF page, and the note says so.
+ */
+export function uploadedPdfChoice(
+  pdf: { margins: PdfMargins | null; ready: boolean } | null | undefined,
+): { use: "uploaded" | "identity"; note: string | null } {
+  if (!pdf) return { use: "identity", note: null };
+  if (!pdf.margins) return { use: "identity", note: "لم تُحدَّد هوامش ملف PDF المرفوع، فتُطبع ترويسة الهوية. حدّدها من خزنة الهوية ليُكتب عليه." };
+  if (!pdf.ready) return { use: "identity", note: "الحفظ على ملف PDF المرفوع غير متاح الآن، فتُطبع ترويسة الهوية." };
+  return {
+    use: "uploaded",
+    note: `يُكتب ملف PDF على ورقك المرفوع بهوامش ${marginsAr(pdf.margins)}، ويُرسل نص المستند إلى المنصة لإنشاء الملف ولا يُحفظ فيها. ملف Word لا يحمل خلفية PDF: يُكتب على قالب Word المرفوع، وإن لم يوجد فبترويسة الهوية.`,
+  };
 }
 
 /**

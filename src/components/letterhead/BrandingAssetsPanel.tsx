@@ -7,17 +7,23 @@
  * stamp and signature. Backed by /api/v1/branding/assets (20261030_14).
  *
  * Honest about its reach: the Word template is used when the AI tools export a
- * document (q345). The platform does not print over the PDF or place the stamp
- * and signature on any output: the note under the list says so. Before 20261030_14 runs the server answers
- * `available: false` and the panel says «يتطلب تحديث قاعدة البيانات» with
- * every button disabled; nothing is pretended.
+ * document (q345). W-11 (owner v9 decision 4, 16 Dec 2026): the PDF letterhead
+ * opens the margins form at upload (PdfMarginsEditor), and the PDF export
+ * writes on it between those margins; one with no margins says it is not used.
+ * The stamp and signature are placed on no output: the note under the list
+ * says so. Before 20261030_14 runs the server answers `available: false` and
+ * the panel says «يتطلب تحديث قاعدة البيانات» with every button disabled;
+ * before 20270119_40 (`marginsActive: false`) the PDF is stored as it was,
+ * with no margins. Nothing is pretended.
  */
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { CloudArrowUp, DownloadSimple, Trash, SpinnerGap, Warning, FileDoc, FilePdf, Stamp, Signature } from "@phosphor-icons/react";
+import { CloudArrowUp, DownloadSimple, Trash, SpinnerGap, Warning, FileDoc, FilePdf, Stamp, Signature, Ruler } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { BRANDING_ASSET_KINDS, BRANDING_ASSET_SPEC, type BrandingAssetKind } from "@/lib/branding/brandingAssets";
 import type { BrandingScope } from "@/lib/branding/brandingVault";
 import type { LetterheadPermissions } from "@/lib/branding/firmLetterheadPermissions";
+import { marginsAr, PDF_MARGINS_NOT_ACTIVE_AR, type PdfMargins } from "@/lib/branding/letterheadMargins";
+import PdfMarginsEditor from "./PdfMarginsEditor";
 
 interface AssetView {
   kind: BrandingAssetKind;
@@ -25,12 +31,14 @@ interface AssetView {
   size: number;
   uploadedAt: string;
   downloadUrl: string | null;
+  /** The PDF letterhead's; null = not set. */
+  margins?: PdfMargins | null;
 }
 
 type PanelState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; available: boolean; message?: string; assets: AssetView[]; permissions: LetterheadPermissions };
+  | { status: "ready"; available: boolean; marginsActive: boolean; message?: string; assets: AssetView[]; permissions: LetterheadPermissions };
 
 const ICON: Record<BrandingAssetKind, typeof FileDoc> = {
   letterhead_docx: FileDoc,
@@ -49,6 +57,8 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
   const [state, setState] = useState<PanelState>({ status: "loading" });
   const [busy, setBusy] = useState<BrandingAssetKind | null>(null);
   const [errors, setErrors] = useState<Partial<Record<BrandingAssetKind, string>>>({});
+  /** The margins form: for the PDF just picked, or (file: null) for the one in the vault. */
+  const [marginsFor, setMarginsFor] = useState<{ file: File | null } | null>(null);
   const inputs = useRef<Partial<Record<BrandingAssetKind, HTMLInputElement | null>>>({});
 
   const load = useCallback(async () => {
@@ -59,8 +69,8 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
         setState({ status: "error", message: (body as { error?: string }).error ?? "تعذّر تحميل مطبوعات المكتب" });
         return;
       }
-      const b = body as { available: boolean; message?: string; assets: AssetView[]; permissions?: LetterheadPermissions };
-      setState({ status: "ready", available: b.available, message: b.message, assets: b.assets ?? [], permissions: b.permissions ?? { print: true, manage: true } });
+      const b = body as { available: boolean; marginsActive?: boolean; message?: string; assets: AssetView[]; permissions?: LetterheadPermissions };
+      setState({ status: "ready", available: b.available, marginsActive: b.marginsActive === true, message: b.message, assets: b.assets ?? [], permissions: b.permissions ?? { print: true, manage: true } });
     } catch {
       setState({ status: "error", message: "تعذّر الاتصال بالخادم" });
     }
@@ -73,7 +83,7 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
   const ts = isDark ? "text-zinc-400" : "text-slate-500";
   const row = isDark ? "border-white/[0.06]" : "border-slate-200";
 
-  const upload = async (kind: BrandingAssetKind, e: ChangeEvent<HTMLInputElement>) => {
+  const pick = (kind: BrandingAssetKind, e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -82,12 +92,26 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
       setErrors((x) => ({ ...x, [kind]: `حجم الملف يتجاوز ${spec.maxLabel}` }));
       return;
     }
+    if (kind === "letterhead_pdf" && state.status === "ready" && state.marginsActive) {
+      setErrors((x) => ({ ...x, [kind]: undefined }));
+      setMarginsFor({ file });
+      return;
+    }
+    void upload(kind, file);
+  };
+
+  const upload = async (kind: BrandingAssetKind, file: File, margins?: PdfMargins) => {
+    const spec = BRANDING_ASSET_SPEC[kind];
     setBusy(kind);
     setErrors((x) => ({ ...x, [kind]: undefined }));
     try {
       const form = new FormData();
       form.append("kind", kind);
       form.append("file", file);
+      if (margins) {
+        form.append("marginTopMm", String(margins.topMm));
+        form.append("marginBottomMm", String(margins.bottomMm));
+      }
       const res = await fetch(`/api/v1/branding/assets?scope=${scope}`, { method: "POST", body: form });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -96,6 +120,31 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
         return;
       }
       setState((s) => (s.status === "ready" ? { ...s, assets: (body as { assets: AssetView[] }).assets ?? s.assets } : s));
+      if (margins) setMarginsFor(null);
+    } catch {
+      setErrors((x) => ({ ...x, [kind]: "تعذّر الاتصال بالخادم" }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const saveMargins = async (margins: PdfMargins) => {
+    const kind = "letterhead_pdf";
+    setBusy(kind);
+    setErrors((x) => ({ ...x, [kind]: undefined }));
+    try {
+      const res = await fetch(`/api/v1/branding/assets?scope=${scope}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, marginTopMm: margins.topMm, marginBottomMm: margins.bottomMm }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrors((x) => ({ ...x, [kind]: (body as { error?: string }).error ?? "تعذّر حفظ الهوامش" }));
+        return;
+      }
+      setState((s) => (s.status === "ready" ? { ...s, assets: (body as { assets: AssetView[] }).assets ?? s.assets } : s));
+      setMarginsFor(null);
     } catch {
       setErrors((x) => ({ ...x, [kind]: "تعذّر الاتصال بالخادم" }));
     } finally {
@@ -114,6 +163,7 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
         return;
       }
       setState((s) => (s.status === "ready" ? { ...s, assets: (body as { assets: AssetView[] }).assets ?? [] } : s));
+      if (kind === "letterhead_pdf") setMarginsFor(null);
     } catch {
       setErrors((x) => ({ ...x, [kind]: "تعذّر الاتصال بالخادم" }));
     } finally {
@@ -163,15 +213,22 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
                       ) : (
                         <p className={`text-[11px] ${ts}`}>{spec.hint} حتى {spec.maxLabel}.</p>
                       )}
+                      {asset && kind === "letterhead_pdf" && (
+                        <p className={`text-[11px] leading-5 ${ts}`}>
+                          {asset.margins
+                            ? `الهوامش: ${marginsAr(asset.margins)}.`
+                            : state.marginsActive ? "لم تُحدَّد هوامشه بعد: لا يُستخدم في التصدير حتى تحدّدها." : PDF_MARGINS_NOT_ACTIVE_AR}
+                        </p>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <input
                       ref={(el) => { inputs.current[kind] = el; }}
                       type="file"
                       accept={spec.accept}
                       className="hidden"
-                      onChange={(e) => void upload(kind, e)}
+                      onChange={(e) => pick(kind, e)}
                     />
                     {asset?.downloadUrl && (
                       <a
@@ -180,6 +237,15 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
                       >
                         <DownloadSimple size={13} /> تنزيل
                       </a>
+                    )}
+                    {asset && kind === "letterhead_pdf" && state.marginsActive && state.permissions.manage && (
+                      <button
+                        onClick={() => setMarginsFor({ file: null })}
+                        disabled={disabled}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${isDark ? "border-white/[0.08] text-zinc-300" : "border-slate-200 text-slate-600"}`}
+                      >
+                        <Ruler size={13} /> ضبط الهوامش
+                      </button>
                     )}
                     {state.permissions.manage && (
                       <button
@@ -203,7 +269,19 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
                     )}
                   </div>
                 </div>
-                {errors[kind] && <p className="mt-1 text-[11px] text-red-500">{errors[kind]}</p>}
+                {kind === "letterhead_pdf" && marginsFor && state.permissions.manage && (
+                  <PdfMarginsEditor
+                    key={marginsFor.file ? `${marginsFor.file.name}-${marginsFor.file.lastModified}` : "stored"}
+                    scope={scope}
+                    file={marginsFor.file}
+                    initial={asset?.margins ?? null}
+                    busy={busy === kind}
+                    saveLabel={marginsFor.file ? "رفع الملف بهذه الهوامش" : "حفظ الهوامش"}
+                    onSave={(m) => void (marginsFor.file ? upload(kind, marginsFor.file, m) : saveMargins(m))}
+                    onCancel={() => { setMarginsFor(null); setErrors((x) => ({ ...x, [kind]: undefined })); }}
+                  />
+                )}
+                {errors[kind] && <p role="alert" className="mt-1 text-[11px] text-red-500">{errors[kind]}</p>}
               </li>
             );
           })}
@@ -212,7 +290,8 @@ export default function BrandingAssetsPanel({ scope }: { scope: BrandingScope })
 
       <p className={`text-[11px] leading-5 ${ts}`}>
         تُحفظ الملفات في خزنتك الخاصة ولا يراها غيرك{scope === "firm" ? " ومن يدير هوية المكتب" : ""}. يُستخدم قالب Word المرفوع عند تصدير
-        ما تكتبه أدوات الذكاء الاصطناعي إلى ملف Word. لا تطبع المنصة فوق ملف PDF، ولا تضع الختم والتوقيع على المخرجات تلقائياً.
+        ما تكتبه أدوات الذكاء الاصطناعي إلى ملف Word، ويُستخدم ورق PDF المرفوع عند حفظ المستند بصيغة PDF بعد تحديد هوامشه. لا يحمل
+        ملف Word خلفية PDF، ولا تضع المنصة الختم والتوقيع على المخرجات تلقائياً.
       </p>
     </section>
   );
