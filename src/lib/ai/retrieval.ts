@@ -38,6 +38,7 @@ import { articleBodyFromGraphText, articleRowBody } from "./graphBuilder.ts";
 import { coreTitle, lawNamePattern, rankLaws } from "./citationCheck.ts";
 import { citedStatus, type CitedStatus } from "./citationStatus.ts";
 import { articleRefs, bareArticleNumbers, lawNames, stripFraming } from "./questionRefs.ts";
+import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
 import {
   anyQuery,
   anyTwoQuery,
@@ -150,6 +151,8 @@ export interface PackageSource {
 export interface RetrievalPin {
   /** The article the reader has open (L5 «اشرح لي»). */
   articleId?: string;
+  /** One merged regulation item under `articleId` («اشرح لي» on its block; owner v9, OWN15-07 ب). Nothing without it. */
+  regulationId?: string;
   /** The law page the reader is on (L5): searched before the whole library. */
   lawSlug?: string;
   /** The user's own words: the articles and laws they name. */
@@ -560,8 +563,14 @@ async function lawScopedRows(admin: ServiceClient, slug: string, tsquery: string
   return (data ?? []) as Row[];
 }
 
-/** One article by id, or null (missing, unreadable, or over the budget). Also the explorer lab's open article. */
-export async function pinnedArticle(admin: ServiceClient, id: string, signal: AbortSignal): Promise<Row | null> {
+/**
+ * One article by id, or null (missing, unreadable, or over the budget). Also
+ * the explorer lab's open article. With `regulationId`: that merged regulation
+ * item — read only under this article, whose lock the caller has checked — is
+ * put first in the article's text, so S1 is the block the reader pressed
+ * «اشرح لي» on (a source is cut at SOURCE_TEXT_MAX). Unreadable: the article alone.
+ */
+export async function pinnedArticle(admin: ServiceClient, id: string, signal: AbortSignal, regulationId?: string): Promise<Row | null> {
   const { data, error } = await admin
     .schema("library")
     .from("articles")
@@ -570,7 +579,26 @@ export async function pinnedArticle(admin: ServiceClient, id: string, signal: Ab
     .abortSignal(signal)
     .maybeSingle();
   if (error && !signal.aborted) console.warn("[ai/retrieval] pinned article", error.code, error.message);
-  return (data as Row | null) ?? null;
+  const article = (data as Row | null) ?? null;
+  if (!article || !regulationId) return article;
+  const reg = await admin
+    .schema("library")
+    .from("article_regulations")
+    .select("ref, reg_num, text, status")
+    .eq("id", regulationId)
+    .eq("article_id", id)
+    .abortSignal(signal)
+    .maybeSingle();
+  if (reg.error && !signal.aborted) console.warn("[ai/retrieval] pinned regulation", reg.error.code, reg.error.message);
+  const row = (reg.data as Row | null) ?? null;
+  const text = stripArticleAuditNotes(row?.text).trim();
+  if (!row || !text) return article;
+  const num = str(row.reg_num).trim();
+  // The instrument's number and date stay out of the name: they are a subscriber's (T28-22).
+  const name = regulationRefForViewer(row.ref, true);
+  const head = ["النص المطلوب شرحه:", num ? `رقم ${num}` : "", name ? `${num ? "من " : ""}«${name}»` : "", isRepealed(row.status) ? "(ملغى)" : ""].filter(Boolean).join(" ");
+  const own = (stripArticleAuditNotes(article.text) || stripArticleAuditNotes(article.original_text)).trim();
+  return { ...article, text: [`${head}\n${text}`, own && `نص المادة النظامية التي يتبعها:\n${own}`].filter(Boolean).join("\n\n") };
 }
 
 /** The articles a question names, and the law to search first. */
@@ -953,7 +981,7 @@ export async function retrieveLibrary(
     const numberedP = principlesByNumber(admin, sentence, limits.principles, ctrl.signal);
 
     // Fetched once, shared by both paths.
-    const pinnedP: Promise<Row | null> = limits.laws > 0 && pin.articleId ? pinnedArticle(admin, pin.articleId, ctrl.signal) : Promise.resolve(null);
+    const pinnedP: Promise<Row | null> = limits.laws > 0 && pin.articleId ? pinnedArticle(admin, pin.articleId, ctrl.signal, pin.regulationId) : Promise.resolve(null);
 
     const trace = (t: RetrieveTrace) => {
       try {

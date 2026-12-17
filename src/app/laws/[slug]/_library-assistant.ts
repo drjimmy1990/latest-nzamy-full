@@ -130,7 +130,7 @@ export function researchOriginFromPath(path: string): typeof LIBRARY_RESEARCH_OR
  * conversation's retry mints a second key, and the page follows that one.
  */
 export async function askLibrary(
-  input: { message: string; articleId?: string | null; conversationId?: string | null; scope?: LibraryScope | null },
+  input: { message: string; articleId?: string | null; regulationId?: string | null; conversationId?: string | null; scope?: LibraryScope | null },
   currentPath: string,
   fetchImpl: typeof fetch = fetch,
   onKey?: (key: string) => void,
@@ -154,6 +154,8 @@ export async function askLibrary(
         input: {
           message: input.message,
           article_id: input.articleId ?? null,
+          // Owner v9 (OWN15-07 ب): one merged regulation item under that article («اشرح لي» on its block).
+          ...(input.articleId && input.regulationId ? { regulation_id: input.regulationId } : {}),
           law_slug: lawSlugFromPath(currentPath),
           ...(input.scope ? { scope: input.scope } : {}),
           ...(origin ? { origin } : {}),

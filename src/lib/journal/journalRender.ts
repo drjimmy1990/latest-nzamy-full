@@ -149,6 +149,13 @@ export function renderIssueHtml(input: IssueHtmlInput): string {
     );
   }
 
+  // Owner addendum of 7 Dec, confirmed in v9 (16 Dec 2026, OWN15-07 ج): the page had no way back to
+  // the journal. Links only (the page runs no script); off the paper, and never in the PDF.
+  const bar = input.forPdf
+    ? ""
+    : `<nav class="bar screen-only" aria-label="شريط المجلة"><a href="/journal">العودة إلى المجلة التشريعية</a>` +
+      (input.pdfHref ? `<a class="btn" href="${e(input.pdfHref)}">تنزيل PDF</a>` : "") +
+      `</nav>`;
   const cover = src(input.coverPath);
   const body = input.entries.length ? items : `<p>لا توجد أخبار في هذا العدد.</p>`;
   return (
@@ -174,8 +181,12 @@ export function renderIssueHtml(input: IssueHtmlInput): string {
     `ul{margin:4px 0 4px 0;padding-right:20px}` +
     `.note{font-size:13px;color:#333}` +
     `a{color:#7D5F1C}` +
+    `.bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 18px;padding:8px 14px;border-radius:12px;background:#0B3D2E}` +
+    `.bar a{color:#F6F7F5;font-size:14px;font-weight:700;line-height:28px;text-decoration:none}.bar a:hover{text-decoration:underline}` +
+    `.bar .btn{border:1px solid #C8A762;border-radius:999px;padding:0 14px;color:#f0dcab}` +
     `@media print{body{padding:0}.screen-only{display:none}}` +
     `</style></head><body><main>` +
+    bar +
     (cover ? `<img class="cover" src="${e(cover)}" alt="غلاف العدد">` : "") +
     `<header><h1>${e(input.title)}</h1><p class="period">العدد الشهري — ${e(periodLabelAr(input.periodMonth))}</p></header>` +
     notes.join("") +

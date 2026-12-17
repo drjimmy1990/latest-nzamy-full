@@ -329,7 +329,7 @@ test("article card: one box per item inside the copy wrapper, its own id, stripe
   assert.match(section, /style=\{\{ scrollMarginTop: READER_SCROLL_MARGIN_TOP \}\}/);
   assert.match(section, /onClick=\{\(\) => onRegulationItemActive\?\.\(article\.id, item\.id\)\}/);
   assert.match(section, /rounded-lg border border-s-4 \$\{colors\.stripe\}/);
-  assert.match(section, /<MD text=\{rows\[item\.index\]\?\.text \?\? ""\}/);
+  assert.match(section, /<MD text=\{textUnderName\(rows\[item\.index\]\?\.text \?\? "", item\.label\)\}/);
   // Dark mode: no remapped gray as text or border in the new boxes.
   assert.doesNotMatch(section, /(?:text|border)-gray-(?:50|100|200)\b/);
   // Without items (an older page or the regulation tab), the merged text as before.

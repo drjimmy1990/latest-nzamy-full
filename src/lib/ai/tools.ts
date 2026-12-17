@@ -223,6 +223,8 @@ export interface AiToolSpec {
     from: string;
     /** The input field naming an article to send first, whatever the searches find (L5 «اشرح لي»). */
     pinFrom?: string;
+    /** The input field naming ONE merged regulation item under that article («اشرح لي» on its block; owner v9, OWN15-07 ب). */
+    pinRegulationFrom?: string;
     /** The input field naming the law page the user is on: searched before the whole library (L5). */
     scopeFrom?: string;
     /**
@@ -476,6 +478,7 @@ export const LIBRARY_MESSAGES_PER_CONVERSATION = 30;
 /** Article ids are slugs such as `labor-law__art-80` (library.articles.id). */
 const ARTICLE_ID = /^[\p{L}\p{N}_.\-]{1,200}$/u;
 const LAW_SLUG = /^[\p{L}\p{N}_.\-]{1,200}$/u;
+const REGULATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Explicit chips override inferred intent. All four have keyword fallback. */
 export const LIBRARY_SCOPES = ["laws", "principles", "orders", "fiqh"] as const;
@@ -538,6 +541,12 @@ function libraryAssistantInput(raw: unknown): InputCheck {
   }
   if (typeof raw.article_id !== "string" || !ARTICLE_ID.test(raw.article_id)) {
     return { ok: false, error: "معرّف المادة غير صالح" };
+  }
+  // Owner v9 (OWN15-07 ب): the block «اشرح لي» was pressed on — one
+  // article_regulations row under this article, read by its id (retrieval.ts).
+  if (raw.regulation_id !== undefined && raw.regulation_id !== null && raw.regulation_id !== "") {
+    if (typeof raw.regulation_id !== "string" || !REGULATION_ID.test(raw.regulation_id)) return { ok: false, error: "معرّف مادة اللائحة غير صالح" };
+    return scoped({ message, article_id: raw.article_id, law_slug, regulation_id: raw.regulation_id });
   }
   return scoped({ message, article_id: raw.article_id, law_slug });
 }
@@ -2248,7 +2257,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     dailyLimit: 60,
     defaultMode: "off",
     // l27 P1 (owner ٥.٣): the principles it was given and did not cite are listed under «المصادر».
-    retrieval: { from: "message", pinFrom: "article_id", scopeFrom: "law_slug", laws: 6, principles: 3, limitsFor: libraryScopeLimits, keepConsulted: true },
+    retrieval: { from: "message", pinFrom: "article_id", pinRegulationFrom: "regulation_id", scopeFrom: "law_slug", laws: 6, principles: 3, limitsFor: libraryScopeLimits, keepConsulted: true },
     // Owner Q485: it explains texts; it never writes a memo or a pleading.
     // Owner ٢٢: nor a contract (referred to «محترف العقود»).
     draftingGuard: { field: "message" },

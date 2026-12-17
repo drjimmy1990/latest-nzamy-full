@@ -46,6 +46,7 @@ import { articleNumberOf } from "./_cite-status";
 import { ArticleRefsButton, ArticleRefsInline, useRefBox } from "./_ref-box";
 import { ArticleShareButton } from "./_article-share";
 import { spokenArticle } from "./_explain-greeting";
+import { regulationBlock, textUnderName, type RegulationBlockView } from "./_regulation-block";
 import { aiToolPriceText } from "@/lib/ai/toolPointsDisplay";
 import { regulationNameFromRefs } from "@/lib/library/regulationName";
 import { FOOTNOTES_HEADING } from "@/lib/library/articleFootnotes";
@@ -794,8 +795,86 @@ export function RightPanel({ article, isDark, cart, onTogglePrinciple, onToggleP
   );
 }
 
+// ─── Regulation block actions ─────────────────────────────────────────────────
+/**
+ * Owner v9 (16 Dec 2026, OWN15-07 ب): نسخ · أضف للمسودة · اشرح لي · مشاركة on
+ * EVERY merged regulation block — a box under its law article in «عرض الكل»,
+ * a card in the «التشريعات الفرعية» tab — with the article bar's own parts.
+ * Each acts on this block alone: its text, its citation, its draft entry, its
+ * link (_regulation-block.ts). A block is on the page only when the reader may
+ * read it (the server sends a locked article's rows to nobody).
+ */
+export function RegulationBlockActions({ block, containerId, lawName, isDark, isRTL = true, inDraft, onToggleDraft, onExplain, explainUsable }: {
+  block: RegulationBlockView;
+  /** The element the block's text is in, so a selection inside it is what «نسخ» copies. */
+  containerId: string;
+  lawName: string;
+  isDark: boolean;
+  isRTL?: boolean;
+  inDraft: boolean;
+  onToggleDraft: (block: RegulationBlockView) => void;
+  onExplain: (block: RegulationBlockView) => void;
+  explainUsable: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => {
+    const text = getSelectedTextWithin(containerId, block.text) || block.text;
+    const citation = buildCitation(
+      { docTitle: lawName, regulationName: block.name, regulationNum: block.regNum, status: block.repealed ? "repealed" : null },
+      isRTL,
+    );
+    copyRich(`${citation.html}<br>“${md2html(text)}”`, `${citation.plain}\n“${stripMd(text)}”`);
+    setCopied(true); setTimeout(() => setCopied(false), 1800);
+  };
+  const price = explainUsable ? aiToolPriceText("library-assistant", isRTL ? "ar" : "en") : "";
+  const explain = isRTL ? "اشرح لي" : "Explain";
+  return (
+    <div className="ms-auto flex flex-wrap items-center justify-end gap-1 sm:gap-1.5 print:hidden" onClick={(e) => e.stopPropagation()}>
+      {/* As on the article: none on repealed text; and only when the server can read this very block. */}
+      {!block.repealed && block.regulationId && (
+        <button
+          onClick={() => onExplain(block)}
+          aria-label={`${explain}: ${block.title}${price ? ` — ${price}` : ""}`}
+          title={price ? (isRTL ? `يبدأ الشرح فور الضغط، ${price}` : `Starts at once, ${price}`) : explain}
+          className={`flex items-center gap-1.5 min-h-11 sm:min-h-0 px-2.5 py-1 rounded-lg transition text-[10px] font-bold flex-shrink-0 ${isDark ? "bg-[#C8A762]/10 text-[#C8A762] hover:bg-[#C8A762]/20" : "bg-amber-50 text-amber-700 hover:bg-amber-100"}`}
+        >
+          <Sparkle size={12} weight="duotone" />
+          {explain}
+          {price && <span className="font-semibold opacity-80">· {price}</span>}
+        </button>
+      )}
+      <button
+        onClick={handleCopy}
+        aria-label={`${isRTL ? "نسخ" : "Copy"} ${block.title}`}
+        title={isRTL ? "نسخ" : "Copy"}
+        className={`min-w-11 min-h-11 inline-flex items-center justify-center p-2 rounded-lg transition flex-shrink-0 ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-slate-100 text-slate-500"}`}
+      >
+        {copied ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+      </button>
+      <ArticleShareButton
+        articleId={block.id}
+        lawName={block.place ? block.name : lawName}
+        articleLabel={block.place || block.name}
+        text={textUnderName(block.text, block.name)}
+        canImage={!block.repealed && !!block.text.trim()}
+        isDark={isDark}
+        label={`مشاركة ${block.title}`}
+      />
+      <button
+        onClick={() => onToggleDraft(block)}
+        aria-label={`${inDraft ? (isRTL ? "إزالة من المسودة:" : "Remove from draft:") : (isRTL ? "أضف للمسودة:" : "Add to draft:")} ${block.title}`}
+        aria-pressed={inDraft}
+        title={inDraft ? (isRTL ? "في المسودة — اضغط للإزالة" : "In the draft — remove") : (isRTL ? "أضف للمسودة" : "Add to draft")}
+        className={`min-w-11 min-h-11 inline-flex items-center justify-center p-2 rounded-lg transition flex-shrink-0 ${inDraft ? isDark ? "bg-emerald-900/25 text-emerald-400" : "bg-emerald-50 text-emerald-700" : isDark ? "bg-[#C8A762]/10 text-[#C8A762]" : "bg-amber-50 text-amber-600"}`}
+      >
+        <DraftToggleLabel inDraft={inDraft} size={12} />
+      </button>
+    </div>
+  );
+}
+
 // ─── Article Block ─────────────────────────────────────────────────────────────
-export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddArticle, onRemoveArticle, onAddExecReg, onRemoveExecReg, onActive, isActive, showPaywall, onExplain, explainUsable = false, isRTL = true, fontClass = "text-[13px]", isReadingMode = false, viewMode = "all", viewerHasFullAccess, showAmendmentSource = false, regulationItems, activeRegulationItem = null, onRegulationItemActive }: {
+export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddArticle, onRemoveArticle, onAddExecReg, onRemoveExecReg, onActive, isActive, showPaywall, onExplain, explainUsable = false, isRTL = true, fontClass = "text-[13px]", isReadingMode = false, viewMode = "all", viewerHasFullAccess, showAmendmentSource = false, regulationItems, activeRegulationItem = null, onRegulationItemActive, draftBlocks = "", onToggleRegulationBlock, onExplainRegulationBlock }: {
   article: LawArticle; lawName: string;
   /** The document's own kind, straight from `library.laws.type`. */
   lawType?: string;
@@ -838,6 +917,11 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
   activeRegulationItem?: string | null;
   /** A click on a box selects it and its article. Stable: the page's useCallback. */
   onRegulationItemActive?: (articleId: string, itemId: string) => void;
+  /** Owner v9 (OWN15-07 ب): this article's blocks that are in the draft (regulationBlockKeys: one string, memo-friendly). */
+  draftBlocks?: string;
+  /** Adds one block to the draft, or takes it out. Stable: the page's useCallback. */
+  onToggleRegulationBlock?: (block: RegulationBlockView) => void;
+  onExplainRegulationBlock?: (block: RegulationBlockView) => void;
 }) {
   // null = the reader has not toggled it: closed, or open when it holds a search match (below).
   const [repealedChoice, setRepealedChoice] = useState<boolean | null>(null);
@@ -867,6 +951,9 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
   const rows = useMemo(() => regulationRowsWithText(article.regulations), [article.regulations]);
   // A filter hides some of this article's rows.
   const regulationFiltered = !!regulationItems && regulationItems.length < rows.length;
+  const hasRegulationBoxes = !!regulationItems && regulationItems.length > 0;
+  // One box: its own actions do all the container's would (which stay only to take an older entry out).
+  const soleRegulationBox = regulationItems?.length === 1;
   // «أضف للمسودة» under a filter: the page stores the shown merge, not every row
   // (no filter: nothing passed — the page's own merge, exactly as before).
   const regDraft = regulationFiltered && mergedReg ? { ref: mergedReg.ref, text: mergedReg.text } : undefined;
@@ -1453,39 +1540,42 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
             )}
 
             {/*
-              «اللائحة التنفيذية» — its own labelled section after the article's
-              previous versions (owner 2026-11-07): heading + subtitle, the
-              regulation text (a shaded box, NOT collapsible), then its own
-              previous versions. Hidden in the «law» view.
+              «التشريعات الفرعية» — its own labelled section after the article's
+              previous versions (owner 2026-11-07): heading, the regulation text
+              (a shaded box, NOT collapsible), then its own previous versions.
+              Hidden in the «law» view. Owner v9 (16 Dec 2026, OWN15-07 أ)
+              replaced the title «اللائحة التنفيذية»: rules and guides are merged
+              here too, so the section carries the tab's name and each block its
+              regulation's own — the name is no longer repeated under the heading.
             */}
             {viewMode !== "law" && (mergedReg || historicRegulationDetails) && (
               <section
-                aria-label={isRTL ? "اللائحة التنفيذية" : "Executive regulation"}
+                aria-label={isRTL ? "التشريعات الفرعية" : "Subordinate legislation"}
                 className={`rounded-xl border ${isRTL ? "border-r-4" : "border-l-4"} border-[#C8A762]/60 ${isDark ? "bg-[#C8A762]/5 border-r-[#C8A762]/70" : "bg-slate-50 border-r-[#0B3D2E]/40 border-l-slate-200 border-y-slate-200"} p-4 mt-3 space-y-2`}
               >
                 <div className="flex items-start gap-1.5 pb-2 border-b border-dashed border-zinc-200/20">
                   <FileText size={14} className={`mt-0.5 flex-shrink-0 ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`} weight="duotone" />
                   <div className="min-w-0">
                     <p className={`text-[12px] font-black ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}>
-                      {isRTL ? "اللائحة التنفيذية" : "Executive regulation"}
+                      {isRTL ? "التشريعات الفرعية" : "Subordinate legislation"}
                       {mergedReg?.repealed && (
                         <span className={`ms-2 inline-block align-middle text-[10px] font-black px-1.5 py-0.5 rounded ${isDark ? "bg-red-900/30 text-red-300" : "bg-red-50 text-red-700"}`}>
                           {isRTL ? "ملغاة" : "Repealed"}
                         </span>
                       )}
                     </p>
-                    {regulationSubtitle && regulationSubtitle !== "اللائحة التنفيذية" && (
+                    {!hasRegulationBoxes && regulationSubtitle && (
                       <p className={`text-[11px] font-semibold mt-0.5 leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
                         <Hl text={regulationSubtitle} />
                       </p>
                     )}
                   </div>
-                  {!isReadingMode && mergedReg && (!isLocked || regInCart) && (
+                  {!isReadingMode && mergedReg && (!isLocked || regInCart) && (!soleRegulationBox || regInCart) && (
                     <div className="flex gap-1.5 ms-auto print:hidden">
                       <button
                         onClick={(e) => { e.stopPropagation(); handleCopyReg(); }}
-                        title={isRTL ? "نسخ اللائحة" : "Copy regulation"}
-                        aria-label={isRTL ? "نسخ اللائحة" : "Copy regulation"}
+                        title={isRTL ? "نسخ التشريعات الفرعية كلها" : "Copy all subordinate legislation"}
+                        aria-label={isRTL ? "نسخ التشريعات الفرعية كلها" : "Copy all subordinate legislation"}
                         className={`min-w-11 min-h-11 inline-flex items-center justify-center p-2 rounded-lg transition ${isDark ? "hover:bg-white/[0.06] text-zinc-500" : "hover:bg-slate-200 text-slate-600"}`}
                       >
                         {copiedReg ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
@@ -1515,6 +1605,7 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
                         {regulationItems.map((item) => {
                           const colors = regulationColorClasses(item.slot, isDark);
                           const itemActive = activeRegulationItem === item.id;
+                          const block = regulationBlock(item, rows[item.index] ?? {}, lawName);
                           return (
                             <div
                               key={item.id}
@@ -1528,8 +1619,9 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
                                   : isDark ? "border-white/[0.07]" : "border-slate-200"
                               }`}
                             >
+                              <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                               {item.label && (
-                                <p className={`mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold ${colors.text}`}>
+                                <p className={`flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] font-bold ${colors.text}`}>
                                   <span aria-hidden className={`inline-block h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
                                   <Hl text={item.label} />
                                   {item.repealed && (
@@ -1539,7 +1631,21 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
                                   )}
                                 </p>
                               )}
-                              <MD text={rows[item.index]?.text ?? ""} isDark={isDark} isRTL={isRTL} fontClass={fontClass} />
+                              {!isReadingMode && !isLocked && onToggleRegulationBlock && onExplainRegulationBlock && (
+                                <RegulationBlockActions
+                                  block={block}
+                                  containerId={item.id}
+                                  lawName={lawName}
+                                  isDark={isDark}
+                                  isRTL={isRTL}
+                                  inDraft={draftBlocks.split("\n").includes(item.id)}
+                                  onToggleDraft={onToggleRegulationBlock}
+                                  onExplain={onExplainRegulationBlock}
+                                  explainUsable={explainUsable}
+                                />
+                              )}
+                              </div>
+                              <MD text={textUnderName(rows[item.index]?.text ?? "", item.label)} isDark={isDark} isRTL={isRTL} fontClass={fontClass} />
                             </div>
                           );
                         })}

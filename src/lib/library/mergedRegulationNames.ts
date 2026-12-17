@@ -10,7 +10,7 @@
  */
 
 import { summaryForViewer } from "./legislativeEvent.ts";
-import { regulationNameOf } from "./regulationName.ts";
+import { mergedTitleOf, regulationNameOf } from "./regulationName.ts";
 
 /**
  * The names one viewer receives: non-strings, blank and repeated names dropped,
@@ -42,6 +42,19 @@ export function mergedNamesFromDetails(value: unknown, isSubscriber: boolean): s
     if (name && !out.includes(name)) out.push(name);
   }
   return out;
+}
+
+/**
+ * Owner v9 (16 Dec 2026, OWN16-21): every title the search knows one law's
+ * merged documents by — the owner's own names, then the stored refs, whatever
+ * kind of document they name (mergedTitleOf). A non-subscriber's lose the
+ * decree bracket whole, as the reader's names do (regulationRefForViewer).
+ */
+export function mergedTitlesForSearch(details: unknown, refs: unknown, isSubscriber: boolean): string[] {
+  const names = [...mergedNamesFromDetails(details, true), ...(Array.isArray(refs) ? refs : []).map(mergedTitleOf)];
+  const shown = isSubscriber ? names : names.map((name) =>
+    summaryForViewer(name.replace(/\s*\([^()]*(?:رقم|تاريخ)[^()]*\)/g, ""), false).replace(/\s+/g, " ").trim());
+  return [...new Set(shown.filter(Boolean))];
 }
 
 export function mergedNamesForViewer(value: unknown, isSubscriber: boolean): string[] {

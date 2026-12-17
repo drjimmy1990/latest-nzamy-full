@@ -3,6 +3,7 @@ import { ArticleBlock as ArticleBlockCard } from "./_article-components";
 
 export {
   PreambleBlock,
+  RegulationBlockActions,
   RightPanel,
   MD,
 } from "./_article-components";

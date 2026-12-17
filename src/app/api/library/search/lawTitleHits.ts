@@ -1,4 +1,4 @@
-import { mergedNamesForViewer, mergedNamesFromDetails } from '@/lib/library/mergedRegulationNames';
+import { mergedTitlesForSearch } from '@/lib/library/mergedRegulationNames';
 import type { createClient, createServiceClient } from '@/lib/supabase/server';
 import { LIBRARY_FTS_CONFIG } from '@/utils/normalizeArabic';
 import {
@@ -32,6 +32,8 @@ export interface LawTitleHitOptions {
   /** 'plain' → plainto_tsquery (autocomplete); undefined → raw tsquery (search). */
   ftsType?: 'plain';
   rawQuery: string;
+  /** The whole text typed, for scoring only, when `rawQuery` holds just its first words (autocomplete). */
+  phrase?: string;
   terms: readonly string[];
   max: number;
   /** Bare section code ('06'), already normalised. */
@@ -96,8 +98,7 @@ async function loadMergedNames(client: ServiceClient, subscriber: boolean): Prom
       .order('slug').range(offset, offset + 249).abortSignal(signal);
     if (error || !data) throw error ?? new Error('Missing merged titles');
     for (const row of data) {
-      const names = mergedNamesFromDetails(row.merged_regulations, subscriber);
-      for (const title of new Set([...names, ...mergedNamesForViewer(row.merged_regulation_names, subscriber)])) {
+      for (const title of mergedTitlesForSearch(row.merged_regulations, row.merged_regulation_names, subscriber)) {
         hits.push({ slug: row.slug, title, parentTitle: row.title, parentType: row.type, type: 'لائحة تنفيذية',
           section_code: row.section_code, status: row.status });
       }
@@ -220,7 +221,7 @@ export async function fetchLawTitleHitsChecked(
     }
     if (Array.isArray(s.value.data)) candidates.push(...(s.value.data as unknown as LawTitleCandidate[]));
   }
-  const hits = rankLawTitleCandidates([...candidates, ...(merged ?? [])], opts.rawQuery, opts.terms, opts.max);
+  const hits = rankLawTitleCandidates([...candidates, ...(merged ?? [])], opts.phrase ?? opts.rawQuery, opts.terms, opts.max);
   return { hits, complete: complete && merged !== null };
 }
 

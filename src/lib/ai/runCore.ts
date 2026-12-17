@@ -1530,10 +1530,11 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   // too; every way out below refunds.
   let pkgSources: PackageSource[] = [];
   if (spec.retrieval && deps.retrieve && !ctx.skipRetrieval) {
-    const { from, pinFrom, scopeFrom, limitsFor } = spec.retrieval;
+    const { from, pinFrom, pinRegulationFrom, scopeFrom, limitsFor } = spec.retrieval;
     // T14-Q485: the type chips choose the limits; no chip → the tool's own.
     const limits = limitsFor?.(checked.input) ?? { laws: spec.retrieval.laws, principles: spec.retrieval.principles };
     const pinned = pinFrom ? checked.input[pinFrom] : null;
+    const pinnedRegulation = pinRegulationFrom ? checked.input[pinRegulationFrom] : null;
     const scope = scopeFrom ? checked.input[scopeFrom] : null;
     let question = documentQuestion(spec.id, checked.input, String(checked.input[from] ?? ""));
     // l27 P0 (owner item ٢): facts only in the files were searched with the branch
@@ -1556,6 +1557,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     const pin: RetrievalPin = {
       question,
       ...(typeof pinned === "string" && pinned ? { articleId: pinned } : {}),
+      ...(typeof pinnedRegulation === "string" && pinnedRegulation ? { regulationId: pinnedRegulation } : {}),
       ...(typeof scope === "string" && scope ? { lawSlug: scope } : {}),
     };
     const searchSeedText = followUpSearchText(history, question, spec.conversation?.chat === true);

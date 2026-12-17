@@ -17,6 +17,8 @@ import { libraryAiAccessCopy } from "@/lib/ai/libraryAiAccessCopy";
 import { aiToolPriceText } from "@/lib/ai/toolPointsDisplay";
 import LibraryPointsLowNotice from "@/components/library/LibraryPointsLowNotice";
 import { explainRequest, explainSubtitle, spokenArticle } from "./_explain-greeting";
+import { regulationExplainRequest, type RegulationBlockView } from "./_regulation-block";
+import { stripMarkdownMarks } from "@/lib/text/stripMarkdownMarks";
 import { explainSession, explainSessionKey, saveExplainSession, type ExplainSession } from "./_explain-session";
 import { asCitations, CitedText, SourceList, type Citation } from "@/components/ai/CitedAnswer";
 import { useUser } from "@/hooks/useUser";
@@ -344,11 +346,19 @@ function ExplainToolGate({ onAnswer }: { onAnswer: (access: ToolAccess) => void 
  * opens the window and in the window's header. A refusal the server gives
  * before any charge (tier, points, lock) is shown as it comes.
  */
-export function ArticleExplainModal({ article, isDark, onClose, isRTL = true, lawName }: { article: LawArticle; isDark: boolean; onClose: () => void; isRTL?: boolean; lawName?: string }) {
+export function ArticleExplainModal({ article, isDark, onClose, isRTL = true, lawName, block = null }: {
+  article: LawArticle; isDark: boolean; onClose: () => void; isRTL?: boolean; lawName?: string;
+  /**
+   * Owner v9 (OWN15-07 ب): «اشرح لي» of one merged regulation block. The
+   * window, the request, the kept answer and the server's first source are
+   * then the block's; `article` is the law article it hangs from.
+   */
+  block?: RegulationBlockView | null;
+}) {
   const user = useUser();
   const [input, setInput] = useState("");
   const [msgs, setMsgs]   = useState<AIMessage[]>([]);
-  const subtitle = explainSubtitle(article.title, lawName);
+  const subtitle = block?.place ? block.name : explainSubtitle(block ? null : article.title, lawName);
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const conversationRef = useRef<string | null>(null);
@@ -365,7 +375,7 @@ export function ArticleExplainModal({ article, isDark, onClose, isRTL = true, la
   // l16 review: the last answer per article is kept for the session
   // (_explain-session.ts) — a re-opening shows it, and a window closed while a
   // question runs gets its answer on the next opening. No new charge.
-  const sessionKey = signedIn ? explainSessionKey(user.userId, article.id) : null;
+  const sessionKey = signedIn ? explainSessionKey(user.userId, block?.id ?? article.id) : null;
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -421,7 +431,7 @@ export function ArticleExplainModal({ article, isDark, onClose, isRTL = true, la
       // follow-up in this window carries its conversation (the server adds the
       // last six turns).
       const answer = await askLibrary(
-        { message: query, articleId: article.id, conversationId: conversationRef.current },
+        { message: query, articleId: article.id, regulationId: block?.regulationId ?? null, conversationId: conversationRef.current },
         window.location.pathname + window.location.search,
       );
       if (answer.conversationId) conversationRef.current = answer.conversationId;
@@ -492,7 +502,7 @@ export function ArticleExplainModal({ article, isDark, onClose, isRTL = true, la
       setMsgs([{ role: "ai", text: `${copy.title}\n${copy.body}`, ...(copy.action ? { action: copy.action } : {}) }]);
       return;
     }
-    void handleSend(explainRequest({ num: article.num, articleTitle: article.title, lawName, isRTL }));
+    void handleSend(block ? regulationExplainRequest(block, isRTL) : explainRequest({ num: article.num, articleTitle: article.title, lawName, isRTL }));
     // handleSend reads only refs and setters besides the article: the effect keys on the gate.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.loading, user.isLoggedIn, usable]);
@@ -508,7 +518,7 @@ export function ArticleExplainModal({ article, isDark, onClose, isRTL = true, la
             <Sparkle size={20} weight="duotone" className="text-[#C8A762]" />
           </div>
           <div className="flex-1 mt-0.5 min-w-0">
-            <p className={`text-[14px] font-bold ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>{isRTL ? "اشرح لي" : "Explain"} — {isRTL ? spokenArticle(article.num) : article.num}</p>
+            <p className={`text-[14px] font-bold ${isDark ? "text-zinc-100" : "text-zinc-800"}`}>{isRTL ? "اشرح لي" : "Explain"} — {block ? block.place || block.name : isRTL ? spokenArticle(article.num) : article.num}</p>
             {subtitle && <p className={`text-[11px] mt-0.5 line-clamp-1 ${isDark ? "text-zinc-500" : "text-slate-500"}`}>{subtitle}</p>}
             {usable === true && (
               <p className={`text-[10.5px] mt-0.5 ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
@@ -525,8 +535,8 @@ export function ArticleExplainModal({ article, isDark, onClose, isRTL = true, la
         {/* Chat */}
         <div className={`flex-1 min-h-0 overflow-y-auto p-4 space-y-3 ${isDark ? "bg-black/20" : "bg-slate-50/50"}`}>
           <div className={`p-3 rounded-xl border text-[11px] leading-relaxed mb-4 ${isDark ? "border-[#C8A762]/20 bg-[#C8A762]/5 text-[#C8A762]/80" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
-            <p className="font-bold mb-1 opacity-80 border-b border-current pb-1 inline-block">{isRTL ? "نص المادة للاختصار:" : "Article text excerpt:"}</p>
-            <p className="line-clamp-3 mt-1.5">{article.text}</p>
+            <p className="font-bold mb-1 opacity-80 border-b border-current pb-1 inline-block">{block ? (isRTL ? "النص المطلوب شرحه:" : "Text to explain:") : isRTL ? "نص المادة للاختصار:" : "Article text excerpt:"}</p>
+            <p className="line-clamp-3 mt-1.5">{block ? stripMarkdownMarks(block.text) : article.text}</p>
           </div>
 
           {msgs.map((m, i) => (
