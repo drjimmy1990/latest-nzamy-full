@@ -1,0 +1,158 @@
+/**
+ * founderPlanCards.test.ts — release 30 track A, item 7 (owner v9, file 10
+ * §2–4): the client and company founder cards, their landing button, and the
+ * choice kept through sign-in, sign-up and checkout.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import { FOUNDER_PLAN_CAMPAIGN_IDS, type FounderPlanCampaignId } from "../membership/founderCampaigns.ts";
+import { nextFromSearch, signupFormForNext, signupHrefForNext } from "../auth/signupNext.ts";
+import { checkoutCarry } from "../payments/checkoutCarry.ts";
+import { parseCheckoutQuery } from "../payments/checkoutView.ts";
+import {
+  FOUNDER_PLAN_CARDS,
+  founderPlanCheckoutPath,
+  founderPlanCta,
+  founderPlanFromNext,
+  founderPlanOffersFromApi,
+  founderPlanOffersToApi,
+  founderPlanSeatsLine,
+  type FounderPlanCtaState,
+} from "./founderPlanCards.ts";
+
+const CLIENT = "client-founder-2026" as const;
+const COMPANY = "business-founder-2026" as const;
+const ON = { disabled: false, provider: "moyasar", loading: false };
+const src = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const open = { state: "open", seatsLeft: 9, capacity: 9, endsOn: "2027-01-25" } as const;
+const base: FounderPlanCtaState = { offer: open, sessionLoading: false, signedIn: true, userType: "individual", member: false, gateway: ON };
+const cta = (id: FounderPlanCampaignId, over: Partial<FounderPlanCtaState> = {}) => founderPlanCta(id, { ...base, ...over });
+
+test("the prices: before VAT, the VAT, the total, and what they replace (file 10 §0)", () => {
+  const c = FOUNDER_PLAN_CARDS[CLIENT];
+  assert.deepEqual([c.priceAr, c.vatAr, c.totalAr, c.referenceAr, c.referenceTotalAr], ["٢٩٦", "٤٤٫٤٠", "٣٤٠٫٤٠", "٣٦٥", "٤١٩٫٧٥"]);
+  const b = FOUNDER_PLAN_CARDS[COMPANY];
+  assert.deepEqual([b.priceAr, b.vatAr, b.totalAr, b.referenceAr], ["٢١٬٠٩٦", "٣٬١٦٤٫٤٠", "٢٤٬٢٦٠٫٤٠", "٢٤٬٩٨٨"]);
+  assert.match(src("constants/pricing/pricing.companies.ts"), /id: "biz-sm-pro", name: "احترافية"[^}]*priceYearly: "٢٤,٩٨٨"/, "the reference is the public price of the same plan");
+  assert.equal(c.titleAr, "باقة العميل المؤسس — نظامي");
+  assert.equal(b.titleAr, "باقة الشركة المؤسسة — نظامي");
+  assert.deepEqual([c.badgeAr, b.badgeAr], ["عميل مؤسس", "شركة مؤسسة"]);
+  assert.deepEqual([c.audience, b.audience], ["individuals", "companies"]);
+  assert.deepEqual([c.href, b.href], ["/founder/client", "/founder/business"]);
+});
+
+test("the copy: what the year gives, the 15 %, the continuity; nothing that is not built, nothing from the old offer", () => {
+  const all = [...FOUNDER_PLAN_CAMPAIGN_IDS.map((id) => JSON.stringify(FOUNDER_PLAN_CARDS[id])), src("app/founder/client/page.tsx"), src("app/founder/business/page.tsx"), src("app/founder/_components/FounderPlanLanding.tsx")].join("\n");
+  const shown = all.split("\n").filter((l) => !/^\s*(\*|\/\*|\/\/|\{\/\*)/.test(l)).join("\n");
+  for (const old of ["الحماية القانونية", "١٢ استشارة", "12 استشارة", "١٠ آلاف", "10 آلاف", "٩٠ يوماً", "90 يوماً", "٢٣ ديسمبر", "23 ديسمبر", "ربعي", "QR", "بروشور"]) assert.ok(!shown.includes(old), old);
+  for (const word of ["تأمين", "تغطية", "تعويض", "n8n", "SQL"]) assert.ok(!shown.includes(word), word);
+  const c = FOUNDER_PLAN_CARDS[CLIENT].benefitsAr.join("\n");
+  assert.match(c, /٦٠ سؤالاً/);
+  assert.match(c, /٥ عقود مبسّطة .*\(قيد التفعيل\)/, "the simplified drafter is still «قيد التفعيل» on /pricing");
+  assert.match(c, /دون نصوص المواد/);
+  assert.match(c, /محامٍ مرخّص/);
+  const b = FOUNDER_PLAN_CARDS[COMPANY].benefitsAr.join("\n");
+  assert.match(b, /إدارة قانونية/);
+  assert.match(b, /ورشة تهيئة/);
+  for (const id of FOUNDER_PLAN_CAMPAIGN_IDS) {
+    assert.match(FOUNDER_PLAN_CARDS[id].benefitsAr.join("\n"), /خصم ١٥٪ قبل الضريبة/);
+    assert.match(FOUNDER_PLAN_CARDS[id].continuityAr, /٧ أيام/);
+    assert.match(FOUNDER_PLAN_CARDS[id].continuityAr, /لا تعود/);
+  }
+});
+
+test("the offer from the server: only a known open state sells; a failed read is not an ended campaign", () => {
+  const seats = (state: string, left = 3) => ({ campaignId: CLIENT, state, capacity: 496, active: 1, reserved: 0, seatsLeft: left, testSeats: 4, lapsed: 0, manual: 1, startsOn: "2026-12-17", endsOn: "2027-01-25" });
+  const body = founderPlanOffersToApi({ [CLIENT]: seats("open"), [COMPANY]: { ...seats("full", 0), campaignId: COMPANY } } as never);
+  assert.deepEqual(body.plans?.[CLIENT], { state: "open", seatsLeft: 3, capacity: 496, endsOn: "2027-01-25" }, "no internal count leaves the server");
+  const read = founderPlanOffersFromApi(JSON.parse(JSON.stringify(body)));
+  assert.equal(read[CLIENT].state, "open");
+  assert.equal(read[COMPANY].state, "full");
+  for (const bad of [null, {}, { plans: null }, { plans: { [CLIENT]: { state: "sale" } } }, { plans: { [CLIENT]: { state: "open", seatsLeft: 0, capacity: 9 } } }]) {
+    assert.equal(founderPlanOffersFromApi(bad)[CLIENT].state, "unavailable", JSON.stringify(bad));
+  }
+  assert.equal(founderPlanSeatsLine(read[CLIENT]), "المقاعد المتبقية: ٣ من ٤٩٦");
+  assert.equal(founderPlanSeatsLine(read[COMPANY]), null);
+});
+
+test("the button: a closed, paused, full or over sale says so and never sells", () => {
+  for (const [state, words] of [["full", /اكتملت المقاعد/], ["ended", /انتهى العرض/], ["pre", /لم يبدأ/], ["paused", /متوقف مؤقتاً/], ["closed", /غير متاح/], ["unavailable", /تعذّر/]] as const) {
+    for (const signedIn of [true, false]) {
+      const c = cta(CLIENT, { offer: { ...open, state }, signedIn });
+      assert.equal(c.kind, "closed", state);
+      assert.match(c.labelAr, words);
+      assert.equal("href" in c, false);
+    }
+  }
+  assert.equal(cta(CLIENT, { offer: null }).kind, "loading");
+  assert.equal(cta(CLIENT, { offer: { ...open, state: "full" }, member: true }).kind, "member", "his status, whatever the sale does");
+  assert.equal(cta(CLIENT, { gateway: { disabled: true, provider: null, loading: false } }).kind, "closed");
+  assert.equal(cta(CLIENT, { gateway: { ...ON, loading: true } }).kind, "loading");
+  assert.equal(cta(CLIENT, { member: "loading" }).kind, "loading");
+});
+
+test("the button: guest, the wrong account type, the buyer", () => {
+  const guest = cta(CLIENT, { signedIn: false, userType: null });
+  assert.equal(guest.kind, "guest");
+  for (const t of ["corporate", "lawyer", "firm", "provider", "micro", null]) {
+    const c = cta(CLIENT, { userType: t });
+    assert.equal(c.kind, "closed", String(t));
+    assert.match(c.labelAr, /حسابات الأفراد/);
+  }
+  assert.match(cta(COMPANY).labelAr, /حسابات الشركات/);
+  const buy = cta(COMPANY, { userType: "corporate" });
+  assert.equal(buy.kind, "checkout");
+  assert.equal(buy.kind === "checkout" && buy.href, founderPlanCheckoutPath(COMPANY));
+});
+
+test("campaign and returnTo survive sign-in, sign-up and checkout, whole", () => {
+  for (const id of FOUNDER_PLAN_CAMPAIGN_IDS) {
+    const path = founderPlanCheckoutPath(id);
+    const card = FOUNDER_PLAN_CARDS[id];
+    const url = new URL(path, "https://x.invalid");
+    assert.deepEqual([...url.searchParams], [["item", id], ["billing", "yearly"], ["campaign", id], ["returnTo", card.href]]);
+    assert.equal(parseCheckoutQuery(id, "yearly").ok, true);
+    const c = cta(id, { signedIn: false });
+    assert.ok(c.kind === "guest");
+    // the sign-in link, and the sign-up form of the one account type the plan is sold to
+    const login = new URL(c.href, "https://x.invalid");
+    assert.equal(login.pathname, "/login");
+    assert.equal(nextFromSearch(login.search), path);
+    const register = new URL(c.registerHref, "https://x.invalid");
+    assert.equal(register.pathname, "/register/client");
+    assert.equal(register.searchParams.get("type"), id === CLIENT ? "individual" : "company");
+    assert.equal(nextFromSearch(register.search), path);
+    assert.equal(signupHrefForNext(path), c.registerHref);
+    assert.deepEqual(signupFormForNext(path), { form: "client", type: id === CLIENT ? "individual" : "company" });
+    // /checkout reads them back and writes them into its own sign-in redirect
+    assert.deepEqual(checkoutCarry({ campaign: id, returnTo: card.href }), { campaign: id, returnTo: card.href, query: `&campaign=${id}&returnTo=${encodeURIComponent(card.href)}` });
+  }
+  assert.equal(founderPlanFromNext(founderPlanCheckoutPath(CLIENT)), CLIENT);
+  for (const other of [null, "/checkout?item=ind-ai&billing=yearly", "/founder/client", "https://x.example/checkout?item=client-founder-2026"]) assert.equal(founderPlanFromNext(other), null);
+});
+
+test("returnTo stays on this site, and never opens a sign-in page or another checkout", () => {
+  for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "/\t/evil.example", "javascript:alert(1)", "/login?next=/x", "/register", "/checkout?item=ind-ai", "/verify-phone", "", undefined, ["/founder/client", "/x"], `/${"a".repeat(400)}`]) {
+    assert.deepEqual(checkoutCarry({ returnTo: bad as never }), { campaign: null, returnTo: null, query: "" }, String(bad));
+  }
+  for (const bad of ["a b", "<x>", "x".repeat(80), "a&b=c"]) assert.equal(checkoutCarry({ campaign: bad }).campaign, null, bad);
+  const page = src("app/checkout/page.tsx");
+  assert.match(page, /const carry = checkoutCarry\(sp\);/);
+  assert.match(page, /\$\{carry\.query\}`;/, "the sign-in redirect keeps them");
+  assert.doesNotMatch(page, /carry\.campaign/, "the campaign in a link decides nothing: the item does");
+});
+
+test("the pages, the route and the sign-up step", () => {
+  for (const p of ["client", "business"]) {
+    const page = src(`app/founder/${p}/page.tsx`);
+    assert.match(page, /buildMetadata\(/);
+    assert.match(page, new RegExp(`path: "/founder/${p}"`));
+    assert.match(src("app/sitemap.ts"), new RegExp(`url: "/founder/${p}"`));
+  }
+  const route = src("app/api/v1/campaigns/founder-plans/route.ts");
+  assert.match(route, /force-dynamic/);
+  assert.match(route, /readFounderPlanSeats\(/);
+  assert.match(src("app/register/client/page.tsx"), /founderPlanFromNext\(/, "the plans step says the founder choice is kept");
+});

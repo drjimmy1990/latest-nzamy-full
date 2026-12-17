@@ -21,12 +21,8 @@ import { manualAnswer, parseManualGrant, parseManualRevoke } from "@/lib/members
 
 export const dynamic = "force-dynamic";
 
-async function superAdmin() {
-  const gate = await requireStaff("settings.write");
-  if (!gate.ok) return gate;
-  if (gate.role !== "super_admin") return { ok: false as const, response: NextResponse.json({ error: STAFF_ONLY_AR }, { status: 403 }) };
-  return gate;
-}
+/** settings.write is not enough here: the owner names the super admin alone. */
+const notSuperAdmin = () => NextResponse.json({ error: STAFF_ONLY_AR }, { status: 403 });
 
 async function answer(call: PromiseLike<{ data: unknown; error: { code?: string } | null }>) {
   const { data, error } = await call;
@@ -37,8 +33,9 @@ async function answer(call: PromiseLike<{ data: unknown; error: { code?: string 
 
 export async function POST(request: NextRequest) {
   try {
-    const gate = await superAdmin();
+    const gate = await requireStaff("settings.write");
     if (!gate.ok) return gate.response;
+    if (gate.role !== "super_admin") return notSuperAdmin();
     const parsed = parseManualGrant(await request.json().catch(() => null));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     const account = parsed.userId ? { ok: true as const, userId: parsed.userId } : await userIdByEmail(parsed.email ?? "");
@@ -66,8 +63,9 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const gate = await superAdmin();
+    const gate = await requireStaff("settings.write");
     if (!gate.ok) return gate.response;
+    if (gate.role !== "super_admin") return notSuperAdmin();
     const parsed = parseManualRevoke(await request.json().catch(() => null));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     const service = await createServiceClient();

@@ -94,7 +94,7 @@ test("the routes: staff read, settings.write to change, the super admin alone fo
   assert.match(plans, /founderCapacityFloorIssue\(/);
   assert.match(plans, /action: "founder_plan_sale_updated"/);
   const manual = code("app/api/v1/admin/founder/plans/manual/route.ts");
-  assert.equal(manual.match(/gate\.role !== "super_admin"/g)?.length, 1, "one gate, shared by both methods");
+  assert.equal(manual.match(/gate\.role !== "super_admin"/g)?.length, 2, "both methods, after requireStaff");
   assert.match(manual, /founder_manual_grant/);
   assert.match(manual, /founder_manual_revoke/);
   assert.match(manual, /p_actor: gate\.userId/);

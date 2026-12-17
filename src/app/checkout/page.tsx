@@ -54,6 +54,7 @@ import {
 import { FOUNDER_TERMS_VERSION } from "@/lib/founder/founderTerms";
 import { isFounderPlanCampaignId } from "@/lib/membership/founderCampaigns";
 import { founderPlanCheckoutOpen, readFounderPlanSeats } from "@/lib/membership/founderPlanSale";
+import { checkoutCarry } from "@/lib/payments/checkoutCarry";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
 import { libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, GATED_LIBRARY_PLAN_REFS } from "@/lib/library/pointsGate";
@@ -161,7 +162,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // (12-11): the form writes an accepted code here and takes a removed or
   // used one out (checkoutCouponUrl.ts), so a refresh keeps the box as it was.
   const initialCoupon = normalizeCouponCode(typeof sp.coupon === "string" ? sp.coupon : null);
-  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}`;
+  // Owner v9 (16 Dec 2026, file 10 §4): the campaign's name and the page he came from, kept through the sign-in redirect
+  const carry = checkoutCarry(sp);
+  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}${carry.query}`;
 
   const supabase = await createClient();
   const {
@@ -222,7 +225,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   if (isFounderPlan(item) && isFounderPlanCampaignId(item.founderCampaign)) {
     const sale = await readFounderPlanSeats(await createServiceClient());
     const closed = sale.ok ? !founderPlanCheckoutOpen(sale.seats[item.founderCampaign].state) : sale.missing;
-    if (closed) return <Notice title={FOUNDER_CLOSED_AR} />;
+    if (closed) return <Notice title={FOUNDER_CLOSED_AR} action={carry.returnTo ? { href: carry.returnTo, label: "العودة إلى صفحة العرض" } : null} />;
   }
   // l16 (A-16 / A-17): an independent consultant is refused the office plans
   // before the card form loads — the POST's rule (checkoutCore step 2c), and a
@@ -521,6 +524,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             سياسة الاسترداد
           </Link>
         </p>
+        {carry.returnTo ? (
+          <Link href={carry.returnTo} className="mt-4 inline-flex min-h-[44px] items-center text-sm font-bold text-[#0B3D2E] underline underline-offset-4 dark:text-[#C8A762]">
+            العودة إلى الصفحة السابقة
+          </Link>
+        ) : null}
         </HideWhenActivated>
         </CheckoutActivationProvider>
       </section>

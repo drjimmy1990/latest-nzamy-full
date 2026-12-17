@@ -387,6 +387,11 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "founder/orders/[id]/activate/route.ts", method: "POST", action: "settings.write", logs: 1 },
   // l7 decision 3: «تحرير المقاعد التجريبية» (founder_revoke per test seat, one audit row)
   { file: "founder/test-seats/route.ts", method: "POST", action: "settings.write", logs: 1 },
+  // r30 (owner v9, 16 Dec 2026): the client / company founder campaigns' pause, seats and dates
+  { file: "founder/plans/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
+  // settings.write AND role super_admin (founderPlansAdmin.test.ts); the database functions write the audit row themselves (20270119_10)
+  { file: "founder/plans/manual/route.ts", method: "POST", action: "settings.write", logs: 0 },
+  { file: "founder/plans/manual/route.ts", method: "DELETE", action: "settings.write", logs: 0 },
   // S6-T7 (R18): an admin edits one client-catalogue price row (one audited update)
   { file: "pricing-catalog/[serviceId]/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   // Legal GraphRAG admin controls: switch_model, trigger_sync, set_feqh_vectors (3 audited arms)
