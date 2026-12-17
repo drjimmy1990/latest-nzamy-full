@@ -846,11 +846,24 @@ function LawSystemPageContent() {
   // or «النظام فقط», never a linked file (the header's «تشريعات مرتبطة (N)»
   // lists those). null = no row.
   const arrivalRegulation = searchParams?.get("regulation") ?? "";
+  const arrivalTarget = useMemo(
+    () => mergedSelection(arrivalRegulation, regOptions, law?.title ?? ""),
+    [arrivalRegulation, regOptions, law],
+  );
+  // Owner v9 (16 Dec 2026, OWN16-21): a merged document opened by its name
+  // opens at its first article, not at the first coloured word of the search.
+  const arrivalInstrument = arrivalTarget?.kind === "merged"
+    ? law?.regulationInstruments?.findIndex((i) => i.ref === arrivalTarget.key) ?? -1
+    : -1;
+  const arrivalCard = arrivalInstrument >= 0 ? regulationCardId(arrivalInstrument, 0) : null;
   useEffect(() => {
-    const target = mergedSelection(arrivalRegulation, regOptions);
-    setSelectedRegName(target?.kind === "merged" ? target.key : null);
-    if (target?.kind === "locked") setShowPaywall(true);
-  }, [arrivalRegulation, regOptions]);
+    // One stored article by article (`part`) has no one chip to choose: the tab stays whole.
+    setSelectedRegName(arrivalTarget?.kind === "merged" && !arrivalTarget.part ? arrivalTarget.key : null);
+    if (arrivalTarget?.kind === "locked") setShowPaywall(true);
+    if (!arrivalCard) return;
+    const jump = window.setTimeout(() => jumpToReaderAnchor(isScrolling, arrivalCard), 80);
+    return () => window.clearTimeout(jump);
+  }, [arrivalTarget, arrivalCard]);
   const regBarOptions = useMemo(() => subLegislationBarOptions(viewMode, regOptions), [viewMode, regOptions]);
   // Each chip's dot: its instrument's colour (a locked one has no key: no dot).
   const regOptionDot = useCallback(
@@ -1571,7 +1584,7 @@ function LawSystemPageContent() {
               partial={viewerHasFullAccess === false && allArticles.some(a => !a.free)}
               className="sticky top-28 z-20 print:hidden"
             />
-            <ReaderArrivalScroll query={arrivalQuery} deps={[law, viewMode]} />
+            <ReaderArrivalScroll query={arrivalCard ? "" : arrivalQuery} deps={[law, viewMode]} />
 
             {/* Preamble */}
             <PreambleBlock

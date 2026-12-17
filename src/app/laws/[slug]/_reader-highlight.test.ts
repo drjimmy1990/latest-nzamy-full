@@ -66,7 +66,8 @@ test("arrival scroll: the #hash target first, else the first mark", () => {
   assert.ok(hashAt > 0 && markAt > hashAt, "the hash target is tried before the first mark");
   assert.match(body, /const hl = useHighlight\(\);/);
   assert.match(body, /if \(done\.current\) return;/);
-  assert.match(page, /<ReaderArrivalScroll query=\{arrivalQuery\}/);
+  // Owner v9 (OWN16-21): a merged document opened by its name opens at its first article instead.
+  assert.match(page, /<ReaderArrivalScroll query=\{arrivalCard \? "" : arrivalQuery\}/);
 });
 
 test("anchors land below the sticky colour bar (its live height is in the scroll margin)", () => {
