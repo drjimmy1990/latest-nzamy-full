@@ -256,7 +256,7 @@ export async function POST(request: NextRequest) {
           Boolean(user.email_confirmed_at) && (await freeQuestionStatusWith(admin, userId)).available,
         // Owner ق٢٦-٦ (batch l19) / owner v9 (16 Dec 2026, 20270117_10): the ind-ai
         // fair use of his subscription year (60 questions + 5 works); a counter that cannot answer
-        // fails open for a subscriber read directly (planAllowance.ts).
+        // refuses the run, uncharged (fail closed, QA13-13: planAllowance.ts).
         planAllowance: (userId, kind) => planAllowanceStateWith(admin, userId, kind),
         // GraphRAG only behind NZAMY_GRAPH_RAG=on (graphRagSwitch): off, the
         // run never embeds the question and never calls the graph.

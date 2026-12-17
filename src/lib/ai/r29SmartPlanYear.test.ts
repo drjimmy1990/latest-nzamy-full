@@ -61,6 +61,20 @@ test("OWN16-09: the lines a subscriber reads speak of his subscription year, not
   assert.match(tier, /ضمن حصتهم السنوية أولاً/);
 });
 
+test("QA13-13: the refusal says nothing was charged and to try again; no fail-open path is left", () => {
+  assert.equal(PLAN_ALLOWANCE_COPY.unavailable, "تعذّر التحقق من رصيد باقتك الذكية الآن، ولم تُخصم أي نقاط. حاول مرة أخرى بعد قليل.");
+  for (const rel of ["./planAllowance.ts", "./runCore.ts"]) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /state: "degraded"|=== "degraded"/, rel);
+    assert.doesNotMatch(src, /p_price: 0 \}/, `${rel}: no start at a price the caller forced to 0`);
+  }
+  // while the counter is silent the screen is given neither a count nor a shortfall it cannot vouch for
+  assert.match(read("../../app/api/v1/ai/points-standing/route.ts"), /if \(state\.state === "unavailable"\) return NextResponse\.json\(\{ short: false \}, \{ headers: NO_STORE \}\);/);
+  // both pages show the server's message for a code they do not know
+  assert.match(read("../../app/ai/assistant/_QuickAnswerMode.tsx"), /quickAnswerRefusalText\(run\.code\) \?\? run\.error/);
+  assert.match(read("../../app/ai/simple-contract/_components/SimpleContractTool.tsx"), /\{run\.error\}/);
+});
+
 test("OWN16-09: every ind-ai card and table says 60 + 5 a subscription year; no monthly allowance is left", () => {
   for (const rel of ["../../constants/pricing/pricing.individuals.ts", "../pricing/plans.ts"]) {
     const text = read(rel);

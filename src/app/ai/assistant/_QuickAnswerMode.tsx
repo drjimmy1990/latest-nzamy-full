@@ -245,7 +245,7 @@ function QuickAnswerTool() {
         {run.phase === "error" && run.error && !libraryRefusal && (
           <p role="alert" className={`text-[12px] leading-relaxed ${isDark ? "text-red-400" : "text-red-600"}`}>
             {quickAnswerRefusalText(run.code) ?? run.error}
-            {/* ق٢٦-٦ (l19): the plan's questions of this month are used and the points do not cover one. */}
+            {/* ق٢٦-٦ (l19): the plan's questions of this subscription year are used and the points do not cover one. */}
             {run.code === "plan_allowance_used" && (
               <>
                 {" "}

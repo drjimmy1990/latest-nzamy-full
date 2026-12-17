@@ -28,13 +28,15 @@
  * points, not only to the subscriber (quickAnswerOpensFor below, used by the
  * run route's tier opener); a subscriber's 60 a year are spent first.
  *
- * FAIL-OPEN (the owner's rule: a paying subscriber is never refused because
- * the counter broke): when the counter cannot answer — the SQL not run yet, a
- * read error, the start function failing with anything but its own two
- * refusals — and the app has read the subscriber's ind-ai row DIRECTLY, the
- * run starts at price 0, UNCOUNTED, and the server logs it. If even that
- * direct read fails, nothing is known: the normal path (points) applies, as
- * before this batch. The tool's daily limit still bounds an outage.
+ * FAIL CLOSED (owner v9, 16 Dec 2026, QA13-13 — it replaces the l19 rule that
+ * started the run free and uncounted): when the counter cannot answer — the SQL
+ * not run yet, a read error, the start function failing with anything but its
+ * own refusals — the run is refused (503 plan_allowance_unavailable): nothing
+ * is started, counted or charged, and the subscriber is asked to try again.
+ * Never the points path either: he would pay for a question his plan includes.
+ * Only an account the app reads DIRECTLY as holding no ind-ai row goes the
+ * normal way (points), so a broken counter never stops a non-subscriber; if
+ * even that read fails he may be a subscriber, and the run is refused too.
  *
  * Pure (type-only Supabase import), so `node --test` runs it.
  */
@@ -69,14 +71,14 @@ export function quickAnswerOpensFor(userType: unknown, toolId: unknown): boolean
 }
 
 export type PlanAllowanceState =
-  /** not an active ind-ai subscriber (or nothing could be read): the normal path */
+  /** not an active ind-ai subscriber: the normal path */
   | { state: "none" }
   /** uses left this subscription year */
   | { state: "left"; left: number; limit: number }
   /** this year's allowance is used: the normal price in points */
   | { state: "used"; limit: number }
-  /** an ind-ai subscriber read directly while the counter could not answer: fail open */
-  | { state: "degraded" };
+  /** the counter could not answer and he is, or may be, an ind-ai subscriber: the run is refused (fail closed) */
+  | { state: "unavailable" };
 
 const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
@@ -93,9 +95,9 @@ export function planAllowanceStateFrom(data: unknown, kind: PlanAllowanceKind): 
 
 /**
  * Is `userId` an active, unexpired ind-ai subscriber? Read straight from
- * subscriptions (the same rule as public.ind_ai_plan_active), for the
- * fail-open path (since ٢٥١ the quick answer's tier opener needs no plan:
- * quickAnswerOpensFor). null = could not read.
+ * subscriptions (the same rule as public.ind_ai_plan_active), for the moment
+ * the counter cannot answer (since ٢٥١ the quick answer's tier opener needs no
+ * plan: quickAnswerOpensFor). null = could not read.
  */
 export async function indAiPlanActiveWith(admin: SupabaseClient, userId: string, now: Date = new Date()): Promise<boolean | null> {
   try {
@@ -125,7 +127,8 @@ export async function indAiPlanActiveWith(admin: SupabaseClient, userId: string,
 
 /**
  * The allowance for one run of `kind`: the counter's answer, else (it could
- * not answer) `degraded` for a subscriber read directly, else `none`.
+ * not answer) `none` for an account read directly as no subscriber, else
+ * `unavailable` (a subscriber, or nothing could be read).
  */
 export async function planAllowanceStateWith(
   admin: SupabaseClient,
@@ -145,7 +148,7 @@ export async function planAllowanceStateWith(
   } catch (err) {
     console.error("[ai] ai_plan_allowance_status threw:", (err as { name?: unknown } | null)?.name ?? "error");
   }
-  return (await indAiPlanActiveWith(admin, userId, now)) === true ? { state: "degraded" } : { state: "none" };
+  return (await indAiPlanActiveWith(admin, userId, now)) === false ? { state: "none" } : { state: "unavailable" };
 }
 
 /** The start function's own refusals: the run goes the normal way (points). */
@@ -184,5 +187,7 @@ export const PLAN_ALLOWANCE_COPY = {
     kind === "question"
       ? `استنفدت أسئلة باقتك الذكية في سنة اشتراكك (الحد السنوي: ${ar(limit)}، ولا يُرحَّل)، ورصيد نقاطك لا يكفي لهذا السؤال. يتجدد الرصيد مع بداية السنة التالية عند تجديد الاشتراك، ويمكنك الآن شحن رصيدك بباقة ١٠٠ أو ٢٥٠ نقطة.`
       : `استنفدت العقود المبسّطة في باقتك الذكية في سنة اشتراكك (الحد السنوي: ${ar(limit)}، ولا يُرحَّل)، ورصيد نقاطك لا يكفي لهذه العملية. يتجدد الرصيد مع بداية السنة التالية عند تجديد الاشتراك، ويمكنك الآن شحن رصيدك بباقة ١٠٠ أو ٢٥٠ نقطة.`,
+  /** 503 plan_allowance_unavailable: the counter could not answer (QA13-13). Nothing was started or charged. */
+  unavailable: "تعذّر التحقق من رصيد باقتك الذكية الآن، ولم تُخصم أي نقاط. حاول مرة أخرى بعد قليل.",
   topupLink: "اشحن رصيدك",
 } as const;

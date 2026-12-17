@@ -2,7 +2,7 @@
  * planAllowance.test.ts — owner ق٢٦-٦ (batch l19, builder «plans»): the
  * ind-ai fair use (60 questions + 5 works a subscription year since owner v9,
  * 16 Dec 2026; counted by SQL 20261209_70 / 20270117_10) — the pure rules, the reads (counter → direct subscription
- * read → fail open), the run pipeline's use of them (runCore.startRunWith),
+ * read → fail closed, QA13-13), the run pipeline's use of them (runCore.startRunWith),
  * the route wiring, the screen line, the cards and the wallet's top-up.
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/ai/planAllowance.test.ts
@@ -100,7 +100,7 @@ test("indAiPlanActiveWith: an active ind-ai row not past its end (or with none);
   assert.equal(await indAiPlanActiveWith(readsDb({ subsError: true }).client as never, "u-1", NOW), null);
 });
 
-test("planAllowanceStateWith: the counter first; when it cannot answer, a subscriber read directly → degraded, else none", async () => {
+test("planAllowanceStateWith: the counter first; when it cannot answer, a subscriber read directly (or nothing readable) → unavailable, a non-subscriber → none", async () => {
   const live = { plan_active: true, questions_limit: 30, questions_used: 3, works_limit: 2, works_used: 0 };
   assert.deepEqual(await planAllowanceStateWith(readsDb({ status: [live] }).client as never, "u-1", "question", NOW), { state: "left", left: 27, limit: 30 });
   // the counter's own "no plan" is believed: no direct read
@@ -111,11 +111,12 @@ test("planAllowanceStateWith: the counter first; when it cannot answer, a subscr
   for (const opts of [{ statusError: true }, { status: [{ nonsense: 1 }] }]) {
     assert.deepEqual(
       await planAllowanceStateWith(readsDb({ ...opts, subs: [{ current_period_end: "2027-01-01T00:00:00Z" }] }).client as never, "u-1", "work", NOW),
-      { state: "degraded" },
+      { state: "unavailable" },
       JSON.stringify(opts),
     );
     assert.deepEqual(await planAllowanceStateWith(readsDb({ ...opts, subs: [] }).client as never, "u-1", "work", NOW), { state: "none" });
-    assert.deepEqual(await planAllowanceStateWith(readsDb({ ...opts, subsError: true }).client as never, "u-1", "work", NOW), { state: "none" });
+    // owner v9 (16 Dec 2026, QA13-13): nothing could be read → he may be a subscriber, so never the points path
+    assert.deepEqual(await planAllowanceStateWith(readsDb({ ...opts, subsError: true }).client as never, "u-1", "work", NOW), { state: "unavailable" });
   }
 });
 
@@ -224,19 +225,24 @@ test("run: the last use taken meanwhile → the normal price (and 402 plan_allow
   }
 });
 
-test("run: FAIL OPEN — the counter broken for a subscriber → price 0, uncounted; never refused for it", async () => {
+// Owner v9 (16 Dec 2026, QA13-13) reversed the l19 rule this test used to lock
+// («FAIL OPEN — price 0, uncounted»).
+test("run: FAIL CLOSED — the counter broken for a subscriber → 503 to retry; nothing started, free or charged", async () => {
   {
-    // the read said degraded (counter unreadable, subscriber read directly)
+    // the read said unavailable (counter unreadable, subscriber read directly)
     const { client, log } = runDb();
-    const r = await go(who("individual"), client, runDeps({ state: "degraded" }));
-    assert.equal(r.status, 202);
-    assert.deepEqual(rpcs(log), [["ai_start_run", 0]]);
+    const r = await go(who("individual"), client, runDeps({ state: "unavailable" }));
+    assert.equal(r.status, 503);
+    assert.equal(r.body.code, "plan_allowance_unavailable");
+    assert.equal(r.body.error, PLAN_ALLOWANCE_COPY.unavailable);
+    assert.deepEqual(rpcs(log), []);
   }
   for (const broken of ["42883", "XX000"]) {
     const { client, log } = runDb(broken);
     const r = await go(who("individual"), client, runDeps({ state: "left", left: 2, limit: 2 }));
-    assert.equal(r.status, 202, broken);
-    assert.deepEqual(rpcs(log), [["ai_start_plan_allowance_run", 100], ["ai_start_run", 0]], broken);
+    assert.equal(r.status, 503, broken);
+    assert.equal(r.body.code, "plan_allowance_unavailable", broken);
+    assert.deepEqual(rpcs(log), [["ai_start_plan_allowance_run", 100]], broken);
   }
 });
 
@@ -256,7 +262,7 @@ test("run: a retried request is the duplicate (409), nothing more", async () => 
   assert.equal(rpcs(log).length, 1);
 });
 
-test("run: never asked for an admin, a business, without the dep, or when the read throws (→ the normal path)", async () => {
+test("run: never asked for an admin, a business or without the dep (→ the normal path); a read that throws fails closed", async () => {
   for (const t of ["admin", "corporate"]) {
     const { client, log } = runDb();
     const asked: string[] = [];
@@ -273,8 +279,9 @@ test("run: never asked for an admin, a business, without the dep, or when the re
   {
     const { client, log } = runDb();
     const r = await go(who("individual"), client, runDeps("throw"));
-    assert.equal(r.status, 202);
-    assert.deepEqual(rpcs(log), [["ai_start_run", 100]]);
+    assert.equal(r.status, 503);
+    assert.equal(r.body.code, "plan_allowance_unavailable");
+    assert.deepEqual(rpcs(log), []);
   }
 });
 
