@@ -375,3 +375,20 @@ test("the public data is shaped on the server through shapeEntryForViewer, never
   const view = read("app/journal/JournalView.tsx");
   assert.equal(view.includes("createServiceClient"), false);
 });
+
+test("l29 addendum / owner v9 (OWN15-07 ج): the issue page has a bar — back to the journal, the PDF — and the PDF has none of it", () => {
+  const base = { title: "عدد", periodMonth: "2026-12-01", entries: [], viewer: "subscriber" as const };
+  const bar = (html: string) => html.match(/<nav class="bar screen-only"[^>]*>.*?<\/nav>/)?.[0] ?? null;
+  const page = bar(renderIssueHtml({ ...base, pdfHref: "/api/v1/journal/issues/x/pdf" }));
+  assert.ok(page?.includes('href="/journal"') && page.includes("المجلة التشريعية"));
+  assert.ok(page?.includes('href="/api/v1/journal/issues/x/pdf"'));
+  assert.equal(bar(renderIssueHtml(base))?.includes("PDF"), false, "no PDF button when the server makes none");
+  const pdf = renderIssueHtml({ ...base, forPdf: true, pdfHref: "/api/v1/journal/issues/x/pdf" });
+  assert.equal(bar(pdf), null);
+  assert.doesNotMatch(pdf.replace(/<style>.*?<\/style>/s, ""), /screen-only|تنزيل|href="\/journal"/);
+  // Printed from a browser, the bar and the hint stay off the paper too.
+  assert.match(pdf, /@media print\{body\{padding:0\}\.screen-only\{display:none\}\}/);
+  // The journal page's own section bar stops under the site's fixed bar, not behind it.
+  const view = read("app/journal/JournalView.tsx");
+  assert.match(view, /aria-label="القسم" className=\{`sticky top-24 /);
+});

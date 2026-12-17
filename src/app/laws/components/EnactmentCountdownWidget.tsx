@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CaretLeft, CaretRight, ClockCountdown, WarningCircle } from "@phosphor-icons/react";
-import { dayCountUnit, sinceEffectiveLabel } from "./enactmentLabels";
+import { dayCountUnit, remainingLabel, sinceEffectiveLabel } from "./enactmentLabels";
 
 interface EnactmentLawItem {
   slug: string;
@@ -38,6 +38,7 @@ export default function EnactmentCountdownWidget({
   const [recent, setRecent] = useState<EnactmentLawItem[]>([]);
   const [tab, setTab] = useState<EnactmentTab>("upcoming");
   const [index, setIndex] = useState(0);
+  const [showAll, setShowAll] = useState(false);
   const [state, setState] = useState<"loading" | "ready" | "unavailable">("loading");
 
   useEffect(() => {
@@ -113,7 +114,7 @@ export default function EnactmentCountdownWidget({
             </p>
           </div>
         </div>
-        {items.length > 1 && (
+        {items.length > 1 && !showAll && (
           <div className="flex shrink-0 items-center">
             <button type="button" aria-label="السابق" onClick={() => setIndex((index - 1 + items.length) % items.length)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.06]">
               <CaretRight size={14} />
@@ -149,6 +150,22 @@ export default function EnactmentCountdownWidget({
         })}
       </div>
 
+      {showAll && items.length > 1 ? (
+        <ul className="max-h-80 space-y-1.5 overflow-y-auto overscroll-contain">
+          {items.map((law) => (
+            <li key={law.slug}>
+              <Link href={`/laws/${law.slug}`} className={`block rounded-xl border px-3 py-2 transition-colors ${isDark ? "border-white/[0.06] bg-white/[0.025] hover:border-[#C8A762]/40" : "border-slate-100 bg-slate-50 hover:border-[#C8A762]/50"}`}>
+                <span className={`block text-[12px] font-bold leading-5 ${isDark ? "text-zinc-100" : "text-slate-800"}`}>
+                  {isRTL ? law.title : law.titleEn || law.title}
+                </span>
+                <span className={`block text-[10px] leading-4 ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                  {isRecent ? sinceEffectiveLabel(law.daysSinceEffective ?? 0) : remainingLabel(law.daysRemaining)} · {law.effectiveDateHijri || law.effectiveDateGregorian}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
       <Link href={`/laws/${item.slug}`} className={`block rounded-xl border p-3 transition-colors ${isDark ? "border-white/[0.06] bg-white/[0.025] hover:border-[#C8A762]/40" : "border-slate-100 bg-slate-50 hover:border-[#C8A762]/50"}`}>
         <div className="mb-2 flex items-center gap-3">
           {isRecent ? (
@@ -194,6 +211,19 @@ export default function EnactmentCountdownWidget({
           </p>
         )}
       </Link>
+      )}
+
+      {/* Owner addendum of 7 Dec, confirmed in v9 (16 Dec 2026, OWN15-07 ج): the tab's whole list, in place. */}
+      {items.length > 1 && (
+        <button
+          type="button"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((v) => !v)}
+          className={`mt-2 min-h-9 w-full rounded-lg border text-[11px] font-bold transition ${isDark ? "border-white/[0.07] text-[#C8A762] hover:border-[#C8A762]/40" : "border-slate-200 text-[#0B3D2E] hover:border-[#0B3D2E]/30"}`}
+        >
+          {showAll ? "عرض أقل" : `عرض الكل (${items.length})`}
+        </button>
+      )}
     </section>
   );
 }

@@ -247,9 +247,10 @@ export default function JournalView({ state, viewer, entries, issues, latest = n
               <JournalNewsletterButton />
             </div>
 
-            {/* ── section filter (only the sections that have news; never for a visitor: no section reaches him) ── */}
+            {/* top-24: under the site's fixed bar (it ends at about 82px), which covered half of this one.
+                ── section filter (only the sections that have news; never for a visitor: no section reaches him) ── */}
             {sections.length > 1 && (
-              <nav aria-label="القسم" className={`sticky top-16 z-[5] -mx-4 flex flex-wrap gap-2 border-b px-4 py-2 ${c.card}`}>
+              <nav aria-label="القسم" className={`sticky top-24 z-[5] -mx-4 flex flex-wrap gap-2 border-b px-4 py-2 ${c.card}`}>
                 {["", ...sections].map((s) => (
                   <button
                     key={s || "all"}

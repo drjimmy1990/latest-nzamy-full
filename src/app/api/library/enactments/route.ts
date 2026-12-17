@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
  */
 const ENACTMENT_COLUMNS =
   "slug, title, title_en, status, issuing_instrument, publication_date_hijri, effective_date_hijri, effective_date_gregorian, gazette_issue_number";
-const LIST_LIMIT = 12;
+/** The widget's «عرض الكل» lists each tab whole (owner addendum of 7 Dec, confirmed in v9, OWN15-07 ج). */
+const LIST_LIMIT = 60;
 /** Effective dates up to this many Hijri years ahead count as upcoming. */
 const UPCOMING_YEARS_AHEAD = 5;
 
@@ -24,10 +25,10 @@ const UPCOMING_YEARS_AHEAD = 5;
  * GET /api/library/enactments
  *
  *   data    — upcoming: effective AFTER today (Saudi date), soonest first,
- *             ≤ 12, each with `daysRemaining` (≥ 1). Unchanged shape.
+ *             ≤ LIST_LIMIT, each with `daysRemaining` (≥ 1). Unchanged shape.
  *   recent  — T28-27 (owner option ب): effective today or in the
  *             RECENT_ENACTMENT_WINDOW_DAYS (14) days before, newest first,
- *             ≤ 12, each with `daysSinceEffective` (0..14). A law effective
+ *             ≤ LIST_LIMIT, each with `daysSinceEffective` (0..14). A law effective
  *             TODAY is here (day 0), not in `data`.
  *   officialMetaLocked — T28-22: true for a non-subscriber, whose items carry
  *             `issuingInstrument: null` and `gazetteIssueNumber: null`.
