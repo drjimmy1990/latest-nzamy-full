@@ -41,7 +41,7 @@ import { readVatRegistered } from "@/lib/payments/vatStatus";
 import { couponsAvailable } from "@/lib/payments/couponServer";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
 import { annualTopupDiscountLabelAr, readTopupTerms, type TopupTerms } from "@/lib/payments/annualTopupDiscount";
-import { bookEntry, topupPointsText } from "@/lib/pricing/priceBook";
+import { bookEntry, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
 import { readUpgrade, upgradeCreditLineAr } from "@/lib/payments/upgradeProration";
 import {
   founderDiscountApplies,
@@ -349,6 +349,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // failed read shows nothing extra: the POST refuses rather than guess.
   let annualDiscount: TopupTerms["annual"] = null;
   let topupPointsAr: string | null = null;
+  let topupTitleAr: string | null = null;
   const pack = bookEntry(item.id);
   if (priced.ok && item.kind === "topup" && typeof item.points === "number" && pack) {
     try {
@@ -364,7 +365,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       if (terms !== "failed") {
         founderHalalas = terms.founderHalalas;
         annualDiscount = terms.annual;
-        topupPointsAr = topupPointsText({ ...pack, points: terms.grant.points }, "ar");
+        const granted = { ...pack, points: terms.grant.points };
+        topupPointsAr = topupPointsText(granted, "ar");
+        topupTitleAr = topupLabelAr(granted);
         if (terms.annual) listed = priced.netHalalas - terms.annual.discountHalalas;
       }
     } catch {
@@ -422,7 +425,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       <section className="rounded-2xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:p-8">
         <CheckoutActivationProvider>
         <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">إتمام الدفع</p>
-        <h1 className="mt-1 text-xl font-bold sm:text-2xl">{item.labelAr}</h1>
+        <h1 className="mt-1 text-xl font-bold sm:text-2xl">{topupTitleAr ?? item.labelAr}</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{billingLabelAr(parsed.billing)}</p>
 
         {/* D1 (2026-12-07): after a free activation the price, its notes and the consent line go — only the success card stays */}

@@ -123,6 +123,10 @@ test("the price cards, the top-up dialog and /checkout read the live answer, not
   assert.match(read("./checkoutCore.ts"), /readTopupTerms\(admin, \{/);
   assert.match(page, /annualTopupDiscountLabelAr\(annualDiscount\.pct\)/);
   assert.match(page, /النقاط التي تُضاف إلى رصيدك/);
+  // the title names the same total as the points line («شحن ٢٥٠ (٢٥٠ نقطة)» above «٣٠٠ نقطة» contradicted it)
+  assert.match(page, /\{topupTitleAr \?\? item\.labelAr\}<\/h1>/);
+  assert.match(page, /topupTitleAr = topupLabelAr\(granted\);/);
+  assert.match(page, /topupPointsAr = topupPointsText\(granted, "ar"\);/);
 
   const form = read("../../components/payments/MoyasarCheckout.tsx");
   assert.match(form, /ready\.quote\.founderDiscount \|\| ready\.quote\.annualDiscount \|\| ready\.quote\.prorationCredit/);
