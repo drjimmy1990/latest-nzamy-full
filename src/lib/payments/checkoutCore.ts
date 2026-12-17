@@ -220,7 +220,8 @@ import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, type CouponAttemptBudget } from "./couponAttempts.ts";
 import { isFounderPlan, type BookEntry } from "../pricing/priceBook.ts";
 import { FOUNDER_MEMBERSHIP_ON_SALE } from "../pricing/campaigns.ts";
-import { founderPlanSeatsFromRpc, isFounderPlanCampaignId, type FounderPlanState } from "../membership/founderCampaigns.ts";
+import { isFounderPlanCampaignId } from "../membership/founderCampaigns.ts";
+import { founderPlanCheckoutOpen, readFounderPlanSeats } from "../membership/founderPlanSale.ts";
 import { checkFounderConsent, type FounderConsent, type FounderTermsState } from "./founderConsent.ts";
 import { CHECKOUT_CAPTCHA_CODE, CHECKOUT_CAPTCHA_REFUSED_AR } from "./checkoutCaptcha.ts";
 import type { Attribution } from "../attribution/utmAttribution.ts";
@@ -542,24 +543,12 @@ async function reserveSeat(deps: CheckoutDeps, userId: string, orderId: string):
   return fail(503, CHECKOUT_FAILED_AR);
 }
 
-/** Step 2f — the founder plan's sale state on the database's clock; "failed" when it cannot be read. */
-async function founderPlanState(admin: SupabaseClient, campaignId: string | undefined): Promise<FounderPlanState | "failed"> {
-  if (!isFounderPlanCampaignId(campaignId)) return "closed";
-  try {
-    const { data, error } = await admin.rpc("founder_plan_seats");
-    if (error) {
-      if (isMissingPaymentsObject(error.code)) {
-        logMissingOnce("founder_plan_seats", error.code);
-        return "closed";
-      }
-      console.error("[payments/checkout] reading the founder plan's sale failed:", error.code);
-      return "failed";
-    }
-    return founderPlanSeatsFromRpc(data)[campaignId].state;
-  } catch (err) {
-    console.error("[payments/checkout] reading the founder plan's sale threw:", err instanceof Error ? err.message : "unknown");
-    return "failed";
-  }
+/** Step 2f — null when a founder plan's own sale lets the checkout go on, else the reply. */
+async function founderPlanSaleRefusal(admin: SupabaseClient, campaignId: string | undefined): Promise<CheckoutReply | null> {
+  if (!isFounderPlanCampaignId(campaignId)) return fail(410, FOUNDER_CLOSED_AR);
+  const read = await readFounderPlanSeats(admin);
+  if (read.ok) return founderPlanCheckoutOpen(read.seats[campaignId].state) ? null : fail(410, FOUNDER_CLOSED_AR);
+  return read.missing ? fail(410, FOUNDER_CLOSED_AR) : fail(503, CHECKOUT_FAILED_AR);
 }
 
 export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput): Promise<CheckoutReply> {
@@ -765,9 +754,8 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
 
   // 2f (owner v9). a founder plan's own sale, before any price or write
   if (founderPlan) {
-    const state = await founderPlanState(admin, known.founderCampaign);
-    if (state === "failed") return fail(503, CHECKOUT_FAILED_AR);
-    if (state !== "open" && state !== "full") return fail(410, FOUNDER_CLOSED_AR);
+    const refused = await founderPlanSaleRefusal(admin, known.founderCampaign);
+    if (refused) return refused;
   }
 
   // 2e — removed (D2, owner decisions of 2026-12-11, 1 and 2 —

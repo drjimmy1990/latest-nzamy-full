@@ -16,6 +16,7 @@ import {
   CONSULTANT_CHECK_FAILED_AR,
   CONSULTANT_PLAN_REFUSED_AR,
   CONSULTANT_REFUSED_PLAN_IDS,
+  FOUNDER_CLOSED_AR,
   NOT_FOR_SALE_AR,
   UNKNOWN_ITEM_AR,
 } from "@/lib/payments/checkoutCore";
@@ -51,6 +52,8 @@ import {
   founderDiscountDue,
 } from "@/lib/payments/founderDiscount";
 import { FOUNDER_TERMS_VERSION } from "@/lib/founder/founderTerms";
+import { isFounderPlanCampaignId } from "@/lib/membership/founderCampaigns";
+import { founderPlanCheckoutOpen, readFounderPlanSeats } from "@/lib/membership/founderPlanSale";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
 import { libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, GATED_LIBRARY_PLAN_REFS } from "@/lib/library/pointsGate";
@@ -90,6 +93,9 @@ import {
  *   - S6b: the founder membership also gets the Turnstile widget
  *     (captchaRequired); the checkout route verifies its token before the
  *     seat is reserved. Every other item: no widget, unchanged.
+ *   - Owner v9 (16 Dec 2026): the client and company founder plans get the
+ *     widget too, no coupon field, and — while their own campaign is closed,
+ *     paused or over, or its SQL has not run — «باب الاشتراك مغلق حاليًا».
  */
 
 export const dynamic = "force-dynamic";
@@ -211,6 +217,13 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     lawsOfferStage = gate.stage;
   }
   if (profile && !buyerAllowed(item, userType)) return <Notice title={AUDIENCE_REFUSED_AR} />;
+  // Owner v9 (16 Dec 2026): a founder plan's own sale, as the POST reads it
+  // (checkoutCore step 2f). A failed read shows the form: the POST refuses.
+  if (isFounderPlan(item) && isFounderPlanCampaignId(item.founderCampaign)) {
+    const sale = await readFounderPlanSeats(await createServiceClient());
+    const closed = sale.ok ? !founderPlanCheckoutOpen(sale.seats[item.founderCampaign].state) : sale.missing;
+    if (closed) return <Notice title={FOUNDER_CLOSED_AR} />;
+  }
   // l16 (A-16 / A-17): an independent consultant is refused the office plans
   // before the card form loads — the POST's rule (checkoutCore step 2c), and a
   // failed read refuses too (fail-closed), never a guess.
@@ -378,7 +391,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
 
   let couponsReady = false;
   // no coupon ever applies to a point top-up or the founder membership (couponFieldShown)
-  if (item.kind !== "topup" && item.kind !== "membership") {
+  if (item.kind !== "topup" && item.kind !== "membership" && !isFounderPlan(item)) {
     try {
       couponsReady = await couponsAvailable(await createServiceClient());
     } catch {
@@ -490,7 +503,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             couponsEnabled={couponFieldShown(item, couponsReady)}
             initialCoupon={couponFieldShown(item, couponsReady) ? initialCoupon : null}
             founderTermsVersion={item.kind === "membership" ? FOUNDER_TERMS_VERSION : null}
-            captchaRequired={item.kind === "membership"}
+            captchaRequired={item.kind === "membership" || isFounderPlan(item)}
             refusedAr={upgradeRefusal}
             freeActivationNotes={{ trial: trialNote, code: freeCodeNote }}
           />

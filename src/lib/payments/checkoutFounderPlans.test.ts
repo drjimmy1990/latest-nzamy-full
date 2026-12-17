@@ -8,7 +8,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
+import { PAYABLE_ITEMS } from "./catalog.ts";
+import { checkoutItemNotes, couponFieldShown } from "./checkoutView.ts";
 import { fakeDb, has, RANKS, type FakeHandler, type FakeQuery } from "./fakeDb.test-helper.ts";
 import {
   AUDIENCE_REFUSED_AR,
@@ -403,4 +406,25 @@ test("an active plan is never lost or given twice", async () => {
     subs: [{ ...IND_AI, plan_id: "corporate-corp", tier: "corp" }],
   });
   assert.deepEqual(higher.reply, { status: 409, body: { error: UPGRADE_DOWNGRADE_AR } });
+});
+
+// ── the /checkout screen ────────────────────────────────────────────────────
+
+test("/checkout: what each founder plan gives, no code box, the Turnstile check, and a closed sale said before any form", () => {
+  for (const id of ["client-founder-2026", "business-founder-2026"]) {
+    const item = PAYABLE_ITEMS[id];
+    assert.equal(couponFieldShown(item, true), false, id);
+    const notes = checkoutItemNotes(item, { billing: "yearly" }).join("\n");
+    assert.match(notes, /١٥٪ قبل الضريبة/, id);
+    assert.match(notes, /الأقل سعراً وحده/, `${id}: never two discounts`);
+    assert.match(notes, /للسنة الأولى/, `${id}: the price is not promised for a renewal`);
+    assert.doesNotMatch(notes, /تأمين|تغطية|تعويض|ربعي|مدى الحياة/, id);
+  }
+  assert.match(checkoutItemNotes(PAYABLE_ITEMS["client-founder-2026"], { billing: "yearly" }).join("\n"), /٦٠ سؤالاً و٥ عقود مبسّطة \(قيد التفعيل\)/);
+  assert.match(checkoutItemNotes(PAYABLE_ITEMS["business-founder-2026"], { billing: "yearly" }).join("\n"), /الاحترافية/);
+
+  const page = readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /captchaRequired=\{item\.kind === "membership" \|\| isFounderPlan\(item\)\}/);
+  const saleGate = page.indexOf("readFounderPlanSeats(");
+  assert.ok(saleGate > page.indexOf("if (!user) redirect(") && saleGate < page.indexOf("<MoyasarCheckout"), "the sale is read for a signed-in buyer, before the form");
 });
