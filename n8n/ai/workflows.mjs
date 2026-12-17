@@ -924,9 +924,10 @@ const prompt = [
   'في overall_risk قدّر خطورة العقد كله بكلمة واحدة: high أو medium أو low. وفي summary لخّص العقد وأهم مخاطره (حتى ١٥٠٠ حرف). وفي missing اذكر البنود الغائبة التي يحتاجها هذا الطرف، حتى ١٠ بنود، لكل منها title وwhy.',
   'لا تذكر نسبة مئوية ولا احتمالاً ولا فرصة نجاح في أي حقل. وإذا ورد في العقد معدل أو نسبة فاكتبه بالكلمات، مثل «خمسة في المئة»، ولا تستعمل علامة النسبة أبداً، ولو في الاقتباس.',
   'لا تخترع اسماً أو مبلغاً أو تاريخاً أو واقعة: ضع مكان ما لم يرد في العقد فراغاً هكذا [....].',
+  'اجمع في citation_passages العبارات القصيرة التي تربط رقم المادة باسم النظام في العقد كما وردت، بما فيها الصور وصفحات PDF المقروءة، دون أسماء الأطراف. لا تضف إليها عبارة من عندك ولا تخمّن ما تعذرت قراءته.',
   'ثم اذكر في cited كل مادة نظامية يذكرها العقد أو تستند إليها مراجعتك: اسم النظام كما ورد، ورقم المادة بالأرقام، والعبارة كما كُتبت. لا تحكم على وجود المادة أو سريانها أو تعديلها؛ المنصة تتحقق منها في المكتبة. ولا تذكر أحكاماً قضائية.',
   'أعد كائن JSON واحداً فقط، بلا أي نص قبله أو بعده وبلا Markdown، بهذا الشكل:',
-  '{"summary":"","overall_risk":"high|medium|low","clauses":[{"ref":"","quote":"","category":"","risk":"high|medium|low","issue":"","defensive_edit":"","negotiating_edit":"","stances":{"firm":"","balanced":"","flexible":""},"fallback":""}],"missing":[{"title":"","why":""}],"cited":[{"law":"","article":0,"as_written":""}]}',
+  '{"citation_passages":[],"summary":"","overall_risk":"high|medium|low","clauses":[{"ref":"","quote":"","category":"","risk":"high|medium|low","issue":"","defensive_edit":"","negotiating_edit":"","stances":{"firm":"","balanced":"","flexible":""},"fallback":""}],"missing":[{"title":"","why":""}],"cited":[{"law":"","article":0,"as_written":""}]}',
   'القيم النصية بالعربية، أما category وrisk وoverall_risk فبالإنجليزية كما وردت أعلاه. ولا تضع روابط.',
 ].join('\n');`;
 

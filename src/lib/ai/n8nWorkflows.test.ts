@@ -1885,6 +1885,16 @@ test("release 22 sends library text to contract and opinion prompts", () => {
   }
 });
 
+// Release 29, C1: in a PDF or an image the app cannot read, only these lines say what the client himself cited.
+test("the contract review copies out the contract's own references, so the client's are told from the tool's", () => {
+  const body = { ...pkg("contract-review", { represented_party: "أ" }), files: [{ url: "test" }] };
+  const prompt = runAll(def("contract-review").prepare, body, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json.prompt as string;
+  assert.match(prompt, /اجمع في citation_passages [^\n]*في العقد كما وردت/);
+  assert.match(prompt, /\{"citation_passages":\[\],"summary":""/);
+  const file = readFileSync(new URL("../../../n8n/ai/contract-review.json", import.meta.url), "utf8");
+  assert.ok(file.includes("citation_passages"), "contract-review.json is exported with it");
+});
+
 test("rewrite instructions appear only on the individual retry", () => {
   const prompt = (role: string, retry: boolean) => runCode(def("quick-answer").build, {
     ...pkg("quick-answer", { question: "س", practical_rewrite: retry }), actor: { role },
