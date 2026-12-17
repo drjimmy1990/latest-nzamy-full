@@ -28,6 +28,7 @@ import { founderPlanStatusAr } from "../membership/founderCampaigns.ts";
 import { FOUNDER_BENEFITS } from "../pricing/founderCard.ts";
 import { gatewayErrorAr } from "./gatewayErrorAr.ts";
 import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
+import { librarySeatsPaidNoticeAr, withBundleSeatSentence } from "../pricing/librarySeats.ts";
 
 export interface ResultOrder {
   id: string;
@@ -38,6 +39,9 @@ export interface ResultOrder {
   receipt_number: string | null;
   /** Task F fix round 1: the points the order's purchase lot credited, when read. */
   credited_points?: number | null;
+  /** Release 30: an extra-seat order's count and entity kind (metadata.library_seats), when read. */
+  seat_count?: number | null;
+  seat_entity?: string | null;
 }
 
 export interface ResultInput {
@@ -75,6 +79,12 @@ function labelOf(order: Pick<ResultOrder, "item_id" | "credited_points">): strin
   // resolve, not sell: an order for a retired item keeps the name it was sold
   // under (R3); a top-up names the points its lot actually credited.
   return orderLabelWithPointsAr(order.item_id, order.credited_points) ?? "طلبك";
+}
+
+/** Release 30: an extra-seat order's own notice (count + seat page), or null for any other order. */
+function seatsNotice(order: ResultOrder, receiptNumber: string | null): { title: string; body: string } | null {
+  if (order.kind !== "seats") return null;
+  return librarySeatsPaidNoticeAr({ count: order.seat_count, receiptNumber, entityKind: order.seat_entity });
 }
 
 function noticeKind(kind: string): "plan" | "library" | "topup" | "membership" {
@@ -116,14 +126,19 @@ export function paymentResultView(result: ResultInput, order: ResultOrder): Resu
   const receiptNumber = result.receiptNumber ?? order.receipt_number ?? null;
   // l28 fix round 1 (review I2c): a laws-offer order in the refund review was claimed before (grantPurchase)
   const notice = (alreadyEntitled: boolean) =>
-    fulfilmentNoticeAr({
-      kind: noticeKind(order.kind),
-      labelAr: labelOf(order),
-      receiptNumber,
+    (!alreadyEntitled && seatsNotice(order, receiptNumber)) ||
+    withBundleSeatSentence(
+      fulfilmentNoticeAr({
+        kind: noticeKind(order.kind),
+        labelAr: labelOf(order),
+        receiptNumber,
+        alreadyEntitled,
+        lawsOfferClaimed: alreadyEntitled && order.item_id === LAWS_OFFER_ITEM_ID,
+        founderStatusAr: founderPlanStatusAr(order.item_id),
+      }),
+      order.item_id,
       alreadyEntitled,
-      lawsOfferClaimed: alreadyEntitled && order.item_id === LAWS_OFFER_ITEM_ID,
-      founderStatusAr: founderPlanStatusAr(order.item_id),
-    });
+    );
 
   // l7 (decision 1): a founder seat paid before the licence check — not the
   // gold welcome (that waits for the activation), not a refund review

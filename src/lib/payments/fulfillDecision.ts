@@ -364,7 +364,7 @@ export interface FulfilmentNotice {
 
 /** The in-app notification a fulfilled order sends (title and a non-empty body). */
 export function fulfilmentNoticeAr(input: {
-  kind: "plan" | "library" | "topup" | "membership";
+  kind: "plan" | "library" | "topup" | "membership" | "seats"; // release 30: seats carry their own notice (librarySeatsPaidNoticeAr)
   labelAr: string;
   receiptNumber: string | null;
   alreadyEntitled: boolean;

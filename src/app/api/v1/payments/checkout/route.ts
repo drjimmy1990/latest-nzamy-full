@@ -177,6 +177,8 @@ export async function POST(request: NextRequest) {
         itemId: parsed.itemId,
         billing: parsed.billing,
         couponCode: parsed.couponCode ?? null,
+        // release 30: the count of extra named library seats (the server prices them)
+        seatCount: parsed.seatCount ?? null,
         founderConsent: parseFounderConsent(raw),
         attribution: parseAttributionCookie(request.cookies.get(ATTRIBUTION_COOKIE)?.value),
         // l7-analytics: the GA client id, only when the buyer consented (analytics.ts)

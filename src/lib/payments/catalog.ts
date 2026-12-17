@@ -75,8 +75,12 @@ export type PayableItem = Readonly<{
   libraryByBilling?: Readonly<Partial<Record<Billing, LibraryPart>>>;
   /** A founder plan's campaign of seats (owner v9, 16 Dec 2026; priceBook.isFounderPlan). */
   founderCampaign?: string;
-  /** The plan row a founder plan's order activates (`ind-ai`, `biz-sm-pro`); grantedPlanId reads it. */
+  /** The plan row a founder plan's order activates (`ind-ai`, `biz-sm-pro`); grantedPlanId reads it. A firm bundle's too (firm-basic / firm-enterprise). */
   grantsPlan?: string;
+  /** Release 30 (owner v9, decision 3): the named library seats a firm bundle's order brings (1 / 2). */
+  namedLibrarySeats?: number;
+  /** Release 30: the library pass a named seat matches per billing (its library-assistant points). */
+  seatLibraryByBilling?: Readonly<Partial<Record<Billing, LibraryPart>>>;
   /**
    * Plans renew automatically (owner ٢٤٦), so only they keep the card. A
    * library pass, a top-up and the founder membership are billed once: false —
@@ -132,6 +136,8 @@ function toPayable(entry: BookEntry): PayableItem {
     ...(entry.libraryByCycle ? { libraryByBilling: entry.libraryByCycle } : {}),
     ...(entry.founderCampaign ? { founderCampaign: entry.founderCampaign } : {}),
     ...(entry.grantsPlan ? { grantsPlan: entry.grantsPlan } : {}),
+    ...(entry.namedLibrarySeats ? { namedLibrarySeats: entry.namedLibrarySeats } : {}),
+    ...(entry.seatLibraryByCycle ? { seatLibraryByBilling: entry.seatLibraryByCycle } : {}),
     saveCard: entry.kind === "plan" && !isFounderPlan(entry), // never for "membership": billed once, no auto-renew
     buyers: entry.buyers === "any" ? "any" : Object.freeze([...entry.buyers]),
     ...(entry.launchPrices ? { launchPrices: entry.launchPrices } : {}),

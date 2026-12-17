@@ -91,6 +91,11 @@ test("owner package 30 Oct 2026 (٢٩٩–٣٠٢): the book holds the revised do
     "business-founder-2026": { yearly: 21096 },
     // l28 Track O: no listed billing — its 150 / 300 live in stagePrices (lawsOfferCheckout.test.ts)
     "laws-offer": {},
+    // owner v9, 16 Dec 2026 (decision 3 / OWN16-28): the firm bundles with 1 / 2 named library seats
+    "firm-bundle-5": { quarterly: 3562, semiannual: 6707, yearly: 12495 },
+    "firm-bundle-15": { quarterly: 6367, semiannual: 12062, yearly: 22865 },
+    // owner v9 (file 08): the extra named seat — no listed billing, priced by its position (librarySeats.test.ts)
+    "library-seats": {},
   };
   assert.deepEqual(Object.keys(PRICE_BOOK).sort(), Object.keys(want).sort());
   for (const [id, prices] of Object.entries(want)) {
@@ -140,8 +145,9 @@ test("no entry is retired or coming soon but topup-50 (l12, owner Q87); the prof
     // ind-preventive / ind-litigation: every cycle retired, so not on sale
     // (the entry carries no `retired` flag of its own: its prices do).
     const allRetired = entry.id === "ind-preventive" || entry.id === "ind-litigation";
-    // l28 Track O: laws-offer lists no billing (stagePrices only), so it is never on sale generically
-    assert.equal(isOnSale(entry), !allRetired && entry.id !== "laws-offer", entry.id);
+    // l28 Track O: laws-offer lists no billing (stagePrices only), so it is never on sale generically;
+    // release 30: nor library-seats (priced by position at checkout, librarySeats.ts)
+    assert.equal(isOnSale(entry), !allRetired && entry.id !== "laws-offer" && entry.id !== "library-seats", entry.id);
     for (const [billing, p] of Object.entries(entry.prices)) {
       const retired =
         (billing === "monthly" && PROFESSIONAL_MONTHLY_RETIRED.includes(entry.id)) ||
@@ -221,7 +227,8 @@ test("quarterly / half-yearly prices only on ind-ai (listed, retired), the two f
     .filter((e) => Object.hasOwn(e.prices, "quarterly") || Object.hasOwn(e.prices, "semiannual"))
     .map((e) => e.id)
     .sort();
-  assert.deepEqual(withNewCycles, ["firm-basic", "firm-enterprise", "ind-ai", "lawyer-bundle", "lawyer-pro"]);
+  // release 30 (owner v9, decision 3): the firm bundles, sold like their office plans
+  assert.deepEqual(withNewCycles, ["firm-basic", "firm-bundle-15", "firm-bundle-5", "firm-enterprise", "ind-ai", "lawyer-bundle", "lawyer-pro"]);
 });
 
 test("l14 (owner 23 Nov, §عاشرًا / §حادي عشر #1–#2): «إدارة المكتب» 1,200 / 2,190 / 3,990 and the bundle at 15 % off the sum, rounded up to whole riyals", () => {

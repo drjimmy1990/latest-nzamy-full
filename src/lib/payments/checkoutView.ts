@@ -140,6 +140,8 @@ export function parseCheckoutQuery(
   if (!itemId || !b || !isBilling(b)) return { ok: false };
   // l28 Track O: the paid welcome month is not on sale generically; billed once, the page asks its gate
   if (itemId === LAWS_OFFER_ITEM_ID) return b === "once" && resolveItem(itemId) ? { ok: true, itemId, billing: b } : { ok: false };
+  // release 30 (track B): extra named library seats are priced by the page from the entity's positions; yearly only
+  if (itemId === "library-seats") return b === "yearly" && resolveItem(itemId) ? { ok: true, itemId, billing: b } : { ok: false };
   const sold = sellableItem(itemId);
   if (sold && Object.hasOwn(sold.prices, b)) return { ok: true, itemId, billing: b };
   const known = resolveItem(itemId);
@@ -835,7 +837,8 @@ export const FREE_ACTIVATION_NOTE_AR = "هذا الكود يغطي المبلغ 
  */
 export function couponFieldShown(item: Pick<PayableItem, "kind" | "founderCampaign"> & { id?: string }, couponsReady: boolean): boolean {
   // l28 Track O: no code of any kind on the paid welcome month (checkoutCore 2L refuses one)
-  return couponsReady && item.kind !== "topup" && item.kind !== "membership" && !isFounderPlan(item) && item.id !== LAWS_OFFER_ITEM_ID;
+  // release 30 (track B): nor on extra named library seats (checkoutCore 0s refuses one)
+  return couponsReady && item.kind !== "topup" && item.kind !== "membership" && item.kind !== "seats" && !isFounderPlan(item) && item.id !== LAWS_OFFER_ITEM_ID;
 }
 
 // ── the checkout request ────────────────────────────────────────────────────
@@ -857,10 +860,13 @@ export function checkoutRequestBody(
   couponCode: string | null,
   founderTermsVersion: string | null,
   turnstileToken: string | null = null,
+  seatCount: number | null = null,
 ): Record<string, unknown> {
   return {
     itemId,
     billing,
+    // release 30 (track B): the count of extra named library seats; the server prices them
+    ...(seatCount ? { seatCount } : {}),
     ...(couponCode ? { couponCode } : {}),
     ...(founderTermsVersion ? { acceptFounderTerms: true, founderTermsVersion } : {}),
     ...(turnstileToken ? { turnstileToken } : {}),

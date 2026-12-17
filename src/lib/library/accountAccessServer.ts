@@ -100,7 +100,8 @@ export async function readLibraryAccountAccess(userId: string): Promise<LibraryA
     const row = (Array.isArray(data) ? data[0] : data) as { allowed?: unknown; account_key?: unknown; via?: unknown } | null;
     if (!row || typeof row.allowed !== "boolean") return CLOSED;
     const key = typeof row.account_key === "string" && KEYS.has(row.account_key) ? (row.account_key as LibraryAccountKey | "admin") : null;
-    const via = row.via === "admin" || row.via === "override" || row.via === "no_profile" ? row.via : "type";
+    // "seat" (20270119_60): the named holder of an entity's library seat.
+    const via = row.via === "admin" || row.via === "override" || row.via === "no_profile" || row.via === "seat" ? row.via : "type";
     // v3 (13 Dec 2026): a stored switch or exception never opens an individual.
     return clampLibraryAccessDecision({ allowed: row.allowed, accountKey: key, via });
   } catch (err) {

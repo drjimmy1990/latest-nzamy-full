@@ -453,8 +453,8 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
     const grantable = grantablePlan(row.plan_granted, billing, catalog);
     const item = grantable ? resolveItem(grantable.id, catalog) : undefined;
     const listNet = item && typeof billing === "string" && Object.hasOwn(item.prices, billing) ? item.prices[billing as Billing] : undefined;
-    // l18: a plan (with its tier) or a library pass
-    const grantableKind = !!item && ((item.kind === "plan" && !!item.tier) || item.kind === "library");
+    // l18: a plan (with its tier) or a library pass; release 30: never a firm bundle (its seats come from a paid order only)
+    const grantableKind = !!item && ((item.kind === "plan" && !!item.tier && !item.namedLibrarySeats) || item.kind === "library");
     if (!item || !grantableKind || typeof listNet !== "number" || listNet <= 0) {
       console.error("[coupons/redeem] a free-plan code names no plan on sale:", row.id);
       return fail(400, COUPON_INVALID_AR);

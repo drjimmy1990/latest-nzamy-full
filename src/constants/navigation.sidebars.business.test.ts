@@ -52,6 +52,8 @@ test('only the real company sections are linked under /dashboard/business', () =
     '/dashboard/business/hearings',
     '/dashboard/business/delegations',
     '/dashboard/business/team',
+    // Release 30 (track B): the company's named library seats (public.library_seats, 20270119_60).
+    '/dashboard/business/library-seats',
     '/dashboard/business/company',
   ]);
 });
@@ -71,6 +73,8 @@ test('the corporate sidebar links to nothing that renders fabricated data', () =
     '/dashboard/business/hearings',
     '/dashboard/business/delegations',
     '/dashboard/business/team',
+    // Release 30 (track B): the company's named library seats — real rows, managed by the owner.
+    '/dashboard/business/library-seats',
     // Owner decision ٣٦: the company data.
     '/dashboard/business/company',
     // 2026-08-27 — the shared intake (owner س٢: «الشركة تستخدم نفس النموذج»).
@@ -105,6 +109,8 @@ test('the intake links do NOT re-open any /dashboard/business section', () => {
     '/dashboard/business/hearings',
     '/dashboard/business/delegations',
     '/dashboard/business/team',
+    // Release 30 (track B): the company's named library seats (public.library_seats, 20270119_60).
+    '/dashboard/business/library-seats',
     '/dashboard/business/company',
   ]);
 });
@@ -252,6 +258,7 @@ test('the three visible business routes are not refused', () => {
     // answering «هذا القسم قيد الإعداد» over the company's own members.
     '/dashboard/business/team',
     '/dashboard/business/team?q=a',
+    '/dashboard/business/library-seats',
     '/dashboard/business/company',
     '/dashboard/business/delegations',
     // Owner decision ٥ — the five core sections and their sub-pages.

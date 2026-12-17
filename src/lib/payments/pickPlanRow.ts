@@ -37,6 +37,8 @@ export function pickPlanRow(
     // Batch l14: a bundle row (a plan that also brings a library pass, e.g.
     // lawyer-bundle) is never a grant target — a tier grant gives no library.
     .filter((id) => !resolveItem(id)?.libraryByBilling)
+    // Release 30: nor a firm bundle (it brings named library seats a tier grant cannot)
+    .filter((id) => !resolveItem(id)?.namedLibrarySeats)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   if (ids.length === 0) return null;
   const sold = ids.find((id) => sellableItem(id) !== undefined);

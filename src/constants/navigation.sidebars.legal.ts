@@ -219,6 +219,7 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
     title: "الفريق والموارد البشرية", titleEn: "Team & HR",
     items: [
       { label: "أعضاء الفريق",     labelEn: "Team",         href: "/dashboard/firm/team",             icon: "Users", gateKey: "firm-team" },
+      { label: "مقاعد المكتبة",     labelEn: "Library Seats", href: "/dashboard/firm/library-seats",   icon: "BookOpen" }, // release 30 (track B)
       { label: "الصلاحيات والأدوار",labelEn: "Roles",       href: "/dashboard/firm/team/roles",       icon: "Key", gateKey: "firm-team" },
       { label: "سجلات الساعات",     labelEn: "Timesheets",  href: "/dashboard/firm/team/timesheets",  icon: "Clock", badge: "قريباً" },
       { label: "المتدربون",          labelEn: "Trainees",    href: "/dashboard/firm/team/trainees",    icon: "Student", badge: "قريباً" },
