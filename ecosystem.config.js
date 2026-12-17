@@ -31,7 +31,9 @@ module.exports = {
       },
 
       // ─── Restart Policy ───────────────────────────────
-      max_memory_restart: '512M',
+      // 512M was the size of one busy process: pm2 killed it hundreds of times, and each
+      // kill dropped the requests in flight. The server has 12 GB, about 7 GB of it free.
+      max_memory_restart: '1536M',
       exp_backoff_restart_delay: 100,
       max_restarts: 10,
       min_uptime: '10s',
