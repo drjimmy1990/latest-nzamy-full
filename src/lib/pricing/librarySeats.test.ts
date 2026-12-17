@@ -186,3 +186,21 @@ test("the catalogue carries the seats through; the generic quote never sells the
   assert.equal(pickPlanRow([{ id: "firm-bundle-15" }, { id: "firm-enterprise" }]), "firm-enterprise");
   assert.equal(pickPlanRow([{ id: "firm-bundle-5" }]), null, "a bundle row is never a grant target");
 });
+
+test("after paying: the seat notice names the count, the receipt and the seat page; entities read the legal-department notice again", async () => {
+  const m = await import("./librarySeats.ts");
+  const company = m.librarySeatsPaidNoticeAr({ count: 3, receiptNumber: "NZ-1", entityKind: "business" });
+  assert.equal(company.title, "تم الدفع وأُضيفت مقاعد المكتبة");
+  assert.match(company.body, /«مقاعد المكتبة القانونية بالاسم — سنوي \(٣ مقاعد للمكتبة بالاسم\)»/);
+  assert.match(company.body, /رقم الإيصال: NZ-1\./);
+  assert.ok(company.body.includes(m.LIBRARY_SEAT_ENTITY_NOTICE_AR));
+  assert.equal(company.href, "/dashboard/business/library-seats");
+  const firm = m.librarySeatsPaidNoticeAr({ count: 1, receiptNumber: null, entityKind: "firm" });
+  assert.ok(!firm.body.includes(m.LIBRARY_SEAT_ENTITY_NOTICE_AR));
+  assert.equal(firm.href, "/dashboard/firm/library-seats");
+  for (const k of ["government", "ngo"]) assert.equal(m.librarySeatsPaidNoticeAr({ count: 1, receiptNumber: null, entityKind: k }).href, `/dashboard/${k}/library-seats`);
+  assert.equal(m.librarySeatsPageFor("toString"), "/dashboard/billing");
+  for (const banned of ["تأمين", "تغطية", "تعويض"]) {
+    assert.ok(!company.body.includes(banned) && !m.FIRM_BUNDLE_SEAT_SENTENCE_AR.includes(banned) && !m.LIBRARY_SEAT_RULES_AR.join(" ").includes(banned));
+  }
+});

@@ -82,6 +82,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MoyasarClient, MoyasarPayment } from "./moyasarClient.ts";
 import { orderLabelWithPointsAr, resolveItem, type PayableItem } from "./catalog.ts";
+import { librarySeatsPaidNoticeAr, withBundleSeatSentence } from "../pricing/librarySeats.ts";
 import { grantPurchase, type GrantPurchaseDeps, type RefundReason } from "./grantPurchase.ts";
 import { recordCouponUsage } from "./couponServer.ts";
 import { grantedTopupPoints } from "./topupBonus.ts";
@@ -506,7 +507,9 @@ async function finish(
   if (granted.alreadyEntitled) {
     console.warn("[payments] fulfillOrder: paid but already entitled — awaiting an admin refund review:", order.id);
   }
-  const notice = fulfilmentNoticeAr({
+  // release 30 (track B): extra named library seats have their own notice (count, seat page, OWN16-15)
+  const seatsOrder = (order.metadata?.library_seats ?? null) as { count?: unknown; entity_kind?: unknown } | null;
+  const notice = item.kind === "seats" ? librarySeatsPaidNoticeAr({ count: seatsOrder?.count, receiptNumber, entityKind: seatsOrder?.entity_kind }) : withBundleSeatSentence(fulfilmentNoticeAr({
     kind: item.kind,
     // owner v9 (16 Dec 2026, decision 12): a top-up names the points credited, bonus included
     labelAr: (item.points && orderLabelWithPointsAr(item.id, grantedTopupPoints(item.points, order.metadata))) || item.labelAr,
@@ -515,7 +518,7 @@ async function finish(
     founderPending: granted.founderPending === true,
     lawsOfferClaimed: granted.refundReason === "laws_offer_claimed",
     founderStatusAr: founderPlanStatusAr(order.item_id),
-  });
+  }), order.item_id, granted.alreadyEntitled);
   await deps.notify({ userId: order.user_id, title: notice.title, body: notice.body, href: notice.href });
   // The one analytics call on the payment path: after the stamp (so once,
   // whichever of the callback, the webhook or the sweep got here first).

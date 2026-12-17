@@ -128,7 +128,7 @@ export const LIBRARY_SEAT_LADDER_AR: readonly string[] = Object.freeze([
 /** The rules every seat screen states (owner: «بضوابط معلنة»). */
 export const LIBRARY_SEAT_RULES_AR: readonly string[] = Object.freeze([
   "لكل مقعد صاحب واحد باسمه، ولا يحمل الشخص الواحد أكثر من مقعد في الجهة نفسها. لا تُستعمل الحسابات المشتركة.",
-  "صاحب المقعد عضو في الجهة قبل الدعوة بنفسه: محامٍ أو مستشار قانوني، أو موظف في الإدارة القانونية لجهة وثّق الفريق إدارتها القانونية.",
+  "صاحب المقعد عضو في الجهة قَبِل دعوتها بنفسه: محامٍ أو مستشار قانوني، أو موظف في الإدارة القانونية لجهة وثّق الفريق إدارتها القانونية.",
   `يمكن استبدال صاحب المقعد مرتين خلال مدة المقعد، ولا يُحتسب الاستبدال إذا غادر صاحبه الجهة.`,
   "يُغلق وصول صاحب المقعد فوراً عند سحبه أو خروجه من الجهة أو انتهاء المدة أو استرداد المبلغ. والمقعد غير المسند لا يفتح المكتبة لأحد.",
 ]);
@@ -193,4 +193,47 @@ export function firmBundleCards(): FirmBundleCard[] {
 /** The checkout link of `count` extra seats (the server prices them). */
 export function librarySeatsCheckoutHref(count: number): string {
   return `/checkout?item=${LIBRARY_SEAT_ITEM_ID}&billing=yearly&seats=${count}`;
+}
+
+/** The seat screen of each entity's dashboard. */
+export const LIBRARY_SEATS_PAGE_BY_ENTITY: Readonly<Record<string, string>> = Object.freeze({
+  firm: "/dashboard/firm/library-seats",
+  business: "/dashboard/business/library-seats",
+  government: "/dashboard/government/library-seats",
+  ngo: "/dashboard/ngo/library-seats",
+});
+
+/** The seat screen for an entity kind (from the order); the billing page when unknown. */
+export function librarySeatsPageFor(entityKind: unknown): string {
+  return typeof entityKind === "string" && Object.hasOwn(LIBRARY_SEATS_PAGE_BY_ENTITY, entityKind)
+    ? LIBRARY_SEATS_PAGE_BY_ENTITY[entityKind]
+    : "/dashboard/billing";
+}
+
+/**
+ * The notice after an extra-seat order is paid (the notification and the
+ * payment result). OWN16-15: a company, government body or association reads
+ * the legal-department notice again after paying.
+ */
+export function librarySeatsPaidNoticeAr(input: { count: unknown; receiptNumber: string | null; entityKind: unknown }): {
+  title: string;
+  body: string;
+  href: string;
+} {
+  const receipt = input.receiptNumber ? ` رقم الإيصال: ${input.receiptNumber}.` : "";
+  const entity = input.entityKind === "firm" ? "" : ` ${LIBRARY_SEAT_ENTITY_NOTICE_AR}`;
+  return {
+    title: "تم الدفع وأُضيفت مقاعد المكتبة",
+    body: `تم الدفع مقابل «${librarySeatsOrderLabelAr(input.count)}».${receipt} المقاعد غير مسندة بعد: اربط كل مقعد بصاحبه من صفحة «مقاعد المكتبة».${entity}`,
+    href: librarySeatsPageFor(input.entityKind),
+  };
+}
+
+/** A firm bundle's line after payment: where its named seat is assigned. */
+export const FIRM_BUNDLE_SEAT_SENTENCE_AR = "مقعد المكتبة بالاسم في باقتك غير مسند بعد: اربطه بمحامٍ من مكتبك من صفحة «مقاعد المكتبة».";
+
+/** A paid firm bundle's notice with the seat line added (any other order, or one granted nothing: unchanged). */
+export function withBundleSeatSentence<T extends { body: string }>(notice: T, itemId: string, alreadyEntitled: boolean): T {
+  if (alreadyEntitled || !FIRM_BUNDLE_IDS.includes(itemId)) return notice;
+  return { ...notice, body: `${notice.body} ${FIRM_BUNDLE_SEAT_SENTENCE_AR}` };
 }
