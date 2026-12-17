@@ -33,7 +33,7 @@ import {
 } from "@/lib/payments/couponAdminRules";
 import { couponPatchRequest, otherFirstOrderCodes } from "@/lib/payments/couponAdminDiff";
 import { excludedItemsOf } from "@/lib/payments/couponRules";
-import { couponProducts, PICK_PRODUCTS_AR, previewProducts, productPickerEnabled, SERVICES_SCOPE, storedScope } from "@/lib/payments/couponProducts";
+import { couponProducts, couponScopeState, PICK_PRODUCTS_AR, previewProducts, scopeLabelAr, SERVICES_LABEL_AR, SERVICES_SCOPE, storedScope, type CouponScopeState } from "@/lib/payments/couponProducts";
 import { BILLING_LABEL_AR, isOnSale, PRICE_BOOK } from "@/lib/pricing/priceBook";
 import { COUPON_USAGE_LIMIT, couponUsageDateAr, type CouponUsageView } from "@/lib/payments/couponUsageView";
 import { grantablePlans, LIBRARY_DAYS_PRESETS, MAX_COUPON_LIBRARY_DAYS, MAX_GIFT_POINTS_VALID_DAYS, newCouponDates, NEW_COUPON_MIN_ORDER_SAR } from "@/lib/payments/couponGrantRules";
@@ -51,6 +51,22 @@ type UsageRead = { state: "loading" | "error" } | { state: "ready"; rows: Array<
 // eligible_user_types (profiles.user_type values: "individual" where the page
 // says "client", "corporate" where it says "business"; S6-T11). An EMPTY list
 // means everyone and stays [] here («الجميع»).
+
+/** L-28 (release 30): a discount code's scope as listed here; null for a gift code (it has none). */
+function scopeOf(coupon: AdminCoupon): CouponScopeState | null {
+  if (coupon.couponType !== "discount") return null;
+  return coupon.allowedItems !== undefined
+    ? "listed"
+    : couponScopeState({ excluded_kinds: coupon.excludedKinds, metadata: { excluded_items: coupon.excludedItems } });
+}
+
+const OLD_RULE_AR = "كود قديم بقاعدة الاستثناء";
+const NO_PRODUCTS_AR = "بلا منتجات محددة: لا يُقبل عند الدفع";
+
+/** The ticks an older code opens with: what its rule leaves — and nothing for a code with no rule (never «everything»). */
+function productsToReview(coupon: AdminCoupon): string[] {
+  return scopeOf(coupon) === "none" ? [] : previewProducts(coupon.excludedKinds, coupon.excludedItems);
+}
 
 const USER_TYPE_TO_ROLE = COUPON_USER_TYPE_TO_ROLE as Readonly<Record<string, AdminEligibleRole>>;
 
@@ -345,6 +361,13 @@ export default function AdminCouponsPage() {
     setDraft(coupon);
   }
 
+  // L-28: one older code at a time — the editor opens with the products ticked for review; only «حفظ» changes the code
+  function openProductChoice(coupon: AdminCoupon) {
+    const id = codeToId[coupon.code];
+    openEditCoupon(coupon);
+    if (id) setDraft({ ...coupon, allowedItems: productsToReview(coupon) });
+  }
+
   function closeDraft() {
     setDraft(null);
     setOriginal(null);
@@ -360,7 +383,7 @@ export default function AdminCouponsPage() {
     }
 
     const normalized = { ...draft, code };
-    if (draft.couponType === "discount" && (draft.allowedItems !== undefined || (!editingId && productPickerEnabled))) {
+    if (draft.couponType === "discount" && (draft.allowedItems !== undefined || !editingId)) {
       if (!draft.allowedItems?.length) {
         setToast(PICK_PRODUCTS_AR);
         return;
@@ -545,12 +568,12 @@ export default function AdminCouponsPage() {
             <p className={`my-3 text-xs leading-6 ${muted}`}>تُعرض المنتجات المطروحة حاليًا حسب قيود كل كوبون. تبقى شروط الحساب والمدة والحد الأدنى سارية. هذه المعاينة لا تغيّر الأكواد.</p>
             <ul className="divide-y divide-current/10 text-sm">
               {coupons.filter(c => c.couponType === "discount").map(c => {
-                const products = c.allowedItems ?? previewProducts(c.excludedKinds, c.excludedItems);
+                const scope = scopeOf(c);
+                const products = c.allowedItems ?? productsToReview(c);
+                const names = scopeLabelAr(couponProducts.filter(item => products.includes(item.id)), products.includes(SERVICES_SCOPE));
                 return <li key={c.code} className="grid gap-1 py-3">
-                  <div><bdi className="font-mono font-bold">{c.code}</bdi> · {c.allowedItems ? "قائمة محددة" : "معاينة قبل التحويل"}</div>
-                  <p className={`text-xs leading-6 ${muted}`}>{products.length ? products.map(id =>
-                    id === SERVICES_SCOPE ? "الخدمات الفردية" : couponProducts.find(item => item.id === id)?.labelAr ?? "منتج غير متاح"
-                  ).join("، ") : "لا يوجد منتج متاح. راجع القيود قبل التحويل."}</p>
+                  <div><bdi className="font-mono font-bold">{c.code}</bdi> · {scope === "listed" ? "قائمة محددة" : scope === "exclusions" ? OLD_RULE_AR : NO_PRODUCTS_AR}</div>
+                  <p className={`text-xs leading-6 ${muted}`}>{names || (scope === "none" ? "لا يشمل أي منتج حتى تختار منتجاته." : "لا يوجد منتج متاح. راجع نطاق الكود.")}</p>
                 </li>;
               })}
             </ul>
@@ -778,12 +801,12 @@ export default function AdminCouponsPage() {
                     تنبيه: {otherFirstOrderCodes(coupons, draft.code).join("، ")} يحمل هذا الشرط أيضاً — قيد «مرة واحدة» لكل كوبون على حدة، فقد يُستخدم كوبونان منها في طلبين يُفتحان معاً قبل اكتمال الدفع الأول.
                   </p>
                 )}
-                {(draft.allowedItems !== undefined || (!editingId && productPickerEnabled)) ? (
+                {(draft.allowedItems !== undefined || !editingId) ? (
                   <fieldset className="space-y-2">
                     <legend className="font-bold text-sm">يصلح له · اختر منتجًا واحدًا على الأقل</legend>
                     <p className={`text-xs ${muted}`}>الشحن مستثنى دائماً. لا يجتمع الخصم مع سعر عرض. الخدمات غير متاحة مع سقف ١٠٠٪.</p>
                     <div className="grid sm:grid-cols-2 gap-2">
-                      {[...couponProducts, { id: SERVICES_SCOPE, labelAr: "الخدمات الفردية" }].map(item => (
+                      {[...couponProducts, { id: SERVICES_SCOPE, labelAr: SERVICES_LABEL_AR }].map(item => (
                         <label key={item.id} className="flex gap-2 items-center text-xs p-2 rounded-lg border">
                           <input type="checkbox" checked={draft.allowedItems?.includes(item.id) ?? false}
                             onChange={() => toggleListValue("allowedItems", item.id)} />
@@ -793,12 +816,12 @@ export default function AdminCouponsPage() {
                     </div>
                   </fieldset>
                 ) : <>
-                {productPickerEnabled && editingId && (
-                  <button type="button" className="text-xs font-bold underline" onClick={() =>
-                    setDraft({ ...draft, allowedItems: previewProducts(draft.excludedKinds, draft.excludedItems) })}>
-                    معاينة التحويل إلى «يصلح له» · راجع المنتجات قبل الحفظ
+                <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold leading-6 ${isDark ? "text-amber-400" : "text-amber-700"}`}>
+                  <span>{scopeOf(draft) === "none" ? NO_PRODUCTS_AR : OLD_RULE_AR}.</span>
+                  <button type="button" className="underline" onClick={() => setDraft({ ...draft, allowedItems: productsToReview(draft) })}>
+                    اختيار المنتجات · لا يتغيّر الكود قبل الحفظ
                   </button>
-                )}
+                </div>
                 {draft.excludedKinds !== undefined && (
                   <div>
                     <p className={`text-xs font-bold mb-2 ${muted}`}>أنواع الطلبات المستثناة</p>
@@ -940,6 +963,17 @@ export default function AdminCouponsPage() {
                     <Prohibit size={14} />
                   </button>
                 </div>
+                {(scopeOf(coupon) === "exclusions" || scopeOf(coupon) === "none") && (
+                  <div className={`col-span-12 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold leading-6 ${isDark ? "text-amber-400" : "text-amber-700"}`}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Warning size={14} weight="fill" className="shrink-0" />
+                      {scopeOf(coupon) === "none" ? NO_PRODUCTS_AR : OLD_RULE_AR}
+                    </span>
+                    <button type="button" className="underline" onClick={(e) => { e.stopPropagation(); openProductChoice(coupon); }}>
+                      اختيار المنتجات
+                    </button>
+                  </div>
+                )}
               </motion.div>
             ))}
           </div>

@@ -38,7 +38,7 @@ const PLAN50: CouponRow = {
   valid_until: "2027-12-31T23:59:59Z",
   active: true,
   max_discount_pct: "25.00",
-  excluded_kinds: ["topup"],
+  excluded_kinds: ["topup", "service"],
 };
 
 const NEWCLIENT: CouponRow = { ...PLAN50, id: "c-nc", code: "NEWCLIENT", discount_value: 75, min_order_amount: 300, excluded_kinds: ["plan", "library", "topup"] };
@@ -194,7 +194,7 @@ test("S6: only the row makes a first-order coupon", () => {
 });
 
 test("S6: an admin's un-tick makes NEWCLIENT an ordinary coupon — an earlier paid order no longer refuses it", () => {
-  const unticked = { ...NEWCLIENT, excluded_kinds: ["topup"], metadata: { first_paid_order_only: false, first_order_rule: "20261103_21" } };
+  const unticked = { ...NEWCLIENT, excluded_kinds: ["topup", "service"], metadata: { first_paid_order_only: false, first_order_rule: "20261103_21" } };
   assert.deepEqual(evaluateCoupon(unticked, ctx({ netHalalas: 30000, hasEarlierPaidOrder: true })), { ok: true, discountHalalas: 7500 });
 });
 
@@ -233,7 +233,7 @@ test("S6: excludedItemsOf reads strings from an array only", () => {
 });
 
 test("٣٠٥: any earlier paid order of the buyer — whatever it bought — refuses NEWCLIENT, with the generic sentence", () => {
-  const firstOrder = { ...NEWCLIENT, excluded_kinds: ["topup"], metadata: { first_paid_order_only: true } };
+  const firstOrder = { ...NEWCLIENT, excluded_kinds: ["topup", "service"], metadata: { first_paid_order_only: true } };
   assert.deepEqual(evaluateCoupon(firstOrder, ctx({ netHalalas: 30000 })), { ok: true, discountHalalas: 7500 });
   const later = evaluateCoupon(firstOrder, ctx({ netHalalas: 30000, hasEarlierPaidOrder: true }));
   assert.deepEqual(later, { ok: false, reason: "invalid" });

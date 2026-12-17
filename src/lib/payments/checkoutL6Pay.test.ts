@@ -460,7 +460,7 @@ const LIMITED = {
   valid_until: "2027-12-31T23:59:59Z",
   active: true,
   max_discount_pct: "25.00",
-  excluded_kinds: ["topup"],
+  excluded_kinds: ["topup", "service"],
 };
 
 test("coupon lock: a limited code is reserved for the order after the insert and before the intent", async () => {

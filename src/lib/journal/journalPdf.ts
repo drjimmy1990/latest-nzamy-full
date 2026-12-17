@@ -45,8 +45,12 @@ async function loadPuppeteer(): Promise<PuppeteerLike | null> {
   }
 }
 
-/** The PDF bytes, or null (not configured, or the render failed — logged). */
-export async function renderIssuePdf(html: string): Promise<Uint8Array | null> {
+/**
+ * The PDF bytes, or null (not configured, or the render failed — logged).
+ * W-11 (release 30): `omitBackground` leaves the paper see-through, for a page
+ * that is laid over the office's own letterhead (letterheadPdfServer.ts).
+ */
+export async function renderIssuePdf(html: string, opts: { omitBackground?: boolean } = {}): Promise<Uint8Array | null> {
   if (!pdfConfigured()) return null;
   const puppeteer = await loadPuppeteer();
   if (!puppeteer) return null;
@@ -66,7 +70,7 @@ export async function renderIssuePdf(html: string): Promise<Uint8Array | null> {
       else void req.abort();
     });
     await page.setContent(html, { waitUntil: "load", timeout: PDF_TIMEOUT_MS });
-    return page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
+    return page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, ...opts });
   })();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

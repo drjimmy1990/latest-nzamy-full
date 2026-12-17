@@ -15,6 +15,8 @@ import {
   sniffBrandingAsset,
   type BrandingAssetKind,
 } from "@/lib/branding/brandingAssets";
+import { isMissingMarginColumns, parsePdfMargins, PDF_MARGINS_NOT_ACTIVE_AR, uploadMargins } from "@/lib/branding/letterheadMargins";
+import { readLetterheadPdf } from "@/lib/branding/letterheadPdf";
 import { ensureOwnVault, readOwnVault, resolveBrandingCaller, type BrandingOwner } from "@/lib/branding/brandingServer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -27,7 +29,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * GET    the caller's files, each with a 10-minute signed DOWNLOAD url.
  * POST   multipart: `kind` + `file`. The type is read from the BYTES
  *        (sniffBrandingAsset), never the name or Content-Type; a .docx with
- *        macros is refused.
+ *        macros is refused. A PDF letterhead also needs a page 1 that opens and
+ *        is an upright A4 page, and carries `marginTopMm` / `marginBottomMm`
+ *        (W-11, owner v9 decision 4, 16 Dec 2026; 30 and 20 when none is sent).
+ * PATCH  { kind: "letterhead_pdf", marginTopMm, marginBottomMm } — the margins
+ *        of the letterhead that is already there. Until they are set it is not
+ *        used by any export.
  * DELETE ?kind=… removes that file.
  *
  * Order, as in the logo route: resolveBrandingCaller (the explicit permission
@@ -37,7 +44,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * and the private `branding-files` bucket (20261030_14).
  *
  * Before 20261030_14 runs: GET answers `available: false` with
- * «يتطلب تحديث قاعدة البيانات», writes 503 — nothing is faked.
+ * «يتطلب تحديث قاعدة البيانات», writes 503 — nothing is faked. Before
+ * 20270119_40: `marginsActive: false`, files are stored as before and PATCH
+ * answers 503.
  */
 
 export const dynamic = "force-dynamic";
@@ -55,11 +64,15 @@ interface AssetRow {
   mime: string;
   size_bytes: number;
   created_at: string;
+  margin_top_mm?: number | null;
+  margin_bottom_mm?: number | null;
 }
 
 async function readAssets(supabase: SupabaseClient, vaultId: string) {
-  const { data, error } = await supabase.from("branding_assets").select(ASSET_COLUMNS).eq("vault_id", vaultId);
-  return { rows: (data as AssetRow[] | null) ?? [], error };
+  const full = await supabase.from("branding_assets").select(`${ASSET_COLUMNS}, margin_top_mm, margin_bottom_mm`).eq("vault_id", vaultId);
+  if (!isMissingMarginColumns(full.error)) return { rows: (full.data as AssetRow[] | null) ?? [], error: full.error, marginsActive: true };
+  const base = await supabase.from("branding_assets").select(ASSET_COLUMNS).eq("vault_id", vaultId);
+  return { rows: (base.data as AssetRow[] | null) ?? [], error: base.error, marginsActive: false };
 }
 
 async function listFor(owner: BrandingOwner, rows: AssetRow[]) {
@@ -71,8 +84,10 @@ async function listFor(owner: BrandingOwner, rows: AssetRow[]) {
     const ext = r.path.slice(r.path.lastIndexOf(".") + 1) as Parameters<typeof safeAssetFileName>[1];
     const signed = await service.storage.from(BRANDING_FILES_BUCKET)
       .createSignedUrl(r.path, 600, { download: safeAssetFileName(r.original_name, ext) });
+    const margins = kind === "letterhead_pdf" ? parsePdfMargins(r.margin_top_mm, r.margin_bottom_mm) : null;
     out.push({
       kind,
+      margins: margins?.ok ? margins.margins : null,
       name: r.original_name,
       mime: r.mime,
       size: r.size_bytes,
@@ -96,18 +111,19 @@ export async function GET(request: NextRequest) {
   }
   if (!vault.row) {
     // No vault yet: probe the table so a server without 20261030_14 says so.
-    const probe = await supabase.from("branding_assets").select("id").limit(1);
-    if (probe.error && isMissingBrandingAssetsTable(probe.error)) {
+    const probe = await supabase.from("branding_assets").select("id, margin_top_mm").limit(1);
+    const marginsActive = !isMissingMarginColumns(probe.error);
+    if (marginsActive && probe.error && isMissingBrandingAssetsTable(probe.error)) {
       return NextResponse.json({ available: false, message: BRANDING_ASSETS_NEEDS_MIGRATION_AR, assets: [], permissions: owner.permissions }, { headers: NO_STORE });
     }
-    return NextResponse.json({ available: true, assets: [], permissions: owner.permissions }, { headers: NO_STORE });
+    return NextResponse.json({ available: true, marginsActive, assets: [], permissions: owner.permissions }, { headers: NO_STORE });
   }
-  const { rows, error } = await readAssets(supabase, vault.row.id);
+  const { rows, error, marginsActive } = await readAssets(supabase, vault.row.id);
   if (error && isMissingBrandingAssetsTable(error)) {
     return NextResponse.json({ available: false, message: BRANDING_ASSETS_NEEDS_MIGRATION_AR, assets: [], permissions: owner.permissions }, { headers: NO_STORE });
   }
   if (error) return NextResponse.json({ error: "تعذّر قراءة مطبوعات المكتب" }, { status: 500, headers: NO_STORE });
-  return NextResponse.json({ available: true, assets: await listFor(owner, rows), permissions: owner.permissions }, { headers: NO_STORE });
+  return NextResponse.json({ available: true, marginsActive, assets: await listFor(owner, rows), permissions: owner.permissions }, { headers: NO_STORE });
 }
 
 function refuse(reason: "missing" | "failed") {
@@ -138,8 +154,12 @@ export async function POST(request: NextRequest) {
 
   let kind: BrandingAssetKind | null = null;
   let file: File | null = null;
+  let sentTop: unknown = null;
+  let sentBottom: unknown = null;
   try {
     const form = await request.formData();
+    sentTop = form.get("marginTopMm");
+    sentBottom = form.get("marginBottomMm");
     kind = parseBrandingAssetKind(form.get("kind"));
     const value = form.get("file");
     file = value instanceof File ? value : null;
@@ -155,6 +175,16 @@ export async function POST(request: NextRequest) {
   if (bytes.byteLength > spec.maxBytes) return NextResponse.json({ error: `حجم الملف يتجاوز ${spec.maxLabel}` }, { status: 413 });
   const sniffed = sniffBrandingAsset(kind, bytes);
   if (!sniffed.ok) return NextResponse.json({ error: sniffed.error }, { status: 415 });
+  let marginColumns: { margin_top_mm: number; margin_bottom_mm: number } | null = null;
+  if (kind === "letterhead_pdf") {
+    const page = await readLetterheadPdf(bytes);
+    if (!page.ok) return NextResponse.json({ error: page.error }, { status: 415 });
+    if (existing.marginsActive) {
+      const m = uploadMargins(sentTop, sentBottom);
+      if (!m.ok) return NextResponse.json({ error: m.error }, { status: 400 });
+      marginColumns = { margin_top_mm: m.margins.topMm, margin_bottom_mm: m.margins.bottomMm };
+    }
+  }
 
   const path = brandingAssetPath(owner.scope, owner.ownerId, kind, randomBytes(8).toString("hex"), sniffed.ext);
   const name = safeAssetFileName(file.name, sniffed.ext);
@@ -169,7 +199,7 @@ export async function POST(request: NextRequest) {
   }
   const previous = existing.rows.find((r) => r.kind === kind) ?? null;
   const write = await service.from("branding_assets").upsert(
-    { vault_id: vault.row.id, kind, path, original_name: name, mime: sniffed.mime, size_bytes: bytes.byteLength },
+    { vault_id: vault.row.id, kind, path, original_name: name, mime: sniffed.mime, size_bytes: bytes.byteLength, ...marginColumns },
     { onConflict: "vault_id,kind" },
   );
   if (write.error) {
@@ -179,6 +209,46 @@ export async function POST(request: NextRequest) {
   if (previous && previous.path !== path && isOwnAssetPath(previous.path, owner.scope, owner.ownerId, kind)) {
     await service.storage.from(BRANDING_FILES_BUCKET).remove([previous.path]);
   }
+  const after = await readAssets(supabase, vault.row.id);
+  return NextResponse.json({ ok: true, assets: await listFor(owner, after.rows) }, { headers: NO_STORE });
+}
+
+export async function PATCH(request: NextRequest) {
+  const caller = await resolveBrandingCaller(request.nextUrl.searchParams.get("scope"));
+  if (!caller.ok) return caller.response;
+  const { supabase, owner } = caller;
+
+  let body: { kind?: unknown; marginTopMm?: unknown; marginBottomMm?: unknown } | null;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "طلب غير صالح" }, { status: 400 });
+  }
+  if (body?.kind !== "letterhead_pdf") return NextResponse.json({ error: "نوع الملف غير صالح" }, { status: 400 });
+  const m = parsePdfMargins(body.marginTopMm, body.marginBottomMm);
+  if (!m.ok) return NextResponse.json({ error: m.error }, { status: 400 });
+
+  const vault = await readOwnVault(supabase, owner);
+  if (vault.error) return refuse(isMissingBrandingTable(vault.error) ? "missing" : "failed");
+  const existing = vault.row ? await readAssets(supabase, vault.row.id) : null;
+  if (existing?.error) return NextResponse.json({ error: "تعذّر قراءة مطبوعات المكتب" }, { status: 500 });
+  const row = existing?.rows.find((r) => r.kind === "letterhead_pdf" && isOwnAssetPath(r.path, owner.scope, owner.ownerId, "letterhead_pdf"));
+  if (!vault.row || !row) return NextResponse.json({ error: "لا يوجد ملف PDF مرفوع للورق المروّس." }, { status: 404 });
+  if (!existing?.marginsActive) return NextResponse.json({ error: PDF_MARGINS_NOT_ACTIVE_AR }, { status: 503 });
+
+  // A file uploaded before this check existed is opened now: margins are set only on paper the export can use.
+  const service = await createServiceClient();
+  const stored = await service.storage.from(BRANDING_FILES_BUCKET).download(row.path);
+  if (stored.error || !stored.data) return NextResponse.json({ error: "تعذّر فتح ملف PDF المرفوع." }, { status: 502 });
+  const page = await readLetterheadPdf(new Uint8Array(await stored.data.arrayBuffer()));
+  if (!page.ok) return NextResponse.json({ error: page.error }, { status: 415 });
+
+  const write = await service.from("branding_assets")
+    .update({ margin_top_mm: m.margins.topMm, margin_bottom_mm: m.margins.bottomMm })
+    .eq("id", row.id).eq("vault_id", vault.row.id).eq("path", row.path)
+    .select("id");
+  if (write.error) return NextResponse.json({ error: "تعذّر حفظ الهوامش" }, { status: 500 });
+  if (!write.data?.length) return NextResponse.json({ error: "تغيّر الملف منذ فتح الصفحة. أعد التحميل ثم اضبط الهوامش." }, { status: 409 });
   const after = await readAssets(supabase, vault.row.id);
   return NextResponse.json({ ok: true, assets: await listFor(owner, after.rows) }, { headers: NO_STORE });
 }
