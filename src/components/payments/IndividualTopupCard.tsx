@@ -9,7 +9,7 @@ import { SALE_PAUSED_LINE_AR } from "@/lib/payments/checkoutView";
 /**
  * IndividualTopupCard — owner ق٢٦-٦ (batch l19): «شحن ١٠٠» / «شحن ٢٥٠» in the
  * individual's wallet, for the AI tools priced in points and for the smart
- * plan's subscriber once his month's fair use is used. Anchored #topup (the
+ * plan's subscriber once his year's fair use is used. Anchored #topup (the
  * AI screens' «اشحن رصيدك» link). Shown to an individual only (the packs'
  * buyers); every other account renders nothing.
  *

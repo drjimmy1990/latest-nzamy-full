@@ -60,7 +60,7 @@ import { answerPresentationFor, isPracticalOutput } from "@/lib/ai/answerPresent
  * Q181 (batch l13): only while the admin setting names quick-answer; by
  * default an individual's 5 are in «مساعد نظامي», the floating window.
  * Owner ٢٥١ (batch l20): every individual may ask here for points (not only
- * the smart plan's subscriber, whose 5 a month go first); the price and the
+ * the smart plan's subscriber, whose 60 a year go first); the price and the
  * points available show before he asks, with «اشحن رصيدك» to his wallet.
  *
  * The page reads tool-status first (src/hooks/useToolUsable.ts): the tool's mode is

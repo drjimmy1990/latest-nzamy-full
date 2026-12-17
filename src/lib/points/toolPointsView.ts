@@ -9,8 +9,8 @@
  * it; a missing or malformed answer shows nothing, never a guessed 0.
  *
  * Owner ق٢٦-٦ (batch l19): for an ind-ai subscriber on a counted tool the
- * answer also carries `planAllowance` { kind, left, limit } — the month's
- * fair use (planAllowance.ts). While some is left the line says so instead
+ * answer also carries `planAllowance` { kind, left, limit } — the
+ * subscription year's fair use (planAllowance.ts). While some is left the line says so instead
  * of the points (the run charges none); once it is used, the points line
  * follows a short note that the price is now taken from the points.
  *
@@ -23,7 +23,7 @@ export interface ToolPointsAnswer {
   charged: boolean;
   /** The points this tool may spend now; null when the server could not read them. */
   available: number | null;
-  /** ق٢٦-٦: the ind-ai fair use of this month on this tool, when the server sent it. */
+  /** ق٢٦-٦: the ind-ai fair use of his subscription year on this tool, when the server sent it. */
   planAllowance?: { kind: PlanAllowanceKind; left: number; limit: number };
 }
 

@@ -1,12 +1,11 @@
 /**
  * planAllowance.ts — owner ق٢٦-٦ (package 26 Nov 2026, batch l19 «plans»):
- * the fair use of the individual's smart plan `ind-ai` (249 SAR a year).
+ * the fair use of the individual's smart plan `ind-ai` (365 SAR a year).
  *
- * Every CALENDAR MONTH by Riyadh time, with no carry-over, the plan includes:
- *   * 5 questions  — «المجيب القانوني السريع» (registry tool quick-answer;
- *                    30 in l19 — owner L20-04, 28 Nov 2026: «5 أسئلة شهرياً
- *                    و2 عقد مبسّط»);
- *   * 2 works      — «صائغ العقود المبسّط» (simple-contract), the only AI
+ * Every SUBSCRIPTION YEAR, with no carry-over, the plan includes (owner v9,
+ * 16 Dec 2026, OWN16-09 — it was 5 questions + 2 contracts a calendar month):
+ *   * 60 questions — «المجيب القانوني السريع» (registry tool quick-answer);
+ *   * 5 works      — «صائغ العقود المبسّط» (simple-contract), the only AI
  *     drafting tool an individual has («صائغ الخطابات» builds letters from a
  *     template and calls no model, so it has nothing to count).
  * Inside the allowance the run starts at price 0; past it, the normal price
@@ -14,15 +13,20 @@
  * 100 / 250 packs). The individual's 5 free questions of the floating window
  * («مساعد نظامي», owner Q181) are a separate, lifetime allowance — untouched.
  *
+ * The year is the subscriber's own paid period (SQL 20270117_10,
+ * public.ai_plan_allowance_window): a renewed period starts a fresh allowance on
+ * its first day, an EARLY renewal does not refill the year still running, and a
+ * longer period gives the allowance once per subscription year.
+ *
  * The counter is the database's (SQL 20261209_70): public.ai_plan_allowance_status
  * reads it, public.ai_start_plan_allowance_run starts a run from it under
  * ai_start_run's lock (one use per run — the run id is the key — and a failed,
  * refunded run gives its use back). The limits are platform_settings
- * 'ind_ai_fair_use' (default 5 / 2 since SQL 20261215_50).
+ * 'ind_ai_fair_use' (default 60 / 5 since SQL 20270117_10).
  *
  * Owner ٢٥١ (28 Nov 2026): the quick answer is open to EVERY individual for
  * points, not only to the subscriber (quickAnswerOpensFor below, used by the
- * run route's tier opener); a subscriber's 5 a month are spent first.
+ * run route's tier opener); a subscriber's 60 a year are spent first.
  *
  * FAIL-OPEN (the owner's rule: a paying subscriber is never refused because
  * the counter broke): when the counter cannot answer — the SQL not run yet, a
@@ -38,9 +42,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const IND_AI_PLAN_ID = "ind-ai";
 export const IND_AI_FAIR_USE_SETTING = "ind_ai_fair_use";
-/** The owner's numbers (L20-04, 28 Nov 2026): the defaults when the setting is missing or malformed. */
-export const IND_AI_QUESTIONS_PER_MONTH = 5;
-export const IND_AI_WORKS_PER_MONTH = 2;
+/** The owner's numbers (v9, 16 Dec 2026, OWN16-09): the SQL's defaults when the setting is missing or malformed. */
+export const IND_AI_QUESTIONS_PER_YEAR = 60;
+export const IND_AI_WORKS_PER_YEAR = 5;
 
 export type PlanAllowanceKind = "question" | "work";
 
@@ -55,7 +59,7 @@ export function planAllowanceKindFor(toolId: unknown): PlanAllowanceKind | null 
  * Owner ٢٥١ (28 Nov 2026): «يُفتح المجيب القانوني السريع بالنقاط لأي فرد».
  * True when the library AI's tier rule (Pro or higher) is lifted for this
  * run: an INDIVIDUAL on the quick answer, with or without the smart plan.
- * The run is still charged (the subscriber's month first, then points); a
+ * The run is still charged (the subscriber's allowance first, then points); a
  * balance that does not cover it gets the start's 402 and the top-up, never
  * the tier refusal. The library's closed switch and every other tool keep
  * their gate.
@@ -67,9 +71,9 @@ export function quickAnswerOpensFor(userType: unknown, toolId: unknown): boolean
 export type PlanAllowanceState =
   /** not an active ind-ai subscriber (or nothing could be read): the normal path */
   | { state: "none" }
-  /** uses left this month */
+  /** uses left this subscription year */
   | { state: "left"; left: number; limit: number }
-  /** this month's allowance is used: the normal price in points */
+  /** this year's allowance is used: the normal price in points */
   | { state: "used"; limit: number }
   /** an ind-ai subscriber read directly while the counter could not answer: fail open */
   | { state: "degraded" };
@@ -164,17 +168,21 @@ export const PLAN_ALLOWANCE_COPY = {
    */
   left: (kind: PlanAllowanceKind, left: number, limit: number) =>
     kind === "question"
-      ? `أسئلة باقتك الذكية المتبقية هذا الشهر: ${ar(left)} من ${ar(limit)} — لا تُخصم نقاط`
-      : `العقود المبسّطة المتبقية في باقتك الذكية هذا الشهر: ${ar(left)} من ${ar(limit)} — لا تُخصم نقاط`,
-  /** The month's allowance is used: the run is charged points (the screen says so before). */
+      ? `أسئلة باقتك الذكية المتبقية في سنة اشتراكك: ${ar(left)} من ${ar(limit)} — لا تُخصم نقاط`
+      : `العقود المبسّطة المتبقية في باقتك الذكية في سنة اشتراكك: ${ar(left)} من ${ar(limit)} — لا تُخصم نقاط`,
+  /**
+   * The year's allowance is used: the run is charged points (the screen says so
+   * before). It comes back on the next year's first day: an early renewal does
+   * not refill the running year, so the line names that day, not the payment.
+   */
   usedNote: (kind: PlanAllowanceKind) =>
     kind === "question"
-      ? "استنفدت أسئلة باقتك الذكية لهذا الشهر؛ يُخصم سعر السؤال من نقاطك حتى يتجدد الرصيد أول الشهر القادم"
-      : "استنفدت العقود المبسّطة في باقتك الذكية لهذا الشهر؛ يُخصم السعر من نقاطك حتى يتجدد الرصيد أول الشهر القادم",
+      ? "استنفدت أسئلة باقتك الذكية في سنة اشتراكك؛ يُخصم سعر السؤال من نقاطك حتى يتجدد الرصيد مع بداية السنة التالية عند تجديد الاشتراك"
+      : "استنفدت العقود المبسّطة في باقتك الذكية في سنة اشتراكك؛ يُخصم السعر من نقاطك حتى يتجدد الرصيد مع بداية السنة التالية عند تجديد الاشتراك",
   /** 402 plan_allowance_used: used, and not enough points either. */
   refused: (kind: PlanAllowanceKind, limit: number) =>
     kind === "question"
-      ? `استنفدت أسئلة باقتك الذكية لهذا الشهر (الحد الشهري: ${ar(limit)}، ولا يُرحَّل)، ورصيد نقاطك لا يكفي لهذا السؤال. يتجدد الرصيد أول الشهر القادم بتوقيت الرياض، ويمكنك الآن شحن رصيدك بباقة ١٠٠ أو ٢٥٠ نقطة.`
-      : `استنفدت العقود المبسّطة في باقتك الذكية لهذا الشهر (الحد الشهري: ${ar(limit)}، ولا يُرحَّل)، ورصيد نقاطك لا يكفي لهذه العملية. يتجدد الرصيد أول الشهر القادم بتوقيت الرياض، ويمكنك الآن شحن رصيدك بباقة ١٠٠ أو ٢٥٠ نقطة.`,
+      ? `استنفدت أسئلة باقتك الذكية في سنة اشتراكك (الحد السنوي: ${ar(limit)}، ولا يُرحَّل)، ورصيد نقاطك لا يكفي لهذا السؤال. يتجدد الرصيد مع بداية السنة التالية عند تجديد الاشتراك، ويمكنك الآن شحن رصيدك بباقة ١٠٠ أو ٢٥٠ نقطة.`
+      : `استنفدت العقود المبسّطة في باقتك الذكية في سنة اشتراكك (الحد السنوي: ${ar(limit)}، ولا يُرحَّل)، ورصيد نقاطك لا يكفي لهذه العملية. يتجدد الرصيد مع بداية السنة التالية عند تجديد الاشتراك، ويمكنك الآن شحن رصيدك بباقة ١٠٠ أو ٢٥٠ نقطة.`,
   topupLink: "اشحن رصيدك",
 } as const;

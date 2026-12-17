@@ -58,7 +58,7 @@ export function indAiActiveFrom(rows: unknown, nowMs: number): boolean {
 
 /**
  * ٢٥١ (l20): is the wallet's top-up card shown? To an ind-ai subscriber
- * (his month's overflow), or to any individual while the quick answer is
+ * (his year's overflow), or to any individual while the quick answer is
  * usable for him (useToolUsable — null while unknown counts as no). A
  * failed read of either is no: the card never sells unusable points.
  */
@@ -105,12 +105,12 @@ export const WALLET_TOPUP_BELOW_AR = "أمّا نقاط أدوات الذكاء 
 
 /**
  * The card's line: what the points buy (owner ٢٥١: the quick answer for any
- * individual; L20-04: beyond the smart plan's 5 questions / 2 contracts), and
- * the price before VAT.
+ * individual; owner v9, 16 Dec 2026, OWN16-09: beyond the smart plan's 60
+ * questions / 5 contracts a subscription year), and the price before VAT.
  */
 export const INDIVIDUAL_TOPUP_LINE_AR =
-  "تُستخدم النقاط في أسئلة «المجيب القانوني السريع» لأي فرد، ولمشترك الباقة الذكية فيما زاد على حصته الشهرية: " +
-  "بعد ٥ أسئلة، وبعد عقدين مبسّطين حين يُفعَّل صائغ العقود المبسّط (قيد التفعيل). " +
+  "تُستخدم النقاط في أسئلة «المجيب القانوني السريع» لأي فرد، ولمشترك الباقة الذكية فيما زاد على حصته السنوية: " +
+  "بعد ٦٠ سؤالاً، وبعد ٥ عقود مبسّطة حين يُفعَّل صائغ العقود المبسّط (قيد التفعيل). " +
   "النقطة بريال واحد + ضريبة القيمة المضافة.";
 
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";

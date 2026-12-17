@@ -228,7 +228,7 @@ export async function POST(request: NextRequest) {
         libraryAccess: libraryAccessFor(user.id, async (toolId) => {
           // Owner ٢٥١ (batch l20, 28 Nov 2026): the quick answer is open to
           // EVERY individual for points (it was the ind-ai subscriber only,
-          // ق٢٦-٦). A subscriber's 5 questions a month go first (planAllowance
+          // ق٢٦-٦). A subscriber's 60 questions a year go first (planAllowance
           // below), then points; a balance that does not cover the price gets
           // the start's 402 and the in-place top-up, never the tier refusal.
           if (quickAnswerOpensFor(userType, toolId)) return true;
@@ -254,8 +254,8 @@ export async function POST(request: NextRequest) {
         // too, with the library being open for the account's type).
         freeQuestions: async (userId) =>
           Boolean(user.email_confirmed_at) && (await freeQuestionStatusWith(admin, userId)).available,
-        // Owner ق٢٦-٦ (batch l19, 20261209_70): the ind-ai fair use of this
-        // Riyadh month (5 questions + 2 works, L20-04); a counter that cannot answer
+        // Owner ق٢٦-٦ (batch l19) / owner v9 (16 Dec 2026, 20270117_10): the ind-ai
+        // fair use of his subscription year (60 questions + 5 works); a counter that cannot answer
         // fails open for a subscriber read directly (planAllowance.ts).
         planAllowance: (userId, kind) => planAllowanceStateWith(admin, userId, kind),
         // GraphRAG only behind NZAMY_GRAPH_RAG=on (graphRagSwitch): off, the

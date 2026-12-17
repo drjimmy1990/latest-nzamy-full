@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
     // The shortfall banner only for the tools it knows (no founder credit).
     const standing = isPointsStandingTool(tool) ? standingFrom(points, tool) : { short: false };
     // Owner ق٢٦-٦ (batch l19): an individual ind-ai subscriber's fair use of
-    // this month on a counted tool (quick-answer / simple-contract), so the
+    // his subscription year on a counted tool (quick-answer / simple-contract), so the
     // screen says «بقي لك X من Y» instead of a points shortfall. Only what the
     // counter answered (left / used); nothing on a degraded read.
     const kind = points?.charged ? planAllowanceKindFor(tool) : null;
