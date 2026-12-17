@@ -3,6 +3,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
+import { DEADLINE_CHANGE_REFUSED_AR, mayChangeDeadline } from "@/lib/firm/deadlineScope";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { hijriLabelAr } from "@/lib/services/hijri";
 import { parseIsoDate, daysUntil } from "@/lib/services/deadlineEngine";
@@ -117,14 +118,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // Art. 18: the deadline radar is a court tool; a legal consultant does not plead.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
-    // B-05: a firm role that does not open «جلسات المكتب» changes no deadline either.
-    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
-    if (firmRoleRefusal) return firmRoleRefusal;
     const { id } = await context.params;
 
     const { data: existing, error: fetchError } = await supabase
       .from("deadlines")
-      .select("id, trigger_date, due_date, computed_by_rule, status, owner_user_id, firm_id, case_request_id, metadata")
+      .select("id, trigger_date, due_date, computed_by_rule, status, owner_user_id, firm_id, kind, case_request_id, metadata")
       .eq("id", id)
       .maybeSingle();
     if (fetchError) {
@@ -134,6 +132,16 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!existing) {
       return NextResponse.json({ error: "المهلة غير موجودة" }, { status: 404 });
+    }
+    // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» changes no deadline of his firm either.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, existing.firm_id);
+    if (firmRoleRefusal) return firmRoleRefusal;
+    // Owner v9, rule ح٣: a colleague who only opens the case does not change its deadline.
+    const change = await mayChangeDeadline(supabase, user.id, existing);
+    if (change !== "yes") {
+      return change === "no"
+        ? NextResponse.json({ error: DEADLINE_CHANGE_REFUSED_AR }, { status: 403 })
+        : NextResponse.json({ error: "تعذّر التحقق من إسناد القضية الآن — لم يُحفظ شيء. أعد المحاولة." }, { status: 503 });
     }
 
     const body = (await request.json()) as {

@@ -73,6 +73,9 @@ export interface Deadline {
   daysLeft: number | null;
   createdAt: string;
   updatedAt: string;
+  /** Rule ح٣: the colleague who owns it (null when it is the reader's own) and whoever closed it. */
+  ownerName?: string | null;
+  closedByName?: string | null;
 }
 
 export interface CreateDeadlineInput {
@@ -115,13 +118,18 @@ export interface DeadlineComputation {
 
 const BASE = "/api/v1/lawyer/deadlines";
 
-export async function getDeadlines(opts?: { status?: DeadlineStatus | "all"; caseId?: string; limit?: number }): Promise<ListRead<Deadline>> {
+/** `mine` = his own and those of the cases given to him; `firm` = the whole firm's, for its managers. */
+export type DeadlineScope = "mine" | "firm";
+
+export async function getDeadlines(
+  opts?: { status?: DeadlineStatus | "all"; caseId?: string; limit?: number; scope?: DeadlineScope },
+): Promise<ListRead<Deadline> & { canSeeFirm?: boolean }> {
   if (!isSupabaseMode) return listOk([]);
   try {
-    const body = await apiGet<{ data: Deadline[]; total?: number }>(BASE, {
-      status: opts?.status, caseId: opts?.caseId, limit: opts?.limit,
+    const body = await apiGet<{ data: Deadline[]; total?: number; canSeeFirm?: boolean }>(BASE, {
+      status: opts?.status, caseId: opts?.caseId, limit: opts?.limit, scope: opts?.scope,
     });
-    return listFromApi(body);
+    return { ...listFromApi(body), canSeeFirm: body?.canSeeFirm === true };
   } catch (error) {
     console.error("[deadlinesService] getDeadlines failed:", error);
     return listFailed<Deadline>();

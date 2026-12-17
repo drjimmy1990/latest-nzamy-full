@@ -16,7 +16,7 @@ import {
 } from "@/lib/services/listRead";
 import {
   getDeadlines, getDeadlineRules, getCourtHolidays, updateDeadline, setRuleVerified,
-  type Deadline, type DeadlineRule, type HolidayRule, type DeadlineStatus,
+  type Deadline, type DeadlineRule, type DeadlineScope, type HolidayRule, type DeadlineStatus,
 } from "@/lib/services/deadlinesService";
 import {
   createLatestGuard, deadlineTruncationNoticeAr, windowCountLabel, type DeadlineAction,
@@ -65,6 +65,9 @@ function LawyerDeadlinesPage() {
     || firmRoleMayWriteCourtRows(user.affiliation?.entityType === "firm" ? user.affiliation.role : null);
 
   const [tab, setTab] = useState<DeadlineStatus | "all">("open");
+  // Owner v9, rule ح٣: «مهلي» first; the firm's managers may switch to «مهل المكتب» (the server says who).
+  const [scope, setScope] = useState<DeadlineScope>("mine");
+  const [canSeeFirm, setCanSeeFirm] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
 
   // Header counters always read the OPEN list, independent of the active
@@ -78,12 +81,13 @@ function LawyerDeadlinesPage() {
   const loadOpen = useCallback(() => {
     const token = openGuard.next();
     setOpenLoading(true);
-    getDeadlines({ status: "open" }).then((r) => {
+    getDeadlines({ status: "open", scope }).then((r) => {
       if (!openGuard.isLatest(token)) return;
+      if (r.ok) setCanSeeFirm(r.canSeeFirm === true);
       setOpenRead(r);
       setOpenLoading(false);
     });
-  }, [openGuard]);
+  }, [openGuard, scope]);
   useEffect(() => { loadOpen(); }, [loadOpen]);
 
   // The list actually shown, scoped to the active tab.
@@ -93,12 +97,12 @@ function LawyerDeadlinesPage() {
   const loadTab = useCallback(() => {
     const token = tabGuard.next();
     setTabLoading(true);
-    getDeadlines({ status: tab }).then((r) => {
+    getDeadlines({ status: tab, scope }).then((r) => {
       if (!tabGuard.isLatest(token)) return;
       setTabRead(r);
       setTabLoading(false);
     });
-  }, [tab, tabGuard]);
+  }, [tab, scope, tabGuard]);
   useEffect(() => { loadTab(); }, [loadTab]);
 
   const openState = listViewState(openLoading, openRead);
@@ -217,6 +221,26 @@ function LawyerDeadlinesPage() {
         </button>
         )}
       </div>
+
+      {canSeeFirm && (
+        <div className={`inline-flex rounded-xl border p-1 ${isDark ? "border-white/[0.08] bg-white/[0.02]" : "border-slate-200 bg-slate-50"}`} role="group" aria-label="نطاق المهل">
+          {([["mine", "مهلي"], ["firm", "مهل المكتب"]] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={scope === key}
+              onClick={() => setScope(key)}
+              className={`rounded-lg px-4 py-1.5 text-[12px] font-bold transition ${
+                scope === key
+                  ? isDark ? "bg-[#C8A762]/15 text-[#C8A762]" : "bg-[#0B3D2E] text-white"
+                  : isDark ? "text-zinc-400 hover:text-zinc-200" : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* ── Counters ── */}
       <div className="grid grid-cols-3 gap-3">
