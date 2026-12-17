@@ -299,7 +299,6 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
       // ⑤ المساعدة الذكية
       { label: "السكرتير الذكي",        labelEn: "AI Secretary",     href: "/ai/secretary",        icon: "Robot",        divider: true, badge: "قريباً" },
       { label: "الحاسبة القانونية",     labelEn: "Legal Calculator", href: "/ai/fee-calculator",   icon: "Calculator" },
-      { label: "مولّد التقارير",        labelEn: "Report Generator", href: "/ai/report-generator", icon: "FileArrowUp",  badge: "قريباً" },
     ],
   },
   // l28 item D (owner ٩): «استوديو العقود» — the firm's contract rows under one
