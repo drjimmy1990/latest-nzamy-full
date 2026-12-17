@@ -22,6 +22,7 @@ import {
   founderPlanReturnTo,
   founderPlanStripLine,
   hiddenByCycleNote,
+  lawyerDefaultCycle,
   lawyerSwitchCycles,
   founderPlanForAudience,
   founderPlanInStrip,
@@ -173,4 +174,12 @@ test("campaign and returnTo survive checkout: the card returns to its own /prici
     assert.equal(carry.campaign, id);
     assert.equal(carry.returnTo, back);
   }
+});
+
+test("the switch opens on a cycle the family's own plan is sold in: quarterly for an advocate, yearly for the consultant", () => {
+  const cycles = ["quarterly", "semiannual", "yearly"] as const;
+  assert.equal(lawyerDefaultCycle([{ id: "lawyer-pro" }, { id: "lawyer-bundle" }, { id: "topup-500" }], cycles), "quarterly");
+  assert.equal(lawyerDefaultCycle([{ id: "consultant-independent" }, { id: "topup-500" }], cycles), "yearly");
+  assert.equal(lawyerDefaultCycle([{ id: "topup-500" }], cycles), "quarterly", "no plan of its own: the first cycle");
+  assert.equal(lawyerDefaultCycle([], []), "yearly");
 });

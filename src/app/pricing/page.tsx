@@ -35,6 +35,7 @@ import { useMemberPlan } from "@/components/pricing/useMemberPlan";
 import { splitMemberPlans } from "@/components/pricing/memberPlans";
 import {
   hiddenByCycleNote,
+  lawyerDefaultCycle,
   lawyerSectionPlans,
   lawyerSwitchCycles,
   librarySeatCardShown,
@@ -151,7 +152,9 @@ export default function PricingPage() {
   // screen prices; the cards are drawn in the picked cycle while it is offered.
   // On the lawyers' tab it is ONE switch for every section (lawyerSwitchCycles).
   const cycles         = lawyersTab ? lawyerSwitchCycles(lawyerFamily, !libraryLock.locked) : offeredCycles(audience, cardPlanList);
-  const shownBilling   = displayCycle(cycles, billing);
+  // Before a pick (the state's "monthly" is no professional cycle) the lawyers'
+  // switch opens where the family's own plan is sold (the consultant: yearly).
+  const shownBilling   = displayCycle(cycles, lawyersTab && billing === "monthly" ? lawyerDefaultCycle(lawyerFamily, cycles) : billing);
   const sectionPlans   = lawyersTab
     ? lawyerSectionPlans(shownSection, shownBilling, lawyerFamily, lawyerLibrary)
     : cardPlanList;

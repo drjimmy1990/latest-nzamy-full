@@ -25,7 +25,7 @@
  * Pure: relative imports only, so `node --test` loads it (pricingSections.test.ts).
  */
 import type { AudienceTab } from "../../constants/pricing/pricing.types.ts";
-import { BILLING_LABEL_AR, BILLING_LABEL_EN, bookEntry, bundleLibraryPart, offeredBillings, type Cycle } from "../../lib/pricing/priceBook.ts";
+import { BILLING_LABEL_AR, BILLING_LABEL_EN, bookEntry, bundleLibraryPart, offeredBillings, type BookEntry, type Cycle } from "../../lib/pricing/priceBook.ts";
 import { audienceCycles, offeredCycles, shownCards, type CardPriceFields } from "../../lib/pricing/cardPrice.ts";
 import { LIBRARY_TRIAL_PLAN } from "../../lib/campaigns/libraryTrialOffer.ts";
 import { FOUNDER_PLAN_CARDS, founderPlanEndsLine, founderPlanSeatsLine, type FounderPlanOffer } from "../../lib/pricing/founderPlanCards.ts";
@@ -81,6 +81,18 @@ export function lawyerSectionPlans<T extends { id: string }>(
  */
 export function lawyerSwitchCycles(familyPlans: readonly { id: string }[], libraryOpen: boolean): Cycle[] {
   return offeredCycles("lawyers", libraryOpen ? [...familyPlans, { id: "lawyer-bundle" }] : familyPlans);
+}
+
+/**
+ * The cycle the switch opens on before the visitor picks one: the first of
+ * `cycles` that sells a subscription of the family (quarterly for an advocate;
+ * yearly for the Article 18 consultant, whose plan is yearly only), else the
+ * first cycle.
+ */
+export function lawyerDefaultCycle(familyPlans: readonly { id: string }[], cycles: readonly Cycle[]): Cycle {
+  const own = familyPlans.filter((p) => !p.id.startsWith("topup-")).map((p) => bookEntry(p.id)).filter((e): e is BookEntry => e !== undefined);
+  const sells = (c: Cycle) => own.some((e) => (offeredBillings(e) as readonly string[]).includes(c));
+  return cycles.find(sells) ?? cycles[0] ?? "yearly";
 }
 
 /** Under the cards: «X» is not sold in this cycle — pick the one that sells it. null when the book does not know it. */
