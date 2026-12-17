@@ -73,6 +73,19 @@ const REVIEW_TOOLS = new Set(["contract-review", "contract-negotiator"]);
 /** A client's contract may cite as much as it likes; this only bounds the reading. */
 const INPUT_REFS_MAX = 400;
 
+/** Sayegh v2's stages that criticise the draft: they name a reference in order to strike it out. */
+const REVIEW_STAGES = ["extraction", "adversary", "refine"];
+
+/** The document the client files, and what the tool noted about its own draft. */
+function splitReviewNotes(output: Record<string, unknown>): { document: Record<string, unknown>; notes: string[] } {
+  if (!isObject(output.lawyer_notes)) return { document: output, notes: [] };
+  const stages = Object.entries(output.lawyer_notes);
+  return {
+    document: { ...output, lawyer_notes: Object.fromEntries(stages.filter(([stage]) => !REVIEW_STAGES.includes(stage))) },
+    notes: documentStrings(stages.filter(([stage]) => REVIEW_STAGES.includes(stage)).map(([, note]) => note)),
+  };
+}
+
 /** The reference's keys: its name, and the longer one the text may go on with (the library is asked for both). */
 const refKeys = (r: CitedRef) => [...new Set([r.long ?? r.law, r.law])].map((name) => `${sameLawKey(name)}:${r.article}`);
 const named = (refs: readonly CitedRef[]) => new Set(refs.flatMap(refKeys));
@@ -96,6 +109,7 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
  *   reason to refuse: it is delivered with `origin`, and every screen says it is his and unconfirmed.
  * - In a PDF or image only the tool can say what the client wrote; what it quotes from there is
  *   delivered as unconfirmed («attachment»), what it writes itself is refused.
+ * - One that is only in Sayegh v2's notes on its own draft is not in the document: reported («notes»).
  * - The library did not answer (tried twice): refused as temporary, unless only his own are in doubt.
  */
 export async function checkDocumentRefs(
@@ -103,9 +117,10 @@ export async function checkDocumentRefs(
   run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean },
 ): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal }> {
   const contract = CONTRACT_TOOLS.has(run.tool);
+  const { document, notes } = splitReviewNotes(run.output);
   const own: CitedRef[] = [];
   const rawCited = isObject(run.raw) && Array.isArray(run.raw.cited) ? run.raw.cited : run.output.cited;
-  for (const r of [...cleanCited(listedRefs(rawCited)), ...documentRefs(documentStrings(run.output), { contract })]) {
+  for (const r of [...cleanCited(listedRefs(rawCited)), ...documentRefs(documentStrings(document), { contract })]) {
     const known = named(own);
     if (!refKeys(r).some((key) => known.has(key))) own.push(r);
   }
@@ -118,11 +133,14 @@ export async function checkDocumentRefs(
   const copied = named(run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw), { contract, max: INPUT_REFS_MAX }) : []);
   const cited = named(own);
   const reported = REVIEW_TOOLS.has(run.tool) ? clientRefs.filter((r) => !refKeys(r).some((key) => cited.has(key))) : [];
-  const refs = [...own, ...reported].slice(0, MAX_CITATIONS);
+  const noted = documentRefs(notes, { contract }).filter((r) => !refKeys(r).some((key) => cited.has(key)));
+  const inNotes = named(noted);
+  const refs = [...own, ...reported, ...noted].slice(0, MAX_CITATIONS);
 
   const checks = (await checkCitations(admin, refs)).map((c, i): CitationResult => {
     const keys = refKeys(refs[i]);
-    const origin = keys.some((key) => written.has(key)) ? "document" : keys.some((key) => copied.has(key)) ? "attachment" : undefined;
+    const origin = keys.some((key) => written.has(key)) ? "document" : keys.some((key) => copied.has(key)) ? "attachment"
+      : keys.some((key) => inNotes.has(key)) ? "notes" : undefined;
     return origin ? { ...c, origin } : c;
   });
   if (checks.some((c) => c.status === "not_found" && !c.origin)) {

@@ -45,10 +45,11 @@ export interface CitationResult {
   /** «law_name»: the text gives the number and never says which law (C2). */
   missing?: "law" | "article" | "law_name";
   /**
-   * The reference is the client's, not the tool's: read in his own text by the app («document»), or
-   * copied by the tool from a PDF or image the app cannot read («attachment»).
+   * The reference is not the document's own: read in the client's text by the app («document»), copied
+   * by the tool from a PDF or image the app cannot read («attachment»), or found only in the tool's notes
+   * on its own draft («notes»).
    */
-  origin?: "document" | "attachment";
+  origin?: "document" | "attachment" | "notes";
   law_title?: string;
   library_id?: string;
   url?: string;

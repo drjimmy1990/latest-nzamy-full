@@ -23,6 +23,9 @@ export function citationNoteAr(c: Verdict): string | null {
   if (c.origin === "attachment") {
     return `نقلتها الأداة من مرفقك، ${checked ? "ولا تطابق مادة في المكتبة" : "ولم نتحقق منها"} — راجع الأصل`;
   }
+  if (c.origin === "notes") {
+    return `وردت في ملاحظات المراجعة لا في المستند، ${checked ? "ولا تطابق مادة في المكتبة" : "ولم نتحقق منها"}`;
+  }
   return null;
 }
 

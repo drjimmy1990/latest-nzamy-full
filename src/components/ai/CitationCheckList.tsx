@@ -17,7 +17,7 @@ export interface CitationVerdict {
   status: "ok" | "amended" | "repealed" | "not_found" | "unchecked";
   missing?: "law" | "article" | "law_name";
   /** The client's own reference, read by the app or copied by the tool from his file (citationCheck.ts). */
-  origin?: "document" | "attachment";
+  origin?: "document" | "attachment" | "notes";
   law_title?: string;
   url?: string;
 }

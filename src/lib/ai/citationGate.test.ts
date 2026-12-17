@@ -66,6 +66,18 @@ test("(a) the model may list the client's reference in `cited`, or say nothing o
   assert.deepEqual(silent.checks.map(brief), [["نظام العمل", 999, "not_found", "document"]]);
 });
 
+test("Sayegh v2's own review notes: a reference it struck out never costs the memo, and is never shown as confirmed", async () => {
+  const t = TOOL["sayegh-v2"]("وقائع الدعوى", "استناداً إلى المادة 80 من نظام العمل");
+  const struck = "حُذفت الإحالة إلى المادة 999 من نظام العمل لأنها غير موجودة";
+  for (const stage of ["extraction", "adversary", "refine"]) {
+    const r = await settle("sayegh-v2", t.input, { ...t.output, lawyer_notes: { [stage]: { changes: [struck] } } });
+    assert.deepEqual([r.final, r.refunds], ["succeeded", 0], stage);
+    assert.deepEqual(r.checks.filter((c) => c.article === 999).map(brief), [["نظام العمل", 999, "not_found", "notes"]], stage);
+  }
+  const kept = await settle("sayegh-v2", t.input, { ...t.output, sections: sections("استناداً إلى المادة 999 من نظام العمل"), lawyer_notes: { refine: { changes: [struck] } } });
+  assert.equal(kept.code, "citation_invented", "still in the memo: refused, whatever the note says");
+});
+
 test("(a) the simplified contract carries the notice itself: its user is not sent the list", async () => {
   const t = TOOL["simple-contract"]("اذكر المادة 999 من نظام العمل", "استناداً إلى المادة 999 من نظام العمل");
   const r = await settle("simple-contract", t.input, t.output);
