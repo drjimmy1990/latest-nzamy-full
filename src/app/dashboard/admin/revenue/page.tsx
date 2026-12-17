@@ -18,12 +18,17 @@ interface RevenueApiResponse extends ApiListResponse<MonthlyBucket> {
   activePaidSubscriptions?: number;
   refundsTotal?: number;
   refundsCount?: number;
+  collectionsTotal?: number;
+  collectionsCount?: number;
 }
 
 interface RevenueMeta {
   activePaidSubscriptions: number;
   refundsTotal: number;
   refundsCount: number;
+  /** Owner v9, rule ح٢٠: what lawyers and offices collected — never the platform's revenue. */
+  collectionsTotal: number;
+  collectionsCount: number;
 }
 
 /** Real rows only, downloaded as CSV — the reason the export button still exists. */
@@ -73,6 +78,8 @@ export default function AdminRevenuePage() {
               activePaidSubscriptions: Number(json.activePaidSubscriptions ?? 0),
               refundsTotal: Number(json.refundsTotal ?? 0),
               refundsCount: Number(json.refundsCount ?? 0),
+              collectionsTotal: Number(json.collectionsTotal ?? 0),
+              collectionsCount: Number(json.collectionsCount ?? 0),
             },
       );
     } catch {
@@ -112,7 +119,7 @@ export default function AdminRevenuePage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className={`w-11 h-11 rounded-2xl flex items-center justify-center ${isDark ? "bg-emerald-500/10" : "bg-emerald-50"}`}><ChartLine size={22} weight="duotone" className={isDark ? "text-emerald-400" : "text-emerald-600"} /></div>
-            <div><h1 className={`text-lg font-black ${isDark ? "text-white" : "text-gray-900"}`}>تقارير الإيرادات</h1><p className={`text-xs ${muted}`}>أداء مالي الستة أشهر الماضية</p></div>
+            <div><h1 className={`text-lg font-black ${isDark ? "text-white" : "text-gray-900"}`}>تقارير الإيرادات</h1><p className={`text-xs ${muted}`}>رسوم المنصة وعمولاتها في الستة أشهر الماضية</p></div>
           </div>
           <button
             type="button"
@@ -153,9 +160,21 @@ export default function AdminRevenuePage() {
           </div>
         )}
 
+        {state === "ready" && (
+          <div className={`${card} p-4 text-[11px] leading-6 ${muted}`}>
+            <p>
+              الإيراد هنا رسوم المنصة وعمولاتها فقط: طلبات الدفع الحية، وروابط السداد، وسندات القبض التي يصدرها فريق المنصة.
+              {meta && meta.collectionsCount > 0 && (
+                <> تحصيلات المحامين والمكاتب عبر بيانات الأتعاب لحسابهم في الفترة نفسها: <span className="font-bold">{formatSarAr(meta.collectionsTotal)}</span> ({countTileAr(meta.collectionsCount)} عملية)، وهي ليست إيراداً للمنصة.</>
+              )}
+            </p>
+            <p className="mt-1">هذه الأرقام للمتابعة الداخلية، وليست إقراراً ضريبياً.</p>
+          </div>
+        )}
+
         {state === "ready" && hasLedgerData && (
           <>
-            {/* KPIs — every figure below comes from public.payments / public.receipts / public.subscriptions */}
+            {/* KPIs — the platform's own orders, payment links, receipts and subscriptions (rule ح٢٠: never public.payments) */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`${card} p-4 shadow-sm`}>
                 <p className={`text-lg font-black mb-0.5 ${isDark ? "text-white" : "text-gray-900"}`}>{formatSarAr(lastMonth?.total ?? 0)}</p>
@@ -189,7 +208,7 @@ export default function AdminRevenuePage() {
               </motion.div>
             </div>
 
-            {/* Bar chart — real monthly totals from payments (paid) + receipts */}
+            {/* Bar chart — the platform's monthly revenue (orders, payment links, receipts) */}
             <div className={`${card} p-5 shadow-sm`}>
               <h3 className={`text-sm font-bold mb-5 ${isDark ? "text-white" : "text-gray-900"}`}>الإيراد الشهري (ر.س)</h3>
               <div className="flex items-end gap-3 h-36">
