@@ -46,7 +46,7 @@ export async function GET() {
       const [profiles, lawyers, seats] = await Promise.all([
         admin.from("profiles").select("id, display_name, email, phone").in("id", slice),
         admin.from("lawyer_profiles").select("user_id, license_number").in("user_id", slice),
-        admin.from("founder_seats").select("user_id").in("user_id", slice).eq("status", "active"),
+        admin.from("founder_seats").select("user_id").in("user_id", slice).eq("campaign_id", "founder-2026").eq("status", "active"),
       ]);
       if (profiles.error) {
         console.error("[admin/memo-usage] profiles failed:", profiles.error.code);

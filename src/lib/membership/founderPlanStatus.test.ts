@@ -59,3 +59,18 @@ test("the wallet names the discount checkout really takes: the founder's when it
   assert.deepEqual(line(true, 1500), ["خصم ١٥٪ بصفتك عميلاً مؤسساً", "خصم ١٥٪ لاشتراكك السنوي"], "a tie is the subscriber's, as at checkout");
   assert.deepEqual(line(false, 0), [null, null]);
 });
+
+test("every reader of founder_seats names its campaign, or an order: a client's seat never counts as a lawyer founder's", () => {
+  const readers = [
+    "app/api/ai/_founderToolMember.ts", "app/api/v1/admin/founder/overview/route.ts", "app/api/v1/admin/founder/test-seats/route.ts",
+    "app/api/v1/admin/memo-usage/route.ts", "app/api/v1/cron/founder-renewal-notice/route.ts", "app/api/v1/cron/library-trial-followups/route.ts",
+    "app/api/v1/library/trial/route.ts", "app/api/v1/membership/founder/route.ts", "lib/campaigns/campaignLadderServer.ts",
+    "lib/founder/founderInvitesServer.ts", "lib/membership/founderVerification.ts", "lib/offers/offersServer.ts", "lib/payments/founderDiscount.ts",
+    "lib/payments/grantPurchase.ts", "lib/payments/refundEvidence.ts",
+  ];
+  for (const p of readers) {
+    const parts = src(p).split(/from\(["']founder_seats["']\)/).slice(1);
+    assert.ok(parts.length > 0, p);
+    for (const q of parts) assert.match(q.split(";")[0], /campaign_id["'],|["']order_id["'],/, p);
+  }
+});
