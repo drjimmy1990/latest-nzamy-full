@@ -6,7 +6,8 @@
  * written through PATCH /api/v1/admin/settings, which validates and audits
  * each write; nothing here is a code constant:
  *   - min_topup_by_account_type   (l12, owner Q87: individual 100, every other type 500)
- *   - topup_bonus_pct             (l12, owner Q88a / ١٦٢: bonus % per pack, 0 by default)
+ *   - topup_bonus_pct             (owner v9, 16 Dec 2026: bonus % per pack — 0 / 20 / 40 / 50)
+ *   - annual_topup_discount_pct   (owner v9: the yearly smart-plan subscriber's % off packs 100 / 250)
  *   - founder_bonus_rule          (l12, ١٥٢: founder discount vs bonus — the higher only by default)
  *   - ai_draft_prices             (l12, owner N6: the legal drafter's price per kind)
  *   - founder_topup_discount_bps  (the founder's top-up discount rate, 1500 = 15 %)
@@ -38,6 +39,15 @@ import {
   TOPUP_BONUS_PACK_IDS,
   type FounderBonusMode,
 } from "@/lib/payments/topupBonus";
+import {
+  ANNUAL_TOPUP_DISCOUNT_KEY,
+  annualTopupPct,
+  DEFAULT_ANNUAL_TOPUP_DISCOUNT,
+  MAX_ANNUAL_TOPUP_DISCOUNT_PCT,
+  parseAnnualTopupDiscount,
+  type AnnualTopupDiscountMap,
+} from "@/lib/payments/annualTopupDiscount";
+import { INDIVIDUAL_TOPUP_IDS } from "@/lib/payments/individualTopup";
 import { DRAFT_KIND_IDS, DRAFT_KINDS, DRAFT_PRICES_KEY, parseDraftPrices } from "@/lib/ai/draftKinds";
 import { canSaveSettings, readAdminSettings, type SettingsLoad } from "../_settingsRead";
 import { SettingsLoadFailed } from "../_SettingsLoadFailed";
@@ -93,6 +103,8 @@ export function PaymentRulesCard() {
   const [renewPrice, setRenewPrice] = useState("");
   const [bonus, setBonus] = useState<Record<string, string>>({});
   const [bonusMode, setBonusMode] = useState<FounderBonusMode>("higher_only");
+  const [annualStored, setAnnualStored] = useState<AnnualTopupDiscountMap>(DEFAULT_ANNUAL_TOPUP_DISCOUNT);
+  const [annualPct, setAnnualPct] = useState<Record<string, string>>({});
   const [draftPrices, setDraftPrices] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
@@ -114,11 +126,15 @@ export function PaymentRulesCard() {
           [FOUNDER_RENEWAL_KEY]: s[FOUNDER_RENEWAL_KEY] !== undefined,
           [TOPUP_BONUS_KEY]: s[TOPUP_BONUS_KEY] !== undefined,
           [FOUNDER_BONUS_RULE_KEY]: s[FOUNDER_BONUS_RULE_KEY] !== undefined,
+          [ANNUAL_TOPUP_DISCOUNT_KEY]: s[ANNUAL_TOPUP_DISCOUNT_KEY] !== undefined,
           [DRAFT_PRICES_KEY]: s[DRAFT_PRICES_KEY] !== undefined,
         });
         const bonusMap = parseTopupBonus(s[TOPUP_BONUS_KEY]);
         setBonus(Object.fromEntries(TOPUP_BONUS_PACK_IDS.map((id) => [id, String(bonusMap[id] ?? 0)])));
         setBonusMode(parseFounderBonusMode(s[FOUNDER_BONUS_RULE_KEY]));
+        const annual = parseAnnualTopupDiscount(s[ANNUAL_TOPUP_DISCOUNT_KEY]);
+        setAnnualStored(annual);
+        setAnnualPct(Object.fromEntries(INDIVIDUAL_TOPUP_IDS.map((id) => [id, String(annualTopupPct(annual, "ind-ai", id))])));
         const prices = parseDraftPrices(s[DRAFT_PRICES_KEY]);
         setDraftPrices(Object.fromEntries(DRAFT_KIND_IDS.map((k) => [k, String(prices[k])])));
         const map = (s[MIN_TOPUP_KEY] && typeof s[MIN_TOPUP_KEY] === "object" ? s[MIN_TOPUP_KEY] : DEFAULT_MIN_TOPUP_SAR) as Record<string, unknown>;
@@ -207,6 +223,21 @@ export function PaymentRulesCard() {
     void save(TOPUP_BONUS_KEY, value);
   }
 
+  function saveAnnualDiscount() {
+    const packs: Record<string, number> = {};
+    for (const id of INDIVIDUAL_TOPUP_IDS) {
+      const raw = annualPct[id]?.trim() ?? "";
+      const n = raw === "" ? 0 : whole(raw);
+      if (n === null || n > MAX_ANNUAL_TOPUP_DISCOUNT_PCT) {
+        setStatus({ key: ANNUAL_TOPUP_DISCOUNT_KEY, ok: false, text: `أدخل نسبة صحيحة بين 0 و${MAX_ANNUAL_TOPUP_DISCOUNT_PCT} لكل حزمة.` });
+        return;
+      }
+      packs[id] = n;
+    }
+    // another plan's percents, if one is ever added, stay as stored
+    void save(ANNUAL_TOPUP_DISCOUNT_KEY, { ...annualStored, "ind-ai": packs });
+  }
+
   function saveDraftPrices() {
     const value: Record<string, number> = {};
     for (const k of DRAFT_KIND_IDS) {
@@ -288,8 +319,9 @@ export function PaymentRulesCard() {
         <section className={`border-t pt-6 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
           <p className={label}>النقاط الإضافية على حزم الشحن (٪ من نقاط الحزمة){notStored(TOPUP_BONUS_KEY)}</p>
           <p className={`mt-1 ${hint}`}>
-            قرار المالك (٢٠ نوفمبر): أُلغي جدول الشحن الحملي، فكل حزمة تعطي نقاطاً بقدر سعرها (النقطة = ريال قبل الضريبة) ما لم تُضبط هنا نسبة إضافية.
-            تُحسب النسبة عند الدفع وتُثبَّت في الطلب، فلا يغيّر تعديلها ما دُفع قبله. اتركها صفراً حتى يعتمد المالك جدولاً بديلاً.
+            قرار المالك (١٦ ديسمبر ٢٠٢٦): لا مكافأة على حزمة ١٠٠، و٢٠٪ على ٢٥٠، و٤٠٪ على ٥٠٠، و٥٠٪ على ١٬٠٠٠ فما فوق (السقف الحالي).
+            تظهر المكافأة في بطاقات الأسعار والمحفظة وصفحة الدفع من هذه القيم مباشرة، والصفر يعني: لا مكافأة ولا ذكر لها.
+            تُحسب النسبة عند الدفع وتُثبَّت في الطلب، فلا يغيّر تعديلها ما دُفع قبله.
           </p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {TOPUP_BONUS_PACK_IDS.map((id) => (
@@ -307,6 +339,30 @@ export function PaymentRulesCard() {
           </div>
           <div className="mt-3">{saveButton(TOPUP_BONUS_KEY, saveBonus)}</div>
           {note(TOPUP_BONUS_KEY)}
+        </section>
+
+        <section className={`border-t pt-6 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
+          <p className={label}>خصم مشترك «الباقة الذكية» السنوية على حزم الشحن (٪ من السعر قبل الضريبة){notStored(ANNUAL_TOPUP_DISCOUNT_KEY)}</p>
+          <p className={`mt-1 ${hint}`}>
+            قرار المالك (١٦ ديسمبر ٢٠٢٦): ٥٪ على حزمة ١٠٠ و١٥٪ على حزمة ٢٥٠، مع نقاط المكافأة. لا يُجمع مع خصم المؤسس (يُطبَّق الأكبر) ولا مع كود خصم.
+            لم تُحدَّد بعد نسب لمشتركي باقات المحامين والمكاتب السنوية، فلا خصم لهم.
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {INDIVIDUAL_TOPUP_IDS.map((id) => (
+              <label key={id} className={`flex flex-col gap-1 ${hint}`}>
+                {packLabel(id)}
+                <input
+                  className={input}
+                  inputMode="numeric"
+                  value={annualPct[id] ?? ""}
+                  onChange={(e) => setAnnualPct((p) => ({ ...p, [id]: e.target.value }))}
+                  aria-label={`خصم المشترك السنوي: ${packLabel(id)}`}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="mt-3">{saveButton(ANNUAL_TOPUP_DISCOUNT_KEY, saveAnnualDiscount)}</div>
+          {note(ANNUAL_TOPUP_DISCOUNT_KEY)}
         </section>
 
         <section className={`border-t pt-6 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>

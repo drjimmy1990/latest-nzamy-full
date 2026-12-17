@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { formatHalalas, type Billing } from "@/lib/payments/catalog";
 import { ALREADY_ENTITLED_CODE, NOT_FOR_SALE_AR, type CheckoutResponse } from "@/lib/payments/checkoutRules";
 import { FOUNDER_CONSENT_LABEL_AR, FOUNDER_TERMS_HREF } from "@/lib/payments/founderConsent";
+import { ANNUAL_TOPUP_DISCOUNT_LABEL_AR } from "@/lib/payments/annualTopupDiscount";
 import { FOUNDER_DISCOUNT_LABEL_AR } from "@/lib/payments/founderDiscount";
 import { CHECKOUT_CAPTCHA_CODE, CHECKOUT_CAPTCHA_REFUSED_AR, CHECKOUT_TURNSTILE_ACTION } from "@/lib/payments/checkoutCaptcha";
 import { canSubmitWithCaptcha } from "@/lib/auth/captcha";
@@ -987,7 +988,7 @@ export default function MoyasarCheckout({
           </>
         ) : null}
         {/* l6-pay (F12 / Q511): the server's founder discount and upgrade credit, as it computed them. */}
-        {(ready.quote.founderDiscount || ready.quote.prorationCredit) && ready.quote.listNet !== undefined ? (
+        {(ready.quote.founderDiscount || ready.quote.annualDiscount || ready.quote.prorationCredit) && ready.quote.listNet !== undefined ? (
           <div className="flex items-center justify-between gap-4 px-5 py-3">
             <dt className="text-zinc-600 dark:text-zinc-400">السعر قبل الخصم</dt>
             <dd className="font-semibold text-zinc-900 dark:text-zinc-100">{formatHalalas(ready.quote.listNet)}</dd>
@@ -997,6 +998,13 @@ export default function MoyasarCheckout({
           <div className="flex items-center justify-between gap-4 px-5 py-3">
             <dt className="text-zinc-600 dark:text-zinc-400">{FOUNDER_DISCOUNT_LABEL_AR}</dt>
             <dd className="font-semibold text-emerald-700 dark:text-emerald-400">− {formatHalalas(ready.quote.founderDiscount)}</dd>
+          </div>
+        ) : null}
+        {/* Owner v9 (16 Dec 2026, decision 12): the yearly subscriber's percent off a point pack. */}
+        {ready.quote.annualDiscount ? (
+          <div className="flex items-center justify-between gap-4 px-5 py-3">
+            <dt className="text-zinc-600 dark:text-zinc-400">{ANNUAL_TOPUP_DISCOUNT_LABEL_AR}</dt>
+            <dd className="font-semibold text-emerald-700 dark:text-emerald-400">− {formatHalalas(ready.quote.annualDiscount)}</dd>
           </div>
         ) : null}
         {ready.quote.prorationCredit ? (
@@ -1018,7 +1026,7 @@ export default function MoyasarCheckout({
             <dt className="text-zinc-600 dark:text-zinc-400">النقاط التي تُضاف إلى رصيدك</dt>
             <dd className="font-semibold text-zinc-900 dark:text-zinc-100">
               {ready.quote.topupPoints.toLocaleString("ar-SA")} نقطة
-              {ready.quote.bonusPoints ? ` (منها ${ready.quote.bonusPoints.toLocaleString("ar-SA")} نقطة إضافية)` : ""}
+              {ready.quote.bonusPoints ? ` (منها ${ready.quote.bonusPoints.toLocaleString("ar-SA")} نقطة مكافأة)` : ""}
             </dd>
           </div>
         ) : null}

@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { usePaymentsStatus } from "@/hooks/usePaymentsStatus";
 import { useToolUsable } from "@/hooks/useToolUsable";
+import { useTopupOffers } from "@/hooks/useTopupOffers";
 import { useUser } from "@/hooks/useUser";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseMode } from "@/lib/services/api";
 import {
   indAiActiveFrom,
+  indAiYearlyFrom,
   individualTopupButtons,
   individualTopupCardState,
   individualTopupFor,
@@ -37,24 +39,26 @@ export function useIndividualTopup(): IndividualTopupView {
   const user = useUser();
   const payments = usePaymentsStatus();
   const quickAnswerUsable = useToolUsable("quick-answer");
+  // owner v9 (16 Dec 2026): the packs' live bonus, and the yearly subscriber's discount
+  const offers = useTopupOffers();
   const individual = !user.loading && user.isLoggedIn && individualTopupFor(user.userType);
   const userId = user.userId ?? null;
-  const [indAi, setIndAi] = useState<{ userId: string; active: boolean } | null>(null);
+  const [indAi, setIndAi] = useState<{ userId: string; active: boolean; yearly: boolean } | null>(null);
   useEffect(() => {
     if (!individual || !userId || !isSupabaseMode) return;
     let live = true;
     createClient()
       .from("subscriptions")
-      .select("plan_id, status, current_period_end")
+      .select("plan_id, status, current_period_end, billing_cycle")
       .eq("user_id", userId)
       .eq("status", "active")
       .eq("plan_id", "ind-ai")
       .then(
         ({ data, error }) => {
-          if (live) setIndAi({ userId, active: !error && indAiActiveFrom(data, Date.now()) });
+          if (live) setIndAi({ userId, active: !error && indAiActiveFrom(data, Date.now()), yearly: !error && indAiYearlyFrom(data, Date.now()) });
         },
         () => {
-          if (live) setIndAi({ userId, active: false });
+          if (live) setIndAi({ userId, active: false, yearly: false });
         },
       );
     return () => {
@@ -62,7 +66,7 @@ export function useIndividualTopup(): IndividualTopupView {
     };
   }, [individual, userId]);
 
-  const buttons = individualTopupButtons(payments, true);
+  const buttons = individualTopupButtons(payments, true, offers, indAi?.userId === userId && indAi?.yearly === true);
   const state: IndividualTopupCardState = !isSupabaseMode
     ? "hidden"
     : individualTopupCardState({

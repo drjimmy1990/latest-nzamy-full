@@ -40,6 +40,8 @@ import { LAWS_OFFER_PATH } from "@/lib/campaigns/libraryTrialOffer";
 import { readVatRegistered } from "@/lib/payments/vatStatus";
 import { couponsAvailable } from "@/lib/payments/couponServer";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
+import { annualTopupDiscountLabelAr, readTopupTerms, type TopupTerms } from "@/lib/payments/annualTopupDiscount";
+import { bookEntry, topupPointsText } from "@/lib/pricing/priceBook";
 import { readUpgrade, upgradeCreditLineAr } from "@/lib/payments/upgradeProration";
 import {
   founderDiscountApplies,
@@ -341,6 +343,35 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       console.warn("[checkout] reading the founder seat threw");
     }
   }
+  // Owner v9 (16 Dec 2026, decision 12): a top-up's terms as the POST decides
+  // them (readTopupTerms, checkoutCore 3e) — the yearly subscriber's percent,
+  // whether the founder discount or the bonus stands, and the total points. A
+  // failed read shows nothing extra: the POST refuses rather than guess.
+  let annualDiscount: TopupTerms["annual"] = null;
+  let topupPointsAr: string | null = null;
+  const pack = bookEntry(item.id);
+  if (priced.ok && item.kind === "topup" && typeof item.points === "number" && pack) {
+    try {
+      const svc = await createServiceClient();
+      const terms = await readTopupTerms(svc, {
+        userId: user.id,
+        packId: item.id,
+        netHalalas: priced.netHalalas,
+        points: item.points,
+        founderHalalas,
+        now: new Date(),
+      });
+      if (terms !== "failed") {
+        founderHalalas = terms.founderHalalas;
+        annualDiscount = terms.annual;
+        topupPointsAr = topupPointsText({ ...pack, points: terms.grant.points }, "ar");
+        if (terms.annual) listed = priced.netHalalas - terms.annual.discountHalalas;
+      }
+    } catch {
+      console.warn("[checkout] reading the top-up's terms threw");
+    }
+  }
+  const listBefore = annualDiscount && priced.ok ? priced.netHalalas : launchList;
 
   let couponsReady = false;
   // no coupon ever applies to a point top-up or the founder membership (couponFieldShown)
@@ -398,8 +429,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         <HideWhenActivated hidden={upgradeRefusal !== null}>
         {listed !== undefined ? (
           <p className="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            {launchList !== null ? (
-              <span className="text-base font-semibold text-zinc-500 line-through dark:text-zinc-400">{formatHalalas(launchList)}</span>
+            {listBefore !== null ? (
+              <span className="text-base font-semibold text-zinc-500 line-through dark:text-zinc-400">{formatHalalas(listBefore)}</span>
             ) : null}
             <span className="text-2xl font-extrabold text-[#0B3D2E] dark:text-[#C8A762]">{formatHalalas(listed)}</span>
             {launchList !== null ? (
@@ -419,6 +450,14 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
           <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
             {founderDiscountLabelAr(founderBps)}: − {formatHalalas(founderHalalas)}
           </p>
+        ) : null}
+        {annualDiscount ? (
+          <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+            {annualTopupDiscountLabelAr(annualDiscount.pct)}: − {formatHalalas(annualDiscount.discountHalalas)}
+          </p>
+        ) : null}
+        {topupPointsAr ? (
+          <p className="mt-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">النقاط التي تُضاف إلى رصيدك: {topupPointsAr}</p>
         ) : null}
         {libraryStacksAfter ? (
           <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">

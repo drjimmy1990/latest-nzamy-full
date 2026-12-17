@@ -50,7 +50,8 @@ export default function IndividualTopupCard({ isDark, topup }: { isDark: boolean
               className="flex flex-col items-center justify-center rounded-xl bg-[#0B3D2E]/60 px-4 py-3 text-white"
             >
               <span className="text-sm font-bold">{b.labelAr}</span>
-              <span className="text-[11px] text-white/70">{b.pointsAr}</span>
+              <span className="text-center text-[11px] text-white/70">{b.pointsAr}</span>
+              {b.discountAr && <span className="text-center text-[11px] font-bold text-[#C8A762]">{b.discountAr}</span>}
             </span>
           ) : (
             <Link
@@ -59,7 +60,8 @@ export default function IndividualTopupCard({ isDark, topup }: { isDark: boolean
               className="flex flex-col items-center justify-center rounded-xl bg-[#0B3D2E] px-4 py-3 text-white transition-colors hover:bg-[#0a5040]"
             >
               <span className="text-sm font-bold">{b.labelAr}</span>
-              <span className="text-[11px] text-white/70">{b.pointsAr}</span>
+              <span className="text-center text-[11px] text-white/70">{b.pointsAr}</span>
+              {b.discountAr && <span className="text-center text-[11px] font-bold text-[#C8A762]">{b.discountAr}</span>}
             </Link>
           ),
         )}

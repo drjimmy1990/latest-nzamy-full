@@ -27,17 +27,23 @@ import { signedInCta } from "@/lib/pricing/cardCta";
 import { readRequestCoupon, requestFiledAr } from "@/lib/payments/manualRequest";
 import { TOPUP_PACKS_ANCHOR } from "@/lib/payments/topUpLinks";
 import { useLaunchPrices } from "@/hooks/useLaunchPrices";
+import { useTopupOffers } from "@/hooks/useTopupOffers";
+import { annualOfferLines, anyTopupBonus, offerBonusPill, offerPointsText, type TopupOffers } from "@/lib/payments/topupOffers";
+import { topupPointsTextById } from "@/lib/pricing/priceBook";
 import { audienceTabsView, lawyersTabLinks, type LawyersTabLink } from "@/lib/pricing/audienceForUserType";
 
 /**
  * What every card on screen shares: the server's launch prices (owner ٣٠٣ —
  * null until GET /api/v1/pricing/launch answers, so a server-rendered card
- * never carries one) and whether the viewer is signed in (UX14).
+ * never carries one), whether the viewer is signed in (UX14), and the point
+ * packs' live bonus and yearly-subscriber discount (owner v9, 16 Dec 2026 —
+ * null until GET /api/v1/pricing/topup-offers answers: no bonus shown).
  */
-const CardContext = createContext<{ launch: LaunchPriceMap | null; signedIn: boolean; vatRegistered: boolean | null }>({
+const CardContext = createContext<{ launch: LaunchPriceMap | null; signedIn: boolean; vatRegistered: boolean | null; topupOffers: TopupOffers | null }>({
   launch: null,
   signedIn: false,
   vatRegistered: null,
+  topupOffers: null,
 });
 
 interface PricingCardsProps {
@@ -102,7 +108,7 @@ function SpotlightCard({
   // A price-book card reads the book (src/lib/pricing/cardPrice.ts); other
   // cards keep their display strings. null = not sold in this cycle.
   const shown = cardPrice(plan, billing, isAr ? "ar" : "en");
-  const { launch, signedIn, vatRegistered } = useContext(CardContext);
+  const { launch, signedIn, vatRegistered, topupOffers } = useContext(CardContext);
   // Owner ٣٠٣: while the SERVER says a launch price runs, the listed price is
   // struck through beside it (cardLaunch); otherwise the listed price alone.
   const launchView = cardLaunch(plan, billing, launch, isAr ? "ar" : "en");
@@ -121,13 +127,20 @@ function SpotlightCard({
       ? "bg-white text-[#0B3D2E] shadow-[0_4px_20px_-4px_rgba(255,255,255,0.3)] hover:shadow-[0_8px_28px_-4px_rgba(255,255,255,0.4)]"
       : "bg-royal text-white shadow-[0_4px_20px_-4px_rgba(11,61,46,0.35)] hover:shadow-[0_8px_28px_-4px_rgba(11,61,46,0.5)]"
   }`;
-  const { bonusLabel, comingSoon } = plan;
+  const { comingSoon } = plan;
+  // Owner v9 (16 Dec 2026): a point pack's bonus and total are the live setting's, never the book's.
+  const lang = isAr ? "ar" : "en";
+  const isTopup = plan.id.startsWith("topup-");
+  const bonusLabel = isTopup ? offerBonusPill(plan.id, topupOffers, lang) : plan.bonusLabel;
+  const annualLines = isTopup ? annualOfferLines(plan.id, topupOffers, lang) : [];
   // Owner ٤٢٠: a card shown before it is sold says «قريباً» where the badge,
   // the price and the button would be.
   const soonText = isAr ? "قريباً" : "Coming soon";
   const badgeText = comingSoon ? soonText : plan.badge;
   const allFeatures = [
-    ...plan.features.ai,
+    ...(isTopup
+      ? plan.features.ai.map((f) => (f === topupPointsTextById(plan.id, lang) ? offerPointsText(plan.id, topupOffers, lang) : f))
+      : plan.features.ai),
     ...plan.features.platform,
     ...plan.features.support,
   ].filter(Boolean) as string[];
@@ -304,6 +317,11 @@ function SpotlightCard({
               {bonusLabel}
             </motion.div>
           )}
+          {annualLines.map((line) => (
+            <p key={line} className={`mt-2 text-xs font-semibold ${isHighlighted ? "text-gold" : "text-ink-muted dark:text-gray-400"}`}>
+              {line}
+            </p>
+          ))}
         </div>
 
         {/* Features */}
@@ -480,6 +498,9 @@ function LawyerServicesTable({ isAr }: { isAr: boolean }) {
   // W-08 follow-up («لا تُباع ميزة «قريباً»»): which tools customers can run now
   // (the run path's mode, GET /api/v1/public/ai-tools-live); null until it answers.
   const live = useAiToolsLive();
+  // a point costs less in the larger packs only while one of them carries a bonus
+  const { topupOffers } = useContext(CardContext);
+  const bonusRuns = anyTopupBonus(topupOffers);
   // l26: the list is drawn as it finally looks — no fade-in from opacity 0,
   // and the open list starts open (AnimatePresence initial={false}); a click
   // still animates it closed and open again.
@@ -501,7 +522,9 @@ function LawyerServicesTable({ isAr }: { isAr: boolean }) {
         </button>
         {!open && (
           <p className="mt-2 text-xs text-ink-faint">
-            {isAr ? "قائمة أسعار الأدوات بالنقاط. النقطة بـ١ ر.س في الشحن الأساسي، وأقل في الحزم الأكبر" : "The tools' price list in points. A point is SAR 1 at the base top-up, less in the larger packs"}
+            {isAr
+              ? `قائمة أسعار الأدوات بالنقاط. النقطة بـ١ ر.س${bonusRuns ? " في الشحن الأساسي، وأقل في الحزم الأكبر" : " قبل الضريبة"}`
+              : `The tools' price list in points. A point is SAR 1 ${bonusRuns ? "at the base top-up, less in the larger packs" : "before VAT"}`}
           </p>
         )}
       </div>
@@ -653,6 +676,7 @@ export function PricingCards({ planList, billing, isAr, audience, libraryMode, l
   const lawyerLinks = lawyersTabLinks(audienceTabsView({ loading: sessionLoading, isLoggedIn, userType }), libraryLocked);
   const payments = usePaymentsStatus();
   const launch = useLaunchPrices();
+  const topupOffers = useTopupOffers();
   const vatRegistered = useVatRegistered();
   const router = useRouter();
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -709,7 +733,7 @@ export function PricingCards({ planList, billing, isAr, audience, libraryMode, l
     !sessionLoading && saleGatewayPaused(payments) && shownPlans.some((p) => checkoutHref(p.id, billing, true, true) !== null);
 
   return (
-    <CardContext.Provider value={{ launch, signedIn: !sessionLoading && isLoggedIn, vatRegistered }}>
+    <CardContext.Provider value={{ launch, signedIn: !sessionLoading && isLoggedIn, vatRegistered, topupOffers }}>
     <section className="pb-16 md:pb-24">
       <div className="mx-auto max-w-[1200px] px-4">
 

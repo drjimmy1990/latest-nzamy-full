@@ -34,6 +34,7 @@ import { getComparisonList } from "@/constants/pricing/pricing.common";
 import { getPlanList } from "@/constants/pricingData";
 import { useLibraryTrial } from "@/components/marketing/useLibraryTrial";
 import { useLaunchPrices } from "@/hooks/useLaunchPrices";
+import { useTopupOffers } from "@/hooks/useTopupOffers";
 import { useVatRegistered } from "@/hooks/useVatRegistered";
 import { usePaymentsStatus } from "@/hooks/usePaymentsStatus";
 import { VatNoticeText } from "@/components/pricing/VatNoticeText";
@@ -136,6 +137,7 @@ export default function PlansStep({
   const fromLabel = (c: PlansCard, from: string) =>
     c.options.length > 1 ? (isAr ? `من ${from} ${sar}` : `From ${sar} ${from}`) : isAr ? `${from} ${sar}` : `${sar} ${from}`;
   const launch = useLaunchPrices();
+  const topupOffers = useTopupOffers();
   const vatRegistered = useVatRegistered();
   // LAWYER30 is an advocate's offer: the campaign is read for the lawyer only.
   const trial = useLibraryTrial(category === "lawyer");
@@ -452,7 +454,7 @@ export default function PlansStep({
                       onClick={() => onChoice({ ...choice, option: o })}
                       className={`${PILL} ${on ? CARD_ON : CARD_OFF}`}
                     >
-                      <span className="flex items-center gap-2 font-semibold text-ink"><Radio on={on} />{optionLabel(o, lang)}</span>
+                      <span className="flex items-center gap-2 font-semibold text-ink"><Radio on={on} />{optionLabel(o, lang, topupOffers)}</span>
                       {price && (
                         <span className="mt-1 block font-bold text-royal dark:text-gold">
                           {price.original && <span className="me-1.5 font-normal text-ink-faint line-through dark:text-gray-500">{price.original}</span>}
