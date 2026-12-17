@@ -2,6 +2,7 @@
 
 import TeamControls from "@/components/admin/TeamControls";
 import StaffAuthenticatorReset from "@/components/admin/StaffAuthenticatorReset";
+import EntityFullAnswersCard from "@/components/admin/EntityFullAnswersCard";
 import { motion } from "framer-motion";
 import { latinSignedIntegerInput } from "@/lib/forms/latinDigits";
 import { useState, useEffect, useCallback } from "react";
@@ -1280,6 +1281,7 @@ export default function UserProfilePage() {
         <AccountFactsPanel phone={U.phone} facts={U.facts} variant="card" />
         {staffRole === "super_admin" && <TeamControls key={U.id} id={U.id} onDone={fetchUser} />}
         {staffRole === "super_admin" && <StaffAuthenticatorReset key={`app-${U.id}`} id={U.id} />}
+        {canVerify && <EntityFullAnswersCard key={`level-${U.id}`} id={U.id} />}
         {staffRole === "super_admin" && <SignupDeliveryHistory key={U.id} id={U.id} />}
         {staffRole === "super_admin" && U.user_type !== "admin" && U.phone &&
           U.suspension?.suspended === false && U.facts && !U.facts.phoneVerifiedAt && (

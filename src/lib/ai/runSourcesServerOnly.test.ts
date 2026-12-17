@@ -83,7 +83,7 @@ test("GET /api/v1/ai/runs: the list is read with the service client, inside the 
   assert.match(get, /admin\s*\.from\("ai_runs"\)\s*\.select\(RUN_COLUMNS\)\s*\.eq\("user_id", auth\.user\.id\)/);
   assert.doesNotMatch(get, /supabase\s*\.from\("ai_runs"\)/);
   // the viewer's own facts stay on his session
-  assert.match(get, /readViewerPresentation\(supabase, auth\.user\.id\)/);
+  assert.match(get, /readViewerPresentation\(supabase, auth\.user\.id, entityFullAnswersOf\)/);
   assert.match(get, /viewerIsAdmin\(supabase, auth\.user\.id\)/);
 });
 
@@ -93,7 +93,7 @@ test("GET /api/v1/ai/runs/<id>: one run with the service client, by id AND the c
   assert.match(src, /const admin = await createServiceClient\(\);/);
   assert.match(src, /admin\s*\.from\("ai_runs"\)\s*\.select\(\s*"[^"]*output, citations[^"]*",?\s*\)\s*\.eq\("id", id\)\s*\.eq\("user_id", auth\.user\.id\)/);
   assert.doesNotMatch(src, /supabase\s*\.from\("ai_runs"\)/);
-  assert.match(src, /readViewerPresentation\(supabase, auth\.user\.id\)/);
+  assert.match(src, /readViewerPresentation\(supabase, auth\.user\.id, entityFullAnswersOf\)/);
 });
 
 test("the citation sheet: both run lookups use the service client, inside the caller's own rows", () => {
@@ -109,7 +109,7 @@ test("the waiting screen by id: the route hands readProgressById the service cli
   const src = read("ai/runs/[id]/events/route.ts");
   assert.match(src, /import \{ createClient, createServiceClient \} from "@\/lib\/supabase\/server";/);
   assert.match(src, /readProgressById\(await createServiceClient\(\), auth\.user\.id, id, after\)/);
-  assert.match(src, /progressBodyFor\(supabase, auth\.user\.id, id, reply\.body\)/);
+  assert.match(src, /progressBodyFor\(supabase, auth\.user\.id, id, reply\.body, entityFullAnswersOf\)/);
 });
 
 /** Every non-test .ts / .tsx under src. */

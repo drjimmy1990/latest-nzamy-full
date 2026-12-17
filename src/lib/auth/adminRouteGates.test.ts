@@ -374,6 +374,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "users/[id]/verify-phone/route.ts", method: "POST", action: "staff.manage", logs: 0 },
   // r30 M3: a lost authenticator; staff_authenticator_reset (20270119_51) writes the audit row in its own transaction
   { file: "users/[id]/authenticator/route.ts", method: "POST", action: "staff.manage", logs: 0 },
+  // r30 OWN16-23: an entity's verified legal department; entity_full_answers_set (20270119_55) writes the audit row itself
+  { file: "users/[id]/full-answers/route.ts", method: "POST", action: "verifications.decide", logs: 0 },
   { file: "receipts/route.ts", method: "POST", action: "orders.manage", logs: 1 },
   { file: "tickets/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
   { file: "tickets/[id]/route.ts", method: "PATCH", action: "tickets.manage", logs: 1 },

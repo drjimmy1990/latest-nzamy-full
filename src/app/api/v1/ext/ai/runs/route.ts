@@ -7,6 +7,8 @@ import { embedQueryWithin, graphRagEnabled } from "@/lib/ai/graphRagSwitch";
 import { retrieveLibrary } from "@/lib/ai/retrieval";
 import { withGraphCallLog } from "@/lib/ai/graphCallLog";
 import { startRunWith, type RunActor } from "@/lib/ai/runCore";
+import { presentationForViewer } from "@/lib/ai/answerPresentation";
+import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
 import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
 import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
 import { readOfficeAiGate } from "@/lib/ai/officeAiGate";
@@ -52,10 +54,12 @@ export async function POST(request: NextRequest) {
       userType === "lawyer" || userType === "firm"
         ? practiceKindFromRead(await admin.from("lawyer_profiles").select("practice_kind").eq("user_id", caller.userId).maybeSingle()).practiceKind
         : "advocate";
+    const presentation = await presentationForViewer(userType, caller.userId, entityFullAnswersOf);
     const actor: RunActor = {
       userId: caller.userId,
       userType,
       practiceKind: practice,
+      presentation,
       displayName: typeof profile.data?.display_name === "string" ? profile.data.display_name : null,
     };
 
