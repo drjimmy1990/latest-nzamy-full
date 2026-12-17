@@ -37,7 +37,7 @@ const COUPON = {
   valid_until: "2027-12-31T23:59:59Z",
   active: true,
   max_discount_pct: "25.00",
-  excluded_kinds: ["topup"],
+  excluded_kinds: ["topup", "service"],
 };
 
 function moyasar(): CheckoutDeps["client"] {

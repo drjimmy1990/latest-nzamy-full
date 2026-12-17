@@ -70,7 +70,7 @@ test("D5.1: a staff member's typed cap is stored as typed (editable field), up t
 
 const row = (over: Record<string, unknown>) => ({
   code: "X", discount_type: "percentage", discount_value: 40, min_order_amount: 0, eligible_user_types: [], max_uses: null, used_count: 0,
-  valid_from: null, valid_until: null, active: true, max_discount_pct: 40, excluded_kinds: ["topup"], ...over,
+  valid_from: null, valid_until: null, active: true, max_discount_pct: 40, excluded_kinds: ["topup", "service"], ...over,
 });
 const ctx = { netHalalas: 100_000, kind: "plan", userType: "lawyer", alreadyUsed: false, itemDiscounted: false, hasEarlierPaidOrder: false, itemId: "lawyer-pro", now: new Date("2026-12-07T10:00:00Z") };
 

@@ -51,9 +51,10 @@
  */
 
 import { VAT_PERCENT, type ItemKind } from "./catalog.ts";
+import { couponScopeState } from "./couponProducts.ts";
 
 export const COUPON_INVALID_AR = "كود الخصم غير صالح أو منتهي الصلاحية";
-export const COUPON_NOT_FOR_ITEM_AR = "كود الخصم لا ينطبق على هذا المنتج";
+export const COUPON_NOT_FOR_ITEM_AR = "كود الخصم لا ينطبق على هذا المنتج، ولم يُستهلك الكود.";
 export const COUPONS_UNAVAILABLE_AR = "أكواد الخصم غير متاحة حالياً";
 
 /**
@@ -198,6 +199,9 @@ export function evaluateCoupon(row: CouponRow | null | undefined, ctx: CouponCon
   // lists plan / library / topup / service), so the rule lives here
   excluded.add("membership");
   if (excluded.has(ctx.kind) || ctx.itemDiscounted) return { ok: false, reason: "not_for_item" };
+  // L-28 (owner v9, 16 Dec 2026): neither a product list nor an exclusion rule
+  // is a code for nothing — never for everything
+  if (couponScopeState(row) === "none") return { ok: false, reason: "not_for_item" };
   // S6-T10: an item the row excludes by its id. Both sides are trimmed and
   // lower-cased (every price-book id is lower-case), so a hand-edited "IND-AI"
   // or " ind-ai" still excludes ind-ai: the match fails closed, never open.
