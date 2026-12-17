@@ -141,7 +141,7 @@ function auditChange(a: AuditRow): string | null {
   return null;
 }
 
-function drafts(rows: HistoryRows): Draft[] {
+function drafts(rows: HistoryRows, codes = false): Draft[] {
   const out: Draft[] = [];
   const auditOf = (targetId: string, ...actions: string[]) => rows.audits.find((a) => a.target_id === targetId && actions.includes(a.action));
   const whoWhy = (a: AuditRow | undefined) => (a ? { byId: a.actor_id, by: a.actor_id ? null : AUTO_AR, reasonAr: auditReason(a) } : { by: null, reasonAr: null });
@@ -241,11 +241,12 @@ function drafts(rows: HistoryRows): Draft[] {
   for (const r of rows.redemptions) {
     if (r.status !== "granted") continue;
     const gave = join([itemAr(r.item_id), r.library_days ? `${countPhraseAr(r.library_days, DAYS)} من المكتبة` : null, r.points ? countPhraseAr(r.points, POINTS) : null]);
-    out.push({ id: `code:${r.id}`, at: r.granted_at ?? r.created_at, kind: "coupon", sign: "in", titleAr: `تفعيل الكود ${r.coupon_code}`, detailAr: join([gave, r.receipt_number && `إيصال ${r.receipt_number}`]), by: OWNER_AR, reasonAr: null });
+    // after review (17 Dec 2026): a code's name only for a role that manages codes (the coupon pages' settings.write)
+    out.push({ id: `code:${r.id}`, at: r.granted_at ?? r.created_at, kind: "coupon", sign: "in", titleAr: codes ? `تفعيل الكود ${r.coupon_code}` : "تفعيل كود", detailAr: join([gave, r.receipt_number && `إيصال ${r.receipt_number}`]), by: OWNER_AR, reasonAr: null });
   }
   for (const u of rows.couponUses) {
     const sar = Number(u.discount_applied ?? 0);
-    out.push({ id: `use:${u.id}`, at: u.created_at, kind: "coupon", sign: "in", titleAr: u.code ? `خصم بالكود ${u.code}` : "خصم بكود محذوف", detailAr: sar > 0 ? `${formatSar(Math.round(sar * 100))} قبل الضريبة` : null, by: OWNER_AR, reasonAr: null });
+    out.push({ id: `use:${u.id}`, at: u.created_at, kind: "coupon", sign: "in", titleAr: !codes ? "خصم بكود" : u.code ? `خصم بالكود ${u.code}` : "خصم بكود محذوف", detailAr: sar > 0 ? `${formatSar(Math.round(sar * 100))} قبل الضريبة` : null, by: OWNER_AR, reasonAr: null });
   }
   for (const o of rows.offers) {
     out.push({ id: `offer:${o.id}`, at: o.createdAt, kind: "offer", sign: "note", titleAr: `منحة من الإدارة: ${o.title}`, detailAr: join([o.giftLineAr, o.stateAr, o.endsAt && `آخر يوم ${dayAr(o.endsAt)}`]), by: o.grantedByName ?? FORMER_ADMIN_AR, reasonAr: text(o.reason) });
@@ -264,9 +265,9 @@ export function historyActorIds(rows: HistoryRows): string[] {
   return [...new Set(drafts(rows).flatMap((d) => (d.byId ? [d.byId] : [])))];
 }
 
-/** The whole history, newest first. `names` maps an admin's id to his name. */
-export function buildAccountHistory(rows: HistoryRows, names: ReadonlyMap<string, string>): HistoryEntry[] {
-  return drafts(rows)
+/** The whole history, newest first. `names` maps an admin's id to his name; `codes` shows the codes' names (settings.write). */
+export function buildAccountHistory(rows: HistoryRows, names: ReadonlyMap<string, string>, view: { codes?: boolean } = {}): HistoryEntry[] {
+  return drafts(rows, view.codes === true)
     .filter((d) => Number.isFinite(Date.parse(d.at)))
     .map(({ byId, by, ...d }) => ({ ...d, by: byId ? names.get(byId) ?? FORMER_ADMIN_AR : by ?? null }))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

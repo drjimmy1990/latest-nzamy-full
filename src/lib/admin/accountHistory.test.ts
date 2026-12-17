@@ -111,13 +111,27 @@ test("points: one line for one movement over several lots; the management's reas
   assert.doesNotMatch(JSON.stringify(out.map(({ id: _id, ...e }) => e)), /something|order:|admin:|[0-9a-f]{8}-/);
 });
 
+test("a code's name is shown only to a role that manages codes", () => {
+  const rows = {
+    redemptions: [{ id: "r1", coupon_code: "GIFT", kind: "points", item_id: null, points: 40, library_days: null, status: "granted", receipt_number: "F-1", granted_at: "2026-12-01T10:00:00Z", created_at: "2026-12-01T10:00:00Z" }],
+    couponUses: [{ id: 1, discount_applied: "17.25", created_at: "2026-12-02T10:00:00Z", code: "LAWYER30" }],
+  };
+  const hidden = buildAccountHistory({ ...EMPTY_HISTORY_ROWS, ...rows }, NAMES, { codes: false });
+  assert.equal(hidden.length, 2);
+  assert.doesNotMatch(JSON.stringify(hidden), /GIFT|LAWYER30/);
+  assert.doesNotMatch(JSON.stringify(buildAccountHistory({ ...EMPTY_HISTORY_ROWS, ...rows }, NAMES)), /GIFT|LAWYER30/, "hidden unless asked");
+  assert.match(JSON.stringify(buildAccountHistory({ ...EMPTY_HISTORY_ROWS, ...rows }, NAMES, { codes: true })), /GIFT[\s\S]*LAWYER30|LAWYER30[\s\S]*GIFT/);
+});
+
 test("codes used, management offers and the account's own decisions are in it", () => {
-  const out = build({
+  // a role that manages codes (settings.write) reads their names
+  const out = buildAccountHistory({
+    ...EMPTY_HISTORY_ROWS,
     redemptions: [{ id: "r1", coupon_code: "GIFT", kind: "points", item_id: null, points: 40, library_days: null, status: "granted", receipt_number: "F-1", granted_at: "2026-12-01T10:00:00Z", created_at: "2026-12-01T10:00:00Z" }, { id: "r2", coupon_code: "NO", kind: "points", item_id: null, points: 40, library_days: null, status: "void", receipt_number: "F-2", granted_at: null, created_at: "2026-12-01T10:00:00Z" }],
     couponUses: [{ id: 1, discount_applied: "17.25", created_at: "2026-12-02T10:00:00Z", code: "LAWYER30" }],
     offers: [{ id: "x", title: "هدية", giftLineAr: "٣٠ يومًا من المكتبة", createdAt: "2026-12-03T10:00:00Z", endsAt: "2026-12-30T10:00:00Z", reason: "مؤتمر", grantedByName: "خالد", stateAr: "لم تُستلم بعد" }],
     audits: [audit({ action: "staff_role_updated", before: { staff_role: "auditor" }, after: { staff_role: "operations" }, metadata: { reason: "تكليف" }, created_at: "2026-12-04T10:00:00Z" })],
-  });
+  }, NAMES, { codes: true });
   assert.deepEqual(out.map((e) => e.kind), ["account", "offer", "coupon", "coupon"]);
   assert.match(out[0].detailAr ?? "", /مراجع.*عمليات/);
   assert.deepEqual([out[0].reasonAr, out[1].by, out[1].reasonAr], ["تكليف", "خالد", "مؤتمر"]);
@@ -146,5 +160,6 @@ test("money lines are read only for a role that reads payments, and a failed sou
   assert.ok(server.includes("before:before_state") && server.includes("after:after_state"), "the audit table names them _state");
   const route = read("app/api/v1/admin/users/[id]/history/route.ts");
   assert.ok(route.includes('requireStaff("read")') && route.includes('staffCan(gate.access, "payments.read")'));
+  assert.ok(route.includes('staffCan(gate.access, "settings.write")'), "code names: the coupon pages' own permission");
   assert.doesNotMatch(route + server, /\.(insert|update|upsert|delete)\(/, "a history writes nothing");
 });

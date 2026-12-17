@@ -1,4 +1,5 @@
 import { requireStaff } from "@/lib/access-control";
+import { readActiveRequest } from "@/lib/accountDeletion/accountDeletionServer";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { inviteeMetadata } from "@/lib/auth/existingAccount";
 import { realEmailOrNull } from "@/lib/auth/noEmail";
@@ -24,7 +25,9 @@ import { createServiceClient } from "@/lib/supabase/server";
  * team page's own: nobody changes his own role and the last super admin stays
  * one (checkStaffRoleChange). The reason is mandatory and kept in the audit
  * row. Taking an account OUT of the team, and the per-member permissions, stay
- * where they are («الفريق»).
+ * where they are («الفريق»). After review (17 Dec 2026): an account waiting
+ * for its deletion (requested, purging or blocked) gets no role until that
+ * request is cancelled.
  */
 
 export const dynamic = "force-dynamic";
@@ -71,6 +74,10 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!account) return noStore({ error: "المستخدم غير موجود" }, 404);
   const isStaff = account.user_type === "admin";
   if (!isStaff && !realEmailOrNull(account.email)) return noStore({ error: "يلزم بريد إلكتروني حقيقي على الحساب قبل ضمّه إلى الفريق." }, 409);
+  // an account on its way to deletion is not given a role (the purge does not look at roles)
+  const pending = await readActiveRequest(db, id);
+  if (!pending.ok && !pending.schemaMissing) return noStore({ error: UNAVAILABLE_AR }, 503);
+  if (pending.ok && pending.request) return noStore({ error: "هذا الحساب ينتظر الحذف. ألغِ طلب الحذف أولًا ثم امنحه الدور." }, 409);
 
   const change = await checkStaffRoleChange(db, { targetId: id, targetIsAdmin: isStaff, nextRole });
   if (!change.ok) return noStore({ error: change.error }, change.status);
