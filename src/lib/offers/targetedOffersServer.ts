@@ -115,30 +115,40 @@ export async function isTargetOf(db: Db, offerId: string, userId: string): Promi
  * Stopping a grant stops its code too, and restarting it brings the code back.
  * Restarting gives again, so it asks for what giving asks for: the grant's own
  * permission, and the coupon engine's rule on who may hold a management code.
+ * After review (17 Dec 2026), two steps around the offer's own write: this
+ * check reads and decides and writes nothing; setTargetedCode follows the
+ * offer row, and the route puts the offer back if the code cannot follow.
  */
-export async function switchTargetedGrant(
+export async function checkTargetedSwitch(
   db: Db,
   offerId: string,
   active: boolean,
   who: { role: StaffRole; access: StaffAccess },
-): Promise<{ ok: true } | { ok: false; status: 403 | 503; error: string }> {
-  const unavailable = { ok: false as const, status: 503 as const, error: "تعذّر تغيير حالة المنحة الآن. لم يتغيّر شيء — أعد المحاولة." };
+): Promise<{ ok: true; couponId: string | null } | { ok: false; status: 403 | 503; error: string }> {
+  const unavailable = { ok: false as const, status: 503 as const, error: SWITCH_FAILED_AR };
   const targets = await db.from("offer_targets").select("grant_kind, coupon_id").eq("offer_id", offerId).limit(1);
   const first = targets.data?.[0] as { grant_kind: OfferGiftKind; coupon_id: string | null } | undefined;
   if (targets.error || !first) return unavailable;
   if (first.grant_kind === "library_days" || first.grant_kind === "points") {
-    return active && !staffCan(who.access, grantActionFor(first.grant_kind)) ? { ok: false, status: 403, error: STAFF_ONLY_AR } : { ok: true };
+    return active && !staffCan(who.access, grantActionFor(first.grant_kind)) ? { ok: false, status: 403, error: STAFF_ONLY_AR } : { ok: true, couponId: null };
   }
-  if (!first.coupon_id) return { ok: true };
+  if (!first.coupon_id) return { ok: true, couponId: null };
   if (active) {
     const { data, error } = await db.from("coupons").select("*").eq("id", first.coupon_id).maybeSingle();
     if (error || !data) return unavailable;
     const issue = highCouponIssue({ ...(data as Record<string, unknown>), active: true } as Parameters<typeof highCouponIssue>[0], who.role);
     if (issue) return { ok: false, status: 403, error: issue };
   }
-  const { error } = await db.from("coupons").update({ active }).eq("id", first.coupon_id);
+  return { ok: true, couponId: first.coupon_id };
+}
+
+export const SWITCH_FAILED_AR = "تعذّر تغيير حالة المنحة الآن. لم يتغيّر شيء — أعد المحاولة.";
+
+/** The grant's code follows its offer; false when the write failed. */
+export async function setTargetedCode(db: Db, couponId: string, active: boolean): Promise<boolean> {
+  const { error } = await db.from("coupons").update({ active }).eq("id", couponId);
   if (error) console.error("[offers] switching a grant's code failed:", error.code);
-  return error ? unavailable : { ok: true };
+  return !error;
 }
 
 // ── the admin's list ────────────────────────────────────────────────────────
