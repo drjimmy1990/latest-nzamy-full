@@ -14,6 +14,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { FIRM_ROLE_ALLOWED_HREFS, FIRM_SIDEBAR, getSidebarByUserType } from "./navigation.sidebars.ts";
+import { getFirmRouteDecision } from "./entityRouteAccess.ts";
 import type { SidebarGroup, SidebarItem } from "./navigation.types.ts";
 import type { AffiliationRole } from "@/hooks/useUser";
 
@@ -132,4 +133,39 @@ test("N06-32: the four lawyer-and-firm tools are firm rows, the court ones for l
   }
   assert.ok(!FIRM_ROLE_ALLOWED_HREFS.default.includes("/ai/brief-check"));
   assert.ok(!FIRM_ROLE_ALLOWED_HREFS.default.includes("/ai/wargaming"));
+});
+
+// Owner v9 (16 Dec 2026), rule ح١٠: «تعرض القائمة ما يحق للدور فتحه فعلاً بالخادم، ولا تمنح
+// القائمة صلاحية جديدة».
+const NOT_LISTED: Record<string, string> = {
+  // the page opens, but the server gives this role nothing on it
+  "office_admin /dashboard/firm/finance": "can_read_firm_finance: owner, managing partner, partner, finance manager",
+  "office_admin /dashboard/firm/finance/reports": "the same",
+  "office_admin /dashboard/firm/fees": "firm_fee_statement_reader: owner, managing partner, finance manager",
+  "office_admin /dashboard/firm/reviews": "the page lists the reader's own reviews; his role receives none",
+  // pages not built yet that carry no «قريباً» badge
+  "partner /dashboard/firm/governance?tab=matrix": "not built outside the demo",
+  "senior_lawyer /dashboard/firm/governance?tab=matrix": "not built outside the demo",
+  "partner /dashboard/firm/secondment/new": "not built (UnfinishedModuleNote)",
+};
+
+test("rule ح١٠: the firm menu of every role is exactly the firm pages its role opens", () => {
+  const wrong: string[] = [];
+  for (const role of ROLES) {
+    const listed = new Set(FIRM_ROLE_ALLOWED_HREFS[role]);
+    for (const href of [...FIRM_HREFS].filter((h) => h.startsWith("/dashboard/firm"))) {
+      const open = getFirmRouteDecision(href, role).allowed;
+      const excepted = `${role} ${href}` in NOT_LISTED;
+      if (listed.has(href) && !open) wrong.push(`${role}: ${href} is listed but refused`);
+      if (!listed.has(href) && open && !excepted) wrong.push(`${role}: ${href} opens but is not listed`);
+      if (listed.has(href) && excepted) wrong.push(`${role}: ${href} is listed and excepted`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("rule ح١٠: the owner's two examples, and the trainee's cases (rule ح٩) and the HR manager's log (rule ح٨)", () => {
+  for (const href of ["/dashboard/firm/cases", "/dashboard/firm/contracts"]) assert.ok(firmSidebar("legal_secretary").includes(href), href);
+  assert.ok(firmSidebar("trainee").includes("/dashboard/firm/cases"));
+  assert.ok(firmSidebar("hr_manager").includes("/dashboard/firm/activity"));
 });
