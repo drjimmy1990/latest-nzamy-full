@@ -10,7 +10,8 @@
 --     $R/prelude_team_controls.sql $M/20270115_40_manual_phone_verification.sql \
 --     $M/20270116_10_team_controls.sql \
 --     $M/20270117_20_team_phone_gate.sql $M/20270117_20_team_phone_gate.sql \
---     $M/_verify_parts/20270117_20_team_phone_gate.sql $R/team_phone_gate.test.sql
+--     $R/team_phone_gate.test.sql
+--   (then the verify:team_phone_gate block of $M/_verify.sql, expected t)
 -- NEGATIVE CONTROL (must FAIL): the same chain without the two 20270117_20 lines.
 -- Every assertion RAISES on failure. Synthetic users only.
 \set ON_ERROR_STOP on

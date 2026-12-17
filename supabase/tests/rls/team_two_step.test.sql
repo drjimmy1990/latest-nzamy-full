@@ -12,7 +12,8 @@
 --     $M/20270116_10_team_controls.sql \
 --     $R/seed_team_two_step.sql \
 --     $M/20270118_20_team_two_step.sql $M/20270118_20_team_two_step.sql \
---     $M/_verify_parts/20270118_20_team_two_step.sql $R/team_two_step.test.sql
+--     $R/team_two_step.test.sql
+--   (then the verify:team_two_step block of $M/_verify.sql, expected t)
 -- NEGATIVE CONTROL (must FAIL at W1): the same chain without the two 20270118_20 lines.
 -- Every assertion RAISES on failure. Synthetic users only (seed_team_two_step.sql).
 \set ON_ERROR_STOP on

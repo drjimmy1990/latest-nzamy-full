@@ -34,10 +34,12 @@ test("OWN16-09: the app's defaults and the SQL's are the owner's 60 questions + 
   assert.doesNotMatch(sql, /create or replace function public\.(ai_start_plan_allowance_run|ind_ai_plan_active|ai_plan_allowance_kind)/);
 });
 
-test("OWN16-09: the verify part sits beside the migration, every check coalesced or guarded", () => {
-  const part = read("../../../supabase/migrations/_verify_parts/20270117_10_smart_plan_yearly_quota.sql");
-  assert.match(part, /^-- >>> verify:r29_smart_plan_yearly/);
-  assert.match(part, /-- <<< verify:r29_smart_plan_yearly\n$/);
+test("OWN16-09: the verify block is in _verify.sql, every check coalesced or guarded", () => {
+  const all = read("../../../supabase/migrations/_verify.sql");
+  const start = all.indexOf("-- >>> verify:r29_smart_plan_yearly");
+  const end = all.indexOf("-- <<< verify:r29_smart_plan_yearly");
+  assert.ok(start >= 0 && end > start);
+  const part = all.slice(start, end);
   assert.equal((part.match(/^select '/gm) ?? []).length, 6);
   assert.equal((part.match(/ as ok;$/gm) ?? []).length, 6);
   assert.doesNotMatch(part, /\b(insert|update|delete|create|drop|alter)\b(?! or)/i, "read only");

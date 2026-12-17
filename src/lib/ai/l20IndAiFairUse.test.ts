@@ -52,8 +52,10 @@ test("L20-04: _verify.sql carries the l20 block after the l19 one, every check c
   assert.ok(start > v.indexOf("-- <<< verify:l19_ind_ai_fair_use") && end > start);
   const block = v.slice(start, end);
   const checks = block.match(/^select '/gm) ?? [];
-  assert.equal(checks.length, 3);
-  assert.equal((block.match(/coalesce\(/g) ?? []).length >= 3, true);
+  // 20270117_10 (owner v9) retired the two that pinned 5 a month: verify:r29_smart_plan_yearly
+  assert.equal(checks.length, 1);
+  assert.equal((block.match(/coalesce\(/g) ?? []).length >= 1, true);
+  assert.doesNotMatch(block, /int := 5;|questions_per_month/);
   // the marker sits on its own line (the file ended without a newline before)
   assert.match(v, /\n-- <<< verify:l19_office_insert_guard\n-- >>> verify:l20_ind_ai_fair_use_5/);
 });

@@ -7,7 +7,8 @@
 --   R=supabase/tests/rls; M=supabase/migrations
 --   bash $R/run.sh $R/prelude_l15_phone_otp.sql $R/prelude_team_controls.sql \
 --     $M/20270118_10_staff_permissions.sql $M/20270118_10_staff_permissions.sql \
---     $M/_verify_parts/20270118_10_staff_permissions.sql $R/staff_permissions.test.sql
+--     $R/staff_permissions.test.sql
+--   (then the verify:staff_permissions block of $M/_verify.sql, expected t)
 -- NEGATIVE CONTROL (must FAIL at S9): the same chain after deleting the trigger's
 -- CREATE TRIGGER statement from a copy of the migration.
 -- Every assertion RAISES on failure. Synthetic users only.
