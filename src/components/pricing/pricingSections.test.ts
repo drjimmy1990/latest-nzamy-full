@@ -22,6 +22,7 @@ import {
   lawyerSectionPlans,
   libraryPassForCycle,
   librarySeatCardShown,
+  librarySeatNoticeShown,
   librarySeatsPageForAudience,
   plansHiddenByCycle,
 } from "./pricingSections.ts";
@@ -114,14 +115,14 @@ test("advocate offers (founder lawyer, LAWYER30): a guest or an advocate; never 
   assert.equal(advocateOffersShown({ loading: false, isLoggedIn: true, userType: "admin", practiceKind: null }), false);
 });
 
-test("named library seats: companies, government and associations; firms in the library section; the book's own buyers", () => {
+test("named library seats: companies, government, associations and law firms; the book's own buyers", () => {
   for (const a of ALL) {
-    const expected = a === "companies" || a === "government" || a === "ngo";
-    assert.equal(librarySeatCardShown(a, false), expected, a);
+    const expected = a === "companies" || a === "government" || a === "ngo" || a === "firms";
+    assert.equal(librarySeatCardShown(a), expected, a);
   }
-  assert.equal(librarySeatCardShown("firms", true), true);
-  assert.equal(librarySeatCardShown("firms", false), false);
-  assert.equal(librarySeatCardShown("lawyers", true), false, "a lawyer buys a pass, not a seat");
+  assert.equal(librarySeatCardShown("lawyers"), false, "a lawyer buys a pass, not a seat");
+  assert.equal(librarySeatNoticeShown("firms"), false, "OWN16-15's notice is for the entities that are not law firms");
+  for (const a of ["companies", "government", "ngo"] as const) assert.equal(librarySeatNoticeShown(a), true, a);
   const buyers = PRICE_BOOK[LIBRARY_SEAT_ITEM_ID].buyers as readonly string[];
   const typeOf: Partial<Record<AudienceTab, string>> = { companies: "corporate", government: "government", ngo: "ngo", firms: "firm" };
   for (const [a, t] of Object.entries(typeOf)) {

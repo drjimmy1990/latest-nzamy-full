@@ -64,6 +64,7 @@ import { offerPointsText, type TopupOffers } from "../payments/topupOffers.ts";
 import { cardLaunch, type LaunchPriceMap } from "./cardPrice.ts";
 import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
 import { FIRM_PLAN_SEATS } from "./firmSeats.ts";
+import { FIRM_BUNDLE_IDS, namedSeatsAr } from "./librarySeats.ts";
 import {
   LAWS_OFFER_PATH,
   LIBRARY_TRIAL_COUPON,
@@ -211,6 +212,13 @@ function anyCycleOf(itemId: string): PlansOption[] {
 
 const FIRM_TEAM_SIZES = Object.keys(FIRM_PLAN_SEATS) as (keyof typeof FIRM_PLAN_SEATS)[];
 
+/**
+ * The /pricing anchor of the named library-seat card (owner v9, 16 Dec 2026,
+ * OWN16-28: a team reaches the library through seats held by name, never an
+ * open team library). The firm's library card links there.
+ */
+export const LIBRARY_SEATS_ANCHOR = "library-seats";
+
 export const PLANS_CONFIG: Readonly<Record<PlansCategory, PlansCategoryConfig>> = Object.freeze({
   consultant: Object.freeze({
     buyer: "lawyer",
@@ -288,9 +296,11 @@ export const PLANS_CONFIG: Readonly<Record<PlansCategory, PlansCategoryConfig>> 
   firm: Object.freeze({
     buyer: "firm",
     cards: Object.freeze([
-      // Ruling 2: the book's 3 / 6 / 12-month passes, and a whole team through sales (/pricing's firm-library link).
+      // Ruling 2: the book's 3 / 6 / 12-month passes for the office account.
+      // Owner v9 (16 Dec 2026, OWN16-28): the team reaches the library through
+      // NAMED seats (/pricing's seat card), no longer a whole-team library through sales.
       libraryCard("firm", ["lib-q1", "lib-q2", "lib-annual"], {
-        salesLine: { ar: "لفريق كامل: تواصل مع المبيعات", en: "For a whole team: contact sales", href: "/contact?type=firm-library" },
+        salesLine: { ar: "لأعضاء الفريق: مقاعد مكتبة بالاسم", en: "For team members: named library seats", href: `/pricing?audience=firms#${LIBRARY_SEATS_ANCHOR}` },
       }),
       card("firm", {
         key: "office",
@@ -304,7 +314,20 @@ export const PLANS_CONFIG: Readonly<Record<PlansCategory, PlansCategoryConfig>> 
         options: cyclesOf(...FIRM_TEAM_SIZES),
         salesLine: { ar: "مقاعد إضافية: تواصل مع المبيعات", en: "Extra seats: contact sales", href: "/contact?type=firm-seats" },
       }),
-      // No «المكتبة + إدارة المكتب» card: the firm bundle has no price (MISSING_PRICES C-1).
+      // Owner v9 (16 Dec 2026, decision 3 / OWN16-28): «المكتبة + إدارة المكتب»
+      // for a firm — the team size first (five or fifteen users), then the
+      // duration; each brings its NAMED library seats (firmTeamLabel says how many).
+      card("firm", {
+        key: "bundle",
+        titleAr: "المكتبة + إدارة المكتب",
+        titleEn: "Library + office management",
+        descAr: "إدارة المكتب مع مقاعد مكتبة بالاسم",
+        descEn: "Office management with named library seats",
+        level2Ar: DURATION_AR,
+        level2En: DURATION_EN,
+        teamSizes: FIRM_BUNDLE_IDS,
+        options: cyclesOf(...FIRM_BUNDLE_IDS),
+      }),
       pointsCard("firm"),
     ]),
   }),
@@ -364,10 +387,10 @@ export const PLANS_CONFIG: Readonly<Record<PlansCategory, PlansCategoryConfig>> 
  * for the record and rendered nowhere: a card appears only once the book
  * sells the product.
  */
+// Owner v9 (16 Dec 2026) priced C-1 (the firm bundles firm-bundle-5 / -15,
+// decision 3), C-2 and C-3 (the client and company founder plans, file 10):
+// they are sold now and left this list.
 export const MISSING_PRICES: readonly { readonly id: string; readonly nameAr: string; readonly why: string }[] = Object.freeze([
-  { id: "C-1", nameAr: "المكتبة + إدارة المكتب لمكاتب المحاماة", why: "lawyer-bundle is sold to lawyers only; no price per team size and duration" },
-  { id: "C-2", nameAr: "عرض العميل المؤسس", why: "a proposal (مقترح), not for sale" },
-  { id: "C-3", nameAr: "عرض الشركة المؤسسة", why: "a proposal (مقترح), not for sale" },
   { id: "C-4", nameAr: "عرض الجمعية المؤسسة", why: "a proposal (مقترح), not for sale" },
   { id: "C-5", nameAr: "ربعي", why: "owner v3 (08): a main choice for individuals, not for sale before its price, benefits and delivery; shown «قريباً»" },
 ]);
@@ -439,8 +462,20 @@ export function optionLabel(option: PlansOption, lang: "ar" | "en", offers: Topu
 
 const FIRM_TEAM_EN: Readonly<Record<string, string>> = Object.freeze({ "firm-basic": "Law office", "firm-enterprise": "Law firm" });
 
-/** «مكتب المحاماة — ٥ مقاعد»: the plan's book name and its seats (FIRM_PLAN_SEATS). */
+/**
+ * «مكتب المحاماة — ٥ مقاعد»: the plan's book name and its seats (FIRM_PLAN_SEATS).
+ * A firm bundle (owner v9): the office plan it activates, its users and its
+ * named library seats — «مكتب المحاماة — ٥ مستخدمين، مقعد مكتبة واحد بالاسم».
+ */
 export function firmTeamLabel(planId: string, lang: "ar" | "en"): string {
+  const bundle = bookEntry(planId);
+  if (bundle?.grantsPlan && bundle.namedLibrarySeats && Object.hasOwn(FIRM_PLAN_SEATS, bundle.grantsPlan)) {
+    const users = FIRM_PLAN_SEATS[bundle.grantsPlan as keyof typeof FIRM_PLAN_SEATS];
+    const named = bundle.namedLibrarySeats;
+    if (lang === "en") return `${FIRM_TEAM_EN[bundle.grantsPlan]} — ${users} users, ${named} named library seat${named === 1 ? "" : "s"}`;
+    const name = bookEntry(bundle.grantsPlan)?.labelAr ?? bundle.grantsPlan;
+    return `${name} — ${toArabicDigits(users)} ${users <= 10 ? "مستخدمين" : "مستخدماً"}، ${namedSeatsAr(named)}`;
+  }
   const seats = Object.hasOwn(FIRM_PLAN_SEATS, planId) ? FIRM_PLAN_SEATS[planId as keyof typeof FIRM_PLAN_SEATS] : null;
   const name = lang === "ar" ? (bookEntry(planId)?.labelAr ?? planId) : (FIRM_TEAM_EN[planId] ?? planId);
   if (seats === null) return name;

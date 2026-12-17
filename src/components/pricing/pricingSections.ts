@@ -18,7 +18,7 @@
  *     is full, ended or paused.
  *   - OWN16-15 / OWN16-08 / OWN16-28: the named library-seat card on the tabs
  *     whose account type buys `library-seats` (companies, government,
- *     associations), and on the firms' library section.
+ *     associations, law firms); OWN16-15's notice on all but the firms.
  *   - The advocate offers (the founder lawyer, LAWYER30) are for a guest or an
  *     advocate: never a consultant (Article 18), never while the session loads.
  *
@@ -125,10 +125,17 @@ const SEAT_ENTITY_BY_AUDIENCE: Readonly<Partial<Record<AudienceTab, string>>> = 
   firms: "firm",
 });
 
-/** Companies, government bodies and associations always; a law firm on its library section. */
-export function librarySeatCardShown(audience: AudienceTab, libraryMode: boolean): boolean {
-  if (audience === "firms") return libraryMode;
-  return audience === "companies" || audience === "government" || audience === "ngo";
+/**
+ * Companies, government bodies, associations and law firms (on both firm
+ * sections: the /plans firm library card links to this card's anchor).
+ */
+export function librarySeatCardShown(audience: AudienceTab): boolean {
+  return Object.hasOwn(SEAT_ENTITY_BY_AUDIENCE, audience);
+}
+
+/** OWN16-15: «for a lawyer or a legal department» — the entities that are not law firms. */
+export function librarySeatNoticeShown(audience: AudienceTab): boolean {
+  return librarySeatCardShown(audience) && audience !== "firms";
 }
 
 /** The «مقاعد المكتبة» page of the tab's account type, or null. */
