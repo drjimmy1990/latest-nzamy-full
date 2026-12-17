@@ -6,8 +6,8 @@
  *     partner: library_seat_managed_entity) reads the seats, their holders,
  *     their end dates and the members a seat may go to;
  *   - assigns, replaces or withdraws a holder. Every rule (one holder per
- *     seat, one seat per person per entity, two replacements per period, who
- *     may hold one) is decided by the database functions of 20270119_60 under
+ *     seat, one seat per person per entity at a time, two changes of holder
+ *     per period, who may hold one) is decided by the database functions of 20270119_60 under
  *     the entity's lock, with the session user as the actor — never by the
  *     browser;
  *   - staff read any entity owner's seats (payments.read).
@@ -28,10 +28,10 @@ const SEAT_ERRORS_AR: Readonly<Record<string, { status: number; error: string }>
   closed: { status: 409, error: "انتهت مدة هذا المقعد أو أُغلق، فلا يُسند لأحد" },
   not_eligible: {
     status: 409,
-    error: "لا يُسند المقعد لهذا العضو: يجب أن يكون عضواً نشطاً قَبِل دعوة الجهة، محامياً أو مستشاراً قانونياً أو من إدارتها القانونية الموثّقة",
+    error: "لا يُسند المقعد لهذا الحساب: يُسند لعضو نشط قَبِل دعوة الجهة، محامٍ أو مستشار قانوني أو من إدارتها القانونية الموثّقة، أو لحساب المكتب نفسه في مكتب المحاماة",
   },
-  already_holds: { status: 409, error: "يحمل هذا العضو مقعداً آخر في الجهة نفسها" },
-  limit: { status: 409, error: "استُنفد الاستبدال المسموح لهذا المقعد (مرتان خلال مدته)" },
+  already_holds: { status: 409, error: "يحمل هذا العضو مقعداً آخر في الجهة نفسها خلال المدة نفسها" },
+  limit: { status: 409, error: "استُنفد تغيير صاحب هذا المقعد (مرتان خلال مدته)" },
 });
 
 const MISSING = new Set(["PGRST202", "42883", "PGRST205", "42P01"]);
@@ -54,13 +54,13 @@ async function overviewOf(admin: SupabaseClient, kind: string, entityId: string)
 }
 
 /** The entity the actor manages, or null (not a manager); a failure → the reply to send. */
-async function managedEntity(admin: SupabaseClient, actorId: string): Promise<{ kind: string; id: string } | null | SeatReply> {
+async function managedEntity(admin: SupabaseClient, actorId: string): Promise<{ kind: string; id: string; ownerId: string | null } | null | SeatReply> {
   const { data, error } = await admin.rpc("library_seat_managed_entity", { p_actor: actorId });
   if (error) return logFailure("library_seat_managed_entity", error);
-  const row = (Array.isArray(data) ? data[0] : data) as { entity_kind?: unknown; entity_id?: unknown } | null | undefined;
+  const row = (Array.isArray(data) ? data[0] : data) as { entity_kind?: unknown; entity_id?: unknown; owner_user_id?: unknown } | null | undefined;
   if (!row) return null;
   if (typeof row.entity_kind !== "string" || typeof row.entity_id !== "string") return logFailure("library_seat_managed_entity shape", null);
-  return { kind: row.entity_kind, id: row.entity_id };
+  return { kind: row.entity_kind, id: row.entity_id, ownerId: typeof row.owner_user_id === "string" ? row.owner_user_id : null };
 }
 
 const isReply = (v: unknown): v is SeatReply => typeof v === "object" && v !== null && "status" in v && "body" in v;
@@ -71,7 +71,10 @@ export async function readManagedSeats(admin: SupabaseClient, actorId: string): 
     const entity = await managedEntity(admin, actorId);
     if (isReply(entity)) return entity;
     if (!entity) return { status: 403, body: { error: SEATS_NOT_MANAGER_AR } };
-    return await overviewOf(admin, entity.kind, entity.id);
+    const reply = await overviewOf(admin, entity.kind, entity.id);
+    // review (release 30): checkout sells seats to the entity's own account only, so a
+    // firm's managing partner manages the seats and is told who buys more
+    return reply.status === 200 ? { status: 200, body: { ...reply.body, canBuy: entity.ownerId === actorId } } : reply;
   } catch (err) {
     console.error("[library-seats] read threw:", err instanceof Error ? err.name : "unknown");
     return unavailable();

@@ -86,7 +86,8 @@ export const NO_EVIDENCE: RefundEvidence = Object.freeze({ creditsUsed: {}, aiRu
  * and a plan whose tier is Pro or above.
  */
 export function orderIncludesLibrary(order: { kind: string; item_id?: string | null }): boolean {
-  if (order.kind === "library" || order.kind === "membership") return true;
+  // release 30: named library seats open the library to their holders
+  if (order.kind === "library" || order.kind === "membership" || order.kind === "seats") return true;
   if (order.kind !== "plan" || typeof order.item_id !== "string") return false;
   const tier = bookEntry(order.item_id)?.tier;
   return typeof tier === "string" && LIBRARY_PLAN_TIERS.includes(tier);

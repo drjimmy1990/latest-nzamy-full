@@ -38,11 +38,16 @@ type SeatRow = {
   holder_active: boolean | null;
   replacements_used: number;
   state: "active" | "upcoming" | "ended" | "closed" | string;
+  /** Paid in gateway TEST mode: held by a test account only (review, release 30). */
+  test?: boolean;
 };
 type Member = { user_id: string; name: string | null; eligible: boolean };
 type Overview = { entity_kind: string; entity_id: string; held: number; seats: SeatRow[]; members: Member[] };
 
-type Load = { kind: "loading" } | { kind: "error"; message: string; forbidden?: boolean } | { kind: "ready"; overview: Overview };
+type Load =
+  | { kind: "loading" }
+  | { kind: "error"; message: string; forbidden?: boolean }
+  | { kind: "ready"; overview: Overview; canBuy: boolean };
 
 const CARD = "rounded-2xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:p-6";
 const MUTED = "text-sm text-zinc-600 dark:text-zinc-400";
@@ -71,8 +76,8 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/v1/library-seats", { cache: "no-store" });
-      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; error?: string };
-      if (res.ok && body.overview) setLoad({ kind: "ready", overview: body.overview });
+      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; error?: string };
+      if (res.ok && body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false });
       else setLoad({ kind: "error", message: body.error ?? FAILED_AR, forbidden: res.status === 403 });
     } catch {
       setLoad({ kind: "error", message: FAILED_AR });
@@ -97,12 +102,12 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(action === "assign" ? { action, seatId, holderUserId } : { action, seatId }),
       });
-      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; error?: string };
+      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; error?: string };
       if (!res.ok) {
         setNotice({ tone: "error", text: body.error ?? FAILED_AR });
       } else {
         setNotice({ tone: "ok", text: action === "assign" ? "تم إسناد المقعد" : "تم سحب المقعد، وأُغلق وصول صاحبه" });
-        if (body.overview) setLoad({ kind: "ready", overview: body.overview });
+        if (body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false });
         else await refresh();
       }
     } catch {
@@ -136,7 +141,7 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
     );
   }
 
-  const { overview } = load;
+  const { overview, canBuy } = load;
   const eligible = overview.members.filter((m) => m.eligible);
   const quote = librarySeatsQuote(overview.held, count);
   const maxMore = Math.max(0, LIBRARY_SEAT_ONLINE_MAX_POSITION - overview.held);
@@ -189,8 +194,15 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
                     <p className="font-bold">
                       {label} <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">— {SOURCE_AR[seat.source] ?? ""}</span>
                     </p>
-                    <span className="rounded-full border border-zinc-300 px-2.5 py-0.5 text-xs font-semibold text-zinc-700 dark:border-zinc-600 dark:text-zinc-300">
-                      {STATE_AR[seat.state] ?? seat.state}
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {seat.test ? (
+                        <span className="rounded-full border border-amber-300 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-700 dark:text-amber-300">
+                          تجريبي
+                        </span>
+                      ) : null}
+                      <span className="rounded-full border border-zinc-300 px-2.5 py-0.5 text-xs font-semibold text-zinc-700 dark:border-zinc-600 dark:text-zinc-300">
+                        {STATE_AR[seat.state] ?? seat.state}
+                      </span>
                     </span>
                   </div>
                   <p className="mt-1 text-sm">
@@ -205,7 +217,7 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
                     )}
                   </p>
                   <p className={`mt-1 ${MUTED}`}>
-                    من {dateAr(seat.starts_at)} حتى {dateAr(seat.ends_at)} · الاستبدال المتبقي: {ar(left)}
+                    من {dateAr(seat.starts_at)} حتى {dateAr(seat.ends_at)} · تغيير صاحبه المتبقي: {ar(left)}
                   </p>
                   {open ? (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -250,7 +262,9 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
         <ul className="mt-3 space-y-1 text-sm text-zinc-700 dark:text-zinc-300">
           {LIBRARY_SEAT_LADDER_AR.map((line) => <li key={line}>{line}</li>)}
         </ul>
-        {maxMore === 0 ? (
+        {!canBuy ? (
+          <p className="mt-4 text-sm font-semibold">يشتري المقاعد الإضافية حساب المكتب نفسه، ثم تُسند من هذه الصفحة.</p>
+        ) : maxMore === 0 ? (
           <p className="mt-4 text-sm font-semibold">{LIBRARY_SEAT_ABOVE_MAX_AR}</p>
         ) : (
           <div className="mt-4 flex flex-wrap items-end gap-3">

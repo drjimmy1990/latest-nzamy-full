@@ -7,18 +7,22 @@
 --   A NAMED library seat: it belongs to an entity (a law firm, a company, a
 --   government body or an association), comes from a paid order (a firm bundle
 --   or extra seats), runs for a period, and opens the library to ONE person the
---   manager names — never to anyone else, never to the entity's own account.
+--   manager names — never to anyone else, never to a company, government or
+--   association account (a firm's own account may hold its firm's seat: the
+--   coordinator's ruling after the review, 18 Dec 2026).
 --
 --   1. payment_orders.kind accepts 'seats' (the extra-seat order; every value
 --      allowed before stays allowed).
 --   2. public.library_seats (+ library_seat_events, the audit): RLS on, no
---      policy, service role only. One holder per seat (a column), one seat per
---      person per entity (a unique index), (order_id, slot) unique.
+--      policy, service role only. One holder per seat (a column), one running
+--      seat per person per entity at a time (checked under the entity's lock),
+--      (order_id, slot) unique; the points pointer is cleared with its lot.
 --   3. Readers and writers, SECURITY DEFINER, search_path '', service role only:
 --        library_seat_entity_of(owner)       the entity an account owns
 --        library_seat_managed_entity(actor)  the entity an account manages
 --                                            (owner; a firm's active managing partner)
 --        library_seat_holder_ok(kind,e,user) may this person hold a seat here now
+--        library_seat_holder_gone(kind,e,user) has he left the entity for good
 --        library_seat_active_for(user)       does a seat open the library to him NOW
 --        library_seat_plan_refs(user)        the pass each such seat stands for
 --        library_seats_held(kind,e)          the positions an entity holds (pricing)
@@ -36,6 +40,9 @@
 --      refund and the points their holder still has are revoked.
 --
 -- WHO MAY HOLD A SEAT (library_seat_holder_ok; the rules every screen states)
+--   - a firm's own account, for a seat of its own firm (review M4: the
+--     coordinator's ruling, 18 Dec 2026 — a firm whose only user is its owner
+--     gets the library it paid for);
 --   - an ACTIVE member of the entity whose owner still holds the entity's
 --     account type;
 --   - a lawyer account (advocate or legal consultant), in any of the four;
@@ -43,23 +50,31 @@
 --     legal_staff, government counsel / judge / prosecutor, association
 --     legal_advisor), only when the team verified the entity's legal department
 --     (full_answers_verified_at, 20270119_55). Never a firm's own staff on a
---     personal account, never an entity account, never in a firm without a
---     lawyer account.
+--     personal account, never a company / government / association account,
+--     never an account awaiting deletion (review, 18 Dec 2026). A seat paid in
+--     gateway TEST mode (payment_orders.live = false or metadata.gateway_mode
+--     'test', as founder_seat_counted) goes to a test account only.
 --   Access is decided when it is read (library_seat_active_for): the end of the
 --   period, the member's removal or a refund closes it at once, with no job.
 --
 -- MANAGER RULES (library_seat_assign / _withdraw, under the entity's lock)
---   one holder per seat; one seat per person per entity; at most TWO
---   replacements per seat in its period (librarySeats.ts
---   LIBRARY_SEAT_REPLACEMENTS_PER_PERIOD), not counted when the previous
---   holder is no longer an eligible member. Withdrawing is free.
+--   one holder per seat; one running seat per person per entity at a time
+--   (the next period's seat may be his); at most TWO changes of holder per
+--   seat in its period (librarySeats.ts LIBRARY_SEAT_REPLACEMENTS_PER_PERIOD).
+--   Review M1 (18 Dec 2026): EVERY change counts, a suspended holder's too; one
+--   is free only when the previous holder left the entity (removed, account
+--   gone or awaiting deletion) AND the new holder never held this seat before.
+--   Withdrawing is free. A renewed bundle carries the holder of the same slot
+--   forward when its period follows his running seat (library_seat_fulfil).
 --   The seat's library-assistant points (the matching pass's, per seat) go to
 --   its first holder, expiring with the seat. When he is replaced or withdrawn,
 --   what he did not use goes back to the seat and on to the next holder: the
 --   seat never brings more than its points. A refund revokes them.
 --
 -- POSITIONS (the price ladder, librarySeats.ts)
---   held = seats of the entity whose order is paid, not closed and not ended.
+--   held = seats of the entity RUNNING now (started, not ended) of a paid, live
+--   order, not closed (review, 18 Dec 2026: an upcoming renewal and a test-mode
+--   seat are not positions).
 --   library_seat_reserve takes the entity's advisory lock, refuses while
 --   another reservation of the same entity may still be paid ('pending'), and
 --   refuses when the held count moved since the price was read ('changed') or
@@ -68,8 +83,10 @@
 --
 -- ORDER: run BEFORE deploying the code of the same change (checkout probes
 --   library_seats_held and answers «not active yet» until this file has run;
---   nothing is sold before). Needs 20261022_10, 20261022_20, 20261127_40,
---   20261204_20, 20261231_10, 20270119_50, 20270119_55.
+--   nothing is sold before). Needs 20261022_10, 20261022_20, 20261026_70,
+--   20261127_40, 20261127_80, 20261204_20, 20261231_10, 20270119_50,
+--   20270119_55. A database that ran the earlier version of this file is
+--   brought up to this one by running it again.
 --   A later re-run of 20261231_10 (library_access_for) or 20261204_20
 --   (finish_payment_refund) takes the seat out of them: run this file again
 --   after either. Idempotent: twice is the same as once.
@@ -81,6 +98,7 @@
 --     public.library_seat_reserve(uuid), public.library_seats_overview(text,uuid),
 --     public.library_seats_held(text,uuid), public.library_seat_active_for(uuid),
 --     public.library_seat_plan_refs(uuid), public.library_seat_holder_ok(text,uuid,uuid), public.library_seat_managed_entity(uuid),
+--     public.library_seat_holder_gone(text,uuid,uuid),
 --     public.library_seat_entity_of(uuid);
 --   drop table public.library_seat_events, public.library_seats;
 --   (payment_orders_kind_check may keep 'seats': no row uses it then.)
@@ -105,6 +123,12 @@ begin
   end if;
   if to_regprocedure('public.finish_payment_refund(uuid,text,text)') is null then
     raise exception '20270119_60: finish_payment_refund is missing — run 20261204_20 first';
+  end if;
+  if to_regclass('public.account_deletion_requests') is null then
+    raise exception '20270119_60: account_deletion_requests is missing — run 20261026_70 first';
+  end if;
+  if to_regprocedure('public.is_test_account(uuid)') is null then
+    raise exception '20270119_60: is_test_account is missing — run 20261127_80 first';
   end if;
   if (select count(*) from information_schema.columns
        where table_schema = 'public' and column_name = 'accepted_at'
@@ -151,7 +175,7 @@ create table if not exists public.library_seats (
   replacements_used   int  not null default 0 check (replacements_used >= 0),
   points_total        int  not null default 0 check (points_total >= 0),
   points_carry        int  not null default 0 check (points_carry >= 0),
-  points_lot_id       uuid,
+  points_lot_id       uuid references public.points_lots(id) on delete set null,
   points_credited_at  timestamptz,
   closed_at           timestamptz,
   closed_reason       text check (closed_reason in ('refund', 'admin')),
@@ -164,9 +188,26 @@ create table if not exists public.library_seats (
 comment on table public.library_seats is
   '20270119_60 (owner v9 decision 3 / OWN16-08 / OWN16-15): a NAMED library seat of an entity, from a paid order; opens the library to holder_user_id only (library_seat_active_for). Service role only.';
 
--- one seat per person per entity (a seat whose period ended is freed by library_seat_assign first)
-create unique index if not exists library_seats_one_per_person
-  on public.library_seats (entity_kind, entity_id, holder_user_id) where holder_user_id is not null;
+-- Review (18 Dec 2026): a holder's points lots go with his account (points_lots.user_id
+-- cascades), so the seat's pointer is cleared with its lot, never left dangling.
+do $fk$
+begin
+  if not exists (select 1 from pg_catalog.pg_constraint c
+                  where c.conrelid = 'public.library_seats'::regclass and c.contype = 'f'
+                    and c.confrelid = 'public.points_lots'::regclass) then
+    update public.library_seats s set points_lot_id = null
+     where s.points_lot_id is not null and not exists (select 1 from public.points_lots l where l.id = s.points_lot_id);
+    alter table public.library_seats add constraint library_seats_points_lot_id_fkey
+      foreign key (points_lot_id) references public.points_lots(id) on delete set null;
+  end if;
+end $fk$;
+
+-- One RUNNING seat per person per entity at a time is checked by library_seat_assign and
+-- the renewal carry, under the entity's lock. Review (18 Dec 2026): a unique index also
+-- refused the next period's seat, so a renewal could not carry its holder.
+drop index if exists public.library_seats_one_per_person;
+create index if not exists library_seats_entity_holder_idx
+  on public.library_seats (entity_kind, entity_id, holder_user_id, starts_at) where holder_user_id is not null;
 create index if not exists library_seats_holder_idx on public.library_seats (holder_user_id) where holder_user_id is not null;
 create index if not exists library_seats_entity_idx on public.library_seats (entity_kind, entity_id, ends_at);
 
@@ -255,7 +296,17 @@ as $$
 declare v_type text;
 begin
   if p_kind is null or p_entity is null or p_user is null then return false; end if;
+  -- review (18 Dec 2026): an account awaiting deletion is never named
+  if exists (select 1 from public.account_deletion_requests r
+              where r.user_id = p_user and r.status in ('requested', 'purging', 'blocked')) then
+    return false;
+  end if;
   select p.user_type into v_type from public.profiles p where p.id = p_user;
+  -- review M4, the coordinator's ruling (18 Dec 2026): the firm's own account may hold a
+  -- seat of its own firm
+  if p_kind = 'firm' and v_type = 'firm' then
+    return exists (select 1 from public.firm_profiles e where e.id = p_entity and e.owner_user_id = p_user);
+  end if;
   if v_type is null or v_type not in ('lawyer', 'individual') then return false; end if;
   if p_kind = 'firm' then
     return v_type = 'lawyer' and exists (
@@ -292,8 +343,39 @@ begin
 end;
 $$;
 
+-- Has p_user left this entity for good: his account is gone or awaiting deletion, or
+-- he has no membership row other than 'removed' (a firm's owner never leaves his
+-- firm)? A change of holder away from such a person may be free (library_seat_assign).
+create or replace function public.library_seat_holder_gone(p_kind text, p_entity uuid, p_user uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_user is null or not exists (select 1 from public.profiles p where p.id = p_user) then return true; end if;
+  if exists (select 1 from public.account_deletion_requests r
+              where r.user_id = p_user and r.status in ('requested', 'purging', 'blocked')) then
+    return true;
+  end if;
+  if p_kind = 'firm' then
+    return not exists (select 1 from public.firm_profiles e where e.id = p_entity and e.owner_user_id = p_user)
+       and not exists (select 1 from public.firm_members m where m.firm_id = p_entity and m.user_id = p_user and m.status <> 'removed');
+  elsif p_kind = 'business' then
+    return not exists (select 1 from public.business_members m where m.business_id = p_entity and m.user_id = p_user and m.status <> 'removed');
+  elsif p_kind = 'government' then
+    return not exists (select 1 from public.government_members m where m.gov_id = p_entity and m.user_id = p_user and m.status <> 'removed');
+  elsif p_kind = 'ngo' then
+    return not exists (select 1 from public.ngo_members m where m.ngo_id = p_entity and m.user_id = p_user and m.status <> 'removed');
+  end if;
+  return true;
+end;
+$$;
+
 -- Does a named seat open the library to p_user NOW? Paid order, not closed, in
--- its period, and he is still an eligible member.
+-- its period, and he is still an eligible member; a seat paid in gateway TEST mode
+-- opens it to a test account only (review M3, 18 Dec 2026).
 create or replace function public.library_seat_active_for(p_user uuid)
 returns boolean
 language sql
@@ -308,6 +390,7 @@ as $$
      where s.holder_user_id = p_user
        and s.closed_at is null
        and s.starts_at <= now() and s.ends_at > now()
+       and (not (o.live is false or coalesce(o.metadata ->> 'gateway_mode', '') = 'test') or public.is_test_account(p_user))
        and public.library_seat_holder_ok(s.entity_kind, s.entity_id, p_user));
 $$;
 
@@ -328,10 +411,13 @@ as $$
      and s.holder_user_id = p_user
      and s.closed_at is null
      and s.starts_at <= now() and s.ends_at > now()
+     and (not (o.live is false or coalesce(o.metadata ->> 'gateway_mode', '') = 'test') or public.is_test_account(p_user))
      and public.library_seat_holder_ok(s.entity_kind, s.entity_id, p_user);
 $$;
 
--- The positions an entity holds: seats of a paid order, not closed, not ended.
+-- The positions an entity holds: seats RUNNING now (started, not ended) of a paid,
+-- live order, not closed. Review (18 Dec 2026): positions are seats running at the
+-- same time — an upcoming renewal and a test-mode seat are not positions.
 create or replace function public.library_seats_held(p_kind text, p_entity uuid)
 returns int
 language sql
@@ -343,7 +429,8 @@ as $$
     from public.library_seats s
     join public.payment_orders o on o.id = s.order_id and o.status = 'paid'
    where s.entity_kind = p_kind and s.entity_id = p_entity
-     and s.closed_at is null and s.ends_at > now();
+     and s.closed_at is null and s.starts_at <= now() and s.ends_at > now()
+     and not (o.live is false or coalesce(o.metadata ->> 'gateway_mode', '') = 'test');
 $$;
 
 -- ── 4. checkout: the positions, under the entity's lock ──────────────────────
@@ -455,6 +542,9 @@ declare
   v_first  int;
   v_source text;
   v_seat   uuid;
+  v_test   boolean;
+  v_carry  uuid;
+  v_lot    uuid;
   i        int;
 begin
   if p_plan_ref is null or p_plan_ref not in ('lib-q1', 'lib-q2', 'lib-annual')
@@ -496,7 +586,17 @@ begin
 
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('library_seats:' || v_kind || ':' || v_entity::text));
   if exists (select 1 from public.library_seats s where s.order_id = p_order) then return 'already'; end if;
-  if v_first is null then v_first := public.library_seats_held(v_kind, v_entity) + 1; end if;
+  -- a bundle's positions: the seats running when its period starts (a renewal follows the
+  -- seat it renews, so it takes that seat's place, not one after it)
+  if v_first is null then
+    select count(*)::int + 1 into v_first
+      from public.library_seats s
+      join public.payment_orders so on so.id = s.order_id and so.status = 'paid'
+     where s.entity_kind = v_kind and s.entity_id = v_entity and s.closed_at is null
+       and s.starts_at <= greatest(p_starts, now()) and s.ends_at > greatest(p_starts, now())
+       and not (so.live is false or coalesce(so.metadata ->> 'gateway_mode', '') = 'test');
+  end if;
+  v_test := (o.live is false or coalesce(o.metadata ->> 'gateway_mode', '') = 'test');
 
   for i in 1 .. v_count loop
     insert into public.library_seats (entity_kind, entity_id, owner_user_id, order_id, slot, position, source,
@@ -506,6 +606,41 @@ begin
     returning id into v_seat;
     insert into public.library_seat_events (seat_id, actor_id, action, note)
     values (v_seat, null, 'created', 'order ' || o.id::text);
+
+    -- Review (18 Dec 2026): a renewed bundle carries the holder of the same slot forward
+    -- when its period follows his running seat. The renewal's points are his at once,
+    -- ending with the new period (a refund of the renewal revokes them).
+    if v_source = 'bundle' then
+      v_carry := null;
+      select x.holder_user_id into v_carry
+        from public.library_seats x
+        join public.payment_orders xo on xo.id = x.order_id and xo.status = 'paid'
+       where x.entity_kind = v_kind and x.entity_id = v_entity and x.source = 'bundle' and x.slot = i
+         and x.order_id <> o.id and x.closed_at is null and x.holder_user_id is not null
+         and x.ends_at > now() and x.ends_at <= p_starts
+       order by x.ends_at desc, x.id
+       limit 1;
+      if v_carry is not null
+         and public.library_seat_holder_ok(v_kind, v_entity, v_carry)
+         and (not v_test or public.is_test_account(v_carry))
+         and not exists (select 1 from public.library_seats y
+                           join public.payment_orders yo on yo.id = y.order_id and yo.status = 'paid'
+                          where y.entity_kind = v_kind and y.entity_id = v_entity and y.holder_user_id = v_carry
+                            and y.id <> v_seat and y.closed_at is null and y.ends_at > now()
+                            and y.starts_at < p_ends and p_starts < y.ends_at) then
+        v_lot := null;
+        if p_points_per_seat > 0 then
+          v_lot := public.credit_wallet_points(v_carry, p_points_per_seat, 'grant', p_ends, null,
+                                               'library_seat:' || v_seat::text, 'library_agent');
+        end if;
+        update public.library_seats
+           set holder_user_id = v_carry, holder_since = now(), last_holder_user_id = v_carry,
+               points_lot_id = v_lot, points_credited_at = now(), updated_at = now()
+         where id = v_seat;
+        insert into public.library_seat_events (seat_id, actor_id, action, holder_after, note)
+        values (v_seat, null, 'assigned', v_carry, 'renewal');
+      end if;
+    end if;
   end loop;
   return 'created';
 end;
@@ -552,30 +687,39 @@ begin
   if not public.library_seat_holder_ok(s.entity_kind, s.entity_id, p_holder) then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'not_eligible');
   end if;
+  -- review M3 (18 Dec 2026): a seat paid in gateway TEST mode goes to a test account only
+  if exists (select 1 from public.payment_orders o
+              where o.id = s.order_id and (o.live is false or coalesce(o.metadata ->> 'gateway_mode', '') = 'test'))
+     and not public.is_test_account(p_holder) then
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'not_eligible');
+  end if;
 
-  -- a seat of his that is over (ended, closed, refunded) no longer holds him
-  update public.library_seats x
-     set holder_user_id = null, holder_since = null, updated_at = now()
-   where x.entity_kind = s.entity_kind and x.entity_id = s.entity_id and x.holder_user_id = p_holder and x.id <> s.id
-     and (x.closed_at is not null or x.ends_at <= now()
-          or not exists (select 1 from public.payment_orders o where o.id = x.order_id and o.status = 'paid'));
+  -- one running seat per person per entity at a time: no other open seat of his whose
+  -- period overlaps this one (the next period's seat may be his)
   if exists (select 1 from public.library_seats x
+               join public.payment_orders xo on xo.id = x.order_id and xo.status = 'paid'
               where x.entity_kind = s.entity_kind and x.entity_id = s.entity_id
-                and x.holder_user_id = p_holder and x.id <> s.id) then
+                and x.holder_user_id = p_holder and x.id <> s.id
+                and x.closed_at is null and x.ends_at > now()
+                and x.starts_at < s.ends_at and s.starts_at < x.ends_at) then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'already_holds');
   end if;
 
-  -- a replacement: someone held this seat in its period and is still an eligible member
+  -- Review M1 (18 Dec 2026): every change of holder in the seat's period counts, a
+  -- suspended holder's too. It is free only when the previous holder left the entity
+  -- (removed, account gone or awaiting deletion) AND the new holder never held this seat.
   v_prev := coalesce(s.holder_user_id, s.last_holder_user_id);
   v_counts := v_prev is not null and v_prev <> p_holder
-              and public.library_seat_holder_ok(s.entity_kind, s.entity_id, v_prev);
+              and (not public.library_seat_holder_gone(s.entity_kind, s.entity_id, v_prev)
+                   or exists (select 1 from public.library_seat_events e
+                               where e.seat_id = s.id and e.holder_after = p_holder));
   if v_counts and s.replacements_used >= 2 then
     return pg_catalog.jsonb_build_object('ok', false, 'error', 'limit', 'replacements_left', 0);
   end if;
 
   -- the seat's points stay with the seat: what the person leaving did not use
   -- goes back and on to the new holder (never more than the seat brought)
-  if s.points_lot_id is not null then
+  if s.points_lot_id is not null and exists (select 1 from public.points_lots l where l.id = s.points_lot_id) then
     v_carry := s.points_carry + public.revoke_lot(s.points_lot_id, 'admin_adjustment');
   else
     v_carry := s.points_carry;
@@ -631,7 +775,7 @@ begin
   select * into s from public.library_seats where id = p_seat for update;
   if s.holder_user_id is null then return pg_catalog.jsonb_build_object('ok', true, 'unchanged', true); end if;
   -- what he did not use stays with the seat for the next holder
-  if s.points_lot_id is not null then
+  if s.points_lot_id is not null and exists (select 1 from public.points_lots l where l.id = s.points_lot_id) then
     v_back := public.revoke_lot(s.points_lot_id, 'admin_adjustment');
   end if;
   update public.library_seats
@@ -662,6 +806,7 @@ begin
            'holder_user_id', s.holder_user_id, 'holder_name', hp.display_name,
            'holder_active', s.holder_user_id is not null and public.library_seat_holder_ok(s.entity_kind, s.entity_id, s.holder_user_id),
            'replacements_used', s.replacements_used, 'points_total', s.points_total,
+           'test', (o.live is false or coalesce(o.metadata ->> 'gateway_mode', '') = 'test'),
            'state', case when s.closed_at is not null or o.status <> 'paid' then 'closed'
                          when s.ends_at <= now() then 'ended'
                          when s.starts_at > now() then 'upcoming'
@@ -678,7 +823,8 @@ begin
            'eligible', public.library_seat_holder_ok(p_kind, p_entity, m.user_id))
          order by p.display_name nulls last, m.user_id), '[]'::jsonb)
     into v_members
-    from (select fm.user_id from public.firm_members fm where p_kind = 'firm' and fm.firm_id = p_entity and fm.status = 'active'
+    from (select f.owner_user_id as user_id from public.firm_profiles f where p_kind = 'firm' and f.id = p_entity
+          union select fm.user_id from public.firm_members fm where p_kind = 'firm' and fm.firm_id = p_entity and fm.status = 'active'
           union select bm.user_id from public.business_members bm where p_kind = 'business' and bm.business_id = p_entity and bm.status = 'active'
           union select gm.user_id from public.government_members gm where p_kind = 'government' and gm.gov_id = p_entity and gm.status = 'active'
           union select nm.user_id from public.ngo_members nm where p_kind = 'ngo' and nm.ngo_id = p_entity and nm.status = 'active') m
@@ -696,7 +842,8 @@ declare f text;
 begin
   foreach f in array array[
     'public.library_seat_entity_of(uuid)', 'public.library_seat_managed_entity(uuid)',
-    'public.library_seat_holder_ok(text,uuid,uuid)', 'public.library_seat_active_for(uuid)', 'public.library_seat_plan_refs(uuid)',
+    'public.library_seat_holder_ok(text,uuid,uuid)', 'public.library_seat_holder_gone(text,uuid,uuid)',
+    'public.library_seat_active_for(uuid)', 'public.library_seat_plan_refs(uuid)',
     'public.library_seats_held(text,uuid)', 'public.library_seat_reserve(uuid)',
     'public.library_seat_fulfil(uuid,integer,text,timestamp with time zone,timestamp with time zone,integer)',
     'public.library_seat_assign(uuid,uuid,uuid)', 'public.library_seat_withdraw(uuid,uuid)',
@@ -715,9 +862,12 @@ begin
   for r in select distinct pg_catalog.pg_get_userbyid(p.proowner) as owner
              from pg_catalog.pg_proc p
             where p.oid in (to_regprocedure('public.library_access_for(uuid)'),
-                            to_regprocedure('public.finish_payment_refund(uuid,text,text)')) loop
+                            to_regprocedure('public.finish_payment_refund(uuid,text,text)'),
+                            to_regprocedure('public.library_seat_active_for(uuid)')) loop
     execute format('grant execute on function public.library_seat_active_for(uuid) to %I', r.owner);
     execute format('grant execute on function public.library_seat_holder_ok(text,uuid,uuid) to %I', r.owner);
+    execute format('grant execute on function public.library_seat_holder_gone(text,uuid,uuid) to %I', r.owner);
+    execute format('grant execute on function public.is_test_account(uuid) to %I', r.owner);
   end loop;
 end $owners$;
 
@@ -850,7 +1000,10 @@ begin
                  where s.order_id = o.id and s.closed_at is null order by s.id for update loop
       update public.library_seats set closed_at = now_at, closed_reason = 'refund', updated_at = now_at where id = seat.id;
       insert into public.library_seat_events (seat_id, actor_id, action, note) values (seat.id, null, 'closed', 'refund');
-      if seat.points_lot_id is not null then perform public.revoke_lot(seat.points_lot_id, 'refund_revoke'); end if;
+      -- review (18 Dec 2026): a lot gone with its holder's account never stops the refund
+      if seat.points_lot_id is not null and exists (select 1 from public.points_lots l where l.id = seat.points_lot_id) then
+        perform public.revoke_lot(seat.points_lot_id, 'refund_revoke');
+      end if;
     end loop;
   end if;
   for lot in select id from public.points_lots where order_id = o.id order by id for update loop
@@ -890,6 +1043,12 @@ begin
      or has_table_privilege('anon', 'public.library_seats', 'SELECT')
      or has_function_privilege('authenticated', 'public.library_seat_assign(uuid,uuid,uuid)', 'EXECUTE') then
     raise exception '20270119_60 self-check: a session can reach the seats';
+  end if;
+  if not exists (select 1 from pg_catalog.pg_constraint c
+                  where c.conrelid = 'public.library_seats'::regclass and c.contype = 'f'
+                    and c.confrelid = 'public.points_lots'::regclass and c.confdeltype = 'n')
+     or to_regclass('public.library_seats_one_per_person') is not null then
+    raise exception '20270119_60 self-check: the seat points pointer or the one-seat rule is not the reviewed one';
   end if;
   raise notice '20270119_60 library named seats: OK';
 end $check$;

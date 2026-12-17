@@ -127,10 +127,13 @@ export const LIBRARY_SEAT_LADDER_AR: readonly string[] = Object.freeze([
 
 /** The rules every seat screen states (owner: «بضوابط معلنة»). */
 export const LIBRARY_SEAT_RULES_AR: readonly string[] = Object.freeze([
-  "لكل مقعد صاحب واحد باسمه، ولا يحمل الشخص الواحد أكثر من مقعد في الجهة نفسها. لا تُستعمل الحسابات المشتركة.",
-  "صاحب المقعد عضو في الجهة قَبِل دعوتها بنفسه: محامٍ أو مستشار قانوني، أو موظف في الإدارة القانونية لجهة وثّق الفريق إدارتها القانونية.",
-  `يمكن استبدال صاحب المقعد مرتين خلال مدة المقعد، ولا يُحتسب الاستبدال إذا غادر صاحبه الجهة.`,
-  "يُغلق وصول صاحب المقعد فوراً عند سحبه أو خروجه من الجهة أو انتهاء المدة أو استرداد المبلغ. والمقعد غير المسند لا يفتح المكتبة لأحد.",
+  // Release 30 review (18 Dec 2026): one seat at a time (the next period's may be his),
+  // the firm account may hold its firm's seat (coordinator's ruling, M4), every change
+  // of holder counts (M1), and a renewed bundle carries its holder forward.
+  "لكل مقعد صاحب واحد باسمه، ولا يحمل الشخص الواحد مقعدين في الجهة نفسها في وقت واحد. لا تُستعمل الحسابات المشتركة.",
+  "صاحب المقعد عضو في الجهة قَبِل دعوتها بنفسه: محامٍ أو مستشار قانوني، أو موظف في الإدارة القانونية لجهة وثّق الفريق إدارتها القانونية. وفي مكتب المحاماة يجوز أن يحمل حساب المكتب نفسه مقعداً.",
+  `يمكن تغيير صاحب المقعد مرتين خلال مدته، ويُحتسب كل تغيير ولو كان صاحبه موقوفاً. ولا يُحتسب إذا أُزيل صاحبه من الجهة أو حُذف حسابه، ما لم يكن صاحبه الجديد قد حمل المقعد من قبل.`,
+  "يُغلق وصول صاحب المقعد فوراً عند سحبه أو خروجه من الجهة أو انتهاء المدة أو استرداد المبلغ. والمقعد غير المسند لا يفتح المكتبة لأحد. وعند تجديد باقة المكتب ينتقل صاحب مقعدها إلى مدتها الجديدة.",
 ]);
 
 /** OWN16-15: the notice before and after a company, government body or association pays. */
@@ -230,7 +233,8 @@ export function librarySeatsPaidNoticeAr(input: { count: unknown; receiptNumber:
 }
 
 /** A firm bundle's line after payment: where its named seat is assigned. */
-export const FIRM_BUNDLE_SEAT_SENTENCE_AR = "مقعد المكتبة بالاسم في باقتك غير مسند بعد: اربطه بمحامٍ من مكتبك من صفحة «مقاعد المكتبة».";
+// Release 30 review M4 (coordinator's ruling, 18 Dec 2026): the firm account may hold it.
+export const FIRM_BUNDLE_SEAT_SENTENCE_AR = "مقعد المكتبة بالاسم في باقتك غير مسند بعد: اربطه بحساب المكتب أو بمحامٍ من مكتبك من صفحة «مقاعد المكتبة».";
 
 /** A paid firm bundle's notice with the seat line added (any other order, or one granted nothing: unchanged). */
 export function withBundleSeatSentence<T extends { body: string }>(notice: T, itemId: string, alreadyEntitled: boolean): T {
