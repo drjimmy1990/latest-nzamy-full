@@ -133,6 +133,8 @@ export default function FirmCasesPage() {
   // on the free side (and until the database answered) only the cases that
   // reached the firm from the market are listed (src/lib/auth/officePages.ts).
   const officeGate = useOfficeGateFor("office");
+  // Owner v9 (16 Dec 2026), rule ح٩: the trainee reads the cases assigned to him and opens none.
+  const isTrainee = firmRole === "trainee";
   const marketOnly = officeGate.locked || officeGate.pending;
   // who filed / works each listed row, for the market-only view (read with the list)
   const [rowParties, setRowParties] = useState<Record<string, { requester_user_id?: unknown; assigned_to?: unknown }>>({});
@@ -366,7 +368,7 @@ export default function FirmCasesPage() {
               <CalendarCheck size={15} />الجلسات
             </Link>
           )}
-          {!marketOnly && (
+          {!marketOnly && !isTrainee && (
           <button onClick={() => setShowAddCase(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors">
             <Plus size={15} weight="bold" />قضية جديدة
@@ -479,7 +481,7 @@ export default function FirmCasesPage() {
                   icon={<Gavel />}
                   title="لا توجد قضايا بعد"
                   description="القضايا التي يضيفها المكتب أو تُسند إليه ستظهر هنا."
-                  action={marketOnly ? undefined : { label: "قضية جديدة", onClick: () => setShowAddCase(true) }}
+                  action={marketOnly || isTrainee ? undefined : { label: "قضية جديدة", onClick: () => setShowAddCase(true) }}
                 />
               ) : (
                 <EmptyState
