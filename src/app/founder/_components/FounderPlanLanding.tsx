@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import type { FounderPlanCampaignId } from "@/lib/membership/founderCampaigns";
 import { FOUNDER_PLAN_CARDS } from "@/lib/pricing/founderPlanCards";
-import { FounderPlanJoin } from "./FounderPlanJoin";
+import { FounderPlanJoin, FounderPlanPriceRows } from "./FounderPlanJoin";
 
 /**
  * The landing page shared by /founder/client and /founder/business (release
@@ -75,16 +75,7 @@ export function FounderPlanLanding({
               </p>
               <table className="my-3.5 w-full border-collapse text-[15px]" aria-label="تفصيل السعر">
                 <tbody>
-                  {[
-                    ["ضريبة القيمة المضافة ١٥٪", `${card.vatAr} ر.س`],
-                    ["الإجمالي شاملاً الضريبة", `${card.totalAr} ر.س`],
-                    ["المدة", "سنة من تاريخ التفعيل"],
-                  ].map(([label, value]) => (
-                    <tr key={label} className="border-b border-dashed border-[#D9E1DB] last:border-0 dark:border-white/10">
-                      <td className="py-2">{label}</td>
-                      <td className="py-2 text-left font-bold">{value}</td>
-                    </tr>
-                  ))}
+                  <FounderPlanPriceRows id={id} />
                 </tbody>
               </table>
               <p className="mb-4 text-sm leading-relaxed text-[#4B6158] dark:text-zinc-400">{card.buyerAr}. {card.termAr}.</p>

@@ -18,6 +18,7 @@ import {
   founderPlanFromNext,
   founderPlanOffersFromApi,
   founderPlanOffersToApi,
+  founderPlanPriceRows,
   founderPlanSeatsLine,
   type FounderPlanCtaState,
 } from "./founderPlanCards.ts";
@@ -89,7 +90,7 @@ test("the offer from the server: only a known open state sells; a failed read is
 });
 
 test("the button: a closed, paused, full or over sale says so and never sells", () => {
-  for (const [state, words] of [["full", /اكتملت المقاعد/], ["ended", /انتهى العرض/], ["pre", /لم يبدأ/], ["paused", /متوقف مؤقتاً/], ["closed", /غير متاح/], ["unavailable", /تعذّر/]] as const) {
+  for (const [state, words] of [["full", /اكتملت المقاعد/], ["ended", /انتهى العرض/], ["pre", /لم يبدأ/], ["paused", /غير مفتوح/], ["closed", /غير متاح/], ["unavailable", /تعذّر/]] as const) {
     for (const signedIn of [true, false]) {
       const c = cta(CLIENT, { offer: { ...open, state }, signedIn });
       assert.equal(c.kind, "closed", state);
@@ -153,6 +154,35 @@ test("returnTo stays on this site, and never opens a sign-in page or another che
   assert.match(page, /const carry = checkoutCarry\(sp\);/);
   assert.match(page, /\$\{carry\.query\}`;/, "the sign-in redirect keeps them");
   assert.doesNotMatch(page, /carry\.campaign/, "the campaign in a link decides nothing: the item does");
+});
+
+test("review H1 / L6 / M2: the questions say what happens when the hold runs out, who holds a free smart plan, and a sale not open", () => {
+  for (const p of ["client", "business"]) {
+    const page = src(`app/founder/${p}/page.tsx`);
+    assert.match(page, /جدّدنا الحجز أولاً، فإن لم يبقَ مقعد متاح توقّف الدفع ولم يُخصم منك شيء/, p);
+    assert.match(page, /يُردّ المبلغ كاملاً/, p);
+  }
+  assert.match(src("app/founder/client/page.tsx"), /في آخر ٧ أيام منها/);
+  const paused = founderPlanCta(CLIENT, { ...base, offer: { ...open, state: "paused" } });
+  assert.equal(paused.labelAr, "البيع غير مفتوح حالياً", "true before the first opening and after a pause alike");
+});
+
+test("review L5: the price card adds VAT the way checkout does — the live setting, never a guess below the real total", () => {
+  for (const id of FOUNDER_PLAN_CAMPAIGN_IDS) {
+    const c = FOUNDER_PLAN_CARDS[id];
+    const withVat = [["ضريبة القيمة المضافة ١٥٪", `${c.vatAr} ر.س`], ["الإجمالي شاملاً الضريبة", `${c.totalAr} ر.س`], ["المدة", "سنة من تاريخ التفعيل"]];
+    assert.deepEqual(founderPlanPriceRows(id, true), withVat, id);
+    assert.deepEqual(founderPlanPriceRows(id, null), withVat, `${id}: unknown keeps the larger figure`);
+    assert.deepEqual(founderPlanPriceRows(id, false), [
+      ["ضريبة القيمة المضافة", "لا تُضاف قبل إدخال الرقم الضريبي"],
+      ["الإجمالي", `${c.priceAr} ر.س`],
+      ["المدة", "سنة من تاريخ التفعيل"],
+    ], id);
+  }
+  const landing = src("app/founder/_components/FounderPlanLanding.tsx");
+  assert.match(landing, /<FounderPlanPriceRows id=\{id\} \/>/);
+  assert.doesNotMatch(landing, /ضريبة القيمة المضافة ١٥٪/);
+  assert.match(src("app/founder/_components/FounderPlanJoin.tsx"), /founderPlanPriceRows\(id, useVatRegistered\(\)\)/);
 });
 
 test("the pages, the route and the sign-up step", () => {
