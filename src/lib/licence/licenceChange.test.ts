@@ -63,6 +63,9 @@ test("wiring: the save reads the row first, falls back when it cannot, and the r
   assert.ok(route.includes('.eq("verification_status", "verified")'));
   assert.ok(route.indexOf(".update(lawyerUpdates)") < route.indexOf(".update(licenceReview)"), "the rest first, the review last");
   assert.ok(route.includes("licenceSkipped: true"));
+  // He leaves the directory now: the city pages are rebuilt after the status changed.
+  const review = route.slice(route.indexOf(".update(licenceReview)"), route.indexOf("let entitySettings: Record<string, unknown> | null"));
+  assert.ok(review.indexOf("revalidateLawyerCityPages();") > review.indexOf('rpc("library_monitor_notify_admins"'));
   const page = read("../../app/dashboard/lawyer/profile/edit/page.tsx");
   assert.ok(page.includes("LICENCE_REVIEW_WARNING_AR") && page.includes("LICENCE_REVIEW_SAVED_AR") && page.includes("LICENCE_NOT_SAVED_AR"));
   assert.ok(read("../../app/api/v1/admin/verifications/route.ts").includes("previousLicenceLineAr(lp.metadata)"));

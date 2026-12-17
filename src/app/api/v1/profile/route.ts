@@ -1011,6 +1011,8 @@ export async function PATCH(request: Request) {
         p_href: `/dashboard/admin/provider-verification?user=${user.id}`,
       });
       if (noticeError) console.warn("[api/v1/profile] licence review notice failed:", noticeError.code);
+      // He is no longer verified, so he leaves the city pages (/lawyers/in).
+      revalidateLawyerCityPages();
     }
   }
 
