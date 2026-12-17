@@ -25,7 +25,7 @@ import {
 } from "@/lib/services/lawyerProfileFields";
 import { offPlatformContactIssue } from "@/lib/services/contactSanitizer";
 import { LICENCE_ACCEPT, validateLicenceUpload } from "@/lib/services/licenceUpload";
-import { LICENCE_REVIEW_SAVED_AR, LICENCE_REVIEW_WARNING_AR, licenceChanged } from "@/lib/licence/licenceChange";
+import { LICENCE_NOT_SAVED_AR, LICENCE_REVIEW_SAVED_AR, LICENCE_REVIEW_WARNING_AR, licenceChanged } from "@/lib/licence/licenceChange";
 import { useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
 import { lawyerPriceRangeRows } from "@/components/consultation/consultationPrices";
 
@@ -460,12 +460,17 @@ export default function LawyerProfileEditPage() {
       }
       // Route the PATCH through the same api service used for the GET so auth /
       // base-url handling is consistent (never a raw fetch).
-      const saved = await apiMutate<{ licenceReview?: boolean }>("/api/v1/profile", "PATCH", body);
+      const saved = await apiMutate<{ licenceReview?: boolean; licenceSkipped?: boolean }>("/api/v1/profile", "PATCH", body);
       if (saved?.licenceReview) {
         // Rule ح٥: stay on the page — the licence image is uploaded here.
         setMsg({ type: "ok", text: LICENCE_REVIEW_SAVED_AR });
         setVerification("pending");
         setStoredLicence(form.license_number);
+        return;
+      }
+      if (saved?.licenceSkipped && licenceChanged(storedLicence, form.license_number)) {
+        // After review (release 30): the rest is saved; the number waits for another save.
+        setMsg({ type: "err", text: LICENCE_NOT_SAVED_AR });
         return;
       }
       setMsg({ type: "ok", text: "تم حفظ التعديلات بنجاح" });

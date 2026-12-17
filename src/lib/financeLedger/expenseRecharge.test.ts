@@ -14,6 +14,8 @@ import {
 import { statementConvertPreview } from "../finance/statementVatPreview.ts";
 import { readInvoiceVat } from "../finance/invoiceVat.ts";
 import { buildInvoiceMessage } from "../finance/invoiceMessage.ts";
+import { createInvoiceWith, STALE_STATEMENT_AR } from "../finance/invoiceFinanceCore.ts";
+import { statementIdempotencyKey, statementInvoiceDescription } from "./financeLedgerRules.ts";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const NAMES = { caseTitle: null, clientName: null, writerName: null };
@@ -84,11 +86,62 @@ test("the server refuses, not only the screen", () => {
   const service = read("../services/financeLedgerService.ts");
   assert.match(service, /const block = statementIssueBlock\(s\);\n  if \(block\) throw new Error\(block\);/);
   assert.match(service, /expenseIds: s\.expenseLines\.length \? s\.expenseLines\.map\(\(l\) => l\.id\) : undefined/);
-  const billed = read("../../app/api/v1/lawyer/fee-statement/billed/route.ts");
-  assert.match(billed, /if \(expenseIds\.length\) \{\n      return NextResponse\.json\(\{ error: EXPENSES_BILLED_BY_STATEMENT_AR \}, \{ status: 409 \}\);/);
   const view = read("../../components/dashboard/financeLedger/FeeStatementView.tsx");
   assert.match(view, /const block = statementIssueBlock\(whole\);/);
   const panel = read("../../components/dashboard/financeLedger/ExpensesPanel.tsx");
   assert.match(panel, /r\.canClassify/);
   assert.match(panel, /يحتاج تصنيف المحاسب/);
+});
+
+// After review (release 30), M1: a fee-statement page loaded before the deploy
+// sends no expense ids, so the invoice would go to v3 with tax on every expense,
+// and its lines would then not be stamped. It is refused before anything is issued.
+const fakeAdmin = () => {
+  const calls: string[] = [];
+  const admin = { rpc: async (fn: string) => { calls.push(fn); return { data: { code: "ok", replay: false, payment: { id: "p1" } }, error: null }; } };
+  return { admin: admin as never, calls };
+};
+const oldPageBody = (withExpense: boolean) => {
+  const s = buildFeeStatement(
+    [{ id: "t1", workDate: "2026-12-01", createdAt: "2026-12-01", description: "جلسة", durationMin: 60, hourlyRateHalalas: 100_000, amountHalalas: 100_000, billable: true, billed: false, voided: false } as never],
+    withExpense ? [dto(row("e1", 10_000, { recharge_kind: "paid_on_behalf" }))] : [], null, null);
+  // What the page of 5bedcbda sent: the key and description of the statement, no expenseIds.
+  return {
+    idempotencyKey: statementIdempotencyKey([...s.timeLines, ...s.expenseLines]),
+    amountHalalas: s.totalHalalas,
+    clientId: "00000000-0000-4000-8000-000000000001",
+    description: statementInvoiceDescription(s, "قضية"),
+    feeType: "full",
+  };
+};
+
+test("an old page's statement with expenses is refused before anything is issued", async () => {
+  const { admin, calls } = fakeAdmin();
+  const reply = await createInvoiceWith({ admin }, { userId: "me", body: oldPageBody(true) });
+  assert.equal(reply.status, 409);
+  assert.deepEqual("body" in reply && reply.body, { error: STALE_STATEMENT_AR });
+  assert.deepEqual(calls, [], "no invoice function was called");
+});
+
+test("an old page's statement of hours only still issues as before", async () => {
+  const { admin, calls } = fakeAdmin();
+  const reply = await createInvoiceWith({ admin }, { userId: "me", body: oldPageBody(false) });
+  assert.equal(reply.status, 200);
+  assert.deepEqual(calls, ["create_lawyer_invoice_v3"]);
+});
+
+test("the new page's statement with expenses goes to v4, not refused", async () => {
+  const { admin, calls } = fakeAdmin();
+  const body = { ...oldPageBody(true), expenseIds: ["00000000-0000-4000-8000-0000000000e1"] };
+  const reply = await createInvoiceWith({ admin }, { userId: "me", body });
+  assert.equal(reply.status, 200);
+  assert.deepEqual(calls, ["create_lawyer_invoice_v4"]);
+});
+
+test("a stamp request with expenses stamps the hours first, then names the statement to void", () => {
+  const billed = read("../../app/api/v1/lawyer/fee-statement/billed/route.ts");
+  const stampTime = billed.indexOf('.from("time_entries")');
+  const refuse = billed.indexOf("staleStatementBilledAr(statementReference(paymentId))");
+  assert.ok(stampTime > 0 && refuse > stampTime, "hours are stamped before the refusal");
+  assert.ok(billed.indexOf("owner_user_id !== user.id") < stampTime, "only the issuer's own statement");
 });

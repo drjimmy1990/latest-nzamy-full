@@ -122,6 +122,21 @@ export const EXPENSES_CHANGED_AR =
 export const EXPENSES_SPLIT_UNAVAILABLE_AR =
   "لم يصدر شيء: فصل المصروفات غير مفعّل بعد. يمكنك إصدار قيود الوقت وحدها الآن.";
 
+/**
+ * After review (release 30): a fee-statement page loaded before rule ح٢ sends
+ * the statement's key and description but no expense ids. Issued, it would tax
+ * every expense and then stamp none of its lines (fee-statement/billed refuses
+ * them), so the same lines could be billed twice. It is refused here, before
+ * anything is written. A statement of hours only is not affected.
+ */
+export const STALE_STATEMENT_AR =
+  "لم يصدر بيان جديد: هذه الصفحة فُتحت قبل تحديث المنصة. حدّث الصفحة، وتحقق من «إدارة بيانات الأتعاب» قبل إعادة الإصدار.";
+export function isStaleStatementBody(b: Record<string, unknown>): boolean {
+  return typeof b.idempotencyKey === "string" && b.idempotencyKey.startsWith("fee-stmt-")
+    && (b.expenseIds === undefined || b.expenseIds === null)
+    && typeof b.description === "string" && /(^| · )\d+ مصروف — /.test(b.description);
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CreateInvoiceBody {
@@ -253,6 +268,7 @@ export async function createInvoiceWith(
 ): Promise<FinanceReply> {
   const parsed = parseCreateBody(input.body);
   if (!parsed.ok) return fail(400, parsed.error);
+  if (isStaleStatementBody((input.body ?? {}) as Record<string, unknown>)) return fail(409, STALE_STATEMENT_AR);
   const c = parsed.value;
 
   // Rule ح٢ (20270119_25): a statement with expenses goes to v4, which reads

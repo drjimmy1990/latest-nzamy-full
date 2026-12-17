@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { licenceChanged, licenceHistoryOf, licenceReviewUpdate, previousLicenceLineAr } from "./licenceChange.ts";
+import { licenceChanged, licenceHistoryOf, licenceReviewUpdate, licenceSavePlan, previousLicenceLineAr } from "./licenceChange.ts";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const NOW = "2026-12-17T10:00:00.000Z";
@@ -40,14 +40,34 @@ test("the queue names the previous number", () => {
   assert.match(previousLicenceLineAr({ licence_history: [{ license_number: "38/123", license_expiry: null, changed_at: NOW }] }) ?? "", /38\/123/);
 });
 
-test("wiring: the save reads the row first, refuses when it cannot, and the change is one update", () => {
+test("after review: an unreadable row saves the rest and leaves the licence as it is", () => {
+  const plan = licenceSavePlan({ license_number: "40/1", bio_ar: "نبذة" }, null, true, NOW);
+  assert.deepEqual(plan, { sessionUpdates: { bio_ar: "نبذة" }, review: null, licenceSkipped: true });
+  assert.deepEqual(licenceSavePlan({ bio_ar: "نبذة" }, null, true, NOW), { sessionUpdates: { bio_ar: "نبذة" }, review: null, licenceSkipped: false });
+});
+
+test("after review: the review is written by itself, after the rest", () => {
+  const plan = licenceSavePlan({ license_number: "40/1", bio_ar: "نبذة" }, { license_number: "38/123", verification_status: "verified" }, false, NOW);
+  assert.deepEqual(plan.sessionUpdates, { bio_ar: "نبذة" }, "the number is not in the ordinary write");
+  assert.equal(plan.review?.license_number, "40/1");
+  assert.equal(plan.licenceSkipped, false);
+  const same = licenceSavePlan({ license_number: "38-123" }, { license_number: "38/123", verification_status: "verified" }, false, NOW);
+  assert.deepEqual(same, { sessionUpdates: { license_number: "38-123" }, review: null, licenceSkipped: false });
+});
+
+test("wiring: the save reads the row first, falls back when it cannot, and the review comes last", () => {
   const route = read("../../app/api/v1/profile/route.ts");
   const block = route.slice(route.indexOf('if ("license_number" in lawyerUpdates)'), route.indexOf("// l16 D-51"));
-  assert.ok(block.includes("readOwnLawyerRow(user.id)") && block.includes("AR.readFailed") && block.includes("licenceReviewUpdate("));
+  assert.ok(block.includes("readOwnLawyerRow(user.id)") && block.includes("licenceSavePlan("));
+  assert.ok(!block.includes("AR.readFailed"), "a failed read is not a 500 for every save");
   assert.ok(route.includes('.eq("verification_status", "verified")'));
-  assert.ok(route.indexOf(".update(licenceReview)") < route.indexOf(".update(lawyerUpdates)"));
+  assert.ok(route.indexOf(".update(lawyerUpdates)") < route.indexOf(".update(licenceReview)"), "the rest first, the review last");
+  assert.ok(route.includes("licenceSkipped: true"));
+  // He leaves the directory now: the city pages are rebuilt after the status changed.
+  const review = route.slice(route.indexOf(".update(licenceReview)"), route.indexOf("let entitySettings: Record<string, unknown> | null"));
+  assert.ok(review.indexOf("revalidateLawyerCityPages();") > review.indexOf('rpc("library_monitor_notify_admins"'));
   const page = read("../../app/dashboard/lawyer/profile/edit/page.tsx");
-  assert.ok(page.includes("LICENCE_REVIEW_WARNING_AR") && page.includes("LICENCE_REVIEW_SAVED_AR"));
+  assert.ok(page.includes("LICENCE_REVIEW_WARNING_AR") && page.includes("LICENCE_REVIEW_SAVED_AR") && page.includes("LICENCE_NOT_SAVED_AR"));
   assert.ok(read("../../app/api/v1/admin/verifications/route.ts").includes("previousLicenceLineAr(lp.metadata)"));
 });
 
