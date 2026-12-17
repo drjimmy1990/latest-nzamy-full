@@ -29,6 +29,11 @@ const CAMPAIGN_FILES = [
   join(SRC, "app", "dashboard", "lawyer", "_components", "FounderCampaignNotice.tsx"),
 ];
 
+// Owner v9 (16 Dec 2026, file 10 §3): the company founder page names «مستشار مرخّص», a person at the
+// company, never a product — that one rule does not apply to the client / company founder pages.
+const PLAN_PAGES = /[\\/]founder[\\/](client|business)[\\/]|FounderPlan(Landing|Join)\.tsx$/;
+const appliesTo = (path: string, what: string) => !(what === "«مستشار» as a product word" && PLAN_PAGES.test(path));
+
 function code(path: string): string {
   return readFileSync(path, "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -40,8 +45,7 @@ const BANNED: Array<[RegExp, string]> = [
   [/الفهرس المصو[ّ]?ر لناجز/, "the Najiz illustrated index"],
   [/(?<![0-9])251(?![0-9])|٢٥١/, "the library's old 251"],
   [/الأكاديمية|أكاديمية/, "the academy"],
-  // owner v9 (16 Dec 2026, file 10 §3): «مستشار مرخّص» is a person at the company (/founder/business), not a product
-  [/مستشار(?! مرخّص)/, "«مستشار» as a product word"],
+  [/مستشار/, "«مستشار» as a product word"],
   [/لن يتكرر أبد/, "an absolute «never again»"],
   [/توضيحي|توضيحية/, "a prototype «illustrative» label"],
   [/className="dev"|class="dev"/, "the prototype's preview bar"],
@@ -60,7 +64,7 @@ test("no removed phrase reaches the founder campaign pages", () => {
   for (const path of CAMPAIGN_FILES) {
     const text = code(path);
     for (const [re, what] of BANNED) {
-      assert.doesNotMatch(text, re, `${path}: ${what}`);
+      if (appliesTo(path, what)) assert.doesNotMatch(text, re, `${path}: ${what}`);
     }
   }
 });

@@ -47,7 +47,7 @@ export function FounderPlanLanding({
             نظامي<b className="text-[#C8A762]"> · </b>
             <span className="hidden text-base font-medium sm:inline">{card.badgeAr}</span>
           </Link>
-          <a href={`#${JOIN_ID}`} className={`${goldBtn} whitespace-nowrap`}>اشترك الآن</a>
+          <a href={`#${JOIN_ID}`} className={`${goldBtn} whitespace-nowrap`}>السعر والتفاصيل</a>
         </div>
       </header>
 
