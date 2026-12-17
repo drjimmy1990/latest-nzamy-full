@@ -357,8 +357,7 @@ export default function FirmCaseDetailsPage() {
     || getFirmRouteDecision("/dashboard/firm/cases/assign", user.affiliation?.entityType === "firm" ? user.affiliation.role : undefined).allowed;
   // B-05 + Art. 18: hearings, litigation stages and deadlines are added by the
   // roles that open «جلسات المكتب», never by a consultant; the POST routes
-  // refuse the rest.
-  const firmRole = user.affiliation?.entityType === "firm" ? user.affiliation.role : null;
+  // refuse the rest. (firmRole is read above.)
   const courtWritesAllowed = !user.loading && user.practiceKind !== "consultant"
     && (user.userType === "admin" || firmRoleMayWriteCourtRows(firmRole));
 
