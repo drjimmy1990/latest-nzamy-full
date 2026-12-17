@@ -144,7 +144,6 @@ export const COMING_SOON_PAGE_ROUTES: readonly string[] = [
   "/dashboard/provider/notary/drafts",
   "/dashboard/provider/notary/requests",
   "/dashboard/provider/profile",
-  "/dashboard/provider/requests",
   "/dashboard/provider/reviews",
   "/marketplace/collaborate",
   "/precedents/judgment/[slug]",

@@ -63,10 +63,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // Art. 18: a legal consultant does not manage hearings.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
-    // B-05: a firm role that does not open «جلسات المكتب» changes none of these rows.
-    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
-    if (firmRoleRefusal) return firmRoleRefusal;
-
     const body = await request.json().catch(() => null);
     const { id } = await context.params;
 
@@ -82,6 +78,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!currentRow) return NextResponse.json({ error: "الموعد غير موجود." }, { status: 404 });
     const current = currentRow as HearingRow;
+    // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» changes none of his firm's rows.
+    const currentFirmId = current.firm_id ?? null;
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, currentFirmId);
+    if (firmRoleRefusal) return firmRoleRefusal;
     const isOwner = current.owner_user_id === user.id;
     const action = (body as { action?: unknown } | null)?.action;
     const assigneeField = (body as { assigneeUserId?: unknown } | null)?.assigneeUserId;
@@ -128,6 +128,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       }
     }
     const firmMoved = nextFirmId !== (current.firm_id ?? null);
+    if (firmMoved && nextFirmId !== null) {
+      const movedRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, nextFirmId);
+      if (movedRefusal) return movedRefusal;
+    }
 
     // N01-18: re-assigning is part of the owner's edit, bounded by the firm the
     // hearing will have after this change (R9-1), not the one it had.

@@ -1,23 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/access-control";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import { parseStatusFilter, LIBRARY_ISSUE_STATUSES } from "@/lib/services/feedbackInput";
 import { LIBRARY_ISSUE_REPORT_SELECT, toLibraryIssueReportDto, type LibraryIssueReportRow } from "@/app/api/v1/library/issue-reports/_shared";
 
 /**
  * GET /api/v1/admin/library-issue-reports?status=all|new|reviewed|fixed|rejected
- * — every «أبلغ عن خطأ في هذه المادة» report (RLS's `public.is_admin()`
- * SELECT grant), newest first, with `userName` hydrated from
- * `profiles.display_name` via the service client (the allowed use of that
- * client here) — skipped for reports whose reporter account was deleted
- * (`user_id` is nullable on this table).
+ * — every «أبلغ عن خطأ في هذه المادة» report, newest first, with `userName`
+ * from `profiles.display_name` — skipped for reports whose reporter account was
+ * deleted (`user_id` is nullable on this table). Read with the service client
+ * after the permission check (release 30, L1): the row policy leaves a whole role
+ * out, so a member given «فتح إدارة المكتبة» saw an empty list.
  */
 export async function GET(request: NextRequest) {
   try {
     // l16 (C35): the staff-role gate (every role may read), not admin-only.
     const auth = await requireStaff("read", { area: "library" });
     if (!auth.ok) return auth.response;
-    const supabase = await createClient();
+    const supabase = await createServiceClient();
 
     const { searchParams } = new URL(request.url);
     const filter = parseStatusFilter(searchParams.get("status"), LIBRARY_ISSUE_STATUSES);
@@ -42,8 +42,7 @@ export async function GET(request: NextRequest) {
     const names = new Map<string, string | null>();
     if (userIds.length > 0) {
       try {
-        const service = await createServiceClient();
-        const { data: profiles, error: profilesError } = await service.from("profiles").select("id, display_name").in("id", userIds);
+        const { data: profiles, error: profilesError } = await supabase.from("profiles").select("id, display_name").in("id", userIds);
         if (profilesError) {
           console.error("[admin/library-issue-reports GET] profile lookup failed:", profilesError.message, profilesError.code);
         } else {

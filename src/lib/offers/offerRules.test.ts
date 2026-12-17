@@ -100,7 +100,8 @@ test("the account type → audience key: the consultant is his own key, admins a
   assert.equal(audienceKeyFor("firm", null), "firm");
   assert.equal(audienceKeyFor("individual", null), "individual");
   assert.equal(audienceKeyFor("corporate", null), "corporate");
-  for (const t of ["admin", "provider", "micro", "government", "ngo", null, undefined, 42]) assert.equal(audienceKeyFor(t, null), null);
+  for (const t of ["provider", "micro", "government", "ngo"]) assert.equal(audienceKeyFor(t, null), t, "owner v9 OWN16-04: an offer may name the remaining account types");
+  for (const t of ["admin", null, undefined, 42]) assert.equal(audienceKeyFor(t, null), null);
 });
 
 test("the founder offer reaches a verified or pending advocate lawyer only — never a consultant, a rejected / unverified lawyer, an individual, a firm or a company", () => {

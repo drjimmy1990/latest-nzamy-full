@@ -81,7 +81,7 @@ import { SkeletonList } from '@/app/dashboard/client/_components/DashboardSkelet
 import { normalizeDigits } from '@/utils/normalizeDigits';
 import { useTheme } from '@/components/ThemeProvider';
 import { RoleGuard } from '@/components/dashboard/RoleGuard';
-import { SubscriptionGuard } from '@/components/dashboard/SubscriptionGuard';
+import CompanyPlanGuard from "@/components/dashboard/CompanyPlanGuard";
 
 // ─── Status wording ───────────────────────────────────────────────────────────
 
@@ -533,9 +533,9 @@ function BusinessCasesPage() {
 export default function CasesPage() {
   return (
     <RoleGuard blockedRoles={["hr_manager", "finance_manager", "employee"]}>
-      <SubscriptionGuard featureKey="business-litigation">
+      <CompanyPlanGuard>
         <BusinessCasesPage />
-      </SubscriptionGuard>
+      </CompanyPlanGuard>
     </RoleGuard>
   );
 }

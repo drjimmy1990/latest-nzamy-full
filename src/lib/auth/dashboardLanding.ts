@@ -9,7 +9,8 @@
  *   1. an unfinished account → /onboarding (needsOnboarding, shared with
  *      src/proxy.ts and the OAuth callback);
  *   2. an active firm member who is a lawyer/individual → /dashboard/firm
- *      (firmLandingFor, as GET /api/v1/auth/session answers /login);
+ *      (firmLandingFor, as GET /api/v1/auth/session answers /login); an active
+ *      company member → /dashboard/business (businessLandingFor, rule ح١٧);
  *   3. otherwise the type's own dashboard (dashboardPathFor; an unknown type
  *      → FALLBACK_DASHBOARD_PATH "/", never a guessed path).
  *
@@ -27,6 +28,8 @@ export interface DashboardLandingInput {
   phone: unknown;
   /** An `active` firm_members row of the caller (own-row RLS read). */
   isActiveFirmMember: boolean;
+  /** An `active` business_members row of the caller (rule ح١٧, owner v9). */
+  isActiveBusinessMember?: boolean;
 }
 
 export function dashboardLandingFor(input: DashboardLandingInput): string {
@@ -36,5 +39,5 @@ export function dashboardLandingFor(input: DashboardLandingInput): string {
   if (needsOnboarding({ userType, onboardingCompleted: input.onboardingCompleted, hasPhone })) {
     return "/onboarding";
   }
-  return defaultDashboardPathFor(userType, input.isActiveFirmMember);
+  return defaultDashboardPathFor(userType, input.isActiveFirmMember, input.isActiveBusinessMember === true);
 }

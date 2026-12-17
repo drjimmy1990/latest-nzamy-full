@@ -37,5 +37,5 @@ test("R9-1: the firm is written only when it moved, and the assignee is checked 
 
 test("R9-1: the case is resolved once, before the update; B-05's firm-role check is untouched", () => {
   assert.equal((patch.match(/await resolveOwnCase\(/g) ?? []).length, 1);
-  assert.match(patch, /const firmRoleRefusal = await firmCourtWriteRefusal\(supabase, user\.id, auth\.userType\);\s*if \(firmRoleRefusal\) return firmRoleRefusal;/);
+  assert.match(patch, /const firmRoleRefusal = await firmCourtWriteRefusal\(supabase, user\.id, auth\.userType, currentFirmId\);\s*if \(firmRoleRefusal\) return firmRoleRefusal;/);
 });

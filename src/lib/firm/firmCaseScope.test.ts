@@ -18,7 +18,7 @@ import {
   parseFirmCaseScope,
 } from "./firmCaseScope.ts";
 import { firmRoleRules } from "./firmRoleRules.ts";
-import { getFirmRouteDecision } from "../../constants/entityRouteAccess.ts";
+import { FIRM_CASE_VIEW_ROLES, getFirmRouteDecision } from "../../constants/entityRouteAccess.ts";
 import { FIRM_CASE_SCOPED_ROLES } from "../services/ownRequestsFilter.ts";
 
 const repo = (rel: string) => readFileSync(rel, "utf8").replace(/\r\n/g, "\n");
@@ -86,8 +86,14 @@ test("file 05 #28: the case pages and the database agree — narrowed roles on t
   assert.equal(firmRoleSeesAssignedCasesOnly("compliance_manager"), true);
   assert.equal(getFirmRouteDecision("/dashboard/firm/cases", "legal_secretary").allowed, true);
   assert.equal(getFirmRouteDecision("/dashboard/firm/cases", "finance_manager").allowed, false);
-  // the trainee stays off the cases page (it is also the list of who may hand a case to a guest, 20261025_32)
-  assert.equal(getFirmRouteDecision("/dashboard/firm/cases", "trainee").allowed, false);
+  // owner v9 (16 Dec 2026), rule ح٩: the trainee opens his assigned cases, and stays off the list of who may
+  // hand a case to a guest (20261025_32) and off the office map
+  assert.equal(getFirmRouteDecision("/dashboard/firm/cases", "trainee").allowed, true);
+  assert.equal(firmRoleSeesAssignedCasesOnly("trainee"), true);
+  assert.equal((FIRM_CASE_VIEW_ROLES as readonly string[]).includes("trainee"), false);
+  assert.equal(getFirmRouteDecision("/dashboard/firm/graph", "trainee").allowed, false);
+  assert.equal(getFirmRouteDecision("/dashboard/firm/cases/assign", "trainee").allowed, false);
+  for (const p of ["finance", "fees", "wallet", "clients", "contracts"]) assert.equal(getFirmRouteDecision(`/dashboard/firm/${p}`, "trainee").allowed, false, p);
   assert.equal(getFirmRouteDecision("/dashboard/firm/documents", "trainee").allowed, true);
 });
 

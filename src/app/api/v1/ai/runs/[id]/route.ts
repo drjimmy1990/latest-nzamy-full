@@ -4,6 +4,7 @@ import { requireApiUser } from "@/lib/auth/apiAuth";
 import { runForViewer, viewerIsAdmin } from "@/lib/ai/runVisibility";
 import { isMissingHiddenColumn } from "@/lib/ai/aiHistory";
 import { presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
+import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
 
 /**
  * GET /api/v1/ai/runs/<id> — one run of the signed-in user (the job tools'
@@ -57,7 +58,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     // Owner v3 (09 item 3): /ai/runs/<id>'s server path. An individual's run —
     // an old one with its sources stored included — reaches him with no
     // markers, no citations and no source lists; the row itself is not changed.
-    const presentation = await readViewerPresentation(supabase, auth.user.id);
+    const presentation = await readViewerPresentation(supabase, auth.user.id, entityFullAnswersOf);
     const presentedRow = presentRunFor(data, data.tool, presentation);
     const run = data.status === "review" ? runForViewer(presentedRow, await viewerIsAdmin(supabase, auth.user.id)) : presentedRow;
     return NextResponse.json({ run }, { headers: NO_STORE });

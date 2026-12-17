@@ -7,6 +7,15 @@ import { isTestAccountId, isTestAccountLink, readTestAccountIds } from "@/lib/te
 /**
  * GET /api/v1/admin/revenue — owner item ١٨٣.
  *
+ * Owner v9 (16 Dec 2026), rule ح٢٠: «يقتصر إيراد المنصة على رسومها وعمولاتها
+ * الفعلية لا تحصيل المحامي لحسابه، مع فصل المحاسبة عن الإقرار التلقائي». The
+ * revenue below is the platform's own money: its live orders, its payment links
+ * and the receipts its staff issue. `public.payments` (a lawyer's or an
+ * office's fee statements and the requests paid to a provider) is what lawyers
+ * collected for their own account: it is answered apart, as `collectionsTotal`
+ * / `collectionsCount`, and is never part of the revenue or its refunds. The
+ * older paragraphs below that count payments as revenue are superseded by it.
+ *
  * The page used to render a hardcoded six-month series and four invented
  * KPIs («٣٠١٬٠٠٠ ر.س», «١٢٤٧» عميل مدفوع, …). This route answers with the
  * real ledger instead: `public.payments` where `status = 'paid'` (the
@@ -64,7 +73,7 @@ export async function GET() {
       Date.UTC(reference.getUTCFullYear(), reference.getUTCMonth() - (MONTHS - 1), 1),
     ).toISOString();
 
-    const [paymentsRes, receiptsRes, subscriptionsRes, refundsRes, ordersRes, orderRefundsRes, testAccounts] = await Promise.all([
+    const [paymentsRes, receiptsRes, subscriptionsRes, ordersRes, orderRefundsRes, testAccounts] = await Promise.all([
       admin
         .from("payments")
         .select("amount, created_at")
@@ -79,11 +88,6 @@ export async function GET() {
         .select("id, tier", { count: "exact" })
         .eq("status", "active")
         .neq("tier", "free"),
-      admin
-        .from("payments")
-        .select("amount")
-        .eq("status", "refunded")
-        .gte("created_at", windowStart),
       admin
         .from("payment_orders")
         .select("user_id, total_halalas, paid_at")
@@ -113,10 +117,6 @@ export async function GET() {
       console.error("[admin/revenue] subscriptions read failed:", subscriptionsRes.error.message);
       return NextResponse.json({ error: "تعذّرت قراءة الاشتراكات." }, { status: 500 });
     }
-    if (refundsRes.error) {
-      console.error("[admin/revenue] refunds read failed:", refundsRes.error.message);
-      return NextResponse.json({ error: "تعذّرت قراءة المسترجعات." }, { status: 500 });
-    }
 
     if (ordersRes.error || orderRefundsRes.error) {
       const e = ordersRes.error ?? orderRefundsRes.error;
@@ -142,22 +142,23 @@ export async function GET() {
     const ledgerRows: LedgerRow[] = [
       ...(linksRes.error ? [] : linksRes.data ?? []).filter((r) => !isTestAccountLink(testAccounts.ids, r)).map((r) => ({ amount: Number(r.total_halalas) / 100, occurredAt: r.paid_at as string })),
       ...(ordersRes.data ?? []).filter((r) => !isTestAccountId(testAccounts.ids, r.user_id)).map((r) => ({ amount: Number(r.total_halalas) / 100, occurredAt: r.paid_at as string })),
-      ...(paymentsRes.data ?? []).map((r) => ({ amount: Number(r.amount), occurredAt: r.created_at as string })),
       ...(receiptsRes.data ?? []).map((r) => ({ amount: Number(r.amount), occurredAt: r.issued_at as string })),
     ];
 
     const months = buildMonthlyBuckets(ledgerRows, reference, MONTHS);
     const orderRefunds = (orderRefundsRes.data ?? []).filter((r) => !isTestAccountId(testAccounts.ids, r.user_id));
-    const refundsTotal =
-      (refundsRes.data ?? []).reduce((acc, r) => acc + Number(r.amount ?? 0), 0) +
-      orderRefunds.reduce((acc, r) => acc + Number(r.refunded_halalas ?? 0) / 100, 0);
+    const refundsTotal = orderRefunds.reduce((acc, r) => acc + Number(r.refunded_halalas ?? 0) / 100, 0);
+    // Rule ح٢٠: the lawyers' and offices' own collections, in the same window.
+    const collectionsTotal = (paymentsRes.data ?? []).reduce((acc, r) => acc + Number(r.amount ?? 0), 0);
 
     return NextResponse.json({
       data: months,
       total: months.length,
       activePaidSubscriptions: subscriptionsRes.count ?? subscriptionsRes.data?.length ?? 0,
       refundsTotal,
-      refundsCount: (refundsRes.data ?? []).length + orderRefunds.length,
+      refundsCount: orderRefunds.length,
+      collectionsTotal,
+      collectionsCount: (paymentsRes.data ?? []).length,
       testAccountsExcluded: testAccounts.ids.size,
       testAccountsComplete: testAccounts.complete,
     });

@@ -51,9 +51,14 @@
  */
 
 import { VAT_PERCENT, type ItemKind } from "./catalog.ts";
+import { couponScopeState } from "./couponProducts.ts";
 
 export const COUPON_INVALID_AR = "كود الخصم غير صالح أو منتهي الصلاحية";
-export const COUPON_NOT_FOR_ITEM_AR = "كود الخصم لا ينطبق على هذا المنتج";
+export const COUPON_NOT_FOR_ITEM_AR = "كود الخصم لا ينطبق على هذا المنتج، ولم يُستهلك الكود.";
+/** r30 review L4: the item is on the code's list, but already at a launch / campaign price (٢٧٩). */
+export const COUPON_ON_SALE_AR = "السعر الحالي سعر عرض ولا يجتمع معه كود، ولم يُستهلك الكود.";
+/** r30 review L5: a code with neither a product list nor an exclusion rule — /redeem's sentence (couponDestination). */
+export const COUPON_FOR_NOTHING_AR = "هذا الكود لا ينطبق على أي باقة متاحة لنوع حسابك، ولم يُستهلك.";
 export const COUPONS_UNAVAILABLE_AR = "أكواد الخصم غير متاحة حالياً";
 
 /**
@@ -138,7 +143,7 @@ export interface CouponContext {
 
 export type CouponDecision =
   | { ok: true; discountHalalas: number }
-  | { ok: false; reason: "invalid" | "not_for_item" | "below_minimum"; minHalalas?: number };
+  | { ok: false; reason: "invalid" | "not_for_item" | "on_sale" | "no_products" | "below_minimum"; minHalalas?: number };
 
 /** A code as typed: trimmed, upper-case, at most 32 of A–Z 0–9 _ -; anything else is null. */
 export function normalizeCouponCode(raw: unknown): string | null {
@@ -197,7 +202,10 @@ export function evaluateCoupon(row: CouponRow | null | undefined, ctx: CouponCon
   // nothing stacks) — and coupons.excluded_kinds cannot name it (its CHECK
   // lists plan / library / topup / service), so the rule lives here
   excluded.add("membership");
-  if (excluded.has(ctx.kind) || ctx.itemDiscounted) return { ok: false, reason: "not_for_item" };
+  if (excluded.has(ctx.kind)) return { ok: false, reason: "not_for_item" };
+  // L-28 (owner v9, 16 Dec 2026): neither a product list nor an exclusion rule
+  // is a code for nothing — never for everything
+  if (couponScopeState(row) === "none") return { ok: false, reason: "no_products" };
   // S6-T10: an item the row excludes by its id. Both sides are trimmed and
   // lower-cased (every price-book id is lower-case), so a hand-edited "IND-AI"
   // or " ind-ai" still excludes ind-ai: the match fails closed, never open.
@@ -210,6 +218,8 @@ export function evaluateCoupon(row: CouponRow | null | undefined, ctx: CouponCon
     }
   }
   if (excludedItemsOf(row).some((id) => id.trim().toLowerCase() === itemKey)) return { ok: false, reason: "not_for_item" };
+  // ٢٧٩: in the code's scope, but already at a launch / campaign price — nothing stacks
+  if (ctx.itemDiscounted) return { ok: false, reason: "on_sale" };
 
   const net = ctx.netHalalas;
   const minHalalas = sarToHalalas(row.min_order_amount);
@@ -254,6 +264,8 @@ export function applyDiscount(listNetHalalas: number, discountHalalas: number, v
 /** The Arabic answer for a refusal. */
 export function couponRefusalAr(decision: Extract<CouponDecision, { ok: false }>, formatHalalas: (h: number) => string): string {
   if (decision.reason === "not_for_item") return COUPON_NOT_FOR_ITEM_AR;
+  if (decision.reason === "on_sale") return COUPON_ON_SALE_AR;
+  if (decision.reason === "no_products") return COUPON_FOR_NOTHING_AR;
   if (decision.reason === "below_minimum" && decision.minHalalas) return couponMinimumAr(formatHalalas(decision.minHalalas));
   return COUPON_INVALID_AR;
 }

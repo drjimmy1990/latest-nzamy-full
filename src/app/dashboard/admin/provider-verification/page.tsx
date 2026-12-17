@@ -614,6 +614,10 @@ export default function ProviderVerificationPage() {
                   )}
                   {/* Launch batch R2/R3/R5: the lawyers' register on this
                       licence — a hint for the decision, not a proof. */}
+                  {/* Owner v9, rule ح٥: the licence changed after the approval */}
+                  {r.previousLicence && (
+                    <p role="note" className={`mt-2 text-[10px] font-bold ${isDark?"text-amber-300":"text-amber-800"}`}>{r.previousLicence}</p>
+                  )}
                   {r.type === "lawyer" && r.registryMatch && <RegistryLine match={r.registryMatch} isDark={isDark} />}
                   {(r.type === "lawyer" || r.type === "firm") && (
                     <LicenceExpiryField

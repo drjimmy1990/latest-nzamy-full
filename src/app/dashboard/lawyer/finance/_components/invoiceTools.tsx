@@ -30,6 +30,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 import { Printer, PaperPlaneTilt, Prohibit, Copy, Warning, X, CheckCircle, Receipt } from "@phosphor-icons/react";
 import { LetterheadSheet } from "@/components/letterhead/Letterhead";
+import { prepareOnUploadedLetterhead } from "@/components/letterhead/letterheadPdfKit";
 import { buildLetterheadIdentity, letterheadOrigin, type BrandingResponse, type LetterheadIdentity } from "@/lib/branding/letterheadIdentity";
 import { waitUntil } from "@/lib/docx/exportPolicy";
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
@@ -41,9 +42,12 @@ import {
   VAT_LEGACY_AR,
   VAT_LINE_AR,
   VAT_NOT_SUBJECT_AR,
+  PAID_ON_BEHALF_LINE_AR,
+  RECHARGED_LINE_AR,
   type InvoiceVatSnapshot,
 } from "@/lib/finance/invoiceVat";
 import { FEE_STATEMENT_LABEL_AR, PAY_DIRECTLY_AR, statementReference } from "@/lib/finance/invoiceMessage";
+import { invoiceLetterheadBlocks } from "@/lib/finance/invoiceLetterhead";
 import { toLatinDigits } from "@/lib/forms/latinDigits";
 
 // ─── types ─────────────────────────────────────────────────────────────────
@@ -267,6 +271,7 @@ export function InvoiceVatLine({ inv }: { inv: FinanceInvoice }) {
       {v.rateBp > 0
         ? `الأتعاب ${formatSar(v.subtotalHalalas)} + ${VAT_LINE_AR} ${formatSar(v.vatHalalas)}`
         : `الأتعاب ${formatSar(v.subtotalHalalas)} — ${VAT_NOT_SUBJECT_AR}`}
+      {v.paidOnBehalfHalalas > 0 && ` + ${PAID_ON_BEHALF_LINE_AR} ${formatSar(v.paidOnBehalfHalalas)}`}
     </p>
   );
 }
@@ -359,7 +364,9 @@ export function InvoiceSheetBody({ inv }: { inv: FinanceInvoice }) {
           {v ? (
             <>
               <SheetRow k="الأتعاب (قبل الضريبة)" v={formatSar(v.subtotalHalalas)} />
+              {v.rechargedHalalas > 0 && <SheetRow k={RECHARGED_LINE_AR} v={formatSar(v.rechargedHalalas)} />}
               <SheetRow k={v.rateBp > 0 ? VAT_LINE_AR : "ضريبة القيمة المضافة"} v={v.rateBp > 0 ? formatSar(v.vatHalalas) : VAT_NOT_SUBJECT_AR} />
+              {v.paidOnBehalfHalalas > 0 && <SheetRow k={PAID_ON_BEHALF_LINE_AR} v={formatSar(v.paidOnBehalfHalalas)} />}
             </>
           ) : null}
           <SheetRow k="الإجمالي" v={formatSar(total)} strong />
@@ -383,7 +390,9 @@ export function InvoiceSheetBody({ inv }: { inv: FinanceInvoice }) {
 /**
  * Mounting it prints the statement once the letterhead (and its logo) is
  * ready; onDone runs when the print dialog closes. «حفظ PDF» is the browser's
- * own «Save as PDF» destination — no server PDF.
+ * own «Save as PDF» destination. W-11 (owner v9, 16 Dec 2026): an issuer who
+ * uploaded a PDF letterhead and set its margins gets the file on that paper
+ * instead, and no dialog opens.
  */
 export function InvoicePrintDocument({
   inv,
@@ -411,9 +420,16 @@ export function InvoicePrintDocument({
 
   useEffect(() => {
     let cancelled = false;
-    void loadIdentity(scope, inv.vat?.issuerName || issuerName).then((id) => { if (!cancelled) setIdentity(id); });
+    void (async () => {
+      // W-11: on the uploaded PDF letterhead when its margins are set; otherwise the identity's header, as before.
+      const saveFile = await prepareOnUploadedLetterhead(scope, invoiceLetterheadBlocks(inv), `بيان أتعاب ${statementReference(inv.id)}`);
+      if (cancelled) return;
+      if (saveFile) { saveFile(); done.current(); return; }
+      const id = await loadIdentity(scope, inv.vat?.issuerName || issuerName);
+      if (!cancelled) setIdentity(id);
+    })();
     return () => { cancelled = true; };
-  }, [scope, issuerName, inv.vat?.issuerName]);
+  }, [scope, issuerName, inv]);
 
   useEffect(() => {
     if (!root || !identity) return;
@@ -437,7 +453,8 @@ export function InvoicePrintDocument({
     };
   }, [root, identity, inv.id]);
 
-  if (!root || !identity) return null;
+  if (!root) return null;
+  if (!identity) return <p role="status" className="fixed bottom-4 start-4 z-50 rounded-xl bg-[#0B3D2E] px-4 py-2 text-[12px] font-semibold text-white shadow-lg">جارٍ تجهيز البيان…</p>;
   return createPortal(
     <>
       <style>{PRINT_CSS}</style>

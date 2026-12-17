@@ -15,6 +15,8 @@ export const AI_TOOL_LABELS_AR: Readonly<Record<string, string>> = {
   "echo-job": "أداة اختبار",
   // l28 item B (owner ٩): the short message of «الخطابات والمراسلات» in «الرأي الفصل».
   communicate: "الرأي الفصل — رسالة قصيرة",
+  // Owner v9 (16 Dec 2026), rule ح١٢.
+  "business-letter": "خطاب رسمي",
   "najiz-optimizer": "منقح ناجز",
   // l28 item A (owner ٩): both run on one page, «المستشار القانوني الذكي».
   "quick-answer": "المستشار القانوني الذكي — سؤال سريع",
@@ -46,6 +48,7 @@ export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
   "echo-job": null,
   // l28 (owner ٩): the short message inside «الرأي الفصل» (no redirect hop, R3).
   communicate: "/ai/legal-opinion?type=letter&style=short",
+  "business-letter": "/ai/business-letter",
   "najiz-optimizer": "/ai/najiz-optimizer",
   // l28 (owner ٩): one page, two modes — each id opens its own mode (no redirect hop, R3).
   "quick-answer": "/ai/assistant?mode=quick",

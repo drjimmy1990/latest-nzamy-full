@@ -43,6 +43,8 @@ export type FounderVerificationOutcome =
   | "refunded"
   /** reject: the refund did not run — the order waits in «بانتظار استرداد» */
   | "refund_pending"
+  /** reject (review M-2): the refund mark could not be written twice — nothing refunded, the admins alerted with the order */
+  | "refund_unrecorded"
   /** a read or the activation failed — an admin was alerted */
   | "failed";
 
@@ -143,8 +145,18 @@ async function approve(deps: FounderVerificationDeps, userId: string, orderId: s
 
 async function reject(deps: FounderVerificationDeps, orderId: string): Promise<FounderVerificationResult> {
   // first the refund-review marks: if the refund cannot run now, the order is
-  // in the admin's «بانتظار استرداد» list with the reason «not verified»
-  await mergeMetadata(deps.admin, orderId, { founder: "not_verified", already_entitled: true });
+  // in the admin's «بانتظار استرداد» list with the reason «not verified».
+  // Review M-2 (release 30): retried once; without them no refund is tried (it
+  // relies on them) and the order is named to the admins.
+  const marks = { founder: "not_verified", already_entitled: true };
+  if (!((await mergeMetadata(deps.admin, orderId, marks)) || (await mergeMetadata(deps.admin, orderId, marks)))) {
+    await alertAdmins(
+      deps,
+      "لم يُسجَّل الاسترداد المنتظر لمقعد مؤسس",
+      `رُفض توثيق المحامي ولم تُسجَّل علامة الاسترداد على الطلب ${orderId}، فلم يُرد المبلغ وقد لا يظهر في قائمة الاستردادات المنتظرة. أبلغ المشرف الرئيسي برقم الطلب.`,
+    );
+    return { outcome: "refund_unrecorded", orderId };
+  }
   let reply: { status: number; body: unknown } | null = null;
   try {
     reply = await deps.refund(orderId);

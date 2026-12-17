@@ -56,8 +56,9 @@ test("/login reads ?next= through postLoginPath on every success path", () => {
   // member, else getDashboardRoute — `?next=` still wins on both paths.
   // Owner 11-Dec: the password sign-in falls back to the kept choice (keptChoice.ts) when the URL has no next.
   assert.equal((src.match(/postLoginPath\(\s*nextFromUrl\(\)(?: \?\? keptNext)?,/g) || []).length, 2);
-  assert.match(src, /firmLandingFor\(user\.userType, hasFirmMembership\) \?\? getDashboardRoute\(user\.userType\)/);
-  assert.match(src, /session\.defaultDashboardPath === FIRM_DASHBOARD_PATH\s*\?\s*FIRM_DASHBOARD_PATH\s*:\s*getDashboardRoute\(session\.userType\)/);
+  // Rule ح١٧ (owner v9, 16 Dec 2026): the company dashboard for an active company member.
+  assert.match(src, /memberLandingFor\(user\.userType, hasFirmMembership, hasCompanyMembership\) \?\? getDashboardRoute\(user\.userType\)/);
+  assert.match(src, /memberLandingFrom\(session\.defaultDashboardPath\) \?\? getDashboardRoute\(session\.userType\)/);
   assert.match(src, /router\.push\("\/demo-login"\);/);
   assert.doesNotMatch(src, /test-credentials|authenticateTest/);
   // A signed-in account with no usable type still goes to /onboarding.

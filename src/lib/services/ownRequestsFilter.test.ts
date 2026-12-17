@@ -10,7 +10,7 @@ const B1 = "bbbbbbbb-0000-0000-0000-0000000000b1";
 test("no receiver: own, assigned, and the caller's firm and business rows — never the open marketplace", () => {
   assert.equal(
     ownRequestsOrFilter({ uid: UID, firmIds: [F1, F2], businessIds: [B1] }),
-    `requester_user_id.eq.${UID},assigned_to.eq.${UID},firm_id.in.(${F1},${F2}),business_id.in.(${B1})`,
+    `requester_user_id.eq.${UID},assigned_to.eq.${UID},and(firm_id.in.(${F1},${F2}),type.neq.consultation),business_id.in.(${B1})`,
   );
 });
 
@@ -24,14 +24,14 @@ test("no entity: the personal arms only (the route's old filter, unchanged)", ()
 test("receiver: every row he filed (any receiver), plus that receiver's rows assigned to him or of his entities", () => {
   assert.equal(
     ownRequestsOrFilter({ uid: UID, receiver: "lawyer", firmIds: [F1], businessIds: [] }),
-    `requester_user_id.eq.${UID},and(receiver.eq.lawyer,assigned_to.eq.${UID}),and(receiver.eq.lawyer,firm_id.in.(${F1}))`,
+    `requester_user_id.eq.${UID},and(receiver.eq.lawyer,assigned_to.eq.${UID}),and(receiver.eq.lawyer,and(firm_id.in.(${F1}),type.neq.consultation))`,
   );
 });
 
 test("ids that are not uuids never reach the filter; duplicates collapse", () => {
   assert.equal(
     ownRequestsOrFilter({ uid: UID, firmIds: [F1, F1, "x),assigned_to.is.null,(", ""], businessIds: ["nope"] }),
-    `requester_user_id.eq.${UID},assigned_to.eq.${UID},firm_id.in.(${F1})`,
+    `requester_user_id.eq.${UID},assigned_to.eq.${UID},and(firm_id.in.(${F1}),type.neq.consultation)`,
   );
 });
 

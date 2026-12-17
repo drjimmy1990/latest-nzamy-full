@@ -114,6 +114,14 @@ export const VAT_NUMBER_INVALID_FIRM_AR =
 export const VAT_NUMBER_INVALID_LAWYER_AR =
   "لم يصدر بيان الأتعاب: رقمك الضريبي المسجّل غير صحيح (يجب أن يكون ١٥ رقماً يبدأ وينتهي بالرقم ٣). صحّحه في بطاقة «الرقم الضريبي» في هذه الصفحة ثم أصدر البيان.";
 
+/** Owner v9 (16 Dec 2026), rule ح٢: the statement's expenses, classified first. */
+export const EXPENSES_UNCLASSIFIED_AR =
+  "لم يصدر شيء: في البيان مصروفات غير مصنّفة. يصنّفها محاسب المكتب من تبويب «المصروفات» أولاً.";
+export const EXPENSES_CHANGED_AR =
+  "لم يصدر شيء: تغيّرت مصروفات البيان منذ إعداده. أعد إعداد البيان ثم أصدره.";
+export const EXPENSES_SPLIT_UNAVAILABLE_AR =
+  "لم يصدر شيء: فصل المصروفات غير مفعّل بعد. يمكنك إصدار قيود الوقت وحدها الآن.";
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CreateInvoiceBody {
@@ -132,6 +140,8 @@ export interface CreateInvoiceBody {
   description: string | null;
   feeType: "full" | "partial" | null;
   caseTitle: string | null;
+  /** The lawyer_expenses rows inside amountHalalas (a fee statement's). */
+  expenseIds: string[] | null;
 }
 
 /** null for absent/empty, the string itself, or false for any other type. */
@@ -190,9 +200,14 @@ export function parseCreateBody(
   if (f.clientId === null && f.contractId === null && (!f.client?.trim() || f.clientType === null)) {
     return { ok: false, error: CREATE_INVALID_AR };
   }
+  const ids = b.expenseIds ?? null;
+  if (ids !== null && !(Array.isArray(ids) && ids.length > 0 && ids.length <= 500 && ids.every((x) => typeof x === "string" && UUID_RE.test(x)))) {
+    return { ok: false, error: CREATE_INVALID_AR };
+  }
   return {
     ok: true,
     value: {
+      expenseIds: ids as string[] | null,
       idempotencyKey: b.idempotencyKey,
       amountHalalas: b.amountHalalas,
       clientId: f.clientId,
@@ -240,7 +255,11 @@ export async function createInvoiceWith(
   if (!parsed.ok) return fail(400, parsed.error);
   const c = parsed.value;
 
-  const { data, error } = await deps.admin.rpc("create_lawyer_invoice_v3", {
+  // Rule ح٢ (20270119_25): a statement with expenses goes to v4, which reads
+  // and locks them, refuses an unclassified one and keeps what was paid in the
+  // client's name out of the taxable amount. Never v3 in its place.
+  const fn = c.expenseIds ? "create_lawyer_invoice_v4" : "create_lawyer_invoice_v3";
+  const { data, error } = await deps.admin.rpc(fn, {
     p_actor: input.userId,
     p_idempotency_key: c.idempotencyKey,
     p_amount_halalas: c.amountHalalas,
@@ -253,17 +272,22 @@ export async function createInvoiceWith(
     p_fee_type: c.feeType,
     p_case_title: c.caseTitle,
     p_contract_id: c.contractId,
+    ...(c.expenseIds ? { p_expense_ids: c.expenseIds } : {}),
   });
 
   if (error) {
     // Never fall back to the old two-step write: that is CODE-F22.
+    if (MISSING_FUNCTION.has(String(error.code ?? "")) && c.expenseIds) {
+      console.error("[lawyer/finance POST] create_lawyer_invoice_v4 is missing — run 20270119_25_expense_recharge_kind.sql");
+      return fail(503, EXPENSES_SPLIT_UNAVAILABLE_AR);
+    }
     if (MISSING_FUNCTION.has(String(error.code ?? ""))) {
       console.error(
         "[lawyer/finance POST] create_lawyer_invoice_v3 is missing — run 20261126_30_invoice_vat_void.sql",
       );
       return fail(503, CREATE_UNAVAILABLE_AR);
     }
-    console.error("[lawyer/finance POST] create_lawyer_invoice_v3 failed:", error.message);
+    console.error(`[lawyer/finance POST] ${fn} failed:`, error.message);
     return fail(500, "Failed to create invoice");
   }
 
@@ -279,6 +303,10 @@ export async function createInvoiceWith(
       return fail(409, CREATE_KEY_REUSED_AR);
     case "invalid":
       return fail(400, CREATE_INVALID_AR);
+    case "expenses_unclassified":
+      return fail(409, EXPENSES_UNCLASSIFIED_AR);
+    case "expenses_changed":
+      return fail(409, EXPENSES_CHANGED_AR);
     case "vat_number_invalid":
       return fail(400, r.scope === "firm" ? VAT_NUMBER_INVALID_FIRM_AR : VAT_NUMBER_INVALID_LAWYER_AR);
     default:

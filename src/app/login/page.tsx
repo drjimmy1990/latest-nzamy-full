@@ -31,7 +31,7 @@ import { getDashboardRoute } from "@/constants/navigation";
 import { isDbUserType } from "@/lib/auth/userTypes";
 import { postLoginPath } from "@/lib/auth/postLoginPath";
 import { staffMfaUrlFor } from "@/lib/auth/staffMfa";
-import { firmLandingFor, FIRM_DASHBOARD_PATH } from "@/lib/auth/firmLanding";
+import { memberLandingFor, memberLandingFrom } from "@/lib/auth/firmLanding";
 import { postLoginCookieAssignment, stashablePostLoginPath } from "@/lib/auth/postLoginCookie";
 import { carriedNext, signupHrefForNext } from "@/lib/auth/signupNext";
 import {
@@ -255,14 +255,16 @@ export default function LoginPage() {
   // Redirect if user is already logged in
   // N01-25/26/27: an active firm member (a lawyer or an individual on a
   // firm's roster) lands on /dashboard/firm, not on their type's dashboard.
+  // Rule ح١٧ (owner v9): an active company member lands on /dashboard/business.
   const hasFirmMembership = !!user.firmMembership;
+  const hasCompanyMembership = !!user.businessMembership;
   useEffect(() => {
     if (!user.loading && user.isLoggedIn) {
-      const home = firmLandingFor(user.userType, hasFirmMembership) ?? getDashboardRoute(user.userType);
+      const home = memberLandingFor(user.userType, hasFirmMembership, hasCompanyMembership) ?? getDashboardRoute(user.userType);
       const dest = postLoginPath(nextFromUrl(), home);
       router.replace(dest);
     }
-  }, [user.loading, user.isLoggedIn, user.userType, hasFirmMembership, router]);
+  }, [user.loading, user.isLoggedIn, user.userType, hasFirmMembership, hasCompanyMembership, router]);
 
   async function handleLogin() {
     setError("");
@@ -405,15 +407,14 @@ export default function LoginPage() {
         // N01-25/26/27: the handshake also reports `defaultDashboardPath` for an
         // active firm member. It replaces only the type-based FALLBACK — a
         // `?next=` still wins — and only when it is the one value the server
-        // ever sends (/dashboard/firm); anything else is ignored.
+        // ever sends (/dashboard/firm, or /dashboard/business for a company
+        // member, rule ح١٧); anything else is ignored.
         const session = (await handshake.json()) as { userType?: string | null; defaultDashboardPath?: unknown };
         const dest =
           typeof session.userType === "string" && isDbUserType(session.userType)
             ? postLoginPath(
                 nextFromUrl() ?? keptNext,
-                session.defaultDashboardPath === FIRM_DASHBOARD_PATH
-                  ? FIRM_DASHBOARD_PATH
-                  : getDashboardRoute(session.userType),
+                memberLandingFrom(session.defaultDashboardPath) ?? getDashboardRoute(session.userType),
               )
             : "/onboarding";
 

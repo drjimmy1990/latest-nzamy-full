@@ -4,6 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
+import { createServiceClient } from "@/lib/supabase/server";
+import { DEADLINE_FIRM_REFUSED_AR, deadlineClosedBy, managedFirmIds } from "@/lib/firm/deadlineScope";
 import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { hijriLabelAr } from "@/lib/services/hijri";
@@ -63,6 +65,7 @@ interface DeadlineRow {
   notes: string;
   created_at: string;
   updated_at: string;
+  metadata?: Record<string, unknown> | null;
 }
 
 function toDto(
@@ -98,11 +101,12 @@ function toDto(
     daysLeft: daysUntil(row.due_date),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    closedById: deadlineClosedBy(row.status, row.metadata),
   };
 }
 
 const DEADLINE_SELECT =
-  "id, owner_user_id, firm_id, case_request_id, stage_id, hearing_id, rule_id, title, kind, trigger_date, due_date, due_date_hijri, days_count, computed_by_rule, rolled_from_holiday, reminder_offsets_days, priority, status, completed_at, notes, created_at, updated_at";
+  "id, owner_user_id, firm_id, case_request_id, stage_id, hearing_id, rule_id, title, kind, trigger_date, due_date, due_date_hijri, days_count, computed_by_rule, rolled_from_holiday, reminder_offsets_days, priority, status, completed_at, notes, created_at, updated_at, metadata";
 
 /** Batch-fetches titles/rule labels for a page of rows in two RLS queries, never one per row. */
 async function hydrate(supabase: SupabaseClient, rows: DeadlineRow[]) {
@@ -131,6 +135,26 @@ async function hydrate(supabase: SupabaseClient, rows: DeadlineRow[]) {
   return { caseTitles, rules };
 }
 
+/**
+ * Rule ح٣: the names of the people on these rows (the owner, and whoever closed
+ * it). Only ids of rows RLS already gave the caller are looked up; a failed read
+ * leaves the names out.
+ */
+async function deadlineNames(rows: DeadlineRow[], uid: string): Promise<Map<string, string>> {
+  const ids = [...new Set(rows.flatMap((r) => [r.owner_user_id === uid ? null : r.owner_user_id, deadlineClosedBy(r.status, r.metadata)]).filter((v): v is string => !!v))];
+  const names = new Map<string, string>();
+  if (ids.length === 0) return names;
+  try {
+    const service = await createServiceClient();
+    const { data, error } = await service.from("profiles").select("id, display_name").in("id", ids);
+    if (error) console.error("[lawyer/deadlines] names read failed:", error.message, error.code);
+    for (const p of (data ?? []) as { id: string; display_name: string | null }[]) if (p.display_name) names.set(p.id, p.display_name);
+  } catch (err) {
+    console.error("[lawyer/deadlines] names read threw:", err instanceof Error ? err.name : "error");
+  }
+  return names;
+}
+
 function dbErrorResponse(error: { code?: string; message?: string } | null | undefined) {
   const code = error?.code;
   if (code === "23505") return { status: 409, message: "هذه المهلة مسجَّلة مسبقاً." };
@@ -140,14 +164,19 @@ function dbErrorResponse(error: { code?: string; message?: string } | null | und
 }
 
 /**
- * GET /api/v1/lawyer/deadlines?status=open|done|missed|cancelled|all&caseId&limit
- * Response: { data: Deadline[], total } — RLS-scoped, ordered due_date asc.
+ * GET /api/v1/lawyer/deadlines?status=open|done|missed|cancelled|all&caseId&limit&scope=mine|firm
+ * Response: { data: Deadline[], total, canSeeFirm? } — RLS-scoped, ordered due_date asc.
+ *
+ * Owner v9 (16 Dec 2026), rule ح٣: scope=mine is «مهلي» — his own and those of
+ * the cases given to him (my_deadlines(), 20270119_23; before it is run, his own
+ * only). scope=firm is the whole firm's, for its managers (403 otherwise).
+ * Without a scope: what RLS lets him read (a case page, the cases list badges).
  */
 export async function GET(request: NextRequest) {
   try {
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
-    const { supabase } = auth;
+    const { supabase, user } = auth;
 
     const { searchParams } = new URL(request.url);
     const statusParam = searchParams.get("status") || "open";
@@ -159,11 +188,31 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: `status يجب أن يكون أحد: ${[...VALID_STATUS, "all"].join(", ")}` }, { status: 400 });
     }
 
-    let query = supabase.from("deadlines").select(DEADLINE_SELECT, { count: "exact" });
-    if (statusParam !== "all") query = query.eq("status", statusParam);
-    if (caseId) query = query.eq("case_request_id", caseId);
+    const scope = searchParams.get("scope");
+    if (scope !== null && scope !== "mine" && scope !== "firm") {
+      return NextResponse.json({ error: "scope يجب أن يكون mine أو firm" }, { status: 400 });
+    }
+    const managed = scope ? await managedFirmIds(supabase, user.id) : null;
+    if (scope === "firm" && managed && managed.firmIds.length === 0) {
+      return managed.ok
+        ? NextResponse.json({ error: DEADLINE_FIRM_REFUSED_AR }, { status: 403 })
+        : NextResponse.json({ error: "تعذّر التحقق من دورك في المكتب الآن. حاول مرة أخرى بعد قليل." }, { status: 503 });
+    }
 
-    const { data, error, count } = await query.order("due_date", { ascending: true }).limit(limit);
+    const readRows = (source: "table" | "mine" | "own") => {
+      let query = source === "mine"
+        ? supabase.rpc("my_deadlines", {}, { count: "exact" }).select(DEADLINE_SELECT)
+        : supabase.from("deadlines").select(DEADLINE_SELECT, { count: "exact" });
+      if (source === "own") query = query.eq("owner_user_id", user.id);
+      if (scope === "firm" && managed) query = query.in("firm_id", managed.firmIds);
+      if (statusParam !== "all") query = query.eq("status", statusParam);
+      if (caseId) query = query.eq("case_request_id", caseId);
+      return query.order("due_date", { ascending: true }).limit(limit);
+    };
+    let read = await readRows(scope === "mine" ? "mine" : "table");
+    // my_deadlines() is not there yet (20270119_23): his own deadlines only.
+    if (scope === "mine" && (read.error?.code === "PGRST202" || read.error?.code === "42883")) read = await readRows("own");
+    const { data, error, count } = read;
 
     if (error) {
       console.error("[lawyer/deadlines GET] query failed:", error.message, error.code);
@@ -172,12 +221,22 @@ export async function GET(request: NextRequest) {
 
     const rows = (data ?? []) as DeadlineRow[];
     const { caseTitles, rules } = await hydrate(supabase, rows);
+    const names = await deadlineNames(rows, user.id);
     const dtos = rows.map((r) => {
       const rule = r.rule_id ? rules.get(r.rule_id) : undefined;
-      return toDto(r, r.case_request_id ? caseTitles.get(r.case_request_id) ?? null : null, rule?.titleAr ?? null, rule ? rule.verified : null);
+      const dto = toDto(r, r.case_request_id ? caseTitles.get(r.case_request_id) ?? null : null, rule?.titleAr ?? null, rule ? rule.verified : null);
+      return {
+        ...dto,
+        ownerName: r.owner_user_id === user.id ? null : names.get(r.owner_user_id) ?? null,
+        closedByName: dto.closedById ? names.get(dto.closedById) ?? null : null,
+      };
     });
 
-    return NextResponse.json({ data: dtos, total: count ?? dtos.length });
+    return NextResponse.json({
+      data: dtos,
+      total: count ?? dtos.length,
+      ...(managed ? { canSeeFirm: managed.firmIds.length > 0 } : {}),
+    });
   } catch (err) {
     console.error("[lawyer/deadlines GET] Unexpected error:", err);
     return NextResponse.json({ error: "خطأ غير متوقع" }, { status: 500 });
@@ -217,9 +276,6 @@ export async function POST(request: NextRequest) {
     // Art. 18: the deadline radar is a court tool; a legal consultant does not plead.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
-    // B-05: a firm role that does not open «جلسات المكتب» adds none of these rows.
-    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
-    if (firmRoleRefusal) return firmRoleRefusal;
     // Owner س٢١٢: court deadlines are «إدارة المكتب» — refused on the free side.
     const locked = await officePlanRefusal(supabase, "deadlines", auth.userType);
     if (locked) return locked;
@@ -257,6 +313,12 @@ export async function POST(request: NextRequest) {
       }
       caseFirmId = (caseRow as { firm_id: string | null }).firm_id;
     }
+
+    // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» adds none of these rows
+    // to a case of his firm, nor one on no case (it is the firm's row).
+    const workFirmId = caseRequestId ? caseFirmId : undefined;
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, workFirmId);
+    if (firmRoleRefusal) return firmRoleRefusal;
 
     // A-39: a deadline on a case follows the case's own firm; one with no
     // case keeps the caller's own (resolveCaseRowFirmId).

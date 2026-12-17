@@ -50,7 +50,8 @@ test("the snapshot is read only when it adds up; a legacy row has none", () => {
            vat_number: "300000000000003", scope: "firm", issuer_name: "مكتب" },
   });
   assert.deepEqual(snap, { rateBp: 1500, subtotalHalalas: 100000, vatHalalas: 15000, totalHalalas: 115000,
-                           vatNumber: "300000000000003", scope: "firm", issuerName: "مكتب" });
+                           vatNumber: "300000000000003", scope: "firm", issuerName: "مكتب",
+                           paidOnBehalfHalalas: 0, rechargedHalalas: 0 });
   assert.equal(readInvoiceVat({ client: "x" }), null);
   assert.equal(readInvoiceVat(null), null);
   assert.equal(readInvoiceVat({ vat: { rate_bp: 1500, subtotal_halalas: 1, vat_halalas: 1, total_halalas: 3 } }), null);

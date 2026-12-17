@@ -91,3 +91,13 @@ test("the vault read's error is returned; the assets' table missing or failing s
     assert.equal(out.error, null);
   }
 });
+
+test("W-11: the PDF letterhead and its margins; none set, or out of the limits, is «no margins»", async () => {
+  const read = async (asset: Record<string, unknown>) =>
+    (await readVaultForPrintWith(owner("office_admin"), fake({ data: [{ kind: "letterhead_pdf", path: pdfOf(FIRM), ...asset }], error: null }).deps)).pdf;
+  assert.deepEqual(await read({ margin_top_mm: 30, margin_bottom_mm: 20 }), { path: pdfOf(FIRM), margins: { topMm: 30, bottomMm: 20 } });
+  for (const asset of [{}, { margin_top_mm: null, margin_bottom_mm: null }, { margin_top_mm: 30, margin_bottom_mm: null }, { margin_top_mm: 900, margin_bottom_mm: 20 }]) {
+    assert.deepEqual(await read(asset), { path: pdfOf(FIRM), margins: null });
+  }
+  assert.equal(await read({ path: pdfOf(OTHER), margin_top_mm: 30, margin_bottom_mm: 20 }), null, "another office's folder");
+});

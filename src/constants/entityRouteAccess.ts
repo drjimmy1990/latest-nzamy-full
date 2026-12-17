@@ -97,24 +97,29 @@ const FIRM_LITIGATION_ROLES = ["managing_partner", "partner", "senior_lawyer", "
 // case pages is the database's answer (firm_case_scoped_member and the admin
 // setting firm_case_scope — src/lib/firm/firmCaseScope.ts): the secretary and,
 // by default, the compliance manager see only their assigned cases. The
-// trainee stays OUT of these pages on purpose: this list is also the SQL list
-// of who may hand a case to a guest (tracking_link_maker_ok, 20261025_32,
-// review 2026-10-25); he reads his assigned cases through the documents,
-// archive, hearings and tasks pages.
+// trainee stays OUT of this list on purpose: it is also the SQL list of who may
+// hand a case to a guest (tracking_link_maker_ok, 20261025_32, review
+// 2026-10-25) and who reads the shared thinking spaces. Owner v9 (16 Dec 2026),
+// rule ح٩: he opens the cases pages all the same (FIRM_CASE_PAGE_ROLES below),
+// where the database lists and opens only the cases assigned to him.
 /** The firm roles that open «قضايا المكتب» — also who reads colleagues' shared thinking spaces (ENH-15, thinkingSpace.ts). */
 export const FIRM_CASE_VIEW_ROLES = [...FIRM_LEGAL_ROLES, "legal_secretary", "compliance_manager"] as const;
+/** Who opens /dashboard/firm/cases and a case page: the list above, and the trainee for his assigned cases (rule ح٩). */
+export const FIRM_CASE_PAGE_ROLES = [...FIRM_CASE_VIEW_ROLES, "trainee"] as const;
 const FIRM_TEAM_ADMIN_ROLES = ["managing_partner", "office_admin", "hr_manager"] as const;
+/** Owner v9 (16 Dec 2026), rule ح٨: who opens the office log; what a line says is by role (src/lib/activity/firmActivityDetail.ts). Also the API's list. */
+export const FIRM_ACTIVITY_PAGE_ROLES = ["managing_partner", "partner", "senior_lawyer", "legal_secretary", "office_admin", "hr_manager", "compliance_manager"] as const;
 const FIRM_BILLING_ROLES = ["managing_partner", "partner", "finance_manager", "office_admin"] as const;
 
 export const FIRM_ROUTE_RULES: readonly Rule<AffiliationRole>[] = [
   { path: "/dashboard/firm", match: "exact", label: "لوحة المكتب", allowedRoles: ALL_FIRM_ROLES },
   { path: "/dashboard/firm/cases/assign", match: "prefix", label: "توزيع القضايا", allowedRoles: ["managing_partner", "partner", "senior_lawyer"] },
-  { path: "/dashboard/firm/cases", match: "prefix", label: "قضايا المكتب", allowedRoles: FIRM_CASE_VIEW_ROLES },
+  { path: "/dashboard/firm/cases", match: "prefix", label: "قضايا المكتب", allowedRoles: FIRM_CASE_PAGE_ROLES },
   // N3.11 — a read-only map of the same cases (RLS), so the same roles.
   { path: "/dashboard/firm/graph", match: "prefix", label: "خريطة قضايا المكتب", allowedRoles: FIRM_CASE_VIEW_ROLES },
   { path: "/dashboard/firm/hearings", match: "prefix", label: "جلسات المكتب", allowedRoles: [...FIRM_LITIGATION_ROLES, "trainee", "legal_secretary"] },
   { path: "/dashboard/firm/tasks", match: "prefix", label: "مهام الفريق", allowedRoles: [...FIRM_LEGAL_ROLES, "trainee", "legal_secretary"] },
-  { path: "/dashboard/firm/activity", match: "prefix", label: "سجل النشاط", allowedRoles: ["managing_partner", "partner", "senior_lawyer", "legal_secretary", "office_admin", "compliance_manager"] },
+  { path: "/dashboard/firm/activity", match: "prefix", label: "سجل النشاط", allowedRoles: FIRM_ACTIVITY_PAGE_ROLES },
   { path: "/dashboard/firm/contracts", match: "prefix", label: "العقود", allowedRoles: [...FIRM_LEGAL_ROLES, "legal_secretary"] },
   { path: "/dashboard/firm/templates", match: "prefix", label: "النماذج", allowedRoles: [...FIRM_LEGAL_ROLES, "trainee", "legal_secretary"] },
   { path: "/dashboard/firm/documents", match: "prefix", label: "المستندات", allowedRoles: [...FIRM_CASE_VIEW_ROLES, "trainee"] },

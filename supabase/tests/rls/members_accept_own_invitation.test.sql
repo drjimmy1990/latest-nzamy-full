@@ -391,6 +391,10 @@ end $$;
 do $$
 declare s text;
 begin
+  -- J declined in A2: the owner invites him again first (20270119_50 lets a
+  -- removed row go back to `invited` only).
+  update public.business_members set status = 'invited'
+   where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
   update public.business_members set status = 'suspended'
    where user_id = 'bbbbbbbb-0000-0000-0000-000000000002';
   begin

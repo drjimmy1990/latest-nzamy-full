@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { firmCourtWriteDecision, firmRoleMayWriteCourtRows, FIRM_COURT_WRITE_REFUSED_AR } from "./firmCourtWrites.ts";
+import { firmCourtWriteDecision, firmRoleMayWriteCourtRows, rolesForWork, FIRM_COURT_WRITE_REFUSED_AR } from "./firmCourtWrites.ts";
 
 const SRC = join(import.meta.dirname, "../..");
 const read = (p: string) => readFileSync(join(SRC, p), "utf8");
@@ -34,7 +34,20 @@ test("the route decision: admin, no membership, refused role, unreadable", () =>
   assert.match(FIRM_COURT_WRITE_REFUSED_AR, /دورك في المكتب/);
 });
 
-test("the three POST routes call the check after the case-worker gate", () => {
+test("owner v9, rule ح٢٣: the firm role rules the firm's own cases; a case outside the firm follows the member himself", () => {
+  const inFirm = [{ role: "external_of_counsel", firmId: "A" }];
+  assert.deepEqual(rolesForWork(inFirm, "A"), ["external_of_counsel"], "a case of his firm");
+  assert.deepEqual(rolesForWork(inFirm, null), [], "his own case, in no firm");
+  assert.deepEqual(rolesForWork(inFirm, undefined), ["external_of_counsel"], "a row on no case is his firm's");
+  const two = [{ role: "external_of_counsel", firmId: "A" }, { role: "lawyer", firmId: "B" }];
+  assert.deepEqual(rolesForWork(two, "B"), ["lawyer"], "the other firm's role does not follow him");
+  assert.equal(rolesForWork(null, null), null, "unreadable memberships stay unreadable");
+  assert.equal(firmCourtWriteDecision({ isAdmin: false, memberRoles: rolesForWork(inFirm, null) }), "allow");
+  assert.equal(firmCourtWriteDecision({ isAdmin: false, memberRoles: rolesForWork(inFirm, "A") }), "refuse");
+  assert.equal(firmCourtWriteDecision({ isAdmin: false, memberRoles: rolesForWork(null, null) }), "unavailable");
+});
+
+test("the three POST routes call the check after the case-worker gate, about the case the row is for", () => {
   for (const p of [
     "app/api/v1/lawyer/hearings/route.ts",
     "app/api/v1/lawyer/case-stages/[caseId]/route.ts",
@@ -42,7 +55,8 @@ test("the three POST routes call the check after the case-worker gate", () => {
   ]) {
     const src = read(p);
     const post = src.slice(src.indexOf("export async function POST"));
-    assert.match(post, /const firmRoleRefusal = await firmCourtWriteRefusal\(supabase, user\.id, auth\.userType\);\s*if \(firmRoleRefusal\) return firmRoleRefusal;/, p);
+    assert.match(post, /const firmRoleRefusal = await firmCourtWriteRefusal\(supabase, user\.id, auth\.userType, \w+(\.\w+)?\);\s*if \(firmRoleRefusal\) return firmRoleRefusal;/, p);
+    assert.ok(post.indexOf("firmCourtWriteRefusal") < post.indexOf(".insert("), `${p}: before the write`);
     assert.ok(post.indexOf("assertCaseWorker") < post.indexOf("firmCourtWriteRefusal"), `${p}: after assertCaseWorker`);
   }
 });
@@ -50,7 +64,7 @@ test("the three POST routes call the check after the case-worker gate", () => {
 test("both case pages hide the court writes for a refused firm role", () => {
   const lawyer = read("app/dashboard/lawyer/cases/[id]/page.tsx");
   assert.match(lawyer, /const courtWritesAllowed = courtToolsAllowed && firmRoleCourtOk;/);
-  assert.match(lawyer, /firmRoleMayWriteCourtRows\(user\.affiliation\?\.entityType === "firm" \? user\.affiliation\.role : null\)/);
+  assert.match(lawyer, /firmRoleMayWriteCourtRows\(caseFirmId && user\.affiliation\?\.entityType === "firm" \? user\.affiliation\.role : null\)/);
   const firm = read("app/dashboard/firm/cases/[id]/page.tsx");
   assert.match(firm, /const courtWritesAllowed = !user\.loading && user\.practiceKind !== "consultant"\s*&& \(user\.userType === "admin" \|\| firmRoleMayWriteCourtRows\(firmRole\)\);/);
   for (const label of ["إضافة جلسة", "إضافة درجة", "إضافة مهلة"]) {

@@ -11,6 +11,7 @@ import { citedStatus } from "@/lib/ai/citationStatus";
 import { citedByFilter, consultedByFilter, parsePreviewQuery, previewExcerpt } from "@/lib/ai/sourcePreview";
 import { apiSlug } from "@/utils/apiSlug";
 import { readViewerPresentation, sourcePreviewAllowedFor } from "@/lib/ai/answerPresentation";
+import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
 
 /**
  * GET /api/v1/ai/source-preview?kind=article|principle&id=<library id>
@@ -97,7 +98,7 @@ export async function GET(request: NextRequest) {
     // text of an article or a principle his practical answers cited — 404, as if not cited.
     // What the library's own assistant cited is the separate library item: only those runs
     // count for him, so the library's per-account lock below still applies.
-    const presentation = await readViewerPresentation(supabase, userId);
+    const presentation = await readViewerPresentation(supabase, userId, entityFullAnswersOf);
     if (!sourcePreviewAllowedFor(runs, presentation)) return NOT_FOUND();
     if (presentation === "practical") runs = runs.filter((r) => isLibraryAiTool(r.tool));
     // N11: the per-account lock only when every run that cited it is the

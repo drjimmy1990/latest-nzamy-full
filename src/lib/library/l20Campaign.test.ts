@@ -120,7 +120,7 @@ test("T-LIB30-04: an ordinary 100 % coupon row is still capped by its own max_di
   const row = {
     id: "c", code: "ANYCODE", discount_type: "percentage", discount_value: "100", min_order_amount: "0",
     eligible_user_types: [], max_uses: null, used_count: 0, valid_from: null, valid_until: null, active: true,
-    max_discount_pct: "25", excluded_kinds: [],
+    max_discount_pct: "25", excluded_kinds: ["topup", "service"],
   };
   const d = evaluateCoupon(row, { netHalalas: 119_900, kind: "library", userType: "lawyer", alreadyUsed: false, itemDiscounted: false, hasEarlierPaidOrder: false, itemId: "lib-m1", now: NOW });
   assert.deepEqual(d, { ok: true, discountHalalas: 29_975 });

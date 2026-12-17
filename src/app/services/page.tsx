@@ -110,8 +110,15 @@ const ALL_SERVICES = [
     title: "مراجعة مذكرات قانونية بين المحامين", titleEn: "Peer Legal Brief Review",
     desc: "راجع مذكراتك القانونية ودفوعك مع محامٍ متخصص في ذات المجال للتعزيز والتدقيق.",
     descEn: "Peer review of legal briefs and submissions with a specialist colleague.",
-    priceRef: "يبدأ من ٥٠٠ ر.س", priceRefEn: "Starts from 500 SAR",
+    // owner decision 8 (owner v9, 16 Dec 2026): no unified price — each lawyer
+    // prices his own review; the automatic review is a separate tool in «الصائغ»
+    priceRef: "بحسب تسعير كل محامٍ", priceRefEn: "Set by each lawyer",
     avgTime: "يوم", avgTimeEn: "1 Day", demand: "جديد",
+    tool: {
+      note: "مراجعة يقدّمها محامٍ زميل. للمراجعة الآلية استخدم أداة «الصائغ القانوني».",
+      noteEn: "Done by a fellow lawyer. For the automatic review, use the drafting tool.",
+      href: "/ai/draft?tab=review", label: "المراجعة الآلية", labelEn: "Automatic review",
+    },
   },
   {
     id: "srv-8", cat: "lawyer" as ServiceCat, icon: Gavel,
@@ -356,6 +363,14 @@ export default function ServicesMarketplacePage() {
                                     {isRTL ? srv.title : srv.titleEn}
                                   </h3>
                                   <p className={`text-xs flex-1 leading-relaxed mb-5 ${muted}`}>{isRTL ? srv.desc : srv.descEn}</p>
+                                  {srv.tool && (
+                                    <p className={`text-xs leading-relaxed mb-4 ${muted}`}>
+                                      {isRTL ? srv.tool.note : srv.tool.noteEn}{" "}
+                                      <Link href={srv.tool.href} className={`font-bold underline ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}>
+                                        {isRTL ? srv.tool.label : srv.tool.labelEn}
+                                      </Link>
+                                    </p>
+                                  )}
                                   <div className={`grid grid-cols-2 gap-2 p-3 rounded-xl border mb-4 ${isDark ? "bg-white/5 border-gray-800" : "bg-gray-50 border-gray-100"}`}>
                                     <div>
                                       <span className={`block text-[10px] ${muted}`}>{isRTL ? "مؤشر السعر" : "Est. Price"}</span>

@@ -1,16 +1,18 @@
 /**
- * partnerOpsNoticeText.ts — the in-app notice the super admins get when the
- * executive partner (partner_ops) moves money (owner package v4.5, file 01
- * §2–§3, TC-18): «تسجيل فوري في audit_log + إرسال تنبيه للمالك عند كل
- * استرداد أو رابط دفع».
+ * partnerOpsNoticeText.ts — the in-app notice the super admins get when another
+ * member of the team moves money (owner package v4.5, file 01 §2–§3, TC-18:
+ * «تسجيل فوري في audit_log + إرسال تنبيه للمالك عند كل استرداد أو رابط دفع»).
  *
- * Only partner_ops actions notify: a super admin's own action is not
- * reported back to him. The text is staff-facing (never a customer's), and
- * names the role in Arabic only.
+ * It was the executive partner's alone while only his role could do it. Owner v9
+ * (16 Dec 2026, OWN16-02) lets the super admin give «روابط السداد» to any member
+ * by name, so every role but the super admin's own notifies. The text is
+ * staff-facing (never a customer's), and names the role in Arabic only.
  *
- * Pure (one relative import), so `node --test` loads it.
+ * Pure (relative imports), so `node --test` loads it.
  */
 import { halalasAr } from "../payments/paymentLinks.ts";
+import { STAFF_ROLE_LABELS_AR } from "./staffManagement.ts";
+import { toStaffRole } from "./staffRoles.ts";
 
 export type PartnerMoneyAction =
   | { kind: "payment_link_created"; referenceCode: string | null; customerName: string | null; totalHalalas: number | null; testMode: boolean }
@@ -19,31 +21,16 @@ export type PartnerMoneyAction =
 
 export const PARTNER_ROLE_AR = "الشريك التنفيذي";
 
-/** Does this role's money action notify the super admins? partner_ops only. */
+/** Does this role's money action notify the super admins? Every known role but their own. */
 export function notifiesSuperAdmins(role: unknown): boolean {
-  return role === "partner_ops";
+  const known = toStaffRole(role);
+  return known !== null && known !== "super_admin";
 }
 
-/** The reason recorded automatically when a licence decision refunds an order. */
-export const LICENCE_REJECT_REFUND_REASON_AR = "رفض توثيق الرخصة";
-export const LICENCE_APPROVE_REFUND_REASON_AR = "اعتماد توثيق الرخصة مع باقة محجوزة لا تُفعَّل";
-
-/**
- * l21 fixer (review M1): a licence decision by partner_ops that refunds a
- * paid order (a founder seat or a held plan on rejection; a lower held plan
- * on approval) goes through the monitored refund path — the reason recorded
- * automatically and audited before money moves (refundCore `monitored`), and
- * the super admins notified after. null for every other role (unchanged).
- */
-export function licenceDecisionRefundMonitor(
-  role: unknown,
-  decision: "approve" | "reject",
-  typedReason: unknown,
-): { role: string; reason: string } | null {
-  if (!notifiesSuperAdmins(role)) return null;
-  const base = decision === "reject" ? LICENCE_REJECT_REFUND_REASON_AR : LICENCE_APPROVE_REFUND_REASON_AR;
-  const typed = typeof typedReason === "string" ? typedReason.replace(/\s+/g, " ").trim().slice(0, 300) : "";
-  return { role: "partner_ops", reason: typed ? `${base}: ${typed}` : base };
+/** Who did it, as the notice's title begins. */
+function actorAr(role: unknown): string {
+  const known = toStaffRole(role);
+  return known === null || known === "partner_ops" ? PARTNER_ROLE_AR : `عضو الفريق (${STAFF_ROLE_LABELS_AR[known]})`;
 }
 
 function amount(h: number | null): string {
@@ -55,23 +42,24 @@ function clip(text: string, max: number): string {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
-export function partnerMoneyNotice(action: PartnerMoneyAction): { title: string; body: string; href: string } {
+export function partnerMoneyNotice(action: PartnerMoneyAction, role: unknown = "partner_ops"): { title: string; body: string; href: string } {
+  const who = actorAr(role);
   switch (action.kind) {
     case "payment_link_created":
       return {
-        title: `${PARTNER_ROLE_AR} أنشأ رابط دفع ${action.referenceCode ?? ""}`.trim() + (action.testMode ? " (عملية تجريبية)" : ""),
+        title: `${who} أنشأ رابط دفع ${action.referenceCode ?? ""}`.trim() + (action.testMode ? " (عملية تجريبية)" : ""),
         body: `${clip(action.customerName ?? "—", 80)} — ${amount(action.totalHalalas)}`,
         href: "/dashboard/admin/payment-links",
       };
     case "payment_link_canceled":
       return {
-        title: `${PARTNER_ROLE_AR} ألغى رابط الدفع ${action.referenceCode ?? ""}`.trim(),
+        title: `${who} ألغى رابط الدفع ${action.referenceCode ?? ""}`.trim(),
         body: `المبلغ: ${amount(action.totalHalalas)}`,
         href: "/dashboard/admin/payment-links",
       };
     case "refund":
       return {
-        title: `${PARTNER_ROLE_AR} نفّذ استرداد دفعة`,
+        title: `${who} نفّذ استرداد دفعة`,
         body: [
           `العملية ${action.orderId.slice(0, 8)}`,
           action.totalHalalas === null ? null : amount(action.totalHalalas),

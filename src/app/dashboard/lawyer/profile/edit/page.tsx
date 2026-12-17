@@ -25,6 +25,7 @@ import {
 } from "@/lib/services/lawyerProfileFields";
 import { offPlatformContactIssue } from "@/lib/services/contactSanitizer";
 import { LICENCE_ACCEPT, validateLicenceUpload } from "@/lib/services/licenceUpload";
+import { LICENCE_REVIEW_SAVED_AR, LICENCE_REVIEW_WARNING_AR, licenceChanged } from "@/lib/licence/licenceChange";
 import { useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
 import { lawyerPriceRangeRows } from "@/components/consultation/consultationPrices";
 
@@ -237,6 +238,7 @@ export default function LawyerProfileEditPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [verification, setVerification] = useState<VerificationStatus | null>(null);
+  const [storedLicence, setStoredLicence] = useState("");
   // Source for the "اقترح رابطاً" button only — never written back.
   const [displayNameEn, setDisplayNameEn] = useState("");
   /*
@@ -355,6 +357,7 @@ export default function LawyerProfileEditPage() {
           languages: (r.languages && r.languages.length > 0 ? r.languages : ["ar"]).filter(isLanguageCode),
         });
         setVerification(r.verification_status ?? null);
+        setStoredLicence(r.license_number ?? "");
         setDisplayNameEn(res.profile?.display_name_en ?? "");
         // See the state's own comment: key PRESENCE, not value, is what
         // separates a migrated row (slug present, null or not) from one read
@@ -414,6 +417,8 @@ export default function LawyerProfileEditPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  const licenceGoesToReview = verification === "verified" && licenceChanged(storedLicence, form.license_number);
+
   const handleSave = async () => {
     if (!loaded || hasClientIssue) return; // belt and braces; the button is disabled too
     setSaving(true); setMsg(null); setSlugServerError(null);
@@ -455,7 +460,14 @@ export default function LawyerProfileEditPage() {
       }
       // Route the PATCH through the same api service used for the GET so auth /
       // base-url handling is consistent (never a raw fetch).
-      await apiMutate("/api/v1/profile", "PATCH", body);
+      const saved = await apiMutate<{ licenceReview?: boolean }>("/api/v1/profile", "PATCH", body);
+      if (saved?.licenceReview) {
+        // Rule ح٥: stay on the page — the licence image is uploaded here.
+        setMsg({ type: "ok", text: LICENCE_REVIEW_SAVED_AR });
+        setVerification("pending");
+        setStoredLicence(form.license_number);
+        return;
+      }
       setMsg({ type: "ok", text: "تم حفظ التعديلات بنجاح" });
       setTimeout(() => router.push("/dashboard/lawyer/profile"), 800);
     } catch (err) {
@@ -783,7 +795,11 @@ export default function LawyerProfileEditPage() {
             <input type="text" inputMode="decimal" dir="ltr" value={form.hourly_rate} onChange={(e) => set("hourly_rate", latinAmountInput(e.target.value))} className={input} /></div>
           )}
           <div><label className={label}>رقم الترخيص</label>
-            <input value={form.license_number} onChange={(e) => set("license_number", e.target.value)} className={input} placeholder="رقم ترخيص المحاماة" /></div>
+            <input value={form.license_number} onChange={(e) => set("license_number", e.target.value)} className={input} placeholder="رقم ترخيص المحاماة" />
+            {/* Owner v9, rule ح٥: a verified account goes back to review */}
+            {licenceGoesToReview && (
+              <p role="status" className={`mt-1.5 text-[11px] font-bold leading-relaxed ${isDark ? "text-amber-300" : "text-amber-700"}`}>{LICENCE_REVIEW_WARNING_AR}</p>
+            )}</div>
           <div><label className={label}>جهة الترخيص</label>
             <input value={form.bar_association} onChange={(e) => set("bar_association", e.target.value)} className={input} placeholder="الهيئة السعودية للمحامين" /></div>
         </div>

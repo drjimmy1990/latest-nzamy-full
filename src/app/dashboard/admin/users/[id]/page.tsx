@@ -1,6 +1,8 @@
 "use client";
 
 import TeamControls from "@/components/admin/TeamControls";
+import StaffAuthenticatorReset from "@/components/admin/StaffAuthenticatorReset";
+import EntityFullAnswersCard from "@/components/admin/EntityFullAnswersCard";
 import { motion } from "framer-motion";
 import { latinSignedIntegerInput } from "@/lib/forms/latinDigits";
 import { useState, useEffect, useCallback } from "react";
@@ -34,6 +36,7 @@ import { apiErrorText } from "@/lib/services/apiErrorText";
 import { cyclePrice, cycleUnitAr, subscriptionCycleAr } from "@/lib/payments/planRowPrice";
 import UserLibraryDevicesCard from "./UserLibraryDevicesCard";
 import AccountTypeConverterCard from "./AccountTypeConverterCard";
+import AccountControlCards from "./AccountControlCards";
 import ManualPhoneVerification from "./ManualPhoneVerification";
 import SignupDeliveryHistory from "./SignupDeliveryHistory";
 import { adminToast } from "@/components/admin/adminToast";
@@ -702,9 +705,11 @@ export default function UserProfilePage() {
   }, []);
 
   /* ── Fetch user data ───────────────────────────────────────────────────── */
-  const fetchUser = useCallback(async () => {
+  // `quiet`: re-read in place, so a card keeps its answer on screen (the
+  // ordinary read replaces the page with its skeleton).
+  const fetchUser = useCallback(async (quiet = false) => {
     if (!userId) return;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     setError(null);
     try {
       const res = await fetch(`/api/v1/admin/users/${userId}`);
@@ -712,7 +717,7 @@ export default function UserProfilePage() {
       if (!res.ok) throw new Error(json.error || "حدث خطأ");
       setUserData(json.data);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "حدث خطأ أثناء جلب البيانات");
+      if (!quiet) setError(err instanceof Error ? err.message : "حدث خطأ أثناء جلب البيانات");
     } finally {
       setLoading(false);
     }
@@ -1278,6 +1283,8 @@ export default function UserProfilePage() {
         <p className={`text-[12px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>الجوال والدخول والمكتبة والرصيد</p>
         <AccountFactsPanel phone={U.phone} facts={U.facts} variant="card" />
         {staffRole === "super_admin" && <TeamControls key={U.id} id={U.id} onDone={fetchUser} />}
+        {staffRole === "super_admin" && <StaffAuthenticatorReset key={`app-${U.id}`} id={U.id} />}
+        {canVerify && <EntityFullAnswersCard key={`level-${U.id}`} id={U.id} />}
         {staffRole === "super_admin" && <SignupDeliveryHistory key={U.id} id={U.id} />}
         {staffRole === "super_admin" && U.user_type !== "admin" && U.phone &&
           U.suspension?.suspended === false && U.facts && !U.facts.phoneVerifiedAt && (
@@ -1307,6 +1314,9 @@ export default function UserProfilePage() {
           </motion.div>
         ))}
       </div>
+
+      {/* Owner v9 OWN15-02 (release 30): activity label, grants, one history, team role, permanent deletion. */}
+      <AccountControlCards key={U.id} account={U} onChanged={() => void fetchUser(true)} />
 
       {/* Tabs */}
       <div className={`flex items-center gap-1 border-b ${isDark?"border-white/[0.06]":"border-slate-100"} pb-0.5`}>

@@ -11,6 +11,7 @@ import { COUPONS_UNAVAILABLE_AR, isFirstOrderCoupon, normalizeCouponCode, type C
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR } from "@/lib/payments/couponAttempts";
 import { COUPON_COLUMNS, alreadyUsed, hasEarlierPaidOrder } from "@/lib/payments/couponServer";
 import { findLibraryTrialCampaign } from "@/lib/library/libraryTrialCore";
+import { couponForAccount } from "@/lib/offers/couponForAccount";
 import {
   ACTIVATE_NOTE_AR,
   CODE_INVALID_AR,
@@ -167,7 +168,7 @@ export default async function RedeemPage({ searchParams }: { searchParams: Searc
   if (!dest) {
     const { data, error } = await admin.from("coupons").select(COUPON_COLUMNS).eq("code", code).maybeSingle();
     if (error) return <Notice title={COUPONS_UNAVAILABLE_AR} />;
-    const row = data as (CouponRow & { plan_granted?: unknown }) | null;
+    const row = couponForAccount(data as (CouponRow & { plan_granted?: unknown }) | null, user.id);
     const { data: profile, error: profileErr } = await admin.from("profiles").select("user_type").eq("id", user.id).maybeSingle();
     if (profileErr) return <Notice title={COUPONS_UNAVAILABLE_AR} />;
     const rawType = (profile as { user_type?: unknown } | null)?.user_type;

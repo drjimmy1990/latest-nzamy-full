@@ -27,7 +27,7 @@ test("«سؤال سريع»: practical → plain text, no «المصادر», no
   assert.match(src, /\{practical \? \(\s*<p className=\{`whitespace-pre-wrap /, "the practical answer is plain text, no chips");
   assert.match(src, /const cites = practical \? \[\] : asCitations\(run\.citations\);/, "«المصادر» (cites.length > 0) only for a full answer");
   assert.match(src, /<PracticalInvitation tool="quick-answer" question=\{askedQuestion\} runId=\{run\.runId\} isDark=\{isDark\} \/>/);
-  assert.match(src, /answerPresentationFor\(user\.userType\) === "full"/, "the promise line follows the account type");
+  assert.match(src, /answerPresentationFor\(user\.userType\) === "full" \|\| level\?\.level === "full"/, "the promise line follows the account type, and the team's mark on his entity (OWN16-23)");
   const promises = src.match(/مع رابط كل نص/g) ?? [];
   assert.equal(promises.length, 1, "the link promise is left only in the professional's line");
   assert.doesNotMatch(src, /مع رابط كل نص\. لم يُتح بعد لحسابك/, "the «قريباً» box promises no links");

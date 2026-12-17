@@ -39,9 +39,9 @@ test("firm items follow the firm route rules of the session role", () => {
   assert.deepEqual(ids({ scope: "firm", firmRole: "managing_partner", canAddCase: true }), ["case", "hearing", "client", "task", "deadline", "note", "ledger"]);
   // legal_consultant: cases and tasks yes, hearings (Art. 18) no; this role may not add a case.
   assert.deepEqual(ids({ scope: "firm", firmRole: "legal_consultant", canAddCase: false }), ["client", "task", "note", "ledger"]);
-  // a trainee may open the firm diary (hearings) and tasks, not clients — nor the
-  // firm case files, so no ledger entry (it belongs to a case).
-  assert.deepEqual(ids({ scope: "firm", firmRole: "trainee", canAddCase: false }), ["hearing", "task", "deadline", "note"]);
+  // a trainee may open the firm diary (hearings) and tasks, not clients; a ledger
+  // entry belongs to a case, and he opens the ones assigned to him (owner v9, rule ح٩).
+  assert.deepEqual(ids({ scope: "firm", firmRole: "trainee", canAddCase: false }), ["hearing", "task", "deadline", "note", "ledger"]);
   // finance: clients, and a note — the wall is on the firm dashboard every role opens.
   assert.deepEqual(ids({ scope: "firm", firmRole: "finance_manager", canAddCase: false }), ["client", "note"]);
 });

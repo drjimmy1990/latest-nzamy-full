@@ -112,6 +112,7 @@ import { redeemDoneAr } from "./freeActivationView.ts";
 import { ALREADY_REDEEMED_CODE, alreadyRedeemedBody, readOwnRedemption, usedInOrderBody } from "./ownRedemption.ts";
 import { supersedeAfterActivation } from "./supersedeAfterActivation.ts";
 import type { MoyasarClient } from "./moyasarClient.ts";
+import { couponForAccount } from "../offers/couponForAccount.ts";
 import {
   LIBRARY_TRIAL_BILLING,
   findLibraryTrialCampaign,
@@ -398,7 +399,7 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
     if (!isMissingPaymentsObject(error.code)) console.error("[coupons/redeem] reading the coupon failed:", error.code);
     return fail(503, REDEEM_UNAVAILABLE_AR);
   }
-  const row = data as CouponRedeemRow | null;
+  const row = couponForAccount(data as CouponRedeemRow | null, input.userId); // a code given to chosen accounts is unknown to any other
   // not a campaign's code and not a row of public.coupons: unknown
   if (!row) return fail(400, COUPON_INVALID_AR);
   // D3 (owner emergency package 2026-12-07): HIS earlier activation of this

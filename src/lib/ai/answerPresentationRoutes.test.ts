@@ -39,19 +39,19 @@ const LEAK = /\[S\d|【S|rent__art|\/laws\/|\/precedents\/|مبدأ ٤/;
 test("POST /api/v1/ai/runs: the fast reply goes through presentRunFor with the caller's type and the tool asked", () => {
   const src = read("ai/runs/route.ts");
   assert.match(src, /from "@\/lib\/ai\/answerPresentation"/);
-  assert.match(src, /presentRunFor\(reply\.body, requestedTool\(body\), answerPresentationFor\(userType\)\)/);
+  assert.match(src, /presentRunFor\(reply\.body, requestedTool\(body\), presentation\)/);
   assert.match(src, /NextResponse\.json\(presented, \{ status: reply\.status/);
 });
 
 test("GET /api/v1/ai/runs, /runs/<id> and «سجلّي» read the viewer's presentation and strip every row", () => {
   const list = read("ai/runs/route.ts");
-  assert.match(list, /readViewerPresentation\(supabase, auth\.user\.id\)/);
+  assert.match(list, /readViewerPresentation\(supabase, auth\.user\.id, entityFullAnswersOf\)/);
   assert.match(list, /runForViewer\(presentRunFor\(r, r\.tool, presentation\), isAdmin\)/);
   const one = read("ai/runs/[id]/route.ts");
-  assert.match(one, /readViewerPresentation\(supabase, auth\.user\.id\)/);
+  assert.match(one, /readViewerPresentation\(supabase, auth\.user\.id, entityFullAnswersOf\)/);
   assert.match(one, /presentRunFor\(data, data\.tool, presentation\)/);
   const history = read("ai/history/route.ts");
-  assert.match(history, /readViewerPresentation\(supabase, userId\)/);
+  assert.match(history, /readViewerPresentation\(supabase, userId, entityFullAnswersOf\)/);
   assert.match(history, /presentRunFor\(r, r\.tool, presentation\)/);
 });
 
@@ -110,7 +110,7 @@ test("a fast POST reply body for an individual: no citations, no markers; a job'
 test("the external API (MCP server / Word add-in): GET /ext/ai/runs/<id> strips by the token owner's type; POST never returns output", () => {
   const one = read("ext/ai/runs/[id]/route.ts");
   assert.match(one, /from "@\/lib\/ai\/answerPresentation"/);
-  assert.match(one, /readViewerPresentation\(admin, caller\.userId\)/);
+  assert.match(one, /readViewerPresentation\(admin, caller\.userId, entityFullAnswersOf\)/);
   assert.match(one, /presentRunFor\(toExtRunResponse\(data as ExtRunRow, rid\), row\.tool, presentation\)/);
   // POST's reply is built by toExtStartReply: run id, status and points only — no output, no citations.
   const start = toExtStartReply({ status: 200, body: { runId: "r-1", status: "succeeded", output: OLD_ROW().output, citations: OLD_ROW().citations } }, "q-1");
@@ -127,7 +127,7 @@ test("the external run reply of an individual's stored run carries no sources; a
 
 test("the citation sheet (source-preview): a practical viewer is answered 404 for a text his practical answers cited", () => {
   const src = read("ai/source-preview/route.ts");
-  assert.match(src, /const presentation = await readViewerPresentation\(supabase, userId\);/);
+  assert.match(src, /const presentation = await readViewerPresentation\(supabase, userId, entityFullAnswersOf\);/);
   assert.match(src, /if \(!sourcePreviewAllowedFor\(runs, presentation\)\) return NOT_FOUND\(\);/);
   // Only the library assistant's runs count for him, so the library's per-account lock still applies.
   assert.match(src, /if \(presentation === "practical"\) runs = runs\.filter\(\(r\) => isLibraryAiTool\(r\.tool\)\);/);
@@ -137,9 +137,9 @@ test("the citation sheet (source-preview): a practical viewer is answered 404 fo
 
 test("the waiting screen: both progress reads pass their reply through progressBodyFor (his own run only)", () => {
   const byKey = read("ai/runs/progress/route.ts");
-  assert.match(byKey, /progressBodyFor\(admin, auth\.user\.id, reply\.body\.runId, reply\.body\)/);
+  assert.match(byKey, /progressBodyFor\(admin, auth\.user\.id, reply\.body\.runId, reply\.body, entityFullAnswersOf\)/);
   const byId = read("ai/runs/[id]/events/route.ts");
-  assert.match(byId, /progressBodyFor\(supabase, auth\.user\.id, id, reply\.body\)/);
+  assert.match(byId, /progressBodyFor\(supabase, auth\.user\.id, id, reply\.body, entityFullAnswersOf\)/);
 });
 
 test("the fast reply carries sources only in `output` and `citations`, the two keys the strip handles", () => {

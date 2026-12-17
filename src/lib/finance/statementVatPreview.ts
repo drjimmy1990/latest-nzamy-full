@@ -25,13 +25,17 @@ export type StatementConvertPreview =
 export const ISSUER_VAT_INVALID_AR = "لن يصدر البيان: الرقم الضريبي المسجّل لجهة الإصدار غير صحيح. صحّحه أولاً.";
 export const ISSUER_VAT_UNREAD_AR = "تعذّرت قراءة بيانات الضريبة لجهة الإصدار، فلا يصدر البيان الآن. حاول مرة أخرى بعد قليل.";
 
-export function statementConvertPreview(totalHalalas: number, issuer: IssuerReadLike): StatementConvertPreview {
+/**
+ * `onBehalfHalalas` (owner v9, rule ح٢): the part of the total paid in the
+ * client's own name; it is owed, and stays outside the taxable amount.
+ */
+export function statementConvertPreview(totalHalalas: number, issuer: IssuerReadLike, onBehalfHalalas = 0): StatementConvertPreview {
   if (issuer.status === "loading") return { kind: "wait" };
   if (issuer.status !== "ready") {
     return { kind: "blocked", message: issuer.message && issuer.message.trim() ? issuer.message : ISSUER_VAT_UNREAD_AR };
   }
   if (issuer.state === "invalid") return { kind: "blocked", message: ISSUER_VAT_INVALID_AR };
   const registered = issuer.state === "registered";
-  const a = computeInvoiceVat(totalHalalas, registered);
-  return { kind: "ready", registered, subtotalHalalas: a.subtotalHalalas, vatHalalas: a.vatHalalas, totalHalalas: a.totalHalalas };
+  const a = computeInvoiceVat(totalHalalas - onBehalfHalalas, registered);
+  return { kind: "ready", registered, subtotalHalalas: a.subtotalHalalas, vatHalalas: a.vatHalalas, totalHalalas: a.totalHalalas + onBehalfHalalas };
 }

@@ -3,6 +3,7 @@ import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { describeActivityEvent } from "@/lib/events";
 import { hydrateAuthorNames, type CaseNoteRow } from "@/app/api/v1/cases/[id]/notes/_shared";
 import { keepFirmMemberEvents, membershipKey } from "@/lib/activity/officeActivityScope";
+import { seesActivityDetail } from "@/lib/activity/firmActivityDetail";
 
 /**
  * GET /api/v1/lawyer/activity/office[?actor=<uuid>&before=<ISO>]
@@ -12,6 +13,9 @@ import { keepFirmMemberEvents, membershipKey } from "@/lib/activity/officeActivi
  * caller is an ACTIVE member of. /api/v1/firm/activity is not reused: it
  * resolves the firm from firm_profiles.owner_user_id, so it serves the firm
  * account only, not a lawyer or assistant who belongs to a firm.
+ *
+ * Owner v9 (16 Dec 2026), rule ح٨: a line shows here only when the reader's
+ * role in that firm reads it in full (firmActivityDetail.ts; RLS 20270119_21).
  *
  * Session client: activity_events' own policy (can_access_case_row(owner,
  * firm)) already limits rows to the caller's active firms; the membership
@@ -26,6 +30,7 @@ interface Row {
   id: number;
   kind: string;
   firm_id: string | null;
+  owner_user_id: string | null;
   actor_user_id: string | null;
   actor_name: string | null;
   case_request_id: string | null;
@@ -41,14 +46,15 @@ export async function GET(request: NextRequest) {
 
     const { data: memberships, error: memberError } = await supabase
       .from("firm_members")
-      .select("firm_id")
+      .select("firm_id, role")
       .eq("user_id", user.id)
       .eq("status", "active");
     if (memberError) {
       console.error("[lawyer/activity/office] membership read failed:", memberError.message, memberError.code);
       return NextResponse.json({ error: "تعذّر التحقق من عضويتك في المكتب." }, { status: 500 });
     }
-    const firmIds = [...new Set(((memberships ?? []) as Array<{ firm_id: string }>).map((m) => m.firm_id))];
+    const myRoles = new Map(((memberships ?? []) as Array<{ firm_id: string; role: string }>).map((m) => [m.firm_id, m.role]));
+    const firmIds = [...myRoles.keys()];
     if (firmIds.length === 0) return NextResponse.json({ member: false, members: [], data: [], nextCursor: null });
 
     // Only events whose ACTOR is an active member of the event's OWN firm. The
@@ -76,7 +82,7 @@ export async function GET(request: NextRequest) {
 
     let query = supabase
       .from("activity_events")
-      .select("id, kind, firm_id, actor_user_id, actor_name, case_request_id, payload, created_at")
+      .select("id, kind, firm_id, owner_user_id, actor_user_id, actor_name, case_request_id, payload, created_at")
       .in("firm_id", firmIds)
       .in("actor_user_id", memberIds);
     if (actor && UUID_RE.test(actor)) query = query.eq("actor_user_id", actor);
@@ -88,7 +94,17 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "تعذّر تحميل نشاط المكتب." }, { status: 500 });
     }
     const page = (data ?? []) as Row[];
-    const rows = keepFirmMemberEvents(page, activePairs);
+    const caseIds = [...new Set(page.map((r) => r.case_request_id).filter((v): v is string => !!v))];
+    const readable = new Set<string>();
+    if (caseIds.length > 0) {
+      const { data: cases, error: casesError } = await supabase.from("service_requests").select("id").in("id", caseIds);
+      // A failed read opens no case: those lines are left out.
+      if (casesError) console.error("[lawyer/activity/office] case access read failed:", casesError.message, casesError.code);
+      for (const c of (cases ?? []) as Array<{ id: string }>) readable.add(c.id);
+    }
+    const rows = keepFirmMemberEvents(page, activePairs).filter((r) =>
+      seesActivityDetail({ uid: user.id, isOwner: false, role: myRoles.get(r.firm_id ?? "") ?? null, readableCaseIds: readable }, r),
+    );
     // Names for the rows AND for the «حسب العضو» filter (owner §٤٥ axis 4).
     const names = await hydrateAuthorNames(memberIds.map((id) => ({ author_user_id: id })) as unknown as CaseNoteRow[]);
 

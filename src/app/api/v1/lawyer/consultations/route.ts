@@ -1,5 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { consultationsOrFilter, sharedConsultationRequestIds } from "@/lib/firm/consultationPrivacy";
 import { CONSULTATION_STATUSES, isConsultationStatus } from "@/lib/services/consultationVocabulary";
 import { CONSULTATION_SELECT, hydrateConsultations, toConsultationDto, type ConsultationRow } from "./_shared";
 import { withWalkInClients } from "./_walkInClient";
@@ -9,9 +10,11 @@ import { withWalkInClients } from "./_walkInClient";
  *
  * Backed by `public.consultations` (20260905_phase3_consultations_and_contracts.sql),
  * born automatically with its `service_requests` row (a trigger — see the
- * migration DECISION 2). RLS ("consultations select") already scopes this to
- * rows the caller is a participant of (owner or active firm member via
- * `can_access_case_row`) — this route adds no extra filtering beyond status.
+ * migration DECISION 2).
+ *
+ * Owner v9 (16 Dec 2026), rule ح٦: a firm member lists HIS consultations, and
+ * a colleague's only when it was shared with him or a task on it was handed to
+ * him (src/lib/firm/consultationPrivacy.ts; RLS 20270119_20 says the same).
  */
 
 /**
@@ -23,7 +26,7 @@ export async function GET(request: NextRequest) {
   try {
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
-    const { supabase } = auth;
+    const { user, supabase } = auth;
 
     const { searchParams } = new URL(request.url);
     const statusParam = searchParams.get("status") || "all";
@@ -37,7 +40,8 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    let query = supabase.from("consultations").select(CONSULTATION_SELECT, { count: "exact" });
+    let query = supabase.from("consultations").select(CONSULTATION_SELECT, { count: "exact" })
+      .or(consultationsOrFilter(user.id, await sharedConsultationRequestIds(supabase, user.id)));
     if (statusParam !== "all") query = query.eq("status", statusParam);
 
     const { data, error, count } = await query.order("created_at", { ascending: false }).limit(limit);

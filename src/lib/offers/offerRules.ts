@@ -35,8 +35,11 @@ import type { FounderWindowState } from "../pricing/campaigns.ts";
  * ever a guest (audienceKeyFor never answers it); a guest offer is for every
  * visitor, so its verification is "any" (offerInputToColumns, and a CHECK in
  * 20261201_20).
+ * `provider`, `micro`, `government`, `ngo` (owner v9 OWN16-04, 16 Dec 2026):
+ * the remaining account types — they see the popup only when an active offer
+ * names them (20270119_30 lets the table store them).
  */
-export const OFFER_AUDIENCE_KEYS = ["lawyer", "consultant", "firm", "individual", "corporate", "guest"] as const;
+export const OFFER_AUDIENCE_KEYS = ["lawyer", "consultant", "firm", "individual", "corporate", "provider", "micro", "government", "ngo", "guest"] as const;
 export type OfferAudienceKey = (typeof OFFER_AUDIENCE_KEYS)[number];
 
 export const OFFER_AUDIENCE_LABELS_AR: Readonly<Record<OfferAudienceKey, string>> = Object.freeze({
@@ -45,8 +48,25 @@ export const OFFER_AUDIENCE_LABELS_AR: Readonly<Record<OfferAudienceKey, string>
   firm: "مكتب محاماة",
   individual: "فرد",
   corporate: "منشأة",
+  provider: "مزوّد خدمة",
+  micro: "منشأة صغيرة",
+  government: "جهة حكومية",
+  ngo: "جمعية خيرية",
   guest: "زائر غير مسجّل",
 });
+
+/**
+ * Owner v9 OWN16-04 (16 Dec 2026): the audience of an offer for CHOSEN ACCOUNTS
+ * («منحة من الإدارة»). It is no account type: audienceKeyFor never answers it
+ * and the ordinary form cannot pick it, so such an offer matches nobody by
+ * type — only the accounts listed in offer_targets (20270119_30) reach it.
+ * Its rules are ./targetedOffers.ts.
+ */
+export const ACCOUNTS_AUDIENCE = "accounts";
+
+export function isTargetedOffer(row: { audience_account_types?: readonly string[] | null }): boolean {
+  return Array.isArray(row.audience_account_types) && row.audience_account_types.includes(ACCOUNTS_AUDIENCE);
+}
 
 /** l11 O17: the visitor's audience key (never a signed-in account's). */
 export const GUEST_AUDIENCE: OfferAudienceKey = "guest";
@@ -148,7 +168,7 @@ const parseMs = (iso: string | null | undefined): number | null => {
 
 /**
  * profiles.user_type (+ lawyer_profiles.practice_kind) → the audience key, or
- * null for an account type no offer can target (admin, provider, …).
+ * null for an account no offer can target (admin, no type).
  */
 export function audienceKeyFor(userType: unknown, practiceKind: unknown): OfferAudienceKey | null {
   switch (userType) {
@@ -160,6 +180,11 @@ export function audienceKeyFor(userType: unknown, practiceKind: unknown): OfferA
       return "individual";
     case "corporate":
       return "corporate";
+    case "provider":
+    case "micro":
+    case "government":
+    case "ngo":
+      return userType;
     default:
       return null;
   }
@@ -359,6 +384,32 @@ export interface OfferCardDto {
    * bought and the general ones (offersForItem).
    */
   planRef: string | null;
+  /** «منحة من الإدارة» (./targetedOffers.ts): what this account was given; absent or null for an ordinary offer. */
+  gift?: OfferGift | null;
+}
+
+export const OFFER_GIFT_KINDS = ["none", "library_days", "points", "coupon"] as const;
+export type OfferGiftKind = (typeof OFFER_GIFT_KINDS)[number];
+
+/** What a management offer gives. `none`: a special offer with its link only. */
+export interface OfferGift {
+  kind: OfferGiftKind;
+  /** «أيام إضافية في المكتبة القانونية: ١٥ يومًا» — null for `none`. */
+  lineAr: string | null;
+  /** Taken with one click (POST /api/v1/offers/[id]/claim); a coupon is activated on its own page instead. */
+  claimable: boolean;
+  /** The account's own code, for a coupon. */
+  code: string | null;
+}
+
+function giftFromApi(v: unknown): OfferGift | null {
+  if (!isObject(v) || !(OFFER_GIFT_KINDS as readonly unknown[]).includes(v.kind)) return null;
+  return {
+    kind: v.kind as OfferGiftKind,
+    lineAr: typeof v.lineAr === "string" && v.lineAr.trim() ? v.lineAr : null,
+    claimable: v.claimable === true && (v.kind === "library_days" || v.kind === "points"),
+    code: typeof v.code === "string" && v.code ? v.code : null,
+  };
 }
 
 /** offers_plan_ref_check (20261128_50): a price-book id. */
@@ -423,6 +474,8 @@ export async function offerCardsWithFounderSeats(
 export interface OffersReply {
   offers: OfferCardDto[];
   popupId: string | null;
+  /** The management grant to show once (./targetedOffers.ts), before any ordinary popup. */
+  giftPopupId?: string | null;
   /** Changes with every sign-in: the popup's "not again in this session" key. */
   sessionKey: string | null;
 }
@@ -447,6 +500,7 @@ function cardFromApi(v: unknown): OfferCardDto | null {
     seatsTotal: isCount(seatsTotal) ? seatsTotal : null,
     endsAt: typeof endsAt === "string" && parseMs(endsAt) !== null ? endsAt : null,
     planRef: typeof planRef === "string" && PLAN_REF_RE.test(planRef) ? planRef : null,
+    gift: giftFromApi(v.gift),
   };
 }
 
@@ -455,8 +509,9 @@ export function offersFromApi(body: unknown): OffersReply | null {
   if (!isObject(body) || !Array.isArray(body.offers)) return null;
   const offers = body.offers.map(cardFromApi).filter((c): c is OfferCardDto => c !== null);
   const popupId = typeof body.popupId === "string" && offers.some((o) => o.id === body.popupId) ? body.popupId : null;
+  const giftPopupId = offers.some((o) => o.id === body.giftPopupId && o.gift) ? (body.giftPopupId as string) : null;
   const sessionKey = typeof body.sessionKey === "string" && body.sessionKey ? body.sessionKey : null;
-  return { offers, popupId, sessionKey };
+  return { offers, popupId, giftPopupId, sessionKey };
 }
 
 /** The popup's sessionStorage key: one per sign-in (owner: never again in the same session). */
@@ -542,6 +597,16 @@ export const FOUNDER_LOCKED_AR =
 /** The admin list's audience line for the founder offer (its stored value is 'verified'). */
 export const FOUNDER_AUDIENCE_NOTE_AR = "الموثَّقون ومن ينتظر توثيق رخصته";
 
+/** What an offer for chosen accounts refuses to change: who gets it, what it gives and until when (the accounts were told). */
+export const TARGETED_LOCKED_AR =
+  "هذا العرض لحسابات محددة: حساباته وما يمنحه ومدته ورابطه ثابتة، ويُعدَّل عنوانه ونصه وصورته وأولويته وحالته فقط.";
+
+/** The table refused a value: before 20270119_30 runs it knows no provider, small business, government body or charity. */
+export const OFFER_VALUE_REFUSED_AR =
+  "قيمة غير مقبولة في أحد الحقول. إن اخترت مزوّد خدمة أو منشأة صغيرة أو جهة حكومية أو جمعية، فعروض هذه الحسابات لم تُفعَّل بعد.";
+
+const LOCKED_ON_TARGETED = ["audience", "verification", "excludeBuyers", "planRef", "seatsTotal", "seatsUsed", "startsAt", "endsAt", "ctaHref", "returnMinutes"] as const;
+
 const LOCKED_ON_CAMPAIGN = ["audience", "verification", "excludeBuyers", "planRef", "seatsTotal", "seatsUsed"] as const;
 
 function text(v: unknown, max: number, label: string, required: boolean): string | OfferInputResult {
@@ -587,6 +652,7 @@ export function offerInputToColumns(
   const has = (k: string) => Object.hasOwn(body, k);
 
   if (existing?.campaign_id && LOCKED_ON_CAMPAIGN.some((k) => has(k))) return BAD(FOUNDER_LOCKED_AR);
+  if (existing && isTargetedOffer(existing) && LOCKED_ON_TARGETED.some((k) => has(k))) return BAD(TARGETED_LOCKED_AR);
   if (has("campaignId") || has("slug") || has("requiresInviteCode")) return BAD("حقل غير قابل للتعديل");
 
   if (create || has("title")) {

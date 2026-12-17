@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { BrandingFields, BrandingScope } from "@/lib/branding/brandingVault";
 import type { LetterheadPermissions } from "@/lib/branding/firmLetterheadPermissions";
+import type { PdfMargins } from "@/lib/branding/letterheadMargins";
 import { buildLetterheadIdentity, letterheadOrigin, type BrandingResponse, type LetterheadIdentity } from "@/lib/branding/letterheadIdentity";
 
 export interface LetterheadData extends BrandingResponse {
@@ -21,8 +22,10 @@ export interface LetterheadData extends BrandingResponse {
   permissions?: LetterheadPermissions;
   /** q345: the office's Word template (signed, 10 minutes), or null when none. */
   letterheadDocxUrl?: string | null;
-  /** q345: the office uploaded a full-page PDF letterhead, which is never merged. */
+  /** q345: the office uploaded a full-page PDF letterhead. */
   hasLetterheadPdf?: boolean;
+  /** W-11: its margins (null = not set, so it is not used) and whether the server can print on it now. */
+  letterheadPdf?: { margins: PdfMargins | null; ready: boolean } | null;
 }
 
 export type LetterheadState =

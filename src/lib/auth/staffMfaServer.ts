@@ -158,14 +158,18 @@ export async function recordStaffLogin(input: {
   }
 }
 
-/** A plain e-mail to the staff member about a security change on the account. */
+/**
+ * A plain e-mail to the staff member about a security change on the account.
+ * Release 30 (review M-1): says whether it left, and may carry one button.
+ */
 export async function sendStaffSecurityNotice(
   email: string | null | undefined,
   heading: string,
   paragraph: string,
-): Promise<void> {
+  action?: { label: string; href: string | null } | null,
+): Promise<"sent" | "not_sent"> {
   const to = realEmailOrNull(email);
-  if (!to) return;
+  if (!to) return "not_sent";
   try {
     let device = "جهاز غير معروف";
     let ip: string | null = null;
@@ -179,7 +183,8 @@ export async function sendStaffSecurityNotice(
     }
     const { html, text } = renderEmailAr({
       heading,
-      paragraphs: [paragraph, "إن لم تكن أنت فغيّر كلمة المرور فوراً وأبلغ مسؤول المنصة."],
+      paragraphs: action ? [paragraph] : [paragraph, "إن لم تكن أنت فغيّر كلمة المرور فوراً وأبلغ مسؤول المنصة."],
+      action: action?.href ? { label: action.label, href: action.href } : null,
       details: [
         ["الوقت (الرياض)", riyadhTime(new Date())],
         ["الجهاز التقريبي", device],
@@ -187,8 +192,10 @@ export async function sendStaffSecurityNotice(
       ],
       footer: ["أُرسلت هذه الرسالة تلقائياً لأن الحساب حساب إدارة."],
     });
-    await sendEmail({ to, subject: heading, text, html, tag: "admin_mfa_change" });
+    const sent = await sendEmail({ to, subject: heading, text, html, tag: "admin_mfa_change" });
+    return sent === "sent" || sent === "sunk" ? "sent" : "not_sent";
   } catch (err) {
     console.error(`${LOG} security notice threw:`, err instanceof Error ? err.message : err);
+    return "not_sent";
   }
 }
