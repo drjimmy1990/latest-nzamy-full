@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePaymentsStatus } from "@/hooks/usePaymentsStatus";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { useTopupOffers } from "@/hooks/useTopupOffers";
+import { useFounderPlanStatus } from "@/hooks/useFounderPlanStatus";
 import { useUser } from "@/hooks/useUser";
 import { createClient } from "@/lib/supabase/client";
 import { isSupabaseMode } from "@/lib/services/api";
@@ -41,6 +42,8 @@ export function useIndividualTopup(): IndividualTopupView {
   const quickAnswerUsable = useToolUsable("quick-answer");
   // owner v9 (16 Dec 2026): the packs' live bonus, and the yearly subscriber's discount
   const offers = useTopupOffers();
+  // release 30: a client founder's 15 % when it is the bigger one
+  const { discountBps } = useFounderPlanStatus();
   const individual = !user.loading && user.isLoggedIn && individualTopupFor(user.userType);
   const userId = user.userId ?? null;
   const [indAi, setIndAi] = useState<{ userId: string; active: boolean; yearly: boolean } | null>(null);
@@ -66,7 +69,7 @@ export function useIndividualTopup(): IndividualTopupView {
     };
   }, [individual, userId]);
 
-  const buttons = individualTopupButtons(payments, true, offers, indAi?.userId === userId && indAi?.yearly === true);
+  const buttons = individualTopupButtons(payments, true, offers, indAi?.userId === userId && indAi?.yearly === true, discountBps);
   const state: IndividualTopupCardState = !isSupabaseMode
     ? "hidden"
     : individualTopupCardState({
