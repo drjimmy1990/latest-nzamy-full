@@ -22,7 +22,7 @@
  */
 
 import { orderLabelWithPointsAr, sellableItem } from "./catalog.ts";
-import { FOUNDER_PENDING_REASON, LICENCE_PENDING_REASON, fulfilmentNoticeAr } from "./fulfillDecision.ts";
+import { FOUNDER_PENDING_REASON, LICENCE_PENDING_REASON, LICENCE_REJECTED_REASON, fulfilmentNoticeAr } from "./fulfillDecision.ts";
 import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
 import { founderPlanStatusAr } from "../membership/founderCampaigns.ts";
 import { FOUNDER_BENEFITS } from "../pricing/founderCard.ts";
@@ -155,6 +155,11 @@ export function paymentResultView(result: ResultInput, order: ResultOrder): Resu
       }
       if (result.reason === "already_entitled") {
         const n = notice(true);
+        return { tone: "review", title: n.title, body: n.body, receiptHref: receiptHrefFor(order), refresh: false, contact: false };
+      }
+      // release 30 (review L-3): a plan whose licence was refused — owed back in full
+      if (result.reason === LICENCE_REJECTED_REASON) {
+        const n = fulfilmentNoticeAr({ kind: noticeKind(order.kind), labelAr: labelOf(order), receiptNumber, alreadyEntitled: true, licenceRejected: true });
         return { tone: "review", title: n.title, body: n.body, receiptHref: receiptHrefFor(order), refresh: false, contact: false };
       }
       if (result.reason === "order_refunded") {

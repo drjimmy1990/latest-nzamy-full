@@ -1,4 +1,8 @@
 import { requireStaff } from "@/lib/access-control";
+import { siteLink } from "@/lib/email/sendEmail";
+import { FORGOT_PASSWORD_PATH } from "@/lib/auth/passwordRecovery";
+import { realEmailOrNull } from "@/lib/auth/noEmail";
+import { newRandomPassword } from "@/lib/auth/randomPassword";
 import { isUuid } from "@/lib/admin/viewAsCore";
 import { RESET_ANSWER, parseResetReason, resetAuthenticatorWith } from "@/lib/auth/authenticatorReset";
 import { ownerTotpRefusal } from "@/lib/auth/ownerTotpGate";
@@ -12,8 +16,9 @@ import { createServiceClient } from "@/lib/supabase/server";
  * a team member who lost the authenticator app and the backup codes.
  *
  *   GET   is this a team account, and has it an authenticator (the card)
- *   POST  { reason } resets it: src/lib/auth/authenticatorReset.ts says in what
- *         order and why the password alone never becomes enough
+ *   POST  { reason } resets it and replaces the password (review M-1):
+ *         src/lib/auth/authenticatorReset.ts says in what order and why the
+ *         password alone never becomes enough
  *
  * The super admin only, never for his own account; the POST needs his own session
  * opened with the app. The database function checks the actor again.
@@ -74,7 +79,18 @@ export async function POST(request: Request, { params }: Params) {
         console.error("[admin/users/authenticator] reading the member failed:", error?.message);
         return null;
       }
-      return { email: data.user.email ?? null, factorIds: (data.user.factors ?? []).map((f) => f.id) };
+      return { email: realEmailOrNull(data.user.email), factorIds: (data.user.factors ?? []).map((f) => f.id) };
+    },
+    replacePassword: async () => {
+      const password = newRandomPassword();
+      const { error } = await admin.auth.admin.updateUserById(id, { password });
+      if (error) console.error("[admin/users/authenticator] replacing the password failed:", error.status ?? error.code ?? "error");
+      return !error;
+    },
+    endSessions: async () => {
+      const { error } = await admin.rpc("admin_revoke_user_sessions", { p_user: id });
+      if (error) console.error("[admin/users/authenticator] ending the sessions failed:", error.code);
+      return !error;
     },
     removeFactor: async (factorId) => {
       const { error } = await admin.auth.admin.mfa.deleteFactor({ id: factorId, userId: id });
@@ -84,8 +100,9 @@ export async function POST(request: Request, { params }: Params) {
     tellMember: (email) =>
       sendStaffSecurityNotice(
         email,
-        "أُعيد تعيين تطبيق المصادقة في حسابك",
-        "أعاد المشرف الرئيسي تعيين تطبيق المصادقة في حسابك وانتهت كل جلساتك. ادخل بكلمة المرور واربط تطبيق مصادقة جديداً. إن لم تطلب ذلك فأبلغ المشرف الرئيسي فوراً.",
+        "أُعيد تعيين تطبيق المصادقة وكلمة المرور في حسابك",
+        "أعاد المشرف الرئيسي تعيين تطبيق المصادقة في حسابك، واستُبدلت كلمة مرورك، وانتهت كل جلساتك. اضغط الزر، واكتب بريدك هذا لتصلك رسالة تعيين كلمة مرور جديدة، ثم ادخل واربط تطبيق مصادقة جديداً. إن لم تطلب ذلك فأبلغ المشرف الرئيسي فوراً.",
+        { label: "تعيين كلمة مرور جديدة", href: siteLink(FORGOT_PASSWORD_PATH) },
       ),
   });
   return noStore(reply.body, reply.status);

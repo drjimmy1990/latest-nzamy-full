@@ -8,7 +8,14 @@ import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 import { stampProfileVerifiedAt } from "@/lib/auth/profileVerifiedStamp";
 import { settleFounderSeatAfterDecision } from "@/lib/membership/founderVerificationServer";
 import { settleFirmMembersHeldPlansAfterApproval, settleHeldPlansAfterDecision } from "@/lib/payments/heldPlanActivationServer";
-import { REVIEWER_REFUND_WAITS_AR, refundWaitsForSuperAdmin } from "@/lib/admin/refundWaiting";
+import {
+  REJECTION_MONEY_WAITS_AR,
+  REVIEWER_REFUND_UNRECORDED_AR,
+  REVIEWER_REFUND_WAITS_AR,
+  ordersUnmarked,
+  ordersWaiting,
+  refundWaitsForSuperAdmin,
+} from "@/lib/admin/refundWaiting";
 import { isFakeTestLicence, isFakeLicenceDbError, FAKE_LICENCE_REFUSAL_AR } from "@/lib/lawyerSignup/fakeLicence";
 import {
   hasProfileLicencePath,
@@ -255,15 +262,16 @@ export async function PATCH(
   // ── Notify the applicant + fire n8n (best-effort, non-blocking) ─────────────
   // firm updates target owner_user_id, which === userId here, so notifying
   // userId reaches the right person in all three table cases.
-  await recordNotification({
-    userId,
-    title: action === "approve" ? "تم اعتماد حسابك" : "لم يُقبل طلب التحقق",
-    body:
-      action === "approve"
-        ? "تهانينا! تم توثيق حسابك ويمكنك الآن استخدام كامل المزايا."
-        : `نعتذر، لم تتم الموافقة على طلب التحقق.${reason ? ` السبب: ${reason}` : ""}`,
-    href: "/dashboard",
-  });
+  // Release 30 (review L-3): a rejection is told after the settlements below, so
+  // it can say that what he paid waits to be returned.
+  if (action === "approve") {
+    await recordNotification({
+      userId,
+      title: "تم اعتماد حسابك",
+      body: "تهانينا! تم توثيق حسابك ويمكنك الآن استخدام كامل المزايا.",
+      href: "/dashboard",
+    });
+  }
   await dispatchVerificationToN8n({
     userId,
     name: updatedName,
@@ -301,15 +309,35 @@ export async function PATCH(
       ? await settleFirmMembersHeldPlansAfterApproval(adminClient, gate.userId, updatedFirmId, userId, refundWaits)
       : null;
 
-  const moneyWaits =
-    refundWaits &&
-    (founder?.outcome === "refund_pending" ||
-      (heldPlans?.review.length ?? 0) > 0 ||
-      (memberHeldPlans?.members.some((m) => m.result.review.length > 0) ?? false));
+  // Review L-1 / M-2: only an order marked and left owed back «waits»; a plan whose
+  // grant failed is still held (the admins are alerted), and an order whose mark
+  // could not be written is named, so the super admin can be told.
+  const waitingOrders = [
+    ...(heldPlans ? ordersWaiting(heldPlans) : []),
+    ...(memberHeldPlans?.members.flatMap((m) => ordersWaiting(m.result)) ?? []),
+  ];
+  const moneyWaits = refundWaits && (founder?.outcome === "refund_pending" || waitingOrders.length > 0);
+  const unrecorded = [
+    ...(founder?.outcome === "refund_unrecorded" && founder.orderId ? [founder.orderId] : []),
+    ...(heldPlans ? ordersUnmarked(heldPlans) : []),
+    ...(memberHeldPlans?.members.flatMap((m) => ordersUnmarked(m.result)) ?? []),
+  ];
+
+  // ── the rejection notice (review L-3): what he paid, when it was not refunded at once ─
+  if (action === "reject") {
+    const moneyOwed =
+      founder?.outcome === "refund_pending" || founder?.outcome === "refund_unrecorded" || (heldPlans?.review.length ?? 0) > 0;
+    await recordNotification({
+      userId,
+      title: "لم يُقبل طلب التحقق",
+      body: `نعتذر، لم تتم الموافقة على طلب التحقق.${reason ? ` السبب: ${reason}` : ""}${moneyOwed ? ` ${REJECTION_MONEY_WAITS_AR}` : ""}`,
+      href: "/dashboard",
+    });
+  }
 
   // ── Response ───────────────────────────────────────────────────────────────
   const actionLabel = action === "approve" ? "اعتماد" : "رفض";
-  const message = `تم ${actionLabel} ${updatedName} بنجاح${moneyWaits ? `. ${REVIEWER_REFUND_WAITS_AR[action === "approve" ? "approve" : "reject"]}` : ""}`;
+  const message = `تم ${actionLabel} ${updatedName} بنجاح${moneyWaits ? `. ${REVIEWER_REFUND_WAITS_AR[action === "approve" ? "approve" : "reject"]}` : ""}${unrecorded.length > 0 ? ` ${REVIEWER_REFUND_UNRECORDED_AR(unrecorded)}` : ""}`;
 
   return NextResponse.json({
     success: true,
@@ -321,6 +349,7 @@ export async function PATCH(
       status: newStatus,
     },
     ...(moneyWaits ? { refundWaits: true } : {}),
+    ...(unrecorded.length > 0 ? { refundUnrecorded: unrecorded } : {}),
     ...(founder && founder.outcome !== "none" ? { founderSeat: founder.outcome } : {}),
     ...(heldPlans && heldPlans.activated.length + heldPlans.refunded.length + heldPlans.review.length > 0 ? { heldPlans } : {}),
     ...(memberHeldPlans && (memberHeldPlans.members.length > 0 || memberHeldPlans.skipped.length > 0 || memberHeldPlans.readFailed)

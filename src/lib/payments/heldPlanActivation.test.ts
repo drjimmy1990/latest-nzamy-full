@@ -14,7 +14,7 @@ import { fulfillOrderWith, type FulfilDeps, type GatewayClient } from "./fulfill
 import type { MoyasarPayment } from "./moyasarClient.ts";
 import type { GrantLibraryFn } from "./grantPurchase.ts";
 import { fakeDb, RANKS, type FakeHandler, type FakeQuery } from "./fakeDb.test-helper.ts";
-import { LICENCE_PENDING_REASON, LICENCE_PENDING_SENTENCE_AR } from "./fulfillDecision.ts";
+import { LICENCE_PENDING_REASON, LICENCE_PENDING_SENTENCE_AR, LICENCE_REJECTED_REASON } from "./fulfillDecision.ts";
 import { licenceHoldFor, settleHeldPlansOfFirmMembers, settleHeldPlansOnVerification, type HeldPlanDeps } from "./heldPlanActivation.ts";
 import { paymentResultView } from "./resultView.ts";
 import { PAYABLE_ITEMS } from "./catalog.ts";
@@ -108,7 +108,7 @@ test("٢٣٩ fulfilment: paid by a rejected / unsubmitted licence (review) → h
   const { client, log } = fulfilDb();
   const { d, admins } = fulfilDeps(client, "review");
   const r = await fulfillOrderWith(d, INPUT);
-  assert.deepEqual([r.outcome, r.reason], ["already_done", "already_entitled"]);
+  assert.deepEqual([r.outcome, r.reason], ["already_done", LICENCE_REJECTED_REASON]); // review L-3: was "already_entitled"
   const patch = (log.find((q) => q.table === "merge_payment_order_metadata" && (q.payload as { p_patch: Record<string, unknown> }).p_patch.licence_pending === true)?.payload as { p_patch: Record<string, unknown> }).p_patch;
   assert.equal(patch.already_entitled, true);
   assert.equal(admins.length, 1);
@@ -230,7 +230,8 @@ test("approve: two held plans → the highest (rank, then total, then the earlie
   );
   const b = settleDeps(broken.client);
   const rb = await settleHeldPlansOnVerification(b.d, USER, "approve");
-  assert.deepEqual(rb, { activated: [], refunded: [], review: [ORDER] });
+  // review L-1: a grant that failed is not money waiting for a refund
+  assert.deepEqual(rb, { activated: [], refunded: [], review: [ORDER], notGranted: [ORDER] });
   assert.deepEqual(b.refunds, []);
   assert.equal(rpcs(broken.log, "merge_payment_order_metadata").length, 0, "both still held");
 });
@@ -244,9 +245,13 @@ test("٢٣٩ approve: a higher plan running → refund review + alert; a failed 
   const a = settleDeps(higher.client);
   assert.deepEqual(await settleHeldPlansOnVerification(a.d, USER, "approve"), { activated: [], refunded: [], review: [ORDER] });
   assert.equal(a.admins.length, 1);
+  // review L-1: named, so the super admin's list says why
+  const mark = (rpcs(higher.log, "merge_payment_order_metadata")[0].payload as { p_patch: Record<string, unknown> }).p_patch;
+  assert.deepEqual(mark, { licence_pending: false, already_entitled: true, licence_higher_plan: true });
+  assert.equal(waitingRefundReason({ status: "paid", metadata: mark }), "licence_higher_plan");
   const broken = settleDb((q) => (q.table === "grant_plan_subscription" ? { error: { code: "XX000", message: "x" } } : undefined));
   const b = settleDeps(broken.client);
-  assert.deepEqual(await settleHeldPlansOnVerification(b.d, USER, "approve"), { activated: [], refunded: [], review: [ORDER] });
+  assert.deepEqual(await settleHeldPlansOnVerification(b.d, USER, "approve"), { activated: [], refunded: [], review: [ORDER], notGranted: [ORDER] });
   assert.equal(rpcs(broken.log, "merge_payment_order_metadata").length, 0, "still held");
 });
 
@@ -272,6 +277,63 @@ test("release 30 (owner v9 ح٢١): a team member's rejection leaves the order m
   assert.equal(s.admins.length, 1);
   assert.match(s.adminBodies[0], /ينتظر تنفيذ المشرف الرئيسي/);
   assert.equal(s.notices.length, 0);
+});
+
+test("review M-2: every mark is retried once; still failing → no refund, the order is named as not recorded, never as waiting", async () => {
+  const failing = (q: FakeQuery) => (q.table === "merge_payment_order_metadata" ? { error: { code: "57014" } } : undefined);
+  // the rejection
+  const rej = settleDb(failing);
+  const r = settleDeps(rej.client);
+  assert.deepEqual(await settleHeldPlansOnVerification(r.d, USER, "reject"), { activated: [], refunded: [], review: [ORDER], unmarked: [ORDER] });
+  assert.deepEqual(r.refunds, [], "no refund without its mark");
+  assert.equal(rpcs(rej.log, "merge_payment_order_metadata").length, 2);
+  assert.equal(r.admins.length, 1);
+  assert.match(r.adminBodies[0], new RegExp(`${ORDER}.*أبلغ المشرف الرئيسي برقم الطلب`));
+  // a higher plan running at the approval
+  const higher = settleDb((q) =>
+    failing(q) ?? (q.table === "subscriptions" && q.op === "select" && q.columns === "id, tier, status, current_period_end"
+      ? { data: [{ id: "s-max", tier: "max", status: "active", current_period_end: null }] }
+      : undefined),
+  );
+  const h = settleDeps(higher.client);
+  assert.deepEqual(await settleHeldPlansOnVerification(h.d, USER, "approve"), { activated: [], refunded: [], review: [ORDER], unmarked: [ORDER] });
+  // the lower of two held plans, once the higher is active
+  const LOW = "00000000-0000-0000-0000-0000000ab241";
+  const lower = { ...HELD, id: LOW, item_id: "firm-basic", total_halalas: 990000 };
+  const higherHeld = { ...HELD, item_id: "firm-enterprise", billing: "quarterly", total_halalas: 449000 };
+  const two = settleDb((q) =>
+    q.table === "payment_orders" && q.op === "select"
+      ? { data: [lower, higherHeld] }
+      : q.table === "merge_payment_order_metadata" && (q.payload as { p_order: string }).p_order === LOW
+        ? { error: { code: "57014" } }
+        : undefined,
+  );
+  const t = settleDeps(two.client);
+  assert.deepEqual(await settleHeldPlansOnVerification(t.d, USER, "approve"), { activated: [ORDER], refunded: [], review: [LOW], unmarked: [LOW] });
+  assert.deepEqual(t.refunds, []);
+  // one failure then success: as before
+  let tries = 0;
+  const once = settleDb((q) => (q.table === "merge_payment_order_metadata" && ++tries === 1 ? { error: { code: "40P01" } } : undefined));
+  assert.deepEqual(await settleHeldPlansOnVerification(settleDeps(once.client).d, USER, "reject"), { activated: [], refunded: [ORDER], review: [] });
+});
+
+test("review L-3: the buyer whose licence was refused is told so on the payment page, not «your plan covers it»", async () => {
+  const { client } = fulfilDb();
+  const r = await fulfillOrderWith(fulfilDeps(client, "review").d, INPUT);
+  assert.deepEqual([r.outcome, r.reason], ["already_done", LICENCE_REJECTED_REASON]);
+  const view = paymentResultView(r, { id: ORDER, kind: "plan", item_id: "lawyer-pro", billing: "yearly", status: "paid", receipt_number: "NZ-2026-000239" });
+  assert.equal(view.tone, "review");
+  assert.match(view.body, /توثيق رخصتك غير معتمد، فلم تُفعَّل الباقة، والمبلغ بانتظار رده كاملاً/);
+  assert.doesNotMatch(view.body, /اشتراكك الحالي/);
+  // a later visit: the order rejected after a hold, or held for review at payment
+  for (const metadata of [{ already_entitled: true, licence_rejected: true }, { already_entitled: true, licence_review: true, licence_pending: true }]) {
+    const again = fulfilDb((q) => (q.table === "payment_orders" && q.op === "select" ? { data: order({ status: "paid", fulfilled_at: PAID_AT.toISOString(), metadata }) } : undefined));
+    const a = await fulfillOrderWith(fulfilDeps(again.client, "go").d, INPUT);
+    assert.deepEqual([a.outcome, a.reason], ["already_done", LICENCE_REJECTED_REASON], JSON.stringify(metadata));
+  }
+  // any other order owed back keeps its own words
+  const other = fulfilDb((q) => (q.table === "payment_orders" && q.op === "select" ? { data: order({ status: "paid", fulfilled_at: PAID_AT.toISOString(), metadata: { already_entitled: true } }) } : undefined));
+  assert.equal((await fulfillOrderWith(fulfilDeps(other.client, "go").d, INPUT)).reason, "already_entitled");
 });
 
 // ── l19, owner ٢٤٢: approving a firm releases its member lawyers' held plans ──

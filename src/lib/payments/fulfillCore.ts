@@ -89,6 +89,7 @@ import { founderPlanStatusAr, isFounderPlanCampaignId } from "../membership/foun
 import {
   FOUNDER_PENDING_REASON,
   LICENCE_PENDING_REASON,
+  LICENCE_REJECTED_REASON,
   fulfilmentNoticeAr,
   fulfillDecision,
   isMissingPaymentsObject,
@@ -616,7 +617,8 @@ async function holdForLicence(
         // best-effort
       }
     }
-    return { outcome: "already_done", reason: "already_entitled", receiptNumber };
+    // review L-3 (release 30): told that his licence is the reason, not «your plan covers it»
+    return { outcome: "already_done", reason: LICENCE_REJECTED_REASON, receiptNumber };
   }
   await reportHeldPurchase(deps, order, item);
   return { outcome: "granted", reason: LICENCE_PENDING_REASON, receiptNumber };
@@ -683,7 +685,9 @@ async function run(deps: FulfilDeps, input: FulfillOrderInput): Promise<FulfillR
     // what the first one saw: a kept plan awaiting a refund review, or a refund.
     const reason =
       order.metadata?.already_entitled === true
-        ? "already_entitled"
+        ? order.kind === "plan" && (order.metadata?.licence_rejected === true || order.metadata?.licence_review === true)
+          ? LICENCE_REJECTED_REASON
+          : "already_entitled"
         : order.status === "refunded"
           ? "order_refunded"
           : order.kind === "membership" && order.metadata?.founder === "pending_verification"
