@@ -7,6 +7,8 @@ import { isSupabaseMode } from "@/lib/services/api";
 import { memberPlanFromRows, type MemberPlanRead } from "./memberPlans";
 
 let failureLogged = false;
+/** A read that has not answered by then counts as failed: the full list shows, never a blank screen. */
+const READ_TIMEOUT_MS = 6000;
 
 /**
  * The signed-in account's current plan as the server grants it (release 30,
@@ -15,7 +17,8 @@ let failureLogged = false;
  * useIndividualTopup and readServerTier), decided by memberPlanFromRows.
  *
  * "loading" until the session and the read settle; "none" for a guest or in
- * demo mode; "failed" (logged once) when the read fails — never «no plan».
+ * demo mode; "failed" (logged once) when the read fails or does not answer
+ * within READ_TIMEOUT_MS — never «no plan».
  * The read changes nothing; money and access stay with the server.
  */
 export function useMemberPlan(): MemberPlanRead {
@@ -26,6 +29,9 @@ export function useMemberPlan(): MemberPlanRead {
   useEffect(() => {
     if (!active || !userId) return;
     let live = true;
+    const timer = window.setTimeout(() => {
+      if (live) setRead((prev) => (prev && prev.userId === userId ? prev : { userId, value: { kind: "failed" } }));
+    }, READ_TIMEOUT_MS);
     createClient()
       .from("subscriptions")
       .select("plan_id, tier, status, current_period_end, billing_cycle")
@@ -37,14 +43,16 @@ export function useMemberPlan(): MemberPlanRead {
             failureLogged = true;
             console.warn("[pricing] current plan read failed; every plan stays listed:", error.message, error.code);
           }
-          if (live) setRead({ userId, value: memberPlanFromRows({ data, error }, Date.now()) });
+          // The first answer stays (a late one after the timeout would make cards jump).
+          if (live) setRead((prev) => (prev && prev.userId === userId ? prev : { userId, value: memberPlanFromRows({ data, error }, Date.now()) }));
         },
         () => {
-          if (live) setRead({ userId, value: { kind: "failed" } });
+          if (live) setRead((prev) => (prev && prev.userId === userId ? prev : { userId, value: { kind: "failed" } }));
         },
       );
     return () => {
       live = false;
+      window.clearTimeout(timer);
     };
   }, [active, userId]);
 
