@@ -193,6 +193,7 @@ select pg_temp.expect('F5 an invited, not accepted, lawyer', public.library_seat
 -- after review (M4, coordinator's ruling): the firm's own account may hold its firm's seat
 select pg_temp.expect('F6 the firm account itself may hold the seat', public.library_seat_assign(pg_temp.u(1), (select v from ids where k = 's4'), pg_temp.u(1)) ->> 'ok', 'true');
 select pg_temp.expect('F6b and reads by it', (select public.library_seat_active_for(pg_temp.u(1)))::text, 'true');
+select pg_temp.expect('F6d the library gate opens to the firm account by its seat (the switch here opens lawyers only)', pg_temp.access(1), 'true/seat');
 select pg_temp.expect('F6c withdraw', public.library_seat_withdraw(pg_temp.u(1), (select v from ids where k = 's4')) ->> 'ok', 'true');
 select pg_temp.expect('F7 a partner cannot manage seats', public.library_seat_assign(pg_temp.u(2), (select v from ids where k = 's4'), pg_temp.u(2)) ->> 'error', 'not_manager');
 select pg_temp.expect('F8 the managing partner assigns a lawyer: a change of holder, counted',
