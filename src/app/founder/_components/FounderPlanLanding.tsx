@@ -19,12 +19,12 @@ const goldBtn =
   "inline-flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-gradient-to-l from-[#E6CD8E] to-[#C8A762] px-5 py-3 text-sm font-bold text-[#2A1F07] motion-safe:transition hover:brightness-105";
 const h2Light = "font-brand text-[26px] font-extrabold leading-snug text-[#0B3D2E] dark:text-[#E6CD8E] md:text-[34px]";
 const lightBase = "bg-[#F2F5F1] text-[#14261F] dark:bg-[#0c0f12] dark:text-zinc-200";
-const panel = "rounded-[20px] border border-[#D9E1DB] bg-white p-5 dark:border-white/10 dark:bg-[#161b22]";
+const frame = "rounded-[20px] border border-[#D9E1DB] bg-white dark:border-white/10 dark:bg-[#161b22]";
 const footLink = "hover:text-[#E6CD8E]";
 const JOIN_ID = "join";
 
 /** One line of the benefits list. */
-export const BENEFIT_LINE = `${panel} text-[15.5px] leading-relaxed text-[#14261F] dark:text-zinc-200`;
+export const BENEFIT_LINE = `${frame} p-5 text-[15.5px] leading-relaxed text-[#14261F] dark:text-zinc-200`;
 
 export function FounderPlanLanding({
   id,
@@ -121,7 +121,7 @@ export function FounderPlanLanding({
           <h2 className={`${h2Light} mt-12`}>أسئلة قبل أن تشترك</h2>
           <div className="mt-6">
             {faq.map(({ q, a }) => (
-              <details key={q} className={`mb-2.5 ${panel} !py-1`}>
+              <details key={q} className={`mb-2.5 ${frame} px-[18px] py-1`}>
                 <summary className="min-h-[44px] cursor-pointer py-3 font-bold">{q}</summary>
                 <p className="pb-3.5 text-[#4B6158] dark:text-zinc-400">{a}</p>
               </details>
