@@ -14,7 +14,7 @@ const PX_PER_MM = 6;
 const TEXT_PX = (11 / PT_PER_MM) * PX_PER_MM;
 const TITLE_PX = (15 / PT_PER_MM) * PX_PER_MM;
 const LINE_PX = TEXT_PX * 1.8;
-const FONT = '"IBM Plex Sans Arabic", Tahoma, "Segoe UI", Arial, sans-serif';
+const FONT = '"IBM Plex Sans Arabic", "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, "Segoe UI", Arial, sans-serif';
 
 const TITLE_AR = "عنوان المستند";
 const SAMPLE_AR =

@@ -121,7 +121,8 @@ test("L28 r30: a code is listed, uses the older exclusion rule, or has neither",
 test("L28 r30: a discount code with neither list is refused on every product; the older rule works as before", () => {
   for (const p of couponProducts) {
     const at = { ...ctx, kind: p.kind as "plan" | "library", itemId: p.id };
-    assert.deepEqual(evaluateCoupon(unscoped, at), { ok: false, reason: "not_for_item" }, p.id);
+    // r30 review L5: its own reason, so checkout answers with /redeem's sentence
+    assert.deepEqual(evaluateCoupon(unscoped, at), { ok: false, reason: "no_products" }, p.id);
     assert.equal(evaluateCoupon(byKind, at).ok, p.kind === "library", p.id);
     assert.equal(evaluateCoupon(byItem, at).ok, p.id !== "lib-annual", p.id);
   }

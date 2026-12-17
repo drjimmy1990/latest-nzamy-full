@@ -10,7 +10,9 @@ import assert from "node:assert/strict";
 import {
   applyDiscount,
   COUPON_INVALID_AR,
+  COUPON_FOR_NOTHING_AR,
   COUPON_NOT_FOR_ITEM_AR,
+  COUPON_ON_SALE_AR,
   couponRefusalAr,
   evaluateCoupon,
   excludedItemsOf,
@@ -20,6 +22,7 @@ import {
   type CouponRow,
 } from "./couponRules.ts";
 import { formatHalalas } from "./catalog.ts";
+import { CODE_FOR_NOTHING_HERE_AR } from "./couponDestination.ts";
 
 const NOW = new Date("2026-10-26T08:00:00.000Z");
 
@@ -124,11 +127,32 @@ test("never on a point top-up — even when a row forgot to exclude it — nor o
   assert.deepEqual(evaluateCoupon(NEWCLIENT, ctx({ netHalalas: 399000 })), { ok: false, reason: "not_for_item" });
   assert.deepEqual(evaluateCoupon(NEWCLIENT, ctx({ kind: "library", netHalalas: 150000 })), { ok: false, reason: "not_for_item" });
   assert.deepEqual(evaluateCoupon(NEWCLIENT, ctx({ kind: "service", netHalalas: 30000 })), { ok: true, discountHalalas: 7500 });
-  // ٢٧٩: an item already at a launch / campaign price takes no second discount
+  // ٢٧٩: an item already at a launch / campaign price takes no second discount;
+  // r30 review L4: and says so, instead of the scope sentence (the item IS in scope)
   const d = evaluateCoupon(PLAN50, ctx({ itemDiscounted: true }));
-  assert.deepEqual(d, { ok: false, reason: "not_for_item" });
+  assert.deepEqual(d, { ok: false, reason: "on_sale" });
   if (d.ok) throw new Error("unreachable");
-  assert.equal(couponRefusalAr(d, formatHalalas), COUPON_NOT_FOR_ITEM_AR);
+  assert.equal(couponRefusalAr(d, formatHalalas), COUPON_ON_SALE_AR);
+});
+
+test("r30 review L4: a listed item at its launch price is an offer that takes no code; an unlisted one keeps the scope answer", () => {
+  assert.match(COUPON_ON_SALE_AR, /سعر عرض ولا يجتمع معه كود/);
+  assert.match(COUPON_ON_SALE_AR, /لم يُستهلك الكود/);
+  const listed: CouponRow = { ...PLAN50, metadata: { allowed_items: ["lawyer-pro"] } };
+  assert.deepEqual(evaluateCoupon(listed, ctx({ itemDiscounted: true })), { ok: false, reason: "on_sale" });
+  assert.deepEqual(evaluateCoupon(listed, ctx({ itemDiscounted: true, itemId: "firm-basic" })), { ok: false, reason: "not_for_item" });
+  assert.deepEqual(evaluateCoupon(NEWCLIENT, ctx({ itemDiscounted: true })), { ok: false, reason: "not_for_item" }, "a kind it excludes");
+  assert.deepEqual(evaluateCoupon({ ...PLAN50, metadata: { excluded_items: ["lawyer-pro"] } }, ctx({ itemDiscounted: true })), { ok: false, reason: "not_for_item" });
+});
+
+test("r30 review L5: a code with neither a list nor a rule answers at checkout as /redeem does", () => {
+  assert.equal(COUPON_FOR_NOTHING_AR, CODE_FOR_NOTHING_HERE_AR);
+  for (const bare of [{ ...PLAN50, excluded_kinds: ["topup"] }, { ...PLAN50, excluded_kinds: null, metadata: null }]) {
+    const d = evaluateCoupon(bare as CouponRow, ctx({ itemDiscounted: true }));
+    assert.deepEqual(d, { ok: false, reason: "no_products" });
+    if (d.ok) throw new Error("unreachable");
+    assert.equal(couponRefusalAr(d, formatHalalas), CODE_FOR_NOTHING_HERE_AR);
+  }
 });
 
 test("P3: never on the founder membership — its first-year price is already the discount, whatever a row excludes", () => {

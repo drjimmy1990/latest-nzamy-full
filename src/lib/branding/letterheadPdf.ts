@@ -8,7 +8,9 @@
  * Only page 1 is read. Its own /Rotate and crop box are honoured; a page of A4
  * shape at another scale is drawn at A4.
  *
- * pdf-lib only (browser and server); no React, no I/O.
+ * pdf-lib only (browser and server); no React, no I/O. On the server every
+ * read goes through letterheadPdfLimits.ts, which passes a `guard`: the size
+ * limit, checked before pdf-lib reads the file and before it unpacks the page.
  */
 import { degrees, PDFDocument, type PDFEmbeddedPage, type PDFPage } from "pdf-lib";
 import { A4_MM } from "./letterheadMargins.ts";
@@ -25,15 +27,27 @@ export const PDF_NOT_A4_AR = "الصفحة الأولى ليست بمقاس A4 �
 
 class LetterheadPdfError extends Error {}
 
+/** The size limit's hooks; each answers an Arabic refusal, or null. */
+export interface LetterheadPdfGuard {
+  /** Before pdf-lib reads the file. */
+  file?: (bytes: Uint8Array) => string | null;
+  /** After page 1 is found, before its content is unpacked. */
+  page?: (page: PDFPage) => string | null;
+}
+
 interface LetterheadPage {
   page: PDFEmbeddedPage;
   /** Clockwise, as the file says it is shown: 0, 90, 180 or 270. */
   turned: number;
 }
 
-async function embedLetterhead(target: PDFDocument, bytes: Uint8Array): Promise<LetterheadPage> {
+async function embedLetterhead(target: PDFDocument, bytes: Uint8Array, guard: LetterheadPdfGuard = {}): Promise<LetterheadPage> {
+  const refused = guard.file?.(bytes);
+  if (refused) throw new LetterheadPdfError(refused);
   const source = await PDFDocument.load(bytes, { updateMetadata: false });
   const first = source.getPage(0);
+  const tooLarge = guard.page?.(first);
+  if (tooLarge) throw new LetterheadPdfError(tooLarge);
   const turned = ((first.getRotation().angle % 360) + 360) % 360;
   if (turned % 90 !== 0) throw new LetterheadPdfError(PDF_NOT_READABLE_AR);
   const box = first.getCropBox();
@@ -54,31 +68,36 @@ function drawLetterhead(on: PDFPage, { page, turned }: LetterheadPage): void {
 }
 
 /** A new A4 page that already carries the letterhead, for the form's preview. */
-export async function letterheadSheet(letterhead: Uint8Array): Promise<{ doc: PDFDocument; page: PDFPage }> {
+export async function letterheadSheet(letterhead: Uint8Array, guard?: LetterheadPdfGuard): Promise<{ doc: PDFDocument; page: PDFPage }> {
   const doc = await PDFDocument.create();
-  const paper = await embedLetterhead(doc, letterhead);
+  const paper = await embedLetterhead(doc, letterhead, guard);
   const page = doc.addPage([A4_PT.width, A4_PT.height]);
   drawLetterhead(page, paper);
   return { doc, page };
 }
 
 /** Can this file be the paper? The same steps the export takes, so what is accepted prints. */
-export async function readLetterheadPdf(bytes: Uint8Array): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function readLetterheadPdf(bytes: Uint8Array, guard?: LetterheadPdfGuard): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    await (await letterheadSheet(bytes)).doc.save();
+    await (await letterheadSheet(bytes, guard)).doc.save();
     return { ok: true };
   } catch (err) {
-    if (err instanceof LetterheadPdfError) return { ok: false, error: err.message };
-    // pdf-lib's own error class is compiled to ES5, where instanceof does not hold
-    if (err instanceof Error && /is encrypted/.test(err.message)) return { ok: false, error: PDF_LOCKED_AR };
-    return { ok: false, error: PDF_NOT_READABLE_AR };
+    return { ok: false, error: letterheadPdfErrorAr(err) };
   }
 }
 
+/** The Arabic sentence for anything reading the letterhead threw. */
+export function letterheadPdfErrorAr(err: unknown): string {
+  if (err instanceof LetterheadPdfError) return err.message;
+  // pdf-lib's own error class is compiled to ES5, where instanceof does not hold
+  if (err instanceof Error && /is encrypted/.test(err.message)) return PDF_LOCKED_AR;
+  return PDF_NOT_READABLE_AR;
+}
+
 /** Every page of `content` on the letterhead: the letterhead first, the text above it. */
-export async function stampOnLetterhead(content: Uint8Array, letterhead: Uint8Array): Promise<Uint8Array> {
+export async function stampOnLetterhead(content: Uint8Array, letterhead: Uint8Array, guard?: LetterheadPdfGuard): Promise<Uint8Array> {
   const out = await PDFDocument.create();
-  const paper = await embedLetterhead(out, letterhead);
+  const paper = await embedLetterhead(out, letterhead, guard);
   const text = await PDFDocument.load(content, { updateMetadata: false });
   const pages = await out.embedPdf(text, text.getPageIndices());
   for (const sheet of pages) {
