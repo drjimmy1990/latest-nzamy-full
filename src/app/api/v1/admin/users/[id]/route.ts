@@ -22,6 +22,16 @@ import {
   freezeAccountWith,
   purgeNowWith,
 } from "@/lib/accountDeletion/accountDeletionServer";
+import { banAndClaimWith, liftAccountBanWith, openAccountBanWith } from "@/lib/accountDeletion/accountBanServer";
+import {
+  ADMIN_BAN_CONFIRM_AR,
+  ADMIN_BAN_TEAM_AR,
+  BAN_KEPT_AR,
+  BANNED_NO_RESTORE_AR,
+  BANNED_PURGE_AR,
+  bannedIdentifiersAr,
+  parseBanReason,
+} from "@/lib/auth/accountBan";
 import {
   suspendAccountWith,
   liftSuspensionWith,
@@ -625,7 +635,7 @@ export async function PATCH(
 
 /**
  * DELETE /api/v1/admin/users/[id] — account deletion from the console (D6,
- * owner ٢٩٨). Three modes, one staff action (users.delete, super_admin only
+ * owner ٢٩٨). Four modes, one staff action (users.delete, super_admin only
  * in STAFF_MATRIX):
  *
  *   (no mode) / ?mode=freeze  «تجميد ثم حذف بعد ٦٠ يوماً» — the default. The
@@ -643,6 +653,13 @@ export async function PATCH(
  *        frozen in app_metadata before the purge, and stays frozen when the
  *        purge does not end it; when that cannot be written the request is
  *        cancelled (never a pending request on an open account).
+ *   ?mode=purge_ban  «حذف نهائي + حظر دائم» (owner v9, decision 5, 16 Dec
+ *        2026), body { confirm: «حظر دائم», reason }, super_admin only. The same
+ *        purge, and the mobile, e-mail and licence number stay banned
+ *        (account_ban_and_claim, 20270117_50: the ban, its audit row and the
+ *        purge claim in one transaction). ?mode=purge is unchanged: it frees
+ *        them and bans nobody. While a ban is open the account is neither
+ *        restored nor purged by the ordinary modes (409).
  *   An auth user with no profiles row can be frozen and purged too (404 only
  *   when the id is in neither table). An admin's freeze is the
  *   administration's: the user cannot lift it from /account-frozen.
@@ -668,10 +685,13 @@ export async function DELETE(
   }
 
   const mode = request.nextUrl.searchParams.get("mode") ?? "freeze";
-  if (mode !== "freeze" && mode !== "cancel" && mode !== "purge") {
+  if (mode !== "freeze" && mode !== "cancel" && mode !== "purge" && mode !== "purge_ban") {
     return NextResponse.json({ error: "وضع الحذف غير معروف" }, { status: 400 });
   }
   if (mode === "purge" && gate.role !== "super_admin") {
+    return NextResponse.json({ error: STAFF_ONLY_AR }, { status: 403 });
+  }
+  if (mode === "purge_ban" && gate.role !== "super_admin") {
     return NextResponse.json({ error: STAFF_ONLY_AR }, { status: 403 });
   }
 
@@ -712,6 +732,9 @@ export async function DELETE(
 
     // ── restore a frozen account ──────────────────────────────────────────
     if (mode === "cancel") {
+      if (await openAccountBanWith(adminClient, userId)) {
+        return NextResponse.json({ error: BANNED_NO_RESTORE_AR }, { status: 409 });
+      }
       const restored = await cancelAccountFreezeWith(adminClient, { userId, actorId: gate.userId });
       if (!restored.ok) {
         return NextResponse.json({ error: restored.error }, { status: restored.status });
@@ -759,9 +782,18 @@ export async function DELETE(
     }
 
     // ── purge now (super_admin, typed confirmation) ───────────────────────
-    const body = (await request.json().catch(() => null)) as { confirm?: unknown } | null;
-    if (!phraseMatches(body?.confirm, ADMIN_PURGE_CONFIRM_AR)) {
+    const body = (await request.json().catch(() => null)) as { confirm?: unknown; reason?: unknown } | null;
+    const ban = mode === "purge_ban" ? parseBanReason(body?.reason) : null;
+    if (ban) {
+      if (!phraseMatches(body?.confirm, ADMIN_BAN_CONFIRM_AR)) {
+        return NextResponse.json({ error: `اكتب «${ADMIN_BAN_CONFIRM_AR}» لتأكيد الحذف والحظر` }, { status: 400 });
+      }
+      if (!ban.ok) return NextResponse.json({ error: ban.error }, { status: 400 });
+      if (target.user_type === "admin") return NextResponse.json({ error: ADMIN_BAN_TEAM_AR }, { status: 409 });
+    } else if (!phraseMatches(body?.confirm, ADMIN_PURGE_CONFIRM_AR)) {
       return NextResponse.json({ error: `اكتب «${ADMIN_PURGE_CONFIRM_AR}» لتأكيد الحذف النهائي` }, { status: 400 });
+    } else if (await openAccountBanWith(adminClient, userId)) {
+      return NextResponse.json({ error: BANNED_PURGE_AR }, { status: 409 });
     }
 
     // The last super admin stays (owner ٢١٠): 400, or 503 when unreadable.
@@ -775,10 +807,17 @@ export async function DELETE(
       previousRole = change.previousRole;
     }
 
-    const { data: claimedId, error: claimError } = await adminClient.rpc("account_purge_claim_user", {
-      p_user: userId,
-      p_actor: gate.userId,
-    });
+    // With the ban, the claim is made in the same transaction as the ban row.
+    const order = ban?.ok ? await banAndClaimWith(adminClient, { actorId: gate.userId, userId, reason: ban.reason }) : null;
+    if (order && !order.ok) {
+      return NextResponse.json({ error: order.error }, { status: order.status });
+    }
+    const { data: claimedId, error: claimError } = order
+      ? { data: order.requestId, error: null }
+      : await adminClient.rpc("account_purge_claim_user", {
+          p_user: userId,
+          p_actor: gate.userId,
+        });
     if (claimError && !isMissingAccountDeletionSchema(claimError.code)) {
       const status = claimError.code === "55000" ? 409 : 500;
       return NextResponse.json({ error: deletionErrorAr(claimError.message) }, { status });
@@ -798,20 +837,35 @@ export async function DELETE(
       const now = await purgeNowWith(adminClient, { requestId: claimedId as string, userId, actorId: gate.userId });
       if (!now.ok) {
         const { run } = now;
+        // The request was cancelled and the account stays active: the ban goes too.
+        const lifted = order && !now.frozen
+          ? await liftAccountBanWith(adminClient, {
+              actorId: gate.userId,
+              banId: order.banId,
+              reason: "أُلغي تلقائياً: لم يُحذف الحساب وبقي نشطاً",
+              identifier: null,
+            })
+          : null;
         await logAdminAction({
           actorId: gate.userId,
           action: "user_deletion_blocked",
           targetType: "profile",
           targetId: userId,
           before: { ...target, staff_role: previousRole },
-          after: { outcome: run.outcome, reason: run.reason ?? null, frozen: now.frozen },
+          after: {
+            outcome: run.outcome,
+            reason: run.reason ?? null,
+            frozen: now.frozen,
+            ...(order ? { ban_id: order.banId, banned: !lifted?.ok } : {}),
+          },
         });
         const error = !now.frozen
           ? "لم يُحذف الحساب، وتعذّر تجميده، فأُلغي طلب الحذف وبقي الحساب نشطاً. أعد المحاولة لاحقاً."
           : run.outcome === "blocked"
             ? purgeBlockedAr(run.reason)
             :"تعذّر إكمال الحذف الآن، وبقي الحساب مجمّداً. أعد المحاولة لاحقاً.";
-        return NextResponse.json({ error }, { status: run.outcome === "blocked" ? 409 : 500 });
+        const banNote = !order || lifted?.ok ? "" : ` ${BAN_KEPT_AR}`;
+        return NextResponse.json({ error: `${error}${banNote}` }, { status: run.outcome === "blocked" ? 409 : 500 });
       }
     }
 
@@ -824,12 +878,14 @@ export async function DELETE(
       targetType: "profile",
       targetId: userId,
       before: { ...target, staff_role: previousRole },
-      after: null,
+      after: order ? { ban_id: order.banId, banned: order.identifiers } : null,
     });
 
     return NextResponse.json({
       success: true,
-      message: "تم حذف المستخدم نهائياً",
+      message: order
+        ? `حُذف الحساب نهائياً، وحُظر التسجيل من جديد بما كان عليه: ${bannedIdentifiersAr(order.identifiers)}.`
+        : "تم حذف المستخدم نهائياً",
     });
   } catch (err) {
     console.error("[admin/users/[id]] DELETE error:", err);

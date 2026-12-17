@@ -19,6 +19,17 @@
 
 import { normalizeSaudiMobile } from "../services/saudiMobile.ts";
 import { PHONE_TAKEN_AR, PHONE_TAKEN_CODE } from "./confirmedPhone.ts";
+import { LICENCE_HELD_AR } from "../auth/accountBan.ts";
+
+/**
+ * Release 29 E5 (owner v9, decision 5): a sign-up the database refused may have
+ * been refused on the e-mail or the licence number (20270117_50). Only the
+ * re-check after a refusal sends them. The answer says «already held», in the
+ * words the form already uses — never that anything is banned.
+ */
+export const SIGNUP_EMAIL_HELD_CODE = "email_held";
+export const SIGNUP_LICENCE_HELD_CODE = "licence_held";
+export const SIGNUP_EMAIL_HELD_AR = "البريد الإلكتروني مسجل بالفعل";
 
 export const SIGNUP_PHONE_CHECK_PER_VISITOR = Object.freeze({ limit: 10, windowMs: 10 * 60_000 });
 export const SIGNUP_PHONE_CHECK_PER_NUMBER = Object.freeze({ limit: 5, windowMs: 10 * 60_000 });
@@ -35,13 +46,21 @@ export type SignupPhoneCheckDeps = {
   captcha: () => Promise<"ok" | "failed" | "misconfigured">;
   /** public.signup_phone_unavailable(null, e164): true / false; null when it could not be read. */
   unavailable: (e164: string) => Promise<boolean | null>;
+  /** public.signup_identity_held(email, licence): which of the two is held; null when neither is, or it could not be read. */
+  held?: (email: string | null, licence: string | null) => Promise<"email" | "licence" | null>;
 };
+
+/** A typed e-mail / licence number of a sane length, or null. */
+function typedValue(value: unknown): string | null {
+  const v = typeof value === "string" ? value.trim() : "";
+  return v.length > 0 && v.length <= 320 ? v : null;
+}
 
 export type SignupPhoneCheckAnswer = { status: number; body: Record<string, unknown> };
 
 export async function checkSignupPhone(
   deps: SignupPhoneCheckDeps,
-  input: { phone?: unknown; visitor: string },
+  input: { phone?: unknown; email?: unknown; licence?: unknown; visitor: string },
 ): Promise<SignupPhoneCheckAnswer> {
   const parsed = typeof input.phone === "string" ? normalizeSaudiMobile(input.phone) : null;
   if (!parsed || !parsed.ok) {
@@ -65,6 +84,11 @@ export async function checkSignupPhone(
     return { status: 503, body: { ok: false, code: "unavailable", error: SIGNUP_PHONE_UNAVAILABLE_AR } };
   }
   if (taken) return { status: 409, body: { ok: false, code: PHONE_TAKEN_CODE, error: PHONE_TAKEN_AR } };
+  const email = typedValue(input.email);
+  const licence = typedValue(input.licence);
+  const held = deps.held && (email || licence) ? await deps.held(email, licence) : null;
+  if (held === "email") return { status: 409, body: { ok: false, code: SIGNUP_EMAIL_HELD_CODE, error: SIGNUP_EMAIL_HELD_AR } };
+  if (held === "licence") return { status: 409, body: { ok: false, code: SIGNUP_LICENCE_HELD_CODE, error: LICENCE_HELD_AR } };
   return { status: 200, body: { ok: true } };
 }
 
@@ -74,12 +98,14 @@ export async function checkSignupPhone(
  * route could not answer (network, 503, before 20261215_41 runs): the form
  * goes on, and the database still refuses a taken number at sign-up.
  */
-export type SignupPhoneVerdict = "ok" | "taken" | "captcha" | "too_many" | "invalid" | "skip";
+export type SignupPhoneVerdict = "ok" | "taken" | "email_held" | "licence_held" | "captcha" | "too_many" | "invalid" | "skip";
 
 export function signupPhoneVerdict(status: number, body: unknown): SignupPhoneVerdict {
   const code = body && typeof body === "object" ? (body as { code?: unknown }).code : undefined;
   if (status === 200 && (body as { ok?: unknown } | null)?.ok === true) return "ok";
   if (status === 409 && code === PHONE_TAKEN_CODE) return "taken";
+  if (status === 409 && code === SIGNUP_EMAIL_HELD_CODE) return "email_held";
+  if (status === 409 && code === SIGNUP_LICENCE_HELD_CODE) return "licence_held";
   if (status === 403 && code === "captcha") return "captcha";
   if (status === 429) return "too_many";
   if (status === 400) return "invalid";
@@ -108,9 +134,10 @@ export function signupFailureNext(err: unknown, phoneCheckEnabled: boolean, phon
 
 /**
  * What the form shows once the number was asked again: "taken" → the owner's
- * ٢٣٥ sentence and its three links (PhoneTakenNotice); anything else (free,
+ * ٢٣٥ sentence and its three links (PhoneTakenNotice); "email_held" /
+ * "licence_held" → the line for that field (release 29 E5); anything else (free,
  * unanswered, network, a refused check) → the server error, as before.
  */
-export function signupRecheckOutcome(verdict: SignupPhoneVerdict | "network"): "taken" | "server" {
-  return verdict === "taken" ? "taken" : "server";
+export function signupRecheckOutcome(verdict: SignupPhoneVerdict | "network"): "taken" | "email_held" | "licence_held" | "server" {
+  return verdict === "taken" || verdict === "email_held" || verdict === "licence_held" ? verdict : "server";
 }

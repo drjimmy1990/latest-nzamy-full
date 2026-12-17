@@ -8,7 +8,7 @@ import {
   Clock, CheckCircle, Pencil, Trash, Crown, User, ArrowCounterClockwise,
   Buildings, Gavel, Robot, ArrowsDownUp, CaretDown,
   SealCheck, LockSimple, DotsThree, Eye, SpinnerGap, ShieldCheck,
-  Scales, Storefront, Bank, Handshake, Stamp
+  Scales, Storefront, Bank, Handshake, Stamp, Prohibit
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { countPhraseAr, countTileAr, toArabicDigits, type ArabicCountForms } from "@/lib/services/arabicCount";
@@ -35,7 +35,10 @@ import {
   ADMIN_PURGE_FREES_IDS_AR,
 } from "@/lib/auth/accountFreeze";
 import { adminToast } from "@/components/admin/adminToast";
+import { ADMIN_BAN_ACTION_AR } from "@/lib/auth/accountBan";
 import SuspendAccountDialog from "./SuspendAccountDialog";
+import DeleteAndBanDialog from "./DeleteAndBanDialog";
+import AccountBansPanel from "./AccountBansPanel";
 import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
 import type { AccountFacts } from "@/lib/admin/accountFacts";
 import {
@@ -309,6 +312,7 @@ function UserRow({
   isDark,
   card,
   onUpdate,
+  onBanAnswered,
   selected,
   onToggleSelect,
   staffRole,
@@ -317,6 +321,8 @@ function UserRow({
   isDark: boolean;
   card: string;
   onUpdate: () => void;
+  /** Release 29 E5: a «حذف نهائي + حظر دائم» was answered — the list of bans may have changed. */
+  onBanAnswered: () => void;
   /** Owner item ٦٦ — checked state for the bulk-verify selector. */
   selected: boolean;
   onToggleSelect: (id: string) => void;
@@ -366,6 +372,8 @@ function UserRow({
   // Owner س٢١٥: the suspension form (template or custom end + reason).
   const [suspendOpen, setSuspendOpen] = useState(false);
   const handleSuspend = () => setSuspendOpen(true);
+  // Release 29 E5 (owner v9, decision 5): «حذف نهائي + حظر دائم», its own dialog.
+  const [banOpen, setBanOpen] = useState(false);
 
   // TODO 3.5: «رفع الإيقاف» lifts the GoTrue ban (PATCH status "active").
   const handleUnsuspend = async () => {
@@ -436,6 +444,15 @@ function UserRow({
           userLabel={user.display_name || user.email}
           onClose={() => setSuspendOpen(false)}
           onDone={() => { setSuspendOpen(false); onUpdate(); }}
+        />
+      )}
+      {banOpen && (
+        <DeleteAndBanDialog
+          userId={user.id}
+          userLabel={user.display_name || user.email}
+          onClose={() => setBanOpen(false)}
+          onAnswered={onBanAnswered}
+          onDone={() => { setBanOpen(false); onUpdate(); }}
         />
       )}
 
@@ -549,6 +566,10 @@ function UserRow({
                         ...(staffRole === "super_admin" || staffRole === null
                           ? [{ label: ADMIN_PURGE_ACTION_AR, icon: Trash, danger: true, onClick: handlePurgeNow }]
                           : []),
+                        // Release 29 E5: the delete that also bans — never on a team account.
+                        ...(staffRole === "super_admin" && user.user_type !== "admin"
+                          ? [{ label: ADMIN_BAN_ACTION_AR, icon: Prohibit, danger: true, onClick: () => setBanOpen(true) }]
+                          : []),
                       ]
                     : []),
                 ].map(item => {
@@ -580,6 +601,7 @@ export default function AdminUsersPage() {
   // Owner ٢١٠: read once here and handed to every row (each useUser() call
   // makes its own reads).
   const { staffRole } = useUser();
+  const [bansVersion, setBansVersion] = useState(0);
   // F-09: bulk verification is for a role that may decide verifications.
   const canVerify = staffMaySee(staffRole, "verifications.decide");
   const [search, setSearch]         = useState("");
@@ -874,6 +896,8 @@ export default function AdminUsersPage() {
         })}
       </div>
 
+      {staffRole === "super_admin" && <AccountBansPanel isDark={isDark} card={card} version={bansVersion} />}
+
       {/* Filters — search + status + plan on one line, the account-type chips
           on their own. Ten chips share a row with the search box far worse than
           four did; giving them a line stops the status control being shoved off
@@ -1089,7 +1113,7 @@ export default function AdminUsersPage() {
 
         {!loading && !error && users.map((u, i) => (
           <motion.div key={u.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
-            <UserRow user={u} isDark={isDark} card={card} onUpdate={() => fetchUsers(1, false)}
+            <UserRow user={u} isDark={isDark} card={card} onUpdate={() => fetchUsers(1, false)} onBanAnswered={() => setBansVersion((v) => v + 1)}
               selected={selected.has(u.id)} onToggleSelect={toggleSelect} staffRole={staffRole} />
           </motion.div>
         ))}

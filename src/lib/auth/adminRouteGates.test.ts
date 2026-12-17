@@ -252,6 +252,9 @@ const WRITE_MARKERS = [
   "cancelAccountFreezeWith(",
   "purgeAccountWith(",
   "purgeNowWith(",
+  // release 29 E5: the ban with its purge claim, and the lift (accountBanServer.ts)
+  "banAndClaimWith(",
+  "liftAccountBanWith(",
   // P3 Task 10 (R24): the founder retry re-runs fulfilment through the resume path
   "fulfillOrder(",
   // l13 journal: building an issue, and e-mailing one batch of an approved issue
@@ -289,6 +292,9 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "payments/orders/[id]/credit-note/route.ts", method: "POST", action: "payments.refund", logs: 1 },
   { file: "users/[id]/route.ts", method: "DELETE", action: "users.delete", logs: 1 },
   { file: "users/[id]/route.ts", method: "PATCH", action: "per-field", logs: 1 },
+  // release 29 E5 (owner v9, decision 5): lifting a permanent ban. The database
+  // function writes the audit row itself (account_ban_lift, 20270117_50).
+  { file: "account-bans/[id]/lift/route.ts", method: "POST", action: "users.delete", logs: 0 },
   { file: "team-controls/route.ts", method: "POST", action: "staff.manage", logs: 1 },
   { file: "teams/route.ts", method: "POST", action: "staff.manage", logs: 1 },
   { file: "subscriptions/route.ts", method: "POST", action: "subscriptions.write", logs: 1 },
@@ -866,7 +872,7 @@ test("l21 TC-17: partner_ops is refused (403) on every route the owner forbids",
     ["payments/orders/[id]/refund/route.ts", "POST"], ["payments/orders/[id]/credit-note/route.ts", "POST"],
     ["team-controls/route.ts", "POST"], ["teams/route.ts", "POST"], ["teams/route.ts", "PATCH"],
     ["settings/route.ts", "PATCH"], ["pricing-catalog/[serviceId]/route.ts", "PATCH"], ["offers/route.ts", "POST"],
-    ["users/[id]/route.ts", "DELETE"], ["users/[id]/account-type/route.ts", "POST"], ["users/[id]/demo/route.ts", "PATCH"],
+    ["users/[id]/route.ts", "DELETE"], ["account-bans/[id]/lift/route.ts", "POST"], ["users/[id]/account-type/route.ts", "POST"], ["users/[id]/demo/route.ts", "PATCH"],
     ["broadcasts/route.ts", "POST"], ["broadcasts/[id]/route.ts", "PATCH"], ["journal/issues/route.ts", "POST"],
     ["library/route.ts", "DELETE"], ["library/route.ts", "PATCH"], ["library-access/route.ts", "PUT"],
     ["library-issue-reports/[id]/route.ts", "PATCH"], ["library-security-locks/[id]/lift/route.ts", "POST"],
