@@ -184,7 +184,7 @@ test("a company founder: 15 % off a point pack with no bonus; with the live bonu
 
 const COUPON = (pct: number) => ({
   id: "00000000-0000-0000-0000-0000000c0050", code: "OFFER", active: true, discount_type: "percentage", discount_value: pct,
-  max_discount_pct: pct, min_order_amount: 0, used_count: 0, max_uses: null, excluded_kinds: [], eligible_user_types: [], metadata: {},
+  max_discount_pct: pct, min_order_amount: 0, used_count: 0, max_uses: null, excluded_kinds: [], eligible_user_types: [], metadata: { allowed_items: ["lib-annual"] },
 });
 
 test("acceptance 5: a public offer above 15 % wins alone; one below it loses alone — always before VAT", async () => {
