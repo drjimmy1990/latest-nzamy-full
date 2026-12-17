@@ -127,6 +127,51 @@ test("buildSources numbers articles then principles, titles them, links them and
   });
 });
 
+test("owner v9 OWN15-07 ب: «اشرح لي» on a regulation block — its own text is first in S1, read under that article only", async () => {
+  const reads: Array<[string, string]>[] = [];
+  const base = fakeAdmin({
+    pinned: { id: "x__art-9", law_slug: "x", number: 9, text: "نص المادة النظامية" },
+    search_law_articles_relevance: { ranked: true, rows: [] },
+    search_principles_relevance: { ranked: true, rows: [] },
+  });
+  const admin = {
+    schema(name: string) {
+      const lib = base.admin.schema(name);
+      return {
+        ...lib,
+        from(table: string) {
+          if (table !== "article_regulations") return lib.from(table);
+          const eqs: Array<[string, string]> = [];
+          const q = {
+            select: () => q,
+            eq: (c: string, v: string) => (eqs.push([c, v]), q),
+            abortSignal: () => q,
+            maybeSingle: () => {
+              reads.push(eqs);
+              const mine = eqs.some(([c, v]) => c === "id" && v === "r-1") && eqs.some(([c, v]) => c === "article_id" && v === "x__art-9");
+              return Promise.resolve({ data: mine ? { ref: "اللائحة التنفيذية لنظام العمل", reg_num: "4", text: "**نص** البند الفرعي", status: "active" } : null, error: null });
+            },
+          };
+          return q;
+        },
+      };
+    },
+  };
+  const limits = { laws: 6, principles: 3 };
+  const out = await retrieveLibrary(admin as never, [], limits, { articleId: "x__art-9", regulationId: "r-1" });
+  assert.equal(out.sources.length, 1);
+  assert.equal(out.sources[0].pinned, true);
+  assert.match(out.sources[0].text, /رقم 4 من «اللائحة التنفيذية لنظام العمل»/);
+  assert.ok(out.sources[0].text.indexOf("البند الفرعي") < out.sources[0].text.indexOf("نص المادة النظامية"), "the block first: a source is cut at SOURCE_TEXT_MAX");
+  assert.deepEqual(reads[0].map(([c]) => c).sort(), ["article_id", "id"]);
+  // An id under another article gives the article alone; no article, no read (a locked article drops the pin).
+  const other = await retrieveLibrary(admin as never, [], limits, { articleId: "x__art-9", regulationId: "r-2" });
+  assert.equal(other.sources[0].text, "نص المادة النظامية");
+  const before = reads.length;
+  await retrieveLibrary(admin as never, ["شرح"], limits, { regulationId: "r-1" });
+  assert.equal(reads.length, before);
+});
+
 /** The service client's library schema: the two relevance functions and the laws table. */
 function fakeAdmin(pages: Record<string, unknown>) {
   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];

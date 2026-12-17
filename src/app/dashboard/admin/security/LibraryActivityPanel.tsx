@@ -79,8 +79,8 @@ const json = (method: string, body: unknown): RequestInit => ({
 });
 
 export default function LibraryActivityPanel({ isDark, card }: Props) {
-  const { staffRole } = useUser();
-  const canWrite = staffMaySee(staffRole, "settings.write");
+  const { staffAccess } = useUser();
+  const canWrite = staffMaySee(staffAccess, "settings.write");
   const [notice, setNotice] = useState<{ ok: boolean; msg: string } | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   // 20261103_10 not applied yet: the settings route answers autoLockMigrationMissing and refuses the field.

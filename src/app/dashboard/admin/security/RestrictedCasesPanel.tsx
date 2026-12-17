@@ -40,8 +40,8 @@ const fmt = (iso: string | null) => {
 };
 
 export default function RestrictedCasesPanel({ isDark, card }: Props) {
-  const { staffRole } = useUser();
-  const allowed = staffMaySee(staffRole, "staff.manage");
+  const { staffAccess } = useUser();
+  const allowed = staffMaySee(staffAccess, "staff.manage");
   const [cases, setCases] = useState<CaseRow[]>([]);
   const [grants, setGrants] = useState<GrantRow[]>([]);
   const [installed, setInstalled] = useState(true);

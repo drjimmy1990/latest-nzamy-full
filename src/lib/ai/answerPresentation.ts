@@ -4,6 +4,8 @@
  * of an article or a judicial principle; the references and their check stay
  * in the background. He must not GET them either — not on his screens, not in
  * an export, not in any reply he can reach. The professional keeps everything.
+ * Owner v9 (16 Dec 2026, QA13-06 / OWN16-09): the same holds for every account
+ * that is not a lawyer or a law firm — business, government, NGO, provider.
  *
  * ONE POLICY, decided on the server:
  *   answerPresentationFor   the viewer's account type → "practical" | "full".
@@ -11,9 +13,12 @@
  *                           FULL list gets "full"; an individual, a signed-out
  *                           visitor, a null / empty / unknown type and a
  *                           failed profile read are all "practical".
- *                           The owner named «الفرد» only, so the business,
- *                           government, NGO and provider accounts stay as
- *                           today (the lead's ruling; micro, see the ledger).
+ *                           OWN16-23 gives an entity with a VERIFIED legal
+ *                           department or lawyer the full level. No staff-set
+ *                           mark for that is stored yet: has_legal_dept and
+ *                           service_model are the entity's own word, and its
+ *                           owner can write his own team rows. None is read
+ *                           here until the team can set one.
  *
  * ONE STRIP, applied at every point a stored or fresh run reaches a practical
  * viewer (the runs API, «سجلّي», the external API):
@@ -37,25 +42,20 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeCitationMarkers, stripCitationMarkers } from "./citationMarkers.ts";
-import { legacyPracticalAnswer } from "./practicalAnswer.ts";
+import { legacyPracticalAnswer, practicalContractText } from "./practicalAnswer.ts";
 import { isLibraryAiTool } from "../library/readQuota.ts";
 
 export type AnswerPresentation = "practical" | "full";
 
 /**
- * The account types that keep the texts and the sources (a consultant is a
- * `lawyer` account with practice_kind "consultant"). Everything else is
- * practical.
+ * The account types that keep the texts and the sources: a lawyer (a consultant
+ * is a `lawyer` account with practice_kind "consultant"), a law firm, the staff.
+ * Everything else is practical.
  */
 export const FULL_ANSWER_TYPES: readonly string[] = Object.freeze([
   "lawyer",
   "firm",
   "admin",
-  "corporate",
-  "micro",
-  "government",
-  "ngo",
-  "provider",
 ]);
 
 /** The viewer's account type → how he gets an AI answer. Anything not positively a FULL type is practical. */
@@ -99,15 +99,15 @@ const MAX_DEPTH = 8;
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-function stripValue(value: unknown, depth: number): unknown {
-  if (typeof value === "string") return practicalText(value);
+function stripValue(value: unknown, depth: number, clean: (text: string) => string): unknown {
+  if (typeof value === "string") return clean(value);
   if (depth > MAX_DEPTH) return null;
-  if (Array.isArray(value)) return value.map((v) => stripValue(v, depth + 1));
+  if (Array.isArray(value)) return value.map((v) => stripValue(v, depth + 1, clean));
   if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
       if (SOURCE_KEYS.has(k)) continue;
-      out[k] = k === "answer" && typeof v === "string" ? legacyPracticalAnswer(practicalText(v)) : stripValue(v, depth + 1);
+      out[k] = k === "answer" && typeof v === "string" ? legacyPracticalAnswer(practicalText(v)) : stripValue(v, depth + 1, clean);
     }
     return out;
   }
@@ -118,14 +118,16 @@ function stripValue(value: unknown, depth: number): unknown {
  * A run (a stored row, a list row, a POST reply body) as a practical viewer
  * gets it: a new object, the input untouched. `citations` becomes [] where the
  * run carries the key; an object output is stripped and stamped
- * `practical: true`; a text output loses its markers.
+ * `practical: true`; a text output loses its markers. A simplified contract's
+ * clauses also lose an article's quoted text, and nothing of their own.
  */
-export function practicalRunView<T extends object>(run: T): T {
+export function practicalRunView<T extends object>(run: T, tool?: unknown): T {
   const r = run as Record<string, unknown>;
+  const clean = (tool ?? r.tool) === "simple-contract" ? (text: string) => practicalContractText(practicalText(text)) : practicalText;
   const out: Record<string, unknown> = { ...r };
   if (Object.prototype.hasOwnProperty.call(r, "citations")) out.citations = [];
   if (Object.prototype.hasOwnProperty.call(r, "output")) {
-    if (isPlainObject(r.output)) out.output = { ...(stripValue(r.output, 1) as Record<string, unknown>), practical: true };
+    if (isPlainObject(r.output)) out.output = { ...(stripValue(r.output, 1, clean) as Record<string, unknown>), practical: true };
     else if (typeof r.output === "string") out.output = legacyPracticalAnswer(practicalText(r.output));
   }
   return out as T;
@@ -138,7 +140,7 @@ export function practicalRunView<T extends object>(run: T): T {
 export function presentRunFor<T extends object>(run: T, tool: unknown, presentation: AnswerPresentation): T {
   if (presentation === "full") return run;
   if (isLibraryAiTool(tool) || isLibraryAiTool((run as { tool?: unknown }).tool)) return run;
-  return practicalRunView(run);
+  return practicalRunView(run, tool);
 }
 
 /** True when the server stamped this output practical. */

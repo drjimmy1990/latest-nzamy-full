@@ -279,7 +279,7 @@ test("users PATCH: demoting an admin checks the rule first and removes the role 
   assert.ok(removal.includes(".delete()") && removal.includes('.eq("user_id", userId)'), "their own row only");
   assert.ok(body.includes("before.staff_role = "), "the audit row records the role removed");
   // An unreadable account must not skip the rule on a type change (fail closed).
-  const errAt = body.indexOf("if (body.user_type !== undefined && existingError)");
+  const errAt = body.indexOf("if ((body.user_type !== undefined || body.metadata !== undefined) && existingError)");
   assert.ok(errAt > -1 && errAt < checkAt, "a failed read of the account is checked before the rule");
   assert.ok(ifBlock(body, errAt).includes("{ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 }"), "as a 503");
 });
@@ -297,7 +297,7 @@ test("the team page: a selector for super admins only, the API's error text on r
 test("the users pages show the API's own refusal text, and hide delete from roles that may not", () => {
   const list = read("app/dashboard/admin/users/page.tsx");
   assert.ok(list.includes("apiErrorText("), "the list's actions surface the API's refusal");
-  assert.ok(list.includes('staffMaySee(staffRole, "users.delete")'), "no delete affordance for a role that may not");
+  assert.ok(list.includes('staffMaySee(staffAccess, "users.delete")'), "no delete affordance for a role that may not");
   const detail = read("app/dashboard/admin/users/[id]/page.tsx");
   assert.ok(detail.includes("apiErrorText("), "the detail page surfaces it too");
 });

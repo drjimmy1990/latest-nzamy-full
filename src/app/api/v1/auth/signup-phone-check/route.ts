@@ -9,8 +9,10 @@ import { checkSignupPhone } from "@/lib/phoneOtp/signupPhoneCheck";
  * POST /api/v1/auth/signup-phone-check — guest, on the sign-up forms' mobile
  * step (LIVE-29-01 part 1, owner live test 29 Nov 2026).
  *
- * Body: { phone: string, turnstileToken: string }
+ * Body: { phone: string, turnstileToken: string, email?: string, licence?: string }
+ * (the last two only after the database refused a sign-up: release 29 E5)
  * 200 { ok: true } · 409 { code: "phone_taken", error: <owner ٢٣٥ sentence> }
+ * 409 { code: "email_held" | "licence_held" } (signup_identity_held, 20270117_50)
  * 400 { code: "invalid_phone" } · 403 { code: "captcha" } · 429 { code: "too_many" }
  * 503 { code: "unavailable" } (no secret in production, or the database rule
  * cannot be read — the form then goes on; the database refuses a taken number
@@ -66,8 +68,19 @@ export async function POST(request: NextRequest) {
           return null;
         }
       },
+      held: async (email, licence) => {
+        try {
+          const svc = await createServiceClient();
+          const { data, error } = await svc.rpc("signup_identity_held", { p_email: email, p_licence: licence });
+          // Unanswered (20270117_50 not run, a failed read): the form shows the server error, as before.
+          if (error) return null;
+          return data === "email" || data === "licence" ? data : null;
+        } catch {
+          return null;
+        }
+      },
     },
-    { phone: body.phone, visitor },
+    { phone: body.phone, email: body.email, licence: body.licence, visitor },
   );
   return NextResponse.json(answer.body, { status: answer.status, headers: NO_STORE });
 }

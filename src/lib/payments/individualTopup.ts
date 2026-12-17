@@ -9,8 +9,10 @@
  *
  * Pure (relative imports only), so `node --test` runs it.
  */
-import { bookEntry, INDIVIDUAL_BUYERS, topupPointsTextById } from "../pricing/priceBook.ts";
+import { bookEntry, formatSarAmount, INDIVIDUAL_BUYERS } from "../pricing/priceBook.ts";
+import { annualTopupPct } from "./annualTopupDiscount.ts";
 import { buyButtonAction } from "./checkoutView.ts";
+import { offerPointsText, type TopupOffers } from "./topupOffers.ts";
 
 export const INDIVIDUAL_TOPUP_IDS = ["topup-100", "topup-250"] as const;
 /** The individuals' tab of /pricing — the top-up cards and their request path. */
@@ -20,8 +22,10 @@ export interface TopupButton {
   id: (typeof INDIVIDUAL_TOPUP_IDS)[number];
   /** «شحن ١٠٠» */
   labelAr: string;
-  /** «١٠٠ نقطة · صالحة ٣ أشهر» — the book's own words */
+  /** «١٠٠ نقطة · صالحة ٣ أشهر», with the live bonus when there is one (topupOffers) */
   pointsAr: string;
+  /** «خصم ١٥٪ لاشتراكك السنوي» to a yearly smart-plan subscriber while the setting gives one, else null */
+  discountAr: string | null;
   href: string;
   /** true while the gateway status is still loading: the button waits */
   waiting: boolean;
@@ -57,8 +61,17 @@ export function indAiActiveFrom(rows: unknown, nowMs: number): boolean {
 }
 
 /**
+ * Owner v9 (16 Dec 2026, decision 12): is that plan a YEARLY subscription —
+ * the one whose holder pays less for a pack (annualTopupDiscount.ts; checkout
+ * decides again on the server)? An admin gift (billing_cycle 'custom') is not.
+ */
+export function indAiYearlyFrom(rows: unknown, nowMs: number): boolean {
+  return Array.isArray(rows) && indAiActiveFrom(rows.filter((r) => (r as { billing_cycle?: unknown } | null)?.billing_cycle === "yearly"), nowMs);
+}
+
+/**
  * ٢٥١ (l20): is the wallet's top-up card shown? To an ind-ai subscriber
- * (his month's overflow), or to any individual while the quick answer is
+ * (his year's overflow), or to any individual while the quick answer is
  * usable for him (useToolUsable — null while unknown counts as no). A
  * failed read of either is no: the card never sells unusable points.
  */
@@ -105,12 +118,12 @@ export const WALLET_TOPUP_BELOW_AR = "أمّا نقاط أدوات الذكاء 
 
 /**
  * The card's line: what the points buy (owner ٢٥١: the quick answer for any
- * individual; L20-04: beyond the smart plan's 5 questions / 2 contracts), and
- * the price before VAT.
+ * individual; owner v9, 16 Dec 2026, OWN16-09: beyond the smart plan's 60
+ * questions / 5 contracts a subscription year), and the price before VAT.
  */
 export const INDIVIDUAL_TOPUP_LINE_AR =
-  "تُستخدم النقاط في أسئلة «المجيب القانوني السريع» لأي فرد، ولمشترك الباقة الذكية فيما زاد على حصته الشهرية: " +
-  "بعد ٥ أسئلة، وبعد عقدين مبسّطين حين يُفعَّل صائغ العقود المبسّط (قيد التفعيل). " +
+  "تُستخدم النقاط في أسئلة «المجيب القانوني السريع» لأي فرد، ولمشترك الباقة الذكية فيما زاد على حصته السنوية: " +
+  "بعد ٦٠ سؤالاً، وبعد ٥ عقود مبسّطة حين يُفعَّل صائغ العقود المبسّط (قيد التفعيل). " +
   "النقطة بريال واحد + ضريبة القيمة المضافة.";
 
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
@@ -125,6 +138,8 @@ function monthsAr(n: number): string {
 export function individualTopupButtons(
   payments: { disabled: boolean; provider: string | null; loading?: boolean },
   signedIn: boolean,
+  offers: TopupOffers | null = null,
+  indAiYearly = false,
 ): TopupButton[] {
   return INDIVIDUAL_TOPUP_IDS.filter((id) => {
     const e = bookEntry(id);
@@ -132,10 +147,12 @@ export function individualTopupButtons(
   }).map((id) => {
     const action = buyButtonAction(id, "once", payments, signedIn);
     const entry = bookEntry(id)!;
+    const pct = offers && indAiYearly ? annualTopupPct(offers.annual, "ind-ai", id) : 0;
     return {
       id,
       labelAr: entry.labelAr.replace(/\s*\(.*\)\s*$/, ""),
-      pointsAr: `${topupPointsTextById(id, "ar")}${entry.pointsValidityMonths ? ` · صالحة ${monthsAr(entry.pointsValidityMonths)}` : ""}`,
+      pointsAr: `${offerPointsText(id, offers, "ar")}${entry.pointsValidityMonths ? ` · صالحة ${monthsAr(entry.pointsValidityMonths)}` : ""}`,
+      discountAr: pct > 0 ? `خصم ${formatSarAmount(pct, "ar")}٪ لاشتراكك السنوي` : null,
       href: action.kind === "checkout" ? action.href : INDIVIDUAL_TOPUP_FALLBACK_HREF,
       waiting: action.kind === "wait",
     };

@@ -6,7 +6,9 @@
  *   - «مشاركة كصورة (قصاصة نظامي)»: a PNG card (royal green, the law's name,
  *     the article's label, its text — cut with «…» when long — the wordmark
  *     and nezamy.sa), previewed first, then shared through the system share
- *     sheet where the browser can share files, else downloaded;
+ *     sheet where the browser can share files, else downloaded. Owner v9
+ *     (16 Dec 2026, OWN15-08): a QR code on it opens this very text on
+ *     nezamy.sa, and the gold logo has no white square behind it;
  *   - «نسخ رابط المادة المباشر»: the page link with the article's anchor;
  *   - the link to WhatsApp, X and LinkedIn (those take a link, not an image).
  *
@@ -25,9 +27,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, DownloadSimple, LinkSimple, ShareNetwork, X } from "@phosphor-icons/react";
 import { stripMarkdownMarks } from "@/lib/text/stripMarkdownMarks";
+import { BASE_URL } from "@/lib/seo";
 import {
-  articleShareUrl, clampLines, shareCardFileName, shareCardText, wrapText,
-  SHARE_CARD_HEIGHT as H, SHARE_CARD_WIDTH as W,
+  articleShareUrl, clampLines, shareCardFileName, shareCardFooter, shareCardText, shareQrSymbol, wrapText,
+  SHARE_CARD_HEIGHT as H, SHARE_CARD_WIDTH as W, SHARE_QR_QUIET,
 } from "./_share-card";
 
 const ROYAL = "#0B3D2E";
@@ -54,7 +57,26 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-async function drawShareCard(input: { lawName: string; articleLabel: string; text: string }): Promise<Blob> {
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+  ctx.fill();
+}
+
+/** The link's code, or null when it cannot be made (the card is still shared, with the address in words). */
+async function qrSymbolOf(link: string) {
+  try {
+    const mod = await import("qrcode");
+    // CommonJS: the functions arrive as named exports or under `default`.
+    const create = typeof mod.create === "function" ? mod.create : mod.default.create;
+    return shareQrSymbol(link, (text, level) => create(text, { errorCorrectionLevel: level }).modules);
+  } catch {
+    return null;
+  }
+}
+
+async function drawShareCard(input: { lawName: string; articleLabel: string; text: string; link: string }): Promise<Blob> {
   const brand = fontVar("--font-cairo", "Cairo, sans-serif");
   const body = fontVar("--font-ibm-plex-sans-arabic", brand);
   const sample = "نظامي المادة";
@@ -62,7 +84,7 @@ async function drawShareCard(input: { lawName: string; articleLabel: string; tex
     document.fonts?.load(`700 46px ${brand}`, sample),
     document.fonts?.load(`400 36px ${body}`, sample),
   ]).catch(() => undefined);
-  const logo = await loadImage("/brand/nezamy-wordmark.png");
+  const [logo, code] = await Promise.all([loadImage("/brand/nezamy-wordmark-gold.png"), qrSymbolOf(input.link)]);
 
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -116,10 +138,7 @@ async function drawShareCard(input: { lawName: string; articleLabel: string; tex
     const lw = Math.min(ctx.measureText(input.articleLabel).width + 48, maxWidth);
     const top = y - 10;
     ctx.fillStyle = GOLD;
-    ctx.beginPath();
-    if (typeof ctx.roundRect === "function") ctx.roundRect(right - lw, top, lw, 62, 18);
-    else ctx.rect(right - lw, top, lw, 62);
-    ctx.fill();
+    roundedRect(ctx, right - lw, top, lw, 62, 18);
     ctx.fillStyle = ROYAL;
     ctx.fillText(input.articleLabel, right - 24, top + 43, lw - 48);
     y = top + 62 + 56;
@@ -133,14 +152,18 @@ async function drawShareCard(input: { lawName: string; articleLabel: string; tex
   ctx.stroke();
   y += 36;
 
-  // The text, cut with «…» to the room left above the footer.
-  const footerTop = H - 190;
-  const lineHeight = 62;
-  ctx.font = `400 36px ${body}`;
+  // The text, cut with «…» to the room left above the footer; a long one in a smaller size, so less is cut.
+  const { textBottom, divider, qr } = shareCardFooter(code?.size ?? null);
   ctx.fillStyle = PAPER;
   const measureBody = (s: string) => ctx.measureText(s).width;
-  const maxLines = Math.max(1, Math.floor((footerTop - y) / lineHeight));
-  const { lines } = clampLines(wrapText(input.text, maxWidth, measureBody), maxLines, maxWidth, measureBody);
+  const fit = (size: number, height: number) => {
+    ctx.font = `400 ${size}px ${body}`;
+    const room = Math.max(1, Math.floor((textBottom - y) / height) + 1);
+    return { lineHeight: height, ...clampLines(wrapText(input.text, maxWidth, measureBody), room, maxWidth, measureBody) };
+  };
+  let fitted = fit(36, 62);
+  if (fitted.truncated) fitted = fit(32, 54);
+  const { lines, lineHeight } = fitted;
   for (const line of lines) {
     if (line === "") {
       y += lineHeight / 2;
@@ -150,20 +173,39 @@ async function drawShareCard(input: { lawName: string; articleLabel: string; tex
     y += lineHeight;
   }
 
-  // Footer: the library on the right, the address on the left.
+  // Footer: the library and the address; beside them the code that opens this text.
   ctx.strokeStyle = "rgba(200,167,98,0.35)";
   ctx.beginPath();
-  ctx.moveTo(PAD, footerTop + 40);
-  ctx.lineTo(right, footerTop + 40);
+  ctx.moveTo(PAD, divider);
+  ctx.lineTo(right, divider);
   ctx.stroke();
+  const middle = qr ? qr.y + qr.size / 2 : H - 96;
   ctx.fillStyle = "#FFFFFF";
-  ctx.font = `600 28px ${brand}`;
-  ctx.fillText("المكتبة القانونية — نظامي", right, H - 96);
+  ctx.font = `600 ${qr ? 32 : 28}px ${brand}`;
+  ctx.fillText("المكتبة القانونية — نظامي", right, qr ? middle - 44 : middle);
+  if (qr) {
+    ctx.fillStyle = PAPER;
+    ctx.font = `400 28px ${body}`;
+    ctx.fillText("امسح الرمز لفتح النص في موضعه", right, middle + 6);
+  }
   ctx.direction = "ltr";
-  ctx.textAlign = "left";
+  ctx.textAlign = qr ? "right" : "left";
   ctx.fillStyle = GOLD;
   ctx.font = `700 34px ${brand}`;
-  ctx.fillText("nezamy.sa", PAD, H - 96);
+  ctx.fillText("nezamy.sa", qr ? right : PAD, qr ? middle + 64 : middle);
+
+  if (qr && code) {
+    ctx.fillStyle = "#FFFFFF";
+    roundedRect(ctx, qr.x, qr.y, qr.size, qr.size, 12);
+    ctx.fillStyle = ROYAL;
+    for (let row = 0; row < code.size; row++) {
+      for (let col = 0; col < code.size; col++) {
+        if (code.symbol.get(row, col)) {
+          ctx.fillRect(qr.x + (col + SHARE_QR_QUIET) * qr.cell, qr.y + (row + SHARE_QR_QUIET) * qr.cell, qr.cell, qr.cell);
+        }
+      }
+    }
+  }
 
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no image"))), "image/png"));
 }
@@ -171,7 +213,7 @@ async function drawShareCard(input: { lawName: string; articleLabel: string; tex
 type Card = { url: string; file: File; canShareFile: boolean };
 
 export function ArticleShareButton({
-  articleId, lawName, articleLabel, text, canImage, isDark,
+  articleId, lawName, articleLabel, text, canImage, isDark, label = "مشاركة المادة",
 }: {
   articleId: string;
   lawName: string;
@@ -182,6 +224,8 @@ export function ArticleShareButton({
   /** May this reader get the text as an image? Never for a locked or repealed article. */
   canImage: boolean;
   isDark: boolean;
+  /** The button's accessible name; a regulation block names itself (owner v9, OWN15-07 ب). */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -233,7 +277,11 @@ export function ArticleShareButton({
     setBuilding(true);
     setError(null);
     try {
-      const blob = await drawShareCard({ lawName, articleLabel, text: shareCardText(text, stripMarkdownMarks) });
+      const blob = await drawShareCard({
+        lawName, articleLabel, text: shareCardText(text, stripMarkdownMarks),
+        // The site's own address, not this host's: the image travels.
+        link: articleShareUrl(BASE_URL, window.location.pathname, articleId),
+      });
       const file = new File([blob], shareCardFileName(lawName, articleLabel), { type: "image/png" });
       const canShareFile = typeof navigator !== "undefined" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
       const url = URL.createObjectURL(blob);
@@ -277,8 +325,8 @@ export function ArticleShareButton({
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        aria-label="مشاركة المادة"
-        title="مشاركة المادة"
+        aria-label={label}
+        title={label}
         className={`min-w-11 min-h-11 inline-flex items-center justify-center p-2 rounded-lg transition flex-shrink-0 ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-slate-100 text-slate-500"}`}
       >
         <ShareNetwork size={12} />
@@ -289,7 +337,7 @@ export function ArticleShareButton({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="مشاركة المادة"
+            aria-label={label}
             className={`absolute inset-x-0 bottom-0 max-h-[90dvh] overflow-y-auto rounded-t-2xl border p-4 sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl ${isDark ? "bg-zinc-900 border-white/[0.08]" : "bg-white border-slate-200"}`}
           >
             <div className="mb-2 flex items-center justify-between gap-2">

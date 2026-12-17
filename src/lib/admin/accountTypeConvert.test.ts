@@ -98,5 +98,5 @@ test("the page: the card is mounted, and the old control no longer offers indivi
   const card = read("../../app/dashboard/admin/users/[id]/AccountTypeConverterCard.tsx");
   assert.match(card, /تأكيد التحويل/);
   assert.match(card, /disabled=\{!target \|\| !reasonOk\}/, "no confirm step without a target and a reason");
-  assert.match(card, /staffMaySee\(staffRole, "users\.change_type"\)/);
+  assert.match(card, /staffMaySee\(staffAccess, "users\.change_type"\)/);
 });

@@ -64,7 +64,7 @@ test("a failed staff read is a 503 for every action, never a 403 (outreach rulin
     { allowed: false, role: null, status: 503, error: STAFF_CHECK_UNAVAILABLE_AR },
   );
   // a missing row (not a failed read) is still an auditor: read passes
-  assert.deepEqual(staffDecision({ isAdmin: true, role: null, tableMissing: false }, "read"), { allowed: true, role: "auditor" });
+  assert.deepEqual(staffDecision({ isAdmin: true, role: null, tableMissing: false }, "read"), { allowed: true, role: "auditor", access: { role: "auditor", extra: [], revoked: [] } });
   // a missing table still wins (today's rule); a non-admin is still refused
   assert.equal(
     staffDecision({ isAdmin: true, role: null, tableMissing: true, readFailed: true }, "users.delete").allowed,
@@ -89,7 +89,7 @@ test("a non-admin is refused every action, even with the table missing or a supe
 
 test("an admin with no platform_staff row is an auditor: read only (fail-closed)", () => {
   const read = staffDecision({ isAdmin: true, role: null, tableMissing: false }, "read");
-  assert.deepEqual(read, { allowed: true, role: "auditor" });
+  assert.deepEqual(read, { allowed: true, role: "auditor", access: { role: "auditor", extra: [], revoked: [] } });
   for (const action of WRITE_ACTIONS) {
     const d = staffDecision({ isAdmin: true, role: null, tableMissing: false }, action);
     assert.equal(d.allowed, false, action);
@@ -110,7 +110,7 @@ test("a role value outside the union reads as auditor, never as a wider role", (
 test("before 20261019_30 runs (table missing) every admin keeps today's access", () => {
   for (const action of ALL_ACTIONS) {
     const d = staffDecision({ isAdmin: true, role: null, tableMissing: true }, action);
-    assert.deepEqual(d, { allowed: true, role: "super_admin" }, action);
+    assert.deepEqual(d, { allowed: true, role: "super_admin", access: { role: "super_admin", extra: [], revoked: [] } }, action);
   }
 });
 
@@ -252,6 +252,9 @@ const WRITE_MARKERS = [
   "cancelAccountFreezeWith(",
   "purgeAccountWith(",
   "purgeNowWith(",
+  // release 29 E5: the ban with its purge claim, and the lift (accountBanServer.ts)
+  "banAndClaimWith(",
+  "liftAccountBanWith(",
   // P3 Task 10 (R24): the founder retry re-runs fulfilment through the resume path
   "fulfillOrder(",
   // l13 journal: building an issue, and e-mailing one batch of an approved issue
@@ -289,6 +292,9 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "payments/orders/[id]/credit-note/route.ts", method: "POST", action: "payments.refund", logs: 1 },
   { file: "users/[id]/route.ts", method: "DELETE", action: "users.delete", logs: 1 },
   { file: "users/[id]/route.ts", method: "PATCH", action: "per-field", logs: 1 },
+  // release 29 E5 (owner v9, decision 5): lifting a permanent ban. The database
+  // function writes the audit row itself (account_ban_lift, 20270117_50).
+  { file: "account-bans/[id]/lift/route.ts", method: "POST", action: "users.delete", logs: 0 },
   { file: "team-controls/route.ts", method: "POST", action: "staff.manage", logs: 1 },
   { file: "teams/route.ts", method: "POST", action: "staff.manage", logs: 1 },
   { file: "subscriptions/route.ts", method: "POST", action: "subscriptions.write", logs: 1 },
@@ -374,6 +380,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l9 row 53: the support reply
   { file: "tickets/[id]/reply/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
   { file: "teams/route.ts", method: "PATCH", action: "staff.manage", logs: 1 },
+  // v9 OWN16-02: one member's switches; staff_permissions_change writes the audit row in its own transaction
+  { file: "teams/permissions/route.ts", method: "PUT", action: "staff.manage", logs: 0 },
   // P3 Task 10: «حملة المؤسس» — pause / resume and capacity (R2), and the R24 retry
   { file: "founder/sale/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   { file: "founder/orders/[id]/activate/route.ts", method: "POST", action: "settings.write", logs: 1 },
@@ -716,7 +724,8 @@ test("requireStaff: requireAdmin first, the role from platform_staff with the se
     fn.includes("{ error: decision.error }, { status: decision.status }"),
     "a refusal answers the decision's 403 (role) or 503 (read failed)",
   );
-  assert.ok(fn.includes("readFailed"), "a failed read reaches the decision as readFailed");
+  assert.match(fn, /const staff = await readStaffRole\(userId\);\s+const decision = staffDecision\(\{ isAdmin: true, \.\.\.staff \}, action, opts\);/,
+    "the whole read (role, tableMissing, readFailed, the member's switches) reaches the decision");
 
   // the reader — since the marketing role unlock it is readStaffRoleWith() in
   // lib/auth/platformStaff.ts (executed in platformStaff.test.ts), shared with
@@ -725,7 +734,7 @@ test("requireStaff: requireAdmin first, the role from platform_staff with the se
   const reader = codeOnly(readFileSync(join(SRC, "lib/auth/platformStaff.ts"), "utf8"));
   const readerFn = reader.slice(reader.indexOf("export async function readStaffRoleWith("));
   assert.ok(readerFn.includes('.from("platform_staff")'), "the role is read from platform_staff");
-  assert.ok(readerFn.includes('.select("staff_role")'));
+  assert.ok(readerFn.includes('.select("*")'), "the role and the member's switches; a named column would fail every check before 20270118_10");
   assert.ok(readerFn.includes("isMissingStaffTable(error.code)"), "42P01 / PGRST205 keep today's rule");
   const rsr = src.slice(src.indexOf("export async function readStaffRole("), src.indexOf("export async function platformStaffStandingOf("));
   assert.ok(rsr.includes("readStaffRoleWith(await createServiceClient(), userId)"), "the role is read with the service client");
@@ -864,9 +873,9 @@ test("l21 TC-17: partner_ops is refused (403) on every route the owner forbids",
     ["entitlements/grant/route.ts", "POST"], ["library-invitations/route.ts", "POST"], ["library-grants/[id]/route.ts", "PATCH"],
     ["credits/route.ts", "POST"],
     ["payments/orders/[id]/refund/route.ts", "POST"], ["payments/orders/[id]/credit-note/route.ts", "POST"],
-    ["team-controls/route.ts", "POST"], ["teams/route.ts", "POST"], ["teams/route.ts", "PATCH"],
+    ["team-controls/route.ts", "POST"], ["teams/route.ts", "POST"], ["teams/route.ts", "PATCH"], ["teams/permissions/route.ts", "PUT"],
     ["settings/route.ts", "PATCH"], ["pricing-catalog/[serviceId]/route.ts", "PATCH"], ["offers/route.ts", "POST"],
-    ["users/[id]/route.ts", "DELETE"], ["users/[id]/account-type/route.ts", "POST"], ["users/[id]/demo/route.ts", "PATCH"],
+    ["users/[id]/route.ts", "DELETE"], ["account-bans/[id]/lift/route.ts", "POST"], ["users/[id]/account-type/route.ts", "POST"], ["users/[id]/demo/route.ts", "PATCH"],
     ["broadcasts/route.ts", "POST"], ["broadcasts/[id]/route.ts", "PATCH"], ["journal/issues/route.ts", "POST"],
     ["library/route.ts", "DELETE"], ["library/route.ts", "PATCH"], ["library-access/route.ts", "PUT"],
     ["library-issue-reports/[id]/route.ts", "PATCH"], ["library-security-locks/[id]/lift/route.ts", "POST"],

@@ -135,13 +135,23 @@ export function formatSuspensionEndAr(iso: unknown): string | null {
 export const APPEAL_MESSAGE_MIN = 10;
 export const APPEAL_MESSAGE_MAX = 3000;
 
+/** The e-mail shown to users (owner v9, 16 Dec 2026, decision 17: support@ does not exist yet). */
+export const CONTACT_EMAIL = "info@nezamy.sa";
+
+/**
+ * Owner v9, 16 Dec 2026 (decision 16): the answer to an appeal sends the user
+ * to WhatsApp or the e-mail. It used to promise a reply on the account's
+ * e-mail, which an e-mail-less lawyer (release 18) does not have.
+ */
+export const APPEAL_FOLLOW_UP_AR = `وللمتابعة تواصل معنا عبر الواتساب أو على البريد ${CONTACT_EMAIL}.`;
+
 export const APPEAL_AR = {
   required: "اكتب بريدك الإلكتروني ونص الاعتراض.",
   badEmail: "البريد الإلكتروني غير صحيح.",
   short: "اكتب اعتراضك في عشرة أحرف على الأقل.",
   long: "نص الاعتراض طويل جداً.",
   received:
-    "وصلنا اعتراضك. إن كان البريد لحساب موقوف فستراجعه الإدارة وتردّ عليك على هذا البريد.",
+    `وصلنا اعتراضك. إن كان البريد أو الجوال لحساب موقوف فستراجعه الإدارة. ${APPEAL_FOLLOW_UP_AR}`,
   failed: "تعذّر إرسال الاعتراض الآن، حاول بعد قليل.",
 } as const;
 
@@ -223,7 +233,7 @@ export function suspensionEmailAr(input: { reason: string; endsAt: string }): Su
     paragraphs: [
       "قررت إدارة نظامي إيقاف حسابك إيقافاً مؤقتاً، ولن تتمكن من الدخول حتى نهاية مدة الإيقاف.",
       "اشتراكاتك ونقاطك ومنحك محفوظة ولم يُلغَ منها شيء، وتُمدَّد بقدر مدة الإيقاف عند رفعه.",
-      "إن رأيت أن الإيقاف في غير محله فلك حق الاعتراض من صفحة الاعتراض، وستراجعه الإدارة وتردّ عليك على هذا البريد.",
+      `إن رأيت أن الإيقاف في غير محله فلك حق الاعتراض من صفحة الاعتراض، وستراجعه الإدارة. ${APPEAL_FOLLOW_UP_AR}`,
     ],
     details: [
       ["سبب الإيقاف", input.reason],

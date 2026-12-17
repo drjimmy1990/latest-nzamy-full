@@ -118,7 +118,7 @@ test("the route: streams each file, at most two archives per account in flight, 
 test("the route (review I1 → marketing role unlock): an admin who is not a party must be platform staff — marketing is refused, every other role keeps today's access", () => {
   const route = read("src/app/api/v1/attachments/zip/route.ts");
   const fn = route.slice(route.indexOf("async function listRequestFiles("), route.indexOf("async function readContractVersions("));
-  const gateAt = fn.indexOf("platformStaffStandingOf(user.id");
+  const gateAt = fn.indexOf("requestFilesStandingOf(user.id");
   assert.ok(gateAt > -1, "the shared platform-staff check (built on requireStaff's role read)");
   assert.match(fn, /if \(standing === "unavailable"\) return \{ response: NextResponse\.json\(\{ error: STAFF_CHECK_UNAVAILABLE_AR \}, \{ status: 503 \}\) \};/);
   assert.ok(gateAt < fn.indexOf('.from("attachments")'), "before the files are listed");

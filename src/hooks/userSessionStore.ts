@@ -24,7 +24,7 @@ import type { User } from "@supabase/supabase-js";
 import type { createClient } from "../lib/supabase/client.ts";
 import type { ActiveEntityMemberships } from "../lib/auth/entityMembership.ts";
 import { toPracticeKind, type PracticeKind } from "../lib/auth/practiceKind.ts";
-import type { StaffRole } from "../lib/auth/staffRoles.ts";
+import type { StaffWho } from "../lib/auth/staffRoles.ts";
 import {
   GUEST_SESSION,
   mapSupabaseUser,
@@ -33,7 +33,7 @@ import {
   readServerTier,
   readProviderSubRole,
   readProfileUserType,
-  readStaffRole,
+  readStaffAccess,
 } from "./userSession.ts";
 import type { MembershipState, ProfileState, SubRole, UserSession, UserTier } from "./useUser.ts";
 
@@ -128,9 +128,10 @@ export function createUserSessionStore(deps: UserSessionStoreDeps): UserSessionS
       profileRead.then((r) =>
         r.status === "found" && r.userType === "lawyer" ? readPracticeKind(supabase, authUser.id) : null,
       ),
-      // Owner ٢١٠: the staff role, for an admin only (undefined: not read).
+      // Owner ٢١٠: the staff role with the member's own switches (v9
+      // OWN16-02), for an admin only (undefined: not read).
       profileRead.then((r) =>
-        r.status === "found" && r.userType === "admin" ? readStaffRole(supabase) : undefined,
+        r.status === "found" && r.userType === "admin" ? readStaffAccess(supabase, authUser.id) : undefined,
       ),
       // TODO 3.4 (S4): the plan from the user's own subscription rows, never
       // user_metadata; overlaps the reads above.
@@ -206,11 +207,11 @@ export function createUserSessionStore(deps: UserSessionStoreDeps): UserSessionS
       // Owner ٢١٠. A profile read that failed carries the previous staff
       // role forward for this same user, like the type; any other failure
       // is null (the full admin nav — the server still enforces).
-      const staffRole: StaffRole | null =
+      const staff: StaffWho =
         staffRead !== undefined
           ? staffRead
           : read.status === "unavailable" && prev.isLoggedIn && prev.userId === authUser.id
-            ? (prev.staffRole ?? null)
+            ? (prev.staffAccess ?? prev.staffRole ?? null)
             : null;
 
       // TODO 3.4 (S4). A failed plan or sub-role read carries the previous
@@ -233,7 +234,7 @@ export function createUserSessionStore(deps: UserSessionStoreDeps): UserSessionS
         profileState,
         membershipState,
         practiceKind,
-        staffRole,
+        staff,
         { tier, subRole },
       );
     });

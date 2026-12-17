@@ -32,8 +32,8 @@ function settingsFrom(value: unknown): ListCapSettings {
 }
 
 export default function LibraryListCapPanel({ isDark, card }: Props) {
-  const { staffRole } = useUser();
-  const canWrite = staffMaySee(staffRole, "settings.write");
+  const { staffAccess } = useUser();
+  const canWrite = staffMaySee(staffAccess, "settings.write");
   const [saved, setSaved] = useState<ListCapSettings>({ ...LIST_CAP_DEFAULTS });
   const [draft, setDraft] = useState<ListCapSettings>({ ...LIST_CAP_DEFAULTS });
   const [confirmEvidence, setConfirmEvidence] = useState(false);

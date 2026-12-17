@@ -71,8 +71,8 @@ export default function AdminEntitlementRequestsPage() {
   const [tierFor, setTierFor] = useState<Record<string, string>>({});
   const [daysFor, setDaysFor] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
-  const { staffRole } = useUser();
-  const canGrantFree = staffMaySee(staffRole, "entitlements.grant");
+  const { staffAccess } = useUser();
+  const canGrantFree = staffMaySee(staffAccess, "entitlements.grant");
 
   // F-15 (audit 2026-12-10): a refused or failed read is said with a retry,
   // never shown as «لا توجد طلبات في هذه الحالة».

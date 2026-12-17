@@ -1,6 +1,6 @@
 import type { SidebarGroup } from "./navigation.types";
 // Relative with `.ts` so `node --test` can load this chain (see navigation.sidebars.ts).
-import type { StaffRole } from "../lib/auth/staffRoles.ts";
+import type { StaffWho } from "../lib/auth/staffRoles.ts";
 import { filterNavGroupsByRole } from "../lib/auth/adminNavAccess.ts";
 import { ADMIN_NAV_SECTIONS } from "./adminNavItems.ts";
 
@@ -99,7 +99,6 @@ export const INDIVIDUAL_SIDEBAR: SidebarGroup[] = [
       { label: "المستشار الذكي",       labelEn: "AI Consultant",      href: "/ai/consult",               icon: "Brain", badge: "قريباً" },
       // Owner ٤١٧ / ٤٤٣ (8 Nov 2026): «محترف العقود المختصر» (/ai/contract-drafter) is a lawyer and firm tool — no row here.
       // l28 item D (owner ٩): «صائغ العقود المبسّط» is in «استوديو العقود» (the next group).
-      { label: "الفاحص الذكي",        labelEn: "Doc Analyzer",       href: "/ai/analyze",              icon: "Scan", badge: "قريباً" },
       { label: "صائغ الخطابات",       labelEn: "Letter Drafter",     href: "/dashboard/client/letters", icon: "PencilLine" },
     ],
   },
@@ -167,6 +166,6 @@ export const ADMIN_SIDEBAR: SidebarGroup[] = [
  * super_admin, and a null role (not readable in the browser — the server
  * still enforces), get every item; the personal /settings is never hidden.
  */
-export function adminSidebarForRole(role: StaffRole | null | undefined): SidebarGroup[] {
+export function adminSidebarForRole(role: StaffWho): SidebarGroup[] {
   return filterNavGroupsByRole(ADMIN_SIDEBAR, role);
 }

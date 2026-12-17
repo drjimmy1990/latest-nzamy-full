@@ -24,8 +24,8 @@ export function AdminSidebar() {
   // Owner ٢١٠: the admin's staff role (null until read, or when it cannot be:
   // before 20261019_30 runs). Null keeps today's full nav — requireStaff on
   // the server is the real rule — so the filter only ever hides.
-  const { staffRole, userType, loading } = useUser();
-  const nav = adminNavForRole(staffRole);
+  const { staffRole, staffAccess, userType, loading } = useUser();
+  const nav = adminNavForRole(staffAccess);
   // Entering the console records the admin view for this tab (owner
   // LIVE-F01) — the lawyer-mode menus elsewhere read it. UI only.
   useAdminView(pathname ?? "/dashboard/admin", !loading && userType === "admin");

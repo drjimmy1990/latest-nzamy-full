@@ -4,6 +4,7 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { createServiceClient } from "@/lib/supabase/server";
 import { toStaffRole } from "@/lib/auth/staffRoles";
+import { inviteeMetadata, isExistingAccountError } from "@/lib/auth/existingAccount";
 import { isMissingStaffTable } from "@/lib/auth/staffDecision";
 import {
   INVALID_STAFF_ROLE_AR,
@@ -108,7 +109,9 @@ export async function POST(request: NextRequest) {
   if (!gate.ok) return gate.response;
 
   try {
-    const { name, email, role, department, staffRole: rawStaffRole } = await request.json();
+    const { name, email: rawEmail, role, department, staffRole: rawStaffRole } = await request.json();
+    // GoTrue stores the address in lower case, and the profile lookup below is exact.
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
     if (!name || !email) {
       return NextResponse.json(
@@ -129,6 +132,7 @@ export async function POST(request: NextRequest) {
     let userId = "";
     // The account's type before this invite (null: a new account), for the audit row.
     let previousUserType: string | null = null;
+    let previousMetadata: unknown = null;
 
     // Create the user in auth.users. user_type "admin" makes them staff; the
     // platform_staff row written below decides what they may do in the console.
@@ -142,19 +146,25 @@ export async function POST(request: NextRequest) {
     });
 
     if (authError) {
-      // Check if user already exists
-      if (authError.message.includes("already registered") || authError.message.includes("exists")) {
-        const { data: existingProfile } = await adminClient
+      // The address already has an account: the invite gives THAT account the
+      // role. Its password, e-mail and own data are not touched.
+      if (isExistingAccountError(authError)) {
+        const { data: existingProfile, error: lookupError } = await adminClient
           .from("profiles")
-          .select("id, user_type")
+          .select("id, user_type, metadata")
           .eq("email", email)
           .maybeSingle();
+        if (lookupError) {
+          console.error("[admin/teams] POST: reading the existing account failed:", lookupError.code, lookupError.message);
+          return NextResponse.json({ error: "تعذّر قراءة الحساب الموجود — لم يتغيّر شيء" }, { status: 503 });
+        }
 
         if (existingProfile) {
           userId = existingProfile.id;
           previousUserType = typeof existingProfile.user_type === "string" ? existingProfile.user_type : null;
+          previousMetadata = existingProfile.metadata;
         } else {
-          return NextResponse.json({ error: authError.message }, { status: 400 });
+          return NextResponse.json({ error: "البريد مسجّل دون ملف حساب، فلم يُمنح أي دور" }, { status: 409 });
         }
       } else {
         return NextResponse.json({ error: authError.message }, { status: 400 });
@@ -212,14 +222,10 @@ export async function POST(request: NextRequest) {
         user_type: "admin",
         display_name: name,
         email,
-        metadata: {
+        metadata: inviteeMetadata(previousMetadata, {
           role: role || "مسؤول",
           department: department || "الإدارة",
-          status: "invited",
-          description: "",
-          access_list: [],
-          tabs_list: []
-        }
+        }),
       });
 
     if (profileError) {
@@ -244,7 +250,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "تم إرسال الدعوة بنجاح"
+      message: authUser?.user
+        ? "تم إرسال الدعوة بنجاح"
+        : "الحساب موجود بالفعل: مُنح الدور المختار، وكلمة المرور كما هي",
     });
 
   } catch (err: any) {

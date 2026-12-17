@@ -58,6 +58,6 @@ test("the Community tab's figures come from those counts, «—» without them",
 
 test("approve / reject only for a role that may decide verifications (F-09)", () => {
   const tab = readFileSync(join(import.meta.dirname, "../../../../dashboard/admin/tabs/CommunityTab.tsx"), "utf8");
-  assert.match(tab, /const canDecide = staffMaySee\(staffRole, "verifications\.decide"\);/);
+  assert.match(tab, /const canDecide = staffMaySee\(staffAccess, "verifications\.decide"\);/);
   assert.match(tab, /\{canDecide && e\.status === "pending" && \(/);
 });

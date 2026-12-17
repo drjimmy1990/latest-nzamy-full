@@ -33,7 +33,7 @@ test("the subtitle falls back the same way", () => {
 test("the modal sends the explanation request and the reader passes the law's title", () => {
   const modal = readFileSync(join(import.meta.dirname, "_ai-components.tsx"), "utf8");
   // Batch l16 (B-16 / E-20): the window sends the explanation request itself, no greeting.
-  assert.match(modal, /void handleSend\(explainRequest\(\{ num: article\.num, articleTitle: article\.title, lawName, isRTL \}\)\);/);
+  assert.match(modal, /void handleSend\(block \? regulationExplainRequest\(block, isRTL\) : explainRequest\(\{ num: article\.num, articleTitle: article\.title, lawName, isRTL \}\)\);/);
   assert.doesNotMatch(modal, /explainGreeting\(/);
   assert.doesNotMatch(modal, /المتضمنة لـ "\$\{article\.title\}"/);
   const page = readFileSync(join(import.meta.dirname, "page.tsx"), "utf8");
@@ -98,7 +98,8 @@ test("B-16 / E-20 (batch l16): sent once per opening, never for a guest or a swi
   assert.match(reader, /onClick=\{onExplainClick\}/);
   const page = readFileSync(join(import.meta.dirname, "page.tsx"), "utf8");
   assert.match(page, /const explainUsable = useToolUsable\("library-assistant"\);/);
-  assert.equal((page.match(/explainUsable=\{explainUsable === true\}/g) ?? []).length, 2, "both card lists get the one answer");
+  // Release 29: and the flat regulation cards (their own «اشرح لي»).
+  assert.equal((page.match(/explainUsable=\{explainUsable === true\}/g) ?? []).length, 3, "every card list gets the one answer");
   assert.match(body, /\{usable === true && \(/, "the window's header names the price only when the tool runs");
 });
 
@@ -118,8 +119,8 @@ test("l16 review: «اشرح لي» keeps the last answer per article — re-ope
   assert.match(body, /if \(session && sessionKey && !answer\.refused\) \{\n\s*session\.msgs = \[\.\.\.session\.msgs, \{ role: "ai", text: reply, action, cites \}\];/);
   assert.match(body, /saveExplainSession\(sessionKey, session\);/);
   assert.match(body, /if \(mountedRef\.current\) setMsgs\(m => \[\.\.\.m, \{ role: "ai", text: reply, action, cites \}\]\);/);
-  // keyed by the signed-in user and the article
-  assert.match(body, /const sessionKey = signedIn \? explainSessionKey\(user\.userId, article\.id\) : null;/);
+  // keyed by the signed-in user and the article — or the regulation block it was opened on (release 29)
+  assert.match(body, /const sessionKey = signedIn \? explainSessionKey\(user\.userId, block\?\.id \?\? article\.id\) : null;/);
 });
 
 test("l16 review: the explain session store", async () => {

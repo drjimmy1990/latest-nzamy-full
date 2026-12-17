@@ -21,7 +21,7 @@ import { parseTicketsQuery } from "@/lib/admin/ticketsQuery";
  */
 export async function GET(request: NextRequest) {
   // l16 (C35): the staff-role gate (least privilege, staffRoles.ts), not admin-only.
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("read", { view: "tickets.manage" });
   if (!gate.ok) return gate.response;
 
   try {

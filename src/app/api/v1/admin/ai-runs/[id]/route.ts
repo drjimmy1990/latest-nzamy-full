@@ -43,7 +43,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
     const meta = data as unknown as Record<string, unknown> & { user_id: string };
     const ownerIsTest = typeof meta.user_id === "string" ? await isTestAccountUser(admin, meta.user_id) : null;
-    if (!staffMaySeeRunOutput(gate.role, ownerIsTest)) {
+    if (!staffMaySeeRunOutput(gate.access, ownerIsTest)) {
       return NextResponse.json({ run: meta, outputHidden: true }, { headers: NO_STORE });
     }
     const { data: body, error: bodyError } = await admin.from("ai_runs").select("output, citations").eq("id", id).maybeSingle();

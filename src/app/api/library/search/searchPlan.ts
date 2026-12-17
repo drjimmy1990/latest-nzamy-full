@@ -5,7 +5,8 @@
  * without a network (see searchPlan.test.ts). route.ts runs the queries and
  * hands the outcomes to these functions.
  */
-import { normalizeSearch, toArabicIndicDigits, toWesternDigits } from '../../../../utils/normalizeArabic.ts';
+import { normalizeSearch, normalizeTitle, toArabicIndicDigits, toWesternDigits } from '../../../../utils/normalizeArabic.ts';
+import { mergedTitleCore, namedWithParent } from '../../../../lib/library/mergedSearch.ts';
 
 export type SearchSectionName = 'laws' | 'precedents' | 'orders' | 'feqh';
 export const SEARCH_SECTION_NAMES: readonly SearchSectionName[] = ['laws', 'precedents', 'orders', 'feqh'];
@@ -506,10 +507,6 @@ export interface LawTitleCandidate {
 const PRIMARY_LAW_TYPE = 'نظام';
 const REGULATION_LAW_TYPE = 'لائحة تنفيذية';
 
-function words(text: string): string[] {
-  return normalizeSearch(text).split(/\s+/).filter(Boolean);
-}
-
 const TITLE_WORD_PREFIXES = ['ال', 'لل', 'ل', 'و', 'ب', 'وال', 'بال'];
 
 /**
@@ -543,17 +540,26 @@ const NIZAM_WORD = normalizeSearch(PRIMARY_LAW_TYPE);
 /**
  * Score a law title against the query. Returns null when the title does not
  * contain every term (a description-only match is not a title hit).
+ *
+ * A document merged inside a law (`parentTitle`) also matches by its name with
+ * the parent law's, or with a year or decree it is stored without, and while
+ * its beginning is still being typed (owner v9, 16 Dec 2026, OWN16-21).
  */
 export function scoreLawTitle(candidate: LawTitleCandidate, rawQuery: string, terms: readonly string[]): number | null {
-  const title = normalizeSearch(candidate.title ?? '');
-  const phrase = normalizeSearch(rawQuery.replace(/["*+/()-]/g, ' '));
-  const normTerms = terms.map((t) => normalizeSearch(t)).filter(Boolean);
+  const title = normalizeTitle(candidate.title ?? '');
+  const phrase = normalizeTitle(rawQuery);
+  const normTerms = terms.map((t) => normalizeTitle(t)).filter(Boolean);
   if (!title || normTerms.length === 0) return null;
 
-  const titleWords = words(candidate.title ?? '');
+  const titleWords = title.split(' ');
   const termWords = normTerms.flatMap((t) => t.split(/\s+/));
   const allTermsInTitle = termWords.every((term) => titleWords.some((w) => wordMatches(w, term)));
-  if (!allTermsInTitle) return null;
+  const parent = candidate.parentTitle;
+  // Every merged name is scored on each keystroke: the costly comparison only for one that begins alike.
+  const sameMerged = !!parent && !!phrase && phrase.slice(0, 4) === title.slice(0, 4) &&
+    (namedWithParent(phrase, title, parent) || mergedTitleCore(candidate.title) === mergedTitleCore(rawQuery));
+  const beingTyped = !!parent && phrase.includes(' ') && title.startsWith(phrase);
+  if (!allTermsInTitle && !sameMerged && !beingTyped) return null;
 
   let score = 100;
   if (phrase && title === phrase) score += 1000;
@@ -561,6 +567,7 @@ export function scoreLawTitle(candidate: LawTitleCandidate, rawQuery: string, te
   // «نظام العمل»): above any title that merely starts with the phrase
   // («العمل أثناء الدراسة», a قرار).
   else if (phrase && candidate.type === PRIMARY_LAW_TYPE && title === `${NIZAM_WORD} ${phrase}`) score += 900;
+  else if (sameMerged) score += 900;
   else if (phrase && title.startsWith(phrase)) score += 500;
   else if (phrase && title.includes(phrase)) score += 300;
 
@@ -651,7 +658,8 @@ export function lawPageArticles<T>(rows: readonly T[], page: number, limit: numb
 
 /**
  * Title-first law hits: every candidate whose title holds all the terms,
- * best score first, one per normalised title (duplicate slugs collapse).
+ * best score first, one per normalised title (duplicate slugs collapse); a
+ * document merged in two laws is listed once for each.
  * Queries made only of one- or two-letter words («من», «في») produce no title
  * hits: they appear in most titles and would push noise above the articles.
  */
@@ -679,12 +687,15 @@ export function rankLawTitleCandidates(
   }
   scored.sort((a, b) => b.score - a.score || a.c.title.length - b.c.title.length || a.c.slug.localeCompare(b.c.slug));
 
+  // One title merged in two laws is two places to open (owner v9, OWN16-21):
+  // a merged document is a duplicate only within its own law.
   const seenTitles = new Set<string>();
   const out: LawTitleCandidate[] = [];
   for (const { c } of scored) {
-    const key = dedupeTitleKey(c.title);
-    if (seenTitles.has(key)) continue;
-    seenTitles.add(key);
+    const own = `${c.slug}\0${mergedTitleCore(c.title)}`;
+    const key = c.parentTitle ? own : dedupeTitleKey(c.title);
+    if (seenTitles.has(key) || seenTitles.has(own)) continue;
+    seenTitles.add(key).add(own);
     out.push(c);
     if (out.length >= max) break;
   }

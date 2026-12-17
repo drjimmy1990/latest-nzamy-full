@@ -35,10 +35,10 @@ const STATUS_CFG: Record<string, { cls: string; label: string }> = {
 const LOAD_FAILED_AR = "تعذّر تحميل طلبات التحقق؛ هذه ليست قائمة فارغة.";
 
 export default function CommunityTab() {
-  const { staffRole } = useUser();
+  const { staffAccess } = useUser();
   // F-09 (audit 2026-12-10): approve / reject go through
   // PATCH /api/v1/admin/verifications/[id], which needs verifications.decide.
-  const canDecide = staffMaySee(staffRole, "verifications.decide");
+  const canDecide = staffMaySee(staffAccess, "verifications.decide");
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [verifications, setVerifications] = useState<any[]>([]);
@@ -168,7 +168,6 @@ export default function CommunityTab() {
                 "الاسم",
                 "نوع المستخدم",
                 "الترخيص",
-                "تقييم الذكاء الاصطناعي",
                 "التاريخ",
                 "المستندات",
                 "الحالة",
@@ -212,9 +211,6 @@ export default function CommunityTab() {
                   </td>
                   <td className="px-4 py-3">
                     <span className="text-[11px] text-zinc-500">{e.license_number || "—"}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-[12px] font-bold text-zinc-300">{e.aiScore}%</span>
                   </td>
                   <td className="px-4 py-3">
                     <span className="text-[10px] text-zinc-600">{e.date}</span>

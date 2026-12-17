@@ -74,7 +74,6 @@ test("the sitemap drops /lawyers/browse while the directory is closed, beta or n
 
 test("no in-app link leads into the closed directory any more", () => {
   for (const rel of [
-    "src/app/ai/smart-inspector/page.tsx",
     "src/app/dashboard/client/cases/_components/NewCaseModal/ConsultTrack.tsx",
     "src/app/marketplace/page.tsx",
     "src/components/contracts/steps/draft/StepApproval.tsx",
@@ -86,7 +85,6 @@ test("no in-app link leads into the closed directory any more", () => {
   assert.match(consult, /href="\/dashboard\/client\/consultation\/new"/);
   assert.match(consult, /اطلب استشارة الآن/);
   assert.doesNotMatch(consult, /تصفح المحامين الآن/);
-  assert.match(read("src/app/ai/smart-inspector/page.tsx"), /<Link href="\/dashboard\/client\/consultation\/new"/);
   assert.match(read("src/components/contracts/steps/draft/StepApproval.tsx"), /href="\/dashboard\/client\/requests\/new\?type=contract-review"/);
   // the escalation card (individual accounts only): the case option opens the litigation services, not /lawyers
   const esc = read("src/components/EscalationFlow.tsx");

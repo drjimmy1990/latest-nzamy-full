@@ -813,6 +813,7 @@ function formatArticleWithPaywall(
       // for the viewers whose official metadata is withheld (owner ٤٢٤).
       const refFor = (ref: unknown) => regulationRefForViewer(ref, !showOfficialMeta);
       result.regulations = sorted.map((r) => ({
+        id: r.id ?? null,
         ref: refFor(r.ref),
         regNum: r.reg_num ?? null,
         text: r.text,

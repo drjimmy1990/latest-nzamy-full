@@ -69,7 +69,7 @@ test("(c) the proxy refuses a consultant on /api/v1/lawyer (403, before the admi
   const proxy = src("proxy.ts");
   const api = proxy.indexOf("isConsultantScopedApiPath(pathname) && !isConsultantAllowedApiPath(pathname)");
   assert.ok(api > 0, "the API guard is missing");
-  assert.ok(api < proxy.indexOf("if (isAdminApiPath(pathname))"), "the guard must sit inside the protected-API branch");
+  assert.ok(api < proxy.indexOf("if (isAdminApiPath(pathname) || isTeamAccount(user))"), "the guard must sit inside the protected-API branch");
   assert.match(proxy.slice(api, api + 900), /readConsultantStandingCached\(supabase, user\.id\)/, "the API guard reads through the cache");
   assert.match(proxy.slice(api, api + 900), /consultantApiVerdict\(pathname, standing\.scopeKind\) === "forbid"[\s\S]*status: 403/);
   assert.match(proxy.slice(api, api + 900), /standing\.readFailed[\s\S]*status: 503/, "an unreadable kind asks again");

@@ -6,7 +6,7 @@ import { assertRole } from "@/lib/auth/assertRole";
 import { mayDownloadRequestFiles } from "@/lib/requestFileAccess";
 import { checkZipCaps, isZipScope, type ZipScope } from "@/lib/attachmentsZipShared";
 import { staffMfaGate } from "@/lib/auth/staffMfaServer";
-import { platformStaffStandingOf } from "@/lib/access-control";
+import { requestFilesStandingOf } from "@/lib/access-control";
 import { STAFF_CHECK_UNAVAILABLE_AR } from "@/lib/auth/staffDecision";
 import type { PlatformStaffStanding } from "@/lib/auth/platformStaff";
 import { clientContractVersions } from "../../client/contracts/_clientRead";
@@ -124,11 +124,11 @@ async function listRequestFiles(requestId: string): Promise<Listing> {
   }
   const isParty = order.requester_user_id === user.id || order.assigned_to === user.id;
   // Review I1 / marketing role unlock: the admin path (not a party) is the
-  // shared platform-staff check (access-control's platformStaffStandingOf),
+  // shared platform-staff check (access-control's requestFilesStandingOf),
   // the same answer the single-file and deliverable routes give. A marketing
   // account is refused like any stranger; super_admin, operations, auditor and
   // partner_ops keep today's access; an unread role is a 503, never the files.
-  const standing: PlatformStaffStanding = userType === "admin" ? await platformStaffStandingOf(user.id, "admin") : "not_staff";
+  const standing: PlatformStaffStanding = userType === "admin" ? await requestFilesStandingOf(user.id, "admin") : "not_staff";
   if (!mayDownloadRequestFiles(order, user.id, standing === "staff")) {
     if (standing === "unavailable") return { response: NextResponse.json({ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 }) };
     return { response: NextResponse.json({ error: "غير مصرح" }, { status: 403 }) };

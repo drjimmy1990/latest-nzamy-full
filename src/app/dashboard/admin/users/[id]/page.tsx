@@ -647,12 +647,12 @@ export default function UserProfilePage() {
   // need users.change_type, plans subscriptions.write, credits
   // credits.adjust, verifying verifications.decide, suspending, lifting and
   // the appeal decision users.suspend.
-  const { staffRole } = useUser();
-  const canChangeType = staffMaySee(staffRole, "users.change_type");
-  const canWritePlan = staffMaySee(staffRole, "subscriptions.write");
-  const canAdjustCredits = staffMaySee(staffRole, "credits.adjust");
-  const canVerify = staffMaySee(staffRole, "verifications.decide");
-  const canSuspend = staffMaySee(staffRole, "users.suspend");
+  const { staffRole, staffAccess } = useUser();
+  const canChangeType = staffMaySee(staffAccess, "users.change_type");
+  const canWritePlan = staffMaySee(staffAccess, "subscriptions.write");
+  const canAdjustCredits = staffMaySee(staffAccess, "credits.adjust");
+  const canVerify = staffMaySee(staffAccess, "verifications.decide");
+  const canSuspend = staffMaySee(staffAccess, "users.suspend");
   const params = useParams();
   const userId = params.id as string;
 
@@ -1160,7 +1160,7 @@ export default function UserProfilePage() {
           ) : (
             <>
               {/* Owner ١٠٨ (l12): offered for a test account only; the route refuses any other. */}
-              {U.view_as_allowed === true && staffCan(staffRole, "users.view_as") && (
+              {U.view_as_allowed === true && staffCan(staffAccess, "users.view_as") && (
               <Link href={`/dashboard/admin/users/${encodeURIComponent(userId)}/view-as`}
                 title="عرض للقراءة فقط لما يراه هذا الحساب التجريبي، وتُسجَّل كل صفحة في سجل التدقيق"
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-amber-500/10 border border-amber-500/20 text-amber-500 hover:bg-amber-500/20 transition-colors">
@@ -1168,7 +1168,8 @@ export default function UserProfilePage() {
               </Link>
               )}
               {/* l16 C11: never offered on a staff account (the route refuses it too). */}
-              {canChangeType && U.user_type !== "admin" && (
+              {/* Setting the mark is the super admin's (the route says so too); clearing it follows the type permission. */}
+              {canChangeType && U.user_type !== "admin" && (U.is_demo === true || staffRole === "super_admin") && (
               <button onClick={handleDemoToggle} disabled={demoLoading}
                 title="الحساب التجريبي: لا يكتب في الأقسام العامة، لا يدفع ولا يحجز مقعد المؤسس، وحدوده ٥ قضايا و٥ استشارات و١٠ موكلين"
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-sky-500/10 border border-sky-500/20 text-sky-400 hover:bg-sky-500/20 transition-colors disabled:opacity-50">

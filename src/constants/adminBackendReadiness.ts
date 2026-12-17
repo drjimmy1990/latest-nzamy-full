@@ -53,9 +53,10 @@ export const ADMIN_BACKEND_READINESS: AdminBackendReadinessSurface[] = [
     id: "business-profiles",
     title: "ملفات الشركات التجارية",
     route: "/dashboard/admin/business",
-    status: "no_save",
+    // Owner v9 (OWN16-06): the browser-only editor is gone; the page reads the server.
+    status: "working",
     contract: "BusinessProfileContract",
-    note: "قائمة الشركات تُقرأ من حسابات المنصة، أما حجم الشركة وهيكلها القانوني وخدماتها فتُعرض هنا ولا تُعدَّل منها بعد.",
+    note: "قائمة الشركات وباقاتها وخصائصها تُقرأ من حسابات المنصة للعرض، وتُعدَّل الخصائص من تبويب «إدارة الشركات» في لوحة التحكم.",
   },
   {
     id: "firm-provider-profiles",

@@ -59,7 +59,7 @@ test("«صائغ العقود المبسّط»: a practical draft shows no artic
     citation_check: [{ cited: "م ٣", law: "نظام", article: 3, status: "ok", url: "/laws/x#y" }],
   };
   const full = asContractDraft(presentRunFor({ output: stored }, "simple-contract", "full").output);
-  assert.equal(full!.citation_check.length, 1, "a business account keeps the list");
+  assert.equal(full!.citation_check.length, 1, "a professional keeps the list");
   const practical = asContractDraft(presentRunFor({ output: stored }, "simple-contract", answerPresentationFor("individual")).output);
   assert.deepEqual(practical!.citation_check, [], "CitationCheckList is not rendered for him");
   assert.doesNotMatch(simpleContractText(practical!), LEAK, "his export carries no source");

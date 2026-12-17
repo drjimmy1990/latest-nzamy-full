@@ -21,7 +21,7 @@ import { LIBRARY_TOPUP_LABEL_AR, libraryPointsLockedMessageAr } from "@/lib/libr
  * library is open: when the signed-in account's type is locked (item 9,
  * useLibraryAccountLocked) both exports show the owner's locked message
  * instead — no price, no button, no founder banner. A signed-out visitor
- * and any read error keep the card (the server is the enforcement).
+ * keeps the card; a failed read says so in the same line (libraryMenuAccess).
  */
 
 /** The owner's item-9 sentence, inline (no price, no button, no banner); v3: the server's message for the type when sent. */
@@ -60,8 +60,11 @@ function useFounderCampaign(): Campaign | null {
 }
 
 export function LibrarySubscribeCard({ title, onClose, className = "" }: { title?: string; onClose?: () => void; className?: string }) {
-  const { locked, message: lockMessage } = useLibraryAccountLocked();
+  const { locked, loading, message: lockMessage } = useLibraryAccountLocked();
   const founder = useFounderCampaign();
+  // The hook reads «locked» until the server answers (the menus need that): show neither the
+  // lock line nor the price before then.
+  if (loading) return null;
   if (locked) return <AccountLockedLine message={lockMessage} className={className} />;
   const price = bookPriceText("lib-annual", "once", "ar");
   return (

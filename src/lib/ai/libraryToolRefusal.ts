@@ -57,7 +57,7 @@ export function libraryToolRefusal(
   userType: string | null | undefined,
   /**
    * Owner ق٢٦-٦ (batch l19) + ٢٥١ (l20): the quick answer is open to every
-   * individual for points, the smart plan's month first (runs/route.ts
+   * individual for points, the smart plan's yearly allowance first (runs/route.ts
    * quickAnswerOpensFor). An individual is never told it is closed to his
    * account type.
    */
@@ -70,7 +70,7 @@ export function libraryToolRefusal(
         // ٢٥١ (l20): the run route now opens the quick answer to every
         // individual for points, so this is a fallback only; it no longer
         // says the tool is for subscribers alone.
-        text: `«${toolNameAr}» متاح لكل فرد بالنقاط، ولمشتركي «الباقة الذكية» ضمن حصتهم الشهرية أولاً. لم تُخصم نقاطك.`,
+        text: `«${toolNameAr}» متاح لكل فرد بالنقاط، ولمشتركي «الباقة الذكية» ضمن حصتهم السنوية أولاً. لم تُخصم نقاطك.`,
         action: { label: "عرض الباقة الذكية", href: SMART_PLAN_HREF },
       };
     }

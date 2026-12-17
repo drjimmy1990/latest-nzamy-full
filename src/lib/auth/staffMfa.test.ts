@@ -19,9 +19,11 @@ import {
   describeDevice,
   hasVerifiedFactor,
   hasVerifiedTotp,
+  isTeamAccount,
   sessionIdFromAccessToken,
   staffMfaDecision,
   staffMfaUrlFor,
+  twoStepModeFor,
 } from "./staffMfa.ts";
 import {
   BACKUP_CODE_ALPHABET,
@@ -129,7 +131,9 @@ test("proxy.ts: the admin API prefix and every protected page of an admin pass t
   assert.match(proxy, /from "@\/lib\/auth\/staffMfa"/);
   assert.match(proxy, /isAdminApiPath\(pathname\)/);
   assert.match(proxy, /staffMfaDecision\(/);
-  assert.match(proxy, /if \(isAdmin\) \{[\s\S]{0,600}staffMfaDecision/);
+  // one helper decides and redirects; the admin gate calls it
+  assert.match(proxy, /const twoStepRedirect = async \(\)[\s\S]{0,600}staffMfaDecision\([\s\S]{0,400}if \(mfa\.ok\) return null;/);
+  assert.match(proxy, /if \(isAdmin\) \{\s+const mfaRedirect = await twoStepRedirect\(\);\s+if \(mfaRedirect\) return mfaRedirect;/);
   assert.match(proxy, /staffMfaUrlFor\(/);
   // the MFA page itself is not PROTECTED (no redirect loop)
   assert.doesNotMatch(proxy, /"\/auth\/mfa"/);
@@ -201,4 +205,26 @@ test("the 2FA page uses GoTrue TOTP and never renders the QR as markup", () => {
   assert.match(page, /<img src=\{enroll\.qr\}/);
   assert.doesNotMatch(page, /dangerouslySetInnerHTML/);
   assert.doesNotMatch(page, /text-gray-(?:100|200)\b/);
+});
+
+// ─── Owner package v9 (OWN16-02): the team's linked accounts ────────────────
+test("a linked team account always needs the app; the mark comes from app_metadata alone", () => {
+  const team = { app_metadata: { provider: "email", nezamy_team: true } };
+  assert.equal(isTeamAccount(team), true);
+  for (const u of [null, undefined, {}, { app_metadata: null }, { app_metadata: { nezamy_team: "true" } }, { app_metadata: {} }, { user_metadata: { nezamy_team: true } }]) {
+    assert.equal(isTeamAccount(u as Parameters<typeof isTeamAccount>[0]), false, JSON.stringify(u));
+  }
+  assert.equal(twoStepModeFor(team, {}), "required", "whatever the env switch says");
+  assert.equal(twoStepModeFor({ app_metadata: {} }, {}), "rollout");
+  assert.equal(twoStepModeFor({ app_metadata: {} }, { ADMIN_MFA_ENFORCE: "required" }), "required");
+});
+
+test("the proxy asks a team account before the wizard and the dashboards, and on its workspace API", () => {
+  const src = readFileSync(new URL("../../proxy.ts", import.meta.url), "utf8");
+  const page = src.indexOf("if (isTeamAccount(user)) {");
+  assert.ok(page > 0 && page < src.indexOf("const rbacRule = routeAccessRuleFor(pathname);"), "before the onboarding and role gates");
+  assert.ok(page > src.indexOf("if (isSuspendedUser(user)) {\n      const suspendedUrl".replace(/\n/g, src.includes("\r\n") ? "\r\n" : "\n")) , "after the suspended page");
+  assert.match(src, /if \(isAdminApiPath\(pathname\) \|\| isTeamAccount\(user\)\)/);
+  const gate = readFileSync(new URL("./assertRole.ts", import.meta.url), "utf8");
+  assert.match(gate, /rawUserType === 'admin' \|\| isTeamAccount\(user\)/);
 });

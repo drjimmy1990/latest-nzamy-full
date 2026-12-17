@@ -81,9 +81,10 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MoyasarClient, MoyasarPayment } from "./moyasarClient.ts";
-import { resolveItem, type PayableItem } from "./catalog.ts";
+import { orderLabelWithPointsAr, resolveItem, type PayableItem } from "./catalog.ts";
 import { grantPurchase, type GrantPurchaseDeps, type RefundReason } from "./grantPurchase.ts";
 import { recordCouponUsage } from "./couponServer.ts";
+import { grantedTopupPoints } from "./topupBonus.ts";
 import {
   FOUNDER_PENDING_REASON,
   LICENCE_PENDING_REASON,
@@ -498,7 +499,8 @@ async function finish(
   }
   const notice = fulfilmentNoticeAr({
     kind: item.kind,
-    labelAr: item.labelAr,
+    // owner v9 (16 Dec 2026, decision 12): a top-up names the points credited, bonus included
+    labelAr: (item.points && orderLabelWithPointsAr(item.id, grantedTopupPoints(item.points, order.metadata))) || item.labelAr,
     receiptNumber,
     alreadyEntitled: granted.alreadyEntitled,
     founderPending: granted.founderPending === true,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
+import { STAFF_ONLY_AR } from "@/lib/auth/staffDecision";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { isUuid } from "@/lib/admin/viewAsCore";
 
@@ -14,6 +15,8 @@ import { isUuid } from "@/lib/admin/viewAsCore";
  * Only the service role may change the flag (a BEFORE trigger refuses anon /
  * authenticated), so this route is the one place it is written. Gate:
  * requireStaff("users.change_type") — it changes what the account may do.
+ * Setting the mark is the super admin's alone (v9 OWN16-02): it opens the
+ * account's AI answers and its site e-mails to the staff.
  * Audited (demo_flag_update) with the value before and after.
  */
 
@@ -37,6 +40,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const isDemo = (body as { isDemo?: unknown } | null)?.isDemo;
   if (typeof isDemo !== "boolean") {
     return NextResponse.json({ error: "isDemo يجب أن يكون true أو false" }, { status: 400 });
+  }
+  if (isDemo && gate.role !== "super_admin") {
+    return NextResponse.json({ error: STAFF_ONLY_AR }, { status: 403 });
   }
   if (targetId === gate.userId && isDemo) {
     return NextResponse.json({ error: "لا يمكنك جعل حسابك أنت حساباً تجريبياً" }, { status: 400 });

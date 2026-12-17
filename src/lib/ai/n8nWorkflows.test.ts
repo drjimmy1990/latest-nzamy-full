@@ -1856,7 +1856,8 @@ test("owner v3 09/3: quick-answer and simple-contract ask for no quoted text exa
     assert.match(qa(actor), /إجابة عملية مبسّطة/, `quick-answer ${label}`);
     assert.match(sc(actor), NO_QUOTE, `simple-contract ${label}`);
   }
-  // The same list as the app: every type that keeps the texts gets the prompt unchanged.
+  // Every type that keeps the texts gets the prompt unchanged; the app sends everyone else as "individual"
+  // (owner v9; practicalPolicyV9.test.ts holds the package to it).
   for (const role of FULL_ANSWER_TYPES) {
     assert.doesNotMatch(qa({ role, practice_kind: null, display_name: null }), NO_QUOTE, `quick-answer ${role}`);
     assert.doesNotMatch(sc({ role, practice_kind: null, display_name: null }), NO_QUOTE, `simple-contract ${role}`);
@@ -1882,6 +1883,16 @@ test("release 22 sends library text to contract and opinion prompts", () => {
       : runCode(def(tool).build, body)[0].json.content;
     assert.match(prompt, /عبارة المكتبة التجريبية/, tool);
   }
+});
+
+// Release 29, C1: in a PDF or an image the app cannot read, only these lines say what the client himself cited.
+test("the contract review copies out the contract's own references, so the client's are told from the tool's", () => {
+  const body = { ...pkg("contract-review", { represented_party: "أ" }), files: [{ url: "test" }] };
+  const prompt = runAll(def("contract-review").prepare, body, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json.prompt as string;
+  assert.match(prompt, /اجمع في citation_passages [^\n]*في العقد كما وردت/);
+  assert.match(prompt, /\{"citation_passages":\[\],"summary":""/);
+  const file = readFileSync(new URL("../../../n8n/ai/contract-review.json", import.meta.url), "utf8");
+  assert.ok(file.includes("citation_passages"), "contract-review.json is exported with it");
 });
 
 test("rewrite instructions appear only on the individual retry", () => {

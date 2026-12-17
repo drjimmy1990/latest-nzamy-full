@@ -8,13 +8,16 @@
  */
 import Link from "next/link";
 import { SealWarning, CheckCircle, XCircle, Question, ArrowSquareOut } from "@phosphor-icons/react";
+import { citationNoteAr } from "@/lib/ai/citationLabels";
 
 export interface CitationVerdict {
   cited: string;
   law: string;
   article: number;
   status: "ok" | "amended" | "repealed" | "not_found" | "unchecked";
-  missing?: "law" | "article";
+  missing?: "law" | "article" | "law_name";
+  /** The client's own reference, read by the app or copied by the tool from his file (citationCheck.ts). */
+  origin?: "document" | "attachment" | "notes";
   law_title?: string;
   url?: string;
 }
@@ -24,6 +27,8 @@ export function asCitationVerdicts(v: unknown): CitationVerdict[] {
 }
 
 function verdictOf(c: CitationVerdict) {
+  const note = citationNoteAr(c);
+  if (note) return { label: note, Icon: c.status === "not_found" ? XCircle : SealWarning, cls: c.status === "not_found" ? "text-red-500" : "text-amber-500" };
   switch (c.status) {
     case "ok": return { label: "سارية", Icon: CheckCircle, cls: "text-emerald-500" };
     case "amended": return { label: "معدّلة — راجع نصها الحالي", Icon: SealWarning, cls: "text-amber-500" };

@@ -710,9 +710,11 @@ export const CLIENT_SERVICE_CATALOG: ClientServiceCatalogItem[] = [
     categoryId: "special",
     label: "ترجمة قانونية معتمدة",
     description: "ترجمة مستنداتك القانونية باعتماد رسمي",
-    basePrice: 300,
+    // Owner v9, 16 Dec 2026 (decision 11): «يبدأ من ١٥٠ ر.س / صفحة» everywhere. The
+    // number is the price itself (formatClientServicePrice adds «/ صفحة»), so no
+    // second figure is typed in a note. 20270117_51 writes the DB row.
+    basePrice: 150,
     priceMode: "per_page",
-    priceNote: "يبدأ من 150 ر.س / صفحة",
     route: "/dashboard/client/requests/new?type=translation",
     icon: "Translate",
     receiverType: "lawyer",

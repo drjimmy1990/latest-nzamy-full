@@ -22,7 +22,7 @@ test("O6: settings.write is a manage permission an auditor and operations lack",
 test("O6: the sink is read only when the caller's role may manage the tests", () => {
   const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
   assert.match(get, /requireStaff\("read"\)/);
-  assert.match(get, /const canReadMail = staffCan\(gate\.role, "settings\.write"\)/);
+  assert.match(get, /const canReadMail = staffCan\(gate\.access, "settings\.write"\)/);
   const sinkRead = get.indexOf('.from("test_mail_sink")');
   const guard = get.indexOf("canReadMail\n") >= 0 ? get.indexOf("canReadMail\n") : get.search(/canReadMail\s*\?/);
   assert.ok(guard > 0 && guard < sinkRead, "the sink read sits behind canReadMail");

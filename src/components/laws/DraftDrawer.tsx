@@ -534,6 +534,8 @@ function DraftItem({ e, isSelected, onToggle, onRemove, isDark, isRTL }: { e: Ca
   };
 
   const hasExecReg = !!e.execReg && e.isExecRegAdded;
+  // Owner v9 (OWN15-07 ب): one merged regulation block, its own entry (_regulation-block.ts).
+  const isRegulationBlock = e.articleId.startsWith("regitem-");
   const hasPrincipalsOrPrecedents = e.principles.length > 0 || e.precedents.length > 0;
 
   return (
@@ -552,9 +554,9 @@ function DraftItem({ e, isSelected, onToggle, onRemove, isDark, isRTL }: { e: Ca
             <>
               {/* green article badge */}
               <span className={`text-[10px] font-black px-2 py-0.5 rounded-md flex-shrink-0 ${isDark ? "bg-emerald-900/40 text-emerald-400 border border-emerald-700/30" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}>
-                {e.articleNum} · {isRTL ? "نظام" : "Law"}
+                {e.articleNum} · {isRegulationBlock ? (isRTL ? "لائحة" : "Reg") : isRTL ? "نظام" : "Law"}
               </span>
-              <p className={`text-[11px] font-semibold truncate ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{e.articleTitle}</p>
+              <p className={`text-[11px] font-semibold truncate ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{isRegulationBlock ? "" : e.articleTitle}</p>
             </>
           ) : (
             <span className={`text-[10px] font-black px-2 py-0.5 rounded-md flex-shrink-0 ${isDark ? "bg-[#0B3D2E] text-[#C8A762]" : "bg-[#0B3D2E] text-white"}`}>{e.articleNum}</span>

@@ -99,6 +99,7 @@ test("queryEvents: one event per search, blanks skipped", () => {
 });
 
 test("verifyEvent: counts the checked citations in Arabic digits and quotes none", () => {
+  assert.equal(verifyEvent({ citation_check: [{ quote: "SECRET", origin: "notes" }] }), null, "only in the tool's notes: not the document's");
   assert.deepEqual(verifyEvent({ citation_check: [{ quote: "SECRET" }, { quote: "SECRET" }] }), {
     kind: "verify",
     label: "تحقق من ٢ إحالة نظامية في المكتبة",

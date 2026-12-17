@@ -10,7 +10,7 @@
  * the screen's heading), so `node --test` runs it.
  */
 import type { BriefCheckReport } from "./_BriefCheckReport";
-import type { CitationVerdict } from "../../../components/ai/CitationCheckList";
+import { citationVerdictAr } from "../../../lib/ai/citationLabels.ts";
 import { briefFindingsHeadingAr } from "./_briefReviewView.ts";
 
 /** The screen's own name for the gaps report (BRIEF_REVIEW_SCOPES gaps_report `short`). */
@@ -29,15 +29,7 @@ export const BRIEF_CHECK_DISCLAIMER_AR =
   "تقرير آلي مبدئي؛ القرار للمحامي. حالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.";
 
 /** The library's verdict on a cited article, as CitationCheckList prints it. */
-export function citationVerdictAr(c: Pick<CitationVerdict, "status"> & { missing?: CitationVerdict["missing"] }): string {
-  switch (c.status) {
-    case "ok": return "سارية";
-    case "amended": return "معدّلة — راجع نصها الحالي";
-    case "repealed": return "ملغاة";
-    case "not_found": return c.missing === "law" ? "لم يُعثر على النظام في المكتبة" : "لا توجد مادة بهذا الرقم في النظام";
-    default: return "لم يُتحقق منها";
-  }
-}
+export { citationVerdictAr };
 
 const ORDER = { high: 0, medium: 1, low: 2 } as const;
 
@@ -57,7 +49,7 @@ export function briefCheckReportText(report: BriefCheckReport): string {
       parts.push(lines.join("\n"));
     }
   }
-  const citations = "المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة";
+  const citations = "المواد المستشهد بها وحالتها في مكتبة الأنظمة";
   parts.push(
     report.citation_check.length === 0
       ? `${citations}\nلم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة.`

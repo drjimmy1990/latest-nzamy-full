@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { isAuthUnavailable, authUnavailableResponse } from '@/lib/auth/apiAuth';
 import { freezeStateFromUser, ACCOUNT_FROZEN_AR } from '@/lib/auth/accountFreeze';
 import { isSuspendedUser, ACCOUNT_SUSPENDED_AR, ACCOUNT_SUSPENDED_CODE } from '@/lib/auth/accountSuspension';
+import { isTeamAccount } from '@/lib/auth/staffMfa';
 import { staffMfaGate } from '@/lib/auth/staffMfaServer';
 import { platformStaffStandingOf } from '@/lib/access-control';
 import { roleGateOutcome } from '@/lib/auth/platformStaff';
@@ -92,8 +93,9 @@ export async function assertRole(allowed?: string[]): Promise<Ok | Err> {
   // admin whose session fails the two-step rule (enrolled but aal1, or not
   // enrolled while ADMIN_MFA_ENFORCE=required) is refused here, on every
   // route this gate guards (src/lib/auth/staffMfa.ts). Every admin account,
-  // marketing included: the rule follows profiles.user_type.
-  if (rawUserType === 'admin') {
+  // marketing included: the rule follows profiles.user_type. v9 OWN16-02: the
+  // team's lawyers too — a linked team account always signs in with the app.
+  if (rawUserType === 'admin' || isTeamAccount(user)) {
     const mfa = await staffMfaGate(supabase, user);
     if (!mfa.ok) {
       return {

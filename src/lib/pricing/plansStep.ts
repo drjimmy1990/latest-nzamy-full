@@ -57,10 +57,10 @@ import {
   isOnSale,
   offeredBillings,
   offeredSar,
-  topupPointsText,
   type Billing,
   type Cycle,
 } from "./priceBook.ts";
+import { offerPointsText, type TopupOffers } from "../payments/topupOffers.ts";
 import { cardLaunch, type LaunchPriceMap } from "./cardPrice.ts";
 import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
 import { FIRM_PLAN_SEATS } from "./firmSeats.ts";
@@ -423,12 +423,15 @@ function optionMonths(option: PlansOption): number | null {
   return entry?.kind === "library" && entry.libraryDays ? Math.round(entry.libraryDays / 30) : null;
 }
 
-/** «٣ أشهر» / «١٢ شهراً» for a duration; «٥٠٠ نقطة · صالحة ٣ أشهر» for a point pack. */
-export function optionLabel(option: PlansOption, lang: "ar" | "en"): string {
+/**
+ * «٣ أشهر» / «١٢ شهراً» for a duration; «٥٠٠ نقطة · صالحة ٣ أشهر» for a point
+ * pack — with its live bonus once `offers` answered (owner v9, topupOffers).
+ */
+export function optionLabel(option: PlansOption, lang: "ar" | "en", offers: TopupOffers | null = null): string {
   const entry = bookEntry(option.itemId);
   if (entry?.kind === "topup") {
     const validity = entry.pointsValidityMonths ? ` · ${lang === "ar" ? "صالحة" : "valid"} ${monthsLabel(entry.pointsValidityMonths, lang)}` : "";
-    return `${topupPointsText(entry, lang)}${validity}`;
+    return `${offerPointsText(entry.id, offers, lang)}${validity}`;
   }
   const months = optionMonths(option);
   return months === null ? option.itemId : monthsLabel(months, lang);

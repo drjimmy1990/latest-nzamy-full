@@ -16,8 +16,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ARBITRATOR_SIDEBAR, GOV_REVIEWER_SIDEBAR } from "./navigation.sidebars.ts";
-import { PROVIDER_SIDEBAR } from "./navigation.sidebars.business.ts";
+import { ARBITRATOR_SIDEBAR, GOV_REVIEWER_SIDEBAR, getSidebarByUserType } from "./navigation.sidebars.ts";
+import { CORPORATE_SIDEBAR, GOVERNMENT_SIDEBAR, MICRO_SIDEBAR, NGO_SIDEBAR, PROVIDER_SIDEBAR } from "./navigation.sidebars.business.ts";
+import { FIRM_SIDEBAR, LAWYER_SIDEBAR } from "./navigation.sidebars.legal.ts";
+import { CONSULTANT_SIDEBAR } from "./navigation.sidebars.consultant.ts";
+import { INDIVIDUAL_SIDEBAR } from "./navigation.sidebars.primary.ts";
+import { ADMIN_NAV_SECTIONS } from "./adminNavItems.ts";
+import * as navbar from "./navigation.navbar.ts";
 import type { SidebarGroup } from "./navigation.types.ts";
 import { providerRoleLabel } from "../app/dashboard/provider/homeLinks.ts";
 import { CONVERT_TARGET_LABEL_AR, accountTypeLabelAr, baseAccountTypeLabelAr } from "../lib/admin/accountTypeConvert.ts";
@@ -73,4 +78,39 @@ test("ح١٩: the bailiff sub-role keeps «مراجع حكومي»", () => {
 test("ح١٩: the admin screens and receipts name the ngo account type «جمعية خيرية» too", () => {
   assert.equal(baseAccountTypeLabelAr("ngo"), "جمعية خيرية");
   assert.equal(accountTypeLabelAr("ngo", null), "جمعية خيرية");
+});
+
+// Owner v9, 16 Dec 2026 (decision 7): «لوحة التحكم» for the first page of every
+// account type's dashboard. «نظرة عامة» stays only where it names a section of
+// one record (a case, a contract, the wallet, the finance page).
+test("v9 decision 7: no menu calls a dashboard's first page «نظرة عامة»", () => {
+  const menus: Record<string, { label: string; labelEn?: string; href: string }[]> = {};
+  for (const [name, menu] of Object.entries({
+    INDIVIDUAL_SIDEBAR, LAWYER_SIDEBAR, CONSULTANT_SIDEBAR, FIRM_SIDEBAR, CORPORATE_SIDEBAR, MICRO_SIDEBAR,
+    PROVIDER_SIDEBAR, ARBITRATOR_SIDEBAR, GOV_REVIEWER_SIDEBAR, GOVERNMENT_SIDEBAR, NGO_SIDEBAR,
+  })) menus[name] = menu.flatMap((g) => g.items);
+  menus.ADMIN_NAV_SECTIONS = ADMIN_NAV_SECTIONS.flatMap((s) => [...s.items]);
+  for (const [name, value] of Object.entries(navbar)) {
+    if (Array.isArray(value)) menus[name] = value as { label: string; labelEn?: string; href: string }[];
+  }
+  for (const [name, rows] of Object.entries(menus)) {
+    for (const row of rows) assert.notEqual(row.label, "نظرة عامة", `${name} ${row.href}`);
+    const home = rows.find((r) => /^\/dashboard\/[a-z]+$/.test(r.href));
+    if (home) {
+      assert.equal(home.label, "لوحة التحكم", name);
+      assert.equal(home.labelEn, "Dashboard", name);
+    }
+  }
+});
+
+test("v9 decision 7: every company role still has its home row (the role lists name rows by the English label)", () => {
+  for (const role of ["owner", "legal_manager", "legal_staff", "department_head", "hr_manager", "finance_manager", "compliance_officer", "seconded", "employee"]) {
+    const rows = getSidebarByUserType("corporate", "full", undefined, [], undefined, role).flatMap((g) => g.items);
+    assert.ok(rows.some((r) => r.href === "/dashboard/business" && r.label === "لوحة التحكم"), role);
+  }
+});
+
+test("v9 decision 7: the firm's and the administration's home pages say it too", () => {
+  assert.match(read("../app/dashboard/firm/page.tsx"), /isAr \? "لوحة تحكم المكتب" : "Firm dashboard"/);
+  assert.match(read("../app/dashboard/admin/page.tsx"), /\{id:"overview",\s+label:"لوحة التحكم",/);
 });

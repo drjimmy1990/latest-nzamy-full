@@ -60,12 +60,14 @@ test("the provider covers preamble → articles; the scoped search panel stays o
 test("arrival scroll: the #hash target first, else the first mark", () => {
   const start = page.indexOf("function ReaderArrivalScroll(");
   const body = page.slice(start, page.indexOf("return null;", start));
-  const hashAt = body.indexOf("document.getElementById(hash)");
+  // Release 29: the hash, or the law article of a regulation block this reader does not see (_regulation-block.test.ts).
+  const hashAt = body.indexOf("arrivalAnchorIds(hash).map((id) => document.getElementById(id))");
   const markAt = body.indexOf('querySelector<HTMLElement>("mark[data-hl-term]")');
   assert.ok(hashAt > 0 && markAt > hashAt, "the hash target is tried before the first mark");
   assert.match(body, /const hl = useHighlight\(\);/);
   assert.match(body, /if \(done\.current\) return;/);
-  assert.match(page, /<ReaderArrivalScroll query=\{arrivalQuery\}/);
+  // Owner v9 (OWN16-21): a merged document opened by its name opens at its first article instead.
+  assert.match(page, /<ReaderArrivalScroll query=\{arrivalCard \? "" : arrivalQuery\}/);
 });
 
 test("anchors land below the sticky colour bar (its live height is in the scroll margin)", () => {
@@ -89,7 +91,7 @@ test("l26: each regulation item's box is coloured by the search like the merged 
   // The «عرض الكل» section (the last copy wrapper; the regulation view's comes first).
   const start = reader.lastIndexOf("<div id={`exec-reg-${article.id}`}");
   const section = reader.slice(start, reader.indexOf("{historicRegulationDetails}", start));
-  assert.match(section, /<MD text=\{rows\[item\.index\]\?\.text \?\? ""\} isDark=\{isDark\} isRTL=\{isRTL\} fontClass=\{fontClass\} \/>/);
+  assert.match(section, /<MD text=\{textUnderName\(rows\[item\.index\]\?\.text \?\? "", item\.label\)\} isDark=\{isDark\} isRTL=\{isRTL\} fontClass=\{fontClass\} \/>/);
   assert.doesNotMatch(section, /highlight=\{false\}/);
 });
 

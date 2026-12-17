@@ -24,8 +24,11 @@ import { canSubmitWithCaptcha, captchaMessage, captchaSubmitError } from "@/lib/
 import { translateAuthError } from "@/lib/auth/translateAuthError";
 import { normalizeSaudiMobile } from "@/lib/services/saudiMobile";
 import { signupPhoneVerdict, signupRecheckOutcome, type SignupPhoneVerdict } from "@/lib/phoneOtp/signupPhoneCheck";
+import { LICENCE_HELD_AR, LICENCE_HELD_EN } from "@/lib/auth/accountBan";
 
 export const SIGNUP_PHONE_CHECK_API = "/api/v1/auth/signup-phone-check";
+
+type SignupIdentity = { email?: string | null; licence?: string | null };
 
 export type SignupPhoneCheck = {
   captcha: TurnstileControl;
@@ -41,8 +44,12 @@ export type SignupPhoneCheck = {
    * (signupPhoneCheck.isDatabaseSignupError) — ask the number again with a
    * fresh token; a taken number then shows the owner's ٢٣٥ notice, anything
    * else the server error. The box must be on screen meanwhile (recheckShown).
+   * `identity` (release 29 E5): the e-mail and licence number of the refused
+   * sign-up, so a refusal on one of them is said on that field.
    */
-  recheck: (phone: string) => void;
+  recheck: (phone: string, identity?: SignupIdentity) => void;
+  /** The refused sign-up's e-mail or licence number is held (release 29 E5): its note is under the error. */
+  identityHeld: boolean;
   /** A recheck is waiting for its token or running. */
   rechecking: boolean;
   /** The final step shows the box: a recheck runs or has answered. */
@@ -63,13 +70,14 @@ export function useSignupPhoneCheck({
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [takenPhone, setTakenPhone] = useState<string | null>(null);
-  const [pendingRecheck, setPendingRecheck] = useState<string | null>(null);
+  const [pendingRecheck, setPendingRecheck] = useState<({ e164: string } & SignupIdentity) | null>(null);
+  const [identityHeld, setIdentityHeld] = useState(false);
   const [recheckShown, setRecheckShown] = useState(false);
   const passed = useRef<string | null>(null);
 
   /** One question to the route (the caller has a live token). */
   const ask = useCallback(
-    async (e164: string): Promise<SignupPhoneVerdict | "network"> => {
+    async (e164: string, identity?: SignupIdentity): Promise<SignupPhoneVerdict | "network"> => {
       setChecking(true);
       try {
         let res: Response;
@@ -78,7 +86,7 @@ export function useSignupPhoneCheck({
             method: "POST",
             cache: "no-store",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ phone: e164, turnstileToken: captcha.token ?? null }),
+            body: JSON.stringify({ phone: e164, turnstileToken: captcha.token ?? null, ...identity }),
           });
         } finally {
           // one token, one request — the next check gets a fresh challenge
@@ -103,6 +111,7 @@ export function useSignupPhoneCheck({
       if (passed.current === parsed.e164) return true;
       setError(null);
       setTakenPhone(null);
+      setIdentityHeld(false);
       if (!canSubmitWithCaptcha(captcha.state)) {
         setError(captchaSubmitError(captcha.state, isAr) || captchaMessage("captchaRejected", isAr));
         return false;
@@ -134,14 +143,15 @@ export function useSignupPhoneCheck({
   );
 
   const recheck = useCallback(
-    (phone: string) => {
+    (phone: string, identity?: SignupIdentity) => {
       const parsed = normalizeSaudiMobile(phone);
       if (!enabled || !parsed.ok) return;
       passed.current = null;
       setError(null);
       setTakenPhone(null);
+      setIdentityHeld(false);
       setRecheckShown(true);
-      setPendingRecheck(parsed.e164);
+      setPendingRecheck({ e164: parsed.e164, email: identity?.email ?? null, licence: identity?.licence ?? null });
     },
     [enabled],
   );
@@ -149,18 +159,28 @@ export function useSignupPhoneCheck({
   // the recheck runs as soon as the box's widget has a fresh token
   useEffect(() => {
     if (!pendingRecheck || checking || !canSubmitWithCaptcha(captcha.state)) return;
-    const e164 = pendingRecheck;
+    const { e164, ...identity } = pendingRecheck;
     setPendingRecheck(null);
-    void ask(e164).then((verdict) => {
+    void ask(e164, identity).then((verdict) => {
       if (signupRecheckOutcome(verdict) === "taken") {
         setTakenPhone(e164);
+        return;
+      }
+      const outcome = signupRecheckOutcome(verdict);
+      if (outcome === "email_held" || outcome === "licence_held") {
+        setIdentityHeld(true);
+        setError(
+          outcome === "email_held"
+            ? translateAuthError({ code: "user_already_exists" }, { context: "signup", isAr })
+            : isAr ? LICENCE_HELD_AR : LICENCE_HELD_EN,
+        );
         return;
       }
       setError(translateAuthError({ status: 500, message: "Database error saving new user" }, { context: "signup", isAr }));
     });
   }, [pendingRecheck, checking, captcha.state, ask, isAr]);
 
-  return { captcha, enabled, checking, error, takenPhone, check, recheck, rechecking: pendingRecheck !== null || (recheckShown && checking), recheckShown };
+  return { captcha, enabled, checking, error, takenPhone, identityHeld, check, recheck, rechecking: pendingRecheck !== null || (recheckShown && checking), recheckShown };
 }
 
 /** The widget, the error line and the owner's notice, under the mobile step. */
@@ -185,6 +205,7 @@ export function SignupPhoneCheckBox({ control, isAr, phone }: { control: SignupP
           {control.error}
         </p>
       )}
+      {control.error && control.identityHeld && <FrozenHeldNote kind="account" isAr={isAr} />}
     </div>
   );
 }

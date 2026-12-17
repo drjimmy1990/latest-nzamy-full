@@ -58,8 +58,8 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 export default function LibraryProtectionPanel({ isDark, card }: Props) {
-  const { staffRole } = useUser();
-  const canWrite = staffMaySee(staffRole, "settings.write");
+  const { staffAccess } = useUser();
+  const canWrite = staffMaySee(staffAccess, "settings.write");
   const [saved, setSaved] = useState<PublicViewSettings>(() => publicViewSettingsFromRow(null));
   const [draft, setDraft] = useState<PublicViewSettings>(() => publicViewSettingsFromRow(null));
   const [emailsText, setEmailsText] = useState("");

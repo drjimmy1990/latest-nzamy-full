@@ -12,12 +12,61 @@
  * Wrapping measures each CANDIDATE LINE whole (never the sum of word widths:
  * Arabic shaping changes widths at the joins).
  *
+ * Owner v9 (16 Dec 2026, OWN15-08): the card carries a QR code that opens the
+ * exact text on nezamy.sa. Its size and place are worked out here, from the
+ * code's side in modules: whole pixels a module, the standard's four-module
+ * quiet zone inside a white tile, and the text's last line above it.
+ *
  * Pure, no imports: `node --test` loads it (_share-card.test.ts).
  */
 
 /** The card's size: 4:5, what X, WhatsApp, LinkedIn and Instagram show uncropped. */
 export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1350;
+
+/** Modules of white around the code (the standard's minimum). */
+export const SHARE_QR_QUIET = 4;
+/** The tile's side the code aims at, quiet zone included: over a quarter of the card's width. */
+const QR_TARGET = 300;
+/** Never under four pixels a module: a phone reads it off another phone's screen, where 1080px is about 7cm. */
+const QR_MIN_MODULE = 4;
+/** Past this side (a link of about 330 characters at level M) the code takes level L, so the tile does not eat the text. */
+const QR_MAX_MODULES = 69;
+/** The tile's inset from the card's edges: inside the gold frame, in line with the text. */
+const QR_LEFT = 84;
+const QR_BOTTOM = 66;
+
+export interface QrSymbol {
+  size: number;
+  get(row: number, col: number): number | boolean;
+}
+
+/** The link's code: level M (15% repairable: a compressed screenshot), or L for a link too long for it. */
+export function shareQrSymbol<T extends QrSymbol>(link: string, create: (text: string, level: "M" | "L") => T): { size: number; symbol: T; level: "M" | "L" } {
+  const m = create(link, "M");
+  if (m.size <= QR_MAX_MODULES) return { size: m.size, symbol: m, level: "M" };
+  const l = create(link, "L");
+  return { size: l.size, symbol: l, level: "L" };
+}
+
+export interface ShareCardFooter {
+  /** The lowest baseline the text may use. */
+  textBottom: number;
+  /** Where the footer's line is drawn. */
+  divider: number;
+  /** The white tile and one module's side (`cell`), whole pixels; null without a code. */
+  qr: { x: number; y: number; size: number; cell: number } | null;
+}
+
+/** The footer for a code `modules` wide; null (the code could not be made) → the line alone. */
+export function shareCardFooter(modules: number | null): ShareCardFooter {
+  if (!modules) return { textBottom: SHARE_CARD_HEIGHT - 190, divider: SHARE_CARD_HEIGHT - 150, qr: null };
+  const side = modules + 2 * SHARE_QR_QUIET;
+  const cell = Math.max(QR_MIN_MODULE, Math.floor(QR_TARGET / side));
+  const size = side * cell;
+  const y = SHARE_CARD_HEIGHT - QR_BOTTOM - size;
+  return { textBottom: y - 56, divider: y - 24, qr: { x: QR_LEFT, y, size, cell } };
+}
 
 /** The article's direct link: this page, the article's own anchor (the reader scrolls to it). */
 export function articleShareUrl(origin: string, pathname: string, articleId: string): string {

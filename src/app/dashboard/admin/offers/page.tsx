@@ -171,8 +171,8 @@ const label = "mb-1 block text-[11px] font-bold text-zinc-400";
 export default function AdminOffersPage() {
   // F-09 (audit 2026-12-10): creating, saving, pausing and activating an
   // offer go through routes that need settings.write; other roles read.
-  const { staffRole } = useUser();
-  const canWrite = staffMaySee(staffRole, "settings.write");
+  const { staffAccess } = useUser();
+  const canWrite = staffMaySee(staffAccess, "settings.write");
   const [data, setData] = useState<ListReply | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ ok: boolean; msg: string } | null>(null);

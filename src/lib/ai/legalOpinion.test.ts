@@ -209,7 +209,7 @@ test("consult callback rejects a fabricated marker even alongside a valid one", 
     run_id: RUN, status: "succeeded", output: ANSWER, citations: ["S1", "S9"],
   });
   assert.equal(result.body.final, "failed");
-  assert.equal(failed[0].p_code, "ungrounded");
+  assert.equal(failed[0].p_code, "citation_invented", "release 29: its own cause, not «the texts did not answer»");
   assert.ok(!stored.some(row => row.output));
 });
 

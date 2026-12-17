@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useUser } from "@/hooks/useUser";
+import { useTopupOffers } from "@/hooks/useTopupOffers";
 import { useVatRegistered } from "@/hooks/useVatRegistered";
 import MoyasarCheckout from "@/components/payments/MoyasarCheckout";
 import { formatHalalas, type PayableItem } from "@/lib/payments/catalog";
 import { checkoutItemNotes, POINT_VALUE_LINE_AR, TOPUP_LIBRARY_EXPIRY_GENERIC_AR } from "@/lib/payments/checkoutView";
 import { INSUFFICIENT_POINTS_EVENT, saveTopUpReturn, topUpPacksFor } from "@/lib/payments/topUpDraft";
+import { offerLabelAr } from "@/lib/payments/topupOffers";
 
 /**
  * TopUpModalHost — l6-pay (owner TODO, TopUpModal row). Mounted once by the
@@ -24,6 +26,8 @@ import { INSUFFICIENT_POINTS_EVENT, saveTopUpReturn, topUpPacksFor } from "@/lib
 export default function TopUpModalHost() {
   const user = useUser();
   const vatRegistered = useVatRegistered();
+  // owner v9 (16 Dec 2026): the pack's points with its live bonus
+  const topupOffers = useTopupOffers();
   const [open, setOpen] = useState(false);
   const [pack, setPack] = useState<PayableItem | null>(null);
 
@@ -89,7 +93,7 @@ export default function TopUpModalHost() {
         {pack ? (
           <div className="mt-5 space-y-4">
             <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-semibold">{pack.labelAr}</p>
+              <p className="text-sm font-semibold">{offerLabelAr(pack.id, topupOffers)}</p>
               <button
                 type="button"
                 onClick={() => setPack(null)}
@@ -116,7 +120,7 @@ export default function TopUpModalHost() {
                   onClick={() => choose(p)}
                   className="flex w-full items-center justify-between gap-3 rounded-xl border border-zinc-200 px-4 py-3 text-start text-sm transition-colors hover:border-[#0B3D2E]/40 dark:border-zinc-700 dark:hover:border-[#C8A762]/40"
                 >
-                  <span className="font-semibold">{p.labelAr}</span>
+                  <span className="font-semibold">{offerLabelAr(p.id, topupOffers)}</span>
                   <span className="shrink-0 font-bold text-[#0B3D2E] dark:text-[#C8A762]">{formatHalalas(p.prices.once ?? 0)}</span>
                 </button>
               </li>

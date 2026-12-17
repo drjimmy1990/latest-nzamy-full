@@ -67,7 +67,8 @@ test("6-Nov #17/#18: «أُلغيت … بموجب» shown, prior wording folded
   const toggle = reader.indexOf("<button onClick={() => setShowRepealed(!showRepealed)}");
   const fold = reader.indexOf("{showRepealed && (");
   const warning = reader.indexOf("{!isLocked && repealedWarning && (");
-  const regulation = reader.indexOf('aria-label={isRTL ? "اللائحة التنفيذية" : "Executive regulation"}');
+  // Owner v9 (OWN15-07 أ): the section is titled «التشريعات الفرعية».
+  const regulation = reader.indexOf('aria-label={isRTL ? "التشريعات الفرعية" : "Subordinate legislation"}');
   assert.ok(notice > 0 && notice < toggle && toggle < fold && fold < warning && warning < regulation, "order");
   // The never-populated `repealedBy` line is gone (the line now comes from the text or the repeal entry).
   assert.ok(!reader.includes("article.repealedBy"));

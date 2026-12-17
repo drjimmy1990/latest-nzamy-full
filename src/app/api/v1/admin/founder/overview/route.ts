@@ -113,7 +113,7 @@ export async function GET() {
   try {
     const gate = await requireStaff("read");
     if (!gate.ok) return gate.response;
-    const canManage = staffMaySee(gate.role, "settings.write");
+    const canManage = staffMaySee(gate.access, "settings.write");
 
     const service = await createServiceClient();
     const now = new Date();
@@ -217,7 +217,7 @@ export async function GET() {
     if (!seatCounts) console.error("[admin/founder/overview] seat counts failed:", (released.error ?? revoked.error)?.code);
 
     // F14: money, sources and webhook problems — payments.read only
-    const canSeeSales = staffMaySee(gate.role, "payments.read");
+    const canSeeSales = staffMaySee(gate.access, "payments.read");
     let sale: (ReturnType<typeof founderSaleStats> & { webhookProblems: ReturnType<typeof webhookProblems> }) | null = null;
     let saleError: string | null = null;
     if (canSeeSales) {

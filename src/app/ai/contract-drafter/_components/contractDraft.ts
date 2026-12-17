@@ -14,6 +14,8 @@ export interface ContractDraft {
   preamble: string;
   sections: Array<{ heading: string; body: string }>;
   citation_check: CitationVerdict[];
+  /** The simplified contract only: a reference in the user's details that the library did not confirm. */
+  reference_notice?: string;
 }
 
 /** The filled fields only, each under its Arabic label: the model reads what the user read. */
@@ -35,6 +37,7 @@ export function asContractDraft(output: Record<string, unknown> | null): Contrac
     preamble: typeof output.preamble === "string" ? output.preamble : "",
     sections,
     citation_check: Array.isArray(output.citation_check) ? (output.citation_check as CitationVerdict[]) : [],
+    ...(typeof output.reference_notice === "string" && output.reference_notice ? { reference_notice: output.reference_notice } : {}),
   };
 }
 
@@ -44,6 +47,7 @@ export function contractBlocks(draft: ContractDraft): DocBlock[] {
   for (const s of draft.sections) {
     blocks.push({ kind: "heading", text: stripCitationMarkers(s.heading).trim() }, ...documentParagraphs(s.body));
   }
+  if (draft.reference_notice) blocks.push(...documentParagraphs(draft.reference_notice));
   return blocks;
 }
 

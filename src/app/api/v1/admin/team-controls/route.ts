@@ -4,17 +4,11 @@ import { isUuid } from "@/lib/admin/viewAsCore";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { parseControl, readNewMember, members } from "@/lib/admin/teamControl";
 import { realEmailOrNull } from "@/lib/auth/noEmail";
-import { noStore, readStaffMfaCaller } from "@/lib/auth/staffMfaRoute";
-import { hasVerifiedTotp, adminMfaMode } from "@/lib/auth/staffMfa";
+import { noStore } from "@/lib/auth/staffMfaRoute";
+import { adminMfaMode } from "@/lib/auth/staffMfa";
+import { ownerTotpRefusal as checkOwner } from "@/lib/auth/ownerTotpGate";
 import { createServiceClient } from "@/lib/supabase/server";
 
-async function checkOwner(id: string) {
-  const c = await readStaffMfaCaller();
-  if (!c.ok) return c.response;
-  if (!c.isStaff || c.user.id !== id || c.aal !== "aal2" || !hasVerifiedTotp(c.user))
-    return noStore({ error: "يلزم تأكيد الدخول عبر تطبيق المصادقة." }, 403);
-  return null;
-}
 const unavailable = () => noStore({ error: "تعذّر تحميل أدوات الفريق. راجع تهيئة الإصدار." }, 503);
 
 export async function GET(request: Request) {

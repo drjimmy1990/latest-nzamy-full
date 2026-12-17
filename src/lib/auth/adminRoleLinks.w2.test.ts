@@ -50,7 +50,7 @@ test("F-11: the shortcuts each role is shown", () => {
 });
 
 test("F-11: the console home filters its shortcuts by the viewer's staff role", () => {
-  assert.match(home, /ADMIN_SHORTCUTS\.filter\(\(a\) => adminHrefVisible\(a\.href, staffRole\)\)\.map\(/);
+  assert.match(home, /ADMIN_SHORTCUTS\.filter\(\(a\) => adminHrefVisible\(a\.href, staffAccess\)\)\.map\(/);
   assert.match(home, /import \{ adminHrefVisible, staffMaySee \} from "@\/lib\/auth\/adminNavAccess"/);
 });
 
@@ -61,10 +61,10 @@ test("F-11: the pricing links are shown only to a role that may open /dashboard/
   assert.equal(adminHrefVisible("/dashboard/admin/pricing", "super_admin"), true);
   const subs = read("src", "app", "dashboard", "admin", "subscriptions", "page.tsx");
   assert.match(subs, /\{canEditPrices && \(\s*<Link href="\/dashboard\/admin\/pricing"/);
-  assert.match(subs, /const canEditPrices = adminHrefVisible\("\/dashboard\/admin\/pricing", staffRole\)/);
+  assert.match(subs, /const canEditPrices = adminHrefVisible\("\/dashboard\/admin\/pricing", staffAccess\)/);
   const business = read("src", "app", "dashboard", "admin", "business", "page.tsx");
   assert.match(business, /\{canEditPrices && \(\s*<Link href="\/dashboard\/admin\/pricing"/);
-  assert.match(business, /const canEditPrices = adminHrefVisible\("\/dashboard\/admin\/pricing", staffRole\)/);
+  assert.match(business, /const canEditPrices = adminHrefVisible\("\/dashboard\/admin\/pricing", staffAccess\)/);
 });
 
 test("F-12: the two-step link goes where the role may go", () => {

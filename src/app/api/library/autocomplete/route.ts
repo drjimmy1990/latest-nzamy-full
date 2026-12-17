@@ -85,6 +85,9 @@ export async function GET(request: Request) {
     // The title lookups read the raw text: give them the kept words only, so
     // a negated word («-نظام») never surfaces a title either.
     const titleQuery = plainTerms.join(' ');
+    // Owner v9 (16 Dec 2026, OWN16-21): titles that share their first six words
+    // are told apart by the whole text — unless it holds a word to leave out.
+    const titlePhrase = /(^|\s)-\S/.test(query) ? titleQuery : query;
 
     const serverOnly = await createServiceClient();
 
@@ -168,6 +171,7 @@ export async function GET(request: Request) {
           mergedClient: serverOnly, hasFullAccess: (await accessPromise)?.hasFullAccess === true,
           ftsQuery,
           rawQuery: titleQuery,
+          phrase: titlePhrase,
           terms: plainTerms,
           max: 2,
           signal,

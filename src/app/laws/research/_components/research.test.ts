@@ -240,3 +240,25 @@ test("l27 P1 (owner ٥.٣): «المصادر» lists the court principles the se
   const hook = readFileSync(new URL("./useLibraryResearch.ts", import.meta.url), "utf8");
   assert.ok(hook.includes("consulted: asCitations(res.consulted)"));
 });
+
+test("owner v9 (OWN15-03 ب): nothing covers the question box and nothing cuts the open «خطوات البحث والتأصيل»", () => {
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  // The open steps take the whole row, not the half beside «باحث المكتبة».
+  const turn = read("./ResearchTurn.tsx");
+  assert.match(turn, /<div className="space-y-2">\s*<p className="text-\[11px\] font-bold"[^>]*>باحث المكتبة<\/p>\s*<ResearchStepsFold /);
+  // /laws: the conversation is a window of its own on a wide screen only; on a phone or a tablet it flows with the page.
+  const tab = read("../../components/AiTabContent.tsx");
+  assert.match(tab, /className="lg:max-h-\[60vh\] lg:overflow-y-auto px-4 sm:px-5 py-5 space-y-6"/);
+  assert.doesNotMatch(tab, /"max-h-\[60vh\]/);
+  // An answer is shown from its start (once), so the flowing thread does not jump past it.
+  assert.match(tab, /if \(answered\) lastTurnRef\.current\?\.scrollIntoView\(\{ behavior: "smooth", block: "start" \}\);/);
+  assert.match(tab, /\}, \[turns\.length, answered, liveEvents\]\);/);
+  // The header's buttons wrap under the title at 390px instead of widening the page.
+  assert.match(tab, /flex flex-col gap-3 px-5 pt-5 pb-4 border-b sm:flex-row sm:items-start sm:justify-between/);
+  // «مساعد نظامي» leaves the screen while the tab is open, on the signal the page already sends the other buttons.
+  const widget = read("../../../../components/chatbot/SiteAssistantWidget.tsx");
+  assert.match(widget, /window\.addEventListener\("nzamy-ai-mode", handler\)/);
+  assert.match(widget, /useEffect\(\(\) => \{ setAiModeActive\(false\); \}, \[pathname\]\);/);
+  assert.match(widget, /data-site-assistant className=\{`\$\{aiModeActive \? "hidden " : ""\}print:hidden`\}/);
+  assert.match(read("../../(index)/page.tsx"), /new CustomEvent\("nzamy-ai-mode", \{ detail: \{ active: libraryMode === "ai" \} \}\)/);
+});

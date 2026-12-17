@@ -60,7 +60,7 @@ const ORDERS_PAGE = 200;
  */
 export async function GET(request: NextRequest) {
   // l16 (C35): the staff-role gate (least privilege, staffRoles.ts), not admin-only.
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("read", { view: "orders.manage" });
   if (!gate.ok) return gate.response;
 
   const { searchParams } = new URL(request.url);

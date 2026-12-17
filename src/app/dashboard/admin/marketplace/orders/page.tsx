@@ -82,8 +82,8 @@ export default function MarketplaceOrdersPage() {
   const { isDark } = useTheme();
   // F-09 (audit 2026-12-10): the market settings save with settings.write
   // (PATCH /api/v1/admin/marketplace/settings); other roles read them.
-  const { staffRole } = useUser();
-  const canWriteSettings = staffMaySee(staffRole, "settings.write");
+  const { staffAccess } = useUser();
+  const canWriteSettings = staffMaySee(staffAccess, "settings.write");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [draft, setDraft] = useState<Settings | null>(null);
   const [settingsMsg, setSettingsMsg] = useState<{ text: string; ok: boolean } | null>(null);

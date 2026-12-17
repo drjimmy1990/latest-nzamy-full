@@ -122,9 +122,9 @@ export const faqData: readonly FAQItem[] = [
     questionAr: "ماذا لو لم أرضَ عن الخدمة المقدّمة؟",
     questionEn: "What if I am not satisfied with the service?",
     answerAr:
-      "تواصل مع فريق دعم نظامي مباشرةً عبر البريد support@nezamy.sa أو رقم الدعم الموضّح في هذه الصفحة، مع ذكر تفاصيل الخدمة وما لم يكن مطابقاً لما اتُّفق عليه. يراجع فريق نظامي الحالة ويتابعها معك ومع مزود الخدمة.",
+      "تواصل مع فريق دعم نظامي مباشرةً عبر البريد info@nezamy.sa أو رقم الدعم الموضّح في هذه الصفحة، مع ذكر تفاصيل الخدمة وما لم يكن مطابقاً لما اتُّفق عليه. يراجع فريق نظامي الحالة ويتابعها معك ومع مزود الخدمة.",
     answerEn:
-      "Contact the Nezamy support team directly at support@nezamy.sa or via the support number shown on this page, describing the service and what did not match what was agreed. The team reviews the case manually and follows it up with you and the service provider.",
+      "Contact the Nezamy support team directly at info@nezamy.sa or via the support number shown on this page, describing the service and what did not match what was agreed. The team reviews the case manually and follows it up with you and the service provider.",
   },
   {
     id: 9,

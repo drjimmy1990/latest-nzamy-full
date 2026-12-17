@@ -610,7 +610,6 @@ const ADMIN_SERVICES: ServiceItem[] = [
   { key: "admin-platform", icon: <Gear {...iconProps} />, label: "تناغم المنصة", sub: "حالة الأسطح والمحتوى", href: "/dashboard/admin/platform" },
   { key: "admin-users", icon: <Users {...iconProps} />, label: "ملفات المستخدمين", sub: "مراجعة حساب أو صلاحية", href: "/dashboard/admin/users" },
   { key: "admin-provider-kyc", icon: <SealCheck {...iconProps} />, label: "تحقق المزودين", sub: "KYC وتراخيص مهنية", href: "/dashboard/admin/provider-verification" },
-  { key: "admin-disputes", icon: <Scales {...iconProps} />, label: "نزاعات وتصعيد", sub: "ربط العميل بالمزود والضمان", href: "/dashboard/admin/disputes", badge: "قريباً" },
   { key: "admin-pricing", icon: <Coins {...iconProps} />, label: "الأسعار والباقات", sub: "AI credits وخدمات السوق", href: "/dashboard/admin/pricing" },
   { key: "admin-settings", icon: <Gear {...iconProps} />, label: "إعدادات المنصة", sub: "المكتبة والاشتراكات والحدود", href: "/dashboard/admin/settings" },
   { key: "admin-audit", icon: <Vault {...iconProps} />, label: "سجل التدقيق", sub: "أمان وعمليات حساسة", href: "/dashboard/admin/audit-log" },

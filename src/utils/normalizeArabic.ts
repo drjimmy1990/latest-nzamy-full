@@ -52,6 +52,15 @@ export function normalizeSearch(text: string): string {
 }
 
 /**
+ * normalizeTitle — normalizeSearch for comparing TITLES: tashkeel and tatweel
+ * dropped, every run of punctuation one space. «قواعد العمل، (المعدَّلة)» and
+ * «قواعد العمل المعدلة» are one title; both are what people type.
+ */
+export function normalizeTitle(text: string): string {
+  return normalizeSearch(stripTashkeel(text)).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/**
  * highlightText — Highlight search matches in text
  * Returns an array of React-compatible segments with match flags.
  * 

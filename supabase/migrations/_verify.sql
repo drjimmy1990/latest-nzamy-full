@@ -9311,15 +9311,7 @@ select 'l19 office insert guard: office_plan_insert_guard() asks office_features
 -- <<< verify:l19_office_insert_guard
 -- >>> verify:l20_ind_ai_fair_use_5 — supabase/tests/rls/l20_ind_ai_fair_use_5.test.sql
 -- Batch l20 «ai» (L20-04, owner 28 Nov 2026): the ind-ai fair use is 5 questions + 2 works a Riyadh month.
--- 20261215_50 runs AFTER the deploy. Before it runs, the first two checks answer ok = false («run …»).
-select 'l20 ai: ai_plan_allowance_status defaults to 5 questions and keeps the Riyadh month, the failed-run rule and the clamp (run 20261215_50)' as check,
-       coalesce(position('v_q      int := 5;' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
-                and position('Asia/Riyadh' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
-                and position('r.status <> ''failed''' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
-                and position('least(1000, greatest(0,' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0, false) as ok;
-select 'l20 ai: the ind_ai_fair_use setting is 5 questions + 2 works (run 20261215_50; another number means someone set it by hand)' as check,
-       coalesce((select value -> 'questions_per_month' = '5'::jsonb and value -> 'works_per_month' = '2'::jsonb
-                   from public.platform_settings where key = 'ind_ai_fair_use'), false) as ok;
+-- Retired by 20270117_10 (release 29, owner v9): the default of 5 a month and the monthly setting; verify:r29_smart_plan_yearly checks the 60 / 5 a year.
 select 'l20 ai: ai_plan_allowance_status stays SECURITY DEFINER, empty search_path, service_role only' as check,
        coalesce((select p.prosecdef
                         and p.proconfig @> array['search_path=""']
@@ -10942,3 +10934,156 @@ select 'account_email_add: only an e-mail-less account (is_no_email), 3 sends an
                 and position('attempts >= 5' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_verify(uuid, text)'))) > 0
                 and position('code_hash = null' in pg_catalog.pg_get_functiondef(to_regprocedure('public.email_add_verify(uuid, text)'))) > 0, false) as ok;
 -- <<< verify:account_email_add
+-- >>> verify:r29_smart_plan_yearly — supabase/tests/rls/r29_smart_plan_yearly.test.sql
+-- Release 29 track B (owner v9, 16 Dec 2026: OWN16-09, decision 12): the ind-ai fair use is 60 questions +
+-- 5 contracts a SUBSCRIPTION YEAR; the top-up bonus table; the yearly subscriber's discount on a pack.
+-- 20270117_10 runs BEFORE the deploy. Before it runs, every check answers ok = false («run …»).
+-- It REPLACES the first two checks of verify:l20_ind_ai_fair_use_5 (default 5; 5 / 2 a month), which answer
+-- f from then on. Read only.
+select 'r29 smart plan: the subscription-year functions are SECURITY DEFINER with an empty search_path, service_role only (run 20270117_10)' as check,
+       coalesce((select count(*) = 2
+                        and bool_and(p.prosecdef
+                                     and p.proconfig @> array['search_path=""']
+                                     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                                     and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                                     and has_function_privilege('service_role', p.oid, 'EXECUTE'))
+                   from pg_catalog.pg_proc p
+                  where p.oid in (to_regprocedure('public.ai_plan_allowance_window(uuid)'),
+                                  to_regprocedure('public.ai_plan_allowance_status(uuid)'))), false) as ok;
+select 'r29 smart plan: the status defaults to 60 / 5, counts inside ai_plan_allowance_window, and keeps the failed-run rule and the clamp (run 20270117_10)' as check,
+       coalesce(position('v_q      int := 60;' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('v_w      int := 5;' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('public.ai_plan_allowance_window(p_user)' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('r.status <> ''failed''' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0
+                and position('least(1000, greatest(0,' in pg_catalog.pg_get_functiondef(to_regprocedure('public.ai_plan_allowance_status(uuid)'))) > 0, false) as ok;
+select 'r29 smart plan: every active unexpired ind-ai subscriber has exactly one window, and it holds now() (run 20270117_10)' as check,
+       case when to_regprocedure('public.ai_plan_allowance_window(uuid)') is null then false
+            else (pg_catalog.xpath('/table/row/ok/text()', pg_catalog.query_to_xml(
+              'select not exists (
+                 select 1 from (select distinct s.user_id from public.subscriptions s
+                                 where s.status = ''active'' and s.plan_id = ''ind-ai''
+                                   and (s.current_period_end is null or s.current_period_end > pg_catalog.now())) u
+                  where (select count(*) from public.ai_plan_allowance_window(u.user_id) w
+                          where w.window_from <= pg_catalog.now() and pg_catalog.now() < w.window_to) <> 1) as ok',
+              false, false, '')))[1]::text = 'true' end as ok;
+select 'r29 smart plan: ind_ai_fair_use is 60 questions + 5 contracts a year with no monthly keys (run 20270117_10; another number means someone set it by hand)' as check,
+       coalesce((select value -> 'questions_per_year' = '60'::jsonb and value -> 'works_per_year' = '5'::jsonb
+                        and not (value ? 'questions_per_month') and not (value ? 'works_per_month')
+                   from public.platform_settings where key = 'ind_ai_fair_use'), false) as ok;
+select 'r29 top-ups: topup_bonus_pct is the owner''s table 0 / 20 / 40 / 50 / 50 / 50 / 50 (run 20270117_10; another number means an admin set it)' as check,
+       coalesce((select value = '{"topup-100": 0, "topup-250": 20, "topup-500": 40, "topup-1000": 50, "topup-2500": 50, "topup-5000": 50, "topup-10000": 50}'::jsonb
+                   from public.platform_settings where key = 'topup_bonus_pct'), false) as ok;
+select 'r29 top-ups: annual_topup_discount_pct gives the yearly ind-ai subscriber 5 % on 100 and 15 % on 250 (run 20270117_10; another number means an admin set it)' as check,
+       coalesce((select value = '{"ind-ai": {"topup-100": 5, "topup-250": 15}}'::jsonb
+                   from public.platform_settings where key = 'annual_topup_discount_pct'), false) as ok;
+-- <<< verify:r29_smart_plan_yearly
+-- >>> verify:team_phone_gate (owner package v9, OWN16-02: a linked, enabled team member is not asked for a mobile code)
+-- Run 20270117_20 any time after 20270116_10. Before it: f. After it: t.
+-- A later re-run of 20261205_10 or 20270102_10 (phone_otp_gate) puts the old body back: f again — run 20270117_20 again.
+-- Docker: supabase/tests/rls/team_phone_gate.test.sql
+select 'team_phone_gate: phone_otp_gate exempts an ENABLED team_controls member (reason team) and still holds a marketing admin; security definer, empty search_path, never anon / authenticated (run 20270117_20)' as check,
+       coalesce((select p.prosecdef
+                        and 'search_path=""' = any (p.proconfig)
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                        and pg_catalog.strpos(p.prosrc, 'tc.user_id = p_user and tc.enabled') > 0
+                        and pg_catalog.strpos(p.prosrc, 'ps.staff_role = ''marketing''') > 0
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.phone_otp_gate(uuid)')), false) as ok;
+-- <<< verify:team_phone_gate
+-- >>> verify:newclient_off (owner package v9: the coupon NEWCLIENT stops)
+-- Run 20270117_30 any time. Before it: f. After it: t. An admin who switches the coupon on again turns it f: that is the report.
+select 'newclient_off: the coupon NEWCLIENT is not active (run 20270117_30)' as check,
+       not exists (select 1 from public.coupons c where pg_catalog.upper(c.code) = 'NEWCLIENT' and c.active is distinct from false) as ok;
+-- <<< verify:newclient_off
+-- >>> verify:delete_and_ban — supabase/tests/rls/r29_delete_and_ban.test.sql
+-- Read-only checks for 20270117_50_delete_and_ban.sql. Every row: ok = t expected.
+select '20270117_50 account_bans is server-only: RLS on, no policy, no privilege for anon / authenticated, service_role reads only' as check,
+       coalesce((select c.relrowsecurity
+                        and not exists (select 1 from pg_policy where polrelid = c.oid)
+                        and not has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+                        and not has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+                        and has_table_privilege('service_role', c.oid, 'SELECT')
+                        and not has_table_privilege('service_role', c.oid, 'INSERT, UPDATE, DELETE')
+                   from pg_class c where c.oid = to_regclass('public.account_bans')), false) as ok
+union all
+select '20270117_50 the ban functions are SECURITY DEFINER, empty search_path, service_role only',
+       (select count(*) = 7 from pg_proc p
+         where p.oid in (to_regprocedure('public.account_banned(uuid, text, text)'),
+                         to_regprocedure('public.confirmed_phone_taken(uuid, text)'),
+                         to_regprocedure('public.account_ban_email_guard()'),
+                         to_regprocedure('public.account_ban_licence_guard()'),
+                         to_regprocedure('public.signup_identity_held(text, text)'),
+                         to_regprocedure('public.account_ban_and_claim(uuid, uuid, text)'),
+                         to_regprocedure('public.account_ban_lift(uuid, uuid, text, text)'))
+           and p.prosecdef and p.proconfig @> array['search_path=""']
+           and not has_function_privilege('anon', p.oid, 'EXECUTE')
+           and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+           and has_function_privilege('service_role', p.oid, 'EXECUTE'))
+union all
+select '20270117_50 the two guards are bound and enabled (auth.users e-mail, lawyer_profiles licence number)',
+       (select count(*) = 2 from pg_trigger t
+         where t.tgenabled <> 'D'
+           and ((t.tgrelid = 'auth.users'::regclass and t.tgname = 'trg_auth_users_account_ban')
+             or (t.tgrelid = 'public.lawyer_profiles'::regclass and t.tgname = 'trg_lawyer_profiles_licence_ban')))
+union all
+select '20270117_50 a banned mobile is refused by the existing mobile rule (confirmed_phone_taken asks account_banned)',
+       coalesce(position('account_banned' in (select prosrc from pg_proc
+                 where oid = to_regprocedure('public.confirmed_phone_taken(uuid, text)'))) > 0, false);
+-- <<< verify:delete_and_ban
+-- >>> verify:translation_price — one data row, no test file
+-- Read-only check for 20270117_51_translation_price.sql. One row; ok = t expected.
+select '20270117_51 translation price' as check,
+       not exists (
+         select 1 from public.admin_pricing_catalog
+          where service_id = 'translation'
+            and (base_price = 300
+                 or coalesce(metadata ->> 'priceNote', '') ~ '[0-9٠-٩]')
+       ) as ok,
+       (select string_agg(base_price::text || ' / ' || price_mode || ' / enabled=' || enabled::text, ', ')
+          from public.admin_pricing_catalog where service_id = 'translation') as row_now;
+-- <<< verify:translation_price
+-- >>> verify:refresh_replacements_where (the graph watchdog's replacement refresh runs on the REST path)
+-- Run 20270117_60 any time. Before it: f. After it: t. A later re-run of 20261118_10 puts the old body back: f again.
+select 'refresh_replacements_where: graph_rag_refresh_replacements deletes with a WHERE (safeupdate refuses it otherwise); empty search_path, service role only (run 20270117_60)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, 'delete from library_graph.replacement_pairs where true;') > 0
+                        and pg_catalog.strpos(p.prosrc, 'delete from library_graph.replacement_pairs;') = 0
+                        and 'search_path=""' = any (p.proconfig)
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.graph_rag_refresh_replacements()')), false) as ok;
+-- <<< verify:refresh_replacements_where
+-- >>> verify:staff_permissions (owner package v9, OWN16-02: permissions per staff member)
+-- Run 20270118_10 any time. Before it: f. After it: t. Needs 20261019_30 (platform_staff).
+-- Docker: supabase/tests/rls/staff_permissions.test.sql
+select 'staff_permissions: platform_staff carries extra_actions / revoked_actions behind a closed list that never names a refund, the team, a deletion or view-as; a role change empties them; only the service role writes through the audited function (run 20270118_10)' as check,
+       coalesce((select pg_catalog.strpos(d, 'orders.manage') > 0
+                        and pg_catalog.strpos(d, 'payments.refund') = 0 and pg_catalog.strpos(d, 'staff.manage') = 0
+                        and pg_catalog.strpos(d, 'users.delete') = 0 and pg_catalog.strpos(d, 'users.view_as') = 0
+                   from (select pg_catalog.pg_get_constraintdef(c.oid) d from pg_catalog.pg_constraint c
+                          where c.conrelid = to_regclass('public.platform_staff') and c.conname = 'platform_staff_permissions_check') x), false)
+       and exists (select 1 from pg_catalog.pg_trigger t where t.tgrelid = to_regclass('public.platform_staff')
+                    and t.tgname = 'trg_platform_staff_role_resets_permissions' and t.tgenabled <> 'D')
+       and coalesce((select p.prosecdef and 'search_path=""' = any (p.proconfig)
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.staff_permissions_change(uuid, uuid, text, text[], text[], timestamptz)')), false)
+       and not pg_catalog.has_table_privilege('authenticated', 'public.platform_staff', 'UPDATE') as ok;
+-- <<< verify:staff_permissions
+-- >>> verify:team_two_step (owner package v9, OWN16-02: the authenticator app on every team account)
+-- Run 20270118_20 after 20270116_10 and before the deploy. Before it: f. After it: t.
+-- A later re-run of 20261127_50 puts the old backup-codes body back: f again — run 20270118_20 again.
+select 'team_two_step: linking marks the account nezamy_team, every linked account carries the mark, and a linked member may hold backup codes; both functions stay off anon / authenticated (run 20270118_20)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, '{"nezamy_team":true}') > 0 and p.prosecdef
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.team_control_change(uuid, uuid, text, jsonb)')), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'public.team_controls') > 0 and p.prosecdef
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.admin_mfa_backup_codes_replace(uuid, text[])')), false)
+       and not exists (select 1 from public.team_controls tc join auth.users u on u.id = tc.user_id
+                        where u.raw_app_meta_data ->> 'nezamy_team' is distinct from 'true') as ok;
+-- <<< verify:team_two_step

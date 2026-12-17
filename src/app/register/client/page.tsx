@@ -524,7 +524,7 @@ export default function RegisterClientPage() {
                             // more (fresh token): taken → the owner's ٢٣٥ notice, else the
                             // server error as before (SignupPhoneCheckBox on this step).
                             if (error && signupFailureNext(error, phoneCheck.enabled, phoneE164) === "recheck_phone") {
-                              phoneCheck.recheck(phoneE164);
+                              phoneCheck.recheck(phoneE164, { email: formData.email });
                               setAuthError(null);
                               setAuthLoading(false);
                               return;

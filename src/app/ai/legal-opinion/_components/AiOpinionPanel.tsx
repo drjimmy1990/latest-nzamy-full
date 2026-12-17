@@ -145,7 +145,7 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
           <CitationCheckList
             items={letter.citation_check}
             isDark={isDark}
-            title="المواد التي يستند إليها الخطاب — تحقّقت منها المنصة في مكتبة الأنظمة"
+            title="المواد التي يستند إليها الخطاب وحالتها في مكتبة الأنظمة"
             empty="لا يستند الخطاب إلى مواد نظامية مرقّمة."
           />
         </div>

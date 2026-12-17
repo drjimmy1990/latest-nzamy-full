@@ -15,7 +15,7 @@
  *
  * Pure, relative imports only — `node --test` loads it.
  */
-import { staffCan, type StaffRole } from "../auth/staffRoles.ts";
+import { staffCan, type StaffWho } from "../auth/staffRoles.ts";
 import { tierAtLeastPro } from "../libraryAccessDecision.ts";
 
 export const LIBRARY_REQUEST_ADMIN_ONLY_AR =
@@ -26,7 +26,7 @@ export type LibraryRequestApproval =
   | { allowed: false; status: 403; code: "library_grant_admin_only"; error: string };
 
 export function libraryRequestApprovalDecision(input: {
-  role: StaffRole | null | undefined;
+  role: StaffWho;
   /** The request is tied to a paid order (never true today — see the header). */
   paidOrder: boolean;
 }): LibraryRequestApproval {
@@ -66,7 +66,7 @@ export type RequestGrantApproval =
  * copied — the same way entitlementGrantRules.ts takes it).
  */
 export function requestGrantApprovalDecision(input: {
-  role: StaffRole | null | undefined;
+  role: StaffWho;
   kind: string;
   grantAction: unknown;
   tier: unknown;

@@ -52,7 +52,7 @@ const MONTHS = 6;
 
 export async function GET() {
   // l16 (C35): the staff-role gate (least privilege, staffRoles.ts), not admin-only.
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("payments.read");
   if (!gate.ok) return gate.response;
 
   try {

@@ -75,10 +75,14 @@ test("an old individual run with sources stored, read through the run page's ser
   assert.equal((served.output as Record<string, unknown>).practical, true);
 });
 
-test("the same row for a lawyer, a firm or a business is the stored row, unchanged", () => {
-  for (const t of ["lawyer", "firm", "corporate"]) {
+test("the same row for a lawyer or a firm is the stored row, unchanged; a business gets the practical copy (owner v9)", () => {
+  for (const t of ["lawyer", "firm"]) {
     const row = OLD_ROW();
     assert.equal(runForViewer(presentRunFor(row, row.tool, answerPresentationFor(t)), false), row, t);
+  }
+  for (const t of ["corporate", "micro", "government", "ngo", "provider"]) {
+    const row = OLD_ROW();
+    assert.doesNotMatch(JSON.stringify(runForViewer(presentRunFor(row, row.tool, answerPresentationFor(t)), false)), LEAK, t);
   }
 });
 

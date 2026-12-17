@@ -89,7 +89,7 @@ export function StepGenerate({
             <CitationCheckList
               items={draft.citation_check}
               isDark={isDark}
-              title="المواد التي يستند إليها العقد — تحقّقت منها المنصة في مكتبة الأنظمة"
+              title="المواد التي يستند إليها العقد وحالتها في مكتبة الأنظمة"
               empty="لا يستند العقد إلى مواد نظامية مرقّمة."
             />
             <p className={`mt-2 text-[11px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
+import { STAFF_ONLY_AR, subscriptionChangeGrants } from "@/lib/auth/staffDecision";
+import { staffCan } from "@/lib/auth/staffRoles";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { pickPlanRow } from "@/lib/payments/pickPlanRow";
 import { accountKindFields, readAccountKinds } from "@/lib/admin/accountKindServer";
@@ -159,6 +161,11 @@ export async function POST(request: NextRequest) {
       { error: `الباقة غير صالحة. القيم المسموحة: ${validTiers.join(", ")}` },
       { status: 400 },
     );
+  }
+
+  // v9 OWN16-02: a plan given without a payment is a free grant.
+  if (subscriptionChangeGrants(null, { tier, plan_id }) && !staffCan(gate.access, "entitlements.grant")) {
+    return NextResponse.json({ error: STAFF_ONLY_AR }, { status: 403 });
   }
 
   const adminClient = await createServiceClient();

@@ -58,7 +58,8 @@ export function ResearchTurnView({
 
       {a && !a.refused && (
         <article className={`space-y-4 rounded-2xl border px-4 py-4 ${isDark ? "border-white/[0.07] bg-white/[0.02] text-zinc-100" : "border-slate-200 bg-slate-50/60 text-slate-800"}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Owner v9 (16 Dec 2026, OWN15-03 ب): a row each — beside the name, the open steps had half the card. */}
+          <div className="space-y-2">
             <p className="text-[11px] font-bold" style={{ color: isDark ? GOLD : ROYAL }}>باحث المكتبة</p>
             <ResearchStepsFold events={turn.events} sourceCount={a.cites.length} isDark={isDark} />
           </div>

@@ -60,7 +60,7 @@ import { answerPresentationFor, isPracticalOutput } from "@/lib/ai/answerPresent
  * Q181 (batch l13): only while the admin setting names quick-answer; by
  * default an individual's 5 are in «مساعد نظامي», the floating window.
  * Owner ٢٥١ (batch l20): every individual may ask here for points (not only
- * the smart plan's subscriber, whose 5 a month go first); the price and the
+ * the smart plan's subscriber, whose 60 a year go first); the price and the
  * points available show before he asks, with «اشحن رصيدك» to his wallet.
  *
  * The page reads tool-status first (src/hooks/useToolUsable.ts): the tool's mode is
@@ -245,7 +245,7 @@ function QuickAnswerTool() {
         {run.phase === "error" && run.error && !libraryRefusal && (
           <p role="alert" className={`text-[12px] leading-relaxed ${isDark ? "text-red-400" : "text-red-600"}`}>
             {quickAnswerRefusalText(run.code) ?? run.error}
-            {/* ق٢٦-٦ (l19): the plan's questions of this month are used and the points do not cover one. */}
+            {/* ق٢٦-٦ (l19): the plan's questions of this subscription year are used and the points do not cover one. */}
             {run.code === "plan_allowance_used" && (
               <>
                 {" "}

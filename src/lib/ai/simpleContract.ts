@@ -72,10 +72,11 @@ export function simpleContractPriceIssue(value: unknown): string | null {
  * always last: a copied contract never loses them.
  */
 export function simpleContractText(
-  draft: { title: string; preamble: string; sections: ReadonlyArray<{ heading: string; body: string }> },
+  draft: { title: string; preamble: string; sections: ReadonlyArray<{ heading: string; body: string }>; reference_notice?: string },
   siteOrigin = "",
 ): string {
   const parts = [draft.title, draft.preamble, ...draft.sections.map((s) => `${s.heading}\n${s.body}`)].filter((p) => p && p.trim());
+  if (draft.reference_notice) parts.push(draft.reference_notice);
   parts.push(`${SIMPLE_CONTRACT_NOTICE_AR}\n${siteOrigin}${SIMPLE_CONTRACT_SERVICES_HREF}`);
   return parts.join("\n\n");
 }

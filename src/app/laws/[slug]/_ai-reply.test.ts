@@ -101,7 +101,7 @@ test("LibraryAI and «اشرح لي» ask the pipeline through askLibrary, and s
 
   // Q458: with the conversation id; the server reads the history itself.
   assert.match(libraryAi, /await askLibrary\(\s*\{ message: query, conversationId: conversationRef\.current \},\s*window\.location\.pathname \+ window\.location\.search,\s*\);/);
-  assert.match(explain, /await askLibrary\(\s*\{ message: query, articleId: article\.id, conversationId: conversationRef\.current \},\s*window\.location\.pathname \+ window\.location\.search,\s*\);/);
+  assert.match(explain, /await askLibrary\(\s*\{ message: query, articleId: article\.id, regulationId: block\?\.regulationId \?\? null, conversationId: conversationRef\.current \},\s*window\.location\.pathname \+ window\.location\.search,\s*\);/);
   for (const part of [libraryAi, explain]) {
     // The action reaches the message and is rendered as a link.
     assert.match(part, /setMsgs\(m => \[\.\.\.m, \{ role: "ai", text: reply, action, cites \}\]\);/);

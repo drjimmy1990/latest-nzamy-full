@@ -81,10 +81,10 @@ function useMarketingAccess(enabled: boolean): { marketing: MarketingState; retr
 export default function AdminPageGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
   const router = useRouter();
-  const { staffRole } = useUser();
+  const { staffRole, staffAccess } = useUser();
 
-  const allowed = adminPageAllowed(pathname, staffRole);
-  const home = adminHomeFor(staffRole);
+  const allowed = adminPageAllowed(pathname, staffAccess);
+  const home = adminHomeFor(staffAccess);
   const atRoot = (pathname.replace(/\/+$/, "") || "/") === "/dashboard/admin";
   const redirectTo = !allowed && atRoot && home !== null && home !== "/dashboard/admin" ? home : null;
   const isMarketing = staffRole === "marketing";

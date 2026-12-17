@@ -163,13 +163,13 @@ const read = (...p: string[]) => readFileSync(join(SRC, ...p), "utf8").replace(/
 test("wiring: the receipt pages read the discount beside the order and hand it to the shell", () => {
   const core = read("lib", "payments", "billingCore.ts");
   assert.equal(
-    [...core.matchAll(/payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,seller_snapshot:metadata->seller_snapshot/g)].length,
+    [...core.matchAll(/payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,annual_discount:metadata->annual_discount,seller_snapshot:metadata->seller_snapshot/g)].length,
     2,
     "the user's receipt and the staff invoice",
   );
   assert.match(core, /discount: orderDiscountFromMetadata\(masked\.error \? null : masked\.data, row\.net_halalas\)/);
-  assert.match(core, /const \{ payment_method: method, seller_snapshot: snapshot, coupon, founder_discount: founderDiscount, \.\.\.row \}/);
-  assert.match(core, /discount: orderDiscountFromMetadata\(\{ coupon, founder_discount: founderDiscount \}, row\.net_halalas\)/);
+  assert.match(core, /const \{ payment_method: method, seller_snapshot: snapshot, coupon, founder_discount: founderDiscount, annual_discount: annualDiscount, \.\.\.row \}/);
+  assert.match(core, /discount: orderDiscountFromMetadata\(\{ coupon, founder_discount: founderDiscount, annual_discount: annualDiscount \}, row\.net_halalas\)/);
   const docs = read("components", "payments", "TaxDocuments.tsx");
   assert.match(docs, /const model = invoiceShell\(view, order, beneficiary, discount \?\? null\);/);
   for (const page of [["app", "dashboard", "billing", "receipt", "[orderId]", "page.tsx"], ["app", "dashboard", "admin", "subscriptions", "orders", "[id]", "invoice", "page.tsx"]]) {

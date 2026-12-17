@@ -136,11 +136,11 @@ function staffDb(opts: { userType?: string | null; role?: string | null; profile
 
 test("readStaffRoleWith: requireStaff's own read — the row's role, no row, table missing, a failed read", async () => {
   const ok = staffDb({ role: "marketing" });
-  assert.deepEqual(await readStaffRoleWith(ok.client, U), { role: "marketing", tableMissing: false, readFailed: false });
+  assert.deepEqual(await readStaffRoleWith(ok.client, U), { role: "marketing", tableMissing: false, readFailed: false, extra: undefined, revoked: undefined });
   assert.equal(ok.log.length, 1);
   assert.equal(ok.log[0].table, "platform_staff");
   assert.ok(has(ok.log[0], "eq", "user_id", U), "keyed on the user only");
-  assert.deepEqual(await readStaffRoleWith(staffDb({}).client, U), { role: null, tableMissing: false, readFailed: false });
+  assert.deepEqual(await readStaffRoleWith(staffDb({}).client, U), { role: null, tableMissing: false, readFailed: false, extra: undefined, revoked: undefined });
   for (const code of ["42P01", "PGRST205"]) {
     assert.deepEqual(await readStaffRoleWith(staffDb({ roleError: code }).client, U), { role: null, tableMissing: true, readFailed: false }, code);
   }

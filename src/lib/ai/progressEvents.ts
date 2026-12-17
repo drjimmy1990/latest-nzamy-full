@@ -70,8 +70,10 @@ export function sourceEvents(sources: Pick<PackageSource, "kind" | "title">[]): 
 }
 
 export function verifyEvent(output: Record<string, unknown>): ProgressEvent | null {
-  const check = output.citation_check;
-  if (!Array.isArray(check) || check.length === 0) return null;
+  const list = output.citation_check;
+  // An article written without its law was listed, not looked up; one in the tool's notes is not the document's.
+  const check = (Array.isArray(list) ? list : []).filter((c: { missing?: unknown; origin?: unknown } | null) => c?.missing !== "law_name" && c?.origin !== "notes");
+  if (check.length === 0) return null;
   return { kind: "verify", label: `تحقق من ${arabicPoints(check.length)} إحالة نظامية في المكتبة` };
 }
 

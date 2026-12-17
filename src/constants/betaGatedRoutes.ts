@@ -24,8 +24,6 @@ export const COMING_SOON_BADGE_AR = "قريباً";
 
 /** Pages that render BetaReviewGate around their only output (mock behind it). */
 export const GATE_ONLY_TOOL_ROUTES = [
-  "/ai/report-generator",
-  "/ai/smart-inspector",
   // Clients get SmartAnalyzer (gated mock). Lawyer and firm get the real case
   // brief on the same URL: LIVE_FOR_LAWYER_AND_FIRM_ROUTES below.
   "/ai/analyze",
@@ -88,6 +86,9 @@ export const LIVE_ROUTES_WITH_GATED_PARTS: Readonly<Record<string, string>> = {
 export const REDIRECTED_TOOL_ROUTES = [
   // every account → /ai/assistant (l28: the page picks the mode by account)
   "/ai/consult",
+  // Owner v9, 16 Dec 2026 (OWN16-17): the two fake tools, withdrawn → /ai (navigation.deadRoutes.ts).
+  "/ai/smart-inspector",
+  "/ai/report-generator",
 ] as const;
 
 /** Every route that opens to nothing usable: the gate card, «قريباً», or a redirect away. */

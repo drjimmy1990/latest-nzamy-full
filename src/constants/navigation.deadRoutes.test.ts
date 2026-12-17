@@ -190,7 +190,8 @@ test("/ai/consult: every account and the visitor → «المستشار القا
   for (const t of ["lawyer", "firm", "admin", "individual", "corporate", "micro", "provider", "government", "ngo", null, undefined]) {
     assert.equal(legacyConsultTarget(t), "/ai/assistant", String(t));
   }
-  assert.deepEqual([...REDIRECTED_TOOL_ROUTES], [LEGACY_CONSULT_PATH]);
+  // Owner v9, 16 Dec 2026 (OWN16-17): the two withdrawn fake tools joined it, sent to /ai for everyone.
+  assert.deepEqual([...REDIRECTED_TOOL_ROUTES], [LEGACY_CONSULT_PATH, "/ai/smart-inspector", "/ai/report-generator"]);
   for (const target of ["/ai/assistant"]) {
     assert.ok(existsSync(path.join(APP, ...target.split("/").filter(Boolean), "page.tsx")), `${target} is a page`);
     assert.equal(isDeadHref(target, "lawyer"), false, target);

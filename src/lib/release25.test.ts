@@ -34,7 +34,7 @@ test("view-as requires both test account opt-in and staff permission", () => {
     assert.equal(staffCan(role, "users.view_as"), false);
   }
   assert.ok(staffCan("super_admin", "users.view_as"));
-  assert.match(read("app/dashboard/admin/users/[id]/page.tsx"), /U\.view_as_allowed === true && staffCan\(staffRole, "users.view_as"\)/);
+  assert.match(read("app/dashboard/admin/users/[id]/page.tsx"), /U\.view_as_allowed === true && staffCan\(staffAccess, "users.view_as"\)/);
 });
 
 test("profile edit offers the registration specialties and preserves prior entries", () => {

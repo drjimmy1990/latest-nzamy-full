@@ -28,12 +28,12 @@
  * console sidebar) and ADMIN_SIDEBAR (src/constants/navigation.sidebars.primary.ts).
  * Pure, with only a relative import, so `node --test` can load it.
  */
-import { staffCan, type StaffAction, type StaffRole } from "./staffRoles.ts";
+import { staffCan, type StaffAction, type StaffWho } from "./staffRoles.ts";
 
 export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.freeze({
   // ── Read pages ─────────────────────────────────────────────────────────────
   "/dashboard/admin": "read",
-  "/dashboard/admin/revenue": "read",
+  "/dashboard/admin/revenue": "payments.read",
   "/dashboard/admin/users": "read",
   "/dashboard/admin/business": "read",
   "/dashboard/admin/subscriptions": "read",
@@ -144,7 +144,7 @@ const UNCLASSIFIED: StaffAction = "staff.manage";
  * May this role be shown a tool for this action? A null/undefined role (not
  * readable in the browser) is shown everything — the server decides.
  */
-export function staffMaySee(role: StaffRole | null | undefined, action: StaffAction): boolean {
+export function staffMaySee(role: StaffWho, action: StaffAction): boolean {
   if (role === null || role === undefined) return true;
   return staffCan(role, action);
 }
@@ -172,7 +172,7 @@ export function adminPageAction(pathname: string): StaffAction {
 }
 
 /** May this role open this admin page? A null role (unreadable) may — the server decides. */
-export function adminPageAllowed(pathname: string, role: StaffRole | null | undefined): boolean {
+export function adminPageAllowed(pathname: string, role: StaffWho): boolean {
   if (isLibraryAdminPath(pathname) && !staffMaySee(role, "library.admin")) return false;
   return staffMaySee(role, adminPageAction(pathname));
 }
@@ -183,14 +183,14 @@ export function adminPageAllowed(pathname: string, role: StaffRole | null | unde
  * without `read` that holds outreach.manage (marketing) lands on the outreach
  * page instead of a refusal; any other role gets null (the guard refuses).
  */
-export function adminHomeFor(role: StaffRole | null | undefined): string | null {
+export function adminHomeFor(role: StaffWho): string | null {
   if (staffMaySee(role, "read")) return "/dashboard/admin";
   if (staffMaySee(role, "outreach.manage")) return "/dashboard/admin/outreach";
   return null;
 }
 
 /** Is this nav href shown to this role? */
-export function adminHrefVisible(href: string, role: StaffRole | null | undefined): boolean {
+export function adminHrefVisible(href: string, role: StaffWho): boolean {
   if (href !== "/dashboard/admin" && !href.startsWith("/dashboard/admin/")) return true;
   if (isLibraryAdminPath(href) && !staffMaySee(role, "library.admin")) return false;
   const action = Object.hasOwn(ADMIN_PAGE_ACTION, href) ? ADMIN_PAGE_ACTION[href] : UNCLASSIFIED;
@@ -204,7 +204,7 @@ export function adminHrefVisible(href: string, role: StaffRole | null | undefine
  */
 export function filterNavGroupsByRole<G extends { items: ReadonlyArray<{ href: string }> }>(
   groups: readonly G[],
-  role: StaffRole | null | undefined,
+  role: StaffWho,
 ): G[] {
   if (role === null || role === undefined) return [...groups];
   return groups.flatMap((group) => {

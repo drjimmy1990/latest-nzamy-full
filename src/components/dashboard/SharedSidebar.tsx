@@ -57,7 +57,7 @@ export default function SharedSidebar() {
     userType: sessionUserType, subRole, name, credits, creditsMax,
     active_roles, governmentRole: storedGovernmentRole, businessRole,
     affiliation, businessMembership, firmMembership, isDemoBypass, country, loading, isLoggedIn,
-    practiceKind, staffRole, userId,
+    practiceKind, staffAccess, userId,
   } = useUser();
   // Profile review E-10: a government account's menu is built with its own
   // role read under RLS (government_members, as the home's chip), not the
@@ -142,7 +142,7 @@ export default function SharedSidebar() {
     userType, "full", subRole, active_roles ?? [],
     simId ? simId.governmentRole : governmentRole, menuRoles.businessRole,
     simId ? simId.affiliationRole : menuRoles.firmRole, isDemoBypass, country,
-    simId ? simId.practiceKind : practiceKind, staffRole,
+    simId ? simId.practiceKind : practiceKind, staffAccess,
   ] as const;
   // A consultant who is an active firm member is not the independent one
   // (the proxy's rule); an admin's simulated view has no membership of its own.

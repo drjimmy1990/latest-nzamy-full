@@ -66,9 +66,11 @@ import type { AiFile, FileRules, FilesCheck } from "./aiFiles.ts";
 import type { FilesFactsResult } from "./filesFacts.ts";
 import { answerPresentationFor } from "./answerPresentation.ts";
 import { needsPracticalRewrite } from "./practicalAnswer.ts";
-import { DOCUMENT_TOOLS, documentQuestion, documentStrings, unsupportedCitation } from "./draftingSources.ts";
+import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, unsupportedCitation } from "./draftingSources.ts";
 import { attachmentText } from "./fileTextServe.ts";
 import { enrichBriefCheck } from "./citationCheck.ts";
+import { clientReferenceNoticeAr } from "./citationLabels.ts";
+import { SIMPLE_CONTRACT_TOOL } from "./simpleContract.ts";
 import { articleRefs, bareArticleNumbers } from "./questionRefs.ts";
 import { creditKindForRun, FOUNDER_LIBRARY_TOOL } from "../membership/founderPlan.ts";
 import { contractDraftingRefusal, draftingRefusal, draftingRequestKind } from "./draftingRequest.ts";
@@ -206,14 +208,14 @@ export interface StartRunDeps {
    */
   freeQuestions?: (userId: string) => Promise<boolean>;
   /**
-   * Owner ق٢٦-٦ (batch l19, SQL 20261209_70): the ind-ai fair use of this
-   * month (planAllowance.planAllowanceStateWith). Asked only for a non-admin
+   * Owner ق٢٦-٦ (batch l19, SQL 20261209_70 / 20270117_10): the ind-ai fair use of
+   * this subscription year (planAllowance.planAllowanceStateWith). Asked only for a non-admin
    * INDIVIDUAL's priced run of a counted tool (quick-answer = a question,
    * simple-contract = a work) that no free question, credit or section edit
    * pays for. `left` → ai_start_plan_allowance_run (price 0, counted under
-   * the lock); `used` → the normal price; `degraded` (a subscriber whose
-   * counter could not answer) → price 0, uncounted, logged (fail open). No
-   * dep, `none` or a throw → the normal path.
+   * the lock); `used` → the normal price; `unavailable` (the counter could not
+   * answer), a malformed answer or a throw → 503, nothing started or charged
+   * (fail closed, owner v9, 16 Dec 2026). No dep or `none` → the normal path.
    */
   planAllowance?: (userId: string, kind: PlanAllowanceKind) => Promise<PlanAllowanceState>;
   /** Library tools only: the searches → the texts (retrieval.retrieveLibrary). */
@@ -313,6 +315,12 @@ export const AI_COPY = {
   timeout: "استغرق الطلب وقتاً أطول من المسموح، وأُعيدت نقاطك — حاول مرة أخرى",
   noSources: "لم أجد في مكتبة الأنظمة نصوصاً تتعلق بسؤالك، وأُعيدت نقاطك — جرّب صياغة أخرى",
   ungrounded: "لم تُجب نصوص المكتبة التي وجدتها عن سؤالك، وأُعيدت نقاطك — جرّب صياغة أخرى",
+  // Release 29 (C1): why a document with an unconfirmed reference was not delivered.
+  citationInvented: "تضمّنت النتيجة إحالة نظامية لا نجدها في مكتبتنا ولا في نص مستندك، فلم نسلّمها وأُعيدت نقاطك — أعد المحاولة",
+  citationUnreadFile: "تضمّنت النتيجة إحالة نظامية لا نجدها في مكتبتنا، ولم نتمكن من قراءة نص مرفقك للتأكد من أنها منه، فلم نسلّمها وأُعيدت نقاطك — اكتب نص الإحالة في الطلب أو ارفع المرفق بصيغة Word",
+  citationMalformed: "تضمّنت النتيجة إحالة ناقصة لا يمكن التحقق منها، فلم نسلّمها وأُعيدت نقاطك — أعد المحاولة",
+  citationUnavailable: "تعذّر التحقق من الإحالات النظامية مؤقتاً، وأُعيدت نقاطك — أعد المحاولة بعد قليل",
+  citationLimit: "تضمّنت النتيجة إحالات نظامية أكثر مما يمكن التحقق منه في طلب واحد، فلم نسلّمها وأُعيدت نقاطك — قسّم الطلب على جزأين",
   conversation: "معرّف المحادثة غير صالح — ابدأ محادثة جديدة",
   conversationFull: "اكتملت هذه المحادثة — ابدأ محادثة جديدة لتكمل",
   priceChanged: "تغيّر سعر هذا الطلب — راجع السعر وأكّد من جديد",
@@ -448,7 +456,7 @@ async function founderLibraryCreditSafe(read: (userId: string) => Promise<boolea
   }
 }
 
-/** deps.planAllowance, never throwing: a failed or malformed read goes the normal way (`none`). */
+/** deps.planAllowance, never throwing: a failed or malformed read is `unavailable` (fail closed, owner v9, 16 Dec 2026). */
 async function planAllowanceSafe(
   read: (userId: string, kind: PlanAllowanceKind) => Promise<PlanAllowanceState>,
   userId: string,
@@ -456,14 +464,20 @@ async function planAllowanceSafe(
 ): Promise<PlanAllowanceState> {
   try {
     const got = await read(userId, kind);
-    return got && typeof got === "object" && typeof got.state === "string" ? got : { state: "none" };
+    return got && typeof got === "object" && typeof got.state === "string" ? got : { state: "unavailable" };
   } catch (err) {
     console.error("[ai] plan allowance read threw:", errorName(err));
-    return { state: "none" };
+    return { state: "unavailable" };
   }
 }
 
-/** ai_start_run's own refusals, which the plan start passes through: never a reason to fail open. */
+/** The ind-ai counter could not answer: refused before any start, free or charged (owner v9, 16 Dec 2026, QA13-13). */
+const PLAN_ALLOWANCE_UNAVAILABLE: RouteReply = {
+  status: 503,
+  body: { error: PLAN_ALLOWANCE_COPY.unavailable, code: "plan_allowance_unavailable" },
+};
+
+/** ai_start_run's own refusals, which the plan start passes through: answered as such, not as a broken counter. */
 const START_RUN_REFUSALS: ReadonlySet<string> = new Set(["daily_limit", "insufficient_points"]);
 
 /** deps.freeQuestions, never throwing: a failed read goes the normal way. */
@@ -621,7 +635,7 @@ export async function settleRunWith(
     sources: SourceMap;
     input: Record<string, unknown>;
     /** Owner ١٥٦ (l13): tokens already spent on this run (the library search writer), added to the reply's. */
-    memoFiles?: { userId: string; ids: string[] };
+    files?: { userId: string; ids: string[] };
     priorUsage?: unknown;
   },
   raw: unknown,
@@ -710,20 +724,23 @@ export async function settleRunWith(
   const enrich = OUTPUT_ENRICHERS[ctx.spec.id];
   let output = checked;
   const strict = DOCUMENT_TOOLS.has(ctx.spec.id);
-  if (strict && (unsupportedCitation(checked, rawCitations, ctx.sources) ||
-      (isPlainObject(rawOutput) && unsupportedCitation({ cited: rawOutput.cited }, [], ctx.sources)))) {
-    return fail("ungrounded", "a reference is malformed or was not supplied to this run");
+  if (strict) {
+    const refusal = unsupportedCitation(checked, rawCitations, ctx.sources) ??
+      (isPlainObject(rawOutput) ? unsupportedCitation({ cited: rawOutput.cited }, [], ctx.sources) : null);
+    if (refusal) return fail(refusal, "a reference is malformed or was not supplied to this run");
   }
   if (strict || enrich) {
     try {
+      // What the app itself can read of the user's files (Word and text); a PDF or an image it cannot.
+      const texts: string[] = [];
+      let partial = false;
+      for (const id of ctx.files?.ids ?? []) {
+        const body = await attachmentText(admin, { a: id, u: ctx.files!.userId }).catch(() => null);
+        if (body) texts.push(body);
+        else partial = true;
+      }
       if (ctx.spec.id === "brief-check") {
-        const texts = typeof ctx.input.memo_text === "string" ? [ctx.input.memo_text] : [];
-        let partial = false;
-        for (const id of ctx.memoFiles?.ids ?? []) {
-          const body = await attachmentText(admin, { a: id, u: ctx.memoFiles!.userId }).catch(() => null);
-          if (body) texts.push(body);
-          else partial = true;
-        }
+        if (typeof ctx.input.memo_text === "string") texts.unshift(ctx.input.memo_text);
         // PDF/image passages assist extraction, never substitute for the library verdict.
         if (partial && isPlainObject(raw.output) && Array.isArray(raw.output.citation_passages)) {
           for (const line of raw.output.citation_passages.slice(0, 40)) {
@@ -736,15 +753,16 @@ export async function settleRunWith(
           output.summary = String(output.summary) + "\n" + reason + " راجع بقية الإحالات في الأصل.";
         }
       } else if (strict) {
-        // Validators may discard a supplementary list. Check it before delivery too.
-        const draft = isPlainObject(rawOutput) && Array.isArray(rawOutput.cited)
-          ? { ...checked, cited: rawOutput.cited } : checked;
-        const verified = await enrichBriefCheck(admin as never, draft, documentStrings(checked));
-        const checks = verified.citation_check as Array<{ status: string }>;
-        if (verified.citation_limit_reached || checks.some(c => c.status === "not_found" || c.status === "unchecked")) {
-          return fail("ungrounded", "an article could not be verified in the library");
-        }
-        output = checks.length || enrich ? verified : checked;
+        // Validators may discard a supplementary list: the reply's own `cited` is checked.
+        const refs = await checkDocumentRefs(admin as never, {
+          tool: ctx.spec.id, output: checked, raw: rawOutput, input: ctx.input, files: texts, unreadFile: partial,
+        });
+        if (!refs.ok) return fail(refs.code, "a reference in the document was not confirmed");
+        const { cited: _cited, ...document } = checked;
+        void _cited;
+        output = refs.checks.length || enrich ? { ...document, citation_check: refs.checks } : checked;
+        const notice = ctx.spec.id === SIMPLE_CONTRACT_TOOL ? clientReferenceNoticeAr(refs.checks) : null;
+        if (notice) output.reference_notice = notice;
       } else if (enrich) {
         output = await enrich(admin, checked);
       }
@@ -1247,16 +1265,17 @@ export async function startRunWith(
   let libraryCredit =
     !creditKind && !isAdmin && !sectionEdit && !freeQuestion && price > 0 && spec.id === FOUNDER_LIBRARY_TOOL &&
     !!deps.founderLibraryCredit && (await founderLibraryCreditSafe(deps.founderLibraryCredit, actor.userId));
-  // Owner ق٢٦-٦ (batch l19, 20261209_70): an individual's ind-ai fair use — 30
-  // questions (quick-answer) + 2 works (simple-contract) a Riyadh month, at
-  // price 0, counted by ai_start_plan_allowance_run under the start lock. Asked
-  // only when nothing else pays for the run (planAllowance.ts).
+  // Owner ق٢٦-٦ (batch l19) / owner v9 (16 Dec 2026, 20270117_10): an individual's
+  // ind-ai fair use — 60 questions (quick-answer) + 5 works (simple-contract) a
+  // subscription year, at price 0, counted by ai_start_plan_allowance_run under
+  // the start lock. Asked only when nothing else pays for the run (planAllowance.ts).
   const planKind =
     !isAdmin && !creditKind && !sectionEdit && price > 0 && actor.userType === "individual" && !!deps.planAllowance
       ? planAllowanceKindFor(spec.id)
       : null;
   let planState: PlanAllowanceState = { state: "none" };
   if (planKind && !freeQuestion && !libraryCredit) planState = await planAllowanceSafe(deps.planAllowance!, actor.userId, planKind);
+  if (planState.state === "unavailable") return PLAN_ALLOWANCE_UNAVAILABLE;
   // A section edit starts through ai_start_section_edit (20261108_40): it takes
   // ai_start_run's lock, counts the memo's edits again and refuses a price that
   // is no longer right, so two edits at once cannot both take the last free one.
@@ -1267,11 +1286,6 @@ export async function startRunWith(
       : creditKind || libraryCredit
         ? "ai_start_run_with_credit"
         : planState.state === "left" ? "ai_start_plan_allowance_run" : "ai_start_run";
-  // Fail open (owner ق٢٦-٦): a subscriber whose counter could not answer is
-  // never refused for it — price 0, uncounted, logged.
-  if (planState.state === "degraded") {
-    console.error("[ai] plan allowance unavailable — started uncounted at price 0:", spec.id);
-  }
 
   const startArgs = {
     p_user: actor.userId,
@@ -1291,7 +1305,6 @@ export async function startRunWith(
   };
   let { data, error } = await admin.rpc(startFn, {
     ...startArgs,
-    ...(planState.state === "degraded" && startFn === "ai_start_run" ? { p_price: 0 } : {}),
     ...(creditKind ? { p_credit_kind: creditKind } : libraryCredit ? { p_credit_kind: FOUNDER_LIBRARY_CREDIT_KIND } : {}),
     ...(sectionEdit
       ? {
@@ -1319,22 +1332,21 @@ export async function startRunWith(
     // ق٢٦-٦: an individual whose free questions sit on a counted tool (an
     // admin's setting) goes to his plan's allowance next.
     if (planKind && !libraryCredit) planState = await planAllowanceSafe(deps.planAllowance!, actor.userId, planKind);
+    if (planState.state === "unavailable") return PLAN_ALLOWANCE_UNAVAILABLE;
     startFn = libraryCredit ? "ai_start_run_with_credit" : planState.state === "left" ? "ai_start_plan_allowance_run" : "ai_start_run";
     ({ data, error } = await admin.rpc(
       startFn,
-      libraryCredit
-        ? { ...startArgs, p_credit_kind: FOUNDER_LIBRARY_CREDIT_KIND }
-        : planState.state === "degraded" ? { ...startArgs, p_price: 0 } : startArgs,
+      libraryCredit ? { ...startArgs, p_credit_kind: FOUNDER_LIBRARY_CREDIT_KIND } : startArgs,
     ));
   }
   // ق٢٦-٦: the allowance start refused or failed.
-  //   * its own refusal (the month's last use taken meanwhile, or no plan):
+  //   * its own refusal (the year's last use taken meanwhile, or no plan):
   //     nothing was written, so the same request goes the normal way (points);
   //   * ai_start_run's refusal passed through (daily_limit) or a bad argument:
   //     answered below like any start;
   //   * anything else (the SQL not run yet, a broken counter) for an account
-  //     the counter itself called a subscriber: fail open — price 0,
-  //     uncounted, logged.
+  //     the counter itself called a subscriber: fail closed — nothing started,
+  //     nothing charged, he is asked to try again (owner v9, 16 Dec 2026).
   if (error && startFn === "ai_start_plan_allowance_run") {
     const refusedAs = planAllowanceRefused(error);
     if (refusedAs) {
@@ -1342,10 +1354,8 @@ export async function startRunWith(
       startFn = "ai_start_run";
       ({ data, error } = await admin.rpc(startFn, startArgs));
     } else if (!START_RUN_REFUSALS.has(error.message ?? "") && error.code !== "22023") {
-      console.error("[ai] ai_start_plan_allowance_run failed — started uncounted at price 0:", spec.id, error.code);
-      planState = { state: "degraded" };
-      startFn = "ai_start_run";
-      ({ data, error } = await admin.rpc(startFn, { ...startArgs, p_price: 0 }));
+      console.error("[ai] ai_start_plan_allowance_run failed — the run is refused:", spec.id, error.code);
+      return PLAN_ALLOWANCE_UNAVAILABLE;
     }
   }
   // The library points ran out between the check and the start (another
@@ -1368,7 +1378,7 @@ export async function startRunWith(
       return { status: 400, body: { error: AI_COPY.creditNotEligible, code: "credit_not_eligible" } };
     }
     if (error.message === "insufficient_points") {
-      // ق٢٦-٦: the subscriber's month is used and his points do not cover the
+      // ق٢٦-٦: the subscriber's year is used and his points do not cover the
       // run — told so, with the top-up (100 / 250).
       if (planKind && planState.state === "used") {
         return {
@@ -1520,10 +1530,11 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   // too; every way out below refunds.
   let pkgSources: PackageSource[] = [];
   if (spec.retrieval && deps.retrieve && !ctx.skipRetrieval) {
-    const { from, pinFrom, scopeFrom, limitsFor } = spec.retrieval;
+    const { from, pinFrom, pinRegulationFrom, scopeFrom, limitsFor } = spec.retrieval;
     // T14-Q485: the type chips choose the limits; no chip → the tool's own.
     const limits = limitsFor?.(checked.input) ?? { laws: spec.retrieval.laws, principles: spec.retrieval.principles };
     const pinned = pinFrom ? checked.input[pinFrom] : null;
+    const pinnedRegulation = pinRegulationFrom ? checked.input[pinRegulationFrom] : null;
     const scope = scopeFrom ? checked.input[scopeFrom] : null;
     let question = documentQuestion(spec.id, checked.input, String(checked.input[from] ?? ""));
     // l27 P0 (owner item ٢): facts only in the files were searched with the branch
@@ -1546,6 +1557,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     const pin: RetrievalPin = {
       question,
       ...(typeof pinned === "string" && pinned ? { articleId: pinned } : {}),
+      ...(typeof pinnedRegulation === "string" && pinnedRegulation ? { regulationId: pinnedRegulation } : {}),
       ...(typeof scope === "string" && scope ? { lawSlug: scope } : {}),
     };
     const searchSeedText = followUpSearchText(history, question, spec.conversation?.chat === true);
@@ -1663,7 +1675,9 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     model,
     locale: "ar",
     actor: {
-      role: actor.userType,
+      // Owner v9 (16 Dec 2026): the workflow writes for a practical reader on this word, so every
+      // account that gets the practical answer carries it, whatever its own type.
+      role: answerPresentationFor(actor.userType) === "practical" ? "individual" : actor.userType,
       practice_kind: actor.practiceKind,
       display_name: spec.sendsDisplayName ? actor.displayName : null,
     },
@@ -1826,10 +1840,10 @@ export async function callbackWith(
   const sources = (isPlainObject(run.source_ids) ? run.source_ids : {}) as SourceMap;
   const input = (isPlainObject(run.input) ? run.input : {}) as Record<string, unknown>;
   // Owner ١٥٦ (l13): the search writer's tokens stored at dispatch join the job's own.
-  const memoFiles = spec.id === "brief-check" && Array.isArray(run.file_ids)
+  const files = (spec.id === "brief-check" || DOCUMENT_TOOLS.has(spec.id)) && Array.isArray(run.file_ids)
     ? { userId: run.user_id, ids: run.file_ids.filter((id): id is string => typeof id === "string").slice(0, spec.files?.max) }
     : undefined;
-  const settled = await settleRunWith(admin, { spec, runId, sources, input, memoFiles, priorUsage: run.usage ?? null }, body);
+  const settled = await settleRunWith(admin, { spec, runId, sources, input, files, priorUsage: run.usage ?? null }, body);
   if (settled.kind === "succeeded") {
     const verified = verifyEvent(settled.output);
     if (verified) report(deps.progress, runId, run.user_id, [verified]);

@@ -52,7 +52,7 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavSection[] = [
     section: "لوحة القيادة والتحليلات",
     sectionEn: "Dashboard & Analytics",
     items: [
-      { href: "/dashboard/admin", label: "نظرة عامة", labelEn: "Overview", icon: "ChartBar", exact: true },
+      { href: "/dashboard/admin", label: "لوحة التحكم", labelEn: "Dashboard", icon: "ChartBar", exact: true },
       { href: "/dashboard/admin/revenue", label: "الإيرادات", labelEn: "Revenue", icon: "Money" },
       { href: "/dashboard/admin/audit-log", label: "سجل التدقيق", labelEn: "Audit Log", icon: "ClipboardText" },
     ],

@@ -135,6 +135,12 @@ export interface CitationSubject {
    * rather than a locator.
    */
   regulationNum?: string | null;
+  /**
+   * The cited regulation's own name, when ONE merged item is copied (owner v9,
+   * OWN15-07 ب): it is cited by that name — a set of rules or a guide is not
+   * «اللائحة التنفيذية». Absent: the wording below, as before.
+   */
+  regulationName?: string | null;
 }
 
 export interface Citation {
@@ -147,7 +153,7 @@ export interface Citation {
 }
 
 /** The trailing "ولوائحه التنفيذية…" suffix is the reader's title, not the law's. */
-function baseTitle(title: string): string {
+export function lawBaseTitle(title: string): string {
   return String(title ?? "").replace(/\s*ولوائحه التنفيذية.*/, "").trim();
 }
 
@@ -188,7 +194,7 @@ export function usableLocator(value: string | null | undefined): string {
  * @param isRTL   true for the Arabic UI, false for the English one
  */
 export function buildCitation(subject: CitationSubject, isRTL: boolean): Citation {
-  const base = baseTitle(subject.docTitle);
+  const base = lawBaseTitle(subject.docTitle);
   const doc = subject.docType ? KNOWN_DOC_TYPES[subject.docType.trim()] : undefined;
   const isRepealed = String(subject.status ?? "") === "repealed";
 
@@ -207,9 +213,12 @@ export function buildCitation(subject: CitationSubject, isRTL: boolean): Citatio
   // `ref` is often the regulation's NAME («اللائحة التنفيذية لنظام العمل»),
   // not its article: fall back to reg_num, then to citing the regulation
   // itself — never «المادة (اللائحة التنفيذية …)».
-  if (subject.regulationRef || subject.regulationNum) {
+  const regulationName = String(subject.regulationName ?? "").trim();
+  if (subject.regulationRef || subject.regulationNum || regulationName) {
     const loc = cleanLocator(usableLocator(subject.regulationRef) || usableLocator(subject.regulationNum));
-    const ofReg = isRTL
+    const ofReg = regulationName
+      ? isRTL ? `من (${regulationName})` : `of (${regulationName})`
+      : isRTL
       ? `من اللائحة التنفيذية لنظام (${base})`
       : `of the Executive Regulations of (${base})`;
     const prefix = loc

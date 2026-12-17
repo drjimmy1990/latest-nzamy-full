@@ -23,7 +23,7 @@ const ADMIN_COMPARISON =
 
 /** Names that mean "this file asks the shared check". */
 const SHARED_CHECK =
-  /staffMayActAsPlatformStaff\(|platformStaffStandingOf\(|staffAwareUserTypeOf\(|staffAwareUserTypeWith\(|platformStaffStanding\(|roleGateOutcome\(/;
+  /staffMayActAsPlatformStaff\(|platformStaffStandingOf\(|requestFilesStandingOf\(|staffAwareUserTypeOf\(|staffAwareUserTypeWith\(|platformStaffStanding\(|roleGateOutcome\(/;
 
 type Why = { shared: true; note: string } | { shared: false; reason: string };
 const S = (note: string): Why => ({ shared: true, note });
@@ -37,7 +37,7 @@ const INVENTORY: Record<string, Why> = {
   "src/lib/auth/platformStaff.ts": S("the shared check"),
   "src/lib/access-control.ts": S("requireAdmin (the console's sign-in gate a marketing account must pass for requireStaff) + the server half of the shared check"),
   "src/lib/auth/assertRole.ts": S("MFA on the raw type, then roleGateOutcome: marketing → '', an unread role → 503"),
-  "src/app/api/v1/attachments/zip/route.ts": S("platformStaffStandingOf before any listing"),
+  "src/app/api/v1/attachments/zip/route.ts": S("requestFilesStandingOf before any listing"),
   "src/app/api/v1/service-requests/route.ts": S("internal notes + the rate-limit exemption"),
   "src/app/api/v1/service-requests/[id]/route.ts": S("internal notes + the any-status change"),
   "src/app/api/v1/admin/service-orders/[id]/route.ts": S("the routed assignee must act as platform staff"),
@@ -71,6 +71,7 @@ const INVENTORY: Record<string, Why> = {
   // ── recipient lists that already name a role ──
   "src/lib/marketplace/marketSettingsServer.ts": R("recipients filtered by staffCan(role, 'orders.manage'): marketing excluded"),
   "src/lib/journal/journalAutoServer.ts": R("platform_staff rows of role super_admin only"),
+  "src/lib/auth/staffDecision.ts": R("staffRecordNeedsStaffManage: the TARGET account's type, asked by users PATCH behind requireStaff"),
   "src/lib/auth/partnerOpsNotice.ts": R("platform_staff rows of role super_admin only"),
   "src/lib/auth/platformStaffServer.ts": R("counts super_admin rows only"),
   "src/lib/testAccounts/testAccountIds.ts": R("keeps a listed admin's own numbers in the KPIs; grants nothing"),
