@@ -159,6 +159,7 @@ test("wiring: the arrival effect previews only what pageCouponToPreview names, a
 });
 
 test("wiring: /checkout keys the form on the item and billing only, so its own address write never remounts it", () => {
-  assert.match(page, /<MoyasarCheckout\s+key=\{`\$\{parsed\.itemId\}\|\$\{parsed\.billing\}`\}/);
+  // release 30 (track B): + the seat count the page priced (a new count is a new price); the form never writes it
+  assert.match(page, /<MoyasarCheckout\s+key=\{`\$\{parsed\.itemId\}\|\$\{parsed\.billing\}\|\$\{seatCount \?\? ""\}`\}/);
   assert.match(page, /initialCoupon=\{couponFieldShown\(item, couponsReady\) \? initialCoupon : null\}/);
 });
