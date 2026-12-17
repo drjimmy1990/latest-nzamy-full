@@ -93,7 +93,7 @@ test("no letterhead, no margins yet, or no printer: said plainly, and nothing is
     const { d, calls: seen } = deps(over as Partial<LetterheadPdfDeps>);
     const r = await letterheadPdfAnswer(owner, body, d);
     assert.equal(r.status, status);
-    assert.ok(r.status !== 200 && r.error.length > 10);
+    assert.ok("error" in r && r.error.length > 10);
     assert.deepEqual(seen, calls);
   }
   const broken = await letterheadPdfAnswer(owner, body, deps({ download: async () => new TextEncoder().encode("%PDF-1.4") }).d);
