@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { FOUNDER_PLAN_CAMPAIGN_IDS } from "./founderCampaigns.ts";
 
 import {
   planTestSeatRelease,
@@ -79,4 +80,12 @@ test("the route revokes through founder_revoke with the fixed reason, gated and 
   assert.ok(src.includes("logAdminAction"));
   assert.ok(!/\.from\("founder_seats"\)\s*\.(update|delete|insert)/.test(src), "never writes founder_seats directly");
   assert.equal(TEST_SEAT_RELEASE_REASON, "test_account_release");
+});
+
+test("review L2: the test seats of all three campaigns are found, the lawyer's and the two founder plans'", () => {
+  const src = readFileSync(new URL("../../app/api/v1/admin/founder/test-seats/route.ts", import.meta.url), "utf8");
+  assert.match(src, /\.in\("campaign_id", TEST_SEAT_CAMPAIGNS\)/);
+  assert.doesNotMatch(src, /\.eq\("campaign_id", "founder-2026"\)/);
+  assert.match(src, /const TEST_SEAT_CAMPAIGNS = \["founder-2026", \.\.\.FOUNDER_PLAN_CAMPAIGN_IDS\]/);
+  assert.deepEqual([...FOUNDER_PLAN_CAMPAIGN_IDS].sort(), ["business-founder-2026", "client-founder-2026"]);
 });

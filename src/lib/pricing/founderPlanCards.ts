@@ -130,6 +130,18 @@ export const FOUNDER_PLAN_CARDS: Readonly<Record<FounderPlanCampaignId, FounderP
 });
 
 /**
+ * Review L5: the price card's rows from the server's VAT answer (useVatRegistered,
+ * the same setting checkout reads). Before the VAT number is saved no VAT is
+ * added; while unknown the 15 % rows stay — never a total below what is charged.
+ */
+export function founderPlanPriceRows(id: FounderPlanCampaignId, vatRegistered: boolean | null): Array<[string, string]> {
+  const c = FOUNDER_PLAN_CARDS[id];
+  const term: [string, string] = ["المدة", "سنة من تاريخ التفعيل"];
+  if (vatRegistered === false) return [["ضريبة القيمة المضافة", "لا تُضاف قبل إدخال الرقم الضريبي"], ["الإجمالي", `${c.priceAr} ر.س`], term];
+  return [["ضريبة القيمة المضافة ١٥٪", `${c.vatAr} ر.س`], ["الإجمالي شاملاً الضريبة", `${c.totalAr} ر.س`], term];
+}
+
+/**
  * «شحن ٢٥٠ — ٣٠٠ نقطة (منها ٥٠ نقطة مكافأة)، بخصم ١٥٪ قبل الضريبة» for the two
  * individual packs, from the LIVE settings (useTopupOffers): what the yearly
  * smart plan inside the client founder's year brings. A pack with no percent
@@ -204,7 +216,8 @@ const CLOSED_AR: Readonly<Record<Exclude<FounderPlanOffer["state"], "open">, str
   full: "اكتملت المقاعد",
   ended: "انتهى العرض",
   pre: "لم يبدأ البيع بعد",
-  paused: "البيع متوقف مؤقتاً",
+  // review M2: the company sale starts paused until the owner opens it — true before the first opening and after a pause
+  paused: "البيع غير مفتوح حالياً",
   closed: "هذه الباقة غير متاحة للشراء حالياً",
   unavailable: "تعذّر التحقق من حالة العرض الآن. أعد تحميل الصفحة بعد قليل",
 };

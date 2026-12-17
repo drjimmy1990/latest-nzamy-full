@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { PAYABLE_ITEMS } from "./catalog.ts";
 import { TOPUP_SPEND_REFUND_LINE_AR } from "./billingView.ts";
 import { VAT_NOTICE } from "../pricing/vatNotice.ts";
-import type { CheckoutResponse } from "./checkoutRules.ts";
+import { readFileSync } from "node:fs";
+import { FOUNDER_SEAT_HOLD_MS, type CheckoutResponse } from "./checkoutRules.ts";
 import {
   TOPUP_LIBRARY_EXPIRY_GENERIC_AR,
   checkoutRequestBody,
@@ -25,6 +26,7 @@ import {
   needsNewCheckout,
   parseCheckoutQuery,
   parseCheckoutResponse,
+  SEAT_HOLD_MARGIN_MS,
   parseCouponPreview,
   couponFieldShown,
   quoteVatNotice,
@@ -393,6 +395,32 @@ test("parseCheckoutResponse keeps a well-formed answer and refuses anything else
 });
 
 // ── the held intent ─────────────────────────────────────────────────────────
+
+test("review H1: an order that holds a seat renews it before the hold can end, whatever the intent's own expiry", () => {
+  const at = 1_000_000;
+  const far = new Date(at + 60 * 60 * 1000).toISOString();
+  for (const expiresAt of [null, far]) {
+    const held = { expiresAt, seatHoldMs: FOUNDER_SEAT_HOLD_MS };
+    assert.equal(intentNeedsRefresh(held, at, at + FOUNDER_SEAT_HOLD_MS - SEAT_HOLD_MARGIN_MS - 1), false, String(expiresAt));
+    assert.equal(intentNeedsRefresh(held, at, at + FOUNDER_SEAT_HOLD_MS - SEAT_HOLD_MARGIN_MS), true, String(expiresAt));
+    assert.equal(intentNeedsRefresh({ expiresAt }, at, at + FOUNDER_SEAT_HOLD_MS), false, "no seat: the intent's own rule");
+  }
+  // a 3-D Secure step started just before the renewal point still has this long before the hold ends
+  assert.ok(SEAT_HOLD_MARGIN_MS >= 8 * 60 * 1000);
+  // and the payer has this long to type the card before a renewal is needed
+  assert.ok(FOUNDER_SEAT_HOLD_MS - SEAT_HOLD_MARGIN_MS >= 5 * 60 * 1000);
+  // the hold is the database's (founder_plan_reserve and the lawyer's founder_reserve_seat)
+  assert.equal(FOUNDER_SEAT_HOLD_MS, 15 * 60 * 1000);
+  const sql = readFileSync(new URL("../../../supabase/migrations/20270119_10_client_business_founder_plans.sql", import.meta.url), "utf8");
+  assert.match(sql, /v_until timestamptz := pg_catalog\.now\(\) \+ interval '15 minutes';/);
+  // the response carries it through the form's parser, and nothing else passes for it
+  assert.equal(parseCheckoutResponse({ ...RESPONSE, seatHoldMs: FOUNDER_SEAT_HOLD_MS })?.seatHoldMs, FOUNDER_SEAT_HOLD_MS);
+  assert.equal(parseCheckoutResponse(RESPONSE)?.seatHoldMs, undefined);
+  for (const bad of [0, -1, 1.5, "900000", 2 * 60 * 60 * 1000]) assert.equal(parseCheckoutResponse({ ...RESPONSE, seatHoldMs: bad }), null, String(bad));
+  // on_initiating (the form's hook before any charge) asks it on every press of pay
+  const form = readFileSync(new URL("../../components/payments/MoyasarCheckout.tsx", import.meta.url), "utf8");
+  assert.match(form, /if \(!intentNeedsRefresh\(held\.resp, held\.at, Date\.now\(\)\)\) return held\.resp;/);
+});
 
 test("intentNeedsRefresh follows expires_at, with a margin; without one, the age", () => {
   const expires = Date.parse(RESPONSE.expiresAt as string);

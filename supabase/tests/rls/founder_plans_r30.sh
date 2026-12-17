@@ -8,6 +8,8 @@
 #                               functions: the concurrency part must FAIL.
 #      NEGATIVE_CONTROL=filter  the three readers are left unpatched: the
 #                               «lawyer count unchanged» part must FAIL.
+#      NEGATIVE_CONTROL=paid    founder_sync_continuity counts a year nobody
+#                               paid for (review M1): T7 must FAIL.
 #
 # 1. the live chain (the founder, refund and counter chains of the l14 and l21
 #    tests), under production's search_path;
@@ -91,6 +93,12 @@ MIG="$M/20270119_10_client_business_founder_plans.sql"
 if [ "$NEG" = filter ]; then
   lf "$MIG" | sed '/^do \$patch\$/,/^\$patch\$;/d' > "$D/mig.sql"; MIG="$D/mig.sql"
 fi
+if [ "$NEG" = paid ]; then
+  PAID="           and exists (select 1 from public.payment_orders o where o.id::text = sub.metadata ->> 'order_id' and o.status = 'paid');"
+  [ "$(lf "$MIG" | grep -cxF "$PAID")" = 1 ] || { echo "the paid clause was not found once"; exit 2; }
+  lf "$MIG" | awk -v l="$PAID" '$0 == l { print "           ;"; next } { print }' > "$D/mig.sql"; MIG="$D/mig.sql"
+  echo "NEGATIVE CONTROL: founder_sync_continuity counts years nobody paid for"
+fi
 echo "── 20270119_10, run 1"; run_file "$MIG"
 q "update public.platform_settings set value = jsonb_set(value, '{capacity}', '495') where key = 'founder_client_campaign'" >/dev/null
 echo "── 20270119_10, run 2"; run_file "$MIG"
@@ -103,7 +111,8 @@ q "update public.platform_settings set value = jsonb_set(value, '{ends_on}', '\"
 run_file "$M/20270119_11_lawyer_founder_ends_25_jan.sql" >/dev/null
 [ "$(q "select value ->> 'ends_on' from public.platform_settings where key = 'founder_campaign'")" = 2027-02-03 ] || { echo "20270119_11 overwrote an admin's date"; exit 1; }
 for p in 20270119_10_client_business_founder_plans 20270119_11_lawyer_founder_ends_25_jan; do
-  echo "── _verify_parts/$p"; run_file "$M/_verify_parts/$p.sql" | tee "$D/verify"; grep -q '| f$' "$D/verify" && { echo "a verify line is false"; exit 1; } || true
+  echo "── _verify_parts/$p"; run_file "$M/_verify_parts/$p.sql" | tee "$D/verify"
+  if grep -q '| f$' "$D/verify"; then [ "$NEG" = paid ] && echo "(a verify line is false, as the control expects)" || { echo "a verify line is false"; exit 1; }; fi
 done
 
 echo "── assertions"; run_file "$T/founder_plans_r30.test.sql"

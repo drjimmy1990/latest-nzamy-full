@@ -10,7 +10,7 @@
  * Relative imports only: `node --test` loads it.
  */
 import { FOUNDER_CAPACITY_MAX, isCalendarDay } from "../pricing/campaigns.ts";
-import { isFounderPlanCampaignId, type FounderPlanCampaignId, type FounderPlanState } from "./founderCampaigns.ts";
+import { FOUNDER_PLAN_CAMPAIGNS, isFounderPlanCampaignId, type FounderPlanCampaignId, type FounderPlanState } from "./founderCampaigns.ts";
 
 type Bad = { ok: false; error: string };
 const bad = (error: string): Bad => ({ ok: false, error });
@@ -18,13 +18,33 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 const STATE_AR: Readonly<Record<FounderPlanState, string>> = {
   open: "معروض للبيع",
-  paused: "البيع متوقف مؤقتًا",
+  paused: "البيع موقوف، ولا يُعرض للشراء",
   full: "اكتملت المقاعد",
   ended: "انتهت فترة الحملة",
   pre: "لم تبدأ الحملة بعد",
   closed: "إعداد الحملة غير مكتمل، والبيع مغلق",
 };
 export const founderPlanStateAr = (s: FounderPlanState): string => STATE_AR[s];
+
+/**
+ * The screen's pause / open button (review M2). The company campaign is set
+ * up paused (20270119_10): the owner has not decided to sell a plan whose
+ * features are still «قريباً» on /pricing, so opening it says so first.
+ */
+export function founderPlanPauseAction(id: FounderPlanCampaignId, state: FounderPlanState): { salePaused: boolean; labelAr: string; confirmAr: string } {
+  const name = `«${FOUNDER_PLAN_CAMPAIGNS[id].statusAr}»`;
+  if (state !== "paused") {
+    return {
+      salePaused: true,
+      labelAr: `إيقاف بيع باقة ${name} مؤقتًا`,
+      confirmAr: `إيقاف بيع باقة ${name} مؤقتًا؟ من حجز مقعدًا قبل دقائق يستطيع إكمال الدفع.`,
+    };
+  }
+  const coming = id === "business-founder-2026"
+    ? " عدد من مزايا الباقة الاحترافية للشركات ما زال «قريباً» في صفحة الأسعار، فافتحه بعد قرار المالك بذلك."
+    : "";
+  return { salePaused: false, labelAr: `فتح بيع باقة ${name}`, confirmAr: `فتح بيع باقة ${name} الآن؟${coming}` };
+}
 
 // ── one campaign's setting ───────────────────────────────────────────────────
 

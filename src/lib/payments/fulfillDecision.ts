@@ -13,6 +13,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { planEndsAtMs, tierRank, type ActivePlanRow, type TierRankTable } from "../entitlementGrantRules.ts";
 import { CYCLE_MONTHS, isCycle } from "../pricing/priceBook.ts";
+import { billingDateAr } from "./billingView.ts";
 
 export type FulfillMode = "test" | "live";
 
@@ -377,6 +378,8 @@ export function fulfilmentNoticeAr(input: {
   founderStatusAr?: string | null;
   /** Release 30 (review L-3): a plan whose buyer's licence was refused — owed back in full. */
   licenceRejected?: boolean;
+  /** Release 30, track A (review L3): the founder year's end as granted; absent → its length only. */
+  planEndsAt?: string | null;
 }): FulfilmentNotice {
   const label = `«${input.labelAr}»`;
   const receipt = input.receiptNumber ? ` رقم الإيصال: ${input.receiptNumber}.` : "";
@@ -434,7 +437,8 @@ export function fulfilmentNoticeAr(input: {
         }
       : {
           title: `تم تفعيل باقتك وصفة «${input.founderStatusAr}»`,
-          body: `تم الدفع وتفعيل ${label} لمدة ١٢ شهراً، ومعها صفة «${input.founderStatusAr}».${receipt}`,
+          // review L3: the year may start after a plan he already pays for, so the day it ends, not «١٢ شهراً» from today
+          body: `تم الدفع وتفعيل ${label} ${input.planEndsAt && Number.isFinite(Date.parse(input.planEndsAt)) ? `حتى ${billingDateAr(input.planEndsAt)}` : "لمدة ١٢ شهراً"}، ومعها صفة «${input.founderStatusAr}».${receipt}`,
           href,
         };
   }

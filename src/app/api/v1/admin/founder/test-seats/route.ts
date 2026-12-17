@@ -3,6 +3,7 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { createServiceClient } from "@/lib/supabase/server";
 import { readTestAccountIds } from "@/lib/testAccounts/testAccountIds";
+import { FOUNDER_PLAN_CAMPAIGN_IDS } from "@/lib/membership/founderCampaigns";
 import {
   planTestSeatRelease,
   releaseMessageAr,
@@ -39,6 +40,8 @@ export const dynamic = "force-dynamic";
 const READ_FAILED_AR = "تعذّر قراءة المقاعد — حاول مجددًا";
 const MAX_SEATS = 1000;
 const ID_CHUNK = 200;
+/** Release 30 (review L2): the lawyer campaign and the client / company founder plans — a test seat of any of them is freed. */
+const TEST_SEAT_CAMPAIGNS = ["founder-2026", ...FOUNDER_PLAN_CAMPAIGN_IDS];
 
 type SeatRow = { id: string; user_id: string | null; order_id: string | null; status: string };
 
@@ -46,7 +49,7 @@ async function readPlan(service: Awaited<ReturnType<typeof createServiceClient>>
   const { data, error } = await service
     .from("founder_seats")
     .select("id, user_id, order_id, status")
-    .eq("campaign_id", "founder-2026")
+    .in("campaign_id", TEST_SEAT_CAMPAIGNS)
     .not("status", "in", "(released,revoked)")
     .limit(MAX_SEATS);
   if (error) return { error: error.code ?? "seats" } as const;
@@ -132,7 +135,7 @@ export async function POST(request: NextRequest) {
       action: "founder_test_seats_released",
       targetType: "founder_campaign",
       targetId: "founder-2026",
-      before: { planned: r.plan.release.length, skippedLive: r.plan.skippedLive.map((s) => s.orderId) },
+      before: { campaigns: TEST_SEAT_CAMPAIGNS, planned: r.plan.release.length, skippedLive: r.plan.skippedLive.map((s) => s.orderId) },
       after: { ...summary, results },
     });
 

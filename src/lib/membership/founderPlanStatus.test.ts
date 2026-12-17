@@ -60,6 +60,27 @@ test("the wallet names the discount checkout really takes: the founder's when it
   assert.deepEqual(line(false, 0), [null, null]);
 });
 
+test("review L1: the wallet never shows a founder discount that the bonus takes away at checkout", () => {
+  const payments = { disabled: false, provider: "moyasar", loading: false };
+  const offers = { bonus: { "topup-100": 20, "topup-250": 20 }, annual: { "ind-ai": { "topup-100": 5, "topup-250": 10 } } } as unknown as Parameters<typeof individualTopupButtons>[2];
+  const cards = individualTopupButtons(payments, true, offers, true, 1500).map((b) => [b.discountAr, b.pointsAr.split(" · ")[0]]);
+  // 15 % of 250 (37.50) is worth less than the 50 bonus points: the bonus stands, with the subscriber's 10 %
+  // 15 % of 100 (15) is worth less than the 20 bonus points: the bonus stands, with the subscriber's 5 %
+  assert.deepEqual(cards, [
+    ["خصم ٥٪ لاشتراكك السنوي", "١٢٠ نقطة (منها ٢٠ نقطة مكافأة)"],
+    ["خصم ١٠٪ لاشتراكك السنوي", "٣٠٠ نقطة (منها ٥٠ نقطة مكافأة)"],
+  ]);
+  // no bonus: the founder's 15 % stands alone, and the points line has no bonus in it
+  const plain = { bonus: {}, annual: { "ind-ai": { "topup-100": 5, "topup-250": 10 } } } as unknown as Parameters<typeof individualTopupButtons>[2];
+  assert.deepEqual(individualTopupButtons(payments, true, plain, true, 1500).map((b) => [b.discountAr, b.pointsAr.split(" · ")[0]]), [
+    ["خصم ١٥٪ بصفتك عميلاً مؤسساً", "١٠٠ نقطة"],
+    ["خصم ١٥٪ بصفتك عميلاً مؤسساً", "٢٥٠ نقطة"],
+  ]);
+  // a small bonus loses to the founder's 15 %: the card drops the bonus points it would not give
+  const small = { bonus: { "topup-250": 4 }, annual: {} } as unknown as Parameters<typeof individualTopupButtons>[2];
+  assert.deepEqual(individualTopupButtons(payments, true, small, false, 1500).map((b) => [b.discountAr, b.pointsAr.split(" · ")[0]])[1], ["خصم ١٥٪ بصفتك عميلاً مؤسساً", "٢٥٠ نقطة"]);
+});
+
 test("every reader of founder_seats names its campaign, or an order: a client's seat never counts as a lawyer founder's", () => {
   const readers = [
     "app/api/ai/_founderToolMember.ts", "app/api/v1/admin/founder/overview/route.ts", "app/api/v1/admin/founder/test-seats/route.ts",
