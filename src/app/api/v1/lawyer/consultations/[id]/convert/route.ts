@@ -1,6 +1,7 @@
 import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { mayOpenConsultation } from "@/lib/firm/consultationPrivacy";
 import { createServiceClient } from "@/lib/supabase/server";
 import { recordEvent, RequestEvent } from "@/lib/events";
 import { recordNotification } from "@/lib/notify";
@@ -154,6 +155,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     if (!existing) return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
     const row = existing as unknown as ConsultationRow;
+    // Owner v9, rule ح٦: a colleague's consultation, unless it was shared.
+    if (!(await mayOpenConsultation(supabase, user.id, row))) {
+      return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
+    }
 
     // Prove write access (RLS: only can_access_case_row(lawyer_user_id, firm_id)
     // may update this row — a client account that can read it cannot).
