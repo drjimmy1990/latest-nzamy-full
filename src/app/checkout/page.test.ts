@@ -183,7 +183,8 @@ test("owner ١٦: the founder checkout carries an UNCHECKED terms checkbox; «م
 
 test("S6b: the founder checkout carries a Turnstile token per attempt, spends it after every POST, and a captcha 403 is retryable", () => {
   // the page turns the widget on for the founder membership only
-  assert.match(page, /captchaRequired=\{item\.kind === "membership"\}/);
+  // owner v9 (16 Dec 2026): the client and company founder plans hold a seat too
+  assert.match(page, /captchaRequired=\{item\.kind === "membership" \|\| isFounderPlan\(item\)\}/);
   assert.match(form, /useTurnstile\(\{ isAr: true, theme, action: CHECKOUT_TURNSTILE_ACTION \}\)/);
   // the widget is rendered only when captchaRequired (other items load no script)
   const widgets = form.match(/\{captchaRequired \? <TurnstileWidget control=\{captcha\} isAr \/> : null\}/g) ?? [];
