@@ -25,12 +25,14 @@ import {
   type FounderSeatSummary,
 } from "@/lib/pricing/campaigns";
 import {
+  ACCOUNTS_AUDIENCE,
   FOUNDER_OFFER_SLUG,
   GUEST_VIEWER,
   OFFER_COLUMNS,
   audienceKeyFor,
   compareOffers,
   founderOfferCopyFromRow,
+  isTargetedOffer,
   offerAvailability,
   offerCardsWithFounderSeats,
   offerMatchesViewer,
@@ -44,6 +46,7 @@ import {
   type OfferViewer,
   type OffersReply,
 } from "./offerRules";
+import { isTargetOf, readTargetedCards } from "./targetedOffersServer";
 import { readFounderCounter } from "@/lib/marketing/libraryCounterServer";
 
 export const isMissingTable = (code: string | undefined | null) => code === "42P01" || code === "PGRST205";
@@ -52,6 +55,9 @@ export const isMissingTable = (code: string | undefined | null) => code === "42P
 export class OffersReadError extends Error {}
 
 type Db = SupabaseClient;
+
+/** Leaves the offers for chosen accounts out of a list of ordinary ones: they match nobody by type and would fill its limit. */
+const NOT_FOR_ACCOUNTS = ["audience_account_types", "cs", `{${ACCOUNTS_AUDIENCE}}`] as const;
 
 // ── the founder campaign (read only) ────────────────────────────────────────
 
@@ -74,7 +80,7 @@ export async function readFounderCampaignState(db: Db, now: Date, strictRead = f
 
 // ── the viewer ──────────────────────────────────────────────────────────────
 
-async function verificationOf(db: Db, table: "lawyer_profiles" | "firm_profiles" | "business_profiles", column: "user_id" | "owner_user_id", userId: string): Promise<boolean | null> {
+async function verificationOf(db: Db, table: "lawyer_profiles" | "firm_profiles" | "business_profiles" | "provider_profiles", column: "user_id" | "owner_user_id", userId: string): Promise<boolean | null> {
   const { data, error } = await db.from(table).select("verification_status").eq(column, userId).limit(1);
   if (error) return null;
   const row = Array.isArray(data) ? (data[0] as { verification_status?: unknown } | undefined) : undefined;
@@ -104,6 +110,8 @@ export async function readViewer(db: Db, userId: string, planRefs: readonly stri
     verified = await verificationOf(db, "firm_profiles", "owner_user_id", userId);
   } else if (p.user_type === "corporate") {
     verified = await verificationOf(db, "business_profiles", "owner_user_id", userId);
+  } else if (p.user_type === "provider") {
+    verified = await verificationOf(db, "provider_profiles", "user_id", userId);
   } else if (p.user_type === "individual") {
     verified = Boolean(p.verified_at) || p.nafath_verified === true;
   }
@@ -157,13 +165,23 @@ export function sessionKeyFor(user: Pick<User, "id" | "last_sign_in_at">): strin
 }
 
 /**
+ * What this user may see now: the management's grants to his account first
+ * (owner v9 OWN16-04 — readTargetedCards; they never throw), then the
+ * ordinary offers for his account type.
+ */
+export async function loadOffersForUser(db: Db, user: Pick<User, "id" | "last_sign_in_at">, now: Date): Promise<OffersReply> {
+  const [ordinary, grants] = await Promise.all([loadOrdinaryOffers(db, user, now), readTargetedCards(db, user.id, now)]);
+  return { ...ordinary, offers: [...grants.cards, ...ordinary.offers], giftPopupId: grants.popupId };
+}
+
+/**
  * The offers this user may see now, in display order, and the one the popup
  * shows. Before 20261128_50 runs: no offers. A failed read of the user or
  * his orders throws OffersReadError (the route answers 503, the browser
  * shows nothing): an offer is never shown on a guess.
  */
-export async function loadOffersForUser(db: Db, user: Pick<User, "id" | "last_sign_in_at">, now: Date): Promise<OffersReply> {
-  const rows = await db.from("offers").select(OFFER_COLUMNS).eq("status", "active").order("priority", { ascending: false }).limit(50);
+async function loadOrdinaryOffers(db: Db, user: Pick<User, "id" | "last_sign_in_at">, now: Date): Promise<OffersReply> {
+  const rows = await db.from("offers").select(OFFER_COLUMNS).eq("status", "active").not(...NOT_FOR_ACCOUNTS).order("priority", { ascending: false }).limit(50);
   if (rows.error) {
     if (isMissingTable(rows.error.code)) return { ...EMPTY, sessionKey: sessionKeyFor(user) };
     throw new OffersReadError(`offers: ${rows.error.code}`);
@@ -254,15 +272,17 @@ const DEDUPE_MS: Readonly<Record<OfferEventKind, number>> = { impression: 30 * 6
 /**
  * Records one event of an ACTIVE offer. A dismissal also stamps
  * offer_dismissals (the popup's return clock). Returns false when the offer
- * is not active (or the tables are missing); throws on any other failure.
+ * is not active (or the tables are missing), or is a management grant to
+ * other accounts; throws on any other failure.
  */
 export async function recordOfferEvent(db: Db, userId: string, offerId: string, kind: OfferEventKind, now: Date): Promise<boolean> {
-  const offer = await db.from("offers").select("id, status").eq("id", offerId).maybeSingle();
+  const offer = await db.from("offers").select("id, status, audience_account_types").eq("id", offerId).maybeSingle();
   if (offer.error) {
     if (isMissingTable(offer.error.code)) return false;
     throw new OffersReadError(`offer: ${offer.error.code}`);
   }
   if (!offer.data || (offer.data as { status?: unknown }).status !== "active") return false;
+  if (isTargetedOffer(offer.data) && !(await isTargetOf(db, offerId, userId))) return false;
 
   if (kind === "dismiss") {
     const prior = await db.from("offer_dismissals").select("dismiss_count").eq("offer_id", offerId).eq("user_id", userId).maybeSingle();
@@ -321,9 +341,13 @@ const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" &
 
 export type AdminOffersResult = { migrationMissing: true } | { migrationMissing: false; offers: AdminOfferDto[]; statsError: boolean };
 
-/** Every offer (newest edits first is the page's job) with its state now and its stats. */
+/**
+ * Every ordinary offer (newest edits first is the page's job) with its state
+ * now and its stats. The grants to chosen accounts have their own list
+ * (adminTargetedOffers).
+ */
 export async function adminOffers(db: Db, now: Date): Promise<AdminOffersResult> {
-  const rows = await db.from("offers").select(OFFER_COLUMNS).limit(500);
+  const rows = await db.from("offers").select(OFFER_COLUMNS).not(...NOT_FOR_ACCOUNTS).limit(500);
   if (rows.error) {
     if (isMissingTable(rows.error.code)) return { migrationMissing: true };
     throw new OffersReadError(`offers: ${rows.error.code}`);

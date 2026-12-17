@@ -33,6 +33,7 @@ const SERVER_ONLY = [
   "src/lib/library/pointsGateServer.ts",
   "src/lib/membership/founderVerificationServer.ts",
   "src/lib/offers/offersServer.ts",
+  "src/lib/offers/targetedOffersServer.ts",
   "src/lib/publicSeo/platformRegistryServer.ts",
   "src/lib/testBatches/freshTotpServer.ts",
   "src/lib/tracking/trackingSnapshot.server.ts",

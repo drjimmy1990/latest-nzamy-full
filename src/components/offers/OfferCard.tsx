@@ -2,12 +2,17 @@
 
 import { Gift, ArrowLeft } from "@phosphor-icons/react";
 import { offerEndsLineAr, offerSeatsLineAr, type OfferCardDto } from "@/lib/offers/offerRules";
+import { MANAGEMENT_TAG_AR } from "@/lib/offers/targetedOffers";
+import { GiftClaimButton } from "./GiftClaimButton";
 
 /**
  * One offer as the user sees it (owner item 5): the popup body, a card in
  * «العروض», the /pricing strip, and the admin's preview all draw this.
  * The seats and end lines come from the server's numbers (server clock);
  * nothing here invents a count.
+ *
+ * Owner v9 OWN16-04: an offer given to this account says «منحة من الإدارة» and
+ * what it gives; days and points are taken here with one click.
  */
 export function OfferCard({
   offer,
@@ -39,7 +44,11 @@ export function OfferCard({
           <Gift size={18} weight="fill" className="text-[#C8A762]" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
+          {offer.gift ? (
+            <span className="mb-1 inline-block rounded-full bg-[#C8A762]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#8a6d2b] dark:text-[#C8A762]">{MANAGEMENT_TAG_AR}</span>
+          ) : null}
           <h3 className="text-[15px] font-bold text-[#0B3D2E] dark:text-white">{offer.title}</h3>
+          {offer.gift?.lineAr ? <p className="mt-1 text-[14px] font-bold text-[#0B3D2E] dark:text-[#C8A762]">{offer.gift.lineAr}</p> : null}
           {offer.body ? (
             <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-slate-600 dark:text-zinc-300">{offer.body}</p>
           ) : null}
@@ -56,6 +65,8 @@ export function OfferCard({
             {offer.ctaLabel}
             <ArrowLeft size={13} weight="bold" aria-hidden />
           </span>
+        ) : offer.gift?.claimable ? (
+          <GiftClaimButton offer={offer} onCta={onCta} />
         ) : (
           <a
             href={offer.ctaHref}

@@ -394,6 +394,9 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l8 (owner item 5): offers — create, and edit / «إيقاف فوري» (one audit row each)
   { file: "offers/route.ts", method: "POST", action: "settings.write", logs: 1 },
   { file: "offers/[id]/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
+  // owner v9 OWN16-04: a grant to chosen accounts — settings.write, then the grant's own action (targetedOffers.test.ts);
+  // offer_targeted_create writes one audit row per account in its own transaction (20270119_30)
+  { file: "offers/targeted/route.ts", method: "POST", action: "settings.write", logs: 0 },
   // l9 testinfra (owner file 19 §1ج): move a test account to a batch; «مسح دفعة الاختبار» (super admin + fresh TOTP)
   { file: "test-batches/route.ts", method: "POST", action: "settings.write", logs: 1 },
   { file: "test-batches/purge/route.ts", method: "POST", action: "users.delete", logs: 1 },
