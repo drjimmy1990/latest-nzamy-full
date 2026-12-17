@@ -137,8 +137,8 @@ function getEscalationActions(userCategory: UserCategory, category: string) {
       };
     case "admin":
       return {
-        primaryHref: "/dashboard/admin/disputes",
-        primaryLabel: "فتح التصعيد",
+        primaryHref: "/dashboard/admin/tickets",
+        primaryLabel: "تذاكر الدعم",
         secondaryHref: "/dashboard/admin/platform",
         secondaryLabel: "تناغم المنصة",
       };

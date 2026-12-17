@@ -7,6 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { COMING_SOON_PAGE_ROUTES } from "../../constants/navigation.deadRoutes.ts";
 
 // l26 (owner B6): "firm/profile" left this list — the page is deleted and
 // next.config sends /dashboard/firm/profile to /settings?tab=entity.
@@ -49,6 +50,27 @@ test("l24 (owner ١٧): the provider's home draws no fixed row — the sample sc
 test("admin subscriptions shows no invented trend, churn or ARPU offset", () => {
   const src = page("admin/subscriptions");
   for (const s of ["+12% هذا الشهر", "+٥ هذا الأسبوع", "٦.٢%", "totalUsers - 42", "↓ تحسن"]) assert.ok(!src.includes(s), s);
+});
+
+test("owner v9 (OWN16-06): the staff's floating menu and chat open no admin page that is not built", () => {
+  const unbuilt = COMING_SOON_PAGE_ROUTES.filter((r) => r.startsWith("/dashboard/admin/"));
+  assert.ok(unbuilt.length >= 10);
+  for (const rel of ["floatingServices.tsx", "StepAiChat.tsx"]) {
+    const dir = rel === "StepAiChat.tsx" ? "wa-steps" : "constants";
+    const src = readFileSync(new URL(`../../components/floating/${dir}/${rel}`, import.meta.url), "utf8");
+    for (const href of unbuilt) assert.ok(!src.includes(`"${href}"`), `${rel} → ${href}`);
+  }
+});
+
+test("owner v9 (OWN16-06, ح٢٢): no verification screen prints a field count as an «AI score»", () => {
+  // The number was 50 plus a few points per filled field; no model read anything.
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
+  for (const rel of [
+    "./admin/provider-verification/page.tsx", "./admin/tabs/CommunityTab.tsx",
+    "../api/v1/admin/verifications/route.ts", "../../lib/services/adminService.ts",
+  ]) {
+    assert.equal(/aiScore|ScoreBadge|تقييم الذكاء الاصطناعي/i.test(read(rel)), false, rel);
+  }
 });
 
 test("the firm roles page no longer prints the literal member counts", () => {

@@ -23,6 +23,7 @@ import {
   isTerminalToolHref,
   routeOf,
 } from "./betaGatedRoutes.ts";
+import { DEAD_PAGE_REDIRECTS, deadPageRedirectFor } from "./navigation.deadRoutes.ts";
 import { LAWYER_AI_TOOLS } from "./lawyerAiCatalog.ts";
 import { getLawyerAiBadge } from "./lawyerAiBadges.ts";
 
@@ -45,13 +46,15 @@ const appDir = (route: string) => path.join(SRC, "app", ...route.split("/").filt
 
 test("every route of the beta gate's registry is classified exactly once", () => {
   const registry = new Set([...read("lib/betaConfig.ts").matchAll(/route: "([^"]+)"/g)].map((m) => m[1]));
-  assert.ok(registry.size >= 40, `found only ${registry.size} routes — the parser broke`);
+  // 38, not 40: owner v9 (16 Dec 2026) withdrew two tools.
+  assert.ok(registry.size >= 38, `found only ${registry.size} routes — the parser broke`);
   const lists = [GATE_ONLY_TOOL_ROUTES, COMING_SOON_TOOL_ROUTES, REDIRECTED_TOOL_ROUTES, Object.keys(LIVE_ROUTES_WITH_GATED_PARTS)] as readonly (readonly string[])[];
   for (const route of registry) {
     const hits = lists.filter((l) => l.includes(route)).length;
     assert.equal(hits, 1, `${route} is in ${hits} lists (expected 1) — classify it in betaGatedRoutes.ts`);
   }
-  for (const l of lists) for (const route of l) assert.ok(registry.has(route), `${route} is not in LEGAL_DATA_REVIEW_GATED_TOOLS`);
+  // A withdrawn tool has no gated output left to register: its page is a redirect (DEAD_PAGE_REDIRECTS).
+  for (const l of lists) for (const route of l) assert.ok(registry.has(route) || route in DEAD_PAGE_REDIRECTS, `${route} is not in LEGAL_DATA_REVIEW_GATED_TOOLS`);
 });
 
 test("a gate-only route runs no AI and renders BetaReviewGate", () => {
@@ -104,7 +107,7 @@ test("a redirected route answers nothing itself: the proxy sends it on, the page
     const files = filesUnder(appDir(route));
     assert.ok(files.length > 0, `${route} has no page`);
     for (const f of files) assert.doesNotMatch(readFileSync(f, "utf8"), /useAiRun|\/api\/v1\/ai\//, `${route}: ${path.basename(f)} starts an AI run`);
-    assert.match(readFileSync(path.join(appDir(route), "page.tsx"), "utf8"), /router\.replace\(/, route);
+    assert.match(readFileSync(path.join(appDir(route), "page.tsx"), "utf8"), /router\.replace\(|^  redirect\("\/ai"\);$/m, route);
   }
   assert.match(proxy, /pathname === LEGACY_CONSULT_PATH/);
 });
@@ -294,4 +297,36 @@ test("S5-B7: the notifications demo seed does not announce the gated advisor as 
   const store = read("lib/notificationsStore.ts");
   assert.doesNotMatch(store, /href: "\/ai\/consult"/);
   assert.doesNotMatch(store, /تم إطلاق المستشار الذكي/);
+});
+
+// Owner v9, 16 Dec 2026 (OWN16-17 / OWN16-24): «الفاحص الذكي» answered every
+// file with one fixed verdict and a 0–100 score, and «مولّد التقارير» printed one
+// fixed report. Both are withdrawn until a real engine exists.
+const WITHDRAWN = ["/ai/smart-inspector", "/ai/report-generator"];
+
+test("v9 OWN16-17: the two fake tools are withdrawn — their addresses open /ai and nothing of them is left", () => {
+  for (const route of WITHDRAWN) {
+    assert.equal(deadPageRedirectFor(route), "/ai", route);
+    assert.ok((REDIRECTED_TOOL_ROUTES as readonly string[]).includes(route), route);
+    const files = filesUnder(appDir(route));
+    assert.deepEqual(files.map((f) => path.basename(f)), ["page.tsx"], route);
+    const page = readFileSync(files[0], "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.doesNotMatch(page, /setTimeout|\/100|score|MOCK|"use client"/, `${route}: the canned result is still in the page`);
+  }
+  assert.doesNotMatch(read("lib/betaConfig.ts"), /smart-inspector|report-generator\.result", route: "\/ai\/report-generator"/);
+});
+
+test("v9 OWN16-17: no menu, hub card, search entry, permission or public text offers them", () => {
+  const all = [...filesUnder(SRC)].filter((f) => !/\.test\.tsx?$/.test(f));
+  const allowed = new Set([
+    "constants/betaGatedRoutes.ts", "constants/navigation.deadRoutes.ts", // the redirect itself
+    "proxy.ts", "lib/publicSeo/privatePages.ts", // sign-in and noindex lists: address only, nothing is shown
+    "app/ai/smart-inspector/page.tsx", "app/ai/report-generator/page.tsx",
+  ]);
+  for (const f of all) {
+    const rel = path.relative(SRC, f).split(path.sep).join("/");
+    const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    if (!allowed.has(rel)) assert.doesNotMatch(code, /\/ai\/smart-inspector|\/ai\/report-generator|"ai:report-generator"/, rel);
+    assert.doesNotMatch(code, /الفاحص الذكي|مولّد التقارير|مولد التقارير/, rel);
+  }
 });

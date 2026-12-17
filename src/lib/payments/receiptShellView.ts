@@ -43,7 +43,7 @@ type FreeView = NonNullable<ReturnType<typeof freeActivationView>>;
 
 /** The site the free-activation QR opens (the receipt's own page). */
 export const RECEIPT_SITE = "https://nezamy.sa";
-export const RECEIPT_SUPPORT_EMAIL = "support@nezamy.sa";
+export const RECEIPT_SUPPORT_EMAIL = "info@nezamy.sa";
 export const COMPANY_INCOMPLETE_AR = "بيانات المنشأة غير مكتملة";
 const NOT_AVAILABLE_AR = "غير متاح";
 const DASH = "—";

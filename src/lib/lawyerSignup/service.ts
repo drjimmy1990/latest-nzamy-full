@@ -28,6 +28,7 @@ import { isThrowawayEmail } from "./throwawayEmail.ts";
 // L-36 / QA13-01 (release 18): an e-mail-less lawyer (the no-email placeholder).
 import { emailCodeChannelAvailable } from "./emailCodeChannel.ts";
 import { isNoEmailAddress } from "../auth/noEmail.ts";
+import { isHeldLicenceDbError, LICENCE_HELD_AR } from "../auth/accountBan.ts";
 import { maskEmail } from "./mask.ts";
 import { compareExtracted } from "./aiLicenceCheck.ts";
 import { readLicenceWithGemini } from "./geminiLicence.ts";
@@ -320,6 +321,8 @@ export async function correctLicenceNumber(svc: Svc, user: User, raw: unknown): 
     .eq("verification_status", "pending")
     .select("user_id");
   if (writeErr) {
+    // release 29 E5: a number under a permanent ban — retrying cannot help.
+    if (isHeldLicenceDbError(writeErr)) return { ok: false, status: 409, error: LICENCE_HELD_AR };
     console.error("[lawyerSignup] licence write failed:", writeErr.code);
     return { ok: false, status: 503, error: "تعذّر حفظ رقم الترخيص. أعد المحاولة." };
   }

@@ -99,7 +99,6 @@ export const INDIVIDUAL_SIDEBAR: SidebarGroup[] = [
       { label: "المستشار الذكي",       labelEn: "AI Consultant",      href: "/ai/consult",               icon: "Brain", badge: "قريباً" },
       // Owner ٤١٧ / ٤٤٣ (8 Nov 2026): «محترف العقود المختصر» (/ai/contract-drafter) is a lawyer and firm tool — no row here.
       // l28 item D (owner ٩): «صائغ العقود المبسّط» is in «استوديو العقود» (the next group).
-      { label: "الفاحص الذكي",        labelEn: "Doc Analyzer",       href: "/ai/analyze",              icon: "Scan", badge: "قريباً" },
       { label: "صائغ الخطابات",       labelEn: "Letter Drafter",     href: "/dashboard/client/letters", icon: "PencilLine" },
     ],
   },

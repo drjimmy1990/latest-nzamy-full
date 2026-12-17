@@ -14,7 +14,7 @@ import type { SidebarGroup } from "./navigation.types";
 export const CONSULTANT_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "نظرة عامة", labelEn: "Overview", href: "/dashboard/lawyer", icon: "SquaresFour" },
+      { label: "لوحة التحكم", labelEn: "Dashboard", href: "/dashboard/lawyer", icon: "SquaresFour" },
     ],
   },
   {

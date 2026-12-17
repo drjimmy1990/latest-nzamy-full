@@ -101,7 +101,7 @@ test("the firm sidebar keys rows by href, so no href appears twice", () => {
 test("roles kept their non-AI rows: spot checks against the old label lists", () => {
   assert.deepEqual(firmSidebar("finance_manager"), [
     "/dashboard/firm", "/dashboard/firm/clients", "/dashboard/firm/finance", "/dashboard/firm/fees",
-    "/dashboard/firm/finance/reports", "/dashboard/firm/analytics", "/ai/fee-calculator", "/ai/report-generator",
+    "/dashboard/firm/finance/reports", "/dashboard/firm/analytics", "/ai/fee-calculator",
     "/notifications", "/settings",
   ]);
   assert.ok(firmSidebar("office_admin").includes("/dashboard/firm/vault?tab=branding"));

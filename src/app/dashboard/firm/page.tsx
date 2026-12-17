@@ -92,8 +92,7 @@ const AI_QUICK_ACCESS = [
   // l26 (owner B6): the same name as the firm sidebar's row.
   { href: "/ai/wargaming",        labelAr: "المحاكي الشامل للقضايا", labelEn: "Litigation Studio", icon: Gavel, color: "text-purple-500"    },
   // No secretary tile (owner ١١٥): it is «قريباً», like the lawyer tile.
-  // No report-generator tile (Wave 1 task 6): it ends at the beta
-  // gate (betaGatedRoutes.ts); the firm sidebar row says «قريباً».
+  // No report-generator tile: that tool is withdrawn (owner v9, 16 Dec 2026).
 ];
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -150,7 +149,7 @@ export default function FirmDashboardPage() {
             {isAr ? `قمرة القيادة — ${name}` : `Command Center — ${name}`}
           </motion.h1>
           <p className={`text-sm ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-            {isAr ? "نظرة عامة على المكتب" : "Firm overview"}
+            {isAr ? "لوحة تحكم المكتب" : "Firm dashboard"}
           </p>
         </div>
         <div className="flex gap-2">

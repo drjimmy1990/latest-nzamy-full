@@ -38,7 +38,7 @@ import PendingInvitationsBanner from "@/components/dashboard/PendingInvitationsB
 import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
 
 /**
- * نظرة عامة على المنشأة — /dashboard/business.
+ * لوحة تحكم المنشأة — /dashboard/business.
  *
  * ─── WHAT WAS HERE, AND WHY NONE OF IT SURVIVED ──────────────────────────────
  *

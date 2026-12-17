@@ -27,7 +27,6 @@ export interface VerificationRequest {
   type: ProviderType;
   date: string;
   docs: string[];
-  aiScore: number;
   status: VerificationDisplayStatus;
   license_number?: string | null;
   email?: string | null;
@@ -92,32 +91,32 @@ export interface VerificationFilters {
 const MOCK_REQUESTS: VerificationRequest[] = [
   {
     id: "PV-042", user_id: "mock-042", name: "شركة السند للمحاماة والاستشارات", type: "firm", date: "منذ ساعة",
-    docs: ["سجل تجاري", "ترخيص شركة مهنية", "بيانات الشركاء", "تفويض الشريك المدير"], aiScore: 89, status: "pending",
+    docs: ["سجل تجاري", "ترخيص شركة مهنية", "بيانات الشركاء", "تفويض الشريك المدير"], status: "pending",
   },
   {
     id: "PV-041", user_id: "mock-041", name: "أ. سلطان المطيري", type: "lawyer", date: "منذ ساعتين",
-    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية"], aiScore: 92, status: "pending", licencePhotoOnFile: true,
+    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية"], status: "pending", licencePhotoOnFile: true,
   },
   {
     id: "PV-040", user_id: "mock-040", name: "عبدالرحمن الغامدي — موثّق", type: "notary", date: "منذ ٥ ساعات",
-    docs: ["تصريح وزاري", "بطاقة هوية"], aiScore: 78, status: "pending",
+    docs: ["تصريح وزاري", "بطاقة هوية"], status: "pending",
   },
   {
     id: "PV-039", user_id: "mock-039", name: "أ. فاطمة الحربي", type: "lawyer", date: "منذ يوم",
-    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية", "خبرة عملية"], aiScore: 97, status: "verified", licencePhotoOnFile: true,
+    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية", "خبرة عملية"], status: "verified", licencePhotoOnFile: true,
   },
   {
     id: "PV-038", user_id: "mock-038", name: "محمد البلوي — محكّم", type: "arbitrator", date: "منذ ٣ أيام",
-    docs: ["شهادة تحكيم", "بطاقة هوية"], aiScore: 45, status: "rejected",
+    docs: ["شهادة تحكيم", "بطاقة هوية"], status: "rejected",
   },
   {
     id: "PV-037", user_id: "mock-037", name: "خالد الشهري — مراجع حكومي", type: "bailiff", date: "منذ ٤ أيام",
-    docs: ["تصريح مراجع حكومي", "بطاقة هوية"], aiScore: 88, status: "verified",
+    docs: ["تصريح مراجع حكومي", "بطاقة هوية"], status: "verified",
   },
   {
     id: "PV-036", user_id: "mock-036", name: "أ. نوف العنزي", type: "lawyer", date: "منذ أسبوع",
     // l27 (q٦٨): a licence number without a photo — no full licence badge
-    docs: [LICENCE_NUMBER_ONLY_AR, "بطاقة هوية"], aiScore: 61, status: "needs_docs", licencePhotoOnFile: false,
+    docs: [LICENCE_NUMBER_ONLY_AR, "بطاقة هوية"], status: "needs_docs", licencePhotoOnFile: false,
   },
 ];
 

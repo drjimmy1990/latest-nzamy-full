@@ -97,7 +97,6 @@ test("S5-4: the shipped admin code carries no «Backend-ready» / «UI Working»
   for (const rel of [
     "../../../../types/adminBackendReady.ts",
     "../../../../constants/adminBackendReadiness.ts",
-    "../../../../constants/businessProfileReadiness.ts",
     "../../../../constants/firmProfileReadiness.ts",
     "../../../../constants/sectorProfileReadiness.ts",
     "../../../../constants/adminNavItems.ts",

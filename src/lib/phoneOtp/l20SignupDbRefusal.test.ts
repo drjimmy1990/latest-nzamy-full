@@ -53,6 +53,8 @@ test("F3: after a database refusal with a valid mobile the form asks the number 
 test("F3: the recheck's answer — taken → the owner's notice; free, unanswered, refused or network → the server error", () => {
   assert.equal(signupRecheckOutcome("taken"), "taken");
   for (const v of ["ok", "skip", "captcha", "too_many", "invalid", "network"] as const) assert.equal(signupRecheckOutcome(v), "server", v);
+  // release 29 E5 (owner v9, decision 5): refused on the e-mail or the licence number
+  for (const v of ["email_held", "licence_held"] as const) assert.equal(signupRecheckOutcome(v), v);
 });
 
 test("F3: the hook rechecks with a fresh token and shows the notice (٢٣٥) or the server error; the box stays on the final step", () => {
@@ -67,15 +69,16 @@ test("F3: the hook rechecks with a fresh token and shows the notice (٢٣٥) or 
   assert.match(hook, /\{takenNow && <PhoneTakenNotice isAr=\{isAr\} signOutFirst=\{false\} \/>\}/);
   assert.match(read("../../components/auth/PhoneTakenNotice.tsx"), /PHONE_TAKEN_AR/);
   assert.ok(PHONE_TAKEN_AR.startsWith("هذا الرقم مستخدم من قبل في حساب آخر"));
-  for (const [rel, phoneStep, finalStep, phoneVar] of [
-    ["../../app/register/client/page.tsx", 2, 3, "phoneE164"],
-    ["../../app/register/provider/page.tsx", 3, 4, "normalizedPhone"],
+  // release 29 E5: the recheck also carries what else the database may have refused
+  for (const [rel, phoneStep, finalStep, phoneVar, identity] of [
+    ["../../app/register/client/page.tsx", 2, 3, "phoneE164", "{ email: formData.email }"],
+    ["../../app/register/provider/page.tsx", 3, 4, "normalizedPhone", "{ email: signupEmail, licence: formData.licenseNumber }"],
   ] as const) {
     const page = read(rel);
     assert.ok(page.includes(`{(step === ${phoneStep} || (step === ${finalStep} && phoneCheck.recheckShown)) && <SignupPhoneCheckBox`), `${rel}: the box on the final step`);
     const recheckAt = page.indexOf(`if (error && signupFailureNext(error, phoneCheck.enabled, ${phoneVar}) === "recheck_phone") {`);
     const translateAt = page.indexOf('setAuthError(translateAuthError(error, { context: "signup", isAr }));');
     assert.ok(recheckAt > 0 && translateAt > recheckAt, `${rel}: the recheck before the server sentence`);
-    assert.ok(page.includes(`phoneCheck.recheck(${phoneVar});`), rel);
+    assert.ok(page.includes(`phoneCheck.recheck(${phoneVar}, ${identity});`), rel);
   }
 });

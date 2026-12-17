@@ -34,6 +34,7 @@ import { normalizeCrNumber, isLegalRepCapacity } from "@/app/register/client/com
 import { isAuthUnavailable, authUnavailableResponse, frozenAccountResponse } from "@/lib/auth/apiAuth";
 import { profilePhoneDecision } from "./_phone";
 import { isVerifiedPhoneDbError, VERIFIED_PHONE_PROFILE_REFUSAL_AR } from "@/lib/lawyerSignup/verifiedPhone";
+import { isHeldLicenceDbError, LICENCE_HELD_AR } from "@/lib/auth/accountBan";
 import { confirmedPhoneTakenElsewhere, isConfirmedPhoneDbError, PHONE_TAKEN_AR, PHONE_TAKEN_CODE, PROFILE_PHONE_CHANGE_LIMIT } from "@/lib/phoneOtp/confirmedPhone";
 import { rateLimit } from "@/lib/rateLimit";
 import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
@@ -939,6 +940,10 @@ export async function PATCH(request: Request) {
       .select("user_id")
       .single();
     if (error) {
+      // release 29 E5: the licence number is under a permanent ban (also a 23505).
+      if (isHeldLicenceDbError(error)) {
+        return NextResponse.json({ error: LICENCE_HELD_AR, field: "license_number" }, { status: 409 });
+      }
       // uq_lawyer_profiles_slug (20260907_phase7_profile_services_reviews.sql)
       // — another lawyer claimed this slug between our format check and the
       // write. Gated on "slug" actually being in THIS update (not just

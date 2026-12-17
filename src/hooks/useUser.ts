@@ -229,7 +229,6 @@ export type UserPermission =
   | "ai:communicate"
   | "ai:assistant"
   | "ai:tracker"
-  | "ai:report-generator"
   | "ai:mail-advisor"
   | "ai:corp:advisor"
   | "ai:corp:clm"

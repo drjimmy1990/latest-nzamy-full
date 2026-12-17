@@ -303,6 +303,9 @@ export function legacyConsultTarget(_userType?: string | null): "/ai/assistant" 
 export const DEAD_PAGE_REDIRECTS: Readonly<Record<string, string>> = Object.freeze({
   // l28 (owner ٩): the quick question lives on /ai/assistant (the page's default mode for a business).
   "/ai/micro": "/ai/assistant",
+  // Owner v9, 16 Dec 2026 (OWN16-17 / OWN16-24): two fake tools, withdrawn until a real engine exists.
+  "/ai/smart-inspector": "/ai",
+  "/ai/report-generator": "/ai",
 });
 
 /** The proxy's temporary target for a removed address, or null (own keys only). */
