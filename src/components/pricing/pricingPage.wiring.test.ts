@@ -33,7 +33,9 @@ test("OWN15-06: strip above the switch, sections under it (PricingHero), the law
   assert.ok(at("{offerStrip}", hero) < at("showBillingToggle && (", hero), "strip right above the switch");
   assert.ok(at("showBillingToggle && (", hero) < at("{sections}", hero), "sections under the switch");
   assert.match(hero, /\(audience === "lawyers" \|\| audience === "firms"\) && !libraryLocked && !sections && \(/);
-  assert.match(page, /offerStrip=\{plansPending \? null : <PricingOfferStrip audience=\{audience\} isAr=\{isAr\} founderOffers=\{founderOffers\} \/>\}/);
+  assert.match(page, /offerStrip=\{plansPending \? null : <PricingOfferStrip audience=\{audience\} isAr=\{isAr\} founderOffers=\{founderOffers\} onFounderLine=\{\(\) => setLawyerSection\("all"\)\} \/>\}/);
+  // the founder card (#founder-plan) is hidden in «المكتبة القانونية»: its strip line opens «كل الخدمات» first
+  assert.match(read("PricingOfferStrip.tsx"), /onClick=\{line\.key === "founder" \? onFounderLine : undefined\}/);
   assert.match(page, /sections=\{lawyersTab && !plansPending \? \(\s*<LawyerSectionTabs/);
 });
 

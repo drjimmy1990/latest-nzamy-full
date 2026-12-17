@@ -35,7 +35,22 @@ interface StripLine {
   href: string;
 }
 
-export function PricingOfferStrip({ audience, isAr, founderOffers }: { audience: AudienceTab; isAr: boolean; founderOffers: FounderPlanOffers | null }) {
+/**
+ * `onFounderLine`: the founder lawyer card (#founder-plan) is hidden in the
+ * lawyers' «المكتبة القانونية» section, so its line first opens «كل الخدمات»
+ * (the card then scrolls itself into view on the hash).
+ */
+export function PricingOfferStrip({
+  audience,
+  isAr,
+  founderOffers,
+  onFounderLine,
+}: {
+  audience: AudienceTab;
+  isAr: boolean;
+  founderOffers: FounderPlanOffers | null;
+  onFounderLine?: () => void;
+}) {
   const { loading, isLoggedIn, userType, practiceKind } = useUser();
   const advocate = audience === "lawyers" && advocateOffersShown({ loading, isLoggedIn, userType, practiceKind });
   const trial = useLibraryTrial(advocate);
@@ -58,7 +73,7 @@ export function PricingOfferStrip({ audience, isAr, founderOffers }: { audience:
             <div className="text-sm font-bold text-ink">{line.title}</div>
             {line.detail && <div className="mt-0.5 text-[11px] font-semibold text-[#8a6d2b] dark:text-gold">{line.detail}</div>}
           </div>
-          <a href={line.href} className={LINK}>
+          <a href={line.href} onClick={line.key === "founder" ? onFounderLine : undefined} className={LINK}>
             {isAr ? "تفاصيل العرض" : "Offer details"}
           </a>
         </div>

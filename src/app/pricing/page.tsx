@@ -194,7 +194,7 @@ export default function PricingPage() {
           libraryMode={libraryMode} setLibraryMode={setLibraryMode}
           audienceTabs={tabsView.kind === "locked" ? "own" : tabsView.kind}
           libraryLocked={libraryLock.locked}
-          offerStrip={plansPending ? null : <PricingOfferStrip audience={audience} isAr={isAr} founderOffers={founderOffers} />}
+          offerStrip={plansPending ? null : <PricingOfferStrip audience={audience} isAr={isAr} founderOffers={founderOffers} onFounderLine={() => setLawyerSection("all")} />}
           sections={lawyersTab && !plansPending ? (
             <LawyerSectionTabs
               isAr={isAr} section={shownSection} setSection={setLawyerSection}
