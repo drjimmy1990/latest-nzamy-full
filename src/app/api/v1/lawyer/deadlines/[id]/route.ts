@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
@@ -111,9 +111,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   try {
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
-    // Owner ق٢٦-٤ / ق٢٦-٥: «deadlines» is «إدارة المكتب» — refused on the free side.
+    // Owner ق٢٦-٤ / ق٢٦-٥: «deadlines» is «إدارة المكتب» — refused on the free side,
+    // except closing a deadline of a market case (rule ح٤, decided once it is read).
     const officeLocked = await officePlanRefusal(auth.supabase, "deadlines", auth.userType);
-    if (officeLocked) return officeLocked;
+    if (officeLocked && officeLocked.status !== 403) return officeLocked;
     const { user, supabase } = auth;
     // Art. 18: the deadline radar is a court tool; a legal consultant does not plead.
     const refused = await assertCourtPractice(supabase, user.id);
@@ -133,6 +134,19 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (!existing) {
       return NextResponse.json({ error: "المهلة غير موجودة" }, { status: 404 });
     }
+    const body = ((await request.json().catch(() => null)) ?? {}) as {
+      status?: string; priority?: string; notes?: string;
+      reminderOffsetsDays?: number[]; dueDate?: string; title?: string;
+      reason?: string | null;
+    };
+    // Owner v9 (16 Dec 2026), rule ح٤: on his own market case the free side marks a
+    // deadline done, cancelled or open again; its date, title, priority, notes and
+    // reminders stay an office tool.
+    const statusOnly = typeof body.status === "string" && Object.keys(body).every((k) => k === "status" || k === "reason");
+    const stillLocked = statusOnly && existing.owner_user_id === user.id
+      ? await officeRefusalUnlessMarketCase(officeLocked, supabase, user.id, [existing.case_request_id])
+      : officeLocked;
+    if (stillLocked) return stillLocked;
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» changes no deadline of his firm either.
     const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, existing.firm_id);
     if (firmRoleRefusal) return firmRoleRefusal;
@@ -144,11 +158,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         : NextResponse.json({ error: "تعذّر التحقق من إسناد القضية الآن — لم يُحفظ شيء. أعد المحاولة." }, { status: 503 });
     }
 
-    const body = (await request.json()) as {
-      status?: string; priority?: string; notes?: string;
-      reminderOffsetsDays?: number[]; dueDate?: string; title?: string;
-      reason?: string | null;
-    };
     const { status, priority, notes, reminderOffsetsDays, dueDate, title } = body;
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";
 

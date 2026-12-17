@@ -25,7 +25,8 @@ import {
 import ConsultationSharePanel from "./ConsultationSharePanel";
 import ConsultationActionModal, { type ConsultationAction } from "./ConsultationActionModal";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
-import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
+import { OfficeLockChip, OfficeLockedAction, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
+import { convertLocked } from "@/lib/consultations/consultationOfficeLocks";
 import { RequestZipDownloadButton } from "@/components/attachments/ZipDownloadButton";
 
 /**
@@ -285,7 +286,9 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
             <FileText size={14} /> تسليم الرأي القانوني
           </button>
         )}
-        {showConvertAction ? (
+        {showConvertAction && convertLocked(officeGate.locked, consultation, user.userId) ? (
+          <OfficeLockedAction label="تحويل إلى قضية" plan={officeLockAudienceOf(user.userType)} />
+        ) : showConvertAction ? (
           <button onClick={() => setActiveAction("convert")} className={actionBtnCls("neutral")}>
             <Scales size={14} /> تحويل إلى قضية
           </button>

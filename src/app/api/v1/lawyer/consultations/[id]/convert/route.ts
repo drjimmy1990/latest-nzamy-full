@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { mayOpenConsultation } from "@/lib/firm/consultationPrivacy";
@@ -136,9 +136,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   try {
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
-    // Owner ق٢٦-٤ / ق٢٦-٥: «cases» is «إدارة المكتب» — refused on the free side.
+    // Owner ق٢٦-٤ / ق٢٦-٥: «cases» is «إدارة المكتب» — refused on the free side,
+    // except for a consultation of the market (rule ح٤, decided below once it is read).
     const officeLocked = await officePlanRefusal(auth.supabase, "cases", auth.userType);
-    if (officeLocked) return officeLocked;
+    if (officeLocked && officeLocked.status !== 403) return officeLocked;
     const { user, supabase } = auth;
     const { id } = await context.params;
 
@@ -159,6 +160,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!(await mayOpenConsultation(supabase, user.id, row))) {
       return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
     }
+    // Owner v9 (16 Dec 2026), rule ح٤: the follow-up of a market request is free —
+    // his own consultation, in no firm, on a request a client filed and he was given.
+    const stillLocked = row.lawyer_user_id === user.id && !row.firm_id
+      ? await officeRefusalUnlessMarketCase(officeLocked, supabase, user.id, [row.request_id])
+      : officeLocked;
+    if (stillLocked) return stillLocked;
 
     // Prove write access (RLS: only can_access_case_row(lawyer_user_id, firm_id)
     // may update this row — a client account that can read it cannot).
@@ -186,10 +193,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const requesterJson = (requestRow?.requester as Record<string, unknown> | null) ?? {};
 
     // N01-1: find or create the client's card before the case is born. Skipped
-    // for a consultation that already names its case (the 409 below).
+    // for a consultation that already names its case (the 409 below), and on the
+    // free side (rule ح٤: the case only — the client directory is a paid tool).
     let cardId: string | null = row.lawyer_client_id;
     let cardCreated = false;
-    if (!row.converted_case_request_id) {
+    if (!row.converted_case_request_id && !officeLocked) {
       const hydrated = (await hydrateConsultations(supabase, [row])).get(row.id);
       const resolved = await resolveClientCard(
         supabase, user.id, row, hydrated?.clientName, hydrated?.clientPhone, hydrated?.clientEmail,
