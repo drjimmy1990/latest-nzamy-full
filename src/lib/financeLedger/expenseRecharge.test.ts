@@ -84,6 +84,8 @@ test("the server refuses, not only the screen", () => {
   const service = read("../services/financeLedgerService.ts");
   assert.match(service, /const block = statementIssueBlock\(s\);\n  if \(block\) throw new Error\(block\);/);
   assert.match(service, /expenseIds: s\.expenseLines\.length \? s\.expenseLines\.map\(\(l\) => l\.id\) : undefined/);
+  const billed = read("../../app/api/v1/lawyer/fee-statement/billed/route.ts");
+  assert.match(billed, /if \(expenseIds\.length\) \{\n      return NextResponse\.json\(\{ error: EXPENSES_BILLED_BY_STATEMENT_AR \}, \{ status: 409 \}\);/);
   const view = read("../../components/dashboard/financeLedger/FeeStatementView.tsx");
   assert.match(view, /const block = statementIssueBlock\(whole\);/);
   const panel = read("../../components/dashboard/financeLedger/ExpensesPanel.tsx");
