@@ -34,18 +34,26 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
  */
 export function parseCheckoutBody(
   body: unknown,
-): { ok: true; itemId: string; billing: Billing; couponCode?: string } | { ok: false } {
+): { ok: true; itemId: string; billing: Billing; couponCode?: string; seatCount?: number } | { ok: false } {
   if (!isPlainObject(body)) return { ok: false };
   const { itemId, billing } = body;
   if (typeof itemId !== "string" || itemId.length === 0 || itemId.length > 64) return { ok: false };
   // monthly / quarterly / semiannual / yearly / once — whether the item is
   // sold in it is quote()'s question, answered 400 there.
   if (!isBilling(billing)) return { ok: false };
+  // Release 30 (track B): the number of extra named library seats — a count
+  // only, never a price (the server prices it from the positions held).
+  const rawSeats = body.seatCount;
+  let seats: { seatCount?: number } = {};
+  if (rawSeats !== undefined && rawSeats !== null) {
+    if (typeof rawSeats !== "number" || !Number.isSafeInteger(rawSeats) || rawSeats < 1 || rawSeats > 99) return { ok: false };
+    seats = { seatCount: rawSeats };
+  }
   const rawCoupon = body.couponCode;
-  if (rawCoupon === undefined || rawCoupon === null || rawCoupon === "") return { ok: true, itemId, billing };
+  if (rawCoupon === undefined || rawCoupon === null || rawCoupon === "") return { ok: true, itemId, billing, ...seats };
   const couponCode = normalizeCouponCode(rawCoupon);
   if (!couponCode) return { ok: false };
-  return { ok: true, itemId, billing, couponCode };
+  return { ok: true, itemId, billing, couponCode, ...seats };
 }
 
 /**
