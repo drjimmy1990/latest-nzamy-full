@@ -1,5 +1,6 @@
 "use client";
 
+import TeamControls from "@/components/admin/TeamControls";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Info, ShieldCheck, SpinnerGap, UsersFour } from "@phosphor-icons/react";
@@ -131,6 +132,7 @@ export default function AdminTeamPage() {
         </p>
       </div>
 
+      {canManage && <TeamControls />}
       {/* The staff roles, as src/lib/auth/staffRoles.ts grants them */}
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`${card} p-5 md:p-6 space-y-3`}>
         <div className="flex items-center gap-2">
