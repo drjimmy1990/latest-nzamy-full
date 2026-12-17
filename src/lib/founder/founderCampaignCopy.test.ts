@@ -40,7 +40,8 @@ const BANNED: Array<[RegExp, string]> = [
   [/الفهرس المصو[ّ]?ر لناجز/, "the Najiz illustrated index"],
   [/(?<![0-9])251(?![0-9])|٢٥١/, "the library's old 251"],
   [/الأكاديمية|أكاديمية/, "the academy"],
-  [/مستشار/, "«مستشار» as a product word"],
+  // owner v9 (16 Dec 2026, file 10 §3): «مستشار مرخّص» is a person at the company (/founder/business), not a product
+  [/مستشار(?! مرخّص)/, "«مستشار» as a product word"],
   [/لن يتكرر أبد/, "an absolute «never again»"],
   [/توضيحي|توضيحية/, "a prototype «illustrative» label"],
   [/className="dev"|class="dev"/, "the prototype's preview bar"],

@@ -24,6 +24,6 @@ export function useFounderPlanStatus(): FounderPlanStatusReply & { loading: bool
       .then((body) => { if (!controller.signal.aborted) setReply({ userId, value: founderPlanStatusFromApi(body) }); });
     return () => controller.abort();
   }, [asks, userId]);
-  const mine = asks && reply?.userId === userId ? reply.value : null;
+  const mine = asks && reply && reply.userId === userId ? reply.value : null;
   return { ...(mine ?? NO_FOUNDER_PLAN_STATUS), loading: loading || (asks && !mine) };
 }

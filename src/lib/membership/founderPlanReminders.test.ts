@@ -99,8 +99,8 @@ test("each due seat is told once, whatever the schedule; a suspended account is 
   assert.deepEqual(s.sent.map((x) => x.split(":")[0]).sort(), ["u0", "u30", "u7"]);
   assert.deepEqual([...s.mails].sort(), ["u0", "u30", "u7"]);
   const second = await runFounderPlanReminders(s.deps, new Date(NOW.getTime() + 3_600_000));
-  assert.equal(second.ok && second.sent, 0);
-  assert.equal(second.ok && second.already, 3);
+  assert.ok("sent" in second);
+  assert.deepEqual([second.sent, second.already], [0, 3]);
   assert.equal(s.sent.length, 3);
 });
 
@@ -118,7 +118,7 @@ test("the status is brought up to date BEFORE anyone is told: no sync, no notice
   const mail = setup();
   mail.deps.mail = async () => { throw new Error("smtp"); };
   const r = await runFounderPlanReminders(mail.deps, NOW);
-  assert.equal(r.ok && r.sent, 3);
+  assert.equal("sent" in r && r.sent, 3);
 });
 
 test("the existing daily job runs it before the lawyer renewal switch can end the run", () => {

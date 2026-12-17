@@ -99,6 +99,6 @@ test("an open 25% code offers no founder plan to the account that could buy one"
     const d = couponCodeDestination(row, { userType, now: NOW, alreadyUsed: false, hasEarlierPaidOrder: false } as never);
     const options = "options" in d ? d.options.map((o) => o.itemId) : [];
     assert.ok(!options.includes(CLIENT) && !options.includes(BUSINESS), userType);
-    if ("href" in d) assert.doesNotMatch(d.href, /founder/, userType);
+    if ("href" in d) assert.doesNotMatch(d.href ?? "", /founder/, userType);
   }
 });
