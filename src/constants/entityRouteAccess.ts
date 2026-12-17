@@ -50,6 +50,7 @@ export const BUSINESS_ROUTE_RULES: readonly Rule<BusinessRole>[] = [
   { path: "/dashboard/business/circuits-emails", match: "prefix", label: "الدوائر والإيميلات", allowedRoles: ["owner", "legal_manager", "legal_staff", "seconded"] },
   { path: "/dashboard/business/departments", match: "prefix", label: "الأقسام", allowedRoles: ["owner", "legal_manager", "department_head"] },
   { path: "/dashboard/business/team", match: "prefix", label: "الفريق والدعوات", allowedRoles: ["owner", "legal_manager", "hr_manager"] },
+  { path: "/dashboard/business/library-seats", match: "prefix", label: "مقاعد المكتبة", allowedRoles: ["owner"] }, // release 30 (track B)
   // Owner decision ٣٦. Every active member reads both; who may WRITE is the
   // server's answer (owner or registered delegate), not a role list — a
   // delegate can hold any role.
@@ -135,6 +136,7 @@ export const FIRM_ROUTE_RULES: readonly Rule<AffiliationRole>[] = [
   { path: "/dashboard/firm/team/roles", match: "prefix", label: "الأدوار والصلاحيات", allowedRoles: ["managing_partner", "office_admin"] },
   { path: "/dashboard/firm/team/timesheets", match: "prefix", label: "سجلات الساعات", allowedRoles: [...FIRM_TEAM_ADMIN_ROLES, "partner", "senior_lawyer"] },
   { path: "/dashboard/firm/team", match: "prefix", label: "فريق المكتب", allowedRoles: FIRM_TEAM_ADMIN_ROLES },
+  { path: "/dashboard/firm/library-seats", match: "prefix", label: "مقاعد المكتبة", allowedRoles: ["managing_partner"] }, // release 30 (track B)
   { path: "/dashboard/firm/departments/permissions", match: "prefix", label: "صلاحيات الأقسام", allowedRoles: ["managing_partner", "office_admin", "compliance_manager"] },
   { path: "/dashboard/firm/departments", match: "prefix", label: "أقسام الممارسة", allowedRoles: ["managing_partner", "partner", "office_admin", "compliance_manager"] },
   { path: "/dashboard/firm/branches", match: "prefix", label: "فروع المكتب", allowedRoles: ["managing_partner", "office_admin"] },

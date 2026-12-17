@@ -35,6 +35,7 @@ import {
 import { apiErrorText } from "@/lib/services/apiErrorText";
 import { cyclePrice, cycleUnitAr, subscriptionCycleAr } from "@/lib/payments/planRowPrice";
 import UserLibraryDevicesCard from "./UserLibraryDevicesCard";
+import LibrarySeatsAdminCard from "@/components/payments/LibrarySeatsAdminCard";
 import AccountTypeConverterCard from "./AccountTypeConverterCard";
 import AccountControlCards from "./AccountControlCards";
 import ManualPhoneVerification from "./ManualPhoneVerification";
@@ -1709,6 +1710,7 @@ export default function UserProfilePage() {
           <AccountTypeConverterCard userId={U.id} isDark={isDark} card={card} onConverted={fetchUser} />
           {/* Owner ٤٢٧: the user's library devices + «إعادة تعيين الأجهزة». */}
           <UserLibraryDevicesCard userId={U.id} isDark={isDark} card={card} />
+          <LibrarySeatsAdminCard userId={U.id} isDark={isDark} card={card} />
         </motion.div>
       )}
     </div>

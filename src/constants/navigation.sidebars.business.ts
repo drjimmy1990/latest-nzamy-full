@@ -108,6 +108,7 @@ export const CORPORATE_SIDEBAR: SidebarGroup[] = [
       { label: "التفويض", labelEn: "Delegations", href: "/dashboard/business/delegations", icon: "Key" },
       // WP-6 B-5/B-6 — a real roster over public.business_members.
       { label: "إدارة الفريق", labelEn: "Team", href: "/dashboard/business/team", icon: "UsersThree" },
+      { label: "مقاعد المكتبة", labelEn: "Library Seats", href: "/dashboard/business/library-seats", icon: "BookOpen" }, // release 30 (track B)
       // Owner decision ٣٦ (2026-10-17): the company data, edited by the owner or
       // a delegate registered in «التفويض» — for ANY account type that belongs
       // to the company (/api/v1/business/profile).
@@ -285,6 +286,7 @@ export const GOVERNMENT_SIDEBAR: SidebarGroup[] = [
       { label: "الامتثال القانوني", labelEn: "Compliance",   href: "/dashboard/government/compliance",      icon: "ShieldCheck", gateKey: "gov-compliance", badge: "قريباً" },
       { label: "المستشارون الخارجيون", labelEn: "Counsel",   href: "/dashboard/government/external-counsel", icon: "UserCircle", gateKey: "gov-counsel", badge: "قريباً" },
       { label: "التقارير",          labelEn: "Reports",      href: "/dashboard/government/reports",         icon: "ChartBar", gateKey: "gov-reports", badge: "قريباً" },
+      { label: "مقاعد المكتبة",     labelEn: "Library Seats", href: "/dashboard/government/library-seats", icon: "BookOpen" }, // release 30 (track B)
     ],
   },
   {
@@ -346,6 +348,7 @@ export const NGO_SIDEBAR: SidebarGroup[] = [
     title: "إدارة الجمعية", titleEn: "NGO Management",
     items: [
       { label: "المتطوعون",           labelEn: "Volunteers",  href: "/dashboard/ngo/volunteers",   icon: "Users", gateKey: "ngo-volunteers" },
+      { label: "مقاعد المكتبة",       labelEn: "Library Seats", href: "/dashboard/ngo/library-seats", icon: "BookOpen" }, // release 30 (track B)
       { label: "العقود والاتفاقيات",  labelEn: "Contracts",   href: "/dashboard/ngo/contracts",    icon: "FileText", badge: "قريباً" },
       { label: "الماليات والتبرعات",  labelEn: "Finance",     href: "/dashboard/ngo/finance",      icon: "Money", gateKey: "ngo-donations", badge: "قريباً" },
       { label: "الأوقاف والأصول",      labelEn: "Awqaf & Assets", href: "/dashboard/ngo/awqaf",     icon: "Buildings", gateKey: "ngo-awqaf", badge: "قريباً" },

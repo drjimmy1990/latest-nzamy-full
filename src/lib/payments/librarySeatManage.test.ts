@@ -83,3 +83,23 @@ test("wiring: the routes take the actor from the session and gate staff with pay
   const staff = readFileSync(new URL("../../app/api/v1/admin/library-seats/route.ts", import.meta.url), "utf8");
   assert.match(staff, /requireStaff\("payments\.read", \{ area: "library" \}\)/);
 });
+
+test("wiring: the four seat pages, the sidebars, the route rules and the admin card", () => {
+  for (const e of ["firm", "business", "government", "ngo"]) {
+    const page = readFileSync(new URL(`../../app/dashboard/${e}/library-seats/page.tsx`, import.meta.url), "utf8");
+    assert.match(page, new RegExp(`<LibrarySeatsManager backHref="/dashboard/${e}" />`));
+  }
+  const nav = readFileSync(new URL("../../constants/navigation.sidebars.business.ts", import.meta.url), "utf8") +
+    readFileSync(new URL("../../constants/navigation.sidebars.legal.ts", import.meta.url), "utf8");
+  for (const e of ["firm", "business", "government", "ngo"]) assert.ok(nav.includes(`href: "/dashboard/${e}/library-seats"`), e);
+  const rules = readFileSync(new URL("../../constants/entityRouteAccess.ts", import.meta.url), "utf8");
+  assert.match(rules, /path: "\/dashboard\/firm\/library-seats", match: "prefix", label: "مقاعد المكتبة", allowedRoles: \["managing_partner"\]/);
+  assert.match(rules, /path: "\/dashboard\/business\/library-seats", match: "prefix", label: "مقاعد المكتبة", allowedRoles: \["owner"\]/);
+  const admin = readFileSync(new URL("../../app/dashboard/admin/users/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(admin, /<LibrarySeatsAdminCard userId=\{U\.id\} isDark=\{isDark\} card=\{card\} \/>/);
+  const ui = readFileSync(new URL("../../components/payments/LibrarySeatsManager.tsx", import.meta.url), "utf8");
+  // the browser never prices: the buy-more link carries the count only
+  assert.match(ui, /href=\{librarySeatsCheckoutHref\(count\)\}/);
+  assert.ok(!/gray-(50|100|200)\b/.test(ui), "no gray-50/100/200 (they turn into dark surfaces here)");
+  for (const banned of ["تأمين", "تغطية", "تعويض"]) assert.ok(!ui.includes(banned));
+});
