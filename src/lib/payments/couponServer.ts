@@ -90,6 +90,7 @@ import { isFullDiscount } from "./fullDiscount.ts";
 import { alreadyRedeemedBody, readOwnRedemption, usedInOrderBody } from "./ownRedemption.ts";
 import { discountNotForItemReply, grantCodeWrongPlace } from "./couponWrongPlace.ts";
 import { isGrantCouponType } from "./couponGrantRules.ts";
+import { couponForAccount } from "../offers/couponForAccount.ts";
 
 export const COUPON_COLUMNS =
   "id, code, discount_type, discount_value, min_order_amount, eligible_user_types, max_uses, used_count, valid_from, valid_until, active, max_discount_pct, excluded_kinds, metadata, plan_granted";
@@ -371,7 +372,7 @@ export async function priceWithCoupon(admin: SupabaseClient, input: CouponPricin
     }
     return unavailable();
   }
-  const row = data as CouponRow | null;
+  const row = couponForAccount(data as CouponRow | null, input.userId); // a code given to chosen accounts is unknown to any other
   if (!row) return { ok: false, status: 400, error: COUPON_INVALID_AR };
   // D3 (owner emergency package 2026-12-07): HIS earlier activation of this
   // code (a grant code, or a 100 % code) — told so with its receipt. Only his
