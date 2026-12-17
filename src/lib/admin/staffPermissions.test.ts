@@ -49,3 +49,18 @@ test("a save needs the super admin, the authenticator app, and the role the scre
   assert.match(src, /requireStaff\("staff\.manage"\)/);
   assert.match(src, /return role === "super_admin"\s+\? null/);
 });
+
+test("release 30 (L3): the save says which role its lists were computed for; before 20270119_54 runs it saves as it did", () => {
+  const src = readFileSync(new URL("../../app/api/v1/admin/teams/permissions/route.ts", import.meta.url), "utf8");
+  assert.match(src, /rpc\("staff_permissions_change", \{ \.\.\.args, p_role: input\.role \}\)/);
+  assert.match(src, /if \(error && missingFunction\(error\)\) \(\{ data, error \} = await db\.rpc\("staff_permissions_change", args\)\);/);
+  const sql = readFileSync(new URL("../../../supabase/migrations/20270119_54_staff_permissions_role_check.sql", import.meta.url), "utf8");
+  for (const a of [...sql.matchAll(/return '([a-z_]+)'/g)].map((m) => m[1])) assert.ok(PERMISSIONS_ANSWER[a], a);
+});
+
+test("release 30 (L4): inviting a member again under the role they hold leaves their switches alone", () => {
+  const src = readFileSync(new URL("../../app/api/v1/admin/teams/route.ts", import.meta.url), "utf8");
+  // a former member's old row is still rewritten: the same role alone is not enough
+  assert.match(src, /const keepsRole = previousUserType === "admin" && previousRole === staffRole;/);
+  assert.match(src, /if \(!change\.tableMissing && !keepsRole\) \{/);
+});

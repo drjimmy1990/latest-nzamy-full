@@ -413,8 +413,8 @@ export async function GET() {
     // Transform array of { key, value } into flat object
     const settings: Record<string, unknown> = {};
     for (const row of data ?? []) {
-      // l21 fixer (correctness L4): the counter's settings are the super admin's only
-      if (!adminSettingVisible(row.key as string, gate.role)) continue;
+      // l21 fixer (correctness L4): the counter's settings, only for who may edit them
+      if (!adminSettingVisible(row.key as string, gate.access)) continue;
       settings[row.key as string] = row.value;
     }
 
