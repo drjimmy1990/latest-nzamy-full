@@ -385,7 +385,7 @@ test("l29 addendum / owner v9 (OWN15-07 ج): the issue page has a bar — back t
   assert.equal(bar(renderIssueHtml(base))?.includes("PDF"), false, "no PDF button when the server makes none");
   const pdf = renderIssueHtml({ ...base, forPdf: true, pdfHref: "/api/v1/journal/issues/x/pdf" });
   assert.equal(bar(pdf), null);
-  assert.doesNotMatch(pdf.replace(/<style>.*?<\/style>/s, ""), /screen-only|تنزيل|href="\/journal"/);
+  assert.doesNotMatch(pdf.replace(/<style>[\s\S]*?<\/style>/, ""), /screen-only|تنزيل|href="\/journal"/);
   // Printed from a browser, the bar and the hint stay off the paper too.
   assert.match(pdf, /@media print\{body\{padding:0\}\.screen-only\{display:none\}\}/);
   // The journal page's own section bar stops under the site's fixed bar, not behind it.
