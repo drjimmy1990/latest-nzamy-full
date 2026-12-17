@@ -56,6 +56,11 @@ export function isFounderPlanCampaignId(value: unknown): value is FounderPlanCam
   return typeof value === "string" && Object.hasOwn(FOUNDER_PLAN_CAMPAIGNS, value);
 }
 
+/** «عميل مؤسس» / «شركة مؤسسة» for an order of one of the two plans; null for any other item. */
+export function founderPlanStatusAr(itemId: unknown): string | null {
+  return isFounderPlanCampaignId(itemId) ? FOUNDER_PLAN_CAMPAIGNS[itemId].statusAr : null;
+}
+
 /**
  * Days after the paid year in which a renewal keeps the status and the 15 %
  * (owner v9 file 10 §2: «خلال مهلة التجديد»). The platform had no grace period

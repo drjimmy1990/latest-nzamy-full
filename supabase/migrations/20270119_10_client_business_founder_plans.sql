@@ -35,7 +35,7 @@
 --        grace becomes 'lapsed'. Never back to active by itself. A frozen account and
 --        one with a paid order still waiting for its grant are left alone.
 --   F. founder_plan_reminders: one notice per
---        seat and step (30 / 7 / 1 days), however often the daily job runs.
+--        seat and step (30 / 7 / 1 days, 0 = it ended), however often the daily job runs.
 --   G. founder_manual_grant / founder_manual_revoke: the emergency exception — a super
 --        admin only, a written reason of 10–300 characters, an audit event in the same
 --        transaction, and a seat of the campaign is taken.
@@ -781,7 +781,7 @@ comment on function public.founder_sync_continuity(uuid) is
 create table if not exists public.founder_plan_reminders (
   seat_id     uuid not null references public.founder_seats(id) on delete cascade,
   cycle_end   date not null,
-  days_before int  not null constraint founder_plan_reminders_days_check check (days_before in (30, 7, 1)),
+  days_before int  not null constraint founder_plan_reminders_days_check check (days_before in (30, 7, 1, 0)),
   user_id     uuid not null references auth.users(id) on delete cascade,
   created_at  timestamptz not null default now(),
   primary key (seat_id, cycle_end, days_before)
@@ -790,7 +790,7 @@ alter table public.founder_plan_reminders enable row level security;
 revoke all on table public.founder_plan_reminders from public, anon, authenticated;
 grant select, insert, update, delete on table public.founder_plan_reminders to service_role;
 comment on table public.founder_plan_reminders is
-  'Which renewal notices (30 / 7 / 1 days) a client / company founder already got, so the daily job never repeats one (20270119_10). RLS on, no policy: service role only.';
+  'Which renewal notices (30 / 7 / 1 days before the end, 0 = the status ended) a client / company founder already got, so the daily job never repeats one (20270119_10). RLS on, no policy: service role only.';
 
 -- ── G. the emergency exception: a super admin, a written reason, an audit row ─
 create or replace function public.founder_manual_grant(p_actor uuid, p_user uuid, p_campaign text, p_note text)
