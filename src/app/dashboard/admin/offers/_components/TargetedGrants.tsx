@@ -32,6 +32,10 @@ import { toArabicDigits } from "@/lib/services/arabicCount";
  * On the account's page, days and points may also be added at once, through
  * the direct grant routes that already existed. Every choice shown follows the
  * permission its route asks for; the server decides either way.
+ * After review (17 Dec 2026): the form carries one request id from the moment
+ * it opens (a repeated submit returns the first grant), and when the outcome
+ * is not known (no answer, or a server error) the lists are reloaded and the
+ * button waits for them before another try.
  */
 
 interface Account {
@@ -61,6 +65,13 @@ async function call(url: string, init?: RequestInit): Promise<{ ok: boolean; sta
   }
 }
 const errorOf = (r: { status: number; body: unknown }, fallback: string) => (r.status === 0 ? "تعذّر الاتصال. تحقّق من الشبكة ثم أعد المحاولة." : apiErrorText(r.status, r.body, fallback));
+const CHECK_LIST_AR = "راجع القائمة أدناه قبل إعادة المحاولة.";
+/** No answer, or a server error: the grant may have been made. */
+const unsureText = (r: { status: number; body: unknown }) => {
+  if (r.status === 0) return `انقطع الاتصال قبل وصول الرد، فلا يُعرف هل نُفّذت المنحة. ${CHECK_LIST_AR}`;
+  const said = apiErrorText(r.status, r.body, "تعذّر التأكد من نتيجة الطلب.");
+  return said.includes("راجع القائمة أدناه") ? said : `${said} ${CHECK_LIST_AR}`;
+};
 
 export default function TargetedGrants({ account, onGranted }: { account?: Account; onGranted?: () => void }) {
   const { staffRole, staffAccess } = useUser();
@@ -74,15 +85,16 @@ export default function TargetedGrants({ account, onGranted }: { account?: Accou
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     const r = await call(`/api/v1/admin/offers/targeted${fixedId ? `?user=${encodeURIComponent(fixedId)}` : ""}`);
     const body = r.body as { missing?: unknown; offers?: unknown } | null;
     if (!r.ok || !Array.isArray(body?.offers)) {
       setLoadError(errorOf(r, "تعذّر تحميل منح الحسابات الآن."));
-      return;
+      return false;
     }
     setLoadError(null);
     setData({ missing: body.missing === true, offers: body.offers as AdminTargetedOffer[] });
+    return true;
   }, [fixedId]);
 
   useEffect(() => {
@@ -140,6 +152,11 @@ export default function TargetedGrants({ account, onGranted }: { account?: Accou
             setOpen(false);
             void load();
             onGranted?.();
+          }}
+          onUnsure={() => {
+            // the account's history (below on its page) and this list, read again
+            onGranted?.();
+            return load();
           }}
         />
       ) : null}
@@ -203,13 +220,20 @@ function GrantForm({
   canOffer,
   superAdmin,
   onDone,
+  onUnsure,
 }: {
   account?: Account;
   kinds: readonly TargetedGiftKind[];
   canOffer: boolean;
   superAdmin: boolean;
   onDone: (message: string) => void;
+  /** Reload what shows the outcome; true once it is read. */
+  onUnsure: () => Promise<boolean>;
 }) {
+  // one id for this opening of the form: the same request sent twice is one grant
+  const [requestId] = useState(() => crypto.randomUUID());
+  // the last outcome is not known: no new try until the lists are read again
+  const [unsure, setUnsure] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>(account ? [account] : []);
   const [kind, setKind] = useState<TargetedGiftKind>(kinds[0]);
   const [direct, setDirect] = useState(!canOffer);
@@ -248,6 +272,7 @@ function GrantForm({
       : await call("/api/v1/admin/offers/targeted", {
           method: "POST",
           body: JSON.stringify({
+            requestId,
             userIds: accounts.map((a) => a.id),
             title,
             body: text,
@@ -265,9 +290,24 @@ function GrantForm({
                     : { kind },
           }),
         });
+    if (!r.ok && (r.status === 0 || r.status >= 500)) {
+      setUnsure(true);
+      setError(unsureText(r));
+      if (await onUnsure()) setUnsure(false);
+      setBusy(false);
+      return;
+    }
     setBusy(false);
-    if (!r.ok) return setError(errorOf(r, "تعذّر تنفيذ المنحة. لم يُضف شيء — أعد المحاولة."));
+    if (!r.ok) return setError(errorOf(r, "تعذّر تنفيذ المنحة — راجع البيانات ثم أعد المحاولة."));
+    const done = r.body as { repeat?: unknown; message?: unknown } | null;
+    if (done?.repeat === true && typeof done.message === "string") return onDone(done.message);
     onDone(isDirect ? "تمت الإضافة إلى الحساب وسُجّل السبب." : "أُنشئت المنحة. تظهر لصاحب الحساب عند دخوله.");
+  };
+
+  const recheck = async () => {
+    setBusy(true);
+    if (await onUnsure()) setUnsure(false);
+    setBusy(false);
   };
 
   return (
@@ -357,7 +397,12 @@ function GrantForm({
         <p className="text-[12px] leading-6 text-zinc-400">يُنشأ كود خاص بهذه الحسابات وحدها، يُستخدم مرة واحدة لكل حساب، ولا يعمل مع أي حساب آخر. لا تُلغى به باقة مدفوعة سارية.</p>
       ) : null}
       {error ? <p role="alert" className="text-[13px] text-red-400">{error}</p> : null}
-      <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-[#C8A762] px-5 py-2 text-[13px] font-bold text-[#0B3D2E] disabled:opacity-50">
+      {unsure && !busy ? (
+        <button type="button" onClick={() => void recheck()} className={small}>
+          إعادة تحميل القائمة
+        </button>
+      ) : null}
+      <button type="submit" disabled={busy || unsure} className="inline-flex items-center gap-2 rounded-lg bg-[#C8A762] px-5 py-2 text-[13px] font-bold text-[#0B3D2E] disabled:opacity-50">
         {busy ? <SpinnerGap size={14} className="animate-spin" aria-hidden /> : null}
         {isDirect ? "تنفيذ الآن" : "إرسال المنحة"}
       </button>

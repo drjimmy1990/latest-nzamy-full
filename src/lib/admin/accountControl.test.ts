@@ -44,6 +44,18 @@ test("the team role: super admin with the authenticator, a reason, and the team 
   assert.ok(patch.includes("metadata: { reason: why.reason }"), "the reason is in the audit row");
   before(patch, ".upsert(", 'user_type: "admin", metadata', "the role is written before the account becomes staff");
   assert.ok(patch.includes(".delete().eq("), "a half-done promotion leaves no role behind");
+  before(patch, "readActiveRequest(db, id)", ".upsert(", "an account waiting for deletion is refused before any write");
+  assert.ok(/!pending\.ok && !pending\.schemaMissing\) return noStore\(\{ error: UNAVAILABLE_AR \}, 503\)/.test(patch), "an unread deletion state refuses (fail closed)");
+});
+
+test("the grants form: one request id per opening, and an unknown outcome is checked before any retry", () => {
+  const src = read("app/dashboard/admin/offers/_components/TargetedGrants.tsx");
+  assert.ok(/useState\(\(\) => crypto\.randomUUID\(\)\)/.test(src), "made when the form opens");
+  assert.ok(src.includes("requestId,") || src.includes("requestId: requestId"));
+  assert.ok(src.includes("راجع القائمة أدناه قبل إعادة المحاولة"));
+  assert.ok(/r\.status === 0 \|\| r\.status >= 500/.test(src));
+  assert.ok(src.includes("disabled={busy || unsure}"), "the button waits");
+  assert.doesNotMatch(src, /لم يُضف شيء/, "never says nothing was added when it cannot know");
 });
 
 test("refunds are not on this page: the history only links to the orders", () => {

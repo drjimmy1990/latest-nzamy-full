@@ -96,6 +96,8 @@ export interface TargetedOfferInput {
   endsAt: string;
   reason: string;
   gift: TargetedGift;
+  /** The admin form's id, made when it opens: the same request again returns the first offer (after review, 17 Dec 2026). */
+  requestId: string;
 }
 
 export type TargetedOfferResult = { ok: true; value: TargetedOfferInput } | { ok: false; error: string };
@@ -132,9 +134,10 @@ function parseGift(raw: unknown): { ok: true; gift: TargetedGift } | { ok: false
     case "discount": {
       const percent = raw.percent;
       if (typeof percent !== "number" || !Number.isInteger(percent) || percent < 1 || percent > 100) return bad("نسبة الخصم: عدد صحيح من ١ إلى ١٠٠");
-      // the products are the coupon engine's to check (productScopeWrite): passed on as they came
+      // the products are the coupon engine's to check (productScopeWrite): passed on as they came.
+      // After review (17 Dec 2026): at least one, so each account is asked whether it may buy one
       const items = raw.allowedItems;
-      if (items !== undefined && !(Array.isArray(items) && items.every((i) => typeof i === "string"))) return bad("اختر المنتجات التي يصلح لها الخصم");
+      if (!(Array.isArray(items) && items.length > 0 && items.every((i) => typeof i === "string"))) return bad("اختر المنتجات التي يصلح لها الخصم");
       return { ok: true, gift: { kind: "discount", percent, allowedItems: items as string[] | undefined } };
     }
     default:
@@ -149,6 +152,8 @@ function parseGift(raw: unknown): { ok: true; gift: TargetedGift } | { ok: false
  */
 export function parseTargetedOffer(body: unknown, nowMs: number): TargetedOfferResult {
   if (!isObject(body)) return bad("صيغة الطلب غير صالحة");
+  const requestId = typeof body.requestId === "string" && UUID.test(body.requestId) ? body.requestId.toLowerCase() : null;
+  if (!requestId) return bad("أعد فتح النموذج ثم أرسل المنحة.");
   const userIds = parseTargetAccounts(body.userIds);
   if (!userIds) return bad(`اختر من حساب واحد إلى ${toArabicDigits(TARGETED_ACCOUNTS_MAX)} حسابًا`);
 
@@ -178,7 +183,7 @@ export function parseTargetedOffer(body: unknown, nowMs: number): TargetedOfferR
   } else {
     ({ label, href } = DESTINATION[gift.gift.kind]);
   }
-  return { ok: true, value: { userIds, title, body: text, ctaLabel: label, ctaHref: href, endsAt: ends.value, reason, gift: gift.gift } };
+  return { ok: true, value: { userIds, title, body: text, ctaLabel: label, ctaHref: href, endsAt: ends.value, reason, gift: gift.gift, requestId } };
 }
 
 // ── what the account sees ───────────────────────────────────────────────────
