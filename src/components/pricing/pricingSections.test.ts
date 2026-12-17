@@ -12,10 +12,17 @@ import type { AudienceTab } from "../../constants/pricing/pricing.types.ts";
 import type { FounderPlanOffer } from "../../lib/pricing/founderPlanCards.ts";
 import { PRICE_BOOK } from "../../lib/pricing/priceBook.ts";
 import { LIBRARY_SEAT_ITEM_ID } from "../../lib/pricing/librarySeats.ts";
+import { checkoutCarry } from "../../lib/payments/checkoutCarry.ts";
+import { FOUNDER_PLAN_CARDS, founderPlanCheckoutPath } from "../../lib/pricing/founderPlanCards.ts";
 import {
   LAWYER_SECTIONS,
   advocateOffersShown,
+  founderPlanAnchor,
   founderPlanCardShown,
+  founderPlanReturnTo,
+  founderPlanStripLine,
+  hiddenByCycleNote,
+  lawyerSwitchCycles,
   founderPlanForAudience,
   founderPlanInStrip,
   isLawyerSection,
@@ -131,4 +138,39 @@ test("named library seats: companies, government, associations and law firms; th
   }
   assert.equal(librarySeatsPageForAudience("micro"), null);
   assert.equal(librarySeatsPageForAudience("individuals"), null);
+});
+
+test("the one switch: the lawyer's three cycles whenever the library is open — the consultant too (his library passes)", () => {
+  assert.deepEqual(lawyerSwitchCycles([{ id: "lawyer-pro" }, { id: "topup-500" }], true), ["quarterly", "semiannual", "yearly"]);
+  assert.deepEqual(lawyerSwitchCycles([{ id: "consultant-independent" }], true), ["quarterly", "semiannual", "yearly"]);
+  assert.deepEqual(lawyerSwitchCycles([{ id: "consultant-independent" }], false), ["yearly"], "library locked: his yearly plan only");
+  assert.deepEqual(lawyerSwitchCycles([{ id: "lawyer-pro" }], false), ["quarterly", "semiannual", "yearly"]);
+});
+
+test("a card the cycle hides says which cycle sells it", () => {
+  assert.equal(hiddenByCycleNote({ id: "consultant-independent", name: "مستشار مستقل" }, "ar"), "«مستشار مستقل» لا يُباع بهذه المدة: اختر «سنوي» لعرضه.");
+  assert.equal(hiddenByCycleNote({ id: "consultant-independent", name: "Independent Consultant" }, "en"), "«Independent Consultant» is not sold for this term: pick «Yearly» to see it.");
+  assert.equal(hiddenByCycleNote({ id: "no-such", name: "x" }, "ar"), null);
+});
+
+test("the founder plan's line in the gold strip: open only, the server's seats and last day, a link to its card", () => {
+  const open: FounderPlanOffer = { state: "open", seatsLeft: 37, capacity: 100, endsOn: "2027-01-25" };
+  const line = founderPlanStripLine("client-founder-2026", open)!;
+  assert.equal(line.title, FOUNDER_PLAN_CARDS["client-founder-2026"].titleAr);
+  assert.match(line.detail, /٣٧/);
+  assert.match(line.detail, /٢٠٢٧|يناير/);
+  assert.equal(line.href, "#" + founderPlanAnchor("client-founder-2026"));
+  assert.equal(founderPlanStripLine("business-founder-2026", { ...open, state: "paused" }), null);
+  assert.equal(founderPlanStripLine("business-founder-2026", null), null);
+});
+
+test("campaign and returnTo survive checkout: the card returns to its own /pricing tab", () => {
+  for (const id of ["client-founder-2026", "business-founder-2026"] as const) {
+    const back = founderPlanReturnTo(id);
+    assert.equal(back, `/pricing?audience=${FOUNDER_PLAN_CARDS[id].audience}`);
+    const q = new URLSearchParams(founderPlanCheckoutPath(id, back).split("?")[1]);
+    const carry = checkoutCarry({ campaign: q.get("campaign") ?? undefined, returnTo: q.get("returnTo") ?? undefined });
+    assert.equal(carry.campaign, id);
+    assert.equal(carry.returnTo, back);
+  }
 });

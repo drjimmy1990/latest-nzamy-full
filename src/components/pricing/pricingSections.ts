@@ -25,10 +25,10 @@
  * Pure: relative imports only, so `node --test` loads it (pricingSections.test.ts).
  */
 import type { AudienceTab } from "../../constants/pricing/pricing.types.ts";
-import { bookEntry, bundleLibraryPart, type Cycle } from "../../lib/pricing/priceBook.ts";
-import { shownCards, type CardPriceFields } from "../../lib/pricing/cardPrice.ts";
+import { BILLING_LABEL_AR, BILLING_LABEL_EN, bookEntry, bundleLibraryPart, offeredBillings, type Cycle } from "../../lib/pricing/priceBook.ts";
+import { audienceCycles, offeredCycles, shownCards, type CardPriceFields } from "../../lib/pricing/cardPrice.ts";
 import { LIBRARY_TRIAL_PLAN } from "../../lib/campaigns/libraryTrialOffer.ts";
-import { FOUNDER_PLAN_CARDS, type FounderPlanOffer } from "../../lib/pricing/founderPlanCards.ts";
+import { FOUNDER_PLAN_CARDS, founderPlanEndsLine, founderPlanSeatsLine, type FounderPlanOffer } from "../../lib/pricing/founderPlanCards.ts";
 import { FOUNDER_PLAN_CAMPAIGN_IDS, type FounderPlanCampaignId } from "../../lib/membership/founderCampaigns.ts";
 import { LIBRARY_SEATS_PAGE_BY_ENTITY } from "../../lib/pricing/librarySeats.ts";
 
@@ -74,6 +74,26 @@ export function lawyerSectionPlans<T extends { id: string }>(
   return [...familyPlans.filter((p) => !isTopup(p)), ...pass];
 }
 
+/**
+ * The switch's cycles on the lawyers' tab: the family's own cycles and, while
+ * the library is open, the cycles the library passes follow (the bundle's) —
+ * so an Article 18 consultant still picks a 3, 6 or 12-month pass.
+ */
+export function lawyerSwitchCycles(familyPlans: readonly { id: string }[], libraryOpen: boolean): Cycle[] {
+  return offeredCycles("lawyers", libraryOpen ? [...familyPlans, { id: "lawyer-bundle" }] : familyPlans);
+}
+
+/** Under the cards: «X» is not sold in this cycle — pick the one that sells it. null when the book does not know it. */
+export function hiddenByCycleNote(card: { id: string; name: string }, lang: "ar" | "en"): string | null {
+  const entry = bookEntry(card.id);
+  if (!entry) return null;
+  const sold = new Set<string>(offeredBillings(entry));
+  const cycles = audienceCycles("lawyers").filter((c) => sold.has(c));
+  if (cycles.length === 0) return null;
+  if (lang === "en") return `«${card.name}» is not sold for this term: pick ${cycles.map((c) => `«${BILLING_LABEL_EN[c]}»`).join(" or ")} to see it.`;
+  return `«${card.name}» لا يُباع بهذه المدة: اختر ${cycles.map((c) => `«${BILLING_LABEL_AR[c]}»`).join(" أو ")} لعرضه.`;
+}
+
 /** The cards `cycle` hides (sold in other cycles only): named under the cards, never silently dropped. */
 export function plansHiddenByCycle<T extends CardPriceFields & { comingSoon?: boolean }>(
   cards: readonly T[],
@@ -94,6 +114,26 @@ export function founderPlanCardShown(offer: FounderPlanOffer | null): boolean {
 /** The gold strip names the plan only while its sale is open. */
 export function founderPlanInStrip(offer: FounderPlanOffer | null): boolean {
   return offer?.state === "open";
+}
+
+/** The card's anchor on /pricing (the gold strip links to it). */
+export function founderPlanAnchor(id: FounderPlanCampaignId): string {
+  return `founder-${id}`;
+}
+
+/** Where checkout's «العودة» goes from the card: the plan's own /pricing tab. */
+export function founderPlanReturnTo(id: FounderPlanCampaignId): string {
+  return `/pricing?audience=${FOUNDER_PLAN_CARDS[id].audience}`;
+}
+
+/** The plan's line in the gold strip while its sale is open: its name, the server's seats left and last day, a link to its card. */
+export function founderPlanStripLine(
+  id: FounderPlanCampaignId,
+  offer: FounderPlanOffer | null,
+): { title: string; detail: string; href: string } | null {
+  if (!founderPlanInStrip(offer)) return null;
+  const detail = [founderPlanSeatsLine(offer), founderPlanEndsLine(offer)].filter((l): l is string => l !== null).join(" · ");
+  return { title: FOUNDER_PLAN_CARDS[id].titleAr, detail, href: `#${founderPlanAnchor(id)}` };
 }
 
 /** The founder plan a tab carries (FOUNDER_PLAN_CARDS[id].audience), or null. */
