@@ -164,9 +164,11 @@ test("nested gates (each mounting after its parent resolved) cost one read in to
     await settle();
     assert.equal(store.getSnapshot().loading, false, `gate ${gate} released`);
   }
-  // auth getUser + profiles + 4 memberships + staff_role + the plan
+  // auth getUser + profiles + 4 memberships + staff_role + the admin's own
+  // platform_staff row (v9 OWN16-02, their switches) + the plan
   // (subscriptions, TODO 3.4). Was 490 on prod.
-  assert.equal(sb.total(), 8);
+  assert.equal(sb.calls.from.platform_staff, 1);
+  assert.equal(sb.total(), 9);
   store.dispose();
 });
 

@@ -57,8 +57,8 @@ export default function AdminDashboard() {
     setToday(new Date().toLocaleDateString("ar-SA",{weekday:"long",year:"numeric",month:"long",day:"numeric"}));
   }, []);
   // l21 (owner file 01 §1): the library tab is the library administration — not for partner_ops.
-  const { staffRole } = useUser();
-  const libraryArea = staffMaySee(staffRole, "library.admin");
+  const { staffAccess } = useUser();
+  const libraryArea = staffMaySee(staffAccess, "library.admin");
 
   const ALL_TABS: {id:ActiveTab;label:string;icon:React.ElementType}[] = [
     {id:"overview",    label:"نظرة عامة",     icon:ChartBar},
@@ -132,7 +132,7 @@ export default function AdminDashboard() {
         {/* F-11 (audit 2026-12-10): only the shortcuts this staff role may
             open (adminHrefVisible, the admin nav's own rule). */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {ADMIN_SHORTCUTS.filter((a) => adminHrefVisible(a.href, staffRole)).map((a)=>(
+          {ADMIN_SHORTCUTS.filter((a) => adminHrefVisible(a.href, staffAccess)).map((a)=>(
             <Link key={a.href} href={a.href}
               className={`${card} h-32 flex flex-col items-center justify-center gap-3 hover:border-white/30 transition-all group`}>
               <div className={`flex h-12 w-12 items-center justify-center rounded-[1.25rem] bg-white/5 group-hover:bg-white/10 transition-colors shadow-inner ${a.color}`}>

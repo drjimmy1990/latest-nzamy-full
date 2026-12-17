@@ -29,11 +29,11 @@ interface Company {
 const LOAD_FAILED_AR = "تعذّر تحميل بيانات الشركات؛ الأرقام والقائمة غير متاحة الآن.";
 
 export default function CorporateTab() {
-  const { staffRole } = useUser();
+  const { staffAccess } = useUser();
   // F-10 (audit 2026-12-10): the feature switches write through
   // PATCH /api/v1/admin/corporates, which only a role that may grant
   // entitlements passes. Other roles see the state, not a switch.
-  const canGrant = staffMaySee(staffRole, "entitlements.grant");
+  const canGrant = staffMaySee(staffAccess, "entitlements.grant");
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

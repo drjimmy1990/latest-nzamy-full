@@ -14,7 +14,7 @@ import {
   Storefront, ToggleRight, Flag, Tag, UsersFour, Crown, Tray, Files,
   Lightbulb, Graph, Gift, UserCirclePlus, Key, Coins,
 } from "@phosphor-icons/react";
-import type { StaffRole } from "../../lib/auth/staffRoles.ts";
+import type { StaffWho } from "../../lib/auth/staffRoles.ts";
 import { filterNavGroupsByRole } from "../../lib/auth/adminNavAccess.ts";
 import { ADMIN_NAV_SECTIONS } from "../../constants/adminNavItems.ts";
 
@@ -59,6 +59,6 @@ export const NAV: ReadonlyArray<{
  * operations and auditor get only the pages their matrix row allows, and a
  * section left empty is dropped.
  */
-export function adminNavForRole(role: StaffRole | null): typeof NAV {
+export function adminNavForRole(role: StaffWho): typeof NAV {
   return filterNavGroupsByRole(NAV, role);
 }

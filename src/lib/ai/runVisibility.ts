@@ -22,7 +22,7 @@
  * `node --test` runs it.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { staffCan, type StaffRole } from "../auth/staffRoles.ts";
+import { staffCan, type StaffWho } from "../auth/staffRoles.ts";
 
 /**
  * A stored run as its owner may see it: a "review" row's output and citations
@@ -59,6 +59,6 @@ export async function viewerIsAdmin(client: SupabaseClient, userId: string): Pro
  * question or the answer. `runOwnerIsTestAccount` null (could not be read)
  * is "no".
  */
-export function staffMaySeeRunOutput(role: StaffRole | null | undefined, runOwnerIsTestAccount: boolean | null): boolean {
+export function staffMaySeeRunOutput(role: StaffWho, runOwnerIsTestAccount: boolean | null): boolean {
   return runOwnerIsTestAccount === true && staffCan(role, "settings.write");
 }

@@ -100,7 +100,7 @@ function ContentTypeIcon({ type }: { type: PersonalContentKind }) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function GlobalSearch() {
   const { isDark, lang } = useTheme();
-  const { userType: sessionUserType, subRole, active_roles, governmentRole: storedGovernmentRole, businessRole, businessMembership, firmMembership, affiliation, isDemoBypass, country, practiceKind, staffRole, loading: userLoading, userId } = useUser();
+  const { userType: sessionUserType, subRole, active_roles, governmentRole: storedGovernmentRole, businessRole, businessMembership, firmMembership, affiliation, isDemoBypass, country, practiceKind, staffAccess, loading: userLoading, userId } = useUser();
   // Profile review E-10 (leftovers): the same government role as SharedSidebar —
   // the account's membership role when known, else the session's value.
   const governmentRole = useGovernmentMenuRole({ loading: userLoading, userType: sessionUserType, userId, governmentRole: storedGovernmentRole });
@@ -145,7 +145,7 @@ export function GlobalSearch() {
   const groups = getSidebarByUserType(userType, "full", subRole, active_roles ?? [],
     simId ? simId.governmentRole : governmentRole, menuRoles.businessRole,
     simId ? simId.affiliationRole : menuRoles.firmRole, isDemoBypass, country,
-    simId ? simId.practiceKind : practiceKind, staffRole,
+    simId ? simId.practiceKind : practiceKind, staffAccess,
     null, simId ? false : !!firmMembership,
   );
   const sessionGroups = withSessionMenuRules(groups, sessionAccessOf({ userType: sessionUserType, affiliation, businessRole, firmMembership, businessMembership }));

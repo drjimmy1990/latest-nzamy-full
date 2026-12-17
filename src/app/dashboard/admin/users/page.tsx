@@ -24,7 +24,7 @@ const USERS_COUNT: ArabicCountForms = {
 import { DB_USER_TYPES, isDbUserType, type DbUserType } from "@/lib/auth/userTypes";
 import { useUser } from "@/hooks/useUser";
 import { NO_EMAIL_LABEL_AR, realEmailOrNull } from "@/lib/auth/noEmail";
-import type { StaffRole } from "@/lib/auth/staffRoles";
+import type { StaffRole, StaffWho } from "@/lib/auth/staffRoles";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import { apiErrorText } from "@/lib/services/apiErrorText";
 import {
@@ -312,6 +312,7 @@ function UserRow({
   selected,
   onToggleSelect,
   staffRole,
+  staffAccess,
 }: {
   user: PlatformUser;
   isDark: boolean;
@@ -326,6 +327,7 @@ function UserRow({
    * readable yet — shows it; the server refuses a role that may not).
    */
   staffRole: StaffRole | null;
+  staffAccess: StaffWho;
 }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -334,9 +336,9 @@ function UserRow({
   // verifying needs verifications.decide, suspending users.suspend, a plan
   // change subscriptions.write (PATCH /api/v1/admin/users/[id] and the
   // subscription routes check the same actions).
-  const canVerify = staffMaySee(staffRole, "verifications.decide");
-  const canSuspend = staffMaySee(staffRole, "users.suspend");
-  const canChangePlan = staffMaySee(staffRole, "subscriptions.write");
+  const canVerify = staffMaySee(staffAccess, "verifications.decide");
+  const canSuspend = staffMaySee(staffAccess, "users.suspend");
+  const canChangePlan = staffMaySee(staffAccess, "subscriptions.write");
 
   const uStatus = statusOf(user);
   const role    = roleCfgFor(user);
@@ -541,7 +543,7 @@ function UserRow({
                     ? [{ label: "تعديل الخطة", icon: Crown, onClick: () => router.push(`/dashboard/admin/users/${user.id}?tab=subscription`) }]
                     : []),
                   // Owner ٢١٠: deleting a user is a super_admin action.
-                  ...(staffMaySee(staffRole, "users.delete")
+                  ...(staffMaySee(staffAccess, "users.delete")
                     ? [
                         // Owner L-27 labels (kept by v3, 12-11): what each does to the e-mail, mobile and licence.
                         { label: ADMIN_FREEZE_ACTION_AR, icon: Trash, danger: true, onClick: handleDelete },
@@ -579,9 +581,9 @@ export default function AdminUsersPage() {
   const { isDark } = useTheme();
   // Owner ٢١٠: read once here and handed to every row (each useUser() call
   // makes its own reads).
-  const { staffRole } = useUser();
+  const { staffRole, staffAccess } = useUser();
   // F-09: bulk verification is for a role that may decide verifications.
-  const canVerify = staffMaySee(staffRole, "verifications.decide");
+  const canVerify = staffMaySee(staffAccess, "verifications.decide");
   const [search, setSearch]         = useState("");
   const [roleFilter, setRoleFilter] = useState<ChipValue>("all");
   // «frozen» (owner L-27, kept by v3): an option of the same control; it sends frozen=1, not a status.
@@ -1090,7 +1092,7 @@ export default function AdminUsersPage() {
         {!loading && !error && users.map((u, i) => (
           <motion.div key={u.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
             <UserRow user={u} isDark={isDark} card={card} onUpdate={() => fetchUsers(1, false)}
-              selected={selected.has(u.id)} onToggleSelect={toggleSelect} staffRole={staffRole} />
+              selected={selected.has(u.id)} onToggleSelect={toggleSelect} staffRole={staffRole} staffAccess={staffAccess} />
           </motion.div>
         ))}
 

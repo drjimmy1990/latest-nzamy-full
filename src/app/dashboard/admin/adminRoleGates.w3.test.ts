@@ -20,9 +20,9 @@ const apiGate = (rel: string, action: string) =>
 
 test("users list: verify, suspend, plan change and bulk verify follow the route's action", () => {
   const src = read("users/page.tsx");
-  assert.match(src, /const canVerify = staffMaySee\(staffRole, "verifications\.decide"\);/);
-  assert.match(src, /const canSuspend = staffMaySee\(staffRole, "users\.suspend"\);/);
-  assert.match(src, /const canChangePlan = staffMaySee\(staffRole, "subscriptions\.write"\);/);
+  assert.match(src, /const canVerify = staffMaySee\(staffAccess, "verifications\.decide"\);/);
+  assert.match(src, /const canSuspend = staffMaySee\(staffAccess, "users\.suspend"\);/);
+  assert.match(src, /const canChangePlan = staffMaySee\(staffAccess, "subscriptions\.write"\);/);
   assert.match(src, /\{uStatus === "pending" && canVerify && \(\s*<button onClick=\{handleVerify\}/);
   assert.match(src, /\{canSuspend && uStatus !== "suspended"/);
   assert.match(src, /\{canSuspend && uStatus === "suspended" && \(\s*<button onClick=\{handleUnsuspend\}/);
@@ -30,7 +30,7 @@ test("users list: verify, suspend, plan change and bulk verify follow the route'
   assert.match(src, /\{canVerify && selected\.size > 0 && \(/);
   assert.match(src, /\{uStatus === "pending" && canVerify \? \(\s*<input type="checkbox"/);
   // the delete gate from Wave 1 stays
-  assert.match(src, /staffMaySee\(staffRole, "users\.delete"\)/);
+  assert.match(src, /staffMaySee\(staffAccess, "users\.delete"\)/);
 });
 
 test("users/[id]: demo, plan, verify, suspend, appeal, credits and type follow the route's action", () => {
@@ -42,7 +42,7 @@ test("users/[id]: demo, plan, verify, suspend, appeal, credits and type follow t
     ["canVerify", "verifications.decide"],
     ["canSuspend", "users.suspend"],
   ]) {
-    assert.ok(src.includes(`const ${name} = staffMaySee(staffRole, "${action}");`), `${name} ← ${action}`);
+    assert.ok(src.includes(`const ${name} = staffMaySee(staffAccess, "${action}");`), `${name} ← ${action}`);
   }
   assert.match(src, /\{canChangeType && U\.user_type !== "admin" && \(\s*<button onClick=\{handleDemoToggle\}/);
   assert.match(src, /\{canWritePlan && \(\s*<button onClick=\{\(\) => \{ setTab\("subscription"\); setChangingPlan\(true\); \}\}/);
@@ -61,7 +61,7 @@ test("users/[id]: demo, plan, verify, suspend, appeal, credits and type follow t
 
 test("offers: create, edit, save, pause and activate need settings.write", () => {
   const src = read("offers/page.tsx");
-  assert.match(src, /const canWrite = staffMaySee\(staffRole, "settings\.write"\);/);
+  assert.match(src, /const canWrite = staffMaySee\(staffAccess, "settings\.write"\);/);
   assert.match(src, /\{canWrite && data && !data\.migrationMissing \? \(/);
   assert.match(src, /\{canWrite && \(\s*<button type="button" disabled=\{busy\} onClick=\{\(\) => void save\(\)\}/);
   assert.match(src, /\{!canWrite \? null : o\.status === "active" \? \(/);
@@ -71,7 +71,7 @@ test("offers: create, edit, save, pause and activate need settings.write", () =>
 
 test("ai-usage: tool, model and graph writes need settings.write; «التفاصيل» too (F-22)", () => {
   const src = read("ai-usage/page.tsx");
-  assert.match(src, /const canWrite = staffMaySee\(staffRole, "settings\.write"\);/);
+  assert.match(src, /const canWrite = staffMaySee\(staffAccess, "settings\.write"\);/);
   assert.equal((src.match(/onClick=\{\(\) => save\(tools\)\}/g) ?? []).length, 2);
   // R7-1: both tools Save buttons also wait for a good read of ai_tools (toolsSaveBlocked).
   assert.match(src, /\{canWrite \? \(\s*<button disabled=\{toolsSaveBlocked\} onClick=\{\(\) => save\(tools\)\}/);
@@ -86,8 +86,8 @@ test("ai-usage: tool, model and graph writes need settings.write; «التفاص
 
 test("community moderation: the review switches need settings.write, decisions community.moderate", () => {
   const src = read("community/moderation/page.tsx");
-  assert.match(src, /const canSetReview = staffMaySee\(staffRole, "settings\.write"\);/);
-  assert.match(src, /const canModerate = staffMaySee\(staffRole, "community\.moderate"\);/);
+  assert.match(src, /const canSetReview = staffMaySee\(staffAccess, "settings\.write"\);/);
+  assert.match(src, /const canModerate = staffMaySee\(staffAccess, "community\.moderate"\);/);
   assert.match(src, /\{canSetReview && review !== null && \(/);
   assert.match(src, /\{canSetReview && ai !== null && ai\.enabled !== null && \(/);
   assert.match(src, /\) : !canModerate \? null : \(/);
@@ -96,15 +96,15 @@ test("community moderation: the review switches need settings.write, decisions c
 
 test("library tab: free/restricted needs settings.write, delete library.delete", () => {
   const src = read("tabs/LibraryTab.tsx");
-  assert.match(src, /const canSetFree = staffMaySee\(staffRole, "settings\.write"\);/);
-  assert.match(src, /const canDelete = staffMaySee\(staffRole, "library\.delete"\);/);
+  assert.match(src, /const canSetFree = staffMaySee\(staffAccess, "settings\.write"\);/);
+  assert.match(src, /const canDelete = staffMaySee\(staffAccess, "library\.delete"\);/);
   assert.match(src, /\{!canSetFree \? \(/);
   assert.match(src, /\{canDelete && \(\s*<button\s+onClick=\{\(\) => handleDelete\(e\.id, e\.category\)\}/);
 });
 
 test("marketplace orders: the market settings are read-only without settings.write", () => {
   const src = read("marketplace/orders/page.tsx");
-  assert.match(src, /const canWriteSettings = staffMaySee\(staffRole, "settings\.write"\);/);
+  assert.match(src, /const canWriteSettings = staffMaySee\(staffAccess, "settings\.write"\);/);
   assert.match(src, /<fieldset disabled=\{!canWriteSettings\}/);
   assert.match(src, /\{canWriteSettings \? \(\s*<button\s+type="button"\s+disabled=\{busy === "settings"\}/);
   apiGate("marketplace/settings/route.ts", "settings.write");

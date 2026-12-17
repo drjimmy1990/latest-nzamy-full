@@ -113,7 +113,7 @@ test("requireStaff: the marketing check runs only after the role decision allowe
   assert.match(branch, /marketingAccessGate\(/);
   assert.match(branch, /MARKETING_REQUIREMENTS_CODE/);
   // the other roles return exactly as before: one return of the role, no new I/O
-  assert.match(fn, /return \{ ok: true, userId, role: decision\.role \};/);
+  assert.match(fn, /return \{ ok: true, userId, role: decision\.role, access: decision\.access \};/);
   // requireAdmin hands the MFA facts on (additive), so nothing is read twice
   assert.match(ac, /mfa: \{ enrolled: [^}]*aal: [^}]*\}/);
 });

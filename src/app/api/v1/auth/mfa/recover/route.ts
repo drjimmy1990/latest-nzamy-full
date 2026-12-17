@@ -29,7 +29,7 @@ const UNAVAILABLE_AR = "تعذّر التحقق من رمز الاحتياط ا�
 export async function POST(req: NextRequest) {
   const caller = await readStaffMfaCaller();
   if (!caller.ok) return caller.response;
-  if (!caller.isStaff) return noStore({ error: NOT_STAFF_AR }, 403);
+  if (!caller.twoStep) return noStore({ error: NOT_STAFF_AR }, 403);
   if (!caller.enrolled) {
     return noStore({ error: "لا يوجد تطبيق مصادقة مفعّل على هذا الحساب، فلا حاجة لرمز احتياط." }, 409);
   }

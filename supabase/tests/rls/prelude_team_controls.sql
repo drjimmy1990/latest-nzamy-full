@@ -11,3 +11,9 @@ create table if not exists auth.mfa_factors (user_id uuid, factor_type text, sta
 alter table public.platform_staff drop constraint if exists platform_staff_role_check;
 alter table public.platform_staff drop constraint if exists platform_staff_staff_role_check;
 alter table public.profiles add column if not exists verified_at timestamptz;
+alter table public.admin_audit_events add column if not exists actor_type text;
+alter table public.admin_audit_events add column if not exists before_state jsonb;
+alter table public.admin_audit_events add column if not exists after_state jsonb;
+alter table public.admin_audit_events add column if not exists metadata jsonb;
+-- Production (20261019_30): the service role alone writes platform_staff.
+revoke insert, update, delete, truncate on public.platform_staff from public, anon, authenticated;

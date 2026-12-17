@@ -30,9 +30,9 @@ const fmt = (iso: string | null) => {
 };
 
 export default function LibraryLocksPanel({ isDark, card }: Props) {
-  const { staffRole } = useUser();
-  const canLift = staffMaySee(staffRole, "library.lock_lift");
-  const canCreate = staffMaySee(staffRole, "settings.write");
+  const { staffAccess } = useUser();
+  const canLift = staffMaySee(staffAccess, "library.lock_lift");
+  const canCreate = staffMaySee(staffAccess, "settings.write");
   const [state, setState] = useState<"open" | "all">("open");
   const [rows, setRows] = useState<LockDto[]>([]);
   const [loading, setLoading] = useState(true);

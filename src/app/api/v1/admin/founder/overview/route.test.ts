@@ -17,7 +17,7 @@ const PAGE = readFileSync(join(import.meta.dirname, "../../../../../dashboard/ad
 
 test("staff only, through the existing guard; the money and the sources need payments.read", () => {
   assert.match(code, /const gate = await requireStaff\("read"\);\s*if \(!gate\.ok\) return gate\.response;/);
-  assert.match(code, /const canSeeSales = staffMaySee\(gate\.role, "payments\.read"\);/);
+  assert.match(code, /const canSeeSales = staffMaySee\(gate\.access, "payments\.read"\);/);
   const gateAt = code.indexOf("if (canSeeSales) {");
   assert.ok(gateAt > 0 && code.indexOf("founderSaleStats(") > gateAt && code.indexOf('from("payment_webhook_events")') > gateAt);
   assert.match(code, /saleHidden: !canSeeSales,/);

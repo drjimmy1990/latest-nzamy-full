@@ -32,8 +32,8 @@ const fmt = (iso: string | null) => {
  * lock; the server decides either way.
  */
 export default function UserLibraryDevicesCard({ userId, isDark, card }: { userId: string; isDark: boolean; card: string }) {
-  const { staffRole } = useUser();
-  const canReset = staffMaySee(staffRole, "library.lock_lift");
+  const { staffAccess } = useUser();
+  const canReset = staffMaySee(staffAccess, "library.lock_lift");
   const [devices, setDevices] = useState<DeviceRow[]>([]);
   const [available, setAvailable] = useState(true);
   const [enabled, setEnabled] = useState(false);

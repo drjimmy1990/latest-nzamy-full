@@ -67,7 +67,7 @@ export async function marketStaffRecipients(admin: ServiceClient): Promise<strin
     const roles = await readStaffRolesOf(admin, ids);
     if (roles.status !== "ok") return roles.status === "table_missing" ? ids : [];
     return ids.filter((id) => {
-      return staffCan(roles.roles.get(id), "orders.manage");
+      return staffCan(roles.access.get(id), "orders.manage");
     });
   } catch {
     return [];

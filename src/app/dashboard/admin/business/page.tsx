@@ -108,8 +108,8 @@ export default function AdminBusinessProfilesPage() {
   const { isDark } = useTheme();
   const { features, updateCompanyFeatures } = useAdminSettings();
   // F-11 (audit 2026-12-10): the pricing link only for a role that may open it.
-  const { staffRole } = useUser();
-  const canEditPrices = adminHrefVisible("/dashboard/admin/pricing", staffRole);
+  const { staffAccess } = useUser();
+  const canEditPrices = adminHrefVisible("/dashboard/admin/pricing", staffAccess);
   const [search, setSearch] = useState("");
   const [companiesState, setCompaniesState] = useState<CompaniesState>({ status: "loading" });
   const [selectedId, setSelectedId] = useState<string | null>(null);

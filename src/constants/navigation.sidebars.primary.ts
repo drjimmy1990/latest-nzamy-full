@@ -1,6 +1,6 @@
 import type { SidebarGroup } from "./navigation.types";
 // Relative with `.ts` so `node --test` can load this chain (see navigation.sidebars.ts).
-import type { StaffRole } from "../lib/auth/staffRoles.ts";
+import type { StaffWho } from "../lib/auth/staffRoles.ts";
 import { filterNavGroupsByRole } from "../lib/auth/adminNavAccess.ts";
 import { ADMIN_NAV_SECTIONS } from "./adminNavItems.ts";
 
@@ -167,6 +167,6 @@ export const ADMIN_SIDEBAR: SidebarGroup[] = [
  * super_admin, and a null role (not readable in the browser — the server
  * still enforces), get every item; the personal /settings is never hidden.
  */
-export function adminSidebarForRole(role: StaffRole | null | undefined): SidebarGroup[] {
+export function adminSidebarForRole(role: StaffWho): SidebarGroup[] {
   return filterNavGroupsByRole(ADMIN_SIDEBAR, role);
 }

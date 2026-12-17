@@ -20,7 +20,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const gate = await requireStaff("payment_links.write");
   if (!gate.ok) return gate.response;
-  const refused = paymentLinksRoleRefusal(gate.role);
+  const refused = paymentLinksRoleRefusal(gate.access);
   if (refused) return NextResponse.json(refused.body, { status: refused.status });
   const { id } = await context.params;
   if (!UUID.test(id)) return NextResponse.json({ error: "الرابط غير موجود" }, { status: 404 });

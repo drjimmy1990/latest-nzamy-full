@@ -81,7 +81,7 @@ test("attachments/zip: the admin arm asks the shared check (not staffDecision 'r
 
 test("assertRole: MFA stays on the raw 'admin' type; the role list and the reported type come from roleGateOutcome", () => {
   const src = read("src/lib/auth/assertRole.ts");
-  const mfaAt = src.indexOf("if (rawUserType === 'admin') {\n    const mfa = await staffMfaGate(supabase, user);");
+  const mfaAt = src.indexOf("if (rawUserType === 'admin' || isTeamAccount(user)) {\n    const mfa = await staffMfaGate(supabase, user);");
   assert.ok(mfaAt > -1, "a marketing account (user_type admin) still meets the admin MFA rule on every route");
   const standingAt = src.indexOf("await platformStaffStandingOf(user.id, 'admin')");
   assert.ok(standingAt > mfaAt, "the role is read after the MFA gate, only for an admin");

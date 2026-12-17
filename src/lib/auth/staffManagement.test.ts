@@ -297,7 +297,7 @@ test("the team page: a selector for super admins only, the API's error text on r
 test("the users pages show the API's own refusal text, and hide delete from roles that may not", () => {
   const list = read("app/dashboard/admin/users/page.tsx");
   assert.ok(list.includes("apiErrorText("), "the list's actions surface the API's refusal");
-  assert.ok(list.includes('staffMaySee(staffRole, "users.delete")'), "no delete affordance for a role that may not");
+  assert.ok(list.includes('staffMaySee(staffAccess, "users.delete")'), "no delete affordance for a role that may not");
   const detail = read("app/dashboard/admin/users/[id]/page.tsx");
   assert.ok(detail.includes("apiErrorText("), "the detail page surfaces it too");
 });

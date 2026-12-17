@@ -2,6 +2,11 @@
  * staffMfa.ts — the pure rule behind mandatory two-step sign-in (TOTP) for
  * every admin/staff account (owner item 18, batch l7).
  *
+ * TEAM ACCOUNTS (owner package v9, OWN16-02: «إلزام كل حساب بتطبيق المصادقة»):
+ * the accounts linked on the team page, the team's lawyers included, carry
+ * app_metadata.nezamy_team (isTeamAccount below). They meet the same rule with
+ * the mode always "required", whatever ADMIN_MFA_ENFORCE says.
+ *
  * WHO IS STAFF: profiles.user_type = 'admin'. Every platform_staff role
  * (super_admin / operations / auditor, 20261019_30) sits on top of that
  * column, so one test covers them all.
@@ -47,13 +52,33 @@ export const MFA_REQUIRED_CODE = "mfa_required";
 export const MFA_ENROLLMENT_REQUIRED_CODE = "mfa_enrollment_required";
 
 export const MFA_REQUIRED_AR =
-  "لوحة الإدارة تتطلب التحقق بخطوتين: أدخل رمز تطبيق المصادقة لإكمال الدخول.";
+  "حسابك يتطلب التحقق بخطوتين: أدخل رمز تطبيق المصادقة لإكمال الدخول.";
 export const MFA_ENROLLMENT_REQUIRED_AR =
-  "لوحة الإدارة تتطلب تفعيل التحقق بخطوتين أولاً: فعّله من صفحة التحقق بخطوتين ثم أعد المحاولة.";
+  "حسابك يتطلب تفعيل التحقق بخطوتين أولاً: فعّله من صفحة التحقق بخطوتين ثم أعد المحاولة.";
 
 export function adminMfaMode(env: Record<string, string | undefined>): AdminMfaMode {
   const raw = (env[ADMIN_MFA_ENFORCE_ENV] ?? "").trim().toLowerCase();
   return raw === "required" || raw === "on" ? "required" : "rollout";
+}
+
+/** app_metadata key public.team_control_change() sets on a linked account (20270118_20). */
+export const TEAM_ACCOUNT_FLAG = "nezamy_team";
+
+/**
+ * An account of Nezamy's own team. Read from the user GoTrue returned:
+ * app_metadata is written by the server only, never by the account holder.
+ */
+export function isTeamAccount(user: { app_metadata?: unknown } | null | undefined): boolean {
+  const meta = user?.app_metadata;
+  return typeof meta === "object" && meta !== null && (meta as Record<string, unknown>)[TEAM_ACCOUNT_FLAG] === true;
+}
+
+/** The mode for this account: a team account always needs the app; any other staff account, the env switch. */
+export function twoStepModeFor(
+  user: { app_metadata?: unknown } | null | undefined,
+  env: Record<string, string | undefined>,
+): AdminMfaMode {
+  return isTeamAccount(user) ? "required" : adminMfaMode(env);
 }
 
 export type Aal = "aal1" | "aal2" | null;
