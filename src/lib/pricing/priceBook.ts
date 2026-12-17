@@ -172,6 +172,16 @@ export interface BookEntry {
    * prices it only through catalog.quoteLawsOffer with the stage it read.
    */
   readonly stagePrices?: Readonly<Record<LawsOfferPaidStage, number>>;
+  /**
+   * Owner v9, 16 Dec 2026 (file 10 §2–3): a FOUNDER PLAN — sold for one year
+   * with a numbered seat of this campaign (20270119_10), never without one.
+   * The plan it activates is `grantsPlan`, so the account holds exactly what a
+   * paid order of that plan gives; the seat brings the status. Only the two
+   * founder plans have both fields (isFounderPlan).
+   */
+  readonly founderCampaign?: string;
+  /** The `subscription_plans` id the order activates when it is not the entry's own id. */
+  readonly grantsPlan?: string;
 }
 
 /** The library half of a bundle cycle: the library plan it grants and for how many days. */
@@ -330,6 +340,24 @@ function membership(id: string, labelAr: string, sar: number, buyers: readonly s
 }
 
 /**
+ * A founder plan (owner v9, 16 Dec 2026): one yearly price, one campaign of
+ * seats, and the plan its order activates. Every generic plan path (free-plan
+ * codes, the coupon product picker, a tier grant) leaves it out through
+ * isFounderPlan: without a seat it must never be granted.
+ */
+function founderPlan(
+  id: string,
+  labelAr: string,
+  yearly: number,
+  tier: ServerTierLiteral,
+  buyers: readonly string[],
+  grantsPlan: string,
+): BookEntry {
+  const base = plan(id, labelAr, { yearly }, tier, buyers);
+  return freezeEntry({ ...base, prices: { ...base.prices }, buyers: [...buyers], founderCampaign: id, grantsPlan });
+}
+
+/**
  * The book. The professionals' MONTHLY cycle is retired (the owner confirmed
  * on 26 Oct 2026 that the 399 monthly plan is cancelled; professionals never
  * pay monthly — pricing doc §2 rule 1): checkout refuses it (410), while
@@ -359,7 +387,11 @@ function membership(id: string, labelAr: string, sar: number, buyers: readonly s
  * lawyers only (advocates only since 20261122_10). Its window (18 Nov → 17 Dec
  * 2026, Riyadh days, 20261122_10) and its 1,096 seats are
  * enforced at checkout and in SQL (founder_reserve_seat), not by a launch
- * price here. There is no client or business founder plan.
+ * price here. Owner v9, 16 Dec 2026 (file 10 §2–3) adds the CLIENT founder
+ * plan (296, individuals, 496 seats: one year of ind-ai) and the COMPANY
+ * founder plan (21,096, company accounts, 9 seats: one year of the
+ * professional company plan biz-sm-pro, listed at 24,988); their seats,
+ * window and pause live in SQL per campaign (20270119_10), never here.
  * Owner package of 1 Nov 2026 (§6.2.1, q329 — Wave 1 task 5): individuals
  * buy yearly only. ind-ai is sold yearly at 365 before VAT (owner, 13 Dec 2026), with no launch price;
  * ind-preventive and ind-litigation are retired in every cycle.
@@ -377,8 +409,9 @@ function membership(id: string, labelAr: string, sar: number, buyers: readonly s
  *     like lawyer-pro, plus the matching library pass (lib-q1 90 days /
  *     lib-q2 180 / lib-annual 365) with that pass's library-assistant points.
  *   The old bundle prices of 25 Oct (1,990 / 3,790 / 6,990) are void.
- * Still waiting: consultant-independent (the consultant row of l14), the 365
- * legal-protection plan and its 496-seat founder offer (٤٢٠, «قريباً»).
+ * Still waiting: consultant-independent (the consultant row of l14). The
+ * 496-seat founder offer it once waited for is the client founder plan above
+ * (owner v9, 16 Dec 2026), on the smart plan and not on a separate one.
  */
 export const PRICE_BOOK: Readonly<Record<string, BookEntry>> = Object.freeze({
   "lawyer-pro": plan(
@@ -473,6 +506,9 @@ export const PRICE_BOOK: Readonly<Record<string, BookEntry>> = Object.freeze({
   "topup-5000": topup("topup-5000", "شحن ٥٬٠٠٠ (٥٬٠٠٠ نقطة)", 5000, 5000, 12, PROFESSIONAL_BUYERS),
   "topup-10000": topup("topup-10000", "شحن ١٠٬٠٠٠ (١٠٬٠٠٠ نقطة)", 10000, 10000, 12, PROFESSIONAL_BUYERS),
   "lawyer-founder-2026": membership("lawyer-founder-2026", "باقة المحامي المؤسس", 2996, ["lawyer"]),
+  // Owner v9, 16 Dec 2026 (file 10 §2–3): before VAT, one year, one seat each.
+  "client-founder-2026": founderPlan("client-founder-2026", "باقة العميل المؤسس — نظامي", 296, "ai", ["individual"], "ind-ai"),
+  "business-founder-2026": founderPlan("business-founder-2026", "باقة الشركة المؤسسة — نظامي", 21096, "pro", ["corporate"], "biz-sm-pro"),
   // Batch l28 Track O (owner package 6 Dec 2026 §٥ + his 3-stage spec): the
   // /laws-offer welcome month once its free stage ends — 150 SAR before VAT
   // from day 10 to day 40 after the stored start, then 300 for good. The same
@@ -501,6 +537,13 @@ export function bookEntry(id: string, book: Readonly<Record<string, BookEntry>> 
 /** True while the entry is on sale: not retired, not coming soon, and some billing still sold. */
 export function isOnSale(entry: BookEntry): boolean {
   return !entry.retired && !entry.comingSoon && offeredBillings(entry).length > 0;
+}
+
+/** A founder plan (client / company): sold only with a seat of its campaign. The lawyer membership is not one. */
+export function isFounderPlan(
+  item: { readonly founderCampaign?: string } | null | undefined,
+): boolean {
+  return typeof item?.founderCampaign === "string" && item.founderCampaign !== "";
 }
 
 /**

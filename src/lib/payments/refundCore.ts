@@ -6,7 +6,9 @@ import { releaseCouponUsage } from "./couponServer.ts";
 import { cleanOverrideReason, needsOverride, OVERRIDE_REQUIRED_AR, refundEligibility } from "./refundEligibility.ts";
 import { readRefundEvidence } from "./refundEvidence.ts";
 import { buildAdminAuditRow } from "../auth/adminAuditRow.ts";
-interface RefundRow { id: string; user_id: string | null; merchant: string; kind: string; status: string; total_halalas: number; paid_at: string | null; fulfilled_at: string | null; moyasar_payment_id: string | null; live: boolean | null; metadata: Record<string, unknown> }
+import { isFounderPlanCampaignId } from "../membership/founderCampaigns.ts";
+import { syncFounderContinuity } from "../membership/founderPlanContinuity.ts";
+interface RefundRow { id: string; user_id: string | null; merchant: string; kind: string; item_id?: string | null; status: string; total_halalas: number; paid_at: string | null; fulfilled_at: string | null; moyasar_payment_id: string | null; live: boolean | null; metadata: Record<string, unknown> }
 interface RefundJob { token: string; state: string; method: "void" | "refund"; actor_id: string }
 export interface RefundDeps {
   admin: SupabaseClient;
@@ -154,7 +156,7 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     // after it could never be retried. An error here leaves the order paid with
     // the claim in place: the retry skips the gateway (already reversed),
     // revokes ('none' the second time) and finishes.
-    if (isMembership) {
+    if (isMembership || isFounderPlanCampaignId(order.item_id)) {
       const revoked = await deps.admin.rpc("founder_revoke", { p_order: order.id, p_reason: "refund" });
       if (revoked.error) return unavailable();
     }
@@ -177,6 +179,8 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     if (order.user_id && order.kind === "plan") {
       try { await deps.syncTier(order.user_id, finished.data.tier ?? "free"); }
       catch { console.error("[refund] tier metadata sync failed:", order.id); }
+      // release 30: a refunded renewal takes the founder status back to the year still paid
+      await syncFounderContinuity(deps.admin, order.user_id);
     }
     if (order.user_id && !finished.data.duplicate) {
       try { await deps.notify(order.user_id); }

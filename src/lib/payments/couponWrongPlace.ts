@@ -31,7 +31,7 @@
  */
 
 import { PAYABLE_ITEMS, type Billing } from "./catalog.ts";
-import { couponProducts, SERVICES_SCOPE, storedScope } from "./couponProducts.ts";
+import { couponProducts, scopeLabelAr, SERVICES_SCOPE, storedScope } from "./couponProducts.ts";
 import { checkoutHref } from "./checkoutView.ts";
 import { COUPON_NOT_FOR_ITEM_AR, type CouponRow } from "./couponRules.ts";
 import { grantablePlan, isLibraryDaysCouponType } from "./couponGrantRules.ts";
@@ -146,9 +146,7 @@ export function discountCodePlace(row: ScopeRow): { labelAr: string; href: strin
     const items = couponProducts.filter(p => scope.includes(p.id) && !excluded.has(p.kind));
     if (!items.length) return service ? DISCOUNT_KIND_PLACES.service : null;
     if (!row.code) return null;
-    const names = [...new Set(items.map(p => p.labelAr))];
-    if (service) names.push(DISCOUNT_KIND_PLACES.service.labelAr);
-    return { labelAr: names.length > 3 ? "المنتجات المحددة للكود" : names.join("، "), href: "/redeem?code=" + encodeURIComponent(row.code) };
+    return { labelAr: scopeLabelAr(items, service), href: "/redeem?code=" + encodeURIComponent(row.code) };
   }
   const open = (Object.keys(DISCOUNT_KIND_PLACES) as Array<keyof typeof DISCOUNT_KIND_PLACES>).filter((k) => !excluded.has(k));
   return open.length === 1 ? DISCOUNT_KIND_PLACES[open[0]] : null;

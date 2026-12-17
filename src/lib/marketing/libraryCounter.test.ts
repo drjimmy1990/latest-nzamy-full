@@ -8,6 +8,7 @@
  */
 
 import { test } from "node:test";
+import { toStaffAccess } from "../auth/staffRoles.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -148,15 +149,22 @@ test("M2/l23: /founder has no separate founder band; the hero meter's seat line 
 
 // l21 fixer (correctness L4). NEGATIVE CONTROL (run, FAILED as expected): the
 // `adminSettingVisible` skip removed from the settings GET → this fails.
-test("L4: the counter settings never leave GET /api/v1/admin/settings for a role but super_admin", () => {
+// Release 30 (L6; owner v9 OWN16-02, 16 Dec 2026): the counter's own route takes
+// settings.write in the library area, which the super admin may give a member by
+// name; that member reads the two rows here as well.
+test("L4: the counter settings leave GET /api/v1/admin/settings only for who may edit them", () => {
   for (const key of ["library_counter", "founder_counter"]) {
     assert.equal(adminSettingVisible(key, "super_admin"), true, key);
-    for (const role of ["partner_ops", "operations", "auditor", null, undefined]) assert.equal(adminSettingVisible(key, role), false, `${key} ${String(role)}`);
+    for (const role of ["partner_ops", "operations", "auditor", null, undefined] as const) assert.equal(adminSettingVisible(key, role), false, `${key} ${String(role)}`);
   }
+  const given = toStaffAccess("operations", ["settings.write"], []);
+  assert.equal(adminSettingVisible("library_counter", given), true, "given «الإعدادات» by name");
+  assert.equal(adminSettingVisible("library_counter", toStaffAccess("partner_ops", ["settings.write"], [])), false, "still outside the library area");
+  assert.equal(adminSettingVisible("library_counter", toStaffAccess("operations", ["settings.write"], ["library.admin"])), false, "the library was taken from him");
   assert.equal(adminSettingVisible("points_enforcement", "auditor"), true, "other settings unchanged");
   const route = codeOnly(read("app/api/v1/admin/settings/route.ts"));
   const get = route.slice(route.indexOf("export async function GET()"), route.indexOf("export async function PATCH"));
-  assert.ok(get.includes("if (!adminSettingVisible(row.key as string, gate.role)) continue;"));
+  assert.ok(get.includes("if (!adminSettingVisible(row.key as string, gate.access)) continue;"));
 });
 
 // ── l26 (review): ONE cached reader of library_counter_public() per process ──

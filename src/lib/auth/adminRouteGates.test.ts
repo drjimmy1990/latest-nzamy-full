@@ -372,6 +372,12 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "users/[id]/account-type/route.ts", method: "POST", action: "users.change_type", logs: 0 },
   // The RPC records the audit event in the same transaction as confirmation.
   { file: "users/[id]/verify-phone/route.ts", method: "POST", action: "staff.manage", logs: 0 },
+  // release 30 (owner v9 OWN15-02): the account's role in the team, from its own page
+  { file: "users/[id]/staff-role/route.ts", method: "PATCH", action: "staff.manage", logs: 1 },
+  // r30 M3: a lost authenticator; staff_authenticator_reset (20270119_51) writes the audit row in its own transaction
+  { file: "users/[id]/authenticator/route.ts", method: "POST", action: "staff.manage", logs: 0 },
+  // r30 OWN16-23: an entity's verified legal department; entity_full_answers_set (20270119_55) writes the audit row itself
+  { file: "users/[id]/full-answers/route.ts", method: "POST", action: "verifications.decide", logs: 0 },
   { file: "receipts/route.ts", method: "POST", action: "orders.manage", logs: 1 },
   { file: "tickets/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
   { file: "tickets/[id]/route.ts", method: "PATCH", action: "tickets.manage", logs: 1 },
@@ -387,6 +393,11 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "founder/orders/[id]/activate/route.ts", method: "POST", action: "settings.write", logs: 1 },
   // l7 decision 3: «تحرير المقاعد التجريبية» (founder_revoke per test seat, one audit row)
   { file: "founder/test-seats/route.ts", method: "POST", action: "settings.write", logs: 1 },
+  // r30 (owner v9, 16 Dec 2026): the client / company founder campaigns' pause, seats and dates
+  { file: "founder/plans/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
+  // settings.write AND role super_admin (founderPlansAdmin.test.ts); the database functions write the audit row themselves (20270119_10)
+  { file: "founder/plans/manual/route.ts", method: "POST", action: "settings.write", logs: 0 },
+  { file: "founder/plans/manual/route.ts", method: "DELETE", action: "settings.write", logs: 0 },
   // S6-T7 (R18): an admin edits one client-catalogue price row (one audited update)
   { file: "pricing-catalog/[serviceId]/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   // Legal GraphRAG admin controls: switch_model, trigger_sync, set_feqh_vectors (3 audited arms)
@@ -394,6 +405,9 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l8 (owner item 5): offers — create, and edit / «إيقاف فوري» (one audit row each)
   { file: "offers/route.ts", method: "POST", action: "settings.write", logs: 1 },
   { file: "offers/[id]/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
+  // owner v9 OWN16-04: a grant to chosen accounts — settings.write, then the grant's own action (targetedOffers.test.ts);
+  // offer_targeted_create writes one audit row per account in its own transaction (20270119_30)
+  { file: "offers/targeted/route.ts", method: "POST", action: "settings.write", logs: 0 },
   // l9 testinfra (owner file 19 §1ج): move a test account to a batch; «مسح دفعة الاختبار» (super admin + fresh TOTP)
   { file: "test-batches/route.ts", method: "POST", action: "settings.write", logs: 1 },
   { file: "test-batches/purge/route.ts", method: "POST", action: "users.delete", logs: 1 },
@@ -874,6 +888,7 @@ test("l21 TC-17: partner_ops is refused (403) on every route the owner forbids",
     ["credits/route.ts", "POST"],
     ["payments/orders/[id]/refund/route.ts", "POST"], ["payments/orders/[id]/credit-note/route.ts", "POST"],
     ["team-controls/route.ts", "POST"], ["teams/route.ts", "POST"], ["teams/route.ts", "PATCH"], ["teams/permissions/route.ts", "PUT"],
+    ["users/[id]/authenticator/route.ts", "POST"],
     ["settings/route.ts", "PATCH"], ["pricing-catalog/[serviceId]/route.ts", "PATCH"], ["offers/route.ts", "POST"],
     ["users/[id]/route.ts", "DELETE"], ["account-bans/[id]/lift/route.ts", "POST"], ["users/[id]/account-type/route.ts", "POST"], ["users/[id]/demo/route.ts", "PATCH"],
     ["broadcasts/route.ts", "POST"], ["broadcasts/[id]/route.ts", "PATCH"], ["journal/issues/route.ts", "POST"],

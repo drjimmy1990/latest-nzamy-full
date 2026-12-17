@@ -64,7 +64,7 @@ import {
 } from "./retrieval.ts";
 import type { AiFile, FileRules, FilesCheck } from "./aiFiles.ts";
 import type { FilesFactsResult } from "./filesFacts.ts";
-import { answerPresentationFor } from "./answerPresentation.ts";
+import { answerPresentationFor, workflowRoleFor, type AnswerPresentation } from "./answerPresentation.ts";
 import { needsPracticalRewrite } from "./practicalAnswer.ts";
 import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, unsupportedCitation } from "./draftingSources.ts";
 import { attachmentText } from "./fileTextServe.ts";
@@ -171,6 +171,11 @@ export interface RunActor {
   freeQuestionTool?: string;
   /** True for a consultant who is an active member of a firm (see ToolCaller.firmMember). */
   firmMember?: boolean;
+  /**
+   * OWN16-23 (release 30): the level the route read for this viewer, the team's mark on
+   * his entity included (presentationForViewer). Absent → his account type alone.
+   */
+  presentation?: AnswerPresentation;
 }
 
 export interface StartRunDeps {
@@ -1664,6 +1669,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   // package only — never ai_runs.input. Unreadable or empty → none sent, and the
   // workflow's own stand-ins run and say so in the lawyer's notes.
   const v2Extras = spec.id === SAYEGH_V2_TOOL ? promptsPackage(await readActivePrompts(admin, SAYEGH_V2_TOOL)) : null;
+  const presentation = actor.presentation ?? answerPresentationFor(actor.userType);
   const pkg = {
     v: 1,
     run_id: run.run_id,
@@ -1677,7 +1683,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     actor: {
       // Owner v9 (16 Dec 2026): the workflow writes for a practical reader on this word, so every
       // account that gets the practical answer carries it, whatever its own type.
-      role: answerPresentationFor(actor.userType) === "practical" ? "individual" : actor.userType,
+      role: workflowRoleFor(actor.userType, presentation),
       practice_kind: actor.practiceKind,
       display_name: spec.sendsDisplayName ? actor.displayName : null,
     },
@@ -1726,7 +1732,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     value.status === "succeeded" && isPlainObject(value.output) && typeof value.output.answer === "string" &&
     needsPracticalRewrite(value.output.answer, pkgSources);
   if ((spec.id === "quick-answer" || spec.id === "floating") &&
-      answerPresentationFor(actor.userType) === "practical" && needsRewrite(finalResult)) {
+      presentation === "practical" && needsRewrite(finalResult)) {
     // One regeneration inside this charged run; never send the copied answer back.
     const remaining = deadline.getTime() - (deps.now?.() ?? new Date()).getTime();
     const budget = Math.min(remaining - POLLED_DEADLINE_MARGIN_MS,

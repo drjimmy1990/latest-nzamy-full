@@ -85,9 +85,11 @@ import { orderLabelWithPointsAr, resolveItem, type PayableItem } from "./catalog
 import { grantPurchase, type GrantPurchaseDeps, type RefundReason } from "./grantPurchase.ts";
 import { recordCouponUsage } from "./couponServer.ts";
 import { grantedTopupPoints } from "./topupBonus.ts";
+import { founderPlanStatusAr, isFounderPlanCampaignId } from "../membership/founderCampaigns.ts";
 import {
   FOUNDER_PENDING_REASON,
   LICENCE_PENDING_REASON,
+  LICENCE_REJECTED_REASON,
   fulfilmentNoticeAr,
   fulfillDecision,
   isMissingPaymentsObject,
@@ -218,15 +220,23 @@ const FOUNDER_REFUND_WHY_AR: Readonly<Record<RefundReason, string>> = {
   seat_unavailable: "اكتملت مقاعد المؤسسين قبل تأكيد الدفع",
   not_verified: "رخصة المحامي غير موثّقة عند تأكيد الدفع",
   already_member: "المشتري عضو مؤسس بالفعل بعملية أخرى",
+  // release 30: the client / company founder plans
+  not_eligible: "نوع الحساب لا يطابق الباقة المؤسسة",
+  higher_plan: "لدى المشتري باقة أعلى سارية، فلم تُستبدل",
   // l28 fix round 1 (review I2b)
   laws_offer_claimed: "سبق أن حصل المحامي على العرض الترحيبي (مجاناً أو بدفعة أخرى)، فلم يُمنح بهذه الدفعة شيء",
 };
 
 /** The alert's title: the founder's, or (l28) the welcome offer's own. */
-const REFUND_TITLE_AR = (reason: RefundReason): string =>
+const REFUND_TITLE_AR = (reason: RefundReason, itemId: string): string =>
   reason === "laws_offer_claimed"
     ? "دفعة العرض الترحيبي للمكتبة لم تمنح شيئاً — يلزم استرداد"
-    : "عضوية مؤسس مدفوعة لم تُفعَّل — يلزم استرداد";
+    : isFounderPlanCampaignId(itemId)
+      ? "باقة مؤسس مدفوعة لم تُفعَّل — يلزم استرداد"
+      : "عضوية مؤسس مدفوعة لم تُفعَّل — يلزم استرداد";
+/** An order that holds a founder seat: the lawyer's membership, or a client / company founder plan (release 30). */
+const takesFounderSeat = (order: Pick<OrderRow, "kind" | "item_id">): boolean =>
+  order.kind === "membership" || isFounderPlanCampaignId(order.item_id);
 
 const missingLogged = new Set<string>();
 
@@ -295,7 +305,7 @@ async function alertAdminsFounderRefund(
   const receipt = receiptNumber ? ` رقم الإيصال: ${receiptNumber}.` : "";
   try {
     await deps.notifyAdmins({
-      title: REFUND_TITLE_AR(reason),
+      title: REFUND_TITLE_AR(reason, order.item_id),
       body: `${FOUNDER_REFUND_WHY_AR[reason]} (${reason}). الطلب ${order.id}.${receipt}`,
       href: ADMIN_ORDERS_HREF,
     });
@@ -475,7 +485,7 @@ async function finish(
   // R18: a membership refund case that a later call activated (seat freed,
   // licence verified) is no longer a refund review — cleared before the stamp.
   if (
-    order.kind === "membership" &&
+    takesFounderSeat(order) &&
     !granted.alreadyEntitled &&
     order.metadata?.already_entitled === true &&
     !(await mergeOrderMetadata(admin, order.id, { already_entitled: false }))
@@ -505,6 +515,7 @@ async function finish(
     alreadyEntitled: granted.alreadyEntitled,
     founderPending: granted.founderPending === true,
     lawsOfferClaimed: granted.refundReason === "laws_offer_claimed",
+    founderStatusAr: founderPlanStatusAr(order.item_id),
   });
   await deps.notify({ userId: order.user_id, title: notice.title, body: notice.body, href: notice.href });
   // The one analytics call on the payment path: after the stamp (so once,
@@ -606,7 +617,8 @@ async function holdForLicence(
         // best-effort
       }
     }
-    return { outcome: "already_done", reason: "already_entitled", receiptNumber };
+    // review L-3 (release 30): told that his licence is the reason, not «your plan covers it»
+    return { outcome: "already_done", reason: LICENCE_REJECTED_REASON, receiptNumber };
   }
   await reportHeldPurchase(deps, order, item);
   return { outcome: "granted", reason: LICENCE_PENDING_REASON, receiptNumber };
@@ -673,7 +685,9 @@ async function run(deps: FulfilDeps, input: FulfillOrderInput): Promise<FulfillR
     // what the first one saw: a kept plan awaiting a refund review, or a refund.
     const reason =
       order.metadata?.already_entitled === true
-        ? "already_entitled"
+        ? order.kind === "plan" && (order.metadata?.licence_rejected === true || order.metadata?.licence_review === true)
+          ? LICENCE_REJECTED_REASON
+          : "already_entitled"
         : order.status === "refunded"
           ? "order_refunded"
           : order.kind === "membership" && order.metadata?.founder === "pending_verification"
@@ -715,7 +729,7 @@ async function run(deps: FulfilDeps, input: FulfillOrderInput): Promise<FulfillR
   }
 
   if (decision === "already_done") {
-    if (order.kind === "membership" && DEAD_STATUSES.has(order.status)) await releaseFounderSeatOf(deps, order.id);
+    if (takesFounderSeat(order) && DEAD_STATUSES.has(order.status)) await releaseFounderSeatOf(deps, order.id);
     // a declined order stays declined: the payer coming back again sees the failure
     if (order.status === "failed") return { outcome: "failed", reason: order.failure_message ?? "payment_failed" };
     return { outcome: "already_done", reason: `order_${order.status}`, receiptNumber: order.receipt_number };
@@ -754,7 +768,7 @@ async function run(deps: FulfilDeps, input: FulfillOrderInput): Promise<FulfillR
     // seat at once (founder_release_order never frees a paid order's seat).
     // Best-effort, only after the failure is recorded; the payer's answer is
     // the same whatever the release does.
-    if (order.kind === "membership") await releaseFounderSeatOf(deps, order.id);
+    if (takesFounderSeat(order)) await releaseFounderSeatOf(deps, order.id);
     return { outcome: "failed", reason: message ?? "payment_failed" };
   }
 

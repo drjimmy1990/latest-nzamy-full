@@ -3,7 +3,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { PAYABLE_ITEMS } from "@/lib/payments/catalog";
-import { OFFER_COLUMNS, offerInputToColumns } from "@/lib/offers/offerRules";
+import { OFFER_COLUMNS, OFFER_VALUE_REFUSED_AR, offerInputToColumns } from "@/lib/offers/offerRules";
 import { adminOffers, isMissingTable } from "@/lib/offers/offersServer";
 
 /**
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
       if (isMissingTable(error.code)) {
         return NextResponse.json({ error: "نظام العروض غير مفعّل بعد (لم يُنفَّذ ملف SQL 20261128_50)." }, { status: 503 });
       }
-      if (error.code === "23514") return NextResponse.json({ error: "قيمة غير مقبولة في أحد الحقول." }, { status: 400 });
+      if (error.code === "23514") return NextResponse.json({ error: OFFER_VALUE_REFUSED_AR }, { status: 400 });
       console.error("[admin/offers POST] insert failed:", error.code, error.message);
       return NextResponse.json({ error: "تعذّر حفظ العرض." }, { status: 500 });
     }

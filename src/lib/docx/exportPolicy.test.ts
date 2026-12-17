@@ -15,7 +15,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { consultAnswerBlocks, letterDraftBlocks } from "../../app/ai/legal-opinion/_components/aiOpinion.ts";
 import { contractBlocks } from "../../app/ai/contract-drafter/_components/contractDraft.ts";
 import { pleadingBlocks } from "../../components/draft/legalDraft.ts";
-import { documentParagraphs, exportableBlocks, letterheadScopesFor, waitUntil } from "./exportPolicy.ts";
+import { documentParagraphs, exportableBlocks, letterheadScopesFor, uploadedPdfChoice, waitUntil } from "./exportPolicy.ts";
 import { buildLetterheadDocx } from "./letterheadDocx.ts";
 import { assertPackageOpens } from "./packageCheck.testkit.ts";
 
@@ -70,7 +70,7 @@ test("waitUntil: resolves true when ready, false at the deadline, and never hang
 });
 
 const firmOwner = (role: string): BrandingOwner => ({ scope: "firm", ownerId: FIRM, firmRole: role, permissions: letterheadPermissionsFor("firm", { isOwner: false, role }) });
-const vault = (over: Partial<VaultForPrint> = {}): VaultForPrint => ({ denied: false, row: { logo_path: LOGO } as VaultRow, docxPath: DOCX, hasPdf: false, error: null, ...over });
+const vault = (over: Partial<VaultForPrint> = {}): VaultForPrint => ({ denied: false, row: { logo_path: LOGO } as VaultRow, docxPath: DOCX, hasPdf: false, pdf: null, error: null, ...over });
 
 function files(answer: VaultForPrint, bytes: Uint8Array | null = PNG) {
   const downloads: string[] = [];
@@ -81,10 +81,48 @@ function files(answer: VaultForPrint, bytes: Uint8Array | null = PNG) {
   return { deps, downloads };
 }
 
-test("parseExportKind takes two values, never a path", () => {
-  assert.equal(parseExportKind("logo"), "logo");
-  assert.equal(parseExportKind("letterhead_docx"), "letterhead_docx");
-  for (const bad of ["stamp", "signature", "letterhead_pdf", "../x", "", null]) assert.equal(parseExportKind(bad), null);
+test("parseExportKind takes three values, never a path", () => {
+  // W-11 (owner v9, 16 Dec 2026): the PDF letterhead too — the margins form previews it
+  for (const kind of ["logo", "letterhead_docx", "letterhead_pdf"]) assert.equal(parseExportKind(kind), kind);
+  for (const bad of ["stamp", "signature", "../x", "", null]) assert.equal(parseExportKind(bad), null);
+});
+
+test("W-11 export-file: the PDF letterhead goes to the holder only, from his own folder", async () => {
+  const path = DOCX.replace("letterhead-docx", "letterhead-pdf").replace(".docx", ".pdf");
+  const { deps, downloads } = files(vault({ hasPdf: true, pdf: { path, margins: null } }));
+  const out = await exportFileAnswer(firmOwner("office_admin"), "letterhead_pdf", deps);
+  assert.ok(out.status === 200 && out.contentType === "application/pdf");
+  assert.deepEqual(downloads, [`branding-files:${path}`]);
+  const none = files(vault());
+  assert.equal((await exportFileAnswer(firmOwner("office_admin"), "letterhead_pdf", none.deps)).status, 404);
+  const denied = files(vault({ denied: true, row: null, pdf: null }));
+  assert.equal((await exportFileAnswer(firmOwner("lawyer"), "letterhead_pdf", denied.deps)).status, 403);
+  assert.deepEqual([...none.downloads, ...denied.downloads], []);
+});
+
+test("W-11: what the PDF button writes on, and the sentence beside it", () => {
+  const margins = { topMm: 45, bottomMm: 25 };
+  assert.deepEqual(uploadedPdfChoice(null), { use: "identity", note: null });
+  assert.deepEqual(uploadedPdfChoice(undefined), { use: "identity", note: null });
+  const unset = uploadedPdfChoice({ margins: null, ready: true });
+  assert.ok(unset.use === "identity" && /هوامش/.test(unset.note!) && /ترويسة الهوية/.test(unset.note!));
+  const off = uploadedPdfChoice({ margins, ready: false });
+  assert.ok(off.use === "identity" && /غير متاح الآن/.test(off.note!));
+  const on = uploadedPdfChoice({ margins, ready: true });
+  assert.equal(on.use, "uploaded");
+  assert.match(on.note!, /٤٫٥ سم أعلى و٢٫٥ سم أسفل/);
+  assert.match(on.note!, /Word/, "Word cannot carry a PDF page, and the note says so");
+  assert.match(on.note!, /ولا يُحفظ/, "the text goes to the server for this file only, and is not kept");
+});
+
+test("W-11: the bar writes on the uploaded letterhead when it can, and keeps the header print when it cannot", () => {
+  const bar = read("src/components/letterhead/LetterheadExportBar.tsx");
+  assert.ok(bar.includes("uploadedPdfChoice(data?.letterheadPdf)"));
+  assert.ok(bar.includes('import("./letterheadPdfKit")') && !/^import .*letterheadPdfKit/m.test(bar));
+  assert.ok(bar.includes("blocks: safe, filename }"), "the cleaned blocks, as every export");
+  assert.match(bar, /\(!uploaded \|\| pdfFailed\) && \(\s*<button type="button" onClick=\{\(\) => setPrintRun/, "a failed file brings the header print back");
+  const kit = read("src/components/letterhead/letterheadPdfKit.ts");
+  assert.ok(kit.includes("/api/v1/branding/letterhead-pdf") && kit.includes("AbortSignal.timeout("));
 });
 
 test("export-file: without print → 403 and no download at all", async () => {
@@ -173,6 +211,8 @@ const EXPORT_SOURCES = [
   "src/components/letterhead/exportKit.ts",
   "src/components/letterhead/LetterheadExportBar.tsx",
   "src/components/letterhead/LetterheadPrintDocument.tsx",
+  "src/components/letterhead/letterheadPdfKit.ts",
+  "src/lib/branding/letterheadPdfExport.ts",
 ];
 
 test("an export never charges points and never logs: no AI run, no points, no console, no body sent", () => {
@@ -282,6 +322,17 @@ test("the three live tools offer the letterhead through the result bar, and keep
   assert.ok(read("src/app/ai/contract-drafter/page.tsx").includes("aiDraft={{ citations: draft.citation_check, chargedPoints: run.chargedPoints, draft }}"));
 });
 
+test("W-11: the margins form previews on the file itself, checks with the server's rules and starts from 3 and 2", () => {
+  const form = read("src/components/letterhead/PdfMarginsEditor.tsx");
+  assert.ok(form.includes("initial ?? DEFAULT_PDF_MARGINS"));
+  assert.ok(form.includes("parsePdfMargins(cmToMm(top), cmToMm(bottom))"));
+  assert.ok(form.includes('import("./letterheadPreview")') && !/^import .*(letterheadPreview|pdf-lib)/m.test(form), "pdf-lib loads with the form only");
+  assert.ok(form.includes("URL.revokeObjectURL("));
+  const preview = read("src/components/letterhead/letterheadPreview.ts");
+  assert.ok(preview.includes("letterheadSheet(bytes)"), "the export's own reading of the file");
+  assert.ok(preview.includes("PDF_SIDE_MARGIN_MM"));
+});
+
 test("no mock surface was wired (section's list)", () => {
   for (const path of ["src/components/letterhead/LetterheadWorkspace.tsx", "src/components/draft/steps/StepApproval.tsx", "src/components/draft/steps/StepDrafting.tsx"]) {
     if (existsSync(path)) assert.ok(!read(path).includes("<LetterheadExportBar"), path);
@@ -291,7 +342,11 @@ test("no mock surface was wired (section's list)", () => {
 test("the screens stop saying the tools cannot do this, and keep what is still not done", () => {
   const panel = read("src/components/letterhead/BrandingAssetsPanel.tsx");
   assert.ok(!panel.includes("لا تدمج المنصة بعدُ"));
-  assert.ok(panel.includes("لا تطبع المنصة فوق ملف PDF"));
+  // W-11 (owner v9, 16 Dec 2026): the PDF export writes on the uploaded letterhead now
+  assert.ok(!panel.includes("لا تطبع المنصة فوق ملف PDF"));
+  assert.ok(panel.includes("<PdfMarginsEditor"));
+  assert.ok(panel.includes("لا يُستخدم في التصدير حتى تحدّدها"), "a letterhead with no margins says it is not used");
+  assert.ok(panel.includes("state.marginsActive"), "before the SQL the old upload stays and the form is not offered");
   assert.ok(panel.includes("الختم والتوقيع"));
   const workspace = read("src/components/letterhead/LetterheadWorkspace.tsx");
   assert.ok(!workspace.includes("ولا تطبّق تلك الأدوات هذه الهوية تلقائياً بعد"));

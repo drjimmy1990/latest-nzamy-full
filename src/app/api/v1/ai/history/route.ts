@@ -16,6 +16,7 @@ import {
   type AiHistoryItem,
 } from "@/lib/ai/aiHistory";
 import { presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
+import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
 
 /**
  * /api/v1/ai/history — «سجلّي» (L11-log, owner file 03 ل11, batch l12).
@@ -100,7 +101,7 @@ export async function GET(request: NextRequest) {
     }
     const stored = (Array.isArray(data) ? data : []) as unknown as Array<Record<string, unknown>>;
     // Owner v3 (09 item 3): an individual's whole answer (?id=) and its clip carry no [S…] markers (fails closed).
-    const presentation = await readViewerPresentation(supabase, userId);
+    const presentation = await readViewerPresentation(supabase, userId, entityFullAnswersOf);
     const rows = stored.map((r) => presentRunFor(r, r.tool, presentation));
     if (one) {
       const run = rows.length > 0 ? historyDetail(rows[0]) : null;

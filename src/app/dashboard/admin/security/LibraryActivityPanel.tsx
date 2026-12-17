@@ -11,6 +11,9 @@ import {
   type MonitorSettings,
   type SettingsGroup,
 } from "@/lib/library/monitorSettings";
+import Link from "next/link";
+import { ActivityBadge } from "@/components/admin/ActivityBadge";
+import type { ActivityLabel } from "@/lib/admin/activityLabel";
 import { useUser } from "@/hooks/useUser";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 
@@ -38,6 +41,7 @@ interface ActivityRow {
   userId: string;
   user: { name: string | null; email: string | null };
   userType: string | null;
+  activity: ActivityLabel | null;
   requests: number;
   docs: number;
   searches: number;
@@ -305,7 +309,7 @@ export default function LibraryActivityPanel({ isDark, card }: Props) {
             <table className="w-full text-right">
               <thead>
                 <tr className={`border-b ${line}`}>
-                  {["الحساب", "وثائق", "طلبات", "بحث", "مساعد", "ساعات نشطة", "آخر نشاط", "الحالة", ""].map((h) => (
+                  {["الحساب", "التصنيف", "وثائق", "طلبات", "بحث", "مساعد", "ساعات نشطة", "آخر نشاط", "الحالة", ""].map((h) => (
                     <th key={h} className={`px-2 py-2 text-[10px] font-bold ${ts}`}>{h}</th>
                   ))}
                 </tr>
@@ -314,10 +318,11 @@ export default function LibraryActivityPanel({ isDark, card }: Props) {
                 {rows.map((r) => (
                   <tr key={r.userId} className={`border-b align-top ${line} ${r.flagReference ? (isDark ? "bg-amber-500/[0.06]" : "bg-amber-50/60") : ""}`}>
                     <td className="px-2 py-2">
-                      <p className={`text-[12px] font-bold ${tp}`}>{who(r.user, r.userId)}</p>
+                      <Link href={`/dashboard/admin/users/${encodeURIComponent(r.userId)}`} className={`text-[12px] font-bold underline decoration-dotted underline-offset-4 ${tp}`}>{who(r.user, r.userId)}</Link>
                       {r.user.email && r.user.name && <p dir="ltr" className={`text-[10px] ${ts}`}>{r.user.email}</p>}
                       {r.userType === "admin" && <p className={`text-[10px] ${ts}`}>مسؤول — مستثنى من الحدود</p>}
                     </td>
+                    <td className="min-w-[180px] px-2 py-2">{r.activity ? <ActivityBadge label={r.activity} /> : null}</td>
                     <td className={`px-2 py-2 text-[12px] font-bold ${tp}`}>{r.docs}</td>
                     <td className={`px-2 py-2 text-[12px] ${ts}`}>{r.requests}</td>
                     <td className={`px-2 py-2 text-[12px] ${ts}`}>{r.searches}</td>
@@ -397,7 +402,7 @@ export default function LibraryActivityPanel({ isDark, card }: Props) {
                   <div className="flex items-center gap-2">
                     <UserFocus size={14} className={f.open ? "text-amber-500" : "text-emerald-500"} />
                     <span dir="ltr" className={`font-mono text-[12px] font-bold ${tp}`}>#{f.reference}</span>
-                    <span className={`text-[12px] ${tp}`}>{who(f.user, f.userId)}</span>
+                    <Link href={`/dashboard/admin/users/${encodeURIComponent(f.userId)}`} className={`text-[12px] underline decoration-dotted underline-offset-4 ${tp}`}>{who(f.user, f.userId)}</Link>
                     {f.user.email && f.user.name && <span dir="ltr" className={`text-[11px] ${ts}`}>{f.user.email}</span>}
                   </div>
                   <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${f.open ? "bg-amber-500/10 text-amber-500" : "bg-emerald-500/10 text-emerald-500"}`}>

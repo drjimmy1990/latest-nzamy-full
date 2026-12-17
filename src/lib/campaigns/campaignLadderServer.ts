@@ -90,7 +90,7 @@ export async function readLadderFacts(admin: SupabaseClient, userId: string, now
         .order("starts_at", { ascending: false })
         .limit(10),
       readWelcomeOfferFacts(admin, userId, now),
-      admin.from("founder_seats").select("id").eq("user_id", userId).in("status", ["reserved", "pending_verification", "active"]).limit(1),
+      admin.from("founder_seats").select("id").eq("user_id", userId).eq("campaign_id", "founder-2026").in("status", ["reserved", "pending_verification", "active"]).limit(1),
       admin.from("offers").select(OFFER_COLUMNS).eq("slug", FOUNDER_OFFER_SLUG).maybeSingle(),
     ]);
     // review: readLawsOfferSetting answers undefined only when the read FAILED — not `legacy` on a guess

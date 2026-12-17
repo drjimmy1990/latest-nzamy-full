@@ -480,7 +480,8 @@ test("/laws-offer: a founder-seat holder is never promised the free memo credit 
   // l23 (owner 1 Dec §١ item ١): the owner's button words; the founder-seat one still names no memo
   assert.ok(status.includes("{founderSeat ? FREE_ACTIVATE_CTA_FOUNDER_AR : FREE_ACTIVATE_CTA_AR} ←"));
   const route = readFileSync(join(root, "app", "api", "v1", "library", "trial", "route.ts"), "utf8");
-  assert.ok(route.includes('admin.from("founder_seats").select("id").eq("user_id", user.id).in("status", ["reserved", "pending_verification", "active"]).limit(1)'));
+  // r30 (owner v9, 16 Dec 2026): the lawyers' campaign only — the client and company seats are other campaigns of the same table
+  assert.ok(route.includes('admin.from("founder_seats").select("id").eq("user_id", user.id).eq("campaign_id", "founder-2026").in("status", ["reserved", "pending_verification", "active"]).limit(1)'));
   // the same three statuses 20261220_20 refuses the credit for
   const sql = readFileSync(join(root, "..", "supabase", "migrations", "20261220_20_lawyer30_free_memo.sql"), "utf8");
   assert.ok(sql.includes("fs.status in ('reserved', 'pending_verification', 'active')"));

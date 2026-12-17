@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { cronSecretMatches } from "@/lib/payments/fulfillDecision";
 import { recordNotification } from "@/lib/notify";
-import { renderEmailAr, sendEmail } from "@/lib/email/sendEmail";
+import { renderEmailAr, sendEmail, siteLink } from "@/lib/email/sendEmail";
 import { realEmailOrNull } from "@/lib/auth/noEmail";
 import { founderDiscountBps } from "@/lib/payments/founderDiscount";
 import { FOUNDER_CAMPAIGN_ID } from "@/lib/membership/founderPlan";
+import { runFounderPlanReminders } from "@/lib/membership/founderPlanReminders";
 import {
   FOUNDER_RENEWAL_KEY,
   founderRenewalOffered,
@@ -21,8 +22,13 @@ import {
  * item 55; /founder-terms clause ٤: the renewal price is announced 60 days
  * before the membership year ends).
  *
+ *   0. Release 30 (owner v9, 16 Dec 2026): the client / company founder plans
+ *      — the status follows the yearly plan, and the 30 / 7 / 1 day notices
+ *      (runFounderPlanReminders). Not behind the switch below: their renewal
+ *      has a price today. Its report is `founderPlans` in every answer; when it
+ *      failed the lawyer part still runs and the answer is a 500.
  *   1. The setting platform_settings.founder_renewal (20261201_20). OFF, or
- *      no price → 200 {skipped: "off"} and NOTHING is read or sent. No price
+ *      no price → {skipped: "off"} and NOTHING more is read or sent. No price
  *      is ever invented.
  *   2. The active founder seats whose membership year ends within 60 days
  *      (seatsDueForRenewalNotice).
@@ -51,6 +57,9 @@ export async function POST(request: NextRequest) {
   const admin = await createServiceClient();
   const now = new Date();
 
+  const founderPlans = await runFounderPlanReminders({ admin, notify: recordNotification, mail: (n) => mailFounderPlanNotice(admin, n) }, now);
+  const done = (body: Record<string, unknown>) => NextResponse.json({ ...body, founderPlans }, { status: founderPlans.ok ? 200 : 500 });
+
   const { data: row, error: settingErr } = await admin
     .from("platform_settings")
     .select("value")
@@ -58,10 +67,10 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
   if (settingErr) {
     console.error("[cron/founder-renewal-notice] setting:", settingErr.code);
-    return NextResponse.json({ error: "setting_failed" }, { status: 500 });
+    return NextResponse.json({ error: "setting_failed", founderPlans }, { status: 500 });
   }
   const setting = parseFounderRenewal((row as { value?: unknown } | null)?.value);
-  if (!founderRenewalOffered(setting)) return NextResponse.json({ ok: true, skipped: "off" });
+  if (!founderRenewalOffered(setting)) return done({ ok: true, skipped: "off" });
 
   const { data: seats, error: seatsErr } = await admin
     .from("founder_seats")
@@ -70,13 +79,13 @@ export async function POST(request: NextRequest) {
     .eq("status", "active")
     .limit(SEAT_LIMIT);
   if (seatsErr) {
-    if (SCHEMA_MISSING.has(seatsErr.code ?? "")) return NextResponse.json({ ok: true, skipped: "schema_missing" });
+    if (SCHEMA_MISSING.has(seatsErr.code ?? "")) return done({ ok: true, skipped: "schema_missing" });
     console.error("[cron/founder-renewal-notice] seats:", seatsErr.code);
-    return NextResponse.json({ error: "seats_failed" }, { status: 500 });
+    return NextResponse.json({ error: "seats_failed", founderPlans }, { status: 500 });
   }
 
   const due = seatsDueForRenewalNotice((seats ?? []) as RenewalSeat[], now);
-  if (due.length === 0) return NextResponse.json({ ok: true, due: 0, sent: 0 });
+  if (due.length === 0) return done({ ok: true, due: 0, sent: 0 });
 
   const bps = await founderDiscountBps(admin);
   const siteOrigin = process.env.NEXT_PUBLIC_SITE_URL ?? null;
@@ -92,7 +101,7 @@ export async function POST(request: NextRequest) {
       )
       .select("seat_id");
     if (error) {
-      if (SCHEMA_MISSING.has(error.code ?? "")) return NextResponse.json({ ok: true, skipped: "schema_missing", sent });
+      if (SCHEMA_MISSING.has(error.code ?? "")) return done({ ok: true, skipped: "schema_missing", sent });
       errors += 1;
       console.error("[cron/founder-renewal-notice] marker:", error.code);
       continue;
@@ -135,5 +144,31 @@ export async function POST(request: NextRequest) {
     sent += 1;
   }
 
-  return NextResponse.json({ ok: true, due: due.length, sent, already, errors });
+  return done({ ok: true, due: due.length, sent, already, errors });
+}
+
+/** The e-mail of a client / company founder notice: the in-app words, and a link. No real address → nothing is sent. */
+async function mailFounderPlanNotice(
+  admin: Awaited<ReturnType<typeof createServiceClient>>,
+  n: { userId: string; title: string; body: string; href: string; key: string },
+): Promise<void> {
+  const { data: auth } = await admin.auth.admin.getUserById(n.userId);
+  const to = realEmailOrNull(auth?.user?.email);
+  if (!to) return;
+  const link = siteLink(n.href);
+  const rendered = renderEmailAr({
+    heading: n.title,
+    paragraphs: [n.body],
+    action: link ? { label: "فتح الصفحة", href: link } : null,
+    footer: ["وصلتك هذه الرسالة لأن لديك باقة مؤسسة في نظامي، ونُذكّرك بموعد نهايتها قبل ٣٠ يوماً و٧ أيام ويوم واحد."],
+  });
+  await sendEmail({
+    to,
+    subject: n.title,
+    text: rendered.text,
+    html: rendered.html,
+    tag: "founder_plan_notice",
+    idempotencyKey: n.key,
+    userIds: [n.userId],
+  });
 }

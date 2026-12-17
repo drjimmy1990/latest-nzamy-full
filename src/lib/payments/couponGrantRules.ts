@@ -24,6 +24,7 @@
  */
 
 import { PAYABLE_ITEMS, type Billing, type PayableItem } from "./catalog.ts";
+import { isFounderPlan } from "../pricing/priceBook.ts";
 import { OWNER_MAX_DISCOUNT_PCT, COUPON_HARD_MAX_PCT, couponPurpose } from "./couponAdminRules.ts";
 
 /**
@@ -115,10 +116,10 @@ export interface GrantablePlan {
   buyers: readonly string[] | "any";
 }
 
-/** The items a free-plan code may grant: on sale, a plan with its tier (the bundle included) or a library pass (l18). */
+/** The items a free-plan code may grant (never a founder plan, which needs a paid seat): on sale, a plan with its tier (the bundle included) or a library pass (l18). */
 export function grantablePlans(catalog: Readonly<Record<string, PayableItem>> = PAYABLE_ITEMS): GrantablePlan[] {
   return Object.values(catalog)
-    .filter((it) => it.onSale && ((it.kind === "plan" && !!it.tier) || (it.kind === "library" && !!it.libraryPlanRef && !!it.libraryDays)))
+    .filter((it) => it.onSale && !isFounderPlan(it) && ((it.kind === "plan" && !!it.tier) || (it.kind === "library" && !!it.libraryPlanRef && !!it.libraryDays)))
     .map((it) => ({ id: it.id, labelAr: it.labelAr, billings: Object.keys(it.prices) as Billing[], buyers: it.buyers }))
     .filter((p) => p.billings.length > 0);
 }

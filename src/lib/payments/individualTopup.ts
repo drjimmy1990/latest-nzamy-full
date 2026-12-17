@@ -24,7 +24,7 @@ export interface TopupButton {
   labelAr: string;
   /** «١٠٠ نقطة · صالحة ٣ أشهر», with the live bonus when there is one (topupOffers) */
   pointsAr: string;
-  /** «خصم ١٥٪ لاشتراكك السنوي» to a yearly smart-plan subscriber while the setting gives one, else null */
+  /** «خصم ١٥٪ لاشتراكك السنوي» to a yearly smart-plan subscriber while the setting gives one, «… بصفتك عميلاً مؤسساً» when the founder's is the bigger one, else null */
   discountAr: string | null;
   href: string;
   /** true while the gateway status is still loading: the button waits */
@@ -140,6 +140,8 @@ export function individualTopupButtons(
   signedIn: boolean,
   offers: TopupOffers | null = null,
   indAiYearly = false,
+  /** Release 30: the founder rate of a running «عميل مؤسس» status, in basis points (0 = none). One discount only: the bigger, a tie is the subscriber's, as at checkout. */
+  founderBps = 0,
 ): TopupButton[] {
   return INDIVIDUAL_TOPUP_IDS.filter((id) => {
     const e = bookEntry(id);
@@ -152,7 +154,7 @@ export function individualTopupButtons(
       id,
       labelAr: entry.labelAr.replace(/\s*\(.*\)\s*$/, ""),
       pointsAr: `${offerPointsText(id, offers, "ar")}${entry.pointsValidityMonths ? ` · صالحة ${monthsAr(entry.pointsValidityMonths)}` : ""}`,
-      discountAr: pct > 0 ? `خصم ${formatSarAmount(pct, "ar")}٪ لاشتراكك السنوي` : null,
+      discountAr: founderBps / 100 > pct ? `خصم ${formatSarAmount(founderBps / 100, "ar")}٪ بصفتك عميلاً مؤسساً` : pct > 0 ? `خصم ${formatSarAmount(pct, "ar")}٪ لاشتراكك السنوي` : null,
       href: action.kind === "checkout" ? action.href : INDIVIDUAL_TOPUP_FALLBACK_HREF,
       waiting: action.kind === "wait",
     };

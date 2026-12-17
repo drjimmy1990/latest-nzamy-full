@@ -7,6 +7,8 @@ import { REFUND_NOTICE_AR, refundOrderWith } from "@/lib/payments/refundCore";
 import { recordNotification } from "@/lib/notify";
 import { notifySuperAdminsOfPartnerAction } from "@/lib/auth/partnerOpsNotice";
 import { notifiesSuperAdmins } from "@/lib/auth/partnerOpsNoticeText";
+import { waitingRefundReason, waitingRefundRow } from "@/lib/admin/refundWaiting";
+import { isRejectedHeldOrder, markHeldForRefund } from "@/lib/admin/refundWaitingServer";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const gate = await requireStaff("payments.refund");
@@ -17,6 +19,24 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   try {
     const admin = await createServiceClient();
+    // release 30: the one-click button of a refund a licence decision left waiting.
+    // The order must still be waiting — the licence may have been approved since.
+    if ((body as { waiting?: unknown }).waiting === true) {
+      const changed = () => NextResponse.json({ error: "تغيّرت حالة هذه العملية ولم تعد بانتظار الاسترداد. حدّث الصفحة." }, { status: 409 });
+      const { data, error } = await admin.from("payment_orders").select("id,status,kind,item_id,user_id,metadata").eq("id", id).maybeSingle();
+      if (error) return NextResponse.json({ error: "الاسترداد غير متاح مؤقتاً" }, { status: 503 });
+      // review L-2: a refund being settled is never started again from here
+      if (!data || waitingRefundRow(data)?.settling) return changed();
+      if (waitingRefundReason(data) === null) {
+        // review M-2: a held order whose licence was refused without the mark: checked again, marked, then refunded
+        const held = await isRejectedHeldOrder(admin, data);
+        if (held === null) return NextResponse.json({ error: "الاسترداد غير متاح مؤقتاً" }, { status: 503 });
+        if (!held) return changed();
+        if (!(await markHeldForRefund(admin, data))) {
+          return NextResponse.json({ error: "تعذّر تسجيل علامة الاسترداد على الطلب، فلم يُرد شيء. أعد المحاولة بعد قليل." }, { status: 503 });
+        }
+      }
+    }
     const result = await refundOrderWith({ admin,
       gateway: async () => { const cfg = await getMoyasarConfig(); return cfg.enabled ? createMoyasarClient(cfg) : null; },
       syncTier: async (userId, tier) => { await admin.auth.admin.updateUserById(userId, { user_metadata: { tier } }); },

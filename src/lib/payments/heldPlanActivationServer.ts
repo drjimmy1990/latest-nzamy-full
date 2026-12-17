@@ -9,6 +9,7 @@
 import "server-only";
 import type { createServiceClient } from "@/lib/supabase/server";
 import { getMoyasarConfig, TIER_RANK } from "@/lib/access-control";
+import { REFUND_WAITS_REPLY } from "@/lib/admin/refundWaiting";
 import { grantLibraryAccess } from "@/lib/libraryAccessServer";
 import { createMoyasarClient } from "@/lib/payments/moyasarClient";
 import { REFUND_NOTICE_AR, refundOrderWith } from "@/lib/payments/refundCore";
@@ -45,8 +46,8 @@ export async function settleHeldPlansAfterDecision(
   decision: "approve" | "reject",
   autoRefund = true,
   via: HeldPlanRelease = "own",
-  /** l21 fixer (M1): partner_ops — the refund records this reason and is audited before money moves. */
-  monitored: { role: string; reason: string } | null = null,
+  /** Owner v9 ح٢١ (release 30): true when anyone but the super admin decided — nothing is refunded here, the order waits for him. */
+  refundWaits = false,
 ): Promise<HeldPlanResult> {
   return settleHeldPlansOnVerification(
     {
@@ -59,6 +60,7 @@ export async function settleHeldPlansAfterDecision(
         if (!autoRefund) {
           return Promise.resolve({ status: 409, body: { error: "اعتُمد التوثيق أثناء معالجة الدفع، فيُجرى الاسترداد من صفحة المدفوعات" } });
         }
+        if (refundWaits) return Promise.resolve(REFUND_WAITS_REPLY);
         return refundOrderWith(
           {
             admin,
@@ -75,7 +77,6 @@ export async function settleHeldPlansAfterDecision(
           orderId,
           actorId,
           true,
-          monitored ? { monitored } : {},
         );
       },
     },
@@ -97,9 +98,9 @@ export async function settleFirmMembersHeldPlansAfterApproval(
   actorId: string,
   firmId: string,
   ownerUserId: string,
-  monitored: { role: string; reason: string } | null = null,
+  refundWaits = false,
 ): Promise<FirmMembersRelease> {
   return settleHeldPlansOfFirmMembers({ admin, notifyAdmins: notifyAdminsWith(admin) }, firmId, ownerUserId, (memberId) =>
-    settleHeldPlansAfterDecision(admin, actorId, memberId, "approve", true, "firm", monitored),
+    settleHeldPlansAfterDecision(admin, actorId, memberId, "approve", true, "firm", refundWaits),
   );
 }

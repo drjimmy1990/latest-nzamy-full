@@ -31,7 +31,8 @@ export function OffersList({
   const reply = useOffers(enabled);
 
   if (variant === "checkout") {
-    const offers = reply ? offersForItem(reply.offers, itemId) : [];
+    // a management grant is not about this purchase: it stays in «العروض» (owner v9 OWN16-04)
+    const offers = reply ? offersForItem(reply.offers, itemId).filter((o) => !o.gift) : [];
     if (offers.length === 0) return null;
     return (
       <section aria-label="عروض متاحة لك" dir="rtl" className="mb-5 space-y-3">

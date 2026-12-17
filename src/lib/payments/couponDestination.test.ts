@@ -41,7 +41,7 @@ function row(over: Partial<CouponRow> & { plan_granted?: unknown } = {}): Coupon
     valid_until: null,
     active: true,
     max_discount_pct: 25,
-    excluded_kinds: null,
+    excluded_kinds: ["topup", "service"],
     metadata: null,
     ...over,
   };

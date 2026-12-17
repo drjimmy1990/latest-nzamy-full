@@ -21,7 +21,7 @@
 import { formatHalalas, resolveItem, sellableItem, type Billing, type PayableItem, type VatMode } from "./catalog.ts";
 import type { CheckoutResponse } from "./checkoutRules.ts";
 import { VAT_NOTICE, VAT_UNREGISTERED_NOTICE } from "../pricing/vatNotice.ts";
-import { BILLING_LABEL_AR, isBilling } from "../pricing/priceBook.ts";
+import { BILLING_LABEL_AR, isBilling, isFounderPlan } from "../pricing/priceBook.ts";
 import { FOUNDER_CREDITS, FOUNDER_LIBRARY_DAYS, FOUNDER_MEMBERSHIP_MONTHS } from "../membership/founderPlan.ts";
 import { libraryExpiryLockLineAr } from "../points/pointsExpiryNotice.ts";
 import { libraryPlanCheckoutGateLineAr } from "../library/pointsGate.ts";
@@ -238,6 +238,16 @@ export function checkoutItemNotes(
     if (gate) notes.push(gate);
     return notes;
   }
+  // Owner v9 (16 Dec 2026, file 10 §2–3): what the year and the seat give
+  if (isFounderPlan(item)) {
+    return [
+      item.grantsPlan === "ind-ai"
+        ? "الباقة الذكية لمدة سنة: ٦٠ سؤالاً و٥ عقود مبسّطة (قيد التفعيل) في سنة الاشتراك"
+        : "باقة الشركات الاحترافية لمدة سنة، لخمسة مستخدمين",
+      FOUNDER_PLAN_DISCOUNT_LINE_AR,
+      FOUNDER_PLAN_FIRST_YEAR_LINE_AR,
+    ];
+  }
   if (item.kind === "plan" && ctx.billing && item.libraryByBilling) {
     // Batch l14: the ERP + library bundle — the library pass this cycle
     // brings, and the 50-point rule that comes with any library grant.
@@ -265,6 +275,12 @@ export function checkoutItemNotes(
   }
   return [];
 }
+
+/** Owner v9 (file 10 §2–3): the founder's continuing 15 %, in the words both plans share. */
+export const FOUNDER_PLAN_DISCOUNT_LINE_AR =
+  "خصم ١٥٪ قبل الضريبة على شحن النقاط والخدمات الإضافية التي تبيعها المنصة نفسها، ما دام اشتراكك السنوي مستمراً؛ وإن وُجد عرض عام أكبر فالأقل سعراً وحده، ولا يُجمع خصمان";
+export const FOUNDER_PLAN_FIRST_YEAR_LINE_AR =
+  "هذا السعر للسنة الأولى وحدها، ولا تُخصم أي دفعة تلقائياً عند انتهائها";
 
 /**
  * l11 O7: the in-tool top-up modal reads no account data before the pack is
@@ -801,11 +817,11 @@ export const FREE_ACTIVATION_NOTE_AR = "هذا الكود يغطي المبلغ 
  * Whether /checkout shows the coupon field: once 20261026_20 has run
  * (couponServer.couponsAvailable), never for a point top-up (no coupon
  * ever applies to one — owner, pricing doc §13أ.3) and never for the founder
- * membership (its first-year price is already discounted; nothing stacks).
+ * membership or a founder plan (the price is already discounted; nothing stacks).
  */
-export function couponFieldShown(item: Pick<PayableItem, "kind"> & { id?: string }, couponsReady: boolean): boolean {
+export function couponFieldShown(item: Pick<PayableItem, "kind" | "founderCampaign"> & { id?: string }, couponsReady: boolean): boolean {
   // l28 Track O: no code of any kind on the paid welcome month (checkoutCore 2L refuses one)
-  return couponsReady && item.kind !== "topup" && item.kind !== "membership" && item.id !== LAWS_OFFER_ITEM_ID;
+  return couponsReady && item.kind !== "topup" && item.kind !== "membership" && !isFounderPlan(item) && item.id !== LAWS_OFFER_ITEM_ID;
 }
 
 // ── the checkout request ────────────────────────────────────────────────────

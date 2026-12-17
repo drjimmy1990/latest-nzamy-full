@@ -426,11 +426,11 @@ const PLAN50_ROW = {
   valid_until: "2027-12-31T23:59:59Z",
   active: true,
   max_discount_pct: "25.00",
-  excluded_kinds: ["topup"],
+  excluded_kinds: ["topup", "service"],
 };
 const NEWCLIENT_ROW = { ...PLAN50_ROW, code: "NEWCLIENT", discount_value: 75, min_order_amount: 300, excluded_kinds: ["plan", "library", "topup"] };
 /** L-30 (owner package 12-10): the not-for-item answer carries a link — the one kind a code is left for, else /pricing. */
-const NOT_FOR_ITEM_BODY = { error: "كود الخصم لا ينطبق على هذا المنتج", href: "/pricing", hrefLabel: "اذهب إلى الباقات" };
+const NOT_FOR_ITEM_BODY = { error: "كود الخصم لا ينطبق على هذا المنتج، ولم يُستهلك الكود.", href: "/pricing", hrefLabel: "اذهب إلى الباقات" };
 const SERVICES_ONLY_BODY = {
   error: "هذا الكود لا ينطبق على هذا المنتج، وهو مخصّص لـ«الخدمات». لم يُستهلك الكود، ويمكنك استخدامه هناك.",
   code: "coupon_wrong_place",
@@ -636,7 +636,8 @@ test("coupon: ٢٧٩ no stacking — an item at a RUNNING launch price takes no 
       input({ itemId: "ind-preventive", billing: "yearly", couponCode: "PLAN50" }),
     );
     assert.equal(r.status, 400);
-    assert.deepEqual(r.body, NOT_FOR_ITEM_BODY);
+    // r30 review L4: the item is in the code's scope, so the answer names the offer price
+    assert.deepEqual(r.body, { error: "السعر الحالي سعر عرض ولا يجتمع معه كود، ولم يُستهلك الكود." });
     assert.equal(inserts(log).length, 0);
   }
   for (const now of [NOW, AFTER_LAUNCH]) {
@@ -738,7 +739,7 @@ test("q329: ind-ai yearly still sells at 365 before VAT, and during the campaign
 export const FIRST_ORDER_ROW = {
   ...NEWCLIENT_ROW,
   min_order_amount: 0,
-  excluded_kinds: ["topup"],
+  excluded_kinds: ["topup", "service"],
   metadata: { first_paid_order_only: true, first_order_rule: "20261103_21" },
 };
 const earlierPaidRead = (log: FakeQuery[]) =>
