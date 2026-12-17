@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { FOUNDER_PLAN_CAMPAIGN_IDS, type FounderPlanCampaignId } from "../membership/founderCampaigns.ts";
 import { nextFromSearch, signupFormForNext, signupHrefForNext } from "../auth/signupNext.ts";
@@ -61,6 +61,17 @@ test("the copy: what the year gives, the 15 %, the continuity; nothing that is n
     assert.match(FOUNDER_PLAN_CARDS[id].continuityAr, /٧ أيام/);
     assert.match(FOUNDER_PLAN_CARDS[id].continuityAr, /لا تعود/);
   }
+});
+
+test("the cancelled September offer is said nowhere on the site (file 10 §1)", () => {
+  // the name stays only as the historical tier / plan of someone who already holds it, and in comments
+  const HISTORY = new Set(["hooks/featureAccess.ts", "hooks/userPermissions.ts", "lib/pricing/priceBook.ts", "constants/pricing/pricing.types.ts"]);
+  const root = new URL("../../", import.meta.url);
+  const found = readdirSync(root, { recursive: true, encoding: "utf8" })
+    .map((f) => f.replace(/\\/g, "/"))
+    .filter((f) => /\.(ts|tsx|json)$/.test(f) && !f.includes(".test.") && !HISTORY.has(f))
+    .filter((f) => /عضوية الحماية القانونية|(12|١٢) استشارة (مبدئية|في السنة|سنوي)|(10,000|١٠٬٠٠٠|10 آلاف|١٠ آلاف) ر\.س للقضية|(23|٢٣) ديسمبر/.test(readFileSync(new URL(f.split("/").map(encodeURIComponent).join("/"), root), "utf8")));
+  assert.deepEqual(found, []);
 });
 
 test("the offer from the server: only a known open state sells; a failed read is not an ended campaign", () => {
