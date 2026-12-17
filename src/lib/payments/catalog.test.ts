@@ -60,6 +60,10 @@ const EXPECTED_IDS = [
   // l28 Track O: the paid /laws-offer welcome month — resolvable, never sold generically
   // (no listed billing; checkout prices it with quoteLawsOffer — lawsOfferCheckout.test.ts)
   "laws-offer",
+  // release 30 (owner v9, decision 3 / OWN16-28): the firm bundles and the extra named seat
+  "firm-bundle-5",
+  "firm-bundle-15",
+  "library-seats",
 ];
 
 // ─── quote ───────────────────────────────────────────────────────────────────
@@ -355,6 +359,10 @@ test("each item's buyers: plans to their own audience, the library to profession
     "business-founder-2026": ["corporate"],
     // l28 Track O: the paid welcome month, practising lawyers only (Article 18)
     "laws-offer": ["lawyer"],
+    // release 30: firms buy the bundles; the entities that hold seats buy more of them
+    "firm-bundle-5": ["firm"],
+    "firm-bundle-15": ["firm"],
+    "library-seats": ["firm", "corporate", "government", "ngo"],
   };
   assert.deepEqual(Object.keys(want).sort(), [...EXPECTED_IDS].sort());
   for (const [id, buyers] of Object.entries(want)) assert.deepEqual(PAYABLE_ITEMS[id].buyers, buyers, id);
@@ -547,8 +555,9 @@ test("20261204_20 plus owner 13-Dec override match every plan price in the book"
   const block = sql.slice(at, sql.indexOf(";", at));
   const num = "(null|\\d+)(?:::numeric)?";
   const rows = [...block.matchAll(new RegExp(`\\('([a-z-]+)',\\s*${num},\\s*${num},\\s*${num},\\s*${num}\\)`, "g"))];
-  // a founder plan has no row of its own: its order activates grantsPlan (founderPlansSql.test.ts)
-  const plans = Object.values(PAYABLE_ITEMS).filter((i) => i.kind === "plan" && !i.founderCampaign);
+  // a founder plan has no row of its own: its order activates grantsPlan (founderPlansSql.test.ts);
+  // nor a firm bundle (release 30): its order activates firm-basic / firm-enterprise
+  const plans = Object.values(PAYABLE_ITEMS).filter((i) => i.kind === "plan" && !i.grantsPlan);
   assert.equal(rows.length, plans.length, "one row per plan in the book");
   assert.deepEqual(rows.map((r) => r[1]).sort(), plans.map((p) => p.id).sort());
   const col = (v: string) => (v === "null" ? undefined : Number(v) * 100);
