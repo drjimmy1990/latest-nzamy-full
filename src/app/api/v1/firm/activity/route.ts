@@ -7,7 +7,7 @@ import { mergeActivityPage } from "@/lib/activity/activityPage";
 import { resolveCallerFirm } from "@/lib/auth/firmMembershipAccess";
 import { createServiceClient } from "@/lib/supabase/server";
 import { FIRM_CASE_VIEW_ROLES, FIRM_ACTIVITY_PAGE_ROLES } from "@/constants/entityRouteAccess";
-import { maskedActivityTitle, seesActivityDetail } from "@/lib/activity/firmActivityDetail";
+import { maskedActivityTitle, seesActivityDetail, showsActivityLine } from "@/lib/activity/firmActivityDetail";
 import { hydrateAuthorNames, type CaseNoteRow } from "@/app/api/v1/cases/[id]/notes/_shared";
 
 /**
@@ -181,7 +181,7 @@ export async function GET(request: NextRequest) {
     const opensCases = isFirmAccount || (FIRM_CASE_VIEW_ROLES as readonly string[]).includes(memberRole ?? "");
     const names = await hydrateAuthorNames(rows.filter((r) => r.actor_user_id).map((r) => ({ author_user_id: r.actor_user_id })) as unknown as CaseNoteRow[]);
     const eventItems: FirmFeedItem[] = rows
-      .filter((row) => !row.case_request_id || !closed.has(row.case_request_id) || row.actor_user_id === user.id)
+      .filter((row) => showsActivityLine(reader, row, closed))
       .map((row) => {
         const detail = seesActivityDetail(reader, row);
         const described = describeActivityEvent({ kind: row.kind, payload: row.payload });

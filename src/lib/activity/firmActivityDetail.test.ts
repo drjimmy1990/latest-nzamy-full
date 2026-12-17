@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  FIRM_ACTIVITY_CASE_ROLES, FIRM_ACTIVITY_FULL_ROLES, maskedActivityTitle, seesActivityDetail,
+  FIRM_ACTIVITY_CASE_ROLES, FIRM_ACTIVITY_FULL_ROLES, maskedActivityTitle, seesActivityDetail, showsActivityLine,
 } from "./firmActivityDetail.ts";
 import { FIRM_ACTIVITY_PAGE_ROLES, FIRM_ROUTE_RULES } from "../../constants/entityRouteAccess.ts";
 
@@ -66,4 +66,21 @@ test("the database holds the same role lists (20270119_21)", () => {
   const list = (roles: readonly string[]) => `array[${roles.map((r) => `'${r}'`).join(", ")}]`;
   assert.ok(sql.includes(list(FIRM_ACTIVITY_FULL_ROLES)));
   assert.ok(sql.includes(list(FIRM_ACTIVITY_CASE_ROLES)));
+});
+
+test("after review: a masked line is shown only on a case the reader may open", () => {
+  const readable = new Set(["open"]);
+  const closed = new Set(["secret"]);
+  const hr = { uid: "hr", isOwner: false, role: "hr_manager", readableCaseIds: readable };
+  const pm = { uid: "pm", isOwner: false, role: "managing_partner", readableCaseIds: readable };
+  const line = (c: string | null, actor = "x") => ({ kind: "hearing.created", case_request_id: c, actor_user_id: actor });
+  assert.equal(showsActivityLine(hr, line("other"), closed), false, "a case he cannot open: not even the fact");
+  assert.equal(showsActivityLine(hr, line("open"), closed), true);
+  assert.equal(showsActivityLine(hr, line(null), closed), true, "a line on no case");
+  assert.equal(showsActivityLine(hr, line("other", "hr"), closed), true, "his own line");
+  assert.equal(showsActivityLine(pm, line("other"), closed), true, "the managers see the firm's cases");
+  assert.equal(showsActivityLine(pm, line("secret"), closed), false, "a restricted case or a colleague's consultation: nobody");
+  assert.equal(showsActivityLine({ ...hr, isOwner: true, role: null }, line("other"), closed), true, "the firm account");
+  const route = read("src/app/api/v1/firm/activity/route.ts");
+  assert.ok(route.includes("showsActivityLine(reader, row, closed)"));
 });
