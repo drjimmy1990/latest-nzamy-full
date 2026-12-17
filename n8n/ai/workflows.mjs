@@ -532,10 +532,11 @@ if (/['{}\\\n]/.test(FOLLOWUPS_RULE)) throw new Error("FOLLOWUPS_RULE must stay 
 // charges it and the page labels it «إجابة عامة بلا سند مرجعي — تحقق منها».
 // The no-answer sentence stays for a question it cannot answer at all, and the
 // app still refunds that (tools.ts isLibraryNoAnswer).
-// Owner v3 (09 item 3): the app shows anyone who is not positively one of these
-// account types a practical answer with no article or principle text
-// (FULL_ANSWER_TYPES in src/lib/ai/answerPresentation.ts; n8nWorkflows.test.ts
-// keeps the two lists equal). The quick answer and the simplified contract ask
+// Owner v3 (09 item 3): a practical reader gets an answer with no article or
+// principle text. Owner v9 (16 Dec 2026): the app decides who that is
+// (FULL_ANSWER_TYPES in src/lib/ai/answerPresentation.ts) and sends everyone
+// else as role "individual" (runCore.ts), so this wider list needs no change
+// and no re-import. The quick answer and the simplified contract ask
 // the model the same, since the app cannot tell a quoted article from other words.
 const PRACTICAL_JS = String.raw`const practical = !['lawyer', 'firm', 'admin', 'corporate', 'micro', 'government', 'ngo', 'provider'].includes(String((b.actor || {}).role || ''));`;
 
@@ -923,9 +924,10 @@ const prompt = [
   'في overall_risk قدّر خطورة العقد كله بكلمة واحدة: high أو medium أو low. وفي summary لخّص العقد وأهم مخاطره (حتى ١٥٠٠ حرف). وفي missing اذكر البنود الغائبة التي يحتاجها هذا الطرف، حتى ١٠ بنود، لكل منها title وwhy.',
   'لا تذكر نسبة مئوية ولا احتمالاً ولا فرصة نجاح في أي حقل. وإذا ورد في العقد معدل أو نسبة فاكتبه بالكلمات، مثل «خمسة في المئة»، ولا تستعمل علامة النسبة أبداً، ولو في الاقتباس.',
   'لا تخترع اسماً أو مبلغاً أو تاريخاً أو واقعة: ضع مكان ما لم يرد في العقد فراغاً هكذا [....].',
+  'اجمع في citation_passages العبارات القصيرة التي تربط رقم المادة باسم النظام في العقد كما وردت، بما فيها الصور وصفحات PDF المقروءة، دون أسماء الأطراف. لا تضف إليها عبارة من عندك ولا تخمّن ما تعذرت قراءته.',
   'ثم اذكر في cited كل مادة نظامية يذكرها العقد أو تستند إليها مراجعتك: اسم النظام كما ورد، ورقم المادة بالأرقام، والعبارة كما كُتبت. لا تحكم على وجود المادة أو سريانها أو تعديلها؛ المنصة تتحقق منها في المكتبة. ولا تذكر أحكاماً قضائية.',
   'أعد كائن JSON واحداً فقط، بلا أي نص قبله أو بعده وبلا Markdown، بهذا الشكل:',
-  '{"summary":"","overall_risk":"high|medium|low","clauses":[{"ref":"","quote":"","category":"","risk":"high|medium|low","issue":"","defensive_edit":"","negotiating_edit":"","stances":{"firm":"","balanced":"","flexible":""},"fallback":""}],"missing":[{"title":"","why":""}],"cited":[{"law":"","article":0,"as_written":""}]}',
+  '{"citation_passages":[],"summary":"","overall_risk":"high|medium|low","clauses":[{"ref":"","quote":"","category":"","risk":"high|medium|low","issue":"","defensive_edit":"","negotiating_edit":"","stances":{"firm":"","balanced":"","flexible":""},"fallback":""}],"missing":[{"title":"","why":""}],"cited":[{"law":"","article":0,"as_written":""}]}',
   'القيم النصية بالعربية، أما category وrisk وoverall_risk فبالإنجليزية كما وردت أعلاه. ولا تضع روابط.',
 ].join('\n');`;
 

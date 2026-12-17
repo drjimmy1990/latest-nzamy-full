@@ -66,9 +66,11 @@ import type { AiFile, FileRules, FilesCheck } from "./aiFiles.ts";
 import type { FilesFactsResult } from "./filesFacts.ts";
 import { answerPresentationFor } from "./answerPresentation.ts";
 import { needsPracticalRewrite } from "./practicalAnswer.ts";
-import { DOCUMENT_TOOLS, documentQuestion, documentStrings, unsupportedCitation } from "./draftingSources.ts";
+import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, unsupportedCitation } from "./draftingSources.ts";
 import { attachmentText } from "./fileTextServe.ts";
 import { enrichBriefCheck } from "./citationCheck.ts";
+import { clientReferenceNoticeAr } from "./citationLabels.ts";
+import { SIMPLE_CONTRACT_TOOL } from "./simpleContract.ts";
 import { articleRefs, bareArticleNumbers } from "./questionRefs.ts";
 import { creditKindForRun, FOUNDER_LIBRARY_TOOL } from "../membership/founderPlan.ts";
 import { contractDraftingRefusal, draftingRefusal, draftingRequestKind } from "./draftingRequest.ts";
@@ -313,6 +315,12 @@ export const AI_COPY = {
   timeout: "استغرق الطلب وقتاً أطول من المسموح، وأُعيدت نقاطك — حاول مرة أخرى",
   noSources: "لم أجد في مكتبة الأنظمة نصوصاً تتعلق بسؤالك، وأُعيدت نقاطك — جرّب صياغة أخرى",
   ungrounded: "لم تُجب نصوص المكتبة التي وجدتها عن سؤالك، وأُعيدت نقاطك — جرّب صياغة أخرى",
+  // Release 29 (C1): why a document with an unconfirmed reference was not delivered.
+  citationInvented: "تضمّنت النتيجة إحالة نظامية لا نجدها في مكتبتنا ولا في نص مستندك، فلم نسلّمها وأُعيدت نقاطك — أعد المحاولة",
+  citationUnreadFile: "تضمّنت النتيجة إحالة نظامية لا نجدها في مكتبتنا، ولم نتمكن من قراءة نص مرفقك للتأكد من أنها منه، فلم نسلّمها وأُعيدت نقاطك — اكتب نص الإحالة في الطلب أو ارفع المرفق بصيغة Word",
+  citationMalformed: "تضمّنت النتيجة إحالة ناقصة لا يمكن التحقق منها، فلم نسلّمها وأُعيدت نقاطك — أعد المحاولة",
+  citationUnavailable: "تعذّر التحقق من الإحالات النظامية مؤقتاً، وأُعيدت نقاطك — أعد المحاولة بعد قليل",
+  citationLimit: "تضمّنت النتيجة إحالات نظامية أكثر مما يمكن التحقق منه في طلب واحد، فلم نسلّمها وأُعيدت نقاطك — قسّم الطلب على جزأين",
   conversation: "معرّف المحادثة غير صالح — ابدأ محادثة جديدة",
   conversationFull: "اكتملت هذه المحادثة — ابدأ محادثة جديدة لتكمل",
   priceChanged: "تغيّر سعر هذا الطلب — راجع السعر وأكّد من جديد",
@@ -627,7 +635,7 @@ export async function settleRunWith(
     sources: SourceMap;
     input: Record<string, unknown>;
     /** Owner ١٥٦ (l13): tokens already spent on this run (the library search writer), added to the reply's. */
-    memoFiles?: { userId: string; ids: string[] };
+    files?: { userId: string; ids: string[] };
     priorUsage?: unknown;
   },
   raw: unknown,
@@ -716,20 +724,23 @@ export async function settleRunWith(
   const enrich = OUTPUT_ENRICHERS[ctx.spec.id];
   let output = checked;
   const strict = DOCUMENT_TOOLS.has(ctx.spec.id);
-  if (strict && (unsupportedCitation(checked, rawCitations, ctx.sources) ||
-      (isPlainObject(rawOutput) && unsupportedCitation({ cited: rawOutput.cited }, [], ctx.sources)))) {
-    return fail("ungrounded", "a reference is malformed or was not supplied to this run");
+  if (strict) {
+    const refusal = unsupportedCitation(checked, rawCitations, ctx.sources) ??
+      (isPlainObject(rawOutput) ? unsupportedCitation({ cited: rawOutput.cited }, [], ctx.sources) : null);
+    if (refusal) return fail(refusal, "a reference is malformed or was not supplied to this run");
   }
   if (strict || enrich) {
     try {
+      // What the app itself can read of the user's files (Word and text); a PDF or an image it cannot.
+      const texts: string[] = [];
+      let partial = false;
+      for (const id of ctx.files?.ids ?? []) {
+        const body = await attachmentText(admin, { a: id, u: ctx.files!.userId }).catch(() => null);
+        if (body) texts.push(body);
+        else partial = true;
+      }
       if (ctx.spec.id === "brief-check") {
-        const texts = typeof ctx.input.memo_text === "string" ? [ctx.input.memo_text] : [];
-        let partial = false;
-        for (const id of ctx.memoFiles?.ids ?? []) {
-          const body = await attachmentText(admin, { a: id, u: ctx.memoFiles!.userId }).catch(() => null);
-          if (body) texts.push(body);
-          else partial = true;
-        }
+        if (typeof ctx.input.memo_text === "string") texts.unshift(ctx.input.memo_text);
         // PDF/image passages assist extraction, never substitute for the library verdict.
         if (partial && isPlainObject(raw.output) && Array.isArray(raw.output.citation_passages)) {
           for (const line of raw.output.citation_passages.slice(0, 40)) {
@@ -742,15 +753,16 @@ export async function settleRunWith(
           output.summary = String(output.summary) + "\n" + reason + " راجع بقية الإحالات في الأصل.";
         }
       } else if (strict) {
-        // Validators may discard a supplementary list. Check it before delivery too.
-        const draft = isPlainObject(rawOutput) && Array.isArray(rawOutput.cited)
-          ? { ...checked, cited: rawOutput.cited } : checked;
-        const verified = await enrichBriefCheck(admin as never, draft, documentStrings(checked));
-        const checks = verified.citation_check as Array<{ status: string }>;
-        if (verified.citation_limit_reached || checks.some(c => c.status === "not_found" || c.status === "unchecked")) {
-          return fail("ungrounded", "an article could not be verified in the library");
-        }
-        output = checks.length || enrich ? verified : checked;
+        // Validators may discard a supplementary list: the reply's own `cited` is checked.
+        const refs = await checkDocumentRefs(admin as never, {
+          tool: ctx.spec.id, output: checked, raw: rawOutput, input: ctx.input, files: texts, unreadFile: partial,
+        });
+        if (!refs.ok) return fail(refs.code, "a reference in the document was not confirmed");
+        const { cited: _cited, ...document } = checked;
+        void _cited;
+        output = refs.checks.length || enrich ? { ...document, citation_check: refs.checks } : checked;
+        const notice = ctx.spec.id === SIMPLE_CONTRACT_TOOL ? clientReferenceNoticeAr(refs.checks) : null;
+        if (notice) output.reference_notice = notice;
       } else if (enrich) {
         output = await enrich(admin, checked);
       }
@@ -1661,7 +1673,9 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     model,
     locale: "ar",
     actor: {
-      role: actor.userType,
+      // Owner v9 (16 Dec 2026): the workflow writes for a practical reader on this word, so every
+      // account that gets the practical answer carries it, whatever its own type.
+      role: answerPresentationFor(actor.userType) === "practical" ? "individual" : actor.userType,
       practice_kind: actor.practiceKind,
       display_name: spec.sendsDisplayName ? actor.displayName : null,
     },
@@ -1824,10 +1838,10 @@ export async function callbackWith(
   const sources = (isPlainObject(run.source_ids) ? run.source_ids : {}) as SourceMap;
   const input = (isPlainObject(run.input) ? run.input : {}) as Record<string, unknown>;
   // Owner ١٥٦ (l13): the search writer's tokens stored at dispatch join the job's own.
-  const memoFiles = spec.id === "brief-check" && Array.isArray(run.file_ids)
+  const files = (spec.id === "brief-check" || DOCUMENT_TOOLS.has(spec.id)) && Array.isArray(run.file_ids)
     ? { userId: run.user_id, ids: run.file_ids.filter((id): id is string => typeof id === "string").slice(0, spec.files?.max) }
     : undefined;
-  const settled = await settleRunWith(admin, { spec, runId, sources, input, memoFiles, priorUsage: run.usage ?? null }, body);
+  const settled = await settleRunWith(admin, { spec, runId, sources, input, files, priorUsage: run.usage ?? null }, body);
   if (settled.kind === "succeeded") {
     const verified = verifyEvent(settled.output);
     if (verified) report(deps.progress, runId, run.user_id, [verified]);

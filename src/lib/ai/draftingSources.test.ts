@@ -22,7 +22,9 @@ test("a valid source cannot disguise an invented one", () => {
   assert.ok(unsupportedCitation({sections:[{body:"نص [S1] ثم [S99]"}]}, [], {S1:{}}));
   assert.ok(unsupportedCitation({}, ["S1","S2"], {S1:{}}));
   assert.ok(unsupportedCitation({cited:[{law:"نظام العمل",article:"غير معلوم"}]}, [], {}));
-  assert.equal(unsupportedCitation({body:"البند الأول"}, [], {}), false);
+  assert.equal(unsupportedCitation({body:"البند الأول"}, [], {}), null);
+  // Release 29: the prompt's own empty example row is not a citation.
+  assert.equal(unsupportedCitation({cited:[{law:"",article:0,as_written:""}]}, [], {}), null);
 });
 
 for (const mode of ["ok", "similarName", "missing", "unavailable", "unknownMarker", "plain"]) test("contract callback: " + mode, async () => {

@@ -65,7 +65,7 @@ test("the report as text: the summary, the gaps by severity, the library's verdi
   assert.equal(
     parts[6],
     [
-      "المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة",
+      "المواد المستشهد بها وحالتها في مكتبة الأنظمة",
       "- المادة ٧٦ من نظام المرافعات الشرعية: سارية",
       "- المادة ٣ من نظام ما: لم يُعثر على النظام في المكتبة",
       "- المادة ٩٩٩ من نظام المرافعات الشرعية: لا توجد مادة بهذا الرقم في النظام",
@@ -87,7 +87,7 @@ test("an empty report says so, in the screen's words", () => {
   assert.deepEqual(text.split("\n\n"), [
     "الخلاصة\nلا ملاحظات.",
     "الثغرات (٠)\nلم تُرصد ثغرات.",
-    "المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة\nلم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة.",
+    "المواد المستشهد بها وحالتها في مكتبة الأنظمة\nلم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة.",
     BRIEF_CHECK_DISCLAIMER_AR,
   ]);
 });
@@ -101,7 +101,7 @@ test("the words are the screen's: the severity labels, the verdicts, the heading
     assert.ok(citationList.includes(`"${citationVerdictAr({ status })}"`), status);
   }
   assert.ok(citationList.includes(`c.missing === "law" ? "${citationVerdictAr({ status: "not_found", missing: "law" })}" : "${citationVerdictAr({ status: "not_found", missing: "article" })}"`));
-  for (const s of ["المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة", "لم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة.", "لم تُرصد ثغرات."]) {
+  for (const s of ["المواد المستشهد بها وحالتها في مكتبة الأنظمة", "لم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة.", "لم تُرصد ثغرات."]) {
     assert.ok(reportView.includes(s), s);
   }
   // fix pass H4: one heading for the gaps, on the screen and in Word / print / copy

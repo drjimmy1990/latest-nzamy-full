@@ -11,9 +11,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  CONTRACT_INVITATION_AR,
-  GENERAL_INVITATION_AR,
   INVITATION_BUTTON_AR,
+  PRACTICAL_INVITATION_AR,
   invitationFor,
   invitationHref,
   isContractCase,
@@ -22,28 +21,27 @@ import { CLIENT_SERVICE_CATALOG } from "../../constants/clientServiceCatalog.ts"
 
 const RUN = "11111111-2222-4333-8444-555555555555";
 
-test("the owner's line for a contract case, the general line otherwise", () => {
-  assert.equal(CONTRACT_INVITATION_AR, "استعن بمحامٍ من نظامي لمراجعة عقدك وتحديد التعديلات المناسبة");
-  assert.match(GENERAL_INVITATION_AR, /^استعن بمحامٍ من نظامي/);
+test("the owner's v9 line in every case (OWN16-09); the service still fits the case", () => {
+  assert.equal(PRACTICAL_INVITATION_AR, "للحصول على دقة أفضل تواصل مع محامٍ مرخّص من نظامي");
   assert.equal(INVITATION_BUTTON_AR, "اطلب الخدمة");
 
   const contract = invitationFor({ tool: "simple-contract", runId: RUN });
-  assert.equal(contract.line, CONTRACT_INVITATION_AR);
+  assert.equal(contract.line, PRACTICAL_INVITATION_AR);
   assert.equal(contract.serviceType, "contract-review");
 
   const asked = invitationFor({ tool: "quick-answer", question: "أريد مراجعة عقد الإيجار قبل توقيعه", runId: RUN });
-  assert.equal(asked.line, CONTRACT_INVITATION_AR, "his contract, to review before signing");
+  assert.equal(asked.line, PRACTICAL_INVITATION_AR, "his contract, to review before signing");
   assert.equal(asked.serviceType, "contract-review");
 
   const general = invitationFor({ tool: "floating", question: "ما مدة الإجازة السنوية للعامل؟", runId: RUN });
-  assert.equal(general.line, GENERAL_INVITATION_AR);
+  assert.equal(general.line, PRACTICAL_INVITATION_AR);
   assert.equal(general.serviceType, "general");
-  assert.equal(invitationFor({}).line, GENERAL_INVITATION_AR, "nothing known: the general line");
+  assert.equal(invitationFor({}).line, PRACTICAL_INVITATION_AR, "nothing known: the same line");
 });
 
 // G3 (fix pass): «عقد» alone is not a contract-review case — a dismissal "before the
 // contract ended" or a marriage contract is a case to study, not a contract to amend.
-test("G3: «عقد» without a review or drafting cue gets the general line and the general request (consent kept)", () => {
+test("G3: «عقد» without a review or drafting cue gets the general request (consent kept)", () => {
   for (const q of [
     "فصلني صاحب العمل قبل انتهاء العقد",
     "هل يحق للزوجة فسخ عقد الزواج؟",
@@ -53,7 +51,7 @@ test("G3: «عقد» without a review or drafting cue gets the general line and 
   ]) {
     assert.equal(isContractCase("quick-answer", q), false, q);
     const inv = invitationFor({ tool: "quick-answer", question: q, runId: RUN });
-    assert.equal(inv.line, GENERAL_INVITATION_AR, q);
+    assert.equal(inv.line, PRACTICAL_INVITATION_AR, q);
     assert.equal(inv.serviceType, "general", q);
     assert.equal(inv.href, `/dashboard/client/requests/new?type=general&fromRun=${RUN}`, q);
   }

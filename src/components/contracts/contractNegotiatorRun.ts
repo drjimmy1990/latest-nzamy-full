@@ -13,6 +13,7 @@
 import { NEGOTIATOR_CLAUSES_MAX, NEGOTIATOR_STANCES, REVIEW_RISKS } from "../../lib/ai/tools.ts";
 import { REVIEW_RISK_AR, type ReviewRisk } from "./contractReviewRun.ts";
 import type { CitationVerdict } from "../ai/CitationCheckList";
+import { citationNoteAr } from "../../lib/ai/citationLabels.ts";
 
 export type NegotiatorStance = (typeof NEGOTIATOR_STANCES)[number];
 export const NEGOTIATOR_STANCE_AR: Readonly<Record<NegotiatorStance, string>> = { firm: "حازم", balanced: "متوازن", flexible: "مرن" };
@@ -117,6 +118,6 @@ export function negotiationText(n: Negotiation): string {
     if (c.fallback) lines.push(`الموقف الاحتياطي: ${c.fallback}`);
     parts.push(lines.join("\n"));
   });
-  if (n.citation_check.length > 0) parts.push(["المواد المذكورة وحالتها في مكتبة نظامي:", ...n.citation_check.map((c) => `- ${c.cited}: ${VERDICT_AR[c.status] ?? VERDICT_AR.unchecked}`)].join("\n"));
+  if (n.citation_check.length > 0) parts.push(["المواد المذكورة وحالتها في مكتبة نظامي:", ...n.citation_check.map((c) => `- ${c.cited}: ${citationNoteAr(c) ?? VERDICT_AR[c.status] ?? VERDICT_AR.unchecked}`)].join("\n"));
   return parts.join("\n\n");
 }

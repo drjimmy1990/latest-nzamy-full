@@ -1,19 +1,22 @@
 /**
- * lawyerInvitation.ts — owner v3 (09 item 3): the individual's practical
- * answer ends with an invitation to a Nezamy lawyer that fits his case, and a
- * «اطلب الخدمة» button to an EXISTING client form with the service
+ * lawyerInvitation.ts — owner v3 (09 item 3): a practical answer ends with an
+ * invitation to a Nezamy lawyer (one line for every case since owner v9, 16
+ * Dec 2026, OWN16-09), and a «اطلب الخدمة» button to an EXISTING client form with the service
  * pre-selected through its `?type=` — always the catalogue's own route for
  * that service, so the button bypasses no flow.
  *
  *   contract case — the simplified contract tool, or a question that names a
  *                   contract AND asks to review / draft / sign / amend it or
  *                   its clauses (G3 of the fix pass: «فصلني … قبل انتهاء
- *                   العقد» or a marriage contract is not that) → the owner's
- *                   own line + «مراجعة من محام متخصص» (`contract-review`) on
+ *                   العقد» or a marriage contract is not that) →
+ *                   «مراجعة من محام متخصص» (`contract-review`) on
  *                   the request form (/dashboard/client/requests/new);
- *   anything else → a general line + «طلب عام» (`general`) on the same
+ *   anything else → «طلب عام» (`general`) on the same
  *                   request form, so the consent box is offered in every
  *                   case (the consultation form does not read `fromRun`).
+ *
+ *   a government, NGO or provider account → the contact page: the request
+ *                   form is closed to it (auth/routeAccess.ts).
  *
  * The link carries the run id only (`fromRun`), never his question or the
  * answer: the form reads his own run back and asks before attaching anything.
@@ -21,11 +24,12 @@
  * Pure: no I/O, no framework imports — `node --test` runs it directly.
  */
 
-/** The owner's example line (01/09 item 3), verbatim. */
-export const CONTRACT_INVITATION_AR = "استعن بمحامٍ من نظامي لمراجعة عقدك وتحديد التعديلات المناسبة";
-/** The general line: the owner's opening, a case-neutral ending. */
-export const GENERAL_INVITATION_AR = "استعن بمحامٍ من نظامي لدراسة حالتك وتحديد الخطوة المناسبة";
+/** The owner's line (v9, OWN16-09), verbatim. */
+export const PRACTICAL_INVITATION_AR = "للحصول على دقة أفضل تواصل مع محامٍ مرخّص من نظامي";
 export const INVITATION_BUTTON_AR = "اطلب الخدمة";
+export const INVITATION_CONTACT_BUTTON_AR = "تواصل معنا";
+/** Account types the client request form is closed to. */
+const CONTACT_ONLY_TYPES: ReadonlySet<unknown> = new Set(["government", "ngo", "provider"]);
 
 export type InvitationService = "contract-review" | "general";
 
@@ -75,13 +79,14 @@ export function invitationHref(serviceType: InvitationService, runId: unknown): 
 }
 
 /** The invitation that closes a practical answer. */
-export function invitationFor(input: { tool?: unknown; question?: unknown; runId?: unknown }): LawyerInvitation {
+export function invitationFor(input: { tool?: unknown; question?: unknown; runId?: unknown; userType?: unknown }): LawyerInvitation {
   const contract = isContractCase(input.tool, input.question);
   const serviceType: InvitationService = contract ? "contract-review" : "general";
+  const contact = CONTACT_ONLY_TYPES.has(input.userType);
   return {
-    line: contract ? CONTRACT_INVITATION_AR : GENERAL_INVITATION_AR,
+    line: PRACTICAL_INVITATION_AR,
     serviceType,
-    href: invitationHref(serviceType, input.runId),
-    buttonLabel: INVITATION_BUTTON_AR,
+    href: contact ? "/contact" : invitationHref(serviceType, input.runId),
+    buttonLabel: contact ? INVITATION_CONTACT_BUTTON_AR : INVITATION_BUTTON_AR,
   };
 }

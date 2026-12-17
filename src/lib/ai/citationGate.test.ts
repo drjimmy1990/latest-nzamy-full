@@ -1,0 +1,217 @@
+/**
+ * Release 29, C1 (a), (d), (e): what happens to a document whose reference the library does not
+ * confirm. The client's own reference is reported, never a reason to refuse; the model's invention is
+ * still refused; a database failure is neither; each cause has its own message.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { callbackWith, AI_COPY } from "./runCore.ts";
+import { DOCUMENT_TOOLS } from "./draftingSources.ts";
+import { RUN_ERROR_AR, runFailureMessage } from "./runErrors.ts";
+import { aiRunErrorLabelAr } from "./aiAdminLabels.ts";
+import { fakeRun, RUN } from "./citationGate.test-helper.ts";
+
+type Opts = Parameters<typeof fakeRun>[2];
+interface Check { cited: string; law: string; article: number; status: string; origin?: string; missing?: string }
+
+async function settle(tool: string, input: Record<string, unknown>, output: Record<string, unknown>, opts: Opts = {}) {
+  const run = fakeRun(tool, input, opts);
+  const r = await callbackWith(run.admin, { run_id: RUN, status: "succeeded", output, citations: ["S1"] });
+  const stored = run.saved[0]?.output as Record<string, unknown> | undefined;
+  return {
+    final: r.body.final,
+    code: run.failed[0]?.p_code as string | undefined,
+    refunds: run.failed.length,
+    checks: (stored?.citation_check ?? []) as Check[],
+    stored,
+    reads: run.library.log.reads,
+  };
+}
+
+const brief = (c: Check) => [c.law, c.article, c.status, c.origin ?? null];
+const CONTRACT = "عقد عمل بين الطرفين. البند الثامن: ينتهي العقد وفق المادة 999 من نظام العمل دون إشعار، ويتقاضى العامل أجره شهرياً.";
+const review = (issue: string, over: Record<string, unknown> = {}) => ({
+  summary: "ملخص العقد", overall_risk: "high",
+  clauses: [{ ref: "البند الثامن", quote: "", category: "termination", risk: "high", issue, defensive_edit: "", negotiating_edit: "" }],
+  missing: [], cited: [], ...over,
+});
+const sections = (body: string) => [{ heading: "الأول", body }, { heading: "الثاني", body: "نص آخر" }];
+
+/** Each tool: an input carrying `text` as the user's own words, and an output carrying `body`. */
+const TOOL: Record<string, (text: string, body: string) => { input: Record<string, unknown>; output: Record<string, unknown> }> = {
+  "contract-drafter": (text, body) => ({ input: { type: "employment", fields: [{ label: "شروط خاصة", value: text }] }, output: { title: "عقد", sections: sections(body), cited: [] } }),
+  "simple-contract": (text, body) => ({ input: { type: "employment", fields: [{ label: "شروط خاصة", value: text }] }, output: { title: "عقد", sections: sections(body), cited: [] } }),
+  "contracts-pro": (text, body) => ({ input: { type_name: "عقد عمل", description: text, language: { primary: "العربية", alt: null } }, output: { title: "عقد", sections: sections(body), cited: [] } }),
+  "contract-review": (text, body) => ({ input: { represented_party: "العامل", contract_text: text }, output: review(body) }),
+  "contract-negotiator": (text, body) => ({
+    input: { our_party: "العامل", clauses: [{ text, their_demand: null, our_goal: null }] },
+    output: { summary: "الخطة", clauses: [{ index: 0, issue: body, risk: "high", alternatives: [{ stance: "firm", text: "نص", rationale: "" }], fallback: "" }], cited: [] },
+  }),
+  "legal-opinion-letter": (text, body) => ({ input: { type: "إنذار", subject: "مطالبة", legal_ref: text }, output: { title: "إنذار", body, cited: [] } }),
+  "legal-opinion-consult": (text, body) => ({ input: { question: text }, output: { summary: "الخلاصة [S1]", sections: [{ heading: "الرأي", body }] } }),
+  "legal-drafter": (text, body) => ({ input: { phase: "draft", kind: "statement_of_claim", facts: text }, output: { title: "مذكرة", sections: sections(body), requests: [], cited: [] } }),
+  "sayegh-v2": (text, body) => ({ input: { phase: "draft", pipeline: "v2", kind: "statement_of_claim", facts: text }, output: { title: "مذكرة", sections: sections(body), requests: [], cited: [] } }),
+};
+
+test("(a) the client's contract cites an article that does not exist: the review reports it", async () => {
+  const r = await settle("contract-review", { represented_party: "العامل", contract_text: CONTRACT }, review("يحيل البند إلى المادة 999 من نظام العمل، ولا وجود لها."));
+  assert.deepEqual([r.final, r.refunds], ["succeeded", 0]);
+  assert.deepEqual(r.checks.map(brief), [["نظام العمل", 999, "not_found", "document"]]);
+});
+
+test("(a) the model may list the client's reference in `cited`, or say nothing of it: it is reported either way", async () => {
+  const listed = await settle("contract-review", { represented_party: "العامل", contract_text: CONTRACT }, review("صياغة مجحفة", { cited: [{ law: "نظام العمل السعودي", article: 999, as_written: "المادة 999" }] }));
+  assert.deepEqual(listed.checks.map(brief), [["نظام العمل السعودي", 999, "not_found", "document"]]);
+  const silent = await settle("contract-review", { represented_party: "العامل", contract_text: CONTRACT }, review("صياغة مجحفة"));
+  assert.deepEqual(silent.checks.map(brief), [["نظام العمل", 999, "not_found", "document"]]);
+});
+
+test("Sayegh v2's own review notes: a reference it struck out never costs the memo, and is never shown as confirmed", async () => {
+  const t = TOOL["sayegh-v2"]("وقائع الدعوى", "استناداً إلى المادة 80 من نظام العمل");
+  const struck = "حُذفت الإحالة إلى المادة 999 من نظام العمل لأنها غير موجودة";
+  for (const stage of ["extraction", "adversary", "refine"]) {
+    const r = await settle("sayegh-v2", t.input, { ...t.output, lawyer_notes: { [stage]: { changes: [struck] } } });
+    assert.deepEqual([r.final, r.refunds], ["succeeded", 0], stage);
+    assert.deepEqual(r.checks.filter((c) => c.article === 999).map(brief), [["نظام العمل", 999, "not_found", "notes"]], stage);
+  }
+  const kept = await settle("sayegh-v2", t.input, { ...t.output, sections: sections("استناداً إلى المادة 999 من نظام العمل"), lawyer_notes: { refine: { changes: [struck] } } });
+  assert.equal(kept.code, "citation_invented", "still in the memo: refused, whatever the note says");
+});
+
+test("(a) the simplified contract carries the notice itself: its user is not sent the list", async () => {
+  const t = TOOL["simple-contract"]("اذكر المادة 999 من نظام العمل", "استناداً إلى المادة 999 من نظام العمل");
+  const r = await settle("simple-contract", t.input, t.output);
+  assert.match(String(r.stored?.reference_notice), /المادة 999 من نظام العمل/);
+  const clean = TOOL["simple-contract"]("لا إحالة", "نص");
+  assert.equal((await settle("simple-contract", clean.input, clean.output)).stored?.reference_notice, undefined);
+});
+
+test("(a) a repealed article in the client's contract is reported as repealed", async () => {
+  const r = await settle("contract-review", { represented_party: "العامل", contract_text: CONTRACT.replace("999", "39") }, review("المادة 39 من نظام العمل ملغاة"));
+  assert.deepEqual(r.checks.map((c) => c.status), ["repealed"]);
+});
+
+test("(a) the negotiator: a clause the client pasted may cite a wrong article", async () => {
+  const t = TOOL["contract-negotiator"]("ينتهي العقد وفق المادة 999 من نظام العمل دون إشعار", "المادة 999 من نظام العمل لا وجود لها");
+  const r = await settle("contract-negotiator", t.input, t.output);
+  assert.deepEqual(r.checks.map(brief), [["نظام العمل", 999, "not_found", "document"]]);
+});
+
+test("(a) the client's reference is told from the model's, in all nine tools", async () => {
+  assert.deepEqual(Object.keys(TOOL).sort(), [...DOCUMENT_TOOLS].sort());
+  for (const [tool, make] of Object.entries(TOOL)) {
+    const own = make("اذكر المادة 999 من نظام العمل في النص", "استناداً إلى المادة 999 من نظام العمل");
+    const kept = await settle(tool, own.input, own.output);
+    assert.deepEqual([kept.final, ...kept.checks.map(brief)], ["succeeded", ["نظام العمل", 999, "not_found", "document"]], tool);
+    // The input has 80; the model invents 998 beside it.
+    const lie = make("اذكر المادة 80 من نظام العمل في النص", "وفق المادة 80 من نظام العمل والمادة 998 من نظام العمل");
+    const refused = await settle(tool, lie.input, lie.output);
+    assert.deepEqual([refused.final, refused.code, refused.refunds], ["failed", "citation_invented", 1], tool);
+  }
+});
+
+test("an invented article, law, marker or listed citation is still refused", async () => {
+  const input = { represented_party: "العامل", contract_text: CONTRACT };
+  for (const out of [
+    review("تخالف المادة 998 من نظام العمل"),
+    review("تخالف المادة 5 من نظام العقود الرقمية الموحد"),
+    review("تخالف المادة 999 من نظام الشركات"), // the client's number, another law
+    review("نص [S99]"),
+    review("نص", { cited: [{ law: "نظام العمل", article: 998, as_written: "" }] }),
+    review("نص", { summary: "وفق المادة 998 من نظام العمل" }),
+  ]) {
+    const r = await settle("contract-review", input, out);
+    assert.deepEqual([r.final, r.code, r.refunds], ["failed", "citation_invented", 1], JSON.stringify(out));
+  }
+});
+
+test("(a) an attached Word or text contract is read by the app; the model's word is not taken for it", async () => {
+  const files = { "file-1": { name: "عقد.txt", mime: "text/plain", body: CONTRACT } };
+  const ok = await settle("contract-review", { represented_party: "العامل" }, review("المادة 999 من نظام العمل لا وجود لها"), { files });
+  assert.deepEqual(ok.checks.map(brief), [["نظام العمل", 999, "not_found", "document"]]);
+  const quoted = review("صياغة مجحفة");
+  (quoted.clauses[0] as Record<string, unknown>).quote = "وفق المادة 998 من نظام العمل";
+  const lie = await settle("contract-review", { represented_party: "العامل" }, quoted, { files });
+  assert.equal(lie.code, "citation_invented", "the file was read and does not say it");
+});
+
+test("(a) a PDF the app cannot read: the quoted reference is delivered unconfirmed, the model's own is refused", async () => {
+  const files = { "file-1": { name: "عقد.pdf", mime: "application/pdf", body: "%PDF" } };
+  const quoted = (issue: string) => {
+    const r = review(issue);
+    (r.clauses[0] as Record<string, unknown>).quote = "ينتهي العقد وفق المادة 999 من نظام العمل";
+    return r;
+  };
+  const ok = await settle("contract-review", { represented_party: "العامل" }, quoted("المادة 999 من نظام العمل لا وجود لها"), { files });
+  assert.deepEqual(ok.checks.map(brief), [["نظام العمل", 999, "not_found", "attachment"]]);
+  const passages = await settle("contract-review", { represented_party: "العامل" }, review("المادة 999 من نظام العمل لا وجود لها", { citation_passages: ["المادة 999 من نظام العمل"] }), { files });
+  assert.deepEqual(passages.checks.map(brief), [["نظام العمل", 999, "not_found", "attachment"]]);
+  const lie = await settle("contract-review", { represented_party: "العامل" }, quoted("تخالف المادة 998 من نظام العمل"), { files });
+  assert.equal(lie.code, "citation_unread_file", "told to type it or attach Word");
+});
+
+test("(a) Sayegh v2 reads its attachments into notes; a drafted memo has no such quotes and is refused with a way out", async () => {
+  const files = { "file-1": { name: "حكم.pdf", mime: "application/pdf", body: "%PDF" } };
+  const t = TOOL["sayegh-v2"]("وقائع الدعوى", "استند الحكم إلى المادة 999 من نظام العمل");
+  const noted = await settle("sayegh-v2", t.input, { ...t.output, lawyer_notes: { intake: { items: [{ verbatim: "استند الحكم إلى المادة 999 من نظام العمل" }] } } }, { files });
+  assert.deepEqual(noted.checks.map(brief), [["نظام العمل", 999, "not_found", "attachment"]]);
+  const d = TOOL["legal-drafter"]("وقائع الدعوى", "استند الحكم إلى المادة 999 من نظام العمل");
+  assert.equal((await settle("legal-drafter", d.input, d.output, { files })).code, "citation_unread_file");
+});
+
+test("(c) the client's clause number in `cited`, or an empty row, is not a citation", async () => {
+  const input = { represented_party: "العامل", contract_text: "المادة 12: القانون الواجب التطبيق. يخضع هذا العقد لنظام العمل السعودي وأنظمة المملكة العربية السعودية." };
+  const r = await settle("contract-review", input, review("المادة 12 من العقد غامضة: القانون الواجب التطبيق", {
+    cited: [{ law: "هذا العقد", article: 12, as_written: "المادة 12" }, { law: "القانون الواجب التطبيق", article: 12, as_written: "" }, { law: "", article: 0, as_written: "" }],
+  }));
+  assert.deepEqual([r.final, r.checks], ["succeeded", []]);
+});
+
+test("(d) one failed library read is tried again; two refuse the run with the temporary message", async () => {
+  const input = { represented_party: "العامل", contract_text: "عقد عمل بين الطرفين لا يذكر أي نظام ولا مادة فيه." };
+  const out = review("يخالف المادة 80 من نظام العمل");
+  for (const once of [1, 2, 3]) {
+    const r = await settle("contract-review", input, out, { fail: (n) => n === once });
+    assert.deepEqual([r.final, r.checks.map((c) => c.status)], ["succeeded", ["ok"]], `read ${once} failed once`);
+  }
+  for (const fail of [() => true, (n: number) => n >= 2]) {
+    const r = await settle("contract-review", input, out, { fail });
+    assert.deepEqual([r.final, r.code, r.refunds], ["failed", "citation_unavailable", 1]);
+  }
+});
+
+test("(d) with the library down, only the client's own references are delivered, as not checked", async () => {
+  const r = await settle("contract-review", { represented_party: "العامل", contract_text: CONTRACT }, review("صياغة مجحفة"), { fail: () => true });
+  assert.deepEqual(r.checks.map(brief), [["نظام العمل", 999, "unchecked", "document"]]);
+});
+
+test("(e) more references than one check takes is its own cause", async () => {
+  const many = Array.from({ length: 31 }, (_, i) => `المادة ${i + 100} من نظام العمل.`).join("\n");
+  const r = await settle("contract-review", { represented_party: "العامل", contract_text: CONTRACT }, review(many.slice(0, 1190)));
+  assert.equal(r.code, "citation_limit");
+  // The client's contract may hold as many as it likes.
+  const long = await settle("contract-review", { represented_party: "العامل", contract_text: many }, review("صياغة مجحفة"));
+  assert.equal(long.final, "succeeded");
+  assert.equal(long.checks.length, 30);
+});
+
+test("(e) a listed citation that names no article is its own cause", async () => {
+  const r = await settle("contract-review", { represented_party: "العامل", contract_text: CONTRACT }, review("نص", { cited: [{ law: "نظام العمل", article: "غير معلوم" }] }));
+  assert.equal(r.code, "citation_malformed");
+});
+
+test("(e) one message per cause, true of a refunded run, with a label for the admin", () => {
+  const codes = ["citation_invented", "citation_unread_file", "citation_malformed", "citation_unavailable", "citation_limit"];
+  const texts = codes.map((c) => RUN_ERROR_AR[c]);
+  assert.equal(new Set(texts).size, codes.length);
+  const copy = Object.values(AI_COPY);
+  for (const [i, code] of codes.entries()) {
+    assert.ok(texts[i].includes("وأُعيدت نقاطك"), code);
+    assert.ok(copy.includes(texts[i] as never), `${code}: the same sentence as AI_COPY`);
+    assert.equal(runFailureMessage(code, true, false), texts[i]);
+    assert.equal(runFailureMessage(code, false, false), "تعذّر إكمال الطلب", "no refund is claimed that did not happen");
+    assert.notEqual(aiRunErrorLabelAr(code), code, "the admin reads Arabic");
+  }
+  assert.match(RUN_ERROR_AR.citation_unavailable, /مؤقتاً/);
+  assert.doesNotMatch(RUN_ERROR_AR.citation_unavailable, /لا وجود|لم نجدها/);
+});

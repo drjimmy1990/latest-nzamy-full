@@ -209,7 +209,7 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
         <CitationCheckList
           items={review.citation_check}
           isDark={isDark}
-          title="المواد المذكورة — تحقّقت منها المنصة في مكتبة الأنظمة"
+          title="المواد المذكورة وحالتها في مكتبة الأنظمة"
           empty="لم تُذكر مواد نظامية مرقّمة."
         />
         <p className={`mt-2 text-[11px] leading-relaxed ${muted}`}>

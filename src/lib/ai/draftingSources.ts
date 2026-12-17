@@ -1,5 +1,6 @@
 import { citedSourceIds } from "./citationMarkers.ts";
-import { cleanCited } from "./citationCheck.ts";
+import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef } from "./citationCheck.ts";
+import { namesNoLaw } from "./citationNames.ts";
 
 export const DOCUMENT_TOOLS = new Set([
   "contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator",
@@ -39,12 +40,112 @@ export function documentStrings(value: unknown): string[] {
     ["cited", "citation_check", "followups", "notice_href"].includes(key) ? [] : documentStrings(item));
 }
 
+/** Why a document is not delivered, one code and one message each (runErrors.ts RUN_ERROR_AR). */
+export type CitationRefusal =
+  | "citation_invented" // a reference in neither the library nor the client's text
+  | "citation_unread_file" // the same, while a PDF or image of his could not be read to rule him out
+  | "citation_malformed" // a listed reference without a law or an article number
+  | "citation_unavailable" // the library did not answer, twice
+  | "citation_limit"; // more references than one check takes
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const emptyRow = (c: unknown) => isObject(c) && !String(c.law ?? "").trim() && !Number(c.article) && !String(c.as_written ?? "").trim();
+const clauseRow = (c: unknown) => isObject(c) && typeof c.law === "string" && namesNoLaw(c.law);
+/** The listed references that claim a law: the prompt's empty example row and the contract's own clauses are none. */
+const listedRefs = (cited: unknown): unknown[] => (Array.isArray(cited) ? cited.filter((c) => !emptyRow(c) && !clauseRow(c)) : []);
+
+/** A marker this run never sent, or a listed reference that cannot be read; null when there is none. */
 export function unsupportedCitation(
   output: Record<string, unknown>, markers: unknown, sources: Record<string, unknown>,
-): boolean {
+): CitationRefusal | null {
   const ids = [...(Array.isArray(markers) ? markers : []), ...documentStrings(output).flatMap(citedSourceIds)];
-  if (ids.some(id => typeof id !== "string" || !Object.hasOwn(sources, id))) return true;
-  if (output.cited !== undefined && (!Array.isArray(output.cited) ||
-    output.cited.length > 30 || output.cited.some(c => !cleanCited([c]).length))) return true;
-  return false;
+  if (ids.some(id => typeof id !== "string" || !Object.hasOwn(sources, id))) return "citation_invented";
+  if (output.cited === undefined) return null;
+  if (!Array.isArray(output.cited)) return "citation_malformed";
+  const listed = listedRefs(output.cited);
+  if (listed.length > MAX_CITATIONS) return "citation_limit";
+  return listed.some(c => !cleanCited([c]).length) ? "citation_malformed" : null;
+}
+
+const CONTRACT_TOOLS = new Set(["contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator"]);
+/** They judge the client's own text: its references are reported even when the tool says nothing of them. */
+const REVIEW_TOOLS = new Set(["contract-review", "contract-negotiator"]);
+/** A client's contract may cite as much as it likes; this only bounds the reading. */
+const INPUT_REFS_MAX = 400;
+
+/** Sayegh v2's stages that criticise the draft: they name a reference in order to strike it out. */
+const REVIEW_STAGES = ["extraction", "adversary", "refine"];
+
+/** The document the client files, and what the tool noted about its own draft. */
+function splitReviewNotes(output: Record<string, unknown>): { document: Record<string, unknown>; notes: string[] } {
+  if (!isObject(output.lawyer_notes)) return { document: output, notes: [] };
+  const stages = Object.entries(output.lawyer_notes);
+  return {
+    document: { ...output, lawyer_notes: Object.fromEntries(stages.filter(([stage]) => !REVIEW_STAGES.includes(stage))) },
+    notes: documentStrings(stages.filter(([stage]) => REVIEW_STAGES.includes(stage)).map(([, note]) => note)),
+  };
+}
+
+/** The reference's keys: its name, and the longer one the text may go on with (the library is asked for both). */
+const refKeys = (r: CitedRef) => [...new Set([r.long ?? r.law, r.law])].map((name) => `${sameLawKey(name)}:${r.article}`);
+const named = (refs: readonly CitedRef[]) => new Set(refs.flatMap(refKeys));
+
+/** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files. */
+function copiedPassages(tool: string, output: Record<string, unknown>, raw: unknown): string[] {
+  const passages = isObject(raw) && Array.isArray(raw.citation_passages)
+    ? raw.citation_passages.slice(0, 40).filter((p): p is string => typeof p === "string").map((p) => p.slice(0, 600))
+    : [];
+  if (tool === "contract-review" && Array.isArray(output.clauses)) {
+    return [...passages, ...output.clauses.flatMap((c) => (isObject(c) ? documentStrings([c.ref, c.quote]) : []))];
+  }
+  if (tool === "sayegh-v2" && isObject(output.lawyer_notes)) return documentStrings(output.lawyer_notes.intake);
+  return [];
+}
+
+/**
+ * Every article of law the document names, with the library's verdict (release 29, C1).
+ * - One that is neither in the library nor in the client's own text is the tool's invention: refused.
+ * - One of the client's own (his typed text, his contract, a Word or text file the app reads) is never a
+ *   reason to refuse: it is delivered with `origin`, and every screen says it is his and unconfirmed.
+ * - In a PDF or image only the tool can say what the client wrote; what it quotes from there is
+ *   delivered as unconfirmed («attachment»), what it writes itself is refused.
+ * - One that is only in Sayegh v2's notes on its own draft is not in the document: reported («notes»).
+ * - The library did not answer (tried twice): refused as temporary, unless only his own are in doubt.
+ */
+export async function checkDocumentRefs(
+  admin: Parameters<typeof checkCitations>[0],
+  run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean },
+): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal }> {
+  const contract = CONTRACT_TOOLS.has(run.tool);
+  const { document, notes } = splitReviewNotes(run.output);
+  const own: CitedRef[] = [];
+  const rawCited = isObject(run.raw) && Array.isArray(run.raw.cited) ? run.raw.cited : run.output.cited;
+  for (const r of [...cleanCited(listedRefs(rawCited)), ...documentRefs(documentStrings(document), { contract })]) {
+    const known = named(own);
+    if (!refKeys(r).some((key) => known.has(key))) own.push(r);
+  }
+  if (own.length > MAX_CITATIONS || new Set(own.map((r) => sameLawKey(r.long ?? r.law))).size > MAX_LAWS) {
+    return { ok: false, code: "citation_limit" };
+  }
+
+  const clientRefs = documentRefs([...documentStrings(run.input), ...run.files], { contract, max: INPUT_REFS_MAX });
+  const written = named(clientRefs);
+  const copied = named(run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw), { contract, max: INPUT_REFS_MAX }) : []);
+  const cited = named(own);
+  const reported = REVIEW_TOOLS.has(run.tool) ? clientRefs.filter((r) => !refKeys(r).some((key) => cited.has(key))) : [];
+  const noted = documentRefs(notes, { contract }).filter((r) => !refKeys(r).some((key) => cited.has(key)));
+  const inNotes = named(noted);
+  const refs = [...own, ...reported, ...noted].slice(0, MAX_CITATIONS);
+
+  const checks = (await checkCitations(admin, refs)).map((c, i): CitationResult => {
+    const keys = refKeys(refs[i]);
+    const origin = keys.some((key) => written.has(key)) ? "document" : keys.some((key) => copied.has(key)) ? "attachment"
+      : keys.some((key) => inNotes.has(key)) ? "notes" : undefined;
+    return origin ? { ...c, origin } : c;
+  });
+  if (checks.some((c) => c.status === "not_found" && !c.origin)) {
+    return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented" };
+  }
+  if (checks.some((c) => c.status === "unchecked" && !c.origin)) return { ok: false, code: "citation_unavailable" };
+  return { ok: true, checks };
 }

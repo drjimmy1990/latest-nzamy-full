@@ -13,8 +13,9 @@
  * fourth is ignored; at most 200 blocks. Booleans and nulls are flags, not
  * content, and are left out.
  *
- * Pure and import-free, so a page may import it and `node --test` runs it.
+ * Pure (the labels only), so a page may import it and `node --test` runs it.
  */
+import { citationVerdictAr } from "./citationLabels.ts";
 
 export interface RunOutputBlock {
   heading: string | null;
@@ -109,6 +110,12 @@ function walk(key: string, value: unknown, depth: number, out: RunOutputBlock[])
   }
   if (depth > MAX_DEPTH) return;
   if (Array.isArray(value)) {
+    // A checked reference is its sentence and its state, never the codes and ids it is stored with.
+    if (key === "citation_check") {
+      const items = value.filter((c) => isPlainObject(c) && typeof c.cited === "string").map((c) => `${c.cited} — ${citationVerdictAr(c as never)}`);
+      if (items.length > 0) out.push({ heading: heading(key), paragraphs: [], items });
+      return;
+    }
     const items = value.map((el) => leaves(el, depth + 1).join(" — ")).filter(Boolean);
     if (items.length > 0) out.push({ heading: heading(key), paragraphs: [], items });
     return;

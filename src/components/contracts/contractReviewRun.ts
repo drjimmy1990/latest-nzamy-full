@@ -9,6 +9,7 @@
 import { CONTRACT_REVIEW_PASTE_MAX, CONTRACT_REVIEW_PASTE_MIN, CONTRACTS_PRO_TYPES, REVIEW_CATEGORIES, REVIEW_RISKS, REVIEW_STANCES } from "../../lib/ai/tools.ts";
 import { aiSkippedNote, isAiReadable, pasteState, splitAiReadable } from "../ai/aiReadable.ts";
 import type { CitationVerdict } from "../ai/CitationCheckList";
+import { citationNoteAr } from "../../lib/ai/citationLabels.ts";
 
 export type ReviewRisk = (typeof REVIEW_RISKS)[number];
 export type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
@@ -191,6 +192,6 @@ export function contractReviewText(r: ContractReview, manual: Record<number, str
     parts.push(lines.join("\n"));
   });
   if (r.missing.length > 0) parts.push(["بنود ناقصة:", ...r.missing.map((m) => (m.why ? `- ${m.title}: ${m.why}` : `- ${m.title}`))].join("\n"));
-  if (r.citation_check.length > 0) parts.push(["المواد المذكورة وحالتها في مكتبة نظامي:", ...r.citation_check.map((c) => `- ${c.cited}: ${VERDICT_AR[c.status] ?? VERDICT_AR.unchecked}`)].join("\n"));
+  if (r.citation_check.length > 0) parts.push(["المواد المذكورة وحالتها في مكتبة نظامي:", ...r.citation_check.map((c) => `- ${c.cited}: ${citationNoteAr(c) ?? VERDICT_AR[c.status] ?? VERDICT_AR.unchecked}`)].join("\n"));
   return parts.join("\n\n");
 }
