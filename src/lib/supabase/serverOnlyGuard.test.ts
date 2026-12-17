@@ -21,6 +21,7 @@ const SRC = join(ROOT, "src");
 
 /** Import `server-only` (service-role client, secrets, staff-only readers). */
 const SERVER_ONLY = [
+  "src/lib/admin/activityLabelServer.ts",
   "src/lib/supabase/server.ts",
   "src/lib/auth/verifiedProviderServer.ts",
   "src/lib/auth/platformStaffServer.ts",

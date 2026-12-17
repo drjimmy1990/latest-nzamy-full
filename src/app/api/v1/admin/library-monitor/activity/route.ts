@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/access-control";
+import { readActivityLabels } from "@/lib/admin/activityLabelServer";
 import { createServiceClient } from "@/lib/supabase/server";
 import { isMigrationMissing } from "@/lib/library/securityLockAdmin";
 import {
@@ -14,7 +15,8 @@ import { peopleFor } from "@/lib/library/monitorAdminServer";
  * «نشاط المكتبة» — the top library readers (public.library_activity_top,
  * 20261031_10), today (since Riyadh midnight) or over the last 7 days, with
  * each reader's open review flag, open library lock and own limit, so the
- * panel can act on a row. Any admin (requireStaff("read")).
+ * panel can act on a row, and the activity label «طبيعي» / «مشبوه» with its
+ * reasons (owner v9 OWN15-02 — one read for the whole list). Any admin (requireStaff("read")).
  *
  * GET ?range=today|week
  */
@@ -40,8 +42,9 @@ export async function GET(request: NextRequest) {
     const rows = (Array.isArray(data) ? data : []) as TopRow[];
     const ids = rows.map((r) => r.user_id);
 
-    const [people, flags, locks, limits] = await Promise.all([
+    const [people, labels, flags, locks, limits] = await Promise.all([
       peopleFor(ids),
+      readActivityLabels(service, ids, new Date()),
       ids.length
         ? service.from("library_review_flags").select("user_id, reference").in("user_id", ids).is("cleared_at", null)
         : Promise.resolve({ data: [], error: null }),
@@ -80,6 +83,7 @@ export async function GET(request: NextRequest) {
             userId: r.user_id,
             user: { name: person?.name ?? null, email: person?.email ?? null },
             userType: person?.userType ?? null,
+            activity: labels.get(r.user_id) ?? null,
             requests: num(r.requests),
             docs: num(r.docs),
             searches: num(r.searches),
