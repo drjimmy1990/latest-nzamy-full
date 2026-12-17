@@ -4,7 +4,11 @@ import { assertRole } from "@/lib/auth/assertRole";
 import { describeActivityEvent, type ActivityBadge } from "@/lib/events";
 import { aiRunActivityItem, readAiRunActivity, type AiRunActivityRow } from "@/lib/ai/aiRunActivity";
 import { mergeActivityPage } from "@/lib/activity/activityPage";
-import { FIRM_TEAM_VIEW_ROLES, resolveCallerFirm } from "@/lib/auth/firmMembershipAccess";
+import { resolveCallerFirm } from "@/lib/auth/firmMembershipAccess";
+import { createServiceClient } from "@/lib/supabase/server";
+import { FIRM_CASE_VIEW_ROLES, FIRM_ACTIVITY_PAGE_ROLES } from "@/constants/entityRouteAccess";
+import { maskedActivityTitle, seesActivityDetail } from "@/lib/activity/firmActivityDetail";
+import { hydrateAuthorNames, type CaseNoteRow } from "@/app/api/v1/cases/[id]/notes/_shared";
 
 /**
  * GET /api/v1/firm/activity
@@ -33,6 +37,13 @@ import { FIRM_TEAM_VIEW_ROLES, resolveCallerFirm } from "@/lib/auth/firmMembersh
  * the later item «23»). So the read below is keyed on `user.id`, never on the
  * firm's member list. A failed AI read degrades (`degraded: true`) instead of
  * failing the hearings/tasks feed.
+ *
+ * Owner v9 (16 Dec 2026), rule ح٨: the details follow the reader's role. The
+ * page roles (FIRM_ACTIVITY_PAGE_ROLES) read the list; a line the role may not
+ * read in full is the fact alone (who, when, what kind of work), built here
+ * from the server's read. The RLS of 20270119_21 hides the same rows from a
+ * direct read. A line on a restricted case or on a colleague's consultation is
+ * left out for whoever cannot open it.
  */
 
 const PAGE_SIZE = 30;
@@ -65,6 +76,8 @@ function firmAiRunItem(row: AiRunActivityRow): FirmFeedItem {
 interface FirmActivityRow {
   id: number;
   kind: string;
+  owner_user_id: string | null;
+  actor_user_id: string | null;
   actor_name: string | null;
   case_request_id: string | null;
   payload: Record<string, unknown> | null;
@@ -74,8 +87,7 @@ interface FirmActivityRow {
 export async function GET(request: NextRequest) {
   try {
     // D-53 (l16): the firm account and the admin as before, plus an ACTIVE
-    // member whose role reads the office (FIRM_TEAM_VIEW_ROLES: managing
-    // partner, office admin, HR manager). RLS still decides every event row.
+    // member whose role opens the page (rule ح٨: FIRM_ACTIVITY_PAGE_ROLES).
     const auth = await assertRole();
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
@@ -85,6 +97,7 @@ export async function GET(request: NextRequest) {
     const before = rawBefore && !Number.isNaN(Date.parse(rawBefore)) ? rawBefore : null;
 
     let firm: { id: string } | null = null;
+    let memberRole: string | null = null;
     if (isFirmAccount) {
       const { data, error: firmError } = await supabase
         .from("firm_profiles")
@@ -102,10 +115,11 @@ export async function GET(request: NextRequest) {
         console.error("[firm/activity GET] membership lookup failed:", memberError.message);
         return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
       }
-      if (!callerFirm || !FIRM_TEAM_VIEW_ROLES.has(callerFirm.role)) {
+      if (!callerFirm || !(FIRM_ACTIVITY_PAGE_ROLES as readonly string[]).includes(callerFirm.role)) {
         return NextResponse.json({ error: "غير مصرح — صلاحيات غير كافية" }, { status: 403 });
       }
       firm = { id: callerFirm.id };
+      memberRole = callerFirm.role;
     }
 
     // The firm account's OWN runs — user.id, never a member's (owner ٤٤٤); a
@@ -123,9 +137,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ items: page, degraded: aiRes.degraded, nextCursor });
     }
 
-    let query = supabase
+    // The gate above decided who reads this firm's log; the rows come from the
+    // server's read, and every line is cut to the reader's role below.
+    const service = await createServiceClient();
+    let query = service
       .from("activity_events")
-      .select("id, kind, actor_name, case_request_id, payload, created_at")
+      .select("id, kind, owner_user_id, actor_user_id, actor_name, case_request_id, payload, created_at")
       .eq("firm_id", firm.id);
     if (before) query = query.lt("created_at", before);
 
@@ -140,19 +157,47 @@ export async function GET(request: NextRequest) {
     }
 
     const rows = data ?? [];
-    const eventItems: FirmFeedItem[] = rows.map((row) => {
-      const described = describeActivityEvent({ kind: row.kind, payload: row.payload });
-      const caseHref = row.case_request_id ? `/dashboard/firm/cases/${row.case_request_id}` : null;
-      return {
-        id: row.id,
-        badge: described.badge,
-        title: described.title,
-        actorName: row.actor_name || null,
-        caseHref,
-        href: caseHref,
-        createdAt: row.created_at,
-      };
-    });
+    const caseIds = [...new Set(rows.map((r) => r.case_request_id).filter((v): v is string => !!v))];
+    const readable = new Set<string>();
+    const closed = new Set<string>();
+    if (caseIds.length > 0) {
+      const [mine, all] = await Promise.all([
+        supabase.from("service_requests").select("id").in("id", caseIds),
+        service.from("service_requests").select("id, is_restricted, type").in("id", caseIds),
+      ]);
+      if (mine.error || all.error) {
+        const e = mine.error ?? all.error;
+        console.error("[firm/activity GET] case access read failed:", e?.message, e?.code);
+        return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
+      }
+      for (const c of (mine.data ?? []) as Array<{ id: string }>) readable.add(c.id);
+      const known = new Map(((all.data ?? []) as Array<{ id: string; is_restricted: boolean | null; type: string | null }>).map((c) => [c.id, c]));
+      for (const id of caseIds) {
+        const c = known.get(id);
+        if (!readable.has(id) && (!c || c.is_restricted || c.type === "consultation")) closed.add(id);
+      }
+    }
+    const reader = { uid: user.id, isOwner: isFirmAccount, role: memberRole, readableCaseIds: readable };
+    const opensCases = isFirmAccount || (FIRM_CASE_VIEW_ROLES as readonly string[]).includes(memberRole ?? "");
+    const names = await hydrateAuthorNames(rows.filter((r) => r.actor_user_id).map((r) => ({ author_user_id: r.actor_user_id })) as unknown as CaseNoteRow[]);
+    const eventItems: FirmFeedItem[] = rows
+      .filter((row) => !row.case_request_id || !closed.has(row.case_request_id) || row.actor_user_id === user.id)
+      .map((row) => {
+        const detail = seesActivityDetail(reader, row);
+        const described = describeActivityEvent({ kind: row.kind, payload: row.payload });
+        const caseHref = detail && opensCases && row.case_request_id && readable.has(row.case_request_id)
+          ? `/dashboard/firm/cases/${row.case_request_id}`
+          : null;
+        return {
+          id: row.id,
+          badge: described.badge,
+          title: detail ? described.title : maskedActivityTitle(row.kind),
+          actorName: (row.actor_user_id && names.get(row.actor_user_id)) || row.actor_name || null,
+          caseHref,
+          href: caseHref,
+          createdAt: row.created_at,
+        };
+      });
     // Two streams merged: the next page exists when either came back full OR
     // the merge itself overflowed the page (two half-full streams), and the
     // cursor never skips or repeats a row of either (src/lib/activity/

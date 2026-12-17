@@ -104,6 +104,8 @@ const FIRM_LITIGATION_ROLES = ["managing_partner", "partner", "senior_lawyer", "
 /** The firm roles that open «قضايا المكتب» — also who reads colleagues' shared thinking spaces (ENH-15, thinkingSpace.ts). */
 export const FIRM_CASE_VIEW_ROLES = [...FIRM_LEGAL_ROLES, "legal_secretary", "compliance_manager"] as const;
 const FIRM_TEAM_ADMIN_ROLES = ["managing_partner", "office_admin", "hr_manager"] as const;
+/** Owner v9 (16 Dec 2026), rule ح٨: who opens the office log; what a line says is by role (src/lib/activity/firmActivityDetail.ts). Also the API's list. */
+export const FIRM_ACTIVITY_PAGE_ROLES = ["managing_partner", "partner", "senior_lawyer", "legal_secretary", "office_admin", "hr_manager", "compliance_manager"] as const;
 const FIRM_BILLING_ROLES = ["managing_partner", "partner", "finance_manager", "office_admin"] as const;
 
 export const FIRM_ROUTE_RULES: readonly Rule<AffiliationRole>[] = [
@@ -114,7 +116,7 @@ export const FIRM_ROUTE_RULES: readonly Rule<AffiliationRole>[] = [
   { path: "/dashboard/firm/graph", match: "prefix", label: "خريطة قضايا المكتب", allowedRoles: FIRM_CASE_VIEW_ROLES },
   { path: "/dashboard/firm/hearings", match: "prefix", label: "جلسات المكتب", allowedRoles: [...FIRM_LITIGATION_ROLES, "trainee", "legal_secretary"] },
   { path: "/dashboard/firm/tasks", match: "prefix", label: "مهام الفريق", allowedRoles: [...FIRM_LEGAL_ROLES, "trainee", "legal_secretary"] },
-  { path: "/dashboard/firm/activity", match: "prefix", label: "سجل النشاط", allowedRoles: ["managing_partner", "partner", "senior_lawyer", "legal_secretary", "office_admin", "compliance_manager"] },
+  { path: "/dashboard/firm/activity", match: "prefix", label: "سجل النشاط", allowedRoles: FIRM_ACTIVITY_PAGE_ROLES },
   { path: "/dashboard/firm/contracts", match: "prefix", label: "العقود", allowedRoles: [...FIRM_LEGAL_ROLES, "legal_secretary"] },
   { path: "/dashboard/firm/templates", match: "prefix", label: "النماذج", allowedRoles: [...FIRM_LEGAL_ROLES, "trainee", "legal_secretary"] },
   { path: "/dashboard/firm/documents", match: "prefix", label: "المستندات", allowedRoles: [...FIRM_CASE_VIEW_ROLES, "trainee"] },
