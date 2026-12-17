@@ -12,6 +12,7 @@ import { grantPurchase, type GrantLibraryFn, type GrantPurchaseDeps } from "./gr
 import { fulfillOrderWith, type FulfilDeps, type GatewayClient } from "./fulfillCore.ts";
 import { refundOrderWith } from "./refundCore.ts";
 import { fulfilmentNoticeAr } from "./fulfillDecision.ts";
+import { billingDateAr } from "./billingView.ts";
 import { paymentResultView } from "./resultView.ts";
 import { refundDecision } from "./refundDecision.ts";
 import { fakeDb, has, RANKS, type FakeHandler, type FakeQuery } from "./fakeDb.test-helper.ts";
@@ -95,7 +96,8 @@ test("no seat, no plan: full, the wrong account type, and an order of someone al
     ["not_eligible", null, "not_eligible"],
     ["already", null, "already_member"],
     ["already", "released", "already_member"],
-    ["already", "revoked", "already_member"],
+    // review L4: a revoked seat of THIS order before the stamp is the higher-plan give-back of an earlier try: its reason stays
+    ["already", "revoked", "higher_plan"],
   ] as const) {
     const { client, log } = db([], seat);
     const r = await grantPurchase(grantDeps(client, answer).deps, order("business-founder-2026"), { now: NOW });
@@ -141,7 +143,7 @@ const pay = (over: Partial<MoyasarPayment> = {}): MoyasarPayment => ({
   id: "pay_c", status: "paid", amount: 34040, currency: "SAR", metadata: { order_id: ORDER }, source: { type: "creditcard" },
   invoice_id: null, refunded: 0, captured: 34040, createdAt: "2026-12-20T07:59:00.000Z", ...over,
 });
-function fulfil(payment: MoyasarPayment, answer: string, row: Record<string, unknown> = {}) {
+function fulfil(payment: MoyasarPayment, answer: string, row: Record<string, unknown> = {}, extra?: FakeHandler) {
   let claimed = false;
   const base = {
     id: ORDER, user_id: USER, merchant: "platform", kind: "plan", item_id: "client-founder-2026", billing: "yearly", total_halalas: 34040,
@@ -149,6 +151,8 @@ function fulfil(payment: MoyasarPayment, answer: string, row: Record<string, unk
     failure_message: null, metadata: {}, ...row,
   };
   const { client, log } = db([], "active", (q) => {
+    const e = extra?.(q);
+    if (e) return e;
     if (q.table === "payment_orders" && q.op === "select") return { data: base };
     if (q.table === "claim_payment_order") {
       if (claimed) return { data: [] };
@@ -179,6 +183,60 @@ test("acceptance 4: the webhook and its replay together give one seat, one year,
   assert.equal(f.log.filter((q) => q.table === "grant_plan_subscription").length, 1);
   assert.equal(f.seen.notices.length, 1);
   assert.match(f.seen.notices[0].body, /صفة «عميل مؤسس»/);
+  assert.equal(f.seen.admins.length, 0, "a client founder needs no workshop call");
+});
+
+// review M3: the workshop is promised «بعد التفعيل», so the team is told once
+const COMPANY = { item_id: "business-founder-2026", total_halalas: 2426040 };
+const companyPay = () => pay({ amount: 2426040, captured: 2426040 });
+const named = (name: unknown): FakeHandler => (q) =>
+  q.table === "business_profiles" ? (name instanceof Error ? { error: { code: "57014" } } : { data: name === null ? [] : [{ company_name_ar: name }] }) : undefined;
+
+test("review M3: a company founder paid and seated: every admin is told once, with the order and the company's name", async () => {
+  const f = fulfil(companyPay(), "activated", COMPANY, named("شركة الاختبار المحدودة"));
+  const out = await Promise.all([fulfillOrderWith(f.deps, INPUT), fulfillOrderWith(f.deps, INPUT)]);
+  assert.deepEqual(out.map((o) => o.outcome).sort(), ["already_done", "granted"]);
+  assert.equal(f.seen.admins.length, 1);
+  const a = f.seen.admins[0] as { title: string; body: string; href: string };
+  assert.match(a.title, /شركة مؤسسة/);
+  assert.match(a.body, /شركة الاختبار المحدودة/);
+  assert.ok(a.body.includes(ORDER));
+  assert.match(a.body, /ورشة التهيئة/);
+  assert.equal(a.href, "/dashboard/admin/founder");
+  const q = f.log.find((x) => x.table === "business_profiles")!;
+  assert.ok(has(q, "eq", "owner_user_id"));
+});
+
+test("review M3: the name unread still tells them; a failing bell never costs the sale; no seat, no workshop notice", async () => {
+  for (const name of [null, new Error("read")]) {
+    const f = fulfil(companyPay(), "activated", COMPANY, named(name));
+    assert.equal((await fulfillOrderWith(f.deps, INPUT)).outcome, "granted");
+    assert.equal(f.seen.admins.length, 1);
+    assert.ok(f.seen.admins[0].body.includes(ORDER));
+    assert.match(f.seen.admins[0].body, /تعذّرت قراءة اسم الشركة/);
+  }
+  const loud = fulfil(companyPay(), "activated", COMPANY, named("شركة"));
+  loud.deps.notifyAdmins = async () => { throw new Error("bell down"); };
+  assert.equal((await fulfillOrderWith(loud.deps, INPUT)).outcome, "granted");
+  const full = fulfil(companyPay(), "full", COMPANY, named("شركة"));
+  await fulfillOrderWith(full.deps, INPUT);
+  assert.equal(full.seen.admins.length, 1, "the refund alert only");
+  assert.doesNotMatch(full.seen.admins[0].body, /ورشة/);
+});
+
+test("review L3: the notice names the day the founder year really ends (it may start after a plan he already pays for)", async () => {
+  let reads = 0;
+  const end = "2028-01-10T00:00:00.000Z";
+  const f = fulfil(pay(), "activated", {}, (q) => {
+    if (q.table === "subscriptions" && q.op === "select" && has(q, "eq", "metadata->>order_id")) return { data: reads++ === 0 ? [] : [{ current_period_end: end }] };
+    return undefined;
+  });
+  assert.equal((await fulfillOrderWith(f.deps, INPUT)).outcome, "granted");
+  assert.ok(f.seen.notices[0].body.includes(`حتى ${billingDateAr(end)}`), f.seen.notices[0].body);
+  assert.doesNotMatch(f.seen.notices[0].body, /١٢ شهراً/);
+  // a date that cannot be read keeps the length, never a wrong day
+  const n = fulfilmentNoticeAr({ kind: "plan", labelAr: "باقة", receiptNumber: null, alreadyEntitled: false, founderStatusAr: "عميل مؤسس", planEndsAt: "not a date" });
+  assert.match(n.body, /لمدة ١٢ شهراً/);
 });
 
 test("a declined card frees the seat at once, and a dead order seen again frees it too", async () => {

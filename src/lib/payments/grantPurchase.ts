@@ -139,6 +139,8 @@ export type GrantPurchaseResult =
       refundReason?: RefundReason;
       /** l7 (decision 1): a membership paid by a lawyer whose licence is still being checked — the seat waits. */
       founderPending?: boolean;
+      /** Release 30 (review L3): a founder plan's year end as granted (it may start after a running plan); absent when unread. */
+      planEndsAt?: string;
     }
   | { ok: false; error: string; missing?: boolean };
 
@@ -404,13 +406,26 @@ async function grantFounderPlan(
     const { data: row, error: readErr } = await deps.admin.from("founder_seats").select("status").eq("order_id", order.id).maybeSingle();
     if (readErr) return failure("founder seat read", readErr);
     const status = (row as { status?: unknown } | null)?.status;
+    // review L4: before the stamp only the higher-plan give-back below revokes this order's seat — a retry keeps that reason
+    if (status === "revoked") return refund("higher_plan");
     if (status !== "active" && status !== "lapsed") return refund("already_member");
   } else if (data !== "activated") {
     return { ok: false, error: `founder_activate answered ${String(data).slice(0, 40)}` };
   }
 
   const plan = await grantPlan(deps, order, item, paymentMethodId, now);
-  if (!plan.ok || !plan.alreadyEntitled) return plan;
+  if (plan.ok && !plan.alreadyEntitled) {
+    // review L3: the year's real end for the buyer's notice. A failed read leaves it out, never the grant.
+    try {
+      const { data: row } = await deps.admin.from("subscriptions").select("current_period_end")
+        .eq("user_id", order.user_id).eq("metadata->>order_id", order.id).limit(1);
+      const end = Array.isArray(row) ? (row[0] as { current_period_end?: unknown } | undefined)?.current_period_end : null;
+      return typeof end === "string" && Number.isFinite(Date.parse(end)) ? { ...plan, planEndsAt: end } : plan;
+    } catch {
+      return plan;
+    }
+  }
+  if (!plan.ok) return plan;
   const { error: revokeErr } = await deps.admin.rpc("founder_revoke", { p_order: order.id, p_reason: "higher_plan" });
   if (revokeErr) return failure("founder_revoke", revokeErr);
   return refund("higher_plan");
