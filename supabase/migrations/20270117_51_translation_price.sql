@@ -27,4 +27,11 @@ update public.admin_pricing_catalog
  where service_id = 'translation'
    and base_price = 300;
 
+-- The seed's own note under a price an admin typed: a second, different figure.
+update public.admin_pricing_catalog
+   set metadata   = metadata || jsonb_build_object('priceNote', ''),
+       updated_at = now()
+ where service_id = 'translation'
+   and metadata ->> 'priceNote' = 'يبدأ من 150 ر.س / صفحة';
+
 commit;
