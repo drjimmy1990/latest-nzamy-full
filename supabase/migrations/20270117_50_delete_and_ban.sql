@@ -21,7 +21,8 @@
 --      ONE transaction: the ban row, its audit row, and the purge claim
 --      (account_purge_claim_user, 20261026_70). A refused claim leaves no ban.
 --      Refuses: an actor who is not a super_admin, a reason outside 10–300
---      characters, oneself, a staff account, an account with nothing to ban.
+--      characters, oneself, a staff account (an admin, a platform_staff row, or
+--      an enabled team member of 20270116_10), an account with nothing to ban.
 --      The app then runs the same purge the ordinary delete runs.
 --   3. account_ban_lift(actor, ban, reason, identifier) — super_admin, reason
 --      required, audited. No identifier = the whole ban; 'phone' / 'email' /
@@ -313,6 +314,14 @@ begin
   if exists (select 1 from public.platform_staff s where s.user_id = p_user)
      or exists (select 1 from public.profiles p where p.id = p_user and p.user_type = 'admin') then
     raise exception using errcode = '55000', message = 'ACCOUNT_BAN_STAFF';
+  end if;
+  -- A linked team lawyer (20270116_10) keeps user_type 'lawyer' and has no
+  -- platform_staff row. Nothing unlinks a member: the team tools disable him
+  -- (enabled = false), and only then may he be banned. The table may be absent.
+  if to_regclass('public.team_controls') is not null then
+    if exists (select 1 from public.team_controls c where c.user_id = p_user and c.enabled) then
+      raise exception using errcode = '55000', message = 'ACCOUNT_BAN_STAFF';
+    end if;
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended('account_ban:' || p_user::text, 0));

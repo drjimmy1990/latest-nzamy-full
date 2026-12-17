@@ -14,6 +14,9 @@
 --   N  signup_phone_unavailable / signup_identity_held answer the sign-up form;
 --   L  lifting: super_admin + reason, one identifier, then the rest; audited;
 --      the released identifiers are erased and usable again;
+--   T  the linked team members (20270116_10 team_controls): a lawyer by type with
+--      no platform_staff row is refused while linked, not once disabled; a
+--      database without that table bans as usual;
 --   G  privileges.
 --
 -- CHAIN (run.sh; stubs.sql loads first by itself). 20270117_50 runs TWICE.
@@ -39,12 +42,15 @@
 --     $R/prelude_l17_pwreset.sql $M/20261207_10_password_reset_whatsapp.sql \
 --     $M/20261208_20_phone_sign_in_resolver.sql $M/20270113_10_lawyer_no_email_signup.sql \
 --     $M/20260921_04_profiles_phone_e164_check.sql $R/prelude_admin_audit_events_live.sql \
+--     $M/20270116_10_team_controls.sql \
 --     $M/20270117_50_delete_and_ban.sql $M/20270117_50_delete_and_ban.sql \
 --     $R/r29_delete_and_ban.test.sql
 --   Expect from each run of 20270117_50: «delete_and_ban verify: OK …».
 --   Also once with $R/prelude_prod_search_path.sql before the 20270117_50 lines.
 -- NEGATIVE CONTROL (must FAIL): drop the two 20270117_50 lines →
 --   «G0 the table account_bans exists FAIL: got false, want true».
+-- NEGATIVE CONTROL 2 (must FAIL): 20270117_50 of commit d32c0a0e (no
+--   team_controls check) → «T1 a linked team lawyer is refused FAIL: got ok».
 -- Synthetic fixtures only (05000296… numbers, example.test, invented licences).
 \set ON_ERROR_STOP on
 
@@ -233,6 +239,21 @@ update auth.users set email = '3f2b1c4d-1111-4222-8333-444455556630@no-email.inv
 update public.profiles set phone = '+966500029630' where id = pg_temp.id(30);
 select pg_temp.expect('E1 only its mobile is banned',
   public.account_ban_and_claim(pg_temp.id(90), pg_temp.id(30), 'رسائل احتيال متكررة') ->> 'identifiers', '["phone"]');
+
+-- ── T: the linked team members ──────────────────────────────────────────────
+select pg_temp.expect('T0 a team lawyer and two others sign up', pg_temp.signup(40, 'r29-team@nezamy.sa', '0500029640', '296040') || '/' ||
+  pg_temp.signup(41, 'r29-team-off@nezamy.sa', '0500029641', '296041') || '/' || pg_temp.signup(42, 'n42@example.test', '0500029642', '296042'), 'ok/ok/ok');
+insert into public.team_controls (user_id, member, address, enabled) values
+  (pg_temp.id(40), 'majed', 'r29-team@nezamy.sa', true), (pg_temp.id(41), 'bassam', 'r29-team-off@nezamy.sa', false);
+select pg_temp.expect('T1 a linked team lawyer is refused', pg_temp.ban(90, 40), 'refused:55000:ACCOUNT_BAN_STAFF');
+select pg_temp.expect('T1 … nothing was banned, frozen or audited',
+  (select count(*) from public.account_bans where account_id = pg_temp.id(40))::text || '/' ||
+  (select count(*) from public.account_deletion_requests where user_id = pg_temp.id(40))::text || '/' ||
+  (select count(*) from public.admin_audit_events where action = 'account_banned' and target_id = pg_temp.id(40)::text)::text, '0/0/0');
+select pg_temp.expect('T2 a member whose access was disabled in the team tools may be banned', pg_temp.ban(90, 41), 'ok');
+alter table public.team_controls rename to team_controls_away;
+select pg_temp.expect('T3 without the team table the order works as usual', pg_temp.ban(90, 42), 'ok');
+alter table public.team_controls_away rename to team_controls;
 
 -- ── G: privileges ───────────────────────────────────────────────────────────
 set role authenticated;

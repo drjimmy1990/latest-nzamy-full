@@ -47,7 +47,7 @@ export function parseBanReason(value: unknown): { ok: true; reason: string } | {
 }
 
 /** A team account is never banned: its role is removed first. */
-export const ADMIN_BAN_TEAM_AR = "هذا حساب من فريق المنصة. أزل صلاحيته من إدارة الفريق أولاً.";
+export const ADMIN_BAN_TEAM_AR = "هذا حساب من فريق المنصة. أزل صلاحيته أو عطّله من إدارة الفريق أولاً.";
 /** «استعادة» on a banned account. */
 export const BANNED_NO_RESTORE_AR = "على هذا الحساب حظر دائم. ارفع الحظر من «الحسابات المحظورة» أولاً، ثم استعد الحساب.";
 /** The ordinary permanent delete on a banned account: it would not free what it says it frees. */
