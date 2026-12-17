@@ -148,9 +148,13 @@ begin
   perform public.r30_pay(o[10]);
   perform public.r30_is('T4 the 10th paid', public.founder_activate(o[10]), 'full');
   perform public.r30_is('T4 flagged', (select metadata ->> 'founder' from public.payment_orders where id = o[10]), 'full');
-  -- a holder retries on a new order: the same seat moves, no extra one
+  -- a holder retries on a new order: the same seat moves, no extra one.
+  -- Review H1: the pay form's renewal a minute before the hold ends gets 15 fresh minutes on it
+  update public.founder_seats set reserved_until = now() + interval '1 minute' where order_id = o[1];
   o[1] := public.r30_order(u[1], 'business-founder-2026');
   perform public.r30_is('T4 retry', public.founder_reserve_seat(u[1], o[1]), 'reserved');
+  perform public.r30_is('T4 the hold renewed',
+    (select (reserved_until >= now() + interval '15 minutes')::text from public.founder_seats where order_id = o[1]), 'true');
   perform public.r30_is('T4 still full', public.r30_plan('business-founder-2026'), 'full 0/9/0');
   -- nine pay: nine members, still nine
   for i in 1..9 loop
