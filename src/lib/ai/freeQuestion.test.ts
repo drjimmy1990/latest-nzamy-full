@@ -211,6 +211,19 @@ test("an individual's question on quick-answer starts free while the setting nam
   assert.notEqual(starts(two.log)[0]?.table, "ai_start_free_question");
 });
 
+test("owner v9 (QA13-13): the last free question taken meanwhile and the plan's counter silent → 503, never a free uncounted start", async () => {
+  const { client, log } = db({ message: "free_question_used" });
+  const r = await startRunWith(
+    client as never,
+    deps({ freeQuestions: async () => true, planAllowance: async () => ({ state: "unavailable" }) }),
+    { ...INDIVIDUAL, freeQuestionTool: "quick-answer" },
+    quick(),
+  );
+  assert.equal(r.status, 503);
+  assert.equal(r.body.code, "plan_allowance_unavailable");
+  assert.deepEqual(starts(log).map((q) => q.table), ["ai_start_free_question"]);
+});
+
 test("a lawyer's question on quick-answer is never free (his are on the library assistant)", async () => {
   const { client, log } = db();
   let asked = false;

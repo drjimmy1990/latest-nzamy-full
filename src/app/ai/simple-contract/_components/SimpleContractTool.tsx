@@ -284,7 +284,7 @@ function SimpleContractForm({ price }: { price: number | null }) {
                   اعرض التكلفة الجديدة
                 </button>
               )}
-              {/* ق٢٦-٦ (l19): the plan's works of this month are used and the points do not cover it. */}
+              {/* ق٢٦-٦ (l19): the plan's works of this subscription year are used and the points do not cover it. */}
               {run.code === "plan_allowance_used" && (
                 <Link href={PLAN_ALLOWANCE_TOPUP_HREF} className="ms-2 font-bold underline">
                   {PLAN_ALLOWANCE_COPY.topupLink}

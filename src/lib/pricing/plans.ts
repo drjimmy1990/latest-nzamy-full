@@ -205,24 +205,24 @@ export const INDIVIDUALS_PYRAMID_PLANS: Record<string, PricingPlan> = {
     periodYearlyEn: "SAR / year",
     badgeAr: "نحو ٣٠٫٤٢ ر.س شهرياً تُدفع سنوياً",
     badgeEn: "≈ SAR 30.42/month, billed yearly",
-    descAr: "مستشارك القانوني الذكي — ٥ أسئلة شهرياً وعقدان مبسّطان (قيد التفعيل) وفق سياسة الاستخدام العادل",
-    descEn: "Your AI legal assistant — 5 questions a month and 2 simplified contracts (coming soon) under the fair-use policy",
+    descAr: "مستشارك القانوني الذكي — ٦٠ سؤالاً و٥ عقود مبسّطة (قيد التفعيل) في سنة الاشتراك وفق سياسة الاستخدام العادل",
+    descEn: "Your AI legal assistant — 60 questions and 5 simplified contracts (coming soon) per subscription year under the fair-use policy",
     featuresAr: [
       // LIVE-F11 (owner package 30 Oct 2026): no «غير محدود» claim.
-      // Owner ق٢٦-٦ (batch l19): the fair use counted on the server
-      // (20261209_70) — the same lines as pricing.individuals.ts.
-      "المجيب القانوني السريع: ٥ أسئلة شهرياً",
-      "صائغ العقود المبسّط: عقدان مبسّطان شهرياً (قيد التفعيل)",
-      "لا يُرحَّل غير المستخدم إلى الشهر التالي، وما زاد يُدفع بالنقاط (شحن ١٠٠ أو ٢٥٠)",
+      // Owner ق٢٦-٦ (batch l19), owner v9 of 16 Dec 2026 (OWN16-09): the fair use
+      // counted on the server (20270117_10) — the same lines as pricing.individuals.ts.
+      "المجيب القانوني السريع: ٦٠ سؤالاً في سنة الاشتراك",
+      "صائغ العقود المبسّط: ٥ عقود مبسّطة في سنة الاشتراك (قيد التفعيل)",
+      "يتجدد الرصيد مع تجديد الاشتراك ولا يُرحَّل غير المستخدم، وما زاد يُدفع بالنقاط (شحن ١٠٠ أو ٢٥٠)",
       // Owner v3 (09 item 3): the same line as pricing.individuals.ts — no article texts for an individual.
       "إجابات عملية مبسّطة مبنية على الأنظمة السعودية، مع دعوة لمحامٍ عند الحاجة",
       "حاسبة الرسوم القضائية ومحدد مدد التقادم",
       "دعم فني عبر المنصة والبريد",
     ],
     featuresEn: [
-      "Quick legal answer: 5 questions a month",
-      "Simplified contract drafter: 2 simplified contracts a month (coming soon)",
-      "Unused questions do not carry over; beyond them you pay in points (top-up 100 or 250)",
+      "Quick legal answer: 60 questions per subscription year",
+      "Simplified contract drafter: 5 simplified contracts per subscription year (coming soon)",
+      "The allowance renews with the subscription and does not carry over; beyond it you pay in points (top-up 100 or 250)",
       "Practical, simplified answers based on Saudi laws, with an invitation to a lawyer when needed",
       "Court fees & statutory limitation period calculators",
       "Platform & email technical support",

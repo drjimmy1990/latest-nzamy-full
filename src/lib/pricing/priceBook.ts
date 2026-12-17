@@ -462,8 +462,9 @@ export const PRICE_BOOK: Readonly<Record<string, BookEntry>> = Object.freeze({
   "topup-250": topup("topup-250", "شحن ٢٥٠ (٢٥٠ نقطة)", 250, 250, 3, INDIVIDUAL_BUYERS),
   // Batch l12 (owner Q88a, 20 Nov 2026: «الجدول الحملي … ملغى الآن ويُحذف كل
   // أثر له»): owner ٤٢٢'s bonus balances (700 / 1,500 / 5,000 / 12,500 /
-  // 30,000) are gone — every pack grants its price in points (1 point = 1 SAR
-  // before VAT). A bonus, if the owner sets one (١٦٢), is the admin setting
+  // 30,000) are gone — every pack's own points are its price (1 point = 1 SAR
+  // before VAT). The bonus he set on 16 Dec 2026 (owner v9, decision 12:
+  // +20 % on 250, +40 % on 500, +50 % above) is the admin setting
   // topup_bonus_pct, read at checkout and frozen in the order
   // (src/lib/payments/topupBonus.ts) — never a number here.
   "topup-500": topup("topup-500", "شحن ٥٠٠ (٥٠٠ نقطة)", 500, 500, 3, PROFESSIONAL_BUYERS),

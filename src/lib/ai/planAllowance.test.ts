@@ -1,8 +1,8 @@
 /**
  * planAllowance.test.ts — owner ق٢٦-٦ (batch l19, builder «plans»): the
- * ind-ai fair use (5 questions since L20-04 — 30 in l19 — + 2 works a Riyadh
- * calendar month, counted by SQL 20261209_70 / 20261215_50) — the pure rules, the reads (counter → direct subscription
- * read → fail open), the run pipeline's use of them (runCore.startRunWith),
+ * ind-ai fair use (60 questions + 5 works a subscription year since owner v9,
+ * 16 Dec 2026; counted by SQL 20261209_70 / 20270117_10) — the pure rules, the reads (counter → direct subscription
+ * read → fail closed, QA13-13), the run pipeline's use of them (runCore.startRunWith),
  * the route wiring, the screen line, the cards and the wallet's top-up.
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/ai/planAllowance.test.ts
@@ -14,8 +14,6 @@ import { fakeDb, type FakeQuery } from "../payments/fakeDb.test-helper.ts";
 import { startRunWith, type RunActor, type StartRunDeps } from "./runCore.ts";
 import {
   IND_AI_PLAN_ID,
-  IND_AI_QUESTIONS_PER_MONTH,
-  IND_AI_WORKS_PER_MONTH,
   PLAN_ALLOWANCE_COPY,
   PLAN_ALLOWANCE_TOPUP_HREF,
   indAiPlanActiveWith,
@@ -44,11 +42,8 @@ const input = { type: "rent", fields: [{ label: "اسم المؤجر", value: "�
 
 // ── the pure rules ───────────────────────────────────────────────────────────
 
-test("the owner's numbers and the tool → bucket map (the SQL's ai_plan_allowance_kind)", () => {
+test("the tool → bucket map (the SQL's ai_plan_allowance_kind); the numbers are in r29SmartPlanYear.test.ts", () => {
   assert.equal(IND_AI_PLAN_ID, "ind-ai");
-  // L20-04 (28 Nov 2026): 30 → 5 questions (l20IndAiFairUse.test.ts pins the new SQL)
-  assert.equal(IND_AI_QUESTIONS_PER_MONTH, 5);
-  assert.equal(IND_AI_WORKS_PER_MONTH, 2);
   assert.equal(planAllowanceKindFor("quick-answer"), "question");
   assert.equal(planAllowanceKindFor("simple-contract"), "work");
   for (const t of ["floating", "library-assistant", "assistant", "legal-drafter", "contracts-pro", "", null, undefined, 7]) {
@@ -105,7 +100,7 @@ test("indAiPlanActiveWith: an active ind-ai row not past its end (or with none);
   assert.equal(await indAiPlanActiveWith(readsDb({ subsError: true }).client as never, "u-1", NOW), null);
 });
 
-test("planAllowanceStateWith: the counter first; when it cannot answer, a subscriber read directly → degraded, else none", async () => {
+test("planAllowanceStateWith: the counter first; when it cannot answer, a subscriber read directly (or nothing readable) → unavailable, a non-subscriber → none", async () => {
   const live = { plan_active: true, questions_limit: 30, questions_used: 3, works_limit: 2, works_used: 0 };
   assert.deepEqual(await planAllowanceStateWith(readsDb({ status: [live] }).client as never, "u-1", "question", NOW), { state: "left", left: 27, limit: 30 });
   // the counter's own "no plan" is believed: no direct read
@@ -116,11 +111,12 @@ test("planAllowanceStateWith: the counter first; when it cannot answer, a subscr
   for (const opts of [{ statusError: true }, { status: [{ nonsense: 1 }] }]) {
     assert.deepEqual(
       await planAllowanceStateWith(readsDb({ ...opts, subs: [{ current_period_end: "2027-01-01T00:00:00Z" }] }).client as never, "u-1", "work", NOW),
-      { state: "degraded" },
+      { state: "unavailable" },
       JSON.stringify(opts),
     );
     assert.deepEqual(await planAllowanceStateWith(readsDb({ ...opts, subs: [] }).client as never, "u-1", "work", NOW), { state: "none" });
-    assert.deepEqual(await planAllowanceStateWith(readsDb({ ...opts, subsError: true }).client as never, "u-1", "work", NOW), { state: "none" });
+    // owner v9 (16 Dec 2026, QA13-13): nothing could be read → he may be a subscriber, so never the points path
+    assert.deepEqual(await planAllowanceStateWith(readsDb({ ...opts, subsError: true }).client as never, "u-1", "work", NOW), { state: "unavailable" });
   }
 });
 
@@ -229,19 +225,24 @@ test("run: the last use taken meanwhile → the normal price (and 402 plan_allow
   }
 });
 
-test("run: FAIL OPEN — the counter broken for a subscriber → price 0, uncounted; never refused for it", async () => {
+// Owner v9 (16 Dec 2026, QA13-13) reversed the l19 rule this test used to lock
+// («FAIL OPEN — price 0, uncounted»).
+test("run: FAIL CLOSED — the counter broken for a subscriber → 503 to retry; nothing started, free or charged", async () => {
   {
-    // the read said degraded (counter unreadable, subscriber read directly)
+    // the read said unavailable (counter unreadable, subscriber read directly)
     const { client, log } = runDb();
-    const r = await go(who("individual"), client, runDeps({ state: "degraded" }));
-    assert.equal(r.status, 202);
-    assert.deepEqual(rpcs(log), [["ai_start_run", 0]]);
+    const r = await go(who("individual"), client, runDeps({ state: "unavailable" }));
+    assert.equal(r.status, 503);
+    assert.equal(r.body.code, "plan_allowance_unavailable");
+    assert.equal(r.body.error, PLAN_ALLOWANCE_COPY.unavailable);
+    assert.deepEqual(rpcs(log), []);
   }
   for (const broken of ["42883", "XX000"]) {
     const { client, log } = runDb(broken);
     const r = await go(who("individual"), client, runDeps({ state: "left", left: 2, limit: 2 }));
-    assert.equal(r.status, 202, broken);
-    assert.deepEqual(rpcs(log), [["ai_start_plan_allowance_run", 100], ["ai_start_run", 0]], broken);
+    assert.equal(r.status, 503, broken);
+    assert.equal(r.body.code, "plan_allowance_unavailable", broken);
+    assert.deepEqual(rpcs(log), [["ai_start_plan_allowance_run", 100]], broken);
   }
 });
 
@@ -261,7 +262,7 @@ test("run: a retried request is the duplicate (409), nothing more", async () => 
   assert.equal(rpcs(log).length, 1);
 });
 
-test("run: never asked for an admin, a business, without the dep, or when the read throws (→ the normal path)", async () => {
+test("run: never asked for an admin, a business or without the dep (→ the normal path); a read that throws fails closed", async () => {
   for (const t of ["admin", "corporate"]) {
     const { client, log } = runDb();
     const asked: string[] = [];
@@ -278,8 +279,9 @@ test("run: never asked for an admin, a business, without the dep, or when the re
   {
     const { client, log } = runDb();
     const r = await go(who("individual"), client, runDeps("throw"));
-    assert.equal(r.status, 202);
-    assert.deepEqual(rpcs(log), [["ai_start_run", 100]]);
+    assert.equal(r.status, 503);
+    assert.equal(r.body.code, "plan_allowance_unavailable");
+    assert.deepEqual(rpcs(log), []);
   }
 });
 
@@ -309,8 +311,8 @@ test("the runs route passes the counter and opens the quick answer for every ind
 test("the screen line: «بقي لك X من Y» while some is left, the used note before the points after", () => {
   const left = parseToolPointsAnswer({ charged: true, available: 0, planAllowance: { kind: "question", left: 28, limit: 30 } });
   assert.deepEqual(left, { charged: true, available: 0, planAllowance: { kind: "question", left: 28, limit: 30 } });
-  assert.deepEqual(toolPointsView(left, 10), { text: "أسئلة باقتك الذكية المتبقية هذا الشهر: ٢٨ من ٣٠ — لا تُخصم نقاط", tone: "free", short: false });
-  assert.equal(PLAN_ALLOWANCE_COPY.left("work", 1, 2), "العقود المبسّطة المتبقية في باقتك الذكية هذا الشهر: ١ من ٢ — لا تُخصم نقاط");
+  assert.deepEqual(toolPointsView(left, 10), { text: "أسئلة باقتك الذكية المتبقية في سنة اشتراكك: ٢٨ من ٣٠ — لا تُخصم نقاط", tone: "free", short: false });
+  assert.equal(PLAN_ALLOWANCE_COPY.left("work", 1, 2), "العقود المبسّطة المتبقية في باقتك الذكية في سنة اشتراكك: ١ من ٢ — لا تُخصم نقاط");
   const used = parseToolPointsAnswer({ charged: true, available: 4, planAllowance: { kind: "work", left: 0, limit: 2 } });
   const v = toolPointsView(used, 100)!;
   assert.equal(v.short, true);
@@ -328,14 +330,10 @@ test("the screen line: «بقي لك X من Y» while some is left, the used not
 test("both ind-ai card copies state the limit and no carry-over; the old unbacked lines are gone", () => {
   for (const rel of ["../../constants/pricing/pricing.individuals.ts", "../pricing/plans.ts"]) {
     const text = read(rel);
-    assert.match(text, /"المجيب القانوني السريع: ٥ أسئلة شهرياً"/, rel); // L20-04 (was ٣٠)
-    assert.match(text, /"صائغ العقود المبسّط: عقدان مبسّطان شهرياً \(قيد التفعيل\)"/, rel);
-    assert.match(text, /لا يُرحَّل غير المستخدم إلى الشهر التالي/, rel);
-    assert.match(text, /"Quick legal answer: 5 questions a month"/, rel);
+    // owner v9 (16 Dec 2026): 60 + 5 a subscription year (r29SmartPlanYear.test.ts pins the full lines)
+    assert.match(text, /"المجيب القانوني السريع: ٦٠ سؤالاً في سنة الاشتراك"/, rel);
+    assert.match(text, /ولا يُرحَّل غير المستخدم/, rel);
     assert.doesNotMatch(text, /مساعد (قانوني ذكي|ذكاء اصطناعي قانوني) ذاتي طوال الاشتراك|توليد ومراجعة مسودات/, rel);
-    // l19 review (pay S3): the two contracts carry «(قيد التفعيل)» everywhere they appear
-    for (const m of text.matchAll(/عقدان مبسّطان[^"]*/g)) assert.match(m[0], /\(قيد التفعيل\)/, `${rel}: «${m[0]}»`);
-    for (const m of text.matchAll(/2 simplified contracts[^"]*/g)) assert.match(m[0], /\(coming soon\)/, `${rel}: «${m[0]}»`);
   }
   const table = read("../../constants/pricing/pricing.individuals.ts");
   assert.doesNotMatch(table, /صياغة الخطابات والإنذارات|Notice & Letter Drafting/, "no letters ✓ for the smart plan");

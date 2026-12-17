@@ -17,12 +17,13 @@ import { bundleLibraryPointsLine } from "../../lib/points/pointsSettings";
 // - Points come from top-ups only. Batch l12 (owner Q87 / Q88a, 20 Nov 2026):
 //   the professionals' smallest top-up is 500 (the 50-point pack is retired)
 //   and the campaign bonus table is cancelled — every pack grants its price
-//   in points (1 point = 1 SAR before VAT); a bonus, if the owner sets one,
-//   is the admin setting topup_bonus_pct and shows at checkout. The 100 and
-//   250 packs are the individuals' only (pricing.individuals.ts).
-// - Ruling R2: no per-point price line. A card says «X نقطة»; the feature
-//   line and the bonus pill are read from the price book
-//   (topupPointsTextById / topupBonusLabel — no pill while points = price).
+//   in points (1 point = 1 SAR before VAT). Owner v9 (16 Dec 2026, decision
+//   12): plus a bonus of 40 % on 500 and 50 % above, the admin setting
+//   topup_bonus_pct. The 100 and 250 packs are the individuals' only
+//   (pricing.individuals.ts).
+// - Ruling R2: no per-point price line. A card says «X نقطة» from the price
+//   book; PricingCards replaces the feature line and the bonus pill with the
+//   live setting's (src/lib/payments/topupOffers.ts), never a number here.
 //   `desc` stays a literal (pricingHonesty.test.ts parses it) and
 //   pricingApprovals.test.ts holds it to the book.
 // - Top-up points expire: 3, 6, 12, 12 and 12 months from purchase, as
@@ -288,8 +289,9 @@ export const lawyerServicesTable: ServiceCategory[] = [
 export const comparisonLawyers: { ar: ComparisonCategory[]; en: ComparisonCategory[] } = {
   ar: [
     { category: "الاشتراك وحزم الشحن", icon: Lightning, rows: [
-      // R2: no per-point price row; l12 (Q88a): points = price (1 point = 1 SAR before VAT), no bonus row.
-      { feature: "النقاط",      "lawyer-pro": "بالشحن", "lawyer-bundle": "بالشحن + نقاط مساعد المكتبة", "topup-500": "٥٠٠",   "topup-1000": "١٬٠٠٠",       "topup-2500": "٢٬٥٠٠",       "topup-5000": "٥٬٠٠٠",       "topup-10000": "١٠٬٠٠٠" },
+      // R2: no per-point price row; the pack's own points (1 point = 1 SAR before VAT) — its bonus is
+      // live (topup_bonus_pct), so the cards say it, not this static table (owner v9, 16 Dec 2026).
+      { feature: "النقاط الأساسية",      "lawyer-pro": "بالشحن", "lawyer-bundle": "بالشحن + نقاط مساعد المكتبة", "topup-500": "٥٠٠",   "topup-1000": "١٬٠٠٠",       "topup-2500": "٢٬٥٠٠",       "topup-5000": "٥٬٠٠٠",       "topup-10000": "١٠٬٠٠٠" },
       { feature: "الصلاحية",    "lawyer-pro": "—",      "lawyer-bundle": "—", "topup-500": "٣ أشهر", "topup-1000": "٦ أشهر",      "topup-2500": "١٢ شهراً",     "topup-5000": "١٢ شهراً",     "topup-10000": "١٢ شهراً" },
     ]},
     { category: "المنصة", icon: Gavel, rows: [
@@ -299,7 +301,7 @@ export const comparisonLawyers: { ar: ComparisonCategory[]; en: ComparisonCatego
   ],
   en: [
     { category: "Subscription & top-ups", icon: Lightning, rows: [
-      { feature: "Points",          "lawyer-pro": "Top-ups", "lawyer-bundle": "Top-ups + library assistant points", "topup-500": "500",      "topup-1000": "1,000",          "topup-2500": "2,500",          "topup-5000": "5,000",          "topup-10000": "10,000" },
+      { feature: "Base points",          "lawyer-pro": "Top-ups", "lawyer-bundle": "Top-ups + library assistant points", "topup-500": "500",      "topup-1000": "1,000",          "topup-2500": "2,500",          "topup-5000": "5,000",          "topup-10000": "10,000" },
       { feature: "Valid for",       "lawyer-pro": "—",       "lawyer-bundle": "—", "topup-500": "3 months", "topup-1000": "6 months",       "topup-2500": "12 months",      "topup-5000": "12 months",      "topup-10000": "12 months" },
     ]},
     { category: "Platform", icon: Gavel, rows: [

@@ -337,18 +337,22 @@ export function parseCheckoutResponse(body: unknown): CheckoutResponse | null {
   // dropped here, and a founder / upgrade quote — listNet without a coupon —
   // was refused outright, so its checkout never opened. Each is now kept when
   // it is a whole non-negative number; listNet alone (no coupon) needs the
-  // founder discount or the upgrade credit beside it.
+  // founder discount, the yearly subscriber's or the upgrade credit beside it.
   const founderDiscount = q.founderDiscount;
+  const annualDiscount = q.annualDiscount;
   const prorationCredit = q.prorationCredit;
-  for (const v of [founderDiscount, prorationCredit, q.launchListNet, q.topupPoints, q.bonusPoints]) {
+  for (const v of [founderDiscount, annualDiscount, prorationCredit, q.launchListNet, q.topupPoints, q.bonusPoints]) {
     if (v !== undefined && !isInt(v)) return null;
   }
   if (!hasCoupon && q.listNet !== undefined) {
-    if (!isInt(q.listNet) || (founderDiscount === undefined && prorationCredit === undefined)) return null;
+    if (!isInt(q.listNet) || (founderDiscount === undefined && annualDiscount === undefined && prorationCredit === undefined)) return null;
   }
+  // r29: the subscriber's discount stands alone and must add up to the charged net
+  if (isInt(annualDiscount) && annualDiscount > 0 && (!isInt(q.listNet) || q.listNet - annualDiscount !== q.net)) return null;
   const extras = {
     ...(!hasCoupon && isInt(q.listNet) ? { listNet: q.listNet } : {}),
     ...(isInt(founderDiscount) && founderDiscount > 0 ? { founderDiscount } : {}),
+    ...(isInt(annualDiscount) && annualDiscount > 0 ? { annualDiscount } : {}),
     ...(isInt(prorationCredit) && prorationCredit > 0 ? { prorationCredit } : {}),
     ...(isInt(q.launchListNet) ? { launchListNet: q.launchListNet } : {}),
     ...(isInt(q.topupPoints) ? { topupPoints: q.topupPoints } : {}),

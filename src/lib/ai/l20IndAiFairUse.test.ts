@@ -1,8 +1,10 @@
 /**
  * l20IndAiFairUse.test.ts — batch l20, builder «ai»:
- *   L20-04 (owner 28 Nov 2026): the ind-ai fair use is 5 questions on the
- *     quick answer + 2 simple contracts a Riyadh month, no carry-over, then
- *     points (SQL 20261215_50, the cards, the wallet line);
+ *   L20-04 (owner 28 Nov 2026): the ind-ai fair use was 5 questions on the
+ *     quick answer + 2 simple contracts a Riyadh month (SQL 20261215_50).
+ *     Owner v9 (16 Dec 2026, OWN16-09) made it 60 + 5 a subscription year: the
+ *     app's numbers, the cards and the lines are in r29SmartPlanYear.test.ts;
+ *     only the shape of the old migration file is still checked here;
  *   ٢٥١ (owner 28 Nov 2026): the quick answer is open to ANY individual for
  *     points — the run route's tier opener, the price + «اشحن رصيدك» on the
  *     page, the wallet's top-up card for every individual who can use it.
@@ -12,17 +14,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { IND_AI_QUESTIONS_PER_MONTH, IND_AI_WORKS_PER_MONTH, PLAN_ALLOWANCE_TOPUP_HREF, quickAnswerOpensFor } from "./planAllowance.ts";
+import { PLAN_ALLOWANCE_TOPUP_HREF, quickAnswerOpensFor } from "./planAllowance.ts";
 import { libraryToolRefusal } from "./libraryToolRefusal.ts";
 import { INDIVIDUAL_TOPUP_LINE_AR, topupCardShown } from "../payments/individualTopup.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const SQL = "../../../supabase/migrations/20261215_50_ind_ai_fair_use_5_questions.sql";
-
-test("L20-04: the app's defaults are the owner's 5 questions + 2 works", () => {
-  assert.equal(IND_AI_QUESTIONS_PER_MONTH, 5);
-  assert.equal(IND_AI_WORKS_PER_MONTH, 2);
-});
 
 test("L20-04: 20261215_50 re-creates the status with default 5 and moves only the l19 default 30", () => {
   const sql = read(SQL);
@@ -61,18 +58,6 @@ test("L20-04: _verify.sql carries the l20 block after the l19 one, every check c
   assert.match(v, /\n-- <<< verify:l19_office_insert_guard\n-- >>> verify:l20_ind_ai_fair_use_5/);
 });
 
-test("L20-04: every ind-ai card says 5 questions; no 30 is left", () => {
-  for (const rel of ["../../constants/pricing/pricing.individuals.ts", "../pricing/plans.ts"]) {
-    const text = read(rel);
-    assert.match(text, /مستشارك القانوني الذكي — ٥ أسئلة شهرياً وعقدان مبسّطان \(قيد التفعيل\)/, rel);
-    assert.match(text, /Your AI legal assistant — 5 questions a month and 2 simplified contracts \(coming soon\)/, rel);
-    assert.doesNotMatch(text, /٣٠ سؤال|30 questions/, rel);
-  }
-  const table = read("../../constants/pricing/pricing.individuals.ts");
-  assert.match(table, /"ind-ai": "٥ أسئلة شهرياً \+ عقدان مبسّطان \(قيد التفعيل\)"/);
-  assert.match(table, /"ind-ai": "5 questions a month \+ 2 simplified contracts \(coming soon\)"/);
-});
-
 test("٢٥١: the quick answer's tier rule opens for every individual, and for nothing else", () => {
   assert.equal(quickAnswerOpensFor("individual", "quick-answer"), true);
   for (const [type, tool] of [
@@ -103,7 +88,7 @@ test("٢٥١: the wallet's top-up card shows to a subscriber or to an individual
   assert.equal(topupCardShown(false, false), false, "the tool is off for him: no points sold");
   assert.equal(topupCardShown(false, null), false, "unknown yet: no card");
   assert.match(INDIVIDUAL_TOPUP_LINE_AR, /«المجيب القانوني السريع» لأي فرد/);
-  assert.match(INDIVIDUAL_TOPUP_LINE_AR, /بعد ٥ أسئلة/);
+  assert.match(INDIVIDUAL_TOPUP_LINE_AR, /بعد ٦٠ سؤالاً/); // owner v9, 16 Dec 2026 (was ٥ أسئلة)
   assert.match(INDIVIDUAL_TOPUP_LINE_AR, /\(قيد التفعيل\)/);
   assert.match(INDIVIDUAL_TOPUP_LINE_AR, /\+ ضريبة القيمة المضافة/);
   assert.doesNotMatch(INDIVIDUAL_TOPUP_LINE_AR, /الثلاثين|٣٠/);
