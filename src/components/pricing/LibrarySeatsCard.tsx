@@ -15,11 +15,13 @@ import {
   LIBRARY_SEAT_RULES_AR,
 } from "@/lib/pricing/librarySeats";
 import { librarySeatNoticeShown, librarySeatsPageForAudience } from "./pricingSections";
+import { VatNoticeText } from "./VatNoticeText";
 
 /**
  * The named library-seat card of /pricing (release 30, track F; owner v9,
  * 16 Dec 2026 — OWN16-28, OWN16-15, OWN16-08): the yearly ladder per seat,
- * the published rules and, for a company, a government body or an
+ * the published rules, the page's VAT sentence (VatNoticeText: the server's
+ * VAT answer) and, for a company, a government body or an
  * association, the notice that the library is for a lawyer or a legal
  * department. Every word and number is librarySeats.ts's (track B); no total
  * is computed here — the seat page prices the order on the server. The
@@ -57,7 +59,7 @@ export function LibrarySeatsCard({ audience, isAr }: { audience: AudienceTab; is
           {ladder.map((line) => (
             <li key={line} className="text-sm font-bold tabular-nums text-[#0B3D2E] dark:text-[#C8A762]">{line}</li>
           ))}
-          <li className="text-xs text-zinc-600 dark:text-zinc-300">{isAr ? "الأسعار قبل ضريبة القيمة المضافة." : "Prices before VAT."}</li>
+          <li><VatNoticeText lang={isAr ? "ar" : "en"} className="text-xs text-zinc-600 dark:text-zinc-300" /></li>
         </ul>
 
         {isAr && (

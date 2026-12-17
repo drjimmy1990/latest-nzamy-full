@@ -520,9 +520,10 @@ test("١٩٩: no library plan mentions AI or «smart» search; each card says «
   const library = code("constants/pricing/pricing.library.ts");
   assert.doesNotMatch(library, /\bAI\b/, "pricing.library.ts: «AI»");
   assert.doesNotMatch(library, /ذكي|الذكاء|[Ss]mart/, "pricing.library.ts: smart / AI search");
-  // Four individual plans (l20: + lib-m1) and four firm plans, in each language.
-  assert.equal(library.split(`"${ADVANCED_SEARCH_AR}"`).length - 1, 8);
-  assert.equal(library.split(`"${ADVANCED_SEARCH_EN}"`).length - 1, 8);
+  // Four individual plans (l20: + lib-m1), in each language. Owner v9 (16 Dec
+  // 2026, OWN16-28): the four firm cards are gone — a firm shows the same passes.
+  assert.equal(library.split(`"${ADVANCED_SEARCH_AR}"`).length - 1, 4);
+  assert.equal(library.split(`"${ADVANCED_SEARCH_EN}"`).length - 1, 4);
 
   // The same plans as plans.ts and the /laws paywall describe them.
   const plans = code("lib/pricing/plans.ts");
@@ -534,11 +535,15 @@ test("١٩٩: no library plan mentions AI or «smart» search; each card says «
   assert.doesNotMatch(paywallPlans, /ذكي|[Ss]mart|\bAI\b/, "PaywallModal plans: smart / AI search");
 });
 
-test("G5: the firm library plans keep their prices and seats (٢٠٠ — «تبقى كما هي»)", () => {
+// Owner v9 (16 Dec 2026, OWN16-28) supersedes ٢٠٠ («تبقى كما هي»): a team
+// reaches the library through NAMED seats only, so the firm library cards no
+// longer sell one price for a range of active seats.
+test("G5 (owner v9): the firm library section is the book's passes, never a library for a range of seats", () => {
   const firmLibrary = code("constants/pricing/pricing.library.ts").split("export const plansFirmsLibrary")[1] ?? "";
-  for (const [price, seats] of [["٤٬٨٠٠", "١–٥ مقاعد نشطة"], ["١٢٬٠٠٠", "٦–٢٠ مقعداً نشطاً"], ["٢٤٬٠٠٠", "٢١–٥٠ مقعداً نشطاً"]]) {
-    assert.match(firmLibrary, new RegExp(`priceMonthly: "${price}",\\s*priceYearly:  "${price}"`), price);
-    assert.ok(firmLibrary.includes(`"${seats}"`), seats);
+  assert.match(firmLibrary, /plansLibrary\.ar\.filter\(\(plan\) => FIRM_LIBRARY_PASS_IDS\.includes\(plan\.id\)\)/);
+  assert.match(code("constants/pricing/pricing.library.ts"), /const FIRM_LIBRARY_PASS_IDS: readonly string\[\] = \["lib-q1", "lib-q2", "lib-annual"\];/);
+  for (const gone of ["٤٬٨٠٠", "١٢٬٠٠٠", "٢٤٬٠٠٠", "مقاعد نشطة", "مقعداً نشطاً", "lib-firm-", "/contact?type=firm-library"]) {
+    assert.ok(!code("constants/pricing/pricing.library.ts").includes(gone), gone);
   }
 });
 
@@ -819,6 +824,17 @@ test("Q89 (l12): no non-library plan card advertises the library as included (la
       assert.match(src, /id: "lawyer-bundle"/, "the bundle card is on the lawyers' tab");
       src = withoutBundle(src);
       assert.doesNotMatch(src, /lawyer-bundle/, "the whole bundle card was cut");
+    }
+    // Owner v9 (16 Dec 2026, decision 3 / OWN16-28): the firms' tab sells the
+    // firm bundles — LIBRARY plans with NAMED seats (firmBundlePlan). Their
+    // card builder is cut out like lawyer-bundle; firm-basic and
+    // firm-enterprise are still held to Q89.
+    if (path === "constants/pricing/pricing.firms.ts") {
+      const from = src.indexOf("const BUNDLE_TARGET_AR");
+      const to = src.indexOf("const FIRM_BUNDLES = firmBundleCards();");
+      assert.ok(from > 0 && to > from, "the firm bundle card builder is in pricing.firms.ts");
+      src = src.slice(0, from) + src.slice(to);
+      assert.doesNotMatch(src, /function firmBundlePlan/, "the whole bundle builder was cut");
     }
     assert.deepEqual(notIncluded(nonLibraryPlanLibraryClaims(src)), [], path);
   }
