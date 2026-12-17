@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  arrivalAnchorIds, regulationBlock, regulationBlockDraftEntry, regulationBlockKeys, regulationBlocksByCard, regulationExplainRequest, regulationItemOwner,
+  arrivalAnchorIds, regulationBlock, regulationBlockDraftEntry, regulationBlockKeys, regulationBlocksByCard, regulationExplainRequest, regulationItemOwner, textUnderName,
 } from "./_regulation-block.ts";
 import { buildRegulationItems } from "./_regulation-items.ts";
 import { regulationCardId } from "./_reader-anchors.ts";
@@ -174,4 +174,20 @@ test("D2: the explain window opens on the block: its own text, its own kept answ
   assert.match(body, /\{block \? stripMarkdownMarks\(block\.text\) : article\.text\}/);
   const page = read("page.tsx");
   assert.match(page, /block=\{explainBlock\}/);
+});
+
+test("OWN15-07 أ: the regulation's name is not printed twice — once by the box, once by the text's own first line", () => {
+  const name = "قواعد السلوك المهني للمحامين";
+  const text = `**${name}:**\n\n**القاعدة (1):**\nنص القاعدة`;
+  assert.equal(textUnderName(text, name), "**القاعدة (1):**\nنص القاعدة");
+  assert.equal(textUnderName(`### ${name}\nنص`, name), "نص");
+  // Only that line, only when it says nothing else, and never the whole text.
+  assert.equal(textUnderName(`${name} — ثانياً: الواجبات\nنص`, name), `${name} — ثانياً: الواجبات\nنص`);
+  assert.equal(textUnderName("نص\nآخر", name), "نص\nآخر");
+  assert.equal(textUnderName(name, name), name);
+  assert.equal(textUnderName(text, ""), text);
+  const src = read("./_article-components.tsx");
+  // Display and image only: «نسخ» and the draft keep the text as it is stored.
+  assert.match(src, /<MD text=\{textUnderName\(rows\[item\.index\]\?\.text \?\? "", item\.label\)\}/);
+  assert.match(src, /text=\{textUnderName\(block\.text, block\.name\)\}/);
 });

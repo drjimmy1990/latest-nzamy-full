@@ -46,7 +46,7 @@ import { articleNumberOf } from "./_cite-status";
 import { ArticleRefsButton, ArticleRefsInline, useRefBox } from "./_ref-box";
 import { ArticleShareButton } from "./_article-share";
 import { spokenArticle } from "./_explain-greeting";
-import { regulationBlock, type RegulationBlockView } from "./_regulation-block";
+import { regulationBlock, textUnderName, type RegulationBlockView } from "./_regulation-block";
 import { aiToolPriceText } from "@/lib/ai/toolPointsDisplay";
 import { regulationNameFromRefs } from "@/lib/library/regulationName";
 import { FOOTNOTES_HEADING } from "@/lib/library/articleFootnotes";
@@ -855,7 +855,7 @@ export function RegulationBlockActions({ block, containerId, lawName, isDark, is
         articleId={block.id}
         lawName={block.place ? block.name : lawName}
         articleLabel={block.place || block.name}
-        text={block.text}
+        text={textUnderName(block.text, block.name)}
         canImage={!block.repealed && !!block.text.trim()}
         isDark={isDark}
         label={`مشاركة ${block.title}`}
@@ -1645,7 +1645,7 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
                                 />
                               )}
                               </div>
-                              <MD text={rows[item.index]?.text ?? ""} isDark={isDark} isRTL={isRTL} fontClass={fontClass} />
+                              <MD text={textUnderName(rows[item.index]?.text ?? "", item.label)} isDark={isDark} isRTL={isRTL} fontClass={fontClass} />
                             </div>
                           );
                         })}

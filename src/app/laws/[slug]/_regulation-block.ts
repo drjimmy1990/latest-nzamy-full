@@ -77,6 +77,19 @@ export function regulationBlock(item: Pick<RegulationItemView, "id" | "articleId
   };
 }
 
+const namePlain = (s: string) => s.replace(/[*_#>`]/g, "").replace(/\s+/g, " ").trim().replace(/[:：.\s]+$/u, "");
+
+/**
+ * The block's text as it is shown under the regulation's name: without its own
+ * first line when that line is only the name again (two thirds of the merged
+ * rows start so; owner v9, OWN15-07 أ: no title twice in a block). Display and
+ * the share image only — «نسخ» and the draft keep the stored text.
+ */
+export function textUnderName(text: string, name: string): string {
+  const m = /^\s*([^\n]+)\n\s*(?=\S)/.exec(text);
+  return m && name && namePlain(m[1]) === namePlain(name) ? text.slice(m[0].length) : text;
+}
+
 /** flat card → its block: the same block its box in «عرض الكل» is, so both act and link alike. */
 export function regulationBlocksByCard(
   items: Pick<RegulationItems, "itemIdByCard" | "articleIdByItemId" | "byArticle">,

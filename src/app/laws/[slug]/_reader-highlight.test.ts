@@ -90,7 +90,7 @@ test("l26: each regulation item's box is coloured by the search like the merged 
   // The «عرض الكل» section (the last copy wrapper; the regulation view's comes first).
   const start = reader.lastIndexOf("<div id={`exec-reg-${article.id}`}");
   const section = reader.slice(start, reader.indexOf("{historicRegulationDetails}", start));
-  assert.match(section, /<MD text=\{rows\[item\.index\]\?\.text \?\? ""\} isDark=\{isDark\} isRTL=\{isRTL\} fontClass=\{fontClass\} \/>/);
+  assert.match(section, /<MD text=\{textUnderName\(rows\[item\.index\]\?\.text \?\? "", item\.label\)\} isDark=\{isDark\} isRTL=\{isRTL\} fontClass=\{fontClass\} \/>/);
   assert.doesNotMatch(section, /highlight=\{false\}/);
 });
 
