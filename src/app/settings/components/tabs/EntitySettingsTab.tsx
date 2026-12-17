@@ -8,6 +8,7 @@ import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
 import { entityProfileTableFor } from "@/lib/services/profileSettingsFields";
 import { LEGAL_REP_CAPACITIES } from "@/app/register/client/components/_corporateIdentity";
 import { EmptyPanel, LocalActionStatus, SectionTitle } from "./_shared";
+import EntityAnswerLevelNotice from "./EntityAnswerLevelNotice";
 import DisabledReason from "@/components/ui/DisabledReason";
 
 import {
@@ -410,6 +411,8 @@ export function EntitySettingsTab({
           </div>
         </div>
       </div>
+
+      <EntityAnswerLevelNotice key={String(saved)} userType={userType} />
 
       {readOnly && (
         <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-300">

@@ -181,3 +181,12 @@ test("the same invariant is enforced in the database, not only here", () => {
   // …and a third party may not forge the evidence either.
   assert.match(migrationSource, /jsonb_build_object\('accepted_at', old_j -> 'accepted_at'\)/);
 });
+
+test("r30 G1: a removed member never returns by the manager's hand, only by a new invitation", () => {
+  // He may have left himself: his old accepted_at is not an answer to this.
+  // 20270119_50 refuses it in the database; the route says why, before the write.
+  const gate = /if \(existing\.status === "removed" && decision\.patch\.status !== undefined && decision\.patch\.status !== "removed"\) \{[\s\S]{0,220}?status: 409/.exec(routeSource);
+  assert.ok(gate, "a removed row can be activated or suspended again");
+  assert.match(routeSource, /أُزيل هذا العضو من الفريق\. أرسل له دعوة جديدة، ويعود بعد أن يقبلها بنفسه\./);
+  assert.ok(gate!.index < routeSource.indexOf(".update("), "the check runs after the write");
+});

@@ -15,6 +15,7 @@
  */
 
 import { countPhraseAr, toArabicDigits } from "../services/arabicCount.ts";
+import { staffCan, type StaffWho } from "../auth/staffRoles.ts";
 
 export const LIBRARY_COUNTER_ENDPOINT = "/api/v1/public/library-counter";
 
@@ -247,12 +248,16 @@ export const LIBRARY_COUNTER_SETTING_KEYS = { library: "library_counter", founde
 
 /**
  * l21 fixer (correctness L4; owner file 04 §1 ب: «حكرٌ على super_admin فقط،
- * ممنوع على partner_ops»): the counter's settings rows never leave
- * GET /api/v1/admin/settings for any role but super_admin (the counter card
- * reads them through /api/v1/admin/library-counter, settings.write).
+ * ممنوع على partner_ops»): the counter's settings rows leave
+ * GET /api/v1/admin/settings only for who may edit them. By role that is the super
+ * admin alone; since owner v9 (OWN16-02, 16 Dec 2026) he may give «الإعدادات» to a
+ * member by name, and the rule is the one of /api/v1/admin/library-counter:
+ * settings.write, in the library area.
  */
-export function adminSettingVisible(key: string, role: unknown): boolean {
-  if (key === LIBRARY_COUNTER_SETTING_KEYS.library || key === LIBRARY_COUNTER_SETTING_KEYS.founder) return role === "super_admin";
+export function adminSettingVisible(key: string, who: StaffWho): boolean {
+  if (key === LIBRARY_COUNTER_SETTING_KEYS.library || key === LIBRARY_COUNTER_SETTING_KEYS.founder) {
+    return staffCan(who, "settings.write") && staffCan(who, "library.admin");
+  }
   return true;
 }
 export type LibraryCounterName = keyof typeof LIBRARY_COUNTER_SETTING_KEYS;

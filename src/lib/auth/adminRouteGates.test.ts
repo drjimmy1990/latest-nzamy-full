@@ -374,6 +374,10 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "users/[id]/verify-phone/route.ts", method: "POST", action: "staff.manage", logs: 0 },
   // release 30 (owner v9 OWN15-02): the account's role in the team, from its own page
   { file: "users/[id]/staff-role/route.ts", method: "PATCH", action: "staff.manage", logs: 1 },
+  // r30 M3: a lost authenticator; staff_authenticator_reset (20270119_51) writes the audit row in its own transaction
+  { file: "users/[id]/authenticator/route.ts", method: "POST", action: "staff.manage", logs: 0 },
+  // r30 OWN16-23: an entity's verified legal department; entity_full_answers_set (20270119_55) writes the audit row itself
+  { file: "users/[id]/full-answers/route.ts", method: "POST", action: "verifications.decide", logs: 0 },
   { file: "receipts/route.ts", method: "POST", action: "orders.manage", logs: 1 },
   { file: "tickets/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
   { file: "tickets/[id]/route.ts", method: "PATCH", action: "tickets.manage", logs: 1 },
@@ -879,6 +883,7 @@ test("l21 TC-17: partner_ops is refused (403) on every route the owner forbids",
     ["credits/route.ts", "POST"],
     ["payments/orders/[id]/refund/route.ts", "POST"], ["payments/orders/[id]/credit-note/route.ts", "POST"],
     ["team-controls/route.ts", "POST"], ["teams/route.ts", "POST"], ["teams/route.ts", "PATCH"], ["teams/permissions/route.ts", "PUT"],
+    ["users/[id]/authenticator/route.ts", "POST"],
     ["settings/route.ts", "PATCH"], ["pricing-catalog/[serviceId]/route.ts", "PATCH"], ["offers/route.ts", "POST"],
     ["users/[id]/route.ts", "DELETE"], ["account-bans/[id]/lift/route.ts", "POST"], ["users/[id]/account-type/route.ts", "POST"], ["users/[id]/demo/route.ts", "PATCH"],
     ["broadcasts/route.ts", "POST"], ["broadcasts/[id]/route.ts", "PATCH"], ["journal/issues/route.ts", "POST"],

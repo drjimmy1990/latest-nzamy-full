@@ -28,6 +28,8 @@ function superAdminRefusal(role: StaffRole) {
     : noStore({ error: PERMISSIONS_ANSWER.not_authorized.error, code: "forbidden_for_role" }, 403);
 }
 
+const missingFunction = (error: { code?: string }) => error.code === "PGRST202" || error.code === "42883";
+
 export async function GET(request: Request) {
   const gate = await requireStaff("staff.manage");
   if (!gate.ok) return gate.response;
@@ -76,17 +78,21 @@ export async function PUT(request: Request) {
   if (role !== input.role) return noStore({ error: PERMISSIONS_ANSWER.stale.error }, 409);
 
   const { extra, revoked } = permissionLists(input.role, input.on);
-  const { data, error } = await db.rpc("staff_permissions_change", {
+  const args = {
     p_actor: gate.userId,
     p_user: input.userId,
     p_reason: input.reason,
     p_extra: extra,
     p_revoked: revoked,
     p_version: input.version,
-  });
+  };
+  // With the role the two lists were computed for, so a role changed between the
+  // read above and the write answers «stale». Before 20270119_54: as it was.
+  let { data, error } = await db.rpc("staff_permissions_change", { ...args, p_role: input.role });
+  if (error && missingFunction(error)) ({ data, error } = await db.rpc("staff_permissions_change", args));
   if (error) {
     console.error("[admin/teams/permissions] the change failed:", error.code, error.message);
-    const missing = error.code === "PGRST202" || error.code === "42883";
+    const missing = missingFunction(error);
     return noStore(
       { error: missing ? "تخصيص الصلاحيات يعمل بعد تطبيق تحديث قاعدة البيانات." : "تعذّر حفظ الصلاحيات. لم يتغيّر شيء." },
       503,

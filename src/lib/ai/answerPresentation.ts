@@ -13,12 +13,14 @@
  *                           FULL list gets "full"; an individual, a signed-out
  *                           visitor, a null / empty / unknown type and a
  *                           failed profile read are all "practical".
- *                           OWN16-23 gives an entity with a VERIFIED legal
- *                           department or lawyer the full level. No staff-set
- *                           mark for that is stored yet: has_legal_dept and
- *                           service_model are the entity's own word, and its
- *                           owner can write his own team rows. None is read
- *                           here until the team can set one.
+ *   presentationForViewer   the same, with the owner's exception (OWN16-23,
+ *                           owner v9, 16 Dec 2026): the people of a company, a
+ *                           government body or an association whose legal
+ *                           department, lawyer or adviser the TEAM verified get
+ *                           the full level (full_answers_verified_at, 20270119_55,
+ *                           read by entityFullAnswersServer.ts). The entity's own
+ *                           word (has_legal_dept, service_model) is never read. A
+ *                           mark that is off, missing or unreadable → practical.
  *
  * ONE STRIP, applied at every point a stored or fresh run reaches a practical
  * viewer (the runs API, «سجلّي», the external API):
@@ -72,10 +74,41 @@ export function presentationFromProfileRead(
   return answerPresentationFor(data?.user_type);
 }
 
-/** The signed-in viewer's presentation from his own profile row. Any failure is practical. */
-export async function readViewerPresentation(client: SupabaseClient, userId: string): Promise<AnswerPresentation> {
+/** Is this person the owner, or an accepted active member, of an entity the team verified? */
+export type EntityMarkReader = (userId: string) => Promise<boolean>;
+
+/**
+ * The viewer's presentation: his own account type, else the team's mark on an
+ * entity he belongs to. A type that was not read is practical whatever the mark
+ * says, and a caller that passes no reader gets the type's answer alone.
+ */
+export async function presentationForViewer(userType: unknown, userId: string, entityMark?: EntityMarkReader): Promise<AnswerPresentation> {
+  if (answerPresentationFor(userType) === "full") return "full";
+  if (!entityMark || typeof userType !== "string" || !userType) return "practical";
   try {
-    return presentationFromProfileRead(await client.from("profiles").select("user_type").eq("id", userId).maybeSingle());
+    return (await entityMark(userId)) === true ? "full" : "practical";
+  } catch {
+    return "practical";
+  }
+}
+
+/**
+ * The word the workflows write for. They answer an "individual" practically and
+ * every other account type in full, so a practical reader is always sent as
+ * "individual" (owner v9, 16 Dec 2026), and a verified entity's member who holds an
+ * individual account is sent as the company's.
+ */
+export function workflowRoleFor(userType: string, presentation: AnswerPresentation): string {
+  if (presentation === "practical") return "individual";
+  return userType === "individual" ? "corporate" : userType;
+}
+
+/** The signed-in viewer's presentation from his own profile row (and the mark). Any failure is practical. */
+export async function readViewerPresentation(client: SupabaseClient, userId: string, entityMark?: EntityMarkReader): Promise<AnswerPresentation> {
+  try {
+    const read = await client.from("profiles").select("user_type").eq("id", userId).maybeSingle();
+    if (presentationFromProfileRead(read) === "full") return "full";
+    return await presentationForViewer(read.error ? null : (read.data as { user_type?: unknown } | null)?.user_type, userId, entityMark);
   } catch {
     return "practical";
   }
@@ -174,10 +207,11 @@ export async function progressBodyFor(
   userId: string,
   runId: unknown,
   body: Record<string, unknown>,
+  entityMark?: EntityMarkReader,
 ): Promise<Record<string, unknown>> {
   const events = body.events;
   if (!Array.isArray(events) || !events.some(isFoundText)) return body;
-  const presentation = await readViewerPresentation(client, userId);
+  const presentation = await readViewerPresentation(client, userId, entityMark);
   if (presentation === "full") return body;
   if (typeof runId === "string" && runId) {
     try {

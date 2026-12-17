@@ -1,13 +1,14 @@
 /**
  * Release 29, C3 (QA13-06, OWN16-09, OWN16-23; owner v9, 16 Dec 2026): everyone who is not a lawyer or a
  * law firm gets practical guidance with no article text, ending with the invitation to a licensed lawyer.
- * The owner's exception (an entity with a VERIFIED legal department or lawyer) waits for a staff-set signal:
- * today every such mark is the company's own word, and none of them may raise the level.
+ * Release 30, the owner's exception (OWN16-23): an entity whose legal department or lawyer the TEAM verified
+ * gets the professional level for its people, in every tool. The entity's own word never raises it, and a
+ * mark that is missing or cannot be read is the practical level.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { answerPresentationFor, FULL_ANSWER_TYPES, presentRunFor, readViewerPresentation } from "./answerPresentation.ts";
+import { answerPresentationFor, FULL_ANSWER_TYPES, presentationForViewer, presentRunFor, progressBodyFor, readViewerPresentation, workflowRoleFor, type AnswerPresentation } from "./answerPresentation.ts";
 import { PRACTICAL_INVITATION_AR, invitationFor } from "./lawyerInvitation.ts";
 import { practicalContractText } from "./practicalAnswer.ts";
 import { AI_TOOLS, LIB_QUERIES_PATH } from "./tools.ts";
@@ -33,6 +34,33 @@ test("what a company says about itself does not raise its level", async () => {
   }
 });
 
+test("the team's mark gives the full level to a client account, member or owner; anything but a clear yes does not", async () => {
+  const typed = (user_type: string | null) => fakeDb(() => ({ data: user_type === null ? null : { user_type } })).client;
+  const asked: string[] = [];
+  const yes = async (id: string) => { asked.push(id); return true; };
+  for (const type of ["corporate", "government", "ngo", "individual"]) {
+    assert.equal(await readViewerPresentation(typed(type), "u", yes), "full", type);
+    assert.equal(await presentationForViewer(type, "u", yes), "full", type);
+  }
+  for (const answer of [false, null, undefined, "true", 1]) {
+    assert.equal(await presentationForViewer("corporate", "u", async () => answer as never), "practical", String(answer));
+  }
+  assert.equal(await presentationForViewer("corporate", "u", async () => { throw new Error("down"); }), "practical", "a failed read");
+  asked.length = 0;
+  // an unread account type is practical whatever the mark says, and a professional's own type is enough
+  for (const type of [null, undefined, "", 7]) assert.equal(await presentationForViewer(type, "u", yes), "practical", String(type));
+  assert.equal(await readViewerPresentation(typed(null), "u", yes), "practical");
+  assert.equal(await presentationForViewer("lawyer", "u", yes), "full");
+  assert.deepEqual(asked, [], "no needless read");
+});
+
+test("the waiting screen follows the same mark", async () => {
+  const db = fakeDb((q) => (q.table === "profiles" ? { data: { user_type: "corporate" } } : { data: { tool: "quick-answer" } }));
+  const body = { events: [{ kind: "law", label: "نظام العمل" }, { kind: "step", label: "جارٍ" }] };
+  assert.equal(await progressBodyFor(db.client, "u", "r", body, async () => true), body);
+  assert.equal(((await progressBodyFor(db.client, "u", "r", body)).events as unknown[]).length, 1);
+});
+
 // ── coverage ─────────────────────────────────────────────────────────────────
 
 test("the tools a non-lawyer may open are these four; a new one must be added to the guard first", () => {
@@ -42,7 +70,7 @@ test("the tools a non-lawyer may open are these four; a new one must be added to
 });
 
 const TEXT = "على صاحب الشأن أن يقدم طلبه كتابة قبل نهاية المهلة";
-async function ask(userType: string, answers: string[]) {
+async function ask(userType: string, answers: string[], presentation?: AnswerPresentation) {
   const id = "11111111-2222-4333-8444-555555555555";
   const roles: unknown[] = [];
   let refunds = 0;
@@ -62,7 +90,7 @@ async function ask(userType: string, answers: string[]) {
       roles.push((call.body as { actor: { role: unknown } }).actor.role);
       return { kind: "result", result: { run_id: id, status: "succeeded", output: { answer: `${answers[Math.min(roles.length, answers.length) - 1]} [S1]` }, citations: ["S1"] } };
     },
-  }, { userId: "u", userType, practiceKind: "advocate", displayName: null },
+  }, { userId: "u", userType, practiceKind: "advocate", displayName: null, ...(presentation ? { presentation } : {}) },
   { tool: "quick-answer", input: { question: "كيف أقدم الطلب؟" }, idempotencyKey: "quick-answer-v9-check" });
   return { res, roles, refunds };
 }
@@ -83,6 +111,38 @@ test("the model is told the reader is not a professional, in the word the live w
     const pro = await ask(type, [TEXT]);
     assert.deepEqual([pro.roles, pro.refunds], [[type], 0], "the text as it is: one answer, no rewrite");
   }
+});
+
+test("OWN16-23: a verified entity's member gets the professional's run: no rewrite, no refund, and a word the workflows answer in full", async () => {
+  for (const type of ["corporate", "government", "ngo", "individual"]) {
+    const run = await ask(type, [TEXT], "full");
+    assert.deepEqual([run.roles, run.refunds], [[type === "individual" ? "corporate" : type], 0], type);
+    assert.match(JSON.stringify(run.res.body), /صاحب الشأن/, type);
+  }
+  // the presentation may also lower: the server's word wins over the type
+  assert.deepEqual((await ask("corporate", ["اكتب طلبك."], "practical")).roles, ["individual"]);
+  // the live workflows write for a professional on each of these words (n8n/ai/workflows.mjs)
+  const list = /const practical = !\[([^\]]+)\]/.exec(readFileSync(new URL("../../../n8n/ai/workflows.mjs", import.meta.url), "utf8"))![1];
+  for (const type of [...NON_LAWYERS, "lawyer", "firm"]) assert.ok(list.includes(`'${workflowRoleFor(type, "full")}'`), type);
+});
+
+test("OWN16-23: every route that shows or starts a run asks for the mark", () => {
+  const route = (p: string) => read(`app/api/v1/${p}/route.ts`);
+  for (const p of ["ai/runs", "ext/ai/runs"]) {
+    assert.match(route(p), /const presentation = await presentationForViewer\(userType, (?:user\.id|caller\.userId), entityFullAnswersOf\);/, p);
+    assert.match(route(p), /^ {6}presentation,\r?$/m, `${p}: the run is started with it`);
+  }
+  assert.match(route("ai/runs"), /presentRunFor\(reply\.body, requestedTool\(body\), presentation\)/);
+  for (const p of ["ai/runs", "ai/runs/[id]", "ai/history", "ai/source-preview", "ext/ai/runs/[id]"]) {
+    assert.match(route(p), /await readViewerPresentation\(\w+, [\w.]+, entityFullAnswersOf\);/, p);
+  }
+  for (const p of ["ai/runs/progress", "ai/runs/[id]/events"]) assert.match(route(p), /progressBodyFor\([^)]*reply\.body, entityFullAnswersOf\)/, p);
+  // one reader, with the server's key, for the id the route verified; only a clear yes counts
+  const reader = read("lib/ai/entityFullAnswersServer.ts");
+  assert.match(reader, /^import "server-only";$/m);
+  assert.match(reader, /rpc\("entity_full_answers_of", \{ p_user: userId \}\)/);
+  // nothing in runCore decides from the type alone any more
+  assert.equal((read("lib/ai/runCore.ts").match(/answerPresentationFor\(/g) ?? []).length, 1);
 });
 
 // ── the simplified contract ──────────────────────────────────────────────────

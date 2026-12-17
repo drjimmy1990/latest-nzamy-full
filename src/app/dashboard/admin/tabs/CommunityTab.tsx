@@ -89,6 +89,9 @@ export default function CommunityTab() {
         body: JSON.stringify({ action }),
       });
       if (res.ok) {
+        // release 30 (M7): the decision left money waiting for the super admin — say so
+        const done = (await res.json().catch(() => null)) as { refundWaits?: boolean; message?: string } | null;
+        if (done?.refundWaits && done.message) adminToast(done.message);
         fetchData();
       } else {
         const err = await res.json();
