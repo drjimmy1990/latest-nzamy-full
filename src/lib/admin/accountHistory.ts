@@ -45,9 +45,9 @@ export interface HistoryEntry {
   reasonAr: string | null;
 }
 
-export interface OrderRow { id: string; item_id: string; kind: string; billing: string | null; status: string; total_halalas: number; refunded_halalas: number | null; receipt_number: string | null; paid_at: string | null; refunded_at: string | null; live: boolean | null; source: string | null }
-export interface CreditNoteRow { order_id: string; number: string; total_halalas: number; issued_at: string }
-export interface PaymentLinkRow { id: string; title: string; status: string; total_halalas: number; receipt_number: string | null; paid_at: string | null; refunded_at: string | null; mode: string }
+export interface OrderRow { id: string; item_id: string; kind: string; billing: string | null; status: string; total_halalas: number; vat_halalas: number; refunded_halalas: number | null; receipt_number: string | null; paid_at: string | null; refunded_at: string | null; live: boolean | null; source: string | null }
+export interface CreditNoteRow { order_id: string; number: string; total_halalas: number; vat_halalas: number; issued_at: string }
+export interface PaymentLinkRow { id: string; title: string; status: string; total_halalas: number; vat_halalas: number; receipt_number: string | null; paid_at: string | null; refunded_at: string | null; mode: string }
 export interface SubscriptionRow { id: string; plan_id: string | null; tier: string; status: string; started_at: string | null; current_period_end: string | null; cancelled_at: string | null; metadata: Record<string, unknown> | null }
 export interface LibraryGrantRow { id: string; plan_ref: string; source: string; starts_at: string; ends_at: string; granted_by: string | null; revoked_at: string | null; revoked_by: string | null; created_at: string }
 export interface LibraryNoteRow { grant_id: string; reason: string | null; revoke_reason: string | null; original_starts_at: string | null; original_ends_at: string | null; adjusted_at: string | null; adjusted_by: string | null; adjust_reason: string | null }
@@ -89,6 +89,8 @@ const dayAr = (iso: string | null | undefined) =>
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const uuid = (v: unknown): string | null => (typeof v === "string" && UUID.test(v) ? v : null);
 const join = (parts: ReadonlyArray<string | null | undefined | false>): string | null => parts.filter(Boolean).join(" · ") || null;
+/** An amount that was charged or given back, saying whether it holds VAT. */
+const charged = (total: number, vat: number) => `${formatSar(total)} ${vat > 0 ? "شاملة الضريبة" : "بلا ضريبة مضافة"}`;
 const itemAr = (id: string | null): string | null => (id ? orderLabelAr(id) ?? null : null);
 
 /** «admin:<uuid>:<why>» and «grant:<uuid>:<why>» — the references points_lots keeps for a management movement. */
@@ -149,12 +151,15 @@ function drafts(rows: HistoryRows): Draft[] {
     const test = o.live === false && "دفعة تجريبية";
     const label = itemAr(o.item_id) ?? "طلب من المنصة";
     if (o.paid_at) {
-      out.push({ id: `order:${o.id}`, at: o.paid_at, kind: "order", sign: "in", titleAr: label, detailAr: join([`${formatSar(o.total_halalas)} شاملة الضريبة`, o.receipt_number && `إيصال ${o.receipt_number}`, test]), by: OWNER_AR, reasonAr: null });
+      out.push({ id: `order:${o.id}`, at: o.paid_at, kind: "order", sign: "in", titleAr: label, detailAr: join([charged(o.total_halalas, o.vat_halalas), o.receipt_number && `إيصال ${o.receipt_number}`, test]), by: OWNER_AR, reasonAr: null });
     }
     const notes = rows.creditNotes.filter((n) => n.order_id === o.id);
-    const why = whoWhy(auditOf(o.id, "payment_refund_eligibility_override") ?? auditOf(o.id, "payment_refund_requested"));
+    // who: the row every refund writes with the money (finish_payment_refund).
+    // why: the typed reason, which the refund asks for only in some cases.
+    const asked = auditOf(o.id, "payment_refund_eligibility_override") ?? auditOf(o.id, "payment_refund_requested");
+    const why = { ...whoWhy(auditOf(o.id, "payment_refunded") ?? asked), reasonAr: asked ? auditReason(asked) : null };
     const refund = (id: string, at: string, halalas: number, number: string | null) =>
-      out.push({ id, at, kind: "refund", sign: "out", titleAr: `استرداد: ${label}`, detailAr: join([formatSar(halalas), number && `إشعار دائن ${number}`, test]), ...why });
+      out.push({ id, at, kind: "refund", sign: "out", titleAr: `استرداد: ${label}`, detailAr: join([charged(halalas, o.vat_halalas), number && `إشعار دائن ${number}`, test]), ...why });
     for (const n of notes) refund(`note:${n.number}`, n.issued_at, n.total_halalas, n.number);
     if (notes.length === 0 && (o.status === "refunded" || o.status === "voided")) {
       refund(`refund:${o.id}`, o.refunded_at ?? o.paid_at ?? "", o.refunded_halalas || o.total_halalas, null);
@@ -162,8 +167,8 @@ function drafts(rows: HistoryRows): Draft[] {
   }
   for (const l of rows.links) {
     const test = l.mode === "test" && "دفعة تجريبية";
-    if (l.paid_at) out.push({ id: `link:${l.id}`, at: l.paid_at, kind: "order", sign: "in", titleAr: `رابط دفع: ${l.title}`, detailAr: join([formatSar(l.total_halalas), l.receipt_number && `إيصال ${l.receipt_number}`, test]), by: OWNER_AR, reasonAr: null });
-    if (l.refunded_at) out.push({ id: `link-refund:${l.id}`, at: l.refunded_at, kind: "refund", sign: "out", titleAr: `استرداد رابط دفع: ${l.title}`, detailAr: join([formatSar(l.total_halalas), test]), by: null, reasonAr: null });
+    if (l.paid_at) out.push({ id: `link:${l.id}`, at: l.paid_at, kind: "order", sign: "in", titleAr: `رابط دفع: ${l.title}`, detailAr: join([charged(l.total_halalas, l.vat_halalas), l.receipt_number && `إيصال ${l.receipt_number}`, test]), by: OWNER_AR, reasonAr: null });
+    if (l.refunded_at) out.push({ id: `link-refund:${l.id}`, at: l.refunded_at, kind: "refund", sign: "out", titleAr: `استرداد رابط دفع: ${l.title}`, detailAr: join([charged(l.total_halalas, l.vat_halalas), test]), by: null, reasonAr: null });
   }
 
   // ── plans ──

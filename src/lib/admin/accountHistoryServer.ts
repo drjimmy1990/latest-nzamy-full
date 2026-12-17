@@ -45,9 +45,9 @@ export async function readAccountHistory(db: SupabaseClient, userId: string, mon
 
   const AUDIT = "id, actor_id, action, target_id, before:before_state, after:after_state, metadata, created_at";
   const [orders, creditNotes, links, subscriptions, libraryGrants, points, redemptions, uses, accountAudits, offers] = await Promise.all([
-    money ? read<OrderRow>("الطلبات", mine("payment_orders", "id, item_id, kind, billing, status, total_halalas, refunded_halalas, receipt_number, paid_at, refunded_at, live, source", "created_at").not("paid_at", "is", null)) : none,
-    money ? read<HistoryRows["creditNotes"][number]>("الإشعارات الدائنة", mine("payment_credit_notes", "order_id, number, total_halalas, issued_at", "issued_at")) : none,
-    money ? read<HistoryRows["links"][number]>("روابط الدفع", mine("admin_payment_links", "id, title, status, total_halalas, receipt_number, paid_at, refunded_at, mode", "created_at").not("paid_at", "is", null)) : none,
+    money ? read<OrderRow>("الطلبات", mine("payment_orders", "id, item_id, kind, billing, status, total_halalas, vat_halalas, refunded_halalas, receipt_number, paid_at, refunded_at, live, source", "created_at").not("paid_at", "is", null)) : none,
+    money ? read<HistoryRows["creditNotes"][number]>("الإشعارات الدائنة", mine("payment_credit_notes", "order_id, number, total_halalas, vat_halalas, issued_at", "issued_at")) : none,
+    money ? read<HistoryRows["links"][number]>("روابط الدفع", mine("admin_payment_links", "id, title, status, total_halalas, vat_halalas, receipt_number, paid_at, refunded_at, mode", "created_at").not("paid_at", "is", null)) : none,
     read<HistoryRows["subscriptions"][number]>("الباقات", mine("subscriptions", "id, plan_id, tier, status, started_at, current_period_end, cancelled_at, metadata", "created_at")),
     read<HistoryRows["libraryGrants"][number]>("المكتبة", mine("library_access_grants", "id, plan_ref, source, starts_at, ends_at, granted_by, revoked_at, revoked_by, created_at", "created_at")),
     read<HistoryRows["points"][number]>("النقاط", mine("points_ledger", "id, delta, reason, ref, created_at", "created_at").not("reason", "in", "(usage,usage_refund)")),

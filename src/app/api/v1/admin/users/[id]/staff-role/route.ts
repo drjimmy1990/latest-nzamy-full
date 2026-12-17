@@ -7,6 +7,7 @@ import { checkStaffRoleChange, readStaffRoleOf } from "@/lib/auth/platformStaffS
 import { INVALID_STAFF_ROLE_AR, OWN_ROLE_AR, STAFF_ROLES_NOT_READY_AR, STAFF_ROLE_LABELS_AR, isSameAccount } from "@/lib/auth/staffManagement";
 import { noStore } from "@/lib/auth/staffMfaRoute";
 import { toStaffRole } from "@/lib/auth/staffRoles";
+import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 import { parseReason } from "@/lib/libraryAccessAdmin";
 import { createServiceClient } from "@/lib/supabase/server";
 
@@ -96,6 +97,8 @@ export async function PATCH(request: Request, { params }: Params) {
       if (undoError) console.error("[admin/users/staff-role] removing the unused role failed:", undoError.code);
       return noStore({ error: UNAVAILABLE_AR }, 503);
     }
+    // a lawyer who joins the team leaves the city pages (/lawyers/in), as on any type change
+    revalidateLawyerCityPages();
   }
 
   await logAdminAction({

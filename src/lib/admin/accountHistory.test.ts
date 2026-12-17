@@ -13,7 +13,7 @@ const ADMIN = "aaaaaaaa-0000-4000-8000-000000000001";
 const NAMES = new Map([[ADMIN, "سارة"]]);
 const build = (rows: Partial<HistoryRows>) => buildAccountHistory({ ...EMPTY_HISTORY_ROWS, ...rows }, NAMES);
 const ORDER = {
-  id: "o1", item_id: "lib-m1", kind: "library", billing: "once", status: "paid", total_halalas: 11500, refunded_halalas: 0,
+  id: "o1", item_id: "lib-m1", kind: "library", billing: "once", status: "paid", total_halalas: 11500, vat_halalas: 1500, refunded_halalas: 0,
   receipt_number: "NZ-1", paid_at: "2026-12-01T09:00:00Z", refunded_at: null, live: true, source: "checkout",
 };
 const audit = (over: Record<string, unknown>) => ({ id: "a", actor_id: ADMIN, action: "x", target_id: "u", before: null, after: null, metadata: null, created_at: "2026-12-02T09:00:00Z", ...over });
@@ -21,12 +21,12 @@ const audit = (over: Record<string, unknown>) => ({ id: "a", actor_id: ADMIN, ac
 test("a paid order and its refund: amounts with VAT, receipt, credit note, who and why", () => {
   const [refund, order] = build({
     orders: [{ ...ORDER, status: "refunded", refunded_halalas: 11500, refunded_at: "2026-12-02T09:00:05Z" }],
-    creditNotes: [{ order_id: "o1", number: "CN-7", total_halalas: 11500, issued_at: "2026-12-02T09:00:06Z" }],
+    creditNotes: [{ order_id: "o1", number: "CN-7", total_halalas: 11500, vat_halalas: 1500, issued_at: "2026-12-02T09:00:06Z" }],
     audits: [audit({ action: "payment_refund_requested", target_id: "o1", metadata: { reason: "طلب العميل" } })],
   });
   assert.deepEqual([order.kind, order.sign, refund.kind, refund.sign], ["order", "in", "refund", "out"]);
   assert.match(order.detailAr ?? "", /١١٥٫٠٠ ر\.س شاملة الضريبة.*NZ-1/);
-  assert.match(refund.detailAr ?? "", /١١٥٫٠٠ ر\.س.*CN-7/);
+  assert.match(refund.detailAr ?? "", /١١٥٫٠٠ ر\.س شاملة الضريبة.*CN-7/);
   assert.deepEqual([refund.by, refund.reasonAr], ["سارة", "طلب العميل"]);
   assert.equal(order.by, "صاحب الحساب");
 });
@@ -34,6 +34,21 @@ test("a paid order and its refund: amounts with VAT, receipt, credit note, who a
 test("a refund with no credit note is still in the history; an order never paid is not", () => {
   const out = build({ orders: [{ ...ORDER, status: "refunded", refunded_halalas: 11500, refunded_at: "2026-12-02T09:00:05Z" }, { ...ORDER, id: "o2", status: "failed", paid_at: null }] });
   assert.deepEqual(out.map((e) => e.kind), ["refund", "order"]);
+});
+
+test("an ordinary refund names the admin from the refund's own audit row, which every refund writes", () => {
+  const [refund] = build({
+    orders: [{ ...ORDER, status: "voided", refunded_halalas: 11500, refunded_at: "2026-12-02T09:00:05Z" }],
+    audits: [audit({ action: "payment_refunded", target_id: "o1", metadata: { method: "void" } })],
+  });
+  assert.deepEqual([refund.by, refund.reasonAr], ["سارة", null]);
+});
+
+test("an amount always says whether it holds VAT", () => {
+  const link = { id: "l1", title: "استشارة", status: "paid", total_halalas: 20000, vat_halalas: 0, receipt_number: "PL-1", paid_at: "2026-12-02T09:00:00Z", refunded_at: "2026-12-03T09:00:00Z", mode: "live" };
+  const out = build({ links: [link, { ...link, id: "l2", vat_halalas: 2609, refunded_at: null }], orders: [{ ...ORDER, vat_halalas: 0 }] });
+  for (const e of out) assert.match(e.detailAr ?? "", /ر\.س (شاملة الضريبة|بلا ضريبة مضافة)/, e.id);
+  assert.match(out.find((e) => e.id === "link:l2")?.detailAr ?? "", /شاملة الضريبة/);
 });
 
 test("a test payment is marked", () => {
