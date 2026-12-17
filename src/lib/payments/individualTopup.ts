@@ -10,8 +10,11 @@
  * Pure (relative imports only), so `node --test` runs it.
  */
 import { bookEntry, formatSarAmount, INDIVIDUAL_BUYERS } from "../pricing/priceBook.ts";
-import { annualTopupPct } from "./annualTopupDiscount.ts";
+import { annualTopupPct, decideTopupTerms } from "./annualTopupDiscount.ts";
+import { quote } from "./catalog.ts";
 import { buyButtonAction } from "./checkoutView.ts";
+import { founderDiscountHalalas } from "./founderDiscount.ts";
+import { bonusPctFor } from "./topupBonus.ts";
 import { offerPointsText, type TopupOffers } from "./topupOffers.ts";
 
 export const INDIVIDUAL_TOPUP_IDS = ["topup-100", "topup-250"] as const;
@@ -150,11 +153,27 @@ export function individualTopupButtons(
     const action = buyButtonAction(id, "once", payments, signedIn);
     const entry = bookEntry(id)!;
     const pct = offers && indAiYearly ? annualTopupPct(offers.annual, "ind-ai", id) : 0;
+    // Review L1: checkout's own rule (decideTopupTerms) — one discount, then the
+    // founder's weighed against the bonus. founder_bonus_rule is not public, so
+    // the card takes "higher_only" (the live rule): under "both" it shows less
+    // than checkout gives, never more.
+    const priced = quote(id, "once");
+    const net = priced.ok ? priced.netHalalas : 0;
+    const terms = decideTopupTerms({
+      netHalalas: net,
+      points: entry.points ?? 0,
+      bonusPct: offers ? bonusPctFor(offers.bonus, id) : 0,
+      founderHalalas: founderBps > 0 ? founderDiscountHalalas(net, founderBps) : 0,
+      founderMode: "higher_only",
+      annual: pct > 0 ? { planId: "ind-ai", pct } : null,
+    });
     return {
       id,
       labelAr: entry.labelAr.replace(/\s*\(.*\)\s*$/, ""),
-      pointsAr: `${offerPointsText(id, offers, "ar")}${entry.pointsValidityMonths ? ` · صالحة ${monthsAr(entry.pointsValidityMonths)}` : ""}`,
-      discountAr: founderBps / 100 > pct ? `خصم ${formatSarAmount(founderBps / 100, "ar")}٪ بصفتك عميلاً مؤسساً` : pct > 0 ? `خصم ${formatSarAmount(pct, "ar")}٪ لاشتراكك السنوي` : null,
+      pointsAr: `${offerPointsText(id, terms.grant.bonus_points > 0 ? offers : null, "ar")}${entry.pointsValidityMonths ? ` · صالحة ${monthsAr(entry.pointsValidityMonths)}` : ""}`,
+      discountAr: terms.founderHalalas > 0
+        ? `خصم ${formatSarAmount(founderBps / 100, "ar")}٪ بصفتك عميلاً مؤسساً`
+        : terms.annual ? `خصم ${formatSarAmount(terms.annual.pct, "ar")}٪ لاشتراكك السنوي` : null,
       href: action.kind === "checkout" ? action.href : INDIVIDUAL_TOPUP_FALLBACK_HREF,
       waiting: action.kind === "wait",
     };
