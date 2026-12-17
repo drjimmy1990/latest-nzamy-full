@@ -1,0 +1,138 @@
+/**
+ * pricingSections.ts — the /pricing layout rules that are not prices
+ * (release 30, track F; owner v9, 16 Dec 2026).
+ *
+ *   - OWN15-06, the lawyers' tab: a gold offers strip, right under it ONE
+ *     duration switch (quarterly | half-yearly | yearly) that drives every
+ *     price below, then three sections in the owner's order — «كل الخدمات /
+ *     الباقات», «المكتبة القانونية», «الشحن بالنقاط» — with the top-ups apart
+ *     from the subscriptions. The library passes are one payment each, so the
+ *     switch picks the pass of its cycle: the lawyer bundle's own library half
+ *     in that cycle (priceBook.ts libraryByCycle), never a typed id. The month
+ *     (lib-m1, 1,199 — OWN16-25 keeps it) stays as the second library card.
+ *   - File 10 §0 / §4: the client founder belongs to «أفراد», the company
+ *     founder to «شركات». A plan's card shows while its sale is open, and
+ *     while it is paused with the closed line instead of a button (review M2
+ *     of track A: the company sale starts paused). The gold strip names a
+ *     plan only while its sale is open, so it is gone by itself when the sale
+ *     is full, ended or paused.
+ *   - OWN16-15 / OWN16-08 / OWN16-28: the named library-seat card on the tabs
+ *     whose account type buys `library-seats` (companies, government,
+ *     associations), and on the firms' library section.
+ *   - The advocate offers (the founder lawyer, LAWYER30) are for a guest or an
+ *     advocate: never a consultant (Article 18), never while the session loads.
+ *
+ * Pure: relative imports only, so `node --test` loads it (pricingSections.test.ts).
+ */
+import type { AudienceTab } from "../../constants/pricing/pricing.types.ts";
+import { bookEntry, bundleLibraryPart, type Cycle } from "../../lib/pricing/priceBook.ts";
+import { shownCards, type CardPriceFields } from "../../lib/pricing/cardPrice.ts";
+import { LIBRARY_TRIAL_PLAN } from "../../lib/campaigns/libraryTrialOffer.ts";
+import { FOUNDER_PLAN_CARDS, type FounderPlanOffer } from "../../lib/pricing/founderPlanCards.ts";
+import { FOUNDER_PLAN_CAMPAIGN_IDS, type FounderPlanCampaignId } from "../../lib/membership/founderCampaigns.ts";
+import { LIBRARY_SEATS_PAGE_BY_ENTITY } from "../../lib/pricing/librarySeats.ts";
+
+// ── the lawyers' tab (OWN15-06) ─────────────────────────────────────────────
+
+export type LawyerSection = "all" | "library" | "points";
+
+export const LAWYER_SECTIONS: readonly { readonly id: LawyerSection; readonly ar: string; readonly en: string }[] = Object.freeze([
+  Object.freeze({ id: "all" as const, ar: "كل الخدمات / الباقات", en: "All services / plans" }),
+  Object.freeze({ id: "library" as const, ar: "المكتبة القانونية", en: "Legal library" }),
+  Object.freeze({ id: "points" as const, ar: "الشحن بالنقاط", en: "Points top-ups" }),
+]);
+
+export function isLawyerSection(value: unknown): value is LawyerSection {
+  return value === "all" || value === "library" || value === "points";
+}
+
+/** The library pass the switch shows for `cycle`: lawyer-bundle's library half in that cycle; null when it has none. */
+export function libraryPassForCycle(cycle: Cycle): string | null {
+  const bundle = bookEntry("lawyer-bundle");
+  return bundle ? (bundleLibraryPart(bundle, cycle)?.planRef ?? null) : null;
+}
+
+/**
+ * The cards a section of the lawyers' tab draws, from the family's list (the
+ * lawyers' plans, with the consultant's own card when he has one) and the
+ * library list:
+ *   all     — the subscriptions (no top-up), then the cycle's library pass;
+ *   library — the cycle's library pass, then the month;
+ *   points  — the top-ups.
+ */
+export function lawyerSectionPlans<T extends { id: string }>(
+  section: LawyerSection,
+  cycle: Cycle,
+  familyPlans: readonly T[],
+  libraryPlans: readonly T[],
+): T[] {
+  const isTopup = (p: T) => p.id.startsWith("topup-");
+  if (section === "points") return familyPlans.filter(isTopup);
+  const passId = libraryPassForCycle(cycle);
+  const pass = libraryPlans.filter((p) => p.id === passId);
+  if (section === "library") return [...pass, ...libraryPlans.filter((p) => p.id === LIBRARY_TRIAL_PLAN)];
+  return [...familyPlans.filter((p) => !isTopup(p)), ...pass];
+}
+
+/** The cards `cycle` hides (sold in other cycles only): named under the cards, never silently dropped. */
+export function plansHiddenByCycle<T extends CardPriceFields & { comingSoon?: boolean }>(
+  cards: readonly T[],
+  cycle: Cycle,
+  lang: "ar" | "en",
+): T[] {
+  const shown = new Set(shownCards(cards, cycle, lang).map((c) => c.id));
+  return cards.filter((c) => !shown.has(c.id));
+}
+
+// ── the client / company founder plans (file 10 §0, §4) ─────────────────────
+
+/** The card: open, or paused (its button is then the closed line). Nothing while loading or once the sale is over. */
+export function founderPlanCardShown(offer: FounderPlanOffer | null): boolean {
+  return offer?.state === "open" || offer?.state === "paused";
+}
+
+/** The gold strip names the plan only while its sale is open. */
+export function founderPlanInStrip(offer: FounderPlanOffer | null): boolean {
+  return offer?.state === "open";
+}
+
+/** The founder plan a tab carries (FOUNDER_PLAN_CARDS[id].audience), or null. */
+export function founderPlanForAudience(audience: AudienceTab): FounderPlanCampaignId | null {
+  return FOUNDER_PLAN_CAMPAIGN_IDS.find((id) => FOUNDER_PLAN_CARDS[id].audience === audience) ?? null;
+}
+
+// ── the advocate offers: the founder lawyer and LAWYER30 ────────────────────
+
+/** A guest or an advocate (an unknown practice kind is a lawyer's account; checkout decides again). */
+export function advocateOffersShown(s: {
+  loading: boolean;
+  isLoggedIn: boolean;
+  userType: string | null | undefined;
+  practiceKind: string | null | undefined;
+}): boolean {
+  if (s.loading) return false;
+  if (!s.isLoggedIn) return true;
+  return s.userType === "lawyer" && s.practiceKind !== "consultant";
+}
+
+// ── the named library seats (OWN16-15, OWN16-08, OWN16-28) ──────────────────
+
+/** Tab → the account type whose seat page it links (librarySeats.ts LIBRARY_SEATS_PAGE_BY_ENTITY keys). */
+const SEAT_ENTITY_BY_AUDIENCE: Readonly<Partial<Record<AudienceTab, string>>> = Object.freeze({
+  companies: "business",
+  government: "government",
+  ngo: "ngo",
+  firms: "firm",
+});
+
+/** Companies, government bodies and associations always; a law firm on its library section. */
+export function librarySeatCardShown(audience: AudienceTab, libraryMode: boolean): boolean {
+  if (audience === "firms") return libraryMode;
+  return audience === "companies" || audience === "government" || audience === "ngo";
+}
+
+/** The «مقاعد المكتبة» page of the tab's account type, or null. */
+export function librarySeatsPageForAudience(audience: AudienceTab): string | null {
+  const entity = SEAT_ENTITY_BY_AUDIENCE[audience];
+  return entity && Object.hasOwn(LIBRARY_SEATS_PAGE_BY_ENTITY, entity) ? LIBRARY_SEATS_PAGE_BY_ENTITY[entity] : null;
+}
