@@ -214,6 +214,7 @@ export default function PricingPage() {
           read={memberRead} isAr={isAr}
           lowerCount={split.lower.length} showAll={showAllPlans}
           onToggle={() => setShowAllPlans((v) => !v)}
+          onTopups={lawyersTab && shownSection !== "points" ? () => setLawyerSection("points") : undefined}
         />
 
         {/* l20 (LAWYER30 spec v3.4 §2 item ٢, T-LIB30-07): ONE founder surface

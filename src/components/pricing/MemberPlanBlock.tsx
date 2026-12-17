@@ -8,7 +8,9 @@ import { MEMBER_PLAN_READ_FAILED_AR, memberPlanLines, type MemberPlanRead } from
  * «باقتك الحالية» first on /pricing and /plans after sign-in (release 30,
  * track F; owner v9, 16 Dec 2026, OWN16-12): what the plan is and until
  * when, from the server's rows (useMemberPlan). Under it, on /pricing, the
- * «عرض الكل» switch for the lower plans (`lowerCount` > 0 and `onToggle`).
+ * «عرض الكل» switch for the lower plans (`lowerCount` > 0 and `onToggle`),
+ * and on the lawyers' tab a way to the fitting top-ups, which OWN15-06 keeps
+ * in their own section (`onTopups`).
  *
  *   - no running plan, or still loading: nothing (the normal list);
  *   - a failed read: a quiet note, and every plan stays listed.
@@ -19,12 +21,14 @@ export function MemberPlanBlock({
   lowerCount = 0,
   showAll = false,
   onToggle,
+  onTopups,
 }: {
   read: MemberPlanRead;
   isAr: boolean;
   lowerCount?: number;
   showAll?: boolean;
   onToggle?: () => void;
+  onTopups?: () => void;
 }) {
   const { userType, practiceKind } = useUser();
   if (read.kind === "failed") {
@@ -48,12 +52,17 @@ export function MemberPlanBlock({
           {lines.cycleAr && <span className="rounded-full bg-royal/10 px-2.5 py-0.5 text-xs font-bold text-royal dark:bg-gold/15 dark:text-gold">{lines.cycleAr}</span>}
         </div>
         <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-300">{lines.untilAr}</p>
+        {onTopups && (
+          <button type="button" onClick={onTopups} className="mt-2 text-xs font-bold text-royal underline underline-offset-4 dark:text-gold">
+            {isAr ? "شحن النقاط لباقتك" : "Top up points for your plan"}
+          </button>
+        )}
         {lowerCount > 0 && onToggle && (
           <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-zinc-200 pt-3 dark:border-white/10">
             <p className="flex-1 text-xs text-zinc-600 dark:text-zinc-400">
               {showAll
                 ? isAr ? "تظهر كل الباقات، ومنها ما هو أقل من باقتك." : "Every plan is shown, lower ones included."
-                : isAr ? "نعرض الترقيات والشحن المناسب لباقتك." : "Showing upgrades and the top-ups that fit your plan."}
+                : isAr ? "نعرض الترقيات المناسبة لباقتك، والأقل منها خلف «عرض الكل»." : "Showing the upgrades for your plan; lower ones are behind «Show all»."}
             </p>
             <button
               type="button"
