@@ -150,7 +150,7 @@ test("reopenHref: a tool on the allow-list opens on its own screen; every other 
 });
 
 test("reopen in the tool is an ALLOW-list (review I-3): a new tool page, or one that drops its tool argument, never opens an empty form", () => {
-  assert.deepEqual(sorted([...AI_REOPEN_IN_TOOL]), ["analyze-strength", "brief-check", "case-brief", "communicate", "quick-answer", "simple-contract"]);
+  assert.deepEqual(sorted([...AI_REOPEN_IN_TOOL]), ["analyze-strength", "brief-check", "business-letter", "case-brief", "communicate", "quick-answer", "simple-contract"]);
   assert.equal(reopenHref("new-tool", RUN, { ...TARGET, "new-tool": "/ai/new-tool" }), `/ai/runs/${RUN}`, "not on the list → the run page");
   // The one base page that draws from useAiRun("<tool>") today; the other five are
   // the M-integration edits (a merge blocker, with the wiring test, in the report).

@@ -131,6 +131,13 @@ export const CORPORATE_SIDEBAR: SidebarGroup[] = [
       { label: "صائغ العقود المبسّط", labelEn: "Simple Contract Drafter", href: "/ai/simple-contract", icon: "PencilSimple", badge: "قيد التفعيل", liveToolId: "simple-contract" },
     ],
   },
+  // Owner v9 (16 Dec 2026), rule ح١٢: an administrative or commercial letter; hidden until the tool runs for the account.
+  {
+    title: "المراسلات", titleEn: "Correspondence",
+    items: [
+      { label: "خطاب رسمي", labelEn: "Official Letter", href: "/ai/business-letter", icon: "Envelope", badge: "قيد التفعيل", liveToolId: "business-letter" },
+    ],
+  },
   {
     items: [
       // The divider sits on الإشعارات, not on the blog: CORP_ROLE_ALLOWED_ITEMS
@@ -168,6 +175,13 @@ export const MICRO_SIDEBAR: SidebarGroup[] = [
     items: [
       // l27 (owner q٦٤): the small business has «صائغ العقود المبسّط» like the individual; «قيد التفعيل» until the tool is live (liveToolId).
       { label: "صائغ العقود المبسّط", labelEn: "Simple Contract Drafter", href: "/ai/simple-contract", icon: "PencilSimple", badge: "قيد التفعيل", liveToolId: "simple-contract" },
+    ],
+  },
+  // Owner v9 (16 Dec 2026), rule ح١٢: an administrative or commercial letter; hidden until the tool runs for the account.
+  {
+    title: "المراسلات", titleEn: "Correspondence",
+    items: [
+      { label: "خطاب رسمي", labelEn: "Official Letter", href: "/ai/business-letter", icon: "Envelope", badge: "قيد التفعيل", liveToolId: "business-letter" },
     ],
   },
   {

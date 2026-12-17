@@ -899,6 +899,8 @@ const PROTECTED = [
   // l12 simpledraft (owner ١٢٣): the individual's and the business's simplified
   // contract drafter needs an account; the page itself turns away other types.
   "/ai/simple-contract",
+  // Owner v9 (16 Dec 2026), rule ح١٢: the company's official letter needs an account.
+  "/ai/business-letter",
   // l28 (owner ٩): /ai/analyze-strength is a 308 to /ai/wargaming?path=strength (next.config.ts).
   "/ai/najiz-optimizer",
   // l28 (owner ٩): /ai/brief-check is a 308 to /ai/draft?tab=review (next.config.ts); /ai/draft is above.
