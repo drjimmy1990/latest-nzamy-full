@@ -74,6 +74,8 @@ test("Sayegh v2's own review notes: a reference it struck out never costs the me
     assert.deepEqual([r.final, r.refunds], ["succeeded", 0], stage);
     assert.deepEqual(r.checks.filter((c) => c.article === 999).map(brief), [["نظام العمل", 999, "not_found", "notes"]], stage);
   }
+  const confirmed = await settle("sayegh-v2", t.input, { ...t.output, lawyer_notes: { adversary: { points: ["قد يحتج الخصم بالمادة 77 من نظام العمل"] } } });
+  assert.deepEqual(confirmed.checks.map(brief), [["نظام العمل", 80, "ok", null]], "the list says what the memo cites: a sound reference of the notes is not one of them");
   const kept = await settle("sayegh-v2", t.input, { ...t.output, sections: sections("استناداً إلى المادة 999 من نظام العمل"), lawyer_notes: { refine: { changes: [struck] } } });
   assert.equal(kept.code, "citation_invented", "still in the memo: refused, whatever the note says");
 });
