@@ -765,7 +765,9 @@ async function signedInSignupPageRedirect(req: NextRequest, pathname: string): P
         .eq("id", user.id)
         .maybeSingle();
       if (profileError) return passThrough;
-      const home = dashboardPathFor((profile as { user_type?: string | null } | null)?.user_type ?? "");
+      const homeType = (profile as { user_type?: string | null } | null)?.user_type ?? "";
+      // Rule ح١٧ (owner v9): these two may be a firm's or a company's member; GET /dashboard decides.
+      const home = homeType === "individual" || homeType === "lawyer" ? "/dashboard" : dashboardPathFor(homeType);
       const params = req.nextUrl.searchParams;
       dest = pathname.toLowerCase().startsWith("/login") ? postLoginPath(params.get("next") ?? params.get("from"), home) : home;
     }
