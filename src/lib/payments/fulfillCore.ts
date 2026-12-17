@@ -319,10 +319,10 @@ async function alertAdminsFounderRefund(
  * founder plan is paid and seated — the order and the company's name, so the
  * onboarding workshop is booked. Never fails the caller.
  */
-async function alertAdminsCompanyFounder(deps: FulfilDeps, order: OrderRow & { user_id: string }): Promise<void> {
+async function alertAdminsCompanyFounder(deps: FulfilDeps, order: OrderRow): Promise<void> {
   if (!deps.notifyAdmins) return;
   let name = "تعذّرت قراءة اسم الشركة";
-  try {
+  if (order.user_id) try {
     const { data, error } = await deps.admin.from("business_profiles").select("company_name_ar").eq("owner_user_id", order.user_id).limit(1);
     const n = !error && Array.isArray(data) ? (data[0] as { company_name_ar?: unknown } | undefined)?.company_name_ar : null;
     if (typeof n === "string" && n.trim()) name = n.trim().slice(0, 120);
