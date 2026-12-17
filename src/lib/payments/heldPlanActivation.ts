@@ -96,6 +96,10 @@ export interface HeldPlanResult {
   refunded: string[];
   /** Orders an admin must look at (a refund that did not run, a grant that failed, a higher plan running). */
   review: string[];
+  /** Release 30 (review M-2): of `review`, those whose refund mark could not be written; present only when some are. */
+  unmarked?: string[];
+  /** Release 30 (review L-1): of `review`, the plans still held because their grant failed (no money waits); present only when some are. */
+  notGranted?: string[];
 }
 
 interface HeldRow {
@@ -118,6 +122,22 @@ async function merge(admin: SupabaseClient, orderId: string, patch: Record<strin
   } catch {
     return false;
   }
+}
+
+/** Review M-2 (release 30): a refund mark, retried once. */
+async function mark(admin: SupabaseClient, orderId: string, patch: Record<string, unknown>): Promise<boolean> {
+  return (await merge(admin, orderId, patch)) || (await merge(admin, orderId, patch));
+}
+
+/** A mark that could not be written: no refund is tried (it relies on the mark); the order is named. */
+async function unmarked(deps: Pick<HeldPlanDeps, "notifyAdmins">, result: HeldPlanResult, orderId: string): Promise<void> {
+  result.review.push(orderId);
+  (result.unmarked ??= []).push(orderId);
+  await alert(
+    deps,
+    "لم يُسجَّل الاسترداد المنتظر لباقة مدفوعة",
+    `لم تُسجَّل علامة الاسترداد على الطلب ${orderId}، فلم يُرد المبلغ وقد لا يظهر في قائمة الاستردادات المنتظرة. أبلغ المشرف الرئيسي برقم الطلب.`,
+  );
 }
 
 async function alert(deps: Pick<HeldPlanDeps, "notifyAdmins">, title: string, body: string): Promise<void> {
@@ -175,11 +195,16 @@ async function activate(deps: HeldPlanDeps, row: HeldRow, now: Date, result: Hel
   );
   if (!granted.ok) {
     result.review.push(row.id);
+    (result.notGranted ??= []).push(row.id);
     await alert(deps, "باقة مهنية مدفوعة لم تُفعَّل بعد اعتماد التوثيق", `اعتُمد التوثيق ولم تُفعَّل الباقة المحجوزة (${granted.error.slice(0, 80)}). الطلب ${row.id}.`);
     return false;
   }
   if (granted.alreadyEntitled) {
-    await merge(deps.admin, row.id, { licence_pending: false, already_entitled: true });
+    // review L-1: named, so the super admin's list says why
+    if (!(await mark(deps.admin, row.id, { licence_pending: false, already_entitled: true, licence_higher_plan: true }))) {
+      await unmarked(deps, result, row.id);
+      return false;
+    }
     result.review.push(row.id);
     await alert(deps, "باقة محجوزة لم تُفعَّل لوجود باقة أعلى", `اعتُمد التوثيق، ولدى صاحب الطلب ${row.id} باقة أعلى سارية؛ راجع الاسترداد.`);
     return false;
@@ -215,7 +240,10 @@ async function activate(deps: HeldPlanDeps, row: HeldRow, now: Date, result: Hel
 
 /** l18 review: a lower held plan of the same buyer, once the highest is active — refunded in full, with an admin note. */
 async function refundSuperseded(deps: HeldPlanDeps, row: HeldRow, keptId: string, result: HeldPlanResult): Promise<void> {
-  await merge(deps.admin, row.id, { licence_pending: false, licence_superseded: true, licence_superseded_by: keptId, already_entitled: true });
+  if (!(await mark(deps.admin, row.id, { licence_pending: false, licence_superseded: true, licence_superseded_by: keptId, already_entitled: true }))) {
+    await unmarked(deps, result, row.id);
+    return;
+  }
   let reply: { status: number; body: unknown } | null = null;
   try {
     reply = await deps.refund(row.id);
@@ -234,7 +262,10 @@ async function refundSuperseded(deps: HeldPlanDeps, row: HeldRow, keptId: string
 }
 
 async function refundHeld(deps: HeldPlanDeps, row: HeldRow, result: HeldPlanResult): Promise<void> {
-  await merge(deps.admin, row.id, { licence_pending: false, licence_rejected: true, already_entitled: true });
+  if (!(await mark(deps.admin, row.id, { licence_pending: false, licence_rejected: true, already_entitled: true }))) {
+    await unmarked(deps, result, row.id);
+    return;
+  }
   let reply: { status: number; body: unknown } | null = null;
   try {
     reply = await deps.refund(row.id);

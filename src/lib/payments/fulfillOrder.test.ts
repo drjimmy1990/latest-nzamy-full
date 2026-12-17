@@ -111,7 +111,12 @@ test("a later call on a closed order still reports a refund review or a refund �
   const run = body(fulfill, "async function run(");
   const early = run.slice(run.indexOf('if (order.status === "paid" || order.status === "refunded")'));
   const block = early.slice(0, early.indexOf("\n  }\n"));
-  assert.match(block, /already_entitled === true[\s\S]{0,80}"already_entitled"/, "metadata.already_entitled → reason already_entitled");
+  // release 30 (review L-3): a plan whose licence was refused is named first; any other order owed back keeps already_entitled
+  assert.match(
+    block,
+    /already_entitled === true\s*\?\s*order\.kind === "plan" && \(order\.metadata\?\.licence_rejected === true \|\| order\.metadata\?\.licence_review === true\)\s*\?\s*LICENCE_REJECTED_REASON\s*:\s*"already_entitled"/,
+    "metadata.already_entitled → reason licence_rejected for a refused licence, else already_entitled",
+  );
   assert.match(block, /order\.status === "refunded"[\s\S]{0,40}"order_refunded"/, "a refunded order → reason order_refunded");
 });
 

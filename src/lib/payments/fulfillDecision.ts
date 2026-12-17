@@ -345,6 +345,13 @@ export const LICENCE_PENDING_REASON = "licence_pending_verification";
 /** The owner's words for a held professional plan (٢٣٩). */
 export const LICENCE_PENDING_SENTENCE_AR =
   "تُفعَّل الباقة بعد اعتماد التوثيق: تبدأ مدتها من يوم اعتماد الإدارة لتوثيقك، وإن لم يُعتمد يُردّ المبلغ كاملاً. وإن لم ترفع توثيق رخصتك بعد فارفعه ليراجعه فريق المنصة.";
+/**
+ * Release 30 (review L-3): a FulfillResult reason — a professional plan whose
+ * buyer's licence was refused (rejected after a hold, or refused already at the
+ * payment): nothing was granted and the money waits to be returned in full.
+ */
+export const LICENCE_REJECTED_REASON = "licence_rejected";
+
 /** The state label wherever a held order is listed. */
 export const LICENCE_PENDING_STATE_AR = "بانتظار اعتماد التوثيق";
 
@@ -366,6 +373,8 @@ export function fulfilmentNoticeAr(input: {
   licencePending?: boolean;
   /** l28 fix round 1 (review I2c): a laws-offer order paid after the offer was claimed — nothing granted. */
   lawsOfferClaimed?: boolean;
+  /** Release 30 (review L-3): a plan whose buyer's licence was refused — owed back in full. */
+  licenceRejected?: boolean;
 }): FulfilmentNotice {
   const label = `«${input.labelAr}»`;
   const receipt = input.receiptNumber ? ` رقم الإيصال: ${input.receiptNumber}.` : "";
@@ -394,6 +403,14 @@ export function fulfilmentNoticeAr(input: {
     return {
       title: "دفعتك قيد المراجعة",
       body: `استلمنا دفعتك مقابل ${label}، ولم تُفعَّل بها عضوية مؤسِّسة.${receipt} ستراجع الإدارة الدفعة لاسترداد المبلغ.`,
+      href,
+    };
+  }
+  if (input.alreadyEntitled && input.licenceRejected) {
+    // he may hold no subscription at all: «يشمل ما اشتريته» would not be true
+    return {
+      title: "دفعتك قيد الرد",
+      body: `استلمنا دفعتك مقابل ${label}.${receipt} توثيق رخصتك غير معتمد، فلم تُفعَّل الباقة، والمبلغ بانتظار رده كاملاً إلى وسيلة الدفع نفسها.`,
       href,
     };
   }

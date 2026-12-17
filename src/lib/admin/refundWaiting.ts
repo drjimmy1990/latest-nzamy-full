@@ -26,28 +26,77 @@ export const REVIEWER_REFUND_WAITS_AR = {
   approve: "وبقي مبلغ مدفوع بانتظار مراجعة المشرف الرئيسي في صفحة المدفوعات.",
 } as const;
 
-/** The licence decisions that leave a paid order owed back, as the orders page words them. */
+/** Why a paid order is owed back, as the orders page words it. */
 export const WAITING_REFUND_REASON_AR = {
   licence_rejected: "رُفض توثيق الرخصة، والباقة لم تُفعَّل",
   founder_not_verified: "رُفض توثيق المحامي، ومقعد المؤسس لم يُفعَّل",
   licence_superseded: "فُعّلت الباقة الأعلى، وبقيت هذه الباقة دون تفعيل",
+  // review L-1 (release 30): the other orders owed back, so none waits off the list
+  licence_higher_plan: "اعتُمد التوثيق ولديه باقة أعلى سارية، فلم تُفعَّل هذه الباقة",
+  licence_review: "دُفعت وتوثيق الرخصة مرفوض أو موقوف، فلم تُفعَّل الباقة",
+  owed: "دُفع ولم يُفعَّل به شيء؛ راجع الاسترداد",
+  // review M-2: a held order whose licence was rejected, the mark never written
+  held_rejected: "توثيق الرخصة مرفوض أو موقوف، ولم تُسجَّل على الطلب علامة الاسترداد",
 } as const;
 
 export type WaitingRefundReason = keyof typeof WAITING_REFUND_REASON_AR;
 
 /**
- * Why this order's refund waits, or null. Only a PAID order marked as owed back
- * (already_entitled) whose refund has not started: a started one is the orders
- * page's «استرداد قيد المعالجة», and must never be offered as a new refund.
+ * A PAID order marked as owed back (already_entitled), with why, or null.
+ * `settling` (review L-2): its refund was claimed and the provider's answer was
+ * unclear — it stays on the list, never with a button (a second refund could
+ * move the money twice). A finished one is gone.
  */
-export function waitingRefundReason(order: { status?: unknown; metadata?: unknown }): WaitingRefundReason | null {
+export function waitingRefundRow(order: { status?: unknown; metadata?: unknown }): { reason: WaitingRefundReason; settling: boolean } | null {
   if (order.status !== "paid" || typeof order.metadata !== "object" || order.metadata === null) return null;
   const m = order.metadata as Record<string, unknown>;
   if (m.already_entitled !== true) return null;
   const job = m.refund_job as { state?: unknown } | null | undefined;
-  if (job && job.state !== "retryable") return null;
-  if (m.licence_rejected === true) return "licence_rejected";
-  if (m.founder === "not_verified") return "founder_not_verified";
-  if (m.licence_superseded === true) return "licence_superseded";
-  return null;
+  if (job && job.state === "done") return null;
+  const settling = !!job && job.state !== "retryable";
+  const reason: WaitingRefundReason =
+    m.licence_rejected === true ? "licence_rejected"
+    : m.founder === "not_verified" ? "founder_not_verified"
+    : m.licence_superseded === true ? "licence_superseded"
+    : m.licence_higher_plan === true ? "licence_higher_plan"
+    : m.licence_review === true ? "licence_review"
+    : "owed";
+  return { reason, settling };
 }
+
+/**
+ * Why this order's refund waits, or null: only one whose refund has not started.
+ * A started one is never offered as a new refund.
+ */
+export function waitingRefundReason(order: { status?: unknown; metadata?: unknown }): WaitingRefundReason | null {
+  const row = waitingRefundRow(order);
+  return row && !row.settling ? row.reason : null;
+}
+
+/**
+ * Review M-2: the marks a held order gets before its refund, the same the two
+ * settlements write (heldPlanActivation.ts refundHeld, founderVerification.ts
+ * reject) — the refund relies on them.
+ */
+export const HELD_REFUND_MARKS = Object.freeze({
+  plan: Object.freeze({ licence_pending: false, licence_rejected: true, already_entitled: true }),
+  membership: Object.freeze({ founder: "not_verified", already_entitled: true }),
+});
+
+/** What a settlement reports (HeldPlanResult): the orders left waiting for a refund. */
+export function ordersWaiting(r: { review: readonly string[]; unmarked?: readonly string[]; notGranted?: readonly string[] }): string[] {
+  return r.review.filter((id) => !r.unmarked?.includes(id) && !r.notGranted?.includes(id));
+}
+
+/** The orders whose refund mark could not be written: on no list until someone names them. */
+export function ordersUnmarked(r: { review: readonly string[]; unmarked?: readonly string[] }): string[] {
+  return r.review.filter((id) => r.unmarked?.includes(id));
+}
+
+/** The reviewer's line when a mark could not be written (review M-2). */
+export function REVIEWER_REFUND_UNRECORDED_AR(orderIds: readonly string[]): string {
+  return `ولم يُسجَّل الاسترداد المنتظر على ${orderIds.length > 1 ? "الطلبات" : "الطلب"} ${orderIds.join("، ")}؛ أبلغ المشرف الرئيسي برقم الطلب.`;
+}
+
+/** Review L-3: the line in the rejection notice when what he paid was not refunded at once. */
+export const REJECTION_MONEY_WAITS_AR = "وما دفعته لم يُفعَّل، والمبلغ بانتظار رده كاملاً إلى وسيلة الدفع نفسها.";
