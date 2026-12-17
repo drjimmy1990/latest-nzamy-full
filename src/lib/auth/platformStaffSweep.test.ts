@@ -64,8 +64,10 @@ const INVENTORY: Record<string, Why> = {
 
   // ── inside the console: the target's type ──
   "src/app/api/v1/admin/teams/route.ts": R(CONSOLE_TARGET),
+  "src/app/api/v1/admin/offers/targeted/route.ts": R("requireStaff(settings.write); refuses a grant to any admin account, marketing included"),
   "src/app/api/v1/admin/users/[id]/route.ts": R(CONSOLE_TARGET),
   "src/app/api/v1/admin/users/[id]/demo/route.ts": R(CONSOLE_TARGET),
+  "src/app/api/v1/admin/users/[id]/staff-role/route.ts": R(CONSOLE_TARGET),
   "src/app/api/v1/admin/ai-cost/route.ts": R("requireStaff; classifies runs by their owner's type for the cost table"),
 
   // ── recipient lists that already name a role ──

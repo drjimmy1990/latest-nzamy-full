@@ -372,6 +372,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "users/[id]/account-type/route.ts", method: "POST", action: "users.change_type", logs: 0 },
   // The RPC records the audit event in the same transaction as confirmation.
   { file: "users/[id]/verify-phone/route.ts", method: "POST", action: "staff.manage", logs: 0 },
+  // release 30 (owner v9 OWN15-02): the account's role in the team, from its own page
+  { file: "users/[id]/staff-role/route.ts", method: "PATCH", action: "staff.manage", logs: 1 },
   { file: "receipts/route.ts", method: "POST", action: "orders.manage", logs: 1 },
   { file: "tickets/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
   { file: "tickets/[id]/route.ts", method: "PATCH", action: "tickets.manage", logs: 1 },
@@ -394,6 +396,9 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // l8 (owner item 5): offers — create, and edit / «إيقاف فوري» (one audit row each)
   { file: "offers/route.ts", method: "POST", action: "settings.write", logs: 1 },
   { file: "offers/[id]/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
+  // owner v9 OWN16-04: a grant to chosen accounts — settings.write, then the grant's own action (targetedOffers.test.ts);
+  // offer_targeted_create writes one audit row per account in its own transaction (20270119_30)
+  { file: "offers/targeted/route.ts", method: "POST", action: "settings.write", logs: 0 },
   // l9 testinfra (owner file 19 §1ج): move a test account to a batch; «مسح دفعة الاختبار» (super admin + fresh TOTP)
   { file: "test-batches/route.ts", method: "POST", action: "settings.write", logs: 1 },
   { file: "test-batches/purge/route.ts", method: "POST", action: "users.delete", logs: 1 },

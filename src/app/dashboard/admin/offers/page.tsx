@@ -6,6 +6,7 @@ import { OfferCard } from "@/components/offers/OfferCard";
 import { useUser } from "@/hooks/useUser";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import Lawyer30Card from "./_components/Lawyer30Card";
+import TargetedGrants from "./_components/TargetedGrants";
 import { OFFER_GUIDE_STEPS_AR, OFFER_GUIDE_TITLE_AR } from "@/lib/offers/offerGuide";
 import {
   CLOSED_REASON_AR,
@@ -29,6 +30,8 @@ import {
  *   GET   /api/v1/admin/offers         list + stats + plan options
  *   POST  /api/v1/admin/offers         create (settings.write, audited)
  *   PATCH /api/v1/admin/offers/[id]    edit / «إيقاف فوري» (settings.write, audited)
+ * Grants to chosen accounts («منحة من الإدارة») have their own list and form
+ * (./_components/TargetedGrants.tsx).
  * Times are entered in Riyadh time; the server compares them with its own clock.
  */
 
@@ -481,6 +484,8 @@ export default function AdminOffersPage() {
           </p>
         </section>
       ) : null}
+
+      {data && !data.migrationMissing ? <TargetedGrants /> : null}
 
       {preview && editing ? (
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 px-4" onClick={() => setPreview(false)}>

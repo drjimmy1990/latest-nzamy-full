@@ -34,6 +34,7 @@ import { apiErrorText } from "@/lib/services/apiErrorText";
 import { cyclePrice, cycleUnitAr, subscriptionCycleAr } from "@/lib/payments/planRowPrice";
 import UserLibraryDevicesCard from "./UserLibraryDevicesCard";
 import AccountTypeConverterCard from "./AccountTypeConverterCard";
+import AccountControlCards from "./AccountControlCards";
 import ManualPhoneVerification from "./ManualPhoneVerification";
 import SignupDeliveryHistory from "./SignupDeliveryHistory";
 import { adminToast } from "@/components/admin/adminToast";
@@ -702,9 +703,11 @@ export default function UserProfilePage() {
   }, []);
 
   /* ── Fetch user data ───────────────────────────────────────────────────── */
-  const fetchUser = useCallback(async () => {
+  // `quiet`: re-read in place, so a card keeps its answer on screen (the
+  // ordinary read replaces the page with its skeleton).
+  const fetchUser = useCallback(async (quiet = false) => {
     if (!userId) return;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     setError(null);
     try {
       const res = await fetch(`/api/v1/admin/users/${userId}`);
@@ -712,7 +715,7 @@ export default function UserProfilePage() {
       if (!res.ok) throw new Error(json.error || "حدث خطأ");
       setUserData(json.data);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "حدث خطأ أثناء جلب البيانات");
+      if (!quiet) setError(err instanceof Error ? err.message : "حدث خطأ أثناء جلب البيانات");
     } finally {
       setLoading(false);
     }
@@ -1307,6 +1310,9 @@ export default function UserProfilePage() {
           </motion.div>
         ))}
       </div>
+
+      {/* Owner v9 OWN15-02 (release 30): activity label, grants, one history, team role, permanent deletion. */}
+      <AccountControlCards key={U.id} account={U} onChanged={() => void fetchUser(true)} />
 
       {/* Tabs */}
       <div className={`flex items-center gap-1 border-b ${isDark?"border-white/[0.06]":"border-slate-100"} pb-0.5`}>
