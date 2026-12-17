@@ -9,7 +9,9 @@
  * answerer over the price book, the visitor's offers and the payment switch —
  * src/lib/siteAssistant/answer.ts); nothing is stored. The button is drawn
  * only when the admin switch is on (GET /api/v1/chatbot) and never on the
- * pages siteAssistantHiddenOn() lists (sign-up, payment, dashboards, readers).
+ * pages siteAssistantHiddenOn() lists (sign-up, payment, dashboards, readers),
+ * nor while «باحث المكتبة الذكي» is open on /laws (owner v9, 16 Dec 2026,
+ * OWN15-03 ب: it covered that tab's question box).
  *
  * Owner Q181 (ب, batch l13): a signed-in, e-mail-verified INDIVIDUAL's free
  * legal questions are answered here (src/lib/siteAssistant/legalQuestion.ts).
@@ -125,6 +127,7 @@ export default function SiteAssistantWidget() {
   const pathname = usePathname();
   const hidden = siteAssistantHiddenOn(pathname);
   const [enabled, setEnabled] = useState(false);
+  const [aiModeActive, setAiModeActive] = useState(false);
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [draft, setDraft] = useState("");
@@ -170,6 +173,15 @@ export default function SiteAssistantWidget() {
       cancelled = true;
     };
   }, [hidden]);
+
+  // The signal FloatingButtons.tsx obeys: a page's own chat box is on screen. Reset on
+  // a route change, so the button never stays hidden.
+  useEffect(() => {
+    const handler = (e: Event) => setAiModeActive(!!(e as CustomEvent<{ active: boolean }>).detail?.active);
+    window.addEventListener("nzamy-ai-mode", handler);
+    return () => window.removeEventListener("nzamy-ai-mode", handler);
+  }, []);
+  useEffect(() => { setAiModeActive(false); }, [pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -324,7 +336,7 @@ export default function SiteAssistantWidget() {
   return (
     // No dir here: the button's `start` side follows the page direction, so it
     // always sits opposite the WhatsApp button (FloatingButtons: left in Arabic).
-    <div data-site-assistant className="print:hidden">
+    <div data-site-assistant className={`${aiModeActive ? "hidden " : ""}print:hidden`}>
       {open && (
         <div
           dir="rtl"

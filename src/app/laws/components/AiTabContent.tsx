@@ -169,6 +169,7 @@ function Shell({
   const [openCite, setOpenCite] = useState<{ cite: Citation; n: number } | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const lastTurnRef = useRef<HTMLDivElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Owner ٣٠ (l7): the account's free questions left, as the server counts
@@ -188,9 +189,16 @@ function Shell({
     return () => { live = false; };
   }, [access, running, turns.length]);
 
+  // While a question runs, its steps stay in view. Once it is answered the page goes to the
+  // question, once: the answer is read from its start, and reading is not interrupted.
+  const last = turns[turns.length - 1];
+  const answered = !!last && last.answer !== null;
+  const liveEvents = answered ? -1 : last?.events.length ?? 0;
   useEffect(() => {
-    if (turns.length > 0) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [turns]);
+    if (turns.length === 0) return;
+    if (answered) lastTurnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    else bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [turns.length, answered, liveEvents]);
 
   async function submit() {
     const q = input.trim();
@@ -219,7 +227,7 @@ function Shell({
       className={`rounded-2xl border ${isDark ? "border-white/[0.07] bg-[#0f1417]" : "border-slate-200 bg-white shadow-[0_8px_32px_-16px_rgba(11,61,46,0.18)]"}`}
     >
       {/* Header */}
-      <div className={`flex items-start justify-between gap-3 px-5 pt-5 pb-4 border-b ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
+      <div className={`flex flex-col gap-3 px-5 pt-5 pb-4 border-b sm:flex-row sm:items-start sm:justify-between ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
         <div className="flex items-start gap-3">
           <div className="mt-0.5 h-10 w-10 flex-shrink-0 rounded-xl flex items-center justify-center" style={{ background: ROYAL }}>
             <BookOpenText size={18} weight="duotone" style={{ color: GOLD }} />
@@ -231,7 +239,7 @@ function Shell({
             </p>
           </div>
         </div>
-        <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 sm:flex-shrink-0 sm:justify-end">
           {turns.length > 0 && (
             <button onClick={reset} disabled={running} className={`${headerBtn} disabled:opacity-40`}>
               <NotePencil size={13} style={{ color: GOLD }} /> بحث جديد
@@ -246,17 +254,20 @@ function Shell({
         </div>
       </div>
 
-      {/* Thread */}
+      {/* Thread. Owner v9 (16 Dec 2026, OWN15-03 ب): a scrolling window of its own from lg up only;
+          on a phone or a tablet it cut the open «خطوات البحث والتأصيل», so there it flows with the page. */}
       {turns.length > 0 && (
-        <div ref={threadRef} className="max-h-[60vh] overflow-y-auto px-5 py-5 space-y-6">
-          {turns.map(t => (
-            <ResearchTurnView
-              key={t.id}
-              turn={t}
-              isDark={isDark}
-              onOpenCite={(cite, n) => setOpenCite({ cite, n })}
-              renderPlain={(text) => <LiteMarkdown text={text} />}
-            />
+        <div ref={threadRef} className="lg:max-h-[60vh] lg:overflow-y-auto px-4 sm:px-5 py-5 space-y-6">
+          {turns.map((t, i) => (
+            // scroll-mt: clear of the site's fixed bar.
+            <div key={t.id} ref={i === turns.length - 1 ? lastTurnRef : undefined} className="scroll-mt-28">
+              <ResearchTurnView
+                turn={t}
+                isDark={isDark}
+                onOpenCite={(cite, n) => setOpenCite({ cite, n })}
+                renderPlain={(text) => <LiteMarkdown text={text} />}
+              />
+            </div>
           ))}
           <div ref={bottomRef} />
         </div>
