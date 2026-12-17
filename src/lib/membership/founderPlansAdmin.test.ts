@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
+  founderPlanPauseAction,
   founderPlanRefundOrders,
   founderPlanSettingIssue,
   founderPlanStateAr,
@@ -69,6 +70,24 @@ test("what the database answered, in words; an answer it does not know is a fail
   assert.equal(manualAnswer({ state: "invalid" }).status, 400);
   for (const s of [null, {}, { state: "ok" }]) assert.equal(manualAnswer(s).status, 503);
   for (const s of ["granted", "revoked", "full", "higher_plan"]) assert.match(manualAnswer({ state: s }).message, /[؀-ۿ]/);
+});
+
+test("review M2: the company sale starts closed until the owner opens it, and opening it says what is still coming", () => {
+  const sql = src("../supabase/migrations/20270119_10_client_business_founder_plans.sql");
+  assert.match(sql, /\('founder_business_campaign',\s*'\{"starts_on": "2026-12-17", "ends_on": "2027-01-25", "capacity": 9, "sale_paused": true\}'::jsonb/);
+  assert.match(sql, /\('founder_client_campaign',\s*'\{"starts_on": "2026-12-17", "ends_on": "2027-01-25", "capacity": 496, "sale_paused": false\}'::jsonb/);
+  const open = founderPlanPauseAction("business-founder-2026", "paused");
+  assert.deepEqual([open.salePaused, open.labelAr], [false, "فتح بيع باقة «شركة مؤسسة»"]);
+  assert.match(open.confirmAr, /«قريباً»/);
+  assert.match(open.confirmAr, /قرار المالك/);
+  assert.doesNotMatch(founderPlanPauseAction(C, "paused").confirmAr, /قريباً/, "the client plan has no such warning");
+  const stop = founderPlanPauseAction(C, "open");
+  assert.deepEqual([stop.salePaused, stop.labelAr], [true, "إيقاف بيع باقة «عميل مؤسس» مؤقتًا"]);
+  assert.match(stop.confirmAr, /يستطيع إكمال الدفع/);
+  assert.equal(founderPlanStateAr("paused"), "البيع موقوف، ولا يُعرض للشراء");
+  const panel = src("app/dashboard/admin/founder/FounderPlansPanel.tsx");
+  assert.match(panel, /founderPlanPauseAction\(s\.campaignId, s\.state\)/);
+  assert.match(panel, /founderPlanPauseAction\(id, s\.state\)\.labelAr/);
 });
 
 test("each state has its words, and the paid orders that gave nothing wait for a refund", () => {

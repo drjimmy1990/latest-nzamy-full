@@ -14,6 +14,10 @@ select '20270119_10 seat functions know the two plans and keep the lawyer rules'
        and pg_get_functiondef('public.founder_activate(uuid)'::regprocedure) like '%founder_plan_activate%'
        and pg_get_functiondef('public.founder_activate(uuid)'::regprocedure) like '%pending_verification%'
 union all
+select '20270119_10 the status is kept by paid years only',
+       pg_get_functiondef('public.founder_sync_continuity(uuid)'::regprocedure)
+         like '%and sub.status in (''active'', ''expired'', ''past_due'', ''cancelled'')%and exists (select 1 from public.payment_orders o where o.id::text = sub.metadata ->> ''order_id'' and o.status = ''paid'');%'
+union all
 select '20270119_10 plan biz-sm-pro exists', exists (select 1 from public.subscription_plans p where p.id = 'biz-sm-pro' and p.tier = 'pro')
 union all
 select '20270119_10 the public counter reads the lawyer campaign only',

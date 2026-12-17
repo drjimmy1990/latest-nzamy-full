@@ -106,8 +106,9 @@ insert into public.platform_settings (key, value, description) values
   ('founder_client_campaign',
    '{"starts_on": "2026-12-17", "ends_on": "2027-01-25", "capacity": 496, "sale_paused": false}'::jsonb,
    'حملة «باقة العميل المؤسس»: أول يوم وآخر يوم للبيع بتوقيت الرياض (اليومان داخلان)، وعدد المقاعد، وإيقاف البيع مؤقتاً. غياب الإعداد أو خلله = البيع مغلق (20270119_10)'),
+  -- review M2: the company sale is set up PAUSED — the owner has not decided to sell it yet; he opens it from the admin screen
   ('founder_business_campaign',
-   '{"starts_on": "2026-12-17", "ends_on": "2027-01-25", "capacity": 9, "sale_paused": false}'::jsonb,
+   '{"starts_on": "2026-12-17", "ends_on": "2027-01-25", "capacity": 9, "sale_paused": true}'::jsonb,
    'حملة «باقة الشركة المؤسسة»: أول يوم وآخر يوم للبيع بتوقيت الرياض (اليومان داخلان)، وعدد المقاعد، وإيقاف البيع مؤقتاً. غياب الإعداد أو خلله = البيع مغلق (20270119_10)')
 on conflict (key) do nothing;
 
@@ -738,8 +739,10 @@ begin
       v_cover := v_own.current_period_end;
       loop
         -- the next yearly period of the same plan level or above that starts before
-        -- the grace runs out. A replaced row counts while its order stays paid; a
-        -- refunded or withdrawn one does not. An open-ended grant covers a year on.
+        -- the grace runs out. Only a year somebody PAID for counts (review M1): a
+        -- year given by staff or by a code is not a renewal. A replaced row counts
+        -- while its order stays paid; a refunded or withdrawn one does not. An
+        -- open-ended paid row covers a year on.
         select max(coalesce(sub.current_period_end, pg_catalog.now() + interval '12 months')) into v_next
           from public.subscriptions sub
          where sub.user_id = v_seat.user_id and sub.id <> v_own.id
@@ -748,10 +751,8 @@ begin
            and coalesce(sub.current_period_end, pg_catalog.now() + interval '12 months') > v_cover
            and (sub.billing_cycle = 'yearly' or sub.current_period_end is null
                 or sub.current_period_end - sub.current_period_start >= interval '360 days')
-           and (sub.status in ('active', 'expired', 'past_due')
-                or (sub.status = 'cancelled'
-                    and exists (select 1 from public.payment_orders o
-                                 where o.id::text = sub.metadata ->> 'order_id' and o.status = 'paid')));
+           and sub.status in ('active', 'expired', 'past_due', 'cancelled')
+           and exists (select 1 from public.payment_orders o where o.id::text = sub.metadata ->> 'order_id' and o.status = 'paid');
         exit when v_next is null;
         v_cover := v_next;
       end loop;

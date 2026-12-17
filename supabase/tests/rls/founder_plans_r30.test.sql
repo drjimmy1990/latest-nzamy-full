@@ -43,6 +43,14 @@ create or replace function public.r30_set(p_key text, p_patch jsonb) returns voi
 create or replace function public.r30_day(p int) returns text language sql as $$
   select to_char((now() at time zone 'Asia/Riyadh')::date + p, 'YYYY-MM-DD') $$;
 
+-- review M2: the company sale is set up paused (the owner opens it); the tests open it as the admin would
+do $$ begin
+  perform public.r30_is('M2 the company sale starts paused',
+    (select value ->> 'sale_paused' from public.platform_settings where key = 'founder_business_campaign'), 'true');
+  perform public.r30_is('M2 its public state', (select state from public.founder_plan_seats() where campaign_id = 'business-founder-2026'), 'paused');
+  perform public.r30_is('M2 the client sale is not', (select value ->> 'sale_paused' from public.platform_settings where key = 'founder_client_campaign'), 'false');
+end $$;
+select public.r30_set('founder_business_campaign', '{"sale_paused": false}');
 select public.r30_set(k, jsonb_build_object('starts_on', public.r30_day(-3), 'ends_on', public.r30_day(3)))
   from unnest(array['founder_client_campaign', 'founder_business_campaign', 'founder_campaign']) k;
 
@@ -212,7 +220,7 @@ create table public.r30_t7 (k text primary key, u uuid, o uuid, sub uuid);
 do $$
 declare k text; v_u uuid; v_o uuid;
 begin
-  foreach k in array array['plain', 'early', 'grace', 'late', 'refunded', 'frozen', 'waiting', 'monthly', 'upgrade'] loop
+  foreach k in array array['plain', 'early', 'grace', 'late', 'refunded', 'frozen', 'waiting', 'monthly', 'upgrade', 'gift', 'open'] loop
     v_u := public.r30_user('individual');
     v_o := public.r30_order(v_u, 'client-founder-2026');
     perform public.founder_reserve_seat(v_u, v_o);
@@ -271,6 +279,18 @@ begin
   perform public.r30_end_at('waiting', 9);
   perform public.r30_order(t.u, 'ind-ai', 'paid') from public.r30_t7 t where t.k = 'waiting';
   perform public.r30_end_at('plain', 6);
+  -- review M1: a year nobody paid for is not a renewal — a staff gift right at the end,
+  perform public.r30_end_at('gift', 8);
+  insert into public.subscriptions (user_id, plan_id, tier, billing_cycle, status, current_period_start, current_period_end, metadata)
+  select t.u, 'ind-ai', 'ai', 'yearly', 'active', now() - interval '8 days', now() - interval '8 days' + interval '12 months', '{}'
+    from public.r30_t7 t where t.k = 'gift';
+  -- nor an open-ended one, nor one whose order was never paid
+  perform public.r30_end_at('open', 8);
+  insert into public.subscriptions (user_id, plan_id, tier, billing_cycle, status, current_period_start, current_period_end, metadata)
+  select t.u, 'ind-ai', 'pro', 'custom', 'active', now() - interval '8 days', null, '{}' from public.r30_t7 t where t.k = 'open';
+  insert into public.subscriptions (user_id, plan_id, tier, billing_cycle, status, current_period_start, current_period_end, metadata)
+  select t.u, 'ind-ai', 'ai', 'yearly', 'active', now() - interval '8 days', now() + interval '1 year',
+         jsonb_build_object('order_id', public.r30_order(t.u, 'ind-ai', 'initiated')) from public.r30_t7 t where t.k = 'open';
 
   r := public.founder_sync_continuity();
   perform public.r30_is('T7 early', public.r30_state('early'), 'active ' || public.r30_year_from(30));
@@ -281,8 +301,10 @@ begin
   perform public.r30_is('T7 frozen', public.r30_state('frozen'), 'active -20');
   perform public.r30_is('T7 waiting', public.r30_state('waiting'), 'active -9');
   perform public.r30_is('T7 not renewed, day 6', public.r30_state('plain'), 'active -6');
-  perform public.r30_is('T7 two lapsed', jsonb_array_length(r -> 'lapsed')::text, '2');
-  raise notice 'T7a PASS: early, in the grace, late, monthly, upgrade, frozen, waiting';
+  perform public.r30_is('T7 a gift year', split_part(public.r30_state('gift'), ' ', 1), 'lapsed');
+  perform public.r30_is('T7 an open or unpaid year', split_part(public.r30_state('open'), ' ', 1), 'lapsed');
+  perform public.r30_is('T7 four lapsed', jsonb_array_length(r -> 'lapsed')::text, '4');
+  raise notice 'T7a PASS: early, in the grace, late, monthly, upgrade, frozen, waiting, unpaid years';
 end $$;
 do $$
 declare u uuid; n uuid; r jsonb; job jsonb; adm uuid := '00000000-0000-0000-0000-00000000f001';
@@ -293,7 +315,7 @@ begin
   r := public.founder_sync_continuity(u);
   perform public.r30_is('T7 the grace ended', split_part(public.r30_state('plain'), ' ', 1), 'lapsed');
   perform public.r30_is('T7 the cron is told whose', r #>> '{lapsed,0,user_id}', u::text);
-  perform public.r30_is('T7 the seats stay taken', (select lapsed::text from public.founder_plan_seats() where campaign_id = 'client-founder-2026'), '3');
+  perform public.r30_is('T7 the seats stay taken', (select lapsed::text from public.founder_plan_seats() where campaign_id = 'client-founder-2026'), '5');
   if (select count(*) from public.subscriptions s join public.r30_t7 t on t.sub = s.id where t.k = 'plain') <> 1 then raise exception 'T7 FAIL: history lost'; end if;
   -- buying the plan again does not bring the status back, nor does a replayed webhook
   n := public.r30_order(u, 'ind-ai', 'paid');

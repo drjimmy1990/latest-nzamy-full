@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatHalalas } from "@/lib/payments/catalog";
 import { ADMIN_REFUND_HREF, type FounderAdminSummary } from "@/lib/membership/founderAdmin";
 import { FOUNDER_PLAN_CAMPAIGNS, FOUNDER_PLAN_CAMPAIGN_IDS, type FounderPlanCampaignId, type FounderPlanSeats } from "@/lib/membership/founderCampaigns";
-import { founderPlanStateAr, MANUAL_NOTE_MAX, MANUAL_NOTE_MIN, type FounderPlanMemberDto, type FounderPlanRefundDto } from "@/lib/membership/founderPlansAdmin";
+import { founderPlanPauseAction, founderPlanStateAr, MANUAL_NOTE_MAX, MANUAL_NOTE_MIN, type FounderPlanMemberDto, type FounderPlanRefundDto } from "@/lib/membership/founderPlansAdmin";
 
 /**
  * Release 30 (owner v9, 16 Dec 2026, file 10): the three founder plans' seats,
@@ -130,10 +130,9 @@ export default function FounderPlansPanel({ lawyer, lawyerState }: { lawyer: Fou
   }
 
   function togglePause(s: FounderPlanSeats) {
-    const salePaused = s.state !== "paused";
-    const name = FOUNDER_PLAN_CAMPAIGNS[s.campaignId].statusAr;
-    if (!window.confirm(salePaused ? `إيقاف بيع باقة «${name}» مؤقتًا؟ من حجز مقعدًا قبل دقائق يستطيع إكمال الدفع.` : `استئناف بيع باقة «${name}»؟`)) return;
-    void run(s.campaignId, PLANS_URL, "PATCH", { campaign: s.campaignId, salePaused });
+    const action = founderPlanPauseAction(s.campaignId, s.state);
+    if (!window.confirm(action.confirmAr)) return;
+    void run(s.campaignId, PLANS_URL, "PATCH", { campaign: s.campaignId, salePaused: action.salePaused });
   }
 
   async function submitGrant(e: React.FormEvent) {
@@ -195,7 +194,7 @@ export default function FounderPlansPanel({ lawyer, lawyerState }: { lawyer: Fou
                     <>
                       {s.state !== "closed" ? (
                         <button type="button" onClick={() => togglePause(s)} disabled={busy !== null} className={`${button} mt-4 w-full font-bold`}>
-                          {s.state === "paused" ? `استئناف بيع باقة ${FOUNDER_PLAN_CAMPAIGNS[id].statusAr}` : `إيقاف بيع باقة ${FOUNDER_PLAN_CAMPAIGNS[id].statusAr} مؤقتًا`}
+                          {founderPlanPauseAction(id, s.state).labelAr}
                         </button>
                       ) : null}
                       <CampaignForm

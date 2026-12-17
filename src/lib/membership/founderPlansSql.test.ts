@@ -21,7 +21,8 @@ const setting = (key: string) => {
 
 test("the seats, the dates and the pause of both campaigns (owner v9, file 10)", () => {
   assert.deepEqual(setting("founder_client_campaign"), { starts_on: "2026-12-17", ends_on: "2027-01-25", capacity: 496, sale_paused: false });
-  assert.deepEqual(setting("founder_business_campaign"), { starts_on: "2026-12-17", ends_on: "2027-01-25", capacity: 9, sale_paused: false });
+  // review M2: the company sale starts paused until the owner decides to open it
+  assert.deepEqual(setting("founder_business_campaign"), { starts_on: "2026-12-17", ends_on: "2027-01-25", capacity: 9, sale_paused: true });
   assert.match(SQL, /on conflict \(key\) do nothing;/, "an admin's value is never overwritten");
 });
 
