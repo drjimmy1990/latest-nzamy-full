@@ -109,7 +109,8 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
  *   reason to refuse: it is delivered with `origin`, and every screen says it is his and unconfirmed.
  * - In a PDF or image only the tool can say what the client wrote; what it quotes from there is
  *   delivered as unconfirmed («attachment»), what it writes itself is refused.
- * - One that is only in Sayegh v2's notes on its own draft is not in the document: reported («notes»).
+ * - One that is only in Sayegh v2's notes on its own draft is not in the document: reported
+ *   («notes») when the library does not confirm it, and not listed when it does.
  * - The library did not answer (tried twice): refused as temporary, unless only his own are in doubt.
  */
 export async function checkDocumentRefs(
@@ -147,5 +148,5 @@ export async function checkDocumentRefs(
     return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented" };
   }
   if (checks.some((c) => c.status === "unchecked" && !c.origin)) return { ok: false, code: "citation_unavailable" };
-  return { ok: true, checks };
+  return { ok: true, checks: checks.filter((c) => c.origin !== "notes" || c.status === "not_found" || c.status === "unchecked") };
 }
