@@ -200,13 +200,13 @@ import {
   founderDiscountBps,
   founderDiscountHalalas,
   founderDiscountMetadata,
-  isActiveFounder,
+  founderDiscountDue,
 } from "./founderDiscount.ts";
 import type { TopupGrantMeta } from "./topupBonus.ts";
 import { ANNUAL_TOPUP_DISCOUNT_FAILED_AR, annualTopupDiscountMetadata, readTopupTerms } from "./annualTopupDiscount.ts";
 import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, type CouponAttemptBudget } from "./couponAttempts.ts";
-import type { BookEntry } from "../pricing/priceBook.ts";
+import { isFounderPlan, type BookEntry } from "../pricing/priceBook.ts";
 import { FOUNDER_MEMBERSHIP_ON_SALE } from "../pricing/campaigns.ts";
 import { checkFounderConsent, type FounderConsent, type FounderTermsState } from "./founderConsent.ts";
 import { CHECKOUT_CAPTCHA_CODE, CHECKOUT_CAPTCHA_REFUSED_AR } from "./checkoutCaptcha.ts";
@@ -806,8 +806,10 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // it is what the buyer already paid — and still comes off after.
   let founderMeta: Record<string, unknown> | null = null;
   let founderQuote: { listNet: number; founderDiscount: number } | null = null;
-  if (!lawsOfferStage && founderDiscountApplies(q.item.kind)) {
-    const founder = await isActiveFounder(admin, user.id, now);
+  // Owner v9 (16 Dec 2026): a client or company founder too, on top-ups and
+  // library passes (founderDiscountDue); never on a founder plan itself.
+  if (!lawsOfferStage && !isFounderPlan(q.item) && founderDiscountApplies(q.item.kind)) {
+    const founder = await founderDiscountDue(admin, user.id, q.item.kind, now);
     if (founder === null) return fail(503, FOUNDER_DISCOUNT_FAILED_AR);
     if (founder) {
       // l7 (decision 4): the rate is the founder_topup_discount_bps setting (default 1500)

@@ -41,14 +41,14 @@ import { readVatRegistered } from "@/lib/payments/vatStatus";
 import { couponsAvailable } from "@/lib/payments/couponServer";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
 import { annualTopupDiscountLabelAr, readTopupTerms, type TopupTerms } from "@/lib/payments/annualTopupDiscount";
-import { bookEntry, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
+import { bookEntry, isFounderPlan, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
 import { readUpgrade, upgradeCreditLineAr } from "@/lib/payments/upgradeProration";
 import {
   founderDiscountApplies,
   founderDiscountBps,
   founderDiscountHalalas,
   founderDiscountLabelAr,
-  isActiveFounder,
+  founderDiscountDue,
 } from "@/lib/payments/founderDiscount";
 import { FOUNDER_TERMS_VERSION } from "@/lib/founder/founderTerms";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
@@ -326,7 +326,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   if (priced.ok && !lawsOfferStage && founderDiscountApplies(item.kind)) {
     try {
       const svc = await createServiceClient();
-      if ((await isActiveFounder(svc, user.id, new Date())) === true) {
+      if (!isFounderPlan(item) && (await founderDiscountDue(svc, user.id, item.kind, new Date())) === true) {
         // the founder_topup_discount_bps rate, within founder_topup_discount_expires (l8: the membership year).
         // l9 (register 14 items 29 / 32): top-ups AND plans / library; off the LISTED price, and only when it
         // saves more than a running launch price — never both (checkoutCore 3c does the same)

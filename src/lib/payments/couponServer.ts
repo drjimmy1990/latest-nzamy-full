@@ -83,7 +83,7 @@ import {
   founderDiscountApplies,
   founderDiscountBps,
   founderDiscountHalalas,
-  isActiveFounder,
+  founderDiscountDue,
 } from "./founderDiscount.ts";
 import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { isFullDiscount } from "./fullDiscount.ts";
@@ -543,7 +543,7 @@ export async function validateCouponWith(deps: ValidateDeps, input: ValidateInpu
   // tie goes to the founder discount. A failed founder read is checkout's 503.
   let replacesFounder = false;
   if (founderDiscountApplies(q.item.kind)) {
-    const founder = await isActiveFounder(admin, input.userId, now);
+    const founder = await founderDiscountDue(admin, input.userId, q.item.kind, now);
     if (founder === null) return { status: 503, body: { error: FOUNDER_DISCOUNT_FAILED_AR } };
     if (founder) {
       const bps = await founderDiscountBps(admin);
