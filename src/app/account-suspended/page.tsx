@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Prohibit, SignOut, PaperPlaneTilt } from "@phosphor-icons/react";
+import { EnvelopeSimple, Prohibit, SignOut, PaperPlaneTilt, WhatsappLogo } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
 import { ACCOUNT_SUSPENDED_AR, suspensionUntil } from "@/lib/auth/accountSuspension";
-import { APPEAL_MESSAGE_MAX, formatSuspensionEndAr, parseAppeal } from "@/lib/auth/suspensionTerms";
+import { APPEAL_FOLLOW_UP_AR, APPEAL_MESSAGE_MAX, CONTACT_EMAIL, formatSuspensionEndAr, parseAppeal } from "@/lib/auth/suspensionTerms";
+import { buildWhatsAppHref } from "@/components/floating/whatsappWorkflow";
 import { realEmailOrNull } from "@/lib/auth/noEmail";
 
 /**
@@ -134,8 +135,24 @@ export default function AccountSuspendedPage() {
         <form onSubmit={sendAppeal} className="space-y-3 border-t border-slate-200 pt-5 text-sm dark:border-white/10">
           <h2 className="text-base font-bold text-slate-800 dark:text-zinc-100">الاعتراض على الإيقاف</h2>
           <p className="text-[13px] leading-6 text-slate-600 dark:text-zinc-400">
-            إن رأيت أن الإيقاف في غير محله فاكتب اعتراضك، وستراجعه الإدارة وتردّ عليك على بريد حسابك.
+            إن رأيت أن الإيقاف في غير محله فاكتب اعتراضك وستراجعه الإدارة. {APPEAL_FOLLOW_UP_AR}
           </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={buildWhatsAppHref("السلام عليكم، أتواصل معكم بشأن إيقاف حسابي.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:text-zinc-200 dark:hover:bg-white/5"
+            >
+              <WhatsappLogo size={16} /> الواتساب
+            </a>
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:text-zinc-200 dark:hover:bg-white/5"
+            >
+              <EnvelopeSimple size={16} /> <span dir="ltr">{CONTACT_EMAIL}</span>
+            </a>
+          </div>
           <label className="block text-[13px] font-semibold text-slate-700 dark:text-zinc-300">
             البريد الإلكتروني أو رقم الجوال
             <input

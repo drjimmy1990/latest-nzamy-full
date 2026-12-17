@@ -130,7 +130,7 @@ const NOTICE = `# ==============================================================
 # وصف النشاط بأنه «SEO» أو «GEO» أو «بحث» أو «إجابة لمستخدم» لا يدخله في
 # الاستثناء. نظامي وحدها تقرر من يشمله الاستثناء، وتتحقق منه، ولها تعديل
 # القائمة أو سحب الاستثناء في أي وقت دون إشعار. وعند الشك يُفسَّر النص لصالح
-# المنع. طلبات الترخيص: support@nezamy.sa
+# المنع. طلبات الترخيص: info@nezamy.sa
 #
 # THE ONLY EXCEPTION (construed narrowly)
 # Only the crawlers named in this file, once verified by their operator's
@@ -158,7 +158,7 @@ const NOTICE = `# ==============================================================
 # not bring it within the exception. Nezamy alone decides who qualifies,
 # verifies it, and may change the list or withdraw the exception at any time
 # without notice. In case of doubt, the prohibition prevails.
-# Licensing requests: support@nezamy.sa
+# Licensing requests: info@nezamy.sa
 #
 # TDM / AI-USE RESERVATION (EU DSM Directive Art. 4 and equivalent laws):
 # All rights reserved. Text and data mining, and use of this site's content

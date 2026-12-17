@@ -89,6 +89,7 @@ const t = {
     or: "أو",
     google: "تسجيل الدخول بـ Google",
     noAccount: "ليس لديك حساب؟",
+    suspended: "حسابك موقوف؟",
     signUp: "سجّل مجاناً",
     backHome: "العودة للرئيسية",
     brandSlogan: "شريكك القانوني الذكي",
@@ -121,6 +122,7 @@ const t = {
     or: "OR",
     google: "Continue with Google",
     noAccount: "Don't have an account?",
+    suspended: "Account suspended?",
     signUp: "Sign up free",
     backHome: "Back to Home",
     brandSlogan: "Your Smart Legal Partner",
@@ -917,6 +919,17 @@ export default function LoginPage() {
                   className="text-sm font-semibold text-royal dark:text-gold hover:underline transition-colors"
                 >
                   {txt.signUp}
+                </a>
+              </motion.div>
+
+              {/* Owner v9, 16 Dec 2026 (decision 17): always here, not only under a
+                  refused sign-in — a suspended account with no e-mail gets no notice. */}
+              <motion.div variants={itemVariants} className="mt-3 text-center">
+                <a
+                  href="/account-suspended"
+                  className="text-xs text-ink-muted dark:text-gray-400 hover:underline underline-offset-2"
+                >
+                  {txt.suspended}
                 </a>
               </motion.div>
 

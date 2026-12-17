@@ -76,7 +76,7 @@ export const ORGANIZATION_REGISTRY: Readonly<{
 /** Public contact details, as /contact prints them. */
 const ORGANIZATION_CONTACT = Object.freeze({
   telephone: "+966560655552",
-  email: "support@nezamy.sa",
+  email: "info@nezamy.sa",
   address: {
     "@type": "PostalAddress",
     streetAddress: "بطحاء قريش",

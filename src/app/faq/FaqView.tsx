@@ -203,7 +203,7 @@ export default function FaqView({ items = faqData }: { items?: readonly FAQItem[
                 {isRTL ? "تواصل معنا عبر واتساب" : "Message us on WhatsApp"}
               </a>
               <a
-                href="mailto:support@nezamy.sa"
+                href="mailto:info@nezamy.sa"
                 className={`inline-flex items-center justify-center gap-2 border px-6 py-3 rounded-xl font-medium text-sm transition-colors ${
                   isDark
                     ? "border-white/20 text-white hover:bg-white/10"
