@@ -11,6 +11,7 @@ import type { Plan, AudienceTab, Billing } from "@/constants/pricingData";
 import { lawyerServicesTable, LAWYER_ARCHIVE_NOTE } from "@/constants/pricing/pricing.lawyers";
 import { aiToolPointsLabel, aiToolPriceUnit } from "@/lib/ai/toolPointsDisplay";
 import { pricingRowSoonLabel } from "@/lib/ai/aiToolsLive";
+import PointsAudienceTable from "./PointsAudienceTable";
 import { useAiToolsLive } from "./useAiToolsLive";
 import { useUser } from "@/hooks/useUser";
 import { withSignupBilling } from "@/lib/pricing/signupPlan";
@@ -764,6 +765,7 @@ export function PricingCards({ planList, billing, isAr, audience, libraryMode, l
         )}
 
         {isLawyer && !libraryMode && <LawyerServicesTable isAr={isAr} />}
+        {!libraryMode && isAr && <PointsAudienceTable />}
 
         {/* Enterprise row */}
         {showEnterpriseRow && (

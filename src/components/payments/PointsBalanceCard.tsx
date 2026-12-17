@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Coins } from "@phosphor-icons/react";
-import { TOPUP_BUTTON_AR, TOPUP_HREF } from "@/lib/payments/topUpLinks";
+import EligibleTopupLink from "@/components/payments/EligibleTopupLink";
 import { arabicDigits, billingDateAr, pointsByType, pointsSummary, POINTS_SPEND_ORDER_AR, POINTS_SPEND_REFUND_NOTE_AR, type BillingData } from "@/lib/payments/billingView";
 
 /**
@@ -29,10 +29,8 @@ export function PointsBalanceCard({ data }: { data: Pick<BillingData, "pointsBal
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {/* l16 (A-57, owner 25 Nov §7.7.2): top up from the balance itself */}
-          <Link href={TOPUP_HREF} className="rounded-xl bg-[#0B3D2E] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B3D2E]/90 dark:bg-[#C8A762] dark:text-[#0B3D2E]">
-            {TOPUP_BUTTON_AR}
-          </Link>
+          {/* l16 (A-57, owner 25 Nov §7.7.2): top up from the balance itself. Owner v9 (16 Dec 2026), rule ح١٣: where a tool of his takes points. */}
+          <EligibleTopupLink />
           <Link href="/dashboard/billing" className="text-xs font-bold text-[#0B3D2E] hover:underline dark:text-[#C8A762]">
             تفاصيل النقاط
           </Link>

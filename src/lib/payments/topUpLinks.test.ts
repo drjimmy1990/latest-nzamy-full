@@ -8,7 +8,7 @@ const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8"
 
 test("A-57: «شحن النقاط» sits on the balance card and the billing page, and leads to the packs' anchor", () => {
   assert.equal(TOPUP_HREF, "/settings?tab=subscription#topup-packs");
-  assert.match(read("../../components/payments/PointsBalanceCard.tsx"), /href=\{TOPUP_HREF\}/);
+  assert.match(read("../../components/payments/EligibleTopupLink.tsx"), /href=\{TOPUP_HREF\}/);
   assert.match(read("../../app/dashboard/billing/page.tsx"), /href=\{TOPUP_HREF\}/);
   const cards = read("../../components/pricing/PricingCards.tsx");
   assert.equal(cards.match(/id=\{TOPUP_PACKS_ANCHOR\}/g)?.length, 2, "both layouts carry the anchor");
