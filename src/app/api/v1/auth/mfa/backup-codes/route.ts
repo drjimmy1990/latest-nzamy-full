@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 export async function POST() {
   const caller = await readStaffMfaCaller();
   if (!caller.ok) return caller.response;
-  if (!caller.isStaff) return noStore({ error: NOT_STAFF_AR }, 403);
+  if (!caller.twoStep) return noStore({ error: NOT_STAFF_AR }, 403);
   if (!caller.enrolled || caller.aal !== "aal2") {
     return noStore(
       { error: "أكمل التحقق بخطوتين (رمز تطبيق المصادقة) قبل إنشاء رموز الاحتياط.", code: "mfa_required" },

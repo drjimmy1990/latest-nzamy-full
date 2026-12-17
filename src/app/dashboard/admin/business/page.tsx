@@ -37,8 +37,8 @@ const planLabel = (plan: string) => (TIER_LABELS_AR as Record<string, string>)[p
 export default function AdminBusinessProfilesPage() {
   const { isDark } = useTheme();
   // F-11 (audit 2026-12-10): the pricing link only for a role that may open it.
-  const { staffRole } = useUser();
-  const canEditPrices = adminHrefVisible("/dashboard/admin/pricing", staffRole);
+  const { staffAccess } = useUser();
+  const canEditPrices = adminHrefVisible("/dashboard/admin/pricing", staffAccess);
   const [search, setSearch] = useState("");
   const [state, setState] = useState<CompaniesState>({ status: "loading" });
 

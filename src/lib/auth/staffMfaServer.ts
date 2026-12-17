@@ -26,11 +26,11 @@ import { sendEmail, renderEmailAr } from "@/lib/email/sendEmail";
 import { realEmailOrNull } from "@/lib/auth/noEmail";
 import {
   aalFromAccessToken,
-  adminMfaMode,
   describeDevice,
   hasVerifiedFactor,
   sessionIdFromAccessToken,
   staffMfaDecision,
+  twoStepModeFor,
   type StaffMfaDecision,
 } from "@/lib/auth/staffMfa";
 
@@ -66,7 +66,7 @@ export async function staffMfaGate(
   return staffMfaDecision({
     hasVerifiedFactor: hasVerifiedFactor(user),
     aal: aalFromAccessToken(token),
-    mode: adminMfaMode(process.env),
+    mode: twoStepModeFor(user, process.env),
   });
 }
 

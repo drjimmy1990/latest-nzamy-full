@@ -71,7 +71,7 @@ test("F-13 KPIs read «—» while loading or after a failed read", () => {
 // ── F-10 ─────────────────────────────────────────────────────────────────────
 test("F-10 Corporate tab: the feature switches are for a role that may grant, and a refusal is said", () => {
   const src = read("tabs/CorporateTab.tsx");
-  assert.match(src, /const canGrant = staffMaySee\(staffRole, "entitlements\.grant"\);/);
+  assert.match(src, /const canGrant = staffMaySee\(staffAccess, "entitlements\.grant"\);/);
   assert.match(src, /disabled=\{!canGrant/);
   const toggle = between(src, "const toggleFeature", "const filtered");
   assert.match(toggle, /if \(!canGrant\) return;/);

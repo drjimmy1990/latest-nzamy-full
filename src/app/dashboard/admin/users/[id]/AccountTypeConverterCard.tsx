@@ -56,8 +56,8 @@ export default function AccountTypeConverterCard({
   card: string;
   onConverted: () => void;
 }) {
-  const { staffRole } = useUser();
-  const canConvert = staffMaySee(staffRole, "users.change_type");
+  const { staffAccess } = useUser();
+  const canConvert = staffMaySee(staffAccess, "users.change_type");
   const [state, setState] = useState<TypeState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [target, setTarget] = useState<ConvertTarget | "">("");

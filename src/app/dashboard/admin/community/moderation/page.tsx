@@ -87,9 +87,9 @@ export default function AdminCommunityModerationPage() {
   // F-09 (audit 2026-12-10): the two review switches save through
   // /api/v1/admin/community/settings (settings.write); a decision on a post
   // or answer needs community.moderate. Other roles read the queue.
-  const { staffRole } = useUser();
-  const canSetReview = staffMaySee(staffRole, "settings.write");
-  const canModerate = staffMaySee(staffRole, "community.moderate");
+  const { staffAccess } = useUser();
+  const canSetReview = staffMaySee(staffAccess, "settings.write");
+  const canModerate = staffMaySee(staffAccess, "community.moderate");
   const [kind, setKind] = useState<Kind>("post");
   const [filter, setFilter] = useState<StatusFilter>("pending");
   const [search, setSearch] = useState("");

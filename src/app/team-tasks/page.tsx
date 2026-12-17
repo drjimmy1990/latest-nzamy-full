@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { staffMfaUrlFor } from "@/lib/auth/staffMfa";
 import { tasks } from "@/lib/admin/teamControl";
 
 type Item = { id?: string; subject?: string; display_name?: string };
@@ -10,7 +10,6 @@ export default function TeamTasks() {
   const [assigned, set] = useState<string[]>([]);
   const [items, list] = useState<Item[]>([]);
   const [mfa, need] = useState(false);
-  const [{ factor, qr }, setChallenge] = useState({ factor: "", qr: "" });
   const [busy, lock] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
@@ -30,37 +29,6 @@ export default function TeamTasks() {
       });
     return () => ctrl.abort();
   }, []);
-  async function authenticate(code?: string) {
-    lock(true);
-    try {
-      const api = createClient().auth.mfa;
-      if (code) {
-        const { error } = await api.challengeAndVerify({ factorId: factor, code });
-        if (error) throw error;
-        location.reload();
-        return;
-      }
-      const { data, error } = await api.listFactors();
-      if (error) throw error;
-      const verified = data.totp.find((f) => f.status === "verified");
-      if (verified) {
-        setChallenge({ factor: verified.id, qr: "" });
-        say("أدخل رمز التطبيق.");
-        return;
-      }
-      const { data: enrolled, error: failure } = await api.enroll({
-        factorType: "totp",
-        friendlyName: "Nezamy Team " + Date.now(),
-      });
-      if (failure) throw failure;
-      setChallenge({ factor: enrolled.id, qr: enrolled.totp.qr_code });
-      say("امسح الرمز بالتطبيق ثم أدخل الأرقام الستة.");
-    } catch {
-      say("تعذّر التأكيد. راجع الرمز أو أعد المحاولة.");
-    } finally {
-      lock(false);
-    }
-  }
   async function load(task: string, ticket?: string) {
     lock(true);
     list([]);
@@ -89,39 +57,11 @@ export default function TeamTasks() {
     <main dir="rtl" className="mx-auto max-w-3xl space-y-5 p-8">
       <h1 className="text-2xl font-bold">مهام فريق نظامي</h1>
       <p role="status">{msg}</p>
-      {mfa && !factor && (
-        <button disabled={busy} className={button} onClick={() => authenticate()}>
+      {mfa && (
+        // The same page as every staff account: the app, then ten backup codes.
+        <a href={staffMfaUrlFor("/team-tasks")} className={`inline-block ${button}`}>
           التحقق بخطوتين
-        </button>
-      )}
-      {qr && (
-        <div
-          className="h-56 w-56 bg-white dark:bg-white bg-contain bg-center bg-no-repeat"
-          role="img"
-          aria-label="رمز إعداد تطبيق المصادقة"
-          style={{ backgroundImage: 'url("' + qr + '")' }}
-        />
-      )}
-      {factor && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void authenticate(String(new FormData(e.currentTarget).get("code")));
-          }}
-        >
-          <input
-            name="code"
-            aria-label="رمز التطبيق"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            inputMode="numeric"
-            className="border p-2"
-            required
-          />
-          <button disabled={busy} className={button}>
-            تأكيد
-          </button>
-        </form>
+        </a>
       )}
       <div className="flex gap-3">
         {(["tickets", "licenses"] as const)

@@ -19,7 +19,7 @@ import { mergeMembershipReads } from "../lib/auth/entityMembership.ts";
 import type { ActiveEntityMemberships } from "../lib/auth/entityMembership.ts";
 import { normalizeGovernmentRole } from "./governmentRole.ts";
 import { toPracticeKind, type PracticeKind } from "../lib/auth/practiceKind.ts";
-import { toStaffRole, type StaffRole } from "../lib/auth/staffRoles.ts";
+import { staffRoleOf, toStaffAccess, toStaffRole, type StaffAccess, type StaffRole, type StaffWho } from "../lib/auth/staffRoles.ts";
 import { effectiveTier } from "../lib/entitlementGrantRules.ts";
 import { TIER_RANK } from "./featureAccess.ts";
 import type {
@@ -417,6 +417,31 @@ export async function readStaffRole(supabase: ReturnType<typeof createClient>): 
 }
 
 /**
+ * The admin's role with what the super admin switched for them (v9 OWN16-02):
+ * public.staff_role() and, at the same time, their own platform_staff row (RLS
+ * lets an admin read it). Display only — requireStaff reads the row itself. A
+ * row that cannot be read, or has no switch columns yet (20270118_10), is the
+ * role alone; no role is null, as before.
+ */
+export async function readStaffAccess(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+): Promise<StaffAccess | null> {
+  const [role, row] = await Promise.all([
+    readStaffRole(supabase),
+    (async () => {
+      try {
+        const { data } = await supabase.from("platform_staff").select("*").eq("user_id", userId).maybeSingle();
+        return data as { extra_actions?: unknown; revoked_actions?: unknown } | null;
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
+  return toStaffAccess(role, row?.extra_actions, row?.revoked_actions);
+}
+
+/**
  * Builds the browser-side session.
  *
  * `resolvedUserType` is the account type the caller has already decided on, and
@@ -441,7 +466,7 @@ export function mapSupabaseUser(
   profileState: ProfileState = "ok",
   membershipState: MembershipState = "ok",
   practiceKind: PracticeKind = "advocate",
-  staffRole: StaffRole | null = null,
+  staff: StaffWho = null,
   serverFacts: ServerSessionFacts = {},
 ): UserSession {
   if (!user) return GUEST_SESSION;
@@ -519,6 +544,7 @@ export function mapSupabaseUser(
     // Only a lawyer can be a consultant (Art. 18).
     practiceKind:  userType === "lawyer" ? practiceKind : "advocate",
     // Only an admin holds a staff role (owner ٢١٠).
-    staffRole:     userType === "admin" ? staffRole : null,
+    staffRole:     userType === "admin" ? staffRoleOf(staff) : null,
+    staffAccess:   userType === "admin" ? staff ?? null : null,
   };
 }

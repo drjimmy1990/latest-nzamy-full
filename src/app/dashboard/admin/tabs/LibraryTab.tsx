@@ -39,9 +39,9 @@ export default function LibraryTab() {
   // F-09 (audit 2026-12-10): the free/restricted switch saves with
   // settings.write and the delete needs library.delete (both checked again by
   // /api/v1/admin/library). Other roles see the state only.
-  const { staffRole } = useUser();
-  const canSetFree = staffMaySee(staffRole, "settings.write");
-  const canDelete = staffMaySee(staffRole, "library.delete");
+  const { staffAccess } = useUser();
+  const canSetFree = staffMaySee(staffAccess, "settings.write");
+  const canDelete = staffMaySee(staffAccess, "library.delete");
   const [cat, setCat] = useState("الكل");
   // `searchInput` is what the box shows; `search` is what is fetched, set
   // 350ms after the last keystroke. A principles substring search scans every

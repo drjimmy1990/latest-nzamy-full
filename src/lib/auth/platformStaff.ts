@@ -98,6 +98,9 @@ export interface StaffRoleRead {
   role: unknown;
   tableMissing: boolean;
   readFailed: boolean;
+  /** platform_staff.extra_actions / revoked_actions; absent before 20270118_10. */
+  extra?: unknown;
+  revoked?: unknown;
 }
 
 let staffTableMissingLogged = false;
@@ -111,7 +114,9 @@ export async function readStaffRoleWith(client: SupabaseClient, userId: string):
   try {
     const { data, error } = await client
       .from("platform_staff")
-      .select("staff_role")
+      // "*", not a column list: extra_actions / revoked_actions arrive with
+      // 20270118_10, and naming a missing column would fail every staff check.
+      .select("*")
       .eq("user_id", userId)
       .maybeSingle();
     if (error) {
@@ -131,10 +136,13 @@ export async function readStaffRoleWith(client: SupabaseClient, userId: string):
       );
       return { role: null, tableMissing: false, readFailed: true };
     }
+    const row = data as { staff_role?: unknown; extra_actions?: unknown; revoked_actions?: unknown } | null;
     return {
-      role: (data as { staff_role?: unknown } | null)?.staff_role ?? null,
+      role: row?.staff_role ?? null,
       tableMissing: false,
       readFailed: false,
+      extra: row?.extra_actions,
+      revoked: row?.revoked_actions,
     };
   } catch (err) {
     console.error(

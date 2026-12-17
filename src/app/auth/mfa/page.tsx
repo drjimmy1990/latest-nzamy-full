@@ -8,7 +8,7 @@ import { safeLocalPath } from "@/lib/auth/safeLocalPath";
 
 /**
  * /auth/mfa — two-step sign-in (TOTP) for admin/staff accounts (owner item
- * 18, batch l7). One page, four states, decided by GET /api/v1/auth/mfa/status:
+ * 18, batch l7) and for the team's linked lawyers (v9 OWN16-02). One page, four states, decided by GET /api/v1/auth/mfa/status:
  *
  *   challenge  an enrolled account on an aal1 session (just typed the
  *              password): the 6-digit code from the authenticator app, or a
@@ -37,12 +37,13 @@ type Status =
       aal: "aal1" | "aal2" | null;
       need: null | "challenge" | "enroll";
       backupCodesLeft: number | null;
+      home: string;
       emailAlerts: boolean;
     };
 
 type EnrollState = { factorId: string; qr: string; secret: string } | null;
 
-const DEFAULT_NEXT = "/dashboard/admin";
+const DEFAULT_HOME = "/dashboard/admin";
 const card = "rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-zinc-900";
 const input =
   "w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-center font-mono text-lg tracking-widest text-slate-900 outline-none focus:border-emerald-600 dark:border-white/15 dark:bg-zinc-950 dark:text-white";
@@ -60,9 +61,9 @@ function totpDigits(v: string): string {
     .slice(0, 6);
 }
 
-function nextFromUrl(): string {
-  if (typeof window === "undefined") return DEFAULT_NEXT;
-  return safeLocalPath(new URLSearchParams(window.location.search).get("next"), DEFAULT_NEXT);
+function nextFromUrl(home: string): string {
+  if (typeof window === "undefined") return home;
+  return safeLocalPath(new URLSearchParams(window.location.search).get("next"), home);
 }
 
 export default function StaffMfaPage() {
@@ -92,6 +93,7 @@ export default function StaffMfaPage() {
         aal: body.aal ?? null,
         need: body.need ?? null,
         backupCodesLeft: typeof body.backupCodesLeft === "number" ? body.backupCodesLeft : null,
+        home: safeLocalPath(body.home, DEFAULT_HOME),
         emailAlerts: body.emailAlerts === true,
       });
     } catch {
@@ -105,7 +107,7 @@ export default function StaffMfaPage() {
 
   const goNext = () => {
     // A full load, so src/proxy.ts sees the new aal2 cookies.
-    window.location.assign(nextFromUrl());
+    window.location.assign(nextFromUrl(status.kind === "staff" ? status.home : DEFAULT_HOME));
   };
 
   const signOut = async () => {
@@ -298,7 +300,7 @@ export default function StaffMfaPage() {
   } else if (status.kind === "not_staff") {
     body = (
       <div className="space-y-3 text-sm">
-        <p>التحقق بخطوتين في هذه الصفحة خاص بحسابات الإدارة.</p>
+        <p>التحقق بخطوتين في هذه الصفحة خاص بحسابات الإدارة وفريق نظامي.</p>
         <Link href="/" className={secondary}>
           الصفحة الرئيسية
         </Link>
@@ -424,10 +426,10 @@ export default function StaffMfaPage() {
       <div className="space-y-4 text-sm leading-7">
         <h2 className="text-base font-bold">تفعيل التحقق بخطوتين</h2>
         {status.mode === "required" ? (
-          <p>حسابات الإدارة لا تفتح لوحة الإدارة قبل تفعيل التحقق بخطوتين. يستغرق الأمر دقيقة.</p>
+          <p>حسابات الإدارة وفريق نظامي لا تفتح لوحتها قبل تفعيل التحقق بخطوتين. يستغرق الأمر دقيقة.</p>
         ) : (
           <p>
-            اربط تطبيق مصادقة بحسابك الإداري ليُطلب رمز منه مع كلمة المرور عند كل دخول. بعد التفعيل لن تُفتح لوحة الإدارة
+            اربط تطبيق مصادقة بحسابك ليُطلب رمز منه مع كلمة المرور عند كل دخول. بعد التفعيل لن تُفتح لوحة الإدارة
             بكلمة المرور وحدها.
           </p>
         )}
@@ -471,7 +473,7 @@ export default function StaffMfaPage() {
       <div className={card}>
         <div className="mb-5 flex items-center gap-3 text-slate-800 dark:text-zinc-100">
           <ShieldCheck size={28} className="text-emerald-700 dark:text-emerald-400" />
-          <h1 className="text-lg font-bold">التحقق بخطوتين — حساب الإدارة</h1>
+          <h1 className="text-lg font-bold">التحقق بخطوتين</h1>
         </div>
         <div className="text-slate-700 dark:text-zinc-300">{body}</div>
         {error && (

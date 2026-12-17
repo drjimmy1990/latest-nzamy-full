@@ -9,7 +9,7 @@ import { grantLibraryAccess } from "@/lib/libraryAccessServer";
 import { LIBRARY_GRANT_TOPUP_OFF, grantPointsTopupAudit, grantPointsTopupNoticeAr } from "@/lib/library/grantPointsTopup";
 import { libraryPurchaseEligibility } from "@/lib/library/libraryPurchaseEligibility";
 import { libraryRequestApprovalDecision, requestGrantApprovalDecision } from "@/lib/library/libraryRequestApproval";
-import type { StaffRole } from "@/lib/auth/staffRoles";
+import type { StaffAccess } from "@/lib/auth/staffRoles";
 import { recordNotification } from "@/lib/notify";
 
 /**
@@ -129,7 +129,7 @@ export async function PATCH(
         requestedRef: reqRow.requested_ref,
         requesterId,
         adminId: gate.userId,
-        role: gate.role,
+        role: gate.access,
         durationDays: body.durationDays,
         nowIso,
       });
@@ -139,7 +139,7 @@ export async function PATCH(
     // the grant action must be the kind's own and a plan must rank below pro
     // (no request is tied to a paid order today — libraryRequestApproval.ts).
     const grantApproval = requestGrantApprovalDecision({
-      role: gate.role,
+      role: gate.access,
       kind,
       grantAction: body.grantAction,
       tier: body.tier,
@@ -232,7 +232,7 @@ async function approveLibraryRequest(input: {
   requestedRef: unknown;
   requesterId: string;
   adminId: string;
-  role: StaffRole;
+  role: StaffAccess;
   durationDays: unknown;
   nowIso: string;
 }) {

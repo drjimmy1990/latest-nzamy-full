@@ -58,12 +58,12 @@ test("admin ai-runs/[id]: settings.write gate before the read, output only throu
   assert.ok(gateAt > -1, "the super-admin gate is missing");
   assert.ok(readAt > gateAt, "the gate runs before the read");
   assert.ok(src.includes("createServiceClient()"));
-  assert.ok(src.includes("staffMaySeeRunOutput(gate.role, ownerIsTest)"), "output rides only on the pure rule");
+  assert.ok(src.includes("staffMaySeeRunOutput(gate.access, ownerIsTest)"), "output rides only on the pure rule");
   assert.ok(src.includes("isTestAccountUser(admin, meta.user_id)"), "the test-account flag is the run owner's");
   // the first read never selects the answer: it is read only after the rule says yes
   const firstRead = src.slice(readAt, src.indexOf("maybeSingle()", readAt));
   assert.doesNotMatch(firstRead, /output|citations|input/, "the metadata read must not select the answer");
-  const ruleAt = src.indexOf("staffMaySeeRunOutput(gate.role, ownerIsTest)");
+  const ruleAt = src.indexOf("staffMaySeeRunOutput(gate.access, ownerIsTest)");
   assert.ok(src.indexOf('.select("output, citations")') > ruleAt, "the output is read only after the rule");
   assert.doesNotMatch(src, /select\([^)]*input/, "the question is never read here");
   assert.doesNotMatch(src, /export async function (POST|PATCH|PUT|DELETE)/, "read-only route");

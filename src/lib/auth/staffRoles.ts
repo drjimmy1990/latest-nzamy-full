@@ -265,13 +265,97 @@ export function leastStaffCan(action: StaffAction): boolean {
 }
 
 /**
- * Fails closed. No role, a role outside the union and an action outside the
- * union all give false, super_admin included.
+ * Owner package v9 (OWN16-02): the super admin may widen or narrow ONE
+ * member's permissions on top of their role («قابلة للتخصيص»). These are the
+ * actions that can be switched; everything else follows the role alone:
+ *   - `payments.refund`, `staff.manage` — v9 ح٢١: refunds, credit notes, other
+ *     members' permissions and the general override are the super admin's only;
+ *   - `users.delete`, `users.view_as` — not reversible / another user's eyes;
+ *   - `read` — the console itself; a member who may not read is disabled.
+ * The same list is in the CHECK constraint of 20270118_10 (staffAccess.test.ts
+ * compares the two).
  */
-export function staffCan(
-  role: StaffRole | null | undefined,
-  action: StaffAction,
-): boolean {
+export const SWITCHABLE_ACTIONS: readonly StaffAction[] = Object.freeze([
+  "orders.manage",
+  "tickets.manage",
+  "verifications.decide",
+  "community.moderate",
+  "reviews.moderate",
+  "users.suspend",
+  "users.change_type",
+  "payments.read",
+  "payment_links.write",
+  "subscriptions.write",
+  "entitlements.decide",
+  "entitlements.grant",
+  "credits.adjust",
+  "settings.write",
+  "coupons.delete",
+  "content.delete",
+  "broadcasts.send",
+  "outreach.manage",
+  "library.admin",
+  "library.lock_lift",
+  "library.delete",
+] as const);
+
+/**
+ * The roles whose permissions can be switched. super_admin always holds
+ * everything, and marketing is confined to its page by the database too
+ * (public.is_admin() leaves it out), so a switch would promise what the
+ * database refuses.
+ */
+export const SWITCHABLE_ROLES: readonly StaffRole[] = Object.freeze(["operations", "partner_ops", "auditor"] as const);
+
+/** One member's role with what the super admin added to it or took from it. */
+export interface StaffAccess {
+  readonly role: StaffRole;
+  readonly extra: readonly StaffAction[];
+  readonly revoked: readonly StaffAction[];
+}
+
+/** Whoever a permission question is about: a role alone, or a member's access. */
+export type StaffWho = StaffRole | StaffAccess | null | undefined;
+
+const NO_ACTIONS: readonly StaffAction[] = Object.freeze([]);
+
+/** The switchable actions in a stored list, in SWITCHABLE_ACTIONS order; anything else is dropped. */
+export function switchableActions(v: unknown): readonly StaffAction[] {
+  if (!Array.isArray(v) || v.length === 0) return NO_ACTIONS;
+  return Object.freeze(SWITCHABLE_ACTIONS.filter((a) => v.includes(a)));
+}
+
+/**
+ * A member's access from what the database holds. A role that cannot be
+ * switched, missing columns (20270118_10 has not run) and any value that is
+ * not a list read as the role alone. An action in both lists is revoked.
+ */
+export function toStaffAccess(role: unknown, extra?: unknown, revoked?: unknown): StaffAccess | null {
   const known = toStaffRole(role);
-  return known !== null && STAFF_MATRIX[known].has(action);
+  if (known === null) return null;
+  if (!SWITCHABLE_ROLES.includes(known)) return Object.freeze({ role: known, extra: NO_ACTIONS, revoked: NO_ACTIONS });
+  const off = switchableActions(revoked);
+  const on = switchableActions(extra).filter((a) => !off.includes(a));
+  return Object.freeze({ role: known, extra: Object.freeze(on), revoked: off });
+}
+
+/** The role inside either form. */
+export function staffRoleOf(who: StaffWho): StaffRole | null {
+  return toStaffRole(typeof who === "object" && who !== null ? who.role : who);
+}
+
+/**
+ * Fails closed. No role, a role outside the union and an action outside the
+ * union all give false, super_admin included. A member's access is the role's
+ * matrix row, plus what was added, minus what was taken; only a switchable
+ * action of a switchable role can differ from the matrix.
+ */
+export function staffCan(who: StaffWho, action: StaffAction): boolean {
+  const known = staffRoleOf(who);
+  if (known === null) return false;
+  const byRole = STAFF_MATRIX[known].has(action);
+  if (typeof who !== "object" || who === null) return byRole;
+  if (!SWITCHABLE_ROLES.includes(known) || !SWITCHABLE_ACTIONS.includes(action)) return byRole;
+  if (who.revoked.includes(action)) return false;
+  return byRole || who.extra.includes(action);
 }

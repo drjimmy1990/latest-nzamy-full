@@ -29,7 +29,7 @@ import { fullLibraryAccess } from "@/lib/libraryAccessDecision";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, libraryPointsGateDecision, libraryPointsLock, type LibraryPointsLock } from "@/lib/library/pointsGate";
 import { readLibraryMinPoints, readLibraryPointsBalance } from "@/lib/library/pointsGateServer";
-import type { StaffAction, StaffRole } from "@/lib/auth/staffRoles";
+import type { StaffAccess, StaffAction, StaffRole } from "@/lib/auth/staffRoles";
 import {
   FORBIDDEN_FOR_ROLE_CODE,
   staffDecision,
@@ -42,6 +42,7 @@ import {
   staffAwareUserType,
   staffReadsFrom,
   type PlatformStaffStanding,
+  type StaffRoleRead,
 } from "@/lib/auth/platformStaff";
 import { currentAccessToken, recordStaffLogin, staffMfaGate } from "@/lib/auth/staffMfaServer";
 import { aalFromAccessToken, hasVerifiedFactor, type Aal } from "@/lib/auth/staffMfa";
@@ -235,7 +236,10 @@ export async function requireAdmin(): Promise<AdminCheckResult> {
 // profiles.user_type = 'admin', which requireAdmin() has already checked.
 
 export type StaffCheckResult =
-  | { ok: true; userId: string; role: StaffRole }
+  // `access`: the role with what the super admin switched for this member (v9
+  // OWN16-02). Ask staffCan(gate.access, …) for a second permission inside a
+  // handler; `role` is who they are, not what they may do.
+  | { ok: true; userId: string; role: StaffRole; access: StaffAccess }
   | { ok: false; response: NextResponse };
 
 // l21 (owner file 01 §3): `opts.area` adds the area's own action — every
@@ -257,8 +261,8 @@ export async function requireStaff(action: StaffAction, opts: StaffGateOptions =
   }
 
   const userId = adminCheck.userId;
-  const { role, tableMissing, readFailed } = await readStaffRole(userId);
-  const decision = staffDecision({ isAdmin: true, role, tableMissing, readFailed }, action, opts);
+  const staff = await readStaffRole(userId);
+  const decision = staffDecision({ isAdmin: true, ...staff }, action, opts);
   if (!decision.allowed) {
     // 503 when the role could not be read (never a permission answer).
     if (decision.status !== 403) {
@@ -299,7 +303,7 @@ export async function requireStaff(action: StaffAction, opts: StaffGateOptions =
       };
     }
   }
-  return { ok: true, userId, role: decision.role };
+  return { ok: true, userId, role: decision.role, access: decision.access };
 }
 
 /**
@@ -310,7 +314,7 @@ export async function requireStaff(action: StaffAction, opts: StaffGateOptions =
  */
 export async function readStaffRole(
   userId: string,
-): Promise<{ role: unknown; tableMissing: boolean; readFailed: boolean }> {
+): Promise<StaffRoleRead> {
   try {
     return await readStaffRoleWith(await createServiceClient(), userId);
   } catch (err) {

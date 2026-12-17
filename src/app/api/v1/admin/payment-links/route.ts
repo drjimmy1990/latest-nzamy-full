@@ -42,7 +42,7 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 export async function GET(request: Request) {
   const gate = await requireStaff("payment_links.write");
   if (!gate.ok) return gate.response;
-  const refused = paymentLinksRoleRefusal(gate.role);
+  const refused = paymentLinksRoleRefusal(gate.access);
   if (refused) return NextResponse.json(refused.body, { status: refused.status });
 
   const params = new URL(request.url).searchParams;
@@ -88,7 +88,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const gate = await requireStaff("payment_links.write");
   if (!gate.ok) return gate.response;
-  const refused = paymentLinksRoleRefusal(gate.role);
+  const refused = paymentLinksRoleRefusal(gate.access);
   if (refused) return NextResponse.json(refused.body, { status: refused.status });
 
   let body: unknown;

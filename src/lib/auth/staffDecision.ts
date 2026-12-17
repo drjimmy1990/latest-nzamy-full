@@ -5,7 +5,15 @@
  * Pure, with only a relative import, so `node --test` can load it
  * (src/lib/auth/adminRouteGates.test.ts executes it).
  */
-import { leastStaffCan, staffCan, toStaffRole, type StaffAction, type StaffRole } from "./staffRoles.ts";
+import {
+  leastStaffCan,
+  staffCan,
+  toStaffAccess,
+  toStaffRole,
+  type StaffAccess,
+  type StaffAction,
+  type StaffRole,
+} from "./staffRoles.ts";
 
 /** The 403 a refused staff role gets (Task 3.3 brief, verbatim). */
 export const STAFF_ONLY_AR = "هذا الإجراء لقيادة المنصة فقط";
@@ -53,11 +61,22 @@ export interface StaffDecisionInput {
   tableMissing: boolean;
   /** The platform_staff read errored for any other reason (or threw). */
   readFailed?: boolean;
+  /**
+   * What the super admin added to / took from this member's role
+   * (platform_staff.extra_actions / revoked_actions, 20270118_10). Absent
+   * before the migration: the role alone decides.
+   */
+  extra?: unknown;
+  revoked?: unknown;
 }
 
 export type StaffDecision =
-  | { allowed: true; role: StaffRole }
+  | { allowed: true; role: StaffRole; access: StaffAccess }
   | { allowed: false; role: StaffRole | null; status: 403 | 503; error: string };
+
+function roleAlone(role: StaffRole): StaffAccess {
+  return { role, extra: [], revoked: [] };
+}
 
 /**
  * - A non-admin is refused everything, whatever the table or a leftover row
@@ -70,8 +89,9 @@ export type StaffDecision =
  *   outreach.manage) that set is empty, so every action is a 503 «تعذّر
  *   التحقق من صلاحيتك الآن — أعد المحاولة», never the 403 that means "your
  *   role may not".
- * - Otherwise the row's role decides through the matrix; no row, or a value
- *   outside the union, is an auditor and a refusal is the 403.
+ * - Otherwise the row's role decides through the matrix, with what the super
+ *   admin switched for this member (v9 OWN16-02); no row, or a value outside
+ *   the union, is an auditor and a refusal is the 403.
  */
 export function staffDecision(
   input: StaffDecisionInput,
@@ -82,7 +102,7 @@ export function staffDecision(
   if (input.isAdmin !== true) {
     return { allowed: false, role: null, status: 403, error: STAFF_ONLY_AR };
   }
-  if (input.tableMissing === true) return { allowed: true, role: "super_admin" };
+  if (input.tableMissing === true) return { allowed: true, role: "super_admin", access: roleAlone("super_admin") };
   if (input.readFailed === true) {
     // Task 3.3 let a failed read through for what every role below
     // super_admin may do (`read`, `payments.read`). Outreach ruling R2
@@ -91,12 +111,14 @@ export function staffDecision(
     // never lend a marketing account the auditor's read of all users. The
     // `role: "auditor"` branch stays for a future action every role holds.
     return needed.every(leastStaffCan)
-      ? { allowed: true, role: "auditor" }
+      ? { allowed: true, role: "auditor", access: roleAlone("auditor") }
       : { allowed: false, role: null, status: 503, error: STAFF_CHECK_UNAVAILABLE_AR };
   }
   const role = toStaffRole(input.role) ?? "auditor";
-  return needed.every((a) => staffCan(role, a))
-    ? { allowed: true, role }
+  // No row (or an unknown role) is the auditor's row alone: nothing was switched for it.
+  const access = toStaffAccess(input.role, input.extra, input.revoked) ?? roleAlone("auditor");
+  return needed.every((a) => staffCan(access, a))
+    ? { allowed: true, role, access }
     : { allowed: false, role, status: 403, error: STAFF_ONLY_AR };
 }
 

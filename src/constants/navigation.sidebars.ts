@@ -5,7 +5,7 @@ import type { SidebarGroup, SidebarItem } from "./navigation.types";
 import { isConsultantBlockedPath, type PracticeKind } from "../lib/auth/practiceKind.ts";
 import { isConsultantAllowedPath } from "../lib/auth/consultantScope.ts";
 import { CONSULTANT_SIDEBAR } from "./navigation.sidebars.consultant.ts";
-import type { StaffRole } from "../lib/auth/staffRoles.ts";
+import type { StaffWho } from "../lib/auth/staffRoles.ts";
 import { isDashboardHomeHref, withLiveToolBadges, withoutItems, withoutUnbuiltItems } from "./navigation.comingSoon.ts";
 import { isBetaParkedHref, isDeadHref } from "./navigation.deadRoutes.ts";
 import { isRouteAllowedFor } from "../lib/auth/routeAccess.ts";
@@ -455,7 +455,7 @@ export function getSidebarByUserType(
    * only. Null or absent keeps today's full admin sidebar — the server
    * enforces the real rule.
    */
-  staffRole?: StaffRole | null,
+  staffRole?: StaffWho,
   /**
    * BUG-12: registry tools tool-status confirmed open for this user
    * (useLiveTools). Their rows lose «قريباً» before the lawyer menu moves

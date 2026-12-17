@@ -119,12 +119,12 @@ test("q372: the security page (its «قفل المكتبة» tab) is offered to 
 test("q372: on the security page operations is offered lifting only — every settings.write control is hidden from it", () => {
   const read = (f: string) => readFileSync(new URL(`../../app/dashboard/admin/security/${f}`, import.meta.url), "utf8");
   const locks = read("LibraryLocksPanel.tsx");
-  assert.ok(locks.includes('const canLift = staffMaySee(staffRole, "library.lock_lift");'));
-  assert.ok(locks.includes('const canCreate = staffMaySee(staffRole, "settings.write");'));
+  assert.ok(locks.includes('const canLift = staffMaySee(staffAccess, "library.lock_lift");'));
+  assert.ok(locks.includes('const canCreate = staffMaySee(staffAccess, "settings.write");'));
   assert.ok(locks.includes("{canCreate && ("), "the open-a-lock form");
   assert.ok(locks.includes("{r.active && canLift && ("), "the lift controls");
   const activity = read("LibraryActivityPanel.tsx");
-  assert.ok(activity.includes('const canWrite = staffMaySee(staffRole, "settings.write");'));
+  assert.ok(activity.includes('const canWrite = staffMaySee(staffAccess, "settings.write");'));
   for (const gate of [
     'canWrite && r.userType !== "admin" && (', // special limit / lock this reader
     "f.open && canWrite && (", // close a review flag
@@ -376,7 +376,7 @@ test("outreach: the console root sends marketing to its page; the other roles st
 
 test("outreach: AdminPageGuard redirects the console root with router.replace to adminHomeFor's page", () => {
   const guard = readFileSync(new URL("../../app/dashboard/admin/AdminPageGuard.tsx", import.meta.url), "utf8");
-  assert.ok(guard.includes("const home = adminHomeFor(staffRole);"));
+  assert.ok(guard.includes("const home = adminHomeFor(staffAccess);"));
   assert.ok(guard.includes('=== "/dashboard/admin"'), "only the console root redirects");
   assert.ok(guard.includes("router.replace(redirectTo)"));
   assert.ok(guard.includes("if (allowed) return <>{children}</>;"), "an allowed page renders as before");

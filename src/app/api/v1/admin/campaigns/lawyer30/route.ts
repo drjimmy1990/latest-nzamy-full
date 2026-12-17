@@ -101,8 +101,8 @@ export async function GET() {
         testFilterComplete: tests.complete,
         // the card shows a link only to a page the viewer's role may open
         links: {
-          memoUsage: staffCan(gate.role, "orders.manage"),
-          libraryPasses: staffCan(gate.role, "entitlements.grant") && staffCan(gate.role, "library.admin"),
+          memoUsage: staffCan(gate.access, "orders.manage"),
+          libraryPasses: staffCan(gate.access, "entitlements.grant") && staffCan(gate.access, "library.admin"),
         },
       },
       { headers: { "Cache-Control": "private, no-store" } },

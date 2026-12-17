@@ -61,7 +61,7 @@ test("F-09: the priority window saves only for a role with settings.write; other
   assert.match(box, /\{canWrite \? \(\s*<button[\s\S]*?حفظ نافذة الأولوية[\s\S]*?\) : \(\s*<span[^>]*>تعديل نافذة الأولوية لقيادة المنصة/);
   const page = src("app/dashboard/admin/marketplace/orders/page.tsx");
   assert.match(page, /<PrioritySettingsBox isDark=\{isDark\} canWrite=\{canWriteSettings\} \/>/);
-  assert.match(page, /const canWriteSettings = staffMaySee\(staffRole, "settings\.write"\);/);
+  assert.match(page, /const canWriteSettings = staffMaySee\(staffAccess, "settings\.write"\);/);
 });
 
 test("E-03: the draft pre-step names the specialist modes as team orders, not as a drafter", () => {

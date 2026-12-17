@@ -39,8 +39,8 @@ test("review I4: the stage dates are read here and a failed read is a 503, never
 });
 
 test("the card's links follow the viewer's role, so no link leads to a refusal", () => {
-  assert.match(ROUTE, /memoUsage: staffCan\(gate\.role, "orders\.manage"\)/);
-  assert.match(ROUTE, /libraryPasses: staffCan\(gate\.role, "entitlements\.grant"\) && staffCan\(gate\.role, "library\.admin"\)/);
+  assert.match(ROUTE, /memoUsage: staffCan\(gate\.access, "orders\.manage"\)/);
+  assert.match(ROUTE, /libraryPasses: staffCan\(gate\.access, "entitlements\.grant"\) && staffCan\(gate\.access, "library\.admin"\)/);
 });
 
 test("test accounts are left out, and the card is told when that list could not be read", () => {

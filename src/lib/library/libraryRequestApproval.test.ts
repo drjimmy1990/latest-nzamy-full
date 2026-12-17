@@ -44,7 +44,7 @@ test("the route checks the rule first in the library arm, before the claim and t
   const grantAt = arm.indexOf("await grantLibraryAccess({");
   assert.ok(ruleAt > -1 && ruleAt < claimAt && claimAt < grantAt);
   assert.ok(arm.slice(ruleAt, ruleAt + 200).includes("paidOrder: false"), "no request links to a paid order: unpaid");
-  assert.ok(src.includes("role: gate.role"), "the deciding admin's staff role reaches the arm");
+  assert.ok(src.includes("role: gate.access"), "the deciding admin's staff role reaches the arm");
 });
 
 // ── The plan / media / credits / wallet arm (fix round 1) ────────────────────
@@ -104,7 +104,7 @@ test("the route applies the plan-arm rule before grantEntitlement, with TIER_RAN
   const libraryBranchAt = src.indexOf('if (kind === "library") {');
   assert.ok(libraryBranchAt > -1 && ruleAt > libraryBranchAt && ruleAt < grantAt);
   const call = src.slice(ruleAt, src.indexOf("});", ruleAt));
-  for (const part of ["role: gate.role", "grantAction: body.grantAction", "tier: body.tier", "paidOrder: false", "ranks: TIER_RANK"]) {
+  for (const part of ["role: gate.access", "grantAction: body.grantAction", "tier: body.tier", "paidOrder: false", "ranks: TIER_RANK"]) {
     assert.ok(call.includes(part), part);
   }
 });

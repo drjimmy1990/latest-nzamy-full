@@ -62,7 +62,7 @@ export async function GET() {
     const ledger = buildReceiptLedger([
       page("order", orders.data, orderEntry, (orders.data ?? []).length >= LEDGER_PAGE),
       page("free_activation", free.data, freeActivationEntry, (free.data ?? []).length >= LEDGER_PAGE),
-      linksPage(page("payment_link", links.data, paymentLinkEntry, (links.data ?? []).length >= LEDGER_PAGE), staffCan(gate.role, "payment_links.write")),
+      linksPage(page("payment_link", links.data, paymentLinkEntry, (links.data ?? []).length >= LEDGER_PAGE), staffCan(gate.access, "payment_links.write")),
     ]);
     return NextResponse.json({ ledger }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {

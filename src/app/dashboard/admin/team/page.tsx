@@ -1,5 +1,6 @@
 "use client";
 
+import StaffPermissionsCard from "@/components/admin/StaffPermissionsCard";
 import TeamControls from "@/components/admin/TeamControls";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -7,6 +8,7 @@ import { Info, ShieldCheck, SpinnerGap, UsersFour } from "@phosphor-icons/react"
 import { motion } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
+import { rolePermissionsSwitchable } from "@/lib/admin/staffPermissions";
 import { toStaffRole, type StaffRole } from "@/lib/auth/staffRoles";
 import {
   STAFF_ROLES_IN_ORDER,
@@ -58,6 +60,8 @@ export default function AdminTeamPage() {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [savingId, setSavingId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null);
+  // v9 OWN16-02: the member whose permissions are open (super admin only).
+  const [permissionsOf, setPermissionsOf] = useState<string | null>(null);
 
   const fetchTeam = useCallback(async () => {
     try {
@@ -191,11 +195,12 @@ export default function AdminTeamPage() {
             const isSelf = !!userId && isSameAccount(member.id, userId);
             const effective: StaffRole = member.staffRole ?? "auditor";
             const editable = canManage && load.rolesState === "ready" && !isSelf;
+            const switchable = editable && rolePermissionsSwitchable(member.staffRole);
+            const open = switchable && permissionsOf === member.id;
+            const shownName = member.name?.trim() || member.email || member.id;
             return (
-              <div
-                key={member.id}
-                className={`flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border p-3 ${isDark ? "border-white/10" : "border-gray-100"}`}
-              >
+              <div key={member.id} className={`rounded-xl border p-3 ${isDark ? "border-white/10" : "border-gray-100"}`}>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 <div className="flex-1 min-w-0">
                   <p className={`text-sm font-bold truncate ${strong}`}>
                     {member.name?.trim() || member.email || member.id}
@@ -240,6 +245,19 @@ export default function AdminTeamPage() {
                     {canManage && isSelf && " · لا يمكنك تغيير دورك"}
                   </span>
                 )}
+                {switchable && (
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setPermissionsOf(open ? null : member.id)}
+                    className={`text-sm font-bold underline underline-offset-4 ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}
+                  >
+                    {open ? "إغلاق الصلاحيات" : "تخصيص الصلاحيات"}
+                  </button>
+                )}
+              </div>
+              {/* A role change empties the switches, so the card is drawn anew for the new role. */}
+              {open && <StaffPermissionsCard key={`${member.id}:${member.staffRole}`} userId={member.id} name={shownName} />}
               </div>
             );
           })}

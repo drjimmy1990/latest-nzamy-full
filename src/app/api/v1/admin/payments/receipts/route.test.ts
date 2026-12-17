@@ -36,6 +36,6 @@ test("no customer name, e-mail or phone leaves the route; one failed read is a 5
 });
 
 test("review I5: payment links are redacted for a role without payment_links.write", () => {
-  assert.match(ROUTE, /staffCan\(gate\.role, "payment_links\.write"\)/);
+  assert.match(ROUTE, /staffCan\(gate\.access, "payment_links\.write"\)/);
   assert.match(ROUTE, /redactPaymentLinks\(/);
 });

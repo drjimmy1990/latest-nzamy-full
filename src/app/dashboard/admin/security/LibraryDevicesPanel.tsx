@@ -17,8 +17,8 @@ import { staffMaySee } from "@/lib/auth/adminNavAccess";
 type Props = { isDark: boolean; card: string };
 
 export default function LibraryDevicesPanel({ isDark, card }: Props) {
-  const { staffRole } = useUser();
-  const canWrite = staffMaySee(staffRole, "settings.write");
+  const { staffAccess } = useUser();
+  const canWrite = staffMaySee(staffAccess, "settings.write");
   const [enabled, setEnabled] = useState(false);
   const [available, setAvailable] = useState(true);
   const [loading, setLoading] = useState(true);

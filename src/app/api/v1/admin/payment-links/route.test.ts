@@ -37,7 +37,7 @@ test("the gate: super_admin and partner_ops pass; operations, auditor, no role a
   assert.equal(paymentLinksRoleRefusal("super_admin"), null);
   assert.equal(paymentLinksRoleRefusal("partner_ops"), null);
   for (const role of ["operations", "auditor", null, undefined, "Super_Admin", "Partner_Ops", "admin", ["partner_ops"]]) {
-    const r = paymentLinksRoleRefusal(role);
+    const r = paymentLinksRoleRefusal(role as Parameters<typeof paymentLinksRoleRefusal>[0]);
     assert.ok(r && r.status === 403 && r.body.code === "forbidden_for_role", String(role));
   }
   // payment_links.write is held by the same two roles in the matrix
@@ -57,7 +57,7 @@ test("every handler: payment_links.write, then the role must be super_admin or p
   for (const [file, method] of files) {
     const body = handler(read(file), method);
     const gateAt = body.indexOf('await requireStaff("payment_links.write")');
-    const roleAt = body.indexOf("paymentLinksRoleRefusal(gate.role)");
+    const roleAt = body.indexOf("paymentLinksRoleRefusal(gate.access)");
     const firstWork = Math.min(...["createServiceClient(", "request.json(", "context.params"].map((m) => body.indexOf(m)).filter((i) => i > -1));
     assert.ok(gateAt > -1 && roleAt > gateAt && roleAt < firstWork, `${file} ${method}`);
     assert.ok(body.includes("if (!gate.ok) return gate.response;"), `${file} ${method}: 401/403 from requireStaff`);

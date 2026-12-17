@@ -42,11 +42,12 @@ import { isSupabaseMode, isDemoMode } from "@/lib/runtimeMode";
 // claim of the token GoTrue just accepted, no query.
 import {
   aalFromAccessToken,
-  adminMfaMode,
   hasVerifiedFactor,
   isAdminApiPath,
+  isTeamAccount,
   staffMfaDecision,
   staffMfaUrlFor,
+  twoStepModeFor,
 } from "@/lib/auth/staffMfa";
 import {
   RateLimiter,
@@ -1178,13 +1179,15 @@ async function proxyRoutes(req: NextRequest) {
     // (src/lib/auth/staffMfa.ts). No profiles read: a non-admin is refused by
     // every route here anyway, so the rule is applied to whoever calls. The
     // aal claim is read from the token getUser() just had GoTrue accept.
-    if (isAdminApiPath(pathname)) {
+    // v9 OWN16-02: a linked team account (a lawyer of the team) meets it on every
+    // path of this branch, its own workspace API included.
+    if (isAdminApiPath(pathname) || isTeamAccount(user)) {
       const accessToken =
         bearerToken ?? (await supabase.auth.getSession()).data.session?.access_token ?? null;
       const mfa = staffMfaDecision({
         hasVerifiedFactor: hasVerifiedFactor(user),
         aal: aalFromAccessToken(accessToken),
-        mode: adminMfaMode(process.env),
+        mode: twoStepModeFor(user, process.env),
       });
       if (!mfa.ok) {
         return NextResponse.json({ error: mfa.error, code: mfa.code }, { status: 403 });
@@ -1377,6 +1380,21 @@ async function proxyRoutes(req: NextRequest) {
       return frozenRedirect;
     }
 
+    /** The two-step rule for this session: the redirect to /auth/mfa, or null when it is met. */
+    const twoStepRedirect = async (): Promise<NextResponse | null> => {
+      const accessToken = (await supabase.auth.getSession()).data.session?.access_token ?? null;
+      const mfa = staffMfaDecision({
+        hasVerifiedFactor: hasVerifiedFactor(user),
+        aal: aalFromAccessToken(accessToken),
+        mode: twoStepModeFor(user, process.env),
+      });
+      if (mfa.ok) return null;
+      const mfaUrl = new URL(staffMfaUrlFor(`${pathname}${req.nextUrl.search}`), req.url);
+      const mfaRedirect = NextResponse.redirect(mfaUrl);
+      supabaseResponse.cookies.getAll().forEach((cookie) => mfaRedirect.cookies.set(cookie));
+      return mfaRedirect;
+    };
+
     // ─── TODO 3.5: a suspended account sees only the suspended page ────────
     // Normally its sessions were ended with the ban (20261124_60), so it never
     // gets here; this holds when they could not be (the migration not run, a
@@ -1405,6 +1423,16 @@ async function proxyRoutes(req: NextRequest) {
       const verifyRedirect = NextResponse.redirect(verifyUrl);
       supabaseResponse.cookies.getAll().forEach((cookie) => verifyRedirect.cookies.set(cookie));
       return verifyRedirect;
+    }
+
+    // ─── Owner package v9 (OWN16-02): the team always signs in with the app ─
+    // A linked team account, the team's lawyers included, on an aal1 session or
+    // with no authenticator yet → /auth/mfa (not PROTECTED: no loop), before
+    // the onboarding wizard and every dashboard. An admin meets the same rule
+    // further down.
+    if (isTeamAccount(user)) {
+      const mfaRedirect = await twoStepRedirect();
+      if (mfaRedirect) return mfaRedirect;
     }
 
     // ─── Batch l19 (owner ٢٣٣): one mobile + one computer per account ──────
@@ -1621,18 +1649,8 @@ async function proxyRoutes(req: NextRequest) {
     // an unenrolled one is sent to enrol. /auth/mfa is not PROTECTED, so the
     // redirect cannot loop. The refreshed sb-* cookies ride on the redirect.
     if (isAdmin) {
-      const accessToken = (await supabase.auth.getSession()).data.session?.access_token ?? null;
-      const mfa = staffMfaDecision({
-        hasVerifiedFactor: hasVerifiedFactor(user),
-        aal: aalFromAccessToken(accessToken),
-        mode: adminMfaMode(process.env),
-      });
-      if (!mfa.ok) {
-        const mfaUrl = new URL(staffMfaUrlFor(`${pathname}${req.nextUrl.search}`), req.url);
-        const mfaRedirect = NextResponse.redirect(mfaUrl);
-        supabaseResponse.cookies.getAll().forEach((cookie) => mfaRedirect.cookies.set(cookie));
-        return mfaRedirect;
-      }
+      const mfaRedirect = await twoStepRedirect();
+      if (mfaRedirect) return mfaRedirect;
     }
 
     const typeRefused =

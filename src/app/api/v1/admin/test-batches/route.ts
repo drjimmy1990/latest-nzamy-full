@@ -47,7 +47,7 @@ export async function GET() {
     }
 
     // O6 (l11): the sink holds test accounts' codes — a manage role only.
-    const canReadMail = staffCan(gate.role, "settings.write");
+    const canReadMail = staffCan(gate.access, "settings.write");
     const [audit, mail] = await Promise.all([
       service
         .from("test_batch_purge_audit")

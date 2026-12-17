@@ -104,11 +104,11 @@ export default function AdminAIUsagePage() {
   const toolsSaveBlocked = aiToolsSaveBlocked({ toolsLoaded, saving, loading, rows: tools.length });
   // l21 (owner file 01 §1): the legal graph controls are the library administration —
   // asked for only once the role is known and holds library.admin (never for partner_ops).
-  const { staffRole, loading: userLoading } = useUser();
-  const libraryArea = !userLoading && staffMaySee(staffRole, "library.admin");
+  const { staffAccess, loading: userLoading } = useUser();
+  const libraryArea = !userLoading && staffMaySee(staffAccess, "library.admin");
   // F-09 (audit 2026-12-10): the tool, model and graph settings save through
   // routes that need settings.write; other roles read this page only.
-  const canWrite = staffMaySee(staffRole, "settings.write");
+  const canWrite = staffMaySee(staffAccess, "settings.write");
 
   const load = useCallback(async () => {
     setLoading(true);

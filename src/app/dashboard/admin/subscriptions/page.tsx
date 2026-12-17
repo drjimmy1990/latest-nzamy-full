@@ -60,8 +60,8 @@ function tierLabel(tier: string): string {
 
 export default function AdminSubscriptionsPage() {
   const { isDark } = useTheme();
-  const { staffRole } = useUser();
-  const canEditPrices = adminHrefVisible("/dashboard/admin/pricing", staffRole);
+  const { staffAccess } = useUser();
+  const canEditPrices = adminHrefVisible("/dashboard/admin/pricing", staffAccess);
   const [stats, setStats] = useState<Stats | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);

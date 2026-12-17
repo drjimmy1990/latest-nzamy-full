@@ -11,7 +11,7 @@
  */
 import "server-only";
 import type { createServiceClient } from "@/lib/supabase/server";
-import { toStaffRole, type StaffRole } from "@/lib/auth/staffRoles";
+import { toStaffAccess, toStaffRole, type StaffAccess, type StaffRole } from "@/lib/auth/staffRoles";
 import { STAFF_CHECK_UNAVAILABLE_AR, isMissingStaffTable } from "@/lib/auth/staffDecision";
 import { LAST_SUPER_ADMIN_AR, canRemoveSuperAdmin, effectiveRemovedRole } from "@/lib/auth/staffManagement";
 
@@ -55,17 +55,20 @@ export async function readStaffRoleOf(admin: ServiceClient, userId: string): Pro
 }
 
 export type StaffRolesRead =
-  | { status: "ok"; roles: Map<string, StaffRole> }
+  | { status: "ok"; roles: Map<string, StaffRole>; access: Map<string, StaffAccess> }
   | { status: "table_missing" }
   | { status: "failed" };
 
-/** The roles of these members; a member with no row is absent from the map. */
+/**
+ * The roles of these members, and each one's access (the role with the super
+ * admin's switches, 20270118_10); a member with no row is in neither map.
+ */
 export async function readStaffRolesOf(admin: ServiceClient, userIds: string[]): Promise<StaffRolesRead> {
-  if (userIds.length === 0) return { status: "ok", roles: new Map() };
+  if (userIds.length === 0) return { status: "ok", roles: new Map(), access: new Map() };
   try {
     const { data, error } = await admin
       .from("platform_staff")
-      .select("user_id, staff_role")
+      .select("*") // extra_actions / revoked_actions arrive with 20270118_10
       .in("user_id", userIds);
     if (error) {
       if (isMissingStaffTable(error.code)) {
@@ -76,11 +79,20 @@ export async function readStaffRolesOf(admin: ServiceClient, userIds: string[]):
       return { status: "failed" };
     }
     const roles = new Map<string, StaffRole>();
-    for (const row of (data ?? []) as Array<{ user_id?: unknown; staff_role?: unknown }>) {
-      const role = toStaffRole(row.staff_role);
-      if (typeof row.user_id === "string" && role) roles.set(row.user_id, role);
+    const access = new Map<string, StaffAccess>();
+    for (const row of (data ?? []) as Array<{
+      user_id?: unknown;
+      staff_role?: unknown;
+      extra_actions?: unknown;
+      revoked_actions?: unknown;
+    }>) {
+      const member = toStaffAccess(row.staff_role, row.extra_actions, row.revoked_actions);
+      if (typeof row.user_id === "string" && member) {
+        roles.set(row.user_id, member.role);
+        access.set(row.user_id, member);
+      }
     }
-    return { status: "ok", roles };
+    return { status: "ok", roles, access };
   } catch (err) {
     console.error(`${LOG} reading the team's roles threw:`, err instanceof Error ? err.message : err);
     return { status: "failed" };

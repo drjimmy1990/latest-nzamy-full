@@ -41,8 +41,8 @@ export default function TeamTab() {
   // The viewer's staff role: invitations and the status label are staff
   // management (super_admin). Null (not readable yet) shows them; the server
   // refuses a role that may not.
-  const { staffRole } = useUser();
-  const canManage = staffMaySee(staffRole, "staff.manage");
+  const { staffAccess } = useUser();
+  const canManage = staffMaySee(staffAccess, "staff.manage");
 
   // Invite form state
   const [showInviteForm, setShowInviteForm] = useState(false);

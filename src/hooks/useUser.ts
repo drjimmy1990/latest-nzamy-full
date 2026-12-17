@@ -22,7 +22,7 @@ import {
   type UserSessionStore,
 } from "@/hooks/userSessionStore";
 import { toPracticeKind, type PracticeKind } from "@/lib/auth/practiceKind";
-import { toStaffRole, type StaffRole } from "@/lib/auth/staffRoles";
+import { toStaffRole, type StaffRole, type StaffWho } from "@/lib/auth/staffRoles";
 import { createClient } from "@/lib/supabase/client";
 import {
   isSupabaseMode as isSupabaseBackend,
@@ -203,6 +203,8 @@ export interface UserSession {
    * useUser() always returns a value (null for every non-admin).
    */
   staffRole?: StaffRole | null;
+  /** The role with the member's own switches (v9 OWN16-02); see UserState.staffAccess. */
+  staffAccess?: StaffWho;
 }
 
 export type UserPermission =
@@ -470,6 +472,13 @@ export interface UseUserReturn extends UserSession {
    * (requireStaff) enforces the real rule, so null never widens access.
    */
   staffRole: StaffRole | null;
+  /**
+   * What this admin may do: the role with what the super admin switched for
+   * them (v9 OWN16-02). Pass it to staffMaySee() / staffCan() for a page, a
+   * button or the nav; `staffRole` only says which role they hold. Null as
+   * staffRole is.
+   */
+  staffAccess: StaffWho;
 }
 
 // ── Supabase Mode ────────────────────────────────────────────────────────────
@@ -561,7 +570,9 @@ export function useUser(): UseUserReturn {
   const staffRole: StaffRole | null =
     current.userType === "admin" ? toStaffRole(current.staffRole) : null;
 
-  return { ...current, practiceKind, staffRole, isDemoBypass, loading: isLoading };
+  const staffAccess: StaffWho = staffRole === null ? null : current.staffAccess ?? staffRole;
+
+  return { ...current, practiceKind, staffRole, staffAccess, isDemoBypass, loading: isLoading };
 }
 
 // ─── Utility ──────────────────────────────────────────────────────────────────
