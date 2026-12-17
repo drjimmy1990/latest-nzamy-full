@@ -73,7 +73,7 @@ import {
 } from "./couponRules.ts";
 import { isMissingPaymentsObject, SWEEP_LOOKBACK_MS } from "./fulfillDecision.ts";
 import { isMissingFeatureColumn } from "../library/optionalColumn.ts";
-import { activeLaunchPrice, bookEntry, PRICE_BOOK, type BookEntry } from "../pricing/priceBook.ts";
+import { activeLaunchPrice, bookEntry, isFounderPlan, PRICE_BOOK, type BookEntry } from "../pricing/priceBook.ts";
 import { SUPERSEDE_WINDOW_MS } from "./checkoutRules.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, type CouponAttemptBudget } from "./couponAttempts.ts";
 import { readUpgrade, UPGRADE_FAILED_AR, UPGRADE_NO_COUPON_AR } from "./upgradeProration.ts";
@@ -125,6 +125,7 @@ export async function couponsAvailable(admin: SupabaseClient): Promise<boolean> 
  * quote() charges by, so the coupon is refused exactly while the launch price
  * is charged, and accepted again on the listed price once the campaign ends.
  * P3 (the founder membership) must keep its discounted prices visible here.
+ * Owner v9, 16 Dec 2026: a founder plan's price is its discount, always.
  */
 export function itemIsDiscounted(
   itemId: string,
@@ -133,7 +134,7 @@ export function itemIsDiscounted(
   book: Readonly<Record<string, BookEntry>> = PRICE_BOOK,
 ): boolean {
   const entry = bookEntry(itemId, book);
-  return !!entry && activeLaunchPrice(entry, billing, now) !== null;
+  return !!entry && (isFounderPlan(entry) || activeLaunchPrice(entry, billing, now) !== null);
 }
 
 /** The code sits on another of the buyer's orders that may still be paid. */

@@ -1,9 +1,9 @@
-import { isOnSale, PRICE_BOOK } from "../pricing/priceBook.ts";
+import { isFounderPlan, isOnSale, PRICE_BOOK } from "../pricing/priceBook.ts";
 
 // Rollout follows the remaining L-31 catalog work. Existing scopes are always enforced.
 export const productPickerEnabled = process.env.NEXT_PUBLIC_COUPON_PRODUCT_PICKER === "1";
 export const couponProducts = Object.values(PRICE_BOOK).filter(item =>
-  (item.kind === "plan" || item.kind === "library") && isOnSale(item) && !item.stagePrices);
+  (item.kind === "plan" || item.kind === "library") && isOnSale(item) && !item.stagePrices && !isFounderPlan(item));
 export const SERVICES_SCOPE = "kind:service";
 export const SERVICE_CAP_AR = "لا يمكن اختيار الخدمات مع سقف خصم ١٠٠٪. عدّل النطاق أو قيمة الخصم.";
 const ids = new Set([SERVICES_SCOPE, ...couponProducts.map(p => p.id)]);

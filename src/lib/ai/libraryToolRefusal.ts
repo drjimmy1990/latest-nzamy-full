@@ -20,7 +20,7 @@
  *
  * Pure (relative imports only), so `node --test` runs it.
  */
-import { isOnSale, PRICE_BOOK, type BookEntry } from "../pricing/priceBook.ts";
+import { isFounderPlan, isOnSale, PRICE_BOOK, type BookEntry } from "../pricing/priceBook.ts";
 
 export const LIBRARY_TOOL_PLANS_HREF = "/pricing";
 /** ق٢٦-٦ (l19): the individuals' tab of /pricing, where the smart plan is sold. */
@@ -46,6 +46,7 @@ export function proPlanOnSaleFor(
       typeof e.tier === "string" &&
       LIBRARY_AI_TIERS.has(e.tier) &&
       isOnSale(e) &&
+      !isFounderPlan(e) && // a limited seat, not the plan this refusal points at
       (e.buyers === "any" || e.buyers.includes(userType)),
   );
 }
