@@ -43,7 +43,7 @@ import { couponsAvailable } from "@/lib/payments/couponServer";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
 import { annualTopupDiscountLabelAr, readTopupTerms, type TopupTerms } from "@/lib/payments/annualTopupDiscount";
 import { bookEntry, isFounderPlan, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
-import { readUpgrade, upgradeCreditLineAr } from "@/lib/payments/upgradeProration";
+import { readUpgrade, upgradeCreditLineAr, upgradeCreditSeatNoteAr } from "@/lib/payments/upgradeProration";
 import {
   founderDiscountApplies,
   founderDiscountBps,
@@ -368,6 +368,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // extra: the POST decides (and refuses rather than guess). Never for the
   // founder membership.
   let creditHalalas = 0;
+  // release 30 review M2: the credit of a firm bundle is its office part; its seat keeps running
+  let creditSeatKept = false;
   let founderHalalas = 0;
   let founderBps: number | undefined;
   // Review m1: the refusal is shown INSIDE the section, never as a whole-page
@@ -379,7 +381,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     try {
       const held = await readUpgrade(await createServiceClient(), { userId: user.id, tier: item.tier, now: new Date(), ranks: TIER_RANK });
       if (held?.kind === "refused") upgradeRefusal = held.error;
-      if (held?.kind === "credit") creditHalalas = held.creditHalalas;
+      if (held?.kind === "credit") {
+        creditHalalas = held.creditHalalas;
+        creditSeatKept = held.parts.some((p) => p.seatKept === true);
+      }
     } catch {
       console.warn("[checkout] reading the held plans threw");
     }
@@ -508,6 +513,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         {creditHalalas > 0 ? (
           <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
             {upgradeCreditLineAr(creditHalalas)} — بحسب الأيام المتبقية منها، وتبدأ الباقة الجديدة من اليوم
+            {creditSeatKept ? <span className="mt-1 block text-xs font-medium">{upgradeCreditSeatNoteAr}</span> : null}
           </p>
         ) : null}
         {founderHalalas > 0 ? (
