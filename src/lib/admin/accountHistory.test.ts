@@ -16,7 +16,7 @@ const ORDER = {
   id: "o1", item_id: "lib-m1", kind: "library", billing: "once", status: "paid", total_halalas: 11500, refunded_halalas: 0,
   receipt_number: "NZ-1", paid_at: "2026-12-01T09:00:00Z", refunded_at: null, live: true, source: "checkout",
 };
-const audit = (over: Record<string, unknown>) => ({ id: "a", actor_id: ADMIN, actor_email: null, action: "x", target_id: "u", before: null, after: null, metadata: null, created_at: "2026-12-02T09:00:00Z", ...over });
+const audit = (over: Record<string, unknown>) => ({ id: "a", actor_id: ADMIN, action: "x", target_id: "u", before: null, after: null, metadata: null, created_at: "2026-12-02T09:00:00Z", ...over });
 
 test("a paid order and its refund: amounts with VAT, receipt, credit note, who and why", () => {
   const [refund, order] = build({
@@ -128,6 +128,7 @@ test("money lines are read only for a role that reads payments, and a failed sou
   const server = read("lib/admin/accountHistoryServer.ts");
   assert.ok(server.includes("if (money)") || /money \?/.test(server));
   assert.ok(server.includes("failed"));
+  assert.ok(server.includes("before:before_state") && server.includes("after:after_state"), "the audit table names them _state");
   const route = read("app/api/v1/admin/users/[id]/history/route.ts");
   assert.ok(route.includes('requireStaff("read")') && route.includes('staffCan(gate.access, "payments.read")'));
   assert.doesNotMatch(route + server, /\.(insert|update|upsert|delete)\(/, "a history writes nothing");

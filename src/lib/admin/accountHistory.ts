@@ -54,7 +54,7 @@ export interface LibraryNoteRow { grant_id: string; reason: string | null; revok
 export interface PointsRow { id: number; delta: number; reason: string; ref: string | null; created_at: string }
 export interface RedemptionRow { id: string; coupon_code: string; kind: string; item_id: string | null; points: number | null; library_days: number | null; status: string; receipt_number: string | null; granted_at: string | null; created_at: string }
 export interface CouponUseRow { id: number; discount_applied: number | string | null; created_at: string; code: string | null }
-export interface AuditRow { id: string; actor_id: string | null; actor_email: string | null; action: string; target_id: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; metadata: Record<string, unknown> | null; created_at: string }
+export interface AuditRow { id: string; actor_id: string | null; action: string; target_id: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; metadata: Record<string, unknown> | null; created_at: string }
 export interface OfferHistoryRow { id: string; title: string; giftLineAr: string | null; createdAt: string; endsAt: string | null; reason: string; grantedByName: string | null; stateAr: string }
 
 export interface HistoryRows {
@@ -114,7 +114,14 @@ const ACCOUNT_ACTIONS: Readonly<Record<string, string>> = Object.freeze({
   user_unsuspended_auto: "رفع إيقاف الحساب بانتهاء مدته",
   user_verified: "توثيق الحساب",
   user_verification_revoked: "سحب توثيق الحساب",
-  team_account_prepared: "تفعيل الحساب وتأكيد الجوال من الإدارة",
+  team_account_prepared: "تجهيز الحساب من الإدارة",
+  team_phone: "توثيق الجوال من الإدارة",
+  phone_verified_manually: "توثيق الجوال من الإدارة",
+  team_restore_phone: "فك الإيقاف وتوثيق الجوال من الإدارة",
+  team_email: "توثيق البريد من الإدارة",
+  team_license: "اعتماد رخصة المحامي من الإدارة",
+  team_plan: "تفعيل الباقة التجريبية من الإدارة",
+  team_arrears: "رفع تعثّر الباقة من الإدارة",
   user_deletion_requested: "طلب حذف الحساب",
   user_deletion_cancelled: "إلغاء طلب حذف الحساب",
 });
@@ -198,7 +205,7 @@ function drafts(rows: HistoryRows): Draft[] {
     const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
     out.push({
       id: `lib:${g.id}`, at: g.created_at, kind: "library", sign: "in", titleAr: `المكتبة القانونية: ${countPhraseAr(days, DAYS) ?? ""}`,
-      detailAr: join([LIBRARY_PLAN_LABEL_AR[g.plan_ref], LIBRARY_SOURCE_LABEL_AR[g.source] && g.source !== "admin" && `المصدر: ${LIBRARY_SOURCE_LABEL_AR[g.source]}`, `من ${dayAr(from)} إلى ${dayAr(to)}`]),
+      detailAr: join([LIBRARY_PLAN_LABEL_AR[g.plan_ref], g.plan_ref !== "lib-admin" && LIBRARY_SOURCE_LABEL_AR[g.source] && `المصدر: ${LIBRARY_SOURCE_LABEL_AR[g.source]}`, `من ${dayAr(from)} إلى ${dayAr(to)}`]),
       ...(g.granted_by ? { byId: g.granted_by } : { by: g.source === "purchase" ? OWNER_AR : AUTO_AR }),
       reasonAr: text(n?.reason),
     });

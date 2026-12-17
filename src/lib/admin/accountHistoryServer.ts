@@ -43,7 +43,7 @@ export async function readAccountHistory(db: SupabaseClient, userId: string, mon
     db.from(table).select(columns).eq(column, userId).order(newest, { ascending: false }).limit(HISTORY_SOURCE_LIMIT);
   const none = Promise.resolve([]);
 
-  const AUDIT = "id, actor_id, actor_email, action, target_id, before, after, metadata, created_at";
+  const AUDIT = "id, actor_id, action, target_id, before:before_state, after:after_state, metadata, created_at";
   const [orders, creditNotes, links, subscriptions, libraryGrants, points, redemptions, uses, accountAudits, offers] = await Promise.all([
     money ? read<OrderRow>("الطلبات", mine("payment_orders", "id, item_id, kind, billing, status, total_halalas, refunded_halalas, receipt_number, paid_at, refunded_at, live, source", "created_at").not("paid_at", "is", null)) : none,
     money ? read<HistoryRows["creditNotes"][number]>("الإشعارات الدائنة", mine("payment_credit_notes", "order_id, number, total_halalas, issued_at", "issued_at")) : none,

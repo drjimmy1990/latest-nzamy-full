@@ -372,6 +372,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "users/[id]/account-type/route.ts", method: "POST", action: "users.change_type", logs: 0 },
   // The RPC records the audit event in the same transaction as confirmation.
   { file: "users/[id]/verify-phone/route.ts", method: "POST", action: "staff.manage", logs: 0 },
+  // release 30 (owner v9 OWN15-02): the account's role in the team, from its own page
+  { file: "users/[id]/staff-role/route.ts", method: "PATCH", action: "staff.manage", logs: 1 },
   { file: "receipts/route.ts", method: "POST", action: "orders.manage", logs: 1 },
   { file: "tickets/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
   { file: "tickets/[id]/route.ts", method: "PATCH", action: "tickets.manage", logs: 1 },
