@@ -71,7 +71,25 @@ test("the registry entry: every account type, 5 points flat, off by default, the
     assert.equal(t.validateInput({ message: "اشرح", article_id: bad }).ok, false, String(bad));
     assert.equal(t.validateInput({ message: "اشرح", law_slug: bad }).ok, false, String(bad));
   }
+  // Owner v9 (OWN15-07 ب): one merged regulation item, only under an article and only by its id.
+  const regulation_id = "4a1582fb-eb45-5f95-9288-e743f9161535";
+  assert.equal(t.retrieval?.pinRegulationFrom, "regulation_id");
+  assert.deepEqual(t.validateInput({ message: "اشرح", article_id: "labor-law__art-80", regulation_id }), {
+    ok: true,
+    input: { message: "اشرح", article_id: "labor-law__art-80", law_slug: null, regulation_id },
+  });
+  assert.deepEqual(t.validateInput({ message: "اشرح", regulation_id }), { ok: true, input: { message: "اشرح", article_id: null, law_slug: null } });
+  for (const bad of ["1", "x'; drop", 7]) assert.equal(t.validateInput({ message: "اشرح", article_id: "a", regulation_id: bad }).ok, false, String(bad));
   assert.equal(t.validateOutput({ reply: "" }, {}), null);
+});
+
+test("owner v9 OWN15-07 ب: «اشرح لي» on a regulation block — its id goes to the retrieval with its article", async () => {
+  const pins: RetrievalPin[] = [];
+  const { client } = db();
+  const regulation_id = "4a1582fb-eb45-5f95-9288-e743f9161535";
+  const r = await startRunWith(client as never, deps(queries(["فسخ"]), pins), actor("individual"), body({ message: "اشرح لي النص رقم 4", article_id: "labor__art-80", regulation_id }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(pins, [{ question: "اشرح لي النص رقم 4", articleId: "labor__art-80", regulationId: regulation_id }]);
 });
 
 test("an individual on the library page gets an answer; the open article goes to the retrieval", async () => {

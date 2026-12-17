@@ -28,6 +28,12 @@ test("it sends the tool, the message, the open article and a fresh key", async (
 
   await askLibrary({ message: "سؤال" }, "/laws/x", fetchImpl);
   assert.equal((sent[1].input as Record<string, unknown>).article_id, null);
+  // Owner v9 (OWN15-07 ب): a regulation block's id goes with its article, never alone.
+  const regulationId = "4a1582fb-eb45-5f95-9288-e743f9161535";
+  await askLibrary({ message: "اشرح لي", articleId: "labor-law__art-80", regulationId }, "/laws/labor-law", fetchImpl as never);
+  assert.deepEqual(sent[2].input, { message: "اشرح لي", article_id: "labor-law__art-80", regulation_id: regulationId, law_slug: "labor-law" });
+  await askLibrary({ message: "اشرح لي", regulationId }, "/laws/labor-law", fetchImpl as never);
+  assert.ok(!("regulation_id" in (sent[3].input as Record<string, unknown>)));
   assert.equal((sent[1].input as Record<string, unknown>).law_slug, "x");
 });
 

@@ -47,6 +47,8 @@ export interface AmendmentEntry {
 }
 
 export interface ExecutiveRegulation {
+  /** article_regulations.id (release 29): names this one item for «اشرح لي»; absent on an older answer. */
+  id?: string | null;
   ref: string;
   text: string;
   regNum?: string | null;

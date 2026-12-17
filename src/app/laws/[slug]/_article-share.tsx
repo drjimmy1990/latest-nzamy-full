@@ -171,7 +171,7 @@ async function drawShareCard(input: { lawName: string; articleLabel: string; tex
 type Card = { url: string; file: File; canShareFile: boolean };
 
 export function ArticleShareButton({
-  articleId, lawName, articleLabel, text, canImage, isDark,
+  articleId, lawName, articleLabel, text, canImage, isDark, label = "مشاركة المادة",
 }: {
   articleId: string;
   lawName: string;
@@ -182,6 +182,8 @@ export function ArticleShareButton({
   /** May this reader get the text as an image? Never for a locked or repealed article. */
   canImage: boolean;
   isDark: boolean;
+  /** The button's accessible name; a regulation block names itself (owner v9, OWN15-07 ب). */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -277,8 +279,8 @@ export function ArticleShareButton({
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        aria-label="مشاركة المادة"
-        title="مشاركة المادة"
+        aria-label={label}
+        title={label}
         className={`min-w-11 min-h-11 inline-flex items-center justify-center p-2 rounded-lg transition flex-shrink-0 ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-slate-100 text-slate-500"}`}
       >
         <ShareNetwork size={12} />
@@ -289,7 +291,7 @@ export function ArticleShareButton({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="مشاركة المادة"
+            aria-label={label}
             className={`absolute inset-x-0 bottom-0 max-h-[90dvh] overflow-y-auto rounded-t-2xl border p-4 sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[420px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl ${isDark ? "bg-zinc-900 border-white/[0.08]" : "bg-white border-slate-200"}`}
           >
             <div className="mb-2 flex items-center justify-between gap-2">

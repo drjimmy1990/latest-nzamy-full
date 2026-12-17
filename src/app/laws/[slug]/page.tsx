@@ -36,6 +36,7 @@ import {
   LibraryAI,
   PreambleBlock,
   MD,
+  RegulationBlockActions,
   type CartEntry,
 } from "./_components";
 import FolderSelectionModal from "@/components/laws/FolderSelectionModal";
@@ -50,6 +51,7 @@ import { mergedSelection } from "@/lib/library/mergedSearch";
 import { regulationOptions } from "./_regulation-options";
 import { buildChapterTree } from "./_chapter-tree";
 import { READER_SCROLL_MARGIN_TOP, buildRegulationAnchors, jumpToReaderAnchor, regulationCardId } from "./_reader-anchors";
+import { arrivalAnchorIds, regulationBlockDraftEntry, regulationBlockKeys, regulationBlocksByCard, type RegulationBlockView } from "./_regulation-block";
 import {
   buildRegulationItems,
   instrumentFilterKey,
@@ -101,7 +103,8 @@ function ReaderArrivalScroll({ query, deps }: { query: string; deps: readonly un
     if (done.current) return;
     let hash = window.location.hash.slice(1);
     try { hash = decodeURIComponent(hash); } catch { /* keep it raw */ }
-    const target = hash ? document.getElementById(hash) : null;
+    // Owner v9 (OWN15-07 ب): a link to a regulation block this reader does not see lands on its law article.
+    const target = arrivalAnchorIds(hash).map((id) => document.getElementById(id)).find(Boolean) ?? null;
     if (target) {
       done.current = true;
       target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -138,10 +141,19 @@ const EMPTY_RELATED_LAWS: RelatedLegislationItem[] = [];
  * every merged regulation.
  * l26 (task 10, library note 03): the inline-start stripe is its instrument's
  * colour (_regulation-items.ts), and a click selects the card like an article.
+ * Owner v9 (16 Dec 2026, OWN15-07 ب): the card has the block's own actions.
+ * Its link is the box's id (`block.id`), not the card's: a link opens on
+ * «عرض الكل», where this card is not on the page.
  */
-const RegulationCard = memo(function RegulationCard({ cardId, text, isActive, isDark, isRTL, fontClass, stripeClass, onSelect }: {
+const RegulationCard = memo(function RegulationCard({ cardId, text, isActive, isDark, isRTL, fontClass, stripeClass, onSelect, block, lawName, isReadingMode, inDraft, onToggleDraft, onExplain, explainUsable }: {
   cardId: string; text: string; isActive: boolean; isDark: boolean; isRTL: boolean; fontClass: string;
   stripeClass: string; onSelect: (cardId: string) => void;
+  /** null: a card with no box under a law article (none is expected) — no actions. */
+  block: RegulationBlockView | null;
+  lawName: string; isReadingMode: boolean; inDraft: boolean;
+  onToggleDraft: (block: RegulationBlockView) => void;
+  onExplain: (block: RegulationBlockView) => void;
+  explainUsable: boolean;
 }) {
   return (
     <div
@@ -155,6 +167,19 @@ const RegulationCard = memo(function RegulationCard({ cardId, text, isActive, is
           : isDark ? "border-white/[0.07]" : "border-slate-200"
       }`}
     >
+      {block && !isReadingMode && (
+        <RegulationBlockActions
+          block={block}
+          containerId={cardId}
+          lawName={lawName}
+          isDark={isDark}
+          isRTL={isRTL}
+          inDraft={inDraft}
+          onToggleDraft={onToggleDraft}
+          onExplain={onExplain}
+          explainUsable={explainUsable}
+        />
+      )}
       <MD text={text} isDark={isDark} isRTL={isRTL} fontClass={fontClass} />
     </div>
   );
@@ -198,6 +223,8 @@ function LawSystemPageContent() {
   // clicked or scrolled to; it counts only while its law article is `activeId`.
   const [activeRegItemRaw, setActiveRegItemRaw] = useState<string | null>(null);
   const [explainArticle, setExplainArticle] = useState<LawArticle | null>(null);
+  // Owner v9 (OWN15-07 ب): «اشرح لي» pressed on one merged regulation block.
+  const [explainBlock, setExplainBlock] = useState<RegulationBlockView | null>(null);
   // l16 review: may this reader run «اشرح لي» (asked once for the whole page; a
   // card shows the price only when the answer is yes)
   const explainUsable = useToolUsable("library-assistant");
@@ -744,6 +771,11 @@ function LawSystemPageContent() {
     () => buildRegulationItems(law?.regulationInstruments ?? [], allArticles),
     [law?.regulationInstruments, allArticles],
   );
+  // Owner v9 (OWN15-07 ب): each flat card's block, for its own actions.
+  const blocksByCard = useMemo(
+    () => regulationBlocksByCard(regulationItems, allArticles, law?.title ?? ""),
+    [regulationItems, allArticles, law?.title],
+  );
   const chosenInstrument = flatRegulationData ? instrumentFilterKey(selectedRegName, law?.regulationInstruments ?? []) : null;
   const regulationItemsShown = regulationItems.byArticle;
   // The index of the sub-legislation: in its own view.
@@ -904,6 +936,8 @@ function LawSystemPageContent() {
 
   const activeArticle = allArticles.find(a => a.id === activeId) ?? null;
   const cartMap      = new Map(cart.map(e => [e.articleId, e]));
+  const draftBlockKeys = regulationBlockKeys(cart);
+  const explainBlockArticle = explainBlock ? allArticles.find(a => a.id === explainBlock.articleId) ?? null : null;
 
   // «انتقل إلى مادة» (BUG-LIB-04): the articles the sidebar box names by
   // number, locator or title — never by text (articleJump.ts). null = the box
@@ -962,6 +996,13 @@ function LawSystemPageContent() {
       return prev.map(e => e.articleId === id ? { ...e, isExecRegAdded: false } : e);
     });
   }, [setCart]);
+
+  // Owner v9 (OWN15-07 ب): a regulation block is its own entry in the draft, in and out on one button.
+  const toggleRegulationBlock = useCallback((block: RegulationBlockView) => {
+    setCart(prev => prev.some(e => e.articleId === block.id)
+      ? prev.filter(e => e.articleId !== block.id)
+      : [...prev, regulationBlockDraftEntry(block, { title: law?.title ?? "", slug: law?.slug ?? slug })]);
+  }, [law?.title, law?.slug, slug, setCart]);
 
   const clearAll = useCallback(() => setCart([]), [setCart]);
   // A-72: stable, so the memoised article cards (./_components.tsx) do not all
@@ -1634,6 +1675,13 @@ function LawSystemPageContent() {
                                   fontClass={fontClass}
                                   stripeClass={regulationColorClasses(regulationItems.slots.get(inst.ref), isDark).stripe}
                                   onSelect={selectRegulationCard}
+                                  block={blocksByCard.get(cardId) ?? null}
+                                  lawName={lawTitle}
+                                  isReadingMode={isReadingMode}
+                                  inDraft={cartMap.has(blocksByCard.get(cardId)?.id ?? "")}
+                                  onToggleDraft={toggleRegulationBlock}
+                                  onExplain={setExplainBlock}
+                                  explainUsable={explainUsable === true}
                                 />
                               );
                             })}
@@ -1903,6 +1951,9 @@ function LawSystemPageContent() {
                     regulationItems={flatRegulationData ? regulationItemsShown.get(article.id) : undefined}
                     activeRegulationItem={activeRegItemOwner === article.id ? activeRegulationItem : null}
                     onRegulationItemActive={selectRegulationItem}
+                    draftBlocks={draftBlockKeys.get(article.id) ?? ""}
+                    onToggleRegulationBlock={toggleRegulationBlock}
+                    onExplainRegulationBlock={setExplainBlock}
                   />
                 );
                 const chapterPill = (title: string) => (
@@ -2112,6 +2163,17 @@ function LawSystemPageContent() {
             lawName={law?.title}
             isDark={isDark}
             onClose={() => setExplainArticle(null)}
+            isRTL={isRTL}
+          />
+        )}
+        {explainBlock && explainBlockArticle && (
+          <ArticleExplainModal
+            key={explainBlock.id}
+            article={explainBlockArticle}
+            block={explainBlock}
+            lawName={law?.title}
+            isDark={isDark}
+            onClose={() => setExplainBlock(null)}
             isRTL={isRTL}
           />
         )}

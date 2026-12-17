@@ -60,7 +60,8 @@ test("the provider covers preamble → articles; the scoped search panel stays o
 test("arrival scroll: the #hash target first, else the first mark", () => {
   const start = page.indexOf("function ReaderArrivalScroll(");
   const body = page.slice(start, page.indexOf("return null;", start));
-  const hashAt = body.indexOf("document.getElementById(hash)");
+  // Release 29: the hash, or the law article of a regulation block this reader does not see (_regulation-block.test.ts).
+  const hashAt = body.indexOf("arrivalAnchorIds(hash).map((id) => document.getElementById(id))");
   const markAt = body.indexOf('querySelector<HTMLElement>("mark[data-hl-term]")');
   assert.ok(hashAt > 0 && markAt > hashAt, "the hash target is tried before the first mark");
   assert.match(body, /const hl = useHighlight\(\);/);

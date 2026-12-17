@@ -79,11 +79,29 @@ export function rowToEntry(row: Record<string, unknown>): CartEntry {
   };
 }
 
+/**
+ * A merged regulation block (`regitem-…`, owner v9 OWN15-07 ب) is its own entry
+ * beside its law article's. The server keeps one row per (law, article_number)
+ * and drops a repeat, and a law has many «المادة 4» across its regulations: the
+ * block's key is a hash of its id (FNV-1a, two lanes — as draftDocKey), inside
+ * the column's 60 characters. rowToEntry reads the payload, never this key.
+ */
+function regulationBlockKey(id: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ id.length;
+  for (let i = 0; i < id.length; i += 1) {
+    const c = id.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x85ebca6b) >>> 0;
+  }
+  return `reg:${a.toString(16).padStart(8, "0")}${b.toString(16).padStart(8, "0")}`;
+}
+
 /** Map a CartEntry to a PUT item (queryable columns + full payload). */
 export function entryToItem(e: CartEntry) {
   return {
     law_slug: e.lawSlug,
-    article_number: e.articleNum,
+    article_number: e.articleId.startsWith("regitem-") ? regulationBlockKey(e.articleId) : e.articleNum,
     article_title: e.articleTitle,
     payload: e,
   };
