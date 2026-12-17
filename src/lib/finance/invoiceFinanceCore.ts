@@ -130,7 +130,7 @@ export const EXPENSES_SPLIT_UNAVAILABLE_AR =
  * anything is written. A statement of hours only is not affected.
  */
 export const STALE_STATEMENT_AR =
-  "لم يصدر شيء: هذه الصفحة فُتحت قبل تحديث المنصة. حدّث الصفحة ثم أعد إعداد البيان وإصداره.";
+  "لم يصدر بيان جديد: هذه الصفحة فُتحت قبل تحديث المنصة. حدّث الصفحة، وتحقق من «إدارة بيانات الأتعاب» قبل إعادة الإصدار.";
 export function isStaleStatementBody(b: Record<string, unknown>): boolean {
   return typeof b.idempotencyKey === "string" && b.idempotencyKey.startsWith("fee-stmt-")
     && (b.expenseIds === undefined || b.expenseIds === null)
