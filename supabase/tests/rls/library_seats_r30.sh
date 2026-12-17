@@ -7,6 +7,11 @@
 #      NEGATIVE_CONTROL=missing  20270119_60 is NOT run: the assertions must FAIL.
 #      NEGATIVE_CONTROL=lock     the entity lock is taken out of library_seat_reserve:
 #                                the concurrency part must FAIL.
+#      NEGATIVE_CONTROL=old      the 20270119_60 of before the review (commit
+#                                2d944ccd) runs instead: the assertions must FAIL.
+#      OVER_OLD=1                the 20270119_60 of before the review runs first, then
+#                                this one three times (an upgrade of a database
+#                                that already ran it): everything must PASS.
 #
 # 1. the base chain of founder_plans_r30.sh (payments, points, refunds, l14),
 #    then the entity tables (20260616 + 20260921_03 + 20260922_02), the library
@@ -102,19 +107,37 @@ done
 echo "entity + library chain: 9 files"
 
 MIG="$M/20270119_60_library_named_seats.sql"
+OLD_REV=2d944ccd
+if [ "$NEG" = old ] || [ "${OVER_OLD:-}" = 1 ]; then
+  git -C "$(w "$ROOT")" show "$OLD_REV:supabase/migrations/20270119_60_library_named_seats.sql" > "$D/old60.sql"
+  [ -s "$D/old60.sql" ] || { echo "could not read the old 20270119_60" >&2; exit 2; }
+fi
 if [ "$NEG" = missing ]; then
   echo "NEGATIVE CONTROL: 20270119_60 is not run"
+elif [ "$NEG" = old ]; then
+  echo "NEGATIVE CONTROL: the 20270119_60 of $OLD_REV runs instead"; run_file "$D/old60.sql"
 else
+  if [ "${OVER_OLD:-}" = 1 ]; then echo "── 20270119_60 of $OLD_REV first (upgrade path)"; run_file "$D/old60.sql"; fi
   echo "── 20270119_60, run 1"; run_file "$MIG"
   echo "── 20270119_60, run 2"; run_file "$MIG"
   echo "── 20270119_60, run 3 (empty search_path)"; run_file "$MIG" "-c search_path="
   echo "── _verify_parts/20270119_60"; run_file "$M/_verify_parts/20270119_60_library_named_seats.sql" | tee "$D/verify"
   grep -q '| f$' "$D/verify" && { echo "a verify line is false"; exit 1; } || true
-  [ "$(grep -c '| t$' "$D/verify")" = 6 ] || { echo "expected 6 verify lines"; exit 1; }
+  [ "$(grep -c '| t$' "$D/verify")" = 8 ] || { echo "expected 8 verify lines"; exit 1; }
 fi
 
 echo "── assertions"
 q "create database r30t template postgres" >/dev/null
+if [ "$NEG" = old ]; then
+  # every assertion runs (no stop at the first failure); the failing ones are listed
+  sed '/ON_ERROR_STOP/d' "$T/r30_library_seats.test.sql" > "$D/t_all.sql"
+  docker cp "$(w "$D/t_all.sql")" "$NAME:/tmp/t.sql" >/dev/null
+  docker exec "$NAME" psql -U postgres -d r30t -q -v ON_ERROR_STOP=0 -f /tmp/t.sql > "$D/t_out" 2>&1 || true
+  grep -oE '(ERROR:  )?[A-I][0-9]+[a-z]? [^:]* FAIL: .*|ERROR:  .*' "$D/t_out" | sed -E 's/^ERROR:  //' | sort -u | tee "$D/t_fail"
+  echo "NEGATIVE CONTROL: $(grep -c . "$D/t_fail") failing lines on the old file"
+  [ -s "$D/t_fail" ] && exit 3
+  echo "NEGATIVE CONTROL DID NOT FAIL"; exit 1
+fi
 docker cp "$(w "$T/r30_library_seats.test.sql")" "$NAME:/tmp/t.sql" >/dev/null
 docker exec "$NAME" psql -U postgres -d r30t -q -v ON_ERROR_STOP=1 -f /tmp/t.sql 2>&1 | sed -E 's/^psql:[^ ]+ NOTICE:  //'
 

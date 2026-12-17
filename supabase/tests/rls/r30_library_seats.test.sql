@@ -1,7 +1,9 @@
 -- r30_library_seats.test.sql — proves 20270119_60 (release 30, track B: named
 -- library seats). Run on a database that carries the migration chain up to and
 -- including 20270119_60. Every assertion RAISES on failure. Synthetic users only.
--- NEGATIVE CONTROL (must FAIL): the same chain without 20270119_60.
+-- NEGATIVE CONTROLS (must FAIL): the same chain without 20270119_60; the chain
+-- with the 20270119_60 of before the review (section I and the changed C/D/F
+-- lines prove the review's fixes).
 \set ON_ERROR_STOP on
 \o /dev/null
 
@@ -20,11 +22,14 @@ create or replace function pg_temp.seat_order(owner_n int, kind text, item text,
 
 -- users: 1 firm owner, 2 lawyer partner, 3 lawyer invited, 4 personal firm staff, 5 company owner,
 -- 6 personal legal manager, 7 lawyer in the company, 8 government owner, 9 personal counsel,
--- 10 lawyer with no seat, 11 lawyer managing partner of the firm, 12 admin, 13 personal company employee
-insert into auth.users (id, email) select pg_temp.u(n), 'b' || n || '@r30-seats.test' from generate_series(1, 13) n on conflict do nothing;
+-- 10 lawyer with no seat, 11 lawyer managing partner of the firm, 12 admin, 13 personal company employee,
+-- 14 lawyer in the company; 15-21 lawyers of the firm (15, 16 deleted later, 17 a test account,
+-- 18 awaiting deletion, 19-21 the replacement rule)
+insert into auth.users (id, email) select pg_temp.u(n), 'b' || n || '@r30-seats.test' from generate_series(1, 21) n on conflict do nothing;
 insert into public.profiles (id, user_type, display_name)
-  select pg_temp.u(n), (array['firm','lawyer','lawyer','individual','corporate','individual','lawyer','government','individual','lawyer','lawyer','admin','individual'])[n], 'b' || n
-    from generate_series(1, 13) n
+  select pg_temp.u(n), (array['firm','lawyer','lawyer','individual','corporate','individual','lawyer','government','individual','lawyer','lawyer','admin','individual',
+                              'lawyer','lawyer','lawyer','lawyer','lawyer','lawyer','lawyer','lawyer'])[n], 'b' || n
+    from generate_series(1, 21) n
   on conflict (id) do update set user_type = excluded.user_type, display_name = excluded.display_name;
 insert into public.platform_staff (user_id, staff_role) values (pg_temp.u(12), 'super_admin') on conflict do nothing;
 
@@ -33,14 +38,17 @@ insert into public.firm_members (firm_id, user_id, role, status, accepted_at)
   select f.id, x.uid, x.role, x.st, case when x.st = 'active' then now() end
     from public.firm_profiles f,
          (values (pg_temp.u(2), 'partner', 'active'), (pg_temp.u(3), 'lawyer', 'invited'),
-                 (pg_temp.u(4), 'office_admin', 'active'), (pg_temp.u(11), 'managing_partner', 'active')) as x(uid, role, st)
+                 (pg_temp.u(4), 'office_admin', 'active'), (pg_temp.u(11), 'managing_partner', 'active'),
+                 (pg_temp.u(15), 'lawyer', 'active'), (pg_temp.u(16), 'lawyer', 'active'), (pg_temp.u(17), 'lawyer', 'active'),
+                 (pg_temp.u(18), 'lawyer', 'active'), (pg_temp.u(19), 'lawyer', 'active'), (pg_temp.u(20), 'lawyer', 'active'),
+                 (pg_temp.u(21), 'lawyer', 'active')) as x(uid, role, st)
    where f.owner_user_id = pg_temp.u(1)
   on conflict (firm_id, user_id) do update set role = excluded.role, status = excluded.status, accepted_at = excluded.accepted_at;
 insert into public.business_profiles (owner_user_id, company_name_ar, has_legal_dept) values (pg_temp.u(5), 'شركة اختبار المقاعد', true);
 insert into public.business_members (business_id, user_id, role, status, accepted_at)
   select b.id, x.uid, x.role, 'active', now()
     from public.business_profiles b,
-         (values (pg_temp.u(6), 'legal_manager'), (pg_temp.u(7), 'legal_staff'), (pg_temp.u(13), 'employee')) as x(uid, role)
+         (values (pg_temp.u(6), 'legal_manager'), (pg_temp.u(7), 'legal_staff'), (pg_temp.u(13), 'employee'), (pg_temp.u(14), 'legal_staff')) as x(uid, role)
    where b.owner_user_id = pg_temp.u(5);
 insert into public.government_profiles (owner_user_id, entity_name_ar, entity_type) values (pg_temp.u(8), 'جهة اختبار المقاعد', 'ministry');
 insert into public.government_members (gov_id, user_id, role, status, accepted_at)
@@ -125,12 +133,16 @@ create or replace function pg_temp.seat_points(n int) returns text language sql 
   select coalesce(sum(points_left), 0)::text from public.points_lots where user_id = pg_temp.u(n) and source = 'grant' and wallet_scope = 'library_agent' $$;
 select pg_temp.expect('D5 replacements move the seat''s points, never add any (6 holds seat 1''s 300, seat 2 keeps its 300)',
   pg_temp.seat_points(6) || '/' || pg_temp.seat_points(7) || '/' || (select points_carry::text from public.library_seats where id = (select v from ids where k = 's2')), '300/0/300');
--- the holder leaves the entity: out at once, and the next holder does not use a replacement
+-- the holder leaves the entity: out at once, and someone new does not use a replacement
 update public.business_members set status = 'removed' where user_id = pg_temp.u(6);
 select pg_temp.expect('D6 a removed member is out at once', pg_temp.access(6), 'false/type');
-select pg_temp.expect('D7 a holder who left does not count against the limit',
-  public.library_seat_assign(pg_temp.u(5), (select v from ids where k = 's1'), pg_temp.u(7)) ->> 'ok', 'true');
-select pg_temp.expect('D7b the points he left go to the new holder', pg_temp.seat_points(6) || '/' || pg_temp.seat_points(7), '0/300');
+select pg_temp.expect('D7 a holder who left does not count against the limit when someone new takes the seat',
+  public.library_seat_assign(pg_temp.u(5), (select v from ids where k = 's1'), pg_temp.u(14)) ->> 'ok', 'true');
+select pg_temp.expect('D7b the points he left go to the new holder', pg_temp.seat_points(6) || '/' || pg_temp.seat_points(14), '0/300');
+-- after review (M1): a person who held the seat in its period comes back only as a counted change
+update public.business_members set status = 'removed' where user_id = pg_temp.u(14);
+select pg_temp.expect('D7c an earlier holder is not named again for free',
+  public.library_seat_assign(pg_temp.u(5), (select v from ids where k = 's1'), pg_temp.u(7)) ->> 'error', 'limit');
 
 -- an exception in force still wins over the seat
 insert into public.library_access_user_overrides (user_id, allowed) values (pg_temp.u(7), false)
@@ -178,10 +190,14 @@ select pg_temp.expect('F3 the bundle seat is position 1 and source bundle',
   (select position::text || '/' || source from public.library_seats where id = (select v from ids where k = 's4')), '1/bundle');
 select pg_temp.expect('F4 a personal account in a firm', public.library_seat_assign(pg_temp.u(1), (select v from ids where k = 's4'), pg_temp.u(4)) ->> 'error', 'not_eligible');
 select pg_temp.expect('F5 an invited, not accepted, lawyer', public.library_seat_assign(pg_temp.u(1), (select v from ids where k = 's4'), pg_temp.u(3)) ->> 'error', 'not_eligible');
-select pg_temp.expect('F6 the firm account itself', public.library_seat_assign(pg_temp.u(1), (select v from ids where k = 's4'), pg_temp.u(1)) ->> 'error', 'not_eligible');
+-- after review (M4, coordinator's ruling): the firm's own account may hold its firm's seat
+select pg_temp.expect('F6 the firm account itself may hold the seat', public.library_seat_assign(pg_temp.u(1), (select v from ids where k = 's4'), pg_temp.u(1)) ->> 'ok', 'true');
+select pg_temp.expect('F6b and reads by it', (select public.library_seat_active_for(pg_temp.u(1)))::text, 'true');
+select pg_temp.expect('F6c withdraw', public.library_seat_withdraw(pg_temp.u(1), (select v from ids where k = 's4')) ->> 'ok', 'true');
 select pg_temp.expect('F7 a partner cannot manage seats', public.library_seat_assign(pg_temp.u(2), (select v from ids where k = 's4'), pg_temp.u(2)) ->> 'error', 'not_manager');
-select pg_temp.expect('F8 the managing partner assigns a lawyer', public.library_seat_assign(pg_temp.u(11), (select v from ids where k = 's4'), pg_temp.u(2)) ->> 'ok', 'true');
-select pg_temp.expect('F9 the firm account is not opened by its seat', (select public.library_seat_active_for(pg_temp.u(1)))::text, 'false');
+select pg_temp.expect('F8 the managing partner assigns a lawyer: a change of holder, counted',
+  public.library_seat_assign(pg_temp.u(11), (select v from ids where k = 's4'), pg_temp.u(2)) ->> 'counted', 'true');
+select pg_temp.expect('F9 the firm account no longer reads by the seat', (select public.library_seat_active_for(pg_temp.u(1)))::text, 'false');
 select pg_temp.expect('F10 the holder has an active seat', (select public.library_seat_active_for(pg_temp.u(2)))::text, 'true');
 select pg_temp.expect('F11 the overview lists the seat and its holder',
   (select (x -> 'seats' -> 0 ->> 'holder_user_id') || '/' || (x ->> 'held') from public.library_seats_overview('firm', (select v from ids where k = 'firm')) x),
@@ -199,11 +215,120 @@ select pg_temp.expect('G4 the seat points were revoked',
     where s.id = (select v from ids where k = 's4')), 'true');
 select pg_temp.expect('G5 a closed seat cannot be assigned', public.library_seat_assign(pg_temp.u(1), (select v from ids where k = 's4'), pg_temp.u(11)) ->> 'error', 'closed');
 
+-- ══ after review (18 Dec 2026) ══════════════════════════════════════════════
+create or replace function pg_temp.firm_order(kind text, item text, n int, first_pos int) returns uuid language sql as $$
+  select pg_temp.seat_order(1, kind, item,
+    jsonb_build_object('library_seats', jsonb_build_object('entity_kind', 'firm', 'entity_id', (select v from ids where k = 'firm'), 'count', n)
+                       || case when first_pos is null then '{}'::jsonb else jsonb_build_object('first_position', first_pos) end), 'created') $$;
+create or replace function pg_temp.pay(k text) returns void language sql as $$
+  update public.payment_orders set status = 'paid', paid_at = now() where id = (select v from ids where ids.k = pay.k) $$;
+create or replace function pg_temp.sid(k text) returns uuid language sql as $$ select v from ids where ids.k = sid.k $$;
+
+-- High: a deleted holder never blocks a reassignment or a refund
+insert into ids select 'o6', pg_temp.firm_order('plan', 'firm-bundle-15', 2, null);
+select pg_temp.expect('I1 reserve a two-seat bundle', public.library_seat_reserve(pg_temp.sid('o6')), 'reserved');
+select pg_temp.pay('o6');
+select pg_temp.expect('I2 fulfil it', public.library_seat_fulfil(pg_temp.sid('o6'), 2, 'lib-q1', now() - interval '1 minute', now() + interval '3 months', 50), 'created');
+insert into ids select 's6a', id from public.library_seats where order_id = pg_temp.sid('o6') and slot = 1;
+insert into ids select 's6b', id from public.library_seats where order_id = pg_temp.sid('o6') and slot = 2;
+select pg_temp.expect('I3 two holders, each with the seat''s points',
+  (public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s6a'), pg_temp.u(15)) ->> 'ok') || '/'
+  || (public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s6b'), pg_temp.u(16)) ->> 'ok') || '/' || pg_temp.seat_points(15) || '/' || pg_temp.seat_points(16),
+  'true/true/50/50');
+delete from auth.users where id in (pg_temp.u(15), pg_temp.u(16));
+select pg_temp.expect('I4 the deleted holders'' seats keep no pointer to their gone points',
+  (select count(*)::text from public.library_seats where order_id = pg_temp.sid('o6') and holder_user_id is null and points_lot_id is null), '2');
+select pg_temp.expect('I5 the seat is given again, not counted (its holder is gone)',
+  public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s6a'), pg_temp.u(2)) ->> 'counted', 'false');
+insert into public.account_deletion_requests (user_id, status) values (pg_temp.u(18), 'requested');
+select pg_temp.expect('I6 an account awaiting deletion is never named',
+  public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s6b'), pg_temp.u(18)) ->> 'error', 'not_eligible');
+update public.payment_orders
+   set metadata = metadata || jsonb_build_object('refund_job', jsonb_build_object('token', 'tok6', 'method', 'refund', 'state', 'processing', 'actor_id', pg_temp.u(12)))
+ where id = pg_temp.sid('o6');
+select pg_temp.expect('I7 the refund finishes after a holder was deleted',
+  public.finish_payment_refund(pg_temp.sid('o6'), 'tok6', 'refund') ->> 'done', 'true');
+select pg_temp.expect('I8 both seats closed, the order refunded',
+  (select count(*)::text from public.library_seats where order_id = pg_temp.sid('o6') and closed_reason = 'refund') || '/'
+  || (select status from public.payment_orders where id = pg_temp.sid('o6')), '2/refunded');
+
+-- M1: every change of holder in the period counts, suspended or not
+insert into ids select 'o7', pg_temp.firm_order('plan', 'firm-bundle-5', 1, null);
+select pg_temp.expect('I9 reserve', public.library_seat_reserve(pg_temp.sid('o7')), 'reserved');
+select pg_temp.pay('o7');
+select pg_temp.expect('I10 fulfil', public.library_seat_fulfil(pg_temp.sid('o7'), 1, 'lib-q1', now() - interval '1 minute', now() + interval '3 months', 50), 'created');
+insert into ids select 's7', id from public.library_seats where order_id = pg_temp.sid('o7');
+select pg_temp.expect('I11 the first holder is not a change', public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s7'), pg_temp.u(19)) ->> 'counted', 'false');
+update public.firm_members set status = 'suspended' where user_id = pg_temp.u(19);
+select pg_temp.expect('I12 suspending the holder does not make the change free',
+  public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s7'), pg_temp.u(20)) ->> 'replacements_left', '1');
+update public.firm_members set status = 'active' where user_id = pg_temp.u(19);
+select pg_temp.expect('I13 naming him again after re-activation counts too',
+  public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s7'), pg_temp.u(19)) ->> 'replacements_left', '0');
+update public.firm_members set status = 'suspended' where user_id = pg_temp.u(19);
+select pg_temp.expect('I14 a third change is refused', public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s7'), pg_temp.u(20)) ->> 'error', 'limit');
+update public.firm_members set status = 'removed' where user_id = pg_temp.u(19);
+select pg_temp.expect('I15 a removed holder does not free the seat for someone who held it before',
+  public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s7'), pg_temp.u(20)) ->> 'error', 'limit');
+select pg_temp.expect('I16 a removed holder frees it for someone new, not counted',
+  public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s7'), pg_temp.u(21)) ->> 'counted', 'false');
+
+-- M4: the firm account is offered as a holder on the seat screen
+select pg_temp.expect('I17 the overview offers the firm account',
+  (select m ->> 'eligible' from public.library_seats_overview('firm', pg_temp.sid('firm')) x, jsonb_array_elements(x -> 'members') m
+    where m ->> 'user_id' = pg_temp.u(1)::text), 'true');
+
+-- M3: a seat paid in gateway TEST mode stays with test accounts
+insert into public.test_accounts (user_id) values (pg_temp.u(17)) on conflict do nothing;
+insert into ids select 'o9', pg_temp.firm_order('plan', 'firm-bundle-5', 1, null);
+update public.payment_orders set metadata = metadata || '{"gateway_mode": "test"}'::jsonb where id = pg_temp.sid('o9');
+select pg_temp.expect('I18 reserve (test mode)', public.library_seat_reserve(pg_temp.sid('o9')), 'reserved');
+update public.payment_orders set status = 'paid', paid_at = now(), live = false where id = pg_temp.sid('o9');
+select pg_temp.expect('I19 fulfil (test mode)', public.library_seat_fulfil(pg_temp.sid('o9'), 1, 'lib-q1', now() - interval '1 minute', now() + interval '3 months', 50), 'created');
+insert into ids select 's9', id from public.library_seats where order_id = pg_temp.sid('o9');
+select pg_temp.expect('I20 a test-mode seat is never given to a real account',
+  public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s9'), pg_temp.u(2)) ->> 'error', 'not_eligible');
+select pg_temp.expect('I21 a test account may hold it', public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s9'), pg_temp.u(17)) ->> 'ok', 'true');
+update public.library_seats set holder_user_id = pg_temp.u(2) where id = pg_temp.sid('s9');
+select pg_temp.expect('I22 a test-mode seat never opens the library to a real account',
+  (select public.library_seat_active_for(pg_temp.u(2)))::text || '/' || cardinality(public.library_seat_plan_refs(pg_temp.u(2)))::text, 'false/0');
+update public.library_seats set holder_user_id = pg_temp.u(17) where id = pg_temp.sid('s9');
+select pg_temp.expect('I23 test-mode seats are not positions (only the running live bundle seat is)',
+  public.library_seats_held('firm', pg_temp.sid('firm'))::text, '1');
+
+-- Lows: a seat that has not started is not a position; a renewal carries its holder
+insert into ids select 'o10', pg_temp.firm_order('plan', 'firm-bundle-5', 1, null);
+select pg_temp.expect('I24 reserve the renewal', public.library_seat_reserve(pg_temp.sid('o10')), 'reserved');
+select pg_temp.pay('o10');
+select pg_temp.expect('I25 fulfil the renewal after the running period',
+  public.library_seat_fulfil(pg_temp.sid('o10'), 1, 'lib-q1', (select ends_at from public.library_seats where id = pg_temp.sid('s7')),
+                             (select ends_at + interval '3 months' from public.library_seats where id = pg_temp.sid('s7')), 50), 'created');
+insert into ids select 's10', id from public.library_seats where order_id = pg_temp.sid('o10');
+select pg_temp.expect('I26 the upcoming seat is not a position yet', public.library_seats_held('firm', pg_temp.sid('firm'))::text, '1');
+select pg_temp.expect('I27 the renewal carries the current holder forward, with its points',
+  (select holder_user_id::text from public.library_seats where id = pg_temp.sid('s10')) || '/'
+  || (select count(*)::text from public.points_lots l join public.library_seats s on s.points_lot_id = l.id
+       where s.id = pg_temp.sid('s10') and l.user_id = pg_temp.u(21) and l.points_total = 50),
+  pg_temp.u(21)::text || '/1');
+select pg_temp.expect('I27b the renewal takes the place of the seat it renews', (select position::text from public.library_seats where id = pg_temp.sid('s10')), '1');
+select pg_temp.expect('I28 he still reads by the running seat', (select public.library_seat_active_for(pg_temp.u(21)))::text, 'true');
+insert into ids select 'o11', pg_temp.firm_order('seats', 'library-seats', 1, 2);
+select pg_temp.expect('I29 extra seat reserve', public.library_seat_reserve(pg_temp.sid('o11')), 'reserved');
+select pg_temp.pay('o11');
+select pg_temp.expect('I30 extra seat fulfil', public.library_seat_fulfil(pg_temp.sid('o11'), null, 'lib-annual', now() - interval '1 minute', now() + interval '12 months', 300), 'created');
+insert into ids select 's11', id from public.library_seats where order_id = pg_temp.sid('o11');
+select pg_temp.expect('I31 a person holds one seat of the entity at a time',
+  public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s11'), pg_temp.u(21)) ->> 'error', 'already_holds');
+select pg_temp.expect('I32 the manager may name the current holder on the next period himself',
+  (public.library_seat_withdraw(pg_temp.u(1), pg_temp.sid('s10')) ->> 'ok') || '/' || (public.library_seat_assign(pg_temp.u(1), pg_temp.sid('s10'), pg_temp.u(21)) ->> 'ok'),
+  'true/true');
+
 -- ── no session reaches any of it ──
 do $$
 begin
   if has_function_privilege('authenticated', 'public.library_seat_assign(uuid,uuid,uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.library_seat_active_for(uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.library_seat_holder_gone(text,uuid,uuid)', 'EXECUTE')
      or has_table_privilege('authenticated', 'public.library_seats', 'SELECT') then
     raise exception 'H1 FAIL: a session reaches the seats';
   end if;
