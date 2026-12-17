@@ -1,3 +1,4 @@
+import { previousLicenceLineAr } from "@/lib/licence/licenceChange";
 import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { requireStaff } from "@/lib/access-control";
@@ -202,6 +203,8 @@ export async function GET(request: NextRequest) {
         licencePhotoOnFile: licencePhoto,
         // l19 review (pay S1): the date the admin may correct on this screen
         license_expiry: (lp.license_expiry as string | null) ?? null,
+        // Owner v9, rule ح٥: the number he was approved with before he changed it
+        previousLicence: previousLicenceLineAr(lp.metadata),
       };
     }),
     // Provider profiles (notary, arbitrator, bailiff)
