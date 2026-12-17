@@ -155,7 +155,7 @@ test("M2/l23: /founder has no separate founder band; the hero meter's seat line 
 test("L4: the counter settings leave GET /api/v1/admin/settings only for who may edit them", () => {
   for (const key of ["library_counter", "founder_counter"]) {
     assert.equal(adminSettingVisible(key, "super_admin"), true, key);
-    for (const role of ["partner_ops", "operations", "auditor", null, undefined]) assert.equal(adminSettingVisible(key, role), false, `${key} ${String(role)}`);
+    for (const role of ["partner_ops", "operations", "auditor", null, undefined] as const) assert.equal(adminSettingVisible(key, role), false, `${key} ${String(role)}`);
   }
   const given = toStaffAccess("operations", ["settings.write"], []);
   assert.equal(adminSettingVisible("library_counter", given), true, "given «الإعدادات» by name");
