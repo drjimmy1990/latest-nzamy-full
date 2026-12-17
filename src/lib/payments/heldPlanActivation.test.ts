@@ -18,6 +18,7 @@ import { LICENCE_PENDING_REASON, LICENCE_PENDING_SENTENCE_AR } from "./fulfillDe
 import { licenceHoldFor, settleHeldPlansOfFirmMembers, settleHeldPlansOnVerification, type HeldPlanDeps } from "./heldPlanActivation.ts";
 import { paymentResultView } from "./resultView.ts";
 import { PAYABLE_ITEMS } from "./catalog.ts";
+import { REFUND_WAITS_REPLY, waitingRefundReason } from "../admin/refundWaiting.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const PAID_AT = new Date("2026-11-27T08:00:00.000Z");
@@ -175,17 +176,18 @@ function settleDb(over?: FakeHandler) {
 function settleDeps(admin: HeldPlanDeps["admin"], refund?: HeldPlanDeps["refund"]) {
   const notices: string[] = [];
   const admins: string[] = [];
+  const adminBodies: string[] = [];
   const refunds: string[] = [];
   const d: HeldPlanDeps = {
     admin,
     ranks: RANKS,
     grantLibrary: (async () => ({ ok: true, endsAt: APPROVED_AT.toISOString() })) as GrantLibraryFn,
     notify: async (n) => { notices.push(n.title); },
-    notifyAdmins: async (n) => { admins.push(n.title); },
+    notifyAdmins: async (n) => { admins.push(n.title); adminBodies.push(n.body); },
     refund: refund ?? (async (id) => { refunds.push(id); return { status: 200, body: { refunded: true } }; }),
     now: () => APPROVED_AT,
   };
-  return { d, notices, admins, refunds };
+  return { d, notices, admins, adminBodies, refunds };
 }
 
 test("٢٣٩ approve: the held plan is granted keyed on the order, its period STARTS ON THE APPROVAL DAY; the flag cleared; the payer told", async () => {
@@ -258,6 +260,18 @@ test("٢٣٩ reject: the full refund (marks merged first); a refund that cannot 
   const no = settleDeps(off.client, async () => ({ status: 503, body: { error: "البوابة متوقفة" } }));
   assert.deepEqual(await settleHeldPlansOnVerification(no.d, USER, "reject"), { activated: [], refunded: [], review: [ORDER] });
   assert.equal(no.admins.length, 1);
+});
+
+test("release 30 (owner v9 ح٢١): a team member's rejection leaves the order marked, waiting, with one alert and no word of a refund to the buyer", async () => {
+  const { client, log } = settleDb();
+  const s = settleDeps(client, async () => REFUND_WAITS_REPLY);
+  assert.deepEqual(await settleHeldPlansOnVerification(s.d, USER, "reject"), { activated: [], refunded: [], review: [ORDER] });
+  const marks = (rpcs(log, "merge_payment_order_metadata")[0].payload as { p_patch: Record<string, unknown> }).p_patch;
+  assert.equal(waitingRefundReason({ status: "paid", metadata: marks }), "licence_rejected", "the super admin's list shows it");
+  assert.equal(rpcs(log, "claim_payment_refund").length, 0);
+  assert.equal(s.admins.length, 1);
+  assert.match(s.adminBodies[0], /ينتظر تنفيذ المشرف الرئيسي/);
+  assert.equal(s.notices.length, 0);
 });
 
 // ── l19, owner ٢٤٢: approving a firm releases its member lawyers' held plans ──
@@ -364,8 +378,8 @@ test("source contract: fulfilment wires the hold; the admin decision (lawyer AND
   const wrapper = readFileSync(join(ROOT, "src", "lib", "payments", "fulfillOrder.ts"), "utf8");
   assert.match(wrapper, /licenceHold: \(userId, item\) => licenceHoldFor\(admin, userId, item\),/);
   const route = readFileSync(join(ROOT, "src", "app", "api", "v1", "admin", "verifications", "[id]", "route.ts"), "utf8");
-  // l21 fixer (money M1): + autoRefund, via and the partner_ops refund monitor
-  assert.match(route, /updatedType === "lawyer" \|\| updatedType === "firm"\s*\? await settleHeldPlansAfterDecision\(adminClient, gate\.userId, userId, action === "approve" \? "approve" : "reject", true, "own", refundMonitor\)/);
+  // l21: + autoRefund, via; release 30 (owner v9 ح٢١): + whether the refund waits for the super admin
+  assert.match(route, /updatedType === "lawyer" \|\| updatedType === "firm"\s*\? await settleHeldPlansAfterDecision\(adminClient, gate\.userId, userId, action === "approve" \? "approve" : "reject", true, "own", refundWaits\)/);
   const approve = readFileSync(join(ROOT, "src", "lib", "lawyerSignup", "approve.ts"), "utf8");
   assert.match(approve, /await settleHeldPlansAfterDecision\(svc, userId, userId, "approve", false\);/);
   // l18 review: fulfilment's late release has no admin either — no refund under the buyer's id
@@ -375,6 +389,6 @@ test("source contract: fulfilment wires the hold; the admin decision (lawyer AND
   const billing = readFileSync(join(ROOT, "src", "app", "dashboard", "billing", "page.tsx"), "utf8");
   assert.match(billing, /supabase\.rpc\("my_licence_held_orders"\)/);
   // l19 (٢٤٢): a firm APPROVAL also settles its members (never a rejection), keyed on the firm row just updated
-  assert.match(route, /updatedType === "firm" && action === "approve" && updatedFirmId\s*\? await settleFirmMembersHeldPlansAfterApproval\(adminClient, gate\.userId, updatedFirmId, userId, refundMonitor\)/);
-  assert.match(server, /settleHeldPlansAfterDecision\(admin, actorId, memberId, "approve", true, "firm", monitored\)/);
+  assert.match(route, /updatedType === "firm" && action === "approve" && updatedFirmId\s*\? await settleFirmMembersHeldPlansAfterApproval\(adminClient, gate\.userId, updatedFirmId, userId, refundWaits\)/);
+  assert.match(server, /settleHeldPlansAfterDecision\(admin, actorId, memberId, "approve", true, "firm", refundWaits\)/);
 });

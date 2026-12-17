@@ -7,6 +7,7 @@ import { REFUND_NOTICE_AR, refundOrderWith } from "@/lib/payments/refundCore";
 import { recordNotification } from "@/lib/notify";
 import { notifySuperAdminsOfPartnerAction } from "@/lib/auth/partnerOpsNotice";
 import { notifiesSuperAdmins } from "@/lib/auth/partnerOpsNoticeText";
+import { waitingRefundReason } from "@/lib/admin/refundWaiting";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const gate = await requireStaff("payments.refund");
@@ -17,6 +18,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   try {
     const admin = await createServiceClient();
+    // release 30: the one-click button of a refund a licence decision left waiting.
+    // The order must still be waiting — the licence may have been approved since.
+    if ((body as { waiting?: unknown }).waiting === true) {
+      const { data, error } = await admin.from("payment_orders").select("status,metadata").eq("id", id).maybeSingle();
+      if (error) return NextResponse.json({ error: "الاسترداد غير متاح مؤقتاً" }, { status: 503 });
+      if (!data || waitingRefundReason(data) === null) return NextResponse.json({ error: "تغيّرت حالة هذه العملية ولم تعد بانتظار الاسترداد. حدّث الصفحة." }, { status: 409 });
+    }
     const result = await refundOrderWith({ admin,
       gateway: async () => { const cfg = await getMoyasarConfig(); return cfg.enabled ? createMoyasarClient(cfg) : null; },
       syncTier: async (userId, tier) => { await admin.auth.admin.updateUserById(userId, { user_metadata: { tier } }); },

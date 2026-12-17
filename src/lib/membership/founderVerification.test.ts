@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { settleFounderSeatOnVerification, type FounderVerificationDeps } from "./founderVerification.ts";
 import { fakeDb, has, type FakeHandler, type FakeQuery } from "../payments/fakeDb.test-helper.ts";
+import { REFUND_WAITS_REPLY } from "../admin/refundWaiting.ts";
 
 const USER = "00000000-0000-0000-0000-0000000000a1";
 const ORDER = "00000000-0000-0000-0000-0000000000b1";
@@ -105,6 +106,7 @@ test("reject: a refund that cannot run (gateway off, a 409, a throw) leaves the 
   const replies = [
     { status: 503, body: { error: "تعذّر إتمام الاسترداد مؤقتاً، حاول مرة أخرى" } },
     { status: 409, body: { error: "هذه العملية غير متاحة للاسترداد" } },
+    REFUND_WAITS_REPLY, // release 30 (owner v9 ح٢١): a team member decided; the super admin refunds
     new Error("network"),
   ];
   for (const reply of replies) {
@@ -130,6 +132,6 @@ test("the wiring: the admin route settles the seat for a lawyer only; the instan
   const approve = readFileSync(join(import.meta.dirname, "../lawyerSignup/approve.ts"), "utf8");
   assert.match(approve, /settleFounderSeatAfterDecision\(svc, userId, userId, "approve"\)/);
   const server = readFileSync(join(import.meta.dirname, "founderVerificationServer.ts"), "utf8");
-  // l21 fixer (money M1): + the monitor option — a partner_ops decision refunds on the monitored path
-  assert.match(server, /refundOrderWith\([\s\S]*orderId,\s*actorId,\s*true,\s*monitored \? \{ monitored \} : \{\},?\s*\)/, "the full refund, confirmed, as the deciding admin");
+  // owner v9 ح٢١ (release 30): the super admin's decision refunds; any other member's waits for him
+  assert.match(server, /if \(refundWaits\) return Promise\.resolve\(REFUND_WAITS_REPLY\);\s*return refundOrderWith\([\s\S]*orderId,\s*actorId,\s*true,?\s*\)/, "the full refund, confirmed, as the deciding admin");
 });
