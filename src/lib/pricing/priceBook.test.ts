@@ -86,6 +86,9 @@ test("owner package 30 Oct 2026 (٢٩٩–٣٠٢): the book holds the revised do
     "topup-10000": { once: 10000 },
     // P3: the lawyer founder membership, one payment of 2,996 before VAT
     "lawyer-founder-2026": { once: 2996 },
+    // owner v9, 16 Dec 2026 (file 10 §2–3): the client and company founder plans
+    "client-founder-2026": { yearly: 296 },
+    "business-founder-2026": { yearly: 21096 },
     // l28 Track O: no listed billing — its 150 / 300 live in stagePrices (lawsOfferCheckout.test.ts)
     "laws-offer": {},
   };

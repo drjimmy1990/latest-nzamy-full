@@ -16,6 +16,7 @@ import {
   CONSULTANT_CHECK_FAILED_AR,
   CONSULTANT_PLAN_REFUSED_AR,
   CONSULTANT_REFUSED_PLAN_IDS,
+  FOUNDER_CLOSED_AR,
   NOT_FOR_SALE_AR,
   UNKNOWN_ITEM_AR,
 } from "@/lib/payments/checkoutCore";
@@ -41,16 +42,19 @@ import { readVatRegistered } from "@/lib/payments/vatStatus";
 import { couponsAvailable } from "@/lib/payments/couponServer";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
 import { annualTopupDiscountLabelAr, readTopupTerms, type TopupTerms } from "@/lib/payments/annualTopupDiscount";
-import { bookEntry, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
+import { bookEntry, isFounderPlan, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
 import { readUpgrade, upgradeCreditLineAr } from "@/lib/payments/upgradeProration";
 import {
   founderDiscountApplies,
   founderDiscountBps,
   founderDiscountHalalas,
   founderDiscountLabelAr,
-  isActiveFounder,
+  founderDiscountDue,
 } from "@/lib/payments/founderDiscount";
 import { FOUNDER_TERMS_VERSION } from "@/lib/founder/founderTerms";
+import { isFounderPlanCampaignId } from "@/lib/membership/founderCampaigns";
+import { founderPlanCheckoutOpen, readFounderPlanSeats } from "@/lib/membership/founderPlanSale";
+import { checkoutCarry } from "@/lib/payments/checkoutCarry";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
 import { libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, GATED_LIBRARY_PLAN_REFS } from "@/lib/library/pointsGate";
@@ -90,6 +94,9 @@ import {
  *   - S6b: the founder membership also gets the Turnstile widget
  *     (captchaRequired); the checkout route verifies its token before the
  *     seat is reserved. Every other item: no widget, unchanged.
+ *   - Owner v9 (16 Dec 2026): the client and company founder plans get the
+ *     widget too, no coupon field, and — while their own campaign is closed,
+ *     paused or over, or its SQL has not run — «باب الاشتراك مغلق حاليًا».
  */
 
 export const dynamic = "force-dynamic";
@@ -155,7 +162,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // (12-11): the form writes an accepted code here and takes a removed or
   // used one out (checkoutCouponUrl.ts), so a refresh keeps the box as it was.
   const initialCoupon = normalizeCouponCode(typeof sp.coupon === "string" ? sp.coupon : null);
-  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}`;
+  // Owner v9 (16 Dec 2026, file 10 §4): the campaign's name and the page he came from, kept through the sign-in redirect
+  const carry = checkoutCarry(sp);
+  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}${carry.query}`;
 
   const supabase = await createClient();
   const {
@@ -211,6 +220,13 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     lawsOfferStage = gate.stage;
   }
   if (profile && !buyerAllowed(item, userType)) return <Notice title={AUDIENCE_REFUSED_AR} />;
+  // Owner v9 (16 Dec 2026): a founder plan's own sale, as the POST reads it
+  // (checkoutCore step 2f). A failed read shows the form: the POST refuses.
+  if (isFounderPlan(item) && isFounderPlanCampaignId(item.founderCampaign)) {
+    const sale = await readFounderPlanSeats(await createServiceClient());
+    const closed = sale.ok ? !founderPlanCheckoutOpen(sale.seats[item.founderCampaign].state) : sale.missing;
+    if (closed) return <Notice title={FOUNDER_CLOSED_AR} action={carry.returnTo ? { href: carry.returnTo, label: "العودة إلى صفحة العرض" } : null} />;
+  }
   // l16 (A-16 / A-17): an independent consultant is refused the office plans
   // before the card form loads — the POST's rule (checkoutCore step 2c), and a
   // failed read refuses too (fail-closed), never a guess.
@@ -326,7 +342,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   if (priced.ok && !lawsOfferStage && founderDiscountApplies(item.kind)) {
     try {
       const svc = await createServiceClient();
-      if ((await isActiveFounder(svc, user.id, new Date())) === true) {
+      if (!isFounderPlan(item) && (await founderDiscountDue(svc, user.id, item.kind, new Date())) === true) {
         // the founder_topup_discount_bps rate, within founder_topup_discount_expires (l8: the membership year).
         // l9 (register 14 items 29 / 32): top-ups AND plans / library; off the LISTED price, and only when it
         // saves more than a running launch price — never both (checkoutCore 3c does the same)
@@ -378,7 +394,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
 
   let couponsReady = false;
   // no coupon ever applies to a point top-up or the founder membership (couponFieldShown)
-  if (item.kind !== "topup" && item.kind !== "membership") {
+  if (item.kind !== "topup" && item.kind !== "membership" && !isFounderPlan(item)) {
     try {
       couponsReady = await couponsAvailable(await createServiceClient());
     } catch {
@@ -490,7 +506,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             couponsEnabled={couponFieldShown(item, couponsReady)}
             initialCoupon={couponFieldShown(item, couponsReady) ? initialCoupon : null}
             founderTermsVersion={item.kind === "membership" ? FOUNDER_TERMS_VERSION : null}
-            captchaRequired={item.kind === "membership"}
+            captchaRequired={item.kind === "membership" || isFounderPlan(item)}
             refusedAr={upgradeRefusal}
             freeActivationNotes={{ trial: trialNote, code: freeCodeNote }}
           />
@@ -508,6 +524,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             سياسة الاسترداد
           </Link>
         </p>
+        {carry.returnTo ? (
+          <Link href={carry.returnTo} className="mt-4 inline-flex min-h-[44px] items-center text-sm font-bold text-[#0B3D2E] underline underline-offset-4 dark:text-[#C8A762]">
+            العودة إلى الصفحة السابقة
+          </Link>
+        ) : null}
         </HideWhenActivated>
         </CheckoutActivationProvider>
       </section>

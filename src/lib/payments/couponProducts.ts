@@ -1,4 +1,4 @@
-import { isOnSale, PRICE_BOOK } from "../pricing/priceBook.ts";
+import { isFounderPlan, isOnSale, PRICE_BOOK } from "../pricing/priceBook.ts";
 
 /**
  * couponProducts.ts — the products a discount code is for (L-28 / L-30).
@@ -13,7 +13,7 @@ import { isOnSale, PRICE_BOOK } from "../pricing/priceBook.ts";
  * Gift codes (free plan, points, library days) have no lists and are untouched.
  */
 export const couponProducts = Object.values(PRICE_BOOK).filter(item =>
-  (item.kind === "plan" || item.kind === "library") && isOnSale(item) && !item.stagePrices);
+  (item.kind === "plan" || item.kind === "library") && isOnSale(item) && !item.stagePrices && !isFounderPlan(item));
 export const SERVICES_SCOPE = "kind:service";
 export const SERVICES_LABEL_AR = "الخدمات الفردية";
 export const SERVICE_CAP_AR = "لا يمكن اختيار الخدمات مع سقف خصم ١٠٠٪. عدّل النطاق أو قيمة الخصم.";

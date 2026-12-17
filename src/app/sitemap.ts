@@ -58,6 +58,9 @@ const publicRoutes: SitemapRoute[] = [
   // The founder-lawyer campaign page (owner package 17 Nov 2026). Its terms
   // page joins only once published: until then it is noindex.
   { url: "/founder" },
+  // Release 30 (owner v9, 16 Dec 2026): the client and the company founder plans.
+  { url: "/founder/client" },
+  { url: "/founder/business" },
   ...(FOUNDER_TERMS_PUBLISHED
     ? [{ url: "/founder-terms" }]
     : []),

@@ -53,6 +53,7 @@ import { CURRENT_TERMS_VERSION } from "@/lib/legal/termsVersion";
 import { recordTermsAcceptance } from "@/lib/legal/termsAcceptanceClient";
 import { getPlanList, type AudienceTab } from "@/constants/pricingData";
 import { resolveRequestedPlan } from "@/lib/pricing/planRequest";
+import { FOUNDER_PLAN_CARDS, founderPlanFromNext } from "@/lib/pricing/founderPlanCards";
 import { pendingBillingOrNull, savePendingPlanChoice, sessionStorageOrNull } from "@/lib/pricing/pendingPlan";
 // Batch l15: a new account confirms its mobile by WhatsApp before anything else.
 import { phoneOtpRequiredNow } from "@/lib/phoneOtp/phoneOtpClient";
@@ -323,6 +324,14 @@ export default function RegisterClientPage() {
                 </div>
               )}
 
+              {/* Release 30 (owner v9, 16 Dec 2026): he came from a founder plan's page — kept unless he picks another card here */}
+              {step === "plans" && founderPlanFromNext(handoffNext) && (
+                <p role="status" className="mb-4 rounded-xl border border-[#C8A762]/50 bg-[#C8A762]/10 px-4 py-3 text-sm font-bold leading-relaxed text-ink">
+                  {isAr
+                    ? `اخترت «${FOUNDER_PLAN_CARDS[founderPlanFromNext(handoffNext)!].titleAr}»، وتُكمل شراءها بعد إنشاء حسابك. اختيار باقة أخرى هنا يحل محلها.`
+                    : "Your founder plan is kept: you complete the purchase once your account exists. Picking another plan here replaces it."}
+                </p>
+              )}
               {/* Step content */}
               <AnimatePresence mode="wait">
                 {step === 1 && (

@@ -89,7 +89,7 @@ export async function GET(request: Request) {
         ? admin.from("library_trial_coupon_redemptions").select("granted_ends_at").eq("user_id", user.id).eq("campaign_id", campaign.id).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
       admin.from("library_access_grants").select("id").eq("user_id", user.id).gt("ends_at", now.toISOString()).is("revoked_at", null).limit(1),
-      admin.from("founder_seats").select("id").eq("user_id", user.id).in("status", ["reserved", "pending_verification", "active"]).limit(1),
+      admin.from("founder_seats").select("id").eq("user_id", user.id).eq("campaign_id", "founder-2026").in("status", ["reserved", "pending_verification", "active"]).limit(1),
       wantsGate ? readLawsOfferGate(admin, user.id).catch(() => null) : Promise.resolve(null),
     ]);
     if (profile.error || lawyer.error || redemption.error || grants.error) {

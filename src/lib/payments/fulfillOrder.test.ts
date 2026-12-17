@@ -87,7 +87,8 @@ test("grantPurchase keys every grant on the order", () => {
   assert.match(plan, /if \(decision\.keepExisting\) return \{ ok: true, alreadyEntitled: true \}/);
   assert.match(plan, /p_order: order\.id,/);
   assert.match(plan, /p_user: order\.user_id,/);
-  assert.match(plan, /p_plan_id: item\.id,/);
+  // release 30 (owner v9, 16 Dec 2026): a founder plan grants the plan it sells, under that plan's own id
+  assert.match(plan, /p_plan_id: grantedPlanId\(item\),/);
   assert.match(plan, /p_tier: tier,/);
   assert.match(plan, /p_billing: order\.billing,/);
   assert.match(plan, /p_period_start: window\.start\.toISOString\(\),/);

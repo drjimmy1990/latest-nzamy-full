@@ -134,6 +134,18 @@
  *       founder_release_order RPC). Best-effort: a failure is logged and the
  *       reply is unchanged (the sweep's founder_release_expired catches it).
  *       A refusal answer reserved nothing, so it releases nothing.
+ *
+ * A FOUNDER PLAN (owner v9, 16 Dec 2026 — client-founder-2026 and
+ * business-founder-2026, kind "plan" with `founderCampaign`) takes the plan's
+ * path above plus the seat's:
+ *   0b / 0d apply (no coupon; Turnstile). 0 and 0c do not: its sale is its own
+ *       campaign setting, and it has no separate terms document.
+ *   2f. founder_plan_seats() (20270119_10): closed, not started, ended or
+ *       paused → 410 before any order; the function missing (the SQL has not
+ *       run) → the same 410; any other error → 503. «full» goes on: only the
+ *       database knows whether the last hold is this buyer's own (5b).
+ *   3a  compares against the plan it ACTIVATES (grantedPlanId).
+ *   5b / 5c as above; 'not_eligible' (the account type changed) → 403.
  * A missing B1 table (isMissingPaymentsObject) → 503 with the Arabic copy,
  * logged once; never 500.
  *
@@ -143,7 +155,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MoyasarClient } from "./moyasarClient.ts";
-import { buyerAllowed, PAYABLE_ITEMS, quote, quoteLawsOffer, resolveItem, type Billing, type PayableItem } from "./catalog.ts";
+import { buyerAllowed, grantedPlanId, PAYABLE_ITEMS, quote, quoteLawsOffer, resolveItem, type Billing, type PayableItem } from "./catalog.ts";
 import { LAWS_OFFER_ITEM_ID, isPaidStage, type LawsOfferPaidStage } from "../campaigns/lawsOfferStage.ts";
 import {
   LAWS_OFFER_CODES,
@@ -200,14 +212,16 @@ import {
   founderDiscountBps,
   founderDiscountHalalas,
   founderDiscountMetadata,
-  isActiveFounder,
+  founderDiscountDue,
 } from "./founderDiscount.ts";
 import type { TopupGrantMeta } from "./topupBonus.ts";
 import { ANNUAL_TOPUP_DISCOUNT_FAILED_AR, annualTopupDiscountMetadata, readTopupTerms } from "./annualTopupDiscount.ts";
 import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, type CouponAttemptBudget } from "./couponAttempts.ts";
-import type { BookEntry } from "../pricing/priceBook.ts";
+import { isFounderPlan, type BookEntry } from "../pricing/priceBook.ts";
 import { FOUNDER_MEMBERSHIP_ON_SALE } from "../pricing/campaigns.ts";
+import { isFounderPlanCampaignId } from "../membership/founderCampaigns.ts";
+import { founderPlanCheckoutOpen, readFounderPlanSeats } from "../membership/founderPlanSale.ts";
 import { checkFounderConsent, type FounderConsent, type FounderTermsState } from "./founderConsent.ts";
 import { CHECKOUT_CAPTCHA_CODE, CHECKOUT_CAPTCHA_REFUSED_AR } from "./checkoutCaptcha.ts";
 import type { Attribution } from "../attribution/utmAttribution.ts";
@@ -262,6 +276,8 @@ const SEAT_REFUSALS: Readonly<Record<string, { status: 403 | 409 | 410; error: s
   full: { status: 409, error: FOUNDER_FULL_AR },
   closed: { status: 410, error: FOUNDER_CLOSED_AR },
   paused: { status: 410, error: FOUNDER_CLOSED_AR },
+  // owner v9: a founder plan's seat is for its own account type (20270119_10)
+  not_eligible: { status: 403, error: AUDIENCE_REFUSED_AR },
 };
 
 export interface CheckoutDeps {
@@ -527,6 +543,14 @@ async function reserveSeat(deps: CheckoutDeps, userId: string, orderId: string):
   return fail(503, CHECKOUT_FAILED_AR);
 }
 
+/** Step 2f — null when a founder plan's own sale lets the checkout go on, else the reply. */
+async function founderPlanSaleRefusal(admin: SupabaseClient, campaignId: string | undefined): Promise<CheckoutReply | null> {
+  if (!isFounderPlanCampaignId(campaignId)) return fail(410, FOUNDER_CLOSED_AR);
+  const read = await readFounderPlanSeats(admin);
+  if (read.ok) return founderPlanCheckoutOpen(read.seats[campaignId].state) ? null : fail(410, FOUNDER_CLOSED_AR);
+  return read.missing ? fail(410, FOUNDER_CLOSED_AR) : fail(503, CHECKOUT_FAILED_AR);
+}
+
 export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput): Promise<CheckoutReply> {
   const { admin, client } = deps;
   const { user } = input;
@@ -535,14 +559,20 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
 
   // 0 (P3). the founder membership: the sale switch, then no coupon, then the
   // terms consent (owner ١٦) — before any read
-  const isMembership = resolveItem(input.itemId, catalog)?.kind === "membership";
+  const asked = resolveItem(input.itemId, catalog);
+  const isMembership = asked?.kind === "membership";
+  // owner v9: a client or company founder plan — a plan that needs a seat
+  const founderPlan = isFounderPlan(asked);
+  const needsSeat = isMembership || founderPlan;
   let consentMeta: Record<string, string> | null = null;
-  if (isMembership) {
-    if (!(deps.onSale ?? FOUNDER_MEMBERSHIP_ON_SALE)) return fail(410, FOUNDER_CLOSED_AR);
+  if (needsSeat) {
+    if (isMembership && !(deps.onSale ?? FOUNDER_MEMBERSHIP_ON_SALE)) return fail(410, FOUNDER_CLOSED_AR);
     if (input.couponCode) return fail(400, FOUNDER_NO_COUPON_AR);
-    const consent = checkFounderConsent(input.founderConsent, deps.now?.() ?? new Date(), deps.founderTerms);
-    if (!consent.ok) return fail(consent.status, consent.error);
-    consentMeta = consent.metadata;
+    if (isMembership) {
+      const consent = checkFounderConsent(input.founderConsent, deps.now?.() ?? new Date(), deps.founderTerms);
+      if (!consent.ok) return fail(consent.status, consent.error);
+      consentMeta = consent.metadata;
+    }
     // 0d (S6b). the Turnstile check — before any read, so a refusal writes nothing
     if (deps.verifyHuman) {
       let human = false;
@@ -722,6 +752,12 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     }
   }
 
+  // 2f (owner v9). a founder plan's own sale, before any price or write
+  if (founderPlan) {
+    const refused = await founderPlanSaleRefusal(admin, known.founderCampaign);
+    if (refused) return refused;
+  }
+
   // 2e — removed (D2, owner decisions of 2026-12-11, 1 and 2 —
   // alreadyEntitled.ts). A library pass of ANY length (shorter, the same or
   // longer) is sold while a library grant runs, with no 7-day condition; it
@@ -753,7 +789,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     if (held.kind === "refused") return fail(409, held.error);
     // D2 + decision 3 (2026-12-08): the same plan a code, the admin or an
     // invite granted (no order bought it), more than 7 days from its end
-    const grantedHeld = grantedPlanHeld(heldPlans.rows, { id: q.item.id, tier: q.item.tier }, deps.ranks, now);
+    const grantedHeld = grantedPlanHeld(heldPlans.rows, { id: grantedPlanId(q.item), tier: q.item.tier }, deps.ranks, now);
     if (grantedHeld) return alreadyEntitledReply(alreadyEntitledPlanAr(grantedHeld.endsAt));
     if (held.kind === "credit") {
       if (input.couponCode) return fail(400, UPGRADE_NO_COUPON_AR);
@@ -806,8 +842,10 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // it is what the buyer already paid — and still comes off after.
   let founderMeta: Record<string, unknown> | null = null;
   let founderQuote: { listNet: number; founderDiscount: number } | null = null;
-  if (!lawsOfferStage && founderDiscountApplies(q.item.kind)) {
-    const founder = await isActiveFounder(admin, user.id, now);
+  // Owner v9 (16 Dec 2026): a client or company founder too, on top-ups and
+  // library passes (founderDiscountDue); never on a founder plan itself.
+  if (!lawsOfferStage && !founderPlan && founderDiscountApplies(q.item.kind)) {
+    const founder = await founderDiscountDue(admin, user.id, q.item.kind, now);
     if (founder === null) return fail(503, FOUNDER_DISCOUNT_FAILED_AR);
     if (founder) {
       // l7 (decision 4): the rate is the founder_topup_discount_bps setting (default 1500)
@@ -986,7 +1024,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   }
 
   // 5b (P3). the founder seat — reserved, or the order is closed before any intent
-  if (isMembership) {
+  if (needsSeat) {
     const refused = await reserveSeat(deps, user.id, orderId);
     if (refused) {
       await admin.from("payment_orders").update({ status: "cancelled" }).eq("id", orderId).eq("status", "created");
@@ -1023,7 +1061,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     console.error("[payments/checkout] Moyasar refused the intent:", orderId, intent.status, intent.type);
     // no client secret left the server: close the order so nothing waits on it
     await admin.from("payment_orders").update({ status: "cancelled" }).eq("id", orderId).eq("status", "created");
-    if (isMembership) await releaseSeat(deps, orderId);
+    if (needsSeat) await releaseSeat(deps, orderId);
     return fail(503, CHECKOUT_FAILED_AR);
   }
 
@@ -1038,7 +1076,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     console.error("[payments/checkout] saving the intent on the order failed:", orderId, stampErr?.code ?? "no row");
     await client.cancelIntent(intent.data.id);
     await admin.from("payment_orders").update({ status: "cancelled" }).eq("id", orderId).eq("status", "created");
-    if (isMembership) await releaseSeat(deps, orderId);
+    if (needsSeat) await releaseSeat(deps, orderId);
     return fail(503, CHECKOUT_FAILED_AR);
   }
 

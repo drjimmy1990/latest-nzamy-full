@@ -75,6 +75,7 @@ export async function POST(request: NextRequest) {
       .from("founder_seats")
       .select("user_id")
       .in("user_id", users.slice(i, i + ID_CHUNK))
+      .eq("campaign_id", "founder-2026")
       .in("status", ["active", "pending_verification"]);
     if (seatErr) {
       // fail closed for the upgrade nudges: nobody is told to upgrade on a guess
