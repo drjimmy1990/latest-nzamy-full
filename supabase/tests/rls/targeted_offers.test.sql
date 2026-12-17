@@ -39,7 +39,8 @@ begin
     if has_table_privilege(r, 'public.offer_targets', 'SELECT') or has_table_privilege(r, 'public.offer_targets', 'INSERT')
        or has_table_privilege(r, 'public.offer_targets', 'UPDATE') or has_table_privilege(r, 'public.offer_targets', 'DELETE')
        or has_function_privilege(r, 'public.offer_target_claim(uuid, uuid, timestamptz)', 'EXECUTE')
-       or has_function_privilege(r, 'public.offer_targeted_create(uuid, uuid[], jsonb, text, integer, uuid, text)', 'EXECUTE') then
+       or has_function_privilege(r, 'public.offer_targeted_create(uuid, uuid[], jsonb, text, integer, uuid, text, uuid)', 'EXECUTE')
+       or has_table_privilege(r, 'public.offer_target_requests', 'SELECT') or has_table_privilege(r, 'public.offer_target_requests', 'INSERT') then
       raise exception 'T1 FAIL: % can reach offer_targets or its functions', r;
     end if;
   end loop;
@@ -54,7 +55,7 @@ do $$
 declare o uuid; n int;
 begin
   o := public.offer_targeted_create('00000000-0000-0000-0000-0000000030a1', array['00000000-0000-0000-0000-0000000030b1']::uuid[],
-    jsonb_build_object('title', 'x', 'cta_label', 'y', 'cta_href', '/laws', 'ends_at', now() + interval '5 days'), 'none', null, null, 'اختبار القراءة');
+    jsonb_build_object('title', 'x', 'cta_label', 'y', 'cta_href', '/laws', 'ends_at', now() + interval '5 days'), 'none', null, null, 'اختبار القراءة', gen_random_uuid()) ->> 'id';
   grant select on public.offer_targets to authenticated;
   perform set_config('test.uid', '00000000-0000-0000-0000-0000000030b1', true);
   set local role authenticated;
@@ -73,7 +74,7 @@ begin
   o := public.offer_targeted_create('00000000-0000-0000-0000-0000000030a1',
     array['00000000-0000-0000-0000-0000000030b1', '00000000-0000-0000-0000-0000000030b2', '00000000-0000-0000-0000-0000000030b1']::uuid[],
     jsonb_build_object('title', 'أيام مكتبة', 'body', 'هدية', 'cta_label', 'استلم', 'cta_href', '/laws', 'ends_at', now() + interval '10 days'),
-    'library_days', 15, null, 'تعويض عن توقف');
+    'library_days', 15, null, 'تعويض عن توقف', gen_random_uuid()) ->> 'id';
   select count(*) into n from public.offer_targets where offer_id = o;
   if n <> 2 then raise exception 'T2 FAIL: % targets (want 2, the repeated one once)', n; end if;
   if not exists (select 1 from public.offers where id = o and audience_account_types = array['accounts']::text[] and status = 'active') then
@@ -122,7 +123,7 @@ declare o uuid; a jsonb; b jsonb; n int;
 begin
   o := public.offer_targeted_create('00000000-0000-0000-0000-0000000030a1', array['00000000-0000-0000-0000-0000000030b3']::uuid[],
     jsonb_build_object('title', 'نقاط', 'cta_label', 'استلم', 'cta_href', '/dashboard/billing', 'ends_at', now() + interval '3 days'),
-    'points', 40, null, 'شكر على الملاحظات');
+    'points', 40, null, 'شكر على الملاحظات', gen_random_uuid()) ->> 'id';
   begin
     perform public.offer_target_claim(o, '00000000-0000-0000-0000-0000000030b3', null);
     raise exception 'T3 FAIL: points were granted without an end';
@@ -144,18 +145,19 @@ declare
   s uuid := '00000000-0000-0000-0000-0000000030a1';
   before_offers int; after_offers int; i int := 0; q text;
   bad text[] := array[
-    $q$select public.offer_targeted_create($1, array['00000000-0000-0000-0000-0000000030a2']::uuid[], $3, 'points', 5, null, 'سبب كافٍ')$q$,       -- a staff account
-    $q$select public.offer_targeted_create($1, array['00000000-0000-0000-0000-00000000dead']::uuid[], $3, 'points', 5, null, 'سبب كافٍ')$q$,       -- no such account
-    $q$select public.offer_targeted_create($1, array[]::uuid[], $3, 'points', 5, null, 'سبب كافٍ')$q$,                                              -- nobody
-    $q$select public.offer_targeted_create($1, $2, $3, 'points', 100001, null, 'سبب كافٍ')$q$,
-    $q$select public.offer_targeted_create($1, $2, $3, 'library_days', 0, null, 'سبب كافٍ')$q$,
-    $q$select public.offer_targeted_create($1, $2, $3, 'wallet', 5, null, 'سبب كافٍ')$q$,
-    $q$select public.offer_targeted_create($1, $2, $3, 'coupon', null, null, 'سبب كافٍ')$q$,
-    $q$select public.offer_targeted_create($1, $2, $3, 'points', 5, null, '  ')$q$,                                                                  -- no reason
-    $q$select public.offer_targeted_create($1, $2, $3 || '{"ends_at": null}'::jsonb, 'points', 5, null, 'سبب كافٍ')$q$,
-    $q$select public.offer_targeted_create($1, $2, $3 || '{"ends_at": "2020-01-01"}'::jsonb, 'points', 5, null, 'سبب كافٍ')$q$,
-    $q$select public.offer_targeted_create($1, $2, $3 || '{"cta_href": "//evil.example"}'::jsonb, 'points', 5, null, 'سبب كافٍ')$q$,
-    $q$select public.offer_targeted_create(null, $2, $3, 'points', 5, null, 'سبب كافٍ') where $1 is not null$q$
+    $q$select public.offer_targeted_create($1, array['00000000-0000-0000-0000-0000000030a2']::uuid[], $3, 'points', 5, null, 'سبب كافٍ', gen_random_uuid())$q$,       -- a staff account
+    $q$select public.offer_targeted_create($1, array['00000000-0000-0000-0000-00000000dead']::uuid[], $3, 'points', 5, null, 'سبب كافٍ', gen_random_uuid())$q$,       -- no such account
+    $q$select public.offer_targeted_create($1, array[]::uuid[], $3, 'points', 5, null, 'سبب كافٍ', gen_random_uuid())$q$,                                              -- nobody
+    $q$select public.offer_targeted_create($1, $2, $3, 'points', 100001, null, 'سبب كافٍ', gen_random_uuid())$q$,
+    $q$select public.offer_targeted_create($1, $2, $3, 'library_days', 0, null, 'سبب كافٍ', gen_random_uuid())$q$,
+    $q$select public.offer_targeted_create($1, $2, $3, 'wallet', 5, null, 'سبب كافٍ', gen_random_uuid())$q$,
+    $q$select public.offer_targeted_create($1, $2, $3, 'coupon', null, null, 'سبب كافٍ', gen_random_uuid())$q$,
+    $q$select public.offer_targeted_create($1, $2, $3, 'points', 5, null, '  ', gen_random_uuid())$q$,                                                                  -- no reason
+    $q$select public.offer_targeted_create($1, $2, $3 || '{"ends_at": null}'::jsonb, 'points', 5, null, 'سبب كافٍ', gen_random_uuid())$q$,
+    $q$select public.offer_targeted_create($1, $2, $3 || '{"ends_at": "2020-01-01"}'::jsonb, 'points', 5, null, 'سبب كافٍ', gen_random_uuid())$q$,
+    $q$select public.offer_targeted_create($1, $2, $3 || '{"cta_href": "//evil.example"}'::jsonb, 'points', 5, null, 'سبب كافٍ', gen_random_uuid())$q$,
+    $q$select public.offer_targeted_create(null, $2, $3, 'points', 5, null, 'سبب كافٍ', gen_random_uuid()) where $1 is not null$q$,
+    $q$select public.offer_targeted_create($1, $2, $3, 'points', 5, null, 'سبب كافٍ', null)$q$                                                      -- no request id
   ];
 begin
   select count(*) into before_offers from public.offers;
@@ -196,4 +198,60 @@ begin
   end loop;
   insert into public.offers (title, cta_label, cta_href, audience_account_types) values ('x', 'y', '/z', array['provider', 'micro', 'government', 'ngo']);
   raise notice 'T5 PASS';
+end $$;
+
+-- T6 the form's request id: the same request again returns the first offer and creates nothing
+do $$
+declare
+  rq uuid := gen_random_uuid();
+  ok jsonb := jsonb_build_object('title', 'مكرر', 'cta_label', 'استلم', 'cta_href', '/laws', 'ends_at', now() + interval '3 days');
+  a jsonb; b jsonb; n_offers int; n_targets int; n_audit int;
+begin
+  a := public.offer_targeted_create('00000000-0000-0000-0000-0000000030a1', array['00000000-0000-0000-0000-0000000030b2']::uuid[], ok, 'points', 7, null, 'طلب مكرر', rq);
+  select count(*) into n_offers from public.offers;
+  select count(*) into n_targets from public.offer_targets;
+  select count(*) into n_audit from public.admin_audit_events where action = 'targeted_offer_created';
+  b := public.offer_targeted_create('00000000-0000-0000-0000-0000000030a1', array['00000000-0000-0000-0000-0000000030b2']::uuid[], ok, 'points', 7, null, 'طلب مكرر', rq);
+  if (a ->> 'repeat')::boolean or not (b ->> 'repeat')::boolean or a ->> 'id' <> b ->> 'id' then
+    raise exception 'T6 FAIL: % then %', a, b;
+  end if;
+  if (select count(*) from public.offers) <> n_offers or (select count(*) from public.offer_targets) <> n_targets
+     or (select count(*) from public.admin_audit_events where action = 'targeted_offer_created') <> n_audit then
+    raise exception 'T6 FAIL: the repeat wrote something';
+  end if;
+  if (select offer_id from public.offer_target_requests where request_id = rq) <> (a ->> 'id')::uuid then
+    raise exception 'T6 FAIL: the request does not name its offer';
+  end if;
+  -- another admin cannot take over the request
+  begin
+    perform public.offer_targeted_create('00000000-0000-0000-0000-0000000030a2', array['00000000-0000-0000-0000-0000000030b2']::uuid[], ok, 'points', 7, null, 'طلب مكرر', rq);
+    raise exception 'T6 FAIL: another actor reused the request';
+  exception when sqlstate '22023' then null;
+  end;
+  -- a refused creation leaves no request behind: the same id may be sent again
+  rq := gen_random_uuid();
+  begin
+    perform public.offer_targeted_create('00000000-0000-0000-0000-0000000030a1', array['00000000-0000-0000-0000-0000000030a2']::uuid[], ok, 'points', 7, null, 'طلب مكرر', rq);
+    raise exception 'T6 FAIL: a staff account was accepted';
+  exception when sqlstate 'P0002' then null;
+  end;
+  if exists (select 1 from public.offer_target_requests where request_id = rq) then raise exception 'T6 FAIL: a refused request was kept'; end if;
+  raise notice 'T6 PASS';
+end $$;
+
+-- T7 an account that joined the staff after the grant takes nothing
+do $$
+declare o uuid; a jsonb;
+begin
+  insert into auth.users (id) values ('00000000-0000-0000-0000-0000000030b4');
+  insert into public.profiles (id, user_type, display_name) values ('00000000-0000-0000-0000-0000000030b4', 'individual', 'Later staff');
+  o := public.offer_targeted_create('00000000-0000-0000-0000-0000000030a1', array['00000000-0000-0000-0000-0000000030b4']::uuid[],
+    jsonb_build_object('title', 'أيام', 'cta_label', 'استلم', 'cta_href', '/laws', 'ends_at', now() + interval '3 days'),
+    'library_days', 5, null, 'قبل الانضمام', gen_random_uuid()) ->> 'id';
+  update public.profiles set user_type = 'admin' where id = '00000000-0000-0000-0000-0000000030b4';
+  a := public.offer_target_claim(o, '00000000-0000-0000-0000-0000000030b4', null);
+  if a ->> 'status' <> 'not_target' then raise exception 'T7 FAIL: a staff account answered %', a; end if;
+  if exists (select 1 from public.library_access_grants where user_id = '00000000-0000-0000-0000-0000000030b4') then raise exception 'T7 FAIL: a staff account was granted'; end if;
+  if (select claimed_at from public.offer_targets where offer_id = o) is not null then raise exception 'T7 FAIL: marked as claimed'; end if;
+  raise notice 'T7 PASS';
 end $$;
