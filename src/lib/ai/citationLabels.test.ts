@@ -30,7 +30,7 @@ test("the note replaces the verdict in the list, the memo report, the contract r
   const flagged = row({ origin: "document" });
   const note = citationNoteAr(flagged)!;
   assert.equal(citationVerdictAr(flagged), note);
-  assert.ok(contractReviewText({ summary: "م", overall_risk: "high", clauses: [], missing: [], citation_check: [flagged] } as never).includes(note));
+  assert.ok(contractReviewText({ summary: "م", overall_risk: "high", clauses: [], missing: [], citation_check: [flagged] } as never, {}).includes(note));
   assert.ok(negotiationText({ summary: "م", clauses: [], citation_check: [flagged] } as never).includes(note));
   const list = read("components/ai/CitationCheckList.tsx");
   assert.match(list, /const note = citationNoteAr\(c\);\s*if \(note\) return \{ label: note,/);
