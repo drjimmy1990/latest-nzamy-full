@@ -12,12 +12,23 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hydrateAuthorNames, type CaseNoteRow } from "@/app/api/v1/cases/[id]/notes/_shared";
-import type { Named } from "@/lib/financeLedger/financeLedgerRules";
+import { EXPENSE_KIND_SELECT, EXPENSE_SELECT, EXPENSES_NOT_CLASSIFIED_AR, EXPENSES_SPLIT_NOT_ACTIVE_AR, type Named } from "@/lib/financeLedger/financeLedgerRules";
 
 type Pg = { code?: string | null; message?: string | null } | null | undefined;
 
 export const MIGRATION_MISSING_AR =
   "سجلات الوقت والمصروفات والأمانات غير مفعّلة بعد على قاعدة البيانات — يلزم تشغيل ملف الترحيل 20261126_40.";
+
+/**
+ * An expense query with its classification (rule ح٢, 20270119_25); on a
+ * database without those columns the statement fails as a whole, so the same
+ * query runs again with the older ones. Any other error is returned as it is.
+ */
+export async function withExpenseKind<R extends { error: Pg }>(run: (columns: string) => PromiseLike<R>): Promise<R> {
+  const first = await run(EXPENSE_KIND_SELECT);
+  const missing = ["42703", "PGRST204"].includes(String(first.error?.code ?? "")) && /expense_can_classify|recharge_kind/.test(String(first.error?.message ?? ""));
+  return missing ? run(EXPENSE_SELECT) : first;
+}
 
 /** A Postgres / PostgREST error → status + Arabic message. */
 export function financeDbError(error: Pg): { status: number; message: string } {
@@ -25,6 +36,11 @@ export function financeDbError(error: Pg): { status: number; message: string } {
   const msg = String(error?.message ?? "");
   if (code === "42P01" || code === "PGRST205" || code === "PGRST202" || code === "42883") {
     return { status: 503, message: MIGRATION_MISSING_AR };
+  }
+  if ((code === "42703" || code === "PGRST204") && msg.includes("recharge_kind")) return { status: 503, message: EXPENSES_SPLIT_NOT_ACTIVE_AR };
+  if (code === "55000" && msg.includes("expense_unclassified")) return { status: 409, message: EXPENSES_NOT_CLASSIFIED_AR };
+  if (code === "42501" && msg.includes("expense_classifier_only")) {
+    return { status: 403, message: "تصنيف مصروف مسجّل في المكتب لمحاسب المكتب أو مديره أو الشريك." };
   }
   if (code === "55000") return { status: 409, message: "هذا القيد مُلغى — القيد الملغى لا يُعدَّل." };
   if (code === "42501") {

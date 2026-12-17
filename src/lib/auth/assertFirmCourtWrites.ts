@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { firmCourtWriteDecision, FIRM_COURT_WRITE_REFUSED_AR } from "@/lib/auth/firmCourtWrites";
+import { firmCourtWriteDecision, rolesForWork, FIRM_COURT_WRITE_REFUSED_AR } from "@/lib/auth/firmCourtWrites";
 
 /**
  * B-05 (profile audit 2026-12-10): the firm-role half of who may add a
@@ -8,22 +8,28 @@ import { firmCourtWriteDecision, FIRM_COURT_WRITE_REFUSED_AR } from "@/lib/auth/
  * active firm memberships (own rows, RLS-scoped client) and refuses with 403
  * when any of their roles does not open «جلسات المكتب»; 503 when the read
  * fails. Returns null when the write may go on. Runs after assertCaseWorker.
+ *
+ * Owner v9 (16 Dec 2026), rule ح٢٣: `workFirmId` is the firm of the case (or
+ * row) being written — null when it belongs to no firm. Leave it undefined for
+ * a row on no case: it is stamped with the caller's firm, so his role counts.
  */
 export async function firmCourtWriteRefusal(
   supabase: SupabaseClient,
   userId: string,
   userType: string | null | undefined,
+  workFirmId?: string | null,
 ): Promise<NextResponse | null> {
   if (userType === "admin") return null;
   const { data, error } = await supabase
     .from("firm_members")
-    .select("role")
+    .select("role, firm_id")
     .eq("user_id", userId)
     .eq("status", "active");
   if (error) console.error("[firmCourtWriteRefusal] firm_members read failed:", error.message, error.code);
-  const memberRoles = error
-    ? null
-    : (data ?? []).map((r) => (typeof r.role === "string" ? r.role : "")); // an unreadable role refuses
+  const memberRoles = rolesForWork(
+    error ? null : (data ?? []).map((r) => ({ role: typeof r.role === "string" ? r.role : "", firmId: (r.firm_id as string | null) ?? null })), // an unreadable role refuses
+    workFirmId,
+  );
   const decision = firmCourtWriteDecision({ isAdmin: false, memberRoles });
   if (decision === "allow") return null;
   if (decision === "unavailable") {

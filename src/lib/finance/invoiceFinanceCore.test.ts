@@ -111,6 +111,25 @@ test("CODE-F01 + F22 + F21: one rpc carries the session's user, the key, and the
   });
 });
 
+test("rule ح٢ (owner v9): a statement with expenses goes to v4 with their ids, and never to v3 in its place", async () => {
+  const ok = okCreate();
+  await createInvoiceWith({ admin: ok.client }, { userId: ME, body: invoiceBody({ expenseIds: [CARD] }) });
+  assert.equal(ok.log[0].table, "create_lawyer_invoice_v4");
+  assert.deepEqual((ok.log[0].payload as Record<string, unknown>).p_expense_ids, [CARD]);
+  const before = fakeDb((q) => (q.op === "rpc" ? { data: null, error: { code: "PGRST202", message: "missing" } } : undefined));
+  const reply = await createInvoiceWith({ admin: before.client }, { userId: ME, body: invoiceBody({ expenseIds: [CARD] }) });
+  assert.equal(reply.status, 503);
+  assert.equal(before.log.length, 1);
+  for (const code of ["expenses_unclassified", "expenses_changed"]) {
+    const { client } = fakeDb((q) => (q.op === "rpc" ? { data: { code } } : undefined));
+    const r = await createInvoiceWith({ admin: client }, { userId: ME, body: invoiceBody({ expenseIds: [CARD] }) });
+    assert.equal(r.status, 409, code);
+  }
+  for (const bad of [[], ["x"], "x", [1], Array(501).fill(CARD)]) {
+    assert.equal(parseCreateBody(invoiceBody({ expenseIds: bad })).ok, false, JSON.stringify(bad).slice(0, 20));
+  }
+});
+
 test("CODE-F01: a foreign or missing request / case / card answers the same 403 body", async () => {
   const { client } = fakeDb((q) => (q.op === "rpc" ? { data: { code: "forbidden" } } : undefined));
   const a = await createInvoiceWith({ admin: client }, { userId: ME, body: invoiceBody({ requestId: "someone-else" }) });

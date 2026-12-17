@@ -12,7 +12,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import Link from "next/link";
 import { readWorkflowRequestsByReceiver, updateWorkflowRequest, type WorkflowRequest } from "@/lib/workflowStore";
 import { isDemoMode } from "@/lib/runtimeMode";
-import DashboardComingSoon from "@/components/ui/DashboardComingSoon";
+import ProviderRequestsList from "./ProviderRequestsList";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Request = {
@@ -336,19 +336,11 @@ function ProviderRequestsPageInner() {
 }
 
 export default function ProviderRequestsPage() {
-  // Owner decision ١١٥: every request on this screen is a fixture (REQUESTS)
-  // or a row from the browser-only demo store, accepted «as provider-demo».
-  // No server feed of provider requests exists yet, so outside demo mode the
-  // page says so instead of showing invented clients.
-  if (!isDemoMode) {
-    return (
-      <DashboardComingSoon
-        title="طلبات العملاء"
-        description="تظهر هنا طلبات التوثيق والتحكيم الموجهة إليك حين يُربط استقبالها بحسابك. لا تُعرض طلبات افتراضية."
-        backHref="/dashboard/provider"
-      />
-    );
-  }
+  // Owner decision ١١٥: the screen below is a fixture (REQUESTS) and belongs to
+  // the demo store only. Owner v9 (16 Dec 2026), rule ح١٨: outside demo mode
+  // the page lists the customers' requests really assigned to this provider,
+  // apart from his own orders («طلباتي», ../my-orders).
+  if (!isDemoMode) return <ProviderRequestsList side="customers" />;
   return (
     <Suspense fallback={<div className="p-8 text-center opacity-40 text-sm">جارٍ التحميل...</div>}>
       <ProviderRequestsPageInner />

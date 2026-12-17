@@ -48,9 +48,10 @@ test("B-09: «صفحة قضايا المكتب» says whether the role opens the
   for (const role of FIRM_ROLE_ORDER) {
     assert.equal(rule(role, "casesPage")?.allowed, getFirmRouteDecision("/dashboard/firm/cases", role).allowed, role);
   }
-  // The trainee and the office administrator read their assigned cases elsewhere, not on that page.
+  // Owner v9, rule ح٩: the trainee opens the page for his assigned cases; the office administrator does not.
   assert.equal(rule("trainee", "cases")?.note, "المسندة إليه فقط");
-  assert.equal(rule("trainee", "casesPage")?.allowed, false);
+  assert.equal(rule("trainee", "casesPage")?.allowed, true);
+  assert.equal(rule("office_admin", "casesPage")?.allowed, false);
   assert.equal(rule("legal_secretary", "casesPage")?.allowed, true);
   // The managing partner (and so the owner) still holds every rule.
   for (const r of firmRoleRules("managing_partner")) assert.equal(r.allowed, true, r.key);

@@ -8,6 +8,11 @@
  * through POST /api/v1/lawyer/{hearings, case-stages/[caseId], deadlines}.
  * Reading stays as RLS decides.
  *
+ * Owner v9 (16 Dec 2026), rule ح٢٣: «صلاحيات المكتب على قضايا المكتب فقط؛
+ * والعمل الخاص يتبع استحقاقه الشخصي». The role counts on the cases of the firm
+ * that gave it (rolesForWork); a case in no firm is the member's own work, and
+ * his licence, his practice kind and his own plan rule it.
+ *
  * Pure (type-only and relative imports), so `node --test` loads it directly.
  */
 
@@ -23,6 +28,20 @@ export const FIRM_COURT_WRITE_REFUSED_AR =
 export function firmRoleMayWriteCourtRows(role: string | null | undefined): boolean {
   if (role === null || role === undefined) return true;
   return getFirmRouteDecision(FIRM_COURT_ROUTE, role as AffiliationRole).allowed;
+}
+
+/**
+ * The roles that apply to one piece of work. `workFirmId`: the firm of the case
+ * (null = a case in no firm), or undefined for a row on no case, which is
+ * stamped with the caller's firm and so answers to every role he holds.
+ * null memberships = the read failed, and stays null.
+ */
+export function rolesForWork(
+  memberships: readonly { role: string; firmId: string | null }[] | null,
+  workFirmId: string | null | undefined,
+): string[] | null {
+  if (memberships === null) return null;
+  return memberships.filter((m) => workFirmId === undefined || m.firmId === workFirmId).map((m) => m.role);
 }
 
 /**

@@ -5,13 +5,14 @@
  * - The colleague the task is assigned to (a task a teammate handed him, or
  *   the prep task AddHearingModal creates for him) moves its status and ticks
  *   its steps. Title, priority, category, due date, notes and the assignee
- *   stay the owner's (owner question ح٧, default (أ)).
+ *   stay the owner's (owner v9, 16 Dec 2026, rule ح٧).
  * - Anyone else who can merely SEE the task (a firm colleague on an
  *   unrestricted case, through `can_access_case_row`) is refused.
  *
- * RLS ("tasks updatable by owner firm or assignee") is wider than this on
- * purpose: the narrowing is the route's, and it is said out loud — the old
- * route pinned the update to `owner_user_id` and answered success on 0 rows.
+ * The database says the same (20270115_30: only the owner and the assignee
+ * update a task, and check_task_assignee_changes keeps the assignee to the
+ * status and the steps); the route says it out loud instead of answering
+ * success on 0 rows.
  */
 
 export const TASK_ASSIGNEE_FIELDS: readonly string[] = ["status", "subtasks"];

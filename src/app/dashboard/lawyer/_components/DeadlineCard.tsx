@@ -143,6 +143,15 @@ export default function DeadlineCard({
               </Link>
             )}
           </div>
+          {/* Owner v9, rule ح٣: whose deadline it is, and who closed it. */}
+          {(deadline.ownerName || deadline.closedByName) && (
+            <p className={`mt-1 text-[11px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
+              {[
+                deadline.ownerName ? `صاحب المهلة: ${deadline.ownerName}` : null,
+                deadline.closedByName ? `${deadline.status === "done" ? "علّمها بالإتمام" : "ألغاها"}: ${deadline.closedByName}` : null,
+              ].filter(Boolean).join(" · ")}
+            </p>
+          )}
           {deadline.rolledFromHoliday && (
             <p className={`mt-1.5 text-[10.5px] flex items-center gap-1 ${isDark ? "text-amber-400" : "text-amber-600"}`}>
               <Info size={11} /> رُحِّلت لأول يوم عمل بعد عطلة/عطلة نهاية الأسبوع

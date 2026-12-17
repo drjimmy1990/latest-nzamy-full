@@ -23,7 +23,7 @@ import {
   AUTH_UNAVAILABLE_AR,
   type AuthOutcome,
 } from "./resolveAuthOutcome.ts";
-import { firmLandingFor } from "./firmLanding.ts";
+import { memberLandingFor } from "./firmLanding.ts";
 
 /** What the handshake answers with: an HTTP status and a JSON body. */
 export interface SessionDecision {
@@ -61,6 +61,8 @@ export function sessionResponseFor(
   userId: string | null,
   profile: SessionProfileRow | null,
   isActiveFirmMember: boolean = false,
+  /** Rule ح١٧ (owner v9): an `active` business_members row → "/dashboard/business". */
+  isActiveBusinessMember: boolean = false,
 ): SessionDecision {
   if (outcome === "unavailable") {
     return { status: 503, body: { error: AUTH_UNAVAILABLE_AR } };
@@ -76,9 +78,9 @@ export function sessionResponseFor(
   const rawType = profile?.user_type;
   const userType = typeof rawType === "string" && rawType.length > 0 ? rawType : null;
 
-  const firmLanding = firmLandingFor(userType, isActiveFirmMember);
+  const landing = memberLandingFor(userType, isActiveFirmMember, isActiveBusinessMember);
   return {
     status: 200,
-    body: firmLanding ? { userId, userType, defaultDashboardPath: firmLanding } : { userId, userType },
+    body: landing ? { userId, userType, defaultDashboardPath: landing } : { userId, userType },
   };
 }

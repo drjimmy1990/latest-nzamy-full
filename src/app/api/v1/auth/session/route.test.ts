@@ -32,7 +32,7 @@ test('the route never caches its answer', () => {
 
 test('the route routes its decision through resolveAuthOutcome and sessionResponseFor', () => {
   assert.match(routeSource, /resolveAuthOutcome\(user, authError\)/);
-  assert.match(routeSource, /sessionResponseFor\(outcome, user\?\.id \?\? null, profile, isActiveFirmMember\)/);
+  assert.match(routeSource, /sessionResponseFor\(outcome, user\?\.id \?\? null, profile, isActiveFirmMember, isActiveBusinessMember\)/);
 });
 
 test('the profile read is skipped unless there is a user to read it for', () => {

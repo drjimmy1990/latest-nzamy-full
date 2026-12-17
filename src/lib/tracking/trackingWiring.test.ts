@@ -78,8 +78,8 @@ test("robots disallows /track/, the proxy rate-limits it, and the old /cases/[id
 
 const MIGRATION_32 = readFileSync(join(SRC, "../supabase/migrations/20261025_32_case_tracking_links.sql"), "utf8").replace(/\r\n/g, "\n");
 
-test("tracking_link_maker_ok carries exactly the roles that may open /dashboard/firm/cases", async () => {
-  const { FIRM_ROUTE_RULES } = await import("../../constants/entityRouteAccess.ts");
+test("tracking_link_maker_ok carries exactly the roles that may open every firm case; the trainee opens his own and hands none to a guest (rule ح٩)", async () => {
+  const { FIRM_CASE_VIEW_ROLES, FIRM_ROUTE_RULES } = await import("../../constants/entityRouteAccess.ts");
   const rule = FIRM_ROUTE_RULES.find((r) => r.path === "/dashboard/firm/cases");
   assert.ok(rule, "the firm cases route rule exists");
   const fn = /create or replace function public\.tracking_link_maker_ok\(p_request text, p_user uuid\)[\s\S]*?\n\$\$;/.exec(MIGRATION_32);
@@ -87,7 +87,8 @@ test("tracking_link_maker_ok carries exactly the roles that may open /dashboard/
   const list = /m\.role in \(([^)]*)\)/.exec(fn[0]);
   assert.ok(list, "the predicate tests m.role in (…)");
   const sqlRoles = [...list[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort();
-  assert.deepEqual(sqlRoles, [...rule.allowedRoles].sort());
+  assert.deepEqual(sqlRoles, [...FIRM_CASE_VIEW_ROLES].sort());
+  assert.deepEqual([...rule.allowedRoles].sort(), [...FIRM_CASE_VIEW_ROLES, "trainee"].sort());
 });
 
 test("the insert and revoke policies and the snapshot use the maker rule; the POST route checks it first", () => {

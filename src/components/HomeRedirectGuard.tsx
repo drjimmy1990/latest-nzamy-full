@@ -56,10 +56,11 @@ export default function HomeRedirectGuard() {
       askedPublic.current = marked || fromHistory || searchAsksPublicHome(window.location.search);
     }
     if (shouldRedirectHome({ isLoggedIn: user.isLoggedIn, userType: user.userType, askedPublic: askedPublic.current })) {
-      const dest = DASHBOARD_MAP[user.userType as string] ?? "/dashboard/lawyer";
+      // A firm or company member: GET /dashboard decides (rule ح١٧, owner v9).
+      const dest = user.firmMembership || user.businessMembership ? "/dashboard" : DASHBOARD_MAP[user.userType as string] ?? "/dashboard/lawyer";
       router.replace(dest);
     }
-  }, [user.isLoggedIn, user.userType, router]);
+  }, [user.isLoggedIn, user.userType, user.firmMembership, user.businessMembership, router]);
 
   // renders nothing — purely side-effect
   return null;

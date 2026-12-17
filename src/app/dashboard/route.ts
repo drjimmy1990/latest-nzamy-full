@@ -35,9 +35,10 @@ export async function GET() {
   } = await supabase.auth.getUser();
   if (!user) return go("/login?from=%2Fdashboard");
 
-  const [profileRead, membershipRead] = await Promise.all([
+  const [profileRead, membershipRead, companyRead] = await Promise.all([
     supabase.from("profiles").select("user_type, phone, onboarding_completed").eq("id", user.id).maybeSingle(),
     supabase.from("firm_members").select("id").eq("user_id", user.id).eq("status", "active").limit(1).maybeSingle(),
+    supabase.from("business_members").select("id").eq("user_id", user.id).eq("status", "active").limit(1).maybeSingle(),
   ]);
   if (profileRead.error) {
     console.error("[dashboard] profile read failed:", profileRead.error.code);
@@ -52,6 +53,7 @@ export async function GET() {
       phone: profile?.phone,
       // A failed membership read counts as "not a member": the type's own dashboard.
       isActiveFirmMember: !membershipRead.error && !!membershipRead.data,
+      isActiveBusinessMember: !companyRead.error && !!companyRead.data,
     }),
   );
 }

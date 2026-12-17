@@ -308,7 +308,7 @@ test("every paid write calls officePlanRefusal with its feature and the caller's
     assert.match(body!, /officePlanRefusal\([\w.]+, "\w+", (?:[\w.]+\.userType|"lawyer")\)/, `${rel} ${meth}: audience`);
     const first = body!.search(/request\.json\(|\.insert\(|\.update\(|\.upsert\(|\.delete\(|createServiceClient\(\)|\.rpc\(|createInvoiceWith\(|formData\(/);
     assert.ok(first < 0 || gate < first, `${rel} ${meth}: the gate runs after the body is read or a write`);
-    assert.match(body!, /if \(officeLocked\) return officeLocked;|if \(locked\) return locked;/, `${rel} ${meth}: the refusal is returned`);
+    assert.match(body!, /if \(officeLocked\) return officeLocked;|if \(locked\) return locked;|if \(stillLocked\) return stillLocked;/, `${rel} ${meth}: the refusal is returned`);
   }
 });
 

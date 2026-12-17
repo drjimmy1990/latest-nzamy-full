@@ -3,6 +3,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { requireVerifiedProvider } from "@/lib/auth/verifiedProviderServer";
 import { parseMarkBilled } from "@/lib/financeLedger/financeLedgerRules";
+
+/** Owner v9 (16 Dec 2026), rule ح٢: a statement's expenses are stamped by the invoice call itself. */
+const EXPENSES_BILLED_BY_STATEMENT_AR =
+  "حدّث الصفحة: المصروفات تُربط ببيان الأتعاب عند إصداره، لا بعده.";
 import { errorResponse } from "../../_financeLedger/server";
 
 /**
@@ -17,6 +21,11 @@ import { errorResponse } from "../../_financeLedger/server";
  * "invoice owner reads own invoices", 20261124_40). Only live, unbilled rows
  * the caller may update (writer / firm finance) are stamped; the answer says
  * how many, so a partial stamp is visible.
+ *
+ * Owner v9, rule ح٢ (20270119_25): expenses are no longer stamped here. The
+ * invoice call reads them, keeps what was paid in the client's name out of the
+ * tax and stamps them in the same transaction; an expense stamped onto another
+ * invoice would carry a tax it must not.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -33,6 +42,9 @@ export async function POST(request: NextRequest) {
     const parsed = parseMarkBilled(await request.json().catch(() => null));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     const { paymentId, timeIds, expenseIds } = parsed.value;
+    if (expenseIds.length) {
+      return NextResponse.json({ error: EXPENSES_BILLED_BY_STATEMENT_AR }, { status: 409 });
+    }
 
     const { data: pay, error: payError } = await supabase
       .from("payments")

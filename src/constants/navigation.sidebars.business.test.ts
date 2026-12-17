@@ -82,6 +82,8 @@ test('the corporate sidebar links to nothing that renders fabricated data', () =
     // Owner ١٢٣ (batch l12): the business's simple contract drafter — a real
     // tool page that is «قيد التفعيل» while the tool is switched off.
     '/ai/simple-contract',
+    // Owner v9 (16 Dec 2026), rule ح١٢: the official letter, hidden the same way until it runs.
+    '/ai/business-letter',
     '/notifications',
     '/blog',
     '/settings',

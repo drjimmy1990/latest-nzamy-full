@@ -275,7 +275,26 @@ export function parseTimePatch(raw: unknown, todayIso: string): Parsed<FinancePa
 
 // ── Expenses ─────────────────────────────────────────────────────────────────
 
+/**
+ * Owner v9 (16 Dec 2026), rule ح٢: an expense charged to the client is one of
+ * two things, and the tax differs. `null` = nobody has said which (yet): it
+ * waits for the accountant, and nothing here guesses it from the category.
+ */
+export type RechargeKind = "supplier_recharge" | "paid_on_behalf";
+export const RECHARGE_KIND_LABEL_AR: Record<RechargeKind, string> = {
+  supplier_recharge: "مصروف مورّد مُعاد تحميله (يدخل في الضريبة)",
+  paid_on_behalf: "مدفوع باسم الموكّل (خارج الضريبة)",
+};
+export const RECHARGE_KIND_HINT_AR =
+  "باسم الموكّل: المستند صادر باسمه ودفعتَ عنه، كرسوم المحكمة. مصروف مورّد: فاتورته باسم مكتبك ثم تُحمّل على الموكّل، كالترجمة والسفر.";
+export const EXPENSES_NOT_CLASSIFIED_AR =
+  "في البيان مصروفات غير مصنّفة. يصنّفها محاسب المكتب من تبويب «المصروفات» أولاً، ثم يصدر البيان.";
+export const EXPENSES_SPLIT_NOT_ACTIVE_AR =
+  "فصل المصروفات غير مفعّل بعد، فلا يصدر الآن بيان فيه مصروفات. يمكنك إصدار قيود الوقت وحدها.";
+export const isRechargeKind = (v: unknown): v is RechargeKind => v === "supplier_recharge" || v === "paid_on_behalf";
+
 export interface ExpenseCreateInput {
+  rechargeKind: RechargeKind | null;
   caseRequestId: string | null;
   lawyerClientId: string | null;
   spentOn: string;
@@ -298,10 +317,13 @@ export function parseExpenseCreate(raw: unknown, todayIso: string): Parsed<Expen
   if (!amount.ok) return amount;
   const billable = parseBool(r.billable, true, "قابلية الفوترة");
   if (!billable.ok) return billable;
+  const kind = r.rechargeKind ?? null;
+  if (kind !== null && !isRechargeKind(kind)) return { ok: false, error: "نوع تحميل المصروف غير صالح." };
   return {
     ok: true,
     value: {
       ...target.value,
+      rechargeKind: kind,
       spentOn: spentOn.value,
       category: r.category,
       description: description.value,
@@ -326,6 +348,10 @@ export function parseExpensePatch(raw: unknown, todayIso: string): Parsed<Financ
   if ("category" in raw) {
     if (!isExpenseCategory(raw.category)) return { ok: false, error: "تصنيف المصروف غير صالح." };
     row.category = raw.category;
+  }
+  if ("rechargeKind" in raw) {
+    if (!isRechargeKind(raw.rechargeKind)) return { ok: false, error: "نوع تحميل المصروف غير صالح." };
+    row.recharge_kind = raw.rechargeKind;
   }
   if ("description" in raw) {
     const p = parseDescription(raw.description);
@@ -466,6 +492,10 @@ export interface ExpenseRow extends CommonRow {
   receipt_path: string | null;
   billed_payment_id: string | null;
   billed_at: string | null;
+  /** Absent before 20270119_25 (see EXPENSE_KIND_SELECT). */
+  recharge_kind?: string | null;
+  /** Computed by the database for the caller: the rule its trigger applies. */
+  expense_can_classify?: boolean | null;
 }
 
 export interface TrustRow extends CommonRow {
@@ -480,6 +510,8 @@ export const TIME_SELECT =
   "id, created_by, firm_id, case_request_id, lawyer_client_id, work_date, duration_min, description, hourly_rate_halalas, amount_halalas, billable, work_session_id, billed_payment_id, billed_at, voided_at, voided_by, void_reason, created_at";
 export const EXPENSE_SELECT =
   "id, created_by, firm_id, case_request_id, lawyer_client_id, spent_on, category, description, amount_halalas, billable, receipt_path, billed_payment_id, billed_at, voided_at, voided_by, void_reason, created_at";
+/** With the classification of rule ح٢ (20270119_25). */
+export const EXPENSE_KIND_SELECT = `${EXPENSE_SELECT}, recharge_kind, expense_can_classify`;
 export const TRUST_SELECT =
   "id, created_by, firm_id, lawyer_client_id, case_request_id, kind, amount_halalas, occurred_on, description, reference, negative_ack, voided_at, voided_by, void_reason, created_at";
 
@@ -563,6 +595,9 @@ export interface ExpenseDto extends CommonDto {
   billed: boolean;
   billedPaymentId: string | null;
   hasReceipt: boolean;
+  /** null: waits for a classification; undefined: the split is not active yet. */
+  rechargeKind?: RechargeKind | null;
+  canClassify?: boolean;
 }
 
 export function toExpenseDto(r: ExpenseRow, uid: string, names: Named): ExpenseDto {
@@ -575,6 +610,8 @@ export function toExpenseDto(r: ExpenseRow, uid: string, names: Named): ExpenseD
     billed: r.billed_payment_id !== null,
     billedPaymentId: r.billed_payment_id,
     hasReceipt: !!r.receipt_path,
+    rechargeKind: r.recharge_kind === undefined ? undefined : isRechargeKind(r.recharge_kind) ? r.recharge_kind : null,
+    canClassify: r.expense_can_classify === true,
   };
 }
 
@@ -638,6 +675,8 @@ export interface StatementLine {
   categoryLabel: string | null;
   amountHalalas: number;
   caseTitle: string | null;
+  /** expense: as ExpenseDto.rechargeKind; time: absent */
+  rechargeKind?: RechargeKind | null;
 }
 
 export interface FeeStatement {
@@ -648,6 +687,13 @@ export interface FeeStatement {
   totalMinutes: number;
   timeTotalHalalas: number;
   expenseTotalHalalas: number;
+  /** Rule ح٢: the two classified parts of expenseTotalHalalas. */
+  rechargedTotalHalalas: number;
+  onBehalfTotalHalalas: number;
+  /** Expenses nobody classified: the statement is not issued while any is left. */
+  unclassifiedCount: number;
+  /** false: the database does not carry the classification yet. */
+  splitActive: boolean;
   totalHalalas: number;
   /** Rows in the period that are NOT on the statement, and why. */
   excluded: { voided: number; notBillable: number; alreadyBilled: number };
@@ -703,7 +749,9 @@ export function buildFeeStatement(
       categoryLabel: EXPENSE_CATEGORY_LABEL_AR[e.category] ?? EXPENSE_CATEGORY_LABEL_AR.other,
       amountHalalas: e.amountHalalas,
       caseTitle: e.caseTitle,
+      rechargeKind: e.rechargeKind,
     }));
+  const sumOf = (kind: RechargeKind) => expenseLines.reduce((s, l) => s + (l.rechargeKind === kind ? l.amountHalalas : 0), 0);
   const timeTotalHalalas = timeLines.reduce((s, l) => s + l.amountHalalas, 0);
   const expenseTotalHalalas = expenseLines.reduce((s, l) => s + l.amountHalalas, 0);
   return {
@@ -714,9 +762,33 @@ export function buildFeeStatement(
     totalMinutes: timeLines.reduce((s, l) => s + (l.durationMin ?? 0), 0),
     timeTotalHalalas,
     expenseTotalHalalas,
+    rechargedTotalHalalas: sumOf("supplier_recharge"),
+    onBehalfTotalHalalas: sumOf("paid_on_behalf"),
+    unclassifiedCount: expenseLines.filter((l) => !l.rechargeKind).length,
+    splitActive: !expenseLines.some((l) => l.rechargeKind === undefined),
     totalHalalas: timeTotalHalalas + expenseTotalHalalas,
     excluded,
     unpricedTimeCount: timeLines.filter((l) => !l.rateHalalas).length,
+  };
+}
+
+/** Why this statement may not be issued yet (rule ح٢), or null. */
+export function statementIssueBlock(s: FeeStatement): string | null {
+  if (!s.splitActive) return EXPENSES_SPLIT_NOT_ACTIVE_AR;
+  return s.unclassifiedCount > 0 ? EXPENSES_NOT_CLASSIFIED_AR : null;
+}
+
+/** The same statement with its hours only: the expenses wait for a later one. */
+export function withoutExpenses(s: FeeStatement): FeeStatement {
+  return {
+    ...s,
+    expenseLines: [],
+    expenseTotalHalalas: 0,
+    rechargedTotalHalalas: 0,
+    onBehalfTotalHalalas: 0,
+    unclassifiedCount: 0,
+    splitActive: true,
+    totalHalalas: s.timeTotalHalalas,
   };
 }
 

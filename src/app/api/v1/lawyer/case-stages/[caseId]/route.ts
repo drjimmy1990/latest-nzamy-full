@@ -74,6 +74,7 @@ import {
 
 interface StageRow {
   id: string;
+  firm_id: string | null;
   case_request_id: string;
   degree: string;
   court_name: string;
@@ -115,7 +116,7 @@ function toDto(row: StageRow, linkedDeadline?: LinkedStageDeadline | null) {
 }
 
 const STAGE_SELECT =
-  "id, case_request_id, degree, court_name, court_case_no, circuit, judge_name, opened_on, closed_on, outcome, position, notes, metadata, created_at, updated_at";
+  "id, case_request_id, degree, court_name, court_case_no, circuit, judge_name, opened_on, closed_on, outcome, position, notes, metadata, created_at, updated_at, firm_id";
 
 const AUTO_DEADLINE_SELECT = "id, status, rule_id, trigger_date, due_date, created_at, metadata, owner_user_id, title, due_date_hijri, days_count, rolled_from_holiday";
 
@@ -214,9 +215,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     // Art. 18: a legal consultant does not plead, so he records no court degree.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
-    // B-05: a firm role that does not open «جلسات المكتب» adds none of these rows.
-    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
-    if (firmRoleRefusal) return firmRoleRefusal;
     const { caseId } = await context.params;
 
     const body = await request.json();
@@ -247,6 +245,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     if (!caseRow) {
       return NextResponse.json({ error: "القضية غير موجودة أو لا تملك صلاحية الوصول إليها." }, { status: 404 });
     }
+
+    // B-05 + rule ح٢٣: on a case of his firm, a role that does not open «جلسات المكتب» adds none of these rows.
+    const caseFirmId = (caseRow as { firm_id: string | null }).firm_id;
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, caseFirmId);
+    if (firmRoleRefusal) return firmRoleRefusal;
 
     // A-39: the stage follows the case's own firm (resolveCaseRowFirmId).
     const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (caseRow as { firm_id: string | null }).firm_id);
@@ -646,9 +649,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     // (and so this PATCH's statutory-deadline hook never runs for him).
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
-    // B-05: a firm role that does not open «جلسات المكتب» records no outcome either.
-    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
-    if (firmRoleRefusal) return firmRoleRefusal;
     const { caseId } = await context.params;
 
     const body = await request.json();
@@ -672,6 +672,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     }
     if (!storedRow) return NextResponse.json({ error: "الدرجة غير موجودة." }, { status: 404 });
     const stored = storedRow as StageRow;
+    // B-05 + rule ح٢٣: on a stage of his firm, a role that does not open «جلسات المكتب» records no outcome either.
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, stored.firm_id);
+    if (firmRoleRefusal) return firmRoleRefusal;
 
     // Every auto deadline of this stage, any status — a LIST: duplicates from
     // an old race must not turn a lookup into an error (`.maybeSingle()` did).

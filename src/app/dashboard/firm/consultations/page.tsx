@@ -6,9 +6,8 @@
  * ── WHAT THIS PAGE READS ────────────────────────────────────────────────────
  * `getLawyerConsultations({ status: "all", limit: 200 })` — no extra filter.
  * The service's RLS already scopes the result to what the signed-in firm
- * account can read (its own rows plus every consultation tied to the firm's
- * active members), the same "no receiver filter, let RLS decide" rule the
- * firm cases list documents (src/app/dashboard/firm/cases/page.tsx).
+ * account can read: owner v9 (16 Dec 2026), rule ح٦ — its own consultations and
+ * the ones a member shared with it, never every member's.
  *
  * ── WHAT WAS REMOVED ─────────────────────────────────────────────────────────
  * MOCK_CONSULTS — five invented rows (fictional clients, assignees, dates) —
@@ -176,7 +175,7 @@ export default function FirmConsultationsPage() {
       {/* Booking happens on the lawyer's own page — this list reads + acts only */}
       <div className={`flex items-start gap-2.5 rounded-2xl border p-3.5 text-[12px] leading-relaxed ${isDark ? "border-white/[0.08] bg-white/[0.02] text-zinc-400" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
         <Info size={15} className="mt-0.5 shrink-0 text-royal" />
-        الحجز يتم من صفحة استشارات المحامي؛ هنا كل استشارات أعضاء المكتب.
+        الحجز يتم من صفحة استشارات المحامي؛ وهنا استشاراتك وما شاركه معك أعضاء المكتب. استشارة الزميل خاصة به حتى يشاركها.
       </div>
 
       {/* Status tabs */}
@@ -221,7 +220,7 @@ export default function FirmConsultationsPage() {
         <EmptyState
           icon={<ChatDots />}
           title="لا توجد استشارات بعد"
-          description="استشارات أعضاء المكتب ستظهر هنا فور حجزها من صفحة استشارات المحامي."
+          description="تظهر هنا استشاراتك وما يشاركه معك أعضاء المكتب من صفحة الاستشارة."
         />
       ) : (
         <>

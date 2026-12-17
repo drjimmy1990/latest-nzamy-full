@@ -7,7 +7,6 @@ import { safeLocalPath } from "@/lib/auth/safeLocalPath";
 import { POST_LOGIN_COOKIE, readPostLoginCookie } from "@/lib/auth/postLoginCookie";
 import {
   FALLBACK_DASHBOARD_PATH,
-  dashboardPathFor,
   isDbUserType,
 } from "@/lib/auth/userTypes";
 import {
@@ -193,13 +192,12 @@ export async function GET(request: Request) {
           return redirectRelative("/onboarding");
         }
 
-        // `dashboardPathFor` always returns a string, so it can never fall
-        // through to `next` on its own — the recognised/unrecognised decision
-        // has to be made here for `next` to mean anything.
+        // Only a recognised type has a dashboard; any other goes to `next`.
         // A Google sign-in started on /login?next=… lands there, as a password
-        // sign-in does; otherwise the dashboard, as before.
+        // sign-in does; otherwise GET /dashboard, which sends each account to its
+        // own home — a firm or company member to his team's (rule ح١٧, owner v9).
         const redirectTo = isDbUserType(userType)
-          ? (stashed ?? dashboardPathFor(userType))
+          ? (stashed ?? "/dashboard")
           : (stashed ?? next);
         return redirectRelative(redirectTo);
       }

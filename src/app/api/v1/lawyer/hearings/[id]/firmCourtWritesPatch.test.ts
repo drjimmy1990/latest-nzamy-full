@@ -12,7 +12,7 @@ import { join } from "node:path";
 const SRC = join(import.meta.dirname, "../../../../../..");
 const read = (p: string) => readFileSync(join(SRC, p), "utf8");
 
-test("the three PATCH routes call the firm-role check after the practice check, before reading the row", () => {
+test("the three PATCH routes call the firm-role check after the practice check, about the firm of the row, before the write (rule ح٢٣)", () => {
   for (const p of [
     "app/api/v1/lawyer/hearings/[id]/route.ts",
     "app/api/v1/lawyer/case-stages/[caseId]/route.ts",
@@ -20,9 +20,9 @@ test("the three PATCH routes call the firm-role check after the practice check, 
   ]) {
     const src = read(p);
     const patch = src.slice(src.indexOf("export async function PATCH"));
-    assert.match(patch, /const firmRoleRefusal = await firmCourtWriteRefusal\(supabase, user\.id, auth\.userType\);\s*if \(firmRoleRefusal\) return firmRoleRefusal;/, p);
+    assert.match(patch, /const firmRoleRefusal = await firmCourtWriteRefusal\(supabase, user\.id, auth\.userType, \w+(\.\w+)?\);\s*if \(firmRoleRefusal\) return firmRoleRefusal;/, p);
     assert.ok(patch.indexOf("assertCourtPractice") < patch.indexOf("firmCourtWriteRefusal"), `${p}: after assertCourtPractice`);
-    assert.ok(patch.indexOf("firmCourtWriteRefusal") < patch.indexOf(".from("), `${p}: before the row is read`);
+    assert.ok(patch.indexOf("firmCourtWriteRefusal") < patch.indexOf(".update("), `${p}: before the write`);
   }
 });
 

@@ -133,6 +133,8 @@ const TODAY: Record<string, [number, number]> = {
   "library-assistant": [5, 5],
   "canvas-card": [10, 10],
   "case-brief": [30, 150],
+  // Owner v9 (16 Dec 2026), rule ح١٢: the short message's price.
+  "business-letter": [5, 5],
   "brief-check": [200, 200],
   "contract-review": [250, 250],
   "contract-negotiator": [150, 150],

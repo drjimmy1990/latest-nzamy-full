@@ -344,13 +344,20 @@ export default function FirmCaseDetailsPage() {
   const user = useUser();
   // Owner ق٢٦-٥: the firm's own cases are «مكتب المحاماة»; a market case stays open.
   const officeGate = useOfficeGateFor("office");
+  // Owner v9 (16 Dec 2026), rule ح٩: a trainee opens the case assigned to him
+  // without its money; a role that does not open the firm's finance pages gets
+  // his own statement page instead of a refused one.
+  const firmRole = user.affiliation?.entityType === "firm" ? user.affiliation.role : null;
+  const isTrainee = firmRole === "trainee";
+  const statementBase = user.userType === "lawyer" && !getFirmRouteDecision("/dashboard/firm/finance", firmRole).allowed
+    ? "/dashboard/lawyer/finance/statement"
+    : "/dashboard/firm/finance/statement";
   // N03-40: «إسناد» for the «توزيع القضايا» roles; the server re-checks.
   const canAssignCase = user.userType === "admin"
     || getFirmRouteDecision("/dashboard/firm/cases/assign", user.affiliation?.entityType === "firm" ? user.affiliation.role : undefined).allowed;
   // B-05 + Art. 18: hearings, litigation stages and deadlines are added by the
   // roles that open «جلسات المكتب», never by a consultant; the POST routes
-  // refuse the rest.
-  const firmRole = user.affiliation?.entityType === "firm" ? user.affiliation.role : null;
+  // refuse the rest. (firmRole is read above.)
   const courtWritesAllowed = !user.loading && user.practiceKind !== "consultant"
     && (user.userType === "admin" || firmRoleMayWriteCourtRows(firmRole));
 
@@ -974,9 +981,9 @@ export default function FirmCaseDetailsPage() {
             </div>
           )}
           {/* ── l6-ledger (owner F3/F4): الوقت والمصروفات of this case ── */}
-          {activeTab === "overview" && (
+          {activeTab === "overview" && !isTrainee && (
             <div className="mt-4">
-              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase="/dashboard/firm/finance/statement" officeLocked={officeGate.locked} lockAudience="firm" />
+              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase={statementBase} officeLocked={officeGate.locked} lockAudience="firm" />
             </div>
           )}
 
@@ -1378,10 +1385,10 @@ export default function FirmCaseDetailsPage() {
                 </div>
               )}
               {documents.length === 0 ? (
-                <div className={`${card} p-10 flex flex-col items-center justify-center`}>
+                <div className={`${card} p-10 flex flex-col items-center justify-center text-center`}>
                   <FolderOpen size={32} className={`mb-3 ${isDark ? "text-zinc-700" : "text-slate-300"}`} />
-                  <p className={`text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>لا توجد مستندات</p>
-                  <p className={`text-[11px] mt-1 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>ارفع أول مستند لهذه القضية.</p>
+                  <p className={`text-[13px] font-bold ${isDark ? "text-zinc-300" : "text-slate-700"}`}>{isTrainee ? "لم ترفع مستنداً بعد" : "لا توجد مستندات"}</p>
+                  <p className={`text-[11px] mt-1 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{isTrainee ? "تظهر لك هنا المستندات التي ترفعها أنت. بقية مستندات القضية لدى محاميها." : "ارفع أول مستند لهذه القضية."}</p>
                 </div>
               ) : (
                 documents.map((doc, i) => (

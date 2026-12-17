@@ -54,6 +54,8 @@ interface Row {
 const MATRIX: Record<string, Row> = {
   // l28 item B (owner ٩): the short message of «الرأي الفصل».
   communicate: { price: [5, 5], paths: ["plain"], starters: [["app/ai/legal-opinion/_components/ShortMessagePanel.tsx", "ai-modal"]] },
+  // Owner v9 (16 Dec 2026), rule ح١٢: the company's official letter, at the short message's price.
+  "business-letter": { price: [5, 5], paths: ["plain"], starters: [["app/ai/business-letter/_components/BusinessLetterTool.tsx", "ai-modal"]] },
   "najiz-optimizer": { price: [15, 15], paths: ["plain"], starters: [["app/ai/najiz-optimizer/page.tsx", "ai-modal"]] },
   // P-12: 5 points (was 10). An individual's ind-ai month first; the free questions too.
   "quick-answer": { price: [5, 5], paths: ["free-question", "plan-allowance"], starters: [["app/ai/assistant/_QuickAnswerMode.tsx", "ai-modal"]] },
