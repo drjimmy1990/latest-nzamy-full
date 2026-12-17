@@ -29,6 +29,11 @@ test("access-control: one server check, built on readStaffRole's read; readStaff
   assert.match(ac, /export async function staffAwareUserTypeOf\(/);
   const standing = fnBody(ac, "export async function platformStaffStandingOf(", "\n}\n");
   assert.match(standing, /platformStaffStandingWith\(staffReadsFrom\(/, "the shared pure resolver over the service client");
+  // v9 OWN16-02: a request's files ask the same check first, then the member's switched-off permission.
+  const files = fnBody(ac, "export async function requestFilesStandingOf(", "\n}\n");
+  assert.match(files, /const standing = await platformStaffStandingOf\(userId, knownUserType\);\n\s*if \(standing !== "staff" \|\| !userId\) return standing;/);
+  assert.match(files, /if \(row\.readFailed\) return "unavailable";/);
+  assert.match(files, /revoked\.includes\("orders\.manage"\) \? "not_staff" : "staff"/);
   const rsr = fnBody(ac, "export async function readStaffRole(", "\n}\n");
   assert.match(rsr, /readStaffRoleWith\(/, "requireStaff's role read and the shared check are one read");
 });
@@ -59,10 +64,10 @@ for (const f of [
 ]) {
   test(`${f}: the admin arm asks the shared check (503 when the role is unread), before any signed link`, () => {
     const src = read(f);
-    assert.match(src, /platformStaffStandingOf\(user\.id, (profile\?\.user_type as string \| undefined|userType)\)/);
+    assert.match(src, /requestFilesStandingOf\(user\.id, (profile\?\.user_type as string \| undefined|userType)\)/);
     assert.match(src, /mayDownloadRequestFiles\(order, user\.id, standing === "staff"\)/);
     assert.match(src, /standing === "unavailable"/);
-    assert.ok(src.indexOf("platformStaffStandingOf(") < src.indexOf("createSignedUrl("), "the check comes before the link");
+    assert.ok(src.indexOf("requestFilesStandingOf(") < src.indexOf("createSignedUrl("), "the check comes before the link");
     assert.doesNotMatch(src, /mayDownloadRequestFiles\(order, user\.id, profile/);
   });
 }
@@ -70,11 +75,11 @@ for (const f of [
 test("attachments/zip: the admin arm asks the shared check (not staffDecision 'read'); marketing never lists a request's files", () => {
   const route = read("src/app/api/v1/attachments/zip/route.ts");
   const fn = fnBody(route, "async function listRequestFiles(", "async function readContractVersions(");
-  assert.match(fn, /const standing: PlatformStaffStanding = userType === "admin" \? await platformStaffStandingOf\(user\.id, "admin"\) : "not_staff";/);
+  assert.match(fn, /const standing: PlatformStaffStanding = userType === "admin" \? await requestFilesStandingOf\(user\.id, "admin"\) : "not_staff";/);
   assert.match(fn, /mayDownloadRequestFiles\(order, user\.id, standing === "staff"\)/);
   assert.match(fn, /standing === "unavailable"/);
   assert.match(fn, /const lister = standing === "staff" && !isParty \? admin : supabase;/);
-  assert.ok(fn.indexOf("platformStaffStandingOf(") < fn.indexOf('.from("attachments")'), "before the files are listed");
+  assert.ok(fn.indexOf("requestFilesStandingOf(") < fn.indexOf('.from("attachments")'), "before the files are listed");
 });
 
 // ── assertRole: every role-listed route and assertCaseWorker ────────────────

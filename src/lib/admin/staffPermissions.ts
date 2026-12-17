@@ -39,7 +39,7 @@ export const PERMISSION_GROUPS: ReadonlyArray<{
     items: [
       { action: "users.suspend", label: "إيقاف الحسابات وإعادتها" },
       { action: "users.change_type", label: "تغيير نوع الحساب وبياناته" },
-      { action: "subscriptions.write", label: "تعديل الباقات والاشتراكات" },
+      { action: "subscriptions.write", label: "تعديل الباقات والاشتراكات", hint: "تفعيل باقة أو رفعها أو تمديدها يحتاج أيضاً «منح باقة أو مكتبة مجاناً»." },
       { action: "entitlements.decide", label: "البتّ في طلبات الترقية" },
       { action: "entitlements.grant", label: "منح باقة أو مكتبة مجاناً" },
       { action: "credits.adjust", label: "تعديل رصيد النقاط" },

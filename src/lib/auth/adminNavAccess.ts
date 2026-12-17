@@ -33,7 +33,7 @@ import { staffCan, type StaffAction, type StaffWho } from "./staffRoles.ts";
 export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.freeze({
   // ── Read pages ─────────────────────────────────────────────────────────────
   "/dashboard/admin": "read",
-  "/dashboard/admin/revenue": "read",
+  "/dashboard/admin/revenue": "payments.read",
   "/dashboard/admin/users": "read",
   "/dashboard/admin/business": "read",
   "/dashboard/admin/subscriptions": "read",

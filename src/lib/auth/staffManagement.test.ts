@@ -279,7 +279,7 @@ test("users PATCH: demoting an admin checks the rule first and removes the role 
   assert.ok(removal.includes(".delete()") && removal.includes('.eq("user_id", userId)'), "their own row only");
   assert.ok(body.includes("before.staff_role = "), "the audit row records the role removed");
   // An unreadable account must not skip the rule on a type change (fail closed).
-  const errAt = body.indexOf("if (body.user_type !== undefined && existingError)");
+  const errAt = body.indexOf("if ((body.user_type !== undefined || body.metadata !== undefined) && existingError)");
   assert.ok(errAt > -1 && errAt < checkAt, "a failed read of the account is checked before the rule");
   assert.ok(ifBlock(body, errAt).includes("{ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 }"), "as a 503");
 });

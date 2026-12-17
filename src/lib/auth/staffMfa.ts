@@ -147,6 +147,66 @@ export function hasVerifiedFactor(user: { factors?: unknown } | null | undefined
   );
 }
 
+/** The session cookie @supabase/ssr writes, or one of its `.N` chunks. */
+const SESSION_COOKIE_NAME = /^(sb-.+-auth-token)(?:\.(\d+))?$/;
+
+/**
+ * The access token of each Supabase session the cookies hold ("base64-" + the
+ * session as base64url JSON, split into chunks when long). Anything that does
+ * not read is left out.
+ */
+export function accessTokensFromCookies(cookies: ReadonlyArray<{ name: string; value: string }>): string[] {
+  const sessions = new Map<string, Array<[number, string]>>();
+  for (const { name, value } of cookies) {
+    const m = SESSION_COOKIE_NAME.exec(name);
+    if (!m) continue;
+    const parts = sessions.get(m[1]) ?? [];
+    parts.push([m[2] === undefined ? -1 : Number(m[2]), value]);
+    sessions.set(m[1], parts);
+  }
+  const tokens: string[] = [];
+  for (const parts of sessions.values()) {
+    const whole = parts.find(([n]) => n === -1)?.[1] ?? parts.sort((a, b) => a[0] - b[0]).map(([, v]) => v).join("");
+    const json = whole.startsWith("base64-") ? base64UrlDecode(whole.slice(7)) : whole;
+    for (const text of [json, json && /^%7B/i.test(json) ? safeDecodeURIComponent(json) : null]) {
+      if (!text) continue;
+      try {
+        const token = (JSON.parse(text) as { access_token?: unknown } | null)?.access_token;
+        if (typeof token === "string" && token) tokens.push(token);
+      } catch {
+        // not a session
+      }
+    }
+  }
+  return tokens;
+}
+
+function safeDecodeURIComponent(v: string): string | null {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return null;
+  }
+}
+
+/** What a team account may call before the code: signing in, enrolling, recovering, signing out. */
+const TEAM_OPEN_API_PREFIXES = ["/api/v1/auth/", "/api/v1/library/devices/sign-out"] as const;
+
+/**
+ * v9 OWN16-02 (review M2): a team account on a password-only session is refused
+ * every other API, not only its dashboard's. Read from the token itself (the
+ * server writes the mark and GoTrue the aal), so nothing is fetched; a token
+ * that is not genuine gets nothing from the route anyway.
+ */
+export function teamApiHeld(pathname: string, accessTokens: ReadonlyArray<string | null | undefined>): boolean {
+  if (!pathname.startsWith("/api/")) return false;
+  if (TEAM_OPEN_API_PREFIXES.some((p) => pathname.startsWith(p))) return false;
+  return accessTokens.some((token) => {
+    const claims = accessTokenClaims(token);
+    return isTeamAccount(claims) && claims?.aal !== "aal2";
+  });
+}
+
 export type StaffMfaDecision =
   | { ok: true; suggestEnroll: boolean }
   | { ok: false; need: "challenge" | "enroll"; code: string; error: string };

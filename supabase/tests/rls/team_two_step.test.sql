@@ -55,3 +55,16 @@ select pg_temp.expect('W7 anon and authenticated cannot call either function',
    or has_function_privilege('authenticated', 'public.team_control_change(uuid,uuid,text,jsonb)', 'EXECUTE')
    or has_function_privilege('anon', 'public.admin_mfa_backup_codes_replace(uuid,text[])', 'EXECUTE')
    or has_function_privilege('authenticated', 'public.admin_mfa_backup_codes_replace(uuid,text[])', 'EXECUTE'))::text, 'false');
+
+-- Review M8: the role and the authenticator are asked to OPEN rami's account, never to close it.
+create or replace function pg_temp.turn(target int, m text, p_on boolean) returns text language sql as $$
+  select public.team_control_change('00000000-0000-0000-0000-0000000ec001', ('00000000-0000-0000-0000-0000000ec00' || target)::uuid,
+    'تعطيل أو تفعيل للاختبار', jsonb_build_object('op','member','member',m,'address',m || '@nezamy.sa','enabled',p_on,'tasks','[]'::jsonb,
+      'version',(select updated_at from public.team_controls where user_id = ('00000000-0000-0000-0000-0000000ec00' || target)::uuid)))::text;
+$$;
+select pg_temp.expect('W8 rami is linked as operations with the app', pg_temp.turn(6, 'rami', true), 'true');
+update public.platform_staff set staff_role = 'auditor' where user_id = '00000000-0000-0000-0000-0000000ec006';
+delete from auth.mfa_factors where user_id = '00000000-0000-0000-0000-0000000ec006';
+select pg_temp.expect('W8 another role and no app: he can still be disabled', pg_temp.turn(6, 'rami', false), 'true');
+select pg_temp.expect('W8 and his sign-in is closed', (select (banned_until > now())::text from auth.users where id = '00000000-0000-0000-0000-0000000ec006'), 'true');
+select pg_temp.expect('W8 but not enabled again without them', pg_temp.turn(6, 'rami', true), 'false');

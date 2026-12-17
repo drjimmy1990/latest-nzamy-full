@@ -51,7 +51,7 @@ import {
  */
 export async function GET(request: NextRequest) {
   // ── Staff gate (l16 C34): every staff role may read; writes keep their own action ──
-  const gate = await requireStaff("read");
+  const gate = await requireStaff("read", { view: "verifications.decide" });
   if (!gate.ok) return gate.response;
 
   // ── Parse query params ─────────────────────────────────────────────────────

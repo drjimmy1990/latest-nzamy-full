@@ -352,6 +352,7 @@ test("C33: the page guard — exact page, longest classified parent, view-as, un
 });
 
 test("C34/C35: no admin GET is gated on the bare user_type, assertRole([\"admin\"]) or requireAdmin()", () => {
+  const VIEW: Record<string, string> = { "service-orders": "orders\\.manage", tickets: "tickets\\.manage", verifications: "verifications\\.decide" };
   for (const rel of [
     "settings", "stats", "subscriptions", "users", "users/[id]", "verifications",
     "library-invitations", "community/reports", "feature-requests", "library-issue-reports",
@@ -368,7 +369,10 @@ test("C34/C35: no admin GET is gated on the bare user_type, assertRole([\"admin\
       ? /requireStaff\("settings\.write"\)/
       : rel.startsWith("library")
         ? /requireStaff\("read", \{ area: "library" \}\)/
-        : /requireStaff\("(read|payments\.read)"\)/;
+        // v9 OWN16-02: these three lists also close for a member whose permission was taken.
+        : rel in VIEW
+          ? new RegExp(`requireStaff\\("read", \\{ view: "${VIEW[rel]}" \\}\\)`)
+          : /requireStaff\("(read|payments\.read)"\)/;
     assert.ok(expected.test(body), `${rel}: GET uses requireStaff with its least-privilege action`);
     assert.equal(/requireAdmin\(|assertRole\(\s*\[\s*"admin"|user_type !== "admin"/.test(body), false, rel);
   }

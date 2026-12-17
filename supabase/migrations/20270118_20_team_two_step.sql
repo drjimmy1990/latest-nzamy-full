@@ -62,10 +62,12 @@ begin
       or (old_row.user_id is null and p_input->>'version' is not null)
       then return false; end if;
     if m in ('ashraf','rami') then
-      if pr.user_type<>'admin' or not exists(select 1 from public.platform_staff where user_id=p_user
+      -- The role and the authenticator are asked to open the account, never to close it.
+      if (m='ashraf' and not enabled_now) or (enabled_now and (
+        pr.user_type<>'admin' or not exists(select 1 from public.platform_staff where user_id=p_user
         and staff_role=case when m='ashraf' then 'super_admin' else 'operations' end)
-        or not exists(select 1 from auth.mfa_factors where user_id=p_user and factor_type='totp' and status='verified')
-        or (m='ashraf' and not enabled_now) then return false; end if;
+        or not exists(select 1 from auth.mfa_factors where user_id=p_user and factor_type='totp' and status='verified')))
+        then return false; end if;
     elsif pr.user_type<>'lawyer' or exists(select 1 from public.platform_staff where user_id=p_user)
       then return false;
     end if;

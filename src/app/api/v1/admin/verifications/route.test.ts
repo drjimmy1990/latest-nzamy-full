@@ -60,7 +60,7 @@ test("the new columns are not named in the lawyer select (deploy-order rule)", (
 
 test("the admin gate still runs before the queue is read", () => {
   // l16 (C34): the staff-role gate (every staff role may read), not the bare user_type.
-  const gate = src.indexOf('requireStaff("read")');
+  const gate = src.indexOf('requireStaff("read", { view: "verifications.decide" })');
   assert.ok(gate > -1);
   assert.ok(gate < src.indexOf("createServiceClient()"));
   assert.ok(gate < src.indexOf("createSignedUrl("));

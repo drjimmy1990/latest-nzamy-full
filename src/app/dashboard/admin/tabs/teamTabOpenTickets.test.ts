@@ -4,7 +4,8 @@
  *
  *   - «تذاكر مفتوحة» is the count of open support tickets read from
  *     GET /api/v1/admin/tickets?status=open (requireStaff("read"), so every
- *     role that sees this tab may read it), and «—» while loading or when the
+ *     role that sees this tab may read it, except a member the super admin took
+ *     tickets.manage from — v9 OWN16-02), and «—» while loading or when the
  *     read fails — never a number nobody counted.
  *   - No SLA figure: nothing measures one.
  *
@@ -35,6 +36,6 @@ test("the open-ticket count is read from the tickets API, and «—» when it is
 
 test("the tickets list may be read by every staff role that sees the tab", () => {
   const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
-  assert.match(get, /requireStaff\("read"\)/);
+  assert.match(get, /requireStaff\("read", \{ view: "tickets\.manage" \}\)/);
   assert.match(get, /query\.eq\("status", parsed\.status\)/);
 });

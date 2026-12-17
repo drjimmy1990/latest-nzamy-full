@@ -132,4 +132,6 @@ $$;
 revoke all on function public.staff_permissions_change(uuid, uuid, text, text[], text[], timestamptz) from public, anon, authenticated;
 grant execute on function public.staff_permissions_change(uuid, uuid, text, text[], text[], timestamptz) to service_role;
 
+notify pgrst, 'reload schema';
+
 commit;

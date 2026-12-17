@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
+import { STAFF_ONLY_AR, subscriptionChangeGrants } from "@/lib/auth/staffDecision";
+import { staffCan } from "@/lib/auth/staffRoles";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { pickPlanRow } from "@/lib/payments/pickPlanRow";
 
@@ -63,6 +65,11 @@ export async function PATCH(
         { error: "الاشتراك غير موجود" },
         { status: 404 },
       );
+    }
+
+    // v9 OWN16-02: raising, reactivating or extending a plan is a free grant.
+    if (subscriptionChangeGrants(existing, body) && !staffCan(gate.access, "entitlements.grant")) {
+      return NextResponse.json({ error: STAFF_ONLY_AR }, { status: 403 });
     }
 
     // ── Build update payload ───────────────────────────────────────────────

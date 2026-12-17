@@ -44,7 +44,7 @@ test("users/[id]: demo, plan, verify, suspend, appeal, credits and type follow t
   ]) {
     assert.ok(src.includes(`const ${name} = staffMaySee(staffAccess, "${action}");`), `${name} ← ${action}`);
   }
-  assert.match(src, /\{canChangeType && U\.user_type !== "admin" && \(\s*<button onClick=\{handleDemoToggle\}/);
+  assert.match(src, /\{canChangeType && U\.user_type !== "admin" && \(U\.is_demo === true \|\| staffRole === "super_admin"\) && \(\s*<button onClick=\{handleDemoToggle\}/);
   assert.match(src, /\{canWritePlan && \(\s*<button onClick=\{\(\) => \{ setTab\("subscription"\); setChangingPlan\(true\); \}\}/);
   assert.match(src, /\{canVerify && statusKey === "pending" && \(/);
   assert.match(src, /\{canSuspend && statusKey !== "suspended"/);

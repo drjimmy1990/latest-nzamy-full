@@ -1168,7 +1168,8 @@ export default function UserProfilePage() {
               </Link>
               )}
               {/* l16 C11: never offered on a staff account (the route refuses it too). */}
-              {canChangeType && U.user_type !== "admin" && (
+              {/* Setting the mark is the super admin's (the route says so too); clearing it follows the type permission. */}
+              {canChangeType && U.user_type !== "admin" && (U.is_demo === true || staffRole === "super_admin") && (
               <button onClick={handleDemoToggle} disabled={demoLoading}
                 title="الحساب التجريبي: لا يكتب في الأقسام العامة، لا يدفع ولا يحجز مقعد المؤسس، وحدوده ٥ قضايا و٥ استشارات و١٠ موكلين"
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold bg-sky-500/10 border border-sky-500/20 text-sky-400 hover:bg-sky-500/20 transition-colors disabled:opacity-50">

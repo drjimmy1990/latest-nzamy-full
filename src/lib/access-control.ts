@@ -29,7 +29,7 @@ import { fullLibraryAccess } from "@/lib/libraryAccessDecision";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, libraryPointsGateDecision, libraryPointsLock, type LibraryPointsLock } from "@/lib/library/pointsGate";
 import { readLibraryMinPoints, readLibraryPointsBalance } from "@/lib/library/pointsGateServer";
-import type { StaffAccess, StaffAction, StaffRole } from "@/lib/auth/staffRoles";
+import { toStaffAccess, type StaffAccess, type StaffAction, type StaffRole } from "@/lib/auth/staffRoles";
 import {
   FORBIDDEN_FOR_ROLE_CODE,
   staffDecision,
@@ -354,6 +354,21 @@ export async function platformStaffStandingOf(
     console.error("[access-control] platform staff check failed:", err instanceof Error ? err.message : err);
     return "unavailable";
   }
+}
+
+/**
+ * The same standing for a client request's files (v9 OWN16-02): a member the
+ * super admin took «الطلبات والمذكرات» from is not staff for them.
+ */
+export async function requestFilesStandingOf(
+  userId: string | null,
+  knownUserType?: string | null,
+): Promise<PlatformStaffStanding> {
+  const standing = await platformStaffStandingOf(userId, knownUserType);
+  if (standing !== "staff" || !userId) return standing;
+  const row = await readStaffRole(userId);
+  if (row.readFailed) return "unavailable";
+  return toStaffAccess(row.role, row.extra, row.revoked)?.revoked.includes("orders.manage") ? "not_staff" : "staff";
 }
 
 /** May this account act as platform staff outside the console? Fails closed. */

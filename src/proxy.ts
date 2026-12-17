@@ -42,11 +42,15 @@ import { isSupabaseMode, isDemoMode } from "@/lib/runtimeMode";
 // claim of the token GoTrue just accepted, no query.
 import {
   aalFromAccessToken,
+  accessTokensFromCookies,
   hasVerifiedFactor,
   isAdminApiPath,
   isTeamAccount,
+  MFA_REQUIRED_AR,
+  MFA_REQUIRED_CODE,
   staffMfaDecision,
   staffMfaUrlFor,
+  teamApiHeld,
   twoStepModeFor,
 } from "@/lib/auth/staffMfa";
 import {
@@ -1062,6 +1066,19 @@ async function proxyRoutes(req: NextRequest) {
     checkoutLimited && checkoutLimited.status !== 429 ? await applyPhoneGateApi(req, pathname, checkoutLimited) : null;
   if (checkoutPhoneHeld) return checkoutPhoneHeld;
   if (checkoutLimited) return checkoutLimited;
+
+  // 0a. v9 OWN16-02: a team account without the app's code is refused every API
+  //     but sign-in. The prefixes of branch 1b answer below with the live user,
+  //     which also tells «فعّل التطبيق» from «أدخل الرمز».
+  if (isSupabaseMode && pathname.startsWith("/api/") && !isProtectedApiPath(pathname)) {
+    const bearer = /^\s*bearer\s+(\S+)/i.exec(req.headers.get("authorization") ?? "")?.[1] ?? null;
+    if (teamApiHeld(pathname, [bearer, ...accessTokensFromCookies(req.cookies.getAll())])) {
+      return NextResponse.json(
+        { error: MFA_REQUIRED_AR, code: MFA_REQUIRED_CODE },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  }
 
   // 0b. Owner note ١٣: the durable per-user library quota and the library
   //     lock - only for the library document reads, search and library AI

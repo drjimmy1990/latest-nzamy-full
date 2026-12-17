@@ -6,7 +6,7 @@ import { readAccountFacts } from "@/lib/admin/accountFactsServer";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
-import { STAFF_CHECK_UNAVAILABLE_AR, STAFF_ONLY_AR, usersPatchActions } from "@/lib/auth/staffDecision";
+import { STAFF_CHECK_UNAVAILABLE_AR, STAFF_ONLY_AR, staffRecordNeedsStaffManage, usersPatchActions } from "@/lib/auth/staffDecision";
 import type { StaffAction } from "@/lib/auth/staffRoles";
 import { isAssignableUserType } from "@/lib/auth/userTypes";
 import { checkStaffRoleChange } from "@/lib/auth/platformStaffServer";
@@ -316,7 +316,7 @@ export async function PATCH(
 
     // A type change on an account whose current type cannot be read could be
     // an admin's demotion: refuse rather than skip the rule below (fail closed).
-    if (body.user_type !== undefined && existingError) {
+    if ((body.user_type !== undefined || body.metadata !== undefined) && existingError) {
       console.error("[admin/users/[id]] PATCH: reading the account before a type change failed:", existingError.code, existingError.message);
       return NextResponse.json({ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 });
     }
@@ -324,6 +324,14 @@ export async function PATCH(
     if (changesSuspension && existingError) {
       console.error("[admin/users/[id]] PATCH: reading the account before a suspension failed:", existingError.code, existingError.message);
       return NextResponse.json({ error: STAFF_CHECK_UNAVAILABLE_AR }, { status: 503 });
+    }
+
+    // v9 OWN16-02: users.change_type can be switched on for a member; another
+    // staff member's record stays with whoever manages the team.
+    const existingType = (existing as { user_type?: unknown } | null)?.user_type;
+    if (staffRecordNeedsStaffManage(existingType, body)) {
+      const manage = await requireStaff("staff.manage");
+      if (!manage.ok) return manage.response;
     }
 
     // TODO 3.5: an admin account is not suspended from here (demote it first,
