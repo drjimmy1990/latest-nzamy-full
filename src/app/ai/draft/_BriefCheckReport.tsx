@@ -84,7 +84,7 @@ export default function BriefCheckReportView({ report, isDark, chargedPoints }: 
       <CitationCheckList
         items={report.citation_check}
         isDark={isDark}
-        title="المواد المستشهد بها — تحقّقت منها المنصة في مكتبة الأنظمة"
+        title="المواد المستشهد بها وحالتها في مكتبة الأنظمة"
         empty="لم يستخرج التحقق قائمة بمواد نظامية مستشهد بها من هذه المذكرة؛ إن كانت تذكر مواد فراجعها في مكتبة الأنظمة."
       />
 

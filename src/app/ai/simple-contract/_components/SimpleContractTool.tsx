@@ -155,6 +155,12 @@ function SimpleContractForm({ price }: { price: number | null }) {
             </section>
           ))}
         </article>
+        {/* Release 29: his own reference that the library did not confirm; his copy and print carry the line too. */}
+        {draft.reference_notice && (
+          <p role="note" className={`rounded-2xl border p-4 text-[13px] leading-relaxed ${isDark ? "border-amber-900/40 bg-amber-900/10 text-amber-300" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
+            {draft.reference_notice}
+          </p>
+        )}
         <SimpleContractNotice isDark={isDark} />
         {draft.citation_check.length > 0 && (
           <CitationCheckList

@@ -125,7 +125,7 @@ export default function StepContractResult({
                 <CitationCheckList
                   items={aiDraft.citations}
                   isDark={isDark}
-                  title={isRTL ? "المواد التي يستند إليها العقد — تحقّقت منها المنصة في مكتبة الأنظمة" : "Articles the contract relies on — checked in the library"}
+                  title={isRTL ? "المواد التي يستند إليها العقد وحالتها في مكتبة الأنظمة" : "Articles the contract relies on — checked in the library"}
                   empty={isRTL ? "لم تُرفق المسودة قائمة بمواد نظامية يستند إليها العقد؛ إن كان نص العقد يذكر مواد فراجعها في مكتبة الأنظمة." : "The draft came with no list of articles it relies on; if the contract text mentions any, check them in the library."}
                 />
                 <p className={`mt-2 text-[11px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>

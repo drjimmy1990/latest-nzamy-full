@@ -127,6 +127,13 @@ const STARTS_UNNAMED_LAW = new RegExp(`^[\\s)\\]»"'*:：–—-]*(?:${UNNAMED_L
 /** «من هذا العقد», «من الاتفاقية», «من قرار مجلس الوزراء»: another document, never the next law named. */
 const OTHER_DOCUMENT =
   /^[\s)\]»"'،]*(?:\([^)]{0,80}\)\s*)?(?:من|في)\s+(?:(?:هذا|هذه|نفس|ذات|مسوده|مشروع|نص|احكام)\s+)*(?:ال)?(?:عقد|اتفاقيه|اتفاق|ملحق|وثيقه|كراسه|مرسوم|قرار|مذكره|صك|عرض|امر|شروط)(?!\p{L})/u;
+/** A listed «law» that is the client's document or a clause's subject: «هذا العقد», «الاتفاقية», «القانون الواجب التطبيق». */
+export function namesNoLaw(law: string): boolean {
+  const name = fold(law).trim();
+  return /^(?:(?:هذا|هذه|نفس|ذات)\s+)?(?:(?:ال)?عقد(?!\p{L})|(?:الاتفاقيه|الاتفاق|الملحق|الوثيقه)(?:\s+(?:هذا|هذه|نفسها|نفسه|محل\s.*))?$|هذه\s+الاتفاقيه)/u.test(name) ||
+    STARTS_UNNAMED_LAW.test(name);
+}
+
 /** What may stand between an article's number and «من نظام …»: a part of it, a bracket, or what is said of it. */
 const PART =
   "(?:(?:[وب]|لل)?(?:ال)?(?:فقر|بند|مكرر|رقم)\\p{L}*|و?(?:الاولي|الثانيه|الثالثه|الرابعه|الخامسه|السادسه|السابعه|الثامنه|التاسعه|العاشره)|منها|وما\\s+(?:بعدها|يليها)|\\([^)]{0,80}\\)|ال(?:\\p{L}+ه|منصوص|مشار)(?:\\s+(?:عليها|اليها|بها))?|\\d+|\\p{L}(?!\\p{L}))";

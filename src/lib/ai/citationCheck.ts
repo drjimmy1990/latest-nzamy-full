@@ -42,7 +42,13 @@ export interface CitationResult {
   article: number;
   status: CitationStatus;
   /** Why it is not_found: the law, or the article in it. */
-  missing?: "law" | "article";
+  /** «law_name»: the text gives the number and never says which law (C2). */
+  missing?: "law" | "article" | "law_name";
+  /**
+   * The reference is the client's, not the tool's: read in his own text by the app («document»), or
+   * copied by the tool from a PDF or image the app cannot read («attachment»).
+   */
+  origin?: "document" | "attachment";
   law_title?: string;
   library_id?: string;
   url?: string;
@@ -55,8 +61,8 @@ interface ArticleRow { id: string; number: string | number | null; status: strin
 /** The article row's number (text in the library) is the cited one. */
 const sameNumber = (row: ArticleRow, n: number) => row.number !== null && Number(row.number) === n;
 
-const MAX_CITATIONS = 30;
-const MAX_LAWS = 15;
+export const MAX_CITATIONS = 30;
+export const MAX_LAWS = 15;
 const CANDIDATES_PER_LAW = 3;
 /**
  * Titles read per cited law before ranking. ILIKE has no order here, and a
@@ -130,6 +136,12 @@ export function cleanCited(raw: unknown): CitedRef[] {
   return out;
 }
 
+/** A library read, tried once more when the database answers with an error. */
+async function twice<T extends { error: unknown }>(read: () => PromiseLike<T>): Promise<T> {
+  const first = await read();
+  return first.error ? read() : first;
+}
+
 export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): Promise<CitationResult[]> {
   const byLaw = new Map<string, CitedRef[]>();
   for (const c of cited) {
@@ -146,7 +158,7 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
       let name = refs[0].law;
       for (const tried of refs[0].long ? [refs[0].long, name] : [name]) {
         const wanted = sameLawKey(tried);
-        const laws = await admin.schema("library").from("laws").select("slug, title, status").ilike("title", lawNamePattern(wanted)).limit(LAW_TITLES_READ);
+        const laws = await twice(() => admin.schema("library").from("laws").select("slug, title, status").ilike("title", lawNamePattern(wanted)).limit(LAW_TITLES_READ));
         if (laws.error) {
           console.warn("[ai/citations] laws", laws.error.code, laws.error.message);
           for (const c of refs) results.set(c, base(c));
@@ -167,12 +179,12 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
         for (const c of refs) results.set(c, { ...base(c), status: "not_found", missing: "law" });
         return;
       }
-      const arts = await admin
+      const arts = await twice(() => admin
         .schema("library")
         .from("articles")
         .select("id, number, status, law_slug")
         .in("law_slug", candidates.map((l) => l.slug))
-        .in("number", [...new Set(refs.map((c) => String(c.article)))]);
+        .in("number", [...new Set(refs.map((c) => String(c.article)))]));
       if (arts.error) {
         console.warn("[ai/citations] articles", arts.error.code, arts.error.message);
         for (const c of refs) results.set(c, { ...base(c), law_title: candidates[0].title });
@@ -203,7 +215,8 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
 
 /** Use local sentences: a bare number in one paragraph must never
  * borrow the law in another. Bound the work on a large pasted brief. */
-export function documentRefs(texts: readonly string[], opts: { contract?: boolean } = {}): CitedRef[] {
+export function documentRefs(texts: readonly string[], opts: { contract?: boolean; max?: number } = {}): CitedRef[] {
+  const max = opts.max ?? MAX_CITATIONS;
   const refs: CitedRef[] = [];
   const seen = new Set<string>();
   for (const text of texts) {
@@ -216,14 +229,14 @@ export function documentRefs(texts: readonly string[], opts: { contract?: boolea
       for (const part of sentence.split("؛")) {
         for (const match of part.matchAll(/.{1,1200}/gu)) {
           const fragment = match[0].replace(/\s+(?:يحق|يجوز|يلزم|فإن|وبالتالي|وذلك|المنصوص|بأن|والتي|والصادر|حيث|نطلب|نلتمس)\s.*$/u, m => /ماد|مواد/.test(m) ? m : "");
-          for (const ref of articleRefs(fragment, MAX_CITATIONS + 1)) {
+          for (const ref of articleRefs(fragment, max + 1)) {
             const law = shortLawName(ref.law);
             const long = longLawName(ref.law, fragment);
             const key = sameLawKey(long ?? law) + ":" + ref.article;
             if (seen.has(key)) continue;
             seen.add(key);
             refs.push({ law, article: ref.article, as_written: "المادة " + ref.article + " من " + law, ...(long ? { long } : {}) });
-            if (refs.length > MAX_CITATIONS) return refs;
+            if (refs.length > max) return refs;
           }
         }
       }

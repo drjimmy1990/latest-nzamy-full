@@ -37,6 +37,11 @@ export function isTestTool(id: string): boolean {
 /** What each error a run can end with means (ai_runs.error_code). */
 export const AI_RUN_ERROR_LABELS_AR: Readonly<Record<string, string>> = Object.freeze({
   ungrounded: "إجابة لم تستند إلى المصادر المرسلة",
+  citation_invented: "إحالة نظامية لا توجد في المكتبة ولا في مستند المستخدم",
+  citation_unread_file: "إحالة لا توجد في المكتبة، والمرفق لا تُقرأ نصوصه",
+  citation_malformed: "إحالة نظامية ناقصة",
+  citation_unavailable: "لم تُجب المكتبة عند التحقق من الإحالات",
+  citation_limit: "إحالات نظامية أكثر من حد التحقق",
   model_error: "تعذّر الاتصال بالنموذج",
   schema_invalid: "رد النموذج بشكل غير صالح",
   output_truncated: "انقطع رد النموذج قبل اكتماله",

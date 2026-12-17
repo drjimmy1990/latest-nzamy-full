@@ -69,7 +69,7 @@ export function fakeRun(
   const files = opts.files ?? {};
   const { client } = fakeDb((q) => {
     if (q.table === "ai_runs" && q.op === "select") {
-      return { data: { id: RUN, user_id: "u", tool, class: "job", status: "running", input, source_ids: {}, file_ids: Object.keys(files) } };
+      return { data: { id: RUN, user_id: "u", tool, class: "job", status: "running", input, source_ids: { S1: { kind: "law", id: "labor__art-80", title: "نظام العمل — المادة 80" } }, file_ids: Object.keys(files) } };
     }
     if (q.table === "ai_runs" && q.op === "update") {
       saved.push(q.payload as Record<string, unknown>);
