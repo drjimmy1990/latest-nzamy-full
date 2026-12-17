@@ -123,7 +123,8 @@ export function formatClientServicePrice(service: Pick<ClientServiceCatalogItem,
     fixed: `${amount} ر.س`,
     starting_from: `يبدأ من ${amount} ر.س`,
     custom: "حسب التقييم",
-    per_page: `يبدأ من ${amount} ر.س`,
+    // Owner v9, 16 Dec 2026 (decision 11): the one per-page wording.
+    per_page: `يبدأ من ${amount} ر.س / صفحة`,
     // Paid in points by the tool; the count is in the row's priceNote.
     points: "بالنقاط",
   };
