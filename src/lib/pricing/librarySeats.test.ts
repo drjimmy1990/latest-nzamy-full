@@ -204,3 +204,14 @@ test("after paying: the seat notice names the count, the receipt and the seat pa
     assert.ok(!company.body.includes(banned) && !m.FIRM_BUNDLE_SEAT_SENTENCE_AR.includes(banned) && !m.LIBRARY_SEAT_RULES_AR.join(" ").includes(banned));
   }
 });
+
+test("after review: the rules and the bundle line say the firm account may hold its seat, every change counts, and a renewal carries the holder", async () => {
+  const m = await import("./librarySeats.ts");
+  const rules = m.LIBRARY_SEAT_RULES_AR.join(" ");
+  assert.match(m.FIRM_BUNDLE_SEAT_SENTENCE_AR, /حساب المكتب/);
+  assert.match(rules, /حساب المكتب/);
+  assert.match(rules, /يُحتسب كل تغيير/);
+  assert.match(rules, /أُزيل/);
+  assert.match(rules, /التجديد|تجديد/);
+  assert.equal(m.LIBRARY_SEAT_RULES_AR.length, 4);
+});

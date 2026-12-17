@@ -103,3 +103,28 @@ test("wiring: the four seat pages, the sidebars, the route rules and the admin c
   assert.ok(!/gray-(50|100|200)\b/.test(ui), "no gray-50/100/200 (they turn into dark surfaces here)");
   for (const banned of ["تأمين", "تغطية", "تعويض"]) assert.ok(!ui.includes(banned));
 });
+
+test("after review: only the entity's own account buys extra seats (a firm's managing partner manages, never buys)", async () => {
+  const owner = await readManagedSeats(db().client, ACTOR);
+  assert.equal(owner.body.canBuy, true);
+  const partner = await readManagedSeats(
+    db({ managed: [{ entity_kind: "firm", entity_id: "f1", owner_user_id: "00000000-0000-0000-0000-0000000000f1" }] }).client,
+    ACTOR,
+  );
+  assert.equal(partner.status, 200);
+  assert.equal(partner.body.canBuy, false);
+});
+
+test("after review: the refusals name the reviewed rules (the firm account, one seat at a time, two changes)", async () => {
+  const say = async (code: string) => String((await changeSeat(db({ assign: { ok: false, error: code } }).client, ACTOR, { action: "assign", seatId: SEAT, holderUserId: MEMBER })).body.error);
+  assert.match(await say("not_eligible"), /حساب المكتب/);
+  assert.match(await say("already_holds"), /المدة نفسها/);
+  assert.match(await say("limit"), /مرتان/);
+});
+
+test("after review: the screen hides the buy block from a manager who cannot buy, and tags a test-mode seat", () => {
+  const ui = readFileSync(new URL("../../components/payments/LibrarySeatsManager.tsx", import.meta.url), "utf8");
+  assert.match(ui, /\{!canBuy \? \(/);
+  assert.match(ui, /seat\.test \?/);
+  assert.match(ui, /تجريبي/);
+});
